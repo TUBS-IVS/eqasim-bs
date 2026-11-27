@@ -119,7 +119,12 @@
   port, by copying `osm:way:highway` into the link attribute `type` in memory. The two mappings differ for
   ramps: eqasim sends every `*_link` class to `unclassified` (classed by speed), the port keeps the contrib's
   own reading (`motorway_link` is a motorway). Same in both: consistency level `consistent`, the full lookup
-  order, vehicle description from the engine information, abort on a vehicle without type.
+  order, vehicle description from the engine information, abort on a vehicle without type. Tried on
+  2026-11-27 (run manifest `emissions-events-tool-wiring-1pct-2026-11-27`, sample tables, issue #692): the
+  events tool runs on the view once its input paths are overridden; its output repeats every event of the
+  run next to the emission events and is many times the size of the events file; the two road-type rules
+  differ on most ramp links and nowhere else, and those links carry a few percent of the vehicle-km. The
+  manifest holds the counts.
 - Three modules replay contrib behaviour and must be re-checked on a MATSim version change
   (`docs/codebase/notes/post-run-emissions.md`).
 
