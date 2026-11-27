@@ -132,7 +132,9 @@
    the 5.1 decision: HBEFA has heavy-vehicle cold-start factors from 5.1 on, so "none" would discard data the
    licensed tables hold; the owner has not decided yet (amendment, A3).
 3. Confirmation of the road-type method (D6). The model network's free speeds are not legal limits everywhere, so
-   on many links the speed band comes from the clamp. Measured cause: amendment, A4.
+   on many links the speed band comes from the clamp. Measured cause: amendment, A4. The owner asked on
+   2026-11-27 for the OSM speed tags per way as the basis of a possible second rule (measured: A4); D6 itself
+   is still not confirmed, and no second rule is specified.
 4. `StopAndGoFraction` against `AverageSpeed` (D8); to be compared on real tables. Neither method is validated
    against measured emissions (amendment, A5).
 
@@ -166,7 +168,11 @@ No code changed. No emission value exists; nothing below is a validation.
   computation methods. `osm:way:id` is on every link, so a side table from the OSM extract is possible without
   changing the network. Measured afterwards (run manifest `emissions-road-type-parity-2026-11-26`): about a
   quarter of the links usable by car or truck sit on a class default that cannot be a signed limit (15 or
-  25 km/h); the exact figures and the upper bound for the other classes are in the manifest.
+  25 km/h); the exact figures and the upper bound for the other classes are in the manifest. Read back from
+  the OSM extract by way id on 2026-11-27 (run manifest `emissions-osm-maxspeed-2026-11-27`): the tag was
+  found for every usable link; about two thirds of them come from a way with a numeric `maxspeed`, about a
+  third from a way without the tag, and nearly every link on a class default is one of the latter. The
+  manifest holds the exact counts, which replace the upper bound.
 - **A5. Evidence on the two methods.** `StopAndGoFraction` rests on one test road (304 m, NOx, Euro 3,
   compared with the model PHEM, figures only; Hülsmann et al. 2011, VSP working paper 10-15). `AverageSpeed`
   became the contrib default in commit 1630a309cd (2020) without a documented reason; the 2011 "average speed"
@@ -196,6 +202,8 @@ No code changed. No emission value exists; nothing below is a validation.
 
 - Run manifest `docs/runs/emissions-road-type-parity-2026-11-26.yml` (port against the contrib's
   `OsmHbefaMapping` link by link; links on a pt2matsim class default).
+- Run manifest `docs/runs/emissions-osm-maxspeed-2026-11-27.yml` (OSM `maxspeed` tag of the way behind each
+  usable link of the 100 % network).
 
 - Commits on `feature/i688-emissions`: e3349655, 65f817cc, efb51c91, ae15bc46, 7e81924d, ca9e53af, 1eaf4c47 and
   the two review and wiring fixes that follow them.
