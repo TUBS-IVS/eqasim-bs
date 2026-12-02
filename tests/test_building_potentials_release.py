@@ -1,0 +1,87 @@
+"""Rules of the 2025 building-potentials release (#709): municipal targets and the controls
+applied to the building weights. Pure pandas, synthetic numbers computed by hand."""
+import pandas as pd
+import pytest
+
+from braunschweig.data import building_potentials_release as R
+
+
+def _buildings():
+    return pd.DataFrame({"building_id": ["a", "b", "c", "d"], "ags": ["m1", "m1", "m1", "m2"],
+                         "weight": [10.0, 30.0, 60.0, 5.0]})
+
+
+def _targets():
+    return pd.DataFrame({"ags": ["m1", "m2"], "target": [200.0, 50.0]})
+
+
+def _pins(building_ids="a", headcount=110.0, status="apply"):
+    return pd.DataFrame({"site_id": ["site_x"], "ags": ["m1"], "building_ids": [building_ids],
+                         "headcount": [headcount], "status": [status]})
+
+
+def _no_pins():
+    return _pins().iloc[0:0]
+
+
+def test_district_total_is_split_by_the_municipal_employee_shares():
+    svb = pd.DataFrame({"ags": ["m1", "m2", "m3"], "kreis": ["k1", "k1", "k2"], "weight": [300.0, 100.0, 40.0]})
+    out = R.municipal_targets(svb, pd.Series({"k1": 150.0, "k2": 80.0})).set_index("ags")["target"].to_dict()
+    assert out == {"m1": 112.5, "m2": 37.5, "m3": 80.0}
+
+
+def test_a_district_without_a_total_or_without_employees_raises():
+    svb = pd.DataFrame({"ags": ["m1"], "kreis": ["k1"], "weight": [10.0]})
+    with pytest.raises(RuntimeError, match="k1"):
+        R.municipal_targets(svb, pd.Series({"k2": 80.0}))
+    with pytest.raises(RuntimeError, match="k1"):
+        R.municipal_targets(svb.assign(weight=0.0), pd.Series({"k1": 80.0}))
+
+
+def test_every_municipality_is_scaled_to_its_target_and_keeps_its_internal_shares():
+    out, ledger = R.apply_controls(_buildings(), _targets(), _no_pins())
+    assert out["weight"].tolist() == [20.0, 60.0, 120.0, 50.0]
+    assert ledger.set_index("ags")["weight_after"].to_dict() == {"m1": 200.0, "m2": 50.0}
+    assert out["weight_before"].tolist() == [10.0, 30.0, 60.0, 5.0]
+
+
+def test_a_pinned_site_takes_its_headcount_and_the_rest_fills_the_target():
+    out, ledger = R.apply_controls(_buildings(), _targets(), _pins())
+    assert out["weight"].tolist() == [110.0, 30.0, 60.0, 50.0]
+    row = ledger.set_index("ags").loc["m1"]
+    assert (row["pinned_weight"], row["scale_free"], row["weight_after"]) == (110.0, 1.0, 200.0)
+    assert out["reason"].tolist() == ["pinned:site_x", "scaled", "scaled", "scaled"]
+
+
+def test_a_site_never_takes_more_than_the_maximum_share():
+    out, _ = R.apply_controls(_buildings(), _targets(), _pins("a|b", 500.0), max_site_share=0.9)
+    assert out["weight"].tolist() == [45.0, 135.0, 20.0, 50.0]
+
+
+def test_review_rows_are_ignored_and_unknown_buildings_raise():
+    assert R.apply_controls(_buildings(), _targets(), _pins(status="review"))[0]["weight"].tolist() == [
+        20.0, 60.0, 120.0, 50.0]
+    with pytest.raises(RuntimeError, match="site_x"):
+        R.apply_controls(_buildings(), _targets(), _pins("zzz"))
+
+
+def test_a_site_whose_building_lies_in_another_municipality_raises():
+    with pytest.raises(RuntimeError, match="site_x"):
+        R.apply_controls(_buildings(), _targets(), _pins("d"))
+
+
+def test_municipality_without_target_keeps_its_weights_and_is_reported():
+    out, ledger = R.apply_controls(_buildings(), _targets().iloc[[0]], _no_pins())
+    assert out["weight"].tolist() == [20.0, 60.0, 120.0, 5.0]
+    assert ledger.set_index("ags").loc["m2", "status"] == "no_total"
+    assert out["reason"].tolist() == ["scaled", "scaled", "scaled", "no_total_kept"]
+
+
+def test_municipality_with_a_target_but_no_weighted_building_is_reported_unplaced():
+    targets = pd.DataFrame({"ags": ["m1", "m2", "m3"], "target": [200.0, 50.0, 30.0]})
+    buildings = pd.concat([_buildings(), pd.DataFrame(
+        {"building_id": ["e"], "ags": ["m3"], "weight": [0.0]})], ignore_index=True)
+    out, ledger = R.apply_controls(buildings, targets, _no_pins())
+    row = ledger.set_index("ags").loc["m3"]
+    assert (row["status"], row["target"], row["weight_after"]) == ("no_building", 30.0, 0.0)
+    assert out["weight"].tolist() == [20.0, 60.0, 120.0, 50.0, 0.0]
