@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import re
+import shutil
 import zipfile
 from pathlib import Path
 
@@ -142,11 +144,40 @@ def test_release_json_lists_every_input_and_output_with_its_hash(script, monkeyp
     assert set(manifest["outputs"]) == written >= {
         "workplace_potentials.gpkg", "building_changes.csv", "municipality_ledger.csv", "zone_sums.csv",
         "pinned_sites_applied.csv", "HANDOVER.md"}
-    for record in [*manifest["inputs"].values(), *manifest["outputs"].values()]:
-        path = Path(record["path"])
+    files = {"potentials": inputs["potentials"], "employees_workbook": inputs["workbook"],
+             "suppressed_priors": inputs["priors"], "pinned_sites": inputs["pinned"],
+             "municipalities_zip": inputs["archive"], "kreis_totals_table": inputs["table"]}
+    records = [(files[name], record) for name, record in manifest["inputs"].items()]
+    records += [(out / name, record) for name, record in manifest["outputs"].items()]
+    for path, record in records:
         assert record["size_bytes"] == path.stat().st_size and record["sha256"] == script.file_sha256(path)
     assert manifest["no_total"] == {"count": 1, "ags": ["03151501"]}
     assert manifest["no_building"]["count"] == 0
+
+
+def test_handover_and_release_json_carry_no_absolute_paths(script, monkeypatch, tmp_path):
+    # An input inside the repository root is recorded by its relative path, one outside by its file name.
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    inputs = _write_inputs(repo)
+    outside = tmp_path / "elsewhere"
+    outside.mkdir()
+    shutil.copy(inputs["table"], outside / "kreis_outside.csv")
+    inputs["table"] = outside / "kreis_outside.csv"
+    monkeypatch.setattr(script, "REPO_ROOT", repo)
+    out = _run(script, monkeypatch, repo, inputs)
+    manifest_text = (out / "release.json").read_text(encoding="utf-8")
+    texts = [manifest_text, (out / "HANDOVER.md").read_text(encoding="utf-8")]
+    for text in texts:
+        assert str(tmp_path) not in text and tmp_path.as_posix() not in text
+        # drive letter (not the scheme of a URL), home directories, backslash paths
+        assert not re.search(r"(?<![A-Za-z])[A-Za-z]:[\\/]|/Users/|/home/|\\Users\\|\\\\", text)
+    manifest = json.loads(manifest_text)
+    assert manifest["inputs"]["pinned_sites"]["path"] == "pinned.csv"
+    assert manifest["inputs"]["potentials"]["path"] == "08_redistribution.gpkg"
+    assert manifest["inputs"]["kreis_totals_table"]["path"] == "kreis_outside.csv"
+    assert manifest["parameters"]["kreis_totals_table"] == "kreis_outside.csv"
+    assert manifest["outputs"]["HANDOVER.md"]["path"] == "releases/t1/HANDOVER.md"
 
 
 def test_release_reopens_with_the_model_loader(script, monkeypatch, tmp_path):

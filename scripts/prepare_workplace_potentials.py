@@ -102,8 +102,20 @@ def file_sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def file_record(path: Path) -> dict:
-    return {"path": str(path), "sha256": file_sha256(path), "size_bytes": path.stat().st_size}
+def portable_path(path) -> str:
+    """Path for the generated files: relative to the repository root (forward slashes) when the file
+    lies inside it, otherwise the file name only. The hash identifies a file; the path is a hint, and an
+    absolute local path (user name, drive) must not reach a handover."""
+    path = Path(path).resolve()
+    try:
+        return path.relative_to(REPO_ROOT.resolve()).as_posix()
+    except ValueError:
+        return path.name
+
+
+def file_record(path: Path, recorded_path: str = None) -> dict:
+    return {"path": recorded_path or portable_path(path), "sha256": file_sha256(path),
+            "size_bytes": Path(path).stat().st_size}
 
 
 def _require_file(path: Path, what: str) -> Path:
@@ -440,7 +452,7 @@ def run_release(args: argparse.Namespace) -> Path:
     delivered_by_kreis = delivered.groupby("kreis")[WORK_COLUMN].sum()
     if args.kreis_totals == "etr2025":
         kreis_totals = read_kreis_totals_table(args.kreis_totals_table)
-        totals_note = f"ETR 2025 employed persons per Kreis ({args.kreis_totals_table})"
+        totals_note = f"ETR 2025 employed persons per Kreis ({portable_path(args.kreis_totals_table)})"
     else:
         kreis_totals = delivered_by_kreis.copy()
         totals_note = "sums of the delivered weights per Kreis"
@@ -556,7 +568,7 @@ def _write_release(args, staging, out_dir, delivered, release, controlled, ledge
     commit, dirty = script_commit()
     created = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     parameters = {"release_id": args.release_id, "kreis_totals": args.kreis_totals,
-                  "kreis_totals_table": str(args.kreis_totals_table) if args.kreis_totals == "etr2025" else "",
+                  "kreis_totals_table": portable_path(args.kreis_totals_table) if args.kreis_totals == "etr2025" else "",
                   "max_site_share": args.max_site_share, "kreise": ",".join(args.kreise),
                   "max_unplaced_share_of_district": MAX_UNPLACED_SHARE_OF_DISTRICT}
     no_building = ledger[ledger["status"] == rules.STATUS_NO_BUILDING]
@@ -573,9 +585,9 @@ def _write_release(args, staging, out_dir, delivered, release, controlled, ledge
               "municipalities_zip": args.municipalities_zip}
     if args.kreis_totals == "etr2025":
         inputs["kreis_totals_table"] = args.kreis_totals_table
-    outputs = {path.name: file_record(path) for path in sorted(staging.iterdir())}
-    for record in outputs.values():  # the files are renamed into place below
-        record["path"] = str(out_dir / Path(record["path"]).name)
+    # The files are renamed into place below, so their recorded path is the final one.
+    outputs = {path.name: file_record(path, portable_path(out_dir / path.name))
+               for path in sorted(staging.iterdir())}
     manifest = {
         "release_id": args.release_id, "created_utc": created,
         "started_utc": started.strftime("%Y-%m-%dT%H:%M:%SZ"),
