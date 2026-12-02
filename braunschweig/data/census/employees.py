@@ -131,6 +131,10 @@ def read_municipal_rows(df_raw: pd.DataFrame, scope_kreise: set,
               f"Landkreis aggregate rows (Kreis totals, not Gemeinden)")
 
     district = df[mask_district]
+    duplicated_kreise = sorted(district.loc[district["ags"].duplicated(keep=False), "ags"].unique())
+    if duplicated_kreise:
+        raise RuntimeError(f"Duplicate Landkreis total rows for Kreis {duplicated_kreise} in the "
+                           f"workbook; a Kreis must have exactly one total row.")
     district_numeric = pd.to_numeric(district["all_total"], errors="coerce")
     if district_numeric.isna().any():
         raise RuntimeError(

@@ -68,6 +68,16 @@ def estimate_suppressed_cells(municipal: pd.DataFrame, district_totals: pd.Serie
         raise RuntimeError(f"Duplicate AGS in the suppressed-cell priors: "
                            f"{sorted(prior_by_ags.index[prior_by_ags.index.duplicated()].unique())}")
 
+    # A suppressed cell needs a district total to take a residual from. A kreisfreie Stadt has none
+    # (it is its own district), and a Landkreis whose total row is missing has none either.
+    no_total = municipal.loc[suppressed & ~municipal["ags"].str[:5].isin(district_totals.index), "ags"]
+    if len(no_total):
+        raise RuntimeError(
+            f"Suppressed cells {sorted(no_total)} have no district total to estimate a residual from "
+            f"(a kreisfreie Stadt has no Landkreis total row, or the Landkreis row is missing from the "
+            f"workbook). They are not estimated and not silently set to 0: correct the input, or set "
+            f"braunschweig.employees_suppressed_cells = zero to count them as 0 (ADR-0215).")
+
     missing = sorted(set(municipal.loc[suppressed, "ags"]) - set(prior_by_ags.index))
     if missing:
         raise RuntimeError(
@@ -83,11 +93,7 @@ def estimate_suppressed_cells(municipal: pd.DataFrame, district_totals: pd.Serie
     ledger_rows = []
     for kreis, group in municipal.groupby("kreis", sort=True):
         if kreis not in district_totals.index:
-            if group["suppressed"].any():
-                raise RuntimeError(
-                    f"Kreis {kreis} has suppressed cells {sorted(group.loc[group['suppressed'], 'ags'])} "
-                    f"but the workbook has no district total row for it.")
-            continue
+            continue  # no suppressed cell here (checked above): nothing to estimate or reconcile
         district_total = int(district_totals[kreis])
         cells = group[group["suppressed"]]
         disclosed_sum = int(group.loc[~group["suppressed"], "value"].sum())

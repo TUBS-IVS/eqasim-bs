@@ -113,14 +113,14 @@ def _codes(ags_list):
     })
 
 
-def _context(tmp_path, mode="district_residual", limit=0.02):
+def _context(tmp_path, mode="district_residual", limit=0.02, codes=None):
     priors_path = tmp_path / "priors.csv"
     pd.DataFrame({
         "ags": ["03151030"], "name": ["Dot"], "prior_value": [1.0], "prior_year": [2024],
         "prior_basis": ["published"], "source": ["test"],
     }).to_csv(priors_path, index=False)
     (tmp_path / "employees.xlsx").touch()
-    codes = _codes(["03151001", "03151030", "03151040"])
+    codes = _codes(codes or ["03151001", "03151030", "03151040"])
     return _FakeContext(
         {"data_path": str(tmp_path), "braunschweig.employees_path": "employees.xlsx",
          "braunschweig.employees_suppressed_cells": mode,
@@ -171,7 +171,76 @@ def test_execute_logs_the_estimated_rate(tmp_path, monkeypatch, capsys):
     employees.execute(_context(tmp_path, limit=0.5))
     lines = [ln for ln in capsys.readouterr().out.splitlines() if ln.startswith(LOG_PREFIX)]
     assert len(lines) == 1
-    assert "1" in lines[0] and "%" in lines[0]
+    # one of the three municipal rows is estimated; its 10 of 910 employees are 1.10 % of the total
+    assert "1/3 rows estimated" in lines[0]
+    assert "estimated weight 10 of 910" in lines[0] and "(1.10%" in lines[0]
+
+
+def test_execute_raises_for_a_dot_cell_in_a_kreisfreie_stadt_and_names_the_way_out(
+        tmp_path, monkeypatch):
+    # A kreisfreie Stadt is its own district: there is no Landkreis total to take a residual from.
+    # Zero mode would count the cell as 0; the default mode must fail loudly instead.
+    raw = _raw([["03101", "Braunschweig, krfr. Stadt", ".", 0, 0, 0, 0, 0]] + _rows(910))
+    monkeypatch.setattr(employees.pd, "read_excel", lambda *a, **k: raw)
+    ctx = _context(tmp_path, limit=0.5, codes=["03101000", "03151001", "03151030", "03151040"])
+    with pytest.raises(RuntimeError, match="03101000") as error:
+        employees.execute(ctx)
+    assert "no district total" in str(error.value) and "employees_suppressed_cells = zero" in str(error.value)
+
+
+def _plain_kreis_rows(district_total, municipal_values):
+    rows = [["03151", "Kreis", district_total, 0, 0, 0, 0, 0]]
+    for number, value in enumerate(municipal_values, start=1):
+        rows.append([f"0315100{number}", f"Gemeinde {number}", value, 0, 0, 0, 0, 0])
+    return rows
+
+
+def test_positive_residual_without_a_suppressed_cell_warns_below_one_percent(
+        tmp_path, monkeypatch, capsys):
+    # 5 of 1000 = 0.5 % of the district total is unexplained: warning, no raise.
+    monkeypatch.setattr(employees.pd, "read_excel",
+                        lambda *a, **k: _raw(_plain_kreis_rows(1000, [600, 395])))
+    out = employees.execute(_context(tmp_path, codes=["03151001", "03151002"]))
+    assert out["weight"].sum() == 995
+    assert "WARNING" in capsys.readouterr().out
+
+
+def test_positive_residual_without_a_suppressed_cell_raises_above_one_percent(
+        tmp_path, monkeypatch):
+    # 20 of 1000 = 2 % of the district total is unexplained: the disclosed cells do not add up.
+    monkeypatch.setattr(employees.pd, "read_excel",
+                        lambda *a, **k: _raw(_plain_kreis_rows(1000, [600, 380])))
+    with pytest.raises(RuntimeError, match=r"positive residual 20 \(2\.00%"):
+        employees.execute(_context(tmp_path, codes=["03151001", "03151002"]))
+
+
+def test_execute_raises_on_a_negative_residual(tmp_path, monkeypatch):
+    # The disclosed municipal values (900) already exceed the district total (800).
+    monkeypatch.setattr(employees.pd, "read_excel", lambda *a, **k: _raw(_rows(800)))
+    with pytest.raises(RuntimeError, match="negative residual"):
+        employees.execute(_context(tmp_path, limit=0.5))
+
+
+def test_execute_rejects_an_unknown_mode(tmp_path, monkeypatch):
+    monkeypatch.setattr(employees.pd, "read_excel", lambda *a, **k: _raw(_rows(910)))
+    with pytest.raises(ValueError, match="employees_suppressed_cells"):
+        employees.execute(_context(tmp_path, mode="interpolate"))
+
+
+def test_execute_raises_when_the_priors_file_is_missing(tmp_path, monkeypatch):
+    monkeypatch.setattr(employees.pd, "read_excel", lambda *a, **k: _raw(_rows(910)))
+    ctx = _context(tmp_path, limit=0.5)
+    (tmp_path / "priors.csv").unlink()
+    with pytest.raises(RuntimeError, match="priors table missing"):
+        employees.execute(ctx)
+
+
+def test_duplicate_landkreis_total_rows_raise_and_name_the_kreis(tmp_path, monkeypatch):
+    rows = _rows(910)
+    monkeypatch.setattr(employees.pd, "read_excel",
+                        lambda *a, **k: _raw(rows + [rows[0]]))
+    with pytest.raises(RuntimeError, match="Duplicate Landkreis total rows.*03151"):
+        employees.execute(_context(tmp_path, limit=0.5))
 
 
 def test_real_2025_workbook_residuals(tmp_path):
