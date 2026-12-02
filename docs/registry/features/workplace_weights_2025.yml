@@ -34,8 +34,11 @@ evidence:
     log_marker: '[building -> municipality]'
     note: |
       The script logs the primary (point in polygon) and fallback (nearest polygon) counts of the building to
-      municipality assignment, and counts the no_total and no_building municipalities; more than 1 % of a district
-      total unplaced raises (an assumption bound, ADR-0216).
+      municipality assignment, writes both counts to release.json (row_counts) and states them with the rate in
+      HANDOVER.md; a fallback share above --max-nearest-municipality-share raises. It also counts the no_total and
+      no_building municipalities; an unplaced share of a district total above --max-unplaced-share raises. Both
+      bounds are assumptions (ADR-0216); tests/test_prepare_workplace_potentials.py asserts the primary count, the
+      fallback count and both raises.
   reference:
     kind: none
     note: |

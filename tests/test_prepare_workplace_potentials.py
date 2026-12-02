@@ -43,26 +43,33 @@ def _square(x, y, size):
     return box(X0 + x, Y0 + y, X0 + x + size, Y0 + y + size)
 
 
-def _write_inputs(root: Path, weights=(10.0, 30.0, 20.0, 7.0)) -> dict:
-    """Write the delivered potentials, polygon archive, pinned sites and district table."""
+def _write_inputs(root: Path, weights=(10.0, 30.0, 20.0, 7.0), outside_building=False, with_gen=True) -> dict:
+    """Write the delivered potentials, polygon archive, pinned sites and district table.
+
+    ``outside_building`` adds DENI05 (weight 0) 2 km east of every polygon: it can only be placed by the
+    nearest-polygon fallback. ``with_gen=False`` leaves the municipal name column out of the polygon layer.
+    """
     potentials = root / "08_redistribution.gpkg"
-    n = len(ID)
+    n = 5 if outside_building else 4
+    cut = slice(0, n)
     buildings = gpd.GeoDataFrame({
-        "building_id": ID, "zone_no": pd.array([1, 1, 2, None], dtype="Int64"),
-        "name": ["a", None, "c", "d"], "label_en": ["office"] * n, "bosserhof_class": ["offices"] * n,
-        "storeys": [1, 2, 1, 1], "floor_area_m2": [100.0, 200.0, 100.0, 50.0],
-        WORK: list(weights),
+        "building_id": (ID + ["DENI05"])[cut], "zone_no": pd.array([1, 1, 2, None, None], dtype="Int64")[cut],
+        "name": ["a", None, "c", "d", "e"][cut], "label_en": ["office"] * n,
+        "bosserhof_class": ["offices"] * n,
+        "storeys": [1, 2, 1, 1, 1][cut], "floor_area_m2": [100.0, 200.0, 100.0, 50.0, 10.0][cut],
+        WORK: (list(weights) + [0.0])[cut],
         **{c: [1.0] * n for c in stage.SOURCE_TO_POTENTIAL if c != WORK},
         "value_assumed": [""] * n,
     }, geometry=[_square(100, 100, 100), _square(300, 100, 100), _square(1100, 100, 100),
-                 _square(2100, 100, 100)], crs="EPSG:25832")
+                 _square(2100, 100, 100), _square(5100, 100, 100)][cut], crs="EPSG:25832")
     buildings.to_file(potentials, layer="buildings", driver="GPKG")
     zones = gpd.GeoDataFrame({"NO": [1, 2], "NAME": ["zone one", "zone two"], "target_Workers": [40.0, 0.0]},
                              geometry=[_square(0, 0, 1000), _square(1000, 0, 1000)], crs="EPSG:25832")
     zones.to_file(potentials, layer="zones", driver="GPKG")
 
     municipal = gpd.GeoDataFrame(
-        {"ARS": ["031510001001", "031510002002", "031510000501"]},
+        {"ARS": ["031510001001", "031510002002", "031510000501"],
+         **({"GEN": ["Alpha", "Beta", "Gamma"]} if with_gen else {})},
         geometry=[_square(0, 0, 1000), _square(1000, 0, 1000), _square(2000, 0, 1000)], crs="EPSG:25832")
     gpkg = root / "DE_VG250.gpkg"
     municipal.to_file(gpkg, layer="vg250_gem", driver="GPKG")
@@ -231,3 +238,137 @@ def test_list_buildings_prints_the_positive_buildings_inside_an_outline(script, 
                  "--potentials", str(inputs["potentials"]), "--municipalities-zip", str(inputs["archive"]),
                  "--municipalities-member", MEMBER, "--kreise", "03151"])
     assert "building_ids: DENI01|DENI02" in capsys.readouterr().out
+
+
+def test_join_counts_are_recorded_and_every_fixture_building_is_on_the_primary_path(
+        script, monkeypatch, tmp_path):
+    out = _run(script, monkeypatch, tmp_path, _write_inputs(tmp_path))
+    manifest = json.loads((out / "release.json").read_text(encoding="utf-8"))
+    assert manifest["row_counts"]["n_buildings_primary"] == 4
+    assert manifest["row_counts"]["n_buildings_nearest_fallback"] == 0
+    assert manifest["parameters"]["max_nearest_municipality_share"] == 0.02
+    assert "4 of 4 buildings lay inside a polygon and 0 (0.00%)" in " ".join(
+        (out / "HANDOVER.md").read_text(encoding="utf-8").split())
+
+
+def test_a_building_outside_every_polygon_is_counted_as_nearest_fallback(script, monkeypatch, tmp_path):
+    inputs = _write_inputs(tmp_path, outside_building=True)
+    out = _run(script, monkeypatch, tmp_path, inputs, extra=("--max-nearest-municipality-share", "0.5"))
+    manifest = json.loads((out / "release.json").read_text(encoding="utf-8"))
+    assert manifest["row_counts"]["n_buildings_primary"] == 4
+    assert manifest["row_counts"]["n_buildings_nearest_fallback"] == 1
+    assert manifest["parameters"]["max_nearest_municipality_share"] == 0.5
+    assert "1 (20.00%) were assigned to the nearest polygon" in " ".join(
+        (out / "HANDOVER.md").read_text(encoding="utf-8").split())
+    changes = pd.read_csv(out / "building_changes.csv", dtype={"ags": str}).set_index("building_id")
+    assert changes.loc["DENI05", "ags"] == "03151501"  # nearest polygon: the unincorporated square
+
+
+def test_a_nearest_fallback_share_above_the_bound_raises(script, monkeypatch, tmp_path):
+    inputs = _write_inputs(tmp_path, outside_building=True)
+    with pytest.raises(RuntimeError, match=r"1 of 5 buildings \(20.0%\).*bound of 2.0%"):
+        _run(script, monkeypatch, tmp_path, inputs)
+    assert not (tmp_path / "releases").exists()
+
+
+def test_a_failure_while_the_release_is_written_leaves_no_directory_and_no_staging_folder(
+        script, monkeypatch, tmp_path):
+    inputs = _write_inputs(tmp_path)
+
+    def broken_loader(path):
+        raise RuntimeError("the model loader refuses the release")
+
+    monkeypatch.setattr(script.potentials_stage, "load_potentials", broken_loader)
+    with pytest.raises(RuntimeError, match="model loader refuses"):
+        _run(script, monkeypatch, tmp_path, inputs)
+    releases = tmp_path / "releases"
+    assert not (releases / "t1").exists()
+    assert list(releases.iterdir()) == []  # no .t1.partial-* staging folder either
+
+
+def test_a_directory_that_appears_before_the_final_rename_is_not_replaced(script, monkeypatch, tmp_path):
+    inputs = _write_inputs(tmp_path)
+    original = script._write_release
+
+    def write_then_collide(args, staging, out_dir, *rest):
+        original(args, staging, out_dir, *rest)
+        out_dir.mkdir()  # another run with the same id finishes first
+        (out_dir / "foreign.txt").write_text("not ours", encoding="utf-8")
+
+    monkeypatch.setattr(script, "_write_release", write_then_collide)
+    with pytest.raises(FileExistsError, match="appeared"):
+        _run(script, monkeypatch, tmp_path, inputs)
+    releases = tmp_path / "releases"
+    assert [p.name for p in releases.iterdir()] == ["t1"]
+    assert [p.name for p in (releases / "t1").iterdir()] == ["foreign.txt"]
+
+
+def test_the_unplaced_bound_is_a_flag_and_is_kept_in_the_manifest(script, monkeypatch, tmp_path):
+    inputs = _write_inputs(tmp_path, weights=(10.0, 30.0, 0.0, 7.0))  # m2 has a target but no weight
+    out = _run(script, monkeypatch, tmp_path, inputs, extra=("--max-unplaced-share", "0.5"))
+    manifest = json.loads((out / "release.json").read_text(encoding="utf-8"))
+    assert manifest["parameters"]["max_unplaced_share_of_district"] == 0.5
+    assert manifest["no_building"]["ags"] == ["03151002"]
+
+
+def test_a_reference_year_that_is_not_a_year_raises_and_names_the_site(script, monkeypatch, tmp_path):
+    inputs = _write_inputs(tmp_path)
+    table = pd.read_csv(inputs["pinned"], dtype=str, keep_default_na=False)
+    table.loc[table["site_id"] == "site_x", "reference_year"] = "2025-12-31"
+    table.to_csv(inputs["pinned"], index=False)
+    with pytest.raises(ValueError, match="site_x"):
+        _run(script, monkeypatch, tmp_path, inputs)
+
+
+def test_ledger_and_pinned_table_name_the_municipalities(script, monkeypatch, tmp_path):
+    out = _run(script, monkeypatch, tmp_path, _write_inputs(tmp_path))
+    ledger = pd.read_csv(out / "municipality_ledger.csv", dtype={"ags": str})
+    assert list(ledger.columns[:2]) == ["ags", "municipality_name"]
+    assert ledger.set_index("ags")["municipality_name"].to_dict() == {
+        "03151001": "Alpha", "03151002": "Beta", "03151501": "Gamma"}
+    applied = pd.read_csv(out / "pinned_sites_applied.csv", dtype={"ags": str})
+    assert list(applied.columns[:3]) == ["site_id", "ags", "municipality_name"]
+    assert applied["municipality_name"].tolist() == ["Alpha"]
+    handover = (out / "HANDOVER.md").read_text(encoding="utf-8")
+    assert "Gamma" in handover and "Beta" in handover  # no_total area and the review site's municipality
+
+
+def test_a_polygon_layer_without_municipality_names_raises_and_names_the_layer(
+        script, monkeypatch, tmp_path):
+    inputs = _write_inputs(tmp_path, with_gen=False)
+    with pytest.raises(ValueError, match="vg250_gem.*GEN"):
+        _run(script, monkeypatch, tmp_path, inputs)
+
+
+def test_the_handover_states_that_the_no_total_weight_mixes_two_universes_with_etr_totals(
+        script, monkeypatch, tmp_path):
+    inputs = _write_inputs(tmp_path)
+    etr = " ".join((_run(script, monkeypatch, tmp_path, inputs, "t1") / "HANDOVER.md").read_text(
+        encoding="utf-8").split())
+    delivered = " ".join((_run(script, monkeypatch, tmp_path, inputs, "t2", ("--kreis-totals", "delivered"))
+                          / "HANDOVER.md").read_text(encoding="utf-8").split())
+    assert "mixes the two universes" in etr and "no_total_weight_kept" in etr
+    assert "mixes the two universes" not in delivered
+
+
+def test_read_municipal_employees_reads_a_workbook_and_fills_the_suppressed_cell(script, tmp_path):
+    # Layout of GENESIS 13111-01-03-5: eight header rows, then ags, name and six count columns.
+    header = [[f"title line {i}"] + [None] * 7 for i in range(8)]
+    rows = [
+        ["DG", "Deutschland", 0, 0, 0, 0, 0, 0],                # the real workbook starts with aggregate rows
+        ["03101", "Braunschweig, Stadt", 500, 0, 0, 0, 0, 0],   # kreisfreie Stadt: a municipality
+        ["03151", "Gifhorn, Landkreis", 910, 0, 0, 0, 0, 0],    # Landkreis total, not a municipality
+        ["03151001", "Numeric", 900, 0, 0, 0, 0, 0],
+        ["03151030", "Dot", ".", 0, 0, 0, 0, 0],                # suppressed: residual 910 - 900
+        ["03151040", "Dash", "-", 0, 0, 0, 0, 0],               # disclosed zero
+    ]
+    workbook = tmp_path / "workbook.xlsx"
+    pd.DataFrame(header + rows).to_excel(workbook, header=False, index=False)
+    priors = tmp_path / "priors.csv"
+    pd.DataFrame({"ags": ["03151030"], "name": ["Dot"], "prior_value": [1.0]}).to_csv(priors, index=False)
+    out = script.read_municipal_employees(workbook, priors).set_index("ags")
+    assert out["weight"].to_dict() == {"03101000": 500, "03151001": 900, "03151030": 10, "03151040": 0}
+    assert out["kreis"].to_dict() == {"03101000": "03101", "03151001": "03151", "03151030": "03151",
+                                      "03151040": "03151"}
+    assert out["estimated"].to_dict() == {"03101000": False, "03151001": False, "03151030": True,
+                                          "03151040": False}
