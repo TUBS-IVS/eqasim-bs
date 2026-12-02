@@ -19,9 +19,8 @@ acquisition:
     check?" and its employer benchmark table). The further rows come from the establishment research of 28 and 29
     November 2026 (a local research folder of the owner that is not part of the repository); the owner decided on
     2 December 2026 that every staff figure of that research is used. The source of every figure is in its row, and
-    the note of each row of the research says whether its source was re-read on 2 December 2026, could not be re-read
-    (and why), or was taken from the research (one row, siemens_mobility_braunschweig, does not state it yet).
-    Nothing is invented. Rows with status apply act in the release script, rows with status review are carried and
+    the note of every row says whether its source was re-read on 2 December 2026, could not be re-read (and why), or
+    was taken over without re-reading. Nothing is invented. Rows with status apply act in the release script, rows with status review are carried and
     not applied; the table itself lists them (one fact, one owner). Rule for the bound: a figure that is a lower
     bound does not lower a site; the one exception is named in its row (peiner_traeger_perimeter). Where the
     research names other firms on the grounds that the figure does not count, and the figure cannot overstate the
@@ -30,11 +29,10 @@ acquisition:
     the outline. Columns: site_id, ags, building_ids (separated by |),
     headcount, status, reference_year, headcount_unit, bound, source, note.
     Building ids: the positive-weight buildings of the delivered potentials whose representative point lies in the
-    site outline (OpenStreetMap-derived outlines in the owner's local research folder, files
-    abgleich/Standortflaechen.geojson and runde3/Messflaechen_neu.geojson, WGS84; not committed), found with
-    scripts/prepare_workplace_potentials.py --list-buildings against the delivered file of the record
-    building_potentials_redistribution. The Action row has no outline in those two files; its building_ids are empty
-    on purpose (not guessed; its note says so).
+    site outline (OpenStreetMap-derived outlines, WGS84; the outline files of the establishment research, local, not
+    part of the repository), found with scripts/prepare_workplace_potentials.py --list-buildings against the
+    delivered file of the record building_potentials_redistribution. The Action row has no outline in those files;
+    its building_ids are empty on purpose (not guessed; its note says so).
   script: scripts/prepare_workplace_potentials.py
 storage:
   expected_path: eqasim-data/data/braunschweig/svb/workplace_pinned_sites.csv
