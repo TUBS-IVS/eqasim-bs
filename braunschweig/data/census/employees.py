@@ -21,7 +21,15 @@ Output schema:
 import os
 import pandas as pd
 
+from braunschweig import synpp_tokens
+from braunschweig.data.census import suppressed_cells as _suppressed_cells
 from braunschweig.data.census.suppressed_cells import estimate_suppressed_cells
+
+# Helper whose code this stage runs: synpp hashes only this module's source, so the source of
+# the estimator goes into the stage token (ADR-0136, ADR-0215). Without it an edit of the
+# estimator would silently reuse the stage's cached attraction vector.
+_HELPER_MODULES = (_suppressed_cells,)
+_DEFERRED_HELPER_MODULE_NAMES = ()
 
 # Kept equal to braunschweig.data.census.employment; same GENESIS policy.
 GENESIS_SUPPRESSION_MARKERS = {".", "-"}
@@ -270,11 +278,17 @@ def validate(context):
                         context.config("braunschweig.employees_path"))
     if not os.path.exists(path):
         raise RuntimeError(f"GENESIS 13111-01-03-5 XLSX missing: {path}")
-    size = os.path.getsize(path)
+    token = synpp_tokens.source_token(
+        _HELPER_MODULES, _DEFERRED_HELPER_MODULE_NAMES,
+        stage_label=__name__ + ".validate()")
+    # Content digests, not sizes: an edited cell of equal length must invalidate the cached
+    # attraction vector, and a committed text file has another size in a CRLF and an LF checkout.
+    token["files"] = {"employees_workbook": synpp_tokens.file_sha256(path)}
+    # The priors table is read (and so hashed) only in the mode that uses it.
     if context.config("braunschweig.employees_suppressed_cells") == "district_residual":
         priors_path = os.path.join(context.config("data_path"),
                                    context.config("braunschweig.employees_suppressed_priors_path"))
         if not os.path.exists(priors_path):
             raise RuntimeError(f"Suppressed-cell priors table missing: {priors_path}")
-        size += os.path.getsize(priors_path)
-    return size
+        token["files"]["suppressed_cell_priors"] = synpp_tokens.text_file_sha256(priors_path)
+    return token

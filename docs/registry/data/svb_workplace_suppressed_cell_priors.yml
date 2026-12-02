@@ -34,7 +34,7 @@ verification:
   verifier_entry: null
   notes: |
     Not listed in scripts/verify_braunschweig_inputs.py: committed with the checkout and read by the
-    employees stage (its validate step hashes the file size). Pinned by tests/test_employees_suppressed_cells.py.
+    employees stage (its validate step folds the CRLF-normalised content digest into the stage token, in mode district_residual only). Pinned by tests/test_employees_suppressed_cells.py.
     The path is ignored by the catch-all eqasim-data/* rule, so the file is committed with git add -f; the
     .gitignore comment lists it.
 requirements:

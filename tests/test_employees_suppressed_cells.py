@@ -243,6 +243,44 @@ def test_duplicate_landkreis_total_rows_raise_and_name_the_kreis(tmp_path, monke
         employees.execute(_context(tmp_path, limit=0.5))
 
 
+def _validate_context(tmp_path, mode):
+    return _FakeContext(
+        {"data_path": str(tmp_path), "braunschweig.employees_path": "employees.xlsx",
+         "braunschweig.employees_suppressed_cells": mode,
+         "braunschweig.employees_suppressed_priors_path": "priors.csv"},
+        {}, tmp_path)
+
+
+def _write_priors(path, prior_value):
+    path.write_text(f"ags,prior_value\n03151030,{prior_value}\n", encoding="utf-8")
+
+
+def test_validate_token_follows_the_content_of_the_inputs_not_their_size(tmp_path):
+    # A size-based token keeps the cache valid when a prior is changed to a value of the same
+    # length (2077 -> 2078), and when a workbook cell changes without changing the file size.
+    (tmp_path / "employees.xlsx").write_bytes(b"workbook-A")
+    priors = tmp_path / "priors.csv"
+    _write_priors(priors, 2077)
+    ctx = _validate_context(tmp_path, "district_residual")
+    token_before = employees.validate(ctx)
+
+    _write_priors(priors, 2078)
+    assert employees.validate(ctx) != token_before
+    _write_priors(priors, 2077)
+    assert employees.validate(ctx) == token_before
+
+    (tmp_path / "employees.xlsx").write_bytes(b"workbook-B")
+    assert employees.validate(ctx) != token_before
+
+
+def test_validate_token_in_zero_mode_does_not_depend_on_the_priors_table(tmp_path):
+    (tmp_path / "employees.xlsx").write_bytes(b"workbook-A")
+    ctx = _validate_context(tmp_path, "zero")
+    token_without_priors = employees.validate(ctx)  # no priors file exists: must not raise
+    _write_priors(tmp_path / "priors.csv", 2077)
+    assert employees.validate(ctx) == token_without_priors
+
+
 def test_real_2025_workbook_residuals(tmp_path):
     data_path = REPO_ROOT / "eqasim-data" / "data"
     workbook = data_path / "braunschweig" / "13111-01-03-5.xlsx"
