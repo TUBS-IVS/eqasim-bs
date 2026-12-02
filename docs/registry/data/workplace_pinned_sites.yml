@@ -56,4 +56,4 @@ limitations: |
   stored as stated in headcount_unit and bound. Reference years differ per row. The headcounts of review rows are
   not applied, and a row may establish presence only (empty headcount).
 notes: |
-  Part B of umbrella issue #709. Consumed through the release script only; no stage reads it.
+  The release script of umbrella issue #709 consumes it; no stage reads it.

@@ -25,9 +25,12 @@ acquisition:
   script: scripts/prepare_workplace_potentials.py
   notes: |
     Every release directory holds workplace_potentials.gpkg (layer buildings only), building_changes.csv,
-    municipality_ledger.csv, zone_sums.csv, pinned_sites_applied.csv, release.json (release id, script commit,
+    municipality_ledger.csv, zone_sums.csv, pinned_sites_applied.csv, nearest_municipality_buildings.csv (the
+    buildings that lay in no municipal polygon, with their weight), release.json (release id, script commit,
     parameters, SHA-256 and size of every input and output, counts, totals before and after) and a generated
-    HANDOVER.md. The hashes of a release live in its release.json, not here.
+    HANDOVER.md. The hashes of a release live in its release.json, not here. workplace_potentials.gpkg embeds a
+    write timestamp (gpkg_contents.last_change), so its hash differs between identical runs; the CSV tables are the
+    reproducible part (identical inputs give identical bytes).
 storage:
   expected_path: eqasim-data/data/braunschweig/buildings/releases/<release_id>/workplace_potentials.gpkg
   committed: false
@@ -54,4 +57,4 @@ limitations: |
   workplace_weights_2025: not enabled). The delivered zone targets are not changed, so a zone with a delivered target
   of zero stays small; HANDOVER.md lists them for the pipeline author.
 notes: |
-  Part B of umbrella issue #709. The rule and the rejected alternatives are owned by ADR-0216.
+  The release script of umbrella issue #709. The rule and the rejected alternatives are owned by ADR-0216.

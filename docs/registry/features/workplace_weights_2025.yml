@@ -35,10 +35,12 @@ evidence:
     note: |
       The script logs the primary (point in polygon) and fallback (nearest polygon) counts of the building to
       municipality assignment, writes both counts to release.json (row_counts) and states them with the rate in
-      HANDOVER.md; a fallback share above --max-nearest-municipality-share raises. It also counts the no_total and
+      HANDOVER.md together with the share of the work weight on the fallback, lists those buildings in
+      nearest_municipality_buildings.csv, and raises when the share of the buildings or of their weight is above
+      --max-nearest-municipality-share. It also counts the no_total and
       no_building municipalities; an unplaced share of a district total above --max-unplaced-share raises. Both
       bounds are assumptions (ADR-0216); tests/test_prepare_workplace_potentials.py asserts the primary count, the
-      fallback count and both raises.
+      fallback count, the listed building and the raises on the count and on the weight.
   reference:
     kind: none
     note: |
@@ -59,5 +61,5 @@ assessment:
     model switches to it; nothing is enabled until then.
   source: ADR-0216
 notes: |
-  Part B of umbrella issue #709. Records: workplace_pinned_sites, etr2025_employed_by_kreis,
+  The release script of umbrella issue #709. Records: workplace_pinned_sites, etr2025_employed_by_kreis,
   building_potentials_workplaces_2025.

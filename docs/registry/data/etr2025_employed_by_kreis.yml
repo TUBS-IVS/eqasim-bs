@@ -55,5 +55,5 @@ limitations: |
   employed persons or only SvB is not stated in their record (ASSUMPTION: all employed persons, ADR-0216). The
   rounding to hundreds changes a district total by at most 0.05 thousand.
 notes: |
-  Part B of umbrella issue #709. The use (default district totals of the release script, switchable to the delivered
+  The release script of umbrella issue #709 uses it. The use (default district totals of the release script, switchable to the delivered
   sums) is owned by ADR-0216.
