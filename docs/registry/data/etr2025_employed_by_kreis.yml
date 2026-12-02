@@ -1,0 +1,59 @@
+dataset: etr2025_employed_by_kreis
+title: Employed persons 2025 per Kreis (Erwerbstaetigenrechnung der Laender, ETR)
+provider: Arbeitskreis "Erwerbstaetigenrechnung der Laender" (Statistische Aemter der Laender), Reihe 2 Band 1, edited by the Hessisches Statistisches Landesamt
+vintage: |
+  Calculation state August 2026 (Berechnungsstand des Statistischen Bundesamts), published November 2026; the column
+  for the year 2025. The values are annual averages, not a 30 June reference day (limitations).
+geography: |
+  The eight Kreise of the model region: 03101, 03102, 03103, 03151, 03153, 03154, 03157, 03158. One row per Kreis.
+crs: null
+roles:
+- reference_table
+used_by: []
+acquisition:
+  method: manual_download
+  source: |
+    Official PDF downloaded on 2 December 2026 from
+    https://www.statistikportal.de/sites/default/files/2026-11/ETR_R2B1_OB2025_BSAug2026_0.pdf
+    (local, not committed: eqasim-data/data/braunschweig/svb/raw/etr_2025/ETR_R2B1_OB2025_BSAug2026_0.pdf,
+    14,011,941 bytes, SHA-256 7248f6331060e7c54dccae735bbb8e09706f04191588fb7ada46ee3ce976439a). The PDF embeds the
+    workbook (local, not committed: eqasim-data/data/braunschweig/svb/raw/etr_2025_workbook/ETR_R2B1_OB2025_BSAug2026.xlsx,
+    4,464,285 bytes, SHA-256 14038071e295c883af4efe6231d9dd0a673bad86226f87c70e0fc0b86c3e525b). Reading: sheet "Tab 1",
+    the header row (row index 1) carries the years, the Kreis code is in column index 1, the 2025 column holds
+    thousands of persons; the committed table keeps the eight Kreise, rounded to one decimal of thousands (see
+    licensing) and multiplied by 1000. Columns: kreis, employed_2025 (persons), source.
+  script: null
+storage:
+  expected_path: eqasim-data/data/braunschweig/svb/etr2025_employed_by_kreis.csv
+  committed: true
+  local_only: false
+verification:
+  verifier_entry: null
+  notes: |
+    Not listed in scripts/verify_braunschweig_inputs.py. Read and validated by scripts/prepare_workplace_potentials.py
+    (columns, unique Kreis, positive totals). The path is ignored by the catch-all eqasim-data/* rule, so the file is
+    committed with git add -f; the .gitignore comment lists it.
+requirements:
+  synthesis: not_needed
+  matsim: not_needed
+  production: optional
+licensing:
+  license: publisher's imprint (page 4 of the PDF) and notes (page 6), paraphrased; no named licence
+  restricted: false
+  redistribution: allowed
+  notes: |
+    Paraphrase of the imprint and the "Wichtige Hinweise", read 2 December 2026: reproduction and distribution, also
+    in extracts, are permitted with a source reference. The results with several hidden decimals may only be used for
+    own calculations; absolute numbers may be passed on to third parties or published only at the released
+    precision (persons in thousands with one decimal) and with a source reference. The committed table therefore
+    holds the released precision (hundreds of persons) and not the unrounded workbook cells.
+limitations: |
+  The ETR counts employed persons (Erwerbstaetigenkonzept: full-time, part-time and marginally employed persons;
+  employees and self-employed incl. family workers; Inlandskonzept, i.e. employed persons at the place of work; PDF
+  page 10) as an annual average. The municipal employee counts of the release script are SvB at the workplace on
+  30 June (record genesis_svb_workplace), a narrower universe. Whether the delivered building weights count all
+  employed persons or only SvB is not stated in their record (ASSUMPTION: all employed persons, ADR-0216). The
+  rounding to hundreds changes a district total by at most 0.05 thousand.
+notes: |
+  Part B of umbrella issue #709. The use (default district totals of the release script, switchable to the delivered
+  sums) is owned by ADR-0216.

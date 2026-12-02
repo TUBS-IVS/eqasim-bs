@@ -134,7 +134,12 @@ zensus_hh_inspect.txt
 # docs/registry/data/lsn_population_20_29_by_kreis.yml), the hand-assembled priors table of the
 # suppressed municipal workplace cells (eqasim-data/data/braunschweig/svb/svb_workplace_suppressed_cell_priors.csv,
 # five rows of published BA counts plus one stated assumption; record
-# docs/registry/data/svb_workplace_suppressed_cell_priors.yml), plus the
+# docs/registry/data/svb_workplace_suppressed_cell_priors.yml), the hand-edited pinned-sites table of the
+# 2025 work-potential release (eqasim-data/data/braunschweig/svb/workplace_pinned_sites.csv, eight rows of
+# cited public headcounts; record docs/registry/data/workplace_pinned_sites.yml) and the eight-row ETR 2025
+# district table at the publisher's released precision
+# (eqasim-data/data/braunschweig/svb/etr2025_employed_by_kreis.csv; record
+# docs/registry/data/etr2025_employed_by_kreis.yml), plus the
 # documentation markdown.
 # NOT committed (restricted source licences, issue #436, ADR-0140): the three geometry files
 # parking_zones_2026.geojson, parking_resident_districts_2026.geojson and parking_garages_2026.geojson

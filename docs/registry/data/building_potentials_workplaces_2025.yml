@@ -1,0 +1,57 @@
+dataset: building_potentials_workplaces_2025
+title: Building potentials with 2025 work weights (release written by the release script)
+provider: derived in-repo by scripts/prepare_workplace_potentials.py from the delivered potentials (record building_potentials_redistribution)
+vintage: |
+  One directory per release id below the releases folder (first release id 2025a, written 2 December 2026). Municipal
+  employee counts: GENESIS workbook, 30 June 2025; district totals: ETR 2025.
+geography: The Braunschweig model area (ZGB); same buildings as the delivered file (same rows, same columns, same CRS).
+crs: EPSG:25832
+roles:
+- derived_input
+- spatial_input
+used_by:
+- braunschweig.data.building_potentials
+acquisition:
+  method: derived
+  source: |
+    scripts/prepare_workplace_potentials.py (rules: braunschweig/data/building_potentials_release.py, ADR-0216).
+    Inputs: the delivered potentials (record building_potentials_redistribution), the GENESIS workbook (record
+    genesis_svb_workplace) with the suppressed-cell priors (record svb_workplace_suppressed_cell_priors, ADR-0215), the
+    municipal polygons of the model (VG250 archive named by the config keys germany.population_path and
+    germany.population_source, layer vg250_gem, ags = ARS[:5] + ARS[9:]), the pinned sites (record
+    workplace_pinned_sites) and the district totals (record etr2025_employed_by_kreis). Only assigned_Workers differs
+    from the delivered layer. The stage reads the release through the existing config key building_potentials_path;
+    no config points at a release yet.
+  script: scripts/prepare_workplace_potentials.py
+  notes: |
+    Every release directory holds workplace_potentials.gpkg (layer buildings only), building_changes.csv,
+    municipality_ledger.csv, zone_sums.csv, pinned_sites_applied.csv, release.json (release id, script commit,
+    parameters, SHA-256 and size of every input and output, counts, totals before and after) and a generated
+    HANDOVER.md. The hashes of a release live in its release.json, not here.
+storage:
+  expected_path: eqasim-data/data/braunschweig/buildings/releases/<release_id>/workplace_potentials.gpkg
+  committed: false
+  local_only: true
+  notes: Local data product like the delivered file; never overwritten, a new rule or table edit gets a new release id.
+verification:
+  verifier_entry: null
+  notes: |
+    The script re-opens the written file with braunschweig.data.building_potentials.load_potentials, compares every
+    column except assigned_Workers with the delivered layer and checks every municipal target within 1e-6 relative
+    before the directory appears. Pinned by tests/test_prepare_workplace_potentials.py.
+requirements:
+  synthesis: optional
+  matsim: not_needed
+  production: optional
+licensing:
+  license: derived from the delivered potentials (dl-de/zero-2-0 ALKIS, LGLN, and ODbL OpenStreetMap)
+  restricted: false
+  redistribution: restricted
+  notes: Like the delivered file it is not distributed in the repository; available on request from TUBS-IVS.
+limitations: |
+  Modelled weights, not observed headcounts. A release rescales the work weights only; every other potential column of
+  the delivered file is unchanged. The owner decides when the model switches to a release (feature record
+  workplace_weights_2025: not enabled). The delivered zone targets are not changed, so a zone with a delivered target
+  of zero stays small; HANDOVER.md lists them for the pipeline author.
+notes: |
+  Part B of umbrella issue #709. The rule and the rejected alternatives are owned by ADR-0216.
