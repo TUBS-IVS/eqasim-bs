@@ -85,3 +85,41 @@ def test_municipality_with_a_target_but_no_weighted_building_is_reported_unplace
     row = ledger.set_index("ags").loc["m3"]
     assert (row["status"], row["target"], row["weight_after"]) == ("no_building", 30.0, 0.0)
     assert out["weight"].tolist() == [20.0, 60.0, 120.0, 50.0, 0.0]
+
+
+def test_pinned_site_leaves_the_free_buildings_rescaled_by_a_factor_other_than_one():
+    # 50 pinned on a; the free buildings b, c (30, 60) share 200 - 50 = 150: factor 150 / 90, no cap involved.
+    out, ledger = R.apply_controls(_buildings(), _targets(), _pins("a", 50.0))
+    assert out["weight"].tolist() == [50.0, 50.0, 100.0, 50.0]
+    assert ledger.set_index("ags").loc["m1", "scale_free"] == pytest.approx(150.0 / 90.0)
+
+
+def test_a_site_whose_buildings_all_have_zero_weight_is_split_equally():
+    buildings = pd.concat([_buildings(), pd.DataFrame(
+        {"building_id": ["z1", "z2"], "ags": ["m1", "m1"], "weight": [0.0, 0.0]})], ignore_index=True)
+    out, _ = R.apply_controls(buildings, _targets(), _pins("z1|z2", 40.0))
+    # 40 split equally over the two empty buildings; a, b, c (100) are rescaled to 200 - 40 = 160.
+    assert out["weight"].tolist() == [16.0, 48.0, 96.0, 50.0, 20.0, 20.0]
+
+
+def test_pinning_every_weighted_building_of_a_municipality_raises():
+    with pytest.raises(RuntimeError, match="m1"):
+        R.apply_controls(_buildings(), _targets(), _pins("a|b|c", 110.0))
+
+
+def test_two_sites_that_together_exceed_the_municipal_target_raise():
+    pins = pd.concat([_pins("a", 190.0), _pins("b", 190.0).assign(site_id="site_y")], ignore_index=True)
+    with pytest.raises(RuntimeError, match="m1"):  # each site is capped at 180, together 360 > 200
+        R.apply_controls(_buildings(), _targets(), pins)
+
+
+def test_a_building_pinned_by_two_sites_raises():
+    pins = pd.concat([_pins("a", 50.0), _pins("a|b", 60.0).assign(site_id="site_y")], ignore_index=True)
+    with pytest.raises(RuntimeError, match="site_y"):
+        R.apply_controls(_buildings(), _targets(), pins)
+
+
+def test_a_municipality_with_two_targets_raises():
+    targets = pd.concat([_targets(), pd.DataFrame({"ags": ["m1"], "target": [10.0]})], ignore_index=True)
+    with pytest.raises(RuntimeError, match="m1"):
+        R.apply_controls(_buildings(), targets, _no_pins())
