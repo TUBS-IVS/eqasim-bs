@@ -21,7 +21,9 @@ import pandas as pd
 
 # A positive residual in a Landkreis without any suppressed cell means the disclosed cells do not add
 # up to the published total (a parse or scope problem, not a suppression). Warn on any, raise above
-# this share of the district total.
+# this share of the district total. ASSUMPTION: a bound that separates rounding-sized gaps between
+# publication levels from a broken table, not a literature value; the employees stage passes the config
+# key braunschweig.employees_max_unexplained_residual_share (default this value).
 UNEXPLAINED_RESIDUAL_RAISE_FRACTION: float = 0.01
 
 LEDGER_COLUMNS = ["kreis", "ags", "district_total", "disclosed_sum", "residual",
@@ -45,13 +47,16 @@ def _largest_remainder(residual: int, priors: pd.Series) -> pd.Series:
     return pd.Series(floors)
 
 
-def estimate_suppressed_cells(municipal: pd.DataFrame, district_totals: pd.Series,
-                              priors: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
+def estimate_suppressed_cells(municipal: pd.DataFrame, district_totals: pd.Series, priors: pd.DataFrame,
+                              unexplained_residual_raise_fraction: float = UNEXPLAINED_RESIDUAL_RAISE_FRACTION
+                              ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Fill every suppressed municipal cell from the residual of its district.
 
     ``municipal``: columns ``ags`` (8-digit string), ``value`` (float, NaN where suppressed) and
     ``suppressed`` (bool). ``district_totals``: published totals indexed by the 5-digit Kreis code.
     ``priors``: columns ``ags`` and ``prior_value`` (> 0), one row per suppressed cell at least.
+    ``unexplained_residual_raise_fraction``: a positive residual without a suppressed cell above this
+    share of the district total raises (below it only warns).
 
     Returns ``municipal`` with an integer ``value`` in every suppressed row plus the bool column
     ``estimated``, and a ledger with one row per suppressed cell (``LEDGER_COLUMNS``).
@@ -109,11 +114,12 @@ def estimate_suppressed_cells(municipal: pd.DataFrame, district_totals: pd.Serie
                 print(f"[braunschweig.employees] WARNING: Kreis {kreis} has no suppressed cell but "
                       f"the district total exceeds the municipal sum by {residual} "
                       f"({100.0 * fraction:.2f}% of the district total).")
-                if fraction > UNEXPLAINED_RESIDUAL_RAISE_FRACTION:
+                if fraction > unexplained_residual_raise_fraction:
                     raise RuntimeError(
                         f"Kreis {kreis}: positive residual {residual} "
                         f"({100.0 * fraction:.2f}% of the district total) without any suppressed "
-                        f"cell, above {100.0 * UNEXPLAINED_RESIDUAL_RAISE_FRACTION:.0f}%.")
+                        f"cell, above {100.0 * unexplained_residual_raise_fraction:.1f}% "
+                        f"(braunschweig.employees_max_unexplained_residual_share).")
             continue
         cell_priors = prior_by_ags.reindex(cells["ags"])
         split = _largest_remainder(residual, cell_priors)

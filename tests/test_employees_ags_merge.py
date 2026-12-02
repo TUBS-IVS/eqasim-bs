@@ -35,6 +35,10 @@ class _FakeContext:
     def stage(self, name):
         return self._stages[name]
 
+    def path(self):
+        # The stage report lands next to the (temporary) data path of the test.
+        return self._config["data_path"]
+
 
 def _employees_raw_frame(rows: list[list]) -> pd.DataFrame:
     """Build the frame ``pd.read_excel`` would hand ``execute()`` post-parse.

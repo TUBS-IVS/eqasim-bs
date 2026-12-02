@@ -5,6 +5,8 @@ The pure estimator is tested on small hand-computed groups; the reader tests dri
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import os
 from pathlib import Path
 
@@ -113,7 +115,7 @@ def _codes(ags_list):
     })
 
 
-def _context(tmp_path, mode="district_residual", limit=0.02, codes=None):
+def _context(tmp_path, mode="district_residual", limit=0.02, codes=None, unexplained=0.01):
     priors_path = tmp_path / "priors.csv"
     pd.DataFrame({
         "ags": ["03151030"], "name": ["Dot"], "prior_value": [1.0], "prior_year": [2024],
@@ -125,7 +127,8 @@ def _context(tmp_path, mode="district_residual", limit=0.02, codes=None):
         {"data_path": str(tmp_path), "braunschweig.employees_path": "employees.xlsx",
          "braunschweig.employees_suppressed_cells": mode,
          "braunschweig.employees_suppressed_priors_path": "priors.csv",
-         "braunschweig.employees_max_estimated_weight_share": limit},
+         "braunschweig.employees_max_estimated_weight_share": limit,
+         "braunschweig.employees_max_unexplained_residual_share": unexplained},
         {"eqasim_common.spatial.codes": codes}, tmp_path)
 
 
@@ -145,6 +148,45 @@ def test_execute_estimates_dot_cells_and_keeps_dash_cells_zero(tmp_path, monkeyp
     assert weights == {"031510010000": 900.0, "031510300000": 10.0, "031510400000": 0.0}
     assert out["weight"].sum() == 910
     assert (tmp_path / "suppressed_cells_ledger.csv").exists()
+
+
+@pytest.mark.parametrize("mode", ["district_residual", "zero"])
+def test_execute_writes_the_counts_of_every_dropping_step_to_a_report(tmp_path, monkeypatch, mode):
+    # Fixture rows: the Landkreis total, a numeric municipality, a "." cell, a "-" cell; one row has no
+    # AGS and one lies in a Kreis outside the scope.
+    rows = _rows(910) + [[None, "Footnote", 0, 0, 0, 0, 0, 0], ["03999001", "Elsewhere", 5, 0, 0, 0, 0, 0]]
+    monkeypatch.setattr(employees.pd, "read_excel", lambda *a, **k: _raw(rows))
+    employees.execute(_context(tmp_path, mode=mode, limit=0.5))
+    report = json.loads((tmp_path / "employees_report.json").read_text(encoding="utf-8"))
+    assert report["mode"] == mode and report["completed"] is True
+    assert (report["rows_read"], report["rows_without_ags_dropped"]) == (6, 1)
+    assert (report["landkreis_aggregate_rows_excluded"], report["rows_outside_scope_dropped"]) == (1, 1)
+    assert (report["municipal_rows"], report["dash_rows_kept_as_zero"], report["dot_cells_found"]) == (3, 1, 1)
+    assert report["coerce_int"]["marker_dot_coerced_to_zero"] == 1
+    assert report["coerce_int"]["marker_dash_coerced_to_zero"] == 1
+    assert report["coerce_int"]["unexplained_non_numeric_coerced_to_zero"] == 0
+    assert report["ags_merge"]["rows_matched"] == 3 and report["ags_merge"]["ags_unmatched"] == 0
+    if mode == "district_residual":
+        assert report["suppressed_cells"]["cells_estimated"] == 1
+        assert report["suppressed_cells"]["estimated_weight"] == 10
+        assert report["output"]["total_weight"] == 910
+    else:
+        assert report["suppressed_cells"] == {"cells_estimated": 0, "cells_coerced_to_zero": 1}
+        assert report["output"]["total_weight"] == 900
+
+
+def test_zero_mode_does_not_raise_on_landkreis_rows_and_gives_the_same_output(tmp_path, monkeypatch):
+    # The previous reader ignored the Landkreis rows: a duplicated total and a non-numeric total are
+    # no reason to stop in the mode that is documented as that reader.
+    clean = _rows(910)
+    broken = clean + [clean[0], ["03154", "Kreis without a number", "x", 0, 0, 0, 0, 0]]
+    monkeypatch.setattr(employees.pd, "read_excel", lambda *a, **k: _raw(clean))
+    (tmp_path / "a").mkdir()
+    (tmp_path / "b").mkdir()
+    expected = employees.execute(_context(tmp_path / "a", mode="zero"))
+    monkeypatch.setattr(employees.pd, "read_excel", lambda *a, **k: _raw(broken))
+    out = employees.execute(_context(tmp_path / "b", mode="zero"))
+    pd.testing.assert_frame_equal(out, expected)
 
 
 def test_execute_zero_mode_is_byte_identical_to_the_previous_reader(tmp_path, monkeypatch):
@@ -214,6 +256,14 @@ def test_positive_residual_without_a_suppressed_cell_raises_above_one_percent(
         employees.execute(_context(tmp_path, codes=["03151001", "03151002"]))
 
 
+def test_the_unexplained_residual_bound_is_a_config_key(tmp_path, monkeypatch):
+    # 5 of 1000 = 0.5 % is below the default bound (warning only) and above a bound of 0.1 %.
+    monkeypatch.setattr(employees.pd, "read_excel",
+                        lambda *a, **k: _raw(_plain_kreis_rows(1000, [600, 395])))
+    with pytest.raises(RuntimeError, match="employees_max_unexplained_residual_share"):
+        employees.execute(_context(tmp_path, codes=["03151001", "03151002"], unexplained=0.001))
+
+
 def test_execute_raises_on_a_negative_residual(tmp_path, monkeypatch):
     # The disclosed municipal values (900) already exceed the district total (800).
     monkeypatch.setattr(employees.pd, "read_excel", lambda *a, **k: _raw(_rows(800)))
@@ -281,12 +331,19 @@ def test_validate_token_in_zero_mode_does_not_depend_on_the_priors_table(tmp_pat
     assert employees.validate(ctx) == token_without_priors
 
 
+# The residuals below belong to this vintage of the workbook (GENESIS 13111-01-03-5, 30 June 2025).
+_PINNED_WORKBOOK_SHA256 = "045932305a5d58492a5b777b2db16559849e6600ccfd93bcad45954853598076"
+
+
 def test_real_2025_workbook_residuals(tmp_path):
     data_path = REPO_ROOT / "eqasim-data" / "data"
     workbook = data_path / "braunschweig" / "13111-01-03-5.xlsx"
     priors = data_path / "braunschweig" / "svb" / "svb_workplace_suppressed_cell_priors.csv"
     if not workbook.exists() or not priors.exists():
         pytest.skip("real workbook or priors table not present in this checkout")
+    if hashlib.sha256(workbook.read_bytes()).hexdigest() != _PINNED_WORKBOOK_SHA256:
+        pytest.skip("the local workbook is another vintage than the one whose residuals this test pins "
+                    "(SHA-256 differs from _PINNED_WORKBOOK_SHA256); re-pin the values for the new vintage")
     _assert_real_workbook(data_path, tmp_path)
 
 
@@ -310,7 +367,8 @@ def _assert_real_workbook(data_path, out_dir):
          "braunschweig.employees_suppressed_cells": "district_residual",
          "braunschweig.employees_suppressed_priors_path":
              "braunschweig/svb/svb_workplace_suppressed_cell_priors.csv",
-         "braunschweig.employees_max_estimated_weight_share": 0.02},
+         "braunschweig.employees_max_estimated_weight_share": 0.02,
+         "braunschweig.employees_max_unexplained_residual_share": 0.01},
         {"eqasim_common.spatial.codes": _codes(in_scope)}, out_dir)
     out = employees.execute(context)
     ledger = pd.read_csv(Path(out_dir) / "suppressed_cells_ledger.csv", dtype={"kreis": str, "ags": str})
