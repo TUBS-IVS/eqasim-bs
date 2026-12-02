@@ -21,7 +21,8 @@ table::
 Outputs in ``--out-dir`` (never overwritten; the directory must not exist): ``workplace_potentials.gpkg``
 (layer ``buildings``, every row and column of the delivered layer, only ``assigned_Workers`` changed),
 ``building_changes.csv``, ``municipality_ledger.csv``, ``zone_sums.csv``, ``pinned_sites_applied.csv``,
-``release.json`` and ``HANDOVER.md``.
+``nearest_municipality_buildings.csv``, ``release.json`` and ``HANDOVER.md``. The GeoPackage embeds a write
+timestamp, so its hash differs between identical runs; the CSV tables are byte-identical.
 """
 from __future__ import annotations
 
@@ -37,7 +38,9 @@ import subprocess
 import sys
 import tempfile
 import zipfile
+from dataclasses import dataclass
 from pathlib import Path
+from typing import NamedTuple
 
 import geopandas as gpd
 import numpy as np
@@ -131,11 +134,15 @@ def _require_file(path: Path, what: str) -> Path:
     return path
 
 
-CODE_PATHS = ("scripts/prepare_workplace_potentials.py", "braunschweig/data/building_potentials_release.py")
+#: The code that shapes a release: the script, its rules, the employee reader with its estimator and the
+#: loader the release must reopen with. script_commit() reports whether any of them differs from the commit.
+CODE_PATHS = ("scripts/prepare_workplace_potentials.py", "braunschweig/data/building_potentials_release.py",
+              "braunschweig/data/census/employees.py", "braunschweig/data/census/suppressed_cells.py",
+              "braunschweig/data/building_potentials.py")
 
 
 def script_commit() -> tuple[str, bool]:
-    """Commit of this checkout and whether the two code files differ from it (untracked counts).
+    """Commit of this checkout and whether a file of ``CODE_PATHS`` differs from it (untracked counts).
 
     Returns ('unknown', False) and logs a warning when git is not available.
     """
@@ -154,16 +161,18 @@ def script_commit() -> tuple[str, bool]:
 # Inputs
 # --------------------------------------------------------------------------- #
 
-def read_municipal_employees(workbook: Path, priors: Path) -> pd.DataFrame:
+def read_municipal_employees(workbook: Path, priors: Path, kreise=REGION_KREISE) -> pd.DataFrame:
     """Employees at the workplace 2025 per municipality, suppressed cells filled (Task 1 rule).
 
     Columns: ``ags`` (8-digit), ``kreis`` (5-digit), ``weight`` (int) and ``estimated`` (bool, True for a
-    cell filled from the district residual, ADR-0215). Only the municipalities of ``REGION_KREISE``.
+    cell filled from the district residual, ADR-0215). Only the municipalities of the Kreise ``kreise``
+    (default: the eight districts of the model region).
     """
+    scope = set(kreise)
     raw = pd.read_excel(_require_file(workbook, "GENESIS 13111-01-03-5 workbook"), header=None,
                         skiprows=8, names=employees.COLUMN_NAMES)
-    valid_gemeinde_ags = {kreis + "000" for kreis in KREISFREIE_STAEDTE}
-    municipal, district_totals = employees.read_municipal_rows(raw, set(REGION_KREISE), valid_gemeinde_ags)
+    valid_gemeinde_ags = {kreis + "000" for kreis in KREISFREIE_STAEDTE if kreis in scope}
+    municipal, district_totals = employees.read_municipal_rows(raw, scope, valid_gemeinde_ags)
     prior_table = pd.read_csv(_require_file(priors, "suppressed-cell priors table"), dtype={"ags": str})
     municipal, _ledger = estimate_suppressed_cells(municipal, district_totals, prior_table)
     out = pd.DataFrame({"ags": municipal["ags"], "kreis": municipal["ags"].str[:5],
@@ -194,8 +203,10 @@ def read_municipal_polygons(zip_path: Path, member: str, layer: str, kreise) -> 
         raise ValueError(f"municipal polygons are in CRS {polygons.crs}; expected {CRS_METRIC} "
                          f"(no silent reprojection)")
     ars = polygons["ARS"].astype(str)
-    if not ars.str.fullmatch(r"\d{12}").all():
-        raise ValueError("ARS must be 12 digits in every polygon of the municipal layer")
+    malformed = ars[~ars.str.fullmatch(r"\d{12}")]
+    if len(malformed):
+        raise ValueError(f"ARS must be 12 digits in every polygon of the municipal layer; "
+                         f"{len(malformed)} are not, first: {malformed.head(5).tolist()}")
     polygons["ags"] = ars.str[:5] + ars.str[9:]
     polygons = polygons[polygons["ags"].str[:5].isin(set(kreise))]
     if polygons.empty:
@@ -246,8 +257,11 @@ def read_delivered_buildings(path: Path) -> gpd.GeoDataFrame:
     for column in ("building_id", "zone_no", WORK_COLUMN):
         if column not in buildings.columns:
             raise ValueError(f"layer '{BUILDINGS_LAYER}' of {path} has no column {column}")
-    if buildings["building_id"].isna().any() or not buildings["building_id"].is_unique:
-        raise ValueError("building ids must be unique and not missing in the delivered layer")
+    ids = buildings["building_id"]
+    if ids.isna().any() or not ids.is_unique:
+        raise ValueError(f"building ids must be unique and not missing in the delivered layer: "
+                         f"{int(ids.isna().sum())} missing, {int(ids.duplicated(keep=False).sum())} rows share "
+                         f"an id, first: {ids[ids.duplicated(keep=False)].unique()[:5].tolist()}")
     weight = pd.to_numeric(buildings[WORK_COLUMN], errors="raise").astype(float)
     if not np.isfinite(weight).all() or (weight < 0).any():
         raise ValueError(f"{WORK_COLUMN} of the delivered layer must be finite and not negative")
@@ -255,13 +269,21 @@ def read_delivered_buildings(path: Path) -> gpd.GeoDataFrame:
     return buildings
 
 
-def locate_buildings(buildings: gpd.GeoDataFrame,
-                     polygons: gpd.GeoDataFrame) -> tuple[pd.Series, int, int]:
-    """AGS per building, plus the primary and fallback counts of the join.
+class Location(NamedTuple):
+    """Result of :func:`locate_buildings`: ``ags`` and ``nearest`` are indexed like the buildings."""
+
+    ags: pd.Series
+    nearest: pd.Series  # True where the building lay in no polygon and took the nearest one
+    n_primary: int
+    n_fallback: int
+
+
+def locate_buildings(buildings: gpd.GeoDataFrame, polygons: gpd.GeoDataFrame) -> Location:
+    """AGS per building, which buildings sit on the fallback, and the primary and fallback counts.
 
     Point in polygon of the representative point (primary), nearest polygon as the fallback. Reuses
     ``braunschweig.data.building_potentials.assign_commune`` and logs primary and fallback. The caller
-    bounds the fallback share (``check_nearest_municipality_share``).
+    bounds the fallback (``check_nearest_municipality_share``).
     """
     zones = polygons.rename(columns={"ags": "commune_id"})[["commune_id", "geometry"]]
     located, primary, fallback = potentials_stage.assign_commune(
@@ -273,23 +295,40 @@ def locate_buildings(buildings: gpd.GeoDataFrame,
     ags = located.set_index("building_id")["commune_id"].reindex(buildings["building_id"])
     if ags.isna().any():
         raise RuntimeError(f"{int(ags.isna().sum())} buildings have no municipality")
-    return pd.Series(ags.to_numpy(), index=buildings.index, name="ags"), primary, fallback
+    # assign_commune returns counts only: find the fallback buildings with the same point-in-polygon test
+    # and check that both agree, so the listed buildings are exactly the counted ones.
+    points = buildings[["building_id"]].copy()
+    points["geometry"] = buildings.geometry.representative_point()
+    inside = gpd.sjoin(gpd.GeoDataFrame(points, geometry="geometry", crs=buildings.crs),
+                       polygons[["geometry"]], how="inner", predicate="within")
+    nearest = ~buildings["building_id"].isin(set(inside["building_id"]))
+    if int(nearest.sum()) != fallback:
+        raise RuntimeError(f"the fallback buildings found here ({int(nearest.sum())}) differ from the "
+                           f"count of assign_commune ({fallback})")
+    return Location(pd.Series(ags.to_numpy(), index=buildings.index, name="ags"),
+                    pd.Series(nearest.to_numpy(), index=buildings.index, name="nearest"), primary, fallback)
 
 
-def check_nearest_municipality_share(primary: int, fallback: int, maximum_share: float) -> float:
-    """Raise when more than ``maximum_share`` of the buildings sit on the nearest-polygon fallback.
+def check_nearest_municipality_share(n_primary: int, n_fallback: int, fallback_weight: float,
+                                     total_weight: float, maximum_share: float) -> tuple[float, float]:
+    """Raise when more than ``maximum_share`` of the buildings, or of the work weight, sit on the fallback.
 
     A high share almost always means a broken point-in-polygon join (CRS or key mismatch), not a few
-    buildings outside every polygon. Returns the share.
+    buildings outside every polygon; the weight is bounded too because a count share can stay small
+    while the fallback buildings carry a large workplace. Returns ``(count_share, weight_share)``.
     """
-    total = primary + fallback
-    share = fallback / total if total else 0.0
-    if share > maximum_share:
-        raise RuntimeError(
-            f"{fallback} of {total} buildings ({100 * share:.1f}%) were assigned to the nearest municipal "
-            f"polygon instead of the one containing them, above the bound of {100 * maximum_share:.1f}% "
-            f"(--max-nearest-municipality-share); check the CRS and the keys of the municipal polygons.")
-    return share
+    total = n_primary + n_fallback
+    count_share = n_fallback / total if total else 0.0
+    weight_share = fallback_weight / total_weight if total_weight else 0.0
+    for what, share, detail in (("buildings", count_share, f"{n_fallback} of {total} buildings"),
+                                ("work weight", weight_share,
+                                 f"{fallback_weight:.1f} of {total_weight:.1f} work weight")):
+        if share > maximum_share:
+            raise RuntimeError(
+                f"{detail} ({100 * share:.1f}% of the {what}) were assigned to the nearest municipal "
+                f"polygon instead of the one containing them, above the bound of {100 * maximum_share:.1f}% "
+                f"(--max-nearest-municipality-share); check the CRS and the keys of the municipal polygons.")
+    return count_share, weight_share
 
 
 # --------------------------------------------------------------------------- #
@@ -393,6 +432,7 @@ def _handover(context: dict) -> str:
         ["ags", "municipality_name", "weight_before", "target", "status"]]
     n_primary, n_fallback = context["join_counts"]
     n_total = n_primary + n_fallback
+    nearest = context["nearest"]
     etr_note = ""
     if context["kreis_totals"] == "etr2025":
         etr_note = (" The weight taken off is a weight of the delivered file while the total is an ETR count, so\n"
@@ -411,7 +451,9 @@ row is identical. Weights are the model's relative work potentials.
 1. Every building gets a municipality: point in polygon of its representative point in the municipal
    polygons, the nearest polygon where the point lies in none. In this run {n_primary} of {n_total} buildings
    lay inside a polygon and {n_fallback} ({100.0 * n_fallback / n_total if n_total else 0.0:.2f}%) were assigned to
-   the nearest polygon (bound {p['max_nearest_municipality_share']}, an assumption; more raises).
+   the nearest polygon; they carry {nearest['work_weight']:,.1f} of the delivered work weight
+   ({100.0 * nearest['work_weight_share']:.2f}%) and are listed in `nearest_municipality_buildings.csv`. The bound
+   on both shares is {p['max_nearest_municipality_share']} (an assumption; more raises).
 2. Municipal employees: employees at the workplace per municipality from the GENESIS workbook (reference
    date 30 June 2025); suppressed cells are estimated from the district residual (ADR-0215).
 3. District total ({p['kreis_totals']}): `{context['kreis_totals_note']}`. The delivered weight of
@@ -426,8 +468,13 @@ row is identical. Weights are the model's relative work potentials.
    to its target. A municipality with a target but no building of positive weight stays empty
    (status `no_building`); its target is reported and not placed.
 
-ASSUMPTION: a reported headcount of a pinned site is comparable with the municipal target (employees at
-the workplace); full-time equivalents and lower bounds are taken as stated in the table (ADR-0216).
+ASSUMPTION: a reported headcount of a pinned site is comparable with the municipal target (a count of employed
+persons when the district totals are ETR, a weight of the delivered file when they are the delivered sums);
+full-time equivalents and lower bounds are taken as stated in the table (ADR-0216).
+
+Effect on the model: the district totals of a release change no model result by themselves, except through the
+pinned sites: a site takes a fixed headcount while the municipal target scales with the district total, so the
+share of the site inside its municipality depends on the district total (ADR-0216).
 
 ## Parameters
 
@@ -441,7 +488,7 @@ Unplaced targets: {context['unplaced_total']:,.1f}; municipalities `no_total`: {
 {_md_table(problems)}
 ## Pinned sites applied
 
-{_md_table(applied.drop(columns=['source']))}
+{_md_table(applied)}
 ## Sites with status review (not applied)
 
 {_md_table(review[['site_id', 'ags', 'municipality_name', 'headcount', 'headcount_unit', 'reference_year', 'bound', 'note', 'source']], '{:,.0f}')}
@@ -451,8 +498,11 @@ Unplaced targets: {context['unplaced_total']:,.1f}; municipalities `no_total`: {
 ## Files
 
 `workplace_potentials.gpkg` (the release), `building_changes.csv`, `municipality_ledger.csv`,
-`zone_sums.csv` (per zone, for the pipeline author), `pinned_sites_applied.csv`, `release.json` (inputs,
-outputs, hashes, counts).
+`zone_sums.csv` (per zone, for the pipeline author), `pinned_sites_applied.csv`,
+`nearest_municipality_buildings.csv`, `release.json` (inputs, outputs, hashes, counts).
+
+`workplace_potentials.gpkg` embeds a write timestamp, so its hash differs between identical runs; the CSV
+tables are the reproducible part (identical inputs give identical bytes).
 """
 
 
@@ -482,14 +532,22 @@ def run_release(args: argparse.Namespace) -> Path:
     delivered = read_delivered_buildings(args.potentials)
     polygons = read_municipal_polygons(args.municipalities_zip, args.municipalities_member,
                                        args.municipalities_layer, kreise)
-    delivered["ags"], n_primary, n_fallback = locate_buildings(delivered, polygons)
-    check_nearest_municipality_share(n_primary, n_fallback, args.max_nearest_municipality_share)
+    location = locate_buildings(delivered, polygons)
+    delivered["ags"] = location.ags
+    fallback_weight = float(delivered.loc[location.nearest, WORK_COLUMN].sum())
+    total_weight = float(delivered[WORK_COLUMN].sum())
+    check_nearest_municipality_share(location.n_primary, location.n_fallback, fallback_weight, total_weight,
+                                     args.max_nearest_municipality_share)
+    nearest = {"buildings": int(location.n_fallback), "work_weight": fallback_weight,
+               "work_weight_share": fallback_weight / total_weight if total_weight else 0.0,
+               "file": "nearest_municipality_buildings.csv"}
     delivered["kreis"] = delivered["ags"].str[:5]
     LOG.info("delivered: %d buildings, work weight %.2f", len(delivered), delivered[WORK_COLUMN].sum())
 
-    svb = read_municipal_employees(args.employees_workbook, args.suppressed_priors)
+    svb = read_municipal_employees(args.employees_workbook, args.suppressed_priors, kreise=kreise)
     if svb["ags"].duplicated().any():
-        raise RuntimeError("duplicate municipality in the municipal employees")
+        raise RuntimeError(f"duplicate municipality in the municipal employees: "
+                           f"{sorted(svb.loc[svb['ags'].duplicated(), 'ags'].unique())}")
     # A municipality without a positive municipal value has no share to distribute by (value "-" is a
     # disclosed zero): its buildings keep their weight and it is listed as no_total.
     svb_valid = svb[svb["weight"] > 0].copy()
@@ -497,7 +555,9 @@ def run_release(args: argparse.Namespace) -> Path:
              len(svb_valid), len(svb) - len(svb_valid))
 
     weight_by_ags = delivered.groupby("ags")[WORK_COLUMN].sum()
-    no_total_ags = sorted(a for a in weight_by_ags[weight_by_ags > 0].index if a not in set(svb_valid["ags"]))
+    # Every municipality that holds a building and has no positive municipal value is no_total, also one whose
+    # buildings all have weight 0 (it takes nothing off the district total): the same set as the ledger's.
+    no_total_ags = sorted(a for a in weight_by_ags.index if a not in set(svb_valid["ags"]))
     no_total_by_kreis = weight_by_ags[no_total_ags].groupby(lambda a: a[:5]).sum()
     delivered_by_kreis = delivered.groupby("kreis")[WORK_COLUMN].sum()
     if args.kreis_totals == "etr2025":
@@ -547,6 +607,12 @@ def run_release(args: argparse.Namespace) -> Path:
         raise RuntimeError(f"municipal targets not met within {TARGET_TOLERANCE_RELATIVE}: "
                            f"{ok.loc[relative > TARGET_TOLERANCE_RELATIVE, 'ags'].tolist()}")
 
+    nearest_table = delivered.loc[location.nearest, ["building_id", "ags", WORK_COLUMN]].rename(
+        columns={WORK_COLUMN: "weight_before"})
+    nearest_table.insert(2, "municipality_name", nearest_table["ags"].map(names).fillna(""))
+    nearest_table["weight_after"] = nearest_table["building_id"].map(controlled.set_index("building_id")["weight"])
+    nearest_table = nearest_table.sort_values("building_id").reset_index(drop=True)
+
     release = delivered.drop(columns=["ags", "kreis"]).copy()
     release[WORK_COLUMN] = new_weight
     release = _integer_fields_as_nullable(release, Path(args.potentials))
@@ -555,9 +621,13 @@ def run_release(args: argparse.Namespace) -> Path:
     staging = out_dir.parent / f".{out_dir.name}.partial-{os.getpid()}"
     staging.mkdir()
     try:
-        _write_release(args, staging, out_dir, delivered, release, controlled, ledger, targets, pinned,
-                       kreis_totals, no_total_by_kreis, delivered_by_kreis, unplaced, totals_note, started,
-                       no_total_ags, (n_primary, n_fallback), names)
+        _write_release(ReleaseContext(
+            args=args, out_dir=out_dir, delivered=delivered, release=release, controlled=controlled,
+            ledger=ledger, targets=targets, pinned=pinned, kreis_totals=kreis_totals,
+            no_total_by_kreis=no_total_by_kreis, delivered_by_kreis=delivered_by_kreis, unplaced=unplaced,
+            totals_note=totals_note, started=started, no_total_ags=tuple(no_total_ags),
+            join_counts=(location.n_primary, location.n_fallback), nearest=nearest,
+            nearest_table=nearest_table, municipality_names=names), staging)
         # os.rename replaces an empty directory on POSIX: check again right before it (no lock needed
         # for a script run by hand, but a second run with the same id must not be overwritten).
         if out_dir.exists():
@@ -570,9 +640,37 @@ def run_release(args: argparse.Namespace) -> Path:
     return out_dir
 
 
-def _write_release(args, staging, out_dir, delivered, release, controlled, ledger, targets, pinned,
-                   kreis_totals, no_total_by_kreis, delivered_by_kreis, unplaced, totals_note, started,
-                   no_total_ags, join_counts, municipality_names):
+@dataclass(frozen=True)
+class ReleaseContext:
+    """Everything ``_write_release`` needs, computed and checked before anything is written."""
+
+    args: argparse.Namespace
+    out_dir: Path
+    delivered: gpd.GeoDataFrame
+    release: gpd.GeoDataFrame
+    controlled: pd.DataFrame
+    ledger: pd.DataFrame
+    targets: pd.DataFrame
+    pinned: pd.DataFrame
+    kreis_totals: pd.Series
+    no_total_by_kreis: pd.Series
+    delivered_by_kreis: pd.Series
+    unplaced: pd.Series
+    totals_note: str
+    started: datetime.datetime
+    no_total_ags: tuple
+    join_counts: tuple
+    nearest: dict
+    nearest_table: pd.DataFrame
+    municipality_names: pd.Series
+
+
+def _write_release(ctx: ReleaseContext, staging: Path):
+    args, out_dir, delivered, release = ctx.args, ctx.out_dir, ctx.delivered, ctx.release
+    controlled, ledger, targets, pinned = ctx.controlled, ctx.ledger, ctx.targets, ctx.pinned
+    kreis_totals, no_total_by_kreis = ctx.kreis_totals, ctx.no_total_by_kreis
+    delivered_by_kreis, unplaced, totals_note, started = ctx.delivered_by_kreis, ctx.unplaced, ctx.totals_note, ctx.started
+    no_total_ags, join_counts, municipality_names = ctx.no_total_ags, ctx.join_counts, ctx.municipality_names
     gpkg = staging / "workplace_potentials.gpkg"
     release.to_file(gpkg, layer=BUILDINGS_LAYER, driver="GPKG")
 
@@ -605,7 +703,7 @@ def _write_release(args, staging, out_dir, delivered, release, controlled, ledge
     by_building = controlled.set_index("building_id")
     rows = []
     for site in applied.itertuples(index=False):
-        ids = [item for item in site.building_ids.split("|") if item]
+        ids = rules.parse_building_ids(site.building_ids)
         sub = by_building.loc[ids]
         rows.append({"site_id": site.site_id, "ags": site.ags,
                      "municipality_name": municipality_names.get(site.ags, ""), "headcount": site.headcount,
@@ -620,6 +718,7 @@ def _write_release(args, staging, out_dir, delivered, release, controlled, ledge
                                                 "municipality_target", "weight_before", "weight_after",
                                                 "capped", "source"])
     applied_table.to_csv(staging / "pinned_sites_applied.csv", index=False)
+    ctx.nearest_table.to_csv(staging / "nearest_municipality_buildings.csv", index=False)
 
     after_by_kreis = controlled.groupby(controlled["ags"].str[:5])["weight"].sum()
     districts = _district_table(delivered_by_kreis, kreis_totals, no_total_by_kreis, after_by_kreis, unplaced)
@@ -637,7 +736,7 @@ def _write_release(args, staging, out_dir, delivered, release, controlled, ledge
         "kreis_totals": args.kreis_totals, "kreis_totals_note": totals_note, "districts": districts,
         "pinned": pinned.assign(municipality_name=pinned["ags"].map(municipality_names).fillna("")),
         "pinned_applied": applied_table, "ledger": ledger, "zones_without_target": zones,
-        "join_counts": join_counts,
+        "join_counts": join_counts, "nearest": ctx.nearest,
         "unplaced_total": float(no_building["target"].sum()), "n_no_total": len(no_total_ags),
         "n_no_building": len(no_building)}), encoding="utf-8", newline="\n")
 
@@ -665,7 +764,8 @@ def _write_release(args, staging, out_dir, delivered, release, controlled, ledge
         "totals": {"work_weight_before": float(controlled["weight_before"].sum()),
                    "work_weight_after": float(controlled["weight"].sum()),
                    "per_district": districts.to_dict(orient="records")},
-        "no_total": {"count": len(no_total_ags), "ags": no_total_ags},
+        "nearest_fallback": ctx.nearest,
+        "no_total": {"count": len(no_total_ags), "ags": list(no_total_ags)},
         "no_building": {"count": int(len(no_building)), "ags": no_building["ags"].tolist(),
                         "unplaced_target": float(no_building["target"].sum())},
     }
@@ -700,7 +800,8 @@ def build_parser() -> argparse.ArgumentParser:
                         help="municipal layer with the 12-digit ARS and the name GEN; ags = ARS[:5] + ARS[9:] "
                              "(default: %(default)s)")
     parser.add_argument("--kreise", nargs="+", default=list(REGION_KREISE),
-                        help="5-digit Kreis codes of the region (default: the eight districts of the model)")
+                        help="5-digit Kreis codes of the region: the municipal polygons and the municipal "
+                             "employees are restricted to them (default: the eight districts of the model)")
     parser.add_argument("--kreis-totals", choices=KREIS_TOTAL_SOURCES, default="etr2025",
                         help="district totals: the ETR 2025 table, or the sums of the delivered weights "
                              "(default: %(default)s)")
@@ -715,9 +816,10 @@ def build_parser() -> argparse.ArgumentParser:
                              "ASSUMPTION, not a literature value)")
     parser.add_argument("--max-nearest-municipality-share", type=float,
                         default=DEFAULT_MAX_NEAREST_MUNICIPALITY_SHARE,
-                        help="largest share of buildings that may be assigned to the nearest municipal polygon "
-                             "because they lie in none; more raises, as it points to a broken join "
-                             "(default: %(default)s; an ASSUMPTION, not a literature value)")
+                        help="largest share of the buildings, and of the work weight, that may be assigned to "
+                             "the nearest municipal polygon because they lie in none; more raises, as it "
+                             "points to a broken join (default: %(default)s; an ASSUMPTION, not a literature "
+                             "value)")
     parser.add_argument("--out-dir", type=Path,
                         help="new directory of the release (default: <data>/braunschweig/buildings/"
                              "releases/<release-id>); must not exist")
@@ -737,8 +839,8 @@ def main(argv=None) -> int:
         buildings = read_delivered_buildings(args.potentials)
         polygons = read_municipal_polygons(args.municipalities_zip, args.municipalities_member,
                                            args.municipalities_layer, args.kreise)
-        located, _primary, _fallback = locate_buildings(buildings, polygons)
-        found = list_buildings(args.list_buildings, args.site, buildings, located)
+        found = list_buildings(args.list_buildings, args.site, buildings,
+                               locate_buildings(buildings, polygons).ags)
         print(found.to_string(index=False))
         print("buildings: %d, weight %.2f, municipalities: %s" % (
             len(found), found["weight"].sum(), ",".join(sorted(set(found["ags"])))))

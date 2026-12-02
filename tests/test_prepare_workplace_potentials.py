@@ -12,6 +12,7 @@ import importlib.util
 import json
 import re
 import shutil
+import sys
 import zipfile
 from pathlib import Path
 
@@ -35,6 +36,7 @@ SOURCE_URL = "https://example.org/headcount-report.pdf"
 def script():
     spec = importlib.util.spec_from_file_location("prepare_workplace_potentials_under_test", SCRIPT)
     module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module  # a dataclass of the script looks its module up by name
     spec.loader.exec_module(module)
     return module
 
@@ -43,34 +45,50 @@ def _square(x, y, size):
     return box(X0 + x, Y0 + y, X0 + x + size, Y0 + y + size)
 
 
-def _write_inputs(root: Path, weights=(10.0, 30.0, 20.0, 7.0), outside_building=False, with_gen=True) -> dict:
+def _write_inputs(root: Path, weights=(10.0, 30.0, 20.0, 7.0), outside_building=False, with_gen=True,
+                  outside_weight=0.0, zero_weight_area_building=False, bad_ars=False,
+                  free_building_in_first_municipality=False) -> dict:
     """Write the delivered potentials, polygon archive, pinned sites and district table.
 
-    ``outside_building`` adds DENI05 (weight 0) 2 km east of every polygon: it can only be placed by the
-    nearest-polygon fallback. ``with_gen=False`` leaves the municipal name column out of the polygon layer.
+    ``outside_building`` adds DENI05 (``outside_weight``) 2 km east of every polygon: it can only be placed
+    by the nearest-polygon fallback. ``zero_weight_area_building`` adds a fourth municipal square (AGS
+    03151502, no municipal value) holding DENI06 of weight 0, ``free_building_in_first_municipality`` adds
+    DENI07 (weight 60) to municipality 03151001 so that a site there leaves a free building. ``with_gen=False`` leaves the municipal name
+    column out of the polygon layer, ``bad_ars=True`` gives one polygon an ARS of 11 digits.
     """
     potentials = root / "08_redistribution.gpkg"
-    n = 5 if outside_building else 4
-    cut = slice(0, n)
+    rows = [  # id, zone_no, name, floor area, storeys, x, weight
+        ("DENI01", 1, "a", 100.0, 1, 100, weights[0]), ("DENI02", 1, None, 200.0, 2, 300, weights[1]),
+        ("DENI03", 2, "c", 100.0, 1, 1100, weights[2]), ("DENI04", None, "d", 50.0, 1, 2100, weights[3])]
+    if outside_building:
+        rows.append(("DENI05", None, "e", 10.0, 1, 5100, outside_weight))
+    if zero_weight_area_building:
+        rows.append(("DENI06", None, "f", 10.0, 1, 3100, 0.0))
+    if free_building_in_first_municipality:
+        rows.append(("DENI07", 1, "g", 10.0, 1, 500, 60.0))
+    n = len(rows)
     buildings = gpd.GeoDataFrame({
-        "building_id": (ID + ["DENI05"])[cut], "zone_no": pd.array([1, 1, 2, None, None], dtype="Int64")[cut],
-        "name": ["a", None, "c", "d", "e"][cut], "label_en": ["office"] * n,
-        "bosserhof_class": ["offices"] * n,
-        "storeys": [1, 2, 1, 1, 1][cut], "floor_area_m2": [100.0, 200.0, 100.0, 50.0, 10.0][cut],
-        WORK: (list(weights) + [0.0])[cut],
+        "building_id": [r[0] for r in rows], "zone_no": pd.array([r[1] for r in rows], dtype="Int64"),
+        "name": [r[2] for r in rows], "label_en": ["office"] * n, "bosserhof_class": ["offices"] * n,
+        "storeys": [r[4] for r in rows], "floor_area_m2": [r[3] for r in rows],
+        WORK: [r[6] for r in rows],
         **{c: [1.0] * n for c in stage.SOURCE_TO_POTENTIAL if c != WORK},
         "value_assumed": [""] * n,
-    }, geometry=[_square(100, 100, 100), _square(300, 100, 100), _square(1100, 100, 100),
-                 _square(2100, 100, 100), _square(5100, 100, 100)][cut], crs="EPSG:25832")
+    }, geometry=[_square(r[5], 100, 100) for r in rows], crs="EPSG:25832")
     buildings.to_file(potentials, layer="buildings", driver="GPKG")
     zones = gpd.GeoDataFrame({"NO": [1, 2], "NAME": ["zone one", "zone two"], "target_Workers": [40.0, 0.0]},
                              geometry=[_square(0, 0, 1000), _square(1000, 0, 1000)], crs="EPSG:25832")
     zones.to_file(potentials, layer="zones", driver="GPKG")
 
-    municipal = gpd.GeoDataFrame(
-        {"ARS": ["031510001001", "031510002002", "031510000501"],
-         **({"GEN": ["Alpha", "Beta", "Gamma"]} if with_gen else {})},
-        geometry=[_square(0, 0, 1000), _square(1000, 0, 1000), _square(2000, 0, 1000)], crs="EPSG:25832")
+    ars = ["031510001001", "031510002002", "03151000050" if bad_ars else "031510000501"]
+    names = ["Alpha", "Beta", "Gamma"]
+    squares = [_square(0, 0, 1000), _square(1000, 0, 1000), _square(2000, 0, 1000)]
+    if zero_weight_area_building:
+        ars.append("031510000502")
+        names.append("Delta")
+        squares.append(_square(3000, 0, 1000))
+    municipal = gpd.GeoDataFrame({"ARS": ars, **({"GEN": names} if with_gen else {})},
+                                 geometry=squares, crs="EPSG:25832")
     gpkg = root / "DE_VG250.gpkg"
     municipal.to_file(gpkg, layer="vg250_gem", driver="GPKG")
     archive = root / "vg250.zip"
@@ -98,7 +116,7 @@ def _write_inputs(root: Path, weights=(10.0, 30.0, 20.0, 7.0), outside_building=
 WORK = "assigned_Workers"
 
 
-def _employees(workbook, priors):
+def _employees(workbook, priors, kreise=None):
     return pd.DataFrame({"ags": ["03151001", "03151002"], "kreis": ["03151", "03151"],
                          "weight": [300, 100], "estimated": [False, False]})
 
@@ -225,6 +243,10 @@ def test_handover_names_the_pinned_and_the_review_sites(script, monkeypatch, tmp
     assert "site_x" in text and "site_r" in text and "https://example.org/review-source" in text
     assert "zone two" in text  # a delivered work target of zero in a municipality with employees
     assert "potentials pipeline" in text
+    applied_section = text.split("## Pinned sites applied")[1].split("## Sites with status review")[0]
+    assert SOURCE_URL in applied_section  # the source of an applied site is in the handover, not only the csv
+    assert "except through the pinned sites" in text  # district totals matter where a site is pinned
+    assert "embeds a write timestamp" in text
 
 
 def test_list_buildings_prints_the_positive_buildings_inside_an_outline(script, tmp_path, capsys):
@@ -252,9 +274,18 @@ def test_join_counts_are_recorded_and_every_fixture_building_is_on_the_primary_p
 
 
 def test_a_building_outside_every_polygon_is_counted_as_nearest_fallback(script, monkeypatch, tmp_path):
-    inputs = _write_inputs(tmp_path, outside_building=True)
+    inputs = _write_inputs(tmp_path, outside_building=True, outside_weight=5.0)
     out = _run(script, monkeypatch, tmp_path, inputs, extra=("--max-nearest-municipality-share", "0.5"))
     manifest = json.loads((out / "release.json").read_text(encoding="utf-8"))
+    # the fallback building, its municipality and its weight are listed; the weight share is recorded
+    listed = pd.read_csv(out / "nearest_municipality_buildings.csv", dtype={"ags": str})
+    assert listed.to_dict("records") == [{"building_id": "DENI05", "ags": "03151501", "municipality_name": "Gamma",
+                                          "weight_before": 5.0, "weight_after": 5.0}]
+    assert manifest["nearest_fallback"]["buildings"] == 1
+    assert manifest["nearest_fallback"]["work_weight"] == 5.0
+    assert manifest["nearest_fallback"]["work_weight_share"] == pytest.approx(5.0 / 72.0)
+    assert "carry 5.0 of the delivered work weight (6.94%)" in " ".join(
+        (out / "HANDOVER.md").read_text(encoding="utf-8").split())
     assert manifest["row_counts"]["n_buildings_primary"] == 4
     assert manifest["row_counts"]["n_buildings_nearest_fallback"] == 1
     assert manifest["parameters"]["max_nearest_municipality_share"] == 0.5
@@ -266,9 +297,17 @@ def test_a_building_outside_every_polygon_is_counted_as_nearest_fallback(script,
 
 def test_a_nearest_fallback_share_above_the_bound_raises(script, monkeypatch, tmp_path):
     inputs = _write_inputs(tmp_path, outside_building=True)
-    with pytest.raises(RuntimeError, match=r"1 of 5 buildings \(20.0%\).*bound of 2.0%"):
+    with pytest.raises(RuntimeError, match=r"1 of 5 buildings \(20.0% of the buildings\).*bound of 2.0%"):
         _run(script, monkeypatch, tmp_path, inputs)
     assert not (tmp_path / "releases").exists()
+
+
+def test_a_heavy_building_on_the_fallback_raises_although_few_buildings_are_on_it(
+        script, monkeypatch, tmp_path):
+    # 1 of 5 buildings (20 %) is under the bound of 50 %, but it carries 100 of 167 work weight (60 %).
+    inputs = _write_inputs(tmp_path, outside_building=True, outside_weight=100.0)
+    with pytest.raises(RuntimeError, match=r"work weight.*bound of 50.0%"):
+        _run(script, monkeypatch, tmp_path, inputs, extra=("--max-nearest-municipality-share", "0.5"))
 
 
 def test_a_failure_while_the_release_is_written_leaves_no_directory_and_no_staging_folder(
@@ -290,10 +329,10 @@ def test_a_directory_that_appears_before_the_final_rename_is_not_replaced(script
     inputs = _write_inputs(tmp_path)
     original = script._write_release
 
-    def write_then_collide(args, staging, out_dir, *rest):
-        original(args, staging, out_dir, *rest)
-        out_dir.mkdir()  # another run with the same id finishes first
-        (out_dir / "foreign.txt").write_text("not ours", encoding="utf-8")
+    def write_then_collide(ctx, staging):
+        original(ctx, staging)
+        ctx.out_dir.mkdir()  # another run with the same id finishes first
+        (ctx.out_dir / "foreign.txt").write_text("not ours", encoding="utf-8")
 
     monkeypatch.setattr(script, "_write_release", write_then_collide)
     with pytest.raises(FileExistsError, match="appeared"):
@@ -351,8 +390,9 @@ def test_the_handover_states_that_the_no_total_weight_mixes_two_universes_with_e
     assert "mixes the two universes" not in delivered
 
 
-def test_read_municipal_employees_reads_a_workbook_and_fills_the_suppressed_cell(script, tmp_path):
-    # Layout of GENESIS 13111-01-03-5: eight header rows, then ags, name and six count columns.
+def _write_genesis_workbook(tmp_path):
+    """A tiny workbook in the layout of GENESIS 13111-01-03-5 and the priors table of its one `.` cell."""
+    # Layout: eight header rows, then ags, name and six count columns.
     header = [[f"title line {i}"] + [None] * 7 for i in range(8)]
     rows = [
         ["DG", "Deutschland", 0, 0, 0, 0, 0, 0],                # the real workbook starts with aggregate rows
@@ -362,13 +402,78 @@ def test_read_municipal_employees_reads_a_workbook_and_fills_the_suppressed_cell
         ["03151030", "Dot", ".", 0, 0, 0, 0, 0],                # suppressed: residual 910 - 900
         ["03151040", "Dash", "-", 0, 0, 0, 0, 0],               # disclosed zero
     ]
-    workbook = tmp_path / "workbook.xlsx"
+    workbook = tmp_path / "genesis.xlsx"
     pd.DataFrame(header + rows).to_excel(workbook, header=False, index=False)
-    priors = tmp_path / "priors.csv"
+    priors = tmp_path / "genesis_priors.csv"
     pd.DataFrame({"ags": ["03151030"], "name": ["Dot"], "prior_value": [1.0]}).to_csv(priors, index=False)
+    return workbook, priors
+
+
+def test_read_municipal_employees_reads_a_workbook_and_fills_the_suppressed_cell(script, tmp_path):
+    workbook, priors = _write_genesis_workbook(tmp_path)
     out = script.read_municipal_employees(workbook, priors).set_index("ags")
     assert out["weight"].to_dict() == {"03101000": 500, "03151001": 900, "03151030": 10, "03151040": 0}
     assert out["kreis"].to_dict() == {"03101000": "03101", "03151001": "03151", "03151030": "03151",
                                       "03151040": "03151"}
     assert out["estimated"].to_dict() == {"03101000": False, "03151001": False, "03151030": True,
                                           "03151040": False}
+
+
+def test_the_no_total_count_of_the_manifest_is_the_count_of_the_ledger(script, monkeypatch, tmp_path):
+    # Delta holds only a building of weight 0 and has no municipal value: the ledger lists it as no_total
+    # (it takes nothing off the district total), and the manifest counts the same municipalities.
+    out = _run(script, monkeypatch, tmp_path, _write_inputs(tmp_path, zero_weight_area_building=True))
+    ledger = pd.read_csv(out / "municipality_ledger.csv", dtype={"ags": str})
+    in_ledger = sorted(ledger.loc[ledger["status"] == "no_total", "ags"])
+    manifest = json.loads((out / "release.json").read_text(encoding="utf-8"))
+    assert in_ledger == ["03151501", "03151502"]
+    assert manifest["no_total"] == {"count": 2, "ags": in_ledger}
+
+
+@pytest.mark.parametrize("spelling", ["DENI01|DENI02", "DENI01| DENI02 |DENI02", "DENI01|DENI01|DENI02"])
+def test_building_ids_of_a_site_are_split_stripped_and_deduplicated_like_in_the_rules(
+        script, monkeypatch, tmp_path, spelling):
+    inputs = _write_inputs(tmp_path, free_building_in_first_municipality=True)
+    table = pd.read_csv(inputs["pinned"], dtype=str, keep_default_na=False)
+    table.loc[table["site_id"] == "site_x", "building_ids"] = spelling
+    table.to_csv(inputs["pinned"], index=False)
+    out = _run(script, monkeypatch, tmp_path, inputs)
+    applied = pd.read_csv(out / "pinned_sites_applied.csv")
+    assert applied["n_buildings"].tolist() == [2] and applied["weight_after"].tolist() == [100.0]
+    weights = gpd.read_file(out / "workplace_potentials.gpkg", layer="buildings")[WORK].tolist()
+    # 100 split 10 : 30 over the two buildings of the site; the free building carries the rest of the target
+    assert weights[:2] == [25.0, 75.0] and weights[-1] == 644.75
+
+
+def test_read_municipal_employees_honours_the_kreise_argument(script, tmp_path):
+    workbook, priors = _write_genesis_workbook(tmp_path)
+    everything = script.read_municipal_employees(workbook, priors)
+    only_gifhorn = script.read_municipal_employees(workbook, priors, kreise=("03151",))
+    assert "03101000" in set(everything["ags"])
+    assert set(only_gifhorn["ags"]) == {"03151001", "03151030", "03151040"}
+
+
+def test_delivered_ids_polygon_keys_and_municipalities_are_named_when_they_are_wrong(
+        script, monkeypatch, tmp_path):
+    inputs = _write_inputs(tmp_path)
+    duplicated = gpd.read_file(inputs["potentials"], layer="buildings")
+    duplicated.loc[1, "building_id"] = "DENI01"
+    duplicated.to_file(inputs["potentials"], layer="buildings", driver="GPKG")
+    with pytest.raises(ValueError, match="DENI01"):
+        script.read_delivered_buildings(inputs["potentials"])
+
+    (tmp_path / "bad_ars_root").mkdir()
+    bad = _write_inputs(tmp_path / "bad_ars_root", bad_ars=True)
+    with pytest.raises(ValueError, match="03151000050"):
+        script.read_municipal_polygons(bad["archive"], MEMBER, "vg250_gem", ("03151",))
+
+    (tmp_path / "dup_root").mkdir()
+    clean = _write_inputs(tmp_path / "dup_root")
+    monkeypatch.setattr(script, "read_municipal_employees", lambda *a, **k: pd.DataFrame(
+        {"ags": ["03151001", "03151001"], "kreis": ["03151"] * 2, "weight": [3, 4], "estimated": [False] * 2}))
+    with pytest.raises(RuntimeError, match="03151001"):
+        script.main(["--release-id", "t9", "--potentials", str(clean["potentials"]),
+                     "--employees-workbook", str(clean["workbook"]), "--suppressed-priors", str(clean["priors"]),
+                     "--pinned-sites", str(clean["pinned"]), "--municipalities-zip", str(clean["archive"]),
+                     "--municipalities-member", MEMBER, "--kreise", "03151",
+                     "--kreis-totals-table", str(clean["table"]), "--out-dir", str(tmp_path / "out9")])

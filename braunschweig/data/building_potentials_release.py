@@ -52,6 +52,15 @@ def municipal_targets(svb: pd.DataFrame, kreis_totals: pd.Series) -> pd.DataFram
     return out.reset_index(drop=True)
 
 
+def parse_building_ids(value) -> list:
+    """Building ids of a pinned site: ``id1|id2`` split, each id stripped, empty ones dropped, duplicates removed.
+
+    The one parser of the pinned-sites column; the rules and the script both use it, so ``id1| id2`` and
+    ``id1|id1`` mean the same in both.
+    """
+    return list(dict.fromkeys(item.strip() for item in str(value).split("|") if item.strip()))
+
+
 def _pinned_weights(buildings: pd.DataFrame, targets: pd.Series, pinned_sites: pd.DataFrame,
                     max_site_share: float) -> tuple[pd.Series, pd.Series]:
     """New weight of every pinned building, and the site id of each (indexed like ``buildings``)."""
@@ -59,7 +68,7 @@ def _pinned_weights(buildings: pd.DataFrame, targets: pd.Series, pinned_sites: p
     pinned = pd.Series(np.nan, index=buildings.index)
     site_of = pd.Series(pd.NA, index=buildings.index, dtype="object")
     for site in pinned_sites[pinned_sites["status"] == "apply"].itertuples(index=False):
-        ids = list(dict.fromkeys(item.strip() for item in str(site.building_ids).split("|") if item.strip()))
+        ids = parse_building_ids(site.building_ids)
         if not ids:
             raise RuntimeError(f"Pinned site {site.site_id}: status is 'apply' but building_ids is empty.")
         unknown = [item for item in ids if item not in position.index]
