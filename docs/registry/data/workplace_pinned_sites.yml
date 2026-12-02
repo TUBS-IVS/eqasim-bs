@@ -14,10 +14,16 @@ used_by: []
 acquisition:
   method: committed
   source: |
-    Headcounts and URLs copied from the 2025 workplace audit (docs/superpowers/plans/2026-12-02-workplace-2025-audit.md,
-    section "Which apparent discrepancies survive a site check?" and its employer benchmark table); nothing is
-    invented. Rows with status apply act in the release script, rows with status review are carried and not applied;
-    the table itself lists them (one fact, one owner). Columns: site_id, ags, building_ids (separated by |),
+    The first rows (headcounts and URLs) are copied from the 2025 workplace audit
+    (docs/superpowers/plans/2026-12-02-workplace-2025-audit.md, section "Which apparent discrepancies survive a site
+    check?" and its employer benchmark table). The further rows come from the establishment research of 28 and 29
+    November 2026 (a local research folder of the owner that is not part of the repository); the owner decided on
+    2 December 2026 that every staff figure of that research is used. The source of every figure is in its row, and
+    the note of each row says whether the source was re-read on 2 December 2026 or taken from the research. Nothing
+    is invented. Rows with status apply act in the release script, rows with status review are carried and not
+    applied; the table itself lists them (one fact, one owner). Rule for the bound: a figure that is a lower bound
+    does not lower a site; the one exception is named in its row (peiner_traeger_perimeter). A company figure on a
+    shared site is marked as a lower bound. Columns: site_id, ags, building_ids (separated by |),
     headcount, status, reference_year, headcount_unit, bound, source, note.
     Building ids: the positive-weight buildings of the delivered potentials whose representative point lies in the
     site outline (OpenStreetMap-derived outlines in the owner's local research folder, files
