@@ -55,7 +55,8 @@ limitations: |
   sets the level (rule and rejected alternatives: ADR-0215). The Wagenhoff row is an assumption, not a
   published count: its workplace cell is "*" in the June 2024 workbook as well. The same row publishes a count of
   persons who live and work in the municipality (column "Wohnort gleich Arbeitsort"), which is a lower bound of its
-  workplace count; the stated value is above that bound. Earlier June releases were not read. The row stays
+  workplace count; the stated value is above that bound. Earlier June releases were not read; why June 2024 is
+  the newest release with a published count is stated in ADR-0215 (section ASSUMPTION). The row stays
   prior_basis = assumption. The priors are one year older than the workbook they split.
 notes: |
   Part A of umbrella issue #709. The rule is owned by ADR-0215; the stage record is
