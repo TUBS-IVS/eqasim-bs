@@ -29,4 +29,5 @@ licensing:
   redistribution: allowed
 limitations: null
 notes: Attraction mass of the work gravity model; the building potentials only distribute it within
-  the zone.
+  the zone. Cells marked "." are estimated from the Landkreis residual (ADR-0215; priors in
+  svb_workplace_suppressed_cell_priors).

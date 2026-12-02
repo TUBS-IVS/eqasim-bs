@@ -1,0 +1,51 @@
+dataset: svb_workplace_suppressed_cell_priors
+title: Priors for the suppressed municipal cells of the SvB-at-workplace workbook
+provider: hand-assembled in-repo from the BA Beschaeftigtenstatistik Gemeindeband (published counts) and one stated assumption
+vintage: |
+  Published rows: BA Gemeindeband, reference date 30 June 2024. Reading status: the four published values come
+  from the audit extraction of 2 December 2026; the re-read against the BA source workbook (with its SHA-256) is
+  still pending, so no workbook hash is recorded. The assumption row has no BA value (see limitations).
+geography: |
+  Five Gemeinden whose cell in GENESIS 13111-01-03-5 (30 June 2025) is suppressed: Tappenbeck, Wagenhoff
+  (Landkreis Gifhorn), Danndorf, Mariental and Querenhorst (Landkreis Helmstedt). One row per Gemeinde.
+crs: null
+roles:
+- reference_table
+used_by:
+- braunschweig.data.census.employees
+acquisition:
+  method: committed
+  source: |
+    Typed from the audit extraction of 2 December 2026 (Gemeinden with a published 2024 value) and from the
+    work-potential units of the building potentials (Wagenhoff). Columns: ags, name, prior_value, prior_year,
+    prior_basis (published or assumption), source.
+  script: null
+storage:
+  expected_path: eqasim-data/data/braunschweig/svb/svb_workplace_suppressed_cell_priors.csv
+  committed: true
+  local_only: false
+verification:
+  verifier_entry: null
+  notes: |
+    Not listed in scripts/verify_braunschweig_inputs.py: committed with the checkout and read by the
+    employees stage (its validate step hashes the file size). Pinned by tests/test_employees_suppressed_cells.py.
+    The path is ignored by the catch-all eqasim-data/* rule, so the file is committed with git add -f; the
+    .gitignore comment lists it.
+requirements:
+  synthesis: required
+  matsim: not_needed
+  production: required
+licensing:
+  license: BA terms (the source is the BA Gemeindeband, see ba_gemband); ASSUMPTION - four published municipal counts used as model inputs; the licence text was not checked for this use
+  restricted: false
+  redistribution: restricted
+  notes: |
+    Four integers from a BA publication; no other BA content is stored.
+limitations: |
+  The priors only set the relative size of the suppressed cells inside their Landkreis; the district residual
+  sets the level (rule and rejected alternatives: ADR-0215). The Wagenhoff row is an assumption, not a
+  published count: the walk back through earlier June releases for a published value is still pending. The
+  priors are one year older than the workbook they split.
+notes: |
+  Part A of umbrella issue #709. The rule is owned by ADR-0215; the stage record is
+  braunschweig.data.census.employees; the suppressed workbook is genesis_svb_workplace.

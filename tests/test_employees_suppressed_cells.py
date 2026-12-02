@@ -1,0 +1,193 @@
+"""Suppressed municipal workplace counts estimated from the district residual (#709).
+
+The pure estimator is tested on small hand-computed groups; the reader tests drive
+``employees.execute`` end to end on a synthetic workbook frame.
+"""
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+import pandas as pd
+import pytest
+
+from braunschweig.data.census import employees
+from braunschweig.data.census import suppressed_cells as S
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+
+
+def _municipal(rows):
+    return pd.DataFrame(rows, columns=["ags", "value", "suppressed"])
+
+
+def _priors(mapping):
+    return pd.DataFrame({"ags": list(mapping), "prior_value": list(mapping.values())})
+
+
+def _values(frame):
+    return {ags: int(value) for ags, value in zip(frame["ags"], frame["value"])}
+
+
+def test_residual_is_split_by_prior_shares_and_sums_exactly():
+    municipal = _municipal([["03154001", 900.0, False], ["03154004", float("nan"), True],
+                            ["03154015", float("nan"), True], ["03154016", float("nan"), True]])
+    filled, ledger = S.estimate_suppressed_cells(
+        municipal, pd.Series({"03154": 1000}),
+        _priors({"03154004": 1.0, "03154015": 7.0, "03154016": 2.0}))
+    assert _values(filled) == {"03154001": 900, "03154004": 10, "03154015": 70, "03154016": 20}
+    assert filled["estimated"].tolist() == [False, True, True, True]
+    assert ledger["estimate"].sum() == 100 and set(ledger["residual"]) == {100}
+
+
+def test_largest_remainder_gives_the_extra_unit_to_the_lower_ags():
+    municipal = _municipal([["03151030", float("nan"), True], ["03151035", float("nan"), True],
+                            ["03151036", float("nan"), True]])
+    filled, _ = S.estimate_suppressed_cells(
+        municipal, pd.Series({"03151": 10}),
+        _priors({"03151030": 1.0, "03151035": 1.0, "03151036": 1.0}))
+    assert _values(filled) == {"03151030": 4, "03151035": 3, "03151036": 3}
+
+
+def test_helmstedt_2025_group_with_the_2024_priors():
+    municipal = _municipal([["03154004", float("nan"), True], ["03154015", float("nan"), True],
+                            ["03154016", float("nan"), True], ["03154999", 24204.0, False]])
+    filled, _ = S.estimate_suppressed_cells(
+        municipal, pd.Series({"03154": 25686}),
+        _priors({"03154004": 17.0, "03154015": 1455.0, "03154016": 12.0}))
+    assert _values(filled) == {"03154004": 17, "03154015": 1453, "03154016": 12, "03154999": 24204}
+
+
+def test_district_without_suppressed_cells_is_untouched():
+    municipal = _municipal([["03157001", 40.0, False], ["03157002", 60.0, False]])
+    filled, ledger = S.estimate_suppressed_cells(municipal, pd.Series({"03157": 100}), _priors({}))
+    assert _values(filled) == {"03157001": 40, "03157002": 60} and ledger.empty
+
+
+def test_suppressed_cell_without_prior_raises_and_names_the_ags():
+    municipal = _municipal([["03151030", float("nan"), True], ["03151001", 5.0, False]])
+    with pytest.raises(RuntimeError, match="03151030"):
+        S.estimate_suppressed_cells(municipal, pd.Series({"03151": 9}), _priors({}))
+
+
+def test_negative_residual_raises():
+    municipal = _municipal([["03151030", float("nan"), True], ["03151001", 12.0, False]])
+    with pytest.raises(RuntimeError, match="negative residual"):
+        S.estimate_suppressed_cells(municipal, pd.Series({"03151": 9}), _priors({"03151030": 1.0}))
+
+
+# ---------------------------------------------------------------------------
+# Reader: employees.execute
+# ---------------------------------------------------------------------------
+
+LOG_PREFIX = "[braunschweig.employees] suppressed municipal cells:"
+
+
+class _FakeContext:
+    """Minimal synpp-context stand-in; config() takes no default, like synpp at execute time."""
+
+    def __init__(self, config: dict, stages: dict, path: Path) -> None:
+        self._config = config
+        self._stages = stages
+        self._path = path
+
+    def config(self, key):
+        return self._config[key]
+
+    def stage(self, name):
+        return self._stages[name]
+
+    def path(self):
+        return str(self._path)
+
+
+def _raw(rows):
+    return pd.DataFrame(rows, columns=employees.COLUMN_NAMES)
+
+
+def _codes(ags_list):
+    return pd.DataFrame({
+        "ags": ags_list,
+        "commune_id": [f"{a}0000" for a in ags_list],
+        "departement_id": [a[:5] for a in ags_list],
+    })
+
+
+def _context(tmp_path, mode="district_residual", limit=0.02):
+    priors_path = tmp_path / "priors.csv"
+    pd.DataFrame({
+        "ags": ["03151030"], "name": ["Dot"], "prior_value": [1.0], "prior_year": [2024],
+        "prior_basis": ["published"], "source": ["test"],
+    }).to_csv(priors_path, index=False)
+    (tmp_path / "employees.xlsx").touch()
+    codes = _codes(["03151001", "03151030", "03151040"])
+    return _FakeContext(
+        {"data_path": str(tmp_path), "braunschweig.employees_path": "employees.xlsx",
+         "braunschweig.employees_suppressed_cells": mode,
+         "braunschweig.employees_suppressed_priors_path": "priors.csv",
+         "braunschweig.employees_max_estimated_weight_share": limit},
+        {"eqasim_common.spatial.codes": codes}, tmp_path)
+
+
+def _rows(district_total):
+    return [
+        ["03151", "Kreis", district_total, 0, 0, 0, 0, 0],
+        ["03151001", "Numeric", 900, 0, 0, 0, 0, 0],
+        ["03151030", "Dot", ".", 0, 0, 0, 0, 0],
+        ["03151040", "Dash", "-", 0, 0, 0, 0, 0],
+    ]
+
+
+def test_execute_estimates_dot_cells_and_keeps_dash_cells_zero(tmp_path, monkeypatch):
+    monkeypatch.setattr(employees.pd, "read_excel", lambda *a, **k: _raw(_rows(910)))
+    out = employees.execute(_context(tmp_path, limit=0.5))
+    weights = dict(zip(out["commune_id"], out["weight"]))
+    assert weights == {"031510010000": 900.0, "031510300000": 10.0, "031510400000": 0.0}
+    assert out["weight"].sum() == 910
+    assert (tmp_path / "suppressed_cells_ledger.csv").exists()
+
+
+def test_execute_zero_mode_is_byte_identical_to_the_previous_reader(tmp_path, monkeypatch):
+    monkeypatch.setattr(employees.pd, "read_excel", lambda *a, **k: _raw(_rows(910)))
+    ctx = _context(tmp_path, mode="zero")
+    (tmp_path / "priors.csv").unlink()  # the priors file must never be opened in zero mode
+    out = employees.execute(ctx)
+    expected = pd.DataFrame({
+        "commune_id": ["031510010000", "031510300000", "031510400000"],
+        "weight": [900.0, 0.0, 0.0],
+    })
+    pd.testing.assert_frame_equal(out, expected)
+
+
+def test_execute_raises_when_the_estimated_share_exceeds_the_limit(tmp_path, monkeypatch):
+    # residual 100 of a district total of 1000 = 10 % estimated weight share > 2 %
+    monkeypatch.setattr(employees.pd, "read_excel", lambda *a, **k: _raw(_rows(1000)))
+    with pytest.raises(RuntimeError, match=r"10\.0\s*%"):
+        employees.execute(_context(tmp_path, limit=0.02))
+
+
+def test_execute_logs_the_estimated_rate(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(employees.pd, "read_excel", lambda *a, **k: _raw(_rows(910)))
+    employees.execute(_context(tmp_path, limit=0.5))
+    lines = [ln for ln in capsys.readouterr().out.splitlines() if ln.startswith(LOG_PREFIX)]
+    assert len(lines) == 1
+    assert "1" in lines[0] and "%" in lines[0]
+
+
+def test_real_2025_workbook_residuals():
+    workbook = REPO_ROOT / "eqasim-data" / "data" / "braunschweig" / "13111-01-03-5.xlsx"
+    priors_path = (REPO_ROOT / "eqasim-data" / "data" / "braunschweig" / "svb"
+                   / "svb_workplace_suppressed_cell_priors.csv")
+    if not workbook.exists() or not priors_path.exists():
+        pytest.skip("real workbook or priors table not present in this checkout")
+    raw = pd.read_excel(workbook, header=None, skiprows=8, names=employees.COLUMN_NAMES)
+    raw = raw.dropna(subset=["ags"]).copy()
+    raw["ags"] = raw["ags"].astype(str).str.strip()
+    scope = {a[:5] for a in raw["ags"] if len(a) == 8 and a[:5] in {"03151", "03154"}}
+    valid = {a for a in raw["ags"] if len(a) == 8}
+    municipal, district_totals = employees.read_municipal_rows(raw, scope, valid)
+    filled, ledger = S.estimate_suppressed_cells(municipal, district_totals,
+                                                 pd.read_csv(priors_path, dtype={"ags": str}))
+    residuals = {k: int(v) for k, v in zip(ledger["kreis"], ledger["residual"])}
+    assert residuals == {"03151": 1689, "03154": 1482}
+    assert int(ledger["estimate"].sum()) == 3171

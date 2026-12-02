@@ -131,7 +131,10 @@ zensus_hh_inspect.txt
 # eqasim-data/data/braunschweig/schools/student_destination_points.csv (record
 # docs/registry/data/student_destination_points.yml), the hand-read LSN population table
 # eqasim-data/data/braunschweig/popsim/lsn_population_20_29_by_kreis.csv (A100001K, dl-de/by-2-0; record
-# docs/registry/data/lsn_population_20_29_by_kreis.yml), plus the
+# docs/registry/data/lsn_population_20_29_by_kreis.yml), the hand-assembled priors table of the
+# suppressed municipal workplace cells (eqasim-data/data/braunschweig/svb/svb_workplace_suppressed_cell_priors.csv,
+# five rows of published BA counts plus one stated assumption; record
+# docs/registry/data/svb_workplace_suppressed_cell_priors.yml), plus the
 # documentation markdown.
 # NOT committed (restricted source licences, issue #436, ADR-0140): the three geometry files
 # parking_zones_2026.geojson, parking_resident_districts_2026.geojson and parking_garages_2026.geojson

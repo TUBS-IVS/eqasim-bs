@@ -23,7 +23,10 @@ class _FakeContext:
     stage() returns preset DataFrames."""
 
     def __init__(self, config: dict, stages: dict) -> None:
-        self._config = config
+        # These tests exercise the AGS->commune_id merge instrumentation on rows without a
+        # Landkreis total, so they pin the previous reader ("zero": suppressed cells count 0).
+        # The district-residual estimate is covered by test_employees_suppressed_cells.py.
+        self._config = {"braunschweig.employees_suppressed_cells": "zero", **config}
         self._stages = stages
 
     def config(self, key, default=None):
