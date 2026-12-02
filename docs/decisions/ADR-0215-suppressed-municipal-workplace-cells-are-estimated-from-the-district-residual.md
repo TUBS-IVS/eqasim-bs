@@ -34,7 +34,7 @@ The relative size of the suppressed cells within a Landkreis equals the relative
 ## Consequences
 
 - **Results change by decision** (default ON): the destination attraction of the affected municipalities rises from zero; the stage caches recompute once (the new config keys enter its hash). OFF (`zero`) is byte-identical to the previous reader (`test_execute_zero_mode_is_byte_identical_to_the_previous_reader`).
-- The priors table is a committed data file; its provenance status (audit extraction, re-read against the BA workbook pending) is stated in its record.
+- The priors table is a committed data file; its source workbook (with hash), the reading and the Wagenhoff assumption are stated in its record.
 - Not covered: suppressed cells of the Landkreise outside the two Landkreise that currently have them are handled by the same rule but need a prior row first (the stage raises and names the AGS).
 
 ## Evidence

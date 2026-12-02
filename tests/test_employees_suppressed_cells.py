@@ -174,20 +174,40 @@ def test_execute_logs_the_estimated_rate(tmp_path, monkeypatch, capsys):
     assert "1" in lines[0] and "%" in lines[0]
 
 
-def test_real_2025_workbook_residuals():
-    workbook = REPO_ROOT / "eqasim-data" / "data" / "braunschweig" / "13111-01-03-5.xlsx"
-    priors_path = (REPO_ROOT / "eqasim-data" / "data" / "braunschweig" / "svb"
-                   / "svb_workplace_suppressed_cell_priors.csv")
-    if not workbook.exists() or not priors_path.exists():
+def test_real_2025_workbook_residuals(tmp_path):
+    data_path = REPO_ROOT / "eqasim-data" / "data"
+    workbook = data_path / "braunschweig" / "13111-01-03-5.xlsx"
+    priors = data_path / "braunschweig" / "svb" / "svb_workplace_suppressed_cell_priors.csv"
+    if not workbook.exists() or not priors.exists():
         pytest.skip("real workbook or priors table not present in this checkout")
-    raw = pd.read_excel(workbook, header=None, skiprows=8, names=employees.COLUMN_NAMES)
-    raw = raw.dropna(subset=["ags"]).copy()
-    raw["ags"] = raw["ags"].astype(str).str.strip()
-    scope = {a[:5] for a in raw["ags"] if len(a) == 8 and a[:5] in {"03151", "03154"}}
-    valid = {a for a in raw["ags"] if len(a) == 8}
-    municipal, district_totals = employees.read_municipal_rows(raw, scope, valid)
-    filled, ledger = S.estimate_suppressed_cells(municipal, district_totals,
-                                                 pd.read_csv(priors_path, dtype={"ags": str}))
-    residuals = {k: int(v) for k, v in zip(ledger["kreis"], ledger["residual"])}
-    assert residuals == {"03151": 1689, "03154": 1482}
+    _assert_real_workbook(data_path, tmp_path)
+
+
+# The study scope of the work gravity model: five Landkreise and three kreisfreie Staedte.
+_SCOPE_LANDKREISE = {"03151", "03153", "03154", "03157", "03158"}
+_SCOPE_KREISFREI = {"03101", "03102", "03103"}
+
+
+def _assert_real_workbook(data_path, out_dir):
+    """Drive ``employees.execute`` on the real workbook, in district_residual mode, with the
+    committed priors; the codes frame is built from the workbook's own in-scope rows."""
+    raw = pd.read_excel(data_path / "braunschweig" / "13111-01-03-5.xlsx", header=None,
+                        skiprows=8, names=employees.COLUMN_NAMES)
+    ags = raw["ags"].dropna().astype(str).str.strip()
+    in_scope = sorted(
+        {a for a in ags if len(a) == 8 and a[:5] in _SCOPE_LANDKREISE | _SCOPE_KREISFREI}
+        | {a + "000" for a in ags if a in _SCOPE_KREISFREI})
+    context = _FakeContext(
+        {"data_path": str(data_path),
+         "braunschweig.employees_path": "braunschweig/13111-01-03-5.xlsx",
+         "braunschweig.employees_suppressed_cells": "district_residual",
+         "braunschweig.employees_suppressed_priors_path":
+             "braunschweig/svb/svb_workplace_suppressed_cell_priors.csv",
+         "braunschweig.employees_max_estimated_weight_share": 0.02},
+        {"eqasim_common.spatial.codes": _codes(in_scope)}, out_dir)
+    out = employees.execute(context)
+    ledger = pd.read_csv(Path(out_dir) / "suppressed_cells_ledger.csv", dtype={"kreis": str, "ags": str})
+    assert {k: int(v) for k, v in zip(ledger["kreis"], ledger["residual"])} == {
+        "03151": 1689, "03154": 1482}
     assert int(ledger["estimate"].sum()) == 3171
+    assert out["weight"].sum() == 474370.0
