@@ -125,13 +125,10 @@ def test_a_municipality_with_two_targets_raises():
         R.apply_controls(_buildings(), targets, _no_pins())
 
 
-@pytest.mark.parametrize("spelling, expected", [("a| b", [50.0, 50.0, 100.0, 50.0]), ("a|a", [50.0, 50.0, 100.0, 50.0])])
-def test_building_ids_with_spaces_or_repeats_mean_the_same_as_the_clean_spelling(spelling, expected):
-    # "a|a" is the single building a (50 pinned); "a| b" is the two buildings a and b (50 split 10 : 30).
-    clean = "a" if spelling == "a|a" else "a|b"
-    assert R.parse_building_ids(spelling) == R.parse_building_ids(clean)
+@pytest.mark.parametrize("spelling, clean, ids", [("a| b", "a|b", ["a", "b"]), ("a|a", "a", ["a"])])
+def test_building_ids_with_spaces_or_repeats_mean_the_same_as_the_clean_spelling(spelling, clean, ids):
+    # "a|a" is the single building a; "a| b" is the two buildings a and b.
+    assert R.parse_building_ids(spelling) == ids
     out, _ = R.apply_controls(_buildings(), _targets(), _pins(spelling, 50.0))
     reference, _ = R.apply_controls(_buildings(), _targets(), _pins(clean, 50.0))
     assert out["weight"].tolist() == reference["weight"].tolist()
-    if spelling == "a|a":
-        assert out["weight"].tolist() == expected

@@ -175,6 +175,17 @@ def test_execute_writes_the_counts_of_every_dropping_step_to_a_report(tmp_path, 
         assert report["output"]["total_weight"] == 900
 
 
+def test_a_failed_report_write_does_not_replace_the_failure_of_the_stage(tmp_path, monkeypatch):
+    def unreadable(*args, **kwargs):
+        raise RuntimeError("workbook unreadable")
+
+    monkeypatch.setattr(employees.pd, "read_excel", unreadable)
+    context = _context(tmp_path)
+    context._path = tmp_path / "missing_stage_directory"
+    with pytest.raises(RuntimeError, match="workbook unreadable"):
+        employees.execute(context)
+
+
 def test_zero_mode_does_not_raise_on_landkreis_rows_and_gives_the_same_output(tmp_path, monkeypatch):
     # The previous reader ignored the Landkreis rows: a duplicated total and a non-numeric total are
     # no reason to stop in the mode that is documented as that reader.

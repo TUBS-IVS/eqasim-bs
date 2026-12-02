@@ -58,8 +58,8 @@ limitations: |
   published count: its workplace cell is "*" in the June 2024 workbook as well. The 57,930 potential units of the
   source text of its row are the sum of assigned_Workers in the zones layer of the delivered potentials file
   (record building_potentials_redistribution) over the zones whose number starts with 3151, the zone numbers of the
-  Landkreis Gifhorn (57,929.7 before rounding), and 43,611 is the Gifhorn total of the workbook; neither is a BA
-  count of the municipality. The same row publishes a count of
+  Landkreis Gifhorn (57,929.7 before rounding), and 43,611 is the Gifhorn total of the GENESIS workbook
+  (record genesis_svb_workplace); neither is a BA count of the municipality. The same row publishes a count of
   persons who live and work in the municipality (column "Wohnort gleich Arbeitsort"), which is a lower bound of its
   workplace count; the stated value is above that bound. Earlier June releases were not read; why June 2024 is
   the newest release with a published count is stated in ADR-0215 (section ASSUMPTION). The row stays

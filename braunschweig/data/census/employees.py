@@ -232,11 +232,23 @@ def execute(context):
     report = {"mode": mode, "completed": False}
     try:
         out = _execute(context, path, mode, report)
-        report["completed"] = True
-        return out
-    finally:
-        with open(os.path.join(context.path(), REPORT_FILE_NAME), "w", encoding="utf-8") as handle:
-            json.dump(report, handle, indent=2, sort_keys=True)
+    except BaseException:
+        # The stage's own failure must stay the raised exception: a report that cannot be written
+        # is logged, not allowed to replace it.
+        try:
+            _write_report(context, report)
+        except OSError as error:
+            print(f"[braunschweig.employees] WARNING: could not write {REPORT_FILE_NAME} "
+                  f"after the stage failed: {error}")
+        raise
+    report["completed"] = True
+    _write_report(context, report)
+    return out
+
+
+def _write_report(context, report):
+    with open(os.path.join(context.path(), REPORT_FILE_NAME), "w", encoding="utf-8") as handle:
+        json.dump(report, handle, indent=2, sort_keys=True)
 
 
 def _execute(context, path, mode, report):
