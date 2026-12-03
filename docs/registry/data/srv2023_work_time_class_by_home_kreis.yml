@@ -1,0 +1,56 @@
+dataset: srv2023_work_time_class_by_home_kreis
+title: SrV 2023 work-time class shares per home Kreis and for the region, among the persons of the district work control
+provider: derived in-repo from SrV 2023 Braunschweig + RGB scientific-use microdata
+vintage: 2023 survey year
+geography: home Kreis (8 ZGB Kreise; Wolfsburg 03103 is not surveyed and is a zero row with NaN shares) plus one
+  03ZGB region row, the estimate for the seven surveyed Kreise
+crs: null
+roles:
+- calibration_target
+- reference_table
+used_by: []
+acquisition:
+  method: committed
+  source: |
+    Regenerate with: python scripts/extract_srv_work_time_classes.py --raw <srv2023_raw dir> --out-dir <dir>.
+    Reads SrV2023_Personen.csv, SrV2023_Haushalte.csv and SrV2023_Wege.csv (local-only raw microdata)
+    and the committed srv2023_school_weight_factors.csv; one run writes all four work-time tables. The
+    CSV header names the sha256 of the three SrV files and of the factor table, and the text sha256 of
+    the script and of the modules it uses.
+  script: scripts/extract_srv_work_time_classes.py
+storage:
+  expected_path: eqasim-data/data/braunschweig/srv/srv2023_work_time_class_by_home_kreis.csv
+  committed: true
+  local_only: false
+verification:
+  verifier_entry: null
+  notes: |
+    Committed with the checkout (git add -f past the eqasim-data/* rule, under the SrV aggregate
+    entry of the .gitignore comment). The shares, bases, units and the distribution are tested on a
+    synthetic SrV fixture in tests/test_extract_srv_work_time_classes.py; the comment header of the
+    table carries its base, exclusions and the censored-stay rate.
+requirements:
+  synthesis: not_needed
+  matsim: not_needed
+  production: optional
+licensing:
+  license: aggregate values (data-protection reviewed); raw SciUse file restricted
+  restricted: false
+  redistribution: allowed
+limitations: |
+  Base 1: the persons the district work control counts as having a work trip (ages 14 and over, at home
+  or mobile, readable employment status, a trip with E_ZWECK_9 1 or 2; the rule is imported from
+  srv_participation_universe, not restated). Shares are conditional on that base. n_morning and
+  share_morning count the persons of the base whose first trip leaves the workplace 05:00 to 07:30; a
+  morning start without a work-purpose trip that day lies outside the base.
+
+  Definitions: braunschweig/calibration/work_time_classes.py (classes early, late, evening, other and
+  the morning flag; bounds are the shift-days design values, ASSUMPTION, not data-derived; a person
+  without a stay at the own workplace is class other; broken trip sequences are censored and counted,
+  not classed). Weight: GEWICHT_P_ZENSUS corrected for the school degree
+  (srv2023_school_weight_factors.csv); share_plain_* columns use the uncorrected weight. 95 % intervals
+  are Wilson intervals on the Kish effective sample size, no bootstrap.
+
+notes: |
+  Part of the shift-days feature (issue #709). The counts, shares and the censored rate live in the
+  committed table and its header, not here.

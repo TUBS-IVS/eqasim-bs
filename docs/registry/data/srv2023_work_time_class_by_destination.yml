@@ -1,0 +1,59 @@
+dataset: srv2023_work_time_class_by_destination
+title: SrV 2023 work-time class shares per work-destination unit, with the morning-start and evening-arrival counts of the night balance
+provider: derived in-repo from SrV 2023 Braunschweig + RGB scientific-use microdata
+vintage: 2023 survey year
+geography: destination units, namely groups (wolfsburg, salzgitter, braunschweig, other_zgb), municipalities with at least
+  40 surveyed workers, one district rest row per ZGB Kreis, and the rows business_only, outside, unknown
+crs: null
+roles:
+- calibration_target
+- reference_table
+used_by: []
+acquisition:
+  method: committed
+  source: |
+    Regenerate with: python scripts/extract_srv_work_time_classes.py --raw <srv2023_raw dir> --out-dir <dir>.
+    Reads SrV2023_Personen.csv, SrV2023_Haushalte.csv and SrV2023_Wege.csv (local-only raw microdata)
+    and the committed srv2023_school_weight_factors.csv; one run writes all four work-time tables. The
+    CSV header names the sha256 of the three SrV files and of the factor table, and the text sha256 of
+    the script and of the modules it uses.
+  script: scripts/extract_srv_work_time_classes.py
+storage:
+  expected_path: eqasim-data/data/braunschweig/srv/srv2023_work_time_class_by_destination.csv
+  committed: true
+  local_only: false
+verification:
+  verifier_entry: null
+  notes: |
+    Committed with the checkout (git add -f past the eqasim-data/* rule, under the SrV aggregate
+    entry of the .gitignore comment). The shares, bases, units and the distribution are tested on a
+    synthetic SrV fixture in tests/test_extract_srv_work_time_classes.py; the comment header of the
+    table carries its base, exclusions and the censored-stay rate.
+requirements:
+  synthesis: not_needed
+  matsim: not_needed
+  production: optional
+licensing:
+  license: aggregate values (data-protection reviewed); raw SciUse file restricted
+  restricted: false
+  redistribution: allowed
+limitations: |
+  Base 2: the persons of base 1, located by V_ZIEL_AGS of the first trip to the own workplace (V_ZWECK 1).
+  A day without a trip to the own workplace is the row business_only, a workplace outside the eight
+  Kreise the row outside, a municipality not asked (-8) the row unknown; nothing is dropped. The 40-worker
+  threshold counts raw surveyed workers. Municipality and district_rest rows do not overlap and cover
+  the region; group rows overlap them and are for reading only; a unit without a respondent is a row
+  with n_effective 0. n_morning_start / n_evening_terminal (raw persons) and w_* (corrected weight) are
+  counted on the persons of base 3 and on the terminal evening arrivals, by the municipality of the
+  workplace; a person with both counts in both.
+
+  Definitions: braunschweig/calibration/work_time_classes.py (classes early, late, evening, other and
+  the morning flag; bounds are the shift-days design values, ASSUMPTION, not data-derived; a person
+  without a stay at the own workplace is class other; broken trip sequences are censored and counted,
+  not classed). Weight: GEWICHT_P_ZENSUS corrected for the school degree
+  (srv2023_school_weight_factors.csv); share_plain_* columns use the uncorrected weight. 95 % intervals
+  are Wilson intervals on the Kish effective sample size, no bootstrap.
+
+notes: |
+  Part of the shift-days feature (issue #709). The counts, shares and the censored rate live in the
+  committed table and its header, not here.

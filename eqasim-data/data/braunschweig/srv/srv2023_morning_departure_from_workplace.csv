@@ -1,0 +1,20 @@
+# SrV 2023 departures from the own workplace in the morning: base 3 = 68 respondents (every respondent with a weight, wherever the workplace lies; no later trip to work is needed) whose FIRST reported trip is valid, starts at the own workplace and departs 05:00 to 07:30 (both ends included), so the table is regional
+# One row per quarter hour, bin_end_min is exclusive except for the last bin, which includes 07:30; share = corrected-weight share, the shares sum to 1; n_persons sums to the persons of base 3
+# Class of a person's day at the own workplace (evening, late, early, other) and the morning flag, braunschweig.calibration.work_time_classes; weight = SrV GEWICHT_P_ZENSUS corrected for the school degree (srv2023_school_weight_factors.csv), share_plain_* uses the uncorrected weight
+# Source: SrV 2023 Braunschweig + RGB scientific-use files (local only), average weekday; 95 % intervals are Wilson intervals on the Kish effective sample size n_effective, no bootstrap
+# ASSUMPTION 1: the class bounds (early, late, evening, morning) are the values fixed in the shift-days design, not data-derived. ASSUMPTION 2: a person without a stay at the own workplace (business-only day, no valid sequence) is class other. ASSUMPTION 3: the school-degree bias of the corrected weight (srv2023_school_weight_factors.csv) is the same for workers as for all persons of an age band.
+# Censored stays (broken trip sequence, not counted as any class): 118/6040 (2.0%)
+# Built 2026-12-03 by scripts/extract_srv_work_time_classes.py
+# Inputs: SrV2023_Personen.csv sha256 493126982719bbe4a8dafe3ea00cbfadcb4871b1e3f2f2f3d45a23254b4e01c9, SrV2023_Haushalte.csv sha256 2bdd366abf28bce70ce498fd7835e6d1f1a4c09debfa3bb767101b1fd467ddad, SrV2023_Wege.csv sha256 f5b6e97513fc4f616f6da342b602965c5cb0403c9a48993d59ca8cc5076dfcdd; srv2023_school_weight_factors.csv text sha256 64a3603e037ff4bd0c16d986096fb519e658328e4f246212033a3f641f121d21
+# Code: scripts/extract_srv_work_time_classes.py text sha256 9a5a854ea16d14def121ace8841acf31a838e12f4ed693578f0cabe909e6e1c9, braunschweig/calibration/work_time_classes.py text sha256 e27d7de90f128d20346b392296b96afc6d05bf49a8de55b947c8ec0f2add4c6b, braunschweig/calibration/srv_school_weight.py text sha256 fcd54f51d4654b7e59c9ae5d0dd9738c508d39843dee212d7f87063d7dd8d77b, braunschweig/calibration/srv_participation_universe.py text sha256 bd3130a076f6d9ed18e5e50d0023f857ac5b8a568a9b5e0732b3c078389fbc5a, braunschweig/popsim/kreis_attribute_control.py text sha256 20bd90235889c7e30e1d4f5290fbfe3aebb3a88a3d9b88dbd587377130a4c71e
+bin_start_min,bin_end_min,n_persons,share
+300,315,1,0.04586658375
+315,330,2,0.01891824799
+330,345,5,0.05435030738
+345,360,8,0.2162847495
+360,375,19,0.2514863321
+375,390,8,0.051491781
+390,405,8,0.05116696147
+405,420,4,0.1107479706
+420,435,5,0.09226232158
+435,450,8,0.1074247447
