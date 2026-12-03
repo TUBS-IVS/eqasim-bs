@@ -57,7 +57,9 @@ CENSUS_TIER = "tier3"
 #: Columns of the margins table; a margin is one (district, control, category) the solve used.
 #: ``active`` is False for a margin that was NOT a control of the solve (the school-degree margins when
 #: the census controls of tier 3 are off): it is then a measurement against the census, not a used control.
-MARGIN_COLUMNS = ("ars5", "control", "category", "level", "tier", "target_share", "expression",
+#: ``target_share`` is the share the judgement uses (the solve's own share after
+#: :func:`apply_solve_targets`), ``file_share`` the share of the committed target file.
+MARGIN_COLUMNS = ("ars5", "control", "category", "level", "tier", "target_share", "file_share", "expression",
                   "base_expression", "min_age", "max_age", "reason", "active")
 #: Columns of the fit table: the margin plus what was realised.
 FIT_COLUMNS = (*MARGIN_COLUMNS, "realised_share", "n_units", "meets_target")
@@ -112,7 +114,7 @@ def effective_number(weights: np.ndarray) -> float:
 def _margin_row(ars5, control, category, level, tier, target_share, expression, base_expression,
                 min_age, max_age, reason="", active=True) -> dict:
     return {"ars5": ars5, "control": control, "category": category, "level": level, "tier": tier,
-            "target_share": target_share, "expression": expression,
+            "target_share": target_share, "file_share": target_share, "expression": expression,
             "base_expression": base_expression, "min_age": min_age, "max_age": max_age,
             "reason": reason, "active": active}
 
@@ -246,6 +248,10 @@ def _district_codes(frame: pd.DataFrame) -> pd.Series:
 
 #: Key of a PLACED household in the stage output; ``H_ID`` is the donor id and is shared by every clone.
 PLACED_HOUSEHOLD_ID = "household_id"
+#: Person column of the completed seed that marks a filler member (``popsim.member_completion``).
+MEMBER_IMPUTED_COLUMN = "member_imputed"
+#: The PopulationSim geography of the district controls (``popsim.folders.GEO_KREIS``).
+SOLVE_GEOGRAPHY = "KREIS"
 #: Column of the stage output holding the 5-digit district of the placed household
 #: (``assembly.derive_zone_ids``: the first five characters of the 12-digit ARS).
 STAGE_DISTRICT_COLUMN = "departement_id"
@@ -389,6 +395,127 @@ def read_batch_seed(work_dir) -> tuple[pd.DataFrame, pd.DataFrame]:
     return tables["households"], tables["persons"]
 
 
+# --------------------------------------------------------------------------- #
+# The targets the solve really used
+# --------------------------------------------------------------------------- #
+
+def read_solve_kreis_targets(work_dir) -> pd.DataFrame:
+    """The KREIS control totals the PopulationSim solve of a run used, summed per district over its batches.
+
+    The committed target files are not what the solve asked for: the batch assembly rescales or replaces
+    KREIS totals before the solve (``work_by_employment`` under the Zensus employment level, the
+    ``work_time_class`` shift classes that follow it, ``number_of_cars`` following the ownership grid;
+    ``popsim.mid.batch_folders.assemble_batch_folder``). Every batch folder holds what it solved:
+    ``configs/controls.csv`` (the active control set; its KREIS rows) and
+    ``data/control_totals_KREIS.csv`` (one row per Kreis part of the batch, keyed by the 5-digit
+    district). A district split over several batches is the sum of its parts. Only the two control files
+    are read, so a batch needs no finished output (``popsim_batch_diagnostics.batch_folder.load_batch_folder``
+    would require it).
+
+    Returns a frame indexed by ``ars5`` (string) with one column per KREIS ``control_field`` of the solve.
+
+    Raises:
+        FileNotFoundError: no ``batch_*`` folder or a missing control file.
+        ValueError: the batches solved different KREIS control sets, or a listed control field has no
+            column in the batch's KREIS totals.
+    """
+    batches = sorted(p for p in Path(work_dir).glob("batch_*") if p.is_dir())
+    if not batches:
+        raise FileNotFoundError("read_solve_kreis_targets: no batch_* folder in the work directory")
+    fields = None
+    parts = []
+    for batch in batches:
+        controls_file = batch / "configs" / "controls.csv"
+        totals_file = batch / "data" / f"control_totals_{SOLVE_GEOGRAPHY}.csv"
+        for path in (controls_file, totals_file):
+            if not path.is_file():
+                raise FileNotFoundError(f"read_solve_kreis_targets: {batch.name} has no "
+                                        f"{path.relative_to(batch).as_posix()}")
+        controls = pd.read_csv(controls_file, comment="#")
+        batch_fields = tuple(controls.loc[controls["geography"] == SOLVE_GEOGRAPHY, "control_field"].astype(str))
+        if fields is None:
+            fields = batch_fields
+        elif set(batch_fields) != set(fields):
+            raise ValueError(f"read_solve_kreis_targets: {batch.name} solved a different control set than "
+                             f"{batches[0].name} (only in {batch.name}: {sorted(set(batch_fields) - set(fields))}, "
+                             f"only in {batches[0].name}: {sorted(set(fields) - set(batch_fields))})")
+        totals = pd.read_csv(totals_file, dtype={SOLVE_GEOGRAPHY: str})
+        missing = [f for f in batch_fields if f not in totals.columns]
+        if missing:
+            raise ValueError(f"read_solve_kreis_targets: {batch.name} lists KREIS control(s) {missing} without a "
+                             f"column in {totals_file.name}")
+        part = totals[[SOLVE_GEOGRAPHY, *batch_fields]].copy()
+        part["ars5"] = part.pop(SOLVE_GEOGRAPHY).str.strip().str.zfill(5)
+        parts.append(part)
+    solve = pd.concat(parts, ignore_index=True).groupby("ars5")[list(fields)].sum()
+    LOGGER.info("[control_acceptance] solve targets: %d KREIS control field(s), %d district(s), %d Kreis part(s) "
+                "over %d batch(es)", len(fields), len(solve), sum(len(p) for p in parts), len(batches))
+    return solve
+
+
+def _solve_field(control: str, category: str) -> str:
+    """The KREIS ``control_field`` of a margin: ``<control>_<category>_KREIS`` for a registry entry, and
+    ``<control>_KREIS`` for a school-degree control (category ``yes``; ``control_spec.tier3_controls``)."""
+    if control.startswith(SCHOOL_CONTROL_PREFIX):
+        return f"{control}_{SOLVE_GEOGRAPHY}"
+    return f"{control}_{category}_{SOLVE_GEOGRAPHY}"
+
+
+def apply_solve_targets(margins: pd.DataFrame, solve: pd.DataFrame) -> pd.DataFrame:
+    """``margins`` with the shares the solve used as ``target_share`` and the file shares as ``file_share``.
+
+    ``solve``: :func:`read_solve_kreis_targets` of the run. A margin's solve share is its control total
+    over the totals of its group in the district: every category of a registry entry, or the three
+    school-degree controls (their file shares are over the completed degrees too). ``active`` is whether
+    the margin's control field is a control of the solve. A margin that is not: ``target_share`` stays
+    the file share; a registry entry gets the reason "not a control of this run's solve" (the school
+    margins are a measurement against the census either way, :func:`margins_for_entries`). A district
+    without a row in the solve, or a group summing to 0, is a reason as well.
+    """
+    out = margins.copy()
+    if "file_share" not in out.columns:
+        out["file_share"] = out["target_share"]
+    fields = [_solve_field(c, k) for c, k in zip(out["control"], out["category"])]
+    group = [SCHOOL_CONTROL_PREFIX if c.startswith(SCHOOL_CONTROL_PREFIX) else c for c in out["control"]]
+    group_fields: dict = {}
+    for g, f in zip(group, fields):
+        group_fields.setdefault(g, [])
+        if f not in group_fields[g]:
+            group_fields[g].append(f)
+    shares, active, reasons = [], [], []
+    for i, (ars5, field, g) in enumerate(zip(out["ars5"].astype(str), fields, group)):
+        reason = out["reason"].iloc[i] if isinstance(out["reason"].iloc[i], str) else ""
+        in_solve = field in solve.columns
+        share = out["target_share"].iloc[i]
+        if not in_solve:
+            if not g == SCHOOL_CONTROL_PREFIX:
+                reason = "; ".join(r for r in (reason, "not a control of this run's solve (file share kept)") if r)
+        elif ars5 not in solve.index:
+            share, reason = np.nan, "; ".join(r for r in (reason, "no KREIS control total of the district in the solve") if r)
+        else:
+            total = float(solve.loc[ars5, [f for f in group_fields[g] if f in solve.columns]].sum())
+            if total > 0:
+                share = float(solve.loc[ars5, field]) / total
+            else:
+                share, reason = np.nan, "; ".join(r for r in (reason, "the solve's group total of the district is 0") if r)
+        shares.append(share)
+        active.append(in_solve)
+        reasons.append(reason)
+    out["target_share"], out["active"], out["reason"] = shares, active, reasons
+    moved = out["active"] & out["target_share"].notna() & out["file_share"].notna()
+    LOGGER.info("[control_acceptance] solve targets applied: %d of %d margins are controls of the solve; "
+                "largest |solve - file| share %.4f", int(out["active"].sum()), len(out),
+                float((out.loc[moved, "target_share"] - out.loc[moved, "file_share"]).abs().max()) if moved.any() else 0.0)
+    return out
+
+
+def solve_entry_names(solve: pd.DataFrame) -> list:
+    """The registry entries whose every KREIS control field is a control of the solve, in registry order."""
+    columns = set(solve.columns)
+    return [e.name for e in kac.REGISTRY
+            if all(_solve_field(e.name, label) in columns for label, _ in e.categories)]
+
+
 def _flags(expression: str, households: pd.DataFrame, persons: pd.DataFrame, length: int) -> np.ndarray:
     """Evaluate a boolean seed expression over ``persons`` / ``households``; missing counts as False.
 
@@ -418,8 +545,8 @@ def control_fit(households: pd.DataFrame, persons: pd.DataFrame, margins: pd.Dat
     persons with a completed degree), inside that base. The share is the persons (households) of the
     category over the eligible ones of the district.
 
-    ``households`` / ``persons`` carry ``ars5`` (persons may take it from their household through
-    ``H_ID``) and the seed columns the margins' expressions name.
+    ``households`` / ``persons`` carry ``ars5`` (persons may take it from their placed household
+    through ``household_id``, never ``H_ID``) and the seed columns the margins' expressions name.
 
     Returns ``margins`` plus ``realised_share, n_units, meets_target``. A margin that cannot be
     evaluated (column or expression missing, no eligible unit in the district, no target) keeps its
@@ -511,9 +638,21 @@ def diary_keys(persons: pd.DataFrame) -> tuple[pd.Series, pd.Series, str]:
     removes duplicate pairs and renumbers them and so cannot say which diary each placed person
     executes (``tests/test_control_acceptance.py`` proves the two agree on which columns win).
     Returns the two key series and the name of the column pair used.
+
+    Raises:
+        ValueError: the source columns are missing although rows are marked as completed members
+            (``member_imputed`` True): their own pair is no diary.
     """
     if "source_H_ID" in persons.columns and "source_P_ID" in persons.columns:
         return persons["source_H_ID"], persons["source_P_ID"], "(source_H_ID, source_P_ID)"
+    if MEMBER_IMPUTED_COLUMN in persons.columns:
+        n_imputed = int(persons[MEMBER_IMPUTED_COLUMN].fillna(False).astype(bool).sum())
+        if n_imputed:
+            # A completed member (member_completion) executes the diary of its plan source, not of its own
+            # (H_ID, P_ID); without the source columns its diary is unknown, so nothing can be counted.
+            raise ValueError(f"diary_keys: {n_imputed} person rows are completed members ({MEMBER_IMPUTED_COLUMN} "
+                             "True) but source_H_ID / source_P_ID are missing; their diary is unknown")
+    LOGGER.info("[control_acceptance] diaries keyed by the own (H_ID, P_ID): no plan-source columns")
     return persons["H_ID"], persons["P_ID"], "(H_ID, P_ID)"
 
 

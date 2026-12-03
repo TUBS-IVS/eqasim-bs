@@ -23,6 +23,12 @@ Inputs
   is in neither the stage frame nor the seed is a row with a reason, never silently skipped.
   UNVERIFIED on a real run: member-completion filler persons (host ``H_ID``, new ``P_ID``) should match
   between seed and stage output; the raise would show it.
+  The same folders give the targets the solve really used (``control_acceptance.read_solve_kreis_targets``:
+  ``batch_*/configs/controls.csv`` and ``batch_*/data/control_totals_KREIS.csv``, the Kreis parts summed per
+  district): the batch assembly rescales or replaces KREIS totals before the solve (Zensus employment level,
+  the work-time classes that follow it, car ownership following the grid), so each run is judged on its own
+  solve's shares (``target_share``) beside the committed file share (``file_share``), and its active control
+  set is the one its batches solved.
 * ``--config``: the run's yml (default ``configs/base_bs.yml`` of the repository). Its
   ``braunschweig.population.popsim.*`` keys give ``control_tiers``, ``controls_source``, the control
   toggles, ``exclude_rbw_legs`` and ``drop_leading_arrive_home_leg``; ``--set`` overrides. The resolved
@@ -38,14 +44,15 @@ Inputs
   that solve). The run with the control is evaluated on the same derivation when its column is absent.
 * ``--student-targets``: the stage's student targets file, when a student entry is active.
 * ``--set KEY=VALUE``: a config key of the run that differs from the yml. Precedence: stage defaults
-  (``stage.config_keys``), then the yml, then ``--set``. The ACTIVE control set is built from these keys
-  for the run with the control (``source_resolution.active_kreis_entries``); the run without it is the
-  same set with ``work_time_class`` switched off, and a difference beyond that one control is logged as
-  a warning.
+  (``stage.config_keys``), then the yml, then ``--set``. The margins are built from these keys for the run
+  with the control (``source_resolution.active_kreis_entries``); which of them was a control of each run is
+  read from its batch folders, and a difference between the two solved sets beyond ``work_time_class`` (or
+  between the configured set and the solved set of the run with the control) is logged as a warning.
 
-Outputs under ``--out-dir``: ``margins_used.csv``, ``control_fit_off.csv``, ``control_fit_on.csv``,
-``diaries_on.csv``, ``acceptance_populationsim.csv`` and ``summary.md`` (failed rows first). No input path
-is written into any of them.
+Outputs under ``--out-dir``: ``margins_used_off.csv``, ``margins_used_on.csv``, ``control_fit_off.csv``,
+``control_fit_on.csv``, ``diaries_on.csv``, ``acceptance_populationsim.csv`` and ``summary.md`` (failed rows
+first; with the run identification: file names and sha256 of the two stage cache files, the commit of the
+evaluation code). No input path is written into any of them.
 
 HONESTY CAVEAT: the targets steer the raking, so a met target is convergence, not agreement with reality;
 the points test the mechanism and the robustness of the existing controls.
@@ -53,8 +60,10 @@ the points test the mechanism and the robustness of the existing controls.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import logging
 import pickle
+import subprocess
 import sys
 from pathlib import Path
 
@@ -194,10 +203,32 @@ def _md_table(frame: pd.DataFrame, columns: list) -> str:
     return "\n".join(lines) + "\n"
 
 
+def file_sha256(path: Path) -> str:
+    """sha256 of a file's bytes (a stage cache file is a binary pickle: no line-ending normalisation)."""
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for block in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def evaluation_commit() -> str:
+    """``git rev-parse HEAD`` of the repository holding this script, or ``unknown`` (logged) without git."""
+    try:
+        result = subprocess.run(["git", "rev-parse", "HEAD"], cwd=REPO, capture_output=True, text=True,
+                                check=True, timeout=30)
+        return result.stdout.strip() or "unknown"
+    except (OSError, subprocess.SubprocessError) as error:
+        LOGGER.warning("[evaluate] commit of the evaluation code unknown (%s)", error)
+        return "unknown"
+
+
 def write_summary(path: Path, acceptance: pd.DataFrame, fit_off: pd.DataFrame, fit_on: pd.DataFrame,
-                  margins: pd.DataFrame, resolved: dict) -> None:
+                  margins: pd.DataFrame, resolved: dict, identification: dict | None = None) -> None:
     failed = acceptance[~acceptance["passed"]]
     lines = ["# Work-time class control: the two PopulationSim runs", "",
+             "## Run identification", "",
+             *[f"- {key}: {value}" for key, value in (identification or {}).items()], "",
              f"Failed rows: {len(failed)} of {len(acceptance)}.", "",
              "## Failed rows", "",
              _md_table(failed, ["point", "scope", "value", "bound", "unit", "met_off", "met_on", "reason"]),
@@ -213,12 +244,12 @@ def write_summary(path: Path, acceptance: pd.DataFrame, fit_off: pd.DataFrame, f
         bad = fit[fit["reason"] != ""]
         lines += [f"Run {name}: {len(bad)} of {len(fit)} margins.", "",
                   _md_table(bad, ["ars5", "control", "category", "reason"])]
-    inactive = margins[~margins["active"]]
+    inactive = margins[~margins["active"].astype(bool)]
     lines += ["## Scope of point 4", "",
               "Point 4 covers the registry controls of tier `hard` only. The other census controls (`employed`, "
               "`beruflabschluss_*`) are not covered by it. The school-degree controls are judged by point 2 "
               "(the school mix is measured against the census, section 7.3).",
-              f"Margins that were no control of the solve (census controls off): {len(inactive)}"
+              f"Margins that were no control of the solve of the run with the control: {len(inactive)}"
               + (f" ({', '.join(sorted(inactive['control'].unique()))}); they are a measurement, not a used control."
                  if len(inactive) else "."), "",
               "## Resolved configuration", "",
@@ -226,7 +257,9 @@ def write_summary(path: Path, acceptance: pd.DataFrame, fit_off: pd.DataFrame, f
               "## Method and caveat", "",
               f"Rule: |realised - target| <= min({ca.MEETS_TARGET_CAP_PP} pp, max({ca.MEETS_TARGET_FLOOR_PP} pp, "
               f"{ca.MEETS_TARGET_RELATIVE:.0%} of the target)), per district and category, on the placed "
-              f"population. {len(margins)} margins, {margins['control'].nunique()} controls. The targets steer the "
+              f"population. {len(margins)} margins, {margins['control'].nunique()} controls. Each run is judged "
+              "on the shares its own solve used (target_share: the KREIS totals of its batch folders, summed per "
+              "district); file_share is the committed target file's share. The targets steer the "
               "raking: a met target is convergence, not agreement with reality.", ""]
     path.write_text("\n".join(lines), encoding="utf-8")
 
@@ -255,12 +288,20 @@ def main(argv=None) -> int:
     config_off = base_view.with_values(**{ck.KEY_WORK_TIME_CLASS_CONTROL: "off"})
     entries_on = active_kreis_entries(config_on, "mid")
     names_on = [e.name for e in entries_on]
-    names_off = [e.name for e in active_kreis_entries(config_off, "mid")]
-    if sorted(set(names_on) - set(names_off)) != [ca.WORK_TIME_CLASS_CONTROL] or set(names_off) - set(names_on):
-        LOGGER.warning("[evaluate] the active control sets of the two runs differ beyond %s: on-only %s, off-only %s",
-                       ca.WORK_TIME_CLASS_CONTROL, sorted(set(names_on) - set(names_off)),
-                       sorted(set(names_off) - set(names_on)))
-    LOGGER.info("[evaluate] active registry controls (run with the control): %s", names_on)
+    names_off_config = [e.name for e in active_kreis_entries(config_off, "mid")]
+    LOGGER.info("[evaluate] configured registry controls (run with the control): %s; without it: %s",
+                names_on, names_off_config)
+    solves = {"off": ca.read_solve_kreis_targets(args.off_work_dir), "on": ca.read_solve_kreis_targets(args.on_work_dir)}
+    solved = {name: ca.solve_entry_names(solve) for name, solve in solves.items()}
+    if sorted(set(solved["on"]) - set(solved["off"])) != [ca.WORK_TIME_CLASS_CONTROL] \
+            or set(solved["off"]) - set(solved["on"]):
+        LOGGER.warning("[evaluate] the solved control sets of the two runs differ beyond %s: on-only %s, off-only %s",
+                       ca.WORK_TIME_CLASS_CONTROL, sorted(set(solved["on"]) - set(solved["off"])),
+                       sorted(set(solved["off"]) - set(solved["on"])))
+    if set(solved["on"]) != set(names_on):
+        LOGGER.warning("[evaluate] the configured registry controls differ from those the run with the control "
+                       "solved: configured only %s, solved only %s", sorted(set(names_on) - set(solved["on"])),
+                       sorted(set(solved["on"]) - set(names_on)))
 
     student = pd.read_csv(args.student_targets, dtype={"ars5": str}) if args.student_targets else None
     kreis_table = load_kreis_control_table(args.kreis_controls)
@@ -288,11 +329,18 @@ def main(argv=None) -> int:
         "census (tier3) controls active": census_active,
         "exclude_rbw_legs (class derivation)": exclude_rbw,
         "drop_leading_arrive_home_leg (class derivation)": drop_leading,
-        "active registry controls": ", ".join(names_on),
+        "configured registry controls (run with the control)": ", ".join(names_on),
+        "solved registry controls, run without the control": ", ".join(solved["off"]),
+        "solved registry controls, run with the control": ", ".join(solved["on"]),
+    }
+    identification = {
+        **{f"stage cache file, run {name}": f"{path.name} (sha256 {file_sha256(path)})"
+           for name, path in (("without the control", args.off), ("with the control", args.on))},
+        "commit of the evaluation code": evaluation_commit(),
     }
     LOGGER.info("[evaluate] resolved configuration: %s", resolved)
 
-    fits = {}
+    fits, run_margins = {}, {}
     persons_on = None
     for name, stage_file in (("off", args.off), ("on", args.on)):
         households, persons = read_stage_population(stage_file)
@@ -302,7 +350,8 @@ def main(argv=None) -> int:
         persons = ensure_work_time_class(
             persons, wege, exclude_rbw_legs=exclude_rbw, drop_leading_arrive_home_leg=drop_leading,
             min_donor_match_share=args.min_donor_match_share, name=name)
-        fits[name] = ca.control_fit(households, persons, margins)
+        run_margins[name] = ca.apply_solve_targets(margins, solves[name])
+        fits[name] = ca.control_fit(households, persons, run_margins[name])
         if name == "on":
             persons_on = persons
     diaries_on = ca.diaries_behind(persons_on, "work_time_class", ca.DIARY_CLASSES,
@@ -310,12 +359,14 @@ def main(argv=None) -> int:
     acceptance = ca.evaluate_control_runs(fits["off"], fits["on"], diaries_on)
 
     args.out_dir.mkdir(parents=True, exist_ok=True)
-    margins.to_csv(args.out_dir / "margins_used.csv", index=False)
+    for name, frame in run_margins.items():
+        frame.to_csv(args.out_dir / f"margins_used_{name}.csv", index=False)
     fits["off"].to_csv(args.out_dir / "control_fit_off.csv", index=False)
     fits["on"].to_csv(args.out_dir / "control_fit_on.csv", index=False)
     diaries_on.to_csv(args.out_dir / "diaries_on.csv", index=False)
     acceptance.to_csv(args.out_dir / "acceptance_populationsim.csv", index=False)
-    write_summary(args.out_dir / "summary.md", acceptance, fits["off"], fits["on"], margins, resolved)
+    write_summary(args.out_dir / "summary.md", acceptance, fits["off"], fits["on"], run_margins["on"], resolved,
+                  identification)
     n_failed = int((~acceptance["passed"]).sum())
     LOGGER.info("[evaluate] acceptance rows: %d, failed: %d (%.1f%%)", len(acceptance), n_failed,
                 100.0 * n_failed / max(len(acceptance), 1))

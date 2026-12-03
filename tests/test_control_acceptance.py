@@ -294,6 +294,60 @@ def test_persons_without_a_district_are_joined_through_household_id_not_h_id():
     assert joined.groupby("ars5").size().to_dict() == {D1: 2, D2: 3}
 
 
+_WTC = [f"work_time_class_{c}_KREIS" for c in ("early", "late", "evening", "other")]
+_SCHOOL = [f"schulabschluss_{c}_KREIS" for c in ("low", "mid", "high")]
+
+
+def _write_solve(work_dir, index, fields, totals):
+    """One batch folder's control list (KREIS rows) and its KREIS control totals."""
+    batch = work_dir / f"batch_{index:03d}"
+    (batch / "configs").mkdir(parents=True, exist_ok=True)
+    (batch / "data").mkdir(parents=True, exist_ok=True)
+    pd.DataFrame({"target": [f"{f}_target" for f in fields], "geography": "KREIS", "seed_table": "persons",
+                  "importance": 1000, "control_field": fields, "expression": "x"}).to_csv(
+        batch / "configs" / "controls.csv", index=False)
+    pd.DataFrame(totals).to_csv(batch / "data" / "control_totals_KREIS.csv", index=False)
+
+
+def test_the_solve_targets_replace_the_file_shares_summed_over_the_kreis_parts_of_all_batches(tmp_path):
+    fields = _WTC + _SCHOOL
+    # D1 is split over both batches, D2 lies in the second only; the KREIS id has a leading zero.
+    _write_solve(tmp_path, 0, fields, {"KREIS": [D1], **dict(zip(fields, [[v] for v in (10, 5, 5, 80, 10, 20, 20)]))})
+    _write_solve(tmp_path, 1, fields, {"KREIS": [D1, D2], **dict(zip(fields, (
+        [10, 1], [15, 1], [0, 1], [75, 97], [10, 25], [20, 25], [30, 50])))})
+    solve = ca.read_solve_kreis_targets(tmp_path)
+    assert solve.loc[D1, "work_time_class_early_KREIS"] == 20 and solve.loc[D2, "work_time_class_other_KREIS"] == 97
+    margins = pd.DataFrame([
+        {**_margin(k, "work_time_class", c, "person", "x", 0.05), "active": True}
+        for k in (D1, D2) for c in ("early", "late", "evening", "other")]
+        + [{**_margin(k, f"schulabschluss_{c}", "yes", "person", "x", 0.3, tier="tier3"), "active": True}
+           for k in (D1, D2) for c in ("low", "mid", "high")]
+        + [{**_margin(D1, "trip_class", "a", "person", "x", 0.4), "active": True}])
+    out = ca.apply_solve_targets(margins, solve).set_index(["ars5", "control", "category"])
+    # D1 work_time_class totals 20, 20, 5, 155 of 200; school 20, 40, 50 of 110
+    assert out.loc[(D1, "work_time_class", "early"), "target_share"] == pytest.approx(0.1)
+    assert out.loc[(D1, "work_time_class", "other"), "target_share"] == pytest.approx(0.775)
+    assert out.loc[(D2, "work_time_class", "late"), "target_share"] == pytest.approx(0.01)
+    assert out.loc[(D1, "schulabschluss_high", "yes"), "target_share"] == pytest.approx(50 / 110)
+    assert (out["file_share"].loc[out.index.get_level_values("control") == "work_time_class"] == 0.05).all()
+    assert out.loc[(D1, "work_time_class", "early"), "active"]
+    # a margin that was no control of this solve keeps the file share, is inactive and says why
+    absent = out.loc[(D1, "trip_class", "a")]
+    assert not absent["active"] and absent["target_share"] == 0.4 and "not a control" in absent["reason"]
+    # batches that solved different control sets cannot be one run
+    _write_solve(tmp_path, 2, _WTC, {"KREIS": [D2], **{f: [1] for f in _WTC}})
+    with pytest.raises(ValueError, match="different control"):
+        ca.read_solve_kreis_targets(tmp_path)
+
+
+def test_diary_keys_refuse_completed_members_without_their_plan_source():
+    persons = pd.DataFrame({"H_ID": [1, 1], "P_ID": [1, 2], "member_imputed": [False, True]})
+    with pytest.raises(ValueError, match="member_imputed"):
+        ca.diary_keys(persons)
+    _, _, used = ca.diary_keys(persons.assign(member_imputed=False))  # no filler: the own pair is the diary
+    assert used == "(H_ID, P_ID)"
+
+
 # --------------------------------------------------------------------------- #
 # The script: class derivation for the evaluation and the whole run
 # --------------------------------------------------------------------------- #
@@ -373,22 +427,32 @@ def test_the_script_evaluates_two_stage_outputs_end_to_end(tmp_path):
         pd.DataFrame({"H_ID": [1, 2], "oek_status": [1, 3]}).to_csv(data / "seed_households.csv", index=False)
         pd.DataFrame({"H_ID": [1.0, 1.0, 2.0], "P_ID": [1, 2, 1], "bildung1": [2, 3, 4]}).to_csv(
             data / "seed_persons.csv", index=False)
+        # what the batch solved: the school controls in both runs, the work-time classes only with the control
+        solved = _SCHOOL + (_WTC if run == "on" else [])
+        _write_solve(tmp_path / f"{run}_work", 0, solved, {"KREIS": districts, **{f: [10, 20] for f in solved}})
         work_dirs[run] = str(tmp_path / f"{run}_work")
     status = script.main(["--off", str(tmp_path / "off.p"), "--on", str(tmp_path / "on.p"), "--data", str(data_root),
                           "--off-work-dir", work_dirs["off"], "--on-work-dir", work_dirs["on"],
                           "--kreis-controls", str(census), "--out-dir", str(out), "--mid-wege", str(wege)])
     assert status == 0
-    for name in ("margins_used.csv", "control_fit_off.csv", "control_fit_on.csv", "diaries_on.csv",
+    for name in ("margins_used_off.csv", "margins_used_on.csv", "control_fit_off.csv", "control_fit_on.csv", "diaries_on.csv",
                  "acceptance_populationsim.csv", "summary.md"):
         assert (out / name).is_file()
-    margins = pd.read_csv(out / "margins_used.csv", dtype={"ars5": str})
+    margins = pd.read_csv(out / "margins_used_on.csv", dtype={"ars5": str})
     school = margins[margins["control"].str.startswith("schulabschluss_")]
-    assert len(school) and school["active"].all()  # configs/base_bs.yml: catalog source, tiers tier0..tier3
+    assert len(school) and school["active"].all()  # solved in both runs
+    solved_school = school[school["ars5"].isin(districts)]  # the other districts have no solve row: a reason
+    assert solved_school["target_share"].tolist() == pytest.approx([1 / 3] * 6)  # the solve's 10 of 30 per district
+    assert school.loc[~school["ars5"].isin(districts), "reason"].str.contains("no KREIS control total").all()
+    wtc = {run: pd.read_csv(out / f"margins_used_{run}.csv", dtype={"ars5": str}).query("control == 'work_time_class'")
+           for run in ("off", "on")}
+    assert wtc["on"]["active"].all() and not wtc["off"]["active"].any()  # the two runs' real control sets
     fit_on = pd.read_csv(out / "control_fit_on.csv", dtype={"ars5": str}).set_index(["ars5", "control", "category"])
     # the seed column bildung1 reached the placed persons through the batch seed (3 persons of donor 1/2, 1/1, ...)
     assert fit_on.loc[(D1, "schulabschluss_low", "yes"), "n_units"] > 0
     summary = (out / "summary.md").read_text(encoding="utf-8")
     assert "not covered by it" in summary and str(tmp_path) not in summary
+    assert "on.p (sha256 " in summary and "commit of the evaluation code: " in summary
     assert "control_tiers: tier0,tier1,tier2,tier3" in summary and "exclude_rbw_legs (class derivation): True" in summary
     acceptance = pd.read_csv(out / "acceptance_populationsim.csv", dtype={"ars5": str})
     assert set(acceptance["point"]) == {1, 2, 3, 4}
