@@ -75,7 +75,9 @@ def shrink_towards_region(raw: pd.Series, n_effective: pd.Series,
 
     Method of moments over the districts with ``n > 0`` (a district with ``n == 0`` enters neither
     term): ``s2`` = the ``n``-weighted variance of the raw shares around ``region_share``,
-    ``v`` = the mean of ``region x (1 - region) / n``, ``tau2 = max(0, s2 - v)``, strength =
+    ``v = K x region x (1 - region) / sum(n)`` over the ``K`` districts used (the sampling noise
+    of that same ``n``-weighted mean: each district's noise ``region x (1 - region) / n`` weighted
+    by ``n / sum(n)``), ``tau2 = max(0, s2 - v)``, strength =
     ``region x (1 - region) / tau2 - 1`` clipped to :data:`STRENGTH_BOUNDS`. With ``tau2 == 0``
     (no spread between the districts beyond sampling noise) every district takes the region share
     itself and the strength returned is ``inf``.
@@ -86,7 +88,7 @@ def shrink_towards_region(raw: pd.Series, n_effective: pd.Series,
         raise ValueError("shrink_towards_region: no district with n_effective > 0")
     r = float(region_share)
     s2 = float((n[used] * (raw[used] - r) ** 2).sum() / n[used].sum())
-    v = float((r * (1 - r) / n[used]).mean())
+    v = float(used.sum() * r * (1 - r) / n[used].sum())
     tau2 = max(0.0, s2 - v)
     if tau2 == 0.0:
         return pd.Series(r, index=raw.index, dtype=float), float("inf")
@@ -242,7 +244,8 @@ def header_lines(table: pd.DataFrame, wolfsburg_rule: str, inputs: dict) -> list
         "srv2023_work_time_class_by_home_kreis.csv, carry no district value).",
         "Strength per class by the method of moments over the seven surveyed districts (region row "
         "and Wolfsburg excluded): s2 = n-weighted variance of the raw shares around the region share, "
-        "v = mean of region x (1 - region) / n, tau2 = max(0, s2 - v), strength = region x (1 - "
+        "v = K x region x (1 - region) / sum of n over the K districts (the sampling noise of the "
+        "n-weighted s2), tau2 = max(0, s2 - v), strength = region x (1 - "
         f"region) / tau2 - 1 clipped to [{STRENGTH_BOUNDS[0]:g}, {STRENGTH_BOUNDS[1]:g}] (ASSUMPTION: "
         "bounds set here); tau2 = 0 means every district takes the region share.",
         "Strength: " + "; ".join(f"{c} {_strength_text(h['strengths'][c])}" for c in SHRUNK_CLASSES),

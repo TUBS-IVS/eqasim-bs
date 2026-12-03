@@ -30,11 +30,12 @@ def test_the_shrinkage_formula_with_a_given_strength():
 
 
 def test_a_district_without_an_observed_late_day_gets_a_share_between_zero_and_the_regional_one():
-    # Hand-computed: s2 = 1.2407e-3, v = 3.868e-4, tau2 = 8.54e-4, strength = 49.3.
+    # Hand-computed: s2 = (1000 x 0.035^2 + 40 x 0.045^2 + 1000 x 0.035^2) / 2040 = 1.2407e-3,
+    # v = 3 x 0.045 x 0.955 / 2040 = 6.320e-5, tau2 = 1.1775e-3, strength = 0.042975 / tau2 - 1 = 35.5.
     raw = pd.Series({"a": 0.08, "b": 0.0, "c": 0.01})
     n = pd.Series({"a": 1000.0, "b": 40.0, "c": 1000.0})
     shrunk, strength = B.shrink_towards_region(raw, n, region_share=0.045)
-    assert strength == pytest.approx(49.3, abs=0.5)
+    assert strength == pytest.approx(35.5, abs=0.1)
     assert 0.0 < shrunk["b"] < 0.045
     # No spread between the districts: every district takes the region share itself.
     flat, flat_strength = B.shrink_towards_region(
@@ -187,3 +188,28 @@ def test_a_missing_district_row_raises():
     work = _work_target()
     with pytest.raises(ValueError, match="eight district rows"):
         B.build_target(work[work["ars5"] != "03158"], _by_home(), _wolfsburg_inputs(), _census())
+
+
+def test_the_committed_target_is_the_build_of_the_committed_inputs(tmp_path):
+    """A rule change without a rebuild (or a hand edit of the table) leaves a stale committed target.
+
+    The ``Built`` line carries the build date and is the only line left out of the comparison.
+    """
+    from pathlib import Path
+    data = Path(B.__file__).resolve().parents[1] / "eqasim-data" / "data" / "braunschweig"
+    committed = data / "targets" / B.OUT_NAME
+    inputs = {rel: data / rel for rel in (B.WORK_TARGET, B.BY_HOME, B.WOLFSBURG_INPUTS, B.CENSUS)}
+    assert committed.is_file() and all(path.is_file() for path in inputs.values())  # all committed
+    table = B.build_target(
+        pd.read_csv(inputs[B.WORK_TARGET], comment="#", dtype={"ars5": str}),
+        pd.read_csv(inputs[B.BY_HOME], comment="#", dtype={"code": str}),
+        pd.read_csv(inputs[B.WOLFSBURG_INPUTS], comment="#"),
+        pd.read_csv(inputs[B.CENSUS], comment="#", dtype={"kreis": str, "age_band": str}),
+        wolfsburg_rule="destination")
+    rebuilt = tmp_path / B.OUT_NAME
+    B.write_target(table, rebuilt, B.header_lines(
+        table, "destination", {Path(rel).name: B._sha256(path) for rel, path in inputs.items()}))
+
+    def lines(path):
+        return [line for line in path.read_text(encoding="utf-8").splitlines() if not line.startswith("# Built ")]
+    assert lines(committed) == lines(rebuilt)

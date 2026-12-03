@@ -10,7 +10,11 @@ description: >-
   by an assumed transfer rule, ADR-0219 decisions 5 and 6). The class rules live in one module
   (braunschweig.calibration.work_time_classes) shared by the SrV tables, the MiD seed and the trip
   table; the trip table carries the own-workplace marker to_own_workplace (MiD W_ZWECK 1) through
-  the donor pool of the replaced days so the class of a modelled day can be read. Later tasks of
+  the donor pool of the replaced days so the class of a modelled day can be read. With the Zensus
+  employment level the batch assembly scales early, late and evening per Kreis part by the change
+  of the work persons (employment_level.follow_work_level_with_work_time_classes, ADR-0219
+  decision 5). The two PopulationSim runs (control off and on) are judged by
+  control_acceptance and scripts/evaluate_work_time_class_runs.py on the targets each solve used. Later tasks of
   #709 add the places of the workplaces, the workplace exchange towards shift places, the night
   shift day, the classes of the commuters from outside and the analyses; their sections are added
   to this record with them.
@@ -35,28 +39,33 @@ introduced:
   adr: ADR-0219
 detail_doc: null
 code_paths:
+- braunschweig/analysis/population_validation/control_acceptance.py
 - braunschweig/calibration/work_time_classes.py
+- braunschweig/popsim/employment_level.py
 - braunschweig/popsim/kreis_attribute_control.py
 - braunschweig/popsim/mid/participation.py
 - braunschweig/popsim/trips.py
 - braunschweig/synthesis/commute_day/donor_pool.py
 - braunschweig/synthesis/commute_day/plan_replacement.py
 - scripts/build_work_time_class_target.py
+- scripts/evaluate_work_time_class_runs.py
 evidence:
   tests:
   - tests/test_work_time_classes.py
   - tests/test_work_time_class_control.py
   - tests/test_build_work_time_class_target.py
+  - tests/test_control_acceptance.py
+  - tests/test_popsim_employment_level.py
   off_path_byte_identical:
     claimed: 'true'
     test: tests/test_work_time_class_control.py
     note: |
-      test_toggle_off_leaves_the_seed_and_the_control_spec_byte_identical: with the toggle off the seed equals the ON seed without the work_time_class column and the control spec equals the ON spec without its four rows. The own-workplace marker is written regardless of the toggle (an added column; no existing column changes).
+      test_toggle_off_leaves_the_seed_and_the_control_spec_byte_identical: with the toggle off the seed equals the ON seed without the work_time_class column and the control spec equals the ON spec without its four rows; test_toggle_off_leaves_the_completed_donor_seed_identical does the same for the production seed path (project_completed_seed). The own-workplace marker is written regardless of the toggle (an added column; no existing column changes).
   fallback_rate:
     instrumented: true
     log_marker: '[popsim.mid] work_time_class seed: stays at the own workplace without a class'
     note: |
-      No imputation: a real donor without a classified stay at the own workplace (no trip there, or only censored or unreadable stays) is 'other' by the classifier's rule (counted and logged as a rate). Stays that give no class (censored, unreadable time) are logged as a rate; above mid.participation.WORK_TIME_CLASS_WARN_UNCLASSIFIED_STAY_SHARE it warns, above WORK_TIME_CLASS_MAX_UNCLASSIFIED_STAY_SHARE it raises. A lost own-workplace marker raises (trips.require_own_workplace_marker), never read as False.
+      No imputation: a real donor without a classified stay at the own workplace (no trip there, or only censored or unreadable stays) is 'other' by the classifier's rule (counted and logged as a rate). Stays that give no class (censored, unreadable time) are logged as a rate; above mid.participation.WORK_TIME_CLASS_WARN_UNCLASSIFIED_STAY_SHARE it warns, above WORK_TIME_CLASS_MAX_UNCLASSIFIED_STAY_SHARE it raises. A lost own-workplace marker raises (trips.require_own_workplace_marker), never read as False. No stay at the own workplace at all, or nobody 14+ in early, late or evening, raises (an id mismatch would otherwise make everybody 'other'). A Kreis part without work persons keeps its apportioned classes when the work level changes (rate marker '[popsim.work_time_class_follow.zero_work_part]').
   reference:
     kind: committed
     path: eqasim-data/data/braunschweig/srv/srv2023_work_time_class_by_home_kreis.csv

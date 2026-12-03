@@ -822,7 +822,10 @@ def derive_work_time_class_seed(persons, wege, *, exclude_rbw_legs, drop_leading
     Fallback transparency: the stays at the own workplace that give no class (censored or an
     unreadable time) are logged as a rate over all such stays of the real donors; above
     ``WORK_TIME_CLASS_WARN_UNCLASSIFIED_STAY_SHARE`` it warns, above
-    ``max_unclassified_stay_share`` it raises. The label distribution is logged as counts and
+    ``max_unclassified_stay_share`` it raises. Two more raises keep the "everybody is other" failure
+    from passing silently: no stay at the own workplace considered at all (an id or dtype mismatch
+    between persons and Wege gives that, and the rates above would read 0 %), and no real donor of
+    the control's universe in early, late or evening. The label distribution is logged as counts and
     rates over the control's 14+ universe (``WORK_BY_EMPLOYMENT_MIN_AGE_YEARS``).
 
     The same two rates, as numerators and denominators, are attached to the returned frame as
@@ -845,6 +848,13 @@ def derive_work_time_class_seed(persons, wege, *, exclude_rbw_legs, drop_leading
     stays = work_time_classes.stays_from_mid_legs(
         marked, household_col=household_id, person_col=person_id)
     n_considered = int(stays.attrs["n_stays_considered"])
+    if n_considered == 0:
+        # Without any stay every donor would be 'other' and both rates below would read 0 %.
+        raise ValueError(
+            f"derive_work_time_class_seed: no stay at the own workplace among the legs of the "
+            f"{len(real)} real donors ({len(raw_legs)} of {len(wege)} Wege rows matched their "
+            f"({household_id}, {person_id})); the id columns or their dtype differ between persons "
+            "and Wege, or the Wege table has no purpose-1 leg.")
     n_unclassified = int(stays.attrs["n_censored"]) + int(stays.attrs["n_invalid_times"])
     unclassified_share = n_unclassified / n_considered if n_considered else 0.0
     rate = (f"{n_unclassified}/{n_considered} ({unclassified_share:.1%}): censored "
@@ -868,6 +878,18 @@ def derive_work_time_class_seed(persons, wege, *, exclude_rbw_legs, drop_leading
         raise ValueError(
             f"derive_work_time_class_seed: classifier labels {unknown} are not control categories "
             f"{WORK_TIME_CLASS_CATEGORIES}; the two vocabularies have drifted apart.")
+    if "HP_ALTER" in real.columns:
+        real_universe = (pd.to_numeric(real["HP_ALTER"], errors="coerce")
+                         >= WORK_BY_EMPLOYMENT_MIN_AGE_YEARS).to_numpy()
+    else:
+        real_universe = np.ones(len(real), dtype=bool)
+    n_shift = int((real_category[real_universe] != "other").sum())
+    if n_shift == 0:
+        raise ValueError(
+            f"derive_work_time_class_seed: nobody of the {int(real_universe.sum())} real donors aged "
+            f"{WORK_BY_EMPLOYMENT_MIN_AGE_YEARS}+ is early, late or evening ({n_considered} stays at the "
+            "own workplace considered); the control would steer an empty class. The stay times or the "
+            "classifier rules are not what the seed expects.")
     logger.info("[popsim.mid] work_time_class seed: %d/%d real donors (%.1f%%) have no classified stay "
                 "at the own workplace (no trip there, or only censored or unreadable stays) and are "
                 "'other' (the classifier's rule, no imputation).", n_without_classified_stay,

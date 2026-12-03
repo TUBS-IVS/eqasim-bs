@@ -100,6 +100,22 @@ def test_a_class_name_survives_the_plan_source_mapping():
                                       person_id="P_ID", name="work_time_class")
 
 
+
+@pytest.mark.parametrize("damage, message", [
+    # an id dtype mismatch: no leg of a real donor is found, so no stay is considered at all
+    (lambda wege: wege.assign(H_ID=wege["H_ID"].astype(str)), "no stay at the own workplace"),
+    # every stay is an ordinary day (08:00 to 17:00): nobody 14+ would be early, late or evening
+    (lambda wege: wege.assign(W_SZS=[7, 17, 7, 17, 7, 17], W_SZM=30, W_AZS=[8, 17, 8, 17, 8, 17], W_AZM=0),
+     "nobody"),
+])
+def test_a_seed_that_puts_everybody_into_other_raises(damage, message):
+    from braunschweig.popsim.mid.participation import derive_work_time_class_seed
+    persons, wege = _persons_wege()
+    with pytest.raises(ValueError, match=message):
+        derive_work_time_class_seed(persons, damage(wege), exclude_rbw_legs=False,
+                                    drop_leading_arrive_home_leg=True)
+
+
 # --------------------------------------------------------------------------- toggle
 
 _HOUSEHOLDS = "H_ID;H_GEW;RegioStaR7;H_GR;H_MIETE;haustyp\n1;1.0;71;1;1;1\n2;1.0;71;1;1;1\n3;1.0;71;1;1;1\n"
@@ -215,6 +231,18 @@ def test_both_seed_paths_write_the_seed_counts_into_the_stage_report(tmp_path, p
     with pytest.raises(ValueError, match="counts missing"):
         popsim_stage._write_work_time_class_seed_report(context, stripped, _registry_entries(on_names))
     assert json.loads(report_file.read_text(encoding="utf-8"))["work_time_class_seed"] is None
+
+
+
+def test_toggle_off_leaves_the_completed_donor_seed_identical(tmp_path):
+    """The production seed path (completed donors): off equals on without the new column."""
+    for name, text in (("Haushalte", _HOUSEHOLDS), ("Personen", _PERSONS), ("Wege", _WEGE)):
+        (tmp_path / f"MiD2023_{name}.csv").write_text(text, encoding="utf-8")
+    off_names = ["employment_status", "work_by_employment"]
+    off = _seed_from("project_completed_seed", tmp_path, off_names)
+    on = _seed_from("project_completed_seed", tmp_path, off_names + ["work_time_class"])
+    assert "work_time_class" not in off.columns and on["work_time_class"].isin(wtc.SHIFT_CLASSES).any()
+    pd.testing.assert_frame_equal(off, on.drop(columns=["work_time_class"]))
 
 
 # --------------------------------------------------------------------------- marker
