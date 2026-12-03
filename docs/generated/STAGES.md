@@ -27,7 +27,7 @@ the DAG node names; aliased seams list their per-workflow resolution).
 | [braunschweig.data.bosserhof_purpose](../registry/stages/braunschweig.data.bosserhof_purpose.yml) | secondary | braunschweig_new | -- | -/-/- | -- | -- |
 | [braunschweig.data.building_potentials](../registry/stages/braunschweig.data.building_potentials.yml) | work | braunschweig_new | x | A/-/- | -- | building_potentials_secondary, building_potentials_work |
 | [braunschweig.data.buildings](../registry/stages/braunschweig.data.buildings.yml) | home | braunschweig_new | x | A/A/A | -- | alkis_home_matching, lod2_height_volume_typing |
-| [braunschweig.data.census.employees](../registry/stages/braunschweig.data.census.employees.yml) | work | braunschweig_new | x | A/A/A | -- | -- |
+| [braunschweig.data.census.employees](../registry/stages/braunschweig.data.census.employees.yml) | work | braunschweig_new | x | A/A/A | -- | employees_suppressed_cells |
 | [braunschweig.data.census.employment](../registry/stages/braunschweig.data.census.employment.yml) | attributes | braunschweig_new | x | A/A/A | -- | -- |
 | [braunschweig.data.census.household_income](../registry/stages/braunschweig.data.census.household_income.yml) | attributes | braunschweig_new | -- | -/-/A | -- | -- |
 | [braunschweig.data.census.household_size](../registry/stages/braunschweig.data.census.household_size.yml) | population | braunschweig_new | -- | -/-/A | -- | -- |

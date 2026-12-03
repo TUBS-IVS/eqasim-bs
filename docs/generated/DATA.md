@@ -19,6 +19,7 @@ Restricted datasets are never committed or redistributed.
 | [bosserhof_mappings](../registry/data/bosserhof_mappings.yml) | reference_table | committed | `data/braunschweig/buildings/bosserhof_class_to_{purpose,location_category}.csv` | o/-/r | no |
 | [building_activity_potentials](../registry/data/building_activity_potentials.yml) | derived_input | derived | `data/braunschweig/buildings/building_activity_potentials.parquet` | o/-/- | no |
 | [building_potentials_redistribution](../registry/data/building_potentials_redistribution.yml) | derived_input, spatial_input | derived | `data/braunschweig/buildings/08_redistribution.gpkg` | o/-/r | no |
+| [building_potentials_workplaces_2025](../registry/data/building_potentials_workplaces_2025.yml) | derived_input, spatial_input | derived (`scripts/prepare_workplace_potentials.py`) | `data/braunschweig/buildings/releases/<release_id>/workplace_potentials.gpkg` | o/-/o | no |
 | [buildings_with_households](../registry/data/buildings_with_households.yml) | derived_input | derived | `data/braunschweig/popsim/buildings/buildings_with_households_zgb.parquet` | o/-/r | no |
 | [che_student_origins](../registry/data/che_student_origins.yml) | reference_table | manual_download (`scripts/seed_che_student_origins.py`) | `data/braunschweig/schools/che_student_origins_ws2022_23.csv` | o/-/o | no |
 | [clc_backbone](../registry/data/clc_backbone.yml) | spatial_input | manual_download | `data/ (user-provided)` | o/-/o | no |
@@ -27,6 +28,7 @@ Restricted datasets are never committed or redistributed.
 | [destatis_population_kreis](../registry/data/destatis_population_kreis.yml) | control | manual_download | `data/braunschweig/12411-0018_de.csv` | r/-/o | no |
 | [detour_circuity_params](../registry/data/detour_circuity_params.yml) | calibration_target | committed | `data/braunschweig/calibration/detour_circuity_params.csv` | o/-/o | no |
 | [entd_2008](../registry/data/entd_2008.yml) | donor | manual_download | `data/entd_2008/{Q_individu,Q_tcm_individu,Q_menage,Q_tcm_menage_0,K_deploc}.csv` | r/-/- | no |
+| [etr2025_employed_by_kreis](../registry/data/etr2025_employed_by_kreis.yml) | reference_table | manual_download | `data/braunschweig/svb/etr2025_employed_by_kreis.csv` | -/-/o | no |
 | [external_regional_rail_single_fares_2026](../registry/data/external_regional_rail_single_fares_2026.yml) | reference_table, assumption_basis | derived (`scripts/normalize_external_rail_single_fares.py`) | `docs/data/external-regional-rail-single-fares-2026.json` | -/o/r | no |
 | [genesis_svb_residence](../registry/data/genesis_svb_residence.yml) | control | manual_download | `data/braunschweig/13111-06-02-4.xlsx` | r/-/o | no |
 | [genesis_svb_workplace](../registry/data/genesis_svb_workplace.yml) | control | manual_download | `data/braunschweig/13111-01-03-5.xlsx` | r/-/r | no |
@@ -139,6 +141,7 @@ srv2023_raw/codebook/ (local-only, like the MiD B1 package; see mid2023_b1)
 | [student_destination_points](../registry/data/student_destination_points.yml) | reference_table | committed (`scripts/build_student_balance.py`) | `data/braunschweig/schools/student_destination_points.csv` | -/-/- | no |
 | [student_level_table](../registry/data/student_level_table.yml) | reference_table | committed (`scripts/build_student_balance.py`) | `data/braunschweig/popsim/student_level_table.csv` | r/-/r | no |
 | [student_od_balance](../registry/data/student_od_balance.yml) | reference_table | committed (`scripts/build_student_balance.py`) | `data/braunschweig/schools/{student_od_table,student_balance_by_site,student_balance_out_commuters,student_balance_in_commuters_by_origin}.csv` | -/-/o | no |
+| [svb_workplace_suppressed_cell_priors](../registry/data/svb_workplace_suppressed_cell_priors.yml) | reference_table | committed | `data/braunschweig/svb/svb_workplace_suppressed_cell_priors.csv` | r/-/r | no |
 | [target2026_education_by_age_by_kreis](../registry/data/target2026_education_by_age_by_kreis.yml) | control, calibration_target | committed (`scripts/build_participation_universe_targets.py`) | `data/braunschweig/targets/target2026_education_{0_5,6_17,18plus}_by_kreis.csv` | o/-/o | no |
 | [target2026_pt_ticket_group4_by_kreis](../registry/data/target2026_pt_ticket_group4_by_kreis.yml) | control, calibration_target | committed (`scripts/build_blended_kreis_targets.py`) | `data/braunschweig/targets/target2026_pt_ticket_group4_by_kreis.csv` | o/-/o | no |
 | [target2026_work_by_employment_by_kreis](../registry/data/target2026_work_by_employment_by_kreis.yml) | control, calibration_target | committed (`scripts/build_participation_universe_targets.py`) | `data/braunschweig/targets/target2026_work_by_employment_by_kreis.csv` | o/-/o | no |
@@ -149,6 +152,7 @@ srv2023_raw/codebook/ (local-only, like the MiD B1 package; see mid2023_b1)
 | [vrb_price_stage_matrix_2022](../registry/data/vrb_price_stage_matrix_2022.yml) | assumption_basis, reference_table | committed | `docs/data/vrb-price-stage-matrix-2022.csv` | -/o/r | no |
 | [vrb_tariff_zone_polygons](../registry/data/vrb_tariff_zone_polygons.yml) | spatial_input, supply_input | manual_download | `data/vrb/vrb_tarifzonen_rgb_25832.geojson` | -/r/r | no |
 | [vrb_tariff_zones](../registry/data/vrb_tariff_zones.yml) | supply_input | scrape (`scripts/build_vrb_stations_json.py`) | `data/vrb/tarifzonen.html -> vrb/stations.json` | -/o/o | no |
+| [workplace_pinned_sites](../registry/data/workplace_pinned_sites.yml) | assumption_basis | committed (`scripts/prepare_workplace_potentials.py`) | `data/braunschweig/svb/workplace_pinned_sites.csv` | -/-/o | no |
 | [zensus2022_age_sex_size](../registry/data/zensus2022_age_sex_size.yml) | control | manual_download | `data/braunschweig/1000A-3082_de_flat.zip` | o/-/- | no |
 | [zensus2022_employed_by_age_kreis](../registry/data/zensus2022_employed_by_age_kreis.yml) | control | derived (`scripts/extract_zensus2022_employed_by_age.py`) | `data/braunschweig/popsim/zensus2022_employed_by_age_kreis.csv` | o/-/r | no |
 | [zensus2022_employment_age](../registry/data/zensus2022_employment_age.yml) | control | manual_download | `data/braunschweig/popsim/zensus2022_employment_by_age_ref.csv` | o/-/o | no |

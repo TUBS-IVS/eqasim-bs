@@ -11,7 +11,7 @@ A=active, s=supported, i=inactive (wired, off), -=not used.
 
 - Production population method (resolved config): `popsim_mid`
 - `mode_choice` in the resolved production config: `False` -- no calibrated modal split exists; run mode shares are not behaviourally validated, and mode-share convergence is stability, not validation.
-- Features: 120 | stages: 140 | datasets: 127 | ADRs: 211 | run manifests: 131
+- Features: 122 | stages: 140 | datasets: 131 | ADRs: 213 | run manifests: 131
 
 ## Population synthesis
 
@@ -103,11 +103,12 @@ A=active, s=supported, i=inactive (wired, off), -=not used.
 
 ## Work locations
 
-11 stage(s), 9 in the production DAG. Datasets: `ba_pendleratlas`, `building_potentials_redistribution`, `genesis_svb_workplace`, `mid2023_reference_tables`, `verbindungen`, `vg250_ew`
+11 stage(s), 9 in the production DAG. Datasets: `ba_pendleratlas`, `building_potentials_redistribution`, `genesis_svb_workplace`, `mid2023_reference_tables`, `svb_workplace_suppressed_cell_priors`, `verbindungen`, `vg250_ew`
 
 | Feature | Lifecycle | Prod | Pipelines | Validation | Issue |
 |---|---|---|---|---|---|
 | [Building potentials — work](../registry/features/building_potentials_work.yml) | active | ON | A/i/i | unvalidated |  |
+| [Estimate of the suppressed municipal workplace cells (employees stage)](../registry/features/employees_suppressed_cells.yml) | active | ON | A/A/A | unvalidated | [#709](https://github.com/TUBS-IVS/eqasim-bs/issues/709) |
 | [Gravity OD (work/edu)](../registry/features/gravity_od.yml) | active | ON | A/A/A | unvalidated |  |
 | [Per-RS7 gravity slope](../registry/features/gravity_slope_by_rs7.yml) | active | ON | A/A/A | unvalidated |  |
 | [Calibration: per-band commute friction](../registry/features/per_band_commute_friction.yml) | supported | off | i/i/i | unvalidated |  |
@@ -116,6 +117,7 @@ A=active, s=supported, i=inactive (wired, off), -=not used.
 | [svb_wohn work production mass (#132)](../registry/features/svb_wohn_work_production_mass.yml) | PARKED | off | i/i/i | measured_vs_reference (`verbindungen-ab-2026-07-16`) | [#132](https://github.com/TUBS-IVS/eqasim-bs/issues/132) |
 | [TAZ sub-zonal work location choice](../registry/features/taz_work_location_choice.yml) | PARKED | off | i/i/i | unvalidated |  |
 | [Inner VerBindungen calibration anchor (#193)](../registry/features/verbindungen_anchor.yml) | active | ON | A/A/A | measured_vs_reference (`anchor-holdout-2026-07-17`) | [#193](https://github.com/TUBS-IVS/eqasim-bs/issues/193) |
+| [Workplace weights 2025 (release script for the building work potentials)](../registry/features/workplace_weights_2025.yml) | EXPERIMENTAL | off | -/-/- | unvalidated | [#709](https://github.com/TUBS-IVS/eqasim-bs/issues/709) |
 
 ## Education
 
