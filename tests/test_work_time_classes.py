@@ -123,7 +123,8 @@ def test_a_missing_municipality_stays_in_the_frame():
 
 
 def test_a_broken_sequence_after_an_evening_arrival_is_not_an_evening_day():
-    broken = _srv([(1, 1, 1, 1, 7, 1280, 1300, -1), (1, 1, 2, 7, 1, 1320, 1340, 0),
+    # the trip that leaves the workplace has no departure time (SrV negative code): the sequence breaks
+    broken = _srv([(1, 1, 1, 1, 7, 1280, 1300, -1), (1, 1, 2, 7, 1, -1, 1340, -1),
                    (1, 1, 3, 2, 7, 1350, 1380, -1)])
     stays = W.stays_from_srv(broken)
     assert stays.attrs["n_censored"] == 1 and stays.empty
@@ -270,9 +271,10 @@ def test_srv_wahr_falsch_strings_give_the_same_classes_as_minus_one_and_zero():
     for frame in (numeric, text):
         stays = W.stays_from_srv(frame)
         results.append((W.classify_persons(stays, ["HHNR", "PNR"]).values.tolist(),
-                        stays.attrs["n_censored"]))
+                        stays.attrs["n_censored"], stays.attrs["n_trips_flag_false"]))
     assert results[0] == results[1]
-    assert results[0][0] == [[1, 1, "evening", False], [2, 1, "early", False]]
+    # person 3's first trip says FALSCH but has both clock times: it opens a stay like any other trip
+    assert results[0][0] == [[1, 1, "evening", False], [2, 1, "early", False], [3, 1, "other", False]]
 
 
 def test_an_unknown_srv_validity_value_raises():
@@ -322,10 +324,27 @@ def test_a_flag_that_is_a_string_raises():
 
 
 def test_transparency_counts_are_in_attrs():
-    trips = _srv([(1, 1, 1, 1, 7, 340, 350, -1), (2, 1, 1, 1, 7, 340, 350, 0), (3, 1, 1, 7, 1, 340, 350, 0)])
+    trips = _srv([(1, 1, 1, 1, 7, 340, 350, -1), (2, 1, 1, 1, 7, 340, 350, 0), (3, 1, 1, 7, 1, -1, 350, 0),
+                  (4, 1, 1, 7, 1, 360, 380, -1)])
     stays = W.stays_from_srv(trips)
-    assert (stays.attrs["n_trips"], stays.attrs["n_trips_invalid_flag"],
-            stays.attrs["n_first_trips_from_work_invalid"], stays.attrs["n_stays_considered"]) == (3, 2, 1, 1)
+    attrs = stays.attrs
+    assert (attrs["n_trips"], attrs["n_trips_invalid_time"], attrs["n_trips_flag_false"],
+            attrs["n_trips_flag_false_with_times"], attrs["n_first_trips_from_work"],
+            attrs["n_first_trips_from_work_invalid"], attrs["n_stays_considered"]) == (4, 1, 2, 1, 2, 1, 3)
     morning = _trips([(1, 0, 6 * 3600, 7 * 3600, False, False), (1, 1, 8 * 3600, 9 * 3600, False, False)])
     morning["is_morning_return"] = [False, True]
     assert W.stays_from_trip_table(morning).attrs["n_morning_returns_not_first"] == 1
+
+
+def test_a_srv_trip_flagged_falsch_with_both_clock_times_builds_stays_and_is_counted():
+    # E_WEG_GUELTIG judges duration and length (< 100 km); the stay rules need the clock times only
+    trips = _srv([(1, 1, 1, 1, 7, 340, 350, "FALSCH"), (1, 1, 2, 7, 1, 840, 880, "FALSCH"),
+                  (2, 1, 1, 7, 1, 370, 400, "FALSCH")])
+    stays = W.stays_from_srv(trips)
+    stays = stays.sort_values("HHNR").reset_index(drop=True)
+    assert stays["HHNR"].tolist() == [1, 2] and stays["departure_min"].tolist() == [840, 370]
+    assert stays["arrival_min"].iloc[0] == 350 and pd.isna(stays["arrival_min"].iloc[1])
+    assert stays["terminal"].tolist() == [False, False] and stays.attrs["n_censored"] == 0
+    assert (stays.attrs["n_trips_flag_false"], stays.attrs["n_trips_flag_false_with_times"]) == (3, 3)
+    classes = W.classify_persons(stays, ["HHNR", "PNR"]).set_index("HHNR")
+    assert classes.loc[1, "work_time_class"] == "early" and bool(classes.loc[2, "morning"])

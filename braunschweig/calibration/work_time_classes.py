@@ -31,14 +31,24 @@ Assumptions (explicit, not measured here)
 -----------------------------------------
 * ASSUMPTION: the class bounds are the values fixed in the shift-days design (v4.3); they are
   module constants, not data-derived thresholds.
+* An SrV trip is VALID for the stay rules when both clock times ``E_BEGINN`` and ``E_ANKUNFT``
+  are present and non-negative (SrV negative codes = missing; :func:`srv_trip_times_valid`). A
+  trip without them breaks the sequence; such trips are counted in
+  ``attrs["n_trips_invalid_time"]``.
 * SrV ``E_WEG_GUELTIG`` (codebook ``SrV2023_Datenkodierung_SciUse.xlsx``, sheet ``Tabelle1``,
-  variable ``E_WEG_GUELTIG``, type LOG): -1 = "Ja" (valid), 0 = "Nein". The raw delivery file
-  ``SrV2023_Wege.csv`` stores it as the strings ``WAHR`` / ``FALSCH``. :func:`_srv_valid_flag`
-  decodes exactly these (and bool, -1, 0) and raises on any other value, missing included. A trip
-  whose ``E_BEGINN`` or ``E_ANKUNFT`` is missing or negative (SrV negative codes = missing) is
-  also invalid and counted in ``attrs["n_trips_invalid_time"]``. This differs from the
-  participation aggregates, which deliberately ignore the column: a stay time rests on the trip's
-  times, so an invalid trip breaks the sequence.
+  variable ``E_WEG_GUELTIG``, type LOG: -1 = "Ja", 0 = "Nein"; the raw delivery file
+  ``SrV2023_Wege.csv`` stores it as ``WAHR`` / ``FALSCH``) is NOT a validity filter here. Its
+  codebook label says it judges the trip's duration AND length (length below 100 km); the stay
+  rules need the clock times only, so a trip the flag rejects for its length still opens or
+  closes a stay. The MiD reader (:func:`stays_from_mid_legs`) and the trip table
+  (:func:`stays_from_trip_table`) likewise drop only unreadable times. This is the same decision
+  as the SrV participation aggregates (module docstring of
+  ``scripts/build_srv_participation_aggregate.py``: the flag judges the usability of the length,
+  not whether a trip happened). The column stays required and decoded
+  (:func:`_srv_valid_flag` reads exactly ``WAHR`` / ``FALSCH``, bool, -1 and 0 and raises on any
+  other value, missing included); its counts are a diagnostic only: trips with the flag False
+  (``attrs["n_trips_flag_false"]``) and, among them, the trips with both clock times, which the
+  stay rules use (``attrs["n_trips_flag_false_with_times"]``).
 * MiD ``W_FOLGETAG`` is the MiD 2023 B1 codeplan variable "Ankunftszeit am Folgetag" (sheet
   ``Wege``): 0 no, 1 yes, 701 not collected for the summaries of regular occupational trips
   (rbW). Only the value 1 moves a leg's ARRIVAL by 1440 minutes; the following departure stays on
@@ -181,7 +191,7 @@ def _numeric_minutes(values: pd.Series) -> pd.Series:
 
 
 def _srv_valid_flag(values: pd.Series) -> pd.Series:
-    """Decode ``E_WEG_GUELTIG`` to bool: WAHR/True/-1 valid, FALSCH/False/0 invalid; else raise."""
+    """Decode ``E_WEG_GUELTIG`` to bool: WAHR/True/-1 True ("Ja"), FALSCH/False/0 False; else raise."""
     def text(value):
         if isinstance(value, (bool, np.bool_)):
             return "WAHR" if value else "FALSCH"
@@ -196,6 +206,18 @@ def _srv_valid_flag(values: pd.Series) -> pd.Series:
         raise ValueError(f"stays_from_srv: E_WEG_GUELTIG has unknown value(s) {counts}; expected "
                          f"one of {known} (SrV codebook: -1 Ja, 0 Nein; file: WAHR/FALSCH)")
     return decoded.isin(SRV_VALID_FLAG_VALUES)
+
+
+def srv_trip_times_valid(trips: pd.DataFrame) -> pd.Series:
+    """Bool per SrV trip: both ``E_BEGINN`` and ``E_ANKUNFT`` present and non-negative.
+
+    The validity rule of the stay builder (see the module docstring); ``E_WEG_GUELTIG`` is not
+    part of it.
+    """
+    missing = [c for c in ("E_BEGINN", "E_ANKUNFT") if c not in trips.columns]
+    if missing:
+        raise KeyError(f"srv_trip_times_valid: trips lack the column(s) {missing}")
+    return _numeric_minutes(trips["E_BEGINN"]).notna() & _numeric_minutes(trips["E_ANKUNFT"]).notna()
 
 
 def _rate(count: int, total: int) -> str:
@@ -213,22 +235,24 @@ def stays_from_srv(trips: pd.DataFrame) -> pd.DataFrame:
     Columns read: ``HHNR, PNR, WNR, V_ZWECK, E_START_ZWECK, E_BEGINN, E_ANKUNFT, E_WEG_GUELTIG``
     and, when present, ``V_ZIEL_AGS`` / ``V_START_AGS`` for the workplace municipality.
 
-    A valid trip with ``V_ZWECK == 1`` opens a stay at ``E_ANKUNFT``. The trip with the next
-    ``WNR`` closes it at its ``E_BEGINN`` when it is valid and its ``E_START_ZWECK == 1``; when
-    that trip is missing, invalid or starts elsewhere the stay is censored; when no later trip
-    exists at all the stay is open and ``terminal``. A valid first trip (``WNR == 1``) with
-    ``E_START_ZWECK == 1`` gives a stay without arrival ending at its ``E_BEGINN``.
+    A valid trip (both clock times, :func:`srv_trip_times_valid`) with ``V_ZWECK == 1`` opens a
+    stay at ``E_ANKUNFT``. The trip with the next ``WNR`` closes it at its ``E_BEGINN`` when it is
+    valid and its ``E_START_ZWECK == 1``; when that trip is missing, invalid or starts elsewhere
+    the stay is censored; when no later trip exists at all the stay is open and ``terminal``. A
+    valid first trip (``WNR == 1``) with ``E_START_ZWECK == 1`` gives a stay without arrival ending
+    at its ``E_BEGINN``. ``E_WEG_GUELTIG`` is decoded and counted, never used as a filter.
 
     Returns
     -------
     pd.DataFrame
         ``HHNR, PNR, arrival_min, departure_min, terminal, workplace_ags``; ``attrs`` carry
-        ``n_trips``, ``n_trips_invalid_flag`` (``E_WEG_GUELTIG`` says invalid),
-        ``n_trips_invalid_time`` (flagged valid but a missing or negative ``E_BEGINN`` /
-        ``E_ANKUNFT``), ``n_first_trips_from_work_invalid`` (a first trip from work that is
-        invalid, so no morning stay is built), ``n_stays_considered`` (valid trips to work plus
-        valid first trips from work) and ``n_censored``. ``workplace_ags`` keeps a missing
-        municipality as an empty value (NaN), so a join on it does not drop the stay.
+        ``n_trips``, ``n_trips_invalid_time`` (a missing or negative ``E_BEGINN`` /
+        ``E_ANKUNFT``), the diagnostic ``n_trips_flag_false`` (``E_WEG_GUELTIG`` says "Nein") and
+        ``n_trips_flag_false_with_times`` (of those, the trips with both clock times),
+        ``n_first_trips_from_work`` and ``n_first_trips_from_work_invalid`` (a first trip from
+        work without both times, so no morning stay is built), ``n_stays_considered`` (valid trips
+        to work plus valid first trips from work) and ``n_censored``. ``workplace_ags`` keeps a
+        missing municipality as an empty value (NaN), so a join on it does not drop the stay.
     """
     keys = ["HHNR", "PNR"]
     required = keys + ["WNR", "V_ZWECK", "E_START_ZWECK", "E_BEGINN", "E_ANKUNFT", "E_WEG_GUELTIG"]
@@ -245,15 +269,15 @@ def stays_from_srv(trips: pd.DataFrame) -> pd.DataFrame:
 
     t = trips.copy()
     t["WNR"] = pd.to_numeric(t["WNR"], errors="raise").astype(int)
-    flag_valid = _srv_valid_flag(t["E_WEG_GUELTIG"])
+    flag_true = _srv_valid_flag(t["E_WEG_GUELTIG"])
     t["starts_work"] = pd.to_numeric(t["E_START_ZWECK"], errors="coerce") == SRV_WORK_CODE
     t["to_work"] = pd.to_numeric(t["V_ZWECK"], errors="coerce") == SRV_WORK_CODE
     t["dep"] = _numeric_minutes(t["E_BEGINN"])
     t["arr"] = _numeric_minutes(t["E_ANKUNFT"])
-    time_missing = t["dep"].isna() | t["arr"].isna()
-    n_trips_invalid_time = int((flag_valid & time_missing).sum())
-    n_trips_invalid_flag = int((~flag_valid).sum())
-    t["valid"] = flag_valid & ~time_missing
+    t["valid"] = srv_trip_times_valid(t)
+    n_trips_invalid_time = int((~t["valid"]).sum())
+    n_flag_false = int((~flag_true).sum())
+    n_flag_false_with_times = int((~flag_true & t["valid"]).sum())
     t["dest_ags"] = t["V_ZIEL_AGS"] if has_destination else np.nan
     t["start_ags"] = t["V_START_AGS"] if has_start else np.nan
     t = t.sort_values(keys + ["WNR"], kind="stable").reset_index(drop=True)
@@ -272,6 +296,7 @@ def stays_from_srv(trips: pd.DataFrame) -> pd.DataFrame:
     rows = []
     openers = joined[joined["valid"] & joined["to_work"]]
     first_from_work = joined["starts_work"] & (joined["WNR"] == 1)
+    n_first_from_work = int(first_from_work.sum())
     n_first_invalid = int((first_from_work & ~joined["valid"]).sum())
     n_considered = len(openers) + int((first_from_work & joined["valid"]).sum())
     # Stays opened by an arrival at the own workplace.
@@ -295,15 +320,18 @@ def stays_from_srv(trips: pd.DataFrame) -> pd.DataFrame:
 
     out = _stays_frame(rows, keys, extra=["workplace_ags"])
     out["terminal"] = out["terminal"].astype(bool)
-    out.attrs.update(n_censored=n_censored, n_trips=len(t), n_trips_invalid_flag=n_trips_invalid_flag,
-                     n_trips_invalid_time=n_trips_invalid_time,
+    out.attrs.update(n_censored=n_censored, n_trips=len(t), n_trips_invalid_time=n_trips_invalid_time,
+                     n_trips_flag_false=n_flag_false, n_trips_flag_false_with_times=n_flag_false_with_times,
+                     n_first_trips_from_work=n_first_from_work,
                      n_first_trips_from_work_invalid=n_first_invalid,
                      n_stays_considered=n_considered)
     logger.info("[work_time_classes] SrV stays: %d returned of %d considered; censored (broken "
-                "sequence) %s; trips invalid by flag %s, invalid by a missing or negative time "
-                "%s; first trips from work invalid %s", len(out), n_considered,
-                _rate(n_censored, n_considered), _rate(n_trips_invalid_flag, len(t)),
-                _rate(n_trips_invalid_time, len(t)), _rate(n_first_invalid, len(t)))
+                "sequence) %s; trips without both clock times %s; first trips from work without "
+                "both clock times %s", len(out), n_considered, _rate(n_censored, n_considered),
+                _rate(n_trips_invalid_time, len(t)), _rate(n_first_invalid, n_first_from_work))
+    logger.info("[work_time_classes] SrV E_WEG_GUELTIG diagnostic (not a filter): flag Nein %s; of "
+                "them with both clock times and used by the stay rules %s",
+                _rate(n_flag_false, len(t)), _rate(n_flag_false_with_times, n_flag_false))
     return out
 
 

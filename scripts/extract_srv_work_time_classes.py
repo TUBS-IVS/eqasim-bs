@@ -43,7 +43,11 @@ commit that adds its builder).
 
 Fallback transparency: every exclusion is a counted rate in the log and the header; the rate of
 censored stays (a broken trip sequence, see ``work_time_classes``) raises above
-``--max-censored-rate``. Nothing is read as a default: an unknown municipality code format raises.
+``--max-censored-rate``, and the rate of base-1 persons with a trip to the own workplace but no stay
+(class ``other`` for want of a stay; by reason: censored, no valid opening trip) raises above
+``--max-no-stay-rate``. A trip is valid for the stay rules when both clock times are present;
+``E_WEG_GUELTIG`` is a counted diagnostic only (see ``work_time_classes``). Nothing is read as a
+default: an unknown municipality code format raises.
 """
 from __future__ import annotations
 
@@ -87,6 +91,10 @@ TRIP_COLUMNS = ["HHNR", "PNR", "WNR", "V_ZWECK", "E_ZWECK_9", "E_START_ZWECK", "
 DEFAULT_MIN_MUNICIPALITY_WORKERS = 40
 #: Highest share of censored stays (broken trip sequence) the extraction accepts; see ``main``.
 DEFAULT_MAX_CENSORED_RATE = 0.05
+#: Highest share of base-1 persons with a trip to the own workplace but no stay (censored or no
+#: valid opening trip) the extraction accepts; chosen with a clear margin above the rate of the
+#: 2023 delivery (the header of the by_home_kreis table states the measured rate).
+DEFAULT_MAX_NO_STAY_RATE = 0.05
 Z_95 = 1.96
 SCHOOL_CLASSES = (S.SCHOOL_WITH, S.SCHOOL_WITHOUT)
 GROUPS = (("wolfsburg", ("03103",)), ("salzgitter", ("03102",)), ("braunschweig", ("03101",)),
@@ -306,7 +314,8 @@ def _rate(count: int, total: int) -> str:
 
 
 def work_time_frames(persons: pd.DataFrame, trips: pd.DataFrame, households: pd.DataFrame, *,
-                     max_censored_rate: float = DEFAULT_MAX_CENSORED_RATE) -> Frames:
+                     max_censored_rate: float = DEFAULT_MAX_CENSORED_RATE,
+                     max_no_stay_rate: float = DEFAULT_MAX_NO_STAY_RATE) -> Frames:
     """Build the per-person frames of the three bases from SrV persons, trips and households.
 
     The selection of base 1 (``prepare_universe_persons``, age from
@@ -328,6 +337,12 @@ def work_time_frames(persons: pd.DataFrame, trips: pd.DataFrame, households: pd.
         ``HHNR, AGS``.
     max_censored_rate:
         Highest accepted share of censored stays (``stays.attrs``); above it the build raises.
+    max_no_stay_rate:
+        Highest accepted share, among the base-1 persons with a trip to the own workplace
+        (``V_ZWECK`` 1), of those without any stay (class ``other`` for want of a stay); above it
+        the build raises. Counted by reason: ``censored`` (a trip to work with both clock times
+        exists, but every stay it opened was censored) and ``no valid opening trip`` (no trip to
+        work has both clock times).
     """
     missing = [c for c in TRIP_COLUMNS if c not in trips.columns]
     if missing:
@@ -356,9 +371,9 @@ def work_time_frames(persons: pd.DataFrame, trips: pd.DataFrame, households: pd.
                          "of the delivery are broken or the stay builder no longer reads them"
                          % (rate_text, max_censored_rate))
     diag.update(n_stays_considered=n_considered, n_stays=len(stays), n_censored=n_censored,
-                n_trips=stays.attrs["n_trips"], n_trips_invalid_flag=stays.attrs["n_trips_invalid_flag"],
-                n_trips_invalid_time=stays.attrs["n_trips_invalid_time"],
-                n_first_trips_from_work_invalid=stays.attrs["n_first_trips_from_work_invalid"])
+                **{key: stays.attrs[key] for key in (
+                    "n_trips", "n_trips_invalid_time", "n_trips_flag_false", "n_trips_flag_false_with_times",
+                    "n_first_trips_from_work", "n_first_trips_from_work_invalid")})
     keys = ["HHNR", "PNR"]
     classified = W.classify_persons(stays, keys)
 
@@ -378,12 +393,14 @@ def work_time_frames(persons: pd.DataFrame, trips: pd.DataFrame, households: pd.
                 "(base 1)", len(adults), _rate(len(base), len(adults)))
 
     base = base.merge(classified, on=keys, how="left", validate="1:1")
-    n_no_stay = int(base["work_time_class"].isna().sum())
+    without_stay = base["work_time_class"].isna()
+    n_no_stay = int(without_stay.sum())
     base["work_time_class"] = base["work_time_class"].fillna("other")
     base["morning"] = base["morning"].fillna(False).astype(bool)
     diag["n_base_without_stay"] = n_no_stay
     logger.info("[work time classes] base 1 persons without a stay at the own workplace (class other) %s",
                 _rate(n_no_stay, len(base)))
+    _count_work_trips_without_stay(base, without_stay, trips, diag, max_no_stay_rate)
 
     # --- destination of the first trip to the own workplace (base 2)
     numeric = {c: pd.to_numeric(trips[c], errors="coerce") for c in ("V_ZWECK", "WNR")}
@@ -424,6 +441,35 @@ def work_time_frames(persons: pd.DataFrame, trips: pd.DataFrame, households: pd.
                 len(morning), int(base["morning"].sum()), len(evening))
     return Frames(base_work_trip=base, work_universe=adults, morning_starts=morning,
                   evening_terminals=evening, diagnostics=diag)
+
+
+def _count_work_trips_without_stay(base: pd.DataFrame, without_stay: pd.Series, trips: pd.DataFrame,
+                                   diag: dict, max_no_stay_rate: float) -> None:
+    """Count base-1 persons with a trip to the own workplace but no stay, by reason; raise above the limit.
+
+    Such a person is class ``other`` because no stay could be built, not because the stay was
+    ordinary. ``censored``: a trip to work has both clock times (it opened a stay) but every
+    stay it opened was censored; ``no valid opening trip``: no trip to work has both clock times.
+    """
+    to_work = pd.to_numeric(trips["V_ZWECK"], errors="coerce") == W.SRV_WORK_CODE
+    opening = to_work & W.srv_trip_times_valid(trips)
+    pids_to_work, pids_opening = set(_pid(trips[to_work])), set(_pid(trips[opening]))
+    with_trip = base["pid"].isin(pids_to_work)
+    no_stay = with_trip & without_stay
+    censored = no_stay & base["pid"].isin(pids_opening)
+    n_with, n_censored, n_no_opening = int(with_trip.sum()), int(censored.sum()), int((no_stay & ~censored).sum())
+    n_no_stay = n_censored + n_no_opening
+    diag.update(n_base_with_own_workplace_trip=n_with, n_base_no_stay_censored=n_censored,
+                n_base_no_stay_no_valid_opening_trip=n_no_opening, max_no_stay_rate=max_no_stay_rate)
+    text = "%s (censored %s, no valid opening trip %s)" % (_rate(n_no_stay, n_with), _rate(n_censored, n_with),
+                                                           _rate(n_no_opening, n_with))
+    diag["no_stay_text"] = text
+    logger.info("[work time classes] base 1 persons with a trip to the own workplace but no stay (class other): %s",
+                text)
+    if n_with and n_no_stay / n_with > max_no_stay_rate:
+        raise ValueError("base 1 persons with a trip to the own workplace but no stay %s exceed the limit "
+                         "max_no_stay_rate=%.3f; the trip times or sequences of the delivery are broken or the "
+                         "stay builder no longer reads them" % (text, max_no_stay_rate))
 
 
 def _respondent_frame(stays: pd.DataFrame, keep: pd.DataFrame, label: str) -> pd.DataFrame:
@@ -572,7 +618,8 @@ def _common_header(digests: list, censored: str) -> list:
         "Source: SrV 2023 Braunschweig + RGB scientific-use files (local only), average weekday; "
         "95 % intervals are Wilson intervals on the Kish effective sample size n_effective, no bootstrap",
         ASSUMPTIONS,
-        "Censored stays (broken trip sequence, not counted as any class): %s" % censored,
+        "Censored stays (broken trip sequence; such a stay gives no class, so its person is counted as other "
+        "unless another stay of the day gives one): %s" % censored,
         "Built %s by scripts/extract_srv_work_time_classes.py" % dt.date.today().isoformat(),
     ] + digests
 
@@ -593,6 +640,8 @@ def main(argv=None) -> int:
     parser.add_argument("--factors", type=Path, default=FACTORS_DEFAULT, help="school-weight factor table")
     parser.add_argument("--max-censored-rate", type=float, default=DEFAULT_MAX_CENSORED_RATE,
                         help="raise above this share of censored stays")
+    parser.add_argument("--max-no-stay-rate", type=float, default=DEFAULT_MAX_NO_STAY_RATE,
+                        help="raise above this share of base-1 persons with a trip to the own workplace but no stay")
     parser.add_argument("--min-municipality-workers", type=int, default=DEFAULT_MIN_MUNICIPALITY_WORKERS,
                         help="raw surveyed workers a destination municipality needs for a row of its own")
     args = parser.parse_args(argv)
@@ -603,13 +652,22 @@ def main(argv=None) -> int:
     households = pd.read_csv(args.raw / S.HOUSEHOLDS_FILE, usecols=U.HOUSEHOLD_COLUMNS, **csv_kwargs)
     trips = pd.read_csv(args.raw / TRIPS_FILE, usecols=TRIP_COLUMNS,
                         dtype={"V_ZIEL_AGS": str, "V_START_AGS": str}, **csv_kwargs)
-    frames = work_time_frames(persons, trips, households, max_censored_rate=args.max_censored_rate)
+    frames = work_time_frames(persons, trips, households, max_censored_rate=args.max_censored_rate,
+                              max_no_stay_rate=args.max_no_stay_rate)
     diag = frames.diagnostics
     censored = _rate(diag["n_censored"], diag["n_stays_considered"])
     common = _common_header(_digest_lines(args.raw, args.factors), censored)
     args.out_dir.mkdir(parents=True, exist_ok=True)
 
     base_count = "%d persons of the %d in the work-control universe" % (diag["n_base"], diag["n_adults"])
+    no_stay_line = ("Persons of base 1 with a trip to the own workplace (V_ZWECK 1) but no stay, counted as class "
+                    "other: %s; censored = a trip to work with both clock times opened a stay that the next trip "
+                    "did not close; no valid opening trip = no trip to work has both clock times; the build "
+                    "raises above max_no_stay_rate=%g" % (diag["no_stay_text"], diag["max_no_stay_rate"]))
+    validity_line = ("Trip validity for the stay rules = both clock times E_BEGINN and E_ANKUNFT present; "
+                     "E_WEG_GUELTIG (judges duration and length) is no filter: %d of %d trips say Nein, %d of "
+                     "them with both clock times and used" % (diag["n_trips_flag_false"], diag["n_trips"],
+                                                             diag["n_trips_flag_false_with_times"]))
     home = home_kreis_table(frames)
     _write(args.out_dir / TABLE_HOME, [
         "SrV 2023 work-time classes per home district. Base 1 = the input of the district work control: "
@@ -621,7 +679,8 @@ def main(argv=None) -> int:
         "of this base whose first trip leaves the workplace 05:00-07:30; a morning start without a "
         "work-purpose trip that day lies outside this base",
         "Rows: the eight districts (Wolfsburg 03103 is not surveyed: zero row, empty shares) and the "
-        "region row 03ZGB, which is the estimate for the seven surveyed districts"] + common, home)
+        "region row 03ZGB, which is the estimate for the seven surveyed districts", no_stay_line,
+        validity_line] + common, home)
 
     destination = destination_table(frames, min_municipality_workers=args.min_municipality_workers)
     _write(args.out_dir / TABLE_DESTINATION, [
@@ -637,7 +696,8 @@ def main(argv=None) -> int:
         "Night balance: n_morning_start / w_morning_start = raw persons / corrected weight of the persons "
         "of base 3 (all respondents whose first trip leaves the workplace 05:00-07:30) by the municipality "
         "(V_START_AGS) of that workplace; n_evening_terminal / w_evening_terminal = terminal evening "
-        "arrivals by the municipality of that workplace; a person with both counts in both"] + common, destination)
+        "arrivals by the municipality of that workplace; a person with both counts in both", no_stay_line,
+        validity_line] + common, destination)
 
     wolfsburg = wolfsburg_inputs_table(frames)
     _write(args.out_dir / TABLE_WOLFSBURG, [
@@ -675,6 +735,7 @@ def main(argv=None) -> int:
     print("  region " + "  ".join("%s %.4f" % (c, region["share_" + c]) for c in W.CLASSES)
           + "  morning %.4f" % region["share_morning"])
     print("n of base 3: %d; censored stays %s" % (len(frames.morning_starts), censored))
+    print("base 1 persons with a trip to the own workplace but no stay: %s" % diag["no_stay_text"])
     print("LEAD ONLY (not for a record): night balance, workplace inside the eight districts:")
     for name, values in night_balance_summary(frames).items():
         print("  %s: raw persons %d, weighted %.1f (plain weight %.1f); all respondents raw %d, weighted %.1f"

@@ -296,10 +296,26 @@ def test_the_night_balance_counts_a_person_in_both_directions():
 
 def test_the_censored_rate_above_the_limit_raises():
     persons, trips, households = _fixture()
-    # the trip that leaves the workplace of H1 is invalid: the stay of H1 is censored
-    trips.loc[(trips.HHNR == 1) & (trips.WNR == 2), "E_WEG_GUELTIG"] = "FALSCH"
-    with pytest.raises(ValueError, match="censored"):
-        X.work_time_frames(persons, trips, households, max_censored_rate=0.0)
-    frames = X.work_time_frames(persons, trips, households, max_censored_rate=0.5)
+    # the trip that leaves the workplace of H1 has no departure time: the stay of H1 is censored
+    trips.loc[(trips.HHNR == 1) & (trips.WNR == 2), "E_BEGINN"] = -1
+    with pytest.raises(ValueError, match="censored stays"):
+        X.work_time_frames(persons, trips, households, max_censored_rate=0.0, max_no_stay_rate=0.5)
+    frames = X.work_time_frames(persons, trips, households, max_censored_rate=0.5, max_no_stay_rate=0.5)
     assert frames.diagnostics["n_censored"] == 1
     assert frames.base_work_trip.set_index("HHNR").loc[1, "work_time_class"] == "other"
+
+
+def test_base_persons_with_a_work_trip_but_no_stay_are_counted_by_reason_and_bounded():
+    persons, trips, households = _fixture()
+    trips.loc[(trips.HHNR == 1) & (trips.WNR == 2), "E_BEGINN"] = -1    # H1: stay censored
+    trips.loc[(trips.HHNR == 3) & (trips.WNR == 1), "E_ANKUNFT"] = -1   # H3: no valid opening trip
+    trips.loc[(trips.HHNR == 2) & (trips.WNR == 1), "E_WEG_GUELTIG"] = "FALSCH"  # H2: flag only, still late
+    # ten persons of base 1 have a trip to the own workplace (H1-H4, H7-H10, H12, H13): two without a stay
+    with pytest.raises(ValueError, match="no stay"):
+        X.work_time_frames(persons, trips, households, max_censored_rate=0.5, max_no_stay_rate=0.1)
+    frames = X.work_time_frames(persons, trips, households, max_censored_rate=0.5, max_no_stay_rate=0.25)
+    diag = frames.diagnostics
+    assert (diag["n_base_with_own_workplace_trip"], diag["n_base_no_stay_censored"],
+            diag["n_base_no_stay_no_valid_opening_trip"]) == (10, 1, 1)
+    classes = frames.base_work_trip.set_index("HHNR")["work_time_class"]
+    assert (classes[1], classes[2], classes[3]) == ("other", "late", "other")
