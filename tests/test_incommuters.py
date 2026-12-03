@@ -1032,6 +1032,8 @@ def _rebalance_frames(refused_ids, *, serve_nobody=False, with_check=True, **kwa
     person not in ``refused_ids`` (nobody with ``serve_nobody``); ``with_check=False`` passes no check."""
     from braunschweig.synthesis.incommuter_pt_connections import PtCheck
     gates, assignment, flows, zgb_work, hp, ht = _minimal_inputs()
+    if "gate_time_lookup" in kwargs:
+        kwargs.setdefault("work_gap_speed_kmh", _GT_REGION_SPEED_KMH)
 
     def probe(tasks):
         ids = tasks["identifier"].astype(str)
@@ -1554,9 +1556,11 @@ _GT_NETWORK = """<?xml version="1.0" encoding="UTF-8"?>
 </links></network>"""
 _GT_WORK_ARRIVAL_S = 8 * 3600.0
 _GT_NETWORK_TIME_S = 1200.0
+_GT_REGION_SPEED_KMH = 40.0   # the region speed v_region handed to the builder (execute computes it from the network)
 
 
-def _gt_lookup(tmp_path, start_rule="all_entry_end", network=_GT_NETWORK, max_home_snap_distance_m=None):
+def _gt_lookup(tmp_path, start_rule="all_entry_end", network=_GT_NETWORK, max_home_snap_distance_m=None,
+               max_snap_distance_m=500.0):
     from braunschweig.data.cordon import network_times  # noqa: PLC0415
     path = tmp_path / "network.xml"
     path.write_text(network, encoding="utf-8")
@@ -1564,12 +1568,14 @@ def _gt_lookup(tmp_path, start_rule="all_entry_end", network=_GT_NETWORK, max_ho
     rules = ({"gate_0000": network_times.ENTRY_END, "gate_0001": network_times.ENTRY_END}
              if start_rule == "all_entry_end" else start_rule)
     return network_times.GateTimeLookup(node_xy, links, {"gate_0000": "in_a", "gate_0001": "in_b"},
-                                        max_snap_distance_m=500.0, start_rule=rules,
+                                        max_snap_distance_m=max_snap_distance_m, start_rule=rules,
                                         max_home_snap_distance_m=max_home_snap_distance_m)
 
 
 def _gt_frames(mode_reference, *, zgb_work=None, flows=None, gates=None, assignment=None, **kwargs):
     base_gates, base_assignment, base_flows, base_work, hp, ht = _minimal_inputs()
+    if "gate_time_lookup" in kwargs:
+        kwargs.setdefault("work_gap_speed_kmh", _GT_REGION_SPEED_KMH)
     return build_incommuter_frames(**{
         **dict(flows=base_flows if flows is None else flows, zgb_kreise={"03101", "03102"}, sampling_rate=0.05,
                gates=base_gates if gates is None else gates,
@@ -1769,6 +1775,41 @@ def test_the_first_draw_of_gates_and_workplaces_is_the_same_with_and_without_the
     times = runs[1]["gate_times"].set_index(["gate_id", "snap_link_id"])["time_s"].groupby(level=[0, 1]).first()
     assert times.to_dict() == {("gate_0000", "a1"): 1200.0, ("gate_0000", "b2"): 1365.0,
                                ("gate_0001", "a1"): 1165.0, ("gate_0001", "b2"): 1000.0}
+
+
+def _gt_work_off_the_network():
+    """A workplace 800 m south of w1, the end of a1 (ties with w1w2 at 800 m: a1 wins by link id)."""
+    return gpd.GeoDataFrame({"location_id": ["work_off"], "commune_id": ["03101000"], "employees": [50]},
+                            geometry=[Point(606000, 5804200)], crs="EPSG:25832")
+
+
+def test_a_workplace_off_the_network_gets_the_network_time_to_its_link_plus_an_unscaled_gap(tmp_path):
+    from braunschweig.synthesis.incommuters import DEFAULT_GATE_TIME_HOURLY_FACTORS  # noqa: PLC0415
+    # factor 2 and the peak hour of the 08:00 arrival (1.197) on the network time; the 800 m gap times the builder's
+    # detour factor (1.3) at the region speed (40 km/h), neither scaled nor surcharged: 93.6 s.
+    frames = _gt_frames({">=10": {"car": 1.0}}, zgb_work=_gt_work_off_the_network(),
+                        gate_time_lookup=_gt_lookup(tmp_path, max_snap_distance_m=5000.0), gate_time_factor=2.0,
+                        gate_time_hourly_factors=DEFAULT_GATE_TIME_HOURLY_FACTORS)
+    kept = frames["gate_times"]
+    assert set(kept["snap_link_id"]) == {"a1"} and set(kept["reason"]) == {"ok"}
+    assert (kept["time_s"] == _GT_NETWORK_TIME_S).all() and (kept["work_gap_m"] == 800.0).all()
+    expected = _GT_WORK_ARRIVAL_S - (2.0 * _GT_NETWORK_TIME_S * 1.197 + 0.8 * 1.3 / 40.0 * 3600.0)
+    assert expected == pytest.approx(28800.0 - 2872.8 - 93.6)
+    assert (_first_trips(frames)["departure_time"] == expected).all()
+    inside = frames["gate_time"]
+    assert (inside["n_work_gap"], inside["median_work_gap_m"], inside["max_work_gap_m"]) == (len(kept), 800.0, 800.0)
+
+
+def test_a_workplace_beyond_the_snap_distance_keeps_the_rule_and_is_counted(tmp_path):
+    frames = _gt_frames({">=10": {"car": 1.0}}, zgb_work=_gt_work_off_the_network(),
+                        gate_time_lookup=_gt_lookup(tmp_path, max_snap_distance_m=500.0),
+                        gate_time_max_fallback_share=1.0)
+    kept = frames["gate_times"]
+    assert set(kept["reason"]) == {"snap_too_far"} and kept["work_gap_m"].isna().all()
+    rule_inside_s = np.hypot(1.0, 35.8) * 1.3 / 30.0 * 3600.0       # gate (605000, 5840000) -> work, straight line
+    assert np.allclose(_first_trips(frames)["departure_time"], _GT_WORK_ARRIVAL_S - rule_inside_s)
+    inside = frames["gate_time"]
+    assert inside["n_snap_too_far"] == inside["n_driving"] == len(kept) and inside["n_work_gap"] == 0
 
 
 def test_too_many_driving_agents_without_a_network_time_raise_with_both_counts(tmp_path):
@@ -2012,8 +2053,14 @@ def test_execute_times_the_driving_in_commuters_on_the_network_and_writes_report
     assert report["gate_link_selection"] == "on"
     # real origins are off here: no gap to time, so the ring speed is not computed (and cannot fail the stage)
     assert report["home_gap_speed_kmh"] is None and report["home_gap_speed"].startswith("not computed")
+    # the new default workplace snap distance (5000 m, as for the home) and the classes, read back by the check script
     assert (report["max_snap_distance_m"], report["snap_excluded_highway_parts"]) == (
-        500.0, ["motorway", "trunk", "_link"])                                # read back by the check script
+        5000.0, ["motorway", "trunk", "_link"])
+    # the region speed for the workplace gap, always computed with the network model: a1 (36 km at 30 m/s) and
+    # w1w2, w2w1 (4.125 km at 25 m/s each) lie inside the region; in_a's midpoint on its edge counts as outside
+    assert report["work_gap_speed"] == "computed"
+    assert (report["work_gap_speed_n_links"], report["work_gap_speed_length_km"]) == (3, 44.25)
+    assert report["work_gap_speed_kmh"] == pytest.approx((36000.0 * 30.0 + 2 * 4125.0 * 25.0) / 44250.0 * 3.6)
     pairs = pd.read_csv(tmp_path / "out" / "incommuter_gate_times.csv", dtype={"requested_district": str,
                                                                                "realised_district": str})
     assert len(pairs) == n

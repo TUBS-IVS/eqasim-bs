@@ -126,15 +126,21 @@ def test_a_home_snaps_within_its_own_distance_and_reports_the_gap(tmp_path):
     assert far.evaluate(*home)["reason"].tolist() == [T.SNAP_TOO_FAR]
 
 
-def test_the_ring_speed_is_the_length_weighted_free_speed_of_snap_candidates_outside_the_region(tmp_path):
-    # Region around ab only (midpoint 500/0 inside); ring: bc (1000 m, 20 m/s), ad (1000 m, 25 m/s); dc is a ramp
-    # (primary_link), so no snap candidate: (1000 x 20 + 1000 x 25) / 2000 = 22.5 m/s = 81 km/h.
+def test_the_gap_speed_is_the_length_weighted_free_speed_of_snap_candidates_in_the_ring_or_the_region(tmp_path):
+    # Region around ab and bc (midpoints 500/0 and 1500/0 inside), ad and dc outside; dc is a ramp (primary_link),
+    # so no snap candidate on either side.
+    # Ring: ad alone, 1000 m at 25 m/s = 90 km/h. Region: (1000 x 10 + 1000 x 20) / 2000 = 15 m/s = 54 km/h.
     from shapely.geometry import box  # noqa: PLC0415
     node_xy, links, _ = _graph(tmp_path, _with_highway(NETWORK, {"dc": "primary_link"}))
-    ring = T.ring_free_speed_kmh(node_xy, links, box(-100.0, -100.0, 1100.0, 100.0))
-    assert ring["v_ring_kmh"] == pytest.approx(81.0) and (ring["n_links"], ring["length_km"]) == (2, 2.0)
+    region = box(-100.0, -100.0, 2100.0, 100.0)
+    ring = T.free_speed_kmh(node_xy, links, region, inside=False)
+    assert ring["speed_kmh"] == pytest.approx(90.0) and (ring["n_links"], ring["length_km"]) == (1, 1.0)
+    inside = T.free_speed_kmh(node_xy, links, region, inside=True)
+    assert inside["speed_kmh"] == pytest.approx(54.0) and (inside["n_links"], inside["length_km"]) == (2, 2.0)
     with pytest.raises(ValueError, match="outside the region"):
-        T.ring_free_speed_kmh(node_xy, links, box(-1e5, -1e5, 1e5, 1e5))
+        T.free_speed_kmh(node_xy, links, box(-1e5, -1e5, 1e5, 1e5), inside=False)
+    with pytest.raises(ValueError, match="inside the region"):
+        T.free_speed_kmh(node_xy, links, box(1e5, 1e5, 1e5 + 1.0, 1e5 + 1.0), inside=True)
 
 
 def _with_highway(text, classes):

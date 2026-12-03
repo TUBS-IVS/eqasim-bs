@@ -24,7 +24,9 @@ Rules (all distances in metres, all times in seconds):
   always under ``BOTH_ENDS`` (the nearest link may be the outbound twin); ``resolve_start_links`` flags it
   ``remapped``.
 * **Inside: gate -> workplace** (:meth:`GateTimeLookup.evaluate`): forward search from the gate's start node(s); the
-  workplace's time is the time TO the end node of its snap link nearer to it (ties: the smaller time).
+  workplace's time is the time TO the end node of its snap link nearer to it (ties: the smaller time). The gap from
+  the workplace to its link (``gap_m``) is not part of the network time; the caller times it at the region's free
+  speed (:func:`free_speed_kmh`), as the home gap at the ring's.
 * **Outside: real home -> gate** (:meth:`GateTimeLookup.evaluate_outside`): reverse search (transposed graph) to the
   gate's start node(s), the same start rule; the home's time is the time FROM the end node of its snap link nearer to
   it (ties: the smaller time). A real home snaps within its own distance (``max_home_snap_distance_m``), because the
@@ -130,27 +132,31 @@ def is_snap_candidate(highway, excluded_parts: Sequence[str] = EXCLUDED_SNAP_HIG
     return ~excluded
 
 
-def ring_free_speed_kmh(node_xy: np.ndarray, links: pd.DataFrame, region,
-                        excluded_parts: Sequence[str] = EXCLUDED_SNAP_HIGHWAY_PARTS) -> dict:
-    """The length-weighted mean free speed (km/h) of the ring's snap-candidate car links (ADR-0217): the speed a real
-    home's access gap to its snap link is timed with.
+def free_speed_kmh(node_xy: np.ndarray, links: pd.DataFrame, region, *, inside: bool,
+                   excluded_parts: Sequence[str] = EXCLUDED_SNAP_HIGHWAY_PARTS) -> dict:
+    """The length-weighted mean free speed (km/h) of the snap-candidate car links inside the region (``inside=True``,
+    v_region) or in the ring around it (``inside=False``, v_ring) (ADR-0217): the speed the access gap of a workplace
+    (v_region) or a real home (v_ring) to its snap link is timed with.
 
-    Ring membership test: the link's midpoint (the middle of the straight segment between its two nodes) is NOT
-    inside ``region`` (``shapely.contains_xy``; the union of the region's municipalities, EPSG:25832). Every link of
-    the network file lies inside the network extent, so outside the region means in the ring. Snap candidates are the
-    links of :func:`is_snap_candidate` (no motorway, trunk or ``*_link``), as for the snap itself. Returns
-    ``{"v_ring_kmh", "n_links", "length_km"}``; raises ``ValueError`` when no such link exists.
+    Membership test: the link's midpoint (the middle of the straight segment between its two nodes) is inside
+    ``region`` (``shapely.contains_xy``; the union of the region's municipalities, EPSG:25832), or for the ring is
+    NOT; a midpoint on the region's boundary counts as outside. Every link of the network file lies inside the network
+    extent, so outside the region means in the ring. Snap candidates are the links of :func:`is_snap_candidate` (no
+    motorway, trunk or ``*_link``), as for the snap itself. Returns ``{"speed_kmh", "n_links", "length_km"}``; raises
+    ``ValueError`` when no such link exists.
     """
     from_xy, to_xy = node_xy[links["from_pos"].to_numpy()], node_xy[links["to_pos"].to_numpy()]
     mid_x, mid_y = (from_xy[:, 0] + to_xy[:, 0]) / 2.0, (from_xy[:, 1] + to_xy[:, 1]) / 2.0
     highway = links["highway"].to_numpy() if "highway" in links.columns else np.full(len(links), None)
-    in_ring = is_snap_candidate(highway, excluded_parts) & ~shapely.contains_xy(region, mid_x, mid_y)
-    length_m = links["length_m"].to_numpy(dtype=float)[in_ring]
+    in_region = shapely.contains_xy(region, mid_x, mid_y)
+    selected = is_snap_candidate(highway, excluded_parts) & (in_region if inside else ~in_region)
+    length_m = links["length_m"].to_numpy(dtype=float)[selected]
     if not len(length_m):
-        raise ValueError("[network_times] no snap-candidate car link lies outside the region: the ring speed for the "
-                         "home access gap cannot be computed (a wrong region polygon or CRS?)")
-    speed_m_s = links["freespeed_m_s"].to_numpy(dtype=float)[in_ring]
-    return {"v_ring_kmh": float((length_m * speed_m_s).sum() / length_m.sum() * 3.6),
+        side, what = ("inside", "workplace") if inside else ("outside", "home")
+        raise ValueError(f"[network_times] no snap-candidate car link lies {side} the region: the free speed for the "
+                         f"{what} access gap cannot be computed (a wrong region polygon or CRS?)")
+    speed_m_s = links["freespeed_m_s"].to_numpy(dtype=float)[selected]
+    return {"speed_kmh": float((length_m * speed_m_s).sum() / length_m.sum() * 3.6),
             "n_links": int(len(length_m)), "length_km": float(length_m.sum() / 1000.0)}
 
 
@@ -339,8 +345,9 @@ class GateTimeLookup:
         return pd.DataFrame({"time_s": time_s, "reason": reason, "snap_link_id": snap, "gap_m": gap_m})
 
     def evaluate(self, gate_ids: np.ndarray, work_x: np.ndarray, work_y: np.ndarray) -> pd.DataFrame:
-        """Inside part, per agent: ``time_s`` (gate -> workplace), ``reason``, ``snap_link_id`` (None when too far),
-        ``start_link_id``, ``start_rule``. Index = agent position."""
+        """Inside part, per agent: ``time_s`` (gate -> the workplace's snap link), ``reason``, ``snap_link_id`` (None
+        when too far), ``gap_m`` (the distance from the workplace to that link, which the network time does not
+        cover), ``start_link_id``, ``start_rule``. Index = agent position."""
         details = self._times_at_points(gate_ids, work_x, work_y, reverse=False,
                                         max_distance_m=self.max_snap_distance_m)
         details["start_link_id"] = [self.start_link_of(g) for g in gate_ids]

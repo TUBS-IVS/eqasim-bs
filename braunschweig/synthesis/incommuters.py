@@ -178,10 +178,11 @@ _PEAK_TRAVEL_TIME_FACTOR = 1.197          # INRIX Germany Traffic Scorecard, Tra
 _PEAK_ARRIVAL_HOURS = (7, 8, 16, 17)      # ASSUMPTION: arrivals in [07:00, 09:00) and [16:00, 18:00) (ADR-0217)
 DEFAULT_GATE_TIME_HOURLY_FACTORS = tuple(_PEAK_TRAVEL_TIME_FACTOR if hour in _PEAK_ARRIVAL_HOURS else 1.0
                                          for hour in range(24))
-#: Largest distance (m) between a workplace and the car link it snaps to; farther -> rule of thumb for the inside part,
-#: counted. A real home has its own distance (``KEY_GATE_TIME_MAX_HOME_SNAP_DISTANCE_M``).
+#: Largest distance (m) between a workplace and the car link it snaps to (ADR-0217); the gap is timed at the region
+#: speed v_region. Farther -> rule of thumb for the inside part, counted. A real home has its own distance
+#: (``KEY_GATE_TIME_MAX_HOME_SNAP_DISTANCE_M``).
 KEY_GATE_TIME_MAX_SNAP_DISTANCE_M = "braunschweig.incommuters.gate_time_max_snap_distance_m"
-DEFAULT_GATE_TIME_MAX_SNAP_DISTANCE_M = 500.0
+DEFAULT_GATE_TIME_MAX_SNAP_DISTANCE_M = 5000.0
 #: Largest distance (m) between a real home and the car link it snaps to (ADR-0217): the ring of real origins reaches
 #: beyond the enlarged network, and the simulation attaches such a home to its nearest link anyway; the gap is timed at
 #: the ring speed v_ring. Farther -> the whole outside part on the rule of thumb, counted.
@@ -207,7 +208,7 @@ GATE_TIMES_FILE = "incommuter_gate_times.csv"
 GATE_TIMES_COLUMNS = ["person_id", "gate_id", "entry_link_id", "start_rule", "entry_kind", "requested_district",
                       "realised_district", "work_x", "work_y", "snap_link_id", "final_entry_mode", "time_s", "reason",
                       "gate_x", "gate_y", "home_x", "home_y", "home_snap_link_id", "outside_time_s", "outside_reason",
-                      "hourly_factor", "home_gap_m"]
+                      "hourly_factor", "home_gap_m", "work_gap_m"]
 
 
 def validate_gate_time_model(value) -> str:
@@ -586,7 +587,7 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
                             donor_min_effective_pool=None,
                             gate_time_lookup=None, gate_time_factor=DEFAULT_GATE_TIME_FACTOR,
                             gate_time_max_fallback_share=DEFAULT_GATE_TIME_MAX_FALLBACK_SHARE,
-                            gate_time_hourly_factors=None, home_gap_speed_kmh=None):
+                            gate_time_hourly_factors=None, home_gap_speed_kmh=None, work_gap_speed_kmh=None):
     """Assemble every in-commuter frame.
 
     Returns a dict with keys persons, trips, activities, locations, vehicles,
@@ -708,10 +709,15 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
     ``hourly_factor``) and the counts under ``gate_time`` (the outside part under ``gate_time["outside"]``, the factor
     table and the driving agents per factor value). ``home_gap_speed_kmh`` (required with a lookup and
     ``real_origin``): the ring speed v_ring at which the gap from a real home to its snap link is timed (times
-    ``detour_factor``; neither ``gate_time_factor`` nor the surcharge apply to the gap).
+    ``detour_factor``; neither ``gate_time_factor`` nor the surcharge apply to the gap). ``work_gap_speed_kmh``
+    (required with a lookup): the region speed v_region at which the gap from a workplace to its snap link is timed,
+    by the same rule; the kept pairs carry the gap as ``work_gap_m``.
     """
     if gate_time_lookup is not None:
         gate_time_factor = validate_gate_time_factor(gate_time_factor)
+        if not (work_gap_speed_kmh is not None and work_gap_speed_kmh > 0):
+            raise ValueError("build_incommuter_frames: work_gap_speed_kmh (the region speed v_region, km/h) must be > 0 "
+                             "to time the access gap of workplaces with the network gate time")
     if gate_time_hourly_factors is not None:
         gate_time_hourly_factors = validate_gate_time_hourly_factors(gate_time_hourly_factors)
     if gate_time_lookup is not None and real_origin and not (home_gap_speed_kmh is not None and home_gap_speed_kmh > 0):
@@ -756,9 +762,13 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
     # is the in-region travel time a driving agent's home departure uses (NaN: no time, the rule of thumb stands).
     gate_time_details = None
     inside_net_s = None
+    inside_gap_km = None
     if gate_time_lookup is not None:
         gate_time_details = gate_time_lookup.evaluate(np.asarray(gate_ids, dtype=object), work_x, work_y)
         inside_net_s = gate_time_factor * gate_time_details["time_s"].to_numpy(dtype=float)
+        # The link -> workplace gap is timed at v_region where the network time is used (not scaled, not surcharged).
+        inside_gap_km = np.where(np.isnan(inside_net_s), np.nan,
+                                 gate_time_details["gap_m"].to_numpy(dtype=float) / 1000.0)
 
     # 3) fixed mode from the Mikrozensus reference by commute-distance band (gate->work).
     # Cross-cordon commuters realistically use only car or PT -- walk/bike over the
@@ -1069,6 +1079,8 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
                                     outside_time_s=None if car_outside_s is None else car_outside_s[pos],
                                     outside_gap_km=None if outside_gap_km is None else outside_gap_km[pos],
                                     outside_gap_speed_kmh=home_gap_speed_kmh,
+                                    inside_gap_km=None if inside_gap_km is None else inside_gap_km[pos],
+                                    inside_gap_speed_kmh=work_gap_speed_kmh,
                                     hourly_factors=gate_time_hourly_factors),
         bound_s=bound_s, max_attempts=validate_time_redraw_max_attempts(time_redraw_max_attempts),
         draw=draw_donors)
@@ -1150,6 +1162,7 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
                 to_car, home_departure_s(arrive_work, dist_km, new_access_km, gate_speed_kmh, detour_factor,
                                          inside_time_s=inside_net_s, outside_time_s=outside_net_s,
                                          outside_gap_km=outside_gap_km, outside_gap_speed_kmh=home_gap_speed_kmh,
+                                         inside_gap_km=inside_gap_km, inside_gap_speed_kmh=work_gap_speed_kmh,
                                          hourly_factors=gate_time_hourly_factors),
                 depart_home)
             timed_arrive_work = np.where(to_car, arrive_work, timed_arrive_work)
@@ -1409,6 +1422,8 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
             "outside_reason": outside_details["reason"].to_numpy(dtype=object),
             "home_gap_m": np.where(outside_details["reason"].to_numpy(dtype=object) == _network_times.OK,
                                    outside_details["gap_m"].to_numpy(dtype=float), np.nan),
+            "work_gap_m": np.where(gate_time_details["reason"].to_numpy(dtype=object) == _network_times.OK,
+                                   gate_time_details["gap_m"].to_numpy(dtype=float), np.nan),
         }, columns=GATE_TIMES_COLUMNS)
         # The hourly factor applied: only for a driving agent whose departure was really network-timed (a network time
         # in at least one part and a finite timed arrival; an imputed departure was not timed).
@@ -1417,6 +1432,15 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
                          | (gate_times["outside_reason"] == _network_times.OK).to_numpy()))
         gate_times["hourly_factor"] = np.where(surcharged, timed_hourly_factor, np.nan)
         counts = check_gate_time_fallback(mode_arr, gate_times["reason"], gate_time_max_fallback_share)
+        # The link -> workplace gaps timed under the rule, among the driving agents whose inside part used the network.
+        work_gaps_m = gate_times.loc[(mode_arr == "car") & gate_times["work_gap_m"].notna().to_numpy(), "work_gap_m"]
+        counts.update(n_work_gap=int(len(work_gaps_m)),
+                      median_work_gap_m=float(work_gaps_m.median()) if len(work_gaps_m) else None,
+                      max_work_gap_m=float(work_gaps_m.max()) if len(work_gaps_m) else None)
+        if len(work_gaps_m):
+            logger.info("[incommuters] inside time: %d driving in-commuters' workplaces reach their car link over a "
+                        "gap timed at the region speed (median %.0f m, max %.0f m)", len(work_gaps_m),
+                        work_gaps_m.median(), work_gaps_m.max())
         # The outside part (real home -> gate) among the driving real-origin agents: same limit, separate count.
         counts["outside"] = check_gate_time_fallback(
             mode_arr, gate_times["outside_reason"], gate_time_max_fallback_share, among=real_home,
@@ -1493,7 +1517,8 @@ def _sample_workplaces(dest_ars, zgb_work, rng):
 
 
 def home_departure_s(arrive_work, dist_km, home_to_gate_km, speed_kmh, detour_factor, inside_time_s=None,
-                     outside_time_s=None, hourly_factors=None, outside_gap_km=None, outside_gap_speed_kmh=None):
+                     outside_time_s=None, hourly_factors=None, outside_gap_km=None, outside_gap_speed_kmh=None,
+                     inside_gap_km=None, inside_gap_speed_kmh=None):
     """Home departure (s) of an in-commuter: the work arrival minus the total teleported travel time.
 
     The travel time is (home->gate outside access ``home_to_gate_km``) + (gate->work inside estimate ``dist_km``),
@@ -1514,7 +1539,9 @@ def home_departure_s(arrive_work, dist_km, home_to_gate_km, speed_kmh, detour_fa
     ``outside_gap_km`` (ADR-0217; ``None``: no gap): the straight-line distance from a real home to the car link it
     snapped to, which the outside network time does not cover. Where the outside network time is used, the gap is
     added as a free-flow access time: times ``detour_factor`` at ``outside_gap_speed_kmh`` (the ring speed v_ring,
-    ``network_times.ring_free_speed_kmh``), without the factor or the hourly surcharge. Required with a gap.
+    ``network_times.free_speed_kmh``), without the factor or the hourly surcharge. Required with a gap.
+    ``inside_gap_km`` and ``inside_gap_speed_kmh`` (the region speed v_region): the same for the gap from the
+    workplace's snap link to the workplace, added where the inside network time is used.
     """
     if speed_kmh <= 0:
         raise ValueError("home_departure_s: speed_kmh must be > 0")
@@ -1532,15 +1559,19 @@ def home_departure_s(arrive_work, dist_km, home_to_gate_km, speed_kmh, detour_fa
             network_s = np.asarray(network_s, dtype=float)
             return np.where(np.isnan(network_s), rule_part_s, network_s * hour_factor + gap_s), ~np.isnan(network_s)
 
-        inside_s, has_inside = part(inside_time_s, np.asarray(dist_km, dtype=float) * detour_factor / speed_kmh * 3600.0)
-        if outside_gap_km is not None and not (outside_gap_speed_kmh is not None and outside_gap_speed_kmh > 0):
-            raise ValueError("home_departure_s: outside_gap_speed_kmh must be > 0 when outside_gap_km is given")
-        gap_s = (0.0 if outside_gap_km is None else
-                 np.nan_to_num(np.asarray(outside_gap_km, dtype=float), nan=0.0) * detour_factor
-                 / outside_gap_speed_kmh * 3600.0)
+        def access_gap_s(gap_km, gap_speed_kmh, name):
+            # The free-flow access time over the gap between a point and its snap link (ADR-0217); 0 where no gap.
+            if gap_km is None:
+                return 0.0
+            if not (gap_speed_kmh is not None and gap_speed_kmh > 0):
+                raise ValueError(f"home_departure_s: {name}_gap_speed_kmh must be > 0 when {name}_gap_km is given")
+            return np.nan_to_num(np.asarray(gap_km, dtype=float), nan=0.0) * detour_factor / gap_speed_kmh * 3600.0
+
+        inside_s, has_inside = part(inside_time_s, np.asarray(dist_km, dtype=float) * detour_factor / speed_kmh * 3600.0,
+                                    access_gap_s(inside_gap_km, inside_gap_speed_kmh, "inside"))
         outside_s, has_outside = part(outside_time_s,
                                       np.asarray(home_to_gate_km, dtype=float) * detour_factor / speed_kmh * 3600.0,
-                                      gap_s)
+                                      access_gap_s(outside_gap_km, outside_gap_speed_kmh, "outside"))
         travel_s = np.where(has_inside | has_outside, inside_s + outside_s, rule_s)
     return np.maximum(0.0, np.asarray(arrive_work, dtype=float) - travel_s)
 
@@ -1585,7 +1616,7 @@ def _station_candidates(*, positions, orig_ars, drawn_stop_ids, weighted, gate_x
 
 def _agent_times(donors, hts_trips, person_col, dist_km, home_to_gate_km,
                  speed_kmh, detour_factor, inside_time_s=None, outside_time_s=None, hourly_factors=None,
-                 outside_gap_km=None, outside_gap_speed_kmh=None):
+                 outside_gap_km=None, outside_gap_speed_kmh=None, inside_gap_km=None, inside_gap_speed_kmh=None):
     """Per-agent (arrive_work, depart_work, depart_home, arrive_home) seconds.
 
     Donors are sampled WITH REPLACEMENT, so the same HTS person can back many
@@ -1617,7 +1648,8 @@ def _agent_times(donors, hts_trips, person_col, dist_km, home_to_gate_km,
     depart_home = home_departure_s(arrive_work, dist_km, home_to_gate_km, speed_kmh, detour_factor,
                                    inside_time_s=inside_time_s, outside_time_s=outside_time_s,
                                    hourly_factors=hourly_factors, outside_gap_km=outside_gap_km,
-                                   outside_gap_speed_kmh=outside_gap_speed_kmh)
+                                   outside_gap_speed_kmh=outside_gap_speed_kmh, inside_gap_km=inside_gap_km,
+                                   inside_gap_speed_kmh=inside_gap_speed_kmh)
     return arrive_work, depart_work, depart_home, arrive_home
 
 
@@ -2107,7 +2139,8 @@ def configure_gate_time(context):
     if not 0.0 <= float(max_unresolved) <= 1.0:
         raise ValueError(f"{KEY_GATE_TIME_MAX_UNRESOLVED_GATE_SHARE} must be in [0, 1], got {max_unresolved}")
     context.stage("matsim.scenario.supply.processed")
-    # The region (union of the municipalities): the ring speed of the home access gap, and the selection's extent.
+    # The region (union of the municipalities): the region and ring speeds of the workplace and home access gaps, and
+    # the selection's extent.
     context.stage("data.spatial.municipalities")
     # The facilities stage pins the gate homes to the selected entry link only with this switch (same key and default
     # as there); off, no gate has a known inbound direction and every gate time starts under both ends.
@@ -2131,14 +2164,21 @@ def _gate_time_lookup(context, gates):
     network_path = os.path.join(context.path("matsim.scenario.supply.processed"), supply["network_path"])
     # One parse serves the times and the gate entry link selection (selection_links: the selection's link schema).
     node_xy, links = _network_times.read_car_link_times(network_path)
+    region = context.stage("data.spatial.municipalities").geometry.union_all()
+    # The region speed v_region for the access gap of workplaces, once per run from this network (ADR-0217). Every
+    # driving agent has a workplace, so it is always computed with the network model.
+    inside = _network_times.free_speed_kmh(node_xy, links, region, inside=True)
+    logger.info("[incommuters] region speed for the workplace access gap: %.1f km/h over %d snap-candidate links "
+                "(%.0f km) inside the region", inside["speed_kmh"], inside["n_links"], inside["length_km"])
+    region_report = {"work_gap_speed": "computed", "work_gap_speed_kmh": inside["speed_kmh"],
+                     "work_gap_speed_n_links": inside["n_links"], "work_gap_speed_length_km": inside["length_km"]}
     # The ring speed v_ring for the access gap of real homes, once per run from this network (ADR-0217).
     # Only real homes have a gap, so without real origins it is neither computed nor able to fail the stage.
     if context.config("cordon_incommuter_real_origin"):
-        ring = _network_times.ring_free_speed_kmh(node_xy, links,
-                                                  context.stage("data.spatial.municipalities").geometry.union_all())
+        ring = _network_times.free_speed_kmh(node_xy, links, region, inside=False)
         logger.info("[incommuters] ring speed for the home access gap: %.1f km/h over %d snap-candidate links "
-                    "(%.0f km) outside the region", ring["v_ring_kmh"], ring["n_links"], ring["length_km"])
-        ring_report = {"home_gap_speed": "computed", "home_gap_speed_kmh": ring["v_ring_kmh"],
+                    "(%.0f km) outside the region", ring["speed_kmh"], ring["n_links"], ring["length_km"])
+        ring_report = {"home_gap_speed": "computed", "home_gap_speed_kmh": ring["speed_kmh"],
                        "home_gap_speed_n_links": ring["n_links"], "home_gap_speed_length_km": ring["length_km"]}
     else:
         ring_report = {"home_gap_speed": "not computed (cordon_incommuter_real_origin off: no real home, no gap)",
@@ -2180,7 +2220,7 @@ def _gate_time_lookup(context, gates):
               # The snap rule the check script reads back, so no second copy of these values exists.
               "max_snap_distance_m": max_snap_distance_m,
               "max_home_snap_distance_m": lookup.max_home_snap_distance_m,
-              **ring_report,
+              **region_report, **ring_report,
               "snap_excluded_highway_parts": list(lookup.snap_excluded_highway_parts),
               "n_gates_remapped": int(len(remapped)),
               "remapped_gates": [{k: str(v) for k, v in row.items()} for row in remapped.to_dict("records")]}
@@ -2337,6 +2377,7 @@ def execute(context):
         gate_time_hourly_factors=(validate_gate_time_hourly_factors(context.config(KEY_GATE_TIME_HOURLY_FACTORS))
                                   if gate_time_lookup is not None else None),
         home_gap_speed_kmh=gate_time_source.get("home_gap_speed_kmh"),
+        work_gap_speed_kmh=gate_time_source.get("work_gap_speed_kmh"),
         gate_time_max_fallback_share=(float(context.config(KEY_GATE_TIME_MAX_FALLBACK_SHARE))
                                       if gate_time_lookup is not None else DEFAULT_GATE_TIME_MAX_FALLBACK_SHARE),
     )
