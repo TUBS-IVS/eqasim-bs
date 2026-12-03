@@ -71,12 +71,14 @@ from braunschweig.calibration import work_time_classes as W  # noqa: E402
 from braunschweig.calibration.srv_distance_targets import WOLFSBURG_KREIS, ZGB_KREISE  # noqa: E402
 from braunschweig.popsim import kreis_attribute_control as KAC  # noqa: E402
 from braunschweig.synpp_tokens import file_sha256, text_file_sha256  # noqa: E402
+from braunschweig.synthesis.shift_days import place_fit as PF  # noqa: E402
 from braunschweig.synthesis.shift_days.place_fit import SAMPLE_LIMITS  # noqa: E402
 
 logger = logging.getLogger("extract_srv_work_time_classes")
 
 SCRIPT_PATH = Path(__file__).resolve()
-MODULE_PATHS = tuple(Path(m.__file__).resolve() for m in (W, S, U, KAC))
+# place_fit is listed because the sample-limits text of the destination header comes from it
+MODULE_PATHS = tuple(Path(m.__file__).resolve() for m in (W, S, U, KAC, PF))
 FACTORS_DEFAULT = REPO / "eqasim-data" / "data" / "braunschweig" / "srv" / "srv2023_school_weight_factors.csv"
 
 TABLE_HOME = "srv2023_work_time_class_by_home_kreis.csv"

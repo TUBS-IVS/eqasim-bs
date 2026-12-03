@@ -54,12 +54,19 @@ def _data_rows(path: Path) -> pd.DataFrame:
 
 def _column_differs(new: pd.Series, committed: pd.Series) -> bool:
     """True when the columns differ: numeric ones beyond ``RTOL`` / ``ATOL``, other ones in any cell."""
+    # Only cells written as a decimal number or with an exponent are floating-point results; integers and
+    # identifiers ("03101" against "3101") must match as text.
+    is_float = committed.str.contains(r"[.eE]", regex=True) & (committed != "")
+    if not is_float.any():
+        return not new.equals(committed)
     try:
-        new_numeric = pd.to_numeric(new, errors="raise").to_numpy(float)
-        committed_numeric = pd.to_numeric(committed, errors="raise").to_numpy(float)
+        new_numeric = pd.to_numeric(new[is_float], errors="raise").to_numpy(float)
+        committed_numeric = pd.to_numeric(committed[is_float], errors="raise").to_numpy(float)
     except (ValueError, TypeError):
         return not new.equals(committed)
-    return not np.allclose(new_numeric, committed_numeric, rtol=RTOL, atol=ATOL, equal_nan=True)
+    if not np.allclose(new_numeric, committed_numeric, rtol=RTOL, atol=ATOL, equal_nan=True):
+        return True
+    return not new[~is_float].equals(committed[~is_float])
 
 
 def _tables_differ(new: Path, committed: Path) -> bool:
@@ -81,6 +88,11 @@ def test_the_table_comparison_allows_a_last_digit_but_nothing_else(tmp_path):
     assert _tables_differ(write("d.csv", head + "u1,0.123456789012345,True\nu2,0.5,False\n"), base)
     assert _tables_differ(write("e.csv", head + "u1,0.123456789012345,False\nu2,,False\n"), base)
     assert _tables_differ(write("f.csv", head + "u1,0.123456789012345,True\n"), base)
+    # integer and identifier cells compare as text: a leading zero is a difference
+    ids = write("g.csv", "code,n,share\n03101,12,0.5\n03102,7,0.25\n")
+    assert not _tables_differ(write("h.csv", "code,n,share\n03101,12,0.5000000000001\n03102,7,0.25\n"), ids)
+    assert _tables_differ(write("i.csv", "code,n,share\n3101,12,0.5\n03102,7,0.25\n"), ids)
+    assert _tables_differ(write("j.csv", "code,n,share\n03101,13,0.5\n03102,7,0.25\n"), ids)
 
 
 @pytest.mark.skipif(not all(p.is_file() for p in RAW_INPUTS),
