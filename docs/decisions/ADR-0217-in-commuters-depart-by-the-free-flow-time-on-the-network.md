@@ -3,7 +3,7 @@
 - **Status:** active (branch `feature/i709-incommuter-network-time`, default ON). Replaces the rule of thumb of the in-commuter home departure in `braunschweig.synthesis.incommuters.home_departure_s` for the agents who drive.
 - **Numbering:** ADR-0217 is the id assigned for this task by the shift-days plan of issue #709.
 - **Issue:** #709 (shift days; this is the in-commuter departure part). The outside part (decision 1b) is the owner's decision of 2026-12-03.
-- **Numbers:** none. No probe or smoke number is stated here; the tolerance values below are parameters set before any comparison.
+- **Numbers:** only the cited source value of decision 11 (with its URL) and the assumed peak windows, labelled as an assumption. No probe or smoke number is stated here; the tolerance values below are parameters set before any comparison.
 
 ## Context
 
@@ -24,6 +24,7 @@ A worker in-commuter (`braunschweig.synthesis.incommuters`) enters the simulated
 8. **Parameters.** The factor, the snap distance and the two limits are the `braunschweig.incommuters.gate_time_*` keys of `configs/base_bs.yml`, which holds their values; all are parameters fixed before any comparison, not calibrated. The factor is an ASSUMPTION of free flow without congestion; the departure curves of the shift-days plan will measure the travel-time part.
 9. **Public transport unchanged.** Pt in-commuters keep the station-access rule; their days are checked against the timetable as before (ADR-0153, ADR-0172).
 10. **Out of scope.** Driving student in-commuters (`braunschweig.synthesis.student_incommuters`) still depart by the rule of thumb.
+11. **Time-of-day surcharge** (owner's decision of 2026-12-03). Every network part (inside and outside) is multiplied, on top of the factor of decision 1c, by the factor of the hour of the work arrival being timed (`braunschweig.incommuters.gate_time_hourly_factors`, 24 values, hour = arrival seconds // 3600 mod 24, at every call site of decision 2); rule-of-thumb parts are untouched. Source of the factor: INRIX, "Germany Traffic Scorecard" press release (https://inrix.com/press-releases/germany-scorecard-traffic-congestion-cities/; the page carries no publication date, its text announces a webinar for 10 November 2010, so it is most likely from 2010; the data year is not stated). It gives one value, a Travel Time Tax of 19.7 percent for Germany: the average extra travel time relative to free-flow travel for journeys during peak weekday driving hours on major roads of the 35 largest metropolitan areas; it gives no hourly profile and does not say which hours are peak. The peak factor is therefore 1.197. **ASSUMPTION** (the lead's, approved by the owner; not part of the source): the peak windows are work arrivals in [07:00, 09:00) and [16:00, 18:00); every other hour has factor 1.0. The table's owner is `configs/base_bs.yml`; the report lists the table used and the driving agents per factor value, and the kept pairs carry the applied `hourly_factor`. The run-based replacement (hourly congested link times from a finished run) is TUBS-IVS/eqasim-bs#710.
 
 ## Rejected options
 
@@ -38,6 +39,7 @@ A worker in-commuter (`braunschweig.synthesis.incommuters`) enters the simulated
 - The stage now always requests `matsim.scenario.supply.processed` with the network model, also with the pt connection check off, and `data.spatial.municipalities` while the gate link selection is on.
 - The network file is parsed once; the gate selection runs on the same parse (`network_times.selection_links`).
 - `both_ends` gates carry a known direction error on their own link; their number is in the report.
+- The time-of-day surcharge (decision 11) is a coarse stand-in for congestion: one national, metropolitan value, probably from 2010, not specific to the roads into this region or to the hour; the peak windows are an assumption; and it is applied to free-flow times of a network whose motorway speeds are capped (decision 3), so it partly overlaps with the cap. Agents arriving in the peak windows leave earlier than under free flow. #710 replaces it with run-based congested times.
 - Evidence: none yet. The check of decision 7 runs after the preparation of the next full run; its result belongs in that run's manifest, not here.
 
 ## Evidence

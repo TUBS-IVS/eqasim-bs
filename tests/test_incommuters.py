@@ -1695,6 +1695,52 @@ def test_the_factor_scales_the_network_time(tmp_path):
         _gt_frames({">=10": {"car": 1.0}}, gate_time_lookup=lookup, gate_time_factor=0.0)
 
 
+def test_the_hourly_factor_surcharges_the_network_time_by_the_hour_of_the_work_arrival():
+    from braunschweig.synthesis.incommuters import DEFAULT_GATE_TIME_HOURLY_FACTORS, home_departure_s  # noqa: PLC0415
+    arrive = np.array([8.5 * 3600.0, 10.0 * 3600.0, 8.5 * 3600.0])
+    args = (arrive, np.array([30.0] * 3), np.array([0.0] * 3), 30.0, 1.3)
+    departure = home_departure_s(*args, inside_time_s=np.array([1200.0, 1200.0, np.nan]),
+                                 hourly_factors=DEFAULT_GATE_TIME_HOURLY_FACTORS)
+    assert departure[0] == arrive[0] - 1.197 * 1200.0                    # peak window (ASSUMPTION): surcharged
+    assert departure[1] == arrive[1] - 1200.0                            # off-peak: free flow
+    assert departure[2] == home_departure_s(*args)[2]                    # no network time: the rule, bit for bit
+    # an arrival after midnight of the simulated day (24:30) takes hour 0
+    after_midnight = home_departure_s(np.array([24.5 * 3600.0]), np.array([30.0]), np.array([0.0]), 30.0, 1.3,
+                                      inside_time_s=np.array([1200.0]), hourly_factors=[1.5] + [1.0] * 23)
+    assert after_midnight.tolist() == [24.5 * 3600.0 - 1.5 * 1200.0]
+
+
+@pytest.mark.parametrize("bad", [[1.0] * 23, [1.0] * 25, [1.0] * 23 + [0.0], [1.0] * 23 + [-1.0],
+                                 [1.0] * 23 + [float("nan")]])
+def test_hourly_factors_need_24_positive_entries(bad):
+    from braunschweig.synthesis.incommuters import validate_gate_time_hourly_factors  # noqa: PLC0415
+    with pytest.raises(ValueError, match="gate_time_hourly_factors"):
+        validate_gate_time_hourly_factors(bad)
+
+
+def test_the_hourly_surcharge_acts_on_drivers_only_and_ones_reproduce_free_flow(tmp_path):
+    from braunschweig.synthesis.incommuters import DEFAULT_GATE_TIME_HOURLY_FACTORS  # noqa: PLC0415
+    lookup = _gt_lookup(tmp_path)
+    surcharged = _gt_frames({">=10": {"car": 1.0}}, gate_time_lookup=lookup,
+                            gate_time_hourly_factors=DEFAULT_GATE_TIME_HOURLY_FACTORS)
+    # the donor arrives at work at 08:00: peak window
+    assert (_first_trips(surcharged)["departure_time"] == _GT_WORK_ARRIVAL_S - 1.197 * _GT_NETWORK_TIME_S).all()
+    assert (surcharged["gate_times"]["hourly_factor"] == 1.197).all()
+    assert surcharged["gate_time"]["hourly_factors"] == list(DEFAULT_GATE_TIME_HOURLY_FACTORS)
+    assert surcharged["gate_time"]["n_driving_by_hourly_factor"] == {"1.197": len(surcharged["persons"])}
+    ones = _gt_frames({">=10": {"car": 1.0}}, gate_time_lookup=lookup, gate_time_hourly_factors=[1.0] * 24)
+    free_flow = _gt_frames({">=10": {"car": 1.0}}, gate_time_lookup=lookup)
+    pd.testing.assert_series_equal(_first_trips(ones)["departure_time"], _first_trips(free_flow)["departure_time"],
+                                   check_exact=True)
+    # a pt in-commuter keeps the rule, surcharge or not
+    pt_with = _gt_frames({">=10": {"pt": 1.0}}, gate_time_lookup=lookup,
+                         gate_time_hourly_factors=DEFAULT_GATE_TIME_HOURLY_FACTORS)
+    pt_without = _gt_frames({">=10": {"pt": 1.0}})
+    pd.testing.assert_series_equal(_first_trips(pt_with)["departure_time"], _first_trips(pt_without)["departure_time"],
+                                   check_exact=True)
+    assert pt_with["gate_times"]["hourly_factor"].isna().all()
+
+
 def test_an_agent_who_ends_on_public_transport_keeps_the_rule(tmp_path):
     with_lookup = _gt_frames({">=10": {"pt": 1.0}}, gate_time_lookup=_gt_lookup(tmp_path))
     without = _gt_frames({">=10": {"pt": 1.0}})
@@ -1892,8 +1938,10 @@ def test_execute_times_the_driving_in_commuters_on_the_network_and_writes_report
     frames = _execute_with_the_network(monkeypatch, tmp_path)
     n = len(frames["persons"])
     assert n > 0
-    assert (_first_trips(frames)["departure_time"] == _GT_WORK_ARRIVAL_S - _GT_NETWORK_TIME_S).all()
+    # the stage's default hourly surcharge: the donor arrives at 08:00, inside the peak window (ASSUMPTION)
+    assert (_first_trips(frames)["departure_time"] == _GT_WORK_ARRIVAL_S - 1.197 * _GT_NETWORK_TIME_S).all()
     report = json.loads((tmp_path / "out" / "incommuters_report.json").read_text(encoding="utf-8"))["gate_time"]
+    assert report["n_driving_by_hourly_factor"] == {"1.197": n} and len(report["hourly_factors"]) == 24
     assert (report["model"], report["network_file"], len(report["network_sha256"])) == (
         "network_free_flow", "network.xml", 64)
     assert (report["n_driving"], report["n_network"], report["n_rule_of_thumb"]) == (n, n, 0)

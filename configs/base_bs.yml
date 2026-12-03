@@ -1078,6 +1078,11 @@ config:
   # in-commuters on the rule of thumb above the limit (per part) fails the stage. Parameters, not calibrated.
   braunschweig.incommuters.gate_time_model: network_free_flow
   braunschweig.incommuters.gate_time_factor: 1.0
+  # Time-of-day surcharge on the network time, one factor per hour of the work arrival (0-23), on top of the factor:
+  # INRIX Germany Traffic Scorecard peak Travel Time Tax in the peak windows, which are an ASSUMPTION (source, windows
+  # and weaknesses: ADR-0217). 24 ones switch it off.
+  braunschweig.incommuters.gate_time_hourly_factors: [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.197, 1.197, 1.0, 1.0, 1.0,
+                                                     1.0, 1.0, 1.0, 1.0, 1.197, 1.197, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
   braunschweig.incommuters.gate_time_max_snap_distance_m: 500.0
   braunschweig.incommuters.gate_time_max_fallback_share: 0.05
   # Largest share of gates (by gates) whose inward entry link the gate link selection (ADR-0167) does not resolve;
