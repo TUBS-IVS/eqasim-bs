@@ -230,6 +230,10 @@ def header_lines(table: pd.DataFrame, wolfsburg_rule: str, inputs: dict) -> list
         "rounded to 4 decimals; work_share[k] = employed_work + nonemployed_work of district k in "
         "target2026_work_by_employment_by_kreis.csv (region row Gesamt there, 03ZGB in SrV: one "
         "spelling, Gesamt, at the join).",
+        "APPLIED: this file is the file-level target. With employment_level_source zensus the "
+        "PopulationSim batch assembly multiplies early, late and evening of each Kreis part by the "
+        "change of the work persons of work_by_employment under the Zensus employment level, other "
+        "takes the rest (employment_level.follow_work_level_with_work_time_classes, ADR-0219).",
         "Conditional shares among the persons with a work trip of the home district, SrV 2023, "
         "school-corrected weight (srv2023_work_time_class_by_home_kreis.csv). early and late: "
         "shrunk towards the region, (n x raw + strength x region) / (n + strength) with n = "

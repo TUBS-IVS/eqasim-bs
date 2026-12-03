@@ -57,6 +57,10 @@ limitations: |
   summing to 1. Universe: persons 14+ (the work_by_employment universe), so the shares are shares
   of the 14+ population, not of the persons with a work trip.
 
+  The file is the file-level target. With employment_level_source zensus the PopulationSim batch
+  assembly applies it to the reconciled work level: early, late and evening of each Kreis part follow
+  the change of the work persons of work_by_employment, other takes the rest (ADR-0219 decision 5).
+
   The construction rule (work share x conditional class share; early and late shrunk towards the
   region with a method-of-moments strength; evening regional; the three Wolfsburg rules), the
   strengths, the raw and shrunk shares per district and the three Wolfsburg variants with their
