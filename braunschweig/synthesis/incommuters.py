@@ -740,7 +740,18 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
     agents = expand_to_agents(inbound, sampling_rate)
     n = len(agents)
     if n == 0:
-        return _empty_frames(zgb_work.crs, bound_s=time_bound_s)
+        frames = _empty_frames(zgb_work.crs, bound_s=time_bound_s)
+        if gate_time_lookup is not None:
+            # The network model is on: the header-only pairs file and zero counts (no rate), so the check against
+            # the final network finds its input also for a sample without in-commuters (ADR-0217, decision 7).
+            empty = pd.DataFrame({column: pd.Series(dtype=object) for column in GATE_TIMES_COLUMNS})
+            no_agent = np.zeros(0, dtype=bool)
+            frames["gate_time"] = _gate_time_counts(
+                empty, np.zeros(0, dtype=object), no_agent, no_agent, np.zeros(0), gate_time_factor=gate_time_factor,
+                gate_time_hourly_factors=gate_time_hourly_factors,
+                gate_time_max_fallback_share=gate_time_max_fallback_share)
+            frames["gate_times"] = empty
+        return frames
 
     ids = make_incommuter_ids(n, n_residents, n_resident_households)
     person_ids = ids["person_id"].to_numpy()
@@ -1434,57 +1445,70 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
             "work_gap_m": np.where(gate_time_details["reason"].to_numpy(dtype=object) == _network_times.OK,
                                    gate_time_details["gap_m"].to_numpy(dtype=float), np.nan),
         }, columns=GATE_TIMES_COLUMNS)
-        # The hourly factor applied: only for a driving agent whose departure was network-timed (a network time in at
-        # least one part; its departure is its own route before the work arrival, imputed or not).
-        surcharged = ((mode_arr == "car")
-                      & ((gate_times["reason"] == _network_times.OK).to_numpy()
-                         | (gate_times["outside_reason"] == _network_times.OK).to_numpy()))
-        gate_times["hourly_factor"] = np.where(surcharged, timed_hourly_factor, np.nan)
-        counts = check_gate_time_fallback(mode_arr, gate_times["reason"], gate_time_max_fallback_share)
-        # Of the network-timed drivers, those whose donor had no work arrival: their arrival is imputed (4a), their
-        # departure is their own route before it (4a'), not a pooled duration.
-        counts["n_network_imputed_arrival"] = int((surcharged & imputed_arrival).sum())
-        # The link -> workplace gaps timed under the rule, among the driving agents whose inside part used the network.
-        work_gaps_m = gate_times.loc[(mode_arr == "car") & gate_times["work_gap_m"].notna().to_numpy(), "work_gap_m"]
-        counts.update(n_work_gap=int(len(work_gaps_m)),
-                      median_work_gap_m=float(work_gaps_m.median()) if len(work_gaps_m) else None,
-                      max_work_gap_m=float(work_gaps_m.max()) if len(work_gaps_m) else None)
-        if len(work_gaps_m):
-            logger.info("[incommuters] inside time: %d driving in-commuters' workplaces reach their car link over a "
-                        "gap timed at the region speed (median %.0f m, max %.0f m)", len(work_gaps_m),
-                        work_gaps_m.median(), work_gaps_m.max())
-        # The outside part (real home -> gate) among the driving real-origin agents: same limit, separate count.
-        counts["outside"] = check_gate_time_fallback(
-            mode_arr, gate_times["outside_reason"], gate_time_max_fallback_share, among=real_home,
-            part="outside time (real home -> gate)")
-        # The home -> link gaps timed under the rule, among the driving agents whose home part used the network.
-        gaps_m = gate_times.loc[(mode_arr == "car") & gate_times["home_gap_m"].notna().to_numpy(), "home_gap_m"]
-        counts["outside"].update(n_home_gap=int(len(gaps_m)),
-                                 median_home_gap_m=float(gaps_m.median()) if len(gaps_m) else None,
-                                 max_home_gap_m=float(gaps_m.max()) if len(gaps_m) else None)
-        if len(gaps_m):
-            logger.info("[incommuters] outside time: %d driving real-origin homes reach their car link over a gap "
-                        "timed at the ring speed (median %.0f m, max %.0f m)", len(gaps_m), gaps_m.median(),
-                        gaps_m.max())
-        counts.update(
-            factor=float(gate_time_factor),
-            hourly_factors=list(gate_time_hourly_factors or [1.0] * 24),
-            n_driving_by_hourly_factor={f"{value:g}": int(count) for value, count in
-                                        gate_times["hourly_factor"].dropna().value_counts().sort_index().items()},
-            n_agents_by_start_rule={k: int(v) for k, v in gate_times["start_rule"].value_counts().sort_index().items()},
-            n_gates_by_start_rule={k: int(v) for k, v in gate_times.drop_duplicates("gate_id")["start_rule"]
-                                   .value_counts().sort_index().items()})
-        n_both_agents = counts["n_agents_by_start_rule"].get(_network_times.BOTH_ENDS, 0)
-        n_both_gates = counts["n_gates_by_start_rule"].get(_network_times.BOTH_ENDS, 0)
-        n_used_gates = sum(counts["n_gates_by_start_rule"].values())
-        (logger.warning if n_both_agents else logger.info)(
-            "[incommuters] gate time start rules: entry link end %d of %d used gates, both ends of the gate's own link "
-            "(no known inbound direction, the nearer node counts) %d gates (%.1f %%) and %d of %d agents (%.1f %%)",
-            n_used_gates - n_both_gates, n_used_gates, n_both_gates, 100.0 * n_both_gates / max(n_used_gates, 1),
-            n_both_agents, n, 100.0 * n_both_agents / max(n, 1))
+        counts = _gate_time_counts(gate_times, mode_arr, real_home, imputed_arrival, timed_hourly_factor,
+                                   gate_time_factor=gate_time_factor,
+                                   gate_time_hourly_factors=gate_time_hourly_factors,
+                                   gate_time_max_fallback_share=gate_time_max_fallback_share)
         frames["gate_times"] = gate_times
         frames["gate_time"] = counts
     return frames
+
+
+def _gate_time_counts(gate_times, mode_arr, real_home, imputed_arrival, timed_hourly_factor, *, gate_time_factor,
+                      gate_time_hourly_factors, gate_time_max_fallback_share) -> dict:
+    """The ``gate_time`` report of the kept pairs (ADR-0217, decision 6): fallback counts of both parts (raising above
+    ``gate_time_max_fallback_share``), gaps, hourly factors and start rules. Sets ``gate_times["hourly_factor"]`` in
+    place. Works on zero rows (a sample without in-commuters: every count 0, no rate)."""
+    n = len(gate_times)
+    # The hourly factor applied: only for a driving agent whose departure was network-timed (a network time in at
+    # least one part; its departure is its own route before the work arrival, imputed or not).
+    surcharged = ((mode_arr == "car")
+                  & ((gate_times["reason"] == _network_times.OK).to_numpy()
+                     | (gate_times["outside_reason"] == _network_times.OK).to_numpy()))
+    gate_times["hourly_factor"] = np.where(surcharged, timed_hourly_factor, np.nan)
+    counts = check_gate_time_fallback(mode_arr, gate_times["reason"], gate_time_max_fallback_share)
+    # Of the network-timed drivers, those whose donor had no work arrival: their arrival is imputed (4a), their
+    # departure is their own route before it (4a'), not a pooled duration.
+    counts["n_network_imputed_arrival"] = int((surcharged & imputed_arrival).sum())
+    # The link -> workplace gaps timed under the rule, among the driving agents whose inside part used the network.
+    work_gaps_m = gate_times.loc[(mode_arr == "car") & gate_times["work_gap_m"].notna().to_numpy(), "work_gap_m"]
+    counts.update(n_work_gap=int(len(work_gaps_m)),
+                  median_work_gap_m=float(work_gaps_m.median()) if len(work_gaps_m) else None,
+                  max_work_gap_m=float(work_gaps_m.max()) if len(work_gaps_m) else None)
+    if len(work_gaps_m):
+        logger.info("[incommuters] inside time: %d driving in-commuters' workplaces reach their car link over a "
+                    "gap timed at the region speed (median %.0f m, max %.0f m)", len(work_gaps_m),
+                    work_gaps_m.median(), work_gaps_m.max())
+    # The outside part (real home -> gate) among the driving real-origin agents: same limit, separate count.
+    counts["outside"] = check_gate_time_fallback(
+        mode_arr, gate_times["outside_reason"], gate_time_max_fallback_share, among=real_home,
+        part="outside time (real home -> gate)")
+    # The home -> link gaps timed under the rule, among the driving agents whose home part used the network.
+    gaps_m = gate_times.loc[(mode_arr == "car") & gate_times["home_gap_m"].notna().to_numpy(), "home_gap_m"]
+    counts["outside"].update(n_home_gap=int(len(gaps_m)),
+                             median_home_gap_m=float(gaps_m.median()) if len(gaps_m) else None,
+                             max_home_gap_m=float(gaps_m.max()) if len(gaps_m) else None)
+    if len(gaps_m):
+        logger.info("[incommuters] outside time: %d driving real-origin homes reach their car link over a gap "
+                    "timed at the ring speed (median %.0f m, max %.0f m)", len(gaps_m), gaps_m.median(),
+                    gaps_m.max())
+    counts.update(
+        factor=float(gate_time_factor),
+        hourly_factors=list(gate_time_hourly_factors or [1.0] * 24),
+        n_driving_by_hourly_factor={f"{value:g}": int(count) for value, count in
+                                    gate_times["hourly_factor"].dropna().value_counts().sort_index().items()},
+        n_agents_by_start_rule={k: int(v) for k, v in gate_times["start_rule"].value_counts().sort_index().items()},
+        n_gates_by_start_rule={k: int(v) for k, v in gate_times.drop_duplicates("gate_id")["start_rule"]
+                               .value_counts().sort_index().items()})
+    n_both_agents = counts["n_agents_by_start_rule"].get(_network_times.BOTH_ENDS, 0)
+    n_both_gates = counts["n_gates_by_start_rule"].get(_network_times.BOTH_ENDS, 0)
+    n_used_gates = sum(counts["n_gates_by_start_rule"].values())
+    (logger.warning if n_both_agents else logger.info)(
+        "[incommuters] gate time start rules: entry link end %d of %d used gates, both ends of the gate's own link "
+        "(no known inbound direction, the nearer node counts) %d gates (%.1f %%) and %d of %d agents (%.1f %%)",
+        n_used_gates - n_both_gates, n_used_gates, n_both_gates, 100.0 * n_both_gates / max(n_used_gates, 1),
+        n_both_agents, n, 100.0 * n_both_agents / max(n, 1))
+    return counts
 
 
 def _sample_workplaces(dest_ars, zgb_work, rng):
@@ -2395,7 +2419,7 @@ def execute(context):
     )
     _write_gate_time_outputs(context, frames, gate_time_source)
     print(f"[braunschweig.synthesis.incommuters] {len(frames['persons'])} in-commuters "
-          f"injected ({(frames['trips']['mode'] == 'pt').sum() // 2} PT, rest car)")
+          f"injected ({(frames['trips'].get('mode', pd.Series(dtype=object)) == 'pt').sum() // 2} PT, rest car)")
     return frames
 
 

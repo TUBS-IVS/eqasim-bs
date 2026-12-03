@@ -2115,6 +2115,21 @@ def test_execute_times_the_driving_in_commuters_on_the_network_and_writes_report
         "gate_0000", "in_a", "entry_end", "gate", "03101", "03101", "a1", "car", 1200.0, "ok")
 
 
+def test_a_sample_without_in_commuters_still_writes_the_gate_time_pairs_and_zero_counts(monkeypatch, tmp_path):
+    # A positive sampling rate that rounds to zero agents: the check script needs the (header-only) pairs file.
+    import json  # noqa: PLC0415
+    from braunschweig.synthesis.incommuters import GATE_TIMES_COLUMNS  # noqa: PLC0415
+    frames = _execute_with_the_network(monkeypatch, tmp_path, sampling_rate=1e-7)
+    assert len(frames["persons"]) == 0 and len(frames["gate_times"]) == 0
+    pairs = pd.read_csv(tmp_path / "out" / "incommuter_gate_times.csv")
+    assert list(pairs.columns) == GATE_TIMES_COLUMNS and len(pairs) == 0
+    report = json.loads((tmp_path / "out" / "incommuters_report.json").read_text(encoding="utf-8"))["gate_time"]
+    assert (report["model"], report["n_driving"], report["n_network"], report["n_rule_of_thumb"]) == (
+        "network_free_flow", 0, 0, 0)
+    assert report["n_network_imputed_arrival"] == 0 and report["outside"]["n_driving"] == 0
+    assert report["n_agents_by_start_rule"] == {} and report["fallback_share"] is None
+
+
 def test_without_pinned_gate_links_every_gate_time_starts_on_both_ends(monkeypatch, tmp_path):
     # The facilities stage pins no gate home to an entry link: no inbound direction is known, no selection runs.
     import json  # noqa: PLC0415
