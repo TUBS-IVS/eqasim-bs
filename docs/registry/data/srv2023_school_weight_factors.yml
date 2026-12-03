@@ -14,9 +14,10 @@ acquisition:
   method: committed
   source: |
     Regenerate with: python scripts/build_srv_school_weight.py --raw <srv2023_raw dir> --census
-    <2000S-2038_ALTGR2_GEOLK4.json> --out-dir <dir> --source-commit <sha>. Reads
+    <2000S-2038_ALTGR2_GEOLK4.json> --out-dir <dir>. Reads
     SrV2023_Personen.csv and SrV2023_Haushalte.csv (local-only raw microdata) and the census JSON
-    of zensus2022_school_degree_by_kreis_age.
+    of zensus2022_school_degree_by_kreis_age. The CSV header names the sha256 of both SrV files and
+    the text sha256 of the builder script and of its module.
   script: scripts/build_srv_school_weight.py
 storage:
   expected_path: eqasim-data/data/braunschweig/srv/srv2023_school_weight_factors.csv
@@ -56,8 +57,6 @@ limitations: |
   share over 20 to 69 does not equal the census share pooled over the bands exactly, because the
   weighted age mix of the SrV persons with a completed degree differs from that of the census.
 notes: |
-  The one corrected SrV person weight of the shift-days feature (issue #709, design section 7.2):
-  every SrV script of that feature reads persons through srv_school_weight.read_srv_persons with this
-  table. The existing SrV-based targets are not switched to it (out of scope of that design). The
-  committed header names commit 6ef89e2f, the branch head when the table was built; the builder code
-  itself is in the commit that adds this record.
+  The one corrected SrV person weight of the shift-days feature (issue #709): every SrV script of that
+  feature reads persons through srv_school_weight.read_srv_persons with this table. The existing
+  SrV-based targets are not switched to it (out of scope of that feature).

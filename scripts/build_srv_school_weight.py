@@ -16,13 +16,16 @@ the printed per-district summary (share ``with`` before and after the correction
 Usage (eqasim env; point --raw at the local SrV raw folder and --census at the local JSON of
 census table 2000S-2038 over ALTGR2 x GEOLK4):
     python scripts/build_srv_school_weight.py --raw <srv2023_raw dir> \
-        --census <2000S-2038_ALTGR2_GEOLK4.json> --out-dir <dir> --source-commit <sha>
+        --census <2000S-2038_ALTGR2_GEOLK4.json> --out-dir <dir>
+
+Provenance: each header names the sha256 of every input file (raw bytes) and of this script and
+the module (text digest with LF line endings, as git stores them), so a table names the exact code
+and data it came from without naming a commit that cannot exist before the table is committed.
 """
 from __future__ import annotations
 
 import argparse
 import datetime as dt
-import hashlib
 import json
 import logging
 import sys
@@ -36,6 +39,10 @@ if str(REPO) not in sys.path:
 
 from braunschweig.calibration import srv_school_weight as S  # noqa: E402
 from braunschweig.calibration.srv_distance_targets import ZGB_KREISE  # noqa: E402
+from braunschweig.synpp_tokens import file_sha256, text_file_sha256  # noqa: E402
+
+SCRIPT_PATH = Path(__file__).resolve()
+MODULE_PATH = Path(S.__file__).resolve()
 
 CENSUS_TABLE = "zensus2022_school_degree_by_kreis_age.csv"
 FACTOR_TABLE = "srv2023_school_weight_factors.csv"
@@ -70,31 +77,34 @@ def main(argv=None) -> int:
     parser.add_argument("--census", type=Path, required=True,
                         help="JSON of census table 2000S-2038 over ALTGR2 x GEOLK4")
     parser.add_argument("--out-dir", type=Path, required=True)
-    parser.add_argument("--source-commit", required=True, help="git commit of the code that builds the tables")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
 
     if not args.census.is_file():
         raise FileNotFoundError("census file %s is missing; fetch table 2000S-2038 first" % args.census)
-    census_bytes = args.census.read_bytes()
     # The census database delivers UTF-8; some category codes carry a section sign, so decode explicitly.
-    document = json.loads(census_bytes.decode("utf-8"))
+    with open(args.census, encoding="utf-8") as handle:
+        document = json.load(handle)
     census = S.census_school_shares(document, ZGB_KREISE)
     persons = S.read_srv_persons(args.raw)
     factors = S.rake_school_weight(persons, census)
     corrected = S.apply_school_weight(persons, factors)
-    built = dt.date.today().isoformat()
+    built_line = ("Built %s by scripts/build_srv_school_weight.py (text sha256 %s) with "
+                  "braunschweig/calibration/srv_school_weight.py (text sha256 %s)"
+                  % (dt.date.today().isoformat(), text_file_sha256(SCRIPT_PATH), text_file_sha256(MODULE_PATH)))
+    srv_digests = ", ".join("%s sha256 %s" % (name, file_sha256(args.raw / name))
+                            for name in (S.PERSONS_FILE, S.HOUSEHOLDS_FILE))
     args.out_dir.mkdir(parents=True, exist_ok=True)
 
     census_header = [
         "Zensus 2022 table 2000S-2038 (Personen ab 15 Jahren: Alter - Hoechster Schulabschluss), file "
         "%s (sha256 %s), census database of the Statistische Aemter des Bundes und der Laender, "
-        "dl-de/by-2-0" % (args.census.name, hashlib.sha256(census_bytes).hexdigest()),
+        "dl-de/by-2-0" % (args.census.name, file_sha256(args.census)),
         "n_with = BILSA4 ABSCH-FHRABI (Fachhochschul- or Hochschulreife); n_completed = BILSA3 ABSCH-ALLG "
         "(completed general school degree: Haupt-/Volksschule, Realschule, POS, Fachhochschul- or "
         "Hochschulreife); pupils and persons without a degree are in neither count",
         "A share over several age bands is sum(n_with) / sum(n_completed), never a mean of shares",
-        "Built %s by scripts/build_srv_school_weight.py at commit %s" % (built, args.source_commit),
+        built_line,
     ]
     _write(args.out_dir / CENSUS_TABLE, census_header, census)
 
@@ -103,7 +113,7 @@ def main(argv=None) -> int:
         "Raking factors of the SrV 2023 person weight GEWICHT_P_ZENSUS for the school degree; corrected "
         "weight = GEWICHT_P_ZENSUS x factor (braunschweig.calibration.srv_school_weight)",
         "Sources: SrV 2023 Braunschweig + RGB scientific-use files SrV2023_Personen.csv and "
-        "SrV2023_Haushalte.csv (local only); census shares from %s" % CENSUS_TABLE,
+        "SrV2023_Haushalte.csv (local only; %s); census shares from %s" % (srv_digests, CENSUS_TABLE),
         "Per district and age band 20-69: weighted totals by sex kept, weighted share with among with + "
         "without set to the census share; class other (V_SCHULAB 4, -9, -10) and ages outside 20-69 keep "
         "factor 1 and have no row",
@@ -112,7 +122,7 @@ def main(argv=None) -> int:
         "class other, %d with a missing or zero weight"
         % (persons.attrs["n_persons_total"], persons.attrs["n_negative_weight"], attrs["n_eligible"],
            attrs["n_outside_bands"], attrs["n_other_class"], attrs["n_missing_or_zero_weight"]),
-        "Built %s by scripts/build_srv_school_weight.py at commit %s" % (built, args.source_commit),
+        built_line,
     ]
     _write(args.out_dir / FACTOR_TABLE, factor_header, factors)
 

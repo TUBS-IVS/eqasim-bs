@@ -1,7 +1,7 @@
 # Zensus 2022 table 2000S-2038 (Personen ab 15 Jahren: Alter - Hoechster Schulabschluss), file 2000S-2038_ALTGR2_GEOLK4.json (sha256 04b221c1d93f93ffb5f28d11a94f0a78a012cf5faf7f7cb06d4131f5198c7c3a), census database of the Statistische Aemter des Bundes und der Laender, dl-de/by-2-0
 # n_with = BILSA4 ABSCH-FHRABI (Fachhochschul- or Hochschulreife); n_completed = BILSA3 ABSCH-ALLG (completed general school degree: Haupt-/Volksschule, Realschule, POS, Fachhochschul- or Hochschulreife); pupils and persons without a degree are in neither count
 # A share over several age bands is sum(n_with) / sum(n_completed), never a mean of shares
-# Built 2026-12-03 by scripts/build_srv_school_weight.py at commit 6ef89e2fc27ee249d1a1911f5f954c4fe8bf5df0
+# Built 2026-12-03 by scripts/build_srv_school_weight.py (text sha256 03c59c6df67eab3989f2bc2db64186d4908ce0a41d49dfb79679057ed7974401) with braunschweig/calibration/srv_school_weight.py (text sha256 fcd54f51d4654b7e59c9ae5d0dd9738c508d39843dee212d7f87063d7dd8d77b)
 kreis,age_band,n_with,n_completed,share_with
 03101,20_29,24850.0,34110.0,0.7285253591322193
 03101,30_39,22980.0,33210.0,0.6919602529358627

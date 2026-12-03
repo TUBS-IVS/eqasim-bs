@@ -79,11 +79,37 @@ def test_an_eligible_person_whose_cell_has_no_factor_row_raises():
         S.school_weight_factor(stranger, factors)
 
 
-def test_the_factor_is_one_outside_the_bands_and_for_class_other():
-    persons = pd.DataFrame({"kreis": ["03101", "03101", "03101"], "age": [70, 35, float("nan")],
-                            "sex": ["f", "m", "f"], "school_class": ["with", "other", "without"]})
+def _mixed():
+    """Two eligible persons and three that keep factor 1 (age 70, class other, missing age)."""
+    return pd.DataFrame({"kreis": ["03101"] * 5, "age": [35, 35, 70, 35, float("nan")],
+                         "sex": ["f", "m", "f", "m", "f"],
+                         "school_class": ["with", "without", "with", "other", "without"]})
+
+
+def test_the_factor_is_one_outside_the_bands_and_for_class_other_and_the_rate_is_logged(caplog):
     factors = S.rake_school_weight(_persons(), _census(0.4))
-    assert S.school_weight_factor(persons, factors).tolist() == [1.0, 1.0, 1.0]
+    with caplog.at_level("INFO", logger=S.__name__):
+        factor = S.school_weight_factor(_mixed(), factors, min_eligible_share=0.0)
+    assert factor.iloc[2:].tolist() == [1.0, 1.0, 1.0]
+    assert factor.iloc[0] != 1.0 and factor.iloc[1] != 1.0
+    assert "2/5 (40.0%)" in caplog.text
+
+
+def test_the_factor_lookup_raises_below_the_eligible_floor_and_without_eligible_persons():
+    factors = S.rake_school_weight(_persons(), _census(0.4))
+    with pytest.raises(ValueError, match="2/5"):
+        S.school_weight_factor(_mixed(), factors, min_eligible_share=0.5)
+    with pytest.raises(ValueError, match="none of the 3 persons is eligible"):
+        S.school_weight_factor(_mixed().iloc[2:], factors, min_eligible_share=0.0)
+
+
+def test_raking_raises_without_any_cell_and_on_a_negative_weight():
+    with pytest.raises(ValueError, match="no cell to rake"):
+        S.rake_school_weight(_persons().assign(age=75), _census(0.4))
+    persons = _persons()
+    persons.loc[0, "weight"] = -1.0
+    with pytest.raises(ValueError, match="1 of 10 persons have a negative weight"):
+        S.rake_school_weight(persons, _census(0.4))
 
 
 # ----------------------------------------------------------------------------- SrV school class
@@ -151,7 +177,7 @@ def test_an_unpublished_census_cell_raises_and_names_it():
         if category == "ABSCH-ALLG" and age == "ALT030B039":
             return 0, "/"
         return _published(_PARTS3)(category, age, kreis)
-    with pytest.raises(ValueError, match="03101.*ALT030B039|ALT030B039.*03101"):
+    with pytest.raises(ValueError, match=r"ALT030B039.*03101.*age band 30_39"):
         S.census_school_shares(_document(_published(_PARTS4), bilsa3), ["03101"])
 
 

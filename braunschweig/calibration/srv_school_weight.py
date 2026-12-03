@@ -6,8 +6,8 @@ qualification are over-represented among the respondents. This module rakes the 
 district (Kreis) and ten-year age band from 20 to 69, so that the weighted share of persons with a
 university entrance qualification among the persons with a completed school degree equals the
 census 2022 share on the same base, while the weighted totals by sex of the original weight stay
-as they are. The method and its two assumptions are recorded in the design of the shift-days
-feature (section 7.2) and in the data record ``docs/registry/data/srv2023_school_weight_factors.yml``.
+as they are. The method and its two assumptions are recorded in the data record
+``docs/registry/data/srv2023_school_weight_factors.yml``.
 
 School class of SrV, from ``V_SCHULAB`` "Hoechster Schulabschluss" of the SrV 2023 codebook
 ``SrV2023_Datenkodierung_SciUse.xlsx`` (table P), each code with its codebook label:
@@ -75,6 +75,12 @@ V_SCHULAB_CLASSES = {
 # whose weighted total is kept like the other two.
 V_GESCHLECHT_SEX = {1: "m", 2: "f", 3: "d", 4: "d"}
 
+# Smallest share of eligible persons (aged 20 to 69 with class with or without) that
+# school_weight_factor accepts before it raises: below it most persons would quietly keep factor 1,
+# which points to a broken age or school-class column rather than to the survey. The full SrV 2023
+# delivery has about 63 % eligible persons, so 0.5 leaves a clear margin.
+DEFAULT_MIN_ELIGIBLE_SHARE = 0.5
+
 CENSUS_PUBLISHED = "e"
 CENSUS_WITH = ("BILSA4", "ABSCH-FHRABI")
 CENSUS_COMPLETED = ("BILSA3", "ABSCH-ALLG")
@@ -134,15 +140,16 @@ def _dataset_with(document: dict, variable: str) -> dict:
     return found[0]
 
 
-def _census_cell(dataset: dict, wanted: dict) -> float:
-    """Published count of one cell; raises and names the cell when it is absent or withheld."""
+def _census_cell(dataset: dict, wanted: dict, band: str) -> float:
+    """Published count of one cell; raises naming the cell and its age band when absent or withheld."""
     position = 0
     for name, size in zip(dataset["id"], dataset["size"]):
         index = dataset["dimension"][name]["category"]["index"]
         if name in wanted:
             if wanted[name] not in index:
-                raise ValueError("census table 2000S-2038: cell %s is absent (category %r of %s); the "
-                                 "table layout or the district list changed" % (wanted, wanted[name], name))
+                raise ValueError("census table 2000S-2038: cell %s (age band %s) is absent (category %r of "
+                                 "%s); the table layout or the district list changed"
+                                 % (wanted, band, wanted[name], name))
             step = index[wanted[name]]
         else:
             if size != 1:
@@ -152,8 +159,8 @@ def _census_cell(dataset: dict, wanted: dict) -> float:
         position = position * size + step
     value, flag = dataset["value"][position], dataset["status"][position]
     if flag != CENSUS_PUBLISHED or not isinstance(value, (int, float)) or value < 0:
-        raise ValueError("census table 2000S-2038: cell %s is %r with status flag %r, not a published count"
-                         % (wanted, value, flag))
+        raise ValueError("census table 2000S-2038: cell %s (age band %s) is %r with status flag %r, not a "
+                         "published count" % (wanted, band, value, flag))
     return float(value)
 
 
@@ -171,14 +178,15 @@ def census_school_shares(document: dict, kreise: Sequence[str]) -> pd.DataFrame:
     rows = []
     for kreis in kreise:
         for low, high in AGE_BANDS:
-            age_code = "ALT%03dB%03d" % (low, high)
-            n_with = _census_cell(with_ds, {CENSUS_WITH[0]: CENSUS_WITH[1], "ALTGR2": age_code, "GEOLK4": kreis})
+            age_code, band = "ALT%03dB%03d" % (low, high), _band_label(low, high)
+            n_with = _census_cell(with_ds, {CENSUS_WITH[0]: CENSUS_WITH[1], "ALTGR2": age_code, "GEOLK4": kreis},
+                                  band)
             n_completed = _census_cell(completed_ds, {CENSUS_COMPLETED[0]: CENSUS_COMPLETED[1],
-                                                      "ALTGR2": age_code, "GEOLK4": kreis})
+                                                      "ALTGR2": age_code, "GEOLK4": kreis}, band)
             if n_completed <= 0 or n_with > n_completed:
-                raise ValueError("census table 2000S-2038: district %s, ages %s: n_with=%s and n_completed=%s "
-                                 "give no share" % (kreis, age_code, n_with, n_completed))
-            rows.append({"kreis": kreis, "age_band": _band_label(low, high), "n_with": n_with,
+                raise ValueError("census table 2000S-2038: district %s, age band %s (%s): n_with=%s and "
+                                 "n_completed=%s give no share" % (kreis, band, age_code, n_with, n_completed))
+            rows.append({"kreis": kreis, "age_band": band, "n_with": n_with,
                          "n_completed": n_completed, "share_with": n_with / n_completed})
     shares = pd.DataFrame(rows, columns=CENSUS_COLUMNS)
     logger.info("%s census shares: %d districts x %d age bands, share_with %.4f to %.4f", _LOG_TAG,
@@ -243,11 +251,17 @@ def rake_school_weight(persons: pd.DataFrame, census: pd.DataFrame, *, max_iter:
 
     Returns :data:`FACTOR_COLUMNS`. Raises ``ValueError`` naming the cell when a cell has persons of
     only one school class, when its census row is missing, or when the fit leaves a margin
-    difference above ``tol`` (relative to the cell total). ``.attrs`` holds ``n_persons``,
-    ``n_eligible``, ``n_other_class``, ``n_outside_bands`` and ``n_missing_or_zero_weight``.
+    difference above ``tol`` (relative to the cell total). Also raises on a negative weight
+    (:func:`read_srv_persons` drops those; any other caller must too) and when no cell is raked at
+    all. ``.attrs`` holds ``n_persons``, ``n_eligible``, ``n_other_class``, ``n_outside_bands`` and
+    ``n_missing_or_zero_weight``.
     """
     bands, eligible = _eligible(persons)
     weight = pd.to_numeric(persons["weight"], errors="coerce")
+    n_negative = int((weight < 0).sum())
+    if n_negative:
+        raise ValueError("school-weight raking: %d of %d persons have a negative weight; drop them first "
+                         "(read_srv_persons does)" % (n_negative, len(persons)))
     n_missing_or_zero = int((weight.isna() | (weight == 0)).sum())
     frame = persons.loc[eligible, ["kreis", "sex", "school_class"]].assign(
         age_band=bands[eligible], weight=weight[eligible].fillna(0.0))
@@ -274,8 +288,10 @@ def rake_school_weight(persons: pd.DataFrame, census: pd.DataFrame, *, max_iter:
         factor = factor.merge(counts, on=["sex", "school_class"], how="inner")
         pieces.append(factor.assign(kreis=cell[0], age_band=cell[1]))
 
-    factors = (pd.concat(pieces, ignore_index=True) if pieces
-               else pd.DataFrame(columns=FACTOR_COLUMNS))[FACTOR_COLUMNS]
+    if not pieces:
+        raise ValueError("school-weight raking: no cell to rake; none of the %d persons is aged %d to %d with "
+                         "school class with or without" % (len(persons), AGE_BANDS[0][0], AGE_BANDS[-1][1]))
+    factors = pd.concat(pieces, ignore_index=True)[FACTOR_COLUMNS]
     factors["n_persons"] = factors["n_persons"].astype(int)
     n_persons = len(persons)
     n_eligible = int(eligible.sum())
@@ -285,19 +301,40 @@ def rake_school_weight(persons: pd.DataFrame, census: pd.DataFrame, *, max_iter:
                          n_outside_bands=n_outside, n_missing_or_zero_weight=n_missing_or_zero)
     logger.info("%s raked %d cells: %d/%d persons (%.1f%%) eligible; factor 1 for %d outside the age bands "
                 "(incl. missing age) and %d of class other; %d with a missing or zero weight",
-                _LOG_TAG, factors.groupby(_CELL).ngroups if len(factors) else 0, n_eligible, n_persons,
+                _LOG_TAG, factors.groupby(_CELL).ngroups, n_eligible, n_persons,
                 100.0 * n_eligible / n_persons if n_persons else float("nan"), n_outside, n_other,
                 n_missing_or_zero)
     return factors
 
 
-def school_weight_factor(persons: pd.DataFrame, factors: pd.DataFrame) -> pd.Series:
+def school_weight_factor(persons: pd.DataFrame, factors: pd.DataFrame, *,
+                         min_eligible_share: float = DEFAULT_MIN_ELIGIBLE_SHARE) -> pd.Series:
     """Dimensionless school-degree factor of each person (index of ``persons``).
 
-    The factor of the person's cell; 1.0 outside the age bands or for class ``other``. An eligible
-    person whose cell has no row in ``factors`` raises and names the cell.
+    The factor of the person's cell; 1.0 outside the age bands or for class ``other``. The eligible
+    persons and the factor-1 persons by reason are logged as a rate. Raises ``ValueError`` when an
+    eligible person's cell has no row in ``factors`` (naming the cell), when no person is eligible,
+    or when the eligible share of ``persons`` is below ``min_eligible_share`` (fraction in [0, 1],
+    default :data:`DEFAULT_MIN_ELIGIBLE_SHARE`), which points to a broken age or class column.
     """
     bands, eligible = _eligible(persons)
+    n_persons, n_eligible = len(persons), int(eligible.sum())
+    n_outside = int(bands.isna().sum())
+    n_missing_age = int(pd.to_numeric(persons["age"], errors="coerce").isna().sum())
+    n_other = int((bands.notna() & ~eligible).sum())
+    share = n_eligible / n_persons if n_persons else 0.0
+    logger.info("%s factor lookup: eligible %d/%d (%.1f%%); factor 1 for %d outside ages %d-%d (%d of them "
+                "without an age) and %d of class other", _LOG_TAG, n_eligible, n_persons, 100.0 * share,
+                n_outside, AGE_BANDS[0][0], AGE_BANDS[-1][1], n_missing_age, n_other)
+    if n_eligible == 0:
+        raise ValueError("school-weight factors: none of the %d persons is eligible (aged %d to %d with school "
+                         "class with or without)" % (n_persons, AGE_BANDS[0][0], AGE_BANDS[-1][1]))
+    if share < min_eligible_share:
+        raise ValueError("school-weight factors: only %d/%d persons (%.1f%%) are eligible, below the floor "
+                         "min_eligible_share=%.2f; %d are outside the age bands (%d without an age) and %d of "
+                         "class other; check the age and school-class columns"
+                         % (n_eligible, n_persons, 100.0 * share, min_eligible_share, n_outside, n_missing_age,
+                            n_other))
     keys = persons[["kreis", "sex", "school_class"]].assign(age_band=bands)[_SUBCELL]
     lookup = factors.set_index(_SUBCELL)["factor"]
     if lookup.index.duplicated().any():
@@ -315,9 +352,11 @@ def school_weight_factor(persons: pd.DataFrame, factors: pd.DataFrame) -> pd.Ser
     return factor
 
 
-def apply_school_weight(persons: pd.DataFrame, factors: pd.DataFrame) -> pd.Series:
+def apply_school_weight(persons: pd.DataFrame, factors: pd.DataFrame, *,
+                        min_eligible_share: float = DEFAULT_MIN_ELIGIBLE_SHARE) -> pd.Series:
     """Corrected weight: the original ``weight`` times :func:`school_weight_factor`."""
-    return pd.to_numeric(persons["weight"], errors="coerce") * school_weight_factor(persons, factors)
+    factor = school_weight_factor(persons, factors, min_eligible_share=min_eligible_share)
+    return pd.to_numeric(persons["weight"], errors="coerce") * factor
 
 
 def read_school_weight_factors(path: Path) -> pd.DataFrame:

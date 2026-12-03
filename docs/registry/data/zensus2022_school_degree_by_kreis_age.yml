@@ -19,8 +19,9 @@ acquisition:
     Pupils and persons without a degree are in neither count.'
   script: scripts/build_srv_school_weight.py
   notes: 'Regenerate with python scripts/build_srv_school_weight.py --raw <srv2023_raw dir> --census
-    <2000S-2038_ALTGR2_GEOLK4.json> --out-dir <dir> --source-commit <sha>; the script also writes
-    srv2023_school_weight_factors.csv. The coarse ABSCH-ALLG cell is read instead of the sum of the
+    <2000S-2038_ALTGR2_GEOLK4.json> --out-dir <dir>; the script also writes
+    srv2023_school_weight_factors.csv. The CSV header names the sha256 of the census JSON and the
+    text sha256 of the builder script and of its module. The coarse ABSCH-ALLG cell is read instead of the sum of the
     four detailed degrees because the publisher withholds the POS cell (status "/") in the younger
     bands; the reasoning and the cell arithmetic are in the docstring of
     braunschweig/calibration/srv_school_weight.py. A withheld cell that is needed raises.'
@@ -50,6 +51,6 @@ limitations: |
   several age bands must be computed from the summed counts, never as a mean of the band shares
   (srv_school_weight.pooled_share_with).
 notes: |
-  Census side of the school-degree correction of the SrV person weight (issue #709, shift days,
-  design section 7.2); the factors are in srv2023_school_weight_factors. Wolfsburg is included for the
+  Census side of the school-degree correction of the SrV person weight (issue #709, shift days);
+  the factors are in srv2023_school_weight_factors. Wolfsburg is included for the
   Wolfsburg work-time shares of the same feature, although SrV does not survey it.
