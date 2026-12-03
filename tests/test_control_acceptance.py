@@ -230,6 +230,57 @@ def test_a_placed_household_in_two_districts_raises():
         ca.split_stage_population(frame)
 
 
+def test_a_person_without_a_district_raises():
+    frame = _stage_frame()
+    frame.loc[0, "departement_id"] = None
+    with pytest.raises(ValueError, match="no value"):
+        ca.split_stage_population(frame)
+
+
+def test_seed_columns_match_across_id_dtypes_and_an_unmatched_donor_raises():
+    persons = pd.DataFrame({"H_ID": [1, 1, 2], "P_ID": [1, 2, 1]})  # int64 ids of the stage output
+    seed = pd.DataFrame({"H_ID": ["1.0", "1.0", "2.0"], "P_ID": [1.0, 2.0, 1.0],  # float text of the batch seed
+                         "trip_class": [0, 1, 2], "bildung1": [2, None, 4]})
+    attached = ca.attach_seed_columns(persons, seed, ["H_ID", "P_ID"], name="t")
+    assert list(attached["trip_class"]) == [0, 1, 2] and list(attached.index) == [0, 1, 2]
+    # a missing value INSIDE a matched row is no unmatched unit; a missing row is
+    with pytest.raises(ValueError, match="no seed row"):
+        ca.attach_seed_columns(pd.concat([persons, pd.DataFrame({"H_ID": [3], "P_ID": [1]})], ignore_index=True),
+                               seed, ["H_ID", "P_ID"], name="t")
+
+
+def _write_batch(work_dir, index, households, persons):
+    data = work_dir / f"batch_{index:03d}" / "data"
+    data.mkdir(parents=True)
+    pd.DataFrame(households).to_csv(data / "seed_households.csv", index=False)
+    pd.DataFrame(persons).to_csv(data / "seed_persons.csv", index=False)
+
+
+def test_the_batch_seed_drops_identical_duplicates_keeps_stratified_subsets_and_refuses_conflicts(tmp_path):
+    full_h = {"H_ID": [1, 2], "oek_status": [1, 3]}
+    full_p = {"H_ID": [1.0, 2.0], "P_ID": [1, 1], "bildung1": [2, 4]}
+    # without stratification every batch holds the full seed
+    same = tmp_path / "same"
+    for i in (0, 1):
+        _write_batch(same, i, full_h, full_p)
+    households, persons = ca.read_batch_seed(same)
+    assert len(households) == 2 and len(persons) == 2
+    # stratified: each batch holds a subset
+    strat = tmp_path / "strat"
+    _write_batch(strat, 0, {"H_ID": [1], "oek_status": [1]}, {"H_ID": [1.0], "P_ID": [1], "bildung1": [2]})
+    _write_batch(strat, 1, {"H_ID": [2], "oek_status": [3]}, {"H_ID": [2.0], "P_ID": [1], "bildung1": [4]})
+    households, persons = ca.read_batch_seed(strat)
+    assert sorted(households["H_ID"]) == [1, 2] and len(persons) == 2
+    # the same key with different values is a conflict
+    clash = tmp_path / "clash"
+    _write_batch(clash, 0, full_h, full_p)
+    _write_batch(clash, 1, {"H_ID": [1, 2], "oek_status": [1, 5]}, full_p)
+    with pytest.raises(ValueError, match="different values"):
+        ca.read_batch_seed(clash)
+    with pytest.raises(FileNotFoundError):
+        ca.read_batch_seed(tmp_path / "none")
+
+
 def test_persons_without_a_district_are_joined_through_household_id_not_h_id():
     households, persons = ca.split_stage_population(_stage_frame())
     joined = ca._persons_with_district(households, persons.drop(columns=["ars5"]))
@@ -308,7 +359,16 @@ def test_the_script_evaluates_two_stage_outputs_end_to_end(tmp_path):
     base = _wege()  # donors 1/1 (late) and 3/1; the stage fixture's donors 1/2 and 2/1 get a business-trip day
     pd.concat([base, base[base["H_ID"] == 3].assign(H_ID=2),
                base[base["H_ID"] == 3].assign(H_ID=1, P_ID=2)]).to_csv(wege, index=False)
+    work_dirs = {}
+    for run in ("off", "on"):  # the stage's batch folders; the persons file carries the household id as float text
+        data = tmp_path / f"{run}_work" / "batch_000" / "data"
+        data.mkdir(parents=True)
+        pd.DataFrame({"H_ID": [1, 2], "oek_status": [1, 3]}).to_csv(data / "seed_households.csv", index=False)
+        pd.DataFrame({"H_ID": [1.0, 1.0, 2.0], "P_ID": [1, 2, 1], "bildung1": [2, 3, 4]}).to_csv(
+            data / "seed_persons.csv", index=False)
+        work_dirs[run] = str(tmp_path / f"{run}_work")
     status = script.main(["--off", str(tmp_path / "off.p"), "--on", str(tmp_path / "on.p"), "--data", str(data_root),
+                          "--off-work-dir", work_dirs["off"], "--on-work-dir", work_dirs["on"],
                           "--kreis-controls", str(census), "--out-dir", str(out), "--mid-wege", str(wege)])
     assert status == 0
     for name in ("margins_used.csv", "control_fit_off.csv", "control_fit_on.csv", "diaries_on.csv",
@@ -316,8 +376,12 @@ def test_the_script_evaluates_two_stage_outputs_end_to_end(tmp_path):
         assert (out / name).is_file()
     margins = pd.read_csv(out / "margins_used.csv", dtype={"ars5": str})
     school = margins[margins["control"].str.startswith("schulabschluss_")]
-    assert len(school) and not school["active"].any()  # the stage default (tier0, csv) uses no census control
+    assert len(school) and school["active"].all()  # configs/base_bs.yml: catalog source, tiers tier0..tier3
+    fit_on = pd.read_csv(out / "control_fit_on.csv", dtype={"ars5": str}).set_index(["ars5", "control", "category"])
+    # the seed column bildung1 reached the placed persons through the batch seed (3 persons of donor 1/2, 1/1, ...)
+    assert fit_on.loc[(D1, "schulabschluss_low", "yes"), "n_units"] > 0
     summary = (out / "summary.md").read_text(encoding="utf-8")
     assert "not covered by it" in summary and str(tmp_path) not in summary
+    assert "control_tiers: tier0,tier1,tier2,tier3" in summary and "exclude_rbw_legs (class derivation): True" in summary
     acceptance = pd.read_csv(out / "acceptance_populationsim.csv", dtype={"ars5": str})
     assert set(acceptance["point"]) == {1, 2, 3, 4}

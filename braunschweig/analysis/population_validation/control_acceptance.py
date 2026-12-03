@@ -25,6 +25,7 @@ in their ``unit`` column.
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 from typing import Iterable, Mapping, Sequence
 
 import numpy as np
@@ -270,9 +271,10 @@ def split_stage_population(stage_frame: pd.DataFrame,
     placed household is ``<cell>_<donor H_ID>_<occurrence>``); ``H_ID`` / ``P_ID`` are the MiD donor ids
     and are shared by every clone of a donor. Households are the distinct ``household_id`` values with
     the district of the placed household (``ars5`` = ``district_column``, 5 digits); the household-level
-    columns are those of its first person row. Raises if a ``household_id`` carries two districts or no
-    district; persons without a district are counted and logged, and dropped from the fit by
-    :func:`control_fit` (their ``ars5`` stays missing).
+    columns are those of its first person row. Raises if a ``household_id`` carries two districts, or if
+    any person has no district: every placed household was put in a Zensus cell of the run's districts,
+    so a missing code means a broken cell join, and dropping those persons would shift every share
+    (no real case needs a warning instead).
     """
     missing = [c for c in (PLACED_HOUSEHOLD_ID, "person_id", district_column) if c not in stage_frame.columns]
     if missing:
@@ -286,33 +288,97 @@ def split_stage_population(stage_frame: pd.DataFrame,
         raise ValueError(f"split_stage_population: {int((per_household > 1).sum())} household_id value(s) carry "
                          f"more than one district (e.g. {bad}); the placed household key is not unique")
     n_missing = int(persons["ars5"].isna().sum())
-    (LOGGER.warning if n_missing else LOGGER.info)(
-        "[control_acceptance] stage population: %d persons, %d households, %d persons (%.2f%%) without a "
-        "district", len(persons), persons[PLACED_HOUSEHOLD_ID].nunique(), n_missing,
-        100.0 * n_missing / max(len(persons), 1))
+    LOGGER.info("[control_acceptance] stage population: %d persons, %d households, %d persons without a district",
+                len(persons), persons[PLACED_HOUSEHOLD_ID].nunique(), n_missing)
+    if n_missing:
+        raise ValueError(f"split_stage_population: {n_missing} of {len(persons)} persons have no value in "
+                         f"{district_column!r}; the cell join of the stage is broken")
     households = persons.drop_duplicates(PLACED_HOUSEHOLD_ID).reset_index(drop=True)
     return households, persons
+
+
+def _normalised_key(values: pd.Series, name: str) -> pd.Series:
+    """A donor id column as ``int64`` when every value is a whole number, else as stripped text.
+
+    The same MiD id reads as ``int64`` from one file and as float text (``"2.0"``) or a string from
+    another (the batch seed persons carry the household id as float text); both sides of a join go
+    through this, so the dtype of the read cannot decide whether a donor is found.
+    """
+    numeric = pd.to_numeric(values, errors="coerce")
+    if numeric.notna().all() and (numeric % 1 == 0).all():
+        return numeric.astype("int64")
+    if values.isna().any():
+        raise ValueError(f"donor key {name!r} has {int(values.isna().sum())} missing values")
+    return values.astype(str).str.strip()
 
 
 def attach_seed_columns(frame: pd.DataFrame, seed: pd.DataFrame, keys: Sequence[str], *, name: str) -> pd.DataFrame:
     """Add the columns of a donor seed table that ``frame`` lacks, matched on the donor ``keys``.
 
     The stage output carries no seed-only column (``trip_class``, ``work_by_employment`` ...): a placed
-    unit's value is the one of its donor row in the seed PopulationSim ran on. ``keys`` are the donor
-    keys of the unit itself (``H_ID`` for a household, ``H_ID`` and ``P_ID`` for a person). The seed
-    table must be unique on them (raises otherwise); units without a seed row get missing values and
-    the count is logged as a WARNING (never read as a category).
+    unit's value is the one of its donor row in the seed PopulationSim ran on (:func:`read_batch_seed`).
+    ``keys`` are the donor keys of the unit itself (``H_ID`` for a household, ``H_ID`` and ``P_ID`` for
+    a person); they are normalised on both sides (:func:`_normalised_key`) before the join. The seed
+    table must be unique on them. EVERY placed unit has a donor row by construction, so a unit without
+    one means the wrong seed or an id that does not read alike: the rate over all units (via the merge
+    indicator, not one column) is logged and the call raises.
     """
-    duplicated = int(seed.duplicated(list(keys)).sum())
-    if duplicated:
-        raise ValueError(f"attach_seed_columns[{name}]: the seed table has {duplicated} duplicated {list(keys)} rows")
-    new_columns = [c for c in seed.columns if c not in frame.columns]
-    merged = frame.merge(seed[[*keys, *new_columns]], on=list(keys), how="left", validate="many_to_one")
-    unmatched = int(merged[new_columns[0]].isna().sum()) if new_columns else 0
-    (LOGGER.warning if unmatched else LOGGER.info)(
-        "[control_acceptance] seed %s: %d columns attached on %s; %d of %d units without a seed row/value",
-        name, len(new_columns), list(keys), unmatched, len(merged))
-    return merged
+    key_names = [f"_key{i}" for i in range(len(keys))]
+    seed_keys = pd.DataFrame({k: _normalised_key(seed[c], c) for k, c in zip(key_names, keys)}, index=seed.index)
+    if seed_keys.duplicated().any():
+        raise ValueError(f"attach_seed_columns[{name}]: the seed table has {int(seed_keys.duplicated().sum())} "
+                         f"duplicated {list(keys)} rows")
+    new_columns = [c for c in seed.columns if c not in frame.columns and c not in keys]
+    frame_keys = pd.DataFrame({k: _normalised_key(frame[c], c) for k, c in zip(key_names, keys)}, index=frame.index)
+    merged = pd.concat([frame, frame_keys], axis=1).merge(
+        pd.concat([seed_keys, seed[new_columns]], axis=1), on=key_names, how="left", validate="many_to_one",
+        indicator=True)
+    unmatched = int((merged["_merge"] == "left_only").sum())
+    LOGGER.info("[control_acceptance] seed %s: %d columns attached on %s; %d of %d units (%.2f%%) without a seed row",
+                name, len(new_columns), list(keys), unmatched, len(merged), 100.0 * unmatched / max(len(merged), 1))
+    if unmatched:
+        raise ValueError(
+            f"attach_seed_columns[{name}]: {unmatched} of {len(merged)} units have no seed row on {list(keys)}; "
+            "every placed unit has a donor row, so this is the wrong seed or ids that do not read alike")
+    return merged.drop(columns=[*key_names, "_merge"])
+
+
+def read_batch_seed(work_dir) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """``(seed_households, seed_persons)`` of a PopulationSim stage work directory.
+
+    The stage writes the seed it solved on into every batch folder: ``batch_*/data/seed_households.csv``
+    and ``seed_persons.csv`` (``mid.batch_folders.assemble_batch_folder`` -> ``folders.write_popsim_folder``),
+    keyed by the raw MiD ids (``popsim.seed.MID_SEED_COLUMNS``: household ``H_ID``, person ``H_ID`` and
+    ``P_ID``). The batches are concatenated and identical duplicate rows dropped (without stratification
+    every batch holds the full seed; with it each holds a subset). Two rows with one key but different
+    values raise. Raises as well when no batch folder or file is found.
+
+    UNVERIFIED on a real run: member-completion filler persons (host ``H_ID``, new ``P_ID``) should have
+    the same keys in the seed and in the stage output; :func:`attach_seed_columns` raises if they do
+    not, which would show it.
+    """
+    folders = sorted(Path(work_dir).glob("batch_*"))
+    if not folders:
+        raise FileNotFoundError("read_batch_seed: no batch_* folder in the work directory")
+    tables = {}
+    for kind, keys in (("households", ["H_ID"]), ("persons", ["H_ID", "P_ID"])):
+        merged = None
+        for folder in folders:
+            path = folder / "data" / f"seed_{kind}.csv"
+            if not path.is_file():
+                raise FileNotFoundError(f"read_batch_seed: {folder.name} has no data/seed_{kind}.csv")
+            table = pd.read_csv(path, low_memory=False)
+            merged = table if merged is None else pd.concat([merged, table], ignore_index=True).drop_duplicates()
+        normalised = pd.DataFrame({c: _normalised_key(merged[c], c) for c in keys}, index=merged.index)
+        conflicts = int(normalised.duplicated().sum())
+        LOGGER.info("[control_acceptance] seed %s of %d batches: %d rows, %d conflicting duplicate keys",
+                    kind, len(folders), len(merged), conflicts)
+        if conflicts:
+            # rows equal on every column were dropped above; a remaining duplicate key differs somewhere
+            raise ValueError(f"read_batch_seed: {conflicts} {kind} rows share a donor key {keys} with different "
+                             "values across the batches")
+        tables[kind] = merged.reset_index(drop=True)
+    return tables["households"], tables["persons"]
 
 
 def _flags(expression: str, households: pd.DataFrame, persons: pd.DataFrame, length: int) -> np.ndarray:

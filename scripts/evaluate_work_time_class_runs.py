@@ -4,9 +4,9 @@ design (issue #709, ADR-0219, section 7.8): one run WITHOUT the work-time-class 
 it, both at one commit.
 
     python scripts/evaluate_work_time_class_runs.py --off <stage cache file of the run without the control> \
-        --on <stage cache file of the run with it> --data <data root> --kreis-controls <census kreis dir> \
-        --out-dir <output dir> [--mid-wege <MiD2023_Wege.csv>] [--student-targets <file>] \
-        [--seed-households <file>] [--seed-persons <file>] [--set KEY=VALUE ...]
+        --off-work-dir <its work dir> --on <stage cache file of the run with it> --on-work-dir <its work dir> \
+        --data <data root> --kreis-controls <census kreis dir> --out-dir <output dir> \
+        [--config <yml>] [--mid-wege <MiD2023_Wege.csv>] [--student-targets <file>] [--set KEY=VALUE ...]
 
 Inputs
 * ``--off`` / ``--on``: the synpp cache file (a pickle) of the PopulationSim stage of each run, i.e. the
@@ -14,12 +14,19 @@ Inputs
   ``person_id`` (the PLACED household and person); ``H_ID`` / ``P_ID`` are the MiD donor ids, shared by every
   clone of a donor. The district of a placed household is its ``departement_id`` (5 digits); households are
   built from the distinct ``household_id`` (a household with two districts raises).
-* ``--seed-households`` / ``--seed-persons`` (optional, csv or parquet): the donor seed tables the solve
-  ran on, keyed by the donor ids (``H_ID``; ``H_ID`` and ``P_ID``), one row per donor unit. The stage output
-  carries no seed-only column (``trip_class``, ``work_by_employment``, ``education_flag`` ...); a placed
-  unit's value is the one of its donor row, so these tables are attached on the donor keys (they are not
-  written by the stage and must be dumped from the seed of the run). A margin whose column is in neither
-  the stage frame nor the seed table is a row with a reason, never silently skipped.
+* ``--off-work-dir`` / ``--on-work-dir``: the work directory of each run's PopulationSim stage. The stage
+  output carries no seed-only column (``trip_class``, ``work_by_employment``, ``education_flag`` ...); a
+  placed unit's value is the one of its donor row in the seed the solve ran on, which the stage writes
+  into ``batch_*/data/seed_households.csv`` / ``seed_persons.csv`` (raw MiD ids). They are read by
+  ``control_acceptance.read_batch_seed`` (identical duplicates across batches dropped, conflicting ones
+  raise) and attached on the donor keys; a placed unit without a donor row raises. A margin whose column
+  is in neither the stage frame nor the seed is a row with a reason, never silently skipped.
+  UNVERIFIED on a real run: member-completion filler persons (host ``H_ID``, new ``P_ID``) should match
+  between seed and stage output; the raise would show it.
+* ``--config``: the run's yml (default ``configs/base_bs.yml`` of the repository). Its
+  ``braunschweig.population.popsim.*`` keys give ``control_tiers``, ``controls_source``, the control
+  toggles, ``exclude_rbw_legs`` and ``drop_leading_arrive_home_leg``; ``--set`` overrides. The resolved
+  values are written into ``summary.md``.
 * ``--data``: the data root that holds ``braunschweig/targets/target2026_*_by_kreis.csv`` (the committed
   targets; in the repository ``eqasim-data/data``).
 * ``--kreis-controls``: the directory of the imported census Kreis tables (the three ``kreis_*.parquet``
@@ -30,10 +37,11 @@ Inputs
   distinct plan sources), which is the case for the run without the control (the class is no input of
   that solve). The run with the control is evaluated on the same derivation when its column is absent.
 * ``--student-targets``: the stage's student targets file, when a student entry is active.
-* ``--set KEY=VALUE``: a config key of the run (for instance a control toggle) when it differs from the
-  defaults of ``stage.config_keys``. The ACTIVE control set is built from these keys for the run with the
-  control (``source_resolution.active_kreis_entries``); the run without it is the same set with
-  ``work_time_class`` switched off, and a difference beyond that one control is logged as a warning.
+* ``--set KEY=VALUE``: a config key of the run that differs from the yml. Precedence: stage defaults
+  (``stage.config_keys``), then the yml, then ``--set``. The ACTIVE control set is built from these keys
+  for the run with the control (``source_resolution.active_kreis_entries``); the run without it is the
+  same set with ``work_time_class`` switched off, and a difference beyond that one control is logged as
+  a warning.
 
 Outputs under ``--out-dir``: ``margins_used.csv``, ``control_fit_off.csv``, ``control_fit_on.csv``,
 ``diaries_on.csv``, ``acceptance_populationsim.csv`` and ``summary.md`` (failed rows first). No input path
@@ -51,8 +59,9 @@ import sys
 from pathlib import Path
 
 import pandas as pd
+import yaml
 
-REPO = Path(__file__).resolve().parents[1]
+REPO =Path(__file__).resolve().parents[1]
 if str(REPO) not in sys.path:
     sys.path.append(str(REPO))
 
@@ -77,17 +86,42 @@ DEFAULT_MIN_DONOR_MATCH_SHARE = 0.5
 class _ConfigView:
     """The ``context.config(key)`` of an execute context, from the stage defaults and ``--set`` values."""
 
-    def __init__(self, overrides: dict):
+    def __init__(self, file_values: dict, overrides: dict):
         defaults = {ck._KREIS_CONTROL_TOGGLE_KEY[name]: value
                     for name, value in ck._KREIS_CONTROL_DEFAULT.items()
                     if name in ck._KREIS_CONTROL_TOGGLE_KEY}
-        # The census (Tier-3) controls are used only with tier3 in control_tiers and the catalog as source;
-        # the stage defaults are tier0 / csv, so a run that used them says so with --set.
-        stage_defaults = {ck.KEY_CONTROL_TIERS: "tier0", ck.KEY_CONTROLS_SOURCE: "csv"}
-        self._values = {**stage_defaults, **defaults, **overrides}
+        # The census (Tier-3) controls are used only with tier3 in control_tiers and the catalog as source.
+        stage_defaults = {ck.KEY_CONTROL_TIERS: "tier0", ck.KEY_CONTROLS_SOURCE: "csv",
+                          ck.KEY_EXCLUDE_RBW_LEGS: ck.DEFAULT_EXCLUDE_RBW_LEGS,
+                          ck.KEY_DROP_LEADING_ARRIVE_HOME_LEG: ck.DEFAULT_DROP_LEADING_ARRIVE_HOME_LEG}
+        self._values = {**stage_defaults, **defaults, **file_values, **overrides}
 
     def config(self, key):
         return self._values[key]
+
+    def with_values(self, **by_key):
+        view = _ConfigView({}, {})
+        view._values = {**self._values, **by_key}
+        return view
+
+
+POPSIM_KEY_PREFIX = "braunschweig.population.popsim."
+DEFAULT_CONFIG = REPO / "configs" / "base_bs.yml"
+
+
+def read_popsim_config(path: Path) -> dict:
+    """The ``braunschweig.population.popsim.*`` keys of the ``config:`` mapping of a run yml.
+
+    A YAML boolean becomes ``"on"`` / ``"off"`` (the stage's toggle vocabulary; ``_parse_bool`` reads it).
+    """
+    document = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
+    section = document.get("config") if isinstance(document, dict) else None
+    if not isinstance(section, dict):
+        raise ValueError(f"{Path(path).name}: no 'config:' mapping")
+    values = {k: v for k, v in section.items() if str(k).startswith(POPSIM_KEY_PREFIX)}
+    if not values:
+        raise ValueError(f"{Path(path).name}: no {POPSIM_KEY_PREFIX}* keys under 'config:'")
+    return {k: ("on" if v is True else "off" if v is False else v) for k, v in values.items()}
 
 
 def read_stage_population(path: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
@@ -105,13 +139,6 @@ def read_stage_population(path: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
     LOGGER.info("[evaluate] stage population %s: %d placed households, %d persons", path.name,
                 len(households), len(persons))
     return households, persons
-
-
-def read_seed_table(path: Path | None) -> pd.DataFrame | None:
-    """A donor seed table (csv or parquet) or ``None``."""
-    if path is None:
-        return None
-    return pd.read_parquet(path) if path.suffix == ".parquet" else pd.read_csv(path, low_memory=False)
 
 
 def ensure_work_time_class(persons: pd.DataFrame, wege: pd.DataFrame | None, *, exclude_rbw_legs: bool,
@@ -168,7 +195,7 @@ def _md_table(frame: pd.DataFrame, columns: list) -> str:
 
 
 def write_summary(path: Path, acceptance: pd.DataFrame, fit_off: pd.DataFrame, fit_on: pd.DataFrame,
-                  margins: pd.DataFrame) -> None:
+                  margins: pd.DataFrame, resolved: dict) -> None:
     failed = acceptance[~acceptance["passed"]]
     lines = ["# Work-time class control: the two PopulationSim runs", "",
              f"Failed rows: {len(failed)} of {len(acceptance)}.", "",
@@ -194,6 +221,8 @@ def write_summary(path: Path, acceptance: pd.DataFrame, fit_off: pd.DataFrame, f
               f"Margins that were no control of the solve (census controls off): {len(inactive)}"
               + (f" ({', '.join(sorted(inactive['control'].unique()))}); they are a measurement, not a used control."
                  if len(inactive) else "."), "",
+              "## Resolved configuration", "",
+              *[f"- {key}: {value}" for key, value in resolved.items()], "",
               "## Method and caveat", "",
               f"Rule: |realised - target| <= min({ca.MEETS_TARGET_CAP_PP} pp, max({ca.MEETS_TARGET_FLOOR_PP} pp, "
               f"{ca.MEETS_TARGET_RELATIVE:.0%} of the target)), per district and category, on the placed "
@@ -211,16 +240,19 @@ def main(argv=None) -> int:
     parser.add_argument("--out-dir", type=Path, required=True)
     parser.add_argument("--mid-wege", type=Path, default=None)
     parser.add_argument("--student-targets", type=Path, default=None)
-    parser.add_argument("--seed-households", type=Path, default=None)
-    parser.add_argument("--seed-persons", type=Path, default=None)
+    parser.add_argument("--off-work-dir", type=Path, required=True)
+    parser.add_argument("--on-work-dir", type=Path, required=True)
+    parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
     parser.add_argument("--set", dest="overrides", action="append", default=[], metavar="KEY=VALUE")
     parser.add_argument("--min-donor-match-share", type=float, default=DEFAULT_MIN_DONOR_MATCH_SHARE)
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
     overrides = dict(item.split("=", 1) for item in args.overrides)
-    config_on = _ConfigView({**overrides, ck.KEY_WORK_TIME_CLASS_CONTROL: "on"})
-    config_off = _ConfigView({**overrides, ck.KEY_WORK_TIME_CLASS_CONTROL: "off"})
+    file_values = read_popsim_config(args.config)
+    base_view = _ConfigView(file_values, overrides)
+    config_on = base_view.with_values(**{ck.KEY_WORK_TIME_CLASS_CONTROL: "on"})
+    config_off = base_view.with_values(**{ck.KEY_WORK_TIME_CLASS_CONTROL: "off"})
     entries_on = active_kreis_entries(config_on, "mid")
     names_on = [e.name for e in entries_on]
     names_off = [e.name for e in active_kreis_entries(config_off, "mid")]
@@ -238,8 +270,7 @@ def main(argv=None) -> int:
                 census_active, sorted(tiers), config_on.config(ck.KEY_CONTROLS_SOURCE))
     margins = ca.margins_for_entries(entries_on, args.data, kreis_table=kreis_table, student_targets=student,
                                      census_controls_active=census_active)
-    seed_households = read_seed_table(args.seed_households)
-    seed_persons = read_seed_table(args.seed_persons)
+    seeds = {"off": ca.read_batch_seed(args.off_work_dir), "on": ca.read_batch_seed(args.on_work_dir)}
 
     wege = None
     if args.mid_wege is not None:
@@ -247,18 +278,27 @@ def main(argv=None) -> int:
         missing = [c for c in MID_WEGE_REQUIRED_COLS if c not in wege.columns]
         if missing:
             raise ValueError(f"the Wege file lacks required columns {missing}")
-    exclude_rbw = _parse_bool(overrides.get(ck.KEY_EXCLUDE_RBW_LEGS, ck.DEFAULT_EXCLUDE_RBW_LEGS))
-    drop_leading = _parse_bool(overrides.get(ck.KEY_DROP_LEADING_ARRIVE_HOME_LEG,
-                                             ck.DEFAULT_DROP_LEADING_ARRIVE_HOME_LEG))
+    exclude_rbw = _parse_bool(config_on.config(ck.KEY_EXCLUDE_RBW_LEGS))
+    drop_leading = _parse_bool(config_on.config(ck.KEY_DROP_LEADING_ARRIVE_HOME_LEG))
+    resolved = {
+        "config file": args.config.name if args.config.is_absolute() else args.config.as_posix(),
+        "--set overrides": ", ".join(args.overrides) or "none",
+        "control_tiers": ",".join(sorted(tiers)),
+        "controls_source": config_on.config(ck.KEY_CONTROLS_SOURCE),
+        "census (tier3) controls active": census_active,
+        "exclude_rbw_legs (class derivation)": exclude_rbw,
+        "drop_leading_arrive_home_leg (class derivation)": drop_leading,
+        "active registry controls": ", ".join(names_on),
+    }
+    LOGGER.info("[evaluate] resolved configuration: %s", resolved)
 
     fits = {}
     persons_on = None
     for name, stage_file in (("off", args.off), ("on", args.on)):
         households, persons = read_stage_population(stage_file)
-        if seed_households is not None:
-            households = ca.attach_seed_columns(households, seed_households, ["H_ID"], name=f"{name} households")
-        if seed_persons is not None:
-            persons = ca.attach_seed_columns(persons, seed_persons, ["H_ID", "P_ID"], name=f"{name} persons")
+        seed_households, seed_persons = seeds[name]
+        households = ca.attach_seed_columns(households, seed_households, ["H_ID"], name=f"{name} households")
+        persons = ca.attach_seed_columns(persons, seed_persons, ["H_ID", "P_ID"], name=f"{name} persons")
         persons = ensure_work_time_class(
             persons, wege, exclude_rbw_legs=exclude_rbw, drop_leading_arrive_home_leg=drop_leading,
             min_donor_match_share=args.min_donor_match_share, name=name)
@@ -275,7 +315,7 @@ def main(argv=None) -> int:
     fits["on"].to_csv(args.out_dir / "control_fit_on.csv", index=False)
     diaries_on.to_csv(args.out_dir / "diaries_on.csv", index=False)
     acceptance.to_csv(args.out_dir / "acceptance_populationsim.csv", index=False)
-    write_summary(args.out_dir / "summary.md", acceptance, fits["off"], fits["on"], margins)
+    write_summary(args.out_dir / "summary.md", acceptance, fits["off"], fits["on"], margins, resolved)
     n_failed = int((~acceptance["passed"]).sum())
     LOGGER.info("[evaluate] acceptance rows: %d, failed: %d (%.1f%%)", len(acceptance), n_failed,
                 100.0 * n_failed / max(len(acceptance), 1))
