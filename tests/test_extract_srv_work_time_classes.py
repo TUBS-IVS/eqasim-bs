@@ -237,6 +237,19 @@ def test_wolfsburg_inputs_hold_both_school_classes():
     assert table["n_persons"].sum() + table.attrs["n_workers_other"] == table.attrs["n_workers"] == 3
 
 
+def test_the_wolfsburg_work_trip_rate_of_ages_20_to_69_leaves_out_older_persons():
+    persons, trips, households = _fixture()
+    # a 72-year-old employed person of class without, at home all day (no trip)
+    extra = persons[persons.HHNR == 3].assign(HHNR=14, age=72.0, V_ALTER=72, E_ANZ_WEGE=0)
+    persons = pd.concat([persons, extra], ignore_index=True)
+    households = pd.concat([households, pd.DataFrame({"HHNR": [14], "AGS": [3101000]})], ignore_index=True)
+    frames = X.work_time_frames(persons, trips, households, max_censored_rate=0.5)
+    without = X.wolfsburg_inputs_table(frames).set_index("school_class").loc["without"]
+    # class without: H2, H3, H5, H8, H9 with a work-purpose trip, H6 without; all aged 20-69; weight 1 each
+    assert without["work_trip_rate"] == pytest.approx(5 / 7)
+    assert without["work_trip_rate_20_69"] == pytest.approx(5 / 6)
+
+
 # ------------------------------------------------------------------------------ morning departures
 def _departures(minutes, weights=None):
     return pd.DataFrame({"morning_departure_min": minutes,

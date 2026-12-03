@@ -97,6 +97,8 @@ DEFAULT_MAX_CENSORED_RATE = 0.05
 DEFAULT_MAX_NO_STAY_RATE = 0.05
 Z_95 = 1.96
 SCHOOL_CLASSES = (S.SCHOOL_WITH, S.SCHOOL_WITHOUT)
+#: Ages of the census school-degree table and of the school-weight correction (``srv_school_weight.AGE_BANDS``).
+CENSUS_AGES = (S.AGE_BANDS[0][0], S.AGE_BANDS[-1][1])
 GROUPS = (("wolfsburg", ("03103",)), ("salzgitter", ("03102",)), ("braunschweig", ("03101",)),
           ("other_zgb", tuple(k for k in ZGB_KREISE if k not in ("03101", "03102", "03103"))))
 
@@ -557,7 +559,12 @@ def destination_table(frames: Frames, *, min_municipality_workers: int = DEFAULT
 
 
 def wolfsburg_inputs_table(frames: Frames) -> pd.DataFrame:
-    """Per school class: regional work-trip rate and the early/late shares of the Wolfsburg workers.
+    """Per school class: regional work-trip rates and the early/late shares of the Wolfsburg workers.
+
+    ``work_trip_rate`` is over the whole work-control universe (aged 14 and over);
+    ``work_trip_rate_20_69`` applies the same rule to the persons aged :data:`CENSUS_AGES` only, the
+    ages of the census school-degree table, so it is the rate to combine with a census school mix
+    of those ages.
 
     Rows exist for the classes ``with`` and ``without`` only (the two classes Task 5 reads). Persons
     of every other school class (``S.SCHOOL_OTHER``: no completed or no known degree) are in neither
@@ -577,11 +584,13 @@ def wolfsburg_inputs_table(frames: Frames) -> pd.DataFrame:
     rows = []
     for school in SCHOOL_CLASSES:
         group = universe[universe["school_class"] == school]
+        census_ages = group[group["age"].between(*CENSUS_AGES)]
         sub = workers[workers["school_class"] == school]
         summary = _summary(sub, "weight")
         rows.append({
             "school_class": school, "n_universe_persons": int(len(group)),
             "work_trip_rate": _share(group["weight"], group["has_work_trip"]),
+            "work_trip_rate_20_69": _share(census_ages["weight"], census_ages["has_work_trip"]),
             "n_persons": summary["n_persons"], "n_effective": summary["n_effective"],
             **{key: summary[key] for cls in ("early", "late")
                for key in ("share_" + cls, "ci95_low_" + cls, "ci95_high_" + cls)}})
@@ -704,9 +713,12 @@ def main(argv=None) -> int:
         "SrV 2023 inputs for the residents of Wolfsburg (not surveyed), per school class. "
         "work_trip_rate = corrected-weight share of the persons of the work-control universe (aged %d and "
         "over, at home or mobile, readable employment status) of that class with a trip of E_ZWECK_9 1 or 2, "
-        "regional; n_universe_persons is its raw base. n_persons, n_effective, share_early and share_late "
-        "are among the workers of base 1 whose workplace lies in Wolfsburg (03103)"
-        % KAC.WORK_BY_EMPLOYMENT_MIN_AGE_YEARS,
+        "regional; n_universe_persons is its raw base. work_trip_rate_20_69 = the same rule for the persons "
+        "aged %d-%d only, the ages of the census school-degree table (zensus2022_school_degree_by_kreis_age.csv) "
+        "and of the school-weight correction: it is the rate that matches a census school mix of ages %d-%d; "
+        "work_trip_rate also holds ages the census mix and the correction do not cover. n_persons, n_effective, "
+        "share_early and share_late are among the workers of base 1 whose workplace lies in Wolfsburg (03103)"
+        % ((KAC.WORK_BY_EMPLOYMENT_MIN_AGE_YEARS,) + CENSUS_AGES + CENSUS_AGES),
         "Persons of school class other (V_SCHULAB 4, -9, -10: no completed or no known degree) are in neither "
         "row: %d of the %d persons of the universe and %d of the %d Wolfsburg workers (the sum of n_persons "
         "of the two rows plus %d is the number of Wolfsburg workers)"
