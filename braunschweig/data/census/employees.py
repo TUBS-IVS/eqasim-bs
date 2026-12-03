@@ -139,8 +139,8 @@ def read_municipal_rows(df_raw: pd.DataFrame, scope_kreise: set, valid_gemeinde_
     Returns ``(municipal, district_totals)``. ``municipal`` has the columns ``ags`` (8-digit),
     ``value`` (float, NaN where the cell is the GENESIS marker "." and where it is empty or not a
     number) and ``suppressed`` (True for ".", so the "-" cells stay a disclosed zero and an empty or
-    unparseable cell is a NaN that is not suppressed).``district_totals`` holds the ``all_total`` of the
-    5-digit Landkreis rows in scope, indexed by the 5-digit code. Kreisfreie Staedte are normalised
+    unparseable cell is a NaN that is not suppressed). ``district_totals`` holds the ``all_total`` of
+    the 5-digit Landkreis rows in scope, indexed by the 5-digit code. Kreisfreie Staedte are normalised
     to 8 digits and come out as ordinary municipal rows.
 
     ``read_district_totals=False`` skips the checks of the Landkreis rows and returns an empty

@@ -40,8 +40,10 @@ storage:
   notes: |
     Local data product like the delivered file. An approved release is never overwritten; a new rule or table edit
     gets a new release id. Release 2025b, not yet approved, was regenerated in place on 3 December 2026 after the
-    review fixes of the release script: every column of its earlier tables stayed byte-identical, and the changes
-    are added columns and files only (the earlier files are kept outside the repository as a local backup).
+    review fixes of the release script: every column of its earlier tables stayed byte-identical, the tables and
+    files gained added columns and files only, and two generated files changed: the text of HANDOVER.md and
+    release.json (the hash of the pinned-sites input, which gained a column, and the script commit, besides the
+    added entries). The earlier files are kept outside the repository as a local backup.
 verification:
   verifier_entry: null
   notes: |

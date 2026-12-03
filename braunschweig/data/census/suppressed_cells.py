@@ -53,7 +53,8 @@ def estimate_suppressed_cells(municipal: pd.DataFrame, district_totals: pd.Serie
     """Fill every suppressed municipal cell from the residual of its district.
 
     ``municipal``: columns ``ags`` (8-digit string, one row per municipality), ``value`` (float, NaN
-    where suppressed; NaN in a row that is not suppressed raises) and ``suppressed`` (bool).``district_totals``: published totals indexed by the 5-digit Kreis code.
+    where suppressed; NaN in a row that is not suppressed raises) and ``suppressed`` (bool).
+    ``district_totals``: published totals indexed by the 5-digit Kreis code.
     ``priors``: columns ``ags`` and ``prior_value`` (> 0), one row per suppressed cell at least.
     ``unexplained_residual_raise_fraction``: a positive residual without a suppressed cell above this
     share of the district total raises (below it only warns).

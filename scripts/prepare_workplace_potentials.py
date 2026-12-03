@@ -164,14 +164,24 @@ CODE_PATHS = ("scripts/prepare_workplace_potentials.py", "braunschweig/data/buil
 
 
 def production_config_value(key: str, config_path: Path = DEFAULT_PRODUCTION_CONFIG) -> tuple[float, str]:
-    """Value of a bound of the employees stage, as the stage would see it, and where it came from.
+    """Value of a bound of the employees stage in the base production config, and where it came from.
 
-    The ``config`` section of the production config first; a config without the key gives the stage's own
-    default (``STAGE_BOUND_DEFAULTS``, the constants of ``braunschweig.data.census.employees``), logged as a
-    warning and named in the returned source.
+    Reads only the ``config`` section of ``config_path`` itself, never a run overlay: an overlay in
+    ``configs/overlays/`` next to it (``config_path.parent / "overlays"``) that sets ``key`` raises, because
+    the value a run would use then depends on the overlay and the script cannot know which run is meant
+    (pass the flag instead). A config without the key gives the stage's own default (``STAGE_BOUND_DEFAULTS``,
+    the constants of ``braunschweig.data.census.employees``), logged as a warning and named in the returned
+    source.
     """
     with open(_require_file(config_path, "production config"), encoding="utf-8") as handle:
         config = (yaml.safe_load(handle) or {}).get("config") or {}
+    overlays = sorted((Path(config_path).parent / "overlays").glob("*.yml"))
+    setting = [overlay.name for overlay in overlays
+               if key in ((yaml.safe_load(overlay.read_text(encoding="utf-8")) or {}).get("config") or {})]
+    if setting:
+        raise ValueError(f"{key} is set by the overlays {setting} of {config_path}; this script reads only the "
+                         f"base config, so it cannot know which value a run uses. Pass the bound on the command "
+                         f"line (--max-estimated-share / --max-unexplained-residual-share) or remove it there.")
     if key in config:
         return float(config[key]), f"{portable_path(config_path)}: {key}"
     LOG.warning("%s not set in the config section of %s: the default of the employees stage (%s) applies",
@@ -570,8 +580,10 @@ row is identical. Weights are the model's relative work potentials.
    district residual (ADR-0215). In this run {context['employees'].estimated['cells_estimated']} cells were
    estimated, {context['employees'].estimated['estimated_weight']:,.0f} of
    {context['employees'].estimated['in_scope_weight']:,.0f} employees
-   ({100.0 * context['employees'].estimated['estimated_share']:.2f}%; bound {p['max_estimated_share']}, the bound of
-   the employees stage); `suppressed_cells_ledger.csv` lists them, and `municipality_ledger.csv` gives every
+   ({100.0 * context['employees'].estimated['estimated_share']:.2f}%; bound {p['max_estimated_share']}, from
+   {context['bounds_source']['max_estimated_share']}; the bound on an unexplained district residual is
+   {p['max_unexplained_residual_share']}, from {context['bounds_source']['max_unexplained_residual_share']});
+   `suppressed_cells_ledger.csv` lists them, and `municipality_ledger.csv` gives every
    municipality its employee count (`employees`) and whether it is an estimate (`is_estimated`).
 3. District total ({p['kreis_totals']}): `{context['kreis_totals_note']}`. The delivered weight of
    municipalities without a municipal value (unincorporated areas, value `-` or no row; status
@@ -647,7 +659,7 @@ def run_release(args: argparse.Namespace) -> Path:
             value, bounds_source[name] = production_config_value(key, args.production_config)
             setattr(args, name, value)
         else:
-            bounds_source[name] = "command line"
+            bounds_source[name] = "a command-line override"
     for name in ("max_unplaced_share", "max_nearest_municipality_share", "max_estimated_share",
                  "max_unexplained_residual_share"):
         if not 0 <= getattr(args, name) <= 1:
@@ -894,6 +906,7 @@ def _write_release(ctx: ReleaseContext, staging: Path):
         "pinned": pinned.assign(municipality_name=pinned["ags"].map(municipality_names).fillna("")),
         "pinned_applied": applied_table, "ledger": ledger, "zones_without_target": zones,
         "join_counts": join_counts, "nearest": ctx.nearest, "employees": ctx.employees,
+        "bounds_source": ctx.bounds_source,
         "unplaced_total": float(no_building["target"].sum()), "n_no_total": len(no_total_ags),
         "n_no_building": len(no_building)}), encoding="utf-8", newline="\n")
 

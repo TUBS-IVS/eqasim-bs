@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import importlib.util
 import json
+import logging
 import re
 import shutil
 import sys
@@ -628,16 +629,42 @@ def test_read_municipal_employees_refuses_what_it_cannot_read_safely(script, tmp
             script.read_municipal_employees(workbook, priors, kreise=("03151", "03255"))
 
 
-def test_stage_bounds_missing_from_the_config_fall_back_to_the_stage_defaults(script, monkeypatch, tmp_path):
-    # The employees stage owns the defaults of its two bounds; a config without the keys gives those, and the
-    # release says so.
+def test_stage_bounds_missing_from_the_config_fall_back_to_the_stage_defaults(
+        script, monkeypatch, tmp_path, caplog):
+    # The employees stage owns the defaults of its two bounds; a config without the keys gives those with a
+    # warning, and the release says so.
     from braunschweig.data.census import employees
     config = tmp_path / "config_without_bounds.yml"
     config.write_text("config:\n  data_path: somewhere\n", encoding="utf-8")
-    out = _run(script, monkeypatch, tmp_path, _write_inputs(tmp_path), extra=("--production-config", str(config)))
+    with caplog.at_level(logging.WARNING, logger="prepare_workplace_potentials"):
+        out = _run(script, monkeypatch, tmp_path, _write_inputs(tmp_path),
+                   extra=("--production-config", str(config)))
+    warned = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
+    for key in (script.MAX_ESTIMATED_SHARE_KEY, script.MAX_UNEXPLAINED_RESIDUAL_SHARE_KEY):
+        assert any(key in message and "default of the employees stage" in message for message in warned), key
+    handover = " ".join((out / "HANDOVER.md").read_text(encoding="utf-8").split())
+    assert "from default of braunschweig.data.census.employees" in handover
     manifest = json.loads((out / "release.json").read_text(encoding="utf-8"))
     assert manifest["parameters"]["max_estimated_share"] == employees.DEFAULT_MAX_ESTIMATED_WEIGHT_SHARE
     assert manifest["parameters"]["max_unexplained_residual_share"] == \
         employees.DEFAULT_MAX_UNEXPLAINED_RESIDUAL_SHARE
     assert all("default of braunschweig.data.census.employees" in source
                for source in manifest["bounds_source"].values())
+
+
+def test_a_bound_set_by_a_run_overlay_raises_unless_the_flag_overrides_it(script, monkeypatch, tmp_path):
+    # The script reads only the base config: a run overlay that sets a bound makes its value ambiguous.
+    config_dir = tmp_path / "configs"
+    (config_dir / "overlays").mkdir(parents=True)
+    config = config_dir / "base.yml"
+    config.write_text(f"config:\n  {script.MAX_ESTIMATED_SHARE_KEY}: 0.02\n"
+                      f"  {script.MAX_UNEXPLAINED_RESIDUAL_SHARE_KEY}: 0.01\n", encoding="utf-8")
+    (config_dir / "overlays" / "run_a.yml").write_text(
+        f"config:\n  {script.MAX_ESTIMATED_SHARE_KEY}: 0.05\n", encoding="utf-8")
+    inputs = _write_inputs(tmp_path)
+    with pytest.raises(ValueError, match="run_a.yml"):
+        _run(script, monkeypatch, tmp_path, inputs, extra=("--production-config", str(config)))
+    out = _run(script, monkeypatch, tmp_path, inputs, extra=(
+        "--production-config", str(config), "--max-estimated-share", "0.05", "--max-unexplained-residual-share", "0.01"))
+    handover = " ".join((out / "HANDOVER.md").read_text(encoding="utf-8").split())
+    assert "bound 0.05, from a command-line override" in handover
