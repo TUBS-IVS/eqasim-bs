@@ -452,6 +452,12 @@ def test_the_script_evaluates_two_stage_outputs_end_to_end(tmp_path):
     assert fit_on.loc[(D1, "schulabschluss_low", "yes"), "n_units"] > 0
     summary = (out / "summary.md").read_text(encoding="utf-8")
     assert "not covered by it" in summary and str(tmp_path) not in summary
+    # the off run's work-time class margins are listed apart as expected, not as unusable targets
+    unusable, expected_part = summary.split("## Margins without a usable target")[1].split("## Expected absence")
+    assert not [row for row in unusable.splitlines()
+                if "work_time_class" in row and "not a control of this run's solve" in row]
+    assert "(the control is off in that run)" in expected_part.splitlines()[0]
+    assert f"Run without the control: {len(wtc['off'])} margins, expected" in expected_part
     assert "on.p (sha256 " in summary and "commit of the evaluation code: " in summary
     assert "control_tiers: tier0,tier1,tier2,tier3" in summary and "exclude_rbw_legs (class derivation): True" in summary
     acceptance = pd.read_csv(out / "acceptance_populationsim.csv", dtype={"ars5": str})

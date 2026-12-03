@@ -878,11 +878,14 @@ def derive_work_time_class_seed(persons, wege, *, exclude_rbw_legs, drop_leading
         raise ValueError(
             f"derive_work_time_class_seed: classifier labels {unknown} are not control categories "
             f"{WORK_TIME_CLASS_CATEGORIES}; the two vocabularies have drifted apart.")
-    if "HP_ALTER" in real.columns:
-        real_universe = (pd.to_numeric(real["HP_ALTER"], errors="coerce")
-                         >= WORK_BY_EMPLOYMENT_MIN_AGE_YEARS).to_numpy()
-    else:
-        real_universe = np.ones(len(real), dtype=bool)
+    if "HP_ALTER" not in real.columns:
+        # MiD seeds always carry the age; without it the 14+ universe would silently be everybody.
+        raise ValueError(
+            "derive_work_time_class_seed: the persons frame has no HP_ALTER column, so the control's "
+            f"{WORK_BY_EMPLOYMENT_MIN_AGE_YEARS}+ universe cannot be formed; load the MiD seed persons "
+            "with their age column.")
+    real_universe = (pd.to_numeric(real["HP_ALTER"], errors="coerce")
+                     >= WORK_BY_EMPLOYMENT_MIN_AGE_YEARS).to_numpy()
     n_shift = int((real_category[real_universe] != "other").sum())
     if n_shift == 0:
         raise ValueError(

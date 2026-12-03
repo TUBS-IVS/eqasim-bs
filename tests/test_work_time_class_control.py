@@ -101,6 +101,14 @@ def test_a_class_name_survives_the_plan_source_mapping():
 
 
 
+def test_a_seed_without_the_age_column_raises():
+    from braunschweig.popsim.mid.participation import derive_work_time_class_seed
+    persons, wege = _persons_wege()
+    with pytest.raises(ValueError, match="HP_ALTER"):
+        derive_work_time_class_seed(persons.drop(columns="HP_ALTER"), wege, exclude_rbw_legs=False,
+                                    drop_leading_arrive_home_leg=True)
+
+
 @pytest.mark.parametrize("damage, message", [
     # an id dtype mismatch: no leg of a real donor is found, so no stay is considered at all
     (lambda wege: wege.assign(H_ID=wege["H_ID"].astype(str)), "no stay at the own workplace"),

@@ -178,6 +178,11 @@ def ensure_work_time_class(persons: pd.DataFrame, wege: pd.DataFrame | None, *, 
     if share < min_donor_match_share:
         raise ValueError(f"only {share:.1%} of the plan sources of the {name} population occur in the Wege "
                          f"table (bound {min_donor_match_share:.0%}): the id columns or their dtype differ")
+    if "HP_ALTER" in wege.columns:
+        # The seed derivation needs the donor age for its 14+ universe; the MiD Wege file carries it per
+        # person. A donor without a leg has no age here: it is no shift worker and stays 'other' anyway.
+        ages = wege.drop_duplicates(["H_ID", "P_ID"]).set_index(["H_ID", "P_ID"])["HP_ALTER"]
+        donors["HP_ALTER"] = ages.reindex(donor_index).to_numpy()
     derived = derive_work_time_class_seed(
         donors, wege, exclude_rbw_legs=exclude_rbw_legs,
         drop_leading_arrive_home_leg=drop_leading_arrive_home_leg)
@@ -240,10 +245,21 @@ def write_summary(path: Path, acceptance: pd.DataFrame, fit_off: pd.DataFrame, f
     lines += ["## Hard controls that miss already without the control (listed beside point 4)", "",
               _md_table(listed, ["scope", "value", "bound", "reason"]),
               "## Margins without a usable target or a realised value", ""]
+    expected_absent = []
     for name, fit in (("without the control", fit_off), ("with the control", fit_on)):
         bad = fit[fit["reason"] != ""]
+        if name == "without the control":
+            # The control is off in this run, so its margins are no control of the solve by design.
+            is_expected = ((bad["control"] == "work_time_class")
+                           & bad["reason"].str.contains("not a control of this run's solve", regex=False))
+            expected_absent.append(bad[is_expected])
+            bad = bad[~is_expected]
         lines += [f"Run {name}: {len(bad)} of {len(fit)} margins.", "",
                   _md_table(bad, ["ars5", "control", "category", "reason"])]
+    expected = expected_absent[0]
+    lines += ["## Expected absence: work-time class margins of the run without the control "
+              "(the control is off in that run)", "",
+              f"Run without the control: {len(expected)} margins, expected to carry no target.", ""]
     inactive = margins[~margins["active"].astype(bool)]
     lines += ["## Scope of point 4", "",
               "Point 4 covers the registry controls of tier `hard` only. The other census controls (`employed`, "
