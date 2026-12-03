@@ -324,5 +324,13 @@ def test_a_plant_city_inside_a_district_rest_row_raises():
     script = _script()
     table = _destination([("municipality", "03103000", 234.0, 0.1, 0.1, 0.0),
                           ("district_rest", "03102_rest", 55.0, 0.1, 0.1, 0.0)])
-    with pytest.raises(ValueError, match="03102000.*03102_rest"):
+    with pytest.raises(ValueError, match=r"no table was written.*03102000 sits in district rest row 03102_rest"):
+        script.plant_city_exclusions(table)
+
+
+def test_a_plant_city_missing_from_the_destination_table_raises_with_its_own_message():
+    script = _script()
+    table = _destination([("municipality", "03103000", 234.0, 0.1, 0.1, 0.0),
+                          ("district_rest", "03102_rest", 0.0, np.nan, np.nan, np.nan)])
+    with pytest.raises(ValueError, match=r"no table was written.*03102000 is missing from the destination table"):
         script.plant_city_exclusions(table)

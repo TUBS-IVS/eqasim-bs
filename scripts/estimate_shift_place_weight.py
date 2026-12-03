@@ -67,13 +67,21 @@ def plant_city_exclusions(destination: pd.DataFrame) -> tuple:
     instead of reporting a fit "without" a city that is still in it.
     """
     municipal = set(destination.loc[destination["unit_kind"] == "municipality", "unit_id"])
-    in_rest = [city for city in PLANT_CITY_UNITS if city not in municipal]
-    if in_rest:
-        rest_rows = ["%s_rest" % city[:5] for city in in_rest]
-        raise ValueError(
-            "the destination table has no municipality row for %s, so the plant city sits in the district rest row(s) "
-            "%s, which cannot be split; the sensitivity fit without Wolfsburg and Salzgitter is not possible. "
-            "Extract the table with a lower --min-municipality-workers" % (in_rest, rest_rows))
+    rest = destination[destination["unit_kind"] == "district_rest"].set_index("unit_id")["n_effective"]
+    problems = []
+    for city in PLANT_CITY_UNITS:
+        if city in municipal:
+            continue
+        rest_id = "%s_rest" % city[:5]
+        if rest_id in rest.index and rest[rest_id] > 0:
+            problems.append("the city %s sits in district rest row %s, which cannot be split; extract the table "
+                            "with a lower --min-municipality-workers" % (city, rest_id))
+        else:
+            problems.append("the city %s is missing from the destination table (no municipality row and no "
+                            "respondents in district rest row %s); check the extraction" % (city, rest_id))
+    if problems:
+        raise ValueError("the sensitivity fit without Wolfsburg and Salzgitter is not possible, and no table was "
+                         "written: " + "; ".join(problems))
     return PLANT_CITY_UNITS
 
 ASSUMPTIONS = (
@@ -137,11 +145,11 @@ def main(argv=None) -> int:
             raise FileNotFoundError("input file %s is missing" % path)
 
     destination = F.read_destination_table(args.destination_table)
+    plant_cities = plant_city_exclusions(destination)  # raises before anything is read further or written
     place_types = F.read_place_types(args.place_types)
     buildings = F.read_candidate_buildings(args.buildings, args.building_municipalities)
     shares = F.shift_weight_share_by_unit(buildings, place_types, destination, max_unmapped_rate=args.max_unmapped_rate)
 
-    plant_cities = plant_city_exclusions(destination)
     full, frame_full = _fit_table(destination, shares, exclude_units=(), max_weight=args.max_weight)
     without, frame_without = _fit_table(destination, shares, exclude_units=plant_cities,
                                         max_weight=args.max_weight)
