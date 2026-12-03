@@ -761,6 +761,20 @@ config:
   braunschweig.employment_path: braunschweig/13111-06-02-4.xlsx
   braunschweig.employment_gemband_path: braunschweig/gemband-dlk-0-202506-xlsx.xlsx
   braunschweig.employees_path: braunschweig/13111-01-03-5.xlsx
+  # Suppressed municipal cells (marker ".") of the workbook above (ADR-0215, #709). Valid values:
+  # district_residual = estimate each cell from the Landkreis total minus the disclosed municipal values,
+  # split by the priors table; zero = count suppressed cells as 0 (previous behaviour).
+  braunschweig.employees_suppressed_cells: district_residual
+  # Priors table of the suppressed cells, relative to data_path (columns ags and prior_value > 0;
+  # record docs/registry/data/svb_workplace_suppressed_cell_priors.yml).
+  braunschweig.employees_suppressed_priors_path: braunschweig/svb/svb_workplace_suppressed_cell_priors.csv
+  # Largest share (fraction, 0 to 1) of the in-scope workplace total that the estimated cells may make up;
+  # above it the employees stage raises. ASSUMPTION, not a literature value (ADR-0215).
+  braunschweig.employees_max_estimated_weight_share: 0.02
+  # Largest share (fraction, 0 to 1) of a district total by which the disclosed municipal values may fall
+  # short of it in a Landkreis without any suppressed cell; above it the employees stage raises (below it
+  # only a warning). ASSUMPTION, not a literature value (ADR-0215).
+  braunschweig.employees_max_unexplained_residual_share: 0.01
   braunschweig.pendler_ein_path: braunschweig/statistik_pendler_2026042493412.csv
   braunschweig.pendler_aus_path: braunschweig/statistik_pendler_2026042493430.csv
   braunschweig.zensus_households_path: braunschweig/5000H-2001_de_flat.csv

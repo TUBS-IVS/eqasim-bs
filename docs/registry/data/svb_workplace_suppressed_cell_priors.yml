@@ -1,0 +1,69 @@
+dataset: svb_workplace_suppressed_cell_priors
+title: Priors for the suppressed municipal cells of the SvB-at-workplace workbook
+provider: hand-assembled in-repo from the BA Beschaeftigtenstatistik Gemeindeband (published counts) and one stated assumption
+vintage: |
+  Published rows: BA Gemeindeband, reference date 30 June 2024, read from the source workbook on 2 December 2026
+  (file, hash and sheet under acquisition). The assumption row has no BA value (see limitations).
+geography: |
+  Five Gemeinden whose cell in GENESIS 13111-01-03-5 (30 June 2025) is suppressed: Tappenbeck, Wagenhoff
+  (Landkreis Gifhorn), Danndorf, Mariental and Querenhorst (Landkreis Helmstedt). One row per Gemeinde.
+crs: null
+roles:
+- reference_table
+used_by:
+- braunschweig.data.census.employees
+acquisition:
+  method: committed
+  source: |
+    Published rows read from the BA workbook gemband-dlk-0-202406-xlsx.xlsx (downloaded on 2 December 2026
+    from https://statistik.arbeitsagentur.de/Statistikdaten/Detail/202406/iiia6/beschaeftigung-sozbe-gemband/gemband-dlk-0-202406-xlsx.xlsx?__blob=publicationFile&v=1).
+    Local file, not committed: eqasim-data/data/braunschweig/svb/raw/ba_gemeindeband_202406/gemband-dlk-0-202406-xlsx.xlsx,
+    1,571,328 bytes, SHA-256 527a75e543e866b3238726eb9e7372525104477a1e769cb2f7468a2cd38c5d75.
+    Sheet "Gemeindedaten", column "Arbeitsort" (numbered 9 in the sheet's header row), reference date 30 June 2024;
+    the four published values of the table (Tappenbeck, Danndorf, Mariental, Querenhorst) equal the cells read there.
+    Wagenhoff: see limitations. Columns of the table: ags, name, prior_value, prior_year, prior_basis (published or
+    assumption), source.
+    Citation as the workbook's imprint asks: "Statistik der Bundesagentur fuer Arbeit, Tabellen, Gemeindedaten der
+    sozialversicherungspflichtig Beschaeftigten nach Wohn- und Arbeitsort, Nuernberg, Stichtag 30.6.2024".
+  script: null
+storage:
+  expected_path: eqasim-data/data/braunschweig/svb/svb_workplace_suppressed_cell_priors.csv
+  committed: true
+  local_only: false
+verification:
+  verifier_entry: null
+  notes: |
+    Not listed in scripts/verify_braunschweig_inputs.py: committed with the checkout and read by the
+    employees stage (its validate step folds the CRLF-normalised content digest into the stage token, in mode district_residual only). Pinned by tests/test_employees_suppressed_cells.py.
+    The path is ignored by the catch-all eqasim-data/* rule, so the file is committed with git add -f; the
+    .gitignore comment lists it.
+requirements:
+  synthesis: required
+  matsim: not_needed
+  production: required
+licensing:
+  license: BA terms of use (Impressum of the Gemeindeband; free use with a source reference, no alteration, own calculations marked, link to the BA statistics homepage when published online)
+  restricted: false
+  redistribution: allowed
+  notes: |
+    The terms are owned by the licensing block of the record ba_gemband (same product; the Impressum of the June
+    2024 file used here and of the June 2025 file is identical, read 2 December 2026). How this committed table
+    meets them: every row cites its source, the four published BA integers are stored unaltered, the
+    district-residual estimates built on them are own calculations and are marked as estimates (the ledger of the
+    employees stage, ADR-0215), and, because this repository is public, the homepage of the BA statistics is linked
+    here: http://statistik.arbeitsagentur.de.
+limitations: |
+  The priors only set the relative size of the suppressed cells inside their Landkreis; the district residual
+  sets the level (rule and rejected alternatives: ADR-0215). The Wagenhoff row is an assumption, not a
+  published count: its workplace cell is "*" in the June 2024 workbook as well. The 57,930 potential units of the
+  source text of its row are the sum of assigned_Workers in the zones layer of the delivered potentials file
+  (record building_potentials_redistribution) over the zones whose number starts with 3151, the zone numbers of the
+  Landkreis Gifhorn (57,929.7 before rounding), and 43,611 is the Gifhorn total of the GENESIS workbook
+  (record genesis_svb_workplace); neither is a BA count of the municipality. The same row publishes a count of
+  persons who live and work in the municipality (column "Wohnort gleich Arbeitsort"), which is a lower bound of its
+  workplace count; the stated value is above that bound. Earlier June releases were not read; why June 2024 is
+  the newest release with a published count is stated in ADR-0215 (section ASSUMPTION). The row stays
+  prior_basis = assumption. The priors are one year older than the workbook they split.
+notes: |
+  Part A of umbrella issue #709. The rule is owned by ADR-0215; the stage record is
+  braunschweig.data.census.employees; the suppressed workbook is genesis_svb_workplace.

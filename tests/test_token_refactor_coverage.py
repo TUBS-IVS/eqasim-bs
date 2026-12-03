@@ -39,7 +39,9 @@ REPO = pathlib.Path(__file__).resolve().parents[1]
 #: 2026-11-28 on branch claude/i140-student-flows-fde844: 71 (+1 braunschweig.analysis.synthesis.student_flows, #140).
 #: 2026-11-28 on branch claude/i140-student-flows-fde844: 72 (+1 braunschweig.analysis.synthesis.student_out_commuters, #140).
 #: 76 after merging claude/i140-student-synthesis-2ddca2 (74) into claude/i140-student-flows-fde844 (+2 student analysis stages).
-EXPECTED_SOURCE_HASHING_STAGES = 76
+#: 2026-12-02 on branch feature/i709-workplaces-2025: 77 (+1 braunschweig.data.census.employees, the suppressed-cell
+#: estimator became a hashed helper, ADR-0215).
+EXPECTED_SOURCE_HASHING_STAGES = 77
 
 #: Stages whose token holds a non-source part (data files, sizes) next to the module digests.
 _COMPOSITE_STAGES = {
@@ -78,6 +80,9 @@ _COMPOSITE_STAGES = {
     # Holds the digests of every SrV table the draw reads (the student cells' tables too while
     # day_absence_student_cells_enabled is ON) next to the module digests while the stage is ON (#140, ADR-0212).
     "braunschweig.synthesis.day_absence.absence_stage",
+    # Holds the content digest of the GENESIS workbook and, in mode district_residual only, of the
+    # suppressed-cell priors table next to the module digest (ADR-0215).
+    "braunschweig.data.census.employees",
 }
 
 

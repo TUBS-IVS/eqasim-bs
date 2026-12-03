@@ -131,7 +131,15 @@ zensus_hh_inspect.txt
 # eqasim-data/data/braunschweig/schools/student_destination_points.csv (record
 # docs/registry/data/student_destination_points.yml), the hand-read LSN population table
 # eqasim-data/data/braunschweig/popsim/lsn_population_20_29_by_kreis.csv (A100001K, dl-de/by-2-0; record
-# docs/registry/data/lsn_population_20_29_by_kreis.yml), the census school-degree counts of
+# docs/registry/data/lsn_population_20_29_by_kreis.yml), the hand-assembled priors table of the
+# suppressed municipal workplace cells (eqasim-data/data/braunschweig/svb/svb_workplace_suppressed_cell_priors.csv,
+# five rows of published BA counts plus one stated assumption; record
+# docs/registry/data/svb_workplace_suppressed_cell_priors.yml), the hand-edited pinned-sites table of the
+# 2025 work-potential release (eqasim-data/data/braunschweig/svb/workplace_pinned_sites.csv, 36 rows of
+# cited public headcounts; record docs/registry/data/workplace_pinned_sites.yml) and the eight-row ETR 2025
+# district table at the publisher's released precision
+# (eqasim-data/data/braunschweig/svb/etr2025_employed_by_kreis.csv; record
+# docs/registry/data/etr2025_employed_by_kreis.yml), the census school-degree counts of
 # scripts/build_srv_school_weight.py
 # eqasim-data/data/braunschweig/popsim/zensus2022_school_degree_by_kreis_age.csv (Zensus 2022 table
 # 2000S-2038, dl-de/by-2-0; record docs/registry/data/zensus2022_school_degree_by_kreis_age.yml; its
