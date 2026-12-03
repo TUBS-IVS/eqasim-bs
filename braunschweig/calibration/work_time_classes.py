@@ -1,0 +1,459 @@
+"""Work-time classes of a person's day at the own workplace (issue #709, shift-days part 1).
+
+One set of pure rules, used by the SrV table extraction, the PopulationSim seed and the analyses
+of the shift-days feature, so that the SrV reference, the MiD donor seed and the synthetic trip
+table classify a day by the SAME definition. No file-system access, no synpp dependency.
+
+Vocabulary
+----------
+* A **stay** is one stay at the person's own workplace: ``arrival_min`` (minutes after midnight;
+  NaN when the day starts at the workplace), ``departure_min`` (NaN when the day ends there) and
+  ``terminal`` (True when the stay is the last thing the day reports: no later trip of any
+  kind).
+* The class of a person (:data:`CLASSES`) is ``evening``, ``late``, ``early`` or ``other``
+  (priority order of :data:`SHIFT_CLASSES`). ``morning`` is a separate flag (a stay without
+  arrival and a departure in :data:`MORNING_DEPARTURE`), never a class.
+
+Rules (all bounds inclusive, minutes after midnight)
+----------------------------------------------------
+* ``early`` / ``late``: ONE stay meets arrival, departure and stay length of :data:`EARLY` /
+  :data:`LATE` at the same time; two stays never combine into one class.
+* ``evening``: the person's last stay is ``terminal``, has an arrival in
+  :data:`EVENING_ARRIVAL` and no departure. An evening arrival with an observed departure is not
+  an evening day.
+* A stay after which the reported sequence breaks (the next trip is missing or invalid, or does
+  not start at the workplace) is CENSORED: it is not returned, it is counted in
+  ``stays.attrs["n_censored"]``, and it makes nobody an evening day.
+* A person without a stay is absent from :func:`classify_persons`; callers treat absent as
+  ``other``.
+
+Assumptions (explicit, not measured here)
+-----------------------------------------
+* ASSUMPTION: the class bounds are the values fixed in the shift-days design (v4.3); they are
+  module constants, not data-derived thresholds.
+* ASSUMPTION: in the SrV delivery ``E_WEG_GUELTIG == 1`` marks a valid trip ("Gueltiger Weg", see
+  :data:`SRV_VALID_TRIP_CODE`); a trip is purposely NOT filtered for anything else here. This
+  differs from the participation aggregates, which deliberately ignore the column: a stay time
+  rests on the trip's times, so an invalid trip breaks the sequence.
+* MiD ``W_FOLGETAG`` is the MiD 2023 B1 codeplan variable "Ankunftszeit am Folgetag" (sheet
+  ``Wege``): 0 no, 1 yes, 701 not collected for the summaries of regular occupational trips
+  (rbW). Only the value 1 moves a leg's ARRIVAL by 1440 minutes; the following departure stays on
+  the same time axis by adding 1440 for every earlier leg of the person that arrived on the
+  following day. The next day is never guessed from the clock times.
+* The MiD legs passed to :func:`stays_from_mid_legs` must already be reduced by
+  :func:`braunschweig.popsim.trips.legs_kept_by_the_trip_build` and marked by
+  :func:`mark_dropped_followers`; the filtered frame alone no longer shows which later legs the
+  trip build dropped.
+
+Fallback transparency: censored stays, invalid times and unknown next-day codes are counted in the
+returned frame's ``.attrs`` and logged; nothing is read as a default.
+"""
+from __future__ import annotations
+
+import logging
+from typing import Sequence
+
+import numpy as np
+import pandas as pd
+
+logger = logging.getLogger(__name__)
+
+SHIFT_CLASSES = ("evening", "late", "early")  # priority order
+CLASSES = SHIFT_CLASSES + ("other",)
+MORNING = "morning"  # a flag of SrV and of the model's trip table, never a seed class
+
+#: Inclusive bounds in minutes after midnight.
+EARLY = {"arrival": (270, 420), "departure": (780, 900), "stay": (420, 600)}
+LATE = {"arrival": (750, 900), "departure": (1230, 1380), "stay": (360, 600)}
+EVENING_ARRIVAL = (1200, 1380)
+MORNING_DEPARTURE = (300, 450)
+
+#: ``E_WEG_GUELTIG`` value of a valid SrV trip (ASSUMPTION, see module docstring).
+SRV_VALID_TRIP_CODE = 1
+#: SrV purpose code of the own workplace (``V_ZWECK`` / ``E_START_ZWECK``).
+SRV_WORK_CODE = 1
+#: MiD ``W_ZWECK`` code of the own workplace.
+MID_WORK_CODE = 1
+#: ``W_FOLGETAG`` codes: 1 = arrival on the following day; 0 no and 701 (rbW, not collected) are not.
+MID_NEXT_DAY_CODE = 1
+MID_NEXT_DAY_KNOWN_CODES = (0, 1, 701)
+
+_MINUTES_PER_DAY = 1440
+_STAY_COLUMNS = ("arrival_min", "departure_min", "terminal")
+
+
+def _within(values: pd.Series, bounds: tuple) -> pd.Series:
+    """Inclusive range test; NaN is False."""
+    return values.between(bounds[0], bounds[1])
+
+
+def _shift_masks(arrival: pd.Series, departure: pd.Series) -> tuple:
+    """``(is_late, is_early)`` masks of stays with arrival, departure and stay length."""
+    length = departure - arrival
+    late = (_within(arrival, LATE["arrival"]) & _within(departure, LATE["departure"])
+            & _within(length, LATE["stay"]))
+    early = (_within(arrival, EARLY["arrival"]) & _within(departure, EARLY["departure"])
+             & _within(length, EARLY["stay"]))
+    return late, early
+
+
+def classify_stay(arrival_min: float, departure_min: float) -> str:
+    """Class of ONE stay with both times: ``late``, ``early`` or ``other`` (never ``evening``).
+
+    The rule :func:`classify_persons` applies to a single stay; ``evening`` needs the end of the
+    day and cannot be decided from one stay with a departure. A NaN time gives ``other``.
+
+    Parameters
+    ----------
+    arrival_min, departure_min:
+        Minutes after midnight.
+    """
+    late, early = _shift_masks(pd.Series([float(arrival_min)]), pd.Series([float(departure_min)]))
+    if bool(late.iloc[0]):
+        return "late"
+    if bool(early.iloc[0]):
+        return "early"
+    return "other"
+
+
+def classify_persons(stays: pd.DataFrame, keys: Sequence[str]) -> pd.DataFrame:
+    """One row per person key with ``work_time_class`` (one of :data:`CLASSES`) and ``morning``.
+
+    Parameters
+    ----------
+    stays:
+        One row per stay at the own workplace: the ``keys`` columns, ``arrival_min``,
+        ``departure_min`` and ``terminal`` (see the module docstring). Censored stays must not be
+        in the frame (the ``stays_from_*`` functions do not return them).
+    keys:
+        Columns identifying a person.
+
+    Returns
+    -------
+    pd.DataFrame
+        ``keys`` + ``work_time_class`` + ``morning`` (True when a stay has no arrival and a
+        departure in :data:`MORNING_DEPARTURE`). A person without a stay is absent.
+    """
+    keys = list(keys)
+    missing = [c for c in keys + list(_STAY_COLUMNS) if c not in stays.columns]
+    if missing:
+        raise KeyError(f"classify_persons: stays lack the column(s) {missing}")
+    if stays.empty:
+        return pd.DataFrame(columns=keys + ["work_time_class", "morning"])
+
+    frame = stays.sort_values(keys + ["arrival_min"], na_position="first", kind="stable")
+    arrival = frame["arrival_min"].astype(float)
+    departure = frame["departure_min"].astype(float)
+    late, early = _shift_masks(arrival, departure)
+    morning = arrival.isna() & _within(departure, MORNING_DEPARTURE)
+    evening_stay = (frame["terminal"].astype(bool) & _within(arrival, EVENING_ARRIVAL)
+                    & departure.isna())
+    # Only the person's LAST stay can be an evening day.
+    is_last = ~frame.duplicated(subset=keys, keep="last")
+    flags = pd.DataFrame({
+        "evening": evening_stay & is_last, "late": late, "early": early, "morning": morning,
+    })
+    for key in keys:
+        flags[key] = frame[key].to_numpy()
+    per_person = flags.groupby(keys, sort=True, dropna=False).any().reset_index()
+    condition = [per_person[c].to_numpy() for c in SHIFT_CLASSES]
+    per_person["work_time_class"] = np.select(condition, list(SHIFT_CLASSES), default="other")
+    result = per_person[keys + ["work_time_class", "morning"]]
+    logger.info("[work_time_classes] %d persons classified: %s; morning flag %d",
+                len(result), result["work_time_class"].value_counts().to_dict(),
+                int(result["morning"].sum()))
+    return result
+
+
+def _numeric_minutes(values: pd.Series) -> pd.Series:
+    """Minutes as float; a negative value (SrV missing code) is NaN."""
+    numeric = pd.to_numeric(values, errors="coerce").astype(float)
+    return numeric.where(numeric >= 0)
+
+
+def _stays_frame(rows: list, keys: Sequence[str], extra: Sequence[str] = ()) -> pd.DataFrame:
+    return pd.DataFrame(rows, columns=list(keys) + list(_STAY_COLUMNS) + list(extra))
+
+
+def stays_from_srv(trips: pd.DataFrame) -> pd.DataFrame:
+    """Stays at the own workplace from SrV trips (keys ``HHNR``, ``PNR``).
+
+    Columns read: ``HHNR, PNR, WNR, V_ZWECK, E_START_ZWECK, E_BEGINN, E_ANKUNFT, E_WEG_GUELTIG``
+    and, when present, ``V_ZIEL_AGS`` / ``V_START_AGS`` for the workplace municipality.
+
+    A valid trip with ``V_ZWECK == 1`` opens a stay at ``E_ANKUNFT``. The trip with the next
+    ``WNR`` closes it at its ``E_BEGINN`` when it is valid and its ``E_START_ZWECK == 1``; when
+    that trip is missing, invalid or starts elsewhere the stay is censored; when no later trip
+    exists at all the stay is open and ``terminal``. A valid first trip (``WNR == 1``) with
+    ``E_START_ZWECK == 1`` gives a stay without arrival ending at its ``E_BEGINN``.
+
+    Returns
+    -------
+    pd.DataFrame
+        ``HHNR, PNR, arrival_min, departure_min, terminal, workplace_ags``; ``attrs`` carry
+        ``n_censored`` and ``n_invalid_times``. ``workplace_ags`` keeps a missing municipality as
+        an empty value (NaN), so a join on it does not drop the stay.
+    """
+    keys = ["HHNR", "PNR"]
+    required = keys + ["WNR", "V_ZWECK", "E_START_ZWECK", "E_BEGINN", "E_ANKUNFT", "E_WEG_GUELTIG"]
+    missing = [c for c in required if c not in trips.columns]
+    if missing:
+        raise KeyError(f"stays_from_srv: trips lack the column(s) {missing}")
+    has_destination = "V_ZIEL_AGS" in trips.columns
+    has_start = "V_START_AGS" in trips.columns
+    if not (has_destination and has_start):
+        logger.warning("[work_time_classes] SrV trips lack %s: the workplace municipality is "
+                       "empty for the stays that need it",
+                       [c for c, present in (("V_ZIEL_AGS", has_destination),
+                                             ("V_START_AGS", has_start)) if not present])
+
+    t = trips.copy()
+    t["WNR"] = pd.to_numeric(t["WNR"], errors="raise").astype(int)
+    t["valid"] = pd.to_numeric(t["E_WEG_GUELTIG"], errors="coerce") == SRV_VALID_TRIP_CODE
+    t["starts_work"] = pd.to_numeric(t["E_START_ZWECK"], errors="coerce") == SRV_WORK_CODE
+    t["to_work"] = pd.to_numeric(t["V_ZWECK"], errors="coerce") == SRV_WORK_CODE
+    t["dep"] = _numeric_minutes(t["E_BEGINN"])
+    t["arr"] = _numeric_minutes(t["E_ANKUNFT"])
+    t["dest_ags"] = t["V_ZIEL_AGS"] if has_destination else np.nan
+    t["start_ags"] = t["V_START_AGS"] if has_start else np.nan
+    t = t.sort_values(keys + ["WNR"], kind="stable").reset_index(drop=True)
+    last_wnr = t.groupby(keys, dropna=False)["WNR"].transform("max")
+
+    following = t[keys + ["WNR", "valid", "starts_work", "dep"]].copy()
+    following["WNR"] = following["WNR"] - 1
+    following = following.rename(columns={"valid": "valid_next", "starts_work": "starts_work_next",
+                                          "dep": "dep_next"})
+    following["has_next"] = True
+    joined = t.merge(following, on=keys + ["WNR"], how="left")
+    joined["has_next"] = joined["has_next"].fillna(False).astype(bool)
+    joined["last_wnr"] = last_wnr.to_numpy()
+
+    n_invalid = 0
+    n_censored = 0
+    rows = []
+    # Stays opened by an arrival at the own workplace.
+    for r in joined[joined["valid"] & joined["to_work"]].itertuples(index=False):
+        record = r._asdict()
+        if record["has_next"]:
+            if not (record["valid_next"] and record["starts_work_next"]):
+                n_censored += 1
+                continue
+            departure, terminal = record["dep_next"], False
+        elif record["last_wnr"] > record["WNR"]:
+            n_censored += 1
+            continue
+        else:
+            departure, terminal = np.nan, True
+        if pd.isna(record["arr"]) or (not terminal and pd.isna(departure)):
+            n_invalid += 1
+            continue
+        rows.append([record["HHNR"], record["PNR"], record["arr"], departure, terminal,
+                     record["dest_ags"]])
+    # Stays that were already running when the day began (first trip leaves the workplace).
+    for r in joined[joined["valid"] & joined["starts_work"] & (joined["WNR"] == 1)].itertuples(
+            index=False):
+        if pd.isna(r.dep):
+            n_invalid += 1
+            continue
+        rows.append([r.HHNR, r.PNR, np.nan, r.dep, False, r.start_ags])
+
+    out = _stays_frame(rows, keys, extra=["workplace_ags"])
+    out["terminal"] = out["terminal"].astype(bool)
+    out.attrs["n_censored"] = n_censored
+    out.attrs["n_invalid_times"] = n_invalid
+    logger.info("[work_time_classes] SrV stays: %d returned, %d censored (broken sequence), %d "
+                "dropped for an invalid time", len(out), n_censored, n_invalid)
+    return out
+
+
+def mark_dropped_followers(raw_legs: pd.DataFrame, kept_legs: pd.DataFrame, *,
+                           household_col: str = "H_ID", person_col: str = "P_ID",
+                           trip_col: str = "W_ID") -> pd.DataFrame:
+    """``kept_legs`` plus the bool column ``followed_by_dropped_leg``.
+
+    True when the raw diary of the same person has a later leg (greater ``trip_col``) that is not
+    in ``kept_legs``: the trip build dropped it (rbW summary leg, leading arrive-home leg, ...).
+    Must be computed on the RAW legs before the filter result is used, because the filtered frame
+    alone no longer shows what was dropped.
+
+    Parameters
+    ----------
+    raw_legs:
+        The MiD legs before :func:`braunschweig.popsim.trips.legs_kept_by_the_trip_build`.
+    kept_legs:
+        The legs that function returned (a subset of ``raw_legs`` by the three key columns).
+    """
+    keys = [household_col, person_col, trip_col]
+    person = [household_col, person_col]
+    kept_keys = kept_legs[keys].drop_duplicates()
+    raw_keys = raw_legs[keys].drop_duplicates()
+    marked = raw_keys.merge(kept_keys, on=keys, how="left", indicator=True)
+    dropped = marked[marked["_merge"] == "left_only"]
+    out = kept_legs.copy()
+    if dropped.empty:
+        out["followed_by_dropped_leg"] = False
+    else:
+        last_dropped = dropped.groupby(person)[trip_col].max().rename("_last_dropped")
+        joined = out[person].merge(last_dropped, left_on=person, right_index=True, how="left")
+        out["followed_by_dropped_leg"] = (out[trip_col].to_numpy()
+                                          < joined["_last_dropped"].to_numpy())
+        out["followed_by_dropped_leg"] = out["followed_by_dropped_leg"].fillna(False).astype(bool)
+    logger.info("[work_time_classes] MiD legs: %d raw, %d kept, %d dropped; %d kept legs are "
+                "followed by a dropped leg", len(raw_keys), len(kept_keys), len(dropped),
+                int(out["followed_by_dropped_leg"].sum()))
+    return out
+
+
+def _mid_clock_minutes(hours: pd.Series, minutes: pd.Series) -> pd.Series:
+    """Minutes after midnight from MiD hour and minute; codes outside the clock range are NaN."""
+    hours = pd.to_numeric(hours, errors="coerce").astype(float)
+    minutes = pd.to_numeric(minutes, errors="coerce").astype(float)
+    valid = hours.between(0, 23) & minutes.between(0, 59)
+    return (hours * 60.0 + minutes).where(valid)
+
+
+def stays_from_mid_legs(legs: pd.DataFrame, *, household_col: str = "H_ID",
+                        person_col: str = "P_ID") -> pd.DataFrame:
+    """Stays at the own workplace from MiD legs (see the module docstring for the contract).
+
+    ``legs`` carries ``W_ID, W_ZWECK, W_SZS, W_SZM, W_AZS, W_AZM, W_FOLGETAG`` and the bool
+    column ``followed_by_dropped_leg`` of :func:`mark_dropped_followers`. A leg with
+    ``W_ZWECK == 1`` opens a stay at its arrival (plus 1440 for every leg of the person up to and
+    including it that arrived on the following day); the person's next kept leg closes it at its
+    departure; with no next leg the stay is open and ``terminal``, except that an open stay
+    followed by a dropped leg is censored. Legs with an invalid hour or minute give no stay.
+
+    Returns
+    -------
+    pd.DataFrame
+        ``household_col, person_col, arrival_min, departure_min, terminal``; ``attrs`` carry
+        ``n_censored``, ``n_invalid_times`` and ``n_unknown_next_day_codes``.
+    """
+    keys = [household_col, person_col]
+    required = keys + ["W_ID", "W_ZWECK", "W_SZS", "W_SZM", "W_AZS", "W_AZM", "W_FOLGETAG",
+                       "followed_by_dropped_leg"]
+    missing = [c for c in required if c not in legs.columns]
+    if missing:
+        raise KeyError(f"stays_from_mid_legs: legs lack the column(s) {missing}; W_FOLGETAG is "
+                       "never guessed from clock times and followed_by_dropped_leg comes from "
+                       "mark_dropped_followers")
+    t = legs.sort_values(keys + ["W_ID"], kind="stable").reset_index(drop=True)
+    folgetag = pd.to_numeric(t["W_FOLGETAG"], errors="coerce")
+    n_unknown_codes = int((~folgetag.isin(MID_NEXT_DAY_KNOWN_CODES)).sum())
+    if n_unknown_codes:
+        logger.warning("[work_time_classes] %d MiD legs carry a W_FOLGETAG outside %s; they are "
+                       "not read as a next day", n_unknown_codes, MID_NEXT_DAY_KNOWN_CODES)
+    next_day = (folgetag == MID_NEXT_DAY_CODE).astype(int)
+    crossed_incl = next_day.groupby([t[k] for k in keys], dropna=False).cumsum()
+    crossed_before = crossed_incl - next_day
+    t["arrival"] = (_mid_clock_minutes(t["W_AZS"], t["W_AZM"])
+                    + _MINUTES_PER_DAY * crossed_incl)
+    t["departure"] = (_mid_clock_minutes(t["W_SZS"], t["W_SZM"])
+                      + _MINUTES_PER_DAY * crossed_before)
+    group = t.groupby(keys, dropna=False)
+    t["next_departure"] = group["departure"].shift(-1)
+    t["has_next"] = group["W_ID"].shift(-1).notna()
+
+    n_invalid = 0
+    n_censored = 0
+    rows = []
+    to_work = pd.to_numeric(t["W_ZWECK"], errors="coerce") == MID_WORK_CODE
+    for r in t[to_work].itertuples(index=False):
+        if pd.isna(r.arrival):
+            n_invalid += 1
+            continue
+        if r.has_next:
+            if pd.isna(r.next_departure):
+                n_invalid += 1
+                continue
+            departure, terminal = r.next_departure, False
+        elif bool(r.followed_by_dropped_leg):
+            n_censored += 1
+            continue
+        else:
+            departure, terminal = np.nan, True
+        rows.append([getattr(r, household_col), getattr(r, person_col), r.arrival, departure,
+                     terminal])
+    out = _stays_frame(rows, keys)
+    out["terminal"] = out["terminal"].astype(bool)
+    out.attrs["n_censored"] = n_censored
+    out.attrs["n_invalid_times"] = n_invalid
+    out.attrs["n_unknown_next_day_codes"] = n_unknown_codes
+    logger.info("[work_time_classes] MiD stays: %d returned, %d censored (a dropped later leg), "
+                "%d dropped for an invalid time", len(out), n_censored, n_invalid)
+    return out
+
+
+def _require_complete_bool(trips: pd.DataFrame, column: str) -> pd.Series:
+    if column not in trips.columns:
+        raise KeyError(f"stays_from_trip_table: trips lack the column '{column}'")
+    values = trips[column]
+    if values.isna().any():
+        raise ValueError(
+            f"stays_from_trip_table: column '{column}' has {int(values.isna().sum())} missing "
+            "value(s); a missing flag is never read as False (it would turn an invented "
+            "departure into an observed one)")
+    return values.astype(bool)
+
+
+def stays_from_trip_table(trips: pd.DataFrame) -> pd.DataFrame:
+    """Stays at the own workplace from the ``synthesis.population.trips`` contract.
+
+    Needs ``person_id, trip_index, departure_time, arrival_time`` (seconds) and the bool columns
+    ``to_own_workplace`` and ``is_synthetic_closure``; ``is_morning_return`` is optional (a table
+    without the column has none). A trip with ``to_own_workplace`` opens a stay; the person's next
+    trip closes it unless that trip is a synthetic closure, which leaves it open (and
+    ``terminal``). A missing value in a flag column raises. A person's first trip that is a
+    morning return gives a stay without arrival ending at the trip's departure.
+
+    Returns
+    -------
+    pd.DataFrame
+        ``person_id, arrival_min, departure_min, terminal``; ``attrs`` carry ``n_censored`` (always
+        0: a trip table has no broken sequences) and ``n_invalid_times``.
+    """
+    key = "person_id"
+    required = [key, "trip_index", "departure_time", "arrival_time"]
+    missing = [c for c in required if c not in trips.columns]
+    if missing:
+        raise KeyError(f"stays_from_trip_table: trips lack the column(s) {missing}")
+    t = trips.copy()
+    t["tt_own"] = _require_complete_bool(t, "to_own_workplace")
+    t["tt_closure"] = _require_complete_bool(t, "is_synthetic_closure")
+    t["tt_morning"] = (_require_complete_bool(t, "is_morning_return")
+                     if "is_morning_return" in t.columns else False)
+    t = t.sort_values([key, "trip_index"], kind="stable").reset_index(drop=True)
+    t["tt_arr"] = pd.to_numeric(t["arrival_time"], errors="coerce") / 60.0
+    t["tt_dep"] = pd.to_numeric(t["departure_time"], errors="coerce") / 60.0
+    group = t.groupby(key, dropna=False)
+    t["tt_has_next"] = group[key].shift(-1).notna()
+    t["tt_next_dep"] = group["tt_dep"].shift(-1)
+    t["tt_next_closure"] = group["tt_closure"].shift(-1).fillna(False).astype(bool)
+    t["tt_first"] = ~t.duplicated(subset=[key], keep="first")
+
+    n_invalid = 0
+    rows = []
+    for r in t[t["tt_own"]].itertuples(index=False):
+        if pd.isna(r.tt_arr):
+            n_invalid += 1
+            continue
+        if r.tt_has_next and not r.tt_next_closure:
+            if pd.isna(r.tt_next_dep):
+                n_invalid += 1
+                continue
+            departure, terminal = r.tt_next_dep, False
+        else:
+            departure, terminal = np.nan, True
+        rows.append([getattr(r, key), r.tt_arr, departure, terminal])
+    for r in t[t["tt_first"] & t["tt_morning"]].itertuples(index=False):
+        if pd.isna(r.tt_dep):
+            n_invalid += 1
+            continue
+        rows.append([getattr(r, key), np.nan, r.tt_dep, False])
+    out = _stays_frame(rows, [key])
+    out["terminal"] = out["terminal"].astype(bool)
+    out.attrs["n_censored"] = 0
+    out.attrs["n_invalid_times"] = n_invalid
+    logger.info("[work_time_classes] trip-table stays: %d returned, %d dropped for an invalid "
+                "time", len(out), n_invalid)
+    return out

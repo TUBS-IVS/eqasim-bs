@@ -1,0 +1,261 @@
+"""Tests for braunschweig.calibration.work_time_classes (issue #709, shift-days part 1)."""
+import pandas as pd
+import pytest
+
+from braunschweig.calibration import work_time_classes as W
+
+NAN = float("nan")
+
+
+def _frame(stays):
+    frame = pd.DataFrame(stays)
+    if "terminal" not in frame:  # in these fixtures a stay without departure is the end of the reported day
+        frame["terminal"] = frame["departure_min"].isna()
+    return frame
+
+
+def _classes(stays):
+    out = W.classify_persons(_frame(stays), ["person_id"])
+    return out.set_index("person_id")["work_time_class"].to_dict()
+
+
+def _hm(minutes):
+    return divmod(int(minutes), 60)
+
+
+# ----------------------------------------------------------------------------- the person rule
+def test_each_class_and_the_priority_order():
+    stays = {"person_id": [1, 2, 3, 4, 5, 5, 6],
+             "arrival_min": [350, 850, 350, 1290, 350, 1300, 480],
+             "departure_min": [845, 1325, 700, NAN, 845, NAN, 990]}
+    assert _classes(stays) == {1: "early", 2: "late", 3: "other", 4: "evening", 5: "evening", 6: "other"}
+
+
+def test_nursing_duty_times_fall_into_the_classes():
+    # handovers at 13:15 and 20:45: early 05:45-13:30, late 12:55-21:05, night from 20:40
+    stays = {"person_id": [1, 2, 3], "arrival_min": [345, 775, 1240], "departure_min": [810, 1265, NAN]}
+    assert _classes(stays) == {1: "early", 2: "late", 3: "evening"}
+
+
+def test_a_short_friday_day_is_not_an_early_shift():
+    stays = {"person_id": [1, 2], "arrival_min": [405, 405], "departure_min": [780, 830]}  # 06:45-13:00, 06:45-13:50
+    assert _classes(stays) == {1: "other", 2: "early"}
+
+
+def test_two_stays_never_combine_into_one_class():
+    stays = {"person_id": [8, 8], "arrival_min": [360, 660], "departure_min": [600, 840]}
+    assert _classes(stays) == {8: "other"}
+
+
+def test_an_evening_arrival_with_an_observed_departure_is_not_an_evening_day():
+    stays = {"person_id": [9], "arrival_min": [1295], "departure_min": [1400]}
+    assert _classes(stays) == {9: "other"}
+
+
+def test_a_stay_without_arrival_or_departure_has_no_early_or_late_class():
+    stays = {"person_id": [1, 2], "arrival_min": [NAN, 350], "departure_min": [370, NAN]}
+    out = W.classify_persons(_frame(stays), ["person_id"]).set_index("person_id")
+    assert out["work_time_class"].to_dict() == {1: "other", 2: "other"}
+    assert out["morning"].to_dict() == {1: True, 2: False}
+
+
+def test_a_departure_at_exactly_seven_thirty_is_a_morning_stay():
+    stays = {"person_id": [1, 2], "arrival_min": [NAN, NAN], "departure_min": [450, 451]}
+    out = W.classify_persons(_frame(stays), ["person_id"]).set_index("person_id")
+    assert out["morning"].to_dict() == {1: True, 2: False}
+
+
+def test_an_open_stay_that_is_not_terminal_is_no_evening_day():
+    stays = {"person_id": [1], "arrival_min": [1290], "departure_min": [NAN], "terminal": [False]}
+    assert _classes(stays) == {1: "other"}
+
+
+def test_classify_stay_agrees_with_the_person_rule():
+    assert W.classify_stay(350, 840) == "early"
+    assert W.classify_stay(790, 1300) == "late"
+    assert W.classify_stay(480, 990) == "other"
+    assert W.classify_stay(NAN, 990) == "other"
+    for arrival, departure in [(350, 840), (790, 1300), (480, 990), (405, 780)]:
+        stay = {"person_id": [1], "arrival_min": [arrival], "departure_min": [departure]}
+        assert _classes(stay)[1] == W.classify_stay(arrival, departure)
+
+
+# ----------------------------------------------------------------------------- SrV
+def _srv(rows):
+    columns = ["HHNR", "PNR", "WNR", "V_ZWECK", "E_START_ZWECK", "E_BEGINN", "E_ANKUNFT", "E_WEG_GUELTIG"]
+    frame = pd.DataFrame(rows, columns=columns)
+    frame["V_ZIEL_AGS"] = 3101000
+    frame["V_START_AGS"] = 3101000
+    return frame
+
+
+def test_srv_first_trip_from_work_is_a_morning_stay():
+    # first trip leaves the workplace at 06:10 (370), the person never returns to work
+    trips = _srv([(1, 1, 1, 7, 1, 370, 400, 1)])
+    stays = W.stays_from_srv(trips)
+    assert len(stays) == 1
+    assert pd.isna(stays["arrival_min"].iloc[0]) and stays["departure_min"].iloc[0] == 370
+    assert not stays["terminal"].iloc[0]
+    out = W.classify_persons(stays, ["HHNR", "PNR"])
+    assert bool(out["morning"].iloc[0]) and out["work_time_class"].iloc[0] == "other"
+
+
+def test_a_morning_start_without_a_later_trip_to_work_is_a_morning_stay():
+    trips = _srv([(1, 1, 1, 7, 1, 400, 430, 1), (1, 1, 2, 2, 7, 600, 640, 1)])
+    out = W.classify_persons(W.stays_from_srv(trips), ["HHNR", "PNR"])
+    assert bool(out["morning"].iloc[0])
+
+
+def test_srv_stay_is_closed_by_the_next_trip_and_keeps_the_municipality():
+    trips = _srv([(1, 1, 1, 1, 7, 340, 350, 1), (1, 1, 2, 7, 1, 840, 880, 1)])
+    trips.loc[0, "V_ZIEL_AGS"] = 3103000
+    stays = W.stays_from_srv(trips)
+    assert stays[["arrival_min", "departure_min", "terminal"]].values.tolist() == [[350, 840, False]]
+    assert stays["workplace_ags"].iloc[0] == 3103000
+    assert W.classify_persons(stays, ["HHNR", "PNR"])["work_time_class"].iloc[0] == "early"
+
+
+def test_a_missing_municipality_stays_in_the_frame():
+    trips = _srv([(1, 1, 1, 1, 7, 340, 350, 1)])
+    trips["V_ZIEL_AGS"] = float("nan")
+    stays = W.stays_from_srv(trips)
+    assert len(stays) == 1 and pd.isna(stays["workplace_ags"].iloc[0])
+
+
+def test_a_broken_sequence_after_an_evening_arrival_is_not_an_evening_day():
+    broken = _srv([(1, 1, 1, 1, 7, 1280, 1300, 1), (1, 1, 2, 7, 1, 1320, 1340, 0),
+                   (1, 1, 3, 2, 7, 1350, 1380, 1)])
+    stays = W.stays_from_srv(broken)
+    assert stays.attrs["n_censored"] == 1 and stays.empty
+    assert W.classify_persons(stays, ["HHNR", "PNR"]).empty  # absent counts as other
+    last = _srv([(1, 1, 1, 1, 7, 1280, 1300, 1)])
+    out = W.classify_persons(W.stays_from_srv(last), ["HHNR", "PNR"])
+    assert out["work_time_class"].iloc[0] == "evening"
+
+
+def test_srv_next_trip_from_elsewhere_censors_the_stay():
+    trips = _srv([(1, 1, 1, 1, 7, 340, 350, 1), (1, 1, 2, 7, 2, 840, 880, 1)])
+    stays = W.stays_from_srv(trips)
+    assert stays.empty and stays.attrs["n_censored"] == 1
+
+
+# ----------------------------------------------------------------------------- MiD
+def _legs(rows):
+    columns = ["H_ID", "P_ID", "W_ID", "W_ZWECK", "W_SZS", "W_SZM", "W_AZS", "W_AZM", "W_FOLGETAG"]
+    frame = pd.DataFrame(rows, columns=columns)
+    frame["followed_by_dropped_leg"] = False
+    return frame
+
+
+def test_only_the_own_workplace_counts():
+    other_purpose = _legs([(1, 1, 1, 2, 5, 0, 5, 50, 0), (1, 1, 2, 3, 14, 0, 14, 30, 0)])
+    assert W.stays_from_mid_legs(other_purpose).empty
+    own = _legs([(1, 1, 1, 1, 5, 0, 5, 50, 0), (1, 1, 2, 3, 14, 0, 14, 30, 0)])
+    out = W.classify_persons(W.stays_from_mid_legs(own), ["H_ID", "P_ID"])
+    assert out["work_time_class"].iloc[0] == "early"
+
+
+def test_mid_legs_give_closed_open_and_next_day_stays():
+    closed = _legs([(1, 1, 1, 1, 5, 30, 6, 0, 0), (1, 1, 2, 3, 14, 5, 14, 30, 0)])
+    stays = W.stays_from_mid_legs(closed)
+    assert stays[["arrival_min", "departure_min", "terminal"]].values.tolist() == [[360, 845, False]]
+    open_stay = _legs([(2, 1, 1, 1, 21, 0, 21, 40, 0)])
+    stays = W.stays_from_mid_legs(open_stay)
+    assert stays[["arrival_min", "terminal"]].values.tolist() == [[1300, True]]
+    next_day = _legs([(3, 1, 1, 1, 23, 0, 0, 40, 1)])
+    assert W.stays_from_mid_legs(next_day)["arrival_min"].iloc[0] == 40 + 1440
+
+
+def test_next_day_arrivals_and_departures_use_the_next_day_flag():
+    legs = _legs([(1, 1, 1, 1, 23, 0, 0, 30, 1),    # arrives 00:30 the next day at work
+                  (1, 1, 2, 3, 6, 0, 6, 20, 0)])    # leaves for home at 06:00 on that day
+    stays = W.stays_from_mid_legs(legs)
+    assert stays["arrival_min"].iloc[0] == 1440 + 30
+    assert stays["departure_min"].iloc[0] == 1440 + 360
+
+
+def test_the_next_day_code_701_is_not_a_next_day():
+    legs = _legs([(1, 1, 1, 1, 5, 0, 6, 0, 701)])
+    assert W.stays_from_mid_legs(legs)["arrival_min"].iloc[0] == 360
+    assert W.stays_from_mid_legs(legs).attrs["n_unknown_next_day_codes"] == 0
+
+
+def test_invalid_times_give_no_stay_and_are_counted():
+    legs = _legs([(1, 1, 1, 1, 5, 0, 99, 99, 0)])
+    stays = W.stays_from_mid_legs(legs)
+    assert stays.empty and stays.attrs["n_invalid_times"] == 1
+
+
+def test_a_stay_whose_later_leg_the_trip_build_dropped_is_censored():
+    raw = _legs([(1, 1, 1, 1, 5, 0, 6, 0, 0), (1, 1, 2, 3, 14, 0, 14, 30, 0)])
+    kept = raw.iloc[:1].drop(columns="followed_by_dropped_leg")
+    marked = W.mark_dropped_followers(raw.drop(columns="followed_by_dropped_leg"), kept)
+    assert marked["followed_by_dropped_leg"].tolist() == [True]
+    stays = W.stays_from_mid_legs(marked)
+    assert stays.empty and stays.attrs["n_censored"] == 1
+
+
+def test_a_dropped_leg_after_a_closed_stay_censors_nothing():
+    raw = _legs([(1, 1, 1, 1, 5, 0, 6, 0, 0), (1, 1, 2, 3, 14, 0, 14, 30, 0),
+                 (1, 1, 3, 2, 18, 0, 18, 30, 0)]).drop(columns="followed_by_dropped_leg")
+    kept = raw.iloc[:2]
+    marked = W.mark_dropped_followers(raw, kept)
+    assert marked["followed_by_dropped_leg"].tolist() == [True, True]
+    stays = W.stays_from_mid_legs(marked)
+    assert stays[["arrival_min", "departure_min", "terminal"]].values.tolist() == [[360, 840, False]]
+    assert stays.attrs["n_censored"] == 0
+
+
+def test_mark_dropped_followers_leaves_complete_diaries_unmarked():
+    raw = _legs([(1, 1, 1, 1, 5, 0, 6, 0, 0)]).drop(columns="followed_by_dropped_leg")
+    marked = W.mark_dropped_followers(raw, raw)
+    assert marked["followed_by_dropped_leg"].tolist() == [False]
+
+
+def test_mid_legs_without_the_next_day_column_raise():
+    legs = _legs([(1, 1, 1, 1, 5, 0, 6, 0, 0)]).drop(columns="W_FOLGETAG")
+    with pytest.raises(KeyError, match="W_FOLGETAG"):
+        W.stays_from_mid_legs(legs)
+
+
+# ----------------------------------------------------------------------------- trip table
+def _trips(rows):
+    columns = ["person_id", "trip_index", "departure_time", "arrival_time", "to_own_workplace",
+               "is_synthetic_closure"]
+    return pd.DataFrame(rows, columns=columns)
+
+
+def test_a_synthetic_return_leaves_the_stay_open():
+    arrival = 21 * 3600 + 40 * 60
+    synthetic = _trips([(1, 0, 20 * 3600, arrival, True, False), (1, 1, arrival + 600, arrival + 1800, False, True)])
+    out = W.classify_persons(W.stays_from_trip_table(synthetic), ["person_id"])
+    assert out["work_time_class"].iloc[0] == "evening"
+    observed = synthetic.assign(is_synthetic_closure=False)
+    out = W.classify_persons(W.stays_from_trip_table(observed), ["person_id"])
+    assert out["work_time_class"].iloc[0] == "other"
+
+
+def test_a_morning_return_in_the_trip_table_is_a_morning_stay():
+    trips = _trips([(1, 0, 6 * 3600 + 600, 6 * 3600 + 1800, False, False),     # 06:10 back home
+                    (1, 1, 13 * 3600 + 600, 14 * 3600, False, False),
+                    (1, 2, 20 * 3600, 21 * 3600 + 40 * 60, True, False)])
+    trips["is_morning_return"] = [True, False, False]
+    out = W.classify_persons(W.stays_from_trip_table(trips), ["person_id"])
+    assert bool(out["morning"].iloc[0]) and out["work_time_class"].iloc[0] == "evening"
+    no_column = trips.drop(columns="is_morning_return")
+    out = W.classify_persons(W.stays_from_trip_table(no_column), ["person_id"])
+    assert not bool(out["morning"].iloc[0])
+
+
+def test_a_missing_own_workplace_marker_raises():
+    trips = _trips([(1, 0, 100, 200, True, False)]).astype({"to_own_workplace": object})
+    trips.loc[0, "to_own_workplace"] = None
+    with pytest.raises(ValueError, match="to_own_workplace"):
+        W.stays_from_trip_table(trips)
+
+
+def test_a_missing_closure_flag_raises():
+    trips = _trips([(1, 0, 100, 200, True, False)]).astype({"is_synthetic_closure": object})
+    trips.loc[0, "is_synthetic_closure"] = None
+    with pytest.raises(ValueError, match="is_synthetic_closure"):
+        W.stays_from_trip_table(trips)
