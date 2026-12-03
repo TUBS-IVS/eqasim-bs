@@ -57,6 +57,11 @@ limitations: |
   (evening with it); without Wolfsburg and Salzgitter early met case 4 and late met case 2. The numbers are in
   the committed tables, not here.
 
+  Owner's gate (#709, before part 4): the owner confirmed the three weights of shift_place_weights.csv
+  (early from the fit, late at the bound, evening copying late) unchanged on 2026-12-03, after seeing
+  both fit tables and the leave-one-out table. The `source` column keeps the rule case; the weights stay
+  tied to the building release they were fitted on.
+
   Sample limits. SrV surveys the residents of the seven surveyed districts only. A destination unit in Wolfsburg
   therefore holds in-commuters only (Wolfsburg residents are not surveyed), and commuters from outside the region
   are missing in every unit; a unit's class share describes the surveyed residents who work there, not all of its
