@@ -1701,13 +1701,19 @@ _BASE_COMMIT_FRAMES = Path(__file__).parent / "fixtures" / "incommuter_base_comm
 _BASE_COMMIT_PAYLOAD = pd.read_pickle(_BASE_COMMIT_FRAMES)
 
 
-@pytest.mark.skipif(
-    (sys.platform, np.dtype(int).name) != (_BASE_COMMIT_PAYLOAD["platform"], _BASE_COMMIT_PAYLOAD["numpy_default_int"]),
-    reason=f"the exact base frames were written on {_BASE_COMMIT_PAYLOAD['platform']} (default int "
-           f"{_BASE_COMMIT_PAYLOAD['numpy_default_int']}); integer dtypes and float last bits differ between platforms, "
-           "the portable digest test covers this one")
+@pytest.mark.skipif(sys.platform != "win32",
+                    reason="the exact base frames are pinned on Windows: integer dtypes and float last bits differ "
+                           "between platforms; the portable digest test covers this one")
 def test_the_straight_line_model_reproduces_the_base_commit_frames_exactly(straight_line_cases):
     # The digest rounds floats and omits the index; this compares values bit for bit, the index and every dtype.
+    # On Windows a fixture written under another platform key (a numpy 2 lock changes the default int) must fail
+    # loudly, never skip: otherwise both CI platforms would skip the exact check unnoticed.
+    key = (sys.platform, np.dtype(int).name)
+    pinned = (_BASE_COMMIT_PAYLOAD["platform"], _BASE_COMMIT_PAYLOAD["numpy_default_int"])
+    assert key == pinned, (
+        f"the exact base frames were written under {pinned} (platform, numpy default int), this run is {key}: "
+        "regenerate the fixture on Windows with `python -m tests.fixtures.make_incommuter_base_commit_frames` "
+        "(it replays the base commit, so the frames stay the base commit's) and commit it")
     for name, frames in straight_line_cases.items():
         expected = _BASE_COMMIT_PAYLOAD["frames"][name]
         assert set(frames) == set(expected), name

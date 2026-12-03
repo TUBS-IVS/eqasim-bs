@@ -110,6 +110,15 @@ PREPARED_POPULATION = """<?xml version="1.0" encoding="UTF-8"?>
   <activity type="home" link="ab" x="0" y="0" end_time="07:00:00"/><leg mode="car"/>
   <activity type="work" link="bc" facility="ic_work_1" x="2000" y="0" end_time="16:00:00"/>
  </plan></person>
+ <person id="3"><plan selected="yes"><activity type="home" link="ab" x="0" y="0"/></plan></person>
+ <person id="4"><plan selected="yes">
+  <activity type="home" link="ab" x="0" y="0" end_time="07:00:00"/><leg mode="car"/>
+  <activity type="work" facility="ic_work_4" x="2000" y="0" end_time="16:00:00"/>
+ </plan></person>
+ <person id="99"><plan selected="yes"><activity type="home" link="ab" x="0" y="0"/></plan></person>
+</population>"""
+WRONG_POPULATION = """<?xml version="1.0" encoding="UTF-8"?>
+<population>
  <person id="99"><plan selected="yes"><activity type="home" link="ab" x="0" y="0"/></plan></person>
 </population>"""
 
@@ -140,22 +149,40 @@ def test_the_cli_exits_nonzero_on_a_failed_verdict_and_still_writes_its_files(tm
     assert len(pd.read_csv(out / "gate_time_check_pairs.csv")) == 1 and (out / "gate_time_check.csv").exists()
 
 
-def test_the_work_link_of_the_prepared_scenario_is_compared_apart_from_the_time_verdict(tmp_path):
+def _run_with_population(tmp_path, n, text):
     import gzip  # noqa: PLC0415
-    network, report = _check_inputs(tmp_path, 3, 50.0)
-    # person 0's workplace was placed on dc, person 1's on bc (as snapped), person 2 is not in the population
+    network, report = _check_inputs(tmp_path, n, 50.0)
     population = tmp_path / "population.xml.gz"
     with gzip.open(population, "wt", encoding="utf-8") as handle:
-        handle.write(PREPARED_POPULATION.format(link0="dc"))
+        handle.write(text)
     out = tmp_path / "out"
     C.main(["--pairs", str(tmp_path / "pairs.csv"), "--final-network", str(network), "--report", str(report),
             "--population", str(population), "--out-dir", str(out)])
-    details = pd.read_csv(out / "gate_time_check_pairs.csv")
-    assert details["outcome"].tolist() == ["same"] * 3                  # the time verdict does not see the work link
-    assert details["prepared_work_link_id"].fillna("").tolist() == ["dc", "bc", ""]
-    assert details["work_link_agrees"].tolist()[:2] == [False, True] and pd.isna(details.loc[2, "work_link_agrees"])
-    summary = (out / "gate_time_check_summary.md").read_text(encoding="utf-8")
+    return pd.read_csv(out / "gate_time_check_pairs.csv"), (out / "gate_time_check_summary.md").read_text(
+        encoding="utf-8")
+
+
+def test_the_work_link_of_the_prepared_scenario_is_compared_apart_from_the_time_verdict(tmp_path, caplog):
+    # person 0's workplace was placed on dc, person 1's on bc (as snapped); person 2 is not in the population, person
+    # 3 has no work activity, person 4's work activity has no link: the three misses are counted apart and warned
+    with caplog.at_level("WARNING"):
+        details, summary = _run_with_population(tmp_path, 5, PREPARED_POPULATION.format(link0="dc"))
+    assert details["outcome"].tolist() == ["same"] * 5                  # the time verdict does not see the work link
+    assert details["prepared_work_link_id"].fillna("").tolist() == ["dc", "bc", "", "", ""]
+    assert details["work_link_agrees"].tolist()[:2] == [False, True] and details["work_link_agrees"][2:].isna().all()
+    assert details["work_link_missing"].fillna("").tolist() == [
+        "", "", "not_in_population", "no_work_activity", "no_work_link"]
     assert "**verdict: passed**" in summary
     assert ("work link agrees for 1 of 2 in-commuters with a snapped link found in the prepared population (0.5000); "
-            "not in the population 1") in summary
+            "not in the population 1, no work activity 1, work activity without a link 1") in summary
     assert "| 0 | g1 | bc | dc |" in summary                              # the disagreement, listed in its own table
+    assert [r.levelname for r in caplog.records if "no work link in the population" in r.getMessage()] == ["WARNING"]
+
+
+def test_a_population_file_without_any_work_link_of_the_pairs_is_flagged(tmp_path, caplog):
+    # a wrong file: none of the pairs can be compared, which must not pass as a share of nan in an info line
+    with caplog.at_level("WARNING"):
+        details, summary = _run_with_population(tmp_path, 2, WRONG_POPULATION)
+    assert details["work_link_missing"].tolist() == ["not_in_population"] * 2
+    assert "**No work link was compared**" in summary and "not in the population 2" in summary
+    assert any(r.levelname == "WARNING" and "no work link was compared" in r.getMessage() for r in caplog.records)

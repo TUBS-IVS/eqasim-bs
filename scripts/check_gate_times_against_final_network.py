@@ -95,16 +95,23 @@ def search_final_network(pairs: pd.DataFrame, network_path: str, *, max_snap_dis
                          "final_snap_link_id": details["snap_link_id"].to_numpy()}, index=pairs.index)
 
 
-def read_work_links(population_path: str, person_ids) -> dict:
-    """``{person id: link id}`` of the first ``work`` activity of the selected plan of each person in ``person_ids``
-    (compared as strings), streamed from a MATSim population file (plain or gzipped XML). The preparation stage
-    writes it with the link of every activity's facility (eqasim ``LinkAssignment``); a person without a work activity
-    or a link is left out."""
+#: Why a pair's work link could not be compared (``work_link_missing``): its person is not in the population file,
+#: has no ``work`` activity in the selected plan, or that activity carries no ``link``.
+NOT_IN_POPULATION, NO_WORK_ACTIVITY, NO_WORK_LINK = "not_in_population", "no_work_activity", "no_work_link"
+_MISS_REASONS = (NOT_IN_POPULATION, NO_WORK_ACTIVITY, NO_WORK_LINK)
+
+
+def read_work_links(population_path: str, person_ids) -> tuple[dict, dict]:
+    """``(links, missing)`` for the persons in ``person_ids`` (compared as strings), streamed from a MATSim population
+    file (plain or gzipped XML): ``links`` maps a person to the link of the first ``work`` activity of its selected
+    plan; ``missing`` maps a person found in the file without such a link to ``NO_WORK_ACTIVITY`` or
+    ``NO_WORK_LINK``. The preparation stage writes the file with the link of every activity's facility (eqasim
+    ``LinkAssignment``)."""
     import gzip  # noqa: PLC0415
     import xml.etree.ElementTree as ElementTree  # noqa: PLC0415
 
     wanted = {str(pid) for pid in person_ids}
-    links = {}
+    links, missing = {}, {}
     opener = gzip.open if population_path.endswith(".gz") else open
     with opener(population_path, "rb") as handle:
         person_id, in_plan, root = None, False, None
@@ -115,38 +122,63 @@ def read_work_links(population_path: str, person_ids) -> dict:
                     root = element
                 elif tag == "person":
                     person_id = element.get("id")
+                    if person_id in wanted:
+                        missing[person_id] = NO_WORK_ACTIVITY
                 elif tag == "plan":
                     in_plan = element.get("selected", "yes") == "yes"
                 elif (tag == "activity" and in_plan and person_id in wanted and person_id not in links
-                      and element.get("type") == "work" and element.get("link")):
-                    links[person_id] = element.get("link")
+                      and element.get("type") == "work"):
+                    if element.get("link"):
+                        links[person_id] = element.get("link")
+                        missing.pop(person_id, None)
+                    else:
+                        missing[person_id] = NO_WORK_LINK
             elif tag == "person":
                 person_id = None
                 root.clear()          # stream: drop the finished persons, a full population does not fit in memory
-    return links
+    return links, missing
 
 
-def compare_work_links(pairs: pd.DataFrame, work_links: dict) -> tuple[pd.DataFrame, dict]:
-    """``prepared_work_link_id`` and ``work_link_agrees`` per pair, and their counts.
+def compare_work_links(pairs: pd.DataFrame, work_links: dict,
+                       missing: dict | None = None) -> tuple[pd.DataFrame, dict]:
+    """``prepared_work_link_id``, ``work_link_agrees`` and ``work_link_missing`` per pair, and their counts.
 
     The stage snaps a workplace to the car link nearest to it as a segment (ADR-0217, decision 5); eqasim's facility
     placement (``FacilityPlacement``) puts the workplace facility on the eligible link with the nearest midpoint, and
     the work activity takes that link. Both can differ for a workplace beside a long link. ``work_link_agrees`` is
-    empty for a pair without a snapped link upstream or without its person in ``work_links``; the time verdict does
-    not use it."""
+    empty for a pair without a snapped link upstream or without a work link in the population; for the latter
+    ``work_link_missing`` says why (``missing`` of :func:`read_work_links`, else ``NOT_IN_POPULATION``). Logs a
+    WARNING with the counts when a pair misses its work link, and another when no pair could be compared at all (a
+    wrong file). The time verdict does not use any of it."""
+    missing = missing or {}
     pairs = pairs.copy()
     prepared = pairs["person_id"].map(lambda pid: work_links.get(str(pid)))
     snapped = pairs["snap_link_id"]
     compared = snapped.notna() & prepared.notna()
+    unmatched = snapped.notna() & prepared.isna()
     pairs["prepared_work_link_id"] = prepared
     pairs["work_link_agrees"] = pd.Series(np.where(compared, snapped.astype(str) == prepared.astype(str), None),
                                           index=pairs.index, dtype=object)
+    reasons = [missing.get(str(pid), NOT_IN_POPULATION) for pid in pairs["person_id"]]
+    pairs["work_link_missing"] = pd.Series(np.where(unmatched, reasons, None), index=pairs.index, dtype=object)
     n_compared = int(compared.sum())
     n_agree = int((pairs.loc[compared, "work_link_agrees"] == True).sum())  # noqa: E712
     counts = {"n_snapped": int(snapped.notna().sum()), "n_compared": n_compared, "n_agree": n_agree,
               "share_agree": n_agree / n_compared if n_compared else np.nan,
-              "n_not_in_population": int((snapped.notna() & prepared.isna()).sum())}
+              **{f"n_{reason}": int((pairs["work_link_missing"] == reason).sum()) for reason in _MISS_REASONS}}
+    n_unmatched = int(unmatched.sum())
+    if n_unmatched:
+        logger.warning("[check_gate_times] %d of %d in-commuters with a snapped link have no work link in the "
+                       "population: %s", n_unmatched, counts["n_snapped"], _miss_text(counts))
+    if counts["n_snapped"] and not n_compared:
+        logger.warning("[check_gate_times] no work link was compared: none of the %d in-commuters with a snapped "
+                       "link has one in the population (a wrong population file?)", counts["n_snapped"])
     return pairs, counts
+
+
+def _miss_text(counts: dict) -> str:
+    return (f"not in the population {counts['n_' + NOT_IN_POPULATION]}, no work activity "
+            f"{counts['n_' + NO_WORK_ACTIVITY]}, work activity without a link {counts['n_' + NO_WORK_LINK]}")
 
 
 def _work_link_lines(pairs: pd.DataFrame | None, counts: dict | None) -> list:
@@ -155,9 +187,12 @@ def _work_link_lines(pairs: pd.DataFrame | None, counts: dict | None) -> list:
              "facility placement of the preparation to the eligible link with the nearest midpoint.", ""]
     if counts is None:
         return lines + ["The work link comparison was not run (no `--population`).", ""]
+    if counts["n_snapped"] and not counts["n_compared"]:
+        return lines + [f"**No work link was compared**: none of the {counts['n_snapped']} in-commuters with a "
+                        f"snapped link has a work link in the population file (a wrong file?); {_miss_text(counts)}.",
+                        ""]
     lines.append(f"The work link agrees for {counts['n_agree']} of {counts['n_compared']} in-commuters with a snapped "
-                 f"link found in the prepared population ({counts['share_agree']:.4f}); not in the population "
-                 f"{counts['n_not_in_population']}.")
+                 f"link found in the prepared population ({counts['share_agree']:.4f}); {_miss_text(counts)}.")
     disagreeing = pairs[pairs["work_link_agrees"] == False]  # noqa: E712
     if len(disagreeing):
         lines += ["", "| person_id | gate_id | snap_link_id | prepared_work_link_id |", "|---|---|---|---|"]
@@ -282,10 +317,11 @@ def main(argv=None) -> int:
     details = annotate_outcomes(pairs, final["final_time_s"].to_numpy(), final["final_reason"].to_numpy())
     link_counts = None
     if args.population is not None:
-        details, link_counts = compare_work_links(details, read_work_links(args.population, details["person_id"]))
+        details, link_counts = compare_work_links(
+            details, *read_work_links(args.population, details["person_id"]))
         logger.info("[check_gate_times] work link agrees for %d of %d in-commuters with a snapped link in the "
-                    "prepared population; not in the population %d", link_counts["n_agree"],
-                    link_counts["n_compared"], link_counts["n_not_in_population"])
+                    "prepared population; %s", link_counts["n_agree"], link_counts["n_compared"],
+                    _miss_text(link_counts))
     os.makedirs(args.out_dir, exist_ok=True)
     table.to_csv(os.path.join(args.out_dir, "gate_time_check.csv"), index=False)
     details.to_csv(os.path.join(args.out_dir, "gate_time_check_pairs.csv"), index=False)
