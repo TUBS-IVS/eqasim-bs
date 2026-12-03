@@ -24,9 +24,14 @@ Usage::
 
     python scripts/check_gate_times_against_final_network.py --pairs <incommuter_gate_times.csv>
         --report <incommuters_report.json> --final-network <prepared network.xml.gz> --out-dir <dir>
+        [--population <population.xml.gz the preparation stage wrote>]
 
 The snap rule (``max_snap_distance_m``, ``snap_excluded_highway_parts``) is read from the stage's report, so the check
-snaps exactly as the stage did and no second copy of those values exists.
+snaps exactly as the stage did and no second copy of those values exists. A ``same`` outcome means both searches
+agree for the stage's snapped link; it does not mean the simulation's workplace sits on that link: the facility
+placement of the preparation picks the link by its midpoint. With ``--population`` the check compares each pair's
+snapped link with the link of the person's work activity in that file (``prepared_work_link_id``,
+``work_link_agrees``) and reports the agreement in its own section, apart from the time verdict.
 
 Writes ``gate_time_check.csv`` (one row per gate and realised district), ``gate_time_check_pairs.csv`` (one row per
 pair with its outcome) and ``gate_time_check_summary.md`` to ``--out-dir``.
@@ -89,6 +94,77 @@ def search_final_network(pairs: pd.DataFrame, network_path: str, *, max_snap_dis
                          "final_snap_link_id": details["snap_link_id"].to_numpy()}, index=pairs.index)
 
 
+def read_work_links(population_path: str, person_ids) -> dict:
+    """``{person id: link id}`` of the first ``work`` activity of the selected plan of each person in ``person_ids``
+    (compared as strings), streamed from a MATSim population file (plain or gzipped XML). The preparation stage
+    writes it with the link of every activity's facility (eqasim ``LinkAssignment``); a person without a work activity
+    or a link is left out."""
+    import gzip  # noqa: PLC0415
+    import xml.etree.ElementTree as ElementTree  # noqa: PLC0415
+
+    wanted = {str(pid) for pid in person_ids}
+    links = {}
+    opener = gzip.open if population_path.endswith(".gz") else open
+    with opener(population_path, "rb") as handle:
+        person_id, in_plan, root = None, False, None
+        for event, element in ElementTree.iterparse(handle, events=("start", "end")):
+            tag = element.tag
+            if event == "start":
+                if root is None:
+                    root = element
+                elif tag == "person":
+                    person_id = element.get("id")
+                elif tag == "plan":
+                    in_plan = element.get("selected", "yes") == "yes"
+                elif (tag == "activity" and in_plan and person_id in wanted and person_id not in links
+                      and element.get("type") == "work" and element.get("link")):
+                    links[person_id] = element.get("link")
+            elif tag == "person":
+                person_id = None
+                root.clear()          # stream: drop the finished persons, a full population does not fit in memory
+    return links
+
+
+def compare_work_links(pairs: pd.DataFrame, work_links: dict) -> tuple[pd.DataFrame, dict]:
+    """``prepared_work_link_id`` and ``work_link_agrees`` per pair, and their counts.
+
+    The stage snaps a workplace to the car link nearest to it as a segment (ADR-0217, decision 5); eqasim's facility
+    placement (``FacilityPlacement``) puts the workplace facility on the eligible link with the nearest midpoint, and
+    the work activity takes that link. Both can differ for a workplace beside a long link. ``work_link_agrees`` is
+    empty for a pair without a snapped link upstream or without its person in ``work_links``; the time verdict does
+    not use it."""
+    pairs = pairs.copy()
+    prepared = pairs["person_id"].map(lambda pid: work_links.get(str(pid)))
+    snapped = pairs["snap_link_id"]
+    compared = snapped.notna() & prepared.notna()
+    pairs["prepared_work_link_id"] = prepared
+    pairs["work_link_agrees"] = pd.Series(np.where(compared, snapped.astype(str) == prepared.astype(str), None),
+                                          index=pairs.index, dtype=object)
+    n_compared = int(compared.sum())
+    n_agree = int((pairs.loc[compared, "work_link_agrees"] == True).sum())  # noqa: E712
+    counts = {"n_snapped": int(snapped.notna().sum()), "n_compared": n_compared, "n_agree": n_agree,
+              "share_agree": n_agree / n_compared if n_compared else np.nan,
+              "n_not_in_population": int((snapped.notna() & prepared.isna()).sum())}
+    return pairs, counts
+
+
+def _work_link_lines(pairs: pd.DataFrame | None, counts: dict | None) -> list:
+    lines = ["", "## Work link of the prepared scenario", "",
+             "Separate from the time verdict: the stage snaps a workplace to the nearest car link as a segment, the "
+             "facility placement of the preparation to the eligible link with the nearest midpoint.", ""]
+    if counts is None:
+        return lines + ["The work link comparison was not run (no `--population`).", ""]
+    lines.append(f"The work link agrees for {counts['n_agree']} of {counts['n_compared']} in-commuters with a snapped "
+                 f"link found in the prepared population ({counts['share_agree']:.4f}); not in the population "
+                 f"{counts['n_not_in_population']}.")
+    disagreeing = pairs[pairs["work_link_agrees"] == False]  # noqa: E712
+    if len(disagreeing):
+        lines += ["", "| person_id | gate_id | snap_link_id | prepared_work_link_id |", "|---|---|---|---|"]
+        lines += [f"| {row.person_id} | {row.gate_id} | {row.snap_link_id} | {row.prepared_work_link_id} |"
+                  for row in disagreeing.itertuples()]
+    return lines + [""]
+
+
 def _outcomes(pairs, final_time_s, final_reason):
     upstream_ok = (pairs["reason"].to_numpy(dtype=object) == T.OK)
     final_ok = (np.asarray(final_reason, dtype=object) == T.OK)
@@ -148,8 +224,10 @@ def compare_gate_times(pairs: pd.DataFrame, final_time_s: np.ndarray,
     return table, verdict
 
 
-def summary_markdown(verdict: dict, table: pd.DataFrame, *, pairs_file: str = "", network_file: str = "") -> str:
-    """The summary file's text; names files by their base name only."""
+def summary_markdown(verdict: dict, table: pd.DataFrame, *, pairs_file: str = "", network_file: str = "",
+                     work_link_pairs: pd.DataFrame | None = None, work_link_counts: dict | None = None) -> str:
+    """The summary file's text; names files by their base name only. ``work_link_pairs`` and ``work_link_counts``
+    (:func:`compare_work_links`; ``None``: not run) fill the section on the prepared scenario's work link."""
     lines = ["# In-commuter gate times on the simulation's network (ADR-0217)", ""]
     if pairs_file or network_file:
         lines += [f"- pairs: `{os.path.basename(pairs_file)}`", f"- final network: `{os.path.basename(network_file)}`"]
@@ -174,7 +252,8 @@ def summary_markdown(verdict: dict, table: pd.DataFrame, *, pairs_file: str = ""
     for kind, rates in verdict["by_entry_kind"].items():
         lines.append(f"| {kind} | {rates['n_driving_with_time']} | {rates['share_lost']:.4f} | "
                      f"{rates['share_within']:.4f} | {rates['passed']} |")
-    lines += ["", f"Rows per gate and realised district: `gate_time_check.csv` ({len(table)} rows).", ""]
+    lines += ["", f"Rows per gate and realised district: `gate_time_check.csv` ({len(table)} rows)."]
+    lines += _work_link_lines(work_link_pairs, work_link_counts)
     return "\n".join(lines)
 
 
@@ -184,21 +263,32 @@ def main(argv=None) -> dict:
     parser.add_argument("--final-network", required=True, help="network file the preparation stage wrote")
     parser.add_argument("--out-dir", required=True)
     parser.add_argument("--report", required=True, help="incommuters_report.json of the same stage run (snap rule)")
+    parser.add_argument("--population", default=None,
+                        help="optional: population file the preparation stage wrote (prepared or routed plans), for "
+                             "the comparison of each pair's snapped link with the person's work link there")
     args = parser.parse_args(argv)
-    for path in (args.pairs, args.final_network, args.report):
-        if not os.path.isfile(path):
+    for path in (args.pairs, args.final_network, args.report, args.population):
+        if path is not None and not os.path.isfile(path):
             raise FileNotFoundError(f"[check_gate_times] input file not found: {os.path.basename(path)}")
     pairs = pd.read_csv(args.pairs, dtype={"gate_id": str, "entry_link_id": str, "snap_link_id": str,
                                            "requested_district": str, "realised_district": str})
     final = search_final_network(pairs, args.final_network, **read_snap_rule(args.report))
     pairs = pd.concat([pairs, final], axis=1)
     table, verdict = compare_gate_times(pairs, final["final_time_s"].to_numpy(), final["final_reason"].to_numpy())
+    details = annotate_outcomes(pairs, final["final_time_s"].to_numpy(), final["final_reason"].to_numpy())
+    link_counts = None
+    if args.population is not None:
+        details, link_counts = compare_work_links(details, read_work_links(args.population, details["person_id"]))
+        logger.info("[check_gate_times] work link agrees for %d of %d in-commuters with a snapped link in the "
+                    "prepared population; not in the population %d", link_counts["n_agree"],
+                    link_counts["n_compared"], link_counts["n_not_in_population"])
     os.makedirs(args.out_dir, exist_ok=True)
     table.to_csv(os.path.join(args.out_dir, "gate_time_check.csv"), index=False)
-    annotate_outcomes(pairs, final["final_time_s"].to_numpy(), final["final_reason"].to_numpy()).to_csv(
-        os.path.join(args.out_dir, "gate_time_check_pairs.csv"), index=False)
+    details.to_csv(os.path.join(args.out_dir, "gate_time_check_pairs.csv"), index=False)
     with open(os.path.join(args.out_dir, "gate_time_check_summary.md"), "w", encoding="utf-8") as handle:
-        handle.write(summary_markdown(verdict, table, pairs_file=args.pairs, network_file=args.final_network))
+        handle.write(summary_markdown(verdict, table, pairs_file=args.pairs, network_file=args.final_network,
+                                      work_link_pairs=details if link_counts else None,
+                                      work_link_counts=link_counts))
     logger.info("[check_gate_times] verdict %s over %d driving in-commuters with an upstream time",
                 verdict["passed"], verdict["n_driving_with_time"])
     return verdict

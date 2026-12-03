@@ -94,3 +94,50 @@ def test_a_missing_link_on_the_final_network_is_remapped_not_lost(tmp_path):
     summary = (tmp_path / "out" / "gate_time_check_summary.md").read_text(encoding="utf-8")
     assert str(tmp_path) not in summary                        # no absolute local path in what the script writes
     assert "outside part (real home -> gate) is not checked" in summary
+    assert "link comparison was not run" in summary and "work_link_agrees" not in details.columns
+
+
+# The prepared scenario's work link of each person: the facility placer (eqasim FacilityPlacement) puts a workplace on
+# the car link with the nearest MIDPOINT, which can differ from the segment snap of the stage.
+PREPARED_POPULATION = """<?xml version="1.0" encoding="UTF-8"?>
+<population>
+ <person id="0"><plan selected="yes">
+  <activity type="home" link="ab" x="0" y="0" end_time="07:00:00"/><leg mode="car"/>
+  <activity type="work" link="{link0}" facility="ic_work_0" x="2000" y="0" end_time="16:00:00"/><leg mode="car"/>
+  <activity type="home" link="ab" x="0" y="0"/>
+ </plan></person>
+ <person id="1"><plan selected="yes">
+  <activity type="home" link="ab" x="0" y="0" end_time="07:00:00"/><leg mode="car"/>
+  <activity type="work" link="bc" facility="ic_work_1" x="2000" y="0" end_time="16:00:00"/>
+ </plan></person>
+ <person id="99"><plan selected="yes"><activity type="home" link="ab" x="0" y="0"/></plan></person>
+</population>"""
+
+
+def test_the_work_link_of_the_prepared_scenario_is_compared_apart_from_the_time_verdict(tmp_path):
+    import gzip  # noqa: PLC0415
+    network = tmp_path / "network.xml"
+    network.write_text(FINAL_NETWORK.replace(
+        '<link id="dc"', '<link id="bc" from="b" to="c" length="1000" freespeed="20" capacity="1000" permlanes="1" '
+                         'modes="car"/>\n  <link id="dc"'), encoding="utf-8")
+    _pairs(3, time_s=50.0).assign(gate_x=1000.0, gate_y=0.0).to_csv(tmp_path / "pairs.csv", index=False)
+    report = tmp_path / "incommuters_report.json"
+    report.write_text(json.dumps({"gate_time": {"max_snap_distance_m": 500.0,
+                                                "snap_excluded_highway_parts": list(T.EXCLUDED_SNAP_HIGHWAY_PARTS)}}),
+                      encoding="utf-8")
+    # person 0's workplace was placed on dc, person 1's on bc (as snapped), person 2 is not in the population
+    population = tmp_path / "population.xml.gz"
+    with gzip.open(population, "wt", encoding="utf-8") as handle:
+        handle.write(PREPARED_POPULATION.format(link0="dc"))
+    out = tmp_path / "out"
+    C.main(["--pairs", str(tmp_path / "pairs.csv"), "--final-network", str(network), "--report", str(report),
+            "--population", str(population), "--out-dir", str(out)])
+    details = pd.read_csv(out / "gate_time_check_pairs.csv")
+    assert details["outcome"].tolist() == ["same"] * 3                  # the time verdict does not see the work link
+    assert details["prepared_work_link_id"].fillna("").tolist() == ["dc", "bc", ""]
+    assert details["work_link_agrees"].tolist()[:2] == [False, True] and pd.isna(details.loc[2, "work_link_agrees"])
+    summary = (out / "gate_time_check_summary.md").read_text(encoding="utf-8")
+    assert "**verdict: passed**" in summary
+    assert ("work link agrees for 1 of 2 in-commuters with a snapped link found in the prepared population (0.5000); "
+            "not in the population 1") in summary
+    assert "| 0 | g1 | bc | dc |" in summary                              # the disagreement, listed in its own table
