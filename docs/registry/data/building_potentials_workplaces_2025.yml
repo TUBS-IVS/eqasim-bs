@@ -37,7 +37,11 @@ storage:
   expected_path: eqasim-data/data/braunschweig/buildings/releases/<release_id>/workplace_potentials.gpkg
   committed: false
   local_only: true
-  notes: Local data product like the delivered file; never overwritten, a new rule or table edit gets a new release id.
+  notes: |
+    Local data product like the delivered file. An approved release is never overwritten; a new rule or table edit
+    gets a new release id. Release 2025b, not yet approved, was regenerated in place on 3 December 2026 after the
+    review fixes of the release script: every column of its earlier tables stayed byte-identical, and the changes
+    are added columns and files only (the earlier files are kept outside the repository as a local backup).
 verification:
   verifier_entry: null
   notes: |

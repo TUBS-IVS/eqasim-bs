@@ -66,6 +66,14 @@ EMPLOYEES_AGS_DROP_WARN_FRACTION: float = 0.02
 EMPLOYEES_AGS_DROP_RAISE_FRACTION: float = 0.25
 
 
+# Defaults of the two bounds of the district_residual mode (ADR-0215; ASSUMPTIONS, not literature values).
+# This module owns them: configure() and scripts/prepare_workplace_potentials.py (when its config lacks the
+# keys) both use these names. The estimated-cell share: largest share of the in-scope total that may rest on
+# estimates. The unexplained residual: the bound of suppressed_cells, whose constant owns the value.
+DEFAULT_MAX_ESTIMATED_WEIGHT_SHARE: float = 0.02
+DEFAULT_MAX_UNEXPLAINED_RESIDUAL_SHARE: float = _suppressed_cells.UNEXPLAINED_RESIDUAL_RAISE_FRACTION
+
+
 def configure(context):
     context.config("data_path")
     context.config("braunschweig.employees_path",
@@ -73,8 +81,8 @@ def configure(context):
     context.config("braunschweig.employees_suppressed_cells", "district_residual")
     context.config("braunschweig.employees_suppressed_priors_path",
                    "braunschweig/svb/svb_workplace_suppressed_cell_priors.csv")
-    context.config("braunschweig.employees_max_estimated_weight_share", 0.02)
-    context.config("braunschweig.employees_max_unexplained_residual_share", 0.01)
+    context.config("braunschweig.employees_max_estimated_weight_share", DEFAULT_MAX_ESTIMATED_WEIGHT_SHARE)
+    context.config("braunschweig.employees_max_unexplained_residual_share", DEFAULT_MAX_UNEXPLAINED_RESIDUAL_SHARE)
     context.stage("eqasim_common.spatial.codes")
 
 

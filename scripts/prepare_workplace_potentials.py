@@ -77,6 +77,9 @@ DEFAULT_RELEASES_DIR = DATA / "braunschweig" / "buildings" / "releases"
 DEFAULT_PRODUCTION_CONFIG = REPO_ROOT / "configs" / "base_bs.yml"
 MAX_ESTIMATED_SHARE_KEY = "braunschweig.employees_max_estimated_weight_share"
 MAX_UNEXPLAINED_RESIDUAL_SHARE_KEY = "braunschweig.employees_max_unexplained_residual_share"
+#: The defaults the employees stage gives these keys (owned by that module, used when the config lacks a key).
+STAGE_BOUND_DEFAULTS = {MAX_ESTIMATED_SHARE_KEY: employees.DEFAULT_MAX_ESTIMATED_WEIGHT_SHARE,
+                        MAX_UNEXPLAINED_RESIDUAL_SHARE_KEY: employees.DEFAULT_MAX_UNEXPLAINED_RESIDUAL_SHARE}
 #: Reference date of the GENESIS workbook, in one of its header rows ("Stichtag: 30.06.2025").
 REFERENCE_DATE_PATTERN = re.compile(r"Stichtag:\s*(\d{2})\.(\d{2})\.(\d{4})")
 WORKBOOK_HEADER_ROWS = 8
@@ -160,14 +163,21 @@ CODE_PATHS = ("scripts/prepare_workplace_potentials.py", "braunschweig/data/buil
               "braunschweig/data/building_potentials.py")
 
 
-def production_config_value(key: str, config_path: Path = DEFAULT_PRODUCTION_CONFIG) -> float:
-    """Value of ``key`` in the ``config`` section of the production config (the owner of the stage bounds)."""
+def production_config_value(key: str, config_path: Path = DEFAULT_PRODUCTION_CONFIG) -> tuple[float, str]:
+    """Value of a bound of the employees stage, as the stage would see it, and where it came from.
+
+    The ``config`` section of the production config first; a config without the key gives the stage's own
+    default (``STAGE_BOUND_DEFAULTS``, the constants of ``braunschweig.data.census.employees``), logged as a
+    warning and named in the returned source.
+    """
     with open(_require_file(config_path, "production config"), encoding="utf-8") as handle:
         config = (yaml.safe_load(handle) or {}).get("config") or {}
-    if key not in config:
-        raise ValueError(f"{key} not set in the config section of {config_path}; the script takes the bounds of "
-                         f"the employees stage from there (pass the flag to override)")
-    return float(config[key])
+    if key in config:
+        return float(config[key]), f"{portable_path(config_path)}: {key}"
+    LOG.warning("%s not set in the config section of %s: the default of the employees stage (%s) applies",
+                key, config_path, STAGE_BOUND_DEFAULTS[key])
+    return float(STAGE_BOUND_DEFAULTS[key]), f"default of braunschweig.data.census.employees ({key} not in " \
+                                             f"{portable_path(config_path)})"
 
 
 def script_commit() -> tuple[str, bool]:
@@ -227,9 +237,9 @@ def read_municipal_employees(workbook: Path, priors: Path, kreise=REGION_KREISE,
                          f"knows which of those are kreisfreie Staedte (KREISFREIE_STAEDTE) and no other; extend "
                          f"both constants to read another Kreis")
     if max_estimated_share is None:
-        max_estimated_share = production_config_value(MAX_ESTIMATED_SHARE_KEY)
+        max_estimated_share, _source = production_config_value(MAX_ESTIMATED_SHARE_KEY)
     if max_unexplained_residual_share is None:
-        max_unexplained_residual_share = production_config_value(MAX_UNEXPLAINED_RESIDUAL_SHARE_KEY)
+        max_unexplained_residual_share, _source = production_config_value(MAX_UNEXPLAINED_RESIDUAL_SHARE_KEY)
     scope = set(kreise)
     workbook = _require_file(workbook, "GENESIS 13111-01-03-5 workbook")
     reference_date = read_reference_date(workbook)
@@ -634,8 +644,8 @@ def run_release(args: argparse.Namespace) -> Path:
     for name, key in (("max_estimated_share", MAX_ESTIMATED_SHARE_KEY),
                       ("max_unexplained_residual_share", MAX_UNEXPLAINED_RESIDUAL_SHARE_KEY)):
         if getattr(args, name) is None:
-            setattr(args, name, production_config_value(key, args.production_config))
-            bounds_source[name] = f"{portable_path(args.production_config)}: {key}"
+            value, bounds_source[name] = production_config_value(key, args.production_config)
+            setattr(args, name, value)
         else:
             bounds_source[name] = "command line"
     for name in ("max_unplaced_share", "max_nearest_municipality_share", "max_estimated_share",
@@ -978,12 +988,12 @@ def build_parser() -> argparse.ArgumentParser:
                              "value)")
     parser.add_argument("--max-estimated-share", type=float, default=None,
                         help="largest share of the in-scope employees that may rest on estimated suppressed cells; "
-                             "more raises (default: " + MAX_ESTIMATED_SHARE_KEY + " of --production-config, the "
-                             "bound of the employees stage)")
+                             "more raises (default: " + MAX_ESTIMATED_SHARE_KEY + " of --production-config, else the "
+                             "default of the employees stage)")
     parser.add_argument("--max-unexplained-residual-share", type=float, default=None,
                         help="largest unexplained district residual (no suppressed cell) as a share of the district "
                              "total; more raises (default: " + MAX_UNEXPLAINED_RESIDUAL_SHARE_KEY + " of "
-                             "--production-config, the bound of the employees stage)")
+                             "--production-config, else the default of the employees stage)")
     parser.add_argument("--production-config", type=Path, default=DEFAULT_PRODUCTION_CONFIG,
                         help="production config whose config section owns the two bounds above "
                              "(default: %(default)s)")

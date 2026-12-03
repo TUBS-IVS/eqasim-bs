@@ -626,3 +626,18 @@ def test_read_municipal_employees_refuses_what_it_cannot_read_safely(script, tmp
         workbook, priors = _write_genesis_workbook(tmp_path)
         with pytest.raises(ValueError, match="03255"):
             script.read_municipal_employees(workbook, priors, kreise=("03151", "03255"))
+
+
+def test_stage_bounds_missing_from_the_config_fall_back_to_the_stage_defaults(script, monkeypatch, tmp_path):
+    # The employees stage owns the defaults of its two bounds; a config without the keys gives those, and the
+    # release says so.
+    from braunschweig.data.census import employees
+    config = tmp_path / "config_without_bounds.yml"
+    config.write_text("config:\n  data_path: somewhere\n", encoding="utf-8")
+    out = _run(script, monkeypatch, tmp_path, _write_inputs(tmp_path), extra=("--production-config", str(config)))
+    manifest = json.loads((out / "release.json").read_text(encoding="utf-8"))
+    assert manifest["parameters"]["max_estimated_share"] == employees.DEFAULT_MAX_ESTIMATED_WEIGHT_SHARE
+    assert manifest["parameters"]["max_unexplained_residual_share"] == \
+        employees.DEFAULT_MAX_UNEXPLAINED_RESIDUAL_SHARE
+    assert all("default of braunschweig.data.census.employees" in source
+               for source in manifest["bounds_source"].values())
