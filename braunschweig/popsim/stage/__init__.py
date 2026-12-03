@@ -2137,8 +2137,10 @@ def _update_stage_report(context, key: str, entry) -> Path:
     ``building_type_rescale`` and ``tenure_owner_limited_to_dwellings`` written by
     ``_write_census_filtered_report``, ``kreis_input_consistency`` of #658); each writer replaces only
     its own entries, so the
-    order in which they run does not matter. Both writers run in every execution, so no entry of
-    an earlier run survives. Written as strict JSON (NaN / infinity become null).
+    order in which they run does not matter. The three writers (``_write_census_filtered_report``,
+    ``_write_consistency_report`` and ``_write_work_time_class_seed_report``, key
+    ``work_time_class_seed``) run in every execution, so no entry of an earlier run survives.
+    Written as strict JSON (NaN / infinity become null).
     """
     path = Path(context.path()) / CENSUS_FILTERED_REPORT_FILE
     content = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
@@ -2165,11 +2167,11 @@ def _write_consistency_report(context, consistency: KreisConsistencySettings) ->
 
 
 #: Top-level key of the work_time_class seed counts (issue #709, ADR-0219) in the stage report file
-#: ``CENSUS_FILTERED_REPORT_FILE``; null when the work_time_class entry is off.
+#: ``CENSUS_FILTERED_REPORT_FILE``; null when the work_time_class entry is inactive.
 WORK_TIME_CLASS_SEED_REPORT_KEY = "work_time_class_seed"
 
 
-def _write_work_time_class_seed_report(context, seed_persons) -> Path:
+def _write_work_time_class_seed_report(context, seed_persons, active_entries) -> Path:
     """Write the entry ``work_time_class_seed`` of the stage report file.
 
     The counts of :func:`mid.participation.derive_work_time_class_seed` from whichever seed loader
@@ -2177,9 +2179,18 @@ def _write_work_time_class_seed_report(context, seed_persons) -> Path:
     persons frame (``attrs[WORK_TIME_CLASS_SEED_COUNTS_ATTR]``): real donors without a classified
     stay at the own workplace (they are ``other``) over the real donors, and the stays at the own
     workplace that give no class (censored, unreadable time) over all such stays. Null when the
-    entry is off, so no entry of an earlier run survives.
+    entry is inactive (``active_entries`` lacks it: key off or non-MiD source), so no entry of an
+    earlier run survives. When the entry IS active the counts must be on the frame: a missing
+    count (e.g. a later frame operation dropped ``attrs``) raises, because null would read exactly
+    like "off".
     """
     counts = seed_persons.attrs.get(mid.participation.WORK_TIME_CLASS_SEED_COUNTS_ATTR)
+    if counts is None and any(entry.name == "work_time_class" for entry in active_entries):
+        raise ValueError(
+            "work_time_class seed counts missing: the work_time_class entry is active but the seed "
+            f"persons carry no attrs[{mid.participation.WORK_TIME_CLASS_SEED_COUNTS_ATTR!r}] "
+            "(a frame operation between the seed loader and the report dropped them); the report "
+            "entry would read null, i.e. like an inactive entry")
     return _update_stage_report(context, WORK_TIME_CLASS_SEED_REPORT_KEY, counts)
 
 
@@ -4282,7 +4293,7 @@ def execute(context) -> pd.DataFrame:
         resolve_tenure_building_type=bool(
             context.config(KEY_SEED_RESOLVE_TENURE_BUILDING_TYPE)),
     )
-    _write_work_time_class_seed_report(context, seed_persons)
+    _write_work_time_class_seed_report(context, seed_persons, active_entries)
     seed_households = household_universes.seed_households_for_run(seed_households)
 
     # Contract check (#647, G6) on the final controls and cells, before any batch is written.

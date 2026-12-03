@@ -61,7 +61,7 @@ from pathlib import Path
 import pandas as pd
 import yaml
 
-REPO =Path(__file__).resolve().parents[1]
+REPO = Path(__file__).resolve().parents[1]
 if str(REPO) not in sys.path:
     sys.path.append(str(REPO))
 

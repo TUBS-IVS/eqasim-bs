@@ -190,8 +190,9 @@ def test_both_seed_paths_write_the_seed_counts_into_the_stage_report(tmp_path, p
     report_file.write_text(json.dumps({"zgb_cell_filter": {"n": 1}}), encoding="utf-8")
     off_names = ["employment_status", "work_by_employment"]
 
+    on_names = off_names + ["work_time_class"]
     popsim_stage._write_work_time_class_seed_report(
-        context, _seed_from(path, tmp_path, off_names + ["work_time_class"]))
+        context, _seed_from(path, tmp_path, on_names), _registry_entries(on_names))
     entry = json.loads(report_file.read_text(encoding="utf-8"))["work_time_class_seed"]
     assert entry["n_real_donors"] == 3
     assert entry["n_real_donors_without_classified_stay"] == 1
@@ -202,9 +203,18 @@ def test_both_seed_paths_write_the_seed_counts_into_the_stage_report(tmp_path, p
     assert entry["n_unreadable_time_stays"] == 0
     assert entry["share_unclassified_stays"] == 0.0
 
-    popsim_stage._write_work_time_class_seed_report(context, _seed_from(path, tmp_path, off_names))
+    popsim_stage._write_work_time_class_seed_report(
+        context, _seed_from(path, tmp_path, off_names), _registry_entries(off_names))
     assert json.loads(report_file.read_text(encoding="utf-8")) == {
         "zgb_cell_filter": {"n": 1}, "work_time_class_seed": None}
+
+    # ACTIVE entry whose counts are gone (a later frame operation dropped attrs): raise, never write the
+    # null that reads like "off"; the report keeps the entry of the previous write
+    stripped = _seed_from(path, tmp_path, on_names)
+    stripped.attrs.clear()
+    with pytest.raises(ValueError, match="counts missing"):
+        popsim_stage._write_work_time_class_seed_report(context, stripped, _registry_entries(on_names))
+    assert json.loads(report_file.read_text(encoding="utf-8"))["work_time_class_seed"] is None
 
 
 # --------------------------------------------------------------------------- marker

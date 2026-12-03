@@ -195,11 +195,25 @@ def validate(context):
     comparison as a current result.
 
     Returns the structured token of ``braunschweig.synpp_tokens.source_token``: one semantic
-    digest per helper module (docstrings, comments and formatting do not change it).
+    digest per helper module (docstrings, comments and formatting do not change it), plus
+    ``files``: the content hash of BOTH committed SrV tables ``execute()`` reads in place (the
+    departure-time and the activity-duration reference, CRLF-neutral), so a rebuilt reference
+    devalidates the cached comparison. Unlike the trips stages this stage reads them whatever the
+    departure-time model is, so a missing table raises ``RuntimeError`` at DAG time, naming it.
     """
-    return synpp_tokens.source_token(
+    token = synpp_tokens.source_token(
         _HELPER_MODULES, _DEFERRED_HELPER_MODULE_NAMES,
         stage_label=__name__ + ".validate()")
+    data_path = context.config("data_path")
+    files = {}
+    for path in (departure_time_reference_path(data_path), activity_duration_reference_path(data_path)):
+        if not os.path.isfile(path):
+            raise RuntimeError(
+                "%s validate(): the committed SrV reference %s was not found; regenerate it with "
+                "scripts/extract_srv_departure_times.py" % (_LOG_TAG, path))
+        files[os.path.basename(path)] = synpp_tokens.text_file_sha256(path)
+    token["files"] = files
+    return token
 
 
 def configure(context):

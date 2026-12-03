@@ -58,6 +58,34 @@ def test_a_stage_token_moves_with_the_reference_table_and_needs_it(stage, tmp_pa
     assert stage.validate(_Context(data, "eqasim_uniform"))["files"] == {}
 
 
+def test_the_departure_time_comparison_token_moves_with_each_reference_table_and_needs_both(tmp_path):
+    """``departure_time_vs_srv`` reads both SrV tables in place whatever the model is."""
+    from braunschweig.analysis.synthesis import departure_time_vs_srv as comparison
+    from braunschweig.calibration import srv_departure_times as srvdt
+    srv = tmp_path / "data" / "braunschweig" / "srv"
+    srv.mkdir(parents=True)
+    tables = (srvdt.DEPARTURE_TIME_TABLE, srvdt.ACTIVITY_DURATION_TABLE)
+    for name in tables:
+        (srv / name).write_bytes(b"a,b\n1,2\n")
+
+    def token():
+        return comparison.validate(_Context(tmp_path / "data", "eqasim_uniform"))
+
+    before = token()
+    assert set(before["files"]) == set(tables)
+    for name in tables:
+        (srv / name).write_bytes(b"a,b\r\n1,2\r\n")  # CRLF checkout of the same table: same token
+        assert token() == before
+        (srv / name).write_bytes(b"a,b\n1,3\n")
+        assert token() != before
+        (srv / name).write_bytes(b"a,b\n1,2\n")
+    for name in tables:
+        (srv / name).unlink()
+        with pytest.raises(RuntimeError, match=name):
+            token()
+        (srv / name).write_bytes(b"a,b\n1,2\n")
+
+
 def test_the_real_stage_tokens_hash_the_committed_table():
     committed = COMMITTED_DATA / "braunschweig" / "srv" / TABLE
     expected = M.reference_file_token(COMMITTED_DATA, "srv_mapped")

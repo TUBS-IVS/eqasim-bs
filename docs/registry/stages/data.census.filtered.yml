@@ -172,7 +172,7 @@ notes: >-
   WORK-TIME CLASS (#709, ADR-0219, feature shift_days): braunschweig.population.popsim.work_time_class_kreis_control
   (default "on") adds the seed column work_time_class (mid.participation.derive_work_time_class_seed, on the legs the
   trip build keeps) and its four hard Kreis controls over the persons 14+. census_filtered_report.json carries
-  the entry work_time_class_seed (null while the key is off): real donors without a classified stay at the own
+  the entry work_time_class_seed (null while the entry is inactive: key off or non-MiD source): real donors without a classified stay at the own
   workplace (they are other) over all real donors, and the unclassified stays over all stays at the own workplace.
 
 

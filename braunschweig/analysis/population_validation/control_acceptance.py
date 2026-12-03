@@ -330,6 +330,14 @@ def attach_seed_columns(frame: pd.DataFrame, seed: pd.DataFrame, keys: Sequence[
                          f"duplicated {list(keys)} rows")
     new_columns = [c for c in seed.columns if c not in frame.columns and c not in keys]
     frame_keys = pd.DataFrame({k: _normalised_key(frame[c], c) for k, c in zip(key_names, keys)}, index=frame.index)
+    for k, c in zip(key_names, keys):
+        # one side all whole numbers (int64), the other not (a non-integer id stays text): pandas would
+        # raise its own merge dtype error, so name both dtypes and the key instead
+        if frame_keys[k].dtype != seed_keys[k].dtype:
+            raise ValueError(
+                f"attach_seed_columns[{name}]: donor key {c!r} reads as {frame_keys[k].dtype} in the placed units "
+                f"but as {seed_keys[k].dtype} in the seed table; one side has an id that is not a whole number, "
+                "so the two do not describe the same donor ids (wrong seed or a corrupt id column)")
     merged = pd.concat([frame, frame_keys], axis=1).merge(
         pd.concat([seed_keys, seed[new_columns]], axis=1), on=key_names, how="left", validate="many_to_one",
         indicator=True)

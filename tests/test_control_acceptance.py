@@ -249,6 +249,13 @@ def test_seed_columns_match_across_id_dtypes_and_an_unmatched_donor_raises():
                                seed, ["H_ID", "P_ID"], name="t")
 
 
+def test_a_donor_key_that_is_numeric_on_one_side_only_raises_naming_both_dtypes():
+    persons = pd.DataFrame({"H_ID": [1, 2], "P_ID": [1, 1]})  # whole numbers: int64
+    seed = pd.DataFrame({"H_ID": ["1", "2"], "P_ID": ["1", "x2"], "trip_class": [0, 1]})  # one id is text
+    with pytest.raises(ValueError, match=r"'P_ID' reads as int64.*but as (object|str)"):
+        ca.attach_seed_columns(persons, seed, ["H_ID", "P_ID"], name="t")
+
+
 def _write_batch(work_dir, index, households, persons):
     data = work_dir / f"batch_{index:03d}" / "data"
     data.mkdir(parents=True)
