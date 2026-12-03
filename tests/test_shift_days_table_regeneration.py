@@ -4,7 +4,9 @@ Data-gated: the SrV scientific-use files, the census JSON and the building relea
 local-only and gitignored, so this test skips with a reason in a checkout without them (CI and a
 fresh worktree). Where they are present it runs the three builders' ``main()`` into ``tmp_path`` and
 asserts that every data row equals the committed table; the ``#`` header lines may differ (they
-carry the build date).
+carry the build date). Numeric columns are compared with a tight relative tolerance (``RTOL``,
+``ATOL``: the raking and the matrix inverse may differ in the last digit on another BLAS), all
+other columns exactly.
 
 ``EQASIM_BS_SHIFT_DAYS_DATA_DIR`` may name another ``eqasim-data/data/braunschweig`` folder that
 holds the raw inputs (for a worktree whose own data folder has no gitignored files); the committed
@@ -17,6 +19,7 @@ import os
 import sys
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -40,9 +43,44 @@ def _load(name):
     return module
 
 
-def _data_rows(path: Path) -> list:
-    with open(path, encoding="utf-8", newline="") as handle:
-        return [line.rstrip("\r\n") for line in handle if not line.startswith("#")]
+#: tolerance for numeric columns (last-digit differences of another BLAS); everything else is exact
+RTOL, ATOL = 1e-9, 1e-12
+
+
+def _data_rows(path: Path) -> pd.DataFrame:
+    """The table without its ``#`` header lines, every cell as text (a blank stays a blank)."""
+    return pd.read_csv(path, comment="#", dtype=str, keep_default_na=False, encoding="utf-8")
+
+
+def _column_differs(new: pd.Series, committed: pd.Series) -> bool:
+    """True when the columns differ: numeric ones beyond ``RTOL`` / ``ATOL``, other ones in any cell."""
+    try:
+        new_numeric = pd.to_numeric(new, errors="raise").to_numpy(float)
+        committed_numeric = pd.to_numeric(committed, errors="raise").to_numpy(float)
+    except (ValueError, TypeError):
+        return not new.equals(committed)
+    return not np.allclose(new_numeric, committed_numeric, rtol=RTOL, atol=ATOL, equal_nan=True)
+
+
+def _tables_differ(new: Path, committed: Path) -> bool:
+    new_rows, committed_rows = _data_rows(new), _data_rows(committed)
+    if list(new_rows.columns) != list(committed_rows.columns) or len(new_rows) != len(committed_rows):
+        return True
+    return any(_column_differs(new_rows[c], committed_rows[c]) for c in new_rows.columns)
+
+
+def test_the_table_comparison_allows_a_last_digit_but_nothing_else(tmp_path):
+    def write(name, text):
+        (tmp_path / name).write_text("# header " + name + "\n" + text, encoding="utf-8")
+        return tmp_path / name
+
+    head = "unit,share,flag\n"
+    base = write("a.csv", head + "u1,0.123456789012345,True\nu2,,False\n")
+    assert not _tables_differ(write("b.csv", head + "u1,0.12345678901235,True\nu2,,False\n"), base)
+    assert _tables_differ(write("c.csv", head + "u1,0.1235,True\nu2,,False\n"), base)
+    assert _tables_differ(write("d.csv", head + "u1,0.123456789012345,True\nu2,0.5,False\n"), base)
+    assert _tables_differ(write("e.csv", head + "u1,0.123456789012345,False\nu2,,False\n"), base)
+    assert _tables_differ(write("f.csv", head + "u1,0.123456789012345,True\n"), base)
 
 
 @pytest.mark.skipif(not all(p.is_file() for p in RAW_INPUTS),
@@ -67,7 +105,7 @@ def test_the_committed_tables_regenerate_from_the_raw_data(tmp_path):
                       extract.TABLE_MORNING],
               "svb": [estimate.FULL_TABLE, estimate.WITHOUT_TABLE, estimate.LEAVE_ONE_OUT_TABLE]}
     pairs += [(built[folder] / name, COMMITTED / folder / name) for folder, names in tables.items() for name in names]
-    differing = [committed.name for new, committed in pairs if _data_rows(new) != _data_rows(committed)]
+    differing = [committed.name for new, committed in pairs if _tables_differ(new, committed)]
     assert differing == []
 
 
