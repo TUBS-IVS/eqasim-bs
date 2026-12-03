@@ -130,3 +130,7 @@ Both reviews were done twice on 2026-09-28, by the author and in a separate revi
   comment-only edit would rebuild PopulationSim. The loader still loads every column; only the
   stated purpose is outdated. Both are to be corrected together with the next substantive change
   to that module.
+
+## Amendment (2026-12-03, #709)
+
+`W_FOLGETAG` (MiD codeplan: arrival on the following day) was taken off the list, which now has 156 columns: the work-time class rules of #709 (`braunschweig.calibration.work_time_classes`) read it, and the scan test forbids a listed column that code reads. The trip table and `synthesis.population.trips.final` carry it again.

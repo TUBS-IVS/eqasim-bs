@@ -1,0 +1,51 @@
+dataset: shift_place_weights_leave_one_out
+title: Leave-one-out check of the pilot fit of the weight of shift places (early, late), one refit per left-out destination unit
+provider: derived in-repo from the SrV 2023 destination shares and the building potentials of the candidate release
+vintage: SrV 2023 survey year; building release 2025b (reference date 30 June 2025 for the municipal employees)
+geography: work-destination units of the SrV destination table (municipality and district_rest rows of the fit)
+crs: null
+roles:
+- reference_table
+used_by: []
+acquisition:
+  method: committed
+  source: |
+    Written by the same run as shift_place_weights.csv: python scripts/estimate_shift_place_weight.py --buildings
+    <workplace_potentials.gpkg of the candidate release> --building-municipalities <building_changes.csv of that
+    release> --building-release-label "buildings release 2025b" --out-dir <dir>. The CSV header names the same
+    input and code digests as shift_place_weights.csv.
+  script: scripts/estimate_shift_place_weight.py
+storage:
+  expected_path: eqasim-data/data/braunschweig/svb/shift_place_weights_leave_one_out.csv
+  committed: true
+  local_only: false
+verification:
+  verifier_entry: null
+  notes: |
+    Committed with the checkout (git add -f past the eqasim-data/* rule, see the .gitignore comment). The refit
+    (braunschweig.synthesis.shift_days.place_fit.leave_one_out) is tested on synthetic units in
+    tests/test_shift_place_fit.py; tests/test_shift_days_table_regeneration.py rebuilds the table from the local
+    raw data where it is present.
+requirements:
+  synthesis: not_needed
+  matsim: not_needed
+  production: not_needed
+licensing:
+  license: aggregate values (data-protection reviewed); raw SciUse file restricted
+  restricted: false
+  redistribution: allowed
+limitations: |
+  One row per left-out unit and fitted class (left_out_unit, shift_class, status, slope, se_slope, rate_ordinary,
+  se_ordinary, rate_shift, weight, bound_in_force): the fit of record shift_place_weights, run again without that
+  one unit, with the same rule and bound. Evening is not refitted (it copies the late weight). A weight that
+  moves far, or a status that changes, when one unit is out means that unit carries the fit.
+
+  At the build of 2026-12-03 on the candidate release 2025b: leaving out Salzgitter (03102000) turns early into
+  no_evidence (case 2 of the rule); with any other unit left out, early stays ok (case 4) and late stays at the
+  bound (case 5). The weights are in the committed table, not here.
+
+  Sample limits: the constant SAMPLE_LIMITS of braunschweig/synthesis/shift_days/place_fit.py.
+  Every value is an ASSUMPTION informed by SrV, never an SrV estimate.
+notes: |
+  Part of the shift-days feature (issue TUBS-IVS/eqasim-bs#709, part 1). Owner's gate and the weights: record
+  shift_place_weights.
