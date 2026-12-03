@@ -1079,6 +1079,9 @@ config:
   braunschweig.incommuters.gate_time_factor: 1.0
   braunschweig.incommuters.gate_time_max_snap_distance_m: 500.0
   braunschweig.incommuters.gate_time_max_fallback_share: 0.05
+  # Largest share of gates (by gates) whose inward entry link the gate link selection (ADR-0167) does not resolve;
+  # those start on both ends of their own link. Above it the stage fails (a broken selection). Parameter, not calibrated.
+  braunschweig.incommuters.gate_time_max_unresolved_gate_share: 0.5
   # Smallest effective donor pool (Kish size) of the commute-distance window a student in-commuter draws its
   # MiD donor from. ASSUMPTION, not calibrated (ADR-0191).
   braunschweig.student_incommuters.donor_min_effective_pool: 300.0

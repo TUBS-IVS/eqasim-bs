@@ -174,6 +174,10 @@ DEFAULT_GATE_TIME_MAX_SNAP_DISTANCE_M = 500.0
 #: Largest share of driving in-commuters without a network time (on the rule of thumb) before the stage raises.
 KEY_GATE_TIME_MAX_FALLBACK_SHARE = "braunschweig.incommuters.gate_time_max_fallback_share"
 DEFAULT_GATE_TIME_MAX_FALLBACK_SHARE = 0.05
+#: Largest share of gates (by gates) the entry link selection may leave unresolved (they start on both ends of their
+#: own link) before the stage raises: a high share means the selection is broken, not the gates (ADR-0217).
+KEY_GATE_TIME_MAX_UNRESOLVED_GATE_SHARE = "braunschweig.incommuters.gate_time_max_unresolved_gate_share"
+DEFAULT_GATE_TIME_MAX_UNRESOLVED_GATE_SHARE = 0.5
 
 #: The stage's report file in ``context.path()`` (counts of the gate time fallback, CLAUDE.md fallback transparency).
 REPORT_FILE = "incommuters_report.json"
@@ -1303,9 +1307,14 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
             n_agents_by_start_rule={k: int(v) for k, v in gate_times["start_rule"].value_counts().sort_index().items()},
             n_gates_by_start_rule={k: int(v) for k, v in gate_times.drop_duplicates("gate_id")["start_rule"]
                                    .value_counts().sort_index().items()})
-        logger.info("[incommuters] gate time start rules: gates %s, agents %s (both_ends: no known inbound direction "
-                    "on the gate link, the nearer of its two nodes counts)",
-                    counts["n_gates_by_start_rule"], counts["n_agents_by_start_rule"])
+        n_both_agents = counts["n_agents_by_start_rule"].get(_network_times.BOTH_ENDS, 0)
+        n_both_gates = counts["n_gates_by_start_rule"].get(_network_times.BOTH_ENDS, 0)
+        n_used_gates = sum(counts["n_gates_by_start_rule"].values())
+        (logger.warning if n_both_agents else logger.info)(
+            "[incommuters] gate time start rules: entry link end %d of %d used gates, both ends of the gate's own link "
+            "(no known inbound direction, the nearer node counts) %d gates (%.1f %%) and %d of %d agents (%.1f %%)",
+            n_used_gates - n_both_gates, n_used_gates, n_both_gates, 100.0 * n_both_gates / max(n_used_gates, 1),
+            n_both_agents, n, 100.0 * n_both_agents / max(n, 1))
         frames["gate_times"] = gate_times
         frames["gate_time"] = counts
     return frames
@@ -1370,10 +1379,12 @@ def home_departure_s(arrive_work, dist_km, home_to_gate_km, speed_kmh, detour_fa
         travel_s = ((np.asarray(dist_km, dtype=float) + np.asarray(home_to_gate_km, dtype=float))
                     * detour_factor) / speed_kmh * 3600.0
     else:
+        # Where no inside time is given the original expression is used, so those agents stay bit-identical.
         inside_time_s = np.asarray(inside_time_s, dtype=float)
-        rule_inside_s = np.asarray(dist_km, dtype=float) * detour_factor / speed_kmh * 3600.0
+        rule_s = ((np.asarray(dist_km, dtype=float) + np.asarray(home_to_gate_km, dtype=float))
+                  * detour_factor) / speed_kmh * 3600.0
         outside_s = np.asarray(home_to_gate_km, dtype=float) * detour_factor / speed_kmh * 3600.0
-        travel_s = np.where(np.isnan(inside_time_s), rule_inside_s, inside_time_s) + outside_s
+        travel_s = np.where(np.isnan(inside_time_s), rule_s, inside_time_s + outside_s)
     return np.maximum(0.0, np.asarray(arrive_work, dtype=float) - travel_s)
 
 
@@ -1925,6 +1936,9 @@ def configure_gate_time(context):
     max_fallback_share = context.config(KEY_GATE_TIME_MAX_FALLBACK_SHARE, DEFAULT_GATE_TIME_MAX_FALLBACK_SHARE)
     if not 0.0 <= float(max_fallback_share) <= 1.0:
         raise ValueError(f"{KEY_GATE_TIME_MAX_FALLBACK_SHARE} must be in [0, 1], got {max_fallback_share}")
+    max_unresolved = context.config(KEY_GATE_TIME_MAX_UNRESOLVED_GATE_SHARE, DEFAULT_GATE_TIME_MAX_UNRESOLVED_GATE_SHARE)
+    if not 0.0 <= float(max_unresolved) <= 1.0:
+        raise ValueError(f"{KEY_GATE_TIME_MAX_UNRESOLVED_GATE_SHARE} must be in [0, 1], got {max_unresolved}")
     context.config("cordon_gate_facility_link_minimum_capacity_veh_per_h",
                    _gate_facility_links.DEFAULT_MINIMUM_CAPACITY_VEH_PER_H)
     context.config("cordon_gate_facility_link_maximum_distance_m", _gate_facility_links.DEFAULT_MAXIMUM_DISTANCE_M)
@@ -1944,28 +1958,56 @@ def _gate_time_lookup(context, gates):
 
     supply = context.stage("matsim.scenario.supply.processed")
     network_path = os.path.join(context.path("matsim.scenario.supply.processed"), supply["network_path"])
+    # One parse serves the times and the gate entry link selection (selection_links: the selection's link schema).
     node_xy, links = _network_times.read_car_link_times(network_path)
     # The entry link a vehicle really crosses into the cut extent on, exactly as the facilities stage selects it.
     df_muni = context.stage("data.spatial.municipalities")
     extent = build_cordon_polygon(
         df_muni, buffer_m_from_fraction(df_muni, float(context.config("cordon_network_buffer_fraction"))))
     selection = _gate_facility_links.select_gate_facility_links(
-        gates, _gate_facility_links.read_car_links(network_path), extent,
+        gates, _network_times.selection_links(node_xy, links), extent,
         minimum_capacity_veh_per_h=float(context.config("cordon_gate_facility_link_minimum_capacity_veh_per_h")),
         maximum_distance_m=float(context.config("cordon_gate_facility_link_maximum_distance_m")))
     gate_links, start_rule = _network_times.gate_start_rules(gates, selection)
+    unresolved = check_unresolved_gates(selection, float(context.config(KEY_GATE_TIME_MAX_UNRESOLVED_GATE_SHARE)))
+    # A gate whose own link is not a car link of this network starts on the car link nearest to its point (counted).
     lookup = _network_times.GateTimeLookup(
         node_xy, links, gate_links, start_rule=start_rule,
-        max_snap_distance_m=float(context.config(KEY_GATE_TIME_MAX_SNAP_DISTANCE_M)))
+        max_snap_distance_m=float(context.config(KEY_GATE_TIME_MAX_SNAP_DISTANCE_M)),
+        gate_points={g: (point.x, point.y) for g, point in zip(gates["gate_id"], gates.geometry)})
+    starts = lookup.resolve_start_links()
+    remapped = starts.loc[starts["remapped"], ["gate_id", "gate_link_id", "start_link_id"]]
+    if len(remapped):
+        logger.warning("[incommuters] gate time: %d of %d gates (%.1f %%) have no car link of their own on the network "
+                       "and start on the nearest car link: %s", len(remapped), len(starts),
+                       100.0 * len(remapped) / len(starts), remapped.to_dict("records"))
     source = {"model": model, "network_file": os.path.basename(network_path),
               "network_sha256": synpp_tokens.input_file_sha256(network_path, "pre-cut car network"),
-              "n_network_nodes": int(len(node_xy)), "n_car_links": int(len(links)),
-              "unresolved_gates": selection.loc[selection["status"] != _gate_facility_links.STATUS_LINKED,
-                                                ["gate_id", "reason"]].to_dict("records")}
-    logger.info("[incommuters] gate time on %s (%d car links): %d of %d gates start at the end of their entry link, "
-                "the others on both ends of their own link", source["network_file"], len(links),
-                sum(rule == _network_times.ENTRY_END for rule in start_rule.values()), len(start_rule))
+              "n_network_nodes": int(len(node_xy)), "n_car_links": int(len(links)), **unresolved,
+              "n_gates_remapped": int(len(remapped)),
+              "remapped_gates": [{k: str(v) for k, v in row.items()} for row in remapped.to_dict("records")]}
     return lookup, source
+
+
+def check_unresolved_gates(selection, max_unresolved_share) -> dict:
+    """Count the gates the entry link selection does not resolve (they run under ``both_ends``, ADR-0217), log the
+    rate (WARN when any) and raise above ``max_unresolved_share`` (by gates): most gates unresolved means the
+    selection is broken (a wrong extent or CRS), not that the gates lack an inward link. Returns the counts."""
+    n_gates = int(len(selection))
+    is_unresolved = (selection["status"] != _gate_facility_links.STATUS_LINKED).to_numpy()
+    n_unresolved = int(is_unresolved.sum())
+    share = n_unresolved / n_gates if n_gates else 0.0
+    message = (f"[incommuters] gate time start: entry link resolved for {n_gates - n_unresolved} of {n_gates} gates, "
+               f"unresolved (both ends of the gate's own link) {n_unresolved} ({100.0 * share:.1f} %)")
+    if share > float(max_unresolved_share):
+        raise RuntimeError(f"{message}; above the limit {KEY_GATE_TIME_MAX_UNRESOLVED_GATE_SHARE} = "
+                           f"{max_unresolved_share}: the gate entry link selection is broken (a wrong municipalities "
+                           "frame or extent, a wrong CRS, or a minimum capacity above the gate roads)")
+    (logger.warning if n_unresolved else logger.info)(message)
+    return {"n_gates": n_gates, "n_gates_unresolved": n_unresolved, "unresolved_gate_share": share,
+            "max_unresolved_gate_share": float(max_unresolved_share),
+            "unresolved_gates": [{"gate_id": str(g), "reason": str(r)} for g, r in
+                                 zip(selection.loc[is_unresolved, "gate_id"], selection.loc[is_unresolved, "reason"])]}
 
 
 def _write_gate_time_outputs(context, frames, source):

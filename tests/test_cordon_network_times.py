@@ -99,6 +99,20 @@ def test_a_car_link_with_zero_free_speed_raises_and_names_it(tmp_path):
         T.read_car_link_times(str(path))
 
 
+def test_the_gate_selection_on_the_single_parse_equals_the_facility_stage_reader(tmp_path):
+    # The extent holds only c: bc and dc cross into it; the gate on bc is fed by ab (linked). The selection must not
+    # depend on which reader parsed the network.
+    from shapely.geometry import box  # noqa: PLC0415
+    from braunschweig.data.cordon import gate_facility_links as F  # noqa: PLC0415
+    node_xy, links, _ = _graph(tmp_path)
+    gates = gpd.GeoDataFrame({"gate_id": ["g"]}, geometry=[Point(1600.0, 0.0)], crs="EPSG:25832")
+    extent = box(1500.0, -500.0, 2500.0, 500.0)
+    expected = F.select_gate_facility_links(gates, F.read_car_links(str(tmp_path / "network.xml")), extent, 500.0, 300.0)
+    actual = F.select_gate_facility_links(gates, T.selection_links(node_xy, links), extent, 500.0, 300.0)
+    assert expected.loc[0, "status"] == "linked" and expected.loc[0, "facility_link_id"] == "ab"
+    pd.testing.assert_frame_equal(actual, expected)
+
+
 def test_a_gate_the_selection_cannot_resolve_runs_under_both_ends_and_is_flagged():
     gates = gpd.GeoDataFrame({"gate_id": ["g1", "g2", "g3"], "link_id": [11, 12, 13]},
                              geometry=[Point(0, 0)] * 3, crs="EPSG:25832")

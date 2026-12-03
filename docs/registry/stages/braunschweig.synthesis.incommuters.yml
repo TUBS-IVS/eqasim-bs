@@ -40,6 +40,7 @@ code:
 - braunschweig/data/transit/router_cache.py
 - braunschweig/data/cordon/donor_draw.py
 - braunschweig/data/cordon/network_times.py
+- braunschweig/data/cordon/gate_facility_links.py
 pipelines:
   popsim_mid: active
   popsim_open: active

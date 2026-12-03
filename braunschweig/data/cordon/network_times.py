@@ -24,7 +24,11 @@ Rules (all distances in metres, all times in seconds):
 * **Reason.** ``snap_too_far`` when no car link lies within ``max_snap_distance_m``, ``unreachable`` when the node
   cannot be reached from the gate, else ``ok``; the time is NaN unless ``ok``.
 
-Pure: no random number is drawn. One Dijkstra search per gate that occurs, kept inside the lookup object.
+Pure: no random number is drawn. One Dijkstra search per gate that occurs in a call, evaluated gate by gate and
+dropped after use (one full-network time array in memory at a time).
+
+A gate whose start link is not a car link of the network starts, when its point is given, on the nearest car link
+under the same rule (``GateTimeLookup.resolve_start_links`` reports it as ``remapped``).
 """
 from __future__ import annotations
 
@@ -52,15 +56,23 @@ def read_car_link_times(network_path: str) -> tuple[np.ndarray, pd.DataFrame]:
 
     Returns ``(node_xy, links)``: ``node_xy`` is an ``n x 2`` float array of the node coordinates in the order of the
     file (a node's row is its position); ``links`` holds ``LINK_COLUMNS`` for the links whose ``modes`` contain
-    ``car``, with ``from_pos``/``to_pos`` the node positions and ``time_s = length_m / freespeed_m_s``. A car link
-    with a length or a free speed of zero or less raises ``ValueError`` naming the link.
+    ``car``, with ``from_pos``/``to_pos`` the node positions and ``time_s = length_m / freespeed_m_s``, plus
+    ``capacity_veh_per_h`` (converted from the network's ``capperiod``, default one hour) for the gate entry link
+    selection (:func:`selection_links`). A car link with a length or a free speed of zero or less raises
+    ``ValueError`` naming the link.
     """
     opener = gzip.open if str(network_path).endswith(".gz") else open
     positions: dict[str, int] = {}
     coordinates: list[tuple[float, float]] = []
     rows = []
+    capacity_period_s = 3600.0
     with opener(network_path, "rb") as handle:
-        for _event, elem in ET.iterparse(handle, events=("end",)):
+        for event, elem in ET.iterparse(handle, events=("start", "end")):
+            if event == "start":
+                if elem.tag == "links" and elem.get("capperiod"):
+                    hours, minutes, seconds = (float(part) for part in elem.get("capperiod").split(":"))
+                    capacity_period_s = hours * 3600.0 + minutes * 60.0 + seconds
+                continue
             if elem.tag == "node":
                 positions[elem.get("id")] = len(coordinates)
                 coordinates.append((float(elem.get("x")), float(elem.get("y"))))
@@ -77,13 +89,28 @@ def read_car_link_times(network_path: str) -> tuple[np.ndarray, pd.DataFrame]:
                         raise ValueError("[network_times] car link %s has length %r m and free speed %r m/s; both must "
                                          "be > 0 for a free-flow time (network %s)"
                                          % (link_id, length_m, freespeed_m_s, network_path))
-                    rows.append((link_id, positions[source], positions[target], length_m, freespeed_m_s))
+                    rows.append((link_id, positions[source], positions[target], length_m, freespeed_m_s,
+                                 float(elem.get("capacity"))))
                 elem.clear()
     if not rows:
         raise ValueError("[network_times] no car link parsed from %s" % network_path)
-    links = pd.DataFrame(rows, columns=LINK_COLUMNS[:-1])
+    links = pd.DataFrame(rows, columns=LINK_COLUMNS[:-1] + ["capacity_veh_per_h"])
     links["time_s"] = links["length_m"] / links["freespeed_m_s"]
-    return np.asarray(coordinates, dtype=float).reshape(-1, 2), links
+    links["capacity_veh_per_h"] *= 3600.0 / capacity_period_s
+    return np.asarray(coordinates, dtype=float).reshape(-1, 2), links[LINK_COLUMNS + ["capacity_veh_per_h"]]
+
+
+def selection_links(node_xy: np.ndarray, links: pd.DataFrame) -> pd.DataFrame:
+    """The car links of :func:`read_car_link_times` in the schema of
+    ``braunschweig.data.cordon.gate_facility_links.read_car_links``, so the gate entry link selection runs on the
+    same single parse. Node ids are the node positions (the selection only compares them for equality); every row
+    allows car (only car links are kept, and the selection keeps only car links)."""
+    from_xy, to_xy = node_xy[links["from_pos"].to_numpy()], node_xy[links["to_pos"].to_numpy()]
+    return pd.DataFrame({"link_id": links["link_id"].astype(str).to_numpy(),
+                         "from_node": links["from_pos"].to_numpy(), "to_node": links["to_pos"].to_numpy(),
+                         "from_x": from_xy[:, 0], "from_y": from_xy[:, 1], "to_x": to_xy[:, 0], "to_y": to_xy[:, 1],
+                         "capacity_veh_per_h": links["capacity_veh_per_h"].to_numpy(dtype=float),
+                         "allows_car": True})
 
 
 def build_time_graph(n_nodes: int, links: pd.DataFrame) -> scipy.sparse.csr_matrix:
@@ -150,7 +177,6 @@ class GateTimeLookup:
         self._segments = shapely.linestrings(np.stack([
             self.node_xy[self.links["from_pos"].to_numpy()], self.node_xy[self.links["to_pos"].to_numpy()]], axis=1))
         self._tree = shapely.STRtree(self._segments)
-        self._times_by_gate: dict[object, np.ndarray] = {}
         self._start_link_by_gate: dict[object, str] = {}
 
     def rule_of(self, gate_id) -> str:
@@ -164,19 +190,26 @@ class GateTimeLookup:
                 raise KeyError("[network_times] gate %r has no gate link" % (gate_id,))
             if link_id not in self._row_by_link:
                 if gate_id not in self.gate_points:
-                    raise KeyError("[network_times] gate link %s of gate %r is not a car link of this network"
-                                   % (link_id, gate_id))
+                    raise KeyError("[network_times] gate link %s of gate %r is not a car link of this network and "
+                                   "no gate point was given to start on the nearest one" % (link_id, gate_id))
                 x, y = self.gate_points[gate_id]
                 link_id = self._nearest_links(np.array([x]), np.array([y]), np.inf)[0]
             self._start_link_by_gate[gate_id] = link_id
         return self._start_link_by_gate[gate_id]
 
+    def resolve_start_links(self) -> pd.DataFrame:
+        """``[gate_id, gate_link_id, start_link_id, start_rule, remapped]`` for every gate of ``gate_links``;
+        ``remapped``: the gate link is not a car link of this network and the search starts on the car link nearest
+        to the gate point instead."""
+        rows = [(g, link, self.start_link_of(g), self.rule_of(g), self.start_link_of(g) != link)
+                for g, link in self.gate_links.items()]
+        return pd.DataFrame(rows, columns=["gate_id", "gate_link_id", "start_link_id", "start_rule", "remapped"])
+
     def _gate_times(self, gate_id) -> np.ndarray:
-        if gate_id not in self._times_by_gate:
-            row = self.links.iloc[self._row_by_link[self.start_link_of(gate_id)]]
-            sources = [row["to_pos"]] if self.rule_of(gate_id) == ENTRY_END else [row["from_pos"], row["to_pos"]]
-            self._times_by_gate[gate_id] = times_from(self.graph, sources)
-        return self._times_by_gate[gate_id]
+        """One Dijkstra search from the gate's start node(s); not kept, so at most one full-network array is held."""
+        row = self.links.iloc[self._row_by_link[self.start_link_of(gate_id)]]
+        sources = [row["to_pos"]] if self.rule_of(gate_id) == ENTRY_END else [row["from_pos"], row["to_pos"]]
+        return times_from(self.graph, sources)
 
     def _nearest_links(self, x: np.ndarray, y: np.ndarray, max_distance_m: float) -> np.ndarray:
         """Nearest car link id per point (ties by link id); ``None`` where none lies within ``max_distance_m``."""
