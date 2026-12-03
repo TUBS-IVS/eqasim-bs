@@ -285,3 +285,44 @@ def test_the_script_refuses_to_run_without_a_named_building_file(tmp_path):
         script.main(["--out-dir", str(tmp_path)])
     with pytest.raises(SystemExit):
         script.main(["--out-dir", str(tmp_path), "--buildings", str(tmp_path / "b.gpkg")])  # no ledger named
+
+
+def test_a_class_without_a_single_usable_unit_is_not_identified_and_keeps_the_other_fit():
+    # early has valid shares in every unit; late is missing everywhere (as after fit_frame drops them)
+    early = _units(0.04, 0.2, shift_class="early")
+    frame = pd.concat([early, early.iloc[:0].assign(shift_class="late")], ignore_index=True)
+    weights = F.weights_table(F.fit_place_rates(frame)).set_index("shift_class")
+    assert weights.loc["early", "status"] == F.OK and weights.loc["early", "source"] == "fit"
+    assert weights.loc["late", "status"] == F.NOT_IDENTIFIED
+    assert np.isnan(weights.loc["late", "weight"]) and np.isnan(weights.loc["evening", "weight"])
+    assert weights.loc["evening", "status"] == F.NOT_IDENTIFIED
+
+
+def test_the_fit_of_a_frame_with_no_late_share_in_any_unit_still_gives_every_class():
+    table = _destination([("municipality", "03103000", 234.0, 0.1, np.nan, 0.0),
+                          ("municipality", "03102000", 290.0, 0.2, np.nan, 0.0),
+                          ("municipality", "03101000", 650.0, 0.3, np.nan, 0.0)])
+    shares = pd.DataFrame({"unit_kind": "municipality", "unit_id": ["03103000", "03102000", "03101000"],
+                           "shift_weight_share": [0.5, 0.4, 0.3]})
+    frame = F.fit_frame(table, shares, classes=("early", "late"))
+    weights = F.weights_table(F.fit_place_rates(frame))
+    assert weights["shift_class"].tolist() == ["early", "late", "evening"]
+    assert weights.set_index("shift_class").loc["late", "status"] == F.NOT_IDENTIFIED
+
+
+# ------------------------------------------------------------------------------ plant cities
+def test_the_plant_cities_are_excluded_by_municipality_id():
+    script = _script()
+    table = _destination([("municipality", "03103000", 234.0, 0.1, 0.1, 0.0),
+                          ("municipality", "03102000", 290.0, 0.1, 0.1, 0.0),
+                          ("district_rest", "03102_rest", 0.0, np.nan, np.nan, np.nan)])
+    assert script.plant_city_exclusions(table) == ("03102000", "03103000")
+
+
+def test_a_plant_city_inside_a_district_rest_row_raises():
+    # with a high --min-municipality-workers Salzgitter falls into 03102_rest, which cannot be split
+    script = _script()
+    table = _destination([("municipality", "03103000", 234.0, 0.1, 0.1, 0.0),
+                          ("district_rest", "03102_rest", 55.0, 0.1, 0.1, 0.0)])
+    with pytest.raises(ValueError, match="03102000.*03102_rest"):
+        script.plant_city_exclusions(table)

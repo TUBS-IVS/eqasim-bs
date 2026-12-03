@@ -57,6 +57,25 @@ LEAVE_ONE_OUT_TABLE = "shift_place_weights_leave_one_out.csv"
 #: municipalities of the two plant cities (Salzgitter, Wolfsburg)
 PLANT_CITY_UNITS = ("03102000", "03103000")
 
+
+def plant_city_exclusions(destination: pd.DataFrame) -> tuple:
+    """The unit ids of the plant cities to leave out of the sensitivity fit.
+
+    Each city is a municipality row of the destination table. With a high ``--min-municipality-workers``
+    the extractor folds a small municipality into its ``<district>_rest`` row, which holds other
+    municipalities too and cannot be split: then the city cannot be left out and the function raises
+    instead of reporting a fit "without" a city that is still in it.
+    """
+    municipal = set(destination.loc[destination["unit_kind"] == "municipality", "unit_id"])
+    in_rest = [city for city in PLANT_CITY_UNITS if city not in municipal]
+    if in_rest:
+        rest_rows = ["%s_rest" % city[:5] for city in in_rest]
+        raise ValueError(
+            "the destination table has no municipality row for %s, so the plant city sits in the district rest row(s) "
+            "%s, which cannot be split; the sensitivity fit without Wolfsburg and Salzgitter is not possible. "
+            "Extract the table with a lower --min-municipality-workers" % (in_rest, rest_rows))
+    return PLANT_CITY_UNITS
+
 ASSUMPTIONS = (
     "ASSUMPTION 1: every value is an assumption informed by SrV, never an SrV estimate; SrV cannot observe the kind "
     "of workplace. ASSUMPTION 2: one weight per class for all three shift place types. ASSUMPTION 3: a unit's "
@@ -92,8 +111,9 @@ def _units_line(frame: pd.DataFrame) -> str:
 def _fit_table(destination, shares, *, exclude_units, max_weight):
     frame = F.fit_frame(destination, shares, exclude_units=exclude_units)
     weights = F.weights_table(F.fit_place_rates(frame, max_weight=max_weight))
-    n_units = frame.groupby("shift_class")["unit"].nunique()
-    weights.insert(1, "n_units", weights["shift_class"].map(n_units.to_dict()).fillna(n_units.get("late", 0)).astype(int))
+    n_units = frame.groupby("shift_class")["unit"].nunique().to_dict()
+    n_units["evening"] = n_units.get("late", 0)  # evening takes the late fit
+    weights.insert(1, "n_units", weights["shift_class"].map(lambda c: n_units.get(c, 0)).astype(int))
     return weights, frame
 
 
@@ -121,8 +141,9 @@ def main(argv=None) -> int:
     buildings = F.read_candidate_buildings(args.buildings, args.building_municipalities)
     shares = F.shift_weight_share_by_unit(buildings, place_types, destination, max_unmapped_rate=args.max_unmapped_rate)
 
+    plant_cities = plant_city_exclusions(destination)
     full, frame_full = _fit_table(destination, shares, exclude_units=(), max_weight=args.max_weight)
-    without, frame_without = _fit_table(destination, shares, exclude_units=PLANT_CITY_UNITS,
+    without, frame_without = _fit_table(destination, shares, exclude_units=plant_cities,
                                         max_weight=args.max_weight)
 
     digests = ("destination table %s (text sha256 %s); %s, building file %s (sha256 %s); building-to-municipality "

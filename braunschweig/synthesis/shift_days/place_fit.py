@@ -310,10 +310,19 @@ def fit_place_rates(units: pd.DataFrame, *, max_weight: float = DEFAULT_MAX_WEIG
     Returns
     -------
     pandas.DataFrame
-        One row per class with the columns ``FIT_COLUMNS``; the rule is in the module docstring.
-        ``weight`` is NaN unless the status is ``ok`` or ``ordinary_rate_not_positive``.
+        One row per class of ``FIT_CLASSES`` (and any other class present) with the columns
+        ``FIT_COLUMNS``; the rule is in the module docstring. A class with no unit at all (every
+        class share missing) is a row with the status ``not_identified``, so the other classes'
+        results survive. ``weight`` is NaN unless the status is ``ok`` or
+        ``ordinary_rate_not_positive``.
     """
-    rows = [_fit_one(group, name, max_weight) for name, group in units.groupby("shift_class", sort=True)]
+    present = set(units["shift_class"].unique())
+    names = list(FIT_CLASSES) + sorted(present - set(FIT_CLASSES))
+    rows = [_fit_one(units[units["shift_class"] == name], name, max_weight) for name in names]
+    empty = [name for name in names if name not in present]
+    if empty:
+        logger.warning("[shift place fit] class(es) %s have no usable unit: status %s, no weight",
+                       empty, NOT_IDENTIFIED)
     return pd.DataFrame(rows, columns=FIT_COLUMNS)
 
 
