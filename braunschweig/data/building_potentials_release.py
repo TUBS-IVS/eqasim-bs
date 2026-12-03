@@ -10,6 +10,8 @@ to the 2025 employees at the workplace of each municipality.
 Rule 2, :func:`apply_controls`: the building weights of each municipality are rescaled to its target.
 A few pinned sites (evidenced headcounts, owner-edited table) first take their headcount, capped at
 a share of the target; every other building of the municipality is multiplied by one common factor.
+:func:`lower_bound_conflicts` lists the pinned sites whose headcount is a lower bound and that rule 2 would
+set below it (or below their delivered weight); the script stops on any.
 
 Units: the weights are the model's relative work potentials (persons, modelled); a headcount of a
 pinned site is persons or full-time equivalents as stated in the pinned-sites table.
@@ -29,6 +31,15 @@ REASON_SCALED = "scaled"
 REASON_NO_TOTAL_KEPT = "no_total_kept"
 
 LEDGER_COLUMNS = ["ags", "weight_before", "target", "pinned_weight", "scale_free", "weight_after", "status"]
+
+#: Value of the pinned-sites column ``bound`` that marks a headcount as a lower bound of the site.
+BOUND_LOWER = "lower bound"
+#: Pinned-sites column that names the exception of ADR-0216: an applied lower-bound row whose headcount may
+#: lie below the delivered weight of its site (value ``LOWERING_ACCEPTED``; empty otherwise).
+LOWERING_ACCEPTED_COLUMN = "below_delivered_weight_accepted"
+LOWERING_ACCEPTED = "yes"
+#: Relative tolerance of the lower-bound check (float sums of a site's buildings, not a modelling bound).
+LOWER_BOUND_TOLERANCE_RELATIVE = 1e-9
 
 
 def municipal_targets(svb: pd.DataFrame, kreis_totals: pd.Series) -> pd.DataFrame:
@@ -171,3 +182,38 @@ def apply_controls(buildings: pd.DataFrame, targets: pd.DataFrame, pinned_sites:
     out["reason"] = reason
     ledger = pd.DataFrame(ledger_rows, columns=LEDGER_COLUMNS)
     return out, ledger
+
+
+def lower_bound_conflicts(controlled: pd.DataFrame, pinned_sites: pd.DataFrame) -> pd.DataFrame:
+    """Applied lower-bound sites that the rules would set below their evidence (ADR-0216).
+
+    A headcount marked ``bound = lower bound`` says the site holds at least that many: no rule may lower
+    the site below it. ``controlled`` is the first output of :func:`apply_controls` (``building_id``,
+    ``weight_before``, ``weight``); ``pinned_sites`` needs ``site_id, building_ids, headcount, status,
+    bound`` and ``LOWERING_ACCEPTED_COLUMN``. A conflict is a site whose new weight lies
+
+    - below its headcount (the cap ``max_site_share`` x municipal target cut it), always; or
+    - below its delivered weight, unless the row carries ``LOWERING_ACCEPTED`` in
+      ``LOWERING_ACCEPTED_COLUMN`` (the exception that ADR-0216 names: a lower bound applied on purpose
+      although the delivered file holds more at the site).
+
+    Returns one row per conflicting site (``site_id, headcount, weight_before, weight_after, conflict``),
+    empty when there is none; the caller stops for review on any row.
+    """
+    by_building = controlled.set_index("building_id")
+    rows = []
+    lower = pinned_sites[(pinned_sites["status"] == "apply") & (pinned_sites["bound"] == BOUND_LOWER)]
+    for site in lower.to_dict("records"):
+        sub = by_building.loc[parse_building_ids(site["building_ids"])]
+        before, after = float(sub["weight_before"].sum()), float(sub["weight"].sum())
+        headcount = float(site["headcount"])
+        conflicts = []
+        if after < headcount * (1 - LOWER_BOUND_TOLERANCE_RELATIVE):
+            conflicts.append("below its headcount")
+        if (after < before * (1 - LOWER_BOUND_TOLERANCE_RELATIVE)
+                and site[LOWERING_ACCEPTED_COLUMN] != LOWERING_ACCEPTED):
+            conflicts.append("below its delivered weight")
+        if conflicts:
+            rows.append({"site_id": site["site_id"], "headcount": headcount, "weight_before": before,
+                         "weight_after": after, "conflict": " and ".join(conflicts)})
+    return pd.DataFrame(rows, columns=["site_id", "headcount", "weight_before", "weight_after", "conflict"])

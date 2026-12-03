@@ -99,10 +99,11 @@ def _write_inputs(root: Path, weights=(10.0, 30.0, 20.0, 7.0), outside_building=
     pd.DataFrame([
         {"site_id": "site_x", "ags": "03151001", "building_ids": "DENI02", "headcount": "100",
          "status": "apply", "reference_year": "2025", "headcount_unit": "persons", "bound": "reported",
-         "source": SOURCE_URL, "note": ""},
+         "source": SOURCE_URL, "note": "", "below_delivered_weight_accepted": ""},
         {"site_id": "site_r", "ags": "03151002", "building_ids": "", "headcount": "",
          "status": "review", "reference_year": "", "headcount_unit": "", "bound": "",
-         "source": "https://example.org/review-source", "note": "outline not found"},
+         "source": "https://example.org/review-source", "note": "outline not found",
+         "below_delivered_weight_accepted": ""},
     ]).to_csv(pinned, index=False)
     table = root / "kreis.csv"
     pd.DataFrame({"kreis": ["03151"], "employed_2025": [1000], "source": ["test"]}).to_csv(table, index=False)
@@ -121,8 +122,8 @@ def _employees(workbook, priors, kreise=None):
                          "weight": [300, 100], "estimated": [False, False]})
 
 
-def _run(script, monkeypatch, root, inputs, release_id="t1", extra=()):
-    monkeypatch.setattr(script, "read_municipal_employees", _employees)
+def _run(script, monkeypatch, root, inputs, release_id="t1", extra=(), employees=_employees):
+    monkeypatch.setattr(script, "read_municipal_employees", employees)
     out = root / "releases" / release_id
     code = script.main([
         "--release-id", release_id, "--potentials", str(inputs["potentials"]),
@@ -245,7 +246,10 @@ def test_handover_names_the_pinned_and_the_review_sites(script, monkeypatch, tmp
     assert "potentials pipeline" in text
     applied_section = text.split("## Pinned sites applied")[1].split("## Sites with status review")[0]
     assert SOURCE_URL in applied_section  # the source of an applied site is in the handover, not only the csv
-    assert "except through the pinned sites" in text  # district totals matter where a site is pinned
+    # District totals matter where a site is pinned, and where the fixed weight of a no_total area meets the
+    # scaled rest of its Kreis (in-commuter workplaces are drawn over the whole destination Kreis).
+    effect = text.split("Effect on the model:")[1].split("## Parameters")[0]
+    assert "pinned sites" in effect.lower() and "`no_total`" in effect and "destination Kreis" in effect
     assert "embeds a write timestamp" in text
 
 
@@ -445,6 +449,16 @@ def test_building_ids_of_a_site_are_split_stripped_and_deduplicated_like_in_the_
     assert weights[:2] == [25.0, 75.0] and weights[-1] == 644.75
 
 
+def test_read_municipal_employees_refuses_a_municipality_listed_twice_after_normalising(script, tmp_path):
+    # "03101" is normalised to "03101000", which the workbook lists as well: the same municipality twice.
+    workbook, priors = _write_genesis_workbook(tmp_path)
+    frame = pd.read_excel(workbook, header=None)
+    extra = pd.DataFrame([["03101000", "Braunschweig again", 500, 0, 0, 0, 0, 0]], columns=frame.columns)
+    pd.concat([frame, extra], ignore_index=True).to_excel(workbook, header=False, index=False)
+    with pytest.raises(RuntimeError, match="Duplicate municipal AGS.*03101000"):
+        script.read_municipal_employees(workbook, priors)
+
+
 def test_read_municipal_employees_honours_the_kreise_argument(script, tmp_path):
     workbook, priors = _write_genesis_workbook(tmp_path)
     everything = script.read_municipal_employees(workbook, priors)
@@ -477,3 +491,75 @@ def test_delivered_ids_polygon_keys_and_municipalities_are_named_when_they_are_w
                      "--pinned-sites", str(clean["pinned"]), "--municipalities-zip", str(clean["archive"]),
                      "--municipalities-member", MEMBER, "--kreise", "03151",
                      "--kreis-totals-table", str(clean["table"]), "--out-dir", str(tmp_path / "out9")])
+
+
+def _set_site(inputs, **values):
+    table = pd.read_csv(inputs["pinned"], dtype=str, keep_default_na=False)
+    for column, value in values.items():
+        table.loc[table["site_id"] == "site_x", column] = value
+    table.to_csv(inputs["pinned"], index=False)
+
+
+def test_a_district_whose_total_reaches_no_building_raises_before_anything_is_written(
+        script, monkeypatch, tmp_path):
+    # No municipality has a positive value: every building keeps its weight (67 in all) and the district
+    # total of 1000 would silently vanish from the release.
+    inputs = _write_inputs(tmp_path)
+    _set_site(inputs, status="review")
+    no_values = lambda *a, **k: _employees(None, None).assign(weight=0)  # noqa: E731
+    with pytest.raises(RuntimeError, match=r"Kreis 03151: total 1,000.00, weight after 67.00"):
+        _run(script, monkeypatch, tmp_path, inputs, employees=no_values)
+    assert not (tmp_path / "releases").exists()
+
+
+def test_the_unplaced_share_is_a_share_of_the_whole_district_total(script, monkeypatch, tmp_path):
+    # 500 of the total of 1000 stays with the unincorporated area; m2 (no weighted building) gets
+    # 500 x 15 / 1000 = 7.5 unplaced: 0.75 % of the district total (under the 1 % bound), although it is
+    # 1.5 % of the 500 that is distributed.
+    inputs = _write_inputs(tmp_path, weights=(10.0, 30.0, 0.0, 500.0))
+    employees_985_15 = lambda *a, **k: _employees(None, None).assign(weight=[985, 15])  # noqa: E731
+    out = _run(script, monkeypatch, tmp_path, inputs, employees=employees_985_15)
+    district = json.loads((out / "release.json").read_text(encoding="utf-8"))["totals"]["per_district"][0]
+    assert district["unplaced_target"] == pytest.approx(7.5)
+    assert district["weight_after"] + district["unplaced_target"] == pytest.approx(1000.0)
+
+
+def test_supplier_columns_named_like_the_join_keys_reach_the_release_unchanged(script, monkeypatch, tmp_path):
+    inputs = _write_inputs(tmp_path)
+    delivered = gpd.read_file(inputs["potentials"], layer="buildings")
+    delivered["ags"] = ["supplier-a", "supplier-b", "supplier-c", "supplier-d"]
+    delivered["kreis"] = ["k1", "k2", "k3", "k4"]
+    delivered.to_file(inputs["potentials"], layer="buildings", driver="GPKG")
+    delivered = gpd.read_file(inputs["potentials"], layer="buildings")  # the column order of the file
+    out = _run(script, monkeypatch, tmp_path, inputs)
+    release = gpd.read_file(out / "workplace_potentials.gpkg", layer="buildings")
+    assert list(release.columns) == list(delivered.columns)
+    for column in delivered.columns.drop([WORK, "geometry"]):
+        assert release[column].equals(delivered[column]), column
+    assert release[WORK].tolist() == [644.75, 100.0, 248.25, 7.0]
+
+
+@pytest.mark.parametrize("headcount, accepted, extra, conflict", [
+    ("100", "", ("--max-site-share", "0.1"), "below its headcount"),  # cap 74.475 < lower bound 100
+    ("20", "", (), "below its delivered weight"),                     # 20 < delivered 30
+    ("20", "yes", ("--max-site-share", "0.01"), "below its headcount"),  # the mark never covers the cap
+    ("20", "yes", (), None),                                          # the named exception
+])
+def test_a_rule_that_would_lower_a_lower_bound_site_stops_for_review(
+        script, monkeypatch, tmp_path, headcount, accepted, extra, conflict):
+    inputs = _write_inputs(tmp_path)
+    _set_site(inputs, bound="lower bound", headcount=headcount, below_delivered_weight_accepted=accepted)
+    if conflict:
+        with pytest.raises(RuntimeError, match=rf"site_x.*{conflict}"):
+            _run(script, monkeypatch, tmp_path, inputs, extra=extra)
+        assert not (tmp_path / "releases").exists()
+    else:
+        out = _run(script, monkeypatch, tmp_path, inputs, extra=extra)
+        assert pd.read_csv(out / "pinned_sites_applied.csv")["weight_after"].tolist() == [20.0]
+
+
+def test_the_lowering_mark_on_a_row_that_is_no_applied_lower_bound_raises(script, monkeypatch, tmp_path):
+    inputs = _write_inputs(tmp_path)
+    _set_site(inputs, below_delivered_weight_accepted="yes")  # bound "reported": the mark means nothing
+    with pytest.raises(ValueError, match="site_x"):
+        _run(script, monkeypatch, tmp_path, inputs)

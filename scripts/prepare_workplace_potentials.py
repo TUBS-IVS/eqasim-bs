@@ -90,7 +90,8 @@ DEFAULT_MAX_UNPLACED_SHARE = 0.01
 DEFAULT_MAX_NEAREST_MUNICIPALITY_SHARE = 0.02
 TARGET_TOLERANCE_RELATIVE = 1e-6
 PINNED_COLUMNS = ["site_id", "ags", "building_ids", "headcount", "status",
-                  "reference_year", "headcount_unit", "bound", "source", "note"]
+                  "reference_year", "headcount_unit", "bound", "source", "note",
+                  rules.LOWERING_ACCEPTED_COLUMN]
 PINNED_STATUSES = ("apply", "review")
 #: reference_year holds a four-digit year or stays empty; anything else belongs into the note column.
 REFERENCE_YEAR_PATTERN = r"(\d{4})?"
@@ -246,6 +247,15 @@ def read_pinned_sites(path: Path) -> pd.DataFrame:
         raise ValueError(f"pinned-sites table {path}: reference_year must be a four-digit year or empty "
                          f"(put other text into note); sites {sorted(bad_year['site_id'])}: "
                          f"{bad_year['reference_year'].tolist()}")
+    # The exception mark means something only on an applied lower-bound row; anywhere else it is a slip.
+    marked = table[rules.LOWERING_ACCEPTED_COLUMN]
+    bad_mark = table[~marked.isin(("", rules.LOWERING_ACCEPTED))
+                     | ((marked == rules.LOWERING_ACCEPTED)
+                        & ~((table["status"] == "apply") & (table["bound"] == rules.BOUND_LOWER)))]
+    if len(bad_mark):
+        raise ValueError(f"pinned-sites table {path}: {rules.LOWERING_ACCEPTED_COLUMN} must be empty or "
+                         f"'{rules.LOWERING_ACCEPTED}', and '{rules.LOWERING_ACCEPTED}' only on a row with status "
+                         f"apply and bound '{rules.BOUND_LOWER}'; sites {sorted(bad_mark['site_id'])}")
     table["headcount"] = pd.to_numeric(table["headcount"].replace("", np.nan), errors="raise")
     return table
 
@@ -329,6 +339,32 @@ def check_nearest_municipality_share(n_primary: int, n_fallback: int, fallback_w
                 f"polygon instead of the one containing them, above the bound of {100 * maximum_share:.1f}% "
                 f"(--max-nearest-municipality-share); check the CRS and the keys of the municipal polygons.")
     return count_share, weight_share
+
+
+def check_district_totals_reconcile(kreis_totals: pd.Series, kreise, weight_after_by_kreis: pd.Series,
+                                    unplaced_by_kreis: pd.Series) -> None:
+    """Raise unless every requested district with a positive total holds it, placed or reported unplaced.
+
+    For every Kreis of ``kreise`` with a positive entry in ``kreis_totals``: the building weights after the
+    release plus the explicitly unplaced target (status ``no_building``) must equal the district total within
+    ``TARGET_TOLERANCE_RELATIVE``. A district whose municipalities all lack a positive municipal value keeps
+    only its ``no_total`` weight, so the rest of its total would vanish from the release without this check.
+    """
+    gaps = {}
+    for kreis in sorted(set(kreise) & set(kreis_totals.index)):
+        total = float(kreis_totals[kreis])
+        if total <= 0:
+            continue
+        after = float(weight_after_by_kreis.get(kreis, 0.0))
+        unplaced = float(unplaced_by_kreis.get(kreis, 0.0))
+        if abs(after + unplaced - total) > TARGET_TOLERANCE_RELATIVE * total:
+            gaps[kreis] = (total, after, unplaced)
+    if gaps:
+        raise RuntimeError(
+            "district totals not reconciled (weight after the release plus unplaced target differs from the "
+            "district total; a district without a positive municipal value cannot place its total): "
+            + "; ".join(f"Kreis {k}: total {t:,.2f}, weight after {a:,.2f}, unplaced {u:,.2f}"
+                        for k, (t, a, u) in gaps.items()))
 
 
 # --------------------------------------------------------------------------- #
@@ -463,7 +499,9 @@ row is identical. Weights are the model's relative work potentials.
    employees of the district.
 5. Pinned sites (table below, status `apply`): a site gets `min(headcount, {p['max_site_share']} x target
    of its municipality)`, split over its buildings in proportion to their previous weight (equally when all
-   are zero).
+   are zero). A site whose headcount is a lower bound (column `bound`) must not end below it, nor below its
+   delivered weight unless its row carries `{rules.LOWERING_ACCEPTED}` in `{rules.LOWERING_ACCEPTED_COLUMN}` (the
+   exception of ADR-0216); the script stops for review otherwise.
 6. Every other building of a municipality is multiplied by one common factor so that the municipality sums
    to its target. A municipality with a target but no building of positive weight stays empty
    (status `no_building`); its target is reported and not placed.
@@ -472,9 +510,12 @@ ASSUMPTION: a reported headcount of a pinned site is comparable with the municip
 persons when the district totals are ETR, a weight of the delivered file when they are the delivered sums);
 full-time equivalents and lower bounds are taken as stated in the table (ADR-0216).
 
-Effect on the model: the district totals of a release change no model result by themselves, except through the
-pinned sites: a site takes a fixed headcount while the municipal target scales with the district total, so the
-share of the site inside its municipality depends on the district total (ADR-0216).
+Effect on the model: the district totals of a release change no model result by themselves, except in two places
+(ADR-0216). (a) Pinned sites: a site takes a fixed headcount while the municipal target scales with the district
+total, so the share of the site inside its municipality depends on the district total. (b) The weight kept in
+`no_total` areas: it stays at its delivered value while the rest of its Kreis scales with the district total, and
+the workplaces of in-commuters are drawn with the weights normalised over the whole destination Kreis, so the
+share of a `no_total` area in that draw depends on the district total.
 
 ## Parameters
 
@@ -533,7 +574,10 @@ def run_release(args: argparse.Namespace) -> Path:
     polygons = read_municipal_polygons(args.municipalities_zip, args.municipalities_member,
                                        args.municipalities_layer, kreise)
     location = locate_buildings(delivered, polygons)
-    delivered["ags"] = location.ags
+    # The join keys live beside the delivered frame, never in it: a supplier column named like them must
+    # reach the release unchanged.
+    building_ags = location.ags
+    building_kreis = building_ags.str[:5]
     fallback_weight = float(delivered.loc[location.nearest, WORK_COLUMN].sum())
     total_weight = float(delivered[WORK_COLUMN].sum())
     check_nearest_municipality_share(location.n_primary, location.n_fallback, fallback_weight, total_weight,
@@ -541,7 +585,6 @@ def run_release(args: argparse.Namespace) -> Path:
     nearest = {"buildings": int(location.n_fallback), "work_weight": fallback_weight,
                "work_weight_share": fallback_weight / total_weight if total_weight else 0.0,
                "file": "nearest_municipality_buildings.csv"}
-    delivered["kreis"] = delivered["ags"].str[:5]
     LOG.info("delivered: %d buildings, work weight %.2f", len(delivered), delivered[WORK_COLUMN].sum())
 
     svb = read_municipal_employees(args.employees_workbook, args.suppressed_priors, kreise=kreise)
@@ -554,12 +597,12 @@ def run_release(args: argparse.Namespace) -> Path:
     LOG.info("municipal values: %d with a positive value, %d zero or missing (no_total if they hold weight)",
              len(svb_valid), len(svb) - len(svb_valid))
 
-    weight_by_ags = delivered.groupby("ags")[WORK_COLUMN].sum()
+    weight_by_ags = delivered[WORK_COLUMN].groupby(building_ags).sum()
     # Every municipality that holds a building and has no positive municipal value is no_total, also one whose
     # buildings all have weight 0 (it takes nothing off the district total): the same set as the ledger's.
     no_total_ags = sorted(a for a in weight_by_ags.index if a not in set(svb_valid["ags"]))
     no_total_by_kreis = weight_by_ags[no_total_ags].groupby(lambda a: a[:5]).sum()
-    delivered_by_kreis = delivered.groupby("kreis")[WORK_COLUMN].sum()
+    delivered_by_kreis = delivered[WORK_COLUMN].groupby(building_kreis).sum()
     if args.kreis_totals == "etr2025":
         kreis_totals = read_kreis_totals_table(args.kreis_totals_table)
         totals_note = f"ETR 2025 employed persons per Kreis ({portable_path(args.kreis_totals_table)})"
@@ -575,8 +618,8 @@ def run_release(args: argparse.Namespace) -> Path:
 
     targets = rules.municipal_targets(svb_valid, distributable)
     pinned = read_pinned_sites(args.pinned_sites)
-    work = delivered[["building_id", "ags", "kreis", "zone_no", WORK_COLUMN]].rename(
-        columns={WORK_COLUMN: "weight"})
+    work = pd.DataFrame({"building_id": delivered["building_id"], "ags": building_ags, "kreis": building_kreis,
+                         "zone_no": delivered["zone_no"], "weight": delivered[WORK_COLUMN]})
     controlled, ledger = rules.apply_controls(work, targets[["ags", "target"]], pinned,
                                               max_site_share=args.max_site_share)
     names = polygons.set_index("ags")["municipality_name"]
@@ -584,7 +627,8 @@ def run_release(args: argparse.Namespace) -> Path:
 
     no_building = ledger[ledger["status"] == rules.STATUS_NO_BUILDING]
     unplaced = no_building.groupby(no_building["ags"].str[:5])["target"].sum()
-    unplaced_share = (unplaced / distributable.reindex(unplaced.index)) if len(unplaced) else unplaced
+    # The bound is a share of the whole district total (the retained no_total weight included).
+    unplaced_share = (unplaced / kreis_totals.reindex(unplaced.index)) if len(unplaced) else unplaced
     LOG.info("[municipalities] ok %d, no_total %d, no_building %d (unplaced target %.1f)",
              int((ledger["status"] == rules.STATUS_OK).sum()), len(no_total_ags), len(no_building),
              float(no_building["target"].sum()))
@@ -606,14 +650,24 @@ def run_release(args: argparse.Namespace) -> Path:
     if (relative > TARGET_TOLERANCE_RELATIVE).any():
         raise RuntimeError(f"municipal targets not met within {TARGET_TOLERANCE_RELATIVE}: "
                            f"{ok.loc[relative > TARGET_TOLERANCE_RELATIVE, 'ags'].tolist()}")
+    check_district_totals_reconcile(kreis_totals, kreise, controlled.groupby(controlled["kreis"])["weight"].sum(),
+                                    unplaced)
+    conflicts = rules.lower_bound_conflicts(controlled, pinned)
+    if len(conflicts):
+        raise RuntimeError(
+            "pinned sites whose headcount is a lower bound would be set below it or below their delivered "
+            "weight; edit the pinned-sites table or the parameters after review (ADR-0216): "
+            + "; ".join(f"{r.site_id}: {r.conflict} (headcount {r.headcount:,.1f}, delivered "
+                        f"{r.weight_before:,.2f}, after {r.weight_after:,.2f})"
+                        for r in conflicts.itertuples(index=False)))
 
-    nearest_table = delivered.loc[location.nearest, ["building_id", "ags", WORK_COLUMN]].rename(
-        columns={WORK_COLUMN: "weight_before"})
+    nearest_table = pd.DataFrame({"building_id": delivered["building_id"], "ags": building_ags,
+                                  "weight_before": delivered[WORK_COLUMN]})[location.nearest]
     nearest_table.insert(2, "municipality_name", nearest_table["ags"].map(names).fillna(""))
     nearest_table["weight_after"] = nearest_table["building_id"].map(controlled.set_index("building_id")["weight"])
     nearest_table = nearest_table.sort_values("building_id").reset_index(drop=True)
 
-    release = delivered.drop(columns=["ags", "kreis"]).copy()
+    release = delivered.copy()
     release[WORK_COLUMN] = new_weight
     release = _integer_fields_as_nullable(release, Path(args.potentials))
 
@@ -677,8 +731,7 @@ def _write_release(ctx: ReleaseContext, staging: Path):
     # The release must reopen with the loader of the model and equal the delivered file but the weight.
     potentials_stage.load_potentials(str(gpkg))
     reread = gpd.read_file(gpkg, layer=BUILDINGS_LAYER)
-    if reread.crs != delivered.crs or list(reread.columns) != [c for c in delivered.columns
-                                                                if c not in ("ags", "kreis")]:
+    if reread.crs != delivered.crs or list(reread.columns) != list(delivered.columns):
         raise RuntimeError("the release differs from the delivered layer in CRS or columns")
     for column in reread.columns:
         if column == "geometry":

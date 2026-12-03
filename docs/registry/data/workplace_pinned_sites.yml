@@ -22,12 +22,14 @@ acquisition:
     the note of every row says whether its source was re-read on 2 December 2026, could not be re-read (and why), or
     was taken over without re-reading. Nothing is invented. Rows with status apply act in the release script, rows with status review are carried and
     not applied; the table itself lists them (one fact, one owner). Rule for the bound: a figure that is a lower
-    bound does not lower a site; the one exception is named in its row (peiner_traeger_perimeter). Where the
+    bound does not lower a site; the one exception is named in its row (peiner_traeger_perimeter, column below_delivered_weight_accepted;
+    the rule and its check: ADR-0216). Where the
     research names other firms on the grounds that the figure does not count, and the figure cannot overstate the
     site, the company figure is marked as a lower bound in the table (the steel works in Peine and in Salzgitter);
     the figures of Volkswagen AG by plant are taken as reported, because they may also include workplaces outside
     the outline. Columns: site_id, ags, building_ids (separated by |),
-    headcount, status, reference_year, headcount_unit, bound, source, note.
+    headcount, status, reference_year, headcount_unit, bound, source, note, below_delivered_weight_accepted (yes on
+    the one exception row, empty otherwise).
     Building ids: the positive-weight buildings of the delivered potentials whose representative point lies in the
     site outline (OpenStreetMap-derived outlines, WGS84; the outline files of the establishment research, local, not
     part of the repository), found with scripts/prepare_workplace_potentials.py --list-buildings against the
@@ -42,7 +44,8 @@ verification:
   verifier_entry: null
   notes: |
     Not listed in scripts/verify_braunschweig_inputs.py. Read and validated by scripts/prepare_workplace_potentials.py
-    (columns, status, unique site ids, reference_year a four-digit year or empty); pinned by
+    (columns, status, unique site ids, reference_year a four-digit year or empty, the exception mark only on an
+    applied lower-bound row); pinned by
     tests/test_prepare_workplace_potentials.py on a synthetic table.
     The path is ignored by the catch-all eqasim-data/* rule, so the file is committed with git add -f; the
     .gitignore comment lists it.
