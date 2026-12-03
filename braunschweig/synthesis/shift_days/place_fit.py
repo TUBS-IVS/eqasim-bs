@@ -47,7 +47,7 @@ Z95 = 1.96
 DEFAULT_MAX_UNMAPPED_RATE = 0.01
 EVENING_SOURCE = "late weight (ASSUMPTION)"
 #: reasons a unit is left out of the fit of a class (``fit_frame``)
-REASON_NO_RESPONDENTS = "no respondents (n_effective 0)"
+REASON_NO_RESPONDENTS = "no respondents"
 REASON_NO_BUILDING_WEIGHT = "no positive building work weight"
 REASON_NO_CLASS_SHARE = "class share missing"
 FIT_COLUMNS = ["shift_class", "status", "slope", "se_slope", "rate_ordinary", "se_ordinary", "rate_shift",
@@ -238,7 +238,7 @@ def fit_frame(destination: pd.DataFrame, shares: pd.DataFrame, *, classes=FIT_CL
 
 
 def describe_left_out(left_out) -> str:
-    """``"<unit> (<reason>[: <classes>])"`` per left-out unit, for logs and table headers.
+    """``"<unit>: <reason>"`` (or ``"<unit>: <class> <reason>, ..."``) per left-out unit, units separated by ``"; "``, for logs and headers.
 
     The classes are named only when the unit is left out of some classes, not of all of the ones
     it was checked for (a unit in the fit of another class is never called left out as a whole).
@@ -252,10 +252,10 @@ def describe_left_out(left_out) -> str:
     for unit, records in by_unit.items():
         reasons = sorted({r["reason"] for r in records})
         if len(reasons) == 1 and records[0]["reason"] != REASON_NO_CLASS_SHARE:
-            parts.append("%s (%s)" % (unit, reasons[0]))
+            parts.append("%s: %s" % (unit, reasons[0]))
         else:
-            parts.append("%s (%s)" % (unit, "; ".join("%s: %s" % (r["shift_class"], r["reason"]) for r in records)))
-    return ", ".join(parts)
+            parts.append("%s: %s" % (unit, ", ".join("%s %s" % (r["shift_class"], r["reason"]) for r in records)))
+    return "; ".join(parts)
 
 
 # -------------------------------------------------------------------------------------------- fit

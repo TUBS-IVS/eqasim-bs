@@ -87,6 +87,12 @@ TRIPS_FILE = "SrV2023_Wege.csv"
 TRIP_COLUMNS = ["HHNR", "PNR", "WNR", "V_ZWECK", "E_ZWECK_9", "E_START_ZWECK", "E_BEGINN", "E_ANKUNFT",
                 "E_WEG_GUELTIG", "V_ZIEL_AGS", "V_START_AGS"]
 
+#: What the SrV sample cannot show about a work-destination unit (by_destination header; the same statement is in
+#: the headers of the shift-place weights of scripts/estimate_shift_place_weight.py).
+DESTINATION_SAMPLE_LIMITS = (
+    "Sample limits: SrV surveys the residents of the seven surveyed districts only, so a destination unit in "
+    "Wolfsburg holds in-commuters only (Wolfsburg residents are not surveyed), and commuters from outside the region "
+    "are missing in every unit; a unit's shares describe the surveyed residents who work there, not all its workers")
 #: Smallest number of raw surveyed workers (base 2) for a municipality to get a row of its own.
 DEFAULT_MIN_MUNICIPALITY_WORKERS = 40
 #: Highest share of censored stays (broken trip sequence) the extraction accepts; see ``main``.
@@ -464,8 +470,8 @@ def _count_work_trips_without_stay(base: pd.DataFrame, without_stay: pd.Series, 
     n_no_stay = n_censored + n_no_opening
     diag.update(n_base_with_own_workplace_trip=n_with, n_base_no_stay_censored=n_censored,
                 n_base_no_stay_no_valid_opening_trip=n_no_opening, max_no_stay_rate=max_no_stay_rate)
-    text = "%s (censored %s, no valid opening trip %s)" % (_rate(n_no_stay, n_with), _rate(n_censored, n_with),
-                                                           _rate(n_no_opening, n_with))
+    text = "%s; censored %s; no valid opening trip %s" % (_rate(n_no_stay, n_with), _rate(n_censored, n_with),
+                                                          _rate(n_no_opening, n_with))
     diag["no_stay_text"] = text
     logger.info("[work time classes] base 1 persons with a trip to the own workplace but no stay (class other): %s",
                 text)
@@ -706,7 +712,8 @@ def main(argv=None) -> int:
         "Night balance: n_morning_start / w_morning_start = raw persons / corrected weight of the persons "
         "of base 3 (all respondents whose first trip leaves the workplace 05:00-07:30) by the municipality "
         "(V_START_AGS) of that workplace; n_evening_terminal / w_evening_terminal = terminal evening "
-        "arrivals by the municipality of that workplace; a person with both counts in both", no_stay_line,
+        "arrivals by the municipality of that workplace; a person with both counts in both",
+        DESTINATION_SAMPLE_LIMITS, no_stay_line,
         validity_line] + common, destination)
 
     wolfsburg = wolfsburg_inputs_table(frames)

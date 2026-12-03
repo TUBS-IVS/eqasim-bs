@@ -234,3 +234,26 @@ def test_read_srv_persons_applies_the_factor_file(tmp_path):
     persons = S.read_srv_persons(tmp_path, path)
     assert persons["weight"].tolist() == [5.25, 40.0, 5.0]
     assert persons["weight_plain"].tolist() == [10.5, 20.0, 5.0]
+
+
+# ----------------------------------------------------------------------------- builder script
+def test_work_control_shares_compare_plain_and_corrected_weight_on_the_work_universe():
+    import importlib.util
+    from pathlib import Path
+    spec = importlib.util.spec_from_file_location(
+        "build_srv_school_weight", Path(__file__).resolve().parents[1] / "scripts" / "build_srv_school_weight.py")
+    script = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(script)
+    # P1 employed with a work trip, P2 employed without, P3 not employed without; P4 aged 10 is outside the universe
+    persons = pd.DataFrame({"HHNR": [1, 1, 1, 1], "PNR": [1, 2, 3, 4], "V_ALTER": [40, 40, 40, 10],
+                            "V_ERW": [10, 10, 1, -8], "E_ANZ_WEGE": [2, 0, 0, 2], "GEWICHT_P_ZENSUS": 1.0,
+                            "MITTL_WERKTAG": 1, "weight_plain": 1.0})
+    corrected = pd.Series([2.0, 1.0, 1.0, 5.0])
+    households = pd.DataFrame({"HHNR": [1], "AGS": [3101000]})
+    legs = pd.DataFrame({"HHNR": [1, 1, 1, 1], "PNR": [1, 1, 4, 4], "E_ZWECK_9": [1, 8, 1, 8]})
+    shares = script.work_control_shares(persons, corrected, households, legs)
+    assert shares.attrs["n_persons"] == 3
+    assert shares["plain"].to_dict() == pytest.approx(
+        {"employed_share": 2 / 3, "work_trip_share": 1 / 3, "work_trip_share_among_employed": 1 / 2})
+    assert shares["corrected"].to_dict() == pytest.approx(
+        {"employed_share": 3 / 4, "work_trip_share": 2 / 4, "work_trip_share_among_employed": 2 / 3})

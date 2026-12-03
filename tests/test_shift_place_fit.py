@@ -256,7 +256,7 @@ def test_buildings_without_a_municipality_raise_above_the_configured_rate():
         F.shift_weight_share_by_unit(_buildings(rows), PLACE_TYPES, UNITS, max_unmapped_rate=0.05)
 
 
-def test_the_committed_type_table_maps_the_spec_classes_and_nothing_else_to_shift_places():
+def test_the_committed_type_table_maps_exactly_the_shift_use_classes_to_shift_places():
     types = F.read_place_types(TYPES_CSV)
     assert types["bosserhof_class"].is_unique
     shift = types[types["place_type"].isin(F.SHIFT_PLACE_TYPES)].set_index("bosserhof_class")["place_type"].to_dict()

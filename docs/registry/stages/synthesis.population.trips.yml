@@ -158,7 +158,8 @@ notes: >-
   braunschweig.synthesis.commute_day.state_stage,
   braunschweig.synthesis.commute_day.trips_day_stage and
   braunschweig.synthesis.student_incommuters, so the change devalidates their caches too, and
-  W_FOLGETAG reaches these stages with the trip table; on a replaced commute day it is null, because braunschweig.synthesis.commute_day.plan_replacement nulls every extra
+  W_FOLGETAG reaches these stages with the trip table; on a replaced commute day it is null,
+  because braunschweig.synthesis.commute_day.plan_replacement nulls every extra
   column the donor trips do not carry. tests/test_unused_mid_wege_columns.py
   fails as soon as code or configuration names a listed column; the maintainer rule is
   docs/codebase/notes/unused-mid-wege-columns.md.
