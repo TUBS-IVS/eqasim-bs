@@ -111,6 +111,32 @@ def test_the_outside_time_runs_from_the_home_to_the_gate_start(tmp_path):
     assert outside["snap_link_id"].tolist() == ["ab", "ad", None]
 
 
+def test_a_home_snaps_within_its_own_distance_and_reports_the_gap(tmp_path):
+    # A home 800 m south of a: beyond the workplace snap distance, within the home snap distance. It snaps to ab
+    # (nearer end a, 100 s to b) and reports the 800 m gap the network time does not cover.
+    node_xy, links, _ = _graph(tmp_path)
+    home = (np.array(["in"]), np.array([0.0]), np.array([-800.0]))
+    near = T.GateTimeLookup(node_xy, links, {"in": "ab"}, max_snap_distance_m=500.0, start_rule={"in": T.ENTRY_END})
+    assert near.evaluate_outside(*home)["reason"].tolist() == [T.SNAP_TOO_FAR]
+    far = T.GateTimeLookup(node_xy, links, {"in": "ab"}, max_snap_distance_m=500.0, start_rule={"in": T.ENTRY_END},
+                           max_home_snap_distance_m=5000.0)
+    outside = far.evaluate_outside(*home)
+    assert outside[["time_s", "reason", "snap_link_id", "gap_m"]].values.tolist() == [[100.0, T.OK, "ab", 800.0]]
+    # the workplace keeps its own snap distance
+    assert far.evaluate(*home)["reason"].tolist() == [T.SNAP_TOO_FAR]
+
+
+def test_the_ring_speed_is_the_length_weighted_free_speed_of_snap_candidates_outside_the_region(tmp_path):
+    # Region around ab only (midpoint 500/0 inside); ring: bc (1000 m, 20 m/s), ad (1000 m, 25 m/s); dc is a ramp
+    # (primary_link), so no snap candidate: (1000 x 20 + 1000 x 25) / 2000 = 22.5 m/s = 81 km/h.
+    from shapely.geometry import box  # noqa: PLC0415
+    node_xy, links, _ = _graph(tmp_path, _with_highway(NETWORK, {"dc": "primary_link"}))
+    ring = T.ring_free_speed_kmh(node_xy, links, box(-100.0, -100.0, 1100.0, 100.0))
+    assert ring["v_ring_kmh"] == pytest.approx(81.0) and (ring["n_links"], ring["length_km"]) == (2, 2.0)
+    with pytest.raises(ValueError, match="outside the region"):
+        T.ring_free_speed_kmh(node_xy, links, box(-1e5, -1e5, 1e5, 1e5))
+
+
 def _with_highway(text, classes):
     """Give each named link an ``osm:way:highway`` attribute, as pt2matsim writes it."""
     for link_id, highway in classes.items():

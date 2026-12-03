@@ -1556,7 +1556,7 @@ _GT_WORK_ARRIVAL_S = 8 * 3600.0
 _GT_NETWORK_TIME_S = 1200.0
 
 
-def _gt_lookup(tmp_path, start_rule="all_entry_end", network=_GT_NETWORK):
+def _gt_lookup(tmp_path, start_rule="all_entry_end", network=_GT_NETWORK, max_home_snap_distance_m=None):
     from braunschweig.data.cordon import network_times  # noqa: PLC0415
     path = tmp_path / "network.xml"
     path.write_text(network, encoding="utf-8")
@@ -1564,7 +1564,8 @@ def _gt_lookup(tmp_path, start_rule="all_entry_end", network=_GT_NETWORK):
     rules = ({"gate_0000": network_times.ENTRY_END, "gate_0001": network_times.ENTRY_END}
              if start_rule == "all_entry_end" else start_rule)
     return network_times.GateTimeLookup(node_xy, links, {"gate_0000": "in_a", "gate_0001": "in_b"},
-                                        max_snap_distance_m=500.0, start_rule=rules)
+                                        max_snap_distance_m=500.0, start_rule=rules,
+                                        max_home_snap_distance_m=max_home_snap_distance_m)
 
 
 def _gt_frames(mode_reference, *, zgb_work=None, flows=None, gates=None, assignment=None, **kwargs):
@@ -1836,8 +1837,13 @@ _GT_HOME_NETWORK = _GT_NETWORK.replace(
 _GT_OUTSIDE_TIME_S = 130.0
 
 
-def _gt_real_origin_frames(tmp_path, network, **kwargs):
-    return _gt_frames({">=10": {"car": 1.0}}, gate_time_lookup=_gt_lookup(tmp_path, network=network), real_origin=True,
+_GT_RING_SPEED_KMH = 60.0     # the ring speed v_ring handed to the builder (execute computes it from the network)
+
+
+def _gt_real_origin_frames(tmp_path, network, max_home_snap_distance_m=None, **kwargs):
+    lookup = _gt_lookup(tmp_path, network=network, max_home_snap_distance_m=max_home_snap_distance_m)
+    return _gt_frames({">=10": {"car": 1.0}}, gate_time_lookup=lookup, real_origin=True,
+                      home_gap_speed_kmh=_GT_RING_SPEED_KMH,
                       gemeinden=_gemeinden_for_origin_test(), zgb_polygon=_zgb_polygon_for_test(),
                       source_buffer_m=5000.0, **kwargs)
 
@@ -1853,6 +1859,44 @@ def test_a_real_origin_driver_departs_by_the_network_time_of_both_parts(tmp_path
     assert (_first_trips(frames)["departure_time"]
             == _GT_WORK_ARRIVAL_S - factor * (_GT_NETWORK_TIME_S + _GT_OUTSIDE_TIME_S)).all()
     assert frames["gate_time"]["outside"]["n_network"] == frames["gate_time"]["outside"]["n_driving"] == len(kept)
+
+
+# The home's only allowed car link starts 800 m north of it (hn, heading away); hg (now a motorway, no snap candidate)
+# still leads to the gate: 80 s + 50 s on the network, the 800 m gap times the builder's detour factor (1.3) at the
+# ring speed (60 km/h), neither scaled nor surcharged.
+_GT_GAP_NETWORK = _GT_NETWORK.replace(
+    '<node id="g0a"', '<node id="h" x="607000" y="5842800"/> <node id="n" x="607000" y="5845000"/>'
+    ' <node id="g0a"').replace(
+    '<link id="in_a"',
+    '<link id="hg" from="h" to="g0a" length="2000" freespeed="25" capacity="1000" permlanes="1" modes="car">'
+    '<attributes><attribute name="osm:way:highway" class="java.lang.String">motorway</attribute></attributes></link>'
+    ' <link id="hn" from="h" to="n" length="2200" freespeed="25" capacity="1000" permlanes="1" modes="car"/>'
+    ' <link id="in_a"')
+
+
+def test_a_home_off_the_network_takes_the_rule_for_the_gap_and_the_network_from_its_link(tmp_path):
+    frames = _gt_real_origin_frames(tmp_path, _GT_GAP_NETWORK, max_home_snap_distance_m=5000.0)
+    kept = frames["gate_times"]
+    assert set(kept["home_snap_link_id"]) == {"hn"} and (kept["home_gap_m"] == 800.0).all()
+    assert (kept["outside_time_s"] == _GT_OUTSIDE_TIME_S).all()
+    expected = _GT_WORK_ARRIVAL_S - (_GT_NETWORK_TIME_S + (_GT_OUTSIDE_TIME_S + 0.8 * 1.3 / 60.0 * 3600.0))
+    assert expected == pytest.approx(27407.6)                            # 1200 s + 130 s + 62.4 s for the gap
+    assert (_first_trips(frames)["departure_time"] == expected).all()
+    outside = frames["gate_time"]["outside"]
+    assert (outside["n_home_gap"], outside["median_home_gap_m"], outside["max_home_gap_m"]) == (len(kept), 800.0, 800.0)
+
+
+def test_a_home_beyond_the_home_snap_distance_keeps_the_whole_rule_and_is_counted(tmp_path):
+    frames = _gt_real_origin_frames(tmp_path, _GT_GAP_NETWORK, max_home_snap_distance_m=500.0,
+                                    gate_time_max_fallback_share=1.0)
+    kept = frames["gate_times"]
+    assert set(kept["outside_reason"]) == {"snap_too_far"} and kept["home_gap_m"].isna().all()
+    # home (607000, 5842000) -> gate (605000, 5840000): 2.83 km under the rule, the inside part on the network
+    rule_outside_s = np.hypot(2.0, 2.0) * 1.3 / 30.0 * 3600.0
+    assert np.allclose(_first_trips(frames)["departure_time"],
+                       _GT_WORK_ARRIVAL_S - (_GT_NETWORK_TIME_S + rule_outside_s))
+    outside = frames["gate_time"]["outside"]
+    assert outside["n_snap_too_far"] == outside["n_driving"] == len(kept) and outside["n_home_gap"] == 0
 
 
 def test_too_many_real_origin_drivers_without_an_outside_time_raise_with_both_counts(tmp_path):
@@ -1879,7 +1923,9 @@ def test_the_stage_requests_the_network_with_the_connection_check_off(model, req
     assert ("matsim.scenario.supply.processed" in stages) is requested
     assert ("data.spatial.municipalities" in stages) is requested
     # Both request these agents (the facilities stage directly, the preparation through the population): a cycle.
-    assert "matsim.scenario.facilities" not in stages and "matsim.simulation.prepare" not in stages
+    # configs/base_bs.yml maps one facilities alias to the other: neither name may be requested.
+    assert not {"matsim.scenario.facilities", "braunschweig.matsim.scenario.facilities",
+                "matsim.simulation.prepare"} & set(stages)
 
 
 # The stage's default path end to end: execute() builds the lookup from the pre-cut network, the municipalities and the
@@ -1951,6 +1997,10 @@ def test_execute_times_the_driving_in_commuters_on_the_network_and_writes_report
         1, [{"gate_id": "gate_0001", "gate_link_id": "gone", "start_link_id": "in_b"}])
     assert report["n_agents_by_start_rule"] == {"entry_end": n}            # the resolved gate: the primary rule
     assert report["gate_link_selection"] == "on"
+    # ring speed: in_a (midpoint on the region's edge counts as outside), in_b, feed_a (1 km at 20 m/s each), b2
+    # (30 km at 30 m/s); a1 and the w1/w2 links lie inside the region
+    assert (report["home_gap_speed_n_links"], report["home_gap_speed_length_km"]) == (4, 33.0)
+    assert report["home_gap_speed_kmh"] == pytest.approx((3 * 1000.0 * 20.0 + 30000.0 * 30.0) / 33000.0 * 3.6)
     assert (report["max_snap_distance_m"], report["snap_excluded_highway_parts"]) == (
         500.0, ["motorway", "trunk", "_link"])                                # read back by the check script
     pairs = pd.read_csv(tmp_path / "out" / "incommuter_gate_times.csv", dtype={"requested_district": str,

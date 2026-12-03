@@ -27,7 +27,9 @@ Rules (all distances in metres, all times in seconds):
   workplace's time is the time TO the end node of its snap link nearer to it (ties: the smaller time).
 * **Outside: real home -> gate** (:meth:`GateTimeLookup.evaluate_outside`): reverse search (transposed graph) to the
   gate's start node(s), the same start rule; the home's time is the time FROM the end node of its snap link nearer to
-  it (ties: the smaller time).
+  it (ties: the smaller time). A real home snaps within its own distance (``max_home_snap_distance_m``), because the
+  ring of real origins reaches beyond the enlarged network and the simulation attaches such a home to its nearest
+  link anyway; the gap from the home to its link (``gap_m``) is not part of the network time.
 * **Snapping.** A workplace or home snaps to the nearest snap-candidate car link (the straight segment between its two
   nodes; ties by ``link_id``) within ``max_snap_distance_m``. Snap candidates mirror eqasim's facility placement, where
   the simulation attaches the activity: ``OSMFacilityPlacementVoter`` rejects every link whose ``osm:way:highway``
@@ -128,6 +130,30 @@ def is_snap_candidate(highway, excluded_parts: Sequence[str] = EXCLUDED_SNAP_HIG
     return ~excluded
 
 
+def ring_free_speed_kmh(node_xy: np.ndarray, links: pd.DataFrame, region,
+                        excluded_parts: Sequence[str] = EXCLUDED_SNAP_HIGHWAY_PARTS) -> dict:
+    """The length-weighted mean free speed (km/h) of the ring's snap-candidate car links (ADR-0217): the speed a real
+    home's access gap to its snap link is timed with.
+
+    Ring membership test: the link's midpoint (the middle of the straight segment between its two nodes) is NOT
+    inside ``region`` (``shapely.contains_xy``; the union of the region's municipalities, EPSG:25832). Every link of
+    the network file lies inside the network extent, so outside the region means in the ring. Snap candidates are the
+    links of :func:`is_snap_candidate` (no motorway, trunk or ``*_link``), as for the snap itself. Returns
+    ``{"v_ring_kmh", "n_links", "length_km"}``; raises ``ValueError`` when no such link exists.
+    """
+    from_xy, to_xy = node_xy[links["from_pos"].to_numpy()], node_xy[links["to_pos"].to_numpy()]
+    mid_x, mid_y = (from_xy[:, 0] + to_xy[:, 0]) / 2.0, (from_xy[:, 1] + to_xy[:, 1]) / 2.0
+    highway = links["highway"].to_numpy() if "highway" in links.columns else np.full(len(links), None)
+    in_ring = is_snap_candidate(highway, excluded_parts) & ~shapely.contains_xy(region, mid_x, mid_y)
+    length_m = links["length_m"].to_numpy(dtype=float)[in_ring]
+    if not len(length_m):
+        raise ValueError("[network_times] no snap-candidate car link lies outside the region: the ring speed for the "
+                         "home access gap cannot be computed (a wrong region polygon or CRS?)")
+    speed_m_s = links["freespeed_m_s"].to_numpy(dtype=float)[in_ring]
+    return {"v_ring_kmh": float((length_m * speed_m_s).sum() / length_m.sum() * 3.6),
+            "n_links": int(len(length_m)), "length_km": float(length_m.sum() / 1000.0)}
+
+
 def selection_links(node_xy: np.ndarray, links: pd.DataFrame) -> pd.DataFrame:
     """The car links of :func:`read_car_link_times` in the schema of
     ``braunschweig.data.cordon.gate_facility_links.read_car_links``, so the gate entry link selection runs on the
@@ -192,7 +218,8 @@ class GateTimeLookup:
     def __init__(self, node_xy: np.ndarray, links: pd.DataFrame, gate_links: Mapping[object, str], *,
                  max_snap_distance_m: float, start_rule: Mapping[object, str] | None = None,
                  gate_points: Mapping[object, tuple[float, float]] | None = None,
-                 snap_excluded_highway_parts: Sequence[str] = EXCLUDED_SNAP_HIGHWAY_PARTS):
+                 snap_excluded_highway_parts: Sequence[str] = EXCLUDED_SNAP_HIGHWAY_PARTS,
+                 max_home_snap_distance_m: float | None = None):
         if not float(max_snap_distance_m) > 0.0:
             raise ValueError("[network_times] max_snap_distance_m must be > 0, got %r" % (max_snap_distance_m,))
         self.node_xy = np.asarray(node_xy, dtype=float)
@@ -205,6 +232,12 @@ class GateTimeLookup:
                 raise ValueError("[network_times] unknown start rule %r of gate %r" % (rule, gate_id))
         self.gate_points = dict(gate_points) if gate_points is not None else {}
         self.max_snap_distance_m = float(max_snap_distance_m)
+        # A real home may lie beyond the enlarged network's extent (the ring of origins reaches farther): it snaps within
+        # its own, larger distance; the gap to its link is timed by the caller (ADR-0217). None: the workplace distance.
+        self.max_home_snap_distance_m = (self.max_snap_distance_m if max_home_snap_distance_m is None
+                                         else float(max_home_snap_distance_m))
+        if not self.max_home_snap_distance_m > 0.0:
+            raise ValueError("[network_times] max_home_snap_distance_m must be > 0, got %r" % (max_home_snap_distance_m,))
         self.snap_excluded_highway_parts = tuple(snap_excluded_highway_parts)
         self._row_by_link = dict(zip(self.links["link_id"], range(len(self.links))))
         segments = shapely.linestrings(np.stack([
@@ -235,7 +268,7 @@ class GateTimeLookup:
                     raise KeyError("[network_times] gate link %s of gate %r is not a car link of this network and "
                                    "no gate point was given to start on the nearest one" % (link_id, gate_id))
                 x, y = self.gate_points[gate_id]
-                link_id = self._nearest_links(np.array([x]), np.array([y]), np.inf, snap=False)[0]
+                link_id = self._nearest_links(np.array([x]), np.array([y]), np.inf, snap=False)[0][0]
             self._start_link_by_gate[gate_id] = link_id
         return self._start_link_by_gate[gate_id]
 
@@ -258,14 +291,16 @@ class GateTimeLookup:
             self._reverse_graph = self.graph.transpose().tocsr()
         return times_from(self._reverse_graph, sources)
 
-    def _nearest_links(self, x: np.ndarray, y: np.ndarray, max_distance_m: float, *, snap: bool) -> np.ndarray:
+    def _nearest_links(self, x: np.ndarray, y: np.ndarray, max_distance_m: float, *,
+                       snap: bool) -> tuple[np.ndarray, np.ndarray]:
         """Nearest link id per point (ties by link id) among the snap candidates (``snap``) or all car links;
         ``None`` where none lies within ``max_distance_m``."""
         tree, rows = (self._snap_tree, self._snap_rows) if snap else (self._all_tree, self._all_rows)
         points = shapely.points(x, y)
         out = np.full(len(points), None, dtype=object)
+        out_distance_m = np.full(len(points), np.nan)
         if not len(rows):
-            return out
+            return out, out_distance_m
         query = dict(all_matches=True, return_distance=True)
         if np.isfinite(max_distance_m):
             query["max_distance"] = max_distance_m
@@ -276,13 +311,14 @@ class GateTimeLookup:
             hits = hits[hits["distance_m"] <= max_distance_m] if np.isfinite(max_distance_m) else hits
             best = hits.sort_values(["point", "distance_m", "link_id"], kind="mergesort").drop_duplicates("point")
             out[best["point"].to_numpy()] = best["link_id"].to_numpy()
-        return out
+            out_distance_m[best["point"].to_numpy()] = best["distance_m"].to_numpy()
+        return out, out_distance_m
 
-    def _times_at_points(self, gate_ids, x, y, *, reverse: bool) -> pd.DataFrame:
+    def _times_at_points(self, gate_ids, x, y, *, reverse: bool, max_distance_m: float) -> pd.DataFrame:
         gate_ids = np.asarray(gate_ids, dtype=object)
         x, y = np.asarray(x, dtype=float), np.asarray(y, dtype=float)
         n = len(gate_ids)
-        snap = self._nearest_links(x, y, self.max_snap_distance_m, snap=True)
+        snap, gap_m = self._nearest_links(x, y, max_distance_m, snap=True)
         time_s = np.full(n, np.nan)
         reason = np.full(n, SNAP_TOO_FAR, dtype=object)
         snapped = np.flatnonzero(snap != None)  # noqa: E711 (element-wise on an object array)
@@ -300,19 +336,23 @@ class GateTimeLookup:
             reached = np.isfinite(time_s[snapped])
             reason[snapped] = np.where(reached, OK, UNREACHABLE)
             time_s[snapped[~reached]] = np.nan
-        return pd.DataFrame({"time_s": time_s, "reason": reason, "snap_link_id": snap})
+        return pd.DataFrame({"time_s": time_s, "reason": reason, "snap_link_id": snap, "gap_m": gap_m})
 
     def evaluate(self, gate_ids: np.ndarray, work_x: np.ndarray, work_y: np.ndarray) -> pd.DataFrame:
         """Inside part, per agent: ``time_s`` (gate -> workplace), ``reason``, ``snap_link_id`` (None when too far),
         ``start_link_id``, ``start_rule``. Index = agent position."""
-        details = self._times_at_points(gate_ids, work_x, work_y, reverse=False)
+        details = self._times_at_points(gate_ids, work_x, work_y, reverse=False,
+                                        max_distance_m=self.max_snap_distance_m)
         details["start_link_id"] = [self.start_link_of(g) for g in gate_ids]
         details["start_rule"] = [self.rule_of(g) for g in gate_ids]
         return details
 
     def evaluate_outside(self, gate_ids: np.ndarray, home_x: np.ndarray, home_y: np.ndarray) -> pd.DataFrame:
-        """Outside part, per agent: ``time_s`` (real home -> the gate's start), ``reason``, ``snap_link_id``."""
-        return self._times_at_points(gate_ids, home_x, home_y, reverse=True)
+        """Outside part, per agent: ``time_s`` (the network time from the home's snap link to the gate's start),
+        ``reason``, ``snap_link_id`` and ``gap_m`` (the distance from the home to that link, which the network time
+        does not cover). Homes snap within ``max_home_snap_distance_m``."""
+        return self._times_at_points(gate_ids, home_x, home_y, reverse=True,
+                                     max_distance_m=self.max_home_snap_distance_m)
 
     def times_s(self, gate_ids: np.ndarray, work_x: np.ndarray, work_y: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         """``(time_s, reason)`` of the inside part per agent (module docstring); draws no random number."""

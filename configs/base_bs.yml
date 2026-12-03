@@ -1084,6 +1084,9 @@ config:
   braunschweig.incommuters.gate_time_hourly_factors: [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.197, 1.197, 1.0, 1.0, 1.0,
                                                      1.0, 1.0, 1.0, 1.0, 1.197, 1.197, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
   braunschweig.incommuters.gate_time_max_snap_distance_m: 500.0
+  # Largest distance (m) from a real home to the car link it snaps to; the gap is timed at the ring's free speed,
+  # farther homes keep the whole rule of thumb for the home -> gate part, counted (why: ADR-0217). Parameter, not calibrated.
+  braunschweig.incommuters.gate_time_max_home_snap_distance_m: 5000.0
   braunschweig.incommuters.gate_time_max_fallback_share: 0.05
   # Largest share of gates (by gates) whose inward entry link the gate link selection (ADR-0167) does not resolve;
   # those start on both ends of their own link. Above it the stage fails (a broken selection). Parameter, not calibrated.

@@ -3,7 +3,7 @@
 - **Status:** active (branch `feature/i709-incommuter-network-time`, default ON). Owner's decision of 2026-12-03.
 - **Numbering:** ADR-0218 is the id assigned for this task by the shift-days plan of issue #709.
 - **Issue:** #709 (shift days; follow-up of the in-commuter gate time, ADR-0217).
-- **Numbers:** none. No probe or smoke number is stated here.
+- **Numbers:** none besides the assumed cap value. No probe or smoke number is stated here.
 
 ## Context
 
@@ -50,6 +50,8 @@ Too high free speeds make both the routed car times and the drivers' home depart
 
 - **Results change by decision** (default ON): every car travel time on a capped link rises, in the simulation and
   in the in-commuter gate time of ADR-0217.
+- Emissions change too: the road-type assignment of `braunschweig/emissions/road_types.py` (`osm_hbefa_road_type`)
+  takes the link free speed as the HBEFA speed when the link has no `allowed_speed` attribute.
 - Every cached stage downstream of `matsim.scenario.supply.osm` recomputes once: the stage's cache token now covers
   the helper module (ADR-0194) and the new config key.
 - Trucks keep their own lower maximum velocity in the simulation (`freight_truck_max_velocity_kmh` of the
