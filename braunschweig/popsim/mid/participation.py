@@ -790,6 +790,11 @@ def derive_work_by_employment_seed(persons, wege, *, exclude_rbw_legs,
 WORK_TIME_CLASS_MAX_UNCLASSIFIED_STAY_SHARE = 0.25
 WORK_TIME_CLASS_WARN_UNCLASSIFIED_STAY_SHARE = 0.05
 
+#: ``DataFrame.attrs`` key under which :func:`derive_work_time_class_seed` hands its counts (real
+#: donors without a classified stay at the own workplace, unclassified stays) to the seed
+#: loaders, which carry them out to the PopulationSim stage report (``popsim.stage``).
+WORK_TIME_CLASS_SEED_COUNTS_ATTR = "work_time_class_seed_counts"
+
 
 def derive_work_time_class_seed(persons, wege, *, exclude_rbw_legs, drop_leading_arrive_home_leg,
                                 household_id="H_ID", person_id="P_ID",
@@ -819,6 +824,10 @@ def derive_work_time_class_seed(persons, wege, *, exclude_rbw_legs, drop_leading
     ``WORK_TIME_CLASS_WARN_UNCLASSIFIED_STAY_SHARE`` it warns, above
     ``max_unclassified_stay_share`` it raises. The label distribution is logged as counts and
     rates over the control's 14+ universe (``WORK_BY_EMPLOYMENT_MIN_AGE_YEARS``).
+
+    The same two rates, as numerators and denominators, are attached to the returned frame as
+    ``out.attrs[WORK_TIME_CLASS_SEED_COUNTS_ATTR]``; both seed loaders carry them to their
+    returned persons frame, and the PopulationSim stage writes them into its report file.
 
     Returns the persons frame with the added string column (MUST be reassigned).
     Mutates: nothing in place.
@@ -868,6 +877,18 @@ def derive_work_time_class_seed(persons, wege, *, exclude_rbw_legs, drop_leading
     out["work_time_class"] = map_category_from_plan_source(
         persons, real_category, household_id=household_id, person_id=person_id,
         name="work_time_class").to_numpy()
+    n_real = len(real_category)
+    out.attrs[WORK_TIME_CLASS_SEED_COUNTS_ATTR] = {
+        "n_real_donors": n_real,
+        "n_real_donors_without_classified_stay": n_without_classified_stay,
+        "share_real_donors_without_classified_stay": (
+            n_without_classified_stay / n_real if n_real else 0.0),
+        "n_stays_at_own_workplace": n_considered,
+        "n_unclassified_stays": n_unclassified,
+        "n_censored_stays": int(stays.attrs["n_censored"]),
+        "n_unreadable_time_stays": int(stays.attrs["n_invalid_times"]),
+        "share_unclassified_stays": unclassified_share,
+    }
     if "HP_ALTER" in out.columns:
         universe = pd.to_numeric(out["HP_ALTER"], errors="coerce") >= WORK_BY_EMPLOYMENT_MIN_AGE_YEARS
     else:

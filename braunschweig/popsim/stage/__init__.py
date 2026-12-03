@@ -2164,6 +2164,25 @@ def _write_consistency_report(context, consistency: KreisConsistencySettings) ->
     return path
 
 
+#: Top-level key of the work_time_class seed counts (issue #709, ADR-0219) in the stage report file
+#: ``CENSUS_FILTERED_REPORT_FILE``; null when the work_time_class entry is off.
+WORK_TIME_CLASS_SEED_REPORT_KEY = "work_time_class_seed"
+
+
+def _write_work_time_class_seed_report(context, seed_persons) -> Path:
+    """Write the entry ``work_time_class_seed`` of the stage report file.
+
+    The counts of :func:`mid.participation.derive_work_time_class_seed` from whichever seed loader
+    ran (``mid.load_mid_seed`` or ``mid.project_completed_seed``), which carry them on the seed
+    persons frame (``attrs[WORK_TIME_CLASS_SEED_COUNTS_ATTR]``): real donors without a classified
+    stay at the own workplace (they are ``other``) over the real donors, and the stays at the own
+    workplace that give no class (censored, unreadable time) over all such stays. Null when the
+    entry is off, so no entry of an earlier run survives.
+    """
+    counts = seed_persons.attrs.get(mid.participation.WORK_TIME_CLASS_SEED_COUNTS_ATTR)
+    return _update_stage_report(context, WORK_TIME_CLASS_SEED_REPORT_KEY, counts)
+
+
 def _write_consistency_report_without_masking(context, consistency: KreisConsistencySettings) -> None:
     """:func:`_write_consistency_report` while an exception is in flight: a failure is logged as an ERROR.
 
@@ -4263,6 +4282,7 @@ def execute(context) -> pd.DataFrame:
         resolve_tenure_building_type=bool(
             context.config(KEY_SEED_RESOLVE_TENURE_BUILDING_TYPE)),
     )
+    _write_work_time_class_seed_report(context, seed_persons)
     seed_households = household_universes.seed_households_for_run(seed_households)
 
     # Contract check (#647, G6) on the final controls and cells, before any batch is written.

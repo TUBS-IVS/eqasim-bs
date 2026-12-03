@@ -151,6 +151,62 @@ def test_toggle_off_leaves_the_seed_and_the_control_spec_byte_identical(tmp_path
                                   spec_on[~new_rows].reset_index(drop=True))
 
 
+# --------------------------------------------------------------------------- stage report
+
+def _seed_from(path, mid_dir, names):
+    """The seed persons of the legacy loader or of the completed-donor projection."""
+    from braunschweig.popsim import mid, sources
+    entries = _registry_entries(names)
+    rng = np.random.RandomState(0)
+    if path == "load_mid_seed":
+        return mid.load_mid_seed(mid_dir, day_filter_values=(), kreis_control_entries=entries,
+                                 kreis_seed_rng=rng, escort_passive_education=False,
+                                 exclude_rbw_legs=True)[1]
+    cols = sources.get_source("mid").seed_columns()
+    households = pd.DataFrame({cols.household_id: [1, 2, 3], cols.household_weight: 1.0,
+                               "H_GR": 1, "H_MIETE": 1, "haustyp": 1, "RegioStaR7": 71})
+    persons = pd.DataFrame({cols.person_household_id: [1, 2, 3], cols.person_id: [11, 12, 13],
+                            cols.person_weight: 1.0, cols.age: [40, 35, 50], cols.sex: 1,
+                            "anzwege1": 2, "alter_gr1": 5, "P_BKAT": [1, 1, 7]})
+    return mid.project_completed_seed(households, persons, cols, kreis_control_entries=entries,
+                                      kreis_seed_rng=rng, mid_dir=mid_dir,
+                                      exclude_rbw_legs=True)[1]
+
+
+@pytest.mark.parametrize("path", ["load_mid_seed", "project_completed_seed"])
+def test_both_seed_paths_write_the_seed_counts_into_the_stage_report(tmp_path, path):
+    """The donors without a classified stay at the own workplace (they become 'other') and the
+    unclassified stays reach census_filtered_report.json from whichever seed path ran, with
+    numerator and denominator; with the entry off the report holds null and keeps its other
+    entries. 13 makes no trip to the own workplace; 11 and 12 each have one classified stay."""
+    import json
+    from braunschweig.popsim import stage as popsim_stage
+    for name, text in (("Haushalte", _HOUSEHOLDS), ("Personen", _PERSONS), ("Wege", _WEGE)):
+        (tmp_path / f"MiD2023_{name}.csv").write_text(text, encoding="utf-8")
+    out_dir = tmp_path / "stage"
+    out_dir.mkdir()
+    context = type("_Context", (), {"path": lambda self: str(out_dir)})()
+    report_file = out_dir / popsim_stage.CENSUS_FILTERED_REPORT_FILE
+    report_file.write_text(json.dumps({"zgb_cell_filter": {"n": 1}}), encoding="utf-8")
+    off_names = ["employment_status", "work_by_employment"]
+
+    popsim_stage._write_work_time_class_seed_report(
+        context, _seed_from(path, tmp_path, off_names + ["work_time_class"]))
+    entry = json.loads(report_file.read_text(encoding="utf-8"))["work_time_class_seed"]
+    assert entry["n_real_donors"] == 3
+    assert entry["n_real_donors_without_classified_stay"] == 1
+    assert entry["share_real_donors_without_classified_stay"] == pytest.approx(1 / 3)
+    assert entry["n_stays_at_own_workplace"] == 2
+    assert entry["n_unclassified_stays"] == 0
+    assert entry["n_censored_stays"] == 0
+    assert entry["n_unreadable_time_stays"] == 0
+    assert entry["share_unclassified_stays"] == 0.0
+
+    popsim_stage._write_work_time_class_seed_report(context, _seed_from(path, tmp_path, off_names))
+    assert json.loads(report_file.read_text(encoding="utf-8")) == {
+        "zgb_cell_filter": {"n": 1}, "work_time_class_seed": None}
+
+
 # --------------------------------------------------------------------------- marker
 
 def _donor_day():
