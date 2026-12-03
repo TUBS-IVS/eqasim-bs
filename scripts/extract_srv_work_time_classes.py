@@ -26,7 +26,7 @@ Three bases, one per question (each table header names its own)
    workplace (``V_ZWECK`` 1). Business-only days (no trip to the own workplace), workplaces outside
    the eight districts and workplaces without a municipality (``V_ZIEL_AGS`` -8) are rows of their own.
 3. ``morning_departure_from_workplace``: every respondent with a valid weight whose FIRST reported
-   trip is valid, starts at the own workplace (``E_START_ZWECK`` 1) and departs 05:00 to 07:30.
+   trip has both clock times, starts at the own workplace (``E_START_ZWECK`` 1) and departs 05:00 to 07:30.
 
 Codes (SrV codebook ``SrV2023_Datenkodierung_SciUse.xlsx``, sheet ``Tabelle1``): ``V_ZWECK`` 1 "Eigener
 Arbeitsplatz", 2 "Anderer Dienstort/-weg"; ``E_START_ZWECK`` (purpose of the preceding trip) 1
@@ -103,8 +103,9 @@ GROUPS = (("wolfsburg", ("03103",)), ("salzgitter", ("03102",)), ("braunschweig"
           ("other_zgb", tuple(k for k in ZGB_KREISE if k not in ("03101", "03102", "03103"))))
 
 ASSUMPTIONS = (
-    "ASSUMPTION 1: the class bounds (early, late, evening, morning) are the values fixed in the "
-    "shift-days design, not data-derived. ASSUMPTION 2: a person without a stay at the own workplace "
+    "ASSUMPTION 1: the class bounds (early, late, evening, morning) are the constants of "
+    "braunschweig.calibration.work_time_classes, set for the shift days of issue #709 from typical duty "
+    "times, not data-derived. ASSUMPTION 2: a person without a stay at the own workplace "
     "(business-only day, no valid sequence) is class other. ASSUMPTION 3: the school-degree bias of "
     "the corrected weight (srv2023_school_weight_factors.csv) is the same for workers as for all "
     "persons of an age band.")
@@ -730,7 +731,7 @@ def main(argv=None) -> int:
     _write(args.out_dir / TABLE_MORNING, [
         "SrV 2023 departures from the own workplace in the morning: base 3 = %d respondents (every "
         "respondent with a weight, wherever the workplace lies; no later trip to work is needed) whose "
-        "FIRST reported trip is valid, starts at the own workplace and departs 05:00 to 07:30 (both ends "
+        "FIRST reported trip has both clock times, starts at the own workplace and departs 05:00 to 07:30 (both ends "
         "included), so the table is regional" % int(distribution["n_persons"].sum()),
         "Kish effective sample size of base 3: n_effective %.1f of %d persons; one weight can be a large part "
         "of the total, so read single bins with that in mind"

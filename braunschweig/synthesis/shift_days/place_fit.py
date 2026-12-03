@@ -305,7 +305,7 @@ def fit_place_rates(units: pd.DataFrame, *, max_weight: float = DEFAULT_MAX_WEIG
         ``unit, shift_class, n_effective, share, shift_weight_share``: ONLY municipality and
         district-rest rows, see :func:`fit_frame`.
     max_weight : float
-        The bound of the weight (ASSUMPTION fixed in the design before the data were read).
+        The bound of the weight (ASSUMPTION, fixed before the data were read).
 
     Returns
     -------

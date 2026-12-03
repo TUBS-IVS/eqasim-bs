@@ -29,8 +29,10 @@ Rules (all bounds inclusive, minutes after midnight)
 
 Assumptions (explicit, not measured here)
 -----------------------------------------
-* ASSUMPTION: the class bounds are the values fixed in the shift-days design (v4.3); they are
-  module constants, not data-derived thresholds.
+* ASSUMPTION: the class bounds are values set for the shift days of issue
+  TUBS-IVS/eqasim-bs#709 from typical early, late and night duty times (:data:`EARLY`,
+  :data:`LATE`, :data:`EVENING_ARRIVAL`, :data:`MORNING_DEPARTURE`); they are module constants,
+  not data-derived thresholds.
 * An SrV trip is VALID for the stay rules when both clock times ``E_BEGINN`` and ``E_ANKUNFT``
   are present and non-negative (SrV negative codes = missing; :func:`srv_trip_times_valid`). A
   trip without them breaks the sequence; such trips are counted in
