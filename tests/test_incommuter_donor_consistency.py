@@ -13,8 +13,12 @@ from shapely.geometry import Point
 from braunschweig.data.cordon import plans
 from braunschweig.data.hts import mid_donor
 from braunschweig.synthesis import incommuters, student_incommuters
+from braunschweig.popsim.trips import OWN_WORKPLACE_COLUMN
 from tests.incommuter_donor_fixture import with_donor_household
 from tests.test_mid_donor import _synthetic_mid
+
+# Columns the shift-days plan adds by name; the frozen baseline predates them ("Off means" rule).
+SHIFT_DAYS_PLAN_COLUMNS = ("building_id", OWN_WORKPLACE_COLUMN, "work_location_id", "is_morning_return")
 
 
 def raw_mid():
@@ -78,7 +82,11 @@ def test_legacy_off_outputs_match_frozen_pre_fix_baseline():
     rng = np.random.RandomState(1234)
     frames = mid_donor.build_mid_donor_frames(
         *raw_mid(), rng=rng, preserve_demographics=False)
-    assert [frame.to_csv(index=False, lineterminator="\n") for frame in frames] == baseline["frames"]
+    # The trip frame must carry the plan-added flag, so the drop below cannot hide a missing column.
+    assert OWN_WORKPLACE_COLUMN in frames[2].columns
+    compared = [frame.drop(columns=[c for c in SHIFT_DAYS_PLAN_COLUMNS if c in frame.columns])
+                for frame in frames]
+    assert [frame.to_csv(index=False, lineterminator="\n") for frame in compared] == baseline["frames"]
     assert rng.bytes(32).hex() == baseline["rng_after"]
     for case in baseline["times"]:
         result = plans.impute_incommuter_times(
