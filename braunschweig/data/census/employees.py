@@ -129,8 +129,9 @@ def read_municipal_rows(df_raw: pd.DataFrame, scope_kreise: set, valid_gemeinde_
     """Split the raw workbook frame into the in-scope municipal rows and the district totals.
 
     Returns ``(municipal, district_totals)``. ``municipal`` has the columns ``ags`` (8-digit),
-    ``value`` (float, NaN where the cell is the GENESIS marker ".") and ``suppressed`` (True for
-    ".", so the "-" cells stay a disclosed zero). ``district_totals`` holds the ``all_total`` of the
+    ``value`` (float, NaN where the cell is the GENESIS marker "." and where it is empty or not a
+    number) and ``suppressed`` (True for ".", so the "-" cells stay a disclosed zero and an empty or
+    unparseable cell is a NaN that is not suppressed).``district_totals`` holds the ``all_total`` of the
     5-digit Landkreis rows in scope, indexed by the 5-digit code. Kreisfreie Staedte are normalised
     to 8 digits and come out as ordinary municipal rows.
 
@@ -189,6 +190,10 @@ def read_municipal_rows(df_raw: pd.DataFrame, scope_kreise: set, valid_gemeinde_
     weight = _coerce_int(df["all_total"], column_name="all_total", stats=coerce_stats)
     cell_text = df["all_total"].astype(str).str.strip()
     suppressed = cell_text == SUPPRESSED_CELL_MARKER
+    # A cell that is neither a number nor a GENESIS marker (empty, or text) has no known count: unlike
+    # the disclosed zero "-" it must not enter the residual as 0. Its value stays NaN here; the residual
+    # estimator raises on it, mode zero fills it with 0 as the reader always did.
+    unknown = pd.to_numeric(df["all_total"], errors="coerce").isna() & ~cell_text.isin(GENESIS_SUPPRESSION_MARKERS)
     if stats is not None:
         stats.update({
             "rows_read": int(n_rows_read), "rows_without_ags_dropped": int(n_rows_without_ags),
@@ -203,7 +208,7 @@ def read_municipal_rows(df_raw: pd.DataFrame, scope_kreise: set, valid_gemeinde_
             "coerce_int": coerce_stats})
     municipal = pd.DataFrame({
         "ags": df["ags"].to_numpy(),
-        "value": weight.astype(float).where(~suppressed).to_numpy(),
+        "value": weight.astype(float).where(~(suppressed | unknown)).to_numpy(),
         "suppressed": suppressed.to_numpy(),
     })
     return municipal, district_totals

@@ -52,8 +52,8 @@ def estimate_suppressed_cells(municipal: pd.DataFrame, district_totals: pd.Serie
                               ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Fill every suppressed municipal cell from the residual of its district.
 
-    ``municipal``: columns ``ags`` (8-digit string), ``value`` (float, NaN where suppressed) and
-    ``suppressed`` (bool). ``district_totals``: published totals indexed by the 5-digit Kreis code.
+    ``municipal``: columns ``ags`` (8-digit string, one row per municipality), ``value`` (float, NaN
+    where suppressed; NaN in a row that is not suppressed raises) and ``suppressed`` (bool).``district_totals``: published totals indexed by the 5-digit Kreis code.
     ``priors``: columns ``ags`` and ``prior_value`` (> 0), one row per suppressed cell at least.
     ``unexplained_residual_raise_fraction``: a positive residual without a suppressed cell above this
     share of the district total raises (below it only warns).
@@ -62,11 +62,24 @@ def estimate_suppressed_cells(municipal: pd.DataFrame, district_totals: pd.Serie
     ``estimated``, and a ledger with one row per suppressed cell (``LEDGER_COLUMNS``).
     """
     municipal = municipal.reset_index(drop=True).copy()
-    suppressed = municipal["suppressed"].astype(bool)
-    if municipal.loc[~suppressed, "value"].isna().any():
+    # A municipality listed twice (also one that only becomes a duplicate when a kreisfreie Stadt is
+    # normalised to 8 digits) would be summed into the disclosed sum and shrink the residual.
+    duplicated = municipal[municipal["ags"].duplicated(keep=False)]
+    if len(duplicated):
+        rows_by_ags = {ags: rows["value"].tolist() for ags, rows in duplicated.groupby("ags", sort=True)}
         raise RuntimeError(
-            "Disclosed municipal cells without a value: "
-            f"{sorted(municipal.loc[~suppressed & municipal['value'].isna(), 'ags'])}")
+            f"Duplicate municipal AGS after normalising the codes: {rows_by_ags} "
+            f"(AGS: values of its rows, NaN for '.'); a municipality must have exactly one row, otherwise "
+            f"its count would be summed into the district residual.")
+    suppressed = municipal["suppressed"].astype(bool)
+    no_value = municipal.loc[~suppressed & municipal["value"].isna(), "ags"]
+    if len(no_value):
+        by_kreis = {kreis: sorted(group) for kreis, group in no_value.groupby(no_value.str[:5], sort=True)}
+        raise RuntimeError(
+            f"Municipal cells that are empty or not a number (neither a count, nor the zero marker '-', "
+            f"nor the suppression marker '.'), by Kreis: {by_kreis}. Read as 0 they would move their "
+            f"count into the residual of the suppressed cells; correct the workbook, or set "
+            f"braunschweig.employees_suppressed_cells = zero to count them as 0 (ADR-0215).")
 
     prior_by_ags = priors.set_index("ags")["prior_value"] if len(priors) else pd.Series(dtype=float)
     if prior_by_ags.index.duplicated().any():

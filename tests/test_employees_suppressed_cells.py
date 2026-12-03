@@ -304,6 +304,35 @@ def test_duplicate_landkreis_total_rows_raise_and_name_the_kreis(tmp_path, monke
         employees.execute(_context(tmp_path, limit=0.5))
 
 
+@pytest.mark.parametrize("cell", [None, "x"])
+def test_an_empty_or_unparseable_count_raises_in_residual_mode_and_stays_zero_in_zero_mode(
+        tmp_path, monkeypatch, cell):
+    # District 1000, disclosed 980, one "." cell and one cell that is neither a number nor the zero
+    # marker "-". Read as 0 it would push its own share into the residual of the "." cell (estimate 20
+    # instead of an unknown split); the residual estimator must refuse it and name the district.
+    rows = [["03151", "Kreis", 1000, 0, 0, 0, 0, 0], ["03151001", "Numeric", 980, 0, 0, 0, 0, 0],
+            ["03151030", "Dot", ".", 0, 0, 0, 0, 0], ["03151040", "Blank", cell, 0, 0, 0, 0, 0]]
+    monkeypatch.setattr(employees.pd, "read_excel", lambda *a, **k: _raw(rows))
+    (tmp_path / "a").mkdir()
+    (tmp_path / "b").mkdir()
+    with pytest.raises(RuntimeError, match=r"03151\b.*03151040"):
+        employees.execute(_context(tmp_path / "a", limit=0.5))
+    # Mode zero keeps the legacy reading: the cell counts as 0, like the "." cell.
+    out = employees.execute(_context(tmp_path / "b", mode="zero"))
+    assert dict(zip(out["commune_id"], out["weight"])) == {
+        "031510010000": 980.0, "031510300000": 0.0, "031510400000": 0.0}
+
+
+def test_a_duplicated_municipal_row_raises_and_names_the_ags(tmp_path, monkeypatch):
+    # Summed, the duplicated 3 would give the "." cell 920 - 906 = 14 instead of 920 - 903 = 17.
+    rows = [["03151", "Kreis", 920, 0, 0, 0, 0, 0], ["03151001", "Numeric", 900, 0, 0, 0, 0, 0],
+            ["03151040", "Small", 3, 0, 0, 0, 0, 0], ["03151030", "Dot", ".", 0, 0, 0, 0, 0],
+            ["03151040", "Small", 3, 0, 0, 0, 0, 0]]
+    monkeypatch.setattr(employees.pd, "read_excel", lambda *a, **k: _raw(rows))
+    with pytest.raises(RuntimeError, match="Duplicate municipal AGS.*03151040"):
+        employees.execute(_context(tmp_path, limit=0.5))
+
+
 def _validate_context(tmp_path, mode):
     return _FakeContext(
         {"data_path": str(tmp_path), "braunschweig.employees_path": "employees.xlsx",
