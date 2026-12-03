@@ -266,6 +266,11 @@ def test_the_morning_distribution_has_ten_bins_that_sum_to_one():
     assert table["share"].iloc[0] == pytest.approx(3 / 15)
 
 
+def test_a_morning_distribution_with_zero_total_weight_raises_and_names_the_departures():
+    with pytest.raises(ValueError, match=r"1 eligible departure.*total weight"):
+        X.morning_departure_distribution(_departures([360], [0.0]), "weight")
+
+
 def test_a_departure_at_seven_thirty_falls_into_the_last_bin():
     table = X.morning_departure_distribution(_departures([450, 300]), "weight")
     assert table["n_persons"].iloc[-1] == 1 and table["n_persons"].iloc[0] == 1

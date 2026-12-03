@@ -241,6 +241,8 @@ def morning_departure_distribution(per_person: pd.DataFrame, weight: str, *, bin
     pd.DataFrame
         ``bin_start_min, bin_end_min, n_persons, share``: one row per bin from 05:00 to 07:30
         (ten rows for 15 minutes); the last bin includes its upper end 07:30; the shares sum to 1.
+        ``n_persons`` counts the eligible departures raw (the header's base). Raises when none is
+        eligible or when their total weight is not finite and positive (naming their number).
     """
     low, high = W.MORNING_DEPARTURE
     if (high - low) % bin_minutes:
@@ -259,6 +261,10 @@ def morning_departure_distribution(per_person: pd.DataFrame, weight: str, *, bin
     w = pd.to_numeric(per_person.loc[inside, weight], errors="coerce").astype(float)
     if w.isna().any():
         raise ValueError("morning departures: %d persons have a missing weight" % int(w.isna().sum()))
+    total_weight = float(w.sum())
+    if not (np.isfinite(total_weight) and total_weight > 0):
+        raise ValueError("morning departures: the %d eligible departure(s) inside %d-%d min have a total weight of %s; "
+                         "a share needs a finite positive total weight" % (n_inside, low, high, total_weight))
     counts = np.bincount(index.to_numpy(), minlength=n_bins)
     weights = np.bincount(index.to_numpy(), weights=w.to_numpy(), minlength=n_bins)
     starts = low + bin_minutes * np.arange(n_bins)
