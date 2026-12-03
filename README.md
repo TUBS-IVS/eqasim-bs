@@ -219,6 +219,9 @@ setup-oriented summary; all target paths are **relative to `eqasim-data/data/`**
 | **DESTATIS 12411-0018** population Kreis×sex×age | [www-genesis.destatis.de](https://www-genesis.destatis.de/genesis/online) code `12411`, flat CSV | `braunschweig/12411-0018_de.csv` |
 | **GENESIS 13111-06-02-4** SvB at residence | [regionalstatistik.de](https://www.regionalstatistik.de/genesis/online) code `13111` | `braunschweig/13111-06-02-4.xlsx` |
 | **GENESIS 13111-01-03-5** SvB at workplace | regionalstatistik.de code `13111` | `braunschweig/13111-01-03-5.xlsx` |
+| **Priors of the suppressed cells of 13111-01-03-5** (BA Gemeindeband counts, June 2024, plus one stated assumption) | committed with the checkout (record `svb_workplace_suppressed_cell_priors`, ADR-0215) | `braunschweig/svb/svb_workplace_suppressed_cell_priors.csv` |
+| **ETR 2025 employed persons per Kreis** (Erwerbstaetigenrechnung der Laender; district totals of the 2025 work-potential release) | committed with the checkout (record `etr2025_employed_by_kreis`, ADR-0216) | `braunschweig/svb/etr2025_employed_by_kreis.csv` |
+| **Pinned workplace sites** (evidenced headcounts, hand-edited; read by `scripts/prepare_workplace_potentials.py`) | committed with the checkout (record `workplace_pinned_sites`, ADR-0216) | `braunschweig/svb/workplace_pinned_sites.csv` |
 | **BA gemband-dlk** employees by sector | [statistik.arbeitsagentur.de](https://statistik.arbeitsagentur.de) — Gemeindeband | `braunschweig/gemband-dlk-0-202506-xlsx.xlsx` |
 | **BA Pendleratlas** Ein-/Auspendler (Kreis OD) | statistik.arbeitsagentur.de — Pendleratlas (krpend) | `braunschweig/statistik_pendler_2026042493412.csv` + `braunschweig/statistik_pendler_2026042493430.csv` |
 | **Zensus 2022 5000H-2001** households by size | [ergebnisse.zensus2022.de](https://ergebnisse.zensus2022.de) flat file | `braunschweig/5000H-2001_de_flat.csv` |

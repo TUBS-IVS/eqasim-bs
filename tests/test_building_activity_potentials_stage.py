@@ -191,3 +191,28 @@ def test_load_rejects_bad_floor_area_or_storeys(tmp_path, column, value, match):
     gdf = _source_gdf()
     gdf.loc[0, column] = value
     _expect_failure(tmp_path, gdf, match)
+
+
+def test_validate_token_follows_the_content_of_the_file_not_its_size(tmp_path):
+    # Two releases of equal size (a GeoPackage is page-aligned) that differ in the bytes of one value:
+    # a size token would keep the cached stage valid with the old weights.
+    from braunschweig.data import building_potentials as stage
+    (tmp_path / "releases").mkdir()
+    first = tmp_path / "releases" / "a.gpkg"
+    second = tmp_path / "releases" / "b.gpkg"
+    first.write_bytes(b"weights 0123456789")
+    second.write_bytes(b"weights 0123456780")
+    assert first.stat().st_size == second.stat().st_size
+
+    class _Context:
+        def __init__(self, relative_path):
+            self._relative = relative_path
+
+        def config(self, key):
+            return {"data_path": str(tmp_path), "building_potentials_path": self._relative}[key]
+
+    token_a = stage.validate(_Context("releases/a.gpkg"))
+    assert stage.validate(_Context("releases/a.gpkg")) == token_a  # same bytes, same token
+    assert stage.validate(_Context("releases/b.gpkg")) != token_a
+    with pytest.raises(RuntimeError, match="redistribution GeoPackage missing"):
+        stage.validate(_Context("releases/missing.gpkg"))
