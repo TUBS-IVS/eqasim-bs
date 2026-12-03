@@ -57,6 +57,7 @@ from .participation import derive_participation_seed
 from .participation import derive_trip_class_seed
 from .participation import derive_student_status_seed_columns
 from .participation import derive_work_by_employment_seed
+from .participation import derive_work_time_class_seed
 
 # The participation-UNIVERSE control entry names (Plan B, issue #368) whose seed columns
 # are derived from the MiD Wege table, exactly like the <purpose>_participation entries:
@@ -72,7 +73,11 @@ from .participation import derive_work_by_employment_seed
 _STUDENT_EDUCATION_ENTRY_NAMES = frozenset({STUDENT_EDUCATION_18_29, STUDENT_EDUCATION_30PLUS})
 _EDUCATION_FLAG_ENTRY_NAMES = frozenset(EDUCATION_BY_AGE_ENTRY_NAMES) | _STUDENT_EDUCATION_ENTRY_NAMES
 _WORK_BY_EMPLOYMENT_ENTRY_NAMES = frozenset({"work_by_employment", STUDENT_WORK_LEG})
-_UNIVERSE_ENTRY_NAMES = _WORK_BY_EMPLOYMENT_ENTRY_NAMES | _EDUCATION_FLAG_ENTRY_NAMES
+# The work-time class entry (issue #709, ADR-0219) reads the same Wege table for the class of the
+# day at the own workplace.
+_WORK_TIME_CLASS_ENTRY_NAMES = frozenset({"work_time_class"})
+_UNIVERSE_ENTRY_NAMES = (_WORK_BY_EMPLOYMENT_ENTRY_NAMES | _EDUCATION_FLAG_ENTRY_NAMES
+                         | _WORK_TIME_CLASS_ENTRY_NAMES)
 
 
 # --------------------------------------------------------------------------- #
@@ -684,6 +689,14 @@ def _derive_participation_seed_columns(
             persons = derive_work_by_employment_seed(
                 persons, wege, exclude_rbw_legs=exclude_rbw_legs,
                 household_id=columns.person_household_id, person_id=columns.person_id)
+        # The class of the day at the own workplace (issue #709, ADR-0219), on the legs the trip
+        # build keeps: education_flag_drop_leading_arrive_home_leg carries the trip build's
+        # drop_leading_arrive_home_leg value (see the docstring), whatever its name says.
+        if active_kreis_entry_names & _WORK_TIME_CLASS_ENTRY_NAMES:
+            persons = derive_work_time_class_seed(
+                persons, wege, exclude_rbw_legs=exclude_rbw_legs,
+                drop_leading_arrive_home_leg=education_flag_drop_leading_arrive_home_leg,
+                household_id=columns.person_household_id, person_id=columns.person_id)
         # Every education-by-age-range entry reads the SAME education_flag column (they
         # differ only in their age universe), so it is derived ONCE if any is active.
         if active_kreis_entry_names & _EDUCATION_FLAG_ENTRY_NAMES:
@@ -871,6 +884,14 @@ def _derive_projected_participation_seed_columns(
         if active_kreis_entry_names & _WORK_BY_EMPLOYMENT_ENTRY_NAMES:
             persons = derive_work_by_employment_seed(
                 persons, wege, exclude_rbw_legs=exclude_rbw_legs,
+                household_id=columns.person_household_id, person_id=columns.person_id)
+        # The class of the day at the own workplace (issue #709, ADR-0219), on the legs the trip
+        # build keeps: education_flag_drop_leading_arrive_home_leg carries the trip build's
+        # drop_leading_arrive_home_leg value (see the docstring), whatever its name says.
+        if active_kreis_entry_names & _WORK_TIME_CLASS_ENTRY_NAMES:
+            persons = derive_work_time_class_seed(
+                persons, wege, exclude_rbw_legs=exclude_rbw_legs,
+                drop_leading_arrive_home_leg=education_flag_drop_leading_arrive_home_leg,
                 household_id=columns.person_household_id, person_id=columns.person_id)
         # Every education-by-age-range entry reads the SAME education_flag column (they
         # differ only in their age universe), so it is derived ONCE if any is active.

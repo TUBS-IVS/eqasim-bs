@@ -1,0 +1,75 @@
+dataset: target2026_work_time_class_by_kreis
+title: Per-Kreis FINAL target for the work_time_class control (work share of the work control x
+  SrV work-time class shares by home district, 14+)
+provider: derived in-repo from committed tables (the work_by_employment target, two SrV 2023
+  work-time class aggregates, the Zensus 2022 school-degree aggregate)
+vintage: SrV 2023 x Zensus 2022 (via committed intermediates); target label 2026
+geography: the 8 ZGB Kreise plus a Gesamt row (ars5 keys); Wolfsburg (03103) is not surveyed by
+  SrV and takes the rule named in the file header
+crs: null
+roles:
+- control
+- calibration_target
+used_by:
+- data.census.filtered
+acquisition:
+  method: committed
+  source: |
+    Regenerate with: python scripts/build_work_time_class_target.py [--data <eqasim-data/data/braunschweig>]
+    [--out-dir <dir>] [--wolfsburg-rule {destination,salzgitter,region}] (default destination; no
+    raw microdata, no network). It reads exactly four COMMITTED inputs:
+      - targets/target2026_work_by_employment_by_kreis.csv (data record
+        target2026_work_by_employment_by_kreis): the work share employed_work + nonemployed_work;
+      - srv/srv2023_work_time_class_by_home_kreis.csv (data record
+        srv2023_work_time_class_by_home_kreis): the class shares among the persons with a work trip;
+      - srv/srv2023_work_time_class_wolfsburg_inputs.csv (data record
+        srv2023_work_time_class_wolfsburg_inputs): the Wolfsburg inputs per school class;
+      - popsim/zensus2022_school_degree_by_kreis_age.csv (data record
+        zensus2022_school_degree_by_kreis_age): Wolfsburg's school mix at ages 20-69.
+    The header names the LF-normalised sha256 of the four inputs and of the script.
+  script: scripts/build_work_time_class_target.py
+storage:
+  expected_path: eqasim-data/data/braunschweig/targets/target2026_work_time_class_by_kreis.csv
+  committed: true
+  local_only: false
+verification:
+  verifier_entry: null
+  notes: |
+    Committed with the checkout (git add -f, allowlisted in .gitignore). Not in
+    scripts/verify_braunschweig_inputs.py, following the target2026_* family convention of the
+    umbrella record blended_kreis_targets. The popsim stage reads it whenever
+    braunschweig.population.popsim.work_time_class_kreis_control is "on" (the default);
+    kreis_attribute_control.load_kreis_target fails fast on a missing file, column, Gesamt row or a
+    row that does not sum to 1. Builder rules: tests/test_build_work_time_class_target.py; the
+    registry entry, the seed and the toggle: tests/test_work_time_class_control.py.
+requirements:
+  synthesis: optional
+  matsim: not_needed
+  production: optional
+licensing:
+  license: derived (source restrictions apply)
+  restricted: false
+  redistribution: restricted
+limitations: |
+  FINAL target - consume with kreis_attribute_control prior_n = 0 (tier hard). Columns: ars5,
+  source, n_effective (the SrV Kish effective sample size behind the conditional shares; inert
+  while prior_n = 0), early, late, evening, other (kreis_attribute_control.WORK_TIME_CLASS_CATEGORIES),
+  summing to 1. Universe: persons 14+ (the work_by_employment universe), so the shares are shares
+  of the 14+ population, not of the persons with a work trip.
+
+  The construction rule (work share x conditional class share; early and late shrunk towards the
+  region with a method-of-moments strength; evening regional; the three Wolfsburg rules), the
+  strengths, the raw and shrunk shares per district and the three Wolfsburg variants with their
+  SrV persons and effective number are in the file's comment header, the one owner of those
+  values. Reasons and assumptions: ADR-0219 (decisions 5 and 6).
+
+  ASSUMPTION (Wolfsburg 03103, amends ADR-0205 for this control): see ADR-0219 decision 6; the
+  school mix of ages 20-69 is a proxy for the control's 14+ universe.
+
+  Coverage caveat inherited from the SrV side: a stratified sample over a few dozen survey
+  municipalities and few late-day and evening persons per district (data record
+  srv2023_work_time_class_by_home_kreis).
+notes: |
+  Steers the work_time_class person-level Kreis control (tier hard, min_age 14) of the shift-days
+  feature (issue #709; feature record shift_days). Hitting these shares is control fit, never
+  validation; no PopulationSim run has executed this control yet.

@@ -851,6 +851,8 @@ def _golden_off_path_trips() -> pd.DataFrame:
         "trip_key": ["1_1_1", "1_1_2", "2_1_1", "2_1_2", "2_2_1", "2_2_2"],
         # Added by #570: every fixture chain already ends at home, so the repair invents no closing trip.
         "is_synthetic_closure": [False] * 6,
+        # Added by #709: the own-workplace marker, True on the two W_ZWECK 1 legs.
+        "to_own_workplace": [False, False, True, False, True, False],
     })
 
 

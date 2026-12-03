@@ -211,6 +211,8 @@ def _append_return_home(
       inspecting timing heuristics.
     - ``trip_key = f"{person_id}_closure"`` when the ``trip_key`` column exists
       on the input frame.
+    - ``to_own_workplace = False`` when that column exists (the trip build's own-workplace
+      marker, ``trips.OWN_WORKPLACE_COLUMN``; issue #709).
     - ``keep_open_end_column = False`` when that column is given (the person's
       decision, so a later repair pass finds no null in it). Without it the
       column, if present, gets ``NaN`` like every other column (pre-#694 behaviour).
@@ -360,6 +362,10 @@ def _append_return_home(
         })
         if has_trip_key:
             new_row["trip_key"] = f"{person_id}_closure"
+        # A synthetic return goes home, never to the own workplace (issue #709, ADR-0219): the
+        # trip build's marker is False on it, not missing.
+        if "to_own_workplace" in df.columns:
+            new_row["to_own_workplace"] = False
         if keep_open_end_column is not None:
             new_row[keep_open_end_column] = False
         # Carry over trip_id as a placeholder so sort remains stable; will be

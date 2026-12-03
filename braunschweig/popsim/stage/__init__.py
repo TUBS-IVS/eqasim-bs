@@ -373,6 +373,7 @@ from .config_keys import (  # noqa: F401  (re-exports)
     KEY_UV,
     KEY_WEEKEND_PLAN_MATCH,
     KEY_WORK_BY_EMPLOYMENT_CONTROL,
+    KEY_WORK_TIME_CLASS_CONTROL,
     KEY_WORK_DIR,
     KEY_WORK_PARTICIPATION_CONTROL,
     KEY_WORKER_MEMORY_GB,
@@ -574,6 +575,9 @@ _HELPER_MODULES = (
 # the environment.
 _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.data.mid.tenure_by_income",
+    # The work-time class rules the work_time_class seed reads (imported by mid.participation;
+    # issue #709, ADR-0219).
+    "braunschweig.calibration.work_time_classes",
     "braunschweig.parallelism",
     # Resolves this stage's worker count against the detected machine (memory-bound
     # ceiling). Imported inside _read_batching_and_scope_config; listed here because the
@@ -1104,6 +1108,9 @@ def configure(context):
     # contradictory combination (both a replacement and its legacy counterpart "on", or
     # work_by_employment "on" with employment_status "off").
     context.config(KEY_WORK_BY_EMPLOYMENT_CONTROL, _KREIS_CONTROL_DEFAULT["work_by_employment"])
+    # work_time_class (issue #709, ADR-0219): the class of the day at the own workplace; its
+    # committed target lives under data_path (declared below via the any()-gate).
+    context.config(KEY_WORK_TIME_CLASS_CONTROL, _KREIS_CONTROL_DEFAULT["work_time_class"])
     # ONE toggle for the three education-by-age entries (education_0_5 / education_6_17 /
     # education_18plus); they share a single seed column and universe mechanism, so they
     # are switched together (see _KREIS_CONTROL_TOGGLE_KEY in config_keys.py).
@@ -1145,6 +1152,7 @@ def configure(context):
         # target2026_* table under data_path, so both belong in this gate too.
         (KEY_WORK_BY_EMPLOYMENT_CONTROL, _KREIS_CONTROL_DEFAULT["work_by_employment"]),
         (KEY_EDUCATION_BY_AGE_CONTROL, _KREIS_CONTROL_DEFAULT["education_6_17"]),
+        (KEY_WORK_TIME_CLASS_CONTROL, _KREIS_CONTROL_DEFAULT["work_time_class"]),
     )
     if any(
         str(context.config(k, default)).strip().lower() == "on"

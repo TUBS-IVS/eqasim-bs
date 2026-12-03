@@ -337,6 +337,8 @@ def test_classify_rng_style_covers_every_drawing_default_active_entry():
         # flags above (participation.derive_student_status_seed_columns): no draw either.
         "student_education_18_29", "student_education_30plus", "student_work_leg",
         "student_season_ticket",
+        # The work-time class (issue #709) is read off the realised plan source: no draw.
+        "work_time_class",
     }
     assert {"pt_ticket_group4"} <= rng_style
     # The three-group resolution draws identically, even though the default activates the

@@ -11,6 +11,9 @@ Participation-UNIVERSE seeds (Plan B, issue #368) -- the replacement family:
 - ``compute_has_direct_purpose_leg``  -- has-a-DIRECT-<purpose>-leg flag (no rbW, no codes)
 - ``map_flag_from_plan_source``       -- map a donor flag onto every person via its plan source
 - ``derive_work_by_employment_seed``  -- ``work_by_employment`` seed (4 MECE labels)
+- ``map_category_from_plan_source``  -- the same mapping for a class label (no integer cast)
+- ``derive_work_time_class_seed``    -- ``work_time_class`` seed (early/late/evening/other;
+  issue #709, ADR-0219)
 - ``derive_education_flag_seed``      -- ``education_flag`` seed ('edu'/'noedu')
 - ``derive_student_status_seed_columns`` -- the student status columns (A3 of the student
   design, issue #140), crossed from the three seeds above and ``pt_ticket_group4``
@@ -36,6 +39,7 @@ import numpy as np
 import pandas as pd
 
 from braunschweig.data.mid.reference_tables import PT_TICKET_FLATRATE
+from braunschweig.calibration import work_time_classes
 from braunschweig.popsim import attributes
 from braunschweig.popsim import trips
 # The participation-universe control vocabularies (Plan B, issue #368) and the student entry
@@ -53,7 +57,8 @@ from braunschweig.popsim.kreis_attribute_control import (
     STUDENT_LABEL_STUDENT_NO_FLATRATE, STUDENT_LABEL_STUDENT_NOEDU,
     STUDENT_LABEL_STUDENT_NOWORK, STUDENT_LABEL_STUDENT_WORK, STUDENT_SEASON_TICKET,
     STUDENT_SEASON_TICKET_CATEGORIES, STUDENT_WORK_LEG, STUDENT_WORK_LEG_CATEGORIES,
-    WORK_BY_EMPLOYMENT_CATEGORIES, WORK_BY_EMPLOYMENT_MIN_AGE_YEARS)
+    WORK_BY_EMPLOYMENT_CATEGORIES, WORK_BY_EMPLOYMENT_MIN_AGE_YEARS,
+    WORK_TIME_CLASS_CATEGORIES)
 # The 803/804 diary non-response codes are DECLARED by the diary plan match (the module
 # that decides which of them are remapped and which are kept); the seed guard below must
 # use that single declaration rather than repeating the literals here.
@@ -640,10 +645,10 @@ def compute_has_direct_purpose_leg(
     return pd.Series(person_keys.isin(keys).astype(int), index=persons.index)
 
 
-def map_flag_from_plan_source(persons: pd.DataFrame, real_flag: pd.Series, *,
-                              household_id: str, person_id: str, name: str) -> pd.Series:
-    """Map a flag indexed by ``(household_id, person_id)`` of REAL donor persons onto
-    every person via that person's PLAN SOURCE.
+def map_category_from_plan_source(persons: pd.DataFrame, real_category: pd.Series, *,
+                                  household_id: str, person_id: str, name: str) -> pd.Series:
+    """Map a value (a flag or a class label) indexed by ``(household_id, person_id)`` of REAL
+    donor persons onto every person via that person's PLAN SOURCE; the values keep their type.
 
     A synthetic person executes the MiD plan identified by ``(source_H_ID, source_P_ID)``,
     so a participation seed must describe the SOURCE's diary, not the person's own -- the
@@ -676,13 +681,25 @@ def map_flag_from_plan_source(persons: pd.DataFrame, real_flag: pd.Series, *,
             "[popsim.mid] %s seed: derived from each person's own key (%s, %s) for %d "
             "persons (no plan-source columns present -> seed is weekday-filtered).",
             name, household_id, person_id, len(persons))
-    mapped = pd.Series(real_flag.reindex(idx).to_numpy(), index=persons.index)
+    mapped = pd.Series(real_category.reindex(idx).to_numpy(), index=persons.index)
     n_unresolved = int(mapped.isna().sum())
     if n_unresolved:
         raise ValueError(
             f"{name}: {n_unresolved} person(s) have a plan source (source_H_ID, source_P_ID) "
             "absent from the donor frame; cannot derive the seed from the realised plan.")
-    return mapped.astype(int)
+    return mapped
+
+
+def map_flag_from_plan_source(persons: pd.DataFrame, real_flag: pd.Series, *,
+                              household_id: str, person_id: str, name: str) -> pd.Series:
+    """:func:`map_category_from_plan_source` for a 0/1 flag: the mapped values cast to ``int``.
+
+    The integer cast is this function's contract for its callers (the participation-universe
+    flags); a class label (``work_time_class``) goes through
+    :func:`map_category_from_plan_source` instead, because the cast raises on a string.
+    """
+    return map_category_from_plan_source(
+        persons, real_flag, household_id=household_id, person_id=person_id, name=name).astype(int)
 
 
 def _real_persons(persons: pd.DataFrame) -> pd.DataFrame:
@@ -760,6 +777,107 @@ def derive_work_by_employment_seed(persons, wege, *, exclude_rbw_legs,
         "[popsim.mid] work_by_employment seed over %d persons aged %d+ (%s, no imputation): %s",
         n, WORK_BY_EMPLOYMENT_MIN_AGE_YEARS,
         "direct legs only" if exclude_rbw_legs else "all legs incl. rbW",
+        {k: f"{int(v)} ({v / max(n, 1):.1%})" for k, v in counts.items()})
+    return out
+
+
+#: Upper bound on the share of the real donors' stays at the own workplace that give no class
+#: because they are censored (a later leg missing, unreadable or dropped by the trip build) or have
+#: an unreadable time (issue #709, ADR-0219). A share above it means the MiD time or leg columns
+#: are not what the classifier expects (a format change, a wrong leg universe), not a property of
+#: the diaries: the seed derivation then raises. ASSUMPTION: a parameter set here, not a measured
+#: value; the warning bound below flags a rate worth reading in the run log.
+WORK_TIME_CLASS_MAX_UNCLASSIFIED_STAY_SHARE = 0.25
+WORK_TIME_CLASS_WARN_UNCLASSIFIED_STAY_SHARE = 0.05
+
+
+def derive_work_time_class_seed(persons, wege, *, exclude_rbw_legs, drop_leading_arrive_home_leg,
+                                household_id="H_ID", person_id="P_ID",
+                                max_unclassified_stay_share=WORK_TIME_CLASS_MAX_UNCLASSIFIED_STAY_SHARE):
+    """Derive the ``work_time_class`` seed column (issue #709, shift days, ADR-0219): one of
+    ``kreis_attribute_control.WORK_TIME_CLASS_CATEGORIES`` per person.
+
+    For every REAL donor person (:func:`_real_persons`) the class of
+    :func:`braunschweig.calibration.work_time_classes.classify_persons` on the stays at the own
+    workplace (MiD ``W_ZWECK`` 1) of the legs the trip build keeps
+    (:func:`braunschweig.popsim.trips.legs_kept_by_the_trip_build` with the trip build's
+    ``exclude_rbw_legs`` and ``drop_leading_arrive_home_leg``, keyword-only with no default for the
+    reason :func:`compute_has_direct_purpose_leg` gives). ``followed_by_dropped_leg`` is set on
+    the RAW legs before that filter (:func:`work_time_classes.mark_dropped_followers`), so a stay
+    whose closing leg the trip build dropped is censored, not read as an open evening day. A real
+    donor without a stay at the own workplace is ``other`` (the classifier's documented rule, not
+    an imputation). The class is mapped onto every person through the plan source by
+    :func:`map_category_from_plan_source`; an unresolved plan source raises.
+
+    Needs the Wege columns of :func:`work_time_classes.stays_from_mid_legs` (``W_ID, W_ZWECK,
+    W_SZS, W_SZM, W_AZS, W_AZM, W_FOLGETAG``) plus the trip build's own (``W_RBW`` /
+    ``W_SO1`` when the respective rule is on); a missing one raises.
+
+    Fallback transparency: the stays at the own workplace that give no class (censored or an
+    unreadable time) are logged as a rate over all such stays of the real donors; above
+    ``WORK_TIME_CLASS_WARN_UNCLASSIFIED_STAY_SHARE`` it warns, above
+    ``max_unclassified_stay_share`` it raises. The label distribution is logged as counts and
+    rates over the control's 14+ universe (``WORK_BY_EMPLOYMENT_MIN_AGE_YEARS``).
+
+    Returns the persons frame with the added string column (MUST be reassigned).
+    Mutates: nothing in place.
+    """
+    real = _real_persons(persons)
+    real_keys = pd.MultiIndex.from_arrays([real[household_id], real[person_id]])
+    wege_keys = pd.MultiIndex.from_arrays([wege[household_id], wege[person_id]])
+    raw_legs = wege[wege_keys.isin(real_keys)]
+    kept_legs = trips.legs_kept_by_the_trip_build(
+        raw_legs, exclude_rbw_legs=exclude_rbw_legs,
+        drop_leading_arrive_home_leg=drop_leading_arrive_home_leg,
+        household_col=household_id, person_col=person_id)
+    marked = work_time_classes.mark_dropped_followers(
+        raw_legs, kept_legs, household_col=household_id, person_col=person_id)
+    stays = work_time_classes.stays_from_mid_legs(
+        marked, household_col=household_id, person_col=person_id)
+    n_considered = int(stays.attrs["n_stays_considered"])
+    n_unclassified = int(stays.attrs["n_censored"]) + int(stays.attrs["n_invalid_times"])
+    unclassified_share = n_unclassified / n_considered if n_considered else 0.0
+    rate = (f"{n_unclassified}/{n_considered} ({unclassified_share:.1%}): censored "
+            f"{stays.attrs['n_censored']}, unreadable time {stays.attrs['n_invalid_times']}")
+    if unclassified_share > max_unclassified_stay_share:
+        raise ValueError(
+            f"derive_work_time_class_seed: {rate} stays at the own workplace give no class, above "
+            f"the bound {max_unclassified_stay_share:.0%}; the MiD time or leg columns are not "
+            "what braunschweig.calibration.work_time_classes expects.")
+    log = (logger.warning if unclassified_share > WORK_TIME_CLASS_WARN_UNCLASSIFIED_STAY_SHARE
+           else logger.info)
+    log("[popsim.mid] work_time_class seed: stays at the own workplace without a class %s", rate)
+
+    classes = work_time_classes.classify_persons(stays, [household_id, person_id])
+    by_person = classes.set_index([household_id, person_id])["work_time_class"]
+    real_category = pd.Series(by_person.reindex(real_keys).to_numpy(), index=real_keys)
+    n_without_stay = int(real_category.isna().sum())
+    real_category = real_category.fillna("other")
+    unknown = sorted(set(real_category) - set(WORK_TIME_CLASS_CATEGORIES))
+    if unknown:
+        raise ValueError(
+            f"derive_work_time_class_seed: classifier labels {unknown} are not control categories "
+            f"{WORK_TIME_CLASS_CATEGORIES}; the two vocabularies have drifted apart.")
+    logger.info("[popsim.mid] work_time_class seed: %d/%d real donors (%.1f%%) have no stay at the "
+                "own workplace and are 'other' (the classifier's rule, no imputation).",
+                n_without_stay, len(real_category), 100.0 * n_without_stay / max(len(real_category), 1))
+
+    out = persons.copy()
+    out["work_time_class"] = map_category_from_plan_source(
+        persons, real_category, household_id=household_id, person_id=person_id,
+        name="work_time_class").to_numpy()
+    if "HP_ALTER" in out.columns:
+        universe = pd.to_numeric(out["HP_ALTER"], errors="coerce") >= WORK_BY_EMPLOYMENT_MIN_AGE_YEARS
+    else:
+        universe = pd.Series(True, index=out.index)
+    counts = out.loc[universe, "work_time_class"].value_counts().reindex(
+        WORK_TIME_CLASS_CATEGORIES, fill_value=0)
+    n = int(universe.sum())
+    logger.info(
+        "[popsim.mid] work_time_class seed over %d persons aged %d+ (%s, %s): %s",
+        n, WORK_BY_EMPLOYMENT_MIN_AGE_YEARS,
+        "direct legs only" if exclude_rbw_legs else "all legs incl. rbW",
+        "leading arrive-home leg dropped" if drop_leading_arrive_home_leg else "all leading legs",
         {k: f"{int(v)} ({v / max(n, 1):.1%})" for k, v in counts.items()})
     return out
 

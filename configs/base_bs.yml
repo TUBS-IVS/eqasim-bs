@@ -387,6 +387,11 @@ config:
   # against 1.8 % (arm-3 run manifest plan-structure-fix-arm3-100pct-2026-09-07).
   braunschweig.population.popsim.work_by_employment_kreis_control: "on"
   braunschweig.population.popsim.work_participation_kreis_control: "off"
+  # Work-time class per home district (issue #709, shift days, ADR-0219): early / late /
+  # evening / other over the persons 14+, target = the work control's work share x the SrV class
+  # share by home district (school-corrected weight), shrunk towards the region; meant to run
+  # with work_by_employment "on".
+  braunschweig.population.popsim.work_time_class_kreis_control: "on"
   # education_by_age REPLACES education_participation: edu/noedu over three age bands
   # (0-5, 6-17, 18+). Measured before: 6-17 was 84.3 % against the SrV target 90.0 %,
   # 0-5 was 73.4 % against 65.6 % (same arm-3 run manifest).

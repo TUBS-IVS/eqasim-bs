@@ -151,6 +151,7 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.calibration.srv_participation_universe",
     "braunschweig.calibration.student_behaviour_labels",
     "braunschweig.calibration.student_control_evidence",
+    "braunschweig.calibration.work_time_classes",
     "braunschweig.data.mid.reference_tables",
     "braunschweig.data.mid.status_by_hhtype",
     "braunschweig.gravity.friction",

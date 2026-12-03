@@ -1,0 +1,178 @@
+"""Tests for scripts/build_work_time_class_target.py (issue #709, shift days, Task 5).
+
+The target of the work-time class control: per district the share with a work trip of the work
+control's own target times the SrV share of the class among the persons with a work trip, the
+early and late shares shrunk towards the region, the evening share regional, and Wolfsburg (not
+surveyed) by one of three rules. Small synthetic tables; the committed build is read by the
+data-registry checks, not here.
+"""
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from scripts import build_work_time_class_target as B
+
+_KREISE = ("03101", "03102", "03103", "03151", "03153", "03154", "03157", "03158")
+
+
+def test_shrinkage_pulls_a_small_district_further_than_a_large_one():
+    raw = pd.Series({"a": 0.10, "b": 0.02})
+    shrunk, strength = B.shrink_towards_region(raw, pd.Series({"a": 2000.0, "b": 50.0}), region_share=0.04)
+    assert strength > 0
+    assert abs(shrunk["b"] - 0.04) < abs(raw["b"] - 0.04) * 0.9
+    assert abs(shrunk["a"] - raw["a"]) < abs(shrunk["b"] - raw["b"])
+
+
+def test_the_shrinkage_formula_with_a_given_strength():
+    assert B._shrunk(raw=0.10, n=300.0, region=0.04, strength=100.0) == pytest.approx(0.085)
+
+
+def test_a_district_without_an_observed_late_day_gets_a_share_between_zero_and_the_regional_one():
+    # Hand-computed: s2 = 1.2407e-3, v = 3.868e-4, tau2 = 8.54e-4, strength = 49.3.
+    raw = pd.Series({"a": 0.08, "b": 0.0, "c": 0.01})
+    n = pd.Series({"a": 1000.0, "b": 40.0, "c": 1000.0})
+    shrunk, strength = B.shrink_towards_region(raw, n, region_share=0.045)
+    assert strength == pytest.approx(49.3, abs=0.5)
+    assert 0.0 < shrunk["b"] < 0.045
+    # No spread between the districts: every district takes the region share itself.
+    flat, flat_strength = B.shrink_towards_region(
+        pd.Series({"a": 0.045, "b": 0.045, "c": 0.045}), n, region_share=0.045)
+    assert (flat == 0.045).all()
+    assert flat_strength == np.inf
+
+
+def test_a_district_without_respondents_takes_the_regional_share():
+    raw = pd.Series({"a": 0.08, "b": 0.0, "c": 0.01, "w": np.nan})
+    n = pd.Series({"a": 1000.0, "b": 40.0, "c": 1000.0, "w": 0.0})
+    shrunk, strength = B.shrink_towards_region(raw, n, region_share=0.045)
+    _, strength_without = B.shrink_towards_region(raw.drop("w"), n.drop("w"), region_share=0.045)
+    assert shrunk["w"] == 0.045
+    # The district without respondents enters neither s2 nor v.
+    assert strength == pytest.approx(strength_without)
+    assert B._shrunk(raw=np.nan, n=0.0, region=0.045, strength=10.0) == 0.045
+
+
+def test_wolfsburg_chains_school_mix_work_rate_and_class_share():
+    inputs = pd.DataFrame({"school_class": ["with", "without"], "work_trip_rate_20_69": [0.50, 0.40],
+                           "share_late": [0.02, 0.14], "share_early": [0.02, 0.18]})
+    out = B.wolfsburg_conditional_shares(inputs, census_share_with=0.40)
+    # working residents: with 0.4 x 0.5 = 0.20, without 0.6 x 0.4 = 0.24 -> 5/11 and 6/11
+    assert out["late"] == pytest.approx((5 * 0.02 + 6 * 0.14) / 11)
+    assert out["early"] == pytest.approx((5 * 0.02 + 6 * 0.18) / 11)
+
+
+# --------------------------------------------------------------------------- build_target
+
+def _work_target(region_label="Gesamt"):
+    rows = []
+    for i, code in enumerate(_KREISE):
+        work = 0.30 + 0.01 * i
+        rows.append({"ars5": code, "source": "x", "n_effective": 1000,
+                     "employed_work": work - 0.02, "employed_nowork": 0.15,
+                     "nonemployed_work": 0.02, "nonemployed_nowork": 1 - work - 0.15})
+    rows.append({"ars5": region_label, "source": "x", "n_effective": 14000,
+                 "employed_work": 0.33, "employed_nowork": 0.15, "nonemployed_work": 0.02,
+                 "nonemployed_nowork": 0.50})
+    return pd.DataFrame(rows)
+
+
+def _by_home(region_label="03ZGB"):
+    late = {"03101": 0.016, "03102": 0.055, "03151": 0.044, "03153": 0.036, "03154": 0.029,
+            "03157": 0.023, "03158": 0.0}
+    early = {"03101": 0.055, "03102": 0.165, "03151": 0.106, "03153": 0.131, "03154": 0.105,
+             "03157": 0.097, "03158": 0.103}
+    n_eff = {"03101": 573.0, "03102": 295.0, "03151": 352.0, "03153": 406.0, "03154": 227.0,
+             "03157": 393.0, "03158": 40.0}
+    rows = []
+    for code in _KREISE:
+        if code == "03103":
+            rows.append({"code": code, "n_persons": 0, "n_effective": 0.0, "share_early": np.nan,
+                         "share_late": np.nan, "share_evening": np.nan})
+        else:
+            rows.append({"code": code, "n_persons": int(n_eff[code] * 2), "n_effective": n_eff[code],
+                         "share_early": early[code], "share_late": late[code], "share_evening": 0.02})
+    rows.append({"code": region_label, "n_persons": 5800, "n_effective": 2340.0,
+                 "share_early": 0.098, "share_late": 0.029, "share_evening": 0.0157})
+    return pd.DataFrame(rows)
+
+
+def _wolfsburg_inputs():
+    return pd.DataFrame({"school_class": ["with", "without"], "work_trip_rate": [0.47, 0.39],
+                         "work_trip_rate_20_69": [0.54, 0.50], "n_persons": [442, 258],
+                         "n_effective": [108.6, 122.2], "share_early": [0.0196, 0.1847],
+                         "share_late": [0.0191, 0.1280]})
+
+
+def _census():
+    rows = []
+    for code in _KREISE:
+        for band in ("20_29", "30_39", "40_49", "50_59", "60_69"):
+            rows.append({"kreis": code, "age_band": band, "n_with": 500.0, "n_completed": 1000.0})
+    return pd.DataFrame(rows)
+
+
+@pytest.fixture(scope="module")
+def targets():
+    return {rule: B.build_target(_work_target(), _by_home(), _wolfsburg_inputs(), _census(),
+                                 wolfsburg_rule=rule)
+            for rule in ("destination", "salzgitter", "region")}
+
+
+def test_every_district_and_the_region_row_are_present(targets):
+    table = targets["destination"]
+    assert list(table.columns) == ["ars5", "source", "n_effective", "early", "late", "evening", "other"]
+    assert sorted(table["ars5"]) == sorted(_KREISE + (B.REGION_ROW,))
+    # Leading zeros survive.
+    assert all(code.startswith("03") for code in table["ars5"] if code != B.REGION_ROW)
+
+
+def test_class_shares_stay_inside_the_work_share(targets):
+    work = _work_target().set_index("ars5")
+    work_share = work["employed_work"] + work["nonemployed_work"]
+    for table in targets.values():
+        t = table.set_index("ars5")
+        shifts = t["early"] + t["late"] + t["evening"]
+        assert (shifts <= work_share.reindex(t.index) + 1e-4).all()
+        assert ((t[["early", "late", "evening", "other"]].sum(axis=1) - 1).abs() <= 1e-3).all()
+        assert (t[["early", "late", "evening", "other"]] >= 0).all().all()
+
+
+def test_the_three_wolfsburg_rules_differ_only_in_the_wolfsburg_row(targets):
+    base = targets["destination"].set_index("ars5")
+    for rule in ("salzgitter", "region"):
+        other = targets[rule].set_index("ars5")
+        pd.testing.assert_frame_equal(base.drop(index="03103"), other.drop(index="03103"))
+        assert not np.allclose(base.loc["03103", ["early", "late"]].astype(float),
+                               other.loc["03103", ["early", "late"]].astype(float))
+    # The salzgitter rule copies Salzgitter's conditional shares onto Wolfsburg's work share.
+    work = _work_target().set_index("ars5")
+    ratio = (work.loc["03103", "employed_work"] + work.loc["03103", "nonemployed_work"]) / (
+        work.loc["03102", "employed_work"] + work.loc["03102", "nonemployed_work"])
+    salzgitter = targets["salzgitter"].set_index("ars5")
+    assert salzgitter.loc["03103", "late"] == pytest.approx(salzgitter.loc["03102", "late"] * ratio, abs=2e-4)
+
+
+def test_the_evening_share_is_regional_in_every_wolfsburg_variant(targets):
+    work = _work_target().set_index("ars5")
+    for table in targets.values():
+        t = table.set_index("ars5")
+        for code in t.index:
+            work_share = work.loc[code, "employed_work"] + work.loc[code, "nonemployed_work"]
+            assert t.loc[code, "evening"] == pytest.approx(round(work_share * 0.0157, 4), abs=1e-9)
+
+
+@pytest.mark.parametrize("work_label, srv_label", [("Gesamt", "03ZGB"), ("03ZGB", "03ZGB"),
+                                                    ("Gesamt", "Gesamt"), ("03ZGB", "Gesamt")])
+def test_the_region_row_survives_the_join_under_either_spelling(work_label, srv_label):
+    table = B.build_target(_work_target(work_label), _by_home(srv_label), _wolfsburg_inputs(), _census())
+    region = table.set_index("ars5").loc[B.REGION_ROW]
+    assert region["late"] == pytest.approx(round((0.33 + 0.02) * 0.029, 4))
+    assert len(table) == 9
+
+
+def test_a_missing_district_row_raises():
+    work = _work_target()
+    with pytest.raises(ValueError, match="eight district rows"):
+        B.build_target(work[work["ars5"] != "03158"], _by_home(), _wolfsburg_inputs(), _census())

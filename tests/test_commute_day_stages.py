@@ -232,6 +232,7 @@ def _donor_trips():
                 "trip_duration": float(arrival - departure), "activity_duration": 3600.0,
                 "mode": "walk", "euclidean_distance": 1000.0,
                 "trip_key": f"{donor_id}_{trip_index}", "is_synthetic_closure": False,
+                "to_own_workplace": False,
             })
     return pd.DataFrame(rows)
 

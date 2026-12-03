@@ -89,6 +89,8 @@ def _donor_trips_fixture():
         "euclidean_distance": [3000.0, 2000.0, 4000.0],
         "trip_key":          ["d1_1", "d1_2", "d1_3"],
         "is_synthetic_closure": [False, False, False],
+        # The own-workplace marker of the trip build (issue #709): the donor's first trip goes to work.
+        "to_own_workplace": [True, False, False],
     })
 
 
