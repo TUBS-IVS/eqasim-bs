@@ -1,0 +1,163 @@
+"""Pilot fit of the shift-place weights on the SrV destination shares (issue #709, shift days, task 3b).
+
+Writes two tables into ``--out-dir``:
+
+    shift_place_weights.csv                                early, late and evening: status, weight and
+                                                           source, with the raw fit (slope, rate at
+                                                           ordinary places, ...) beside them
+    shift_place_weights_without_wolfsburg_salzgitter.csv   the same fit without the municipalities of
+                                                           Wolfsburg and Salzgitter, which carry most
+                                                           of the fit
+
+The committed copies live in ``eqasim-data/data/braunschweig/svb/``. Every weight is an ASSUMPTION
+informed by SrV, never an SrV estimate; all definitions and the rule are in
+``braunschweig.synthesis.shift_days.place_fit``. Fitting activates nothing in the model: the owner
+confirms the weights (or writes other values into the table, source ``owner, <date>``) before the
+workplace exchange of part 4 is built.
+
+The candidate building file is NAMED explicitly (the release the exchange will run on); the config's
+building file is no default, because a fit on one building file must not steer an exchange on another.
+
+Usage (eqasim env):
+    python scripts/estimate_shift_place_weight.py --buildings <workplace_potentials.gpkg> \
+        --building-municipalities <building_changes.csv of the same release> \
+        --building-release-label "buildings release 2025b" --out-dir <dir>
+
+Provenance: each header names the sha256 of the destination table, the building file, the
+building-to-municipality table, this script and the module (raw bytes for the building files, text
+digest with LF line endings for committed text), not a commit.
+"""
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import logging
+import sys
+from pathlib import Path
+
+import pandas as pd
+
+REPO = Path(__file__).resolve().parents[1]
+if str(REPO) not in sys.path:
+    sys.path.insert(0, str(REPO))
+
+from braunschweig.synpp_tokens import file_sha256, text_file_sha256  # noqa: E402
+from braunschweig.synthesis.shift_days import place_fit as F  # noqa: E402
+
+SCRIPT_PATH = Path(__file__).resolve()
+MODULE_PATH = Path(F.__file__).resolve()
+SVB_DIR = REPO / "eqasim-data" / "data" / "braunschweig" / "svb"
+DESTINATION_TABLE = REPO / "eqasim-data" / "data" / "braunschweig" / "srv" / "srv2023_work_time_class_by_destination.csv"
+PLACE_TYPES = SVB_DIR / "shift_place_types.csv"
+FULL_TABLE = "shift_place_weights.csv"
+WITHOUT_TABLE = "shift_place_weights_without_wolfsburg_salzgitter.csv"
+#: municipalities of the two plant cities (Salzgitter, Wolfsburg)
+PLANT_CITY_UNITS = ("03102000", "03103000")
+
+ASSUMPTIONS = (
+    "ASSUMPTION 1: every value is an assumption informed by SrV, never an SrV estimate; SrV cannot observe the kind "
+    "of workplace. ASSUMPTION 2: one weight per class for all three shift place types. ASSUMPTION 3: a unit's "
+    "share of a class depends on its share of work weight at shift places as a straight line, rate at ordinary "
+    "places = value at 0, rate at shift places = value at 1. ASSUMPTION 4 (status ordinary_rate_not_positive): "
+    "practically no such days at ordinary places, weight = bound (stated in the design before these data were "
+    "read). ASSUMPTION 5: evening takes the late weight.")
+RULE = ("Rule in this order: fewer than three units or no variation: not_identified; slope - 1.96 se <= 0: "
+        "no_evidence (no weight); rate at shift places outside 0..1: not_identified; rate at ordinary places > 0: "
+        "ok, weight = ratio of the point values bounded to [1, %g]; otherwise ordinary_rate_not_positive, weight = "
+        "bound. Units of municipality and district_rest rows only (no overlap), weighted with the Kish effective "
+        "sample size n_effective, classical standard errors")
+CROSS_CHECK = ("These destination shares are the ones the cross-check of the spec's section 7.8 looks at again, so "
+               "that check is not independent of the weights")
+
+
+def _write(path: Path, header: list, table: pd.DataFrame) -> None:
+    with open(path, "w", encoding="utf-8", newline="\n") as handle:
+        for line in header:
+            handle.write("# %s\n" % line)
+        table.to_csv(handle, index=False, lineterminator="\n")
+
+
+def _fit_table(destination, shares, *, exclude_units, max_weight):
+    frame = F.fit_frame(destination, shares, exclude_units=exclude_units)
+    weights = F.weights_table(F.fit_place_rates(frame, max_weight=max_weight))
+    n_units = frame.groupby("shift_class")["unit"].nunique()
+    weights.insert(1, "n_units", weights["shift_class"].map(n_units.to_dict()).fillna(n_units.get("late", 0)).astype(int))
+    return weights, frame
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--buildings", type=Path, required=True,
+                        help="candidate building file (workplace potentials gpkg), the release the exchange runs on")
+    parser.add_argument("--building-municipalities", type=Path, required=True,
+                        help="building-to-municipality table of the same release (columns building_id, ags)")
+    parser.add_argument("--building-release-label", required=True,
+                        help="how the header names the release, e.g. 'buildings release 2025b' (no local path)")
+    parser.add_argument("--out-dir", type=Path, required=True)
+    parser.add_argument("--destination-table", type=Path, default=DESTINATION_TABLE)
+    parser.add_argument("--place-types", type=Path, default=PLACE_TYPES)
+    parser.add_argument("--max-weight", type=float, default=F.DEFAULT_MAX_WEIGHT)
+    parser.add_argument("--max-unmapped-rate", type=float, default=F.DEFAULT_MAX_UNMAPPED_RATE)
+    args = parser.parse_args(argv)
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+    for path in (args.buildings, args.building_municipalities, args.destination_table, args.place_types):
+        if not path.is_file():
+            raise FileNotFoundError("input file %s is missing" % path)
+
+    destination = F.read_destination_table(args.destination_table)
+    place_types = F.read_place_types(args.place_types)
+    buildings = F.read_candidate_buildings(args.buildings, args.building_municipalities)
+    shares = F.shift_weight_share_by_unit(buildings, place_types, destination, max_unmapped_rate=args.max_unmapped_rate)
+
+    full, frame_full = _fit_table(destination, shares, exclude_units=(), max_weight=args.max_weight)
+    without, frame_without = _fit_table(destination, shares, exclude_units=PLANT_CITY_UNITS,
+                                        max_weight=args.max_weight)
+
+    digests = ("destination table %s (text sha256 %s); %s, building file %s (sha256 %s); building-to-municipality "
+               "table %s (sha256 %s); place types %s (text sha256 %s)"
+               % (args.destination_table.name, text_file_sha256(args.destination_table), args.building_release_label,
+                  args.buildings.name, file_sha256(args.buildings), args.building_municipalities.name,
+                  file_sha256(args.building_municipalities), args.place_types.name, text_file_sha256(args.place_types)))
+    built = ("Built %s by scripts/estimate_shift_place_weight.py (text sha256 %s) with "
+             "braunschweig/synthesis/shift_days/place_fit.py (text sha256 %s)"
+             % (dt.date.today().isoformat(), text_file_sha256(SCRIPT_PATH), text_file_sha256(MODULE_PATH)))
+    counts = shares.attrs
+    buildings_line = ("Buildings: %d read, %d without positive work weight (left out), %d with positive weight of which "
+                      "%d without a municipality or district unit; weight share = positive work weight in shift place "
+                      "types / positive work weight of the unit, from the work weight column of the stage reader"
+                      % (counts["n_buildings"], counts["n_nonpositive"], counts["n_positive"], counts["n_unmapped"]))
+    args.out_dir.mkdir(parents=True, exist_ok=True)
+
+    for name, table, frame, title in ((FULL_TABLE, full, frame_full, "all units"),
+                                      (WITHOUT_TABLE, without, frame_without,
+                                       "without the municipalities of Wolfsburg and Salzgitter")):
+        header = [
+            "Pilot fit of the weight of shift places per work-time class (shift-days design, issue #709), %s; "
+            "owner's gate: part 4 starts only after the owner has confirmed the weights or written others "
+            "(source then reads owner, <date>)" % title,
+            "Inputs: " + digests,
+            RULE % args.max_weight,
+            ASSUMPTIONS,
+            CROSS_CHECK,
+            buildings_line,
+            "Units in the fit: %d (%s); left out for lack of respondents or building weight: %s; excluded on purpose: %s"
+            % (frame["unit"].nunique(), ", ".join(sorted(frame["unit"].unique())),
+               ", ".join(frame.attrs["left_out"]) or "none", ", ".join(frame.attrs["excluded"]) or "none"),
+            "The weights belong to the building file they were fitted on; the exchange refuses them for another",
+            built,
+        ]
+        _write(args.out_dir / name, header, table)
+
+    pd.set_option("display.width", 250)
+    print("Share of positive work weight in shift places per unit (units of the fit):")
+    print(frame_full.pivot(index="unit", columns="shift_class", values="share")
+          .join(frame_full.drop_duplicates("unit").set_index("unit")[["n_effective", "shift_weight_share"]])
+          .to_string(float_format=lambda v: "%.4f" % v))
+    for title, table in (("All units", full), ("Without Wolfsburg and Salzgitter", without)):
+        print("\n%s:" % title)
+        print(table.to_string(float_format=lambda v: "%.6g" % v))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
