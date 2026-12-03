@@ -1886,6 +1886,17 @@ def test_a_home_off_the_network_takes_the_rule_for_the_gap_and_the_network_from_
     assert (outside["n_home_gap"], outside["median_home_gap_m"], outside["max_home_gap_m"]) == (len(kept), 800.0, 800.0)
 
 
+def test_neither_the_factor_nor_the_surcharge_scales_the_home_gap(tmp_path):
+    from braunschweig.synthesis.incommuters import DEFAULT_GATE_TIME_HOURLY_FACTORS  # noqa: PLC0415
+    # factor 2 and the peak hour of the 08:00 arrival (1.197) on both network parts; the 800 m gap unscaled
+    frames = _gt_real_origin_frames(tmp_path, _GT_GAP_NETWORK, max_home_snap_distance_m=5000.0, gate_time_factor=2.0,
+                                    gate_time_hourly_factors=DEFAULT_GATE_TIME_HOURLY_FACTORS)
+    expected = _GT_WORK_ARRIVAL_S - ((2.0 * _GT_NETWORK_TIME_S) * 1.197
+                                     + ((2.0 * _GT_OUTSIDE_TIME_S) * 1.197 + 0.8 * 1.3 / 60.0 * 3600.0))
+    assert expected == pytest.approx(28800.0 - 2.0 * 1.197 * 1330.0 - 62.4)
+    assert (_first_trips(frames)["departure_time"] == expected).all()
+
+
 def test_a_home_beyond_the_home_snap_distance_keeps_the_whole_rule_and_is_counted(tmp_path):
     frames = _gt_real_origin_frames(tmp_path, _GT_GAP_NETWORK, max_home_snap_distance_m=500.0,
                                     gate_time_max_fallback_share=1.0)
@@ -1976,6 +1987,8 @@ def _execute_with_the_network(monkeypatch, tmp_path, **config):
     monkeypatch.setattr("braunschweig.data.cordon.network.verify_clip_signature", lambda *args: None)
     monkeypatch.setattr("braunschweig.data.mikrozensus.reference.load_commute_mode_by_distance",
                         lambda path: {"20-50": {"car": 1.0}})
+    if config.get("cordon_incommuter_real_origin"):
+        return incommuters._gate_time_lookup(ctx, gates)      # the lookup only: the real-origin inputs are not stubbed
     return incommuters.execute(ctx)
 
 
@@ -1997,10 +2010,8 @@ def test_execute_times_the_driving_in_commuters_on_the_network_and_writes_report
         1, [{"gate_id": "gate_0001", "gate_link_id": "gone", "start_link_id": "in_b"}])
     assert report["n_agents_by_start_rule"] == {"entry_end": n}            # the resolved gate: the primary rule
     assert report["gate_link_selection"] == "on"
-    # ring speed: in_a (midpoint on the region's edge counts as outside), in_b, feed_a (1 km at 20 m/s each), b2
-    # (30 km at 30 m/s); a1 and the w1/w2 links lie inside the region
-    assert (report["home_gap_speed_n_links"], report["home_gap_speed_length_km"]) == (4, 33.0)
-    assert report["home_gap_speed_kmh"] == pytest.approx((3 * 1000.0 * 20.0 + 30000.0 * 30.0) / 33000.0 * 3.6)
+    # real origins are off here: no gap to time, so the ring speed is not computed (and cannot fail the stage)
+    assert report["home_gap_speed_kmh"] is None and report["home_gap_speed"].startswith("not computed")
     assert (report["max_snap_distance_m"], report["snap_excluded_highway_parts"]) == (
         500.0, ["motorway", "trunk", "_link"])                                # read back by the check script
     pairs = pd.read_csv(tmp_path / "out" / "incommuter_gate_times.csv", dtype={"requested_district": str,
@@ -2021,6 +2032,15 @@ def test_without_pinned_gate_links_every_gate_time_starts_on_both_ends(monkeypat
     assert report["gate_link_selection"] == "off" and "n_gates_unresolved" not in report
     assert report["n_agents_by_start_rule"] == {"both_ends": n}
     assert set(frames["gate_times"]["entry_link_id"]) == {"in_a"}           # the gate's own link, both of its ends
+
+
+def test_with_real_origins_the_ring_speed_is_computed_from_the_network_and_reported(monkeypatch, tmp_path):
+    _lookup, source = _execute_with_the_network(monkeypatch, tmp_path, cordon_incommuter_real_origin=True)
+    # ring: in_a (midpoint on the region's edge counts as outside), in_b, feed_a (1 km at 20 m/s each), b2 (30 km at
+    # 30 m/s); a1 and the w1/w2 links lie inside the region
+    assert source["home_gap_speed"] == "computed"
+    assert (source["home_gap_speed_n_links"], source["home_gap_speed_length_km"]) == (4, 33.0)
+    assert source["home_gap_speed_kmh"] == pytest.approx((3 * 1000.0 * 20.0 + 30000.0 * 30.0) / 33000.0 * 3.6)
 
 
 def test_too_many_gates_the_selection_cannot_resolve_raise_with_the_counts(monkeypatch, tmp_path):

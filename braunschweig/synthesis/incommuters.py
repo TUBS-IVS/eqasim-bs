@@ -178,16 +178,17 @@ _PEAK_TRAVEL_TIME_FACTOR = 1.197          # INRIX Germany Traffic Scorecard, Tra
 _PEAK_ARRIVAL_HOURS = (7, 8, 16, 17)      # ASSUMPTION: arrivals in [07:00, 09:00) and [16:00, 18:00) (ADR-0217)
 DEFAULT_GATE_TIME_HOURLY_FACTORS = tuple(_PEAK_TRAVEL_TIME_FACTOR if hour in _PEAK_ARRIVAL_HOURS else 1.0
                                          for hour in range(24))
-#: Largest distance (m) between a workplace or real home and the car link it snaps to; farther -> rule of thumb,
-#: counted.
+#: Largest distance (m) between a workplace and the car link it snaps to; farther -> rule of thumb for the inside part,
+#: counted. A real home has its own distance (``KEY_GATE_TIME_MAX_HOME_SNAP_DISTANCE_M``).
 KEY_GATE_TIME_MAX_SNAP_DISTANCE_M = "braunschweig.incommuters.gate_time_max_snap_distance_m"
 DEFAULT_GATE_TIME_MAX_SNAP_DISTANCE_M = 500.0
-#: Largest share of driving in-commuters without a network time (on the rule of thumb) before the stage raises.
 #: Largest distance (m) between a real home and the car link it snaps to (ADR-0217): the ring of real origins reaches
 #: beyond the enlarged network, and the simulation attaches such a home to its nearest link anyway; the gap is timed at
 #: the ring speed v_ring. Farther -> the whole outside part on the rule of thumb, counted.
 KEY_GATE_TIME_MAX_HOME_SNAP_DISTANCE_M = "braunschweig.incommuters.gate_time_max_home_snap_distance_m"
 DEFAULT_GATE_TIME_MAX_HOME_SNAP_DISTANCE_M = 5000.0
+#: Largest share of driving in-commuters without a network time (on the rule of thumb) before the stage raises; applied
+#: separately to the inside and the outside part.
 KEY_GATE_TIME_MAX_FALLBACK_SHARE = "braunschweig.incommuters.gate_time_max_fallback_share"
 DEFAULT_GATE_TIME_MAX_FALLBACK_SHARE = 0.05
 #: Largest share of gates (by gates) the entry link selection may leave unresolved (they start on both ends of their
@@ -2131,10 +2132,17 @@ def _gate_time_lookup(context, gates):
     # One parse serves the times and the gate entry link selection (selection_links: the selection's link schema).
     node_xy, links = _network_times.read_car_link_times(network_path)
     # The ring speed v_ring for the access gap of real homes, once per run from this network (ADR-0217).
-    ring = _network_times.ring_free_speed_kmh(node_xy, links,
-                                              context.stage("data.spatial.municipalities").geometry.union_all())
-    logger.info("[incommuters] ring speed for the home access gap: %.1f km/h over %d snap-candidate links (%.0f km) "
-                "outside the region", ring["v_ring_kmh"], ring["n_links"], ring["length_km"])
+    # Only real homes have a gap, so without real origins it is neither computed nor able to fail the stage.
+    if context.config("cordon_incommuter_real_origin"):
+        ring = _network_times.ring_free_speed_kmh(node_xy, links,
+                                                  context.stage("data.spatial.municipalities").geometry.union_all())
+        logger.info("[incommuters] ring speed for the home access gap: %.1f km/h over %d snap-candidate links "
+                    "(%.0f km) outside the region", ring["v_ring_kmh"], ring["n_links"], ring["length_km"])
+        ring_report = {"home_gap_speed": "computed", "home_gap_speed_kmh": ring["v_ring_kmh"],
+                       "home_gap_speed_n_links": ring["n_links"], "home_gap_speed_length_km": ring["length_km"]}
+    else:
+        ring_report = {"home_gap_speed": "not computed (cordon_incommuter_real_origin off: no real home, no gap)",
+                       "home_gap_speed_kmh": None}
     if context.config(KEY_GATE_FACILITY_LINKS_ENABLED):
         # The entry link a vehicle really crosses into the cut extent on, exactly as the facilities stage selects it.
         df_muni = context.stage("data.spatial.municipalities")
@@ -2172,8 +2180,7 @@ def _gate_time_lookup(context, gates):
               # The snap rule the check script reads back, so no second copy of these values exists.
               "max_snap_distance_m": max_snap_distance_m,
               "max_home_snap_distance_m": lookup.max_home_snap_distance_m,
-              "home_gap_speed_kmh": ring["v_ring_kmh"], "home_gap_speed_n_links": ring["n_links"],
-              "home_gap_speed_length_km": ring["length_km"],
+              **ring_report,
               "snap_excluded_highway_parts": list(lookup.snap_excluded_highway_parts),
               "n_gates_remapped": int(len(remapped)),
               "remapped_gates": [{k: str(v) for k, v in row.items()} for row in remapped.to_dict("records")]}
