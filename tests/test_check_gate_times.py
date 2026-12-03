@@ -114,17 +114,35 @@ PREPARED_POPULATION = """<?xml version="1.0" encoding="UTF-8"?>
 </population>"""
 
 
-def test_the_work_link_of_the_prepared_scenario_is_compared_apart_from_the_time_verdict(tmp_path):
-    import gzip  # noqa: PLC0415
+def _check_inputs(tmp_path, n, time_s):
+    """The final network with the link bc (b -> c, 50 s), ``n`` stored pairs of ``time_s`` to c and the report."""
     network = tmp_path / "network.xml"
     network.write_text(FINAL_NETWORK.replace(
         '<link id="dc"', '<link id="bc" from="b" to="c" length="1000" freespeed="20" capacity="1000" permlanes="1" '
                          'modes="car"/>\n  <link id="dc"'), encoding="utf-8")
-    _pairs(3, time_s=50.0).assign(gate_x=1000.0, gate_y=0.0).to_csv(tmp_path / "pairs.csv", index=False)
+    _pairs(n, time_s=time_s).assign(gate_x=1000.0, gate_y=0.0).to_csv(tmp_path / "pairs.csv", index=False)
     report = tmp_path / "incommuters_report.json"
     report.write_text(json.dumps({"gate_time": {"max_snap_distance_m": 500.0,
                                                 "snap_excluded_highway_parts": list(T.EXCLUDED_SNAP_HIGHWAY_PARTS)}}),
                       encoding="utf-8")
+    return network, report
+
+
+@pytest.mark.parametrize("stored_time_s,status", [(900.0, 1), (50.0, 0)])
+def test_the_cli_exits_nonzero_on_a_failed_verdict_and_still_writes_its_files(tmp_path, stored_time_s, status):
+    # stored 900 s, 50 s on the final network: a confirmed tolerance breach must stop a job running the check
+    network, report = _check_inputs(tmp_path, 1, stored_time_s)
+    out = tmp_path / "out"
+    assert C.main(["--pairs", str(tmp_path / "pairs.csv"), "--final-network", str(network), "--report", str(report),
+                   "--out-dir", str(out)]) == status
+    summary = (out / "gate_time_check_summary.md").read_text(encoding="utf-8")
+    assert f"**verdict: {'failed' if status else 'passed'}**" in summary
+    assert len(pd.read_csv(out / "gate_time_check_pairs.csv")) == 1 and (out / "gate_time_check.csv").exists()
+
+
+def test_the_work_link_of_the_prepared_scenario_is_compared_apart_from_the_time_verdict(tmp_path):
+    import gzip  # noqa: PLC0415
+    network, report = _check_inputs(tmp_path, 3, 50.0)
     # person 0's workplace was placed on dc, person 1's on bc (as snapped), person 2 is not in the population
     population = tmp_path / "population.xml.gz"
     with gzip.open(population, "wt", encoding="utf-8") as handle:

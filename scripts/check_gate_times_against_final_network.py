@@ -34,7 +34,8 @@ snapped link with the link of the person's work activity in that file (``prepare
 ``work_link_agrees``) and reports the agreement in its own section, apart from the time verdict.
 
 Writes ``gate_time_check.csv`` (one row per gate and realised district), ``gate_time_check_pairs.csv`` (one row per
-pair with its outcome) and ``gate_time_check_summary.md`` to ``--out-dir``.
+pair with its outcome) and ``gate_time_check_summary.md`` to ``--out-dir``, and exits with status 1 for a
+failed verdict (0 for a passed one or no verdict).
 """
 from __future__ import annotations
 
@@ -257,7 +258,10 @@ def summary_markdown(verdict: dict, table: pd.DataFrame, *, pairs_file: str = ""
     return "\n".join(lines)
 
 
-def main(argv=None) -> dict:
+def main(argv=None) -> int:
+    """Runs the check (module docstring) and returns the process exit status: 1 for a failed verdict (a confirmed
+    tolerance breach must stop a job running the check), 0 for a passed one or no verdict. The CSV and Markdown
+    files are written in every case."""
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--pairs", required=True, help="incommuter_gate_times.csv of the in-commuter stage")
     parser.add_argument("--final-network", required=True, help="network file the preparation stage wrote")
@@ -291,9 +295,9 @@ def main(argv=None) -> dict:
                                       work_link_counts=link_counts))
     logger.info("[check_gate_times] verdict %s over %d driving in-commuters with an upstream time",
                 verdict["passed"], verdict["n_driving_with_time"])
-    return verdict
+    return 1 if verdict["passed"] is False else 0
 
 
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO)
-    main()
+    sys.exit(main())
