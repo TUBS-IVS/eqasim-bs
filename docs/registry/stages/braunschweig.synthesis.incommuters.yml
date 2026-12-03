@@ -23,7 +23,13 @@ description: 'Generates the cordon-crossing worker agents from BA Pendleratlas f
   configure_pt_check, both shared with braunschweig.synthesis.student_incommuters (no output change here).
   Since ADR-0191 the donor is drawn weighted, by commute length and by the income level of the origin Kreis
   (braunschweig.data.cordon.donor_draw, braunschweig.incommuters.donor_min_effective_pool, ASSUMPTION), and the
-  agent carries its donor household; report key donor_draw.'
+  agent carries its donor household; report key donor_draw. Since ADR-0217 (issue #709) a driving in-commuter
+  departs by free-flow times on the pre-cut car network (braunschweig.data.cordon.network_times; the model switch,
+  its default and parameters, including the time-of-day surcharge, are owned by ADR-0217 and configs/base_bs.yml);
+  the stage therefore requests
+  matsim.scenario.supply.processed also with the pt check off, writes the fallback counts to incommuters_report.json
+  (report key gate_time) and the pairs to incommuter_gate_times.csv for
+  scripts/check_gate_times_against_final_network.py.'
 lineage:
   type: braunschweig_new
   upstream: null
@@ -33,6 +39,8 @@ code:
 - braunschweig/synthesis/incommuter_pt_connections.py
 - braunschweig/data/transit/router_cache.py
 - braunschweig/data/cordon/donor_draw.py
+- braunschweig/data/cordon/network_times.py
+- braunschweig/data/cordon/gate_facility_links.py
 pipelines:
   popsim_mid: active
   popsim_open: active
@@ -59,3 +67,4 @@ decisions:
 - ADR-0173
 - ADR-0185
 - ADR-0196
+- ADR-0217

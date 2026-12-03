@@ -135,11 +135,23 @@ zensus_hh_inspect.txt
 # suppressed municipal workplace cells (eqasim-data/data/braunschweig/svb/svb_workplace_suppressed_cell_priors.csv,
 # five rows of published BA counts plus one stated assumption; record
 # docs/registry/data/svb_workplace_suppressed_cell_priors.yml), the hand-edited pinned-sites table of the
-# 2025 work-potential release (eqasim-data/data/braunschweig/svb/workplace_pinned_sites.csv, eight rows of
+# 2025 work-potential release (eqasim-data/data/braunschweig/svb/workplace_pinned_sites.csv, 36 rows of
 # cited public headcounts; record docs/registry/data/workplace_pinned_sites.yml) and the eight-row ETR 2025
 # district table at the publisher's released precision
 # (eqasim-data/data/braunschweig/svb/etr2025_employed_by_kreis.csv; record
-# docs/registry/data/etr2025_employed_by_kreis.yml), plus the
+# docs/registry/data/etr2025_employed_by_kreis.yml), the census school-degree counts of
+# scripts/build_srv_school_weight.py
+# eqasim-data/data/braunschweig/popsim/zensus2022_school_degree_by_kreis_age.csv (Zensus 2022 table
+# 2000S-2038, dl-de/by-2-0; record docs/registry/data/zensus2022_school_degree_by_kreis_age.yml; its
+# sibling srv2023_school_weight_factors.csv falls under the SrV aggregate rule above), the four SrV work-time class tables of
+# scripts/extract_srv_work_time_classes.py (eqasim-data/data/braunschweig/srv/srv2023_work_time_class_by_home_kreis.csv,
+# srv2023_work_time_class_by_destination.csv, srv2023_work_time_class_wolfsburg_inputs.csv and
+# srv2023_morning_departure_from_workplace.csv; records docs/registry/data/srv2023_work_time_class_*.yml and
+# srv2023_morning_departure_from_workplace.yml; the SrV aggregate rule above covers them), the shift-place tables
+# of scripts/estimate_shift_place_weight.py (eqasim-data/data/braunschweig/svb/shift_place_types.csv,
+# shift_place_weights.csv, shift_place_weights_without_wolfsburg_salzgitter.csv and
+# shift_place_weights_leave_one_out.csv; records docs/registry/data/shift_place_types.yml,
+# shift_place_weights.yml and shift_place_weights_leave_one_out.yml), plus the
 # documentation markdown.
 # NOT committed (restricted source licences, issue #436, ADR-0140): the three geometry files
 # parking_zones_2026.geojson, parking_resident_districts_2026.geojson and parking_garages_2026.geojson

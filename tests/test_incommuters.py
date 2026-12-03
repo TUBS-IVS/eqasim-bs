@@ -1032,6 +1032,8 @@ def _rebalance_frames(refused_ids, *, serve_nobody=False, with_check=True, **kwa
     person not in ``refused_ids`` (nobody with ``serve_nobody``); ``with_check=False`` passes no check."""
     from braunschweig.synthesis.incommuter_pt_connections import PtCheck
     gates, assignment, flows, zgb_work, hp, ht = _minimal_inputs()
+    if "gate_time_lookup" in kwargs:
+        kwargs.setdefault("work_gap_speed_kmh", _GT_REGION_SPEED_KMH)
 
     def probe(tasks):
         ids = tasks["identifier"].astype(str)
@@ -1533,3 +1535,655 @@ def test_donor_min_effective_pool_must_be_a_finite_number_above_zero(bad):
     with pytest.raises(ValueError, match="donor_min_effective_pool"):
         validate_donor_min_effective_pool(bad)
     assert validate_donor_min_effective_pool("2.5") == 2.5
+
+
+# Home departure of the car in-commuters from the free-flow time on the network (ADR-0217).
+# Network: gate_0000 enters on in_a (g0a -> ga), gate_0001 on in_b (g0b -> gb); ga -> w1 (the workplace of
+# _minimal_inputs) takes 36 km at 30 m/s = 1200 s; gb -> w2 1000 s; w1 <-> w2 165 s.
+
+_GT_NETWORK = """<?xml version="1.0" encoding="UTF-8"?>
+<network><nodes>
+ <node id="g0a" x="605000" y="5841000"/><node id="ga" x="605000" y="5840000"/>
+ <node id="g0b" x="641000" y="5810000"/><node id="gb" x="640000" y="5810000"/>
+ <node id="w1" x="606000" y="5805000"/><node id="w2" x="610000" y="5806000"/>
+</nodes><links>
+ <link id="in_a" from="g0a" to="ga" length="1000" freespeed="20" capacity="4000" permlanes="2" modes="car"/>
+ <link id="in_b" from="g0b" to="gb" length="1000" freespeed="20" capacity="4000" permlanes="2" modes="car"/>
+ <link id="a1" from="ga" to="w1" length="36000" freespeed="30" capacity="4000" permlanes="2" modes="car"/>
+ <link id="b2" from="gb" to="w2" length="30000" freespeed="30" capacity="4000" permlanes="2" modes="car"/>
+ <link id="w1w2" from="w1" to="w2" length="4125" freespeed="25" capacity="1000" permlanes="1" modes="car"/>
+ <link id="w2w1" from="w2" to="w1" length="4125" freespeed="25" capacity="1000" permlanes="1" modes="car"/>
+</links></network>"""
+_GT_WORK_ARRIVAL_S = 8 * 3600.0
+_GT_NETWORK_TIME_S = 1200.0
+_GT_REGION_SPEED_KMH = 40.0   # the region speed v_region handed to the builder (execute computes it from the network)
+
+
+def _gt_lookup(tmp_path, start_rule="all_entry_end", network=_GT_NETWORK, max_home_snap_distance_m=None,
+               max_snap_distance_m=500.0):
+    from braunschweig.data.cordon import network_times  # noqa: PLC0415
+    path = tmp_path / "network.xml"
+    path.write_text(network, encoding="utf-8")
+    node_xy, links = network_times.read_car_link_times(str(path))
+    rules = ({"gate_0000": network_times.ENTRY_END, "gate_0001": network_times.ENTRY_END}
+             if start_rule == "all_entry_end" else start_rule)
+    return network_times.GateTimeLookup(node_xy, links, {"gate_0000": "in_a", "gate_0001": "in_b"},
+                                        max_snap_distance_m=max_snap_distance_m, start_rule=rules,
+                                        max_home_snap_distance_m=max_home_snap_distance_m)
+
+
+def _gt_frames(mode_reference, *, zgb_work=None, flows=None, gates=None, assignment=None, **kwargs):
+    base_gates, base_assignment, base_flows, base_work, hp, ht = _minimal_inputs()
+    if "gate_time_lookup" in kwargs:
+        kwargs.setdefault("work_gap_speed_kmh", _GT_REGION_SPEED_KMH)
+    return build_incommuter_frames(**{
+        **dict(flows=base_flows if flows is None else flows, zgb_kreise={"03101", "03102"}, sampling_rate=0.05,
+               gates=base_gates if gates is None else gates,
+               assignment=base_assignment if assignment is None else assignment,
+               zgb_work=base_work if zgb_work is None else zgb_work, mode_reference=mode_reference, band_edges=(10,),
+               hts_persons=hp, hts_trips=ht, person_col="person_id", n_residents=100, n_resident_households=40,
+               rng=np.random.default_rng(5), gate_speed_kmh=30.0, pt_entry_stops=_pt_entry_stops_new_schema()),
+        **kwargs})
+
+
+def _gt_far_work():
+    """A workplace about 11 km from the nearest car link of _GT_NETWORK."""
+    return gpd.GeoDataFrame({"location_id": ["work_far"], "commune_id": ["03101000"], "employees": [50]},
+                            geometry=[Point(650000, 5805000)], crs="EPSG:25832")
+
+
+def test_inside_time_replaces_the_rule_of_thumb():
+    from braunschweig.synthesis.incommuters import home_departure_s  # noqa: PLC0415
+    departure = home_departure_s(np.array([21600.0]), np.array([30.0]), np.array([0.0]), 30.0, 1.3,
+                                 inside_time_s=np.array([1200.0]))
+    assert departure.tolist() == [20400.0]
+
+
+def test_a_missing_inside_time_keeps_the_rule_of_thumb():
+    from braunschweig.synthesis.incommuters import home_departure_s  # noqa: PLC0415
+    args = (np.array([21600.0, 21600.0]), np.array([30.0, 12.0]), np.array([4.0, 0.0]), 30.0, 1.3)
+    with_nan = home_departure_s(*args, inside_time_s=np.array([np.nan, 600.0]))
+    # NaN: bit for bit the value without the argument; a time: only the inside part is replaced, the outside stays
+    assert with_nan[0] == home_departure_s(*args)[0]
+    assert with_nan[1] == 21600.0 - 600.0
+
+
+def test_the_outside_time_replaces_the_rule_of_thumb():
+    from braunschweig.synthesis.incommuters import home_departure_s  # noqa: PLC0415
+    factor = 2.0
+    # 4 km from the real home to the gate: with both network times given only they count, scaled by one factor
+    departure = home_departure_s(np.array([21600.0]), np.array([30.0]), np.array([4.0]), 30.0, 1.3,
+                                 inside_time_s=np.array([factor * 1200.0]), outside_time_s=np.array([factor * 300.0]))
+    assert departure.tolist() == [21600.0 - factor * (1200.0 + 300.0)]
+
+
+def test_a_missing_outside_time_keeps_the_rule_for_that_part_only():
+    from braunschweig.synthesis.incommuters import home_departure_s  # noqa: PLC0415
+    departure = home_departure_s(np.array([21600.0]), np.array([30.0]), np.array([4.0]), 30.0, 1.3,
+                                 inside_time_s=np.array([600.0]), outside_time_s=np.array([np.nan]))
+    assert departure.tolist() == [21600.0 - (600.0 + 4.0 * 1.3 / 30.0 * 3600.0)]
+    # neither part with a time: bit for bit the call without any network time
+    args = (np.array([21600.0]), np.array([30.0]), np.array([4.0]), 30.0, 1.3)
+    assert (home_departure_s(*args, inside_time_s=np.array([np.nan]), outside_time_s=np.array([np.nan]))
+            == home_departure_s(*args)).all()
+
+
+def _frames_digest(frames):
+    """A short digest per frame key: CSV text with floats at 6 decimals (a last-ulp difference between platforms
+    does not change it), dicts as sorted JSON with rounded floats."""
+    import hashlib  # noqa: PLC0415
+    import json  # noqa: PLC0415
+
+    def plain(value):
+        if isinstance(value, dict):
+            return {str(k): plain(v) for k, v in value.items()}
+        if isinstance(value, (list, tuple)):
+            return [plain(v) for v in value]
+        if isinstance(value, (bool, np.bool_)) or value is None:
+            return None if value is None else bool(value)
+        if isinstance(value, (int, np.integer)):
+            return int(value)
+        if isinstance(value, (float, np.floating)):
+            return None if np.isnan(value) else round(float(value), 6)
+        return str(value)
+
+    digest = {}
+    for key in sorted(frames):
+        value = frames[key]
+        text = (pd.DataFrame(value).to_csv(index=False, float_format="%.6f", lineterminator="\n")
+                if isinstance(value, pd.DataFrame) else json.dumps(plain(value), sort_keys=True))
+        digest[key] = hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+    return digest
+
+
+#: Digests of build_incommuter_frames at the base commit a1474194 (before ADR-0217), computed with that commit's module
+#: on these fixtures: the default path (no lookup) must reproduce them exactly. Cases: a car/pt mix at a station; every
+#: pt day switched to car by the timetable check; a re-balancing promotion from car to pt.
+_BASE_COMMIT_DIGESTS = {
+    "mixed": {"activities": "599d4b272499f263", "day_bound": "5e863f4d54b447aa", "donor_draw": "774f898abbda4765",
+              "households": "844e9aecabec0c47", "locations": "b9e27894d2064d5c", "mode_target": "49bfa5e4cea32d19",
+              "od_target": "96b2e3e13cb05a93", "persons": "6c2fe3bc36f36fcb", "trips": "1bd3a92dd0f48b86",
+              "validation": "3793c370f99c0e76", "vehicle_types": "766c6a31ce62a1fc", "vehicles": "fa70d416f8eb33d8"},
+    "pt_to_car": {"activities": "1d2bc8e1d9e54584", "day_bound": "f30b5545cfc014e2", "donor_draw": "a5b261003e78b287",
+                  "households": "27a8f9399ce51412", "locations": "cf639db4dc169f4c", "mode_target": "49bfa5e4cea32d19",
+                  "od_target": "96b2e3e13cb05a93", "persons": "1399ca45fc240c65", "pt_connection": "9113c49452d14510",
+                  "trips": "6bc022eb6d22ee3f", "validation": "c821b0d59027d0c5", "vehicle_types": "766c6a31ce62a1fc",
+                  "vehicles": "52e987828a782efd"},
+    "car_to_pt": {"activities": "30808f983e08324e", "day_bound": "f30b5545cfc014e2", "donor_draw": "a5b261003e78b287",
+                  "households": "c1a5d972a1d167d7", "locations": "18ac7f8fee746df0", "mode_target": "49bfa5e4cea32d19",
+                  "od_target": "96b2e3e13cb05a93", "persons": "81b229b88634b037", "pt_connection": "f6bf0f585f233c05",
+                  "pt_rebalance": "d2bfc891bf2aa879", "trips": "086e350787857695", "validation": "9696c4727dcc6547",
+                  "vehicle_types": "766c6a31ce62a1fc", "vehicles": "7bbb0eefdf9d0b27"},
+}
+
+
+def _straight_line_cases():
+    return {
+        "mixed": _gt_frames({">=10": {"pt": 0.5, "car": 0.5}}),
+        "pt_to_car": _rebalance_frames(set(), serve_nobody=True, mode_balance=False),
+        "car_to_pt": _rebalance_frames({_base_pt_ids()[0]}),
+    }
+
+
+@pytest.fixture(scope="module")
+def straight_line_cases():
+    return _straight_line_cases()
+
+
+def test_the_straight_line_model_leaves_every_existing_column_identical(straight_line_cases):
+    for name, frames in straight_line_cases.items():
+        assert "gate_times" not in frames and "gate_time" not in frames
+        assert _frames_digest(frames) == _BASE_COMMIT_DIGESTS[name], name
+
+
+#: The base commit's frames themselves, written by tests/fixtures/make_incommuter_base_commit_frames.py.
+_BASE_COMMIT_FRAMES = Path(__file__).parent / "fixtures" / "incommuter_base_commit_frames.pkl.gz"
+_BASE_COMMIT_PAYLOAD = pd.read_pickle(_BASE_COMMIT_FRAMES)
+
+
+@pytest.mark.skipif(sys.platform != "win32",
+                    reason="the exact base frames are pinned on Windows: integer dtypes and float last bits differ "
+                           "between platforms; the portable digest test covers this one")
+def test_the_straight_line_model_reproduces_the_base_commit_frames_exactly(straight_line_cases):
+    # The digest rounds floats and omits the index; this compares values bit for bit, the index and every dtype.
+    # On Windows a fixture written under another platform key (a numpy 2 lock changes the default int) must fail
+    # loudly, never skip: otherwise both CI platforms would skip the exact check unnoticed.
+    key = (sys.platform, np.dtype(int).name)
+    pinned = (_BASE_COMMIT_PAYLOAD["platform"], _BASE_COMMIT_PAYLOAD["numpy_default_int"])
+    assert key == pinned, (
+        f"the exact base frames were written under {pinned} (platform, numpy default int), this run is {key}: "
+        "regenerate the fixture on Windows with `python -m tests.fixtures.make_incommuter_base_commit_frames` "
+        "(it replays the base commit, so the frames stay the base commit's) and commit it")
+    for name, frames in straight_line_cases.items():
+        expected = _BASE_COMMIT_PAYLOAD["frames"][name]
+        assert set(frames) == set(expected), name
+        for key, value in expected.items():
+            if isinstance(value, pd.DataFrame):
+                pd.testing.assert_frame_equal(frames[key], value, check_exact=True, check_index_type=True,
+                                              check_column_type=True, obj=f"{name}/{key}")
+            else:
+                assert frames[key] == value, f"{name}/{key}"
+
+
+def test_the_factor_scales_the_network_time(tmp_path):
+    lookup = _gt_lookup(tmp_path)
+    for factor in (1.0, 2.0):
+        frames = _gt_frames({">=10": {"car": 1.0}}, gate_time_lookup=lookup, gate_time_factor=factor)
+        assert (_first_trips(frames)["departure_time"] == _GT_WORK_ARRIVAL_S - factor * _GT_NETWORK_TIME_S).all()
+        assert frames["gate_time"]["n_network"] == frames["gate_time"]["n_driving"] == len(frames["persons"])
+    with pytest.raises(ValueError, match="gate_time_factor"):
+        _gt_frames({">=10": {"car": 1.0}}, gate_time_lookup=lookup, gate_time_factor=0.0)
+
+
+def test_the_hourly_factor_surcharges_the_network_time_by_the_hour_of_the_work_arrival():
+    from braunschweig.synthesis.incommuters import DEFAULT_GATE_TIME_HOURLY_FACTORS, home_departure_s  # noqa: PLC0415
+    arrive = np.array([8.5 * 3600.0, 10.0 * 3600.0, 8.5 * 3600.0])
+    args = (arrive, np.array([30.0] * 3), np.array([0.0] * 3), 30.0, 1.3)
+    departure = home_departure_s(*args, inside_time_s=np.array([1200.0, 1200.0, np.nan]),
+                                 hourly_factors=DEFAULT_GATE_TIME_HOURLY_FACTORS)
+    assert departure[0] == arrive[0] - 1.197 * 1200.0                    # peak window (ASSUMPTION): surcharged
+    assert departure[1] == arrive[1] - 1200.0                            # off-peak: free flow
+    assert departure[2] == home_departure_s(*args)[2]                    # no network time: the rule, bit for bit
+    # an arrival after midnight of the simulated day (24:30) takes hour 0
+    after_midnight = home_departure_s(np.array([24.5 * 3600.0]), np.array([30.0]), np.array([0.0]), 30.0, 1.3,
+                                      inside_time_s=np.array([1200.0]), hourly_factors=[1.5] + [1.0] * 23)
+    assert after_midnight.tolist() == [24.5 * 3600.0 - 1.5 * 1200.0]
+
+
+@pytest.mark.parametrize("bad", [[1.0] * 23, [1.0] * 25, [1.0] * 23 + [0.0], [1.0] * 23 + [-1.0],
+                                 [1.0] * 23 + [float("nan")]])
+def test_hourly_factors_need_24_positive_entries(bad):
+    from braunschweig.synthesis.incommuters import validate_gate_time_hourly_factors  # noqa: PLC0415
+    with pytest.raises(ValueError, match="gate_time_hourly_factors"):
+        validate_gate_time_hourly_factors(bad)
+
+
+def test_the_hourly_surcharge_acts_on_drivers_only_and_ones_reproduce_free_flow(tmp_path):
+    from braunschweig.synthesis.incommuters import DEFAULT_GATE_TIME_HOURLY_FACTORS  # noqa: PLC0415
+    lookup = _gt_lookup(tmp_path)
+    surcharged = _gt_frames({">=10": {"car": 1.0}}, gate_time_lookup=lookup,
+                            gate_time_hourly_factors=DEFAULT_GATE_TIME_HOURLY_FACTORS)
+    # the donor arrives at work at 08:00: peak window
+    assert (_first_trips(surcharged)["departure_time"] == _GT_WORK_ARRIVAL_S - 1.197 * _GT_NETWORK_TIME_S).all()
+    assert (surcharged["gate_times"]["hourly_factor"] == 1.197).all()
+    assert surcharged["gate_time"]["hourly_factors"] == list(DEFAULT_GATE_TIME_HOURLY_FACTORS)
+    assert surcharged["gate_time"]["n_driving_by_hourly_factor"] == {"1.197": len(surcharged["persons"])}
+    ones = _gt_frames({">=10": {"car": 1.0}}, gate_time_lookup=lookup, gate_time_hourly_factors=[1.0] * 24)
+    free_flow = _gt_frames({">=10": {"car": 1.0}}, gate_time_lookup=lookup)
+    pd.testing.assert_series_equal(_first_trips(ones)["departure_time"], _first_trips(free_flow)["departure_time"],
+                                   check_exact=True)
+    # a pt in-commuter keeps the rule, surcharge or not
+    pt_with = _gt_frames({">=10": {"pt": 1.0}}, gate_time_lookup=lookup,
+                         gate_time_hourly_factors=DEFAULT_GATE_TIME_HOURLY_FACTORS)
+    pt_without = _gt_frames({">=10": {"pt": 1.0}})
+    pd.testing.assert_series_equal(_first_trips(pt_with)["departure_time"], _first_trips(pt_without)["departure_time"],
+                                   check_exact=True)
+    assert pt_with["gate_times"]["hourly_factor"].isna().all()
+
+
+def test_an_agent_who_ends_on_public_transport_keeps_the_rule(tmp_path):
+    with_lookup = _gt_frames({">=10": {"pt": 1.0}}, gate_time_lookup=_gt_lookup(tmp_path))
+    without = _gt_frames({">=10": {"pt": 1.0}})
+    assert (_first_trips(with_lookup)["mode"] == "pt").all()
+    pd.testing.assert_series_equal(_first_trips(with_lookup)["departure_time"], _first_trips(without)["departure_time"],
+                                   check_exact=True)
+
+
+def test_network_durations_stay_out_of_the_imputation_pool_and_an_imputed_arrival_driver_uses_its_route(tmp_path):
+    # Review of PR #712: donor 2 has no work arrival, so its agents' arrival and home departure are imputed from the
+    # pooled durations of the other agents. The network times of the drivers must not enter that pool (every pt
+    # departure stays as without the network model), and a driver of donor 2 departs its own route before the completed
+    # arrival, not a pooled duration before it.
+    gates, assignment, flows, work, hp, ht = _minimal_inputs()
+    persons = pd.concat([hp.assign(person_id=1), hp.assign(person_id=2)], ignore_index=True)
+    trips = pd.concat([ht, ht.assign(person_id=2, arrival_time=[np.nan, 18 * 3600.0])], ignore_index=True)
+    runs = [build_incommuter_frames(
+        flows=flows, zgb_kreise={"03101", "03102"}, sampling_rate=0.05, gates=gates, assignment=assignment,
+        zgb_work=work, mode_reference={">=10": {"pt": 0.5, "car": 0.5}}, band_edges=(10,), hts_persons=persons,
+        hts_trips=trips, person_col="person_id", n_residents=100, n_resident_households=40,
+        rng=np.random.default_rng(5), gate_speed_kmh=30.0, pt_entry_stops=_pt_entry_stops_new_schema(), **extra)
+        for extra in ({}, {"gate_time_lookup": _gt_lookup(tmp_path), "work_gap_speed_kmh": _GT_REGION_SPEED_KMH})]
+    off, on = (_first_trips(r).assign(donor=lambda t, r=r: r["persons"].set_index("person_id")["hts_id"]
+                                      .reindex(t.index).to_numpy()) for r in runs)
+    assert len(on) == 50 and (on["mode"] == off["mode"]).all()
+    pt = on["mode"] == "pt"
+    imputed_car = (on["mode"] == "car") & (on["donor"] == 2)
+    assert pt.any() and (pt & (on["donor"] == 2)).any() and imputed_car.any(), "the fixture must hit every case"
+    pd.testing.assert_series_equal(on.loc[pt, "departure_time"], off.loc[pt, "departure_time"], check_exact=True)
+    assert (on.loc[imputed_car, "arrival_time"] - on.loc[imputed_car, "departure_time"] == _GT_NETWORK_TIME_S).all()
+    assert (on.loc[on["mode"] == "car", "arrival_time"] - on.loc[on["mode"] == "car", "departure_time"]
+            == _GT_NETWORK_TIME_S).all()
+    report = runs[1]["gate_time"]
+    assert report["n_network"] == int((on["mode"] == "car").sum())
+    assert report["n_network_imputed_arrival"] == int(imputed_car.sum())
+    assert runs[1]["gate_times"].loc[(on["mode"] == "car").to_numpy(), "hourly_factor"].notna().all()
+
+
+def test_the_first_draw_of_gates_and_workplaces_is_the_same_with_and_without_the_lookup(tmp_path):
+    gates = gpd.GeoDataFrame({"gate_id": ["gate_0000", "gate_0001"], "link_id": ["in_a", "in_b"]},
+                             geometry=[Point(605000, 5840000), Point(640000, 5810000)], crs="EPSG:25832")
+    assignment = pd.DataFrame([("03241", "gate_0000", 500, 0), ("03241", "gate_0001", 500, 0)],
+                              columns=["ars5", "gate_id", "inbound", "outbound"])
+    work = gpd.GeoDataFrame({"location_id": ["w1", "w2"], "commune_id": ["03101000", "03101000"],
+                             "employees": [50, 50]},
+                            geometry=[Point(606000, 5805000), Point(610000, 5806000)], crs="EPSG:25832")
+    runs = [_gt_frames({">=10": {"car": 1.0}}, gates=gates, assignment=assignment, zgb_work=work, **extra)
+            for extra in ({}, {"gate_time_lookup": _gt_lookup(tmp_path)})]
+    assert runs[0]["validation"]["gate_id"].nunique() == 2
+    pd.testing.assert_series_equal(runs[0]["validation"]["gate_id"], runs[1]["validation"]["gate_id"])
+    work_of = [r["locations"][r["locations"]["activity_index"] == 1].geometry for r in runs]
+    assert work_of[0].x.nunique() == 2
+    assert work_of[0].x.tolist() == work_of[1].x.tolist() and work_of[0].y.tolist() == work_of[1].y.tolist()
+    assert not np.allclose(_first_trips(runs[0])["departure_time"], _first_trips(runs[1])["departure_time"])
+    times = runs[1]["gate_times"].set_index(["gate_id", "snap_link_id"])["time_s"].groupby(level=[0, 1]).first()
+    assert times.to_dict() == {("gate_0000", "a1"): 1200.0, ("gate_0000", "b2"): 1365.0,
+                               ("gate_0001", "a1"): 1165.0, ("gate_0001", "b2"): 1000.0}
+
+
+def _gt_work_off_the_network():
+    """A workplace 800 m south of w1, the end of a1 (ties with w1w2 at 800 m: a1 wins by link id)."""
+    return gpd.GeoDataFrame({"location_id": ["work_off"], "commune_id": ["03101000"], "employees": [50]},
+                            geometry=[Point(606000, 5804200)], crs="EPSG:25832")
+
+
+def test_a_workplace_off_the_network_gets_the_network_time_to_its_link_plus_an_unscaled_gap(tmp_path):
+    from braunschweig.synthesis.incommuters import DEFAULT_GATE_TIME_HOURLY_FACTORS  # noqa: PLC0415
+    # factor 2 and the peak hour of the 08:00 arrival (1.197) on the network time; the 800 m gap times the builder's
+    # detour factor (1.3) at the region speed (40 km/h), neither scaled nor surcharged: 93.6 s.
+    frames = _gt_frames({">=10": {"car": 1.0}}, zgb_work=_gt_work_off_the_network(),
+                        gate_time_lookup=_gt_lookup(tmp_path, max_snap_distance_m=5000.0), gate_time_factor=2.0,
+                        gate_time_hourly_factors=DEFAULT_GATE_TIME_HOURLY_FACTORS)
+    kept = frames["gate_times"]
+    assert set(kept["snap_link_id"]) == {"a1"} and set(kept["reason"]) == {"ok"}
+    assert (kept["time_s"] == _GT_NETWORK_TIME_S).all() and (kept["work_gap_m"] == 800.0).all()
+    expected = _GT_WORK_ARRIVAL_S - (2.0 * _GT_NETWORK_TIME_S * 1.197 + 0.8 * 1.3 / 40.0 * 3600.0)
+    assert expected == pytest.approx(28800.0 - 2872.8 - 93.6)
+    assert (_first_trips(frames)["departure_time"] == expected).all()
+    inside = frames["gate_time"]
+    assert (inside["n_work_gap"], inside["median_work_gap_m"], inside["max_work_gap_m"]) == (len(kept), 800.0, 800.0)
+
+
+def test_a_workplace_beyond_the_snap_distance_keeps_the_rule_and_is_counted(tmp_path):
+    frames = _gt_frames({">=10": {"car": 1.0}}, zgb_work=_gt_work_off_the_network(),
+                        gate_time_lookup=_gt_lookup(tmp_path, max_snap_distance_m=500.0),
+                        gate_time_max_fallback_share=1.0)
+    kept = frames["gate_times"]
+    assert set(kept["reason"]) == {"snap_too_far"} and kept["work_gap_m"].isna().all()
+    rule_inside_s = np.hypot(1.0, 35.8) * 1.3 / 30.0 * 3600.0       # gate (605000, 5840000) -> work, straight line
+    assert np.allclose(_first_trips(frames)["departure_time"], _GT_WORK_ARRIVAL_S - rule_inside_s)
+    inside = frames["gate_time"]
+    assert inside["n_snap_too_far"] == inside["n_driving"] == len(kept) and inside["n_work_gap"] == 0
+
+
+def test_too_many_driving_agents_without_a_network_time_raise_with_both_counts(tmp_path):
+    with pytest.raises(RuntimeError, match=r"network 0 of (\d+) .*rule of thumb \1 "):
+        _gt_frames({">=10": {"car": 1.0}}, zgb_work=_gt_far_work(), gate_time_lookup=_gt_lookup(tmp_path))
+
+
+def test_no_driving_agent_gives_no_rate_and_no_error(tmp_path):
+    frames = _gt_frames({">=10": {"pt": 1.0}}, zgb_work=_gt_far_work(), gate_time_lookup=_gt_lookup(tmp_path))
+    assert (frames["gate_times"]["reason"] == "snap_too_far").all()
+    assert frames["gate_time"]["n_driving"] == 0 and frames["gate_time"]["fallback_share"] is None
+
+
+def test_a_forced_move_from_public_transport_to_the_car_gets_the_network_time(tmp_path):
+    # The timetable serves nobody and the balancer is off: every pt in-commuter is switched to car by the check.
+    frames = _rebalance_frames(set(), serve_nobody=True, mode_balance=False, gate_time_lookup=_gt_lookup(tmp_path))
+    assert frames["pt_connection"]["actions"]["to_car"] > 0
+    first = _first_trips(frames)
+    assert (first["mode"] == "car").all()
+    assert np.allclose(first["arrival_time"] - first["departure_time"], _GT_NETWORK_TIME_S)
+
+
+def test_a_forced_move_to_the_car_adds_the_unscaled_workplace_gap(tmp_path):
+    from braunschweig.synthesis.incommuters import DEFAULT_GATE_TIME_HOURLY_FACTORS  # noqa: PLC0415
+    # The same switch with the workplace 800 m off the network: factor 2 and the peak surcharge of the 08:00 arrival
+    # (1.197) on the network time only; the gap at the region speed (40 km/h) x the detour factor (1.3), unscaled.
+    frames = _rebalance_frames(set(), serve_nobody=True, mode_balance=False, zgb_work=_gt_work_off_the_network(),
+                               gate_time_lookup=_gt_lookup(tmp_path, max_snap_distance_m=5000.0),
+                               gate_time_factor=2.0, gate_time_hourly_factors=DEFAULT_GATE_TIME_HOURLY_FACTORS)
+    assert frames["pt_connection"]["actions"]["to_car"] > 0
+    first = _first_trips(frames)
+    assert (first["mode"] == "car").all() and (frames["gate_times"]["hourly_factor"] == 1.197).all()
+    expected_s = 2.0 * _GT_NETWORK_TIME_S * 1.197 + 0.8 * 1.3 / 40.0 * 3600.0
+    assert expected_s == pytest.approx(2872.8 + 93.6)
+    assert np.allclose(first["arrival_time"] - first["departure_time"], expected_s)
+
+
+def test_a_forced_move_from_the_car_to_public_transport_keeps_the_old_rule(tmp_path):
+    pt_ids = _base_pt_ids()
+    frames = _rebalance_frames({pt_ids[0]}, gate_time_lookup=_gt_lookup(tmp_path))
+    first = _first_trips(frames)
+    promoted = _promoted_ids(frames, pt_ids)
+    assert len(promoted) == 1
+    # promoted car -> pt: the station rule like every pt agent; switched pt -> car: the network time
+    assert first.loc[promoted[0], "departure_time"] == first.loc[pt_ids[1], "departure_time"]
+    assert first.loc[promoted[0], "arrival_time"] - first.loc[promoted[0], "departure_time"] != _GT_NETWORK_TIME_S
+    assert first.loc[pt_ids[0], "arrival_time"] - first.loc[pt_ids[0], "departure_time"] == _GT_NETWORK_TIME_S
+
+
+def test_every_agent_has_a_row_in_the_kept_gate_times(tmp_path):
+    frames = _gt_frames({">=10": {"pt": 0.5, "car": 0.5}}, gate_time_lookup=_gt_lookup(tmp_path, start_rule=None))
+    kept = frames["gate_times"]
+    assert kept["person_id"].tolist() == frames["persons"]["person_id"].tolist()
+    assert kept.set_index("person_id")["final_entry_mode"].to_dict() == _first_trips(frames)["mode"].to_dict()
+    assert {"car", "pt"} == set(kept["final_entry_mode"])
+    # no start rule known: both ends of the gate link, flagged per gate and agent in the report
+    assert set(kept["start_rule"]) == {"both_ends"}
+    assert frames["gate_time"]["n_gates_by_start_rule"] == {"both_ends": 1}
+    assert frames["gate_time"]["n_agents_by_start_rule"] == {"both_ends": len(kept)}
+
+
+def test_the_kept_row_names_entry_link_rule_and_both_districts(tmp_path):
+    # The flow asks for district 03102, which has no workplace: the sampler falls back to the one in 03101.
+    flows = pd.DataFrame([("03241", "03102", 1000)], columns=["orig_ars", "dest_ars", "flow"])
+    frames = _gt_frames({">=10": {"car": 1.0}}, flows=flows, gate_time_lookup=_gt_lookup(tmp_path))
+    row = frames["gate_times"].iloc[0]
+    assert (row["gate_id"], row["entry_link_id"], row["start_rule"], row["entry_kind"]) == (
+        "gate_0000", "in_a", "entry_end", "gate")
+    assert (row["requested_district"], row["realised_district"]) == ("03102", "03101")
+    assert (row["work_x"], row["work_y"], row["snap_link_id"]) == (606000.0, 5805000.0, "a1")
+    assert (row["final_entry_mode"], row["time_s"], row["reason"]) == ("car", 1200.0, "ok")
+
+
+# The real home of the in-ring Gemeinde (_gemeinden_for_origin_test, centre 607000/5842000) drives over hg (80 s) and
+# the entry link in_a (50 s) to ga, the start of gate_0000: 130 s outside, 1200 s inside.
+_GT_HOME_NETWORK = _GT_NETWORK.replace(
+    '<node id="g0a"', '<node id="h" x="607000" y="5842000"/>\n <node id="g0a"').replace(
+    '<link id="in_a"',
+    '<link id="hg" from="h" to="g0a" length="2000" freespeed="25" capacity="1000" permlanes="1" modes="car"/>\n'
+    ' <link id="in_a"')
+_GT_OUTSIDE_TIME_S = 130.0
+
+
+_GT_RING_SPEED_KMH = 60.0     # the ring speed v_ring handed to the builder (execute computes it from the network)
+
+
+def _gt_real_origin_frames(tmp_path, network, max_home_snap_distance_m=None, **kwargs):
+    lookup = _gt_lookup(tmp_path, network=network, max_home_snap_distance_m=max_home_snap_distance_m)
+    return _gt_frames({">=10": {"car": 1.0}}, gate_time_lookup=lookup, real_origin=True,
+                      home_gap_speed_kmh=_GT_RING_SPEED_KMH,
+                      gemeinden=_gemeinden_for_origin_test(), zgb_polygon=_zgb_polygon_for_test(),
+                      source_buffer_m=5000.0, **kwargs)
+
+
+def test_a_real_origin_driver_departs_by_the_network_time_of_both_parts(tmp_path):
+    factor = 2.0
+    frames = _gt_real_origin_frames(tmp_path, _GT_HOME_NETWORK, gate_time_factor=factor)
+    kept = frames["gate_times"]
+    assert (frames["validation"]["entry_kind"] == "real_origin").all() and (kept["entry_kind"] == "real_origin").all()
+    assert (kept["home_x"] == 607000.0).all() and (kept["home_y"] == 5842000.0).all()
+    assert set(kept["home_snap_link_id"]) == {"hg"} and set(kept["outside_reason"]) == {"ok"}
+    assert (kept["outside_time_s"] == _GT_OUTSIDE_TIME_S).all() and (kept["time_s"] == _GT_NETWORK_TIME_S).all()
+    assert (_first_trips(frames)["departure_time"]
+            == _GT_WORK_ARRIVAL_S - factor * (_GT_NETWORK_TIME_S + _GT_OUTSIDE_TIME_S)).all()
+    assert frames["gate_time"]["outside"]["n_network"] == frames["gate_time"]["outside"]["n_driving"] == len(kept)
+
+
+# The home's only allowed car link starts 800 m north of it (hn, heading away); hg (now a motorway, no snap candidate)
+# still leads to the gate: 80 s + 50 s on the network, the 800 m gap times the builder's detour factor (1.3) at the
+# ring speed (60 km/h), neither scaled nor surcharged.
+_GT_GAP_NETWORK = _GT_NETWORK.replace(
+    '<node id="g0a"', '<node id="h" x="607000" y="5842800"/> <node id="n" x="607000" y="5845000"/>'
+    ' <node id="g0a"').replace(
+    '<link id="in_a"',
+    '<link id="hg" from="h" to="g0a" length="2000" freespeed="25" capacity="1000" permlanes="1" modes="car">'
+    '<attributes><attribute name="osm:way:highway" class="java.lang.String">motorway</attribute></attributes></link>'
+    ' <link id="hn" from="h" to="n" length="2200" freespeed="25" capacity="1000" permlanes="1" modes="car"/>'
+    ' <link id="in_a"')
+
+
+def test_a_home_off_the_network_takes_the_rule_for_the_gap_and_the_network_from_its_link(tmp_path):
+    frames = _gt_real_origin_frames(tmp_path, _GT_GAP_NETWORK, max_home_snap_distance_m=5000.0)
+    kept = frames["gate_times"]
+    assert set(kept["home_snap_link_id"]) == {"hn"} and (kept["home_gap_m"] == 800.0).all()
+    assert (kept["outside_time_s"] == _GT_OUTSIDE_TIME_S).all()
+    expected = _GT_WORK_ARRIVAL_S - (_GT_NETWORK_TIME_S + (_GT_OUTSIDE_TIME_S + 0.8 * 1.3 / 60.0 * 3600.0))
+    assert expected == pytest.approx(27407.6)                            # 1200 s + 130 s + 62.4 s for the gap
+    assert (_first_trips(frames)["departure_time"] == expected).all()
+    outside = frames["gate_time"]["outside"]
+    assert (outside["n_home_gap"], outside["median_home_gap_m"], outside["max_home_gap_m"]) == (len(kept), 800.0, 800.0)
+
+
+def test_neither_the_factor_nor_the_surcharge_scales_the_home_gap(tmp_path):
+    from braunschweig.synthesis.incommuters import DEFAULT_GATE_TIME_HOURLY_FACTORS  # noqa: PLC0415
+    # factor 2 and the peak hour of the 08:00 arrival (1.197) on both network parts; the 800 m gap unscaled
+    frames = _gt_real_origin_frames(tmp_path, _GT_GAP_NETWORK, max_home_snap_distance_m=5000.0, gate_time_factor=2.0,
+                                    gate_time_hourly_factors=DEFAULT_GATE_TIME_HOURLY_FACTORS)
+    expected = _GT_WORK_ARRIVAL_S - ((2.0 * _GT_NETWORK_TIME_S) * 1.197
+                                     + ((2.0 * _GT_OUTSIDE_TIME_S) * 1.197 + 0.8 * 1.3 / 60.0 * 3600.0))
+    assert expected == pytest.approx(28800.0 - 2.0 * 1.197 * 1330.0 - 62.4)
+    assert (_first_trips(frames)["departure_time"] == expected).all()
+
+
+def test_a_home_beyond_the_home_snap_distance_keeps_the_whole_rule_and_is_counted(tmp_path):
+    frames = _gt_real_origin_frames(tmp_path, _GT_GAP_NETWORK, max_home_snap_distance_m=500.0,
+                                    gate_time_max_fallback_share=1.0)
+    kept = frames["gate_times"]
+    assert set(kept["outside_reason"]) == {"snap_too_far"} and kept["home_gap_m"].isna().all()
+    # home (607000, 5842000) -> gate (605000, 5840000): 2.83 km under the rule, the inside part on the network
+    rule_outside_s = np.hypot(2.0, 2.0) * 1.3 / 30.0 * 3600.0
+    assert np.allclose(_first_trips(frames)["departure_time"],
+                       _GT_WORK_ARRIVAL_S - (_GT_NETWORK_TIME_S + rule_outside_s))
+    outside = frames["gate_time"]["outside"]
+    assert outside["n_snap_too_far"] == outside["n_driving"] == len(kept) and outside["n_home_gap"] == 0
+
+
+def test_too_many_real_origin_drivers_without_an_outside_time_raise_with_both_counts(tmp_path):
+    # Without hg the real home lies more than 2 km from every car link: the inside part is fine, the outside is not.
+    with pytest.raises(RuntimeError, match=r"outside time \(real home -> gate\): network 0 of (\d+) .*rule of thumb \1 "):
+        _gt_real_origin_frames(tmp_path, _GT_NETWORK)
+
+
+@pytest.mark.parametrize("model,requested", [("network_free_flow", True), ("straight_line_speed", False)])
+def test_the_stage_requests_the_network_with_the_connection_check_off(model, requested):
+    from braunschweig.synthesis import incommuter_pt_connections, incommuters  # noqa: PLC0415
+    overrides = {"cordon_enabled": True, "cordon_incommuter_real_origin": False,
+                 incommuter_pt_connections.KEY_ENABLED: False, incommuters.KEY_GATE_TIME_MODEL: model}
+    stages = []
+
+    class _Context:
+        def config(self, key, default=None, **_options):
+            return overrides.get(key, default)
+
+        def stage(self, name, **_options):
+            stages.append(name)
+
+    incommuters.configure(_Context())
+    assert ("matsim.scenario.supply.processed" in stages) is requested
+    assert ("data.spatial.municipalities" in stages) is requested
+    # Both request these agents (the facilities stage directly, the preparation through the population): a cycle.
+    # configs/base_bs.yml maps one facilities alias to the other: neither name may be requested.
+    assert not {"matsim.scenario.facilities", "braunschweig.matsim.scenario.facilities",
+                "matsim.simulation.prepare"} & set(stages)
+
+
+# The stage's default path end to end: execute() builds the lookup from the pre-cut network, the municipalities and the
+# gate entry link selection, and writes the report and the kept pairs. The extent (buffer 0) is the box below: in_a
+# crosses into it from g0a (fed by feed_a), so gate_0000 resolves; gate_0001 lies far outside (no entry link: both
+# ends) and its own link "gone" is not on the network (it starts on the nearest car link, in_b).
+_GT_EXEC_NETWORK = _GT_NETWORK.replace(
+    '<node id="g0a"', '<node id="f0a" x="605000" y="5842000"/>\n <node id="g0a"').replace(
+    '<link id="in_a"',
+    '<link id="feed_a" from="f0a" to="g0a" length="1000" freespeed="20" capacity="4000" permlanes="2" modes="car"/>\n'
+    ' <link id="in_a"')
+
+
+def _execute_with_the_network(monkeypatch, tmp_path, **config):
+    from braunschweig.synthesis import incommuters  # noqa: PLC0415
+    from tests.test_incommuter_donor_consistency import ConfigContext  # noqa: PLC0415
+    from tests.test_incommuter_assembly import _inputs  # noqa: PLC0415
+    _gates, assignment, flows, work, persons, trips = _inputs()
+    gates = gpd.GeoDataFrame({"gate_id": ["gate_0000", "gate_0001"], "link_id": ["in_a", "gone"],
+                              "capacity": [8000.0, 8000.0], "road_class": ["motorway", "primary"]},
+                             geometry=[Point(605000, 5840000), Point(660000, 5850000)], crs="EPSG:25832")
+    (tmp_path / "supply").mkdir()
+    (tmp_path / "supply" / "network.xml").write_text(_GT_EXEC_NETWORK, encoding="utf-8")
+    (tmp_path / "out").mkdir()
+    ctx = ConfigContext({
+        "cordon_enabled": True, "random_seed": 1234, "data_path": "unused", "sampling_rate": 0.01,
+        "braunschweig.political_prefix": ["03101"], "cordon_incommuter_real_origin": False,
+        "cordon_incommuter_mode_balance": False, "cordon_incommuter_mode_reference_by_bundesland": False,
+        incommuters._pt_connections.KEY_ENABLED: False, "cordon_network_buffer_fraction": 0.0, **config})
+    incommuters.configure(ctx)
+    assert ctx.cfg[incommuters.KEY_GATE_TIME_MODEL] == incommuters.GATE_TIME_MODEL_NETWORK   # the default
+    stages = {
+        "hts": (None, persons, trips.iloc[[0]]),
+        "synthesis.population.enriched": pd.DataFrame({"person_id": [0], "household_id": [0]}),
+        "braunschweig.synthesis.cordon_gates": {"gates": gates, "assignment": assignment},
+        "braunschweig.data.census.pendler": flows, "braunschweig.locations.work": work,
+        "braunschweig.data.cordon_pt_gates": None,
+        "braunschweig.data.cordon_gemeinden": gpd.GeoDataFrame(
+            {"ars5": ["03241"], "ewz": [1000.0]}, geometry=[Point(604000, 5841000)], crs="EPSG:25832"),
+        "braunschweig.data.inkar.household_income": None,
+        "matsim.scenario.supply.processed": {"network_path": "network.xml"},
+        "data.spatial.municipalities": gpd.GeoDataFrame(
+            {"commune_id": ["03101000"]}, geometry=[box(600000, 5800000, 615000, 5840500)], crs="EPSG:25832"),
+    }
+    ctx.stage = lambda key: stages[key]
+    ctx.config = lambda key: ctx.cfg[key]
+    ctx.path = lambda *args: str(tmp_path / ("supply" if args else "out"))
+    monkeypatch.setattr("braunschweig.data.cordon.network.verify_clip_signature", lambda *args: None)
+    monkeypatch.setattr("braunschweig.data.mikrozensus.reference.load_commute_mode_by_distance",
+                        lambda path: {"20-50": {"car": 1.0}})
+    if config.get("cordon_incommuter_real_origin"):
+        return incommuters._gate_time_lookup(ctx, gates)      # the lookup only: the real-origin inputs are not stubbed
+    return incommuters.execute(ctx)
+
+
+def test_execute_times_the_driving_in_commuters_on_the_network_and_writes_report_and_pairs(monkeypatch, tmp_path):
+    import json  # noqa: PLC0415
+    frames = _execute_with_the_network(monkeypatch, tmp_path)
+    n = len(frames["persons"])
+    assert n > 0
+    # the stage's default hourly surcharge: the donor arrives at 08:00, inside the peak window (ASSUMPTION)
+    assert (_first_trips(frames)["departure_time"] == _GT_WORK_ARRIVAL_S - 1.197 * _GT_NETWORK_TIME_S).all()
+    report = json.loads((tmp_path / "out" / "incommuters_report.json").read_text(encoding="utf-8"))["gate_time"]
+    assert report["n_driving_by_hourly_factor"] == {"1.197": n} and len(report["hourly_factors"]) == 24
+    assert (report["model"], report["network_file"], len(report["network_sha256"])) == (
+        "network_free_flow", "network.xml", 64)
+    assert (report["n_driving"], report["n_network"], report["n_rule_of_thumb"]) == (n, n, 0)
+    assert (report["n_gates"], report["n_gates_unresolved"], report["unresolved_gates"]) == (
+        2, 1, [{"gate_id": "gate_0001", "reason": "no_entry_link"}])
+    assert (report["n_gates_remapped"], report["remapped_gates"]) == (
+        1, [{"gate_id": "gate_0001", "gate_link_id": "gone", "start_link_id": "in_b"}])
+    assert report["n_agents_by_start_rule"] == {"entry_end": n}            # the resolved gate: the primary rule
+    assert report["gate_link_selection"] == "on"
+    # real origins are off here: no gap to time, so the ring speed is not computed (and cannot fail the stage)
+    assert report["home_gap_speed_kmh"] is None and report["home_gap_speed"].startswith("not computed")
+    # the new default workplace snap distance (5000 m, as for the home) and the classes, read back by the check script
+    assert (report["max_snap_distance_m"], report["snap_excluded_highway_parts"]) == (
+        5000.0, ["motorway", "trunk", "_link"])
+    # the region speed for the workplace gap, always computed with the network model: a1 (36 km at 30 m/s) and
+    # w1w2, w2w1 (4.125 km at 25 m/s each) lie inside the region; in_a's midpoint on its edge counts as outside
+    assert report["work_gap_speed"] == "computed"
+    assert (report["work_gap_speed_n_links"], report["work_gap_speed_length_km"]) == (3, 44.25)
+    assert report["work_gap_speed_kmh"] == pytest.approx((36000.0 * 30.0 + 2 * 4125.0 * 25.0) / 44250.0 * 3.6)
+    pairs = pd.read_csv(tmp_path / "out" / "incommuter_gate_times.csv", dtype={"requested_district": str,
+                                                                               "realised_district": str})
+    assert len(pairs) == n
+    row = pairs.iloc[0]
+    assert (row["gate_id"], row["entry_link_id"], row["start_rule"], row["entry_kind"], row["requested_district"],
+            row["realised_district"], row["snap_link_id"], row["final_entry_mode"], row["time_s"], row["reason"]) == (
+        "gate_0000", "in_a", "entry_end", "gate", "03101", "03101", "a1", "car", 1200.0, "ok")
+
+
+def test_a_sample_without_in_commuters_still_writes_the_gate_time_pairs_and_zero_counts(monkeypatch, tmp_path):
+    # A positive sampling rate that rounds to zero agents: the check script needs the (header-only) pairs file.
+    import json  # noqa: PLC0415
+    from braunschweig.synthesis.incommuters import GATE_TIMES_COLUMNS  # noqa: PLC0415
+    frames = _execute_with_the_network(monkeypatch, tmp_path, sampling_rate=1e-7)
+    assert len(frames["persons"]) == 0 and len(frames["gate_times"]) == 0
+    pairs = pd.read_csv(tmp_path / "out" / "incommuter_gate_times.csv")
+    assert list(pairs.columns) == GATE_TIMES_COLUMNS and len(pairs) == 0
+    report = json.loads((tmp_path / "out" / "incommuters_report.json").read_text(encoding="utf-8"))["gate_time"]
+    assert (report["model"], report["n_driving"], report["n_network"], report["n_rule_of_thumb"]) == (
+        "network_free_flow", 0, 0, 0)
+    assert report["n_network_imputed_arrival"] == 0 and report["outside"]["n_driving"] == 0
+    assert report["n_agents_by_start_rule"] == {} and report["fallback_share"] is None
+
+
+def test_without_pinned_gate_links_every_gate_time_starts_on_both_ends(monkeypatch, tmp_path):
+    # The facilities stage pins no gate home to an entry link: no inbound direction is known, no selection runs.
+    import json  # noqa: PLC0415
+    frames = _execute_with_the_network(monkeypatch, tmp_path, cordon_gate_facility_links_enabled=False)
+    n = len(frames["persons"])
+    report = json.loads((tmp_path / "out" / "incommuters_report.json").read_text(encoding="utf-8"))["gate_time"]
+    assert report["gate_link_selection"] == "off" and "n_gates_unresolved" not in report
+    assert report["n_agents_by_start_rule"] == {"both_ends": n}
+    assert set(frames["gate_times"]["entry_link_id"]) == {"in_a"}           # the gate's own link, both of its ends
+
+
+def test_with_real_origins_the_ring_speed_is_computed_from_the_network_and_reported(monkeypatch, tmp_path):
+    _lookup, source = _execute_with_the_network(monkeypatch, tmp_path, cordon_incommuter_real_origin=True)
+    # ring: in_a (midpoint on the region's edge counts as outside), in_b, feed_a (1 km at 20 m/s each), b2 (30 km at
+    # 30 m/s); a1 and the w1/w2 links lie inside the region
+    assert source["home_gap_speed"] == "computed"
+    assert (source["home_gap_speed_n_links"], source["home_gap_speed_length_km"]) == (4, 33.0)
+    assert source["home_gap_speed_kmh"] == pytest.approx((3 * 1000.0 * 20.0 + 30000.0 * 30.0) / 33000.0 * 3.6)
+
+
+def test_too_many_gates_the_selection_cannot_resolve_raise_with_the_counts(monkeypatch, tmp_path):
+    from braunschweig.synthesis.incommuters import KEY_GATE_TIME_MAX_UNRESOLVED_GATE_SHARE  # noqa: PLC0415
+    with pytest.raises(RuntimeError, match=r"resolved for 1 of 2 gates, unresolved .* 1 \(50\.0 %\)"):
+        _execute_with_the_network(monkeypatch, tmp_path, **{KEY_GATE_TIME_MAX_UNRESOLVED_GATE_SHARE: 0.25})

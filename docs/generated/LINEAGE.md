@@ -18,8 +18,8 @@ ported from another eqasim project), `retired`.
 | Lineage | Stages |
 |---|---|
 | inherited | 21 |
-| configured | 6 |
-| extended | 6 |
+| configured | 5 |
+| extended | 7 |
 | overridden | 25 |
 | braunschweig_new | 82 |
 | upstream_port | 0 |

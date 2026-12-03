@@ -1,0 +1,56 @@
+dataset: srv2023_work_time_class_wolfsburg_inputs
+title: SrV 2023 inputs for the residents of Wolfsburg (not surveyed), regional work-trip rate and early/late shares of the Wolfsburg workers, per school class
+provider: derived in-repo from SrV 2023 Braunschweig + RGB scientific-use microdata
+vintage: 2023 survey year
+geography: regional (one row per school class with / without; the work-trip rate is over the seven surveyed Kreise)
+crs: null
+roles:
+- calibration_target
+- reference_table
+used_by: []
+acquisition:
+  method: committed
+  source: |
+    Regenerate with: python scripts/extract_srv_work_time_classes.py --raw <srv2023_raw dir> --out-dir <dir>.
+    Reads SrV2023_Personen.csv, SrV2023_Haushalte.csv and SrV2023_Wege.csv (local-only raw microdata)
+    and the committed srv2023_school_weight_factors.csv; one run writes all four work-time tables. The
+    CSV header names the sha256 of the three SrV files and of the factor table, and the text sha256 of
+    the script and of the modules it uses.
+  script: scripts/extract_srv_work_time_classes.py
+storage:
+  expected_path: eqasim-data/data/braunschweig/srv/srv2023_work_time_class_wolfsburg_inputs.csv
+  committed: true
+  local_only: false
+verification:
+  verifier_entry: null
+  notes: |
+    Committed with the checkout (git add -f past the eqasim-data/* rule, under the SrV aggregate
+    entry of the .gitignore comment). The shares, bases, units and the distribution are tested on a
+    synthetic SrV fixture in tests/test_extract_srv_work_time_classes.py; the comment header of the
+    table carries its base, exclusions and the censored-stay rate.
+requirements:
+  synthesis: not_needed
+  matsim: not_needed
+  production: optional
+licensing:
+  license: aggregate values (data-protection reviewed); raw SciUse file restricted
+  restricted: false
+  redistribution: allowed
+limitations: |
+  work_trip_rate: corrected-weight share of the persons of the work-control universe (ages 14 and over,
+  at home or mobile, readable employment status; age bound read from kreis_attribute_control) of the
+  school class with a trip of E_ZWECK_9 1 or 2. work_trip_rate_20_69: the same rule for the persons aged
+  20 to 69 only, the ages of the census school-degree table (zensus2022_school_degree_by_kreis_age) and of
+  the school-weight correction; it is the rate to combine with a census school mix of those ages, while
+  work_trip_rate also holds ages the census mix does not cover. The shares of early and late are among the workers of
+  base 1 whose workplace lies in Wolfsburg (03103). School class other (V_SCHULAB 4, -9, -10) has no
+  row; their count is stated in the header (the rows plus those persons are all Wolfsburg workers).
+
+  Definitions (classes, class bounds, stay, validity and censoring rules): module docstring of
+  braunschweig/calibration/work_time_classes.py. Weight: GEWICHT_P_ZENSUS corrected for the school degree
+  (srv2023_school_weight_factors.csv); share_plain_* columns use the uncorrected weight. 95 % intervals
+  are Wilson intervals on the Kish effective sample size, no bootstrap.
+
+notes: |
+  Part of the shift-days feature (issue #709). The counts, shares and the censored rate live in the
+  committed table and its header, not here.

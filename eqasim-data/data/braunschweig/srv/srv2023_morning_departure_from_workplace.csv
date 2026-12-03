@@ -1,0 +1,21 @@
+# SrV 2023 departures from the own workplace in the morning: base 3 = 72 respondents (every respondent with a weight, wherever the workplace lies; no later trip to work is needed) whose FIRST reported trip has both clock times, starts at the own workplace and departs 05:00 to 07:30 (both ends included), so the table is regional
+# Kish effective sample size of base 3: n_effective 33.4 of 72 persons; one weight can be a large part of the total, so read single bins with that in mind
+# One row per quarter hour, bin_end_min is exclusive except for the last bin, which includes 07:30; share = corrected-weight share, the shares sum to 1; n_persons sums to the persons of base 3
+# Class of a person's day at the own workplace (evening, late, early, other) and the morning flag, braunschweig.calibration.work_time_classes; weight = SrV GEWICHT_P_ZENSUS corrected for the school degree (srv2023_school_weight_factors.csv), share_plain_* uses the uncorrected weight
+# Source: SrV 2023 Braunschweig + RGB scientific-use files (local only), average weekday; 95 % intervals are Wilson intervals on the Kish effective sample size n_effective, no bootstrap
+# ASSUMPTION 1: the class bounds (early, late, evening, morning) are the constants of braunschweig.calibration.work_time_classes, set for the shift days of issue #709 from typical duty times, not data-derived. ASSUMPTION 2: a person without a stay at the own workplace (business-only day, no valid sequence) is class other. ASSUMPTION 3: the school-degree bias of the corrected weight (srv2023_school_weight_factors.csv) is the same for workers as for all persons of an age band.
+# Censored stays (broken trip sequence; such a stay gives no class, so its person is counted as other unless another stay of the day gives one): 53/6319 (0.8%)
+# Built 2026-12-03 by scripts/extract_srv_work_time_classes.py
+# Inputs: SrV2023_Personen.csv sha256 493126982719bbe4a8dafe3ea00cbfadcb4871b1e3f2f2f3d45a23254b4e01c9, SrV2023_Haushalte.csv sha256 2bdd366abf28bce70ce498fd7835e6d1f1a4c09debfa3bb767101b1fd467ddad, SrV2023_Wege.csv sha256 f5b6e97513fc4f616f6da342b602965c5cb0403c9a48993d59ca8cc5076dfcdd; srv2023_school_weight_factors.csv text sha256 ca6a001534d02eb1a73889cb8a2b941ea690187125bd15df670d524a50cb1f88
+# Code: scripts/extract_srv_work_time_classes.py text sha256 70de47769d07195e7eeaf227dc0f8883b8de4375c0f2eee97ab5cb4b863f10b4, braunschweig/calibration/work_time_classes.py text sha256 c2dd28f84132a63f04b73c43dd960dac27dd56aa07212ee97b02f8d4edb21676, braunschweig/calibration/srv_school_weight.py text sha256 fcd54f51d4654b7e59c9ae5d0dd9738c508d39843dee212d7f87063d7dd8d77b, braunschweig/calibration/srv_participation_universe.py text sha256 bd3130a076f6d9ed18e5e50d0023f857ac5b8a568a9b5e0732b3c078389fbc5a, braunschweig/popsim/kreis_attribute_control.py text sha256 20bd90235889c7e30e1d4f5290fbfe3aebb3a88a3d9b88dbd587377130a4c71e, braunschweig/synthesis/shift_days/place_fit.py text sha256 614364ff340cfdc64c5373d96506e16a76db24c269a790597bd867d61c222df8
+bin_start_min,bin_end_min,n_persons,share
+300,315,1,0.04156550197
+315,330,2,0.01714421284
+330,345,5,0.04925367498
+345,360,9,0.2432430284
+360,375,21,0.2587462541
+375,390,8,0.04666320336
+390,405,8,0.04636884337
+405,420,4,0.1003627175
+420,435,5,0.08361053725
+435,450,9,0.1130420262

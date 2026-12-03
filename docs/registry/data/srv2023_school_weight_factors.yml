@@ -1,0 +1,65 @@
+dataset: srv2023_school_weight_factors
+title: SrV 2023 person-weight factors for the school degree, per Kreis, age band 20 to 69, sex and
+  school class (raking to the Zensus 2022 share with a university entrance qualification)
+provider: derived in-repo from SrV 2023 Braunschweig + RGB scientific-use microdata and Zensus 2022
+  table 2000S-2038
+vintage: 2023 survey year; census 2022-05-15
+geography: home Kreis (the 7 SrV-surveyed ZGB Kreise; Wolfsburg 03103 has no SrV persons and no
+  row) x age band 20_29 ... 60_69 x sex (m, f, d) x school class (with, without)
+crs: null
+roles:
+- reference_table
+used_by: []
+acquisition:
+  method: committed
+  source: |
+    Regenerate with: python scripts/build_srv_school_weight.py --raw <srv2023_raw dir> --census
+    <2000S-2038_ALTGR2_GEOLK4.json> --out-dir <dir>. Reads
+    SrV2023_Personen.csv and SrV2023_Haushalte.csv (local-only raw microdata) and the census JSON
+    of zensus2022_school_degree_by_kreis_age; SrV2023_Wege.csv only for the header line that states how
+    the employed share, the share with a work-purpose trip and the work-trip share among the employed of
+    the district work-control universe move from the plain to the corrected weight. The CSV header names
+    the sha256 of the three SrV files and the text sha256 of the builder script and of its module.
+  script: scripts/build_srv_school_weight.py
+storage:
+  expected_path: eqasim-data/data/braunschweig/srv/srv2023_school_weight_factors.csv
+  committed: true
+  local_only: false
+verification:
+  verifier_entry: null
+  notes: |
+    Committed with the checkout (git add -f past the eqasim-data/* rule, under the SrV aggregate
+    entry of the .gitignore comment). Raking, factor lookup, census parser and reader are tested on
+    synthetic input in tests/test_srv_school_weight.py; tests/test_shift_days_table_regeneration.py
+    rebuilds the committed tables of the shift days from the local raw data where it is present.
+requirements:
+  synthesis: not_needed
+  matsim: not_needed
+  production: optional
+licensing:
+  license: aggregate values (data-protection reviewed); raw SciUse file restricted
+  restricted: false
+  redistribution: allowed
+limitations: |
+  Method (braunschweig/calibration/srv_school_weight.py): inside each home Kreis and age band,
+  iterative proportional fitting of GEWICHT_P_ZENSUS over the persons with V_SCHULAB 3 (with) or 1
+  and 2 (without) keeps the weighted totals by sex and sets the weighted share of "with" to the
+  census share on the completed-degree base. Both margins are checked after the fit; a cell that
+  cannot meet them, or that has persons of one school class only, stops the build. Persons with
+  V_SCHULAB 4, -9 or -10 and persons outside ages 20 to 69 keep factor 1 and have no row. The sex
+  group "d" (V_GESCHLECHT 3 and 4) keeps its own weighted total, so where it holds one school class
+  only its factor is 1.
+
+  ASSUMPTION 1: SrV category 3 of V_SCHULAB, the MiD class bildung1 == 4 and the census class of the
+  Fachhochschul- or Hochschulreife mean the same degree.
+  ASSUMPTION 2: the school-degree bias among the workers of an age band equals that of the whole band
+  (the factors are fitted on all persons of a band and applied to its workers too).
+
+  Build of 2026-12-03 (header of the committed file): factors range from 0.4891 to 3.1399 over 149
+  rows in 35 Kreis x band cells; per band the corrected share meets the census share. The per-Kreis
+  share over 20 to 69 does not equal the census share pooled over the bands exactly, because the
+  weighted age mix of the SrV persons with a completed degree differs from that of the census.
+notes: |
+  The one corrected SrV person weight of the shift-days feature (issue #709): every SrV script of that
+  feature reads persons through srv_school_weight.read_srv_persons with this table. The existing
+  SrV-based targets are not switched to it (out of scope of that feature).

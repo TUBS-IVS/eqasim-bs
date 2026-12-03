@@ -41,7 +41,7 @@ _BYTES_PER_MEBIBYTE = 1024.0 * 1024.0
 UNUSED_MID_WEGE_COLUMNS = (
     "W_HOCH", "W_GEW_PKM", "W_HOCH_PKM", "MODE_HH", "BASISAUF", "PROXY_01", "PAPVERS", "INT_TYP",
     "M_ETAP", "W_ET_IN", "ST_MONAT", "ST_JAHR", "ST_WOCHE", "saison", "quartal", "P_STWETTER",
-    "W_SO2", "sz_gr1", "sz_gr2", "az_gr1", "az_gr2", "W_FOLGETAG", "wegmin_gr", "wegmin_imp1_gr",
+    "W_SO2", "sz_gr1", "sz_gr2", "az_gr1", "az_gr2", "wegmin_gr", "wegmin_imp1_gr",
     "wegmin_imp2", "wegmin_imp2_gr", "hwzweck2", "zweck_mop", "W_ZWDE", "W_ZWDP", "W_ZWDF",
     "wegkm_gr", "wegkm_imp_gr", "tempo", "tempo_imp", "W_VM_A", "W_VM_B", "W_VM_C", "W_VM_F",
     "W_VM_D", "W_VM_E", "W_VM_G", "W_VM_H", "W_VM_I", "W_VM_J", "W_VM_K", "W_VM_L", "W_VM_M",

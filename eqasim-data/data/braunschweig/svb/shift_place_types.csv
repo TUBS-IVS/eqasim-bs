@@ -1,0 +1,49 @@
+# Place type of every building use class (bosserhof_class, cleaned as by braunschweig.data.building_potentials.normalise_bosserhof_class) of the workplace potentials, shift-days feature (issue TUBS-IVS/eqasim-bs#709)
+# production, logistics and care are the SHIFT PLACES and share one weight per work-time class (shift_place_weights.csv); other is an ordinary place. The owner may edit this table; a type outside these four raises and names the use class
+# production = industrial operations and production, highly productive industries; logistics = yards and depots, transport, wholesale; care = hospitals, nursing homes
+# Retail and hospitality use classes (retail small scale, shopping centers, hypermarkets, discount stores, department stores, restaurants, hotels, ...) are other on purpose: the owner decided on 2 December 2026 not to give them a place type of their own. No table of researched sites corrects a type
+# Every use class of the delivered potentials file and of the candidate release 2025b (the two files carry the same 43 classes) has a row; basis and sources: docs/registry/data/shift_place_types.yml
+bosserhof_class,place_type
+industrial operations production,production
+highly productive industries machine material or space intensive,production
+yards depots storage areas construction yards,logistics
+transport,logistics
+wholesale,logistics
+hospitals,care
+nursing homes,care
+arenas large events,other
+business oriented services,other
+car dealerships,other
+craft businesses,other
+craft courtyards,other
+crafts and trades,other
+customer oriented services,other
+customer service,other
+department stores,other
+discount stores,other
+diy stores,other
+entertainment culture,other
+facilities for culture leisure and sports,other
+factory outlet centers,other
+fitness wellness,other
+furniture stores,other
+hotels,other
+hypermarkets superstores,other
+kindergartens,other
+large cinemas,other
+large discos fun leisure pools,other
+normal office,other
+open plan office,other
+others,other
+public facilities,other
+research institutes,other
+restaurants gastronomy,other
+retail,other
+retail small scale,other
+schools,other
+self service department stores,other
+services,other
+shopping centers,other
+theme parks,other
+universities,other
+vehicle electrical repair,other
