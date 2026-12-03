@@ -11,7 +11,7 @@ A=active, s=supported, i=inactive (wired, off), -=not used.
 
 - Production population method (resolved config): `popsim_mid`
 - `mode_choice` in the resolved production config: `False` -- no calibrated modal split exists; run mode shares are not behaviourally validated, and mode-share convergence is stability, not validation.
-- Features: 120 | stages: 140 | datasets: 118 | ADRs: 209 | run manifests: 131
+- Features: 120 | stages: 140 | datasets: 127 | ADRs: 211 | run manifests: 131
 
 ## Population synthesis
 
