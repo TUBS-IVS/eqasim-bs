@@ -805,7 +805,8 @@ def derive_work_time_class_seed(persons, wege, *, exclude_rbw_legs, drop_leading
     reason :func:`compute_has_direct_purpose_leg` gives). ``followed_by_dropped_leg`` is set on
     the RAW legs before that filter (:func:`work_time_classes.mark_dropped_followers`), so a stay
     whose closing leg the trip build dropped is censored, not read as an open evening day. A real
-    donor without a stay at the own workplace is ``other`` (the classifier's documented rule, not
+    donor without a classified stay at the own workplace (no trip there, or only censored or
+    unreadable stays) is ``other`` (the classifier's documented rule, not
     an imputation). The class is mapped onto every person through the plan source by
     :func:`map_category_from_plan_source`; an unresolved plan source raises.
 
@@ -851,16 +852,17 @@ def derive_work_time_class_seed(persons, wege, *, exclude_rbw_legs, drop_leading
     classes = work_time_classes.classify_persons(stays, [household_id, person_id])
     by_person = classes.set_index([household_id, person_id])["work_time_class"]
     real_category = pd.Series(by_person.reindex(real_keys).to_numpy(), index=real_keys)
-    n_without_stay = int(real_category.isna().sum())
+    n_without_classified_stay = int(real_category.isna().sum())
     real_category = real_category.fillna("other")
     unknown = sorted(set(real_category) - set(WORK_TIME_CLASS_CATEGORIES))
     if unknown:
         raise ValueError(
             f"derive_work_time_class_seed: classifier labels {unknown} are not control categories "
             f"{WORK_TIME_CLASS_CATEGORIES}; the two vocabularies have drifted apart.")
-    logger.info("[popsim.mid] work_time_class seed: %d/%d real donors (%.1f%%) have no stay at the "
-                "own workplace and are 'other' (the classifier's rule, no imputation).",
-                n_without_stay, len(real_category), 100.0 * n_without_stay / max(len(real_category), 1))
+    logger.info("[popsim.mid] work_time_class seed: %d/%d real donors (%.1f%%) have no classified stay "
+                "at the own workplace (no trip there, or only censored or unreadable stays) and are "
+                "'other' (the classifier's rule, no imputation).", n_without_classified_stay,
+                len(real_category), 100.0 * n_without_classified_stay / max(len(real_category), 1))
 
     out = persons.copy()
     out["work_time_class"] = map_category_from_plan_source(

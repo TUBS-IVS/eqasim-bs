@@ -169,6 +169,9 @@ notes: >-
   seed. The two seed columns (work_by_employment, education_flag) are derived on both MiD seed
   paths only when a universe entry is active; every Kreis attribute control is empty for a non-MiD
   source, so the ENTD path is untouched.
+  WORK-TIME CLASS (#709, ADR-0219, feature shift_days): braunschweig.population.popsim.work_time_class_kreis_control
+  (default "on") adds the seed column work_time_class (mid.participation.derive_work_time_class_seed, on the legs the
+  trip build keeps) and its four hard Kreis controls over the persons 14+.
 
 
   PURPOSE CORRECTNESS (issues #373 / #372, ADR-0111 / ADR-0112, feature records

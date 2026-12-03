@@ -56,7 +56,7 @@ evidence:
     instrumented: true
     log_marker: '[popsim.mid] work_time_class seed: stays at the own workplace without a class'
     note: |
-      No imputation: a real donor without a stay at the own workplace is 'other' by the classifier's rule (counted and logged as a rate). Stays that give no class (censored, unreadable time) are logged as a rate; above mid.participation.WORK_TIME_CLASS_WARN_UNCLASSIFIED_STAY_SHARE it warns, above WORK_TIME_CLASS_MAX_UNCLASSIFIED_STAY_SHARE it raises. A lost own-workplace marker raises (trips.require_own_workplace_marker), never read as False.
+      No imputation: a real donor without a classified stay at the own workplace (no trip there, or only censored or unreadable stays) is 'other' by the classifier's rule (counted and logged as a rate). Stays that give no class (censored, unreadable time) are logged as a rate; above mid.participation.WORK_TIME_CLASS_WARN_UNCLASSIFIED_STAY_SHARE it warns, above WORK_TIME_CLASS_MAX_UNCLASSIFIED_STAY_SHARE it raises. A lost own-workplace marker raises (trips.require_own_workplace_marker), never read as False.
   reference:
     kind: committed
     path: eqasim-data/data/braunschweig/srv/srv2023_work_time_class_by_home_kreis.csv

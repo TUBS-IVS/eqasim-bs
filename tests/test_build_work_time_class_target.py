@@ -106,11 +106,22 @@ def _wolfsburg_inputs():
 
 
 def _census():
+    # Wolfsburg has its own school mix and differing age bands: pooled share (400 + 4 x 250) / 5000 = 0.28.
     rows = []
     for code in _KREISE:
         for band in ("20_29", "30_39", "40_49", "50_59", "60_69"):
-            rows.append({"kreis": code, "age_band": band, "n_with": 500.0, "n_completed": 1000.0})
+            n_with = (400.0 if band == "20_29" else 250.0) if code == "03103" else 500.0
+            rows.append({"kreis": code, "age_band": band, "n_with": n_with, "n_completed": 1000.0})
     return pd.DataFrame(rows)
+
+
+def test_the_destination_row_chains_wolfsburgs_census_mix(targets):
+    # Hand-computed: weights with 0.28 x 0.54 = 0.1512, without 0.72 x 0.50 = 0.36; early
+    # (0.1512 x 0.0196 + 0.36 x 0.1847) / 0.5112 = 0.135868, late 0.095790; work share 0.32.
+    row = targets["destination"].set_index("ars5").loc["03103"]
+    assert row["early"] == pytest.approx(0.0435, abs=1e-9)
+    assert row["late"] == pytest.approx(0.0307, abs=1e-9)
+    assert row["source"] == "srv_wolfsburg_workplace_by_school_class"
 
 
 @pytest.fixture(scope="module")

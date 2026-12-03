@@ -30,7 +30,7 @@ The model's workers start and end their day at the hours of their MiD diaries, a
 1. SrV 2023 patterns hold for the model year.
 2. The school categories of SrV, MiD and the census mean the same; the school-degree bias of SrV among workers equals that of the whole age band.
 3. Wolfsburg residents: shares from the SrV workers with a Wolfsburg workplace (decision 6).
-4. The evening share among the persons with a work trip is the same in every home district (3 to 16 observed persons per district in the committed SrV table carry no district value).
+4. The evening share among the persons with a work trip is the same in every home district (the few observed evening persons per district, column `n_evening` of `srv2023_work_time_class_by_home_kreis.csv`, carry no district value).
 5. Shift days belong to shift places with one common weight per class; all workers of a place are alike.
 6. Tuesday-to-Thursday shares of SrV are the target for the model's weekday diaries (the assumption the trip-count control makes).
 7. SrV levels are the regional authority for behaviour, as for the existing controls.

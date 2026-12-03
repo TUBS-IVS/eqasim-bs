@@ -59,7 +59,9 @@ notes: >-
   and no MiD Wege table to estimate the dwell from; the two popsim_open fixture configs therefore
   set them to their OFF values explicitly. The stage logs the dropped-leg rates, the closure
   shares and the dwell-fallback rates; is_synthetic_closure marks the synthesised rows on the
-  cached frame and deliberately does NOT reach trips.csv (explicit column list there).
+  cached frame and deliberately does NOT reach trips.csv (explicit column list there). The bool column
+  to_own_workplace (trips.OWN_WORKPLACE_COLUMN, ADR-0219) marks a trip to the own workplace (MiD W_ZWECK 1, False
+  on a synthesised return) on the cached frame for the work-time classes; a lost value raises.
 
 
   PURPOSE CORRECTNESS (issues #373 / #372, ADR-0111 / ADR-0112, feature records

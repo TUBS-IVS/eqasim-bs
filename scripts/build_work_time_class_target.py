@@ -234,7 +234,8 @@ def header_lines(table: pd.DataFrame, wolfsburg_rule: str, inputs: dict) -> list
         "school-corrected weight (srv2023_work_time_class_by_home_kreis.csv). early and late: "
         "shrunk towards the region, (n x raw + strength x region) / (n + strength) with n = "
         "n_effective; a district with n = 0 takes the region share. evening: the region share in "
-        "every district (ASSUMPTION: 3 to 16 observed persons per district carry no district value).",
+        "every district (ASSUMPTION: the few evening persons per district, column n_evening of "
+        "srv2023_work_time_class_by_home_kreis.csv, carry no district value).",
         "Strength per class by the method of moments over the seven surveyed districts (region row "
         "and Wolfsburg excluded): s2 = n-weighted variance of the raw shares around the region share, "
         "v = mean of region x (1 - region) / n, tau2 = max(0, s2 - v), strength = region x (1 - "
@@ -269,8 +270,9 @@ def header_lines(table: pd.DataFrame, wolfsburg_rule: str, inputs: dict) -> list
             "%.4f; SrV persons %d, n_effective %.1f%s" % (
                 rule, v["early"], v["late"], v["share_early"], v["share_late"], v["n_persons"],
                 v["n_effective"],
-                " (sum of the two school-class rows; 15 Wolfsburg workers without a completed or "
-                "known degree are in neither)" if rule == "destination" else ""))
+                " (sum of the two school-class rows; the Wolfsburg workers without a completed or "
+                "known degree are in neither, counted in the header of "
+                "srv2023_work_time_class_wolfsburg_inputs.csv)" if rule == "destination" else ""))
     lines.append(f"Built {date.today().isoformat()} by scripts/build_work_time_class_target.py "
                  f"--wolfsburg-rule {wolfsburg_rule} (text sha256 {_sha256(Path(__file__))})")
     lines.append("Inputs (LF-normalised sha256): " + ", ".join(
