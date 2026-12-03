@@ -1556,10 +1556,10 @@ _GT_WORK_ARRIVAL_S = 8 * 3600.0
 _GT_NETWORK_TIME_S = 1200.0
 
 
-def _gt_lookup(tmp_path, start_rule="all_entry_end"):
+def _gt_lookup(tmp_path, start_rule="all_entry_end", network=_GT_NETWORK):
     from braunschweig.data.cordon import network_times  # noqa: PLC0415
     path = tmp_path / "network.xml"
-    path.write_text(_GT_NETWORK, encoding="utf-8")
+    path.write_text(network, encoding="utf-8")
     node_xy, links = network_times.read_car_link_times(str(path))
     rules = ({"gate_0000": network_times.ENTRY_END, "gate_0001": network_times.ENTRY_END}
              if start_rule == "all_entry_end" else start_rule)
@@ -1599,6 +1599,26 @@ def test_a_missing_inside_time_keeps_the_rule_of_thumb():
     # NaN: bit for bit the value without the argument; a time: only the inside part is replaced, the outside stays
     assert with_nan[0] == home_departure_s(*args)[0]
     assert with_nan[1] == 21600.0 - 600.0
+
+
+def test_the_outside_time_replaces_the_rule_of_thumb():
+    from braunschweig.synthesis.incommuters import home_departure_s  # noqa: PLC0415
+    factor = 2.0
+    # 4 km from the real home to the gate: with both network times given only they count, scaled by one factor
+    departure = home_departure_s(np.array([21600.0]), np.array([30.0]), np.array([4.0]), 30.0, 1.3,
+                                 inside_time_s=np.array([factor * 1200.0]), outside_time_s=np.array([factor * 300.0]))
+    assert departure.tolist() == [21600.0 - factor * (1200.0 + 300.0)]
+
+
+def test_a_missing_outside_time_keeps_the_rule_for_that_part_only():
+    from braunschweig.synthesis.incommuters import home_departure_s  # noqa: PLC0415
+    departure = home_departure_s(np.array([21600.0]), np.array([30.0]), np.array([4.0]), 30.0, 1.3,
+                                 inside_time_s=np.array([600.0]), outside_time_s=np.array([np.nan]))
+    assert departure.tolist() == [21600.0 - (600.0 + 4.0 * 1.3 / 30.0 * 3600.0)]
+    # neither part with a time: bit for bit the call without any network time
+    args = (np.array([21600.0]), np.array([30.0]), np.array([4.0]), 30.0, 1.3)
+    assert (home_departure_s(*args, inside_time_s=np.array([np.nan]), outside_time_s=np.array([np.nan]))
+            == home_departure_s(*args)).all()
 
 
 def _frames_digest(frames):
@@ -1760,6 +1780,41 @@ def test_the_kept_row_names_entry_link_rule_and_both_districts(tmp_path):
     assert (row["final_entry_mode"], row["time_s"], row["reason"]) == ("car", 1200.0, "ok")
 
 
+# The real home of the in-ring Gemeinde (_gemeinden_for_origin_test, centre 607000/5842000) drives over hg (80 s) and
+# the entry link in_a (50 s) to ga, the start of gate_0000: 130 s outside, 1200 s inside.
+_GT_HOME_NETWORK = _GT_NETWORK.replace(
+    '<node id="g0a"', '<node id="h" x="607000" y="5842000"/>\n <node id="g0a"').replace(
+    '<link id="in_a"',
+    '<link id="hg" from="h" to="g0a" length="2000" freespeed="25" capacity="1000" permlanes="1" modes="car"/>\n'
+    ' <link id="in_a"')
+_GT_OUTSIDE_TIME_S = 130.0
+
+
+def _gt_real_origin_frames(tmp_path, network, **kwargs):
+    return _gt_frames({">=10": {"car": 1.0}}, gate_time_lookup=_gt_lookup(tmp_path, network=network), real_origin=True,
+                      gemeinden=_gemeinden_for_origin_test(), zgb_polygon=_zgb_polygon_for_test(),
+                      source_buffer_m=5000.0, **kwargs)
+
+
+def test_a_real_origin_driver_departs_by_the_network_time_of_both_parts(tmp_path):
+    factor = 2.0
+    frames = _gt_real_origin_frames(tmp_path, _GT_HOME_NETWORK, gate_time_factor=factor)
+    kept = frames["gate_times"]
+    assert (frames["validation"]["entry_kind"] == "real_origin").all() and (kept["entry_kind"] == "real_origin").all()
+    assert (kept["home_x"] == 607000.0).all() and (kept["home_y"] == 5842000.0).all()
+    assert set(kept["home_snap_link_id"]) == {"hg"} and set(kept["outside_reason"]) == {"ok"}
+    assert (kept["outside_time_s"] == _GT_OUTSIDE_TIME_S).all() and (kept["time_s"] == _GT_NETWORK_TIME_S).all()
+    assert (_first_trips(frames)["departure_time"]
+            == _GT_WORK_ARRIVAL_S - factor * (_GT_NETWORK_TIME_S + _GT_OUTSIDE_TIME_S)).all()
+    assert frames["gate_time"]["outside"]["n_network"] == frames["gate_time"]["outside"]["n_driving"] == len(kept)
+
+
+def test_too_many_real_origin_drivers_without_an_outside_time_raise_with_both_counts(tmp_path):
+    # Without hg the real home lies more than 2 km from every car link: the inside part is fine, the outside is not.
+    with pytest.raises(RuntimeError, match=r"outside time \(real home -> gate\): network 0 of (\d+) .*rule of thumb \1 "):
+        _gt_real_origin_frames(tmp_path, _GT_NETWORK)
+
+
 @pytest.mark.parametrize("model,requested", [("network_free_flow", True), ("straight_line_speed", False)])
 def test_the_stage_requests_the_network_with_the_connection_check_off(model, requested):
     from braunschweig.synthesis import incommuter_pt_connections, incommuters  # noqa: PLC0415
@@ -1777,7 +1832,8 @@ def test_the_stage_requests_the_network_with_the_connection_check_off(model, req
     incommuters.configure(_Context())
     assert ("matsim.scenario.supply.processed" in stages) is requested
     assert ("data.spatial.municipalities" in stages) is requested
-    assert "braunschweig.matsim.scenario.facilities" not in stages
+    # Both request these agents (the facilities stage directly, the preparation through the population): a cycle.
+    assert "matsim.scenario.facilities" not in stages and "matsim.simulation.prepare" not in stages
 
 
 # The stage's default path end to end: execute() builds the lookup from the pre-cut network, the municipalities and the
@@ -1846,6 +1902,9 @@ def test_execute_times_the_driving_in_commuters_on_the_network_and_writes_report
     assert (report["n_gates_remapped"], report["remapped_gates"]) == (
         1, [{"gate_id": "gate_0001", "gate_link_id": "gone", "start_link_id": "in_b"}])
     assert report["n_agents_by_start_rule"] == {"entry_end": n}            # the resolved gate: the primary rule
+    assert report["gate_link_selection"] == "on"
+    assert (report["max_snap_distance_m"], report["snap_excluded_highway_parts"]) == (
+        500.0, ["motorway", "trunk", "_link"])                                # read back by the check script
     pairs = pd.read_csv(tmp_path / "out" / "incommuter_gate_times.csv", dtype={"requested_district": str,
                                                                                "realised_district": str})
     assert len(pairs) == n
@@ -1853,6 +1912,17 @@ def test_execute_times_the_driving_in_commuters_on_the_network_and_writes_report
     assert (row["gate_id"], row["entry_link_id"], row["start_rule"], row["entry_kind"], row["requested_district"],
             row["realised_district"], row["snap_link_id"], row["final_entry_mode"], row["time_s"], row["reason"]) == (
         "gate_0000", "in_a", "entry_end", "gate", "03101", "03101", "a1", "car", 1200.0, "ok")
+
+
+def test_without_pinned_gate_links_every_gate_time_starts_on_both_ends(monkeypatch, tmp_path):
+    # The facilities stage pins no gate home to an entry link: no inbound direction is known, no selection runs.
+    import json  # noqa: PLC0415
+    frames = _execute_with_the_network(monkeypatch, tmp_path, cordon_gate_facility_links_enabled=False)
+    n = len(frames["persons"])
+    report = json.loads((tmp_path / "out" / "incommuters_report.json").read_text(encoding="utf-8"))["gate_time"]
+    assert report["gate_link_selection"] == "off" and "n_gates_unresolved" not in report
+    assert report["n_agents_by_start_rule"] == {"both_ends": n}
+    assert set(frames["gate_times"]["entry_link_id"]) == {"in_a"}           # the gate's own link, both of its ends
 
 
 def test_too_many_gates_the_selection_cannot_resolve_raise_with_the_counts(monkeypatch, tmp_path):

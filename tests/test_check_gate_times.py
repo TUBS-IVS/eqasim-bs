@@ -1,8 +1,11 @@
 """Check of the in-commuter gate times against the simulation's network (ADR-0217)."""
 from __future__ import annotations
 
+import json
+
 import numpy as np
 import pandas as pd
+import pytest
 
 from braunschweig.data.cordon import network_times as T
 from scripts import check_gate_times_against_final_network as C
@@ -71,8 +74,17 @@ def test_a_missing_link_on_the_final_network_is_remapped_not_lost(tmp_path):
     network.write_text(FINAL_NETWORK, encoding="utf-8")
     pairs = _pairs(1, time_s=50.0).assign(gate_x=1000.0, gate_y=0.0)
     pairs.to_csv(tmp_path / "pairs.csv", index=False)
-    C.main(["--pairs", str(tmp_path / "pairs.csv"), "--final-network", str(network),
-            "--out-dir", str(tmp_path / "out")])
+    # The snap rule comes from the stage's report, never from a default of the script.
+    report = tmp_path / "incommuters_report.json"
+    report.write_text(json.dumps({"gate_time": {"model": "straight_line_speed"}}), encoding="utf-8")
+    args = ["--pairs", str(tmp_path / "pairs.csv"), "--final-network", str(network), "--report", str(report),
+            "--out-dir", str(tmp_path / "out")]
+    with pytest.raises(ValueError, match="max_snap_distance_m"):
+        C.main(args)
+    report.write_text(json.dumps({"gate_time": {"max_snap_distance_m": 500.0,
+                                                "snap_excluded_highway_parts": list(T.EXCLUDED_SNAP_HIGHWAY_PARTS)}}),
+                      encoding="utf-8")
+    C.main(args)
     table = pd.read_csv(tmp_path / "out" / "gate_time_check.csv")
     assert (table.loc[0, "n_same"], table.loc[0, "n_remapped"], table.loc[0, "n_lost"]) == (0, 1, 0)
     assert table.loc[0, "median_abs_diff_min"] == 1.0
@@ -81,3 +93,4 @@ def test_a_missing_link_on_the_final_network_is_remapped_not_lost(tmp_path):
     assert (details.loc[0, "snap_link_id"], details.loc[0, "final_snap_link_id"]) == ("bc", "dc")
     summary = (tmp_path / "out" / "gate_time_check_summary.md").read_text(encoding="utf-8")
     assert str(tmp_path) not in summary                        # no absolute local path in what the script writes
+    assert "outside part (real home -> gate) is not checked" in summary

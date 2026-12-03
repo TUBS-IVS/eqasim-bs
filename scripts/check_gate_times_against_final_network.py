@@ -20,7 +20,10 @@ the simulation is not bound to the sampled gate, so the summary shows the two ki
 Usage::
 
     python scripts/check_gate_times_against_final_network.py --pairs <incommuter_gate_times.csv>
-        --final-network <prepared network.xml.gz> --out-dir <dir> [--max-snap-distance-m 500]
+        --report <incommuters_report.json> --final-network <prepared network.xml.gz> --out-dir <dir>
+
+The snap rule (``max_snap_distance_m``, ``snap_excluded_highway_parts``) is read from the stage's report, so the check
+snaps exactly as the stage did and no second copy of those values exists.
 
 Writes ``gate_time_check.csv`` (one row per gate and realised district), ``gate_time_check_pairs.csv`` (one row per
 pair with its outcome) and ``gate_time_check_summary.md`` to ``--out-dir``.
@@ -44,25 +47,38 @@ logger = logging.getLogger(__name__)
 
 #: Tolerance of the check (ADR-0217): parameters set before any comparison, not literature values.
 MAX_SHARE_LOST, MIN_SHARE_WITHIN, WITHIN_MINUTES = 0.01, 0.95, 2.0
-DEFAULT_MAX_SNAP_DISTANCE_M = 500.0
 
 SAME, REMAPPED, LOST, GAINED, NEITHER = "same", "remapped", "lost", "gained", "neither"
 TABLE_COLUMNS = ["gate_id", "realised_district", "n_driving_with_time", "n_same", "n_remapped", "n_lost", "n_gained",
                  "median_abs_diff_min", "p95_abs_diff_min", "share_lost", "share_within", "passed"]
 
 
-def search_final_network(pairs: pd.DataFrame, network_path: str,
-                         max_snap_distance_m: float = DEFAULT_MAX_SNAP_DISTANCE_M) -> pd.DataFrame:
-    """The same pairs searched on ``network_path``: ``final_time_s``, ``final_reason``, ``final_entry_link_id``,
-    ``final_snap_link_id`` per pair (index of ``pairs``). A gate whose entry link is missing there starts on the car
-    link nearest to its point (``gate_x``/``gate_y`` columns) under the same start rule."""
+def read_snap_rule(report_path: str) -> dict:
+    """``max_snap_distance_m`` and ``snap_excluded_highway_parts`` of the stage's ``incommuters_report.json``."""
+    import json  # noqa: PLC0415
+
+    with open(report_path, encoding="utf-8") as handle:
+        gate_time = json.load(handle).get("gate_time", {})
+    missing = [key for key in ("max_snap_distance_m", "snap_excluded_highway_parts") if key not in gate_time]
+    if missing:
+        raise ValueError(f"[check_gate_times] {os.path.basename(report_path)} has no {missing} under gate_time: it was "
+                         "not written by the network gate time model")
+    return {key: gate_time[key] for key in ("max_snap_distance_m", "snap_excluded_highway_parts")}
+
+
+def search_final_network(pairs: pd.DataFrame, network_path: str, *, max_snap_distance_m: float,
+                         snap_excluded_highway_parts) -> pd.DataFrame:
+    """The same pairs searched on ``network_path`` with the stage's snap rule: ``final_time_s``, ``final_reason``,
+    ``final_entry_link_id``, ``final_snap_link_id`` per pair (index of ``pairs``). A gate whose entry link the cut
+    removed starts on the car link nearest to its point (``gate_x``/``gate_y`` columns) under ``BOTH_ENDS`` (the
+    nearest link may be the outbound twin) and is counted as ``remapped``."""
     node_xy, links = T.read_car_link_times(network_path)
     per_gate = pairs.drop_duplicates("gate_id").set_index("gate_id")
     gate_points = ({g: (float(r.gate_x), float(r.gate_y)) for g, r in per_gate.iterrows()}
                    if {"gate_x", "gate_y"} <= set(pairs.columns) else None)
     lookup = T.GateTimeLookup(node_xy, links, per_gate["entry_link_id"].astype(str).to_dict(),
                               max_snap_distance_m=max_snap_distance_m, start_rule=per_gate["start_rule"].to_dict(),
-                              gate_points=gate_points)
+                              gate_points=gate_points, snap_excluded_highway_parts=snap_excluded_highway_parts)
     details = lookup.evaluate(pairs["gate_id"].to_numpy(dtype=object), pairs["work_x"].to_numpy(dtype=float),
                               pairs["work_y"].to_numpy(dtype=float))
     return pd.DataFrame({"final_time_s": details["time_s"].to_numpy(), "final_reason": details["reason"].to_numpy(),
@@ -148,7 +164,7 @@ def summary_markdown(verdict: dict, table: pd.DataFrame, *, pairs_file: str = ""
             lines.append(f"Gates failing locally: {', '.join(map(str, verdict['failing_gates']))}.")
     lines += ["", "## By entry kind", "",
               "For `real_origin` the simulation is not bound to the sampled gate: agreement of the two searches says "
-              "nothing about that agent's whole way.", "", "| entry_kind | n | lost share | share within | passed |",
+              "nothing about that agent's whole way. The outside part (real home -> gate) is not checked.", "", "| entry_kind | n | lost share | share within | passed |",
               "|---|---|---|---|---|"]
     for kind, rates in verdict["by_entry_kind"].items():
         lines.append(f"| {kind} | {rates['n_driving_with_time']} | {rates['share_lost']:.4f} | "
@@ -162,14 +178,14 @@ def main(argv=None) -> dict:
     parser.add_argument("--pairs", required=True, help="incommuter_gate_times.csv of the in-commuter stage")
     parser.add_argument("--final-network", required=True, help="network file the preparation stage wrote")
     parser.add_argument("--out-dir", required=True)
-    parser.add_argument("--max-snap-distance-m", type=float, default=DEFAULT_MAX_SNAP_DISTANCE_M)
+    parser.add_argument("--report", required=True, help="incommuters_report.json of the same stage run (snap rule)")
     args = parser.parse_args(argv)
-    for path in (args.pairs, args.final_network):
+    for path in (args.pairs, args.final_network, args.report):
         if not os.path.isfile(path):
             raise FileNotFoundError(f"[check_gate_times] input file not found: {os.path.basename(path)}")
     pairs = pd.read_csv(args.pairs, dtype={"gate_id": str, "entry_link_id": str, "snap_link_id": str,
                                            "requested_district": str, "realised_district": str})
-    final = search_final_network(pairs, args.final_network, args.max_snap_distance_m)
+    final = search_final_network(pairs, args.final_network, **read_snap_rule(args.report))
     pairs = pd.concat([pairs, final], axis=1)
     table, verdict = compare_gate_times(pairs, final["final_time_s"].to_numpy(), final["final_reason"].to_numpy())
     os.makedirs(args.out_dir, exist_ok=True)

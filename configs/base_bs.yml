@@ -1070,11 +1070,12 @@ config:
   # MiD donor from: the window around the agent's own commute length grows until it is reached.
   # ASSUMPTION, not calibrated (ADR-0191).
   braunschweig.incommuters.donor_min_effective_pool: 1000.0
-  # In-region travel time of the car in-commuters for their home departure (ADR-0217): network_free_flow = free-flow
-  # shortest path on the pre-cut car network from the gate's entry link to the workplace's link; straight_line_speed
-  # = the former rule of thumb (identical frames). The factor scales the network time (ASSUMPTION 1.0, free flow);
-  # a workplace farther than the snap distance (m) from a car link keeps the rule of thumb, counted; a share of
-  # driving in-commuters on the rule of thumb above the limit fails the stage. Parameters, not calibrated.
+  # Travel time of the car in-commuters for their home departure (ADR-0217): network_free_flow = free-flow shortest
+  # paths on the pre-cut car network, gate -> workplace and, for a real home in the ring, home -> gate;
+  # straight_line_speed = the former rule of thumb (identical frames). ONE factor scales the whole network time,
+  # inside and outside part (both free flow on the same network; ASSUMPTION 1.0); a workplace or home farther than
+  # the snap distance (m) from an allowed car link keeps the rule of thumb for that part, counted; a share of driving
+  # in-commuters on the rule of thumb above the limit (per part) fails the stage. Parameters, not calibrated.
   braunschweig.incommuters.gate_time_model: network_free_flow
   braunschweig.incommuters.gate_time_factor: 1.0
   braunschweig.incommuters.gate_time_max_snap_distance_m: 500.0

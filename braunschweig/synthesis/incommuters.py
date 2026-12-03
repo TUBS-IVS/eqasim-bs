@@ -156,19 +156,22 @@ FALLBACK_RAISE_MIN_AGENTS = 100
 DONOR_EXCLUDED_WARN_SHARE = 0.5
 
 
-#: How the in-region part of a car in-commuter's travel time is estimated (ADR-0217). ``network_free_flow`` (default):
-#: the free-flow shortest-path time on the pre-cut car network from the gate's entry link to the workplace's link
-#: (``braunschweig.data.cordon.network_times``); ``straight_line_speed``: the former rule of thumb (straight line times
-#: the detour factor at ``cordon_gate_speed_kmh``), which reproduces the frames before ADR-0217 exactly.
+#: How the travel time of a driving in-commuter is estimated (ADR-0217). ``network_free_flow`` (default): free-flow
+#: shortest-path times on the pre-cut car network (``braunschweig.data.cordon.network_times``), from the gate's start to
+#: the workplace's link (inside part) and, for a real home in the ring, from the home's link to the gate's start
+#: (outside part); ``straight_line_speed``: the former rule of thumb (straight line times the detour factor at
+#: ``cordon_gate_speed_kmh``), which reproduces the frames before ADR-0217 exactly.
 KEY_GATE_TIME_MODEL = "braunschweig.incommuters.gate_time_model"
 GATE_TIME_MODEL_NETWORK = "network_free_flow"
 GATE_TIME_MODEL_STRAIGHT_LINE = "straight_line_speed"
 DEFAULT_GATE_TIME_MODEL = GATE_TIME_MODEL_NETWORK
-#: Multiplier on the free-flow network time (> 0). ASSUMPTION 1.0: free flow, no congestion; to be measured on the
-#: travel-time part of the departure curves (ADR-0217). Covers the car trip inside the region only.
+#: Multiplier on the whole free-flow network time, inside and outside part alike (> 0): both are free-flow times on
+#: the same network. ASSUMPTION 1.0: free flow, no congestion; to be measured on the travel-time part of the
+#: departure curves (ADR-0217).
 KEY_GATE_TIME_FACTOR = "braunschweig.incommuters.gate_time_factor"
 DEFAULT_GATE_TIME_FACTOR = 1.0
-#: Largest distance (m) between a workplace and the car link it snaps to; farther -> rule of thumb, counted.
+#: Largest distance (m) between a workplace or real home and the car link it snaps to; farther -> rule of thumb,
+#: counted.
 KEY_GATE_TIME_MAX_SNAP_DISTANCE_M = "braunschweig.incommuters.gate_time_max_snap_distance_m"
 DEFAULT_GATE_TIME_MAX_SNAP_DISTANCE_M = 500.0
 #: Largest share of driving in-commuters without a network time (on the rule of thumb) before the stage raises.
@@ -178,6 +181,9 @@ DEFAULT_GATE_TIME_MAX_FALLBACK_SHARE = 0.05
 #: own link) before the stage raises: a high share means the selection is broken, not the gates (ADR-0217).
 KEY_GATE_TIME_MAX_UNRESOLVED_GATE_SHARE = "braunschweig.incommuters.gate_time_max_unresolved_gate_share"
 DEFAULT_GATE_TIME_MAX_UNRESOLVED_GATE_SHARE = 0.5
+#: The facilities stage's switch for pinning the gate homes to the selected entry link (ADR-0167), read with the same
+#: default as there (``braunschweig.matsim.scenario.facilities.configure``).
+KEY_GATE_FACILITY_LINKS_ENABLED = "cordon_gate_facility_links_enabled"
 
 #: The stage's report file in ``context.path()`` (counts of the gate time fallback, CLAUDE.md fallback transparency).
 REPORT_FILE = "incommuters_report.json"
@@ -186,7 +192,7 @@ REPORT_FILE = "incommuters_report.json"
 GATE_TIMES_FILE = "incommuter_gate_times.csv"
 GATE_TIMES_COLUMNS = ["person_id", "gate_id", "entry_link_id", "start_rule", "entry_kind", "requested_district",
                       "realised_district", "work_x", "work_y", "snap_link_id", "final_entry_mode", "time_s", "reason",
-                      "gate_x", "gate_y"]
+                      "gate_x", "gate_y", "home_x", "home_y", "home_snap_link_id", "outside_time_s", "outside_reason"]
 
 
 def validate_gate_time_model(value) -> str:
@@ -203,10 +209,15 @@ def validate_gate_time_factor(value) -> float:
     return factor
 
 
-def check_gate_time_fallback(final_modes, reasons, max_fallback_share) -> dict:
-    """Count the driving in-commuters (final entry mode ``car``) with and without a network time, log the rate and
-    raise above ``max_fallback_share`` (ADR-0217). No driving agent: no rate, no error. Returns the counts."""
+def check_gate_time_fallback(final_modes, reasons, max_fallback_share, *, among=None,
+                             part="gate time") -> dict:
+    """Count the driving in-commuters (final entry mode ``car``; only those in the boolean mask ``among`` when given)
+    with and without a network time, log the rate and raise above ``max_fallback_share`` (ADR-0217). ``part`` names
+    the part in the log ("gate time" for gate -> workplace, "outside time" for real home -> gate). No driving agent:
+    no rate, no error. Returns the counts."""
     driving = np.asarray(final_modes) == "car"
+    if among is not None:
+        driving &= np.asarray(among, dtype=bool)
     reasons = np.asarray(reasons, dtype=object)[driving]
     n = int(driving.sum())
     n_network = int((reasons == _network_times.OK).sum())
@@ -217,9 +228,9 @@ def check_gate_time_fallback(final_modes, reasons, max_fallback_share) -> dict:
                   n_unreachable=n_unreachable, fallback_share=(n_fallback / n if n else None),
                   max_fallback_share=float(max_fallback_share))
     if not n:
-        logger.info("[incommuters] gate time: no driving in-commuter, no rate")
+        logger.info("[incommuters] %s: no driving in-commuter, no rate", part)
         return counts
-    message = (f"[incommuters] gate time: network {n_network} of {n} ({100.0 * n_network / n:.1f} %), rule of thumb "
+    message = (f"[incommuters] {part}: network {n_network} of {n} ({100.0 * n_network / n:.1f} %), rule of thumb "
                f"{n_fallback} ({100.0 * n_fallback / n:.1f} %): {n_too_far} too far from a car link, "
                f"{n_unreachable} not reachable")
     if n_fallback / n > float(max_fallback_share):
@@ -649,8 +660,12 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
     first timing, the donor re-draws, and the switch from pt to car of the timetable check; an agent whose final
     entry mode is pt keeps the rule of thumb (a promotion to pt recomputes its departure under it). Where the lookup
     has no time (``snap_too_far``, ``unreachable``) the rule of thumb stands; the rate among the driving agents is
-    logged and above ``gate_time_max_fallback_share`` raises (:func:`check_gate_time_fallback`). The frames then
-    carry the per-agent pairs under ``gate_times`` (``GATE_TIMES_COLUMNS``) and the counts under ``gate_time``.
+    logged and above ``gate_time_max_fallback_share`` raises (:func:`check_gate_time_fallback`). With ``real_origin``
+    the lookup is also asked once, after the real-origin override, for the free-flow time from each real in-ring home
+    to its gate (``evaluate_outside``); the same driving agents and branches then use ``gate_time_factor`` x that time
+    for the home -> gate part (``outside_time_s``; one factor for both parts), with its own fallback count under the
+    same limit. The frames then carry the per-agent pairs under ``gate_times`` (``GATE_TIMES_COLUMNS``) and the counts
+    under ``gate_time`` (the outside part under ``gate_time["outside"]``).
     """
     if gate_time_lookup is not None:
         gate_time_factor = validate_gate_time_factor(gate_time_factor)
@@ -936,6 +951,21 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
     # at the gate speed. The inside gate->work leg (dist_km) is simulated by MATSim.
     home_to_gate_km = straight_line_distance_km(home_x, home_y, gate_x, gate_y)
 
+    # 3e) Free-flow network time real home -> gate (ADR-0217, outside part), only for real in-ring origins and only
+    # with the lookup; no rng draw. NaN for a gate entry (home == gate) or without a time (the rule of thumb stands).
+    outside_details = None
+    outside_net_s = None
+    if gate_time_lookup is not None and is_in_ring is not None:
+        outside_details = pd.DataFrame({"time_s": np.full(n, np.nan), "reason": np.full(n, None, dtype=object),
+                                        "snap_link_id": np.full(n, None, dtype=object)})
+        in_ring_positions = np.flatnonzero(is_in_ring)
+        if len(in_ring_positions):
+            found = gate_time_lookup.evaluate_outside(np.asarray(gate_ids, dtype=object)[in_ring_positions],
+                                                      home_x[in_ring_positions], home_y[in_ring_positions])
+            for column in ("time_s", "reason", "snap_link_id"):
+                outside_details.loc[in_ring_positions, column] = found[column].to_numpy()
+        outside_net_s = gate_time_factor * outside_details["time_s"].to_numpy(dtype=float)
+
     # 4) timings from HTS donors. depart_home is seeded so that the outside access
     # (home->gate) plus the inside leg (gate->work) lands at the donor work arrival;
     # MATSim then re-times the simulated gate->work leg over the iterations.
@@ -978,11 +1008,13 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
 
     # The network time applies to the agents who drive at this point; a later switch to car recomputes it below.
     car_inside_s = None if inside_net_s is None else np.where(modes == "car", inside_net_s, np.nan)
+    car_outside_s = None if outside_net_s is None else np.where(modes == "car", outside_net_s, np.nan)
     donors, (arrive_work, depart_work, depart_home, arrive_home), redraw_stats = redraw_times_within_bound(
         pool, n, rng,
         lambda d, pos: _agent_times(d, hts_trips, person_col, dist_km_all[pos], home_to_gate_km_all[pos],
                                     gate_speed_kmh, detour_factor,
-                                    inside_time_s=None if car_inside_s is None else car_inside_s[pos]),
+                                    inside_time_s=None if car_inside_s is None else car_inside_s[pos],
+                                    outside_time_s=None if car_outside_s is None else car_outside_s[pos]),
         bound_s=bound_s, max_attempts=validate_time_redraw_max_attempts(time_redraw_max_attempts),
         draw=draw_donors)
     donor_report = sampler.report(kreis, commute_km)
@@ -1056,7 +1088,7 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
             new_access_km = straight_line_distance_km(home_x, home_y, gate_x, gate_y)
             depart_home = np.where(
                 to_car, home_departure_s(arrive_work, dist_km, new_access_km, gate_speed_kmh, detour_factor,
-                                         inside_time_s=inside_net_s),
+                                         inside_time_s=inside_net_s, outside_time_s=outside_net_s),
                 depart_home)
         redrawn = resolution.actions == _pt_connections.ACTION_STATION_REDRAWN
         if redrawn.any():
@@ -1287,7 +1319,11 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
         frames["pt_rebalance"] = rebalance_report
     if gate_time_details is not None:
         district_of = dict(zip(zgb_work["location_id"], zgb_work["commune_id"].astype(str).str[:5]))
-        gate_points = gates.set_index("gate_id").geometry
+        gate_points_by_id = gates.set_index("gate_id").geometry
+        real_home = np.zeros(n, dtype=bool) if is_in_ring is None else np.asarray(is_in_ring, dtype=bool)
+        if outside_details is None:
+            outside_details = pd.DataFrame({"time_s": np.full(n, np.nan), "reason": np.full(n, None, dtype=object),
+                                            "snap_link_id": np.full(n, None, dtype=object)})
         gate_times = pd.DataFrame({
             "person_id": person_ids, "gate_id": gate_ids,
             "entry_link_id": gate_time_details["start_link_id"].to_numpy(),
@@ -1299,9 +1335,17 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
             "work_x": work_x, "work_y": work_y, "snap_link_id": gate_time_details["snap_link_id"].to_numpy(),
             "final_entry_mode": mode_arr, "time_s": gate_time_details["time_s"].to_numpy(dtype=float),
             "reason": gate_time_details["reason"].to_numpy(dtype=object),
-            "gate_x": [gate_points[g].x for g in gate_ids], "gate_y": [gate_points[g].y for g in gate_ids],
+            "gate_x": [gate_points_by_id[g].x for g in gate_ids], "gate_y": [gate_points_by_id[g].y for g in gate_ids],
+            "home_x": np.where(real_home, home_x, np.nan), "home_y": np.where(real_home, home_y, np.nan),
+            "home_snap_link_id": outside_details["snap_link_id"].to_numpy(dtype=object),
+            "outside_time_s": outside_details["time_s"].to_numpy(dtype=float),
+            "outside_reason": outside_details["reason"].to_numpy(dtype=object),
         }, columns=GATE_TIMES_COLUMNS)
         counts = check_gate_time_fallback(mode_arr, gate_times["reason"], gate_time_max_fallback_share)
+        # The outside part (real home -> gate) among the driving real-origin agents: same limit, separate count.
+        counts["outside"] = check_gate_time_fallback(
+            mode_arr, gate_times["outside_reason"], gate_time_max_fallback_share, among=real_home,
+            part="outside time (real home -> gate)")
         counts.update(
             factor=float(gate_time_factor),
             n_agents_by_start_rule={k: int(v) for k, v in gate_times["start_rule"].value_counts().sort_index().items()},
@@ -1361,7 +1405,8 @@ def _sample_workplaces(dest_ars, zgb_work, rng):
 
 
 
-def home_departure_s(arrive_work, dist_km, home_to_gate_km, speed_kmh, detour_factor, inside_time_s=None):
+def home_departure_s(arrive_work, dist_km, home_to_gate_km, speed_kmh, detour_factor, inside_time_s=None,
+                     outside_time_s=None):
     """Home departure (s) of an in-commuter: the work arrival minus the total teleported travel time.
 
     The travel time is (home->gate outside access ``home_to_gate_km``) + (gate->work inside estimate ``dist_km``),
@@ -1369,22 +1414,29 @@ def home_departure_s(arrive_work, dist_km, home_to_gate_km, speed_kmh, detour_fa
     is 0 (home == gate); for pt it is the boarding-station->gate access, so the departure follows the actual home.
     MATSim re-times the simulated gate->work leg over the iterations.
 
-    ``inside_time_s`` (ADR-0217; ``None`` reproduces the rule of thumb exactly): where given and not NaN, the inside
-    part is that time in seconds (the scaled free-flow network time of a driving agent) instead of the estimate
-    from ``dist_km``; the outside part (``home_to_gate_km``) keeps the rule of thumb.
+    ``inside_time_s`` and ``outside_time_s`` (ADR-0217; ``None`` for both reproduces the rule of thumb exactly):
+    where given and not NaN, the inside part (gate -> work) or the outside part (home -> gate) is that time in
+    seconds (the scaled free-flow network time of a driving agent) instead of the rule's estimate from ``dist_km`` or
+    ``home_to_gate_km``; a part without a time keeps the rule. Where neither part has a time, the original expression
+    is used, so those agents stay bit-identical.
     """
     if speed_kmh <= 0:
         raise ValueError("home_departure_s: speed_kmh must be > 0")
-    if inside_time_s is None:
-        travel_s = ((np.asarray(dist_km, dtype=float) + np.asarray(home_to_gate_km, dtype=float))
-                    * detour_factor) / speed_kmh * 3600.0
+    rule_s = ((np.asarray(dist_km, dtype=float) + np.asarray(home_to_gate_km, dtype=float))
+              * detour_factor) / speed_kmh * 3600.0
+    if inside_time_s is None and outside_time_s is None:
+        travel_s = rule_s
     else:
-        # Where no inside time is given the original expression is used, so those agents stay bit-identical.
-        inside_time_s = np.asarray(inside_time_s, dtype=float)
-        rule_s = ((np.asarray(dist_km, dtype=float) + np.asarray(home_to_gate_km, dtype=float))
-                  * detour_factor) / speed_kmh * 3600.0
-        outside_s = np.asarray(home_to_gate_km, dtype=float) * detour_factor / speed_kmh * 3600.0
-        travel_s = np.where(np.isnan(inside_time_s), rule_s, inside_time_s + outside_s)
+        def part(network_s, rule_part_s):
+            if network_s is None:
+                return rule_part_s, np.zeros(np.shape(rule_part_s), dtype=bool)
+            network_s = np.asarray(network_s, dtype=float)
+            return np.where(np.isnan(network_s), rule_part_s, network_s), ~np.isnan(network_s)
+
+        inside_s, has_inside = part(inside_time_s, np.asarray(dist_km, dtype=float) * detour_factor / speed_kmh * 3600.0)
+        outside_s, has_outside = part(outside_time_s,
+                                      np.asarray(home_to_gate_km, dtype=float) * detour_factor / speed_kmh * 3600.0)
+        travel_s = np.where(has_inside | has_outside, inside_s + outside_s, rule_s)
     return np.maximum(0.0, np.asarray(arrive_work, dtype=float) - travel_s)
 
 
@@ -1427,7 +1479,7 @@ def _station_candidates(*, positions, orig_ars, drawn_stop_ids, weighted, gate_x
 
 
 def _agent_times(donors, hts_trips, person_col, dist_km, home_to_gate_km,
-                 speed_kmh, detour_factor, inside_time_s=None):
+                 speed_kmh, detour_factor, inside_time_s=None, outside_time_s=None):
     """Per-agent (arrive_work, depart_work, depart_home, arrive_home) seconds.
 
     Donors are sampled WITH REPLACEMENT, so the same HTS person can back many
@@ -1441,7 +1493,8 @@ def _agent_times(donors, hts_trips, person_col, dist_km, home_to_gate_km,
     is the outside (home->gate) access distance (0 for car, where home == gate). The
     home departure is seeded so the total teleported access plus the (initially
     estimated) inside leg lands at the donor work arrival; MATSim re-times the
-    simulated gate->work leg over the iterations. ``inside_time_s`` is passed to :func:`home_departure_s` (ADR-0217).
+    simulated gate->work leg over the iterations. ``inside_time_s`` and ``outside_time_s`` are passed to
+    :func:`home_departure_s` (ADR-0217).
     """
     donor_ids = donors[person_col].to_numpy()
     unique_ids = pd.unique(donor_ids)
@@ -1456,7 +1509,7 @@ def _agent_times(donors, hts_trips, person_col, dist_km, home_to_gate_km,
     if speed_kmh <= 0:
         raise ValueError("_agent_times: speed_kmh must be > 0")
     depart_home = home_departure_s(arrive_work, dist_km, home_to_gate_km, speed_kmh, detour_factor,
-                                   inside_time_s=inside_time_s)
+                                   inside_time_s=inside_time_s, outside_time_s=outside_time_s)
     return arrive_work, depart_work, depart_home, arrive_home
 
 
@@ -1939,12 +1992,15 @@ def configure_gate_time(context):
     max_unresolved = context.config(KEY_GATE_TIME_MAX_UNRESOLVED_GATE_SHARE, DEFAULT_GATE_TIME_MAX_UNRESOLVED_GATE_SHARE)
     if not 0.0 <= float(max_unresolved) <= 1.0:
         raise ValueError(f"{KEY_GATE_TIME_MAX_UNRESOLVED_GATE_SHARE} must be in [0, 1], got {max_unresolved}")
-    context.config("cordon_gate_facility_link_minimum_capacity_veh_per_h",
-                   _gate_facility_links.DEFAULT_MINIMUM_CAPACITY_VEH_PER_H)
-    context.config("cordon_gate_facility_link_maximum_distance_m", _gate_facility_links.DEFAULT_MAXIMUM_DISTANCE_M)
-    context.config("cordon_network_buffer_fraction", 0.10)
     context.stage("matsim.scenario.supply.processed")
-    context.stage("data.spatial.municipalities")
+    # The facilities stage pins the gate homes to the selected entry link only with this switch (same key and default
+    # as there); off, no gate has a known inbound direction and every gate time starts under both ends.
+    if context.config(KEY_GATE_FACILITY_LINKS_ENABLED, True):
+        context.config("cordon_gate_facility_link_minimum_capacity_veh_per_h",
+                       _gate_facility_links.DEFAULT_MINIMUM_CAPACITY_VEH_PER_H)
+        context.config("cordon_gate_facility_link_maximum_distance_m", _gate_facility_links.DEFAULT_MAXIMUM_DISTANCE_M)
+        context.config("cordon_network_buffer_fraction", 0.10)
+        context.stage("data.spatial.municipalities")
 
 
 def _gate_time_lookup(context, gates):
@@ -1960,20 +2016,29 @@ def _gate_time_lookup(context, gates):
     network_path = os.path.join(context.path("matsim.scenario.supply.processed"), supply["network_path"])
     # One parse serves the times and the gate entry link selection (selection_links: the selection's link schema).
     node_xy, links = _network_times.read_car_link_times(network_path)
-    # The entry link a vehicle really crosses into the cut extent on, exactly as the facilities stage selects it.
-    df_muni = context.stage("data.spatial.municipalities")
-    extent = build_cordon_polygon(
-        df_muni, buffer_m_from_fraction(df_muni, float(context.config("cordon_network_buffer_fraction"))))
-    selection = _gate_facility_links.select_gate_facility_links(
-        gates, _network_times.selection_links(node_xy, links), extent,
-        minimum_capacity_veh_per_h=float(context.config("cordon_gate_facility_link_minimum_capacity_veh_per_h")),
-        maximum_distance_m=float(context.config("cordon_gate_facility_link_maximum_distance_m")))
-    gate_links, start_rule = _network_times.gate_start_rules(gates, selection)
-    unresolved = check_unresolved_gates(selection, float(context.config(KEY_GATE_TIME_MAX_UNRESOLVED_GATE_SHARE)))
+    if context.config(KEY_GATE_FACILITY_LINKS_ENABLED):
+        # The entry link a vehicle really crosses into the cut extent on, exactly as the facilities stage selects it.
+        df_muni = context.stage("data.spatial.municipalities")
+        extent = build_cordon_polygon(
+            df_muni, buffer_m_from_fraction(df_muni, float(context.config("cordon_network_buffer_fraction"))))
+        selection = _gate_facility_links.select_gate_facility_links(
+            gates, _network_times.selection_links(node_xy, links), extent,
+            minimum_capacity_veh_per_h=float(context.config("cordon_gate_facility_link_minimum_capacity_veh_per_h")),
+            maximum_distance_m=float(context.config("cordon_gate_facility_link_maximum_distance_m")))
+        gate_links, start_rule = _network_times.gate_start_rules(gates, selection)
+        unresolved = dict(check_unresolved_gates(selection,
+                                                 float(context.config(KEY_GATE_TIME_MAX_UNRESOLVED_GATE_SHARE))),
+                          gate_link_selection="on")
+    else:
+        # The facilities stage does not pin the gate homes to an entry link: no gate has a known inbound direction.
+        gate_links, start_rule = _network_times.gate_start_rules(gates, None)
+        logger.warning("[incommuters] gate time: %s is off, so every one of the %d gates starts on both ends of its "
+                       "own link", KEY_GATE_FACILITY_LINKS_ENABLED, len(start_rule))
+        unresolved = {"gate_link_selection": "off", "n_gates": len(start_rule)}
+    max_snap_distance_m = float(context.config(KEY_GATE_TIME_MAX_SNAP_DISTANCE_M))
     # A gate whose own link is not a car link of this network starts on the car link nearest to its point (counted).
     lookup = _network_times.GateTimeLookup(
-        node_xy, links, gate_links, start_rule=start_rule,
-        max_snap_distance_m=float(context.config(KEY_GATE_TIME_MAX_SNAP_DISTANCE_M)),
+        node_xy, links, gate_links, start_rule=start_rule, max_snap_distance_m=max_snap_distance_m,
         gate_points={g: (point.x, point.y) for g, point in zip(gates["gate_id"], gates.geometry)})
     starts = lookup.resolve_start_links()
     remapped = starts.loc[starts["remapped"], ["gate_id", "gate_link_id", "start_link_id"]]
@@ -1984,6 +2049,9 @@ def _gate_time_lookup(context, gates):
     source = {"model": model, "network_file": os.path.basename(network_path),
               "network_sha256": synpp_tokens.input_file_sha256(network_path, "pre-cut car network"),
               "n_network_nodes": int(len(node_xy)), "n_car_links": int(len(links)), **unresolved,
+              # The snap rule the check script reads back, so no second copy of these values exists.
+              "max_snap_distance_m": max_snap_distance_m,
+              "snap_excluded_highway_parts": list(lookup.snap_excluded_highway_parts),
               "n_gates_remapped": int(len(remapped)),
               "remapped_gates": [{k: str(v) for k, v in row.items()} for row in remapped.to_dict("records")]}
     return lookup, source

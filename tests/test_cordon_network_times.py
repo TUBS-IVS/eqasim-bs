@@ -99,6 +99,57 @@ def test_a_car_link_with_zero_free_speed_raises_and_names_it(tmp_path):
         T.read_car_link_times(str(path))
 
 
+def test_the_outside_time_runs_from_the_home_to_the_gate_start(tmp_path):
+    # Reverse search to b, the end of the entry link ab: a home at a takes ab (100 s); a home at d can only leave
+    # over the one-way dc, and nothing leads from c back to b; a home at e is far from every car link.
+    node_xy, links, _ = _graph(tmp_path)
+    lookup = T.GateTimeLookup(node_xy, links, {"in": "ab"}, max_snap_distance_m=500.0, start_rule={"in": T.ENTRY_END})
+    outside = lookup.evaluate_outside(np.array(["in"] * 3), np.array([0.0, 1000.0, 9000.0]),
+                                      np.array([0.0, 1000.0, 9000.0]))
+    assert outside["reason"].tolist() == [T.OK, T.UNREACHABLE, T.SNAP_TOO_FAR]
+    assert outside["time_s"].iloc[0] == 100.0 and outside["time_s"].iloc[1:].isna().all()
+    assert outside["snap_link_id"].tolist() == ["ab", "ad", None]
+
+
+def _with_highway(text, classes):
+    """Give each named link an ``osm:way:highway`` attribute, as pt2matsim writes it."""
+    for link_id, highway in classes.items():
+        head, rest = text.split(f'<link id="{link_id}"', 1)
+        tag, tail = rest.split("/>", 1)
+        text = (f'{head}<link id="{link_id}"{tag}><attributes><attribute name="osm:way:highway" '
+                f'class="java.lang.String">{highway}</attribute></attributes></link>{tail}')
+    return text
+
+
+def test_motorway_trunk_and_ramp_links_are_no_snap_candidates_but_stay_in_the_graph(tmp_path):
+    # The workplace lies 100 m from bc (motorway) and 283 m from dc (primary_link), 510 m from ab (no attribute):
+    # eqasim's facility placement would attach it to ab, so the snap does too; dc still carries a -> d -> c.
+    node_xy, links, _ = _graph(tmp_path, _with_highway(NETWORK, {"bc": "motorway", "dc": "primary_link",
+                                                                  "ad": "residential"}))
+    assert links.set_index("link_id")["highway"].to_dict() == {
+        "ab": None, "bc": "motorway", "ad": "residential", "dc": "primary_link"}
+    lookup = T.GateTimeLookup(node_xy, links, {"in": "ad"}, max_snap_distance_m=600.0)
+    details = lookup.evaluate(np.array(["in"]), np.array([1500.0]), np.array([100.0]))
+    assert details["snap_link_id"].tolist() == ["ab"] and details["time_s"].tolist() == [100.0]
+    assert T.times_from(lookup.graph, [0])[2] == 100.0                # a -> d -> c over the ramp dc
+    unfiltered = T.GateTimeLookup(node_xy, links, {"in": "ad"}, max_snap_distance_m=600.0,
+                                  snap_excluded_highway_parts=())
+    assert unfiltered.evaluate(np.array(["in"]), np.array([1500.0]), np.array([100.0]))["snap_link_id"].tolist() == [
+        "bc"]
+
+
+def test_a_gate_start_on_the_nearest_link_runs_under_both_ends(tmp_path):
+    # The gate link "gone" is not on the network: the start moves to the nearest car link (ab, 10 m away) and the
+    # rule becomes both ends even though the gate was resolved, because the nearest link may run the wrong way.
+    node_xy, links, _ = _graph(tmp_path)
+    lookup = T.GateTimeLookup(node_xy, links, {"in": "gone"}, max_snap_distance_m=500.0,
+                              start_rule={"in": T.ENTRY_END}, gate_points={"in": (500.0, 10.0)})
+    starts = lookup.resolve_start_links()
+    assert starts.to_dict("records") == [{"gate_id": "in", "gate_link_id": "gone", "start_link_id": "ab",
+                                          "start_rule": T.BOTH_ENDS, "remapped": True}]
+    assert lookup.times_s(np.array(["in"]), np.array([1000.0]), np.array([1000.0]))[0].tolist() == [40.0]
+
+
 def test_the_gate_selection_on_the_single_parse_equals_the_facility_stage_reader(tmp_path):
     # The extent holds only c: bc and dc cross into it; the gate on bc is fed by ab (linked). The selection must not
     # depend on which reader parsed the network.
