@@ -177,7 +177,6 @@ def test_next_day_arrivals_and_departures_use_the_next_day_flag():
 def test_the_next_day_code_701_is_not_a_next_day():
     legs = _legs([(1, 1, 1, 1, 5, 0, 6, 0, 701)])
     assert W.stays_from_mid_legs(legs)["arrival_min"].iloc[0] == 360
-    assert W.stays_from_mid_legs(legs).attrs["n_unknown_next_day_codes"] == 0
 
 
 def test_invalid_times_give_no_stay_and_are_counted():
@@ -291,3 +290,42 @@ def test_a_srv_trip_with_a_missing_or_negative_time_is_invalid_and_counted():
     trips = _srv([(1, 1, 1, 1, 7, 340, -1, -1), (2, 1, 1, 1, 7, float("nan"), 350, -1)])
     stays = W.stays_from_srv(trips)
     assert stays.empty and stays.attrs["n_trips_invalid_time"] == 2
+
+
+# ----------------------------------------------------------------------------- fix round 1
+def test_an_unknown_or_missing_next_day_code_raises():
+    legs = _legs([(1, 1, 1, 1, 5, 0, 6, 0, 7)])
+    with pytest.raises(ValueError, match="W_FOLGETAG"):
+        W.stays_from_mid_legs(legs)
+    legs.loc[0, "W_FOLGETAG"] = float("nan")
+    with pytest.raises(ValueError, match="W_FOLGETAG"):
+        W.stays_from_mid_legs(legs)
+
+
+def test_two_next_day_legs_shift_by_one_day_not_two():
+    legs = _legs([(1, 1, 1, 3, 23, 0, 0, 30, 1),    # arrives 00:30 on day 2
+                  (1, 1, 2, 3, 1, 0, 1, 30, 1),     # a second flagged leg
+                  (1, 1, 3, 1, 2, 0, 3, 0, 1),      # arrives at work 03:00
+                  (1, 1, 4, 3, 11, 0, 11, 30, 0)])  # leaves 11:00
+    stays = W.stays_from_mid_legs(legs)
+    assert stays[["arrival_min", "departure_min"]].values.tolist() == [[1440 + 180, 1440 + 660]]
+
+
+def test_a_flag_that_is_a_string_raises():
+    arrival = 21 * 3600
+    trips = _trips([(1, 0, 20 * 3600, arrival, True, False)]).astype({"to_own_workplace": object})
+    trips.loc[0, "to_own_workplace"] = "False"
+    with pytest.raises(ValueError, match="to_own_workplace"):
+        W.stays_from_trip_table(trips)
+    ints = _trips([(1, 0, 20 * 3600, arrival, 1, 0)])
+    assert len(W.stays_from_trip_table(ints)) == 1
+
+
+def test_transparency_counts_are_in_attrs():
+    trips = _srv([(1, 1, 1, 1, 7, 340, 350, -1), (2, 1, 1, 1, 7, 340, 350, 0), (3, 1, 1, 7, 1, 340, 350, 0)])
+    stays = W.stays_from_srv(trips)
+    assert (stays.attrs["n_trips"], stays.attrs["n_trips_invalid_flag"],
+            stays.attrs["n_first_trips_from_work_invalid"], stays.attrs["n_stays_considered"]) == (3, 2, 1, 1)
+    morning = _trips([(1, 0, 6 * 3600, 7 * 3600, False, False), (1, 1, 8 * 3600, 9 * 3600, False, False)])
+    morning["is_morning_return"] = [False, True]
+    assert W.stays_from_trip_table(morning).attrs["n_morning_returns_not_first"] == 1

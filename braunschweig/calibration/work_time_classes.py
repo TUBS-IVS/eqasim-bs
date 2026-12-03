@@ -42,15 +42,19 @@ Assumptions (explicit, not measured here)
 * MiD ``W_FOLGETAG`` is the MiD 2023 B1 codeplan variable "Ankunftszeit am Folgetag" (sheet
   ``Wege``): 0 no, 1 yes, 701 not collected for the summaries of regular occupational trips
   (rbW). Only the value 1 moves a leg's ARRIVAL by 1440 minutes; the following departure stays on
-  the same time axis by adding 1440 for every earlier leg of the person that arrived on the
-  following day. The next day is never guessed from the clock times.
+  the same time axis by adding 1440 once an earlier leg of the person arrived on the following
+  day (a running maximum, never 2880). The next day is never guessed from the clock times.
 * The MiD legs passed to :func:`stays_from_mid_legs` must already be reduced by
   :func:`braunschweig.popsim.trips.legs_kept_by_the_trip_build` and marked by
   :func:`mark_dropped_followers`; the filtered frame alone no longer shows which later legs the
   trip build dropped.
 
-Fallback transparency: censored stays, invalid times and unknown next-day codes are counted in the
-returned frame's ``.attrs`` and logged; nothing is read as a default.
+Fallback transparency: censored stays, invalid trips and times are counted in the returned
+frame's ``.attrs`` together with the denominator (stays or trips considered) and logged as rates
+"x/N (p%)"; nothing is read as a default, and an unknown code or flag value raises. These
+functions only COUNT: a limit on a high censored or invalid rate (and the raise above it) belongs
+to the callers (the SrV extraction, the seed, the trip-table consumers of the shift-days tasks),
+which know what rate is defensible for their purpose.
 """
 from __future__ import annotations
 
@@ -194,6 +198,11 @@ def _srv_valid_flag(values: pd.Series) -> pd.Series:
     return decoded.isin(SRV_VALID_FLAG_VALUES)
 
 
+def _rate(count: int, total: int) -> str:
+    """``"x/N (p%)"`` for the fallback-transparency logs."""
+    return f"{count}/{total} ({100.0 * count / total:.1f}%)" if total else f"{count}/0 (n/a)"
+
+
 def _stays_frame(rows: list, keys: Sequence[str], extra: Sequence[str] = ()) -> pd.DataFrame:
     return pd.DataFrame(rows, columns=list(keys) + list(_STAY_COLUMNS) + list(extra))
 
@@ -214,8 +223,12 @@ def stays_from_srv(trips: pd.DataFrame) -> pd.DataFrame:
     -------
     pd.DataFrame
         ``HHNR, PNR, arrival_min, departure_min, terminal, workplace_ags``; ``attrs`` carry
-        ``n_censored`` and ``n_invalid_times``. ``workplace_ags`` keeps a missing municipality as
-        an empty value (NaN), so a join on it does not drop the stay.
+        ``n_trips``, ``n_trips_invalid_flag`` (``E_WEG_GUELTIG`` says invalid),
+        ``n_trips_invalid_time`` (flagged valid but a missing or negative ``E_BEGINN`` /
+        ``E_ANKUNFT``), ``n_first_trips_from_work_invalid`` (a first trip from work that is
+        invalid, so no morning stay is built), ``n_stays_considered`` (valid trips to work plus
+        valid first trips from work) and ``n_censored``. ``workplace_ags`` keeps a missing
+        municipality as an empty value (NaN), so a join on it does not drop the stay.
     """
     keys = ["HHNR", "PNR"]
     required = keys + ["WNR", "V_ZWECK", "E_START_ZWECK", "E_BEGINN", "E_ANKUNFT", "E_WEG_GUELTIG"]
@@ -239,6 +252,7 @@ def stays_from_srv(trips: pd.DataFrame) -> pd.DataFrame:
     t["arr"] = _numeric_minutes(t["E_ANKUNFT"])
     time_missing = t["dep"].isna() | t["arr"].isna()
     n_trips_invalid_time = int((flag_valid & time_missing).sum())
+    n_trips_invalid_flag = int((~flag_valid).sum())
     t["valid"] = flag_valid & ~time_missing
     t["dest_ags"] = t["V_ZIEL_AGS"] if has_destination else np.nan
     t["start_ags"] = t["V_START_AGS"] if has_start else np.nan
@@ -254,11 +268,14 @@ def stays_from_srv(trips: pd.DataFrame) -> pd.DataFrame:
     joined["has_next"] = joined["has_next"].fillna(False).astype(bool)
     joined["last_wnr"] = last_wnr.to_numpy()
 
-    n_invalid = 0
     n_censored = 0
     rows = []
+    openers = joined[joined["valid"] & joined["to_work"]]
+    first_from_work = joined["starts_work"] & (joined["WNR"] == 1)
+    n_first_invalid = int((first_from_work & ~joined["valid"]).sum())
+    n_considered = len(openers) + int((first_from_work & joined["valid"]).sum())
     # Stays opened by an arrival at the own workplace.
-    for r in joined[joined["valid"] & joined["to_work"]].itertuples(index=False):
+    for r in openers.itertuples(index=False):
         record = r._asdict()
         if record["has_next"]:
             if not (record["valid_next"] and record["starts_work_next"]):
@@ -270,28 +287,23 @@ def stays_from_srv(trips: pd.DataFrame) -> pd.DataFrame:
             continue
         else:
             departure, terminal = np.nan, True
-        if pd.isna(record["arr"]) or (not terminal and pd.isna(departure)):
-            n_invalid += 1
-            continue
         rows.append([record["HHNR"], record["PNR"], record["arr"], departure, terminal,
                      record["dest_ags"]])
     # Stays that were already running when the day began (first trip leaves the workplace).
-    for r in joined[joined["valid"] & joined["starts_work"] & (joined["WNR"] == 1)].itertuples(
-            index=False):
-        if pd.isna(r.dep):
-            n_invalid += 1
-            continue
+    for r in joined[joined["valid"] & first_from_work].itertuples(index=False):
         rows.append([r.HHNR, r.PNR, np.nan, r.dep, False, r.start_ags])
 
     out = _stays_frame(rows, keys, extra=["workplace_ags"])
     out["terminal"] = out["terminal"].astype(bool)
-    out.attrs["n_censored"] = n_censored
-    out.attrs["n_invalid_times"] = n_invalid
-    out.attrs["n_trips_invalid_time"] = n_trips_invalid_time
-    logger.info("[work_time_classes] SrV stays: %d returned, %d censored (broken sequence), %d "
-                "dropped for an invalid time; %d flagged-valid trips treated as invalid for a "
-                "missing or negative E_BEGINN/E_ANKUNFT", len(out), n_censored, n_invalid,
-                n_trips_invalid_time)
+    out.attrs.update(n_censored=n_censored, n_trips=len(t), n_trips_invalid_flag=n_trips_invalid_flag,
+                     n_trips_invalid_time=n_trips_invalid_time,
+                     n_first_trips_from_work_invalid=n_first_invalid,
+                     n_stays_considered=n_considered)
+    logger.info("[work_time_classes] SrV stays: %d returned of %d considered; censored (broken "
+                "sequence) %s; trips invalid by flag %s, invalid by a missing or negative time "
+                "%s; first trips from work invalid %s", len(out), n_considered,
+                _rate(n_censored, n_considered), _rate(n_trips_invalid_flag, len(t)),
+                _rate(n_trips_invalid_time, len(t)), _rate(n_first_invalid, len(t)))
     return out
 
 
@@ -347,8 +359,8 @@ def stays_from_mid_legs(legs: pd.DataFrame, *, household_col: str = "H_ID",
 
     ``legs`` carries ``W_ID, W_ZWECK, W_SZS, W_SZM, W_AZS, W_AZM, W_FOLGETAG`` and the bool
     column ``followed_by_dropped_leg`` of :func:`mark_dropped_followers`. A leg with
-    ``W_ZWECK == 1`` opens a stay at its arrival (plus 1440 for every leg of the person up to and
-    including it that arrived on the following day); the person's next kept leg closes it at its
+    ``W_ZWECK == 1`` opens a stay at its arrival (plus 1440 once the person's legs up to and
+    including it have arrived on the following day; never 2880); the person's next kept leg closes it at its
     departure; with no next leg the stay is open and ``terminal``, except that an open stay
     followed by a dropped leg is censored. Legs with an invalid hour or minute give no stay.
 
@@ -356,7 +368,8 @@ def stays_from_mid_legs(legs: pd.DataFrame, *, household_col: str = "H_ID",
     -------
     pd.DataFrame
         ``household_col, person_col, arrival_min, departure_min, terminal``; ``attrs`` carry
-        ``n_censored``, ``n_invalid_times`` and ``n_unknown_next_day_codes``.
+        ``n_censored``, ``n_invalid_times`` and ``n_stays_considered`` (legs to the workplace).
+        An unknown ``W_FOLGETAG`` value (not 0, 1, 701; missing included) raises.
     """
     keys = [household_col, person_col]
     required = keys + ["W_ID", "W_ZWECK", "W_SZS", "W_SZM", "W_AZS", "W_AZM", "W_FOLGETAG",
@@ -368,13 +381,17 @@ def stays_from_mid_legs(legs: pd.DataFrame, *, household_col: str = "H_ID",
                        "mark_dropped_followers")
     t = legs.sort_values(keys + ["W_ID"], kind="stable").reset_index(drop=True)
     folgetag = pd.to_numeric(t["W_FOLGETAG"], errors="coerce")
-    n_unknown_codes = int((~folgetag.isin(MID_NEXT_DAY_KNOWN_CODES)).sum())
-    if n_unknown_codes:
-        logger.warning("[work_time_classes] %d MiD legs carry a W_FOLGETAG outside %s; they are "
-                       "not read as a next day", n_unknown_codes, MID_NEXT_DAY_KNOWN_CODES)
+    unknown = t["W_FOLGETAG"][~folgetag.isin(MID_NEXT_DAY_KNOWN_CODES)]
+    if len(unknown):
+        raise ValueError(
+            f"stays_from_mid_legs: W_FOLGETAG has unknown value(s) "
+            f"{unknown.astype(str).value_counts().to_dict()} (missing included); expected one of "
+            f"{MID_NEXT_DAY_KNOWN_CODES}. The next day is never guessed from clock times.")
     next_day = (folgetag == MID_NEXT_DAY_CODE).astype(int)
-    crossed_incl = next_day.groupby([t[k] for k in keys], dropna=False).cumsum()
-    crossed_before = crossed_incl - next_day
+    # Once a leg arrived on the following day, later times of the person are +1440 (never +2880).
+    crossed_incl = next_day.groupby([t[k] for k in keys], dropna=False).cummax()
+    crossed_before = (crossed_incl.groupby([t[k] for k in keys], dropna=False).shift(1)
+                      .fillna(0).astype(int))
     t["arrival"] = (_mid_clock_minutes(t["W_AZS"], t["W_AZM"])
                     + _MINUTES_PER_DAY * crossed_incl)
     t["departure"] = (_mid_clock_minutes(t["W_SZS"], t["W_SZM"])
@@ -387,6 +404,7 @@ def stays_from_mid_legs(legs: pd.DataFrame, *, household_col: str = "H_ID",
     n_censored = 0
     rows = []
     to_work = pd.to_numeric(t["W_ZWECK"], errors="coerce") == MID_WORK_CODE
+    n_considered = int(to_work.sum())
     for r in t[to_work].itertuples(index=False):
         if pd.isna(r.arrival):
             n_invalid += 1
@@ -407,13 +425,15 @@ def stays_from_mid_legs(legs: pd.DataFrame, *, household_col: str = "H_ID",
     out["terminal"] = out["terminal"].astype(bool)
     out.attrs["n_censored"] = n_censored
     out.attrs["n_invalid_times"] = n_invalid
-    out.attrs["n_unknown_next_day_codes"] = n_unknown_codes
-    logger.info("[work_time_classes] MiD stays: %d returned, %d censored (a dropped later leg), "
-                "%d dropped for an invalid time", len(out), n_censored, n_invalid)
+    out.attrs["n_stays_considered"] = n_considered
+    logger.info("[work_time_classes] MiD stays: %d returned of %d considered; censored (a dropped "
+                "later leg) %s; dropped for an invalid time %s", len(out), n_considered,
+                _rate(n_censored, n_considered), _rate(n_invalid, n_considered))
     return out
 
 
 def _require_complete_bool(trips: pd.DataFrame, column: str) -> pd.Series:
+    """The column as bool; only real bool values or 0/1 pass, anything else raises."""
     if column not in trips.columns:
         raise KeyError(f"stays_from_trip_table: trips lack the column '{column}'")
     values = trips[column]
@@ -422,6 +442,18 @@ def _require_complete_bool(trips: pd.DataFrame, column: str) -> pd.Series:
             f"stays_from_trip_table: column '{column}' has {int(values.isna().sum())} missing "
             "value(s); a missing flag is never read as False (it would turn an invented "
             "departure into an observed one)")
+
+    def is_flag(value):
+        if isinstance(value, (bool, np.bool_)):
+            return True
+        return isinstance(value, (int, float, np.integer, np.floating)) and value in (0, 1)
+
+    bad = values[~values.map(is_flag)]
+    if len(bad):
+        raise ValueError(
+            f"stays_from_trip_table: column '{column}' has non-boolean value(s) "
+            f"{bad.astype(str).value_counts().to_dict()}; only bool or 0/1 are accepted "
+            "(the string 'False' would read as True)")
     return values.astype(bool)
 
 
@@ -439,7 +471,10 @@ def stays_from_trip_table(trips: pd.DataFrame) -> pd.DataFrame:
     -------
     pd.DataFrame
         ``person_id, arrival_min, departure_min, terminal``; ``attrs`` carry ``n_censored`` (always
-        0: a trip table has no broken sequences) and ``n_invalid_times``.
+        0: a trip table has no broken sequences), ``n_invalid_times``, ``n_stays_considered``
+        (trips to the own workplace plus morning-return first trips) and
+        ``n_morning_returns_not_first`` (``is_morning_return`` on a non-first trip: not a stay,
+        counted).
     """
     key = "person_id"
     required = [key, "trip_index", "departure_time", "arrival_time"]
@@ -461,6 +496,8 @@ def stays_from_trip_table(trips: pd.DataFrame) -> pd.DataFrame:
     t["tt_first"] = ~t.duplicated(subset=[key], keep="first")
 
     n_invalid = 0
+    n_not_first = int((t["tt_morning"] & ~t["tt_first"]).sum())
+    n_considered = int(t["tt_own"].sum() + (t["tt_morning"] & t["tt_first"]).sum())
     rows = []
     for r in t[t["tt_own"]].itertuples(index=False):
         if pd.isna(r.tt_arr):
@@ -483,6 +520,9 @@ def stays_from_trip_table(trips: pd.DataFrame) -> pd.DataFrame:
     out["terminal"] = out["terminal"].astype(bool)
     out.attrs["n_censored"] = 0
     out.attrs["n_invalid_times"] = n_invalid
-    logger.info("[work_time_classes] trip-table stays: %d returned, %d dropped for an invalid "
-                "time", len(out), n_invalid)
+    out.attrs["n_stays_considered"] = n_considered
+    out.attrs["n_morning_returns_not_first"] = n_not_first
+    logger.info("[work_time_classes] trip-table stays: %d returned of %d considered; dropped for "
+                "an invalid time %s; is_morning_return on a non-first trip (not a stay) %d",
+                len(out), n_considered, _rate(n_invalid, n_considered), n_not_first)
     return out
