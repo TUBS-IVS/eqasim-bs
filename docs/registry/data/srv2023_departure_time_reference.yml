@@ -19,11 +19,14 @@ acquisition:
   method: committed
   source: |
     Regenerate with: python scripts/extract_srv_departure_times.py --raw <srv2023_raw dir>
-    --out-dir eqasim-data/data/braunschweig/srv --source-commit <sha>, which writes this table
+    --out-dir eqasim-data/data/braunschweig/srv --source-commit <sha> (the school-corrected weight
+    with the committed factor table; --plain-weight builds the reference as it was before ADR-0219
+    decision 12, --school-weight-factors <csv> names another factor table), which writes this table
     and its sibling srv2023_activity_duration_reference.csv in one run from the same harmonised
     frames (braunschweig.calibration.srv_plan_structure.harmonise_srv over SrV2023_Personen.csv,
-    SrV2023_Wege.csv and SrV2023_Haushalte.csv). The raw microdata is local-only and never
-    committed.
+    SrV2023_Wege.csv and SrV2023_Haushalte.csv, with the person factor of
+    braunschweig.calibration.srv_school_weight.harmonise_srv_school_corrected). The raw microdata
+    is local-only and never committed.
   script: scripts/extract_srv_departure_times.py
 storage:
   expected_path: eqasim-data/data/braunschweig/srv/srv2023_departure_time_reference.csv
@@ -55,12 +58,22 @@ limitations: |
   persons' legs) -- unlike the plan-structure reference there is no at_home_only sensitivity,
   because a departure time cannot be observed for a person who reported no trip at all. Weight:
   GEWICHT_W_ZENSUS (trip-level expansion to Zensus 2022 counts; the stratum-internal GEWICHT_W
-  must not be used across strata, ADR-0055). Guards inherited from harmonise_srv (the extraction
+  must not be used across strata, ADR-0055) times the school-degree factor of the leg's person
+  (data record srv2023_school_weight_factors; ADR-0219 decision 12, which amends ADR-0114): the
+  weight of the persons aged 20 to 69 follows the census share with a university entrance
+  qualification per district, so that the mapping does not undo the work-time class control of
+  PopulationSim. The file as it was before, with GEWICHT_W_ZENSUS alone, is pinned in
+  tests/fixtures/srv2023_departure_time_reference_plain_weight.csv.gz; what the correction changes
+  per cell is the comparison of run manifest srv-first-departure-school-weight-2026-12-03.
+  ASSUMPTIONS of the factors (the three school-degree categories mean the same in SrV and the
+  census; the bias of SrV among workers equals that of the age band) are those of the factor
+  record, not restated here. Guards inherited from harmonise_srv (the extraction
   RAISES rather than adapting): every STICHTAG_WTAG in [2, 3, 4] (pure Tuesday-Thursday
   delivery), GEWICHT_P_WERKTAG == -6.0 everywhere, and a person whose harmonised group falls
   outside srv_plan_structure.GROUPS.
 
-  Shape (measured 2026-09-10, header of the committed file): 16,128 rows = 6 segments ('all' +
+  Shape (measured 2026-09-10; the rebuild of 2026-12-03 changes weights only, not legs or cells):
+  16,128 rows = 6 segments ('all' +
   the five srv_plan_structure.GROUPS) x 8 purposes ('all' + the seven harmonised purposes) x 3
   positions (first / later / all) x 112 bins, DENSE -- every cell carries all 112 bins, 0.0
   included. A cell with zero contributing legs is still EMITTED with n_unweighted 0 and BOTH

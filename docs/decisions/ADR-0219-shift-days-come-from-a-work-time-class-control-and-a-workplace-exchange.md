@@ -52,3 +52,12 @@ The model's workers start and end their day at the hours of their MiD diaries, a
 - The trip table, the donor pool of the replaced days and the reporting-day trips carry `to_own_workplace`; no existing column changes.
 - Hitting the control's targets is control fit, not validation: the realised fit is unknown until the two PopulationSim runs of the plan measure it, and the comparison by work destination uses the same survey in another cut.
 - Records: feature record `shift_days`, data record `target2026_work_time_class_by_kreis`.
+
+## Amendment of ADR-0114: the first-departure reference with the corrected weight
+
+Decision 12 is built. `srv2023_departure_time_reference.csv` and its companion `srv2023_activity_duration_reference.csv` come out of one run of `scripts/extract_srv_departure_times.py`, whose trip weight is now `GEWICHT_W_ZENSUS` times the school-degree factor of the leg's person (`srv_school_weight.harmonise_srv_school_corrected`; the factors are the committed table of decision 7). The legs, the cells, the de-rounding seed and the mapping itself are unchanged, so only the shares move. ADR-0114's other decisions stand, and so does its headline cell (first education legs of school-age children): the persons it rests on are outside the ages the factors act on.
+
+- **The correction sits outside `harmonise_srv`.** The cached synthesis stages hash `srv_plan_structure` and never pass factors; an import from there to the school-weight module would have put it and the work-control universe into the cache tokens of ten stage modules, which the import-closure gate of ADR-0136 reports.
+- **The reference as it was stays reproducible.** `--plain-weight` rebuilds it from the raw data; its rows are pinned in `tests/fixtures/srv2023_departure_time_reference_plain_weight.csv.gz`.
+- **What changed, per cell,** is the comparison of plain and corrected build in the run manifest `srv-first-departure-school-weight-2026-12-03`. It compares two weightings of the same legs; it validates nothing against an observed reference.
+- **Cache.** `braunschweig.popsim.trips_stage` and `braunschweig.synthesis.commute_day.trips_day_stage` read the departure-time table in `execute()`; their cache token holds `data_path` and the source of their helper modules, not the table content. A cache warmed before this table replaced the old one does not notice it and has to be recomputed on purpose. The activity-duration table is read by the analysis stage `departure_time_vs_srv` only.
