@@ -91,7 +91,7 @@ def _srv(rows):
 
 def test_srv_first_trip_from_work_is_a_morning_stay():
     # first trip leaves the workplace at 06:10 (370), the person never returns to work
-    trips = _srv([(1, 1, 1, 7, 1, 370, 400, 1)])
+    trips = _srv([(1, 1, 1, 7, 1, 370, 400, -1)])
     stays = W.stays_from_srv(trips)
     assert len(stays) == 1
     assert pd.isna(stays["arrival_min"].iloc[0]) and stays["departure_min"].iloc[0] == 370
@@ -101,13 +101,13 @@ def test_srv_first_trip_from_work_is_a_morning_stay():
 
 
 def test_a_morning_start_without_a_later_trip_to_work_is_a_morning_stay():
-    trips = _srv([(1, 1, 1, 7, 1, 400, 430, 1), (1, 1, 2, 2, 7, 600, 640, 1)])
+    trips = _srv([(1, 1, 1, 7, 1, 400, 430, -1), (1, 1, 2, 2, 7, 600, 640, -1)])
     out = W.classify_persons(W.stays_from_srv(trips), ["HHNR", "PNR"])
     assert bool(out["morning"].iloc[0])
 
 
 def test_srv_stay_is_closed_by_the_next_trip_and_keeps_the_municipality():
-    trips = _srv([(1, 1, 1, 1, 7, 340, 350, 1), (1, 1, 2, 7, 1, 840, 880, 1)])
+    trips = _srv([(1, 1, 1, 1, 7, 340, 350, -1), (1, 1, 2, 7, 1, 840, 880, -1)])
     trips.loc[0, "V_ZIEL_AGS"] = 3103000
     stays = W.stays_from_srv(trips)
     assert stays[["arrival_min", "departure_min", "terminal"]].values.tolist() == [[350, 840, False]]
@@ -116,25 +116,25 @@ def test_srv_stay_is_closed_by_the_next_trip_and_keeps_the_municipality():
 
 
 def test_a_missing_municipality_stays_in_the_frame():
-    trips = _srv([(1, 1, 1, 1, 7, 340, 350, 1)])
+    trips = _srv([(1, 1, 1, 1, 7, 340, 350, -1)])
     trips["V_ZIEL_AGS"] = float("nan")
     stays = W.stays_from_srv(trips)
     assert len(stays) == 1 and pd.isna(stays["workplace_ags"].iloc[0])
 
 
 def test_a_broken_sequence_after_an_evening_arrival_is_not_an_evening_day():
-    broken = _srv([(1, 1, 1, 1, 7, 1280, 1300, 1), (1, 1, 2, 7, 1, 1320, 1340, 0),
-                   (1, 1, 3, 2, 7, 1350, 1380, 1)])
+    broken = _srv([(1, 1, 1, 1, 7, 1280, 1300, -1), (1, 1, 2, 7, 1, 1320, 1340, 0),
+                   (1, 1, 3, 2, 7, 1350, 1380, -1)])
     stays = W.stays_from_srv(broken)
     assert stays.attrs["n_censored"] == 1 and stays.empty
     assert W.classify_persons(stays, ["HHNR", "PNR"]).empty  # absent counts as other
-    last = _srv([(1, 1, 1, 1, 7, 1280, 1300, 1)])
+    last = _srv([(1, 1, 1, 1, 7, 1280, 1300, -1)])
     out = W.classify_persons(W.stays_from_srv(last), ["HHNR", "PNR"])
     assert out["work_time_class"].iloc[0] == "evening"
 
 
 def test_srv_next_trip_from_elsewhere_censors_the_stay():
-    trips = _srv([(1, 1, 1, 1, 7, 340, 350, 1), (1, 1, 2, 7, 2, 840, 880, 1)])
+    trips = _srv([(1, 1, 1, 1, 7, 340, 350, -1), (1, 1, 2, 7, 2, 840, 880, -1)])
     stays = W.stays_from_srv(trips)
     assert stays.empty and stays.attrs["n_censored"] == 1
 
@@ -259,3 +259,35 @@ def test_a_missing_closure_flag_raises():
     trips.loc[0, "is_synthetic_closure"] = None
     with pytest.raises(ValueError, match="is_synthetic_closure"):
         W.stays_from_trip_table(trips)
+
+
+# ----------------------------------------------------------------------------- SrV validity flag
+def test_srv_wahr_falsch_strings_give_the_same_classes_as_minus_one_and_zero():
+    rows = [(1, 1, 1, 1, 7, 1280, 1300, -1), (2, 1, 1, 1, 7, 340, 350, -1), (2, 1, 2, 7, 1, 840, 880, -1),
+            (3, 1, 1, 1, 7, 1280, 1300, 0), (3, 1, 2, 7, 1, 1320, 1340, -1)]
+    numeric = _srv(rows)
+    text = numeric.assign(E_WEG_GUELTIG=numeric["E_WEG_GUELTIG"].map({-1: "WAHR", 0: "FALSCH"}))
+    results = []
+    for frame in (numeric, text):
+        stays = W.stays_from_srv(frame)
+        results.append((W.classify_persons(stays, ["HHNR", "PNR"]).values.tolist(),
+                        stays.attrs["n_censored"]))
+    assert results[0] == results[1]
+    assert results[0][0] == [[1, 1, "evening", False], [2, 1, "early", False]]
+
+
+def test_an_unknown_srv_validity_value_raises():
+    trips = _srv([(1, 1, 1, 1, 7, 340, 350, -1)])
+    trips["E_WEG_GUELTIG"] = trips["E_WEG_GUELTIG"].astype(object)
+    trips.loc[0, "E_WEG_GUELTIG"] = "VIELLEICHT"
+    with pytest.raises(ValueError, match="VIELLEICHT"):
+        W.stays_from_srv(trips)
+    trips.loc[0, "E_WEG_GUELTIG"] = float("nan")
+    with pytest.raises(ValueError, match="missing"):
+        W.stays_from_srv(trips)
+
+
+def test_a_srv_trip_with_a_missing_or_negative_time_is_invalid_and_counted():
+    trips = _srv([(1, 1, 1, 1, 7, 340, -1, -1), (2, 1, 1, 1, 7, float("nan"), 350, -1)])
+    stays = W.stays_from_srv(trips)
+    assert stays.empty and stays.attrs["n_trips_invalid_time"] == 2

@@ -31,10 +31,14 @@ Assumptions (explicit, not measured here)
 -----------------------------------------
 * ASSUMPTION: the class bounds are the values fixed in the shift-days design (v4.3); they are
   module constants, not data-derived thresholds.
-* ASSUMPTION: in the SrV delivery ``E_WEG_GUELTIG == 1`` marks a valid trip ("Gueltiger Weg", see
-  :data:`SRV_VALID_TRIP_CODE`); a trip is purposely NOT filtered for anything else here. This
-  differs from the participation aggregates, which deliberately ignore the column: a stay time
-  rests on the trip's times, so an invalid trip breaks the sequence.
+* SrV ``E_WEG_GUELTIG`` (codebook ``SrV2023_Datenkodierung_SciUse.xlsx``, sheet ``Tabelle1``,
+  variable ``E_WEG_GUELTIG``, type LOG): -1 = "Ja" (valid), 0 = "Nein". The raw delivery file
+  ``SrV2023_Wege.csv`` stores it as the strings ``WAHR`` / ``FALSCH``. :func:`_srv_valid_flag`
+  decodes exactly these (and bool, -1, 0) and raises on any other value, missing included. A trip
+  whose ``E_BEGINN`` or ``E_ANKUNFT`` is missing or negative (SrV negative codes = missing) is
+  also invalid and counted in ``attrs["n_trips_invalid_time"]``. This differs from the
+  participation aggregates, which deliberately ignore the column: a stay time rests on the trip's
+  times, so an invalid trip breaks the sequence.
 * MiD ``W_FOLGETAG`` is the MiD 2023 B1 codeplan variable "Ankunftszeit am Folgetag" (sheet
   ``Wege``): 0 no, 1 yes, 701 not collected for the summaries of regular occupational trips
   (rbW). Only the value 1 moves a leg's ARRIVAL by 1440 minutes; the following departure stays on
@@ -68,8 +72,9 @@ LATE = {"arrival": (750, 900), "departure": (1230, 1380), "stay": (360, 600)}
 EVENING_ARRIVAL = (1200, 1380)
 MORNING_DEPARTURE = (300, 450)
 
-#: ``E_WEG_GUELTIG`` value of a valid SrV trip (ASSUMPTION, see module docstring).
-SRV_VALID_TRIP_CODE = 1
+#: ``E_WEG_GUELTIG`` encodings of the SrV codebook (see module docstring).
+SRV_VALID_FLAG_VALUES = ("WAHR", "-1")
+SRV_INVALID_FLAG_VALUES = ("FALSCH", "0")
 #: SrV purpose code of the own workplace (``V_ZWECK`` / ``E_START_ZWECK``).
 SRV_WORK_CODE = 1
 #: MiD ``W_ZWECK`` code of the own workplace.
@@ -171,6 +176,24 @@ def _numeric_minutes(values: pd.Series) -> pd.Series:
     return numeric.where(numeric >= 0)
 
 
+def _srv_valid_flag(values: pd.Series) -> pd.Series:
+    """Decode ``E_WEG_GUELTIG`` to bool: WAHR/True/-1 valid, FALSCH/False/0 invalid; else raise."""
+    def text(value):
+        if isinstance(value, (bool, np.bool_)):
+            return "WAHR" if value else "FALSCH"
+        if isinstance(value, (int, float, np.integer, np.floating)) and not pd.isna(value):
+            return str(int(value)) if float(value) == int(value) else str(value)
+        return str(value).strip().upper() if not pd.isna(value) else "<missing>"
+    decoded = values.map(text)
+    known = SRV_VALID_FLAG_VALUES + SRV_INVALID_FLAG_VALUES
+    unknown = decoded[~decoded.isin(known)]
+    if len(unknown):
+        counts = unknown.value_counts().to_dict()
+        raise ValueError(f"stays_from_srv: E_WEG_GUELTIG has unknown value(s) {counts}; expected "
+                         f"one of {known} (SrV codebook: -1 Ja, 0 Nein; file: WAHR/FALSCH)")
+    return decoded.isin(SRV_VALID_FLAG_VALUES)
+
+
 def _stays_frame(rows: list, keys: Sequence[str], extra: Sequence[str] = ()) -> pd.DataFrame:
     return pd.DataFrame(rows, columns=list(keys) + list(_STAY_COLUMNS) + list(extra))
 
@@ -209,11 +232,14 @@ def stays_from_srv(trips: pd.DataFrame) -> pd.DataFrame:
 
     t = trips.copy()
     t["WNR"] = pd.to_numeric(t["WNR"], errors="raise").astype(int)
-    t["valid"] = pd.to_numeric(t["E_WEG_GUELTIG"], errors="coerce") == SRV_VALID_TRIP_CODE
+    flag_valid = _srv_valid_flag(t["E_WEG_GUELTIG"])
     t["starts_work"] = pd.to_numeric(t["E_START_ZWECK"], errors="coerce") == SRV_WORK_CODE
     t["to_work"] = pd.to_numeric(t["V_ZWECK"], errors="coerce") == SRV_WORK_CODE
     t["dep"] = _numeric_minutes(t["E_BEGINN"])
     t["arr"] = _numeric_minutes(t["E_ANKUNFT"])
+    time_missing = t["dep"].isna() | t["arr"].isna()
+    n_trips_invalid_time = int((flag_valid & time_missing).sum())
+    t["valid"] = flag_valid & ~time_missing
     t["dest_ags"] = t["V_ZIEL_AGS"] if has_destination else np.nan
     t["start_ags"] = t["V_START_AGS"] if has_start else np.nan
     t = t.sort_values(keys + ["WNR"], kind="stable").reset_index(drop=True)
@@ -261,8 +287,11 @@ def stays_from_srv(trips: pd.DataFrame) -> pd.DataFrame:
     out["terminal"] = out["terminal"].astype(bool)
     out.attrs["n_censored"] = n_censored
     out.attrs["n_invalid_times"] = n_invalid
+    out.attrs["n_trips_invalid_time"] = n_trips_invalid_time
     logger.info("[work_time_classes] SrV stays: %d returned, %d censored (broken sequence), %d "
-                "dropped for an invalid time", len(out), n_censored, n_invalid)
+                "dropped for an invalid time; %d flagged-valid trips treated as invalid for a "
+                "missing or negative E_BEGINN/E_ANKUNFT", len(out), n_censored, n_invalid,
+                n_trips_invalid_time)
     return out
 
 
