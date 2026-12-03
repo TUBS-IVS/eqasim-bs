@@ -16,8 +16,10 @@ acquisition:
     Regenerate with: python scripts/build_srv_school_weight.py --raw <srv2023_raw dir> --census
     <2000S-2038_ALTGR2_GEOLK4.json> --out-dir <dir>. Reads
     SrV2023_Personen.csv and SrV2023_Haushalte.csv (local-only raw microdata) and the census JSON
-    of zensus2022_school_degree_by_kreis_age. The CSV header names the sha256 of both SrV files and
-    the text sha256 of the builder script and of its module.
+    of zensus2022_school_degree_by_kreis_age; SrV2023_Wege.csv only for the header line that states how
+    the employed share, the share with a work-purpose trip and the work-trip share among the employed of
+    the district work-control universe move from the plain to the corrected weight. The CSV header names
+    the sha256 of the three SrV files and the text sha256 of the builder script and of its module.
   script: scripts/build_srv_school_weight.py
 storage:
   expected_path: eqasim-data/data/braunschweig/srv/srv2023_school_weight_factors.csv
@@ -28,7 +30,8 @@ verification:
   notes: |
     Committed with the checkout (git add -f past the eqasim-data/* rule, under the SrV aggregate
     entry of the .gitignore comment). Raking, factor lookup, census parser and reader are tested on
-    synthetic input in tests/test_srv_school_weight.py.
+    synthetic input in tests/test_srv_school_weight.py; tests/test_shift_days_table_regeneration.py
+    rebuilds the committed tables of the shift days from the local raw data where it is present.
 requirements:
   synthesis: not_needed
   matsim: not_needed

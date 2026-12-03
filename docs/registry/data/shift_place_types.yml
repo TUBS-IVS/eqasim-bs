@@ -1,6 +1,6 @@
 dataset: shift_place_types
 title: Place type of every building use class of the workplace potentials (production, logistics, care, other)
-provider: in-repo table, hand-written from the shift-days design (section 7.5) and the official shift-work statistics
+provider: in-repo table, hand-written for the shift days of issue TUBS-IVS/eqasim-bs#709 from the official shift-work statistics
 vintage: Mikrozensus 2023 (first results) for the statistics behind the choice; the table itself 2026-12-03
 geography: use classes (bosserhof_class, cleaned) of the building file of the workplace potentials; no spatial unit
 crs: null
@@ -23,8 +23,9 @@ verification:
   notes: |
     Committed with the checkout (git add -f past the eqasim-data/* rule, see the .gitignore comment). The
     reader rejects a type outside the four and names the use class; the fit refuses a use class that is
-    missing from the table. tests/test_shift_place_fit.py checks the three shift types against the use
-    classes of design section 7.5 and the retail and hospitality classes against the owner's decision.
+    missing from the table. tests/test_shift_place_fit.py checks that exactly the production, logistics and
+    care use classes are shift places and that the retail and hospitality classes are ordinary places, as the
+    owner decided.
 requirements:
   synthesis: not_needed
   matsim: not_needed
@@ -34,7 +35,7 @@ licensing:
   restricted: false
   redistribution: allowed
 limitations: |
-  Production, logistics and care are the shift places (design section 7.5); every other use class is an
+  Production, logistics and care are the shift places; every other use class is an
   ordinary place (other). All workers of a place are treated alike: a day-only firm in a production building
   counts as a shift place, a shift operation in an office-class building does not. No table of researched
   sites corrects the types.
@@ -54,7 +55,7 @@ limitations: |
   Retail and hospitality are ordinary places all the same: the same press release shows accommodation and food
   service above the average (shift work 21 %), and table 53 shows retail (WZ 47, 20.7 %) and restaurants and
   catering (WZ 56, 17.8 %) above its overall figure, but the owner declined a place type for them on
-  2 December 2026 (design section 13, number 6). Their unusual hours are in the model through the observed
+  2 December 2026. Their unusual hours are in the model through the observed
   diaries and the ordinary assignment by work weight; the feature has to get the large shift establishments
   right, whose shift changes are the visible traffic effect.
 notes: |

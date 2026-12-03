@@ -141,8 +141,9 @@ zensus_hh_inspect.txt
 # srv2023_morning_departure_from_workplace.csv; records docs/registry/data/srv2023_work_time_class_*.yml and
 # srv2023_morning_departure_from_workplace.yml; the SrV aggregate rule above covers them), the shift-place tables
 # of scripts/estimate_shift_place_weight.py (eqasim-data/data/braunschweig/svb/shift_place_types.csv,
-# shift_place_weights.csv and shift_place_weights_without_wolfsburg_salzgitter.csv; records
-# docs/registry/data/shift_place_types.yml and shift_place_weights.yml), plus the
+# shift_place_weights.csv, shift_place_weights_without_wolfsburg_salzgitter.csv and
+# shift_place_weights_leave_one_out.csv; records docs/registry/data/shift_place_types.yml,
+# shift_place_weights.yml and shift_place_weights_leave_one_out.yml), plus the
 # documentation markdown.
 # NOT committed (restricted source licences, issue #436, ADR-0140): the three geometry files
 # parking_zones_2026.geojson, parking_resident_districts_2026.geojson and parking_garages_2026.geojson

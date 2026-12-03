@@ -39,14 +39,19 @@ licensing:
 limitations: |
   work_trip_rate: corrected-weight share of the persons of the work-control universe (ages 14 and over,
   at home or mobile, readable employment status; age bound read from kreis_attribute_control) of the
-  school class with a trip of E_ZWECK_9 1 or 2. The shares of early and late are among the workers of
+  school class with a trip of E_ZWECK_9 1 or 2. work_trip_rate_20_69: the same rule for the persons aged
+  20 to 69 only, the ages of the census school-degree table (zensus2022_school_degree_by_kreis_age) and of
+  the school-weight correction; it is the rate to combine with a census school mix of those ages, while
+  work_trip_rate also holds ages the census mix does not cover. The shares of early and late are among the workers of
   base 1 whose workplace lies in Wolfsburg (03103). School class other (V_SCHULAB 4, -9, -10) has no
   row; their count is stated in the header (the rows plus those persons are all Wolfsburg workers).
 
   Definitions: braunschweig/calibration/work_time_classes.py (classes early, late, evening, other and
-  the morning flag; bounds are the shift-days design values, ASSUMPTION, not data-derived; a person
-  without a stay at the own workplace is class other; broken trip sequences are censored and counted,
-  not classed). Weight: GEWICHT_P_ZENSUS corrected for the school degree
+  the morning flag; the bounds are constants of that module set for the shift days of issue
+  TUBS-IVS/eqasim-bs#709 from typical duty times, ASSUMPTION, not data-derived; a trip counts for the
+  stay rules when both clock times E_BEGINN and E_ANKUNFT are present, E_WEG_GUELTIG (it judges duration
+  and length) is a counted diagnostic only; a stay after a broken trip sequence is censored and counted;
+  a person without a stay at the own workplace is class other). Weight: GEWICHT_P_ZENSUS corrected for the school degree
   (srv2023_school_weight_factors.csv); share_plain_* columns use the uncorrected weight. 95 % intervals
   are Wilson intervals on the Kish effective sample size, no bootstrap.
 

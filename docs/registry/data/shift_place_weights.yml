@@ -27,7 +27,8 @@ verification:
   notes: |
     Committed with the checkout (git add -f past the eqasim-data/* rule, see the .gitignore comment), together
     with shift_place_weights_without_wolfsburg_salzgitter.csv (same columns, same fit without the municipalities
-    03102000 and 03103000). The rule, the weight shares and the table assembly are tested on synthetic units in
+    03102000 and 03103000) and shift_place_weights_leave_one_out.csv (record shift_place_weights_leave_one_out).
+    The rule, the weight shares and the table assembly are tested on synthetic units in
     tests/test_shift_place_fit.py. The weights are not an SrV result and carry no validation claim.
 requirements:
   synthesis: not_needed
@@ -42,27 +43,33 @@ limitations: |
   Per class (early, late) the share of the class in a destination unit is fitted as a weighted straight line
   (weight n_effective, classical standard errors) in the unit's share of positive building work weight at shift
   places (production, logistics, care of shift_place_types.csv); the value at 0 is the rate at ordinary places,
-  the value at 1 the rate at shift places. Evening copies the late weight (ASSUMPTION of the design; it is not fitted
-  on its own). Units without respondents (n_effective 0) are left out by name in the header.
+  the value at 1 the rate at shift places. Evening copies the late weight (ASSUMPTION; it is not fitted
+  on its own). A unit is left out of the fit of a class when it has no respondents (n_effective 0), no positive
+  building work weight or no share of that class; the header names each such unit with its reason.
 
   The five cases of the rule, in this order: (1) fewer than three units or no variation: not_identified;
   (2) slope not clearly positive: no_evidence, no weight; (3) rate at shift places outside 0 to 1:
   not_identified; (4) rate at ordinary places above zero: ok, weight = ratio of the point values bounded to 1 to
   50; (5) rate at ordinary places zero or below: ordinary_rate_not_positive, weight = the bound of 50 (ASSUMPTION
-  "practically no such days at ordinary places", stated in the design before these data were read; the raw fit
+  "practically no such days at ordinary places", fixed before these data were read; the raw fit
   stays readable in the columns).
   At the build of 2026-12-03 on the candidate release 2025b: with all units early met case 4 and late met case 5
   (evening with it); without Wolfsburg and Salzgitter early met case 4 and late met case 2. The numbers are in
-  the two committed tables, not here.
+  the committed tables, not here.
+
+  Sample limits. SrV surveys the residents of the seven surveyed districts only. A destination unit in Wolfsburg
+  therefore holds in-commuters only (Wolfsburg residents are not surveyed), and commuters from outside the region
+  are missing in every unit; a unit's class share describes the surveyed residents who work there, not all of its
+  workers. Which units carry the fit is in the leave-one-out table (record shift_place_weights_leave_one_out).
 
   The weights belong to the building file they were fitted on; the exchange of part 4 refuses them for another.
   The per-building municipality comes from the building-to-municipality table of the release
   (building_changes.csv), not from the municipality ledger (municipality_ledger.csv), which holds one row per
-  municipality. These destination shares are the ones the cross-check of the design's section 7.8 looks at again,
-  so that check is not independent of the weights.
+  municipality. These destination shares are the ones the later cross-check of the modelled shift days against SrV
+  (issue TUBS-IVS/eqasim-bs#709) looks at again, so that check is not independent of the weights.
 
   Owner's gate: the owner confirms the weights or writes other values into the table (source then reads
   owner, <date>) before part 4 builds the workplace exchange on them. A class with no_evidence or
   not_identified has no weight until the owner has decided.
 notes: |
-  Part of the shift-days feature (issue #709, part 1, task 3b). Types: record shift_place_types.
+  Part of the shift-days feature (issue TUBS-IVS/eqasim-bs#709, part 1). Types: record shift_place_types.
