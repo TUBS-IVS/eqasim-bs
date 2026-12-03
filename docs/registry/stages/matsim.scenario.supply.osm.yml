@@ -1,14 +1,19 @@
 stage: matsim.scenario.supply.osm
 title: Road network build
 layer: matsim
-description: Upstream pt2matsim OSM network conversion over the ZGB/cordon extract.
+description: Upstream pt2matsim OSM network conversion over the ZGB/cordon extract; extended with a cap of the car
+  free speed (ADR-0218, config key car_max_freespeed_kmh, null = off and the network stays pt2matsim's output byte for
+  byte). pt2matsim writes an intermediate file, braunschweig.matsim.scenario.network_speed_cap lowers every road link
+  (car, car_passenger, truck) above the cap to it and writes network.xml.gz; the counts (car links seen and capped,
+  capped length, maximum free speed before and after) go to the log and to supply_osm_report.json.
 lineage:
-  type: configured
+  type: extended
   upstream: null
-  notes: Inherited eqasim stage; only its regional inputs/configuration differ from the Bavaria
-    baseline.
+  notes: Inherited eqasim stage; regional inputs/configuration differ from the Bavaria baseline, and the car free
+    speed cap of ADR-0218 is applied to pt2matsim's output.
 code:
 - matsim/scenario/supply/osm.py
+- braunschweig/matsim/scenario/network_speed_cap.py
 pipelines:
   popsim_mid: active
   popsim_open: active
@@ -16,3 +21,5 @@ pipelines:
 production: true
 inputs:
 - osm_niedersachsen
+decisions:
+- ADR-0218

@@ -1,13 +1,29 @@
-import os.path
+import json
+import logging
+import os
 
 import matsim.runtime.pt2matsim as pt2matsim
 
 from braunschweig import synpp_tokens
+from braunschweig.matsim.scenario import network_speed_cap
+
+logger = logging.getLogger(__name__)
+
+#: Config key of the car free speed cap in km/h (ADR-0218); ``null`` switches it off.
+CAR_MAX_FREESPEED_KEY = "car_max_freespeed_kmh"
+#: Code default of the cap; the production value and its source are in ``configs/base_bs.yml`` and ADR-0218.
+DEFAULT_CAR_MAX_FREESPEED_KMH = 130.0
+
+#: The file pt2matsim writes; the capped (or, with the cap off, renamed) network is ``network.xml.gz``.
+_PT2MATSIM_NETWORK_FILE = "network_pt2matsim.xml.gz"
+_NETWORK_FILE = "network.xml.gz"
+_REPORT_FILE = "supply_osm_report.json"
 
 # Helpers whose code this stage runs (ADR-0194): ``pt2matsim`` is a declared stage it runs as a library
 # (``pt2matsim.run``), so the DAG edge covers its output, not this code. The rest is what ``pt2matsim``
 # imports and runs (the Git, Java and Maven launchers and the JVM watchdog), hashed by name.
-_HELPER_MODULES = (pt2matsim,)
+# ``network_speed_cap`` rewrites pt2matsim's output (ADR-0218).
+_HELPER_MODULES = (pt2matsim, network_speed_cap)
 _DEFERRED_HELPER_MODULE_NAMES = (
     "matsim.runtime.git",
     "matsim.runtime.java",
@@ -22,6 +38,7 @@ def configure(context):
     context.stage("data.spatial.iris")
 
     context.config("export_detailed_network", False)
+    context.config(CAR_MAX_FREESPEED_KEY, DEFAULT_CAR_MAX_FREESPEED_KMH)
 
     # synpp scopes config per stage (issue #229): this stage's execute() calls
     # pt2matsim.run(), which reads pt2matsim_version and the java.run options from
@@ -60,7 +77,7 @@ def execute(context):
 
         content = content.replace(
             '<param name="outputNetworkFile" value="null" />',
-            '<param name="outputNetworkFile" value="network.xml.gz" />'
+            '<param name="outputNetworkFile" value="%s" />' % _PT2MATSIM_NETWORK_FILE
         )
 
         if context.config("export_detailed_network"):
@@ -87,5 +104,37 @@ def execute(context):
         arguments=["config.xml"]
     )
 
-    assert(os.path.exists("%s/network.xml.gz" % context.path()))
-    return "network.xml.gz"
+    pt2matsim_path = os.path.join(context.path(), _PT2MATSIM_NETWORK_FILE)
+    network_path = os.path.join(context.path(), _NETWORK_FILE)
+    if not os.path.exists(pt2matsim_path):
+        raise FileNotFoundError("[supply.osm] pt2matsim wrote no network at %s" % pt2matsim_path)
+
+    report = {CAR_MAX_FREESPEED_KEY: _car_max_freespeed_kmh(context)}
+    if report[CAR_MAX_FREESPEED_KEY] is None:
+        # Cap off: the network is pt2matsim's output byte for byte.
+        os.replace(pt2matsim_path, network_path)
+        logger.info("[supply.osm] car free speed cap off (%s: null): network as written by pt2matsim",
+                    CAR_MAX_FREESPEED_KEY)
+    else:
+        report.update(network_speed_cap.cap_car_freespeed(
+            pt2matsim_path, network_path, report[CAR_MAX_FREESPEED_KEY]))
+        os.remove(pt2matsim_path)
+        logger.info("[supply.osm] car free speed cap %s km/h: capped %d of %d car links (%.1f %%), %.1f km",
+                    report[CAR_MAX_FREESPEED_KEY], report["car_links_capped"], report["car_links_seen"],
+                    100.0 * report["car_links_capped"] / report["car_links_seen"], report["capped_length_km"])
+
+    with open(os.path.join(context.path(), _REPORT_FILE), "w") as handle:
+        json.dump(report, handle, indent=2, sort_keys=True)
+
+    return _NETWORK_FILE
+
+
+def _car_max_freespeed_kmh(context):
+    """The configured cap in km/h as a float, or ``None`` when it is switched off; raises on any other value."""
+    value = context.config(CAR_MAX_FREESPEED_KEY)
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not value > 0:
+        raise ValueError("[supply.osm] %s must be a number > 0 (km/h) or null (cap off), got %r"
+                         % (CAR_MAX_FREESPEED_KEY, value))
+    return float(value)
