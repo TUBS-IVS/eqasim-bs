@@ -40,7 +40,8 @@ limitations: |
   Base 3: every respondent with a weight whose FIRST reported trip is valid, starts at the own
   workplace (E_START_ZWECK 1) and departs 05:00 to 07:30, both ends included; no later trip to work is
   needed. The table is regional because of the number of persons of this base (stated in the header).
-  Ten bins; the last bin includes 07:30; the shares sum to 1; n_persons sums to the persons of base 3.
+  Ten bins; the last bin includes 07:30; the shares sum to 1; n_persons sums to the persons of base 3. The
+  header states the Kish n_effective of base 3 (a few weights carry much of the total).
 
   Definitions: braunschweig/calibration/work_time_classes.py (classes early, late, evening, other and
   the morning flag; bounds are the shift-days design values, ASSUMPTION, not data-derived; a person

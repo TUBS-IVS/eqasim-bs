@@ -309,6 +309,15 @@ def work_time_frames(persons: pd.DataFrame, trips: pd.DataFrame, households: pd.
                      max_censored_rate: float = DEFAULT_MAX_CENSORED_RATE) -> Frames:
     """Build the per-person frames of the three bases from SrV persons, trips and households.
 
+    The selection of base 1 (``prepare_universe_persons``, age from
+    ``kreis_attribute_control.WORK_BY_EMPLOYMENT_MIN_AGE_YEARS``, a readable employment status, a
+    trip with ``E_ZWECK_9`` in ``WORK_E_ZWECK_9``) is the rule of the district work control. Its
+    age and employment narrowing is an inline step of
+    ``srv_participation_universe.build_work_by_employment_aggregate``, with no function to import;
+    it is not restated as an independent rule: ``_guard_universe_matches_the_work_control`` runs
+    that aggregate on the same input and raises when its per-Kreis person counts differ from this
+    selection's.
+
     Parameters
     ----------
     persons:
@@ -407,8 +416,8 @@ def work_time_frames(persons: pd.DataFrame, trips: pd.DataFrame, households: pd.
     morning = _respondent_frame(morning_stays, keep, "morning start")
     morning = morning.rename(columns={"departure_min": "morning_departure_min"})
     evening = _respondent_frame(evening_stays, keep, "evening arrival")
-    morning = _with_state(morning, "V_START_AGS")
-    evening = _with_state(evening, "V_ZIEL_AGS")
+    morning = _with_state(morning, "V_START_AGS (workplace of the morning stay)")
+    evening = _with_state(evening, "V_ZIEL_AGS (workplace of the evening stay)")
     diag.update(n_morning_starts=len(morning), n_evening_terminals=len(evening),
                 n_morning_in_base=int(base["morning"].sum()))
     logger.info("[work time classes] morning starts %d (of them in base 1: %d); terminal evening arrivals %d",
@@ -427,7 +436,10 @@ def _respondent_frame(stays: pd.DataFrame, keep: pd.DataFrame, label: str) -> pd
 
 
 def _with_state(frame: pd.DataFrame, column: str) -> pd.DataFrame:
-    """Add ``workplace_ags``, ``dest_kreis`` and ``destination_kind`` from the stay's ``workplace_ags``."""
+    """Add ``workplace_ags``, ``dest_kreis`` and ``destination_kind`` from the stay's ``workplace_ags``.
+
+    ``column`` is the SrV field the stay's ``workplace_ags`` was read from, named in the error text.
+    """
     present = pd.Series(True, index=frame.index)
     state = _destination_state(frame["workplace_ags"], present, column, absent_kind="unknown")
     return pd.concat([frame.drop(columns="workplace_ags"), state], axis=1)
@@ -499,9 +511,23 @@ def destination_table(frames: Frames, *, min_municipality_workers: int = DEFAULT
 
 
 def wolfsburg_inputs_table(frames: Frames) -> pd.DataFrame:
-    """Per school class: regional work-trip rate and the early/late shares of the Wolfsburg workers."""
+    """Per school class: regional work-trip rate and the early/late shares of the Wolfsburg workers.
+
+    Rows exist for the classes ``with`` and ``without`` only (the two classes Task 5 reads). Persons
+    of every other school class (``S.SCHOOL_OTHER``: no completed or no known degree) are in neither
+    row; they are counted, logged as a rate and returned in ``.attrs`` (``n_universe``,
+    ``n_universe_other``, ``n_workers``, ``n_workers_other``) for the table header.
+    """
     universe, base = frames.work_universe, frames.base_work_trip
     workers = base[base["dest_kreis"] == WOLFSBURG_KREIS]
+    unknown = sorted(set(universe["school_class"]) - set(SCHOOL_CLASSES) - {S.SCHOOL_OTHER})
+    if unknown:
+        raise ValueError("wolfsburg inputs: unknown school class value(s) %s" % unknown)
+    n_universe_other = int((~universe["school_class"].isin(SCHOOL_CLASSES)).sum())
+    n_workers_other = int((~workers["school_class"].isin(SCHOOL_CLASSES)).sum())
+    logger.info("[work time classes] wolfsburg inputs: school class other is in no row: universe %s, "
+                "Wolfsburg workers %s", _rate(n_universe_other, len(universe)),
+                _rate(n_workers_other, len(workers)))
     rows = []
     for school in SCHOOL_CLASSES:
         group = universe[universe["school_class"] == school]
@@ -513,7 +539,10 @@ def wolfsburg_inputs_table(frames: Frames) -> pd.DataFrame:
             "n_persons": summary["n_persons"], "n_effective": summary["n_effective"],
             **{key: summary[key] for cls in ("early", "late")
                for key in ("share_" + cls, "ci95_low_" + cls, "ci95_high_" + cls)}})
-    return pd.DataFrame(rows)
+    table = pd.DataFrame(rows)
+    table.attrs.update(n_universe=int(len(universe)), n_universe_other=n_universe_other,
+                       n_workers=int(len(workers)), n_workers_other=n_workers_other)
+    return table
 
 
 def night_balance_summary(frames: Frames) -> dict:
@@ -617,7 +646,13 @@ def main(argv=None) -> int:
         "over, at home or mobile, readable employment status) of that class with a trip of E_ZWECK_9 1 or 2, "
         "regional; n_universe_persons is its raw base. n_persons, n_effective, share_early and share_late "
         "are among the workers of base 1 whose workplace lies in Wolfsburg (03103)"
-        % KAC.WORK_BY_EMPLOYMENT_MIN_AGE_YEARS] + common, wolfsburg)
+        % KAC.WORK_BY_EMPLOYMENT_MIN_AGE_YEARS,
+        "Persons of school class other (V_SCHULAB 4, -9, -10: no completed or no known degree) are in neither "
+        "row: %d of the %d persons of the universe and %d of the %d Wolfsburg workers (the sum of n_persons "
+        "of the two rows plus %d is the number of Wolfsburg workers)"
+        % (wolfsburg.attrs["n_universe_other"], wolfsburg.attrs["n_universe"],
+           wolfsburg.attrs["n_workers_other"], wolfsburg.attrs["n_workers"],
+           wolfsburg.attrs["n_workers_other"])] + common, wolfsburg)
 
     distribution = morning_departure_distribution(frames.morning_starts, "weight")
     _write(args.out_dir / TABLE_MORNING, [
@@ -625,6 +660,9 @@ def main(argv=None) -> int:
         "respondent with a weight, wherever the workplace lies; no later trip to work is needed) whose "
         "FIRST reported trip is valid, starts at the own workplace and departs 05:00 to 07:30 (both ends "
         "included), so the table is regional" % int(distribution["n_persons"].sum()),
+        "Kish effective sample size of base 3: n_effective %.1f of %d persons; one weight can be a large part "
+        "of the total, so read single bins with that in mind"
+        % (_kish(frames.morning_starts["weight"]), len(frames.morning_starts)),
         "One row per quarter hour, bin_end_min is exclusive except for the last bin, which includes "
         "07:30; share = corrected-weight share, the shares sum to 1; n_persons sums to the persons of base 3"]
         + common, distribution)

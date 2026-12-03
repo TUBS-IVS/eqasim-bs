@@ -1,6 +1,6 @@
 """Tests for scripts/extract_srv_work_time_classes.py (issue #709, shift-days part 1, task 3).
 
-A synthetic SrV fixture of 12 persons in two home districts (Braunschweig 03101, Gifhorn 03151):
+A synthetic SrV fixture of 13 persons in two home districts (Braunschweig 03101, Gifhorn 03151):
 
 ====  =====  ======  ===================================================================
 pers  home   school  day
@@ -17,6 +17,7 @@ H9    03151  without ordinary day, workplace outside the region (03241001)
 H10   03151  with    ordinary day, workplace municipality not asked (-8)
 H11   03151  other   aged 10, a work-purpose trip: outside the person universe
 H12   03151  with    late day, workplace in Wolfsburg
+H13   03151  other   ordinary day, workplace in Wolfsburg (school class other, inside the universe)
 ====  =====  ======  ===================================================================
 
 Plain weight 1 for everyone; the corrected weight is 2 for school class ``with``.
@@ -59,7 +60,7 @@ def _workday(person, arrival, departure, dest="03101000", length_after=60):
 
 def _fixture():
     classes = {1: "with", 2: "without", 3: "without", 4: "with", 5: "without", 6: "without",
-               7: "with", 8: "without", 9: "without", 10: "with", 11: "other", 12: "with"}
+               7: "with", 8: "without", 9: "without", 10: "with", 11: "other", 12: "with", 13: "other"}
     kreis = {i: "03101" if i <= 6 else "03151" for i in classes}
     age = {i: 10 if i == 11 else 30 + i for i in classes}
     persons = pd.DataFrame({
@@ -83,7 +84,8 @@ def _fixture():
         + _workday(9, 540, 1000, dest="03241001")
         + _workday(10, 540, 1000, dest="-8")
         + _workday(11, 360, 840, dest="03151009")
-        + _workday(12, 840, 1260, dest="03103000"))
+        + _workday(12, 840, 1260, dest="03103000")
+        + _workday(13, 540, 1000, dest="03103000"))
     persons["E_ANZ_WEGE"] = [sum(1 for t in trips if t["HHNR"] == i) for i in classes]
     households = pd.DataFrame({"HHNR": list(classes),
                                "AGS": [3101000 if kreis[i] == "03101" else 3151009 for i in classes]})
@@ -113,7 +115,7 @@ def test_shares_are_conditional_on_the_work_controls_persons():
     frames = _frames()
     base = frames.base_work_trip
     # H11 (aged 10) and H6 (no work-purpose trip) are not in the base
-    assert len(base) == 10
+    assert len(base) == 11
     assert not base["HHNR"].isin([6, 11]).any()
     # a business-only day is in the base and is class other
     business = base[base["HHNR"] == 5].iloc[0]
@@ -158,7 +160,7 @@ def test_plain_and_corrected_shares_differ_only_by_the_weight():
 
 
 def test_destination_units_below_forty_workers_go_to_the_district_rest():
-    # default threshold 40: every municipality of the 12-person fixture is below it
+    # default threshold 40: every municipality of the 13-person fixture is below it
     frames = _frames()
     table = X.destination_table(frames)
     assert "municipality" not in set(table["unit_kind"])
@@ -166,7 +168,7 @@ def test_destination_units_below_forty_workers_go_to_the_district_rest():
     # threshold 2 keeps the municipalities with two or more raw workers, the rest goes to the rest row
     table2 = X.destination_table(frames, min_municipality_workers=2)
     assert _row(table2, unit_kind="municipality", unit_id="03101000")["n_persons"] == 4
-    assert _row(table2, unit_kind="municipality", unit_id="03103000")["n_persons"] == 2
+    assert _row(table2, unit_kind="municipality", unit_id="03103000")["n_persons"] == 3
     assert "03151009" not in set(table2["unit_id"])
     assert _row(table2, unit_kind="district_rest", unit_id="03151_rest")["n_persons"] == 1
 
@@ -186,7 +188,7 @@ def test_municipality_and_rest_rows_cover_the_region_without_overlap():
     groups = table[table["unit_kind"] == "group"]
     assert sorted(groups["unit_id"]) == ["braunschweig", "other_zgb", "salzgitter", "wolfsburg"]
     assert groups["n_persons"].sum() == region_persons
-    assert _row(groups, unit_id="wolfsburg")["n_persons"] == 2
+    assert _row(groups, unit_id="wolfsburg")["n_persons"] == 3
     # all non-group rows together are the whole base
     assert table[table["unit_kind"] != "group"]["n_persons"].sum() == len(frames.base_work_trip)
 
@@ -230,6 +232,9 @@ def test_wolfsburg_inputs_hold_both_school_classes():
     expected = rate.loc[rate.has_work_trip, "weight"].sum() / rate["weight"].sum()
     assert without_row["work_trip_rate"] == pytest.approx(expected)
     assert without_row["n_universe_persons"] == len(rate)
+    # the school-class-other worker (H13) is in no row, but counted: rows + other = all Wolfsburg workers
+    assert table.attrs["n_workers_other"] == 1 and table.attrs["n_universe_other"] == 1
+    assert table["n_persons"].sum() + table.attrs["n_workers_other"] == table.attrs["n_workers"] == 3
 
 
 # ------------------------------------------------------------------------------ morning departures

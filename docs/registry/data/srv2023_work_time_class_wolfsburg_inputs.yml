@@ -41,7 +41,7 @@ limitations: |
   at home or mobile, readable employment status; age bound read from kreis_attribute_control) of the
   school class with a trip of E_ZWECK_9 1 or 2. The shares of early and late are among the workers of
   base 1 whose workplace lies in Wolfsburg (03103). School class other (V_SCHULAB 4, -9, -10) has no
-  row.
+  row; their count is stated in the header (the rows plus those persons are all Wolfsburg workers).
 
   Definitions: braunschweig/calibration/work_time_classes.py (classes early, late, evening, other and
   the morning flag; bounds are the shift-days design values, ASSUMPTION, not data-derived; a person
