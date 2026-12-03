@@ -1,0 +1,508 @@
+"""Acceptance rule "a control meets its target" and the evaluation of two PopulationSim runs.
+
+Issue #709 (shift days, ADR-0219), section 7.8 of the design: the work-time-class district control
+is judged on two PopulationSim runs at one commit, the control off and on. This module holds the
+pre-registered numeric rule (:func:`meets_target`), the realised fit of every ACTIVE district
+control of a run (:func:`control_fit`), the number of different diaries behind the early and late
+persons (:func:`diaries_behind`) and the four acceptance points (:func:`evaluate_control_runs`).
+It is a reusable analysis, not a synthesis step; ``scripts/evaluate_work_time_class_runs.py`` is its
+command line.
+
+Where the realised numbers come from: the synthetic population frames the run wrote (households and
+persons), exactly as :mod:`participation_fit` does. PopulationSim's own summary files are not read
+anywhere in this repository, so none is introduced here. A control is therefore judged on the
+population AFTER everything that followed the solve (integerisation, member completion), which is
+what the spec's rule asks for ("on the population as PopulationSim writes it").
+
+HONESTY CAVEAT: the targets STEER the raking, so a met target is raking convergence, never
+agreement with reality; the acceptance points test the mechanism and the existing controls'
+robustness, not the survey.
+
+Units: all shares are FRACTIONS (as every table of this plan stores them); the rule converts to
+percentage points itself, and the ``value`` / ``bound`` columns of the acceptance table are named
+in their ``unit`` column.
+"""
+from __future__ import annotations
+
+import logging
+from typing import Iterable, Mapping, Sequence
+
+import numpy as np
+import pandas as pd
+
+from braunschweig.popsim import control_spec as cs
+from braunschweig.popsim import kreis_attribute_control as kac
+
+LOGGER = logging.getLogger("braunschweig.analysis.control_acceptance")
+
+#: The rule of section 7.8: ``|realised - target| <= min(CAP, max(FLOOR, RELATIVE x target))``, in
+#: percentage points; ``MEETS_TARGET_RELATIVE`` is a fraction of the target share.
+MEETS_TARGET_FLOOR_PP, MEETS_TARGET_RELATIVE, MEETS_TARGET_CAP_PP = 0.3, 0.10, 1.0
+#: Acceptance point 3: the effective number of executed diaries behind the early and the late persons
+#: of every district.
+MIN_EFFECTIVE_DIARIES = 30.0
+#: Numerical slack of the bound comparison (percentage points): 100 x a float difference of two
+#: shares can sit a few ulp over an exact bound.
+_BOUND_SLACK_PP = 1e-9
+
+#: The control of the feature, and the classes whose diaries acceptance point 3 counts.
+WORK_TIME_CLASS_CONTROL = "work_time_class"
+DIARY_CLASSES = ("early", "late")
+#: Prefix of the three school-degree controls (``control_spec.tier3_controls``), acceptance point 2.
+SCHOOL_CONTROL_PREFIX = "schulabschluss_"
+#: ``tier`` of a margin that is no registry entry (the Tier-3 census controls).
+CENSUS_TIER = "tier3"
+
+#: Columns of the margins table; a margin is one (district, control, category) the solve used.
+MARGIN_COLUMNS = ("ars5", "control", "category", "level", "tier", "target_share", "expression",
+                  "base_expression", "min_age", "max_age", "reason")
+#: Columns of the fit table: the margin plus what was realised.
+FIT_COLUMNS = (*MARGIN_COLUMNS, "realised_share", "n_units", "meets_target")
+#: Person age columns, in the order they are looked for (the seed expressions use ``HP_ALTER``).
+AGE_COLUMNS = ("HP_ALTER", "age")
+#: Persons without a plan source key are not counted in :func:`diaries_behind`.
+DIARY_COLUMNS = ("ars5", "category", "n_persons", "n_diaries", "n_effective_diaries")
+ACCEPTANCE_COLUMNS = ("point", "scope", "ars5", "control", "category", "value", "bound", "unit",
+                      "passed", "met_off", "met_on", "reason")
+
+_AGGREGATE_ARS5 = ("03ZGB", "Gesamt")
+
+
+# --------------------------------------------------------------------------- #
+# The rule
+# --------------------------------------------------------------------------- #
+
+def meets_target_bound_pp(target_share: float) -> float:
+    """The bound of the rule in percentage points for a target share (a fraction)."""
+    return min(MEETS_TARGET_CAP_PP,
+               max(MEETS_TARGET_FLOOR_PP, MEETS_TARGET_RELATIVE * 100.0 * float(target_share)))
+
+
+def meets_target(realised_share: float, target_share: float) -> bool:
+    """Whether a control meets its target; both arguments are FRACTIONS.
+
+    ``abs(100 x (realised - target)) <= min(CAP, max(FLOOR, RELATIVE x 100 x target))``, the one
+    rule of section 7.8. A missing (NaN) share never meets a target.
+    """
+    if pd.isna(realised_share) or pd.isna(target_share):
+        return False
+    deviation_pp = abs(100.0 * (float(realised_share) - float(target_share)))
+    return bool(deviation_pp <= meets_target_bound_pp(target_share) + _BOUND_SLACK_PP)
+
+
+def effective_number(weights: np.ndarray) -> float:
+    """Kish effective number ``(sum w)^2 / sum w^2``; 0.0 when no weight is positive.
+
+    Four equal weights give 4; the weights 3, 1, 0, 0 give 1.6.
+    """
+    w = np.asarray(weights, dtype=float)
+    total_squares = float((w ** 2).sum())
+    if total_squares <= 0.0:
+        return 0.0
+    return float(w.sum() ** 2 / total_squares)
+
+
+# --------------------------------------------------------------------------- #
+# The margins of a run
+# --------------------------------------------------------------------------- #
+
+def _margin_row(ars5, control, category, level, tier, target_share, expression, base_expression,
+                min_age, max_age, reason="") -> dict:
+    return {"ars5": ars5, "control": control, "category": category, "level": level, "tier": tier,
+            "target_share": target_share, "expression": expression,
+            "base_expression": base_expression, "min_age": min_age, "max_age": max_age,
+            "reason": reason}
+
+
+def _entry_expression(ctl, predicate: str) -> str:
+    frame = "households" if ctl.level == "household" else "persons"
+    return f"({frame}.{ctl.seed_column} {predicate})"
+
+
+def _entry_margins(ctl, data_path, student_targets, districts_hint) -> list:
+    """Margin rows of one registry entry; every category of every district gets a row."""
+    level_age = (ctl.min_age if ctl.level == "person" else None,
+                 ctl.max_age if ctl.level == "person" else None)
+
+    def row(ars5, category, predicate, share, reason=""):
+        return _margin_row(ars5, ctl.name, category, ctl.level, ctl.tier, share,
+                           _entry_expression(ctl, predicate), "", *level_age, reason)
+
+    if ctl.name in kac.STUDENT_ENTRY_NAMES:
+        # The counts of a student entry are built per run (student_targets); their shares are the
+        # file's own, so the rows carry no census share table of their own.
+        if student_targets is None:
+            return [row(k, label, pred, np.nan, "student targets file not given")
+                    for k in districts_hint for label, pred in ctl.categories]
+        sub = student_targets[student_targets["control"] == ctl.name]
+        shares = {(str(r.ars5).zfill(5), r.category): float(r.target_share) for r in sub.itertuples()}
+        return [row(k, label, pred, shares.get((k, label), np.nan),
+                    "" if (k, label) in shares else "no target row in the student targets file")
+                for k in districts_hint for label, pred in ctl.categories]
+    target = kac.load_kreis_target(data_path, ctl, share_tolerance=kac.TARGET_SHARE_TOLERANCE)
+    target = kac.kreis_rows_indexed_by_ars5(target)
+    rows = []
+    for ars5, record in target.iterrows():
+        shares = record[list(ctl.target_columns)].to_numpy(dtype=float)
+        shares = shares / shares.sum()
+        for (label, predicate), share in zip(ctl.categories, shares):
+            rows.append(row(str(ars5).zfill(5), label, predicate, float(share)))
+    return rows
+
+
+def _school_margins(kreis_table: pd.DataFrame, districts: Sequence[str]) -> list:
+    """The three school-degree controls with their census shares over the COMPLETED degrees.
+
+    ``control_spec.tier3_controls`` owns the census columns and the seed expressions of
+    ``schulabschluss_low/mid/high``; the target share of one is its census count over the sum of
+    the three (``__3``, no completed degree, is dropped from the control by design), and the base
+    is the persons of the three expressions aged ``control_spec.TIER3_PERSON_MIN_AGE`` and over.
+    """
+    school = [c for c in cs.tier3_controls() if c.name.startswith(SCHOOL_CONTROL_PREFIX)]
+    if len(school) != 3:
+        raise RuntimeError(f"control_acceptance: expected 3 school-degree controls in "
+                           f"control_spec.tier3_controls, found {[c.name for c in school]}")
+    missing = [col for c in school for col in c.census_source if col not in kreis_table.columns]
+    if missing:
+        raise ValueError(f"control_acceptance: the census kreis table lacks column(s) {missing} "
+                         f"(has {list(kreis_table.columns)[:12]} ...)")
+    table = kreis_table.copy()
+    table["ARS_kreis"] = table["ARS_kreis"].astype(str).str.zfill(5)
+    table = table.drop_duplicates("ARS_kreis").set_index("ARS_kreis")
+    base = "|".join(c.expression_for("mid") for c in school)
+    rows = []
+    for ars5 in districts:
+        counts = None
+        if ars5 in table.index:
+            counts = {c.name: float(table.loc[ars5, list(c.census_source)].sum()) for c in school}
+            total = sum(counts.values())
+            if not total > 0:
+                counts = None
+        for c in school:
+            reason = "" if counts else "no census count of completed degrees for the district"
+            share = counts[c.name] / sum(counts.values()) if counts else np.nan
+            rows.append(_margin_row(ars5, c.name, "yes", "person", CENSUS_TIER, share,
+                                    c.expression_for("mid"), base, cs.TIER3_PERSON_MIN_AGE, None, reason))
+    return rows
+
+
+def margins_for_entries(entries: Iterable, data_path, *, kreis_table: pd.DataFrame,
+                        student_targets: pd.DataFrame | None = None) -> pd.DataFrame:
+    """The margins one run used: its ACTIVE registry entries plus the three school-degree controls.
+
+    ``entries``: the active ``kreis_attribute_control.REGISTRY`` entries of the run
+    (``stage.source_resolution.active_kreis_entries``); each gets one row per district and category,
+    the target share read from its committed target table under ``data_path`` and renormalised
+    over the row. ``kreis_table``: the imported census Kreis table
+    (``mid.load_kreis_control_table``), the source of the school-degree shares.
+    ``student_targets``: the stage's student targets file (``ars5, control, category,
+    target_share``) when a student entry is active; without it its rows carry a reason.
+
+    The districts are those of the registry targets (the region row dropped); with no registry entry
+    those of ``kreis_table``. A target that cannot be read raises; a single missing value is a row
+    with a reason.
+    """
+    entries = list(entries)
+    plain = [e for e in entries if e.name not in kac.STUDENT_ENTRY_NAMES]
+    districts: list = []
+    for ctl in plain:
+        target = kac.kreis_rows_indexed_by_ars5(
+            kac.load_kreis_target(data_path, ctl, share_tolerance=kac.TARGET_SHARE_TOLERANCE))
+        districts.extend(str(k).zfill(5) for k in target.index)
+    if not districts:
+        districts = list(kreis_table["ARS_kreis"].astype(str).str.zfill(5))
+    districts = sorted(dict.fromkeys(districts))
+    rows: list = []
+    for ctl in entries:
+        rows.extend(_entry_margins(ctl, data_path, student_targets, districts))
+    rows.extend(_school_margins(kreis_table, districts))
+    margins = pd.DataFrame(rows, columns=list(MARGIN_COLUMNS))
+    n_reason = int((margins["reason"] != "").sum())
+    LOGGER.info("[control_acceptance] margins: %d rows (%d controls, %d districts); %d without a "
+                "usable target (%.1f%%)", len(margins), margins["control"].nunique(), len(districts),
+                n_reason, 100.0 * n_reason / max(len(margins), 1))
+    return margins
+
+
+# --------------------------------------------------------------------------- #
+# The realised fit
+# --------------------------------------------------------------------------- #
+
+def _district_codes(frame: pd.DataFrame) -> pd.Series:
+    """The 5-digit district code per row as a string (NaN stays NaN)."""
+    codes = frame["ars5"]
+    return codes.astype("string").str.strip().str.zfill(5).astype(object).where(codes.notna(), np.nan)
+
+
+def _persons_with_district(households: pd.DataFrame, persons: pd.DataFrame) -> pd.DataFrame:
+    """``persons`` with ``ars5``: its own column, else the household's through ``H_ID``."""
+    if "ars5" in persons.columns:
+        return persons
+    if "ars5" in households.columns and "H_ID" in households.columns and "H_ID" in persons.columns:
+        return persons.merge(households[["H_ID", "ars5"]].drop_duplicates("H_ID"), on="H_ID", how="left")
+    return persons
+
+
+def _flags(expression: str, households: pd.DataFrame, persons: pd.DataFrame, length: int) -> np.ndarray:
+    """Evaluate a boolean seed expression over ``persons`` / ``households``; missing counts as False.
+
+    The expressions are the project's own constants (registry predicates, ``control_spec`` seed
+    expressions), never external input.
+    """
+    result = eval(expression, {"__builtins__": {}}, {"persons": persons, "households": households})
+    result = pd.Series(result).reset_index(drop=True)
+    if len(result) != length:
+        raise ValueError(f"expression {expression!r} gave {len(result)} values for {length} rows")
+    return result.fillna(False).astype(bool).to_numpy()
+
+
+def _age_array(persons: pd.DataFrame) -> tuple[np.ndarray | None, str]:
+    for column in AGE_COLUMNS:
+        if column in persons.columns:
+            return pd.to_numeric(persons[column], errors="coerce").to_numpy(), column
+    return None, ""
+
+
+def control_fit(households: pd.DataFrame, persons: pd.DataFrame, margins: pd.DataFrame) -> pd.DataFrame:
+    """Realised share of every margin on the placed population; one output row per margin row.
+
+    A household-level control counts each placed household once (``households`` rows), a person-level
+    control each ELIGIBLE person once: age inside ``[min_age, max_age]`` (the age column is
+    ``HP_ALTER`` or ``age``) and, for a margin with a ``base_expression`` (the school-degree controls:
+    persons with a completed degree), inside that base. The share is the persons (households) of the
+    category over the eligible ones of the district.
+
+    ``households`` / ``persons`` carry ``ars5`` (persons may take it from their household through
+    ``H_ID``) and the seed columns the margins' expressions name.
+
+    Returns ``margins`` plus ``realised_share, n_units, meets_target``. A margin that cannot be
+    evaluated (column or expression missing, no eligible unit in the district, no target) keeps its
+    row with ``realised_share`` NaN where it could not be computed, ``meets_target`` False and the
+    cause in ``reason``; the counts of such rows are logged.
+    """
+    households = households.reset_index(drop=True)
+    persons = _persons_with_district(households, persons).reset_index(drop=True)
+    frames = {"household": households, "person": persons}
+    districts = {}
+    for level, frame in frames.items():
+        districts[level] = _district_codes(frame).to_numpy() if "ars5" in frame.columns else None
+    ages, age_column = _age_array(persons)
+    if age_column:
+        LOGGER.info("[control_acceptance] person age read from column %s", age_column)
+    group_cache: dict = {}
+
+    def group_counts(spec):
+        """``{ars5: (n_eligible, n_member)}`` of one (level, expression, base, ages) group, or a reason."""
+        if spec in group_cache:
+            return group_cache[spec]
+        level, expression, base_expression, min_age, max_age = spec
+        frame = frames[level]
+        if districts[level] is None:
+            group_cache[spec] = f"the {level} table has no ars5 column"
+            return group_cache[spec]
+        try:
+            member = _flags(expression, households, persons, len(frame))
+            eligible = (_flags(base_expression, households, persons, len(frame))
+                        if base_expression else np.ones(len(frame), dtype=bool))
+        except (AttributeError, KeyError, NameError, TypeError, SyntaxError, ValueError) as error:
+            group_cache[spec] = f"expression cannot be evaluated ({type(error).__name__}: {error})"
+            return group_cache[spec]
+        if level == "person" and (not pd.isna(min_age) or not pd.isna(max_age)):
+            if ages is None:
+                group_cache[spec] = f"the persons table has none of the age columns {AGE_COLUMNS}"
+                return group_cache[spec]
+            if not pd.isna(min_age):
+                eligible = eligible & (ages >= min_age)
+            if not pd.isna(max_age):
+                eligible = eligible & (ages <= max_age)
+        counts = pd.DataFrame({"ars5": districts[level], "eligible": eligible,
+                               "member": member & eligible}).dropna(subset=["ars5"])
+        grouped = counts.groupby("ars5")[["eligible", "member"]].sum()
+        group_cache[spec] = {k: (int(r.eligible), int(r.member)) for k, r in grouped.iterrows()}
+        return group_cache[spec]
+
+    out_rows = []
+    for margin in margins.to_dict("records"):
+        spec = (margin["level"], margin["expression"],
+                margin["base_expression"] if isinstance(margin["base_expression"], str) else "",
+                margin["min_age"], margin["max_age"])
+        reason = margin["reason"] if isinstance(margin["reason"], str) else ""
+        counts = group_counts(spec)
+        realised, n_units = np.nan, 0
+        if isinstance(counts, str):
+            reason = "; ".join(r for r in (reason, counts) if r)
+        else:
+            n_eligible, n_member = counts.get(margin["ars5"], (0, 0))
+            n_units = n_eligible
+            if n_eligible > 0:
+                realised = n_member / n_eligible
+            else:
+                reason = "; ".join(r for r in (reason, "no eligible unit in the district") if r)
+        if pd.isna(margin["target_share"]) and not reason:
+            reason = "; ".join(r for r in (reason, "no target share") if r)
+        out_rows.append({**margin, "reason": reason, "realised_share": realised, "n_units": n_units,
+                         "meets_target": bool(not reason and meets_target(realised, margin["target_share"]))})
+    fit = pd.DataFrame(out_rows, columns=list(FIT_COLUMNS))
+    n_bad = int((fit["reason"] != "").sum())
+    LOGGER.info("[control_acceptance] control fit: %d margins, %d evaluated (%.1f%%), %d with a reason, "
+                "%d meet the target", len(fit), len(fit) - n_bad, 100.0 * (len(fit) - n_bad) / max(len(fit), 1),
+                n_bad, int(fit["meets_target"].sum()))
+    if n_bad:
+        LOGGER.warning("[control_acceptance] %d margins could not be evaluated; reasons: %s", n_bad,
+                       sorted(set(fit.loc[fit["reason"] != "", "reason"]))[:5])
+    return fit
+
+
+# --------------------------------------------------------------------------- #
+# The diaries behind a class
+# --------------------------------------------------------------------------- #
+
+def diary_keys(persons: pd.DataFrame) -> tuple[pd.Series, pd.Series, str]:
+    """The diary pair ``(household key, person key)`` of every person row, all rows kept.
+
+    A person's diary is the plan source ``(source_H_ID, source_P_ID)`` where the population carries
+    both columns, else ``(H_ID, P_ID)`` -- the precedence of ``trips_stage._donor_diary_frame``, which
+    removes duplicate pairs and renumbers them and so cannot say which diary each placed person
+    executes (``tests/test_control_acceptance.py`` proves the two agree on which columns win).
+    Returns the two key series and the name of the column pair used.
+    """
+    if "source_H_ID" in persons.columns and "source_P_ID" in persons.columns:
+        return persons["source_H_ID"], persons["source_P_ID"], "(source_H_ID, source_P_ID)"
+    return persons["H_ID"], persons["P_ID"], "(H_ID, P_ID)"
+
+
+def diaries_behind(persons: pd.DataFrame, column: str, categories: Sequence[str],
+                   *, min_age: int | None = None) -> pd.DataFrame:
+    """Per district and category: the persons, the different executed diaries and their effective number.
+
+    The persons of a (district, category) are first summed per diary (:func:`diary_keys`); the
+    effective number (:func:`effective_number`) is then taken over those diary counts, so thirty
+    persons who borrow one diary are ONE effective diary. Every (district, category) of the
+    population gets a row, an empty one with zeros. ``min_age`` restricts to persons of that age and
+    older (the control's universe). Persons without a diary key are not counted; their number is
+    logged and put in ``out.attrs["n_persons_without_diary_key"]``.
+
+    Columns: ``ars5, category, n_persons, n_diaries, n_effective_diaries``.
+    """
+    persons = persons.reset_index(drop=True)
+    household_key, person_key, used = diary_keys(persons)
+    ages, _ = _age_array(persons)
+    in_universe = np.ones(len(persons), dtype=bool)
+    if min_age is not None:
+        if ages is None:
+            raise KeyError(f"diaries_behind: min_age given but persons has none of {AGE_COLUMNS}")
+        in_universe = ages >= min_age
+    frame = pd.DataFrame({"ars5": _district_codes(persons).to_numpy(), "category": persons[column].to_numpy(),
+                          "h": household_key.to_numpy(), "p": person_key.to_numpy()})
+    keyless = frame["h"].isna() | frame["p"].isna()
+    n_keyless = int((keyless & in_universe & frame["category"].isin(list(categories))).sum())
+    (LOGGER.warning if n_keyless else LOGGER.info)(
+        "[control_acceptance] diaries keyed by %s; %d persons of the classes %s have no diary key and "
+        "are not counted", used, n_keyless, list(categories))
+    frame = frame[in_universe & ~keyless & frame["ars5"].notna() & frame["category"].isin(list(categories))]
+    per_diary = frame.groupby(["ars5", "category", "h", "p"]).size().rename("n").reset_index()
+    districts = sorted(set(_district_codes(persons).dropna()))
+    rows = []
+    for ars5 in districts:
+        for category in categories:
+            counts = per_diary.loc[(per_diary["ars5"] == ars5) & (per_diary["category"] == category), "n"]
+            rows.append({"ars5": ars5, "category": category, "n_persons": int(counts.sum()),
+                         "n_diaries": int(len(counts)),
+                         "n_effective_diaries": effective_number(counts.to_numpy())})
+    out = pd.DataFrame(rows, columns=list(DIARY_COLUMNS))
+    out.attrs["n_persons_without_diary_key"] = n_keyless
+    return out
+
+
+# --------------------------------------------------------------------------- #
+# The acceptance points
+# --------------------------------------------------------------------------- #
+
+def _deviation_pp(row) -> float:
+    return abs(100.0 * (float(row["realised_share"]) - float(row["target_share"])))
+
+
+def evaluate_control_runs(fit_off: pd.DataFrame, fit_on: pd.DataFrame,
+                          diaries_on: pd.DataFrame) -> pd.DataFrame:
+    """Acceptance points 1 to 4 of section 7.8 per scope (district, control, category).
+
+    1. the new control meets its target (run with the control on);
+    2. each school-degree control meets its census share (run with the control on);
+    3. at least :data:`MIN_EFFECTIVE_DIARIES` effective diaries behind the early and behind the late
+       persons of every district (:func:`diaries_behind` of the run with the control on);
+    4. no hard control that meets its target with the control off misses it with the control on; one
+       that already misses with the control off cannot regress, passes here and is listed with that
+       statement in ``reason``.
+
+    Every district, control and category must be present in BOTH runs: a missing one is a failed row
+    with its reason (the control is the one of its point; point 4 covers the hard controls other than the
+    new one). A margin with a reason in either run fails its row with that reason.
+
+    Returns ``point, scope, ars5, control, category, value, bound, unit, passed, met_off, met_on,
+    reason``; ``value`` / ``bound`` are percentage points of deviation for points 1, 2 and 4 and the
+    effective number of diaries for point 3.
+    """
+    key = ["ars5", "control", "category"]
+    off = fit_off.set_index(key)
+    on = fit_on.set_index(key)
+    keys = sorted(set(off.index) | set(on.index))
+    rows = []
+
+    def add(point, ars5, control, category, value, bound, unit, passed, met_off=None, met_on=None, reason=""):
+        rows.append({"point": point, "scope": f"{ars5}/{control}/{category}", "ars5": ars5,
+                     "control": control, "category": category, "value": value, "bound": bound,
+                     "unit": unit, "passed": bool(passed), "met_off": met_off, "met_on": met_on,
+                     "reason": reason})
+
+    for k in keys:
+        ars5, control, category = k
+        in_off, in_on = k in off.index, k in on.index
+        row_off = off.loc[k] if in_off else None
+        row_on = on.loc[k] if in_on else None
+        tier = (row_on if in_on else row_off)["tier"]
+        if control == WORK_TIME_CLASS_CONTROL:
+            point = 1
+        elif control.startswith(SCHOOL_CONTROL_PREFIX):
+            point = 2
+        elif tier == "hard":
+            point = 4
+        else:
+            continue
+        absent = [name for name, present in (("without the control", in_off), ("with the control", in_on))
+                  if not present]
+        if absent:
+            add(point, ars5, control, category, np.nan, np.nan, "pp", False,
+                reason=f"not present in the run {' and '.join(absent)}")
+            continue
+        bad = [f"{name} run: {r['reason']}" for name, r in (("off", row_off), ("on", row_on)) if r["reason"]]
+        value = np.nan if row_on["reason"] else _deviation_pp(row_on)
+        bound = np.nan if pd.isna(row_on["target_share"]) else meets_target_bound_pp(row_on["target_share"])
+        met_off, met_on = bool(row_off["meets_target"]), bool(row_on["meets_target"])
+        if point in (1, 2):
+            bad = [b for b in bad if b.startswith("on run")]
+            add(point, ars5, control, category, value, bound, "pp", not bad and met_on, met_off, met_on,
+                "; ".join(bad))
+        elif bad:
+            add(point, ars5, control, category, value, bound, "pp", False, met_off, met_on, "; ".join(bad))
+        else:
+            note = "" if met_off else "already misses the target with the control off"
+            add(point, ars5, control, category, value, bound, "pp", (not met_off) or met_on, met_off, met_on, note)
+
+    districts = sorted({k[0] for k in on.index if k[1] == WORK_TIME_CLASS_CONTROL}
+                       | set(diaries_on["ars5"]))
+    diaries = diaries_on.set_index(["ars5", "category"])
+    for ars5 in districts:
+        for category in DIARY_CLASSES:
+            if (ars5, category) not in diaries.index:
+                add(3, ars5, "diaries", category, np.nan, MIN_EFFECTIVE_DIARIES, "effective diaries", False,
+                    reason="no diary row for the district and class in the run with the control")
+                continue
+            effective = float(diaries.loc[(ars5, category), "n_effective_diaries"])
+            add(3, ars5, "diaries", category, effective, MIN_EFFECTIVE_DIARIES, "effective diaries",
+                effective >= MIN_EFFECTIVE_DIARIES)
+
+    result = pd.DataFrame(rows, columns=list(ACCEPTANCE_COLUMNS)).sort_values(
+        ["point", "ars5", "control", "category"], kind="stable").reset_index(drop=True)
+    for point, group in result.groupby("point"):
+        LOGGER.info("[control_acceptance] point %d: %d/%d rows passed", point, int(group["passed"].sum()), len(group))
+    return result
