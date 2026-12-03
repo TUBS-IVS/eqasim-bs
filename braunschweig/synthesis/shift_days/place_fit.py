@@ -36,6 +36,14 @@ PLACE_TYPES = ("production", "logistics", "care", "other")
 SHIFT_PLACE_TYPES = ("production", "logistics", "care")
 OK, BOUND, NO_EVIDENCE, NOT_IDENTIFIED = "ok", "ordinary_rate_not_positive", "no_evidence", "not_identified"
 
+#: What the SrV sample cannot show about a work-destination unit. The ONE wording: the headers of the destination
+#: table (scripts/extract_srv_work_time_classes.py) and of the shift-place weights
+#: (scripts/estimate_shift_place_weight.py) are written from it, the data records point here.
+SAMPLE_LIMITS = (
+    "Sample limits: SrV surveys the residents of the seven surveyed districts only, so a destination unit in "
+    "Wolfsburg holds in-commuters only (Wolfsburg residents are not surveyed), and commuters from outside the region "
+    "are missing in every unit; a unit's shares describe the surveyed residents who work there, not all its workers")
+
 #: classes fitted; evening copies the late weight (ASSUMPTION)
 FIT_CLASSES = ("early", "late")
 FIT_UNIT_KINDS = ("municipality", "district_rest")

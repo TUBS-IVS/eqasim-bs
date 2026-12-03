@@ -47,12 +47,8 @@ limitations: |
   on its own). A unit is left out of the fit of a class when it has no respondents (n_effective 0), no positive
   building work weight or no share of that class; the header names each such unit with its reason.
 
-  The five cases of the rule, in this order: (1) fewer than three units or no variation: not_identified;
-  (2) slope not clearly positive: no_evidence, no weight; (3) rate at shift places outside 0 to 1:
-  not_identified; (4) rate at ordinary places above zero: ok, weight = ratio of the point values bounded to 1 to
-  50; (5) rate at ordinary places zero or below: ordinary_rate_not_positive, weight = the bound of 50 (ASSUMPTION
-  "practically no such days at ordinary places", fixed before these data were read; the raw fit
-  stays readable in the columns).
+  The five cases of the rule, in this order: module docstring of braunschweig/synthesis/shift_days/place_fit.py
+  (function fit_place_rates). The raw fit stays readable in the columns.
   At the build of 2026-12-03 on the candidate release 2025b: with all units early met case 4 and late met case 5
   (evening with it); without Wolfsburg and Salzgitter early met case 4 and late met case 2. The numbers are in
   the committed tables, not here.
@@ -62,10 +58,8 @@ limitations: |
   both fit tables and the leave-one-out table. The `source` column keeps the rule case; the weights stay
   tied to the building release they were fitted on.
 
-  Sample limits. SrV surveys the residents of the seven surveyed districts only. A destination unit in Wolfsburg
-  therefore holds in-commuters only (Wolfsburg residents are not surveyed), and commuters from outside the region
-  are missing in every unit; a unit's class share describes the surveyed residents who work there, not all of its
-  workers. Which units carry the fit is in the leave-one-out table (record shift_place_weights_leave_one_out).
+  Sample limits: the constant SAMPLE_LIMITS of braunschweig/synthesis/shift_days/place_fit.py. Which units
+  carry the fit is in the leave-one-out table (record shift_place_weights_leave_one_out).
 
   The weights belong to the building file they were fitted on; the exchange of part 4 refuses them for another.
   The per-building municipality comes from the building-to-municipality table of the release

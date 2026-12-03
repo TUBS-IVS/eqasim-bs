@@ -44,8 +44,7 @@ limitations: |
   no_evidence (case 2 of the rule); with any other unit left out, early stays ok (case 4) and late stays at the
   bound (case 5). The weights are in the committed table, not here.
 
-  Sample limits as in record shift_place_weights: SrV surveys the residents of the seven surveyed districts only,
-  so the Wolfsburg unit holds in-commuters only and commuters from outside the region are missing in every unit.
+  Sample limits: the constant SAMPLE_LIMITS of braunschweig/synthesis/shift_days/place_fit.py.
   Every value is an ASSUMPTION informed by SrV, never an SrV estimate.
 notes: |
   Part of the shift-days feature (issue TUBS-IVS/eqasim-bs#709, part 1). Owner's gate and the weights: record

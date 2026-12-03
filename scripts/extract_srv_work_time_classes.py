@@ -71,6 +71,7 @@ from braunschweig.calibration import work_time_classes as W  # noqa: E402
 from braunschweig.calibration.srv_distance_targets import WOLFSBURG_KREIS, ZGB_KREISE  # noqa: E402
 from braunschweig.popsim import kreis_attribute_control as KAC  # noqa: E402
 from braunschweig.synpp_tokens import file_sha256, text_file_sha256  # noqa: E402
+from braunschweig.synthesis.shift_days.place_fit import SAMPLE_LIMITS  # noqa: E402
 
 logger = logging.getLogger("extract_srv_work_time_classes")
 
@@ -87,12 +88,6 @@ TRIPS_FILE = "SrV2023_Wege.csv"
 TRIP_COLUMNS = ["HHNR", "PNR", "WNR", "V_ZWECK", "E_ZWECK_9", "E_START_ZWECK", "E_BEGINN", "E_ANKUNFT",
                 "E_WEG_GUELTIG", "V_ZIEL_AGS", "V_START_AGS"]
 
-#: What the SrV sample cannot show about a work-destination unit (by_destination header; the same statement is in
-#: the headers of the shift-place weights of scripts/estimate_shift_place_weight.py).
-DESTINATION_SAMPLE_LIMITS = (
-    "Sample limits: SrV surveys the residents of the seven surveyed districts only, so a destination unit in "
-    "Wolfsburg holds in-commuters only (Wolfsburg residents are not surveyed), and commuters from outside the region "
-    "are missing in every unit; a unit's shares describe the surveyed residents who work there, not all its workers")
 #: Smallest number of raw surveyed workers (base 2) for a municipality to get a row of its own.
 DEFAULT_MIN_MUNICIPALITY_WORKERS = 40
 #: Highest share of censored stays (broken trip sequence) the extraction accepts; see ``main``.
@@ -719,7 +714,7 @@ def main(argv=None) -> int:
         "of base 3 (all respondents whose first trip leaves the workplace 05:00-07:30) by the municipality "
         "(V_START_AGS) of that workplace; n_evening_terminal / w_evening_terminal = terminal evening "
         "arrivals by the municipality of that workplace; a person with both counts in both",
-        DESTINATION_SAMPLE_LIMITS, no_stay_line,
+        SAMPLE_LIMITS, no_stay_line,
         validity_line] + common, destination)
 
     wolfsburg = wolfsburg_inputs_table(frames)

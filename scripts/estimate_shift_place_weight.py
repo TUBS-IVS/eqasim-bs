@@ -115,9 +115,7 @@ RULE = ("Rule in this order: fewer than three units or no variation: not_identif
         "sample size n_effective, classical standard errors")
 CROSS_CHECK = ("These destination shares are the ones the later cross-check of the modelled shift days against SrV "
                "(issue TUBS-IVS/eqasim-bs#709) looks at again, so that check is not independent of the weights")
-SAMPLE_LIMITS = ("Sample limits: SrV surveys the residents of the seven surveyed districts only, so a destination unit in "
-                 "Wolfsburg holds in-commuters only (Wolfsburg residents are not surveyed), and commuters from outside "
-                 "the region are missing in every unit; the leave-one-out table shows which units carry the fit")
+HEADER_SAMPLE_LIMITS = F.SAMPLE_LIMITS + "; the leave-one-out table shows which units carry the fit"
 
 
 def _write(path: Path, header: list, table: pd.DataFrame) -> None:
@@ -198,7 +196,7 @@ def main(argv=None) -> int:
             RULE % args.max_weight,
             ASSUMPTIONS,
             CROSS_CHECK,
-            SAMPLE_LIMITS,
+            HEADER_SAMPLE_LIMITS,
             buildings_line,
             _units_line(frame),
             "The weights belong to the building file they were fitted on; the exchange refuses them for another",
@@ -214,7 +212,7 @@ def main(argv=None) -> int:
         "is out means that unit carries the fit" % FULL_TABLE,
         "Inputs: " + digests,
         RULE % args.max_weight,
-        SAMPLE_LIMITS,
+        HEADER_SAMPLE_LIMITS,
         buildings_line,
         _units_line(frame_full),
         built,

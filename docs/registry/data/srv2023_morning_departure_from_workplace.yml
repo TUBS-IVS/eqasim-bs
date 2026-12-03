@@ -43,12 +43,8 @@ limitations: |
   Ten bins; the last bin includes 07:30; the shares sum to 1; n_persons sums to the persons of base 3. The
   header states the Kish n_effective of base 3 (a few weights carry much of the total).
 
-  Definitions: braunschweig/calibration/work_time_classes.py (classes early, late, evening, other and
-  the morning flag; the bounds are constants of that module set for the shift days of issue
-  TUBS-IVS/eqasim-bs#709 from typical duty times, ASSUMPTION, not data-derived; a trip counts for the
-  stay rules when both clock times E_BEGINN and E_ANKUNFT are present, E_WEG_GUELTIG (it judges duration
-  and length) is a counted diagnostic only; a stay after a broken trip sequence is censored and counted;
-  a person without a stay at the own workplace is class other). Weight: GEWICHT_P_ZENSUS corrected for the school degree
+  Definitions (classes, class bounds, stay, validity and censoring rules): module docstring of
+  braunschweig/calibration/work_time_classes.py. Weight: GEWICHT_P_ZENSUS corrected for the school degree
   (srv2023_school_weight_factors.csv); share_plain_* columns use the uncorrected weight. 95 % intervals
   are Wilson intervals on the Kish effective sample size, no bootstrap.
 
