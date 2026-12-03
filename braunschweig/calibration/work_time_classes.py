@@ -392,14 +392,22 @@ def stays_from_mid_legs(legs: pd.DataFrame, *, household_col: str = "H_ID",
     ``W_ZWECK == 1`` opens a stay at its arrival (plus 1440 once the person's legs up to and
     including it have arrived on the following day; never 2880); the person's next kept leg closes it at its
     departure; with no next leg the stay is open and ``terminal``, except that an open stay
-    followed by a dropped leg is censored. Legs with an invalid hour or minute give no stay.
+    followed by a dropped leg is censored.
+
+    Clock validity mirrors the SrV two-clock rule (:func:`srv_trip_times_valid`): a leg is
+    readable only when BOTH its start and its arrival time are real clock values (hour 0-23,
+    minute 0-59; the codeplan codes 99 "keine Angabe" and 701 "bei rbW nicht erhoben" of
+    ``W_SZS, W_SZM, W_AZS, W_AZM`` and anything else outside the range are not). A work leg that
+    is not readable opens no stay (``n_invalid_times``). A stay whose closing leg is not
+    readable is censored: neither open nor closed (``n_censored``).
 
     Returns
     -------
     pd.DataFrame
         ``household_col, person_col, arrival_min, departure_min, terminal``; ``attrs`` carry
         ``n_censored``, ``n_invalid_times`` and ``n_stays_considered`` (legs to the workplace).
-        An unknown ``W_FOLGETAG`` value (not 0, 1, 701; missing included) raises.
+        An unknown ``W_FOLGETAG`` value (not 0, 1, 701; missing included) raises, and so does a
+        ``followed_by_dropped_leg`` that is not complete bool or 0/1.
     """
     keys = [household_col, person_col]
     required = keys + ["W_ID", "W_ZWECK", "W_SZS", "W_SZM", "W_AZS", "W_AZM", "W_FOLGETAG",
@@ -410,6 +418,8 @@ def stays_from_mid_legs(legs: pd.DataFrame, *, household_col: str = "H_ID",
                        "never guessed from clock times and followed_by_dropped_leg comes from "
                        "mark_dropped_followers")
     t = legs.sort_values(keys + ["W_ID"], kind="stable").reset_index(drop=True)
+    t["followed_by_dropped_leg"] = _require_complete_bool(
+        t, "followed_by_dropped_leg", caller="stays_from_mid_legs")
     folgetag = pd.to_numeric(t["W_FOLGETAG"], errors="coerce")
     unknown = t["W_FOLGETAG"][~folgetag.isin(MID_NEXT_DAY_KNOWN_CODES)]
     if len(unknown):
@@ -427,7 +437,9 @@ def stays_from_mid_legs(legs: pd.DataFrame, *, household_col: str = "H_ID",
     t["departure"] = (_mid_clock_minutes(t["W_SZS"], t["W_SZM"])
                       + _MINUTES_PER_DAY * crossed_before)
     group = t.groupby(keys, dropna=False)
+    t["leg_readable"] = t["arrival"].notna() & t["departure"].notna()
     t["next_departure"] = group["departure"].shift(-1)
+    t["next_readable"] = group["leg_readable"].shift(-1)
     t["has_next"] = group["W_ID"].shift(-1).notna()
 
     n_invalid = 0
@@ -436,12 +448,12 @@ def stays_from_mid_legs(legs: pd.DataFrame, *, household_col: str = "H_ID",
     to_work = pd.to_numeric(t["W_ZWECK"], errors="coerce") == MID_WORK_CODE
     n_considered = int(to_work.sum())
     for r in t[to_work].itertuples(index=False):
-        if pd.isna(r.arrival):
+        if not r.leg_readable:
             n_invalid += 1
             continue
         if r.has_next:
-            if pd.isna(r.next_departure):
-                n_invalid += 1
+            if not r.next_readable:
+                n_censored += 1
                 continue
             departure, terminal = r.next_departure, False
         elif bool(r.followed_by_dropped_leg):
@@ -457,19 +469,20 @@ def stays_from_mid_legs(legs: pd.DataFrame, *, household_col: str = "H_ID",
     out.attrs["n_invalid_times"] = n_invalid
     out.attrs["n_stays_considered"] = n_considered
     logger.info("[work_time_classes] MiD stays: %d returned of %d considered; censored (a dropped "
-                "later leg) %s; dropped for an invalid time %s", len(out), n_considered,
+                "later leg or an unreadable closing leg) %s; dropped for an invalid time %s", len(out), n_considered,
                 _rate(n_censored, n_considered), _rate(n_invalid, n_considered))
     return out
 
 
-def _require_complete_bool(trips: pd.DataFrame, column: str) -> pd.Series:
+def _require_complete_bool(trips: pd.DataFrame, column: str,
+                           caller: str = "stays_from_trip_table") -> pd.Series:
     """The column as bool; only real bool values or 0/1 pass, anything else raises."""
     if column not in trips.columns:
-        raise KeyError(f"stays_from_trip_table: trips lack the column '{column}'")
+        raise KeyError(f"{caller}: trips lack the column '{column}'")
     values = trips[column]
     if values.isna().any():
         raise ValueError(
-            f"stays_from_trip_table: column '{column}' has {int(values.isna().sum())} missing "
+            f"{caller}: column '{column}' has {int(values.isna().sum())} missing "
             "value(s); a missing flag is never read as False (it would turn an invented "
             "departure into an observed one)")
 
@@ -481,7 +494,7 @@ def _require_complete_bool(trips: pd.DataFrame, column: str) -> pd.Series:
     bad = values[~values.map(is_flag)]
     if len(bad):
         raise ValueError(
-            f"stays_from_trip_table: column '{column}' has non-boolean value(s) "
+            f"{caller}: column '{column}' has non-boolean value(s) "
             f"{bad.astype(str).value_counts().to_dict()}; only bool or 0/1 are accepted "
             "(the string 'False' would read as True)")
     return values.astype(bool)

@@ -1,4 +1,5 @@
 """Tests for braunschweig.calibration.work_time_classes (issue #709, shift-days part 1)."""
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -184,6 +185,38 @@ def test_invalid_times_give_no_stay_and_are_counted():
     legs = _legs([(1, 1, 1, 1, 5, 0, 99, 99, 0)])
     stays = W.stays_from_mid_legs(legs)
     assert stays.empty and stays.attrs["n_invalid_times"] == 1
+
+
+def test_a_partly_readable_leg_pair_gives_no_stay():
+    # Opening leg: departure 99:99 (MiD "keine Angabe"), arrival 06:00. Closing leg: departure
+    # 14:00, arrival 99:99. Each leg lacks one clock, so the SrV two-clock rule applies: no stay.
+    legs = _legs([(1, 1, 1, 1, 99, 99, 6, 0, 0), (1, 1, 2, 3, 14, 0, 99, 99, 0)])
+    stays = W.stays_from_mid_legs(legs)
+    assert stays.empty
+    assert stays.attrs["n_invalid_times"] == 1
+
+
+def test_a_closing_leg_without_a_valid_clock_censors_the_stay():
+    # The opening leg is fully readable; the closing leg leaves at 701 (not collected).
+    legs = _legs([(1, 1, 1, 1, 5, 0, 6, 0, 0), (1, 1, 2, 3, 701, 701, 14, 30, 0)])
+    stays = W.stays_from_mid_legs(legs)
+    assert stays.empty
+    assert stays.attrs["n_censored"] == 1 and stays.attrs["n_invalid_times"] == 0
+
+
+@pytest.mark.parametrize("marker", [None, np.nan, "False", "True", 2])
+def test_the_dropped_leg_flag_must_be_complete_booleans(marker):
+    legs = _legs([(1, 1, 1, 1, 20, 0, 21, 0, 0), (2, 1, 1, 1, 20, 0, 21, 0, 0)])
+    legs["followed_by_dropped_leg"] = pd.Series([False, marker], dtype=object)
+    with pytest.raises(ValueError, match="followed_by_dropped_leg"):
+        W.stays_from_mid_legs(legs)
+
+
+def test_the_dropped_leg_flag_accepts_zero_one_and_bool():
+    legs = _legs([(1, 1, 1, 1, 20, 0, 21, 0, 0), (2, 1, 1, 1, 20, 0, 21, 0, 0)])
+    legs["followed_by_dropped_leg"] = [0, 1]
+    stays = W.stays_from_mid_legs(legs)
+    assert stays["terminal"].tolist() == [True] and stays.attrs["n_censored"] == 1
 
 
 def test_a_stay_whose_later_leg_the_trip_build_dropped_is_censored():
