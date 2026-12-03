@@ -46,8 +46,14 @@ Z95 = 1.96
 #: (ASSUMPTION about what a clean ledger looks like; every building of the release has a ledger entry)
 DEFAULT_MAX_UNMAPPED_RATE = 0.01
 EVENING_SOURCE = "late weight (ASSUMPTION)"
+#: reasons a unit is left out of the fit of a class (``fit_frame``)
+REASON_NO_RESPONDENTS = "no respondents (n_effective 0)"
+REASON_NO_BUILDING_WEIGHT = "no positive building work weight"
+REASON_NO_CLASS_SHARE = "class share missing"
 FIT_COLUMNS = ["shift_class", "status", "slope", "se_slope", "rate_ordinary", "se_ordinary", "rate_shift",
                "weight", "bound_in_force", "intercept_significantly_negative"]
+LEAVE_ONE_OUT_COLUMNS = ["left_out_unit", "shift_class", "status", "slope", "se_slope", "rate_ordinary", "se_ordinary",
+                         "rate_shift", "weight", "bound_in_force"]
 
 
 # ---------------------------------------------------------------------------------------- readers
@@ -194,9 +200,12 @@ def fit_frame(destination: pd.DataFrame, shares: pd.DataFrame, *, classes=FIT_CL
     """Long table ``unit, shift_class, n_effective, share, shift_weight_share`` for the fit.
 
     Only municipality and district-rest rows enter (they do not overlap; the group rows would count
-    workers twice). A unit with ``n_effective`` 0 (no respondent), without a shift weight share or
-    without a class share is left out by name (WARNING and ``.attrs["left_out"]``); units in
-    ``exclude_units`` are dropped on purpose (``.attrs["excluded"]``).
+    workers twice). A unit is left out of the fit of a class for one of three reasons, logged as a
+    WARNING and recorded per class in ``.attrs["left_out"]`` (a list of ``{"unit", "shift_class",
+    "reason"}``): :data:`REASON_NO_RESPONDENTS` (``n_effective`` 0), :data:`REASON_NO_BUILDING_WEIGHT`
+    (no shift weight share) or :data:`REASON_NO_CLASS_SHARE` (the class share is missing). A unit
+    left out for one class only is still in the fit of the others. Units in ``exclude_units`` are
+    dropped on purpose (``.attrs["excluded"]``).
     """
     parts = destination[destination["unit_kind"].isin(FIT_UNIT_KINDS)]
     merged = parts.merge(shares[["unit_kind", "unit_id", "shift_weight_share"]], on=["unit_kind", "unit_id"], how="left")
@@ -204,32 +213,49 @@ def fit_frame(destination: pd.DataFrame, shares: pd.DataFrame, *, classes=FIT_CL
     merged = merged[~merged["unit_id"].isin(set(exclude_units))]
     left_out, rows = [], []
     for _, unit in merged.iterrows():
-        reason = None
+        unit_reason = None
         if not unit["n_effective"] > 0:
-            reason = "no respondents (n_effective 0)"
+            unit_reason = REASON_NO_RESPONDENTS
         elif pd.isna(unit["shift_weight_share"]):
-            reason = "no positive building work weight"
-        if reason:
-            left_out.append(unit["unit_id"])
-            logger.warning("[shift place fit] unit %s left out of the fit: %s", unit["unit_id"], reason)
-            continue
+            unit_reason = REASON_NO_BUILDING_WEIGHT
         for shift_class in classes:
-            share = unit["share_" + shift_class]
-            if pd.isna(share):
-                left_out.append(unit["unit_id"])
-                logger.warning("[shift place fit] unit %s left out of the fit for class %s: share is missing",
-                               unit["unit_id"], shift_class)
+            reason = unit_reason or (REASON_NO_CLASS_SHARE if pd.isna(unit["share_" + shift_class]) else None)
+            if reason:
+                left_out.append({"unit": unit["unit_id"], "shift_class": shift_class, "reason": reason})
+                logger.warning("[shift place fit] unit %s left out of the fit for class %s: %s",
+                               unit["unit_id"], shift_class, reason)
                 continue
             rows.append({"unit": unit["unit_id"], "shift_class": shift_class,
-                         "n_effective": float(unit["n_effective"]), "share": float(share),
+                         "n_effective": float(unit["n_effective"]), "share": float(unit["share_" + shift_class]),
                          "shift_weight_share": float(unit["shift_weight_share"])})
     out = pd.DataFrame(rows, columns=["unit", "shift_class", "n_effective", "share", "shift_weight_share"])
-    out.attrs["left_out"] = list(dict.fromkeys(left_out))
+    out.attrs["left_out"] = left_out
     out.attrs["excluded"] = excluded
-    logger.info("[shift place fit] %d units in the fit, %d left out (%s), %d excluded on purpose (%s)",
-                out["unit"].nunique(), len(out.attrs["left_out"]), ", ".join(out.attrs["left_out"]) or "none",
-                len(excluded), ", ".join(excluded) or "none")
+    logger.info("[shift place fit] %d units in the fit, %d unit x class pairs left out (%s), %d excluded on purpose "
+                "(%s)", out["unit"].nunique(), len(left_out), describe_left_out(left_out), len(excluded),
+                ", ".join(excluded) or "none")
     return out
+
+
+def describe_left_out(left_out) -> str:
+    """``"<unit> (<reason>[: <classes>])"`` per left-out unit, for logs and table headers.
+
+    The classes are named only when the unit is left out of some classes, not of all of the ones
+    it was checked for (a unit in the fit of another class is never called left out as a whole).
+    """
+    if not left_out:
+        return "none"
+    by_unit = {}
+    for record in left_out:
+        by_unit.setdefault(record["unit"], []).append(record)
+    parts = []
+    for unit, records in by_unit.items():
+        reasons = sorted({r["reason"] for r in records})
+        if len(reasons) == 1 and records[0]["reason"] != REASON_NO_CLASS_SHARE:
+            parts.append("%s (%s)" % (unit, reasons[0]))
+        else:
+            parts.append("%s (%s)" % (unit, "; ".join("%s: %s" % (r["shift_class"], r["reason"]) for r in records)))
+    return ", ".join(parts)
 
 
 # -------------------------------------------------------------------------------------------- fit
@@ -289,6 +315,31 @@ def fit_place_rates(units: pd.DataFrame, *, max_weight: float = DEFAULT_MAX_WEIG
     """
     rows = [_fit_one(group, name, max_weight) for name, group in units.groupby("shift_class", sort=True)]
     return pd.DataFrame(rows, columns=FIT_COLUMNS)
+
+
+def leave_one_out(units: pd.DataFrame, *, max_weight: float = DEFAULT_MAX_WEIGHT) -> pd.DataFrame:
+    """Refit each class once without each of its units: which units carry the fit.
+
+    Parameters
+    ----------
+    units : pandas.DataFrame
+        The fit table of :func:`fit_frame` (``unit, shift_class, n_effective, share,
+        shift_weight_share``).
+    max_weight : float
+        The bound of the weight, as in :func:`fit_place_rates`.
+
+    Returns
+    -------
+    pandas.DataFrame
+        One row per (left-out unit, class) for every unit in that class's fit, columns
+        :data:`LEAVE_ONE_OUT_COLUMNS`; the rule of every row is the one of :func:`fit_place_rates`.
+    """
+    rows = []
+    for shift_class, group in units.groupby("shift_class", sort=True):
+        for unit in sorted(group["unit"].unique()):
+            fit = _fit_one(group[group["unit"] != unit], shift_class, max_weight)
+            rows.append({"left_out_unit": unit, **fit})
+    return pd.DataFrame(rows, columns=LEAVE_ONE_OUT_COLUMNS)
 
 
 def weights_table(fit: pd.DataFrame) -> pd.DataFrame:

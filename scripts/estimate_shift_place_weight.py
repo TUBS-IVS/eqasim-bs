@@ -1,6 +1,6 @@
 """Pilot fit of the shift-place weights on the SrV destination shares (issue #709, shift days, task 3b).
 
-Writes two tables into ``--out-dir``:
+Writes three tables into ``--out-dir``:
 
     shift_place_weights.csv                                early, late and evening: status, weight and
                                                            source, with the raw fit (slope, rate at
@@ -8,6 +8,8 @@ Writes two tables into ``--out-dir``:
     shift_place_weights_without_wolfsburg_salzgitter.csv   the same fit without the municipalities of
                                                            Wolfsburg and Salzgitter, which carry most
                                                            of the fit
+    shift_place_weights_leave_one_out.csv                  each fitted class refitted once without each of
+                                                           its units: which units carry the fit
 
 The committed copies live in ``eqasim-data/data/braunschweig/svb/``. Every weight is an ASSUMPTION
 informed by SrV, never an SrV estimate; all definitions and the rule are in
@@ -51,6 +53,7 @@ DESTINATION_TABLE = REPO / "eqasim-data" / "data" / "braunschweig" / "srv" / "sr
 PLACE_TYPES = SVB_DIR / "shift_place_types.csv"
 FULL_TABLE = "shift_place_weights.csv"
 WITHOUT_TABLE = "shift_place_weights_without_wolfsburg_salzgitter.csv"
+LEAVE_ONE_OUT_TABLE = "shift_place_weights_leave_one_out.csv"
 #: municipalities of the two plant cities (Salzgitter, Wolfsburg)
 PLANT_CITY_UNITS = ("03102000", "03103000")
 
@@ -59,15 +62,17 @@ ASSUMPTIONS = (
     "of workplace. ASSUMPTION 2: one weight per class for all three shift place types. ASSUMPTION 3: a unit's "
     "share of a class depends on its share of work weight at shift places as a straight line, rate at ordinary "
     "places = value at 0, rate at shift places = value at 1. ASSUMPTION 4 (status ordinary_rate_not_positive): "
-    "practically no such days at ordinary places, weight = bound (stated in the design before these data were "
-    "read). ASSUMPTION 5: evening takes the late weight.")
+    "practically no such days at ordinary places, weight = bound (fixed before these data were read). ASSUMPTION 5: evening takes the late weight.")
 RULE = ("Rule in this order: fewer than three units or no variation: not_identified; slope - 1.96 se <= 0: "
         "no_evidence (no weight); rate at shift places outside 0..1: not_identified; rate at ordinary places > 0: "
         "ok, weight = ratio of the point values bounded to [1, %g]; otherwise ordinary_rate_not_positive, weight = "
         "bound. Units of municipality and district_rest rows only (no overlap), weighted with the Kish effective "
         "sample size n_effective, classical standard errors")
-CROSS_CHECK = ("These destination shares are the ones the cross-check of the spec's section 7.8 looks at again, so "
-               "that check is not independent of the weights")
+CROSS_CHECK = ("These destination shares are the ones the later cross-check of the modelled shift days against SrV "
+               "(issue TUBS-IVS/eqasim-bs#709) looks at again, so that check is not independent of the weights")
+SAMPLE_LIMITS = ("Sample limits: SrV surveys the residents of the seven surveyed districts only, so a destination unit in "
+                 "Wolfsburg holds in-commuters only (Wolfsburg residents are not surveyed), and commuters from outside "
+                 "the region are missing in every unit; the leave-one-out table shows which units carry the fit")
 
 
 def _write(path: Path, header: list, table: pd.DataFrame) -> None:
@@ -75,6 +80,13 @@ def _write(path: Path, header: list, table: pd.DataFrame) -> None:
         for line in header:
             handle.write("# %s\n" % line)
         table.to_csv(handle, index=False, lineterminator="\n")
+
+
+def _units_line(frame: pd.DataFrame) -> str:
+    """Header line: the units in the fit, the units left out with the reason, the units excluded on purpose."""
+    return ("Units in the fit: %d (%s); left out, with the reason (and the classes when not all): %s; excluded on "
+            "purpose: %s" % (frame["unit"].nunique(), ", ".join(sorted(frame["unit"].unique())),
+                             F.describe_left_out(frame.attrs["left_out"]), ", ".join(frame.attrs["excluded"]) or "none"))
 
 
 def _fit_table(destination, shares, *, exclude_units, max_weight):
@@ -132,28 +144,42 @@ def main(argv=None) -> int:
                                       (WITHOUT_TABLE, without, frame_without,
                                        "without the municipalities of Wolfsburg and Salzgitter")):
         header = [
-            "Pilot fit of the weight of shift places per work-time class (shift-days design, issue #709), %s; "
+            "Pilot fit of the weight of shift places per work-time class (shift days, issue TUBS-IVS/eqasim-bs#709), %s; "
             "owner's gate: part 4 starts only after the owner has confirmed the weights or written others "
             "(source then reads owner, <date>)" % title,
             "Inputs: " + digests,
             RULE % args.max_weight,
             ASSUMPTIONS,
             CROSS_CHECK,
+            SAMPLE_LIMITS,
             buildings_line,
-            "Units in the fit: %d (%s); left out for lack of respondents or building weight: %s; excluded on purpose: %s"
-            % (frame["unit"].nunique(), ", ".join(sorted(frame["unit"].unique())),
-               ", ".join(frame.attrs["left_out"]) or "none", ", ".join(frame.attrs["excluded"]) or "none"),
+            _units_line(frame),
             "The weights belong to the building file they were fitted on; the exchange refuses them for another",
             built,
         ]
         _write(args.out_dir / name, header, table)
+
+    leave_one_out = F.leave_one_out(frame_full, max_weight=args.max_weight)
+    _write(args.out_dir / LEAVE_ONE_OUT_TABLE, [
+        "Leave-one-out check of the pilot fit of the weight of shift places (shift days, issue TUBS-IVS/eqasim-bs#709): "
+        "each fitted class (early, late; evening copies late) refitted once without each of its units; one row per "
+        "left-out unit and class, columns as in %s; a weight that moves far or a status that changes when one unit "
+        "is out means that unit carries the fit" % FULL_TABLE,
+        "Inputs: " + digests,
+        RULE % args.max_weight,
+        SAMPLE_LIMITS,
+        buildings_line,
+        _units_line(frame_full),
+        built,
+    ], leave_one_out)
 
     pd.set_option("display.width", 250)
     print("Share of positive work weight in shift places per unit (units of the fit):")
     print(frame_full.pivot(index="unit", columns="shift_class", values="share")
           .join(frame_full.drop_duplicates("unit").set_index("unit")[["n_effective", "shift_weight_share"]])
           .to_string(float_format=lambda v: "%.4f" % v))
-    for title, table in (("All units", full), ("Without Wolfsburg and Salzgitter", without)):
+    for title, table in (("All units", full), ("Without Wolfsburg and Salzgitter", without),
+                         ("Leave one out", leave_one_out)):
         print("\n%s:" % title)
         print(table.to_string(float_format=lambda v: "%.6g" % v))
     return 0

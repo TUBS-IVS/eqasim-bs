@@ -141,6 +141,20 @@ def test_a_capped_class_has_the_source_assumption_at_cap():
     assert weights.loc["late", "rate_ordinary"] == pytest.approx(-0.01)
 
 
+def test_leave_one_out_refits_each_class_without_each_unit():
+    early = _units(0.05, 0.2, shares=(0.0, 0.2, 0.4, 0.6))                      # four units, an exact line
+    late = _units(0.02, 0.1, shares=(0.0, 0.3, 0.6), shift_class="late")       # three units: two left after one is out
+    table = F.leave_one_out(pd.concat([early, late], ignore_index=True), max_weight=50.0)
+    assert list(table.columns) == F.LEAVE_ONE_OUT_COLUMNS
+    assert sorted(map(tuple, table[["left_out_unit", "shift_class"]].values.tolist())) == [
+        ("u0", "early"), ("u0", "late"), ("u1", "early"), ("u1", "late"), ("u2", "early"), ("u2", "late"),
+        ("u3", "early")]
+    early_rows = table[table["shift_class"] == "early"]
+    assert (early_rows["status"] == F.OK).all()
+    assert early_rows["weight"].to_numpy() == pytest.approx([5.0] * 4)
+    assert (table.loc[table["shift_class"] == "late", "status"] == F.NOT_IDENTIFIED).all()
+
+
 # ------------------------------------------------------------------------------ the fit frame
 def _destination(rows):
     return pd.DataFrame(rows, columns=["unit_kind", "unit_id", "n_effective", "share_early", "share_late",
@@ -163,16 +177,25 @@ def test_only_municipality_and_district_rest_rows_enter_the_fit():
     assert len(frame) == 4
 
 
-def test_a_unit_without_respondents_is_left_out_by_name(caplog):
+def test_units_left_out_are_recorded_per_class_with_the_reason(caplog):
     table = _destination([("municipality", "03103000", 234.0, 0.1, 0.1, 0.0),
-                          ("district_rest", "03101_rest", 0.0, np.nan, np.nan, np.nan)])
-    shares = pd.DataFrame({"unit_kind": ["municipality", "district_rest"], "unit_id": ["03103000", "03101_rest"],
-                           "shift_weight_share": [0.5, 0.3]})
+                          ("district_rest", "03101_rest", 0.0, np.nan, np.nan, np.nan),
+                          ("district_rest", "03151_rest", 72.0, 0.2, 0.1, 0.0),
+                          ("district_rest", "03153_rest", 50.0, 0.2, np.nan, 0.0)])
+    shares = pd.DataFrame({"unit_kind": ["municipality", "district_rest", "district_rest", "district_rest"],
+                           "unit_id": ["03103000", "03101_rest", "03151_rest", "03153_rest"],
+                           "shift_weight_share": [0.5, 0.3, np.nan, 0.2]})
     with caplog.at_level(logging.WARNING):
-        frame = F.fit_frame(table, shares, classes=("early",))
-    assert frame["unit"].tolist() == ["03103000"]
-    assert frame.attrs["left_out"] == ["03101_rest"]
-    assert "03101_rest" in caplog.text
+        frame = F.fit_frame(table, shares, classes=("early", "late"))
+    assert sorted(map(tuple, frame[["unit", "shift_class"]].values.tolist())) == [
+        ("03103000", "early"), ("03103000", "late"), ("03153_rest", "early")]
+    assert frame.attrs["left_out"] == [
+        {"unit": "03101_rest", "shift_class": "early", "reason": F.REASON_NO_RESPONDENTS},
+        {"unit": "03101_rest", "shift_class": "late", "reason": F.REASON_NO_RESPONDENTS},
+        {"unit": "03151_rest", "shift_class": "early", "reason": F.REASON_NO_BUILDING_WEIGHT},
+        {"unit": "03151_rest", "shift_class": "late", "reason": F.REASON_NO_BUILDING_WEIGHT},
+        {"unit": "03153_rest", "shift_class": "late", "reason": F.REASON_NO_CLASS_SHARE}]
+    assert "03101_rest" in caplog.text and "03153_rest" in caplog.text
 
 
 def test_excluded_units_are_dropped_by_id():
