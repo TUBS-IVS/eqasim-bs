@@ -21,7 +21,7 @@ table::
 Outputs in ``--out-dir`` (never overwritten; the directory must not exist): ``workplace_potentials.gpkg``
 (layer ``buildings``, every row and column of the delivered layer, only ``assigned_Workers`` changed),
 ``building_changes.csv``, ``municipality_ledger.csv``, ``zone_sums.csv``, ``pinned_sites_applied.csv``,
-``nearest_municipality_buildings.csv``, ``release.json`` and ``HANDOVER.md``. The GeoPackage embeds a write
+``nearest_municipality_buildings.csv``, ``suppressed_cells_ledger.csv``, ``release.json`` and ``HANDOVER.md``. The GeoPackage embeds a write
 timestamp, so its hash differs between identical runs; the CSV tables are byte-identical.
 """
 from __future__ import annotations
@@ -47,11 +47,13 @@ import numpy as np
 import pandas as pd
 import pyogrio
 import shapely
+import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.append(str(REPO_ROOT))
 
+from braunschweig import synpp_tokens  # noqa: E402
 from braunschweig.data import building_potentials as potentials_stage  # noqa: E402
 from braunschweig.data import building_potentials_release as rules  # noqa: E402
 from braunschweig.data.census import employees  # noqa: E402
@@ -71,6 +73,15 @@ DEFAULT_MUNICIPALITIES_ZIP = DATA / "germany" / "vg250-ew_12-31.utm32s.gpkg.eben
 DEFAULT_MUNICIPALITIES_MEMBER = "vg250-ew_12-31.utm32s.gpkg.ebenen/vg250-ew_ebenen_1231/DE_VG250.gpkg"
 DEFAULT_MUNICIPALITIES_LAYER = "vg250_gem"
 DEFAULT_RELEASES_DIR = DATA / "braunschweig" / "buildings" / "releases"
+#: The canonical production config: it owns the two bounds of the employees stage that the script applies too.
+DEFAULT_PRODUCTION_CONFIG = REPO_ROOT / "configs" / "base_bs.yml"
+MAX_ESTIMATED_SHARE_KEY = "braunschweig.employees_max_estimated_weight_share"
+MAX_UNEXPLAINED_RESIDUAL_SHARE_KEY = "braunschweig.employees_max_unexplained_residual_share"
+#: Reference date of the GENESIS workbook, in one of its header rows ("Stichtag: 30.06.2025").
+REFERENCE_DATE_PATTERN = re.compile(r"Stichtag:\s*(\d{2})\.(\d{2})\.(\d{4})")
+WORKBOOK_HEADER_ROWS = 8
+#: Inputs hashed as committed text (CRLF read as LF, like the stage tokens): one commit, one hash on every OS.
+TEXT_INPUT_SUFFIXES = (".csv",)
 
 #: Kreisfreie Staedte and Landkreise of the model region (ZGB, eight districts).
 REGION_KREISE = ("03101", "03102", "03103", "03151", "03153", "03154", "03157", "03158")
@@ -123,9 +134,16 @@ def portable_path(path) -> str:
         return path.name
 
 
-def file_record(path: Path, recorded_path: str = None) -> dict:
-    return {"path": recorded_path or portable_path(path), "sha256": file_sha256(path),
-            "size_bytes": Path(path).stat().st_size}
+def file_record(path: Path, recorded_path: str = None, as_text: bool = False) -> dict:
+    """Path, SHA-256 and size of a file. ``as_text`` hashes it as committed text
+    (``synpp_tokens.text_file_sha256``: CRLF read as LF), so a Windows and a Linux checkout of one commit
+    record one hash; ``sha256_basis`` says which hash it is."""
+    record = {"path": recorded_path or portable_path(path),
+              "sha256": synpp_tokens.text_file_sha256(path) if as_text else file_sha256(path),
+              "size_bytes": Path(path).stat().st_size}
+    if as_text:
+        record["sha256_basis"] = "text, CRLF read as LF"
+    return record
 
 
 def _require_file(path: Path, what: str) -> Path:
@@ -140,6 +158,16 @@ def _require_file(path: Path, what: str) -> Path:
 CODE_PATHS = ("scripts/prepare_workplace_potentials.py", "braunschweig/data/building_potentials_release.py",
               "braunschweig/data/census/employees.py", "braunschweig/data/census/suppressed_cells.py",
               "braunschweig/data/building_potentials.py")
+
+
+def production_config_value(key: str, config_path: Path = DEFAULT_PRODUCTION_CONFIG) -> float:
+    """Value of ``key`` in the ``config`` section of the production config (the owner of the stage bounds)."""
+    with open(_require_file(config_path, "production config"), encoding="utf-8") as handle:
+        config = (yaml.safe_load(handle) or {}).get("config") or {}
+    if key not in config:
+        raise ValueError(f"{key} not set in the config section of {config_path}; the script takes the bounds of "
+                         f"the employees stage from there (pass the flag to override)")
+    return float(config[key])
 
 
 def script_commit() -> tuple[str, bool]:
@@ -162,25 +190,62 @@ def script_commit() -> tuple[str, bool]:
 # Inputs
 # --------------------------------------------------------------------------- #
 
-def read_municipal_employees(workbook: Path, priors: Path, kreise=REGION_KREISE) -> pd.DataFrame:
-    """Employees at the workplace 2025 per municipality, suppressed cells filled (Task 1 rule).
+class MunicipalEmployees(NamedTuple):
+    """Result of :func:`read_municipal_employees`."""
 
-    Columns: ``ags`` (8-digit), ``kreis`` (5-digit), ``weight`` (int) and ``estimated`` (bool, True for a
-    cell filled from the district residual, ADR-0215). Only the municipalities of the Kreise ``kreise``
-    (default: the eight districts of the model region).
+    frame: pd.DataFrame  # ags, kreis, weight (int), estimated (bool)
+    ledger: pd.DataFrame  # one row per estimated cell (suppressed_cells.LEDGER_COLUMNS)
+    reference_date: str  # ISO date of the workbook's "Stichtag"
+    estimated: dict  # counts and share of the estimated weight, with the bound applied
+
+
+def read_reference_date(workbook: Path) -> str:
+    """ISO reference date of a GENESIS workbook from its header rows ("Stichtag: 30.06.2025"); raises
+    unless exactly one date is found."""
+    header = pd.read_excel(workbook, header=None, nrows=WORKBOOK_HEADER_ROWS)
+    dates = {f"{m.group(3)}-{m.group(2)}-{m.group(1)}" for value in header.to_numpy().ravel()
+             if isinstance(value, str) for m in REFERENCE_DATE_PATTERN.finditer(value)}
+    if len(dates) != 1:
+        raise ValueError(f"{workbook}: expected one reference date ('Stichtag: DD.MM.YYYY') in the first "
+                         f"{WORKBOOK_HEADER_ROWS} rows, found {sorted(dates) or 'none'}")
+    return dates.pop()
+
+
+def read_municipal_employees(workbook: Path, priors: Path, kreise=REGION_KREISE, max_estimated_share: float = None,
+                             max_unexplained_residual_share: float = None) -> MunicipalEmployees:
+    """Employees at the workplace per municipality, suppressed cells filled (ADR-0215).
+
+    ``frame`` columns: ``ags`` (8-digit), ``kreis`` (5-digit), ``weight`` (int) and ``estimated`` (bool, True
+    for a cell filled from the district residual). Only the municipalities of the Kreise ``kreise`` (default:
+    the eight districts of the model region; another Kreis raises, because which 5-digit rows are kreisfreie
+    Staedte is known only for these). The two bounds of the employees stage apply as in the stage; ``None``
+    takes the value of the production config (``production_config_value``).
     """
+    unknown = sorted(set(kreise) - set(REGION_KREISE))
+    if unknown:
+        raise ValueError(f"Kreise {unknown} are not districts of the model region {list(REGION_KREISE)}: the script "
+                         f"knows which of those are kreisfreie Staedte (KREISFREIE_STAEDTE) and no other; extend "
+                         f"both constants to read another Kreis")
+    if max_estimated_share is None:
+        max_estimated_share = production_config_value(MAX_ESTIMATED_SHARE_KEY)
+    if max_unexplained_residual_share is None:
+        max_unexplained_residual_share = production_config_value(MAX_UNEXPLAINED_RESIDUAL_SHARE_KEY)
     scope = set(kreise)
-    raw = pd.read_excel(_require_file(workbook, "GENESIS 13111-01-03-5 workbook"), header=None,
-                        skiprows=8, names=employees.COLUMN_NAMES)
+    workbook = _require_file(workbook, "GENESIS 13111-01-03-5 workbook")
+    reference_date = read_reference_date(workbook)
+    raw = pd.read_excel(workbook, header=None, skiprows=WORKBOOK_HEADER_ROWS, names=employees.COLUMN_NAMES)
     valid_gemeinde_ags = {kreis + "000" for kreis in KREISFREIE_STAEDTE if kreis in scope}
     municipal, district_totals = employees.read_municipal_rows(raw, scope, valid_gemeinde_ags)
     prior_table = pd.read_csv(_require_file(priors, "suppressed-cell priors table"), dtype={"ags": str})
-    municipal, _ledger = estimate_suppressed_cells(municipal, district_totals, prior_table)
+    municipal, ledger = estimate_suppressed_cells(
+        municipal, district_totals, prior_table,
+        unexplained_residual_raise_fraction=max_unexplained_residual_share)
+    estimated = employees.check_estimated_weight_share(municipal, max_estimated_share)
     out = pd.DataFrame({"ags": municipal["ags"], "kreis": municipal["ags"].str[:5],
                         "weight": municipal["value"].astype("int64"), "estimated": municipal["estimated"]})
-    LOG.info("municipal employees: %d rows, sum %d, %d estimated suppressed cells",
-             len(out), int(out["weight"].sum()), int(out["estimated"].sum()))
-    return out
+    LOG.info("municipal employees (reference date %s): %d rows, sum %d, %d estimated suppressed cells",
+             reference_date, len(out), int(out["weight"].sum()), int(out["estimated"].sum()))
+    return MunicipalEmployees(out, ledger, reference_date, estimated)
 
 
 def read_municipal_polygons(zip_path: Path, member: str, layer: str, kreise) -> gpd.GeoDataFrame:
@@ -491,7 +556,13 @@ row is identical. Weights are the model's relative work potentials.
    ({100.0 * nearest['work_weight_share']:.2f}%) and are listed in `nearest_municipality_buildings.csv`. The bound
    on both shares is {p['max_nearest_municipality_share']} (an assumption; more raises).
 2. Municipal employees: employees at the workplace per municipality from the GENESIS workbook (reference
-   date 30 June 2025); suppressed cells are estimated from the district residual (ADR-0215).
+   date {context['employees'].reference_date}, read from the workbook); suppressed cells are estimated from the
+   district residual (ADR-0215). In this run {context['employees'].estimated['cells_estimated']} cells were
+   estimated, {context['employees'].estimated['estimated_weight']:,.0f} of
+   {context['employees'].estimated['in_scope_weight']:,.0f} employees
+   ({100.0 * context['employees'].estimated['estimated_share']:.2f}%; bound {p['max_estimated_share']}, the bound of
+   the employees stage); `suppressed_cells_ledger.csv` lists them, and `municipality_ledger.csv` gives every
+   municipality its employee count (`employees`) and whether it is an estimate (`is_estimated`).
 3. District total ({p['kreis_totals']}): `{context['kreis_totals_note']}`. The delivered weight of
    municipalities without a municipal value (unincorporated areas, value `-` or no row; status
    `no_total`) is taken off the district total first, and those buildings keep their weight.{etr_note}
@@ -540,7 +611,8 @@ Unplaced targets: {context['unplaced_total']:,.1f}; municipalities `no_total`: {
 
 `workplace_potentials.gpkg` (the release), `building_changes.csv`, `municipality_ledger.csv`,
 `zone_sums.csv` (per zone, for the pipeline author), `pinned_sites_applied.csv`,
-`nearest_municipality_buildings.csv`, `release.json` (inputs, outputs, hashes, counts).
+`nearest_municipality_buildings.csv`, `suppressed_cells_ledger.csv` (the estimated municipal cells),
+`release.json` (inputs, outputs, hashes, counts).
 
 `workplace_potentials.gpkg` embeds a write timestamp, so its hash differs between identical runs; the CSV
 tables are the reproducible part (identical inputs give identical bytes).
@@ -558,7 +630,16 @@ def run_release(args: argparse.Namespace) -> Path:
         raise ValueError(f"--kreis-totals must be one of {KREIS_TOTAL_SOURCES}")
     if not 0 < args.max_site_share <= 1:
         raise ValueError("--max-site-share must be in (0, 1]")
-    for name in ("max_unplaced_share", "max_nearest_municipality_share"):
+    bounds_source = {}
+    for name, key in (("max_estimated_share", MAX_ESTIMATED_SHARE_KEY),
+                      ("max_unexplained_residual_share", MAX_UNEXPLAINED_RESIDUAL_SHARE_KEY)):
+        if getattr(args, name) is None:
+            setattr(args, name, production_config_value(key, args.production_config))
+            bounds_source[name] = f"{portable_path(args.production_config)}: {key}"
+        else:
+            bounds_source[name] = "command line"
+    for name in ("max_unplaced_share", "max_nearest_municipality_share", "max_estimated_share",
+                 "max_unexplained_residual_share"):
         if not 0 <= getattr(args, name) <= 1:
             raise ValueError(f"--{name.replace('_', '-')} must be in [0, 1]")
     kreise = tuple(args.kreise)
@@ -587,7 +668,10 @@ def run_release(args: argparse.Namespace) -> Path:
                "file": "nearest_municipality_buildings.csv"}
     LOG.info("delivered: %d buildings, work weight %.2f", len(delivered), delivered[WORK_COLUMN].sum())
 
-    svb = read_municipal_employees(args.employees_workbook, args.suppressed_priors, kreise=kreise)
+    municipal_employees = read_municipal_employees(
+        args.employees_workbook, args.suppressed_priors, kreise=kreise, max_estimated_share=args.max_estimated_share,
+        max_unexplained_residual_share=args.max_unexplained_residual_share)
+    svb = municipal_employees.frame
     if svb["ags"].duplicated().any():
         raise RuntimeError(f"duplicate municipality in the municipal employees: "
                            f"{sorted(svb.loc[svb['ags'].duplicated(), 'ags'].unique())}")
@@ -624,6 +708,10 @@ def run_release(args: argparse.Namespace) -> Path:
                                               max_site_share=args.max_site_share)
     names = polygons.set_index("ags")["municipality_name"]
     ledger.insert(1, "municipality_name", ledger["ags"].map(names).fillna(""))
+    # The municipal employee count behind each target, and whether it is an estimate (ADR-0215); appended, so
+    # the earlier columns keep their place. Empty count: the workbook has no row for that area.
+    ledger["employees"] = ledger["ags"].map(svb.set_index("ags")["weight"]).astype("Int64")
+    ledger["is_estimated"] = ledger["ags"].map(svb.set_index("ags")["estimated"]).fillna(False).astype(bool)
 
     no_building = ledger[ledger["status"] == rules.STATUS_NO_BUILDING]
     unplaced = no_building.groupby(no_building["ags"].str[:5])["target"].sum()
@@ -681,7 +769,8 @@ def run_release(args: argparse.Namespace) -> Path:
             no_total_by_kreis=no_total_by_kreis, delivered_by_kreis=delivered_by_kreis, unplaced=unplaced,
             totals_note=totals_note, started=started, no_total_ags=tuple(no_total_ags),
             join_counts=(location.n_primary, location.n_fallback), nearest=nearest,
-            nearest_table=nearest_table, municipality_names=names), staging)
+            nearest_table=nearest_table, municipality_names=names, employees=municipal_employees,
+            bounds_source=bounds_source), staging)
         # os.rename replaces an empty directory on POSIX: check again right before it (no lock needed
         # for a script run by hand, but a second run with the same id must not be overwritten).
         if out_dir.exists():
@@ -717,6 +806,8 @@ class ReleaseContext:
     nearest: dict
     nearest_table: pd.DataFrame
     municipality_names: pd.Series
+    employees: MunicipalEmployees
+    bounds_source: dict
 
 
 def _write_release(ctx: ReleaseContext, staging: Path):
@@ -772,6 +863,7 @@ def _write_release(ctx: ReleaseContext, staging: Path):
                                                 "capped", "source"])
     applied_table.to_csv(staging / "pinned_sites_applied.csv", index=False)
     ctx.nearest_table.to_csv(staging / "nearest_municipality_buildings.csv", index=False)
+    ctx.employees.ledger.to_csv(staging / "suppressed_cells_ledger.csv", index=False)
 
     after_by_kreis = controlled.groupby(controlled["ags"].str[:5])["weight"].sum()
     districts = _district_table(delivered_by_kreis, kreis_totals, no_total_by_kreis, after_by_kreis, unplaced)
@@ -781,7 +873,9 @@ def _write_release(ctx: ReleaseContext, staging: Path):
                   "kreis_totals_table": portable_path(args.kreis_totals_table) if args.kreis_totals == "etr2025" else "",
                   "max_site_share": args.max_site_share, "kreise": ",".join(args.kreise),
                   "max_unplaced_share_of_district": args.max_unplaced_share,
-                  "max_nearest_municipality_share": args.max_nearest_municipality_share}
+                  "max_nearest_municipality_share": args.max_nearest_municipality_share,
+                  "max_estimated_share": args.max_estimated_share,
+                  "max_unexplained_residual_share": args.max_unexplained_residual_share}
     no_building = ledger[ledger["status"] == rules.STATUS_NO_BUILDING]
     zones = _zones_without_target(Path(args.potentials), controlled, targets)
     (staging / "HANDOVER.md").write_text(_handover({
@@ -789,7 +883,7 @@ def _write_release(ctx: ReleaseContext, staging: Path):
         "kreis_totals": args.kreis_totals, "kreis_totals_note": totals_note, "districts": districts,
         "pinned": pinned.assign(municipality_name=pinned["ags"].map(municipality_names).fillna("")),
         "pinned_applied": applied_table, "ledger": ledger, "zones_without_target": zones,
-        "join_counts": join_counts, "nearest": ctx.nearest,
+        "join_counts": join_counts, "nearest": ctx.nearest, "employees": ctx.employees,
         "unplaced_total": float(no_building["target"].sum()), "n_no_total": len(no_total_ags),
         "n_no_building": len(no_building)}), encoding="utf-8", newline="\n")
 
@@ -801,6 +895,7 @@ def _write_release(ctx: ReleaseContext, staging: Path):
     # The files are renamed into place below, so their recorded path is the final one.
     outputs = {path.name: file_record(path, portable_path(out_dir / path.name))
                for path in sorted(staging.iterdir())}
+    estimated = ctx.employees.estimated
     manifest = {
         "release_id": args.release_id, "created_utc": created,
         "started_utc": started.strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -808,7 +903,15 @@ def _write_release(ctx: ReleaseContext, staging: Path):
         "script_modified_since_commit": dirty, "parameters": parameters,
         "municipalities_member": args.municipalities_member,
         "municipalities_layer": args.municipalities_layer,
-        "inputs": {name: file_record(Path(path)) for name, path in inputs.items()},
+        "inputs": {name: file_record(Path(path), as_text=Path(path).suffix.lower() in TEXT_INPUT_SUFFIXES)
+                   for name, path in inputs.items()},
+        "bounds_source": ctx.bounds_source,
+        "municipal_employees": {
+            "reference_date": ctx.employees.reference_date, "rows": int(len(ctx.employees.frame)),
+            "cells_estimated": int(estimated["cells_estimated"]),
+            "estimated_weight": float(estimated["estimated_weight"]),
+            "in_scope_weight": float(estimated["in_scope_weight"]),
+            "estimated_share": float(estimated["estimated_share"]), "file": "suppressed_cells_ledger.csv"},
         "outputs": outputs,
         "row_counts": {"buildings": int(len(release)), "n_buildings_primary": int(join_counts[0]),
                        "n_buildings_nearest_fallback": int(join_counts[1]),
@@ -873,6 +976,17 @@ def build_parser() -> argparse.ArgumentParser:
                              "the nearest municipal polygon because they lie in none; more raises, as it "
                              "points to a broken join (default: %(default)s; an ASSUMPTION, not a literature "
                              "value)")
+    parser.add_argument("--max-estimated-share", type=float, default=None,
+                        help="largest share of the in-scope employees that may rest on estimated suppressed cells; "
+                             "more raises (default: " + MAX_ESTIMATED_SHARE_KEY + " of --production-config, the "
+                             "bound of the employees stage)")
+    parser.add_argument("--max-unexplained-residual-share", type=float, default=None,
+                        help="largest unexplained district residual (no suppressed cell) as a share of the district "
+                             "total; more raises (default: " + MAX_UNEXPLAINED_RESIDUAL_SHARE_KEY + " of "
+                             "--production-config, the bound of the employees stage)")
+    parser.add_argument("--production-config", type=Path, default=DEFAULT_PRODUCTION_CONFIG,
+                        help="production config whose config section owns the two bounds above "
+                             "(default: %(default)s)")
     parser.add_argument("--out-dir", type=Path,
                         help="new directory of the release (default: <data>/braunschweig/buildings/"
                              "releases/<release-id>); must not exist")

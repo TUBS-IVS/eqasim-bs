@@ -8,6 +8,7 @@ area, 993 is split 744.75 : 248.25, and a pinned site of 100 on DENI02 leaves 64
 """
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import json
 import re
@@ -21,8 +22,10 @@ import numpy as np
 import pandas as pd
 import pyogrio
 import pytest
+import yaml
 from shapely.geometry import box
 
+from braunschweig import synpp_tokens
 from braunschweig.data import building_potentials as stage
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "prepare_workplace_potentials.py"
@@ -117,13 +120,27 @@ def _write_inputs(root: Path, weights=(10.0, 30.0, 20.0, 7.0), outside_building=
 WORK = "assigned_Workers"
 
 
-def _employees(workbook, priors, kreise=None):
+def _employees(*args, **kwargs):
+    """The municipal employees of the fixture; m2 stands for an estimated cell."""
     return pd.DataFrame({"ags": ["03151001", "03151002"], "kreis": ["03151", "03151"],
-                         "weight": [300, 100], "estimated": [False, False]})
+                         "weight": [300, 100], "estimated": [False, True]})
+
+
+ESTIMATOR_LEDGER = pd.DataFrame([{"kreis": "03151", "ags": "03151002", "district_total": 400, "disclosed_sum": 300,
+                                  "residual": 100, "prior_value": 1.0, "share": 1.0, "estimate": 100}])
+
+
+def _stub_reader(script, frame_of):
+    """A read_municipal_employees stand-in returning ``frame_of(...)`` with the fixture's estimator results."""
+    def read(*args, **kwargs):
+        return script.MunicipalEmployees(frame_of(*args, **kwargs), ESTIMATOR_LEDGER, "2025-06-30", {
+            "cells_estimated": 1, "estimated_weight": 100.0, "in_scope_weight": 400.0, "estimated_share": 0.25,
+            "limit_share": kwargs.get("max_estimated_share")})
+    return read
 
 
 def _run(script, monkeypatch, root, inputs, release_id="t1", extra=(), employees=_employees):
-    monkeypatch.setattr(script, "read_municipal_employees", employees)
+    monkeypatch.setattr(script, "read_municipal_employees", _stub_reader(script, employees))
     out = root / "releases" / release_id
     code = script.main([
         "--release-id", release_id, "--potentials", str(inputs["potentials"]),
@@ -161,6 +178,10 @@ def test_release_refuses_an_existing_directory(script, monkeypatch, tmp_path):
 
 def test_release_json_lists_every_input_and_output_with_its_hash(script, monkeypatch, tmp_path):
     inputs = _write_inputs(tmp_path)
+    # A committed table in a Windows checkout has CRLF line endings: its recorded hash must be the one of the
+    # committed (LF) text, as in the cache tokens of the stages.
+    lf = inputs["pinned"].read_bytes().replace(b"\r\n", b"\n")
+    inputs["pinned"].write_bytes(lf.replace(b"\n", b"\r\n"))
     out = _run(script, monkeypatch, tmp_path, inputs)
     manifest = json.loads((out / "release.json").read_text(encoding="utf-8"))
     assert manifest["release_id"] == "t1" and manifest["parameters"]["max_site_share"] == 0.9
@@ -169,15 +190,27 @@ def test_release_json_lists_every_input_and_output_with_its_hash(script, monkeyp
     written = {p.name for p in out.iterdir()} - {"release.json"}
     assert set(manifest["outputs"]) == written >= {
         "workplace_potentials.gpkg", "building_changes.csv", "municipality_ledger.csv", "zone_sums.csv",
-        "pinned_sites_applied.csv", "HANDOVER.md"}
+        "pinned_sites_applied.csv", "suppressed_cells_ledger.csv", "HANDOVER.md"}
     files = {"potentials": inputs["potentials"], "employees_workbook": inputs["workbook"],
              "suppressed_priors": inputs["priors"], "pinned_sites": inputs["pinned"],
              "municipalities_zip": inputs["archive"], "kreis_totals_table": inputs["table"]}
     records = [(files[name], record) for name, record in manifest["inputs"].items()]
     records += [(out / name, record) for name, record in manifest["outputs"].items()]
     for path, record in records:
-        assert record["size_bytes"] == path.stat().st_size and record["sha256"] == script.file_sha256(path)
+        as_text = record in manifest["inputs"].values() and path.suffix == ".csv"
+        digest = synpp_tokens.text_file_sha256(path) if as_text else script.file_sha256(path)
+        assert record["size_bytes"] == path.stat().st_size and record["sha256"] == digest, path.name
+    assert manifest["inputs"]["pinned_sites"]["sha256"] == hashlib.sha256(lf).hexdigest()
+    assert manifest["inputs"]["potentials"]["sha256"] == script.file_sha256(inputs["potentials"])
     assert manifest["no_total"] == {"count": 1, "ags": ["03151501"]}
+    # The bounds of the employees stage come from the production config and are recorded.
+    production = yaml.safe_load(script.DEFAULT_PRODUCTION_CONFIG.read_text(encoding="utf-8"))["config"]
+    assert manifest["parameters"]["max_estimated_share"] == production[script.MAX_ESTIMATED_SHARE_KEY]
+    assert manifest["parameters"]["max_unexplained_residual_share"] == production[
+        script.MAX_UNEXPLAINED_RESIDUAL_SHARE_KEY]
+    assert "base_bs.yml" in manifest["bounds_source"]["max_estimated_share"]
+    assert manifest["municipal_employees"]["reference_date"] == "2025-06-30"
+    assert manifest["municipal_employees"]["cells_estimated"] == 1
     assert manifest["no_building"]["count"] == 0
 
 
@@ -251,6 +284,7 @@ def test_handover_names_the_pinned_and_the_review_sites(script, monkeypatch, tmp
     effect = text.split("Effect on the model:")[1].split("## Parameters")[0]
     assert "pinned sites" in effect.lower() and "`no_total`" in effect and "destination Kreis" in effect
     assert "embeds a write timestamp" in text
+    assert "reference date 2025-06-30, read from the workbook" in text and "`is_estimated`" in text
 
 
 def test_list_buildings_prints_the_positive_buildings_inside_an_outline(script, tmp_path, capsys):
@@ -369,6 +403,11 @@ def test_ledger_and_pinned_table_name_the_municipalities(script, monkeypatch, tm
     assert list(ledger.columns[:2]) == ["ags", "municipality_name"]
     assert ledger.set_index("ags")["municipality_name"].to_dict() == {
         "03151001": "Alpha", "03151002": "Beta", "03151501": "Gamma"}
+    # the employee count behind every target and the estimate flag; the unincorporated area has no row
+    assert ledger["employees"].tolist()[:2] == [300, 100] and pd.isna(ledger["employees"].iloc[2])
+    assert ledger["is_estimated"].tolist() == [False, True, False]
+    estimator = pd.read_csv(out / "suppressed_cells_ledger.csv", dtype={"ags": str, "kreis": str})
+    assert estimator["ags"].tolist() == ["03151002"] and estimator["estimate"].tolist() == [100]
     applied = pd.read_csv(out / "pinned_sites_applied.csv", dtype={"ags": str})
     assert list(applied.columns[:3]) == ["site_id", "ags", "municipality_name"]
     assert applied["municipality_name"].tolist() == ["Alpha"]
@@ -394,10 +433,11 @@ def test_the_handover_states_that_the_no_total_weight_mixes_two_universes_with_e
     assert "mixes the two universes" not in delivered
 
 
-def _write_genesis_workbook(tmp_path):
+def _write_genesis_workbook(tmp_path, reference_date_row="Stichtag: 30.06.2025"):
     """A tiny workbook in the layout of GENESIS 13111-01-03-5 and the priors table of its one `.` cell."""
-    # Layout: eight header rows, then ags, name and six count columns.
+    # Layout: eight header rows (the fourth one holds the reference date), then ags, name and six count columns.
     header = [[f"title line {i}"] + [None] * 7 for i in range(8)]
+    header[3][0] = reference_date_row
     rows = [
         ["DG", "Deutschland", 0, 0, 0, 0, 0, 0],                # the real workbook starts with aggregate rows
         ["03101", "Braunschweig, Stadt", 500, 0, 0, 0, 0, 0],   # kreisfreie Stadt: a municipality
@@ -415,7 +455,13 @@ def _write_genesis_workbook(tmp_path):
 
 def test_read_municipal_employees_reads_a_workbook_and_fills_the_suppressed_cell(script, tmp_path):
     workbook, priors = _write_genesis_workbook(tmp_path)
-    out = script.read_municipal_employees(workbook, priors).set_index("ags")
+    result = script.read_municipal_employees(workbook, priors)
+    out = result.frame.set_index("ags")
+    assert result.reference_date == "2025-06-30"
+    assert result.ledger[["ags", "residual", "estimate"]].to_dict("records") == [
+        {"ags": "03151030", "residual": 10, "estimate": 10}]
+    # 10 estimated of 1410 employees, under the bound of the production config
+    assert result.estimated["estimated_weight"] == 10 and result.estimated["in_scope_weight"] == 1410
     assert out["weight"].to_dict() == {"03101000": 500, "03151001": 900, "03151030": 10, "03151040": 0}
     assert out["kreis"].to_dict() == {"03101000": "03101", "03151001": "03151", "03151030": "03151",
                                       "03151040": "03151"}
@@ -461,8 +507,8 @@ def test_read_municipal_employees_refuses_a_municipality_listed_twice_after_norm
 
 def test_read_municipal_employees_honours_the_kreise_argument(script, tmp_path):
     workbook, priors = _write_genesis_workbook(tmp_path)
-    everything = script.read_municipal_employees(workbook, priors)
-    only_gifhorn = script.read_municipal_employees(workbook, priors, kreise=("03151",))
+    everything = script.read_municipal_employees(workbook, priors).frame
+    only_gifhorn = script.read_municipal_employees(workbook, priors, kreise=("03151",)).frame
     assert "03101000" in set(everything["ags"])
     assert set(only_gifhorn["ags"]) == {"03151001", "03151030", "03151040"}
 
@@ -483,8 +529,8 @@ def test_delivered_ids_polygon_keys_and_municipalities_are_named_when_they_are_w
 
     (tmp_path / "dup_root").mkdir()
     clean = _write_inputs(tmp_path / "dup_root")
-    monkeypatch.setattr(script, "read_municipal_employees", lambda *a, **k: pd.DataFrame(
-        {"ags": ["03151001", "03151001"], "kreis": ["03151"] * 2, "weight": [3, 4], "estimated": [False] * 2}))
+    monkeypatch.setattr(script, "read_municipal_employees", _stub_reader(script, lambda *a, **k: pd.DataFrame(
+        {"ags": ["03151001", "03151001"], "kreis": ["03151"] * 2, "weight": [3, 4], "estimated": [False] * 2})))
     with pytest.raises(RuntimeError, match="03151001"):
         script.main(["--release-id", "t9", "--potentials", str(clean["potentials"]),
                      "--employees-workbook", str(clean["workbook"]), "--suppressed-priors", str(clean["priors"]),
@@ -563,3 +609,20 @@ def test_the_lowering_mark_on_a_row_that_is_no_applied_lower_bound_raises(script
     _set_site(inputs, below_delivered_weight_accepted="yes")  # bound "reported": the mark means nothing
     with pytest.raises(ValueError, match="site_x"):
         _run(script, monkeypatch, tmp_path, inputs)
+
+
+@pytest.mark.parametrize("case", ["no reference date", "estimated share above the bound", "unknown Kreis"])
+def test_read_municipal_employees_refuses_what_it_cannot_read_safely(script, tmp_path, case):
+    if case == "no reference date":
+        workbook, priors = _write_genesis_workbook(tmp_path, reference_date_row="title line 3")
+        with pytest.raises(ValueError, match="reference date"):
+            script.read_municipal_employees(workbook, priors)
+    elif case == "estimated share above the bound":
+        workbook, priors = _write_genesis_workbook(tmp_path)  # 10 of 1410 = 0.71 % estimated
+        with pytest.raises(RuntimeError, match="employees_max_estimated_weight_share"):
+            script.read_municipal_employees(workbook, priors, max_estimated_share=0.005)
+    else:
+        # Which 5-digit rows are kreisfreie Staedte is known only for the model region.
+        workbook, priors = _write_genesis_workbook(tmp_path)
+        with pytest.raises(ValueError, match="03255"):
+            script.read_municipal_employees(workbook, priors, kreise=("03151", "03255"))

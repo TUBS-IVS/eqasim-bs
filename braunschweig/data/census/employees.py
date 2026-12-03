@@ -214,6 +214,34 @@ def read_municipal_rows(df_raw: pd.DataFrame, scope_kreise: set, valid_gemeinde_
     return municipal, district_totals
 
 
+def check_estimated_weight_share(municipal: pd.DataFrame, limit: float, summary: dict = None) -> dict:
+    """Log the share of the in-scope weight that rests on estimated cells and raise above ``limit``.
+
+    ``municipal`` is the first output of ``estimate_suppressed_cells`` (``value``, ``estimated``);
+    ``limit`` is the config key ``braunschweig.employees_max_estimated_weight_share``. The counts go into
+    ``summary`` (a new dict when None) before any raise, so a stage report keeps them; it is returned.
+    The stage and ``scripts/prepare_workplace_potentials.py`` share this bound.
+    """
+    summary = {} if summary is None else summary
+    estimated_weight = float(municipal.loc[municipal["estimated"], "value"].sum())
+    in_scope_weight = float(municipal["value"].sum())
+    share = estimated_weight / in_scope_weight if in_scope_weight else 0.0
+    summary.update({
+        "cells_estimated": int(municipal["estimated"].sum()), "estimated_weight": estimated_weight,
+        "in_scope_weight": in_scope_weight, "estimated_share": share, "limit_share": limit})
+    print(f"[braunschweig.employees] suppressed municipal cells: "
+          f"{int(municipal['estimated'].sum())}/{len(municipal)} rows estimated from the district residual, "
+          f"estimated weight {estimated_weight:,.0f} of {in_scope_weight:,.0f} "
+          f"({100.0 * share:.2f}%, limit {100.0 * limit:.1f}%)")
+    if share > limit:
+        raise RuntimeError(
+            f"Estimated suppressed-cell weight is {100.0 * share:.1f}% of the in-scope "
+            f"SvB Arbeitsort total (limit {100.0 * limit:.1f}%, "
+            f"braunschweig.employees_max_estimated_weight_share). The attraction vector would "
+            f"rest too much on estimates; check the priors table and the workbook scope.")
+    return summary
+
+
 def _read_priors(context) -> pd.DataFrame:
     path = os.path.join(context.config("data_path"),
                         context.config("braunschweig.employees_suppressed_priors_path"))
@@ -273,23 +301,10 @@ def _execute(context, path, mode, report):
             unexplained_residual_raise_fraction=context.config(
                 "braunschweig.employees_max_unexplained_residual_share"))
         ledger.to_csv(os.path.join(context.path(), "suppressed_cells_ledger.csv"), index=False)
-        estimated_weight = float(df.loc[df["estimated"], "value"].sum())
-        in_scope_weight = float(df["value"].sum())
-        share = estimated_weight / in_scope_weight if in_scope_weight else 0.0
-        limit = context.config("braunschweig.employees_max_estimated_weight_share")
-        report["suppressed_cells"] = {
-            "cells_estimated": int(df["estimated"].sum()), "estimated_weight": estimated_weight,
-            "in_scope_weight": in_scope_weight, "estimated_share": share, "limit_share": limit}
-        print(f"[braunschweig.employees] suppressed municipal cells: "
-              f"{int(df['estimated'].sum())}/{len(df)} rows estimated from the district residual, "
-              f"estimated weight {estimated_weight:,.0f} of {in_scope_weight:,.0f} "
-              f"({100.0 * share:.2f}%, limit {100.0 * limit:.1f}%)")
-        if share > limit:
-            raise RuntimeError(
-                f"Estimated suppressed-cell weight is {100.0 * share:.1f}% of the in-scope "
-                f"SvB Arbeitsort total (limit {100.0 * limit:.1f}%, "
-                f"braunschweig.employees_max_estimated_weight_share). The attraction vector would "
-                f"rest too much on estimates; check the priors table and the workbook scope.")
+        report["suppressed_cells"] = {}
+        check_estimated_weight_share(
+            df, context.config("braunschweig.employees_max_estimated_weight_share"),
+            summary=report["suppressed_cells"])
     else:
         report["suppressed_cells"] = {"cells_estimated": 0, "cells_coerced_to_zero": n_suppressed}
         print(f"[braunschweig.employees] suppressed municipal cells: {n_suppressed}/{len(df)} rows "

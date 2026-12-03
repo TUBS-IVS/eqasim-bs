@@ -9,8 +9,7 @@ crs: EPSG:25832
 roles:
 - derived_input
 - spatial_input
-used_by:
-- braunschweig.data.building_potentials
+used_by: []
 acquisition:
   method: derived
   source: |
@@ -21,12 +20,15 @@ acquisition:
     germany.population_source, layer vg250_gem, ags = ARS[:5] + ARS[9:]), the pinned sites (record
     workplace_pinned_sites) and the district totals (record etr2025_employed_by_kreis). Only assigned_Workers differs
     from the delivered layer. The stage reads the release through the existing config key building_potentials_path;
-    no config points at a release yet.
+    no config points at a release yet, so used_by stays empty: braunschweig.data.building_potentials reads a
+    release only once building_potentials_path points to it.
   script: scripts/prepare_workplace_potentials.py
   notes: |
     Every release directory holds workplace_potentials.gpkg (layer buildings only), building_changes.csv,
-    municipality_ledger.csv, zone_sums.csv, pinned_sites_applied.csv, nearest_municipality_buildings.csv (the
-    buildings that lay in no municipal polygon, with their weight), release.json (release id, script commit,
+    municipality_ledger.csv (with the municipal employee count behind each target and whether it is an estimate),
+    zone_sums.csv, pinned_sites_applied.csv, nearest_municipality_buildings.csv (the buildings that lay in no
+    municipal polygon, with their weight), suppressed_cells_ledger.csv (the estimated municipal cells, ADR-0215),
+    release.json (release id, script commit,
     parameters, SHA-256 and size of every input and output, counts, totals before and after) and a generated
     HANDOVER.md. The hashes of a release live in its release.json, not here. workplace_potentials.gpkg embeds a
     write timestamp (gpkg_contents.last_change), so its hash differs between identical runs; the CSV tables are the
