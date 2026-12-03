@@ -54,8 +54,10 @@ SCHOOL_CONTROL_PREFIX = "schulabschluss_"
 CENSUS_TIER = "tier3"
 
 #: Columns of the margins table; a margin is one (district, control, category) the solve used.
+#: ``active`` is False for a margin that was NOT a control of the solve (the school-degree margins when
+#: the census controls of tier 3 are off): it is then a measurement against the census, not a used control.
 MARGIN_COLUMNS = ("ars5", "control", "category", "level", "tier", "target_share", "expression",
-                  "base_expression", "min_age", "max_age", "reason")
+                  "base_expression", "min_age", "max_age", "reason", "active")
 #: Columns of the fit table: the margin plus what was realised.
 FIT_COLUMNS = (*MARGIN_COLUMNS, "realised_share", "n_units", "meets_target")
 #: Person age columns, in the order they are looked for (the seed expressions use ``HP_ALTER``).
@@ -107,11 +109,11 @@ def effective_number(weights: np.ndarray) -> float:
 # --------------------------------------------------------------------------- #
 
 def _margin_row(ars5, control, category, level, tier, target_share, expression, base_expression,
-                min_age, max_age, reason="") -> dict:
+                min_age, max_age, reason="", active=True) -> dict:
     return {"ars5": ars5, "control": control, "category": category, "level": level, "tier": tier,
             "target_share": target_share, "expression": expression,
             "base_expression": base_expression, "min_age": min_age, "max_age": max_age,
-            "reason": reason}
+            "reason": reason, "active": active}
 
 
 def _entry_expression(ctl, predicate: str) -> str:
@@ -150,7 +152,7 @@ def _entry_margins(ctl, data_path, student_targets, districts_hint) -> list:
     return rows
 
 
-def _school_margins(kreis_table: pd.DataFrame, districts: Sequence[str]) -> list:
+def _school_margins(kreis_table: pd.DataFrame, districts: Sequence[str], active: bool = True) -> list:
     """The three school-degree controls with their census shares over the COMPLETED degrees.
 
     ``control_spec.tier3_controls`` owns the census columns and the seed expressions of
@@ -182,12 +184,14 @@ def _school_margins(kreis_table: pd.DataFrame, districts: Sequence[str]) -> list
             reason = "" if counts else "no census count of completed degrees for the district"
             share = counts[c.name] / sum(counts.values()) if counts else np.nan
             rows.append(_margin_row(ars5, c.name, "yes", "person", CENSUS_TIER, share,
-                                    c.expression_for("mid"), base, cs.TIER3_PERSON_MIN_AGE, None, reason))
+                                    c.expression_for("mid"), base, cs.TIER3_PERSON_MIN_AGE, None, reason,
+                                    active))
     return rows
 
 
 def margins_for_entries(entries: Iterable, data_path, *, kreis_table: pd.DataFrame,
-                        student_targets: pd.DataFrame | None = None) -> pd.DataFrame:
+                        student_targets: pd.DataFrame | None = None,
+                        census_controls_active: bool = True) -> pd.DataFrame:
     """The margins one run used: its ACTIVE registry entries plus the three school-degree controls.
 
     ``entries``: the active ``kreis_attribute_control.REGISTRY`` entries of the run
@@ -201,6 +205,11 @@ def margins_for_entries(entries: Iterable, data_path, *, kreis_table: pd.DataFra
     The districts are those of the registry targets (the region row dropped); with no registry entry
     those of ``kreis_table``. A target that cannot be read raises; a single missing value is a row
     with a reason.
+
+    ``census_controls_active``: whether the three school-degree controls were controls of the solve
+    (the stage uses the Tier-3 census controls only with ``tier3`` in ``control_tiers`` and the
+    catalog as control source). The margins are always built, because the spec measures the school
+    mix against the census either way (section 7.3); ``active`` says which case it is.
     """
     entries = list(entries)
     plain = [e for e in entries if e.name not in kac.STUDENT_ENTRY_NAMES]
@@ -215,7 +224,7 @@ def margins_for_entries(entries: Iterable, data_path, *, kreis_table: pd.DataFra
     rows: list = []
     for ctl in entries:
         rows.extend(_entry_margins(ctl, data_path, student_targets, districts))
-    rows.extend(_school_margins(kreis_table, districts))
+    rows.extend(_school_margins(kreis_table, districts, census_controls_active))
     margins = pd.DataFrame(rows, columns=list(MARGIN_COLUMNS))
     n_reason = int((margins["reason"] != "").sum())
     LOGGER.info("[control_acceptance] margins: %d rows (%d controls, %d districts); %d without a "
@@ -234,13 +243,76 @@ def _district_codes(frame: pd.DataFrame) -> pd.Series:
     return codes.astype("string").str.strip().str.zfill(5).astype(object).where(codes.notna(), np.nan)
 
 
+#: Key of a PLACED household in the stage output; ``H_ID`` is the donor id and is shared by every clone.
+PLACED_HOUSEHOLD_ID = "household_id"
+#: Column of the stage output holding the 5-digit district of the placed household
+#: (``assembly.derive_zone_ids``: the first five characters of the 12-digit ARS).
+STAGE_DISTRICT_COLUMN = "departement_id"
+
+
 def _persons_with_district(households: pd.DataFrame, persons: pd.DataFrame) -> pd.DataFrame:
-    """``persons`` with ``ars5``: its own column, else the household's through ``H_ID``."""
+    """``persons`` with ``ars5``: its own column, else the placed household's through ``household_id``
+    (never ``H_ID``: clones of one donor household sit in different districts)."""
     if "ars5" in persons.columns:
         return persons
-    if "ars5" in households.columns and "H_ID" in households.columns and "H_ID" in persons.columns:
-        return persons.merge(households[["H_ID", "ars5"]].drop_duplicates("H_ID"), on="H_ID", how="left")
+    if "ars5" in households.columns and PLACED_HOUSEHOLD_ID in households.columns \
+            and PLACED_HOUSEHOLD_ID in persons.columns:
+        return persons.merge(households[[PLACED_HOUSEHOLD_ID, "ars5"]].drop_duplicates(PLACED_HOUSEHOLD_ID),
+                             on=PLACED_HOUSEHOLD_ID, how="left")
     return persons
+
+
+def split_stage_population(stage_frame: pd.DataFrame,
+                           district_column: str = STAGE_DISTRICT_COLUMN) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """``(households, persons)`` from the one person-level frame the PopulationSim stage returns.
+
+    The stage output has one row per placed person, keyed by ``household_id`` / ``person_id`` (the
+    placed household is ``<cell>_<donor H_ID>_<occurrence>``); ``H_ID`` / ``P_ID`` are the MiD donor ids
+    and are shared by every clone of a donor. Households are the distinct ``household_id`` values with
+    the district of the placed household (``ars5`` = ``district_column``, 5 digits); the household-level
+    columns are those of its first person row. Raises if a ``household_id`` carries two districts or no
+    district; persons without a district are counted and logged, and dropped from the fit by
+    :func:`control_fit` (their ``ars5`` stays missing).
+    """
+    missing = [c for c in (PLACED_HOUSEHOLD_ID, "person_id", district_column) if c not in stage_frame.columns]
+    if missing:
+        raise KeyError(f"split_stage_population: the stage frame lacks column(s) {missing} "
+                       f"(has {list(stage_frame.columns)[:15]} ...)")
+    persons = stage_frame.reset_index(drop=True).copy()
+    persons["ars5"] = _district_codes(persons.assign(ars5=persons[district_column]))
+    per_household = persons.groupby(PLACED_HOUSEHOLD_ID)["ars5"].nunique(dropna=True)
+    if (per_household > 1).any():
+        bad = per_household[per_household > 1].index[:5].tolist()
+        raise ValueError(f"split_stage_population: {int((per_household > 1).sum())} household_id value(s) carry "
+                         f"more than one district (e.g. {bad}); the placed household key is not unique")
+    n_missing = int(persons["ars5"].isna().sum())
+    (LOGGER.warning if n_missing else LOGGER.info)(
+        "[control_acceptance] stage population: %d persons, %d households, %d persons (%.2f%%) without a "
+        "district", len(persons), persons[PLACED_HOUSEHOLD_ID].nunique(), n_missing,
+        100.0 * n_missing / max(len(persons), 1))
+    households = persons.drop_duplicates(PLACED_HOUSEHOLD_ID).reset_index(drop=True)
+    return households, persons
+
+
+def attach_seed_columns(frame: pd.DataFrame, seed: pd.DataFrame, keys: Sequence[str], *, name: str) -> pd.DataFrame:
+    """Add the columns of a donor seed table that ``frame`` lacks, matched on the donor ``keys``.
+
+    The stage output carries no seed-only column (``trip_class``, ``work_by_employment`` ...): a placed
+    unit's value is the one of its donor row in the seed PopulationSim ran on. ``keys`` are the donor
+    keys of the unit itself (``H_ID`` for a household, ``H_ID`` and ``P_ID`` for a person). The seed
+    table must be unique on them (raises otherwise); units without a seed row get missing values and
+    the count is logged as a WARNING (never read as a category).
+    """
+    duplicated = int(seed.duplicated(list(keys)).sum())
+    if duplicated:
+        raise ValueError(f"attach_seed_columns[{name}]: the seed table has {duplicated} duplicated {list(keys)} rows")
+    new_columns = [c for c in seed.columns if c not in frame.columns]
+    merged = frame.merge(seed[[*keys, *new_columns]], on=list(keys), how="left", validate="many_to_one")
+    unmatched = int(merged[new_columns[0]].isna().sum()) if new_columns else 0
+    (LOGGER.warning if unmatched else LOGGER.info)(
+        "[control_acceptance] seed %s: %d columns attached on %s; %d of %d units without a seed row/value",
+        name, len(new_columns), list(keys), unmatched, len(merged))
+    return merged
 
 
 def _flags(expression: str, households: pd.DataFrame, persons: pd.DataFrame, length: int) -> np.ndarray:

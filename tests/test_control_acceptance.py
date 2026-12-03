@@ -62,7 +62,9 @@ def test_the_school_margins_are_evaluated_although_they_are_no_registry_entries(
     assert sorted(school["control"].unique()) == ["schulabschluss_high", "schulabschluss_low", "schulabschluss_mid"]
     low = school[(school["control"] == "schulabschluss_low") & (school["ars5"] == D1)]
     assert low["target_share"].iloc[0] == pytest.approx(0.5)  # 50 of the 100 completed degrees
-    assert (school["tier"] == ca.CENSUS_TIER).all()
+    assert (school["tier"] == ca.CENSUS_TIER).all() and school["active"].all()
+    off = ca.margins_for_entries([], "unused", kreis_table=census, census_controls_active=False)
+    assert not off["active"].any()  # measured against the census, but no control of the solve
 
     households = pd.DataFrame({"H_ID": [1], "ars5": [D1]})
     # four completed degrees aged 15+ (2, 2, 3, 4), one without a completed degree (1), one child (age 10)
@@ -184,3 +186,138 @@ def test_school_control_is_point_two_and_judged_on_the_run_with_the_control():
     two = result[result["point"] == 2]
     assert len(two) == 1 and not two["passed"].iloc[0]
     assert cs.TIER3_PERSON_MIN_AGE == 15
+
+
+# --------------------------------------------------------------------------- #
+# The real stage output: one person-level frame keyed by household_id / person_id
+# --------------------------------------------------------------------------- #
+
+def _stage_frame():
+    """Shaped like ``braunschweig.popsim.stage.execute``: two clones of donor household 1 in different
+    districts (same ``H_ID``, different ``household_id``), and one household of another donor."""
+    rows = []
+    for household_id, donor, district, cars, members in [
+            (f"{D1}_1_0", 1, D1, 0, [1, 2]), (f"{D2}_1_0", 1, D2, 0, [1, 2]), (f"{D2}_2_0", 2, D2, 1, [1])]:
+        for p in members:
+            rows.append({"household_id": household_id, "person_id": f"{household_id}_{p}", "H_ID": donor,
+                         "P_ID": p, "source_H_ID": donor, "source_P_ID": p, "departement_id": district,
+                         "age": 40, "number_of_cars": cars})
+    return pd.DataFrame(rows)
+
+
+def test_the_stage_output_is_split_by_placed_household_and_clones_keep_their_own_district():
+    households, persons = ca.split_stage_population(_stage_frame())
+    assert len(households) == 3 and len(persons) == 5  # not one household per donor H_ID
+    assert households.set_index("household_id")["ars5"].to_dict() == {
+        f"{D1}_1_0": D1, f"{D2}_1_0": D2, f"{D2}_2_0": D2}
+    margins = pd.DataFrame([
+        _margin(D1, "number_of_cars", "0", "household", "(households.number_of_cars == 0)", 1.0),
+        _margin(D2, "number_of_cars", "0", "household", "(households.number_of_cars == 0)", 0.5)])
+    fit = ca.control_fit(households, persons, margins).set_index("ars5")
+    assert fit.loc[D1, "n_units"] == 1 and fit.loc[D1, "realised_share"] == pytest.approx(1.0)
+    assert fit.loc[D2, "n_units"] == 2 and fit.loc[D2, "realised_share"] == pytest.approx(0.5)
+    # persons take the district from their placed household, not from the first clone of their donor
+    assert persons.groupby("ars5").size().to_dict() == {D1: 2, D2: 3}
+    seed = pd.DataFrame({"H_ID": [1, 2], "P_ID": [1, 1], "flag": [1, 0]})
+    attached = ca.attach_seed_columns(persons[persons["P_ID"] == 1], seed, ["H_ID", "P_ID"], name="t")
+    assert list(attached["flag"]) == [1, 1, 0]  # a donor's value reaches each of its clones
+
+
+def test_a_placed_household_in_two_districts_raises():
+    frame = _stage_frame()
+    frame.loc[2, "departement_id"] = D1  # one member of the first D2 clone sits in D1
+    with pytest.raises(ValueError, match="more than one district"):
+        ca.split_stage_population(frame)
+
+
+def test_persons_without_a_district_are_joined_through_household_id_not_h_id():
+    households, persons = ca.split_stage_population(_stage_frame())
+    joined = ca._persons_with_district(households, persons.drop(columns=["ars5"]))
+    assert joined.groupby("ars5").size().to_dict() == {D1: 2, D2: 3}
+
+
+# --------------------------------------------------------------------------- #
+# The script: class derivation for the evaluation and the whole run
+# --------------------------------------------------------------------------- #
+
+def _script():
+    import importlib.util
+    from pathlib import Path
+    path = Path(__file__).resolve().parents[1] / "scripts" / "evaluate_work_time_class_runs.py"
+    spec = importlib.util.spec_from_file_location("evaluate_work_time_class_runs", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _wege():
+    # donor 1/1 works a late duty (14:00 to 22:00); donor 3/1 only makes a business trip (purpose 2)
+    return pd.DataFrame({
+        "H_ID": [1, 1, 3, 3], "P_ID": [1, 1, 1, 1], "W_ID": [1, 2, 1, 2], "W_ZWECK": [1, 8, 2, 8],
+        "hvm_imp": 1, "wegkm_imp": 5.0, "wegmin_imp1": 20, "W_RBW": 0, "W_SO1": 1,
+        "W_SZS": [13, 22, 5, 14], "W_SZM": [30, 0, 30, 0], "W_AZS": [14, 22, 6, 14], "W_AZM": [0, 30, 0, 30],
+        "W_FOLGETAG": 0, "HP_ALTER": 40})
+
+
+_DERIVE = dict(exclude_rbw_legs=True, drop_leading_arrive_home_leg=True, min_donor_match_share=0.5, name="t")
+
+
+def test_the_class_is_derived_through_the_own_key_and_through_the_plan_source():
+    script = _script()
+    own = pd.DataFrame({"H_ID": [1, 3], "P_ID": [1, 1]})
+    assert list(script.ensure_work_time_class(own, _wege(), **_DERIVE)["work_time_class"]) == ["late", "other"]
+    # placed persons of other donor ids execute the diary of their plan source
+    via_source = pd.DataFrame({"H_ID": [8, 9], "P_ID": [1, 1], "source_H_ID": [1, 3], "source_P_ID": [1, 1]})
+    assert list(script.ensure_work_time_class(via_source, _wege(), **_DERIVE)["work_time_class"]) == ["late", "other"]
+
+
+def test_a_present_class_column_is_not_derived_again_and_a_missing_wege_file_raises():
+    script = _script()
+    persons = pd.DataFrame({"H_ID": [1], "P_ID": [1], "work_time_class": ["early"]})
+    assert script.ensure_work_time_class(persons, None, **_DERIVE) is persons
+    with pytest.raises(ValueError, match="mid-wege"):
+        script.ensure_work_time_class(persons.drop(columns="work_time_class"), None, **_DERIVE)
+
+
+def test_an_id_mismatch_with_the_wege_table_raises_instead_of_reading_everybody_as_other():
+    script = _script()
+    persons = pd.DataFrame({"H_ID": [100, 101], "P_ID": [1, 1]})  # no donor occurs in the Wege table
+    with pytest.raises(ValueError, match="id columns or their dtype"):
+        script.ensure_work_time_class(persons, _wege(), **_DERIVE)
+
+
+def test_the_script_evaluates_two_stage_outputs_end_to_end(tmp_path):
+    import pickle
+    from pathlib import Path
+    script = _script()
+    census = tmp_path / "census"
+    census.mkdir()
+    districts = [D1, D2]
+    pd.DataFrame({"ARS_kreis": districts, "ERWERBSTAT_KURZ_STP__11": 100}).to_parquet(
+        census / "kreis_erwerbsstatus.parquet")
+    pd.DataFrame({"ARS_kreis": districts, "SCHULABS_STP__21": 10, "SCHULABS_STP__22": 10, "SCHULABS_STP__23": 30,
+                  "SCHULABS_STP__24": 50}).to_parquet(census / "kreis_schulabschluss.parquet")
+    pd.DataFrame({"ARS_kreis": districts, **{f"BERUFABS_AUSF_STP__{i}": 10 for i in (2, 11, 12, 13, 14, 15, 16, 17)}}
+                 ).to_parquet(census / "kreis_berufl_abschluss.parquet")
+    for run in ("off", "on"):
+        with open(tmp_path / f"{run}.p", "wb") as handle:
+            pickle.dump(_stage_frame(), handle)
+    out = tmp_path / "out"
+    data_root = Path(__file__).resolve().parents[1] / "eqasim-data" / "data"
+    wege = tmp_path / "wege.csv"
+    base = _wege()  # donors 1/1 (late) and 3/1; the stage fixture's donors 1/2 and 2/1 get a business-trip day
+    pd.concat([base, base[base["H_ID"] == 3].assign(H_ID=2),
+               base[base["H_ID"] == 3].assign(H_ID=1, P_ID=2)]).to_csv(wege, index=False)
+    status = script.main(["--off", str(tmp_path / "off.p"), "--on", str(tmp_path / "on.p"), "--data", str(data_root),
+                          "--kreis-controls", str(census), "--out-dir", str(out), "--mid-wege", str(wege)])
+    assert status == 0
+    for name in ("margins_used.csv", "control_fit_off.csv", "control_fit_on.csv", "diaries_on.csv",
+                 "acceptance_populationsim.csv", "summary.md"):
+        assert (out / name).is_file()
+    margins = pd.read_csv(out / "margins_used.csv", dtype={"ars5": str})
+    school = margins[margins["control"].str.startswith("schulabschluss_")]
+    assert len(school) and not school["active"].any()  # the stage default (tier0, csv) uses no census control
+    summary = (out / "summary.md").read_text(encoding="utf-8")
+    assert "not covered by it" in summary and str(tmp_path) not in summary
+    acceptance = pd.read_csv(out / "acceptance_populationsim.csv", dtype={"ars5": str})
+    assert set(acceptance["point"]) == {1, 2, 3, 4}

@@ -3,16 +3,23 @@ Evaluate two finished PopulationSim populations against the acceptance points 1 
 design (issue #709, ADR-0219, section 7.8): one run WITHOUT the work-time-class district control, one WITH
 it, both at one commit.
 
-    python scripts/evaluate_work_time_class_runs.py --off <population without the control> \
-        --on <population with it> --data <data root> --kreis-controls <census kreis dir> \
-        --out-dir <output dir> [--mid-wege <MiD2023_Wege.csv>] [--student-targets <file>] [--set KEY=VALUE ...]
+    python scripts/evaluate_work_time_class_runs.py --off <stage cache file of the run without the control> \
+        --on <stage cache file of the run with it> --data <data root> --kreis-controls <census kreis dir> \
+        --out-dir <output dir> [--mid-wege <MiD2023_Wege.csv>] [--student-targets <file>] \
+        [--seed-households <file>] [--seed-persons <file>] [--set KEY=VALUE ...]
 
 Inputs
-* ``--off`` / ``--on``: a population is a directory with ``households`` and ``persons`` (``.csv`` or
-  ``.parquet``). The households carry ``ars5``; the persons carry ``ars5`` or ``H_ID`` to take it from
-  their household, ``H_ID`` / ``P_ID``, the plan source ``source_H_ID`` / ``source_P_ID`` where the run has
-  one, the age (``HP_ALTER`` or ``age``) and the seed columns the controls name (for instance
-  ``number_of_cars``, ``trip_class``, ``bildung1``).
+* ``--off`` / ``--on``: the synpp cache file (a pickle) of the PopulationSim stage of each run, i.e. the
+  one person-level frame ``braunschweig.popsim.stage.execute`` returns. Its key is ``household_id`` /
+  ``person_id`` (the PLACED household and person); ``H_ID`` / ``P_ID`` are the MiD donor ids, shared by every
+  clone of a donor. The district of a placed household is its ``departement_id`` (5 digits); households are
+  built from the distinct ``household_id`` (a household with two districts raises).
+* ``--seed-households`` / ``--seed-persons`` (optional, csv or parquet): the donor seed tables the solve
+  ran on, keyed by the donor ids (``H_ID``; ``H_ID`` and ``P_ID``), one row per donor unit. The stage output
+  carries no seed-only column (``trip_class``, ``work_by_employment``, ``education_flag`` ...); a placed
+  unit's value is the one of its donor row, so these tables are attached on the donor keys (they are not
+  written by the stage and must be dumped from the seed of the run). A margin whose column is in neither
+  the stage frame nor the seed table is a row with a reason, never silently skipped.
 * ``--data``: the data root that holds ``braunschweig/targets/target2026_*_by_kreis.csv`` (the committed
   targets; in the repository ``eqasim-data/data``).
 * ``--kreis-controls``: the directory of the imported census Kreis tables (the three ``kreis_*.parquet``
@@ -39,6 +46,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import pickle
 import sys
 from pathlib import Path
 
@@ -53,7 +61,8 @@ from braunschweig.popsim import kreis_attribute_control as kac  # noqa: E402
 from braunschweig.popsim.mid import load_kreis_control_table  # noqa: E402
 from braunschweig.popsim.mid.csv_format import detect_csv_separator  # noqa: E402
 from braunschweig.popsim.mid.donor import MID_WEGE_REQUIRED_COLS  # noqa: E402
-from braunschweig.popsim.mid.participation import derive_work_time_class_seed  # noqa: E402
+from braunschweig.popsim.mid.participation import (  # noqa: E402
+    derive_work_time_class_seed, map_category_from_plan_source)
 from braunschweig.popsim.stage import config_keys as ck  # noqa: E402
 from braunschweig.popsim.stage.source_resolution import active_kreis_entries  # noqa: E402
 
@@ -72,31 +81,37 @@ class _ConfigView:
         defaults = {ck._KREIS_CONTROL_TOGGLE_KEY[name]: value
                     for name, value in ck._KREIS_CONTROL_DEFAULT.items()
                     if name in ck._KREIS_CONTROL_TOGGLE_KEY}
-        self._values = {**defaults, **overrides}
+        # The census (Tier-3) controls are used only with tier3 in control_tiers and the catalog as source;
+        # the stage defaults are tier0 / csv, so a run that used them says so with --set.
+        stage_defaults = {ck.KEY_CONTROL_TIERS: "tier0", ck.KEY_CONTROLS_SOURCE: "csv"}
+        self._values = {**stage_defaults, **defaults, **overrides}
 
     def config(self, key):
         return self._values[key]
 
 
-def _read_table(directory: Path, stem: str) -> pd.DataFrame:
-    for suffix, reader in ((".csv", lambda p: pd.read_csv(p, dtype={"ars5": str}, low_memory=False)),
-                           (".parquet", pd.read_parquet)):
-        path = directory / f"{stem}{suffix}"
-        if path.exists():
-            return reader(path)
-    raise FileNotFoundError(f"population directory has neither {stem}.csv nor {stem}.parquet")
+def read_stage_population(path: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """``(households, persons)`` from the PopulationSim stage's synpp cache file.
 
-
-def read_population(directory: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """``(households, persons)`` of one population directory; ``ars5`` read as a string."""
-    households = _read_table(directory, "households")
-    persons = _read_table(directory, "persons")
-    for frame in (households, persons):
-        if "ars5" in frame.columns:
-            frame["ars5"] = frame["ars5"].astype("string").str.zfill(5).astype(object).where(
-                frame["ars5"].notna(), None)
-    LOGGER.info("[evaluate] population %s: %d households, %d persons", directory.name, len(households), len(persons))
+    The stage (``braunschweig.popsim.stage``, ``execute``) returns ONE person-level frame; synpp
+    stores it as a pickle (the ``<stage>__<hash>.p`` file of the cache directory). ``pickle.load``
+    runs code from the file: pass only a cache file of your own run.
+    """
+    with open(path, "rb") as handle:
+        frame = pickle.load(handle)
+    if not isinstance(frame, pd.DataFrame):
+        raise TypeError(f"{path.name}: expected the stage's person frame, got {type(frame).__name__}")
+    households, persons = ca.split_stage_population(frame)
+    LOGGER.info("[evaluate] stage population %s: %d placed households, %d persons", path.name,
+                len(households), len(persons))
     return households, persons
+
+
+def read_seed_table(path: Path | None) -> pd.DataFrame | None:
+    """A donor seed table (csv or parquet) or ``None``."""
+    if path is None:
+        return None
+    return pd.read_parquet(path) if path.suffix == ".parquet" else pd.read_csv(path, low_memory=False)
 
 
 def ensure_work_time_class(persons: pd.DataFrame, wege: pd.DataFrame | None, *, exclude_rbw_legs: bool,
@@ -130,11 +145,12 @@ def ensure_work_time_class(persons: pd.DataFrame, wege: pd.DataFrame | None, *, 
     derived = derive_work_time_class_seed(
         donors, wege, exclude_rbw_legs=exclude_rbw_legs,
         drop_leading_arrive_home_leg=drop_leading_arrive_home_leg)
-    lookup = derived.set_index(["H_ID", "P_ID"])["work_time_class"]
-    classes = lookup.reindex(pd.MultiIndex.from_arrays([household_key, person_key])).to_numpy()
-    if pd.isna(classes).any():
-        raise ValueError(f"{int(pd.isna(classes).sum())} persons of the {name} population have no class")
-    return persons.assign(work_time_class=classes)
+    real_category = pd.Series(derived["work_time_class"].to_numpy(),
+                              index=pd.MultiIndex.from_arrays([derived["H_ID"], derived["P_ID"]]))
+    # The same plan-source mapping the seed derivation uses (it raises on an unresolved source).
+    classes = map_category_from_plan_source(persons, real_category, household_id="H_ID", person_id="P_ID",
+                                            name="work_time_class")
+    return persons.assign(work_time_class=classes.to_numpy())
 
 
 def _parse_bool(text: str) -> bool:
@@ -170,7 +186,15 @@ def write_summary(path: Path, acceptance: pd.DataFrame, fit_off: pd.DataFrame, f
         bad = fit[fit["reason"] != ""]
         lines += [f"Run {name}: {len(bad)} of {len(fit)} margins.", "",
                   _md_table(bad, ["ars5", "control", "category", "reason"])]
-    lines += ["## Method and caveat", "",
+    inactive = margins[~margins["active"]]
+    lines += ["## Scope of point 4", "",
+              "Point 4 covers the registry controls of tier `hard` only. The other census controls (`employed`, "
+              "`beruflabschluss_*`) are not covered by it. The school-degree controls are judged by point 2 "
+              "(the school mix is measured against the census, section 7.3).",
+              f"Margins that were no control of the solve (census controls off): {len(inactive)}"
+              + (f" ({', '.join(sorted(inactive['control'].unique()))}); they are a measurement, not a used control."
+                 if len(inactive) else "."), "",
+              "## Method and caveat", "",
               f"Rule: |realised - target| <= min({ca.MEETS_TARGET_CAP_PP} pp, max({ca.MEETS_TARGET_FLOOR_PP} pp, "
               f"{ca.MEETS_TARGET_RELATIVE:.0%} of the target)), per district and category, on the placed "
               f"population. {len(margins)} margins, {margins['control'].nunique()} controls. The targets steer the "
@@ -187,6 +211,8 @@ def main(argv=None) -> int:
     parser.add_argument("--out-dir", type=Path, required=True)
     parser.add_argument("--mid-wege", type=Path, default=None)
     parser.add_argument("--student-targets", type=Path, default=None)
+    parser.add_argument("--seed-households", type=Path, default=None)
+    parser.add_argument("--seed-persons", type=Path, default=None)
     parser.add_argument("--set", dest="overrides", action="append", default=[], metavar="KEY=VALUE")
     parser.add_argument("--min-donor-match-share", type=float, default=DEFAULT_MIN_DONOR_MATCH_SHARE)
     args = parser.parse_args(argv)
@@ -204,9 +230,16 @@ def main(argv=None) -> int:
                        sorted(set(names_off) - set(names_on)))
     LOGGER.info("[evaluate] active registry controls (run with the control): %s", names_on)
 
-    student =pd.read_csv(args.student_targets, dtype={"ars5": str}) if args.student_targets else None
+    student = pd.read_csv(args.student_targets, dtype={"ars5": str}) if args.student_targets else None
     kreis_table = load_kreis_control_table(args.kreis_controls)
-    margins = ca.margins_for_entries(entries_on, args.data, kreis_table=kreis_table, student_targets=student)
+    tiers = {t.strip() for t in str(config_on.config(ck.KEY_CONTROL_TIERS)).split(",") if t.strip()}
+    census_active = "tier3" in tiers and config_on.config(ck.KEY_CONTROLS_SOURCE) == "catalog"
+    LOGGER.info("[evaluate] census (tier3) controls active in the run: %s (control_tiers=%s, controls_source=%s)",
+                census_active, sorted(tiers), config_on.config(ck.KEY_CONTROLS_SOURCE))
+    margins = ca.margins_for_entries(entries_on, args.data, kreis_table=kreis_table, student_targets=student,
+                                     census_controls_active=census_active)
+    seed_households = read_seed_table(args.seed_households)
+    seed_persons = read_seed_table(args.seed_persons)
 
     wege = None
     if args.mid_wege is not None:
@@ -220,8 +253,12 @@ def main(argv=None) -> int:
 
     fits = {}
     persons_on = None
-    for name, directory in (("off", args.off), ("on", args.on)):
-        households, persons = read_population(directory)
+    for name, stage_file in (("off", args.off), ("on", args.on)):
+        households, persons = read_stage_population(stage_file)
+        if seed_households is not None:
+            households = ca.attach_seed_columns(households, seed_households, ["H_ID"], name=f"{name} households")
+        if seed_persons is not None:
+            persons = ca.attach_seed_columns(persons, seed_persons, ["H_ID", "P_ID"], name=f"{name} persons")
         persons = ensure_work_time_class(
             persons, wege, exclude_rbw_legs=exclude_rbw, drop_leading_arrive_home_leg=drop_leading,
             min_donor_match_share=args.min_donor_match_share, name=name)
