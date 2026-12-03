@@ -1,0 +1,188 @@
+"""Check the in-commuter gate times against the network the simulation finally drives on (ADR-0217).
+
+``braunschweig.synthesis.incommuters`` times the car in-commuters on the enlarged, pre-cut network (the simulation's
+network is cut with the finished population, so it cannot be an input of their synthesis) and keeps every
+gate-workplace pair in ``incommuter_gate_times.csv``. This script builds the same lookup
+(``braunschweig.data.cordon.network_times.GateTimeLookup``) on the network the preparation stage wrote, with the
+entry links and start rules the pairs file holds, and searches the SAME pairs again.
+
+Every pair gets an outcome: ``same`` (both links exist on the final network and a route was found), ``remapped`` (the
+entry link or the snapped link is missing there and the search had to use another; the pair row names both), ``lost``
+(a time upstream, none on the final network), ``gained`` (none upstream, one on the final network), ``neither`` (no
+time on either network). The verdict is one for the region, over the driving agents (final entry mode ``car``) with a
+time upstream; the rows per gate and realised district show where it fails locally.
+
+Tolerance, set before any comparison is read (parameters, not literature values): of the driving agents with a time
+upstream at most ``MAX_SHARE_LOST`` have none on the final network, and at least ``MIN_SHARE_WITHIN`` differ by at
+most ``WITHIN_MINUTES``. The check covers the part from the gate to the site only; for ``entry_kind`` ``real_origin``
+the simulation is not bound to the sampled gate, so the summary shows the two kinds apart.
+
+Usage::
+
+    python scripts/check_gate_times_against_final_network.py --pairs <incommuter_gate_times.csv>
+        --final-network <prepared network.xml.gz> --out-dir <dir> [--max-snap-distance-m 500]
+
+Writes ``gate_time_check.csv`` (one row per gate and realised district), ``gate_time_check_pairs.csv`` (one row per
+pair with its outcome) and ``gate_time_check_summary.md`` to ``--out-dir``.
+"""
+from __future__ import annotations
+
+import argparse
+import logging
+import os
+import sys
+
+import numpy as np
+import pandas as pd
+
+if __package__ in (None, ""):
+    sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from braunschweig.data.cordon import network_times as T  # noqa: E402
+
+logger = logging.getLogger(__name__)
+
+#: Tolerance of the check (ADR-0217): parameters set before any comparison, not literature values.
+MAX_SHARE_LOST, MIN_SHARE_WITHIN, WITHIN_MINUTES = 0.01, 0.95, 2.0
+DEFAULT_MAX_SNAP_DISTANCE_M = 500.0
+
+SAME, REMAPPED, LOST, GAINED, NEITHER = "same", "remapped", "lost", "gained", "neither"
+TABLE_COLUMNS = ["gate_id", "realised_district", "n_driving_with_time", "n_same", "n_remapped", "n_lost", "n_gained",
+                 "median_abs_diff_min", "p95_abs_diff_min", "share_lost", "share_within", "passed"]
+
+
+def search_final_network(pairs: pd.DataFrame, network_path: str,
+                         max_snap_distance_m: float = DEFAULT_MAX_SNAP_DISTANCE_M) -> pd.DataFrame:
+    """The same pairs searched on ``network_path``: ``final_time_s``, ``final_reason``, ``final_entry_link_id``,
+    ``final_snap_link_id`` per pair (index of ``pairs``). A gate whose entry link is missing there starts on the car
+    link nearest to its point (``gate_x``/``gate_y`` columns) under the same start rule."""
+    node_xy, links = T.read_car_link_times(network_path)
+    per_gate = pairs.drop_duplicates("gate_id").set_index("gate_id")
+    gate_points = ({g: (float(r.gate_x), float(r.gate_y)) for g, r in per_gate.iterrows()}
+                   if {"gate_x", "gate_y"} <= set(pairs.columns) else None)
+    lookup = T.GateTimeLookup(node_xy, links, per_gate["entry_link_id"].astype(str).to_dict(),
+                              max_snap_distance_m=max_snap_distance_m, start_rule=per_gate["start_rule"].to_dict(),
+                              gate_points=gate_points)
+    details = lookup.evaluate(pairs["gate_id"].to_numpy(dtype=object), pairs["work_x"].to_numpy(dtype=float),
+                              pairs["work_y"].to_numpy(dtype=float))
+    return pd.DataFrame({"final_time_s": details["time_s"].to_numpy(), "final_reason": details["reason"].to_numpy(),
+                         "final_entry_link_id": details["start_link_id"].to_numpy(),
+                         "final_snap_link_id": details["snap_link_id"].to_numpy()}, index=pairs.index)
+
+
+def _outcomes(pairs, final_time_s, final_reason):
+    upstream_ok = (pairs["reason"].to_numpy(dtype=object) == T.OK)
+    final_ok = (np.asarray(final_reason, dtype=object) == T.OK)
+    remapped = np.zeros(len(pairs), dtype=bool)
+    for upstream, final in (("entry_link_id", "final_entry_link_id"), ("snap_link_id", "final_snap_link_id")):
+        if final in pairs.columns:
+            remapped |= upstream_ok & final_ok & (pairs[upstream].astype(str).to_numpy()
+                                                  != pairs[final].astype(str).to_numpy())
+    return np.select([upstream_ok & final_ok & remapped, upstream_ok & final_ok, upstream_ok, final_ok],
+                     [REMAPPED, SAME, LOST, GAINED], default=NEITHER)
+
+
+def _rates(group: pd.DataFrame) -> dict:
+    with_time = group[group["outcome"].isin([SAME, REMAPPED, LOST])]
+    n = len(with_time)
+    abs_diff = with_time["abs_diff_min"].dropna()
+    share_lost = float((with_time["outcome"] == LOST).sum() / n) if n else np.nan
+    share_within = float((abs_diff <= WITHIN_MINUTES).sum() / n) if n else np.nan
+    return {"n_driving_with_time": n,
+            **{f"n_{kind}": int((group["outcome"] == kind).sum()) for kind in (SAME, REMAPPED, LOST, GAINED)},
+            "median_abs_diff_min": float(abs_diff.median()) if len(abs_diff) else np.nan,
+            "p95_abs_diff_min": float(abs_diff.quantile(0.95)) if len(abs_diff) else np.nan,
+            "share_lost": share_lost, "share_within": share_within,
+            "passed": (None if not n else bool(share_lost <= MAX_SHARE_LOST and share_within >= MIN_SHARE_WITHIN))}
+
+
+def annotate_outcomes(pairs: pd.DataFrame, final_time_s: np.ndarray, final_reason: np.ndarray) -> pd.DataFrame:
+    """A copy of ``pairs`` with the per-pair ``outcome`` and the absolute difference ``abs_diff_min`` (minutes; only
+    for ``same`` and ``remapped``)."""
+    pairs = pairs.copy()
+    pairs["outcome"] = _outcomes(pairs, final_time_s, final_reason)
+    pairs["abs_diff_min"] = np.abs(np.asarray(final_time_s, dtype=float) - pairs["time_s"].to_numpy(dtype=float)) / 60.0
+    pairs.loc[~pairs["outcome"].isin([SAME, REMAPPED]), "abs_diff_min"] = np.nan
+    return pairs
+
+
+def compare_gate_times(pairs: pd.DataFrame, final_time_s: np.ndarray,
+                       final_reason: np.ndarray) -> tuple[pd.DataFrame, dict]:
+    """Outcome per pair and the verdict (module docstring).
+
+    ``pairs`` holds the columns of ``incommuter_gate_times.csv`` (optionally ``final_entry_link_id`` and
+    ``final_snap_link_id`` to detect remapped links). Returns ``(table, verdict)``: ``table`` one row per gate and
+    realised district over the driving agents (``TABLE_COLUMNS``); ``verdict`` the regional rates, ``passed``
+    (``None`` without a driving agent with a time upstream), the gates that fail locally, and the rates per
+    ``entry_kind`` (per-pair outcomes: :func:`annotate_outcomes`).
+    """
+    pairs = annotate_outcomes(pairs, final_time_s, final_reason)
+    driving = pairs[pairs["final_entry_mode"] == "car"]
+    rows = [{"gate_id": gate, "realised_district": district, **_rates(group)}
+            for (gate, district), group in driving.groupby(["gate_id", "realised_district"], sort=True)]
+    table = pd.DataFrame(rows, columns=TABLE_COLUMNS)
+    verdict = _rates(driving)
+    verdict["failing_gates"] = sorted({gate for gate, group in driving.groupby("gate_id")
+                                       if _rates(group)["passed"] is False})
+    verdict["by_entry_kind"] = {kind: _rates(group) for kind, group in driving.groupby("entry_kind", sort=True)}
+    verdict.update(max_share_lost=MAX_SHARE_LOST, min_share_within=MIN_SHARE_WITHIN, within_minutes=WITHIN_MINUTES)
+    return table, verdict
+
+
+def summary_markdown(verdict: dict, table: pd.DataFrame, *, pairs_file: str = "", network_file: str = "") -> str:
+    """The summary file's text; names files by their base name only."""
+    lines = ["# In-commuter gate times on the simulation's network (ADR-0217)", ""]
+    if pairs_file or network_file:
+        lines += [f"- pairs: `{os.path.basename(pairs_file)}`", f"- final network: `{os.path.basename(network_file)}`"]
+    lines += [f"- tolerance (parameters, set before the comparison): lost share <= {MAX_SHARE_LOST}, share within "
+              f"{WITHIN_MINUTES} min >= {MIN_SHARE_WITHIN}", ""]
+    if verdict["passed"] is None:
+        lines.append("**no verdict**: no driving in-commuter has a time on the upstream graph.")
+    else:
+        lines.append(f"**verdict: {'passed' if verdict['passed'] else 'failed'}** over "
+                     f"{verdict['n_driving_with_time']} driving in-commuters with an upstream time: lost share "
+                     f"{verdict['share_lost']:.4f}, share within {WITHIN_MINUTES} min {verdict['share_within']:.4f}; "
+                     f"same {verdict['n_same']}, remapped {verdict['n_remapped']}, lost {verdict['n_lost']}, "
+                     f"gained {verdict['n_gained']}.")
+        if verdict["failing_gates"]:
+            lines.append(f"Gates failing locally: {', '.join(map(str, verdict['failing_gates']))}.")
+    lines += ["", "## By entry kind", "",
+              "For `real_origin` the simulation is not bound to the sampled gate: agreement of the two searches says "
+              "nothing about that agent's whole way.", "", "| entry_kind | n | lost share | share within | passed |",
+              "|---|---|---|---|---|"]
+    for kind, rates in verdict["by_entry_kind"].items():
+        lines.append(f"| {kind} | {rates['n_driving_with_time']} | {rates['share_lost']:.4f} | "
+                     f"{rates['share_within']:.4f} | {rates['passed']} |")
+    lines += ["", f"Rows per gate and realised district: `gate_time_check.csv` ({len(table)} rows).", ""]
+    return "\n".join(lines)
+
+
+def main(argv=None) -> dict:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("--pairs", required=True, help="incommuter_gate_times.csv of the in-commuter stage")
+    parser.add_argument("--final-network", required=True, help="network file the preparation stage wrote")
+    parser.add_argument("--out-dir", required=True)
+    parser.add_argument("--max-snap-distance-m", type=float, default=DEFAULT_MAX_SNAP_DISTANCE_M)
+    args = parser.parse_args(argv)
+    for path in (args.pairs, args.final_network):
+        if not os.path.isfile(path):
+            raise FileNotFoundError(f"[check_gate_times] input file not found: {os.path.basename(path)}")
+    pairs = pd.read_csv(args.pairs, dtype={"gate_id": str, "entry_link_id": str, "snap_link_id": str,
+                                           "requested_district": str, "realised_district": str})
+    final = search_final_network(pairs, args.final_network, args.max_snap_distance_m)
+    pairs = pd.concat([pairs, final], axis=1)
+    table, verdict = compare_gate_times(pairs, final["final_time_s"].to_numpy(), final["final_reason"].to_numpy())
+    os.makedirs(args.out_dir, exist_ok=True)
+    table.to_csv(os.path.join(args.out_dir, "gate_time_check.csv"), index=False)
+    annotate_outcomes(pairs, final["final_time_s"].to_numpy(), final["final_reason"].to_numpy()).to_csv(
+        os.path.join(args.out_dir, "gate_time_check_pairs.csv"), index=False)
+    with open(os.path.join(args.out_dir, "gate_time_check_summary.md"), "w", encoding="utf-8") as handle:
+        handle.write(summary_markdown(verdict, table, pairs_file=args.pairs, network_file=args.final_network))
+    logger.info("[check_gate_times] verdict %s over %d driving in-commuters with an upstream time",
+                verdict["passed"], verdict["n_driving_with_time"])
+    return verdict
+
+
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO)
+    main()

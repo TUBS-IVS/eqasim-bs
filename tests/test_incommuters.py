@@ -1533,3 +1533,191 @@ def test_donor_min_effective_pool_must_be_a_finite_number_above_zero(bad):
     with pytest.raises(ValueError, match="donor_min_effective_pool"):
         validate_donor_min_effective_pool(bad)
     assert validate_donor_min_effective_pool("2.5") == 2.5
+
+
+# Home departure of the car in-commuters from the free-flow time on the network (ADR-0217).
+# Network: gate_0000 enters on in_a (g0a -> ga), gate_0001 on in_b (g0b -> gb); ga -> w1 (the workplace of
+# _minimal_inputs) takes 36 km at 30 m/s = 1200 s; gb -> w2 1000 s; w1 <-> w2 165 s.
+
+_GT_NETWORK = """<?xml version="1.0" encoding="UTF-8"?>
+<network><nodes>
+ <node id="g0a" x="605000" y="5841000"/><node id="ga" x="605000" y="5840000"/>
+ <node id="g0b" x="641000" y="5810000"/><node id="gb" x="640000" y="5810000"/>
+ <node id="w1" x="606000" y="5805000"/><node id="w2" x="610000" y="5806000"/>
+</nodes><links>
+ <link id="in_a" from="g0a" to="ga" length="1000" freespeed="20" capacity="4000" permlanes="2" modes="car"/>
+ <link id="in_b" from="g0b" to="gb" length="1000" freespeed="20" capacity="4000" permlanes="2" modes="car"/>
+ <link id="a1" from="ga" to="w1" length="36000" freespeed="30" capacity="4000" permlanes="2" modes="car"/>
+ <link id="b2" from="gb" to="w2" length="30000" freespeed="30" capacity="4000" permlanes="2" modes="car"/>
+ <link id="w1w2" from="w1" to="w2" length="4125" freespeed="25" capacity="1000" permlanes="1" modes="car"/>
+ <link id="w2w1" from="w2" to="w1" length="4125" freespeed="25" capacity="1000" permlanes="1" modes="car"/>
+</links></network>"""
+_GT_WORK_ARRIVAL_S = 8 * 3600.0
+_GT_NETWORK_TIME_S = 1200.0
+
+
+def _gt_lookup(tmp_path, start_rule="all_entry_end"):
+    from braunschweig.data.cordon import network_times  # noqa: PLC0415
+    path = tmp_path / "network.xml"
+    path.write_text(_GT_NETWORK, encoding="utf-8")
+    node_xy, links = network_times.read_car_link_times(str(path))
+    rules = ({"gate_0000": network_times.ENTRY_END, "gate_0001": network_times.ENTRY_END}
+             if start_rule == "all_entry_end" else start_rule)
+    return network_times.GateTimeLookup(node_xy, links, {"gate_0000": "in_a", "gate_0001": "in_b"},
+                                        max_snap_distance_m=500.0, start_rule=rules)
+
+
+def _gt_frames(mode_reference, *, zgb_work=None, flows=None, gates=None, assignment=None, **kwargs):
+    base_gates, base_assignment, base_flows, base_work, hp, ht = _minimal_inputs()
+    return build_incommuter_frames(**{
+        **dict(flows=base_flows if flows is None else flows, zgb_kreise={"03101", "03102"}, sampling_rate=0.05,
+               gates=base_gates if gates is None else gates,
+               assignment=base_assignment if assignment is None else assignment,
+               zgb_work=base_work if zgb_work is None else zgb_work, mode_reference=mode_reference, band_edges=(10,),
+               hts_persons=hp, hts_trips=ht, person_col="person_id", n_residents=100, n_resident_households=40,
+               rng=np.random.default_rng(5), gate_speed_kmh=30.0, pt_entry_stops=_pt_entry_stops_new_schema()),
+        **kwargs})
+
+
+def _gt_far_work():
+    """A workplace about 11 km from the nearest car link of _GT_NETWORK."""
+    return gpd.GeoDataFrame({"location_id": ["work_far"], "commune_id": ["03101000"], "employees": [50]},
+                            geometry=[Point(650000, 5805000)], crs="EPSG:25832")
+
+
+def test_inside_time_replaces_the_rule_of_thumb():
+    from braunschweig.synthesis.incommuters import home_departure_s  # noqa: PLC0415
+    departure = home_departure_s(np.array([21600.0]), np.array([30.0]), np.array([0.0]), 30.0, 1.3,
+                                 inside_time_s=np.array([1200.0]))
+    assert departure.tolist() == [20400.0]
+
+
+def test_a_missing_inside_time_keeps_the_rule_of_thumb():
+    from braunschweig.synthesis.incommuters import home_departure_s  # noqa: PLC0415
+    args = (np.array([21600.0, 21600.0]), np.array([30.0, 12.0]), np.array([4.0, 0.0]), 30.0, 1.3)
+    with_nan = home_departure_s(*args, inside_time_s=np.array([np.nan, 600.0]))
+    # NaN: the value without the argument; a time: only the inside part is replaced, the outside access stays
+    assert with_nan[0] == pytest.approx(home_departure_s(*args)[0], abs=1e-9)
+    assert with_nan[1] == 21600.0 - 600.0
+
+
+def test_the_straight_line_model_leaves_every_existing_column_identical():
+    frames = _gt_frames({">=10": {"car": 1.0}})
+    assert "gate_times" not in frames and "gate_time" not in frames
+    # the rule of thumb by hand: gate (605000, 5840000) -> work (606000, 5805000) = 35.0143 km x 1.3 at 30 km/h
+    rule_s = np.hypot(1.0, 35.0) * 1.3 / 30.0 * 3600.0
+    assert np.allclose(_first_trips(frames)["departure_time"], _GT_WORK_ARRIVAL_S - rule_s)
+
+
+def test_the_factor_scales_the_network_time(tmp_path):
+    lookup = _gt_lookup(tmp_path)
+    for factor in (1.0, 2.0):
+        frames = _gt_frames({">=10": {"car": 1.0}}, gate_time_lookup=lookup, gate_time_factor=factor)
+        assert (_first_trips(frames)["departure_time"] == _GT_WORK_ARRIVAL_S - factor * _GT_NETWORK_TIME_S).all()
+        assert frames["gate_time"]["n_network"] == frames["gate_time"]["n_driving"] == len(frames["persons"])
+    with pytest.raises(ValueError, match="gate_time_factor"):
+        _gt_frames({">=10": {"car": 1.0}}, gate_time_lookup=lookup, gate_time_factor=0.0)
+
+
+def test_an_agent_who_ends_on_public_transport_keeps_the_rule(tmp_path):
+    with_lookup = _gt_frames({">=10": {"pt": 1.0}}, gate_time_lookup=_gt_lookup(tmp_path))
+    without = _gt_frames({">=10": {"pt": 1.0}})
+    assert (_first_trips(with_lookup)["mode"] == "pt").all()
+    pd.testing.assert_series_equal(_first_trips(with_lookup)["departure_time"], _first_trips(without)["departure_time"])
+
+
+def test_the_first_draw_of_gates_and_workplaces_is_the_same_with_and_without_the_lookup(tmp_path):
+    gates = gpd.GeoDataFrame({"gate_id": ["gate_0000", "gate_0001"], "link_id": ["in_a", "in_b"]},
+                             geometry=[Point(605000, 5840000), Point(640000, 5810000)], crs="EPSG:25832")
+    assignment = pd.DataFrame([("03241", "gate_0000", 500, 0), ("03241", "gate_0001", 500, 0)],
+                              columns=["ars5", "gate_id", "inbound", "outbound"])
+    work = gpd.GeoDataFrame({"location_id": ["w1", "w2"], "commune_id": ["03101000", "03101000"],
+                             "employees": [50, 50]},
+                            geometry=[Point(606000, 5805000), Point(610000, 5806000)], crs="EPSG:25832")
+    runs = [_gt_frames({">=10": {"car": 1.0}}, gates=gates, assignment=assignment, zgb_work=work, **extra)
+            for extra in ({}, {"gate_time_lookup": _gt_lookup(tmp_path)})]
+    assert runs[0]["validation"]["gate_id"].nunique() == 2
+    pd.testing.assert_series_equal(runs[0]["validation"]["gate_id"], runs[1]["validation"]["gate_id"])
+    work_of = [r["locations"][r["locations"]["activity_index"] == 1].geometry for r in runs]
+    assert work_of[0].x.nunique() == 2
+    assert work_of[0].x.tolist() == work_of[1].x.tolist() and work_of[0].y.tolist() == work_of[1].y.tolist()
+    assert not np.allclose(_first_trips(runs[0])["departure_time"], _first_trips(runs[1])["departure_time"])
+    times = runs[1]["gate_times"].set_index(["gate_id", "snap_link_id"])["time_s"].groupby(level=[0, 1]).first()
+    assert times.to_dict() == {("gate_0000", "a1"): 1200.0, ("gate_0000", "b2"): 1365.0,
+                               ("gate_0001", "a1"): 1165.0, ("gate_0001", "b2"): 1000.0}
+
+
+def test_too_many_driving_agents_without_a_network_time_raise_with_both_counts(tmp_path):
+    with pytest.raises(RuntimeError, match=r"network 0 of (\d+) .*rule of thumb \1 "):
+        _gt_frames({">=10": {"car": 1.0}}, zgb_work=_gt_far_work(), gate_time_lookup=_gt_lookup(tmp_path))
+
+
+def test_no_driving_agent_gives_no_rate_and_no_error(tmp_path):
+    frames = _gt_frames({">=10": {"pt": 1.0}}, zgb_work=_gt_far_work(), gate_time_lookup=_gt_lookup(tmp_path))
+    assert (frames["gate_times"]["reason"] == "snap_too_far").all()
+    assert frames["gate_time"]["n_driving"] == 0 and frames["gate_time"]["fallback_share"] is None
+
+
+def test_a_forced_move_from_public_transport_to_the_car_gets_the_network_time(tmp_path):
+    # The timetable serves nobody and the balancer is off: every pt in-commuter is switched to car by the check.
+    frames = _rebalance_frames(set(), serve_nobody=True, mode_balance=False, gate_time_lookup=_gt_lookup(tmp_path))
+    assert frames["pt_connection"]["actions"]["to_car"] > 0
+    first = _first_trips(frames)
+    assert (first["mode"] == "car").all()
+    assert np.allclose(first["arrival_time"] - first["departure_time"], _GT_NETWORK_TIME_S)
+
+
+def test_a_forced_move_from_the_car_to_public_transport_keeps_the_old_rule(tmp_path):
+    pt_ids = _base_pt_ids()
+    frames = _rebalance_frames({pt_ids[0]}, gate_time_lookup=_gt_lookup(tmp_path))
+    first = _first_trips(frames)
+    promoted = _promoted_ids(frames, pt_ids)
+    assert len(promoted) == 1
+    # promoted car -> pt: the station rule like every pt agent; switched pt -> car: the network time
+    assert first.loc[promoted[0], "departure_time"] == first.loc[pt_ids[1], "departure_time"]
+    assert first.loc[promoted[0], "arrival_time"] - first.loc[promoted[0], "departure_time"] != _GT_NETWORK_TIME_S
+    assert first.loc[pt_ids[0], "arrival_time"] - first.loc[pt_ids[0], "departure_time"] == _GT_NETWORK_TIME_S
+
+
+def test_every_agent_has_a_row_in_the_kept_gate_times(tmp_path):
+    frames = _gt_frames({">=10": {"pt": 0.5, "car": 0.5}}, gate_time_lookup=_gt_lookup(tmp_path, start_rule=None))
+    kept = frames["gate_times"]
+    assert kept["person_id"].tolist() == frames["persons"]["person_id"].tolist()
+    assert kept.set_index("person_id")["final_entry_mode"].to_dict() == _first_trips(frames)["mode"].to_dict()
+    assert {"car", "pt"} == set(kept["final_entry_mode"])
+    # no start rule known: both ends of the gate link, flagged per gate and agent in the report
+    assert set(kept["start_rule"]) == {"both_ends"}
+    assert frames["gate_time"]["n_gates_by_start_rule"] == {"both_ends": 1}
+    assert frames["gate_time"]["n_agents_by_start_rule"] == {"both_ends": len(kept)}
+
+
+def test_the_kept_row_names_entry_link_rule_and_both_districts(tmp_path):
+    # The flow asks for district 03102, which has no workplace: the sampler falls back to the one in 03101.
+    flows = pd.DataFrame([("03241", "03102", 1000)], columns=["orig_ars", "dest_ars", "flow"])
+    frames = _gt_frames({">=10": {"car": 1.0}}, flows=flows, gate_time_lookup=_gt_lookup(tmp_path))
+    row = frames["gate_times"].iloc[0]
+    assert (row["gate_id"], row["entry_link_id"], row["start_rule"], row["entry_kind"]) == (
+        "gate_0000", "in_a", "entry_end", "gate")
+    assert (row["requested_district"], row["realised_district"]) == ("03102", "03101")
+    assert (row["work_x"], row["work_y"], row["snap_link_id"]) == (606000.0, 5805000.0, "a1")
+    assert (row["final_entry_mode"], row["time_s"], row["reason"]) == ("car", 1200.0, "ok")
+
+
+@pytest.mark.parametrize("model,requested", [("network_free_flow", True), ("straight_line_speed", False)])
+def test_the_stage_requests_the_network_with_the_connection_check_off(model, requested):
+    from braunschweig.synthesis import incommuter_pt_connections, incommuters  # noqa: PLC0415
+    overrides = {"cordon_enabled": True, "cordon_incommuter_real_origin": False,
+                 incommuter_pt_connections.KEY_ENABLED: False, incommuters.KEY_GATE_TIME_MODEL: model}
+    stages = []
+
+    class _Context:
+        def config(self, key, default=None, **_options):
+            return overrides.get(key, default)
+
+        def stage(self, name, **_options):
+            stages.append(name)
+
+    incommuters.configure(_Context())
+    assert ("matsim.scenario.supply.processed" in stages) is requested
+    assert ("data.spatial.municipalities" in stages) is requested
+    assert "braunschweig.matsim.scenario.facilities" not in stages

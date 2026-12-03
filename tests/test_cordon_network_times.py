@@ -1,0 +1,112 @@
+"""Free-flow gate-to-workplace times on the car network (braunschweig.data.cordon.network_times, ADR-0217)."""
+from __future__ import annotations
+
+import geopandas as gpd
+import numpy as np
+import pandas as pd
+import pytest
+from shapely.geometry import Point
+
+from braunschweig.data.cordon import network_times as T
+
+NETWORK = """<?xml version="1.0" encoding="UTF-8"?>
+<network>
+ <nodes>
+  <node id="a" x="0" y="0"/><node id="b" x="1000" y="0"/><node id="c" x="2000" y="0"/>
+  <node id="d" x="1000" y="1000"/><node id="e" x="9000" y="9000"/>
+ </nodes>
+ <links>
+  <link id="ab" from="a" to="b" length="1000" freespeed="10" capacity="1000" permlanes="1" modes="car"/>
+  <link id="bc" from="b" to="c" length="1000" freespeed="20" capacity="1000" permlanes="1" modes="car"/>
+  <link id="ad" from="a" to="d" length="1000" freespeed="25" capacity="1000" permlanes="1" modes="car"/>
+  <link id="dc" from="d" to="c" length="1500" freespeed="25" capacity="1000" permlanes="1" modes="car"/>
+  <link id="cb" from="c" to="b" length="1000" freespeed="20" capacity="1000" permlanes="1" modes="pt"/>
+ </links>
+</network>"""
+
+
+def _graph(tmp_path, text=NETWORK):
+    path = tmp_path / "network.xml"
+    path.write_text(text, encoding="utf-8")
+    node_xy, links = T.read_car_link_times(str(path))
+    return node_xy, links, T.build_time_graph(len(node_xy), links)
+
+
+def test_the_time_is_the_fastest_path_at_free_speed(tmp_path):
+    # a -> c: over b 100 s + 50 s, over d 40 s + 60 s
+    _, _, graph = _graph(tmp_path)
+    assert T.times_from(graph, [0])[2] == 100.0
+
+
+def test_links_without_car_are_ignored_and_one_way_links_respected(tmp_path):
+    _, links, graph = _graph(tmp_path)
+    assert "cb" not in set(links["link_id"])
+    assert np.isinf(T.times_from(graph, [2])[0])                 # no car link leaves c
+
+
+def test_of_two_parallel_links_the_faster_one_counts(tmp_path):
+    text = NETWORK.replace(
+        '<link id="cb"',
+        '<link id="ab_fast" from="a" to="b" length="1000" freespeed="50" capacity="1000" permlanes="1" '
+        'modes="car,car_passenger"/>\n  <link id="cb"')
+    _, _, graph = _graph(tmp_path, text)
+    assert T.times_from(graph, [0])[1] == 20.0
+
+
+def test_the_lookup_starts_at_the_gate_link_and_names_its_reasons(tmp_path):
+    node_xy, links, _ = _graph(tmp_path)
+    lookup = T.GateTimeLookup(node_xy, links, {"in": "ab", "dead": "dc"}, max_snap_distance_m=500.0)
+    times, reasons = lookup.times_s(np.array(["in", "in", "dead"]),
+                                    np.array([2000.0, 9000.0, 0.0]), np.array([0.0, 9000.0, 0.0]))
+    # workplace at c: from b 50 s, from a 100 s; workplace at e: no car link near; workplace at a: nothing leads back
+    assert times[0] == 50.0 and np.isnan(times[1]) and np.isnan(times[2])
+    assert reasons.tolist() == [T.OK, T.SNAP_TOO_FAR, T.UNREACHABLE]
+
+
+def test_with_a_known_inbound_direction_the_search_starts_at_the_end_of_the_gate_link(tmp_path):
+    node_xy, links, _ = _graph(tmp_path)
+    both = T.GateTimeLookup(node_xy, links, {"in": "ab"}, max_snap_distance_m=500.0)
+    inbound = T.GateTimeLookup(node_xy, links, {"in": "ab"}, max_snap_distance_m=500.0,
+                               start_rule={"in": T.ENTRY_END})
+    at_d = (np.array(["in"]), np.array([1000.0]), np.array([1000.0]))
+    assert both.times_s(*at_d)[0][0] == 40.0                     # from a over the link ad
+    assert inbound.times_s(*at_d)[1][0] == T.UNREACHABLE         # from b, the end of the gate link, nothing leads to d
+
+
+def test_a_workplace_beside_a_long_link_is_on_the_network(tmp_path):
+    # Both nodes of the 3 km link are 1.5 km from the workplace, the link itself 300 m: it snaps to the link and
+    # takes the time to the nearer end node (here both ends are equally near: the smaller time counts).
+    text = """<network><nodes>
+      <node id="g" x="-1000" y="0"/><node id="p" x="0" y="0"/><node id="q" x="3000" y="0"/>
+     </nodes><links>
+      <link id="gp" from="g" to="p" length="1000" freespeed="10" capacity="1000" permlanes="1" modes="car"/>
+      <link id="pq" from="p" to="q" length="3000" freespeed="30" capacity="1000" permlanes="1" modes="car"/>
+     </links></network>"""
+    node_xy, links, _ = _graph(tmp_path, text)
+    lookup = T.GateTimeLookup(node_xy, links, {"in": "gp"}, max_snap_distance_m=500.0,
+                              start_rule={"in": T.ENTRY_END})
+    details = lookup.evaluate(np.array(["in"]), np.array([1500.0]), np.array([300.0]))
+    assert details["reason"].tolist() == [T.OK]
+    assert details["snap_link_id"].tolist() == ["pq"]
+    assert details["time_s"].tolist() == [0.0]                    # p is the end of the gate link
+
+
+def test_a_car_link_with_zero_free_speed_raises_and_names_it(tmp_path):
+    path = tmp_path / "network.xml"
+    path.write_text(NETWORK.replace('id="bc" from="b" to="c" length="1000" freespeed="20"',
+                                    'id="bc" from="b" to="c" length="1000" freespeed="0"'), encoding="utf-8")
+    with pytest.raises(ValueError, match="bc"):
+        T.read_car_link_times(str(path))
+
+
+def test_a_gate_the_selection_cannot_resolve_runs_under_both_ends_and_is_flagged():
+    gates = gpd.GeoDataFrame({"gate_id": ["g1", "g2", "g3"], "link_id": [11, 12, 13]},
+                             geometry=[Point(0, 0)] * 3, crs="EPSG:25832")
+    selection = pd.DataFrame({"gate_id": ["g1", "g2", "g3"],
+                              "status": ["linked", "fallback", "fallback"],
+                              "reason": [None, "no_feeding_link", "no_entry_link"],
+                              "entry_link_id": ["e1", "e2", None]})
+    gate_links, start_rule = T.gate_start_rules(gates, selection)
+    # resolved: the entry link of the selection, searched from its end; unresolved: the gate's own link, both ends
+    assert gate_links == {"g1": "e1", "g2": "12", "g3": "13"}
+    assert start_rule == {"g1": T.ENTRY_END, "g2": T.BOTH_ENDS, "g3": T.BOTH_ENDS}

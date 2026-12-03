@@ -1,0 +1,83 @@
+"""Check of the in-commuter gate times against the simulation's network (ADR-0217)."""
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+
+from braunschweig.data.cordon import network_times as T
+from scripts import check_gate_times_against_final_network as C
+
+
+def _pairs(n, *, gate="g1", time_s=600.0, reason=T.OK, mode="car", entry_kind="gate", district="03101"):
+    return pd.DataFrame({
+        "person_id": np.arange(n), "gate_id": gate, "entry_link_id": "ab", "start_rule": T.ENTRY_END,
+        "entry_kind": entry_kind, "requested_district": district, "realised_district": district,
+        "work_x": 2000.0, "work_y": 0.0, "snap_link_id": "bc", "final_entry_mode": mode,
+        "time_s": time_s if reason == T.OK else np.nan, "reason": reason})
+
+
+def test_the_check_counts_lost_routes_and_differences_per_gate():
+    # the same time, one minute more, five minutes more, no route
+    pairs = _pairs(4)
+    table, verdict = C.compare_gate_times(pairs, np.array([600.0, 660.0, 900.0, np.nan]),
+                                          np.array([T.OK, T.OK, T.OK, T.UNREACHABLE], dtype=object))
+    row = table.set_index("gate_id").loc["g1"]
+    assert (row["n_driving_with_time"], row["n_same"], row["n_remapped"], row["n_lost"], row["n_gained"]) == (
+        4, 3, 0, 1, 0)
+    assert row["median_abs_diff_min"] == 1.0
+    assert verdict["share_lost"] == 0.25 and verdict["share_within"] == 0.5
+    assert verdict["passed"] is False and verdict["failing_gates"] == ["g1"]
+
+
+def test_the_check_passes_inside_the_tolerance():
+    pairs = _pairs(40)
+    final = np.full(40, 600.0) + np.linspace(-90.0, 90.0, 40)
+    _table, verdict = C.compare_gate_times(pairs, final, np.full(40, T.OK, dtype=object))
+    assert verdict["passed"] is True and verdict["failing_gates"] == []
+
+
+def test_gained_routes_do_not_count_against_the_lost_share():
+    pairs = pd.concat([_pairs(1), _pairs(1, reason=T.SNAP_TOO_FAR)], ignore_index=True)
+    table, verdict = C.compare_gate_times(pairs, np.array([600.0, 700.0]),
+                                          np.array([T.OK, T.OK], dtype=object))
+    assert verdict["n_driving_with_time"] == 1 and verdict["share_lost"] == 0.0 and verdict["passed"] is True
+    assert table.set_index("gate_id").loc["g1", "n_gained"] == 1
+
+
+def test_no_driving_agent_gives_no_verdict():
+    _table, verdict = C.compare_gate_times(_pairs(3, mode="pt"), np.full(3, 600.0), np.full(3, T.OK, dtype=object))
+    assert verdict["n_driving_with_time"] == 0 and verdict["passed"] is None
+    assert "no verdict" in C.summary_markdown(verdict, _table)
+
+
+FINAL_NETWORK = """<?xml version="1.0" encoding="UTF-8"?>
+<network>
+ <nodes>
+  <node id="a" x="0" y="0"/><node id="b" x="1000" y="0"/><node id="c" x="2000" y="0"/>
+  <node id="d" x="1000" y="1000"/>
+ </nodes>
+ <links>
+  <link id="ab" from="a" to="b" length="1000" freespeed="10" capacity="1000" permlanes="1" modes="car"/>
+  <link id="bd" from="b" to="d" length="1000" freespeed="20" capacity="1000" permlanes="1" modes="car"/>
+  <link id="dc" from="d" to="c" length="1500" freespeed="25" capacity="1000" permlanes="1" modes="car"/>
+ </links>
+</network>"""
+
+
+def test_a_missing_link_on_the_final_network_is_remapped_not_lost(tmp_path):
+    # Upstream the workplace at c snapped to the link bc (50 s from b); the cut network lost bc, so the workplace
+    # snaps to dc and the route runs b -> d -> c (50 s + 60 s).
+    network = tmp_path / "network.xml"
+    network.write_text(FINAL_NETWORK, encoding="utf-8")
+    pairs = _pairs(1, time_s=50.0).assign(gate_x=1000.0, gate_y=0.0)
+    pairs.to_csv(tmp_path / "pairs.csv", index=False)
+    C.main(["--pairs", str(tmp_path / "pairs.csv"), "--final-network", str(network),
+            "--out-dir", str(tmp_path / "out")])
+    table = pd.read_csv(tmp_path / "out" / "gate_time_check.csv")
+    assert (table.loc[0, "n_same"], table.loc[0, "n_remapped"], table.loc[0, "n_lost"]) == (0, 1, 0)
+    assert table.loc[0, "median_abs_diff_min"] == 1.0
+    details = pd.read_csv(tmp_path / "out" / "gate_time_check_pairs.csv")
+    assert details.loc[0, "outcome"] == "remapped"
+    assert (details.loc[0, "snap_link_id"], details.loc[0, "final_snap_link_id"]) == ("bc", "dc")
+    summary = (tmp_path / "out" / "gate_time_check_summary.md").read_text(encoding="utf-8")
+    assert str(tmp_path) not in summary                        # no absolute local path in what the script writes

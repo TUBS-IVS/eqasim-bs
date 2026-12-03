@@ -239,6 +239,12 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     # stage runs without importing it itself (tests/test_audit_synpp_helper_hash.py, ADR-0136).
     "braunschweig.data.census.population",
     "braunschweig.data.cordon.external_points",
+    # Imported by braunschweig.synthesis.incommuters for the network gate time of the worker in-commuters (ADR-0217);
+    # this stage does not run them (closure audit).
+    "braunschweig.data.cordon.gate_facility_links",
+    "braunschweig.data.cordon.network_times",
+    "braunschweig.data.spatial.cordon",
+    "braunschweig.synthesis.portal_trips.config_keys",
     "braunschweig.data.cordon.gate_assignment",
     "braunschweig.data.cordon.mode_balancer",
     "braunschweig.data.cordon.network",
