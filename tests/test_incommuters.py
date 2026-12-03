@@ -1685,11 +1685,38 @@ def _straight_line_cases():
     }
 
 
-def test_the_straight_line_model_leaves_every_existing_column_identical():
-    cases = _straight_line_cases()
-    for name, frames in cases.items():
+@pytest.fixture(scope="module")
+def straight_line_cases():
+    return _straight_line_cases()
+
+
+def test_the_straight_line_model_leaves_every_existing_column_identical(straight_line_cases):
+    for name, frames in straight_line_cases.items():
         assert "gate_times" not in frames and "gate_time" not in frames
         assert _frames_digest(frames) == _BASE_COMMIT_DIGESTS[name], name
+
+
+#: The base commit's frames themselves, written by tests/fixtures/make_incommuter_base_commit_frames.py.
+_BASE_COMMIT_FRAMES = Path(__file__).parent / "fixtures" / "incommuter_base_commit_frames.pkl.gz"
+_BASE_COMMIT_PAYLOAD = pd.read_pickle(_BASE_COMMIT_FRAMES)
+
+
+@pytest.mark.skipif(
+    (sys.platform, np.dtype(int).name) != (_BASE_COMMIT_PAYLOAD["platform"], _BASE_COMMIT_PAYLOAD["numpy_default_int"]),
+    reason=f"the exact base frames were written on {_BASE_COMMIT_PAYLOAD['platform']} (default int "
+           f"{_BASE_COMMIT_PAYLOAD['numpy_default_int']}); integer dtypes and float last bits differ between platforms, "
+           "the portable digest test covers this one")
+def test_the_straight_line_model_reproduces_the_base_commit_frames_exactly(straight_line_cases):
+    # The digest rounds floats and omits the index; this compares values bit for bit, the index and every dtype.
+    for name, frames in straight_line_cases.items():
+        expected = _BASE_COMMIT_PAYLOAD["frames"][name]
+        assert set(frames) == set(expected), name
+        for key, value in expected.items():
+            if isinstance(value, pd.DataFrame):
+                pd.testing.assert_frame_equal(frames[key], value, check_exact=True, check_index_type=True,
+                                              check_column_type=True, obj=f"{name}/{key}")
+            else:
+                assert frames[key] == value, f"{name}/{key}"
 
 
 def test_the_factor_scales_the_network_time(tmp_path):
