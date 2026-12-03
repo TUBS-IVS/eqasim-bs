@@ -1832,6 +1832,21 @@ def test_a_forced_move_from_public_transport_to_the_car_gets_the_network_time(tm
     assert np.allclose(first["arrival_time"] - first["departure_time"], _GT_NETWORK_TIME_S)
 
 
+def test_a_forced_move_to_the_car_adds_the_unscaled_workplace_gap(tmp_path):
+    from braunschweig.synthesis.incommuters import DEFAULT_GATE_TIME_HOURLY_FACTORS  # noqa: PLC0415
+    # The same switch with the workplace 800 m off the network: factor 2 and the peak surcharge of the 08:00 arrival
+    # (1.197) on the network time only; the gap at the region speed (40 km/h) x the detour factor (1.3), unscaled.
+    frames = _rebalance_frames(set(), serve_nobody=True, mode_balance=False, zgb_work=_gt_work_off_the_network(),
+                               gate_time_lookup=_gt_lookup(tmp_path, max_snap_distance_m=5000.0),
+                               gate_time_factor=2.0, gate_time_hourly_factors=DEFAULT_GATE_TIME_HOURLY_FACTORS)
+    assert frames["pt_connection"]["actions"]["to_car"] > 0
+    first = _first_trips(frames)
+    assert (first["mode"] == "car").all() and (frames["gate_times"]["hourly_factor"] == 1.197).all()
+    expected_s = 2.0 * _GT_NETWORK_TIME_S * 1.197 + 0.8 * 1.3 / 40.0 * 3600.0
+    assert expected_s == pytest.approx(2872.8 + 93.6)
+    assert np.allclose(first["arrival_time"] - first["departure_time"], expected_s)
+
+
 def test_a_forced_move_from_the_car_to_public_transport_keeps_the_old_rule(tmp_path):
     pt_ids = _base_pt_ids()
     frames = _rebalance_frames({pt_ids[0]}, gate_time_lookup=_gt_lookup(tmp_path))
