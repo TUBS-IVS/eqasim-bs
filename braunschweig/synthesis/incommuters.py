@@ -1068,27 +1068,16 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
         drawn_rounds.append(len(positions))
         return pool.iloc[rows].reset_index(drop=True)
 
-    # The network time applies to the agents who drive at this point; a later switch to car recomputes it below.
-    car_inside_s = None if inside_net_s is None else np.where(modes == "car", inside_net_s, np.nan)
-    car_outside_s = None if outside_net_s is None else np.where(modes == "car", outside_net_s, np.nan)
+    # The donor days are timed by the rule of thumb here, for every agent: the imputation of 4a pools the outbound
+    # durations of all agents, and a network time in that pool would change the imputed departures of agents who never
+    # drive (review of PR #712). The re-draw judges a day by its return arrival only, which the departure rule does not
+    # touch, so the donors are the same. The network time replaces the departure of the drivers after 4a.
     donors, (arrive_work, depart_work, depart_home, arrive_home), redraw_stats = redraw_times_within_bound(
         pool, n, rng,
         lambda d, pos: _agent_times(d, hts_trips, person_col, dist_km_all[pos], home_to_gate_km_all[pos],
-                                    gate_speed_kmh, detour_factor,
-                                    inside_time_s=None if car_inside_s is None else car_inside_s[pos],
-                                    outside_time_s=None if car_outside_s is None else car_outside_s[pos],
-                                    outside_gap_km=None if outside_gap_km is None else outside_gap_km[pos],
-                                    outside_gap_speed_kmh=home_gap_speed_kmh,
-                                    inside_gap_km=None if inside_gap_km is None else inside_gap_km[pos],
-                                    inside_gap_speed_kmh=work_gap_speed_kmh,
-                                    hourly_factors=gate_time_hourly_factors),
+                                    gate_speed_kmh, detour_factor),
         bound_s=bound_s, max_attempts=validate_time_redraw_max_attempts(time_redraw_max_attempts),
         draw=draw_donors)
-    # The hourly factor each network time was timed with: the hour of the (final donor's) work arrival timed here; the
-    # switch to car below re-times with the hour of its arrival (ADR-0217). 1.0 without a surcharge table.
-    timed_hourly_factor = (np.ones(n) if gate_time_hourly_factors is None
-                           else hourly_factor_at(arrive_work, gate_time_hourly_factors))
-    timed_arrive_work = np.asarray(arrive_work, dtype=float).copy()
     donor_report = sampler.report(kreis, commute_km)
     if scale_by_kreis is not None:
         _check_kreis_scale_fallback(n, donor_report)
@@ -1100,9 +1089,30 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
     # the second imputation changes nothing). A day that still ends after the bound moves earlier as a whole, as
     # the population writer would move it (always, not only with a timetable check): the last resort for days no
     # re-draw fitted. The timetable is then asked at the times that are finally written. Never drops an agent.
+    donor_arrive_work = np.asarray(arrive_work, dtype=float)
     depart_home, arrive_work, depart_work, arrive_home = impute_incommuter_times(
         depart_home, arrive_work, depart_work, arrive_home, middle_purpose="work",
         repair_chronology=repair_chronology)
+    # 4a') The network time (ADR-0217) of the agents who drive at this point, with a network time in at least one part:
+    # their home departure is their own route before the (completed) work arrival, surcharged by the hour of that
+    # arrival; a later switch to car recomputes it below. Every other departure stays as imputed above, which is the
+    # departure without the network model. ``imputed_arrival`` marks the drivers whose donor had no work arrival.
+    network_timed = np.zeros(n, dtype=bool)
+    imputed_arrival = ~np.isfinite(donor_arrive_work)
+    if inside_net_s is not None or outside_net_s is not None:
+        for part_s in (inside_net_s, outside_net_s):
+            if part_s is not None:
+                network_timed |= ~np.isnan(np.asarray(part_s, dtype=float))
+        network_timed &= modes == "car"
+        depart_home = np.where(network_timed, home_departure_s(
+            arrive_work, dist_km_all, home_to_gate_km_all, gate_speed_kmh, detour_factor,
+            inside_time_s=inside_net_s, outside_time_s=outside_net_s, outside_gap_km=outside_gap_km,
+            outside_gap_speed_kmh=home_gap_speed_kmh, inside_gap_km=inside_gap_km,
+            inside_gap_speed_kmh=work_gap_speed_kmh, hourly_factors=gate_time_hourly_factors), depart_home)
+    # The hourly factor each network time was timed with: the hour of the work arrival timed here; the switch to car
+    # below re-times with the hour of its arrival (ADR-0217). 1.0 without a surcharge table.
+    timed_hourly_factor = (np.ones(n) if gate_time_hourly_factors is None
+                           else hourly_factor_at(arrive_work, gate_time_hourly_factors))
     move_s, _late, _unresolved = _day_end_margin.late_day_shift_s(
         depart_home, arrive_home, target_s=bound_s)
     depart_home, arrive_work, depart_work, arrive_home = (
@@ -1165,7 +1175,6 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
                                          inside_gap_km=inside_gap_km, inside_gap_speed_kmh=work_gap_speed_kmh,
                                          hourly_factors=gate_time_hourly_factors),
                 depart_home)
-            timed_arrive_work = np.where(to_car, arrive_work, timed_arrive_work)
             if gate_time_hourly_factors is not None:
                 timed_hourly_factor = np.where(to_car, hourly_factor_at(arrive_work, gate_time_hourly_factors),
                                                timed_hourly_factor)
@@ -1425,13 +1434,16 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
             "work_gap_m": np.where(gate_time_details["reason"].to_numpy(dtype=object) == _network_times.OK,
                                    gate_time_details["gap_m"].to_numpy(dtype=float), np.nan),
         }, columns=GATE_TIMES_COLUMNS)
-        # The hourly factor applied: only for a driving agent whose departure was really network-timed (a network time
-        # in at least one part and a finite timed arrival; an imputed departure was not timed).
-        surcharged = ((mode_arr == "car") & np.isfinite(timed_arrive_work)
+        # The hourly factor applied: only for a driving agent whose departure was network-timed (a network time in at
+        # least one part; its departure is its own route before the work arrival, imputed or not).
+        surcharged = ((mode_arr == "car")
                       & ((gate_times["reason"] == _network_times.OK).to_numpy()
                          | (gate_times["outside_reason"] == _network_times.OK).to_numpy()))
         gate_times["hourly_factor"] = np.where(surcharged, timed_hourly_factor, np.nan)
         counts = check_gate_time_fallback(mode_arr, gate_times["reason"], gate_time_max_fallback_share)
+        # Of the network-timed drivers, those whose donor had no work arrival: their arrival is imputed (4a), their
+        # departure is their own route before it (4a'), not a pooled duration.
+        counts["n_network_imputed_arrival"] = int((surcharged & imputed_arrival).sum())
         # The link -> workplace gaps timed under the rule, among the driving agents whose inside part used the network.
         work_gaps_m = gate_times.loc[(mode_arr == "car") & gate_times["work_gap_m"].notna().to_numpy(), "work_gap_m"]
         counts.update(n_work_gap=int(len(work_gaps_m)),

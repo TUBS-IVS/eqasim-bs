@@ -1756,6 +1756,36 @@ def test_an_agent_who_ends_on_public_transport_keeps_the_rule(tmp_path):
                                    check_exact=True)
 
 
+def test_network_durations_stay_out_of_the_imputation_pool_and_an_imputed_arrival_driver_uses_its_route(tmp_path):
+    # Review of PR #712: donor 2 has no work arrival, so its agents' arrival and home departure are imputed from the
+    # pooled durations of the other agents. The network times of the drivers must not enter that pool (every pt
+    # departure stays as without the network model), and a driver of donor 2 departs its own route before the completed
+    # arrival, not a pooled duration before it.
+    gates, assignment, flows, work, hp, ht = _minimal_inputs()
+    persons = pd.concat([hp.assign(person_id=1), hp.assign(person_id=2)], ignore_index=True)
+    trips = pd.concat([ht, ht.assign(person_id=2, arrival_time=[np.nan, 18 * 3600.0])], ignore_index=True)
+    runs = [build_incommuter_frames(
+        flows=flows, zgb_kreise={"03101", "03102"}, sampling_rate=0.05, gates=gates, assignment=assignment,
+        zgb_work=work, mode_reference={">=10": {"pt": 0.5, "car": 0.5}}, band_edges=(10,), hts_persons=persons,
+        hts_trips=trips, person_col="person_id", n_residents=100, n_resident_households=40,
+        rng=np.random.default_rng(5), gate_speed_kmh=30.0, pt_entry_stops=_pt_entry_stops_new_schema(), **extra)
+        for extra in ({}, {"gate_time_lookup": _gt_lookup(tmp_path), "work_gap_speed_kmh": _GT_REGION_SPEED_KMH})]
+    off, on = (_first_trips(r).assign(donor=lambda t, r=r: r["persons"].set_index("person_id")["hts_id"]
+                                      .reindex(t.index).to_numpy()) for r in runs)
+    assert len(on) == 50 and (on["mode"] == off["mode"]).all()
+    pt = on["mode"] == "pt"
+    imputed_car = (on["mode"] == "car") & (on["donor"] == 2)
+    assert pt.any() and (pt & (on["donor"] == 2)).any() and imputed_car.any(), "the fixture must hit every case"
+    pd.testing.assert_series_equal(on.loc[pt, "departure_time"], off.loc[pt, "departure_time"], check_exact=True)
+    assert (on.loc[imputed_car, "arrival_time"] - on.loc[imputed_car, "departure_time"] == _GT_NETWORK_TIME_S).all()
+    assert (on.loc[on["mode"] == "car", "arrival_time"] - on.loc[on["mode"] == "car", "departure_time"]
+            == _GT_NETWORK_TIME_S).all()
+    report = runs[1]["gate_time"]
+    assert report["n_network"] == int((on["mode"] == "car").sum())
+    assert report["n_network_imputed_arrival"] == int(imputed_car.sum())
+    assert runs[1]["gate_times"].loc[(on["mode"] == "car").to_numpy(), "hourly_factor"].notna().all()
+
+
 def test_the_first_draw_of_gates_and_workplaces_is_the_same_with_and_without_the_lookup(tmp_path):
     gates = gpd.GeoDataFrame({"gate_id": ["gate_0000", "gate_0001"], "link_id": ["in_a", "in_b"]},
                              geometry=[Point(605000, 5840000), Point(640000, 5810000)], crs="EPSG:25832")
