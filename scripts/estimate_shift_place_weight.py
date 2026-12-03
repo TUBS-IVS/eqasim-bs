@@ -46,6 +46,7 @@ if str(REPO) not in sys.path:
 from braunschweig.synpp_tokens import file_sha256, text_file_sha256  # noqa: E402
 from braunschweig.synthesis.shift_days import place_fit as F  # noqa: E402
 
+logger = logging.getLogger(__name__)
 SCRIPT_PATH = Path(__file__).resolve()
 MODULE_PATH = Path(F.__file__).resolve()
 SVB_DIR = REPO / "eqasim-data" / "data" / "braunschweig" / "svb"
@@ -58,31 +59,48 @@ LEAVE_ONE_OUT_TABLE = "shift_place_weights_leave_one_out.csv"
 PLANT_CITY_UNITS = ("03102000", "03103000")
 
 
-def plant_city_exclusions(destination: pd.DataFrame) -> tuple:
-    """The unit ids of the plant cities to leave out of the sensitivity fit.
+def plant_city_exclusions(destination: pd.DataFrame, building_municipalities) -> tuple:
+    """The unit ids to leave out of the sensitivity fit so that the plant cities are out wherever they sit.
 
-    Each city is a municipality row of the destination table. With a high ``--min-municipality-workers``
-    the extractor folds a small municipality into its ``<district>_rest`` row, which holds other
-    municipalities too and cannot be split: then the city cannot be left out and the function raises
-    instead of reporting a fit "without" a city that is still in it.
+    A city with a municipality row of the destination table is excluded by that row. With a high
+    ``--min-municipality-workers`` the extractor folds a small municipality into its ``<district>_rest``
+    row. Salzgitter (03102) and Wolfsburg (03103) are districts of ONE municipality each, so when the
+    municipality table of the candidate building file (``building_municipalities``, 8-digit codes) names
+    no other municipality of the district, the rest row is exactly the city and is excluded instead. The
+    function raises, naming the case, when the rest row also holds another municipality (it cannot be
+    split) or the city is missing from the destination table or from the building file, instead of
+    reporting a fit "without" a city that is still in it. It runs before anything is written.
     """
     municipal = set(destination.loc[destination["unit_kind"] == "municipality", "unit_id"])
     rest = destination[destination["unit_kind"] == "district_rest"].set_index("unit_id")["n_effective"]
-    problems = []
+    known = {str(code) for code in building_municipalities if isinstance(code, str)}
+    excluded, problems = [], []
     for city in PLANT_CITY_UNITS:
         if city in municipal:
+            excluded.append(city)
             continue
         rest_id = "%s_rest" % city[:5]
-        if rest_id in rest.index and rest[rest_id] > 0:
-            problems.append("the city %s sits in district rest row %s, which cannot be split; extract the table "
-                            "with a lower --min-municipality-workers" % (city, rest_id))
-        else:
+        if not (rest_id in rest.index and rest[rest_id] > 0):
             problems.append("the city %s is missing from the destination table (no municipality row and no "
                             "respondents in district rest row %s); check the extraction" % (city, rest_id))
+            continue
+        others = sorted(code for code in known if code[:5] == city[:5] and code != city)
+        if city not in known:
+            problems.append("the city %s sits in district rest row %s but is not in the municipality table of the "
+                            "building file, so the rest row cannot be shown to be the city alone" % (city, rest_id))
+        elif others:
+            problems.append("the city %s sits in district rest row %s, which also holds the municipalities %s and "
+                            "cannot be split; extract the table with a lower --min-municipality-workers"
+                            % (city, rest_id, others))
+        else:
+            logger.warning("[shift place fit] the city %s sits in district rest row %s, which holds no other "
+                           "municipality of the building file: the rest row is excluded instead", city, rest_id)
+            excluded.append(rest_id)
     if problems:
         raise ValueError("the sensitivity fit without Wolfsburg and Salzgitter is not possible, and no table was "
                          "written: " + "; ".join(problems))
-    return PLANT_CITY_UNITS
+    return tuple(excluded)
+
 
 ASSUMPTIONS = (
     "ASSUMPTION 1: every value is an assumption informed by SrV, never an SrV estimate; SrV cannot observe the kind "
@@ -145,9 +163,9 @@ def main(argv=None) -> int:
             raise FileNotFoundError("input file %s is missing" % path)
 
     destination = F.read_destination_table(args.destination_table)
-    plant_cities = plant_city_exclusions(destination)  # raises before anything is read further or written
     place_types = F.read_place_types(args.place_types)
     buildings = F.read_candidate_buildings(args.buildings, args.building_municipalities)
+    plant_cities = plant_city_exclusions(destination, buildings["municipality"].dropna().unique())  # before any write
     shares = F.shift_weight_share_by_unit(buildings, place_types, destination, max_unmapped_rate=args.max_unmapped_rate)
 
     full, frame_full = _fit_table(destination, shares, exclude_units=(), max_weight=args.max_weight)

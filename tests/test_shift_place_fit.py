@@ -311,21 +311,43 @@ def test_the_fit_of_a_frame_with_no_late_share_in_any_unit_still_gives_every_cla
 
 
 # ------------------------------------------------------------------------------ plant cities
+ALL_MUNICIPALITIES = ["03101000", "03102000", "03103000", "03151010"]
+
+
 def test_the_plant_cities_are_excluded_by_municipality_id():
     script = _script()
     table = _destination([("municipality", "03103000", 234.0, 0.1, 0.1, 0.0),
                           ("municipality", "03102000", 290.0, 0.1, 0.1, 0.0),
                           ("district_rest", "03102_rest", 0.0, np.nan, np.nan, np.nan)])
-    assert script.plant_city_exclusions(table) == ("03102000", "03103000")
+    assert script.plant_city_exclusions(table, ALL_MUNICIPALITIES) == ("03102000", "03103000")
 
 
-def test_a_plant_city_inside_a_district_rest_row_raises():
-    # with a high --min-municipality-workers Salzgitter falls into 03102_rest, which cannot be split
+def test_a_plant_city_alone_in_its_rest_row_excludes_the_rest_row_and_the_fit_runs():
+    # a high --min-municipality-workers folded Salzgitter into 03102_rest; the district has no other municipality
+    script = _script()
+    table = _destination([("municipality", "03103000", 234.0, 0.1, 0.1, 0.0),
+                          ("municipality", "03101000", 650.0, 0.2, 0.2, 0.0),
+                          ("municipality", "03151010", 300.0, 0.3, 0.3, 0.0),
+                          ("municipality", "03154000", 280.0, 0.35, 0.3, 0.0),
+                          ("district_rest", "03102_rest", 55.0, 0.15, 0.1, 0.0)])
+    exclusions = script.plant_city_exclusions(table, ALL_MUNICIPALITIES + ["03154000"])
+    assert exclusions == ("03102_rest", "03103000")
+    shares = pd.DataFrame({"unit_kind": ["municipality"] * 4 + ["district_rest"],
+                           "unit_id": ["03103000", "03101000", "03151010", "03154000", "03102_rest"],
+                           "shift_weight_share": [0.5, 0.1, 0.2, 0.3, 0.4]})
+    frame = F.fit_frame(table, shares, classes=("early", "late"), exclude_units=exclusions)
+    assert sorted(frame["unit"].unique()) == ["03101000", "03151010", "03154000"]
+    assert sorted(frame.attrs["excluded"]) == ["03102_rest", "03103000"]
+    assert not F.weights_table(F.fit_place_rates(frame)).empty
+
+
+def test_a_plant_city_in_a_rest_row_with_another_municipality_raises():
     script = _script()
     table = _destination([("municipality", "03103000", 234.0, 0.1, 0.1, 0.0),
                           ("district_rest", "03102_rest", 55.0, 0.1, 0.1, 0.0)])
-    with pytest.raises(ValueError, match=r"no table was written.*03102000 sits in district rest row 03102_rest"):
-        script.plant_city_exclusions(table)
+    with pytest.raises(ValueError, match=r"no table was written.*03102000 sits in district rest row 03102_rest, "
+                                         r"which also holds the municipalities \['03102999'\]"):
+        script.plant_city_exclusions(table, ALL_MUNICIPALITIES + ["03102999"])
 
 
 def test_a_plant_city_missing_from_the_destination_table_raises_with_its_own_message():
@@ -333,4 +355,12 @@ def test_a_plant_city_missing_from_the_destination_table_raises_with_its_own_mes
     table = _destination([("municipality", "03103000", 234.0, 0.1, 0.1, 0.0),
                           ("district_rest", "03102_rest", 0.0, np.nan, np.nan, np.nan)])
     with pytest.raises(ValueError, match=r"no table was written.*03102000 is missing from the destination table"):
-        script.plant_city_exclusions(table)
+        script.plant_city_exclusions(table, ALL_MUNICIPALITIES)
+
+
+def test_a_plant_city_in_a_rest_row_but_not_in_the_building_file_raises():
+    script = _script()
+    table = _destination([("municipality", "03103000", 234.0, 0.1, 0.1, 0.0),
+                          ("district_rest", "03102_rest", 55.0, 0.1, 0.1, 0.0)])
+    with pytest.raises(ValueError, match="03102000 sits in district rest row 03102_rest but is not in the municipality"):
+        script.plant_city_exclusions(table, ["03101000", "03103000"])
