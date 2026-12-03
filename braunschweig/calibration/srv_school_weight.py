@@ -382,9 +382,13 @@ def harmonise_srv_school_corrected(persons: pd.DataFrame, trips: pd.DataFrame, h
     described_raw = persons.merge(kreis_by_household, on="HHNR", how="left")
     described_raw["pid"] = described_raw["HHNR"].astype(str) + "_" + described_raw["PNR"].astype(str)
     kept = described_raw[described_raw["pid"].isin(set(out_persons["pid"]))].reset_index(drop=True)
-    if kept["pid"].duplicated().any() or len(kept) != len(out_persons):
-        raise ValueError("SrV persons: the school factor is looked up per person, but %d kept persons carry %d "
-                         "distinct person ids" % (len(out_persons), kept["pid"].nunique()))
+    n_duplicated = int(kept["pid"].duplicated().sum())
+    n_without_row = len(set(out_persons["pid"]) - set(kept["pid"]))
+    if n_duplicated or n_without_row:
+        raise ValueError("SrV persons: the school factor is looked up per person, but %d harmonised persons "
+                         "meet %d raw rows with %d distinct person ids: %d duplicated person ids (a repeated "
+                         "HHNR_PNR or household number) and %d harmonised persons without a raw row"
+                         % (len(out_persons), len(kept), kept["pid"].nunique(), n_duplicated, n_without_row))
     sex_code = pd.to_numeric(kept["V_GESCHLECHT"], errors="coerce")
     unknown_sex = sorted(set(sex_code[~sex_code.isin(list(V_GESCHLECHT_SEX))].astype(str)))
     if unknown_sex:
@@ -394,18 +398,20 @@ def harmonise_srv_school_corrected(persons: pd.DataFrame, trips: pd.DataFrame, h
     described = pd.DataFrame({"kreis": kept["kreis"], "age": age.where(age >= 0), "sex": sex_code.map(V_GESCHLECHT_SEX),
                               "school_class": srv_school_class(kept[SCHOOL_DEGREE_COLUMN])})
     factor = pd.Series(school_weight_factor(described, factors).to_numpy(dtype=float), index=kept["pid"].to_numpy())
+    outside_raking = ~_eligible(described)[1].to_numpy()
 
     corrected_persons = out_persons.copy()
     corrected_persons["weight"] = corrected_persons["weight"] * corrected_persons["pid"].map(factor).to_numpy(float)
     corrected_trips = out_trips.copy()
     corrected_trips["weight"] = corrected_trips["weight"] * corrected_trips["pid"].map(factor).to_numpy(float)
     logger.info("%s school-corrected weight: persons %.1f -> %.1f (%+.3f%%), trips %.1f -> %.1f (%+.3f%%); factor "
-                "%.3f to %.3f, 1 for %d of %d persons", _LOG_TAG,
+                "%.3f to %.3f, 1 for %d of %d persons outside the raking, exactly 1 for %d raked persons", _LOG_TAG,
                 out_persons["weight"].sum(), corrected_persons["weight"].sum(),
                 100.0 * (corrected_persons["weight"].sum() / out_persons["weight"].sum() - 1.0),
                 out_trips["weight"].sum(), corrected_trips["weight"].sum(),
                 100.0 * (corrected_trips["weight"].sum() / out_trips["weight"].sum() - 1.0),
-                factor.min(), factor.max(), int((factor == 1.0).sum()), len(factor))
+                factor.min(), factor.max(), int((factor.to_numpy()[outside_raking] == 1.0).sum()),
+                int(outside_raking.sum()), int((factor.to_numpy()[~outside_raking] == 1.0).sum()))
     return corrected_persons, corrected_trips
 
 

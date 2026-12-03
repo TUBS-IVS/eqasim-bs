@@ -302,3 +302,10 @@ def test_the_corrected_harmonisation_raises_for_a_missing_factor_row_and_a_missi
         S.harmonise_srv_school_corrected(persons, trips, households, factors.iloc[:1])
     with pytest.raises(ValueError, match="V_SCHULAB"):
         S.harmonise_srv_school_corrected(persons.drop(columns=["V_SCHULAB"]), trips, households, factors)
+
+
+def test_a_duplicated_person_id_stops_the_corrected_harmonisation_and_the_message_names_the_counts():
+    persons, trips, households, factors = _school_pair()
+    persons = pd.concat([persons, persons.iloc[[0]]], ignore_index=True)  # person 1_1 twice
+    with pytest.raises(ValueError, match=r"duplicated person ids.*harmonised persons without a raw row"):
+        S.harmonise_srv_school_corrected(persons, trips, households, factors)

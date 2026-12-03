@@ -176,11 +176,19 @@ def validate(context):
     would keep the stale cache alive exactly when the helper is broken.
 
     Returns the structured token of ``braunschweig.synpp_tokens.source_token``: one semantic
-    digest per helper module (docstrings, comments and formatting do not change it).
+    digest per helper module (docstrings, comments and formatting do not change it), plus
+    ``files``: the content hash of the SrV departure-time reference when the configured model
+    reads it (:func:`braunschweig.popsim.departure_time_model.reference_file_token`; a missing
+    table raises), so a rebuilt reference devalidates the spliced days.
     """
-    return synpp_tokens.source_token(
+    from braunschweig.popsim.stage.config_keys import KEY_DEPARTURE_TIME_MODEL
+
+    token = synpp_tokens.source_token(
         _HELPER_MODULES, _DEFERRED_HELPER_MODULE_NAMES,
         stage_label=__name__ + ".validate()")
+    token["files"] = _departure_time_model.reference_file_token(
+        context.config("data_path"), str(context.config(KEY_DEPARTURE_TIME_MODEL)))
+    return token
 
 
 def configure(context):

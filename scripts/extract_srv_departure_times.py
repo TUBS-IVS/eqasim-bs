@@ -31,7 +31,6 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
-import hashlib
 import logging
 import sys
 import textwrap
@@ -44,6 +43,7 @@ REPO = Path(__file__).resolve().parents[1]
 if str(REPO) not in sys.path:
     sys.path.insert(0, str(REPO))
 
+from braunschweig import synpp_tokens  # noqa: E402
 from braunschweig.calibration import srv_departure_times as D  # noqa: E402
 from braunschweig.calibration import srv_plan_structure as SRV  # noqa: E402
 from braunschweig.calibration import srv_school_weight as SCHOOL  # noqa: E402
@@ -138,7 +138,8 @@ def _weight_header_lines(factors_path: Path | None) -> list:
         text = ("GEWICHT_W_ZENSUS (trip-level expansion to Zensus 2022 counts; the stratum-internal "
                 "GEWICHT_W must not be used across strata, ADR-0055).")
     else:
-        digest = hashlib.sha256(Path(factors_path).read_bytes()).hexdigest()
+        # CRLF-neutral, as git stores the committed table: one commit gives one header on every platform
+        digest = synpp_tokens.text_file_sha256(factors_path)
         text = ("GEWICHT_W_ZENSUS times the school-degree factor of the leg's person (school-corrected weight, "
                 "ADR-0219 decision 12; srv_school_weight.school_weight_factor over the table %s, sha256 %s: "
                 "raking per home district and ten-year age band 20-69 to the census 2022 share with a "

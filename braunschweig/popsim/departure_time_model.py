@@ -76,6 +76,7 @@ import os
 import numpy as np
 import pandas as pd
 
+from braunschweig import synpp_tokens
 from braunschweig.calibration import reported_time_precision as reported_precision
 from braunschweig.calibration import srv_plan_structure
 from braunschweig.calibration.srv_departure_times import (BIN_MINUTES, DEPARTURE_TIME_COLUMNS,
@@ -476,6 +477,30 @@ def load_reference_for_model(data_path, model: str, *, config_key: str):
             "under %s, which was not found: %s Set %s to '%s' to run without the SrV start-time "
             "calibration -- it is never dropped silently."
             % (config_key, model, srv_dir, error, config_key, MODEL_EQASIM_UNIFORM)) from error
+
+
+def reference_file_token(data_path, model: str) -> dict:
+    """The part of a stage's ``validate()`` token that holds the reference file the model reads.
+
+    ``{DEPARTURE_TIME_TABLE: sha256}`` of the committed table (CRLF-neutral, as git stores it) for
+    ``srv_mapped``, the one model that reads it; ``{}`` for every other model, which loads no
+    reference (see :func:`load_reference_for_model`). Without it a rebuilt reference would leave a
+    warm cache of a stage that reads it in place: the token otherwise holds only ``data_path`` and
+    the helper sources. A MISSING table for ``srv_mapped`` raises ``RuntimeError`` at DAG time,
+    naming the path; it is never skipped.
+
+    Shared by :mod:`braunschweig.popsim.trips_stage` and
+    :mod:`braunschweig.synthesis.commute_day.trips_day_stage`, the two stages that load it.
+    """
+    if model != MODEL_SRV_MAPPED:
+        return {}
+    path = os.path.join(str(data_path), *SRV_SUBDIR, DEPARTURE_TIME_TABLE)
+    if not os.path.isfile(path):
+        raise RuntimeError(
+            "departure_time_model: the committed SrV departure-time reference %s was not found: %s "
+            "(regenerate with scripts/extract_srv_departure_times.py, or set the departure-time "
+            "model to '%s')" % (DEPARTURE_TIME_TABLE, path, MODEL_EQASIM_UNIFORM))
+    return {DEPARTURE_TIME_TABLE: synpp_tokens.text_file_sha256(path)}
 
 
 def _reference_cells(reference: pd.DataFrame, source: str) -> dict:

@@ -141,3 +141,14 @@ def test_the_comparison_reports_the_three_shares_and_the_earth_movers_distance()
     assert far["emd_minutes"] == pytest.approx(375.0)
     empty = _cell({}, n=0).assign(share_derounded=np.nan, share_as_reported=np.nan)
     assert np.isnan(COMPARE.compare_first_departures(empty, empty).iloc[0]["emd_minutes"])
+
+
+def test_the_factor_table_hash_in_the_header_is_the_same_for_a_crlf_and_an_lf_copy(tmp_path):
+    # git stores LF, a Windows checkout holds CRLF: one commit must give one header
+    lines = ["kreis,age_band,sex,school_class,factor,n_persons", "03101,30_39,m,with,2.0,1"]
+    lf, crlf = tmp_path / "lf" / "factors.csv", tmp_path / "crlf" / "factors.csv"
+    lf.parent.mkdir()
+    crlf.parent.mkdir()
+    lf.write_bytes(("\n".join(lines) + "\n").encode("utf-8"))
+    crlf.write_bytes(("\r\n".join(lines) + "\r\n").encode("utf-8"))
+    assert EXTRACT._weight_header_lines(lf) == EXTRACT._weight_header_lines(crlf)
