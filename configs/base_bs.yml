@@ -805,6 +805,12 @@ config:
   # swap workplaces with persons of class other, towards shift places drawn by the place weights; nobody's day,
   # band or far side changes. false = the work assignment unchanged (byte-identical).
   braunschweig.shift_days.exchange_enabled: true
+  # The place-type table (cleaned building use class -> place type) and the pinned-sites table (named sites and
+  # their buildings) of braunschweig.synthesis.shift_days.workplace_places_stage (ADR-0219 decision 9; relative to
+  # data_path; data records shift_place_types and workplace_pinned_sites). The values are the code defaults; a
+  # missing file raises.
+  braunschweig.shift_days.place_types_path: braunschweig/svb/shift_place_types.csv
+  braunschweig.shift_days.sites_path: braunschweig/svb/workplace_pinned_sites.csv
   # The committed place-weights table of the pilot fit (relative to data_path). Its header names the buildings
   # release it was fitted on; the stage refuses it unless building_potentials_path lies in that release
   # (release.json and the text sha256 of building_changes.csv).

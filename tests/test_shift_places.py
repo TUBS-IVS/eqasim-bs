@@ -12,6 +12,7 @@ from types import SimpleNamespace
 import geopandas as gpd
 import pandas as pd
 import pytest
+import yaml
 from shapely.geometry import Point
 
 from braunschweig.synthesis.shift_days import place_fit
@@ -269,3 +270,12 @@ def test_the_stage_with_the_building_potentials_switched_off_says_so(tmp_path):
                                 extra_config={"work_building_potentials": False})
     with pytest.raises(ValueError, match="building potentials"):
         S.execute(context)
+
+
+def test_the_production_config_sets_the_place_table_keys_to_the_code_defaults():
+    # A key configure() declares but the production config omits is invisible to anyone reading the config, and a
+    # default that drifts from the config value changes a hand run silently.
+    production = yaml.safe_load((REPO / "configs" / "base_bs.yml").read_text(encoding="utf-8"))["config"]
+    for key, default in ((S.KEY_PLACE_TYPES_PATH, S.DEFAULT_PLACE_TYPES_PATH), (S.KEY_SITES_PATH, S.DEFAULT_SITES_PATH)):
+        assert key in production, key
+        assert Path(production[key]) == Path(default), key
