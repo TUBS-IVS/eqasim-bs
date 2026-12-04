@@ -70,9 +70,6 @@ limitations: |
   municipality. These destination shares are the ones the later cross-check of the modelled shift days against SrV
   (issue TUBS-IVS/eqasim-bs#709) looks at again, so that check is not independent of the weights.
 
-  Owner's gate: the owner confirms the weights or writes other values into the table (source then reads
-  owner, <date>) before part 4 builds the workplace exchange on them. A class with no_evidence or
-  not_identified has no weight until the owner has decided.
 notes: |
   Part of the shift-days feature (issue TUBS-IVS/eqasim-bs#709, part 1). Types: record shift_place_types.
   On 4 December 2026 the header line naming the building-to-municipality table was re-stamped by hand from the

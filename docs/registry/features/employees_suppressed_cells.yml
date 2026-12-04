@@ -19,7 +19,7 @@ production:
   - braunschweig.employees_suppressed_cells
 introduced:
   issue: '#709'
-  pr: null
+  pr: '#714'
   adr: ADR-0215
 code_paths:
 - braunschweig/data/census/employees.py

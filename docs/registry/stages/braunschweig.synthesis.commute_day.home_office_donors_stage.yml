@@ -35,6 +35,7 @@ features:
 - escort_passive_from_adult
 - purpose_main_fold_code_10
 - overnight_open_day_end
+- shift_days
 decisions:
 - ADR-0122
 - ADR-0104
@@ -46,6 +47,7 @@ decisions:
 - ADR-0112
 - ADR-0183
 - ADR-0214
+- ADR-0219
 notes: 'Config keys: commute_day_state_enabled (default true, master switch, shared with every
   other commute-day-state stage), braunschweig.population.popsim.mid_dir (the same raw-MiD
   directory braunschweig.popsim.trips_stage reads, so both stages can never point at different
@@ -67,9 +69,9 @@ notes: 'Config keys: commute_day_state_enabled (default true, master switch, sha
   donor trip table carries NO per-person departure-time jitter of its own -- that jitter is
   applied once, later, by plan_replacement, keyed by the RECEIVING person, not the donor
   (applying it twice would double-jitter the same donor day once it is copied onto a worker).
-  The donor trip table carries the own-workplace marker to_own_workplace and the dropped-successor
-  marker followed_by_dropped_leg (issue #709, ADR-0219; meaning and checks: feature record shift_days,
-  trips.require_own_workplace_marker, trips.require_followed_by_dropped_leg_marker).
+  The donor trip table carries the own-workplace marker to_own_workplace, the dropped-successor
+  marker followed_by_dropped_leg and the imputed-time marker time_imputed (issue #709, ADR-0219; meaning and checks: feature record shift_days,
+  trips.require_own_workplace_marker, trips.require_followed_by_dropped_leg_marker, trips.require_time_imputed_marker).
 
   Donor filters (issue #374, donor_pool.filter_donor_diaries), applied to the selected donors
   BEFORE the attributes and the trip chains are built, so a dropped donor leaves the pool

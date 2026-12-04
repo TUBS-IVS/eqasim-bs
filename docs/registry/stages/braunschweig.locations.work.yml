@@ -18,6 +18,8 @@ features:
 - building_potentials_work
 - taz_work_location_choice
 - shift_days
+decisions:
+- ADR-0219
 notes: >-
   Output columns employees, fake, commune_id, iris_id, geometry, location_id and building_id (issue #709,
   ADR-0219 decision 9): the stage id of the building of braunschweig.data.building_potentials, a nullable

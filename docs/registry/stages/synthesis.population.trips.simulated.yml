@@ -72,6 +72,7 @@ decisions:
 - ADR-0185
 - ADR-0187
 - ADR-0196
+- ADR-0219
 notes: >-
   Consumers: matsim.scenario.population (braunschweig/matsim/scenario/population.py, DAY_TRIPS_STAGE) and
   synthesis.output (braunschweig/synthesis/commute_day/output_day.py, DAY_TRIPS_STAGE, declared through the

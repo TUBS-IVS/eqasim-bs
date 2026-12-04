@@ -67,6 +67,7 @@ features:
 - incommuter_donor_demographics
 - incommuter_time_chronology
 - shift_days
+- incommuter_gate_time_network
 decisions:
 - ADR-0028
 - ADR-0029

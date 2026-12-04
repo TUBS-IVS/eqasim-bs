@@ -9,8 +9,8 @@ description: >-
   (school-corrected weight, early and late shrunk towards the region, evening regional; Wolfsburg
   by an assumed transfer rule, ADR-0219 decisions 5 and 6). The class rules live in one module
   (braunschweig.calibration.work_time_classes) shared by the SrV tables, the MiD seed and the trip
-  table; the trip table carries the own-workplace marker to_own_workplace (MiD W_ZWECK 1) and the
-  dropped-successor marker followed_by_dropped_leg (ADR-0219 decision 2) through the donor pool of the
+  table; the trip table carries the own-workplace marker to_own_workplace (MiD W_ZWECK 1), the
+  dropped-successor marker followed_by_dropped_leg and the imputed-time marker time_imputed (ADR-0219 decision 2) through the donor pool of the
   replaced days so the class of a modelled day can be read and censors the stays whose closing leg the trip build
   dropped or left without a readable time, as the seed does (a work time the trip build imputes is a known limit, ADR-0219 decision 2). With the Zensus
   employment level the batch assembly scales early, late and evening per Kreis part by the change
@@ -52,6 +52,7 @@ stages:
 - synthesis.population.spatial.primary.locations
 - braunschweig.synthesis.shift_days.resident_class_shares_stage
 - braunschweig.synthesis.incommuters
+- braunschweig.synthesis.portal_trips.stage
 pipelines:
   popsim_mid: active
   popsim_open: inactive
@@ -66,7 +67,7 @@ production:
   - braunschweig.incommuters.shift_days_enabled
 introduced:
   issue: '#709'
-  pr: null
+  pr: '#716'
   adr: ADR-0219
 detail_doc: null
 code_paths:
@@ -126,4 +127,5 @@ assessment:
     The control's fit, the diary numbers behind the early and late persons per district and the effect on the existing hard controls are measured by the two PopulationSim runs of the plan; the owner chooses the Wolfsburg rule (ADR-0219 decision 6).
   source: null
 notes: |-
+  Open: the analysis stage on the plans (ADR-0219 decision 11, part 5 of #709) is not built; the acceptance bounds are decided, but no stage checks them on the plans yet.
   Known limit of the classes (ADR-0219 decision 1): twelve-hour duties, evening duties that start after 15:00 and day duties that end after 15:00 are 'other'; MiD cannot show the 'morning' flag (no start place of the day, and the trip build drops a leading arrival at home).
