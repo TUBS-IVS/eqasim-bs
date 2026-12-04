@@ -11,7 +11,9 @@ Reads ONLY committed tables under ``--data`` (eqasim-data/data/braunschweig), ne
 Rule (each step is written into the table's comment header):
 * ``work_share[k]`` = ``employed_work + nonemployed_work`` of district ``k`` in the work target.
   Its region row (``Gesamt``) and the SrV region row (``03ZGB``) are brought to one spelling,
-  :data:`REGION_ROW`, at the join; exactly eight district rows and one region row are required.
+  :data:`REGION_ROW`, at the join; exactly eight district rows and one region row are required. Every
+  row must be a probability row (finite, nonnegative shares summing to one within the rounding of its
+  four 4-decimal values) with ``work_share`` in [0, 1] (:func:`_work_share`), before it is used.
 * Conditional shares among the persons with a work trip, from the SrV table by home district
   (school-corrected weight): ``early`` and ``late`` per district through
   :func:`shrink_towards_region`, ``evening`` the region share in every district.
@@ -77,6 +79,10 @@ SHARE_SUM_TOLERANCE = 1e-9
 #: rounded to 4 decimals (the header's FORMULA line), so their sum can exceed the unrounded work share by at
 #: most three half units of the last decimal.
 SHIFT_WITHIN_WORK_TOLERANCE = 3 * 0.5e-4 + SHARE_SUM_TOLERANCE
+#: The four cells of the work target row (the work control's categories, each rounded to 4 decimals there).
+WORK_TARGET_CATEGORIES = ("employed_work", "employed_nowork", "nonemployed_work", "nonemployed_nowork")
+#: Largest |row sum - 1| of a work target row: four values each rounded to 4 decimals (its header's FORMULA).
+WORK_ROW_SUM_TOLERANCE = len(WORK_TARGET_CATEGORIES) * 0.5e-4 + SHARE_SUM_TOLERANCE
 #: The census bands of the Wolfsburg school mix: ages 20-69, a proxy for the control's 14+ universe.
 SCHOOL_MIX_BANDS = tuple(_band_label(low, high) for low, high in AGE_BANDS)
 
@@ -291,6 +297,14 @@ def _region_spelled(codes: pd.Series) -> pd.Series:
 
 
 def _work_share(work_target: pd.DataFrame) -> pd.Series:
+    """The share with a work trip per row of the work target, ``employed_work + nonemployed_work``.
+
+    The work target is a probability row per district over :data:`WORK_TARGET_CATEGORIES`; each value is
+    rounded to 4 decimals, so the row sums to one within :data:`WORK_ROW_SUM_TOLERANCE`. Every category share
+    must be finite and nonnegative and the work share in [0, 1]; two shares that are each plausible but give
+    more residents with a work trip than residents (0.90 + 0.40) would multiply and bound every class share,
+    so such a row raises ``ValueError`` naming the rows before the share is used.
+    """
     work = work_target.assign(ars5=_region_spelled(work_target["ars5"])).set_index("ars5")
     n_region = int((work.index == REGION_ROW).sum())
     n_district = int((work.index != REGION_ROW).sum())
@@ -298,7 +312,29 @@ def _work_share(work_target: pd.DataFrame) -> pd.Series:
         raise ValueError(
             f"build_target: the work target must have exactly eight district rows and one region "
             f"row; has {n_district} district and {n_region} region rows ({sorted(work.index)})")
-    return (work["employed_work"] + work["nonemployed_work"]).astype(float)
+    missing = [c for c in WORK_TARGET_CATEGORIES if c not in work.columns]
+    if missing:
+        raise ValueError(f"build_target: the work target lacks column(s) {missing}")
+    cells = work[list(WORK_TARGET_CATEGORIES)].apply(pd.to_numeric, errors="coerce").astype(float)
+    not_finite = sorted(cells.index[~np.isfinite(cells).all(axis=1)])
+    negative = sorted(cells.index[(cells < 0).any(axis=1)])
+    gap = (cells.sum(axis=1, skipna=False) - 1.0).abs()
+    off_sum = sorted(gap.index[~(gap <= WORK_ROW_SUM_TOLERANCE)])
+    share = cells["employed_work"] + cells["nonemployed_work"]
+    outside = sorted(share.index[~((share >= 0.0) & (share <= 1.0))])
+    problems = [f"{label}: {rows}" for label, rows in (
+        ("category shares not finite", not_finite), ("negative category shares", negative),
+        (f"row sum not 1 within the rounding of four 4-decimal shares ({WORK_ROW_SUM_TOLERANCE:g})", off_sum),
+        ("work share (employed_work + nonemployed_work) outside [0, 1]", outside)) if rows]
+    if problems:
+        rows = sorted(set(not_finite) | set(negative) | set(off_sum) | set(outside))
+        raise ValueError(
+            "build_target: the work target is no probability row per district, so its work share cannot multiply or "
+            "bound the class shares; " + "; ".join(problems) + f" (rows {cells.loc[rows].to_dict('index')})")
+    logger.info("[work_time_class_target] work target: %d rows finite and nonnegative, max |row sum - 1| %.2e "
+                "(limit %.2e), work share in [%.4f, %.4f]", len(cells), float(gap.max()), WORK_ROW_SUM_TOLERANCE,
+                float(share.min()), float(share.max()))
+    return share
 
 
 def build_target(work_target: pd.DataFrame, by_home: pd.DataFrame, wolfsburg_inputs: pd.DataFrame,

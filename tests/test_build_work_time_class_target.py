@@ -344,3 +344,50 @@ def test_the_cli_refuses_a_wolfsburg_school_stratum_with_an_impossible_share(tmp
     with pytest.raises(ValueError, match="without"):
         B.main(["--data", str(copy), "--out-dir", str(out)])
     assert not (out / B.OUT_NAME).exists()
+
+
+# --------------------------------------------------------------------------- the work share is a population share
+
+def _edit_work(frame, code, **values):
+    """``frame`` (a work target) with ``values`` in the row of ``code``; ``None`` writes a missing value."""
+    frame = frame.copy()
+    for column, value in values.items():
+        frame[column] = frame[column].astype(float)
+        frame.loc[frame["ars5"] == code, column] = np.nan if value is None else value
+    return frame
+
+
+def test_the_cli_refuses_individually_plausible_but_jointly_impossible_work_shares(tmp_path):
+    """0.90 employed with a work trip and 0.40 not employed with one: each inside [0, 1], together 130 % of the
+    residents of 03101 with a work trip. The source row is refused before it multiplies or bounds any share."""
+    _, copy = _committed_inputs_copy(tmp_path)
+    _edit_by_home(copy, lambda frame: _edit_work(frame, "03101", employed_work=0.90, nonemployed_work=0.40),
+                  rel=B.WORK_TARGET)
+    out = tmp_path / "out"
+    with pytest.raises(ValueError, match="03101") as error:
+        B.main(["--data", str(copy), "--out-dir", str(out)])
+    assert "work share" in str(error.value) and "row sum" in str(error.value)
+    assert not (out / B.OUT_NAME).exists()  # nothing published
+
+
+@pytest.mark.parametrize("damage, message", [
+    # the four cells still sum to one, but a category share is negative: the work share is above one
+    ({"employed_work": 0.90, "employed_nowork": -0.25, "nonemployed_work": 0.40, "nonemployed_nowork": -0.05},
+     "negative"),
+    ({"nonemployed_work": None}, "finite"),
+    ({"employed_nowork": 0.2613}, "row sum"),  # 0.1 too much: beyond the rounding of four 4-decimal cells
+])
+def test_a_work_target_row_that_is_no_probability_row_is_refused(damage, message):
+    work = _edit_work(_work_target(), "03101", **damage)
+    with pytest.raises(ValueError, match=message) as error:
+        B._work_share(work)
+    assert "03101" in str(error.value)
+
+
+def test_a_work_target_row_off_by_its_published_rounding_is_accepted():
+    """Positive control: four cells rounded to 4 decimals can leave the row up to 2e-4 off one."""
+    work = _work_target()
+    work.loc[work["ars5"] == "03101", "employed_nowork"] += 1.9e-4
+    share = B._work_share(work)
+    assert share["03101"] == pytest.approx(0.30)
+    assert ((share >= 0) & (share <= 1)).all()

@@ -42,9 +42,11 @@ verification:
     kreis_attribute_control.load_kreis_target fails fast on a missing file, column, Gesamt row or a
     row that does not sum to 1. The builder refuses to write the table when a surveyed district
     with a positive effective sample size lacks an early or late share, when an effective sample
-    size is missing (a district with n_effective 0 takes the region share by rule), or when a
+    size is missing (a district with n_effective 0 takes the region share by rule), when a row of
+    the work target is no probability row (a share not finite or negative, a row sum off one by
+    more than the rounding of its four 4-decimal values, or a work share outside [0, 1]), or when a
     written share is not finite, is negative or a row does not sum to 1
-    (build_work_time_class_target.check_surveyed_inputs, validate_target_shares). Builder rules:
+    (build_work_time_class_target.check_surveyed_inputs, _work_share, validate_target_shares). Builder rules:
     tests/test_build_work_time_class_target.py; the
     registry entry, the seed and the toggle: tests/test_work_time_class_control.py.
 requirements:
