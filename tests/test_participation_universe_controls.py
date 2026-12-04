@@ -1347,6 +1347,8 @@ def test_execute_forwards_the_purpose_correctness_flags_to_build_populationsim_s
         popsim_stage.KEY_FAMILY_CONTROLS: "zensus_family5",
         # A2 of the student design (ADR-0211); off, so the stubbed grid step needs no level table.
         popsim_stage.KEY_STUDENT_EMPLOYMENT_CONCEPT: False,
+        # The #709 seed-report bound on donors censored by the chain rewrite (execute reads it).
+        popsim_stage.KEY_WORK_TIME_CLASS_CHAIN_REWRITE_CENSORED_WARN_SHARE: 0.05,
     }
     context = _StrictExecuteContext(values)
 
