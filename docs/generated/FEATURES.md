@@ -115,7 +115,7 @@ may only name run manifests (no run, no claim).
 | [sector_aware_attraction_tilt](../registry/features/sector_aware_attraction_tilt.yml) | work | parked | off | i/i/i | 1 | -- | none | none | measured_vs_reference (`sector-aware-ab-2026-07-15`) | pending |
 | [sex_aware_couples](../registry/features/sex_aware_couples.yml) | population | supported | off | -/-/A | 1 | proven | none | assumption | unvalidated | pending |
 | [shared_stage_cache](../registry/features/shared_stage_cache.yml) | infrastructure | active | ON | A/s/s | 5 | -- | marker | none | unvalidated (`cache-migration-100pct-2026-10-22`, `content-addressed-cache-acceptance-100pct-2026-10-22`) | pending |
-| [shift_days](../registry/features/shift_days.yml) | attributes | active | ON | A/i/- | 5 | proven | marker | committed | unvalidated | pending |
+| [shift_days](../registry/features/shift_days.yml) | attributes | active | ON | A/i/- | 9 | proven | marker | committed | unvalidated | pending |
 | [simwrapper_export](../registry/features/simwrapper_export.yml) | analysis | active | ON | A/-/- | 5 | not claimed | marker | none | unvalidated | pending |
 | [simwrapper_layer1](../registry/features/simwrapper_layer1.yml) | analysis | supported | ON | A/A/A | 1 | not claimed | none | none | unvalidated | pending |
 | [srv_participation_controls](../registry/features/srv_participation_controls.yml) | attributes | active | ON | A/i/- | 7 | proven | none | committed | unvalidated | pending |
@@ -132,4 +132,4 @@ may only name run manifests (no run, no claim).
 | [verbindungen_od_validation](../registry/features/verbindungen_od_validation.yml) | validation | active | ON | A/-/- | 2 | -- | none | none | measured_vs_reference (`verbindungen-ab-2026-07-16`) | pending |
 | [vrb_zone_fare_model](../registry/features/vrb_zone_fare_model.yml) | matsim | experimental | ON | A/s/s | 8 | proven | marker | committed | unvalidated (`vrb-zone-fares-smoke-1pct-2026-09-25`, `vrb-zone-fares-routing-surcharge-1pct-2026-09-25`) | pending |
 | [w_zwd_codeplan_sentinels](../registry/features/w_zwd_codeplan_sentinels.yml) | secondary | active | ON | A/-/- | 5 | proven | marker | committed | unvalidated | pending |
-| [workplace_weights_2025](../registry/features/workplace_weights_2025.yml) | work | experimental | off | -/-/- | 2 | -- | marker | none | unvalidated | pending |
+| [workplace_weights_2025](../registry/features/workplace_weights_2025.yml) | work | experimental | ON | A/-/- | 2 | -- | marker | none | unvalidated | pending |

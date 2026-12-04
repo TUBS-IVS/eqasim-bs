@@ -21,7 +21,7 @@ ported from another eqasim project), `retired`.
 | configured | 5 |
 | extended | 7 |
 | overridden | 25 |
-| braunschweig_new | 82 |
+| braunschweig_new | 85 |
 | upstream_port | 0 |
 | retired | 0 |
 
@@ -50,7 +50,7 @@ ported from another eqasim project), `retired`.
 | `synthesis.population.spatial.home.locations` | `braunschweig.synthesis.locations.home_cell` | `braunschweig.synthesis.locations.home_cell` | `=` |
 | `synthesis.population.spatial.home.zones` | `braunschweig.synthesis.spatial.home_zones` | `braunschweig.synthesis.spatial.home_zones` | `braunschweig.synthesis.spatial.home_zones` |
 | `synthesis.population.spatial.locations` | `braunschweig.synthesis.commute_day.spatial_locations_day` | `synthesis.population.spatial.locations` | `synthesis.population.spatial.locations` |
-| `synthesis.population.spatial.primary.locations` | `braunschweig.locations.synthesis.replacement_education_gravity` | `braunschweig.locations.synthesis.replacement_education_gravity` | `eqasim_common.locations.synthesis.replacement` |
+| `synthesis.population.spatial.primary.locations` | `braunschweig.synthesis.shift_days.workplace_exchange_stage` | `braunschweig.locations.synthesis.replacement_education_gravity` | `eqasim_common.locations.synthesis.replacement` |
 | `synthesis.population.spatial.secondary.distance_distributions` | `braunschweig.popsim.distance_distributions` | `=` | `=` |
 | `synthesis.population.spatial.secondary.locations` | `braunschweig.synthesis.locations.secondary_chainsolvers` | `braunschweig.synthesis.locations.secondary_chainsolvers` | `braunschweig.synthesis.locations.secondary_chainsolvers` |
 | `synthesis.population.trips` | `braunschweig.popsim.trips_stage` | `braunschweig.popsim.trips_stage` | `=` |
@@ -59,9 +59,9 @@ ported from another eqasim project), `retired`.
 
 - **Analysis**: `braunschweig.analysis.analysis_suite`, `braunschweig.analysis.simwrapper_export`, `braunschweig.analysis.synthesis.departure_time_vs_srv`, `braunschweig.analysis.synthesis.plan_structure_vs_srv`, `braunschweig.analysis.synthesis.student_flows`, `braunschweig.analysis.synthesis.student_out_commuters`, `braunschweig.analysis.synthesis.students_vs_srv`, `braunschweig.data.hbefa`, `braunschweig.emissions.events`, `braunschweig.emissions.inputs`, `braunschweig.emissions.summary`
 - **Person & household attributes**: `braunschweig.data.census.employment`, `braunschweig.data.census.household_income`, `braunschweig.data.census.licenses`, `braunschweig.data.inkar.household_income`
-- **Travel / activity behavior**: `braunschweig.data.mid.data`, `braunschweig.data.mid.zones`, `braunschweig.synthesis.commute_day.home_office_donors_stage`, `braunschweig.synthesis.commute_day.state_stage`, `braunschweig.synthesis.commute_day.trips_day_stage`, `braunschweig.synthesis.day_absence.absence_stage`, `synthesis.population.activities.final`, `synthesis.population.trips.final`
+- **Travel / activity behavior**: `braunschweig.data.mid.data`, `braunschweig.data.mid.zones`, `braunschweig.synthesis.commute_day.home_office_donors_stage`, `braunschweig.synthesis.commute_day.state_stage`, `braunschweig.synthesis.commute_day.trips_day_stage`, `braunschweig.synthesis.day_absence.absence_stage`, `braunschweig.synthesis.shift_days.resident_class_shares_stage`, `braunschweig.synthesis.shift_days.workplace_places_stage`, `synthesis.population.activities.final`, `synthesis.population.trips.final`
 - **Cordon / external demand**: `braunschweig.data.census.pendler`, `braunschweig.data.cordon_gemeinden`, `braunschweig.data.cordon_network`, `braunschweig.data.cordon_pt_gates`, `braunschweig.data.transit.cut_schedule`, `braunschweig.synthesis.cordon_gates`, `braunschweig.synthesis.incommuters`, `braunschweig.synthesis.portal_trips.anchors`, `braunschweig.synthesis.portal_trips.stage`, `braunschweig.synthesis.student_incommuters`, `synthesis.population.activities.simulated`, `synthesis.population.trips.simulated`
-- **Education**: `braunschweig.data.education.student_share`, `braunschweig.data.schools.facilities`, `braunschweig.data.schools.kita_facilities`, `braunschweig.data.schools.university_facilities`, `braunschweig.synthesis.locations.education_gravity`
+- **Education**: `braunschweig.data.education.student_share`, `braunschweig.data.schools.facilities`, `braunschweig.data.schools.kita_facilities`, `braunschweig.data.schools.university_facilities`, `braunschweig.locations.synthesis.replacement_education_gravity`, `braunschweig.synthesis.locations.education_gravity`
 - **Vehicle fleet**: `braunschweig.synthesis.vehicles.cars.household`
 - **Freight**: `braunschweig.data.freight.german_wide`, `braunschweig.freight.extraction`, `braunschweig.freight.extraction_tool`, `braunschweig.freight.trips`
 - **Home locations**: `braunschweig.data.buildings`, `braunschweig.data.zensus_grid.population`
