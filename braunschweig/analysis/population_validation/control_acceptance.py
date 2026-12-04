@@ -410,22 +410,51 @@ def split_stage_population(stage_frame: pd.DataFrame, district_column: str = STA
         raise ValueError(f"split_stage_population: {n_missing} of {len(persons)} persons have no value in "
                          f"{district_column!r}; the cell join of the stage is broken")
     if solve_crosswalk is not None:
-        if PLACED_CELL_COLUMN not in persons.columns:
-            raise KeyError(f"split_stage_population: the stage frame lacks the placed cell column "
-                           f"{PLACED_CELL_COLUMN!r}, needed to find the solve district of each placed household")
-        cells = persons[PLACED_CELL_COLUMN].astype(str).str.strip()
-        persons[SOLVE_DISTRICT_COLUMN] = cells.map(solve_crosswalk).to_numpy()
-        unknown = persons[SOLVE_DISTRICT_COLUMN].isna()
-        if unknown.any():
-            raise ValueError(f"split_stage_population: {int(unknown.sum())} of {len(persons)} persons live in "
-                             f"{cells[unknown].nunique()} cell(s) not in the solve's {CROSSWALK_FILE} (e.g. "
-                             f"{cells[unknown].unique()[:3].tolist()}); the crosswalk is not the one of this run")
-        moved = persons[SOLVE_DISTRICT_COLUMN] != persons["ars5"]
-        LOGGER.info("[control_acceptance] solve geography: %d of %d persons (%.2f%%) live in a cell the solve "
-                    "counted in another district than their home district (border cells of a 1 km parent)",
-                    int(moved.sum()), len(persons), 100.0 * float(moved.mean()) if len(persons) else 0.0)
+        persons = attach_solve_district(persons, solve_crosswalk)
     households = persons.drop_duplicates(PLACED_HOUSEHOLD_ID).reset_index(drop=True)
     return households, persons
+
+
+def _placed_cells(persons: pd.DataFrame) -> pd.Series:
+    if PLACED_CELL_COLUMN not in persons.columns:
+        raise KeyError(f"split_stage_population: the stage frame lacks the placed cell column "
+                       f"{PLACED_CELL_COLUMN!r}, needed to find the solve district of each placed household")
+    return persons[PLACED_CELL_COLUMN].astype(str).str.strip()
+
+
+def cells_outside_crosswalk(persons: pd.DataFrame, solve_crosswalk: pd.Series) -> str | None:
+    """``None`` when every placed cell of ``persons`` is in the solve's crosswalk, else the problem text.
+
+    A placed cell the crosswalk does not hold means the stage population and the work directory come from
+    two different solves (another crosswalk). Raises ``KeyError`` when the frame has no
+    :data:`PLACED_CELL_COLUMN` (a structural error, not a wrong pair).
+    """
+    cells = _placed_cells(persons)
+    unknown = ~cells.isin(solve_crosswalk.index)
+    if not unknown.any():
+        return None
+    return (f"{int(unknown.sum())} of {len(persons)} persons live in {cells[unknown].nunique()} cell(s) not in "
+            f"the solve's {CROSSWALK_FILE} (e.g. {cells[unknown].unique()[:3].tolist()}); the crosswalk is not "
+            "the one of this run")
+
+
+def attach_solve_district(persons: pd.DataFrame, solve_crosswalk: pd.Series) -> pd.DataFrame:
+    """``persons`` with :data:`SOLVE_DISTRICT_COLUMN`: the district the solve's crosswalk gives the placed cell.
+
+    Raises ``ValueError`` when a placed cell is not in the crosswalk (:func:`cells_outside_crosswalk`; the
+    wrong work directory) and ``KeyError`` without a cell column. The persons whose solve district differs
+    from their home district (``ars5``) are counted and logged as a rate.
+    """
+    problem = cells_outside_crosswalk(persons, solve_crosswalk)
+    if problem is not None:
+        raise ValueError(f"split_stage_population: {problem}")
+    persons = persons.copy()
+    persons[SOLVE_DISTRICT_COLUMN] = _placed_cells(persons).map(solve_crosswalk).to_numpy()
+    moved = persons[SOLVE_DISTRICT_COLUMN] != persons["ars5"]
+    LOGGER.info("[control_acceptance] solve geography: %d of %d persons (%.2f%%) live in a cell the solve "
+                "counted in another district than their home district (border cells of a 1 km parent)",
+                int(moved.sum()), len(persons), 100.0 * float(moved.mean()) if len(persons) else 0.0)
+    return persons
 
 
 def _normalised_key(values: pd.Series, name: str) -> pd.Series:
@@ -1068,7 +1097,9 @@ def stage_matches_work_dir(households: pd.DataFrame, work_dir) -> dict | None:
             is missing.
 
     UNVERIFIED on a real run: that the stage keeps every household of the outputs unchanged in cell and
-    ``H_ID``; a mismatch would show as ``n_unmatched`` and fail point 0.
+    ``H_ID``; a mismatch would show as ``n_unmatched`` and fail point 0, unless the caller accepts it
+    explicitly (``scripts/evaluate_work_time_class_runs.py --allow-household-mismatch``: a recorded note on
+    the point-0 row with the number of unmatched households instead of an invalid pair).
     """
     batches = sorted(p for p in Path(work_dir).glob("batch_*") if p.is_dir())
     if not batches:

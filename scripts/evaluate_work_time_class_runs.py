@@ -7,7 +7,7 @@ it, both at one commit.
         --off-work-dir <its work dir> --on <stage cache file of the run with it> --on-work-dir <its work dir> \
         --data <data root> --kreis-controls <census kreis dir> --out-dir <output dir> \
         [--config <yml>] [--mid-wege <MiD2023_Wege.csv>] [--student-targets <file>] [--set KEY=VALUE ...] \
-        [--diagnostics-only]
+        [--allow-missing-batch-output] [--allow-household-mismatch] [--diagnostics-only]
 
 Exit status (the reports are written in every case):
 * 0: the two runs form an OFF/ON pair and every acceptance row passed (or ``--diagnostics-only`` was given
@@ -17,8 +17,12 @@ Exit status (the reports are written in every case):
   ``--off`` and ``--on`` must be two different files and ``--off-work-dir`` / ``--on-work-dir`` two different
   directories (``os.path.samefile``, so a symlink, hard link or another spelling of one path is the same
   file); two synpp cache names (``<stage>__<hash>.p``) must not be equal (the hash covers the stage's
-  config, the control toggle included); and the placed households of each stage cache file must be rows of
-  its own work directory's batch outputs (``control_acceptance.stage_matches_work_dir``). Solve
+  config, the control toggle included); the placed households of each stage cache file must be rows of
+  its own work directory's batch outputs (``control_acceptance.stage_matches_work_dir``; unverified on a real
+  run, so ``--allow-household-mismatch`` turns a mismatch into a recorded note on the point-0 row with the
+  number of unmatched households, named in the summary); and every placed cell of each stage cache file must
+  be in its own work directory's crosswalk (``control_acceptance.cells_outside_crosswalk``; a stage file of
+  another solve fails here, and points 1 to 4 are then not computed: the reports hold point 0 only). Solve
   (``control_acceptance.check_run_pair``): the run with the control must have solved the work-time-class
   control and the run without it must not, every other KREIS control must be solved by both or neither,
   and the configured registry controls of each run (point 4's list) must equal those its batches solved.
@@ -172,19 +176,20 @@ def read_popsim_config(path: Path) -> dict:
     return {k: ("on" if v is True else "off" if v is False else v) for k, v in values.items()}
 
 
-def read_stage_population(path: Path, solve_crosswalk: pd.Series | None = None) -> tuple[pd.DataFrame, pd.DataFrame]:
+def read_stage_population(path: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
     """``(households, persons)`` from the PopulationSim stage's synpp cache file.
 
     The stage (``braunschweig.popsim.stage``, ``execute``) returns ONE person-level frame; synpp
     stores it as a pickle (the ``<stage>__<hash>.p`` file of the cache directory). ``pickle.load``
-    runs code from the file: pass only a cache file of your own run. ``solve_crosswalk``
-    (``control_acceptance.read_solve_crosswalk`` of the run) adds the solve district of every placed unit.
+    runs code from the file: pass only a cache file of your own run. The solve district of every placed
+    unit is added later (``control_acceptance.attach_solve_district``), once point 0 has checked that the
+    run's crosswalk holds every placed cell.
     """
     with open(path, "rb") as handle:
         frame = pickle.load(handle)
     if not isinstance(frame, pd.DataFrame):
         raise TypeError(f"{path.name}: expected the stage's person frame, got {type(frame).__name__}")
-    households, persons = ca.split_stage_population(frame, solve_crosswalk=solve_crosswalk)
+    households, persons = ca.split_stage_population(frame)
     LOGGER.info("[evaluate] stage population %s: %d placed households, %d persons", path.name,
                 len(households), len(persons))
     return households, persons
@@ -279,7 +284,8 @@ def work_dir_output_digest(work_dir: Path) -> str:
 
 
 def run_identity_rows(stage_files: dict, work_dirs: dict, households: dict, digests: dict, *,
-                      allow_missing_batch_output: bool = False) -> tuple[pd.DataFrame, dict]:
+                      allow_missing_batch_output: bool = False,
+                      allow_household_mismatch: bool = False) -> tuple[pd.DataFrame, dict]:
     """Point 0, run identity: whether ``--off`` and ``--on`` name two different runs, each the one of its work dir.
 
     ``stage_files`` / ``work_dirs`` / ``households`` / ``digests``: keyed ``off`` / ``on`` (the stage cache
@@ -293,6 +299,11 @@ def run_identity_rows(stage_files: dict, work_dirs: dict, households: dict, dige
     ``allow_missing_batch_output`` (CLI ``--allow-missing-batch-output``) accepts it explicitly: then it is
     logged as a warning and named in the row's reason and the summary.
 
+    The household match is UNVERIFIED on a real run (``control_acceptance.stage_matches_work_dir``): a
+    mismatch fails point 0 by default; ``allow_household_mismatch`` (CLI ``--allow-household-mismatch``)
+    turns it into a recorded note instead, logged as a warning, with the number of unmatched households in
+    the row's reason and in the summary's run identification.
+
     Two different files with identical bytes are allowed (independent runs can place the same households);
     they are told apart by their provenance, which the returned identification lists: file name, synpp
     hash, sha256 of each file and the digest of each work directory's batch outputs, plus a note when the
@@ -302,7 +313,7 @@ def run_identity_rows(stage_files: dict, work_dirs: dict, households: dict, dige
     identification entries of the summary.
     """
     labels = {"off": "without the control", "on": "with the control"}
-    problems, checked = [], []
+    problems, checked, overrides = [], [], []
     if os.path.samefile(stage_files["off"], stage_files["on"]):
         problems.append("--off and --on name the same stage cache file (one population passed as both runs)")
     if os.path.samefile(work_dirs["off"], work_dirs["on"]):
@@ -321,6 +332,14 @@ def run_identity_rows(stage_files: dict, work_dirs: dict, households: dict, dige
                            "cannot be checked against it (accepted by --allow-missing-batch-output)", labels[name])
             checked.append(f"run {labels[name]}: not checked against its work directory (no batch output; accepted "
                            "by --allow-missing-batch-output)")
+            overrides.append(checked[-1])
+        elif match["n_unmatched"] and allow_household_mismatch:
+            note = (f"run {labels[name]}: {match['n_unmatched']} of {match['n_households']} placed households are "
+                    f"no row of its work directory's batch outputs ({match['n_output_rows']} rows); accepted by "
+                    "--allow-household-mismatch")
+            LOGGER.warning("[evaluate] %s", note)
+            checked.append(note)
+            overrides.append(note)
         elif match["n_unmatched"]:
             problems.append(f"the stage cache file of the run {labels[name]} does not hold the population of its work "
                             f"directory: {match['n_unmatched']} of {match['n_households']} placed households are no "
@@ -335,6 +354,8 @@ def run_identity_rows(stage_files: dict, work_dirs: dict, households: dict, dige
             f"{hashes[name] or 'none: no synpp cache name'})")
         identification[f"batch outputs of the work directory, run {labels[name]}"] = (
             f"sha256 {work_dir_output_digest(work_dirs[name])}")
+    if overrides:
+        identification["point-0 checks accepted by an override flag"] = "; ".join(overrides)
     if digests["off"] == digests["on"] and not problems:
         LOGGER.warning("[evaluate] the two stage cache files are byte-identical: identical realised populations")
         identification["identical populations"] = (
@@ -343,6 +364,39 @@ def run_identity_rows(stage_files: dict, work_dirs: dict, households: dict, dige
     rows = ca.point_zero_rows("run identity", problems,
                               "two different stage cache files and work directories; " + "; ".join(checked))
     return rows, identification
+
+
+def crosswalk_rows(persons: dict, crosswalks: dict) -> pd.DataFrame:
+    """Point 0, solve geography: every placed cell of each run's stage population is in its own crosswalk.
+
+    ``persons`` / ``crosswalks``: keyed ``off`` / ``on`` (the placed persons of each stage cache file, the
+    ``control_acceptance.read_solve_crosswalk`` of each work directory). A placed cell the crosswalk lacks
+    means the stage file comes from another solve; the pair is then invalid, and the solve district of the
+    margins cannot be counted.
+    """
+    labels = {"off": "without the control", "on": "with the control"}
+    problems = []
+    for name in ("off", "on"):
+        problem = ca.cells_outside_crosswalk(persons[name], crosswalks[name])
+        if problem is not None:
+            problems.append(f"the stage cache file of the run {labels[name]} does not fit its work directory: {problem}")
+    return ca.point_zero_rows("solve geography", problems,
+                              "every placed cell of both runs is in its own work directory's crosswalk")
+
+
+def write_point_zero_summary(path: Path, acceptance: pd.DataFrame, identification: dict) -> None:
+    """``summary.md`` when point 0 failed before points 1 to 4 could be computed (another solve's stage file)."""
+    failed = acceptance[~acceptance["passed"].astype(bool)]
+    lines = ["# Work-time class control: the two PopulationSim runs", "",
+             f"Verdict: {acceptance_verdict(acceptance)}. The two runs are no OFF/ON pair (point 0): a stage cache "
+             "file holds placed cells its own work directory's crosswalk lacks, so the solve district of the "
+             "margins cannot be counted and points 1 to 4 were not computed.", "",
+             "## Run identification", "",
+             *[f"- {key}: {value}" for key, value in identification.items()], "",
+             f"Failed rows: {len(failed)} of {len(acceptance)}.", "",
+             "## Failed rows", "",
+             _md_table(failed, ["point", "scope", "reason"])]
+    path.write_text("\n".join(lines), encoding="utf-8")
 
 
 def evaluation_commit() -> str:
@@ -450,6 +504,11 @@ def main(argv=None) -> int:
                         help="accept a work directory without batch output in point 0 (the stage cache file is then "
                              "not checked against it; a warning and the summary say so); without the flag such a "
                              f"pair is invalid (exit {EXIT_INVALID_PAIR})")
+    parser.add_argument("--allow-household-mismatch", action="store_true",
+                        help="accept a stage cache file whose placed households are not all rows of its work "
+                             "directory's batch outputs (the check is unverified on a real run): the mismatch is a "
+                             "recorded note on the point-0 row with the number of unmatched households instead of "
+                             f"an invalid pair (exit {EXIT_INVALID_PAIR})")
     parser.add_argument("--diagnostics-only", action="store_true",
                         help="exit 0 although acceptance rows failed (the reports are written either way); "
                              f"an invalid OFF/ON pair still exits {EXIT_INVALID_PAIR}")
@@ -472,14 +531,30 @@ def main(argv=None) -> int:
     solved = {name: ca.solve_entry_names(solve) for name, solve in solves.items()}
     # The district geography of each solve: a missing crosswalk raises (no solve-based margin without it).
     crosswalks = {name: ca.read_solve_crosswalk(work_dir) for name, work_dir in work_dirs.items()}
-    populations = {name: read_stage_population(path, crosswalks[name]) for name, path in stage_files.items()}
+    populations = {name: read_stage_population(path) for name, path in stage_files.items()}
     digests = {name: file_sha256(path) for name, path in stage_files.items()}
     # Point 0: without a real OFF/ON pair, points 1 to 4 are no paired verdict (the reports are still written).
     identity, run_identification = run_identity_rows(
         stage_files, work_dirs, {name: households for name, (households, _) in populations.items()}, digests,
-        allow_missing_batch_output=args.allow_missing_batch_output)
-    pair = pd.concat([identity, ca.check_run_pair(solves["off"], solves["on"], configured_off=names_off_config,
-                                                  configured_on=names_on)], ignore_index=True)
+        allow_missing_batch_output=args.allow_missing_batch_output,
+        allow_household_mismatch=args.allow_household_mismatch)
+    geography = crosswalk_rows({name: persons for name, (_, persons) in populations.items()}, crosswalks)
+    pair = pd.concat([identity, geography,
+                      ca.check_run_pair(solves["off"], solves["on"], configured_off=names_off_config,
+                                        configured_on=names_on)], ignore_index=True)
+    if not geography["passed"].all():
+        # Another solve's stage file: no solve district for its placed cells, so points 1 to 4 cannot be counted.
+        args.out_dir.mkdir(parents=True, exist_ok=True)
+        pair.to_csv(args.out_dir / "acceptance_populationsim.csv", index=False)
+        write_point_zero_summary(args.out_dir / "summary.md", pair,
+                                 {**run_identification, "commit of the evaluation code": evaluation_commit()})
+        LOGGER.error("[evaluate] the two runs are no OFF/ON pair (solve geography); exit status %d", EXIT_INVALID_PAIR)
+        return EXIT_INVALID_PAIR
+    # The solve district of every placed unit; households are the first person row of each placed household,
+    # as in control_acceptance.split_stage_population.
+    for name, (_, persons) in list(populations.items()):
+        persons = ca.attach_solve_district(persons, crosswalks[name])
+        populations[name] = (persons.drop_duplicates(ca.PLACED_HOUSEHOLD_ID).reset_index(drop=True), persons)
 
     student = pd.read_csv(args.student_targets, dtype={"ars5": str}) if args.student_targets else None
     kreis_table = load_kreis_control_table(args.kreis_controls)

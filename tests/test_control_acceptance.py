@@ -814,7 +814,8 @@ def test_the_script_refuses_one_stage_cache_file_as_both_runs(tmp_path, alias):
 
 
 def test_the_script_checks_each_stage_cache_file_against_its_own_work_directory(tmp_path):
-    """A stage file of another run (here: one more household than the off solve placed) is no pair member."""
+    """A stage file of another run (here: one more household than the off solve placed) is no pair member by
+    default; the explicit --allow-household-mismatch records the mismatch with its count instead."""
     import pickle
     script = _script()
     common, stages, work_dirs = _write_cli_inputs(tmp_path, script)
@@ -828,6 +829,41 @@ def test_the_script_checks_each_stage_cache_file_against_its_own_work_directory(
     reasons = acceptance.query("point == 0 and not passed")["reason"]
     assert reasons.str.contains("run without the control does not hold the population of its work directory").any()
     assert reasons.str.contains("1 of 4 placed households").any()
+    assert "accepted by an override flag" not in (tmp_path / "out" / "summary.md").read_text(encoding="utf-8")
+
+    status = script.main(_pair_args(stages, work_dirs) + common + ["--diagnostics-only", "--allow-household-mismatch"])
+    assert status == 0  # the pair is valid; --diagnostics-only covers the failed rows of points 1 to 4
+    acceptance = pd.read_csv(tmp_path / "out" / "acceptance_populationsim.csv", dtype={"ars5": str})
+    identity = acceptance.query("point == 0 and scope == 'run identity'")
+    assert len(identity) == 1 and identity["passed"].all()
+    note = identity["reason"].iloc[0]
+    assert "1 of 4 placed households are no row" in note and "accepted by --allow-household-mismatch" in note
+    assert "run with the control: all 3 placed households" in note  # the other run is still checked
+    summary = (tmp_path / "out" / "summary.md").read_text(encoding="utf-8")
+    assert "point-0 checks accepted by an override flag: run without the control: 1 of 4" in summary
+    assert "--allow-household-mismatch" in summary
+
+
+def test_a_stage_cache_file_of_another_crosswalk_is_an_invalid_pair_not_a_crash(tmp_path):
+    """A placed cell its own work directory's crosswalk lacks (the stage file of another solve) fails point 0 with
+    exit 3 and the reports, instead of raising before point 0 is written."""
+    script = _script()
+    common, stages, work_dirs = _write_cli_inputs(tmp_path, script)
+    crosswalk = Path(work_dirs["off"]) / "batch_000" / "data" / "geo_cross_walk.csv"
+    cells = pd.read_csv(crosswalk, dtype=str)
+    cells.assign(ZENSUS100m=cells["ZENSUS100m"].replace({"c3": "c9"})).to_csv(crosswalk, index=False)
+    out = tmp_path / "out"
+    assert script.main(_pair_args(stages, work_dirs) + common) == script.EXIT_INVALID_PAIR
+    acceptance = pd.read_csv(out / "acceptance_populationsim.csv", dtype={"ars5": str})
+    assert set(acceptance["point"]) == {0}  # points 1 to 4 need the solve district of every placed cell
+    geography = acceptance.query("scope == 'solve geography'")
+    assert len(geography) == 1 and not geography["passed"].any()
+    reason = geography["reason"].iloc[0]
+    assert "run without the control" in reason and "['c3']" in reason and "geo_cross_walk.csv" in reason
+    assert acceptance.query("scope == 'run identity'")["passed"].all()  # the households themselves do match
+    summary = (out / "summary.md").read_text(encoding="utf-8")
+    assert "Verdict: INVALID PAIR" in summary and "points 1 to 4 were not computed" in summary
+    assert not (out / "control_fit_off.csv").exists()
 
 
 def test_a_work_directory_without_batch_output_fails_point_zero_unless_accepted(tmp_path):
