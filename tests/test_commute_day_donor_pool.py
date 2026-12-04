@@ -853,6 +853,8 @@ def _golden_off_path_trips() -> pd.DataFrame:
         "is_synthetic_closure": [False] * 6,
         # Added by #709: the own-workplace marker, True on the two W_ZWECK 1 legs.
         "to_own_workplace": [False, False, True, False, True, False],
+        # Added by #709: the dropped-successor marker; the fixture drops no raw leg.
+        "followed_by_dropped_leg": [False] * 6,
     })
 
 

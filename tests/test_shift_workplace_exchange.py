@@ -396,10 +396,10 @@ def _trips_of(person_id, work_class):
     back = (departure if departure is not None else 1320) * 60.0
     return [dict(person_id=person_id, trip_index=0, departure_time=arrival * 60.0 - 1800, arrival_time=arrival * 60.0,
                  following_purpose="work", preceding_purpose="home", to_own_workplace=True,
-                 is_synthetic_closure=False, wegkm=10.0),
+                 is_synthetic_closure=False, followed_by_dropped_leg=False, wegkm=10.0),
             dict(person_id=person_id, trip_index=1, departure_time=back, arrival_time=back + 1800,
                  following_purpose="home", preceding_purpose="work", to_own_workplace=False,
-                 is_synthetic_closure=work_class == "evening", wegkm=10.0)]
+                 is_synthetic_closure=work_class == "evening", followed_by_dropped_leg=False, wegkm=10.0)]
 
 
 def _world(tmp_path, persons, workplaces, *, config=None):
@@ -541,7 +541,20 @@ def test_workers_without_a_stay_at_their_own_workplace_are_counted_as_other(tmp_
     X.execute(context)
     report = json.loads((out_dir / X.REPORT_NAME).read_text())
     assert report["unclassified"] == {"workers_with_place": 40, "without_stay_at_own_workplace": 2, "share": 0.05,
-                                      "without_any_trip": 0, "limit": 1.0}
+                                      "without_any_trip": 0, "with_censored_stay_only": 0, "limit": 1.0}
+
+
+def test_a_worker_whose_stay_is_censored_is_other_and_counted_apart(tmp_path):
+    # The trip build dropped the closing leg of p0_08's stay (followed_by_dropped_leg): the stay is censored as in
+    # the PopulationSim seed, so the worker is `other` and reported as such, not as a broken join.
+    persons, workplaces = _forty_persons()
+    context, stages, out_dir = _world(tmp_path, persons, workplaces)
+    trips = stages["synthesis.population.trips"]
+    trips.loc[(trips["person_id"] == "p0_08") & trips["to_own_workplace"], "followed_by_dropped_leg"] = True
+    X.execute(context)
+    report = json.loads((out_dir / X.REPORT_NAME).read_text())
+    assert report["unclassified"] == {"workers_with_place": 40, "without_stay_at_own_workplace": 1, "share": 0.025,
+                                      "without_any_trip": 0, "with_censored_stay_only": 1, "limit": 1.0}
 
 
 def test_a_broken_join_of_the_trip_table_raises(tmp_path):

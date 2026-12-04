@@ -61,7 +61,9 @@ notes: >-
   shares and the dwell-fallback rates; is_synthetic_closure marks the synthesised rows on the
   cached frame and deliberately does NOT reach trips.csv (explicit column list there). The bool column
   to_own_workplace (trips.OWN_WORKPLACE_COLUMN, ADR-0219) marks a trip to the own workplace (MiD W_ZWECK 1, False
-  on a synthesised return) on the cached frame for the work-time classes; a lost value raises.
+  on a synthesised return) on the cached frame for the work-time classes; a lost value raises. The bool
+  column followed_by_dropped_leg (trips.FOLLOWED_BY_DROPPED_LEG_COLUMN, ADR-0219 decision 2) marks a trip
+  whose immediate raw MiD successor the trip build dropped (False on a synthesised return); a lost value raises.
 
 
   PURPOSE CORRECTNESS (issues #373 / #372, ADR-0111 / ADR-0112, feature records

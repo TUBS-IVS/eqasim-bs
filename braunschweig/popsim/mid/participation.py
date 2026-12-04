@@ -808,7 +808,8 @@ def derive_work_time_class_seed(persons, wege, *, exclude_rbw_legs, drop_leading
     (:func:`braunschweig.popsim.trips.legs_kept_by_the_trip_build` with the trip build's
     ``exclude_rbw_legs`` and ``drop_leading_arrive_home_leg``, keyword-only with no default for the
     reason :func:`compute_has_direct_purpose_leg` gives). ``followed_by_dropped_leg`` is set on
-    the RAW legs before that filter (:func:`work_time_classes.mark_dropped_followers`), so a stay
+    the RAW legs before that filter (:func:`braunschweig.popsim.trips.mark_dropped_followers`, the
+    same marker the trip build writes onto the trip table), so a stay
     whose closing leg (the immediate raw successor) the trip build dropped is censored, neither
     read as an open evening day nor closed by a later kept leg. A real
     donor without a classified stay at the own workplace (no trip there, or only censored or
@@ -844,7 +845,7 @@ def derive_work_time_class_seed(persons, wege, *, exclude_rbw_legs, drop_leading
         raw_legs, exclude_rbw_legs=exclude_rbw_legs,
         drop_leading_arrive_home_leg=drop_leading_arrive_home_leg,
         household_col=household_id, person_col=person_id)
-    marked = work_time_classes.mark_dropped_followers(
+    marked = trips.mark_dropped_followers(
         raw_legs, kept_legs, household_col=household_id, person_col=person_id)
     stays = work_time_classes.stays_from_mid_legs(
         marked, household_col=household_id, person_col=person_id)

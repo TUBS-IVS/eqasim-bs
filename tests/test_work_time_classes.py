@@ -4,6 +4,7 @@ import pandas as pd
 import pytest
 
 from braunschweig.calibration import work_time_classes as W
+from braunschweig.popsim.trips import mark_dropped_followers
 
 NAN = float("nan")
 
@@ -222,7 +223,7 @@ def test_the_dropped_leg_flag_accepts_zero_one_and_bool():
 def test_a_stay_whose_later_leg_the_trip_build_dropped_is_censored():
     raw = _legs([(1, 1, 1, 1, 5, 0, 6, 0, 0), (1, 1, 2, 3, 14, 0, 14, 30, 0)])
     kept = raw.iloc[:1].drop(columns="followed_by_dropped_leg")
-    marked = W.mark_dropped_followers(raw.drop(columns="followed_by_dropped_leg"), kept)
+    marked = mark_dropped_followers(raw.drop(columns="followed_by_dropped_leg"), kept)
     assert marked["followed_by_dropped_leg"].tolist() == [True]
     stays = W.stays_from_mid_legs(marked)
     assert stays.empty and stays.attrs["n_censored"] == 1
@@ -232,7 +233,7 @@ def test_a_dropped_leg_after_a_closed_stay_censors_nothing():
     raw = _legs([(1, 1, 1, 1, 5, 0, 6, 0, 0), (1, 1, 2, 3, 14, 0, 14, 30, 0),
                  (1, 1, 3, 2, 18, 0, 18, 30, 0)]).drop(columns="followed_by_dropped_leg")
     kept = raw.iloc[:2]
-    marked = W.mark_dropped_followers(raw, kept)
+    marked = mark_dropped_followers(raw, kept)
     # Only the leg whose IMMEDIATE raw successor was dropped is marked.
     assert marked["followed_by_dropped_leg"].tolist() == [False, True]
     stays = W.stays_from_mid_legs(marked)
@@ -242,7 +243,7 @@ def test_a_dropped_leg_after_a_closed_stay_censors_nothing():
 
 def test_mark_dropped_followers_leaves_complete_diaries_unmarked():
     raw = _legs([(1, 1, 1, 1, 5, 0, 6, 0, 0)]).drop(columns="followed_by_dropped_leg")
-    marked = W.mark_dropped_followers(raw, raw)
+    marked = mark_dropped_followers(raw, raw)
     assert marked["followed_by_dropped_leg"].tolist() == [False]
 
 
@@ -253,10 +254,44 @@ def test_mid_legs_without_the_next_day_column_raise():
 
 
 # ----------------------------------------------------------------------------- trip table
-def _trips(rows):
+def _trips(rows, followed_by_dropped_leg=None):
     columns = ["person_id", "trip_index", "departure_time", "arrival_time", "to_own_workplace",
                "is_synthetic_closure"]
-    return pd.DataFrame(rows, columns=columns)
+    frame = pd.DataFrame(rows, columns=columns)
+    frame["followed_by_dropped_leg"] = ([False] * len(frame) if followed_by_dropped_leg is None
+                                        else followed_by_dropped_leg)
+    return frame
+
+
+@pytest.mark.parametrize("hours, followed, expected_class, expected_censored", [
+    # 21:00 arrival whose untimed rbW successor the trip build dropped; the plan repair closes the day.
+    ([(20.5, 21.0, True, False), (22.0, 22.5, False, True)], [True, False], None, 1),
+    # 14:00 arrival, its successor dropped, the next kept trip at 22:00: censored, not a late duty.
+    ([(13.5, 14.0, True, False), (22.0, 22.5, False, False)], [True, False], None, 1),
+    # Positive controls: the same days with the immediate successor kept.
+    ([(20.5, 21.0, True, False), (22.0, 22.5, False, True)], [False, False], "evening", 0),
+    ([(13.5, 14.0, True, False), (22.0, 22.5, False, False)], [False, True], "late", 0),
+])
+def test_a_trip_table_stay_whose_closing_leg_was_dropped_is_censored(hours, followed, expected_class,
+                                                                     expected_censored):
+    trips = _trips([(1, i, dep * 3600, arr * 3600, own, closure)
+                    for i, (dep, arr, own, closure) in enumerate(hours)], followed)
+    stays = W.stays_from_trip_table(trips)
+    classes = W.classify_persons(stays, ["person_id"])
+    assert classes["work_time_class"].tolist() == ([] if expected_class is None else [expected_class])
+    assert (stays.attrs["n_censored"], stays.attrs["n_stays_considered"]) == (expected_censored, 1)
+
+
+def test_the_trip_table_and_the_mid_legs_censor_by_one_rule():
+    # The same reported day as MiD legs (seed) and as a trip table (reporting day), the 15:00 leg dropped.
+    raw = _legs([(1, 1, 1, 1, 13, 30, 14, 0, 0), (1, 1, 2, 2, 15, 0, 15, 30, 0),
+                 (1, 1, 3, 8, 22, 0, 22, 30, 0)]).drop(columns="followed_by_dropped_leg")
+    legs = mark_dropped_followers(raw, raw.iloc[[0, 2]])
+    trips = _trips([(1, 0, 13.5 * 3600, 14 * 3600, True, False), (1, 1, 22 * 3600, 22.5 * 3600, False, False)],
+                   legs["followed_by_dropped_leg"].tolist())
+    from_legs, from_trips = W.stays_from_mid_legs(legs), W.stays_from_trip_table(trips)
+    assert from_legs.empty and from_trips.empty
+    assert from_legs.attrs["n_censored"] == from_trips.attrs["n_censored"] == 1
 
 
 def test_a_synthetic_return_leaves_the_stay_open():
@@ -292,6 +327,16 @@ def test_a_missing_closure_flag_raises():
     trips = _trips([(1, 0, 100, 200, True, False)]).astype({"is_synthetic_closure": object})
     trips.loc[0, "is_synthetic_closure"] = None
     with pytest.raises(ValueError, match="is_synthetic_closure"):
+        W.stays_from_trip_table(trips)
+
+
+def test_a_lost_dropped_successor_flag_raises():
+    trips = _trips([(1, 0, 100, 200, True, False)])
+    with pytest.raises(KeyError, match="followed_by_dropped_leg"):
+        W.stays_from_trip_table(trips.drop(columns="followed_by_dropped_leg"))
+    trips = trips.astype({"followed_by_dropped_leg": object})
+    trips.loc[0, "followed_by_dropped_leg"] = None
+    with pytest.raises(ValueError, match="followed_by_dropped_leg"):
         W.stays_from_trip_table(trips)
 
 

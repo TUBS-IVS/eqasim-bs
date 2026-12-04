@@ -34,6 +34,7 @@ def _day(person="p", first_own_departure=36000):
                                         "is_synthetic_closure", "mode"])
     frame["is_first_trip"] = frame.trip_index.eq(0)
     frame["is_last_trip"] = frame.trip_index.eq(3)
+    frame["followed_by_dropped_leg"] = False
     return frame
 
 
@@ -92,6 +93,18 @@ def test_a_day_kept_open_by_the_overnight_rule_is_counted_and_untouched():
     assert list(N.night_day_persons(day)) == []
 
 
+def test_a_censored_evening_arrival_is_no_night_day():
+    # The 21:40 arrival's immediate MiD successor was dropped by the trip build (an untimed rbW summary leg), so
+    # the stay is censored as in the seed: no evening class, no move, the synthetic return stays at the end.
+    day = _day()
+    day.loc[day.trip_index == 2, "followed_by_dropped_leg"] = True
+    assert list(N.night_day_persons(day)) == []
+    out, outcome = _move(day)
+    assert out.drop(columns="is_morning_return").equals(day) and not out.is_morning_return.any()
+    assert outcome.empty
+    assert list(N.night_day_persons(_day())) == ["p"]    # positive control: the same day with the leg kept
+
+
 def test_an_ordinary_day_is_untouched():
     rows = [("o", 0, 28800, 30600, "home", "work", True, False, "car"),       # work stay 08:30-16:30
             ("o", 1, 59400, 61200, "work", "home", False, False, "car")]
@@ -100,6 +113,7 @@ def test_an_ordinary_day_is_untouched():
                                       "is_synthetic_closure", "mode"])
     day["is_first_trip"] = day.trip_index.eq(0)
     day["is_last_trip"] = day.trip_index.eq(1)
+    day["followed_by_dropped_leg"] = False
     out, outcome = _move(day, with_place=("o",))
     assert out.drop(columns="is_morning_return").equals(day) and not out.is_morning_return.any()
     assert outcome.empty and list(outcome.columns) == ["person_id", "outcome"]

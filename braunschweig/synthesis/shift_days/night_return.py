@@ -10,7 +10,9 @@ commute distances, the work assignment and the exchange never see a day that sta
 Who (:func:`night_day_persons`): the persons whose class on the trip table is ``evening``
 (``braunschweig.calibration.work_time_classes``: the last stay at the own workplace begins with an arrival in
 ``EVENING_ARRIVAL`` and is followed only by the synthetic return) AND whose last trip is a synthetic closure. A
-person of the class without a closure (a day ADR-0214 keeps open overnight) has nothing to move.
+person of the class without a closure (a day ADR-0214 keeps open overnight) has nothing to move. A stay whose
+closing MiD leg the trip build dropped (``followed_by_dropped_leg``) is censored by the classifier, so such a day is
+no evening day and its synthetic return stays at the end of the day.
 
 What (:func:`place_closures_in_the_morning`), for each such person whose workplace has a place:
 
@@ -93,7 +95,7 @@ SEED_OFFSET = 77003
 _REFERENCE_COLUMNS = ("bin_start_min", "bin_end_min", "share")
 _REQUIRED_COLUMNS = ("person_id", "trip_index", "departure_time", "arrival_time", "preceding_purpose",
                      "following_purpose", "is_first_trip", "is_last_trip", "to_own_workplace",
-                     "is_synthetic_closure")
+                     "is_synthetic_closure", "followed_by_dropped_leg")
 _SHARE_SUM_TOLERANCE = 1e-6
 _HOME = "home"
 _WORK = "work"

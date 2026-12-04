@@ -1,9 +1,9 @@
 stage: braunschweig.synthesis.shift_days.resident_class_shares_stage
 title: Residents' shares of early and late days per town and place type
 layer: behavior
-description: 'Counts, for the residents with a stay at the own workplace on the reporting day
+description: 'Counts, for the residents with a trip to the own workplace on the reporting day
   (braunschweig.synthesis.commute_day.trips_day_stage, classes by work_time_classes.stays_from_trip_table and
-  classify_persons) whose assigned workplace after the exchange (synthesis.population.spatial.primary.locations) has
+  classify_persons; a resident whose stays there are all censored is other, as in the seed, and counted) whose assigned workplace after the exchange (synthesis.population.spatial.primary.locations) has
   a place (braunschweig.synthesis.shift_days.workplace_places_stage), the share with an early and with a late day per
   town and place type, pulled towards the share of the place type in the region, and one region row per place type
   (braunschweig.synthesis.shift_days.incommuter_classes.resident_class_shares; the formula is owned by its docstring
