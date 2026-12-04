@@ -303,7 +303,8 @@ def test_every_admitted_donor_emits_times_of_its_own_pool():
     assert reasons.loc[7] == reasons.loc[11] == "shift_stay_not_from_home_to_home"
     assert reasons.loc[12] == reasons.loc[13] == "unclosed_stay"
     assert pools.attrs["not_representable"] == {"contracted_stays": 1, "shift_stay_not_from_home_to_home": 2,
-                                                 "no_own_workplace_stay": 1, "unclosed_stay": 2}
+                                                 "no_own_workplace_stay": 1, "unclosed_stay": 2,
+                                                 "unordered_commute_times": 0, "trip_order_disagrees": 0}
 
 
 def test_two_short_stays_are_not_representable():
@@ -348,11 +349,34 @@ def test_a_night_duty_that_ends_the_diary_is_in_no_pool():
     assert np.isnan(row["plan_arrive_work_s"])
 
 
-def test_an_admitted_donor_with_a_departure_before_its_arrival_raises(monkeypatch):
-    donors, trips = _twelve_donors()
-    monkeypatch.setattr(ic, "extract_commute_times", lambda t: (7 * H, 9 * H, 8 * H, 10 * H))
+@pytest.mark.parametrize("legs,reason", [
+    # A business visit (purpose work, not the own workplace) before the own workplace: the last way work -> home
+    # (09:00) lies before the first way home -> work (arrival 11:00).
+    ([("home", "shop", 7, 7.5, False), ("shop", "work", 8, 8.5, False), ("work", "home", 9, 9.5, False),
+      ("home", "work", 10, 11, True), ("work", "shop", 15, 15.2, False), ("shop", "home", 16, 16.3, False)],
+     "unordered_commute_times"),
+    # A diary that starts at work: its first trip is the way work -> home at 07:00.
+    ([("work", "home", 7, 7.5, False), ("home", "work", 10, 11, True), ("work", "shop", 15, 15.2, False),
+      ("shop", "home", 16, 16.3, False)], "unordered_commute_times"),
+    # Diary order and departure order differ: the shopping trip of the third diary entry departs before the way home.
+    ([("home", "work", 7, 8, True), ("work", "home", 17, 18, False), ("home", "shop", 12, 12.5, False),
+      ("shop", "home", 13, 13.3, False)], "trip_order_disagrees"),
+])
+def test_a_donor_whose_commute_times_are_no_day_is_in_no_pool(legs, reason):
+    trips = pd.DataFrame([_trip(21, i, before, after, dep, arr, own=own)
+                          for i, (before, after, dep, arr, own) in enumerate(legs)])
+    donors = with_donor_household(pd.DataFrame({"person_id": [21], "employed": True}))
+    row = ic.donor_pools(donors, trips, "person_id").iloc[0]
+    assert (row["pool"], row["reason"]) == (ic.NOT_REPRESENTABLE, reason)
+
+
+def test_an_admitted_donor_with_a_departure_before_its_arrival_raises():
+    # The final invariant behind the pool rules; the rules leave no such donor, so it is reached directly.
+    pools = pd.DataFrame({"person_id": [1, 2], "pool": ["other", ic.NOT_REPRESENTABLE],
+                          "plan_arrive_work_s": [11 * H, 11 * H], "plan_depart_work_s": [9 * H, 9 * H]})
     with pytest.raises(RuntimeError, match="not after their work arrival"):
-        ic.donor_pools(donors, trips, "person_id")
+        ic._check_admitted_times(pools, "person_id")
+    ic._check_admitted_times(pools.assign(pool=ic.NOT_REPRESENTABLE), "person_id")
 
 
 def test_the_fallback_rates_warn_above_the_share_and_raise_without_any_prior(caplog):
@@ -617,7 +641,8 @@ def test_the_incommuter_stage_runs_with_the_switch_on_and_off(monkeypatch, tmp_p
         assert rows["early"]["expected"] == pytest.approx(3.0) and rows["early"]["allocated"] == 3
         assert all(r["allocated"] == r["emitted"] for r in rows.values())
         assert shift["donors_not_representable"] == {"contracted_stays": 1, "shift_stay_not_from_home_to_home": 2,
-                                                     "no_own_workplace_stay": 1, "unclosed_stay": 1}
+                                                     "no_own_workplace_stay": 1, "unclosed_stay": 1,
+                                                     "unordered_commute_times": 0, "trip_order_disagrees": 0}
         assert shift["fallback_rates"]["donors_not_representable"] == pytest.approx(5 / 12)
         assert shift["fallback_rates"]["n_region_fallback"] == 0.0
         assert set(shift["donor_draw_by_class"]) == {"early", "late", "other"}

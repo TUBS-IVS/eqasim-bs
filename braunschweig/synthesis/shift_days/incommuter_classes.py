@@ -68,7 +68,10 @@ REASON_CONTRACTED = "contracted_stays"
 REASON_NOT_HOME_TO_HOME = "shift_stay_not_from_home_to_home"
 REASON_NO_STAY = "no_own_workplace_stay"
 REASON_UNCLOSED = "unclosed_stay"
-REASONS = (REASON_CONTRACTED, REASON_NOT_HOME_TO_HOME, REASON_NO_STAY, REASON_UNCLOSED)
+REASON_UNORDERED = "unordered_commute_times"
+REASON_ORDER_DISAGREES = "trip_order_disagrees"
+REASONS = (REASON_CONTRACTED, REASON_NOT_HOME_TO_HOME, REASON_NO_STAY, REASON_UNCLOSED, REASON_UNORDERED,
+           REASON_ORDER_DISAGREES)
 
 #: Share (0..1) above which a fallback of the classes is logged as a warning: agents on a region row, agents without a
 #: prior, agents without a place (each over the agents), donors not representable (over the donors). ASSUMPTION: 0.25,
@@ -388,6 +391,37 @@ def _minutes(seconds: float) -> float:
     return float(seconds) / 60.0
 
 
+def _orders_agree(trips: pd.DataFrame) -> bool:
+    """Whether the diary order (``trip_id``) of one donor's trips is the order by ``departure_time``.
+
+    :func:`donor_work_stays` reads the stays in diary order, ``extract_commute_times`` sorts by departure; they pick the
+    same trips only if the departures rise strictly along the diary. A missing departure is sorted last by the latter,
+    so it agrees only on the last trip; a tie leaves the departure order undefined and disagrees.
+    """
+    if "trip_id" not in trips.columns:
+        return True
+    departures = pd.to_numeric(trips.sort_values("trip_id", kind="stable")["departure_time"],
+                               errors="coerce").to_numpy(dtype=float)
+    missing = np.isnan(departures)
+    if missing.sum() > 1 or (missing.sum() == 1 and not missing[-1]):
+        return False
+    return bool(np.all(np.diff(departures[~missing]) > 0))
+
+
+def _check_admitted_times(pools: pd.DataFrame, person_col: str) -> None:
+    """The final invariant of :func:`donor_pools`: no admitted donor emits a work departure that is not after its
+    work arrival (both finite). The pool rules leave no such donor; a hit means the rules are broken, so it raises."""
+    admitted = pools["pool"].to_numpy() != NOT_REPRESENTABLE
+    arrive = pools["plan_arrive_work_s"].to_numpy(dtype=float)
+    depart = pools["plan_depart_work_s"].to_numpy(dtype=float)
+    with np.errstate(invalid="ignore"):
+        reversed_days = admitted & np.isfinite(arrive) & np.isfinite(depart) & (depart <= arrive)
+    if reversed_days.any():
+        raise RuntimeError(
+            f"[incommuter_classes] {int(reversed_days.sum())} admitted donors emit a work departure not after their "
+            f"work arrival (e.g. {list(pools.loc[reversed_days, person_col][:5])}); the pool rules must leave them out")
+
+
 def donor_pools(donors: pd.DataFrame, hts_trips: pd.DataFrame, person_col: str) -> pd.DataFrame:
     """The pool of every donor and the four times it gives the agent's plan.
 
@@ -399,9 +433,14 @@ def donor_pools(donors: pd.DataFrame, hts_trips: pd.DataFrame, person_col: str) 
     * :data:`NOT_REPRESENTABLE`: ``contracted_stays`` (no stay is a shift but the four times look like one, e.g. two
       short stays), ``shift_stay_not_from_home_to_home``, ``no_own_workplace_stay`` (e.g. a business-only day),
       ``unclosed_stay`` (no shift stay from home to home and a stay at the own workplace that is never closed:
-      typically a night duty that ends the diary, or a stay closed only by a synthetic return).
+      typically a night duty that ends the diary, or a stay closed only by a synthetic return),
+      ``trip_order_disagrees`` (for the ordinary branch: the diary order and the departure order of the trips differ,
+      so the stays and the commute times would come from different trips) and ``unordered_commute_times`` (the
+      commute times' work departure is not after their work arrival, e.g. a business visit before the own workplace
+      or a diary that starts at work).
 
-    An admitted donor whose emitted work departure is not after its work arrival raises (both finite).
+    Final invariant: an admitted donor whose emitted work departure is not after its work arrival raises (both
+    finite); the rules above leave no such donor.
 
     The commute length a donor is matched on stays its person-level value (``mid_donor``: the first way from home to
     work), also when the shift is a later stay: a proxy at the level of the person (ADR-0219, decision 14).
@@ -438,9 +477,18 @@ def donor_pools(donors: pd.DataFrame, hts_trips: pd.DataFrame, person_col: str) 
             # closed only by a synthetic return): the commute times would return the outbound trip twice or a
             # departure nobody reported, and commuters from outside get no night shift (design section 7.9).
             result[pid] = (NOT_REPRESENTABLE, REASON_UNCLOSED, nan4)
+        elif not _orders_agree(trips_by[pid]):
+            # The stays (diary order) and the commute times (departure order) would come from different trips.
+            result[pid] = (NOT_REPRESENTABLE, REASON_ORDER_DISAGREES, nan4)
         else:
             times = extract_commute_times(trips_by[pid])
-            if _wtc.classify_stay(_minutes(times[1]), _minutes(times[2])) == "other":
+            with np.errstate(invalid="ignore"):
+                unordered = np.isfinite(times[1]) and np.isfinite(times[2]) and times[2] <= times[1]
+            if unordered:
+                # The last way work -> home lies before the first way home -> work (a business visit before the own
+                # workplace, a diary that starts at work): the times are no day at all.
+                result[pid] = (NOT_REPRESENTABLE, REASON_UNORDERED, nan4)
+            elif _wtc.classify_stay(_minutes(times[1]), _minutes(times[2])) == "other":
                 result[pid] = ("other", "", tuple(float(v) for v in times))
             else:
                 result[pid] = (NOT_REPRESENTABLE, REASON_CONTRACTED, nan4)
@@ -450,15 +498,7 @@ def donor_pools(donors: pd.DataFrame, hts_trips: pd.DataFrame, person_col: str) 
     out["reason"] = [r[1] for r in rows]
     for k, column in enumerate(PLAN_TIME_COLUMNS):
         out[column] = np.array([r[2][k] for r in rows], dtype=float)
-    admitted = out["pool"].to_numpy() != NOT_REPRESENTABLE
-    arrive = out["plan_arrive_work_s"].to_numpy()
-    depart = out["plan_depart_work_s"].to_numpy()
-    with np.errstate(invalid="ignore"):
-        reversed_days = admitted & np.isfinite(arrive) & np.isfinite(depart) & (depart <= arrive)
-    if reversed_days.any():
-        raise RuntimeError(
-            f"[incommuter_classes] {int(reversed_days.sum())} admitted donors emit a work departure not after their "
-            f"work arrival (e.g. {list(out.loc[reversed_days, person_col][:5])}); the pool rules must leave them out")
+    _check_admitted_times(out, person_col)
     unique = out.drop_duplicates(person_col)
     out.attrs["pools"] = {cls: int((unique["pool"] == cls).sum()) for cls in INCOMMUTER_CLASSES}
     out.attrs["not_representable"] = {reason: int((unique["reason"] == reason).sum()) for reason in REASONS}
