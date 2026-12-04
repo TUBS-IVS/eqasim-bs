@@ -368,6 +368,27 @@ def fairness_by_cell_size(cells: pd.DataFrame) -> list:
 # -- 3. donor pools ---------------------------------------------------------------------------------------------
 
 
+def _require_no_dropped_successor_nor_imputed_time(trips: pd.DataFrame) -> None:
+    """Raise unless both markers of the stay rule of the reporting day are complete and False on every donor trip.
+
+    :func:`donor_work_stays` keeps its own stay rule instead of ``work_time_classes.prepare_trip_table`` /
+    ``stay_outcomes``: it needs the times of the trips into and out of a stay and where they lead, it keeps a stay
+    whose closing leg has no departure time apart (``left_by_untimed_leg``, its own reason) and it reads an arrival
+    or a departure alone, where ``stay_outcomes`` needs both clock times of a leg; routing it through that rule would
+    move donors between the pools. The two rules agree on these markers only while no donor trip carries one: the
+    donors' trip build (``braunschweig.data.hts.mid_donor``, ``trips.build_trip_table`` without the drop rules and
+    without the time imputation) leaves both False. A True value means the donor trips come from another build,
+    whose dropped legs or imputed times this rule would read as observed, so it raises.
+    """
+    for column in (_wtc.FOLLOWED_BY_DROPPED_LEG, _wtc.TIME_IMPUTED):
+        flags = _wtc._require_complete_bool(trips, column, caller="donor_work_stays")
+        if flags.any():
+            raise ValueError(
+                f"[incommuter_classes] donor_work_stays: {int(flags.sum())} of {len(flags)} donor trips carry "
+                f"'{column}' = True; the donor stays read neither marker, so they need donor trips from the trip "
+                "build without drop rules and time imputation (braunschweig.data.hts.mid_donor)")
+
+
 def donor_work_stays(hts_trips: pd.DataFrame, person_col: str) -> pd.DataFrame:
     """One row per stay of a donor at the own workplace.
 
@@ -386,10 +407,14 @@ def donor_work_stays(hts_trips: pd.DataFrame, person_col: str) -> pd.DataFrame:
     NaN where a stay is not
     closed or is left by a leg without departure time; ``left_by_untimed_leg`` marks the second case, e.g. the MiD
     summary leg of regular business trips that follows the arrival at work).
+
+    The trips must carry ``followed_by_dropped_leg`` and ``time_imputed`` complete and False everywhere; else it
+    raises (:func:`_require_no_dropped_successor_nor_imputed_time` says why this rule does not read them).
     """
     _require(hts_trips, (person_col, "preceding_purpose", "following_purpose", "departure_time", "arrival_time",
                          START_SITUATION_COLUMN), "donor_work_stays")
     t = hts_trips.copy()
+    _require_no_dropped_successor_nor_imputed_time(t)
     t["_own"] = _wtc._require_complete_bool(t, "to_own_workplace", caller="donor_work_stays")
     t["_closure"] = (_wtc._require_complete_bool(t, "is_synthetic_closure", caller="donor_work_stays")
                      if "is_synthetic_closure" in t.columns else False)

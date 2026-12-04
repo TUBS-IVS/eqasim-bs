@@ -254,7 +254,8 @@ def _trip(person, trip_id, before, after, dep_h, arr_h, own=None, so1=1):
     # donor's first leg is read.
     return dict(person_id=person, trip_id=trip_id, preceding_purpose=before, following_purpose=after,
                 departure_time=dep_h * H, arrival_time=arr_h * H,
-                to_own_workplace=(after == "work") if own is None else own, W_SO1=so1)
+                to_own_workplace=(after == "work") if own is None else own, W_SO1=so1,
+                followed_by_dropped_leg=False, time_imputed=False)
 
 
 def _day(person, *legs, start=0):
@@ -438,6 +439,21 @@ def test_a_later_stay_keeps_its_preceding_destination_when_the_day_started_elsew
     donors = with_donor_household(pd.DataFrame({"person_id": [24], "employed": True}))
     row = ic.donor_pools(donors, trips, "person_id").iloc[0]
     assert (row["pool"], row["reason"]) == ("early", "")
+
+
+@pytest.mark.parametrize("marker", ["followed_by_dropped_leg", "time_imputed"])
+@pytest.mark.parametrize("damage", ["set_on_a_work_leg", "missing_column"])
+def test_donor_trips_with_a_dropped_successor_or_an_imputed_time_raise(marker, damage):
+    # The donor stays are built by their own rule, which reads neither marker; the donors' trip build
+    # (mid_donor) drops no leg and imputes no time, so a marker set there would be silently ignored.
+    trips = pd.DataFrame(_day(27, ("home", "work", 5.5, 6), ("work", "home", 14, 14.5)))
+    if damage == "missing_column":
+        trips = trips.drop(columns=marker)
+    else:
+        trips.loc[trips["to_own_workplace"], marker] = True
+    donors = with_donor_household(pd.DataFrame({"person_id": [27], "employed": True}))
+    with pytest.raises((KeyError, ValueError), match=marker):
+        ic.donor_pools(donors, trips, "person_id")
 
 
 def test_donor_trips_without_the_start_situation_raise():
