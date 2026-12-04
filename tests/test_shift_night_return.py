@@ -303,6 +303,36 @@ def test_the_stage_raises_when_too_many_night_days_have_no_fitting_departure(tmp
     assert int(out[N.MORNING_RETURN_COLUMN].sum()) == 1
 
 
+_INVALID_LIMITS = [(N.KEY_MAX_UNPLACED_SHARE, float("nan")), (N.KEY_MAX_UNPLACED_SHARE, 30),
+                   (N.KEY_MAX_WITHOUT_PLACE_SHARE, float("nan")), (N.KEY_MAX_WITHOUT_PLACE_SHARE, -0.1),
+                   (N.KEY_MIN_HOME_STAY_S, float("nan")), (N.KEY_MIN_HOME_STAY_S, -1.0),
+                   (N.KEY_MIN_HOME_STAY_S, float("inf"))]
+
+
+@pytest.mark.parametrize("key, value", _INVALID_LIMITS)
+def test_an_invalid_morning_return_limit_raises_before_processing(tmp_path, key, value):
+    # NaN compares false with every share and 30 (a percentage) exceeds every share: both would switch the failure
+    # check off silently. The DAG build refuses them (configure), and so does execute before any day is processed.
+    with pytest.raises(ValueError, match=key):
+        TRIPS.configure(_Overrides(_ConfigureRecorder(), {key: value}))
+    stages = _place_stages(pd.concat([_contract_day(8, first_own_departure=1), _contract_day(9)], ignore_index=True))
+    with pytest.raises(ValueError, match=key):
+        TRIPS.execute(_stage_context(tmp_path, stages, **_OFF, **{key: value}))
+    assert not (tmp_path / N.OUTCOME_FILE_NAME).exists()  # nothing was processed
+    # with the morning return off the keys are not read, so they are not checked either
+    TRIPS.configure(_Overrides(_ConfigureRecorder(), {key: value, N.KEY_ENABLED: False}))
+
+
+def test_a_valid_limit_is_exceeded_when_every_night_day_is_unplaced(tmp_path):
+    # Both night days have a place and leave at second 1: no return of the table fits, the unplaced share is 1.0.
+    trips = pd.concat([_contract_day(8, first_own_departure=1), _contract_day(9, first_own_departure=1)],
+                      ignore_index=True)
+    stages = _place_stages(trips)
+    stages[PLACES_STAGE]["has_place"] = True
+    with pytest.raises(ValueError, match="2 of 2 night days .* no fitting departure"):
+        TRIPS.execute(_stage_context(tmp_path, stages, **_OFF, **{N.KEY_MAX_UNPLACED_SHARE: 0.5}))
+
+
 def test_a_high_share_without_a_place_warns_and_above_the_limit_raises(tmp_path, caplog):
     # persons 8 (place) and 9 (external workplace): half of the night days have no place
     with caplog.at_level(logging.WARNING):

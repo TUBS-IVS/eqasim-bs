@@ -38,6 +38,7 @@ way -- see :func:`execute`.
 from __future__ import annotations
 
 import logging
+import math
 import os
 
 import pandas as pd
@@ -280,14 +281,48 @@ def configure(context):
     # workplaces are requested whenever the morning return is on, whatever the two flags above
     # say. Only the places are read, never the place weights, so the morning return runs on a
     # buildings release without an approved weights table.
-    if context.config(_night_return.KEY_ENABLED, _night_return.DEFAULT_ENABLED):
+    morning_on = context.config(_night_return.KEY_ENABLED, _night_return.DEFAULT_ENABLED)
+    if morning_on:
         context.stage(MORNING_RETURN_PLACES_STAGE)
         context.stage(MORNING_RETURN_WORKPLACES_STAGE)
-    context.config(_night_return.KEY_MIN_HOME_STAY_S, _night_return.DEFAULT_MIN_HOME_STAY_S)
-    context.config(_night_return.KEY_MAX_UNPLACED_SHARE, _night_return.DEFAULT_MAX_UNPLACED_SHARE)
-    context.config(_night_return.KEY_MAX_WITHOUT_PLACE_SHARE,
-                   _night_return.DEFAULT_MAX_WITHOUT_PLACE_SHARE)
+    limits = {
+        _night_return.KEY_MIN_HOME_STAY_S: context.config(
+            _night_return.KEY_MIN_HOME_STAY_S, _night_return.DEFAULT_MIN_HOME_STAY_S),
+        _night_return.KEY_MAX_UNPLACED_SHARE: context.config(
+            _night_return.KEY_MAX_UNPLACED_SHARE, _night_return.DEFAULT_MAX_UNPLACED_SHARE),
+        _night_return.KEY_MAX_WITHOUT_PLACE_SHARE: context.config(
+            _night_return.KEY_MAX_WITHOUT_PLACE_SHARE, _night_return.DEFAULT_MAX_WITHOUT_PLACE_SHARE),
+    }
+    if morning_on:
+        _morning_return_limits(limits.get)
     context.config(_night_return.KEY_REFERENCE_PATH, _night_return.DEFAULT_REFERENCE_PATH)
+
+
+def _morning_return_limits(read) -> dict:
+    """The three limits of the morning return, read with ``read(key)`` and checked before any day is
+    processed (called by :func:`configure` at DAG time and by :func:`_apply_morning_return` first).
+
+    Raises
+    ------
+    ValueError
+        A share limit that is not a finite number in [0, 1], or a minimum home stay that is not a
+        finite, non-negative number of seconds. A NaN limit compares false with every share and a
+        percentage such as 30 exceeds every share: either would switch the failure check off silently.
+    """
+    values = {}
+    for key, upper in ((_night_return.KEY_MAX_UNPLACED_SHARE, 1.0),
+                       (_night_return.KEY_MAX_WITHOUT_PLACE_SHARE, 1.0),
+                       (_night_return.KEY_MIN_HOME_STAY_S, math.inf)):
+        raw = read(key)
+        try:
+            value = float(raw)
+        except (TypeError, ValueError):
+            value = math.nan
+        if not (math.isfinite(value) and 0.0 <= value <= upper):
+            bound = "a finite share in [0, 1]" if upper == 1.0 else "a finite, non-negative number of seconds"
+            raise ValueError(f"{_LOG_TAG} {key} must be {bound}, got {raw!r}")
+        values[key] = value
+    return values
 
 
 def matches_from_states(states):
@@ -474,13 +509,15 @@ def _apply_morning_return(context, day_trips):
     logs the counts, and raises when the share of eligible persons without a fitting departure
     exceeds ``braunschweig.shift_days.morning_return_max_unplaced_share`` or the share of night days
     without a place exceeds ``braunschweig.shift_days.morning_return_max_without_place_share``
-    (:func:`_check_without_place`). Returns
+    (:func:`_check_without_place`). The limits are checked first (:func:`_morning_return_limits`),
+    before any day is processed. Returns
     ``(trips, counts)``.
     """
+    limits = _morning_return_limits(context.config)
     reference = _night_return.load_reference(_morning_reference_path(context))
     trips, outcomes = _night_return.place_closures_in_the_morning(
         day_trips, _persons_with_place(context), reference,
-        min_home_stay_s=float(context.config(_night_return.KEY_MIN_HOME_STAY_S)),
+        min_home_stay_s=limits[_night_return.KEY_MIN_HOME_STAY_S],
         random_seed=int(context.config("random_seed")))
     outcomes.to_csv(os.path.join(context.path(), _night_return.OUTCOME_FILE_NAME), index=False)
     counts = _night_return.outcome_counts(outcomes)
@@ -490,8 +527,8 @@ def _apply_morning_return(context, day_trips):
                 "open by the overnight rule", _LOG_TAG, moved, eligible,
                 "%.1f %%" % (100.0 * moved / eligible) if eligible else "no eligible person",
                 counts[_night_return.WITHOUT_PLACE], counts[_night_return.OPEN_BY_OVERNIGHT_RULE])
-    _check_without_place(counts, float(context.config(_night_return.KEY_MAX_WITHOUT_PLACE_SHARE)))
-    limit = float(context.config(_night_return.KEY_MAX_UNPLACED_SHARE))
+    _check_without_place(counts, limits[_night_return.KEY_MAX_WITHOUT_PLACE_SHARE])
+    limit = limits[_night_return.KEY_MAX_UNPLACED_SHARE]
     if share is not None and share > limit:
         raise ValueError(
             "%s %d of %d night days (%.1f %%) have no fitting departure for a morning return, above "
