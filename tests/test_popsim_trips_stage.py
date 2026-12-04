@@ -473,7 +473,9 @@ class _RecordingConfigureContext:
         self.stages = []
         self._values = values or {}
 
-    def config(self, key, default=None):
+    def config(self, key, default=None, volatile=False):
+        # ``volatile`` mirrors synpp's ConfigurationContext.config signature (a volatile key is excluded from the
+        # cache token); the stand-in records the declared default either way.
         self.calls[key] = default
         return self._values.get(key, default)
 

@@ -426,6 +426,7 @@ class EntdSource:
         vectorized_validation: bool = True,
         keep_overnight_open_ends: bool = False,
         overnight_answers: pd.DataFrame | None = None,
+        time_imputation_whole_chain_fallback_warn_share: float | None = None,
     ) -> pd.DataFrame:
         """Build the synthesis.population.trips contract DataFrame from ENTD trips.
 
@@ -482,6 +483,10 @@ class EntdSource:
         which the ENTD frames carry, so a popsim_open run would otherwise believe overnight
         days stayed open while every day was closed. ``overnight_answers`` is accepted and
         ignored, like ``departure_time_reference``.
+
+        ``time_imputation_whole_chain_fallback_warn_share`` is accepted and ignored WITHOUT a
+        rejection: it only sets the warn level of the MiD coded-time imputation (stage A), which
+        needs ``wegmin_imp1`` and never runs on ENTD frames, so nothing can believe it took effect.
 
         The nine checks below compare against ``config_keys.ENTD_REJECTED_KEYS`` (a
         deferred import, like every other ``config_keys`` reference from this

@@ -131,7 +131,8 @@ _EXPECTED_SIGNATURES = {
         "departure_time_max_median_shift_hours: 'float' = 2.0, "
         "vectorized_validation: 'bool' = True, "
         "keep_overnight_open_ends: 'bool' = False, "
-        "overnight_answers: 'pd.DataFrame | None' = None) -> 'pd.DataFrame'"
+        "overnight_answers: 'pd.DataFrame | None' = None, "
+        "time_imputation_whole_chain_fallback_warn_share: 'float | None' = None) -> 'pd.DataFrame'"
     ),
 }
 

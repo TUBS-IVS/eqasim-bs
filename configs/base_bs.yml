@@ -396,9 +396,9 @@ config:
   # with work_by_employment "on".
   braunschweig.population.popsim.work_time_class_kreis_control: "on"
   # Warn bound (share of the real MiD donors) on the early/late/evening classes the seed censors because the
-  # trip build rewrites the donor's chain (meaning: config_keys; ADR-0219 decision 2). Warn only, volatile.
+  # trip build imputes a time of the donor's legs (meaning: config_keys; ADR-0219 decision 2). Warn only, volatile.
   # ASSUMPTION: a parameter, not a measured value.
-  braunschweig.population.popsim.work_time_class_chain_rewrite_censored_warn_share: 0.05
+  braunschweig.population.popsim.work_time_class_imputed_time_censored_warn_share: 0.05
   # education_by_age REPLACES education_participation: edu/noedu over three age bands
   # (0-5, 6-17, 18+). Measured before: 6-17 was 84.3 % against the SrV target 90.0 %,
   # 0-5 was 73.4 % against 65.6 % (same arm-3 run manifest).
@@ -500,6 +500,11 @@ config:
   # constant in braunschweig/popsim/closure_dwell.py, not a config key: it delimits
   # what a closing activity can plausibly last, it is not a study parameter.
   braunschweig.population.popsim.closure_dwell_min_obs: 30
+  # Warn bound (share in [0, 1] of the coded-time persons with a readable MiD time) on the whole-chain fallback of
+  # the trip build's time imputation (stage A keeps the readable times; above the bound its outcome summary is
+  # logged as a warning; meaning: config_keys; ADR-0219 decision 2). Warn only, volatile. ASSUMPTION: a parameter,
+  # not a measured value.
+  braunschweig.population.popsim.time_imputation_whole_chain_fallback_warn_share: 0.20
   # Count the closed day in the trip_class PopulationSim seed (anzwege1 + 1 for a plan
   # source whose last directly recorded non-rbW leg does not end at home, clipped at
   # 50): seed and realised plan must count the same day. ADR-0108.

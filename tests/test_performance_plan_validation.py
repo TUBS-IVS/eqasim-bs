@@ -394,7 +394,7 @@ def test_trips_stage_registers_default_on_and_run_forwards_off(monkeypatch):
         def stage(self, *_args, **_kwargs):
             pass
 
-        def config(self, key, default=None):
+        def config(self, key, default=None, volatile=False):  # synpp ConfigurationContext signature
             configured[key] = default
             return default
 
@@ -472,6 +472,7 @@ def test_mid_source_and_trips_execute_forward_off_switch(monkeypatch):
                 "departure_time_mapping_max_median_shift_hours": 2.0,
                 "braunschweig.population.popsim.keep_overnight_open_ends": False,
                 "braunschweig.population.popsim.overnight_open_end_max_no_answer_share": 0.20,
+                "braunschweig.population.popsim.time_imputation_whole_chain_fallback_warn_share": 0.20,
             }
             return values[key] if key in values else defaults[key]
 

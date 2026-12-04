@@ -659,6 +659,7 @@ def run(
     vectorized_validation: bool = True,
     keep_overnight_open_ends: bool = False,
     overnight_answers: pd.DataFrame | None = None,
+    time_imputation_whole_chain_fallback_warn_share: float | None = None,
 ) -> pd.DataFrame:
     """Build popsim_mid trips in the synthesis.population.trips 11-column contract.
 
@@ -773,6 +774,11 @@ def run(
     overnight_answers:
         ``overnight_open_end.load_overnight_answers`` output (``H_ID``, ``P_ID``,
         ``P_STREISE``); required when ``keep_overnight_open_ends`` is True, ignored otherwise.
+    time_imputation_whole_chain_fallback_warn_share:
+        warn bound in [0, 1] of the coded-time imputation (stage A) on its whole-chain fallback
+        (config key ``braunschweig.population.popsim.time_imputation_whole_chain_fallback_warn_share``;
+        forwarded to ``build_validated_trip_table``, where ``None`` means the module default); it only
+        gates a log level.
 
     Returns
     -------
@@ -853,6 +859,7 @@ def run(
         dwell_model=dwell_model,
         vectorized_validation=vectorized_validation,
         open_end_donors=open_end_donors,
+        time_imputation_whole_chain_fallback_warn_share=time_imputation_whole_chain_fallback_warn_share,
     )
 
     if "is_synthetic_closure" in table.columns:
@@ -977,6 +984,8 @@ def configure(context):
         KEY_OVERNIGHT_OPEN_END_MAX_NO_ANSWER_SHARE, KEY_PASSIVE_PAIR_ADULT_MIN_AGE_YEARS,
         KEY_PASSIVE_PAIR_MAX_GAP_MINUTES,
         KEY_W_ZWECK_10_AS_LEISURE, require_positive,
+        DEFAULT_TIME_IMPUTATION_WHOLE_CHAIN_FALLBACK_WARN_SHARE,
+        KEY_TIME_IMPUTATION_WHOLE_CHAIN_FALLBACK_WARN_SHARE,
     )
     # Read from synthesis.population.sampled (not the raw producer): sampled carries the
     # reassigned integer person_id and the preserved donor keys H_ID/P_ID, so the trip
@@ -1021,6 +1030,10 @@ def configure(context):
     context.config(KEY_DROP_LEADING_ARRIVE_HOME_LEG, DEFAULT_DROP_LEADING_ARRIVE_HOME_LEG)
     context.config(KEY_CLOSURE_DWELL_MODEL, DEFAULT_CLOSURE_DWELL_MODEL)
     context.config(KEY_CLOSURE_DWELL_MIN_OBS, DEFAULT_CLOSURE_DWELL_MIN_OBS)
+    # Warn bound of the coded-time imputation's whole-chain fallback (meaning: config_keys). Volatile: it
+    # only gates a log level, no result, so a changed value must not invalidate the cached trip table.
+    context.config(KEY_TIME_IMPUTATION_WHOLE_CHAIN_FALLBACK_WARN_SHARE,
+                   DEFAULT_TIME_IMPUTATION_WHOLE_CHAIN_FALLBACK_WARN_SHARE, volatile=True)
     # Overnight open day end (issue #694): declared with the SHARED key/default constants; the
     # popsim stage's trip_class seed and the commute-day donor stage read the same key and
     # must agree (see config_keys.KEY_KEEP_OVERNIGHT_OPEN_ENDS).
@@ -1173,8 +1186,14 @@ def execute(context):
         KEY_ESCORT_PASSIVE_FROM_ADULT, KEY_EXCLUDE_RBW_LEGS, KEY_KEEP_OVERNIGHT_OPEN_ENDS,
         KEY_OVERNIGHT_OPEN_END_MAX_NO_ANSWER_SHARE,
         KEY_PASSIVE_PAIR_ADULT_MIN_AGE_YEARS, KEY_PASSIVE_PAIR_MAX_GAP_MINUTES,
-        KEY_W_ZWECK_10_AS_LEISURE,
+        KEY_TIME_IMPUTATION_WHOLE_CHAIN_FALLBACK_WARN_SHARE, KEY_W_ZWECK_10_AS_LEISURE,
     )
+    time_imputation_whole_chain_fallback_warn_share = float(
+        context.config(KEY_TIME_IMPUTATION_WHOLE_CHAIN_FALLBACK_WARN_SHARE))
+    if not 0.0 <= time_imputation_whole_chain_fallback_warn_share <= 1.0:
+        raise ValueError(
+            f"[trips_stage] {KEY_TIME_IMPUTATION_WHOLE_CHAIN_FALLBACK_WARN_SHARE} must lie in [0, 1] (a share of "
+            f"the coded-time persons with a readable time), got {time_imputation_whole_chain_fallback_warn_share!r}")
     keep_overnight_open_ends = bool(context.config(KEY_KEEP_OVERNIGHT_OPEN_ENDS))
     # Read only when the feature is ON; OFF touches no extra file.
     overnight_answers = (
@@ -1217,4 +1236,5 @@ def execute(context):
         vectorized_validation=vectorized_validation,
         keep_overnight_open_ends=keep_overnight_open_ends,
         overnight_answers=overnight_answers,
+        time_imputation_whole_chain_fallback_warn_share=time_imputation_whole_chain_fallback_warn_share,
     )

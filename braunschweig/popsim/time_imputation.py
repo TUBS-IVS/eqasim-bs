@@ -20,29 +20,38 @@ the same per-leg mask (``braunschweig.popsim.trips.legs_with_imputed_times``):
 
 - partial leg: the missing time from the other and the own duration
   (``arr = dep + wegmin_imp1 * 60`` or ``dep = arr - wegmin_imp1 * 60``);
+- a readable leg that follows a run of missing legs and starts before the last
+  readable arrival lies on the next day (the trip build's midnight repair
+  compares a leg only with the leg right before it, which has no time here):
+  it and every later leg are read 24 h later, their clock times kept;
 - a run of missing legs between two readable anchors (the previous arrival and
   the next departure) is placed inside that gap: the own trip durations plus
   activity dwells drawn from the empirical pool (below), scaled proportionally
   above the floor ``MIN_ACTIVITY_SECONDS`` so the run fits the gap exactly;
 - a leading run is placed backwards from the first readable departure, a
-  trailing run forwards from the last readable arrival; their dwells are
-  redrawn up to ``max_attempts`` times while the run leaves the day
-  (``[0, max_plan_time_seconds]``), then scaled to end exactly at that bound;
+  trailing run forwards from the last readable arrival; every drawn dwell is
+  raised to the floor ``MIN_ACTIVITY_SECONDS``, the dwells are redrawn up to
+  ``max_attempts`` times while the run leaves the day
+  (``[0, max_plan_time_seconds]``), then scaled to end exactly at that edge
+  (clamped there, so float rounding cannot cross it);
 - a chain of missing legs only (the rbW 701 chains) is imputed whole:
   ``dep_0`` ~ the empirical first-departure pool of the VALID persons in the
   same table, grouped by the first trip's ``following_purpose``;
   ``arr_i = dep_i + wegmin_imp1_i * 60``; ``dep_{i+1} = arr_i +`` an empirical
   activity-duration draw grouped by ``following_purpose_i`` (the activity AT
-  that trip's destination).
+  that trip's destination; a drawn dwell is used as drawn, as before the
+  keep-readable rule, and the floor applies only to the dwell scaling below).
 
 Whole-chain fallback: when a needed ``wegmin_imp1`` is missing or coded, the
 readable (and partial-filled) times are not ordered or leave the day, or a run
 cannot hold its own durations plus the floors, the person's whole chain is
 imputed as a chain of missing legs (every time rewritten).  Each person is
 counted by outcome (no imputation needed, partial only, gap filled, fully
-coded, whole-chain fallback; plus skipped), and the fallback share among the
-persons with a readable time is warned about above
-``WHOLE_CHAIN_FALLBACK_WARN_SHARE``.
+coded, whole-chain fallback; plus skipped) in one log summary (the trip build
+writes no per-run report file), and the fallback share among the persons with
+a readable time is warned about above the configured bound (config key
+``braunschweig.population.popsim.time_imputation_whole_chain_fallback_warn_share``,
+default ``DEFAULT_WHOLE_CHAIN_FALLBACK_WARN_SHARE``).
 
 ASSUMPTION: first-departure anchors and between-trip activity durations are
 transferable from the valid same-purpose reporters in the same trip table to
@@ -61,7 +70,7 @@ count is logged.
 Whole chains that still overflow after the LAST redraw attempt are not skipped
 blindly: a deterministic proportional dwell-scaling pass shrinks the drawn
 activity durations (floored at ``MIN_ACTIVITY_SECONDS``) so the chain ends
-exactly at the bound.  Only truly impossible chains (the person's own fixed
+exactly at the bound (clamped there).  Only truly impossible chains (the person's own fixed
 trip durations alone exceed the bound, the dwell budget falls below the
 floor, or a needed ``wegmin_imp1`` is missing/coded) are skipped to stage B.
 
@@ -108,11 +117,12 @@ MIN_ACTIVITY_SECONDS = 300.0
 # midnight-shifted (repaired) chains and must not seed new first departures.
 SECONDS_PER_DAY = 86400.0
 
-# Warn bound on the share of the candidates WITH a readable time whose readable times cannot be kept (the
-# whole-chain fallback of plan_chain_imputation), in [0, 1].  ASSUMPTION: a parameter set here, not a measured
-# value.  A share above it means the readable times and wegmin_imp1 disagree systematically (a unit, code or
-# column mismatch), not a property of the diaries; the stage logs it as a warning and continues.
-WHOLE_CHAIN_FALLBACK_WARN_SHARE = 0.20
+# Default warn bound on the share of the candidates WITH a readable time whose readable times cannot be kept (the
+# whole-chain fallback of plan_chain_imputation), in [0, 1].  The trips stage passes the config key
+# braunschweig.population.popsim.time_imputation_whole_chain_fallback_warn_share (meaning and ASSUMPTION:
+# braunschweig.popsim.stage.config_keys, whose default literal tests/test_popsim_time_imputation.py pins equal to
+# this one); other callers of the trip build use this default.
+DEFAULT_WHOLE_CHAIN_FALLBACK_WARN_SHARE = 0.20
 
 # Outcomes of plan_chain_imputation, one per person.
 OUTCOME_NO_IMPUTATION = "no_imputation"
@@ -134,9 +144,9 @@ class ChainImputationPlan:
     """What stage A does with one person's chain; decided without a random draw (:func:`plan_chain_imputation`).
 
     ``imputed_legs`` is True on every leg that gets at least one imputed time (every leg on a whole chain).
-    ``departure_s`` / ``arrival_s`` hold the readable times plus the partial-leg fills and NaN on the legs of a
-    run (only meaningful for the keep-readable outcomes); ``runs`` lists ``(start, stop, kind)`` per run of
-    missing legs (``stop`` exclusive)."""
+    ``departure_s`` / ``arrival_s`` hold the readable times (moved by 24 h where read on the next day) plus the
+    partial-leg fills and NaN on the legs of a run (only meaningful for the keep-readable outcomes); ``runs`` lists
+    ``(start, stop, kind)`` per run of missing legs (``stop`` exclusive)."""
 
     outcome: str
     imputed_legs: np.ndarray
@@ -196,6 +206,24 @@ def plan_chain_imputation(departure_s, arrival_s, wegmin_minutes, *,
     partial_arr = arr_missing & ~dep_missing
     filled_dep[partial_dep] = arr[partial_dep] - duration_s[partial_dep]
     filled_arr[partial_arr] = dep[partial_arr] + duration_s[partial_arr]
+
+    # Next-day reading behind coded legs: the trip build's midnight repair (hts.fix_trip_times) moves a leg to the
+    # next day only by comparing it with the leg right before it, so a readable leg after a run of coded legs keeps
+    # its clock time even when it lies after midnight (20:00-20:30, coded, 00:30-00:50). A readable leg that
+    # follows a run of coded legs and starts before the last readable arrival is therefore read on the next day:
+    # it and every later leg move by 24 h (their clock times are kept). The ordering and bound check below then
+    # decides on the moved times.
+    last_known_arrival = -np.inf
+    after_coded_run = False
+    for leg in range(n_legs):
+        if missing[leg]:
+            after_coded_run = np.isfinite(last_known_arrival)
+            continue
+        if after_coded_run and filled_dep[leg] < last_known_arrival:
+            filled_dep[leg:] += SECONDS_PER_DAY
+            filled_arr[leg:] += SECONDS_PER_DAY
+        after_coded_run = False
+        last_known_arrival = filled_arr[leg]
 
     # The kept and partial-filled times must form an ordered day inside [0, bound]: any other chain cannot hold
     # imputed legs between its readable times, so it is rewritten whole (as before the keep-readable rule).
@@ -278,6 +306,7 @@ def impute_chain_times(
     rng,
     max_plan_time_seconds: float,
     max_attempts: int = 5,
+    whole_chain_fallback_warn_share: float = DEFAULT_WHOLE_CHAIN_FALLBACK_WARN_SHARE,
 ) -> tuple[pd.DataFrame, TimeImputationReport]:
     """Impute the missing departure/arrival times of coded-time persons (module docstring for the rule).
 
@@ -304,16 +333,25 @@ def impute_chain_times(
     max_attempts:
         Maximum redraws per whole chain or leading/trailing run before the
         deterministic dwell scaling.
+    whole_chain_fallback_warn_share:
+        Share in [0, 1] of the candidates with a readable time above which the
+        whole-chain fallback is logged as a warning (config key: module
+        docstring); outside [0, 1] raises ``ValueError``.
 
     Returns
     -------
     tuple[pd.DataFrame, TimeImputationReport]
         A copy of ``df_trips`` with the imputed times written (readable times
-        untouched; ``trip_duration`` recomputed on the rows with an imputed
-        time), plus the report (``imputed_legs`` marks those rows).
-        ``activity_duration`` is left to the caller's standard recompute
-        (see module docstring).
+        kept, moved by 24 h where read on the next day; ``trip_duration``
+        recomputed on the rows with an imputed time), plus the report
+        (``imputed_legs`` marks those rows). ``activity_duration`` is left to
+        the caller's standard recompute (see module docstring).
     """
+    if not 0.0 <= whole_chain_fallback_warn_share <= 1.0:
+        raise ValueError(
+            "[popsim.time_imputation] whole_chain_fallback_warn_share must lie in [0, 1], got "
+            f"{whole_chain_fallback_warn_share!r} (config key "
+            "braunschweig.population.popsim.time_imputation_whole_chain_fallback_warn_share)")
     nan_time_persons = set(nan_time_persons)
     df = df_trips.copy()
 
@@ -529,6 +567,9 @@ def impute_chain_times(
                     arrivals.append(arrival)
                     if i + 1 < len(trip_durations_s):
                         departure = arrival + float(scaled[i])
+                # The scaled chain ends at the bound up to float rounding; clamp it so a rounding error of the
+                # summed dwells cannot push the person past the bound (and to stage B).
+                arrivals[-1] = min(arrivals[-1], max_plan_time_seconds)
                 chain = (departures, arrivals)
                 n_dwell_scaled += 1
 
@@ -579,7 +620,8 @@ def impute_chain_times(
             placed = False
             dwells = None
             for _attempt in range(max_attempts):
-                dwells = [float(rng.choice(pool)) for pool in pools]
+                # Every dwell of a run keeps the activity floor (the plan's fit check assumed it).
+                dwells = [max(float(rng.choice(pool)), MIN_ACTIVITY_SECONDS) for pool in pools]
                 if kind == RUN_LEADING:
                     placed = dep[stop] - own_s - float(np.sum(dwells)) >= 0.0
                 else:
@@ -599,6 +641,8 @@ def impute_chain_times(
                     arr[start + j] = time_s
                     time_s -= duration_s[start + j]
                     dep[start + j] = time_s
+                # Float rounding of the summed dwells must not start the day before midnight.
+                dep[start] = max(dep[start], 0.0)
             else:
                 time_s = arr[start - 1]
                 for j in range(n_run):
@@ -606,16 +650,17 @@ def impute_chain_times(
                     dep[start + j] = time_s
                     time_s += duration_s[start + j]
                     arr[start + j] = time_s
+                # Float rounding of the summed dwells must not end the day past the bound (stage B would follow).
+                arr[stop - 1] = min(arr[stop - 1], max_plan_time_seconds)
         if not filled:
             # No activity-duration pool at all: the run cannot be placed.
             skipped_persons.add(person_id)
             n_no_pool += 1
             continue
-        # Write only the missing times: the readable ones stay byte-identical.
-        dep_missing = group["departure_time"].isna().to_numpy()
-        arr_missing = group["arrival_time"].isna().to_numpy()
-        df.loc[group.index[dep_missing], "departure_time"] = dep[dep_missing]
-        df.loc[group.index[arr_missing], "arrival_time"] = arr[arr_missing]
+        # The readable times stay as the plan read them: byte-identical, or moved by 24 h where the plan reads a
+        # leg after a run of coded legs on the next day; the missing ones are the filled values.
+        df.loc[group.index, "departure_time"] = dep
+        df.loc[group.index, "arrival_time"] = arr
         imputed_legs.loc[group.index[plan.imputed_legs]] = True
         imputed_persons.add(person_id)
 
@@ -650,16 +695,18 @@ def impute_chain_times(
     n_with_readable = (outcome_counts[OUTCOME_PARTIAL_ONLY] + outcome_counts[OUTCOME_GAP_FILLED]
                        + outcome_counts[OUTCOME_WHOLE_CHAIN_FALLBACK])
     fallback_share = (outcome_counts[OUTCOME_WHOLE_CHAIN_FALLBACK] / n_with_readable if n_with_readable else 0.0)
-    log = logger.warning if fallback_share > WHOLE_CHAIN_FALLBACK_WARN_SHARE else logger.info
-    log("[popsim.time_imputation] candidates by rule: %d fully coded (whole chain from the anchor pool), %d with a "
-        "readable time: kept readable %d/%d (%.1f%%; %d partial legs only, %d gap-filled), whole-chain fallback "
-        "%d/%d (%.1f%%; warn bound %.0f%%), %d needed no imputation.",
-        outcome_counts[OUTCOME_FULLY_CODED], n_with_readable,
-        outcome_counts[OUTCOME_PARTIAL_ONLY] + outcome_counts[OUTCOME_GAP_FILLED], n_with_readable,
+    log = logger.warning if fallback_share > whole_chain_fallback_warn_share else logger.info
+    # The stage-A outcome summary of the trip build (it writes no per-run report file): one line with every count.
+    log("[popsim.time_imputation] stage A outcomes of %d candidates: no imputation needed %d, partial legs only %d, "
+        "gap-filled %d, fully coded %d, whole-chain fallback %d, skipped to stage B %d. Among the %d with a readable "
+        "time: kept readable %d (%.1f%%), whole-chain fallback %d (%.1f%%; warn bound %.0f%%).",
+        n_candidates, outcome_counts[OUTCOME_NO_IMPUTATION], outcome_counts[OUTCOME_PARTIAL_ONLY],
+        outcome_counts[OUTCOME_GAP_FILLED], outcome_counts[OUTCOME_FULLY_CODED],
+        outcome_counts[OUTCOME_WHOLE_CHAIN_FALLBACK], n_skipped, n_with_readable,
+        outcome_counts[OUTCOME_PARTIAL_ONLY] + outcome_counts[OUTCOME_GAP_FILLED],
         100.0 * (1.0 - fallback_share) if n_with_readable else 0.0,
-        outcome_counts[OUTCOME_PARTIAL_ONLY], outcome_counts[OUTCOME_GAP_FILLED],
-        outcome_counts[OUTCOME_WHOLE_CHAIN_FALLBACK], n_with_readable, 100.0 * fallback_share,
-        100.0 * WHOLE_CHAIN_FALLBACK_WARN_SHARE, outcome_counts[OUTCOME_NO_IMPUTATION])
+        outcome_counts[OUTCOME_WHOLE_CHAIN_FALLBACK], 100.0 * fallback_share,
+        100.0 * whole_chain_fallback_warn_share)
     if departure_fallback_purposes:
         logger.info(
             "[popsim.time_imputation] first-departure pool fell back to the ungrouped "

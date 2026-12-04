@@ -393,7 +393,9 @@ def _mid_leg_times_as_the_trip_build_reads(legs: pd.DataFrame, *, household_col:
     """Departure and arrival seconds of MiD legs as stage A sees them: :func:`mid_time_seconds`, then the eqasim
     midnight repair ``hts.fix_trip_times`` in diary order twice, as :func:`build_trip_table` (its step 6) and the
     first ``PlanValidator.repair_trips`` apply it before stage A. A readable leg crossing midnight then has its
-    arrival on the next day here as there, so :func:`legs_with_imputed_times` reads the same chain on both sides."""
+    arrival on the next day here as there, so :func:`legs_with_imputed_times` reads the same chain on both sides.
+    A mirror, not a shared call (the trip build repairs inside its own frames): tests/test_work_time_class_control.py
+    runs both on one fixture with midnight, coded and rbW legs and requires identical seconds."""
     frame = pd.DataFrame({
         "person_id": legs.groupby([household_col, person_col], sort=True, dropna=False).ngroup().to_numpy(),
         "_order": legs[trip_col].to_numpy(),
@@ -1745,6 +1747,7 @@ def build_validated_trip_table(
     dwell_model=None,
     vectorized_validation: bool = True,
     open_end_donors: pd.Series | None = None,
+    time_imputation_whole_chain_fallback_warn_share: float | None = None,
     **kwargs,
 ):
     """Build the trip table, optionally repair + resample, return (table, ValidationReport).
@@ -1865,6 +1868,11 @@ def build_validated_trip_table(
         internal trip-table column; the trips output file selects its own columns
         (``synthesis.output.prepare_trip_output_frame``). ``None`` (default) adds
         no column and leaves the validator as before.
+    time_imputation_whole_chain_fallback_warn_share:
+        Warn bound in [0, 1] of stage A on its whole-chain fallback (config key
+        ``braunschweig.population.popsim.time_imputation_whole_chain_fallback_warn_share``,
+        read by the trips stage); ``None`` uses
+        ``time_imputation.DEFAULT_WHOLE_CHAIN_FALLBACK_WARN_SHARE``. It only sets a log level.
     **kwargs:
         Passed to build_trip_table (e.g., household_col, person_col, trip_col).
 
@@ -1925,7 +1933,8 @@ def build_validated_trip_table(
     # unfixable set drives stage B (_match_unfixable, attribute-matched replacement).
     if resample and repair_report is not None and repair_report.unfixable_persons:
         table, repair_report = _impute_nan_time_unfixable(
-            table, repair_report, validator, random_seed=random_seed, dwell_model=dwell_model
+            table, repair_report, validator, random_seed=random_seed, dwell_model=dwell_model,
+            whole_chain_fallback_warn_share=time_imputation_whole_chain_fallback_warn_share,
         )
 
     if resample and repair_report is not None and repair_report.unfixable_persons:
@@ -1962,6 +1971,7 @@ def _impute_nan_time_unfixable(
     *,
     random_seed: int,
     dwell_model=None,
+    whole_chain_fallback_warn_share: float | None = None,
 ):
     """Cascade stage A: keep coded-time persons' own chains, impute only the missing times.
 
@@ -2011,6 +2021,7 @@ def _impute_nan_time_unfixable(
     import numpy as np
 
     from braunschweig.popsim.time_imputation import (
+        DEFAULT_WHOLE_CHAIN_FALLBACK_WARN_SHARE,
         TIME_IMPUTATION_SEED_OFFSET,
         impute_chain_times,
     )
@@ -2051,6 +2062,9 @@ def _impute_nan_time_unfixable(
         nan_time_persons,
         rng=rng,
         max_plan_time_seconds=validator.max_plan_time_seconds,
+        whole_chain_fallback_warn_share=(DEFAULT_WHOLE_CHAIN_FALLBACK_WARN_SHARE
+                                         if whole_chain_fallback_warn_share is None
+                                         else whole_chain_fallback_warn_share),
     )
 
     if imputation_report.n_imputed == 0:
@@ -2060,7 +2074,10 @@ def _impute_nan_time_unfixable(
     # impute_chain_times keeps every readable time and writes the missing ones; a trip with an imputed time carries
     # the marker (TIME_IMPUTED_COLUMN), every trip of a person whose whole chain it rewrote. The rows come from the
     # shared predicate, restricted to the persons stage A imputed (a skipped person goes to stage B, which replaces
-    # the rows); impute_chain_times reports the rows it wrote, and a difference is a broken invariant. Written
+    # the rows); impute_chain_times reports the rows it wrote. The raise below is a SELF-CONSISTENCY guard only: both
+    # sides call the same plan (time_imputation.plan_chain_imputation) on the same rows, so it fires only if the
+    # wrapper or the order column diverges (e.g. a later edit of one call site); it does not check the seed's time
+    # path, which tests/test_work_time_class_control.py ties to build_trip_table and the first repair. Written
     # before the re-repair, so the synthetic return it appends gets False like every closure. A table without the
     # column (built outside build_trip_table) had no imputed time before this step.
     imputed_rows = rule_marks & table["person_id"].isin(imputation_report.imputed_persons).to_numpy()

@@ -334,6 +334,69 @@ def test_readable_times_are_kept_and_only_the_missing_ones_imputed(case):
     assert not report.imputed_legs[out["person_id"] != "m1"].any()
 
 
+@pytest.mark.parametrize("legs, next_day_legs", [
+    # Leisure 20:00-20:30, a coded leg, home 00:30-00:50: the midnight repair cannot move the 00:30 leg (the leg
+    # before it has no time), so the plan reads it on the next day.
+    ([("leisure", 20 * H, 20.5 * H, 30.0), ("shop", NAN, NAN, 10.0), ("home", 0.5 * H, 0.5 * H + 1200.0, 20.0)],
+     [2]),
+    # Work 22:00-23:00, leisure 23:30-00:10 (the repair already read its arrival as 24:10), a coded leg, home
+    # 01:00-01:20.
+    ([("work", 22 * H, 23 * H, 60.0), ("leisure", 23.5 * H, 24 * H + 600.0, 40.0), ("shop", NAN, NAN, 10.0),
+      ("home", 1 * H, 1 * H + 1200.0, 20.0)], [3]),
+])
+def test_a_readable_leg_after_midnight_behind_a_coded_leg_is_read_on_the_next_day(legs, next_day_legs):
+    """A readable leg after a run of coded legs whose time is earlier than the last readable arrival lies on the
+    next day: its clock times are kept (+24 h), the coded leg is filled into the gap, and the readable times are
+    not rewritten from a daytime anchor (which would erase a late or night day)."""
+    df = _base_frame(_pool_persons() + _mixed_person("m1", legs))
+    out, report = impute_chain_times(df, {"m1"}, rng=np.random.RandomState(0), max_plan_time_seconds=MAX_PLAN_S)
+    assert report.n_gap_filled == 1 and report.n_whole_chain_fallback == 0
+    dep, arr = _chain(out, "m1")
+    raw_dep = np.array([leg[1] for leg in legs])
+    raw_arr = np.array([leg[2] for leg in legs])
+    shift = np.array([24 * H if i in next_day_legs else 0.0 for i in range(len(legs))])
+    readable = ~np.isnan(raw_dep)
+    assert np.array_equal(dep[readable], (raw_dep + shift)[readable])
+    assert np.array_equal(arr[readable], (raw_arr + shift)[readable])
+    assert (np.diff(np.column_stack([dep, arr]).ravel()) >= 0.0).all()
+    assert report.imputed_legs[out["person_id"] == "m1"].tolist() == (~readable).tolist()
+
+
+def test_a_drawn_dwell_of_a_trailing_run_keeps_the_activity_floor():
+    """The only shopping dwell in the pool lasts one minute: the dwell before the coded leg home is raised to the
+    floor, as the module docstring states for every dwell of a run."""
+    from braunschweig.popsim.time_imputation import MIN_ACTIVITY_SECONDS
+    rows = _valid_person("v1", 8 * H, ["shop", "home"], trip_s=600.0, activity_s=60.0)
+    rows += _mixed_person("m1", [("shop", 7 * H, 7.5 * H, 30.0), ("home", NAN, NAN, 30.0)])
+    out, report = impute_chain_times(_base_frame(rows), {"m1"}, rng=np.random.RandomState(0),
+                                     max_plan_time_seconds=MAX_PLAN_S)
+    dep, arr = _chain(out, "m1")
+    assert report.n_gap_filled == 1
+    assert dep[1] - arr[0] == MIN_ACTIVITY_SECONDS
+
+
+def test_a_dwell_scaled_whole_chain_ends_exactly_at_the_bound():
+    """These draws scale to a last arrival that float rounding puts 1e-11 s past the 30 h bound (found by search):
+    the end is clamped, so the person is not sent to stage B by a rounding error."""
+    bound_s = 30 * H
+    rows = (_valid_person("va", 16920.0, ["work", "home"], trip_s=600.0, activity_s=38820.0)
+            + _valid_person("vb", 8 * H, ["leisure", "home"], trip_s=600.0, activity_s=46800.0)
+            + _valid_person("vc", 8 * H, ["shop", "home"], trip_s=600.0, activity_s=6240.0)
+            + _nan_time_person("n1", ["work", "leisure", "shop", "home"], [61.0, 65.0, 82.0, 35.0]))
+    out, report = impute_chain_times(_base_frame(rows), {"n1"}, rng=np.random.RandomState(0),
+                                     max_plan_time_seconds=bound_s)
+    assert report.n_dwell_scaled == 1
+    _dep, arr = _chain(out, "n1")
+    assert arr[-1] == bound_s
+
+
+def test_the_config_default_of_the_fallback_warn_bound_is_the_module_default():
+    from braunschweig.popsim import time_imputation
+    from braunschweig.popsim.stage import config_keys
+    assert (config_keys.DEFAULT_TIME_IMPUTATION_WHOLE_CHAIN_FALLBACK_WARN_SHARE
+            == time_imputation.DEFAULT_WHOLE_CHAIN_FALLBACK_WARN_SHARE)
+
+
 def test_a_gap_too_short_for_the_missing_leg_falls_back_to_the_whole_chain(caplog):
     """The coded 60-minute leg cannot fit between 07:30 and 07:50, so the person's whole chain is rewritten from the
     anchor pool as before, counted as a fallback and warned about (one of one mixed candidate)."""

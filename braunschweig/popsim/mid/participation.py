@@ -796,7 +796,7 @@ WORK_TIME_CLASS_WARN_UNCLASSIFIED_STAY_SHARE = 0.05
 WORK_TIME_CLASS_SEED_COUNTS_ATTR = "work_time_class_seed_counts"
 
 
-def _classes_censored_by_chain_rewrite(marked, *, household_id, person_id, n_real_donors) -> dict:
+def _classes_censored_by_imputed_times(marked, *, household_id, person_id, n_real_donors) -> dict:
     """Counts of the real donors with a leg that carries ``time_imputed`` (``trips.mark_time_imputed_legs``: the trip
     build imputes a time of it), of those among them whose legs read as reported would give any class
     (``other`` included), and of those whose early, late or evening class as read is lost to the marker (their
@@ -833,11 +833,11 @@ def _classes_censored_by_chain_rewrite(marked, *, household_id, person_id, n_rea
                 "legs read as reported (other included); %d/%d real donors (%.1f%%) lose an early, late or evening "
                 "class to the marker (their whole chain is rewritten): %s",
                 n_rewritten, len(as_read), n_lost, n_real_donors, 100.0 * share_lost, by_class)
-    return {"n_real_donors_chain_rewritten": n_rewritten,
-            "n_real_donors_chain_rewritten_with_readable_class": int(len(as_read)),
-            "n_real_donors_class_censored_by_chain_rewrite": n_lost,
-            "share_real_donors_class_censored_by_chain_rewrite": share_lost,
-            "class_censored_by_chain_rewrite": by_class}
+    return {"n_real_donors_with_imputed_time": n_rewritten,
+            "n_real_donors_with_imputed_time_and_reported_class": int(len(as_read)),
+            "n_real_donors_class_censored_by_imputed_time": n_lost,
+            "share_real_donors_class_censored_by_imputed_time": share_lost,
+            "class_censored_by_imputed_time": by_class}
 
 
 def derive_work_time_class_seed(persons, wege, *, exclude_rbw_legs, drop_leading_arrive_home_leg,
@@ -881,9 +881,9 @@ def derive_work_time_class_seed(persons, wege, *, exclude_rbw_legs, drop_leading
     rates over the control's 14+ universe (``WORK_BY_EMPLOYMENT_MIN_AGE_YEARS``).
 
     The same two rates, as numerators and denominators, and the counts of the imputed-time marker
-    (``n_real_donors_chain_rewritten``, ``n_real_donors_chain_rewritten_with_readable_class``,
-    ``n_real_donors_class_censored_by_chain_rewrite`` with its share of the real donors and its split by
-    class; :func:`_classes_censored_by_chain_rewrite`) are attached to the returned frame as
+    (``n_real_donors_with_imputed_time``, ``n_real_donors_with_imputed_time_and_reported_class``,
+    ``n_real_donors_class_censored_by_imputed_time`` with its share of the real donors and its split by
+    class; :func:`_classes_censored_by_imputed_times`) are attached to the returned frame as
     ``out.attrs[WORK_TIME_CLASS_SEED_COUNTS_ATTR]``; both seed loaders carry them to their
     returned persons frame, and the PopulationSim stage writes them into its report file.
 
@@ -905,7 +905,7 @@ def derive_work_time_class_seed(persons, wege, *, exclude_rbw_legs, drop_leading
     marked = trips.mark_time_imputed_legs(marked, household_col=household_id, person_col=person_id)
     stays = work_time_classes.stays_from_mid_legs(
         marked, household_col=household_id, person_col=person_id)
-    rewrite_counts = _classes_censored_by_chain_rewrite(marked, household_id=household_id, person_id=person_id,
+    rewrite_counts = _classes_censored_by_imputed_times(marked, household_id=household_id, person_id=person_id,
                                                         n_real_donors=len(real))
     n_considered = int(stays.attrs["n_stays_considered"])
     if n_considered == 0:

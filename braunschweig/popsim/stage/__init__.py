@@ -262,8 +262,8 @@ from .config_keys import (  # noqa: F401  (re-exports)
     KEY_SEED_RESOLVE_BINARY_SEX,
     KEY_SEED_RESOLVE_TENURE_BUILDING_TYPE,
     KEY_BUILDING_TYPE_TARGETS_TO_HOUSEHOLDS,
-    KEY_WORK_TIME_CLASS_CHAIN_REWRITE_CENSORED_WARN_SHARE,
-    DEFAULT_WORK_TIME_CLASS_CHAIN_REWRITE_CENSORED_WARN_SHARE,
+    KEY_WORK_TIME_CLASS_IMPUTED_TIME_CENSORED_WARN_SHARE,
+    DEFAULT_WORK_TIME_CLASS_IMPUTED_TIME_CENSORED_WARN_SHARE,
     KEY_KREIS_BATCH_APPORTIONMENT,
     KEY_KREIS_CONTROLS_FOLLOW_GRIDS,
     KEY_EMPLOYMENT_LEVEL_SOURCE,
@@ -994,10 +994,10 @@ def configure(context):
     context.config(KEY_SEED_RESOLVE_TENURE_BUILDING_TYPE, True)
     # Building-type targets rescaled from dwellings to households per cell (#647). Default True.
     context.config(KEY_BUILDING_TYPE_TARGETS_TO_HOUSEHOLDS, True)
-    # Warn bound of the work_time_class seed's chain-rewrite censoring (meaning: config_keys). Volatile: it
+    # Warn bound of the work_time_class seed's imputed-time censoring (meaning: config_keys). Volatile: it
     # only decides the level of a log line, so a changed bound does not devalidate the cached stage.
-    context.config(KEY_WORK_TIME_CLASS_CHAIN_REWRITE_CENSORED_WARN_SHARE,
-                   DEFAULT_WORK_TIME_CLASS_CHAIN_REWRITE_CENSORED_WARN_SHARE, volatile = True)
+    context.config(KEY_WORK_TIME_CLASS_IMPUTED_TIME_CENSORED_WARN_SHARE,
+                   DEFAULT_WORK_TIME_CLASS_IMPUTED_TIME_CENSORED_WARN_SHARE, volatile = True)
     # KREIS input consistency (#658, Part A; meaning: config_keys). Code defaults = legacy values.
     _configure_kreis_consistency_keys(context)
     # Household universes (#659, Part B; meaning: config_keys). Code defaults = legacy values.
@@ -2180,7 +2180,7 @@ WORK_TIME_CLASS_SEED_REPORT_KEY = "work_time_class_seed"
 
 
 def _write_work_time_class_seed_report(context, seed_persons, active_entries, *,
-                                       chain_rewrite_censored_warn_share: float) -> Path:
+                                       imputed_time_censored_warn_share: float) -> Path:
     """Write the entry ``work_time_class_seed`` of the stage report file.
 
     The counts of :func:`mid.participation.derive_work_time_class_seed` from whichever seed loader
@@ -2193,14 +2193,14 @@ def _write_work_time_class_seed_report(context, seed_persons, active_entries, *,
     count (e.g. a later frame operation dropped ``attrs``) raises, because null would read exactly
     like "off".
 
-    Fallback transparency for the chain-rewrite censoring (ADR-0219 decision 2, "Known limit (imputed
-    times)"): above ``chain_rewrite_censored_warn_share``
-    (``KEY_WORK_TIME_CLASS_CHAIN_REWRITE_CENSORED_WARN_SHARE``) of the real donors losing an early, late or
+    Fallback transparency for the imputed-time censoring (ADR-0219 decision 2, "Known limit (imputed
+    times)"): above ``imputed_time_censored_warn_share``
+    (``KEY_WORK_TIME_CLASS_IMPUTED_TIME_CENSORED_WARN_SHARE``) of the real donors losing an early, late or
     evening class to it, the counts are logged at warning level; it never raises.
     """
-    if not 0.0 <= chain_rewrite_censored_warn_share <= 1.0:
-        raise ValueError(f"{KEY_WORK_TIME_CLASS_CHAIN_REWRITE_CENSORED_WARN_SHARE} must lie in [0, 1], got "
-                         f"{chain_rewrite_censored_warn_share!r}")
+    if not 0.0 <= imputed_time_censored_warn_share <= 1.0:
+        raise ValueError(f"{KEY_WORK_TIME_CLASS_IMPUTED_TIME_CENSORED_WARN_SHARE} must lie in [0, 1], got "
+                         f"{imputed_time_censored_warn_share!r}")
     counts = seed_persons.attrs.get(mid.participation.WORK_TIME_CLASS_SEED_COUNTS_ATTR)
     if counts is None and any(entry.name == "work_time_class" for entry in active_entries):
         raise ValueError(
@@ -2208,17 +2208,17 @@ def _write_work_time_class_seed_report(context, seed_persons, active_entries, *,
             f"persons carry no attrs[{mid.participation.WORK_TIME_CLASS_SEED_COUNTS_ATTR!r}] "
             "(a frame operation between the seed loader and the report dropped them); the report "
             "entry would read null, i.e. like an inactive entry")
-    if counts is not None and (counts["share_real_donors_class_censored_by_chain_rewrite"]
-                               > chain_rewrite_censored_warn_share):
+    if counts is not None and (counts["share_real_donors_class_censored_by_imputed_time"]
+                               > imputed_time_censored_warn_share):
         logger.warning(
             "[popsim.stage] work_time_class seed: %d/%d real donors (%.1f%%) lose an early, late or evening "
-            "class because the trip build rewrites their whole chain (%d donors with an imputed leg, by class %s), "
-            "above the warn bound %.1f%% (%s); stage A gives them imputed times the control does not steer, so the realised "
-            "shift share of the plans can exceed the target (ADR-0219 decision 2, Known limit)",
-            counts["n_real_donors_class_censored_by_chain_rewrite"], counts["n_real_donors"],
-            100.0 * counts["share_real_donors_class_censored_by_chain_rewrite"],
-            counts["n_real_donors_chain_rewritten"], counts["class_censored_by_chain_rewrite"],
-            100.0 * chain_rewrite_censored_warn_share, KEY_WORK_TIME_CLASS_CHAIN_REWRITE_CENSORED_WARN_SHARE)
+            "class because the trip build imputes a time of their legs (%d donors with an imputed leg, by class %s), "
+            "above the warn bound %.1f%% (%s); stage A gives them imputed times the control does not steer, so "
+            "the realised shift share of the plans can exceed the target (ADR-0219 decision 2, Known limit)",
+            counts["n_real_donors_class_censored_by_imputed_time"], counts["n_real_donors"],
+            100.0 * counts["share_real_donors_class_censored_by_imputed_time"],
+            counts["n_real_donors_with_imputed_time"], counts["class_censored_by_imputed_time"],
+            100.0 * imputed_time_censored_warn_share, KEY_WORK_TIME_CLASS_IMPUTED_TIME_CENSORED_WARN_SHARE)
     return _update_stage_report(context, WORK_TIME_CLASS_SEED_REPORT_KEY, counts)
 
 
@@ -4323,8 +4323,8 @@ def execute(context) -> pd.DataFrame:
     )
     _write_work_time_class_seed_report(
         context, seed_persons, active_entries,
-        chain_rewrite_censored_warn_share=float(
-            context.config(KEY_WORK_TIME_CLASS_CHAIN_REWRITE_CENSORED_WARN_SHARE)))
+        imputed_time_censored_warn_share=float(
+            context.config(KEY_WORK_TIME_CLASS_IMPUTED_TIME_CENSORED_WARN_SHARE)))
     seed_households = household_universes.seed_households_for_run(seed_households)
 
     # Contract check (#647, G6) on the final controls and cells, before any batch is written.
