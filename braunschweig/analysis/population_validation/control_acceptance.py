@@ -295,9 +295,15 @@ def margins_for_entries(entries: Iterable, data_path, *, kreis_table: pd.DataFra
 # --------------------------------------------------------------------------- #
 
 def _district_codes(frame: pd.DataFrame) -> pd.Series:
-    """The 5-digit district code per row as a string (NaN stays NaN)."""
+    """The 5-digit district code per row as a string; a missing or blank code is NaN.
+
+    The blank check comes before the padding: ``zfill`` would turn an empty string into ``00000``, a code that
+    looks like a district and reaches no district's denominator.
+    """
     codes = frame["ars5"]
-    return codes.astype("string").str.strip().str.zfill(5).astype(object).where(codes.notna(), np.nan)
+    text = codes.astype("string").str.strip()
+    present = codes.notna().to_numpy() & text.fillna("").ne("").to_numpy()
+    return text.str.zfill(5).astype(object).where(present, np.nan)
 
 
 #: Key of a PLACED household in the stage output; ``H_ID`` is the donor id and is shared by every clone.
@@ -441,23 +447,41 @@ def cells_outside_crosswalk(persons: pd.DataFrame, solve_crosswalk: pd.Series) -
             "the one of this run")
 
 
-def home_district_problems(persons: pd.DataFrame) -> list:
-    """Why the placed persons cannot all be counted on their home district; empty when they can.
+def home_district_problems(persons: pd.DataFrame, home_districts) -> list:
+    """Why the placed persons cannot all be counted on a home district of the evaluation; empty when they can.
 
     ``persons``: the persons of :func:`split_stage_population` (``ars5`` = the stage's
-    :data:`STAGE_DISTRICT_COLUMN`). The census verdict of point 2 and the diaries of point 3 are counted on
-    the home district, and :func:`control_fit` refuses to group a unit without one, so a person without a
-    home district makes the stage population unusable: one problem text with the persons and placed
-    households concerned.
+    :data:`STAGE_DISTRICT_COLUMN`, a blank code read as missing, :func:`_district_codes`). ``home_districts``:
+    the districts the census verdict of point 2 and the diaries of point 3 are counted in (the districts of
+    the margins, :func:`margins_for_entries`). A person without a home district, or with one outside these
+    districts (a foreign code such as ``99999``, or a district outside the evaluated region), would leave every
+    home-district denominator of its real district while the shares of the others still pass, so the stage
+    population is unusable: one problem text per cause with the persons and placed households concerned. The
+    persons counted in a district of the evaluation are logged as a rate and must be all persons (the
+    conservation check before point 2). The home district may differ from the solve district (a border cell
+    of a 1 km parent, :func:`attach_solve_district`); only membership in ``home_districts`` is checked here.
     """
+    districts = {str(d) for d in home_districts}
     missing = persons["ars5"].isna()
-    LOGGER.info("[control_acceptance] home district: %d of %d persons (%.2f%%) have none", int(missing.sum()),
-                len(persons), 100.0 * float(missing.mean()) if len(persons) else 0.0)
-    if not missing.any():
-        return []
-    return [f"{int(missing.sum())} of {len(persons)} persons in "
-            f"{persons.loc[missing, PLACED_HOUSEHOLD_ID].nunique()} placed household(s) have no home district "
-            f"({STAGE_DISTRICT_COLUMN}); the cell join of the stage is broken"]
+    foreign = ~missing & ~persons["ars5"].isin(districts)
+    n_counted = int((~missing & ~foreign).sum())
+    LOGGER.info("[control_acceptance] home district: %d of %d persons (%.2f%%) live in one of the %d districts of "
+                "the evaluation; %d without a home district, %d in another district", n_counted, len(persons),
+                100.0 * n_counted / max(len(persons), 1), len(districts), int(missing.sum()), int(foreign.sum()))
+    problems = []
+    if missing.any():
+        problems.append(f"{int(missing.sum())} of {len(persons)} persons in "
+                        f"{persons.loc[missing, PLACED_HOUSEHOLD_ID].nunique()} placed household(s) have no home "
+                        f"district ({STAGE_DISTRICT_COLUMN} missing or blank); the cell join of the stage is broken")
+    if foreign.any():
+        problems.append(f"{int(foreign.sum())} of {len(persons)} persons in "
+                        f"{persons.loc[foreign, PLACED_HOUSEHOLD_ID].nunique()} placed household(s) have a home "
+                        f"district ({STAGE_DISTRICT_COLUMN}) outside the {len(districts)} districts of the evaluation "
+                        f"(e.g. {sorted(persons.loc[foreign, 'ars5'].astype(str).unique())[:3]}); they would be "
+                        "counted in no census or diary comparison")
+    if not problems and n_counted != len(persons):  # the two causes above are exhaustive; keep the count honest
+        problems.append(f"only {n_counted} of {len(persons)} persons are counted in a home district of the evaluation")
+    return problems
 
 
 def solve_district_problems(persons: pd.DataFrame, solve_crosswalk: pd.Series, solve_districts) -> list:

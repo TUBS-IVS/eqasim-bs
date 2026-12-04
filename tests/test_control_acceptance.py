@@ -1215,3 +1215,44 @@ def test_a_stage_that_drops_or_repeats_household_members_fails_point_zero(tmp_pa
     assert reasons.str.contains(expected, regex=False).any(), reasons.tolist()
     assert (damage == "truncated") or reasons.str.contains("missing").any()
     assert "Verdict: INVALID PAIR" in (tmp_path / "out" / "summary.md").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("home", ["99999", "03241", "", "   "])
+def test_a_home_district_outside_the_census_evaluation_fails_point_zero(tmp_path, home):
+    """A blank home district was padded to ``00000`` and a foreign one (``99999``, or a real district outside the
+    evaluated region) passed: its persons silently left the census and diary denominators of their real district.
+    Every placed person must be counted in a district of the evaluation, before point 2 is computed."""
+    script = _script()
+    common, stages, work_dirs = _write_cli_inputs(tmp_path, script)
+    frame = _stage_frame()
+    frame["departement_id"] = frame["departement_id"].astype(object)
+    frame.loc[frame["household_id"] == f"{D1}_1_0", "departement_id"] = home
+    _replace_stage(stages["on"], frame)
+    assert script.main(_pair_args(stages, work_dirs) + common + ["--diagnostics-only"]) == script.EXIT_INVALID_PAIR
+    acceptance = pd.read_csv(tmp_path / "out" / "acceptance_populationsim.csv", dtype={"ars5": str})
+    assert set(acceptance["point"]) == {0}
+    reasons = acceptance.query("scope == 'home district' and not passed")["reason"]
+    assert len(reasons) >= 1 and reasons.str.contains("run with the control").all()
+    # the two persons of the placed household in D1 cannot be counted in a district of the evaluation
+    assert reasons.str.contains("2 of 5 persons").any(), reasons.tolist()
+    if home.strip():
+        assert reasons.str.contains(home).any()
+    else:
+        assert reasons.str.contains("no home district").any() and not reasons.str.contains("00000").any()
+
+
+def test_a_border_cell_counted_in_another_solve_district_keeps_a_valid_home_district(tmp_path):
+    """Positive control: a 100 m cell whose 1 km parent lies mostly in the neighbouring district is solved there
+    (crosswalk KREIS) while its persons keep their own home district; both are districts of the evaluation."""
+    script = _script()
+    common, stages, work_dirs = _write_cli_inputs(tmp_path, script)
+    for run in ("off", "on"):
+        crosswalk = Path(work_dirs[run]) / "batch_000" / "data" / "geo_cross_walk.csv"
+        cells = pd.read_csv(crosswalk, dtype=str)
+        cells.loc[cells["ZENSUS100m"] == "c2", "KREIS"] = D1  # home district of the household in c2: D2
+        cells.to_csv(crosswalk, index=False)
+    assert script.main(_pair_args(stages, work_dirs) + common + ["--diagnostics-only"]) == 0
+    point_zero = _point_zero(tmp_path)
+    assert point_zero["passed"].all() and "home district" in set(point_zero["scope"])
+    home = point_zero.query("scope == 'home district'")["reason"].iloc[0]
+    assert "5 of 5" in home or "all 5" in home, home

@@ -463,18 +463,23 @@ def crosswalk_rows(persons: dict, crosswalks: dict, solve_districts: dict) -> pd
                               "KREIS control totals in its own work directory's crosswalk")
 
 
-def home_district_rows(persons: dict) -> pd.DataFrame:
-    """Point 0, home district: every placed person of each run has a home district (``departement_id``).
+def home_district_rows(persons: dict, home_districts) -> pd.DataFrame:
+    """Point 0, home district: every placed person of each run lives in a district of the evaluation.
 
-    ``persons``: keyed ``off`` / ``on``. The census verdict of point 2 and the diaries of point 3 are counted on
-    the home district; a person without one cannot be counted (``control_acceptance.home_district_problems``),
-    so the pair is invalid and the stage files are not evaluated.
+    ``persons``: keyed ``off`` / ``on``. ``home_districts``: the districts of the margins the census verdict of
+    point 2 and the diaries of point 3 are counted in. A person without a home district (``departement_id``
+    missing or blank) or with one outside these districts would leave the denominators of its real district
+    (``control_acceptance.home_district_problems``), so the pair is invalid and the stage files are not
+    evaluated.
     """
     labels = {"off": "without the control", "on": "with the control"}
     problems = [f"the stage cache file of the run {labels[name]} cannot be counted on the home district: {problem}"
-                for name in ("off", "on") for problem in ca.home_district_problems(persons[name])]
+                for name in ("off", "on") for problem in ca.home_district_problems(persons[name], home_districts)]
+    n_persons = {name: len(persons[name]) for name in ("off", "on")}
     return ca.point_zero_rows("home district", problems,
-                              "every placed person of both runs has a home district (departement_id)")
+                              f"all {n_persons['off']} placed persons of the run without and all {n_persons['on']} of "
+                              f"the run with the control have a home district (departement_id) among the "
+                              f"{len(set(home_districts))} districts of the census and diary comparisons")
 
 
 def member_roster_rows(persons: dict, seeds: dict) -> pd.DataFrame:
@@ -662,7 +667,18 @@ def main(argv=None) -> int:
         allow_control_signature_mismatch=args.allow_control_signature_mismatch)
     geography = crosswalk_rows({name: persons for name, (_, persons) in populations.items()}, crosswalks,
                                {name: solve.index for name, solve in solves.items()})
-    home = home_district_rows({name: persons for name, (_, persons) in populations.items()})
+    # The districts the census verdict (point 2) and the diaries (point 3) are counted in: the margins' districts,
+    # needed by point 0 to account for every placed person's home district.
+    student = pd.read_csv(args.student_targets, dtype={"ars5": str}) if args.student_targets else None
+    kreis_table = load_kreis_control_table(args.kreis_controls)
+    tiers = {t.strip() for t in str(config_on.config(ck.KEY_CONTROL_TIERS)).split(",") if t.strip()}
+    census_active = "tier3" in tiers and config_on.config(ck.KEY_CONTROLS_SOURCE) == "catalog"
+    LOGGER.info("[evaluate] census (tier3) controls active in the run: %s (control_tiers=%s, controls_source=%s)",
+                census_active, sorted(tiers), config_on.config(ck.KEY_CONTROLS_SOURCE))
+    margins = ca.margins_for_entries(entries_on, args.data, kreis_table=kreis_table, student_targets=student,
+                                     census_controls_active=census_active)
+    home = home_district_rows({name: persons for name, (_, persons) in populations.items()},
+                              sorted(set(margins["ars5"].astype(str))))
     roster = member_roster_rows({name: persons for name, (_, persons) in populations.items()}, seeds)
     pair = pd.concat([identity, geography, home, roster,
                       ca.check_run_pair(solves["off"], solves["on"], configured_off=names_off_config,
@@ -684,15 +700,6 @@ def main(argv=None) -> int:
     for name, (_, persons) in list(populations.items()):
         persons = ca.attach_solve_district(persons, crosswalks[name])
         populations[name] = (persons.drop_duplicates(ca.PLACED_HOUSEHOLD_ID).reset_index(drop=True), persons)
-
-    student = pd.read_csv(args.student_targets, dtype={"ars5": str}) if args.student_targets else None
-    kreis_table = load_kreis_control_table(args.kreis_controls)
-    tiers = {t.strip() for t in str(config_on.config(ck.KEY_CONTROL_TIERS)).split(",") if t.strip()}
-    census_active = "tier3" in tiers and config_on.config(ck.KEY_CONTROLS_SOURCE) == "catalog"
-    LOGGER.info("[evaluate] census (tier3) controls active in the run: %s (control_tiers=%s, controls_source=%s)",
-                census_active, sorted(tiers), config_on.config(ck.KEY_CONTROLS_SOURCE))
-    margins = ca.margins_for_entries(entries_on, args.data, kreis_table=kreis_table, student_targets=student,
-                                     census_controls_active=census_active)
 
     wege = None
     if args.mid_wege is not None:
