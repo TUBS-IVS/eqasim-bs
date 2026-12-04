@@ -30,9 +30,10 @@ Rules (all bounds inclusive, minutes after midnight)
   (:func:`stays_from_trip_table`, which carries the same column from the trip build) decide every
   stay by ONE function, :func:`stay_outcomes`: a leg counts only with BOTH its clock times (the SrV
   two-clock rule), so an opening leg without them opens no stay and a closing leg without them
-  censors the stay, in both readers. A trip whose times the trip build imputed (the bool column
-  :data:`TIME_IMPUTED`) has no reported clock times either: it counts as unreadable, as the seed
-  reads the same MiD leg (ADR-0219, "Known limit (imputed times)").
+  censors the stay, in both readers. A trip or leg with the bool column :data:`TIME_IMPUTED` counts as
+  unreadable too: on the trip table its times were imputed; on the seed's MiD legs it marks every leg of a
+  person whose chain the trip build rewrites (``braunschweig.popsim.trips.mark_time_imputed_legs``, the
+  same predicate), so both readers censor the same stays (ADR-0219, "Known limit (imputed times)").
 * A person without a stay is absent from :func:`classify_persons`; callers treat absent as
   ``other``.
 
@@ -69,7 +70,8 @@ Assumptions (explicit, not measured here)
   :func:`braunschweig.popsim.trips.legs_kept_by_the_trip_build` and marked by
   :func:`braunschweig.popsim.trips.mark_dropped_followers` (the one definition of the marker,
   which the trip build also writes onto the trip table); the filtered frame alone no longer shows
-  which later legs the trip build dropped.
+  which later legs the trip build dropped. They are then marked by
+  :func:`braunschweig.popsim.trips.mark_time_imputed_legs` (:data:`TIME_IMPUTED`).
 
 Fallback transparency: censored stays, invalid trips and times are counted in the returned
 frame's ``.attrs`` together with the denominator (stays or trips considered) and logged as rates
@@ -118,7 +120,8 @@ FOLLOWED_BY_DROPPED_LEG = "followed_by_dropped_leg"
 #: Bool column of the trip table: the trip's times were imputed by the trip build (cascade stage A), so they are no
 #: reported clock times and the trip counts as unreadable (:func:`stay_outcomes`). Written by
 #: ``braunschweig.popsim.trips`` (``trips.TIME_IMPUTED_COLUMN``, the same name; not imported for the reason above;
-#: tests/test_work_time_class_control.py ties the two). The MiD legs of the seed carry their reported times only.
+#: tests/test_work_time_class_control.py ties the two). On the seed's MiD legs the same column marks every leg of
+#: a person whose chain the trip build will rewrite (``trips.mark_time_imputed_legs``).
 TIME_IMPUTED = "time_imputed"
 
 _MINUTES_PER_DAY = 1440
@@ -395,8 +398,8 @@ def stay_outcomes(opener_readable, followed_by_dropped_leg, has_closer, closer_r
 
     Parameters are bool arrays of one length (one entry per opening leg); ``closer_readable`` and
     ``closer_time_imputed`` are ignored where ``has_closer`` is False. ``opener_time_imputed`` /
-    ``closer_time_imputed`` make a leg with both times unreadable; the seed passes False (a MiD leg carries its
-    reported times). Returns an object array of the four outcome constants.
+    ``closer_time_imputed`` make a leg with both times unreadable (the :data:`TIME_IMPUTED` column of both
+    readers). Returns an object array of the four outcome constants.
     """
     opener_readable = (np.asarray(opener_readable, dtype=bool)
                        & ~np.asarray(opener_time_imputed, dtype=bool))
@@ -413,8 +416,10 @@ def stays_from_mid_legs(legs: pd.DataFrame, *, household_col: str = "H_ID",
                         person_col: str = "P_ID") -> pd.DataFrame:
     """Stays at the own workplace from MiD legs (see the module docstring for the contract).
 
-    ``legs`` carries ``W_ID, W_ZWECK, W_SZS, W_SZM, W_AZS, W_AZM, W_FOLGETAG`` and the bool
-    column :data:`FOLLOWED_BY_DROPPED_LEG` of ``braunschweig.popsim.trips.mark_dropped_followers``. A leg with
+    ``legs`` carries ``W_ID, W_ZWECK, W_SZS, W_SZM, W_AZS, W_AZM, W_FOLGETAG``, the bool
+    column :data:`FOLLOWED_BY_DROPPED_LEG` of ``braunschweig.popsim.trips.mark_dropped_followers`` and the bool
+    column :data:`TIME_IMPUTED` of ``braunschweig.popsim.trips.mark_time_imputed_legs`` (a marked leg counts as
+    unreadable: the trip build rewrites the times of that person's chain). A leg with
     ``W_ZWECK == 1`` opens a stay at its arrival (plus 1440 once the person's legs up to and
     including it have arrived on the following day; never 2880); the person's next kept leg closes it at its
     departure; with no next leg the stay is open and ``terminal``. A stay whose opening leg is
@@ -434,18 +439,20 @@ def stays_from_mid_legs(legs: pd.DataFrame, *, household_col: str = "H_ID",
         ``household_col, person_col, arrival_min, departure_min, terminal``; ``attrs`` carry
         ``n_censored``, ``n_invalid_times`` and ``n_stays_considered`` (legs to the workplace).
         An unknown ``W_FOLGETAG`` value (not 0, 1, 701; missing included) raises, and so does a
-        ``followed_by_dropped_leg`` that is not complete bool or 0/1.
+        ``followed_by_dropped_leg`` or ``time_imputed`` that is not complete bool or 0/1.
     """
     keys = [household_col, person_col]
     required = keys + ["W_ID", "W_ZWECK", "W_SZS", "W_SZM", "W_AZS", "W_AZM", "W_FOLGETAG",
-                       FOLLOWED_BY_DROPPED_LEG]
+                       FOLLOWED_BY_DROPPED_LEG, TIME_IMPUTED]
     missing = [c for c in required if c not in legs.columns]
     if missing:
         raise KeyError(f"stays_from_mid_legs: legs lack the column(s) {missing}; W_FOLGETAG is "
-                       "never guessed from clock times and followed_by_dropped_leg comes from "
-                       "braunschweig.popsim.trips.mark_dropped_followers")
+                       "never guessed from clock times, followed_by_dropped_leg comes from "
+                       "braunschweig.popsim.trips.mark_dropped_followers and time_imputed from "
+                       "braunschweig.popsim.trips.mark_time_imputed_legs")
     t = legs.sort_values(keys + ["W_ID"], kind="stable").reset_index(drop=True)
     t["followed_by_dropped_leg"] = _dropped_successor_flags(t, caller="stays_from_mid_legs")
+    t["rewritten"] = _require_complete_bool(t, TIME_IMPUTED, caller="stays_from_mid_legs")
     folgetag = pd.to_numeric(t["W_FOLGETAG"], errors="coerce")
     unknown = t["W_FOLGETAG"][~folgetag.isin(MID_NEXT_DAY_KNOWN_CODES)]
     if len(unknown):
@@ -467,18 +474,17 @@ def stays_from_mid_legs(legs: pd.DataFrame, *, household_col: str = "H_ID",
     t["next_departure"] = group["departure"].shift(-1)
     t["next_readable"] = group["leg_readable"].shift(-1)
     t["has_next"] = group["W_ID"].shift(-1).notna()
+    t["next_rewritten"] = group["rewritten"].shift(-1).fillna(False).astype(bool)
 
     rows = []
     to_work = pd.to_numeric(t["W_ZWECK"], errors="coerce") == MID_WORK_CODE
     n_considered = int(to_work.sum())
     openers = t[to_work].copy()
     # The rule shared with stays_from_trip_table (stay_outcomes).
-    # A MiD leg carries its reported clock times; nothing is imputed here (an unreadable code stays NaN).
-    not_imputed = np.zeros(len(openers), dtype=bool)
     openers["outcome"] = stay_outcomes(
         openers["leg_readable"], openers["followed_by_dropped_leg"], openers["has_next"],
         openers["next_readable"].fillna(False).astype(bool),
-        opener_time_imputed=not_imputed, closer_time_imputed=not_imputed)
+        opener_time_imputed=openers["rewritten"], closer_time_imputed=openers["next_rewritten"])
     n_invalid = int((openers["outcome"] == STAY_INVALID_TIME).sum())
     n_censored = int((openers["outcome"] == STAY_CENSORED).sum())
     for r in openers[openers["outcome"].isin([STAY_CLOSED, STAY_OPEN])].itertuples(index=False):

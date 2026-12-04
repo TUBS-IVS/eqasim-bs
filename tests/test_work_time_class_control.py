@@ -520,12 +520,16 @@ def test_the_dropped_successor_column_has_one_name():
     assert TIME_IMPUTED_COLUMN == wtc.TIME_IMPUTED
 
 
-def _imputed_time_wege():
-    """Donor 1/1: a work leg leaving 05:30 whose arrival is MiD code 99, home 14:00-14:30. Donor 5/1: work
-    05:30-06:00, home 14:00-14:30 (the only valid chain, so the stage-A pools are its 05:30 departure and its
-    8-hour stay at work). Every leg carries wegmin_imp1 = 30 minutes."""
-    legs = [(1, 1, 1, 1, (5, 30, 99, 99)), (1, 1, 2, 8, (14, 0, 14, 30)),
-            (5, 1, 1, 1, (5, 30, 6, 0)), (5, 1, 2, 8, (14, 0, 14, 30))]
+def _imputed_time_wege(case):
+    """Donor 1/1 for ``case``. ``unreadable_work_arrival``: a work leg leaving 05:30 whose arrival is MiD code 99,
+    home 14:00-14:30. ``unreadable_later_leg``: work 05:30-06:00, home 14:00-14:30 (an early duty from readable
+    legs), then a shopping leg leaving 18:00 whose arrival is code 99. Donor 5/1: work 05:30-06:00, home
+    14:00-14:30 (the only valid chain, so the stage-A pools are its 05:30 departure and its 8-hour stay at work).
+    Every leg carries wegmin_imp1 = 30 minutes."""
+    days = {"unreadable_work_arrival": [(1, (5, 30, 99, 99)), (8, (14, 0, 14, 30))],
+            "unreadable_later_leg": [(1, (5, 30, 6, 0)), (8, (14, 0, 14, 30)), (4, (18, 0, 99, 99))]}
+    legs = [(1, 1, w_id + 1, purpose, times) for w_id, (purpose, times) in enumerate(days[case])]
+    legs += [(5, 1, 1, 1, (5, 30, 6, 0)), (5, 1, 2, 8, (14, 0, 14, 30))]
     return pd.DataFrame({
         "H_ID": [leg[0] for leg in legs], "P_ID": [leg[1] for leg in legs], "W_ID": [leg[2] for leg in legs],
         "W_ZWECK": [leg[3] for leg in legs], "W_RBW": 0, "W_SO1": 1,
@@ -534,20 +538,28 @@ def _imputed_time_wege():
         "W_FOLGETAG": 0, "hvm_imp": 4, "wegkm": 5.0, "wegkm_imp": 5.0, "wegmin_imp1": 30.0})
 
 
-def test_an_imputed_time_is_no_observation_in_the_seed_nor_on_the_reporting_day():
-    """The seed cannot read donor 1/1's work leg (arrival code 99), so PopulationSim counts the person ``other``. The
-    trip build imputes the whole chain (05:30-06:00 work, 14:00 home: an early duty); the reporting day must read
-    the imputed times as unreadable too, in the person's own day and in a donor day spliced into another plan."""
-    from braunschweig.popsim.mid.participation import derive_work_time_class_seed
+@pytest.mark.parametrize("case, censored_by_rewrite", [("unreadable_work_arrival", {}),
+                                                       ("unreadable_later_leg", {"early": 1})])
+def test_an_imputed_time_is_no_observation_in_the_seed_nor_on_the_reporting_day(case, censored_by_rewrite):
+    """Donor 1/1 has a leg with an unreadable time, so the trip build rewrites (imputes) every time of its chain:
+    the reporting day reads the imputed times as unreadable, in the person's own day and in a donor day spliced
+    into another plan, and the seed reads the same legs as unreadable (one predicate), also where its readable
+    legs alone would give a class (``unreadable_later_leg``: early). Donor 5/1, without an unreadable time, keeps
+    its class on both sides."""
+    from braunschweig.popsim.mid.participation import WORK_TIME_CLASS_SEED_COUNTS_ATTR, derive_work_time_class_seed
     from braunschweig.popsim.trips import build_validated_trip_table
     from braunschweig.synthesis.commute_day import donor_pool, plan_replacement
-    wege = _imputed_time_wege()
+    wege = _imputed_time_wege(case)
     seed_persons = pd.DataFrame({
         "H_ID": [1, 5], "P_ID": [1, 1], "HP_ALTER": [40, 45], "employment_status": ["vollzeit", "vollzeit"],
         "member_imputed": [False, False], "source_H_ID": [1, 5], "source_P_ID": [1, 1]})
     seed = derive_work_time_class_seed(seed_persons, wege, exclude_rbw_legs=True,
                                        drop_leading_arrive_home_leg=True, max_unclassified_stay_share=1.0)
     assert seed.set_index(["H_ID", "P_ID"])["work_time_class"].to_dict() == {(1, 1): "other", (5, 1): "early"}
+    counts = seed.attrs[WORK_TIME_CLASS_SEED_COUNTS_ATTR]
+    assert counts["n_real_donors_chain_rewritten"] == 1
+    assert counts["n_real_donors_class_censored_by_chain_rewrite"] == sum(censored_by_rewrite.values())
+    assert {k: v for k, v in counts["class_censored_by_chain_rewrite"].items() if v} == censored_by_rewrite
 
     persons = pd.DataFrame({"person_id": ["p", "q"], "H_ID": [1, 5], "P_ID": [1, 1]})
     table, _report = build_validated_trip_table(persons, wege, exclude_rbw_legs=True,
@@ -555,12 +567,13 @@ def test_an_imputed_time_is_no_observation_in_the_seed_nor_on_the_reporting_day(
     assert table["time_imputed"].dtype == bool
     assert table.groupby("person_id")["time_imputed"].any().to_dict() == {"p": True, "q": False}
     assert table[["departure_time", "arrival_time"]].notna().all().all()
-    # Positive control: read as observations, the imputed times make p an early duty (the defect).
-    assert _reporting_day_class(table.assign(time_imputed=False))["p"] == "early"
     assert _reporting_day_class(table).get("p", "other") == "other"
     assert _reporting_day_class(table)["q"] == "early"
-    effect = wtc.imputed_time_class_effect(table)
-    assert (effect["persons_with_imputed_time"], effect["became_unreadable"], effect["class_changed"]) == (1, 1, 0)
+    if case == "unreadable_work_arrival":
+        # Positive control: read as observations, the imputed times make p an early duty (the defect).
+        assert _reporting_day_class(table.assign(time_imputed=False))["p"] == "early"
+        effect = wtc.imputed_time_class_effect(table)
+        assert (effect["persons_with_imputed_time"], effect["became_unreadable"], effect["class_changed"]) == (1, 1, 0)
 
     donor_trips = donor_pool.donor_trips(
         pd.DataFrame({"HP_ID": ["1_1", "5_1"], "H_ID": [1, 5], "P_ID": [1, 1]}),

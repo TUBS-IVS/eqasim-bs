@@ -320,9 +320,9 @@ def require_followed_by_dropped_leg_marker(table: pd.DataFrame, *, where: str) -
 #: Bool column of the trip table (issue #709, shift days, ADR-0219 "Known limit (imputed times)"): True on a trip
 #: whose ``departure_time`` and ``arrival_time`` were written by the coded-time imputation of the trip build
 #: (cascade stage A, :func:`_impute_nan_time_unfixable`; it rewrites EVERY trip of the person, the readable ones
-#: included), so they are no reported clock times. The PopulationSim seed reads the same MiD leg as unreadable
-#: (code 99 / 701), so the work-time classes read an imputed trip as unreadable too
-#: (``work_time_classes.stay_outcomes``). False on a trip with the reported MiD times and on a synthetic return
+#: included), so they are no reported clock times. The work-time classes read an imputed trip as unreadable
+#: (``work_time_classes.stay_outcomes``), and the PopulationSim seed marks the same persons' MiD legs with the same
+#: column (:func:`mark_time_imputed_legs`, one predicate :func:`chain_times_rewritten`), so both censor the same stays. False on a trip with the reported MiD times and on a synthetic return
 #: (``plan_validation._append_return_home``; ``is_synthetic_closure`` marks its invented times). A chain copied by
 #: the attribute-matched replacement (stage B) keeps the donor chain's values. Never missing: a lost marker raises
 #: (:func:`require_time_imputed_marker`) rather than reading as False, which would turn an imputed time back into an
@@ -334,6 +334,49 @@ def require_time_imputed_marker(table: pd.DataFrame, *, where: str) -> pd.Series
     """The :data:`TIME_IMPUTED_COLUMN` of ``table`` as bool; raises ``ValueError`` naming ``where`` when the
     column is absent or holds a missing or non-boolean value."""
     return _require_trip_marker(table, TIME_IMPUTED_COLUMN, where=where)
+
+
+def chain_times_rewritten(person_keys: pd.DataFrame, departure_s, arrival_s) -> np.ndarray:
+    """Bool per row: the row's person has a row without a departure or an arrival time (NaN seconds).
+
+    The ONE predicate of "the trip build rewrites the times of this person's chain": such a person is
+    unfixable (``nan_times``), and :func:`_impute_nan_time_unfixable` hands exactly these persons to the
+    coded-time imputation, which rewrites EVERY time of the chain (or, where it cannot, the stage-B replacement
+    gives the person another donor's chain). The PopulationSim seed applies it to the kept MiD legs
+    (:func:`mark_time_imputed_legs`), so a diary whose times the reporting day does not keep gives no stay in
+    the seed either (ADR-0219, "Known limit (imputed times)").
+
+    Parameters
+    ----------
+    person_keys:
+        One column per person key, aligned with the times.
+    departure_s, arrival_s:
+        Seconds after midnight (:func:`mid_time_seconds` on MiD legs); NaN = unreadable.
+    """
+    unreadable = pd.Series(np.isnan(np.asarray(departure_s, dtype=float))
+                           | np.isnan(np.asarray(arrival_s, dtype=float)), index=person_keys.index)
+    return (unreadable.groupby([person_keys[column] for column in person_keys.columns], dropna=False)
+            .transform("any").to_numpy(dtype=bool))
+
+
+def mark_time_imputed_legs(kept_legs: pd.DataFrame, *, household_col: str = "H_ID",
+                           person_col: str = "P_ID") -> pd.DataFrame:
+    """``kept_legs`` (the legs :func:`legs_kept_by_the_trip_build` returned) plus the bool column
+    :data:`TIME_IMPUTED_COLUMN`: True on every leg of a person whose chain the trip build rewrites for an
+    unreadable clock time (:func:`chain_times_rewritten` on the times :func:`build_trip_table` reads,
+    ``W_SZS/W_SZM`` and ``W_AZS/W_AZM`` through :func:`mid_time_seconds`). The seed's counterpart of the
+    trip table's marker, as :func:`mark_dropped_followers` is of ``followed_by_dropped_leg``."""
+    out = kept_legs.copy()
+    out[TIME_IMPUTED_COLUMN] = chain_times_rewritten(
+        out[[household_col, person_col]], mid_time_seconds(out, "W_SZS", "W_SZM").to_numpy(),
+        mid_time_seconds(out, "W_AZS", "W_AZM").to_numpy())
+    n_persons = int(out[[household_col, person_col]].drop_duplicates().shape[0])
+    n_marked = int(out.loc[out[TIME_IMPUTED_COLUMN], [household_col, person_col]].drop_duplicates().shape[0])
+    logger.info("[popsim.trips] MiD legs: %d of %d persons (%.1f%%) have a kept leg without both clock times; the "
+                "trip build rewrites their chain, so all their %d legs are marked %s", n_marked, n_persons,
+                100.0 * n_marked / n_persons if n_persons else 0.0, int(out[TIME_IMPUTED_COLUMN].sum()),
+                TIME_IMPUTED_COLUMN)
+    return out
 
 
 def mark_dropped_followers(raw_legs: pd.DataFrame, kept_legs: pd.DataFrame, *,
@@ -1880,9 +1923,11 @@ def _impute_nan_time_unfixable(
         impute_chain_times,
     )
 
-    nan_rows = table["departure_time"].isna() | table["arrival_time"].isna()
+    # The shared predicate (chain_times_rewritten): the seed marks the same persons' legs.
+    rewritten = chain_times_rewritten(table[["person_id"]], table["departure_time"].to_numpy(),
+                                      table["arrival_time"].to_numpy())
     nan_time_persons = (
-        set(table.loc[nan_rows, "person_id"].unique()) & repair_report.unfixable_persons
+        set(table.loc[rewritten, "person_id"].unique()) & repair_report.unfixable_persons
     )
     if not nan_time_persons:
         return table, repair_report
