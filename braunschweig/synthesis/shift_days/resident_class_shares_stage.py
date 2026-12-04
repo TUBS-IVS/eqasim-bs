@@ -72,12 +72,13 @@ def validate(context):
 
 
 def residents_at_work(trips: pd.DataFrame, workplaces: pd.DataFrame, places: pd.DataFrame) -> tuple:
-    """``(residents, n_without_place, n_without_classified_stay)``: ``town, place_type, work_time_class`` of every
+    """``(residents, n_without_place, without_class)``: ``town, place_type, work_time_class`` of every
     resident with a trip to the own workplace on the reporting day whose workplace has a place; the others are
     counted. A resident whose stays there give no class (censored because the trip build dropped the closing leg,
     ADR-0219 decision 2, or an unreadable time) is ``other``, the classifier's rule for a person without a stay and
-    the class the PopulationSim seed gives the same diary; ``n_without_classified_stay`` counts them (with or
-    without a place). A workplace without a row in the places stage raises (a broken join, never "no place")."""
+    the class the PopulationSim seed gives the same diary; ``without_class`` counts them by cause
+    (``work_time_classes.unclassified_stay_causes``: ``censored_stay``, ``unreadable_time``; with or without a
+    place). A workplace without a row in the places stage raises (a broken join, never "no place")."""
     stays = _wtc.stays_from_trip_table(trips)
     classes = _wtc.classify_persons(stays, ["person_id"])
     # stays_from_trip_table validated the marker: complete bool.
@@ -89,7 +90,13 @@ def residents_at_work(trips: pd.DataFrame, workplaces: pd.DataFrame, places: pd.
                          % (len(unknown_persons), sorted(unknown_persons, key=str)[0]))
     at_work = at_work.merge(classes[["person_id", "work_time_class"]], on="person_id", how="left",
                             validate="one_to_one")
-    n_without_classified_stay = int(at_work["work_time_class"].isna().sum())
+    causes = _wtc.unclassified_stay_causes(trips, classes)
+    if len(causes) != int(at_work["work_time_class"].isna().sum()):
+        raise ValueError("[resident_class_shares_stage] %d resident(s) at work without a class but %d cause(s); the "
+                         "classifier and its cause count disagree" % (int(at_work["work_time_class"].isna().sum()),
+                                                                      len(causes)))
+    without_class = {cause: int((causes == cause).sum())
+                     for cause in (_wtc.CAUSE_CENSORED_STAY, _wtc.CAUSE_UNREADABLE_TIME)}
     at_work["work_time_class"] = at_work["work_time_class"].fillna("other")
     work = workplaces[["person_id", "location_id"]].drop_duplicates("person_id")
     place = places.drop_duplicates("location_id").set_index("location_id")
@@ -105,12 +112,12 @@ def residents_at_work(trips: pd.DataFrame, workplaces: pd.DataFrame, places: pd.
     residents = pd.DataFrame({"town": rows["town"].to_numpy()[has_place],
                               "place_type": rows["place_type"].to_numpy()[has_place],
                               "work_time_class": frame["work_time_class"].to_numpy()[has_place]})
-    return residents, int((~has_place).sum()), n_without_classified_stay
+    return residents, int((~has_place).sum()), without_class
 
 
 def execute(context):
     strength = validate_prior_strength(context.config(_classes.KEY_SHARE_PRIOR_STRENGTH))
-    residents, n_without_place, n_without_classified_stay = residents_at_work(
+    residents, n_without_place, without_class = residents_at_work(
         context.stage(TRIPS_STAGE), context.stage(WORKPLACES_STAGE)[0], context.stage(PLACES_STAGE))
     shares = _classes.resident_class_shares(residents, prior_strength=strength)
     region = shares[shares["town"] == _classes.REGION_TOWN]
@@ -130,7 +137,7 @@ def execute(context):
         "residents_by_place_type": {str(t): int(n) for t, n in zip(region["place_type"], region["n_residents"])},
         "residents_without_place": n_without_place,
         "residents_at_work": n_at_work,
-        "residents_at_work_without_classified_stay": n_without_classified_stay,
+        "residents_at_work_without_classified_stay": without_class,
         "pairs": int(len(pairs)),
         "pairs_below_prior_strength": int((pairs["n_residents"] < strength).sum()),
         "place_types_without_residents": sorted(set(place_fit.PLACE_TYPES) - set(region["place_type"])),
@@ -140,10 +147,14 @@ def execute(context):
     with open(os.path.join(context.path(), REPORT_NAME), "w", encoding="utf-8") as handle:
         json.dump(report, handle, indent=2, sort_keys=True)
     message = ("[resident_class_shares_stage] %d residents at the own workplace, %d with a place (%.1f%%), %d without "
-               "(left out); %d (%.1f%%) without a classified stay (censored: closing leg dropped by the trip build) "
-               "counted as other; %d pairs, %d below k=%.0f; place types without residents %s" % (
+               "(left out); counted as other without a classified stay: %d (%.1f%%) with a censored stay (closing "
+               "leg dropped by the trip build), %d (%.1f%%) with unreadable times only; %d pairs, %d below k=%.0f; "
+               "place types without residents %s" % (
                    n_at_work, len(residents), 100.0 * len(residents) / max(n_at_work, 1), n_without_place,
-                   n_without_classified_stay, 100.0 * n_without_classified_stay / max(n_at_work, 1),
+                   without_class[_wtc.CAUSE_CENSORED_STAY],
+                   100.0 * without_class[_wtc.CAUSE_CENSORED_STAY] / max(n_at_work, 1),
+                   without_class[_wtc.CAUSE_UNREADABLE_TIME],
+                   100.0 * without_class[_wtc.CAUSE_UNREADABLE_TIME] / max(n_at_work, 1),
                    report["pairs"], report["pairs_below_prior_strength"], strength,
                    report["place_types_without_residents"]))
     if n_at_work and not len(residents):

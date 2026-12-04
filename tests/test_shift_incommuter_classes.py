@@ -307,7 +307,8 @@ def test_every_admitted_donor_emits_times_of_its_own_pool():
     assert pools.attrs["not_representable"] == {"contracted_stays": 1, "shift_stay_not_from_home_to_home": 2,
                                                  "no_own_workplace_stay": 1, "unclosed_stay": 2, "untimed_leg_after_arrival": 0,
                                                  "unordered_commute_times": 0, "trip_order_disagrees": 0,
-                                                 "first_leg_not_from_home": 0, "unreadable_work_times": 0}
+                                                 "first_leg_not_from_home": 0, "first_leg_start_unknown": 0,
+                                                 "unreadable_work_times": 0}
 
 
 def test_two_short_stays_are_not_representable():
@@ -398,27 +399,35 @@ def test_a_disorder_outside_the_commute_trips_keeps_the_donor_in_the_ordinary_po
     assert (row["plan_depart_work_s"], row["plan_arrive_home_s"]) == (16 * H, 16.5 * H)
 
 
-@pytest.mark.parametrize("so1,legs,admitted_pool", [
+_EARLY_FIRST_LEG = [("home", "work", 5.5, 6), ("work", "home", 14, 14.5)]
+_ORDINARY_FIRST_LEG = [("home", "work", 7, 8), ("work", "home", 16, 16.5)]
+
+
+@pytest.mark.parametrize("so1,legs,expected", [
     # An early stay 06:00 -> 14:00 entered by the first leg of the diary.
-    (1, [("home", "work", 5.5, 6), ("work", "home", 14, 14.5)], "early"),
-    (2, [("home", "work", 5.5, 6), ("work", "home", 14, 14.5)], "early"),
+    (1, _EARLY_FIRST_LEG, ("early", "")),
+    (2, _EARLY_FIRST_LEG, (ic.NOT_REPRESENTABLE, "first_leg_not_from_home")),
+    # MiD codeplan W_SO1: 9 keine Angabe, 701 bei rbW nicht erhoben; a missing value is unknown too.
+    (9, _EARLY_FIRST_LEG, (ic.NOT_REPRESENTABLE, "first_leg_start_unknown")),
+    (np.nan, _EARLY_FIRST_LEG, (ic.NOT_REPRESENTABLE, "first_leg_start_unknown")),
     # An ordinary day 08:00 -> 16:00: the commute times' home departure is that same first leg.
-    (1, [("home", "work", 7, 8), ("work", "home", 16, 16.5)], "other"),
-    (2, [("home", "work", 7, 8), ("work", "home", 16, 16.5)], "other"),
+    (1, _ORDINARY_FIRST_LEG, ("other", "")),
+    (2, _ORDINARY_FIRST_LEG, (ic.NOT_REPRESENTABLE, "first_leg_not_from_home")),
+    (701, _ORDINARY_FIRST_LEG, (ic.NOT_REPRESENTABLE, "first_leg_start_unknown")),
 ])
-def test_a_first_leg_that_did_not_start_at_home_gives_no_commute_from_home(so1, legs, admitted_pool):
+def test_a_first_leg_that_did_not_start_at_home_gives_no_commute_from_home(so1, legs, expected):
     # The trip build writes preceding_purpose "home" on every first leg; only W_SO1 tells whether the day really
-    # started at home (1) or elsewhere (2). W_SO1 = 1 is the positive control with the same times.
+    # started at home (1), elsewhere (2) or is not recorded (any other code). W_SO1 = 1 is the positive control with
+    # the same times.
     trips = pd.DataFrame([_trip(23, i, *leg, so1=so1) for i, leg in enumerate(legs)])
     assert trips.loc[0, "preceding_purpose"] == "home"
     donors = with_donor_household(pd.DataFrame({"person_id": [23], "employed": True}))
     pools = ic.donor_pools(donors, trips, "person_id")
     row = pools.iloc[0]
-    if so1 == 1:
-        assert (row["pool"], row["reason"]) == (admitted_pool, "")
-    else:
-        assert (row["pool"], row["reason"]) == (ic.NOT_REPRESENTABLE, "first_leg_not_from_home")
-        assert pools.attrs["not_representable"]["first_leg_not_from_home"] == 1
+    assert (row["pool"], row["reason"]) == expected
+    if expected[1]:
+        assert pools.attrs["not_representable"][expected[1]] == 1
+        assert sum(pools.attrs["not_representable"].values()) == 1
         assert np.isnan(row["plan_depart_home_s"])
 
 
@@ -801,7 +810,8 @@ def test_the_incommuter_stage_runs_with_the_switch_on_and_off(monkeypatch, tmp_p
         assert shift["donors_not_representable"] == {"contracted_stays": 1, "shift_stay_not_from_home_to_home": 2,
                                                      "no_own_workplace_stay": 1, "unclosed_stay": 1, "untimed_leg_after_arrival": 0,
                                                      "unordered_commute_times": 0, "trip_order_disagrees": 0,
-                                                     "first_leg_not_from_home": 0, "unreadable_work_times": 0}
+                                                     "first_leg_not_from_home": 0, "first_leg_start_unknown": 0,
+                                                     "unreadable_work_times": 0}
         assert shift["fallback_rates"]["donors_not_representable"] == pytest.approx(5 / 12)
         assert shift["fallback_rates"]["n_region_fallback"] == 0.0
         assert set(shift["donor_draw_by_class"]) == {"early", "late", "other"}

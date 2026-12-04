@@ -278,7 +278,8 @@ def work_dir_output_digest(work_dir: Path) -> str:
     return digest.hexdigest() if found else "none"
 
 
-def run_identity_rows(stage_files: dict, work_dirs: dict, households: dict, digests: dict) -> tuple[pd.DataFrame, dict]:
+def run_identity_rows(stage_files: dict, work_dirs: dict, households: dict, digests: dict, *,
+                      allow_missing_batch_output: bool = False) -> tuple[pd.DataFrame, dict]:
     """Point 0, run identity: whether ``--off`` and ``--on`` name two different runs, each the one of its work dir.
 
     ``stage_files`` / ``work_dirs`` / ``households`` / ``digests``: keyed ``off`` / ``on`` (the stage cache
@@ -288,7 +289,9 @@ def run_identity_rows(stage_files: dict, work_dirs: dict, households: dict, dige
     name (one stage configuration: the synpp hash covers the stage's config, the control toggle included),
     or when a file's placed households are no rows of its own work directory's batch outputs
     (``control_acceptance.stage_matches_work_dir``). A work directory without any batch output cannot be
-    checked: that is logged as a warning and named in the row's reason and the summary.
+    checked, so it also fails point 0 (the pair is not shown to be the runs it claims to be), unless
+    ``allow_missing_batch_output`` (CLI ``--allow-missing-batch-output``) accepts it explicitly: then it is
+    logged as a warning and named in the row's reason and the summary.
 
     Two different files with identical bytes are allowed (independent runs can place the same households);
     they are told apart by their provenance, which the returned identification lists: file name, synpp
@@ -310,10 +313,14 @@ def run_identity_rows(stage_files: dict, work_dirs: dict, households: dict, dige
                         "configuration, while the control toggle is part of the stage's synpp hash")
     for name in ("off", "on"):
         match = ca.stage_matches_work_dir(households[name], work_dirs[name])
-        if match is None:
+        if match is None and not allow_missing_batch_output:
+            problems.append(f"the work directory of the run {labels[name]} holds no batch output, so its stage cache "
+                            "file cannot be checked against it (pass --allow-missing-batch-output to accept that)")
+        elif match is None:
             LOGGER.warning("[evaluate] run %s: the work directory holds no batch output; the stage cache file "
-                           "cannot be checked against it", labels[name])
-            checked.append(f"run {labels[name]}: not checked against its work directory (no batch output)")
+                           "cannot be checked against it (accepted by --allow-missing-batch-output)", labels[name])
+            checked.append(f"run {labels[name]}: not checked against its work directory (no batch output; accepted "
+                           "by --allow-missing-batch-output)")
         elif match["n_unmatched"]:
             problems.append(f"the stage cache file of the run {labels[name]} does not hold the population of its work "
                             f"directory: {match['n_unmatched']} of {match['n_households']} placed households are no "
@@ -439,6 +446,10 @@ def main(argv=None) -> int:
     parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
     parser.add_argument("--set", dest="overrides", action="append", default=[], metavar="KEY=VALUE")
     parser.add_argument("--min-donor-match-share", type=float, default=DEFAULT_MIN_DONOR_MATCH_SHARE)
+    parser.add_argument("--allow-missing-batch-output", action="store_true",
+                        help="accept a work directory without batch output in point 0 (the stage cache file is then "
+                             "not checked against it; a warning and the summary say so); without the flag such a "
+                             f"pair is invalid (exit {EXIT_INVALID_PAIR})")
     parser.add_argument("--diagnostics-only", action="store_true",
                         help="exit 0 although acceptance rows failed (the reports are written either way); "
                              f"an invalid OFF/ON pair still exits {EXIT_INVALID_PAIR}")
@@ -465,7 +476,8 @@ def main(argv=None) -> int:
     digests = {name: file_sha256(path) for name, path in stage_files.items()}
     # Point 0: without a real OFF/ON pair, points 1 to 4 are no paired verdict (the reports are still written).
     identity, run_identification = run_identity_rows(
-        stage_files, work_dirs, {name: households for name, (households, _) in populations.items()}, digests)
+        stage_files, work_dirs, {name: households for name, (households, _) in populations.items()}, digests,
+        allow_missing_batch_output=args.allow_missing_batch_output)
     pair = pd.concat([identity, ca.check_run_pair(solves["off"], solves["on"], configured_off=names_off_config,
                                                   configured_on=names_on)], ignore_index=True)
 

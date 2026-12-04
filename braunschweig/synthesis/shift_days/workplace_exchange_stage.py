@@ -12,7 +12,7 @@ the far side exactly as ``synthesis.population.spatial.primary.locations.define_
 ``synthesis.population.trips`` (the work-time class of the person's own day through
 ``work_time_classes.stays_from_trip_table`` and ``classify_persons``; a worker without a classified stay at the own
 workplace is ``other``, the rule of ADR-0219 decision 4, counted and bounded by ``exchange_max_unclassified_share``;
-a worker whose only stays are censored because the trip build dropped their closing leg is counted apart),
+a worker with a trip there but no classified stay is counted by cause, censored stay or unreadable time),
 the places of ADR-0219 decision 9 (:data:`PLACES_STAGE`), the desired commute distances (for the deviation
 report only) and the committed place-weights table of the pilot fit the owner confirmed (decision 9).
 
@@ -360,12 +360,11 @@ def _workers(df_work, persons, homes, places, trips, weights, *, origin_column, 
     classes = _work_time_classes.classify_persons(stays, ["person_id"])
     frame["work_time_class"] = frame["person_id"].map(dict(zip(classes["person_id"], classes["work_time_class"])))
     # A worker without a classified stay at the own workplace is `other` (ADR-0219 decision 4); counted and bounded
-    # in execute(). A worker WITH a trip there but no classified stay had only censored stays (the trip build dropped
-    # the closing leg; stays_from_trip_table already validated the marker) or an unreadable time: counted apart.
+    # in execute(). A worker WITH a trip there but no classified stay is counted by cause (a censored stay: the trip
+    # build dropped the closing leg; or an unreadable time), NaN for every other worker.
     frame["class_from_trips"] = frame["work_time_class"].notna()
     frame["in_trip_table"] = frame["person_id"].isin(set(trips["person_id"]))
-    frame["trip_to_own_workplace"] = frame["person_id"].isin(
-        set(trips.loc[trips["to_own_workplace"].astype(bool), "person_id"]))
+    frame["unclassified_cause"] = frame["person_id"].map(_work_time_classes.unclassified_stay_causes(trips, classes))
     frame["work_time_class"] = frame["work_time_class"].fillna(_exchange.OTHER)
 
     place = places.drop_duplicates("location_id").set_index("location_id")
@@ -395,16 +394,20 @@ def _unclassified(workers: pd.DataFrame, max_share: float) -> dict:
     unclassified_mask = placed & ~workers["class_from_trips"].to_numpy(bool)
     unclassified = int(unclassified_mask.sum())
     without_trips = int((placed & ~workers["in_trip_table"].to_numpy(bool)).sum())
-    # Of the unclassified: a trip to the own workplace, but every stay there censored (closing leg dropped by the
-    # trip build, ADR-0219 decision 2) or with an unreadable time.
-    censored = int((unclassified_mask & workers["trip_to_own_workplace"].to_numpy(bool)).sum())
+    # Of the unclassified, those with a trip to the own workplace by cause (work_time_classes.unclassified_stay_causes):
+    # a censored stay (closing leg dropped by the trip build, ADR-0219 decision 2) or only unreadable times.
+    cause = workers["unclassified_cause"]
+    censored = int((unclassified_mask & cause.eq(_work_time_classes.CAUSE_CENSORED_STAY).to_numpy(bool)).sum())
+    unreadable = int((unclassified_mask & cause.eq(_work_time_classes.CAUSE_UNREADABLE_TIME).to_numpy(bool)).sum())
     share = _share(unclassified, n) if n else 0.0
     counts = {"workers_with_place": n, "without_stay_at_own_workplace": unclassified, "share": share,
-              "without_any_trip": without_trips, "with_censored_stay_only": censored, "limit": max_share}
+              "without_any_trip": without_trips, "with_censored_stay": censored, "with_unreadable_time": unreadable,
+              "limit": max_share}
     logger.info("%s work-time class from the trip table: %d of %d workers with a place (%.1f%%) classified, %d (%.1f%%) "
-                "without a classified stay at the own workplace and counted as other (%d without any trip, %d with "
-                "only censored stays: the trip build dropped the closing leg)", _LOG_TAG,
-                n - unclassified, n, 100.0 * (1.0 - share), unclassified, 100.0 * share, without_trips, censored)
+                "without a classified stay at the own workplace and counted as other (%d without any trip; with a trip "
+                "there: %d with a censored stay, the trip build dropped the closing leg, %d with unreadable times "
+                "only)", _LOG_TAG, n - unclassified, n, 100.0 * (1.0 - share), unclassified, 100.0 * share,
+                without_trips, censored, unreadable)
     if share > max_share:
         raise ValueError("%s %d of %d workers with a place (%.1f%%) carry no work-time class from "
                          "synthesis.population.trips (%d have no trip at all), more than %s = %.2f: the join of the trip "

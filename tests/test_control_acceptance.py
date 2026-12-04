@@ -830,6 +830,26 @@ def test_the_script_checks_each_stage_cache_file_against_its_own_work_directory(
     assert reasons.str.contains("1 of 4 placed households").any()
 
 
+def test_a_work_directory_without_batch_output_fails_point_zero_unless_accepted(tmp_path):
+    """Without batch output the stage file cannot be shown to belong to its run: an invalid pair by default; the
+    explicit flag accepts it and names the gap in the reason."""
+    import shutil
+    script = _script()
+    common, stages, work_dirs = _write_cli_inputs(tmp_path, script)
+    shutil.rmtree(Path(work_dirs["off"]) / "batch_000" / "output")
+    assert script.main(_pair_args(stages, work_dirs) + common + ["--diagnostics-only"]) == script.EXIT_INVALID_PAIR
+    acceptance = pd.read_csv(tmp_path / "out" / "acceptance_populationsim.csv", dtype={"ars5": str})
+    identity = acceptance.query("point == 0 and scope == 'run identity'")
+    assert not identity["passed"].any()
+    assert identity["reason"].str.contains("run without the control holds no batch output").any()
+    status = script.main(_pair_args(stages, work_dirs) + common + ["--diagnostics-only", "--allow-missing-batch-output"])
+    assert status != script.EXIT_INVALID_PAIR
+    acceptance = pd.read_csv(tmp_path / "out" / "acceptance_populationsim.csv", dtype={"ars5": str})
+    identity = acceptance.query("point == 0 and scope == 'run identity'")
+    assert identity["passed"].all()
+    assert identity["reason"].str.contains("accepted by --allow-missing-batch-output").all()
+
+
 def test_the_script_refuses_two_stage_cache_files_with_one_synpp_name(tmp_path):
     import shutil
     script = _script()

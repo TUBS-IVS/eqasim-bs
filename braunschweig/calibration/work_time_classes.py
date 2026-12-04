@@ -485,6 +485,41 @@ def _dropped_successor_flags(frame: pd.DataFrame, *, caller: str) -> pd.Series:
     return _require_complete_bool(frame, FOLLOWED_BY_DROPPED_LEG, caller=caller)
 
 
+#: Causes of :func:`unclassified_stay_causes`.
+CAUSE_CENSORED_STAY = "censored_stay"
+CAUSE_UNREADABLE_TIME = "unreadable_time"
+
+
+def unclassified_stay_causes(trips: pd.DataFrame, classes: pd.DataFrame) -> pd.Series:
+    """Why a person with a trip to the own workplace has no class: one entry per such person absent from ``classes``.
+
+    :func:`stays_from_trip_table` returns a stay for every trip to the own workplace that has readable times and is
+    not censored, so every such trip of an unclassified person was censored or had an unreadable time.
+    :data:`CAUSE_CENSORED_STAY` when at least one of them carries :data:`FOLLOWED_BY_DROPPED_LEG`, else
+    :data:`CAUSE_UNREADABLE_TIME`. Callers count the two causes apart (fallback transparency).
+
+    Parameters
+    ----------
+    trips:
+        The trip table :func:`stays_from_trip_table` read (``person_id``, ``to_own_workplace``,
+        :data:`FOLLOWED_BY_DROPPED_LEG`).
+    classes:
+        :func:`classify_persons` on those stays (``person_id``).
+
+    Returns
+    -------
+    pd.Series
+        Cause per person, index ``person_id``, sorted.
+    """
+    own = _require_complete_bool(trips, "to_own_workplace", caller="unclassified_stay_causes").to_numpy()
+    dropped = _dropped_successor_flags(trips, caller="unclassified_stay_causes").to_numpy()
+    frame = pd.DataFrame({"person_id": trips["person_id"].to_numpy()[own], "censored": dropped[own]})
+    per_person = frame.groupby("person_id", sort=True)["censored"].any()
+    per_person = per_person[~per_person.index.isin(set(classes["person_id"]))]
+    return pd.Series(np.where(per_person.to_numpy(dtype=bool), CAUSE_CENSORED_STAY, CAUSE_UNREADABLE_TIME),
+                     index=per_person.index, name="cause", dtype=object)
+
+
 def stays_from_trip_table(trips: pd.DataFrame) -> pd.DataFrame:
     """Stays at the own workplace from the ``synthesis.population.trips`` contract.
 

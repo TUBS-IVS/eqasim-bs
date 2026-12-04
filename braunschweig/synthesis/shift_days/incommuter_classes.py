@@ -73,15 +73,21 @@ REASON_UNTIMED_LEG = "untimed_leg_after_arrival"
 REASON_UNORDERED = "unordered_commute_times"
 REASON_ORDER_DISAGREES = "trip_order_disagrees"
 REASON_FIRST_LEG_NOT_FROM_HOME = "first_leg_not_from_home"
+REASON_FIRST_LEG_START_UNKNOWN = "first_leg_start_unknown"
 REASON_UNREADABLE = "unreadable_work_times"
 REASONS = (REASON_CONTRACTED, REASON_NOT_HOME_TO_HOME, REASON_NO_STAY, REASON_UNCLOSED, REASON_UNTIMED_LEG,
-           REASON_UNORDERED, REASON_ORDER_DISAGREES, REASON_FIRST_LEG_NOT_FROM_HOME, REASON_UNREADABLE)
+           REASON_UNORDERED, REASON_ORDER_DISAGREES, REASON_FIRST_LEG_NOT_FROM_HOME, REASON_FIRST_LEG_START_UNKNOWN,
+           REASON_UNREADABLE)
 
 #: MiD start situation of the diary's first recorded leg (carried on every leg by ``popsim.trips.build_trip_table``,
-#: which keeps all Wege columns). 1: the day starts at home; any other value (2: elsewhere) means the trip build's
+#: which keeps all Wege columns). MiD 2023 B1 codeplan, sheet ``Wege``, ``W_SO1`` ("Startort 1. Weg"): 1 zu Hause,
+#: 2 anderer Ort, 9 keine Angabe, 701 bei rbW nicht erhoben, 809 ab 2. Weg nicht erhoben, 810 Person hat auch Wege im
+#: Ausland (CATI/CAWI). Only 1 is a reported home origin and only 2 a reported other origin; every other value
+#: (missing included) leaves the origin unknown. In both of the last cases the trip build's
 #: ``preceding_purpose == "home"`` on the first leg is the diary-starts-at-home convention, not a reported origin.
 START_SITUATION_COLUMN = "W_SO1"
 START_SITUATION_HOME = 1
+START_SITUATION_ELSEWHERE = 2
 
 #: Share (0..1) above which a fallback of the classes is logged as a warning: agents on a region row, agents without a
 #: prior, agents without a place (each over the agents), donors not representable (over the donors). ASSUMPTION: a
@@ -372,10 +378,12 @@ def donor_work_stays(hts_trips: pd.DataFrame, person_col: str) -> pd.DataFrame:
     ``entered_from_home``: the entering trip's ``preceding_purpose`` is ``home``, except for a stay entered by the
     donor's first leg in diary order whose :data:`START_SITUATION_COLUMN` is not :data:`START_SITUATION_HOME`: the
     trip build writes ``home`` on every first leg (diary-starts-at-home convention), so only the recorded start
-    situation tells whether that leg left home. Such a stay is marked ``first_leg_not_from_home``.
+    situation tells whether that leg left home. Such a stay is marked ``first_leg_not_from_home`` (recorded
+    :data:`START_SITUATION_ELSEWHERE`) or ``first_leg_start_unknown`` (any other value, missing included).
 
     Returns ``person, arrival_s, departure_s, trip_in_departure_s, trip_out_arrival_s, entered_from_home,
-    left_for_home, left_by_untimed_leg, first_leg_not_from_home`` (seconds after midnight; NaN where a stay is not
+    left_for_home, left_by_untimed_leg, first_leg_not_from_home, first_leg_start_unknown`` (seconds after midnight;
+    NaN where a stay is not
     closed or is left by a leg without departure time; ``left_by_untimed_leg`` marks the second case, e.g. the MiD
     summary leg of regular business trips that follows the arrival at work).
     """
@@ -390,6 +398,7 @@ def donor_work_stays(hts_trips: pd.DataFrame, person_col: str) -> pd.DataFrame:
     group = t.groupby(person_col, sort=False)
     t["_has_next"] = group[person_col].shift(-1).notna()
     t["_first_not_home"] = _first_leg_not_from_home(t, person_col)
+    t["_first_unknown"] = _first_leg_start_unknown(t, person_col)
     for column in ("preceding_purpose", "following_purpose", "departure_time", "arrival_time", "_closure"):
         t["_next_" + column] = group[column].shift(-1)
     own = t[t["_own"]]
@@ -397,26 +406,40 @@ def donor_work_stays(hts_trips: pd.DataFrame, person_col: str) -> pd.DataFrame:
               & (own["_next_preceding_purpose"] == "work"))
     next_departure = pd.to_numeric(own["_next_departure_time"], errors="coerce")
     first_not_home = own["_first_not_home"].to_numpy(dtype=bool)
+    first_unknown = own["_first_unknown"].to_numpy(dtype=bool)
     return pd.DataFrame({
         "person": own[person_col].to_numpy(),
         "arrival_s": pd.to_numeric(own["arrival_time"], errors="coerce").to_numpy(dtype=float),
         "departure_s": np.where(closes, next_departure, np.nan),
         "trip_in_departure_s": pd.to_numeric(own["departure_time"], errors="coerce").to_numpy(dtype=float),
         "trip_out_arrival_s": np.where(closes, pd.to_numeric(own["_next_arrival_time"], errors="coerce"), np.nan),
-        "entered_from_home": (own["preceding_purpose"] == "home").to_numpy(dtype=bool) & ~first_not_home,
+        "entered_from_home": ((own["preceding_purpose"] == "home").to_numpy(dtype=bool) & ~first_not_home
+                              & ~first_unknown),
         "left_for_home": (closes & (own["_next_following_purpose"] == "home")).to_numpy(dtype=bool),
         "left_by_untimed_leg": (closes & next_departure.isna()).to_numpy(dtype=bool),
         "first_leg_not_from_home": first_not_home,
+        "first_leg_start_unknown": first_unknown,
     })
 
 
-def _first_leg_not_from_home(ordered: pd.DataFrame, person_col: str) -> pd.Series:
-    """Per trip of ``ordered`` (sorted by person and diary order): whether it is the person's first leg and its
-    :data:`START_SITUATION_COLUMN` is not :data:`START_SITUATION_HOME` (2, another code or missing: the origin is not
-    recorded as home)."""
+def _first_leg_start(ordered: pd.DataFrame, person_col: str) -> tuple:
+    """``(first, start)`` per trip of ``ordered`` (sorted by person and diary order): whether it is the person's
+    first leg, and its :data:`START_SITUATION_COLUMN` as a number (NaN when missing or not numeric)."""
     first = ~ordered[person_col].duplicated(keep="first")
-    start = pd.to_numeric(ordered[START_SITUATION_COLUMN], errors="coerce")
-    return first & (start != START_SITUATION_HOME)
+    return first, pd.to_numeric(ordered[START_SITUATION_COLUMN], errors="coerce")
+
+
+def _first_leg_not_from_home(ordered: pd.DataFrame, person_col: str) -> pd.Series:
+    """Per trip of ``ordered``: the person's first leg with the recorded start :data:`START_SITUATION_ELSEWHERE`."""
+    first, start = _first_leg_start(ordered, person_col)
+    return first & (start == START_SITUATION_ELSEWHERE)
+
+
+def _first_leg_start_unknown(ordered: pd.DataFrame, person_col: str) -> pd.Series:
+    """Per trip of ``ordered``: the person's first leg whose start is neither recorded as home nor as elsewhere
+    (``keine Angabe``, not collected, missing; see :data:`START_SITUATION_COLUMN`)."""
+    first, start = _first_leg_start(ordered, person_col)
+    return first & ~start.isin((START_SITUATION_HOME, START_SITUATION_ELSEWHERE))
 
 
 def _minutes(seconds: float) -> float:
@@ -464,13 +487,21 @@ def _orders_agree(trips: pd.DataFrame) -> bool:
     return True
 
 
-def _outbound_is_first_leg_not_from_home(trips: pd.DataFrame, person_col: str) -> bool:
-    """Whether the way home -> work the commute times come from (diary order; :func:`_orders_agree` has checked that
-    the departure order picks the same trip) is the donor's first leg with a start situation other than home."""
+def _outbound_first_leg_reason(trips: pd.DataFrame, person_col: str) -> str:
+    """The reason the way home -> work the commute times come from (diary order; :func:`_orders_agree` has checked
+    that the departure order picks the same trip) gives no departure from home, or ``""``: it is the donor's first leg
+    and its start was recorded elsewhere (:data:`REASON_FIRST_LEG_NOT_FROM_HOME`) or is unknown
+    (:data:`REASON_FIRST_LEG_START_UNKNOWN`)."""
     order = "trip_id" if "trip_id" in trips.columns else "departure_time"
     ordered = trips.sort_values(order, kind="stable").reset_index(drop=True)
     outbound = _picked_commute_trips(ordered)[0]
-    return bool(outbound.name == 0 and _first_leg_not_from_home(ordered, person_col).iloc[0])
+    if outbound.name != 0:
+        return ""
+    if _first_leg_not_from_home(ordered, person_col).iloc[0]:
+        return REASON_FIRST_LEG_NOT_FROM_HOME
+    if _first_leg_start_unknown(ordered, person_col).iloc[0]:
+        return REASON_FIRST_LEG_START_UNKNOWN
+    return ""
 
 
 def _check_admitted_times(pools: pd.DataFrame, person_col: str) -> None:
@@ -507,7 +538,9 @@ def donor_pools(donors: pd.DataFrame, hts_trips: pd.DataFrame, person_col: str) 
       commute times' work departure is not after their work arrival, e.g. a business visit before the own workplace
       or a diary that starts at work), ``first_leg_not_from_home`` (the shift stay left for home, or the ordinary
       branch's way home -> work, is entered by the diary's first leg and MiD ``W_SO1`` says that leg did not start at
-      home: the trip build's ``home`` origin of a first leg is a convention, not a report) and
+      home: the trip build's ``home`` origin of a first leg is a convention, not a report),
+      ``first_leg_start_unknown`` (the same, but ``W_SO1`` records no start situation: ``keine Angabe``, not
+      collected or missing) and
       ``unreadable_work_times`` (for the ordinary branch: a stay at the own workplace without arrival time, or commute
       times without a finite work arrival and departure; ``classify_stay`` calls a missing time ``other``, so the
       class is unknown).
@@ -545,8 +578,11 @@ def donor_pools(donors: pd.DataFrame, hts_trips: pd.DataFrame, person_col: str) 
             result[pid] = (cls, "", tuple(float(v) for v in times))
         elif (shift["first_leg_not_from_home"] & shift["left_for_home"]).any():
             # A shift stay left for home and entered by the diary's first leg, which did not start at home (MiD
-            # W_SO1 != 1): the home -> work commute it would give was never reported.
+            # W_SO1 == 2): the home -> work commute it would give was never reported.
             result[pid] = (NOT_REPRESENTABLE, REASON_FIRST_LEG_NOT_FROM_HOME, nan4)
+        elif (shift["first_leg_start_unknown"] & shift["left_for_home"]).any():
+            # The same, but W_SO1 records no start situation: a home origin is not known, so it is not assumed.
+            result[pid] = (NOT_REPRESENTABLE, REASON_FIRST_LEG_START_UNKNOWN, nan4)
         elif len(shift):
             result[pid] = (NOT_REPRESENTABLE, REASON_NOT_HOME_TO_HOME, nan4)
         elif (own["departure_s"].isna() & ~own["left_by_untimed_leg"]).any():
@@ -565,10 +601,10 @@ def donor_pools(donors: pd.DataFrame, hts_trips: pd.DataFrame, person_col: str) 
         elif not _orders_agree(trips_by[pid]):
             # The stays (diary order) and the commute times (departure order) would come from different trips.
             result[pid] = (NOT_REPRESENTABLE, REASON_ORDER_DISAGREES, nan4)
-        elif _outbound_is_first_leg_not_from_home(trips_by[pid], person_col):
+        elif _outbound_first_leg_reason(trips_by[pid], person_col):
             # The commute times' way home -> work is the diary's first leg, which did not start at home (MiD
-            # W_SO1 != 1): its departure is no departure from home.
-            result[pid] = (NOT_REPRESENTABLE, REASON_FIRST_LEG_NOT_FROM_HOME, nan4)
+            # W_SO1 == 2) or has no recorded start situation: its departure is no known departure from home.
+            result[pid] = (NOT_REPRESENTABLE, _outbound_first_leg_reason(trips_by[pid], person_col), nan4)
         else:
             times = extract_commute_times(trips_by[pid])
             with np.errstate(invalid="ignore"):

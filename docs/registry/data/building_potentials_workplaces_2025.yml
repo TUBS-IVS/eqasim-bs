@@ -48,6 +48,9 @@ storage:
 verification:
   verifier_entry: F5
   notes: |
+    Entry F5 reports the release MISSING when release.json or building_changes.csv is absent beside
+    workplace_potentials.gpkg, also with the shift-days workplace exchange switched off (the input check reads no
+    config).
     The script re-opens the written file with braunschweig.data.building_potentials.load_potentials, compares every
     column except assigned_Workers with the delivered layer and checks every municipal target within 1e-6 relative
     before the directory appears. Pinned by tests/test_prepare_workplace_potentials.py.
