@@ -4,7 +4,8 @@ Issue #709 (shift days, ADR-0219), section 7.8 of the design: the work-time-clas
 is judged on two PopulationSim runs at one commit, the control off and on. This module holds the
 pre-registered numeric rule (:func:`meets_target`), the realised fit of every ACTIVE district
 control of a run (:func:`control_fit`), the number of different diaries behind the early and late
-persons (:func:`diaries_behind`) and the four acceptance points (:func:`evaluate_control_runs`).
+persons (:func:`diaries_behind`), the four acceptance points (:func:`evaluate_control_runs`) and the check
+that the two runs form an OFF/ON pair at all (:func:`check_run_pair`, point 0).
 It is a reusable analysis, not a synthesis step; ``scripts/evaluate_work_time_class_runs.py`` is its
 command line.
 
@@ -58,17 +59,29 @@ CENSUS_TIER = "tier3"
 #: ``active`` is False for a margin that was NOT a control of the solve (the school-degree margins when
 #: the census controls of tier 3 are off): it is then a measurement against the census, not a used control.
 #: ``target_share`` is the share the judgement uses (the solve's own share after
-#: :func:`apply_solve_targets`), ``file_share`` the share of the committed target file.
+#: :func:`apply_solve_targets`), ``file_share`` the share of the committed target file (for the
+#: school-degree margins: the census share). ``reason`` makes a margin unusable; ``note`` is provenance
+#: that does not (e.g. a student margin judged on the batch targets because the optional student
+#: targets file was not given).
 MARGIN_COLUMNS = ("ars5", "control", "category", "level", "tier", "target_share", "file_share", "expression",
-                  "base_expression", "min_age", "max_age", "reason", "active")
+                  "base_expression", "min_age", "max_age", "reason", "active", "note")
 #: Columns of the fit table: the margin plus what was realised.
 FIT_COLUMNS = (*MARGIN_COLUMNS, "realised_share", "n_units", "meets_target")
 #: Person age columns, in the order they are looked for (the seed expressions use ``HP_ALTER``).
 AGE_COLUMNS = ("HP_ALTER", "age")
 #: Persons without a plan source key are not counted in :func:`diaries_behind`.
 DIARY_COLUMNS = ("ars5", "category", "n_persons", "n_diaries", "n_effective_diaries")
+#: ``target_basis``: what ``value`` / ``bound`` / ``passed`` are judged against (``solve`` = the shares the
+#: run's own solve used, ``census`` = the census share of point 2). ``solve_value`` / ``solve_bound`` /
+#: ``solve_met``: for point 2, the realised-versus-solve comparison of the run with the control, reported
+#: beside the verdict and never part of it. Point 0 is the check that the two runs form an OFF/ON pair
+#: (:func:`check_run_pair`).
 ACCEPTANCE_COLUMNS = ("point", "scope", "ars5", "control", "category", "value", "bound", "unit",
-                      "passed", "met_off", "met_on", "reason")
+                      "passed", "met_off", "met_on", "reason", "target_basis", "solve_value", "solve_bound",
+                      "solve_met")
+#: Reason of a student margin without the optional student targets file; :func:`apply_solve_targets`
+#: turns it into a ``note`` once the run's solve supplies the margin's target.
+STUDENT_FILE_NOT_GIVEN = "student targets file not given"
 
 _AGGREGATE_ARS5 = ("03ZGB", "Gesamt")
 
@@ -116,7 +129,7 @@ def _margin_row(ars5, control, category, level, tier, target_share, expression, 
     return {"ars5": ars5, "control": control, "category": category, "level": level, "tier": tier,
             "target_share": target_share, "file_share": target_share, "expression": expression,
             "base_expression": base_expression, "min_age": min_age, "max_age": max_age,
-            "reason": reason, "active": active}
+            "reason": reason, "active": active, "note": ""}
 
 
 def _entry_expression(ctl, predicate: str) -> str:
@@ -135,9 +148,10 @@ def _entry_margins(ctl, data_path, student_targets, districts_hint) -> list:
 
     if ctl.name in kac.STUDENT_ENTRY_NAMES:
         # The counts of a student entry are built per run (student_targets); their shares are the
-        # file's own, so the rows carry no census share table of their own.
+        # file's own, so the rows carry no census share table of their own. Without the file the rows
+        # have no share yet; apply_solve_targets gives them the batch targets where the solve has them.
         if student_targets is None:
-            return [row(k, label, pred, np.nan, "student targets file not given")
+            return [row(k, label, pred, np.nan, STUDENT_FILE_NOT_GIVEN)
                     for k in districts_hint for label, pred in ctl.categories]
         sub = student_targets[student_targets["control"] == ctl.name]
         shares = {(str(r.ars5).zfill(5), r.category): float(r.target_share) for r in sub.itertuples()}
@@ -203,7 +217,9 @@ def margins_for_entries(entries: Iterable, data_path, *, kreis_table: pd.DataFra
     over the row. ``kreis_table``: the imported census Kreis table
     (``mid.load_kreis_control_table``), the source of the school-degree shares.
     ``student_targets``: the stage's student targets file (``ars5, control, category,
-    target_share``) when a student entry is active; without it its rows carry a reason.
+    target_share``) when a student entry is active; without it its rows carry the reason
+    :data:`STUDENT_FILE_NOT_GIVEN`, which :func:`apply_solve_targets` turns into a note where the solve
+    supplies the target.
 
     The districts are those of the registry targets (the region row dropped); with no registry entry
     those of ``kreis_table``. A target that cannot be read raises; a single missing value is a row
@@ -471,10 +487,18 @@ def apply_solve_targets(margins: pd.DataFrame, solve: pd.DataFrame) -> pd.DataFr
     the file share; a registry entry gets the reason "not a control of this run's solve" (the school
     margins are a measurement against the census either way, :func:`margins_for_entries`). A district
     without a row in the solve, or a group summing to 0, is a reason as well.
+
+    A student margin built without the optional student targets file (reason
+    :data:`STUDENT_FILE_NOT_GIVEN`) is judged on the solve's share when the solve has one: the reason
+    becomes a ``note`` (provenance). Where the solve has no share for it, the reason stays and the margin
+    fails, because no comparison target exists at all. The number of rows judged this way is logged.
     """
     out = margins.copy()
     if "file_share" not in out.columns:
         out["file_share"] = out["target_share"]
+    if "note" not in out.columns:
+        out["note"] = ""
+    notes = [n if isinstance(n, str) else "" for n in out["note"]]
     fields = [_solve_field(c, k) for c, k in zip(out["control"], out["category"])]
     group = [SCHOOL_CONTROL_PREFIX if c.startswith(SCHOOL_CONTROL_PREFIX) else c for c in out["control"]]
     group_fields: dict = {}
@@ -498,14 +522,26 @@ def apply_solve_targets(margins: pd.DataFrame, solve: pd.DataFrame) -> pd.DataFr
                 share = float(solve.loc[ars5, field]) / total
             else:
                 share, reason = np.nan, "; ".join(r for r in (reason, "the solve's group total of the district is 0") if r)
+        parts = reason.split("; ") if reason else []
+        if STUDENT_FILE_NOT_GIVEN in parts and in_solve and not pd.isna(share):
+            # the solve's batch targets ARE the comparison target; the missing optional file is provenance only
+            reason = "; ".join(p for p in parts if p != STUDENT_FILE_NOT_GIVEN)
+            notes[i] = "; ".join(n for n in (notes[i], f"{STUDENT_FILE_NOT_GIVEN}; judged on the solve's batch targets")
+                                 if n)
         shares.append(share)
         active.append(in_solve)
         reasons.append(reason)
-    out["target_share"], out["active"], out["reason"] = shares, active, reasons
+    out["target_share"], out["active"], out["reason"], out["note"] = shares, active, reasons, notes
     moved = out["active"] & out["target_share"].notna() & out["file_share"].notna()
     LOGGER.info("[control_acceptance] solve targets applied: %d of %d margins are controls of the solve; "
                 "largest |solve - file| share %.4f", int(out["active"].sum()), len(out),
                 float((out.loc[moved, "target_share"] - out.loc[moved, "file_share"]).abs().max()) if moved.any() else 0.0)
+    no_file = out["control"].isin(kac.STUDENT_ENTRY_NAMES) & out["file_share"].isna()
+    if no_file.any():
+        judged = int((no_file & out["reason"].eq("")).sum())
+        LOGGER.info("[control_acceptance] student margins without the student targets file: %d of %d judged on "
+                    "the solve's batch targets (%.1f%%), %d without any comparison target", judged,
+                    int(no_file.sum()), 100.0 * judged / int(no_file.sum()), int(no_file.sum()) - judged)
     return out
 
 
@@ -703,41 +739,79 @@ def diaries_behind(persons: pd.DataFrame, column: str, categories: Sequence[str]
 # The acceptance points
 # --------------------------------------------------------------------------- #
 
-def _deviation_pp(row) -> float:
-    return abs(100.0 * (float(row["realised_share"]) - float(row["target_share"])))
+def _deviation_pp(realised_share, target_share) -> float:
+    return abs(100.0 * (float(realised_share) - float(target_share)))
+
+
+def _census_judgement(row_off, row_on) -> dict:
+    """Point 2 of one school-degree margin: the realised share against the CENSUS share (``file_share``).
+
+    Section 7.8 point 2 asks for the census shares, not for the shares the batch rescaled its totals to,
+    so ``value`` / ``bound`` / ``passed`` use ``file_share``; the realised-versus-solve comparison of the
+    run with the control goes into ``solve_value`` / ``solve_bound`` / ``solve_met`` beside it. A missing
+    realised share or census share fails the row with the on run's reason. A reason of the on run that
+    concerns only the solve (e.g. no KREIS total of the district in the solve) does not block the census
+    comparison; it is kept in ``reason`` as a note on the solve columns.
+    """
+    realised, census = row_on["realised_share"], row_on["file_share"]
+    on_reason = row_on["reason"] if isinstance(row_on["reason"], str) else ""
+    solve_ok = not on_reason and not pd.isna(realised) and not pd.isna(row_on["target_share"])
+    out = {"target_basis": "census",
+           "solve_value": _deviation_pp(realised, row_on["target_share"]) if solve_ok else np.nan,
+           "solve_bound": np.nan if pd.isna(row_on["target_share"]) else meets_target_bound_pp(row_on["target_share"]),
+           "solve_met": bool(row_on["meets_target"]),
+           "met_off": meets_target(row_off["realised_share"], row_off["file_share"]),
+           "met_on": meets_target(realised, census)}
+    if pd.isna(realised) or pd.isna(census):
+        missing = "no realised share" if pd.isna(realised) else "no census share"
+        out.update(value=np.nan, bound=np.nan if pd.isna(census) else meets_target_bound_pp(census), passed=False,
+                   reason=f"on run: {on_reason or missing}")
+        return out
+    out.update(value=_deviation_pp(realised, census), bound=meets_target_bound_pp(census), passed=out["met_on"],
+               reason=f"solve comparison only: {on_reason}" if on_reason else "")
+    return out
 
 
 def evaluate_control_runs(fit_off: pd.DataFrame, fit_on: pd.DataFrame,
                           diaries_on: pd.DataFrame) -> pd.DataFrame:
     """Acceptance points 1 to 4 of section 7.8 per scope (district, control, category).
 
-    1. the new control meets its target (run with the control on);
-    2. each school-degree control meets its census share (run with the control on);
+    1. the new control meets its target (run with the control on), judged on the share its solve used;
+    2. each school-degree control meets its CENSUS share (run with the control on): ``value`` / ``bound``
+       / ``passed`` against ``file_share`` (the census share over the completed degrees), the comparison
+       with the solve's share reported beside it (:func:`_census_judgement`);
     3. at least :data:`MIN_EFFECTIVE_DIARIES` effective diaries behind the early and behind the late
        persons of every district (:func:`diaries_behind` of the run with the control on);
-    4. no hard control that meets its target with the control off misses it with the control on; one
-       that already misses with the control off cannot regress, passes here and is listed with that
-       statement in ``reason``.
+    4. no hard control that meets its target with the control off misses it with the control on (each
+       run judged on its own solve's shares); one that already misses with the control off cannot
+       regress, passes here and is listed with that statement in ``reason``.
 
     Every district, control and category must be present in BOTH runs: a missing one is a failed row
     with its reason (the control is the one of its point; point 4 covers the hard controls other than the
-    new one). A margin with a reason in either run fails its row with that reason.
+    new one). A margin with a reason in either run fails its row with that reason (point 2: see
+    :func:`_census_judgement`). Whether the two runs form an OFF/ON pair at all is point 0
+    (:func:`check_run_pair`), which the caller adds.
 
-    Returns ``point, scope, ars5, control, category, value, bound, unit, passed, met_off, met_on,
-    reason``; ``value`` / ``bound`` are percentage points of deviation for points 1, 2 and 4 and the
-    effective number of diaries for point 3.
+    Returns :data:`ACCEPTANCE_COLUMNS`; ``value`` / ``bound`` are percentage points of deviation for
+    points 1, 2 and 4 and the effective number of diaries for point 3.
     """
+    for name, fit in (("off", fit_off), ("on", fit_on)):
+        if "file_share" not in fit.columns:
+            raise KeyError(f"evaluate_control_runs: the {name} fit has no file_share column (the census share "
+                           "of point 2); build its margins with margins_for_entries / apply_solve_targets")
     key = ["ars5", "control", "category"]
     off = fit_off.set_index(key)
     on = fit_on.set_index(key)
     keys = sorted(set(off.index) | set(on.index))
     rows = []
 
-    def add(point, ars5, control, category, value, bound, unit, passed, met_off=None, met_on=None, reason=""):
+    def add(point, ars5, control, category, value, bound, unit, passed, met_off=None, met_on=None, reason="",
+            target_basis="", solve_value=np.nan, solve_bound=np.nan, solve_met=None):
         rows.append({"point": point, "scope": f"{ars5}/{control}/{category}", "ars5": ars5,
                      "control": control, "category": category, "value": value, "bound": bound,
                      "unit": unit, "passed": bool(passed), "met_off": met_off, "met_on": met_on,
-                     "reason": reason})
+                     "reason": reason, "target_basis": target_basis, "solve_value": solve_value,
+                     "solve_bound": solve_bound, "solve_met": solve_met})
 
     for k in keys:
         ars5, control, category = k
@@ -753,25 +827,32 @@ def evaluate_control_runs(fit_off: pd.DataFrame, fit_on: pd.DataFrame,
             point = 4
         else:
             continue
+        basis = "census" if point == 2 else "solve"
         absent = [name for name, present in (("without the control", in_off), ("with the control", in_on))
                   if not present]
         if absent:
             add(point, ars5, control, category, np.nan, np.nan, "pp", False,
-                reason=f"not present in the run {' and '.join(absent)}")
+                reason=f"not present in the run {' and '.join(absent)}", target_basis=basis)
+            continue
+        if point == 2:
+            judged = _census_judgement(row_off, row_on)
+            add(2, ars5, control, category, judged.pop("value"), judged.pop("bound"), "pp", judged.pop("passed"),
+                **judged)
             continue
         bad = [f"{name} run: {r['reason']}" for name, r in (("off", row_off), ("on", row_on)) if r["reason"]]
-        value = np.nan if row_on["reason"] else _deviation_pp(row_on)
+        value = np.nan if row_on["reason"] else _deviation_pp(row_on["realised_share"], row_on["target_share"])
         bound = np.nan if pd.isna(row_on["target_share"]) else meets_target_bound_pp(row_on["target_share"])
         met_off, met_on = bool(row_off["meets_target"]), bool(row_on["meets_target"])
-        if point in (1, 2):
+        if point == 1:
             bad = [b for b in bad if b.startswith("on run")]
             add(point, ars5, control, category, value, bound, "pp", not bad and met_on, met_off, met_on,
-                "; ".join(bad))
+                "; ".join(bad), basis)
         elif bad:
-            add(point, ars5, control, category, value, bound, "pp", False, met_off, met_on, "; ".join(bad))
+            add(point, ars5, control, category, value, bound, "pp", False, met_off, met_on, "; ".join(bad), basis)
         else:
             note = "" if met_off else "already misses the target with the control off"
-            add(point, ars5, control, category, value, bound, "pp", (not met_off) or met_on, met_off, met_on, note)
+            add(point, ars5, control, category, value, bound, "pp", (not met_off) or met_on, met_off, met_on, note,
+                basis)
 
     districts = sorted({k[0] for k in on.index if k[1] == WORK_TIME_CLASS_CONTROL}
                        | set(diaries_on["ars5"]))
@@ -791,3 +872,68 @@ def evaluate_control_runs(fit_off: pd.DataFrame, fit_on: pd.DataFrame,
     for point, group in result.groupby("point"):
         LOGGER.info("[control_acceptance] point %d: %d/%d rows passed", point, int(group["passed"].sum()), len(group))
     return result
+
+
+# --------------------------------------------------------------------------- #
+# Point 0: the two runs form an OFF/ON pair
+# --------------------------------------------------------------------------- #
+
+#: ``control`` of the point-0 rows.
+RUN_PAIR_CONTROL = "run_pair"
+
+
+def check_run_pair(solve_off: pd.DataFrame, solve_on: pd.DataFrame, *, configured_off: Sequence[str],
+                   configured_on: Sequence[str]) -> pd.DataFrame:
+    """Point 0: whether the two runs are a real OFF/ON pair; the paired verdict of points 1 to 4 needs it.
+
+    ``solve_off`` / ``solve_on``: :func:`read_solve_kreis_targets` of each run (the KREIS control fields its
+    batches really solved). ``configured_off`` / ``configured_on``: the registry entry names the evaluation's
+    configuration resolves to without and with the control; point 4 is built from ``configured_on``.
+
+    The pair is valid when all hold:
+
+    * the run with the control solved every field of the :data:`WORK_TIME_CLASS_CONTROL` entry;
+    * the run without it solved none of them (the same run passed twice fails here);
+    * every other KREIS control field (the hard controls of point 4 included) is solved by both or by neither;
+    * the configured registry entries of each run equal the entries its batches solved
+      (:func:`solve_entry_names`), so the control list point 4 covers is the one really solved.
+
+    Returns :data:`ACCEPTANCE_COLUMNS` rows of point 0: one passed row for a valid pair, else one failed row
+    per broken condition with its reason. The caller treats a failed point-0 row as an invalid pair.
+    """
+    prefix = f"{WORK_TIME_CLASS_CONTROL}_"
+    entries = {"off": set(solve_entry_names(solve_off)), "on": set(solve_entry_names(solve_on))}
+    fields_off = {c for c in solve_off.columns if not c.startswith(prefix)}
+    fields_on = {c for c in solve_on.columns if not c.startswith(prefix)}
+    problems = []
+    if WORK_TIME_CLASS_CONTROL not in entries["on"]:
+        problems.append(f"the run with the control did not solve the {WORK_TIME_CLASS_CONTROL} control")
+    wtc_off = sorted(c for c in solve_off.columns if c.startswith(prefix))
+    if wtc_off:
+        problems.append(f"the run without the control solved {WORK_TIME_CLASS_CONTROL} fields {wtc_off} "
+                        "(the same run passed twice, or the control was on in both)")
+    if fields_off != fields_on:
+        problems.append(f"the other KREIS controls differ between the runs: only with the control "
+                        f"{sorted(fields_on - fields_off)}, only without it {sorted(fields_off - fields_on)}")
+    for name, configured in (("off", configured_off), ("on", configured_on)):
+        configured = set(configured)
+        if configured != entries[name]:
+            label = "with" if name == "on" else "without"
+            problems.append(f"the configured registry controls of the run {label} the control differ from those "
+                            f"its batches solved: configured only {sorted(configured - entries[name])}, solved only "
+                            f"{sorted(entries[name] - configured)}")
+    base = {"point": 0, "scope": "run pair", "ars5": "", "control": RUN_PAIR_CONTROL, "category": "",
+            "value": np.nan, "bound": np.nan, "unit": "", "met_off": None, "met_on": None, "target_basis": "",
+            "solve_value": np.nan, "solve_bound": np.nan, "solve_met": None}
+    if problems:
+        for problem in problems:
+            LOGGER.error("[control_acceptance] invalid OFF/ON pair: %s", problem)
+        rows = [{**base, "passed": False, "reason": problem} for problem in problems]
+    else:
+        LOGGER.info("[control_acceptance] OFF/ON pair valid: %s only in the run with the control, %d other KREIS "
+                    "control fields in both, configured and solved registry controls agree",
+                    WORK_TIME_CLASS_CONTROL, len(fields_on))
+        rows = [{**base, "passed": True,
+                 "reason": f"{WORK_TIME_CLASS_CONTROL} solved only with the control; {len(fields_on)} other KREIS "
+                           "control fields solved in both runs; configured registry controls equal the solved ones"}]
+    return pd.DataFrame(rows, columns=list(ACCEPTANCE_COLUMNS))

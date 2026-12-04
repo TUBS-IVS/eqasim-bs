@@ -6,7 +6,18 @@ it, both at one commit.
     python scripts/evaluate_work_time_class_runs.py --off <stage cache file of the run without the control> \
         --off-work-dir <its work dir> --on <stage cache file of the run with it> --on-work-dir <its work dir> \
         --data <data root> --kreis-controls <census kreis dir> --out-dir <output dir> \
-        [--config <yml>] [--mid-wege <MiD2023_Wege.csv>] [--student-targets <file>] [--set KEY=VALUE ...]
+        [--config <yml>] [--mid-wege <MiD2023_Wege.csv>] [--student-targets <file>] [--set KEY=VALUE ...] \
+        [--diagnostics-only]
+
+Exit status (the reports are written in every case):
+* 0: the two runs form an OFF/ON pair and every acceptance row passed (or ``--diagnostics-only`` was given
+  and the pair is valid);
+* 1 (``EXIT_ACCEPTANCE_FAILED``): at least one acceptance row of points 1 to 4 failed;
+* 3 (``EXIT_INVALID_PAIR``): the two runs are no OFF/ON pair (point 0, ``control_acceptance.check_run_pair``):
+  the run with the control must have solved the work-time-class control and the run without it must not,
+  every other KREIS control must be solved by both or neither, and the configured registry controls of each
+  run (point 4's list) must equal those its batches solved. ``--diagnostics-only`` does not cover this case.
+``--diagnostics-only``: exit 0 although acceptance rows failed, for callers that only want the reports.
 
 Inputs
 * ``--off`` / ``--on``: the synpp cache file (a pickle) of the PopulationSim stage of each run, i.e. the
@@ -42,17 +53,21 @@ Inputs
   the class is then derived for the evaluation (``participation.derive_work_time_class_seed`` over the
   distinct plan sources), which is the case for the run without the control (the class is no input of
   that solve). The run with the control is evaluated on the same derivation when its column is absent.
-* ``--student-targets``: the stage's student targets file, when a student entry is active.
+* ``--student-targets``: the stage's student targets file, when a student entry is active. Optional: without
+  it a student margin the batches solved is judged on the batch targets (the file's absence is a ``note``),
+  and only a student margin without any target fails.
 * ``--set KEY=VALUE``: a config key of the run that differs from the yml. Precedence: stage defaults
   (``stage.config_keys``), then the yml, then ``--set``. The margins are built from these keys for the run
   with the control (``source_resolution.active_kreis_entries``); which of them was a control of each run is
-  read from its batch folders, and a difference between the two solved sets beyond ``work_time_class`` (or
-  between the configured set and the solved set of the run with the control) is logged as a warning.
+  read from its batch folders. A difference between the two solved sets beyond ``work_time_class``, or
+  between the configured and the solved set of either run, makes the pair invalid (point 0, exit status 3).
 
 Outputs under ``--out-dir``: ``margins_used_off.csv``, ``margins_used_on.csv``, ``control_fit_off.csv``,
-``control_fit_on.csv``, ``diaries_on.csv``, ``acceptance_populationsim.csv`` and ``summary.md`` (failed rows
-first; with the run identification: file names and sha256 of the two stage cache files, the commit of the
-evaluation code). No input path is written into any of them.
+``control_fit_on.csv``, ``diaries_on.csv``, ``acceptance_populationsim.csv`` (point 0 = the pair check, points
+1 to 4; point 2 is judged on the census share, with the comparison to the solve's share in ``solve_*`` columns)
+and ``summary.md`` (the verdict ``PASSED`` / ``FAILED`` / ``INVALID PAIR`` and the failed rows first; with the
+run identification: file names and sha256 of the two stage cache files, the commit of the evaluation code). No
+input path is written into any of them.
 
 HONESTY CAVEAT: the targets steer the raking, so a met target is convergence, not agreement with reality;
 the points test the mechanism and the robustness of the existing controls.
@@ -90,6 +105,10 @@ LOGGER = logging.getLogger("evaluate_work_time_class_runs")
 #: trip is legitimately absent, but a near-empty match means an id dtype mismatch, which the class
 #: derivation would otherwise read as "other" for everybody (no silent fallback).
 DEFAULT_MIN_DONOR_MATCH_SHARE = 0.5
+#: Exit status when an acceptance row of points 1 to 4 failed (suppressed by ``--diagnostics-only``).
+EXIT_ACCEPTANCE_FAILED = 1
+#: Exit status when the two runs are no OFF/ON pair (point 0); 2 is argparse's usage error.
+EXIT_INVALID_PAIR = 3
 
 
 class _ConfigView:
@@ -228,10 +247,23 @@ def evaluation_commit() -> str:
         return "unknown"
 
 
+def acceptance_verdict(acceptance: pd.DataFrame) -> str:
+    """``INVALID PAIR`` when a point-0 row failed, else ``FAILED`` when any row failed, else ``PASSED``."""
+    failed = ~acceptance["passed"].astype(bool)
+    if (failed & (acceptance["point"] == 0)).any():
+        return "INVALID PAIR"
+    return "FAILED" if failed.any() else "PASSED"
+
+
 def write_summary(path: Path, acceptance: pd.DataFrame, fit_off: pd.DataFrame, fit_on: pd.DataFrame,
                   margins: pd.DataFrame, resolved: dict, identification: dict | None = None) -> None:
     failed = acceptance[~acceptance["passed"]]
+    verdict = acceptance_verdict(acceptance)
+    pair_note = {"INVALID PAIR": " The two runs are no OFF/ON pair (point 0): the rows of points 1 to 4 are no "
+                                 "paired verdict.",
+                 "FAILED": "", "PASSED": ""}[verdict]
     lines = ["# Work-time class control: the two PopulationSim runs", "",
+             f"Verdict: {verdict}.{pair_note}", "",
              "## Run identification", "",
              *[f"- {key}: {value}" for key, value in (identification or {}).items()], "",
              f"Failed rows: {len(failed)} of {len(acceptance)}.", "",
@@ -264,7 +296,8 @@ def write_summary(path: Path, acceptance: pd.DataFrame, fit_off: pd.DataFrame, f
     lines += ["## Scope of point 4", "",
               "Point 4 covers the registry controls of tier `hard` only. The other census controls (`employed`, "
               "`beruflabschluss_*`) are not covered by it. The school-degree controls are judged by point 2 "
-              "(the school mix is measured against the census, section 7.3).",
+              "(the school mix is measured against the census share, section 7.3; its comparison with the solve's "
+              "share is in the solve_* columns of the acceptance table).",
               f"Margins that were no control of the solve of the run with the control: {len(inactive)}"
               + (f" ({', '.join(sorted(inactive['control'].unique()))}); they are a measurement, not a used control."
                  if len(inactive) else "."), "",
@@ -273,9 +306,10 @@ def write_summary(path: Path, acceptance: pd.DataFrame, fit_off: pd.DataFrame, f
               "## Method and caveat", "",
               f"Rule: |realised - target| <= min({ca.MEETS_TARGET_CAP_PP} pp, max({ca.MEETS_TARGET_FLOOR_PP} pp, "
               f"{ca.MEETS_TARGET_RELATIVE:.0%} of the target)), per district and category, on the placed "
-              f"population. {len(margins)} margins, {margins['control'].nunique()} controls. Each run is judged "
-              "on the shares its own solve used (target_share: the KREIS totals of its batch folders, summed per "
-              "district); file_share is the committed target file's share. The targets steer the "
+              f"population. {len(margins)} margins, {margins['control'].nunique()} controls. Points 1 and 4 judge "
+              "each run on the shares its own solve used (target_share: the KREIS totals of its batch folders, "
+              "summed per district); file_share is the committed target file's share, and point 2 judges the "
+              "school mix on it (the census share). The targets steer the "
               "raking: a met target is convergence, not agreement with reality.", ""]
     path.write_text("\n".join(lines), encoding="utf-8")
 
@@ -294,6 +328,9 @@ def main(argv=None) -> int:
     parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
     parser.add_argument("--set", dest="overrides", action="append", default=[], metavar="KEY=VALUE")
     parser.add_argument("--min-donor-match-share", type=float, default=DEFAULT_MIN_DONOR_MATCH_SHARE)
+    parser.add_argument("--diagnostics-only", action="store_true",
+                        help="exit 0 although acceptance rows failed (the reports are written either way); "
+                             f"an invalid OFF/ON pair still exits {EXIT_INVALID_PAIR}")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
@@ -309,15 +346,8 @@ def main(argv=None) -> int:
                 names_on, names_off_config)
     solves = {"off": ca.read_solve_kreis_targets(args.off_work_dir), "on": ca.read_solve_kreis_targets(args.on_work_dir)}
     solved = {name: ca.solve_entry_names(solve) for name, solve in solves.items()}
-    if sorted(set(solved["on"]) - set(solved["off"])) != [ca.WORK_TIME_CLASS_CONTROL] \
-            or set(solved["off"]) - set(solved["on"]):
-        LOGGER.warning("[evaluate] the solved control sets of the two runs differ beyond %s: on-only %s, off-only %s",
-                       ca.WORK_TIME_CLASS_CONTROL, sorted(set(solved["on"]) - set(solved["off"])),
-                       sorted(set(solved["off"]) - set(solved["on"])))
-    if set(solved["on"]) != set(names_on):
-        LOGGER.warning("[evaluate] the configured registry controls differ from those the run with the control "
-                       "solved: configured only %s, solved only %s", sorted(set(names_on) - set(solved["on"])),
-                       sorted(set(solved["on"]) - set(names_on)))
+    # Point 0: without a real OFF/ON pair, points 1 to 4 are no paired verdict (the reports are still written).
+    pair = ca.check_run_pair(solves["off"], solves["on"], configured_off=names_off_config, configured_on=names_on)
 
     student = pd.read_csv(args.student_targets, dtype={"ars5": str}) if args.student_targets else None
     kreis_table = load_kreis_control_table(args.kreis_controls)
@@ -372,7 +402,8 @@ def main(argv=None) -> int:
             persons_on = persons
     diaries_on = ca.diaries_behind(persons_on, "work_time_class", ca.DIARY_CLASSES,
                                    min_age=kac.WORK_BY_EMPLOYMENT_MIN_AGE_YEARS)
-    acceptance = ca.evaluate_control_runs(fits["off"], fits["on"], diaries_on)
+    acceptance = pd.concat([pair, ca.evaluate_control_runs(fits["off"], fits["on"], diaries_on)],
+                           ignore_index=True)
 
     args.out_dir.mkdir(parents=True, exist_ok=True)
     for name, frame in run_margins.items():
@@ -384,8 +415,18 @@ def main(argv=None) -> int:
     write_summary(args.out_dir / "summary.md", acceptance, fits["off"], fits["on"], run_margins["on"], resolved,
                   identification)
     n_failed = int((~acceptance["passed"]).sum())
-    LOGGER.info("[evaluate] acceptance rows: %d, failed: %d (%.1f%%)", len(acceptance), n_failed,
-                100.0 * n_failed / max(len(acceptance), 1))
+    verdict = acceptance_verdict(acceptance)
+    LOGGER.info("[evaluate] acceptance rows: %d, failed: %d (%.1f%%); verdict %s", len(acceptance), n_failed,
+                100.0 * n_failed / max(len(acceptance), 1), verdict)
+    if verdict == "INVALID PAIR":
+        LOGGER.error("[evaluate] the two runs are no OFF/ON pair; exit status %d", EXIT_INVALID_PAIR)
+        return EXIT_INVALID_PAIR
+    if verdict == "FAILED":
+        if args.diagnostics_only:
+            LOGGER.warning("[evaluate] %d acceptance rows failed; exit status 0 because of --diagnostics-only", n_failed)
+            return 0
+        LOGGER.error("[evaluate] %d acceptance rows failed; exit status %d", n_failed, EXIT_ACCEPTANCE_FAILED)
+        return EXIT_ACCEPTANCE_FAILED
     return 0
 
 

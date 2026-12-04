@@ -131,8 +131,9 @@ def test_a_margin_that_cannot_be_evaluated_is_a_row_with_a_reason():
 
 
 def _fit(rows):
-    return pd.DataFrame(rows, columns=["ars5", "control", "category", "tier", "target_share",
-                                       "realised_share", "meets_target", "reason"])
+    frame = pd.DataFrame(rows, columns=["ars5", "control", "category", "tier", "target_share",
+                                        "realised_share", "meets_target", "reason"])
+    return frame.assign(file_share=frame["target_share"])
 
 
 def _row(control, category, tier, met, ars5=D1, reason="", target=0.2):
@@ -186,6 +187,56 @@ def test_school_control_is_point_two_and_judged_on_the_run_with_the_control():
     two = result[result["point"] == 2]
     assert len(two) == 1 and not two["passed"].iloc[0]
     assert cs.TIER3_PERSON_MIN_AGE == 15
+
+
+def _school_fields(low, mid, high):
+    return {"schulabschluss_low_KREIS": low, "schulabschluss_mid_KREIS": mid, "schulabschluss_high_KREIS": high}
+
+
+def test_point_two_judges_the_school_mix_on_the_census_share_not_on_the_solve_share():
+    # census 20 / 30 / 50 % over the completed degrees; the batch rescaled its totals to 30 / 30 / 40 %
+    census = pd.DataFrame({"ARS_kreis": [D1], "SCHULABS_STP__21": [20], "SCHULABS_STP__22": [0],
+                           "SCHULABS_STP__23": [30], "SCHULABS_STP__24": [50]})
+    margins = ca.margins_for_entries([], "unused", kreis_table=census)
+    solve = pd.DataFrame(_school_fields([30.0], [30.0], [40.0]), index=pd.Index([D1], name="ars5"))
+    margins = ca.apply_solve_targets(margins, solve)
+    # the population matches the solve exactly: 3 low, 3 mid, 4 high
+    households = pd.DataFrame({"H_ID": [1], "ars5": [D1]})
+    persons = pd.DataFrame({"H_ID": 1, "P_ID": range(10), "ars5": D1, "HP_ALTER": 40,
+                            "bildung1": [2] * 3 + [3] * 3 + [4] * 4})
+    fit = ca.control_fit(households, persons, margins)
+    two = ca.evaluate_control_runs(fit, fit, _diaries()).query("point == 2").set_index("control")
+    assert dict(two["passed"]) == {"schulabschluss_high": False, "schulabschluss_low": False,
+                                   "schulabschluss_mid": True}
+    assert two.loc["schulabschluss_low", "value"] == pytest.approx(10.0)  # 30 % realised against 20 % census
+    assert two.loc["schulabschluss_low", "bound"] == pytest.approx(ca.meets_target_bound_pp(0.2))
+    assert set(two["target_basis"]) == {"census"}
+    # the realised-versus-solve comparison is reported beside it, not used for the verdict
+    assert two.loc["schulabschluss_low", "solve_value"] == pytest.approx(0.0)
+    assert bool(two.loc["schulabschluss_low", "solve_met"])
+
+
+def test_a_solved_student_control_is_judged_on_the_batch_targets_without_the_optional_file():
+    entry = next(e for e in ca.kac.REGISTRY if e.name == "student_education_18_29")
+    census = pd.DataFrame({"ARS_kreis": [D1], "SCHULABS_STP__21": [1], "SCHULABS_STP__22": [1],
+                           "SCHULABS_STP__23": [1], "SCHULABS_STP__24": [1]})
+    margins = ca.margins_for_entries([entry], "unused", kreis_table=census, student_targets=None)
+    labels = [label for label, _ in entry.categories]
+    households = pd.DataFrame({"H_ID": [1], "ars5": [D1]})
+    persons = pd.DataFrame({"H_ID": 1, "P_ID": range(8), "ars5": D1, "HP_ALTER": 20, "bildung1": 4,
+                            "student_education_18_29": labels * 2})  # 25 % in each category
+    solved = pd.DataFrame({**{f"student_education_18_29_{c}_KREIS": [5.0] for c in labels},
+                           **_school_fields([0.0], [0.0], [1.0])}, index=pd.Index([D1], name="ars5"))
+    fit = ca.control_fit(households, persons, ca.apply_solve_targets(margins, solved))
+    four = ca.evaluate_control_runs(fit, fit, _diaries()).query("point == 4")
+    assert len(four) == 4 and four["passed"].all() and (four["reason"] == "").all()
+    student = fit[fit["control"] == "student_education_18_29"]
+    assert student["note"].str.contains("student targets file not given").all()  # kept as provenance
+    # no comparison target at all (the batch did not solve the control): still a failure with its reason
+    unsolved = ca.control_fit(households, persons, ca.apply_solve_targets(
+        margins, solved.drop(columns=[f"student_education_18_29_{c}_KREIS" for c in labels])))
+    four = ca.evaluate_control_runs(unsolved, unsolved, _diaries()).query("point == 4")
+    assert not four["passed"].any() and four["reason"].str.contains("student targets file not given").all()
 
 
 # --------------------------------------------------------------------------- #
@@ -398,10 +449,20 @@ def test_an_id_mismatch_with_the_wege_table_raises_instead_of_reading_everybody_
         script.ensure_work_time_class(persons, _wege(), **_DERIVE)
 
 
-def test_the_script_evaluates_two_stage_outputs_end_to_end(tmp_path):
+def _configured_kreis_fields(script, work_time_class: str) -> list:
+    """The KREIS control fields of the registry entries the default config resolves to (fixture only: a
+    real batch solves exactly these, so the pair check of the script finds a consistent pair)."""
+    from braunschweig.popsim.stage import config_keys as ck
+    view = script._ConfigView(script.read_popsim_config(script.DEFAULT_CONFIG), {}).with_values(
+        **{ck.KEY_WORK_TIME_CLASS_CONTROL: work_time_class})
+    return [f"{e.name}_{label}_KREIS" for e in script.active_kreis_entries(view, "mid") for label, _ in e.categories]
+
+
+def _write_cli_inputs(tmp_path, script):
+    """Inputs of ``scripts/evaluate_work_time_class_runs.py`` for a consistent OFF/ON pair; returns the CLI
+    arguments (without ``--off`` / ``--on`` and their work dirs) and the per-run stage and work-dir paths."""
     import pickle
     from pathlib import Path
-    script = _script()
     census = tmp_path / "census"
     census.mkdir()
     districts = [D1, D2]
@@ -427,13 +488,31 @@ def test_the_script_evaluates_two_stage_outputs_end_to_end(tmp_path):
         pd.DataFrame({"H_ID": [1, 2], "oek_status": [1, 3]}).to_csv(data / "seed_households.csv", index=False)
         pd.DataFrame({"H_ID": [1.0, 1.0, 2.0], "P_ID": [1, 2, 1], "bildung1": [2, 3, 4]}).to_csv(
             data / "seed_persons.csv", index=False)
-        # what the batch solved: the school controls in both runs, the work-time classes only with the control
-        solved = _SCHOOL + (_WTC if run == "on" else [])
+        # what the batch solved: the configured registry controls and the school controls in both runs, the
+        # work-time classes only with the control
+        solved = _configured_kreis_fields(script, run) + _SCHOOL
+        assert (set(_WTC) <= set(solved)) == (run == "on")
         _write_solve(tmp_path / f"{run}_work", 0, solved, {"KREIS": districts, **{f: [10, 20] for f in solved}})
         work_dirs[run] = str(tmp_path / f"{run}_work")
-    status = script.main(["--off", str(tmp_path / "off.p"), "--on", str(tmp_path / "on.p"), "--data", str(data_root),
-                          "--off-work-dir", work_dirs["off"], "--on-work-dir", work_dirs["on"],
-                          "--kreis-controls", str(census), "--out-dir", str(out), "--mid-wege", str(wege)])
+    common = ["--data", str(data_root), "--kreis-controls", str(census), "--out-dir", str(out), "--mid-wege", str(wege)]
+    return common, {run: str(tmp_path / f"{run}.p") for run in ("off", "on")}, work_dirs
+
+
+def _pair_args(stages, work_dirs, off="off", on="on"):
+    return ["--off", stages[off], "--off-work-dir", work_dirs[off], "--on", stages[on], "--on-work-dir", work_dirs[on]]
+
+
+def test_the_script_evaluates_two_stage_outputs_end_to_end(tmp_path):
+    script = _script()
+    common, stages, work_dirs = _write_cli_inputs(tmp_path, script)
+    out = tmp_path / "out"
+    districts = [D1, D2]
+    # most districts of the committed targets hold no placed person here, so rows fail: the default exit
+    # status says so, and --diagnostics-only writes the same reports with status 0
+    assert script.main(_pair_args(stages, work_dirs) + common) == script.EXIT_ACCEPTANCE_FAILED
+    failed_default = pd.read_csv(out / "acceptance_populationsim.csv", dtype={"ars5": str})
+    assert (~failed_default["passed"]).any()
+    status = script.main(_pair_args(stages, work_dirs) + common + ["--diagnostics-only"])
     assert status == 0
     for name in ("margins_used_off.csv", "margins_used_on.csv", "control_fit_off.csv", "control_fit_on.csv", "diaries_on.csv",
                  "acceptance_populationsim.csv", "summary.md"):
@@ -461,4 +540,25 @@ def test_the_script_evaluates_two_stage_outputs_end_to_end(tmp_path):
     assert "on.p (sha256 " in summary and "commit of the evaluation code: " in summary
     assert "control_tiers: tier0,tier1,tier2,tier3" in summary and "exclude_rbw_legs (class derivation): True" in summary
     acceptance = pd.read_csv(out / "acceptance_populationsim.csv", dtype={"ars5": str})
-    assert set(acceptance["point"]) == {1, 2, 3, 4}
+    assert set(acceptance["point"]) == {0, 1, 2, 3, 4}
+    assert acceptance.query("point == 0")["passed"].all()  # a real OFF/ON pair
+    assert "Verdict: FAILED" in summary
+
+
+@pytest.mark.parametrize("case", ["same_on_run_twice", "configured_controls_differ_from_solved"])
+def test_the_script_rejects_a_pair_that_is_no_off_on_pair(tmp_path, case):
+    script = _script()
+    common, stages, work_dirs = _write_cli_inputs(tmp_path, script)
+    if case == "same_on_run_twice":
+        # the run WITH the control passed as both arms: no population without the control was evaluated
+        args, expected = _pair_args(stages, work_dirs, off="on"), "work_time_class"
+    else:
+        # point 4 would cover a configured control list the batches did not solve
+        args = _pair_args(stages, work_dirs) + ["--set", "braunschweig.population.popsim.number_of_cars_kreis_control=off"]
+        expected = "number_of_cars"
+    # --diagnostics-only covers failed rows, never an invalid pair
+    assert script.main(args + common + ["--diagnostics-only"]) == script.EXIT_INVALID_PAIR
+    acceptance = pd.read_csv(tmp_path / "out" / "acceptance_populationsim.csv", dtype={"ars5": str})
+    pair = acceptance[acceptance["point"] == 0]
+    assert len(pair) and not pair["passed"].any() and pair["reason"].str.contains(expected).any()
+    assert "Verdict: INVALID PAIR" in (tmp_path / "out" / "summary.md").read_text(encoding="utf-8")

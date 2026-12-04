@@ -14,7 +14,9 @@ description: >-
   employment level the batch assembly scales early, late and evening per Kreis part by the change
   of the work persons (employment_level.follow_work_level_with_work_time_classes, ADR-0219
   decision 5). The two PopulationSim runs (control off and on) are judged by
-  control_acceptance and scripts/evaluate_work_time_class_runs.py on the targets each solve used. Later tasks of
+  control_acceptance and scripts/evaluate_work_time_class_runs.py: the new and the hard controls on the
+  targets each solve used, the school mix on the census shares, and only for a verified OFF/ON pair
+  (pair check, exit status and --diagnostics-only: the script's docstring). Later tasks of
   #709 add the places of the workplaces, the workplace exchange towards shift places, the night
   shift day, the classes of the commuters from outside and the analyses; their sections are added
   to this record with them.
