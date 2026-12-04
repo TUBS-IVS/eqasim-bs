@@ -176,6 +176,12 @@ def _school_margins(kreis_table: pd.DataFrame, districts: Sequence[str], active:
     ``schulabschluss_low/mid/high``; the target share of one is its census count over the sum of
     the three (``__3``, no completed degree, is dropped from the control by design), and the base
     is the persons of the three expressions aged ``control_spec.TIER3_PERSON_MIN_AGE`` and over.
+
+    Every census source count of the denominator (all source columns of the three controls) must be
+    finite and nonnegative in the district: ``sum()`` would read a missing count as zero and give three
+    wrong shares. A district with a missing or negative count gets NaN shares and a reason naming the
+    columns and how many of the source counts are affected, so its comparisons fail; a measured zero is a
+    valid count. The number of such districts is logged.
     """
     school = [c for c in cs.tier3_controls() if c.name.startswith(SCHOOL_CONTROL_PREFIX)]
     if len(school) != 3:
@@ -189,20 +195,33 @@ def _school_margins(kreis_table: pd.DataFrame, districts: Sequence[str], active:
     table["ARS_kreis"] = table["ARS_kreis"].astype(str).str.zfill(5)
     table = table.drop_duplicates("ARS_kreis").set_index("ARS_kreis")
     base = "|".join(c.expression_for("mid") for c in school)
+    sources = [col for c in school for col in c.census_source]
     rows = []
+    n_incomplete = 0
     for ars5 in districts:
         counts = None
+        reason = "no census count of completed degrees for the district"
         if ars5 in table.index:
-            counts = {c.name: float(table.loc[ars5, list(c.census_source)].sum()) for c in school}
-            total = sum(counts.values())
-            if not total > 0:
-                counts = None
+            values = pd.to_numeric(table.loc[ars5, sources], errors="coerce").astype(float)
+            invalid = [col for col in sources if not (np.isfinite(values[col]) and values[col] >= 0)]
+            if invalid:
+                n_incomplete += 1
+                reason = (f"census count(s) {invalid} of the completed-degree denominator missing or negative "
+                          f"({len(invalid)} of {len(sources)} source counts); the district's school shares are "
+                          "unknown")
+                LOGGER.warning("[control_acceptance] census school counts of district %s: %s", ars5, reason)
+            else:
+                counts = {c.name: float(values[list(c.census_source)].sum()) for c in school}
+                if not sum(counts.values()) > 0:
+                    counts = None
         for c in school:
-            reason = "" if counts else "no census count of completed degrees for the district"
+            reason = "" if counts else reason
             share = counts[c.name] / sum(counts.values()) if counts else np.nan
             rows.append(_margin_row(ars5, c.name, "yes", "person", CENSUS_TIER, share,
                                     c.expression_for("mid"), base, cs.TIER3_PERSON_MIN_AGE, None, reason,
                                     active))
+    LOGGER.info("[control_acceptance] census school counts: %d of %d districts with an incomplete denominator "
+                "(%.1f%%)", n_incomplete, len(districts), 100.0 * n_incomplete / max(len(districts), 1))
     return rows
 
 

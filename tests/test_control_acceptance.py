@@ -636,3 +636,45 @@ def test_a_group_with_nan_age_bounds_is_computed_once_for_repeated_margins(monke
     fit = ca.control_fit(households, persons, margins)
     assert calls.count("(persons.flag == 1)") == 1  # the second margin hits the cache
     assert list(fit["realised_share"]) == [0.5, 0.5]
+
+
+# --------------------------------------------------------------------------- #
+# The census denominator of the school mix must be complete
+# --------------------------------------------------------------------------- #
+
+def test_an_incomplete_census_denominator_fails_the_school_comparisons_of_its_district(tmp_path):
+    """Thread PRRT_kwDOSJgwj86_tJla: one source count of the low category missing in one district.
+
+    The real loader reads the parquet; the remaining counts 10 / 30 / 50 and a population with that very
+    mix must not pass, because the district's denominator and all three shares are unknown.
+    """
+    from braunschweig.popsim.mid import load_kreis_control_table
+    census = tmp_path / "census"
+    census.mkdir()
+    pd.DataFrame({"ARS_kreis": [D1, D2], "ERWERBSTAT_KURZ_STP__11": 100}).to_parquet(
+        census / "kreis_erwerbsstatus.parquet")
+    pd.DataFrame({"ARS_kreis": [D1, D2], "SCHULABS_STP__21": [np.nan, 5.0], "SCHULABS_STP__22": [10.0, 5.0],
+                  "SCHULABS_STP__23": [30.0, 0.0], "SCHULABS_STP__24": [50.0, 90.0]}).to_parquet(
+        census / "kreis_schulabschluss.parquet")
+    pd.DataFrame({"ARS_kreis": [D1, D2], **{f"BERUFABS_AUSF_STP__{i}": 10 for i in (2, 11, 12, 13, 14, 15, 16, 17)}}
+                 ).to_parquet(census / "kreis_berufl_abschluss.parquet")
+    table = load_kreis_control_table(census)  # the real loader accepts the file
+    margins = ca.margins_for_entries([], "unused", kreis_table=table)
+    school = margins[margins["control"].str.startswith("schulabschluss_")].set_index(["ars5", "control"])
+    for control in ("schulabschluss_low", "schulabschluss_mid", "schulabschluss_high"):
+        row = school.loc[(D1, control)]
+        assert pd.isna(row["target_share"])
+        assert "SCHULABS_STP__21" in row["reason"] and "1 of 4" in row["reason"]
+    # a measured zero (SCHULABS_STP__23 of D2) stays a valid count: 10 low, 0 mid, 90 high
+    assert school.loc[(D2, "schulabschluss_mid"), "target_share"] == 0.0
+    assert school.loc[(D2, "schulabschluss_low"), "target_share"] == pytest.approx(0.1)
+    assert school.loc[(D2, "schulabschluss_low"), "reason"] == ""
+    # a population with the mix of the remaining counts (1 low, 3 mid, 5 high) fails point 2 in D1
+    households = pd.DataFrame({"H_ID": [1, 2], "ars5": [D1, D2]})
+    persons = pd.DataFrame({"H_ID": [1] * 9 + [2] * 10, "P_ID": range(19), "ars5": [D1] * 9 + [D2] * 10,
+                            "HP_ALTER": 40, "bildung1": [2] + [3] * 3 + [4] * 5 + [2] + [4] * 9})
+    fit = ca.control_fit(households, persons, margins)
+    two = ca.evaluate_control_runs(fit, fit, _diaries()).query("point == 2").set_index(["ars5", "control"])
+    assert not two.loc[D1, "passed"].any()
+    assert two.loc[D1, "reason"].str.contains("SCHULABS_STP__21").all()
+    assert two.loc[D2, "passed"].all()  # positive control: the complete district passes
