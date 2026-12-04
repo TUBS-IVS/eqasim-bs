@@ -581,7 +581,8 @@ def execute(context):
     closure = P.closure_metrics(df_trips)
     closure_table = P.closure_frame(closure)
     deviations = P.accepted_deviations(
-        comparison, open_ends_kept=closure["n_persons_open_end"] > 0)
+        comparison, open_ends_kept=closure["n_persons_open_end_overnight_diary"] > 0,
+        night_shift_open_ends=closure["n_persons_open_end_night_shift_day"] > 0)
 
     provenance = {
         "generated_at": dt.datetime.now(dt.timezone.utc).isoformat(),
