@@ -1,4 +1,4 @@
-"""Pilot fit of the shift-place weights on the SrV destination shares (issue #709, shift days; the pilot fit of the shift place weights, the owner's gate before the workplace exchange, ADR-0219).
+"""Pilot fit of the shift-place weights on the SrV destination shares (issue #709, shift days, ADR-0219).
 
 Writes three tables into ``--out-dir``:
 
@@ -13,9 +13,10 @@ Writes three tables into ``--out-dir``:
 
 The committed copies live in ``eqasim-data/data/braunschweig/svb/``. Every weight is an ASSUMPTION
 informed by SrV, never an SrV estimate; all definitions and the rule are in
-``braunschweig.synthesis.shift_days.place_fit``. Fitting activates nothing in the model: the owner
-confirms the weights (or writes other values into the table, source ``owner, <date>``) before the
-workplace exchange of part 4 is built.
+``braunschweig.synthesis.shift_days.place_fit``. Fitting by itself changes nothing in the model: the
+workplace exchange reads the committed full table (``braunschweig.shift_days.place_weights_path``), and
+the data record ``docs/registry/data/shift_place_weights.yml`` holds the owner's confirmation of the
+weights (an owner's value would read ``owner, <date>`` in the source column).
 
 The candidate building file is NAMED explicitly (the release the exchange will run on); the config's
 building file is no default, because a fit on one building file must not steer an exchange on another.
@@ -192,8 +193,8 @@ def main(argv=None) -> int:
                                        "without the municipalities of Wolfsburg and Salzgitter")):
         header = [
             "Pilot fit of the weight of shift places per work-time class (shift days, issue TUBS-IVS/eqasim-bs#709), %s; "
-            "owner's gate: part 4 starts only after the owner has confirmed the weights or written others "
-            "(source then reads owner, <date>)" % title,
+            "the owner's confirmation of the weights and their use in the model: data record "
+            "docs/registry/data/shift_place_weights.yml" % title,
             "Inputs: " + digests,
             RULE % args.max_weight,
             ASSUMPTIONS,
