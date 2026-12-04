@@ -438,6 +438,50 @@ def cells_outside_crosswalk(persons: pd.DataFrame, solve_crosswalk: pd.Series) -
             "the one of this run")
 
 
+def solve_district_problems(persons: pd.DataFrame, solve_crosswalk: pd.Series, solve_districts) -> list:
+    """Why the placed persons cannot all be counted in a district of their run's solve; empty when they can.
+
+    The solve-based shares group every person by the district the crosswalk gives the placed cell
+    (:func:`attach_solve_district`) and read the groups of the districts the solve has targets for. A person
+    whose cell is not in the crosswalk, has no district there (an empty ``KREIS``) or has a district outside
+    ``solve_districts`` (the districts of the run's KREIS control totals, the index of
+    :func:`read_solve_kreis_targets`) would silently leave every one of those shares. One problem text per
+    cause, each with the persons and cells concerned; the persons that can be counted are logged as a rate.
+    A run's own crosswalk gives every placed cell a district of its control totals, so any problem means the
+    stage population and the work directory are not one solve.
+
+    Raises ``KeyError`` when the frame has no :data:`PLACED_CELL_COLUMN` (a structural error, not a wrong pair).
+    """
+    problems = []
+    outside = cells_outside_crosswalk(persons, solve_crosswalk)
+    if outside is not None:
+        problems.append(outside)
+    cells = _placed_cells(persons)
+    known = cells.isin(solve_crosswalk.index)
+    districts = cells.map(solve_crosswalk)
+    targets = {str(d) for d in solve_districts}
+    without = known & districts.isna()
+    if without.any():
+        problems.append(
+            f"{int(without.sum())} of {len(persons)} persons live in {cells[without].nunique()} cell(s) without a "
+            f"district ({SOLVE_GEOGRAPHY}) in the solve's {CROSSWALK_FILE} (e.g. {cells[without].unique()[:3].tolist()}); "
+            "they would be counted in no district")
+    foreign = known & districts.notna() & ~districts.isin(targets)
+    if foreign.any():
+        problems.append(
+            f"{int(foreign.sum())} of {len(persons)} persons live in {cells[foreign].nunique()} cell(s) whose district "
+            f"in the solve's {CROSSWALK_FILE} is none of the {len(targets)} district(s) of this run's "
+            f"{SOLVE_GEOGRAPHY} control totals (e.g. cells {cells[foreign].unique()[:3].tolist()}, districts "
+            f"{sorted(districts[foreign].unique())[:3]}); they would be counted in no district of the solve")
+    n_counted = int((known & districts.isin(targets)).sum())
+    LOGGER.info("[control_acceptance] solve geography: %d of %d persons (%.2f%%) live in a cell with a district of "
+                "the run's %s control totals", n_counted, len(persons),
+                100.0 * n_counted / max(len(persons), 1), SOLVE_GEOGRAPHY)
+    if not problems and n_counted != len(persons):  # the three causes above are exhaustive; keep the count honest
+        problems.append(f"only {n_counted} of {len(persons)} persons are counted in a district of the solve")
+    return problems
+
+
 def attach_solve_district(persons: pd.DataFrame, solve_crosswalk: pd.Series) -> pd.DataFrame:
     """``persons`` with :data:`SOLVE_DISTRICT_COLUMN`: the district the solve's crosswalk gives the placed cell.
 
@@ -781,7 +825,13 @@ def control_fit(households: pd.DataFrame, persons: pd.DataFrame, margins: pd.Dat
             if max_age is not None:
                 eligible = eligible & (ages <= max_age)
         counts = pd.DataFrame({"ars5": districts[(key, level)], "eligible": eligible,
-                               "member": member & eligible}).dropna(subset=["ars5"])
+                               "member": member & eligible})
+        # Grouping by district must conserve the eligible units: one without a district would leave every share.
+        n_lost = int(counts.loc[counts["ars5"].isna(), "eligible"].sum())
+        if n_lost:
+            raise ValueError(f"control_fit: {n_lost} of {int(eligible.sum())} eligible {level}(s) have no district on "
+                             f"the {'solve' if key == 'fit' and solve_district_column else 'home'} basis; grouping "
+                             "would drop them from every share")
         grouped = counts.groupby("ars5")[["eligible", "member"]].sum()
         group_cache[(key, spec)] = {k: (int(r.eligible), int(r.member)) for k, r in grouped.iterrows()}
         return group_cache[(key, spec)]
@@ -1074,32 +1124,118 @@ def point_zero_rows(scope: str, problems: Sequence[str], passed_reason: str) -> 
     return pd.DataFrame(rows, columns=list(ACCEPTANCE_COLUMNS))
 
 
-def stage_matches_work_dir(households: pd.DataFrame, work_dir) -> dict | None:
-    """Whether the placed households of a stage cache file come from the PopulationSim solve of ``work_dir``.
+class ControlSignatureError(ValueError):
+    """The control signatures of a solve's donors cannot be built from its batch folders."""
 
-    The identity available in a work directory is the solve's own result: every batch writes the households
-    it placed, one row per placed household with its 100 m cell and donor id
-    (``batch_*/output/final_expanded_household_ids.csv``: ``ZENSUS100m``, ``H_ID``), and the stage builds its
-    population from exactly these rows (``popsim.merge``, ``expand.assign_synthetic_household_ids``). Every
-    placed household of the stage frame (distinct ``household_id`` with its :data:`PLACED_CELL_COLUMN` and
-    ``H_ID``, counted with multiplicity) must therefore be a row of the work directory's outputs. A stage
-    cache file of another run fails this in every cell where the two solves placed different donors.
-    Two independent runs with the same placed households pass it; they stay apart by their provenance
-    (file names, synpp hashes, digests; the script's summary).
+
+def solve_control_signatures(work_dir, seed_households: pd.DataFrame, seed_persons: pd.DataFrame) -> pd.Series:
+    """The control signature of every donor household of a run's solve, as one group number per donor.
+
+    Two donors with one signature count alike in every control of the solve at every geography: the 0/1
+    value of each household control and the number of matching members of each person control. The controls
+    are every row of the run's own ``batch_*/configs/controls.csv`` (``seed_table``, ``expression``),
+    evaluated on the batch seed (:func:`read_batch_seed`) as PopulationSim evaluates them. This is the
+    definition of ``popsim.placement_income.donor_control_signatures``, whose catalog is the enforced one
+    (``popsim.stage._placement_income_catalog``); the income placement moves a donor only to a slot of
+    another donor with the same signature (``placement_income.reallocate_slots``).
+
+    The expressions are code of the run's own control list and are evaluated: pass only a work directory
+    of your own run (the stage cache file is a pickle with the same trust).
+
+    Returns a Series indexed by the donor id as text (the normalised ``H_ID``) with the group number.
+
+    Raises:
+        ControlSignatureError: a batch without ``configs/controls.csv``, a seed table other than
+            ``households`` / ``persons``, or an expression that does not evaluate on the batch seed.
+    """
+    controls: dict = {}
+    for batch in sorted(p for p in Path(work_dir).glob("batch_*") if p.is_dir()):
+        path = batch / "configs" / "controls.csv"
+        if not path.is_file():
+            raise ControlSignatureError(f"{batch.name} has no configs/controls.csv")
+        table = pd.read_csv(path, comment="#")
+        missing = [c for c in ("seed_table", "expression") if c not in table.columns]
+        if missing:
+            raise ControlSignatureError(f"{batch.name}/configs/controls.csv lacks column(s) {missing}")
+        for seed_table, expression in zip(table["seed_table"].astype(str), table["expression"].astype(str)):
+            controls.setdefault((seed_table.strip(), expression.strip()), batch.name)
+    households = seed_households.reset_index(drop=True)
+    persons = seed_persons.reset_index(drop=True)
+    donors = _normalised_key(households["H_ID"], "H_ID").astype(str).to_numpy()
+    person_donors = _normalised_key(persons["H_ID"], "H_ID").astype(str).to_numpy()
+    namespace = {"households": households, "persons": persons, "np": np, "pd": pd}
+    lengths = {"households": len(households), "persons": len(persons)}
+    columns = []
+    for (seed_table, expression), batch_name in controls.items():
+        if seed_table not in lengths:
+            raise ControlSignatureError(f"{batch_name}: control with unknown seed table {seed_table!r}")
+        try:
+            values = np.asarray(eval(expression, {"__builtins__": {}}, namespace), dtype=bool)
+        except (AttributeError, KeyError, NameError, TypeError, SyntaxError, ValueError) as error:
+            raise ControlSignatureError(f"{batch_name}: the {seed_table} control expression {expression!r} does not "
+                                        f"evaluate on the batch seed ({type(error).__name__}: {error})") from error
+        if values.shape != (lengths[seed_table],):
+            raise ControlSignatureError(f"{batch_name}: the {seed_table} control expression {expression!r} gave "
+                                        f"{values.shape} values for {lengths[seed_table]} seed rows")
+        if seed_table == "households":
+            columns.append(values.astype("int64"))
+        else:
+            per_donor = pd.Series(values.astype("int64")).groupby(person_donors).sum()
+            columns.append(per_donor.reindex(donors, fill_value=0).to_numpy(dtype="int64"))
+    if columns:
+        groups = np.unique(np.column_stack(columns), axis=0, return_inverse=True)[1].reshape(-1)
+    else:
+        groups = np.zeros(len(donors), dtype="int64")
+    LOGGER.info("[control_acceptance] control signatures of the solve: %d donor households, %d distinct controls, "
+                "%d signature group(s)", len(donors), len(columns), len(set(groups.tolist())))
+    return pd.Series(groups, index=donors)
+
+
+def _multiset_difference(stage: pd.DataFrame, output: pd.DataFrame, by) -> tuple:
+    """``(surplus, missing)``: stage rows beyond the output's rows of their ``by`` group, and output rows the
+    stage lacks, both with multiplicity."""
+    difference = stage.groupby(by).size().sub(output.groupby(by).size(), fill_value=0)
+    return int(difference.clip(lower=0).sum()), int((-difference).clip(lower=0).sum())
+
+
+def stage_matches_work_dir(households: pd.DataFrame, work_dir, seed_households: pd.DataFrame,
+                           seed_persons: pd.DataFrame) -> dict | None:
+    """Whether the placed households of a stage cache file are the population the solve of ``work_dir`` placed.
+
+    Every batch writes the households it placed, one row per placed household with its 100 m cell and donor
+    id (``batch_*/output/final_expanded_household_ids.csv``: ``ZENSUS100m``, ``H_ID``). The stage merges these
+    rows (``popsim.merge``), and its default income placement then gives slots to OTHER donors of the same
+    control signature (``placement_income.reallocate_slots``) before one household is built per row
+    (``expand.assign_synthetic_household_ids``). So the stage's (cell, donor) pairs are NOT the batch rows,
+    and the comparison is made at the levels the placement preserves, in BOTH directions and with
+    multiplicities (a stage that lacks households fails like one with foreign households):
+
+    * the number of households, and the households per placed cell (every slot keeps its cell);
+    * the clones per donor over the whole run (every donor keeps its number of clones);
+    * the households per cell and control signature (:func:`solve_control_signatures`; a slot only takes a
+      donor of the signature it had).
+
+    A population of another solve with the same cells and size fails the clones per donor wherever the two
+    solves weighted a donor differently. Two independent runs that placed the same households pass; they
+    stay apart by their provenance (file names, synpp hashes, digests; the script's summary). A stage
+    without the income placement passes too (its pairs are the batch rows).
+
+    The first two levels follow from the stage's code alone and have no override. The signature level also
+    needs the batch control list to split the donors no finer than the placement's own catalog did; that is
+    the design of ``popsim.stage._placement_income_catalog`` and UNVERIFIED on a real run, so it is reported
+    apart (``signature_problem``) and the caller may accept it explicitly
+    (``scripts/evaluate_work_time_class_runs.py --allow-control-signature-mismatch``).
 
     Returns ``None`` when no batch folder holds the output file (a work directory without finished
-    batches: nothing to check, the caller logs and reports it), else ``n_households``, ``n_unmatched`` (stage
-    households beyond the outputs' rows) and ``n_output_rows``.
+    batches: nothing to check, the caller logs and reports it), else a dict: ``n_households``,
+    ``n_output_rows``, ``n_moved`` (stage households whose own (cell, donor) pair is no batch row: moved by
+    the placement, or foreign), ``problems`` (texts of the failed levels without an override; empty when
+    they hold) and ``signature_problem`` (text, or ``None`` when the signature level holds).
 
     Raises:
         FileNotFoundError: no ``batch_*`` folder.
         ValueError: only some batches hold the output (an incomplete work directory), or a needed column
             is missing.
-
-    UNVERIFIED on a real run: that the stage keeps every household of the outputs unchanged in cell and
-    ``H_ID``; a mismatch would show as ``n_unmatched`` and fail point 0, unless the caller accepts it
-    explicitly (``scripts/evaluate_work_time_class_runs.py --allow-household-mismatch``: a recorded note on
-    the point-0 row with the number of unmatched households instead of an invalid pair).
     """
     batches = sorted(p for p in Path(work_dir).glob("batch_*") if p.is_dir())
     if not batches:
@@ -1119,17 +1255,48 @@ def stage_matches_work_dir(households: pd.DataFrame, work_dir) -> dict | None:
             raise ValueError(f"stage_matches_work_dir: the stage households lack column {column!r}")
     placed = households.drop_duplicates(PLACED_HOUSEHOLD_ID)
 
-    def counts(frame):
-        keys = pd.DataFrame({"cell": frame[PLACED_CELL_COLUMN].astype(str).str.strip().to_numpy(),
+    def keys(frame):
+        return pd.DataFrame({"cell": frame[PLACED_CELL_COLUMN].astype(str).str.strip().to_numpy(),
                              "donor": _normalised_key(frame["H_ID"], "H_ID").astype(str).to_numpy()})
-        return keys.groupby(["cell", "donor"]).size()
 
-    stage_counts, output_counts = counts(placed), counts(output)
-    excess = (stage_counts - output_counts.reindex(stage_counts.index, fill_value=0)).clip(lower=0)
-    result = {"n_households": int(len(placed)), "n_unmatched": int(excess.sum()), "n_output_rows": int(len(output))}
-    LOGGER.info("[control_acceptance] stage vs work directory: %d of %d placed households (%.2f%%) are no row of "
-                "the %d batch output rows", result["n_unmatched"], result["n_households"],
-                100.0 * result["n_unmatched"] / max(result["n_households"], 1), result["n_output_rows"])
+    stage_keys, output_keys = keys(placed), keys(output)
+    n_stage, n_output = len(stage_keys), len(output_keys)
+    problems = []
+    if n_stage > n_output:
+        problems.append(f"it holds {n_stage - n_output} household(s) more than the batch outputs have rows")
+    elif n_stage < n_output:
+        problems.append(f"it lacks {n_output - n_stage} household(s) of the batch outputs' rows")
+    for by, label in (("cell", "households per cell"), ("donor", "clones per donor")):
+        surplus, missing = _multiset_difference(stage_keys, output_keys, by)
+        if surplus or missing:
+            problems.append(f"the {label} differ from the batch outputs: {surplus} household(s) beyond and "
+                            f"{missing} short of the rows of their {by}")
+    n_moved = _multiset_difference(stage_keys, output_keys, ["cell", "donor"])[0]
+
+    signature_problem = None
+    try:
+        signatures = solve_control_signatures(work_dir, seed_households, seed_persons)
+    except ControlSignatureError as error:
+        signature_problem = f"the control signatures of the solve's donors cannot be built ({error})"
+    else:
+        stage_keys["signature"] = stage_keys["donor"].map(signatures)
+        output_keys["signature"] = output_keys["donor"].map(signatures)
+        n_unknown = int(stage_keys["signature"].isna().sum() + output_keys["signature"].isna().sum())
+        surplus, missing = _multiset_difference(stage_keys.dropna(subset=["signature"]),
+                                                output_keys.dropna(subset=["signature"]), ["cell", "signature"])
+        if n_unknown:
+            signature_problem = (f"{n_unknown} placed household(s) or batch output row(s) name a donor without a row "
+                                 "in the batch seed, so they have no control signature")
+        elif surplus or missing:
+            signature_problem = (f"the households per cell and control signature differ from the batch outputs: "
+                                 f"{surplus} household(s) beyond and {missing} short of the rows of their cell and "
+                                 "signature (the income placement only exchanges donors of one control signature)")
+    result = {"n_households": n_stage, "n_output_rows": n_output, "n_moved": n_moved, "problems": problems,
+              "signature_problem": signature_problem}
+    LOGGER.info("[control_acceptance] stage vs work directory: %d placed households, %d batch output rows; %d "
+                "(%.2f%%) are no batch row with their own cell and donor (moved by the income placement, or "
+                "foreign); levels without an override failed: %d; control signature level: %s", n_stage, n_output,
+                n_moved, 100.0 * n_moved / max(n_stage, 1), len(problems), signature_problem or "holds")
     return result
 
 

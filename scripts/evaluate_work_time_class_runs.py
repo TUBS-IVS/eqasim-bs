@@ -7,9 +7,9 @@ it, both at one commit.
         --off-work-dir <its work dir> --on <stage cache file of the run with it> --on-work-dir <its work dir> \
         --data <data root> --kreis-controls <census kreis dir> --out-dir <output dir> \
         [--config <yml>] [--mid-wege <MiD2023_Wege.csv>] [--student-targets <file>] [--set KEY=VALUE ...] \
-        [--allow-missing-batch-output] [--allow-household-mismatch] [--diagnostics-only]
+        [--allow-missing-batch-output] [--allow-control-signature-mismatch] [--diagnostics-only]
 
-Exit status (the reports are written in every case):
+Exit status (the verdict files are written in every case but a crash, which leaves none):
 * 0: the two runs form an OFF/ON pair and every acceptance row passed (or ``--diagnostics-only`` was given
   and the pair is valid);
 * 4 (``EXIT_ACCEPTANCE_FAILED``): at least one acceptance row of points 1 to 4 failed;
@@ -17,12 +17,15 @@ Exit status (the reports are written in every case):
   ``--off`` and ``--on`` must be two different files and ``--off-work-dir`` / ``--on-work-dir`` two different
   directories (``os.path.samefile``, so a symlink, hard link or another spelling of one path is the same
   file); two synpp cache names (``<stage>__<hash>.p``) must not be equal (the hash covers the stage's
-  config, the control toggle included); the placed households of each stage cache file must be rows of
-  its own work directory's batch outputs (``control_acceptance.stage_matches_work_dir``; unverified on a real
-  run, so ``--allow-household-mismatch`` turns a mismatch into a recorded note on the point-0 row with the
-  number of unmatched households, named in the summary); and every placed cell of each stage cache file must
-  be in its own work directory's crosswalk (``control_acceptance.cells_outside_crosswalk``; a stage file of
-  another solve fails here, and points 1 to 4 are then not computed: the reports hold point 0 only). Solve
+  config, the control toggle included); the placed households of each stage cache file must be the
+  households its own work directory's batches placed, compared in both directions at the levels the stage's
+  income placement preserves (``control_acceptance.stage_matches_work_dir``: households per cell, clones per
+  donor, households per cell and control signature; only the last level, unverified on a real run, has an
+  override: ``--allow-control-signature-mismatch`` turns its mismatch into a recorded note on the point-0 row,
+  named in the summary); and every placed cell of each stage cache file must have a district of its own run's
+  KREIS control totals in its own work directory's crosswalk (``control_acceptance.solve_district_problems``).
+  A stage file that fails run identity or solve geography is not evaluated: points 1 to 4 are not computed,
+  and the output directory holds point 0 only (``acceptance_populationsim.csv``, ``summary.md``). Solve
   (``control_acceptance.check_run_pair``): the run with the control must have solved the work-time-class
   control and the run without it must not, every other KREIS control must be solved by both or neither,
   and the configured registry controls of each run (point 4's list) must equal those its batches solved.
@@ -79,8 +82,11 @@ Inputs
   read from its batch folders. A difference between the two solved sets beyond ``work_time_class``, or
   between the configured and the solved set of either run, makes the pair invalid (point 0, exit status 3).
 
-Outputs under ``--out-dir``: ``margins_used_off.csv``, ``margins_used_on.csv``, ``control_fit_off.csv``,
-``control_fit_on.csv``, ``diaries_on.csv``, ``acceptance_populationsim.csv`` (point 0 = the pair check, points
+Outputs under ``--out-dir``, which holds the evidence of ONE call: the seven files of an earlier call are
+removed before anything is read (logged), so a point-0-only result or a crash never stands beside reports of
+another comparison. ``margins_used_off.csv``, ``margins_used_on.csv``, ``control_fit_off.csv``,
+``control_fit_on.csv``, ``diaries_on.csv`` (:data:`POINT_OUTPUTS`: written only when points 1 to 4 were
+computed), ``acceptance_populationsim.csv`` (point 0 = the pair check, points
 1 to 4; point 2 is judged on the census share, with the comparison to the solve's share in ``solve_*`` columns)
 and ``summary.md`` (the verdict ``PASSED`` / ``FAILED`` / ``INVALID PAIR`` and the failed rows first; with the
 run identification: file names, synpp stage hashes and sha256 of the two stage cache files, the digest of each
@@ -132,6 +138,33 @@ EXIT_ACCEPTANCE_FAILED = 4
 #: Exit status when the two runs are no OFF/ON pair (point 0); 2 is argparse's usage error. 1 is left to
 #: Python (uncaught exception), so a scripted gate can tell a crash from a failed acceptance.
 EXIT_INVALID_PAIR = 3
+
+
+#: The evaluator-owned reports of points 1 to 4; present only when those points were computed by the last call.
+POINT_OUTPUTS = ("margins_used_off.csv", "margins_used_on.csv", "control_fit_off.csv", "control_fit_on.csv",
+                 "diaries_on.csv")
+#: The verdict files every completed call writes (point 0 alone, or points 0 to 4).
+VERDICT_OUTPUTS = ("acceptance_populationsim.csv", "summary.md")
+
+
+def remove_previous_outputs(out_dir: Path) -> list:
+    """Remove the evaluator-owned files of an earlier call from ``out_dir``; returns the removed names.
+
+    The output directory documents one comparison. Without this, a call that publishes point 0 only (an
+    invalid pair) or that crashes would leave the control fits, margins, diaries or even the verdict of an
+    earlier call in place. Only :data:`POINT_OUTPUTS` and :data:`VERDICT_OUTPUTS` are touched; the removal is
+    logged (an explicit overwrite, never a silent one).
+    """
+    removed = []
+    for name in (*POINT_OUTPUTS, *VERDICT_OUTPUTS):
+        path = Path(out_dir) / name
+        if path.is_file():
+            path.unlink()
+            removed.append(name)
+    if removed:
+        LOGGER.warning("[evaluate] removed %d of %d report file(s) of an earlier call from the output directory "
+                       "before evaluating: %s", len(removed), len(POINT_OUTPUTS) + len(VERDICT_OUTPUTS), removed)
+    return removed
 
 
 class _ConfigView:
@@ -283,26 +316,29 @@ def work_dir_output_digest(work_dir: Path) -> str:
     return digest.hexdigest() if found else "none"
 
 
-def run_identity_rows(stage_files: dict, work_dirs: dict, households: dict, digests: dict, *,
+def run_identity_rows(stage_files: dict, work_dirs: dict, households: dict, digests: dict, seeds: dict, *,
                       allow_missing_batch_output: bool = False,
-                      allow_household_mismatch: bool = False) -> tuple[pd.DataFrame, dict]:
+                      allow_control_signature_mismatch: bool = False) -> tuple[pd.DataFrame, dict]:
     """Point 0, run identity: whether ``--off`` and ``--on`` name two different runs, each the one of its work dir.
 
-    ``stage_files`` / ``work_dirs`` / ``households`` / ``digests``: keyed ``off`` / ``on`` (the stage cache
-    files, the work directories, the placed households read from the files, the files' sha256). Fails when
+    ``stage_files`` / ``work_dirs`` / ``households`` / ``digests`` / ``seeds``: keyed ``off`` / ``on`` (the
+    stage cache files, the work directories, the placed households read from the files, the files' sha256,
+    the ``control_acceptance.read_batch_seed`` of each work directory). Fails when
     the two stage files or the two work directories are one file system object (``os.path.samefile``: a
     symlink, hard link or another spelling of a path included), when both files carry the same synpp cache
     name (one stage configuration: the synpp hash covers the stage's config, the control toggle included),
-    or when a file's placed households are no rows of its own work directory's batch outputs
-    (``control_acceptance.stage_matches_work_dir``). A work directory without any batch output cannot be
+    or when a file's placed households are not the households its own work directory's batches placed
+    (``control_acceptance.stage_matches_work_dir``: both directions, at the levels the stage's income
+    placement preserves). A work directory without any batch output cannot be
     checked, so it also fails point 0 (the pair is not shown to be the runs it claims to be), unless
     ``allow_missing_batch_output`` (CLI ``--allow-missing-batch-output``) accepts it explicitly: then it is
     logged as a warning and named in the row's reason and the summary.
 
-    The household match is UNVERIFIED on a real run (``control_acceptance.stage_matches_work_dir``): a
-    mismatch fails point 0 by default; ``allow_household_mismatch`` (CLI ``--allow-household-mismatch``)
-    turns it into a recorded note instead, logged as a warning, with the number of unmatched households in
-    the row's reason and in the summary's run identification.
+    A stage file with more or fewer households than its batches placed, with other households per cell or
+    with other clones per donor is never accepted: no flag covers it. Only a mismatch of the control
+    signature level, UNVERIFIED on a real run (``control_acceptance.stage_matches_work_dir``), can be turned
+    into a recorded note by ``allow_control_signature_mismatch`` (CLI ``--allow-control-signature-mismatch``):
+    logged as a warning, in the row's reason and in the summary's run identification.
 
     Two different files with identical bytes are allowed (independent runs can place the same households);
     they are told apart by their provenance, which the returned identification lists: file name, synpp
@@ -323,30 +359,39 @@ def run_identity_rows(stage_files: dict, work_dirs: dict, households: dict, dige
         problems.append(f"both stage cache files carry the synpp name {Path(stage_files['on']).name}: one stage "
                         "configuration, while the control toggle is part of the stage's synpp hash")
     for name in ("off", "on"):
-        match = ca.stage_matches_work_dir(households[name], work_dirs[name])
+        match = ca.stage_matches_work_dir(households[name], work_dirs[name], *seeds[name])
         if match is None and not allow_missing_batch_output:
             problems.append(f"the work directory of the run {labels[name]} holds no batch output, so its stage cache "
                             "file cannot be checked against it (pass --allow-missing-batch-output to accept that)")
-        elif match is None:
+            continue
+        if match is None:
             LOGGER.warning("[evaluate] run %s: the work directory holds no batch output; the stage cache file "
                            "cannot be checked against it (accepted by --allow-missing-batch-output)", labels[name])
             checked.append(f"run {labels[name]}: not checked against its work directory (no batch output; accepted "
                            "by --allow-missing-batch-output)")
             overrides.append(checked[-1])
-        elif match["n_unmatched"] and allow_household_mismatch:
-            note = (f"run {labels[name]}: {match['n_unmatched']} of {match['n_households']} placed households are "
-                    f"no row of its work directory's batch outputs ({match['n_output_rows']} rows); accepted by "
-                    "--allow-household-mismatch")
+            continue
+        mismatch = (f"the stage cache file of the run {labels[name]} does not hold the population of its work "
+                    f"directory ({match['n_households']} placed households, {match['n_output_rows']} batch output "
+                    "rows): ")
+        problems.extend(mismatch + problem for problem in match["problems"])
+        signature = match["signature_problem"]
+        if signature and (match["problems"] or not allow_control_signature_mismatch):
+            # the override covers the unverified signature level alone, never beside a failed level above
+            problems.append(mismatch + signature + ("" if match["problems"] else
+                                                    " (pass --allow-control-signature-mismatch to accept this level)"))
+        elif signature:
+            note = (f"run {labels[name]}: {signature}; accepted by --allow-control-signature-mismatch (the number of "
+                    f"households, the households per cell and the clones per donor of its {match['n_households']} "
+                    "placed households agree with the batch outputs)")
             LOGGER.warning("[evaluate] %s", note)
             checked.append(note)
             overrides.append(note)
-        elif match["n_unmatched"]:
-            problems.append(f"the stage cache file of the run {labels[name]} does not hold the population of its work "
-                            f"directory: {match['n_unmatched']} of {match['n_households']} placed households are no "
-                            f"row of its batch outputs ({match['n_output_rows']} rows)")
-        else:
-            checked.append(f"run {labels[name]}: all {match['n_households']} placed households are rows of its work "
-                           "directory's batch outputs")
+        elif not match["problems"]:
+            checked.append(f"run {labels[name]}: all {match['n_households']} placed households are the households its "
+                           "work directory's batches placed (households per cell, clones per donor and control "
+                           f"signatures per cell agree in both directions; {match['n_moved']} moved between cells of "
+                           "one control signature by the income placement)")
     identification = {}
     for name in ("off", "on"):
         identification[f"stage cache file, run {labels[name]}"] = (
@@ -366,31 +411,34 @@ def run_identity_rows(stage_files: dict, work_dirs: dict, households: dict, dige
     return rows, identification
 
 
-def crosswalk_rows(persons: dict, crosswalks: dict) -> pd.DataFrame:
-    """Point 0, solve geography: every placed cell of each run's stage population is in its own crosswalk.
+def crosswalk_rows(persons: dict, crosswalks: dict, solve_districts: dict) -> pd.DataFrame:
+    """Point 0, solve geography: every placed person of each run is counted in a district of its own solve.
 
-    ``persons`` / ``crosswalks``: keyed ``off`` / ``on`` (the placed persons of each stage cache file, the
-    ``control_acceptance.read_solve_crosswalk`` of each work directory). A placed cell the crosswalk lacks
-    means the stage file comes from another solve; the pair is then invalid, and the solve district of the
-    margins cannot be counted.
+    ``persons`` / ``crosswalks`` / ``solve_districts``: keyed ``off`` / ``on`` (the placed persons of each
+    stage cache file, the ``control_acceptance.read_solve_crosswalk`` of each work directory, the districts
+    of each run's KREIS control totals). A placed cell the crosswalk lacks, or one it gives no district or a
+    district outside the run's control totals, means the stage file and the work directory are not one solve
+    (``control_acceptance.solve_district_problems``); the pair is then invalid, and the solve-based shares
+    are not counted (their persons would silently leave the denominators).
     """
     labels = {"off": "without the control", "on": "with the control"}
     problems = []
     for name in ("off", "on"):
-        problem = ca.cells_outside_crosswalk(persons[name], crosswalks[name])
-        if problem is not None:
+        for problem in ca.solve_district_problems(persons[name], crosswalks[name], solve_districts[name]):
             problems.append(f"the stage cache file of the run {labels[name]} does not fit its work directory: {problem}")
     return ca.point_zero_rows("solve geography", problems,
-                              "every placed cell of both runs is in its own work directory's crosswalk")
+                              "every placed person of both runs lives in a cell with a district of its own run's "
+                              "KREIS control totals in its own work directory's crosswalk")
 
 
 def write_point_zero_summary(path: Path, acceptance: pd.DataFrame, identification: dict) -> None:
-    """``summary.md`` when point 0 failed before points 1 to 4 could be computed (another solve's stage file)."""
+    """``summary.md`` when point 0 failed before points 1 to 4 could be computed (run identity or solve geography)."""
     failed = acceptance[~acceptance["passed"].astype(bool)]
     lines = ["# Work-time class control: the two PopulationSim runs", "",
              f"Verdict: {acceptance_verdict(acceptance)}. The two runs are no OFF/ON pair (point 0): a stage cache "
-             "file holds placed cells its own work directory's crosswalk lacks, so the solve district of the "
-             "margins cannot be counted and points 1 to 4 were not computed.", "",
+             "file is not shown to be the population of its own work directory's solve (run identity or solve "
+             "geography, failed rows below), so the stage files were not evaluated and points 1 to 4 were not "
+             "computed. This directory holds no control fit, margin or diary report of this call.", "",
              "## Run identification", "",
              *[f"- {key}: {value}" for key, value in identification.items()], "",
              f"Failed rows: {len(failed)} of {len(acceptance)}.", "",
@@ -504,16 +552,19 @@ def main(argv=None) -> int:
                         help="accept a work directory without batch output in point 0 (the stage cache file is then "
                              "not checked against it; a warning and the summary say so); without the flag such a "
                              f"pair is invalid (exit {EXIT_INVALID_PAIR})")
-    parser.add_argument("--allow-household-mismatch", action="store_true",
-                        help="accept a stage cache file whose placed households are not all rows of its work "
-                             "directory's batch outputs (the check is unverified on a real run): the mismatch is a "
-                             "recorded note on the point-0 row with the number of unmatched households instead of "
-                             f"an invalid pair (exit {EXIT_INVALID_PAIR})")
+    parser.add_argument("--allow-control-signature-mismatch", action="store_true",
+                        help="accept a stage cache file whose households per cell and control signature differ from "
+                             "its work directory's batch outputs, or whose control signatures cannot be built (this "
+                             "level is unverified on a real run): a recorded note on the point-0 row instead of an "
+                             f"invalid pair (exit {EXIT_INVALID_PAIR}). It never covers another number of households, "
+                             "other households per cell or other clones per donor")
     parser.add_argument("--diagnostics-only", action="store_true",
                         help="exit 0 although acceptance rows failed (the reports are written either way); "
                              f"an invalid OFF/ON pair still exits {EXIT_INVALID_PAIR}")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    # The output directory holds the evidence of this call only, also when it ends at point 0 or crashes.
+    remove_previous_outputs(args.out_dir)
 
     overrides = dict(item.split("=", 1) for item in args.overrides)
     file_values = read_popsim_config(args.config)
@@ -533,22 +584,26 @@ def main(argv=None) -> int:
     crosswalks = {name: ca.read_solve_crosswalk(work_dir) for name, work_dir in work_dirs.items()}
     populations = {name: read_stage_population(path) for name, path in stage_files.items()}
     digests = {name: file_sha256(path) for name, path in stage_files.items()}
-    # Point 0: without a real OFF/ON pair, points 1 to 4 are no paired verdict (the reports are still written).
+    seeds = {name: ca.read_batch_seed(work_dir) for name, work_dir in work_dirs.items()}
+    # Point 0: without a real OFF/ON pair, points 1 to 4 are no paired verdict.
     identity, run_identification = run_identity_rows(
-        stage_files, work_dirs, {name: households for name, (households, _) in populations.items()}, digests,
+        stage_files, work_dirs, {name: households for name, (households, _) in populations.items()}, digests, seeds,
         allow_missing_batch_output=args.allow_missing_batch_output,
-        allow_household_mismatch=args.allow_household_mismatch)
-    geography = crosswalk_rows({name: persons for name, (_, persons) in populations.items()}, crosswalks)
+        allow_control_signature_mismatch=args.allow_control_signature_mismatch)
+    geography = crosswalk_rows({name: persons for name, (_, persons) in populations.items()}, crosswalks,
+                               {name: solve.index for name, solve in solves.items()})
     pair = pd.concat([identity, geography,
                       ca.check_run_pair(solves["off"], solves["on"], configured_off=names_off_config,
                                         configured_on=names_on)], ignore_index=True)
-    if not geography["passed"].all():
-        # Another solve's stage file: no solve district for its placed cells, so points 1 to 4 cannot be counted.
+    if not (identity["passed"].all() and geography["passed"].all()):
+        # A stage file that is not shown to be its own solve's population is not consumed: its donors may be
+        # absent from the solve seed and its cells may have no solve district. Point 0 alone is published.
         args.out_dir.mkdir(parents=True, exist_ok=True)
         pair.to_csv(args.out_dir / "acceptance_populationsim.csv", index=False)
         write_point_zero_summary(args.out_dir / "summary.md", pair,
                                  {**run_identification, "commit of the evaluation code": evaluation_commit()})
-        LOGGER.error("[evaluate] the two runs are no OFF/ON pair (solve geography); exit status %d", EXIT_INVALID_PAIR)
+        LOGGER.error("[evaluate] the two runs are no OFF/ON pair (run identity or solve geography); points 1 to 4 "
+                     "not computed; exit status %d", EXIT_INVALID_PAIR)
         return EXIT_INVALID_PAIR
     # The solve district of every placed unit; households are the first person row of each placed household,
     # as in control_acceptance.split_stage_population.
@@ -564,7 +619,6 @@ def main(argv=None) -> int:
                 census_active, sorted(tiers), config_on.config(ck.KEY_CONTROLS_SOURCE))
     margins = ca.margins_for_entries(entries_on, args.data, kreis_table=kreis_table, student_targets=student,
                                      census_controls_active=census_active)
-    seeds = {"off": ca.read_batch_seed(args.off_work_dir), "on": ca.read_batch_seed(args.on_work_dir)}
 
     wege = None
     if args.mid_wege is not None:

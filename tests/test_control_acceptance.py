@@ -360,7 +360,7 @@ def _write_solve(work_dir, index, fields, totals):
     (batch / "configs").mkdir(parents=True, exist_ok=True)
     (batch / "data").mkdir(parents=True, exist_ok=True)
     pd.DataFrame({"target": [f"{f}_target" for f in fields], "geography": "KREIS", "seed_table": "persons",
-                  "importance": 1000, "control_field": fields, "expression": "x"}).to_csv(
+                  "importance": 1000, "control_field": fields, "expression": "persons.P_ID > 0"}).to_csv(
         batch / "configs" / "controls.csv", index=False)
     pd.DataFrame(totals).to_csv(batch / "data" / "control_totals_KREIS.csv", index=False)
 
@@ -814,8 +814,8 @@ def test_the_script_refuses_one_stage_cache_file_as_both_runs(tmp_path, alias):
 
 
 def test_the_script_checks_each_stage_cache_file_against_its_own_work_directory(tmp_path):
-    """A stage file of another run (here: one more household than the off solve placed) is no pair member by
-    default; the explicit --allow-household-mismatch records the mismatch with its count instead."""
+    """A stage file of another run (here: one more household than the off solve placed) is no pair member, and no
+    override flag accepts it: the households per cell and the clones per donor are compared in both directions."""
     import pickle
     script = _script()
     common, stages, work_dirs = _write_cli_inputs(tmp_path, script)
@@ -824,24 +824,15 @@ def test_the_script_checks_each_stage_cache_file_against_its_own_work_directory(
     with open(tmp_path / "other.p", "wb") as handle:
         pickle.dump(other, handle)
     stages = {**stages, "off": str(tmp_path / "other.p")}
-    assert script.main(_pair_args(stages, work_dirs) + common + ["--diagnostics-only"]) == script.EXIT_INVALID_PAIR
-    acceptance = pd.read_csv(tmp_path / "out" / "acceptance_populationsim.csv", dtype={"ars5": str})
-    reasons = acceptance.query("point == 0 and not passed")["reason"]
-    assert reasons.str.contains("run without the control does not hold the population of its work directory").any()
-    assert reasons.str.contains("1 of 4 placed households").any()
-    assert "accepted by an override flag" not in (tmp_path / "out" / "summary.md").read_text(encoding="utf-8")
-
-    status = script.main(_pair_args(stages, work_dirs) + common + ["--diagnostics-only", "--allow-household-mismatch"])
-    assert status == 0  # the pair is valid; --diagnostics-only covers the failed rows of points 1 to 4
-    acceptance = pd.read_csv(tmp_path / "out" / "acceptance_populationsim.csv", dtype={"ars5": str})
-    identity = acceptance.query("point == 0 and scope == 'run identity'")
-    assert len(identity) == 1 and identity["passed"].all()
-    note = identity["reason"].iloc[0]
-    assert "1 of 4 placed households are no row" in note and "accepted by --allow-household-mismatch" in note
-    assert "run with the control: all 3 placed households" in note  # the other run is still checked
-    summary = (tmp_path / "out" / "summary.md").read_text(encoding="utf-8")
-    assert "point-0 checks accepted by an override flag: run without the control: 1 of 4" in summary
-    assert "--allow-household-mismatch" in summary
+    for flags in ([], ["--allow-control-signature-mismatch"]):
+        status = script.main(_pair_args(stages, work_dirs) + common + ["--diagnostics-only", *flags])
+        assert status == script.EXIT_INVALID_PAIR
+        acceptance = pd.read_csv(tmp_path / "out" / "acceptance_populationsim.csv", dtype={"ars5": str})
+        reasons = acceptance.query("point == 0 and not passed")["reason"]
+        assert reasons.str.contains("run without the control does not hold the population of its work directory").any()
+        assert reasons.str.contains("1 household(s) more", regex=False).any()
+        assert reasons.str.contains("4 placed households").any()
+        assert "accepted by an override flag" not in (tmp_path / "out" / "summary.md").read_text(encoding="utf-8")
 
 
 def test_a_stage_cache_file_of_another_crosswalk_is_an_invalid_pair_not_a_crash(tmp_path):
@@ -906,3 +897,208 @@ def test_the_script_needs_the_crosswalk_of_each_run(tmp_path):
     (Path(work_dirs["on"]) / "batch_000" / "data" / "geo_cross_walk.csv").unlink()
     with pytest.raises(FileNotFoundError, match="geo_cross_walk.csv"):
         script.main(_pair_args(stages, work_dirs) + common)
+
+
+# --------------------------------------------------------------------------- #
+# Point 0: the stage population is the one its own solve placed, after the income placement
+# --------------------------------------------------------------------------- #
+
+def _slot_stage(slots):
+    """The person-level stage frame of placed slots (``cell``, ``ars5``, ``H_ID``); household ids from the stage's
+    own ``expand.assign_synthetic_household_ids``. Donor 3 has two members, donors 1 and 2 one each."""
+    from braunschweig.popsim.expand import assign_synthetic_household_ids
+    households = assign_synthetic_household_ids(slots.rename(columns={"cell": "ZENSUS100m"}))
+    rows = []
+    for h in households.itertuples(index=False):
+        for p in ([1, 2] if h.H_ID == 3 else [1]):
+            rows.append({"household_id": h.household_id, "person_id": f"{h.household_id}_{p}", "H_ID": h.H_ID,
+                         "P_ID": p, "source_H_ID": h.H_ID, "source_P_ID": p, "departement_id": h.ars5,
+                         "ZENSUS100m": h.ZENSUS100m, "age": 40, "number_of_cars": 0})
+    return pd.DataFrame(rows)
+
+
+def _write_slot_pair(tmp_path, script):
+    """The CLI fixture with both runs rebuilt on the two-district slot fixture of tests/test_placement_income.py
+    (``_two_kreis_slots``: donors 1 and 2 share a control signature, donor 3 has its own), placed in three cells.
+
+    The batch outputs hold the donors BEFORE the income placement; the stage files hold the donors the real
+    ``placement_income.reallocate_slots`` assigned. Returns the CLI arguments, the paths, the slots with the
+    assigned donors and the number of slots the allocator moved."""
+    import pickle
+    from braunschweig.popsim.placement_income import reallocate_slots
+    common, stages, work_dirs = _write_cli_inputs(tmp_path, script)
+    slots = pd.DataFrame({"H_ID": [1, 2, 1, 2, 3, 3], "ars5": [D1, D1, D2, D2, D1, D2],
+                          "cell": ["c1", "c1", "c2", "c2", "c1", "c3"]})
+    assignment, diag = reallocate_slots(
+        slots[["H_ID", "ars5"]], signatures=pd.Series({1: ("a",), 2: ("a",), 3: ("b",)}),
+        expected_income_eur=pd.Series({1: 1000.0, 2: 5000.0, 3: 3000.0}), target_factor={D1: 0.8, D2: 1.2})
+    placed = slots.assign(H_ID=assignment.to_numpy())
+    for run in ("off", "on"):
+        data = Path(work_dirs[run]) / "batch_000" / "data"
+        pd.DataFrame({"H_ID": [1, 2, 3], "oek_status": [1, 3, 2]}).to_csv(data / "seed_households.csv", index=False)
+        pd.DataFrame({"H_ID": [1.0, 2.0, 3.0, 3.0], "P_ID": [1, 1, 1, 2], "bildung1": [2, 3, 4, 2]}).to_csv(
+            data / "seed_persons.csv", index=False)
+        slots.rename(columns={"cell": "ZENSUS100m"})[["ZENSUS100m", "H_ID"]].to_csv(
+            Path(work_dirs[run]) / "batch_000" / "output" / "final_expanded_household_ids.csv", index=False)
+        with open(stages[run], "wb") as handle:
+            pickle.dump(_slot_stage(placed), handle)
+    return common, stages, work_dirs, placed, int(diag["n_moved"])
+
+
+def _point_zero(tmp_path):
+    acceptance = pd.read_csv(tmp_path / "out" / "acceptance_populationsim.csv", dtype={"ars5": str})
+    return acceptance[acceptance["point"] == 0]
+
+
+def _replace_stage(path, frame):
+    import pickle
+    with open(path, "wb") as handle:
+        pickle.dump(frame, handle)
+
+
+def test_a_stage_the_income_placement_reassigned_is_the_population_of_its_own_solve(tmp_path):
+    """The default income placement reassigns donors between cells of one control signature after the batch CSV
+    was written: such a stage passes point 0 without any override, while a population of the same size from
+    another solve fails with every override, and one that breaks the control composition of a cell fails by
+    default."""
+    script = _script()
+    common, stages, work_dirs, placed, n_moved = _write_slot_pair(tmp_path, script)
+    args = _pair_args(stages, work_dirs) + common + ["--diagnostics-only"]
+    # the fixture really exercises the allocator: donors moved, and one donor cloned twice into one cell
+    assert n_moved > 0 and placed.duplicated(["cell", "H_ID"]).any()
+    assert placed["H_ID"].tolist() != [1, 2, 1, 2, 3, 3]
+
+    assert script.main(args) == 0
+    identity = _point_zero(tmp_path).query("scope == 'run identity'")
+    assert len(identity) == 1 and identity["passed"].all()
+    assert f"{n_moved} moved between cells" in identity["reason"].iloc[0]
+    assert "accepted by an override flag" not in (tmp_path / "out" / "summary.md").read_text(encoding="utf-8")
+
+    # another solve's population with the same cells and the same number of households: other clone counts
+    foreign = _slot_stage(placed.assign(H_ID=[1, 1, 1, 2, 3, 3]))
+    _replace_stage(stages["on"], foreign)
+    for flags in ([], ["--allow-control-signature-mismatch"]):
+        assert script.main(args + flags) == script.EXIT_INVALID_PAIR
+        reasons = _point_zero(tmp_path).query("scope == 'run identity' and not passed")["reason"]
+        assert reasons.str.contains("run with the control does not hold the population").any()
+        assert reasons.str.contains("clones per donor").any()
+
+    # the same donors and the same households per cell, but a donor of another control signature in a cell
+    swapped = placed.copy()
+    swapped.loc[[3, 5], "H_ID"] = swapped.loc[[5, 3], "H_ID"].to_numpy()  # c2 gets donor 3, c3 a one-person donor
+    assert sorted(swapped["H_ID"]) == sorted(placed["H_ID"])
+    _replace_stage(stages["on"], _slot_stage(swapped))
+    assert script.main(args) == script.EXIT_INVALID_PAIR
+    reasons = _point_zero(tmp_path).query("scope == 'run identity' and not passed")["reason"]
+    assert reasons.str.contains("control signature").any() and not reasons.str.contains("clones per donor").any()
+    # only this unverified level has an override; it is recorded on the row and in the summary
+    assert script.main(args + ["--allow-control-signature-mismatch"]) == 0
+    note = _point_zero(tmp_path).query("scope == 'run identity'")["reason"].iloc[0]
+    assert "accepted by --allow-control-signature-mismatch" in note
+    assert "point-0 checks accepted by an override flag" in (tmp_path / "out" / "summary.md").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("missing", ["a_household", "one_of_two_clones_in_one_cell"])
+def test_a_stage_that_lacks_households_of_its_solve_fails_point_zero(tmp_path, missing):
+    """A truncated stage (every remaining household is a row of the batch outputs) is no pair member: the
+    comparison runs in both directions with multiplicities, and no override accepts it."""
+    script = _script()
+    common, stages, work_dirs, placed, _ = _write_slot_pair(tmp_path, script)
+    if missing == "a_household":
+        kept = placed.drop(index=5)
+    else:
+        kept = placed.drop(index=placed.index[placed.duplicated(["cell", "H_ID"])][0])
+    _replace_stage(stages["on"], _slot_stage(kept))
+    for flags in ([], ["--allow-control-signature-mismatch"]):
+        status = script.main(_pair_args(stages, work_dirs) + common + ["--diagnostics-only", *flags])
+        assert status == script.EXIT_INVALID_PAIR
+        reasons = _point_zero(tmp_path).query("scope == 'run identity' and not passed")["reason"]
+        assert reasons.str.contains("lacks 1 household").any(), reasons.tolist()
+
+
+@pytest.mark.parametrize("kreis", ["", "99999"])
+def test_a_populated_cell_without_a_district_of_the_solve_fails_point_zero(tmp_path, kreis):
+    """A placed cell the crosswalk knows but gives no district, or a district outside the run's KREIS control
+    totals, would drop its persons from every solve-based share: the pair is invalid before any share is counted."""
+    script = _script()
+    common, stages, work_dirs = _write_cli_inputs(tmp_path, script)
+    crosswalk = Path(work_dirs["on"]) / "batch_000" / "data" / "geo_cross_walk.csv"
+    cells = pd.read_csv(crosswalk, dtype=str)
+    cells.loc[cells["ZENSUS100m"] == "c1", "KREIS"] = kreis
+    cells.to_csv(crosswalk, index=False)
+    assert script.main(_pair_args(stages, work_dirs) + common + ["--diagnostics-only"]) == script.EXIT_INVALID_PAIR
+    acceptance = pd.read_csv(tmp_path / "out" / "acceptance_populationsim.csv", dtype={"ars5": str})
+    assert set(acceptance["point"]) == {0}
+    geography = acceptance.query("scope == 'solve geography' and not passed")
+    assert len(geography) == 1
+    reason = geography["reason"].iloc[0]
+    # the two persons of the placed household in c1 would not be counted in any district of the solve
+    assert "run with the control" in reason and "2 of 5 persons" in reason and "['c1']" in reason
+
+
+@pytest.mark.parametrize("damage", ["donor_absent_from_the_seed", "unmapped_cell", "crash"])
+def test_a_second_call_leaves_no_report_of_the_first_call_in_the_output_directory(tmp_path, damage):
+    """A failed stage identity, an invalid geography or a crash in a reused --out-dir: the verdict and the reports
+    of the earlier call are gone, so the directory holds only evidence of the latest call."""
+    script = _script()
+    common, stages, work_dirs = _write_cli_inputs(tmp_path, script)
+    out = tmp_path / "out"
+    args = _pair_args(stages, work_dirs) + common
+    assert script.main(args) == script.EXIT_ACCEPTANCE_FAILED
+    assert "Verdict: FAILED" in (out / "summary.md").read_text(encoding="utf-8")
+    assert all((out / name).is_file() for name in script.POINT_OUTPUTS) and len(script.POINT_OUTPUTS) == 5
+    if damage == "donor_absent_from_the_seed":
+        frame = _stage_frame()
+        frame.loc[frame["household_id"] == f"{D2}_2_0", "H_ID"] = 99  # the cell ids stay valid
+        _replace_stage(stages["on"], frame)
+    elif damage == "unmapped_cell":
+        crosswalk = Path(work_dirs["off"]) / "batch_000" / "data" / "geo_cross_walk.csv"
+        cells = pd.read_csv(crosswalk, dtype=str)
+        cells.assign(ZENSUS100m=cells["ZENSUS100m"].replace({"c3": "c9"})).to_csv(crosswalk, index=False)
+    else:
+        (Path(work_dirs["on"]) / "batch_000" / "data" / "seed_persons.csv").unlink()
+    if damage == "crash":
+        with pytest.raises(FileNotFoundError, match="seed_persons.csv"):
+            script.main(args)
+        assert not (out / "summary.md").exists() and not (out / "acceptance_populationsim.csv").exists()
+    else:
+        assert script.main(args) == script.EXIT_INVALID_PAIR
+        summary = (out / "summary.md").read_text(encoding="utf-8")
+        assert "Verdict: INVALID PAIR" in summary and "Verdict: FAILED" not in summary
+        assert "points 1 to 4 were not computed" in summary
+        acceptance = pd.read_csv(out / "acceptance_populationsim.csv", dtype={"ars5": str})
+        assert set(acceptance["point"]) == {0} and not acceptance["passed"].all()
+    assert not [name for name in script.POINT_OUTPUTS if (out / name).exists()]
+
+
+def test_the_signatures_read_from_a_batch_folder_split_the_donors_as_the_income_placement_does(tmp_path):
+    """Point 0 rebuilds each donor's control signature from the run's own controls.csv and batch seed. It must
+    give the donor partition of ``placement_income.donor_control_signatures`` for the same controls (the
+    placement exchanges donors inside that partition), read through the real writer of ``controls.csv``; an
+    expression that does not evaluate is an error, never a signature."""
+    from braunschweig.popsim.placement_income import donor_control_signatures
+    controls = [
+        cs.CatalogControl(name="hh2", geography=cs.GEO_100M, seed_table="households", importance=1000,
+                          census_source=("hh2",), seed_expressions={"mid": "(households.H_GR == 2)"}),
+        cs.CatalogControl(name="m3039", geography=cs.GEO_KREIS, seed_table="persons", importance=1000,
+                          census_source=("m3039",),
+                          seed_expressions={"mid": "(persons.HP_ALTER > 29)&(persons.HP_ALTER < 40)"})]
+    # donors 1 and 2: two members, one aged 30-39; donor 3: two members, both 30-39; donor 4: one member
+    households = pd.DataFrame({"H_ID": [1, 2, 3, 4], "H_GR": [2, 2, 2, 1]})
+    persons = pd.DataFrame({"H_ID": [1.0, 1.0, 2.0, 2.0, 3.0, 3.0, 4.0], "P_ID": [1, 2, 1, 2, 1, 2, 1],
+                            "HP_ALTER": [30, 45, 31, 50, 32, 33, 70]})
+    batch = tmp_path / "batch_000" / "configs"
+    batch.mkdir(parents=True)
+    cs.render_catalog_csv(controls, "mid").to_csv(batch / "controls.csv", index=False)
+    read = ca.solve_control_signatures(tmp_path, households, persons)
+    placement = donor_control_signatures(controls, households, persons.assign(H_ID=persons["H_ID"].astype(int)))
+    donors = [1, 2, 3, 4]
+    assert ({(a, b) for a in donors for b in donors if read[str(a)] == read[str(b)]}
+            == {(a, b) for a in donors for b in donors if placement.loc[a] == placement.loc[b]})
+    assert read["1"] == read["2"] and read.nunique() == 3  # by hand: 1 and 2 alike, 3 and 4 each apart
+
+    pd.DataFrame({"target": ["x_target"], "geography": "KREIS", "seed_table": "households", "importance": 1,
+                  "control_field": ["x"], "expression": ["households.no_such_column == 1"]}).to_csv(
+        batch / "controls.csv", index=False)
+    with pytest.raises(ca.ControlSignatureError, match="no_such_column"):
+        ca.solve_control_signatures(tmp_path, households, persons)
