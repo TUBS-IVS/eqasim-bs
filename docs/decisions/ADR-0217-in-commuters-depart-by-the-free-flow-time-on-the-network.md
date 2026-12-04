@@ -1,6 +1,6 @@
 # ADR-0217 · 2026-12-03 · Commuters from outside depart by the free-flow time on the network
 
-- **Status:** active (branch `feature/i709-incommuter-network-time`, default ON). Replaces the rule of thumb of the in-commuter home departure in `braunschweig.synthesis.incommuters.home_departure_s` for the agents who drive.
+- **Status:** active (merged in PR #712, default ON). Replaces the rule of thumb of the in-commuter home departure in `braunschweig.synthesis.incommuters.home_departure_s` for the agents who drive.
 - **Numbering:** ADR-0217 is the id assigned for this task by the shift-days plan of issue #709.
 - **Issue:** #709 (shift days; this is the in-commuter departure part). The outside part (decision 1b) is the owner's decision of 2026-12-03.
 - **Numbers:** only the cited source value of decision 11 (with its URL) and the assumed peak windows, labelled as an assumption. No probe or smoke number is stated here; the tolerance values below are parameters set before any comparison.
