@@ -734,8 +734,21 @@ def _resident_trips():
     return trips, work, places
 
 
-def test_the_resident_share_stage_counts_the_residents_and_writes_its_report(tmp_path, caplog):
+def _resident_trips_with_unclassified_stays():
+    """``_resident_trips`` plus two residents at work_1 whose stay gives no class: 11's closing leg was dropped by the
+    trip build (censored), 12's arrival time is unreadable. Both count as ``other`` residents."""
     trips, work, places = _resident_trips()
+    extra = trips[trips["person_id"].isin([4])].copy()
+    censored, untimed = extra.assign(person_id=11), extra.assign(person_id=12)
+    censored.loc[censored["to_own_workplace"], "followed_by_dropped_leg"] = True
+    untimed.loc[untimed["to_own_workplace"], "arrival_time"] = np.nan
+    trips = pd.concat([trips, censored, untimed], ignore_index=True)
+    work = pd.concat([work, pd.DataFrame({"person_id": [11, 12], "location_id": ["work_1"] * 2})], ignore_index=True)
+    return trips, work, places
+
+
+def test_the_resident_share_stage_counts_the_residents_and_writes_its_report(tmp_path, caplog):
+    trips, work, places = _resident_trips_with_unclassified_stays()
     stages = {shares_stage.TRIPS_STAGE: trips, shares_stage.WORKPLACES_STAGE: (work, None),
               shares_stage.PLACES_STAGE: places}
     ctx = _Context({"sampling_rate": 0.5}, stages, tmp_path)
@@ -747,14 +760,23 @@ def test_the_resident_share_stage_counts_the_residents_and_writes_its_report(tmp
     # k counts sampled residents: below a sampling rate of 1 the stage says so.
     assert any(r.levelname == "WARNING" and "sampling rate" in r.getMessage() for r in caplog.records)
     region = shares[shares["town"] == ic.REGION_TOWN].set_index("place_type")
-    assert region.loc["care", "n_residents"] == 10
-    assert region.loc["care", "share_early"] == pytest.approx(0.3)
-    assert region.loc["care", "share_late"] == pytest.approx(0.1)
+    # 3 early and 1 late among 12 residents at work_1: the censored and the untimed resident are `other`.
+    assert region.loc["care", "n_residents"] == 12
+    assert region.loc["care", "share_early"] == pytest.approx(3 / 12)
+    assert region.loc["care", "share_late"] == pytest.approx(1 / 12)
     report = json.loads((tmp_path / shares_stage.REPORT_NAME).read_text(encoding="utf-8"))
-    assert report["residents_by_place_type"] == {"care": 10} and report["sampling_rate"] == 0.5
+    assert report["residents_by_place_type"] == {"care": 12} and report["sampling_rate"] == 0.5
     assert report["residents_without_place"] == 1
+    assert report["residents_at_work_without_classified_stay"] == {"censored_stay": 1, "unreadable_time": 1}
     assert report["pairs"] == 1 and report["pairs_below_prior_strength"] == 1
     assert report["place_types_without_residents"] == ["logistics", "other", "production"]
+
+
+def test_the_resident_share_stage_refuses_a_cause_count_that_disagrees_with_the_classifier(monkeypatch):
+    trips, work, places = _resident_trips_with_unclassified_stays()
+    monkeypatch.setattr(shares_stage._wtc, "unclassified_stay_causes", lambda trips, classes: pd.Series(dtype=object))
+    with pytest.raises(ValueError, match="2 resident\\(s\\) at work without a class but 0 cause"):
+        shares_stage.residents_at_work(trips, work, places)
 
 
 def _incommuter_context(tmp_path, enabled):

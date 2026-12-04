@@ -541,8 +541,10 @@ def test_workers_without_a_stay_at_their_own_workplace_are_counted_as_other(tmp_
     X.execute(context)
     report = json.loads((out_dir / X.REPORT_NAME).read_text())
     assert report["unclassified"] == {"workers_with_place": 40, "without_stay_at_own_workplace": 2, "share": 0.05,
-                                      "without_any_trip": 0, "with_censored_stay": 0, "with_unreadable_time": 0,
-                                      "limit": 1.0}
+                                      "without_any_trip": 0, "without_trip_to_own_workplace": 2,
+                                      "with_censored_stay": 0, "with_unreadable_time": 0, "limit": 1.0}
+    unclassified = report["unclassified"]
+    assert sum(unclassified[part] for part in ('without_any_trip', 'without_trip_to_own_workplace', 'with_censored_stay', 'with_unreadable_time')) == unclassified["without_stay_at_own_workplace"]
 
 
 def test_a_worker_without_a_classified_stay_is_other_and_counted_by_cause(tmp_path):
@@ -556,8 +558,10 @@ def test_a_worker_without_a_classified_stay_is_other_and_counted_by_cause(tmp_pa
     X.execute(context)
     report = json.loads((out_dir / X.REPORT_NAME).read_text())
     assert report["unclassified"] == {"workers_with_place": 40, "without_stay_at_own_workplace": 2, "share": 0.05,
-                                      "without_any_trip": 0, "with_censored_stay": 1, "with_unreadable_time": 1,
-                                      "limit": 1.0}
+                                      "without_any_trip": 0, "without_trip_to_own_workplace": 0,
+                                      "with_censored_stay": 1, "with_unreadable_time": 1, "limit": 1.0}
+    unclassified = report["unclassified"]
+    assert sum(unclassified[part] for part in ('without_any_trip', 'without_trip_to_own_workplace', 'with_censored_stay', 'with_unreadable_time')) == unclassified["without_stay_at_own_workplace"]
 
 
 def test_a_broken_join_of_the_trip_table_raises(tmp_path):

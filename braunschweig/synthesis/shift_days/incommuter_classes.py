@@ -601,10 +601,10 @@ def donor_pools(donors: pd.DataFrame, hts_trips: pd.DataFrame, person_col: str) 
         elif not _orders_agree(trips_by[pid]):
             # The stays (diary order) and the commute times (departure order) would come from different trips.
             result[pid] = (NOT_REPRESENTABLE, REASON_ORDER_DISAGREES, nan4)
-        elif _outbound_first_leg_reason(trips_by[pid], person_col):
+        elif first_leg_reason := _outbound_first_leg_reason(trips_by[pid], person_col):
             # The commute times' way home -> work is the diary's first leg, which did not start at home (MiD
             # W_SO1 == 2) or has no recorded start situation: its departure is no known departure from home.
-            result[pid] = (NOT_REPRESENTABLE, _outbound_first_leg_reason(trips_by[pid], person_col), nan4)
+            result[pid] = (NOT_REPRESENTABLE, first_leg_reason, nan4)
         else:
             times = extract_commute_times(trips_by[pid])
             with np.errstate(invalid="ignore"):

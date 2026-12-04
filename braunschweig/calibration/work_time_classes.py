@@ -494,14 +494,17 @@ def unclassified_stay_causes(trips: pd.DataFrame, classes: pd.DataFrame) -> pd.S
     """Why a person with a trip to the own workplace has no class: one entry per such person absent from ``classes``.
 
     :func:`stays_from_trip_table` returns a stay for every trip to the own workplace that has readable times and is
-    not censored, so every such trip of an unclassified person was censored or had an unreadable time.
-    :data:`CAUSE_CENSORED_STAY` when at least one of them carries :data:`FOLLOWED_BY_DROPPED_LEG`, else
-    :data:`CAUSE_UNREADABLE_TIME`. Callers count the two causes apart (fallback transparency).
+    not censored, so every such trip of an unclassified person was censored or had an unreadable time. Each trip is
+    judged in the builder's order: an unreadable arrival first (an unreadable time, even with the flag), then
+    :data:`FOLLOWED_BY_DROPPED_LEG` (censored), so a trip lands in the same bucket as in ``n_invalid_times`` /
+    ``n_censored`` of :func:`stays_from_trip_table`. :data:`CAUSE_CENSORED_STAY` when at least one trip of the person
+    is censored that way, else :data:`CAUSE_UNREADABLE_TIME`. Callers count the two causes apart (fallback
+    transparency).
 
     Parameters
     ----------
     trips:
-        The trip table :func:`stays_from_trip_table` read (``person_id``, ``to_own_workplace``,
+        The trip table :func:`stays_from_trip_table` read (``person_id``, ``arrival_time``, ``to_own_workplace``,
         :data:`FOLLOWED_BY_DROPPED_LEG`).
     classes:
         :func:`classify_persons` on those stays (``person_id``).
@@ -513,7 +516,10 @@ def unclassified_stay_causes(trips: pd.DataFrame, classes: pd.DataFrame) -> pd.S
     """
     own = _require_complete_bool(trips, "to_own_workplace", caller="unclassified_stay_causes").to_numpy()
     dropped = _dropped_successor_flags(trips, caller="unclassified_stay_causes").to_numpy()
-    frame = pd.DataFrame({"person_id": trips["person_id"].to_numpy()[own], "censored": dropped[own]})
+    # The builder's order: a trip with an unreadable arrival is an unreadable time, whatever its flag.
+    readable_arrival = pd.to_numeric(trips["arrival_time"], errors="coerce").notna().to_numpy()
+    censored = dropped & readable_arrival
+    frame = pd.DataFrame({"person_id": trips["person_id"].to_numpy()[own], "censored": censored[own]})
     per_person = frame.groupby("person_id", sort=True)["censored"].any()
     per_person = per_person[~per_person.index.isin(set(classes["person_id"]))]
     return pd.Series(np.where(per_person.to_numpy(dtype=bool), CAUSE_CENSORED_STAY, CAUSE_UNREADABLE_TIME),

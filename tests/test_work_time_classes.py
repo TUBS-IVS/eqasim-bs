@@ -330,6 +330,19 @@ def test_a_missing_closure_flag_raises():
         W.stays_from_trip_table(trips)
 
 
+def test_an_unclassified_trip_lands_in_the_same_bucket_as_in_the_stay_builder():
+    # Person 1: the dropped-successor flag on a trip whose arrival is also unreadable: the builder counts it as an
+    # invalid time (the arrival is checked first), so the cause is an unreadable time. Person 2: readable and
+    # flagged: censored in both.
+    trips = _trips([(1, 0, 20 * 3600, NAN, True, False), (1, 1, 22 * 3600, 22.5 * 3600, False, True),
+                    (2, 0, 20 * 3600, 21 * 3600, True, False), (2, 1, 22 * 3600, 22.5 * 3600, False, True)],
+                   [True, False, True, False])
+    stays = W.stays_from_trip_table(trips)
+    assert (stays.attrs["n_invalid_times"], stays.attrs["n_censored"]) == (1, 1)
+    causes = W.unclassified_stay_causes(trips, W.classify_persons(stays, ["person_id"]))
+    assert causes.to_dict() == {1: W.CAUSE_UNREADABLE_TIME, 2: W.CAUSE_CENSORED_STAY}
+
+
 def test_a_lost_dropped_successor_flag_raises():
     trips = _trips([(1, 0, 100, 200, True, False)])
     with pytest.raises(KeyError, match="followed_by_dropped_leg"):
