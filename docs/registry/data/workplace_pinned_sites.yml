@@ -51,9 +51,9 @@ verification:
     The path is ignored by the catch-all eqasim-data/* rule, so the file is committed with git add -f; the
     .gitignore comment lists it.
 requirements:
-  synthesis: not_needed
+  synthesis: required
   matsim: not_needed
-  production: optional
+  production: required
 licensing:
   license: facts from public sources, cited per row; outlines OpenStreetMap contributors (ODbL 1.0), used only to find building ids
   restricted: false

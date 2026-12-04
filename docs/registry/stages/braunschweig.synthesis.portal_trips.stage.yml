@@ -101,5 +101,11 @@ notes: >-
   Invented closure returns (ADR-0183, #570): a stay whose return trip is the plan repair's is_synthetic_closure
   trip ends the day outside (classification.drop_closure_returns, before any per-stay step); report key
   n_stays_closure_return_dropped; the stage requires the column and raises on a missing value.
+  Night shift days (issue #709, ADR-0219 decision 13): a day that starts with a morning return ends at the
+  workplace, so the legs of its last tour have no known way home and no displacement bound (they keep the
+  reported distance). No behaviour change: report keys n_persons_with_morning_return and
+  n_nonprimary_legs_without_bound_morning_return_days, logged under [portal_trips]; the stage names the
+  column is_morning_return of braunschweig.synthesis.shift_days.night_return without importing it (a
+  contract test equates the two).
   Reading guide and maintenance rules: docs/codebase/notes/portal-trips.md. The validate() token
   hashes the helper modules and the cordon helper modules the stage imports inside execute.

@@ -1,4 +1,4 @@
-"""synpp stage: the place of every work candidate (issue #709, shift-days part 4, task 8).
+"""synpp stage: the place of every work candidate (issue #709, ADR-0219 decision 9).
 
 Reads ``braunschweig.locations.work`` (EVERY work candidate, so the workplaces of commuters from outside are
 covered as well), the building file ``braunschweig.data.building_potentials``, the place-type table and the
@@ -17,7 +17,7 @@ Config keys (declared in :func:`configure`, read with one argument everywhere el
 
 The report ``workplace_places_stage_report.json`` in the stage's cache directory holds the counts (workplaces per
 type, without a place, in a site, sites that cannot be located) and the content digests of the building file, the
-type table and the pinned-sites table; task 14 checks that they belong to the release the owner approved.
+type table and the pinned-sites table, so a later check can show that they belong to the release the owner approved.
 """
 import json
 import logging

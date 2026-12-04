@@ -16,9 +16,9 @@ description: >-
   decision 5). The two PopulationSim runs (control off and on) are judged by
   control_acceptance and scripts/evaluate_work_time_class_runs.py: the new and the hard controls on the
   targets each solve used, the school mix on the census shares, and only for a verified OFF/ON pair
-  (pair check, exit status and --diagnostics-only: the script's docstring). Later tasks of
-  #709 add the workplace exchange towards shift places, the night shift day, the classes of the
-  commuters from outside and the analyses; their sections are added to this record with them.
+  (pair check, exit status and --diagnostics-only: the script's docstring). The parts of #709 built
+  since (the places of the workplaces, the workplace exchange, the night shift day and the classes of
+  the commuters from outside) follow.
   Every work candidate carries the id of its building (braunschweig.locations.work, building_id), and the stage
   braunschweig.synthesis.shift_days.workplace_places_stage gives each workplace its place: the type from
   the building's use class through the place-type table, the shift-place flag, the town and the site of the
@@ -27,14 +27,14 @@ description: >-
   synthesis.population.spatial.primary.locations, switch braunschweig.shift_days.exchange_enabled) swaps the
   workplaces of persons with an early, late or evening day and persons of class other inside origin zone,
   commute-distance band and far side, towards shift places drawn by the confirmed place weights; nobody's day
-  changes (design section 7.6, rules in braunschweig.synthesis.shift_days.exchange).
+  changes (ADR-0219 decision 10, rules in braunschweig.synthesis.shift_days.exchange).
   The night shift day (switch braunschweig.shift_days.morning_return_enabled, applied in the reporting-day view
   by braunschweig.synthesis.commute_day.trips_day_stage) moves the synthetic return home of an evening day with a
-  place to the morning (design section 7.7, ADR-0219 decision 13, rules in braunschweig.synthesis.shift_days.night_return).
+  place to the morning (ADR-0219 decision 13, rules in braunschweig.synthesis.shift_days.night_return).
   The commuters from outside (switch braunschweig.incommuters.shift_days_enabled) get the early and late days of
   the residents at the same kind of place: braunschweig.synthesis.shift_days.resident_class_shares_stage counts the
   residents' shares per town and place type, and braunschweig.synthesis.incommuters allocates one class per agent
-  and draws the donor from the pool of that class (design section 7.9, ADR-0219 decision 14, rules in
+  and draws the donor from the pool of that class (ADR-0219 decision 14, rules in
   braunschweig.synthesis.shift_days.incommuter_classes).
 stages:
 - data.census.filtered
@@ -42,6 +42,7 @@ stages:
 - synthesis.population.trips
 - braunschweig.synthesis.commute_day.home_office_donors_stage
 - braunschweig.synthesis.commute_day.trips_day_stage
+- braunschweig.locations.work
 - braunschweig.synthesis.shift_days.workplace_places_stage
 - synthesis.population.spatial.primary.locations
 - braunschweig.synthesis.shift_days.resident_class_shares_stage
@@ -96,12 +97,12 @@ evidence:
     claimed: 'true'
     test: tests/test_work_time_class_control.py
     note: |
-      test_toggle_off_leaves_the_seed_and_the_control_spec_byte_identical: with the toggle off the seed equals the ON seed without the work_time_class column and the control spec equals the ON spec without its four rows; test_toggle_off_leaves_the_completed_donor_seed_identical does the same for the production seed path (project_completed_seed). The own-workplace marker is written regardless of the toggle (an added column; no existing column changes).
+      test_toggle_off_leaves_the_seed_and_the_control_spec_byte_identical: with the toggle off the seed equals the ON seed without the work_time_class column and the control spec equals the ON spec without its four rows; test_toggle_off_leaves_the_completed_donor_seed_identical does the same for the production seed path (project_completed_seed). The own-workplace marker is written regardless of the toggle (an added column; no existing column changes). The three later switches have their own off-path tests: braunschweig.shift_days.exchange_enabled (stage synthesis.population.spatial.primary.locations, tests/test_shift_workplace_exchange.py::test_switch_off_returns_the_wrapped_output_unchanged), braunschweig.shift_days.morning_return_enabled (stage braunschweig.synthesis.commute_day.trips_day_stage, tests/test_shift_night_return.py::test_switch_off_is_byte_identical) and braunschweig.incommuters.shift_days_enabled (stage braunschweig.synthesis.incommuters, tests/test_shift_incommuter_classes.py::test_switch_off_leaves_every_existing_column_identical; the persons frame gains the column work_location_id, every existing column is identical).
   fallback_rate:
     instrumented: true
     log_marker: '[popsim.mid] work_time_class seed: stays at the own workplace without a class'
     note: |
-      No imputation: a real donor without a classified stay at the own workplace (no trip there, or only censored or unreadable stays) is 'other' by the classifier's rule (counted and logged as a rate). Stays that give no class (censored, unreadable time) are logged as a rate; above mid.participation.WORK_TIME_CLASS_WARN_UNCLASSIFIED_STAY_SHARE it warns, above WORK_TIME_CLASS_MAX_UNCLASSIFIED_STAY_SHARE it raises. A lost own-workplace marker raises (trips.require_own_workplace_marker), never read as False. No stay at the own workplace at all, or nobody 14+ in early, late or evening, raises (an id mismatch would otherwise make everybody 'other'). A Kreis part without work persons keeps its apportioned classes when the work level changes (rate marker '[popsim.work_time_class_follow.zero_work_part]').
+      No imputation: a real donor without a classified stay at the own workplace (no trip there, or only censored or unreadable stays) is 'other' by the classifier's rule (counted and logged as a rate). Stays that give no class (censored, unreadable time) are logged as a rate; above mid.participation.WORK_TIME_CLASS_WARN_UNCLASSIFIED_STAY_SHARE it warns, above WORK_TIME_CLASS_MAX_UNCLASSIFIED_STAY_SHARE it raises. A lost own-workplace marker raises (trips.require_own_workplace_marker), never read as False. No stay at the own workplace at all, or nobody 14+ in early, late or evening, raises (an id mismatch would otherwise make everybody 'other'). A Kreis part without work persons keeps its apportioned classes when the work level changes (rate marker '[popsim.work_time_class_follow.zero_work_part]'). The later switches log their own fallback rates: braunschweig.shift_days.exchange_enabled (stage synthesis.population.spatial.primary.locations, marker '[workplace exchange stage] work-time class from the trip table' for workers without a class, counted as other, and the per-class share without a partner under '[workplace exchange stage]'); braunschweig.shift_days.morning_return_enabled (stage braunschweig.synthesis.commute_day.trips_day_stage, marker '[commute day trips] night days without a place'); braunschweig.incommuters.shift_days_enabled (stage braunschweig.synthesis.incommuters, marker '[incommuter_classes] fallbacks:' for agents on the region row, without a prior or a place and donors not representable). Their limits are config keys with defaults in configs/base_bs.yml.
   reference:
     kind: committed
     path: eqasim-data/data/braunschweig/srv/srv2023_work_time_class_by_home_kreis.csv

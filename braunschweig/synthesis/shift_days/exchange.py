@@ -1,6 +1,6 @@
-"""Workplace exchange inside origin zone and distance band towards shift places (issue #709, part 4, task 9).
+"""Workplace exchange inside origin zone and distance band towards shift places (issue #709, ADR-0219 decision 10).
 
-Pure rules of the exchange of design section 7.6; the synpp plumbing, the joins, the weights table and the reports
+Pure rules of the exchange of ADR-0219 decision 10; the synpp plumbing, the joins, the weights table and the reports
 live in :mod:`braunschweig.synthesis.shift_days.workplace_exchange_stage`.
 
 Nobody's day changes: the exchange only swaps the workplaces of two persons of the same CELL. A cell is the origin

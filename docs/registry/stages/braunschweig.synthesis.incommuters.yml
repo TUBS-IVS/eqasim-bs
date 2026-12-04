@@ -38,7 +38,7 @@ description: 'Generates the cordon-crossing worker agents from BA Pendleratlas f
   module docstring and by ADR-0219). The persons frame carries work_location_id (the workplace in
   braunschweig.locations.work); report key shift_classes in incommuters_report.json. ASSUMPTION: the region
   fallbacks, the agents without a prior or a place and the donors not representable warn above
-  braunschweig.incommuters.shift_class_fallback_warn_share (default 0.25, a parameter set by ADR-0219, not measured;
+  braunschweig.incommuters.shift_class_fallback_warn_share (a parameter set by ADR-0219, not measured; default in configs/base_bs.yml;
   rates under shift_classes.fallback_rates); every agent without a prior or a place stops the stage.'
 lineage:
   type: braunschweig_new

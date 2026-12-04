@@ -7,7 +7,8 @@ geography: work-destination units of the SrV destination table (municipality and
 crs: null
 roles:
 - reference_table
-used_by: []
+used_by:
+- synthesis.population.spatial.primary.locations
 acquisition:
   method: committed
   source: |
@@ -15,8 +16,9 @@ acquisition:
     candidate release> --building-municipalities <building_changes.csv of that release> --building-release-label
     "buildings release 2025b" --out-dir <dir>. Reads the committed destination table
     srv2023_work_time_class_by_destination.csv, the place types shift_place_types.csv and the two local release
-    files. The CSV header names the sha256 of the destination table, of the building file, of its
-    building-to-municipality table, of the place types, and the text sha256 of the script and of the module.
+    files. The CSV header names the text sha256 of the destination table, the sha256 of the building file (raw
+    bytes), the text sha256 (line endings read as LF) of its building-to-municipality table building_changes.csv,
+    which the exchange compares, and the text sha256 of the place types, of the script and of the module.
   script: scripts/estimate_shift_place_weight.py
 storage:
   expected_path: eqasim-data/data/braunschweig/svb/shift_place_weights.csv
@@ -31,9 +33,9 @@ verification:
     The rule, the weight shares and the table assembly are tested on synthetic units in
     tests/test_shift_place_fit.py. The weights are not an SrV result and carry no validation claim.
 requirements:
-  synthesis: not_needed
+  synthesis: required
   matsim: not_needed
-  production: not_needed
+  production: required
 licensing:
   license: aggregate values (data-protection reviewed); raw SciUse file restricted
   restricted: false
@@ -61,7 +63,8 @@ limitations: |
   Sample limits: the constant SAMPLE_LIMITS of braunschweig/synthesis/shift_days/place_fit.py. Which units
   carry the fit is in the leave-one-out table (record shift_place_weights_leave_one_out).
 
-  The weights belong to the building file they were fitted on; the exchange of part 4 refuses them for another.
+  The weights belong to the building file they were fitted on; the workplace exchange (stage
+  synthesis.population.spatial.primary.locations) refuses them for another (ADR-0219, section on the exchange as built).
   The per-building municipality comes from the building-to-municipality table of the release
   (building_changes.csv), not from the municipality ledger (municipality_ledger.csv), which holds one row per
   municipality. These destination shares are the ones the later cross-check of the modelled shift days against SrV

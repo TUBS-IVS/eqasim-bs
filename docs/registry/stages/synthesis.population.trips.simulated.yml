@@ -118,4 +118,8 @@ notes: >-
   the same target) and set braunschweig.outside_tour_modes.enabled false; the wiring test
   tests/test_outside_tour_modes_wiring.py checks every fixture. Cache consequence (ADR-0145): the stage behind
   the alias, matsim.scenario.population, synthesis.output and everything downstream of them recompute once.
+  Night shift days (issue #709, ADR-0219 decision 13): the moved morning return forms a home-based tour of
+  its own; no behaviour change, the stage counts the persons with a morning return (report key
+  n_persons_with_morning_return, logged). It names the column is_morning_return of
+  braunschweig.synthesis.shift_days.night_return without importing it (a contract test equates the two).
   Reading guide and maintenance rules: docs/codebase/notes/outside-tour-modes.md.

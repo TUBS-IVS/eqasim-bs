@@ -1,5 +1,5 @@
 """Tests for braunschweig.synthesis.shift_days.places and ...workplace_places_stage
-(issue #709, shift-days part 4, task 8).
+(issue #709, ADR-0219 decision 9).
 
 The fixtures use the vocabulary of the stage: the cleaned use class ``bosserhof_class_clean`` of
 ``braunschweig.data.building_potentials`` and the cleaned classes of ``shift_place_types.csv``.

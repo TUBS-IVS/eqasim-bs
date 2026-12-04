@@ -1,4 +1,4 @@
-"""synpp stage: the residents' shares of early and late days per town and place type (issue #709, part 4, task 11).
+"""synpp stage: the residents' shares of early and late days per town and place type (issue #709, ADR-0219 decision 14).
 
 Reads the reporting-day trips (``braunschweig.synthesis.commute_day.trips_day_stage``; the class of a resident's day
 through ``work_time_classes.stays_from_trip_table`` and ``classify_persons``), the workplaces after the exchange

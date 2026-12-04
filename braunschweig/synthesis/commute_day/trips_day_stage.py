@@ -171,8 +171,8 @@ STATE_HOME = "home"
 #: Columns :func:`build_day_trips` needs on its ``matches`` argument.
 MATCH_COLUMNS = ("person_id", "donor_id", "coarsening_level")
 
-#: The places of the workplaces (issue #709, Task 8) and the assigned workplaces (the alias of the
-#: work assignment, the exchange of Task 9) the morning return reads while
+#: The places of the workplaces (issue #709, ADR-0219 decision 9) and the assigned workplaces (the alias
+#: of the work assignment, the exchange of ADR-0219 decision 10) the morning return reads while
 #: ``braunschweig.shift_days.morning_return_enabled`` is on.
 MORNING_RETURN_PLACES_STAGE = "braunschweig.synthesis.shift_days.workplace_places_stage"
 MORNING_RETURN_WORKPLACES_STAGE = "synthesis.population.spatial.primary.locations"
@@ -276,7 +276,7 @@ def configure(context):
     # Root of the committed reference data; the SrV departure-time reference the "srv_mapped"
     # model maps onto is read from <data_path>/braunschweig/srv in execute().
     context.config("data_path")
-    # The night shift day (issue #709, ADR-0219): the places of Task 8's stage and the assigned
+    # The night shift day (issue #709, ADR-0219): the places of the places stage and the assigned
     # workplaces are requested whenever the morning return is on, whatever the two flags above
     # say. Only the places are read, never the place weights, so the morning return runs on a
     # buildings release without an approved weights table.
@@ -430,7 +430,7 @@ def _report_info(context, day_trips, commute_on, absence_on, diagnostics, mornin
 
 
 def _persons_with_place(context) -> pd.Index:
-    """The persons whose assigned workplace has a place (a building inside the region, Task 8).
+    """The persons whose assigned workplace has a place (a building inside the region, ADR-0219 decision 9).
 
     A workplace without a row in the places stage raises: the places stage covers every work
     candidate, so a missing row means a broken join, never "no place".
@@ -466,7 +466,7 @@ def _check_without_place(counts: dict, limit: float) -> None:
 
 
 def _apply_morning_return(context, day_trips):
-    """The night shift day (issue #709, design section 7.7, ADR-0219): the synthetic return of a
+    """The night shift day (issue #709, ADR-0219 decision 13): the synthetic return of a
     night worker's day moves to the morning (:mod:`braunschweig.synthesis.shift_days.night_return`).
 
     Writes the outcome frame (one row per person of class ``evening``) to

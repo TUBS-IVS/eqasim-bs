@@ -217,6 +217,6 @@ notes: 'The replacement logic itself lives entirely in plan_replacement.build_da
   braunschweig.shift_days.morning_return_max_unplaced_share. The fallback of the rule, a night day
   whose workplace has no place (its return stays at the end of the day), is logged as a rate, warns
   from a third of braunschweig.shift_days.morning_return_max_without_place_share and raises above it
-  and always at a share of 1.0 (a broken places join); ASSUMPTION: the default 0.5 is a parameter
+  and always at a share of 1.0 (a broken places join); ASSUMPTION: the default (in configs/base_bs.yml) is a parameter
   set by ADR-0219, not a measured share. Off: the stage returns exactly what it returned
   before on every path (no column added). Evidence: tests/test_shift_night_return.py.'

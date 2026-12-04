@@ -1,4 +1,4 @@
-"""The night shift day: the synthetic return home moves to the morning (issue #709, design section 7.7, ADR-0219).
+"""The night shift day: the synthetic return home moves to the morning (issue #709, ADR-0219 decision 13).
 
 A diary that ends at the own workplace in the evening is closed by a synthetic return home after a drawn dwell
 (ADR-0108). For a night shift that return never happened that way: the worker comes home the next morning. This
@@ -75,8 +75,9 @@ KEY_MAX_UNPLACED_SHARE = "braunschweig.shift_days.morning_return_max_unplaced_sh
 DEFAULT_MAX_UNPLACED_SHARE = 0.10
 #: Share (0..1) of ``without_place`` among the night days (``moved + without_place + no_departure_fits``) above which
 #: the stage stops; it warns from a third of it, and a share of 1.0 (no night day with a place) always stops it.
-#: ASSUMPTION: 0.5, a parameter set here (ADR-0219 decision 13), not a measured share: night workers at an external
-#: or synthetic workplace legitimately have no place, a broken join of the places leaves every night day without one.
+#: ASSUMPTION: a parameter set here (ADR-0219 decision 13; default in configs/base_bs.yml), not a measured
+#: share: night workers at an external or synthetic workplace legitimately have no place, a broken join of
+#: the places leaves every night day without one.
 KEY_MAX_WITHOUT_PLACE_SHARE = "braunschweig.shift_days.morning_return_max_without_place_share"
 DEFAULT_MAX_WITHOUT_PLACE_SHARE = 0.5
 #: The morning-departure table, relative to ``data_path`` (an absolute path is kept).

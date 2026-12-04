@@ -1,4 +1,4 @@
-"""The place of every workplace: type, shift-place flag, town and site (issue #709, shift-days part 4, task 8).
+"""The place of every workplace: type, shift-place flag, town and site (issue #709, ADR-0219 decision 9).
 
 A *place* is the building a workplace candidate stands for. Its type comes from the building's use class
 through the committed place-type table (``place_fit.read_place_types``, joined on the cleaned class
@@ -8,7 +8,7 @@ through the committed place-type table (``place_fit.read_place_types``, joined o
 
 A *site* is a row of the pinned-sites table of the 2025 work-potential release (every row, whatever its
 status). It names the buildings of one establishment. A site changes no type and no weight: it is a name for
-the reports (tasks 9, 12 and 13).
+the reports (the exchange, the measurement and the analyses).
 
 A workplace has NO place when it is a synthetic centroid (``fake``) or an external workplace (``commune_id``
 starting with ``EXT``): type ``other``, no shift place, no site. Every other workplace must carry the id of a
@@ -164,7 +164,7 @@ def site_coverage(places: pd.DataFrame, buildings: pd.DataFrame, sites: pd.DataF
 def place_weights(places: pd.DataFrame, weights: Mapping[str, float]) -> pd.DataFrame:
     """Weight of every workplace per work-time class: the class weight at a shift place, 1.0 elsewhere.
 
-    Pure: the weights come from the caller (the exchange of task 9), this module reads no weights table.
+    Pure: the weights come from the caller (the exchange of ADR-0219 decision 10), this module reads no weights table.
 
     Parameters
     ----------

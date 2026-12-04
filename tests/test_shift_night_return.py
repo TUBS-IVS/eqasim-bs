@@ -1,4 +1,4 @@
-"""The night shift day: the synthetic return home moves to the morning (issue #709, design section 7.7, ADR-0219).
+"""The night shift day: the synthetic return home moves to the morning (issue #709, ADR-0219 decision 13).
 
 Unit tests of ``braunschweig.synthesis.shift_days.night_return`` and of its wiring into the reporting-day stage
 ``braunschweig.synthesis.commute_day.trips_day_stage``.

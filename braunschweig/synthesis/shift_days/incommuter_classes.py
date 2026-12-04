@@ -1,6 +1,6 @@
-"""Early and late days for commuters from outside (issue #709, shift-days part 4, task 11; ADR-0219, decision 14).
+"""Early and late days for commuters from outside (issue #709, ADR-0219 decision 14).
 
-SrV does not survey people who live outside the region. ASSUMPTION (design section 7.9): a commuter from outside has
+SrV does not survey people who live outside the region. ASSUMPTION (ADR-0219 decision 14): a commuter from outside has
 an early or a late day as often as the residents who work at the same kind of place in the same town. This module
 holds the pure rules; ``resident_class_shares_stage`` counts the residents and ``braunschweig.synthesis.incommuters``
 applies the classes. No file-system access, no synpp dependency.
@@ -12,7 +12,7 @@ applies the classes. No file-system access, no synpp dependency.
    destination district (every count its expectation rounded down or up, the three counts of a cell add up to its
    agents, the district totals as close to the sums of the probabilities as a table allows), chosen by a seeded
    minimum-cost flow in which an entry with a larger fractional part is rounded up more often. ``evening`` is never
-   allocated: commuters from outside get no night shift (design section 7.9); its share stays in ``other``.
+   allocated: commuters from outside get no night shift (ADR-0219 decision 14); its share stays in ``other``.
 3. :func:`donor_work_stays` and :func:`donor_pools`: a donor belongs to the pool of the class the times it gives the
    plan will have. An early or late donor gives the times of ONE stay entered from home and left for home; an
    ordinary donor gives the four commute times of ``plans.extract_commute_times`` only if their work arrival and
@@ -42,12 +42,12 @@ NOT_REPRESENTABLE = "not_representable"
 #: plus the column ``work_location_id``).
 KEY_ENABLED = "braunschweig.incommuters.shift_days_enabled"
 DEFAULT_ENABLED = True
-#: ``k`` of the pull of a town's share towards its place type in the region (persons). ASSUMPTION: set in the design
-#: (section 7.9), not calibrated.
+#: ``k`` of the pull of a town's share towards its place type in the region (persons). ASSUMPTION: a parameter set by
+#: ADR-0219 decision 14, not calibrated; default in configs/base_bs.yml.
 KEY_SHARE_PRIOR_STRENGTH = "braunschweig.shift_days.resident_share_prior_strength"
 DEFAULT_SHARE_PRIOR_STRENGTH = 50.0
-#: Smallest Kish effective size of the commute window of the early and the late donor pool. ASSUMPTION: set in the
-#: design (section 7.9) because MiD holds far fewer early and late diaries than ordinary ones; the ordinary pool keeps
+#: Smallest Kish effective size of the commute window of the early and the late donor pool. ASSUMPTION: set by
+#: ADR-0219 decision 14 because MiD holds far fewer early and late diaries than ordinary ones; the ordinary pool keeps
 #: ``braunschweig.incommuters.donor_min_effective_pool``.
 KEY_SHIFT_DONOR_MIN_EFFECTIVE_POOL = "braunschweig.incommuters.shift_donor_min_effective_pool"
 DEFAULT_SHIFT_DONOR_MIN_EFFECTIVE_POOL = 100.0
@@ -75,8 +75,9 @@ REASONS = (REASON_CONTRACTED, REASON_NOT_HOME_TO_HOME, REASON_NO_STAY, REASON_UN
            REASON_UNORDERED, REASON_ORDER_DISAGREES)
 
 #: Share (0..1) above which a fallback of the classes is logged as a warning: agents on a region row, agents without a
-#: prior, agents without a place (each over the agents), donors not representable (over the donors). ASSUMPTION: 0.25,
-#: a parameter set here (task 11 review), not a measured share. Every agent without a prior or without a place raises.
+#: prior, agents without a place (each over the agents), donors not representable (over the donors). ASSUMPTION: a
+#: parameter set here (default in configs/base_bs.yml), not a measured share. Every agent without a prior
+#: or without a place raises.
 KEY_FALLBACK_WARN_SHARE = "braunschweig.incommuters.shift_class_fallback_warn_share"
 DEFAULT_FALLBACK_WARN_SHARE = 0.25
 

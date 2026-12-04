@@ -1,5 +1,5 @@
 """Tests for braunschweig.synthesis.shift_days.exchange and ...workplace_exchange_stage
-(issue #709, shift-days part 4, task 9; design section 7.6).
+(issue #709, ADR-0219 decision 10).
 
 The pure tests build ``workers`` frames by hand: one row is one person and one workplace slot, coordinates in
 metres, a detour factor of 1.0 so that a distance in kilometres is the straight line divided by 1000. The stage

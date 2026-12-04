@@ -1,4 +1,4 @@
-"""synpp stage: workplace exchange towards shift places (issue #709, shift-days part 4, task 9; design section 7.6).
+"""synpp stage: workplace exchange towards shift places (issue #709, ADR-0219 decision 10).
 
 The alias ``synthesis.population.spatial.primary.locations`` points to this stage. It requests the stage the alias
 pointed to before (:data:`WRAPPED_STAGE`) under its own name and returns the same tuple ``(df_work, df_education)``
@@ -11,8 +11,9 @@ Inputs besides the wrapped stage: the homes and the work persons of the assignme
 the far side exactly as ``synthesis.population.spatial.primary.locations.define_far_class_rank_ordering`` does),
 ``synthesis.population.trips`` (the work-time class of the person's own day through
 ``work_time_classes.stays_from_trip_table`` and ``classify_persons``; a worker without a stay at the own workplace
-is ``other``, the rule of section 7.4, counted and bounded by ``exchange_max_unclassified_share``), the places of task 8 (:data:`PLACES_STAGE`), the desired commute distances
-(for the deviation report only) and the committed place-weights table of task 3b.
+is ``other``, the rule of ADR-0219 decision 4, counted and bounded by ``exchange_max_unclassified_share``),
+the places of ADR-0219 decision 9 (:data:`PLACES_STAGE`), the desired commute distances (for the deviation
+report only) and the committed place-weights table of the pilot fit the owner confirmed (decision 9).
 
 The weights table belongs to one building release. Its header names the release id and the text sha256 (CRLF read
 as LF, ``synpp_tokens.text_file_sha256``) of the release's ``building_changes.csv``, the way
@@ -20,8 +21,8 @@ as LF, ``synpp_tokens.text_file_sha256``) of the release's ``building_changes.cs
 ending, so a raw-byte digest would refuse a release regenerated on another platform with identical content. The stage
 reads ``release.json`` and ``building_changes.csv`` beside the configured building file and refuses the weights when
 either differs or is missing (the delivered building file has no release); ``validate`` runs the same check when the
-release files exist, so a mismatch stops the DAG build, and ``execute`` runs it again. The GeoPackage digest is not compared:
-the file embeds its write time, so a release regenerated in place has another digest with identical columns.
+release files exist, so a mismatch stops the DAG build, and ``execute`` runs it again. The GeoPackage digest is not
+compared: the file embeds its write time, so a release regenerated in place has another digest with identical columns.
 
 Config keys (declared in :func:`configure`, read with one argument everywhere else):
 
@@ -31,11 +32,11 @@ Config keys (declared in :func:`configure`, read with one argument everywhere el
   kept); default the committed ``braunschweig/svb/shift_place_weights.csv``.
 - ``braunschweig.shift_days.place_weight_override`` (default null): a mapping such as ``{late: 20}``; a weight of 0
   means shift places are never drawn for that class.
-- ``braunschweig.shift_days.exchange_max_no_partner_share`` (default 0.30): above this share of the persons of a
+- ``braunschweig.shift_days.exchange_max_no_partner_share`` (default in configs/base_bs.yml): above this share of the persons of a
   class with a place that find no partner the stage raises (after writing its reports); from a third of it, it warns.
 - ``braunschweig.shift_days.exchange_sensitivity_weights`` (default ``[1, 10]``): the late and evening weights of the
   sensitivity table (computed, never applied).
-- ``braunschweig.shift_days.exchange_max_unclassified_share`` (default 0.5): above this share of the workers with a
+- ``braunschweig.shift_days.exchange_max_unclassified_share`` (default in configs/base_bs.yml): above this share of the workers with a
   place that carry no class from the trip table (no stay at the own workplace, so they count as ``other``) the stage
   raises before the exchange; from a third of it, it warns. ASSUMPTION: a parameter set here, not a measured share; a
   broken join of the trip table (every worker unclassified) must stop the stage, while days with business trips only
@@ -96,7 +97,7 @@ KEY_FAR_THRESHOLD_KM = "commute_day_far_threshold_km"
 DEFAULT_FAR_THRESHOLD_KM = 200.0
 KEY_DETOUR = "cds_detour_factor"
 DEFAULT_DETOUR_FACTOR = _constants.ROUTED_DETOUR_FACTOR
-#: From a third of the limit the stage warns (design section 7.6: "a warning from 10 %" at the limit of 30 %).
+#: From a third of the limit the stage warns (ADR-0219 decision 10).
 WARN_FRACTION_OF_LIMIT = 1.0 / 3.0
 
 REPORT_NAME = "workplace_exchange_stage_report.json"
@@ -107,7 +108,7 @@ RELEASE_CHANGES_NAME = "building_changes.csv"
 RELEASE_MANIFEST_NAME = "release.json"
 _RELEASE_PATTERN = re.compile(r"buildings release ([^\s,;()]+)")
 _CHANGES_PATTERN = re.compile(r"building_changes\.csv \(text sha256 ([0-9a-f]{64})\)")
-_OWNERS_GATE = ("the owner's gate of the pilot fit of the place weights (task 3b of issue #709: the owner confirms "
+_OWNERS_GATE = ("the owner's gate of the pilot fit of the place weights (issue #709, ADR-0219 decision 9: the owner confirms "
                 "the three weights or writes others into the table) has not been passed for it")
 
 #: Helper modules whose source shapes the result (hashed by ``validate``). ``base`` is the assignment whose far-class
@@ -334,7 +335,7 @@ def _workers(df_work, persons, homes, places, trips, weights, *, origin_column, 
     stays = _work_time_classes.stays_from_trip_table(trips)
     classes = _work_time_classes.classify_persons(stays, ["person_id"])
     frame["work_time_class"] = frame["person_id"].map(dict(zip(classes["person_id"], classes["work_time_class"])))
-    # A worker without a stay at the own workplace is `other` (design section 7.4); counted and bounded in execute().
+    # A worker without a stay at the own workplace is `other` (ADR-0219 decision 4); counted and bounded in execute().
     frame["class_from_trips"] = frame["work_time_class"].notna()
     frame["in_trip_table"] = frame["person_id"].isin(set(trips["person_id"]))
     frame["work_time_class"] = frame["work_time_class"].fillna(_exchange.OTHER)
@@ -402,7 +403,7 @@ def _apply(df_work, permutation):
 
 
 def _guards(before, after, workers, pairs, permutation, homes, persons, *, detour, far_threshold_km, far_min_m):
-    """The runtime guards of design section 7.6; each raises with the count of violations."""
+    """The runtime guards of ADR-0219 decision 10; each raises with the count of violations."""
     moving = [c for c in before.columns if c not in ("person_id", "location_id", "geometry")]
     origin = workers["origin_zone"].to_numpy()
     flows = lambda frame: pd.DataFrame({"origin": origin, **{c: frame[c].to_numpy() for c in moving}}) \

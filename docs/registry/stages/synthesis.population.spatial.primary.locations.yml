@@ -4,7 +4,7 @@ layer: education
 description: 'Primary (work/education) location assignment: with education gravity ON it resolves
   to braunschweig.locations.synthesis.replacement_education_gravity (gravity schools/Kita/uni),
   else to the upstream replacement sampler. In production it resolves to
-  braunschweig.synthesis.shift_days.workplace_exchange_stage (#709, design section 7.6 of the shift days), which
+  braunschweig.synthesis.shift_days.workplace_exchange_stage (#709, ADR-0219 decision 10), which
   requests that stage under its own name and swaps the workplaces of pairs inside origin zone, commute-distance band
   of the commute-day state and side of the far-class bound, towards the shift places of
   braunschweig.synthesis.shift_days.workplace_places_stage.'
@@ -24,6 +24,8 @@ pipelines:
   popsim_open: active
   simple_ipf_open: active
 production: true
+inputs:
+- shift_place_weights
 resolves_to:
   popsim_mid: braunschweig.synthesis.shift_days.workplace_exchange_stage
   popsim_open: braunschweig.locations.synthesis.replacement_education_gravity
@@ -42,10 +44,11 @@ notes: >-
   upstream greedy. The stage logs the assignment quality per purpose under [primary locations]. The workplace
   exchange (braunschweig.synthesis.shift_days.exchange holds the rules) changes no flow between origin and destination
   zone, no load of a work facility, no row outside a pair and nobody's band or far side (runtime guards); it reads
-  the committed place-weights table only when release.json and building_changes.csv beside building_potentials_path
-  name the release the weights were fitted on. A worker without a stay at the own workplace in the trip table counts
-  as class other; above braunschweig.shift_days.exchange_max_unclassified_share of the workers with a place (default
-  0.5, an ASSUMPTION set by ADR-0219, not a measured share) the stage stops, so a broken join of the trip table cannot
+  the committed place-weights table (data record shift_place_weights) only when release.json and the text sha256
+  of building_changes.csv beside building_potentials_path name the release the weights were fitted on (checked in
+  validate when both files exist, again in execute). A worker without a stay at the own workplace in the trip table counts
+  as class other; above braunschweig.shift_days.exchange_max_unclassified_share of the workers with a place (an
+  ASSUMPTION set by ADR-0219, not a measured share; default in configs/base_bs.yml) the stage stops, so a broken join of the trip table cannot
   pass as a population of other days. Config keys braunschweig.shift_days.* in configs/base_bs.yml; report
   workplace_exchange_stage_report.json with exchange_diagnostics.csv, exchange_by_site.csv and
   exchange_sensitivity.csv.

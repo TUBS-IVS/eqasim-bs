@@ -1,4 +1,4 @@
-"""Early and late days for commuters from outside (issue #709, shift-days part 4, task 11; ADR-0219).
+"""Early and late days for commuters from outside (issue #709, ADR-0219 decision 14).
 
 The resident shares per town and place type, the joint whole-number allocation of the classes per destination
 district, the donor pools by what the plan will carry, and the wiring into the in-commuter stage (switch on and
