@@ -1364,7 +1364,8 @@ def member_roster_problems(persons: pd.DataFrame, seed_persons: pd.DataFrame) ->
     the households; this checks their members with multiplicity, which a person count cannot (a member put
     in place of another keeps the count).
 
-    ``persons``: the placed persons (``household_id``, ``H_ID``, ``P_ID``, ``person_id``). One problem text per
+    ``persons``: the placed persons (``household_id``, ``H_ID``, ``P_ID``, ``person_id``); a lacking column or a
+    missing donor key value is one problem text (the members cannot be compared). Otherwise one problem text per
     cause, each with the persons and placed households concerned: a placed household whose persons name more
     than one donor, a duplicated ``person_id``, a member of the donor roster missing, a member repeated, a
     person not in the donor roster. The persons that match their roster are logged as a rate.
@@ -1373,13 +1374,20 @@ def member_roster_problems(persons: pd.DataFrame, seed_persons: pd.DataFrame) ->
     without member completion (there the stage reloads the donor persons from the MiD files); a mismatch
     there shows up here as missing or foreign members.
     """
-    for column in (PLACED_HOUSEHOLD_ID, "person_id", "H_ID", "P_ID"):
-        if column not in persons.columns:
-            raise KeyError(f"member_roster_problems: the stage persons lack column {column!r}")
-    stage = pd.DataFrame({
-        "household": persons[PLACED_HOUSEHOLD_ID].astype(str).to_numpy(),
-        "donor": _normalised_key(persons["H_ID"], "H_ID").astype(str).to_numpy(),
-        "member": _normalised_key(persons["P_ID"], "P_ID").astype(str).to_numpy()})
+    lacking = [c for c in (PLACED_HOUSEHOLD_ID, "person_id", "H_ID", "P_ID") if c not in persons.columns]
+    if lacking:
+        LOGGER.error("[control_acceptance] member roster: the stage persons lack column(s) %s", lacking)
+        return [f"the stage persons lack the column(s) {lacking}, so their members cannot be compared with the "
+                "donor rosters"]
+    try:
+        stage = pd.DataFrame({
+            "household": persons[PLACED_HOUSEHOLD_ID].astype(str).to_numpy(),
+            "donor": _normalised_key(persons["H_ID"], "H_ID").astype(str).to_numpy(),
+            "member": _normalised_key(persons["P_ID"], "P_ID").astype(str).to_numpy()})
+    except ValueError as error:  # a missing donor key value (_normalised_key)
+        LOGGER.error("[control_acceptance] member roster: the stage persons' donor keys cannot be read (%s)", error)
+        return [f"the donor keys of the stage persons cannot be read ({error}), so their members cannot be "
+                "compared with the donor rosters"]
     seed = pd.DataFrame({"donor": _normalised_key(seed_persons["H_ID"], "H_ID").astype(str).to_numpy(),
                          "member": _normalised_key(seed_persons["P_ID"], "P_ID").astype(str).to_numpy()})
     problems = []

@@ -29,8 +29,10 @@ Exit status (the verdict files are written in every case but a crash, which leav
   of its donor household in the batch seed, each once (``control_acceptance.member_roster_problems``).
   A stage file that fails run identity, solve geography, home district or member roster is not evaluated:
   points 1 to 4 are not computed, and the output directory holds point 0 only
-  (``acceptance_populationsim.csv``, ``summary.md``). Signatures that cannot be built (a control expression that does not evaluate, a placed
-  donor without a row in the batch seed) are no mismatch the override covers. Solve
+  (``acceptance_populationsim.csv``, ``summary.md``); so are margins that cannot be built (a target or the
+  census Kreis table that cannot be read), as the home district check needs their districts. Signatures that
+  cannot be built (a control expression that does not evaluate, a placed donor without a row in the batch
+  seed) are no mismatch the override covers. Solve
   (``control_acceptance.check_run_pair``): the run with the control must have solved the work-time-class
   control and the run without it must not, every other KREIS control must be solved by both or neither,
   and the configured registry controls of each run (point 4's list) must equal those its batches solved.
@@ -508,8 +510,9 @@ def write_point_zero_summary(path: Path, acceptance: pd.DataFrame, identificatio
     lines = ["# Work-time class control: the two PopulationSim runs", "",
              f"Verdict: {acceptance_verdict(acceptance)}. The two runs are no OFF/ON pair (point 0): a stage cache "
              "file is not shown to be a usable population of its own work directory's solve (run identity, solve "
-             "geography, home district or member roster, failed rows below), so the stage files were not evaluated and points 1 to 4 were not "
-             "computed. This directory holds no control fit, margin or diary report of this call.", "",
+             "geography, home district or member roster, failed rows below), so the stage files were not "
+             "evaluated and points 1 to 4 were not computed. This directory holds no control fit, margin or diary "
+             "report of this call.", "",
              "## Run identification", "",
              *[f"- {key}: {value}" for key, value in identification.items()], "",
              f"Failed rows: {len(failed)} of {len(acceptance)}.", "",
@@ -669,16 +672,24 @@ def main(argv=None) -> int:
                                {name: solve.index for name, solve in solves.items()})
     # The districts the census verdict (point 2) and the diaries (point 3) are counted in: the margins' districts,
     # needed by point 0 to account for every placed person's home district.
-    student = pd.read_csv(args.student_targets, dtype={"ars5": str}) if args.student_targets else None
-    kreis_table = load_kreis_control_table(args.kreis_controls)
     tiers = {t.strip() for t in str(config_on.config(ck.KEY_CONTROL_TIERS)).split(",") if t.strip()}
     census_active = "tier3" in tiers and config_on.config(ck.KEY_CONTROLS_SOURCE) == "catalog"
     LOGGER.info("[evaluate] census (tier3) controls active in the run: %s (control_tiers=%s, controls_source=%s)",
                 census_active, sorted(tiers), config_on.config(ck.KEY_CONTROLS_SOURCE))
-    margins = ca.margins_for_entries(entries_on, args.data, kreis_table=kreis_table, student_targets=student,
-                                     census_controls_active=census_active)
-    home = home_district_rows({name: persons for name, (_, persons) in populations.items()},
-                              sorted(set(margins["ars5"].astype(str))))
+    try:
+        student = pd.read_csv(args.student_targets, dtype={"ars5": str}) if args.student_targets else None
+        kreis_table = load_kreis_control_table(args.kreis_controls)
+        margins = ca.margins_for_entries(entries_on, args.data, kreis_table=kreis_table, student_targets=student,
+                                         census_controls_active=census_active)
+    except (OSError, ValueError, KeyError) as error:
+        # a target or census file that cannot be read leaves point 0 without the districts it accounts the home
+        # districts against: a failed point-0 row with the cause, not a crash without a verdict
+        home = ca.point_zero_rows("home district", [
+            f"the margins cannot be built ({type(error).__name__}: {error}), so the districts of the census and "
+            "diary comparisons are unknown and no placed person's home district can be accounted for"], "")
+    else:
+        home = home_district_rows({name: persons for name, (_, persons) in populations.items()},
+                                  sorted(set(margins["ars5"].astype(str))))
     roster = member_roster_rows({name: persons for name, (_, persons) in populations.items()}, seeds)
     pair = pd.concat([identity, geography, home, roster,
                       ca.check_run_pair(solves["off"], solves["on"], configured_off=names_off_config,
@@ -692,8 +703,7 @@ def main(argv=None) -> int:
         write_point_zero_summary(args.out_dir / "summary.md", pair,
                                  {**run_identification, "commit of the evaluation code": evaluation_commit()})
         LOGGER.error("[evaluate] the two runs are no OFF/ON pair (run identity, solve geography, home district or "
-                     "member roster); "
-                     "points 1 to 4 not computed; exit status %d", EXIT_INVALID_PAIR)
+                     "member roster); points 1 to 4 not computed; exit status %d", EXIT_INVALID_PAIR)
         return EXIT_INVALID_PAIR
     # The solve district of every placed unit; households are the first person row of each placed household,
     # as in control_acceptance.split_stage_population.

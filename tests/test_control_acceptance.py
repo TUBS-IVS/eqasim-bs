@@ -1256,3 +1256,47 @@ def test_a_border_cell_counted_in_another_solve_district_keeps_a_valid_home_dist
     assert point_zero["passed"].all() and "home district" in set(point_zero["scope"])
     home = point_zero.query("scope == 'home district'")["reason"].iloc[0]
     assert "5 of 5" in home or "all 5" in home, home
+
+
+@pytest.mark.parametrize("damage", ["no_P_ID_column", "missing_P_ID_value"])
+def test_a_stage_without_readable_member_keys_fails_point_zero(tmp_path, damage):
+    """A stage whose members cannot be keyed (no P_ID column, a missing P_ID) cannot be compared with the donor
+    rosters: a failed point-0 row and exit 3, not a crash without a verdict."""
+    script = _script()
+    common, stages, work_dirs = _write_cli_inputs(tmp_path, script)
+    frame = _stage_frame()
+    if damage == "no_P_ID_column":
+        frame = frame.drop(columns="P_ID")
+    else:
+        frame["P_ID"] = frame["P_ID"].astype(float)
+        frame.loc[0, "P_ID"] = np.nan
+    _replace_stage(stages["on"], frame)
+    assert script.main(_pair_args(stages, work_dirs) + common + ["--diagnostics-only"]) == script.EXIT_INVALID_PAIR
+    acceptance = pd.read_csv(tmp_path / "out" / "acceptance_populationsim.csv", dtype={"ars5": str})
+    assert set(acceptance["point"]) == {0}
+    reasons = acceptance.query("scope == 'member roster' and not passed")["reason"]
+    assert len(reasons) == 1 and "run with the control" in reasons.iloc[0] and "P_ID" in reasons.iloc[0]
+    # the same holds for the donor household key, which the CLI's run identity check reads first
+    assert "H_ID" in " ".join(ca.member_roster_problems(_stage_frame().drop(columns="H_ID"),
+                                                        pd.DataFrame({"H_ID": [1], "P_ID": [1]})))
+
+
+@pytest.mark.parametrize("damage", ["no_target_files", "unreadable_census_table"])
+def test_margins_that_cannot_be_built_fail_point_zero_instead_of_crashing(tmp_path, damage):
+    """Point 0 accounts for every home district against the districts of the margins; when the targets or the
+    census Kreis table cannot be read, that check has no districts: a failed point-0 row with the cause, exit 3."""
+    script = _script()
+    common, stages, work_dirs = _write_cli_inputs(tmp_path, script)
+    if damage == "no_target_files":
+        empty = tmp_path / "empty_data"
+        empty.mkdir()
+        common[common.index("--data") + 1] = str(empty)
+    else:
+        census = Path(common[common.index("--kreis-controls") + 1])
+        (census / "kreis_schulabschluss.parquet").write_bytes(b"not a parquet file")
+    assert script.main(_pair_args(stages, work_dirs) + common + ["--diagnostics-only"]) == script.EXIT_INVALID_PAIR
+    acceptance = pd.read_csv(tmp_path / "out" / "acceptance_populationsim.csv", dtype={"ars5": str})
+    assert set(acceptance["point"]) == {0}
+    reasons = acceptance.query("scope == 'home district' and not passed")["reason"]
+    assert len(reasons) == 1 and "cannot be built" in reasons.iloc[0], reasons.tolist()
+    assert "Verdict: INVALID PAIR" in (tmp_path / "out" / "summary.md").read_text(encoding="utf-8")
