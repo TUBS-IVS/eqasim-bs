@@ -797,10 +797,11 @@ WORK_TIME_CLASS_SEED_COUNTS_ATTR = "work_time_class_seed_counts"
 
 
 def _classes_censored_by_chain_rewrite(marked, *, household_id, person_id, n_real_donors) -> dict:
-    """Counts of the real donors whose legs carry ``time_imputed`` (``trips.mark_time_imputed_legs``: the trip
-    build rewrites their chain), of those among them whose readable legs alone would give any class
-    (``other`` included), and of those whose class lost to this rule is early, late or evening (a donor read as
-    ``other`` stays ``other``, so only these lose a class), by that class and as a share of ``n_real_donors``.
+    """Counts of the real donors with a leg that carries ``time_imputed`` (``trips.mark_time_imputed_legs``: the trip
+    build imputes a time of it), of those among them whose legs read as reported would give any class
+    (``other`` included), and of those whose early, late or evening class as read is lost to the marker (their
+    class with the marker differs; in practice the persons whose whole chain stage A rewrites, since a leg it only
+    fills is unreadable in the diary already), by that class and as a share of ``n_real_donors``.
     Logged; the seed loaders carry them to the stage report, where
     ``braunschweig.popsim.stage`` checks the share against its warn bound (ADR-0219 decision 2, "Known limit
     (imputed times)"). The subset is read without logging its stays and classes: their denominators are not the
@@ -808,20 +809,29 @@ def _classes_censored_by_chain_rewrite(marked, *, household_id, person_id, n_rea
     keys = [household_id, person_id]
     flagged = marked.loc[marked[trips.TIME_IMPUTED_COLUMN].astype(bool), keys].drop_duplicates()
     n_rewritten = len(flagged)
-    as_read = pd.Series(dtype=object)
+    as_read = pd.DataFrame(columns=keys + ["work_time_class", "class_with_marker"])
     if n_rewritten:
         subset = marked.merge(flagged, on=keys, how="inner")
-        as_read = work_time_classes.classify_persons(
-            work_time_classes.stays_from_mid_legs(subset.assign(**{trips.TIME_IMPUTED_COLUMN: False}),
-                                                  household_col=household_id, person_col=person_id, log=False),
-            keys, log=False)["work_time_class"]
-    by_class = {name: int((as_read == name).sum()) for name in work_time_classes.SHIFT_CLASSES}
+
+        def classes(legs):
+            return work_time_classes.classify_persons(
+                work_time_classes.stays_from_mid_legs(legs, household_col=household_id, person_col=person_id,
+                                                      log=False),
+                keys, log=False)[keys + ["work_time_class"]]
+
+        with_marker = classes(subset).rename(columns={"work_time_class": "class_with_marker"})
+        as_read = classes(subset.assign(**{trips.TIME_IMPUTED_COLUMN: False})).merge(with_marker, on=keys,
+                                                                                     how="left")
+        # A donor absent from the classified frame is 'other' (the classifier's documented rule).
+        as_read["class_with_marker"] = as_read["class_with_marker"].fillna("other")
+    lost = as_read[as_read["work_time_class"] != as_read["class_with_marker"]]
+    by_class = {name: int((lost["work_time_class"] == name).sum()) for name in work_time_classes.SHIFT_CLASSES}
     n_lost = sum(by_class.values())
     share_lost = n_lost / n_real_donors if n_real_donors else 0.0
-    logger.info("[popsim.mid] work_time_class seed: %d real donors have a kept leg without both clock times, so the "
-                "trip build rewrites their chain and their legs are unreadable here (time_imputed); %d of them "
-                "would have a class from the readable legs alone (other included); %d/%d real donors (%.1f%%) lose "
-                "an early, late or evening class to this rule and are other: %s",
+    logger.info("[popsim.mid] work_time_class seed: %d real donors have a kept leg with a time the trip build "
+                "imputes, so that leg is unreadable here (time_imputed); %d of them would have a class from their "
+                "legs read as reported (other included); %d/%d real donors (%.1f%%) lose an early, late or evening "
+                "class to the marker (their whole chain is rewritten): %s",
                 n_rewritten, len(as_read), n_lost, n_real_donors, 100.0 * share_lost, by_class)
     return {"n_real_donors_chain_rewritten": n_rewritten,
             "n_real_donors_chain_rewritten_with_readable_class": int(len(as_read)),
@@ -846,9 +856,10 @@ def derive_work_time_class_seed(persons, wege, *, exclude_rbw_legs, drop_leading
     same marker the trip build writes onto the trip table), so a stay
     whose closing leg (the immediate raw successor) the trip build dropped is censored, neither
     read as an open evening day nor closed by a later kept leg. ``time_imputed`` is set on every kept
-    leg of a donor with a kept leg without both clock times (:func:`braunschweig.popsim.trips.mark_time_imputed_legs`,
-    the predicate by which the trip build rewrites that chain), so those legs are unreadable here as the
-    rewritten times are on the reporting day; the donors this censors are counted and logged. A real
+    leg the trip build imputes a time of (:func:`braunschweig.popsim.trips.mark_time_imputed_legs`, the predicate
+    by which the trip build marks its imputed trips: the unreadable legs of a chain whose readable times it keeps,
+    every leg of a chain it rewrites whole), so those legs are unreadable here as the imputed times are on the
+    reporting day; the donors this censors are counted and logged. A real
     donor without a classified stay at the own workplace (no trip there, or only censored or
     unreadable stays) is ``other`` (the classifier's documented rule, not
     an imputation). The class is mapped onto every person through the plan source by
@@ -856,7 +867,9 @@ def derive_work_time_class_seed(persons, wege, *, exclude_rbw_legs, drop_leading
 
     Needs the Wege columns of :func:`work_time_classes.stays_from_mid_legs` (``W_ID, W_ZWECK,
     W_SZS, W_SZM, W_AZS, W_AZM, W_FOLGETAG``) plus the trip build's own (``W_RBW`` /
-    ``W_SO1`` when the respective rule is on); a missing one raises.
+    ``W_SO1`` when the respective rule is on); a missing one raises. ``wegmin_imp1`` (the own leg
+    duration stage A fills an unreadable time from) is read when present; without it every donor with an
+    unreadable leg is marked whole, with a warning (``trips.mark_time_imputed_legs``).
 
     Fallback transparency: the stays at the own workplace that give no class (censored or an
     unreadable time) are logged as a rate over all such stays of the real donors; above
@@ -867,7 +880,7 @@ def derive_work_time_class_seed(persons, wege, *, exclude_rbw_legs, drop_leading
     the control's universe in early, late or evening. The label distribution is logged as counts and
     rates over the control's 14+ universe (``WORK_BY_EMPLOYMENT_MIN_AGE_YEARS``).
 
-    The same two rates, as numerators and denominators, and the counts of the chain-rewrite rule
+    The same two rates, as numerators and denominators, and the counts of the imputed-time marker
     (``n_real_donors_chain_rewritten``, ``n_real_donors_chain_rewritten_with_readable_class``,
     ``n_real_donors_class_censored_by_chain_rewrite`` with its share of the real donors and its split by
     class; :func:`_classes_censored_by_chain_rewrite`) are attached to the returned frame as
@@ -887,8 +900,8 @@ def derive_work_time_class_seed(persons, wege, *, exclude_rbw_legs, drop_leading
         household_col=household_id, person_col=person_id)
     marked = trips.mark_dropped_followers(
         raw_legs, kept_legs, household_col=household_id, person_col=person_id)
-    # The trip build rewrites the times of a chain with an unreadable clock time (imputation, else a matched
-    # replacement), so the reporting day never shows that diary's own times; its legs are unreadable here too.
+    # The trip build imputes the unreadable times of a chain (keeping its readable ones, or rewriting it whole
+    # where they cannot hold the imputed legs); a leg with an imputed time is unreadable here too.
     marked = trips.mark_time_imputed_legs(marked, household_col=household_id, person_col=person_id)
     stays = work_time_classes.stays_from_mid_legs(
         marked, household_col=household_id, person_col=person_id)

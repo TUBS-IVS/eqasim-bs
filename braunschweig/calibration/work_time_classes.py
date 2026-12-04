@@ -31,9 +31,9 @@ Rules (all bounds inclusive, minutes after midnight)
   stay by ONE function, :func:`stay_outcomes`: a leg counts only with BOTH its clock times (the SrV
   two-clock rule), so an opening leg without them opens no stay and a closing leg without them
   censors the stay, in both readers. A trip or leg with the bool column :data:`TIME_IMPUTED` counts as
-  unreadable too: on the trip table its times were imputed; on the seed's MiD legs it marks every leg of a
-  person whose chain the trip build rewrites (``braunschweig.popsim.trips.mark_time_imputed_legs``, the
-  same predicate), so both readers censor the same stays (ADR-0219, "Known limit (imputed times)").
+  unreadable too: on the trip table a time of it was imputed; on the seed's MiD legs it marks every leg the
+  trip build imputes a time of (``braunschweig.popsim.trips.mark_time_imputed_legs``, the same predicate), so
+  both readers censor the same stays (ADR-0219, "Known limit (imputed times)").
 * A person without a stay is absent from :func:`classify_persons`; callers treat absent as
   ``other``.
 
@@ -117,11 +117,11 @@ MID_NEXT_DAY_KNOWN_CODES = (0, 1, 701)
 #: this module's import closure; tests/test_work_time_class_control.py ties the two).
 FOLLOWED_BY_DROPPED_LEG = "followed_by_dropped_leg"
 
-#: Bool column of the trip table: the trip's times were imputed by the trip build (cascade stage A), so they are no
-#: reported clock times and the trip counts as unreadable (:func:`stay_outcomes`). Written by
+#: Bool column of the trip table: a time of the trip was imputed by the trip build (cascade stage A), so the trip is
+#: no reported observation and counts as unreadable (:func:`stay_outcomes`). Written by
 #: ``braunschweig.popsim.trips`` (``trips.TIME_IMPUTED_COLUMN``, the same name; not imported for the reason above;
-#: tests/test_work_time_class_control.py ties the two). On the seed's MiD legs the same column marks every leg of
-#: a person whose chain the trip build will rewrite (``trips.mark_time_imputed_legs``).
+#: tests/test_work_time_class_control.py ties the two). On the seed's MiD legs the same column marks every leg the
+#: trip build will impute a time of (``trips.mark_time_imputed_legs``).
 TIME_IMPUTED = "time_imputed"
 
 _MINUTES_PER_DAY = 1440
@@ -423,7 +423,7 @@ def stays_from_mid_legs(legs: pd.DataFrame, *, household_col: str = "H_ID",
     ``legs`` carries ``W_ID, W_ZWECK, W_SZS, W_SZM, W_AZS, W_AZM, W_FOLGETAG``, the bool
     column :data:`FOLLOWED_BY_DROPPED_LEG` of ``braunschweig.popsim.trips.mark_dropped_followers`` and the bool
     column :data:`TIME_IMPUTED` of ``braunschweig.popsim.trips.mark_time_imputed_legs`` (a marked leg counts as
-    unreadable: the trip build rewrites the times of that person's chain). A leg with
+    unreadable: the trip build imputes a time of it). A leg with
     ``W_ZWECK == 1`` opens a stay at its arrival (plus 1440 once the person's legs up to and
     including it have arrived on the following day; never 2880); the person's next kept leg closes it at its
     departure; with no next leg the stay is open and ``terminal``. A stay whose opening leg is

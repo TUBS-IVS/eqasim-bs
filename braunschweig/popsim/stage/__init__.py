@@ -2212,8 +2212,8 @@ def _write_work_time_class_seed_report(context, seed_persons, active_entries, *,
                                > chain_rewrite_censored_warn_share):
         logger.warning(
             "[popsim.stage] work_time_class seed: %d/%d real donors (%.1f%%) lose an early, late or evening "
-            "class because the trip build rewrites their chain (%d donors rewritten, by class %s), above the warn "
-            "bound %.1f%% (%s); stage A gives them imputed times the control does not steer, so the realised "
+            "class because the trip build rewrites their whole chain (%d donors with an imputed leg, by class %s), "
+            "above the warn bound %.1f%% (%s); stage A gives them imputed times the control does not steer, so the realised "
             "shift share of the plans can exceed the target (ADR-0219 decision 2, Known limit)",
             counts["n_real_donors_class_censored_by_chain_rewrite"], counts["n_real_donors"],
             100.0 * counts["share_real_donors_class_censored_by_chain_rewrite"],

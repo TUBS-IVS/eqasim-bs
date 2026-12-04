@@ -318,11 +318,13 @@ def require_followed_by_dropped_leg_marker(table: pd.DataFrame, *, where: str) -
 
 
 #: Bool column of the trip table (issue #709, shift days, ADR-0219 "Known limit (imputed times)"): True on a trip
-#: whose ``departure_time`` and ``arrival_time`` were written by the coded-time imputation of the trip build
-#: (cascade stage A, :func:`_impute_nan_time_unfixable`; it rewrites EVERY trip of the person, the readable ones
-#: included), so they are no reported clock times. The work-time classes read an imputed trip as unreadable
-#: (``work_time_classes.stay_outcomes``), and the PopulationSim seed marks the same persons' MiD legs with the same
-#: column (:func:`mark_time_imputed_legs`, one predicate :func:`chain_times_rewritten`), so both censor the same stays. False on a trip with the reported MiD times and on a synthetic return
+#: with at least one time written by the coded-time imputation of the trip build (cascade stage A,
+#: :func:`_impute_nan_time_unfixable`; it keeps every readable time and marks only the legs it imputes, or every leg
+#: of a person whose whole chain it rewrites, the rule of ``time_imputation.plan_chain_imputation``), so that trip
+#: is no reported observation. The work-time classes read an imputed trip as unreadable
+#: (``work_time_classes.stay_outcomes``), and the PopulationSim seed marks the same MiD legs with the same column
+#: (:func:`mark_time_imputed_legs`, one predicate :func:`legs_with_imputed_times`), so both censor the same stays.
+#: False on a trip with the reported MiD times and on a synthetic return
 #: (``plan_validation._append_return_home``; ``is_synthetic_closure`` marks its invented times). A chain copied by
 #: the attribute-matched replacement (stage B) keeps the donor chain's values. Never missing: a lost marker raises
 #: (:func:`require_time_imputed_marker`) rather than reading as False, which would turn an imputed time back into an
@@ -336,46 +338,125 @@ def require_time_imputed_marker(table: pd.DataFrame, *, where: str) -> pd.Series
     return _require_trip_marker(table, TIME_IMPUTED_COLUMN, where=where)
 
 
-def chain_times_rewritten(person_keys: pd.DataFrame, departure_s, arrival_s) -> np.ndarray:
-    """Bool per row: the row's person has a row without a departure or an arrival time (NaN seconds).
+def legs_with_imputed_times(person_keys: pd.DataFrame, diary_order, departure_s, arrival_s, wegmin_minutes, *,
+                            max_plan_time_seconds: float) -> np.ndarray:
+    """Bool per row: the trip build's coded-time imputation (cascade stage A) writes at least one time of this leg.
 
-    The ONE predicate of "the trip build rewrites the times of this person's chain": such a person is
-    unfixable (``nan_times``), and :func:`_impute_nan_time_unfixable` hands exactly these persons to the
-    coded-time imputation, which rewrites EVERY time of the chain (or, where it cannot, the stage-B replacement
-    gives the person another donor's chain). The PopulationSim seed applies it to the kept MiD legs
-    (:func:`mark_time_imputed_legs`), so a diary whose times the reporting day does not keep gives no stay in
-    the seed either (ADR-0219, "Known limit (imputed times)").
+    The ONE predicate of the imputed legs, shared by :func:`_impute_nan_time_unfixable` (which rows of the trip
+    table get :data:`TIME_IMPUTED_COLUMN`) and the PopulationSim seed (:func:`mark_time_imputed_legs`), so both
+    censor the same stays (ADR-0219, "Known limit (imputed times)"). Per person, in ``diary_order``, it applies
+    ``time_imputation.plan_chain_imputation``: the legs without both times of a person whose readable times stage
+    A keeps, every leg of a person whose whole chain it rewrites (a fully coded chain, or the fallback the rule
+    decides from the readable times, the own durations and the activity floor, without a random draw). A person
+    whose chain stage A cannot impute goes to the stage-B replacement, which gives the person another donor's
+    chain; this predicate marks that person's legs as for the whole-chain rewrite.
 
     Parameters
     ----------
     person_keys:
         One column per person key, aligned with the times.
+    diary_order:
+        Within-person leg order (MiD ``W_ID``).
     departure_s, arrival_s:
-        Seconds after midnight (:func:`mid_time_seconds` on MiD legs); NaN = unreadable.
+        Seconds after midnight as the trip build reads them before stage A (NaN = unreadable).
+    wegmin_minutes:
+        Own leg duration ``wegmin_imp1`` in minutes.
+    max_plan_time_seconds:
+        The plan bound of the trip build's ``PlanValidator``.
     """
-    unreadable = pd.Series(np.isnan(np.asarray(departure_s, dtype=float))
-                           | np.isnan(np.asarray(arrival_s, dtype=float)), index=person_keys.index)
-    return (unreadable.groupby([person_keys[column] for column in person_keys.columns], dropna=False)
-            .transform("any").to_numpy(dtype=bool))
+    from braunschweig.popsim.time_imputation import plan_chain_imputation
+
+    departure_s = np.asarray(departure_s, dtype=float)
+    arrival_s = np.asarray(arrival_s, dtype=float)
+    wegmin_minutes = np.asarray(wegmin_minutes, dtype=float)
+    out = np.zeros(len(departure_s), dtype=bool)
+    unreadable = np.isnan(departure_s) | np.isnan(arrival_s)
+    if not unreadable.any():
+        return out
+    keys = list(person_keys.columns)
+    frame = person_keys.reset_index(drop=True).assign(
+        _order=np.asarray(diary_order), _position=np.arange(len(out)), _unreadable=unreadable)
+    affected = frame.groupby(keys, dropna=False)["_unreadable"].transform("any").to_numpy(dtype=bool)
+    frame = frame[affected].sort_values(keys + ["_order"], kind="stable")
+    # One block of consecutive rows per person (sorted by the keys above).
+    person_codes = frame.groupby(keys, sort=False, dropna=False).ngroup().to_numpy()
+    blocks = np.split(frame["_position"].to_numpy(), np.flatnonzero(np.diff(person_codes)) + 1)
+    for positions in blocks:
+        out[positions] = plan_chain_imputation(
+            departure_s[positions], arrival_s[positions], wegmin_minutes[positions],
+            max_plan_time_seconds=max_plan_time_seconds).imputed_legs
+    return out
+
+
+def _mid_leg_times_as_the_trip_build_reads(legs: pd.DataFrame, *, household_col: str, person_col: str,
+                                           trip_col: str) -> tuple[np.ndarray, np.ndarray]:
+    """Departure and arrival seconds of MiD legs as stage A sees them: :func:`mid_time_seconds`, then the eqasim
+    midnight repair ``hts.fix_trip_times`` in diary order twice, as :func:`build_trip_table` (its step 6) and the
+    first ``PlanValidator.repair_trips`` apply it before stage A. A readable leg crossing midnight then has its
+    arrival on the next day here as there, so :func:`legs_with_imputed_times` reads the same chain on both sides."""
+    frame = pd.DataFrame({
+        "person_id": legs.groupby([household_col, person_col], sort=True, dropna=False).ngroup().to_numpy(),
+        "_order": legs[trip_col].to_numpy(),
+        "departure_time": mid_time_seconds(legs, "W_SZS", "W_SZM").to_numpy(),
+        "arrival_time": mid_time_seconds(legs, "W_AZS", "W_AZM").to_numpy(),
+        "_position": np.arange(len(legs)),
+    })
+    frame = frame.sort_values(["person_id", "_order"], kind="stable", ignore_index=True)
+    frame["trip_id"] = np.arange(len(frame))
+    frame = hts.compute_first_last(frame)
+    for _pass in range(2):
+        times = hts.fix_trip_times(frame[["departure_time", "arrival_time", "is_first_trip", "is_last_trip"]].copy())
+        frame["departure_time"] = times["departure_time"]
+        frame["arrival_time"] = times["arrival_time"]
+    departure_s = np.empty(len(frame))
+    arrival_s = np.empty(len(frame))
+    departure_s[frame["_position"].to_numpy()] = frame["departure_time"].to_numpy()
+    arrival_s[frame["_position"].to_numpy()] = frame["arrival_time"].to_numpy()
+    return departure_s, arrival_s
 
 
 def mark_time_imputed_legs(kept_legs: pd.DataFrame, *, household_col: str = "H_ID",
-                           person_col: str = "P_ID") -> pd.DataFrame:
+                           person_col: str = "P_ID", trip_col: str = "W_ID",
+                           max_plan_time_seconds: float | None = None) -> pd.DataFrame:
     """``kept_legs`` (the legs :func:`legs_kept_by_the_trip_build` returned) plus the bool column
-    :data:`TIME_IMPUTED_COLUMN`: True on every leg of a person whose chain the trip build rewrites for an
-    unreadable clock time (:func:`chain_times_rewritten` on the times :func:`build_trip_table` reads,
-    ``W_SZS/W_SZM`` and ``W_AZS/W_AZM`` through :func:`mid_time_seconds`). The seed's counterpart of the
-    trip table's marker, as :func:`mark_dropped_followers` is of ``followed_by_dropped_leg``."""
+    :data:`TIME_IMPUTED_COLUMN`: True on every leg the trip build's coded-time imputation writes a time of
+    (:func:`legs_with_imputed_times` on the times :func:`build_trip_table` reads, ``W_SZS/W_SZM`` and
+    ``W_AZS/W_AZM`` through :func:`mid_time_seconds` and its midnight repair, and on ``wegmin_imp1``). The seed's
+    counterpart of the trip table's marker, as :func:`mark_dropped_followers` is of ``followed_by_dropped_leg``.
+
+    ``max_plan_time_seconds`` defaults to ``plan_validation.MAX_PLAN_TIME_SECONDS``, the bound of the trip build's
+    validator. Without a ``wegmin_imp1`` column (not an MiD delivery) no leg can be filled, so every person with an
+    unreadable leg is marked whole, as the trip build (which then skips stage A) leaves it to the replacement;
+    that case is logged as a warning."""
+    from braunschweig.popsim.plan_validation import MAX_PLAN_TIME_SECONDS
+
+    bound_s = float(MAX_PLAN_TIME_SECONDS if max_plan_time_seconds is None else max_plan_time_seconds)
     out = kept_legs.copy()
-    out[TIME_IMPUTED_COLUMN] = chain_times_rewritten(
-        out[[household_col, person_col]], mid_time_seconds(out, "W_SZS", "W_SZM").to_numpy(),
-        mid_time_seconds(out, "W_AZS", "W_AZM").to_numpy())
-    n_persons = int(out[[household_col, person_col]].drop_duplicates().shape[0])
-    n_marked = int(out.loc[out[TIME_IMPUTED_COLUMN], [household_col, person_col]].drop_duplicates().shape[0])
-    logger.info("[popsim.trips] MiD legs: %d of %d persons (%.1f%%) have a kept leg without both clock times; the "
-                "trip build rewrites their chain, so all their %d legs are marked %s", n_marked, n_persons,
-                100.0 * n_marked / n_persons if n_persons else 0.0, int(out[TIME_IMPUTED_COLUMN].sum()),
-                TIME_IMPUTED_COLUMN)
+    departure_s, arrival_s = _mid_leg_times_as_the_trip_build_reads(
+        out, household_col=household_col, person_col=person_col, trip_col=trip_col)
+    unreadable = np.isnan(departure_s) | np.isnan(arrival_s)
+    if "wegmin_imp1" in out.columns:
+        wegmin_minutes = out["wegmin_imp1"].astype(float).to_numpy()
+    else:
+        wegmin_minutes = np.full(len(out), np.nan)
+        if unreadable.any():
+            logger.warning("[popsim.trips] MiD legs carry no 'wegmin_imp1': no unreadable time can be filled, so "
+                           "every leg of a person with one of the %d unreadable legs is marked %s",
+                           int(unreadable.sum()), TIME_IMPUTED_COLUMN)
+    out[TIME_IMPUTED_COLUMN] = legs_with_imputed_times(
+        out[[household_col, person_col]], out[trip_col].to_numpy(), departure_s, arrival_s, wegmin_minutes,
+        max_plan_time_seconds=bound_s)
+    keys = [household_col, person_col]
+    n_persons = int(out[keys].drop_duplicates().shape[0])
+    n_unreadable = int(out.loc[unreadable, keys].drop_duplicates().shape[0])
+    marked_persons = out.loc[out[TIME_IMPUTED_COLUMN], keys].drop_duplicates()
+    readable_marked = out[TIME_IMPUTED_COLUMN].to_numpy() & ~unreadable
+    n_whole = int(out.loc[readable_marked, keys].drop_duplicates().shape[0])
+    logger.info("[popsim.trips] MiD legs: %d of %d persons (%.1f%%) have a kept leg without both clock times; %d "
+                "legs of %d persons are marked %s (the legs stage A imputes; for %d persons whose whole chain it "
+                "rewrites, their readable legs too)", n_unreadable, n_persons,
+                100.0 * n_unreadable / n_persons if n_persons else 0.0, int(out[TIME_IMPUTED_COLUMN].sum()),
+                len(marked_persons), TIME_IMPUTED_COLUMN, n_whole)
     return out
 
 
@@ -1676,9 +1757,10 @@ def build_validated_trip_table(
 
     - Stage A (``time_imputation.impute_chain_times``): persons with the
       ``nan_times`` issue (MiD coded times 99/701 — the 701 rbW group are
-      systematically REGULAR COMMUTERS) and a complete, code-free own
-      ``wegmin_imp1`` keep their OWN chain (purposes/modes/distances are real)
-      and only the times are imputed from empirical same-purpose pools; the
+      systematically REGULAR COMMUTERS) keep their OWN chain
+      (purposes/modes/distances are real) and their readable times; only the
+      missing times are imputed from the own ``wegmin_imp1`` and empirical
+      same-purpose pools (rule: ``time_imputation`` module docstring); the
       affected persons are then re-repaired (home-end closure now applies).
     - Stage B (``_match_unfixable``): persons still unfixable after stage A
       have their whole chain replaced by the chain of an ATTRIBUTE-MATCHED
@@ -1836,7 +1918,7 @@ def build_validated_trip_table(
         table, repair_report = validator.repair_trips(table, dwell_model=dwell_model)
 
     # Cascade stage A: time imputation for coded-time (nan_times) persons with a
-    # complete own wegmin_imp1.  Runs AFTER the first repair (the nan_times
+    # usable own wegmin_imp1 (missing times only).  Runs AFTER the first repair (the nan_times
     # classification comes from its RepairReport) and BEFORE the resample; the
     # helper re-runs repair_trips on the imputed table so the now-timed chains
     # receive home-end closure, and returns the updated RepairReport whose
@@ -1881,7 +1963,7 @@ def _impute_nan_time_unfixable(
     random_seed: int,
     dwell_model=None,
 ):
-    """Cascade stage A: keep coded-time persons' own chains, impute only the times.
+    """Cascade stage A: keep coded-time persons' own chains, impute only the missing times.
 
     Sequencing (documented because the order is load-bearing):
 
@@ -1890,8 +1972,18 @@ def _impute_nan_time_unfixable(
        from its output — a person is a stage A candidate iff they are in the
        unfixable set AND still carry a NaN departure/arrival time (the exact
        condition PlanValidator flags as ``nan_times``).
-    2. ``impute_chain_times`` writes times only for persons whose ``wegmin_imp1``
-       is complete and code-free on every trip; everyone else stays NaN.
+    2. ``impute_chain_times`` keeps every readable time and fills only the
+       missing ones (``time_imputation.plan_chain_imputation`` decides per
+       person: partial legs from the own ``wegmin_imp1``, runs of coded legs
+       inside the gap between their readable neighbours; a fully coded chain,
+       or one whose readable times cannot hold the coded legs, is rewritten
+       whole as before). A whole chain needs a complete, code-free
+       ``wegmin_imp1`` on every trip; a person stage A cannot impute stays NaN.
+       ``time_imputed`` (:data:`TIME_IMPUTED_COLUMN`) is set on the rows the
+       shared predicate :func:`legs_with_imputed_times` names for the imputed
+       persons (checked against the rows written), and the trip order is
+       re-derived from the completed times so the re-repair's midnight repair
+       reads each imputed chain in diary order.
     3. The FULL table is then re-repaired: the imputed persons were excluded
        from the first home-end closure pass (NaN times), so the second pass
        closes their chains, recomputes trip_id/first-last/durations/trip_index
@@ -1923,11 +2015,9 @@ def _impute_nan_time_unfixable(
         impute_chain_times,
     )
 
-    # The shared predicate (chain_times_rewritten): the seed marks the same persons' legs.
-    rewritten = chain_times_rewritten(table[["person_id"]], table["departure_time"].to_numpy(),
-                                      table["arrival_time"].to_numpy())
+    unreadable = (table["departure_time"].isna() | table["arrival_time"].isna()).to_numpy()
     nan_time_persons = (
-        set(table.loc[rewritten, "person_id"].unique()) & repair_report.unfixable_persons
+        set(table.loc[unreadable, "person_id"].unique()) & repair_report.unfixable_persons
     )
     if not nan_time_persons:
         return table, repair_report
@@ -1944,6 +2034,17 @@ def _impute_nan_time_unfixable(
         )
         return table, repair_report
 
+    # The shared predicate (legs_with_imputed_times), decided on the times before the imputation: the seed marks
+    # the same legs of the MiD diaries (mark_time_imputed_legs).
+    order_col = "W_ID" if "W_ID" in table.columns else "trip_index"
+    candidate_rows = table["person_id"].isin(nan_time_persons).to_numpy()
+    rule_marks = np.zeros(len(table), dtype=bool)
+    rule_marks[candidate_rows] = legs_with_imputed_times(
+        table.loc[candidate_rows, ["person_id"]], table.loc[candidate_rows, order_col].to_numpy(),
+        table.loc[candidate_rows, "departure_time"].to_numpy(), table.loc[candidate_rows, "arrival_time"].to_numpy(),
+        table.loc[candidate_rows, "wegmin_imp1"].astype(float).to_numpy(),
+        max_plan_time_seconds=validator.max_plan_time_seconds)
+
     rng = np.random.RandomState(random_seed + TIME_IMPUTATION_SEED_OFFSET)
     table, imputation_report = impute_chain_times(
         table,
@@ -1956,16 +2057,32 @@ def _impute_nan_time_unfixable(
         # Nothing changed; keep the first report (and skip a redundant repair).
         return table, repair_report
 
-    # impute_chain_times rewrites BOTH times of EVERY trip of an imputed person (its readable trips included), so
-    # each of those trips carries the marker (TIME_IMPUTED_COLUMN). Written before the re-repair, so the synthetic
-    # return it appends gets False like every closure. A table without the column (built outside build_trip_table)
-    # had no imputed time before this step.
-    imputed_rows = table["person_id"].isin(imputation_report.imputed_persons).to_numpy()
+    # impute_chain_times keeps every readable time and writes the missing ones; a trip with an imputed time carries
+    # the marker (TIME_IMPUTED_COLUMN), every trip of a person whose whole chain it rewrote. The rows come from the
+    # shared predicate, restricted to the persons stage A imputed (a skipped person goes to stage B, which replaces
+    # the rows); impute_chain_times reports the rows it wrote, and a difference is a broken invariant. Written
+    # before the re-repair, so the synthetic return it appends gets False like every closure. A table without the
+    # column (built outside build_trip_table) had no imputed time before this step.
+    imputed_rows = rule_marks & table["person_id"].isin(imputation_report.imputed_persons).to_numpy()
+    written_rows = imputation_report.imputed_legs.to_numpy(dtype=bool)
+    if not np.array_equal(imputed_rows, written_rows):
+        raise RuntimeError(
+            f"[popsim.trips] stage A: the shared predicate legs_with_imputed_times marks {int(imputed_rows.sum())} "
+            f"trips but impute_chain_times wrote times on {int(written_rows.sum())} (differing on "
+            f"{int((imputed_rows != written_rows).sum())}); the seed's marker would no longer match the trip table")
     earlier = (require_time_imputed_marker(table, where="[popsim.trips] stage A time imputation").to_numpy()
                if TIME_IMPUTED_COLUMN in table.columns else np.zeros(len(table), dtype=bool))
     table[TIME_IMPUTED_COLUMN] = earlier | imputed_rows
     logger.info("[popsim.trips] stage A: %d trips of %d persons carry imputed times (%s)",
                 int(imputed_rows.sum()), imputation_report.n_imputed, TIME_IMPUTED_COLUMN)
+
+    # The first repair ordered each person's trips by departure time with the NaN times last, so a mixed chain's
+    # unreadable legs sit at its end, and the re-repair's midnight repair (hts.fix_trip_times, in trip_id order)
+    # would read a gap-filled leg as following the person's last trip and shift it by 24 h. Re-derive the order
+    # from the now complete times: diary order for the imputed persons, unchanged for everyone else (their rows
+    # are already in this order; the still-NaN rows of skipped persons stay last).
+    table = table.sort_values(["person_id", "departure_time"], kind="stable", ignore_index=True)
+    table["trip_id"] = range(len(table))
 
     table, second_report = validator.repair_trips(table, dwell_model=dwell_model)
     return table, second_report

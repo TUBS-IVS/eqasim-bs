@@ -1,4 +1,4 @@
-"""Cascade stage A: impute times for MiD coded-time chains from own wegmin_imp1.
+"""Cascade stage A: impute the missing times of MiD coded-time chains from own wegmin_imp1.
 
 About 10 % of MiD 2023 Wege carry the design code 701 in all four time fields
 ("bei regelmaessigen beruflichen Wegen nicht erhoben" — rbW summary records of
@@ -11,13 +11,38 @@ because the affected group is not missing-at-random.
 Stage A therefore KEEPS the person's own chain — purposes, modes and the
 MiD-imputed per-trip duration ``wegmin_imp1`` (minutes; fully populated and
 code-free for all rbW rows, audited) and ``wegkm_imp`` distances are real —
-and imputes ONLY the missing clock times:
+and imputes ONLY the missing clock times.  Every readable reported time is kept
+byte-identical.  Per person, in diary order (``W_ID``), a leg is *readable*
+(both times), *partial* (one time) or *missing* (neither).  The rule is decided
+by :func:`plan_chain_imputation` from the readable times, the own durations and
+the activity floor alone (no random draw), so the PopulationSim seed computes
+the same per-leg mask (``braunschweig.popsim.trips.legs_with_imputed_times``):
 
-- ``dep_0``  ~ empirical first-departure pool of the VALID persons in the same
-  table, grouped by the first trip's ``following_purpose``;
-- ``arr_i  = dep_i + wegmin_imp1_i * 60`` (the person's OWN trip duration);
-- ``dep_{i+1} = arr_i +`` empirical activity-duration draw, grouped by
-  ``following_purpose_i`` (the activity AT that trip's destination).
+- partial leg: the missing time from the other and the own duration
+  (``arr = dep + wegmin_imp1 * 60`` or ``dep = arr - wegmin_imp1 * 60``);
+- a run of missing legs between two readable anchors (the previous arrival and
+  the next departure) is placed inside that gap: the own trip durations plus
+  activity dwells drawn from the empirical pool (below), scaled proportionally
+  above the floor ``MIN_ACTIVITY_SECONDS`` so the run fits the gap exactly;
+- a leading run is placed backwards from the first readable departure, a
+  trailing run forwards from the last readable arrival; their dwells are
+  redrawn up to ``max_attempts`` times while the run leaves the day
+  (``[0, max_plan_time_seconds]``), then scaled to end exactly at that bound;
+- a chain of missing legs only (the rbW 701 chains) is imputed whole:
+  ``dep_0`` ~ the empirical first-departure pool of the VALID persons in the
+  same table, grouped by the first trip's ``following_purpose``;
+  ``arr_i = dep_i + wegmin_imp1_i * 60``; ``dep_{i+1} = arr_i +`` an empirical
+  activity-duration draw grouped by ``following_purpose_i`` (the activity AT
+  that trip's destination).
+
+Whole-chain fallback: when a needed ``wegmin_imp1`` is missing or coded, the
+readable (and partial-filled) times are not ordered or leave the day, or a run
+cannot hold its own durations plus the floors, the person's whole chain is
+imputed as a chain of missing legs (every time rewritten).  Each person is
+counted by outcome (no imputation needed, partial only, gap filled, fully
+coded, whole-chain fallback; plus skipped), and the fallback share among the
+persons with a readable time is warned about above
+``WHOLE_CHAIN_FALLBACK_WARN_SHARE``.
 
 ASSUMPTION: first-departure anchors and between-trip activity durations are
 transferable from the valid same-purpose reporters in the same trip table to
@@ -33,12 +58,18 @@ bound-exceeding reporters) would otherwise seed late anchors / very long
 dwells that systematically overflow the reconstructed chains.  The exclusion
 count is logged.
 
-Chains that still overflow after the LAST redraw attempt are not skipped
+Whole chains that still overflow after the LAST redraw attempt are not skipped
 blindly: a deterministic proportional dwell-scaling pass shrinks the drawn
 activity durations (floored at ``MIN_ACTIVITY_SECONDS``) so the chain ends
 exactly at the bound.  Only truly impossible chains (the person's own fixed
-trip durations alone exceed the bound, or the dwell budget falls below the
-floor) are skipped to stage B.
+trip durations alone exceed the bound, the dwell budget falls below the
+floor, or a needed ``wegmin_imp1`` is missing/coded) are skipped to stage B.
+
+Draw order: the whole chains (fully coded and fallback persons) are drawn
+first, in sorted person order, on the caller's stream exactly as before the
+keep-readable rule; the kept-readable persons draw afterwards from the same
+stream.  A fully coded chain's draws therefore never depend on the mixed
+chains that keep their readable times.
 
 ``activity_duration`` is intentionally NOT recomputed here: the caller re-runs
 the standard recompute sequence (``hts.compute_activity_duration`` inside
@@ -49,7 +80,7 @@ applies home-end closure to the now-timed chains.
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy as np
 import pandas as pd
@@ -77,6 +108,130 @@ MIN_ACTIVITY_SECONDS = 300.0
 # midnight-shifted (repaired) chains and must not seed new first departures.
 SECONDS_PER_DAY = 86400.0
 
+# Warn bound on the share of the candidates WITH a readable time whose readable times cannot be kept (the
+# whole-chain fallback of plan_chain_imputation), in [0, 1].  ASSUMPTION: a parameter set here, not a measured
+# value.  A share above it means the readable times and wegmin_imp1 disagree systematically (a unit, code or
+# column mismatch), not a property of the diaries; the stage logs it as a warning and continues.
+WHOLE_CHAIN_FALLBACK_WARN_SHARE = 0.20
+
+# Outcomes of plan_chain_imputation, one per person.
+OUTCOME_NO_IMPUTATION = "no_imputation"
+OUTCOME_PARTIAL_ONLY = "partial_only"
+OUTCOME_GAP_FILLED = "gap_filled"
+OUTCOME_FULLY_CODED = "fully_coded"
+OUTCOME_WHOLE_CHAIN_FALLBACK = "whole_chain_fallback"
+_WHOLE_CHAIN_OUTCOMES = (OUTCOME_FULLY_CODED, OUTCOME_WHOLE_CHAIN_FALLBACK)
+_KEEP_READABLE_OUTCOMES = (OUTCOME_PARTIAL_ONLY, OUTCOME_GAP_FILLED)
+
+# Kinds of a run of missing legs.
+RUN_LEADING = "leading"
+RUN_BETWEEN = "between"
+RUN_TRAILING = "trailing"
+
+
+@dataclass(frozen=True)
+class ChainImputationPlan:
+    """What stage A does with one person's chain; decided without a random draw (:func:`plan_chain_imputation`).
+
+    ``imputed_legs`` is True on every leg that gets at least one imputed time (every leg on a whole chain).
+    ``departure_s`` / ``arrival_s`` hold the readable times plus the partial-leg fills and NaN on the legs of a
+    run (only meaningful for the keep-readable outcomes); ``runs`` lists ``(start, stop, kind)`` per run of
+    missing legs (``stop`` exclusive)."""
+
+    outcome: str
+    imputed_legs: np.ndarray
+    departure_s: np.ndarray
+    arrival_s: np.ndarray
+    runs: tuple = ()
+
+
+def valid_wegmin_minutes(wegmin_minutes) -> np.ndarray:
+    """Bool per leg: ``wegmin_imp1`` is a usable own duration (finite, > 0, below the MiD code range)."""
+    wegmin = np.asarray(wegmin_minutes, dtype=float)
+    with np.errstate(invalid="ignore"):
+        return np.isfinite(wegmin) & (wegmin > 0) & (wegmin < WEGMIN_CODE_THRESHOLD)
+
+
+def plan_chain_imputation(departure_s, arrival_s, wegmin_minutes, *,
+                          max_plan_time_seconds: float) -> ChainImputationPlan:
+    """Decide how stage A imputes ONE person's chain (legs in diary order), without a random draw.
+
+    The one definition of the keep-readable rule (module docstring), shared by :func:`impute_chain_times` and the
+    PopulationSim seed (``braunschweig.popsim.trips.legs_with_imputed_times``), so both mark the same legs.
+
+    Parameters
+    ----------
+    departure_s, arrival_s:
+        Seconds after midnight per leg, NaN where the MiD time is coded (as the trip build reads them, i.e.
+        after its midnight repair).
+    wegmin_minutes:
+        Own per-leg duration ``wegmin_imp1`` in minutes; only the legs with a missing time need a usable one
+        (:func:`valid_wegmin_minutes`).
+    max_plan_time_seconds:
+        Plan bound in seconds; a readable time beyond it, or a trailing run that cannot end within it, falls back
+        to the whole chain.
+    """
+    dep = np.asarray(departure_s, dtype=float)
+    arr = np.asarray(arrival_s, dtype=float)
+    dep_missing = np.isnan(dep)
+    arr_missing = np.isnan(arr)
+    unreadable = dep_missing | arr_missing
+    n_legs = len(dep)
+    if not unreadable.any():
+        return ChainImputationPlan(OUTCOME_NO_IMPUTATION, np.zeros(n_legs, dtype=bool), dep.copy(), arr.copy())
+    every_leg = np.ones(n_legs, dtype=bool)
+    missing = dep_missing & arr_missing
+    if missing.all():
+        return ChainImputationPlan(OUTCOME_FULLY_CODED, every_leg, dep.copy(), arr.copy())
+
+    def whole_chain() -> ChainImputationPlan:
+        return ChainImputationPlan(OUTCOME_WHOLE_CHAIN_FALLBACK, every_leg, dep.copy(), arr.copy())
+
+    if (unreadable & ~valid_wegmin_minutes(wegmin_minutes)).any():
+        return whole_chain()
+    duration_s = np.asarray(wegmin_minutes, dtype=float) * 60.0
+    filled_dep = dep.copy()
+    filled_arr = arr.copy()
+    partial_dep = dep_missing & ~arr_missing
+    partial_arr = arr_missing & ~dep_missing
+    filled_dep[partial_dep] = arr[partial_dep] - duration_s[partial_dep]
+    filled_arr[partial_arr] = dep[partial_arr] + duration_s[partial_arr]
+
+    # The kept and partial-filled times must form an ordered day inside [0, bound]: any other chain cannot hold
+    # imputed legs between its readable times, so it is rewritten whole (as before the keep-readable rule).
+    known = np.column_stack([filled_dep, filled_arr]).ravel()
+    known = known[~np.isnan(known)]
+    if known[0] < 0.0 or known[-1] > max_plan_time_seconds or (np.diff(known) < 0.0).any():
+        return whole_chain()
+
+    runs = []
+    leg = 0
+    while leg < n_legs:
+        if not missing[leg]:
+            leg += 1
+            continue
+        start = leg
+        while leg < n_legs and missing[leg]:
+            leg += 1
+        stop = leg
+        n_run = stop - start
+        own_s = float(duration_s[start:stop].sum())
+        if start == 0:
+            kind = RUN_LEADING
+            fits = filled_dep[stop] - own_s - n_run * MIN_ACTIVITY_SECONDS >= 0.0
+        elif stop == n_legs:
+            kind = RUN_TRAILING
+            fits = filled_arr[start - 1] + own_s + n_run * MIN_ACTIVITY_SECONDS <= max_plan_time_seconds
+        else:
+            kind = RUN_BETWEEN
+            fits = (filled_dep[stop] - filled_arr[start - 1]
+                    >= own_s + (n_run + 1) * MIN_ACTIVITY_SECONDS)
+        if not fits:
+            return whole_chain()
+        runs.append((start, stop, kind))
+    outcome = OUTCOME_GAP_FILLED if runs else OUTCOME_PARTIAL_ONLY
+    return ChainImputationPlan(outcome, unreadable.copy(), filled_dep, filled_arr, tuple(runs))
+
 
 @dataclass(frozen=True)
 class TimeImputationReport:
@@ -91,12 +246,29 @@ class TimeImputationReport:
     # n_imputed): the blind redraws all overflowed the plan bound, but
     # proportionally shrinking the drawn dwells made the chain fit.
     n_dwell_scaled: int = 0
+    # Candidates by the outcome of plan_chain_imputation (decided before any draw; a person counted here can
+    # still be skipped to stage B).
+    n_no_imputation_needed: int = 0
+    n_partial_only: int = 0
+    n_gap_filled: int = 0
+    n_fully_coded: int = 0
+    n_whole_chain_fallback: int = 0
+    # Bool per row of the returned table: the row got at least one imputed time (every row of a whole chain).
+    imputed_legs: pd.Series = field(default=None, compare=False)
 
 
 def _first_trip_rows(valid: pd.DataFrame) -> pd.DataFrame:
     """One row per valid person: the first trip by departure time (stable)."""
     ordered = valid.sort_values(["person_id", "departure_time"], kind="mergesort")
     return ordered.drop_duplicates(subset="person_id", keep="first")
+
+
+def _scaled_dwells(drawn_dwells, budget_s: float) -> np.ndarray:
+    """The drawn dwells scaled proportionally so they sum to ``budget_s``, each at least the floor
+    (``budget_s`` >= len * floor is the caller's precondition)."""
+    dwells = np.asarray(drawn_dwells, dtype=float)
+    remaining = budget_s - len(dwells) * MIN_ACTIVITY_SECONDS
+    return MIN_ACTIVITY_SECONDS + dwells / dwells.sum() * remaining
 
 
 def impute_chain_times(
@@ -107,7 +279,7 @@ def impute_chain_times(
     max_plan_time_seconds: float,
     max_attempts: int = 5,
 ) -> tuple[pd.DataFrame, TimeImputationReport]:
-    """Impute departure/arrival times for coded-time persons from empirical pools.
+    """Impute the missing departure/arrival times of coded-time persons (module docstring for the rule).
 
     Parameters
     ----------
@@ -124,19 +296,21 @@ def impute_chain_times(
         candidates).  These persons are excluded from the empirical pools.
     rng:
         Seeded ``numpy.random.RandomState``; all draws use it (determinism is
-        mandatory; iteration over candidates is sorted).
+        mandatory; iteration over candidates is sorted, whole chains first).
     max_plan_time_seconds:
-        Absolute plan bound; a reconstructed chain whose last arrival exceeds
-        it is redrawn up to ``max_attempts`` times, then the person is skipped
-        (stage B / resample handles skipped persons).
+        Absolute plan bound; a reconstructed whole chain whose last arrival
+        exceeds it is redrawn up to ``max_attempts`` times, then dwell-scaled,
+        else the person is skipped (stage B / resample handles skipped persons).
     max_attempts:
-        Maximum redraws per person before giving up.
+        Maximum redraws per whole chain or leading/trailing run before the
+        deterministic dwell scaling.
 
     Returns
     -------
     tuple[pd.DataFrame, TimeImputationReport]
-        A copy of ``df_trips`` with the imputed times written (and
-        ``trip_duration`` recomputed for imputed rows), plus the report.
+        A copy of ``df_trips`` with the imputed times written (readable times
+        untouched; ``trip_duration`` recomputed on the rows with an imputed
+        time), plus the report (``imputed_legs`` marks those rows).
         ``activity_duration`` is left to the caller's standard recompute
         (see module docstring).
     """
@@ -158,6 +332,7 @@ def impute_chain_times(
             "[popsim.time_imputation] no within-person trip order column found "
             "(need 'W_ID' or 'trip_index') — cannot reconstruct chains in diary order."
         )
+    imputed_legs = pd.Series(False, index=df.index)
 
     # ------------------------------------------------------------------ pools
     # Valid persons = NOT stage A candidates AND no NaN time on any trip (this
@@ -204,7 +379,7 @@ def impute_chain_times(
         report = TimeImputationReport(
             n_candidates=len(nan_time_persons), n_imputed=0,
             n_skipped=len(nan_time_persons), imputed_persons=set(),
-            skipped_persons=set(nan_time_persons),
+            skipped_persons=set(nan_time_persons), imputed_legs=imputed_legs,
         )
         return df, report
 
@@ -236,9 +411,18 @@ def impute_chain_times(
     n_bound_giveups = 0
     n_bad_wegmin = 0
     n_dwell_scaled = 0
+    n_no_pool = 0
+
+    def activity_pool(purpose):
+        pool = activity_pool_by_purpose.get(purpose)
+        if pool is None or len(pool) == 0:
+            activity_fallback_purposes.add(purpose)
+            return activity_pool_all
+        return pool
 
     candidate_rows = df[df["person_id"].isin(nan_time_persons)]
-    groups = {person_id: group for person_id, group in candidate_rows.groupby("person_id")}
+    groups = {person_id: group.sort_values(order_col, kind="mergesort")
+              for person_id, group in candidate_rows.groupby("person_id")}
 
     missing_from_table = nan_time_persons - set(groups)
     if missing_from_table:
@@ -249,12 +433,24 @@ def impute_chain_times(
         )
         skipped_persons |= missing_from_table
 
-    for person_id in sorted(groups):
-        group = groups[person_id].sort_values(order_col, kind="mergesort")
+    plans = {
+        person_id: plan_chain_imputation(
+            group["departure_time"].to_numpy(), group["arrival_time"].to_numpy(),
+            group["wegmin_imp1"].astype(float).to_numpy(), max_plan_time_seconds=max_plan_time_seconds)
+        for person_id, group in groups.items()
+    }
+    outcome_counts = {outcome: 0 for outcome in (OUTCOME_NO_IMPUTATION, OUTCOME_PARTIAL_ONLY, OUTCOME_GAP_FILLED,
+                                                 OUTCOME_FULLY_CODED, OUTCOME_WHOLE_CHAIN_FALLBACK)}
+    for plan in plans.values():
+        outcome_counts[plan.outcome] += 1
+
+    # Pass 1: whole chains (fully coded and fallback persons), drawn exactly as before the keep-readable rule.
+    for person_id in sorted(p for p in groups if plans[p].outcome in _WHOLE_CHAIN_OUTCOMES):
+        group = groups[person_id]
         wegmin = group["wegmin_imp1"].astype(float)
         # Require a complete, code-free own duration on EVERY trip; partial
         # chains cannot be reconstructed and go to stage B.
-        if wegmin.isna().any() or (wegmin >= WEGMIN_CODE_THRESHOLD).any() or (wegmin <= 0).any():
+        if not valid_wegmin_minutes(wegmin.to_numpy()).all():
             skipped_persons.add(person_id)
             n_bad_wegmin += 1
             continue
@@ -294,10 +490,7 @@ def impute_chain_times(
                 departures.append(departure)
                 arrivals.append(arrival)
                 if i + 1 < len(trip_durations_s):
-                    pool = activity_pool_by_purpose.get(purposes[i])
-                    if pool is None or len(pool) == 0:
-                        pool = activity_pool_all
-                        activity_fallback_purposes.add(purposes[i])
+                    pool = activity_pool(purposes[i])
                     if len(pool) == 0:
                         # No activity-duration pool at all: cannot chain trips.
                         departures = None
@@ -327,9 +520,7 @@ def impute_chain_times(
                 max_plan_time_seconds - anchor - float(np.sum(trip_durations_s))
             )
             if n_activities > 0 and dwell_budget > n_activities * MIN_ACTIVITY_SECONDS:
-                dwells = np.asarray(drawn_dwells, dtype=float)
-                remaining = dwell_budget - n_activities * MIN_ACTIVITY_SECONDS
-                scaled = MIN_ACTIVITY_SECONDS + dwells / dwells.sum() * remaining
+                scaled = _scaled_dwells(drawn_dwells, dwell_budget)
                 departures, arrivals = [], []
                 departure = anchor
                 for i, duration_s in enumerate(trip_durations_s):
@@ -348,11 +539,89 @@ def impute_chain_times(
 
         df.loc[group.index, "departure_time"] = chain[0]
         df.loc[group.index, "arrival_time"] = chain[1]
+        imputed_legs.loc[group.index] = True
         imputed_persons.add(person_id)
 
-    # Recompute trip_duration for the imputed rows from the imputed times.
+    # Pass 2: keep every readable time; fill the partial legs and the runs of missing legs.
+    for person_id in sorted(p for p in groups if plans[p].outcome in _KEEP_READABLE_OUTCOMES):
+        group = groups[person_id]
+        plan = plans[person_id]
+        dep = plan.departure_s.copy()
+        arr = plan.arrival_s.copy()
+        duration_s = group["wegmin_imp1"].astype(float).to_numpy() * 60.0
+        purposes = group["following_purpose"].tolist()
+        filled = True
+        for start, stop, kind in plan.runs:
+            n_run = stop - start
+            own_s = float(duration_s[start:stop].sum())
+            # Dwell purposes: the activity at the destination of the leg BEFORE each drawn dwell.
+            if kind == RUN_BETWEEN:
+                dwell_purposes = purposes[start - 1:stop]
+            elif kind == RUN_LEADING:
+                dwell_purposes = purposes[start:stop]
+            else:
+                dwell_purposes = purposes[start - 1:stop - 1]
+            pools = [activity_pool(purpose) for purpose in dwell_purposes]
+            if any(len(pool) == 0 for pool in pools):
+                filled = False
+                break
+            if kind == RUN_BETWEEN:
+                # One draw, scaled so the run fills the gap between the readable anchors exactly.
+                gap_s = dep[stop] - arr[start - 1]
+                dwells = _scaled_dwells([float(rng.choice(pool)) for pool in pools], gap_s - own_s)
+                time_s = arr[start - 1]
+                for j in range(n_run):
+                    time_s += dwells[j]
+                    dep[start + j] = time_s
+                    time_s += duration_s[start + j]
+                    arr[start + j] = time_s
+                continue
+            placed = False
+            dwells = None
+            for _attempt in range(max_attempts):
+                dwells = [float(rng.choice(pool)) for pool in pools]
+                if kind == RUN_LEADING:
+                    placed = dep[stop] - own_s - float(np.sum(dwells)) >= 0.0
+                else:
+                    placed = arr[start - 1] + own_s + float(np.sum(dwells)) <= max_plan_time_seconds
+                if placed:
+                    break
+            if not placed:
+                # The plan guarantees the floors fit: scale the last draw to end exactly at the day's edge.
+                budget_s = (dep[stop] - own_s if kind == RUN_LEADING
+                            else max_plan_time_seconds - arr[start - 1] - own_s)
+                dwells = _scaled_dwells(dwells, budget_s)
+                n_dwell_scaled += 1
+            if kind == RUN_LEADING:
+                time_s = dep[stop]
+                for j in reversed(range(n_run)):
+                    time_s -= dwells[j]
+                    arr[start + j] = time_s
+                    time_s -= duration_s[start + j]
+                    dep[start + j] = time_s
+            else:
+                time_s = arr[start - 1]
+                for j in range(n_run):
+                    time_s += dwells[j]
+                    dep[start + j] = time_s
+                    time_s += duration_s[start + j]
+                    arr[start + j] = time_s
+        if not filled:
+            # No activity-duration pool at all: the run cannot be placed.
+            skipped_persons.add(person_id)
+            n_no_pool += 1
+            continue
+        # Write only the missing times: the readable ones stay byte-identical.
+        dep_missing = group["departure_time"].isna().to_numpy()
+        arr_missing = group["arrival_time"].isna().to_numpy()
+        df.loc[group.index[dep_missing], "departure_time"] = dep[dep_missing]
+        df.loc[group.index[arr_missing], "arrival_time"] = arr[arr_missing]
+        imputed_legs.loc[group.index[plan.imputed_legs]] = True
+        imputed_persons.add(person_id)
+
+    # Recompute trip_duration for the rows with an imputed time.
     if imputed_persons:
-        mask = df["person_id"].isin(imputed_persons)
+        mask = imputed_legs.to_numpy()
         df.loc[mask, "trip_duration"] = (
             df.loc[mask, "arrival_time"] - df.loc[mask, "departure_time"]
         )
@@ -365,17 +634,32 @@ def impute_chain_times(
         "[popsim.time_imputation] imputed %d/%d (%.1f%%) coded-time persons from own "
         "wegmin_imp1 + empirical anchors; skipped %d (%.1f%%) -> stage B "
         "(%d missing/coded wegmin_imp1, %d exceeded the %.0fh plan bound after "
-        "%d attempts + dwell scaling, %d absent from the table); "
+        "%d attempts + dwell scaling, %d without an activity pool, %d absent from the table); "
         "n_dwell_scaled=%d (%.1f%% of candidates saved by proportional dwell scaling).",
         n_imputed, n_candidates,
         100.0 * n_imputed / n_candidates if n_candidates > 0 else 0.0,
         n_skipped,
         100.0 * n_skipped / n_candidates if n_candidates > 0 else 0.0,
         n_bad_wegmin, n_bound_giveups, max_plan_time_seconds / 3600.0,
-        max_attempts, len(missing_from_table),
+        max_attempts, n_no_pool, len(missing_from_table),
         n_dwell_scaled,
         100.0 * n_dwell_scaled / n_candidates if n_candidates > 0 else 0.0,
     )
+    # Primary (keep the readable times) versus fallback (rewrite the whole chain) among the candidates WITH a
+    # readable time; a fully coded chain has none to keep and is no fallback.
+    n_with_readable = (outcome_counts[OUTCOME_PARTIAL_ONLY] + outcome_counts[OUTCOME_GAP_FILLED]
+                       + outcome_counts[OUTCOME_WHOLE_CHAIN_FALLBACK])
+    fallback_share = (outcome_counts[OUTCOME_WHOLE_CHAIN_FALLBACK] / n_with_readable if n_with_readable else 0.0)
+    log = logger.warning if fallback_share > WHOLE_CHAIN_FALLBACK_WARN_SHARE else logger.info
+    log("[popsim.time_imputation] candidates by rule: %d fully coded (whole chain from the anchor pool), %d with a "
+        "readable time: kept readable %d/%d (%.1f%%; %d partial legs only, %d gap-filled), whole-chain fallback "
+        "%d/%d (%.1f%%; warn bound %.0f%%), %d needed no imputation.",
+        outcome_counts[OUTCOME_FULLY_CODED], n_with_readable,
+        outcome_counts[OUTCOME_PARTIAL_ONLY] + outcome_counts[OUTCOME_GAP_FILLED], n_with_readable,
+        100.0 * (1.0 - fallback_share) if n_with_readable else 0.0,
+        outcome_counts[OUTCOME_PARTIAL_ONLY], outcome_counts[OUTCOME_GAP_FILLED],
+        outcome_counts[OUTCOME_WHOLE_CHAIN_FALLBACK], n_with_readable, 100.0 * fallback_share,
+        100.0 * WHOLE_CHAIN_FALLBACK_WARN_SHARE, outcome_counts[OUTCOME_NO_IMPUTATION])
     if departure_fallback_purposes:
         logger.info(
             "[popsim.time_imputation] first-departure pool fell back to the ungrouped "
@@ -396,5 +680,11 @@ def impute_chain_times(
         imputed_persons=imputed_persons,
         skipped_persons=skipped_persons,
         n_dwell_scaled=n_dwell_scaled,
+        n_no_imputation_needed=outcome_counts[OUTCOME_NO_IMPUTATION],
+        n_partial_only=outcome_counts[OUTCOME_PARTIAL_ONLY],
+        n_gap_filled=outcome_counts[OUTCOME_GAP_FILLED],
+        n_fully_coded=outcome_counts[OUTCOME_FULLY_CODED],
+        n_whole_chain_fallback=outcome_counts[OUTCOME_WHOLE_CHAIN_FALLBACK],
+        imputed_legs=imputed_legs,
     )
     return df, report

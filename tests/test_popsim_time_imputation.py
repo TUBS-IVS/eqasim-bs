@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
+import pytest
 
 from braunschweig.popsim.time_imputation import impute_chain_times
 
@@ -258,6 +259,113 @@ def test_fixed_trip_durations_alone_exceeding_bound_still_skipped():
     chain = out[out["person_id"] == "n1"]
     assert chain["departure_time"].isna().all()
     assert chain["arrival_time"].isna().all()
+
+
+def _mixed_person(person_id: str, legs: list[tuple]) -> list[dict]:
+    """Rows for one person with readable and unreadable legs: ``legs`` holds
+    ``(purpose, departure_s, arrival_s, wegmin_minutes)`` per leg in diary order
+    (NaN = the MiD time was coded)."""
+    return [{
+        "person_id": person_id, "W_ID": i + 1,
+        "departure_time": dep, "arrival_time": arr,
+        "trip_duration": arr - dep, "activity_duration": float("nan"),
+        "following_purpose": purpose, "wegmin_imp1": wegmin,
+    } for i, (purpose, dep, arr, wegmin) in enumerate(legs)]
+
+
+NAN = float("nan")
+H = 3600.0
+
+
+def _pool_persons() -> list[dict]:
+    """Two valid persons, so the anchor and dwell pools hold more than one value."""
+    return (_valid_person("v1", 7 * H, ["work", "shop", "home"], trip_s=600.0, activity_s=4 * H)
+            + _valid_person("v2", 9 * H, ["work", "leisure", "home"], trip_s=900.0, activity_s=2 * H))
+
+
+def _chain(out: pd.DataFrame, person_id: str):
+    chain = out[out["person_id"] == person_id].sort_values("W_ID")
+    return chain["departure_time"].to_numpy(), chain["arrival_time"].to_numpy()
+
+
+@pytest.mark.parametrize("case", ["partial_arrival", "partial_departure", "middle", "leading", "trailing"])
+def test_readable_times_are_kept_and_only_the_missing_ones_imputed(case):
+    """The primary path: a person with readable and unreadable legs keeps every readable time byte-identical, and
+    the imputed legs use the person's own wegmin_imp1 and fit between the readable neighbours (activity floor)."""
+    from braunschweig.popsim.time_imputation import MIN_ACTIVITY_SECONDS
+    legs = {
+        # Work 07:00-07:30, home leaving 16:00 with a coded arrival (20 min).
+        "partial_arrival": [("work", 7 * H, 7.5 * H, 30.0), ("home", 16 * H, NAN, 20.0)],
+        # A coded departure arriving at work 08:00 (25 min), home 16:00-16:30.
+        "partial_departure": [("work", NAN, 8 * H, 25.0), ("home", 16 * H, 16.5 * H, 30.0)],
+        # Work 07:00-07:30, a fully coded shopping leg (10 min), home 17:00-17:20.
+        "middle": [("work", 7 * H, 7.5 * H, 30.0), ("shop", NAN, NAN, 10.0), ("home", 17 * H, 17 * H + 1200.0, 20.0)],
+        # A fully coded leg to work (20 min), home 16:00-16:30.
+        "leading": [("work", NAN, NAN, 20.0), ("home", 16 * H, 16.5 * H, 30.0)],
+        # Work 07:00-07:30, a fully coded leg home (30 min).
+        "trailing": [("work", 7 * H, 7.5 * H, 30.0), ("home", NAN, NAN, 30.0)],
+    }[case]
+    df = _base_frame(_pool_persons() + _mixed_person("m1", legs))
+    out, report = impute_chain_times(df, {"m1"}, rng=np.random.RandomState(0), max_plan_time_seconds=MAX_PLAN_S)
+
+    assert report.imputed_persons == {"m1"} and report.n_whole_chain_fallback == 0
+    expected_outcome = "n_partial_only" if case.startswith("partial") else "n_gap_filled"
+    assert getattr(report, expected_outcome) == 1
+    dep, arr = _chain(out, "m1")
+    raw_dep = np.array([leg[1] for leg in legs])
+    raw_arr = np.array([leg[2] for leg in legs])
+    # Every readable time byte-identical; every leg timed.
+    assert np.array_equal(dep[~np.isnan(raw_dep)], raw_dep[~np.isnan(raw_dep)])
+    assert np.array_equal(arr[~np.isnan(raw_arr)], raw_arr[~np.isnan(raw_arr)])
+    assert not np.isnan(dep).any() and not np.isnan(arr).any()
+    # Imputed legs take the person's OWN duration.
+    unreadable = np.isnan(raw_dep) | np.isnan(raw_arr)
+    wegmin_s = np.array([leg[3] for leg in legs]) * 60.0
+    assert np.allclose((arr - dep)[unreadable], wegmin_s[unreadable])
+    # The chain stays ordered, inside the day, and a drawn dwell keeps the floor.
+    assert dep[0] >= 0.0 and arr[-1] <= MAX_PLAN_S
+    dwells = dep[1:] - arr[:-1]
+    assert (dwells >= 0.0).all()
+    if case in ("middle", "leading", "trailing"):
+        drawn = unreadable[1:] | unreadable[:-1]
+        assert (dwells[drawn] >= MIN_ACTIVITY_SECONDS - 1e-6).all()
+    # The marker covers exactly the legs with an imputed time.
+    assert report.imputed_legs[out["person_id"] == "m1"].tolist() == unreadable.tolist()
+    assert not report.imputed_legs[out["person_id"] != "m1"].any()
+
+
+def test_a_gap_too_short_for_the_missing_leg_falls_back_to_the_whole_chain(caplog):
+    """The coded 60-minute leg cannot fit between 07:30 and 07:50, so the person's whole chain is rewritten from the
+    anchor pool as before, counted as a fallback and warned about (one of one mixed candidate)."""
+    import logging
+    legs = [("work", 7 * H, 7.5 * H, 30.0), ("shop", NAN, NAN, 60.0), ("home", 7 * H + 3000.0, 8 * H, 10.0)]
+    df = _base_frame(_pool_persons() + _mixed_person("m1", legs))
+    with caplog.at_level(logging.INFO, logger="braunschweig.popsim.time_imputation"):
+        out, report = impute_chain_times(df, {"m1"}, rng=np.random.RandomState(0),
+                                         max_plan_time_seconds=MAX_PLAN_S)
+    assert report.n_whole_chain_fallback == 1 and report.imputed_persons == {"m1"}
+    assert report.imputed_legs[out["person_id"] == "m1"].all()
+    dep, arr = _chain(out, "m1")
+    # The whole chain is rebuilt from an anchor and the own durations: the readable 07:50 departure is not kept.
+    assert dep[0] in (7 * H, 9 * H)
+    assert np.allclose(arr - dep, [1800.0, 3600.0, 600.0])
+    assert dep[2] != 7 * H + 3000.0
+    assert any(r.levelno == logging.WARNING and "whole-chain" in r.getMessage() for r in caplog.records)
+
+
+def test_a_fully_coded_chain_draws_as_before_whatever_the_mixed_chains():
+    """A fully coded (rbW 701) chain is imputed from the anchor pool on the stage's own stream: a mixed person whose
+    readable times are kept (sorted BEFORE it) does not shift its draws."""
+    alone = _base_frame(_pool_persons() + _nan_time_person("n1", ["work", "home"], [10.0, 15.0]))
+    mixed = _base_frame(_pool_persons() + _mixed_person(
+        "a1", [("work", 7 * H, 7.5 * H, 30.0), ("shop", NAN, NAN, 10.0), ("home", 17 * H, 17.5 * H, 30.0)])
+        + _nan_time_person("n1", ["work", "home"], [10.0, 15.0]))
+    out_alone, _ = impute_chain_times(alone, {"n1"}, rng=np.random.RandomState(3), max_plan_time_seconds=MAX_PLAN_S)
+    out_mixed, report = impute_chain_times(mixed, {"a1", "n1"}, rng=np.random.RandomState(3),
+                                           max_plan_time_seconds=MAX_PLAN_S)
+    assert report.n_fully_coded == 1 and report.n_gap_filled == 1
+    for times_alone, times_mixed in zip(_chain(out_alone, "n1"), _chain(out_mixed, "n1")):
+        assert np.array_equal(times_alone, times_mixed)
 
 
 def test_e2e_build_validated_trip_table_keeps_own_chain(caplog):

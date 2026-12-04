@@ -13,7 +13,7 @@ description: >-
   dropped-successor marker followed_by_dropped_leg and the imputed-time marker time_imputed (ADR-0219 decision 2) through the donor pool of the
   replaced days so the class of a modelled day can be read and censors the stays whose closing leg the trip build
   dropped or left without a readable time or with an imputed one (time_imputed), as the seed does; what remains
-  (a chain replaced by another donor's, and the seed censoring of a chain the trip build rewrites) is the known
+  (a chain replaced by another donor's, and the seed censoring of the imputed legs and of a chain the trip build rewrites whole) is the known
   limit in ADR-0219 decision 2. With the Zensus
   employment level the batch assembly scales early, late and evening per Kreis part by the change
   of the work persons (employment_level.follow_work_level_with_work_time_classes, ADR-0219
