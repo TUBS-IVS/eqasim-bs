@@ -458,6 +458,42 @@ def _configured_kreis_fields(script, work_time_class: str) -> list:
     return [f"{e.name}_{label}_KREIS" for e in script.active_kreis_entries(view, "mid") for label, _ in e.categories]
 
 
+def _writer_solve_dir(tmp_path, script, run: str):
+    """A batch dir whose control names come from the real producers: the registry entries' controls rendered
+    by ``control_spec.render_catalog_csv`` (``controls.csv``) and the totals columns keyed by
+    ``controls_builder._kreis_controls_map`` (what ``assemble_batch_folder`` writes), plus the tier-3 school
+    controls. Returns the work dir and the configured registry entry names."""
+    from braunschweig.popsim.stage import config_keys as ck
+    from braunschweig.popsim.stage.controls_builder import _kreis_controls_map
+    view = script._ConfigView(script.read_popsim_config(script.DEFAULT_CONFIG), {}).with_values(
+        **{ck.KEY_WORK_TIME_CLASS_CONTROL: run})
+    entries = script.active_kreis_entries(view, "mid")
+    school = [c for c in cs.tier3_controls() if c.geography == "KREIS" and c.name.startswith("schulabschluss_")]
+    controls = cs.attribute_kreis_controls(entries) + school
+    work_dir = tmp_path / f"{run}_writer_work"
+    batch = work_dir / "batch_000"
+    (batch / "configs").mkdir(parents=True)
+    (batch / "data").mkdir()
+    cs.render_catalog_csv(controls, "mid").to_csv(batch / "configs" / "controls.csv", index=False)
+    totals = {"KREIS": [D1], **{field: [10] for field in _kreis_controls_map(controls)}}
+    pd.DataFrame(totals).to_csv(batch / "data" / "control_totals_KREIS.csv", index=False)
+    return work_dir, [e.name for e in entries]
+
+
+def test_the_pair_check_accepts_the_control_names_the_batch_writer_produces(tmp_path):
+    """Point 0 on batch dirs named by the real writer path, not by the registry the check itself reads."""
+    script = _script()
+    solves, configured = {}, {}
+    for run in ("off", "on"):
+        work_dir, configured[run] = _writer_solve_dir(tmp_path, script, run)
+        solves[run] = ca.read_solve_kreis_targets(work_dir)
+    assert not any(c.startswith("work_time_class_") for c in solves["off"].columns)
+    assert any(c.startswith("work_time_class_") for c in solves["on"].columns)
+    rows = ca.check_run_pair(solves["off"], solves["on"], configured_off=configured["off"],
+                             configured_on=configured["on"])
+    assert rows["passed"].all(), rows["reason"].tolist()
+
+
 def _write_cli_inputs(tmp_path, script):
     """Inputs of ``scripts/evaluate_work_time_class_runs.py`` for a consistent OFF/ON pair; returns the CLI
     arguments (without ``--off`` / ``--on`` and their work dirs) and the per-run stage and work-dir paths."""
@@ -509,7 +545,7 @@ def test_the_script_evaluates_two_stage_outputs_end_to_end(tmp_path):
     districts = [D1, D2]
     # most districts of the committed targets hold no placed person here, so rows fail: the default exit
     # status says so, and --diagnostics-only writes the same reports with status 0
-    assert script.main(_pair_args(stages, work_dirs) + common) == script.EXIT_ACCEPTANCE_FAILED
+    assert script.main(_pair_args(stages, work_dirs) + common) == script.EXIT_ACCEPTANCE_FAILED == 4  # not 1: a crash
     failed_default = pd.read_csv(out / "acceptance_populationsim.csv", dtype={"ars5": str})
     assert (~failed_default["passed"]).any()
     status = script.main(_pair_args(stages, work_dirs) + common + ["--diagnostics-only"])

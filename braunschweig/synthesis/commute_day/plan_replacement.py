@@ -394,6 +394,11 @@ def build_day_trips(trips: pd.DataFrame, states: pd.DataFrame, matches: pd.DataF
         # the donor's valid markers and every day would classify as 'other' (issue #709, ADR-0219).
         # Only the splice path is checked: the absence-only path (empty matches) splices nothing,
         # and the ENTD trip source, which writes no marker, runs with the commute day off.
+        if OWN_WORKPLACE_COLUMN not in trips.columns:
+            raise ValueError(
+                f"{_LOG_TAG} the receiving trips lack the own-workplace marker '{OWN_WORKPLACE_COLUMN}'; a MiD "
+                "donor day can only be spliced into trips from the MiD trip build (braunschweig/popsim/trips.py); "
+                "the ENTD source writes no marker and cannot run with the commute day on")
         require_own_workplace_marker(trips, where=f"{_LOG_TAG} receiving trips frame")
     general_absent_persons = set()
     if general_absence is not None:

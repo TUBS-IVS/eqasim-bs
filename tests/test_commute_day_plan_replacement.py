@@ -405,6 +405,15 @@ def test_donor_absent_from_the_attributes_is_treated_as_suspicious_not_immobile(
     assert diagnostics["n_donors_immobile"] == 0
 
 
+def test_receiving_trips_without_the_marker_name_the_mid_trip_build_as_the_only_source():
+    # The ENTD trip source writes no marker: the error must say so, not that the marker was "lost upstream".
+    with pytest.raises(ValueError, match=r"receiving trips.*MiD trip build.*ENTD.*commute day on"):
+        plan_replacement.build_day_trips(
+            _trips_fixture().drop(columns="to_own_workplace"), _states_fixture(), _matches_fixture(),
+            _donor_trips_fixture(), random_seed=RANDOM_SEED,
+            donor_attributes=_donor_attributes_fixture({"d1": False}))
+
+
 def test_donor_attributes_require_the_immobility_flag():
     with pytest.raises(ValueError, match="is_immobile"):
         plan_replacement.build_day_trips(

@@ -12,7 +12,7 @@ it, both at one commit.
 Exit status (the reports are written in every case):
 * 0: the two runs form an OFF/ON pair and every acceptance row passed (or ``--diagnostics-only`` was given
   and the pair is valid);
-* 1 (``EXIT_ACCEPTANCE_FAILED``): at least one acceptance row of points 1 to 4 failed;
+* 4 (``EXIT_ACCEPTANCE_FAILED``): at least one acceptance row of points 1 to 4 failed;
 * 3 (``EXIT_INVALID_PAIR``): the two runs are no OFF/ON pair (point 0, ``control_acceptance.check_run_pair``):
   the run with the control must have solved the work-time-class control and the run without it must not,
   every other KREIS control must be solved by both or neither, and the configured registry controls of each
@@ -106,8 +106,9 @@ LOGGER = logging.getLogger("evaluate_work_time_class_runs")
 #: derivation would otherwise read as "other" for everybody (no silent fallback).
 DEFAULT_MIN_DONOR_MATCH_SHARE = 0.5
 #: Exit status when an acceptance row of points 1 to 4 failed (suppressed by ``--diagnostics-only``).
-EXIT_ACCEPTANCE_FAILED = 1
-#: Exit status when the two runs are no OFF/ON pair (point 0); 2 is argparse's usage error.
+EXIT_ACCEPTANCE_FAILED = 4
+#: Exit status when the two runs are no OFF/ON pair (point 0); 2 is argparse's usage error. 1 is left to
+#: Python (uncaught exception), so a scripted gate can tell a crash from a failed acceptance.
 EXIT_INVALID_PAIR = 3
 
 
