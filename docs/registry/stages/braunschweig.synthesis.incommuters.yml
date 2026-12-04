@@ -29,7 +29,17 @@ description: 'Generates the cordon-crossing worker agents from BA Pendleratlas f
   the stage therefore requests
   matsim.scenario.supply.processed also with the pt check off, writes the fallback counts to incommuters_report.json
   (report key gate_time) and the pairs to incommuter_gate_times.csv for
-  scripts/check_gate_times_against_final_network.py.'
+  scripts/check_gate_times_against_final_network.py. Since ADR-0219 decision 14 (issue #709) the agents get early
+  and late days like the residents at the same kind of place (braunschweig.incommuters.shift_days_enabled, default
+  on): one class per agent from a whole-number table per realised workplace district (ADR-0219) over the shares of
+  braunschweig.synthesis.shift_days.resident_class_shares_stage and the places of
+  braunschweig.synthesis.shift_days.workplace_places_stage (both requested only with the switch on), and the donor
+  from the pool of that class (braunschweig.synthesis.shift_days.incommuter_classes; the rules are owned by its
+  module docstring and by ADR-0219). The persons frame carries work_location_id (the workplace in
+  braunschweig.locations.work); report key shift_classes in incommuters_report.json (also with zero counts when the sample holds no in-commuter). ASSUMPTION: the region
+  fallbacks, the agents without a prior or a place and the donors not representable warn above
+  braunschweig.incommuters.shift_class_fallback_warn_share (a parameter set by ADR-0219, not measured; default in configs/base_bs.yml;
+  rates under shift_classes.fallback_rates); every agent without a prior or a place stops the stage.'
 lineage:
   type: braunschweig_new
   upstream: null
@@ -41,6 +51,7 @@ code:
 - braunschweig/data/cordon/donor_draw.py
 - braunschweig/data/cordon/network_times.py
 - braunschweig/data/cordon/gate_facility_links.py
+- braunschweig/synthesis/shift_days/incommuter_classes.py
 pipelines:
   popsim_mid: active
   popsim_open: active
@@ -55,6 +66,7 @@ features:
 - einpendler_injection
 - incommuter_donor_demographics
 - incommuter_time_chronology
+- shift_days
 decisions:
 - ADR-0028
 - ADR-0029
@@ -68,3 +80,4 @@ decisions:
 - ADR-0185
 - ADR-0196
 - ADR-0217
+- ADR-0219

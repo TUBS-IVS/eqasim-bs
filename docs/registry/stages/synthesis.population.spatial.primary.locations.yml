@@ -3,7 +3,11 @@ title: Primary location assignment
 layer: education
 description: 'Primary (work/education) location assignment: with education gravity ON it resolves
   to braunschweig.locations.synthesis.replacement_education_gravity (gravity schools/Kita/uni),
-  else to the upstream replacement sampler.'
+  else to the upstream replacement sampler. In production it resolves to
+  braunschweig.synthesis.shift_days.workplace_exchange_stage (#709, ADR-0219 decision 10), which
+  requests that stage under its own name and swaps the workplaces of pairs inside origin zone, commute-distance band
+  of the commute-day state and side of the far-class bound, towards the shift places of
+  braunschweig.synthesis.shift_days.workplace_places_stage.'
 lineage:
   type: overridden
   upstream: synthesis.population.spatial.primary.locations
@@ -11,6 +15,8 @@ lineage:
     per workflow (see resolves_to).
 code:
 - synthesis/population/spatial/primary/locations.py
+- braunschweig/synthesis/shift_days/workplace_exchange_stage.py
+- braunschweig/synthesis/shift_days/exchange.py
 - braunschweig/locations/synthesis/replacement_education_gravity.py
 - eqasim_common/locations/synthesis/replacement.py
 pipelines:
@@ -18,17 +24,32 @@ pipelines:
   popsim_open: active
   simple_ipf_open: active
 production: true
+inputs:
+- shift_place_weights
 resolves_to:
-  popsim_mid: braunschweig.locations.synthesis.replacement_education_gravity
+  popsim_mid: braunschweig.synthesis.shift_days.workplace_exchange_stage
   popsim_open: braunschweig.locations.synthesis.replacement_education_gravity
   simple_ipf_open: eqasim_common.locations.synthesis.replacement
 features:
 - education_gravity
 - primary_location_far_class_rank
+- shift_days
 decisions:
 - ADR-0164
+- ADR-0219
 notes: >-
   Work locations (and education on the base path) are handed to the persons of an origin zone in two classes since
   ADR-0164 (#465): the locations beyond primary_location_far_class_min_distance_m (30 km from the zone mean home) by
   rank to the longest donor commuters, the rest by the upstream greedy; primary_location_far_class_rank false is the
-  upstream greedy. The stage logs the assignment quality per purpose under [primary locations].
+  upstream greedy. The stage logs the assignment quality per purpose under [primary locations]. The workplace
+  exchange (braunschweig.synthesis.shift_days.exchange holds the rules) changes no flow between origin and destination
+  zone, no load of a work facility, no row outside a pair and nobody's band or far side (runtime guards); it reads
+  the committed place-weights table (data record shift_place_weights) only when release.json and the text sha256
+  of building_changes.csv beside building_potentials_path name the release the weights were fitted on and the
+  GeoPackage is the one that release.json lists (ADR-0219 decision 9; checked in validate whenever the building file
+  exists, a missing release file named, again in execute). A worker without a stay at the own workplace in the trip table counts
+  as class other; above braunschweig.shift_days.exchange_max_unclassified_share of the workers with a place (an
+  ASSUMPTION set by ADR-0219, not a measured share; default in configs/base_bs.yml) the stage stops, so a broken join of the trip table cannot
+  pass as a population of other days. Config keys braunschweig.shift_days.* in configs/base_bs.yml; report
+  workplace_exchange_stage_report.json with exchange_diagnostics.csv, exchange_by_site.csv and
+  exchange_sensitivity.csv.

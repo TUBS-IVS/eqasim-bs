@@ -321,7 +321,7 @@ def test_accepted_deviations_reports_the_three_closed_plan_consequences():
         "delta_pp": [2.24, 2.19, -0.58],
         "n_srv": [18223] * 3,
     })
-    deviations = P.accepted_deviations(comparison, open_ends_kept=False)
+    deviations = P.accepted_deviations(comparison, open_ends_kept=False, night_shift_open_ends=False)
 
     assert list(deviations.columns) == P.ACCEPTED_DEVIATION_COLUMNS
     assert set(deviations["deviation"]) == {"open_end_days", "open_start_days",
@@ -333,15 +333,73 @@ def test_accepted_deviations_reports_the_three_closed_plan_consequences():
 
 
 @pytest.mark.parametrize("open_ends_kept", [False, True])
-def test_accepted_deviation_note_names_the_issue_not_an_adr_id_and_follows_the_open_ends(open_ends_kept):
+@pytest.mark.parametrize("night_shift_open_ends", [False, True])
+def test_accepted_deviation_note_names_the_issue_not_an_adr_id_and_follows_the_open_ends(open_ends_kept,
+                                                                                         night_shift_open_ends):
     """The ADR id lives ONLY in the stage record's ``decisions:`` list (one fact, one file); an
     inlined id (or a placeholder such as "ADR E") would be a second, always-wrong home for it.
-    The note claims open day ends only when the model view has them."""
-    note = P.accepted_deviation_note(open_ends_kept)
+    The note claims each source of open day ends only when the model view has it."""
+    note = P.accepted_deviation_note(open_ends_kept, night_shift_open_ends=night_shift_open_ends)
     assert "ADR E" not in note and "ADR-0" not in note
     assert "issue #367" in note
     assert ("issue #694" in note) is open_ends_kept
     assert ("overnight" in note) is open_ends_kept
+    assert ("issue #709" in note) is night_shift_open_ends
+    assert ("night shift" in note) is night_shift_open_ends
+
+
+def test_closure_metrics_tell_a_moved_night_day_from_a_retained_overnight_diary():
+    """Person 7's day was moved by the real night-return rule (its synthetic return is now the first trip and the
+    day ends at the own workplace); person 8 keeps an overnight diary open (no synthetic leg at all); person 9 is an
+    ordinary closed day. The moved leg keeps the closure flag but closes no day end."""
+    from braunschweig.synthesis.shift_days import night_return
+    assert P.MORNING_RETURN_COLUMN == night_return.MORNING_RETURN_COLUMN
+    night = pd.DataFrame({
+        "person_id": [7] * 4, "trip_index": [0, 1, 2, 3],
+        "departure_time": [36000.0, 39600.0, 76200.0, 81600.0], "arrival_time": [36600.0, 40200.0, 78000.0, 83400.0],
+        "preceding_purpose": ["home", "shop", "home", "work"], "following_purpose": ["shop", "home", "work", "home"],
+        "to_own_workplace": [False, False, True, False], "is_synthetic_closure": [False, False, False, True],
+        "followed_by_dropped_leg": [False] * 4})
+    night["is_first_trip"], night["is_last_trip"] = night.trip_index.eq(0), night.trip_index.eq(3)
+    reference = pd.DataFrame({"bin_start_min": [360, 375], "bin_end_min": [375, 390], "share": [0.5, 0.5]})
+    night, outcomes = night_return.place_closures_in_the_morning(night, pd.Index([7]), reference,
+                                                                 min_home_stay_s=300.0, random_seed=1)
+    assert outcomes.set_index("person_id")["outcome"].to_dict() == {7: "moved"}
+    overnight = pd.DataFrame({
+        "person_id": [8, 8], "trip_index": [0, 1], "departure_time": [8 * 3600.0, 22 * 3600.0],
+        "arrival_time": [9 * 3600.0, 23 * 3600.0], "preceding_purpose": ["home", "work"],
+        "following_purpose": ["work", "other"], "is_synthetic_closure": [False, False], "is_morning_return": [False] * 2})
+    closed = pd.DataFrame({
+        "person_id": [9, 9], "trip_index": [0, 1], "departure_time": [8 * 3600.0, 17 * 3600.0],
+        "arrival_time": [9 * 3600.0, 18 * 3600.0], "preceding_purpose": ["home", "work"],
+        "following_purpose": ["work", "home"], "is_synthetic_closure": [False, True], "is_morning_return": [False] * 2})
+    trips = pd.concat([night, overnight, closed], ignore_index=True)
+
+    metrics = P.closure_metrics(trips)
+    assert (metrics["n_persons"], metrics["n_trips"]) == (3, 8)
+    # Only person 9's closure is an end-of-day closure; person 7's moved leg is counted apart.
+    assert (metrics["n_trips_synthetic_closure"], metrics["n_persons_closed"], metrics["n_home_trips_synthetic"]) \
+        == (1, 1, 1)
+    assert (metrics["n_trips_morning_return"], metrics["n_persons_morning_return"]) == (1, 1)
+    assert metrics["share_trips_morning_return"] == pytest.approx(1.0 / 8.0)
+    # Two open day ends, one from each source.
+    assert metrics["n_persons_open_end"] == 2
+    assert (metrics["n_persons_open_end_night_shift_day"], metrics["n_persons_open_end_overnight_diary"]) == (1, 1)
+    assert metrics["share_persons_open_end_overnight_diary"] == pytest.approx(1.0 / 3.0)
+    # The flags the comparison stage derives the deviation note from.
+    only_night = P.closure_metrics(pd.concat([night, closed], ignore_index=True))
+    assert (only_night["n_persons_open_end_night_shift_day"], only_night["n_persons_open_end_overnight_diary"]) \
+        == (1, 0)
+
+
+def test_closure_metrics_refuse_a_synthetic_leg_without_its_morning_flag():
+    trips = _model_trips()
+    trips["is_morning_return"] = pd.Series([False, None, False, False, False, False], dtype=object)
+    with pytest.raises(ValueError, match="is_morning_return"):
+        P.closure_metrics(trips)
+    # A missing flag on a non-synthetic row is irrelevant (rows a later stage adds without the column).
+    trips["is_morning_return"] = pd.Series([None, False, None, None, None, None], dtype=object)
+    assert P.closure_metrics(trips)["n_trips_synthetic_closure"] == 1
 
 
 # --------------------------------------------------------------------------- stage

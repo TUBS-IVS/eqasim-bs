@@ -278,6 +278,9 @@ config:
   cordon_enabled: true
   cordon_network_source_buffer_m: 30000     # 30 km network ring beyond the ZGB outline
   cordon_network_buffer_fraction: 0.10      # cordon = ZGB + 10% of half-diagonal (~7.6 km)
+  # The early and late days of the in-commuters (issue #709, ADR-0219 decision 14) need the places of the
+  # workplaces, which need the building potentials (switched off above): off here, by name.
+  braunschweig.incommuters.shift_days_enabled: false
 
   # cordon_student_incommuters_enabled: default ON (unset) when education_gravity_enabled is on;
   # set to false to disable, do NOT set true unless education_gravity is on (else RuntimeError).

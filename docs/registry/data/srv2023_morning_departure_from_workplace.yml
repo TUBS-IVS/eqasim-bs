@@ -7,7 +7,8 @@ crs: null
 roles:
 - calibration_target
 - reference_table
-used_by: []
+used_by:
+- braunschweig.synthesis.commute_day.trips_day_stage
 acquisition:
   method: committed
   source: |
@@ -29,9 +30,9 @@ verification:
     synthetic SrV fixture in tests/test_extract_srv_work_time_classes.py; the comment header of the
     table carries its base, exclusions and the censored-stay rate.
 requirements:
-  synthesis: not_needed
+  synthesis: required
   matsim: not_needed
-  production: optional
+  production: required
 licensing:
   license: aggregate values (data-protection reviewed); raw SciUse file restricted
   restricted: false

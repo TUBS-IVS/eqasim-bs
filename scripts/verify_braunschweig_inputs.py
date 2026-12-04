@@ -48,6 +48,9 @@ class Input:
     generated: bool = False
     required_files: List[str] = field(default_factory=list)
     alt_paths: List[str] = field(default_factory=list)
+    #: Files that must lie beside ``rel_path`` for the entry to be usable (a single-file entry only): a present
+    #: file with one of them absent is MISSING, and the detail names the absent one(s).
+    companion_files: List[str] = field(default_factory=list)
 
 
 #: The request route of the three parking files that rest on sources not cleared for redistribution (data records
@@ -265,7 +268,18 @@ INPUTS: List[Input] = [
         source="Delivered by the TUBS-IVS Activities-and-Potentials-Calculation-Pipeline; not distributed in the "
                "repository, available on request (open an issue in TUBS-IVS/eqasim-bs). Copy the file unchanged to "
                "this path and verify it against the SHA-256 in data record building_potentials_redistribution.",
-        notes="Read directly (layer buildings) by braunschweig.data.building_potentials (ADR-0190).",
+        notes="Input of the release script scripts/prepare_workplace_potentials.py (ADR-0216); layer buildings (ADR-0190).",
+    ),
+    Input(
+        name="F5  Building work potentials, release 2025b",
+        restricted=True,
+        generated=True,
+        rel_path="braunschweig/buildings/releases/2025b/workplace_potentials.gpkg",
+        source="Run python scripts/prepare_workplace_potentials.py --release-id 2025b ... (ADR-0216); hashes in the "
+               "release's release.json.",
+        notes="Read by braunschweig.data.building_potentials (config building_potentials_path). The shift-days "
+              "workplace exchange refuses it without its release.json and building_changes.csv beside it.",
+        companion_files=["release.json", "building_changes.csv"],
     ),
 
     # --- D: MATSim-only inputs --------------------------------------------
@@ -571,6 +585,10 @@ def check(inp: Input, data_path: str) -> dict:
     for rp in [inp.rel_path, *inp.alt_paths]:
         p = os.path.join(data_path, rp)
         if os.path.isfile(p):
+            absent = [f for f in inp.companion_files if not os.path.isfile(os.path.join(os.path.dirname(p), f))]
+            if absent:
+                return {"input": inp, "status": "MISSING", "size_mb": 0.0,
+                        "detail": "missing beside the file: " + ", ".join(absent)}
             detail = "" if rp == inp.rel_path else f"(as {os.path.basename(rp)})"
             return {"input": inp, "status": "OK", "size_mb": os.path.getsize(p) / 1e6, "detail": detail}
     return {"input": inp, "status": "MISSING", "size_mb": 0.0, "detail": "file missing"}

@@ -13,12 +13,13 @@ from shapely.geometry import Point
 from braunschweig.data.cordon import plans
 from braunschweig.data.hts import mid_donor
 from braunschweig.synthesis import incommuters, student_incommuters
-from braunschweig.popsim.trips import OWN_WORKPLACE_COLUMN
+from braunschweig.popsim.trips import FOLLOWED_BY_DROPPED_LEG_COLUMN, OWN_WORKPLACE_COLUMN
 from tests.incommuter_donor_fixture import with_donor_household
 from tests.test_mid_donor import _synthetic_mid
 
 # Columns the shift-days plan adds by name; the frozen baseline predates them ("Off means" rule).
-SHIFT_DAYS_PLAN_COLUMNS = ("building_id", OWN_WORKPLACE_COLUMN, "work_location_id", "is_morning_return")
+SHIFT_DAYS_PLAN_COLUMNS = ("building_id", OWN_WORKPLACE_COLUMN, "work_location_id", "is_morning_return",
+                           FOLLOWED_BY_DROPPED_LEG_COLUMN)
 
 
 def raw_mid():
@@ -83,7 +84,7 @@ def test_legacy_off_outputs_match_frozen_pre_fix_baseline():
     frames = mid_donor.build_mid_donor_frames(
         *raw_mid(), rng=rng, preserve_demographics=False)
     # The trip frame must carry the plan-added flag, so the drop below cannot hide a missing column.
-    assert OWN_WORKPLACE_COLUMN in frames[2].columns
+    assert {OWN_WORKPLACE_COLUMN, FOLLOWED_BY_DROPPED_LEG_COLUMN} <= set(frames[2].columns)
     compared = [frame.drop(columns=[c for c in SHIFT_DAYS_PLAN_COLUMNS if c in frame.columns])
                 for frame in frames]
     assert [frame.to_csv(index=False, lineterminator="\n") for frame in compared] == baseline["frames"]
@@ -314,6 +315,9 @@ def test_worker_execute_forwards_time_flag(monkeypatch, tmp_path, enabled):
         incommuters._pt_connections.KEY_ENABLED: False,
         # the network gate time (ADR-0217) needs the pre-cut network; tested in test_incommuters.py
         incommuters.KEY_GATE_TIME_MODEL: incommuters.GATE_TIME_MODEL_STRAIGHT_LINE,
+        # the classes of the commuters from outside (ADR-0219) need the resident shares; tested in
+        # test_shift_incommuter_classes.py
+        incommuters._incommuter_classes.KEY_ENABLED: False,
     })
     ctx.path = lambda *args: str(tmp_path)    # the stage writes incommuters_report.json there
     incommuters.configure(ctx)

@@ -1,7 +1,7 @@
 """synpp data stage: building-level activity potentials.
 
-Reads the ``buildings`` layer of the redistribution GeoPackage
-(``08_redistribution.gpkg``, config ``building_potentials_path``) directly and
+Reads the ``buildings`` layer of the building potentials GeoPackage (the delivered
+``08_redistribution.gpkg`` or a release of it, ADR-0216; config ``building_potentials_path``) directly and
 maps it onto the internal schema the location-choice consumers use. The
 ``pois`` and ``zones`` layers of the file are not used. ``commune_id`` is
 attached by a representative-point spatial join to the VG250 Gemeinde polygons
@@ -224,8 +224,7 @@ def validate(context):
                         context.config("building_potentials_path"))
     if not os.path.exists(path):
         raise RuntimeError(
-            "redistribution GeoPackage missing: %s (config building_potentials_path, "
-            "default braunschweig/buildings/08_redistribution.gpkg)" % path
+            "building potentials GeoPackage missing: %s (config building_potentials_path)" % path
         )
     # The content digest, not the size: two releases that differ in the values of one column have the
     # same size (a GeoPackage is page-aligned), so a size token would keep the cached stage (and every

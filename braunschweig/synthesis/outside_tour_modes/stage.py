@@ -330,9 +330,24 @@ def remode_outside_tours(*, trips: pd.DataFrame, locations, persons: pd.DataFram
         "n_unknown_donor_mode": int(unknown_donor.sum()),
         "unknown_donor_modes": {str(k): int(v) for k, v in donor_modes[unknown_donor].value_counts().items()},
         "cells_used": {str(k): int(v) for k, v in substitutes["cell"].value_counts().items()},
+        # Night shift days (issue #709, ADR-0219): the moved return home is a one-trip tour of its own (work ->
+        # home), the rest of the day a tour that ends at the workplace. No behaviour change; counted.
+        "n_persons_with_morning_return": _morning_return_persons(ordered),
     }
     _log_report(report)
     return out, report
+
+
+#: The flag of a night shift day's morning return (``braunschweig.synthesis.shift_days.night_return.MORNING_RETURN_COLUMN``,
+#: written by the reporting-day stage); named here, not imported, so this stage's token does not cover that module.
+_MORNING_RETURN_COLUMN = "is_morning_return"
+
+
+def _morning_return_persons(trips: pd.DataFrame) -> int:
+    """Persons whose day starts with a morning return; a frame without the column (switched off) has none."""
+    if _MORNING_RETURN_COLUMN not in trips.columns:
+        return 0
+    return int(trips.loc[trips[_MORNING_RETURN_COLUMN].eq(True), "person_id"].nunique())
 
 
 def _log_report(report: dict) -> None:
@@ -343,6 +358,8 @@ def _log_report(report: dict) -> None:
         report["n_outside_tours"], 100.0 * share, 100.0 * report["warn_share"], report["n_tours"],
         report["n_persons"], report["n_legs_remoded"], report["n_legs_swept"], report["substitution_matrix"],
         report["cells_used"])
+    logger.info("%s days that start with a morning return (night shift days, a one-trip tour work -> home "
+                "first): %d persons", _LOG_TAG, report["n_persons_with_morning_return"])
     logger.info("%s outside tours by purpose group %s; portal legs judged in group all/top band %d; draws "
                 "restricted by availability %d (removed by mode %s)", _LOG_TAG, report["n_outside_tours_by_group"],
                 report["n_portal_legs_as_all_group"], report["n_draws_restricted_by_availability"],

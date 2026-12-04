@@ -122,6 +122,8 @@ def _trip(person_id, trip_index, preceding, following, wegkm, departure, arrival
         "mode": "car", "wegkm_imp": wegkm,
         # The trip build's own-workplace marker (issue #709), required on the receiving frame.
         "to_own_workplace": following == "work",
+        # The trip build's dropped-successor marker (issue #709), required on the receiving frame.
+        "followed_by_dropped_leg": False,
     }
 
 
@@ -234,7 +236,7 @@ def _donor_trips():
                 "trip_duration": float(arrival - departure), "activity_duration": 3600.0,
                 "mode": "walk", "euclidean_distance": 1000.0,
                 "trip_key": f"{donor_id}_{trip_index}", "is_synthetic_closure": False,
-                "to_own_workplace": False,
+                "to_own_workplace": False, "followed_by_dropped_leg": False,
             })
     return pd.DataFrame(rows)
 
@@ -423,8 +425,12 @@ def test_configure_declares_the_documented_stages_and_defaults():
     # Ruling A-R13 (issue #123 Task 4): the departure-time model reuses the ALREADY declared
     # synthesis.population.enriched persons -- this stage must NOT gain a
     # synthesis.population.sampled dependency for it, so the stage set stays exactly this one.
+    # The morning return of the night shift day (issue #709, on by default) adds the places and the
+    # assigned workplaces; tests/test_shift_night_return.py covers the switched-off declaration.
     assert set(trips.stages) == {"synthesis.population.trips", STATE_STAGE, DONOR_STAGE,
-                                 TRIPS.ABSENCE_STAGE, "synthesis.population.enriched"}
+                                 TRIPS.ABSENCE_STAGE, "synthesis.population.enriched",
+                                 TRIPS.MORNING_RETURN_PLACES_STAGE,
+                                 TRIPS.MORNING_RETURN_WORKPLACES_STAGE}
     assert trips.config_keys[TRIPS.KEY_ENABLED] is TRIPS.DEFAULT_ENABLED
     assert trips.config_keys[TRIPS.KEY_DAY_ABSENCE_ENABLED] is TRIPS.DEFAULT_DAY_ABSENCE_ENABLED
     from braunschweig.popsim.stage.config_keys import (
@@ -973,6 +979,10 @@ def _trips_day_config(**overrides):
         KEY_DEPARTURE_TIME_MIN_REFERENCE_N: DEFAULT_DEPARTURE_TIME_MIN_REFERENCE_N,
         KEY_DEPARTURE_TIME_MIN_MODEL_N: DEFAULT_DEPARTURE_TIME_MIN_MODEL_N,
         KEY_DEPARTURE_TIME_MAX_MEDIAN_SHIFT_HOURS: DEFAULT_DEPARTURE_TIME_MAX_MEDIAN_SHIFT_HOURS,
+        # The morning return of the night shift day (issue #709) is off here because these fixtures have
+        # no is_synthetic_closure column, which the rule requires; on the commute-day path it is covered by
+        # tests/test_shift_night_return.py::test_the_commute_day_path_applies_the_rule_after_the_chain_check.
+        "braunschweig.shift_days.morning_return_enabled": False,
     }
     config.update(overrides)
     return config

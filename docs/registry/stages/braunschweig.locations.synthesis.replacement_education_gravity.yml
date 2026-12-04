@@ -1,0 +1,31 @@
+stage: braunschweig.locations.synthesis.replacement_education_gravity
+title: Primary work and education assignment (before the workplace exchange)
+layer: education
+description: 'The work and education assignment of the persons: work from synthesis.population.spatial.primary.locations
+  (upstream base step with the far-class rank of ADR-0164), education from the gravity schools, Kita and universities
+  while education_gravity_enabled is on, else from the upstream OSM sampler. Since the workplace exchange of the shift
+  days (#709) the production alias synthesis.population.spatial.primary.locations resolves to
+  braunschweig.synthesis.shift_days.workplace_exchange_stage, which requests this stage under its own name and swaps
+  workplaces of pairs in its output; the fixture configs still alias this stage directly.'
+lineage:
+  type: braunschweig_new
+  upstream: null
+  notes: Wraps the upstream eqasim primary-location step (synthesis/population/spatial/primary/locations.py) and
+    replaces its education half; the alias record synthesis.population.spatial.primary.locations describes the
+    assignment rules.
+code:
+- braunschweig/locations/synthesis/replacement_education_gravity.py
+- synthesis/population/spatial/primary/locations.py
+pipelines:
+  popsim_mid: active
+  popsim_open: not_used
+  simple_ipf_open: not_used
+production: true
+features:
+- education_gravity
+- primary_location_far_class_rank
+decisions:
+- ADR-0164
+notes: In the popsim_open and simple_ipf_open snapshots this code runs under the alias name
+  synthesis.population.spatial.primary.locations (its resolves_to), so the record lists it as not_used there; only
+  the production run requests it under its own name.

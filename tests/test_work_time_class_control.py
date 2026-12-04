@@ -333,7 +333,8 @@ def _receiving_trips():
         "is_first_trip": [True, False], "is_last_trip": [False, True],
         "trip_duration": [900.0, 900.0], "activity_duration": [np.nan, np.nan], "mode": ["car", "car"],
         "euclidean_distance": [5000.0, 5000.0], "trip_key": ["r_0", "r_1"],
-        "is_synthetic_closure": [False, False], "to_own_workplace": [True, False]})
+        "is_synthetic_closure": [False, False], "to_own_workplace": [True, False],
+        "followed_by_dropped_leg": [False, False]})
 
 
 def _splice(donor_trips, receiving_trips=None):
@@ -382,14 +383,155 @@ def test_a_lost_marker_raises(damage):
         _splice(donor_trips, receiving)
 
 
+@pytest.mark.parametrize("values, dtype, expected", [
+    ([True, False], bool, [True, False]),
+    ([True, False], "boolean", [True, False]),
+    ([True, pd.NA], "boolean", "missing"),
+    ([1, 0], object, [True, False]),
+    ([True, np.nan], object, "missing"),
+    ([True, "yes"], object, "non-boolean"),
+])
+def test_the_marker_check_reads_bool_columns_vectorised_and_refuses_missing_or_other_values(
+        values, dtype, expected, monkeypatch):
+    """A bool or nullable boolean marker column takes the vectorised path (a per-row check over the millions of trip
+    rows is the defect); a missing or non-boolean value still raises on every dtype."""
+    from braunschweig.popsim import trips
+    table = pd.DataFrame({trips.OWN_WORKPLACE_COLUMN: pd.Series(values, dtype=dtype)})
+    if dtype != object:  # the vectorised path: no per-row Python call
+        monkeypatch.setattr(pd.Series, "map", lambda *args, **kwargs: pytest.fail("per-row check on a bool column"))
+    if isinstance(expected, str):
+        with pytest.raises(ValueError, match=expected):
+            trips.require_own_workplace_marker(table, where="test")
+        return
+    marker = trips.require_own_workplace_marker(table, where="test")
+    assert marker.dtype == bool and marker.tolist() == expected
+
+
 def test_the_empty_donor_frame_has_the_marker_column():
     from braunschweig.synthesis.commute_day import home_office_donors_stage, plan_replacement
     from braunschweig.synthesis.commute_day.trips_day_stage import _empty_donor_trips
     empty = _empty_donor_trips()
-    assert "to_own_workplace" in empty.columns
+    assert {"to_own_workplace", "followed_by_dropped_leg"} <= set(empty.columns)
     # The cached donor pool and the commute-OFF frame have one schema.
     assert set(empty.columns) == set(home_office_donors_stage.TRIP_COLUMNS)
     states = pd.DataFrame({"person_id": ["r"], "commute_day_state": ["at_workplace"]})
     matches = pd.DataFrame({"person_id": pd.Series(dtype=object), "donor_id": pd.Series(dtype=object)})
     day, _ = plan_replacement.build_day_trips(_receiving_trips(), states, matches, empty, random_seed=1)
     assert day["to_own_workplace"].tolist() == [True, False]
+
+
+# --------------------------------------------------------------------------- dropped successor
+
+_UNTIMED = (701, 701, 701, 701)
+
+
+def _dropped_successor_wege(case):
+    """Donor 1/1's MiD day for ``case`` plus an early donor 5/1 (keeps the seed's shift-class check satisfied).
+
+    ``untimed_rbw_after_evening``: work 20:30-21:00, then an untimed rbW summary leg (W_RBW 1, times 701).
+    ``rbw_between_arrival_and_departure``: work 13:30-14:00, rbW leg 15:00-15:30, home 22:00-22:30.
+    ``genuine_last_arrival``: work 20:30-21:00 and nothing after it.
+    ``rbw_after_the_closing_leg``: work 13:30-14:00, home 22:00-22:30, rbW leg 23:00-23:30.
+    ``closing_leg_with_unreadable_arrival``: work 13:30-14:00, home leaving 22:00 with arrival code 99 (kept leg).
+    ``evening_arrival_with_unreadable_departure``: a last work leg with departure code 99 arriving 21:00.
+    """
+    days = {
+        "untimed_rbw_after_evening": [(1, 0, (20, 30, 21, 0)), (2, 1, _UNTIMED)],
+        "rbw_between_arrival_and_departure": [(1, 0, (13, 30, 14, 0)), (2, 1, (15, 0, 15, 30)),
+                                              (8, 0, (22, 0, 22, 30))],
+        "genuine_last_arrival": [(1, 0, (20, 30, 21, 0))],
+        "rbw_after_the_closing_leg": [(1, 0, (13, 30, 14, 0)), (8, 0, (22, 0, 22, 30)), (2, 1, (23, 0, 23, 30))],
+        "closing_leg_with_unreadable_arrival": [(1, 0, (13, 30, 14, 0)), (8, 0, (22, 0, 99, 99))],
+        "evening_arrival_with_unreadable_departure": [(1, 0, (99, 99, 21, 0))],
+    }
+    legs = [(1, 1, w_id + 1, purpose, rbw, times) for w_id, (purpose, rbw, times) in enumerate(days[case])]
+    legs += [(5, 1, 1, 1, 0, (5, 30, 6, 0)), (5, 1, 2, 8, 0, (14, 0, 14, 30))]
+    return pd.DataFrame({
+        "H_ID": [leg[0] for leg in legs], "P_ID": [leg[1] for leg in legs], "W_ID": [leg[2] for leg in legs],
+        "W_ZWECK": [leg[3] for leg in legs], "W_RBW": [leg[4] for leg in legs], "W_SO1": 1,
+        "W_SZS": [leg[5][0] for leg in legs], "W_SZM": [leg[5][1] for leg in legs],
+        "W_AZS": [leg[5][2] for leg in legs], "W_AZM": [leg[5][3] for leg in legs],
+        "W_FOLGETAG": [701 if leg[4] else 0 for leg in legs], "hvm_imp": 4, "wegkm": 5.0, "wegkm_imp": 5.0})
+
+
+def _reporting_day_class(trips):
+    classes = wtc.classify_persons(wtc.stays_from_trip_table(trips), ["person_id"])
+    return dict(zip(classes["person_id"], classes["work_time_class"]))
+
+
+@pytest.mark.parametrize("case, expected", [
+    # The thread's two reproductions: PopulationSim censors the stay (its closing leg is dropped), so the
+    # reporting day must not read the 21:00 arrival as the end of the day (evening) ...
+    ("untimed_rbw_after_evening", "other"),
+    # ... nor close the 14:00 stay at the next kept leg hours later (late).
+    ("rbw_between_arrival_and_departure", "other"),
+    # Positive controls: a genuine last arrival stays an evening day, and a dropped leg after the immediate
+    # successor censors nothing (the 22:00 leg still closes the stay).
+    ("genuine_last_arrival", "evening"),
+    ("rbw_after_the_closing_leg", "late"),
+    # The boundary of the rule: a KEPT leg with one unreadable clock time (MiD code 99, no imputation). The seed
+    # reads a leg only with both clock times, so the reporting day must not close the 14:00 stay at the readable
+    # 22:00 departure of a leg whose arrival is unreadable (late) ...
+    ("closing_leg_with_unreadable_arrival", "other"),
+    # ... nor open a stay at the readable 21:00 arrival of a work leg whose departure is unreadable (evening).
+    ("evening_arrival_with_unreadable_departure", "other"),
+])
+def test_the_seed_and_the_reporting_day_censor_the_same_stays(case, expected):
+    from braunschweig.popsim.mid.participation import derive_work_time_class_seed
+    from braunschweig.popsim.trips import build_validated_trip_table
+    from braunschweig.synthesis.commute_day import donor_pool, plan_replacement
+    wege = _dropped_successor_wege(case)
+    seed_persons = pd.DataFrame({
+        "H_ID": [1, 5], "P_ID": [1, 1], "HP_ALTER": [40, 45], "employment_status": ["vollzeit", "vollzeit"],
+        "member_imputed": [False, False], "source_H_ID": [1, 5], "source_P_ID": [1, 1]})
+    seed = derive_work_time_class_seed(seed_persons, wege, exclude_rbw_legs=True,
+                                       drop_leading_arrive_home_leg=True, max_unclassified_stay_share=1.0)
+    assert seed.set_index(["H_ID", "P_ID"])["work_time_class"].to_dict() == {(1, 1): expected, (5, 1): "early"}
+
+    # The validated trip build of the same diary: the reporting day of a synthetic person sourcing it.
+    persons = pd.DataFrame({"person_id": ["p", "q"], "H_ID": [1, 5], "P_ID": [1, 1]})
+    table, _report = build_validated_trip_table(persons, wege, exclude_rbw_legs=True,
+                                                drop_leading_arrive_home_leg=True)
+    assert table["followed_by_dropped_leg"].dtype == bool
+    assert _reporting_day_class(table).get("p", "other") == expected
+    assert _reporting_day_class(table)["q"] == "early"
+
+    # The same diary as a donor day spliced into another person's plan (the commute-day replacement).
+    donor_wege = wege[wege["H_ID"] == 1]
+    donor_trips = donor_pool.donor_trips(
+        pd.DataFrame({"HP_ID": ["1_1"], "H_ID": [1], "P_ID": [1]}),
+        pd.DataFrame({"donor_id": ["1_1"], "sex": ["male"], "age": [40], "employed": [True]}), donor_wege,
+        random_seed=0, escort_purpose=False, escort_passive_education=False, explicit_round_trip_purposes=True,
+        exclude_rbw_legs=True, drop_leading_arrive_home_leg=True)
+    day, diagnostics = plan_replacement.build_day_trips(
+        _receiving_trips(), pd.DataFrame({"person_id": ["r"], "commute_day_state": ["home"]}),
+        pd.DataFrame({"person_id": ["r"], "donor_id": ["1_1"]}), donor_trips, random_seed=1)
+    assert diagnostics["n_persons_replaced"] == 1
+    day = day.sort_values("trip_index")
+    assert day["followed_by_dropped_leg"].tolist() == donor_trips.sort_values("trip_index")[
+        "followed_by_dropped_leg"].tolist()
+    assert _reporting_day_class(day).get("r", "other") == expected
+
+
+def test_the_dropped_successor_column_has_one_name():
+    from braunschweig.popsim.trips import FOLLOWED_BY_DROPPED_LEG_COLUMN
+    assert FOLLOWED_BY_DROPPED_LEG_COLUMN == wtc.FOLLOWED_BY_DROPPED_LEG
+
+
+@pytest.mark.parametrize("damage", ["missing_column", "missing_value", "receiving_missing_column"])
+def test_a_lost_dropped_successor_marker_raises(damage):
+    from braunschweig.synthesis.commute_day import donor_pool
+    donors, attributes, wege = _donor_day()
+    donor_trips = donor_pool.donor_trips(
+        donors, attributes, wege, random_seed=0, escort_purpose=False,
+        escort_passive_education=False, explicit_round_trip_purposes=True)
+    receiving = _receiving_trips()
+    if damage == "missing_column":
+        donor_trips = donor_trips.drop(columns=["followed_by_dropped_leg"])
+    elif damage == "missing_value":
+        donor_trips["followed_by_dropped_leg"] = donor_trips["followed_by_dropped_leg"].astype(object)
+        donor_trips.loc[0, "followed_by_dropped_leg"] = np.nan
+    else:
+        receiving = receiving.drop(columns=["followed_by_dropped_leg"])
+    with pytest.raises(ValueError, match="followed_by_dropped_leg"):
+        _splice(donor_trips, receiving)

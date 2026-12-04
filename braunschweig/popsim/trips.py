@@ -266,25 +266,134 @@ def own_workplace_marker(wege: pd.DataFrame, *, zweck_col: str = "W_ZWECK") -> p
     return (codes == OWN_WORKPLACE_W_ZWECK).astype(bool)
 
 
-def require_own_workplace_marker(table: pd.DataFrame, *, where: str) -> pd.Series:
-    """The :data:`OWN_WORKPLACE_COLUMN` of ``table`` as bool; raises ``ValueError`` naming ``where``
-    when the column is absent or holds a missing or non-boolean value (a marker lost on the way)."""
-    if OWN_WORKPLACE_COLUMN not in table.columns:
+def _require_trip_marker(table: pd.DataFrame, column: str, *, where: str) -> pd.Series:
+    """``table[column]`` as bool; raises ``ValueError`` naming ``where`` when the column is absent or
+    holds a missing or non-boolean value (a marker of the trip build lost on the way)."""
+    if column not in table.columns:
         raise ValueError(
-            f"{where}: the trip table has no '{OWN_WORKPLACE_COLUMN}' column; the trip build always "
+            f"{where}: the trip table has no '{column}' column; the trip build always "
             "writes it, so it was lost upstream (issue #709, ADR-0219)")
-    values = table[OWN_WORKPLACE_COLUMN]
+    values = table[column]
     n_missing = int(values.isna().sum())
     if n_missing:
         raise ValueError(
-            f"{where}: {n_missing} trip(s) have a missing '{OWN_WORKPLACE_COLUMN}' value; the marker "
+            f"{where}: {n_missing} trip(s) have a missing '{column}' value; the marker "
             "must be True or False on every trip and is never read as False (issue #709, ADR-0219)")
+    if pd.api.types.is_bool_dtype(values.dtype):
+        # Vectorised path: a numpy bool column cannot hold another value, and a nullable 'boolean' column was
+        # checked for NA above; the per-row check below is for object columns (0/1 ints, mixed values).
+        return values.astype(bool)
     bad = values[~values.map(lambda v: isinstance(v, (bool, np.bool_)) or v in (0, 1))]
     if len(bad):
         raise ValueError(
-            f"{where}: '{OWN_WORKPLACE_COLUMN}' has non-boolean value(s) "
+            f"{where}: '{column}' has non-boolean value(s) "
             f"{bad.astype(str).value_counts().to_dict()}")
     return values.astype(bool)
+
+
+def require_own_workplace_marker(table: pd.DataFrame, *, where: str) -> pd.Series:
+    """The :data:`OWN_WORKPLACE_COLUMN` of ``table`` as bool; raises ``ValueError`` naming ``where``
+    when the column is absent or holds a missing or non-boolean value (a marker lost on the way)."""
+    return _require_trip_marker(table, OWN_WORKPLACE_COLUMN, where=where)
+
+
+#: Bool column of the trip table (issue #709, shift days, ADR-0219 decision 2): True on a trip whose
+#: IMMEDIATE successor in the donor's raw MiD diary (the raw leg with the next greater ``W_ID``) was
+#: dropped by the trip build (:func:`legs_kept_by_the_trip_build`: an rbW summary leg, a leading
+#: arrive-home leg). A stay at the own workplace opened by such a trip has lost its closing leg, so
+#: neither the next KEPT trip (possibly hours later) nor the end of the day may close it: the
+#: work-time classes censor it (``work_time_classes.stays_from_mid_legs`` for the PopulationSim seed,
+#: ``work_time_classes.stays_from_trip_table`` for the reporting day; one rule). The SAME name and
+#: meaning as the column :func:`mark_dropped_followers` writes on the seed's MiD legs. False on a
+#: synthetic return (``plan_validation._append_return_home``). Never missing: a lost marker raises
+#: (:func:`require_followed_by_dropped_leg_marker`) rather than reading as False, which would turn a
+#: censored stay back into an evening or late day.
+FOLLOWED_BY_DROPPED_LEG_COLUMN = "followed_by_dropped_leg"
+
+
+def require_followed_by_dropped_leg_marker(table: pd.DataFrame, *, where: str) -> pd.Series:
+    """The :data:`FOLLOWED_BY_DROPPED_LEG_COLUMN` of ``table`` as bool; raises ``ValueError`` naming
+    ``where`` when the column is absent or holds a missing or non-boolean value."""
+    return _require_trip_marker(table, FOLLOWED_BY_DROPPED_LEG_COLUMN, where=where)
+
+
+def mark_dropped_followers(raw_legs: pd.DataFrame, kept_legs: pd.DataFrame, *,
+                           household_col: str = "H_ID", person_col: str = "P_ID",
+                           trip_col: str = "W_ID") -> pd.DataFrame:
+    """``kept_legs`` plus the bool column :data:`FOLLOWED_BY_DROPPED_LEG_COLUMN`.
+
+    The ONE definition of "the immediate raw successor of this leg was dropped", used by the
+    PopulationSim seed (``mid.participation.derive_work_time_class_seed``) and by the trip build
+    (:func:`build_trip_table`), so the seed and the reporting day censor the same stays.
+
+    True when the IMMEDIATE successor of the leg in the person's raw diary (the raw leg with the
+    next greater ``trip_col``) is not in ``kept_legs``: the trip build dropped it (rbW summary
+    leg, leading arrive-home leg, ...). A stay opened by such a leg has lost its closing leg, so
+    the next KEPT leg (possibly hours later) must not close it (ADR-0219 decision 2). A dropped
+    leg further down the diary does not mark the leg: its immediate successor still closes the
+    stay. A kept leg without any kept successor but with a later dropped leg is always marked,
+    because its immediate successor is then dropped. Must be computed on the RAW legs before the
+    filter result is used, because the filtered frame alone no longer shows what was dropped.
+
+    Parameters
+    ----------
+    raw_legs:
+        The MiD legs before :func:`legs_kept_by_the_trip_build`.
+    kept_legs:
+        The legs that function returned (a subset of ``raw_legs`` by the three key columns); a
+        kept leg that is not among the raw legs raises.
+    """
+    keys = [household_col, person_col, trip_col]
+    person = [household_col, person_col]
+    kept_keys = kept_legs[keys].drop_duplicates()
+    raw_keys = raw_legs[keys].drop_duplicates()
+    marked = raw_keys.merge(kept_keys, on=keys, how="left", indicator=True)
+    marked["_kept"] = marked["_merge"] == "both"
+    dropped = marked[~marked["_kept"]]
+    marked = marked.sort_values(keys, kind="stable").reset_index(drop=True)
+    # The raw successor's kept state; the person's last raw leg has no successor (NaN -> False).
+    next_kept = marked.groupby(person, dropna=False)["_kept"].shift(-1)
+    marked[FOLLOWED_BY_DROPPED_LEG_COLUMN] = next_kept.eq(False)
+    out = kept_legs.copy()
+    joined = out[keys].merge(marked[keys + [FOLLOWED_BY_DROPPED_LEG_COLUMN]], on=keys, how="left")
+    n_unknown = int(joined[FOLLOWED_BY_DROPPED_LEG_COLUMN].isna().sum())
+    if n_unknown:
+        raise ValueError(
+            f"[popsim.trips] mark_dropped_followers: {n_unknown} kept leg(s) are not among the raw "
+            f"legs by {keys}; the kept legs must be a subset of the raw legs")
+    out[FOLLOWED_BY_DROPPED_LEG_COLUMN] = joined[FOLLOWED_BY_DROPPED_LEG_COLUMN].astype(bool).to_numpy()
+    logger.info("[popsim.trips] MiD legs: %d raw, %d kept, %d dropped; %d kept legs are "
+                "followed by a dropped leg", len(raw_keys), len(kept_keys), len(dropped),
+                int(out[FOLLOWED_BY_DROPPED_LEG_COLUMN].sum()))
+    return out
+
+
+def _followed_by_dropped_leg(trips: pd.DataFrame, mid_wege: pd.DataFrame, *, exclude_rbw_legs: bool,
+                             drop_leading_arrive_home_leg: bool, household_col: str, person_col: str,
+                             trip_col: str) -> np.ndarray:
+    """The :data:`FOLLOWED_BY_DROPPED_LEG_COLUMN` values of the joined trip rows of ``trips``.
+
+    Marks the raw ``mid_wege`` with :func:`mark_dropped_followers` against the legs the trip build
+    keeps (:func:`legs_kept_by_the_trip_build` with the same two rules as
+    :func:`expand_persons_to_trips`) and joins the marker on the donor keys
+    ``(household_col, person_col, trip_col)`` the trip rows carry. A trip row without a marker
+    raises: its leg is not a kept leg of the raw diary, so the join and the drop rules disagree.
+    """
+    keys = [household_col, person_col, trip_col]
+    kept = legs_kept_by_the_trip_build(
+        mid_wege, exclude_rbw_legs=exclude_rbw_legs,
+        drop_leading_arrive_home_leg=drop_leading_arrive_home_leg,
+        household_col=household_col, person_col=person_col, trip_col=trip_col)
+    marked = mark_dropped_followers(mid_wege, kept[keys], household_col=household_col,
+                                    person_col=person_col, trip_col=trip_col)
+    joined = trips[keys].merge(marked.drop_duplicates(subset=keys), on=keys, how="left")
+    n_missing = int(joined[FOLLOWED_BY_DROPPED_LEG_COLUMN].isna().sum())
+    if n_missing or len(joined) != len(trips):
+        raise ValueError(
+            f"[popsim.trips] {n_missing} of {len(trips)} trip row(s) found no kept MiD leg by {keys} "
+            f"for '{FOLLOWED_BY_DROPPED_LEG_COLUMN}'; the trip join and the drop rules of "
+            "legs_kept_by_the_trip_build disagree")
+    return joined[FOLLOWED_BY_DROPPED_LEG_COLUMN].astype(bool).to_numpy()
 
 
 #: The model's ONE weekday definition: the SAME day filter the PopulationSim seed applies
@@ -1170,7 +1279,8 @@ def build_trip_table(
         One row per (synthetic person, MiD trip) sorted by ``(person_id, trip_col)``,
         containing the full eqasim trip schema (see ``EQASIM_TRIP_COLUMNS``) plus
         ``trip_key`` (string traceability id), ``trip_index`` (per-person 0-based
-        integer for activities.py), and all original MiD Wege columns (plus
+        integer for activities.py), all original MiD Wege columns, the bool markers
+        :data:`OWN_WORKPLACE_COLUMN` and :data:`FOLLOWED_BY_DROPPED_LEG_COLUMN` (plus
         ``KEEPS_OPEN_END_COLUMN`` when ``open_end_donors`` is given).
     """
     # One trip chain per unique synthetic person; avoids a person x wege cross-join
@@ -1212,6 +1322,13 @@ def build_trip_table(
     # The own-workplace marker (issue #709, ADR-0219), read off the kept legs' W_ZWECK; carried as
     # an extra column through every later step of the trip build.
     df[OWN_WORKPLACE_COLUMN] = own_workplace_marker(df).to_numpy()
+    # The dropped-successor marker (issue #709, ADR-0219 decision 2), read off the RAW diary with the
+    # same two drop rules expand_persons_to_trips applied and joined on the effective donor keys;
+    # carried like the own-workplace marker.
+    df[FOLLOWED_BY_DROPPED_LEG_COLUMN] = _followed_by_dropped_leg(
+        df, mid_wege, exclude_rbw_legs=exclude_rbw_legs,
+        drop_leading_arrive_home_leg=drop_leading_arrive_home_leg,
+        household_col=household_col, person_col=person_col, trip_col=trip_col)
     if open_end_donors is not None:
         # Joined on the same effective donor keys as the Wege above, so the
         # decision always belongs to the donor whose diary built the chain.
@@ -1678,8 +1795,10 @@ def build_validated_trip_table(
     # once more on the final chain order and assert it, as eqasim's hts.check does.
     table = enforce_purpose_chain_consistency(table, log_tag="[popsim.trips]")
 
-    # Every row, synthetic returns and replaced chains included, must still carry the marker.
+    # Every row, synthetic returns and replaced chains included, must still carry both markers.
     table[OWN_WORKPLACE_COLUMN] = require_own_workplace_marker(
+        table, where="[popsim.trips] build_validated_trip_table").to_numpy()
+    table[FOLLOWED_BY_DROPPED_LEG_COLUMN] = require_followed_by_dropped_leg_marker(
         table, where="[popsim.trips] build_validated_trip_table").to_numpy()
 
     report = validator.validate_trips(table)

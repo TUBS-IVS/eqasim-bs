@@ -180,6 +180,17 @@ def test_remode_outside_tours_re_modes_the_frozen_walk_tour_only_and_reports_it(
     assert not [r for r in records if r.levelno >= logging.WARNING]
 
 
+def test_remode_outside_tours_counts_the_days_that_start_with_a_morning_return():
+    """Night shift days (issue #709): counted, never changed; a frame without the flag counts none."""
+    out_plain, report_plain = stage.remode_outside_tours(**_fixture())
+    assert report_plain["n_persons_with_morning_return"] == 0
+    fixture = _fixture()
+    fixture["trips"]["is_morning_return"] = [False, False, True, False, False, False]
+    out, report = stage.remode_outside_tours(**fixture)
+    assert report["n_persons_with_morning_return"] == 1
+    assert out.drop(columns="is_morning_return").equals(out_plain)
+
+
 def test_remode_outside_tours_warns_above_the_warn_share(caplog):
     fixture = _fixture()
     fixture["warn_share"] = 0.4

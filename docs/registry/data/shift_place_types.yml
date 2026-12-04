@@ -6,7 +6,8 @@ geography: use classes (bosserhof_class, cleaned) of the building file of the wo
 crs: null
 roles:
 - reference_table
-used_by: []
+used_by:
+- braunschweig.synthesis.shift_days.workplace_places_stage
 acquisition:
   method: committed
   source: |
@@ -27,9 +28,9 @@ verification:
     care use classes are shift places and that the retail and hospitality classes are ordinary places, as the
     owner decided.
 requirements:
-  synthesis: not_needed
+  synthesis: required
   matsim: not_needed
-  production: not_needed
+  production: required
 licensing:
   license: in-repo table, no third-party data; sources are cited, not copied
   restricted: false
@@ -59,5 +60,5 @@ limitations: |
   diaries and the ordinary assignment by work weight; the feature has to get the large shift establishments
   right, whose shift changes are the visible traffic effect.
 notes: |
-  Part of the shift-days feature (issue #709, part 1, task 3b). The weights per class that go with these types
+  Part of the shift-days feature (issue #709, part 1, the pilot fit of the place weights). The weights per class that go with these types
   are the record shift_place_weights.

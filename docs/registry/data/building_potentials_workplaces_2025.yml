@@ -9,7 +9,8 @@ crs: EPSG:25832
 roles:
 - derived_input
 - spatial_input
-used_by: []
+used_by:
+- braunschweig.data.building_potentials
 acquisition:
   method: derived
   source: |
@@ -20,8 +21,8 @@ acquisition:
     germany.population_source, layer vg250_gem, ags = ARS[:5] + ARS[9:]), the pinned sites (record
     workplace_pinned_sites) and the district totals (record etr2025_employed_by_kreis). Only assigned_Workers differs
     from the delivered layer. The stage reads the release through the existing config key building_potentials_path;
-    no config points at a release yet, so used_by stays empty: braunschweig.data.building_potentials reads a
-    release only once building_potentials_path points to it.
+    production reads release 2025b since the pull request of part 4 of issue #709 (shift places; owner
+    decision 3 December 2026).
   script: scripts/prepare_workplace_potentials.py
   notes: |
     Every release directory holds workplace_potentials.gpkg (layer buildings only), building_changes.csv,
@@ -45,15 +46,18 @@ storage:
     release.json (the hash of the pinned-sites input, which gained a column, and the script commit, besides the
     added entries). The earlier files are kept outside the repository as a local backup.
 verification:
-  verifier_entry: null
+  verifier_entry: F5
   notes: |
+    Entry F5 reports the release MISSING when release.json or building_changes.csv is absent beside
+    workplace_potentials.gpkg, also with the shift-days workplace exchange switched off (the input check reads no
+    config).
     The script re-opens the written file with braunschweig.data.building_potentials.load_potentials, compares every
     column except assigned_Workers with the delivered layer and checks every municipal target within 1e-6 relative
     before the directory appears. Pinned by tests/test_prepare_workplace_potentials.py.
 requirements:
-  synthesis: optional
+  synthesis: required
   matsim: not_needed
-  production: optional
+  production: required
 licensing:
   license: derived from the delivered potentials (dl-de/zero-2-0 ALKIS, LGLN, and ODbL OpenStreetMap)
   restricted: false
@@ -61,8 +65,8 @@ licensing:
   notes: Like the delivered file it is not distributed in the repository; available on request from TUBS-IVS.
 limitations: |
   Modelled weights, not observed headcounts. A release rescales the work weights only; every other potential column of
-  the delivered file is unchanged. The owner decides when the model switches to a release (feature record
-  workplace_weights_2025: not enabled). The delivered zone targets are not changed, so a zone with a delivered target
+  the delivered file is unchanged. Production reads release 2025b since the pull request of part 4 of issue #709 (shift places; owner decision 3 December 2026;
+  feature record workplace_weights_2025); switching back means setting building_potentials_path to the delivered file. The delivered zone targets are not changed, so a zone with a delivered target
   of zero stays small; HANDOVER.md lists them for the pipeline author.
 notes: |
   The release script of umbrella issue #709. The rule and the rejected alternatives are owned by ADR-0216.

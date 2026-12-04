@@ -228,3 +228,166 @@ def test_the_committed_target_is_the_build_of_the_committed_inputs(tmp_path):
     def lines(path):
         return [line for line in path.read_text(encoding="utf-8").splitlines() if not line.startswith("# Built ")]
     assert lines(committed) == lines(rebuilt)
+
+
+# --------------------------------------------------------------------------- the CLI refuses an incomplete table
+
+def _committed_inputs_copy(tmp_path):
+    """A copy of the committed inputs of the builder under ``tmp_path/data`` (the CLI's ``--data``)."""
+    import shutil
+    from pathlib import Path
+    data = Path(B.__file__).resolve().parents[1] / "eqasim-data" / "data" / "braunschweig"
+    copy = tmp_path / "data"
+    for rel in (B.WORK_TARGET, B.BY_HOME, B.WOLFSBURG_INPUTS, B.CENSUS):
+        (copy / rel).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(data / rel, copy / rel)
+    return data, copy
+
+
+def _edit_by_home(copy, edit, rel=None):
+    """Rewrite the SrV table by home district of the copy (or the input ``rel``) through ``edit(frame)``, keeping its
+    comment header."""
+    path = copy / (rel or B.BY_HOME)
+    text = path.read_text(encoding="utf-8")
+    header = "".join(line + "\n" for line in text.splitlines() if line.startswith("#"))
+    frame = edit(pd.read_csv(path, comment="#", dtype={"code": str}))
+    with path.open("w", encoding="utf-8", newline="\n") as handle:
+        handle.write(header)
+        frame.to_csv(handle, index=False, lineterminator="\n")
+
+
+def test_the_cli_rebuilds_the_committed_target_from_a_copy_of_the_inputs(tmp_path):
+    """Positive control of the refusals below: the unchanged copy builds the committed table."""
+    data, copy = _committed_inputs_copy(tmp_path)
+    out = tmp_path / "out"
+    assert B.main(["--data", str(copy), "--out-dir", str(out)]) == 0
+
+    def lines(path):
+        return [line for line in path.read_text(encoding="utf-8").splitlines() if not line.startswith("# Built ")]
+    assert lines(out / B.OUT_NAME) == lines(data / "targets" / B.OUT_NAME)
+
+
+@pytest.mark.parametrize("column", ["share_late", "share_early"])
+def test_the_cli_refuses_a_surveyed_district_with_a_sample_but_a_missing_share(tmp_path, column):
+    _, copy = _committed_inputs_copy(tmp_path)
+    _edit_by_home(copy, lambda frame: frame.assign(**{column: frame[column].where(frame["code"] != "03101")}))
+    out = tmp_path / "out"
+    with pytest.raises(ValueError, match=rf"03101.*{column}|{column}.*03101"):
+        B.main(["--data", str(copy), "--out-dir", str(out)])
+    assert not (out / B.OUT_NAME).exists()  # nothing published
+
+
+def test_the_cli_refuses_a_missing_effective_sample_size(tmp_path):
+    # a missing n would read as "no sample" (n > 0 is False for NaN) and silently give the region share
+    _, copy = _committed_inputs_copy(tmp_path)
+    _edit_by_home(copy, lambda frame: frame.assign(n_effective=frame["n_effective"].where(frame["code"] != "03102")))
+    with pytest.raises(ValueError, match="03102.*n_effective|n_effective.*03102"):
+        B.main(["--data", str(copy), "--out-dir", str(tmp_path / "out")])
+
+
+def test_a_surveyed_district_without_a_sample_takes_the_region_share_through_the_cli(tmp_path):
+    """The explicit zero-sample rule stays: n_effective 0 and no share give the region share."""
+    _, copy = _committed_inputs_copy(tmp_path)
+    _edit_by_home(copy, lambda frame: frame.assign(
+        n_effective=frame["n_effective"].where(frame["code"] != "03158", 0.0),
+        share_early=frame["share_early"].where(frame["code"] != "03158"),
+        share_late=frame["share_late"].where(frame["code"] != "03158")))
+    out = tmp_path / "out"
+    assert B.main(["--data", str(copy), "--out-dir", str(out)]) == 0
+    table = pd.read_csv(out / B.OUT_NAME, comment="#", dtype={"ars5": str}).set_index("ars5")
+    by_home = pd.read_csv(copy / B.BY_HOME, comment="#", dtype={"code": str}).set_index("code")
+    work = pd.read_csv(copy / B.WORK_TARGET, comment="#", dtype={"ars5": str}).set_index("ars5")
+    work_share = work.loc["03158", "employed_work"] + work.loc["03158", "nonemployed_work"]
+    assert table.loc["03158", "late"] == pytest.approx(round(work_share * by_home.loc["03ZGB", "share_late"], 4))
+
+
+@pytest.mark.parametrize("damage, message", [
+    (lambda t: t.assign(late=t["late"].where(t["ars5"] != "03101")), "finite"),
+    (lambda t: t.assign(other=t["other"].where(t["ars5"] != "03101", -0.01)), "negative"),
+    (lambda t: t.assign(other=t["other"].where(t["ars5"] != "03101", 0.5)), "sum"),
+    # the row still sums to one, but more people have a shift day than a work trip at all
+    (lambda t: t.assign(early=t["early"].where(t["ars5"] != "03101", t["early"] + 0.5),
+                        other=t["other"].where(t["ars5"] != "03101", t["other"] - 0.5)), "work share"),
+])
+def test_the_share_check_before_writing_refuses_an_invalid_table(targets, tmp_path, damage, message):
+    table = damage(targets["destination"])
+    with pytest.raises(ValueError, match=message):
+        B.validate_target_shares(table)
+    with pytest.raises(ValueError, match=message):
+        B.write_target(table, tmp_path / B.OUT_NAME, ["header"])
+    assert not (tmp_path / B.OUT_NAME).exists()
+    B.validate_target_shares(targets["destination"])  # the valid table passes
+
+
+# --------------------------------------------------------------------------- the classes are mutually exclusive
+
+def test_the_cli_refuses_shift_shares_that_sum_to_more_than_every_worker(tmp_path):
+    """Each share inside [0, 1], but early + late + evening above one: the classes exclude each other, so such a
+    district (or the region) would publish more shift workers than persons with a work trip."""
+    _, copy = _committed_inputs_copy(tmp_path)
+    _edit_by_home(copy, lambda frame: frame.assign(share_early=0.75, share_late=0.65, share_evening=0.10))
+    out = tmp_path / "out"
+    with pytest.raises(ValueError, match=r"early \+ late \+ evening") as error:
+        B.main(["--data", str(copy), "--out-dir", str(out)])
+    assert "03101" in str(error.value) and B.REGION_ROW in str(error.value)
+    assert not (out / B.OUT_NAME).exists()  # nothing published
+
+
+@pytest.mark.parametrize("column, value", [("share_late", 1.5), ("share_early", -0.1), ("share_late", 0.9)])
+def test_the_cli_refuses_a_wolfsburg_school_stratum_with_an_impossible_share(tmp_path, column, value):
+    """A share of a positive-weight school stratum outside [0, 1], or two shares summing above one (0.9 late
+    beside the committed early share of the stratum), still gave a finite mixture: refused before aggregation."""
+    _, copy = _committed_inputs_copy(tmp_path)
+    _edit_by_home(copy, lambda frame: frame.assign(**{column: frame[column].where(frame["school_class"] != "without",
+                                                                                 value)}), rel=B.WOLFSBURG_INPUTS)
+    out = tmp_path / "out"
+    with pytest.raises(ValueError, match="without"):
+        B.main(["--data", str(copy), "--out-dir", str(out)])
+    assert not (out / B.OUT_NAME).exists()
+
+
+# --------------------------------------------------------------------------- the work share is a population share
+
+def _edit_work(frame, code, **values):
+    """``frame`` (a work target) with ``values`` in the row of ``code``; ``None`` writes a missing value."""
+    frame = frame.copy()
+    for column, value in values.items():
+        frame[column] = frame[column].astype(float)
+        frame.loc[frame["ars5"] == code, column] = np.nan if value is None else value
+    return frame
+
+
+def test_the_cli_refuses_individually_plausible_but_jointly_impossible_work_shares(tmp_path):
+    """0.90 employed with a work trip and 0.40 not employed with one: each inside [0, 1], together 130 % of the
+    residents of 03101 with a work trip. The source row is refused before it multiplies or bounds any share."""
+    _, copy = _committed_inputs_copy(tmp_path)
+    _edit_by_home(copy, lambda frame: _edit_work(frame, "03101", employed_work=0.90, nonemployed_work=0.40),
+                  rel=B.WORK_TARGET)
+    out = tmp_path / "out"
+    with pytest.raises(ValueError, match="03101") as error:
+        B.main(["--data", str(copy), "--out-dir", str(out)])
+    assert "work share" in str(error.value) and "row sum" in str(error.value)
+    assert not (out / B.OUT_NAME).exists()  # nothing published
+
+
+@pytest.mark.parametrize("damage, message", [
+    # the four cells still sum to one, but a category share is negative: the work share is above one
+    ({"employed_work": 0.90, "employed_nowork": -0.25, "nonemployed_work": 0.40, "nonemployed_nowork": -0.05},
+     "negative"),
+    ({"nonemployed_work": None}, "finite"),
+    ({"employed_nowork": 0.2613}, "row sum"),  # 0.1 too much: beyond the rounding of four 4-decimal cells
+])
+def test_a_work_target_row_that_is_no_probability_row_is_refused(damage, message):
+    work = _edit_work(_work_target(), "03101", **damage)
+    with pytest.raises(ValueError, match=message) as error:
+        B._work_share(work)
+    assert "03101" in str(error.value)
+
+
+def test_a_work_target_row_off_by_its_published_rounding_is_accepted():
+    """Positive control: four cells rounded to 4 decimals can leave the row up to 2e-4 off one."""
+    work = _work_target()
+    work.loc[work["ars5"] == "03101", "employed_nowork"] += 1.9e-4
+    share = B._work_share(work)
+    assert share["03101"] == pytest.approx(0.30)
+    assert ((share >= 0) & (share <= 1)).all()

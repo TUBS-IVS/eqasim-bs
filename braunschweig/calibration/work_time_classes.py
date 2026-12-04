@@ -23,7 +23,14 @@ Rules (all bounds inclusive, minutes after midnight)
   an evening day.
 * A stay after which the reported sequence breaks (the next trip is missing or invalid, or does
   not start at the workplace) is CENSORED: it is not returned, it is counted in
-  ``stays.attrs["n_censored"]``, and it makes nobody an evening day.
+  ``stays.attrs["n_censored"]``, and it makes nobody an evening day. So is a stay whose opening
+  MiD leg had its IMMEDIATE raw successor dropped by the trip build (the bool column
+  :data:`FOLLOWED_BY_DROPPED_LEG`, ADR-0219 decision 2).
+* The MiD legs of the seed (:func:`stays_from_mid_legs`) and the model's trip table
+  (:func:`stays_from_trip_table`, which carries the same column from the trip build) decide every
+  stay by ONE function, :func:`stay_outcomes`: a leg counts only with BOTH its clock times (the SrV
+  two-clock rule), so an opening leg without them opens no stay and a closing leg without them
+  censors the stay, in both readers.
 * A person without a stay is absent from :func:`classify_persons`; callers treat absent as
   ``other``.
 
@@ -58,8 +65,9 @@ Assumptions (explicit, not measured here)
   day (a running maximum, never 2880). The next day is never guessed from the clock times.
 * The MiD legs passed to :func:`stays_from_mid_legs` must already be reduced by
   :func:`braunschweig.popsim.trips.legs_kept_by_the_trip_build` and marked by
-  :func:`mark_dropped_followers`; the filtered frame alone no longer shows which later legs the
-  trip build dropped.
+  :func:`braunschweig.popsim.trips.mark_dropped_followers` (the one definition of the marker,
+  which the trip build also writes onto the trip table); the filtered frame alone no longer shows
+  which later legs the trip build dropped.
 
 Fallback transparency: censored stays, invalid trips and times are counted in the returned
 frame's ``.attrs`` together with the denominator (stays or trips considered) and logged as rates
@@ -98,6 +106,12 @@ MID_WORK_CODE = 1
 #: ``W_FOLGETAG`` codes: 1 = arrival on the following day; 0 no and 701 (rbW, not collected) are not.
 MID_NEXT_DAY_CODE = 1
 MID_NEXT_DAY_KNOWN_CODES = (0, 1, 701)
+
+#: Bool column of MiD legs and of the trip table: the IMMEDIATE raw successor of the leg was dropped by the
+#: trip build, so a stay it opens is censored. Written by ``braunschweig.popsim.trips.mark_dropped_followers``
+#: (the same name as ``trips.FOLLOWED_BY_DROPPED_LEG_COLUMN``; not imported, so the trip build stays out of
+#: this module's import closure; tests/test_work_time_class_control.py ties the two).
+FOLLOWED_BY_DROPPED_LEG = "followed_by_dropped_leg"
 
 _MINUTES_PER_DAY = 1440
 _STAY_COLUMNS = ("arrival_min", "departure_min", "terminal")
@@ -337,47 +351,6 @@ def stays_from_srv(trips: pd.DataFrame) -> pd.DataFrame:
     return out
 
 
-def mark_dropped_followers(raw_legs: pd.DataFrame, kept_legs: pd.DataFrame, *,
-                           household_col: str = "H_ID", person_col: str = "P_ID",
-                           trip_col: str = "W_ID") -> pd.DataFrame:
-    """``kept_legs`` plus the bool column ``followed_by_dropped_leg``.
-
-    True when the IMMEDIATE successor of the leg in the person's raw diary (the raw leg with the
-    next greater ``trip_col``) is not in ``kept_legs``: the trip build dropped it (rbW summary
-    leg, leading arrive-home leg, ...). A stay opened by such a leg has lost its closing leg, so
-    the next KEPT leg (possibly hours later) must not close it (ADR-0219 decision 2). A dropped
-    leg further down the diary does not mark the leg: its immediate successor still closes the
-    stay. A kept leg without any kept successor but with a later dropped leg is always marked,
-    because its immediate successor is then dropped. Must be computed on the RAW legs before the
-    filter result is used, because the filtered frame alone no longer shows what was dropped.
-
-    Parameters
-    ----------
-    raw_legs:
-        The MiD legs before :func:`braunschweig.popsim.trips.legs_kept_by_the_trip_build`.
-    kept_legs:
-        The legs that function returned (a subset of ``raw_legs`` by the three key columns).
-    """
-    keys = [household_col, person_col, trip_col]
-    person = [household_col, person_col]
-    kept_keys = kept_legs[keys].drop_duplicates()
-    raw_keys = raw_legs[keys].drop_duplicates()
-    marked = raw_keys.merge(kept_keys, on=keys, how="left", indicator=True)
-    marked["_kept"] = marked["_merge"] == "both"
-    dropped = marked[~marked["_kept"]]
-    marked = marked.sort_values(keys, kind="stable").reset_index(drop=True)
-    # The raw successor's kept state; the person's last raw leg has no successor (NaN -> False).
-    next_kept = marked.groupby(person, dropna=False)["_kept"].shift(-1)
-    marked["followed_by_dropped_leg"] = next_kept.eq(False)
-    out = kept_legs.copy()
-    joined = out[keys].merge(marked[keys + ["followed_by_dropped_leg"]], on=keys, how="left")
-    out["followed_by_dropped_leg"] = joined["followed_by_dropped_leg"].fillna(False).astype(bool).to_numpy()
-    logger.info("[work_time_classes] MiD legs: %d raw, %d kept, %d dropped; %d kept legs are "
-                "followed by a dropped leg", len(raw_keys), len(kept_keys), len(dropped),
-                int(out["followed_by_dropped_leg"].sum()))
-    return out
-
-
 def _mid_clock_minutes(hours: pd.Series, minutes: pd.Series) -> pd.Series:
     """Minutes after midnight from MiD hour and minute; codes outside the clock range are NaN."""
     hours = pd.to_numeric(hours, errors="coerce").astype(float)
@@ -386,12 +359,47 @@ def _mid_clock_minutes(hours: pd.Series, minutes: pd.Series) -> pd.Series:
     return (hours * 60.0 + minutes).where(valid)
 
 
+#: Outcomes of :func:`stay_outcomes`.
+STAY_INVALID_TIME = "invalid_time"
+STAY_CENSORED = "censored"
+STAY_CLOSED = "closed"
+STAY_OPEN = "open"
+
+
+def stay_outcomes(opener_readable, followed_by_dropped_leg, has_closer, closer_readable) -> np.ndarray:
+    """What becomes of the stay each leg to the own workplace opens: the ONE rule of both stay readers.
+
+    :func:`stays_from_mid_legs` (the seed) and :func:`stays_from_trip_table` (the reporting day) call this
+    with their own columns, so one diary gets one answer in both (ADR-0219 decision 2). A leg is READABLE
+    only with both its clock times (departure and arrival; the SrV two-clock rule,
+    :func:`srv_trip_times_valid`). Checked in this order, per opening leg:
+
+    1. the opening leg is not readable: :data:`STAY_INVALID_TIME` (no stay);
+    2. its immediate raw successor was dropped by the trip build (:data:`FOLLOWED_BY_DROPPED_LEG`):
+       :data:`STAY_CENSORED`;
+    3. no closing leg (the opening leg is the person's last kept leg, or only a synthetic return follows
+       it in the trip table): :data:`STAY_OPEN` (the stay is ``terminal``);
+    4. the closing leg is readable: :data:`STAY_CLOSED` at its departure; else :data:`STAY_CENSORED` (a
+       readable departure of a leg without a readable arrival is no observed end of the stay).
+
+    Parameters are bool arrays of one length (one entry per opening leg); ``closer_readable`` is ignored
+    where ``has_closer`` is False. Returns an object array of the four outcome constants.
+    """
+    opener_readable = np.asarray(opener_readable, dtype=bool)
+    followed = np.asarray(followed_by_dropped_leg, dtype=bool)
+    has_closer = np.asarray(has_closer, dtype=bool)
+    closer_readable = np.asarray(closer_readable, dtype=bool)
+    return np.select([~opener_readable, followed, ~has_closer, closer_readable],
+                     [STAY_INVALID_TIME, STAY_CENSORED, STAY_OPEN, STAY_CLOSED],
+                     default=STAY_CENSORED).astype(object)
+
+
 def stays_from_mid_legs(legs: pd.DataFrame, *, household_col: str = "H_ID",
                         person_col: str = "P_ID") -> pd.DataFrame:
     """Stays at the own workplace from MiD legs (see the module docstring for the contract).
 
     ``legs`` carries ``W_ID, W_ZWECK, W_SZS, W_SZM, W_AZS, W_AZM, W_FOLGETAG`` and the bool
-    column ``followed_by_dropped_leg`` of :func:`mark_dropped_followers`. A leg with
+    column :data:`FOLLOWED_BY_DROPPED_LEG` of ``braunschweig.popsim.trips.mark_dropped_followers``. A leg with
     ``W_ZWECK == 1`` opens a stay at its arrival (plus 1440 once the person's legs up to and
     including it have arrived on the following day; never 2880); the person's next kept leg closes it at its
     departure; with no next leg the stay is open and ``terminal``. A stay whose opening leg is
@@ -415,15 +423,14 @@ def stays_from_mid_legs(legs: pd.DataFrame, *, household_col: str = "H_ID",
     """
     keys = [household_col, person_col]
     required = keys + ["W_ID", "W_ZWECK", "W_SZS", "W_SZM", "W_AZS", "W_AZM", "W_FOLGETAG",
-                       "followed_by_dropped_leg"]
+                       FOLLOWED_BY_DROPPED_LEG]
     missing = [c for c in required if c not in legs.columns]
     if missing:
         raise KeyError(f"stays_from_mid_legs: legs lack the column(s) {missing}; W_FOLGETAG is "
                        "never guessed from clock times and followed_by_dropped_leg comes from "
-                       "mark_dropped_followers")
+                       "braunschweig.popsim.trips.mark_dropped_followers")
     t = legs.sort_values(keys + ["W_ID"], kind="stable").reset_index(drop=True)
-    t["followed_by_dropped_leg"] = _require_complete_bool(
-        t, "followed_by_dropped_leg", caller="stays_from_mid_legs")
+    t["followed_by_dropped_leg"] = _dropped_successor_flags(t, caller="stays_from_mid_legs")
     folgetag = pd.to_numeric(t["W_FOLGETAG"], errors="coerce")
     unknown = t["W_FOLGETAG"][~folgetag.isin(MID_NEXT_DAY_KNOWN_CODES)]
     if len(unknown):
@@ -446,29 +453,20 @@ def stays_from_mid_legs(legs: pd.DataFrame, *, household_col: str = "H_ID",
     t["next_readable"] = group["leg_readable"].shift(-1)
     t["has_next"] = group["W_ID"].shift(-1).notna()
 
-    n_invalid = 0
-    n_censored = 0
     rows = []
     to_work = pd.to_numeric(t["W_ZWECK"], errors="coerce") == MID_WORK_CODE
     n_considered = int(to_work.sum())
-    for r in t[to_work].itertuples(index=False):
-        if not r.leg_readable:
-            n_invalid += 1
-            continue
-        if bool(r.followed_by_dropped_leg):
-            # The stay's closing leg was dropped by the trip build: the next kept leg is not its
-            # end, and a synthetic return is not an observation (ADR-0219 decision 2).
-            n_censored += 1
-            continue
-        if r.has_next:
-            if not r.next_readable:
-                n_censored += 1
-                continue
-            departure, terminal = r.next_departure, False
-        else:
-            departure, terminal = np.nan, True
-        rows.append([getattr(r, household_col), getattr(r, person_col), r.arrival, departure,
-                     terminal])
+    openers = t[to_work].copy()
+    # The rule shared with stays_from_trip_table (stay_outcomes).
+    openers["outcome"] = stay_outcomes(
+        openers["leg_readable"], openers["followed_by_dropped_leg"], openers["has_next"],
+        openers["next_readable"].fillna(False).astype(bool))
+    n_invalid = int((openers["outcome"] == STAY_INVALID_TIME).sum())
+    n_censored = int((openers["outcome"] == STAY_CENSORED).sum())
+    for r in openers[openers["outcome"].isin([STAY_CLOSED, STAY_OPEN])].itertuples(index=False):
+        closed = r.outcome == STAY_CLOSED
+        rows.append([getattr(r, household_col), getattr(r, person_col), r.arrival,
+                     r.next_departure if closed else np.nan, not closed])
     out = _stays_frame(rows, keys)
     out["terminal"] = out["terminal"].astype(bool)
     out.attrs["n_censored"] = n_censored
@@ -506,60 +504,149 @@ def _require_complete_bool(trips: pd.DataFrame, column: str,
     return values.astype(bool)
 
 
-def stays_from_trip_table(trips: pd.DataFrame) -> pd.DataFrame:
-    """Stays at the own workplace from the ``synthesis.population.trips`` contract.
+def _dropped_successor_flags(frame: pd.DataFrame, *, caller: str) -> pd.Series:
+    """The :data:`FOLLOWED_BY_DROPPED_LEG` column of MiD legs or trips as complete bool (else raise).
 
-    Needs ``person_id, trip_index, departure_time, arrival_time`` (seconds) and the bool columns
-    ``to_own_workplace`` and ``is_synthetic_closure``; ``is_morning_return`` is optional (a table
-    without the column has none). A trip with ``to_own_workplace`` opens a stay; the person's next
-    trip closes it unless that trip is a synthetic closure, which leaves it open (and
-    ``terminal``). A missing value in a flag column raises. A person's first trip that is a
-    morning return gives a stay without arrival ending at the trip's departure.
+    Step 2 of :func:`stay_outcomes`, the rule both stay builders apply: a stay opened by a leg or trip
+    with the flag has lost its closing leg to the trip build, so the next kept leg is not its end and
+    the end of the day (or a synthetic return) is not an observation (ADR-0219 decision 2). It is censored.
+    """
+    return _require_complete_bool(frame, FOLLOWED_BY_DROPPED_LEG, caller=caller)
+
+
+#: Causes of :func:`unclassified_stay_causes`.
+CAUSE_CENSORED_STAY = "censored_stay"
+CAUSE_UNREADABLE_TIME = "unreadable_time"
+
+
+def unclassified_stay_causes(trips: pd.DataFrame, classes: pd.DataFrame, *, prepared: tuple | None = None) -> pd.Series:
+    """Why a person with a trip to the own workplace has no class: one entry per such person absent from ``classes``.
+
+    :func:`stays_from_trip_table` returns a stay for every trip to the own workplace that has readable times and is
+    not censored, so every such trip of an unclassified person was censored or had an unreadable time. Each trip
+    takes the outcome the builder gave it (:func:`stay_outcomes`, read from the same prepared table): an
+    unreadable opening trip is an unreadable time, even with the flag; :data:`FOLLOWED_BY_DROPPED_LEG` or an
+    unreadable closing trip is a censored stay. So a trip lands in the same bucket as in ``n_invalid_times`` /
+    ``n_censored`` of :func:`stays_from_trip_table`. :data:`CAUSE_CENSORED_STAY` when at least one trip of the person
+    is censored, else :data:`CAUSE_UNREADABLE_TIME`. Callers count the two causes apart (fallback
+    transparency).
+
+    Parameters
+    ----------
+    trips:
+        The trip table :func:`stays_from_trip_table` read (the same required columns).
+    classes:
+        :func:`classify_persons` on those stays (``person_id``).
+    prepared:
+        :func:`prepare_trip_table` of ``trips``, when the caller already has it (the one it passed to
+        :func:`stays_from_trip_table`): the table is then copied and sorted once for both.
 
     Returns
     -------
-    pd.DataFrame
-        ``person_id, arrival_min, departure_min, terminal``; ``attrs`` carry ``n_censored`` (always
-        0: a trip table has no broken sequences), ``n_invalid_times``, ``n_stays_considered``
-        (trips to the own workplace plus morning-return first trips) and
-        ``n_morning_returns_not_first`` (``is_morning_return`` on a non-first trip: not a stay,
-        counted).
+    pd.Series
+        Cause per person, index ``person_id``, sorted.
+    """
+    openers = _prepared_trip_table(trips, prepared, caller="unclassified_stay_causes")[1]
+    frame = pd.DataFrame({"person_id": openers["person_id"].to_numpy(),
+                          "censored": (openers["outcome"] == STAY_CENSORED).to_numpy()})
+    per_person = frame.groupby("person_id", sort=True)["censored"].any()
+    per_person = per_person[~per_person.index.isin(set(classes["person_id"]))]
+    return pd.Series(np.where(per_person.to_numpy(dtype=bool), CAUSE_CENSORED_STAY, CAUSE_UNREADABLE_TIME),
+                     index=per_person.index, name="cause", dtype=object)
+
+
+def prepare_trip_table(trips: pd.DataFrame, *, caller: str = "prepare_trip_table") -> tuple:
+    """``(table, openers)`` of a trip table: the sorted table with the readers' ``tt_*`` columns, and its trips
+    to the own workplace with their ``outcome`` (:func:`stay_outcomes`).
+
+    The one preparation behind :func:`stays_from_trip_table` and :func:`unclassified_stay_causes`, so the
+    cause of an unclassified person is read from the outcome the builder itself used. A trip is readable
+    with both ``departure_time`` and ``arrival_time``; the closing trip of a stay is the person's next
+    trip unless that is a synthetic closure (a synthetic return is not an observation).
+
+    A caller that needs both the stays and the causes prepares once and passes the result to both as
+    ``prepared`` (one copy and one sort of the trip table instead of two); each function prepares for
+    itself without it. ``caller`` names the function in the error messages.
     """
     key = "person_id"
     required = [key, "trip_index", "departure_time", "arrival_time"]
     missing = [c for c in required if c not in trips.columns]
     if missing:
-        raise KeyError(f"stays_from_trip_table: trips lack the column(s) {missing}")
+        raise KeyError(f"{caller}: trips lack the column(s) {missing}")
     t = trips.copy()
-    t["tt_own"] = _require_complete_bool(t, "to_own_workplace")
-    t["tt_closure"] = _require_complete_bool(t, "is_synthetic_closure")
-    t["tt_morning"] = (_require_complete_bool(t, "is_morning_return")
+    t["tt_own"] = _require_complete_bool(t, "to_own_workplace", caller=caller)
+    t["tt_closure"] = _require_complete_bool(t, "is_synthetic_closure", caller=caller)
+    t["tt_dropped_next"] = _dropped_successor_flags(t, caller=caller)
+    t["tt_morning"] = (_require_complete_bool(t, "is_morning_return", caller=caller)
                      if "is_morning_return" in t.columns else False)
     t = t.sort_values([key, "trip_index"], kind="stable").reset_index(drop=True)
     t["tt_arr"] = pd.to_numeric(t["arrival_time"], errors="coerce") / 60.0
     t["tt_dep"] = pd.to_numeric(t["departure_time"], errors="coerce") / 60.0
+    t["tt_readable"] = t["tt_arr"].notna() & t["tt_dep"].notna()
     group = t.groupby(key, dropna=False)
     t["tt_has_next"] = group[key].shift(-1).notna()
     t["tt_next_dep"] = group["tt_dep"].shift(-1)
+    t["tt_next_readable"] = group["tt_readable"].shift(-1).fillna(False).astype(bool)
     t["tt_next_closure"] = group["tt_closure"].shift(-1).fillna(False).astype(bool)
     t["tt_first"] = ~t.duplicated(subset=[key], keep="first")
+    openers = t[t["tt_own"]].copy()
+    openers["outcome"] = stay_outcomes(
+        openers["tt_readable"], openers["tt_dropped_next"], openers["tt_has_next"] & ~openers["tt_next_closure"],
+        openers["tt_next_readable"])
+    return t, openers
 
-    n_invalid = 0
+
+def _prepared_trip_table(trips: pd.DataFrame, prepared: tuple | None, *, caller: str) -> tuple:
+    """``prepared`` when given (checked to have the rows of ``trips``), else :func:`prepare_trip_table` of ``trips``."""
+    if prepared is None:
+        return prepare_trip_table(trips, caller=caller)
+    table, openers = prepared
+    if len(table) != len(trips):
+        raise ValueError(f"{caller}: the prepared table has {len(table)} rows but the trip table {len(trips)}; it "
+                         "was prepared from another trip table")
+    return table, openers
+
+
+def stays_from_trip_table(trips: pd.DataFrame, *, prepared: tuple | None = None) -> pd.DataFrame:
+    """Stays at the own workplace from the ``synthesis.population.trips`` contract.
+
+    Needs ``person_id, trip_index, departure_time, arrival_time`` (seconds) and the bool columns
+    ``to_own_workplace``, ``is_synthetic_closure`` and :data:`FOLLOWED_BY_DROPPED_LEG` (all
+    written by the trip build); ``is_morning_return`` is optional (a table without the column has
+    none). A trip with ``to_own_workplace`` opens a stay, decided by :func:`stay_outcomes`, the rule
+    of :func:`stays_from_mid_legs`: a trip without both times opens none; a trip with
+    :data:`FOLLOWED_BY_DROPPED_LEG` censors it; otherwise the person's next trip closes it at its
+    departure when it has both times and censors it when it does not, unless that trip is a
+    synthetic closure, which leaves the stay open (and ``terminal``). A missing value in a flag
+    column raises. A person's first trip that is a morning return gives a stay without arrival
+    ending at the trip's departure.
+
+    A time the trip build imputed is a finite time here: the table does not say which times were
+    observed (the known limit of ADR-0219 decision 2).
+
+    ``prepared``: :func:`prepare_trip_table` of ``trips``, when the caller shares it with
+    :func:`unclassified_stay_causes`; the result is the same with and without it.
+
+    Returns
+    -------
+    pd.DataFrame
+        ``person_id, arrival_min, departure_min, terminal``; ``attrs`` carry ``n_censored`` (stays
+        whose opening trip is :data:`FOLLOWED_BY_DROPPED_LEG` or whose closing trip lacks a time),
+        ``n_invalid_times`` (opening trips and morning returns without their times),
+        ``n_stays_considered`` (trips to the own workplace plus morning-return first trips) and
+        ``n_morning_returns_not_first`` (``is_morning_return`` on a non-first trip: not a stay,
+        counted).
+    """
+    key = "person_id"
+    t, openers = _prepared_trip_table(trips, prepared, caller="stays_from_trip_table")
+    n_invalid = int((openers["outcome"] == STAY_INVALID_TIME).sum())
+    n_censored = int((openers["outcome"] == STAY_CENSORED).sum())
     n_not_first = int((t["tt_morning"] & ~t["tt_first"]).sum())
     n_considered = int(t["tt_own"].sum() + (t["tt_morning"] & t["tt_first"]).sum())
     rows = []
-    for r in t[t["tt_own"]].itertuples(index=False):
-        if pd.isna(r.tt_arr):
-            n_invalid += 1
-            continue
-        if r.tt_has_next and not r.tt_next_closure:
-            if pd.isna(r.tt_next_dep):
-                n_invalid += 1
-                continue
-            departure, terminal = r.tt_next_dep, False
-        else:
-            departure, terminal = np.nan, True
-        rows.append([getattr(r, key), r.tt_arr, departure, terminal])
+    for r in openers[openers["outcome"].isin([STAY_CLOSED, STAY_OPEN])].itertuples(index=False):
+        closed = r.outcome == STAY_CLOSED
+        rows.append([getattr(r, key), r.tt_arr, r.tt_next_dep if closed else np.nan, not closed])
     for r in t[t["tt_first"] & t["tt_morning"]].itertuples(index=False):
         if pd.isna(r.tt_dep):
             n_invalid += 1
@@ -567,11 +654,12 @@ def stays_from_trip_table(trips: pd.DataFrame) -> pd.DataFrame:
         rows.append([getattr(r, key), np.nan, r.tt_dep, False])
     out = _stays_frame(rows, [key])
     out["terminal"] = out["terminal"].astype(bool)
-    out.attrs["n_censored"] = 0
+    out.attrs["n_censored"] = n_censored
     out.attrs["n_invalid_times"] = n_invalid
     out.attrs["n_stays_considered"] = n_considered
     out.attrs["n_morning_returns_not_first"] = n_not_first
-    logger.info("[work_time_classes] trip-table stays: %d returned of %d considered; dropped for "
-                "an invalid time %s; is_morning_return on a non-first trip (not a stay) %d",
-                len(out), n_considered, _rate(n_invalid, n_considered), n_not_first)
+    logger.info("[work_time_classes] trip-table stays: %d returned of %d considered; censored (a "
+                "dropped or an unreadable closing leg) %s; dropped for an invalid time %s; "
+                "is_morning_return on a non-first trip (not a stay) %d", len(out), n_considered,
+                _rate(n_censored, n_considered), _rate(n_invalid, n_considered), n_not_first)
     return out

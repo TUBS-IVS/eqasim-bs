@@ -143,3 +143,22 @@ def test_check_url_skips_restricted_and_generated_without_probing():
         assert result["url"] == ""
     # No probing happened at all, so nothing was cached.
     assert empty_cache == {}
+
+
+@pytest.mark.parametrize("missing", [None, "release.json", "building_changes.csv"])
+def test_the_building_release_entry_needs_the_release_files_beside_the_geopackage(tmp_path, missing):
+    """F5 is OK only for a complete release: the exchange stage refuses a GeoPackage without its release.json and
+    building_changes.csv (ADR-0219 decision 9), so a populated but incomplete directory must not pass the preflight,
+    and the message names the missing file."""
+    verify = _load_script()
+    entry = next(inp for inp in verify.INPUTS if inp.name.split()[0] == "F5")
+    release_dir = tmp_path / os.path.dirname(entry.rel_path)
+    release_dir.mkdir(parents=True)
+    for name in (os.path.basename(entry.rel_path), "release.json", "building_changes.csv"):
+        if name != missing:
+            (release_dir / name).write_bytes(b"x")
+    result = verify.check(entry, str(tmp_path))
+    if missing is None:
+        assert result["status"] == "OK"
+    else:
+        assert result["status"] == "MISSING" and result["detail"] == "missing beside the file: " + missing

@@ -5,14 +5,15 @@ description: A standalone script, run by hand before the model, rescales the bui
   municipality carries its 2025 share of the district total and a few evidenced sites carry their reported headcount;
   the result is a release next to the delivered potentials file. The model uses a release only through the existing
   key building_potentials_path. An interim layer until the potentials pipeline delivers the rules itself.
-stages: []
+stages:
+- braunschweig.data.building_potentials
 pipelines:
-  popsim_mid: not_used
+  popsim_mid: active
   popsim_open: not_used
   simple_ipf_open: not_used
 lifecycle: experimental
 production:
-  enabled: false
+  enabled: true
 introduced:
   issue: '#709'
   pr: null
@@ -27,8 +28,9 @@ evidence:
   off_path_byte_identical:
     claimed: not_applicable
     note: |
-      No flag and no stage change: without a release the model reads the delivered file as before. A release is
-      only used when the owner sets building_potentials_path (not set in any config).
+      No flag and no stage change: production reads release 2025b through building_potentials_path since the owner
+      decision of 3 December 2026. Switching back means setting the key to the delivered file
+      (braunschweig/buildings/08_redistribution.gpkg), which gives the earlier output.
   fallback_rate:
     instrumented: true
     log_marker: '[building -> municipality]'
@@ -51,14 +53,14 @@ validation:
   state: unvalidated
   runs: []
   metric: null
-  note: No model run uses a release yet; the first release (id 2025a) is a data product, not a validation.
+  note: No model run uses a release yet; the first full rerun (issue #709) will be its first use; the release is a data product, not a validation.
 assessment:
   status: pending
   by: null
   date: null
   pending_reason: |
-    Owner review of the first release (HANDOVER.md, municipality ledger, pinned sites) and the decision whether the
-    model switches to it; nothing is enabled until then.
+    Release 2025b is enabled in production by the owner's decision of 3 December 2026; the first full rerun (issue
+    #709, the server run) is its first use.
   source: ADR-0216
 notes: |
   The release script of umbrella issue #709. Records: workplace_pinned_sites, etr2025_employed_by_kreis,

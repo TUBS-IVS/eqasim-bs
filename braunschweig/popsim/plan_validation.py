@@ -213,6 +213,8 @@ def _append_return_home(
       on the input frame.
     - ``to_own_workplace = False`` when that column exists (the trip build's own-workplace
       marker, ``trips.OWN_WORKPLACE_COLUMN``; issue #709).
+    - ``followed_by_dropped_leg = False`` when that column exists (the trip build's
+      dropped-successor marker, ``trips.FOLLOWED_BY_DROPPED_LEG_COLUMN``; issue #709).
     - ``keep_open_end_column = False`` when that column is given (the person's
       decision, so a later repair pass finds no null in it). Without it the
       column, if present, gets ``NaN`` like every other column (pre-#694 behaviour).
@@ -366,6 +368,9 @@ def _append_return_home(
         # trip build's marker is False on it, not missing.
         if "to_own_workplace" in df.columns:
             new_row["to_own_workplace"] = False
+        # It is no raw MiD leg, so no dropped raw leg follows it (trips.FOLLOWED_BY_DROPPED_LEG_COLUMN).
+        if "followed_by_dropped_leg" in df.columns:
+            new_row["followed_by_dropped_leg"] = False
         if keep_open_end_column is not None:
             new_row[keep_open_end_column] = False
         # Carry over trip_id as a placeholder so sort remains stable; will be

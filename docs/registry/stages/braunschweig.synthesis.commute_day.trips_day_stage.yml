@@ -12,8 +12,10 @@ description: 'Reporting-day view of the population''s day (ADR-0104, issue #244)
   stage there): the secondary chainsolvers, synthesis.population.activities.final,
   synthesis.output, the MATSim population and the two commute analyses (with braunschweig.portal.enabled true the SrV
   comparisons and the work-participation report read this stage directly instead, ADR-0141). With
-  commute_day_state_enabled false the stage returns the pre-assignment frame itself, so the
-  view is a pure pass-through.'
+  commute_day_state_enabled, day_absence_enabled and braunschweig.shift_days.morning_return_enabled
+  all false the stage returns the pre-assignment frame itself, so the view is a pure pass-through;
+  with only the morning return on (its production default) it returns a copy in which the return
+  home of every night shift day with a place has moved to the morning (ADR-0219 decision 13).'
 lineage:
   type: braunschweig_new
   upstream: null
@@ -24,6 +26,7 @@ lineage:
 code:
 - braunschweig/synthesis/commute_day/trips_day_stage.py
 - braunschweig/synthesis/commute_day/plan_replacement.py
+- braunschweig/synthesis/shift_days/night_return.py
 pipelines:
   popsim_mid: active
   popsim_open: not_used
@@ -32,11 +35,13 @@ production: true
 inputs:
 - mid2023_home_office_day_donors
 - srv2023_departure_time_reference
+- srv2023_morning_departure_from_workplace
 features:
 - commute_day_state
 - general_day_absence
 - departure_time_model
 - portal_trips
+- shift_days
 decisions:
 - ADR-0104
 - ADR-0110
@@ -45,6 +50,7 @@ decisions:
 - ADR-0141
 - ADR-0174
 - ADR-0183
+- ADR-0219
 notes: 'The replacement logic itself lives entirely in plan_replacement.build_day_trips (a pure
   module, no synpp/no I/O): per person, by commute_day_state -- absent gets NO rows at all; home
   WITH a donor match gets every original row dropped and replaced by the donor''s own trip chain
@@ -52,7 +58,7 @@ notes: 'The replacement logic itself lives entirely in plan_replacement.build_da
   order, is_first_trip/is_last_trip recomputed; trip_key is copied VERBATIM from the donor and
   therefore still names the donor and is not unique once a donor is reused -- useful only for
   tracing a row back to its donor trip, never as a per-row identifier; any input column beyond the
-  CONTRACT plus euclidean_distance/trip_key/is_synthetic_closure (ADR-0183) and to_own_workplace (the own-workplace marker of the donor, ADR-0219; both copied from the donor) is set to NaN on replaced rows rather than inventing a
+  CONTRACT plus euclidean_distance/trip_key/is_synthetic_closure (ADR-0183) and to_own_workplace / followed_by_dropped_leg (the own-workplace and dropped-successor markers of the donor, ADR-0219; all copied from the donor) is set to NaN on replaced rows rather than inventing a
   donor-side value); home WITHOUT a donor match keeps the person''s ORIGINAL rows unchanged
   (state_stage is expected to have already downgraded these to at_workplace -- ADR-0104''s
   documented default -- so an unmatched home person reaching this stage is itself a signal, not
@@ -194,4 +200,23 @@ notes: 'The replacement logic itself lives entirely in plan_replacement.build_da
   while the per-rung base SIZES are the per-cell n_context / n_context_pooled of the model
   diagnostics -- read the level TOGETHER with those counts before trusting a srv_mapped reporting
   day, and record both in the run manifest (ADR-0114, Task 8). The mechanism itself lives once in
-  docs/codebase/notes/departure-time-model.md.'
+  docs/codebase/notes/departure-time-model.md.
+
+
+  NIGHT SHIFT DAY (issue #709, ADR-0219 decision 13, switch braunschweig.shift_days.morning_return_enabled,
+  default true). After the replaced and removed days are settled and AFTER the purpose-chain repair, the
+  synthetic return home of a person with an evening day whose assigned workplace has a place
+  (synthesis.population.spatial.primary.locations joined to braunschweig.synthesis.shift_days.workplace_places_stage;
+  the places only, no place weights) moves to the start of the day. The rule, its outcomes and the draw live in
+  braunschweig.synthesis.shift_days.night_return; the table is srv2023_morning_departure_from_workplace, hashed by
+  content in validate() while the switch is on. configure() requests the two stages whenever the switch is on,
+  whatever the two flags above say; with both flags off the rule runs on a COPY of the pre-assignment frame (no
+  chain repair there: the rule keeps the chain of every moved day itself). Counted: one row per person of class
+  evening in night_day_outcomes.csv in the stage directory, the counts under morning_return in the INFO_KEY
+  payload (None while off), one log line; the stage raises when the share without a fitting departure exceeds
+  braunschweig.shift_days.morning_return_max_unplaced_share. The fallback of the rule, a night day
+  whose workplace has no place (its return stays at the end of the day), is logged as a rate, warns
+  from a third of braunschweig.shift_days.morning_return_max_without_place_share and raises above it
+  and always at a share of 1.0 (a broken places join); ASSUMPTION: the default (in configs/base_bs.yml) is a parameter
+  set by ADR-0219, not a measured share. Off: the stage returns exactly what it returned
+  before on every path (no column added). Evidence: tests/test_shift_night_return.py.'

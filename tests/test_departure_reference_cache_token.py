@@ -25,7 +25,10 @@ class _Context:
     """The config of a synpp ValidateContext: a mapping of declared options."""
 
     def __init__(self, data_path, model):
-        self._config = {"data_path": str(data_path), KEY_DEPARTURE_TIME_MODEL: model}
+        # The morning return of trips_day_stage is off: its table has its own token entry
+        # (tests/test_shift_night_return.py); this file is about the departure-time reference.
+        self._config = {"data_path": str(data_path), KEY_DEPARTURE_TIME_MODEL: model,
+                        "braunschweig.shift_days.morning_return_enabled": False}
 
     def config(self, option):
         return self._config[option]

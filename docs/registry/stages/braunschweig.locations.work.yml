@@ -17,3 +17,10 @@ production: true
 features:
 - building_potentials_work
 - taz_work_location_choice
+- shift_days
+notes: >-
+  Output columns employees, fake, commune_id, iris_id, geometry, location_id and building_id (issue #709,
+  ADR-0219 decision 9): the stage id of the building of braunschweig.data.building_potentials, a nullable
+  integer, missing for a synthetic centroid, an external workplace and every candidate with the building
+  potentials switched off. Its consumer is braunschweig.synthesis.shift_days.workplace_places_stage, which
+  gives every work candidate its place; the other consumers read the columns they read before.
