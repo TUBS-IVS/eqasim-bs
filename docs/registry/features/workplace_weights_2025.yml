@@ -1,0 +1,65 @@
+feature: workplace_weights_2025
+title: Workplace weights 2025 (release script for the building work potentials)
+area: work
+description: A standalone script, run by hand before the model, rescales the building work weights so that every
+  municipality carries its 2025 share of the district total and a few evidenced sites carry their reported headcount;
+  the result is a release next to the delivered potentials file. The model uses a release only through the existing
+  key building_potentials_path. An interim layer until the potentials pipeline delivers the rules itself.
+stages: []
+pipelines:
+  popsim_mid: not_used
+  popsim_open: not_used
+  simple_ipf_open: not_used
+lifecycle: experimental
+production:
+  enabled: false
+introduced:
+  issue: '#709'
+  pr: null
+  adr: ADR-0216
+code_paths:
+- scripts/prepare_workplace_potentials.py
+- braunschweig/data/building_potentials_release.py
+evidence:
+  tests:
+  - tests/test_building_potentials_release.py
+  - tests/test_prepare_workplace_potentials.py
+  off_path_byte_identical:
+    claimed: not_applicable
+    note: |
+      No flag and no stage change: without a release the model reads the delivered file as before. A release is
+      only used when the owner sets building_potentials_path (not set in any config).
+  fallback_rate:
+    instrumented: true
+    log_marker: '[building -> municipality]'
+    note: |
+      The script logs the primary (point in polygon) and fallback (nearest polygon) counts of the building to
+      municipality assignment, writes both counts to release.json (row_counts) and states them with the rate in
+      HANDOVER.md together with the share of the work weight on the fallback, lists those buildings in
+      nearest_municipality_buildings.csv, and raises when the share of the buildings or of their weight is above
+      --max-nearest-municipality-share. It also counts the no_total and
+      no_building municipalities; an unplaced share of a district total above --max-unplaced-share raises. Both
+      bounds are assumptions (ADR-0216); tests/test_prepare_workplace_potentials.py asserts the primary count, the
+      fallback count, the listed building and the raises on the count and on the weight.
+  reference:
+    kind: none
+    note: |
+      No observed reference is compared. The ETR district totals and the municipal employee counts are inputs of the
+      rule, not a validation reference; the pinned headcounts are assumed comparable with the municipal target
+      (ADR-0216).
+validation:
+  state: unvalidated
+  runs: []
+  metric: null
+  note: No model run uses a release yet; the first release (id 2025a) is a data product, not a validation.
+assessment:
+  status: pending
+  by: null
+  date: null
+  pending_reason: |
+    Owner review of the first release (HANDOVER.md, municipality ledger, pinned sites) and the decision whether the
+    model switches to it; nothing is enabled until then.
+  source: ADR-0216
+notes: |
+  The release script of umbrella issue #709. Records: workplace_pinned_sites, etr2025_employed_by_kreis,
+  building_potentials_workplaces_2025.

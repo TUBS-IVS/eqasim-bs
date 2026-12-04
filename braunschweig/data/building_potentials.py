@@ -36,6 +36,8 @@ import geopandas as gpd
 import numpy as np
 import pandas as pd
 
+from braunschweig import synpp_tokens
+
 CRS_METRIC = "EPSG:25832"
 SOURCE_LAYER = "buildings"
 
@@ -225,4 +227,7 @@ def validate(context):
             "redistribution GeoPackage missing: %s (config building_potentials_path, "
             "default braunschweig/buildings/08_redistribution.gpkg)" % path
         )
-    return os.path.getsize(path)
+    # The content digest, not the size: two releases that differ in the values of one column have the
+    # same size (a GeoPackage is page-aligned), so a size token would keep the cached stage (and every
+    # stage downstream) valid with the old weights after a release was rewritten or another one chosen.
+    return synpp_tokens.file_sha256(path)

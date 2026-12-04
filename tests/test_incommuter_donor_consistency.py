@@ -13,8 +13,12 @@ from shapely.geometry import Point
 from braunschweig.data.cordon import plans
 from braunschweig.data.hts import mid_donor
 from braunschweig.synthesis import incommuters, student_incommuters
+from braunschweig.popsim.trips import OWN_WORKPLACE_COLUMN
 from tests.incommuter_donor_fixture import with_donor_household
 from tests.test_mid_donor import _synthetic_mid
+
+# Columns the shift-days plan adds by name; the frozen baseline predates them ("Off means" rule).
+SHIFT_DAYS_PLAN_COLUMNS = ("building_id", OWN_WORKPLACE_COLUMN, "work_location_id", "is_morning_return")
 
 
 def raw_mid():
@@ -78,7 +82,11 @@ def test_legacy_off_outputs_match_frozen_pre_fix_baseline():
     rng = np.random.RandomState(1234)
     frames = mid_donor.build_mid_donor_frames(
         *raw_mid(), rng=rng, preserve_demographics=False)
-    assert [frame.to_csv(index=False, lineterminator="\n") for frame in frames] == baseline["frames"]
+    # The trip frame must carry the plan-added flag, so the drop below cannot hide a missing column.
+    assert OWN_WORKPLACE_COLUMN in frames[2].columns
+    compared = [frame.drop(columns=[c for c in SHIFT_DAYS_PLAN_COLUMNS if c in frame.columns])
+                for frame in frames]
+    assert [frame.to_csv(index=False, lineterminator="\n") for frame in compared] == baseline["frames"]
     assert rng.bytes(32).hex() == baseline["rng_after"]
     for case in baseline["times"]:
         result = plans.impute_incommuter_times(
@@ -291,7 +299,7 @@ def test_helper_source_changes_invalidate_stage_cache(monkeypatch, stage, helper
 
 
 @pytest.mark.parametrize("enabled", [True, False])
-def test_worker_execute_forwards_time_flag(monkeypatch, enabled):
+def test_worker_execute_forwards_time_flag(monkeypatch, tmp_path, enabled):
     from tests.test_incommuter_assembly import _inputs
     gates, assignment, flows, work, persons, trips = _inputs()
     ctx = ConfigContext({
@@ -304,7 +312,10 @@ def test_worker_execute_forwards_time_flag(monkeypatch, enabled):
         # the timetable check of the pt days (#488) needs the batch pt router; tested in
         # test_incommuter_pt_connections.py
         incommuters._pt_connections.KEY_ENABLED: False,
+        # the network gate time (ADR-0217) needs the pre-cut network; tested in test_incommuters.py
+        incommuters.KEY_GATE_TIME_MODEL: incommuters.GATE_TIME_MODEL_STRAIGHT_LINE,
     })
+    ctx.path = lambda *args: str(tmp_path)    # the stage writes incommuters_report.json there
     incommuters.configure(ctx)
     stages = {
         "hts": (None, persons, trips.iloc[[0]]),
@@ -326,6 +337,8 @@ def test_worker_execute_forwards_time_flag(monkeypatch, enabled):
     frames = incommuters.execute(ctx)
     assert not frames["trips"].empty
     assert bool((frames["trips"].trip_duration >= 0).all()) == enabled
+    report = json.loads((tmp_path / incommuters.REPORT_FILE).read_text(encoding="utf-8"))
+    assert report["gate_time"] == {"model": incommuters.GATE_TIME_MODEL_STRAIGHT_LINE}
 
 
 @pytest.mark.skipif(not os.environ.get("EQASIM_MID_SMOKE_DIR"),

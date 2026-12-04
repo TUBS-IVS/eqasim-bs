@@ -353,3 +353,92 @@ def reconcile_kreis_employment_levels(
         stats.update(parts_reconciled=n_done, parts_capped=n_capped, capped_persons=capped_persons_total,
                      parts_empty=n_empty_total, parts_unchanged=n_unchanged)
     return out
+
+
+#: ``work_by_employment`` labels of the persons WITH a work leg (employed or not): their sum per Kreis
+#: part is the work level the ``work_time_class`` shift classes are sized on (ADR-0219).
+WORK_BY_EMPLOYMENT_WORK_LABELS = ("employed_work", "nonemployed_work")
+#: ``work_time_class`` label that takes the rest of the row; the other labels follow the work level.
+WORK_TIME_CLASS_REST_LABEL = "other"
+WORK_TIME_CLASS_SHIFT_LABELS = tuple(c for c in kac.WORK_TIME_CLASS_CATEGORIES if c != WORK_TIME_CLASS_REST_LABEL)
+#: Absolute tolerance (persons) of the guards of :func:`follow_work_level_with_work_time_classes`.
+_FOLLOW_TOLERANCE_PERSONS = 1e-6
+
+
+def follow_work_level_with_work_time_classes(
+    before: pd.DataFrame,
+    after: pd.DataFrame,
+    *,
+    stats: dict | None = None,
+) -> pd.DataFrame:
+    """Scale the ``work_time_class`` shift classes of every Kreis part by the change of its work level.
+
+    The committed ``work_time_class`` target sizes early, late and evening on the work share of the
+    committed ``work_by_employment`` target (ADR-0219). When :func:`reconcile_kreis_employment_levels`
+    gives the employed classes the Zensus level, the persons with a work leg of a Kreis part change;
+    this step makes the shift classes follow them, so the solve never asks for shift workers sized on
+    a work level it does not ask for. ``before`` / ``after`` are the KREIS tables of one batch before
+    and after the reconciliation (same rows, same order). Per Kreis part (row):
+    ``f = (employed_work + nonemployed_work) after / the same before``; early, late and evening are
+    multiplied by ``f``; other = the row total of ``work_time_class`` minus their sum (the row total
+    is unchanged).
+
+    Inactive: when ``work_time_class`` or ``work_by_employment`` is not an active control of the batch
+    (a column is absent), ``after`` is returned unchanged and the reason is logged at DEBUG level.
+
+    Observability: a part with zero work persons before has no factor; it is skipped, counted and
+    logged as a rate over the parts. One INFO line lists the factor per Kreis part. When ``stats`` is
+    a dict it receives ``parts_followed``, ``parts_zero_work``, ``shift_persons_before``,
+    ``shift_persons_after`` and ``largest_relative_change`` (max ``|f - 1|`` over the followed parts).
+
+    Raises:
+        ValueError: the two tables differ in their Kreis rows, or in a Kreis part the scaled shift
+            classes exceed the reconciled work persons or other would be negative (naming the part).
+    """
+    geo = folders.GEO_KREIS
+    shift_cols = [f"work_time_class_{label}_{geo}" for label in WORK_TIME_CLASS_SHIFT_LABELS]
+    rest_col = f"work_time_class_{WORK_TIME_CLASS_REST_LABEL}_{geo}"
+    work_cols = [f"work_by_employment_{label}_{geo}" for label in WORK_BY_EMPLOYMENT_WORK_LABELS]
+    absent = [c for c in (*shift_cols, rest_col, *work_cols) if c not in after.columns]
+    if absent:
+        logger.debug("[popsim.work_time_class_follow] not applied, not an active control of the batch "
+                     "(columns absent: %s)", absent)
+        return after
+    kreise = after[geo].astype(str).tolist()
+    if before[geo].astype(str).tolist() != kreise:
+        raise ValueError("follow_work_level_with_work_time_classes: the KREIS tables before and after the "
+                         "employment level differ in their Kreis rows")
+    work_before = before[work_cols].to_numpy(dtype=float).sum(axis=1)
+    work_after = after[work_cols].to_numpy(dtype=float).sum(axis=1)
+    shift = after[shift_cols].to_numpy(dtype=float)
+    rest = after[rest_col].to_numpy(dtype=float)
+    zero = work_before <= 0
+    factor = np.where(zero, 1.0, work_after / np.where(zero, 1.0, work_before))
+    new_shift = shift * factor[:, None]
+    new_rest = shift.sum(axis=1) + rest - new_shift.sum(axis=1)
+    bad = [(kreise[i], float(new_shift[i].sum()), float(work_after[i]), float(new_rest[i]))
+           for i in range(len(after)) if not zero[i] and (
+               new_shift[i].sum() > work_after[i] + _FOLLOW_TOLERANCE_PERSONS
+               or new_rest[i] < -_FOLLOW_TOLERANCE_PERSONS)]
+    if bad:
+        raise ValueError(
+            "[popsim.work_time_class_follow] the shift classes (early, late, evening) exceed the reconciled "
+            "work persons, or other would be negative, in Kreis part(s) (Kreis, shift persons, work "
+            f"persons, other): {bad}; the work_time_class target is not consistent with work_by_employment")
+    out = after.copy()
+    for j, column in enumerate(shift_cols):
+        out[column] = np.where(zero, shift[:, j], new_shift[:, j])
+    out[rest_col] = np.where(zero, rest, np.maximum(new_rest, 0.0))
+    followed = ~zero
+    logger.info("[popsim.work_time_class_follow] shift classes x work-level factor per Kreis part: %s",
+                ", ".join(f"{k} {f:.4f}" for k, f, z in zip(kreise, factor, zero) if not z) or "none")
+    log_fallback_rate(logger, "popsim.work_time_class_follow.zero_work_part", int(zero.sum()), len(after),
+                      what="Kreis parts without work persons before the employment level keep their "
+                           "apportioned work-time classes")
+    if stats is not None:
+        stats.update(
+            parts_followed=int(followed.sum()), parts_zero_work=int(zero.sum()),
+            shift_persons_before=float(shift[followed].sum()),
+            shift_persons_after=float(new_shift[followed].sum()),
+            largest_relative_change=float(np.max(np.abs(factor[followed] - 1.0))) if followed.any() else 0.0)
+    return out

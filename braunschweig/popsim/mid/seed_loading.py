@@ -37,12 +37,15 @@ import pandas as pd
 
 from braunschweig.popsim import attributes
 from braunschweig.popsim import member_completion as completion
+from braunschweig.popsim import overnight_open_end
 from braunschweig.popsim import seed as seedmod
 # The passive-escort pairing window default lives with the trip build (the seed must use
 # the same window the plan is built with); imported, never re-typed.
 from braunschweig.popsim.trips import (
     DEFAULT_PASSIVE_PAIR_ADULT_MIN_AGE_YEARS, DEFAULT_PASSIVE_PAIR_MAX_GAP_MINUTES)
-from braunschweig.popsim.kreis_attribute_control import EDUCATION_BY_AGE_ENTRY_NAMES
+from braunschweig.popsim.kreis_attribute_control import (
+    EDUCATION_BY_AGE_ENTRY_NAMES, STUDENT_EDUCATION_18_29, STUDENT_EDUCATION_30PLUS,
+    STUDENT_WORK_LEG)
 from braunschweig.popsim.kreis_attribute_control import KreisAttributeControl
 from braunschweig.popsim.kreis_attribute_control import REGISTRY as KREIS_CONTROL_REGISTRY
 
@@ -52,7 +55,9 @@ from .participation import PARTICIPATION_W_ZWECK
 from .participation import derive_education_flag_seed
 from .participation import derive_participation_seed
 from .participation import derive_trip_class_seed
+from .participation import derive_student_status_seed_columns
 from .participation import derive_work_by_employment_seed
+from .participation import WORK_TIME_CLASS_SEED_COUNTS_ATTR, derive_work_time_class_seed
 
 # The participation-UNIVERSE control entry names (Plan B, issue #368) whose seed columns
 # are derived from the MiD Wege table, exactly like the <purpose>_participation entries:
@@ -60,7 +65,19 @@ from .participation import derive_work_by_employment_seed
 # the SAME education_flag column, differing only in their age universe). Derived from
 # EDUCATION_BY_AGE_ENTRY_NAMES rather than re-listed, so registering a further age band
 # needs no edit here.
-_UNIVERSE_ENTRY_NAMES = frozenset({"work_by_employment"}) | frozenset(EDUCATION_BY_AGE_ENTRY_NAMES)
+#
+# The student entries (design A3, issue #140) read the same two columns, so the entries that
+# cross the student status with ``education_flag`` (two) or with the ``work_by_employment``
+# work flag (one) trigger those derivations and the Wege load themselves; the season-ticket
+# entry reads ``pt_ticket_group4``, which has its own trigger and needs no Wege.
+_STUDENT_EDUCATION_ENTRY_NAMES = frozenset({STUDENT_EDUCATION_18_29, STUDENT_EDUCATION_30PLUS})
+_EDUCATION_FLAG_ENTRY_NAMES = frozenset(EDUCATION_BY_AGE_ENTRY_NAMES) | _STUDENT_EDUCATION_ENTRY_NAMES
+_WORK_BY_EMPLOYMENT_ENTRY_NAMES = frozenset({"work_by_employment", STUDENT_WORK_LEG})
+# The work-time class entry (issue #709, ADR-0219) reads the same Wege table for the class of the
+# day at the own workplace.
+_WORK_TIME_CLASS_ENTRY_NAMES = frozenset({"work_time_class"})
+_UNIVERSE_ENTRY_NAMES = (_WORK_BY_EMPLOYMENT_ENTRY_NAMES | _EDUCATION_FLAG_ENTRY_NAMES
+                         | _WORK_TIME_CLASS_ENTRY_NAMES)
 
 
 # --------------------------------------------------------------------------- #
@@ -445,6 +462,7 @@ def _derive_trip_class_seed_column(
     trip_class_counts_closure: bool = False,
     forbid_no_diary_sources: bool = False,
     drop_leading_arrive_home_leg: bool = False,
+    overnight_flags: Optional[pd.Series] = None,
 ) -> pd.DataFrame:
     """Derive the person-level ``trip_class`` KREIS control seed column.
 
@@ -473,16 +491,27 @@ def _derive_trip_class_seed_column(
     Task 7 and controller ruling R20) -- see ``derive_trip_class_seed`` for the
     full semantics.
 
+    ``overnight_flags`` (``overnight_open_end.overnight_trip_flags`` output, or None): when
+    given, ``src_keeps_open_end`` is attached to a copy of the persons frame and the seed
+    counts +0 for kept-open sources (``keep_overnight_open_ends``). The attached column is
+    dropped again, so the returned frame differs from the input only by ``trip_class``.
+
     Returns: the persons frame with the derived column (MUST be reassigned).
     Mutates: nothing in place.
     """
     if "trip_class" in active_kreis_entry_names:
-        persons = derive_trip_class_seed(
-            persons, rng=kreis_seed_rng,
+        keep_open = overnight_flags is not None
+        seed_input = (
+            overnight_open_end.attach_src_keeps_open_end(persons, overnight_flags)
+            if keep_open else persons)
+        derived = derive_trip_class_seed(
+            seed_input, rng=kreis_seed_rng,
             household_id=columns.person_household_id, person_id=columns.person_id,
             counts_closure=trip_class_counts_closure,
             forbid_no_diary_sources=forbid_no_diary_sources,
-            drop_leading_arrive_home_leg=drop_leading_arrive_home_leg)
+            drop_leading_arrive_home_leg=drop_leading_arrive_home_leg,
+            keep_overnight_open_ends=keep_open)
+        persons = derived.drop(columns=["src_keeps_open_end"]) if keep_open else derived
     return persons
 
 
@@ -573,6 +602,24 @@ def _derive_pt_ticket_group_seed_column(
     return persons
 
 
+def _carry_work_time_class_seed_counts(source: Optional[pd.DataFrame],
+                                      target: pd.DataFrame) -> pd.DataFrame:
+    """Copy the counts of :func:`derive_work_time_class_seed` (``source.attrs``) onto ``target``.
+
+    The counts reach the PopulationSim stage report through the persons frame each seed loader
+    returns. pandas does not carry ``DataFrame.attrs`` through every frame operation, so each
+    step that builds a new frame after the derivation hands them on explicitly. ``source`` is
+    None (or carries no counts) when the work_time_class entry is off: ``target`` then stays as
+    it is, so the report entry is null.
+
+    Returns: ``target``.
+    Mutates: ``target.attrs`` when ``source`` carries the counts.
+    """
+    if source is not None and WORK_TIME_CLASS_SEED_COUNTS_ATTR in source.attrs:
+        target.attrs[WORK_TIME_CLASS_SEED_COUNTS_ATTR] = source.attrs[WORK_TIME_CLASS_SEED_COUNTS_ATTR]
+    return target
+
+
 def _derive_participation_seed_columns(
     persons: pd.DataFrame,
     columns: seedmod.SeedColumns,
@@ -649,6 +696,7 @@ def _derive_participation_seed_columns(
         if f"{purpose}_participation" in active_kreis_entry_names
     ]
     _needs_universe = bool(active_kreis_entry_names & _UNIVERSE_ENTRY_NAMES)
+    work_time_class_seeded = None
     if _active_participation_purposes or _needs_universe:
         wege = load_mid_wege(mid_dir)
         for purpose in _active_participation_purposes:
@@ -656,13 +704,22 @@ def _derive_participation_seed_columns(
                 persons, wege, purpose, rng=kreis_seed_rng,
                 household_id=columns.person_household_id, person_id=columns.person_id,
                 w_zweck_10_as_leisure=w_zweck_10_as_leisure)
-        if "work_by_employment" in active_kreis_entry_names:
+        if active_kreis_entry_names & _WORK_BY_EMPLOYMENT_ENTRY_NAMES:
             persons = derive_work_by_employment_seed(
                 persons, wege, exclude_rbw_legs=exclude_rbw_legs,
                 household_id=columns.person_household_id, person_id=columns.person_id)
+        # The class of the day at the own workplace (issue #709, ADR-0219), on the legs the trip
+        # build keeps: education_flag_drop_leading_arrive_home_leg carries the trip build's
+        # drop_leading_arrive_home_leg value (see the docstring), whatever its name says.
+        if active_kreis_entry_names & _WORK_TIME_CLASS_ENTRY_NAMES:
+            persons = derive_work_time_class_seed(
+                persons, wege, exclude_rbw_legs=exclude_rbw_legs,
+                drop_leading_arrive_home_leg=education_flag_drop_leading_arrive_home_leg,
+                household_id=columns.person_household_id, person_id=columns.person_id)
+            work_time_class_seeded = persons
         # Every education-by-age-range entry reads the SAME education_flag column (they
         # differ only in their age universe), so it is derived ONCE if any is active.
-        if active_kreis_entry_names & set(EDUCATION_BY_AGE_ENTRY_NAMES):
+        if active_kreis_entry_names & _EDUCATION_FLAG_ENTRY_NAMES:
             persons = derive_education_flag_seed(
                 persons, wege, escort_passive_education=escort_passive_education,
                 exclude_rbw_legs=exclude_rbw_legs,
@@ -672,7 +729,11 @@ def _derive_participation_seed_columns(
                 passive_pair_adult_min_age_years=passive_pair_adult_min_age_years,
                 drop_leading_arrive_home_leg=education_flag_drop_leading_arrive_home_leg,
                 household_id=columns.person_household_id, person_id=columns.person_id)
-    return persons
+    # The student status columns (A3 of the student design, issue #140) cross the student
+    # status with the seed columns derived above; a no-op without an active student entry.
+    persons = derive_student_status_seed_columns(
+        persons, active_entry_names=active_kreis_entry_names)
+    return _carry_work_time_class_seed_counts(work_time_class_seeded, persons)
 
 
 def _join_hh_type5_column(
@@ -827,6 +888,7 @@ def _derive_projected_participation_seed_columns(
     # and the universe entries otherwise.
     _active_universe_entries = sorted(active_kreis_entry_names & _UNIVERSE_ENTRY_NAMES)
     _wege_demanded_by = _active_participation_purposes or _active_universe_entries
+    work_time_class_seeded = None
     if _wege_demanded_by:
         if mid_dir is None:
             raise ValueError(
@@ -840,13 +902,22 @@ def _derive_projected_participation_seed_columns(
                 persons, wege, purpose, rng=kreis_seed_rng,
                 household_id=columns.person_household_id, person_id=columns.person_id,
                 w_zweck_10_as_leisure=w_zweck_10_as_leisure)
-        if "work_by_employment" in active_kreis_entry_names:
+        if active_kreis_entry_names & _WORK_BY_EMPLOYMENT_ENTRY_NAMES:
             persons = derive_work_by_employment_seed(
                 persons, wege, exclude_rbw_legs=exclude_rbw_legs,
                 household_id=columns.person_household_id, person_id=columns.person_id)
+        # The class of the day at the own workplace (issue #709, ADR-0219), on the legs the trip
+        # build keeps: education_flag_drop_leading_arrive_home_leg carries the trip build's
+        # drop_leading_arrive_home_leg value (see the docstring), whatever its name says.
+        if active_kreis_entry_names & _WORK_TIME_CLASS_ENTRY_NAMES:
+            persons = derive_work_time_class_seed(
+                persons, wege, exclude_rbw_legs=exclude_rbw_legs,
+                drop_leading_arrive_home_leg=education_flag_drop_leading_arrive_home_leg,
+                household_id=columns.person_household_id, person_id=columns.person_id)
+            work_time_class_seeded = persons
         # Every education-by-age-range entry reads the SAME education_flag column (they
         # differ only in their age universe), so it is derived ONCE if any is active.
-        if active_kreis_entry_names & set(EDUCATION_BY_AGE_ENTRY_NAMES):
+        if active_kreis_entry_names & _EDUCATION_FLAG_ENTRY_NAMES:
             persons = derive_education_flag_seed(
                 persons, wege, escort_passive_education=escort_passive_education,
                 exclude_rbw_legs=exclude_rbw_legs,
@@ -856,7 +927,10 @@ def _derive_projected_participation_seed_columns(
                 passive_pair_adult_min_age_years=passive_pair_adult_min_age_years,
                 drop_leading_arrive_home_leg=education_flag_drop_leading_arrive_home_leg,
                 household_id=columns.person_household_id, person_id=columns.person_id)
-    return persons
+    # Twin of the load_mid_seed step: the student status columns (A3, issue #140).
+    persons = derive_student_status_seed_columns(
+        persons, active_entry_names=active_kreis_entry_names)
+    return _carry_work_time_class_seed_counts(work_time_class_seeded, persons)
 
 
 def _split_projected_kreis_entries_by_level(
@@ -1051,7 +1125,7 @@ def load_mid_seed(
         active_kreis_entry_names=active_kreis_entry_names,
         kreis_seed_rng=kreis_seed_rng,
     )
-    persons = _derive_participation_seed_columns(
+    persons = participation_seeded = _derive_participation_seed_columns(
         persons, columns, mid_dir,
         active_kreis_entry_names=active_kreis_entry_names,
         kreis_seed_rng=kreis_seed_rng,
@@ -1070,6 +1144,8 @@ def load_mid_seed(
         extra_household_cols=_hh_extra,
         extra_person_cols=extra_person_cols + _tier3_seed_cols + _person_extra,
     )
+    # select_seed_columns builds a new persons frame; the work_time_class seed counts ride on it.
+    persons = _carry_work_time_class_seed_counts(participation_seeded, persons)
     return households, persons, report
 
 
@@ -1090,6 +1166,7 @@ def project_completed_seed(
     passive_pair_max_gap_minutes: float = DEFAULT_PASSIVE_PAIR_MAX_GAP_MINUTES,
     passive_pair_adult_min_age_years: int = DEFAULT_PASSIVE_PAIR_ADULT_MIN_AGE_YEARS,
     education_flag_drop_leading_arrive_home_leg: bool = False,
+    overnight_flags: Optional[pd.Series] = None,
 ):
     """Project completed-donor frames onto the PopulationSim seed, deriving the
     Tier-1 household_type column ``hh_type5`` exactly like :func:`load_mid_seed`.
@@ -1190,6 +1267,10 @@ def project_completed_seed(
             as leisure too, or seed and realised plan describe different days. Default
             False here for the same reason as above -- it is the default
             ``braunschweig.popsim.trips_stage`` declares.
+        overnight_flags: ``overnight_open_end.overnight_trip_flags`` output when the
+            ``keep_overnight_open_ends`` feature is ON (threaded from ``popsim.stage``),
+            else None. Only the trip_class seed reads it: kept-open plan sources count +0
+            instead of +1 for the closing trip. None keeps the seed byte-identical.
     """
     effective_kreis_entries, active_kreis_entry_names = _resolve_effective_kreis_entries(
         kreis_control_entries, include_status_seed_col,
@@ -1222,6 +1303,7 @@ def project_completed_seed(
         trip_class_counts_closure=trip_class_counts_closure,
         forbid_no_diary_sources=forbid_no_diary_sources,
         drop_leading_arrive_home_leg=drop_leading_arrive_home_leg,
+        overnight_flags=overnight_flags,
     )
     persons = _derive_pt_ticket_group_seed_column(
         persons,
@@ -1233,7 +1315,7 @@ def project_completed_seed(
         active_kreis_entry_names=active_kreis_entry_names,
         kreis_seed_rng=kreis_seed_rng,
     )
-    persons = _derive_projected_participation_seed_columns(
+    persons = participation_seeded = _derive_projected_participation_seed_columns(
         persons, columns, mid_dir,
         active_kreis_entry_names=active_kreis_entry_names,
         kreis_seed_rng=kreis_seed_rng,
@@ -1248,7 +1330,7 @@ def project_completed_seed(
 
     households = _join_hh_type5_column(households, persons, columns)
     _hh_extra, _person_extra = _split_projected_kreis_entries_by_level(effective_kreis_entries)
-    return seedmod.select_seed_columns(
+    seed_households, seed_persons = seedmod.select_seed_columns(
         households, persons, columns,
         # H_MIETE_raw / haustyp_raw exist only after attributes.resolve_tenure_and_building_type
         # (issue #647): the seed then carries the original MiD codes next to the resolved ones.
@@ -1261,3 +1343,5 @@ def project_completed_seed(
             if c in persons.columns
         ) + _person_extra,
     )
+    # select_seed_columns builds a new persons frame; the work_time_class seed counts ride on it.
+    return seed_households, _carry_work_time_class_seed_counts(participation_seeded, seed_persons)

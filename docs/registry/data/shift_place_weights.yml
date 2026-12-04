@@ -1,0 +1,74 @@
+dataset: shift_place_weights
+title: Pilot fit of the weight of shift places per work-time class (early, late, evening), with and without Wolfsburg and Salzgitter
+provider: derived in-repo from the SrV 2023 destination shares and the building potentials of the candidate release
+vintage: SrV 2023 survey year; building release 2025b (reference date 30 June 2025 for the municipal employees)
+geography: work-destination units of the SrV destination table (municipality and district_rest rows, 18 units in
+  the fit, 16 without the two plant cities)
+crs: null
+roles:
+- reference_table
+used_by: []
+acquisition:
+  method: committed
+  source: |
+    Regenerate with: python scripts/estimate_shift_place_weight.py --buildings <workplace_potentials.gpkg of the
+    candidate release> --building-municipalities <building_changes.csv of that release> --building-release-label
+    "buildings release 2025b" --out-dir <dir>. Reads the committed destination table
+    srv2023_work_time_class_by_destination.csv, the place types shift_place_types.csv and the two local release
+    files. The CSV header names the sha256 of the destination table, of the building file, of its
+    building-to-municipality table, of the place types, and the text sha256 of the script and of the module.
+  script: scripts/estimate_shift_place_weight.py
+storage:
+  expected_path: eqasim-data/data/braunschweig/svb/shift_place_weights.csv
+  committed: true
+  local_only: false
+verification:
+  verifier_entry: null
+  notes: |
+    Committed with the checkout (git add -f past the eqasim-data/* rule, see the .gitignore comment), together
+    with shift_place_weights_without_wolfsburg_salzgitter.csv (same columns, same fit without the municipalities
+    03102000 and 03103000) and shift_place_weights_leave_one_out.csv (record shift_place_weights_leave_one_out).
+    The rule, the weight shares and the table assembly are tested on synthetic units in
+    tests/test_shift_place_fit.py. The weights are not an SrV result and carry no validation claim.
+requirements:
+  synthesis: not_needed
+  matsim: not_needed
+  production: not_needed
+licensing:
+  license: aggregate values (data-protection reviewed); raw SciUse file restricted
+  restricted: false
+  redistribution: allowed
+limitations: |
+  EVERY value is an ASSUMPTION informed by SrV, never an SrV estimate: SrV cannot observe the kind of workplace.
+  Per class (early, late) the share of the class in a destination unit is fitted as a weighted straight line
+  (weight n_effective, classical standard errors) in the unit's share of positive building work weight at shift
+  places (production, logistics, care of shift_place_types.csv); the value at 0 is the rate at ordinary places,
+  the value at 1 the rate at shift places. Evening copies the late weight (ASSUMPTION; it is not fitted
+  on its own). A unit is left out of the fit of a class when it has no respondents (n_effective 0), no positive
+  building work weight or no share of that class; the header names each such unit with its reason.
+
+  The five cases of the rule, in this order: module docstring of braunschweig/synthesis/shift_days/place_fit.py
+  (function fit_place_rates). The raw fit stays readable in the columns.
+  At the build of 2026-12-03 on the candidate release 2025b: with all units early met case 4 and late met case 5
+  (evening with it); without Wolfsburg and Salzgitter early met case 4 and late met case 2. The numbers are in
+  the committed tables, not here.
+
+  Owner's gate (#709, before part 4): the owner confirmed the three weights of shift_place_weights.csv
+  (early from the fit, late at the bound, evening copying late) unchanged on 2026-12-03, after seeing
+  both fit tables and the leave-one-out table. The `source` column keeps the rule case; the weights stay
+  tied to the building release they were fitted on.
+
+  Sample limits: the constant SAMPLE_LIMITS of braunschweig/synthesis/shift_days/place_fit.py. Which units
+  carry the fit is in the leave-one-out table (record shift_place_weights_leave_one_out).
+
+  The weights belong to the building file they were fitted on; the exchange of part 4 refuses them for another.
+  The per-building municipality comes from the building-to-municipality table of the release
+  (building_changes.csv), not from the municipality ledger (municipality_ledger.csv), which holds one row per
+  municipality. These destination shares are the ones the later cross-check of the modelled shift days against SrV
+  (issue TUBS-IVS/eqasim-bs#709) looks at again, so that check is not independent of the weights.
+
+  Owner's gate: the owner confirms the weights or writes other values into the table (source then reads
+  owner, <date>) before part 4 builds the workplace exchange on them. A class with no_evidence or
+  not_identified has no weight until the owner has decided.
+notes: |
+  Part of the shift-days feature (issue TUBS-IVS/eqasim-bs#709, part 1). Types: record shift_place_types.

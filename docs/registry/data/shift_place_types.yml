@@ -1,0 +1,63 @@
+dataset: shift_place_types
+title: Place type of every building use class of the workplace potentials (production, logistics, care, other)
+provider: in-repo table, hand-written for the shift days of issue TUBS-IVS/eqasim-bs#709 from the official shift-work statistics
+vintage: Mikrozensus 2023 (first results) for the statistics behind the choice; the table itself 2026-12-03
+geography: use classes (bosserhof_class, cleaned) of the building file of the workplace potentials; no spatial unit
+crs: null
+roles:
+- reference_table
+used_by: []
+acquisition:
+  method: committed
+  source: |
+    Written by hand; no generating script. One row per use class of the delivered potentials file
+    (braunschweig/buildings/08_redistribution.gpkg, config building_potentials_path) and of the candidate
+    release 2025b; both files carry the same use classes, checked with the stage reader
+    braunschweig.data.building_potentials.load_potentials.
+storage:
+  expected_path: eqasim-data/data/braunschweig/svb/shift_place_types.csv
+  committed: true
+  local_only: false
+verification:
+  verifier_entry: null
+  notes: |
+    Committed with the checkout (git add -f past the eqasim-data/* rule, see the .gitignore comment). The
+    reader rejects a type outside the four and names the use class; the fit refuses a use class that is
+    missing from the table. tests/test_shift_place_fit.py checks that exactly the production, logistics and
+    care use classes are shift places and that the retail and hospitality classes are ordinary places, as the
+    owner decided.
+requirements:
+  synthesis: not_needed
+  matsim: not_needed
+  production: not_needed
+licensing:
+  license: in-repo table, no third-party data; sources are cited, not copied
+  restricted: false
+  redistribution: allowed
+limitations: |
+  Production, logistics and care are the shift places; every other use class is an
+  ordinary place (other). All workers of a place are treated alike: a day-only firm in a production building
+  counts as a shift place, a shift operation in an office-class building does not. No table of researched
+  sites corrects the types.
+
+  Why these three types. Official shift-work statistics (Mikrozensus 2023, first results) show shift work above
+  the average of all employees in
+  - transport and storage and in health and social work, Destatis press release N022 of 28 April 2025
+    (https://www.destatis.de/DE/Presse/Pressemitteilungen/2025/04/PD25_N022_13.html): shift work of 15 % of
+    all dependent employees, 28 % in health and social work, 24 % in transport and storage;
+  - manufacturing, Bundestag printed paper 20/14004, page 199, table 53 (Mikrozensus 2023, first results; the
+    table lists selected economic divisions only): all employees 13.2 %, motor vehicles and parts (WZ 29)
+    27.6 %, metal products (WZ 25) 20.4 %, homes excluding recreation and holiday homes (WZ 87) 42.2 %,
+    health care (WZ 86) 23.6 %, storage and transport services (WZ 52) 20.9 %, land transport (WZ 49) 28.6 %.
+  The two sources give different overall figures (15 % and 13.2 %); each comparison above is made inside one
+  source. These figures were re-read at the sources on 2026-12-03.
+
+  Retail and hospitality are ordinary places all the same: the same press release shows accommodation and food
+  service above the average (shift work 21 %), and table 53 shows retail (WZ 47, 20.7 %) and restaurants and
+  catering (WZ 56, 17.8 %) above its overall figure, but the owner declined a place type for them on
+  2 December 2026. Their unusual hours are in the model through the observed
+  diaries and the ordinary assignment by work weight; the feature has to get the large shift establishments
+  right, whose shift changes are the visible traffic effect.
+notes: |
+  Part of the shift-days feature (issue #709, part 1, task 3b). The weights per class that go with these types
+  are the record shift_place_weights.

@@ -656,6 +656,20 @@ def test_popsim_stage_token_covers_the_attribute_and_trip_mappers():
     assert "braunschweig.popsim.trips" in names
 
 
+def _trips_stage_context():
+    """The declared config options trips_stage.validate() reads (a synpp ValidateContext): the committed
+    reference table sits under the repository's own ``eqasim-data/data``."""
+    from braunschweig.popsim.stage.config_keys import KEY_DEPARTURE_TIME_MODEL
+
+    class _Context:
+        _config = {"data_path": str(REPO_ROOT / "eqasim-data" / "data"), KEY_DEPARTURE_TIME_MODEL: "srv_mapped"}
+
+        def config(self, option):
+            return self._config[option]
+
+    return _Context()
+
+
 def test_trips_stage_declares_a_validate_token_over_its_helpers():
     """braunschweig.popsim.trips_stage had NO validate() at all: editing trips.py
     (the W_ZWECK purpose mapping!) or plan_validation never devalidated its cache."""
@@ -668,8 +682,9 @@ def test_trips_stage_declares_a_validate_token_over_its_helpers():
                      "braunschweig.popsim.sources", "braunschweig.popsim.sources.base",
                      "braunschweig.popsim.sources.mid"):
         assert required in names, required
-    token = trips_stage.validate(None)
+    token = trips_stage.validate(_trips_stage_context())
     assert token["format"] == 2 and token["modules"]  # structured token (braunschweig.synpp_tokens)
+    assert list(token["files"]) == ["srv2023_departure_time_reference.csv"]  # the reference it reads
 
 
 def test_trips_stage_token_covers_the_project_detour_constant(monkeypatch):
@@ -695,7 +710,7 @@ def test_trips_stage_token_covers_the_project_detour_constant(monkeypatch):
              | set(trips_stage._DEFERRED_HELPER_MODULE_NAMES))
     assert "braunschweig.constants" in names
 
-    before = trips_stage.validate(None)
+    before = trips_stage.validate(_trips_stage_context())
     real_getsource = inspect_module.getsource
 
     def _patched_getsource(obj):
@@ -704,7 +719,7 @@ def test_trips_stage_token_covers_the_project_detour_constant(monkeypatch):
         return real_getsource(obj)
 
     monkeypatch.setattr(inspect_module, "getsource", _patched_getsource)
-    after = trips_stage.validate(None)
+    after = trips_stage.validate(_trips_stage_context())
     assert after != before, (
         "editing braunschweig.constants left trips_stage's token unchanged, so a warm "
         "cache would serve trips built with the previous ROUTED_DETOUR_FACTOR")

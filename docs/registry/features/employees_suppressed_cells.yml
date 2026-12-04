@@ -1,0 +1,66 @@
+feature: employees_suppressed_cells
+title: Estimate of the suppressed municipal workplace cells (employees stage)
+area: work
+description: The employees stage reads GENESIS 13111-01-03-5 (employees at the workplace per municipality), the
+  destination attraction of the work gravity model. A cell withheld for confidentiality (marker ".") is estimated
+  from the Landkreis total minus the disclosed municipal values, split by a priors table, instead of counting as
+  zero. The estimates are model inputs, not published statistics. Switch braunschweig.employees_suppressed_cells
+  (district_residual, the default, or zero for the previous reader).
+stages:
+- braunschweig.data.census.employees
+pipelines:
+  popsim_mid: active
+  popsim_open: active
+  simple_ipf_open: active
+lifecycle: active
+production:
+  enabled: true
+  flags:
+  - braunschweig.employees_suppressed_cells
+introduced:
+  issue: '#709'
+  pr: null
+  adr: ADR-0215
+code_paths:
+- braunschweig/data/census/employees.py
+- braunschweig/data/census/suppressed_cells.py
+evidence:
+  tests:
+  - tests/test_employees_suppressed_cells.py
+  - tests/test_employees_ags_merge.py
+  off_path_byte_identical:
+    claimed: 'true'
+    test: tests/test_employees_suppressed_cells.py::test_execute_zero_mode_is_byte_identical_to_the_previous_reader
+    note: |
+      Mode zero reproduces the previous reader byte-identically and does not read or check the Landkreis rows
+      (tests/test_employees_suppressed_cells.py::test_zero_mode_does_not_raise_on_landkreis_rows_and_gives_the_same_output).
+  fallback_rate:
+    instrumented: true
+    log_marker: '[braunschweig.employees] suppressed municipal cells:'
+    note: |
+      The cells estimated from the residual are counted against the rows read, logged with their weight and share
+      and written to employees_report.json (both modes) and to the per-cell ledger; the stage raises when the
+      estimated share exceeds braunschweig.employees_max_estimated_weight_share (an assumption bound, ADR-0215).
+      tests/test_employees_suppressed_cells.py asserts the counts of the report.
+  reference:
+    kind: none
+    note: |
+      The Landkreis total of the same workbook is the exact information the rule uses, not an independent
+      reference. The priors (published BA counts of June 2024 and one stated assumption) only set the relative size
+      of the cells (ADR-0215); the estimates are never compared with a published municipal count.
+validation:
+  state: unvalidated
+  runs: []
+  metric: null
+  note: No run compares the estimated cells with an observed count; the effect on the gravity model is not measured.
+assessment:
+  status: pending
+  by: null
+  date: null
+  pending_reason: |
+    Owner review of the estimate (ADR-0215) and of its effect on the destination attraction; default ON since the
+    change of 2 December 2026.
+  source: ADR-0215
+notes: |
+  Rule and rejected alternatives: ADR-0215. Priors: record svb_workplace_suppressed_cell_priors. The release script of
+  the building potentials (feature workplace_weights_2025) builds on the same estimate.

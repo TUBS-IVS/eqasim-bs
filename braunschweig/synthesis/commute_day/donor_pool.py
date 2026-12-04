@@ -64,6 +64,7 @@ from braunschweig.popsim.chain_matching import derive_age_class
 from braunschweig.popsim.diary_facts import compute_diary_facts, validate_trip_length_km
 from braunschweig.popsim.diary_plan_match import MID_HOLIDAY, NO_DIARY_CODES
 from braunschweig.popsim.trips import (
+    OWN_WORKPLACE_COLUMN, require_own_workplace_marker,
     DEFAULT_PASSIVE_PAIR_ADULT_MIN_AGE_YEARS, DEFAULT_PASSIVE_PAIR_MAX_GAP_MINUTES,
     build_validated_trip_table)
 from braunschweig.popsim.trips_stage import (
@@ -625,7 +626,8 @@ def donor_trips(donors: pd.DataFrame, attributes: pd.DataFrame, wege: pd.DataFra
                 passive_pair_max_gap_minutes: float = DEFAULT_PASSIVE_PAIR_MAX_GAP_MINUTES,
                 passive_pair_adult_min_age_years: int =
                 DEFAULT_PASSIVE_PAIR_ADULT_MIN_AGE_YEARS,
-                dwell_model=None, vectorized_validation: bool = True) -> pd.DataFrame:
+                dwell_model=None, vectorized_validation: bool = True,
+                open_end_donors: pd.Series | None = None) -> pd.DataFrame:
     """The donors' own trip chains in the ``synthesis.population.trips`` CONTRACT, ``donor_id``-keyed.
 
     Built with :func:`braunschweig.popsim.trips.build_validated_trip_table` using the keyword
@@ -664,6 +666,13 @@ def donor_trips(donors: pd.DataFrame, attributes: pd.DataFrame, wege: pd.DataFra
     (e.g. one with MiD coded times) be replaced by a behaviourally similar donor from the same
     pool instead, exactly as the real pipeline does for synthetic workers.
 
+    ``open_end_donors`` (issue #694): the overnight open-day-end decision per MiD donor, a bool
+    Series indexed ``(H_ID, P_ID)`` as built by
+    :func:`braunschweig.popsim.trips_stage.build_open_end_donors`, forwarded to
+    ``build_validated_trip_table``: a donor kept open gets no invented closing home trip, so the
+    spliced home-office day ends away too. ``None`` (default) is the byte-identical pre-#694
+    path. The decision column itself is not part of the narrowed output.
+
     ``donors`` needs ``HP_ID`` (must be unique -- raises otherwise), ``H_ID``, ``P_ID``.
     ``attributes`` needs ``donor_id``, ``sex``, ``age``, ``employed`` (one row per donor,
     matching ``donors`` 1:1). Donors without any MiD trip yield NO rows here (an immobile
@@ -678,7 +687,9 @@ def donor_trips(donors: pd.DataFrame, attributes: pd.DataFrame, wege: pd.DataFra
     renamed to ``donor_id``) plus ``euclidean_distance`` (metres, from MiD ``wegkm_imp`` * 1000 /
     the ENTD detour factor -- the same convention as ``trips_stage.run``) and ``trip_key``
     (traceability) and ``is_synthetic_closure`` (bool: the plan repair's invented closing home
-    trip, carried so the portal stage ends such a stay outside, #570). The raw MiD Wege extras
+    trip, carried so the portal stage ends such a stay outside, #570) and ``to_own_workplace`` (bool:
+    the trip build's own-workplace marker, ``trips.OWN_WORKPLACE_COLUMN``, carried so the work-time
+    classes of a replaced day can be read, issue #709; a missing value raises). The raw MiD Wege extras
     (``W_ZWECK``, ``hvm_imp``, ``wegkm``, ...) are dropped to keep the donor pool small; the
     docstring here is the single place documenting that intentional narrowing.
     """
@@ -729,6 +740,7 @@ def donor_trips(donors: pd.DataFrame, attributes: pd.DataFrame, wege: pd.DataFra
         passive_pair_adult_min_age_years=passive_pair_adult_min_age_years,
         dwell_model=dwell_model,
         vectorized_validation=vectorized_validation,
+        open_end_donors=open_end_donors,
     )
     n_donors_with_trips = table["person_id"].nunique() if len(table) else 0
     logger.info("%s donor trip table built: %d trips for %d/%d donors (valid=%s)",
@@ -760,8 +772,13 @@ def donor_trips(donors: pd.DataFrame, attributes: pd.DataFrame, wege: pd.DataFra
                          "the flag must be True or False for every trip (#570).")
     table[_CLOSURE_COLUMN] = table[_CLOSURE_COLUMN].astype(bool)
 
+    # The own-workplace marker (issue #709, ADR-0219): carried for every donor, checked like the flag above.
+    table[OWN_WORKPLACE_COLUMN] = require_own_workplace_marker(
+        table, where=f"{_LOG_TAG} donor_trips").to_numpy()
+
     extra_columns = [column for column in ("euclidean_distance", "trip_key") if column in table.columns]
     extra_columns.append(_CLOSURE_COLUMN)
+    extra_columns.append(OWN_WORKPLACE_COLUMN)
     contract_columns = ["donor_id" if column == "person_id" else column for column in CONTRACT]
     return table[contract_columns + extra_columns]
 
@@ -848,6 +865,7 @@ def build_home_office_donor_pool(persons: pd.DataFrame, wege: pd.DataFrame, hous
                                  exclude_holidays: bool = False,
                                  exclude_only_rbw: bool = False,
                                  vectorized_validation: bool = True,
+                                 open_end_donors: pd.Series | None = None,
                                  ) -> tuple[pd.DataFrame, pd.DataFrame, dict]:
     """Build the MiD home-office-day donor pool: attributes + trip chains + diagnostics.
 
@@ -885,6 +903,8 @@ def build_home_office_donor_pool(persons: pd.DataFrame, wege: pd.DataFrame, hous
       False keeps the pre-#372 output byte-identical.
     * ``exclude_no_diary`` / ``exclude_holidays`` / ``exclude_only_rbw`` -- forwarded to
       :func:`filter_donor_diaries`.
+    * ``open_end_donors`` -- the overnight open-day-end decision per MiD donor (issue #694),
+      forwarded to :func:`donor_trips`; ``None`` keeps the pre-#694 output byte-identical.
 
     Returns ``(attributes, trips, diagnostics)``. ``attributes`` carries
     :func:`donor_attributes`' columns PLUS the four :func:`attach_trip_derived_attributes` adds
@@ -960,6 +980,7 @@ def build_home_office_donor_pool(persons: pd.DataFrame, wege: pd.DataFrame, hous
         passive_pair_adult_min_age_years=passive_pair_adult_min_age_years,
         dwell_model=dwell_model,
         vectorized_validation=vectorized_validation,
+        open_end_donors=open_end_donors,
     )
     if dwell_model is not None:
         # AFTER the trip build, exactly where trips_stage.run logs the identical report: the

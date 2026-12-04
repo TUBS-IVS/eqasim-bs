@@ -32,6 +32,7 @@ features:
 - purpose_main_fold_code_10
 - rbw_leg_convention
 - departure_time_model
+- overnight_open_day_end
 decisions:
 - ADR-0122
 - ADR-0072
@@ -45,6 +46,7 @@ decisions:
 - ADR-0138
 - ADR-0146
 - ADR-0174
+- ADR-0214
 notes: >-
   Three MiD-ONLY config keys are read by braunschweig.popsim.trips_stage (issues #366 / #367):
   braunschweig.population.popsim.exclude_rbw_legs drops MiD "regelmaessige berufliche Wege"
@@ -57,7 +59,9 @@ notes: >-
   and no MiD Wege table to estimate the dwell from; the two popsim_open fixture configs therefore
   set them to their OFF values explicitly. The stage logs the dropped-leg rates, the closure
   shares and the dwell-fallback rates; is_synthetic_closure marks the synthesised rows on the
-  cached frame and deliberately does NOT reach trips.csv (explicit column list there).
+  cached frame and deliberately does NOT reach trips.csv (explicit column list there). The bool column
+  to_own_workplace (trips.OWN_WORKPLACE_COLUMN, ADR-0219) marks a trip to the own workplace (MiD W_ZWECK 1, False
+  on a synthesised return) on the cached frame for the work-time classes; a lost value raises.
 
 
   PURPOSE CORRECTNESS (issues #373 / #372, ADR-0111 / ADR-0112, feature records
@@ -138,17 +142,30 @@ notes: >-
   then (since ADR-0136 the token covers the stage's whole import closure);
   the last four are CROSS-package, which tests/test_synpp_helper_hash_invariant.py cannot police.
   The mechanism itself -- precision rule, mapping, ladder, guards, the second call site in the
-  reporting-day view -- lives once in docs/codebase/notes/departure-time-model.md.
+  reporting-day view -- lives once in docs/codebase/notes/departure-time-model.md. The token also
+  holds the content hash of srv2023_departure_time_reference.csv when the model is srv_mapped
+  (departure_time_model.reference_file_token; a missing table raises), so a rebuilt reference
+  devalidates the cache.
 
 
   UNUSED MiD WEGE COLUMNS (ADR-0138): execute() drops the MiD Wege columns listed in
-  braunschweig.popsim.unused_mid_wege_columns (157 columns that no first-party code or
-  configuration reads) from the donor Wege before the trip build joins them onto the synthetic
-  persons, releasing the full-width frame and the unread MiD attribute tables at that point; the
+  braunschweig.popsim.unused_mid_wege_columns (156 columns that no first-party code or
+  configuration reads; W_FOLGETAG left the list because the work-time class rules of #709
+  read it) from the donor Wege before the trip build joins them onto the synthetic persons,
+  releasing the full-width frame and the unread MiD attribute tables at that point; the
   ENTD path is untouched. The drop logs the dropped and kept column counts and the Wege frame's
   size before and after, and warns when listed columns are missing from the delivery. The cached
   trip table (and synthesis.population.trips.final) therefore no longer carries the listed
-  columns; trips.csv is unchanged (explicit column list). tests/test_unused_mid_wege_columns.py
+  columns, but now carries W_FOLGETAG (one more column than before, which changes this stage's
+  cache); trips.csv is unchanged (explicit column list). The list module is also in the cache
+  tokens of braunschweig.analysis.synthesis.departure_time_vs_srv,
+  braunschweig.synthesis.commute_day.home_office_donors_stage,
+  braunschweig.synthesis.commute_day.state_stage,
+  braunschweig.synthesis.commute_day.trips_day_stage and
+  braunschweig.synthesis.student_incommuters, so the change devalidates their caches too, and
+  W_FOLGETAG reaches these stages with the trip table; on a replaced commute day it is null,
+  because braunschweig.synthesis.commute_day.plan_replacement nulls every extra
+  column the donor trips do not carry. tests/test_unused_mid_wege_columns.py
   fails as soon as code or configuration names a listed column; the maintainer rule is
   docs/codebase/notes/unused-mid-wege-columns.md.
 
