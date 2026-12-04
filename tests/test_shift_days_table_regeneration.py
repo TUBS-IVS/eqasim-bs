@@ -3,10 +3,11 @@
 Data-gated: the SrV scientific-use files, the census JSON and the building release 2025b are
 local-only and gitignored, so this test skips with a reason in a checkout without them (CI and a
 fresh worktree). Where they are present it runs the three builders' ``main()`` into ``tmp_path`` and
-asserts that every data row equals the committed table; the ``#`` header lines may differ (they
-carry the build date). Numeric columns are compared with a tight relative tolerance (``RTOL``,
-``ATOL``: the raking and the matrix inverse may differ in the last digit on another BLAS), all
-other columns exactly.
+asserts that every data row equals the committed table. The ``#`` header lines may differ in their
+wording and build date, but every SHA-256 digest they name (the code that built the table, the input
+files) must be the committed one, so a header that names a stale code or input digest fails.
+Numeric columns are compared with a tight relative tolerance (``RTOL``, ``ATOL``: the raking and
+the matrix inverse may differ in the last digit on another BLAS), all other columns exactly.
 
 ``EQASIM_BS_SHIFT_DAYS_DATA_DIR`` may name another ``eqasim-data/data/braunschweig`` folder that
 holds the raw inputs (for a worktree whose own data folder has no gitignored files); the committed
@@ -16,6 +17,7 @@ Also covers ``place_fit.read_candidate_buildings`` on a tiny fixture of the real
 """
 import importlib.util
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -69,7 +71,19 @@ def _column_differs(new: pd.Series, committed: pd.Series) -> bool:
     return not new[~is_float].equals(committed[~is_float])
 
 
+#: a SHA-256 digest named in a header line (code or input file)
+_DIGEST = re.compile(r"\b[0-9a-f]{64}\b")
+
+
+def _header_digests(path: Path) -> list:
+    """The SHA-256 digests the ``#`` header lines of a table name, in order."""
+    with open(path, encoding="utf-8") as handle:
+        return [digest for line in handle if line.startswith("#") for digest in _DIGEST.findall(line)]
+
+
 def _tables_differ(new: Path, committed: Path) -> bool:
+    if _header_digests(new) != _header_digests(committed):
+        return True
     new_rows, committed_rows = _data_rows(new), _data_rows(committed)
     if list(new_rows.columns) != list(committed_rows.columns) or len(new_rows) != len(committed_rows):
         return True
@@ -93,6 +107,12 @@ def test_the_table_comparison_allows_a_last_digit_but_nothing_else(tmp_path):
     assert not _tables_differ(write("h.csv", "code,n,share\n03101,12,0.5000000000001\n03102,7,0.25\n"), ids)
     assert _tables_differ(write("i.csv", "code,n,share\n3101,12,0.5\n03102,7,0.25\n"), ids)
     assert _tables_differ(write("j.csv", "code,n,share\n03101,13,0.5\n03102,7,0.25\n"), ids)
+    # a header that names another code or input digest is stale, whatever its date says
+    stamped = write("k.csv", "# Code: x.py text sha256 " + "a" * 64 + "\n" + head + "u1,0.5,True\n")
+    assert not _tables_differ(write("l.csv", "# Built today; Code: x.py text sha256 " + "a" * 64 + "\n" + head
+                                    + "u1,0.5,True\n"), stamped)
+    assert _tables_differ(write("m.csv", "# Code: x.py text sha256 " + "b" * 64 + "\n" + head + "u1,0.5,True\n"),
+                          stamped)
 
 
 @pytest.mark.skipif(not all(p.is_file() for p in RAW_INPUTS),
