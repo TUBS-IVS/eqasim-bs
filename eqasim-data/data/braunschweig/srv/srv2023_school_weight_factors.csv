@@ -4,7 +4,7 @@
 # ASSUMPTION 1: SrV V_SCHULAB code 3, the MiD class bildung1 == 4 and the census class Fachhochschul- or Hochschulreife (ABSCH-FHRABI) mean the same degree. ASSUMPTION 2: the school-degree bias among the workers of an age band equals that of the whole band (the factor is fitted on all persons of the band and applied to the workers).
 # Persons: 18223 read, 0 dropped for a negative weight, 11498 eligible, 6431 outside the age bands, 294 of class other, 0 with a missing or zero weight
 # Effect on the persons the district work control counts (14836 persons aged 14 and over, at home or mobile, readable employment status; trips from SrV2023_Wege.csv sha256 f5b6e97513fc4f616f6da342b602965c5cb0403c9a48993d59ca8cc5076dfcdd), plain -> corrected weight: employed_share 0.5394 -> 0.5381; work_trip_share 0.4001 -> 0.3974; work_trip_share_among_employed 0.7032 -> 0.7030
-# Built 2026-12-04 by scripts/build_srv_school_weight.py (text sha256 cbcbc13f0c11d00e8d25dde996b90434969092d86de2102d407f206a3370f29a) with braunschweig/calibration/srv_school_weight.py (text sha256 2f8df71330a0472dafef6891127b5dc1b67802bcab295e95257a9a2dd62dbaac)
+# Built 2026-12-05 by scripts/build_srv_school_weight.py (text sha256 fc5139638f89ab9a9d4c564e18c5a80413b6e5d18dfa6107bae251a539b4077d) with braunschweig/calibration/srv_school_weight.py (text sha256 2f8df71330a0472dafef6891127b5dc1b67802bcab295e95257a9a2dd62dbaac)
 kreis,age_band,sex,school_class,factor,n_persons
 03101,20_29,d,with,0.9999999999999999,3
 03101,20_29,f,with,0.9113584462380043,243

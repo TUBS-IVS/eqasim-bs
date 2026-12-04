@@ -45,6 +45,7 @@ REPO = Path(__file__).resolve().parents[1]
 if str(REPO) not in sys.path:
     sys.path.insert(0, str(REPO))
 
+from braunschweig.generated_table_digest import generated_table_sha256  # noqa: E402
 from braunschweig.synpp_tokens import file_sha256, text_file_sha256  # noqa: E402
 from braunschweig.synthesis.shift_days import place_fit as F  # noqa: E402
 
@@ -172,9 +173,12 @@ def main(argv=None) -> int:
     without, frame_without = _fit_table(destination, shares, exclude_units=plant_cities,
                                         max_weight=args.max_weight)
 
-    digests = ("destination table %s (text sha256 %s); %s, building file %s (sha256 %s); building-to-municipality "
-               "table %s (text sha256 %s); place types %s (text sha256 %s)"
-               % (args.destination_table.name, text_file_sha256(args.destination_table), args.building_release_label,
+    # The destination table is generated (dated header): its digest leaves out the build-date line
+    # (braunschweig.generated_table_digest), so a rebuild on another day names the same digest.
+    digests = ("destination table %s (sha256 without its Built line %s); %s, building file %s (sha256 %s); "
+               "building-to-municipality table %s (text sha256 %s); place types %s (text sha256 %s)"
+               % (args.destination_table.name, generated_table_sha256(args.destination_table),
+                  args.building_release_label,
                   args.buildings.name, file_sha256(args.buildings), args.building_municipalities.name,
                   text_file_sha256(args.building_municipalities), args.place_types.name,
                   text_file_sha256(args.place_types)))

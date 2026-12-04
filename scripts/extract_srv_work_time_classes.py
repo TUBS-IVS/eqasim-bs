@@ -70,6 +70,7 @@ from braunschweig.calibration import srv_school_weight as S  # noqa: E402
 from braunschweig.calibration import work_time_classes as W  # noqa: E402
 from braunschweig.calibration.srv_distance_targets import WOLFSBURG_KREIS, ZGB_KREISE  # noqa: E402
 from braunschweig.popsim import kreis_attribute_control as KAC  # noqa: E402
+from braunschweig.generated_table_digest import generated_table_sha256  # noqa: E402
 from braunschweig.synpp_tokens import file_sha256, text_file_sha256  # noqa: E402
 from braunschweig.synthesis.shift_days import place_fit as PF  # noqa: E402
 from braunschweig.synthesis.shift_days.place_fit import SAMPLE_LIMITS  # noqa: E402
@@ -648,7 +649,10 @@ def _digest_lines(raw: Path, factors: Path) -> list:
                        for name in (S.PERSONS_FILE, S.HOUSEHOLDS_FILE, TRIPS_FILE))
     code = ", ".join("%s text sha256 %s" % (p.relative_to(REPO).as_posix(), text_file_sha256(p))
                      for p in (SCRIPT_PATH,) + MODULE_PATHS)
-    return ["Inputs: %s; %s text sha256 %s" % (inputs, factors.name, text_file_sha256(factors)),
+    # The factor table is itself generated (dated header): its digest leaves out the build-date line, so a rebuild
+    # on another day with the same inputs and code names the same digest (braunschweig.generated_table_digest).
+    return ["Inputs: %s; %s sha256 without its Built line %s" % (inputs, factors.name,
+                                                                  generated_table_sha256(factors)),
             "Code: %s" % code]
 
 

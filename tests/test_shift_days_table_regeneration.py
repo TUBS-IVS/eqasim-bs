@@ -168,3 +168,42 @@ def test_candidate_buildings_keep_the_ags_as_text_and_take_the_work_weight(tmp_p
     assert pd.isna(out.loc["DENIAL01000001B2", "municipality"])     # not in the ledger: no municipality
     assert out["work_weight"].to_dict() == {"DENIAL01000002A1": 12.5, "way/12": 0.0, "DENIAL01000001B2": 3.0}
     assert out.loc["DENIAL01000002A1", "bosserhof_class"] == "industrial operations production"
+
+
+def test_the_generated_table_digest_ignores_only_the_build_date(tmp_path):
+    """PR #722 review: a downstream header names its generated inputs by a digest that leaves out the input's
+    '# Built <date>' line, so a rebuild on another day keeps the digest, while a changed data row, a changed digest
+    in another header line or another build line still changes it."""
+    from braunschweig.generated_table_digest import generated_table_sha256
+
+    def write(name, built, row="u1,0.5", code="Code: x.py text sha256 " + "a" * 64):
+        path = tmp_path / name
+        path.write_text(f"# Table header\n# {built}\n# {code}\nunit,share\n{row}\n", encoding="utf-8")
+        return generated_table_sha256(path)
+
+    base = write("a.csv", "Built 2026-12-04 by scripts/x.py")
+    assert write("b.csv", "Built 2026-12-05 by scripts/x.py") == base
+    assert write("c.csv", "Built 2026-12-04 by scripts/x.py", row="u1,0.6") != base
+    assert write("d.csv", "Built 2026-12-04 by scripts/x.py", code="Code: x.py text sha256 " + "b" * 64) != base
+    assert write("e.csv", "Made 2026-12-04 by scripts/x.py") != base
+
+
+@pytest.mark.skipif(not all(p.is_file() for p in RAW_INPUTS[:4]),
+                    reason="local-only raw inputs (SrV 2023 raw files, census 2000S-2038 JSON) are not in this checkout")
+def test_a_rebuild_of_the_factor_table_on_another_day_keeps_the_downstream_digests(tmp_path):
+    """The school-weight factor table built on two different days differs only in its Built line, and the SrV
+    work-time-class exports name the same input digest for both (the defect: a header check that fails on the day
+    after the build although nothing changed)."""
+    from braunschweig.generated_table_digest import generated_table_sha256
+    school = _load("build_srv_school_weight")
+    extract = _load("extract_srv_work_time_classes")
+    built = {}
+    for day in ("2026-01-01", "2026-02-02"):
+        out = tmp_path / day
+        assert school.main(["--raw", str(RAW_SRV), "--census", str(CENSUS), "--out-dir", str(out),
+                            "--build-date", day]) == 0
+        built[day] = out / school.FACTOR_TABLE
+    first, second = built.values()
+    assert first.read_bytes() != second.read_bytes()
+    assert generated_table_sha256(first) == generated_table_sha256(second)
+    assert extract._digest_lines(RAW_SRV, first) == extract._digest_lines(RAW_SRV, second)

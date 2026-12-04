@@ -16,7 +16,8 @@ acquisition:
     release 2025b> --building-municipalities <building_changes.csv of that release> --building-release-label
     "buildings release 2025b" --out-dir <dir>. Reads the committed destination table
     srv2023_work_time_class_by_destination.csv, the place types shift_place_types.csv and the two local release
-    files. The CSV header names the text sha256 of the destination table, the sha256 of the building file (raw
+    files. The CSV header names the sha256 of the destination table without its Built line
+    (braunschweig.generated_table_digest), the sha256 of the building file (raw
     bytes), the text sha256 (line endings read as LF) of its building-to-municipality table building_changes.csv,
     which the exchange compares, and the text sha256 of the place types, of the script and of the module.
   script: scripts/estimate_shift_place_weight.py

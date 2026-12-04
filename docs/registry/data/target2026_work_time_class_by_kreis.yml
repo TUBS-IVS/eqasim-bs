@@ -26,7 +26,8 @@ acquisition:
         srv2023_work_time_class_wolfsburg_inputs): the Wolfsburg inputs per school class;
       - popsim/zensus2022_school_degree_by_kreis_age.csv (data record
         zensus2022_school_degree_by_kreis_age): Wolfsburg's school mix at ages 20-69.
-    The header names the LF-normalised sha256 of the four inputs and of the script.
+    The header names the sha256 of the four inputs without their Built lines (braunschweig.generated_table_digest)
+    and the text sha256 of the script.
   script: scripts/build_work_time_class_target.py
 storage:
   expected_path: eqasim-data/data/braunschweig/targets/target2026_work_time_class_by_kreis.csv
