@@ -774,7 +774,8 @@ def test_the_resident_share_stage_counts_the_residents_and_writes_its_report(tmp
 
 def test_the_resident_share_stage_refuses_a_cause_count_that_disagrees_with_the_classifier(monkeypatch):
     trips, work, places = _resident_trips_with_unclassified_stays()
-    monkeypatch.setattr(shares_stage._wtc, "unclassified_stay_causes", lambda trips, classes: pd.Series(dtype=object))
+    monkeypatch.setattr(shares_stage._wtc, "unclassified_stay_causes",
+                        lambda trips, classes, **_: pd.Series(dtype=object))
     with pytest.raises(ValueError, match="2 resident\\(s\\) at work without a class but 0 cause"):
         shares_stage.residents_at_work(trips, work, places)
 

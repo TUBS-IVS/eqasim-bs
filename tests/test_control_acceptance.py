@@ -1102,3 +1102,75 @@ def test_the_signatures_read_from_a_batch_folder_split_the_donors_as_the_income_
         batch / "controls.csv", index=False)
     with pytest.raises(ca.ControlSignatureError, match="no_such_column"):
         ca.solve_control_signatures(tmp_path, households, persons)
+
+
+def test_the_output_directory_is_cleared_only_when_the_script_owns_it(tmp_path, capsys):
+    """The script removes its report names from --out-dir before a call, but only from a directory it marked as its
+    own: a summary.md somebody else put there is refused (usage error) and left as it is; a file under another
+    name is no conflict; a directory the script marked is reused."""
+    script = _script()
+    common, stages, work_dirs = _write_cli_inputs(tmp_path, script)
+    out = tmp_path / "out"
+    out.mkdir()
+    (out / "summary.md").write_text("notes of another tool", encoding="utf-8")
+    args = _pair_args(stages, work_dirs) + common
+    with pytest.raises(SystemExit) as refused:
+        script.main(args)
+    assert refused.value.code == 2
+    assert "summary.md" in capsys.readouterr().err
+    assert (out / "summary.md").read_text(encoding="utf-8") == "notes of another tool"
+    assert [path.name for path in out.iterdir()] == ["summary.md"]  # nothing written, nothing claimed
+
+    (out / "summary.md").rename(out / "notes.md")
+    assert script.main(args) == script.EXIT_ACCEPTANCE_FAILED
+    assert (out / script.OWNERSHIP_MARKER).is_file()
+    assert (out / "notes.md").read_text(encoding="utf-8") == "notes of another tool"
+    # the marked directory is the script's own: the next call replaces its reports
+    (out / "control_fit_on.csv").write_text("stale", encoding="utf-8")
+    assert script.main(args + ["--diagnostics-only"]) == 0
+    assert (out / "control_fit_on.csv").read_text(encoding="utf-8") != "stale"
+    assert (out / "notes.md").is_file()
+
+
+@pytest.mark.parametrize("damage", ["expression_fails", "donor_missing_from_the_seed"])
+def test_signatures_that_cannot_be_built_fail_point_zero_with_and_without_the_override(tmp_path, damage):
+    """The override covers a mismatch of the control signatures per cell, not signatures that cannot be built: a
+    control expression that does not evaluate, or a placed donor without a row in the batch seed (which would
+    crash later in the seed join), is an invalid pair with exit 3 either way."""
+    script = _script()
+    common, stages, work_dirs = _write_cli_inputs(tmp_path, script)
+    if damage == "expression_fails":
+        path = Path(work_dirs["on"]) / "batch_000" / "configs" / "controls.csv"
+        pd.read_csv(path).assign(expression="persons.no_such_column > 0").to_csv(path, index=False)
+        expected = "no_such_column"
+    else:
+        # the batch placed donor 99 and the stage holds it (the donors agree), but the batch seed has no row for it
+        frame = _stage_frame()
+        frame.loc[frame["household_id"] == f"{D2}_2_0", ["H_ID", "source_H_ID"]] = 99
+        _replace_stage(stages["on"], frame)
+        _write_batch_output(work_dirs["on"], frame)
+        expected = "without a row in the batch seed"
+    for flags in ([], ["--allow-control-signature-mismatch"]):
+        status = script.main(_pair_args(stages, work_dirs) + common + ["--diagnostics-only", *flags])
+        assert status == script.EXIT_INVALID_PAIR
+        identity = _point_zero(tmp_path).query("scope == 'run identity'")
+        assert not identity["passed"].any() and identity["reason"].str.contains(expected).any()
+        assert "accepted by an override flag" not in (tmp_path / "out" / "summary.md").read_text(encoding="utf-8")
+
+
+def test_a_stage_person_without_a_home_district_fails_point_zero(tmp_path):
+    """A placed person without departement_id cannot be counted on the home district: an invalid pair with its
+    point-0 row and exit 3, not a crash that leaves no verdict."""
+    script = _script()
+    common, stages, work_dirs = _write_cli_inputs(tmp_path, script)
+    frame = _stage_frame()
+    frame["departement_id"] = frame["departement_id"].astype(object)
+    frame.loc[0, "departement_id"] = None
+    _replace_stage(stages["on"], frame)
+    assert script.main(_pair_args(stages, work_dirs) + common + ["--diagnostics-only"]) == script.EXIT_INVALID_PAIR
+    acceptance = pd.read_csv(tmp_path / "out" / "acceptance_populationsim.csv", dtype={"ars5": str})
+    assert set(acceptance["point"]) == {0}
+    home = acceptance.query("scope == 'home district'")
+    assert len(home) == 1 and not home["passed"].any()
+    assert "run with the control" in home["reason"].iloc[0] and "1 of 5 persons" in home["reason"].iloc[0]
+    assert "Verdict: INVALID PAIR" in (tmp_path / "out" / "summary.md").read_text(encoding="utf-8")

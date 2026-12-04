@@ -375,7 +375,8 @@ def read_solve_crosswalk(work_dir) -> pd.Series:
 
 
 def split_stage_population(stage_frame: pd.DataFrame, district_column: str = STAGE_DISTRICT_COLUMN, *,
-                           solve_crosswalk: pd.Series | None = None) -> tuple[pd.DataFrame, pd.DataFrame]:
+                           solve_crosswalk: pd.Series | None = None,
+                           allow_missing_district: bool = False) -> tuple[pd.DataFrame, pd.DataFrame]:
     """``(households, persons)`` from the one person-level frame the PopulationSim stage returns.
 
     The stage output has one row per placed person, keyed by ``household_id`` / ``person_id`` (the
@@ -385,7 +386,9 @@ def split_stage_population(stage_frame: pd.DataFrame, district_column: str = STA
     columns are those of its first person row. Raises if a ``household_id`` carries two districts, or if
     any person has no district: every placed household was put in a Zensus cell of the run's districts,
     so a missing code means a broken cell join, and dropping those persons would shift every share
-    (no real case needs a warning instead).
+    (no real case needs a warning instead). ``allow_missing_district`` leaves that one refusal to the
+    caller, which must then publish :func:`home_district_problems` before it counts anything (the
+    evaluation script: a failed point-0 row and its exit status instead of a crash without a verdict).
 
     ``solve_crosswalk`` (:func:`read_solve_crosswalk` of the run): adds :data:`SOLVE_DISTRICT_COLUMN`, the
     district the solve's geography gives the placed cell (:data:`PLACED_CELL_COLUMN`). Raises when the
@@ -406,7 +409,7 @@ def split_stage_population(stage_frame: pd.DataFrame, district_column: str = STA
     n_missing = int(persons["ars5"].isna().sum())
     LOGGER.info("[control_acceptance] stage population: %d persons, %d households, %d persons without a district",
                 len(persons), persons[PLACED_HOUSEHOLD_ID].nunique(), n_missing)
-    if n_missing:
+    if n_missing and not allow_missing_district:
         raise ValueError(f"split_stage_population: {n_missing} of {len(persons)} persons have no value in "
                          f"{district_column!r}; the cell join of the stage is broken")
     if solve_crosswalk is not None:
@@ -436,6 +439,25 @@ def cells_outside_crosswalk(persons: pd.DataFrame, solve_crosswalk: pd.Series) -
     return (f"{int(unknown.sum())} of {len(persons)} persons live in {cells[unknown].nunique()} cell(s) not in "
             f"the solve's {CROSSWALK_FILE} (e.g. {cells[unknown].unique()[:3].tolist()}); the crosswalk is not "
             "the one of this run")
+
+
+def home_district_problems(persons: pd.DataFrame) -> list:
+    """Why the placed persons cannot all be counted on their home district; empty when they can.
+
+    ``persons``: the persons of :func:`split_stage_population` (``ars5`` = the stage's
+    :data:`STAGE_DISTRICT_COLUMN`). The census verdict of point 2 and the diaries of point 3 are counted on
+    the home district, and :func:`control_fit` refuses to group a unit without one, so a person without a
+    home district makes the stage population unusable: one problem text with the persons and placed
+    households concerned.
+    """
+    missing = persons["ars5"].isna()
+    LOGGER.info("[control_acceptance] home district: %d of %d persons (%.2f%%) have none", int(missing.sum()),
+                len(persons), 100.0 * float(missing.mean()) if len(persons) else 0.0)
+    if not missing.any():
+        return []
+    return [f"{int(missing.sum())} of {len(persons)} persons in "
+            f"{persons.loc[missing, PLACED_HOUSEHOLD_ID].nunique()} placed household(s) have no home district "
+            f"({STAGE_DISTRICT_COLUMN}); the cell join of the stage is broken"]
 
 
 def solve_district_problems(persons: pd.DataFrame, solve_crosswalk: pd.Series, solve_districts) -> list:
@@ -1222,15 +1244,19 @@ def stage_matches_work_dir(households: pd.DataFrame, work_dir, seed_households: 
 
     The first two levels follow from the stage's code alone and have no override. The signature level also
     needs the batch control list to split the donors no finer than the placement's own catalog did; that is
-    the design of ``popsim.stage._placement_income_catalog`` and UNVERIFIED on a real run, so it is reported
-    apart (``signature_problem``) and the caller may accept it explicitly
-    (``scripts/evaluate_work_time_class_runs.py --allow-control-signature-mismatch``).
+    the design of ``popsim.stage._placement_income_catalog`` and UNVERIFIED on a real run, so a MISMATCH at
+    it is reported apart (``signature_problem``) and the caller may accept it explicitly
+    (``scripts/evaluate_work_time_class_runs.py --allow-control-signature-mismatch``). Signatures that
+    cannot be built at all are no such mismatch: a control expression that does not evaluate
+    (:class:`ControlSignatureError`) or a placed donor without a row in the batch seed (the seed join of
+    the evaluation would fail on it) is in ``problems`` and has no override.
 
     Returns ``None`` when no batch folder holds the output file (a work directory without finished
     batches: nothing to check, the caller logs and reports it), else a dict: ``n_households``,
     ``n_output_rows``, ``n_moved`` (stage households whose own (cell, donor) pair is no batch row: moved by
-    the placement, or foreign), ``problems`` (texts of the failed levels without an override; empty when
-    they hold) and ``signature_problem`` (text, or ``None`` when the signature level holds).
+    the placement, or foreign), ``problems`` (texts of the failures without an override, signatures that
+    cannot be built included; empty when there is none) and ``signature_problem`` (text of a mismatch at
+    the signature level, or ``None``).
 
     Raises:
         FileNotFoundError: no ``batch_*`` folder.
@@ -1277,7 +1303,7 @@ def stage_matches_work_dir(households: pd.DataFrame, work_dir, seed_households: 
     try:
         signatures = solve_control_signatures(work_dir, seed_households, seed_persons)
     except ControlSignatureError as error:
-        signature_problem = f"the control signatures of the solve's donors cannot be built ({error})"
+        problems.append(f"the control signatures of the solve's donors cannot be built ({error})")
     else:
         stage_keys["signature"] = stage_keys["donor"].map(signatures)
         output_keys["signature"] = output_keys["donor"].map(signatures)
@@ -1285,8 +1311,8 @@ def stage_matches_work_dir(households: pd.DataFrame, work_dir, seed_households: 
         surplus, missing = _multiset_difference(stage_keys.dropna(subset=["signature"]),
                                                 output_keys.dropna(subset=["signature"]), ["cell", "signature"])
         if n_unknown:
-            signature_problem = (f"{n_unknown} placed household(s) or batch output row(s) name a donor without a row "
-                                 "in the batch seed, so they have no control signature")
+            problems.append(f"{n_unknown} placed household(s) or batch output row(s) name a donor without a row in "
+                            "the batch seed, so they have no control signature")
         elif surplus or missing:
             signature_problem = (f"the households per cell and control signature differ from the batch outputs: "
                                  f"{surplus} household(s) beyond and {missing} short of the rows of their cell and "
@@ -1295,8 +1321,9 @@ def stage_matches_work_dir(households: pd.DataFrame, work_dir, seed_households: 
               "signature_problem": signature_problem}
     LOGGER.info("[control_acceptance] stage vs work directory: %d placed households, %d batch output rows; %d "
                 "(%.2f%%) are no batch row with their own cell and donor (moved by the income placement, or "
-                "foreign); levels without an override failed: %d; control signature level: %s", n_stage, n_output,
-                n_moved, 100.0 * n_moved / max(n_stage, 1), len(problems), signature_problem or "holds")
+                "foreign); failures without an override: %d; mismatch of the control signatures per cell: %s",
+                n_stage, n_output, n_moved, 100.0 * n_moved / max(n_stage, 1), len(problems),
+                signature_problem or "none")
     return result
 
 

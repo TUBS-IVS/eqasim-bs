@@ -79,7 +79,9 @@ def residents_at_work(trips: pd.DataFrame, workplaces: pd.DataFrame, places: pd.
     the class the PopulationSim seed gives the same diary; ``without_class`` counts them by cause
     (``work_time_classes.unclassified_stay_causes``: ``censored_stay``, ``unreadable_time``; with or without a
     place). A workplace without a row in the places stage raises (a broken join, never "no place")."""
-    stays = _wtc.stays_from_trip_table(trips)
+    # One copy and sort of the trip table for the stays and for the causes of the unclassified residents below.
+    prepared_trips = _wtc.prepare_trip_table(trips)
+    stays = _wtc.stays_from_trip_table(trips, prepared=prepared_trips)
     classes = _wtc.classify_persons(stays, ["person_id"])
     # stays_from_trip_table validated the marker: complete bool.
     at_work = pd.DataFrame({"person_id": pd.unique(trips.loc[trips["to_own_workplace"].astype(bool), "person_id"])})
@@ -90,7 +92,7 @@ def residents_at_work(trips: pd.DataFrame, workplaces: pd.DataFrame, places: pd.
                          % (len(unknown_persons), sorted(unknown_persons, key=str)[0]))
     at_work = at_work.merge(classes[["person_id", "work_time_class"]], on="person_id", how="left",
                             validate="one_to_one")
-    causes = _wtc.unclassified_stay_causes(trips, classes)
+    causes = _wtc.unclassified_stay_causes(trips, classes, prepared=prepared_trips)
     if len(causes) != int(at_work["work_time_class"].isna().sum()):
         raise ValueError("[resident_class_shares_stage] %d resident(s) at work without a class but %d cause(s); the "
                          "classifier and its cause count disagree" % (int(at_work["work_time_class"].isna().sum()),

@@ -356,15 +356,19 @@ def _workers(df_work, persons, homes, places, trips, weights, *, origin_column, 
     frame["centre_y"] = [centre[zone][1] for zone in frame["origin_zone"]]
     frame["far_side"] = np.hypot(frame["work_x"] - frame["centre_x"], frame["work_y"] - frame["centre_y"]) > far_min_m
 
-    stays = _work_time_classes.stays_from_trip_table(trips)
+    # One copy and sort of the trip table for the stays and for the causes of the unclassified workers below.
+    prepared_trips = _work_time_classes.prepare_trip_table(trips)
+    stays = _work_time_classes.stays_from_trip_table(trips, prepared=prepared_trips)
     classes = _work_time_classes.classify_persons(stays, ["person_id"])
     frame["work_time_class"] = frame["person_id"].map(dict(zip(classes["person_id"], classes["work_time_class"])))
     # A worker without a classified stay at the own workplace is `other` (ADR-0219 decision 4); counted and bounded
     # in execute(). A worker WITH a trip there but no classified stay is counted by cause (a censored stay: the trip
-    # build dropped the closing leg or it is unreadable; or an unreadable time of the trip to the workplace), NaN for every other worker.
+    # build dropped the closing leg or it is unreadable; or an unreadable time of the trip to the workplace), NaN for
+    # every other worker.
     frame["class_from_trips"] = frame["work_time_class"].notna()
     frame["in_trip_table"] = frame["person_id"].isin(set(trips["person_id"]))
-    frame["unclassified_cause"] = frame["person_id"].map(_work_time_classes.unclassified_stay_causes(trips, classes))
+    frame["unclassified_cause"] = frame["person_id"].map(
+        _work_time_classes.unclassified_stay_causes(trips, classes, prepared=prepared_trips))
     frame["work_time_class"] = frame["work_time_class"].fillna(_exchange.OTHER)
 
     place = places.drop_duplicates("location_id").set_index("location_id")

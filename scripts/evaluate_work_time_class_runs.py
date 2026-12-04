@@ -24,8 +24,11 @@ Exit status (the verdict files are written in every case but a crash, which leav
   override: ``--allow-control-signature-mismatch`` turns its mismatch into a recorded note on the point-0 row,
   named in the summary); and every placed cell of each stage cache file must have a district of its own run's
   KREIS control totals in its own work directory's crosswalk (``control_acceptance.solve_district_problems``).
-  A stage file that fails run identity or solve geography is not evaluated: points 1 to 4 are not computed,
-  and the output directory holds point 0 only (``acceptance_populationsim.csv``, ``summary.md``). Solve
+  Every placed person also needs a home district (``control_acceptance.home_district_problems``).
+  A stage file that fails run identity, solve geography or home district is not evaluated: points 1 to 4 are
+  not computed, and the output directory holds point 0 only (``acceptance_populationsim.csv``,
+  ``summary.md``). Signatures that cannot be built (a control expression that does not evaluate, a placed
+  donor without a row in the batch seed) are no mismatch the override covers. Solve
   (``control_acceptance.check_run_pair``): the run with the control must have solved the work-time-class
   control and the run without it must not, every other KREIS control must be solved by both or neither,
   and the configured registry controls of each run (point 4's list) must equal those its batches solved.
@@ -84,7 +87,10 @@ Inputs
 
 Outputs under ``--out-dir``, which holds the evidence of ONE call: the seven files of an earlier call are
 removed before anything is read (logged), so a point-0-only result or a crash never stands beside reports of
-another comparison. ``margins_used_off.csv``, ``margins_used_on.csv``, ``control_fit_off.csv``,
+another comparison. The script removes them only from a directory it marked as its own
+(:data:`OWNERSHIP_MARKER`, written on every call); a directory without the marker that holds one of the seven
+names is refused as a usage error (exit status 2, nothing deleted or written: :func:`prepare_output_directory`).
+``margins_used_off.csv``, ``margins_used_on.csv``, ``control_fit_off.csv``,
 ``control_fit_on.csv``, ``diaries_on.csv`` (:data:`POINT_OUTPUTS`: written only when points 1 to 4 were
 computed), ``acceptance_populationsim.csv`` (point 0 = the pair check, points
 1 to 4; point 2 is judged on the census share, with the comparison to the solve's share in ``solve_*`` columns)
@@ -147,24 +153,47 @@ POINT_OUTPUTS = ("margins_used_off.csv", "margins_used_on.csv", "control_fit_off
 VERDICT_OUTPUTS = ("acceptance_populationsim.csv", "summary.md")
 
 
-def remove_previous_outputs(out_dir: Path) -> list:
-    """Remove the evaluator-owned files of an earlier call from ``out_dir``; returns the removed names.
+#: The file the script writes into every output directory it uses. Only a directory that holds it is cleared of
+#: the report names: ``summary.md`` alone does not show whose file it is.
+OWNERSHIP_MARKER = ".evaluate_work_time_class_runs.outputs"
 
-    The output directory documents one comparison. Without this, a call that publishes point 0 only (an
-    invalid pair) or that crashes would leave the control fits, margins, diaries or even the verdict of an
-    earlier call in place. Only :data:`POINT_OUTPUTS` and :data:`VERDICT_OUTPUTS` are touched; the removal is
-    logged (an explicit overwrite, never a silent one).
+
+def prepare_output_directory(out_dir: Path) -> list:
+    """Claim ``out_dir`` for this call and remove the script's own report files of an earlier call from it;
+    returns the removed names.
+
+    The output directory documents one comparison. Without the removal, a call that publishes point 0 only
+    (an invalid pair) or that crashes would leave the control fits, margins, diaries or even the verdict of an
+    earlier call in place. Ownership is decided by :data:`OWNERSHIP_MARKER`, never by a file name:
+
+    * with the marker, the files named in :data:`POINT_OUTPUTS` and :data:`VERDICT_OUTPUTS` are removed
+      (logged: an explicit overwrite, never a silent one); no other file is touched;
+    * without the marker, a directory that holds any of these names is refused (``FileExistsError`` naming
+      them; nothing is deleted or written): they may be somebody else's files, or reports of a version of
+      this script before the marker. Move them away or pass another directory;
+    * without the marker and without these names (a new, an empty or a foreign directory with other
+      files), the directory is created if needed and marked.
+
+    The marker is (re)written on every accepted call.
     """
-    removed = []
-    for name in (*POINT_OUTPUTS, *VERDICT_OUTPUTS):
-        path = Path(out_dir) / name
-        if path.is_file():
-            path.unlink()
-            removed.append(name)
-    if removed:
+    out_dir = Path(out_dir)
+    marker = out_dir / OWNERSHIP_MARKER
+    present = [name for name in (*POINT_OUTPUTS, *VERDICT_OUTPUTS) if (out_dir / name).exists()]
+    if present and not marker.is_file():
+        raise FileExistsError(
+            f"--out-dir holds {present} but not the marker {OWNERSHIP_MARKER} of this script, so these files are not "
+            "known to be its own reports and are not removed; move them away or pass another (new or empty) "
+            "output directory")
+    for name in present:
+        (out_dir / name).unlink()
+    out_dir.mkdir(parents=True, exist_ok=True)
+    marker.write_text("Output directory of scripts/evaluate_work_time_class_runs.py. Before each call the script "
+                      "removes its own report files from a directory that holds this marker: "
+                      + ", ".join((*POINT_OUTPUTS, *VERDICT_OUTPUTS)) + ".\n", encoding="utf-8")
+    if present:
         LOGGER.warning("[evaluate] removed %d of %d report file(s) of an earlier call from the output directory "
-                       "before evaluating: %s", len(removed), len(POINT_OUTPUTS) + len(VERDICT_OUTPUTS), removed)
-    return removed
+                       "before evaluating: %s", len(present), len(POINT_OUTPUTS) + len(VERDICT_OUTPUTS), present)
+    return present
 
 
 class _ConfigView:
@@ -216,13 +245,14 @@ def read_stage_population(path: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
     stores it as a pickle (the ``<stage>__<hash>.p`` file of the cache directory). ``pickle.load``
     runs code from the file: pass only a cache file of your own run. The solve district of every placed
     unit is added later (``control_acceptance.attach_solve_district``), once point 0 has checked that the
-    run's crosswalk holds every placed cell.
+    run's crosswalk holds every placed cell. A person without a home district does not raise here: point 0
+    reports it (:func:`home_district_rows`), so the call ends with a verdict instead of a crash.
     """
     with open(path, "rb") as handle:
         frame = pickle.load(handle)
     if not isinstance(frame, pd.DataFrame):
         raise TypeError(f"{path.name}: expected the stage's person frame, got {type(frame).__name__}")
-    households, persons = ca.split_stage_population(frame)
+    households, persons = ca.split_stage_population(frame, allow_missing_district=True)
     LOGGER.info("[evaluate] stage population %s: %d placed households, %d persons", path.name,
                 len(households), len(persons))
     return households, persons
@@ -431,13 +461,28 @@ def crosswalk_rows(persons: dict, crosswalks: dict, solve_districts: dict) -> pd
                               "KREIS control totals in its own work directory's crosswalk")
 
 
+def home_district_rows(persons: dict) -> pd.DataFrame:
+    """Point 0, home district: every placed person of each run has a home district (``departement_id``).
+
+    ``persons``: keyed ``off`` / ``on``. The census verdict of point 2 and the diaries of point 3 are counted on
+    the home district; a person without one cannot be counted (``control_acceptance.home_district_problems``),
+    so the pair is invalid and the stage files are not evaluated.
+    """
+    labels = {"off": "without the control", "on": "with the control"}
+    problems = [f"the stage cache file of the run {labels[name]} cannot be counted on the home district: {problem}"
+                for name in ("off", "on") for problem in ca.home_district_problems(persons[name])]
+    return ca.point_zero_rows("home district", problems,
+                              "every placed person of both runs has a home district (departement_id)")
+
+
 def write_point_zero_summary(path: Path, acceptance: pd.DataFrame, identification: dict) -> None:
-    """``summary.md`` when point 0 failed before points 1 to 4 could be computed (run identity or solve geography)."""
+    """``summary.md`` when point 0 failed before points 1 to 4 could be computed (run identity, solve geography or
+    home district)."""
     failed = acceptance[~acceptance["passed"].astype(bool)]
     lines = ["# Work-time class control: the two PopulationSim runs", "",
              f"Verdict: {acceptance_verdict(acceptance)}. The two runs are no OFF/ON pair (point 0): a stage cache "
-             "file is not shown to be the population of its own work directory's solve (run identity or solve "
-             "geography, failed rows below), so the stage files were not evaluated and points 1 to 4 were not "
+             "file is not shown to be a usable population of its own work directory's solve (run identity, solve "
+             "geography or home district, failed rows below), so the stage files were not evaluated and points 1 to 4 were not "
              "computed. This directory holds no control fit, margin or diary report of this call.", "",
              "## Run identification", "",
              *[f"- {key}: {value}" for key, value in identification.items()], "",
@@ -554,17 +599,21 @@ def main(argv=None) -> int:
                              f"pair is invalid (exit {EXIT_INVALID_PAIR})")
     parser.add_argument("--allow-control-signature-mismatch", action="store_true",
                         help="accept a stage cache file whose households per cell and control signature differ from "
-                             "its work directory's batch outputs, or whose control signatures cannot be built (this "
-                             "level is unverified on a real run): a recorded note on the point-0 row instead of an "
-                             f"invalid pair (exit {EXIT_INVALID_PAIR}). It never covers another number of households, "
-                             "other households per cell or other clones per donor")
+                             "its work directory's batch outputs (this level is unverified on a real run): a recorded "
+                             f"note on the point-0 row instead of an invalid pair (exit {EXIT_INVALID_PAIR}). It "
+                             "never covers another number of households, other households per cell, other clones "
+                             "per donor, or control signatures that cannot be built")
     parser.add_argument("--diagnostics-only", action="store_true",
                         help="exit 0 although acceptance rows failed (the reports are written either way); "
                              f"an invalid OFF/ON pair still exits {EXIT_INVALID_PAIR}")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
-    # The output directory holds the evidence of this call only, also when it ends at point 0 or crashes.
-    remove_previous_outputs(args.out_dir)
+    # The output directory holds the evidence of this call only, also when it ends at point 0 or crashes; only a
+    # directory this script marked is cleared, and somebody else's files under its report names stop the call.
+    try:
+        prepare_output_directory(args.out_dir)
+    except FileExistsError as error:
+        parser.error(str(error))  # exit status 2: nothing was read, deleted or written
 
     overrides = dict(item.split("=", 1) for item in args.overrides)
     file_values = read_popsim_config(args.config)
@@ -592,18 +641,20 @@ def main(argv=None) -> int:
         allow_control_signature_mismatch=args.allow_control_signature_mismatch)
     geography = crosswalk_rows({name: persons for name, (_, persons) in populations.items()}, crosswalks,
                                {name: solve.index for name, solve in solves.items()})
-    pair = pd.concat([identity, geography,
+    home = home_district_rows({name: persons for name, (_, persons) in populations.items()})
+    pair = pd.concat([identity, geography, home,
                       ca.check_run_pair(solves["off"], solves["on"], configured_off=names_off_config,
                                         configured_on=names_on)], ignore_index=True)
-    if not (identity["passed"].all() and geography["passed"].all()):
-        # A stage file that is not shown to be its own solve's population is not consumed: its donors may be
-        # absent from the solve seed and its cells may have no solve district. Point 0 alone is published.
+    if not (identity["passed"].all() and geography["passed"].all() and home["passed"].all()):
+        # A stage file that is not shown to be a usable population of its own solve is not consumed: its donors
+        # may be absent from the solve seed and its cells or persons may have no district. Point 0 alone is
+        # published.
         args.out_dir.mkdir(parents=True, exist_ok=True)
         pair.to_csv(args.out_dir / "acceptance_populationsim.csv", index=False)
         write_point_zero_summary(args.out_dir / "summary.md", pair,
                                  {**run_identification, "commit of the evaluation code": evaluation_commit()})
-        LOGGER.error("[evaluate] the two runs are no OFF/ON pair (run identity or solve geography); points 1 to 4 "
-                     "not computed; exit status %d", EXIT_INVALID_PAIR)
+        LOGGER.error("[evaluate] the two runs are no OFF/ON pair (run identity, solve geography or home district); "
+                     "points 1 to 4 not computed; exit status %d", EXIT_INVALID_PAIR)
         return EXIT_INVALID_PAIR
     # The solve district of every placed unit; households are the first person row of each placed household,
     # as in control_acceptance.split_stage_population.

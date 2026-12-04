@@ -519,7 +519,7 @@ CAUSE_CENSORED_STAY = "censored_stay"
 CAUSE_UNREADABLE_TIME = "unreadable_time"
 
 
-def unclassified_stay_causes(trips: pd.DataFrame, classes: pd.DataFrame) -> pd.Series:
+def unclassified_stay_causes(trips: pd.DataFrame, classes: pd.DataFrame, *, prepared: tuple | None = None) -> pd.Series:
     """Why a person with a trip to the own workplace has no class: one entry per such person absent from ``classes``.
 
     :func:`stays_from_trip_table` returns a stay for every trip to the own workplace that has readable times and is
@@ -537,13 +537,16 @@ def unclassified_stay_causes(trips: pd.DataFrame, classes: pd.DataFrame) -> pd.S
         The trip table :func:`stays_from_trip_table` read (the same required columns).
     classes:
         :func:`classify_persons` on those stays (``person_id``).
+    prepared:
+        :func:`prepare_trip_table` of ``trips``, when the caller already has it (the one it passed to
+        :func:`stays_from_trip_table`): the table is then copied and sorted once for both.
 
     Returns
     -------
     pd.Series
         Cause per person, index ``person_id``, sorted.
     """
-    openers = _trip_table_openers(trips, caller="unclassified_stay_causes")[1]
+    openers = _prepared_trip_table(trips, prepared, caller="unclassified_stay_causes")[1]
     frame = pd.DataFrame({"person_id": openers["person_id"].to_numpy(),
                           "censored": (openers["outcome"] == STAY_CENSORED).to_numpy()})
     per_person = frame.groupby("person_id", sort=True)["censored"].any()
@@ -552,7 +555,7 @@ def unclassified_stay_causes(trips: pd.DataFrame, classes: pd.DataFrame) -> pd.S
                      index=per_person.index, name="cause", dtype=object)
 
 
-def _trip_table_openers(trips: pd.DataFrame, *, caller: str) -> tuple:
+def prepare_trip_table(trips: pd.DataFrame, *, caller: str = "prepare_trip_table") -> tuple:
     """``(table, openers)`` of a trip table: the sorted table with the readers' ``tt_*`` columns, and its trips
     to the own workplace with their ``outcome`` (:func:`stay_outcomes`).
 
@@ -560,6 +563,10 @@ def _trip_table_openers(trips: pd.DataFrame, *, caller: str) -> tuple:
     cause of an unclassified person is read from the outcome the builder itself used. A trip is readable
     with both ``departure_time`` and ``arrival_time``; the closing trip of a stay is the person's next
     trip unless that is a synthetic closure (a synthetic return is not an observation).
+
+    A caller that needs both the stays and the causes prepares once and passes the result to both as
+    ``prepared`` (one copy and one sort of the trip table instead of two); each function prepares for
+    itself without it. ``caller`` names the function in the error messages.
     """
     key = "person_id"
     required = [key, "trip_index", "departure_time", "arrival_time"]
@@ -589,7 +596,18 @@ def _trip_table_openers(trips: pd.DataFrame, *, caller: str) -> tuple:
     return t, openers
 
 
-def stays_from_trip_table(trips: pd.DataFrame) -> pd.DataFrame:
+def _prepared_trip_table(trips: pd.DataFrame, prepared: tuple | None, *, caller: str) -> tuple:
+    """``prepared`` when given (checked to have the rows of ``trips``), else :func:`prepare_trip_table` of ``trips``."""
+    if prepared is None:
+        return prepare_trip_table(trips, caller=caller)
+    table, openers = prepared
+    if len(table) != len(trips):
+        raise ValueError(f"{caller}: the prepared table has {len(table)} rows but the trip table {len(trips)}; it "
+                         "was prepared from another trip table")
+    return table, openers
+
+
+def stays_from_trip_table(trips: pd.DataFrame, *, prepared: tuple | None = None) -> pd.DataFrame:
     """Stays at the own workplace from the ``synthesis.population.trips`` contract.
 
     Needs ``person_id, trip_index, departure_time, arrival_time`` (seconds) and the bool columns
@@ -606,6 +624,9 @@ def stays_from_trip_table(trips: pd.DataFrame) -> pd.DataFrame:
     A time the trip build imputed is a finite time here: the table does not say which times were
     observed (the known limit of ADR-0219 decision 2).
 
+    ``prepared``: :func:`prepare_trip_table` of ``trips``, when the caller shares it with
+    :func:`unclassified_stay_causes`; the result is the same with and without it.
+
     Returns
     -------
     pd.DataFrame
@@ -617,7 +638,7 @@ def stays_from_trip_table(trips: pd.DataFrame) -> pd.DataFrame:
         counted).
     """
     key = "person_id"
-    t, openers = _trip_table_openers(trips, caller="stays_from_trip_table")
+    t, openers = _prepared_trip_table(trips, prepared, caller="stays_from_trip_table")
     n_invalid = int((openers["outcome"] == STAY_INVALID_TIME).sum())
     n_censored = int((openers["outcome"] == STAY_CENSORED).sum())
     n_not_first = int((t["tt_morning"] & ~t["tt_first"]).sum())

@@ -350,6 +350,16 @@ def test_an_unclassified_trip_lands_in_the_same_bucket_as_in_the_stay_builder():
     causes = W.unclassified_stay_causes(trips, W.classify_persons(stays, ["person_id"]))
     assert causes.to_dict() == {1: W.CAUSE_UNREADABLE_TIME, 2: W.CAUSE_CENSORED_STAY, 3: W.CAUSE_CENSORED_STAY,
                                 4: W.CAUSE_UNREADABLE_TIME}
+    # One preparation shared by both readers (a stage sorts its trip table once) gives the same stays and causes;
+    # a preparation of another trip table is refused.
+    prepared = W.prepare_trip_table(trips)
+    shared = W.stays_from_trip_table(trips, prepared=prepared)
+    pd.testing.assert_frame_equal(shared, stays)
+    assert shared.attrs == stays.attrs
+    pd.testing.assert_series_equal(
+        W.unclassified_stay_causes(trips, W.classify_persons(shared, ["person_id"]), prepared=prepared), causes)
+    with pytest.raises(ValueError, match="another trip table"):
+        W.stays_from_trip_table(trips.iloc[:2], prepared=prepared)
 
 
 def test_a_lost_dropped_successor_flag_raises():
