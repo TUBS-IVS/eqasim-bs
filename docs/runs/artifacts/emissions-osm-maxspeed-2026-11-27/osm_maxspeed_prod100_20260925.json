@@ -1,0 +1,287 @@
+{
+  "question": "which OSM maxspeed tag do the ways behind the usable network links carry",
+  "inputs": {
+    "network": {
+      "path": "/home/felix/prod100_20260925/output/matsim_output/output_network.xml.gz",
+      "sha256": "158c9b901ae4388c775573714bf2289307f9c39021470e8f3f0aed08199145ca"
+    },
+    "osm": {
+      "path": "/home/felix/eqasim-bs/eqasim-data/cache_shared/data.osm.cleaned__a283f46eece7d23f5e7328e33bcf520c.cache/output.osm.gz",
+      "sha256": "3c29dfec05f716edcc2d71b7575497682a274969efaaf0adb4f4ddebf0bf51f6"
+    },
+    "osm_config": {
+      "path": "/home/felix/eqasim-bs/eqasim-data/cache_shared/matsim.scenario.supply.osm__e5a6270e322d2630b0905a0beabc8b01.cache/config.xml",
+      "sha256": "7d66581303b32090a0c5946691b927b2467b2f2f4a724f2342d7a12ca72c958a"
+    },
+    "emitting_network_modes": [
+      "car",
+      "truck"
+    ],
+    "speed_tolerance_meters_per_second": 1e-06
+  },
+  "note": "raw tag values are classified, never interpreted as a speed; see the script docstring",
+  "links": 220980,
+  "usable_links": 214807,
+  "usable_length_km": 27619.433,
+  "distinct_way_ids_of_usable_links": 79897,
+  "ways_in_extract": 959611,
+  "wanted_ways_found_in_extract": 79897,
+  "usable_links_without_tag_reading": 0,
+  "usable_links_by_maxspeed_kind": {
+    "absent": {
+      "links": 66769,
+      "length_km": 9076.601
+    },
+    "implicit_code": {
+      "links": 143,
+      "length_km": 8.836
+    },
+    "none": {
+      "links": 1954,
+      "length_km": 542.858
+    },
+    "numeric_kmh": {
+      "links": 145932,
+      "length_km": 17990.231
+    },
+    "other": {
+      "links": 9,
+      "length_km": 0.906
+    }
+  },
+  "usable_links_by_class_default_and_maxspeed_kind": {
+    "on_class_default": {
+      "absent": {
+        "links": 64118,
+        "length_km": 8773.176
+      },
+      "implicit_code": {
+        "links": 143,
+        "length_km": 8.836
+      },
+      "numeric_kmh": {
+        "links": 1721,
+        "length_km": 219.849
+      },
+      "other": {
+        "links": 9,
+        "length_km": 0.906
+      }
+    },
+    "not_on_class_default": {
+      "absent": {
+        "links": 2651,
+        "length_km": 303.426
+      },
+      "none": {
+        "links": 1954,
+        "length_km": 542.858
+      },
+      "numeric_kmh": {
+        "links": 144211,
+        "length_km": 17770.383
+      }
+    }
+  },
+  "numeric_kmh_tag_against_freespeed": {
+    "freespeed_above_tag": {
+      "links": 21,
+      "length_km": 2.167
+    },
+    "freespeed_below_tag": {
+      "links": 20,
+      "length_km": 2.266
+    },
+    "freespeed_equals_tag": {
+      "links": 145891,
+      "length_km": 17985.798
+    }
+  },
+  "usable_links_by_osm_class_and_maxspeed_kind": {
+    "living_street": {
+      "absent": {
+        "links": 5940,
+        "length_km": 479.919
+      },
+      "implicit_code": {
+        "links": 114,
+        "length_km": 7.157
+      },
+      "numeric_kmh": {
+        "links": 452,
+        "length_km": 43.833
+      }
+    },
+    "motorway": {
+      "absent": {
+        "links": 77,
+        "length_km": 16.751
+      },
+      "none": {
+        "links": 1720,
+        "length_km": 498.559
+      },
+      "numeric_kmh": {
+        "links": 840,
+        "length_km": 180.886
+      }
+    },
+    "motorway_link": {
+      "absent": {
+        "links": 638,
+        "length_km": 69.888
+      },
+      "none": {
+        "links": 135,
+        "length_km": 21.371
+      },
+      "numeric_kmh": {
+        "links": 469,
+        "length_km": 51.667
+      }
+    },
+    "primary": {
+      "absent": {
+        "links": 1799,
+        "length_km": 246.165
+      },
+      "none": {
+        "links": 3,
+        "length_km": 0.219
+      },
+      "numeric_kmh": {
+        "links": 13669,
+        "length_km": 2053.191
+      },
+      "other": {
+        "links": 9,
+        "length_km": 0.906
+      }
+    },
+    "primary_link": {
+      "absent": {
+        "links": 204,
+        "length_km": 14.705
+      },
+      "numeric_kmh": {
+        "links": 157,
+        "length_km": 7.729
+      }
+    },
+    "residential": {
+      "absent": {
+        "links": 38751,
+        "length_km": 4050.407
+      },
+      "implicit_code": {
+        "links": 21,
+        "length_km": 1.551
+      },
+      "numeric_kmh": {
+        "links": 77120,
+        "length_km": 7525.425
+      }
+    },
+    "secondary": {
+      "absent": {
+        "links": 3833,
+        "length_km": 696.994
+      },
+      "implicit_code": {
+        "links": 4,
+        "length_km": 0.09
+      },
+      "numeric_kmh": {
+        "links": 21285,
+        "length_km": 3222.502
+      }
+    },
+    "secondary_link": {
+      "absent": {
+        "links": 79,
+        "length_km": 3.426
+      },
+      "implicit_code": {
+        "links": 4,
+        "length_km": 0.038
+      },
+      "numeric_kmh": {
+        "links": 187,
+        "length_km": 7.658
+      }
+    },
+    "tertiary": {
+      "absent": {
+        "links": 9158,
+        "length_km": 1933.655
+      },
+      "numeric_kmh": {
+        "links": 25578,
+        "length_km": 3753.654
+      }
+    },
+    "tertiary_link": {
+      "absent": {
+        "links": 140,
+        "length_km": 6.933
+      },
+      "numeric_kmh": {
+        "links": 128,
+        "length_km": 8.067
+      }
+    },
+    "trunk": {
+      "absent": {
+        "links": 92,
+        "length_km": 13.319
+      },
+      "none": {
+        "links": 96,
+        "length_km": 22.709
+      },
+      "numeric_kmh": {
+        "links": 1279,
+        "length_km": 209.242
+      }
+    },
+    "trunk_link": {
+      "absent": {
+        "links": 370,
+        "length_km": 34.018
+      },
+      "numeric_kmh": {
+        "links": 204,
+        "length_km": 20.043
+      }
+    },
+    "unclassified": {
+      "absent": {
+        "links": 5688,
+        "length_km": 1510.421
+      },
+      "numeric_kmh": {
+        "links": 4564,
+        "length_km": 906.333
+      }
+    }
+  },
+  "highway_class_differs_between_network_and_extract": {},
+  "side_table": {
+    "path": "osm_maxspeed_2026-11-27/osm_maxspeed_by_way_prod100_20260925.csv.gz",
+    "sha256": "d0ec33c1d5cebfa5758d916197772ee580c77337926c8ceda73b840f8fe3cb00",
+    "rows": 79897,
+    "columns": [
+      "osm_way_id",
+      "highway",
+      "maxspeed_kind",
+      "maxspeed",
+      "maxspeed_forward",
+      "maxspeed_backward",
+      "maxspeed_type",
+      "source_maxspeed",
+      "zone_maxspeed",
+      "zone_traffic",
+      "usable_links"
+    ]
+  }
+}
