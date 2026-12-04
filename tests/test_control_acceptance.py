@@ -669,7 +669,7 @@ def test_a_group_with_nan_age_bounds_is_computed_once_for_repeated_margins(monke
 # --------------------------------------------------------------------------- #
 
 def test_an_incomplete_census_denominator_fails_the_school_comparisons_of_its_district(tmp_path):
-    """Thread PRRT_kwDOSJgwj86_tJla: one source count of the low category missing in one district.
+    """One source count of the low category missing in one district.
 
     The real loader reads the parquet; the remaining counts 10 / 30 / 50 and a population with that very
     mix must not pass, because the district's denominator and all three shares are unknown.
@@ -711,7 +711,7 @@ def test_an_incomplete_census_denominator_fails_the_school_comparisons_of_its_di
 # --------------------------------------------------------------------------- #
 
 def _border_case(tmp_path):
-    """Thread PRRT_kwDOSJgwj86_tJlV: a 20-person cell in D1, its 10-person sibling in D2 (same 1 km parent), and
+    """A 20-person cell in D1, its 10-person sibling in D2 (same 1 km parent), and
     a separate 20-person cell in D2; all ten early workers live in the sibling. The crosswalk comes from the
     production builder (dominant district per 1 km parent, population-weighted) and the home district from
     the production zone derivation; the crosswalk is written and read back as the stage's batch file."""
@@ -794,7 +794,7 @@ def test_point_two_judges_the_census_on_the_home_district_and_the_solve_columns_
 
 @pytest.mark.parametrize("alias", ["same_path", "other_spelling", "hard_link"])
 def test_the_script_refuses_one_stage_cache_file_as_both_runs(tmp_path, alias):
-    """Thread PRRT_kwDOSJgwj86_tJlC: --off and --on name one file while the two work dirs are right."""
+    """--off and --on name one file while the two work dirs are right."""
     script = _script()
     common, stages, work_dirs = _write_cli_inputs(tmp_path, script)
     on = Path(stages["on"])

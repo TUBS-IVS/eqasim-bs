@@ -793,7 +793,7 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
         if shift_days_enabled:
             # The enabled schema without agents: the documented workplace column (typed, zero rows) and a zero-count
             # report, so selecting the column works and the saved report tells an enabled empty run from a disabled
-            # one (review of PR #720).
+            # one.
             frames["persons"] = frames["persons"].assign(work_location_id=pd.Series(dtype=object))
             frames["shift_classes"] = _empty_shift_class_report(shift_class_fallback_warn_share)
         return frames
@@ -1885,8 +1885,8 @@ def _plan_times(donors, dist_km, home_to_gate_km, speed_kmh, detour_factor):
 
 
 #: The class :func:`_classes_of` gives a day without a finite work arrival or departure. ``classify_stay`` calls such
-#: a day ``other``; counting it so would report an observed ordinary day where the class is unknown (review of
-#: PR #720), and the pool invariant in :func:`build_incommuter_frames` would not catch it.
+#: a day ``other``; counting it so would report an observed ordinary day where the class is unknown, and the pool
+#: invariant in :func:`build_incommuter_frames` would not catch it.
 UNREADABLE_CLASS = "unreadable"
 
 

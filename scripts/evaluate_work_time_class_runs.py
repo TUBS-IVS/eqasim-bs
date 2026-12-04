@@ -1,6 +1,6 @@
 """
 Evaluate two finished PopulationSim populations against the acceptance points 1 to 4 of the shift-days
-design (issue #709, ADR-0219, section 7.8): one run WITHOUT the work-time-class district control, one WITH
+design (issue #709, ADR-0219 decision 11): one run WITHOUT the work-time-class district control, one WITH
 it, both at one commit.
 
     python scripts/evaluate_work_time_class_runs.py --off <stage cache file of the run without the control> \
@@ -465,7 +465,7 @@ def write_summary(path: Path, acceptance: pd.DataFrame, fit_off: pd.DataFrame, f
     lines += ["## Scope of point 4", "",
               "Point 4 covers the registry controls of tier `hard` only. The other census controls (`employed`, "
               "`beruflabschluss_*`) are not covered by it. The school-degree controls are judged by point 2 "
-              "(the school mix is measured against the census share, section 7.3; its comparison with the solve's "
+              "(the school mix is measured against the census share, ADR-0219 decision 8; its comparison with the solve's "
               "share is in the solve_* columns of the acceptance table).",
               f"Margins that were no control of the solve of the run with the control: {len(inactive)}"
               + (f" ({', '.join(sorted(inactive['control'].unique()))}); they are a measurement, not a used control."

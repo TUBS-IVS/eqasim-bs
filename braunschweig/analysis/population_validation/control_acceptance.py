@@ -1,6 +1,6 @@
 """Acceptance rule "a control meets its target" and the evaluation of two PopulationSim runs.
 
-Issue #709 (shift days, ADR-0219), section 7.8 of the design: the work-time-class district control
+Issue #709 (shift days, ADR-0219 decision 11, measurement and acceptance): the work-time-class district control
 is judged on two PopulationSim runs at one commit, the control off and on. This module holds the
 pre-registered numeric rule (:func:`meets_target`), the realised fit of every ACTIVE district
 control of a run (:func:`control_fit`), the number of different diaries behind the early and late
@@ -47,7 +47,7 @@ from braunschweig.popsim.merge import DEFAULT_OUTPUT_NAME
 
 LOGGER = logging.getLogger("braunschweig.analysis.control_acceptance")
 
-#: The rule of section 7.8: ``|realised - target| <= min(CAP, max(FLOOR, RELATIVE x target))``, in
+#: The rule of ADR-0219 decision 11: ``|realised - target| <= min(CAP, max(FLOOR, RELATIVE x target))``, in
 #: percentage points; ``MEETS_TARGET_RELATIVE`` is a fraction of the target share.
 MEETS_TARGET_FLOOR_PP, MEETS_TARGET_RELATIVE, MEETS_TARGET_CAP_PP = 0.3, 0.10, 1.0
 #: Acceptance point 3: the effective number of executed diaries behind the early and the late persons
@@ -119,7 +119,7 @@ def meets_target(realised_share: float, target_share: float) -> bool:
     """Whether a control meets its target; both arguments are FRACTIONS.
 
     ``abs(100 x (realised - target)) <= min(CAP, max(FLOOR, RELATIVE x 100 x target))``, the one
-    rule of section 7.8. A missing (NaN) share never meets a target.
+    rule of ADR-0219 decision 11. A missing (NaN) share never meets a target.
     """
     if pd.isna(realised_share) or pd.isna(target_share):
         return False
@@ -266,7 +266,7 @@ def margins_for_entries(entries: Iterable, data_path, *, kreis_table: pd.DataFra
     ``census_controls_active``: whether the three school-degree controls were controls of the solve
     (the stage uses the Tier-3 census controls only with ``tier3`` in ``control_tiers`` and the
     catalog as control source). The margins are always built, because the spec measures the school
-    mix against the census either way (section 7.3); ``active`` says which case it is.
+    mix against the census either way (ADR-0219 decision 8); ``active`` says which case it is.
     """
     entries = list(entries)
     plain = [e for e in entries if e.name not in kac.STUDENT_ENTRY_NAMES]
@@ -943,7 +943,7 @@ def _census_judgement(row_off, row_on) -> dict:
 
 def evaluate_control_runs(fit_off: pd.DataFrame, fit_on: pd.DataFrame,
                           diaries_on: pd.DataFrame) -> pd.DataFrame:
-    """Acceptance points 1 to 4 of section 7.8 per scope (district, control, category).
+    """Acceptance points 1 to 4 of ADR-0219 decision 11 per scope (district, control, category).
 
     1. the new control meets its target (run with the control on), judged on the share its solve used and
        counted on the fit's district basis (the solve geography in the script);
