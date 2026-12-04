@@ -1,5 +1,6 @@
 # ADR-0108 · 2026-09-06 · Plans start and end at home, with an observed closure dwell counted in the seed
 - **Status:** active
+- **Amended by [ADR-0219](ADR-0219-shift-days-come-from-a-work-time-class-control-and-a-workplace-exchange.md) (2026-12-03, issue #709):** for a night shift day (class `evening` of ADR-0219) the synthetic return home is decided to move to the start of the day; the decision text and the build come with the task of issue #709 that builds it. Every other closure keeps this ADR.
 - **Amended by [ADR-0214](ADR-0214-overnight-travellers-keep-their-day-open.md) (2026-11-28, issue #694):** with `braunschweig.population.popsim.keep_overnight_open_ends` the day of a donor with an overnight trip stays open, so "model the genuinely open ~2 % of days" in the rejected alternatives below is no longer rejected for those donors; the closure dwell and the other decisions are unchanged.
 - **Numbering:** ADR-0108 is the next free id after ADR-0107, allocated in the same 2026-09-06
   sweep (main checkout, every local worktree, the remote default branch, and the file lists of

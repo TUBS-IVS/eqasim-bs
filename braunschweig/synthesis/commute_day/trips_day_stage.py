@@ -176,11 +176,19 @@ def validate(context):
     would keep the stale cache alive exactly when the helper is broken.
 
     Returns the structured token of ``braunschweig.synpp_tokens.source_token``: one semantic
-    digest per helper module (docstrings, comments and formatting do not change it).
+    digest per helper module (docstrings, comments and formatting do not change it), plus
+    ``files``: the content hash of the SrV departure-time reference when the configured model
+    reads it (:func:`braunschweig.popsim.departure_time_model.reference_file_token`; a missing
+    table raises), so a rebuilt reference devalidates the spliced days.
     """
-    return synpp_tokens.source_token(
+    from braunschweig.popsim.stage.config_keys import KEY_DEPARTURE_TIME_MODEL
+
+    token = synpp_tokens.source_token(
         _HELPER_MODULES, _DEFERRED_HELPER_MODULE_NAMES,
         stage_label=__name__ + ".validate()")
+    token["files"] = _departure_time_model.reference_file_token(
+        context.config("data_path"), str(context.config(KEY_DEPARTURE_TIME_MODEL)))
+    return token
 
 
 def configure(context):
@@ -272,13 +280,13 @@ def _empty_donor_trips():
     """An empty ``donor_trips`` frame satisfying :func:`build_day_trips`'s column check.
 
     Columns: ``donor_id`` plus the CONTRACT columns (minus ``person_id``, which names the
-    RECEIVING person, not the donor) plus the donor extras ``euclidean_distance``, ``trip_key`` and
-    ``is_synthetic_closure`` -- exactly what ``plan_replacement._require_columns`` checks for the
+    RECEIVING person, not the donor) plus the donor extras ``euclidean_distance``, ``trip_key``,
+    ``is_synthetic_closure`` and ``to_own_workplace`` (issue #709) -- exactly what ``plan_replacement._require_columns`` checks for the
     ``donor_trips`` argument (CONTRACT columns plus ``_DONOR_EXTRA_COLUMNS``). Used only on the
     commute-OFF path, where there are no donors to splice in at all.
     """
     columns = ("donor_id",) + tuple(c for c in CONTRACT if c != "person_id") + (
-        "euclidean_distance", "trip_key", "is_synthetic_closure")
+        "euclidean_distance", "trip_key", "is_synthetic_closure", "to_own_workplace")
     return pd.DataFrame({column: pd.Series(dtype=object) for column in columns})
 
 

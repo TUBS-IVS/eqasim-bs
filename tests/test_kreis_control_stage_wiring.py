@@ -227,7 +227,7 @@ def test_active_kreis_entries_all_default_on_for_mid():
         "economic_status", "number_of_cars", "number_of_bicycles", "has_ebike", "trip_class",
         "employment_status", "pt_ticket_group4", "leisure_participation", "escort_participation",
         "work_by_employment", "education_0_5", "education_6_17", "student_education_18_29",
-        "student_education_30plus", "student_work_leg", "student_season_ticket",
+        "student_education_30plus", "student_work_leg", "student_season_ticket", "work_time_class",
     ]
 
 
@@ -266,6 +266,8 @@ def test_active_kreis_entries_all_off_is_empty():
         stage.KEY_STUDENT_EDUCATION_CONTROL: "off",
         stage.KEY_STUDENT_WORK_LEG_CONTROL: "off",
         stage.KEY_STUDENT_SEASON_TICKET_CONTROL: "off",
+        # The work-time class (issue #709, ADR-0219) defaults "on".
+        stage.KEY_WORK_TIME_CLASS_CONTROL: "off",
     }
     assert stage.active_kreis_entries(_FakeContext(off), "mid") == []
 

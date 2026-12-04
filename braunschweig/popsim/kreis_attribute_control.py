@@ -172,6 +172,13 @@ WORK_BY_EMPLOYMENT_CATEGORIES = ("employed_work", "employed_nowork", "nonemploye
 # seed derivation's universe log cannot state different bounds.
 WORK_BY_EMPLOYMENT_MIN_AGE_YEARS = 14
 
+# The four labels of the work_time_class control (issue #709, shift days, ADR-0219): the class
+# of the person's day at the own workplace under the rules of
+# braunschweig.calibration.work_time_classes (whose CLASSES hold the same four names in priority
+# order; the seed derivation raises on any other label). Declared here, in the target's column
+# order, for the same reason as the vocabularies above.
+WORK_TIME_CLASS_CATEGORIES = ("early", "late", "evening", "other")
+
 # The two labels of the education_flag seed column: whether the realised plan contains a
 # direct education leg. Used by every education-by-age-range entry below (they differ only
 # in their age universe, not in their categories).
@@ -584,6 +591,25 @@ REGISTRY: tuple = (
         min_age=lo,
         max_age=hi,
       ) for name, (lo, hi) in STUDENT_AGE_BOUNDS.items()),
+    # work_time_class x Kreis control (issue #709, shift days, ADR-0219). Four MECE labels over
+    # the universe of the work_by_employment control (persons 14+, no upper bound): the class of
+    # the day the person really executes at the own workplace
+    # (mid.participation.derive_work_time_class_seed); a person without a stay at the own
+    # workplace is "other". The committed target (scripts/build_work_time_class_target.py) is the
+    # work control's own work share x the SrV class share among the persons with a work trip of
+    # the home district, shrunk towards the region. tier="hard" for the reason the trip-count
+    # class was made hard; the two PopulationSim runs of the feature decide. Appended last so the
+    # rendered order of every existing control is unchanged.
+    KreisAttributeControl(
+        name="work_time_class",
+        seed_column="work_time_class",
+        level="person",
+        categories=tuple((k, f"== '{k}'") for k in WORK_TIME_CLASS_CATEGORIES),
+        target_csv_relpath=f"{_TARGET_DIR}/target2026_work_time_class_by_kreis.csv",
+        target_columns=WORK_TIME_CLASS_CATEGORIES,
+        tier="hard",
+        min_age=WORK_BY_EMPLOYMENT_MIN_AGE_YEARS,
+    ),
 )
 
 

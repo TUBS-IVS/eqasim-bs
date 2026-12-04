@@ -120,6 +120,8 @@ def _trip(person_id, trip_index, preceding, following, wegkm, departure, arrival
         "is_first_trip": trip_index == 0, "is_last_trip": is_last,
         "trip_duration": float(arrival - departure), "activity_duration": 3600.0,
         "mode": "car", "wegkm_imp": wegkm,
+        # The trip build's own-workplace marker (issue #709), required on the receiving frame.
+        "to_own_workplace": following == "work",
     }
 
 
@@ -232,6 +234,7 @@ def _donor_trips():
                 "trip_duration": float(arrival - departure), "activity_duration": 3600.0,
                 "mode": "walk", "euclidean_distance": 1000.0,
                 "trip_key": f"{donor_id}_{trip_index}", "is_synthetic_closure": False,
+                "to_own_workplace": False,
             })
     return pd.DataFrame(rows)
 

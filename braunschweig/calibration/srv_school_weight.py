@@ -51,6 +51,7 @@ import numpy as np
 import pandas as pd
 
 from braunschweig.calibration import srv_participation_universe as U
+from braunschweig.calibration import srv_plan_structure as SRV
 from braunschweig.calibration.srv_distance_targets import kreis_from_ags
 
 logger = logging.getLogger(__name__)
@@ -84,6 +85,9 @@ DEFAULT_MIN_ELIGIBLE_SHARE = 0.5
 CENSUS_PUBLISHED = "e"
 CENSUS_WITH = ("BILSA4", "ABSCH-FHRABI")
 CENSUS_COMPLETED = ("BILSA3", "ABSCH-ALLG")
+
+# Raw person column the school class is read from (the harmonised SrV frames do not carry it).
+SCHOOL_DEGREE_COLUMN = "V_SCHULAB"
 
 PERSONS_FILE = "SrV2023_Personen.csv"
 HOUSEHOLDS_FILE = "SrV2023_Haushalte.csv"
@@ -357,6 +361,58 @@ def apply_school_weight(persons: pd.DataFrame, factors: pd.DataFrame, *,
     """Corrected weight: the original ``weight`` times :func:`school_weight_factor`."""
     factor = school_weight_factor(persons, factors, min_eligible_share=min_eligible_share)
     return pd.to_numeric(persons["weight"], errors="coerce") * factor
+
+
+def harmonise_srv_school_corrected(persons: pd.DataFrame, trips: pd.DataFrame, households: pd.DataFrame,
+                                   factors: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """:func:`srv_plan_structure.harmonise_srv` with the school-corrected weight (ADR-0219 decision 12).
+
+    The frames of ``harmonise_srv`` (same guards, exclusions and columns), with the person weight and the
+    weight of every trip of a person multiplied by the person's dimensionless factor of
+    :func:`school_weight_factor` (1.0 outside the raking, an error for an eligible person whose cell has
+    no row in ``factors``). ``persons`` must carry the columns of ``harmonise_srv`` and
+    :data:`SCHOOL_DEGREE_COLUMN`. The correction lives here and not in ``harmonise_srv`` because the cached
+    synthesis stages hash ``srv_plan_structure`` and never pass factors: an import from there to this
+    module would put this module and the work-control universe into their cache tokens for nothing.
+    """
+    U._require_columns(persons, [SCHOOL_DEGREE_COLUMN], "persons (school-corrected weight)")
+    out_persons, out_trips = SRV.harmonise_srv(persons, trips, households)
+
+    kreis_by_household = households.assign(kreis=kreis_from_ags(households["AGS"]))[["HHNR", "kreis"]]
+    described_raw = persons.merge(kreis_by_household, on="HHNR", how="left")
+    described_raw["pid"] = described_raw["HHNR"].astype(str) + "_" + described_raw["PNR"].astype(str)
+    kept = described_raw[described_raw["pid"].isin(set(out_persons["pid"]))].reset_index(drop=True)
+    n_duplicated = int(kept["pid"].duplicated().sum())
+    n_without_row = len(set(out_persons["pid"]) - set(kept["pid"]))
+    if n_duplicated or n_without_row:
+        raise ValueError("SrV persons: the school factor is looked up per person, but %d harmonised persons "
+                         "meet %d raw rows with %d distinct person ids: %d duplicated person ids (a repeated "
+                         "HHNR_PNR or household number) and %d harmonised persons without a raw row"
+                         % (len(out_persons), len(kept), kept["pid"].nunique(), n_duplicated, n_without_row))
+    sex_code = pd.to_numeric(kept["V_GESCHLECHT"], errors="coerce")
+    unknown_sex = sorted(set(sex_code[~sex_code.isin(list(V_GESCHLECHT_SEX))].astype(str)))
+    if unknown_sex:
+        raise ValueError("V_GESCHLECHT: codes %s are outside the codebook list %s"
+                         % (unknown_sex, sorted(V_GESCHLECHT_SEX)))
+    age = pd.to_numeric(kept["V_ALTER"], errors="coerce")
+    described = pd.DataFrame({"kreis": kept["kreis"], "age": age.where(age >= 0), "sex": sex_code.map(V_GESCHLECHT_SEX),
+                              "school_class": srv_school_class(kept[SCHOOL_DEGREE_COLUMN])})
+    factor = pd.Series(school_weight_factor(described, factors).to_numpy(dtype=float), index=kept["pid"].to_numpy())
+    outside_raking = ~_eligible(described)[1].to_numpy()
+
+    corrected_persons = out_persons.copy()
+    corrected_persons["weight"] = corrected_persons["weight"] * corrected_persons["pid"].map(factor).to_numpy(float)
+    corrected_trips = out_trips.copy()
+    corrected_trips["weight"] = corrected_trips["weight"] * corrected_trips["pid"].map(factor).to_numpy(float)
+    logger.info("%s school-corrected weight: persons %.1f -> %.1f (%+.3f%%), trips %.1f -> %.1f (%+.3f%%); factor "
+                "%.3f to %.3f, 1 for %d of %d persons outside the raking, exactly 1 for %d raked persons", _LOG_TAG,
+                out_persons["weight"].sum(), corrected_persons["weight"].sum(),
+                100.0 * (corrected_persons["weight"].sum() / out_persons["weight"].sum() - 1.0),
+                out_trips["weight"].sum(), corrected_trips["weight"].sum(),
+                100.0 * (corrected_trips["weight"].sum() / out_trips["weight"].sum() - 1.0),
+                factor.min(), factor.max(), int((factor.to_numpy()[outside_raking] == 1.0).sum()),
+                int(outside_raking.sum()), int((factor.to_numpy()[~outside_raking] == 1.0).sum()))
+    return corrected_persons, corrected_trips
 
 
 def read_school_weight_factors(path: Path) -> pd.DataFrame:

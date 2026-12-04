@@ -59,7 +59,9 @@ notes: >-
   and no MiD Wege table to estimate the dwell from; the two popsim_open fixture configs therefore
   set them to their OFF values explicitly. The stage logs the dropped-leg rates, the closure
   shares and the dwell-fallback rates; is_synthetic_closure marks the synthesised rows on the
-  cached frame and deliberately does NOT reach trips.csv (explicit column list there).
+  cached frame and deliberately does NOT reach trips.csv (explicit column list there). The bool column
+  to_own_workplace (trips.OWN_WORKPLACE_COLUMN, ADR-0219) marks a trip to the own workplace (MiD W_ZWECK 1, False
+  on a synthesised return) on the cached frame for the work-time classes; a lost value raises.
 
 
   PURPOSE CORRECTNESS (issues #373 / #372, ADR-0111 / ADR-0112, feature records
@@ -140,7 +142,10 @@ notes: >-
   then (since ADR-0136 the token covers the stage's whole import closure);
   the last four are CROSS-package, which tests/test_synpp_helper_hash_invariant.py cannot police.
   The mechanism itself -- precision rule, mapping, ladder, guards, the second call site in the
-  reporting-day view -- lives once in docs/codebase/notes/departure-time-model.md.
+  reporting-day view -- lives once in docs/codebase/notes/departure-time-model.md. The token also
+  holds the content hash of srv2023_departure_time_reference.csv when the model is srv_mapped
+  (departure_time_model.reference_file_token; a missing table raises), so a rebuilt reference
+  devalidates the cache.
 
 
   UNUSED MiD WEGE COLUMNS (ADR-0138): execute() drops the MiD Wege columns listed in

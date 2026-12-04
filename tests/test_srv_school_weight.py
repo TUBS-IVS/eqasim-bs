@@ -257,3 +257,55 @@ def test_work_control_shares_compare_plain_and_corrected_weight_on_the_work_univ
         {"employed_share": 2 / 3, "work_trip_share": 1 / 3, "work_trip_share_among_employed": 1 / 2})
     assert shares["corrected"].to_dict() == pytest.approx(
         {"employed_share": 3 / 4, "work_trip_share": 2 / 4, "work_trip_share_among_employed": 2 / 3})
+
+
+# ----------------------------------------------------------------------------- harmonise with the corrected weight
+def _school_pair():
+    """Two persons of Braunschweig aged 35 (age band 30_39): a man with a university entrance qualification
+    (V_SCHULAB 3, person weight 3, one trip of weight 5) and a woman with a lower degree (V_SCHULAB 1,
+    person weight 3, one trip of weight 5); a third person with a negative weight is dropped by the harmonisation."""
+    persons = pd.DataFrame({
+        "HHNR": [1, 1, 1], "PNR": [1, 2, 3], "V_ALTER": [35, 35, 35], "V_ERW": [9, 9, 9], "V_GESCHLECHT": [1, 2, 1],
+        "E_ANZ_WEGE": [1, 1, 1], "E_ANZ_WEGE2": [1, 1, 1], "GEWICHT_P_ZENSUS": [3.0, 3.0, -9.0],
+        "STICHTAG_WTAG": [2, 2, 2], "GEWICHT_P_WERKTAG": [-6.0] * 3, "V_SCHULAB": [3, 1, 3],
+    })
+    trips = pd.DataFrame({
+        "HHNR": [1, 1, 1], "PNR": [1, 2, 3], "WNR": [1, 1, 1], "V_ZWECK": [1, 1, 1], "E_START_ZWECK": [19] * 3,
+        "E_BEGINN": [480] * 3, "E_ANKUNFT": [510] * 3, "GEWICHT_W_ZENSUS": [5.0, 5.0, 5.0],
+    })
+    households = pd.DataFrame({"HHNR": [1], "AGS": ["03101015"]})
+    factors = pd.DataFrame({
+        "kreis": ["03101"] * 2, "age_band": ["30_39"] * 2, "sex": ["m", "f"], "school_class": ["with", "without"],
+        "factor": [2.0, 1.0], "n_persons": [1, 1]})
+    return persons, trips, households, factors
+
+
+def test_factors_scale_person_and_trip_weights_of_the_same_person():
+    from braunschweig.calibration import srv_plan_structure as SRV
+    persons, trips, households, factors = _school_pair()
+    out_persons, out_trips = S.harmonise_srv_school_corrected(persons, trips, households, factors)
+    # factor 2 for the man: person weight 3 -> 6 and trip weight 5 -> 10; the woman's stay as they are
+    assert out_persons.set_index("pid")["weight"].to_dict() == {"1_1": 6.0, "1_2": 3.0}
+    assert out_trips.set_index("pid")["weight"].to_dict() == {"1_1": 10.0, "1_2": 5.0}
+    # nothing but the two weights differs from the plain frames, and a factor of 1 for everyone changes nothing
+    plain_persons, plain_trips = SRV.harmonise_srv(persons, trips, households)
+    pd.testing.assert_frame_equal(out_persons.drop(columns="weight"), plain_persons.drop(columns="weight"))
+    pd.testing.assert_frame_equal(out_trips.drop(columns="weight"), plain_trips.drop(columns="weight"))
+    ones = S.harmonise_srv_school_corrected(persons, trips, households, factors.assign(factor=1.0))
+    pd.testing.assert_frame_equal(ones[0], plain_persons)
+    pd.testing.assert_frame_equal(ones[1], plain_trips)
+
+
+def test_the_corrected_harmonisation_raises_for_a_missing_factor_row_and_a_missing_school_degree():
+    persons, trips, households, factors = _school_pair()
+    with pytest.raises(ValueError, match="no factor row"):
+        S.harmonise_srv_school_corrected(persons, trips, households, factors.iloc[:1])
+    with pytest.raises(ValueError, match="V_SCHULAB"):
+        S.harmonise_srv_school_corrected(persons.drop(columns=["V_SCHULAB"]), trips, households, factors)
+
+
+def test_a_duplicated_person_id_stops_the_corrected_harmonisation_and_the_message_names_the_counts():
+    persons, trips, households, factors = _school_pair()
+    persons = pd.concat([persons, persons.iloc[[0]]], ignore_index=True)  # person 1_1 twice
+    with pytest.raises(ValueError, match=r"duplicated person ids.*harmonised persons without a raw row"):
+        S.harmonise_srv_school_corrected(persons, trips, households, factors)

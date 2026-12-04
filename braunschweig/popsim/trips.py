@@ -234,6 +234,59 @@ def legs_kept_by_the_trip_build(
     return out
 
 
+#: Bool column of the trip table (issue #709, shift days, ADR-0219): True on a trip whose MiD leg goes
+#: to the OWN workplace (``W_ZWECK == OWN_WORKPLACE_W_ZWECK``). The purpose ``work`` also covers business
+#: trips (``W_ZWECK`` 2), so the work-time classes of the trip table read this marker instead. False
+#: on a trip known not to go there and on a synthetic return (``plan_validation._append_return_home``).
+#: Never missing: a lost marker raises (:func:`require_own_workplace_marker`) rather than reading as
+#: False, which would turn a fault into a plausible class ``other``.
+OWN_WORKPLACE_COLUMN = "to_own_workplace"
+#: MiD codeplan ``W_ZWECK`` 1 (the trip to the own workplace; ``PURPOSE_BY_W_ZWECK`` maps it to
+#: ``work`` together with the business trip, 2). The same code as
+#: ``braunschweig.calibration.work_time_classes.MID_WORK_CODE``; not imported from there, so that
+#: module stays out of the synpp hash closure of every stage that imports the trip build.
+#: tests/test_work_time_class_control.py ties the two.
+OWN_WORKPLACE_W_ZWECK = 1
+
+
+def own_workplace_marker(wege: pd.DataFrame, *, zweck_col: str = "W_ZWECK") -> pd.Series:
+    """The :data:`OWN_WORKPLACE_COLUMN` values of MiD legs: ``zweck_col == OWN_WORKPLACE_W_ZWECK`` as bool.
+
+    Raises ``KeyError`` when ``zweck_col`` is absent and ``ValueError`` when a leg has no readable
+    purpose code: such a leg cannot be said not to go to the own workplace.
+    """
+    if zweck_col not in wege.columns:
+        raise KeyError(f"[popsim.trips] the own-workplace marker needs the MiD Wege column '{zweck_col}'")
+    codes = pd.to_numeric(wege[zweck_col], errors="coerce")
+    n_missing = int(codes.isna().sum())
+    if n_missing:
+        raise ValueError(
+            f"[popsim.trips] {n_missing} leg(s) have no readable {zweck_col}; the own-workplace "
+            "marker is never read as False for an unknown purpose")
+    return (codes == OWN_WORKPLACE_W_ZWECK).astype(bool)
+
+
+def require_own_workplace_marker(table: pd.DataFrame, *, where: str) -> pd.Series:
+    """The :data:`OWN_WORKPLACE_COLUMN` of ``table`` as bool; raises ``ValueError`` naming ``where``
+    when the column is absent or holds a missing or non-boolean value (a marker lost on the way)."""
+    if OWN_WORKPLACE_COLUMN not in table.columns:
+        raise ValueError(
+            f"{where}: the trip table has no '{OWN_WORKPLACE_COLUMN}' column; the trip build always "
+            "writes it, so it was lost upstream (issue #709, ADR-0219)")
+    values = table[OWN_WORKPLACE_COLUMN]
+    n_missing = int(values.isna().sum())
+    if n_missing:
+        raise ValueError(
+            f"{where}: {n_missing} trip(s) have a missing '{OWN_WORKPLACE_COLUMN}' value; the marker "
+            "must be True or False on every trip and is never read as False (issue #709, ADR-0219)")
+    bad = values[~values.map(lambda v: isinstance(v, (bool, np.bool_)) or v in (0, 1))]
+    if len(bad):
+        raise ValueError(
+            f"{where}: '{OWN_WORKPLACE_COLUMN}' has non-boolean value(s) "
+            f"{bad.astype(str).value_counts().to_dict()}")
+    return values.astype(bool)
+
+
 #: The model's ONE weekday definition: the SAME day filter the PopulationSim seed applies
 #: (``seed.MID_SEED_COLUMNS.day_filter_values``, the MiD ``kernwo`` core-week codes; the seed
 #: module's own alias for the value set is ``seed.WEEKDAY_KERNWO``). Read from the seed rather
@@ -1156,6 +1209,9 @@ def build_trip_table(
         passive_pair_max_gap_minutes=passive_pair_max_gap_minutes,
         passive_pair_adult_min_age_years=passive_pair_adult_min_age_years,
     )
+    # The own-workplace marker (issue #709, ADR-0219), read off the kept legs' W_ZWECK; carried as
+    # an extra column through every later step of the trip build.
+    df[OWN_WORKPLACE_COLUMN] = own_workplace_marker(df).to_numpy()
     if open_end_donors is not None:
         # Joined on the same effective donor keys as the Wege above, so the
         # decision always belongs to the donor whose diary built the chain.
@@ -1621,6 +1677,10 @@ def build_validated_trip_table(
     # diary build's fix_activity_types and can re-break the purpose chain; enforce it
     # once more on the final chain order and assert it, as eqasim's hts.check does.
     table = enforce_purpose_chain_consistency(table, log_tag="[popsim.trips]")
+
+    # Every row, synthetic returns and replaced chains included, must still carry the marker.
+    table[OWN_WORKPLACE_COLUMN] = require_own_workplace_marker(
+        table, where="[popsim.trips] build_validated_trip_table").to_numpy()
 
     report = validator.validate_trips(table)
     return table, report

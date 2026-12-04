@@ -420,7 +420,9 @@ def assemble_batch_folder(
     ``work_by_employment`` / ``employment_status`` are rescaled, after the step above, to
     ``employed_bridge`` x the batch sum of the employed grid per Kreis part
     (:func:`employment_level.reconcile_kreis_employment_levels`); their row totals are unchanged.
-    Needs the Tier-3 KREIS geography and the employed grid (``ValueError`` otherwise). Default
+    The ``work_time_class`` shift classes then follow the changed work level of ``work_by_employment``
+    (:func:`employment_level.follow_work_level_with_work_time_classes`, ADR-0219; a no-op when either
+    control is inactive). Needs the Tier-3 KREIS geography and the employed grid (``ValueError`` otherwise). Default
     ``None`` -> unchanged.
 
     Input consistency (#658, Task A6): with a ``consistency_recorder`` (one per run, created by the
@@ -515,11 +517,19 @@ def assemble_batch_folder(
                 control_totals, geo_crosswalk, controls_df, consistency_recorder)
         if employed_bridge is not None:
             level_stats: dict = {}
+            unreconciled = control_totals[folders.GEO_KREIS]
             control_totals[folders.GEO_KREIS] = employment_level.reconcile_kreis_employment_levels(
-                control_totals[folders.GEO_KREIS], control_totals, geo_crosswalk,
+                unreconciled, control_totals, geo_crosswalk,
                 bridge=employed_bridge, stats=level_stats)
+            # The work-time shift classes were sized on the unreconciled work level (ADR-0219); they
+            # follow its change here, after the last step that changes work_by_employment.
+            follow_stats: dict = {}
+            control_totals[folders.GEO_KREIS] = employment_level.follow_work_level_with_work_time_classes(
+                unreconciled, control_totals[folders.GEO_KREIS], stats=follow_stats)
             if consistency_recorder is not None:
                 consistency_recorder.add("employment_level", **level_stats)
+                if follow_stats:
+                    _record_work_time_class_follow(consistency_recorder, follow_stats)
     written = folders.write_popsim_folder(
         folder,
         geo_crosswalk=geo_crosswalk,
@@ -533,6 +543,15 @@ def assemble_batch_folder(
     if consistency_recorder is not None:
         consistency_recorder.record_batch(Path(folder).name, control_totals, geo_crosswalk)
     return written
+
+
+def _record_work_time_class_follow(consistency_recorder: ConsistencyRecorder, stats: dict) -> None:
+    """Add the counts of the work-time class step to the run's report (largest change: run maximum)."""
+    section = "work_time_class_follows_work_level"
+    largest = stats.pop("largest_relative_change")
+    consistency_recorder.add(section, **stats)
+    if largest > consistency_recorder.sections[section].get("largest_relative_change", -1.0):
+        consistency_recorder.set(section, largest_relative_change=largest)
 
 
 def _follow_grids(

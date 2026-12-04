@@ -280,6 +280,8 @@ from .config_keys import (  # noqa: F401  (re-exports)
     KEY_SEED_CONTRACT_MODE,
     KEY_MID_PASSENGER_AVAILABILITY,
     KEY_CONTROL_TIERS,
+    DEFAULT_CONTROL_TIERS,
+    DEFAULT_CONTROLS_SOURCE,
     KEY_CONTROLS,
     KEY_CONTROLS_SOURCE,
     KEY_CLOSURE_DWELL_MIN_OBS,
@@ -373,6 +375,7 @@ from .config_keys import (  # noqa: F401  (re-exports)
     KEY_UV,
     KEY_WEEKEND_PLAN_MATCH,
     KEY_WORK_BY_EMPLOYMENT_CONTROL,
+    KEY_WORK_TIME_CLASS_CONTROL,
     KEY_WORK_DIR,
     KEY_WORK_PARTICIPATION_CONTROL,
     KEY_WORKER_MEMORY_GB,
@@ -574,6 +577,9 @@ _HELPER_MODULES = (
 # the environment.
 _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.data.mid.tenure_by_income",
+    # The work-time class rules the work_time_class seed reads (imported by mid.participation;
+    # issue #709, ADR-0219).
+    "braunschweig.calibration.work_time_classes",
     "braunschweig.parallelism",
     # Resolves this stage's worker count against the detected machine (memory-bound
     # ceiling). Imported inside _read_batching_and_scope_config; listed here because the
@@ -1004,9 +1010,9 @@ def configure(context):
     _seed_contract.validate_mode(context.config(KEY_SEED_CONTRACT_MODE, "error"))
     context.config(KEY_MID_PASSENGER_AVAILABILITY, True)
     # Controls source (Task 5). Default "csv" = byte-identical to today's behaviour.
-    context.config(KEY_CONTROLS_SOURCE, "csv")
+    context.config(KEY_CONTROLS_SOURCE, DEFAULT_CONTROLS_SOURCE)
     # Control tiers (Task 7). Default "tier0" = byte-identical to pre-Task-7 baseline.
-    context.config(KEY_CONTROL_TIERS, "tier0")
+    context.config(KEY_CONTROL_TIERS, DEFAULT_CONTROL_TIERS)
     # Tier-3 KREIS controls directory. Default "" = not configured (no Tier-3).
     context.config(KEY_KREIS_CONTROLS, "")
     # Employment grid control (Task 5). Default "off" = byte-identical to today.
@@ -1104,6 +1110,9 @@ def configure(context):
     # contradictory combination (both a replacement and its legacy counterpart "on", or
     # work_by_employment "on" with employment_status "off").
     context.config(KEY_WORK_BY_EMPLOYMENT_CONTROL, _KREIS_CONTROL_DEFAULT["work_by_employment"])
+    # work_time_class (issue #709, ADR-0219): the class of the day at the own workplace; its
+    # committed target lives under data_path (declared below via the any()-gate).
+    context.config(KEY_WORK_TIME_CLASS_CONTROL, _KREIS_CONTROL_DEFAULT["work_time_class"])
     # ONE toggle for the three education-by-age entries (education_0_5 / education_6_17 /
     # education_18plus); they share a single seed column and universe mechanism, so they
     # are switched together (see _KREIS_CONTROL_TOGGLE_KEY in config_keys.py).
@@ -1145,6 +1154,7 @@ def configure(context):
         # target2026_* table under data_path, so both belong in this gate too.
         (KEY_WORK_BY_EMPLOYMENT_CONTROL, _KREIS_CONTROL_DEFAULT["work_by_employment"]),
         (KEY_EDUCATION_BY_AGE_CONTROL, _KREIS_CONTROL_DEFAULT["education_6_17"]),
+        (KEY_WORK_TIME_CLASS_CONTROL, _KREIS_CONTROL_DEFAULT["work_time_class"]),
     )
     if any(
         str(context.config(k, default)).strip().lower() == "on"
@@ -2129,8 +2139,10 @@ def _update_stage_report(context, key: str, entry) -> Path:
     ``building_type_rescale`` and ``tenure_owner_limited_to_dwellings`` written by
     ``_write_census_filtered_report``, ``kreis_input_consistency`` of #658); each writer replaces only
     its own entries, so the
-    order in which they run does not matter. Both writers run in every execution, so no entry of
-    an earlier run survives. Written as strict JSON (NaN / infinity become null).
+    order in which they run does not matter. The three writers (``_write_census_filtered_report``,
+    ``_write_consistency_report`` and ``_write_work_time_class_seed_report``, key
+    ``work_time_class_seed``) run in every execution, so no entry of an earlier run survives.
+    Written as strict JSON (NaN / infinity become null).
     """
     path = Path(context.path()) / CENSUS_FILTERED_REPORT_FILE
     content = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
@@ -2154,6 +2166,34 @@ def _write_consistency_report(context, consistency: KreisConsistencySettings) ->
         context.set_info("popsim_input_consistency_max_rel", consistency.recorder.max_rel_measured)
     logger.info("[popsim.stage] input-consistency report written to %s", path)
     return path
+
+
+#: Top-level key of the work_time_class seed counts (issue #709, ADR-0219) in the stage report file
+#: ``CENSUS_FILTERED_REPORT_FILE``; null when the work_time_class entry is inactive.
+WORK_TIME_CLASS_SEED_REPORT_KEY = "work_time_class_seed"
+
+
+def _write_work_time_class_seed_report(context, seed_persons, active_entries) -> Path:
+    """Write the entry ``work_time_class_seed`` of the stage report file.
+
+    The counts of :func:`mid.participation.derive_work_time_class_seed` from whichever seed loader
+    ran (``mid.load_mid_seed`` or ``mid.project_completed_seed``), which carry them on the seed
+    persons frame (``attrs[WORK_TIME_CLASS_SEED_COUNTS_ATTR]``): real donors without a classified
+    stay at the own workplace (they are ``other``) over the real donors, and the stays at the own
+    workplace that give no class (censored, unreadable time) over all such stays. Null when the
+    entry is inactive (``active_entries`` lacks it: key off or non-MiD source), so no entry of an
+    earlier run survives. When the entry IS active the counts must be on the frame: a missing
+    count (e.g. a later frame operation dropped ``attrs``) raises, because null would read exactly
+    like "off".
+    """
+    counts = seed_persons.attrs.get(mid.participation.WORK_TIME_CLASS_SEED_COUNTS_ATTR)
+    if counts is None and any(entry.name == "work_time_class" for entry in active_entries):
+        raise ValueError(
+            "work_time_class seed counts missing: the work_time_class entry is active but the seed "
+            f"persons carry no attrs[{mid.participation.WORK_TIME_CLASS_SEED_COUNTS_ATTR!r}] "
+            "(a frame operation between the seed loader and the report dropped them); the report "
+            "entry would read null, i.e. like an inactive entry")
+    return _update_stage_report(context, WORK_TIME_CLASS_SEED_REPORT_KEY, counts)
 
 
 def _write_consistency_report_without_masking(context, consistency: KreisConsistencySettings) -> None:
@@ -4255,6 +4295,7 @@ def execute(context) -> pd.DataFrame:
         resolve_tenure_building_type=bool(
             context.config(KEY_SEED_RESOLVE_TENURE_BUILDING_TYPE)),
     )
+    _write_work_time_class_seed_report(context, seed_persons, active_entries)
     seed_households = household_universes.seed_households_for_run(seed_households)
 
     # Contract check (#647, G6) on the final controls and cells, before any batch is written.

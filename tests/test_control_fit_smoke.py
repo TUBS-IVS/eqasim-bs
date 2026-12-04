@@ -84,6 +84,8 @@ def _seed_persons() -> pd.DataFrame:
                              "student_nowork", "not_student", "not_student", "not_student"],
         "student_season_ticket": ["not_student", "not_student", "not_student", "student_flatrate",
                                   "student_no_flatrate", "not_student", "not_student", "not_student"],
+        # The work-time class (issue #709): one valid label per person, every category used.
+        "work_time_class": ["other", "other", "early", "late", "evening", "other", "other", "other"],
     })
 
 

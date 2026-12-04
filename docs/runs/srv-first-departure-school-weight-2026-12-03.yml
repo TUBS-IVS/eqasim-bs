@@ -1,0 +1,57 @@
+id: srv-first-departure-school-weight-2026-12-03
+date: '2026-12-03'
+repository:
+  commit: 26eb7dcf
+  branch: feature/i709-shift-control
+  notes: Both references were generated with scripts/extract_srv_departure_times.py as committed at 26eb7dcf (the corrected one without a flag, the plain one with --plain-weight) and compared with scripts/compare_srv_departure_time_references.py. The data commit that follows carries the corrected tables and this manifest.
+configuration:
+  base: offline scripts, no pipeline configuration
+  overlays: []
+  notes: >-
+    No model run. Inputs: the local-only SrV 2023 Braunschweig + RGB files SrV2023_Personen.csv, SrV2023_Wege.csv and
+    SrV2023_Haushalte.csv of the main checkout, and the committed factor table srv2023_school_weight_factors.csv (data
+    record srv2023_school_weight_factors). Plain arm: trip weight GEWICHT_W_ZENSUS alone, which reproduces the committed
+    reference of 2026-09-10 row for row (tests/test_extract_srv_departure_times.py, data-gated). Corrected arm: the trip
+    weight times the school-degree factor of the person (ADR-0219 decision 12). Both arms: de-rounding seed
+    SRV_DEROUNDING_SEED, universe at_home_zero, the same legs.
+sampling:
+  rate: all 18,223 persons and 58,148 legs of the SrV 2023 delivery (n_legs_total of the file header)
+  scope: Braunschweig + Regionalverband Grossraum Braunschweig (ZGB), Tuesday to Thursday
+pipeline:
+  targets: []
+classification:
+- ab_test
+status:
+  execution: completed
+  notes: Offline measurement on the owner's laptop.
+environment: local
+validation:
+- metric: per (segment, purpose) cell of position first (the cells the srv_mapped model maps onto), the share of first departures before 06:00, from 06:00 to 08:59 and from 12:00 on, plain against corrected, and the earth mover's distance between the two de-rounded distributions in minutes
+  reference: none (a comparison of two builds of the same SrV legs, no observed reference)
+  result: >-
+    48 cells: 1 without legs (child_0_5, work), 15 unchanged (every cell of the groups child_0_5 and
+    school_age_6_17_not_employed, which have no person aged 20 to 69), 32 changed with an earth mover's distance from
+    0.911 to 19.40 minutes. The largest are employed home 17.73, employed shop 16.35 and all home 19.40, on 95, 538 and
+    140 legs. In employed work (4,649 legs, distance 6.99 minutes), the share before 06:00 rises from
+    0.1634 to 0.1967 and the share from 06:00 to 08:59 falls from 0.7396 to 0.7039 (unrounded values in the artifact). The
+    headline of the file header (first education legs of the school-age group, as reported: hour 6 9.91 %, hour 7 82.57
+    %, 1,810 legs) is the same in both arms.
+  artifact: docs/runs/artifacts/srv-first-departure-school-weight-2026-12-03/first_departure_comparison_plain_vs_school_corrected.csv
+  notes: >-
+    Weights (generator log): the person weight total stays 787,251.0 (the raking keeps the totals per district, age band
+    and sex); the leg weight total falls from 2,508,574.4 to 2,482,819.4 (-1.027 %) which is consistent with factors that
+    act on persons whose numbers of legs differ. Factor range 0.489 to 3.140, factor 1 for 6,742 of 18,223 persons. The
+    shares are those of share_derounded, the column the model reads; the distance counts whole 15-minute bins (a shift
+    inside one bin is not seen). A different weight is a different estimate of the same legs, not a validation: no
+    comparison with an observed reference was made.
+features:
+  note: shift_days (ADR-0219 decision 12), departure_time_model (ADR-0114 amended)
+artifacts:
+- docs/runs/artifacts/srv-first-departure-school-weight-2026-12-03/first_departure_comparison_plain_vs_school_corrected.csv
+issues:
+- '#709'
+decisions:
+- ADR-0219
+- ADR-0114
+source: session i709-shift-days task 6, 2026-12-03
+notes: The corrected tables srv2023_departure_time_reference.csv and srv2023_activity_duration_reference.csv replace the plain ones in eqasim-data/data/braunschweig/srv (data records of the same names). The plain reference as it was is pinned in tests/fixtures/srv2023_departure_time_reference_plain_weight.csv.gz.

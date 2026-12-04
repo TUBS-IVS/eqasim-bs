@@ -233,7 +233,8 @@ def test_a_dropped_leg_after_a_closed_stay_censors_nothing():
                  (1, 1, 3, 2, 18, 0, 18, 30, 0)]).drop(columns="followed_by_dropped_leg")
     kept = raw.iloc[:2]
     marked = W.mark_dropped_followers(raw, kept)
-    assert marked["followed_by_dropped_leg"].tolist() == [True, True]
+    # Only the leg whose IMMEDIATE raw successor was dropped is marked.
+    assert marked["followed_by_dropped_leg"].tolist() == [False, True]
     stays = W.stays_from_mid_legs(marked)
     assert stays[["arrival_min", "departure_min", "terminal"]].values.tolist() == [[360, 840, False]]
     assert stays.attrs["n_censored"] == 0

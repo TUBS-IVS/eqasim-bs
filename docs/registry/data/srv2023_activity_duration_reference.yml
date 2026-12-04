@@ -44,8 +44,10 @@ licensing:
   restricted: false
   redistribution: allowed
 limitations: |
-  Universe and weight as for srv2023_departure_time_reference (at_home_zero only,
-  GEWICHT_W_ZENSUS, the same harmonise_srv guards that RAISE rather than adapt).
+  Universe and weight as for srv2023_departure_time_reference (at_home_zero only, the
+  school-corrected GEWICHT_W_ZENSUS since 2026-12-03 -- both tables come out of one run --, the same
+  harmonise_srv guards that RAISE rather than adapt). Its only reader is the analysis stage
+  braunschweig.analysis.synthesis.departure_time_vs_srv (hold-out comparison); no model stage reads it.
 
   Definition: an activity's duration is the NEXT trip's dep_min minus the CURRENT trip's arr_min
   within the same person, in hours; the activity is attributed to the CURRENT trip's DESTINATION

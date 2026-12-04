@@ -472,7 +472,10 @@ def test_student_switches_off_reproduce_todays_stage_tables(tmp_path):
     test_student_seed_columns_are_absent_when_no_student_entry_is_active.)"""
     from braunschweig.popsim import stage
 
-    active, table, controls_map, household = _derive(tmp_path / "off", _STUDENT_SWITCHES_OFF)
+    # The work-time class (issue #709) came after A3; switched off too, "today" is the pre-A3 set.
+    active, table, controls_map, household = _derive(
+        tmp_path / "off",
+        {**_STUDENT_SWITCHES_OFF, "braunschweig.population.popsim.work_time_class_kreis_control": "off"})
     assert [entry.name for entry in active] == _PRE_STUDENT_ENTRIES
     assert not (tmp_path / "off" / stage.STUDENT_TARGETS_FILE).exists()
     assert not (tmp_path / "off" / stage.CENSUS_FILTERED_REPORT_FILE).exists()

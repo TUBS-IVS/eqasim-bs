@@ -74,6 +74,8 @@ CONTROL_GROUPS: tuple = (
     ControlGroup("leisure_participation", "persons", r"^leisure_participation_", None, True),
     ControlGroup("escort_participation", "persons", r"^escort_participation_", None, True),
     ControlGroup("work_by_employment", "persons", r"^work_by_employment_", _AGE14, True),
+    # The work-time class (issue #709, ADR-0219): four classes over the same 14+ universe.
+    ControlGroup("work_time_class", "persons", r"^work_time_class_", _AGE14, True),
     # Two partitions: the all-ages participation flag (yes/no) and the education-by-age family.
     # The family's controls carry their age range in their own expression, so together they cover
     # every person once (universe None): the bands 0-5 and 6-17, and for the adults either the band

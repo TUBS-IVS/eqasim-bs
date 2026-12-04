@@ -16,7 +16,8 @@ Output: ``(attributes, trips, diagnostics)``.
   ``donor_pool.donor_attributes``).
 * ``trips`` -- one row per (donor, trip), columns :data:`TRIP_COLUMNS`: the
   ``synthesis.population.trips`` contract with ``person_id`` renamed to ``donor_id``, plus
-  the donor extras ``euclidean_distance``, ``trip_key`` and ``is_synthetic_closure`` (see
+  the donor extras ``euclidean_distance``, ``trip_key``, ``is_synthetic_closure`` and
+  ``to_own_workplace`` (see
   ``donor_pool.donor_trips``).
 * ``diagnostics`` -- the builder's diagnostics dict (see
   ``donor_pool.build_home_office_donor_pool``) plus the stage-level counts documented on
@@ -165,7 +166,7 @@ ATTRIBUTE_COLUMNS = ("donor_id", "H_ID", "P_ID", "sex", "age", "age_class", "emp
 #: Columns of the ``trips`` frame (``donor_pool.donor_trips``): the ``synthesis.population.trips``
 #: CONTRACT with ``person_id`` renamed to ``donor_id``, plus the documented extras.
 TRIP_COLUMNS = tuple("donor_id" if column == "person_id" else column for column in CONTRACT) \
-    + ("euclidean_distance", "trip_key", "is_synthetic_closure")
+    + ("euclidean_distance", "trip_key", "is_synthetic_closure", "to_own_workplace")
 
 #: Helper modules whose source is folded into :func:`validate`'s token. synpp hashes only THIS
 #: file's source, so without them an edit to the pure donor-pool builder (or to the trip-table

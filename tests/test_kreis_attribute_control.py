@@ -249,8 +249,10 @@ def test_registry_has_the_expected_entries_with_expected_tiers():
         # test_student_entries_are_registered_by_count_and_keep_their_importance_group.
         "student_education_18_29", "student_education_30plus", "student_work_leg",
         "student_season_ticket",
+        # The work-time class of the shift days (issue #709, ADR-0219).
+        "work_time_class",
     }
-    assert len(by_name) == 20
+    assert len(by_name) == 21
     for name in ("leisure_participation", "education_participation"):
         assert by_name[name].tier == "hard"
         assert by_name[name].level == "person"

@@ -317,6 +317,9 @@ KEY_CONTROLS_SOURCE = "braunschweig.population.popsim.controls_source"
 # Control tiers: comma-separated tier names included when controls_source="catalog".
 # Default "tier0" = byte-identical to the pre-Task-7 baseline.
 KEY_CONTROL_TIERS = "braunschweig.population.popsim.control_tiers"
+# Stage defaults of the two keys above, shared by the stage's configure and the OFF/ON evaluation script.
+DEFAULT_CONTROLS_SOURCE = "csv"
+DEFAULT_CONTROL_TIERS = "tier0"
 # Tier-3 KREIS controls: directory holding the imported cleancensus kreis_* tables
 # (kreis_erwerbsstatus/schulabschluss/berufl_abschluss.parquet). Loaded only when
 # "tier3" is among control_tiers (catalog source); ignored otherwise.
@@ -457,6 +460,14 @@ KEY_ESCORT_PARTICIPATION_CONTROL = "braunschweig.population.popsim.escort_partic
 # (see _KREIS_CONTROL_DEFAULT below) so the two controls never both steer the same
 # work-trip mass at once (source_resolution.active_kreis_entries raises otherwise).
 KEY_WORK_BY_EMPLOYMENT_CONTROL = "braunschweig.population.popsim.work_by_employment_kreis_control"
+# work_time_class x Kreis control (issue #709, shift days, ADR-0219): the class of the day at the
+# own workplace (early / late / evening / other) over the work_by_employment universe (persons
+# 14+), target built on that control's own work share. Default "on" (project rule: new features
+# default on); "off" drops the control and the seed column (byte-identical seed and control
+# spec otherwise). Its target is a part of the work share of the work_by_employment target, so it
+# is meant to run with that control on (not refused otherwise: the shares stay shares of the 14+
+# persons). MiD-only.
+KEY_WORK_TIME_CLASS_CONTROL = "braunschweig.population.popsim.work_time_class_kreis_control"
 # education_by_age x Kreis controls (Plan B, issue #368, ADR-0109): ONE toggle for the
 # three age-range entries (education_0_5 / education_6_17 / education_18plus,
 # kreis_attribute_control.EDUCATION_BY_AGE_ENTRY_NAMES) -- they share a single seed column
@@ -990,6 +1001,7 @@ _KREIS_CONTROL_TOGGLE_KEY = {
     "student_education_30plus": KEY_STUDENT_EDUCATION_CONTROL,
     "student_work_leg": KEY_STUDENT_WORK_LEG_CONTROL,
     "student_season_ticket": KEY_STUDENT_SEASON_TICKET_CONTROL,
+    "work_time_class": KEY_WORK_TIME_CLASS_CONTROL,
 }
 
 # Shared default for the three education_by_age entries (Plan B, issue #368, ADR-0109):
@@ -1035,6 +1047,8 @@ _KREIS_CONTROL_DEFAULT = {
     "student_education_30plus": DEFAULT_STUDENT_EDUCATION_CONTROL,
     "student_work_leg": "on",
     "student_season_ticket": "on",
+    # Issue #709 (shift days, ADR-0219).
+    "work_time_class": "on",
 }
 
 

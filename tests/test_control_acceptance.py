@@ -1,0 +1,638 @@
+"""Acceptance rule for district controls and the evaluation of two PopulationSim runs (#709)."""
+import numpy as np
+import pandas as pd
+import pytest
+
+from braunschweig.analysis.population_validation import control_acceptance as ca
+from braunschweig.popsim import control_spec as cs
+from braunschweig.popsim.trips_stage import _donor_diary_frame
+
+D1, D2 = "03101", "03102"
+
+
+def _margin(ars5, control, category, level, expression, share, *, tier="hard", base="",
+            min_age=np.nan, max_age=np.nan, reason=""):
+    return {"ars5": ars5, "control": control, "category": category, "level": level, "tier": tier,
+            "target_share": share, "expression": expression, "base_expression": base,
+            "min_age": min_age, "max_age": max_age, "reason": reason}
+
+
+@pytest.mark.parametrize("target, passing, failing", [
+    (0.015, 0.0175, 0.0185),   # floor 0.3 pp
+    (0.046, 0.0505, 0.0510),   # relative bound 0.46 pp
+    (0.40, 0.409, 0.411),      # cap 1.0 pp
+])
+def test_meets_target_takes_fractions_and_uses_floor_relative_bound_and_cap(target, passing, failing):
+    assert ca.meets_target(passing, target)
+    assert not ca.meets_target(failing, target)
+    assert not ca.meets_target(float("nan"), target)
+
+
+def test_effective_number_of_equal_and_of_unequal_weights():
+    assert ca.effective_number(np.array([5.0, 5.0, 5.0, 5.0])) == pytest.approx(4.0)
+    assert ca.effective_number(np.array([3.0, 1.0, 0.0, 0.0])) == pytest.approx(1.6)
+    assert ca.effective_number(np.array([])) == 0.0
+
+
+def test_a_household_control_counts_households_not_persons():
+    households = pd.DataFrame({"H_ID": [1, 2], "ars5": [D1, D1], "number_of_cars": [0, 1]})
+    persons = pd.DataFrame({"H_ID": [1, 2, 2, 2, 2], "P_ID": [1, 1, 2, 3, 4]})
+    margins = pd.DataFrame([_margin(D1, "number_of_cars", "0", "household", "(households.number_of_cars == 0)", 0.5)])
+    fit = ca.control_fit(households, persons, margins)
+    assert fit.loc[0, "realised_share"] == pytest.approx(0.50)  # not 1 person of 5 = 0.20
+    assert fit.loc[0, "n_units"] == 2
+    assert fit.loc[0, "meets_target"]
+
+
+def test_a_control_is_judged_on_its_own_universe():
+    households = pd.DataFrame({"H_ID": [1], "ars5": [D1]})
+    persons = pd.DataFrame({"H_ID": [1, 1, 1], "P_ID": [1, 2, 3], "ars5": [D1] * 3,
+                            "HP_ALTER": [20, 30, 10], "flag": [1, 0, 1]})
+    margins = pd.DataFrame([_margin(D1, "c", "yes", "person", "(persons.flag == 1)", 0.5, min_age=14)])
+    fit = ca.control_fit(households, persons, margins)
+    assert fit.loc[0, "realised_share"] == pytest.approx(0.5)  # the child with flag 1 changes nothing
+    assert fit.loc[0, "n_units"] == 2
+
+
+def test_the_school_margins_are_evaluated_although_they_are_no_registry_entries():
+    census = pd.DataFrame({"ARS_kreis": [D1, D2], "SCHULABS_STP__21": [30, 10], "SCHULABS_STP__22": [20, 10],
+                           "SCHULABS_STP__23": [25, 40], "SCHULABS_STP__24": [25, 40]})
+    margins = ca.margins_for_entries([], "unused", kreis_table=census)
+    school = margins[margins["control"].str.startswith("schulabschluss_")]
+    assert sorted(school["control"].unique()) == ["schulabschluss_high", "schulabschluss_low", "schulabschluss_mid"]
+    low = school[(school["control"] == "schulabschluss_low") & (school["ars5"] == D1)]
+    assert low["target_share"].iloc[0] == pytest.approx(0.5)  # 50 of the 100 completed degrees
+    assert (school["tier"] == ca.CENSUS_TIER).all() and school["active"].all()
+    off = ca.margins_for_entries([], "unused", kreis_table=census, census_controls_active=False)
+    assert not off["active"].any()  # measured against the census, but no control of the solve
+
+    households = pd.DataFrame({"H_ID": [1], "ars5": [D1]})
+    # four completed degrees aged 15+ (2, 2, 3, 4), one without a completed degree (1), one child (age 10)
+    persons = pd.DataFrame({"H_ID": [1] * 6, "P_ID": range(6), "ars5": [D1] * 6,
+                            "HP_ALTER": [30, 40, 50, 60, 70, 10], "bildung1": [2, 2, 3, 4, 1, 2]})
+    fit = ca.control_fit(households, persons, school)
+    by = fit.set_index(["ars5", "control"])
+    assert by.loc[(D1, "schulabschluss_low"), "realised_share"] == pytest.approx(0.5)
+    assert by.loc[(D1, "schulabschluss_mid"), "realised_share"] == pytest.approx(0.25)
+    assert by.loc[(D1, "schulabschluss_low"), "meets_target"]
+    assert by.loc[(D1, "schulabschluss_low"), "n_units"] == 4
+    assert len(fit) == len(school)
+    # the second district has no placed person: a row with a reason, not a missing row
+    assert (fit.loc[fit["ars5"] == D2, "reason"] != "").all()
+
+
+def test_thirty_persons_who_borrow_one_diary_are_one_effective_diary():
+    own = pd.DataFrame({"H_ID": range(30), "P_ID": 1, "source_H_ID": 7, "source_P_ID": 1,
+                        "ars5": D1, "work_time_class": "early"})
+    other = pd.DataFrame({"H_ID": [100, 101, 102, 103], "P_ID": 1, "source_H_ID": [8, 8, 8, 9],
+                          "source_P_ID": 1, "ars5": D2, "work_time_class": "early"})
+    out = ca.diaries_behind(pd.concat([own, other]), "work_time_class", ("early", "late"))
+    row = out.set_index(["ars5", "category"])
+    assert row.loc[(D1, "early"), "n_persons"] == 30
+    assert row.loc[(D1, "early"), "n_diaries"] == 1
+    assert row.loc[(D1, "early"), "n_effective_diaries"] == pytest.approx(1.0)
+    assert row.loc[(D2, "early"), "n_diaries"] == 2
+    assert row.loc[(D2, "early"), "n_effective_diaries"] == pytest.approx(16 / 10)  # diary counts 3 and 1
+    assert row.loc[(D1, "late"), "n_diaries"] == 0  # an empty class is a zero row, not a missing one
+
+
+@pytest.mark.parametrize("persons", [
+    # the plan source wins, and several placed persons share a diary
+    pd.DataFrame({"H_ID": [1, 2, 3, 4], "P_ID": [1, 1, 1, 1], "source_H_ID": [9, 9, 8, 8],
+                  "source_P_ID": [1, 1, 1, 2]}),
+    # no plan-source columns: the person's own pair
+    pd.DataFrame({"H_ID": [1, 1, 2], "P_ID": [1, 2, 1]}),
+    # only one of the two source columns: the own pair, as _donor_diary_frame
+    pd.DataFrame({"H_ID": [1, 2], "P_ID": [1, 1], "source_H_ID": [5, 5]}),
+])
+def test_diary_resolution_agrees_with_the_donor_diary_frame_on_which_columns_win(persons):
+    household_key, person_key, _ = ca.diary_keys(persons)
+    mine = set(zip(household_key, person_key))
+    theirs = _donor_diary_frame(persons)
+    assert mine == set(zip(theirs["H_ID"], theirs["P_ID"]))
+    assert len(household_key) == len(persons)  # every row keeps its own pair, none removed
+
+
+def test_a_margin_that_cannot_be_evaluated_is_a_row_with_a_reason():
+    households = pd.DataFrame({"H_ID": [1], "ars5": [D1]})
+    persons = pd.DataFrame({"H_ID": [1], "P_ID": [1], "ars5": [D1], "HP_ALTER": [30], "flag": [1]})
+    margins = pd.DataFrame([
+        _margin(D1, "ok", "yes", "person", "(persons.flag == 1)", 1.0),
+        _margin(D1, "no_column", "yes", "person", "(persons.absent_column == 1)", 0.5),
+        _margin(D2, "no_unit", "yes", "person", "(persons.flag == 1)", 0.5),
+        _margin(D1, "no_target", "yes", "person", "(persons.flag == 1)", np.nan),
+    ])
+    fit = ca.control_fit(households, persons, margins).set_index("control")
+    assert list(fit.index) == ["ok", "no_column", "no_unit", "no_target"]
+    assert fit.loc["ok", "meets_target"] and fit.loc["ok", "reason"] == ""
+    for name in ("no_column", "no_unit", "no_target"):
+        assert fit.loc[name, "reason"] != ""
+        assert not fit.loc[name, "meets_target"]
+
+
+def _fit(rows):
+    frame = pd.DataFrame(rows, columns=["ars5", "control", "category", "tier", "target_share",
+                                        "realised_share", "meets_target", "reason"])
+    return frame.assign(file_share=frame["target_share"])
+
+
+def _row(control, category, tier, met, ars5=D1, reason="", target=0.2):
+    realised = target if met else target + 0.05
+    return [ars5, control, category, tier, target, realised, met, reason]
+
+
+def _diaries(early=40.0, late=40.0, ars5=D1):
+    return pd.DataFrame({"ars5": [ars5, ars5], "category": ["early", "late"], "n_persons": [50, 50],
+                         "n_diaries": [40, 40], "n_effective_diaries": [early, late]})
+
+
+def test_point_four_fails_only_when_a_hard_control_turns_from_met_to_missed():
+    off = _fit([_row("a", "x", "hard", True), _row("b", "x", "hard", False), _row("c", "x", "hard", True),
+                _row("d", "x", "hard", False), _row("e", "x", "soft", True),
+                _row("work_time_class", "early", "hard", False)])
+    on = _fit([_row("a", "x", "hard", False), _row("b", "x", "hard", False), _row("c", "x", "hard", True),
+               _row("d", "x", "hard", True), _row("e", "x", "soft", False),
+               _row("work_time_class", "early", "hard", True)])
+    result = ca.evaluate_control_runs(off, on, _diaries())
+    four = result[result["point"] == 4].set_index("control")
+    assert list(four.index) == ["a", "b", "c", "d"]  # soft controls and the new control are not point 4
+    assert list(four["passed"]) == [False, True, True, True]
+    assert "already misses" in four.loc["b", "reason"]  # listed beside, not hidden
+    one = result[result["point"] == 1]
+    assert one["passed"].all() and len(one) == 1
+
+
+def test_a_control_missing_in_one_run_is_a_failed_row_with_a_reason():
+    off = _fit([_row("a", "x", "hard", True)])
+    on = _fit([_row("a", "x", "hard", True), _row("work_time_class", "early", "hard", True)])
+    result = ca.evaluate_control_runs(off, on, _diaries())
+    row = result[(result["point"] == 1)].iloc[0]
+    assert not row["passed"] and "without the control" in row["reason"]
+
+
+def test_fewer_than_thirty_effective_diaries_fail_point_three():
+    off = _fit([_row("work_time_class", "early", "hard", True)])
+    on = _fit([_row("work_time_class", "early", "hard", True)])
+    result = ca.evaluate_control_runs(off, on, _diaries(early=29.9, late=30.0))
+    three = result[result["point"] == 3].set_index("category")
+    assert not three.loc["early", "passed"]
+    assert three.loc["late", "passed"]  # exactly thirty passes
+    assert three.loc["early", "bound"] == ca.MIN_EFFECTIVE_DIARIES
+
+
+def test_school_control_is_point_two_and_judged_on_the_run_with_the_control():
+    off = _fit([_row("schulabschluss_low", "yes", "tier3", False)])
+    on = _fit([_row("schulabschluss_low", "yes", "tier3", False)])
+    result = ca.evaluate_control_runs(off, on, _diaries())
+    two = result[result["point"] == 2]
+    assert len(two) == 1 and not two["passed"].iloc[0]
+    assert cs.TIER3_PERSON_MIN_AGE == 15
+
+
+def _school_fields(low, mid, high):
+    return {"schulabschluss_low_KREIS": low, "schulabschluss_mid_KREIS": mid, "schulabschluss_high_KREIS": high}
+
+
+def test_point_two_judges_the_school_mix_on_the_census_share_not_on_the_solve_share():
+    # census 20 / 30 / 50 % over the completed degrees; the batch rescaled its totals to 30 / 30 / 40 %
+    census = pd.DataFrame({"ARS_kreis": [D1], "SCHULABS_STP__21": [20], "SCHULABS_STP__22": [0],
+                           "SCHULABS_STP__23": [30], "SCHULABS_STP__24": [50]})
+    margins = ca.margins_for_entries([], "unused", kreis_table=census)
+    solve = pd.DataFrame(_school_fields([30.0], [30.0], [40.0]), index=pd.Index([D1], name="ars5"))
+    margins = ca.apply_solve_targets(margins, solve)
+    # the population matches the solve exactly: 3 low, 3 mid, 4 high
+    households = pd.DataFrame({"H_ID": [1], "ars5": [D1]})
+    persons = pd.DataFrame({"H_ID": 1, "P_ID": range(10), "ars5": D1, "HP_ALTER": 40,
+                            "bildung1": [2] * 3 + [3] * 3 + [4] * 4})
+    fit = ca.control_fit(households, persons, margins)
+    two = ca.evaluate_control_runs(fit, fit, _diaries()).query("point == 2").set_index("control")
+    assert dict(two["passed"]) == {"schulabschluss_high": False, "schulabschluss_low": False,
+                                   "schulabschluss_mid": True}
+    assert two.loc["schulabschluss_low", "value"] == pytest.approx(10.0)  # 30 % realised against 20 % census
+    assert two.loc["schulabschluss_low", "bound"] == pytest.approx(ca.meets_target_bound_pp(0.2))
+    assert set(two["target_basis"]) == {"census"}
+    # the realised-versus-solve comparison is reported beside it, not used for the verdict
+    assert two.loc["schulabschluss_low", "solve_value"] == pytest.approx(0.0)
+    assert bool(two.loc["schulabschluss_low", "solve_met"])
+
+
+def test_a_solved_student_control_is_judged_on_the_batch_targets_without_the_optional_file():
+    entry = next(e for e in ca.kac.REGISTRY if e.name == "student_education_18_29")
+    census = pd.DataFrame({"ARS_kreis": [D1], "SCHULABS_STP__21": [1], "SCHULABS_STP__22": [1],
+                           "SCHULABS_STP__23": [1], "SCHULABS_STP__24": [1]})
+    margins = ca.margins_for_entries([entry], "unused", kreis_table=census, student_targets=None)
+    labels = [label for label, _ in entry.categories]
+    households = pd.DataFrame({"H_ID": [1], "ars5": [D1]})
+    persons = pd.DataFrame({"H_ID": 1, "P_ID": range(8), "ars5": D1, "HP_ALTER": 20, "bildung1": 4,
+                            "student_education_18_29": labels * 2})  # 25 % in each category
+    solved = pd.DataFrame({**{f"student_education_18_29_{c}_KREIS": [5.0] for c in labels},
+                           **_school_fields([0.0], [0.0], [1.0])}, index=pd.Index([D1], name="ars5"))
+    fit = ca.control_fit(households, persons, ca.apply_solve_targets(margins, solved))
+    four = ca.evaluate_control_runs(fit, fit, _diaries()).query("point == 4")
+    assert len(four) == 4 and four["passed"].all() and (four["reason"] == "").all()
+    student = fit[fit["control"] == "student_education_18_29"]
+    assert student["note"].str.contains("student targets file not given").all()  # kept as provenance
+    # no comparison target at all (the batch did not solve the control): still a failure with its reason
+    unsolved = ca.control_fit(households, persons, ca.apply_solve_targets(
+        margins, solved.drop(columns=[f"student_education_18_29_{c}_KREIS" for c in labels])))
+    four = ca.evaluate_control_runs(unsolved, unsolved, _diaries()).query("point == 4")
+    assert not four["passed"].any() and four["reason"].str.contains("student targets file not given").all()
+
+
+# --------------------------------------------------------------------------- #
+# The real stage output: one person-level frame keyed by household_id / person_id
+# --------------------------------------------------------------------------- #
+
+def _stage_frame():
+    """Shaped like ``braunschweig.popsim.stage.execute``: two clones of donor household 1 in different
+    districts (same ``H_ID``, different ``household_id``), and one household of another donor."""
+    rows = []
+    for household_id, donor, district, cars, members in [
+            (f"{D1}_1_0", 1, D1, 0, [1, 2]), (f"{D2}_1_0", 1, D2, 0, [1, 2]), (f"{D2}_2_0", 2, D2, 1, [1])]:
+        for p in members:
+            rows.append({"household_id": household_id, "person_id": f"{household_id}_{p}", "H_ID": donor,
+                         "P_ID": p, "source_H_ID": donor, "source_P_ID": p, "departement_id": district,
+                         "age": 40, "number_of_cars": cars})
+    return pd.DataFrame(rows)
+
+
+def test_the_stage_output_is_split_by_placed_household_and_clones_keep_their_own_district():
+    households, persons = ca.split_stage_population(_stage_frame())
+    assert len(households) == 3 and len(persons) == 5  # not one household per donor H_ID
+    assert households.set_index("household_id")["ars5"].to_dict() == {
+        f"{D1}_1_0": D1, f"{D2}_1_0": D2, f"{D2}_2_0": D2}
+    margins = pd.DataFrame([
+        _margin(D1, "number_of_cars", "0", "household", "(households.number_of_cars == 0)", 1.0),
+        _margin(D2, "number_of_cars", "0", "household", "(households.number_of_cars == 0)", 0.5)])
+    fit = ca.control_fit(households, persons, margins).set_index("ars5")
+    assert fit.loc[D1, "n_units"] == 1 and fit.loc[D1, "realised_share"] == pytest.approx(1.0)
+    assert fit.loc[D2, "n_units"] == 2 and fit.loc[D2, "realised_share"] == pytest.approx(0.5)
+    # persons take the district from their placed household, not from the first clone of their donor
+    assert persons.groupby("ars5").size().to_dict() == {D1: 2, D2: 3}
+    seed = pd.DataFrame({"H_ID": [1, 2], "P_ID": [1, 1], "flag": [1, 0]})
+    attached = ca.attach_seed_columns(persons[persons["P_ID"] == 1], seed, ["H_ID", "P_ID"], name="t")
+    assert list(attached["flag"]) == [1, 1, 0]  # a donor's value reaches each of its clones
+
+
+def test_a_placed_household_in_two_districts_raises():
+    frame = _stage_frame()
+    frame.loc[2, "departement_id"] = D1  # one member of the first D2 clone sits in D1
+    with pytest.raises(ValueError, match="more than one district"):
+        ca.split_stage_population(frame)
+
+
+def test_a_person_without_a_district_raises():
+    frame = _stage_frame()
+    frame.loc[0, "departement_id"] = None
+    with pytest.raises(ValueError, match="no value"):
+        ca.split_stage_population(frame)
+
+
+def test_seed_columns_match_across_id_dtypes_and_an_unmatched_donor_raises():
+    persons = pd.DataFrame({"H_ID": [1, 1, 2], "P_ID": [1, 2, 1]})  # int64 ids of the stage output
+    seed = pd.DataFrame({"H_ID": ["1.0", "1.0", "2.0"], "P_ID": [1.0, 2.0, 1.0],  # float text of the batch seed
+                         "trip_class": [0, 1, 2], "bildung1": [2, None, 4]})
+    attached = ca.attach_seed_columns(persons, seed, ["H_ID", "P_ID"], name="t")
+    assert list(attached["trip_class"]) == [0, 1, 2] and list(attached.index) == [0, 1, 2]
+    # a missing value INSIDE a matched row is no unmatched unit; a missing row is
+    with pytest.raises(ValueError, match="no seed row"):
+        ca.attach_seed_columns(pd.concat([persons, pd.DataFrame({"H_ID": [3], "P_ID": [1]})], ignore_index=True),
+                               seed, ["H_ID", "P_ID"], name="t")
+
+
+def test_a_donor_key_that_is_numeric_on_one_side_only_raises_naming_both_dtypes():
+    persons = pd.DataFrame({"H_ID": [1, 2], "P_ID": [1, 1]})  # whole numbers: int64
+    seed = pd.DataFrame({"H_ID": ["1", "2"], "P_ID": ["1", "x2"], "trip_class": [0, 1]})  # one id is text
+    with pytest.raises(ValueError, match=r"'P_ID' reads as int64.*but as (object|str)"):
+        ca.attach_seed_columns(persons, seed, ["H_ID", "P_ID"], name="t")
+
+
+def _write_batch(work_dir, index, households, persons):
+    data = work_dir / f"batch_{index:03d}" / "data"
+    data.mkdir(parents=True)
+    pd.DataFrame(households).to_csv(data / "seed_households.csv", index=False)
+    pd.DataFrame(persons).to_csv(data / "seed_persons.csv", index=False)
+
+
+def test_the_batch_seed_drops_identical_duplicates_keeps_stratified_subsets_and_refuses_conflicts(tmp_path):
+    full_h = {"H_ID": [1, 2], "oek_status": [1, 3]}
+    full_p = {"H_ID": [1.0, 2.0], "P_ID": [1, 1], "bildung1": [2, 4]}
+    # without stratification every batch holds the full seed
+    same = tmp_path / "same"
+    for i in (0, 1):
+        _write_batch(same, i, full_h, full_p)
+    households, persons = ca.read_batch_seed(same)
+    assert len(households) == 2 and len(persons) == 2
+    # stratified: each batch holds a subset
+    strat = tmp_path / "strat"
+    _write_batch(strat, 0, {"H_ID": [1], "oek_status": [1]}, {"H_ID": [1.0], "P_ID": [1], "bildung1": [2]})
+    _write_batch(strat, 1, {"H_ID": [2], "oek_status": [3]}, {"H_ID": [2.0], "P_ID": [1], "bildung1": [4]})
+    households, persons = ca.read_batch_seed(strat)
+    assert sorted(households["H_ID"]) == [1, 2] and len(persons) == 2
+    # the same key with different values is a conflict
+    clash = tmp_path / "clash"
+    _write_batch(clash, 0, full_h, full_p)
+    _write_batch(clash, 1, {"H_ID": [1, 2], "oek_status": [1, 5]}, full_p)
+    with pytest.raises(ValueError, match="different values"):
+        ca.read_batch_seed(clash)
+    with pytest.raises(FileNotFoundError):
+        ca.read_batch_seed(tmp_path / "none")
+
+
+def test_persons_without_a_district_are_joined_through_household_id_not_h_id():
+    households, persons = ca.split_stage_population(_stage_frame())
+    joined = ca._persons_with_district(households, persons.drop(columns=["ars5"]))
+    assert joined.groupby("ars5").size().to_dict() == {D1: 2, D2: 3}
+
+
+_WTC = [f"work_time_class_{c}_KREIS" for c in ("early", "late", "evening", "other")]
+_SCHOOL = [f"schulabschluss_{c}_KREIS" for c in ("low", "mid", "high")]
+
+
+def _write_solve(work_dir, index, fields, totals):
+    """One batch folder's control list (KREIS rows) and its KREIS control totals."""
+    batch = work_dir / f"batch_{index:03d}"
+    (batch / "configs").mkdir(parents=True, exist_ok=True)
+    (batch / "data").mkdir(parents=True, exist_ok=True)
+    pd.DataFrame({"target": [f"{f}_target" for f in fields], "geography": "KREIS", "seed_table": "persons",
+                  "importance": 1000, "control_field": fields, "expression": "x"}).to_csv(
+        batch / "configs" / "controls.csv", index=False)
+    pd.DataFrame(totals).to_csv(batch / "data" / "control_totals_KREIS.csv", index=False)
+
+
+def test_the_solve_targets_replace_the_file_shares_summed_over_the_kreis_parts_of_all_batches(tmp_path):
+    fields = _WTC + _SCHOOL
+    # D1 is split over both batches, D2 lies in the second only; the KREIS id has a leading zero.
+    _write_solve(tmp_path, 0, fields, {"KREIS": [D1], **dict(zip(fields, [[v] for v in (10, 5, 5, 80, 10, 20, 20)]))})
+    _write_solve(tmp_path, 1, fields, {"KREIS": [D1, D2], **dict(zip(fields, (
+        [10, 1], [15, 1], [0, 1], [75, 97], [10, 25], [20, 25], [30, 50])))})
+    solve = ca.read_solve_kreis_targets(tmp_path)
+    assert solve.loc[D1, "work_time_class_early_KREIS"] == 20 and solve.loc[D2, "work_time_class_other_KREIS"] == 97
+    margins = pd.DataFrame([
+        {**_margin(k, "work_time_class", c, "person", "x", 0.05), "active": True}
+        for k in (D1, D2) for c in ("early", "late", "evening", "other")]
+        + [{**_margin(k, f"schulabschluss_{c}", "yes", "person", "x", 0.3, tier="tier3"), "active": True}
+           for k in (D1, D2) for c in ("low", "mid", "high")]
+        + [{**_margin(D1, "trip_class", "a", "person", "x", 0.4), "active": True}])
+    out = ca.apply_solve_targets(margins, solve).set_index(["ars5", "control", "category"])
+    # D1 work_time_class totals 20, 20, 5, 155 of 200; school 20, 40, 50 of 110
+    assert out.loc[(D1, "work_time_class", "early"), "target_share"] == pytest.approx(0.1)
+    assert out.loc[(D1, "work_time_class", "other"), "target_share"] == pytest.approx(0.775)
+    assert out.loc[(D2, "work_time_class", "late"), "target_share"] == pytest.approx(0.01)
+    assert out.loc[(D1, "schulabschluss_high", "yes"), "target_share"] == pytest.approx(50 / 110)
+    assert (out["file_share"].loc[out.index.get_level_values("control") == "work_time_class"] == 0.05).all()
+    assert out.loc[(D1, "work_time_class", "early"), "active"]
+    # a margin that was no control of this solve keeps the file share, is inactive and says why
+    absent = out.loc[(D1, "trip_class", "a")]
+    assert not absent["active"] and absent["target_share"] == 0.4 and "not a control" in absent["reason"]
+    # batches that solved different control sets cannot be one run
+    _write_solve(tmp_path, 2, _WTC, {"KREIS": [D2], **{f: [1] for f in _WTC}})
+    with pytest.raises(ValueError, match="different control"):
+        ca.read_solve_kreis_targets(tmp_path)
+
+
+def test_diary_keys_refuse_completed_members_without_their_plan_source():
+    persons = pd.DataFrame({"H_ID": [1, 1], "P_ID": [1, 2], "member_imputed": [False, True]})
+    with pytest.raises(ValueError, match="member_imputed"):
+        ca.diary_keys(persons)
+    _, _, used = ca.diary_keys(persons.assign(member_imputed=False))  # no filler: the own pair is the diary
+    assert used == "(H_ID, P_ID)"
+
+
+# --------------------------------------------------------------------------- #
+# The script: class derivation for the evaluation and the whole run
+# --------------------------------------------------------------------------- #
+
+def _script():
+    import importlib.util
+    from pathlib import Path
+    path = Path(__file__).resolve().parents[1] / "scripts" / "evaluate_work_time_class_runs.py"
+    spec = importlib.util.spec_from_file_location("evaluate_work_time_class_runs", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _wege():
+    # donor 1/1 works a late duty (14:00 to 22:00); donor 3/1 only makes a business trip (purpose 2)
+    return pd.DataFrame({
+        "H_ID": [1, 1, 3, 3], "P_ID": [1, 1, 1, 1], "W_ID": [1, 2, 1, 2], "W_ZWECK": [1, 8, 2, 8],
+        "hvm_imp": 1, "wegkm_imp": 5.0, "wegmin_imp1": 20, "W_RBW": 0, "W_SO1": 1,
+        "W_SZS": [13, 22, 5, 14], "W_SZM": [30, 0, 30, 0], "W_AZS": [14, 22, 6, 14], "W_AZM": [0, 30, 0, 30],
+        "W_FOLGETAG": 0, "HP_ALTER": 40})
+
+
+_DERIVE = dict(exclude_rbw_legs=True, drop_leading_arrive_home_leg=True, min_donor_match_share=0.5, name="t")
+
+
+def test_the_class_is_derived_through_the_own_key_and_through_the_plan_source():
+    script = _script()
+    own = pd.DataFrame({"H_ID": [1, 3], "P_ID": [1, 1]})
+    assert list(script.ensure_work_time_class(own, _wege(), **_DERIVE)["work_time_class"]) == ["late", "other"]
+    # placed persons of other donor ids execute the diary of their plan source
+    via_source = pd.DataFrame({"H_ID": [8, 9], "P_ID": [1, 1], "source_H_ID": [1, 3], "source_P_ID": [1, 1]})
+    assert list(script.ensure_work_time_class(via_source, _wege(), **_DERIVE)["work_time_class"]) == ["late", "other"]
+
+
+def test_a_present_class_column_is_not_derived_again_and_a_missing_wege_file_raises():
+    script = _script()
+    persons = pd.DataFrame({"H_ID": [1], "P_ID": [1], "work_time_class": ["early"]})
+    assert script.ensure_work_time_class(persons, None, **_DERIVE) is persons
+    with pytest.raises(ValueError, match="mid-wege"):
+        script.ensure_work_time_class(persons.drop(columns="work_time_class"), None, **_DERIVE)
+
+
+def test_an_id_mismatch_with_the_wege_table_raises_instead_of_reading_everybody_as_other():
+    script = _script()
+    persons = pd.DataFrame({"H_ID": [100, 101], "P_ID": [1, 1]})  # no donor occurs in the Wege table
+    with pytest.raises(ValueError, match="id columns or their dtype"):
+        script.ensure_work_time_class(persons, _wege(), **_DERIVE)
+
+
+def _configured_kreis_fields(script, work_time_class: str) -> list:
+    """The KREIS control fields of the registry entries the default config resolves to (fixture only: a
+    real batch solves exactly these, so the pair check of the script finds a consistent pair)."""
+    from braunschweig.popsim.stage import config_keys as ck
+    view = script._ConfigView(script.read_popsim_config(script.DEFAULT_CONFIG), {}).with_values(
+        **{ck.KEY_WORK_TIME_CLASS_CONTROL: work_time_class})
+    return [f"{e.name}_{label}_KREIS" for e in script.active_kreis_entries(view, "mid") for label, _ in e.categories]
+
+
+def _writer_solve_dir(tmp_path, script, run: str):
+    """A batch dir whose control names come from the real producers: the registry entries' controls rendered
+    by ``control_spec.render_catalog_csv`` (``controls.csv``) and the totals columns keyed by
+    ``controls_builder._kreis_controls_map`` (what ``assemble_batch_folder`` writes), plus the tier-3 school
+    controls. Returns the work dir and the configured registry entry names."""
+    from braunschweig.popsim.stage import config_keys as ck
+    from braunschweig.popsim.stage.controls_builder import _kreis_controls_map
+    view = script._ConfigView(script.read_popsim_config(script.DEFAULT_CONFIG), {}).with_values(
+        **{ck.KEY_WORK_TIME_CLASS_CONTROL: run})
+    entries = script.active_kreis_entries(view, "mid")
+    school = [c for c in cs.tier3_controls() if c.geography == "KREIS" and c.name.startswith("schulabschluss_")]
+    controls = cs.attribute_kreis_controls(entries) + school
+    work_dir = tmp_path / f"{run}_writer_work"
+    batch = work_dir / "batch_000"
+    (batch / "configs").mkdir(parents=True)
+    (batch / "data").mkdir()
+    cs.render_catalog_csv(controls, "mid").to_csv(batch / "configs" / "controls.csv", index=False)
+    totals = {"KREIS": [D1], **{field: [10] for field in _kreis_controls_map(controls)}}
+    pd.DataFrame(totals).to_csv(batch / "data" / "control_totals_KREIS.csv", index=False)
+    return work_dir, [e.name for e in entries]
+
+
+def test_the_pair_check_accepts_the_control_names_the_batch_writer_produces(tmp_path):
+    """Point 0 on batch dirs named by the real writer path, not by the registry the check itself reads."""
+    script = _script()
+    solves, configured = {}, {}
+    for run in ("off", "on"):
+        work_dir, configured[run] = _writer_solve_dir(tmp_path, script, run)
+        solves[run] = ca.read_solve_kreis_targets(work_dir)
+    assert not any(c.startswith("work_time_class_") for c in solves["off"].columns)
+    assert any(c.startswith("work_time_class_") for c in solves["on"].columns)
+    rows = ca.check_run_pair(solves["off"], solves["on"], configured_off=configured["off"],
+                             configured_on=configured["on"])
+    assert rows["passed"].all(), rows["reason"].tolist()
+
+
+def _write_cli_inputs(tmp_path, script):
+    """Inputs of ``scripts/evaluate_work_time_class_runs.py`` for a consistent OFF/ON pair; returns the CLI
+    arguments (without ``--off`` / ``--on`` and their work dirs) and the per-run stage and work-dir paths."""
+    import pickle
+    from pathlib import Path
+    census = tmp_path / "census"
+    census.mkdir()
+    districts = [D1, D2]
+    pd.DataFrame({"ARS_kreis": districts, "ERWERBSTAT_KURZ_STP__11": 100}).to_parquet(
+        census / "kreis_erwerbsstatus.parquet")
+    pd.DataFrame({"ARS_kreis": districts, "SCHULABS_STP__21": 10, "SCHULABS_STP__22": 10, "SCHULABS_STP__23": 30,
+                  "SCHULABS_STP__24": 50}).to_parquet(census / "kreis_schulabschluss.parquet")
+    pd.DataFrame({"ARS_kreis": districts, **{f"BERUFABS_AUSF_STP__{i}": 10 for i in (2, 11, 12, 13, 14, 15, 16, 17)}}
+                 ).to_parquet(census / "kreis_berufl_abschluss.parquet")
+    for run in ("off", "on"):
+        with open(tmp_path / f"{run}.p", "wb") as handle:
+            pickle.dump(_stage_frame(), handle)
+    out = tmp_path / "out"
+    data_root = Path(__file__).resolve().parents[1] / "eqasim-data" / "data"
+    wege = tmp_path / "wege.csv"
+    base = _wege()  # donors 1/1 (late) and 3/1; the stage fixture's donors 1/2 and 2/1 get a business-trip day
+    pd.concat([base, base[base["H_ID"] == 3].assign(H_ID=2),
+               base[base["H_ID"] == 3].assign(H_ID=1, P_ID=2)]).to_csv(wege, index=False)
+    work_dirs = {}
+    for run in ("off", "on"):  # the stage's batch folders; the persons file carries the household id as float text
+        data = tmp_path / f"{run}_work" / "batch_000" / "data"
+        data.mkdir(parents=True)
+        pd.DataFrame({"H_ID": [1, 2], "oek_status": [1, 3]}).to_csv(data / "seed_households.csv", index=False)
+        pd.DataFrame({"H_ID": [1.0, 1.0, 2.0], "P_ID": [1, 2, 1], "bildung1": [2, 3, 4]}).to_csv(
+            data / "seed_persons.csv", index=False)
+        # what the batch solved: the configured registry controls and the school controls in both runs, the
+        # work-time classes only with the control
+        solved = _configured_kreis_fields(script, run) + _SCHOOL
+        assert (set(_WTC) <= set(solved)) == (run == "on")
+        _write_solve(tmp_path / f"{run}_work", 0, solved, {"KREIS": districts, **{f: [10, 20] for f in solved}})
+        work_dirs[run] = str(tmp_path / f"{run}_work")
+    common = ["--data", str(data_root), "--kreis-controls", str(census), "--out-dir", str(out), "--mid-wege", str(wege)]
+    return common, {run: str(tmp_path / f"{run}.p") for run in ("off", "on")}, work_dirs
+
+
+def _pair_args(stages, work_dirs, off="off", on="on"):
+    return ["--off", stages[off], "--off-work-dir", work_dirs[off], "--on", stages[on], "--on-work-dir", work_dirs[on]]
+
+
+def test_the_script_evaluates_two_stage_outputs_end_to_end(tmp_path):
+    script = _script()
+    common, stages, work_dirs = _write_cli_inputs(tmp_path, script)
+    out = tmp_path / "out"
+    districts = [D1, D2]
+    # most districts of the committed targets hold no placed person here, so rows fail: the default exit
+    # status says so, and --diagnostics-only writes the same reports with status 0
+    assert script.main(_pair_args(stages, work_dirs) + common) == script.EXIT_ACCEPTANCE_FAILED == 4  # not 1: a crash
+    failed_default = pd.read_csv(out / "acceptance_populationsim.csv", dtype={"ars5": str})
+    assert (~failed_default["passed"]).any()
+    status = script.main(_pair_args(stages, work_dirs) + common + ["--diagnostics-only"])
+    assert status == 0
+    for name in ("margins_used_off.csv", "margins_used_on.csv", "control_fit_off.csv", "control_fit_on.csv", "diaries_on.csv",
+                 "acceptance_populationsim.csv", "summary.md"):
+        assert (out / name).is_file()
+    margins = pd.read_csv(out / "margins_used_on.csv", dtype={"ars5": str})
+    school = margins[margins["control"].str.startswith("schulabschluss_")]
+    assert len(school) and school["active"].all()  # solved in both runs
+    solved_school = school[school["ars5"].isin(districts)]  # the other districts have no solve row: a reason
+    assert solved_school["target_share"].tolist() == pytest.approx([1 / 3] * 6)  # the solve's 10 of 30 per district
+    assert school.loc[~school["ars5"].isin(districts), "reason"].str.contains("no KREIS control total").all()
+    wtc = {run: pd.read_csv(out / f"margins_used_{run}.csv", dtype={"ars5": str}).query("control == 'work_time_class'")
+           for run in ("off", "on")}
+    assert wtc["on"]["active"].all() and not wtc["off"]["active"].any()  # the two runs' real control sets
+    fit_on = pd.read_csv(out / "control_fit_on.csv", dtype={"ars5": str}).set_index(["ars5", "control", "category"])
+    # the seed column bildung1 reached the placed persons through the batch seed (3 persons of donor 1/2, 1/1, ...)
+    assert fit_on.loc[(D1, "schulabschluss_low", "yes"), "n_units"] > 0
+    summary = (out / "summary.md").read_text(encoding="utf-8")
+    assert "not covered by it" in summary and str(tmp_path) not in summary
+    # the off run's work-time class margins are listed apart as expected, not as unusable targets
+    unusable, expected_part = summary.split("## Margins without a usable target")[1].split("## Expected absence")
+    assert not [row for row in unusable.splitlines()
+                if "work_time_class" in row and "not a control of this run's solve" in row]
+    assert "(the control is off in that run)" in expected_part.splitlines()[0]
+    assert f"Run without the control: {len(wtc['off'])} margins, expected" in expected_part
+    assert "on.p (sha256 " in summary and "commit of the evaluation code: " in summary
+    assert "control_tiers: tier0,tier1,tier2,tier3" in summary and "exclude_rbw_legs (class derivation): True" in summary
+    acceptance = pd.read_csv(out / "acceptance_populationsim.csv", dtype={"ars5": str})
+    assert set(acceptance["point"]) == {0, 1, 2, 3, 4}
+    assert acceptance.query("point == 0")["passed"].all()  # a real OFF/ON pair
+    assert "Verdict: FAILED" in summary
+
+
+@pytest.mark.parametrize("case", ["same_on_run_twice", "configured_controls_differ_from_solved"])
+def test_the_script_rejects_a_pair_that_is_no_off_on_pair(tmp_path, case):
+    script = _script()
+    common, stages, work_dirs = _write_cli_inputs(tmp_path, script)
+    if case == "same_on_run_twice":
+        # the run WITH the control passed as both arms: no population without the control was evaluated
+        args, expected = _pair_args(stages, work_dirs, off="on"), "work_time_class"
+    else:
+        # point 4 would cover a configured control list the batches did not solve
+        args = _pair_args(stages, work_dirs) + ["--set", "braunschweig.population.popsim.number_of_cars_kreis_control=off"]
+        expected = "number_of_cars"
+    # --diagnostics-only covers failed rows, never an invalid pair
+    assert script.main(args + common + ["--diagnostics-only"]) == script.EXIT_INVALID_PAIR
+    acceptance = pd.read_csv(tmp_path / "out" / "acceptance_populationsim.csv", dtype={"ars5": str})
+    pair = acceptance[acceptance["point"] == 0]
+    assert len(pair) and not pair["passed"].any() and pair["reason"].str.contains(expected).any()
+    assert "Verdict: INVALID PAIR" in (tmp_path / "out" / "summary.md").read_text(encoding="utf-8")
+
+
+def test_the_summary_lists_beside_point_four_only_controls_that_already_miss_without_the_control(tmp_path):
+    script = _script()
+
+    def full(rows):
+        return _fit(rows).reindex(columns=list(ca.FIT_COLUMNS)).fillna("")
+
+    off = full([_row("misses_off", "x", "hard", False), _row("fails_on_only", "x", "hard", True)])
+    on = full([_row("misses_off", "x", "hard", False),
+               _row("fails_on_only", "x", "hard", False, reason="no eligible unit in the district")])
+    acceptance = ca.evaluate_control_runs(off, on, _diaries())
+    summary_path = tmp_path / "summary.md"
+    script.write_summary(summary_path, acceptance, off, on, on, {})
+    text = summary_path.read_text(encoding="utf-8")
+    listed = text.split("## Hard controls that miss already")[1].split("## Margins without a usable target")[0]
+    assert "already misses the target with the control off" in listed
+    assert "no eligible unit" not in listed  # a failure caused by the ON run is not an "already missing" control
+
+
+def test_the_evaluation_view_defaults_equal_the_stage_defaults():
+    from braunschweig.popsim.stage import config_keys as ck
+    view = _script()._ConfigView({}, {})
+    assert view.config(ck.KEY_CONTROL_TIERS) == ck.DEFAULT_CONTROL_TIERS
+    assert view.config(ck.KEY_CONTROLS_SOURCE) == ck.DEFAULT_CONTROLS_SOURCE
+
+
+def test_a_group_with_nan_age_bounds_is_computed_once_for_repeated_margins(monkeypatch):
+    households = pd.DataFrame({"H_ID": [1], "ars5": [D1]})
+    persons = pd.DataFrame({"H_ID": [1, 1], "P_ID": [1, 2], "ars5": [D1, D1], "HP_ALTER": [30, 40], "flag": [1, 0]})
+    margins = pd.DataFrame([_margin(D1, "a", "yes", "person", "(persons.flag == 1)", 0.5),
+                            _margin(D1, "a", "no", "person", "(persons.flag == 1)", 0.5)])
+    calls = []
+    original = ca._flags
+    monkeypatch.setattr(ca, "_flags", lambda *args: calls.append(args[0]) or original(*args))
+    fit = ca.control_fit(households, persons, margins)
+    assert calls.count("(persons.flag == 1)") == 1  # the second margin hits the cache
+    assert list(fit["realised_share"]) == [0.5, 0.5]
