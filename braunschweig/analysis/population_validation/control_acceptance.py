@@ -616,13 +616,13 @@ def control_fit(households: pd.DataFrame, persons: pd.DataFrame, margins: pd.Dat
         except (AttributeError, KeyError, NameError, TypeError, SyntaxError, ValueError) as error:
             group_cache[spec] = f"expression cannot be evaluated ({type(error).__name__}: {error})"
             return group_cache[spec]
-        if level == "person" and (not pd.isna(min_age) or not pd.isna(max_age)):
+        if level == "person" and (min_age is not None or max_age is not None):
             if ages is None:
                 group_cache[spec] = f"the persons table has none of the age columns {AGE_COLUMNS}"
                 return group_cache[spec]
-            if not pd.isna(min_age):
+            if min_age is not None:
                 eligible = eligible & (ages >= min_age)
-            if not pd.isna(max_age):
+            if max_age is not None:
                 eligible = eligible & (ages <= max_age)
         counts = pd.DataFrame({"ars5": districts[level], "eligible": eligible,
                                "member": member & eligible}).dropna(subset=["ars5"])
@@ -634,7 +634,9 @@ def control_fit(households: pd.DataFrame, persons: pd.DataFrame, margins: pd.Dat
     for margin in margins.to_dict("records"):
         spec = (margin["level"], margin["expression"],
                 margin["base_expression"] if isinstance(margin["base_expression"], str) else "",
-                margin["min_age"], margin["max_age"])
+                # NaN != NaN would make every cache lookup miss: a missing bound is None in the key
+                None if pd.isna(margin["min_age"]) else margin["min_age"],
+                None if pd.isna(margin["max_age"]) else margin["max_age"])
         reason = margin["reason"] if isinstance(margin["reason"], str) else ""
         counts = group_counts(spec)
         realised, n_units = np.nan, 0

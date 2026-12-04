@@ -104,6 +104,8 @@ LOGGER = logging.getLogger("evaluate_work_time_class_runs")
 #: Share of the distinct plan sources that must be found among the MiD Wege persons. A donor without a
 #: trip is legitimately absent, but a near-empty match means an id dtype mismatch, which the class
 #: derivation would otherwise read as "other" for everybody (no silent fallback).
+#: ASSUMPTION: 0.5 is not measured; it only has to separate a donor without a trip (a minority) from an id
+#: dtype mismatch (a share near 0). Override with --min-donor-match-share.
 DEFAULT_MIN_DONOR_MATCH_SHARE = 0.5
 #: Exit status when an acceptance row of points 1 to 4 failed (suppressed by ``--diagnostics-only``).
 EXIT_ACCEPTANCE_FAILED = 4
@@ -120,7 +122,8 @@ class _ConfigView:
                     for name, value in ck._KREIS_CONTROL_DEFAULT.items()
                     if name in ck._KREIS_CONTROL_TOGGLE_KEY}
         # The census (Tier-3) controls are used only with tier3 in control_tiers and the catalog as source.
-        stage_defaults = {ck.KEY_CONTROL_TIERS: "tier0", ck.KEY_CONTROLS_SOURCE: "csv",
+        stage_defaults = {ck.KEY_CONTROL_TIERS: ck.DEFAULT_CONTROL_TIERS,
+                          ck.KEY_CONTROLS_SOURCE: ck.DEFAULT_CONTROLS_SOURCE,
                           ck.KEY_EXCLUDE_RBW_LEGS: ck.DEFAULT_EXCLUDE_RBW_LEGS,
                           ck.KEY_DROP_LEADING_ARRIVE_HOME_LEG: ck.DEFAULT_DROP_LEADING_ARRIVE_HOME_LEG}
         self._values = {**stage_defaults, **defaults, **file_values, **overrides}
@@ -274,7 +277,10 @@ def write_summary(path: Path, acceptance: pd.DataFrame, fit_off: pd.DataFrame, f
     points = acceptance.groupby("point")["passed"].agg(["sum", "count"])
     lines.append(_md_table(points.reset_index().rename(columns={"sum": "passed", "count": "rows"}),
                            ["point", "passed", "rows"]))
-    listed = acceptance[(acceptance["point"] == 4) & (acceptance["reason"] != "")]
+    # Point-4 rows accepted although the target is already missed in the OFF run (the "already misses" rows
+    # of evaluate_control_runs); a row failed by a reason of the ON run is not listed here.
+    listed = acceptance[(acceptance["point"] == 4) & acceptance["passed"].astype(bool)
+                        & ~acceptance["met_off"].fillna(True).astype(bool)]
     lines += ["## Hard controls that miss already without the control (listed beside point 4)", "",
               _md_table(listed, ["scope", "value", "bound", "reason"]),
               "## Margins without a usable target or a realised value", ""]

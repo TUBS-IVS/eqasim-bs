@@ -598,3 +598,41 @@ def test_the_script_rejects_a_pair_that_is_no_off_on_pair(tmp_path, case):
     pair = acceptance[acceptance["point"] == 0]
     assert len(pair) and not pair["passed"].any() and pair["reason"].str.contains(expected).any()
     assert "Verdict: INVALID PAIR" in (tmp_path / "out" / "summary.md").read_text(encoding="utf-8")
+
+
+def test_the_summary_lists_beside_point_four_only_controls_that_already_miss_without_the_control(tmp_path):
+    script = _script()
+
+    def full(rows):
+        return _fit(rows).reindex(columns=list(ca.FIT_COLUMNS)).fillna("")
+
+    off = full([_row("misses_off", "x", "hard", False), _row("fails_on_only", "x", "hard", True)])
+    on = full([_row("misses_off", "x", "hard", False),
+               _row("fails_on_only", "x", "hard", False, reason="no eligible unit in the district")])
+    acceptance = ca.evaluate_control_runs(off, on, _diaries())
+    summary_path = tmp_path / "summary.md"
+    script.write_summary(summary_path, acceptance, off, on, on, {})
+    text = summary_path.read_text(encoding="utf-8")
+    listed = text.split("## Hard controls that miss already")[1].split("## Margins without a usable target")[0]
+    assert "already misses the target with the control off" in listed
+    assert "no eligible unit" not in listed  # a failure caused by the ON run is not an "already missing" control
+
+
+def test_the_evaluation_view_defaults_equal_the_stage_defaults():
+    from braunschweig.popsim.stage import config_keys as ck
+    view = _script()._ConfigView({}, {})
+    assert view.config(ck.KEY_CONTROL_TIERS) == ck.DEFAULT_CONTROL_TIERS
+    assert view.config(ck.KEY_CONTROLS_SOURCE) == ck.DEFAULT_CONTROLS_SOURCE
+
+
+def test_a_group_with_nan_age_bounds_is_computed_once_for_repeated_margins(monkeypatch):
+    households = pd.DataFrame({"H_ID": [1], "ars5": [D1]})
+    persons = pd.DataFrame({"H_ID": [1, 1], "P_ID": [1, 2], "ars5": [D1, D1], "HP_ALTER": [30, 40], "flag": [1, 0]})
+    margins = pd.DataFrame([_margin(D1, "a", "yes", "person", "(persons.flag == 1)", 0.5),
+                            _margin(D1, "a", "no", "person", "(persons.flag == 1)", 0.5)])
+    calls = []
+    original = ca._flags
+    monkeypatch.setattr(ca, "_flags", lambda *args: calls.append(args[0]) or original(*args))
+    fit = ca.control_fit(households, persons, margins)
+    assert calls.count("(persons.flag == 1)") == 1  # the second margin hits the cache
+    assert list(fit["realised_share"]) == [0.5, 0.5]

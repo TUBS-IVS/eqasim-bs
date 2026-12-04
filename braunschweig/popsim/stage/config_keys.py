@@ -317,6 +317,9 @@ KEY_CONTROLS_SOURCE = "braunschweig.population.popsim.controls_source"
 # Control tiers: comma-separated tier names included when controls_source="catalog".
 # Default "tier0" = byte-identical to the pre-Task-7 baseline.
 KEY_CONTROL_TIERS = "braunschweig.population.popsim.control_tiers"
+# Stage defaults of the two keys above, shared by the stage's configure and the OFF/ON evaluation script.
+DEFAULT_CONTROLS_SOURCE = "csv"
+DEFAULT_CONTROL_TIERS = "tier0"
 # Tier-3 KREIS controls: directory holding the imported cleancensus kreis_* tables
 # (kreis_erwerbsstatus/schulabschluss/berufl_abschluss.parquet). Loaded only when
 # "tier3" is among control_tiers (catalog source); ignored otherwise.

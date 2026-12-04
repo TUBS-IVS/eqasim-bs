@@ -280,6 +280,8 @@ from .config_keys import (  # noqa: F401  (re-exports)
     KEY_SEED_CONTRACT_MODE,
     KEY_MID_PASSENGER_AVAILABILITY,
     KEY_CONTROL_TIERS,
+    DEFAULT_CONTROL_TIERS,
+    DEFAULT_CONTROLS_SOURCE,
     KEY_CONTROLS,
     KEY_CONTROLS_SOURCE,
     KEY_CLOSURE_DWELL_MIN_OBS,
@@ -1008,9 +1010,9 @@ def configure(context):
     _seed_contract.validate_mode(context.config(KEY_SEED_CONTRACT_MODE, "error"))
     context.config(KEY_MID_PASSENGER_AVAILABILITY, True)
     # Controls source (Task 5). Default "csv" = byte-identical to today's behaviour.
-    context.config(KEY_CONTROLS_SOURCE, "csv")
+    context.config(KEY_CONTROLS_SOURCE, DEFAULT_CONTROLS_SOURCE)
     # Control tiers (Task 7). Default "tier0" = byte-identical to pre-Task-7 baseline.
-    context.config(KEY_CONTROL_TIERS, "tier0")
+    context.config(KEY_CONTROL_TIERS, DEFAULT_CONTROL_TIERS)
     # Tier-3 KREIS controls directory. Default "" = not configured (no Tier-3).
     context.config(KEY_KREIS_CONTROLS, "")
     # Employment grid control (Task 5). Default "off" = byte-identical to today.
