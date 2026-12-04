@@ -283,11 +283,13 @@ def test_build_portal_trips_counts_the_days_that_start_with_a_morning_return():
     assert flagged["trips"].drop(columns="is_morning_return").equals(plain["trips"])
 
 
-def _night_day_fixture():
+def _night_day_fixture(outside_before_work=False):
     """Person 1 works a night shift whose synthetic return home was moved to the morning by the real rule
     (``night_return.place_closures_in_the_morning``): work -> home, home -> shop, shop -> home, home -> work.
     Person 2 has an ordinary day home -> work -> home. Both live at (1000, 25000) and work at (48900, 25000), inside
-    the region and 47.9 km apart, beyond the 45 km threshold."""
+    the region and 47.9 km apart, beyond the 45 km threshold. ``outside_before_work``: person 1's shop lies 120 km
+    away (an outside stay) and the day goes on from the shop straight to work: work -> home, home -> shop,
+    shop -> work."""
     from braunschweig.synthesis.shift_days import night_return
 
     fixture = _fixture()
@@ -305,7 +307,11 @@ def _night_day_fixture():
         "to_own_workplace": [False, False, True, False], "is_synthetic_closure": [False, False, False, True],
         "followed_by_dropped_leg": [False] * 4,
         "mode": ["car"] * 4, "euclidean_distance": [3000.0, 3000.0, np.nan, np.nan]})
-    night["is_first_trip"], night["is_last_trip"] = night.trip_index.eq(0), night.trip_index.eq(3)
+    if outside_before_work:  # drop shop -> home: the far shop stay is followed by the final work leg
+        night = night[night.trip_index != 1].assign(trip_index=[0, 1, 2], euclidean_distance=[120000.0, np.nan,
+                                                                                                np.nan])
+        night["preceding_purpose"] = ["home", "shop", "work"]
+    night["is_first_trip"], night["is_last_trip"] = night.trip_index.eq(0), night.trip_index.eq(night.trip_index.max())
     reference = pd.DataFrame({"bin_start_min": [360, 375], "bin_end_min": [375, 390], "share": [0.5, 0.5]})
     night, outcomes = night_return.place_closures_in_the_morning(night, pd.Index([1]), reference,
                                                                  min_home_stay_s=300.0, random_seed=1)
@@ -355,6 +361,23 @@ def test_a_night_day_starts_and_ends_at_the_same_workplace_after_the_portal_stag
     assert report["n_night_days_final_work_leg_kept_inside"] == 1 and report["n_persons_with_morning_return"] == 1
     assert report["n_stays"] == 1
     assert [r for r in caplog.records if "kept at the assigned workplace" in r.getMessage()]
+
+
+def test_an_outside_stay_right_before_the_final_work_leg_of_a_night_day_returns_to_the_workplace():
+    """Issue #709: the shop stay beyond the threshold right before the final work leg stays an outside stay, and the
+    kept final work leg becomes its return leg, so the day still starts and ends at the same assigned workplace
+    (the one-workplace rule for the first and the last activity) and the rule is counted once."""
+    fixture = _night_day_fixture(outside_before_work=True)
+    out = stage.build_portal_trips(**fixture)
+    purposes, xy = _activity_xy(out, fixture, 1)
+    assert purposes == ["work", "home", "outside", "work"]
+    assert xy[0] == xy[-1] == (48900, 25000) and xy[1] == (1000, 25000)
+    night_trips = out["trips"][out["trips"]["person_id"] == 1]
+    assert len(night_trips) == 3                                          # no leg lost or added
+    assert len(out["anchors"][out["anchors"]["person_id"] == 1]) == 1     # the shop's gate activity only
+    report = out["report"]
+    assert report["n_night_days_final_work_leg_kept_inside"] == 1 and report["n_persons_with_morning_return"] == 1
+    assert report["n_stays"] == 2                                         # the shop stay and person 2's commute
 
 
 def test_build_portal_trips_reports_the_displacement_bound_and_keeps_the_primary_path(caplog):
