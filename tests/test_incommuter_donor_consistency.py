@@ -314,6 +314,9 @@ def test_worker_execute_forwards_time_flag(monkeypatch, tmp_path, enabled):
         incommuters._pt_connections.KEY_ENABLED: False,
         # the network gate time (ADR-0217) needs the pre-cut network; tested in test_incommuters.py
         incommuters.KEY_GATE_TIME_MODEL: incommuters.GATE_TIME_MODEL_STRAIGHT_LINE,
+        # the classes of the commuters from outside (ADR-0219) need the resident shares; tested in
+        # test_shift_incommuter_classes.py
+        incommuters._incommuter_classes.KEY_ENABLED: False,
     })
     ctx.path = lambda *args: str(tmp_path)    # the stage writes incommuters_report.json there
     incommuters.configure(ctx)

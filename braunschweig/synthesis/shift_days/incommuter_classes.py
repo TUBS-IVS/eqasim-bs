@@ -1,0 +1,445 @@
+"""Early and late days for commuters from outside (issue #709, shift-days part 4, task 11; ADR-0219, decision 14).
+
+SrV does not survey people who live outside the region. ASSUMPTION (design section 7.9): a commuter from outside has
+an early or a late day as often as the residents who work at the same kind of place in the same town. This module
+holds the pure rules; ``resident_class_shares_stage`` counts the residents and ``braunschweig.synthesis.incommuters``
+applies the classes. No file-system access, no synpp dependency.
+
+1. :func:`resident_class_shares`: the share with an early and with a late day per town and place type, pulled towards
+   the share of the place type in the region, ``(n x raw + k x region) / (n + k)`` with ``k`` = prior strength.
+2. :func:`expected_class_counts` and :func:`allocate_incommuter_classes`: the shares of the cell of an agent's
+   workplace are its probabilities; the classes are allocated as ONE whole-number table of early, late and other per
+   destination district (every count its expectation rounded down or up, the three counts of a cell add up to its
+   agents, the district totals as close to the sums of the probabilities as a table allows), chosen by a seeded
+   minimum-cost flow in which an entry with a larger fractional part is rounded up more often. ``evening`` is never
+   allocated: commuters from outside get no night shift (design section 7.9); its share stays in ``other``.
+3. :func:`donor_work_stays` and :func:`donor_pools`: a donor belongs to the pool of the class the times it gives the
+   plan will have. An early or late donor gives the times of ONE stay entered from home and left for home; an
+   ordinary donor gives the four commute times of ``plans.extract_commute_times`` only if their work arrival and
+   departure classify as ``other``. Every other donor is in no pool (:data:`NOT_REPRESENTABLE`), counted by reason.
+
+Fallback transparency: region fallbacks, cells without a prior, agents without a place and the donors that are not
+representable are counted and returned (``attrs``) for the stage report; nothing is filled silently.
+"""
+from __future__ import annotations
+
+import itertools
+import logging
+
+import numpy as np
+import pandas as pd
+from scipy.optimize import linprog
+
+from braunschweig.calibration import work_time_classes as _wtc
+from braunschweig.data.cordon.plans import extract_commute_times
+
+logger = logging.getLogger(__name__)
+
+INCOMMUTER_CLASSES = ("early", "late", "other")
+NOT_REPRESENTABLE = "not_representable"
+
+#: Switch of the classes of the commuters from outside (default on; off: one donor pool, no allocation, today's frames
+#: plus the column ``work_location_id``).
+KEY_ENABLED = "braunschweig.incommuters.shift_days_enabled"
+DEFAULT_ENABLED = True
+#: ``k`` of the pull of a town's share towards its place type in the region (persons). ASSUMPTION: set in the design
+#: (section 7.9), not calibrated.
+KEY_SHARE_PRIOR_STRENGTH = "braunschweig.shift_days.resident_share_prior_strength"
+DEFAULT_SHARE_PRIOR_STRENGTH = 50.0
+#: Smallest Kish effective size of the commute window of the early and the late donor pool. ASSUMPTION: set in the
+#: design (section 7.9) because MiD holds far fewer early and late diaries than ordinary ones; the ordinary pool keeps
+#: ``braunschweig.incommuters.donor_min_effective_pool``.
+KEY_SHIFT_DONOR_MIN_EFFECTIVE_POOL = "braunschweig.incommuters.shift_donor_min_effective_pool"
+DEFAULT_SHIFT_DONOR_MIN_EFFECTIVE_POOL = 100.0
+
+#: Offset of the allocation generator from ``random_seed`` (its own stream; the district is part of the key).
+ALLOCATION_RNG_OFFSET = 55021
+#: ``town`` of the region row of a place type in the shares frame.
+REGION_TOWN = "*"
+#: ``place_type`` key of an agent whose workplace has no place.
+NO_PLACE = ""
+
+PRIOR_CELL = "cell"
+PRIOR_REGION = "region_fallback"
+PRIOR_NONE = "no_prior"
+PRIOR_NO_PLACE = "no_place"
+
+REASON_CONTRACTED = "contracted_stays"
+REASON_NOT_HOME_TO_HOME = "shift_stay_not_from_home_to_home"
+REASON_NO_STAY = "no_own_workplace_stay"
+REASONS = (REASON_CONTRACTED, REASON_NOT_HOME_TO_HOME, REASON_NO_STAY)
+
+#: The four times a donor gives the agent's plan (s after midnight), in the order of ``extract_commute_times``.
+PLAN_TIME_COLUMNS = ("plan_depart_home_s", "plan_arrive_work_s", "plan_depart_work_s", "plan_arrive_home_s")
+
+SHARE_COLUMNS = ["town", "place_type", "n_residents", "share_early", "share_late"]
+_EXPECTED = ["expected_early", "expected_late", "expected_other"]
+#: Expectations closer than this to a whole number are that number (n x share in floating point).
+_INTEGER_TOLERANCE = 1e-9
+_INTEGRALITY_TOLERANCE = 1e-7
+
+
+def _require(frame: pd.DataFrame, columns, where: str) -> None:
+    missing = [c for c in columns if c not in frame.columns]
+    if missing:
+        raise KeyError(f"{where}: the frame lacks the column(s) {missing}")
+
+
+# -- 1. resident shares ----------------------------------------------------------------------------------------
+
+
+def resident_class_shares(residents: pd.DataFrame, *, prior_strength: float) -> pd.DataFrame:
+    """Share with an early and with a late day per town and place type, and per place type in the region.
+
+    Parameters
+    ----------
+    residents:
+        One row per resident with a stay at the own workplace on the reporting day and a workplace with a place:
+        ``town, place_type, work_time_class`` (one of ``work_time_classes.CLASSES``).
+    prior_strength:
+        ``k`` (persons, finite, >= 0).
+
+    Returns
+    -------
+    pd.DataFrame
+        ``town, place_type, n_residents, share_early, share_late``: one row per pair that occurs, with
+        ``(n x raw + k x region) / (n + k)``, and one raw row per place type with ``town == REGION_TOWN``. A place
+        type without a resident at work in the whole region has no row.
+    """
+    _require(residents, ("town", "place_type", "work_time_class"), "resident_class_shares")
+    k = float(prior_strength)
+    if not np.isfinite(k) or k < 0:
+        raise ValueError(f"resident_class_shares: prior_strength must be finite and >= 0, got {prior_strength}")
+    unknown = sorted(set(residents["work_time_class"]) - set(_wtc.CLASSES), key=str)
+    if unknown:
+        raise ValueError(f"resident_class_shares: unknown work-time class(es) {unknown}")
+    if residents[["town", "place_type"]].isna().any().any():
+        raise ValueError("resident_class_shares: a resident without town or place type (a broken places join)")
+    frame = pd.DataFrame({"town": residents["town"].astype(str).to_numpy(),
+                          "place_type": residents["place_type"].astype(str).to_numpy(),
+                          "early": (residents["work_time_class"] == "early").to_numpy(dtype=float),
+                          "late": (residents["work_time_class"] == "late").to_numpy(dtype=float)})
+
+    def summary(keys):
+        grouped = frame.groupby(keys, sort=True)
+        return pd.DataFrame({"n_residents": grouped.size(), "share_early": grouped["early"].mean(),
+                             "share_late": grouped["late"].mean()}).reset_index()
+
+    region = summary(["place_type"])
+    pairs = summary(["town", "place_type"]).merge(region, on="place_type", suffixes=("", "_region"))
+    n = pairs["n_residents"].to_numpy(dtype=float)
+    for cls in ("early", "late"):
+        raw, prior = pairs[f"share_{cls}"].to_numpy(), pairs[f"share_{cls}_region"].to_numpy()
+        pairs[f"share_{cls}"] = (n * raw + k * prior) / (n + k)
+    region.insert(0, "town", REGION_TOWN)
+    out = pd.concat([pairs[SHARE_COLUMNS], region[SHARE_COLUMNS]], ignore_index=True)
+    out["n_residents"] = out["n_residents"].astype("int64")
+    return out
+
+
+# -- 2. expectations and the joint allocation ------------------------------------------------------------------
+
+
+def _agent_keys(agents: pd.DataFrame) -> pd.DataFrame:
+    _require(agents, ("agent_id", "district", "town", "place_type"), "incommuter classes")
+    if agents["agent_id"].duplicated().any():
+        raise ValueError("incommuter classes: agent_id must be unique")
+    place = agents["place_type"]
+    no_place = place.isna() | (place.astype(str) == NO_PLACE)
+    return pd.DataFrame({"agent_id": agents["agent_id"].to_numpy(),
+                         "district": agents["district"].astype(str).to_numpy(),
+                         "town": agents["town"].astype(str).to_numpy(),
+                         "place_type": np.where(no_place, NO_PLACE, place.astype(str)).astype(object)})
+
+
+def expected_class_counts(agents: pd.DataFrame, shares: pd.DataFrame) -> pd.DataFrame:
+    """Per destination district and cell (``town``, ``place_type``): agents, shares and expectations.
+
+    ``agents``: ``agent_id, district, town, place_type`` (``place_type`` missing or :data:`NO_PLACE` for a workplace
+    without a place). A cell not in ``shares`` takes the region row of its place type (``region_fallback``); a place
+    type without a region row (``no_prior``) and a workplace without a place (``no_place``) have both shares 0.
+
+    Returns ``district, town, place_type, prior, n_agents, share_early, share_late, expected_early, expected_late,
+    expected_other`` sorted by district and cell; ``attrs`` count agents: ``n_agents``, ``n_cell``,
+    ``n_region_fallback``, ``n_no_prior``, ``n_no_place``.
+    """
+    _require(shares, SHARE_COLUMNS, "expected_class_counts (shares)")
+    keys = _agent_keys(agents)
+    shares = shares.assign(town=shares["town"].astype(str), place_type=shares["place_type"].astype(str))
+    is_region = shares["town"] == REGION_TOWN
+    by_cell = shares[~is_region].set_index(["town", "place_type"])[["share_early", "share_late"]]
+    by_region = shares[is_region].set_index("place_type")[["share_early", "share_late"]]
+    if by_cell.index.duplicated().any() or by_region.index.duplicated().any():
+        raise ValueError("expected_class_counts: the shares frame repeats a cell or a region row")
+    cells = (keys.groupby(["district", "town", "place_type"], sort=True).size().rename("n_agents").reset_index())
+    cell_rows = dict(zip(by_cell.index, zip(by_cell["share_early"], by_cell["share_late"])))
+    region_rows = dict(zip(by_region.index, zip(by_region["share_early"], by_region["share_late"])))
+    priors, early, late = [], [], []
+    for town, place_type in zip(cells["town"], cells["place_type"]):
+        if place_type == NO_PLACE:
+            prior, row = PRIOR_NO_PLACE, None
+        elif (town, place_type) in cell_rows:
+            prior, row = PRIOR_CELL, cell_rows[(town, place_type)]
+        elif place_type in region_rows:
+            prior, row = PRIOR_REGION, region_rows[place_type]
+        else:
+            prior, row = PRIOR_NONE, None
+        priors.append(prior)
+        early.append(0.0 if row is None else float(row[0]))
+        late.append(0.0 if row is None else float(row[1]))
+    cells.insert(3, "prior", priors)
+    cells["share_early"], cells["share_late"] = early, late
+    bad = (cells["share_early"] < 0) | (cells["share_late"] < 0) | (cells["share_early"] + cells["share_late"] > 1 + 1e-12)
+    if bad.any():
+        raise ValueError(f"expected_class_counts: shares outside [0, 1] or summing above 1 in {int(bad.sum())} cell(s)")
+    n = cells["n_agents"].to_numpy(dtype=float)
+    cells["expected_early"] = n * cells["share_early"].to_numpy()
+    cells["expected_late"] = n * cells["share_late"].to_numpy()
+    cells["expected_other"] = np.clip(n - cells["expected_early"] - cells["expected_late"], 0.0, None)
+    by_prior = cells.groupby("prior")["n_agents"].sum()
+    cells.attrs.update({"n_agents": int(n.sum()), **{
+        f"n_{name}": int(by_prior.get(name, 0)) for name in (PRIOR_CELL, PRIOR_REGION, PRIOR_NONE, PRIOR_NO_PLACE)}})
+    return cells
+
+
+def _snap(values: np.ndarray) -> np.ndarray:
+    rounded = np.round(values)
+    return np.where(np.abs(values - rounded) < _INTEGER_TOLERANCE, rounded, values)
+
+
+def _district_rng(random_seed: int, district: str) -> np.random.Generator:
+    """The allocation generator of one district: keyed by ``random_seed + ALLOCATION_RNG_OFFSET`` and the district."""
+    return np.random.default_rng([int(random_seed) + ALLOCATION_RNG_OFFSET, *str(district).encode("utf-8")])
+
+
+def _solve_table(cost, low, high, rows, totals):
+    """The round-up indicator of the cheapest table with row sums ``rows`` and class totals ``totals``, or ``None``.
+
+    A transportation problem with 0/1 bounds: its constraint matrix is totally unimodular, so the vertex the dual
+    simplex returns is whole-numbered (asserted).
+    """
+    free = high > low
+    need_rows = rows - low.sum(axis=1)
+    need_cols = totals - low.sum(axis=0)
+    if (need_rows < 0).any() or (need_cols < 0).any():
+        return None
+    if (need_rows[~free.any(axis=1)] != 0).any() or (need_cols[~free.any(axis=0)] != 0).any():
+        return None
+    up = np.zeros(low.shape)
+    if not free.any():
+        return up
+    index = np.argwhere(free)
+    row_ids = [r for r in range(low.shape[0]) if free[r].any()]
+    col_ids = [c for c in range(low.shape[1]) if free[:, c].any()]
+    a_eq = np.zeros((len(row_ids) + len(col_ids), len(index)))
+    for j, (r, c) in enumerate(index):
+        a_eq[row_ids.index(r), j] = 1.0
+        a_eq[len(row_ids) + col_ids.index(c), j] = 1.0
+    b_eq = np.concatenate([need_rows[row_ids], need_cols[col_ids]]).astype(float)
+    result = linprog(cost[free], A_eq=a_eq, b_eq=b_eq, bounds=(0.0, 1.0), method="highs-ds")
+    if result.status == 2:
+        return None
+    if result.status != 0:
+        raise RuntimeError(f"[incommuter_classes] the transportation problem failed: {result.message}")
+    if not np.allclose(result.x, np.round(result.x), atol=_INTEGRALITY_TOLERANCE):
+        raise RuntimeError("[incommuter_classes] the transportation problem returned a fractional table; the solver "
+                           "must return a vertex")
+    up[free] = np.round(result.x)
+    return up
+
+
+def _allocate_table(expected: np.ndarray, n_agents: np.ndarray, rng: np.random.Generator) -> np.ndarray:
+    """Whole-number table cells x (early, late, other) of one district (see :func:`allocate_incommuter_classes`)."""
+    expected = _snap(np.asarray(expected, dtype=float))
+    low, high = np.floor(expected), np.ceil(expected)
+    sums = _snap(expected.sum(axis=0))
+    total = int(n_agents.sum())
+    # Drawn first, three per cell, so the stream does not depend on which totals turn out feasible.
+    draws = rng.exponential(size=expected.shape)
+    fraction = expected - low
+    cost = np.where(high > low, draws / np.where(fraction > 0, fraction, 1.0), 0.0)
+    combos = sorted({combo for combo in itertools.product(*[sorted({np.floor(s), np.ceil(s)}) for s in sums])
+                     if int(round(sum(combo))) == total})
+    ties = rng.random(len(combos))
+    deviation = [round(float(np.abs(np.asarray(combo) - sums).sum()), 9) for combo in combos]
+    for position in sorted(range(len(combos)), key=lambda i: (deviation[i], ties[i])):
+        up = _solve_table(cost, low, high, n_agents.astype(float), np.asarray(combos[position]))
+        if up is not None:
+            return (low + up).astype(int)
+    raise RuntimeError("[incommuter_classes] no whole-number table meets the rounded district totals; with "
+                       "expectations that add up per cell this cannot happen (check the shares)")
+
+
+def allocate_incommuter_classes(agents: pd.DataFrame, shares: pd.DataFrame, *, random_seed: int) -> pd.Series:
+    """Early, late or other per agent: one whole-number table per destination district, not draws.
+
+    1. Per cell the three expectations ``n x share_early``, ``n x share_late`` and the rest (:func:`expected_class_counts`).
+    2. Every count is its expectation rounded down or up (a zero expectation stays 0); the counts of a cell add up to
+       its agents, so nobody gets two duties and no cell more shifts than people.
+    3. Each class total is its fractional sum rounded down or up, the totals add up to the district's agents, and
+       among the combinations for which a table exists the one closest to the fractional sums is taken (ties by the
+       seed).
+    4. Among those tables a seeded minimum-cost flow picks one: rounding up an entry costs ``E / fractional part``
+       with ``E ~ Exp(1)``, so a larger fractional part is rounded up more often and a small cell has its chance.
+    5. A seeded shuffle of a cell's agents (sorted by ``agent_id``) decides who gets which class.
+
+    Cells and agents are sorted before any random number is drawn; the generator is keyed by
+    ``random_seed + ALLOCATION_RNG_OFFSET`` and the district, so the result does not depend on the input order.
+    Guaranteed: district totals exact and within one of their fractional sums; every cell within one of each
+    expectation. NOT promised: that a cell meets its expectation on average over seeds (with whole totals it cannot
+    in general); the fairness is measured (``attrs["cells"]``) and reported per run.
+
+    Returns a Series indexed by ``agent_id`` (input order) with values in :data:`INCOMMUTER_CLASSES`;
+    ``attrs["district_report"]`` (district, class, expected, allocated), ``attrs["cells"]`` (the expectation frame
+    with the allocated counts) and ``attrs["counts"]`` (the prior counts of :func:`expected_class_counts`).
+    """
+    cells = expected_class_counts(agents, shares)
+    keys = _agent_keys(agents).sort_values(["district", "town", "place_type", "agent_id"], kind="stable")
+    members = {key: group["agent_id"].to_numpy() for key, group in keys.groupby(["district", "town", "place_type"])}
+    classes = {}
+    allocated = np.zeros((len(cells), 3), dtype=int)
+    report = []
+    for district, frame in cells.groupby("district", sort=True):
+        rng = _district_rng(random_seed, district)
+        table = _allocate_table(frame[_EXPECTED].to_numpy(), frame["n_agents"].to_numpy(), rng)
+        allocated[frame.index.to_numpy()] = table
+        for counts, town, place_type in zip(table, frame["town"], frame["place_type"]):
+            ids = members[(district, town, place_type)]
+            shuffled = ids[rng.permutation(len(ids))]
+            labels = np.repeat(np.array(INCOMMUTER_CLASSES, dtype=object), counts)
+            classes.update(zip(shuffled, labels))
+        for k, cls in enumerate(INCOMMUTER_CLASSES):
+            report.append({"district": district, "class": cls, "expected": float(frame[_EXPECTED[k]].sum()),
+                           "allocated": int(table[:, k].sum())})
+    out = pd.Series([classes[a] for a in agents["agent_id"]], index=pd.Index(agents["agent_id"], name="agent_id"),
+                    name="incommuter_class", dtype=object)
+    cells = cells.copy()
+    for k, cls in enumerate(INCOMMUTER_CLASSES):
+        cells[f"allocated_{cls}"] = allocated[:, k]
+    out.attrs["district_report"] = pd.DataFrame(report, columns=["district", "class", "expected", "allocated"])
+    out.attrs["cells"] = cells
+    out.attrs["counts"] = dict(cells.attrs)
+    logger.info("[incommuter_classes] %d agents in %d districts: allocated %s; priors: cell %d, region fallback %d, "
+                "no prior %d, no place %d", len(out), cells["district"].nunique(),
+                out.value_counts().to_dict(), cells.attrs["n_cell"], cells.attrs["n_region_fallback"],
+                cells.attrs["n_no_prior"], cells.attrs["n_no_place"])
+    return out
+
+
+def fairness_by_cell_size(cells: pd.DataFrame) -> list:
+    """Expected against allocated per class, summed over the cells of each size (the measured fairness)."""
+    rows = []
+    for size, frame in cells.groupby("n_agents", sort=True):
+        row = {"cell_size": int(size), "n_cells": int(len(frame))}
+        for cls in INCOMMUTER_CLASSES:
+            row[f"expected_{cls}"] = float(frame[f"expected_{cls}"].sum())
+            row[f"allocated_{cls}"] = int(frame[f"allocated_{cls}"].sum())
+        rows.append(row)
+    return rows
+
+
+# -- 3. donor pools ---------------------------------------------------------------------------------------------
+
+
+def donor_work_stays(hts_trips: pd.DataFrame, person_col: str) -> pd.DataFrame:
+    """One row per stay of a donor at the own workplace.
+
+    A trip with ``to_own_workplace`` opens a stay; the donor's next trip in diary order (``trip_id``, else
+    ``departure_time``) closes it when it starts at work; a synthetic return (``is_synthetic_closure``, optional
+    column) closes nothing, so that stay has no departure.
+
+    Returns ``person, arrival_s, departure_s, trip_in_departure_s, trip_out_arrival_s, entered_from_home,
+    left_for_home`` (seconds after midnight; NaN where a stay is not closed).
+    """
+    _require(hts_trips, (person_col, "preceding_purpose", "following_purpose", "departure_time", "arrival_time"),
+             "donor_work_stays")
+    t = hts_trips.copy()
+    t["_own"] = _wtc._require_complete_bool(t, "to_own_workplace", caller="donor_work_stays")
+    t["_closure"] = (_wtc._require_complete_bool(t, "is_synthetic_closure", caller="donor_work_stays")
+                     if "is_synthetic_closure" in t.columns else False)
+    order = "trip_id" if "trip_id" in t.columns else "departure_time"
+    t = t.sort_values([person_col, order], kind="stable").reset_index(drop=True)
+    group = t.groupby(person_col, sort=False)
+    t["_has_next"] = group[person_col].shift(-1).notna()
+    for column in ("preceding_purpose", "following_purpose", "departure_time", "arrival_time", "_closure"):
+        t["_next_" + column] = group[column].shift(-1)
+    own = t[t["_own"]]
+    closes = (own["_has_next"] & ~own["_next__closure"].fillna(False).astype(bool)
+              & (own["_next_preceding_purpose"] == "work"))
+    return pd.DataFrame({
+        "person": own[person_col].to_numpy(),
+        "arrival_s": pd.to_numeric(own["arrival_time"], errors="coerce").to_numpy(dtype=float),
+        "departure_s": np.where(closes, pd.to_numeric(own["_next_departure_time"], errors="coerce"), np.nan),
+        "trip_in_departure_s": pd.to_numeric(own["departure_time"], errors="coerce").to_numpy(dtype=float),
+        "trip_out_arrival_s": np.where(closes, pd.to_numeric(own["_next_arrival_time"], errors="coerce"), np.nan),
+        "entered_from_home": (own["preceding_purpose"] == "home").to_numpy(dtype=bool),
+        "left_for_home": (closes & (own["_next_following_purpose"] == "home")).to_numpy(dtype=bool),
+    })
+
+
+def _minutes(seconds: float) -> float:
+    return float(seconds) / 60.0
+
+
+def donor_pools(donors: pd.DataFrame, hts_trips: pd.DataFrame, person_col: str) -> pd.DataFrame:
+    """The pool of every donor and the four times it gives the agent's plan.
+
+    * ``early`` / ``late``: the donor has a stay of that class (``classify_stay``) entered from home and left for
+      home; with several, late before early (the classifier's priority) and the first such stay of that class in
+      diary order. The four times are those of that stay.
+    * ``other``: no stay is a shift, and the four times of ``extract_commute_times`` (first way home to work, last
+      way work to home) have a work arrival and departure that classify as ``other``.
+    * :data:`NOT_REPRESENTABLE`: ``contracted_stays`` (no closed stay is a shift but the four times look like one,
+      e.g. two short stays, or a stay closed only by a synthetic return), ``shift_stay_not_from_home_to_home``,
+      ``no_own_workplace_stay`` (e.g. a business-only day).
+
+    The commute length a donor is matched on stays its person-level value (``mid_donor``: the first way from home to
+    work), also when the shift is a later stay: a proxy at the level of the person (ADR-0219, decision 14).
+
+    Returns ``donors`` (same rows and order) plus ``pool``, ``reason`` (empty for an admitted donor) and
+    :data:`PLAN_TIME_COLUMNS`; ``attrs``: ``pools`` (donors per pool) and ``not_representable`` (per reason).
+    """
+    _require(donors, (person_col,), "donor_pools")
+    ids = set(donors[person_col])
+    trips = hts_trips[hts_trips[person_col].isin(ids)]
+    stays = donor_work_stays(trips, person_col)
+    stays["stay_class"] = [_wtc.classify_stay(_minutes(a), _minutes(d))
+                           for a, d in zip(stays["arrival_s"], stays["departure_s"])]
+    stays_by = {pid: group for pid, group in stays.groupby("person", sort=False)}
+    trips_by = {pid: group for pid, group in trips.groupby(person_col, sort=False)}
+    nan4 = (np.nan,) * 4
+    result = {}
+    for pid in pd.unique(donors[person_col]):
+        own = stays_by.get(pid)
+        if own is None:
+            result[pid] = (NOT_REPRESENTABLE, REASON_NO_STAY, nan4)
+            continue
+        shift = own[own["stay_class"].isin(("late", "early"))]
+        home = shift[shift["entered_from_home"] & shift["left_for_home"]]
+        if len(home):
+            cls = "late" if (home["stay_class"] == "late").any() else "early"
+            stay = home[home["stay_class"] == cls].iloc[0]
+            times = (stay["trip_in_departure_s"], stay["arrival_s"], stay["departure_s"], stay["trip_out_arrival_s"])
+            result[pid] = (cls, "", tuple(float(v) for v in times))
+        elif len(shift):
+            result[pid] = (NOT_REPRESENTABLE, REASON_NOT_HOME_TO_HOME, nan4)
+        else:
+            times = extract_commute_times(trips_by[pid])
+            if _wtc.classify_stay(_minutes(times[1]), _minutes(times[2])) == "other":
+                result[pid] = ("other", "", tuple(float(v) for v in times))
+            else:
+                result[pid] = (NOT_REPRESENTABLE, REASON_CONTRACTED, nan4)
+    out = donors.copy()
+    rows = [result[pid] for pid in donors[person_col]]
+    out["pool"] = [r[0] for r in rows]
+    out["reason"] = [r[1] for r in rows]
+    for k, column in enumerate(PLAN_TIME_COLUMNS):
+        out[column] = np.array([r[2][k] for r in rows], dtype=float)
+    unique = out.drop_duplicates(person_col)
+    out.attrs["pools"] = {cls: int((unique["pool"] == cls).sum()) for cls in INCOMMUTER_CLASSES}
+    out.attrs["not_representable"] = {reason: int((unique["reason"] == reason).sum()) for reason in REASONS}
+    n = len(unique)
+    n_out = sum(out.attrs["not_representable"].values())
+    logger.info("[incommuter_classes] donor pools over %d donors: %s; not representable %d (%.1f%%): %s", n,
+                out.attrs["pools"], n_out, 100.0 * n_out / max(n, 1), out.attrs["not_representable"])
+    return out

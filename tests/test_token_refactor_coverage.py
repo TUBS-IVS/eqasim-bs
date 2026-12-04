@@ -43,7 +43,8 @@ REPO = pathlib.Path(__file__).resolve().parents[1]
 #: estimator became a hashed helper, ADR-0215).
 #: 2026-12-04 on branch claude/i709-shift-places-349342: 78 (+1 braunschweig.synthesis.shift_days.workplace_places_stage).
 #: 2026-12-04 on branch claude/i709-shift-places-349342: 79 (+1 braunschweig.synthesis.shift_days.workplace_exchange_stage).
-EXPECTED_SOURCE_HASHING_STAGES = 79
+#: 2026-12-04 on branch claude/i709-shift-places-349342: 80 (+1 braunschweig.synthesis.shift_days.resident_class_shares_stage).
+EXPECTED_SOURCE_HASHING_STAGES = 80
 
 #: Stages whose token holds a non-source part (data files, sizes) next to the module digests.
 _COMPOSITE_STAGES = {

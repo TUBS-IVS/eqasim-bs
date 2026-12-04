@@ -1,0 +1,123 @@
+"""synpp stage: the residents' shares of early and late days per town and place type (issue #709, part 4, task 11).
+
+Reads the reporting-day trips (``braunschweig.synthesis.commute_day.trips_day_stage``; the class of a resident's day
+through ``work_time_classes.stays_from_trip_table`` and ``classify_persons``), the workplaces after the exchange
+(``synthesis.population.spatial.primary.locations``) and the places of the work candidates
+(``braunschweig.synthesis.shift_days.workplace_places_stage``), and returns the frame of
+``incommuter_classes.resident_class_shares`` over the residents with a stay at the own workplace on the reporting day
+and a workplace with a place. The in-commuter stage gives the commuters from outside these shares (ADR-0219,
+decision 14).
+
+Config key (declared in :func:`configure`, read with one argument in :func:`execute`):
+``braunschweig.shift_days.resident_share_prior_strength`` (``k``, persons, default 50.0).
+
+The report ``resident_class_shares_stage_report.json`` holds the residents per place type, the residents at work whose
+workplace has no place (left out), the pairs, the pairs with fewer than ``k`` residents and the place types without
+residents (their commuters from outside get no shift day).
+"""
+import json
+import logging
+import os
+
+import numpy as np
+import pandas as pd
+
+from braunschweig import synpp_tokens
+from braunschweig.calibration import work_time_classes as _wtc
+from braunschweig.synthesis.shift_days import incommuter_classes as _classes
+from braunschweig.synthesis.shift_days import place_fit
+
+logger = logging.getLogger(__name__)
+
+TRIPS_STAGE = "braunschweig.synthesis.commute_day.trips_day_stage"
+WORKPLACES_STAGE = "synthesis.population.spatial.primary.locations"
+PLACES_STAGE = "braunschweig.synthesis.shift_days.workplace_places_stage"
+REPORT_NAME = "resident_class_shares_stage_report.json"
+
+#: Helper modules whose source shapes the result (hashed by ``validate``); ``place_fit`` names the place types.
+_HELPER_MODULES = (_classes, _wtc, place_fit)
+#: Imported by ``incommuter_classes`` for the donor rules, which this stage never calls; hashed so the closure is whole.
+_DEFERRED_HELPER_MODULE_NAMES = ("braunschweig.data.cordon.plans",)
+
+# Stage modules the imports of the helpers reach although this stage never runs their code (ADR-0136): ``place_fit``
+# imports the building stage lazily for its own ``read_candidate_buildings``, which only the pilot fit calls.
+_TOKEN_CLOSURE_BOUNDARIES = {
+    "braunschweig.data.building_potentials": (
+        "reached only through place_fit.read_candidate_buildings (the pilot fit's reader), which this stage "
+        "never calls; it reads only place_fit.PLACE_TYPES"
+    ),
+}
+
+
+def validate_prior_strength(value) -> float:
+    strength = float(value)
+    if not np.isfinite(strength) or strength < 0:
+        raise ValueError(f"{_classes.KEY_SHARE_PRIOR_STRENGTH} must be finite and >= 0, got {value!r}")
+    return strength
+
+
+def configure(context):
+    validate_prior_strength(context.config(_classes.KEY_SHARE_PRIOR_STRENGTH, _classes.DEFAULT_SHARE_PRIOR_STRENGTH))
+    context.stage(TRIPS_STAGE)
+    context.stage(WORKPLACES_STAGE)
+    context.stage(PLACES_STAGE)
+
+
+def validate(context):
+    return synpp_tokens.source_token(_HELPER_MODULES, _DEFERRED_HELPER_MODULE_NAMES,
+                                     stage_label=__name__ + ".validate()")
+
+
+def residents_at_work(trips: pd.DataFrame, workplaces: pd.DataFrame, places: pd.DataFrame) -> tuple:
+    """``(residents, n_without_place)``: ``town, place_type, work_time_class`` of every resident with a stay at the
+    own workplace on the reporting day whose workplace has a place; the others are counted. A workplace without a
+    row in the places stage raises (a broken join, never "no place")."""
+    stays = _wtc.stays_from_trip_table(trips)
+    classes = _wtc.classify_persons(stays, ["person_id"])
+    work = workplaces[["person_id", "location_id"]].drop_duplicates("person_id")
+    place = places.drop_duplicates("location_id").set_index("location_id")
+    frame = classes.merge(work, on="person_id", how="left", validate="one_to_one")
+    if frame["location_id"].isna().any():
+        raise ValueError("[resident_class_shares_stage] %d resident(s) with a stay at the own workplace have no "
+                         "workplace in %s" % (int(frame["location_id"].isna().sum()), WORKPLACES_STAGE))
+    unknown = sorted(set(frame["location_id"]) - set(place.index), key=str)
+    if unknown:
+        raise ValueError("[resident_class_shares_stage] workplace(s) %s have no row in %s" % (unknown[:5], PLACES_STAGE))
+    rows = place.loc[frame["location_id"]]
+    has_place = rows["has_place"].astype(bool).to_numpy()
+    residents = pd.DataFrame({"town": rows["town"].to_numpy()[has_place],
+                              "place_type": rows["place_type"].to_numpy()[has_place],
+                              "work_time_class": frame["work_time_class"].to_numpy()[has_place]})
+    return residents, int((~has_place).sum())
+
+
+def execute(context):
+    strength = validate_prior_strength(context.config(_classes.KEY_SHARE_PRIOR_STRENGTH))
+    residents, n_without_place = residents_at_work(
+        context.stage(TRIPS_STAGE), context.stage(WORKPLACES_STAGE)[0], context.stage(PLACES_STAGE))
+    shares = _classes.resident_class_shares(residents, prior_strength=strength)
+    region = shares[shares["town"] == _classes.REGION_TOWN]
+    pairs = shares[shares["town"] != _classes.REGION_TOWN]
+    n_at_work = len(residents) + n_without_place
+    report = {
+        "prior_strength": strength,
+        "residents_by_place_type": {str(t): int(n) for t, n in zip(region["place_type"], region["n_residents"])},
+        "residents_without_place": n_without_place,
+        "residents_at_work": n_at_work,
+        "pairs": int(len(pairs)),
+        "pairs_below_prior_strength": int((pairs["n_residents"] < strength).sum()),
+        "place_types_without_residents": sorted(set(place_fit.PLACE_TYPES) - set(region["place_type"])),
+        "region_shares": {str(t): {"share_early": float(e), "share_late": float(l)}
+                          for t, e, l in zip(region["place_type"], region["share_early"], region["share_late"])},
+    }
+    with open(os.path.join(context.path(), REPORT_NAME), "w", encoding="utf-8") as handle:
+        json.dump(report, handle, indent=2, sort_keys=True)
+    message = ("[resident_class_shares_stage] %d residents at the own workplace, %d with a place (%.1f%%), %d without "
+               "(left out); %d pairs, %d below k=%.0f; place types without residents %s" % (
+                   n_at_work, len(residents), 100.0 * len(residents) / max(n_at_work, 1), n_without_place,
+                   report["pairs"], report["pairs_below_prior_strength"], strength,
+                   report["place_types_without_residents"]))
+    if n_at_work and not len(residents):
+        raise ValueError(message + ": no resident at work has a place; the places join is broken")
+    (logger.warning if report["place_types_without_residents"] else logger.info)(message)
+    return shares

@@ -1,0 +1,582 @@
+"""Early and late days for commuters from outside (issue #709, shift-days part 4, task 11; ADR-0219).
+
+The resident shares per town and place type, the joint whole-number allocation of the classes per destination
+district, the donor pools by what the plan will carry, and the wiring into the in-commuter stage (switch on and
+off, fixture level).
+"""
+import json
+
+import geopandas as gpd
+import numpy as np
+import pandas as pd
+import pytest
+from shapely.geometry import Point
+
+from braunschweig.calibration.work_time_classes import classify_stay
+from braunschweig.synthesis import incommuters
+from braunschweig.synthesis.shift_days import incommuter_classes as ic
+from braunschweig.synthesis.shift_days import resident_class_shares_stage as shares_stage
+from tests.incommuter_donor_fixture import with_donor_household
+
+H = 3600.0
+DISTRICT = "03101"
+
+
+# -- helpers --------------------------------------------------------------------------------------------------
+
+
+def _shares(rows):
+    """A shares frame from ``(town, place_type, share_early, share_late)`` rows (cell rows, no region rows)."""
+    frame = pd.DataFrame(rows, columns=["town", "place_type", "share_early", "share_late"])
+    frame.insert(2, "n_residents", 100)
+    return frame
+
+
+def _agents(cells, district=DISTRICT, start=0):
+    """Agents from ``(town, place_type, n)``; ids consecutive from ``start``."""
+    rows, agent_id = [], start
+    for town, place_type, n in cells:
+        for _ in range(n):
+            rows.append((agent_id, district, town, place_type))
+            agent_id += 1
+    return pd.DataFrame(rows, columns=["agent_id", "district", "town", "place_type"])
+
+
+def _twenty_towns():
+    cells, rows = [], []
+    for i in range(20):
+        town = "T%02d" % i
+        cells += [(town, "care", 1), (town, "other", 9)]
+        rows += [(town, "care", 0.20, 0.10), (town, "other", 0.05, 0.10)]
+    return _agents(cells), _shares(rows)
+
+
+def _counts(classes):
+    return classes.value_counts().reindex(list(ic.INCOMMUTER_CLASSES), fill_value=0).to_dict()
+
+
+# -- resident shares ------------------------------------------------------------------------------------------
+
+
+def test_a_pair_is_pulled_towards_its_place_type_in_the_region():
+    residents = pd.DataFrame({
+        "town": ["A"] * 10 + ["B"] * 40, "place_type": "care",
+        "work_time_class": ["late"] * 5 + ["other"] * 5 + ["other"] * 40})
+    shares = ic.resident_class_shares(residents, prior_strength=50.0)
+    region = shares[(shares["town"] == ic.REGION_TOWN) & (shares["place_type"] == "care")].iloc[0]
+    assert region["share_late"] == pytest.approx(0.10)
+    pair = shares[(shares["town"] == "A") & (shares["place_type"] == "care")].iloc[0]
+    assert pair["n_residents"] == 10
+    assert pair["share_late"] == pytest.approx(10.0 / 60.0)
+    assert pair["share_late"] == pytest.approx(0.1667, abs=1e-4)
+    assert pair["share_early"] == 0.0
+
+
+def test_a_pair_without_residents_takes_the_region_row_and_is_counted():
+    residents = pd.DataFrame({"town": ["A"] * 4, "place_type": "care",
+                              "work_time_class": ["early", "other", "other", "other"]})
+    shares = ic.resident_class_shares(residents, prior_strength=50.0)
+    counts = ic.expected_class_counts(_agents([("Z", "care", 2)]), shares)
+    assert counts["prior"].tolist() == ["region_fallback"]
+    assert counts["share_early"].iloc[0] == pytest.approx(0.25)
+    assert counts["expected_early"].iloc[0] == pytest.approx(0.5)
+    assert counts.attrs["n_region_fallback"] == 2
+
+
+def test_a_place_type_without_residents_in_the_region_gives_other_and_is_counted():
+    residents = pd.DataFrame({"town": ["A"], "place_type": "care", "work_time_class": ["early"]})
+    shares = ic.resident_class_shares(residents, prior_strength=50.0)
+    assert set(shares["place_type"]) == {"care"}       # no region row for logistics
+    agents = _agents([("A", "logistics", 3)])
+    counts = ic.expected_class_counts(agents, shares)
+    assert counts["prior"].tolist() == ["no_prior"]
+    assert counts.attrs["n_no_prior"] == 3
+    classes = ic.allocate_incommuter_classes(agents, shares, random_seed=1)
+    assert (classes == "other").all()
+
+
+def test_an_agent_without_a_place_is_other():
+    shares = _shares([("A", "care", 1.0, 0.0)])
+    agents = _agents([("A", "care", 1), ("A", None, 2)])
+    counts = ic.expected_class_counts(agents, shares)
+    assert counts.attrs["n_no_place"] == 2
+    classes = ic.allocate_incommuter_classes(agents, shares, random_seed=3)
+    assert classes.loc[0] == "early"
+    assert (classes.loc[[1, 2]] == "other").all()
+
+
+# -- joint allocation -----------------------------------------------------------------------------------------
+
+
+def test_the_twenty_town_example_gets_its_thirteen_early_days():
+    agents, shares = _twenty_towns()
+    shuffled = agents.sample(frac=1.0, random_state=11).reset_index(drop=True)
+    for seed in range(20):
+        for frame in (agents, shuffled):
+            counts = _counts(ic.allocate_incommuter_classes(frame, shares, random_seed=seed))
+            assert counts["early"] == 13 and counts["late"] == 20, (seed, counts)
+
+
+def test_one_agent_with_two_halves_gets_one_shift_not_two():
+    shares = _shares([("A", "split", 0.5, 0.5)])
+    agents = _agents([("A", "split", 1), ("A", None, 199)])
+    seen = set()
+    for seed in range(40):
+        classes = ic.allocate_incommuter_classes(agents, shares, random_seed=seed)
+        counts = _counts(classes)
+        assert counts["early"] + counts["late"] == 1
+        assert classes.loc[0] in ("early", "late")
+        seen.add(classes.loc[0])
+    assert seen == {"early", "late"}
+
+
+def test_two_cells_where_only_one_table_exists_get_that_table():
+    shares = _shares([("A", "p1", 0.6, 0.4), ("A", "p2", 0.0, 0.6)])
+    agents = _agents([("A", "p1", 1), ("A", "p2", 1)])
+    for seed in range(50):
+        classes = ic.allocate_incommuter_classes(agents, shares, random_seed=seed)
+        assert classes.loc[0] == "early" and classes.loc[1] == "late", seed
+
+
+def test_three_one_person_cells_keep_their_zeros():
+    # early (0.6, 0, 0.4), late (0.4, 0.6, 0), so other (0, 0.4, 0.6): each class total is exactly 1 and only two
+    # tables exist. The first cell is early in table A (cost (e1 + e2 + e3) / 0.6) and late in table B (cost
+    # (e4 + e5 + e6) / 0.4): P(A) = P(Beta(3, 3) < 0.6) = 0.6826.
+    shares = _shares([("A", "p1", 0.6, 0.4), ("A", "p2", 0.0, 0.6), ("A", "p3", 0.4, 0.0)])
+    agents = _agents([("A", "p1", 1), ("A", "p2", 1), ("A", "p3", 1)])
+    zero = {0: "other", 1: "early", 2: "late"}
+    n_first_early = 0
+    for seed in range(400):
+        classes = ic.allocate_incommuter_classes(agents, shares, random_seed=seed)
+        for agent, forbidden in zero.items():
+            assert classes.loc[agent] != forbidden
+        assert sorted(classes) == ["early", "late", "other"]
+        n_first_early += classes.loc[0] == "early"
+    assert 0.55 <= n_first_early / 400 <= 0.80, n_first_early
+
+
+def test_ten_equal_cells_share_a_rounded_total_evenly():
+    """Ten one-person cells at early 0.26: the district total is fixed at round(2.6) = 3 in every seed, so by
+    symmetry each cell is early in 3 / 10 = 0.30 of the seeds, not in 0.26: with whole totals the expectation of a
+    cell cannot hold on average (the brief's 'what is not promised')."""
+    shares = _shares([("A", "p%d" % i, 0.26, 0.0) for i in range(10)])
+    agents = _agents([("A", "p%d" % i, 1) for i in range(10)])
+    early = np.zeros(10)
+    for seed in range(400):
+        classes = ic.allocate_incommuter_classes(agents, shares, random_seed=seed)
+        assert _counts(classes)["early"] == 3
+        early += (classes.sort_index() == "early").to_numpy()
+    assert ((early / 400 >= 0.22) & (early / 400 <= 0.38)).all(), early / 400
+
+
+def test_small_cells_get_shift_days():
+    agents, shares = _twenty_towns()
+    care = agents.loc[agents["place_type"] == "care", "agent_id"]
+    held = [(ic.allocate_incommuter_classes(agents, shares, random_seed=seed).loc[care] == "early").sum()
+            for seed in range(400)]
+    assert 2.5 <= np.mean(held) <= 5.5, np.mean(held)
+
+
+def test_every_cell_is_within_one_of_each_expectation_and_adds_up_to_its_agents():
+    rng = np.random.default_rng(5)
+    rows, cells = [], []
+    for i in range(30):
+        early = float(rng.uniform(0, 0.5))
+        late = float(rng.uniform(0, 1 - early))
+        rows.append(("T%d" % (i % 7), "p%d" % i, early, late))
+        cells.append(("T%d" % (i % 7), "p%d" % i, int(rng.integers(1, 12))))
+    shares, agents = _shares(rows), _agents(cells)
+    counts = ic.expected_class_counts(agents, shares)
+    for seed in range(10):
+        classes = ic.allocate_incommuter_classes(agents, shares, random_seed=seed)
+        table = agents.assign(cls=agents["agent_id"].map(classes)).groupby(["town", "place_type"])["cls"]
+        for (town, place_type), values in table:
+            row = counts[(counts["town"] == town) & (counts["place_type"] == place_type)].iloc[0]
+            got = values.value_counts()
+            assert sum(got.get(c, 0) for c in ic.INCOMMUTER_CLASSES) == row["n_agents"]
+            for cls in ic.INCOMMUTER_CLASSES:
+                assert abs(got.get(cls, 0) - row["expected_" + cls]) < 1.0 + 1e-9
+        totals = _counts(classes)
+        for cls in ic.INCOMMUTER_CLASSES:
+            assert abs(totals[cls] - counts["expected_" + cls].sum()) < 1.0 + 1e-9
+
+
+def test_a_cell_with_share_zero_gets_none_and_a_cell_with_share_one_gets_all():
+    shares = _shares([("A", "none", 0.0, 0.0), ("A", "all_early", 1.0, 0.0), ("A", "all_late", 0.0, 1.0)])
+    agents = _agents([("A", "none", 4), ("A", "all_early", 3), ("A", "all_late", 5)])
+    for seed in range(5):
+        classes = ic.allocate_incommuter_classes(agents, shares, random_seed=seed)
+        assert (classes.loc[0:3] == "other").all()
+        assert (classes.loc[4:6] == "early").all()
+        assert (classes.loc[7:11] == "late").all()
+
+
+def test_the_allocation_ignores_the_row_order():
+    agents, shares = _twenty_towns()
+    for seed in (0, 7):
+        base = ic.allocate_incommuter_classes(agents, shares, random_seed=seed).sort_index()
+        shuffled = agents.sample(frac=1.0, random_state=seed + 1)
+        again = ic.allocate_incommuter_classes(shuffled, shares.sample(frac=1.0, random_state=2),
+                                               random_seed=seed).sort_index()
+        pd.testing.assert_series_equal(base, again)
+
+
+def test_evening_is_never_allocated():
+    agents, shares = _twenty_towns()
+    for seed in range(10):
+        classes = ic.allocate_incommuter_classes(agents, shares, random_seed=seed)
+        assert set(classes) <= set(ic.INCOMMUTER_CLASSES)
+        assert "evening" not in set(classes)
+
+
+def test_districts_are_allocated_apart_with_their_own_totals():
+    agents, shares = _twenty_towns()
+    other = _agents([("T00", "care", 10)], district="03103", start=1000)
+    classes = ic.allocate_incommuter_classes(pd.concat([agents, other]), shares, random_seed=4)
+    assert _counts(classes.loc[agents["agent_id"]])["early"] == 13
+    assert _counts(classes.loc[other["agent_id"]]) == {"early": 2, "late": 1, "other": 7}
+    report = classes.attrs["district_report"]
+    assert set(report["district"]) == {DISTRICT, "03103"}
+
+
+# -- donor pools ----------------------------------------------------------------------------------------------
+
+
+def _trip(person, trip_id, before, after, dep_h, arr_h, own=None):
+    return dict(person_id=person, trip_id=trip_id, preceding_purpose=before, following_purpose=after,
+                departure_time=dep_h * H, arrival_time=arr_h * H,
+                to_own_workplace=(after == "work") if own is None else own)
+
+
+def _day(person, *legs, start=0):
+    return [_trip(person, start + i, *leg) for i, leg in enumerate(legs)]
+
+
+def _twelve_donors():
+    """Twelve donors: early, late, other, two short stays (contracted and ordinary), a business-only day, an early
+    stay entered from shopping, a late stay at a second visit, and a synthetic closure."""
+    trips = []
+    trips += _day(1, ("home", "work", 5 + 20 / 60, 5 + 50 / 60), ("work", "home", 14, 14.5))         # early
+    trips += _day(2, ("home", "work", 13.5, 14), ("work", "home", 22, 22.5), start=10)               # late
+    trips += _day(3, ("home", "work", 7, 8), ("work", "home", 17, 18), start=20)                     # other
+    trips += _day(4, ("home", "work", 5.5, 6), ("work", "home", 8, 8.5), ("home", "work", 12.5, 13),
+                  ("work", "home", 14, 14.5), start=30)                                             # contracted
+    trips += _day(5, ("home", "work", 7.5, 8), ("work", "home", 10, 10.5), ("home", "work", 12.5, 13),
+                  ("work", "home", 14, 14.5), start=40)                                             # other 8-14
+    trips += [_trip(6, 50, "home", "work", 9, 10, own=False), _trip(6, 51, "work", "home", 15, 16)]  # business
+    trips += _day(7, ("home", "shop", 5, 5.3), ("shop", "work", 5.5, 6), ("work", "home", 14, 14.5),
+                  start=60)                                                                         # not from home
+    trips += _day(8, ("home", "work", 7.5, 8), ("work", "home", 10, 10.5), ("home", "work", 13.5, 14),
+                  ("work", "home", 22, 22.5), start=70)                                             # late, 2nd stay
+    trips += _day(9, ("home", "work", 6.5, 7), ("work", "home", 16, 16.5), start=80)                 # other
+    trips += _day(10, ("home", "work", 4.5, 5), ("work", "home", 13, 13.3), ("home", "work", 14, 14.5),
+                  ("work", "home", 22, 22.5), start=90)                                             # early + late
+    trips += _day(11, ("home", "work", 13, 13.5), ("work", "shop", 22, 22.2), ("shop", "home", 22.3, 22.6),
+                  start=100)                                                                        # late not home
+    trips += _day(12, ("home", "work", 5.5, 6), ("work", "home", 14, 14.5), start=110)               # closure
+    frame = pd.DataFrame(trips)
+    frame["is_synthetic_closure"] = frame["trip_id"] == 111
+    donors = with_donor_household(pd.DataFrame({"person_id": range(1, 13), "employed": True}))
+    return donors, frame
+
+
+def test_every_admitted_donor_emits_times_of_its_own_pool():
+    donors, trips = _twelve_donors()
+    pools = ic.donor_pools(donors, trips, "person_id")
+    admitted = pools[pools["pool"] != ic.NOT_REPRESENTABLE]
+    assert len(admitted) >= 6
+    for row in admitted.itertuples():
+        assert classify_stay(row.plan_arrive_work_s / 60.0, row.plan_depart_work_s / 60.0) == row.pool
+    expected = {1: "early", 2: "late", 3: "other", 5: "other", 8: "late", 9: "other", 10: "late"}
+    assert pools.set_index("person_id").loc[list(expected), "pool"].to_dict() == expected
+    reasons = pools.set_index("person_id")["reason"]
+    assert reasons.loc[6] == "no_own_workplace_stay"
+    assert reasons.loc[7] == reasons.loc[11] == "shift_stay_not_from_home_to_home"
+    assert pools.attrs["not_representable"] == {"contracted_stays": 2, "shift_stay_not_from_home_to_home": 2,
+                                                 "no_own_workplace_stay": 1}
+
+
+def test_two_short_stays_are_not_representable():
+    donors, trips = _twelve_donors()
+    pools = ic.donor_pools(donors, trips, "person_id").set_index("person_id")
+    assert pools.loc[4, "pool"] == ic.NOT_REPRESENTABLE and pools.loc[4, "reason"] == "contracted_stays"
+    assert pools.loc[5, "pool"] == "other"
+    assert (pools.loc[5, "plan_arrive_work_s"], pools.loc[5, "plan_depart_work_s"]) == (8 * H, 14 * H)
+
+
+def test_a_single_early_stay_from_home_to_home_is_an_early_donor_with_its_own_times():
+    donors, trips = _twelve_donors()
+    row = ic.donor_pools(donors, trips, "person_id").set_index("person_id").loc[1]
+    assert row["pool"] == "early"
+    assert row["plan_arrive_work_s"] == pytest.approx((5 + 50 / 60) * H)
+    assert row["plan_depart_work_s"] == 14 * H
+    assert (row["plan_depart_home_s"], row["plan_arrive_home_s"]) == (pytest.approx((5 + 20 / 60) * H), 14.5 * H)
+
+
+def test_a_business_only_day_is_in_no_pool():
+    donors, trips = _twelve_donors()
+    stays = ic.donor_work_stays(trips, "person_id")
+    assert 6 not in set(stays["person"])
+    row = ic.donor_pools(donors, trips, "person_id").set_index("person_id").loc[6]
+    assert (row["pool"], row["reason"]) == (ic.NOT_REPRESENTABLE, "no_own_workplace_stay")
+
+
+def test_a_shift_stay_closed_only_by_a_synthetic_return_is_not_representable():
+    donors, trips = _twelve_donors()
+    stays = ic.donor_work_stays(trips, "person_id").set_index("person")
+    assert np.isnan(stays.loc[12, "departure_s"]) and not stays.loc[12, "left_for_home"]
+    row = ic.donor_pools(donors, trips, "person_id").set_index("person_id").loc[12]
+    assert row["pool"] == ic.NOT_REPRESENTABLE
+
+
+def test_a_shift_at_a_later_stay_is_matched_on_the_persons_commute_length():
+    from braunschweig.data.hts.mid_donor import _first_home_leg_km   # noqa: PLC0415
+    donors, trips = _twelve_donors()
+    trips["wegkm_imp"] = np.where(trips["trip_id"] == 70, 12.0, 30.0)
+    # The commute length mid_donor gives the donor: its first way from home to work (the morning stay), also when
+    # the late shift that decides the pool is the second stay.
+    assert _first_home_leg_km(trips, "work").loc[8] == 12.0
+    donors["commute_distance_km"] = donors["person_id"].map(_first_home_leg_km(trips, "work"))
+    pools = ic.donor_pools(donors, trips, "person_id").set_index("person_id")
+    assert pools.loc[8, "pool"] == "late"
+    assert (pools.loc[8, "plan_arrive_work_s"], pools.loc[8, "plan_depart_work_s"]) == (14 * H, 22 * H)
+    assert pools.loc[8, "commute_distance_km"] == 12.0
+
+
+# -- the in-commuter stage ------------------------------------------------------------------------------------
+
+
+def _stage_inputs(trips_rows, share_early, share_late, donor_ids):
+    from tests.test_incommuter_assembly import _inputs   # noqa: PLC0415
+    gates, assignment, flows, work, _persons, _trips = _inputs()
+    persons = with_donor_household(pd.DataFrame({"person_id": donor_ids, "employed": True}))
+    places = pd.DataFrame({"location_id": ["work_1"], "has_place": [True], "place_type": ["care"],
+                           "is_shift_place": [True], "town": ["03101000"], "site_id": [""]})
+    shares = _shares([("03101000", "care", share_early, share_late)])
+    return gates, assignment, flows, work, persons, pd.DataFrame(trips_rows), places, shares
+
+
+def _frames(inputs, **kwargs):
+    gates, assignment, flows, work, persons, trips, places, shares = inputs
+    options = dict(shift_days_enabled=True, resident_class_shares=shares, workplace_places=places,
+                   class_random_seed=9)
+    options.update(kwargs)
+    return incommuters.build_incommuter_frames(
+        flows, {"03101"}, 0.01, gates, assignment, work, {">=10": {"car": 1.0}}, persons, trips, "person_id",
+        100, 40, np.random.default_rng(7), band_edges=(10,), **options)
+
+
+def _mixed_donor_trips():
+    _donors, trips = _twelve_donors()
+    return trips.to_dict("records")
+
+
+def test_an_early_agent_gets_an_early_donor():
+    inputs = _stage_inputs(_mixed_donor_trips(), 1.0, 0.0, list(range(1, 13)))
+    frames = _frames(inputs)
+    assert set(frames["persons"]["hts_id"]) <= {1}
+    report = frames["shift_classes"]
+    row = [r for r in report["by_district_and_class"] if r["class"] == "early"][0]
+    assert row["allocated"] == row["emitted"] == row["final"] == len(frames["persons"]) == 10
+    assert row["expected"] == pytest.approx(10.0)
+
+
+def test_the_class_stays_when_the_day_is_drawn_again():
+    # Two early donors: donor 1 is home at 14:30, donor 12 at 15:00 (a closed early stay here); the bound 14:45
+    # re-draws donor 12, and the new donor comes from the early pool again.
+    trips = _day(1, ("home", "work", 5 + 20 / 60, 5 + 50 / 60), ("work", "home", 14, 14.5))
+    trips += _day(12, ("home", "work", 5.5, 6), ("work", "home", 14, 15), start=10)
+    trips += _day(3, ("home", "work", 7, 8), ("work", "home", 13, 14), start=20)
+    for trip in trips:
+        trip["is_synthetic_closure"] = False
+    inputs = _stage_inputs(trips, 1.0, 0.0, [1, 12, 3])
+    frames = _frames(inputs, time_bound_s=14.75 * H)
+    assert frames["day_bound"]["n_redrawn"] > 0
+    assert set(frames["persons"]["hts_id"]) <= {1, 12}
+    assert set(frames["persons"]["hts_id"]) == {1}
+
+
+def test_final_classes_are_counted_on_the_finished_plan():
+    # One late donor, 12:40 to 20:40, home at 21:40; the bound 20:30 moves the whole day 70 minutes earlier, so the
+    # work arrival leaves the late window: the final plan is an ordinary day.
+    trips = _day(2, ("home", "work", 12 + 10 / 60, 12 + 40 / 60), ("work", "home", 20 + 40 / 60, 21 + 40 / 60))
+    inputs = _stage_inputs(trips, 0.0, 1.0, [2])
+    frames = _frames(inputs, time_bound_s=20.5 * H)
+    report = frames["shift_classes"]
+    late = [r for r in report["by_district_and_class"] if r["class"] == "late"][0]
+    assert late["allocated"] == late["emitted"] == 10
+    assert late["final"] == 0
+    assert report["transitions"] == {DISTRICT: {"late->other": 10}}
+
+
+def test_an_empty_class_pool_raises_and_names_the_class():
+    trips = _day(3, ("home", "work", 7, 8), ("work", "home", 17, 18))
+    inputs = _stage_inputs(trips, 1.0, 0.0, [3])
+    with pytest.raises(ValueError, match="early"):
+        _frames(inputs)
+
+
+def test_the_persons_frame_keeps_the_workplace_id():
+    inputs = list(_stage_inputs(_mixed_donor_trips(), 0.0, 0.0, list(range(1, 13))))
+    inputs[3] = gpd.GeoDataFrame(
+        {"location_id": ["work_1", "work_2"], "commune_id": ["03101000", "03101000"], "employees": [50, 50]},
+        geometry=[Point(606000, 5805000), Point(609000, 5807000)], crs="EPSG:25832")
+    gates, assignment, flows, work, persons, trips, _places, _shares_frame = inputs
+    frames = incommuters.build_incommuter_frames(
+        flows, {"03101"}, 0.01, gates, assignment, work, {">=10": {"car": 1.0}}, persons, trips, "person_id",
+        100, 40, np.random.default_rng(7), band_edges=(10,))
+    persons_frame = frames["persons"]
+    assert "work_location_id" in persons_frame and set(persons_frame["work_location_id"]) == {"work_1", "work_2"}
+    work_xy = work.set_index("location_id").geometry
+    locations = frames["locations"]
+    at_work = locations[locations["activity_index"] == 1].set_index("person_id")
+    for person, location in zip(persons_frame["person_id"], persons_frame["work_location_id"]):
+        assert at_work.loc[person].geometry.equals(work_xy[location])
+    assert at_work["location_id"].str.startswith("ic_work_").all()   # the facility keeps its own id
+
+
+def test_switch_off_leaves_every_existing_column_identical():
+    # Against the base commit (every frame but work_location_id): tests/test_incommuters.py,
+    # test_the_straight_line_model_leaves_every_existing_column_identical. Here: the explicit switch-off is the
+    # default call.
+    inputs = _stage_inputs(_mixed_donor_trips(), 1.0, 0.0, list(range(1, 13)))
+    off = _frames(inputs, shift_days_enabled=False)
+    gates, assignment, flows, work, persons, trips, _places, _s = inputs
+    default = incommuters.build_incommuter_frames(
+        flows, {"03101"}, 0.01, gates, assignment, work, {">=10": {"car": 1.0}}, persons, trips, "person_id",
+        100, 40, np.random.default_rng(7), band_edges=(10,))
+    for key in ("persons", "trips", "activities"):
+        pd.testing.assert_frame_equal(off[key], default[key])
+
+
+# -- the two stages, fixture level (controller ruling R3: no cached population here) ------------------------
+
+
+class _Context:
+    """synpp-like context: configure-time reads take a default, execute-time reads take ONE argument."""
+
+    def __init__(self, cfg, stages, path):
+        self.cfg, self.stages, self.requested, self._path = dict(cfg), stages, [], path
+
+    def config(self, key, *default, **_options):
+        if key not in self.cfg:
+            if not default:
+                raise KeyError(key)
+            self.cfg[key] = default[0]
+        return self.cfg[key]
+
+    def stage(self, name, **_options):
+        self.requested.append(name)
+        return self.stages.get(name)
+
+    def path(self, *_args):
+        return str(self._path)
+
+    def execute_view(self):
+        view = _Context(self.cfg, self.stages, self._path)
+
+        def config(key, *args, **_options):
+            if args:
+                raise TypeError("ExecuteContext.config takes the key alone")
+            return self.cfg[key]
+
+        view.config = config
+        return view
+
+
+def _resident_trips():
+    rows = []
+    # residents 0..9 at work_1 (care): 0..2 early, 3 late, the rest ordinary; resident 10 works without a place.
+    for person in range(11):
+        if person < 3:
+            times = (5.5, 6, 14, 14.5)
+        elif person == 3:
+            times = (13.5, 14, 22, 22.5)
+        else:
+            times = (7, 8, 16, 17)
+        rows.append(dict(person_id=person, trip_index=0, departure_time=times[0] * H, arrival_time=times[1] * H,
+                         to_own_workplace=True, is_synthetic_closure=False, is_morning_return=False))
+        rows.append(dict(person_id=person, trip_index=1, departure_time=times[2] * H, arrival_time=times[3] * H,
+                         to_own_workplace=False, is_synthetic_closure=False, is_morning_return=False))
+    trips = pd.DataFrame(rows)
+    work = pd.DataFrame({"person_id": range(11), "location_id": ["work_1"] * 10 + ["ext_1"]})
+    places = pd.DataFrame({"location_id": ["work_1", "ext_1"], "has_place": [True, False],
+                           "place_type": ["care", "other"], "is_shift_place": [True, False],
+                           "town": ["03101000", "EXT1"], "site_id": ["", ""]})
+    return trips, work, places
+
+
+def test_the_resident_share_stage_counts_the_residents_and_writes_its_report(tmp_path):
+    trips, work, places = _resident_trips()
+    stages = {shares_stage.TRIPS_STAGE: trips, shares_stage.WORKPLACES_STAGE: (work, None),
+              shares_stage.PLACES_STAGE: places}
+    ctx = _Context({}, stages, tmp_path)
+    shares_stage.configure(ctx)
+    assert set(ctx.requested) == {shares_stage.TRIPS_STAGE, shares_stage.WORKPLACES_STAGE, shares_stage.PLACES_STAGE}
+    assert ctx.cfg[ic.KEY_SHARE_PRIOR_STRENGTH] == 50.0
+    shares = shares_stage.execute(ctx.execute_view())
+    region = shares[shares["town"] == ic.REGION_TOWN].set_index("place_type")
+    assert region.loc["care", "n_residents"] == 10
+    assert region.loc["care", "share_early"] == pytest.approx(0.3)
+    assert region.loc["care", "share_late"] == pytest.approx(0.1)
+    report = json.loads((tmp_path / shares_stage.REPORT_NAME).read_text(encoding="utf-8"))
+    assert report["residents_by_place_type"] == {"care": 10}
+    assert report["residents_without_place"] == 1
+    assert report["pairs"] == 1 and report["pairs_below_prior_strength"] == 1
+    assert report["place_types_without_residents"] == ["logistics", "other", "production"]
+
+
+def _incommuter_context(tmp_path, enabled):
+    from tests.test_incommuter_assembly import _inputs   # noqa: PLC0415
+    gates, assignment, flows, work, _persons, _trips = _inputs()
+    donor_trips = pd.DataFrame(_mixed_donor_trips())
+    persons = with_donor_household(pd.DataFrame({"person_id": list(range(1, 13)), "employed": True}))
+    places = pd.DataFrame({"location_id": ["work_1"], "has_place": [True], "place_type": ["care"],
+                           "is_shift_place": [True], "town": ["03101000"], "site_id": [""]})
+    stages = {
+        "hts": (None, persons, donor_trips),
+        "synthesis.population.enriched": pd.DataFrame({"person_id": [0], "household_id": [0]}),
+        "braunschweig.synthesis.cordon_gates": {"gates": gates, "assignment": assignment},
+        "braunschweig.data.census.pendler": flows, "braunschweig.locations.work": work,
+        "braunschweig.data.cordon_pt_gates": None,
+        "braunschweig.data.cordon_gemeinden": gpd.GeoDataFrame(
+            {"ars5": ["03241"], "ewz": [1000.0]}, geometry=[Point(604000, 5841000)], crs="EPSG:25832"),
+        "braunschweig.data.inkar.household_income": None,
+        incommuters.RESIDENT_SHARES_STAGE: _shares([("03101000", "care", 0.3, 0.1)]),
+        incommuters.WORKPLACE_PLACES_STAGE: places,
+    }
+    ctx = _Context({
+        "cordon_enabled": True, "random_seed": 1234, "data_path": "unused", "sampling_rate": 0.01,
+        "braunschweig.political_prefix": ["03101"], "cordon_incommuter_real_origin": False,
+        "cordon_incommuter_mode_balance": False, "cordon_incommuter_mode_reference_by_bundesland": False,
+        incommuters._pt_connections.KEY_ENABLED: False,
+        incommuters.KEY_GATE_TIME_MODEL: incommuters.GATE_TIME_MODEL_STRAIGHT_LINE,
+        ic.KEY_ENABLED: enabled}, stages, tmp_path)
+    incommuters.configure(ctx)
+    return ctx
+
+
+@pytest.mark.parametrize("enabled", [True, False])
+def test_the_incommuter_stage_runs_with_the_switch_on_and_off(monkeypatch, tmp_path, enabled):
+    monkeypatch.setattr("braunschweig.data.cordon.network.verify_clip_signature", lambda *args: None)
+    monkeypatch.setattr("braunschweig.data.mikrozensus.reference.load_commute_mode_by_distance",
+                        lambda path: {"20-50": {"car": 1.0}})
+    ctx = _incommuter_context(tmp_path, enabled)
+    requested = {incommuters.RESIDENT_SHARES_STAGE, incommuters.WORKPLACE_PLACES_STAGE} & set(ctx.requested)
+    assert bool(requested) is enabled
+    if enabled:
+        assert ctx.cfg[ic.KEY_SHIFT_DONOR_MIN_EFFECTIVE_POOL] == 100.0
+    frames = incommuters.execute(ctx.execute_view())
+    assert len(frames["persons"]) == 10 and "work_location_id" in frames["persons"]
+    report = json.loads((tmp_path / incommuters.REPORT_FILE).read_text(encoding="utf-8"))
+    assert ("shift_classes" in report) is enabled
+    if enabled:
+        shift = report["shift_classes"]
+        rows = {r["class"]: r for r in shift["by_district_and_class"]}
+        assert sum(r["allocated"] for r in rows.values()) == 10
+        assert rows["early"]["expected"] == pytest.approx(3.0) and rows["early"]["allocated"] == 3
+        assert all(r["allocated"] == r["emitted"] for r in rows.values())
+        assert shift["donors_not_representable"] == {"contracted_stays": 2, "shift_stay_not_from_home_to_home": 2,
+                                                     "no_own_workplace_stay": 1}
+        assert set(shift["donor_draw_by_class"]) == {"early", "late", "other"}
+        assert shift["counts"]["n_region_fallback"] == 0 and shift["counts"]["n_no_place"] == 0

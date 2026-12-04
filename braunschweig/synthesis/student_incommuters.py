@@ -218,6 +218,10 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     # The weighted, distance-matched and Kreis-tilted donor draw of the student in-commuters (ADR-0191).
     "braunschweig.data.cordon.donor_draw",
     "braunschweig.data.cordon.plans",
+    # Imported by incommuters for the classes of the worker in-commuters (ADR-0219, decision 14); no student path
+    # runs them, but they are in the import closure of the hashed incommuters module.
+    "braunschweig.synthesis.shift_days.incommuter_classes",
+    "braunschweig.calibration.work_time_classes",
     "braunschweig.constants",
     "braunschweig.data.cordon.demand",
     "braunschweig.data.cordon.incommuter_origins",

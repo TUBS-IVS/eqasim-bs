@@ -31,6 +31,11 @@ description: >-
   The night shift day (switch braunschweig.shift_days.morning_return_enabled, applied in the reporting-day view
   by braunschweig.synthesis.commute_day.trips_day_stage) moves the synthetic return home of an evening day with a
   place to the morning (design section 7.7, ADR-0219 decision 13, rules in braunschweig.synthesis.shift_days.night_return).
+  The commuters from outside (switch braunschweig.incommuters.shift_days_enabled) get the early and late days of
+  the residents at the same kind of place: braunschweig.synthesis.shift_days.resident_class_shares_stage counts the
+  residents' shares per town and place type, and braunschweig.synthesis.incommuters allocates one class per agent
+  and draws the donor from the pool of that class (design section 7.9, ADR-0219 decision 14, rules in
+  braunschweig.synthesis.shift_days.incommuter_classes).
 stages:
 - data.census.filtered
 - braunschweig.popsim.completed_donor
@@ -39,6 +44,8 @@ stages:
 - braunschweig.synthesis.commute_day.trips_day_stage
 - braunschweig.synthesis.shift_days.workplace_places_stage
 - synthesis.population.spatial.primary.locations
+- braunschweig.synthesis.shift_days.resident_class_shares_stage
+- braunschweig.synthesis.incommuters
 pipelines:
   popsim_mid: active
   popsim_open: inactive
@@ -50,6 +57,7 @@ production:
   - braunschweig.population.popsim.work_time_class_kreis_control
   - braunschweig.shift_days.exchange_enabled
   - braunschweig.shift_days.morning_return_enabled
+  - braunschweig.incommuters.shift_days_enabled
 introduced:
   issue: '#709'
   pr: null
@@ -67,6 +75,8 @@ code_paths:
 - braunschweig/synthesis/shift_days/exchange.py
 - braunschweig/synthesis/shift_days/workplace_exchange_stage.py
 - braunschweig/synthesis/shift_days/night_return.py
+- braunschweig/synthesis/shift_days/incommuter_classes.py
+- braunschweig/synthesis/shift_days/resident_class_shares_stage.py
 - braunschweig/synthesis/commute_day/donor_pool.py
 - braunschweig/synthesis/commute_day/plan_replacement.py
 - scripts/build_work_time_class_target.py
@@ -81,6 +91,7 @@ evidence:
   - tests/test_shift_places.py
   - tests/test_shift_workplace_exchange.py
   - tests/test_shift_night_return.py
+  - tests/test_shift_incommuter_classes.py
   off_path_byte_identical:
     claimed: 'true'
     test: tests/test_work_time_class_control.py
