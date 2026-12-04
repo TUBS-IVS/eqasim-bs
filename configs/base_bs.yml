@@ -835,6 +835,10 @@ config:
   # Share (0..1) of the night days with a place for which no morning departure fits, above which the stage stops.
   # ASSUMPTION: 0.10, set in design section 7.7 (no observed bound exists).
   braunschweig.shift_days.morning_return_max_unplaced_share: 0.10
+  # Share (0..1) of the night days whose workplace has no place (external or synthetic; the return then stays at the
+  # end of the day) above which the stage stops; it warns from a third of it, and a share of 1.0 always stops it (a
+  # broken join of the places). ASSUMPTION: 0.5, a parameter set by ADR-0219 decision 13, not a measured share.
+  braunschweig.shift_days.morning_return_max_without_place_share: 0.5
   # The SrV distribution of the morning departures from the own workplace (relative to data_path; data record
   # srv2023_morning_departure_from_workplace).
   braunschweig.shift_days.morning_departure_reference_path: braunschweig/srv/srv2023_morning_departure_from_workplace.csv

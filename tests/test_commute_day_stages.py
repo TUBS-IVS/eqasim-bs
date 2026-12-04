@@ -977,8 +977,9 @@ def _trips_day_config(**overrides):
         KEY_DEPARTURE_TIME_MIN_REFERENCE_N: DEFAULT_DEPARTURE_TIME_MIN_REFERENCE_N,
         KEY_DEPARTURE_TIME_MIN_MODEL_N: DEFAULT_DEPARTURE_TIME_MIN_MODEL_N,
         KEY_DEPARTURE_TIME_MAX_MEDIAN_SHIFT_HOURS: DEFAULT_DEPARTURE_TIME_MAX_MEDIAN_SHIFT_HOURS,
-        # The morning return of the night shift day (issue #709) is off here: these fixtures carry no
-        # synthetic closures; tests/test_shift_night_return.py drives it.
+        # The morning return of the night shift day (issue #709) is off here because these fixtures have
+        # no is_synthetic_closure column, which the rule requires; on the commute-day path it is covered by
+        # tests/test_shift_night_return.py::test_the_commute_day_path_applies_the_rule_after_the_chain_check.
         "braunschweig.shift_days.morning_return_enabled": False,
     }
     config.update(overrides)

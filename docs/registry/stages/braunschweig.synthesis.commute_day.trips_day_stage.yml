@@ -12,8 +12,10 @@ description: 'Reporting-day view of the population''s day (ADR-0104, issue #244)
   stage there): the secondary chainsolvers, synthesis.population.activities.final,
   synthesis.output, the MATSim population and the two commute analyses (with braunschweig.portal.enabled true the SrV
   comparisons and the work-participation report read this stage directly instead, ADR-0141). With
-  commute_day_state_enabled false the stage returns the pre-assignment frame itself, so the
-  view is a pure pass-through.'
+  commute_day_state_enabled, day_absence_enabled and braunschweig.shift_days.morning_return_enabled
+  all false the stage returns the pre-assignment frame itself, so the view is a pure pass-through;
+  with only the morning return on (its production default) it returns a copy in which the return
+  home of every night shift day with a place has moved to the morning (ADR-0219 decision 13).'
 lineage:
   type: braunschweig_new
   upstream: null
@@ -212,5 +214,9 @@ notes: 'The replacement logic itself lives entirely in plan_replacement.build_da
   chain repair there: the rule keeps the chain of every moved day itself). Counted: one row per person of class
   evening in night_day_outcomes.csv in the stage directory, the counts under morning_return in the INFO_KEY
   payload (None while off), one log line; the stage raises when the share without a fitting departure exceeds
-  braunschweig.shift_days.morning_return_max_unplaced_share. Off: the stage returns exactly what it returned
+  braunschweig.shift_days.morning_return_max_unplaced_share. The fallback of the rule, a night day
+  whose workplace has no place (its return stays at the end of the day), is logged as a rate, warns
+  from a third of braunschweig.shift_days.morning_return_max_without_place_share and raises above it
+  and always at a share of 1.0 (a broken places join); ASSUMPTION: the default 0.5 is a parameter
+  set by ADR-0219, not a measured share. Off: the stage returns exactly what it returned
   before on every path (no column added). Evidence: tests/test_shift_night_return.py.'

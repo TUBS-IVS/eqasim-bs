@@ -73,6 +73,12 @@ DEFAULT_MIN_HOME_STAY_S = 300.0
 #: Share (0..1) of ``no_departure_fits`` among ``moved + no_departure_fits`` above which the stage stops.
 KEY_MAX_UNPLACED_SHARE = "braunschweig.shift_days.morning_return_max_unplaced_share"
 DEFAULT_MAX_UNPLACED_SHARE = 0.10
+#: Share (0..1) of ``without_place`` among the night days (``moved + without_place + no_departure_fits``) above which
+#: the stage stops; it warns from a third of it, and a share of 1.0 (no night day with a place) always stops it.
+#: ASSUMPTION: 0.5, a parameter set here (ADR-0219 decision 13), not a measured share: night workers at an external
+#: or synthetic workplace legitimately have no place, a broken join of the places leaves every night day without one.
+KEY_MAX_WITHOUT_PLACE_SHARE = "braunschweig.shift_days.morning_return_max_without_place_share"
+DEFAULT_MAX_WITHOUT_PLACE_SHARE = 0.5
 #: The morning-departure table, relative to ``data_path`` (an absolute path is kept).
 KEY_REFERENCE_PATH = "braunschweig.shift_days.morning_departure_reference_path"
 DEFAULT_REFERENCE_PATH = "braunschweig/srv/srv2023_morning_departure_from_workplace.csv"
@@ -271,3 +277,12 @@ def unplaced_share(counts: dict) -> float | None:
     """``no_departure_fits / (moved + no_departure_fits)``, or ``None`` when no person was eligible."""
     eligible = counts[MOVED] + counts[NO_DEPARTURE_FITS]
     return counts[NO_DEPARTURE_FITS] / eligible if eligible else None
+
+
+def without_place_share(counts: dict) -> float | None:
+    """``without_place / (moved + without_place + no_departure_fits)``, or ``None`` when there is no night day.
+
+    The fallback rate of the rule: a night day without a place keeps its return at the end of the day.
+    """
+    night_days = counts[MOVED] + counts[WITHOUT_PLACE] + counts[NO_DEPARTURE_FITS]
+    return counts[WITHOUT_PLACE] / night_days if night_days else None

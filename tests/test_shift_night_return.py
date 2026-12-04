@@ -5,6 +5,7 @@ Unit tests of ``braunschweig.synthesis.shift_days.night_return`` and of its wiri
 """
 from __future__ import annotations
 
+import logging
 import os
 
 import numpy as np
@@ -192,7 +193,8 @@ def _stage_context(tmp_path, stages, **config):
     TRIPS.configure(recorder)
     full = _trips_day_config(**{N.KEY_ENABLED: True, N.KEY_MIN_HOME_STAY_S: N.DEFAULT_MIN_HOME_STAY_S,
                                 N.KEY_MAX_UNPLACED_SHARE: N.DEFAULT_MAX_UNPLACED_SHARE,
-                                N.KEY_REFERENCE_PATH: N.DEFAULT_REFERENCE_PATH})
+                                N.KEY_REFERENCE_PATH: N.DEFAULT_REFERENCE_PATH,
+                                N.KEY_MAX_WITHOUT_PLACE_SHARE: N.DEFAULT_MAX_WITHOUT_PLACE_SHARE})
     full.update(config)
     return _PathContext(recorder, stages, full, tmp_path)
 
@@ -236,6 +238,7 @@ def test_configure_requests_the_places_whenever_the_morning_return_is_on():
     assert recorder.config_keys[N.KEY_ENABLED] is True
     assert recorder.config_keys[N.KEY_MIN_HOME_STAY_S] == 300.0
     assert recorder.config_keys[N.KEY_MAX_UNPLACED_SHARE] == 0.10
+    assert recorder.config_keys[N.KEY_MAX_WITHOUT_PLACE_SHARE] == 0.5
     assert recorder.config_keys[N.KEY_REFERENCE_PATH] == N.DEFAULT_REFERENCE_PATH
 
 
@@ -298,6 +301,25 @@ def test_the_stage_raises_when_too_many_night_days_have_no_fitting_departure(tmp
     # at a limit of one half, one of two is allowed
     out = TRIPS.execute(_stage_context(tmp_path, stages, **_OFF, **{N.KEY_MAX_UNPLACED_SHARE: 0.5}))
     assert int(out[N.MORNING_RETURN_COLUMN].sum()) == 1
+
+
+def test_a_high_share_without_a_place_warns_and_above_the_limit_raises(tmp_path, caplog):
+    # persons 8 (place) and 9 (external workplace): half of the night days have no place
+    with caplog.at_level(logging.WARNING):
+        TRIPS.execute(_stage_context(tmp_path, _place_stages(_stage_trips()), **_OFF,
+                                     **{N.KEY_MAX_WITHOUT_PLACE_SHARE: 0.6}))
+    assert [r for r in caplog.records if r.levelno == logging.WARNING and "without a place" in r.getMessage()]
+    with pytest.raises(ValueError, match="without a place"):
+        TRIPS.execute(_stage_context(tmp_path, _place_stages(_stage_trips()), **_OFF,
+                                     **{N.KEY_MAX_WITHOUT_PLACE_SHARE: 0.4}))
+
+
+def test_no_night_day_with_a_place_raises_whatever_the_limit(tmp_path):
+    # a broken places join leaves every night day without a place: a share of 1.0 always stops the stage
+    stages = _place_stages(_stage_trips())
+    stages[PLACES_STAGE]["has_place"] = False
+    with pytest.raises(ValueError, match="without a place"):
+        TRIPS.execute(_stage_context(tmp_path, stages, **_OFF, **{N.KEY_MAX_WITHOUT_PLACE_SHARE: 1.0}))
 
 
 def test_a_workplace_without_a_row_in_the_places_raises(tmp_path):

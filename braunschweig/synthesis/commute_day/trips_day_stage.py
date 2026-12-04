@@ -25,9 +25,12 @@ pre-assignment trips it is already reading: the POPULATION's raw first departure
 so a spliced person's quantile is computed in the population's distribution of their cell instead
 of among the few home-office persons replaced in this run.
 
-With BOTH flags FALSE the stage returns the pre-assignment frame ITSELF (the very same object, not
-a copy), so the reporting-day view is byte-identical to the pre-assignment one and the alias is a
-pure pass-through. With only one flag on, the other input is replaced by an empty placeholder
+With BOTH flags FALSE and the morning return of the night shift day
+(``braunschweig.shift_days.morning_return_enabled``, issue #709) off, the stage returns the
+pre-assignment frame ITSELF (the very same object, not a copy), so the reporting-day view is
+byte-identical to the pre-assignment one and the alias is a pure pass-through. With the morning
+return on (the production default) it returns a COPY of that frame in which the synthetic return of
+every night day with a place has moved to the morning (:func:`_apply_morning_return`). With only one flag on, the other input is replaced by an empty placeholder
 (:func:`empty_states` / :func:`empty_matches` / :func:`_empty_donor_trips`, or ``None`` for the
 general absence frame) so :func:`build_day_trips` sees a consistent, schema-correct call either
 way -- see :func:`execute`.
@@ -282,6 +285,8 @@ def configure(context):
         context.stage(MORNING_RETURN_WORKPLACES_STAGE)
     context.config(_night_return.KEY_MIN_HOME_STAY_S, _night_return.DEFAULT_MIN_HOME_STAY_S)
     context.config(_night_return.KEY_MAX_UNPLACED_SHARE, _night_return.DEFAULT_MAX_UNPLACED_SHARE)
+    context.config(_night_return.KEY_MAX_WITHOUT_PLACE_SHARE,
+                   _night_return.DEFAULT_MAX_WITHOUT_PLACE_SHARE)
     context.config(_night_return.KEY_REFERENCE_PATH, _night_return.DEFAULT_REFERENCE_PATH)
 
 
@@ -441,6 +446,25 @@ def _persons_with_place(context) -> pd.Index:
     return pd.Index(work["person_id"].to_numpy()[has_place])
 
 
+def _check_without_place(counts: dict, limit: float) -> None:
+    """The fallback rate of the morning return: night days whose workplace has no place keep the return at
+    the end of the day. Logged as a rate; warns from a third of ``limit``; raises above ``limit`` and always
+    at a share of 1.0, which means the places join is broken rather than that every night worker works
+    outside the region."""
+    share = _night_return.without_place_share(counts)
+    if share is None:
+        return
+    night_days = counts[_night_return.MOVED] + counts[_night_return.WITHOUT_PLACE] + counts[
+        _night_return.NO_DEPARTURE_FITS]
+    message = ("%s night days without a place (the return stays at the end of the day): %d of %d (%.1f %%; "
+               "%s=%.2f)" % (_LOG_TAG, counts[_night_return.WITHOUT_PLACE], night_days, 100.0 * share,
+                             _night_return.KEY_MAX_WITHOUT_PLACE_SHARE, limit))
+    if share > limit or share >= 1.0:
+        raise ValueError(message + ": above the limit, or no night day has a place; the join of the "
+                         "workplaces to the places stage is likely broken")
+    (logger.warning if share >= limit / 3.0 else logger.info)(message)
+
+
 def _apply_morning_return(context, day_trips):
     """The night shift day (issue #709, design section 7.7, ADR-0219): the synthetic return of a
     night worker's day moves to the morning (:mod:`braunschweig.synthesis.shift_days.night_return`).
@@ -448,7 +472,9 @@ def _apply_morning_return(context, day_trips):
     Writes the outcome frame (one row per person of class ``evening``) to
     :data:`~braunschweig.synthesis.shift_days.night_return.OUTCOME_FILE_NAME` in ``context.path()``,
     logs the counts, and raises when the share of eligible persons without a fitting departure
-    exceeds ``braunschweig.shift_days.morning_return_max_unplaced_share``. Returns
+    exceeds ``braunschweig.shift_days.morning_return_max_unplaced_share`` or the share of night days
+    without a place exceeds ``braunschweig.shift_days.morning_return_max_without_place_share``
+    (:func:`_check_without_place`). Returns
     ``(trips, counts)``.
     """
     reference = _night_return.load_reference(_morning_reference_path(context))
@@ -464,6 +490,7 @@ def _apply_morning_return(context, day_trips):
                 "open by the overnight rule", _LOG_TAG, moved, eligible,
                 "%.1f %%" % (100.0 * moved / eligible) if eligible else "no eligible person",
                 counts[_night_return.WITHOUT_PLACE], counts[_night_return.OPEN_BY_OVERNIGHT_RULE])
+    _check_without_place(counts, float(context.config(_night_return.KEY_MAX_WITHOUT_PLACE_SHARE)))
     limit = float(context.config(_night_return.KEY_MAX_UNPLACED_SHARE))
     if share is not None and share > limit:
         raise ValueError(
