@@ -197,7 +197,7 @@ def configure(context):
     context.config("data_path")
     context.config(
         "building_potentials_path",
-        "braunschweig/buildings/08_redistribution.gpkg",
+        "braunschweig/buildings/releases/2025b/workplace_potentials.gpkg",
     )
     context.stage("data.spatial.municipalities")
 

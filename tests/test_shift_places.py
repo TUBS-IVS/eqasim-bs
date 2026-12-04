@@ -279,3 +279,21 @@ def test_the_production_config_sets_the_place_table_keys_to_the_code_defaults():
     for key, default in ((S.KEY_PLACE_TYPES_PATH, S.DEFAULT_PLACE_TYPES_PATH), (S.KEY_SITES_PATH, S.DEFAULT_SITES_PATH)):
         assert key in production, key
         assert Path(production[key]) == Path(default), key
+
+
+@pytest.mark.parametrize("module_name", ["braunschweig.data.building_potentials",
+                                         "braunschweig.synthesis.shift_days.workplace_places_stage",
+                                         "braunschweig.synthesis.shift_days.workplace_exchange_stage"])
+def test_the_building_potentials_default_is_the_production_release(module_name):
+    # A hand run without the key must read the file production reads, not the superseded delivery.
+    import importlib
+
+    production = yaml.safe_load((REPO / "configs" / "base_bs.yml").read_text(encoding="utf-8"))["config"]
+    declared = {}
+
+    def config(key, default=None):
+        declared[key] = default
+        return {"work_building_potentials": True}.get(key, default)
+
+    importlib.import_module(module_name).configure(SimpleNamespace(config=config, stage=lambda *a, **k: None))
+    assert declared["building_potentials_path"] == production["building_potentials_path"]

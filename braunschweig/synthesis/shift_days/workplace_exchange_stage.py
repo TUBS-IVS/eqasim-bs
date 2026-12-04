@@ -95,7 +95,7 @@ DEFAULT_WEIGHTS_PATH = os.path.join("braunschweig", "svb", "shift_place_weights.
 DEFAULT_MAX_NO_PARTNER_SHARE = 0.30
 DEFAULT_SENSITIVITY_WEIGHTS = [1, 10]
 #: Same key and default as ``braunschweig.synthesis.shift_days.workplace_places_stage``.
-DEFAULT_BUILDING_POTENTIALS_PATH = "braunschweig/buildings/08_redistribution.gpkg"
+DEFAULT_BUILDING_POTENTIALS_PATH = "braunschweig/buildings/releases/2025b/workplace_potentials.gpkg"
 #: Same keys and defaults as ``braunschweig.synthesis.commute_day.state_stage`` (tested).
 KEY_FAR_THRESHOLD_KM = "commute_day_far_threshold_km"
 DEFAULT_FAR_THRESHOLD_KM = 200.0
