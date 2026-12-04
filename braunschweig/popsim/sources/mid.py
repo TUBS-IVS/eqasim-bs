@@ -204,6 +204,7 @@ class MidSource:
         keep_overnight_open_ends: bool = False,
         overnight_answers: pd.DataFrame | None = None,
         time_imputation_whole_chain_fallback_warn_share: float | None = None,
+        time_imputation_mode: str | None = None,
     ) -> pd.DataFrame:
         """Build the synthesis.population.trips contract DataFrame.
 
@@ -271,6 +272,8 @@ class MidSource:
         time_imputation_whole_chain_fallback_warn_share:
             warn bound of the coded-time imputation's whole-chain fallback; see
             :func:`braunschweig.popsim.trips_stage.run`.
+        time_imputation_mode:
+            mode of the coded-time imputation; see :func:`braunschweig.popsim.trips_stage.run`.
 
         Returns
         -------
@@ -300,4 +303,5 @@ class MidSource:
             keep_overnight_open_ends=keep_overnight_open_ends,
             overnight_answers=overnight_answers,
             time_imputation_whole_chain_fallback_warn_share=time_imputation_whole_chain_fallback_warn_share,
+            time_imputation_mode=time_imputation_mode,
         )

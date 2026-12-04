@@ -68,7 +68,8 @@ notes: >-
   whose immediate raw MiD successor the trip build dropped (False on a synthesised return); a lost value raises. The bool column time_imputed (trips.TIME_IMPUTED_COLUMN, ADR-0219 decision 2) marks every
   trip with a time the trip build imputed (stage A keeps the readable times; every trip of a person whose whole
   chain it rewrites; False on a synthesised return); a lost value raises. The stage also reads the volatile warn
-  bound braunschweig.population.popsim.time_imputation_whole_chain_fallback_warn_share (meaning: config_keys) and
+  bound braunschweig.population.popsim.time_imputation_whole_chain_fallback_warn_share and the stage-A mode
+  braunschweig.population.popsim.time_imputation_mode (keep_readable / whole_chain; meaning: config_keys) and
   logs the stage-A outcome counts in one summary line (braunschweig.popsim.time_imputation); it writes no per-run
   report file.
 

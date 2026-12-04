@@ -427,6 +427,7 @@ class EntdSource:
         keep_overnight_open_ends: bool = False,
         overnight_answers: pd.DataFrame | None = None,
         time_imputation_whole_chain_fallback_warn_share: float | None = None,
+        time_imputation_mode: str | None = None,
     ) -> pd.DataFrame:
         """Build the synthesis.population.trips contract DataFrame from ENTD trips.
 
@@ -484,9 +485,9 @@ class EntdSource:
         days stayed open while every day was closed. ``overnight_answers`` is accepted and
         ignored, like ``departure_time_reference``.
 
-        ``time_imputation_whole_chain_fallback_warn_share`` is accepted and ignored WITHOUT a
-        rejection: it only sets the warn level of the MiD coded-time imputation (stage A), which
-        needs ``wegmin_imp1`` and never runs on ENTD frames, so nothing can believe it took effect.
+        ``time_imputation_whole_chain_fallback_warn_share`` and ``time_imputation_mode`` are accepted
+        and ignored WITHOUT a rejection: they configure the MiD coded-time imputation (stage A), which
+        needs ``wegmin_imp1`` and never runs on ENTD frames, so neither can take effect here.
 
         The nine checks below compare against ``config_keys.ENTD_REJECTED_KEYS`` (a
         deferred import, like every other ``config_keys`` reference from this

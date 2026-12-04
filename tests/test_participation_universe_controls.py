@@ -1349,6 +1349,8 @@ def test_execute_forwards_the_purpose_correctness_flags_to_build_populationsim_s
         popsim_stage.KEY_STUDENT_EMPLOYMENT_CONCEPT: False,
         # The #709 seed-report bound on donors censored by imputed times (execute reads it).
         popsim_stage.KEY_WORK_TIME_CLASS_IMPUTED_TIME_CENSORED_WARN_SHARE: 0.05,
+        # The trip build's stage-A mode, read for the work_time_class seed (NON-default, so forwarding shows).
+        popsim_stage.KEY_TIME_IMPUTATION_MODE: "whole_chain",
     }
     context = _StrictExecuteContext(values)
 
@@ -1429,6 +1431,7 @@ def test_execute_forwards_the_purpose_correctness_flags_to_build_populationsim_s
         captured["resolve_binary_sex"] = kwargs.get("resolve_binary_sex")
         captured["seed_fill_rng"] = kwargs.get("seed_fill_rng")
         captured["resolve_tenure_building_type"] = kwargs.get("resolve_tenure_building_type")
+        captured["time_imputation_mode"] = kwargs.get("time_imputation_mode")
         return pd.DataFrame(), pd.DataFrame(), pd.DataFrame(), pd.DataFrame()
 
     monkeypatch.setattr(popsim_stage, "_build_populationsim_seed", capturing_build_populationsim_seed)
@@ -1453,6 +1456,7 @@ def test_execute_forwards_the_purpose_correctness_flags_to_build_populationsim_s
     # reach the seed build, so the complete_members wiring is live under execute().
     assert captured["resolve_binary_sex"] is True
     assert captured["resolve_tenure_building_type"] is True
+    assert captured["time_imputation_mode"] == "whole_chain"
     # The building-type targets key reaches the cell-target helper.
     assert aggregated_kwargs["building_type_targets_to_households"] is True
     assert isinstance(captured["seed_fill_rng"], np.random.RandomState)

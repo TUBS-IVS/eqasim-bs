@@ -57,7 +57,8 @@ build_trips(persons, donor_trips, *, random_seed, escort_purpose=False,
             departure_time_max_median_shift_hours=2.0,
             vectorized_validation=True, keep_overnight_open_ends=False,
             overnight_answers=None,
-            time_imputation_whole_chain_fallback_warn_share=None) -> trips:
+            time_imputation_whole_chain_fallback_warn_share=None,
+            time_imputation_mode=None) -> trips:
     Build the 11-column synthesis.population.trips contract DataFrame from the
     per-synthetic-person donor trip chains.  ``persons`` carries
     ``person_id``, ``H_ID``, ``P_ID``; ``donor_trips`` is the table returned
@@ -232,6 +233,7 @@ class PopsimSource(Protocol):
         keep_overnight_open_ends: bool = False,
         overnight_answers: pd.DataFrame | None = None,
         time_imputation_whole_chain_fallback_warn_share: float | None = None,
+        time_imputation_mode: str | None = None,
     ) -> pd.DataFrame:
         """Build the synthesis.population.trips contract DataFrame.
 
@@ -334,6 +336,10 @@ class PopsimSource(Protocol):
             ``braunschweig.population.popsim.time_imputation_whole_chain_fallback_warn_share``;
             ``None`` = the module default). It only sets a log level, so an adapter
             without that imputation accepts and ignores it.
+        time_imputation_mode:
+            mode of the MiD coded-time imputation (config key
+            ``braunschweig.population.popsim.time_imputation_mode``; ``None`` = ``keep_readable``); an
+            adapter without that imputation accepts and ignores it.
 
         Returns
         -------

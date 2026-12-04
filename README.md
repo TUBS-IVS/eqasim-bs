@@ -476,6 +476,7 @@ ADR-0106 / ADR-0107 / ADR-0108 and the feature records `diary_plan_match`,
 | `trip_class_seed_counts_closure` | Counts the closed day in the `trip_class` PopulationSim seed (`anzwege1 + 1` for an open-ended source), so seed, plan and SrV target count the same day |
 | `keep_overnight_open_ends` | Leaves the day open (no invented return-home trip) for MiD donors who report an overnight trip (`P_STREISE`); `false` restores the closed day byte-identically; MiD source only (issue #694) |
 | `overnight_open_end_max_no_answer_share` | Warn threshold (share in [0, 1], default 0.20, an assumption) for open-end MiD diaries without a usable overnight answer; logs a warning only, changes no decision (issue #694) |
+| `time_imputation_mode` | `keep_readable` (default) keeps every readable MiD clock time of a diary with coded times and imputes only the missing ones; `whole_chain` restores the earlier rewrite of every such chain byte-identically; read by the trip build, the PopulationSim seed and the commute-day donor days (issue #709, ADR-0219 decision 2) |
 | `time_imputation_whole_chain_fallback_warn_share` | Warn threshold (share in [0, 1], default 0.20, an assumption) on the coded-time persons whose readable MiD times the trip build's time imputation cannot keep (whole chain rewritten); logs a warning only, changes no time (issue #709, ADR-0219 decision 2) |
 
 See `configs/base_bs.yml` for each key's current default value.

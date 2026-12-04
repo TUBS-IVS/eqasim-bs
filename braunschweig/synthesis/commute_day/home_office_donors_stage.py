@@ -244,7 +244,7 @@ def configure(context):
         KEY_EXCLUDE_HOLIDAY_PLAN_SOURCES, KEY_EXCLUDE_RBW_LEGS, KEY_KEEP_OVERNIGHT_OPEN_ENDS,
         KEY_OVERNIGHT_OPEN_END_MAX_NO_ANSWER_SHARE, KEY_PASSIVE_PAIR_ADULT_MIN_AGE_YEARS,
         KEY_PASSIVE_PAIR_MAX_GAP_MINUTES, KEY_W_ZWECK_10_AS_LEISURE,
-        require_positive,
+        require_positive, DEFAULT_TIME_IMPUTATION_MODE, KEY_TIME_IMPUTATION_MODE,
     )
     context.config(KEY_MID_DIR)
     context.config(KEY_ESCORT_PURPOSE, DEFAULT_ESCORT_PURPOSE)
@@ -261,6 +261,9 @@ def configure(context):
     context.config(KEY_KEEP_OVERNIGHT_OPEN_ENDS, DEFAULT_KEEP_OVERNIGHT_OPEN_ENDS)
     context.config(KEY_OVERNIGHT_OPEN_END_MAX_NO_ANSWER_SHARE,
                    DEFAULT_OVERNIGHT_OPEN_END_MAX_NO_ANSWER_SHARE)
+    # Mode of the coded-time imputation (issue #709): the SAME shared key trips_stage and the popsim stage read, so
+    # a donor day's imputed times follow the rule of the day it replaces.
+    context.config(KEY_TIME_IMPUTATION_MODE, DEFAULT_TIME_IMPUTATION_MODE)
     # require_positive (issue #409 range-guard follow-up): both pairing parameters are
     # documented "valid range > 0" (config_keys); a non-positive value would otherwise reach
     # braunschweig.popsim.escort_pairing.pair_passive_legs unchecked -- see that module's own
@@ -414,7 +417,7 @@ def execute(context):
         KEY_DROP_LEADING_ARRIVE_HOME_LEG, KEY_ESCORT_PASSIVE_FROM_ADULT,
         KEY_EXCLUDE_HOLIDAY_PLAN_SOURCES, KEY_EXCLUDE_RBW_LEGS, KEY_KEEP_OVERNIGHT_OPEN_ENDS,
         KEY_OVERNIGHT_OPEN_END_MAX_NO_ANSWER_SHARE, KEY_PASSIVE_PAIR_ADULT_MIN_AGE_YEARS,
-        KEY_PASSIVE_PAIR_MAX_GAP_MINUTES, KEY_W_ZWECK_10_AS_LEISURE,
+        KEY_PASSIVE_PAIR_MAX_GAP_MINUTES, KEY_TIME_IMPUTATION_MODE, KEY_W_ZWECK_10_AS_LEISURE,
     )
     if not bool(context.config(KEY_ENABLED)):
         logger.info("%s %s is false -- returning an empty donor pool (no raw MiD is read).",
@@ -469,6 +472,7 @@ def execute(context):
         vectorized_validation=bool(
             context.config(_plan_validation.KEY_VECTORIZED_PLAN_VALIDATION)),
         open_end_donors=open_end_donors,
+        time_imputation_mode=str(context.config(KEY_TIME_IMPUTATION_MODE)),
         **filter_flags,
     )
 

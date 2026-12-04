@@ -264,6 +264,8 @@ from .config_keys import (  # noqa: F401  (re-exports)
     KEY_BUILDING_TYPE_TARGETS_TO_HOUSEHOLDS,
     KEY_WORK_TIME_CLASS_IMPUTED_TIME_CENSORED_WARN_SHARE,
     DEFAULT_WORK_TIME_CLASS_IMPUTED_TIME_CENSORED_WARN_SHARE,
+    KEY_TIME_IMPUTATION_MODE,
+    DEFAULT_TIME_IMPUTATION_MODE,
     KEY_KREIS_BATCH_APPORTIONMENT,
     KEY_KREIS_CONTROLS_FOLLOW_GRIDS,
     KEY_EMPLOYMENT_LEVEL_SOURCE,
@@ -998,6 +1000,9 @@ def configure(context):
     # only decides the level of a log line, so a changed bound does not devalidate the cached stage.
     context.config(KEY_WORK_TIME_CLASS_IMPUTED_TIME_CENSORED_WARN_SHARE,
                    DEFAULT_WORK_TIME_CLASS_IMPUTED_TIME_CENSORED_WARN_SHARE, volatile = True)
+    # Mode of the trip build's coded-time imputation (meaning: config_keys): the work_time_class seed marks the legs
+    # the trip build imputes, so it reads the SAME key as trips_stage. It changes the seed: not volatile.
+    context.config(KEY_TIME_IMPUTATION_MODE, DEFAULT_TIME_IMPUTATION_MODE)
     # KREIS input consistency (#658, Part A; meaning: config_keys). Code defaults = legacy values.
     _configure_kreis_consistency_keys(context)
     # Household universes (#659, Part B; meaning: config_keys). Code defaults = legacy values.
@@ -2928,8 +2933,11 @@ def _build_populationsim_seed(context, source, source_name: str, mid_dir, comple
         passive_pair_max_gap_minutes: float = DEFAULT_PASSIVE_PAIR_MAX_GAP_MINUTES,
         passive_pair_adult_min_age_years: int = DEFAULT_PASSIVE_PAIR_ADULT_MIN_AGE_YEARS,
         seed_fill_rng=None, resolve_binary_sex: bool = False,
-        resolve_tenure_building_type: bool = False):
+        resolve_tenure_building_type: bool = False, time_imputation_mode: str | None = None):
     """Build the PopulationSim seed through the active donor source.
+
+    ``time_imputation_mode`` (config key ``braunschweig.population.popsim.time_imputation_mode``) reaches both seed
+    loaders, whose work_time_class seed marks the legs the trip build's stage A imputes in that mode.
 
     ``resolve_binary_sex`` (config key ``seed_resolve_binary_sex``, issue #647) applies to the
     ``complete_members`` branch ONLY: the completed donor persons get their MiD sex codes 3 / 9
@@ -3099,6 +3107,7 @@ def _build_populationsim_seed(context, source, source_name: str, mid_dir, comple
             passive_pair_max_gap_minutes=passive_pair_max_gap_minutes,
             passive_pair_adult_min_age_years=passive_pair_adult_min_age_years,
             education_flag_drop_leading_arrive_home_leg=drop_leading_arrive_home_leg,
+            time_imputation_mode=time_imputation_mode,
             overnight_flags=overnight_flags,
         )
         # Surface the build reports on THIS run too (so they are present even when
@@ -3125,6 +3134,7 @@ def _build_populationsim_seed(context, source, source_name: str, mid_dir, comple
             passive_pair_max_gap_minutes=passive_pair_max_gap_minutes,
             passive_pair_adult_min_age_years=passive_pair_adult_min_age_years,
             education_flag_drop_leading_arrive_home_leg=drop_leading_arrive_home_leg,
+            time_imputation_mode=time_imputation_mode,
         )
     context.set_info("seed_completeness_rate", report.completeness_rate)
     return (
@@ -4320,6 +4330,7 @@ def execute(context) -> pd.DataFrame:
         resolve_binary_sex=bool(context.config(KEY_SEED_RESOLVE_BINARY_SEX)),
         resolve_tenure_building_type=bool(
             context.config(KEY_SEED_RESOLVE_TENURE_BUILDING_TYPE)),
+        time_imputation_mode=str(context.config(KEY_TIME_IMPUTATION_MODE)),
     )
     _write_work_time_class_seed_report(
         context, seed_persons, active_entries,

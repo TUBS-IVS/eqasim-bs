@@ -660,6 +660,7 @@ def run(
     keep_overnight_open_ends: bool = False,
     overnight_answers: pd.DataFrame | None = None,
     time_imputation_whole_chain_fallback_warn_share: float | None = None,
+    time_imputation_mode: str | None = None,
 ) -> pd.DataFrame:
     """Build popsim_mid trips in the synthesis.population.trips 11-column contract.
 
@@ -779,6 +780,10 @@ def run(
         (config key ``braunschweig.population.popsim.time_imputation_whole_chain_fallback_warn_share``;
         forwarded to ``build_validated_trip_table``, where ``None`` means the module default); it only
         gates a log level.
+    time_imputation_mode:
+        stage-A mode (config key ``braunschweig.population.popsim.time_imputation_mode``):
+        ``keep_readable`` (``None``, the default) or ``whole_chain`` (the base behaviour); forwarded to
+        ``build_validated_trip_table``.
 
     Returns
     -------
@@ -860,6 +865,7 @@ def run(
         vectorized_validation=vectorized_validation,
         open_end_donors=open_end_donors,
         time_imputation_whole_chain_fallback_warn_share=time_imputation_whole_chain_fallback_warn_share,
+        time_imputation_mode=time_imputation_mode,
     )
 
     if "is_synthetic_closure" in table.columns:
@@ -986,6 +992,7 @@ def configure(context):
         KEY_W_ZWECK_10_AS_LEISURE, require_positive,
         DEFAULT_TIME_IMPUTATION_WHOLE_CHAIN_FALLBACK_WARN_SHARE,
         KEY_TIME_IMPUTATION_WHOLE_CHAIN_FALLBACK_WARN_SHARE,
+        DEFAULT_TIME_IMPUTATION_MODE, KEY_TIME_IMPUTATION_MODE,
     )
     # Read from synthesis.population.sampled (not the raw producer): sampled carries the
     # reassigned integer person_id and the preserved donor keys H_ID/P_ID, so the trip
@@ -1034,6 +1041,8 @@ def configure(context):
     # only gates a log level, no result, so a changed value must not invalidate the cached trip table.
     context.config(KEY_TIME_IMPUTATION_WHOLE_CHAIN_FALLBACK_WARN_SHARE,
                    DEFAULT_TIME_IMPUTATION_WHOLE_CHAIN_FALLBACK_WARN_SHARE, volatile=True)
+    # Mode of the coded-time imputation (meaning: config_keys); it changes trip times, so it is NOT volatile.
+    context.config(KEY_TIME_IMPUTATION_MODE, DEFAULT_TIME_IMPUTATION_MODE)
     # Overnight open day end (issue #694): declared with the SHARED key/default constants; the
     # popsim stage's trip_class seed and the commute-day donor stage read the same key and
     # must agree (see config_keys.KEY_KEEP_OVERNIGHT_OPEN_ENDS).
@@ -1186,8 +1195,13 @@ def execute(context):
         KEY_ESCORT_PASSIVE_FROM_ADULT, KEY_EXCLUDE_RBW_LEGS, KEY_KEEP_OVERNIGHT_OPEN_ENDS,
         KEY_OVERNIGHT_OPEN_END_MAX_NO_ANSWER_SHARE,
         KEY_PASSIVE_PAIR_ADULT_MIN_AGE_YEARS, KEY_PASSIVE_PAIR_MAX_GAP_MINUTES,
-        KEY_TIME_IMPUTATION_WHOLE_CHAIN_FALLBACK_WARN_SHARE, KEY_W_ZWECK_10_AS_LEISURE,
+        KEY_TIME_IMPUTATION_MODE, KEY_TIME_IMPUTATION_WHOLE_CHAIN_FALLBACK_WARN_SHARE, KEY_W_ZWECK_10_AS_LEISURE,
     )
+    from braunschweig.popsim.time_imputation import TIME_IMPUTATION_MODES
+    time_imputation_mode = str(context.config(KEY_TIME_IMPUTATION_MODE))
+    if time_imputation_mode not in TIME_IMPUTATION_MODES:
+        raise ValueError(f"[trips_stage] {KEY_TIME_IMPUTATION_MODE} must be one of {TIME_IMPUTATION_MODES}, got "
+                         f"{time_imputation_mode!r}")
     time_imputation_whole_chain_fallback_warn_share = float(
         context.config(KEY_TIME_IMPUTATION_WHOLE_CHAIN_FALLBACK_WARN_SHARE))
     if not 0.0 <= time_imputation_whole_chain_fallback_warn_share <= 1.0:
@@ -1237,4 +1251,5 @@ def execute(context):
         keep_overnight_open_ends=keep_overnight_open_ends,
         overnight_answers=overnight_answers,
         time_imputation_whole_chain_fallback_warn_share=time_imputation_whole_chain_fallback_warn_share,
+        time_imputation_mode=time_imputation_mode,
     )

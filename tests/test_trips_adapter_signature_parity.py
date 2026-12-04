@@ -74,6 +74,8 @@ def test_implementation_exposes_the_expected_trip_building_keywords():
         # Added 2026-12-04 (issue #709, ADR-0219 decision 2): the warn bound of the coded-time imputation's
         # whole-chain fallback, read by trips_stage.execute from its config key.
         "time_imputation_whole_chain_fallback_warn_share",
+        # Added 2026-12-05 (PR #722 review): the stage-A mode (keep_readable / whole_chain).
+        "time_imputation_mode",
     }
 
 

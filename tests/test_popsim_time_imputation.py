@@ -395,6 +395,7 @@ def test_the_config_default_of_the_fallback_warn_bound_is_the_module_default():
     from braunschweig.popsim.stage import config_keys
     assert (config_keys.DEFAULT_TIME_IMPUTATION_WHOLE_CHAIN_FALLBACK_WARN_SHARE
             == time_imputation.DEFAULT_WHOLE_CHAIN_FALLBACK_WARN_SHARE)
+    assert config_keys.DEFAULT_TIME_IMPUTATION_MODE == time_imputation.MODE_KEEP_READABLE
 
 
 def test_a_gap_too_short_for_the_missing_leg_falls_back_to_the_whole_chain(caplog):
@@ -482,3 +483,72 @@ def test_e2e_build_validated_trip_table_keeps_own_chain(caplog):
     assert table["departure_time"].notna().all()
     # The imputation rate is logged with imputed=1 (observable, no silent path).
     assert any("imputed 1/1" in record.getMessage() for record in caplog.records)
+
+
+def test_planned_outcomes_are_reported_apart_from_what_was_written(caplog):
+    """PR #722 review: the only valid donor makes one trip, so there is an anchor but no dwell pool. The mixed
+    diary's gap fits geometrically but its dwells cannot be drawn: it is planned gap-filled, written nowhere and
+    skipped, and the summary must not claim its readable times were kept."""
+    import logging
+    rows = _valid_person("v1", 8 * H, ["work"], trip_s=600.0)
+    rows += _mixed_person("m1", [("work", 7 * H, 7.5 * H, 30.0), ("shop", NAN, NAN, 10.0),
+                                 ("home", 17 * H, 17 * H + 1200.0, 20.0)])
+    with caplog.at_level(logging.INFO, logger="braunschweig.popsim.time_imputation"):
+        _out, report = impute_chain_times(_base_frame(rows), {"m1"}, rng=np.random.RandomState(0),
+                                          max_plan_time_seconds=MAX_PLAN_S)
+    assert report.planned_outcomes["gap_filled"] == 1
+    assert report.n_gap_filled == 0 and report.n_imputed == 0 and report.n_skipped == 1
+    assert report.skipped_by_outcome["gap_filled"] == 1
+    assert any(r.levelno == logging.WARNING and "kept readable 0" in r.getMessage() for r in caplog.records)
+
+
+def _validated_build_without_timed_donors(diaries):
+    """The validated trip build (resample on) of MiD diaries none of which is fully timed: stage A has no pools."""
+    from braunschweig.popsim import trips as popsim_trips
+    rows = [(h_id, w_id, purpose, times, wegmin)
+            for h_id, legs in diaries.items() for w_id, (purpose, times, wegmin) in enumerate(legs, start=1)]
+    wege = pd.DataFrame({
+        "H_ID": [r[0] for r in rows], "P_ID": 1, "W_ID": [r[1] for r in rows], "W_ZWECK": [r[2] for r in rows],
+        "W_SZS": [r[3][0] for r in rows], "W_SZM": [r[3][1] for r in rows],
+        "W_AZS": [r[3][2] for r in rows], "W_AZM": [r[3][3] for r in rows],
+        "hvm_imp": 4, "wegkm_imp": 5.0, "wegmin_imp1": [r[4] for r in rows]})
+    persons = pd.DataFrame({"person_id": [f"p{h}" for h in diaries], "H_ID": list(diaries), "P_ID": 1})
+    table, _report = popsim_trips.build_validated_trip_table(persons, wege, resample=True, random_seed=0)
+    return table
+
+
+def test_a_partial_leg_is_filled_without_pools_and_a_coded_run_without_pools_goes_to_stage_b():
+    """PR #722 review: with no fully timed donor there are no pools. A diary whose only gap is a partial leg needs no
+    draw, so it keeps its chain (only the partial leg marked); a coded leg between readable legs needs a dwell draw,
+    so that person goes to stage B (here: no donor at all, so no trips)."""
+    early_duty = [(1, (5, 30, 6, 0), 30.0), (8, (14, 0, 14, 30), 30.0)]
+    table = _validated_build_without_timed_donors({
+        1: early_duty + [(4, (18, 0, 99, 99), 30.0), (8, (19, 0, 19, 30), 30.0)],
+        2: early_duty + [(4, (99, 99, 99, 99), 30.0), (8, (19, 0, 19, 30), 30.0)],
+    })
+    p1 = table[(table["person_id"] == "p1") & ~table["is_synthetic_closure"]].sort_values("W_ID")
+    assert p1["time_imputed"].tolist() == [False, False, True, False]
+    assert p1["departure_time"].tolist() == [5.5 * H, 14 * H, 18 * H, 19 * H]
+    assert p1["arrival_time"].tolist()[2] == 18.5 * H
+    assert "p2" not in set(table["person_id"])
+
+
+def test_the_whole_chain_mode_reproduces_the_base_trip_build():
+    """The OFF path of the keep-readable rule: time_imputation_mode='whole_chain' rewrites every candidate's whole
+    chain in the base draw order, byte-identical to base commit 8a13c796 on mixed and fully coded diaries
+    together (frozen output: tests/time_imputation_mode_fixture.py)."""
+    import sys
+    from pathlib import Path
+
+    from braunschweig.popsim.trips import build_validated_trip_table
+    # Appended, never inserted first: tests/ holds a 'braunschweig' folder that would shadow the package.
+    if str(Path(__file__).parent) not in sys.path:
+        sys.path.append(str(Path(__file__).parent))
+    from time_imputation_mode_fixture import trip_times
+    expected = pd.read_csv(Path(__file__).parent / "fixtures" / "time_imputation_whole_chain_base_8a13c796.csv")
+    got = trip_times(build_validated_trip_table, time_imputation_mode="whole_chain")
+    got["W_ID"] = got["W_ID"].astype(float)
+    pd.testing.assert_frame_equal(got, expected, check_exact=True)
+    # The default mode keeps the readable times, so it differs from the base on these diaries.
+    default = trip_times(build_validated_trip_table)
+    assert set(default["person_id"]) != set(expected["person_id"])

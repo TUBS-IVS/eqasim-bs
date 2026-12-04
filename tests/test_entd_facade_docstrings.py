@@ -132,7 +132,8 @@ _EXPECTED_SIGNATURES = {
         "vectorized_validation: 'bool' = True, "
         "keep_overnight_open_ends: 'bool' = False, "
         "overnight_answers: 'pd.DataFrame | None' = None, "
-        "time_imputation_whole_chain_fallback_warn_share: 'float | None' = None) -> 'pd.DataFrame'"
+        "time_imputation_whole_chain_fallback_warn_share: 'float | None' = None, "
+        "time_imputation_mode: 'str | None' = None) -> 'pd.DataFrame'"
     ),
 }
 

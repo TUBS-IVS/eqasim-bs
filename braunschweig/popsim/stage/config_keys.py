@@ -705,6 +705,18 @@ KEY_CLOSURE_DWELL_MIN_OBS = "braunschweig.population.popsim.closure_dwell_min_ob
 KEY_TIME_IMPUTATION_WHOLE_CHAIN_FALLBACK_WARN_SHARE = (
     "braunschweig.population.popsim.time_imputation_whole_chain_fallback_warn_share")
 DEFAULT_TIME_IMPUTATION_WHOLE_CHAIN_FALLBACK_WARN_SHARE = 0.20
+# Mode of the coded-time imputation of the trip build (cascade stage A, issue #709, ADR-0219 decision 2):
+# "keep_readable" (default, project rule: new features default on) keeps every readable reported MiD time and
+# imputes only the missing ones; "whole_chain" restores the behaviour before (every chain with an unreadable time is
+# rewritten whole), byte-identical to base commit 8a13c796 (rule: braunschweig.popsim.time_imputation module
+# docstring). It changes trip times and, through the PopulationSim seed's imputed-time marker, the work_time_class
+# seed, so EVERY reader must see the SAME value: braunschweig.popsim.trips_stage (the trip build),
+# braunschweig.popsim.stage (the seed) and braunschweig.synthesis.commute_day.home_office_donors_stage (the donor
+# days). The default MUST equal braunschweig.popsim.time_imputation.MODE_KEEP_READABLE (pinned by
+# tests/test_popsim_time_imputation.py). MiD only in effect (ENTD has no wegmin_imp1, stage A never runs), so it is
+# not part of ENTD_REJECTED_KEYS.
+KEY_TIME_IMPUTATION_MODE = "braunschweig.population.popsim.time_imputation_mode"
+DEFAULT_TIME_IMPUTATION_MODE = "keep_readable"
 # Seed the trip_class KREIS-control seed counts from the CLOSURE-augmented
 # diary (i.e. after a synthesised closing leg is added) rather than the raw
 # MiD anzwege1. Default ON (project rule: new features default on). Read by

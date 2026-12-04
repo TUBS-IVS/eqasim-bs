@@ -473,6 +473,7 @@ def test_mid_source_and_trips_execute_forward_off_switch(monkeypatch):
                 "braunschweig.population.popsim.keep_overnight_open_ends": False,
                 "braunschweig.population.popsim.overnight_open_end_max_no_answer_share": 0.20,
                 "braunschweig.population.popsim.time_imputation_whole_chain_fallback_warn_share": 0.20,
+                "braunschweig.population.popsim.time_imputation_mode": "keep_readable",
             }
             return values[key] if key in values else defaults[key]
 

@@ -842,7 +842,8 @@ def _classes_censored_by_imputed_times(marked, *, household_id, person_id, n_rea
 
 def derive_work_time_class_seed(persons, wege, *, exclude_rbw_legs, drop_leading_arrive_home_leg,
                                 household_id="H_ID", person_id="P_ID",
-                                max_unclassified_stay_share=WORK_TIME_CLASS_MAX_UNCLASSIFIED_STAY_SHARE):
+                                max_unclassified_stay_share=WORK_TIME_CLASS_MAX_UNCLASSIFIED_STAY_SHARE,
+                                time_imputation_mode=None):
     """Derive the ``work_time_class`` seed column (issue #709, shift days, ADR-0219): one of
     ``kreis_attribute_control.WORK_TIME_CLASS_CATEGORIES`` per person.
 
@@ -858,8 +859,10 @@ def derive_work_time_class_seed(persons, wege, *, exclude_rbw_legs, drop_leading
     read as an open evening day nor closed by a later kept leg. ``time_imputed`` is set on every kept
     leg the trip build imputes a time of (:func:`braunschweig.popsim.trips.mark_time_imputed_legs`, the predicate
     by which the trip build marks its imputed trips: the unreadable legs of a chain whose readable times it keeps,
-    every leg of a chain it rewrites whole), so those legs are unreadable here as the imputed times are on the
-    reporting day; the donors this censors are counted and logged. A real
+    every leg of a chain it rewrites whole; ``time_imputation_mode`` is the trip build's stage-A mode, config key
+    ``braunschweig.population.popsim.time_imputation_mode``, ``None`` = ``keep_readable``), so those legs are
+    unreadable here as the imputed times are on the reporting day; the donors this censors are counted and logged.
+    A real
     donor without a classified stay at the own workplace (no trip there, or only censored or
     unreadable stays) is ``other`` (the classifier's documented rule, not
     an imputation). The class is mapped onto every person through the plan source by
@@ -902,7 +905,8 @@ def derive_work_time_class_seed(persons, wege, *, exclude_rbw_legs, drop_leading
         raw_legs, kept_legs, household_col=household_id, person_col=person_id)
     # The trip build imputes the unreadable times of a chain (keeping its readable ones, or rewriting it whole
     # where they cannot hold the imputed legs); a leg with an imputed time is unreadable here too.
-    marked = trips.mark_time_imputed_legs(marked, household_col=household_id, person_col=person_id)
+    marked = trips.mark_time_imputed_legs(marked, household_col=household_id, person_col=person_id,
+                                          time_imputation_mode=time_imputation_mode)
     stays = work_time_classes.stays_from_mid_legs(
         marked, household_col=household_id, person_col=person_id)
     rewrite_counts = _classes_censored_by_imputed_times(marked, household_id=household_id, person_id=person_id,

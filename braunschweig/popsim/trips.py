@@ -339,7 +339,7 @@ def require_time_imputed_marker(table: pd.DataFrame, *, where: str) -> pd.Series
 
 
 def legs_with_imputed_times(person_keys: pd.DataFrame, diary_order, departure_s, arrival_s, wegmin_minutes, *,
-                            max_plan_time_seconds: float) -> np.ndarray:
+                            max_plan_time_seconds: float, mode: str | None = None) -> np.ndarray:
     """Bool per row: the trip build's coded-time imputation (cascade stage A) writes at least one time of this leg.
 
     The ONE predicate of the imputed legs, shared by :func:`_impute_nan_time_unfixable` (which rows of the trip
@@ -363,8 +363,14 @@ def legs_with_imputed_times(person_keys: pd.DataFrame, diary_order, departure_s,
         Own leg duration ``wegmin_imp1`` in minutes.
     max_plan_time_seconds:
         The plan bound of the trip build's ``PlanValidator``.
+    mode:
+        The stage-A mode (config key ``braunschweig.population.popsim.time_imputation_mode``); ``None`` =
+        ``time_imputation.MODE_KEEP_READABLE``. In ``whole_chain`` every leg of a person with an unreadable leg is
+        marked (the chain is rewritten whole).
     """
-    from braunschweig.popsim.time_imputation import plan_chain_imputation
+    from braunschweig.popsim.time_imputation import MODE_KEEP_READABLE, plan_chain_imputation
+
+    mode = MODE_KEEP_READABLE if mode is None else mode
 
     departure_s = np.asarray(departure_s, dtype=float)
     arrival_s = np.asarray(arrival_s, dtype=float)
@@ -384,7 +390,7 @@ def legs_with_imputed_times(person_keys: pd.DataFrame, diary_order, departure_s,
     for positions in blocks:
         out[positions] = plan_chain_imputation(
             departure_s[positions], arrival_s[positions], wegmin_minutes[positions],
-            max_plan_time_seconds=max_plan_time_seconds).imputed_legs
+            max_plan_time_seconds=max_plan_time_seconds, mode=mode).imputed_legs
     return out
 
 
@@ -419,7 +425,8 @@ def _mid_leg_times_as_the_trip_build_reads(legs: pd.DataFrame, *, household_col:
 
 def mark_time_imputed_legs(kept_legs: pd.DataFrame, *, household_col: str = "H_ID",
                            person_col: str = "P_ID", trip_col: str = "W_ID",
-                           max_plan_time_seconds: float | None = None) -> pd.DataFrame:
+                           max_plan_time_seconds: float | None = None,
+                           time_imputation_mode: str | None = None) -> pd.DataFrame:
     """``kept_legs`` (the legs :func:`legs_kept_by_the_trip_build` returned) plus the bool column
     :data:`TIME_IMPUTED_COLUMN`: True on every leg the trip build's coded-time imputation writes a time of
     (:func:`legs_with_imputed_times` on the times :func:`build_trip_table` reads, ``W_SZS/W_SZM`` and
@@ -447,7 +454,7 @@ def mark_time_imputed_legs(kept_legs: pd.DataFrame, *, household_col: str = "H_I
                            int(unreadable.sum()), TIME_IMPUTED_COLUMN)
     out[TIME_IMPUTED_COLUMN] = legs_with_imputed_times(
         out[[household_col, person_col]], out[trip_col].to_numpy(), departure_s, arrival_s, wegmin_minutes,
-        max_plan_time_seconds=bound_s)
+        max_plan_time_seconds=bound_s, mode=time_imputation_mode)
     keys = [household_col, person_col]
     n_persons = int(out[keys].drop_duplicates().shape[0])
     n_unreadable = int(out.loc[unreadable, keys].drop_duplicates().shape[0])
@@ -1748,6 +1755,7 @@ def build_validated_trip_table(
     vectorized_validation: bool = True,
     open_end_donors: pd.Series | None = None,
     time_imputation_whole_chain_fallback_warn_share: float | None = None,
+    time_imputation_mode: str | None = None,
     **kwargs,
 ):
     """Build the trip table, optionally repair + resample, return (table, ValidationReport).
@@ -1873,6 +1881,10 @@ def build_validated_trip_table(
         ``braunschweig.population.popsim.time_imputation_whole_chain_fallback_warn_share``,
         read by the trips stage); ``None`` uses
         ``time_imputation.DEFAULT_WHOLE_CHAIN_FALLBACK_WARN_SHARE``. It only sets a log level.
+    time_imputation_mode:
+        Stage-A mode (config key ``braunschweig.population.popsim.time_imputation_mode``, read by the trips
+        stage): ``keep_readable`` (``None``, the default) or ``whole_chain`` (the base behaviour, byte-identical to
+        commit 8a13c796; meaning: ``time_imputation`` module docstring).
     **kwargs:
         Passed to build_trip_table (e.g., household_col, person_col, trip_col).
 
@@ -1935,6 +1947,7 @@ def build_validated_trip_table(
         table, repair_report = _impute_nan_time_unfixable(
             table, repair_report, validator, random_seed=random_seed, dwell_model=dwell_model,
             whole_chain_fallback_warn_share=time_imputation_whole_chain_fallback_warn_share,
+            mode=time_imputation_mode,
         )
 
     if resample and repair_report is not None and repair_report.unfixable_persons:
@@ -1972,6 +1985,7 @@ def _impute_nan_time_unfixable(
     random_seed: int,
     dwell_model=None,
     whole_chain_fallback_warn_share: float | None = None,
+    mode: str | None = None,
 ):
     """Cascade stage A: keep coded-time persons' own chains, impute only the missing times.
 
@@ -2022,9 +2036,12 @@ def _impute_nan_time_unfixable(
 
     from braunschweig.popsim.time_imputation import (
         DEFAULT_WHOLE_CHAIN_FALLBACK_WARN_SHARE,
+        MODE_KEEP_READABLE,
         TIME_IMPUTATION_SEED_OFFSET,
         impute_chain_times,
     )
+
+    mode = MODE_KEEP_READABLE if mode is None else mode
 
     unreadable = (table["departure_time"].isna() | table["arrival_time"].isna()).to_numpy()
     nan_time_persons = (
@@ -2054,7 +2071,7 @@ def _impute_nan_time_unfixable(
         table.loc[candidate_rows, ["person_id"]], table.loc[candidate_rows, order_col].to_numpy(),
         table.loc[candidate_rows, "departure_time"].to_numpy(), table.loc[candidate_rows, "arrival_time"].to_numpy(),
         table.loc[candidate_rows, "wegmin_imp1"].astype(float).to_numpy(),
-        max_plan_time_seconds=validator.max_plan_time_seconds)
+        max_plan_time_seconds=validator.max_plan_time_seconds, mode=mode)
 
     rng = np.random.RandomState(random_seed + TIME_IMPUTATION_SEED_OFFSET)
     table, imputation_report = impute_chain_times(
@@ -2065,6 +2082,7 @@ def _impute_nan_time_unfixable(
         whole_chain_fallback_warn_share=(DEFAULT_WHOLE_CHAIN_FALLBACK_WARN_SHARE
                                          if whole_chain_fallback_warn_share is None
                                          else whole_chain_fallback_warn_share),
+        mode=mode,
     )
 
     if imputation_report.n_imputed == 0:
@@ -2097,9 +2115,11 @@ def _impute_nan_time_unfixable(
     # unreadable legs sit at its end, and the re-repair's midnight repair (hts.fix_trip_times, in trip_id order)
     # would read a gap-filled leg as following the person's last trip and shift it by 24 h. Re-derive the order
     # from the now complete times: diary order for the imputed persons, unchanged for everyone else (their rows
-    # are already in this order; the still-NaN rows of skipped persons stay last).
-    table = table.sort_values(["person_id", "departure_time"], kind="stable", ignore_index=True)
-    table["trip_id"] = range(len(table))
+    # are already in this order; the still-NaN rows of skipped persons stay last). Part of the keep_readable mode
+    # only: the whole_chain mode reproduces the base trip build byte-identically, re-sort included.
+    if mode == MODE_KEEP_READABLE:
+        table = table.sort_values(["person_id", "departure_time"], kind="stable", ignore_index=True)
+        table["trip_id"] = range(len(table))
 
     table, second_report = validator.repair_trips(table, dwell_model=dwell_model)
     return table, second_report

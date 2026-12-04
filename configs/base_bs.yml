@@ -505,6 +505,11 @@ config:
   # logged as a warning; meaning: config_keys; ADR-0219 decision 2). Warn only, volatile. ASSUMPTION: a parameter,
   # not a measured value.
   braunschweig.population.popsim.time_imputation_whole_chain_fallback_warn_share: 0.20
+  # Mode of the trip build's coded-time imputation (issue #709, ADR-0219 decision 2): keep_readable (default) keeps
+  # every readable MiD time and imputes only the missing ones; whole_chain restores the earlier rewrite of every
+  # chain with an unreadable time, byte-identically (meaning: config_keys). Read by the trips stage, the PopulationSim
+  # seed and the commute-day donor days alike.
+  braunschweig.population.popsim.time_imputation_mode: keep_readable
   # Count the closed day in the trip_class PopulationSim seed (anzwege1 + 1 for a plan
   # source whose last directly recorded non-rbW leg does not end at home, clipped at
   # 50): seed and realised plan must count the same day. ADR-0108.
