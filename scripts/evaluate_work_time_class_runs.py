@@ -24,10 +24,12 @@ Exit status (the verdict files are written in every case but a crash, which leav
   override: ``--allow-control-signature-mismatch`` turns its mismatch into a recorded note on the point-0 row,
   named in the summary); and every placed cell of each stage cache file must have a district of its own run's
   KREIS control totals in its own work directory's crosswalk (``control_acceptance.solve_district_problems``).
-  Every placed person also needs a home district (``control_acceptance.home_district_problems``).
-  A stage file that fails run identity, solve geography or home district is not evaluated: points 1 to 4 are
-  not computed, and the output directory holds point 0 only (``acceptance_populationsim.csv``,
-  ``summary.md``). Signatures that cannot be built (a control expression that does not evaluate, a placed
+  Every placed person also needs a home district among the districts the census and diary comparisons are
+  counted in (``control_acceptance.home_district_problems``), and every placed household exactly the members
+  of its donor household in the batch seed, each once (``control_acceptance.member_roster_problems``).
+  A stage file that fails run identity, solve geography, home district or member roster is not evaluated:
+  points 1 to 4 are not computed, and the output directory holds point 0 only
+  (``acceptance_populationsim.csv``, ``summary.md``). Signatures that cannot be built (a control expression that does not evaluate, a placed
   donor without a row in the batch seed) are no mismatch the override covers. Solve
   (``control_acceptance.check_run_pair``): the run with the control must have solved the work-time-class
   control and the run without it must not, every other KREIS control must be solved by both or neither,
@@ -475,14 +477,33 @@ def home_district_rows(persons: dict) -> pd.DataFrame:
                               "every placed person of both runs has a home district (departement_id)")
 
 
+def member_roster_rows(persons: dict, seeds: dict) -> pd.DataFrame:
+    """Point 0, member roster: every placed household of each run holds exactly its donor's members, each once.
+
+    ``persons`` / ``seeds``: keyed ``off`` / ``on`` (the placed persons of each stage cache file, the
+    ``control_acceptance.read_batch_seed`` of each work directory). The run identity check compares placed
+    households only; a stage that drops, repeats or substitutes members of intact households would shift every
+    person share unseen (``control_acceptance.member_roster_problems``), so the pair is then invalid.
+    """
+    labels = {"off": "without the control", "on": "with the control"}
+    problems = [f"the stage cache file of the run {labels[name]} does not hold the members of its placed households: "
+                f"{problem}" for name in ("off", "on")
+                for problem in ca.member_roster_problems(persons[name], seeds[name][1])]
+    n_persons = {name: len(persons[name]) for name in ("off", "on")}
+    return ca.point_zero_rows("member roster", problems,
+                              f"all {n_persons['off']} placed persons of the run without and all {n_persons['on']} of "
+                              "the run with the control are the members of their donor households in the batch "
+                              "seed, each once")
+
+
 def write_point_zero_summary(path: Path, acceptance: pd.DataFrame, identification: dict) -> None:
-    """``summary.md`` when point 0 failed before points 1 to 4 could be computed (run identity, solve geography or
-    home district)."""
+    """``summary.md`` when point 0 failed before points 1 to 4 could be computed (run identity, solve geography,
+    home district or member roster)."""
     failed = acceptance[~acceptance["passed"].astype(bool)]
     lines = ["# Work-time class control: the two PopulationSim runs", "",
              f"Verdict: {acceptance_verdict(acceptance)}. The two runs are no OFF/ON pair (point 0): a stage cache "
              "file is not shown to be a usable population of its own work directory's solve (run identity, solve "
-             "geography or home district, failed rows below), so the stage files were not evaluated and points 1 to 4 were not "
+             "geography, home district or member roster, failed rows below), so the stage files were not evaluated and points 1 to 4 were not "
              "computed. This directory holds no control fit, margin or diary report of this call.", "",
              "## Run identification", "",
              *[f"- {key}: {value}" for key, value in identification.items()], "",
@@ -642,10 +663,11 @@ def main(argv=None) -> int:
     geography = crosswalk_rows({name: persons for name, (_, persons) in populations.items()}, crosswalks,
                                {name: solve.index for name, solve in solves.items()})
     home = home_district_rows({name: persons for name, (_, persons) in populations.items()})
-    pair = pd.concat([identity, geography, home,
+    roster = member_roster_rows({name: persons for name, (_, persons) in populations.items()}, seeds)
+    pair = pd.concat([identity, geography, home, roster,
                       ca.check_run_pair(solves["off"], solves["on"], configured_off=names_off_config,
                                         configured_on=names_on)], ignore_index=True)
-    if not (identity["passed"].all() and geography["passed"].all() and home["passed"].all()):
+    if not all(rows["passed"].all() for rows in (identity, geography, home, roster)):
         # A stage file that is not shown to be a usable population of its own solve is not consumed: its donors
         # may be absent from the solve seed and its cells or persons may have no district. Point 0 alone is
         # published.
@@ -653,7 +675,8 @@ def main(argv=None) -> int:
         pair.to_csv(args.out_dir / "acceptance_populationsim.csv", index=False)
         write_point_zero_summary(args.out_dir / "summary.md", pair,
                                  {**run_identification, "commit of the evaluation code": evaluation_commit()})
-        LOGGER.error("[evaluate] the two runs are no OFF/ON pair (run identity, solve geography or home district); "
+        LOGGER.error("[evaluate] the two runs are no OFF/ON pair (run identity, solve geography, home district or "
+                     "member roster); "
                      "points 1 to 4 not computed; exit status %d", EXIT_INVALID_PAIR)
         return EXIT_INVALID_PAIR
     # The solve district of every placed unit; households are the first person row of each placed household,

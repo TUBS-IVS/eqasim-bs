@@ -1174,3 +1174,44 @@ def test_a_stage_person_without_a_home_district_fails_point_zero(tmp_path):
     assert len(home) == 1 and not home["passed"].any()
     assert "run with the control" in home["reason"].iloc[0] and "1 of 5 persons" in home["reason"].iloc[0]
     assert "Verdict: INVALID PAIR" in (tmp_path / "out" / "summary.md").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("damage, expected", [
+    # every two-person household keeps only member 1: the households are intact, the persons are not
+    ("truncated", "1 member(s) of the donor roster missing"),
+    # member 1 in place of member 2 with its own person_id: the person count is right, the roster is not
+    ("substituted", "1 member(s) repeated"),
+    # a member the donor household does not have (another donor's person)
+    ("foreign", "not in the donor roster"),
+])
+def test_a_stage_that_drops_or_repeats_household_members_fails_point_zero(tmp_path, damage, expected):
+    """Point 0 compares the members of every placed household with its donor's roster in the batch seed (with
+    multiplicity): a stage with intact households but missing, repeated or foreign members is an invalid pair
+    before any share is computed. The unchanged stage is the positive control."""
+    script = _script()
+    common, stages, work_dirs = _write_cli_inputs(tmp_path, script)
+    args = _pair_args(stages, work_dirs) + common + ["--diagnostics-only"]
+    assert script.main(args) == 0
+    roster = _point_zero(tmp_path).query("scope == 'member roster'")
+    assert len(roster) == 1 and roster["passed"].all()
+    assert "all 5 placed persons" in roster["reason"].iloc[0]
+
+    frame = _stage_frame()
+    second = frame["P_ID"] == 2  # member 2 of the two clones of donor 1
+    if damage == "truncated":
+        frame = frame[~(second & (frame["household_id"] == f"{D1}_1_0"))]
+    elif damage == "substituted":
+        frame.loc[second & (frame["household_id"] == f"{D1}_1_0"), ["P_ID", "source_P_ID"]] = 1
+    else:
+        frame.loc[(frame["household_id"] == f"{D2}_2_0"), ["P_ID", "source_P_ID"]] = 2
+    _replace_stage(stages["on"], frame)
+    assert script.main(args) == script.EXIT_INVALID_PAIR
+    acceptance = pd.read_csv(tmp_path / "out" / "acceptance_populationsim.csv", dtype={"ars5": str})
+    assert set(acceptance["point"]) == {0}
+    reasons = acceptance.query("scope == 'member roster' and not passed")["reason"]
+    # a substituted or foreign member also leaves the replaced roster member missing
+    assert len(reasons) == (1 if damage == "truncated" else 2), reasons.tolist()
+    assert reasons.str.contains("run with the control").all() and not reasons.str.contains("without the control").any()
+    assert reasons.str.contains(expected, regex=False).any(), reasons.tolist()
+    assert (damage == "truncated") or reasons.str.contains("missing").any()
+    assert "Verdict: INVALID PAIR" in (tmp_path / "out" / "summary.md").read_text(encoding="utf-8")

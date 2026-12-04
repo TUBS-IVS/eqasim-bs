@@ -1327,6 +1327,72 @@ def stage_matches_work_dir(households: pd.DataFrame, work_dir, seed_households: 
     return result
 
 
+def member_roster_problems(persons: pd.DataFrame, seed_persons: pd.DataFrame) -> list:
+    """Why the members of the placed households are not the members their donors have; empty when they are.
+
+    The stage builds every placed household's persons by ``popsim.expand.expand_to_persons``: the donor
+    household's persons joined on ``H_ID``, one row per (placed household, donor person ``P_ID``), from the
+    completed donor persons when member completion is on (fillers carry the host ``H_ID`` and their own
+    ``P_ID``, ``popsim.member_completion``). The batch seed persons (:func:`read_batch_seed`) are those donor
+    persons projected for the solve, keyed by the same (``H_ID``, ``P_ID``), and the income placement
+    (``placement_income.reallocate_slots``) only changes which donor a slot holds. So every placed household
+    must hold exactly the seed roster of its donor, each member once. :func:`stage_matches_work_dir` checks
+    the households; this checks their members with multiplicity, which a person count cannot (a member put
+    in place of another keeps the count).
+
+    ``persons``: the placed persons (``household_id``, ``H_ID``, ``P_ID``, ``person_id``). One problem text per
+    cause, each with the persons and placed households concerned: a placed household whose persons name more
+    than one donor, a duplicated ``person_id``, a member of the donor roster missing, a member repeated, a
+    person not in the donor roster. The persons that match their roster are logged as a rate.
+
+    UNVERIFIED on a real run: that the seed persons cover the expansion's donor persons on the legacy path
+    without member completion (there the stage reloads the donor persons from the MiD files); a mismatch
+    there shows up here as missing or foreign members.
+    """
+    for column in (PLACED_HOUSEHOLD_ID, "person_id", "H_ID", "P_ID"):
+        if column not in persons.columns:
+            raise KeyError(f"member_roster_problems: the stage persons lack column {column!r}")
+    stage = pd.DataFrame({
+        "household": persons[PLACED_HOUSEHOLD_ID].astype(str).to_numpy(),
+        "donor": _normalised_key(persons["H_ID"], "H_ID").astype(str).to_numpy(),
+        "member": _normalised_key(persons["P_ID"], "P_ID").astype(str).to_numpy()})
+    seed = pd.DataFrame({"donor": _normalised_key(seed_persons["H_ID"], "H_ID").astype(str).to_numpy(),
+                         "member": _normalised_key(seed_persons["P_ID"], "P_ID").astype(str).to_numpy()})
+    problems = []
+    n_donors = stage.groupby("household")["donor"].nunique()
+    mixed = n_donors[n_donors > 1].index
+    if len(mixed):
+        problems.append(f"{len(mixed)} placed household(s) hold persons of more than one donor household (H_ID; "
+                        f"e.g. {list(mixed[:3])})")
+    duplicated = persons["person_id"].astype(str).duplicated(keep=False)
+    if duplicated.any():
+        problems.append(f"{int(duplicated.sum())} of {len(persons)} persons share a person_id with another person "
+                        f"(e.g. {persons.loc[duplicated, 'person_id'].astype(str).unique()[:3].tolist()})")
+    # expected roster: every placed household (with its first person's donor) times its donor's seed members
+    households = stage.drop_duplicates("household")[["household", "donor"]]
+    expected = households.merge(seed, on="donor", how="inner").groupby(["household", "member"]).size()
+    placed = stage.groupby(["household", "member"]).size()
+    difference = placed.sub(expected, fill_value=0)
+    in_roster = difference.index.isin(expected.index)
+    missing = (-difference).clip(lower=0)
+    repeated = difference.clip(lower=0).where(in_roster, 0)
+    foreign = difference.where(~in_roster, 0)
+    for counts, label in ((missing, "member(s) of the donor roster missing"),
+                          (repeated, "member(s) repeated beyond the donor roster"),
+                          (foreign, "person(s) not in the donor roster of their household's donor")):
+        if counts.sum() > 0:
+            hit = counts[counts > 0].index.get_level_values("household").unique()
+            problems.append(f"{int(counts.sum())} {label} in {len(hit)} placed household(s) (e.g. {list(hit[:3])})")
+    matched = int(np.minimum(placed, expected.reindex(placed.index, fill_value=0)).sum())
+    LOGGER.info("[control_acceptance] member roster: %d of %d placed persons (%.2f%%) match the seed roster of "
+                "their donor; %d expected roster members", matched, len(stage),
+                100.0 * matched / max(len(stage), 1), int(expected.sum()))
+    if not problems and (matched != len(stage) or matched != int(expected.sum())):  # keep the count honest
+        problems.append(f"only {matched} of {len(stage)} placed persons match the {int(expected.sum())} members "
+                        "of their donors' rosters")
+    return problems
+
+
 def check_run_pair(solve_off: pd.DataFrame, solve_on: pd.DataFrame, *, configured_off: Sequence[str],
                    configured_on: Sequence[str]) -> pd.DataFrame:
     """Point 0: whether the two runs are a real OFF/ON pair; the paired verdict of points 1 to 4 needs it.
