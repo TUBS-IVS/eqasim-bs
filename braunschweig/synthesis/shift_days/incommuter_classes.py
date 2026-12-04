@@ -9,14 +9,15 @@ applies the classes. No file-system access, no synpp dependency.
    the share of the place type in the region, ``(n x raw + k x region) / (n + k)`` with ``k`` = prior strength.
 2. :func:`expected_class_counts` and :func:`allocate_incommuter_classes`: the shares of the cell of an agent's
    workplace are its probabilities; the classes are allocated as ONE whole-number table of early, late and other per
-   destination district (every count its expectation rounded down or up, the three counts of a cell add up to its
+   workplace district (every count its expectation rounded down or up, the three counts of a cell add up to its
    agents, the district totals as close to the sums of the probabilities as a table allows), chosen by a seeded
    minimum-cost flow in which an entry with a larger fractional part is rounded up more often. ``evening`` is never
    allocated: commuters from outside get no night shift (ADR-0219 decision 14); its share stays in ``other``.
 3. :func:`donor_work_stays` and :func:`donor_pools`: a donor belongs to the pool of the class the times it gives the
-   plan will have. An early or late donor gives the times of ONE stay entered from home and left for home; an
-   ordinary donor gives the four commute times of ``plans.extract_commute_times`` only if their work arrival and
-   departure classify as ``other``. Every other donor is in no pool (:data:`NOT_REPRESENTABLE`), counted by reason.
+   plan will have. An early or late donor gives the times of ONE stay entered from home (for the diary's first leg:
+   as recorded by MiD ``W_SO1``) and left for home; an ordinary donor gives the four commute times of
+   ``plans.extract_commute_times`` only if their work arrival and departure are both observed and classify as
+   ``other``. Every other donor is in no pool (:data:`NOT_REPRESENTABLE`), counted by reason.
 
 Fallback transparency: region fallbacks, cells without a prior, agents without a place and the donors that are not
 representable are counted and returned (``attrs``) for the stage report; nothing is filled silently.
@@ -71,8 +72,16 @@ REASON_UNCLOSED = "unclosed_stay"
 REASON_UNTIMED_LEG = "untimed_leg_after_arrival"
 REASON_UNORDERED = "unordered_commute_times"
 REASON_ORDER_DISAGREES = "trip_order_disagrees"
+REASON_FIRST_LEG_NOT_FROM_HOME = "first_leg_not_from_home"
+REASON_UNREADABLE = "unreadable_work_times"
 REASONS = (REASON_CONTRACTED, REASON_NOT_HOME_TO_HOME, REASON_NO_STAY, REASON_UNCLOSED, REASON_UNTIMED_LEG,
-           REASON_UNORDERED, REASON_ORDER_DISAGREES)
+           REASON_UNORDERED, REASON_ORDER_DISAGREES, REASON_FIRST_LEG_NOT_FROM_HOME, REASON_UNREADABLE)
+
+#: MiD start situation of the diary's first recorded leg (carried on every leg by ``popsim.trips.build_trip_table``,
+#: which keeps all Wege columns). 1: the day starts at home; any other value (2: elsewhere) means the trip build's
+#: ``preceding_purpose == "home"`` on the first leg is the diary-starts-at-home convention, not a reported origin.
+START_SITUATION_COLUMN = "W_SO1"
+START_SITUATION_HOME = 1
 
 #: Share (0..1) above which a fallback of the classes is logged as a warning: agents on a region row, agents without a
 #: prior, agents without a place (each over the agents), donors not representable (over the donors). ASSUMPTION: a
@@ -165,7 +174,7 @@ def _agent_keys(agents: pd.DataFrame) -> pd.DataFrame:
 
 
 def expected_class_counts(agents: pd.DataFrame, shares: pd.DataFrame) -> pd.DataFrame:
-    """Per destination district and cell (``town``, ``place_type``): agents, shares and expectations.
+    """Per district (the workplace district) and cell (``town``, ``place_type``): agents, shares and expectations.
 
     ``agents``: ``agent_id, district, town, place_type`` (``place_type`` missing or :data:`NO_PLACE` for a workplace
     without a place). A cell not in ``shares`` takes the region row of its place type (``region_fallback``); a place
@@ -283,7 +292,7 @@ def _allocate_table(expected: np.ndarray, n_agents: np.ndarray, rng: np.random.G
 
 
 def allocate_incommuter_classes(agents: pd.DataFrame, shares: pd.DataFrame, *, random_seed: int) -> pd.Series:
-    """Early, late or other per agent: one whole-number table per destination district, not draws.
+    """Early, late or other per agent: one whole-number table per district (the caller passes the workplace district), not draws.
 
     1. Per cell the three expectations ``n x share_early``, ``n x share_late`` and the rest (:func:`expected_class_counts`).
     2. Every count is its expectation rounded down or up (a zero expectation stays 0); the counts of a cell add up to
@@ -360,13 +369,18 @@ def donor_work_stays(hts_trips: pd.DataFrame, person_col: str) -> pd.DataFrame:
     ``departure_time``) closes it when it starts at work; a synthetic return (``is_synthetic_closure``, optional
     column) closes nothing, so that stay has no departure.
 
+    ``entered_from_home``: the entering trip's ``preceding_purpose`` is ``home``, except for a stay entered by the
+    donor's first leg in diary order whose :data:`START_SITUATION_COLUMN` is not :data:`START_SITUATION_HOME`: the
+    trip build writes ``home`` on every first leg (diary-starts-at-home convention), so only the recorded start
+    situation tells whether that leg left home. Such a stay is marked ``first_leg_not_from_home``.
+
     Returns ``person, arrival_s, departure_s, trip_in_departure_s, trip_out_arrival_s, entered_from_home,
-    left_for_home, left_by_untimed_leg`` (seconds after midnight; NaN where a stay is not closed or is left by a leg
-    without departure time; ``left_by_untimed_leg`` marks the second case, e.g. the MiD summary leg of regular
-    business trips that follows the arrival at work).
+    left_for_home, left_by_untimed_leg, first_leg_not_from_home`` (seconds after midnight; NaN where a stay is not
+    closed or is left by a leg without departure time; ``left_by_untimed_leg`` marks the second case, e.g. the MiD
+    summary leg of regular business trips that follows the arrival at work).
     """
-    _require(hts_trips, (person_col, "preceding_purpose", "following_purpose", "departure_time", "arrival_time"),
-             "donor_work_stays")
+    _require(hts_trips, (person_col, "preceding_purpose", "following_purpose", "departure_time", "arrival_time",
+                         START_SITUATION_COLUMN), "donor_work_stays")
     t = hts_trips.copy()
     t["_own"] = _wtc._require_complete_bool(t, "to_own_workplace", caller="donor_work_stays")
     t["_closure"] = (_wtc._require_complete_bool(t, "is_synthetic_closure", caller="donor_work_stays")
@@ -375,22 +389,34 @@ def donor_work_stays(hts_trips: pd.DataFrame, person_col: str) -> pd.DataFrame:
     t = t.sort_values([person_col, order], kind="stable").reset_index(drop=True)
     group = t.groupby(person_col, sort=False)
     t["_has_next"] = group[person_col].shift(-1).notna()
+    t["_first_not_home"] = _first_leg_not_from_home(t, person_col)
     for column in ("preceding_purpose", "following_purpose", "departure_time", "arrival_time", "_closure"):
         t["_next_" + column] = group[column].shift(-1)
     own = t[t["_own"]]
     closes = (own["_has_next"] & ~own["_next__closure"].fillna(False).astype(bool)
               & (own["_next_preceding_purpose"] == "work"))
     next_departure = pd.to_numeric(own["_next_departure_time"], errors="coerce")
+    first_not_home = own["_first_not_home"].to_numpy(dtype=bool)
     return pd.DataFrame({
         "person": own[person_col].to_numpy(),
         "arrival_s": pd.to_numeric(own["arrival_time"], errors="coerce").to_numpy(dtype=float),
         "departure_s": np.where(closes, next_departure, np.nan),
         "trip_in_departure_s": pd.to_numeric(own["departure_time"], errors="coerce").to_numpy(dtype=float),
         "trip_out_arrival_s": np.where(closes, pd.to_numeric(own["_next_arrival_time"], errors="coerce"), np.nan),
-        "entered_from_home": (own["preceding_purpose"] == "home").to_numpy(dtype=bool),
+        "entered_from_home": (own["preceding_purpose"] == "home").to_numpy(dtype=bool) & ~first_not_home,
         "left_for_home": (closes & (own["_next_following_purpose"] == "home")).to_numpy(dtype=bool),
         "left_by_untimed_leg": (closes & next_departure.isna()).to_numpy(dtype=bool),
+        "first_leg_not_from_home": first_not_home,
     })
+
+
+def _first_leg_not_from_home(ordered: pd.DataFrame, person_col: str) -> pd.Series:
+    """Per trip of ``ordered`` (sorted by person and diary order): whether it is the person's first leg and its
+    :data:`START_SITUATION_COLUMN` is not :data:`START_SITUATION_HOME` (2, another code or missing: the origin is not
+    recorded as home)."""
+    first = ~ordered[person_col].duplicated(keep="first")
+    start = pd.to_numeric(ordered[START_SITUATION_COLUMN], errors="coerce")
+    return first & (start != START_SITUATION_HOME)
 
 
 def _minutes(seconds: float) -> float:
@@ -438,6 +464,15 @@ def _orders_agree(trips: pd.DataFrame) -> bool:
     return True
 
 
+def _outbound_is_first_leg_not_from_home(trips: pd.DataFrame, person_col: str) -> bool:
+    """Whether the way home -> work the commute times come from (diary order; :func:`_orders_agree` has checked that
+    the departure order picks the same trip) is the donor's first leg with a start situation other than home."""
+    order = "trip_id" if "trip_id" in trips.columns else "departure_time"
+    ordered = trips.sort_values(order, kind="stable").reset_index(drop=True)
+    outbound = _picked_commute_trips(ordered)[0]
+    return bool(outbound.name == 0 and _first_leg_not_from_home(ordered, person_col).iloc[0])
+
+
 def _check_admitted_times(pools: pd.DataFrame, person_col: str) -> None:
     """The final invariant of :func:`donor_pools`: no admitted donor emits a work departure that is not after its
     work arrival (both finite). The pool rules leave no such donor; a hit means the rules are broken, so it raises."""
@@ -468,9 +503,14 @@ def donor_pools(donors: pd.DataFrame, hts_trips: pd.DataFrame, person_col: str) 
       without departure time, e.g. the MiD summary leg of regular business trips: the stay has no end to classify),
       ``trip_order_disagrees`` (for the ordinary branch: the diary order and the departure order pick different
       commute trips, or a picked trip's departure is missing or tied, so the stays and the commute times would come
-      from different trips; a disorder on any other trip does not count) and ``unordered_commute_times`` (the
+      from different trips; a disorder on any other trip does not count), ``unordered_commute_times`` (the
       commute times' work departure is not after their work arrival, e.g. a business visit before the own workplace
-      or a diary that starts at work).
+      or a diary that starts at work), ``first_leg_not_from_home`` (the shift stay left for home, or the ordinary
+      branch's way home -> work, is entered by the diary's first leg and MiD ``W_SO1`` says that leg did not start at
+      home: the trip build's ``home`` origin of a first leg is a convention, not a report) and
+      ``unreadable_work_times`` (for the ordinary branch: a stay at the own workplace without arrival time, or commute
+      times without a finite work arrival and departure; ``classify_stay`` calls a missing time ``other``, so the
+      class is unknown).
 
     Final invariant: an admitted donor whose emitted work departure is not after its work arrival raises (both
     finite); the rules above leave no such donor.
@@ -503,6 +543,10 @@ def donor_pools(donors: pd.DataFrame, hts_trips: pd.DataFrame, person_col: str) 
             stay = home[home["stay_class"] == cls].iloc[0]
             times = (stay["trip_in_departure_s"], stay["arrival_s"], stay["departure_s"], stay["trip_out_arrival_s"])
             result[pid] = (cls, "", tuple(float(v) for v in times))
+        elif (shift["first_leg_not_from_home"] & shift["left_for_home"]).any():
+            # A shift stay left for home and entered by the diary's first leg, which did not start at home (MiD
+            # W_SO1 != 1): the home -> work commute it would give was never reported.
+            result[pid] = (NOT_REPRESENTABLE, REASON_FIRST_LEG_NOT_FROM_HOME, nan4)
         elif len(shift):
             result[pid] = (NOT_REPRESENTABLE, REASON_NOT_HOME_TO_HOME, nan4)
         elif (own["departure_s"].isna() & ~own["left_by_untimed_leg"]).any():
@@ -514,14 +558,26 @@ def donor_pools(donors: pd.DataFrame, hts_trips: pd.DataFrame, person_col: str) 
             # A stay left by a leg without departure time (the MiD summary leg of regular business trips): the stay
             # has no end, so its class is unknown. Not a night duty; counted apart so the two causes stay readable.
             result[pid] = (NOT_REPRESENTABLE, REASON_UNTIMED_LEG, nan4)
+        elif own["arrival_s"].isna().any():
+            # A stay at the own workplace without an arrival time: classify_stay calls it ``other`` only because a
+            # time is missing, so the donor's class is unknown (and the imputation would invent its arrival).
+            result[pid] = (NOT_REPRESENTABLE, REASON_UNREADABLE, nan4)
         elif not _orders_agree(trips_by[pid]):
             # The stays (diary order) and the commute times (departure order) would come from different trips.
             result[pid] = (NOT_REPRESENTABLE, REASON_ORDER_DISAGREES, nan4)
+        elif _outbound_is_first_leg_not_from_home(trips_by[pid], person_col):
+            # The commute times' way home -> work is the diary's first leg, which did not start at home (MiD
+            # W_SO1 != 1): its departure is no departure from home.
+            result[pid] = (NOT_REPRESENTABLE, REASON_FIRST_LEG_NOT_FROM_HOME, nan4)
         else:
             times = extract_commute_times(trips_by[pid])
             with np.errstate(invalid="ignore"):
                 unordered = np.isfinite(times[1]) and np.isfinite(times[2]) and times[2] <= times[1]
-            if unordered:
+            if not (np.isfinite(times[1]) and np.isfinite(times[2])):
+                # The commute times have no work arrival or departure (e.g. picked from a business trip without a
+                # time): the class of the day cannot be read.
+                result[pid] = (NOT_REPRESENTABLE, REASON_UNREADABLE, nan4)
+            elif unordered:
                 # The last way work -> home lies before the first way home -> work (a business visit before the own
                 # workplace, a diary that starts at work): the times are no day at all.
                 result[pid] = (NOT_REPRESENTABLE, REASON_UNORDERED, nan4)

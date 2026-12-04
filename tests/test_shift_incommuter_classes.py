@@ -249,10 +249,12 @@ def test_districts_are_allocated_apart_with_their_own_totals():
 # -- donor pools ----------------------------------------------------------------------------------------------
 
 
-def _trip(person, trip_id, before, after, dep_h, arr_h, own=None):
+def _trip(person, trip_id, before, after, dep_h, arr_h, own=None, so1=1):
+    # W_SO1: the MiD start situation the trip build carries on every leg (1 = the day starts at home); only the
+    # donor's first leg is read.
     return dict(person_id=person, trip_id=trip_id, preceding_purpose=before, following_purpose=after,
                 departure_time=dep_h * H, arrival_time=arr_h * H,
-                to_own_workplace=(after == "work") if own is None else own)
+                to_own_workplace=(after == "work") if own is None else own, W_SO1=so1)
 
 
 def _day(person, *legs, start=0):
@@ -304,7 +306,8 @@ def test_every_admitted_donor_emits_times_of_its_own_pool():
     assert reasons.loc[12] == reasons.loc[13] == "unclosed_stay"
     assert pools.attrs["not_representable"] == {"contracted_stays": 1, "shift_stay_not_from_home_to_home": 2,
                                                  "no_own_workplace_stay": 1, "unclosed_stay": 2, "untimed_leg_after_arrival": 0,
-                                                 "unordered_commute_times": 0, "trip_order_disagrees": 0}
+                                                 "unordered_commute_times": 0, "trip_order_disagrees": 0,
+                                                 "first_leg_not_from_home": 0, "unreadable_work_times": 0}
 
 
 def test_two_short_stays_are_not_representable():
@@ -393,6 +396,60 @@ def test_a_disorder_outside_the_commute_trips_keeps_the_donor_in_the_ordinary_po
     assert (row["pool"], row["reason"]) == ("other", "")
     assert (row["plan_depart_home_s"], row["plan_arrive_work_s"]) == (7 * H, 8 * H)
     assert (row["plan_depart_work_s"], row["plan_arrive_home_s"]) == (16 * H, 16.5 * H)
+
+
+@pytest.mark.parametrize("so1,legs,admitted_pool", [
+    # An early stay 06:00 -> 14:00 entered by the first leg of the diary.
+    (1, [("home", "work", 5.5, 6), ("work", "home", 14, 14.5)], "early"),
+    (2, [("home", "work", 5.5, 6), ("work", "home", 14, 14.5)], "early"),
+    # An ordinary day 08:00 -> 16:00: the commute times' home departure is that same first leg.
+    (1, [("home", "work", 7, 8), ("work", "home", 16, 16.5)], "other"),
+    (2, [("home", "work", 7, 8), ("work", "home", 16, 16.5)], "other"),
+])
+def test_a_first_leg_that_did_not_start_at_home_gives_no_commute_from_home(so1, legs, admitted_pool):
+    # The trip build writes preceding_purpose "home" on every first leg; only W_SO1 tells whether the day really
+    # started at home (1) or elsewhere (2). W_SO1 = 1 is the positive control with the same times.
+    trips = pd.DataFrame([_trip(23, i, *leg, so1=so1) for i, leg in enumerate(legs)])
+    assert trips.loc[0, "preceding_purpose"] == "home"
+    donors = with_donor_household(pd.DataFrame({"person_id": [23], "employed": True}))
+    pools = ic.donor_pools(donors, trips, "person_id")
+    row = pools.iloc[0]
+    if so1 == 1:
+        assert (row["pool"], row["reason"]) == (admitted_pool, "")
+    else:
+        assert (row["pool"], row["reason"]) == (ic.NOT_REPRESENTABLE, "first_leg_not_from_home")
+        assert pools.attrs["not_representable"]["first_leg_not_from_home"] == 1
+        assert np.isnan(row["plan_depart_home_s"])
+
+
+def test_a_later_stay_keeps_its_preceding_destination_when_the_day_started_elsewhere():
+    # W_SO1 = 2 on the first leg (to a shop) does not touch the second leg, which really leaves home.
+    legs = [("shop", "home", 5, 5.2), ("home", "work", 5.5, 6), ("work", "home", 14, 14.5)]
+    trips = pd.DataFrame([_trip(24, i, *leg, so1=2) for i, leg in enumerate(legs)])
+    donors = with_donor_household(pd.DataFrame({"person_id": [24], "employed": True}))
+    row = ic.donor_pools(donors, trips, "person_id").iloc[0]
+    assert (row["pool"], row["reason"]) == ("early", "")
+
+
+def test_donor_trips_without_the_start_situation_raise():
+    trips = pd.DataFrame(_day(25, ("home", "work", 7, 8), ("work", "home", 16, 16.5))).drop(columns="W_SO1")
+    donors = with_donor_household(pd.DataFrame({"person_id": [25], "employed": True}))
+    with pytest.raises(KeyError, match="W_SO1"):
+        ic.donor_pools(donors, trips, "person_id")
+
+
+def _unreadable_arrival_day(person, start=0):
+    """05:30 departure, no arrival at the own workplace, 14:00 work departure: classify_stay calls it other only
+    because a time is missing. (A missing work departure is the untimed leg, tested above.)"""
+    return _day(person, ("home", "work", 5.5, np.nan), ("work", "home", 14, 14.5), start=start)
+
+
+def test_an_ordinary_donor_without_both_work_times_is_in_no_pool():
+    trips = pd.DataFrame(_unreadable_arrival_day(26))
+    donors = with_donor_household(pd.DataFrame({"person_id": [26], "employed": True}))
+    pools = ic.donor_pools(donors, trips, "person_id")
+    assert (pools.iloc[0]["pool"], pools.iloc[0]["reason"]) == (ic.NOT_REPRESENTABLE, "unreadable_work_times")
+    assert pools.attrs["not_representable"]["unreadable_work_times"] == 1
 
 
 def test_an_admitted_donor_with_a_departure_before_its_arrival_raises():
@@ -500,6 +557,80 @@ def test_an_empty_class_pool_raises_and_names_the_class():
     inputs = _stage_inputs(trips, 1.0, 0.0, [3])
     with pytest.raises(ValueError, match="early"):
         _frames(inputs)
+
+
+def test_an_unreadable_donor_is_never_counted_as_an_ordinary_emission():
+    # Before the fix the unreadable donor 30 entered the ordinary pool, counted as an emitted ordinary day, and the
+    # imputation then gave it an 08:00 arrival. Now every ordinary emission comes from donor 3, before imputation.
+    trips = _day(3, ("home", "work", 7, 8), ("work", "home", 17, 18)) + _unreadable_arrival_day(30, start=10)
+    frames = _frames(_stage_inputs(trips, 0.0, 0.0, [3, 30]))
+    assert set(frames["persons"]["hts_id"]) == {3}
+    report = frames["shift_classes"]
+    other = [r for r in report["by_district_and_class"] if r["class"] == "other"][0]
+    assert other["allocated"] == other["emitted"] == 10
+    assert report["donor_pools"]["other"] == 1
+    assert report["donors_not_representable"]["unreadable_work_times"] == 1
+
+
+@pytest.mark.parametrize("flows", [
+    # An empty inbound selection: the only flow ends outside the region.
+    pd.DataFrame([("03241", "09162", 1000)], columns=["orig_ars", "dest_ars", "flow"]),
+    # A positive flow rounded to zero agents at the sampling rate 0.01 (10 x 0.01 = 0.1).
+    pd.DataFrame([("03241", "03101", 10)], columns=["orig_ars", "dest_ars", "flow"]),
+])
+@pytest.mark.parametrize("enabled", [True, False])
+def test_a_run_without_in_commuters_keeps_the_enabled_schema_and_report(flows, enabled):
+    inputs = list(_stage_inputs(_mixed_donor_trips(), 0.3, 0.1, list(range(1, 14))))
+    inputs[2] = flows
+    frames = _frames(inputs, shift_days_enabled=enabled)
+    persons = frames["persons"]
+    assert len(persons) == 0
+    if not enabled:
+        assert "work_location_id" not in persons and "shift_classes" not in frames
+        return
+    assert persons["work_location_id"].dtype == object
+    assert persons[["person_id", "work_location_id"]].empty
+    report = frames["shift_classes"]
+    assert report["by_district_and_class"] == [] and report["transitions"] == {}
+    assert report["counts"] == {"n_agents": 0, "n_cell": 0, "n_region_fallback": 0, "n_no_prior": 0,
+                                "n_no_place": 0}
+    assert report["donor_pools"] == {"early": 0, "late": 0, "other": 0}
+    assert set(report["donors_not_representable"]) == set(ic.REASONS)
+    assert not any(report["donors_not_representable"].values())
+    assert report["district_basis"] == "realised_workplace_district"
+    assert report["agents_by_requested_and_realised_district"] == []
+
+
+def test_a_workplace_fallback_is_reported_by_the_realised_district_in_both_reports(tmp_path):
+    # The flow asks for 03102, which has no workplace: every agent works at work_1 in 03101 (the supported fallback
+    # of the workplace draw). The classes are allocated and reported for 03101, where the town and the prior come
+    # from; the requested district stays in the table of requested against realised districts.
+    from tests.test_incommuters import _gt_frames, _gt_lookup   # noqa: PLC0415
+    trips = pd.DataFrame(_day(1, ("home", "work", 5.5, 6), ("work", "home", 14, 14.5))
+                         + _day(3, ("home", "work", 7, 8), ("work", "home", 17, 18), start=10))
+    persons = with_donor_household(pd.DataFrame({"person_id": [1, 3], "employed": True, "age": 42,
+                                                 "sex": "female"}))
+    places = pd.DataFrame({"location_id": ["work_1"], "has_place": [True], "place_type": ["care"],
+                           "is_shift_place": [True], "town": ["03101000"], "site_id": [""]})
+    flows = pd.DataFrame([("03241", "03102", 200)], columns=["orig_ars", "dest_ars", "flow"])
+    frames = _gt_frames({">=10": {"car": 1.0}}, flows=flows, gate_time_lookup=_gt_lookup(tmp_path),
+                        hts_persons=persons, hts_trips=trips, shift_days_enabled=True,
+                        resident_class_shares=_shares([("03101000", "care", 1.0, 0.0)]), workplace_places=places,
+                        class_random_seed=9)
+    n = len(frames["persons"])
+    assert n == 10
+    pairs = frames["gate_times"]
+    assert set(pairs["requested_district"]) == {"03102"} and set(pairs["realised_district"]) == {"03101"}
+    assert frames["gate_time"]["district_basis"] == "realised_workplace_district"
+    assert frames["gate_time"]["n_realised_differs_from_requested"] == n
+    shift = frames["shift_classes"]
+    assert shift["district_basis"] == "realised_workplace_district"
+    assert {r["district"] for r in shift["by_district_and_class"]} == {"03101"}
+    early = [r for r in shift["by_district_and_class"] if r["class"] == "early"][0]
+    assert early["allocated"] == early["emitted"] == n
+    assert set(shift["by_district"]) == {"03101"}
+    assert shift["agents_by_requested_and_realised_district"] == [
+        {"requested_district": "03102", "realised_district": "03101", "n_agents": n}]
 
 
 def test_the_persons_frame_keeps_the_workplace_id():
@@ -667,7 +798,8 @@ def test_the_incommuter_stage_runs_with_the_switch_on_and_off(monkeypatch, tmp_p
         assert all(r["allocated"] == r["emitted"] for r in rows.values())
         assert shift["donors_not_representable"] == {"contracted_stays": 1, "shift_stay_not_from_home_to_home": 2,
                                                      "no_own_workplace_stay": 1, "unclosed_stay": 1, "untimed_leg_after_arrival": 0,
-                                                     "unordered_commute_times": 0, "trip_order_disagrees": 0}
+                                                     "unordered_commute_times": 0, "trip_order_disagrees": 0,
+                                                     "first_leg_not_from_home": 0, "unreadable_work_times": 0}
         assert shift["fallback_rates"]["donors_not_representable"] == pytest.approx(5 / 12)
         assert shift["fallback_rates"]["n_region_fallback"] == 0.0
         assert set(shift["donor_draw_by_class"]) == {"early", "late", "other"}

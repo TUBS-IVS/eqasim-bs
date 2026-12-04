@@ -62,7 +62,7 @@ from braunschweig.popsim.plan_validation import MAX_PLAN_TIME_SECONDS
 from braunschweig.synthesis import incommuter_pt_connections as _pt_connections
 from braunschweig.data.cordon import pt_reachability as _pt_reachability
 # Early and late days of the commuters from outside like the residents at the same kind of place (issue #709, ADR-0219,
-# decision 14): the resident shares, the joint allocation per destination district and the donor pools by class.
+# decision 14): the resident shares, the joint allocation per workplace district and the donor pools by class.
 from braunschweig.synthesis.shift_days import incommuter_classes as _incommuter_classes
 
 logger = logging.getLogger(__name__)
@@ -212,6 +212,10 @@ WORKPLACE_PLACES_STAGE = "braunschweig.synthesis.shift_days.workplace_places_sta
 #: The kept gate-workplace pairs for ``scripts/check_gate_times_against_final_network.py`` (ADR-0217); ``gate_x`` and
 #: ``gate_y`` let the check start a gate whose entry link the cut removed on the nearest remaining car link.
 GATE_TIMES_FILE = "incommuter_gate_times.csv"
+#: Which district the workplace-based reports name (the ``gate_time`` counts and the ``shift_classes`` report): the
+#: district of the drawn workplace, which differs from the requested destination district of the OD flow where the
+#: workplace draw fell back to the whole-region pool. Both reports keep the requested district beside it.
+DISTRICT_BASIS = "realised_workplace_district"
 GATE_TIMES_COLUMNS = ["person_id", "gate_id", "entry_link_id", "start_rule", "entry_kind", "requested_district",
                       "realised_district", "work_x", "work_y", "snap_link_id", "final_entry_mode", "time_s", "reason",
                       "gate_x", "gate_y", "home_x", "home_y", "home_snap_link_id", "outside_time_s", "outside_reason",
@@ -732,15 +736,18 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
     (ADR-0219, decision 14). Then ``resident_class_shares`` (the frame of
     ``incommuter_classes.resident_class_shares``), ``workplace_places`` (the frame of the places stage, a row per
     workplace of ``zgb_work``) and ``class_random_seed`` are required, and the donor trips need ``to_own_workplace``.
-    Each agent gets one class (early, late, other) from the joint allocation per destination district
+    Each agent gets one class (early, late, other) from the joint allocation per realised workplace district
     (``incommuter_classes.allocate_incommuter_classes``) right after the workplace draw, and its donor is drawn from
     the pool of that class (``incommuter_classes.donor_pools``): one ``KreisDonorSampler`` per pool, ``other`` with
     ``donor_min_effective_pool``, ``early`` and ``late`` with ``shift_donor_min_effective_pool``. A re-drawn day keeps
     its class. An empty pool of an allocated class raises. The frames carry the report under ``shift_classes``: per
-    destination district and class the expectation, the allocated number, the number the drawn donors emit (equal by
-    the pool invariant, checked) and the number of the final plans (re-classified after every repair), the
-    transitions between the last two, the priors, the donor pools, the window and whole-pool draws and the commute
-    length of agents and drawn donors per class.
+    realised workplace district (:data:`DISTRICT_BASIS`) and class the expectation, the allocated number, the number
+    the drawn donors emit before any imputation (equal by the pool invariant, checked; a day without a finite work
+    time is :data:`UNREADABLE_CLASS` and breaks it) and the number of the final plans (re-classified after every
+    repair), the transitions between the last two, the priors, the donor pools, the window and whole-pool draws, the
+    commute length of agents and drawn donors per class and the agents per requested and realised district. With the
+    switch on and no agent in the sample the persons frame still carries an empty ``work_location_id`` and the report
+    is written with zero counts.
     """
     if shift_days_enabled and (resident_class_shares is None or workplace_places is None or class_random_seed is None):
         raise ValueError("build_incommuter_frames: shift_days_enabled needs resident_class_shares, workplace_places "
@@ -783,6 +790,12 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
                 gate_time_hourly_factors=gate_time_hourly_factors,
                 gate_time_max_fallback_share=gate_time_max_fallback_share)
             frames["gate_times"] = empty
+        if shift_days_enabled:
+            # The enabled schema without agents: the documented workplace column (typed, zero rows) and a zero-count
+            # report, so selecting the column works and the saved report tells an enabled empty run from a disabled
+            # one (review of PR #720).
+            frames["persons"] = frames["persons"].assign(work_location_id=pd.Series(dtype=object))
+            frames["shift_classes"] = _empty_shift_class_report(shift_class_fallback_warn_share)
         return frames
 
     ids = make_incommuter_ids(n, n_residents, n_resident_households)
@@ -800,6 +813,8 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
     # n_work_fallback: in-commuters that fell back to the whole-ZGB pool (logged).
     work_x, work_y, work_location_ids, _n_work_fallback = _sample_workplaces(
         agents["dest_ars"].to_numpy(), zgb_work, rng)
+    requested_district = agents["dest_ars"].astype(str).to_numpy()
+    realised_district = _realised_districts(work_location_ids, zgb_work)
 
     # 2a) Free-flow network time gate -> workplace (ADR-0217), one call for all agents, no rng draw. ``inside_net_s``
     # is the in-region travel time a driving agent's home departure uses (NaN: no time, the rule of thumb stands).
@@ -1106,7 +1121,7 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
         # One class per agent (ADR-0219, decision 14), allocated once; the donor comes from the pool of that class,
         # also in every re-draw round.
         agent_classes = _incommuter_classes.allocate_incommuter_classes(
-            _class_agents(person_ids, agents["dest_ars"], work_location_ids, workplace_places),
+            _class_agents(person_ids, realised_district, work_location_ids, workplace_places),
             resident_class_shares, random_seed=int(class_random_seed))
         agent_class = agent_classes.to_numpy(dtype=object)
         pool = _incommuter_classes.donor_pools(pool, hts_trips, person_col)
@@ -1481,15 +1496,14 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
     frames["donor_draw"] = donor_report
     if shift_days_enabled:
         frames["shift_classes"] = _shift_class_report(
-            agent_classes, emitted_class, activities, person_ids, agents["dest_ars"], pool, sampler, kreis, commute_km,
-            donors)
+            agent_classes, emitted_class, activities, person_ids, realised_district, requested_district, pool, sampler,
+            kreis, commute_km, donors)
         frames["shift_classes"]["fallback_rates"] = fallback_rates
     if pt_report is not None:
         frames["pt_connection"] = pt_report
     if rebalance_report is not None:
         frames["pt_rebalance"] = rebalance_report
     if gate_time_details is not None:
-        district_of = dict(zip(zgb_work["location_id"], zgb_work["commune_id"].astype(str).str[:5]))
         gate_points_by_id = gates.set_index("gate_id").geometry
         real_home = np.zeros(n, dtype=bool) if is_in_ring is None else np.asarray(is_in_ring, dtype=bool)
         if outside_details is None:
@@ -1502,8 +1516,8 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
             "start_rule": gate_time_details["start_rule"].to_numpy(),
             "entry_kind": (np.full(n, "gate", dtype=object) if is_in_ring is None
                            else np.where(is_in_ring, "real_origin", "gate")),
-            "requested_district": agents["dest_ars"].astype(str).to_numpy(),
-            "realised_district": [district_of.get(loc) for loc in work_location_ids],
+            "requested_district": requested_district,
+            "realised_district": realised_district,
             "work_x": work_x, "work_y": work_y, "snap_link_id": gate_time_details["snap_link_id"].to_numpy(),
             "final_entry_mode": mode_arr, "time_s": gate_time_details["time_s"].to_numpy(dtype=float),
             "reason": gate_time_details["reason"].to_numpy(dtype=object),
@@ -1565,6 +1579,11 @@ def _gate_time_counts(gate_times, mode_arr, real_home, imputed_arrival, timed_ho
                     "timed at the ring speed (median %.0f m, max %.0f m)", len(gaps_m), gaps_m.median(),
                     gaps_m.max())
     counts.update(
+        # The pairs name the realised workplace district, as the shift class report does (DISTRICT_BASIS); the
+        # requested destination district of the OD flow stays in the pairs file beside it.
+        district_basis=DISTRICT_BASIS,
+        n_realised_differs_from_requested=int(
+            (gate_times["realised_district"].astype(str) != gate_times["requested_district"].astype(str)).sum()),
         factor=float(gate_time_factor),
         hourly_factors=list(gate_time_hourly_factors or [1.0] * 24),
         n_driving_by_hourly_factor={f"{value:g}": int(count) for value, count in
@@ -1761,10 +1780,25 @@ def _agent_times(donors, hts_trips, person_col, dist_km, home_to_gate_km,
     return arrive_work, depart_work, depart_home, arrive_home
 
 
-def _class_agents(person_ids, dest_ars, work_location_ids, workplace_places):
+def _realised_districts(work_location_ids, zgb_work):
+    """The district (``commune_id[:5]``) of every drawn workplace in ``zgb_work``. It differs from the requested
+    destination district where the workplace draw fell back to the whole-region pool (:func:`_sample_workplaces`).
+    The workplace-based results (the shift classes, the gate time pairs) name this district; the requested one is kept
+    beside it for the OD accounting."""
+    district_of = dict(zip(zgb_work["location_id"], zgb_work["commune_id"].astype(str).str[:5]))
+    unknown = sorted({str(loc) for loc in work_location_ids if loc not in district_of})
+    if unknown:
+        raise ValueError(f"[incommuters] drawn workplace(s) {unknown[:5]} are not in zgb_work; the workplace draw "
+                         "samples from zgb_work only")
+    return np.array([district_of[loc] for loc in work_location_ids], dtype=object)
+
+
+def _class_agents(person_ids, district, work_location_ids, workplace_places):
     """The agents frame of ``incommuter_classes.allocate_incommuter_classes``: ``agent_id, district, town,
-    place_type`` (``None`` where the workplace has no place). A workplace without a row in the places stage raises
-    (the stage covers every work candidate, so a missing row is a broken join)."""
+    place_type`` (``None`` where the workplace has no place). ``district`` is the REALISED workplace district
+    (:func:`_realised_districts`), so the allocation groups the agents where their town and prior come from. A
+    workplace without a row in the places stage raises (the stage covers every work candidate, so a missing row is a
+    broken join)."""
     place = workplace_places.drop_duplicates("location_id").set_index("location_id")
     unknown = sorted(set(work_location_ids) - set(place.index), key=str)
     if unknown:
@@ -1772,7 +1806,7 @@ def _class_agents(person_ids, dest_ars, work_location_ids, workplace_places):
                          f"{WORKPLACE_PLACES_STAGE}")
     rows = place.loc[list(work_location_ids)]
     has_place = rows["has_place"].astype(bool).to_numpy()
-    return pd.DataFrame({"agent_id": np.asarray(person_ids), "district": np.asarray(dest_ars).astype(str),
+    return pd.DataFrame({"agent_id": np.asarray(person_ids), "district": np.asarray(district).astype(str),
                          "town": rows["town"].astype(str).to_numpy(),
                          "place_type": np.where(has_place, rows["place_type"].astype(str).to_numpy(), None)})
 
@@ -1850,11 +1884,19 @@ def _plan_times(donors, dist_km, home_to_gate_km, speed_kmh, detour_factor):
     return arrive_work, depart_work, depart_home, arrive_home
 
 
+#: The class :func:`_classes_of` gives a day without a finite work arrival or departure. ``classify_stay`` calls such
+#: a day ``other``; counting it so would report an observed ordinary day where the class is unknown (review of
+#: PR #720), and the pool invariant in :func:`build_incommuter_frames` would not catch it.
+UNREADABLE_CLASS = "unreadable"
+
+
 def _classes_of(arrive_s, depart_s):
-    """``classify_stay`` of every work arrival and departure (seconds after midnight)."""
+    """``classify_stay`` of every work arrival and departure (seconds after midnight); :data:`UNREADABLE_CLASS`
+    where either time is not finite."""
     from braunschweig.calibration.work_time_classes import classify_stay  # noqa: PLC0415
-    return np.array([classify_stay(a / 60.0, d / 60.0) for a, d in
-                     zip(np.asarray(arrive_s, dtype=float), np.asarray(depart_s, dtype=float))], dtype=object)
+    return np.array([classify_stay(a / 60.0, d / 60.0) if np.isfinite(a) and np.isfinite(d) else UNREADABLE_CLASS
+                     for a, d in zip(np.asarray(arrive_s, dtype=float), np.asarray(depart_s, dtype=float))],
+                    dtype=object)
 
 
 def _mean_or_none(values):
@@ -1863,17 +1905,28 @@ def _mean_or_none(values):
     return float(values.mean()) if len(values) else None
 
 
-def _shift_class_report(agent_classes, emitted_class, activities, person_ids, dest_ars, pool, sampler, kreis,
-                        commute_km, donors) -> dict:
-    """The ``shift_classes`` report (ADR-0219, decision 14): four numbers per destination district and class
-    (expected, allocated, emitted by the drawn donors, in the final plans), the transitions from the emitted to the
-    final class, the priors, the fairness per cell size, the donor pools and the draws per district and class."""
+def _requested_and_realised(requested_district, realised_district) -> list:
+    """Agents per (requested destination district, realised workplace district): the OD accounting beside the
+    workplace-based report rows."""
+    frame = pd.DataFrame({"requested_district": np.asarray(requested_district).astype(str),
+                          "realised_district": np.asarray(realised_district).astype(str)})
+    counts = frame.groupby(["requested_district", "realised_district"], sort=True).size()
+    return [{"requested_district": req, "realised_district": real, "n_agents": int(count)}
+            for (req, real), count in counts.items()]
+
+
+def _shift_class_report(agent_classes, emitted_class, activities, person_ids, realised_district, requested_district,
+                        pool, sampler, kreis, commute_km, donors) -> dict:
+    """The ``shift_classes`` report (ADR-0219, decision 14): four numbers per realised workplace district
+    (:data:`DISTRICT_BASIS`) and class (expected, allocated, emitted by the drawn donors before any imputation, in the
+    final plans), the transitions from the emitted to the final class, the priors, the fairness per cell size, the
+    donor pools, the draws per district and class, and the agents per requested and realised district."""
     classes = _incommuter_classes.INCOMMUTER_CLASSES
     work = activities[activities["purpose"] == "work"].drop_duplicates("person_id").set_index("person_id")
     work = work.loc[list(person_ids)]
     final_class = _classes_of(work["start_time"], work["end_time"])
     allocated = agent_classes.to_numpy(dtype=object)
-    district = np.asarray(dest_ars).astype(str)
+    district = np.asarray(realised_district).astype(str)
     expected = agent_classes.attrs["district_report"].set_index(["district", "class"])["expected"]
     cells = agent_classes.attrs["cells"]
     donor_km = donors["commute_distance_km"].to_numpy(dtype=float) if "commute_distance_km" in donors else None
@@ -1917,14 +1970,42 @@ def _shift_class_report(agent_classes, emitted_class, activities, person_ids, de
                   agent_classes.attrs["counts"]["n_no_prior"], agent_classes.attrs["counts"]["n_no_place"]))
     (logger.warning if n_final_changed / max(n, 1) > 0.05 else logger.info)(message)
     return {
+        "district_basis": DISTRICT_BASIS,
         "by_district_and_class": rows,
         "transitions": transitions,
         "counts": dict(agent_classes.attrs["counts"]),
         "by_district": by_district,
+        "agents_by_requested_and_realised_district": _requested_and_realised(requested_district, realised_district),
         "fairness_by_cell_size": _incommuter_classes.fairness_by_cell_size(cells),
         "donor_pools": dict(pool.attrs.get("pools", {})),
         "donors_not_representable": dict(pool.attrs.get("not_representable", {})),
         "donor_draw_by_class": by_class,
+    }
+
+
+def _empty_shift_class_report(warn_share) -> dict:
+    """The ``shift_classes`` report of a run with the classes on and no in-commuter in the sample (an empty inbound
+    selection, or positive flows rounded to zero at the sampling rate): the keys of :func:`_shift_class_report` with
+    zero counts, so an enabled empty run is told apart from a disabled one. No donor pool is built (nothing is
+    drawn), so the pools and reasons are 0."""
+    counts = {"n_agents": 0, **{f"n_{prior}": 0 for prior in (
+        _incommuter_classes.PRIOR_CELL, _incommuter_classes.PRIOR_REGION, _incommuter_classes.PRIOR_NONE,
+        _incommuter_classes.PRIOR_NO_PLACE)}}
+    not_representable = {reason: 0 for reason in _incommuter_classes.REASONS}
+    logger.info("[braunschweig.incommuters] shift classes on, but the sample holds no in-commuter: zero-count report")
+    return {
+        "district_basis": DISTRICT_BASIS,
+        "by_district_and_class": [],
+        "transitions": {},
+        "counts": counts,
+        "by_district": {},
+        "agents_by_requested_and_realised_district": [],
+        "fairness_by_cell_size": [],
+        "donor_pools": {cls: 0 for cls in _incommuter_classes.INCOMMUTER_CLASSES},
+        "donors_not_representable": not_representable,
+        "donor_draw_by_class": {},
+        "fallback_rates": _incommuter_classes.check_fallback_rates(counts, not_representable, 0,
+                                                                    warn_share=warn_share),
     }
 
 
