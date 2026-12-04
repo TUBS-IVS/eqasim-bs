@@ -1,4 +1,4 @@
-"""Pilot fit of the shift-place weights on the SrV destination shares (issue #709, shift days, task 3b).
+"""Pilot fit of the shift-place weights on the SrV destination shares (issue #709, shift days; the pilot fit of the shift place weights, the owner's gate before the workplace exchange, ADR-0219).
 
 Writes three tables into ``--out-dir``:
 

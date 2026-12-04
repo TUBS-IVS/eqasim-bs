@@ -62,8 +62,7 @@ licensing:
   notes: Like the delivered file it is not distributed in the repository; available on request from TUBS-IVS.
 limitations: |
   Modelled weights, not observed headcounts. A release rescales the work weights only; every other potential column of
-  the delivered file is unchanged. Production reads release 2025b since the pull request of part 4 of issue #709 (shift places; owner decision
-  3 December 2026;
+  the delivered file is unchanged. Production reads release 2025b since the pull request of part 4 of issue #709 (shift places; owner decision 3 December 2026;
   feature record workplace_weights_2025); switching back means setting building_potentials_path to the delivered file. The delivered zone targets are not changed, so a zone with a delivered target
   of zero stays small; HANDOVER.md lists them for the pipeline author.
 notes: |

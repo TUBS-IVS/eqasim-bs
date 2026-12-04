@@ -75,3 +75,7 @@ limitations: |
   not_identified has no weight until the owner has decided.
 notes: |
   Part of the shift-days feature (issue TUBS-IVS/eqasim-bs#709, part 1). Types: record shift_place_types.
+  On 4 December 2026 the header line naming the building-to-municipality table was re-stamped by hand from the
+  raw-byte sha256 to the CRLF-neutral text sha256 of the same file (so a release regenerated with LF line endings
+  is accepted); the weights and every other byte are unchanged; the "Built by" line still names the script version
+  that produced the weights.

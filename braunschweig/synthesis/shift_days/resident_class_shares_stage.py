@@ -9,7 +9,7 @@ and a workplace with a place. The in-commuter stage gives the commuters from out
 decision 14).
 
 Config key (declared in :func:`configure`, read with one argument in :func:`execute`):
-``braunschweig.shift_days.resident_share_prior_strength`` (``k``, default 50.0): persons of the synthetic population
+``braunschweig.shift_days.resident_share_prior_strength`` (``k``, default in ``configs/base_bs.yml``): persons of the synthetic population
 AS SAMPLED, so the design value holds at full scale; below a sampling rate of 1 the stage warns (``sampling_rate``).
 
 The report ``resident_class_shares_stage_report.json`` holds the residents per place type, the residents at work whose
