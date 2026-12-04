@@ -279,6 +279,10 @@ def _require_trip_marker(table: pd.DataFrame, column: str, *, where: str) -> pd.
         raise ValueError(
             f"{where}: {n_missing} trip(s) have a missing '{column}' value; the marker "
             "must be True or False on every trip and is never read as False (issue #709, ADR-0219)")
+    if pd.api.types.is_bool_dtype(values.dtype):
+        # Vectorised path: a numpy bool column cannot hold another value, and a nullable 'boolean' column was
+        # checked for NA above; the per-row check below is for object columns (0/1 ints, mixed values).
+        return values.astype(bool)
     bad = values[~values.map(lambda v: isinstance(v, (bool, np.bool_)) or v in (0, 1))]
     if len(bad):
         raise ValueError(

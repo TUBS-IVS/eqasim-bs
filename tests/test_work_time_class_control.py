@@ -383,6 +383,30 @@ def test_a_lost_marker_raises(damage):
         _splice(donor_trips, receiving)
 
 
+@pytest.mark.parametrize("values, dtype, expected", [
+    ([True, False], bool, [True, False]),
+    ([True, False], "boolean", [True, False]),
+    ([True, pd.NA], "boolean", "missing"),
+    ([1, 0], object, [True, False]),
+    ([True, np.nan], object, "missing"),
+    ([True, "yes"], object, "non-boolean"),
+])
+def test_the_marker_check_reads_bool_columns_vectorised_and_refuses_missing_or_other_values(
+        values, dtype, expected, monkeypatch):
+    """A bool or nullable boolean marker column takes the vectorised path (a per-row check over the millions of trip
+    rows is the defect); a missing or non-boolean value still raises on every dtype."""
+    from braunschweig.popsim import trips
+    table = pd.DataFrame({trips.OWN_WORKPLACE_COLUMN: pd.Series(values, dtype=dtype)})
+    if dtype != object:  # the vectorised path: no per-row Python call
+        monkeypatch.setattr(pd.Series, "map", lambda *args, **kwargs: pytest.fail("per-row check on a bool column"))
+    if isinstance(expected, str):
+        with pytest.raises(ValueError, match=expected):
+            trips.require_own_workplace_marker(table, where="test")
+        return
+    marker = trips.require_own_workplace_marker(table, where="test")
+    assert marker.dtype == bool and marker.tolist() == expected
+
+
 def test_the_empty_donor_frame_has_the_marker_column():
     from braunschweig.synthesis.commute_day import home_office_donors_stage, plan_replacement
     from braunschweig.synthesis.commute_day.trips_day_stage import _empty_donor_trips
