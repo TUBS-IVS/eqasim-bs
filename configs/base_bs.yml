@@ -823,6 +823,21 @@ config:
   # 0.5, a parameter set here, not a measured share: a broken join of the trip table must stop the stage, days with
   # business trips only are legitimately other.
   braunschweig.shift_days.exchange_max_unclassified_share: 0.5
+  # The night shift day (issue #709, ADR-0219 decision 13, design section 7.7; rule in
+  # braunschweig.synthesis.shift_days.night_return, applied by the reporting-day stage
+  # braunschweig.synthesis.commute_day.trips_day_stage): for a person with an evening day whose workplace has a
+  # place, the synthetic return home moves from the end of the day to the morning, so the day starts and ends at
+  # the workplace. false = the reporting-day trips unchanged (byte-identical).
+  braunschweig.shift_days.morning_return_enabled: true
+  # Seconds (>= 0) the worker stays at home at least between the arrival of the morning return and the first own
+  # departure. ASSUMPTION: 300 s, a parameter set in design section 7.7, not an observed value.
+  braunschweig.shift_days.morning_return_min_home_stay_s: 300.0
+  # Share (0..1) of the night days with a place for which no morning departure fits, above which the stage stops.
+  # ASSUMPTION: 0.10, set in design section 7.7 (no observed bound exists).
+  braunschweig.shift_days.morning_return_max_unplaced_share: 0.10
+  # The SrV distribution of the morning departures from the own workplace (relative to data_path; data record
+  # srv2023_morning_departure_from_workplace).
+  braunschweig.shift_days.morning_departure_reference_path: braunschweig/srv/srv2023_morning_departure_from_workplace.csv
 
   # --- Education gravity (real NDS schools / Kita / Hochschule) ---
   education_gravity_enabled: true

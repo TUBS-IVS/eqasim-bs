@@ -423,8 +423,12 @@ def test_configure_declares_the_documented_stages_and_defaults():
     # Ruling A-R13 (issue #123 Task 4): the departure-time model reuses the ALREADY declared
     # synthesis.population.enriched persons -- this stage must NOT gain a
     # synthesis.population.sampled dependency for it, so the stage set stays exactly this one.
+    # The morning return of the night shift day (issue #709, on by default) adds the places and the
+    # assigned workplaces; tests/test_shift_night_return.py covers the switched-off declaration.
     assert set(trips.stages) == {"synthesis.population.trips", STATE_STAGE, DONOR_STAGE,
-                                 TRIPS.ABSENCE_STAGE, "synthesis.population.enriched"}
+                                 TRIPS.ABSENCE_STAGE, "synthesis.population.enriched",
+                                 TRIPS.MORNING_RETURN_PLACES_STAGE,
+                                 TRIPS.MORNING_RETURN_WORKPLACES_STAGE}
     assert trips.config_keys[TRIPS.KEY_ENABLED] is TRIPS.DEFAULT_ENABLED
     assert trips.config_keys[TRIPS.KEY_DAY_ABSENCE_ENABLED] is TRIPS.DEFAULT_DAY_ABSENCE_ENABLED
     from braunschweig.popsim.stage.config_keys import (
@@ -973,6 +977,9 @@ def _trips_day_config(**overrides):
         KEY_DEPARTURE_TIME_MIN_REFERENCE_N: DEFAULT_DEPARTURE_TIME_MIN_REFERENCE_N,
         KEY_DEPARTURE_TIME_MIN_MODEL_N: DEFAULT_DEPARTURE_TIME_MIN_MODEL_N,
         KEY_DEPARTURE_TIME_MAX_MEDIAN_SHIFT_HOURS: DEFAULT_DEPARTURE_TIME_MAX_MEDIAN_SHIFT_HOURS,
+        # The morning return of the night shift day (issue #709) is off here: these fixtures carry no
+        # synthetic closures; tests/test_shift_night_return.py drives it.
+        "braunschweig.shift_days.morning_return_enabled": False,
     }
     config.update(overrides)
     return config

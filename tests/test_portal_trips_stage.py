@@ -270,6 +270,19 @@ def _bound_fixture():
     return fixture
 
 
+def test_build_portal_trips_counts_the_days_that_start_with_a_morning_return():
+    """Night shift days (issue #709): counted, never changed; a frame without the flag counts none."""
+    plain = stage.build_portal_trips(**_bound_fixture())
+    assert plain["report"]["n_persons_with_morning_return"] == 0
+    fixture = _bound_fixture()
+    trips = fixture["trips"]
+    trips["is_morning_return"] = (trips["person_id"] == 4) & (trips["trip_index"] == 0)
+    flagged = stage.build_portal_trips(**fixture)
+    assert flagged["report"]["n_persons_with_morning_return"] == 1
+    assert flagged["report"]["n_nonprimary_legs_without_bound_morning_return_days"] == 1   # person 4's leisure leg
+    assert flagged["trips"].drop(columns="is_morning_return").equals(plain["trips"])
+
+
 def test_build_portal_trips_reports_the_displacement_bound_and_keeps_the_primary_path(caplog):
     with caplog.at_level(logging.INFO):
         out = stage.build_portal_trips(**_bound_fixture())

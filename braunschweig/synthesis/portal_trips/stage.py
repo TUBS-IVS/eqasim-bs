@@ -278,6 +278,11 @@ def _primary_destination_xy(trips, stays, primary, outbound_positions):
     return xy, assigned
 
 
+#: The flag of a night shift day's morning return (``braunschweig.synthesis.shift_days.night_return.MORNING_RETURN_COLUMN``,
+#: written by the reporting-day stage); named here, not imported, so this stage's token does not cover that module.
+_MORNING_RETURN_COLUMN = "is_morning_return"
+
+
 def _classify(trips, home_xy, primary, threshold_m, fallback_warn_share):
     """Portal flags of all legs plus the primary-path coverage of the work/education legs."""
     frame = _classification.classification_distance_frame(trips, home_xy, primary)
@@ -311,11 +316,25 @@ def _classify(trips, home_xy, primary, threshold_m, fallback_warn_share):
                 100.0 * n_bounded / max(n_non_primary, 1), n_lost, n_unbounded, n_non_primary,
                 100.0 * n_unbounded / max(n_non_primary, 1), n_missing_own, n_non_primary,
                 100.0 * n_missing_own / max(n_non_primary, 1))
+    # Night shift days (issue #709, ADR-0219): a day that starts with a morning return ends at the workplace,
+    # so the legs of its last tour have no known way home and no bound (they keep the reported distance). No
+    # behaviour change: the persons and their legs without a bound are counted. A frame without the column
+    # (the morning return switched off) has none.
+    morning = (trips[_MORNING_RETURN_COLUMN].eq(True).to_numpy(dtype=bool) if _MORNING_RETURN_COLUMN in trips.columns
+               else np.zeros(len(trips), dtype=bool))
+    morning_persons = trips["person_id"].isin(trips.loc[morning, "person_id"]).to_numpy()
+    n_morning_persons = int(trips.loc[morning, "person_id"].nunique())
+    n_morning_unbounded = int((morning_persons & frame["bound_unknown"].to_numpy()
+                               & ~frame["reported_distance_missing"].to_numpy()).sum())
+    logger.info("%s days that start with a morning return (night shift days): %d persons, %d of their non-primary "
+                "legs without a usable bound", _LOG_TAG, n_morning_persons, n_morning_unbounded)
     counts = {"n_primary_legs": n_primary, "n_primary_legs_assigned": n_primary - n_fallback,
               "n_primary_legs_reported_distance_fallback": n_fallback,
               "n_nonprimary_legs": n_non_primary, "n_nonprimary_legs_bounded": n_bounded,
               "n_portal_legs_lost_through_bound": n_lost, "n_nonprimary_legs_without_bound": n_unbounded,
-              "n_nonprimary_legs_without_reported_distance": n_missing_own}
+              "n_nonprimary_legs_without_reported_distance": n_missing_own,
+              "n_persons_with_morning_return": n_morning_persons,
+              "n_nonprimary_legs_without_bound_morning_return_days": n_morning_unbounded}
     return is_portal, distance, counts
 
 

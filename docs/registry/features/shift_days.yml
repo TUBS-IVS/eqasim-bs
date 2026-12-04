@@ -28,6 +28,9 @@ description: >-
   workplaces of persons with an early, late or evening day and persons of class other inside origin zone,
   commute-distance band and far side, towards shift places drawn by the confirmed place weights; nobody's day
   changes (design section 7.6, rules in braunschweig.synthesis.shift_days.exchange).
+  The night shift day (switch braunschweig.shift_days.morning_return_enabled, applied in the reporting-day view
+  by braunschweig.synthesis.commute_day.trips_day_stage) moves the synthetic return home of an evening day with a
+  place to the morning (design section 7.7, ADR-0219 decision 13, rules in braunschweig.synthesis.shift_days.night_return).
 stages:
 - data.census.filtered
 - braunschweig.popsim.completed_donor
@@ -46,6 +49,7 @@ production:
   flags:
   - braunschweig.population.popsim.work_time_class_kreis_control
   - braunschweig.shift_days.exchange_enabled
+  - braunschweig.shift_days.morning_return_enabled
 introduced:
   issue: '#709'
   pr: null
@@ -62,6 +66,7 @@ code_paths:
 - braunschweig/synthesis/shift_days/workplace_places_stage.py
 - braunschweig/synthesis/shift_days/exchange.py
 - braunschweig/synthesis/shift_days/workplace_exchange_stage.py
+- braunschweig/synthesis/shift_days/night_return.py
 - braunschweig/synthesis/commute_day/donor_pool.py
 - braunschweig/synthesis/commute_day/plan_replacement.py
 - scripts/build_work_time_class_target.py
@@ -75,6 +80,7 @@ evidence:
   - tests/test_popsim_employment_level.py
   - tests/test_shift_places.py
   - tests/test_shift_workplace_exchange.py
+  - tests/test_shift_night_return.py
   off_path_byte_identical:
     claimed: 'true'
     test: tests/test_work_time_class_control.py

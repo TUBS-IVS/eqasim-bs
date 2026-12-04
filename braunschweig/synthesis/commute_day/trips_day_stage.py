@@ -35,6 +35,7 @@ way -- see :func:`execute`.
 from __future__ import annotations
 
 import logging
+import os
 
 import pandas as pd
 
@@ -43,6 +44,7 @@ from braunschweig.analysis import json_output as _json_output
 from braunschweig.calibration import reported_time_precision as _reported_time_precision
 from braunschweig.calibration import srv_departure_times as _srv_departure_times
 from braunschweig.calibration import srv_plan_structure as _srv_plan_structure
+from braunschweig.calibration import work_time_classes as _work_time_classes
 from braunschweig.popsim import departure_time_model as _departure_time_model
 from braunschweig.popsim import overnight_open_end as _overnight_open_end
 from braunschweig.popsim import plan_validation as _plan_validation
@@ -53,6 +55,7 @@ from braunschweig.popsim.trips_stage import CONTRACT
 from braunschweig.synthesis.commute_day import plan_replacement as _plan_replacement
 from braunschweig.synthesis.commute_day.plan_replacement import (DepartureTimeSettings,
                                                                  build_day_trips)
+from braunschweig.synthesis.shift_days import night_return as _night_return
 
 logger = logging.getLogger(__name__)
 
@@ -80,9 +83,12 @@ _LOG_TAG = "[commute day trips]"
 # diagnostic (#425); hashing _plan_replacement alone would not cover an edit to that rule.
 # _trips_stage is the declared stage ``braunschweig.popsim.trips_stage`` imported as a library
 # (``CONTRACT``): the DAG edge covers its output, not this code (ADR-0194).
+# _night_return owns the morning-return rule of the night shift day (issue #709, ADR-0219) and
+# _work_time_classes the class definition it selects the night days by (cross-package, so the
+# own-package sibling gate cannot catch a missing entry).
 _HELPER_MODULES = (_plan_replacement, _departure_time_model, _reported_time_precision,
                    _srv_departure_times, _srv_plan_structure, _plan_validation, _escort_duty,
-                   _trips_stage, _overnight_open_end, _mid_csv_format)
+                   _trips_stage, _overnight_open_end, _mid_csv_format, _night_return, _work_time_classes)
 
 #: Helper modules this stage reaches only through FUNCTION-LEVEL imports, hashed by dotted
 #: NAME because there is no module object at this file's top level to list above.
@@ -162,6 +168,12 @@ STATE_HOME = "home"
 #: Columns :func:`build_day_trips` needs on its ``matches`` argument.
 MATCH_COLUMNS = ("person_id", "donor_id", "coarsening_level")
 
+#: The places of the workplaces (issue #709, Task 8) and the assigned workplaces (the alias of the
+#: work assignment, the exchange of Task 9) the morning return reads while
+#: ``braunschweig.shift_days.morning_return_enabled`` is on.
+MORNING_RETURN_PLACES_STAGE = "braunschweig.synthesis.shift_days.workplace_places_stage"
+MORNING_RETURN_WORKPLACES_STAGE = "synthesis.population.spatial.primary.locations"
+
 
 def validate(context):
     """synpp validation token: structured token over the pure helper modules' sources.
@@ -188,7 +200,22 @@ def validate(context):
         stage_label=__name__ + ".validate()")
     token["files"] = _departure_time_model.reference_file_token(
         context.config("data_path"), str(context.config(KEY_DEPARTURE_TIME_MODEL)))
+    # The morning-departure table of the night shift day (issue #709), hashed by content as git
+    # stores it while the morning return is on; a missing table raises at DAG time.
+    token["morning_departure_reference"] = None
+    if bool(context.config(_night_return.KEY_ENABLED)):
+        path = _morning_reference_path(context)
+        if not os.path.isfile(path):
+            raise RuntimeError(f"{_LOG_TAG} morning-departure reference not found: {path} "
+                               f"(set {_night_return.KEY_REFERENCE_PATH})")
+        token["morning_departure_reference"] = synpp_tokens.text_file_sha256(path)
     return token
+
+
+def _morning_reference_path(context) -> str:
+    """The morning-departure table: relative to ``data_path``, an absolute path is kept."""
+    return os.path.join(str(context.config("data_path")),
+                        str(context.config(_night_return.KEY_REFERENCE_PATH)))
 
 
 def configure(context):
@@ -246,6 +273,16 @@ def configure(context):
     # Root of the committed reference data; the SrV departure-time reference the "srv_mapped"
     # model maps onto is read from <data_path>/braunschweig/srv in execute().
     context.config("data_path")
+    # The night shift day (issue #709, ADR-0219): the places of Task 8's stage and the assigned
+    # workplaces are requested whenever the morning return is on, whatever the two flags above
+    # say. Only the places are read, never the place weights, so the morning return runs on a
+    # buildings release without an approved weights table.
+    if context.config(_night_return.KEY_ENABLED, _night_return.DEFAULT_ENABLED):
+        context.stage(MORNING_RETURN_PLACES_STAGE)
+        context.stage(MORNING_RETURN_WORKPLACES_STAGE)
+    context.config(_night_return.KEY_MIN_HOME_STAY_S, _night_return.DEFAULT_MIN_HOME_STAY_S)
+    context.config(_night_return.KEY_MAX_UNPLACED_SHARE, _night_return.DEFAULT_MAX_UNPLACED_SHARE)
+    context.config(_night_return.KEY_REFERENCE_PATH, _night_return.DEFAULT_REFERENCE_PATH)
 
 
 def matches_from_states(states):
@@ -358,7 +395,7 @@ def _departure_time_settings(context, persons: pd.DataFrame, trips: pd.DataFrame
     return settings
 
 
-def _report_info(context, day_trips, commute_on, absence_on, diagnostics):
+def _report_info(context, day_trips, commute_on, absence_on, diagnostics, morning_return=None):
     """Report this run's reporting-day diagnostics under :data:`INFO_KEY` (issue #378).
 
     ``diagnostics`` is :func:`~braunschweig.synthesis.commute_day.plan_replacement.build_day_trips`'
@@ -373,6 +410,9 @@ def _report_info(context, day_trips, commute_on, absence_on, diagnostics):
     AFTER all of its work, while a ``NaN`` passes (``allow_nan`` defaults true) and writes a bare
     ``NaN`` literal that every strict JSON reader afterwards rejects. ``json_safe`` closes both,
     and is the same strict-JSON rule the analysis side-cars follow, so the two cannot drift.
+
+    ``morning_return`` is the outcome count of the night shift day (:func:`_apply_morning_return`),
+    or ``None`` when the morning return is off (for the same reason as ``diagnostics``).
     """
     context.set_info(INFO_KEY, _json_output.json_safe({
         "commute_day_state_enabled": commute_on,
@@ -380,20 +420,83 @@ def _report_info(context, day_trips, commute_on, absence_on, diagnostics):
         "n_trips_reporting_day": len(day_trips),
         "n_persons_reporting_day": int(day_trips["person_id"].nunique()),
         "diagnostics": diagnostics,
+        "morning_return": morning_return,
     }))
+
+
+def _persons_with_place(context) -> pd.Index:
+    """The persons whose assigned workplace has a place (a building inside the region, Task 8).
+
+    A workplace without a row in the places stage raises: the places stage covers every work
+    candidate, so a missing row means a broken join, never "no place".
+    """
+    work = context.stage(MORNING_RETURN_WORKPLACES_STAGE)[0]
+    places = context.stage(MORNING_RETURN_PLACES_STAGE)
+    place = places.drop_duplicates("location_id").set_index("location_id")["has_place"]
+    unknown = sorted(set(work["location_id"]) - set(place.index), key=str)
+    if unknown:
+        raise ValueError("%s workplace(s) %s have no row in %s" % (_LOG_TAG, unknown[:5],
+                                                                  MORNING_RETURN_PLACES_STAGE))
+    has_place = place.loc[work["location_id"]].astype(bool).to_numpy()
+    return pd.Index(work["person_id"].to_numpy()[has_place])
+
+
+def _apply_morning_return(context, day_trips):
+    """The night shift day (issue #709, design section 7.7, ADR-0219): the synthetic return of a
+    night worker's day moves to the morning (:mod:`braunschweig.synthesis.shift_days.night_return`).
+
+    Writes the outcome frame (one row per person of class ``evening``) to
+    :data:`~braunschweig.synthesis.shift_days.night_return.OUTCOME_FILE_NAME` in ``context.path()``,
+    logs the counts, and raises when the share of eligible persons without a fitting departure
+    exceeds ``braunschweig.shift_days.morning_return_max_unplaced_share``. Returns
+    ``(trips, counts)``.
+    """
+    reference = _night_return.load_reference(_morning_reference_path(context))
+    trips, outcomes = _night_return.place_closures_in_the_morning(
+        day_trips, _persons_with_place(context), reference,
+        min_home_stay_s=float(context.config(_night_return.KEY_MIN_HOME_STAY_S)),
+        random_seed=int(context.config("random_seed")))
+    outcomes.to_csv(os.path.join(context.path(), _night_return.OUTCOME_FILE_NAME), index=False)
+    counts = _night_return.outcome_counts(outcomes)
+    share = _night_return.unplaced_share(counts)
+    moved, eligible = counts[_night_return.MOVED], counts[_night_return.MOVED] + counts[_night_return.NO_DEPARTURE_FITS]
+    logger.info("%s night days: %d of %d start with a morning return (%s); %d without a place; %d kept "
+                "open by the overnight rule", _LOG_TAG, moved, eligible,
+                "%.1f %%" % (100.0 * moved / eligible) if eligible else "no eligible person",
+                counts[_night_return.WITHOUT_PLACE], counts[_night_return.OPEN_BY_OVERNIGHT_RULE])
+    limit = float(context.config(_night_return.KEY_MAX_UNPLACED_SHARE))
+    if share is not None and share > limit:
+        raise ValueError(
+            "%s %d of %d night days (%.1f %%) have no fitting departure for a morning return, above "
+            "%s=%.2f: the first own trips of these days leave too early for the morning-departure "
+            "table, or the table does not fit the day" % (
+                _LOG_TAG, counts[_night_return.NO_DEPARTURE_FITS], eligible, 100.0 * share,
+                _night_return.KEY_MAX_UNPLACED_SHARE, limit))
+    return trips, counts
 
 
 def execute(context):
     trips = context.stage("synthesis.population.trips")
     commute_on = bool(context.config(KEY_ENABLED))
     absence_on = bool(context.config(KEY_DAY_ABSENCE_ENABLED))
+    morning_on = bool(context.config(_night_return.KEY_ENABLED))
 
     if not commute_on and not absence_on:
+        if not morning_on:
+            logger.info("%s %s and %s are both false -- the reporting-day trips are the "
+                        "pre-assignment trips (%d rows, unchanged).", _LOG_TAG, KEY_ENABLED,
+                        KEY_DAY_ABSENCE_ENABLED, len(trips))
+            _report_info(context, trips, commute_on, absence_on, None)
+            return trips
+        # Only the morning return is on: it is applied to a COPY of the pre-assignment frame
+        # (the frame of the upstream stage is never modified); no chain repair runs, because
+        # the rule keeps the chain of every moved day itself (night_return module docstring).
         logger.info("%s %s and %s are both false -- the reporting-day trips are the "
-                    "pre-assignment trips (%d rows, unchanged).", _LOG_TAG, KEY_ENABLED,
-                    KEY_DAY_ABSENCE_ENABLED, len(trips))
-        _report_info(context, trips, commute_on, absence_on, None)
-        return trips
+                    "pre-assignment trips (%d rows) with the morning return of the night days.",
+                    _LOG_TAG, KEY_ENABLED, KEY_DAY_ABSENCE_ENABLED, len(trips))
+        day_trips, morning_return = _apply_morning_return(context, trips.copy())
+        _report_info(context, day_trips, commute_on, absence_on, None, morning_return)
+        return day_trips
 
     # issue #370: the general day-absence frame is independent of the commute-day model, so it is
     # read regardless of commute_on, whenever the absence model itself is on.
@@ -440,9 +543,16 @@ def execute(context):
     # path (absent days removed, donor days spliced in), so the purpose chain is enforced and
     # asserted here once more, as eqasim's hts.check does after its last cleaning step.
     day_trips = _plan_validation.enforce_purpose_chain_consistency(day_trips, log_tag=_LOG_TAG)
+    # The night shift day (issue #709, ADR-0219) runs AFTER the chain repair: replaced and removed
+    # days are settled, and the repair cannot silently rewrite a moved day -- the rule keeps the
+    # chain of every moved day itself (work -> home first, then the day that starts at home) and
+    # raises for a day that does not start at home.
+    morning_return = None
+    if morning_on:
+        day_trips, morning_return = _apply_morning_return(context, day_trips)
     logger.info("%s reporting-day trips: %d rows for %d persons (from %d rows for %d persons); "
                 "%s=%s, %s=%s; diagnostics: %s", _LOG_TAG, len(day_trips),
                 day_trips["person_id"].nunique(), len(trips), trips["person_id"].nunique(),
                 KEY_ENABLED, commute_on, KEY_DAY_ABSENCE_ENABLED, absence_on, diagnostics)
-    _report_info(context, day_trips, commute_on, absence_on, diagnostics)
+    _report_info(context, day_trips, commute_on, absence_on, diagnostics, morning_return)
     return day_trips
