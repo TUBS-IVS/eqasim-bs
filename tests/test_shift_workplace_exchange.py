@@ -237,7 +237,7 @@ def _weights_text(release_id, changes_sha, rows=None):
     header = ("# Pilot fit of the weight of shift places per work-time class; owner's gate: part 4 starts only after "
               "the owner has confirmed the weights\n"
               "# Inputs: destination table d.csv (text sha256 %s); buildings release %s, building file "
-              "workplace_potentials.gpkg (sha256 %s); building-to-municipality table building_changes.csv (sha256 %s); "
+              "workplace_potentials.gpkg (sha256 %s); building-to-municipality table building_changes.csv (text sha256 %s); "
               "place types shift_place_types.csv (text sha256 %s)\n" % ("0" * 64, release_id, "1" * 64, changes_sha,
                                                                         "2" * 64))
     return header + "shift_class,n_units,status,weight,source\n" + "\n".join(rows) + "\n"
@@ -250,7 +250,7 @@ def _release(tmp_path, release_id="2025b", changes=b"building_id,ags\r\n1,031010
     (release_dir / "building_changes.csv").write_bytes(changes)
     if with_release_json:
         (release_dir / "release.json").write_text(json.dumps({"release_id": release_id}))
-    sha = hashlib.sha256(changes).hexdigest()
+    sha = hashlib.sha256(changes.replace(b"\r\n", b"\n")).hexdigest()  # the text digest of the header
     weights = tmp_path / "weights.csv"
     weights.write_text(_weights_text(header_release or release_id, header_sha or sha, rows))
     return "rel/workplace_potentials.gpkg", weights
@@ -274,6 +274,38 @@ def test_weights_fitted_on_another_building_file_are_refused(tmp_path):
     _, header = X.read_place_weights(str(weights))
     with pytest.raises(ValueError, match="2025a"):
         X.check_weights_belong_to_building_file(header, str(tmp_path / building))
+
+
+def test_the_release_check_accepts_the_same_content_with_lf_and_with_crlf(tmp_path):
+    # The release script writes building_changes.csv with the platform's line ending: a release regenerated on Linux
+    # (LF) must belong to weights fitted on a Windows release (CRLF) with the same content, and the other way round.
+    lf = b"building_id,ags\n1,03101000\n"
+    for written in (lf.replace(b"\n", b"\r\n"), lf):
+        building, weights = _release(tmp_path, header_sha=hashlib.sha256(lf).hexdigest())
+        (tmp_path / "rel" / "building_changes.csv").write_bytes(written)
+        _, header = X.read_place_weights(str(weights))
+        provenance = X.check_weights_belong_to_building_file(header, str(tmp_path / building))
+        assert provenance["building_changes_sha256"] == header["building_changes_sha256"]
+    (tmp_path / "rel" / "building_changes.csv").write_bytes(b"building_id,ags\n1,03103000\n")  # other content
+    with pytest.raises(ValueError, match="text sha256"):
+        X.check_weights_belong_to_building_file(header, str(tmp_path / building))
+
+
+def test_validate_refuses_weights_of_another_release_at_dag_time(tmp_path):
+    building, weights = _release(tmp_path, header_sha="f" * 64)
+    values = {X.KEY_ENABLED: True, "data_path": str(tmp_path), X.KEY_WEIGHTS_PATH: str(weights),
+              "building_potentials_path": building}
+    context = SimpleNamespace(config=lambda key: values[key])
+    with pytest.raises(ValueError, match="building_changes.csv"):
+        X.validate(context)
+    building, weights = _release(tmp_path)  # the matching release passes and enters the token as its text digest
+    values[X.KEY_WEIGHTS_PATH] = str(weights)
+    token = X.validate(context)
+    _, header = X.read_place_weights(str(weights))
+    assert token["files"]["building_changes"] == header["building_changes_sha256"]
+    (tmp_path / "rel" / "release.json").unlink()  # without the release files validate leaves the refusal to execute
+    (tmp_path / "rel" / "building_changes.csv").write_bytes(b"other")
+    assert X.validate(context)["files"]["building_changes"] is not None
 
 
 def test_a_building_file_without_a_release_refuses_the_weights(tmp_path):

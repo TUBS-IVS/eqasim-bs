@@ -377,3 +377,13 @@ def test_validate_hashes_the_reference_table_by_content(tmp_path):
     table.unlink()
     with pytest.raises(RuntimeError, match="morning"):
         TRIPS.validate(_Validate(True))
+
+
+def test_the_consumers_name_the_morning_return_column_of_the_rule():
+    # The portal-trips and outside-tour-modes stages name the column instead of importing this module, so that
+    # their cache tokens do not cover it; a renamed column would leave their morning-return counts silently at 0.
+    from braunschweig.synthesis.outside_tour_modes import stage as outside_tour_modes_stage
+    from braunschweig.synthesis.portal_trips import stage as portal_trips_stage
+
+    assert portal_trips_stage._MORNING_RETURN_COLUMN == N.MORNING_RETURN_COLUMN
+    assert outside_tour_modes_stage._MORNING_RETURN_COLUMN == N.MORNING_RETURN_COLUMN

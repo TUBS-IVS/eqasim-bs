@@ -14,10 +14,13 @@ the far side exactly as ``synthesis.population.spatial.primary.locations.define_
 is ``other``, the rule of section 7.4, counted and bounded by ``exchange_max_unclassified_share``), the places of task 8 (:data:`PLACES_STAGE`), the desired commute distances
 (for the deviation report only) and the committed place-weights table of task 3b.
 
-The weights table belongs to one building release. Its header names the release id and the sha256 of the raw bytes
-of the release's ``building_changes.csv``, the way ``scripts/estimate_shift_place_weight.py`` hashed it. The stage
+The weights table belongs to one building release. Its header names the release id and the text sha256 (CRLF read
+as LF, ``synpp_tokens.text_file_sha256``) of the release's ``building_changes.csv``, the way
+``scripts/estimate_shift_place_weight.py`` hashes it: the release script writes that file with the platform's line
+ending, so a raw-byte digest would refuse a release regenerated on another platform with identical content. The stage
 reads ``release.json`` and ``building_changes.csv`` beside the configured building file and refuses the weights when
-either differs or is missing (the delivered building file has no release). The GeoPackage digest is not compared:
+either differs or is missing (the delivered building file has no release); ``validate`` runs the same check when the
+release files exist, so a mismatch stops the DAG build, and ``execute`` runs it again. The GeoPackage digest is not compared:
 the file embeds its write time, so a release regenerated in place has another digest with identical columns.
 
 Config keys (declared in :func:`configure`, read with one argument everywhere else):
@@ -103,7 +106,7 @@ SENSITIVITY_NAME = "exchange_sensitivity.csv"
 RELEASE_CHANGES_NAME = "building_changes.csv"
 RELEASE_MANIFEST_NAME = "release.json"
 _RELEASE_PATTERN = re.compile(r"buildings release ([^\s,;()]+)")
-_CHANGES_PATTERN = re.compile(r"building_changes\.csv \(sha256 ([0-9a-f]{64})\)")
+_CHANGES_PATTERN = re.compile(r"building_changes\.csv \(text sha256 ([0-9a-f]{64})\)")
 _OWNERS_GATE = ("the owner's gate of the pilot fit of the place weights (task 3b of issue #709: the owner confirms "
                 "the three weights or writes others into the table) has not been passed for it")
 
@@ -153,14 +156,15 @@ def read_place_weights(path: str):
         raise ValueError("%s the place-weights table %s lacks the column(s) %s" % (_LOG_TAG, path, sorted(missing)))
     release, changes = _RELEASE_PATTERN.search(header), _CHANGES_PATTERN.search(header)
     if release is None or changes is None:
-        raise ValueError("%s the header of %s names no building release or no sha256 of building_changes.csv: the "
+        raise ValueError("%s the header of %s names no building release or no text sha256 of building_changes.csv: the "
                          "weights cannot be tied to the building file they were fitted on" % (_LOG_TAG, path))
     return table, {"release_id": release.group(1), "building_changes_sha256": changes.group(1)}
 
 
 def check_weights_belong_to_building_file(header: dict, building_file: str) -> dict:
     """The release of ``building_file`` (``release.json`` and ``building_changes.csv`` beside it) must be the one
-    the weights were fitted on. Returns ``{release_id, building_changes_sha256}`` of the run.
+    the weights were fitted on. Returns ``{release_id, building_changes_sha256}`` of the run. The digest is the text
+    sha256 (line endings read as LF), so the same content written with LF or CRLF belongs to the same weights.
 
     Raises
     ------
@@ -182,9 +186,9 @@ def check_weights_belong_to_building_file(header: dict, building_file: str) -> d
         raise ValueError("%s the building file belongs to release %s, the place weights were fitted on release %s: "
                          "weights fitted on one building file do not belong to another"
                          % (_LOG_TAG, release_id, header["release_id"]))
-    digest = synpp_tokens.file_sha256(changes)
+    digest = synpp_tokens.text_file_sha256(changes)
     if digest != header["building_changes_sha256"]:
-        raise ValueError("%s %s of the building file has sha256 %s, the place weights were fitted on %s: weights "
+        raise ValueError("%s %s of the building file has text sha256 %s, the place weights were fitted on %s: weights "
                          "fitted on one building file do not belong to another"
                          % (_LOG_TAG, RELEASE_CHANGES_NAME, digest, header["building_changes_sha256"]))
     return {"release_id": str(release_id), "building_changes_sha256": digest}
@@ -260,9 +264,13 @@ def configure(context):
 
 
 def validate(context):
-    """Token: semantic digests of the helper modules; while ON also the text digest of the weights table and the
-    byte digest of the release's ``building_changes.csv`` (``None`` when it is missing: ``execute`` then refuses the
-    weights with the reason, a DAG built without the data tree stays possible)."""
+    """Token: semantic digests of the helper modules; while ON also the text digests of the weights table and of the
+    release's ``building_changes.csv`` (``None`` when it is missing: ``execute`` then refuses the weights with the
+    reason, a DAG built without the data tree stays possible).
+
+    While ON and both release files (``building_changes.csv``, ``release.json``) lie beside the building file, the
+    weights are checked against the release here (:func:`check_weights_belong_to_building_file`), so weights fitted on
+    another building file stop the DAG build instead of failing after PopulationSim and the assignment."""
     token = synpp_tokens.source_token(_HELPER_MODULES, _DEFERRED_HELPER_MODULE_NAMES,
                                       stage_label=__name__ + ".validate()")
     if not bool(context.config(KEY_ENABLED)):
@@ -272,8 +280,12 @@ def validate(context):
     if not os.path.isfile(paths["place_weights_table"]):
         raise RuntimeError("place-weights table not found: %s" % paths["place_weights_table"])
     changes = os.path.join(os.path.dirname(paths["building_file"]), RELEASE_CHANGES_NAME)
+    manifest = os.path.join(os.path.dirname(paths["building_file"]), RELEASE_MANIFEST_NAME)
+    if os.path.isfile(changes) and os.path.isfile(manifest):
+        _, header = read_place_weights(paths["place_weights_table"])
+        check_weights_belong_to_building_file(header, paths["building_file"])
     token["files"] = {"place_weights_table": synpp_tokens.text_file_sha256(paths["place_weights_table"]),
-                      "building_changes": synpp_tokens.file_sha256(changes) if os.path.isfile(changes) else None}
+                      "building_changes": synpp_tokens.text_file_sha256(changes) if os.path.isfile(changes) else None}
     return token
 
 

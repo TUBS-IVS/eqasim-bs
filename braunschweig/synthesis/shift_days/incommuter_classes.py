@@ -68,10 +68,11 @@ REASON_CONTRACTED = "contracted_stays"
 REASON_NOT_HOME_TO_HOME = "shift_stay_not_from_home_to_home"
 REASON_NO_STAY = "no_own_workplace_stay"
 REASON_UNCLOSED = "unclosed_stay"
+REASON_UNTIMED_LEG = "untimed_leg_after_arrival"
 REASON_UNORDERED = "unordered_commute_times"
 REASON_ORDER_DISAGREES = "trip_order_disagrees"
-REASONS = (REASON_CONTRACTED, REASON_NOT_HOME_TO_HOME, REASON_NO_STAY, REASON_UNCLOSED, REASON_UNORDERED,
-           REASON_ORDER_DISAGREES)
+REASONS = (REASON_CONTRACTED, REASON_NOT_HOME_TO_HOME, REASON_NO_STAY, REASON_UNCLOSED, REASON_UNTIMED_LEG,
+           REASON_UNORDERED, REASON_ORDER_DISAGREES)
 
 #: Share (0..1) above which a fallback of the classes is logged as a warning: agents on a region row, agents without a
 #: prior, agents without a place (each over the agents), donors not representable (over the donors). ASSUMPTION: 0.25,
@@ -359,7 +360,9 @@ def donor_work_stays(hts_trips: pd.DataFrame, person_col: str) -> pd.DataFrame:
     column) closes nothing, so that stay has no departure.
 
     Returns ``person, arrival_s, departure_s, trip_in_departure_s, trip_out_arrival_s, entered_from_home,
-    left_for_home`` (seconds after midnight; NaN where a stay is not closed).
+    left_for_home, left_by_untimed_leg`` (seconds after midnight; NaN where a stay is not closed or is left by a leg
+    without departure time; ``left_by_untimed_leg`` marks the second case, e.g. the MiD summary leg of regular
+    business trips that follows the arrival at work).
     """
     _require(hts_trips, (person_col, "preceding_purpose", "following_purpose", "departure_time", "arrival_time"),
              "donor_work_stays")
@@ -376,14 +379,16 @@ def donor_work_stays(hts_trips: pd.DataFrame, person_col: str) -> pd.DataFrame:
     own = t[t["_own"]]
     closes = (own["_has_next"] & ~own["_next__closure"].fillna(False).astype(bool)
               & (own["_next_preceding_purpose"] == "work"))
+    next_departure = pd.to_numeric(own["_next_departure_time"], errors="coerce")
     return pd.DataFrame({
         "person": own[person_col].to_numpy(),
         "arrival_s": pd.to_numeric(own["arrival_time"], errors="coerce").to_numpy(dtype=float),
-        "departure_s": np.where(closes, pd.to_numeric(own["_next_departure_time"], errors="coerce"), np.nan),
+        "departure_s": np.where(closes, next_departure, np.nan),
         "trip_in_departure_s": pd.to_numeric(own["departure_time"], errors="coerce").to_numpy(dtype=float),
         "trip_out_arrival_s": np.where(closes, pd.to_numeric(own["_next_arrival_time"], errors="coerce"), np.nan),
         "entered_from_home": (own["preceding_purpose"] == "home").to_numpy(dtype=bool),
         "left_for_home": (closes & (own["_next_following_purpose"] == "home")).to_numpy(dtype=bool),
+        "left_by_untimed_leg": (closes & next_departure.isna()).to_numpy(dtype=bool),
     })
 
 
@@ -458,6 +463,8 @@ def donor_pools(donors: pd.DataFrame, hts_trips: pd.DataFrame, person_col: str) 
       short stays), ``shift_stay_not_from_home_to_home``, ``no_own_workplace_stay`` (e.g. a business-only day),
       ``unclosed_stay`` (no shift stay from home to home and a stay at the own workplace that is never closed:
       typically a night duty that ends the diary, or a stay closed only by a synthetic return),
+      ``untimed_leg_after_arrival`` (no shift stay from home to home and a stay at the own workplace left by a leg
+      without departure time, e.g. the MiD summary leg of regular business trips: the stay has no end to classify),
       ``trip_order_disagrees`` (for the ordinary branch: the diary order and the departure order pick different
       commute trips, or a picked trip's departure is missing or tied, so the stays and the commute times would come
       from different trips; a disorder on any other trip does not count) and ``unordered_commute_times`` (the
@@ -497,11 +504,15 @@ def donor_pools(donors: pd.DataFrame, hts_trips: pd.DataFrame, person_col: str) 
             result[pid] = (cls, "", tuple(float(v) for v in times))
         elif len(shift):
             result[pid] = (NOT_REPRESENTABLE, REASON_NOT_HOME_TO_HOME, nan4)
-        elif own["departure_s"].isna().any():
+        elif (own["departure_s"].isna() & ~own["left_by_untimed_leg"]).any():
             # A stay that is never closed (typically a night duty: an evening arrival that ends the diary, or a stay
             # closed only by a synthetic return): the commute times would return the outbound trip twice or a
-            # departure nobody reported, and commuters from outside get no night shift (design section 7.9).
+            # departure nobody reported, and commuters from outside get no night shift (ADR-0219, decision 14).
             result[pid] = (NOT_REPRESENTABLE, REASON_UNCLOSED, nan4)
+        elif own["departure_s"].isna().any():
+            # A stay left by a leg without departure time (the MiD summary leg of regular business trips): the stay
+            # has no end, so its class is unknown. Not a night duty; counted apart so the two causes stay readable.
+            result[pid] = (NOT_REPRESENTABLE, REASON_UNTIMED_LEG, nan4)
         elif not _orders_agree(trips_by[pid]):
             # The stays (diary order) and the commute times (departure order) would come from different trips.
             result[pid] = (NOT_REPRESENTABLE, REASON_ORDER_DISAGREES, nan4)
@@ -534,6 +545,15 @@ def donor_pools(donors: pd.DataFrame, hts_trips: pd.DataFrame, person_col: str) 
     return out
 
 
+def validate_fallback_warn_share(warn_share) -> float:
+    """The value of :data:`KEY_FALLBACK_WARN_SHARE` as a float; raises ``ValueError`` outside [0, 1] or non-finite.
+    Logs nothing, so ``configure`` can call it at every DAG build."""
+    share = float(warn_share)
+    if not np.isfinite(share) or not 0.0 <= share <= 1.0:
+        raise ValueError(f"{KEY_FALLBACK_WARN_SHARE} must be in [0, 1], got {warn_share!r}")
+    return share
+
+
 def check_fallback_rates(counts: dict, not_representable: dict, n_donors: int, *, warn_share: float) -> dict:
     """The fallback rates of the classes as shares, logged; a warning above ``warn_share``.
 
@@ -542,9 +562,7 @@ def check_fallback_rates(counts: dict, not_representable: dict, n_donors: int, *
     prior or no place: then no agent can get a shift day, which means a broken join of the places or the shares
     rather than a region without shift places.
     """
-    share = float(warn_share)
-    if not np.isfinite(share) or not 0.0 <= share <= 1.0:
-        raise ValueError(f"{KEY_FALLBACK_WARN_SHARE} must be in [0, 1], got {warn_share!r}")
+    share = validate_fallback_warn_share(warn_share)
     n_agents = int(counts.get("n_agents", 0))
     n_out = int(sum(not_representable.values()))
     rates = {name: (int(counts.get(name, 0)) / n_agents if n_agents else 0.0)

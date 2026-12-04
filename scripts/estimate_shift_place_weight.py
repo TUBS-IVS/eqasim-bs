@@ -26,8 +26,9 @@ Usage (eqasim env):
         --building-release-label "buildings release 2025b" --out-dir <dir>
 
 Provenance: each header names the sha256 of the destination table, the building file, the
-building-to-municipality table, this script and the module (raw bytes for the building files, text
-digest with LF line endings for committed text), not a commit.
+building-to-municipality table, this script and the module (raw bytes for the GeoPackage, text digest
+with LF line endings for the building-to-municipality table, which the release script writes with the
+platform's line ending and the exchange stage compares, and for committed text), not a commit.
 """
 from __future__ import annotations
 
@@ -171,10 +172,11 @@ def main(argv=None) -> int:
                                         max_weight=args.max_weight)
 
     digests = ("destination table %s (text sha256 %s); %s, building file %s (sha256 %s); building-to-municipality "
-               "table %s (sha256 %s); place types %s (text sha256 %s)"
+               "table %s (text sha256 %s); place types %s (text sha256 %s)"
                % (args.destination_table.name, text_file_sha256(args.destination_table), args.building_release_label,
                   args.buildings.name, file_sha256(args.buildings), args.building_municipalities.name,
-                  file_sha256(args.building_municipalities), args.place_types.name, text_file_sha256(args.place_types)))
+                  text_file_sha256(args.building_municipalities), args.place_types.name,
+                  text_file_sha256(args.place_types)))
     built = ("Built %s by scripts/estimate_shift_place_weight.py (text sha256 %s) with "
              "braunschweig/synthesis/shift_days/place_fit.py (text sha256 %s)"
              % (dt.date.today().isoformat(), text_file_sha256(SCRIPT_PATH), text_file_sha256(MODULE_PATH)))

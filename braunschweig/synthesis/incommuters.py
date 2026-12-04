@@ -2363,7 +2363,7 @@ def configure(context):
             _incommuter_classes.KEY_SHIFT_DONOR_MIN_EFFECTIVE_POOL,
             _incommuter_classes.DEFAULT_SHIFT_DONOR_MIN_EFFECTIVE_POOL),
             key=_incommuter_classes.KEY_SHIFT_DONOR_MIN_EFFECTIVE_POOL)
-        _incommuter_classes.check_fallback_rates({}, {}, 0, warn_share=context.config(
+        _incommuter_classes.validate_fallback_warn_share(context.config(
             _incommuter_classes.KEY_FALLBACK_WARN_SHARE, _incommuter_classes.DEFAULT_FALLBACK_WARN_SHARE))
         context.stage(RESIDENT_SHARES_STAGE)
         context.stage(WORKPLACE_PLACES_STAGE)

@@ -303,7 +303,7 @@ def test_every_admitted_donor_emits_times_of_its_own_pool():
     assert reasons.loc[7] == reasons.loc[11] == "shift_stay_not_from_home_to_home"
     assert reasons.loc[12] == reasons.loc[13] == "unclosed_stay"
     assert pools.attrs["not_representable"] == {"contracted_stays": 1, "shift_stay_not_from_home_to_home": 2,
-                                                 "no_own_workplace_stay": 1, "unclosed_stay": 2,
+                                                 "no_own_workplace_stay": 1, "unclosed_stay": 2, "untimed_leg_after_arrival": 0,
                                                  "unordered_commute_times": 0, "trip_order_disagrees": 0}
 
 
@@ -362,6 +362,10 @@ def test_a_night_duty_that_ends_the_diary_is_in_no_pool():
     # the last one by departure at 17:00, so the stays and the commute times would come from different trips.
     ([("home", "work", 7, 8, True), ("work", "home", 17, 17.5, False), ("home", "work", 12, 12.5, False),
       ("work", "home", 14, 14.5, False)], "trip_order_disagrees"),
+    # The arrival at work is followed directly by a summary leg of regular business trips (MiD code 701: no
+    # departure time): the stay has no end to classify. Not a night duty, so not counted as an unclosed stay.
+    ([("home", "work", 7, 8, True), ("work", "work", np.nan, np.nan, False), ("work", "home", 16, 16.5, False)],
+     "untimed_leg_after_arrival"),
 ])
 def test_a_donor_whose_commute_times_are_no_day_is_in_no_pool(legs, reason):
     trips = pd.DataFrame([_trip(21, i, before, after, dep, arr, own=own)
@@ -662,7 +666,7 @@ def test_the_incommuter_stage_runs_with_the_switch_on_and_off(monkeypatch, tmp_p
         assert rows["early"]["expected"] == pytest.approx(3.0) and rows["early"]["allocated"] == 3
         assert all(r["allocated"] == r["emitted"] for r in rows.values())
         assert shift["donors_not_representable"] == {"contracted_stays": 1, "shift_stay_not_from_home_to_home": 2,
-                                                     "no_own_workplace_stay": 1, "unclosed_stay": 1,
+                                                     "no_own_workplace_stay": 1, "unclosed_stay": 1, "untimed_leg_after_arrival": 0,
                                                      "unordered_commute_times": 0, "trip_order_disagrees": 0}
         assert shift["fallback_rates"]["donors_not_representable"] == pytest.approx(5 / 12)
         assert shift["fallback_rates"]["n_region_fallback"] == 0.0
