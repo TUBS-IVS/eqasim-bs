@@ -67,9 +67,12 @@ config:
   # Building-level activity potentials (OSM/ALKIS redistribution, TUBS-IVS
   # Activities-and-Potentials-Calculation-Pipeline). Aggregate references
   # (Census SvB, NDS) stay authoritative; the gpkg supplies the within-zone
-  # building weight. Requires the local-only redistribution
-  # GeoPackage (layer `buildings`, read directly by the building_potentials stage).
-  building_potentials_path: braunschweig/buildings/08_redistribution.gpkg
+  # building weight. Production reads release 2025b: the work weights of the 2025
+  # release (ADR-0216, data record building_potentials_workplaces_2025); every other
+  # potential is identical with the delivered file (braunschweig/buildings/08_redistribution.gpkg,
+  # set it here to switch back). Local-only GeoPackage (layer `buildings`, read directly
+  # by the building_potentials stage).
+  building_potentials_path: braunschweig/buildings/releases/2025b/workplace_potentials.gpkg
   work_building_potentials: true
   secondary_building_potentials: true
   # Part B scorer scale-alignment -- byte-identical defaults until calibrated:

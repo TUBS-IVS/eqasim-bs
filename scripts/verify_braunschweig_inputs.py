@@ -265,7 +265,16 @@ INPUTS: List[Input] = [
         source="Delivered by the TUBS-IVS Activities-and-Potentials-Calculation-Pipeline; not distributed in the "
                "repository, available on request (open an issue in TUBS-IVS/eqasim-bs). Copy the file unchanged to "
                "this path and verify it against the SHA-256 in data record building_potentials_redistribution.",
-        notes="Read directly (layer buildings) by braunschweig.data.building_potentials (ADR-0190).",
+        notes="Input of the release script scripts/prepare_workplace_potentials.py (ADR-0216); layer buildings (ADR-0190).",
+    ),
+    Input(
+        name="F5  Building work potentials, release 2025b",
+        restricted=True,
+        generated=True,
+        rel_path="braunschweig/buildings/releases/2025b/workplace_potentials.gpkg",
+        source="Run python scripts/prepare_workplace_potentials.py --release-id 2025b ... (ADR-0216); hashes in the "
+               "release's release.json.",
+        notes="Read by braunschweig.data.building_potentials (config building_potentials_path).",
     ),
 
     # --- D: MATSim-only inputs --------------------------------------------
