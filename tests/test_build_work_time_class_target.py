@@ -64,6 +64,21 @@ def test_wolfsburg_chains_school_mix_work_rate_and_class_share():
     assert out["early"] == pytest.approx((5 * 0.02 + 6 * 0.18) / 11)
 
 
+@pytest.mark.parametrize("damage, message", [
+    # A school stratum with positive weight lost its class shares: pandas' sum() would skip it
+    # and shrink the Wolfsburg target to the other stratum's small contribution.
+    (lambda inputs: inputs.assign(share_late=[0.02, np.nan]), "share_late"),
+    # No working resident in either stratum: the mixture has no weight to normalise by.
+    (lambda inputs: inputs.assign(work_trip_rate_20_69=[0.0, 0.0]), "total"),
+    (lambda inputs: inputs.assign(work_trip_rate_20_69=[0.5, np.nan]), "total"),
+])
+def test_an_undefined_wolfsburg_mixture_raises(damage, message):
+    inputs = pd.DataFrame({"school_class": ["with", "without"], "work_trip_rate_20_69": [0.50, 0.40],
+                           "share_late": [0.02, 0.14], "share_early": [0.02, 0.18]})
+    with pytest.raises(ValueError, match=message):
+        B.wolfsburg_conditional_shares(damage(inputs), census_share_with=0.40)
+
+
 # --------------------------------------------------------------------------- build_target
 
 def _work_target(region_label="Gesamt"):

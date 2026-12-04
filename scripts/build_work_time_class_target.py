@@ -111,9 +111,28 @@ def wolfsburg_conditional_shares(inputs: pd.DataFrame, census_share_with: float,
     if missing:
         raise ValueError(f"wolfsburg_conditional_shares: school class row(s) {missing} missing")
     weight = pd.Series({"with": census_share_with * rows.loc["with", rate_column],
-                        "without": (1.0 - census_share_with) * rows.loc["without", rate_column]})
-    p_school = weight / weight.sum()
-    return pd.Series({c: float((p_school * rows.loc[["with", "without"], f"share_{c}"]).sum())
+                        "without": (1.0 - census_share_with) * rows.loc["without", rate_column]},
+                       dtype=float)
+    # pandas' sum() skips NaN, so an undefined weight or class share would silently drop a school
+    # stratum from the mixture and shrink the target; no fallback, the inputs must be complete.
+    total = float(weight.sum(skipna=False))
+    if not (np.isfinite(weight).all() and (weight >= 0).all() and np.isfinite(total) and total > 0):
+        raise ValueError(
+            f"wolfsburg_conditional_shares: the mixture weights {weight.to_dict()} (census share "
+            f"with = {census_share_with}, '{rate_column}') must be finite and non-negative with a "
+            "positive total; check the Wolfsburg inputs table and the census school mix.")
+    positive = weight.index[weight > 0]
+    for c in SHRUNK_CLASSES:
+        shares = pd.to_numeric(rows.loc[positive, f"share_{c}"], errors="coerce")
+        undefined = sorted(shares.index[shares.isna()])
+        if undefined:
+            raise ValueError(
+                f"wolfsburg_conditional_shares: 'share_{c}' is missing for the school class(es) "
+                f"{undefined}, which carry {float(weight[undefined].sum() / total):.1%} of the "
+                "mixture weight; a stratum without an observed share cannot enter the Wolfsburg "
+                "target.")
+    p_school = weight / total
+    return pd.Series({c: float((p_school[positive] * rows.loc[positive, f"share_{c}"].astype(float)).sum())
                       for c in SHRUNK_CLASSES})
 
 

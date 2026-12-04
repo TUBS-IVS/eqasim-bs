@@ -342,10 +342,14 @@ def mark_dropped_followers(raw_legs: pd.DataFrame, kept_legs: pd.DataFrame, *,
                            trip_col: str = "W_ID") -> pd.DataFrame:
     """``kept_legs`` plus the bool column ``followed_by_dropped_leg``.
 
-    True when the raw diary of the same person has a later leg (greater ``trip_col``) that is not
-    in ``kept_legs``: the trip build dropped it (rbW summary leg, leading arrive-home leg, ...).
-    Must be computed on the RAW legs before the filter result is used, because the filtered frame
-    alone no longer shows what was dropped.
+    True when the IMMEDIATE successor of the leg in the person's raw diary (the raw leg with the
+    next greater ``trip_col``) is not in ``kept_legs``: the trip build dropped it (rbW summary
+    leg, leading arrive-home leg, ...). A stay opened by such a leg has lost its closing leg, so
+    the next KEPT leg (possibly hours later) must not close it (ADR-0219 decision 2). A dropped
+    leg further down the diary does not mark the leg: its immediate successor still closes the
+    stay. A kept leg without any kept successor but with a later dropped leg is always marked,
+    because its immediate successor is then dropped. Must be computed on the RAW legs before the
+    filter result is used, because the filtered frame alone no longer shows what was dropped.
 
     Parameters
     ----------
@@ -359,16 +363,15 @@ def mark_dropped_followers(raw_legs: pd.DataFrame, kept_legs: pd.DataFrame, *,
     kept_keys = kept_legs[keys].drop_duplicates()
     raw_keys = raw_legs[keys].drop_duplicates()
     marked = raw_keys.merge(kept_keys, on=keys, how="left", indicator=True)
-    dropped = marked[marked["_merge"] == "left_only"]
+    marked["_kept"] = marked["_merge"] == "both"
+    dropped = marked[~marked["_kept"]]
+    marked = marked.sort_values(keys, kind="stable").reset_index(drop=True)
+    # The raw successor's kept state; the person's last raw leg has no successor (NaN -> False).
+    next_kept = marked.groupby(person, dropna=False)["_kept"].shift(-1)
+    marked["followed_by_dropped_leg"] = next_kept.eq(False)
     out = kept_legs.copy()
-    if dropped.empty:
-        out["followed_by_dropped_leg"] = False
-    else:
-        last_dropped = dropped.groupby(person)[trip_col].max().rename("_last_dropped")
-        joined = out[person].merge(last_dropped, left_on=person, right_index=True, how="left")
-        out["followed_by_dropped_leg"] = (out[trip_col].to_numpy()
-                                          < joined["_last_dropped"].to_numpy())
-        out["followed_by_dropped_leg"] = out["followed_by_dropped_leg"].fillna(False).astype(bool)
+    joined = out[keys].merge(marked[keys + ["followed_by_dropped_leg"]], on=keys, how="left")
+    out["followed_by_dropped_leg"] = joined["followed_by_dropped_leg"].fillna(False).astype(bool).to_numpy()
     logger.info("[work_time_classes] MiD legs: %d raw, %d kept, %d dropped; %d kept legs are "
                 "followed by a dropped leg", len(raw_keys), len(kept_keys), len(dropped),
                 int(out["followed_by_dropped_leg"].sum()))
@@ -391,8 +394,9 @@ def stays_from_mid_legs(legs: pd.DataFrame, *, household_col: str = "H_ID",
     column ``followed_by_dropped_leg`` of :func:`mark_dropped_followers`. A leg with
     ``W_ZWECK == 1`` opens a stay at its arrival (plus 1440 once the person's legs up to and
     including it have arrived on the following day; never 2880); the person's next kept leg closes it at its
-    departure; with no next leg the stay is open and ``terminal``, except that an open stay
-    followed by a dropped leg is censored.
+    departure; with no next leg the stay is open and ``terminal``. A stay whose opening leg is
+    ``followed_by_dropped_leg`` (its immediate raw successor was dropped by the trip build) is
+    censored, whether or not a later kept leg exists.
 
     Clock validity mirrors the SrV two-clock rule (:func:`srv_trip_times_valid`): a leg is
     readable only when BOTH its start and its arrival time are real clock values (hour 0-23,
@@ -451,14 +455,16 @@ def stays_from_mid_legs(legs: pd.DataFrame, *, household_col: str = "H_ID",
         if not r.leg_readable:
             n_invalid += 1
             continue
+        if bool(r.followed_by_dropped_leg):
+            # The stay's closing leg was dropped by the trip build: the next kept leg is not its
+            # end, and a synthetic return is not an observation (ADR-0219 decision 2).
+            n_censored += 1
+            continue
         if r.has_next:
             if not r.next_readable:
                 n_censored += 1
                 continue
             departure, terminal = r.next_departure, False
-        elif bool(r.followed_by_dropped_leg):
-            n_censored += 1
-            continue
         else:
             departure, terminal = np.nan, True
         rows.append([getattr(r, household_col), getattr(r, person_col), r.arrival, departure,
@@ -469,7 +475,7 @@ def stays_from_mid_legs(legs: pd.DataFrame, *, household_col: str = "H_ID",
     out.attrs["n_invalid_times"] = n_invalid
     out.attrs["n_stays_considered"] = n_considered
     logger.info("[work_time_classes] MiD stays: %d returned of %d considered; censored (a dropped "
-                "later leg or an unreadable closing leg) %s; dropped for an invalid time %s", len(out), n_considered,
+                "closing leg or an unreadable closing leg) %s; dropped for an invalid time %s", len(out), n_considered,
                 _rate(n_censored, n_considered), _rate(n_invalid, n_considered))
     return out
 

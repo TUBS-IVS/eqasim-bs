@@ -809,7 +809,8 @@ def derive_work_time_class_seed(persons, wege, *, exclude_rbw_legs, drop_leading
     ``exclude_rbw_legs`` and ``drop_leading_arrive_home_leg``, keyword-only with no default for the
     reason :func:`compute_has_direct_purpose_leg` gives). ``followed_by_dropped_leg`` is set on
     the RAW legs before that filter (:func:`work_time_classes.mark_dropped_followers`), so a stay
-    whose closing leg the trip build dropped is censored, not read as an open evening day. A real
+    whose closing leg (the immediate raw successor) the trip build dropped is censored, neither
+    read as an open evening day nor closed by a later kept leg. A real
     donor without a classified stay at the own workplace (no trip there, or only censored or
     unreadable stays) is ``other`` (the classifier's documented rule, not
     an imputation). The class is mapped onto every person through the plan source by

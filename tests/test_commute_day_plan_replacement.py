@@ -49,6 +49,9 @@ def _trips_fixture():
         "mode":              ["car", "car", "car", "car", "car", "car", "car", "car", "car"],
         "euclidean_distance": [5000.0, 5000.0, 5000.0, 5000.0, 5000.0, 5000.0, 5000.0, 5000.0, 5000.0],
         "trip_key":          ["p1_0", "p1_1", "p2_0", "p2_1", "p3_0", "p3_1", "p4_0", "p4_1", "p5_0"],
+        # The trip build's own-workplace marker (issue #709), required on the receiving frame
+        # whenever a donor day is spliced in.
+        "to_own_workplace":  [True, False, True, False, True, False, True, False, False],
         "raw_mid_extra":     ["x", "x", "x", "x", "x", "x", "x", "x", "x"],
     })
 
@@ -434,6 +437,7 @@ def _many_persons_fixture(n_persons=300, n_extra_columns=120, n_trips_per_person
                 "is_last_trip": trip_index == n_trips_per_person - 1,
                 "trip_duration": 900.0, "activity_duration": np.nan, "mode": "car",
                 "euclidean_distance": 5000.0, "trip_key": f"{person_id}_{trip_index}",
+                "to_own_workplace": trip_index == 0,
             })
     trips = pd.DataFrame(rows)
     # Built with ONE concat rather than a column-at-a-time loop, so the fixture itself does not

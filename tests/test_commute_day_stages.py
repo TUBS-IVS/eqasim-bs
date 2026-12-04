@@ -120,6 +120,8 @@ def _trip(person_id, trip_index, preceding, following, wegkm, departure, arrival
         "is_first_trip": trip_index == 0, "is_last_trip": is_last,
         "trip_duration": float(arrival - departure), "activity_duration": 3600.0,
         "mode": "car", "wegkm_imp": wegkm,
+        # The trip build's own-workplace marker (issue #709), required on the receiving frame.
+        "to_own_workplace": following == "work",
     }
 
 

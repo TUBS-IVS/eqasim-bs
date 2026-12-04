@@ -80,6 +80,50 @@ def test_nobody_has_a_shift_class_without_a_work_leg(exclude_rbw_legs):
     assert out.loc[shift, "work_by_employment"].str.endswith("_work").all()
 
 
+@pytest.mark.parametrize("dropped_w_id, expected_class, expected_censored", [
+    # The rbW leg at 15:00 is the IMMEDIATE successor of the 14:00 arrival at work: the stay's
+    # closing leg is gone, so the stay is censored and the 22:00 leg must not close it (ADR-0219
+    # decision 2). Without the fix it read as a late duty from 14:00 to 22:00.
+    (2, "other", 1),
+    # The immediate successor (22:00 home) survives; only a later rbW leg is dropped, so the stay
+    # still closes at 22:00 and stays late.
+    (3, "late", 0),
+])
+def test_a_stay_whose_immediate_successor_was_dropped_is_censored(dropped_w_id, expected_class,
+                                                                  expected_censored):
+    from braunschweig.popsim.mid.participation import (
+        WORK_TIME_CLASS_SEED_COUNTS_ATTR, derive_work_time_class_seed)
+    persons, _ = _persons_wege()
+    persons = pd.concat([persons, pd.DataFrame({
+        "H_ID": [5], "P_ID": [1], "HP_ALTER": [45], "employment_status": ["vollzeit"],
+        "member_imputed": [False], "source_H_ID": [5], "source_P_ID": [1]})], ignore_index=True)
+    if dropped_w_id == 2:   # work 14:00, rbW 15:00-15:30, home 22:00
+        times = [(13, 30, 14, 0), (15, 0, 15, 30), (22, 0, 22, 30)]
+        purposes = [1, 2, 8]
+    else:                   # work 14:00, home 22:00, rbW 23:00-23:30
+        times = [(13, 30, 14, 0), (22, 0, 22, 30), (23, 0, 23, 30)]
+        purposes = [1, 8, 2]
+    rbw = [1 if w_id == dropped_w_id else 0 for w_id in (1, 2, 3)]
+    # 1/1 (the diary 1/2 borrows) and an early donor 5/1 that keeps a shift class in the seed.
+    wege = pd.DataFrame({
+        "H_ID": [1, 1, 1, 5, 5], "P_ID": [1, 1, 1, 1, 1], "W_ID": [1, 2, 3, 1, 2],
+        "W_ZWECK": purposes + [1, 8], "W_RBW": rbw + [0, 0], "W_SO1": 1,
+        "W_SZS": [t[0] for t in times] + [5, 14], "W_SZM": [t[1] for t in times] + [30, 0],
+        "W_AZS": [t[2] for t in times] + [6, 14], "W_AZM": [t[3] for t in times] + [0, 30],
+        "W_FOLGETAG": 0})
+    out = derive_work_time_class_seed(persons, wege, exclude_rbw_legs=True,
+                                      drop_leading_arrive_home_leg=True,
+                                      max_unclassified_stay_share=1.0)
+    classes = out.set_index(["H_ID", "P_ID"])["work_time_class"]
+    assert classes[(1, 1)] == expected_class    # the donor
+    assert classes[(1, 2)] == expected_class    # the completed member borrowing its diary
+    assert classes[(5, 1)] == "early"
+    counts = out.attrs[WORK_TIME_CLASS_SEED_COUNTS_ATTR]
+    assert counts["n_censored_stays"] == expected_censored
+    assert counts["n_unclassified_stays"] == expected_censored
+    assert counts["n_stays_at_own_workplace"] == 2
+
+
 def test_a_class_name_survives_the_plan_source_mapping():
     from braunschweig.popsim.mid.participation import (
         map_category_from_plan_source, map_flag_from_plan_source)
@@ -292,11 +336,12 @@ def _receiving_trips():
         "is_synthetic_closure": [False, False], "to_own_workplace": [True, False]})
 
 
-def _splice(donor_trips):
+def _splice(donor_trips, receiving_trips=None):
     from braunschweig.synthesis.commute_day import plan_replacement
     states = pd.DataFrame({"person_id": ["r"], "commute_day_state": ["home"]})
     matches = pd.DataFrame({"person_id": ["r"], "donor_id": ["9_1"]})
-    return plan_replacement.build_day_trips(_receiving_trips(), states, matches, donor_trips,
+    receiving = _receiving_trips() if receiving_trips is None else receiving_trips
+    return plan_replacement.build_day_trips(receiving, states, matches, donor_trips,
                                             random_seed=1)
 
 
@@ -316,20 +361,25 @@ def test_a_real_donor_day_keeps_the_marker_from_the_trip_build_to_the_classifier
     assert classes["work_time_class"].tolist() == ["late"]
 
 
-@pytest.mark.parametrize("damage", ["missing_column", "missing_value"])
+@pytest.mark.parametrize("damage", ["missing_column", "missing_value", "receiving_missing_column"])
 def test_a_lost_marker_raises(damage):
     from braunschweig.synthesis.commute_day import donor_pool
     donors, attributes, wege = _donor_day()
     donor_trips = donor_pool.donor_trips(
         donors, attributes, wege, random_seed=0, escort_purpose=False,
         escort_passive_education=False, explicit_round_trip_purposes=True)
+    receiving = _receiving_trips()
     if damage == "missing_column":
         donor_trips = donor_trips.drop(columns=["to_own_workplace"])
-    else:
+    elif damage == "missing_value":
         donor_trips["to_own_workplace"] = donor_trips["to_own_workplace"].astype(object)
         donor_trips.loc[0, "to_own_workplace"] = np.nan
+    else:
+        # A valid donor, but the receiving trip table lost the marker: the day's columns follow
+        # the receiving frame, so the splice would silently drop even the donor's valid markers.
+        receiving = receiving.drop(columns=["to_own_workplace"])
     with pytest.raises(ValueError, match="to_own_workplace"):
-        _splice(donor_trips)
+        _splice(donor_trips, receiving)
 
 
 def test_the_empty_donor_frame_has_the_marker_column():

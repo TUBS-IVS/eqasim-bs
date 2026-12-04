@@ -388,6 +388,13 @@ def build_day_trips(trips: pd.DataFrame, states: pd.DataFrame, matches: pd.DataF
                      + _DONOR_EXTRA_COLUMNS, "donor_trips frame (the splice copies the donor extras)")
     # A missing marker value would reach the classifier as a fault, never as False (issue #709).
     require_own_workplace_marker(donor_trips, where=f"{_LOG_TAG} donor_trips frame")
+    if len(matches):
+        # A donor day (a MiD trip build) will be spliced in. The day's columns follow the RECEIVING
+        # frame (output_columns below), so a receiving trip table without the marker would drop even
+        # the donor's valid markers and every day would classify as 'other' (issue #709, ADR-0219).
+        # Only the splice path is checked: the absence-only path (empty matches) splices nothing,
+        # and the ENTD trip source, which writes no marker, runs with the commute day off.
+        require_own_workplace_marker(trips, where=f"{_LOG_TAG} receiving trips frame")
     general_absent_persons = set()
     if general_absence is not None:
         _require_columns(general_absence, ("person_id", "day_absence_state"), "general_absence frame")
