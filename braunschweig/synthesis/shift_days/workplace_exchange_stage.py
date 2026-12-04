@@ -11,7 +11,7 @@ Inputs besides the wrapped stage: the homes and the work persons of the assignme
 the far side exactly as ``synthesis.population.spatial.primary.locations.define_far_class_rank_ordering`` does),
 ``synthesis.population.trips`` (the work-time class of the person's own day through
 ``work_time_classes.stays_from_trip_table`` and ``classify_persons``; a worker without a stay at the own workplace
-is ``other``, the rule of section 7.4), the places of task 8 (:data:`PLACES_STAGE`), the desired commute distances
+is ``other``, the rule of section 7.4, counted and bounded by ``exchange_max_unclassified_share``), the places of task 8 (:data:`PLACES_STAGE`), the desired commute distances
 (for the deviation report only) and the committed place-weights table of task 3b.
 
 The weights table belongs to one building release. Its header names the release id and the sha256 of the raw bytes
@@ -32,6 +32,11 @@ Config keys (declared in :func:`configure`, read with one argument everywhere el
   class with a place that find no partner the stage raises (after writing its reports); from a third of it, it warns.
 - ``braunschweig.shift_days.exchange_sensitivity_weights`` (default ``[1, 10]``): the late and evening weights of the
   sensitivity table (computed, never applied).
+- ``braunschweig.shift_days.exchange_max_unclassified_share`` (default 0.5): above this share of the workers with a
+  place that carry no class from the trip table (no stay at the own workplace, so they count as ``other``) the stage
+  raises before the exchange; from a third of it, it warns. ASSUMPTION: a parameter set here, not a measured share; a
+  broken join of the trip table (every worker unclassified) must stop the stage, while days with business trips only
+  are legitimately ``other``.
 - Read from the assignment and the commute-day state with the same keys and defaults:
   ``primary_location_far_class_min_distance_m``, ``taz_work_location_choice``, ``commute_day_far_threshold_km``,
   ``cds_detour_factor``, ``random_seed``, ``building_potentials_path``.
@@ -75,6 +80,9 @@ KEY_WEIGHTS_PATH = "braunschweig.shift_days.place_weights_path"
 KEY_WEIGHT_OVERRIDE = "braunschweig.shift_days.place_weight_override"
 KEY_MAX_NO_PARTNER_SHARE = "braunschweig.shift_days.exchange_max_no_partner_share"
 KEY_SENSITIVITY_WEIGHTS = "braunschweig.shift_days.exchange_sensitivity_weights"
+KEY_MAX_UNCLASSIFIED_SHARE = "braunschweig.shift_days.exchange_max_unclassified_share"
+#: ASSUMPTION (see the module docstring): a parameter set here, not a measured share.
+DEFAULT_MAX_UNCLASSIFIED_SHARE = 0.5
 DEFAULT_WEIGHTS_PATH = os.path.join("braunschweig", "svb", "shift_place_weights.csv")
 DEFAULT_MAX_NO_PARTNER_SHARE = 0.30
 DEFAULT_SENSITIVITY_WEIGHTS = [1, 10]
@@ -234,6 +242,9 @@ def configure(context):
     if not 0.0 <= max_share <= 1.0:
         raise ValueError("%s %s must lie in [0, 1], got %r" % (_LOG_TAG, KEY_MAX_NO_PARTNER_SHARE, max_share))
     context.config(KEY_SENSITIVITY_WEIGHTS, list(DEFAULT_SENSITIVITY_WEIGHTS))
+    max_unclassified = float(context.config(KEY_MAX_UNCLASSIFIED_SHARE, DEFAULT_MAX_UNCLASSIFIED_SHARE))
+    if not 0.0 <= max_unclassified <= 1.0:
+        raise ValueError("%s %s must lie in [0, 1], got %r" % (_LOG_TAG, KEY_MAX_UNCLASSIFIED_SHARE, max_unclassified))
     if context.config(KEY_ENABLED, True):
         context.stage("synthesis.population.spatial.primary.candidates")
         context.stage("synthesis.population.spatial.commute_distance")
@@ -311,7 +322,10 @@ def _workers(df_work, persons, homes, places, trips, weights, *, origin_column, 
     stays = _work_time_classes.stays_from_trip_table(trips)
     classes = _work_time_classes.classify_persons(stays, ["person_id"])
     frame["work_time_class"] = frame["person_id"].map(dict(zip(classes["person_id"], classes["work_time_class"])))
-    frame["work_time_class"] = frame["work_time_class"].fillna(_exchange.OTHER)  # no stay at the own workplace
+    # A worker without a stay at the own workplace is `other` (design section 7.4); counted and bounded in execute().
+    frame["class_from_trips"] = frame["work_time_class"].notna()
+    frame["in_trip_table"] = frame["person_id"].isin(set(trips["person_id"]))
+    frame["work_time_class"] = frame["work_time_class"].fillna(_exchange.OTHER)
 
     place = places.drop_duplicates("location_id").set_index("location_id")
     unknown = sorted(set(frame["location_id"]) - set(place.index))
@@ -324,6 +338,37 @@ def _workers(df_work, persons, homes, places, trips, weights, *, origin_column, 
     for name in _work_time_classes.SHIFT_CLASSES:
         frame[_exchange.WEIGHT_COLUMN[name]] = by_row[_exchange.WEIGHT_COLUMN[name]].to_numpy()
     return frame
+
+
+def _unclassified(workers: pd.DataFrame, max_share: float) -> dict:
+    """Count the workers with a place that carry no class from the trip table, log the rate and apply the bound.
+
+    Raises
+    ------
+    ValueError
+        More than ``max_share`` of the workers with a place are unclassified (a broken join of the trip table, a
+        lost own-workplace marker, a wrong person id type).
+    """
+    placed = workers["has_place_original"].to_numpy(bool)
+    n = int(placed.sum())
+    unclassified = int((placed & ~workers["class_from_trips"].to_numpy(bool)).sum())
+    without_trips = int((placed & ~workers["in_trip_table"].to_numpy(bool)).sum())
+    share = _share(unclassified, n) if n else 0.0
+    counts = {"workers_with_place": n, "without_stay_at_own_workplace": unclassified, "share": share,
+              "without_any_trip": without_trips, "limit": max_share}
+    logger.info("%s work-time class from the trip table: %d of %d workers with a place (%.1f%%) classified, %d (%.1f%%) "
+                "without a stay at the own workplace and counted as other (%d without any trip)", _LOG_TAG,
+                n - unclassified, n, 100.0 * (1.0 - share), unclassified, 100.0 * share, without_trips)
+    if share > max_share:
+        raise ValueError("%s %d of %d workers with a place (%.1f%%) carry no work-time class from "
+                         "synthesis.population.trips (%d have no trip at all), more than %s = %.2f: the join of the trip "
+                         "table or its own-workplace marker is broken" % (_LOG_TAG, unclassified, n, 100.0 * share,
+                                                                         without_trips, KEY_MAX_UNCLASSIFIED_SHARE,
+                                                                         max_share))
+    if unclassified and share >= WARN_FRACTION_OF_LIMIT * max_share:
+        logger.warning("%s %.1f%% of the workers with a place carry no class from the trip table (limit %.0f%%)",
+                       _LOG_TAG, 100.0 * share, 100.0 * max_share)
+    return counts
 
 
 def _with_weights(workers: pd.DataFrame, weights: dict) -> pd.DataFrame:
@@ -547,6 +592,7 @@ def execute(context):
                        origin_column=origin_column, far_min_m=far_min_m)
     workers["has_place_original"] = places.drop_duplicates("location_id").set_index("location_id") \
         .loc[workers["location_id"], "has_place"].astype(bool).to_numpy()
+    unclassified = _unclassified(workers, float(context.config(KEY_MAX_UNCLASSIFIED_SHARE)))
     n_no_home = int((workers["has_place_original"] & ~workers["home_known"]).sum())
     if n_no_home:
         logger.warning("%s %d of %d workers at a place (%.2f%%) have no home geometry and take no part",
@@ -588,6 +634,7 @@ def execute(context):
         "workers": int(len(workers)), "workers_at_a_place": int(workers["has_place_original"].sum()),
         "workers_without_home_geometry_at_a_place": n_no_home, "workers_in_the_exchange": int(workers["has_place"].sum()),
         "cells": int(pairs.attrs["cells"]["cell"].nunique()),
+        "unclassified": unclassified,
         "by_class": by_class,
         "guards": {"exchanged_persons_checked": n_checked},
         "parameters": {"weights": weights, "override": override, "random_seed": random_seed,

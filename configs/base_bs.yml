@@ -818,6 +818,11 @@ config:
   # Late and evening weights of the sensitivity table exchange_sensitivity.csv (computed, never applied; the owner
   # asked for 1 and 10 beside the weight at the bound, 2026-12-03).
   braunschweig.shift_days.exchange_sensitivity_weights: [1, 10]
+  # Share (0..1) of the workers with a place without a stay at the own workplace in the trip table (they count as
+  # class other) above which the exchange stage stops before exchanging; it warns from a third of it. ASSUMPTION:
+  # 0.5, a parameter set here, not a measured share: a broken join of the trip table must stop the stage, days with
+  # business trips only are legitimately other.
+  braunschweig.shift_days.exchange_max_unclassified_share: 0.5
 
   # --- Education gravity (real NDS schools / Kita / Hochschule) ---
   education_gravity_enabled: true

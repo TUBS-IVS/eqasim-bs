@@ -351,7 +351,7 @@ def _world(tmp_path, persons, workplaces, *, config=None):
               "cds_detour_factor": 1.0, X.KEY_ENABLED: True, X.KEY_WEIGHTS_PATH: str(weights),
               X.KEY_WEIGHT_OVERRIDE: None, X.KEY_SENSITIVITY_WEIGHTS: [1, 10],
               # the fixtures of the flows, guards and states are not tuned to the limit; its own test sets it
-              X.KEY_MAX_NO_PARTNER_SHARE: 1.0}
+              X.KEY_MAX_NO_PARTNER_SHARE: 1.0, X.KEY_MAX_UNCLASSIFIED_SHARE: 1.0}
     values.update(config or {})
     out_dir = tmp_path / "cache"
     out_dir.mkdir(exist_ok=True)
@@ -421,26 +421,51 @@ def test_persons_outside_pairs_are_unchanged(tmp_path):
 
 
 def test_commute_day_states_are_identical_with_the_exchange_on_and_off(tmp_path):
+    # A far threshold of 12 km lies inside the fixture's distances (3 to 17 km), so the far branch of draw_states runs
+    # and the exchange has to keep the side of it.
+    far = {"commute_day_far_threshold_km": 12.0}
     persons, workplaces = _forty_persons()
-    context_on, stages, _ = _world(tmp_path, persons, workplaces)
+    context_on, stages, _ = _world(tmp_path, persons, workplaces, config=far)
     work_on, _ = X.execute(context_on)
-    context_off, _, _ = _world(tmp_path, persons, workplaces, config={X.KEY_ENABLED: False})
+    context_off, _, _ = _world(tmp_path, persons, workplaces, config={X.KEY_ENABLED: False, **far})
     work_off, _ = X.execute(context_off)
     assert not work_on["location_id"].equals(work_off["location_id"])  # the exchange did move people
     homes = stages["synthesis.population.spatial.home.locations"]
     persons_frame = stages["synthesis.population.spatial.primary.candidates"]["persons"]
     donors = state.donor_distance_class_from_trips(stages["synthesis.population.trips"].assign(wegkm=3.0))
     table = pd.DataFrame({"distance_class": list(COMMUTE_CLASS_LABELS),
-                          "share_at_workplace": [0.9, 0.8, 0.7, 0.6, 0.5, 0.4]})
+                          "share_at_workplace": [0.9, 0.2, 0.2, 0.2, 0.2, 0.2]})
     results = []
     for work in (work_on, work_off):
         assigned = state.assigned_distance_class(work, homes, persons_frame[["person_id", "household_id"]], 1.0)
         workers = assigned.merge(donors[["person_id", "donor_distance_class"]], on="person_id", how="left")
         frame, _ = state.draw_states(workers, table, np.random.RandomState(1234 + state.COMMUTE_DAY_SEED_OFFSET),
-                                     far_threshold_km=200.0, absent_share_far=1.0, escort_persons=set())
+                                     far_threshold_km=12.0, absent_share_far=1.0, escort_persons=set())
         results.append(frame.merge(assigned[["person_id", "assigned_distance_class"]], on="person_id"))
     assert results[0]["redraw_eligible"].any()
+    assert results[0]["reason"].eq("absent_far").any()  # the far branch ran
     assert results[0].equals(results[1])
+
+
+def test_workers_without_a_stay_at_their_own_workplace_are_counted_as_other(tmp_path):
+    persons, workplaces = _forty_persons()
+    context, stages, out_dir = _world(tmp_path, persons, workplaces)
+    trips = stages["synthesis.population.trips"]
+    trips.loc[trips["person_id"].isin(["p0_08", "p1_08"]), "to_own_workplace"] = False  # business trips only
+    X.execute(context)
+    report = json.loads((out_dir / X.REPORT_NAME).read_text())
+    assert report["unclassified"] == {"workers_with_place": 40, "without_stay_at_own_workplace": 2, "share": 0.05,
+                                      "without_any_trip": 0, "limit": 1.0}
+
+
+def test_a_broken_join_of_the_trip_table_raises(tmp_path):
+    persons, workplaces = _forty_persons()
+    context, stages, _ = _world(tmp_path, persons, workplaces, config={X.KEY_MAX_UNCLASSIFIED_SHARE: 0.5})
+    trips = stages["synthesis.population.trips"]
+    trips["person_id"] = "x" + trips["person_id"]  # another id convention: nobody joins
+    with pytest.raises(ValueError, match=X.KEY_MAX_UNCLASSIFIED_SHARE) as error:
+        X.execute(context)
+    assert "40 of 40 workers with a place" in str(error.value)
 
 
 def test_switch_off_returns_the_wrapped_output_unchanged(tmp_path):
@@ -465,7 +490,8 @@ def test_the_stage_raises_when_too_many_of_a_class_find_no_partner(tmp_path):
                                  config={X.KEY_WEIGHT_OVERRIDE: {"late": 1e6}, X.KEY_MAX_NO_PARTNER_SHARE: 0.30})
     with pytest.raises(ValueError, match="late") as error:
         X.execute(context)
-    assert "0.30" in str(error.value) or "30" in str(error.value)
+    assert "of class late with a place" in str(error.value)
+    assert "'z|1|near': 2" in str(error.value)  # the cell list: zone z, band 10-25 km, near side, two open persons
     report = json.loads((out_dir / X.REPORT_NAME).read_text())  # written before the stage stops
     assert report["by_class"]["late"]["no_partner"] == 2 and report["by_class"]["late"]["pairs"] == 2
     assert report["by_class"]["late"]["no_partner_distance_rules"] == 2
@@ -516,6 +542,7 @@ def test_the_stage_declares_its_keys_with_one_default_each():
     X.configure(SimpleNamespace(config=config, stage=lambda name, **kw: stages.append(name)))
     assert declared[X.KEY_ENABLED] is True and declared[X.KEY_WEIGHT_OVERRIDE] is None
     assert declared[X.KEY_MAX_NO_PARTNER_SHARE] == 0.30 and declared[X.KEY_SENSITIVITY_WEIGHTS] == [1, 10]
+    assert declared[X.KEY_MAX_UNCLASSIFIED_SHARE] == 0.5
     assert declared[state_stage.KEY_FAR_THRESHOLD_KM] == state_stage.DEFAULT_FAR_THRESHOLD_KM
     assert declared[state_stage.KEY_DETOUR] == state_stage.DEFAULT_DETOUR_FACTOR
     assert declared["building_potentials_path"] == S.DEFAULT_BUILDING_POTENTIALS_PATH
