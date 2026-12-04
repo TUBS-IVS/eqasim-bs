@@ -845,7 +845,8 @@ config:
   # k (persons, >= 0) of the pull of a town's share of early and late days among the residents at a place type towards
   # the share of that place type in the region, (n x share + k x region) / (n + k), read by
   # braunschweig.synthesis.shift_days.resident_class_shares_stage for the commuters from outside (ADR-0219 decision
-  # 14). ASSUMPTION: 50, a parameter set in design section 7.9, not calibrated.
+  # 14). ASSUMPTION: 50, a parameter set in design section 7.9, not calibrated. k counts persons of the synthetic
+  # population as sampled: the design value holds at full scale (the stage warns below a sampling rate of 1).
   braunschweig.shift_days.resident_share_prior_strength: 50.0
 
   # --- Education gravity (real NDS schools / Kita / Hochschule) ---
@@ -1149,6 +1150,10 @@ config:
   # ordinary pool keeps donor_min_effective_pool. ASSUMPTION: 100, a parameter set in design section 7.9 (MiD holds
   # far fewer early and late diaries than ordinary ones), not calibrated.
   braunschweig.incommuters.shift_donor_min_effective_pool: 100.0
+  # Share (0..1) above which a fallback of these classes warns: agents on the region row of their place type, agents
+  # without a prior, agents without a place, donors not representable. Every agent without a prior or a place raises.
+  # ASSUMPTION: 0.25, a parameter set by ADR-0219 decision 14, not a measured share.
+  braunschweig.incommuters.shift_class_fallback_warn_share: 0.25
   # Travel time of the car in-commuters for their home departure (ADR-0217): network_free_flow = free-flow shortest
   # paths on the pre-cut car network, gate -> workplace and, for a real home in the ring, home -> gate;
   # straight_line_speed = the former rule of thumb (identical frames). ONE factor scales the whole network time,

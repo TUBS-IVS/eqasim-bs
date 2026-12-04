@@ -597,7 +597,8 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
                             gate_time_hourly_factors=None, home_gap_speed_kmh=None, work_gap_speed_kmh=None,
                             shift_days_enabled=False, resident_class_shares=None, workplace_places=None,
                             class_random_seed=None,
-                            shift_donor_min_effective_pool=_incommuter_classes.DEFAULT_SHIFT_DONOR_MIN_EFFECTIVE_POOL):
+                            shift_donor_min_effective_pool=_incommuter_classes.DEFAULT_SHIFT_DONOR_MIN_EFFECTIVE_POOL,
+                            shift_class_fallback_warn_share=_incommuter_classes.DEFAULT_FALLBACK_WARN_SHARE):
     """Assemble every in-commuter frame.
 
     Returns a dict with keys persons, trips, activities, locations, vehicles,
@@ -1109,6 +1110,9 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
             resident_class_shares, random_seed=int(class_random_seed))
         agent_class = agent_classes.to_numpy(dtype=object)
         pool = _incommuter_classes.donor_pools(pool, hts_trips, person_col)
+        fallback_rates = _incommuter_classes.check_fallback_rates(
+            agent_classes.attrs["counts"], pool.attrs["not_representable"], int(pool[person_col].nunique()),
+            warn_share=shift_class_fallback_warn_share)
         sampler = _ClassDonorDraw(pool, agent_class, scale_by_kreis, donor_min_effective_pool,
                                   None if donor_min_effective_pool is None else shift_donor_min_effective_pool)
 
@@ -1479,6 +1483,7 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
         frames["shift_classes"] = _shift_class_report(
             agent_classes, emitted_class, activities, person_ids, agents["dest_ars"], pool, sampler, kreis, commute_km,
             donors)
+        frames["shift_classes"]["fallback_rates"] = fallback_rates
     if pt_report is not None:
         frames["pt_connection"] = pt_report
     if rebalance_report is not None:
@@ -2358,6 +2363,8 @@ def configure(context):
             _incommuter_classes.KEY_SHIFT_DONOR_MIN_EFFECTIVE_POOL,
             _incommuter_classes.DEFAULT_SHIFT_DONOR_MIN_EFFECTIVE_POOL),
             key=_incommuter_classes.KEY_SHIFT_DONOR_MIN_EFFECTIVE_POOL)
+        _incommuter_classes.check_fallback_rates({}, {}, 0, warn_share=context.config(
+            _incommuter_classes.KEY_FALLBACK_WARN_SHARE, _incommuter_classes.DEFAULT_FALLBACK_WARN_SHARE))
         context.stage(RESIDENT_SHARES_STAGE)
         context.stage(WORKPLACE_PLACES_STAGE)
     configure_gate_time(context)
@@ -2674,6 +2681,8 @@ def execute(context):
             context.config(_incommuter_classes.KEY_SHIFT_DONOR_MIN_EFFECTIVE_POOL),
             key=_incommuter_classes.KEY_SHIFT_DONOR_MIN_EFFECTIVE_POOL) if shift_days_enabled
             else _incommuter_classes.DEFAULT_SHIFT_DONOR_MIN_EFFECTIVE_POOL),
+        shift_class_fallback_warn_share=(float(context.config(_incommuter_classes.KEY_FALLBACK_WARN_SHARE))
+                                         if shift_days_enabled else _incommuter_classes.DEFAULT_FALLBACK_WARN_SHARE),
     )
     _write_gate_time_outputs(context, frames, gate_time_source)
     print(f"[braunschweig.synthesis.incommuters] {len(frames['persons'])} in-commuters "

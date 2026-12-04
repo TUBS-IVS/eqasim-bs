@@ -141,24 +141,29 @@ def test_two_cells_where_only_one_table_exists_get_that_table():
 def test_three_one_person_cells_keep_their_zeros():
     # early (0.6, 0, 0.4), late (0.4, 0.6, 0), so other (0, 0.4, 0.6): each class total is exactly 1 and only two
     # tables exist. The first cell is early in table A (cost (e1 + e2 + e3) / 0.6) and late in table B (cost
-    # (e4 + e5 + e6) / 0.4): P(A) = P(Beta(3, 3) < 0.6) = 0.6826.
+    # (e4 + e5 + e6) / 0.4): P(A) = P(Beta(3, 3) < 0.6) = 0.6826. Why 200 seeds (about 8 s, 40 ms per allocation): the
+    # binomial sd is 3.3 pp, so the range 55-80 % stays 4 sd away from the exact value; 100 seeds would leave 2.7 sd.
     shares = _shares([("A", "p1", 0.6, 0.4), ("A", "p2", 0.0, 0.6), ("A", "p3", 0.4, 0.0)])
     agents = _agents([("A", "p1", 1), ("A", "p2", 1), ("A", "p3", 1)])
     zero = {0: "other", 1: "early", 2: "late"}
     n_first_early = 0
-    for seed in range(400):
+    for seed in range(200):
         classes = ic.allocate_incommuter_classes(agents, shares, random_seed=seed)
         for agent, forbidden in zero.items():
             assert classes.loc[agent] != forbidden
         assert sorted(classes) == ["early", "late", "other"]
         n_first_early += classes.loc[0] == "early"
-    assert 0.55 <= n_first_early / 400 <= 0.80, n_first_early
+    assert 0.55 <= n_first_early / 200 <= 0.80, n_first_early
 
 
 def test_ten_equal_cells_share_a_rounded_total_evenly():
     """Ten one-person cells at early 0.26: the district total is fixed at round(2.6) = 3 in every seed, so by
     symmetry each cell is early in 3 / 10 = 0.30 of the seeds, not in 0.26: with whole totals the expectation of a
-    cell cannot hold on average (the brief's 'what is not promised')."""
+    cell cannot hold on average (the brief's 'what is not promised').
+
+    Why 400 seeds (about 15 s): the range 22-38 % is checked for EACH of the ten cells; at 400 seeds the binomial sd of
+    one cell is 2.3 pp, so 8 pp is 3.5 sd per cell; 200 seeds would leave 2.5 sd and a one-in-ten chance that a
+    correct rule misses for one of the ten cells."""
     shares = _shares([("A", "p%d" % i, 0.26, 0.0) for i in range(10)])
     agents = _agents([("A", "p%d" % i, 1) for i in range(10)])
     early = np.zeros(10)
@@ -170,10 +175,12 @@ def test_ten_equal_cells_share_a_rounded_total_evenly():
 
 
 def test_small_cells_get_shift_days():
+    # Why 100 seeds (about 6 s): the care workers' count of early days per seed has an sd of about 1.5, so the mean of
+    # 100 seeds has an sd of about 0.15 and the range 2.5-5.5 lies more than 7 sd from the rule's mean (about 3.7).
     agents, shares = _twenty_towns()
     care = agents.loc[agents["place_type"] == "care", "agent_id"]
     held = [(ic.allocate_incommuter_classes(agents, shares, random_seed=seed).loc[care] == "early").sum()
-            for seed in range(400)]
+            for seed in range(100)]
     assert 2.5 <= np.mean(held) <= 5.5, np.mean(held)
 
 
@@ -253,8 +260,9 @@ def _day(person, *legs, start=0):
 
 
 def _twelve_donors():
-    """Twelve donors: early, late, other, two short stays (contracted and ordinary), a business-only day, an early
-    stay entered from shopping, a late stay at a second visit, and a synthetic closure."""
+    """Thirteen donors: early, late, other, two short stays (contracted and ordinary), a business-only day, an early
+    stay entered from shopping, a late stay at a second visit, a synthetic closure and a night duty that ends the
+    diary."""
     trips = []
     trips += _day(1, ("home", "work", 5 + 20 / 60, 5 + 50 / 60), ("work", "home", 14, 14.5))         # early
     trips += _day(2, ("home", "work", 13.5, 14), ("work", "home", 22, 22.5), start=10)               # late
@@ -274,9 +282,10 @@ def _twelve_donors():
     trips += _day(11, ("home", "work", 13, 13.5), ("work", "shop", 22, 22.2), ("shop", "home", 22.3, 22.6),
                   start=100)                                                                        # late not home
     trips += _day(12, ("home", "work", 5.5, 6), ("work", "home", 14, 14.5), start=110)               # closure
+    trips += _day(13, ("home", "work", 20.5, 21), start=120)                                        # night duty
     frame = pd.DataFrame(trips)
     frame["is_synthetic_closure"] = frame["trip_id"] == 111
-    donors = with_donor_household(pd.DataFrame({"person_id": range(1, 13), "employed": True}))
+    donors = with_donor_household(pd.DataFrame({"person_id": range(1, 14), "employed": True}))
     return donors, frame
 
 
@@ -292,8 +301,9 @@ def test_every_admitted_donor_emits_times_of_its_own_pool():
     reasons = pools.set_index("person_id")["reason"]
     assert reasons.loc[6] == "no_own_workplace_stay"
     assert reasons.loc[7] == reasons.loc[11] == "shift_stay_not_from_home_to_home"
-    assert pools.attrs["not_representable"] == {"contracted_stays": 2, "shift_stay_not_from_home_to_home": 2,
-                                                 "no_own_workplace_stay": 1}
+    assert reasons.loc[12] == reasons.loc[13] == "unclosed_stay"
+    assert pools.attrs["not_representable"] == {"contracted_stays": 1, "shift_stay_not_from_home_to_home": 2,
+                                                 "no_own_workplace_stay": 1, "unclosed_stay": 2}
 
 
 def test_two_short_stays_are_not_representable():
@@ -326,7 +336,34 @@ def test_a_shift_stay_closed_only_by_a_synthetic_return_is_not_representable():
     stays = ic.donor_work_stays(trips, "person_id").set_index("person")
     assert np.isnan(stays.loc[12, "departure_s"]) and not stays.loc[12, "left_for_home"]
     row = ic.donor_pools(donors, trips, "person_id").set_index("person_id").loc[12]
-    assert row["pool"] == ic.NOT_REPRESENTABLE
+    assert (row["pool"], row["reason"]) == (ic.NOT_REPRESENTABLE, "unclosed_stay")
+
+
+def test_a_night_duty_that_ends_the_diary_is_in_no_pool():
+    # Arrival at 21:00 and no later trip: the commute times would return the outbound trip twice (arrival 21:00,
+    # departure 20:30, class other), a reversed night duty in the ordinary pool.
+    donors, trips = _twelve_donors()
+    row = ic.donor_pools(donors, trips, "person_id").set_index("person_id").loc[13]
+    assert (row["pool"], row["reason"]) == (ic.NOT_REPRESENTABLE, "unclosed_stay")
+    assert np.isnan(row["plan_arrive_work_s"])
+
+
+def test_an_admitted_donor_with_a_departure_before_its_arrival_raises(monkeypatch):
+    donors, trips = _twelve_donors()
+    monkeypatch.setattr(ic, "extract_commute_times", lambda t: (7 * H, 9 * H, 8 * H, 10 * H))
+    with pytest.raises(RuntimeError, match="not after their work arrival"):
+        ic.donor_pools(donors, trips, "person_id")
+
+
+def test_the_fallback_rates_warn_above_the_share_and_raise_without_any_prior(caplog):
+    counts = {"n_agents": 10, "n_region_fallback": 3, "n_no_prior": 0, "n_no_place": 1}
+    with caplog.at_level("INFO"):
+        rates = ic.check_fallback_rates(counts, {"contracted_stays": 1}, 20, warn_share=0.25)
+    assert rates["n_region_fallback"] == 0.3 and rates["n_no_place"] == 0.1
+    assert rates["donors_not_representable"] == 0.05 and rates["above_warn_share"] == ["n_region_fallback"]
+    assert any(r.levelname == "WARNING" for r in caplog.records)
+    with pytest.raises(ValueError, match="nobody can get a shift day"):
+        ic.check_fallback_rates({"n_agents": 4, "n_no_prior": 1, "n_no_place": 3}, {}, 5, warn_share=0.25)
 
 
 def test_a_shift_at_a_later_stay_is_matched_on_the_persons_commute_length():
@@ -506,21 +543,24 @@ def _resident_trips():
     return trips, work, places
 
 
-def test_the_resident_share_stage_counts_the_residents_and_writes_its_report(tmp_path):
+def test_the_resident_share_stage_counts_the_residents_and_writes_its_report(tmp_path, caplog):
     trips, work, places = _resident_trips()
     stages = {shares_stage.TRIPS_STAGE: trips, shares_stage.WORKPLACES_STAGE: (work, None),
               shares_stage.PLACES_STAGE: places}
-    ctx = _Context({}, stages, tmp_path)
+    ctx = _Context({"sampling_rate": 0.5}, stages, tmp_path)
     shares_stage.configure(ctx)
     assert set(ctx.requested) == {shares_stage.TRIPS_STAGE, shares_stage.WORKPLACES_STAGE, shares_stage.PLACES_STAGE}
     assert ctx.cfg[ic.KEY_SHARE_PRIOR_STRENGTH] == 50.0
-    shares = shares_stage.execute(ctx.execute_view())
+    with caplog.at_level("INFO"):
+        shares = shares_stage.execute(ctx.execute_view())
+    # k counts sampled residents: below a sampling rate of 1 the stage says so.
+    assert any(r.levelname == "WARNING" and "sampling rate" in r.getMessage() for r in caplog.records)
     region = shares[shares["town"] == ic.REGION_TOWN].set_index("place_type")
     assert region.loc["care", "n_residents"] == 10
     assert region.loc["care", "share_early"] == pytest.approx(0.3)
     assert region.loc["care", "share_late"] == pytest.approx(0.1)
     report = json.loads((tmp_path / shares_stage.REPORT_NAME).read_text(encoding="utf-8"))
-    assert report["residents_by_place_type"] == {"care": 10}
+    assert report["residents_by_place_type"] == {"care": 10} and report["sampling_rate"] == 0.5
     assert report["residents_without_place"] == 1
     assert report["pairs"] == 1 and report["pairs_below_prior_strength"] == 1
     assert report["place_types_without_residents"] == ["logistics", "other", "production"]
@@ -576,7 +616,9 @@ def test_the_incommuter_stage_runs_with_the_switch_on_and_off(monkeypatch, tmp_p
         assert sum(r["allocated"] for r in rows.values()) == 10
         assert rows["early"]["expected"] == pytest.approx(3.0) and rows["early"]["allocated"] == 3
         assert all(r["allocated"] == r["emitted"] for r in rows.values())
-        assert shift["donors_not_representable"] == {"contracted_stays": 2, "shift_stay_not_from_home_to_home": 2,
-                                                     "no_own_workplace_stay": 1}
+        assert shift["donors_not_representable"] == {"contracted_stays": 1, "shift_stay_not_from_home_to_home": 2,
+                                                     "no_own_workplace_stay": 1, "unclosed_stay": 1}
+        assert shift["fallback_rates"]["donors_not_representable"] == pytest.approx(5 / 12)
+        assert shift["fallback_rates"]["n_region_fallback"] == 0.0
         assert set(shift["donor_draw_by_class"]) == {"early", "late", "other"}
         assert shift["counts"]["n_region_fallback"] == 0 and shift["counts"]["n_no_place"] == 0

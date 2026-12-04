@@ -9,7 +9,8 @@ and a workplace with a place. The in-commuter stage gives the commuters from out
 decision 14).
 
 Config key (declared in :func:`configure`, read with one argument in :func:`execute`):
-``braunschweig.shift_days.resident_share_prior_strength`` (``k``, persons, default 50.0).
+``braunschweig.shift_days.resident_share_prior_strength`` (``k``, default 50.0): persons of the synthetic population
+AS SAMPLED, so the design value holds at full scale; below a sampling rate of 1 the stage warns (``sampling_rate``).
 
 The report ``resident_class_shares_stage_report.json`` holds the residents per place type, the residents at work whose
 workplace has no place (left out), the pairs, the pairs with fewer than ``k`` residents and the place types without
@@ -57,6 +58,7 @@ def validate_prior_strength(value) -> float:
 
 
 def configure(context):
+    context.config("sampling_rate")
     validate_prior_strength(context.config(_classes.KEY_SHARE_PRIOR_STRENGTH, _classes.DEFAULT_SHARE_PRIOR_STRENGTH))
     context.stage(TRIPS_STAGE)
     context.stage(WORKPLACES_STAGE)
@@ -99,7 +101,16 @@ def execute(context):
     region = shares[shares["town"] == _classes.REGION_TOWN]
     pairs = shares[shares["town"] != _classes.REGION_TOWN]
     n_at_work = len(residents) + n_without_place
+    sampling_rate = float(context.config("sampling_rate"))
+    if sampling_rate < 1.0:
+        # k counts residents of the synthetic population as sampled: at a sampling rate s a pair needs k residents of
+        # the sample, i.e. k / s persons at full scale, so small samples pull nearly every pair onto the region share.
+        logger.warning("[resident_class_shares_stage] sampling rate %.4g < 1: the prior strength k=%.0f counts sampled "
+                       "residents (k / s = %.0f persons at full scale); the design value of k holds at full scale, a "
+                       "sample pulls more pairs onto the region share", sampling_rate, strength,
+                       strength / sampling_rate if sampling_rate > 0 else float("inf"))
     report = {
+        "sampling_rate": sampling_rate,
         "prior_strength": strength,
         "residents_by_place_type": {str(t): int(n) for t, n in zip(region["place_type"], region["n_residents"])},
         "residents_without_place": n_without_place,

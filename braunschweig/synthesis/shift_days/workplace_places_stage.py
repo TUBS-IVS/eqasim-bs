@@ -65,8 +65,9 @@ def _require_building_potentials(switched_on) -> None:
     if not switched_on:
         raise ValueError(
             "[workplace_places_stage] work_building_potentials is false: the work candidates then have no "
-            "building, but the shift features need the building potentials (a place is a building); switch it on "
-            "or drop the shift features")
+            "building, but the shift features need the building potentials (a place is a building); switch it on, "
+            "or switch the shift features off: braunschweig.incommuters.shift_days_enabled, "
+            "braunschweig.shift_days.exchange_enabled and braunschweig.shift_days.morning_return_enabled")
 
 
 def configure(context):

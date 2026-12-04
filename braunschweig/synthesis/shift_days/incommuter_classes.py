@@ -67,7 +67,14 @@ PRIOR_NO_PLACE = "no_place"
 REASON_CONTRACTED = "contracted_stays"
 REASON_NOT_HOME_TO_HOME = "shift_stay_not_from_home_to_home"
 REASON_NO_STAY = "no_own_workplace_stay"
-REASONS = (REASON_CONTRACTED, REASON_NOT_HOME_TO_HOME, REASON_NO_STAY)
+REASON_UNCLOSED = "unclosed_stay"
+REASONS = (REASON_CONTRACTED, REASON_NOT_HOME_TO_HOME, REASON_NO_STAY, REASON_UNCLOSED)
+
+#: Share (0..1) above which a fallback of the classes is logged as a warning: agents on a region row, agents without a
+#: prior, agents without a place (each over the agents), donors not representable (over the donors). ASSUMPTION: 0.25,
+#: a parameter set here (task 11 review), not a measured share. Every agent without a prior or without a place raises.
+KEY_FALLBACK_WARN_SHARE = "braunschweig.incommuters.shift_class_fallback_warn_share"
+DEFAULT_FALLBACK_WARN_SHARE = 0.25
 
 #: The four times a donor gives the agent's plan (s after midnight), in the order of ``extract_commute_times``.
 PLAN_TIME_COLUMNS = ("plan_depart_home_s", "plan_arrive_work_s", "plan_depart_work_s", "plan_arrive_home_s")
@@ -389,9 +396,12 @@ def donor_pools(donors: pd.DataFrame, hts_trips: pd.DataFrame, person_col: str) 
       diary order. The four times are those of that stay.
     * ``other``: no stay is a shift, and the four times of ``extract_commute_times`` (first way home to work, last
       way work to home) have a work arrival and departure that classify as ``other``.
-    * :data:`NOT_REPRESENTABLE`: ``contracted_stays`` (no closed stay is a shift but the four times look like one,
-      e.g. two short stays, or a stay closed only by a synthetic return), ``shift_stay_not_from_home_to_home``,
-      ``no_own_workplace_stay`` (e.g. a business-only day).
+    * :data:`NOT_REPRESENTABLE`: ``contracted_stays`` (no stay is a shift but the four times look like one, e.g. two
+      short stays), ``shift_stay_not_from_home_to_home``, ``no_own_workplace_stay`` (e.g. a business-only day),
+      ``unclosed_stay`` (no shift stay from home to home and a stay at the own workplace that is never closed:
+      typically a night duty that ends the diary, or a stay closed only by a synthetic return).
+
+    An admitted donor whose emitted work departure is not after its work arrival raises (both finite).
 
     The commute length a donor is matched on stays its person-level value (``mid_donor``: the first way from home to
     work), also when the shift is a later stay: a proxy at the level of the person (ADR-0219, decision 14).
@@ -423,6 +433,11 @@ def donor_pools(donors: pd.DataFrame, hts_trips: pd.DataFrame, person_col: str) 
             result[pid] = (cls, "", tuple(float(v) for v in times))
         elif len(shift):
             result[pid] = (NOT_REPRESENTABLE, REASON_NOT_HOME_TO_HOME, nan4)
+        elif own["departure_s"].isna().any():
+            # A stay that is never closed (typically a night duty: an evening arrival that ends the diary, or a stay
+            # closed only by a synthetic return): the commute times would return the outbound trip twice or a
+            # departure nobody reported, and commuters from outside get no night shift (design section 7.9).
+            result[pid] = (NOT_REPRESENTABLE, REASON_UNCLOSED, nan4)
         else:
             times = extract_commute_times(trips_by[pid])
             if _wtc.classify_stay(_minutes(times[1]), _minutes(times[2])) == "other":
@@ -435,6 +450,15 @@ def donor_pools(donors: pd.DataFrame, hts_trips: pd.DataFrame, person_col: str) 
     out["reason"] = [r[1] for r in rows]
     for k, column in enumerate(PLAN_TIME_COLUMNS):
         out[column] = np.array([r[2][k] for r in rows], dtype=float)
+    admitted = out["pool"].to_numpy() != NOT_REPRESENTABLE
+    arrive = out["plan_arrive_work_s"].to_numpy()
+    depart = out["plan_depart_work_s"].to_numpy()
+    with np.errstate(invalid="ignore"):
+        reversed_days = admitted & np.isfinite(arrive) & np.isfinite(depart) & (depart <= arrive)
+    if reversed_days.any():
+        raise RuntimeError(
+            f"[incommuter_classes] {int(reversed_days.sum())} admitted donors emit a work departure not after their "
+            f"work arrival (e.g. {list(out.loc[reversed_days, person_col][:5])}); the pool rules must leave them out")
     unique = out.drop_duplicates(person_col)
     out.attrs["pools"] = {cls: int((unique["pool"] == cls).sum()) for cls in INCOMMUTER_CLASSES}
     out.attrs["not_representable"] = {reason: int((unique["reason"] == reason).sum()) for reason in REASONS}
@@ -443,3 +467,39 @@ def donor_pools(donors: pd.DataFrame, hts_trips: pd.DataFrame, person_col: str) 
     logger.info("[incommuter_classes] donor pools over %d donors: %s; not representable %d (%.1f%%): %s", n,
                 out.attrs["pools"], n_out, 100.0 * n_out / max(n, 1), out.attrs["not_representable"])
     return out
+
+
+def check_fallback_rates(counts: dict, not_representable: dict, n_donors: int, *, warn_share: float) -> dict:
+    """The fallback rates of the classes as shares, logged; a warning above ``warn_share``.
+
+    ``counts`` are the agent counts of :func:`expected_class_counts` (``attrs``), ``not_representable`` the donor
+    counts per reason of :func:`donor_pools` over ``n_donors`` donors. Raises ``ValueError`` when every agent has no
+    prior or no place: then no agent can get a shift day, which means a broken join of the places or the shares
+    rather than a region without shift places.
+    """
+    share = float(warn_share)
+    if not np.isfinite(share) or not 0.0 <= share <= 1.0:
+        raise ValueError(f"{KEY_FALLBACK_WARN_SHARE} must be in [0, 1], got {warn_share!r}")
+    n_agents = int(counts.get("n_agents", 0))
+    n_out = int(sum(not_representable.values()))
+    rates = {name: (int(counts.get(name, 0)) / n_agents if n_agents else 0.0)
+             for name in ("n_region_fallback", "n_no_prior", "n_no_place")}
+    rates["donors_not_representable"] = n_out / n_donors if n_donors else 0.0
+    message = ("[incommuter_classes] fallbacks: region row %s, no prior %s, no place %s of %d agents; donors not "
+               "representable %s of %d (%s)" % (
+                   _rate(counts.get("n_region_fallback", 0), n_agents), _rate(counts.get("n_no_prior", 0), n_agents),
+                   _rate(counts.get("n_no_place", 0), n_agents), n_agents, _rate(n_out, n_donors), n_donors,
+                   not_representable))
+    if n_agents and int(counts.get("n_no_prior", 0)) + int(counts.get("n_no_place", 0)) == n_agents:
+        raise ValueError(message + ": no agent has a prior and a place, so nobody can get a shift day; check the "
+                         "places of the workplaces and the resident shares")
+    high = [name for name, value in rates.items() if value > share]
+    if high:
+        logger.warning("%s; above %s=%.2f: %s", message, KEY_FALLBACK_WARN_SHARE, share, high)
+    else:
+        logger.info(message)
+    return dict(rates, warn_share=share, above_warn_share=high)
+
+
+def _rate(count, total) -> str:
+    return "%d (%.1f%%)" % (int(count), 100.0 * int(count) / total if total else 0.0)

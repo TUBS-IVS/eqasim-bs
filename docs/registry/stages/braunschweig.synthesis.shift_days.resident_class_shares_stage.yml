@@ -30,7 +30,10 @@ features:
 - shift_days
 decisions:
 - ADR-0219
-notes: 'Config key braunschweig.shift_days.resident_share_prior_strength (k, persons; value in configs/base_bs.yml).
+notes: 'Config key braunschweig.shift_days.resident_share_prior_strength (k; value in configs/base_bs.yml). ASSUMPTION:
+  k counts persons of the synthetic population as sampled, so the design value holds at full scale; below a sampling
+  rate of 1 the stage warns and writes sampling_rate to its report (in a 1 % sample nearly every pair takes the
+  region share).
   The cache token (validate) holds the semantic digests of incommuter_classes.py, work_time_classes.py, place_fit.py
   and cordon/plans.py. Requested by braunschweig.synthesis.incommuters with braunschweig.incommuters.shift_days_enabled
   on.'
