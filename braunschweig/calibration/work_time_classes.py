@@ -162,7 +162,7 @@ def classify_stay(arrival_min: float, departure_min: float) -> str:
     return "other"
 
 
-def classify_persons(stays: pd.DataFrame, keys: Sequence[str]) -> pd.DataFrame:
+def classify_persons(stays: pd.DataFrame, keys: Sequence[str], *, log: bool = True) -> pd.DataFrame:
     """One row per person key with ``work_time_class`` (one of :data:`CLASSES`) and ``morning``.
 
     Parameters
@@ -173,6 +173,9 @@ def classify_persons(stays: pd.DataFrame, keys: Sequence[str]) -> pd.DataFrame:
         in the frame (the ``stays_from_*`` functions do not return them).
     keys:
         Columns identifying a person.
+    log:
+        Log the class counts (default). False for a caller that classifies a subset for its own count,
+        so the run log keeps one "persons classified" line per real classification.
 
     Returns
     -------
@@ -205,9 +208,10 @@ def classify_persons(stays: pd.DataFrame, keys: Sequence[str]) -> pd.DataFrame:
     condition = [per_person[c].to_numpy() for c in SHIFT_CLASSES]
     per_person["work_time_class"] = np.select(condition, list(SHIFT_CLASSES), default="other")
     result = per_person[keys + ["work_time_class", "morning"]]
-    logger.info("[work_time_classes] %d persons classified: %s; morning flag %d",
-                len(result), result["work_time_class"].value_counts().to_dict(),
-                int(result["morning"].sum()))
+    if log:
+        logger.info("[work_time_classes] %d persons classified: %s; morning flag %d",
+                    len(result), result["work_time_class"].value_counts().to_dict(),
+                    int(result["morning"].sum()))
     return result
 
 
@@ -413,7 +417,7 @@ def stay_outcomes(opener_readable, followed_by_dropped_leg, has_closer, closer_r
 
 
 def stays_from_mid_legs(legs: pd.DataFrame, *, household_col: str = "H_ID",
-                        person_col: str = "P_ID") -> pd.DataFrame:
+                        person_col: str = "P_ID", log: bool = True) -> pd.DataFrame:
     """Stays at the own workplace from MiD legs (see the module docstring for the contract).
 
     ``legs`` carries ``W_ID, W_ZWECK, W_SZS, W_SZM, W_AZS, W_AZM, W_FOLGETAG``, the bool
@@ -432,6 +436,8 @@ def stays_from_mid_legs(legs: pd.DataFrame, *, household_col: str = "H_ID",
     ``W_SZS, W_SZM, W_AZS, W_AZM`` and anything else outside the range are not). A work leg that
     is not readable opens no stay (``n_invalid_times``). A stay whose closing leg is not
     readable is censored: neither open nor closed (``n_censored``).
+
+    ``log`` (default True) logs the stay counts; False for a caller that reads a subset for its own count.
 
     Returns
     -------
@@ -496,9 +502,10 @@ def stays_from_mid_legs(legs: pd.DataFrame, *, household_col: str = "H_ID",
     out.attrs["n_censored"] = n_censored
     out.attrs["n_invalid_times"] = n_invalid
     out.attrs["n_stays_considered"] = n_considered
-    logger.info("[work_time_classes] MiD stays: %d returned of %d considered; censored (a dropped "
-                "closing leg or an unreadable closing leg) %s; dropped for an invalid time %s", len(out), n_considered,
-                _rate(n_censored, n_considered), _rate(n_invalid, n_considered))
+    if log:
+        logger.info("[work_time_classes] MiD stays: %d returned of %d considered; censored (a dropped "
+                    "closing leg or an unreadable closing leg) %s; dropped for an invalid time %s", len(out),
+                    n_considered, _rate(n_censored, n_considered), _rate(n_invalid, n_considered))
     return out
 
 
@@ -635,7 +642,7 @@ def _prepared_trip_table(trips: pd.DataFrame, prepared: tuple | None, *, caller:
     return table, openers
 
 
-def stays_from_trip_table(trips: pd.DataFrame, *, prepared: tuple | None = None) -> pd.DataFrame:
+def stays_from_trip_table(trips: pd.DataFrame, *, prepared: tuple | None = None, log: bool = True) -> pd.DataFrame:
     """Stays at the own workplace from the ``synthesis.population.trips`` contract.
 
     Needs ``person_id, trip_index, departure_time, arrival_time`` (seconds) and the bool columns
@@ -655,7 +662,8 @@ def stays_from_trip_table(trips: pd.DataFrame, *, prepared: tuple | None = None)
     times)"); :func:`imputed_time_class_effect` counts the persons whose class this changes.
 
     ``prepared``: :func:`prepare_trip_table` of ``trips``, when the caller shares it with
-    :func:`unclassified_stay_causes`; the result is the same with and without it.
+    :func:`unclassified_stay_causes`; the result is the same with and without it. ``log`` (default True) logs the
+    stay counts; False for a caller that reads a subset for its own count.
 
     Returns
     -------
@@ -688,10 +696,11 @@ def stays_from_trip_table(trips: pd.DataFrame, *, prepared: tuple | None = None)
     out.attrs["n_invalid_times"] = n_invalid
     out.attrs["n_stays_considered"] = n_considered
     out.attrs["n_morning_returns_not_first"] = n_not_first
-    logger.info("[work_time_classes] trip-table stays: %d returned of %d considered; censored (a "
-                "dropped or an unreadable closing leg) %s; dropped for an invalid time %s; "
-                "is_morning_return on a non-first trip (not a stay) %d", len(out), n_considered,
-                _rate(n_censored, n_considered), _rate(n_invalid, n_considered), n_not_first)
+    if log:
+        logger.info("[work_time_classes] trip-table stays: %d returned of %d considered; censored (a "
+                    "dropped or an unreadable closing leg) %s; dropped for an invalid time %s; "
+                    "is_morning_return on a non-first trip (not a stay) %d", len(out), n_considered,
+                    _rate(n_censored, n_considered), _rate(n_invalid, n_considered), n_not_first)
     return out
 
 
@@ -700,20 +709,24 @@ def imputed_time_class_effect(trips: pd.DataFrame) -> dict:
 
     For the callers' fallback-transparency log: classifies the persons with at least one imputed trip twice, by the
     rule and with their imputed times read as observations, and compares. Returns ``persons_with_imputed_time``
-    (persons with an imputed trip), ``became_unreadable`` (classified when the imputed times are read, without a
-    class by the rule: such a person counts as ``other``), ``class_changed`` (a class both ways, a different one) and
+    (persons with an imputed trip), ``became_unreadable`` (classified when the imputed times are read, any class
+    ``other`` included, without a class by the rule: such a person counts as ``other``), ``lost_shift_class`` (the
+    part of ``became_unreadable`` whose class as read is early, late or evening: only these lose a class, since a
+    person read as ``other`` stays ``other``), ``class_changed`` (a class both ways, a different one) and
     ``became_classified`` (the reverse of ``became_unreadable``; the rule only removes stays, so a value above 0
-    means the rule is broken). Only the persons with an imputed trip are prepared again, not the whole table.
+    means the rule is broken). Only the persons with an imputed trip are prepared again, not the whole table, and
+    without logging the stays and classes of that subset (their denominators are not the caller's).
     """
     imputed = _require_complete_bool(trips, TIME_IMPUTED, caller="imputed_time_class_effect")
     persons = pd.unique(trips.loc[imputed.to_numpy(), "person_id"])
-    counts = {"persons_with_imputed_time": int(len(persons)), "became_unreadable": 0, "class_changed": 0,
-              "became_classified": 0}
+    counts = {"persons_with_imputed_time": int(len(persons)), "became_unreadable": 0, "lost_shift_class": 0,
+              "class_changed": 0, "became_classified": 0}
     if not len(persons):
         return counts
     subset = trips[trips["person_id"].isin(set(persons))]
-    by_rule = classify_persons(stays_from_trip_table(subset), ["person_id"])
-    as_observed = classify_persons(stays_from_trip_table(subset.assign(**{TIME_IMPUTED: False})), ["person_id"])
+    by_rule = classify_persons(stays_from_trip_table(subset, log=False), ["person_id"], log=False)
+    as_observed = classify_persons(stays_from_trip_table(subset.assign(**{TIME_IMPUTED: False}), log=False),
+                                   ["person_id"], log=False)
     joined = (pd.DataFrame({"person_id": persons})
               .merge(by_rule[["person_id", "work_time_class"]].rename(columns={"work_time_class": "by_rule"}),
                      on="person_id", how="left")
@@ -721,6 +734,7 @@ def imputed_time_class_effect(trips: pd.DataFrame) -> dict:
                      on="person_id", how="left"))
     rule, observed = joined["by_rule"], joined["as_observed"]
     counts["became_unreadable"] = int((rule.isna() & observed.notna()).sum())
+    counts["lost_shift_class"] = int((rule.isna() & observed.isin(SHIFT_CLASSES)).sum())
     counts["became_classified"] = int((rule.notna() & observed.isna()).sum())
     counts["class_changed"] = int((rule.notna() & observed.notna() & (rule != observed)).sum())
     return counts
@@ -732,8 +746,10 @@ def log_imputed_time_class_effect(trips: pd.DataFrame, *, log_tag: str) -> dict:
     counts = imputed_time_class_effect(trips)
     n = counts["persons_with_imputed_time"]
     logger.info("%s imputed trip times (time_imputed) read as unreadable: %d persons with an imputed trip; their "
-                "class changed for %s, they lost their class (counted as other) for %s", log_tag, n,
-                _rate(counts["class_changed"], n), _rate(counts["became_unreadable"], n))
+                "class changed for %s; they lost an early, late or evening class (counted as other) for %s; "
+                "without a class by the rule but with one as read, other included: %s", log_tag, n,
+                _rate(counts["class_changed"], n), _rate(counts["lost_shift_class"], n),
+                _rate(counts["became_unreadable"], n))
     if counts["became_classified"]:
         raise AssertionError("%s %d persons gained a work-time class by reading imputed times as unreadable; the "
                              "rule only removes stays" % (log_tag, counts["became_classified"]))

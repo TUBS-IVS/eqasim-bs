@@ -237,6 +237,16 @@ KEY_SEED_RESOLVE_TENURE_BUILDING_TYPE = (
 # dwelling sums byte-identically.
 KEY_BUILDING_TYPE_TARGETS_TO_HOUSEHOLDS = (
     "braunschweig.population.popsim.building_type_targets_to_households")
+# Warn bound of the work_time_class seed (issue #709, ADR-0219 decision 2, "Known limit (imputed times)"):
+# share in [0, 1] of the real MiD donors whose early, late or evening class the seed censors because the
+# trip build rewrites their chain (``mid.participation._classes_censored_by_chain_rewrite``). They are
+# ``other`` in the seed, while stage A of the trip build gives them imputed times, so the realised shift
+# share of the plans can exceed the target unsteered. Above the bound the stage logs the counts at warning
+# level; it never raises. ASSUMPTION: 0.05 is a parameter set here, not a measured value (the size is
+# measured on the first server run). Volatile: it only gates a log line, no result.
+KEY_WORK_TIME_CLASS_CHAIN_REWRITE_CENSORED_WARN_SHARE = (
+    "braunschweig.population.popsim.work_time_class_chain_rewrite_censored_warn_share")
+DEFAULT_WORK_TIME_CLASS_CHAIN_REWRITE_CENSORED_WARN_SHARE = 0.05
 # Input consistency of the KREIS control table against the grid tables (issue #658, Part A). The
 # code defaults are the LEGACY values: every key at its default reproduces the control tables
 # value for value (tests/test_popsim_input_consistency_guard.py compares the parsed values).

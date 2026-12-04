@@ -260,7 +260,8 @@ def test_both_seed_paths_write_the_seed_counts_into_the_stage_report(tmp_path, p
 
     on_names = off_names + ["work_time_class"]
     popsim_stage._write_work_time_class_seed_report(
-        context, _seed_from(path, tmp_path, on_names), _registry_entries(on_names))
+        context, _seed_from(path, tmp_path, on_names), _registry_entries(on_names),
+        chain_rewrite_censored_warn_share=0.05)
     entry = json.loads(report_file.read_text(encoding="utf-8"))["work_time_class_seed"]
     assert entry["n_real_donors"] == 3
     assert entry["n_real_donors_without_classified_stay"] == 1
@@ -272,7 +273,8 @@ def test_both_seed_paths_write_the_seed_counts_into_the_stage_report(tmp_path, p
     assert entry["share_unclassified_stays"] == 0.0
 
     popsim_stage._write_work_time_class_seed_report(
-        context, _seed_from(path, tmp_path, off_names), _registry_entries(off_names))
+        context, _seed_from(path, tmp_path, off_names), _registry_entries(off_names),
+        chain_rewrite_censored_warn_share=0.05)
     assert json.loads(report_file.read_text(encoding="utf-8")) == {
         "zgb_cell_filter": {"n": 1}, "work_time_class_seed": None}
 
@@ -281,8 +283,37 @@ def test_both_seed_paths_write_the_seed_counts_into_the_stage_report(tmp_path, p
     stripped = _seed_from(path, tmp_path, on_names)
     stripped.attrs.clear()
     with pytest.raises(ValueError, match="counts missing"):
-        popsim_stage._write_work_time_class_seed_report(context, stripped, _registry_entries(on_names))
+        popsim_stage._write_work_time_class_seed_report(context, stripped, _registry_entries(on_names),
+                                                        chain_rewrite_censored_warn_share=0.05)
     assert json.loads(report_file.read_text(encoding="utf-8"))["work_time_class_seed"] is None
+
+
+@pytest.mark.parametrize("n_censored, warns", [(6, True), (5, False), (4, False)])
+def test_the_chain_rewrite_censoring_warns_above_its_bound_and_never_raises(tmp_path, caplog, n_censored, warns):
+    """Of 100 real donors, ``n_censored`` lose an early/late/evening class to the chain rewrite (ADR-0219 decision
+    2, Known limit): above the warn bound 5 % the stage logs the counts at warning level, at or below it does not;
+    neither raises (the defect: a bound that never fires, or one that stops the run)."""
+    import logging
+    from braunschweig.popsim import mid
+    from braunschweig.popsim import stage as popsim_stage
+    seed = pd.DataFrame({"H_ID": [1]})
+    seed.attrs[mid.participation.WORK_TIME_CLASS_SEED_COUNTS_ATTR] = {
+        "n_real_donors": 100, "n_real_donors_chain_rewritten": 10,
+        "n_real_donors_chain_rewritten_with_readable_class": 8,
+        "n_real_donors_class_censored_by_chain_rewrite": n_censored,
+        "share_real_donors_class_censored_by_chain_rewrite": n_censored / 100,
+        "class_censored_by_chain_rewrite": {"early": n_censored, "late": 0, "evening": 0}}
+    context = type("_Context", (), {"path": lambda self: str(tmp_path)})()
+    with caplog.at_level(logging.INFO):
+        popsim_stage._write_work_time_class_seed_report(
+            context, seed, _registry_entries(["work_time_class"]), chain_rewrite_censored_warn_share=0.05)
+    warnings = [r for r in caplog.records if r.levelno == logging.WARNING and "chain" in r.getMessage()]
+    assert bool(warnings) == warns
+    if warns:
+        assert f"{n_censored}/100" in warnings[0].getMessage()
+    with pytest.raises(ValueError, match="must lie in"):
+        popsim_stage._write_work_time_class_seed_report(
+            context, seed, _registry_entries(["work_time_class"]), chain_rewrite_censored_warn_share=1.5)
 
 
 
@@ -527,7 +558,9 @@ def _imputed_time_wege(case):
     14:00-14:30 (the only valid chain, so the stage-A pools are its 05:30 departure and its 8-hour stay at work).
     Every leg carries wegmin_imp1 = 30 minutes."""
     days = {"unreadable_work_arrival": [(1, (5, 30, 99, 99)), (8, (14, 0, 14, 30))],
-            "unreadable_later_leg": [(1, (5, 30, 6, 0)), (8, (14, 0, 14, 30)), (4, (18, 0, 99, 99))]}
+            "unreadable_later_leg": [(1, (5, 30, 6, 0)), (8, (14, 0, 14, 30)), (4, (18, 0, 99, 99))],
+            "unreadable_later_leg_of_a_regular_day": [(1, (7, 30, 8, 0)), (8, (16, 0, 16, 30)),
+                                                      (4, (18, 0, 99, 99))]}
     legs = [(1, 1, w_id + 1, purpose, times) for w_id, (purpose, times) in enumerate(days[case])]
     legs += [(5, 1, 1, 1, (5, 30, 6, 0)), (5, 1, 2, 8, (14, 0, 14, 30))]
     return pd.DataFrame({
@@ -538,9 +571,13 @@ def _imputed_time_wege(case):
         "W_FOLGETAG": 0, "hvm_imp": 4, "wegkm": 5.0, "wegkm_imp": 5.0, "wegmin_imp1": 30.0})
 
 
-@pytest.mark.parametrize("case, censored_by_rewrite", [("unreadable_work_arrival", {}),
-                                                       ("unreadable_later_leg", {"early": 1})])
-def test_an_imputed_time_is_no_observation_in_the_seed_nor_on_the_reporting_day(case, censored_by_rewrite):
+@pytest.mark.parametrize("case, censored_by_rewrite, n_with_readable_class", [
+    ("unreadable_work_arrival", {}, 0),
+    ("unreadable_later_leg", {"early": 1}, 1),
+    # The readable legs give 'other' (08:00-16:00): no class is lost, the donor counts only in the total.
+    ("unreadable_later_leg_of_a_regular_day", {}, 1)])
+def test_an_imputed_time_is_no_observation_in_the_seed_nor_on_the_reporting_day(case, censored_by_rewrite,
+                                                                               n_with_readable_class, caplog):
     """Donor 1/1 has a leg with an unreadable time, so the trip build rewrites (imputes) every time of its chain:
     the reporting day reads the imputed times as unreadable, in the person's own day and in a donor day spliced
     into another plan, and the seed reads the same legs as unreadable (one predicate), also where its readable
@@ -553,12 +590,21 @@ def test_an_imputed_time_is_no_observation_in_the_seed_nor_on_the_reporting_day(
     seed_persons = pd.DataFrame({
         "H_ID": [1, 5], "P_ID": [1, 1], "HP_ALTER": [40, 45], "employment_status": ["vollzeit", "vollzeit"],
         "member_imputed": [False, False], "source_H_ID": [1, 5], "source_P_ID": [1, 1]})
-    seed = derive_work_time_class_seed(seed_persons, wege, exclude_rbw_legs=True,
-                                       drop_leading_arrive_home_leg=True, max_unclassified_stay_share=1.0)
+    import logging
+    with caplog.at_level(logging.INFO, logger=wtc.logger.name):
+        seed = derive_work_time_class_seed(seed_persons, wege, exclude_rbw_legs=True,
+                                           drop_leading_arrive_home_leg=True, max_unclassified_stay_share=1.0)
+    # The count of the chain-rewrite subset logs no stay or class line of its own (other denominators).
+    messages = [r.getMessage() for r in caplog.records if r.name == wtc.logger.name]
+    assert sum(m.startswith("[work_time_classes] MiD stays") for m in messages) == 1
+    assert sum("persons classified" in m for m in messages) == 1
     assert seed.set_index(["H_ID", "P_ID"])["work_time_class"].to_dict() == {(1, 1): "other", (5, 1): "early"}
     counts = seed.attrs[WORK_TIME_CLASS_SEED_COUNTS_ATTR]
     assert counts["n_real_donors_chain_rewritten"] == 1
+    assert counts["n_real_donors_chain_rewritten_with_readable_class"] == n_with_readable_class
     assert counts["n_real_donors_class_censored_by_chain_rewrite"] == sum(censored_by_rewrite.values())
+    assert counts["share_real_donors_class_censored_by_chain_rewrite"] == pytest.approx(
+        sum(censored_by_rewrite.values()) / 2)
     assert {k: v for k, v in counts["class_censored_by_chain_rewrite"].items() if v} == censored_by_rewrite
 
     persons = pd.DataFrame({"person_id": ["p", "q"], "H_ID": [1, 5], "P_ID": [1, 1]})
@@ -573,7 +619,8 @@ def test_an_imputed_time_is_no_observation_in_the_seed_nor_on_the_reporting_day(
         # Positive control: read as observations, the imputed times make p an early duty (the defect).
         assert _reporting_day_class(table.assign(time_imputed=False))["p"] == "early"
         effect = wtc.imputed_time_class_effect(table)
-        assert (effect["persons_with_imputed_time"], effect["became_unreadable"], effect["class_changed"]) == (1, 1, 0)
+        assert (effect["persons_with_imputed_time"], effect["became_unreadable"], effect["lost_shift_class"],
+                effect["class_changed"]) == (1, 1, 1, 0)
 
     donor_trips = donor_pool.donor_trips(
         pd.DataFrame({"HP_ID": ["1_1", "5_1"], "H_ID": [1, 5], "P_ID": [1, 1]}),
@@ -588,6 +635,22 @@ def test_an_imputed_time_is_no_observation_in_the_seed_nor_on_the_reporting_day(
     assert diagnostics["n_persons_replaced"] == 1
     assert day["time_imputed"].dtype == bool and day["time_imputed"].any()
     assert _reporting_day_class(day).get("r", "other") == "other"
+
+
+@pytest.mark.parametrize("work_departure_h, lost_shift_class", [(5, 1), (7, 0)])
+def test_only_a_shift_class_read_from_imputed_times_counts_as_lost(work_departure_h, lost_shift_class):
+    """p's two trips carry imputed times: no class by the rule. Read as observations, a 05:30 work trip makes an
+    early duty (a lost shift class), a 07:30 one a regular day ('other', which p stays: became unreadable, but no
+    class lost). The defect: counting the 'other' day as a lost class inflates the logged rate."""
+    trips = pd.DataFrame({
+        "person_id": ["p", "p"], "trip_index": [0, 1],
+        "departure_time": [(work_departure_h * 60 + 30) * 60.0, (work_departure_h + 9) * 3600.0],
+        "arrival_time": [(work_departure_h + 1) * 3600.0, ((work_departure_h + 9) * 60 + 30) * 60.0],
+        "to_own_workplace": [True, False], "is_synthetic_closure": False,
+        "followed_by_dropped_leg": False, "time_imputed": True})
+    effect = wtc.imputed_time_class_effect(trips)
+    assert effect == {"persons_with_imputed_time": 1, "became_unreadable": 1, "lost_shift_class": lost_shift_class,
+                      "class_changed": 0, "became_classified": 0}
 
 
 @pytest.mark.parametrize("marker", ["followed_by_dropped_leg", "time_imputed"])
