@@ -1,4 +1,7 @@
 """Acceptance rule for district controls and the evaluation of two PopulationSim runs (#709)."""
+import os
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -133,7 +136,8 @@ def test_a_margin_that_cannot_be_evaluated_is_a_row_with_a_reason():
 def _fit(rows):
     frame = pd.DataFrame(rows, columns=["ars5", "control", "category", "tier", "target_share",
                                         "realised_share", "meets_target", "reason"])
-    return frame.assign(file_share=frame["target_share"])
+    return frame.assign(file_share=frame["target_share"], realised_share_home=frame["realised_share"],
+                        district_basis=ca.DISTRICT_BASIS_SOLVE)
 
 
 def _row(control, category, tier, met, ars5=D1, reason="", target=0.2):
@@ -247,12 +251,13 @@ def _stage_frame():
     """Shaped like ``braunschweig.popsim.stage.execute``: two clones of donor household 1 in different
     districts (same ``H_ID``, different ``household_id``), and one household of another donor."""
     rows = []
-    for household_id, donor, district, cars, members in [
-            (f"{D1}_1_0", 1, D1, 0, [1, 2]), (f"{D2}_1_0", 1, D2, 0, [1, 2]), (f"{D2}_2_0", 2, D2, 1, [1])]:
+    for household_id, donor, district, cars, members, cell in [
+            (f"{D1}_1_0", 1, D1, 0, [1, 2], "c1"), (f"{D2}_1_0", 1, D2, 0, [1, 2], "c2"),
+            (f"{D2}_2_0", 2, D2, 1, [1], "c3")]:
         for p in members:
             rows.append({"household_id": household_id, "person_id": f"{household_id}_{p}", "H_ID": donor,
                          "P_ID": p, "source_H_ID": donor, "source_P_ID": p, "departement_id": district,
-                         "age": 40, "number_of_cars": cars})
+                         "ZENSUS100m": cell, "age": 40, "number_of_cars": cars})
     return pd.DataFrame(rows)
 
 
@@ -529,9 +534,21 @@ def _write_cli_inputs(tmp_path, script):
         solved = _configured_kreis_fields(script, run) + _SCHOOL
         assert (set(_WTC) <= set(solved)) == (run == "on")
         _write_solve(tmp_path / f"{run}_work", 0, solved, {"KREIS": districts, **{f: [10, 20] for f in solved}})
+        # the solve geography (no border cell here) and the households the batch placed
+        pd.DataFrame({"ZENSUS100m": ["c1", "c2", "c3"], "ZENSUS1km": ["p1", "p2", "p3"], "STAAT": 1, "WELT": 1,
+                      "KREIS": [D1, D2, D2]}).to_csv(data / "geo_cross_walk.csv", index=False)
+        _write_batch_output(tmp_path / f"{run}_work", _stage_frame())
         work_dirs[run] = str(tmp_path / f"{run}_work")
     common = ["--data", str(data_root), "--kreis-controls", str(census), "--out-dir", str(out), "--mid-wege", str(wege)]
     return common, {run: str(tmp_path / f"{run}.p") for run in ("off", "on")}, work_dirs
+
+
+def _write_batch_output(work_dir, stage_frame):
+    """``batch_000/output/final_expanded_household_ids.csv``: one row per placed household (cell, donor)."""
+    output = Path(work_dir) / "batch_000" / "output"
+    output.mkdir(parents=True, exist_ok=True)
+    placed = stage_frame.drop_duplicates("household_id")
+    placed[["ZENSUS100m", "H_ID"]].to_csv(output / "final_expanded_household_ids.csv", index=False)
 
 
 def _pair_args(stages, work_dirs, off="off", on="on"):
@@ -574,10 +591,19 @@ def test_the_script_evaluates_two_stage_outputs_end_to_end(tmp_path):
     assert "(the control is off in that run)" in expected_part.splitlines()[0]
     assert f"Run without the control: {len(wtc['off'])} margins, expected" in expected_part
     assert "on.p (sha256 " in summary and "commit of the evaluation code: " in summary
+    # independent runs with identical populations stay valid and are told apart by their provenance
+    assert "byte-identical" in summary and "batch outputs of the work directory, run with the control: sha256" in summary
+    assert "District geography: solve district" in summary
+    fit_csv = pd.read_csv(out / "control_fit_on.csv", dtype={"ars5": str})
+    assert set(fit_csv["district_basis"]) == {ca.DISTRICT_BASIS_SOLVE} and "realised_share_home" in fit_csv
     assert "control_tiers: tier0,tier1,tier2,tier3" in summary and "exclude_rbw_legs (class derivation): True" in summary
     acceptance = pd.read_csv(out / "acceptance_populationsim.csv", dtype={"ars5": str})
     assert set(acceptance["point"]) == {0, 1, 2, 3, 4}
     assert acceptance.query("point == 0")["passed"].all()  # a real OFF/ON pair
+    identity = acceptance.query("point == 0 and scope == 'run identity'")
+    assert len(identity) == 1 and identity["reason"].str.contains("all 3 placed households").all()
+    assert set(acceptance.query("point in (1, 4)")["district_basis"]) == {ca.DISTRICT_BASIS_SOLVE}
+    assert set(acceptance.query("point == 3")["district_basis"]) == {ca.DISTRICT_BASIS_HOME}
     assert "Verdict: FAILED" in summary
 
 
@@ -595,7 +621,7 @@ def test_the_script_rejects_a_pair_that_is_no_off_on_pair(tmp_path, case):
     # --diagnostics-only covers failed rows, never an invalid pair
     assert script.main(args + common + ["--diagnostics-only"]) == script.EXIT_INVALID_PAIR
     acceptance = pd.read_csv(tmp_path / "out" / "acceptance_populationsim.csv", dtype={"ars5": str})
-    pair = acceptance[acceptance["point"] == 0]
+    pair = acceptance[(acceptance["point"] == 0) & (acceptance["scope"] == "run pair")]
     assert len(pair) and not pair["passed"].any() and pair["reason"].str.contains(expected).any()
     assert "Verdict: INVALID PAIR" in (tmp_path / "out" / "summary.md").read_text(encoding="utf-8")
 
@@ -678,3 +704,149 @@ def test_an_incomplete_census_denominator_fails_the_school_comparisons_of_its_di
     assert not two.loc[D1, "passed"].any()
     assert two.loc[D1, "reason"].str.contains("SCHULABS_STP__21").all()
     assert two.loc[D2, "passed"].all()  # positive control: the complete district passes
+
+
+# --------------------------------------------------------------------------- #
+# Solve-based margins on the district geography the solve used
+# --------------------------------------------------------------------------- #
+
+def _border_case(tmp_path):
+    """Thread PRRT_kwDOSJgwj86_tJlV: a 20-person cell in D1, its 10-person sibling in D2 (same 1 km parent), and
+    a separate 20-person cell in D2; all ten early workers live in the sibling. The crosswalk comes from the
+    production builder (dominant district per 1 km parent, population-weighted) and the home district from
+    the production zone derivation; the crosswalk is written and read back as the stage's batch file."""
+    from braunschweig.popsim import folders
+    from braunschweig.popsim.assembly import ARS_COLUMN, derive_zone_ids
+    cells = pd.DataFrame({"ZENSUS100m": ["a", "b", "c"], "ZENSUS1km": ["p1", "p1", "p2"],
+                          ARS_COLUMN: [f"{D1}0000000", f"{D2}0000000", f"{D2}0000000"],
+                          "POP_TOTAL_100m_adj": [20.0, 10.0, 20.0]})
+    crosswalk = folders.build_geo_crosswalk(cells, id_col_100m="ZENSUS100m", parent_col="ZENSUS1km",
+                                            ars_col=ARS_COLUMN, resolve_parent_kreis=True,
+                                            kreis_weight_col="POP_TOTAL_100m_adj")
+    data = tmp_path / "work" / "batch_000" / "data"
+    data.mkdir(parents=True)
+    crosswalk.to_csv(data / "geo_cross_walk.csv", index=False)  # as folders.write_popsim_folder writes it
+    rows = []
+    for cell, n, klass in (("a", 20, "other"), ("b", 10, "early"), ("c", 20, "other")):
+        ars = cells.set_index("ZENSUS100m").loc[cell, ARS_COLUMN]
+        for i in range(n):
+            rows.append({"household_id": f"{cell}_{i}_0", "person_id": f"{cell}_{i}_0_1", "H_ID": i, "P_ID": 1,
+                         "ZENSUS100m": cell, ARS_COLUMN: ars, "HP_ALTER": 40, "work_time_class": klass})
+    frame = derive_zone_ids(pd.DataFrame(rows))
+    margins = pd.DataFrame([{**_margin(k, "work_time_class", c, "person", f"(persons.work_time_class == '{c}')",
+                                       0.2, min_age=14), "active": True}
+                            for k in (D1, D2) for c in ("early", "other")])
+    solve = pd.DataFrame({"work_time_class_early_KREIS": [10.0, 0.0], "work_time_class_other_KREIS": [20.0, 20.0]},
+                         index=pd.Index([D1, D2], name="ars5"))
+    return tmp_path / "work", frame, ca.apply_solve_targets(margins, solve)
+
+
+def test_solve_margins_are_counted_on_the_district_geography_of_the_solve(tmp_path):
+    work_dir, frame, margins = _border_case(tmp_path)
+    crosswalk = ca.read_solve_crosswalk(work_dir)
+    households, persons = ca.split_stage_population(frame, solve_crosswalk=crosswalk)
+    assert persons.groupby(ca.SOLVE_DISTRICT_COLUMN).size().to_dict() == {D1: 30, D2: 20}  # the solve geography
+    assert persons.groupby("ars5").size().to_dict() == {D1: 20, D2: 30}  # the actual home districts
+    fit = ca.control_fit(households, persons, margins, solve_district_column=ca.SOLVE_DISTRICT_COLUMN)
+    early = fit[fit["category"] == "early"].set_index("ars5")
+    # exact on the solve geography: 10 of 30 in D1, 0 of 20 in D2
+    assert early.loc[D1, "realised_share"] == pytest.approx(10 / 30) and early.loc[D1, "n_units"] == 30
+    assert early.loc[D2, "realised_share"] == 0.0 and early.loc[D2, "n_units"] == 20
+    assert fit["meets_target"].all() and (fit["reason"] == "").all()
+    assert (fit["district_basis"] == ca.DISTRICT_BASIS_SOLVE).all()
+    # the actual home districts are kept beside it: 0 of 20 in D1, 10 of 30 in D2
+    assert early.loc[D1, "realised_share_home"] == 0.0
+    assert early.loc[D2, "realised_share_home"] == pytest.approx(1 / 3)
+    one = ca.evaluate_control_runs(fit, fit, _diaries()).query("point == 1")
+    assert one["passed"].all() and (one["district_basis"] == ca.DISTRICT_BASIS_SOLVE).all()
+    # the counter-proof: counted by the home district, as before, both early targets fail
+    home = ca.control_fit(households, persons, margins)
+    assert not home.loc[home["category"] == "early", "meets_target"].any()
+    assert (home["district_basis"] == ca.DISTRICT_BASIS_HOME).all()
+
+
+def test_a_missing_crosswalk_or_an_unknown_placed_cell_raises(tmp_path):
+    work_dir, frame, _ = _border_case(tmp_path)
+    crosswalk = ca.read_solve_crosswalk(work_dir)
+    with pytest.raises(ValueError, match="not in the solve's geo_cross_walk"):
+        ca.split_stage_population(frame.assign(ZENSUS100m=frame["ZENSUS100m"].replace({"c": "z"})),
+                                  solve_crosswalk=crosswalk)
+    with pytest.raises(KeyError, match="ZENSUS100m"):
+        ca.split_stage_population(frame.drop(columns="ZENSUS100m"), solve_crosswalk=crosswalk)
+    (work_dir / "batch_000" / "data" / "geo_cross_walk.csv").unlink()
+    with pytest.raises(FileNotFoundError, match="geo_cross_walk.csv"):
+        ca.read_solve_crosswalk(work_dir)
+
+
+def test_point_two_judges_the_census_on_the_home_district_and_the_solve_columns_on_the_solve_district():
+    row = _row("schulabschluss_low", "yes", "tier3", True)  # realised on the solve geography = target 0.2
+    fit = _fit([row]).assign(realised_share_home=0.30)  # the actual home district holds 30 %
+    two = ca.evaluate_control_runs(fit, fit, _diaries()).query("point == 2").iloc[0]
+    assert not two["passed"] and two["value"] == pytest.approx(10.0)  # census verdict on the home district
+    assert two["solve_value"] == pytest.approx(0.0) and bool(two["solve_met"])  # solve part on the solve district
+    assert "home district" in two["district_basis"] and "solve district" in two["district_basis"]
+
+
+
+# --------------------------------------------------------------------------- #
+# Point 0: one stage population cannot be both arms
+# --------------------------------------------------------------------------- #
+
+@pytest.mark.parametrize("alias", ["same_path", "other_spelling", "hard_link"])
+def test_the_script_refuses_one_stage_cache_file_as_both_runs(tmp_path, alias):
+    """Thread PRRT_kwDOSJgwj86_tJlC: --off and --on name one file while the two work dirs are right."""
+    script = _script()
+    common, stages, work_dirs = _write_cli_inputs(tmp_path, script)
+    on = Path(stages["on"])
+    if alias == "same_path":
+        off = on
+    elif alias == "other_spelling":
+        off = on.parent / "on_work" / ".." / on.name
+    else:
+        off = tmp_path / "linked.p"
+        os.link(on, off)
+    stages = {**stages, "off": str(off)}
+    assert script.main(_pair_args(stages, work_dirs) + common + ["--diagnostics-only"]) == script.EXIT_INVALID_PAIR
+    acceptance = pd.read_csv(tmp_path / "out" / "acceptance_populationsim.csv", dtype={"ars5": str})
+    identity = acceptance.query("point == 0 and scope == 'run identity'")
+    assert not identity["passed"].any() and identity["reason"].str.contains("same stage cache file").any()
+    assert "Verdict: INVALID PAIR" in (tmp_path / "out" / "summary.md").read_text(encoding="utf-8")
+
+
+def test_the_script_checks_each_stage_cache_file_against_its_own_work_directory(tmp_path):
+    """A stage file of another run (here: one more household than the off solve placed) is no pair member."""
+    import pickle
+    script = _script()
+    common, stages, work_dirs = _write_cli_inputs(tmp_path, script)
+    other = pd.concat([_stage_frame(), _stage_frame().iloc[[4]].assign(household_id=f"{D2}_2_1",
+                                                                      person_id=f"{D2}_2_1_1")], ignore_index=True)
+    with open(tmp_path / "other.p", "wb") as handle:
+        pickle.dump(other, handle)
+    stages = {**stages, "off": str(tmp_path / "other.p")}
+    assert script.main(_pair_args(stages, work_dirs) + common + ["--diagnostics-only"]) == script.EXIT_INVALID_PAIR
+    acceptance = pd.read_csv(tmp_path / "out" / "acceptance_populationsim.csv", dtype={"ars5": str})
+    reasons = acceptance.query("point == 0 and not passed")["reason"]
+    assert reasons.str.contains("run without the control does not hold the population of its work directory").any()
+    assert reasons.str.contains("1 of 4 placed households").any()
+
+
+def test_the_script_refuses_two_stage_cache_files_with_one_synpp_name(tmp_path):
+    import shutil
+    script = _script()
+    common, stages, work_dirs = _write_cli_inputs(tmp_path, script)
+    name = "braunschweig.popsim.stage__" + "0" * 32 + ".p"
+    for run in ("off", "on"):
+        (tmp_path / f"cache_{run}").mkdir()
+        shutil.copyfile(stages[run], tmp_path / f"cache_{run}" / name)
+    stages = {run: str(tmp_path / f"cache_{run}" / name) for run in ("off", "on")}
+    assert script.main(_pair_args(stages, work_dirs) + common) == script.EXIT_INVALID_PAIR
+    acceptance = pd.read_csv(tmp_path / "out" / "acceptance_populationsim.csv", dtype={"ars5": str})
+    assert acceptance.query("point == 0 and not passed")["reason"].str.contains("synpp name").any()
+
+
+def test_the_script_needs_the_crosswalk_of_each_run(tmp_path):
+    script = _script()
+    common, stages, work_dirs = _write_cli_inputs(tmp_path, script)
+    (Path(work_dirs["on"]) / "batch_000" / "data" / "geo_cross_walk.csv").unlink()
+    with pytest.raises(FileNotFoundError, match="geo_cross_walk.csv"):
+        script.main(_pair_args(stages, work_dirs) + common)

@@ -13,10 +13,16 @@ Exit status (the reports are written in every case):
 * 0: the two runs form an OFF/ON pair and every acceptance row passed (or ``--diagnostics-only`` was given
   and the pair is valid);
 * 4 (``EXIT_ACCEPTANCE_FAILED``): at least one acceptance row of points 1 to 4 failed;
-* 3 (``EXIT_INVALID_PAIR``): the two runs are no OFF/ON pair (point 0, ``control_acceptance.check_run_pair``):
-  the run with the control must have solved the work-time-class control and the run without it must not,
-  every other KREIS control must be solved by both or neither, and the configured registry controls of each
-  run (point 4's list) must equal those its batches solved. ``--diagnostics-only`` does not cover this case.
+* 3 (``EXIT_INVALID_PAIR``): the two runs are no OFF/ON pair (point 0). Run identity (:func:`run_identity_rows`):
+  ``--off`` and ``--on`` must be two different files and ``--off-work-dir`` / ``--on-work-dir`` two different
+  directories (``os.path.samefile``, so a symlink, hard link or another spelling of one path is the same
+  file); two synpp cache names (``<stage>__<hash>.p``) must not be equal (the hash covers the stage's
+  config, the control toggle included); and the placed households of each stage cache file must be rows of
+  its own work directory's batch outputs (``control_acceptance.stage_matches_work_dir``). Solve
+  (``control_acceptance.check_run_pair``): the run with the control must have solved the work-time-class
+  control and the run without it must not, every other KREIS control must be solved by both or neither,
+  and the configured registry controls of each run (point 4's list) must equal those its batches solved.
+  ``--diagnostics-only`` does not cover this case.
 ``--diagnostics-only``: exit 0 although acceptance rows failed, for callers that only want the reports.
 
 Inputs
@@ -25,7 +31,14 @@ Inputs
   ``person_id`` (the PLACED household and person); ``H_ID`` / ``P_ID`` are the MiD donor ids, shared by every
   clone of a donor. The district of a placed household is its ``departement_id`` (5 digits); households are
   built from the distinct ``household_id`` (a household with two districts raises).
-* ``--off-work-dir`` / ``--on-work-dir``: the work directory of each run's PopulationSim stage. The stage
+* ``--off-work-dir`` / ``--on-work-dir``: the work directory of each run's PopulationSim stage. Its
+  ``batch_*/data/geo_cross_walk.csv`` gives the district geography the solve used
+  (``control_acceptance.read_solve_crosswalk``; required, a missing file raises): the margins compared with
+  the solve's targets (points 1 and 4, the solve columns of point 2) are counted on the KREIS of the placed
+  100 m cell (``ZENSUS100m``) in that crosswalk, where every child of a border-crossing 1 km parent sits in
+  the parent's dominant district; the census verdict of point 2 and the diaries of point 3 on the actual
+  home district (``departement_id``). Its ``batch_*/output/final_expanded_household_ids.csv`` ties the stage
+  cache file to the run (point 0). The stage
   output carries no seed-only column (``trip_class``, ``work_by_employment``, ``education_flag`` ...); a
   placed unit's value is the one of its donor row in the seed the solve ran on, which the stage writes
   into ``batch_*/data/seed_households.csv`` / ``seed_persons.csv`` (raw MiD ids). They are read by
@@ -66,8 +79,9 @@ Outputs under ``--out-dir``: ``margins_used_off.csv``, ``margins_used_on.csv``, 
 ``control_fit_on.csv``, ``diaries_on.csv``, ``acceptance_populationsim.csv`` (point 0 = the pair check, points
 1 to 4; point 2 is judged on the census share, with the comparison to the solve's share in ``solve_*`` columns)
 and ``summary.md`` (the verdict ``PASSED`` / ``FAILED`` / ``INVALID PAIR`` and the failed rows first; with the
-run identification: file names and sha256 of the two stage cache files, the commit of the evaluation code). No
-input path is written into any of them.
+run identification: file names, synpp stage hashes and sha256 of the two stage cache files, the digest of each
+work directory's batch outputs, the commit of the evaluation code). Every fit and acceptance row names the district
+geography its realised shares were counted on (``district_basis``). No input path is written into any of them.
 
 HONESTY CAVEAT: the targets steer the raking, so a met target is convergence, not agreement with reality;
 the points test the mechanism and the robustness of the existing controls.
@@ -77,7 +91,9 @@ from __future__ import annotations
 import argparse
 import hashlib
 import logging
+import os
 import pickle
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -156,18 +172,19 @@ def read_popsim_config(path: Path) -> dict:
     return {k: ("on" if v is True else "off" if v is False else v) for k, v in values.items()}
 
 
-def read_stage_population(path: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
+def read_stage_population(path: Path, solve_crosswalk: pd.Series | None = None) -> tuple[pd.DataFrame, pd.DataFrame]:
     """``(households, persons)`` from the PopulationSim stage's synpp cache file.
 
     The stage (``braunschweig.popsim.stage``, ``execute``) returns ONE person-level frame; synpp
     stores it as a pickle (the ``<stage>__<hash>.p`` file of the cache directory). ``pickle.load``
-    runs code from the file: pass only a cache file of your own run.
+    runs code from the file: pass only a cache file of your own run. ``solve_crosswalk``
+    (``control_acceptance.read_solve_crosswalk`` of the run) adds the solve district of every placed unit.
     """
     with open(path, "rb") as handle:
         frame = pickle.load(handle)
     if not isinstance(frame, pd.DataFrame):
         raise TypeError(f"{path.name}: expected the stage's person frame, got {type(frame).__name__}")
-    households, persons = ca.split_stage_population(frame)
+    households, persons = ca.split_stage_population(frame, solve_crosswalk=solve_crosswalk)
     LOGGER.info("[evaluate] stage population %s: %d placed households, %d persons", path.name,
                 len(households), len(persons))
     return households, persons
@@ -240,6 +257,87 @@ def file_sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+#: A synpp cache file name: ``<stage>__<hash>.p`` (``synpp.pipeline``: the stage name and the hex digest over its
+#: config and its parents' hashes).
+SYNPP_CACHE_NAME = re.compile(r"^(?P<stage>.+)__(?P<hash>[0-9a-f]{32,64})\.p$")
+
+
+def synpp_stage_hash(path: Path) -> str | None:
+    """The hash of a synpp cache file name, or ``None`` when the name is no synpp cache name."""
+    match = SYNPP_CACHE_NAME.match(Path(path).name)
+    return match.group("hash") if match else None
+
+
+def work_dir_output_digest(work_dir: Path) -> str:
+    """sha256 over the batch output files of a work directory in batch order, or ``none`` without any."""
+    digest, found = hashlib.sha256(), False
+    for path in sorted(Path(work_dir).glob(f"batch_*/output/{ca.BATCH_OUTPUT_FILE}")):
+        digest.update(path.parent.parent.name.encode("utf-8"))
+        digest.update(path.read_bytes())
+        found = True
+    return digest.hexdigest() if found else "none"
+
+
+def run_identity_rows(stage_files: dict, work_dirs: dict, households: dict, digests: dict) -> tuple[pd.DataFrame, dict]:
+    """Point 0, run identity: whether ``--off`` and ``--on`` name two different runs, each the one of its work dir.
+
+    ``stage_files`` / ``work_dirs`` / ``households`` / ``digests``: keyed ``off`` / ``on`` (the stage cache
+    files, the work directories, the placed households read from the files, the files' sha256). Fails when
+    the two stage files or the two work directories are one file system object (``os.path.samefile``: a
+    symlink, hard link or another spelling of a path included), when both files carry the same synpp cache
+    name (one stage configuration: the synpp hash covers the stage's config, the control toggle included),
+    or when a file's placed households are no rows of its own work directory's batch outputs
+    (``control_acceptance.stage_matches_work_dir``). A work directory without any batch output cannot be
+    checked: that is logged as a warning and named in the row's reason and the summary.
+
+    Two different files with identical bytes are allowed (independent runs can place the same households);
+    they are told apart by their provenance, which the returned identification lists: file name, synpp
+    hash, sha256 of each file and the digest of each work directory's batch outputs, plus a note when the
+    two files are byte-identical.
+
+    Returns the point-0 rows (``control_acceptance.point_zero_rows``, scope ``run identity``) and the
+    identification entries of the summary.
+    """
+    labels = {"off": "without the control", "on": "with the control"}
+    problems, checked = [], []
+    if os.path.samefile(stage_files["off"], stage_files["on"]):
+        problems.append("--off and --on name the same stage cache file (one population passed as both runs)")
+    if os.path.samefile(work_dirs["off"], work_dirs["on"]):
+        problems.append("--off-work-dir and --on-work-dir name the same work directory (one solve passed as both runs)")
+    hashes = {name: synpp_stage_hash(path) for name, path in stage_files.items()}
+    if hashes["off"] is not None and Path(stage_files["off"]).name == Path(stage_files["on"]).name:
+        problems.append(f"both stage cache files carry the synpp name {Path(stage_files['on']).name}: one stage "
+                        "configuration, while the control toggle is part of the stage's synpp hash")
+    for name in ("off", "on"):
+        match = ca.stage_matches_work_dir(households[name], work_dirs[name])
+        if match is None:
+            LOGGER.warning("[evaluate] run %s: the work directory holds no batch output; the stage cache file "
+                           "cannot be checked against it", labels[name])
+            checked.append(f"run {labels[name]}: not checked against its work directory (no batch output)")
+        elif match["n_unmatched"]:
+            problems.append(f"the stage cache file of the run {labels[name]} does not hold the population of its work "
+                            f"directory: {match['n_unmatched']} of {match['n_households']} placed households are no "
+                            f"row of its batch outputs ({match['n_output_rows']} rows)")
+        else:
+            checked.append(f"run {labels[name]}: all {match['n_households']} placed households are rows of its work "
+                           "directory's batch outputs")
+    identification = {}
+    for name in ("off", "on"):
+        identification[f"stage cache file, run {labels[name]}"] = (
+            f"{Path(stage_files[name]).name} (sha256 {digests[name]}; synpp stage hash "
+            f"{hashes[name] or 'none: no synpp cache name'})")
+        identification[f"batch outputs of the work directory, run {labels[name]}"] = (
+            f"sha256 {work_dir_output_digest(work_dirs[name])}")
+    if digests["off"] == digests["on"] and not problems:
+        LOGGER.warning("[evaluate] the two stage cache files are byte-identical: identical realised populations")
+        identification["identical populations"] = (
+            "the two stage cache files are byte-identical (two runs that placed the same population); they are "
+            "told apart only by the file names, synpp hashes and work directories listed above")
+    rows = ca.point_zero_rows("run identity", problems,
+                              "two different stage cache files and work directories; " + "; ".join(checked))
+    return rows, identification
+
+
 def evaluation_commit() -> str:
     """``git rev-parse HEAD`` of the repository holding this script, or ``unknown`` (logged) without git."""
     try:
@@ -269,6 +367,9 @@ def write_summary(path: Path, acceptance: pd.DataFrame, fit_off: pd.DataFrame, f
     lines = ["# Work-time class control: the two PopulationSim runs", "",
              f"Verdict: {verdict}.{pair_note}", "",
              "## Run identification", "",
+             f"District geography: {ca.DISTRICT_BASIS_SOLVE} for the margins compared with the solve's targets "
+             f"(points 1 and 4, the solve_* columns of point 2); {ca.DISTRICT_BASIS_HOME} for the census verdict "
+             "of point 2 and the diaries of point 3 (column district_basis).", "",
              *[f"- {key}: {value}" for key, value in (identification or {}).items()], "",
              f"Failed rows: {len(failed)} of {len(acceptance)}.", "",
              "## Failed rows", "",
@@ -315,8 +416,11 @@ def write_summary(path: Path, acceptance: pd.DataFrame, fit_off: pd.DataFrame, f
               f"{ca.MEETS_TARGET_RELATIVE:.0%} of the target)), per district and category, on the placed "
               f"population. {len(margins)} margins, {margins['control'].nunique()} controls. Points 1 and 4 judge "
               "each run on the shares its own solve used (target_share: the KREIS totals of its batch folders, "
-              "summed per district); file_share is the committed target file's share, and point 2 judges the "
-              "school mix on it (the census share). The targets steer the "
+              "summed per district), counted on the solve's district geography (realised_share: the KREIS of "
+              "the placed 100 m cell in the run's geo_cross_walk.csv, where all children of a border-crossing "
+              "1 km parent sit in its dominant district); file_share is the committed target file's share, and "
+              "point 2 judges the school mix on it (the census share), counted on the actual home district "
+              "(realised_share_home). The targets steer the "
               "raking: a met target is convergence, not agreement with reality.", ""]
     path.write_text("\n".join(lines), encoding="utf-8")
 
@@ -351,10 +455,19 @@ def main(argv=None) -> int:
     names_off_config = [e.name for e in active_kreis_entries(config_off, "mid")]
     LOGGER.info("[evaluate] configured registry controls (run with the control): %s; without it: %s",
                 names_on, names_off_config)
-    solves = {"off": ca.read_solve_kreis_targets(args.off_work_dir), "on": ca.read_solve_kreis_targets(args.on_work_dir)}
+    stage_files = {"off": args.off, "on": args.on}
+    work_dirs = {"off": args.off_work_dir, "on": args.on_work_dir}
+    solves = {name: ca.read_solve_kreis_targets(work_dir) for name, work_dir in work_dirs.items()}
     solved = {name: ca.solve_entry_names(solve) for name, solve in solves.items()}
+    # The district geography of each solve: a missing crosswalk raises (no solve-based margin without it).
+    crosswalks = {name: ca.read_solve_crosswalk(work_dir) for name, work_dir in work_dirs.items()}
+    populations = {name: read_stage_population(path, crosswalks[name]) for name, path in stage_files.items()}
+    digests = {name: file_sha256(path) for name, path in stage_files.items()}
     # Point 0: without a real OFF/ON pair, points 1 to 4 are no paired verdict (the reports are still written).
-    pair = ca.check_run_pair(solves["off"], solves["on"], configured_off=names_off_config, configured_on=names_on)
+    identity, run_identification = run_identity_rows(
+        stage_files, work_dirs, {name: households for name, (households, _) in populations.items()}, digests)
+    pair = pd.concat([identity, ca.check_run_pair(solves["off"], solves["on"], configured_off=names_off_config,
+                                                  configured_on=names_on)], ignore_index=True)
 
     student = pd.read_csv(args.student_targets, dtype={"ars5": str}) if args.student_targets else None
     kreis_table = load_kreis_control_table(args.kreis_controls)
@@ -386,17 +499,13 @@ def main(argv=None) -> int:
         "solved registry controls, run without the control": ", ".join(solved["off"]),
         "solved registry controls, run with the control": ", ".join(solved["on"]),
     }
-    identification = {
-        **{f"stage cache file, run {name}": f"{path.name} (sha256 {file_sha256(path)})"
-           for name, path in (("without the control", args.off), ("with the control", args.on))},
-        "commit of the evaluation code": evaluation_commit(),
-    }
+    identification = {**run_identification, "commit of the evaluation code": evaluation_commit()}
     LOGGER.info("[evaluate] resolved configuration: %s", resolved)
 
     fits, run_margins = {}, {}
     persons_on = None
-    for name, stage_file in (("off", args.off), ("on", args.on)):
-        households, persons = read_stage_population(stage_file)
+    for name in ("off", "on"):
+        households, persons = populations[name]
         seed_households, seed_persons = seeds[name]
         households = ca.attach_seed_columns(households, seed_households, ["H_ID"], name=f"{name} households")
         persons = ca.attach_seed_columns(persons, seed_persons, ["H_ID", "P_ID"], name=f"{name} persons")
@@ -404,7 +513,8 @@ def main(argv=None) -> int:
             persons, wege, exclude_rbw_legs=exclude_rbw, drop_leading_arrive_home_leg=drop_leading,
             min_donor_match_share=args.min_donor_match_share, name=name)
         run_margins[name] = ca.apply_solve_targets(margins, solves[name])
-        fits[name] = ca.control_fit(households, persons, run_margins[name])
+        fits[name] = ca.control_fit(households, persons, run_margins[name],
+                                    solve_district_column=ca.SOLVE_DISTRICT_COLUMN)
         if name == "on":
             persons_on = persons
     diaries_on = ca.diaries_behind(persons_on, "work_time_class", ca.DIARY_CLASSES,

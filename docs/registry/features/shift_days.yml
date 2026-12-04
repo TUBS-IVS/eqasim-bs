@@ -15,8 +15,11 @@ description: >-
   of the work persons (employment_level.follow_work_level_with_work_time_classes, ADR-0219
   decision 5). The two PopulationSim runs (control off and on) are judged by
   control_acceptance and scripts/evaluate_work_time_class_runs.py: the new and the hard controls on the
-  targets each solve used, the school mix on the census shares, and only for a verified OFF/ON pair
-  (pair check, exit status and --diagnostics-only: the script's docstring). The parts of #709 built
+  targets each solve used and counted on the solve's district geography (the KREIS of the placed 100 m
+  cell in each run's geo_cross_walk.csv), the school mix on the census shares counted on the actual home
+  district, and only for a verified OFF/ON pair: two different stage cache files and work directories,
+  each file holding the households its own work directory's batches placed (pair check, exit status and
+  --diagnostics-only: the script's docstring). The parts of #709 built
   since (the places of the workplaces, the workplace exchange, the night shift day and the classes of
   the commuters from outside) follow.
   Every work candidate carries the id of its building (braunschweig.locations.work, building_id), and the stage

@@ -40,7 +40,12 @@ verification:
     umbrella record blended_kreis_targets. The popsim stage reads it whenever
     braunschweig.population.popsim.work_time_class_kreis_control is "on" (the default);
     kreis_attribute_control.load_kreis_target fails fast on a missing file, column, Gesamt row or a
-    row that does not sum to 1. Builder rules: tests/test_build_work_time_class_target.py; the
+    row that does not sum to 1. The builder refuses to write the table when a surveyed district
+    with a positive effective sample size lacks an early or late share, when an effective sample
+    size is missing (a district with n_effective 0 takes the region share by rule), or when a
+    written share is not finite, is negative or a row does not sum to 1
+    (build_work_time_class_target.check_surveyed_inputs, validate_target_shares). Builder rules:
+    tests/test_build_work_time_class_target.py; the
     registry entry, the seed and the toggle: tests/test_work_time_class_control.py.
 requirements:
   synthesis: optional
