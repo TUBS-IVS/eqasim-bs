@@ -1,0 +1,121 @@
+id: emissions-events-tool-wiring-1pct-2026-11-27
+date: '2026-11-27'
+repository:
+  commit: 200f55e7
+  branch: feature/i692-emission-events-wiring
+  notes: 'Tool under test: org.eqasim.core.components.emissions.RunComputeEmissionsEvents (source read
+    in eqasim-java-bs at ae6a10a) from the run jar of the archive, braunschweig_1pct_pv3_v3_run.jar,
+    sha256 dd540a454fb901ea0c3e28db79a5a1f938561708998e1a7af370d1f36a49f596. No Java was written or
+    built. The road-type rule of the tool was replayed with braunschweig/emissions/road_types.py of
+    the tree of commit 200f55e7 (server copy felix:~/felix_emissions/repo_a7; sha256 of the module
+    3059ea2cf557c6732de4e02c7826e123d6284d8a14924e8b29aa9173d7a2204b). The two scripts are artifacts
+    of this manifest; they ran as copies on the server with the sha256 of the committed files.
+    Everything was written below felix:~/felix_emissions/events_tool_wiring_1pct and nowhere else.'
+configuration:
+  notes: 'No pipeline config. Emissions view: the one braunschweig.emissions.inputs built in pass B of
+    run manifest emissions-wiring-1pct-2026-11-26
+    (felix:~/felix_emissions/chain_wiring_1pct/pass_b_all_links_on_fallback/braunschweig.emissions.inputs/view;
+    built at fa47c607, and no file of the view-building code differs between fa47c607 and
+    200f55e7). The tool loads the scenario from the config as it is, and the view''s
+    output_config.xml still names the input files of the original run, so the call overrides them:
+    --config:network.inputNetworkFile, --config:vehicles.vehiclesFile,
+    --config:transit.transitScheduleFile and --config:transit.vehiclesFile point into the view,
+    --config:plans.inputPlansFile=null and --config:facilities.inputFacilitiesFile=null, and
+    --config:controller.outputDirectory is a folder of the pass that holds a link to the archive''s
+    output_events.xml.gz (the tool reads the events from, and writes into, that directory). Java
+    ~/tools/jdk-25.0.3+9/bin/java -Xmx8g. Computation method StopAndGoFraction (from the view''s
+    config). Pass A: the four MATSim SAMPLE tables sample_41_EFA_* unchanged. Pass B: wiring tables
+    written by the driver: the two cold tables copied, every row of the two warm tables repeated
+    once for each of the 21 road types the replayed rule yields on this network (the sample tables
+    hold URB/Local/50 only).'
+sampling:
+  rate: 1% (the archive was simulated at sampling_rate 0.01)
+  scope: 'Archive output_bs_1pct_pv3_v3/matsim_output: a parking test run of 2026-10-15, full region,
+    not a production run. The vehicle-km measurement also read the 100 % archive prod100_20260925.'
+  notes: 'Every count below is a sample count of its archive, never expanded.'
+pipeline:
+  targets: []
+  notes: 'No stage was executed; the tool was called directly on an existing view. No stage that
+    produces emission events exists yet (issue #692).'
+classification:
+- wiring_proof
+status:
+  execution: completed
+  notes: 'A wiring proof, nothing else. The sample tables hold deliberately altered values and the
+    wiring tables repeat them under other road-type names, so EVERY emission number these runs
+    wrote is meaningless; none was read, none is quoted, and the two output files were deleted on
+    the server after counting. What the runs establish is that the tool runs on the prepared view
+    and how it behaves.'
+environment: 'server (felix, Linux, 64 cores, 94 GB), conda eqasim (Python 3.10.10), JDK 25.0.3'
+validation:
+- metric: pass A, the tool on the view with the unchanged sample tables
+  reference: 'none -- expected behaviour: the tool types links by its own rule, the sample tables hold
+    one road-type family, so it must stop at the first road type they lack'
+  result: 'The scenario loaded with the path overrides and without plans and facilities. Exit 1 after
+    12 s: no emission factor for PASSENGER_CAR on road type URB/Trunk-Nat./100 (the exception names
+    the key). The tool logged 73 links whose class its mapping does not know (construction 26,
+    pedestrian 21, track 18, busway 8) and put them on URB/Access/30. The output file was left
+    unfinished (it cannot be read to its end).'
+  artifact: 'docs/runs/artifacts/emissions-events-tool-wiring-1pct-2026-11-27/events_tool_wiring.py,
+    docs/runs/artifacts/emissions-events-tool-wiring-1pct-2026-11-27/events_tool_wiring_result.json'
+  notes: 'The tool has no pre-check and no lookup counter: a missing key ends the run inside the
+    events, here after seconds, on a full archive possibly after hours.'
+- metric: pass B, the tool on the view with the wiring tables
+  reference: 'felix:~/eqasim-bs/eqasim-data/output_bs_1pct_pv3_v3/matsim_output/output_events.xml.gz
+    (47,650,110 bytes; 4,865,094 events, 2,154,178 of them left-link events)'
+  result: 'Exit 0 after 281 s, 1.0 GB peak resident memory. output_emissions_events.xml.gz holds
+    7,058,417 events: every one of the 4,865,094 events of the archive again (same count per event
+    type) plus 2,154,169 warm and 39,154 cold emission events. It is 577,678,264 bytes, 12.1 times
+    the events file it was computed from. Warm events: 6,602 vehicles on 112,431 links; cold
+    events: 6,623 vehicles on 16,856 links. There is no cut at 24:00: 41,114 warm (1.9 %) and 437
+    cold events (1.1 %) are at or after 24:00, the last at 30:00. An emission event carries time,
+    linkId, vehicleId and one attribute per pollutant (23 for warm, 18 for cold); it names neither
+    a person nor a vehicle type. The same 73 links went to the tool''s default road type.'
+  artifact: 'docs/runs/artifacts/emissions-events-tool-wiring-1pct-2026-11-27/events_tool_wiring_result.json'
+  notes: 'Consequence for a stage (issue #692): written as it is, the output of a 100 % archive would
+    be many times the events file (prod100_20260925: 4,128,992,391 bytes of events). EXTRAPOLATION,
+    not measured: at the ratio of this 1 % run that is about 50 GB. That the tool ran to the end
+    shows the replayed rule named every road type the tool looked up; it does not show that replay
+    and tool agree link by link, because the tool never writes its network.'
+- metric: links the tool's road-type rule types differently from the port, and the driving on them
+  reference: 'braunschweig.emissions.road_types (the port, proven equal to OsmHbefaMapping on the
+    usable links of prod100_20260925 by run manifest emissions-road-type-parity-2026-11-26)'
+  result: 'Replay of the tool''s pre-rule (no OSM class and every *_link class become unclassified)
+    against the port, links usable by car or truck. 1 % archive: 2,412 of 212,924 links differ
+    (210.1 of 27,324.4 km), all of them *_link classes (2,412 of the 2,693 *_link links; the other
+    281 get the same road type from both rules); they carry 75,454 of 2,154,178 link entries
+    (3.50 %) and 7,899 of 328,558 sample vehicle-km (2.40 %). 100 % archive prod100_20260925: 2,433
+    of 214,807 links differ (212.0 km; of 2,715 *_link links), with 7,282,509 of 195,852,884 link
+    entries (3.72 %) and 806,551 of 31,627,803 sample vehicle-km (2.55 %); 639,389 of those
+    vehicle-km are on motorway_link. On no other usable link do the two rules differ.'
+  artifact: 'docs/runs/artifacts/emissions-events-tool-wiring-1pct-2026-11-27/vehicle_km_on_differently_typed_links.py,
+    docs/runs/artifacts/emissions-events-tool-wiring-1pct-2026-11-27/differently_typed_vkm_1pct_pv3_v3.json,
+    docs/runs/artifacts/emissions-events-tool-wiring-1pct-2026-11-27/differently_typed_vkm_prod100_20260925.json'
+  notes: 'Vehicle-km is the full link length per entered-link event (model output). The share of
+    vehicle-km says how much driving gets another road type, not how much the emissions differ:
+    that needs real tables. The most frequent change is motorway_link from URB/MW-Nat./80 (port)
+    to URB/Trunk-City/80 (tool); the JSON files hold every pair. The issue comment of 2026-11-27
+    said all 2,715 *_link links would be typed differently; the count is 2,433.'
+features:
+- post_run_emissions
+artifacts:
+- docs/runs/artifacts/emissions-events-tool-wiring-1pct-2026-11-27/events_tool_wiring.py
+- docs/runs/artifacts/emissions-events-tool-wiring-1pct-2026-11-27/events_tool_wiring_result.json
+- docs/runs/artifacts/emissions-events-tool-wiring-1pct-2026-11-27/vehicle_km_on_differently_typed_links.py
+- docs/runs/artifacts/emissions-events-tool-wiring-1pct-2026-11-27/differently_typed_vkm_1pct_pv3_v3.json
+- docs/runs/artifacts/emissions-events-tool-wiring-1pct-2026-11-27/differently_typed_vkm_prod100_20260925.json
+issues:
+- '#692'
+- '#688'
+decisions:
+- ADR-0209
+notes: 'Server-only: felix:~/felix_emissions/events_tool_wiring_1pct/ (the two tool logs, the wiring
+  tables, the result files, WIRING_PROOF_README.txt). The output of pass B (sha256
+  b6dbc85670f869ace6518a5828e313e93e2272191b4e3d9751b7479a24b44507) and the unfinished output of
+  pass A were deleted after counting: meaningless values, 578 MB on a tight disk. Not tested: real
+  HBEFA tables, a 100 % archive through the tool, AverageSpeed, the tool without detailed tables,
+  a filter that keeps only the emission events.'
+source: 'python events_tool_wiring.py --repo <tree> --view <view> --archive-events <events> --jar <jar>
+  --java <java> --sample-tables <dir> --work <new folder>; python
+  vehicle_km_on_differently_typed_links.py --repo <tree> --network <network> --events <events> --out
+  <json>.'

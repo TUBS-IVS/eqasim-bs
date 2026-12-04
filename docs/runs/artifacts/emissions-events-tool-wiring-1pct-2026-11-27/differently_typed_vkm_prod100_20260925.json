@@ -1,0 +1,75 @@
+{
+  "differently_typed_link_length_km": 211.953,
+  "differently_typed_links": 2433,
+  "differently_typed_links_by_osm_class": {
+    "motorway_link": 997,
+    "primary_link": 359,
+    "secondary_link": 256,
+    "tertiary_link": 261,
+    "trunk_link": 560
+  },
+  "inputs": {
+    "emitting_network_modes": [
+      "car",
+      "truck"
+    ],
+    "events": {
+      "bytes": 4128992391,
+      "path": "/home/felix/prod100_20260925/output/matsim_output/output_events.xml.gz"
+    },
+    "network": {
+      "path": "/home/felix/prod100_20260925/output/matsim_output/output_network.xml.gz",
+      "sha256": "158c9b901ae4388c775573714bf2289307f9c39021470e8f3f0aed08199145ca"
+    },
+    "road_types_module_sha256": "3059ea2cf557c6732de4e02c7826e123d6284d8a14924e8b29aa9173d7a2204b"
+  },
+  "link_class_links_by_osm_class": {
+    "motorway_link": 1242,
+    "primary_link": 361,
+    "secondary_link": 270,
+    "tertiary_link": 268,
+    "trunk_link": 574
+  },
+  "link_entries_on_differently_typed_links": 7282509,
+  "link_entries_on_other_links": 0,
+  "link_entries_on_usable_links": 195852884,
+  "note": "sample counts of the archive, not expanded; vehicle-km = full link length per entered-link event",
+  "question": "which share of the link entries and vehicle-km is on links the two road-type rules type differently",
+  "road_type_port_to_tool": {
+    "URB/Distr/50 -> URB/Access/30": 87,
+    "URB/Distr/50 -> URB/Access/50": 161,
+    "URB/Distr/60 -> URB/Local/60": 2,
+    "URB/Distr/80 -> URB/MW-Nat./100": 6,
+    "URB/Local/50 -> URB/Access/30": 156,
+    "URB/Local/50 -> URB/Access/50": 85,
+    "URB/Local/60 -> URB/Distr/70": 7,
+    "URB/Local/60 -> URB/MW-Nat./100": 11,
+    "URB/Local/60 -> URB/Trunk-City/80": 2,
+    "URB/MW-Nat./80 -> URB/Access/30": 8,
+    "URB/MW-Nat./80 -> URB/Access/40": 23,
+    "URB/MW-Nat./80 -> URB/Access/50": 82,
+    "URB/MW-Nat./80 -> URB/Distr/70": 23,
+    "URB/MW-Nat./80 -> URB/Local/60": 98,
+    "URB/MW-Nat./80 -> URB/Trunk-City/80": 763,
+    "URB/Trunk-City/50 -> URB/Access/30": 4,
+    "URB/Trunk-City/50 -> URB/Access/40": 2,
+    "URB/Trunk-City/50 -> URB/Access/50": 562,
+    "URB/Trunk-City/60 -> URB/Local/60": 245,
+    "URB/Trunk-City/70 -> URB/Distr/70": 41,
+    "URB/Trunk-City/80 -> URB/MW-Nat./100": 48,
+    "URB/Trunk-Nat./100 -> URB/MW-Nat./100": 17
+  },
+  "share_of_link_entries_on_differently_typed_links": 0.037184,
+  "share_of_vehicle_km_on_differently_typed_links": 0.025501,
+  "usable_link_length_km": 27619.433,
+  "usable_links": 214807,
+  "vehicle_km_sample": 31627802.92,
+  "vehicle_km_sample_on_differently_typed_links": 806550.99,
+  "vehicle_km_sample_on_differently_typed_links_by_osm_class": {
+    "motorway_link": 639389.098,
+    "primary_link": 29702.914,
+    "secondary_link": 23334.964,
+    "tertiary_link": 19266.545,
+    "trunk_link": 94857.469
+  }
+}
