@@ -1,0 +1,522 @@
+"""Tests for braunschweig.synthesis.shift_days.exchange and ...workplace_exchange_stage
+(issue #709, shift-days part 4, task 9; design section 7.6).
+
+The pure tests build ``workers`` frames by hand: one row is one person and one workplace slot, coordinates in
+metres, a detour factor of 1.0 so that a distance in kilometres is the straight line divided by 1000. The stage
+tests build the inputs of the stage (the wrapped work assignment, homes, trips, places, the weights table and the
+release files of the building file) in a temporary directory and call ``execute`` through a context whose
+``config`` takes ONE argument, like synpp's.
+"""
+import hashlib
+import json
+from types import SimpleNamespace
+
+import geopandas as gpd
+import numpy as np
+import pandas as pd
+import pytest
+from shapely.geometry import Point
+
+from braunschweig.calibration.commute_day_state_reference import (
+    COMMUTE_CLASS_EDGES_KM,
+    COMMUTE_CLASS_LABELS,
+    classify_commute_distance,
+)
+from braunschweig.synthesis.commute_day import state
+from braunschweig.synthesis.commute_day import state_stage
+from braunschweig.synthesis.shift_days import exchange as E
+from braunschweig.synthesis.shift_days import places as P
+from braunschweig.synthesis.shift_days import workplace_exchange_stage as X
+from braunschweig.synthesis.shift_days import workplace_places_stage as S
+
+KW = dict(band_edges_km=(0, 10, 25, 50, 100, 200, float("inf")), far_threshold_km=200.0, detour_factor=1.0)
+CRS = "EPSG:25832"
+
+
+def _workers():
+    # one origin zone, everybody 12 to 18 km from every workplace: one cell.
+    # The late weight of the ordinary workplaces is 0 here so that the draw of the two shift places is certain.
+    return pd.DataFrame({
+        "person_id": ["l1", "l2", "o1", "o2", "o3", "x1"],
+        "origin_zone": ["z"] * 6, "location_id": ["a", "b", "p1", "p2", "c", "ext"],
+        "has_place": [True] * 5 + [False],
+        "work_time_class": ["late", "late", "other", "other", "other", "late"],
+        "weight_early": 1.0, "weight_evening": 1.0,
+        "weight_late": [0.0, 0.0, 50.0, 50.0, 0.0, 1.0],
+        "home_x": 0.0, "home_y": [0.0, 100.0, 200.0, 300.0, 400.0, 500.0],
+        "work_x": [12000.0, 13000.0, 15000.0, 16000.0, 14000.0, 17000.0], "work_y": 0.0,
+        "far_side": False})
+
+
+def _rows(rows):
+    """``workers`` from ``(person_id, zone, location_id, class, home_x, work_x, weight_late, weight_early,
+    weight_evening)`` tuples; homes and workplaces on the x axis, every row has a place."""
+    columns = ["person_id", "origin_zone", "location_id", "work_time_class", "home_x", "work_x",
+               "weight_late", "weight_early", "weight_evening"]
+    frame = pd.DataFrame(rows, columns=columns)
+    frame["home_y"] = 0.0
+    frame["work_y"] = 0.0
+    frame["has_place"] = True
+    frame["far_side"] = False
+    return frame
+
+
+def _paired(pairs):
+    return set(pairs["person_id_a"]) | set(pairs["person_id_b"])
+
+
+# --------------------------------------------------------------------------- exchange_pairs
+
+
+def test_late_days_move_to_the_shift_places_of_the_cell():
+    pairs = E.exchange_pairs(_workers(), random_seed=1234, **KW)
+    assert set(pairs["person_id_a"]) == {"l1", "l2"} and set(pairs["person_id_b"]) == {"o1", "o2"}
+    assert pairs["shift_class"].eq("late").all()
+
+
+def test_external_and_synthetic_workplaces_take_no_part():
+    pairs = E.exchange_pairs(_workers(), random_seed=1234, **KW)
+    assert "x1" not in set(pairs["person_id_a"]) | set(pairs["person_id_b"])
+
+
+def test_pairs_do_not_depend_on_the_row_order():
+    a = E.exchange_pairs(_workers(), random_seed=1234, **KW)
+    b = E.exchange_pairs(_workers().sample(frac=1.0, random_state=3), random_seed=1234, **KW)
+    key = ["person_id_a", "person_id_b"]
+    assert a.sort_values(key).reset_index(drop=True).equals(b.sort_values(key).reset_index(drop=True))
+
+
+def test_the_band_is_the_class_of_the_commute_day_state():
+    km = np.array([0.0, -1.0, np.nan, 0.5, 9.999, 10.0, 24.9, 25.0, 50.0, 99.9, 100.0, 199.99, 200.0, 350.0])
+    bands = E.distance_band(km, COMMUTE_CLASS_EDGES_KM)
+    labels = [None if b < 0 else COMMUTE_CLASS_LABELS[b] for b in bands]
+    assert labels == [classify_commute_distance(value, topcode_km=None) for value in km]
+
+
+def test_the_cell_is_zone_band_and_far_side():
+    frame = pd.DataFrame({"origin_zone": ["z", "z", "z", "y"], "band": [1, 1, 2, 1],
+                          "far_side": [False, True, False, False]})
+    cells = E.cell_of(frame)
+    assert cells.nunique() == 4
+    assert cells.iloc[0] == E.cell_of(frame.iloc[[0]]).iloc[0]
+
+
+def test_a_pair_that_would_change_the_distance_band_is_not_made():
+    # l1 commutes 12 km; the only drawn partner o1 (15 km itself) sits at p1, 35 km from l1's home.
+    workers = _rows([("l1", "z", "a", "late", 0.0, 12000.0, 0.0, 1.0, 1.0),
+                     ("o1", "z", "p1", "other", 20000.0, 35000.0, 50.0, 1.0, 1.0)])
+    pairs = E.exchange_pairs(workers, random_seed=1234, **KW)
+    assert pairs.empty
+    open_ = pairs.attrs["no_partner"]
+    assert open_[["person_id", "shift_class", "n_fitting_partners"]].values.tolist() == [["l1", "late", 0]]
+    assert open_["reason"].tolist() == [E.REASON_DISTANCE_RULES]
+
+
+def test_nobody_takes_part_twice_across_classes():
+    rows = [("l1", "z", "a", "late", 0.0, 12000.0, 0.0, 1.0, 1.0),
+            ("l2", "z", "b", "late", 100.0, 12100.0, 0.0, 1.0, 1.0),
+            ("e1", "z", "c", "early", 200.0, 12200.0, 1.0, 0.0, 1.0),
+            ("e2", "z", "d", "early", 300.0, 12300.0, 1.0, 0.0, 1.0),
+            ("v1", "z", "e", "evening", 400.0, 12400.0, 1.0, 1.0, 0.0)]
+    rows += [("o%d" % i, "z", "p%d" % i, "other", 500.0 + 100 * i, 14000.0 + 100 * i, 50.0, 6.0, 50.0)
+             for i in range(6)]
+    for seed in range(20):
+        pairs = E.exchange_pairs(_rows(rows), random_seed=seed, **KW)
+        persons = list(pairs["person_id_a"]) + list(pairs["person_id_b"])
+        assert len(persons) == len(set(persons)) and len(pairs) > 0
+        stays = set(pairs.attrs["drawn_stays"]["person_id"])
+        assert not stays & set(persons)
+
+
+def test_a_weight_of_zero_is_never_drawn():
+    # The override sets the late weight to zero: the shift places p1, p2 are never drawn for the late class.
+    table = pd.DataFrame({"shift_class": ["early", "late", "evening"], "weight": [5.4, 50.0, 50.0]})
+    weights = X.class_weights(table, {"late": 0})
+    assert weights == {"early": 5.4, "late": 0.0, "evening": 50.0}
+    places = pd.DataFrame({"location_id": ["a", "b", "p1", "p2", "c", "d"],
+                           "is_shift_place": [False, False, True, True, False, False]})
+    by_location = P.place_weights(places, weights).set_index("location_id")
+    rows = [("l1", "z", "a", "late", 0.0, 12000.0), ("l2", "z", "b", "late", 100.0, 12100.0),
+            ("o1", "z", "p1", "other", 200.0, 14000.0), ("o2", "z", "p2", "other", 300.0, 14100.0),
+            ("o3", "z", "c", "other", 400.0, 13000.0), ("o4", "z", "d", "other", 500.0, 13100.0)]
+    workers = _rows([row + (0.0, 0.0, 0.0) for row in rows])
+    for column in ("weight_late", "weight_early", "weight_evening"):
+        workers[column] = workers["location_id"].map(by_location[column]).to_numpy()
+    for seed in range(20):
+        pairs = E.exchange_pairs(workers, random_seed=seed, **KW)
+        assert not {"o1", "o2"} & _paired(pairs)
+
+
+def test_persons_without_a_partner_are_listed_with_their_class():
+    workers = _rows([("l1", "z", "a", "late", 0.0, 12000.0, 0.0, 1.0, 1.0),
+                     ("e1", "z", "b", "early", 100.0, 12100.0, 1.0, 0.0, 1.0)])
+    pairs = E.exchange_pairs(workers, random_seed=1, **KW)
+    open_ = pairs.attrs["no_partner"].sort_values("person_id")
+    assert open_[["person_id", "shift_class"]].values.tolist() == [["e1", "early"], ["l1", "late"]]
+    assert open_["n_fitting_partners"].tolist() == [0, 0]
+
+
+def test_a_building_with_three_workers_supplies_three_slots():
+    rows = [("l1", "z", "a", "late", 0.0, 12000.0, 0.0, 1.0, 1.0),
+            ("l2", "z", "b", "late", 100.0, 12100.0, 0.0, 1.0, 1.0),
+            ("l3", "z", "c", "late", 200.0, 12200.0, 0.0, 1.0, 1.0)]
+    rows += [("o%d" % i, "z", "p1", "other", 300.0 + 100 * i, 15000.0, 50.0, 1.0, 1.0) for i in range(3)]
+    pairs = E.exchange_pairs(_rows(rows), random_seed=1234, **KW)
+    assert set(pairs["person_id_a"]) == {"l1", "l2", "l3"}
+    assert set(pairs["person_id_b"]) == {"o0", "o1", "o2"}
+
+
+def test_a_slot_that_served_an_evening_person_is_not_drawn_for_the_late_class():
+    workers = _rows([("v1", "z", "a", "evening", 0.0, 12000.0, 0.0, 1.0, 0.0),
+                     ("l1", "z", "b", "late", 100.0, 12100.0, 0.0, 1.0, 0.0),
+                     ("o1", "z", "p1", "other", 200.0, 15000.0, 50.0, 1.0, 50.0),
+                     ("o2", "z", "c", "other", 300.0, 13000.0, 0.0, 1.0, 0.0)])
+    pairs = E.exchange_pairs(workers, random_seed=1234, **KW)
+    assert pairs[["person_id_a", "person_id_b", "shift_class"]].values.tolist() == [["v1", "o1", "evening"]]
+    open_ = pairs.attrs["no_partner"]
+    assert open_[["person_id", "reason"]].values.tolist() == [["l1", E.REASON_TOO_FEW_SLOTS]]
+
+
+def test_a_swap_that_crosses_the_far_threshold_of_the_commute_day_state_for_one_person_is_not_made():
+    # Band 10-25 km for both commutes, but l1 would go from 18 km to 22 km across a far threshold of 20 km.
+    workers = _rows([("l1", "z", "a", "late", 0.0, 18000.0, 0.0, 1.0, 1.0),
+                     ("o1", "z", "p1", "other", 1000.0, 22000.0, 50.0, 1.0, 1.0)])
+    kw = dict(KW, far_threshold_km=20.0)
+    assert E.exchange_pairs(workers, random_seed=1234, **kw).empty
+    assert len(E.exchange_pairs(workers, random_seed=1234, **KW)) == 1  # the same swap without that threshold
+
+
+def test_a_slot_held_by_another_shift_class_is_not_drawn():
+    workers = _rows([("l1", "z", "a", "late", 0.0, 12000.0, 0.0, 1.0, 1.0),
+                     ("e1", "z", "p1", "early", 100.0, 15000.0, 50.0, 6.0, 50.0),
+                     ("o1", "z", "p2", "other", 200.0, 15100.0, 50.0, 6.0, 50.0)])
+    for seed in range(20):
+        pairs = E.exchange_pairs(workers, random_seed=seed, **KW)
+        assert pairs[["person_id_a", "person_id_b", "shift_class"]].values.tolist() == [["l1", "o1", "late"]]
+        assert pairs.attrs["drawn_stays"]["person_id"].tolist() == ["e1"]
+
+
+def test_the_three_reasons_for_no_partner_are_counted_apart():
+    rows = [
+        # zone z1: no slot with a positive late weight besides nothing -> too few slots
+        ("l1", "z1", "a", "late", 0.0, 12000.0, 0.0, 1.0, 1.0),
+        # zone z2: the drawn partner's place is 35 km from l2's home -> distance rules
+        ("l2", "z2", "b", "late", 0.0, 12000.0, 0.0, 1.0, 1.0),
+        ("o2", "z2", "p2", "other", 20000.0, 35000.0, 50.0, 1.0, 1.0),
+        # zone z3: o3 fits l3 and l4, o4 fits nobody; l3 takes o3 first -> l4's partner was taken
+        ("l3", "z3", "c", "late", 0.0, 12000.0, 0.0, 1.0, 1.0),
+        ("l4", "z3", "d", "late", 100.0, 12500.0, 0.0, 1.0, 1.0),
+        ("o3", "z3", "p3", "other", 200.0, 15000.0, 50.0, 1.0, 1.0),
+        ("o4", "z3", "p4", "other", 40000.0, 55000.0, 50.0, 1.0, 1.0),
+    ]
+    pairs = E.exchange_pairs(_rows(rows), random_seed=1234, **KW)
+    assert pairs[["person_id_a", "person_id_b"]].values.tolist() == [["l3", "o3"]]
+    open_ = pairs.attrs["no_partner"].set_index("person_id")
+    assert open_.loc["l1", "reason"] == E.REASON_TOO_FEW_SLOTS
+    assert open_.loc["l2", "reason"] == E.REASON_DISTANCE_RULES
+    assert open_.loc["l4", "reason"] == E.REASON_PARTNER_TAKEN and open_.loc["l4", "n_fitting_partners"] == 1
+    counts = E.no_partner_counts(pairs.attrs["no_partner"])
+    assert counts["late"] == {E.REASON_TOO_FEW_SLOTS: 1, E.REASON_DISTANCE_RULES: 1, E.REASON_PARTNER_TAKEN: 1}
+
+
+def test_the_free_draw_share_is_the_weight_share_of_the_serviceable_shift_slots():
+    workers = _workers()
+    workers["is_shift_place"] = workers["location_id"].isin(["p1", "p2"])
+    shares = E.expected_share_free_draw(workers, **KW)
+    assert shares["late"] == pytest.approx(1.0)  # only the shift places carry a positive late weight
+    workers["weight_late"] = 1.0
+    assert E.expected_share_free_draw(workers, **KW)["late"] == pytest.approx(2.0 / 5.0)
+
+
+# --------------------------------------------------------------------------- weights table
+
+
+def _weights_text(release_id, changes_sha, rows=None):
+    rows = rows or ["early,18,ok,5.4,fit", "late,18,ordinary_rate_not_positive,50.0,assumption_at_cap",
+                    "evening,18,ordinary_rate_not_positive,50.0,late weight (ASSUMPTION)"]
+    header = ("# Pilot fit of the weight of shift places per work-time class; owner's gate: part 4 starts only after "
+              "the owner has confirmed the weights\n"
+              "# Inputs: destination table d.csv (text sha256 %s); buildings release %s, building file "
+              "workplace_potentials.gpkg (sha256 %s); building-to-municipality table building_changes.csv (sha256 %s); "
+              "place types shift_place_types.csv (text sha256 %s)\n" % ("0" * 64, release_id, "1" * 64, changes_sha,
+                                                                        "2" * 64))
+    return header + "shift_class,n_units,status,weight,source\n" + "\n".join(rows) + "\n"
+
+
+def _release(tmp_path, release_id="2025b", changes=b"building_id,ags\r\n1,03101000\r\n", header_release=None,
+             header_sha=None, rows=None, with_release_json=True):
+    release_dir = tmp_path / "rel"
+    release_dir.mkdir(exist_ok=True)
+    (release_dir / "building_changes.csv").write_bytes(changes)
+    if with_release_json:
+        (release_dir / "release.json").write_text(json.dumps({"release_id": release_id}))
+    sha = hashlib.sha256(changes).hexdigest()
+    weights = tmp_path / "weights.csv"
+    weights.write_text(_weights_text(header_release or release_id, header_sha or sha, rows))
+    return "rel/workplace_potentials.gpkg", weights
+
+
+def test_the_weights_table_is_read_with_its_release(tmp_path):
+    building, weights = _release(tmp_path)
+    table, header = X.read_place_weights(str(weights))
+    assert header["release_id"] == "2025b" and len(header["building_changes_sha256"]) == 64
+    assert X.class_weights(table, None) == {"early": 5.4, "late": 50.0, "evening": 50.0}
+    provenance = X.check_weights_belong_to_building_file(header, str(tmp_path / building))
+    assert provenance["release_id"] == "2025b"
+
+
+def test_weights_fitted_on_another_building_file_are_refused(tmp_path):
+    building, weights = _release(tmp_path, header_sha="f" * 64)
+    _, header = X.read_place_weights(str(weights))
+    with pytest.raises(ValueError, match="building_changes.csv"):
+        X.check_weights_belong_to_building_file(header, str(tmp_path / building))
+    building, weights = _release(tmp_path, header_release="2025a")
+    _, header = X.read_place_weights(str(weights))
+    with pytest.raises(ValueError, match="2025a"):
+        X.check_weights_belong_to_building_file(header, str(tmp_path / building))
+
+
+def test_a_building_file_without_a_release_refuses_the_weights(tmp_path):
+    _, weights = _release(tmp_path)
+    _, header = X.read_place_weights(str(weights))
+    (tmp_path / "delivered").mkdir()
+    with pytest.raises(ValueError, match="no release"):
+        X.check_weights_belong_to_building_file(header, str(tmp_path / "delivered" / "08_redistribution.gpkg"))
+
+
+def test_a_class_without_a_weight_raises_and_names_the_owners_gate(tmp_path):
+    _, weights = _release(tmp_path, rows=["early,18,ok,5.4,fit", "late,18,no_evidence,,none"])
+    table, _ = X.read_place_weights(str(weights))
+    with pytest.raises(ValueError, match="owner's gate") as error:
+        X.class_weights(table, None)
+    assert "late" in str(error.value) and "evening" in str(error.value)
+
+
+def test_an_override_of_an_unknown_class_or_a_negative_weight_raises():
+    table = pd.DataFrame({"shift_class": ["early", "late", "evening"], "weight": [5.4, 50.0, 50.0]})
+    with pytest.raises(ValueError, match="night"):
+        X.class_weights(table, {"night": 3})
+    with pytest.raises(ValueError, match="late"):
+        X.class_weights(table, {"late": -1})
+
+
+# --------------------------------------------------------------------------- stage
+
+
+def _trips_of(person_id, work_class):
+    """Two trips (to the own workplace and back) whose stay gives ``work_class``."""
+    arrival, departure = {"late": (780, 1260), "early": (330, 840), "evening": (1260, None),
+                          "other": (480, 1020)}[work_class]
+    back = (departure if departure is not None else 1320) * 60.0
+    return [dict(person_id=person_id, trip_index=0, departure_time=arrival * 60.0 - 1800, arrival_time=arrival * 60.0,
+                 following_purpose="work", preceding_purpose="home", to_own_workplace=True,
+                 is_synthetic_closure=False, wegkm=10.0),
+            dict(person_id=person_id, trip_index=1, departure_time=back, arrival_time=back + 1800,
+                 following_purpose="home", preceding_purpose="work", to_own_workplace=False,
+                 is_synthetic_closure=work_class == "evening", wegkm=10.0)]
+
+
+def _world(tmp_path, persons, workplaces, *, config=None):
+    """Stage inputs. ``persons``: ``(person_id, origin commune, home_x, home_y, location_id, class)``;
+    ``workplaces``: ``{location_id: (x, y, is_shift_place, has_place, town)}``."""
+    building, weights = _release(tmp_path)
+    frame = pd.DataFrame(persons, columns=["person_id", "commune_id", "home_x", "home_y", "location_id", "cls"])
+    location = pd.DataFrame([(key,) + value for key, value in workplaces.items()],
+                            columns=["location_id", "x", "y", "is_shift_place", "has_place", "town"])
+    work = frame.merge(location, on="location_id", how="left")
+    df_work = gpd.GeoDataFrame({"person_id": work["person_id"], "commune_id": work["town"],
+                                "location_id": work["location_id"]},
+                               geometry=[Point(x, y) for x, y in zip(work["x"], work["y"])], crs=CRS)
+    df_work.index = pd.RangeIndex(100, 100 + len(df_work))  # the assignment's index is not a RangeIndex from 0
+    df_education = pd.DataFrame({"person_id": ["pupil"]})
+    homes = gpd.GeoDataFrame({"household_id": "h" + frame["person_id"], "commune_id": frame["commune_id"]},
+                             geometry=[Point(x, y) for x, y in zip(frame["home_x"], frame["home_y"])], crs=CRS)
+    candidate_persons = pd.DataFrame({"person_id": frame["person_id"], "household_id": "h" + frame["person_id"],
+                                      "commune_id": frame["commune_id"], "has_work_trip": True,
+                                      "has_education_trip": False})
+    trips = pd.DataFrame([trip for pid, cls in zip(frame["person_id"], frame["cls"]) for trip in _trips_of(pid, cls)])
+    places = pd.DataFrame({"location_id": location["location_id"], "has_place": location["has_place"],
+                           "place_type": np.where(location["is_shift_place"], "production", "other"),
+                           "is_shift_place": location["is_shift_place"], "town": location["town"],
+                           "site_id": np.where(location["location_id"] == "s1", "plant", "")})
+    commute = {"work": pd.DataFrame({"person_id": frame["person_id"], "commute_distance": 12000.0})}
+    stages = {X.WRAPPED_STAGE: (df_work, df_education), X.PLACES_STAGE: places,
+              "synthesis.population.trips": trips,
+              "synthesis.population.spatial.primary.candidates": {"persons": candidate_persons},
+              "synthesis.population.spatial.home.locations": homes,
+              "synthesis.population.spatial.commute_distance": commute}
+    values = {"data_path": str(tmp_path), "random_seed": 1234, "building_potentials_path": building,
+              "taz_work_location_choice": False, "primary_location_far_class_rank": True,
+              "primary_location_far_class_min_distance_m": 30000.0, "commute_day_far_threshold_km": 200.0,
+              "cds_detour_factor": 1.0, X.KEY_ENABLED: True, X.KEY_WEIGHTS_PATH: str(weights),
+              X.KEY_WEIGHT_OVERRIDE: None, X.KEY_SENSITIVITY_WEIGHTS: [1, 10],
+              # the fixtures of the flows, guards and states are not tuned to the limit; its own test sets it
+              X.KEY_MAX_NO_PARTNER_SHARE: 1.0}
+    values.update(config or {})
+    out_dir = tmp_path / "cache"
+    out_dir.mkdir(exist_ok=True)
+
+    def one_argument_config(key):  # synpp's ExecuteContext.config: a second argument must fail here too
+        return values[key]
+
+    context = SimpleNamespace(config=one_argument_config, stage=lambda name: stages[name], path=lambda: str(out_dir))
+    return context, stages, out_dir
+
+
+def _forty_persons():
+    """Two origin zones of twenty persons each; shift places and ordinary places 3 to 20 km from the homes."""
+    workplaces, persons = {}, []
+    classes = ["late"] * 4 + ["early"] * 3 + ["evening"] + ["other"] * 12
+    for zone_index, zone in enumerate(["03101000", "03103000"]):
+        origin = 100000.0 * zone_index
+        for i in range(6):
+            workplaces["s%d_%d" % (zone_index, i)] = (origin + 4000.0 + 2500.0 * i, 3000.0, True, True, zone)
+        for i in range(10):
+            workplaces["o%d_%d" % (zone_index, i)] = (origin + 3000.0 + 1800.0 * i, -2000.0, False, True, zone)
+        for i, cls in enumerate(classes):
+            location = ("s%d_%d" % (zone_index, i % 6)) if cls == "other" and i % 2 == 0 \
+                else "o%d_%d" % (zone_index, i % 10)
+            location = "s1" if (zone_index, i) == (0, 19) else location  # the one worker of the named site
+            persons.append(("p%d_%02d" % (zone_index, i), zone, origin + 300.0 * i, 200.0 * (i % 3), location, cls))
+    workplaces["s1"] = (5000.0, 5000.0, True, True, "03101000")
+    workplaces["ext"] = (400000.0, 0.0, False, False, "EXT03241001")
+    persons.append(("p0_ext", "03101000", 0.0, 0.0, "ext", "late"))
+    return persons, workplaces
+
+
+def test_exchange_keeps_the_flows_between_zones_and_the_facility_loads(tmp_path):
+    persons, workplaces = _forty_persons()
+    context, stages, out_dir = _world(tmp_path, persons, workplaces)
+    before, _ = stages[X.WRAPPED_STAGE]
+    after, education = X.execute(context)
+    report = json.loads((out_dir / X.REPORT_NAME).read_text())
+    assert sum(report["by_class"][c]["pairs"] for c in ("late", "early", "evening")) > 0
+    origin = dict(zip([p[0] for p in persons], [p[1] for p in persons]))
+    flows = lambda frame: frame.assign(o=frame["person_id"].map(origin)).groupby(["o", "commune_id"]).size()
+    assert flows(before).equals(flows(after))
+    assert before["location_id"].value_counts().sort_index().equals(after["location_id"].value_counts().sort_index())
+    assert after.index.equals(before.index) and after.crs == before.crs
+    assert education is stages[X.WRAPPED_STAGE][1]
+    for name in ("exchange_diagnostics.csv", "exchange_by_site.csv", "exchange_sensitivity.csv"):
+        assert (out_dir / name).is_file()
+
+
+def test_persons_outside_pairs_are_unchanged(tmp_path):
+    persons, workplaces = _forty_persons()
+    context, stages, out_dir = _world(tmp_path, persons, workplaces)
+    before, _ = stages[X.WRAPPED_STAGE]
+    after, _ = X.execute(context)
+    moved = before["location_id"].to_numpy() != after["location_id"].to_numpy()
+    assert moved.any()
+    report = json.loads((out_dir / X.REPORT_NAME).read_text())
+    n_pairs = sum(report["by_class"][c]["pairs"] for c in ("late", "early", "evening"))
+    assert int(moved.sum()) <= 2 * n_pairs
+    kept = ~moved
+    assert before[kept].drop(columns="geometry").equals(after[kept].drop(columns="geometry"))
+    assert before[kept].geometry.geom_equals(after[kept].geometry).all()
+    # the geometry and the destination zone move with the location
+    by_location = dict(zip(before["location_id"], zip(before.geometry.x, before["commune_id"])))
+    assert all(by_location[loc] == (x, town) for loc, x, town in
+               zip(after["location_id"], after.geometry.x, after["commune_id"]))
+
+
+def test_commute_day_states_are_identical_with_the_exchange_on_and_off(tmp_path):
+    persons, workplaces = _forty_persons()
+    context_on, stages, _ = _world(tmp_path, persons, workplaces)
+    work_on, _ = X.execute(context_on)
+    context_off, _, _ = _world(tmp_path, persons, workplaces, config={X.KEY_ENABLED: False})
+    work_off, _ = X.execute(context_off)
+    assert not work_on["location_id"].equals(work_off["location_id"])  # the exchange did move people
+    homes = stages["synthesis.population.spatial.home.locations"]
+    persons_frame = stages["synthesis.population.spatial.primary.candidates"]["persons"]
+    donors = state.donor_distance_class_from_trips(stages["synthesis.population.trips"].assign(wegkm=3.0))
+    table = pd.DataFrame({"distance_class": list(COMMUTE_CLASS_LABELS),
+                          "share_at_workplace": [0.9, 0.8, 0.7, 0.6, 0.5, 0.4]})
+    results = []
+    for work in (work_on, work_off):
+        assigned = state.assigned_distance_class(work, homes, persons_frame[["person_id", "household_id"]], 1.0)
+        workers = assigned.merge(donors[["person_id", "donor_distance_class"]], on="person_id", how="left")
+        frame, _ = state.draw_states(workers, table, np.random.RandomState(1234 + state.COMMUTE_DAY_SEED_OFFSET),
+                                     far_threshold_km=200.0, absent_share_far=1.0, escort_persons=set())
+        results.append(frame.merge(assigned[["person_id", "assigned_distance_class"]], on="person_id"))
+    assert results[0]["redraw_eligible"].any()
+    assert results[0].equals(results[1])
+
+
+def test_switch_off_returns_the_wrapped_output_unchanged(tmp_path):
+    persons, workplaces = _forty_persons()
+    context, stages, _ = _world(tmp_path, persons, workplaces, config={X.KEY_ENABLED: False})
+    work, education = X.execute(context)
+    assert work is stages[X.WRAPPED_STAGE][0] and education is stages[X.WRAPPED_STAGE][1]
+
+
+def test_the_stage_raises_when_too_many_of_a_class_find_no_partner(tmp_path):
+    # Four late persons at ordinary places, all commuting 12 to 12.5 km (one cell); four shift places 13 to 16 km from
+    # the homes of l1 and l2, held by o1 to o4. l3 and l4 live 40 km to the west: every shift slot is out of their
+    # band. The late weight of 1e6 makes the draw of the four shift slots practically certain. Half the late persons
+    # are left without a partner.
+    workplaces = {"a": (12000.0, 0.0, False, True, "z"), "b": (12500.0, 0.0, False, True, "z"),
+                  "c": (-28000.0, 0.0, False, True, "z"), "d": (-27500.0, 0.0, False, True, "z")}
+    workplaces.update({"p%d" % i: (12000.0 + 1000.0 * i, 0.0, True, True, "z") for i in range(1, 5)})
+    persons = [("l1", "z", 0.0, 0.0, "a", "late"), ("l2", "z", 0.0, 100.0, "b", "late"),
+               ("l3", "z", -40000.0, 0.0, "c", "late"), ("l4", "z", -40000.0, 100.0, "d", "late")]
+    persons += [("o%d" % i, "z", 0.0, 100.0 + 100.0 * i, "p%d" % i, "other") for i in range(1, 5)]
+    context, _, out_dir = _world(tmp_path, persons, workplaces,
+                                 config={X.KEY_WEIGHT_OVERRIDE: {"late": 1e6}, X.KEY_MAX_NO_PARTNER_SHARE: 0.30})
+    with pytest.raises(ValueError, match="late") as error:
+        X.execute(context)
+    assert "0.30" in str(error.value) or "30" in str(error.value)
+    report = json.loads((out_dir / X.REPORT_NAME).read_text())  # written before the stage stops
+    assert report["by_class"]["late"]["no_partner"] == 2 and report["by_class"]["late"]["pairs"] == 2
+    assert report["by_class"]["late"]["no_partner_distance_rules"] == 2
+    context, _, _ = _world(tmp_path, persons, workplaces,
+                           config={X.KEY_WEIGHT_OVERRIDE: {"late": 1e6}, X.KEY_MAX_NO_PARTNER_SHARE: 0.6})
+    X.execute(context)
+
+
+def test_the_sensitivity_weights_change_no_workplace(tmp_path):
+    persons, workplaces = _forty_persons()
+    context, _, out_dir = _world(tmp_path, persons, workplaces)
+    with_sensitivity, _ = X.execute(context)
+    sensitivity = pd.read_csv(out_dir / "exchange_sensitivity.csv")
+    assert set(sensitivity["scenario"]) == {"no_exchange", "weights_in_use", "late_evening_weight_1",
+                                            "late_evening_weight_10"}
+    context, _, _ = _world(tmp_path, persons, workplaces, config={X.KEY_SENSITIVITY_WEIGHTS: []})
+    without, _ = X.execute(context)
+    assert with_sensitivity.drop(columns="geometry").equals(without.drop(columns="geometry"))
+    assert with_sensitivity.geometry.geom_equals(without.geometry).all()
+
+
+def test_the_site_table_names_the_persons_before_and_after(tmp_path):
+    persons, workplaces = _forty_persons()
+    context, _, out_dir = _world(tmp_path, persons, workplaces)
+    X.execute(context)
+    by_site = pd.read_csv(out_dir / "exchange_by_site.csv")
+    assert {"site", "town_place_type", "ends_at_ordinary_place"} <= set(by_site["grouping"])
+    town = by_site[by_site["grouping"] == "town_place_type"]
+    assert town["persons_before"].sum() == town["persons_after"].sum() == 40  # every person at a place, once
+    site = by_site[by_site["grouping"] == "site"]
+    assert set(site["site_id"]) <= {"plant"}
+    diagnostics = pd.read_csv(out_dir / "exchange_diagnostics.csv")
+    metrics = diagnostics.pivot_table(index=["section", "group"], columns="metric", values="value")
+    late = metrics.loc[("class", "late")]
+    assert late["at_shift_places_after"] > late["at_shift_places_before"]
+    assert 0.0 < late["expected_share_free_draw"] <= 1.0
+    out = metrics.loc["out_commuters"]
+    assert (out["persons_before"] == out["persons_after"]).all() and out.loc["late", "persons_before"] == 1
+
+
+def test_the_stage_declares_its_keys_with_one_default_each():
+    declared, stages = {}, []
+
+    def config(key, default=None):  # the configure() form: a key with its default
+        declared[key] = default
+        return default
+
+    X.configure(SimpleNamespace(config=config, stage=lambda name, **kw: stages.append(name)))
+    assert declared[X.KEY_ENABLED] is True and declared[X.KEY_WEIGHT_OVERRIDE] is None
+    assert declared[X.KEY_MAX_NO_PARTNER_SHARE] == 0.30 and declared[X.KEY_SENSITIVITY_WEIGHTS] == [1, 10]
+    assert declared[state_stage.KEY_FAR_THRESHOLD_KM] == state_stage.DEFAULT_FAR_THRESHOLD_KM
+    assert declared[state_stage.KEY_DETOUR] == state_stage.DEFAULT_DETOUR_FACTOR
+    assert declared["building_potentials_path"] == S.DEFAULT_BUILDING_POTENTIALS_PATH
+    assert X.WRAPPED_STAGE in stages and X.PLACES_STAGE in stages

@@ -42,7 +42,8 @@ REPO = pathlib.Path(__file__).resolve().parents[1]
 #: 2026-12-02 on branch feature/i709-workplaces-2025: 77 (+1 braunschweig.data.census.employees, the suppressed-cell
 #: estimator became a hashed helper, ADR-0215).
 #: 2026-12-04 on branch claude/i709-shift-places-349342: 78 (+1 braunschweig.synthesis.shift_days.workplace_places_stage).
-EXPECTED_SOURCE_HASHING_STAGES = 78
+#: 2026-12-04 on branch claude/i709-shift-places-349342: 79 (+1 braunschweig.synthesis.shift_days.workplace_exchange_stage).
+EXPECTED_SOURCE_HASHING_STAGES = 79
 
 #: Stages whose token holds a non-source part (data files, sizes) next to the module digests.
 _COMPOSITE_STAGES = {

@@ -22,10 +22,10 @@ code:
 - braunschweig/synthesis/shift_days/workplace_places_stage.py
 - braunschweig/synthesis/shift_days/places.py
 pipelines:
-  popsim_mid: not_used
+  popsim_mid: active
   popsim_open: not_used
   simple_ipf_open: not_used
-production: false
+production: true
 inputs:
 - shift_place_types
 - workplace_pinned_sites
@@ -36,5 +36,6 @@ decisions:
 notes: 'Config keys, both relative to data_path (an absolute path is kept): braunschweig.shift_days.place_types_path
   and braunschweig.shift_days.sites_path (defaults: the committed tables under braunschweig/svb/; a missing file
   raises). The cache token (validate) holds the semantic digests of places.py, place_fit.py and the
-  pinned-sites module and the content digests of the two tables. No stage consumes the frame yet: the later tasks of
-  #709 read it, so the stage is not part of the production run list until then.'
+  pinned-sites module and the content digests of the two tables. The workplace exchange
+  (braunschweig.synthesis.shift_days.workplace_exchange_stage, behind the alias
+  synthesis.population.spatial.primary.locations) reads it in production.'

@@ -171,7 +171,9 @@ def place_weights(places: pd.DataFrame, weights: Mapping[str, float]) -> pd.Data
     places : pandas.DataFrame
         The frame of :func:`places_of_workplaces` (``location_id, is_shift_place``).
     weights : Mapping[str, float]
-        One weight per class of :data:`WEIGHT_CLASSES` (``early, late, evening``), each finite and positive.
+        One weight per class of :data:`WEIGHT_CLASSES` (``early, late, evening``), each finite and non-negative.
+        Zero is legal: a config override of the exchange may set it, and the exchange never draws a slot of weight
+        zero (shift places then take no part for that class).
 
     Returns
     -------
@@ -184,7 +186,7 @@ def place_weights(places: pd.DataFrame, weights: Mapping[str, float]) -> pd.Data
     out = pd.DataFrame({"location_id": places["location_id"].to_numpy()})
     for name in WEIGHT_CLASSES:
         value = float(weights[name])
-        if not value > 0 or value == float("inf"):
-            raise ValueError("the place weight of class %s must be finite and positive, got %r" % (name, value))
+        if not value >= 0 or value == float("inf"):
+            raise ValueError("the place weight of class %s must be finite and non-negative, got %r" % (name, value))
         out["weight_" + name] = places["is_shift_place"].map({True: value, False: 1.0}).to_numpy(dtype=float)
     return out

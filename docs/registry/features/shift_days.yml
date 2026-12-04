@@ -23,12 +23,19 @@ description: >-
   braunschweig.synthesis.shift_days.workplace_places_stage gives each workplace its place: the type from
   the building's use class through the place-type table, the shift-place flag, the town and the site of the
   pinned-sites table (braunschweig.synthesis.shift_days.places; it holds no weights, the exchange applies them).
+  The workplace exchange (braunschweig.synthesis.shift_days.workplace_exchange_stage, behind the alias
+  synthesis.population.spatial.primary.locations, switch braunschweig.shift_days.exchange_enabled) swaps the
+  workplaces of persons with an early, late or evening day and persons of class other inside origin zone,
+  commute-distance band and far side, towards shift places drawn by the confirmed place weights; nobody's day
+  changes (design section 7.6, rules in braunschweig.synthesis.shift_days.exchange).
 stages:
 - data.census.filtered
 - braunschweig.popsim.completed_donor
 - synthesis.population.trips
 - braunschweig.synthesis.commute_day.home_office_donors_stage
 - braunschweig.synthesis.commute_day.trips_day_stage
+- braunschweig.synthesis.shift_days.workplace_places_stage
+- synthesis.population.spatial.primary.locations
 pipelines:
   popsim_mid: active
   popsim_open: inactive
@@ -38,6 +45,7 @@ production:
   enabled: true
   flags:
   - braunschweig.population.popsim.work_time_class_kreis_control
+  - braunschweig.shift_days.exchange_enabled
 introduced:
   issue: '#709'
   pr: null
@@ -52,6 +60,8 @@ code_paths:
 - braunschweig/popsim/trips.py
 - braunschweig/synthesis/shift_days/places.py
 - braunschweig/synthesis/shift_days/workplace_places_stage.py
+- braunschweig/synthesis/shift_days/exchange.py
+- braunschweig/synthesis/shift_days/workplace_exchange_stage.py
 - braunschweig/synthesis/commute_day/donor_pool.py
 - braunschweig/synthesis/commute_day/plan_replacement.py
 - scripts/build_work_time_class_target.py
@@ -64,6 +74,7 @@ evidence:
   - tests/test_control_acceptance.py
   - tests/test_popsim_employment_level.py
   - tests/test_shift_places.py
+  - tests/test_shift_workplace_exchange.py
   off_path_byte_identical:
     claimed: 'true'
     test: tests/test_work_time_class_control.py

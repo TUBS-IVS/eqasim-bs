@@ -799,6 +799,25 @@ config:
   # the upstream greedy over the whole zone (byte-identical). The flows per origin zone are unchanged either way.
   primary_location_far_class_rank: true
   primary_location_far_class_min_distance_m: 30000
+  # Workplace exchange towards shift places (issue #709, ADR-0219, design section 7.6; stage
+  # braunschweig.synthesis.shift_days.workplace_exchange_stage). Inside one cell (origin zone, commute-distance
+  # band of the commute-day state, side of the far-class bound above) persons with an early, late or evening day
+  # swap workplaces with persons of class other, towards shift places drawn by the place weights; nobody's day,
+  # band or far side changes. false = the work assignment unchanged (byte-identical).
+  braunschweig.shift_days.exchange_enabled: true
+  # The committed place-weights table of the pilot fit (relative to data_path). Its header names the buildings
+  # release it was fitted on; the stage refuses it unless building_potentials_path lies in that release
+  # (release.json and the sha256 of building_changes.csv).
+  braunschweig.shift_days.place_weights_path: braunschweig/svb/shift_place_weights.csv
+  # Weight per class that replaces the table's (a mapping such as {late: 20}; 0 = shift places are never drawn for
+  # that class); null = the table's weights.
+  braunschweig.shift_days.place_weight_override: null
+  # Share (0..1) of the persons of a class with a place left without a partner above which the stage stops; it
+  # warns from a third of it. ASSUMPTION: 0.30, set in design section 7.6 (no observed bound exists).
+  braunschweig.shift_days.exchange_max_no_partner_share: 0.30
+  # Late and evening weights of the sensitivity table exchange_sensitivity.csv (computed, never applied; the owner
+  # asked for 1 and 10 beside the weight at the bound, 2026-12-03).
+  braunschweig.shift_days.exchange_sensitivity_weights: [1, 10]
 
   # --- Education gravity (real NDS schools / Kita / Hochschule) ---
   education_gravity_enabled: true
@@ -1313,7 +1332,11 @@ aliases:
   data.od.weighted: braunschweig.gravity.model
   data.spatial.iris: eqasim_common.data.spatial.iris
   data.spatial.codes: eqasim_common.spatial.entd_codes
-  synthesis.population.spatial.primary.locations: braunschweig.locations.synthesis.replacement_education_gravity
+  # Workplace exchange towards shift places (issue #709, ADR-0219, design section 7.6): wraps
+  # braunschweig.locations.synthesis.replacement_education_gravity (requested under its own name) and swaps the
+  # workplaces of pairs inside origin zone, distance band and far side; braunschweig.shift_days.exchange_enabled
+  # false passes the wrapped output through unchanged.
+  synthesis.population.spatial.primary.locations: braunschweig.synthesis.shift_days.workplace_exchange_stage
   # Reporting-day view of the day (issue #244, ADR-0104): the pre-assignment
   # synthesis.population.trips / .activities stay unchanged and keep feeding the
   # commute distances and the primary location assignment; everything that needs
