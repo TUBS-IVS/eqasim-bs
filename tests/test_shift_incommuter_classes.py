@@ -358,9 +358,10 @@ def test_a_night_duty_that_ends_the_diary_is_in_no_pool():
     # A diary that starts at work: its first trip is the way work -> home at 07:00.
     ([("work", "home", 7, 7.5, False), ("home", "work", 10, 11, True), ("work", "shop", 15, 15.2, False),
       ("shop", "home", 16, 16.3, False)], "unordered_commute_times"),
-    # Diary order and departure order differ: the shopping trip of the third diary entry departs before the way home.
-    ([("home", "work", 7, 8, True), ("work", "home", 17, 18, False), ("home", "shop", 12, 12.5, False),
-      ("shop", "home", 13, 13.3, False)], "trip_order_disagrees"),
+    # The commute trips differ between the two orders: the last way work -> home in diary order departs at 14:00,
+    # the last one by departure at 17:00, so the stays and the commute times would come from different trips.
+    ([("home", "work", 7, 8, True), ("work", "home", 17, 17.5, False), ("home", "work", 12, 12.5, False),
+      ("work", "home", 14, 14.5, False)], "trip_order_disagrees"),
 ])
 def test_a_donor_whose_commute_times_are_no_day_is_in_no_pool(legs, reason):
     trips = pd.DataFrame([_trip(21, i, before, after, dep, arr, own=own)
@@ -368,6 +369,26 @@ def test_a_donor_whose_commute_times_are_no_day_is_in_no_pool(legs, reason):
     donors = with_donor_household(pd.DataFrame({"person_id": [21], "employed": True}))
     row = ic.donor_pools(donors, trips, "person_id").iloc[0]
     assert (row["pool"], row["reason"]) == (ic.NOT_REPRESENTABLE, reason)
+
+
+@pytest.mark.parametrize("legs", [
+    # A summary leg of regular business trips (MiD rbW: no departure time) in the middle of an ordinary day.
+    [("home", "work", 7, 8, True), ("work", "home", 16, 16.5, False), ("home", "other", np.nan, np.nan, False),
+     ("other", "home", 18, 18.3, False)],
+    # A shopping trip entered after the way home but departing before it: an unrelated disorder.
+    [("home", "work", 7, 8, True), ("work", "home", 16, 16.5, False), ("home", "shop", 12, 12.5, False),
+     ("shop", "home", 13, 13.3, False)],
+])
+def test_a_disorder_outside_the_commute_trips_keeps_the_donor_in_the_ordinary_pool(legs):
+    # Only the trips the commute times come from must agree between diary and departure order; a missing or
+    # out-of-order departure elsewhere must not exclude the donor (it would drop workers with business trips).
+    trips = pd.DataFrame([_trip(22, i, before, after, dep, arr, own=own)
+                          for i, (before, after, dep, arr, own) in enumerate(legs)])
+    donors = with_donor_household(pd.DataFrame({"person_id": [22], "employed": True}))
+    row = ic.donor_pools(donors, trips, "person_id").iloc[0]
+    assert (row["pool"], row["reason"]) == ("other", "")
+    assert (row["plan_depart_home_s"], row["plan_arrive_work_s"]) == (7 * H, 8 * H)
+    assert (row["plan_depart_work_s"], row["plan_arrive_home_s"]) == (16 * H, 16.5 * H)
 
 
 def test_an_admitted_donor_with_a_departure_before_its_arrival_raises():

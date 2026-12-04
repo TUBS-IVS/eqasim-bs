@@ -391,21 +391,45 @@ def _minutes(seconds: float) -> float:
     return float(seconds) / 60.0
 
 
-def _orders_agree(trips: pd.DataFrame) -> bool:
-    """Whether the diary order (``trip_id``) of one donor's trips is the order by ``departure_time``.
+def _picked_commute_trips(ordered: pd.DataFrame) -> tuple:
+    """The two trips the commute times come from when one donor's trips are read in the order of ``ordered``.
 
-    :func:`donor_work_stays` reads the stays in diary order, ``extract_commute_times`` sorts by departure; they pick the
-    same trips only if the departures rise strictly along the diary. A missing departure is sorted last by the latter,
-    so it agrees only on the last trip; a tie leaves the departure order undefined and disagrees.
+    Mirrors the selection of ``plans.extract_activity_times`` (purpose ``work``): the first way home -> work, else the
+    first trip, and the last way work -> home, else the last trip. Returns ``(outbound, outbound_candidates, inbound,
+    inbound_candidates)``; the candidates are the trips the pick was made among.
+    """
+    t = ordered.reset_index(drop=True)
+    outbound = t[(t["preceding_purpose"] == "home") & (t["following_purpose"] == "work")]
+    inbound = t[(t["preceding_purpose"] == "work") & (t["following_purpose"] == "home")]
+    out_candidates = outbound if len(outbound) else t
+    in_candidates = inbound if len(inbound) else t
+    return out_candidates.iloc[0], out_candidates, in_candidates.iloc[-1], in_candidates
+
+
+def _orders_agree(trips: pd.DataFrame) -> bool:
+    """Whether the diary order (``trip_id``) and the departure order pick the same commute trips for one donor.
+
+    :func:`donor_work_stays` reads the stays in diary order, ``extract_commute_times`` sorts by departure. Only the
+    two trips the commute times come from (first way home -> work, last way work -> home) must be the same in both
+    orders; a missing departure or a tie on any other trip does not matter (MiD gives the summary legs of regular
+    business trips no departure). The pick is undefined, and disagrees, when a picked trip's departure is missing or
+    tied with another trip it was picked among.
     """
     if "trip_id" not in trips.columns:
         return True
-    departures = pd.to_numeric(trips.sort_values("trip_id", kind="stable")["departure_time"],
-                               errors="coerce").to_numpy(dtype=float)
-    missing = np.isnan(departures)
-    if missing.sum() > 1 or (missing.sum() == 1 and not missing[-1]):
+    by_departure = _picked_commute_trips(trips.sort_values("departure_time"))
+    by_diary = _picked_commute_trips(trips.sort_values("trip_id", kind="stable"))
+    if (by_departure[0]["trip_id"] != by_diary[0]["trip_id"]
+            or by_departure[2]["trip_id"] != by_diary[2]["trip_id"]):
         return False
-    return bool(np.all(np.diff(departures[~missing]) > 0))
+    for picked, candidates in ((by_departure[0], by_departure[1]), (by_departure[2], by_departure[3])):
+        departure = pd.to_numeric(pd.Series([picked["departure_time"]]), errors="coerce").iloc[0]
+        if np.isnan(departure):
+            return False
+        ties = pd.to_numeric(candidates["departure_time"], errors="coerce").to_numpy(dtype=float) == departure
+        if ties.sum() > 1:
+            return False
+    return True
 
 
 def _check_admitted_times(pools: pd.DataFrame, person_col: str) -> None:
@@ -434,8 +458,9 @@ def donor_pools(donors: pd.DataFrame, hts_trips: pd.DataFrame, person_col: str) 
       short stays), ``shift_stay_not_from_home_to_home``, ``no_own_workplace_stay`` (e.g. a business-only day),
       ``unclosed_stay`` (no shift stay from home to home and a stay at the own workplace that is never closed:
       typically a night duty that ends the diary, or a stay closed only by a synthetic return),
-      ``trip_order_disagrees`` (for the ordinary branch: the diary order and the departure order of the trips differ,
-      so the stays and the commute times would come from different trips) and ``unordered_commute_times`` (the
+      ``trip_order_disagrees`` (for the ordinary branch: the diary order and the departure order pick different
+      commute trips, or a picked trip's departure is missing or tied, so the stays and the commute times would come
+      from different trips; a disorder on any other trip does not count) and ``unordered_commute_times`` (the
       commute times' work departure is not after their work arrival, e.g. a business visit before the own workplace
       or a diary that starts at work).
 

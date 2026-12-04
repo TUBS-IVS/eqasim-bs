@@ -243,11 +243,12 @@ def test_a_missing_sites_file_raises(tmp_path):
 
 
 def test_the_stage_declares_its_keys_and_refuses_a_switched_off_building_potentials_at_dag_time():
-    declared = {}
+    declared = {}  # key -> the default configure() declares it with
+    run_config = {}  # the values the run's config file sets; an absent key takes its declared default
 
     def config(key, default=None):  # the configure() form: a key with its default
-        declared.setdefault(key, default)
-        return declared[key]
+        declared[key] = default
+        return run_config.get(key, default)
 
     stages = []
     context = SimpleNamespace(config=config, stage=stages.append)
@@ -256,7 +257,7 @@ def test_the_stage_declares_its_keys_and_refuses_a_switched_off_building_potenti
     assert declared[S.KEY_PLACE_TYPES_PATH] == S.DEFAULT_PLACE_TYPES_PATH
     assert {"data_path", "building_potentials_path", "work_building_potentials"} <= set(declared)
     assert stages == ["braunschweig.locations.work", "braunschweig.data.building_potentials"]
-    declared["work_building_potentials"] = False
+    run_config["work_building_potentials"] = False
     with pytest.raises(ValueError, match="building potentials"):
         S.configure(context)
 
