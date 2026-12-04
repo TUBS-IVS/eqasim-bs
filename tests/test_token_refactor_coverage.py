@@ -32,9 +32,16 @@ REPO = pathlib.Path(__file__).resolve().parents[1]
 #: 2026-11-12 on branch fix/audit-c2-c3-stage-tokens: 48 (+12 production-reachable stages without a token, repository audit C2, group 1).
 #: 2026-11-12 on branch fix/audit-c2-c3-stage-tokens: 61 (+13, group 2 of the production-reachable stages without a token, repository audit C2).
 #: 2026-11-12 on branch fix/audit-c2-c3-stage-tokens: 69 (+8 production stages that run declared stages as libraries, ADR-0194).
-#: 2026-11-26 on branch feature/i688-emissions: 73 (+4 post-run emissions stages = braunschweig.data.hbefa,
-#: braunschweig.emissions.inputs, braunschweig.emissions.events, braunschweig.emissions.summary, ADR-0209).
-EXPECTED_SOURCE_HASHING_STAGES = 73
+#: 2026-11-26 on branch claude/i140-student-measurement-47cf6f: 70 (+1 braunschweig.analysis.synthesis.students_vs_srv, #140).
+#: 2026-11-26 on branch feature/i688-emissions: +4 post-run emissions stages = braunschweig.data.hbefa,
+#: braunschweig.emissions.inputs, braunschweig.emissions.events, braunschweig.emissions.summary, ADR-0209;
+#: 74 after merging both into claude/i140-student-synthesis-2ddca2.
+#: 2026-11-28 on branch claude/i140-student-flows-fde844: 71 (+1 braunschweig.analysis.synthesis.student_flows, #140).
+#: 2026-11-28 on branch claude/i140-student-flows-fde844: 72 (+1 braunschweig.analysis.synthesis.student_out_commuters, #140).
+#: 76 after merging claude/i140-student-synthesis-2ddca2 (74) into claude/i140-student-flows-fde844 (+2 student analysis stages).
+#: 2026-12-02 on branch feature/i709-workplaces-2025: 77 (+1 braunschweig.data.census.employees, the suppressed-cell
+#: estimator became a hashed helper, ADR-0215).
+EXPECTED_SOURCE_HASHING_STAGES = 77
 
 #: Stages whose token holds a non-source part (data files, sizes) next to the module digests.
 _COMPOSITE_STAGES = {
@@ -67,6 +74,15 @@ _COMPOSITE_STAGES = {
     "braunschweig.freight.extraction_tool",
     "eqasim_common.data.osm.chunked",
     "matsim.runtime.eqasim",
+    # Holds the VG250 / RegioStaR digests and the digests of the committed SrV student tables and
+    # the Zensus employed-by-age file next to the module digests (#140).
+    "braunschweig.analysis.synthesis.students_vs_srv",
+    # Holds the digests of every SrV table the draw reads (the student cells' tables too while
+    # day_absence_student_cells_enabled is ON) next to the module digests while the stage is ON (#140, ADR-0212).
+    "braunschweig.synthesis.day_absence.absence_stage",
+    # Holds the content digest of the GENESIS workbook and, in mode district_residual only, of the
+    # suppressed-cell priors table next to the module digest (ADR-0215).
+    "braunschweig.data.census.employees",
 }
 
 

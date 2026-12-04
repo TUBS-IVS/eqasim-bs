@@ -1,0 +1,395 @@
+"""The work-time class as a district control (issue #709, shift days, Task 5).
+
+Covers the seed column ``work_time_class`` (mid.participation.derive_work_time_class_seed), its
+toggle, and the own-workplace marker ``to_own_workplace`` of the trip table from the trip build
+through the donor pool and the reporting-day splice to the classifier.
+"""
+from __future__ import annotations
+
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from braunschweig.calibration import work_time_classes as wtc
+
+
+# --------------------------------------------------------------------------- seed fixture
+
+def _persons_wege():
+    """Five persons.
+
+    1/1 works a late duty (arrives 14:00, leaves 22:00). 1/2 is a completed member whose plan
+    source is 1/1. 2/1's only purpose-1 leg is an rbW summary leg with early-duty times: it is in
+    the plan only while the trip build keeps rbW legs. 3/1 makes a business trip (purpose 2)
+    with early-duty times and never goes to the own workplace. 4/1 has no Wege rows.
+    """
+    persons = pd.DataFrame({
+        "H_ID": [1, 1, 2, 3, 4], "P_ID": [1, 2, 1, 1, 1],
+        "HP_ALTER": [40, 38, 50, 30, 70],
+        "employment_status": ["vollzeit", "vollzeit", "vollzeit", "vollzeit", "nicht_erwerbstaetig"],
+        "member_imputed": [False, True, False, False, False],
+        "source_H_ID": [1, 1, 2, 3, 4], "source_P_ID": [1, 1, 1, 1, 1]})
+    wege = pd.DataFrame({
+        "H_ID": [1, 1, 2, 2, 3, 3], "P_ID": [1, 1, 1, 1, 1, 1], "W_ID": [1, 2, 1, 2, 1, 2],
+        "W_ZWECK": [1, 8, 1, 8, 2, 8], "W_RBW": [0, 0, 1, 0, 0, 0], "W_SO1": [1, 1, 1, 1, 1, 1],
+        "W_SZS": [13, 22, 5, 14, 5, 14], "W_SZM": [30, 0, 30, 0, 30, 0],
+        "W_AZS": [14, 22, 6, 14, 6, 14], "W_AZM": [0, 30, 0, 30, 0, 30],
+        "W_FOLGETAG": [0, 0, 0, 0, 0, 0]})
+    return persons, wege
+
+
+def _classes(exclude_rbw_legs=True):
+    from braunschweig.popsim.mid.participation import derive_work_time_class_seed
+    persons, wege = _persons_wege()
+    out = derive_work_time_class_seed(persons, wege, exclude_rbw_legs=exclude_rbw_legs,
+                                      drop_leading_arrive_home_leg=True)
+    return out["work_time_class"].tolist()
+
+
+def test_the_class_follows_the_plan_source():
+    classes = _classes()
+    assert classes[0] == "late"
+    # The completed member 1/2 has no diary of its own; it executes 1/1's day.
+    assert classes[1] == "late"
+
+
+def test_a_person_without_a_trip_to_the_own_workplace_is_other():
+    classes = _classes()
+    # 3/1: a business trip is no stay at the own workplace; 4/1: no Wege rows at all.
+    assert classes[3] == "other"
+    assert classes[4] == "other"
+
+
+@pytest.mark.parametrize("exclude_rbw_legs, expected", [(True, "other"), (False, "early")])
+def test_the_class_uses_the_legs_the_trip_build_keeps(exclude_rbw_legs, expected):
+    assert _classes(exclude_rbw_legs)[2] == expected
+
+
+@pytest.mark.parametrize("exclude_rbw_legs", [True, False])
+def test_nobody_has_a_shift_class_without_a_work_leg(exclude_rbw_legs):
+    from braunschweig.popsim.mid.participation import (
+        derive_work_by_employment_seed, derive_work_time_class_seed)
+    persons, wege = _persons_wege()
+    out = derive_work_time_class_seed(
+        derive_work_by_employment_seed(persons, wege, exclude_rbw_legs=exclude_rbw_legs),
+        wege, exclude_rbw_legs=exclude_rbw_legs, drop_leading_arrive_home_leg=True)
+    shift = out["work_time_class"].isin(wtc.SHIFT_CLASSES)
+    assert shift.any()
+    assert out.loc[shift, "work_by_employment"].str.endswith("_work").all()
+
+
+@pytest.mark.parametrize("dropped_w_id, expected_class, expected_censored", [
+    # The rbW leg at 15:00 is the IMMEDIATE successor of the 14:00 arrival at work: the stay's
+    # closing leg is gone, so the stay is censored and the 22:00 leg must not close it (ADR-0219
+    # decision 2). Without the fix it read as a late duty from 14:00 to 22:00.
+    (2, "other", 1),
+    # The immediate successor (22:00 home) survives; only a later rbW leg is dropped, so the stay
+    # still closes at 22:00 and stays late.
+    (3, "late", 0),
+])
+def test_a_stay_whose_immediate_successor_was_dropped_is_censored(dropped_w_id, expected_class,
+                                                                  expected_censored):
+    from braunschweig.popsim.mid.participation import (
+        WORK_TIME_CLASS_SEED_COUNTS_ATTR, derive_work_time_class_seed)
+    persons, _ = _persons_wege()
+    persons = pd.concat([persons, pd.DataFrame({
+        "H_ID": [5], "P_ID": [1], "HP_ALTER": [45], "employment_status": ["vollzeit"],
+        "member_imputed": [False], "source_H_ID": [5], "source_P_ID": [1]})], ignore_index=True)
+    if dropped_w_id == 2:   # work 14:00, rbW 15:00-15:30, home 22:00
+        times = [(13, 30, 14, 0), (15, 0, 15, 30), (22, 0, 22, 30)]
+        purposes = [1, 2, 8]
+    else:                   # work 14:00, home 22:00, rbW 23:00-23:30
+        times = [(13, 30, 14, 0), (22, 0, 22, 30), (23, 0, 23, 30)]
+        purposes = [1, 8, 2]
+    rbw = [1 if w_id == dropped_w_id else 0 for w_id in (1, 2, 3)]
+    # 1/1 (the diary 1/2 borrows) and an early donor 5/1 that keeps a shift class in the seed.
+    wege = pd.DataFrame({
+        "H_ID": [1, 1, 1, 5, 5], "P_ID": [1, 1, 1, 1, 1], "W_ID": [1, 2, 3, 1, 2],
+        "W_ZWECK": purposes + [1, 8], "W_RBW": rbw + [0, 0], "W_SO1": 1,
+        "W_SZS": [t[0] for t in times] + [5, 14], "W_SZM": [t[1] for t in times] + [30, 0],
+        "W_AZS": [t[2] for t in times] + [6, 14], "W_AZM": [t[3] for t in times] + [0, 30],
+        "W_FOLGETAG": 0})
+    out = derive_work_time_class_seed(persons, wege, exclude_rbw_legs=True,
+                                      drop_leading_arrive_home_leg=True,
+                                      max_unclassified_stay_share=1.0)
+    classes = out.set_index(["H_ID", "P_ID"])["work_time_class"]
+    assert classes[(1, 1)] == expected_class    # the donor
+    assert classes[(1, 2)] == expected_class    # the completed member borrowing its diary
+    assert classes[(5, 1)] == "early"
+    counts = out.attrs[WORK_TIME_CLASS_SEED_COUNTS_ATTR]
+    assert counts["n_censored_stays"] == expected_censored
+    assert counts["n_unclassified_stays"] == expected_censored
+    assert counts["n_stays_at_own_workplace"] == 2
+
+
+def test_a_class_name_survives_the_plan_source_mapping():
+    from braunschweig.popsim.mid.participation import (
+        map_category_from_plan_source, map_flag_from_plan_source)
+    persons, _ = _persons_wege()
+    real = persons[~persons["member_imputed"]]
+    real_category = pd.Series(["late", "other", "early", "other"],
+                              index=pd.MultiIndex.from_arrays([real["H_ID"], real["P_ID"]]))
+    mapped = map_category_from_plan_source(persons, real_category, household_id="H_ID",
+                                           person_id="P_ID", name="work_time_class")
+    assert mapped.tolist() == ["late", "late", "other", "early", "other"]
+    # The flag mapping casts to integers and cannot carry a class name.
+    with pytest.raises(ValueError):
+        map_flag_from_plan_source(persons, real_category, household_id="H_ID", person_id="P_ID",
+                                  name="work_time_class")
+    # An unresolved plan source raises, as for the flag.
+    with pytest.raises(ValueError, match="plan source"):
+        map_category_from_plan_source(persons, real_category.iloc[1:], household_id="H_ID",
+                                      person_id="P_ID", name="work_time_class")
+
+
+
+def test_a_seed_without_the_age_column_raises():
+    from braunschweig.popsim.mid.participation import derive_work_time_class_seed
+    persons, wege = _persons_wege()
+    with pytest.raises(ValueError, match="HP_ALTER"):
+        derive_work_time_class_seed(persons.drop(columns="HP_ALTER"), wege, exclude_rbw_legs=False,
+                                    drop_leading_arrive_home_leg=True)
+
+
+@pytest.mark.parametrize("damage, message", [
+    # an id dtype mismatch: no leg of a real donor is found, so no stay is considered at all
+    (lambda wege: wege.assign(H_ID=wege["H_ID"].astype(str)), "no stay at the own workplace"),
+    # every stay is an ordinary day (08:00 to 17:00): nobody 14+ would be early, late or evening
+    (lambda wege: wege.assign(W_SZS=[7, 17, 7, 17, 7, 17], W_SZM=30, W_AZS=[8, 17, 8, 17, 8, 17], W_AZM=0),
+     "nobody"),
+])
+def test_a_seed_that_puts_everybody_into_other_raises(damage, message):
+    from braunschweig.popsim.mid.participation import derive_work_time_class_seed
+    persons, wege = _persons_wege()
+    with pytest.raises(ValueError, match=message):
+        derive_work_time_class_seed(persons, damage(wege), exclude_rbw_legs=False,
+                                    drop_leading_arrive_home_leg=True)
+
+
+# --------------------------------------------------------------------------- toggle
+
+_HOUSEHOLDS = "H_ID;H_GEW;RegioStaR7;H_GR;H_MIETE;haustyp\n1;1.0;71;1;1;1\n2;1.0;71;1;1;1\n3;1.0;71;1;1;1\n"
+_PERSONS = ("P_ID;H_ID;P_GEW;HP_ALTER;HP_SEX;kernwo;anzwege1;alter_gr1;P_BKAT\n"
+            "11;1;1.0;40;1;1;2;5;1\n12;2;1.0;35;2;1;2;5;1\n13;3;1.0;50;1;1;2;5;7\n")
+_WEGE = ("H_ID;P_ID;W_ID;W_ZWECK;hvm_imp;W_SZS;W_SZM;W_AZS;W_AZM;wegkm_imp;wegmin_imp1;W_RBW;W_SO1;"
+         "W_FOLGETAG;HP_ALTER\n"
+         "1;11;101;1;4;13;30;14;0;5.0;30;0;1;0;40\n1;11;102;8;4;22;0;22;30;5.0;30;0;1;0;40\n"
+         "2;12;201;1;4;8;0;8;30;5.0;30;0;1;0;35\n2;12;202;8;4;17;0;17;30;5.0;30;0;1;0;35\n"
+         "3;13;301;3;4;9;0;9;20;2.0;20;0;1;0;50\n3;13;302;8;4;10;0;10;20;2.0;20;0;1;0;50\n")
+
+
+def _registry_entries(names):
+    from braunschweig.popsim.kreis_attribute_control import REGISTRY
+    by_name = {entry.name: entry for entry in REGISTRY}
+    return [by_name[name] for name in names]
+
+
+def test_toggle_off_leaves_the_seed_and_the_control_spec_byte_identical(tmp_path):
+    from braunschweig.popsim.mid import load_mid_seed
+    from braunschweig.popsim.stage import build_controls_df
+    (tmp_path / "MiD2023_Haushalte.csv").write_text(_HOUSEHOLDS, encoding="utf-8")
+    (tmp_path / "MiD2023_Personen.csv").write_text(_PERSONS, encoding="utf-8")
+    (tmp_path / "MiD2023_Wege.csv").write_text(_WEGE, encoding="utf-8")
+    off_names = ["employment_status", "work_by_employment"]
+    seeds = {}
+    for label, names in (("off", off_names), ("on", off_names + ["work_time_class"])):
+        _hh, persons, _report = load_mid_seed(
+            tmp_path, day_filter_values=(), kreis_control_entries=_registry_entries(names),
+            kreis_seed_rng=np.random.RandomState(0), escort_passive_education=False,
+            exclude_rbw_legs=True)
+        seeds[label] = persons
+    assert dict(zip(seeds["on"]["P_ID"], seeds["on"]["work_time_class"])) == {
+        11: "late", 12: "other", 13: "other"}
+    assert "work_time_class" not in seeds["off"].columns
+    pd.testing.assert_frame_equal(seeds["off"], seeds["on"].drop(columns=["work_time_class"]))
+
+    def spec(names):
+        return build_controls_df(
+            controls_source="catalog", seed="mid", tiers=("tier0", "tier1", "tier2", "tier3"),
+            employment_grid=True, ownership_grid=True, kreis_control_names=tuple(names))
+    from braunschweig.popsim.kreis_attribute_control import REGISTRY
+    all_names = [entry.name for entry in REGISTRY]
+    spec_on = spec(all_names)
+    spec_off = spec([name for name in all_names if name != "work_time_class"])
+    new_rows = spec_on["target"].str.startswith("work_time_class_")
+    assert new_rows.sum() == 4
+    pd.testing.assert_frame_equal(spec_off.reset_index(drop=True),
+                                  spec_on[~new_rows].reset_index(drop=True))
+
+
+# --------------------------------------------------------------------------- stage report
+
+def _seed_from(path, mid_dir, names):
+    """The seed persons of the legacy loader or of the completed-donor projection."""
+    from braunschweig.popsim import mid, sources
+    entries = _registry_entries(names)
+    rng = np.random.RandomState(0)
+    if path == "load_mid_seed":
+        return mid.load_mid_seed(mid_dir, day_filter_values=(), kreis_control_entries=entries,
+                                 kreis_seed_rng=rng, escort_passive_education=False,
+                                 exclude_rbw_legs=True)[1]
+    cols = sources.get_source("mid").seed_columns()
+    households = pd.DataFrame({cols.household_id: [1, 2, 3], cols.household_weight: 1.0,
+                               "H_GR": 1, "H_MIETE": 1, "haustyp": 1, "RegioStaR7": 71})
+    persons = pd.DataFrame({cols.person_household_id: [1, 2, 3], cols.person_id: [11, 12, 13],
+                            cols.person_weight: 1.0, cols.age: [40, 35, 50], cols.sex: 1,
+                            "anzwege1": 2, "alter_gr1": 5, "P_BKAT": [1, 1, 7]})
+    return mid.project_completed_seed(households, persons, cols, kreis_control_entries=entries,
+                                      kreis_seed_rng=rng, mid_dir=mid_dir,
+                                      exclude_rbw_legs=True)[1]
+
+
+@pytest.mark.parametrize("path", ["load_mid_seed", "project_completed_seed"])
+def test_both_seed_paths_write_the_seed_counts_into_the_stage_report(tmp_path, path):
+    """The donors without a classified stay at the own workplace (they become 'other') and the
+    unclassified stays reach census_filtered_report.json from whichever seed path ran, with
+    numerator and denominator; with the entry off the report holds null and keeps its other
+    entries. 13 makes no trip to the own workplace; 11 and 12 each have one classified stay."""
+    import json
+    from braunschweig.popsim import stage as popsim_stage
+    for name, text in (("Haushalte", _HOUSEHOLDS), ("Personen", _PERSONS), ("Wege", _WEGE)):
+        (tmp_path / f"MiD2023_{name}.csv").write_text(text, encoding="utf-8")
+    out_dir = tmp_path / "stage"
+    out_dir.mkdir()
+    context = type("_Context", (), {"path": lambda self: str(out_dir)})()
+    report_file = out_dir / popsim_stage.CENSUS_FILTERED_REPORT_FILE
+    report_file.write_text(json.dumps({"zgb_cell_filter": {"n": 1}}), encoding="utf-8")
+    off_names = ["employment_status", "work_by_employment"]
+
+    on_names = off_names + ["work_time_class"]
+    popsim_stage._write_work_time_class_seed_report(
+        context, _seed_from(path, tmp_path, on_names), _registry_entries(on_names))
+    entry = json.loads(report_file.read_text(encoding="utf-8"))["work_time_class_seed"]
+    assert entry["n_real_donors"] == 3
+    assert entry["n_real_donors_without_classified_stay"] == 1
+    assert entry["share_real_donors_without_classified_stay"] == pytest.approx(1 / 3)
+    assert entry["n_stays_at_own_workplace"] == 2
+    assert entry["n_unclassified_stays"] == 0
+    assert entry["n_censored_stays"] == 0
+    assert entry["n_unreadable_time_stays"] == 0
+    assert entry["share_unclassified_stays"] == 0.0
+
+    popsim_stage._write_work_time_class_seed_report(
+        context, _seed_from(path, tmp_path, off_names), _registry_entries(off_names))
+    assert json.loads(report_file.read_text(encoding="utf-8")) == {
+        "zgb_cell_filter": {"n": 1}, "work_time_class_seed": None}
+
+    # ACTIVE entry whose counts are gone (a later frame operation dropped attrs): raise, never write the
+    # null that reads like "off"; the report keeps the entry of the previous write
+    stripped = _seed_from(path, tmp_path, on_names)
+    stripped.attrs.clear()
+    with pytest.raises(ValueError, match="counts missing"):
+        popsim_stage._write_work_time_class_seed_report(context, stripped, _registry_entries(on_names))
+    assert json.loads(report_file.read_text(encoding="utf-8"))["work_time_class_seed"] is None
+
+
+
+def test_toggle_off_leaves_the_completed_donor_seed_identical(tmp_path):
+    """The production seed path (completed donors): off equals on without the new column."""
+    for name, text in (("Haushalte", _HOUSEHOLDS), ("Personen", _PERSONS), ("Wege", _WEGE)):
+        (tmp_path / f"MiD2023_{name}.csv").write_text(text, encoding="utf-8")
+    off_names = ["employment_status", "work_by_employment"]
+    off = _seed_from("project_completed_seed", tmp_path, off_names)
+    on = _seed_from("project_completed_seed", tmp_path, off_names + ["work_time_class"])
+    assert "work_time_class" not in off.columns and on["work_time_class"].isin(wtc.SHIFT_CLASSES).any()
+    pd.testing.assert_frame_equal(off, on.drop(columns=["work_time_class"]))
+
+
+# --------------------------------------------------------------------------- marker
+
+def _donor_day():
+    """One donor: to the own workplace 13:30-14:00, a business trip 21:30-22:00 that does not end
+    at home (the plan repair appends a synthetic return)."""
+    donors = pd.DataFrame({"HP_ID": ["9_1"], "H_ID": [9], "P_ID": [1]})
+    attributes = pd.DataFrame({"donor_id": ["9_1"], "sex": ["male"], "age": [40], "employed": [True]})
+    wege = pd.DataFrame({
+        "H_ID": [9, 9], "P_ID": [1, 1], "W_ID": [1, 2], "W_ZWECK": [1, 2], "hvm_imp": [4, 4],
+        "W_SZS": [13, 21], "W_SZM": [30, 30], "W_AZS": [14, 22], "W_AZM": [0, 0],
+        "wegkm": [5.0, 3.0], "wegkm_imp": [5.0, 3.0]})
+    return donors, attributes, wege
+
+
+def test_the_trip_table_marks_trips_to_the_own_workplace():
+    from braunschweig.popsim.trips import build_validated_trip_table
+    _, _, wege = _donor_day()
+    persons = pd.DataFrame({"person_id": ["p"], "H_ID": [9], "P_ID": [1]})
+    table, _report = build_validated_trip_table(persons, wege)
+    table = table.sort_values("trip_index")
+    assert table["to_own_workplace"].dtype == bool
+    assert table["to_own_workplace"].tolist() == [True, False, False]
+    assert table["is_synthetic_closure"].tolist() == [False, False, True]
+    # The trip build's copy of the MiD work code is the classifier's.
+    from braunschweig.popsim.trips import OWN_WORKPLACE_W_ZWECK
+    assert OWN_WORKPLACE_W_ZWECK == wtc.MID_WORK_CODE
+
+
+def _receiving_trips():
+    return pd.DataFrame({
+        "person_id": ["r", "r"], "trip_index": [0, 1],
+        "departure_time": [8 * 3600.0, 17 * 3600.0], "arrival_time": [8 * 3600.0 + 900, 17 * 3600.0 + 900],
+        "preceding_purpose": ["home", "work"], "following_purpose": ["work", "home"],
+        "is_first_trip": [True, False], "is_last_trip": [False, True],
+        "trip_duration": [900.0, 900.0], "activity_duration": [np.nan, np.nan], "mode": ["car", "car"],
+        "euclidean_distance": [5000.0, 5000.0], "trip_key": ["r_0", "r_1"],
+        "is_synthetic_closure": [False, False], "to_own_workplace": [True, False]})
+
+
+def _splice(donor_trips, receiving_trips=None):
+    from braunschweig.synthesis.commute_day import plan_replacement
+    states = pd.DataFrame({"person_id": ["r"], "commute_day_state": ["home"]})
+    matches = pd.DataFrame({"person_id": ["r"], "donor_id": ["9_1"]})
+    receiving = _receiving_trips() if receiving_trips is None else receiving_trips
+    return plan_replacement.build_day_trips(receiving, states, matches, donor_trips,
+                                            random_seed=1)
+
+
+def test_a_real_donor_day_keeps_the_marker_from_the_trip_build_to_the_classifier():
+    from braunschweig.synthesis.commute_day import donor_pool
+    donors, attributes, wege = _donor_day()
+    donor_trips = donor_pool.donor_trips(
+        donors, attributes, wege, random_seed=0, escort_purpose=False,
+        escort_passive_education=False, explicit_round_trip_purposes=True)
+    day, diagnostics = _splice(donor_trips)
+    assert diagnostics["n_persons_replaced"] == 1
+    day = day.sort_values("trip_index")
+    assert day["to_own_workplace"].tolist() == [True, False, False]
+    assert day["is_synthetic_closure"].tolist() == [False, False, True]
+    classes = wtc.classify_persons(wtc.stays_from_trip_table(day), ["person_id"])
+    # The stay from 14:00 to 21:30 is a late duty; without the marker there would be no stay.
+    assert classes["work_time_class"].tolist() == ["late"]
+
+
+@pytest.mark.parametrize("damage", ["missing_column", "missing_value", "receiving_missing_column"])
+def test_a_lost_marker_raises(damage):
+    from braunschweig.synthesis.commute_day import donor_pool
+    donors, attributes, wege = _donor_day()
+    donor_trips = donor_pool.donor_trips(
+        donors, attributes, wege, random_seed=0, escort_purpose=False,
+        escort_passive_education=False, explicit_round_trip_purposes=True)
+    receiving = _receiving_trips()
+    if damage == "missing_column":
+        donor_trips = donor_trips.drop(columns=["to_own_workplace"])
+    elif damage == "missing_value":
+        donor_trips["to_own_workplace"] = donor_trips["to_own_workplace"].astype(object)
+        donor_trips.loc[0, "to_own_workplace"] = np.nan
+    else:
+        # A valid donor, but the receiving trip table lost the marker: the day's columns follow
+        # the receiving frame, so the splice would silently drop even the donor's valid markers.
+        receiving = receiving.drop(columns=["to_own_workplace"])
+    with pytest.raises(ValueError, match="to_own_workplace"):
+        _splice(donor_trips, receiving)
+
+
+def test_the_empty_donor_frame_has_the_marker_column():
+    from braunschweig.synthesis.commute_day import home_office_donors_stage, plan_replacement
+    from braunschweig.synthesis.commute_day.trips_day_stage import _empty_donor_trips
+    empty = _empty_donor_trips()
+    assert "to_own_workplace" in empty.columns
+    # The cached donor pool and the commute-OFF frame have one schema.
+    assert set(empty.columns) == set(home_office_donors_stage.TRIP_COLUMNS)
+    states = pd.DataFrame({"person_id": ["r"], "commute_day_state": ["at_workplace"]})
+    matches = pd.DataFrame({"person_id": pd.Series(dtype=object), "donor_id": pd.Series(dtype=object)})
+    day, _ = plan_replacement.build_day_trips(_receiving_trips(), states, matches, empty, random_seed=1)
+    assert day["to_own_workplace"].tolist() == [True, False]

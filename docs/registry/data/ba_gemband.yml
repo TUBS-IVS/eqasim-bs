@@ -2,7 +2,7 @@ dataset: ba_gemband
 title: BA Beschaeftigtenstatistik Gemeindedaten (gemband-dlk)
 inventory_id: C3
 provider: Bundesagentur fuer Arbeit
-vintage: quarterly (file 202506)
+vintage: annual (Impressum), reference date 30 June 2025, created 15 January 2026 (file 202506)
 geography: Germany, Gemeinde
 crs: null
 roles:
@@ -13,6 +13,11 @@ acquisition:
   method: manual_download
   source: https://statistik.arbeitsagentur.de (Beschaeftigung, Gemeindeband)
   script: null
+  notes: |
+    File read for the suppressed-cell priors (ADR-0215): gemband-dlk-0-202506-xlsx.xlsx, 1,608,003 bytes,
+    SHA-256 76201dd9124e9c0e45ca180aa7b3c2de1dbc423618ab7cd94802be70f5d54081, read on 2 December 2026 (sheet
+    Gemeindedaten, column Arbeitsort). The release of June 2024 that holds the published priors is a second
+    file, identified in the record svb_workplace_suppressed_cell_priors.
 storage:
   expected_path: eqasim-data/data/braunschweig/gemband-dlk-0-202506-xlsx.xlsx
   committed: false
@@ -24,9 +29,19 @@ requirements:
   matsim: not_needed
   production: optional
 licensing:
-  license: BA terms
+  license: BA terms of use per the sheet "Impressum" (copyright Bundesagentur fuer Arbeit)
   restricted: false
-  redistribution: restricted
-limitations: null
+  redistribution: allowed
+  notes: |
+    Paraphrase of the sheet "Impressum", read on 2 December 2026 in the files of June 2024 and June 2025 (the
+    terms are identical): data and tables may be used without restriction; the information may be stored and,
+    with a source reference, passed on, copied and distributed, also in extracts; the content must not be altered
+    or falsified; own calculations are allowed and must be marked as such; a publication on the internet should
+    link to the homepage of the BA statistics (http://statistik.arbeitsagentur.de). The citation the sheet asks
+    for is given in the record svb_workplace_suppressed_cell_priors. The workbook is kept local for its size, not
+    for its licence.
+limitations: |
+  The workplace count (column Arbeitsort) is withheld (marker *) for a few small municipalities; which ones, and
+  why that fixes the vintage of the suppressed-cell priors, is stated in ADR-0215 (section ASSUMPTION).
 notes: Source of the parked svb_wohn production mass (ADR-0066) and the parked sector-aware tilt
   (ADR-0065).

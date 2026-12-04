@@ -1,6 +1,7 @@
 # ADR-0205 · 2026-11-20 · Wolfsburg's SrV-anchored targets follow one rule: the SrV region value, moved by the MiD odds ratio where the MiD report prints the same quantity
 
 - **Status:** active (branch `feature/wob-has-ebike-mid-direct`, PR #675).
+- **Amended by [ADR-0219](ADR-0219-shift-days-come-from-a-work-time-class-control-and-a-workplace-exchange.md) (2026-12-03, issue #709):** for the work-time class control only, Wolfsburg's early and late shares come from the SrV workers with a Wolfsburg workplace, weighted by Wolfsburg's census school mix (ADR-0219 decision 6); the region value of this ADR stays in that table's header as an alternative. Every other target keeps this rule.
 - **Numbering:** ADR-0205 is the next free id; checked on 2026-11-20 across all remote branches, the open pull requests and the open issues (the highest id taken is ADR-0204).
 - **Issue:** none; owner decisions of 2026-11-20 and 2026-11-21 (the second after the first review round of PR #675) to implement the change directly.
 

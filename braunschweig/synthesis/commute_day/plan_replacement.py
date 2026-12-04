@@ -27,8 +27,9 @@ Per person, by ``commute_day_state``:
   useful purely for tracing a replaced row back to its donor trip, never as a per-row identifier;
   no downstream code in this pipeline relies on it for anything but within-person ordering
   (``trip_index`` is authoritative for that). Any column the input
-  ``trips`` table carries beyond the CONTRACT plus ``euclidean_distance``, ``trip_key`` and
-  ``is_synthetic_closure`` (the donor's own flag, #570) is set
+  ``trips`` table carries beyond the CONTRACT plus ``euclidean_distance``, ``trip_key``,
+  ``is_synthetic_closure`` (the donor's own flag, #570) and ``to_own_workplace`` (the donor's
+  own-workplace marker, issue #709) is set
   to ``NaN`` on the replaced rows (this covers raw MiD extras the donor pool intentionally does
   not carry, see ``donor_pool.donor_trips``) -- there is no donor-side value to copy, and inventing one would
   violate CLAUDE.md's ban on invented data -- EXCEPT the columns in :data:`_RECOMPUTED_COLUMNS`
@@ -70,6 +71,7 @@ from braunschweig.popsim.departure_time_model import (MODEL_EQASIM_UNIFORM, OFFS
                                                       apply_departure_time_model,
                                                       persons_from_synthetic_schema)
 from braunschweig.popsim.trips_stage import CONTRACT, apply_per_person_jitter
+from braunschweig.popsim.trips import OWN_WORKPLACE_COLUMN, require_own_workplace_marker
 
 logger = logging.getLogger(__name__)
 
@@ -77,7 +79,8 @@ _LOG_TAG = "[commute day plan replacement]"
 
 #: Extra columns a donor trips frame is documented to carry beyond the CONTRACT (see
 #: ``donor_pool.donor_trips``): copied verbatim onto replaced rows, never nulled.
-_DONOR_EXTRA_COLUMNS = ("euclidean_distance", "trip_key", "is_synthetic_closure")
+#: ``to_own_workplace`` is the trip build's own-workplace marker (issue #709, ADR-0219).
+_DONOR_EXTRA_COLUMNS = ("euclidean_distance", "trip_key", "is_synthetic_closure", OWN_WORKPLACE_COLUMN)
 
 #: Columns that ``apply_per_person_jitter`` (and, from Task 4 onward, ``apply_departure_time_model``)
 #: RECOMPUTES on the replaced rows from the RECEIVING person's own random draw, regardless of
@@ -383,6 +386,20 @@ def build_day_trips(trips: pd.DataFrame, states: pd.DataFrame, matches: pd.DataF
     _require_columns(matches, ("person_id", "donor_id"), "matches frame")
     _require_columns(donor_trips, ("donor_id",) + tuple(c for c in CONTRACT if c != "person_id")
                      + _DONOR_EXTRA_COLUMNS, "donor_trips frame (the splice copies the donor extras)")
+    # A missing marker value would reach the classifier as a fault, never as False (issue #709).
+    require_own_workplace_marker(donor_trips, where=f"{_LOG_TAG} donor_trips frame")
+    if len(matches):
+        # A donor day (a MiD trip build) will be spliced in. The day's columns follow the RECEIVING
+        # frame (output_columns below), so a receiving trip table without the marker would drop even
+        # the donor's valid markers and every day would classify as 'other' (issue #709, ADR-0219).
+        # Only the splice path is checked: the absence-only path (empty matches) splices nothing,
+        # and the ENTD trip source, which writes no marker, runs with the commute day off.
+        if OWN_WORKPLACE_COLUMN not in trips.columns:
+            raise ValueError(
+                f"{_LOG_TAG} the receiving trips lack the own-workplace marker '{OWN_WORKPLACE_COLUMN}'; a MiD "
+                "donor day can only be spliced into trips from the MiD trip build (braunschweig/popsim/trips.py); "
+                "the ENTD source writes no marker and cannot run with the commute day on")
+        require_own_workplace_marker(trips, where=f"{_LOG_TAG} receiving trips frame")
     general_absent_persons = set()
     if general_absence is not None:
         _require_columns(general_absence, ("person_id", "day_absence_state"), "general_absence frame")

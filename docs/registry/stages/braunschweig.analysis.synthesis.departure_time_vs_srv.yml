@@ -123,6 +123,8 @@ notes: 'Writes six files under <output_path>/analysis/departure_time_vs_srv/:
   de-rounds nothing (the committed reference is already de-rounded), so its half widths cannot
   change any number it writes. The stage reads cached synthesis stages only (no MATSim), so it
   runs on a cached population.
+  validate() also holds, under files, the CRLF-neutral content hash of both committed SrV tables execute()
+  reads (departure-time and activity-duration; a missing table raises), so a rebuilt table devalidates the cache.
 
   ONE VALIDATOR PER COMMITTED TABLE: both loaders of the departure-time table -- this stage''s
   (all three positions) and departure_time_model.load_departure_time_reference (position first

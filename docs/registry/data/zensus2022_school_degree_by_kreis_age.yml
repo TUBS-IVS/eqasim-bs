@@ -1,0 +1,56 @@
+dataset: zensus2022_school_degree_by_kreis_age
+title: Zensus 2022 persons with a university entrance qualification and with a completed school degree,
+  per Kreis and ten-year age band 20 to 69 (table 2000S-2038)
+provider: Statistische Aemter des Bundes und der Laender
+vintage: '2022-05-15'
+geography: Kreis (ARS-5; the 8 ZGB Kreise, Wolfsburg 03103 included) x age band 20_29 ... 60_69
+crs: null
+roles:
+- reference_table
+used_by: []
+acquisition:
+  method: derived
+  source: 'Zensus 2022 table 2000S-2038 ("Personen ab 15 Jahren: Alter - Hoechster Schulabschluss")
+    from the census database (https://ergebnisse.zensus2022.de), the JSON over ALTGR2 x GEOLK4 kept
+    locally in eqasim-data/data/braunschweig/popsim/raw_zensus2022_2000S-2038/ (its sha256 is in the
+    CSV header). n_with is the BILSA4 cell ABSCH-FHRABI (Fachhochschul- or Hochschulreife); the base
+    n_completed is the BILSA3 cell ABSCH-ALLG (completed general school degree), which by the table
+    rule BILSA3-R1 is Haupt-/Volksschule + Realschule + POS + Fachhochschul- or Hochschulreife.
+    Pupils and persons without a degree are in neither count.'
+  script: scripts/build_srv_school_weight.py
+  notes: 'Regenerate with python scripts/build_srv_school_weight.py --raw <srv2023_raw dir> --census
+    <2000S-2038_ALTGR2_GEOLK4.json> --out-dir <dir>; the script also writes
+    srv2023_school_weight_factors.csv. The CSV header names the sha256 of the census JSON and the
+    text sha256 of the builder script and of its module. The coarse ABSCH-ALLG cell is read instead of the sum of the
+    four detailed degrees because the publisher withholds the POS cell (status "/") in the younger
+    bands; the reasoning and the cell arithmetic are in the docstring of
+    braunschweig/calibration/srv_school_weight.py. A withheld cell that is needed raises.'
+storage:
+  expected_path: eqasim-data/data/braunschweig/popsim/zensus2022_school_degree_by_kreis_age.csv
+  committed: true
+  local_only: false
+verification:
+  verifier_entry: null
+  notes: |
+    Not listed in scripts/verify_braunschweig_inputs.py: the file is committed with the checkout
+    (git add -f past the eqasim-data/* rule; the .gitignore comment lists it). The census parser is
+    tested on hand-built documents in tests/test_srv_school_weight.py.
+requirements:
+  synthesis: not_needed
+  matsim: not_needed
+  production: optional
+licensing:
+  license: dl-de/by-2-0
+  restricted: false
+  redistribution: allowed
+  notes: Data licence Germany - attribution - version 2.0, as stated in the table's copyright field.
+limitations: |
+  Base is completed general school degrees only, so a share here is higher than a share over all
+  persons of the band. Counts are rounded by the publisher, so the published detailed degrees sum to
+  the coarse completed-degree cell only up to rounding (and up to the withheld POS cell). A share over
+  several age bands must be computed from the summed counts, never as a mean of the band shares
+  (srv_school_weight.pooled_share_with).
+notes: |
+  Census side of the school-degree correction of the SrV person weight (issue #709, shift days);
+  the factors are in srv2023_school_weight_factors. Wolfsburg is included for the
+  Wolfsburg work-time shares of the same feature, although SrV does not survey it.

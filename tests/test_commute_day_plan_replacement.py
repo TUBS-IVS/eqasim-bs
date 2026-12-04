@@ -49,6 +49,9 @@ def _trips_fixture():
         "mode":              ["car", "car", "car", "car", "car", "car", "car", "car", "car"],
         "euclidean_distance": [5000.0, 5000.0, 5000.0, 5000.0, 5000.0, 5000.0, 5000.0, 5000.0, 5000.0],
         "trip_key":          ["p1_0", "p1_1", "p2_0", "p2_1", "p3_0", "p3_1", "p4_0", "p4_1", "p5_0"],
+        # The trip build's own-workplace marker (issue #709), required on the receiving frame
+        # whenever a donor day is spliced in.
+        "to_own_workplace":  [True, False, True, False, True, False, True, False, False],
         "raw_mid_extra":     ["x", "x", "x", "x", "x", "x", "x", "x", "x"],
     })
 
@@ -89,6 +92,8 @@ def _donor_trips_fixture():
         "euclidean_distance": [3000.0, 2000.0, 4000.0],
         "trip_key":          ["d1_1", "d1_2", "d1_3"],
         "is_synthetic_closure": [False, False, False],
+        # The own-workplace marker of the trip build (issue #709): the donor's first trip goes to work.
+        "to_own_workplace": [True, False, False],
     })
 
 
@@ -400,6 +405,15 @@ def test_donor_absent_from_the_attributes_is_treated_as_suspicious_not_immobile(
     assert diagnostics["n_donors_immobile"] == 0
 
 
+def test_receiving_trips_without_the_marker_name_the_mid_trip_build_as_the_only_source():
+    # The ENTD trip source writes no marker: the error must say so, not that the marker was "lost upstream".
+    with pytest.raises(ValueError, match=r"receiving trips.*MiD trip build.*ENTD.*commute day on"):
+        plan_replacement.build_day_trips(
+            _trips_fixture().drop(columns="to_own_workplace"), _states_fixture(), _matches_fixture(),
+            _donor_trips_fixture(), random_seed=RANDOM_SEED,
+            donor_attributes=_donor_attributes_fixture({"d1": False}))
+
+
 def test_donor_attributes_require_the_immobility_flag():
     with pytest.raises(ValueError, match="is_immobile"):
         plan_replacement.build_day_trips(
@@ -432,6 +446,7 @@ def _many_persons_fixture(n_persons=300, n_extra_columns=120, n_trips_per_person
                 "is_last_trip": trip_index == n_trips_per_person - 1,
                 "trip_duration": 900.0, "activity_duration": np.nan, "mode": "car",
                 "euclidean_distance": 5000.0, "trip_key": f"{person_id}_{trip_index}",
+                "to_own_workplace": trip_index == 0,
             })
     trips = pd.DataFrame(rows)
     # Built with ONE concat rather than a column-at-a-time loop, so the fixture itself does not
@@ -844,3 +859,35 @@ def test_the_ranking_context_never_changes_the_persons_whose_day_is_replaced():
         .sort_values(["person_id", "trip_index"]).reset_index(drop=True),
         trips[trips["person_id"].isin(untouched)]
         .sort_values(["person_id", "trip_index"]).reset_index(drop=True))
+
+
+def test_replaced_day_keeps_open_end():
+    """Review Focus 5: a donor day kept open (built by donor_pool.donor_trips) is spliced onto
+    the home-office worker as it is, with no closing home trip appended on the way."""
+    from braunschweig.synthesis.commute_day import donor_pool
+    persons = pd.DataFrame({
+        "H_ID": [2, 2], "P_ID": [1, 2], "HP_ID": ["2_1", "2_2"], "HP_SEX": [2, 1],
+        "HP_ALTER": [35, 50], "arbwo": [1, 1], "P_STARB1": [1, 1], "starb2": [1, 1],
+        "M_HOFF": [1, 1], "P_ARB_ENTF": [10.0, 10.0]})
+    wege = pd.DataFrame({
+        "H_ID": [2, 2, 2, 2], "P_ID": [1, 1, 2, 2], "W_ID": [1, 2, 1, 2],
+        "W_ZWECK": [1, 8, 1, 4], "hvm_imp": [4] * 4,
+        "W_SZS": [8, 17, 8, 17], "W_SZM": [0] * 4, "W_AZS": [8, 17, 8, 17],
+        "W_AZM": [30, 30, 40, 40], "wegkm": [5.0] * 4, "wegkm_imp": [5.0] * 4})
+    donors = donor_pool.select_home_office_day_donors(persons)
+    attributes = donor_pool.donor_attributes(
+        donors, persons, pd.DataFrame({"H_ID": [2], "H_ANZAUTO": [1], "H_GR": [2]}), wege)
+    decisions = pd.Series(
+        [False, True],
+        index=pd.MultiIndex.from_tuples([(2, 1), (2, 2)], names=["H_ID", "P_ID"]))
+    donor_trips = donor_pool.donor_trips(
+        donors, attributes, wege, random_seed=0, escort_purpose=False,
+        escort_passive_education=False, explicit_round_trip_purposes=True,
+        open_end_donors=decisions)
+    matches = pd.DataFrame({"person_id": ["p2"], "donor_id": ["2_2"], "coarsening_level": [0]})
+    trips = _trips_fixture().assign(is_synthetic_closure=False)
+    day_trips, _ = plan_replacement.build_day_trips(
+        trips, _states_fixture(), matches, donor_trips, random_seed=RANDOM_SEED)
+    p2 = day_trips[day_trips["person_id"] == "p2"].sort_values("trip_index")
+    assert len(p2) == 2 and not p2["is_synthetic_closure"].any()
+    assert p2["following_purpose"].iloc[-1] != "home" and bool(p2["is_last_trip"].iloc[-1])

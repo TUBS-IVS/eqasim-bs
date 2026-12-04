@@ -18,14 +18,36 @@ Output schema:
     (commune_id, weight)
 """
 
+import json
 import os
+
 import pandas as pd
+
+from braunschweig import synpp_tokens
+from braunschweig.data.census import suppressed_cells as _suppressed_cells
+from braunschweig.data.census.suppressed_cells import estimate_suppressed_cells
+
+# Helper whose code this stage runs: synpp hashes only this module's source, so the source of
+# the estimator goes into the stage token (ADR-0136, ADR-0215). Without it an edit of the
+# estimator would silently reuse the stage's cached attraction vector.
+_HELPER_MODULES = (_suppressed_cells,)
+_DEFERRED_HELPER_MODULE_NAMES = ()
 
 # Kept equal to braunschweig.data.census.employment; same GENESIS policy.
 GENESIS_SUPPRESSION_MARKERS = {".", "-"}
 EMPLOYMENT_COERCE_WARN_FRACTION: float = 0.05
 EMPLOYMENT_COERCE_RAISE_FRACTION: float = 0.50
 
+
+# Stage report (written into context.path(), both modes): the counts of every step that drops, filters or
+# replaces records, so a run keeps them after its console is gone.
+REPORT_FILE_NAME = "employees_report.json"
+
+# GENESIS marker of a cell withheld for confidentiality; "-" is a disclosed zero and stays 0.
+SUPPRESSED_CELL_MARKER = "."
+# "district_residual": estimate suppressed cells from the Landkreis total (default, #709);
+# "zero": previous behaviour, every suppressed cell counts as 0.
+SUPPRESSED_CELL_MODES = ("district_residual", "zero")
 
 COLUMN_NAMES = [
     "ags", "name",
@@ -44,27 +66,48 @@ EMPLOYEES_AGS_DROP_WARN_FRACTION: float = 0.02
 EMPLOYEES_AGS_DROP_RAISE_FRACTION: float = 0.25
 
 
+# Defaults of the two bounds of the district_residual mode (ADR-0215; ASSUMPTIONS, not literature values).
+# This module owns them: configure() and scripts/prepare_workplace_potentials.py (when its config lacks the
+# keys) both use these names. The estimated-cell share: largest share of the in-scope total that may rest on
+# estimates. The unexplained residual: the bound of suppressed_cells, whose constant owns the value.
+DEFAULT_MAX_ESTIMATED_WEIGHT_SHARE: float = 0.02
+DEFAULT_MAX_UNEXPLAINED_RESIDUAL_SHARE: float = _suppressed_cells.UNEXPLAINED_RESIDUAL_RAISE_FRACTION
+
+
 def configure(context):
     context.config("data_path")
     context.config("braunschweig.employees_path",
                    "braunschweig/13111-01-03-5.xlsx")
+    context.config("braunschweig.employees_suppressed_cells", "district_residual")
+    context.config("braunschweig.employees_suppressed_priors_path",
+                   "braunschweig/svb/svb_workplace_suppressed_cell_priors.csv")
+    context.config("braunschweig.employees_max_estimated_weight_share", DEFAULT_MAX_ESTIMATED_WEIGHT_SHARE)
+    context.config("braunschweig.employees_max_unexplained_residual_share", DEFAULT_MAX_UNEXPLAINED_RESIDUAL_SHARE)
     context.stage("eqasim_common.spatial.codes")
 
 
-def _coerce_int(series: pd.Series, column_name: str = "") -> pd.Series:
+def _coerce_int(series: pd.Series, column_name: str = "", stats: dict = None) -> pd.Series:
     """Coerce a GENESIS column to int, counting unexplained non-numeric cells.
 
     Mirrors ``braunschweig.data.census.employment._coerce_int``: "." and "-"
     are documented GENESIS suppression markers (coerce to 0 silently); any
     other non-numeric, non-empty cell is a parse failure that is counted,
-    printed, warned about and, above the raise fraction, fatal.
+    printed, warned about and, above the raise fraction, fatal. ``stats``, if given, receives the counts
+    (cells, marker cells coerced to 0 by marker, empty cells, unexplained non-numeric cells).
     """
     numeric = pd.to_numeric(series, errors="coerce")
-    unexplained_mask = numeric.isna() & ~series.astype(str).str.strip().isin(
+    text = series.astype(str).str.strip()
+    unexplained_mask = numeric.isna() & ~text.isin(
         GENESIS_SUPPRESSION_MARKERS | {"", "nan", "None"}
     )
     unexplained_count = int(unexplained_mask.sum())
     total = len(series)
+    if stats is not None:
+        stats.update({"column": column_name, "cells": int(total),
+                      "marker_dot_coerced_to_zero": int((numeric.isna() & (text == ".")).sum()),
+                      "marker_dash_coerced_to_zero": int((numeric.isna() & (text == "-")).sum()),
+                      "empty_coerced_to_zero": int((numeric.isna() & text.isin({"", "nan", "None"})).sum()),
+                      "unexplained_non_numeric_coerced_to_zero": unexplained_count})
     if unexplained_count:
         fraction = unexplained_count / total if total else 0.0
         label = f" in column '{column_name}'" if column_name else ""
@@ -88,43 +131,195 @@ def _coerce_int(series: pd.Series, column_name: str = "") -> pd.Series:
     return numeric.fillna(0).astype(int)
 
 
-def execute(context):
-    path = os.path.join(context.config("data_path"),
-                        context.config("braunschweig.employees_path"))
+def read_municipal_rows(df_raw: pd.DataFrame, scope_kreise: set, valid_gemeinde_ags: set,
+                        stats: dict = None,
+                        read_district_totals: bool = True) -> tuple[pd.DataFrame, pd.Series]:
+    """Split the raw workbook frame into the in-scope municipal rows and the district totals.
 
-    df = pd.read_excel(path, header=None, skiprows=8, names=COLUMN_NAMES)
+    Returns ``(municipal, district_totals)``. ``municipal`` has the columns ``ags`` (8-digit),
+    ``value`` (float, NaN where the cell is the GENESIS marker "." and where it is empty or not a
+    number) and ``suppressed`` (True for ".", so the "-" cells stay a disclosed zero and an empty or
+    unparseable cell is a NaN that is not suppressed). ``district_totals`` holds the ``all_total`` of
+    the 5-digit Landkreis rows in scope, indexed by the 5-digit code. Kreisfreie Staedte are normalised
+    to 8 digits and come out as ordinary municipal rows.
 
-    df = df.dropna(subset=["ags"]).copy()
+    ``read_district_totals=False`` skips the checks of the Landkreis rows and returns an empty
+    ``district_totals``: the mode ``zero`` never uses them and must behave as the reader did before
+    ADR-0215 (no new raise). ``stats``, if given, receives the counts of the rows read, dropped and kept.
+    """
+    df = df_raw.dropna(subset=["ags"]).copy()
+    n_rows_read = len(df_raw)
+    n_rows_without_ags = n_rows_read - len(df)
     df["ags"] = df["ags"].astype(str).str.strip()
 
     # Keep only Gemeinde rows (8 digits) and kreisfreie Staedte (5 digits).
     # Aggregate levels (Bundesland=2, Regbz=3, Kreis=5) overlap with kreisfreie
     # (also 5-digit AGS) — distinguish by whether the 5-digit entry is in scope.
-    df_codes = context.stage("eqasim_common.spatial.codes")
-    scope_kreise = set(df_codes["departement_id"].astype(str).unique())
-
     # Normalize 5-digit kreisfreie AGS to 8-digit (BS 03101 -> 03101000). Only
     # a 5-digit AGS whose padded form is a real Gemeinde in the codes table is
     # a kreisfreie Stadt. Other 5-digit scope rows are LANDKREIS aggregate
     # totals; padding those fabricates non-existent AGS that the merge below
     # would drop and the loss accounting would misreport as lost SvB weight
     # (~27% on the full ZGB-8 scope -> spurious raise, #128 follow-up).
-    valid_gemeinde_ags = set(df_codes["ags"].astype(str))
     mask_5digit_scope = (df["ags"].str.len() == 5) & df["ags"].isin(scope_kreise)
     mask_krfr = mask_5digit_scope & (df["ags"] + "000").isin(valid_gemeinde_ags)
-    n_aggregate_rows = int((mask_5digit_scope & ~mask_krfr).sum())
+    mask_district = mask_5digit_scope & ~mask_krfr
+    n_aggregate_rows = int(mask_district.sum())
     if n_aggregate_rows:
         print(f"[braunschweig.employees] excluded {n_aggregate_rows} five-digit "
               f"Landkreis aggregate rows (Kreis totals, not Gemeinden)")
+
+    district = df[mask_district]
+    if read_district_totals:
+        duplicated_kreise = sorted(district.loc[district["ags"].duplicated(keep=False), "ags"].unique())
+        if duplicated_kreise:
+            raise RuntimeError(f"Duplicate Landkreis total rows for Kreis {duplicated_kreise} in the "
+                               f"workbook; a Kreis must have exactly one total row.")
+        district_numeric = pd.to_numeric(district["all_total"], errors="coerce")
+        if district_numeric.isna().any():
+            raise RuntimeError(
+                f"Landkreis total rows without a numeric all_total: "
+                f"{sorted(district.loc[district_numeric.isna(), 'ags'])}")
+        district_totals = pd.Series(district_numeric.astype("int64").to_numpy(),
+                                    index=district["ags"].to_numpy())
+    else:
+        district_totals = pd.Series(dtype="int64")
+
     df.loc[mask_krfr, "ags"] = df.loc[mask_krfr, "ags"] + "000"
 
     # Restrict to 8-digit AGS inside ZGB scope.
+    n_before_scope = len(df)
     df = df[
         (df["ags"].str.len() == 8)
         & df["ags"].str[:5].isin(scope_kreise)
     ].copy()
 
-    df["weight"] = _coerce_int(df["all_total"], column_name="all_total")
+    coerce_stats = {}
+    weight = _coerce_int(df["all_total"], column_name="all_total", stats=coerce_stats)
+    cell_text = df["all_total"].astype(str).str.strip()
+    suppressed = cell_text == SUPPRESSED_CELL_MARKER
+    # A cell that is neither a number nor a GENESIS marker (empty, or text) has no known count: unlike
+    # the disclosed zero "-" it must not enter the residual as 0. Its value stays NaN here; the residual
+    # estimator raises on it, mode zero fills it with 0 as the reader always did.
+    unknown = pd.to_numeric(df["all_total"], errors="coerce").isna() & ~cell_text.isin(GENESIS_SUPPRESSION_MARKERS)
+    if stats is not None:
+        stats.update({
+            "rows_read": int(n_rows_read), "rows_without_ags_dropped": int(n_rows_without_ags),
+            "landkreis_aggregate_rows_excluded": n_aggregate_rows,
+            "kreisfreie_rows_normalised": int(mask_krfr.sum()),
+            # rows that are neither a municipality in scope nor a Landkreis aggregate (other Kreise,
+            # Bundeslaender, Regierungsbezirke, malformed AGS)
+            "rows_outside_scope_dropped": int(n_before_scope - len(df) - n_aggregate_rows),
+            "municipal_rows": int(len(df)),
+            "dash_rows_kept_as_zero": int((cell_text == "-").sum()),
+            "dot_cells_found": int(suppressed.sum()),
+            "coerce_int": coerce_stats})
+    municipal = pd.DataFrame({
+        "ags": df["ags"].to_numpy(),
+        "value": weight.astype(float).where(~(suppressed | unknown)).to_numpy(),
+        "suppressed": suppressed.to_numpy(),
+    })
+    return municipal, district_totals
+
+
+def check_estimated_weight_share(municipal: pd.DataFrame, limit: float, summary: dict = None) -> dict:
+    """Log the share of the in-scope weight that rests on estimated cells and raise above ``limit``.
+
+    ``municipal`` is the first output of ``estimate_suppressed_cells`` (``value``, ``estimated``);
+    ``limit`` is the config key ``braunschweig.employees_max_estimated_weight_share``. The counts go into
+    ``summary`` (a new dict when None) before any raise, so a stage report keeps them; it is returned.
+    The stage and ``scripts/prepare_workplace_potentials.py`` share this bound.
+    """
+    summary = {} if summary is None else summary
+    estimated_weight = float(municipal.loc[municipal["estimated"], "value"].sum())
+    in_scope_weight = float(municipal["value"].sum())
+    share = estimated_weight / in_scope_weight if in_scope_weight else 0.0
+    summary.update({
+        "cells_estimated": int(municipal["estimated"].sum()), "estimated_weight": estimated_weight,
+        "in_scope_weight": in_scope_weight, "estimated_share": share, "limit_share": limit})
+    print(f"[braunschweig.employees] suppressed municipal cells: "
+          f"{int(municipal['estimated'].sum())}/{len(municipal)} rows estimated from the district residual, "
+          f"estimated weight {estimated_weight:,.0f} of {in_scope_weight:,.0f} "
+          f"({100.0 * share:.2f}%, limit {100.0 * limit:.1f}%)")
+    if share > limit:
+        raise RuntimeError(
+            f"Estimated suppressed-cell weight is {100.0 * share:.1f}% of the in-scope "
+            f"SvB Arbeitsort total (limit {100.0 * limit:.1f}%, "
+            f"braunschweig.employees_max_estimated_weight_share). The attraction vector would "
+            f"rest too much on estimates; check the priors table and the workbook scope.")
+    return summary
+
+
+def _read_priors(context) -> pd.DataFrame:
+    path = os.path.join(context.config("data_path"),
+                        context.config("braunschweig.employees_suppressed_priors_path"))
+    if not os.path.exists(path):
+        raise RuntimeError(f"Suppressed-cell priors table missing: {path}")
+    priors = pd.read_csv(path, dtype={"ags": str})
+    missing = {"ags", "prior_value"} - set(priors.columns)
+    if missing:
+        raise RuntimeError(f"Suppressed-cell priors table {path} lacks columns {sorted(missing)}")
+    return priors
+
+
+def execute(context):
+    path = os.path.join(context.config("data_path"),
+                        context.config("braunschweig.employees_path"))
+    mode = context.config("braunschweig.employees_suppressed_cells")
+    if mode not in SUPPRESSED_CELL_MODES:
+        raise ValueError(f"braunschweig.employees_suppressed_cells must be one of "
+                         f"{SUPPRESSED_CELL_MODES}, got {mode!r}")
+
+    report = {"mode": mode, "completed": False}
+    try:
+        out = _execute(context, path, mode, report)
+    except BaseException:
+        # The stage's own failure must stay the raised exception: a report that cannot be written
+        # is logged, not allowed to replace it.
+        try:
+            _write_report(context, report)
+        except OSError as error:
+            print(f"[braunschweig.employees] WARNING: could not write {REPORT_FILE_NAME} "
+                  f"after the stage failed: {error}")
+        raise
+    report["completed"] = True
+    _write_report(context, report)
+    return out
+
+
+def _write_report(context, report):
+    with open(os.path.join(context.path(), REPORT_FILE_NAME), "w", encoding="utf-8") as handle:
+        json.dump(report, handle, indent=2, sort_keys=True)
+
+
+def _execute(context, path, mode, report):
+    df_raw = pd.read_excel(path, header=None, skiprows=8, names=COLUMN_NAMES)
+
+    df_codes = context.stage("eqasim_common.spatial.codes")
+    scope_kreise = set(df_codes["departement_id"].astype(str).unique())
+    valid_gemeinde_ags = set(df_codes["ags"].astype(str))
+    # Mode zero never uses the Landkreis totals: it must not raise on them (the previous reader did not).
+    df, district_totals = read_municipal_rows(df_raw, scope_kreise, valid_gemeinde_ags, stats=report,
+                                              read_district_totals=(mode == "district_residual"))
+
+    n_suppressed = int(df["suppressed"].sum())
+    if mode == "district_residual":
+        df, ledger = estimate_suppressed_cells(
+            df, district_totals, _read_priors(context),
+            unexplained_residual_raise_fraction=context.config(
+                "braunschweig.employees_max_unexplained_residual_share"))
+        ledger.to_csv(os.path.join(context.path(), "suppressed_cells_ledger.csv"), index=False)
+        report["suppressed_cells"] = {}
+        check_estimated_weight_share(
+            df, context.config("braunschweig.employees_max_estimated_weight_share"),
+            summary=report["suppressed_cells"])
+    else:
+        report["suppressed_cells"] = {"cells_estimated": 0, "cells_coerced_to_zero": n_suppressed}
+        print(f"[braunschweig.employees] suppressed municipal cells: {n_suppressed}/{len(df)} rows "
+              f"coerced to 0 (braunschweig.employees_suppressed_cells = zero)")
+        df["value"] = df["value"].fillna(0.0)
+
+    df["weight"] = df["value"].astype("int64")
 
     # Map AGS (8-digit) -> ARS/commune_id (12-digit) via the codes table.
     df_codes_scope = df_codes[df_codes["departement_id"].astype(str).isin(scope_kreise)]
@@ -139,6 +334,9 @@ def execute(context):
     ags_unmatched = sorted(ags_before - set(df["ags"].unique()))
     weight_after = df["weight"].sum()
     lost_weight = weight_before - weight_after
+    report["ags_merge"] = {"rows_before": int(rows_before), "rows_matched": int(len(df)),
+                           "ags_unmatched": len(ags_unmatched), "ags_unmatched_sample": ags_unmatched[:20],
+                           "weight_before": float(weight_before), "weight_lost": float(lost_weight)}
     if weight_before == 0:
         # An all-zero (or empty) input would make the loss fraction 0/0 and
         # pass every check below with an empty attraction vector.
@@ -172,6 +370,7 @@ def execute(context):
     df["weight"] = df["weight"].astype(float)
 
     total = df["weight"].sum()
+    report["output"] = {"communes": int(len(df)), "total_weight": float(total)}
     print(f"[braunschweig.employees] {len(df)} communes, "
           f"total SvB Arbeitsort = {total:,.0f}")
 
@@ -183,4 +382,17 @@ def validate(context):
                         context.config("braunschweig.employees_path"))
     if not os.path.exists(path):
         raise RuntimeError(f"GENESIS 13111-01-03-5 XLSX missing: {path}")
-    return os.path.getsize(path)
+    token = synpp_tokens.source_token(
+        _HELPER_MODULES, _DEFERRED_HELPER_MODULE_NAMES,
+        stage_label=__name__ + ".validate()")
+    # Content digests, not sizes: an edited cell of equal length must invalidate the cached
+    # attraction vector, and a committed text file has another size in a CRLF and an LF checkout.
+    token["files"] = {"employees_workbook": synpp_tokens.file_sha256(path)}
+    # The priors table is read (and so hashed) only in the mode that uses it.
+    if context.config("braunschweig.employees_suppressed_cells") == "district_residual":
+        priors_path = os.path.join(context.config("data_path"),
+                                   context.config("braunschweig.employees_suppressed_priors_path"))
+        if not os.path.exists(priors_path):
+            raise RuntimeError(f"Suppressed-cell priors table missing: {priors_path}")
+        token["files"]["suppressed_cell_priors"] = synpp_tokens.text_file_sha256(priors_path)
+    return token

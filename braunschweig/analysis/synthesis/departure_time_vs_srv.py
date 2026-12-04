@@ -67,9 +67,11 @@ from braunschweig.calibration import metrics as _metrics
 from braunschweig.calibration import srv_departure_times as SRVDT
 from braunschweig.calibration import srv_plan_structure as _srv_plan_structure
 from braunschweig.popsim import departure_time_model as _departure_time_model
+from braunschweig.popsim import overnight_open_end as _overnight_open_end
 from braunschweig.popsim import trips as _popsim_trips
 from braunschweig.popsim.departure_time_model import (
     OFFSET_COLUMN, person_groups, persons_from_synthetic_schema)
+from braunschweig.popsim.mid import csv_format as _mid_csv_format
 from braunschweig.popsim.stage import config_keys as _config_keys
 from braunschweig.synthesis.portal_trips import config_keys as _portal_config_keys
 
@@ -142,8 +144,11 @@ _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(
 #: ``main`` that had meanwhile given this stage a ``validate()``.
 #: ``_portal_config_keys`` owns the portal flag key, its default and the pre-portal stage name that
 #: decide which trips the "final" view reads (eqasim-bs#442, ADR-0141).
+# _overnight_open_end / _mid_csv_format: reached through trips_stage's open-day-end decision
+# (issue #694); this stage runs that code, so an edit to either must rebuild its cache.
 _HELPER_MODULES = (D, _plan_structure, SRVDT, _srv_plan_structure, _departure_time_model,
-                   _metrics, _popsim_trips, _config_keys, run_provenance, _portal_config_keys)
+                   _metrics, _popsim_trips, _config_keys, run_provenance, _portal_config_keys,
+                   _overnight_open_end, _mid_csv_format)
 
 #: Hashed by dotted NAME: the rest of this stage's import closure, i.e. the modules its helpers
 #: import, whose code this stage runs without importing it itself. The gate in
@@ -190,11 +195,25 @@ def validate(context):
     comparison as a current result.
 
     Returns the structured token of ``braunschweig.synpp_tokens.source_token``: one semantic
-    digest per helper module (docstrings, comments and formatting do not change it).
+    digest per helper module (docstrings, comments and formatting do not change it), plus
+    ``files``: the content hash of BOTH committed SrV tables ``execute()`` reads in place (the
+    departure-time and the activity-duration reference, CRLF-neutral), so a rebuilt reference
+    devalidates the cached comparison. Unlike the trips stages this stage reads them whatever the
+    departure-time model is, so a missing table raises ``RuntimeError`` at DAG time, naming it.
     """
-    return synpp_tokens.source_token(
+    token = synpp_tokens.source_token(
         _HELPER_MODULES, _DEFERRED_HELPER_MODULE_NAMES,
         stage_label=__name__ + ".validate()")
+    data_path = context.config("data_path")
+    files = {}
+    for path in (departure_time_reference_path(data_path), activity_duration_reference_path(data_path)):
+        if not os.path.isfile(path):
+            raise RuntimeError(
+                "%s validate(): the committed SrV reference %s was not found; regenerate it with "
+                "scripts/extract_srv_departure_times.py" % (_LOG_TAG, path))
+        files[os.path.basename(path)] = synpp_tokens.text_file_sha256(path)
+    token["files"] = files
+    return token
 
 
 def configure(context):

@@ -11,7 +11,12 @@ Participation-UNIVERSE seeds (Plan B, issue #368) -- the replacement family:
 - ``compute_has_direct_purpose_leg``  -- has-a-DIRECT-<purpose>-leg flag (no rbW, no codes)
 - ``map_flag_from_plan_source``       -- map a donor flag onto every person via its plan source
 - ``derive_work_by_employment_seed``  -- ``work_by_employment`` seed (4 MECE labels)
+- ``map_category_from_plan_source``  -- the same mapping for a class label (no integer cast)
+- ``derive_work_time_class_seed``    -- ``work_time_class`` seed (early/late/evening/other;
+  issue #709, ADR-0219)
 - ``derive_education_flag_seed``      -- ``education_flag`` seed ('edu'/'noedu')
+- ``derive_student_status_seed_columns`` -- the student status columns (A3 of the student
+  design, issue #140), crossed from the three seeds above and ``pt_ticket_group4``
 
 Extracted verbatim from the stage module (``__init__``); see the package
 docstring for the stage-level context.
@@ -33,16 +38,27 @@ import logging
 import numpy as np
 import pandas as pd
 
+from braunschweig.data.mid.reference_tables import PT_TICKET_FLATRATE
+from braunschweig.calibration import work_time_classes
 from braunschweig.popsim import attributes
 from braunschweig.popsim import trips
-# The participation-universe control vocabularies (Plan B, issue #368) live with the
-# CONTROL (kreis_attribute_control), because the seed column's value set, the registry
-# entry's categories and the target CSV's share columns must be one ordered list. That
-# module imports only ``attributes`` + numpy/pandas, so this import creates no cycle.
+# The participation-universe control vocabularies (Plan B, issue #368) and the student entry
+# vocabularies (design A3, issue #140) live with the CONTROL (kreis_attribute_control),
+# because the seed column's value set, the registry entry's categories and the target CSV's
+# share columns must be one ordered list. That module imports only ``attributes`` +
+# numpy/pandas, so this import creates no cycle.
 from braunschweig.popsim.kreis_attribute_control import (
     EDUCATION_AGE_BOUNDS, EDUCATION_FLAG_CATEGORIES, EDUCATION_FLAG_EDU,
-    EDUCATION_FLAG_NOEDU, WORK_BY_EMPLOYMENT_CATEGORIES,
-    WORK_BY_EMPLOYMENT_MIN_AGE_YEARS)
+    EDUCATION_FLAG_NOEDU, STUDENT_AGE_BOUNDS, STUDENT_EDUCATION_18_29,
+    STUDENT_EDUCATION_18_29_CATEGORIES, STUDENT_EDUCATION_30PLUS,
+    STUDENT_EDUCATION_30PLUS_CATEGORIES, STUDENT_LABEL_NOT_STUDENT,
+    STUDENT_LABEL_OTHER_EDU, STUDENT_LABEL_OTHER_NOEDU, STUDENT_LABEL_STUDENT,
+    STUDENT_LABEL_STUDENT_EDU, STUDENT_LABEL_STUDENT_FLATRATE,
+    STUDENT_LABEL_STUDENT_NO_FLATRATE, STUDENT_LABEL_STUDENT_NOEDU,
+    STUDENT_LABEL_STUDENT_NOWORK, STUDENT_LABEL_STUDENT_WORK, STUDENT_SEASON_TICKET,
+    STUDENT_SEASON_TICKET_CATEGORIES, STUDENT_WORK_LEG, STUDENT_WORK_LEG_CATEGORIES,
+    WORK_BY_EMPLOYMENT_CATEGORIES, WORK_BY_EMPLOYMENT_MIN_AGE_YEARS,
+    WORK_TIME_CLASS_CATEGORIES)
 # The 803/804 diary non-response codes are DECLARED by the diary plan match (the module
 # that decides which of them are remapped and which are kept); the seed guard below must
 # use that single declaration rather than repeating the literals here.
@@ -57,7 +73,8 @@ logger = logging.getLogger(__name__)
 
 def derive_trip_class_seed(persons, *, rng, household_id="H_ID", person_id="P_ID",
                             counts_closure: bool = False, forbid_no_diary_sources: bool = False,
-                            drop_leading_arrive_home_leg: bool = False):
+                            drop_leading_arrive_home_leg: bool = False,
+                            keep_overnight_open_ends: bool = False):
     """Derive the ``trip_class`` control seed from each person's REALISED weekday plan.
 
     A synthetic person executes the MiD plan identified by ``(source_H_ID, source_P_ID)``.
@@ -153,6 +170,13 @@ def derive_trip_class_seed(persons, *, rng, household_id="H_ID", person_id="P_ID
             appended before the resample, and with ``exclude_rbw_legs`` OFF the
             last DIRECT leg (which ``src_ends_at_home`` describes) need not be
             the realised last purpose.
+        keep_overnight_open_ends: when True AND ``counts_closure`` is True, a plan
+            source whose open day end is KEPT (``src_keeps_open_end``, from
+            ``braunschweig.popsim.overnight_open_end.attach_src_keeps_open_end``) gets
+            +0 instead of +1: the trip build appends no return-home trip to it, so the
+            realised day has no closing leg to count. Requires ``src_keeps_open_end``
+            (raises ``KeyError`` naming it -- no silent no-op). Ignored when
+            ``counts_closure`` is False. Default False (byte-identical).
     """
     has_source = "source_H_ID" in persons.columns and "source_P_ID" in persons.columns
     if not has_source:
@@ -241,6 +265,27 @@ def derive_trip_class_seed(persons, *, rng, household_id="H_ID", person_id="P_ID
         # count must include it. 803/804 codes (~codes already False for a resolved
         # count) and sources with zero direct legs never qualify.
         open_end = (~persons["src_ends_at_home"].astype(bool)) & (persons["src_n_direct_legs"] > 0) & ~codes
+        n_open_end_total = int(open_end.sum())
+        if keep_overnight_open_ends:
+            if "src_keeps_open_end" not in persons.columns:
+                raise KeyError(
+                    "derive_trip_class_seed(counts_closure=True, keep_overnight_open_ends=True) "
+                    "requires 'src_keeps_open_end' from overnight_open_end.attach_src_keeps_open_end; "
+                    f"absent from the person frame (has {list(persons.columns)}).")
+            n_null_keep = int(persons["src_keeps_open_end"].isna().sum())
+            if n_null_keep:
+                raise ValueError(
+                    f"derive_trip_class_seed(keep_overnight_open_ends=True): column "
+                    f"'src_keeps_open_end' has {n_null_keep} null value(s) in {len(persons)} rows; "
+                    "a null would silently count as kept open or closed.")
+            open_end = open_end & ~persons["src_keeps_open_end"].astype(bool)
+            n_closed = int(open_end.sum())
+            logger.info(
+                "[popsim.mid] trip_class seed overnight open ends: %d open-end sources, closed "
+                "(+1) %d (%.1f%%), kept open (+0) %d (%.1f%%).",
+                n_open_end_total, n_closed, 100.0 * n_closed / max(n_open_end_total, 1),
+                n_open_end_total - n_closed,
+                100.0 * (n_open_end_total - n_closed) / max(n_open_end_total, 1))
         # Clip at 50 (controller ruling R11): attributes.map_trip_class's value_map only
         # enumerates anzwege1 0..50 (the MiD codebook's valid range), so an anzwege1==50
         # source with an open-ended diary would otherwise become 51 -- an unenumerated
@@ -600,10 +645,10 @@ def compute_has_direct_purpose_leg(
     return pd.Series(person_keys.isin(keys).astype(int), index=persons.index)
 
 
-def map_flag_from_plan_source(persons: pd.DataFrame, real_flag: pd.Series, *,
-                              household_id: str, person_id: str, name: str) -> pd.Series:
-    """Map a flag indexed by ``(household_id, person_id)`` of REAL donor persons onto
-    every person via that person's PLAN SOURCE.
+def map_category_from_plan_source(persons: pd.DataFrame, real_category: pd.Series, *,
+                                  household_id: str, person_id: str, name: str) -> pd.Series:
+    """Map a value (a flag or a class label) indexed by ``(household_id, person_id)`` of REAL
+    donor persons onto every person via that person's PLAN SOURCE; the values keep their type.
 
     A synthetic person executes the MiD plan identified by ``(source_H_ID, source_P_ID)``,
     so a participation seed must describe the SOURCE's diary, not the person's own -- the
@@ -636,13 +681,25 @@ def map_flag_from_plan_source(persons: pd.DataFrame, real_flag: pd.Series, *,
             "[popsim.mid] %s seed: derived from each person's own key (%s, %s) for %d "
             "persons (no plan-source columns present -> seed is weekday-filtered).",
             name, household_id, person_id, len(persons))
-    mapped = pd.Series(real_flag.reindex(idx).to_numpy(), index=persons.index)
+    mapped = pd.Series(real_category.reindex(idx).to_numpy(), index=persons.index)
     n_unresolved = int(mapped.isna().sum())
     if n_unresolved:
         raise ValueError(
             f"{name}: {n_unresolved} person(s) have a plan source (source_H_ID, source_P_ID) "
             "absent from the donor frame; cannot derive the seed from the realised plan.")
-    return mapped.astype(int)
+    return mapped
+
+
+def map_flag_from_plan_source(persons: pd.DataFrame, real_flag: pd.Series, *,
+                              household_id: str, person_id: str, name: str) -> pd.Series:
+    """:func:`map_category_from_plan_source` for a 0/1 flag: the mapped values cast to ``int``.
+
+    The integer cast is this function's contract for its callers (the participation-universe
+    flags); a class label (``work_time_class``) goes through
+    :func:`map_category_from_plan_source` instead, because the cast raises on a string.
+    """
+    return map_category_from_plan_source(
+        persons, real_flag, household_id=household_id, person_id=person_id, name=name).astype(int)
 
 
 def _real_persons(persons: pd.DataFrame) -> pd.DataFrame:
@@ -720,6 +777,156 @@ def derive_work_by_employment_seed(persons, wege, *, exclude_rbw_legs,
         "[popsim.mid] work_by_employment seed over %d persons aged %d+ (%s, no imputation): %s",
         n, WORK_BY_EMPLOYMENT_MIN_AGE_YEARS,
         "direct legs only" if exclude_rbw_legs else "all legs incl. rbW",
+        {k: f"{int(v)} ({v / max(n, 1):.1%})" for k, v in counts.items()})
+    return out
+
+
+#: Upper bound on the share of the real donors' stays at the own workplace that give no class
+#: because they are censored (a later leg missing, unreadable or dropped by the trip build) or have
+#: an unreadable time (issue #709, ADR-0219). A share above it means the MiD time or leg columns
+#: are not what the classifier expects (a format change, a wrong leg universe), not a property of
+#: the diaries: the seed derivation then raises. ASSUMPTION: a parameter set here, not a measured
+#: value; the warning bound below flags a rate worth reading in the run log.
+WORK_TIME_CLASS_MAX_UNCLASSIFIED_STAY_SHARE = 0.25
+WORK_TIME_CLASS_WARN_UNCLASSIFIED_STAY_SHARE = 0.05
+
+#: ``DataFrame.attrs`` key under which :func:`derive_work_time_class_seed` hands its counts (real
+#: donors without a classified stay at the own workplace, unclassified stays) to the seed
+#: loaders, which carry them out to the PopulationSim stage report (``popsim.stage``).
+WORK_TIME_CLASS_SEED_COUNTS_ATTR = "work_time_class_seed_counts"
+
+
+def derive_work_time_class_seed(persons, wege, *, exclude_rbw_legs, drop_leading_arrive_home_leg,
+                                household_id="H_ID", person_id="P_ID",
+                                max_unclassified_stay_share=WORK_TIME_CLASS_MAX_UNCLASSIFIED_STAY_SHARE):
+    """Derive the ``work_time_class`` seed column (issue #709, shift days, ADR-0219): one of
+    ``kreis_attribute_control.WORK_TIME_CLASS_CATEGORIES`` per person.
+
+    For every REAL donor person (:func:`_real_persons`) the class of
+    :func:`braunschweig.calibration.work_time_classes.classify_persons` on the stays at the own
+    workplace (MiD ``W_ZWECK`` 1) of the legs the trip build keeps
+    (:func:`braunschweig.popsim.trips.legs_kept_by_the_trip_build` with the trip build's
+    ``exclude_rbw_legs`` and ``drop_leading_arrive_home_leg``, keyword-only with no default for the
+    reason :func:`compute_has_direct_purpose_leg` gives). ``followed_by_dropped_leg`` is set on
+    the RAW legs before that filter (:func:`work_time_classes.mark_dropped_followers`), so a stay
+    whose closing leg (the immediate raw successor) the trip build dropped is censored, neither
+    read as an open evening day nor closed by a later kept leg. A real
+    donor without a classified stay at the own workplace (no trip there, or only censored or
+    unreadable stays) is ``other`` (the classifier's documented rule, not
+    an imputation). The class is mapped onto every person through the plan source by
+    :func:`map_category_from_plan_source`; an unresolved plan source raises.
+
+    Needs the Wege columns of :func:`work_time_classes.stays_from_mid_legs` (``W_ID, W_ZWECK,
+    W_SZS, W_SZM, W_AZS, W_AZM, W_FOLGETAG``) plus the trip build's own (``W_RBW`` /
+    ``W_SO1`` when the respective rule is on); a missing one raises.
+
+    Fallback transparency: the stays at the own workplace that give no class (censored or an
+    unreadable time) are logged as a rate over all such stays of the real donors; above
+    ``WORK_TIME_CLASS_WARN_UNCLASSIFIED_STAY_SHARE`` it warns, above
+    ``max_unclassified_stay_share`` it raises. Two more raises keep the "everybody is other" failure
+    from passing silently: no stay at the own workplace considered at all (an id or dtype mismatch
+    between persons and Wege gives that, and the rates above would read 0 %), and no real donor of
+    the control's universe in early, late or evening. The label distribution is logged as counts and
+    rates over the control's 14+ universe (``WORK_BY_EMPLOYMENT_MIN_AGE_YEARS``).
+
+    The same two rates, as numerators and denominators, are attached to the returned frame as
+    ``out.attrs[WORK_TIME_CLASS_SEED_COUNTS_ATTR]``; both seed loaders carry them to their
+    returned persons frame, and the PopulationSim stage writes them into its report file.
+
+    Returns the persons frame with the added string column (MUST be reassigned).
+    Mutates: nothing in place.
+    """
+    real = _real_persons(persons)
+    real_keys = pd.MultiIndex.from_arrays([real[household_id], real[person_id]])
+    wege_keys = pd.MultiIndex.from_arrays([wege[household_id], wege[person_id]])
+    raw_legs = wege[wege_keys.isin(real_keys)]
+    kept_legs = trips.legs_kept_by_the_trip_build(
+        raw_legs, exclude_rbw_legs=exclude_rbw_legs,
+        drop_leading_arrive_home_leg=drop_leading_arrive_home_leg,
+        household_col=household_id, person_col=person_id)
+    marked = work_time_classes.mark_dropped_followers(
+        raw_legs, kept_legs, household_col=household_id, person_col=person_id)
+    stays = work_time_classes.stays_from_mid_legs(
+        marked, household_col=household_id, person_col=person_id)
+    n_considered = int(stays.attrs["n_stays_considered"])
+    if n_considered == 0:
+        # Without any stay every donor would be 'other' and both rates below would read 0 %.
+        raise ValueError(
+            f"derive_work_time_class_seed: no stay at the own workplace among the legs of the "
+            f"{len(real)} real donors ({len(raw_legs)} of {len(wege)} Wege rows matched their "
+            f"({household_id}, {person_id})); the id columns or their dtype differ between persons "
+            "and Wege, or the Wege table has no purpose-1 leg.")
+    n_unclassified = int(stays.attrs["n_censored"]) + int(stays.attrs["n_invalid_times"])
+    unclassified_share = n_unclassified / n_considered if n_considered else 0.0
+    rate = (f"{n_unclassified}/{n_considered} ({unclassified_share:.1%}): censored "
+            f"{stays.attrs['n_censored']}, unreadable time {stays.attrs['n_invalid_times']}")
+    if unclassified_share > max_unclassified_stay_share:
+        raise ValueError(
+            f"derive_work_time_class_seed: {rate} stays at the own workplace give no class, above "
+            f"the bound {max_unclassified_stay_share:.0%}; the MiD time or leg columns are not "
+            "what braunschweig.calibration.work_time_classes expects.")
+    log = (logger.warning if unclassified_share > WORK_TIME_CLASS_WARN_UNCLASSIFIED_STAY_SHARE
+           else logger.info)
+    log("[popsim.mid] work_time_class seed: stays at the own workplace without a class %s", rate)
+
+    classes = work_time_classes.classify_persons(stays, [household_id, person_id])
+    by_person = classes.set_index([household_id, person_id])["work_time_class"]
+    real_category = pd.Series(by_person.reindex(real_keys).to_numpy(), index=real_keys)
+    n_without_classified_stay = int(real_category.isna().sum())
+    real_category = real_category.fillna("other")
+    unknown = sorted(set(real_category) - set(WORK_TIME_CLASS_CATEGORIES))
+    if unknown:
+        raise ValueError(
+            f"derive_work_time_class_seed: classifier labels {unknown} are not control categories "
+            f"{WORK_TIME_CLASS_CATEGORIES}; the two vocabularies have drifted apart.")
+    if "HP_ALTER" not in real.columns:
+        # MiD seeds always carry the age; without it the 14+ universe would silently be everybody.
+        raise ValueError(
+            "derive_work_time_class_seed: the persons frame has no HP_ALTER column, so the control's "
+            f"{WORK_BY_EMPLOYMENT_MIN_AGE_YEARS}+ universe cannot be formed; load the MiD seed persons "
+            "with their age column.")
+    real_universe = (pd.to_numeric(real["HP_ALTER"], errors="coerce")
+                     >= WORK_BY_EMPLOYMENT_MIN_AGE_YEARS).to_numpy()
+    n_shift = int((real_category[real_universe] != "other").sum())
+    if n_shift == 0:
+        raise ValueError(
+            f"derive_work_time_class_seed: nobody of the {int(real_universe.sum())} real donors aged "
+            f"{WORK_BY_EMPLOYMENT_MIN_AGE_YEARS}+ is early, late or evening ({n_considered} stays at the "
+            "own workplace considered); the control would steer an empty class. The stay times or the "
+            "classifier rules are not what the seed expects.")
+    logger.info("[popsim.mid] work_time_class seed: %d/%d real donors (%.1f%%) have no classified stay "
+                "at the own workplace (no trip there, or only censored or unreadable stays) and are "
+                "'other' (the classifier's rule, no imputation).", n_without_classified_stay,
+                len(real_category), 100.0 * n_without_classified_stay / max(len(real_category), 1))
+
+    out = persons.copy()
+    out["work_time_class"] = map_category_from_plan_source(
+        persons, real_category, household_id=household_id, person_id=person_id,
+        name="work_time_class").to_numpy()
+    n_real = len(real_category)
+    out.attrs[WORK_TIME_CLASS_SEED_COUNTS_ATTR] = {
+        "n_real_donors": n_real,
+        "n_real_donors_without_classified_stay": n_without_classified_stay,
+        "share_real_donors_without_classified_stay": (
+            n_without_classified_stay / n_real if n_real else 0.0),
+        "n_stays_at_own_workplace": n_considered,
+        "n_unclassified_stays": n_unclassified,
+        "n_censored_stays": int(stays.attrs["n_censored"]),
+        "n_unreadable_time_stays": int(stays.attrs["n_invalid_times"]),
+        "share_unclassified_stays": unclassified_share,
+    }
+    if "HP_ALTER" in out.columns:
+        universe = pd.to_numeric(out["HP_ALTER"], errors="coerce") >= WORK_BY_EMPLOYMENT_MIN_AGE_YEARS
+    else:
+        universe = pd.Series(True, index=out.index)
+    counts = out.loc[universe, "work_time_class"].value_counts().reindex(
+        WORK_TIME_CLASS_CATEGORIES, fill_value=0)
+    n = int(universe.sum())
+    logger.info(
+        "[popsim.mid] work_time_class seed over %d persons aged %d+ (%s, %s): %s",
+        n, WORK_BY_EMPLOYMENT_MIN_AGE_YEARS,
+        "direct legs only" if exclude_rbw_legs else "all legs incl. rbW",
+        "leading arrive-home leg dropped" if drop_leading_arrive_home_leg else "all leading legs",
         {k: f"{int(v)} ({v / max(n, 1):.1%})" for k, v in counts.items()})
     return out
 
@@ -913,4 +1120,174 @@ def derive_education_flag_seed(persons, wege, *, escort_passive_education,
             "per-age-band rates): %d (%.1f%%) %s (%s, W_ZWECK %s)",
             len(out), n_edu, 100.0 * n_edu / max(len(out), 1), edu_label,
             "direct legs only" if exclude_rbw_legs else "all legs incl. rbW", sorted(codes))
+    return out
+
+
+# --------------------------------------------------------------------------- #
+# Student status seed columns (A3 of the student design, issue #140)
+# --------------------------------------------------------------------------- #
+
+#: The seed column each ACTIVE student entry reads besides the student status: the entry
+#: reads it, so a missing column is named instead of guessed.
+_STUDENT_ENTRY_SOURCE_COLUMN = {
+    STUDENT_EDUCATION_18_29: "education_flag",
+    STUDENT_EDUCATION_30PLUS: "education_flag",
+    STUDENT_WORK_LEG: "work_by_employment",
+    STUDENT_SEASON_TICKET: "pt_ticket_group4",
+}
+
+#: The ordered label set of each student entry's seed column (for the distribution log).
+_STUDENT_CATEGORIES_BY_ENTRY = {
+    STUDENT_EDUCATION_18_29: STUDENT_EDUCATION_18_29_CATEGORIES,
+    STUDENT_EDUCATION_30PLUS: STUDENT_EDUCATION_30PLUS_CATEGORIES,
+    STUDENT_WORK_LEG: STUDENT_WORK_LEG_CATEGORIES,
+    STUDENT_SEASON_TICKET: STUDENT_SEASON_TICKET_CATEGORIES,
+}
+
+#: ``work_by_employment`` labels of a direct work leg (``<employment>_work``); the "nowork"
+#: labels do not end in ``_work``. Taken from the control's own category tuple.
+_WORK_LEG_LABELS = frozenset(c for c in WORK_BY_EMPLOYMENT_CATEGORIES if c.endswith("_work"))
+
+#: The ``pt_ticket_group4`` labels of a flat-rate ticket, computed ONCE from the two owners:
+#: ``attributes.PT_TICKET_FLATRATE`` says which ticket types grant unlimited rides and
+#: ``attributes.pt_ticket_group4_of`` says which group each type lands in (the
+#: ``deutschlandticket`` and ``other_flatrate`` groups), so neither is typed again here.
+_FLATRATE_TICKET_GROUP4_LABELS = frozenset(
+    str(label) for label in attributes.pt_ticket_group4_of(pd.Series(sorted(PT_TICKET_FLATRATE))))
+
+#: A student counts for the employed-class check from this age on: the lowest age of the
+#: universes of the four student entries (18), which is also the age range of the employed
+#: grid the student employment subtraction (A2) acts on.
+_ADULT_STUDENT_MIN_AGE_YEARS = min(low for low, _ in STUDENT_AGE_BOUNDS.values())
+
+#: Number of example persons named in the employed-class error message.
+_EMPLOYED_STUDENT_EXAMPLES = 5
+
+
+def derive_student_status_seed_columns(persons: pd.DataFrame, *,
+                                       active_entry_names: set) -> pd.DataFrame:
+    """Add one string seed column per ACTIVE student entry (design A3, issue #140).
+
+    A student is a person with ``P_TAET == attributes.STUDENT_TAET``. The label sets are
+    those of ``kreis_attribute_control`` (``STUDENT_*_CATEGORIES``); every person gets a
+    label, the entry's age universe (``STUDENT_AGE_BOUNDS``) restricts who it constrains:
+
+    - ``student_education_18_29`` / ``student_education_30plus``: the student status crossed
+      with ``education_flag`` (the realised plan source has an education leg);
+    - ``student_work_leg``: a student with / without a direct work leg (the work flag of
+      ``work_by_employment``, labels ending in ``_work``), every other person ``not_student``;
+    - ``student_season_ticket``: a student with / without a flat-rate ticket
+      (``pt_ticket_group4`` in the flat-rate labels derived from ``attributes.PT_TICKET_FLATRATE``),
+      every other person ``not_student``.
+
+    The columns read the seed columns ``education_flag``, ``work_by_employment`` and
+    ``pt_ticket_group4``, which must exist already (``seed_loading`` derives them when a student
+    entry needs them); there is no second derivation of any of them. A missing source column
+    raises ``KeyError`` naming it. A value that is missing in a source column reads as "no" /
+    "other"; the number per column is logged (a warning when above zero), never silent.
+
+    **Employed-class assertion** (design A3, A2): with ANY student entry active, an ADULT student
+    (``HP_ALTER >= 18``, the universes of all four entries and of the employed grid of A2) whose
+    ``employment_status`` is one of ``attributes.EMPLOYED_EMPLOYMENT_STATUS_CLASSES`` raises
+    ``ValueError`` (count and examples). Students would otherwise be counted twice, as employed
+    by A2's lowering of the employed targets and as a student of the entries here (Phase 1
+    found none). Students under 18 in an employed class are not an error: they are outside every
+    universe; their number is logged at info level. A person without a readable ``HP_ALTER`` is
+    not checked. This reads ``employment_status`` (and ``HP_ALTER``), so the ``employment_status``
+    entry must be active, as the ``work_by_employment`` control requires anyway.
+
+    With no student entry in ``active_entry_names`` the frame is returned unchanged, so the
+    OFF path adds no column and reads nothing. Logs the label distribution of each column over
+    its own age universe (counts and rates). Returns the persons frame with the added columns
+    (MUST be reassigned). Mutates: nothing in place.
+    """
+    active = [name for name in STUDENT_AGE_BOUNDS if name in active_entry_names]
+    if not active:
+        return persons
+    sources = sorted({_STUDENT_ENTRY_SOURCE_COLUMN[name] for name in active})
+    needed = {"P_TAET", "HP_ALTER", "employment_status"} | set(sources)
+    missing = sorted(c for c in needed if c not in persons.columns)
+    if missing:
+        raise KeyError(
+            f"derive_student_status_seed_columns: column(s) {missing} absent from the persons "
+            f"frame (has {list(persons.columns)}); the student entries {active} read them and "
+            "their derivations must run first (seed_loading order).")
+    taet = pd.to_numeric(persons["P_TAET"], errors="coerce")
+    age = pd.to_numeric(persons["HP_ALTER"], errors="coerce")
+    student = (taet == attributes.STUDENT_TAET).to_numpy()
+    out = persons.copy()
+
+    employed_student = student & persons["employment_status"].isin(
+        attributes.EMPLOYED_EMPLOYMENT_STATUS_CLASSES).to_numpy()
+    adult = (age >= _ADULT_STUDENT_MIN_AGE_YEARS).to_numpy()
+    if (employed_student & ~adult).any():
+        logger.info(
+            "[popsim.mid] student seed: %d student(s) under %d have an employed employment_status "
+            "(outside every student entry's universe, not an error).",
+            int((employed_student & ~adult).sum()), _ADULT_STUDENT_MIN_AGE_YEARS)
+    if (employed_student & adult).any():
+        flagged = np.flatnonzero(employed_student & adult)
+        id_column = "P_ID" if "P_ID" in persons.columns else None
+        examples = [
+            f"{persons.index[i] if id_column is None else persons[id_column].iloc[i]}:"
+            f"{persons['employment_status'].iloc[i]}"
+            for i in flagged[:_EMPLOYED_STUDENT_EXAMPLES]]
+        raise ValueError(
+            f"derive_student_status_seed_columns: {len(flagged)} student(s) aged "
+            f">= {_ADULT_STUDENT_MIN_AGE_YEARS} (P_TAET == {attributes.STUDENT_TAET}) have an employed "
+            f"employment_status {list(attributes.EMPLOYED_EMPLOYMENT_STATUS_CLASSES)}; examples "
+            f"(person:status) {examples}. A student must not also be counted as employed "
+            "(design A3 and A2); check P_BKAT and P_TAET.")
+
+    for column in sources:
+        n_missing = int(persons[column].isna().sum())
+        (logger.warning if n_missing else logger.info)(
+            "[popsim.mid] student seed: %s has %d/%d (%.2f%%) missing value(s), read as 'no' / "
+            "'other' in the student columns.",
+            column, n_missing, len(persons), 100.0 * n_missing / max(len(persons), 1))
+
+    for name in active:
+        source = persons[_STUDENT_ENTRY_SOURCE_COLUMN[name]]
+        if name in (STUDENT_EDUCATION_18_29, STUDENT_EDUCATION_30PLUS):
+            edu = (source == EDUCATION_FLAG_EDU).to_numpy()
+            if name == STUDENT_EDUCATION_18_29:
+                out[name] = np.select(
+                    [student & edu, student, edu],
+                    [STUDENT_LABEL_STUDENT_EDU, STUDENT_LABEL_STUDENT_NOEDU,
+                     STUDENT_LABEL_OTHER_EDU],
+                    default=STUDENT_LABEL_OTHER_NOEDU)
+            else:
+                out[name] = np.select(
+                    [student, edu], [STUDENT_LABEL_STUDENT, STUDENT_LABEL_OTHER_EDU],
+                    default=STUDENT_LABEL_OTHER_NOEDU)
+        elif name == STUDENT_WORK_LEG:
+            work = source.isin(_WORK_LEG_LABELS).to_numpy()
+            out[name] = np.select(
+                [student & work, student],
+                [STUDENT_LABEL_STUDENT_WORK, STUDENT_LABEL_STUDENT_NOWORK],
+                default=STUDENT_LABEL_NOT_STUDENT)
+        else:
+            flatrate = source.isin(_FLATRATE_TICKET_GROUP4_LABELS).to_numpy()
+            out[name] = np.select(
+                [student & flatrate, student],
+                [STUDENT_LABEL_STUDENT_FLATRATE, STUDENT_LABEL_STUDENT_NO_FLATRATE],
+                default=STUDENT_LABEL_NOT_STUDENT)
+
+    # Report each column over its OWN age universe, so a seed that cannot reach its target
+    # margin is visible in the run log before PopulationSim sees it.
+    n_unreadable_taet = int(taet.isna().sum())
+    for name in active:
+        min_age, max_age = STUDENT_AGE_BOUNDS[name]
+        universe = age >= min_age
+        if max_age is not None:
+            universe = universe & (age <= max_age)
+        n = int(universe.sum())
+        counts = out.loc[universe, name].value_counts()
+        logger.info(
+            "[popsim.mid] %s seed over %d persons aged %s (students = P_TAET %d; %d persons with no "
+            "readable P_TAET count as no student): %s", name, n,
+            f"{min_age}-{max_age}" if max_age is not None else f"{min_age}+",
+            attributes.STUDENT_TAET, n_unreadable_taet,
+            {k: f"{int(counts.get(k, 0))} ({counts.get(k, 0) / max(n, 1):.1%})"
+             for k in _STUDENT_CATEGORIES_BY_ENTRY[name]})
     return out
