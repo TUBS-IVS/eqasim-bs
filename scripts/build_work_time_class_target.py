@@ -16,6 +16,12 @@ Rule (each step is written into the table's comment header):
   (school-corrected weight): ``early`` and ``late`` per district through
   :func:`shrink_towards_region`, ``evening`` the region share in every district.
 * ``share[class][k] = work_share[k] x conditional[class][k]``, ``other = 1 - sum``; 4 decimals.
+* Input check: every surveyed district needs a finite, nonnegative ``n_effective``; one with
+  ``n_effective > 0`` needs a finite ``share_early`` and ``share_late`` in [0, 1] (raises otherwise);
+  ``n_effective == 0`` is the explicit zero-sample rule (the district takes the region share).
+  The region row needs finite shares of all three classes.
+* Output check before writing (:func:`validate_target_shares`): every share finite, nonnegative and
+  each row summing to one within :data:`SHARE_SUM_TOLERANCE`.
 * Wolfsburg (not surveyed) by ``--wolfsburg-rule``: ``destination`` (default,
   :func:`wolfsburg_conditional_shares`), ``salzgitter`` (Salzgitter's shares in use) or ``region``
   (the region shares, the standing rule of ADR-0205). The evening share is regional in all three.
@@ -58,6 +64,9 @@ SHRUNK_CLASSES = ("early", "late")
 WOLFSBURG_RULES = ("destination", "salzgitter", "region")
 #: Bounds of the prior strength (persons); ASSUMPTION: set here, not measured.
 STRENGTH_BOUNDS = (0.0, 5000.0)
+#: Largest |row sum - 1| of the written shares. ``other = round(1 - sum, 4)`` of shares rounded to 4
+#: decimals sums to one up to float error, so any larger gap means a missing or broken share.
+SHARE_SUM_TOLERANCE = 1e-9
 #: The census bands of the Wolfsburg school mix: ages 20-69, a proxy for the control's 14+ universe.
 SCHOOL_MIX_BANDS = tuple(_band_label(low, high) for low, high in AGE_BANDS)
 
@@ -83,7 +92,17 @@ def shrink_towards_region(raw: pd.Series, n_effective: pd.Series,
     itself and the strength returned is ``inf``.
     """
     n = n_effective.reindex(raw.index).astype(float)
+    bad_n = sorted(n.index[~(np.isfinite(n) & (n >= 0))])
+    if bad_n:
+        raise ValueError(f"shrink_towards_region: n_effective of {bad_n} is missing or negative; a missing "
+                         "sample size must not read as 'no sample' (n > 0 is False for NaN)")
     used = n > 0
+    raw_used = raw[used].astype(float)
+    bad_raw = sorted(raw_used.index[~(np.isfinite(raw_used) & (raw_used >= 0) & (raw_used <= 1))])
+    if bad_raw:
+        # pandas' sum() would skip a missing share and the district would leave s2 unnoticed
+        raise ValueError(f"shrink_towards_region: the raw share of {bad_raw} (n_effective > 0) is missing or "
+                         "outside [0, 1]")
     if not used.any():
         raise ValueError("shrink_towards_region: no district with n_effective > 0")
     r = float(region_share)
@@ -136,6 +155,59 @@ def wolfsburg_conditional_shares(inputs: pd.DataFrame, census_share_with: float,
                       for c in SHRUNK_CLASSES})
 
 
+def check_surveyed_inputs(srv: pd.DataFrame, surveyed: list, region) -> None:
+    """Refuse an SrV table by home district that cannot give every surveyed district its shares.
+
+    ``srv``: indexed by district code. Every surveyed district needs a finite, nonnegative
+    ``n_effective``; one with ``n_effective > 0`` needs a finite ``share_early`` and ``share_late`` in
+    [0, 1]. ``n_effective == 0`` is the explicit zero-sample rule (the district takes the region share,
+    :func:`_shrunk`), so its shares may be missing. ``region``: the region row, which needs finite
+    shares of all three classes in [0, 1]. Raises ``ValueError`` naming every district and column.
+    """
+    problems = []
+    n_eff = pd.to_numeric(srv.loc[surveyed, "n_effective"], errors="coerce")
+    for k in surveyed:
+        n = float(n_eff[k])
+        if not (np.isfinite(n) and n >= 0):
+            problems.append(f"{k}: n_effective {srv.loc[k, 'n_effective']!r} is missing or negative")
+            continue
+        if n == 0:
+            continue
+        for c in SHRUNK_CLASSES:
+            value = pd.to_numeric(pd.Series([srv.loc[k, f"share_{c}"]]), errors="coerce").iloc[0]
+            if not (np.isfinite(value) and 0.0 <= value <= 1.0):
+                problems.append(f"{k}: share_{c} {srv.loc[k, f'share_{c}']!r} is missing or outside [0, 1] "
+                                f"although n_effective is {n:.2f}")
+    for c in CLASSES[:3]:
+        value = pd.to_numeric(pd.Series([region[f"share_{c}"]]), errors="coerce").iloc[0]
+        if not (np.isfinite(value) and 0.0 <= value <= 1.0):
+            problems.append(f"{REGION_ROW}: share_{c} {region[f'share_{c}']!r} is missing or outside [0, 1]")
+    if problems:
+        raise ValueError("build_target: the SrV table by home district cannot give every surveyed district its "
+                         "shares (a district with n_effective > 0 needs observed shares; n_effective 0 is the "
+                         "zero-sample rule): " + "; ".join(problems))
+
+
+def validate_target_shares(table: pd.DataFrame) -> None:
+    """Refuse a target table with a share that is not finite, is negative, or a row not summing to one.
+
+    Checked on every row (the districts and the region row) over :data:`CLASSES`, before the table is
+    written; ``|row sum - 1| <= SHARE_SUM_TOLERANCE``. Raises ``ValueError`` naming the rows.
+    """
+    shares = table.set_index("ars5")[list(CLASSES)].apply(pd.to_numeric, errors="coerce")
+    not_finite = sorted(shares.index[~np.isfinite(shares).all(axis=1)])
+    negative = sorted(shares.index[(shares < 0).any(axis=1)])
+    gap = (shares.sum(axis=1, skipna=False) - 1.0).abs()
+    off_sum = sorted(gap.index[gap > SHARE_SUM_TOLERANCE])
+    problems = [f"{label}: {rows}" for label, rows in (
+        ("shares not finite", not_finite), ("negative shares", negative),
+        (f"row sum not 1 within {SHARE_SUM_TOLERANCE:g}", off_sum)) if rows]
+    if problems:
+        raise ValueError("work_time_class target: refusing to publish the table; " + "; ".join(problems))
+    logger.info("[work_time_class_target] share check: %d rows finite, nonnegative, max |row sum - 1| %.2e",
+                len(shares), float(gap.max()))
+
+
 def _region_spelled(codes: pd.Series) -> pd.Series:
     codes = codes.astype(str)
     return codes.where(~codes.isin(REGION_SPELLINGS), REGION_ROW)
@@ -171,6 +243,7 @@ def build_target(work_target: pd.DataFrame, by_home: pd.DataFrame, wolfsburg_inp
         raise ValueError(f"build_target: the SrV table by home district lacks district rows {missing}")
     region = srv.loc[REGION_ROW]
     surveyed = [k for k in districts if k != WOLFSBURG]
+    check_surveyed_inputs(srv, surveyed, region)
     n_eff = srv.loc[districts, "n_effective"].astype(float)
 
     conditional = pd.DataFrame(index=districts, columns=list(CLASSES[:3]), dtype=float)
@@ -226,6 +299,7 @@ def build_target(work_target: pd.DataFrame, by_home: pd.DataFrame, wolfsburg_inp
         "census_share_with": census_share_with, "region": region,
     }
     logger.info("[work_time_class_target] strength per class %s; Wolfsburg rule %s", strengths, wolfsburg_rule)
+    validate_target_shares(table)
     return table
 
 
@@ -307,6 +381,8 @@ def header_lines(table: pd.DataFrame, wolfsburg_rule: str, inputs: dict) -> list
 
 
 def write_target(table: pd.DataFrame, path: Path, lines: list[str]) -> None:
+    """Write ``lines`` as the comment header and ``table``; the shares are checked first (no file on failure)."""
+    validate_target_shares(table)
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", encoding="utf-8", newline="\n") as handle:
         for line in lines:

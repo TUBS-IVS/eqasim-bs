@@ -228,3 +228,88 @@ def test_the_committed_target_is_the_build_of_the_committed_inputs(tmp_path):
     def lines(path):
         return [line for line in path.read_text(encoding="utf-8").splitlines() if not line.startswith("# Built ")]
     assert lines(committed) == lines(rebuilt)
+
+
+# --------------------------------------------------------------------------- the CLI refuses an incomplete table
+
+def _committed_inputs_copy(tmp_path):
+    """A copy of the committed inputs of the builder under ``tmp_path/data`` (the CLI's ``--data``)."""
+    import shutil
+    from pathlib import Path
+    data = Path(B.__file__).resolve().parents[1] / "eqasim-data" / "data" / "braunschweig"
+    copy = tmp_path / "data"
+    for rel in (B.WORK_TARGET, B.BY_HOME, B.WOLFSBURG_INPUTS, B.CENSUS):
+        (copy / rel).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(data / rel, copy / rel)
+    return data, copy
+
+
+def _edit_by_home(copy, edit):
+    """Rewrite the SrV table by home district of the copy through ``edit(frame)``, keeping its comment header."""
+    path = copy / B.BY_HOME
+    text = path.read_text(encoding="utf-8")
+    header = "".join(line + "\n" for line in text.splitlines() if line.startswith("#"))
+    frame = edit(pd.read_csv(path, comment="#", dtype={"code": str}))
+    with path.open("w", encoding="utf-8", newline="\n") as handle:
+        handle.write(header)
+        frame.to_csv(handle, index=False, lineterminator="\n")
+
+
+def test_the_cli_rebuilds_the_committed_target_from_a_copy_of_the_inputs(tmp_path):
+    """Positive control of the refusals below: the unchanged copy builds the committed table."""
+    data, copy = _committed_inputs_copy(tmp_path)
+    out = tmp_path / "out"
+    assert B.main(["--data", str(copy), "--out-dir", str(out)]) == 0
+
+    def lines(path):
+        return [line for line in path.read_text(encoding="utf-8").splitlines() if not line.startswith("# Built ")]
+    assert lines(out / B.OUT_NAME) == lines(data / "targets" / B.OUT_NAME)
+
+
+@pytest.mark.parametrize("column", ["share_late", "share_early"])
+def test_the_cli_refuses_a_surveyed_district_with_a_sample_but_a_missing_share(tmp_path, column):
+    _, copy = _committed_inputs_copy(tmp_path)
+    _edit_by_home(copy, lambda frame: frame.assign(**{column: frame[column].where(frame["code"] != "03101")}))
+    out = tmp_path / "out"
+    with pytest.raises(ValueError, match=rf"03101.*{column}|{column}.*03101"):
+        B.main(["--data", str(copy), "--out-dir", str(out)])
+    assert not (out / B.OUT_NAME).exists()  # nothing published
+
+
+def test_the_cli_refuses_a_missing_effective_sample_size(tmp_path):
+    # a missing n would read as "no sample" (n > 0 is False for NaN) and silently give the region share
+    _, copy = _committed_inputs_copy(tmp_path)
+    _edit_by_home(copy, lambda frame: frame.assign(n_effective=frame["n_effective"].where(frame["code"] != "03102")))
+    with pytest.raises(ValueError, match="03102.*n_effective|n_effective.*03102"):
+        B.main(["--data", str(copy), "--out-dir", str(tmp_path / "out")])
+
+
+def test_a_surveyed_district_without_a_sample_takes_the_region_share_through_the_cli(tmp_path):
+    """The explicit zero-sample rule stays: n_effective 0 and no share give the region share."""
+    _, copy = _committed_inputs_copy(tmp_path)
+    _edit_by_home(copy, lambda frame: frame.assign(
+        n_effective=frame["n_effective"].where(frame["code"] != "03158", 0.0),
+        share_early=frame["share_early"].where(frame["code"] != "03158"),
+        share_late=frame["share_late"].where(frame["code"] != "03158")))
+    out = tmp_path / "out"
+    assert B.main(["--data", str(copy), "--out-dir", str(out)]) == 0
+    table = pd.read_csv(out / B.OUT_NAME, comment="#", dtype={"ars5": str}).set_index("ars5")
+    by_home = pd.read_csv(copy / B.BY_HOME, comment="#", dtype={"code": str}).set_index("code")
+    work = pd.read_csv(copy / B.WORK_TARGET, comment="#", dtype={"ars5": str}).set_index("ars5")
+    work_share = work.loc["03158", "employed_work"] + work.loc["03158", "nonemployed_work"]
+    assert table.loc["03158", "late"] == pytest.approx(round(work_share * by_home.loc["03ZGB", "share_late"], 4))
+
+
+@pytest.mark.parametrize("damage, message", [
+    (lambda t: t.assign(late=t["late"].where(t["ars5"] != "03101")), "finite"),
+    (lambda t: t.assign(other=t["other"].where(t["ars5"] != "03101", -0.01)), "negative"),
+    (lambda t: t.assign(other=t["other"].where(t["ars5"] != "03101", 0.5)), "sum"),
+])
+def test_the_share_check_before_writing_refuses_an_invalid_table(targets, tmp_path, damage, message):
+    table = damage(targets["destination"])
+    with pytest.raises(ValueError, match=message):
+        B.validate_target_shares(table)
+    with pytest.raises(ValueError, match=message):
+        B.write_target(table, tmp_path / B.OUT_NAME, ["header"])
+    assert not (tmp_path / B.OUT_NAME).exists()
+    B.validate_target_shares(targets["destination"])  # the valid table passes
