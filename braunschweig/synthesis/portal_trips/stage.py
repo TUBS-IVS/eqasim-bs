@@ -338,6 +338,38 @@ def _classify(trips, home_xy, primary, threshold_m, fallback_warn_share):
     return is_portal, distance, counts
 
 
+def _keep_night_day_workplace(trips, is_portal):
+    """Night shift days (issue #709, ADR-0219 decision 13): the final work leg of a day that starts with a morning
+    return stays a leg to the assigned workplace, never an outside leg.
+
+    Such a day starts with the work activity at the assigned workplace (the moved morning return leaves it) and ends
+    with the leg back to that workplace, so the day can repeat. The morning return only moves days whose workplace
+    has a place, a building inside the region (ADR-0219 decision 9), so the workplace is a location of the run.
+    Turning only the final leg into an outside leg would end the day at a gate while it starts at the workplace,
+    with no leg between them. The un-flagged leg becomes the return leg of a run of portal legs right before it, if
+    any. Every other leg keeps its flag; the first leg (the morning return) goes home and is never a portal leg.
+
+    ``trips`` carries fresh chain columns (``rewrite.recompute_chain_columns``) and ``is_portal`` is aligned to it.
+    Returns ``(is_portal, counts)``: the flags (a copy) and the number of night days and of those whose final work
+    leg was kept at the assigned workplace. A frame without the morning-return column has no night day.
+    """
+    if _MORNING_RETURN_COLUMN not in trips.columns:
+        return is_portal, {"n_night_days_final_work_leg_kept_inside": 0}
+    morning = trips[_MORNING_RETURN_COLUMN].eq(True).to_numpy(dtype=bool)
+    night_person = trips["person_id"].isin(trips.loc[morning, "person_id"]).to_numpy()
+    final_work = (night_person & trips["is_last_trip"].to_numpy(dtype=bool)
+                  & (trips["following_purpose"].to_numpy() == "work"))
+    keep = final_work & np.asarray(is_portal, dtype=bool)
+    n_night_days = int(trips.loc[morning, "person_id"].nunique())
+    n_kept = int(keep.sum())
+    logger.info("%s night shift days whose final work leg lies beyond the threshold, kept at the assigned workplace "
+                "(the day starts there with its morning return): %d/%d (%.1f%%)", _LOG_TAG, n_kept, n_night_days,
+                100.0 * n_kept / max(n_night_days, 1))
+    out = is_portal.copy()
+    out[keep] = False
+    return out, {"n_night_days_final_work_leg_kept_inside": n_kept}
+
+
 def _stay_fallback_gates(origin_xy, point_xy, exits, needed):
     """The gate a KEPT pt stay without a connection takes, for the stays flagged in ``needed``.
 
@@ -406,6 +438,10 @@ def build_portal_trips(*, trips, persons, df_home, df_work, df_education, gates,
     day outside (#570): ``classification.drop_closure_returns`` drops that trip right after the stays are found,
     for every mode, and the stay takes the "without return" path. ``n_stays_closure_return_dropped`` counts them
     (``n_stays_without_return`` includes them) and the rate over all stays is logged.
+
+    The final work leg of a night shift day that starts with a morning return is never an outside leg
+    (``_keep_night_day_workplace``, issue #709): the day starts and ends at the assigned workplace.
+    ``n_night_days_final_work_leg_kept_inside`` counts the days where the rule changed a flag.
     """
     if soft_mode_max_distance_m is None:
         soft_mode_max_distance_m = {"walk": DEFAULT_WALK_MAX_DISTANCE_M, "bicycle": DEFAULT_BICYCLE_MAX_DISTANCE_M}
@@ -428,6 +464,8 @@ def build_portal_trips(*, trips, persons, df_home, df_work, df_education, gates,
     primary = _classification.primary_xy(df_work, df_education)
     is_portal, distance_m, classification_counts = _classify(trips, home_xy, primary, threshold_m,
                                                              fallback_warn_share)
+    is_portal, night_counts = _keep_night_day_workplace(trips, is_portal)
+    classification_counts.update(night_counts)
     stays = _classification.find_outside_stays(trips, is_portal)
     # #570: before anything per stay. Everything aligned to the old trip rows is filtered with the same mask.
     trips, stays, aligned, n_closure_dropped = _classification.drop_closure_returns(

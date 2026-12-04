@@ -283,6 +283,79 @@ def test_build_portal_trips_counts_the_days_that_start_with_a_morning_return():
     assert flagged["trips"].drop(columns="is_morning_return").equals(plain["trips"])
 
 
+def _night_day_fixture():
+    """Person 1 works a night shift whose synthetic return home was moved to the morning by the real rule
+    (``night_return.place_closures_in_the_morning``): work -> home, home -> shop, shop -> home, home -> work.
+    Person 2 has an ordinary day home -> work -> home. Both live at (1000, 25000) and work at (48900, 25000), inside
+    the region and 47.9 km apart, beyond the 45 km threshold."""
+    from braunschweig.synthesis.shift_days import night_return
+
+    fixture = _fixture()
+    fixture["persons"]["car_availability"] = "all"
+    fixture["persons"]["has_license"] = True
+    fixture["df_home"] = gpd.GeoDataFrame({"household_id": [10, 20]},
+                                          geometry=[Point(1000.0, 25000.0), Point(1000.0, 25000.0)], crs=CRS)
+    fixture["df_work"] = gpd.GeoDataFrame({"person_id": [1, 2], "location_id": ["w", "w"]},
+                                          geometry=[Point(48900.0, 25000.0), Point(48900.0, 25000.0)], crs=CRS)
+    # home -> shop at 10:00, shop -> home, home -> own workplace (arrives 21:40), synthetic return 22:40-23:10
+    night = pd.DataFrame({
+        "person_id": [1] * 4, "trip_index": [0, 1, 2, 3], "departure_time": [36000.0, 39600.0, 76200.0, 81600.0],
+        "arrival_time": [36600.0, 40200.0, 78000.0, 83400.0],
+        "preceding_purpose": ["home", "shop", "home", "work"], "following_purpose": ["shop", "home", "work", "home"],
+        "to_own_workplace": [False, False, True, False], "is_synthetic_closure": [False, False, False, True],
+        "mode": ["car"] * 4, "euclidean_distance": [3000.0, 3000.0, np.nan, np.nan]})
+    night["is_first_trip"], night["is_last_trip"] = night.trip_index.eq(0), night.trip_index.eq(3)
+    reference = pd.DataFrame({"bin_start_min": [360, 375], "bin_end_min": [375, 390], "share": [0.5, 0.5]})
+    night, outcomes = night_return.place_closures_in_the_morning(night, pd.Index([1]), reference,
+                                                                 min_home_stay_s=300.0, random_seed=1)
+    assert outcomes.set_index("person_id")["outcome"].to_dict() == {1: "moved"}
+    ordinary = pd.DataFrame({
+        "person_id": [2, 2], "trip_index": [0, 1], "departure_time": [7 * 3600.0, 16 * 3600.0],
+        "arrival_time": [8 * 3600.0, 17 * 3600.0], "preceding_purpose": ["home", "work"],
+        "following_purpose": ["work", "home"], "to_own_workplace": [True, False], "is_synthetic_closure": [False] * 2,
+        "mode": ["car"] * 2, "euclidean_distance": [np.nan, 47900.0], "is_morning_return": [False] * 2})
+    fixture["trips"] = pd.concat([night, ordinary], ignore_index=True).drop(
+        columns=["is_first_trip", "is_last_trip", "to_own_workplace"])
+    return fixture
+
+
+def _activity_xy(out, fixture, person_id):
+    """The coordinates of every activity of ``person_id`` in the portal output: home and work at the person's home
+    and assigned workplace, an ``outside`` activity at its gate anchor."""
+    trips = out["trips"][out["trips"]["person_id"] == person_id].sort_values("trip_index")
+    purposes = [trips["preceding_purpose"].iloc[0]] + trips["following_purpose"].tolist()
+    home = fixture["df_home"].geometry.iloc[0]
+    work = fixture["df_work"].set_index("person_id").geometry.loc[person_id]
+    anchors = out["anchors"][out["anchors"]["person_id"] == person_id].set_index("activity_index").geometry
+    xy = []
+    for index, purpose in enumerate(purposes):
+        point = {"home": home, "work": work}.get(purpose)
+        point = anchors.loc[index] if purpose == "outside" else point
+        xy.append((round(point.x), round(point.y)) if point is not None else None)
+    return purposes, xy
+
+
+def test_a_night_day_starts_and_ends_at_the_same_workplace_after_the_portal_stage(caplog):
+    """Issue #709: the final work leg of a day with a moved morning return is not turned into an outside leg, so
+    the first and the last activity are the same assigned workplace and the day can repeat. An ordinary day with
+    the same commute still leaves the area (positive control)."""
+    fixture = _night_day_fixture()
+    with caplog.at_level(logging.INFO):
+        out = stage.build_portal_trips(**fixture)
+    purposes, xy = _activity_xy(out, fixture, 1)
+    assert purposes == ["work", "home", "shop", "home", "work"]
+    assert xy[0] == xy[-1] == (48900, 25000)
+    ordinary_purposes, ordinary_xy = _activity_xy(out, fixture, 2)
+    assert ordinary_purposes == ["home", "outside", "home"]
+    # the gate's inside point: gate_w (1000, 25000) or gate_e (49000, 25000), not the workplace (48900, 25000)
+    assert ordinary_xy[1] in {(1000, 25000), (49000, 25000)} and ordinary_xy[0] == ordinary_xy[-1] == (1000, 25000)
+    assert set(out["anchors"]["person_id"]) == {2}                   # the night day has no gate activity
+    report = out["report"]
+    assert report["n_night_days_final_work_leg_kept_inside"] == 1 and report["n_persons_with_morning_return"] == 1
+    assert report["n_stays"] == 1
+    assert [r for r in caplog.records if "kept at the assigned workplace" in r.getMessage()]
+
+
 def test_build_portal_trips_reports_the_displacement_bound_and_keeps_the_primary_path(caplog):
     with caplog.at_level(logging.INFO):
         out = stage.build_portal_trips(**_bound_fixture())
