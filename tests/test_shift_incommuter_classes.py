@@ -456,6 +456,33 @@ def test_donor_trips_with_a_dropped_successor_or_an_imputed_time_raise(marker, d
         ic.donor_pools(donors, trips, "person_id")
 
 
+def test_the_donor_trip_build_leaves_both_markers_false_so_the_donor_pools_run():
+    """The premise of _require_no_dropped_successor_nor_imputed_time on the production path: the donors' trip
+    build (braunschweig.data.hts.mid_donor, build_trip_table without drop rules and time imputation) keeps an rbW
+    leg and leaves a coded time (MiD 99) missing, and writes both markers complete and False, so donor_pools runs.
+    The defect: a build default that drops rbW legs or imputes times would set a marker and stop the stage."""
+    from braunschweig.data.hts import mid_donor   # noqa: PLC0415
+    households = pd.DataFrame({"H_ID": [1, 2]})
+    persons = pd.DataFrame({"H_ID": [1, 2], "P_ID": [1, 1], "P_TAET": [1, 1], "alter_gr1": [5, 5],
+                            "RegioStaR7": [71, 71], "HP_ALTER": [45, 40], "HP_SEX": [1, 2]})
+    # 1/1: work 05:30-06:00, an rbW business leg 09:00-09:30, home 14:00-14:30. 2/1: work 07:30-08:00, home
+    # leaving 16:00 with the arrival coded 99 (keine Angabe).
+    wege = pd.DataFrame({
+        "H_ID": [1, 1, 1, 2, 2], "P_ID": 1, "W_ID": [1, 2, 3, 1, 2], "W_ZWECK": [1, 2, 8, 1, 8],
+        "W_RBW": [0, 1, 0, 0, 0], "W_SO1": 1, "W_SZS": [5, 9, 14, 7, 16], "W_SZM": [30, 0, 0, 30, 0],
+        "W_AZS": [6, 9, 14, 8, 99], "W_AZM": [0, 30, 30, 0, 99], "W_FOLGETAG": [0, 701, 0, 0, 0],
+        "hvm_imp": 4, "wegkm": 5.0, "wegkm_imp": 5.0, "wegmin_imp1": 30.0})
+    _, donor_persons, trips = mid_donor.build_mid_donor_frames(households, persons, wege, np.random.RandomState(0))
+    by_person = trips.groupby("person_id")
+    assert by_person.size().to_dict() == {"1_1": 3, "2_1": 2}         # the rbW leg is kept
+    assert trips.loc[trips["person_id"] == "2_1", "arrival_time"].isna().sum() == 1   # the 99 is not imputed
+    for marker in ("followed_by_dropped_leg", "time_imputed"):
+        assert trips[marker].dtype == bool and not trips[marker].any()
+    donors = with_donor_household(donor_persons[["person_id", "employed"]])
+    pools = ic.donor_pools(donors, trips, "person_id")
+    assert pools["person_id"].tolist() == ["1_1", "2_1"]
+
+
 def test_donor_trips_without_the_start_situation_raise():
     trips = pd.DataFrame(_day(25, ("home", "work", 7, 8), ("work", "home", 16, 16.5))).drop(columns="W_SO1")
     donors = with_donor_household(pd.DataFrame({"person_id": [25], "employed": True}))
