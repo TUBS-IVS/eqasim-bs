@@ -11,7 +11,8 @@ description: >-
   (braunschweig.calibration.work_time_classes) shared by the SrV tables, the MiD seed and the trip
   table; the trip table carries the own-workplace marker to_own_workplace (MiD W_ZWECK 1) and the
   dropped-successor marker followed_by_dropped_leg (ADR-0219 decision 2) through the donor pool of the
-  replaced days so the class of a modelled day can be read and censors the same stays as the seed. With the Zensus
+  replaced days so the class of a modelled day can be read and censors the stays whose closing leg the trip build
+  dropped, as the seed does (an unreadable work time the trip build imputes is a known limit, ADR-0219 decision 2). With the Zensus
   employment level the batch assembly scales early, late and evening per Kreis part by the change
   of the work persons (employment_level.follow_work_level_with_work_time_classes, ADR-0219
   decision 5). The two PopulationSim runs (control off and on) are judged by
