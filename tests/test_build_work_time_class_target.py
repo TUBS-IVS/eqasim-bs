@@ -244,9 +244,10 @@ def _committed_inputs_copy(tmp_path):
     return data, copy
 
 
-def _edit_by_home(copy, edit):
-    """Rewrite the SrV table by home district of the copy through ``edit(frame)``, keeping its comment header."""
-    path = copy / B.BY_HOME
+def _edit_by_home(copy, edit, rel=None):
+    """Rewrite the SrV table by home district of the copy (or the input ``rel``) through ``edit(frame)``, keeping its
+    comment header."""
+    path = copy / (rel or B.BY_HOME)
     text = path.read_text(encoding="utf-8")
     header = "".join(line + "\n" for line in text.splitlines() if line.startswith("#"))
     frame = edit(pd.read_csv(path, comment="#", dtype={"code": str}))
@@ -304,6 +305,9 @@ def test_a_surveyed_district_without_a_sample_takes_the_region_share_through_the
     (lambda t: t.assign(late=t["late"].where(t["ars5"] != "03101")), "finite"),
     (lambda t: t.assign(other=t["other"].where(t["ars5"] != "03101", -0.01)), "negative"),
     (lambda t: t.assign(other=t["other"].where(t["ars5"] != "03101", 0.5)), "sum"),
+    # the row still sums to one, but more people have a shift day than a work trip at all
+    (lambda t: t.assign(early=t["early"].where(t["ars5"] != "03101", t["early"] + 0.5),
+                        other=t["other"].where(t["ars5"] != "03101", t["other"] - 0.5)), "work share"),
 ])
 def test_the_share_check_before_writing_refuses_an_invalid_table(targets, tmp_path, damage, message):
     table = damage(targets["destination"])
@@ -313,3 +317,30 @@ def test_the_share_check_before_writing_refuses_an_invalid_table(targets, tmp_pa
         B.write_target(table, tmp_path / B.OUT_NAME, ["header"])
     assert not (tmp_path / B.OUT_NAME).exists()
     B.validate_target_shares(targets["destination"])  # the valid table passes
+
+
+# --------------------------------------------------------------------------- the classes are mutually exclusive
+
+def test_the_cli_refuses_shift_shares_that_sum_to_more_than_every_worker(tmp_path):
+    """Each share inside [0, 1], but early + late + evening above one: the classes exclude each other, so such a
+    district (or the region) would publish more shift workers than persons with a work trip."""
+    _, copy = _committed_inputs_copy(tmp_path)
+    _edit_by_home(copy, lambda frame: frame.assign(share_early=0.75, share_late=0.65, share_evening=0.10))
+    out = tmp_path / "out"
+    with pytest.raises(ValueError, match=r"early \+ late \+ evening") as error:
+        B.main(["--data", str(copy), "--out-dir", str(out)])
+    assert "03101" in str(error.value) and B.REGION_ROW in str(error.value)
+    assert not (out / B.OUT_NAME).exists()  # nothing published
+
+
+@pytest.mark.parametrize("column, value", [("share_late", 1.5), ("share_early", -0.1), ("share_late", 0.9)])
+def test_the_cli_refuses_a_wolfsburg_school_stratum_with_an_impossible_share(tmp_path, column, value):
+    """A share of a positive-weight school stratum outside [0, 1], or two shares summing above one (0.9 late
+    beside the committed early share of the stratum), still gave a finite mixture: refused before aggregation."""
+    _, copy = _committed_inputs_copy(tmp_path)
+    _edit_by_home(copy, lambda frame: frame.assign(**{column: frame[column].where(frame["school_class"] != "without",
+                                                                                 value)}), rel=B.WOLFSBURG_INPUTS)
+    out = tmp_path / "out"
+    with pytest.raises(ValueError, match="without"):
+        B.main(["--data", str(copy), "--out-dir", str(out)])
+    assert not (out / B.OUT_NAME).exists()
