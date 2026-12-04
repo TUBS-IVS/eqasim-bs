@@ -30,7 +30,9 @@ Rules (all bounds inclusive, minutes after midnight)
   (:func:`stays_from_trip_table`, which carries the same column from the trip build) decide every
   stay by ONE function, :func:`stay_outcomes`: a leg counts only with BOTH its clock times (the SrV
   two-clock rule), so an opening leg without them opens no stay and a closing leg without them
-  censors the stay, in both readers.
+  censors the stay, in both readers. A trip whose times the trip build imputed (the bool column
+  :data:`TIME_IMPUTED`) has no reported clock times either: it counts as unreadable, as the seed
+  reads the same MiD leg (ADR-0219, "Known limit (imputed times)").
 * A person without a stay is absent from :func:`classify_persons`; callers treat absent as
   ``other``.
 
@@ -112,6 +114,12 @@ MID_NEXT_DAY_KNOWN_CODES = (0, 1, 701)
 #: (the same name as ``trips.FOLLOWED_BY_DROPPED_LEG_COLUMN``; not imported, so the trip build stays out of
 #: this module's import closure; tests/test_work_time_class_control.py ties the two).
 FOLLOWED_BY_DROPPED_LEG = "followed_by_dropped_leg"
+
+#: Bool column of the trip table: the trip's times were imputed by the trip build (cascade stage A), so they are no
+#: reported clock times and the trip counts as unreadable (:func:`stay_outcomes`). Written by
+#: ``braunschweig.popsim.trips`` (``trips.TIME_IMPUTED_COLUMN``, the same name; not imported for the reason above;
+#: tests/test_work_time_class_control.py ties the two). The MiD legs of the seed carry their reported times only.
+TIME_IMPUTED = "time_imputed"
 
 _MINUTES_PER_DAY = 1440
 _STAY_COLUMNS = ("arrival_min", "departure_min", "terminal")
@@ -366,13 +374,16 @@ STAY_CLOSED = "closed"
 STAY_OPEN = "open"
 
 
-def stay_outcomes(opener_readable, followed_by_dropped_leg, has_closer, closer_readable) -> np.ndarray:
+def stay_outcomes(opener_readable, followed_by_dropped_leg, has_closer, closer_readable, *,
+                  opener_time_imputed, closer_time_imputed) -> np.ndarray:
     """What becomes of the stay each leg to the own workplace opens: the ONE rule of both stay readers.
 
     :func:`stays_from_mid_legs` (the seed) and :func:`stays_from_trip_table` (the reporting day) call this
     with their own columns, so one diary gets one answer in both (ADR-0219 decision 2). A leg is READABLE
     only with both its clock times (departure and arrival; the SrV two-clock rule,
-    :func:`srv_trip_times_valid`). Checked in this order, per opening leg:
+    :func:`srv_trip_times_valid`) and only when they were not imputed (:data:`TIME_IMPUTED`: the trip build
+    filled them in for a leg the seed reads as unreadable; ADR-0219, "Known limit (imputed times)"). Checked in
+    this order, per opening leg:
 
     1. the opening leg is not readable: :data:`STAY_INVALID_TIME` (no stay);
     2. its immediate raw successor was dropped by the trip build (:data:`FOLLOWED_BY_DROPPED_LEG`):
@@ -382,13 +393,17 @@ def stay_outcomes(opener_readable, followed_by_dropped_leg, has_closer, closer_r
     4. the closing leg is readable: :data:`STAY_CLOSED` at its departure; else :data:`STAY_CENSORED` (a
        readable departure of a leg without a readable arrival is no observed end of the stay).
 
-    Parameters are bool arrays of one length (one entry per opening leg); ``closer_readable`` is ignored
-    where ``has_closer`` is False. Returns an object array of the four outcome constants.
+    Parameters are bool arrays of one length (one entry per opening leg); ``closer_readable`` and
+    ``closer_time_imputed`` are ignored where ``has_closer`` is False. ``opener_time_imputed`` /
+    ``closer_time_imputed`` make a leg with both times unreadable; the seed passes False (a MiD leg carries its
+    reported times). Returns an object array of the four outcome constants.
     """
-    opener_readable = np.asarray(opener_readable, dtype=bool)
+    opener_readable = (np.asarray(opener_readable, dtype=bool)
+                       & ~np.asarray(opener_time_imputed, dtype=bool))
     followed = np.asarray(followed_by_dropped_leg, dtype=bool)
     has_closer = np.asarray(has_closer, dtype=bool)
-    closer_readable = np.asarray(closer_readable, dtype=bool)
+    closer_readable = (np.asarray(closer_readable, dtype=bool)
+                       & ~np.asarray(closer_time_imputed, dtype=bool))
     return np.select([~opener_readable, followed, ~has_closer, closer_readable],
                      [STAY_INVALID_TIME, STAY_CENSORED, STAY_OPEN, STAY_CLOSED],
                      default=STAY_CENSORED).astype(object)
@@ -458,9 +473,12 @@ def stays_from_mid_legs(legs: pd.DataFrame, *, household_col: str = "H_ID",
     n_considered = int(to_work.sum())
     openers = t[to_work].copy()
     # The rule shared with stays_from_trip_table (stay_outcomes).
+    # A MiD leg carries its reported clock times; nothing is imputed here (an unreadable code stays NaN).
+    not_imputed = np.zeros(len(openers), dtype=bool)
     openers["outcome"] = stay_outcomes(
         openers["leg_readable"], openers["followed_by_dropped_leg"], openers["has_next"],
-        openers["next_readable"].fillna(False).astype(bool))
+        openers["next_readable"].fillna(False).astype(bool),
+        opener_time_imputed=not_imputed, closer_time_imputed=not_imputed)
     n_invalid = int((openers["outcome"] == STAY_INVALID_TIME).sum())
     n_censored = int((openers["outcome"] == STAY_CENSORED).sum())
     for r in openers[openers["outcome"].isin([STAY_CLOSED, STAY_OPEN])].itertuples(index=False):
@@ -557,7 +575,8 @@ def unclassified_stay_causes(trips: pd.DataFrame, classes: pd.DataFrame, *, prep
 
 def prepare_trip_table(trips: pd.DataFrame, *, caller: str = "prepare_trip_table") -> tuple:
     """``(table, openers)`` of a trip table: the sorted table with the readers' ``tt_*`` columns, and its trips
-    to the own workplace with their ``outcome`` (:func:`stay_outcomes`).
+    to the own workplace with their ``outcome`` (:func:`stay_outcomes`; a trip with :data:`TIME_IMPUTED` counts as
+    unreadable).
 
     The one preparation behind :func:`stays_from_trip_table` and :func:`unclassified_stay_causes`, so the
     cause of an unclassified person is read from the outcome the builder itself used. A trip is readable
@@ -577,6 +596,7 @@ def prepare_trip_table(trips: pd.DataFrame, *, caller: str = "prepare_trip_table
     t["tt_own"] = _require_complete_bool(t, "to_own_workplace", caller=caller)
     t["tt_closure"] = _require_complete_bool(t, "is_synthetic_closure", caller=caller)
     t["tt_dropped_next"] = _dropped_successor_flags(t, caller=caller)
+    t["tt_imputed"] = _require_complete_bool(t, TIME_IMPUTED, caller=caller)
     t["tt_morning"] = (_require_complete_bool(t, "is_morning_return", caller=caller)
                      if "is_morning_return" in t.columns else False)
     t = t.sort_values([key, "trip_index"], kind="stable").reset_index(drop=True)
@@ -588,11 +608,13 @@ def prepare_trip_table(trips: pd.DataFrame, *, caller: str = "prepare_trip_table
     t["tt_next_dep"] = group["tt_dep"].shift(-1)
     t["tt_next_readable"] = group["tt_readable"].shift(-1).fillna(False).astype(bool)
     t["tt_next_closure"] = group["tt_closure"].shift(-1).fillna(False).astype(bool)
+    t["tt_next_imputed"] = group["tt_imputed"].shift(-1).fillna(False).astype(bool)
     t["tt_first"] = ~t.duplicated(subset=[key], keep="first")
     openers = t[t["tt_own"]].copy()
     openers["outcome"] = stay_outcomes(
         openers["tt_readable"], openers["tt_dropped_next"], openers["tt_has_next"] & ~openers["tt_next_closure"],
-        openers["tt_next_readable"])
+        openers["tt_next_readable"], opener_time_imputed=openers["tt_imputed"],
+        closer_time_imputed=openers["tt_next_imputed"])
     return t, openers
 
 
@@ -611,8 +633,8 @@ def stays_from_trip_table(trips: pd.DataFrame, *, prepared: tuple | None = None)
     """Stays at the own workplace from the ``synthesis.population.trips`` contract.
 
     Needs ``person_id, trip_index, departure_time, arrival_time`` (seconds) and the bool columns
-    ``to_own_workplace``, ``is_synthetic_closure`` and :data:`FOLLOWED_BY_DROPPED_LEG` (all
-    written by the trip build); ``is_morning_return`` is optional (a table without the column has
+    ``to_own_workplace``, ``is_synthetic_closure``, :data:`FOLLOWED_BY_DROPPED_LEG` and
+    :data:`TIME_IMPUTED` (all written by the trip build); ``is_morning_return`` is optional (a table without the column has
     none). A trip with ``to_own_workplace`` opens a stay, decided by :func:`stay_outcomes`, the rule
     of :func:`stays_from_mid_legs`: a trip without both times opens none; a trip with
     :data:`FOLLOWED_BY_DROPPED_LEG` censors it; otherwise the person's next trip closes it at its
@@ -621,8 +643,10 @@ def stays_from_trip_table(trips: pd.DataFrame, *, prepared: tuple | None = None)
     column raises. A person's first trip that is a morning return gives a stay without arrival
     ending at the trip's departure.
 
-    A time the trip build imputed is a finite time here: the table does not say which times were
-    observed (the known limit of ADR-0219 decision 2).
+    A trip with :data:`TIME_IMPUTED` counts as a trip without its times (its times are finite but not
+    reported; the seed cannot read the same leg), so an imputed opening trip opens no stay, an imputed
+    closing trip censors it and an imputed morning return gives none (ADR-0219, "Known limit (imputed
+    times)"); :func:`imputed_time_class_effect` counts the persons whose class this changes.
 
     ``prepared``: :func:`prepare_trip_table` of ``trips``, when the caller shares it with
     :func:`unclassified_stay_causes`; the result is the same with and without it.
@@ -648,7 +672,7 @@ def stays_from_trip_table(trips: pd.DataFrame, *, prepared: tuple | None = None)
         closed = r.outcome == STAY_CLOSED
         rows.append([getattr(r, key), r.tt_arr, r.tt_next_dep if closed else np.nan, not closed])
     for r in t[t["tt_first"] & t["tt_morning"]].itertuples(index=False):
-        if pd.isna(r.tt_dep):
+        if pd.isna(r.tt_dep) or r.tt_imputed:
             n_invalid += 1
             continue
         rows.append([getattr(r, key), np.nan, r.tt_dep, False])
@@ -663,3 +687,48 @@ def stays_from_trip_table(trips: pd.DataFrame, *, prepared: tuple | None = None)
                 "is_morning_return on a non-first trip (not a stay) %d", len(out), n_considered,
                 _rate(n_censored, n_considered), _rate(n_invalid, n_considered), n_not_first)
     return out
+
+
+def imputed_time_class_effect(trips: pd.DataFrame) -> dict:
+    """How many persons the rule "an imputed time is unreadable" (:data:`TIME_IMPUTED`) gives another class.
+
+    For the callers' fallback-transparency log: classifies the persons with at least one imputed trip twice, by the
+    rule and with their imputed times read as observations, and compares. Returns ``persons_with_imputed_time``
+    (persons with an imputed trip), ``became_unreadable`` (classified when the imputed times are read, without a
+    class by the rule: such a person counts as ``other``), ``class_changed`` (a class both ways, a different one) and
+    ``became_classified`` (the reverse of ``became_unreadable``; the rule only removes stays, so a value above 0
+    means the rule is broken). Only the persons with an imputed trip are prepared again, not the whole table.
+    """
+    imputed = _require_complete_bool(trips, TIME_IMPUTED, caller="imputed_time_class_effect")
+    persons = pd.unique(trips.loc[imputed.to_numpy(), "person_id"])
+    counts = {"persons_with_imputed_time": int(len(persons)), "became_unreadable": 0, "class_changed": 0,
+              "became_classified": 0}
+    if not len(persons):
+        return counts
+    subset = trips[trips["person_id"].isin(set(persons))]
+    by_rule = classify_persons(stays_from_trip_table(subset), ["person_id"])
+    as_observed = classify_persons(stays_from_trip_table(subset.assign(**{TIME_IMPUTED: False})), ["person_id"])
+    joined = (pd.DataFrame({"person_id": persons})
+              .merge(by_rule[["person_id", "work_time_class"]].rename(columns={"work_time_class": "by_rule"}),
+                     on="person_id", how="left")
+              .merge(as_observed[["person_id", "work_time_class"]].rename(columns={"work_time_class": "as_observed"}),
+                     on="person_id", how="left"))
+    rule, observed = joined["by_rule"], joined["as_observed"]
+    counts["became_unreadable"] = int((rule.isna() & observed.notna()).sum())
+    counts["became_classified"] = int((rule.notna() & observed.isna()).sum())
+    counts["class_changed"] = int((rule.notna() & observed.notna() & (rule != observed)).sum())
+    return counts
+
+
+def log_imputed_time_class_effect(trips: pd.DataFrame, *, log_tag: str) -> dict:
+    """:func:`imputed_time_class_effect` of ``trips``, logged under the caller's tag as rates of the persons with an
+    imputed trip; raises when the rule gave a class to a person it can only take one from (a broken rule)."""
+    counts = imputed_time_class_effect(trips)
+    n = counts["persons_with_imputed_time"]
+    logger.info("%s imputed trip times (time_imputed) read as unreadable: %d persons with an imputed trip; their "
+                "class changed for %s, they lost their class (counted as other) for %s", log_tag, n,
+                _rate(counts["class_changed"], n), _rate(counts["became_unreadable"], n))
+    if counts["became_classified"]:
+        raise AssertionError("%s %d persons gained a work-time class by reading imputed times as unreadable; the "
+                             "rule only removes stays" % (log_tag, counts["became_classified"]))
+    return counts

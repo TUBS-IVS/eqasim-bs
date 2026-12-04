@@ -64,8 +64,8 @@ from braunschweig.popsim.chain_matching import derive_age_class
 from braunschweig.popsim.diary_facts import compute_diary_facts, validate_trip_length_km
 from braunschweig.popsim.diary_plan_match import MID_HOLIDAY, NO_DIARY_CODES
 from braunschweig.popsim.trips import (
-    FOLLOWED_BY_DROPPED_LEG_COLUMN, OWN_WORKPLACE_COLUMN, require_followed_by_dropped_leg_marker,
-    require_own_workplace_marker,
+    FOLLOWED_BY_DROPPED_LEG_COLUMN, OWN_WORKPLACE_COLUMN, TIME_IMPUTED_COLUMN, require_followed_by_dropped_leg_marker,
+    require_own_workplace_marker, require_time_imputed_marker,
     DEFAULT_PASSIVE_PAIR_ADULT_MIN_AGE_YEARS, DEFAULT_PASSIVE_PAIR_MAX_GAP_MINUTES,
     build_validated_trip_table)
 from braunschweig.popsim.trips_stage import (
@@ -692,7 +692,9 @@ def donor_trips(donors: pd.DataFrame, attributes: pd.DataFrame, wege: pd.DataFra
     the trip build's own-workplace marker, ``trips.OWN_WORKPLACE_COLUMN``, carried so the work-time
     classes of a replaced day can be read, issue #709; a missing value raises) and ``followed_by_dropped_leg``
     (bool: the trip build's dropped-successor marker, ``trips.FOLLOWED_BY_DROPPED_LEG_COLUMN``, carried so a
-    replaced day censors the same stays as the seed, issue #709; a missing value raises). The raw MiD Wege extras
+    replaced day censors the same stays as the seed, issue #709; a missing value raises) and ``time_imputed`` (bool: the
+    trip build's imputed-time marker, ``trips.TIME_IMPUTED_COLUMN``, carried so a replaced day reads an imputed time as
+    unreadable like the seed, issue #709; a missing value raises). The raw MiD Wege extras
     (``W_ZWECK``, ``hvm_imp``, ``wegkm``, ...) are dropped to keep the donor pool small; the
     docstring here is the single place documenting that intentional narrowing.
     """
@@ -780,11 +782,13 @@ def donor_trips(donors: pd.DataFrame, attributes: pd.DataFrame, wege: pd.DataFra
         table, where=f"{_LOG_TAG} donor_trips").to_numpy()
     table[FOLLOWED_BY_DROPPED_LEG_COLUMN] = require_followed_by_dropped_leg_marker(
         table, where=f"{_LOG_TAG} donor_trips").to_numpy()
+    table[TIME_IMPUTED_COLUMN] = require_time_imputed_marker(table, where=f"{_LOG_TAG} donor_trips").to_numpy()
 
     extra_columns = [column for column in ("euclidean_distance", "trip_key") if column in table.columns]
     extra_columns.append(_CLOSURE_COLUMN)
     extra_columns.append(OWN_WORKPLACE_COLUMN)
     extra_columns.append(FOLLOWED_BY_DROPPED_LEG_COLUMN)
+    extra_columns.append(TIME_IMPUTED_COLUMN)
     contract_columns = ["donor_id" if column == "person_id" else column for column in CONTRACT]
     return table[contract_columns + extra_columns]
 

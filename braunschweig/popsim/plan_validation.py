@@ -215,6 +215,8 @@ def _append_return_home(
       marker, ``trips.OWN_WORKPLACE_COLUMN``; issue #709).
     - ``followed_by_dropped_leg = False`` when that column exists (the trip build's
       dropped-successor marker, ``trips.FOLLOWED_BY_DROPPED_LEG_COLUMN``; issue #709).
+    - ``time_imputed = False`` when that column exists (the trip build's imputed-time
+      marker, ``trips.TIME_IMPUTED_COLUMN``; issue #709).
     - ``keep_open_end_column = False`` when that column is given (the person's
       decision, so a later repair pass finds no null in it). Without it the
       column, if present, gets ``NaN`` like every other column (pre-#694 behaviour).
@@ -371,6 +373,10 @@ def _append_return_home(
         # It is no raw MiD leg, so no dropped raw leg follows it (trips.FOLLOWED_BY_DROPPED_LEG_COLUMN).
         if "followed_by_dropped_leg" in df.columns:
             new_row["followed_by_dropped_leg"] = False
+        # Its times are invented, which is_synthetic_closure marks; the imputed-time marker
+        # (trips.TIME_IMPUTED_COLUMN) is False on it, not missing.
+        if "time_imputed" in df.columns:
+            new_row["time_imputed"] = False
         if keep_open_end_column is not None:
             new_row[keep_open_end_column] = False
         # Carry over trip_id as a placeholder so sort remains stable; will be

@@ -358,12 +358,13 @@ def _empty_donor_trips():
 
     Columns: ``donor_id`` plus the CONTRACT columns (minus ``person_id``, which names the
     RECEIVING person, not the donor) plus the donor extras ``euclidean_distance``, ``trip_key``,
-    ``is_synthetic_closure``, ``to_own_workplace`` and ``followed_by_dropped_leg`` (issue #709) -- exactly what ``plan_replacement._require_columns`` checks for the
+    ``is_synthetic_closure``, ``to_own_workplace``, ``followed_by_dropped_leg`` and ``time_imputed`` (issue #709) -- exactly what ``plan_replacement._require_columns`` checks for the
     ``donor_trips`` argument (CONTRACT columns plus ``_DONOR_EXTRA_COLUMNS``). Used only on the
     commute-OFF path, where there are no donors to splice in at all.
     """
     columns = ("donor_id",) + tuple(c for c in CONTRACT if c != "person_id") + (
-        "euclidean_distance", "trip_key", "is_synthetic_closure", "to_own_workplace", "followed_by_dropped_leg")
+        "euclidean_distance", "trip_key", "is_synthetic_closure", "to_own_workplace", "followed_by_dropped_leg",
+        "time_imputed")
     return pd.DataFrame({column: pd.Series(dtype=object) for column in columns})
 
 

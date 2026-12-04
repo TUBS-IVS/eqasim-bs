@@ -359,7 +359,8 @@ def test_closure_metrics_tell_a_moved_night_day_from_a_retained_overnight_diary(
         "departure_time": [36000.0, 39600.0, 76200.0, 81600.0], "arrival_time": [36600.0, 40200.0, 78000.0, 83400.0],
         "preceding_purpose": ["home", "shop", "home", "work"], "following_purpose": ["shop", "home", "work", "home"],
         "to_own_workplace": [False, False, True, False], "is_synthetic_closure": [False, False, False, True],
-        "followed_by_dropped_leg": [False] * 4})
+        "followed_by_dropped_leg": [False] * 4,
+        "time_imputed": [False] * 4})
     night["is_first_trip"], night["is_last_trip"] = night.trip_index.eq(0), night.trip_index.eq(3)
     reference = pd.DataFrame({"bin_start_min": [360, 375], "bin_end_min": [375, 390], "share": [0.5, 0.5]})
     night, outcomes = night_return.place_closures_in_the_morning(night, pd.Index([7]), reference,

@@ -29,8 +29,8 @@ Per person, by ``commute_day_state``:
   (``trip_index`` is authoritative for that). Any column the input
   ``trips`` table carries beyond the CONTRACT plus ``euclidean_distance``, ``trip_key``,
   ``is_synthetic_closure`` (the donor's own flag, #570), ``to_own_workplace`` (the donor's
-  own-workplace marker, issue #709) and ``followed_by_dropped_leg`` (the donor's dropped-successor
-  marker, issue #709) is set
+  own-workplace marker, issue #709), ``followed_by_dropped_leg`` (the donor's dropped-successor
+  marker, issue #709) and ``time_imputed`` (the donor's imputed-time marker, issue #709) is set
   to ``NaN`` on the replaced rows (this covers raw MiD extras the donor pool intentionally does
   not carry, see ``donor_pool.donor_trips``) -- there is no donor-side value to copy, and inventing one would
   violate CLAUDE.md's ban on invented data -- EXCEPT the columns in :data:`_RECOMPUTED_COLUMNS`
@@ -72,8 +72,9 @@ from braunschweig.popsim.departure_time_model import (MODEL_EQASIM_UNIFORM, OFFS
                                                       apply_departure_time_model,
                                                       persons_from_synthetic_schema)
 from braunschweig.popsim.trips_stage import CONTRACT, apply_per_person_jitter
-from braunschweig.popsim.trips import (FOLLOWED_BY_DROPPED_LEG_COLUMN, OWN_WORKPLACE_COLUMN,
-                                       require_followed_by_dropped_leg_marker, require_own_workplace_marker)
+from braunschweig.popsim.trips import (FOLLOWED_BY_DROPPED_LEG_COLUMN, OWN_WORKPLACE_COLUMN, TIME_IMPUTED_COLUMN,
+                                       require_followed_by_dropped_leg_marker, require_own_workplace_marker,
+                                       require_time_imputed_marker)
 
 logger = logging.getLogger(__name__)
 
@@ -81,11 +82,11 @@ _LOG_TAG = "[commute day plan replacement]"
 
 #: Extra columns a donor trips frame is documented to carry beyond the CONTRACT (see
 #: ``donor_pool.donor_trips``): copied verbatim onto replaced rows, never nulled.
-#: ``to_own_workplace`` and ``followed_by_dropped_leg`` are the trip build's own-workplace and dropped-successor
-#: markers (issue #709, ADR-0219): a replaced day keeps the donor's values, so its work-time class censors the same
-#: stays as the donor's seed class.
+#: ``to_own_workplace``, ``followed_by_dropped_leg`` and ``time_imputed`` are the trip build's own-workplace,
+#: dropped-successor and imputed-time markers (issue #709, ADR-0219): a replaced day keeps the donor's values, so its
+#: work-time class censors the same stays and reads the same times as unreadable as the donor's seed class.
 _DONOR_EXTRA_COLUMNS = ("euclidean_distance", "trip_key", "is_synthetic_closure", OWN_WORKPLACE_COLUMN,
-                        FOLLOWED_BY_DROPPED_LEG_COLUMN)
+                        FOLLOWED_BY_DROPPED_LEG_COLUMN, TIME_IMPUTED_COLUMN)
 
 #: Columns that ``apply_per_person_jitter`` (and, from Task 4 onward, ``apply_departure_time_model``)
 #: RECOMPUTES on the replaced rows from the RECEIVING person's own random draw, regardless of
@@ -394,6 +395,7 @@ def build_day_trips(trips: pd.DataFrame, states: pd.DataFrame, matches: pd.DataF
     # A missing marker value would reach the classifier as a fault, never as False (issue #709).
     require_own_workplace_marker(donor_trips, where=f"{_LOG_TAG} donor_trips frame")
     require_followed_by_dropped_leg_marker(donor_trips, where=f"{_LOG_TAG} donor_trips frame")
+    require_time_imputed_marker(donor_trips, where=f"{_LOG_TAG} donor_trips frame")
     if len(matches):
         # A donor day (a MiD trip build) will be spliced in. The day's columns follow the RECEIVING
         # frame (output_columns below), so a receiving trip table without the marker would drop even
@@ -413,6 +415,13 @@ def build_day_trips(trips: pd.DataFrame, states: pd.DataFrame, matches: pd.DataF
                 f"{_LOG_TAG} the receiving trips lack the dropped-successor marker '{FOLLOWED_BY_DROPPED_LEG_COLUMN}'; "
                 "a MiD donor day can only be spliced into trips from the MiD trip build (braunschweig/popsim/trips.py)")
         require_followed_by_dropped_leg_marker(trips, where=f"{_LOG_TAG} receiving trips frame")
+        # And for the imputed-time marker: without it the donor's imputed times would be dropped and read as
+        # observed.
+        if TIME_IMPUTED_COLUMN not in trips.columns:
+            raise ValueError(
+                f"{_LOG_TAG} the receiving trips lack the imputed-time marker '{TIME_IMPUTED_COLUMN}'; "
+                "a MiD donor day can only be spliced into trips from the MiD trip build (braunschweig/popsim/trips.py)")
+        require_time_imputed_marker(trips, where=f"{_LOG_TAG} receiving trips frame")
     general_absent_persons = set()
     if general_absence is not None:
         _require_columns(general_absence, ("person_id", "day_absence_state"), "general_absence frame")

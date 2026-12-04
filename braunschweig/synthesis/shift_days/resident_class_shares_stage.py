@@ -83,6 +83,8 @@ def residents_at_work(trips: pd.DataFrame, workplaces: pd.DataFrame, places: pd.
     prepared_trips = _wtc.prepare_trip_table(trips)
     stays = _wtc.stays_from_trip_table(trips, prepared=prepared_trips)
     classes = _wtc.classify_persons(stays, ["person_id"])
+    # An imputed trip time is no observation (ADR-0219, "Known limit (imputed times)"): count whom that changes.
+    _wtc.log_imputed_time_class_effect(trips, log_tag="[resident_class_shares_stage]")
     # stays_from_trip_table validated the marker: complete bool.
     at_work = pd.DataFrame({"person_id": pd.unique(trips.loc[trips["to_own_workplace"].astype(bool), "person_id"])})
     unknown_persons = set(classes["person_id"]) - set(at_work["person_id"])

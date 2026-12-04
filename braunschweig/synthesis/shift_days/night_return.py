@@ -95,7 +95,7 @@ SEED_OFFSET = 77003
 _REFERENCE_COLUMNS = ("bin_start_min", "bin_end_min", "share")
 _REQUIRED_COLUMNS = ("person_id", "trip_index", "departure_time", "arrival_time", "preceding_purpose",
                      "following_purpose", "is_first_trip", "is_last_trip", "to_own_workplace",
-                     "is_synthetic_closure", "followed_by_dropped_leg")
+                     "is_synthetic_closure", "followed_by_dropped_leg", "time_imputed")
 _SHARE_SUM_TOLERANCE = 1e-6
 _HOME = "home"
 _WORK = "work"
@@ -131,6 +131,8 @@ def _evening_persons_and_closure(trips: pd.DataFrame):
     """``(evening, closes)``: the persons of class ``evening`` and the persons whose last trip is a synthetic closure."""
     stays = _work_time_classes.stays_from_trip_table(trips)
     classes = _work_time_classes.classify_persons(stays, ["person_id"])
+    # An imputed trip time is no observation (ADR-0219, "Known limit (imputed times)"): count whom that changes.
+    _work_time_classes.log_imputed_time_class_effect(trips, log_tag=_LOG_TAG)
     evening = pd.Index(classes.loc[classes["work_time_class"] == "evening", "person_id"])
     ordered = trips.sort_values(["person_id", "trip_index"], kind="stable")
     last = ordered.drop_duplicates("person_id", keep="last")

@@ -317,6 +317,25 @@ def require_followed_by_dropped_leg_marker(table: pd.DataFrame, *, where: str) -
     return _require_trip_marker(table, FOLLOWED_BY_DROPPED_LEG_COLUMN, where=where)
 
 
+#: Bool column of the trip table (issue #709, shift days, ADR-0219 "Known limit (imputed times)"): True on a trip
+#: whose ``departure_time`` and ``arrival_time`` were written by the coded-time imputation of the trip build
+#: (cascade stage A, :func:`_impute_nan_time_unfixable`; it rewrites EVERY trip of the person, the readable ones
+#: included), so they are no reported clock times. The PopulationSim seed reads the same MiD leg as unreadable
+#: (code 99 / 701), so the work-time classes read an imputed trip as unreadable too
+#: (``work_time_classes.stay_outcomes``). False on a trip with the reported MiD times and on a synthetic return
+#: (``plan_validation._append_return_home``; ``is_synthetic_closure`` marks its invented times). A chain copied by
+#: the attribute-matched replacement (stage B) keeps the donor chain's values. Never missing: a lost marker raises
+#: (:func:`require_time_imputed_marker`) rather than reading as False, which would turn an imputed time back into an
+#: observed shift.
+TIME_IMPUTED_COLUMN = "time_imputed"
+
+
+def require_time_imputed_marker(table: pd.DataFrame, *, where: str) -> pd.Series:
+    """The :data:`TIME_IMPUTED_COLUMN` of ``table`` as bool; raises ``ValueError`` naming ``where`` when the
+    column is absent or holds a missing or non-boolean value."""
+    return _require_trip_marker(table, TIME_IMPUTED_COLUMN, where=where)
+
+
 def mark_dropped_followers(raw_legs: pd.DataFrame, kept_legs: pd.DataFrame, *,
                            household_col: str = "H_ID", person_col: str = "P_ID",
                            trip_col: str = "W_ID") -> pd.DataFrame:
@@ -1280,7 +1299,8 @@ def build_trip_table(
         containing the full eqasim trip schema (see ``EQASIM_TRIP_COLUMNS``) plus
         ``trip_key`` (string traceability id), ``trip_index`` (per-person 0-based
         integer for activities.py), all original MiD Wege columns, the bool markers
-        :data:`OWN_WORKPLACE_COLUMN` and :data:`FOLLOWED_BY_DROPPED_LEG_COLUMN` (plus
+        :data:`OWN_WORKPLACE_COLUMN`, :data:`FOLLOWED_BY_DROPPED_LEG_COLUMN` and
+        :data:`TIME_IMPUTED_COLUMN` (False on every row here) (plus
         ``KEEPS_OPEN_END_COLUMN`` when ``open_end_donors`` is given).
     """
     # One trip chain per unique synthetic person; avoids a person x wege cross-join
@@ -1329,6 +1349,9 @@ def build_trip_table(
         df, mid_wege, exclude_rbw_legs=exclude_rbw_legs,
         drop_leading_arrive_home_leg=drop_leading_arrive_home_leg,
         household_col=household_col, person_col=person_col, trip_col=trip_col)
+    # The imputed-time marker (issue #709, ADR-0219): the build writes the reported MiD clock times only (NaN where
+    # coded); the coded-time imputation of build_validated_trip_table sets it. Carried like the markers above.
+    df[TIME_IMPUTED_COLUMN] = False
     if open_end_donors is not None:
         # Joined on the same effective donor keys as the Wege above, so the
         # decision always belongs to the donor whose diary built the chain.
@@ -1795,10 +1818,12 @@ def build_validated_trip_table(
     # once more on the final chain order and assert it, as eqasim's hts.check does.
     table = enforce_purpose_chain_consistency(table, log_tag="[popsim.trips]")
 
-    # Every row, synthetic returns and replaced chains included, must still carry both markers.
+    # Every row, synthetic returns and replaced chains included, must still carry the three markers.
     table[OWN_WORKPLACE_COLUMN] = require_own_workplace_marker(
         table, where="[popsim.trips] build_validated_trip_table").to_numpy()
     table[FOLLOWED_BY_DROPPED_LEG_COLUMN] = require_followed_by_dropped_leg_marker(
+        table, where="[popsim.trips] build_validated_trip_table").to_numpy()
+    table[TIME_IMPUTED_COLUMN] = require_time_imputed_marker(
         table, where="[popsim.trips] build_validated_trip_table").to_numpy()
 
     report = validator.validate_trips(table)
@@ -1885,6 +1910,17 @@ def _impute_nan_time_unfixable(
     if imputation_report.n_imputed == 0:
         # Nothing changed; keep the first report (and skip a redundant repair).
         return table, repair_report
+
+    # impute_chain_times rewrites BOTH times of EVERY trip of an imputed person (its readable trips included), so
+    # each of those trips carries the marker (TIME_IMPUTED_COLUMN). Written before the re-repair, so the synthetic
+    # return it appends gets False like every closure. A table without the column (built outside build_trip_table)
+    # had no imputed time before this step.
+    imputed_rows = table["person_id"].isin(imputation_report.imputed_persons).to_numpy()
+    earlier = (require_time_imputed_marker(table, where="[popsim.trips] stage A time imputation").to_numpy()
+               if TIME_IMPUTED_COLUMN in table.columns else np.zeros(len(table), dtype=bool))
+    table[TIME_IMPUTED_COLUMN] = earlier | imputed_rows
+    logger.info("[popsim.trips] stage A: %d trips of %d persons carry imputed times (%s)",
+                int(imputed_rows.sum()), imputation_report.n_imputed, TIME_IMPUTED_COLUMN)
 
     table, second_report = validator.repair_trips(table, dwell_model=dwell_model)
     return table, second_report

@@ -396,10 +396,10 @@ def _trips_of(person_id, work_class):
     back = (departure if departure is not None else 1320) * 60.0
     return [dict(person_id=person_id, trip_index=0, departure_time=arrival * 60.0 - 1800, arrival_time=arrival * 60.0,
                  following_purpose="work", preceding_purpose="home", to_own_workplace=True,
-                 is_synthetic_closure=False, followed_by_dropped_leg=False, wegkm=10.0),
+                 is_synthetic_closure=False, followed_by_dropped_leg=False, time_imputed=False, wegkm=10.0),
             dict(person_id=person_id, trip_index=1, departure_time=back, arrival_time=back + 1800,
                  following_purpose="home", preceding_purpose="work", to_own_workplace=False,
-                 is_synthetic_closure=work_class == "evening", followed_by_dropped_leg=False, wegkm=10.0)]
+                 is_synthetic_closure=work_class == "evening", followed_by_dropped_leg=False, time_imputed=False, wegkm=10.0)]
 
 
 def _world(tmp_path, persons, workplaces, *, config=None):

@@ -35,6 +35,7 @@ def _day(person="p", first_own_departure=36000):
     frame["is_first_trip"] = frame.trip_index.eq(0)
     frame["is_last_trip"] = frame.trip_index.eq(3)
     frame["followed_by_dropped_leg"] = False
+    frame["time_imputed"] = False
     return frame
 
 
@@ -114,6 +115,7 @@ def test_an_ordinary_day_is_untouched():
     day["is_first_trip"] = day.trip_index.eq(0)
     day["is_last_trip"] = day.trip_index.eq(1)
     day["followed_by_dropped_leg"] = False
+    day["time_imputed"] = False
     out, outcome = _move(day, with_place=("o",))
     assert out.drop(columns="is_morning_return").equals(day) and not out.is_morning_return.any()
     assert outcome.empty and list(outcome.columns) == ["person_id", "outcome"]

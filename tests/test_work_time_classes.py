@@ -147,6 +147,7 @@ def _legs(rows):
     columns = ["H_ID", "P_ID", "W_ID", "W_ZWECK", "W_SZS", "W_SZM", "W_AZS", "W_AZM", "W_FOLGETAG"]
     frame = pd.DataFrame(rows, columns=columns)
     frame["followed_by_dropped_leg"] = False
+    frame["time_imputed"] = False
     return frame
 
 
@@ -260,6 +261,7 @@ def _trips(rows, followed_by_dropped_leg=None):
     frame = pd.DataFrame(rows, columns=columns)
     frame["followed_by_dropped_leg"] = ([False] * len(frame) if followed_by_dropped_leg is None
                                         else followed_by_dropped_leg)
+    frame["time_imputed"] = False
     return frame
 
 

@@ -855,6 +855,7 @@ def _golden_off_path_trips() -> pd.DataFrame:
         "to_own_workplace": [False, False, True, False, True, False],
         # Added by #709: the dropped-successor marker; the fixture drops no raw leg.
         "followed_by_dropped_leg": [False] * 6,
+        "time_imputed": [False] * 6,
     })
 
 

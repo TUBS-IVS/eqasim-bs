@@ -334,7 +334,8 @@ def _receiving_trips():
         "trip_duration": [900.0, 900.0], "activity_duration": [np.nan, np.nan], "mode": ["car", "car"],
         "euclidean_distance": [5000.0, 5000.0], "trip_key": ["r_0", "r_1"],
         "is_synthetic_closure": [False, False], "to_own_workplace": [True, False],
-        "followed_by_dropped_leg": [False, False]})
+        "followed_by_dropped_leg": [False, False],
+        "time_imputed": [False, False]})
 
 
 def _splice(donor_trips, receiving_trips=None):
@@ -514,12 +515,71 @@ def test_the_seed_and_the_reporting_day_censor_the_same_stays(case, expected):
 
 
 def test_the_dropped_successor_column_has_one_name():
-    from braunschweig.popsim.trips import FOLLOWED_BY_DROPPED_LEG_COLUMN
+    from braunschweig.popsim.trips import FOLLOWED_BY_DROPPED_LEG_COLUMN, TIME_IMPUTED_COLUMN
     assert FOLLOWED_BY_DROPPED_LEG_COLUMN == wtc.FOLLOWED_BY_DROPPED_LEG
+    assert TIME_IMPUTED_COLUMN == wtc.TIME_IMPUTED
 
 
+def _imputed_time_wege():
+    """Donor 1/1: a work leg leaving 05:30 whose arrival is MiD code 99, home 14:00-14:30. Donor 5/1: work
+    05:30-06:00, home 14:00-14:30 (the only valid chain, so the stage-A pools are its 05:30 departure and its
+    8-hour stay at work). Every leg carries wegmin_imp1 = 30 minutes."""
+    legs = [(1, 1, 1, 1, (5, 30, 99, 99)), (1, 1, 2, 8, (14, 0, 14, 30)),
+            (5, 1, 1, 1, (5, 30, 6, 0)), (5, 1, 2, 8, (14, 0, 14, 30))]
+    return pd.DataFrame({
+        "H_ID": [leg[0] for leg in legs], "P_ID": [leg[1] for leg in legs], "W_ID": [leg[2] for leg in legs],
+        "W_ZWECK": [leg[3] for leg in legs], "W_RBW": 0, "W_SO1": 1,
+        "W_SZS": [leg[4][0] for leg in legs], "W_SZM": [leg[4][1] for leg in legs],
+        "W_AZS": [leg[4][2] for leg in legs], "W_AZM": [leg[4][3] for leg in legs],
+        "W_FOLGETAG": 0, "hvm_imp": 4, "wegkm": 5.0, "wegkm_imp": 5.0, "wegmin_imp1": 30.0})
+
+
+def test_an_imputed_time_is_no_observation_in_the_seed_nor_on_the_reporting_day():
+    """The seed cannot read donor 1/1's work leg (arrival code 99), so PopulationSim counts the person ``other``. The
+    trip build imputes the whole chain (05:30-06:00 work, 14:00 home: an early duty); the reporting day must read
+    the imputed times as unreadable too, in the person's own day and in a donor day spliced into another plan."""
+    from braunschweig.popsim.mid.participation import derive_work_time_class_seed
+    from braunschweig.popsim.trips import build_validated_trip_table
+    from braunschweig.synthesis.commute_day import donor_pool, plan_replacement
+    wege = _imputed_time_wege()
+    seed_persons = pd.DataFrame({
+        "H_ID": [1, 5], "P_ID": [1, 1], "HP_ALTER": [40, 45], "employment_status": ["vollzeit", "vollzeit"],
+        "member_imputed": [False, False], "source_H_ID": [1, 5], "source_P_ID": [1, 1]})
+    seed = derive_work_time_class_seed(seed_persons, wege, exclude_rbw_legs=True,
+                                       drop_leading_arrive_home_leg=True, max_unclassified_stay_share=1.0)
+    assert seed.set_index(["H_ID", "P_ID"])["work_time_class"].to_dict() == {(1, 1): "other", (5, 1): "early"}
+
+    persons = pd.DataFrame({"person_id": ["p", "q"], "H_ID": [1, 5], "P_ID": [1, 1]})
+    table, _report = build_validated_trip_table(persons, wege, exclude_rbw_legs=True,
+                                                drop_leading_arrive_home_leg=True, resample=True, random_seed=0)
+    assert table["time_imputed"].dtype == bool
+    assert table.groupby("person_id")["time_imputed"].any().to_dict() == {"p": True, "q": False}
+    assert table[["departure_time", "arrival_time"]].notna().all().all()
+    # Positive control: read as observations, the imputed times make p an early duty (the defect).
+    assert _reporting_day_class(table.assign(time_imputed=False))["p"] == "early"
+    assert _reporting_day_class(table).get("p", "other") == "other"
+    assert _reporting_day_class(table)["q"] == "early"
+    effect = wtc.imputed_time_class_effect(table)
+    assert (effect["persons_with_imputed_time"], effect["became_unreadable"], effect["class_changed"]) == (1, 1, 0)
+
+    donor_trips = donor_pool.donor_trips(
+        pd.DataFrame({"HP_ID": ["1_1", "5_1"], "H_ID": [1, 5], "P_ID": [1, 1]}),
+        pd.DataFrame({"donor_id": ["1_1", "5_1"], "sex": ["male", "male"], "age": [40, 45],
+                      "employed": [True, True]}), wege,
+        random_seed=0, escort_purpose=False, escort_passive_education=False, explicit_round_trip_purposes=True,
+        exclude_rbw_legs=True, drop_leading_arrive_home_leg=True)
+    receiving = _receiving_trips()
+    day, diagnostics = plan_replacement.build_day_trips(
+        receiving, pd.DataFrame({"person_id": ["r"], "commute_day_state": ["home"]}),
+        pd.DataFrame({"person_id": ["r"], "donor_id": ["1_1"]}), donor_trips, random_seed=1)
+    assert diagnostics["n_persons_replaced"] == 1
+    assert day["time_imputed"].dtype == bool and day["time_imputed"].any()
+    assert _reporting_day_class(day).get("r", "other") == "other"
+
+
+@pytest.mark.parametrize("marker", ["followed_by_dropped_leg", "time_imputed"])
 @pytest.mark.parametrize("damage", ["missing_column", "missing_value", "receiving_missing_column"])
-def test_a_lost_dropped_successor_marker_raises(damage):
+def test_a_lost_dropped_successor_or_imputed_time_marker_raises(damage, marker):
     from braunschweig.synthesis.commute_day import donor_pool
     donors, attributes, wege = _donor_day()
     donor_trips = donor_pool.donor_trips(
@@ -527,11 +587,11 @@ def test_a_lost_dropped_successor_marker_raises(damage):
         escort_passive_education=False, explicit_round_trip_purposes=True)
     receiving = _receiving_trips()
     if damage == "missing_column":
-        donor_trips = donor_trips.drop(columns=["followed_by_dropped_leg"])
+        donor_trips = donor_trips.drop(columns=[marker])
     elif damage == "missing_value":
-        donor_trips["followed_by_dropped_leg"] = donor_trips["followed_by_dropped_leg"].astype(object)
-        donor_trips.loc[0, "followed_by_dropped_leg"] = np.nan
+        donor_trips[marker] = donor_trips[marker].astype(object)
+        donor_trips.loc[0, marker] = np.nan
     else:
-        receiving = receiving.drop(columns=["followed_by_dropped_leg"])
-    with pytest.raises(ValueError, match="followed_by_dropped_leg"):
+        receiving = receiving.drop(columns=[marker])
+    with pytest.raises(ValueError, match=marker):
         _splice(donor_trips, receiving)

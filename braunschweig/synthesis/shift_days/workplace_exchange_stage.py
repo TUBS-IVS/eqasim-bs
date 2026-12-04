@@ -360,6 +360,8 @@ def _workers(df_work, persons, homes, places, trips, weights, *, origin_column, 
     prepared_trips = _work_time_classes.prepare_trip_table(trips)
     stays = _work_time_classes.stays_from_trip_table(trips, prepared=prepared_trips)
     classes = _work_time_classes.classify_persons(stays, ["person_id"])
+    # An imputed trip time is no observation (ADR-0219, "Known limit (imputed times)"): count whom that changes.
+    _work_time_classes.log_imputed_time_class_effect(trips, log_tag=_LOG_TAG)
     frame["work_time_class"] = frame["person_id"].map(dict(zip(classes["person_id"], classes["work_time_class"])))
     # A worker without a classified stay at the own workplace is `other` (ADR-0219 decision 4); counted and bounded
     # in execute(). A worker WITH a trip there but no classified stay is counted by cause (a censored stay: the trip

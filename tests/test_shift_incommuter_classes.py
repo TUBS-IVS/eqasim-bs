@@ -722,10 +722,10 @@ def _resident_trips():
             times = (7, 8, 16, 17)
         rows.append(dict(person_id=person, trip_index=0, departure_time=times[0] * H, arrival_time=times[1] * H,
                          to_own_workplace=True, is_synthetic_closure=False, is_morning_return=False,
-                         followed_by_dropped_leg=False))
+                         followed_by_dropped_leg=False, time_imputed=False))
         rows.append(dict(person_id=person, trip_index=1, departure_time=times[2] * H, arrival_time=times[3] * H,
                          to_own_workplace=False, is_synthetic_closure=False, is_morning_return=False,
-                         followed_by_dropped_leg=False))
+                         followed_by_dropped_leg=False, time_imputed=False))
     trips = pd.DataFrame(rows)
     work = pd.DataFrame({"person_id": range(11), "location_id": ["work_1"] * 10 + ["ext_1"]})
     places = pd.DataFrame({"location_id": ["work_1", "ext_1"], "has_place": [True, False],
