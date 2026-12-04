@@ -20,9 +20,12 @@ as LF, ``synpp_tokens.text_file_sha256``) of the release's ``building_changes.cs
 ``scripts/estimate_shift_place_weight.py`` hashes it: the release script writes that file with the platform's line
 ending, so a raw-byte digest would refuse a release regenerated on another platform with identical content. The stage
 reads ``release.json`` and ``building_changes.csv`` beside the configured building file and refuses the weights when
-either differs or is missing (the delivered building file has no release); ``validate`` runs the same check when the
-release files exist, so a mismatch stops the DAG build, and ``execute`` runs it again. The GeoPackage digest is not
-compared: the file embeds its write time, so a release regenerated in place has another digest with identical columns.
+either differs or is missing (the delivered building file has no release). The configured GeoPackage itself is checked
+against the raw-byte sha256 its own ``release.json`` lists under ``outputs``, so another release's GeoPackage copied
+beside these release files is refused; the weights header does not pin the GeoPackage digest, because the file embeds
+its write time and a release regenerated in place has another digest with identical columns. ``validate`` runs the
+same check whenever the building file exists, so a mismatch or an incomplete release stops the DAG build, and
+``execute`` runs it again.
 
 Config keys (declared in :func:`configure`, read with one argument everywhere else):
 
@@ -164,29 +167,49 @@ def read_place_weights(path: str):
 
 def check_weights_belong_to_building_file(header: dict, building_file: str) -> dict:
     """The release of ``building_file`` (``release.json`` and ``building_changes.csv`` beside it) must be the one
-    the weights were fitted on. Returns ``{release_id, building_changes_sha256}`` of the run. The digest is the text
-    sha256 (line endings read as LF), so the same content written with LF or CRLF belongs to the same weights.
+    the weights were fitted on, and ``building_file`` must be the GeoPackage that release wrote. Returns
+    ``{release_id, building_changes_sha256}`` of the run.
+
+    Three checks, in this order: the release id of ``release.json`` against the weights header; the raw-byte sha256
+    of ``building_file`` against the digest the local ``release.json`` lists for it under ``outputs`` (keyed by the
+    file name), so a GeoPackage of another release copied beside these release files is refused while each build
+    keeps its own embedded write time; and the text sha256 of ``building_changes.csv`` (line endings read as LF)
+    against the weights header, which ties the fit to independently written releases with the same content.
 
     Raises
     ------
     ValueError
-        The building file has no release, or another release id, or another ``building_changes.csv``.
+        A release file is missing (each missing one is named), another release id, a building file that is not the
+        one its manifest lists (or a manifest that lists none), or another ``building_changes.csv``.
     """
     directory = os.path.dirname(building_file)
     changes = os.path.join(directory, RELEASE_CHANGES_NAME)
     manifest = os.path.join(directory, RELEASE_MANIFEST_NAME)
-    if not (os.path.isfile(changes) and os.path.isfile(manifest)):
+    missing = [name for name, path in ((RELEASE_MANIFEST_NAME, manifest), (RELEASE_CHANGES_NAME, changes))
+               if not os.path.isfile(path)]
+    if missing:
         raise ValueError(
-            "%s the building file %s has no release (no %s and %s beside it), so the place weights fitted on buildings "
+            "%s the building file %s has no complete release beside it, so the place weights fitted on buildings "
             "release %s cannot be checked against it and are refused; point building_potentials_path at the release "
-            "the weights were fitted on" % (_LOG_TAG, building_file, RELEASE_CHANGES_NAME, RELEASE_MANIFEST_NAME,
-                                             header["release_id"]))
+            "the weights were fitted on; missing: %s" % (_LOG_TAG, building_file, header["release_id"],
+                                                         ", ".join(missing)))
     with open(manifest, encoding="utf-8") as handle:
-        release_id = json.load(handle).get("release_id")
+        release = json.load(handle)
+    release_id = release.get("release_id")
     if str(release_id) != header["release_id"]:
         raise ValueError("%s the building file belongs to release %s, the place weights were fitted on release %s: "
                          "weights fitted on one building file do not belong to another"
                          % (_LOG_TAG, release_id, header["release_id"]))
+    building_name = os.path.basename(building_file)
+    listed = ((release.get("outputs") or {}).get(building_name) or {}).get("sha256")
+    if not listed:
+        raise ValueError("%s %s of release %s lists no sha256 of %s under outputs: the building file cannot be tied to "
+                         "the release" % (_LOG_TAG, manifest, release_id, building_name))
+    building_digest = synpp_tokens.file_sha256(building_file)
+    if building_digest != str(listed):
+        raise ValueError("%s %s has sha256 %s, the release.json beside it lists %s for it: the building file is not "
+                         "the one release %s wrote (another release's GeoPackage copied into its directory?)"
+                         % (_LOG_TAG, building_name, building_digest, listed, release_id))
     digest = synpp_tokens.text_file_sha256(changes)
     if digest != header["building_changes_sha256"]:
         raise ValueError("%s %s of the building file has text sha256 %s, the place weights were fitted on %s: weights "
@@ -266,12 +289,13 @@ def configure(context):
 
 def validate(context):
     """Token: semantic digests of the helper modules; while ON also the text digests of the weights table and of the
-    release's ``building_changes.csv`` (``None`` when it is missing: ``execute`` then refuses the weights with the
-    reason, a DAG built without the data tree stays possible).
+    release's ``building_changes.csv`` (``None`` when it is missing).
 
-    While ON and both release files (``building_changes.csv``, ``release.json``) lie beside the building file, the
-    weights are checked against the release here (:func:`check_weights_belong_to_building_file`), so weights fitted on
-    another building file stop the DAG build instead of failing after PopulationSim and the assignment."""
+    While ON and the building file exists, the weights are checked against its release here
+    (:func:`check_weights_belong_to_building_file`; a missing ``release.json`` or ``building_changes.csv`` raises and
+    is named), so weights fitted on another building file, or an incomplete release, stop the DAG build instead of
+    failing after PopulationSim and the assignment. Without the building file (a DAG built without the data tree) the
+    check is left to ``execute``, which refuses the weights with the reason."""
     token = synpp_tokens.source_token(_HELPER_MODULES, _DEFERRED_HELPER_MODULE_NAMES,
                                       stage_label=__name__ + ".validate()")
     if not bool(context.config(KEY_ENABLED)):
@@ -281,8 +305,7 @@ def validate(context):
     if not os.path.isfile(paths["place_weights_table"]):
         raise RuntimeError("place-weights table not found: %s" % paths["place_weights_table"])
     changes = os.path.join(os.path.dirname(paths["building_file"]), RELEASE_CHANGES_NAME)
-    manifest = os.path.join(os.path.dirname(paths["building_file"]), RELEASE_MANIFEST_NAME)
-    if os.path.isfile(changes) and os.path.isfile(manifest):
+    if os.path.isfile(paths["building_file"]):
         _, header = read_place_weights(paths["place_weights_table"])
         check_weights_belong_to_building_file(header, paths["building_file"])
     token["files"] = {"place_weights_table": synpp_tokens.text_file_sha256(paths["place_weights_table"]),

@@ -45,8 +45,9 @@ notes: >-
   exchange (braunschweig.synthesis.shift_days.exchange holds the rules) changes no flow between origin and destination
   zone, no load of a work facility, no row outside a pair and nobody's band or far side (runtime guards); it reads
   the committed place-weights table (data record shift_place_weights) only when release.json and the text sha256
-  of building_changes.csv beside building_potentials_path name the release the weights were fitted on (checked in
-  validate when both files exist, again in execute). A worker without a stay at the own workplace in the trip table counts
+  of building_changes.csv beside building_potentials_path name the release the weights were fitted on and the
+  GeoPackage is the one that release.json lists (ADR-0219 decision 9; checked in validate whenever the building file
+  exists, a missing release file named, again in execute). A worker without a stay at the own workplace in the trip table counts
   as class other; above braunschweig.shift_days.exchange_max_unclassified_share of the workers with a place (an
   ASSUMPTION set by ADR-0219, not a measured share; default in configs/base_bs.yml) the stage stops, so a broken join of the trip table cannot
   pass as a population of other days. Config keys braunschweig.shift_days.* in configs/base_bs.yml; report

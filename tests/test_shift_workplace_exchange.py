@@ -243,13 +243,23 @@ def _weights_text(release_id, changes_sha, rows=None):
     return header + "shift_class,n_units,status,weight,source\n" + "\n".join(rows) + "\n"
 
 
+#: Stands in for the GeoPackage of a release: the stage reads only its raw-byte digest, never its content.
+GPKG_BYTES = b"GPKG of release 2025b, written 2026-11-20"
+
+
 def _release(tmp_path, release_id="2025b", changes=b"building_id,ags\r\n1,03101000\r\n", header_release=None,
-             header_sha=None, rows=None, with_release_json=True):
+             header_sha=None, rows=None, with_release_json=True, gpkg=GPKG_BYTES):
+    """The release directory ``rel`` (building file ``workplace_potentials.gpkg``, ``building_changes.csv`` and a
+    ``release.json`` whose ``outputs`` entry names the raw-byte sha256 of the GeoPackage written here) and the
+    weights table whose header names ``header_release`` / ``header_sha`` (default: the release's own)."""
     release_dir = tmp_path / "rel"
     release_dir.mkdir(exist_ok=True)
     (release_dir / "building_changes.csv").write_bytes(changes)
+    (release_dir / "workplace_potentials.gpkg").write_bytes(gpkg)
     if with_release_json:
-        (release_dir / "release.json").write_text(json.dumps({"release_id": release_id}))
+        outputs = {"workplace_potentials.gpkg": {"path": "workplace_potentials.gpkg",
+                                                 "sha256": hashlib.sha256(gpkg).hexdigest(), "size_bytes": len(gpkg)}}
+        (release_dir / "release.json").write_text(json.dumps({"release_id": release_id, "outputs": outputs}))
     sha = hashlib.sha256(changes.replace(b"\r\n", b"\n")).hexdigest()  # the text digest of the header
     weights = tmp_path / "weights.csv"
     weights.write_text(_weights_text(header_release or release_id, header_sha or sha, rows))
@@ -303,16 +313,60 @@ def test_validate_refuses_weights_of_another_release_at_dag_time(tmp_path):
     token = X.validate(context)
     _, header = X.read_place_weights(str(weights))
     assert token["files"]["building_changes"] == header["building_changes_sha256"]
-    (tmp_path / "rel" / "release.json").unlink()  # without the release files validate leaves the refusal to execute
-    (tmp_path / "rel" / "building_changes.csv").write_bytes(b"other")
-    assert X.validate(context)["files"]["building_changes"] is not None
+
+
+def test_a_building_file_of_another_release_beside_the_release_files_is_refused(tmp_path):
+    # A 2025a GeoPackage copied beside 2025b's release.json and building_changes.csv: the release id and the text
+    # digest of building_changes.csv agree with the weights, the building file does not belong to that release.
+    building, weights = _release(tmp_path)
+    _, header = X.read_place_weights(str(weights))
+    assert X.check_weights_belong_to_building_file(header, str(tmp_path / building))["release_id"] == "2025b"
+    (tmp_path / building).write_bytes(b"GPKG of release 2025a, written 2026-10-30")
+    with pytest.raises(ValueError, match="workplace_potentials.gpkg has sha256"):
+        X.check_weights_belong_to_building_file(header, str(tmp_path / building))
+    values = {X.KEY_ENABLED: True, "data_path": str(tmp_path), X.KEY_WEIGHTS_PATH: str(weights),
+              "building_potentials_path": building}
+    with pytest.raises(ValueError, match="workplace_potentials.gpkg has sha256"):
+        X.validate(SimpleNamespace(config=lambda key: values[key]))
+
+
+def test_a_release_manifest_that_does_not_list_the_building_file_is_refused(tmp_path):
+    building, weights = _release(tmp_path)
+    _, header = X.read_place_weights(str(weights))
+    (tmp_path / "rel" / "release.json").write_text(json.dumps({"release_id": "2025b", "outputs": {}}))
+    with pytest.raises(ValueError, match="lists no sha256 of workplace_potentials.gpkg"):
+        X.check_weights_belong_to_building_file(header, str(tmp_path / building))
+
+
+@pytest.mark.parametrize("missing", ["release.json", "building_changes.csv"])
+def test_validate_refuses_a_building_file_whose_release_is_incomplete(tmp_path, missing):
+    # A populated but incomplete release directory stops the DAG build and names the missing file, instead of
+    # failing in execute after PopulationSim and the assignment have run.
+    building, weights = _release(tmp_path)
+    values = {X.KEY_ENABLED: True, "data_path": str(tmp_path), X.KEY_WEIGHTS_PATH: str(weights),
+              "building_potentials_path": building}
+    context = SimpleNamespace(config=lambda key: values[key])
+    assert X.validate(context)["files"]["building_changes"] is not None  # positive control: the complete release
+    (tmp_path / "rel" / missing).unlink()
+    with pytest.raises(ValueError, match="missing: %s$" % missing.replace(".", r"\.")):
+        X.validate(context)
+
+
+def test_validate_without_the_building_file_leaves_the_refusal_to_execute(tmp_path):
+    # The DAG built without the data tree (no building file at all) stays possible; execute refuses the weights.
+    building, weights = _release(tmp_path)
+    for name in ("workplace_potentials.gpkg", "release.json", "building_changes.csv"):
+        (tmp_path / "rel" / name).unlink()
+    values = {X.KEY_ENABLED: True, "data_path": str(tmp_path), X.KEY_WEIGHTS_PATH: str(weights),
+              "building_potentials_path": building}
+    assert X.validate(SimpleNamespace(config=lambda key: values[key]))["files"]["building_changes"] is None
 
 
 def test_a_building_file_without_a_release_refuses_the_weights(tmp_path):
     _, weights = _release(tmp_path)
     _, header = X.read_place_weights(str(weights))
     (tmp_path / "delivered").mkdir()
-    with pytest.raises(ValueError, match="no release"):
+    with pytest.raises(ValueError, match="no complete release.*missing: release.json, building_changes.csv"):
         X.check_weights_belong_to_building_file(header, str(tmp_path / "delivered" / "08_redistribution.gpkg"))
 
 
