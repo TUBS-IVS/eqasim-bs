@@ -271,6 +271,9 @@ def _trips(rows, followed_by_dropped_leg=None):
     # Positive controls: the same days with the immediate successor kept.
     ([(20.5, 21.0, True, False), (22.0, 22.5, False, True)], [False, False], "evening", 0),
     ([(13.5, 14.0, True, False), (22.0, 22.5, False, False)], [False, True], "late", 0),
+    # A kept closing trip leaving at 22:00 whose arrival is unreadable: censored as in the MiD reader (both
+    # clock times make a leg readable), not a late duty closed at the readable departure.
+    ([(13.5, 14.0, True, False), (22.0, NAN, False, False)], [False, False], None, 1),
 ])
 def test_a_trip_table_stay_whose_closing_leg_was_dropped_is_censored(hours, followed, expected_class,
                                                                      expected_censored):
@@ -335,12 +338,18 @@ def test_an_unclassified_trip_lands_in_the_same_bucket_as_in_the_stay_builder():
     # invalid time (the arrival is checked first), so the cause is an unreadable time. Person 2: readable and
     # flagged: censored in both.
     trips = _trips([(1, 0, 20 * 3600, NAN, True, False), (1, 1, 22 * 3600, 22.5 * 3600, False, True),
-                    (2, 0, 20 * 3600, 21 * 3600, True, False), (2, 1, 22 * 3600, 22.5 * 3600, False, True)],
-                   [True, False, True, False])
+                    (2, 0, 20 * 3600, 21 * 3600, True, False), (2, 1, 22 * 3600, 22.5 * 3600, False, True),
+                    # Person 3: a readable 14:00 arrival whose kept closing trip has no readable arrival: censored
+                    # in both (the MiD reader's bucket for an unreadable closing leg). Person 4: a work trip
+                    # with an unreadable departure opens no stay: an unreadable time.
+                    (3, 0, 13.5 * 3600, 14 * 3600, True, False), (3, 1, 22 * 3600, NAN, False, False),
+                    (4, 0, NAN, 21 * 3600, True, False)],
+                   [True, False, True, False, False, False, False])
     stays = W.stays_from_trip_table(trips)
-    assert (stays.attrs["n_invalid_times"], stays.attrs["n_censored"]) == (1, 1)
+    assert (stays.attrs["n_invalid_times"], stays.attrs["n_censored"]) == (2, 2)
     causes = W.unclassified_stay_causes(trips, W.classify_persons(stays, ["person_id"]))
-    assert causes.to_dict() == {1: W.CAUSE_UNREADABLE_TIME, 2: W.CAUSE_CENSORED_STAY}
+    assert causes.to_dict() == {1: W.CAUSE_UNREADABLE_TIME, 2: W.CAUSE_CENSORED_STAY, 3: W.CAUSE_CENSORED_STAY,
+                                4: W.CAUSE_UNREADABLE_TIME}
 
 
 def test_a_lost_dropped_successor_flag_raises():

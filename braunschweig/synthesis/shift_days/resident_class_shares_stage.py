@@ -148,7 +148,7 @@ def execute(context):
         json.dump(report, handle, indent=2, sort_keys=True)
     message = ("[resident_class_shares_stage] %d residents at the own workplace, %d with a place (%.1f%%), %d without "
                "(left out); counted as other without a classified stay: %d (%.1f%%) with a censored stay (closing "
-               "leg dropped by the trip build), %d (%.1f%%) with unreadable times only; %d pairs, %d below k=%.0f; "
+               "leg dropped by the trip build or unreadable), %d (%.1f%%) with unreadable times only; %d pairs, %d below k=%.0f; "
                "place types without residents %s" % (
                    n_at_work, len(residents), 100.0 * len(residents) / max(n_at_work, 1), n_without_place,
                    without_class[_wtc.CAUSE_CENSORED_STAY],

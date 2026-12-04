@@ -432,6 +432,8 @@ def _dropped_successor_wege(case):
     ``rbw_between_arrival_and_departure``: work 13:30-14:00, rbW leg 15:00-15:30, home 22:00-22:30.
     ``genuine_last_arrival``: work 20:30-21:00 and nothing after it.
     ``rbw_after_the_closing_leg``: work 13:30-14:00, home 22:00-22:30, rbW leg 23:00-23:30.
+    ``closing_leg_with_unreadable_arrival``: work 13:30-14:00, home leaving 22:00 with arrival code 99 (kept leg).
+    ``evening_arrival_with_unreadable_departure``: a last work leg with departure code 99 arriving 21:00.
     """
     days = {
         "untimed_rbw_after_evening": [(1, 0, (20, 30, 21, 0)), (2, 1, _UNTIMED)],
@@ -439,6 +441,8 @@ def _dropped_successor_wege(case):
                                               (8, 0, (22, 0, 22, 30))],
         "genuine_last_arrival": [(1, 0, (20, 30, 21, 0))],
         "rbw_after_the_closing_leg": [(1, 0, (13, 30, 14, 0)), (8, 0, (22, 0, 22, 30)), (2, 1, (23, 0, 23, 30))],
+        "closing_leg_with_unreadable_arrival": [(1, 0, (13, 30, 14, 0)), (8, 0, (22, 0, 99, 99))],
+        "evening_arrival_with_unreadable_departure": [(1, 0, (99, 99, 21, 0))],
     }
     legs = [(1, 1, w_id + 1, purpose, rbw, times) for w_id, (purpose, rbw, times) in enumerate(days[case])]
     legs += [(5, 1, 1, 1, 0, (5, 30, 6, 0)), (5, 1, 2, 8, 0, (14, 0, 14, 30))]
@@ -465,6 +469,12 @@ def _reporting_day_class(trips):
     # successor censors nothing (the 22:00 leg still closes the stay).
     ("genuine_last_arrival", "evening"),
     ("rbw_after_the_closing_leg", "late"),
+    # The boundary of the rule: a KEPT leg with one unreadable clock time (MiD code 99, no imputation). The seed
+    # reads a leg only with both clock times, so the reporting day must not close the 14:00 stay at the readable
+    # 22:00 departure of a leg whose arrival is unreadable (late) ...
+    ("closing_leg_with_unreadable_arrival", "other"),
+    # ... nor open a stay at the readable 21:00 arrival of a work leg whose departure is unreadable (evening).
+    ("evening_arrival_with_unreadable_departure", "other"),
 ])
 def test_the_seed_and_the_reporting_day_censor_the_same_stays(case, expected):
     from braunschweig.popsim.mid.participation import derive_work_time_class_seed
