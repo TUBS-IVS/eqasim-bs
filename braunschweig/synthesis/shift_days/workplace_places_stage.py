@@ -9,7 +9,8 @@ No place weights are computed here: the night shift day, the classes of the comm
 analyses need the place, the type and the site, and must run on a release for which no weights table is
 approved yet. Only the exchange needs the numbers (``places.place_weights``).
 
-Config keys (declared in :func:`configure`; paths relative to ``data_path``, an absolute path is kept):
+Config keys (declared in :func:`configure`, read with one argument everywhere else; the paths are relative to
+``data_path``, like ``building_potentials_path``, and an absolute path is kept):
 
 - ``braunschweig.shift_days.place_types_path``: the place-type table, default the committed one.
 - ``braunschweig.shift_days.sites_path``: the pinned-sites table, default the committed one; a missing file raises.
@@ -54,13 +55,14 @@ _TOKEN_CLOSURE_BOUNDARIES = {
 
 
 def _paths(context) -> dict:
+    """Table paths; the keys are read with one argument (declared, with their defaults, in :func:`configure`)."""
     data_path = str(context.config("data_path"))
-    return {"place_type_table": os.path.join(data_path, context.config(KEY_PLACE_TYPES_PATH, DEFAULT_PLACE_TYPES_PATH)),
-            "pinned_sites_table": os.path.join(data_path, context.config(KEY_SITES_PATH, DEFAULT_SITES_PATH))}
+    return {"place_type_table": os.path.join(data_path, context.config(KEY_PLACE_TYPES_PATH)),
+            "pinned_sites_table": os.path.join(data_path, context.config(KEY_SITES_PATH))}
 
 
-def _require_building_potentials(context) -> None:
-    if not context.config("work_building_potentials", True):
+def _require_building_potentials(switched_on) -> None:
+    if not switched_on:
         raise ValueError(
             "[workplace_places_stage] work_building_potentials is false: the work candidates then have no "
             "building, but the shift features need the building potentials (a place is a building); switch it on "
@@ -72,7 +74,8 @@ def configure(context):
     context.config("building_potentials_path", DEFAULT_BUILDING_POTENTIALS_PATH)
     context.config(KEY_PLACE_TYPES_PATH, DEFAULT_PLACE_TYPES_PATH)
     context.config(KEY_SITES_PATH, DEFAULT_SITES_PATH)
-    _require_building_potentials(context)
+    # The same key and default as braunschweig.locations.work; refused at DAG time, before the population is built.
+    _require_building_potentials(context.config("work_building_potentials", True))
     context.stage("braunschweig.locations.work")
     context.stage("braunschweig.data.building_potentials")
 
@@ -93,7 +96,7 @@ def _require(path: str, name: str) -> str:
 
 
 def execute(context):
-    _require_building_potentials(context)
+    _require_building_potentials(context.config("work_building_potentials"))
     paths = {name: _require(path, name) for name, path in _paths(context).items()}
     place_types = place_fit.read_place_types(paths["place_type_table"])
     sites = pd.read_csv(paths["pinned_sites_table"], dtype=str, keep_default_na=False)
@@ -111,7 +114,7 @@ def execute(context):
     fake = workplaces["fake"].astype(bool).to_numpy()
     external = (~fake) & places["has_place"].eq(False).to_numpy()
     building_file = os.path.join(str(context.config("data_path")),
-                                 context.config("building_potentials_path", DEFAULT_BUILDING_POTENTIALS_PATH))
+                                 context.config("building_potentials_path"))
     report = {
         "workplaces": int(len(places)),
         "without_place": {"total": int((~places["has_place"]).sum()), "synthetic_centroid": int(fake.sum()),

@@ -125,6 +125,15 @@ def test_a_located_site_without_workers_is_listed_apart():
     assert coverage["sites_not_locatable"] == []
 
 
+def test_a_workplace_frame_with_a_repeated_index_label_is_placed_by_position():
+    workplaces, buildings, types, sites = _inputs()
+    expected = P.places_of_workplaces(workplaces, buildings, types, sites)
+    repeated = workplaces.copy()
+    repeated.index = [0, 0, 1, 1, 1]
+    out = P.places_of_workplaces(repeated, buildings, types, sites)
+    pd.testing.assert_frame_equal(out, expected)
+
+
 def test_a_duplicate_site_id_raises():
     workplaces, buildings, types, _ = _inputs()
     sites = pd.DataFrame({"site_id": ["plant", "plant"], "building_ids": ["b3", "b1"]})
@@ -157,7 +166,9 @@ def _stage_context(tmp_path, workplaces, buildings, *, sites_path=None, types_pa
               S.KEY_PLACE_TYPES_PATH: str(types_path or TYPES_CSV), S.KEY_SITES_PATH: str(sites_path),
               **(extra_config or {})}
     stages = {"braunschweig.locations.work": workplaces, "braunschweig.data.building_potentials": buildings}
-    return SimpleNamespace(config=lambda key, *default: config[key], stage=lambda name: stages[name],
+    # ExecuteContext.config and ValidateContext.config of synpp take the key alone: a second argument must fail here
+    # as it does in a real run (tests/test_execute_context_config_contract.py guards the source as well).
+    return SimpleNamespace(config=lambda key: config[key], stage=lambda name: stages[name],
                            path=lambda: str(out_dir)), out_dir
 
 
@@ -229,6 +240,25 @@ def test_a_missing_sites_file_raises(tmp_path):
         S.execute(context)
     with pytest.raises(FileNotFoundError, match="missing.csv"):
         S.validate(context)
+
+
+def test_the_stage_declares_its_keys_and_refuses_a_switched_off_building_potentials_at_dag_time():
+    declared = {}
+
+    def config(key, default=None):  # the configure() form: a key with its default
+        declared.setdefault(key, default)
+        return declared[key]
+
+    stages = []
+    context = SimpleNamespace(config=config, stage=stages.append)
+    S.configure(context)
+    assert declared[S.KEY_SITES_PATH] == S.DEFAULT_SITES_PATH
+    assert declared[S.KEY_PLACE_TYPES_PATH] == S.DEFAULT_PLACE_TYPES_PATH
+    assert {"data_path", "building_potentials_path", "work_building_potentials"} <= set(declared)
+    assert stages == ["braunschweig.locations.work", "braunschweig.data.building_potentials"]
+    declared["work_building_potentials"] = False
+    with pytest.raises(ValueError, match="building potentials"):
+        S.configure(context)
 
 
 def test_the_stage_with_the_building_potentials_switched_off_says_so(tmp_path):

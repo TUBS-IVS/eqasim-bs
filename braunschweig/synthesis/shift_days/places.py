@@ -20,6 +20,7 @@ from __future__ import annotations
 import logging
 from typing import Mapping
 
+import numpy as np
 import pandas as pd
 
 from braunschweig.data.building_potentials_release import parse_building_ids
@@ -104,31 +105,30 @@ def places_of_workplaces(workplaces: pd.DataFrame, buildings: pd.DataFrame, plac
     has_place = ~(workplaces["fake"].astype(bool) | commune.str.startswith(EXTERNAL_PREFIX))
     has_place = has_place.to_numpy()
 
+    # Everything below works by POSITION (numpy), so a workplace frame with a repeated index label is safe.
+    location_id = workplaces["location_id"].to_numpy()
     building_id = workplaces["building_id"].astype("Int64")
     no_building = has_place & building_id.isna().to_numpy()
     if no_building.any():
         raise ValueError("%d workplace(s) with a place have no building (first: %s): the shift features need the "
                          "building potentials (work_building_potentials true); the work candidates must come from "
-                         "the building file" % (int(no_building.sum()),
-                                                workplaces["location_id"][no_building].iloc[0]))
-    absent = sorted(set(building_id[has_place].dropna().astype(int)) - set(buildings["building_id"].astype(int)))
+                         "the building file" % (int(no_building.sum()), location_id[no_building][0]))
+    ids = building_id.to_numpy(dtype="int64", na_value=-1)[has_place]
+    absent = sorted(set(ids.tolist()) - set(buildings["building_id"].astype(int)))
     if absent:
         raise ValueError("workplace building id(s) %s are not in the building file; the work candidates and the "
                          "building file are from different runs" % absent[:5])
 
     by_building = buildings.set_index(buildings["building_id"].astype(int))
     type_of_class = dict(zip(place_types["bosserhof_class"], place_types["place_type"]))
-    place_type = pd.Series(OTHER_TYPE, index=workplaces.index, dtype=object)
-    site_id = pd.Series(NO_SITE, index=workplaces.index, dtype=object)
-    rows = workplaces.index[has_place]
-    ids = building_id[has_place].astype(int).to_numpy()
-    place_type.loc[rows] = by_building.loc[ids, "bosserhof_class_clean"].map(type_of_class).to_numpy()
-    site_id.loc[rows] = by_building.loc[ids, "source_building_id"].map(owner).fillna(NO_SITE).to_numpy()
+    place_type = np.full(len(workplaces), OTHER_TYPE, dtype=object)
+    site_id = np.full(len(workplaces), NO_SITE, dtype=object)
+    place_type[has_place] = by_building.loc[ids, "bosserhof_class_clean"].map(type_of_class).to_numpy()
+    site_id[has_place] = by_building.loc[ids, "source_building_id"].map(owner).fillna(NO_SITE).to_numpy()
 
-    out = pd.DataFrame({"location_id": workplaces["location_id"].to_numpy(), "has_place": has_place,
-                        "place_type": place_type.to_numpy(),
-                        "is_shift_place": place_type.isin(place_fit.SHIFT_PLACE_TYPES).to_numpy() & has_place,
-                        "town": commune.to_numpy(), "site_id": site_id.to_numpy()}, columns=PLACE_COLUMNS)
+    out = pd.DataFrame({"location_id": location_id, "has_place": has_place, "place_type": place_type,
+                        "is_shift_place": np.isin(place_type, place_fit.SHIFT_PLACE_TYPES) & has_place,
+                        "town": commune.to_numpy(), "site_id": site_id}, columns=PLACE_COLUMNS)
     logger.info("[places] %d workplaces: %d with a place (%d at shift places, %d in a site), %d without a place",
                 len(out), int(has_place.sum()), int(out["is_shift_place"].sum()), int((out["site_id"] != NO_SITE).sum()),
                 int((~has_place).sum()))
