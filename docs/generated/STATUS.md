@@ -11,7 +11,7 @@ A=active, s=supported, i=inactive (wired, off), -=not used.
 
 - Production population method (resolved config): `popsim_mid`
 - `mode_choice` in the resolved production config: `False` -- no calibrated modal split exists; run mode shares are not behaviourally validated, and mode-share convergence is stability, not validation.
-- Features: 123 | stages: 140 | datasets: 132 | ADRs: 214 | run manifests: 132
+- Features: 123 | stages: 143 | datasets: 132 | ADRs: 214 | run manifests: 132
 
 ## Population synthesis
 
@@ -59,7 +59,7 @@ A=active, s=supported, i=inactive (wired, off), -=not used.
 
 ## Travel / activity behavior
 
-17 stage(s), 8 in the production DAG. Datasets: `entd_2008`, `mid2023_b1`, `mid2023_home_office_day_donors`, `mid2023_reference_tables`, `mid2023_workday_location`, `srv2023_absence_by_age_band`, `srv2023_absence_household_by_size`, `srv2023_departure_time_reference`, `srv2023_student_reference`
+19 stage(s), 10 in the production DAG. Datasets: `entd_2008`, `mid2023_b1`, `mid2023_home_office_day_donors`, `mid2023_reference_tables`, `mid2023_workday_location`, `shift_place_types`, `srv2023_absence_by_age_band`, `srv2023_absence_household_by_size`, `srv2023_departure_time_reference`, `srv2023_morning_departure_from_workplace`, `srv2023_student_reference`, `workplace_pinned_sites`
 
 | Feature | Lifecycle | Prod | Pipelines | Validation | Issue |
 |---|---|---|---|---|---|
@@ -104,7 +104,7 @@ A=active, s=supported, i=inactive (wired, off), -=not used.
 
 ## Work locations
 
-11 stage(s), 9 in the production DAG. Datasets: `ba_pendleratlas`, `building_potentials_redistribution`, `genesis_svb_workplace`, `mid2023_reference_tables`, `svb_workplace_suppressed_cell_priors`, `verbindungen`, `vg250_ew`
+11 stage(s), 9 in the production DAG. Datasets: `ba_pendleratlas`, `building_potentials_redistribution`, `building_potentials_workplaces_2025`, `genesis_svb_workplace`, `mid2023_reference_tables`, `svb_workplace_suppressed_cell_priors`, `verbindungen`, `vg250_ew`
 
 | Feature | Lifecycle | Prod | Pipelines | Validation | Issue |
 |---|---|---|---|---|---|
@@ -118,11 +118,11 @@ A=active, s=supported, i=inactive (wired, off), -=not used.
 | [svb_wohn work production mass (#132)](../registry/features/svb_wohn_work_production_mass.yml) | PARKED | off | i/i/i | measured_vs_reference (`verbindungen-ab-2026-07-16`) | [#132](https://github.com/TUBS-IVS/eqasim-bs/issues/132) |
 | [TAZ sub-zonal work location choice](../registry/features/taz_work_location_choice.yml) | PARKED | off | i/i/i | unvalidated |  |
 | [Inner VerBindungen calibration anchor (#193)](../registry/features/verbindungen_anchor.yml) | active | ON | A/A/A | measured_vs_reference (`anchor-holdout-2026-07-17`) | [#193](https://github.com/TUBS-IVS/eqasim-bs/issues/193) |
-| [Workplace weights 2025 (release script for the building work potentials)](../registry/features/workplace_weights_2025.yml) | EXPERIMENTAL | off | -/-/- | unvalidated | [#709](https://github.com/TUBS-IVS/eqasim-bs/issues/709) |
+| [Workplace weights 2025 (release script for the building work potentials)](../registry/features/workplace_weights_2025.yml) | EXPERIMENTAL | ON | A/-/- | unvalidated | [#709](https://github.com/TUBS-IVS/eqasim-bs/issues/709) |
 
 ## Education
 
-8 stage(s), 6 in the production DAG. Datasets: `lsn_bbs_share_by_age`, `lsn_kitas`, `lsn_schools`, `lsn_universities`, `student_destination_points`, `student_od_balance`
+9 stage(s), 7 in the production DAG. Datasets: `lsn_bbs_share_by_age`, `lsn_kitas`, `lsn_schools`, `lsn_universities`, `shift_place_weights`, `student_destination_points`, `student_od_balance`
 
 | Feature | Lifecycle | Prod | Pipelines | Validation | Issue |
 |---|---|---|---|---|---|
