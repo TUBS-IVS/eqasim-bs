@@ -17,9 +17,12 @@ description: >-
   control_acceptance and scripts/evaluate_work_time_class_runs.py: the new and the hard controls on the
   targets each solve used, the school mix on the census shares, and only for a verified OFF/ON pair
   (pair check, exit status and --diagnostics-only: the script's docstring). Later tasks of
-  #709 add the places of the workplaces, the workplace exchange towards shift places, the night
-  shift day, the classes of the commuters from outside and the analyses; their sections are added
-  to this record with them.
+  #709 add the workplace exchange towards shift places, the night shift day, the classes of the
+  commuters from outside and the analyses; their sections are added to this record with them.
+  Every work candidate carries the id of its building (braunschweig.locations.work, building_id), and the stage
+  braunschweig.synthesis.shift_days.workplace_places_stage gives each workplace its place: the type from
+  the building's use class through the place-type table, the shift-place flag, the town and the site of the
+  pinned-sites table (braunschweig.synthesis.shift_days.places; it holds no weights, the exchange applies them).
 stages:
 - data.census.filtered
 - braunschweig.popsim.completed_donor
@@ -47,6 +50,8 @@ code_paths:
 - braunschweig/popsim/kreis_attribute_control.py
 - braunschweig/popsim/mid/participation.py
 - braunschweig/popsim/trips.py
+- braunschweig/synthesis/shift_days/places.py
+- braunschweig/synthesis/shift_days/workplace_places_stage.py
 - braunschweig/synthesis/commute_day/donor_pool.py
 - braunschweig/synthesis/commute_day/plan_replacement.py
 - scripts/build_work_time_class_target.py
@@ -58,6 +63,7 @@ evidence:
   - tests/test_build_work_time_class_target.py
   - tests/test_control_acceptance.py
   - tests/test_popsim_employment_level.py
+  - tests/test_shift_places.py
   off_path_byte_identical:
     claimed: 'true'
     test: tests/test_work_time_class_control.py

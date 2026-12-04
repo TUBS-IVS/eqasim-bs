@@ -1,0 +1,40 @@
+stage: braunschweig.synthesis.shift_days.workplace_places_stage
+title: Place of every work candidate
+layer: behavior
+description: 'Gives every work candidate of braunschweig.locations.work (also the workplaces of commuters from
+  outside) its place: the type (production, logistics, care, other) from the use class of its building through the
+  committed place-type table, the shift-place flag, the town and the site of the pinned-sites table of the 2025
+  work-potential release. Output frame location_id, has_place, place_type, is_shift_place, town, site_id. A synthetic
+  centroid and an external workplace have no place (type other, no shift place, no site). The stage holds no place
+  weights: the night shift day, the classes of the commuters from outside and the analyses must run on a release for
+  which no weights table is approved yet; the exchange applies the weights (braunschweig.synthesis.shift_days.places,
+  place_weights). A use class missing from the type table, a building in two sites and a work candidate without a
+  building raise (with the building potentials switched off the candidates have no building and the stage says that
+  the shift features need them). Writes workplace_places_stage_report.json (workplaces per type, without a place, in
+  a site, sites that cannot be located, content digests of the building file, the type table and the pinned-sites
+  table) so the approved release can be checked against it.'
+lineage:
+  type: braunschweig_new
+  upstream: null
+  notes: No eqasim precedent. The rules live in the pure module places.py; the stage owns the synpp plumbing, the
+    config keys and the report.
+code:
+- braunschweig/synthesis/shift_days/workplace_places_stage.py
+- braunschweig/synthesis/shift_days/places.py
+pipelines:
+  popsim_mid: not_used
+  popsim_open: not_used
+  simple_ipf_open: not_used
+production: false
+inputs:
+- shift_place_types
+- workplace_pinned_sites
+features:
+- shift_days
+decisions:
+- ADR-0219
+notes: 'Config keys, both relative to data_path (an absolute path is kept): braunschweig.shift_days.place_types_path
+  and braunschweig.shift_days.sites_path (defaults: the committed tables under braunschweig/svb/; a missing file
+  raises). The cache token (validate) holds the semantic digests of places.py, place_fit.py and the
+  pinned-sites module and the content digests of the two tables. No stage consumes the frame yet: the later tasks of
+  #709 read it, so the stage is not part of the production run list until then.'

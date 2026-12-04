@@ -41,7 +41,8 @@ REPO = pathlib.Path(__file__).resolve().parents[1]
 #: 76 after merging claude/i140-student-synthesis-2ddca2 (74) into claude/i140-student-flows-fde844 (+2 student analysis stages).
 #: 2026-12-02 on branch feature/i709-workplaces-2025: 77 (+1 braunschweig.data.census.employees, the suppressed-cell
 #: estimator became a hashed helper, ADR-0215).
-EXPECTED_SOURCE_HASHING_STAGES = 77
+#: 2026-12-04 on branch claude/i709-shift-places-349342: 78 (+1 braunschweig.synthesis.shift_days.workplace_places_stage).
+EXPECTED_SOURCE_HASHING_STAGES = 78
 
 #: Stages whose token holds a non-source part (data files, sizes) next to the module digests.
 _COMPOSITE_STAGES = {

@@ -6,7 +6,8 @@ geography: use classes (bosserhof_class, cleaned) of the building file of the wo
 crs: null
 roles:
 - reference_table
-used_by: []
+used_by:
+- braunschweig.synthesis.shift_days.workplace_places_stage
 acquisition:
   method: committed
   source: |
