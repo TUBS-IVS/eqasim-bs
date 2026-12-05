@@ -63,9 +63,12 @@ Assumptions (explicit, not measured here)
   stay rules use (``attrs["n_trips_flag_false_with_times"]``).
 * MiD ``W_FOLGETAG`` is the MiD 2023 B1 codeplan variable "Ankunftszeit am Folgetag" (sheet
   ``Wege``): 0 no, 1 yes, 701 not collected for the summaries of regular occupational trips
-  (rbW). Only the value 1 moves a leg's ARRIVAL by 1440 minutes; the following departure stays on
-  the same time axis by adding 1440 once an earlier leg of the person arrived on the following
-  day (a running maximum, never 2880). The next day is never guessed from the clock times.
+  (rbW). The day of every readable clock comes from it alone (:func:`mid_next_day_offsets`, the ONE
+  rule, shared with the trip build's coded-time imputation): a leg's ARRIVAL is on the following
+  day when the leg or an earlier leg of the person carries 1; its DEPARTURE is on the following day
+  when an earlier leg carries 1, or when its own leg carries 1 and does not cross midnight (its
+  departure clock is not after its arrival clock: a trip departing after midnight). Never 2880. The
+  next day is never guessed from the order of the clock times.
 * The MiD legs passed to :func:`stays_from_mid_legs` must already be reduced by
   :func:`braunschweig.popsim.trips.legs_kept_by_the_trip_build` and marked by
   :func:`braunschweig.popsim.trips.mark_dropped_followers` (the one definition of the marker,
@@ -374,6 +377,63 @@ def _mid_clock_minutes(hours: pd.Series, minutes: pd.Series) -> pd.Series:
     return (hours * 60.0 + minutes).where(valid)
 
 
+def mid_next_day_flags(codes: pd.Series) -> pd.Series:
+    """1 where MiD ``W_FOLGETAG`` says the arrival is on the following day, 0 for 0 and 701, NaN where the value
+    is missing; any other value raises (the next day is never guessed)."""
+    numeric = pd.to_numeric(codes, errors="coerce")
+    unknown = codes[numeric.notna() & ~numeric.isin(MID_NEXT_DAY_KNOWN_CODES)
+                    | (numeric.isna() & codes.notna())]
+    if len(unknown):
+        raise ValueError(f"W_FOLGETAG has unknown value(s) {unknown.astype(str).value_counts().to_dict()}; expected "
+                         f"one of {MID_NEXT_DAY_KNOWN_CODES}. The next day is never guessed from clock times.")
+    return (numeric == MID_NEXT_DAY_CODE).astype(float).where(numeric.notna())
+
+
+def mid_next_day_offsets(next_day: pd.Series, departure_clock: pd.Series, arrival_clock: pd.Series,
+                         person_keys: list, *, day_length: float,
+                         duration: pd.Series | None = None) -> tuple[pd.Series, pd.Series]:
+    """Day offsets (0 or 1) of the departure and the arrival clock of every MiD leg, from ``W_FOLGETAG`` alone.
+
+    The ONE rule (module docstring) for the PopulationSim seed (:func:`stays_from_mid_legs`) and the trip build's
+    coded-time imputation (``braunschweig.popsim.time_imputation.plan_chain_imputation``). The rows must be sorted
+    by person and diary order; ``person_keys`` are Series (or arrays) aligned with them.
+
+    Parameters
+    ----------
+    next_day:
+        :func:`mid_next_day_flags` (1 / 0; NaN counts as 0 here, the callers refuse a missing flag where it
+        matters).
+    departure_clock, arrival_clock:
+        Clock times (``day_length`` units after midnight), NaN where unreadable.
+    day_length:
+        1440 for minutes, 86400 for seconds.
+    duration:
+        Own leg duration in the same unit; decides the departure day of a flagged leg whose arrival clock is
+        unreadable (it departs on the following day when departure + duration stays before midnight). Without it,
+        or without a usable value, that departure day is NaN.
+
+    Returns
+    -------
+    tuple[pd.Series, pd.Series]
+        Departure and arrival day offsets aligned with the input (float; NaN where undetermined).
+    """
+    flag = next_day.fillna(0).astype(int)
+    crossed_incl = flag.groupby(person_keys, dropna=False).cummax()
+    crossed_before = crossed_incl.groupby(person_keys, dropna=False).shift(1).fillna(0).astype(int)
+    arrival_day = crossed_incl.astype(float)
+    departure_day = crossed_before.astype(float)
+    own = (flag == 1) & (crossed_before == 0)
+    both = departure_clock.notna() & arrival_clock.notna()
+    departure_day = departure_day.mask(own & both, (departure_clock <= arrival_clock).astype(float))
+    only_departure = departure_clock.notna() & arrival_clock.isna()
+    if duration is not None:
+        ends_before_midnight = (departure_clock + duration < day_length).astype(float).where(duration.notna())
+        departure_day = departure_day.mask(own & only_departure, ends_before_midnight)
+    else:
+        departure_day = departure_day.mask(own & only_departure, np.nan)
+    return departure_day, arrival_day
+
+
 #: Outcomes of :func:`stay_outcomes`.
 STAY_INVALID_TIME = "invalid_time"
 STAY_CENSORED = "censored"
@@ -466,15 +526,14 @@ def stays_from_mid_legs(legs: pd.DataFrame, *, household_col: str = "H_ID",
             f"stays_from_mid_legs: W_FOLGETAG has unknown value(s) "
             f"{unknown.astype(str).value_counts().to_dict()} (missing included); expected one of "
             f"{MID_NEXT_DAY_KNOWN_CODES}. The next day is never guessed from clock times.")
-    next_day = (folgetag == MID_NEXT_DAY_CODE).astype(int)
-    # Once a leg arrived on the following day, later times of the person are +1440 (never +2880).
-    crossed_incl = next_day.groupby([t[k] for k in keys], dropna=False).cummax()
-    crossed_before = (crossed_incl.groupby([t[k] for k in keys], dropna=False).shift(1)
-                      .fillna(0).astype(int))
-    t["arrival"] = (_mid_clock_minutes(t["W_AZS"], t["W_AZM"])
-                    + _MINUTES_PER_DAY * crossed_incl)
-    t["departure"] = (_mid_clock_minutes(t["W_SZS"], t["W_SZM"])
-                      + _MINUTES_PER_DAY * crossed_before)
+    # The day of every clock from W_FOLGETAG alone (the rule shared with the trip build's imputation).
+    departure_clock = _mid_clock_minutes(t["W_SZS"], t["W_SZM"])
+    arrival_clock = _mid_clock_minutes(t["W_AZS"], t["W_AZM"])
+    departure_day, arrival_day = mid_next_day_offsets(
+        mid_next_day_flags(t["W_FOLGETAG"]), departure_clock, arrival_clock, [t[k] for k in keys],
+        day_length=_MINUTES_PER_DAY)
+    t["arrival"] = arrival_clock + _MINUTES_PER_DAY * arrival_day
+    t["departure"] = departure_clock + _MINUTES_PER_DAY * departure_day
     t["leg_readable"] = t["arrival"].notna() & t["departure"].notna()
     group = t.groupby(keys, dropna=False)
     t["next_departure"] = group["departure"].shift(-1)

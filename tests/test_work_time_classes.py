@@ -178,6 +178,17 @@ def test_next_day_arrivals_and_departures_use_the_next_day_flag():
     assert stays["departure_min"].iloc[0] == 1440 + 360
 
 
+def test_a_flagged_trip_that_departs_after_midnight_departs_on_the_next_day():
+    """PR #722 second review: a flagged trip whose departure clock is not after its arrival clock (00:40-01:00)
+    did not cross midnight, so it departs on the next day too. Read as 00:40 of the reporting day (the earlier
+    rule), the stay at work from 20:30 would close before it opened; on the trip table the midnight repair reads
+    24:40, so seed and reporting day disagreed."""
+    legs = _legs([(1, 1, 1, 1, 20, 0, 20, 30, 0),   # arrives at work 20:30
+                  (1, 1, 2, 3, 0, 40, 1, 0, 1)])    # leaves at 00:40 the next day, flagged
+    stays = W.stays_from_mid_legs(legs)
+    assert stays[["arrival_min", "departure_min"]].values.tolist() == [[1230, 1440 + 40]]
+
+
 def test_the_next_day_code_701_is_not_a_next_day():
     legs = _legs([(1, 1, 1, 1, 5, 0, 6, 0, 701)])
     assert W.stays_from_mid_legs(legs)["arrival_min"].iloc[0] == 360

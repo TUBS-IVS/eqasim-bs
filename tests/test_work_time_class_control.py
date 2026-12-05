@@ -562,12 +562,11 @@ _MASK_CASES = {
     "gap_too_short": ([(1, (5, 30, 6, 0)), (8, (14, 0, 14, 30)), (4, (99, 99, 99, 99)), (8, (14, 40, 15, 0))],
                       [True, True, True, True]),
     "fully_coded": ([(1, (701, 701, 701, 701)), (8, (701, 701, 701, 701))], [True, True]),
-    # The readable shopping leg crosses midnight (23:50-00:20): the trip build reads its arrival as 24:20, and the
-    # seed must read it the same way, or it would see an inconsistent chain and mark every leg.
+    # The readable shopping leg crosses midnight (flagged): its arrival lies on the next day on both sides.
     "midnight_then_coded_leg": ([(1, (21, 0, 21, 30)), (4, (23, 50, 0, 20)), (8, (99, 99, 99, 99))],
                                 [False, False, True]),
-    # A readable leg after midnight behind a coded leg (the midnight repair cannot move it): read on the next day,
-    # so the readable legs are kept on both sides.
+    # A readable leg after midnight behind a coded leg: its next-day flag places it on the next day, so the
+    # readable legs are kept on both sides.
     "coded_leg_then_after_midnight": ([(4, (20, 0, 20, 30)), (4, (99, 99, 99, 99)), (8, (0, 30, 0, 50))],
                                       [False, True, False]),
     "midnight_coded_then_after_midnight": ([(1, (22, 0, 23, 0)), (4, (23, 30, 0, 10)), (4, (99, 99, 99, 99)),
@@ -581,20 +580,34 @@ _MASK_CASES = {
 }
 
 
+#: The legs (W_ID) MiD flags as arriving on the next day (W_FOLGETAG 1) per case; every other leg carries 0.
+_MASK_CASE_NEXT_DAY = {
+    "midnight_then_coded_leg": {2, 3}, "coded_leg_then_after_midnight": {3},
+    "midnight_coded_then_after_midnight": {2, 3, 4}, "partial_arrival_across_midnight": {3, 4},
+    "partial_departure_across_midnight": {3, 4},
+}
+
+
+def _mask_case_wege():
+    """The MiD legs of every _MASK_CASES chain (H_ID 1, 2, ... in case order) plus the valid donor 99/1."""
+    rows = []
+    for h_id, (case, (legs, _expected)) in enumerate(_MASK_CASES.items(), start=1):
+        rows += [(h_id, w_id, purpose, times, 1 if w_id in _MASK_CASE_NEXT_DAY.get(case, ()) else 0)
+                 for w_id, (purpose, times) in enumerate(legs, start=1)]
+    rows += [(99, 1, 1, (5, 30, 6, 0), 0), (99, 2, 8, (14, 0, 14, 30), 0)]
+    return pd.DataFrame({
+        "H_ID": [r[0] for r in rows], "P_ID": 1, "W_ID": [r[1] for r in rows], "W_ZWECK": [r[2] for r in rows],
+        "W_SZS": [r[3][0] for r in rows], "W_SZM": [r[3][1] for r in rows],
+        "W_AZS": [r[3][2] for r in rows], "W_AZM": [r[3][3] for r in rows], "W_FOLGETAG": [r[4] for r in rows],
+        "W_RBW": 0, "W_SO1": 1, "hvm_imp": 4, "wegkm": 5.0, "wegkm_imp": 5.0, "wegmin_imp1": 30.0})
+
+
 def test_the_seed_marks_exactly_the_legs_the_trip_build_imputes():
     """Property over the fixture chains: the seed's per-leg marker (trips.mark_time_imputed_legs on the MiD legs)
     equals the trip build's time_imputed on the same chains after stage A, leg by leg, and both equal the legs the
     rule imputes. Donor 99/1 is the only valid chain (the stage-A pools)."""
     from braunschweig.popsim.trips import TIME_IMPUTED_COLUMN, build_validated_trip_table, mark_time_imputed_legs
-    rows = []
-    for h_id, (legs, _expected) in enumerate(_MASK_CASES.values(), start=1):
-        rows += [(h_id, w_id, purpose, times) for w_id, (purpose, times) in enumerate(legs, start=1)]
-    rows += [(99, 1, 1, (5, 30, 6, 0)), (99, 2, 8, (14, 0, 14, 30))]
-    wege = pd.DataFrame({
-        "H_ID": [r[0] for r in rows], "P_ID": 1, "W_ID": [r[1] for r in rows], "W_ZWECK": [r[2] for r in rows],
-        "W_SZS": [r[3][0] for r in rows], "W_SZM": [r[3][1] for r in rows],
-        "W_AZS": [r[3][2] for r in rows], "W_AZM": [r[3][3] for r in rows],
-        "W_RBW": 0, "W_SO1": 1, "W_FOLGETAG": 0, "hvm_imp": 4, "wegkm": 5.0, "wegkm_imp": 5.0, "wegmin_imp1": 30.0})
+    wege = _mask_case_wege()
 
     seed = mark_time_imputed_legs(wege).sort_values(["H_ID", "W_ID"])
     h_ids = list(range(1, len(_MASK_CASES) + 1)) + [99]
@@ -613,40 +626,6 @@ def test_the_seed_marks_exactly_the_legs_the_trip_build_imputes():
         assert np.array_equal(chain["departure_time"].to_numpy()[kept] % 86400.0, reported_dep), case
         assert np.array_equal(chain["arrival_time"].to_numpy()[kept] % 86400.0, reported_arr), case
     assert not seed.loc[seed["H_ID"] == 99, TIME_IMPUTED_COLUMN].any()
-
-
-def test_the_seed_reads_the_mid_times_as_the_trip_build_repairs_them():
-    """Guard of the seed's time path (trips._mid_leg_times_as_the_trip_build_reads) against the trip build it mirrors
-    (build_trip_table's midnight repair, then the first PlanValidator.repair_trips): on legs with a midnight
-    crossing, coded times and an rbW leg the trip build drops, both give the same seconds on every kept leg."""
-    from braunschweig.popsim.plan_validation import PlanValidator
-    from braunschweig.popsim.trips import (_mid_leg_times_as_the_trip_build_reads, build_trip_table,
-                                           legs_kept_by_the_trip_build)
-    legs = []
-    for h_id, (case_legs, _expected) in enumerate(_MASK_CASES.values(), start=1):
-        legs += [(h_id, w_id, purpose, times, 0) for w_id, (purpose, times) in enumerate(case_legs, start=1)]
-    # An rbW summary leg (dropped by the trip build) between a night leg and a leg arriving before it.
-    legs += [(98, 1, 1, (21, 0, 21, 30), 0), (98, 2, 2, (701, 701, 701, 701), 1), (98, 3, 8, (2, 0, 1, 40), 0)]
-    wege = pd.DataFrame({
-        "H_ID": [r[0] for r in legs], "P_ID": 1, "W_ID": [r[1] for r in legs], "W_ZWECK": [r[2] for r in legs],
-        "W_SZS": [r[3][0] for r in legs], "W_SZM": [r[3][1] for r in legs],
-        "W_AZS": [r[3][2] for r in legs], "W_AZM": [r[3][3] for r in legs], "W_RBW": [r[4] for r in legs],
-        "W_SO1": 1, "W_FOLGETAG": 0, "hvm_imp": 4, "wegkm": 5.0, "wegkm_imp": 5.0, "wegmin_imp1": 30.0})
-    kept = legs_kept_by_the_trip_build(wege, exclude_rbw_legs=True, drop_leading_arrive_home_leg=True)
-    seed_dep, seed_arr = _mid_leg_times_as_the_trip_build_reads(kept, household_col="H_ID", person_col="P_ID",
-                                                                trip_col="W_ID")
-    seed = kept.assign(departure_time=seed_dep, arrival_time=seed_arr).sort_values(["H_ID", "W_ID"])
-
-    persons = pd.DataFrame({"person_id": [f"p{h}" for h in sorted(wege["H_ID"].unique())],
-                            "H_ID": sorted(wege["H_ID"].unique()), "P_ID": 1})
-    table = build_trip_table(persons, wege, exclude_rbw_legs=True, drop_leading_arrive_home_leg=True)
-    table, _report = PlanValidator().repair_trips(table)
-    table = table[~table["is_synthetic_closure"]].sort_values(["H_ID", "W_ID"])
-    assert table[["H_ID", "W_ID"]].to_numpy().tolist() == seed[["H_ID", "W_ID"]].to_numpy().tolist()
-    for column in ("departure_time", "arrival_time"):
-        assert np.array_equal(table[column].to_numpy(), seed[column].to_numpy(), equal_nan=True), column
-    # The fixture exercises the repair: some time moved to the next day.
-    assert (seed["arrival_time"] > 86400.0).any()
 
 
 def _imputed_time_wege(case):
@@ -680,6 +659,9 @@ def _imputed_time_wege(case):
             "late_duty_then_night_legs": [
                 (1, (13, 0, 13, 30)), (8, (22, 0, 23, 0)), (4, (23, 30, 0, 10)), (4, (99, 99, 99, 99)),
                 (8, (1, 0, 1, 20))]}
+    # The legs (W_ID) MiD flags as arriving on the next day; every other leg carries W_FOLGETAG 0.
+    next_day = {"early_duty_then_coded_leg_before_midnight_leg": {5}, "partial_arrival_across_midnight": {3, 4},
+                "partial_departure_across_midnight": {3, 4}, "late_duty_then_night_legs": {3, 4, 5}}.get(case, set())
     legs = [(1, 1, w_id + 1, purpose, times) for w_id, (purpose, times) in enumerate(days[case])]
     legs += [(5, 1, 1, 1, (5, 30, 6, 0)), (5, 1, 2, 8, (14, 0, 14, 30))]
     return pd.DataFrame({
@@ -687,7 +669,8 @@ def _imputed_time_wege(case):
         "W_ZWECK": [leg[3] for leg in legs], "W_RBW": 0, "W_SO1": 1,
         "W_SZS": [leg[4][0] for leg in legs], "W_SZM": [leg[4][1] for leg in legs],
         "W_AZS": [leg[4][2] for leg in legs], "W_AZM": [leg[4][3] for leg in legs],
-        "W_FOLGETAG": 0, "hvm_imp": 4, "wegkm": 5.0, "wegkm_imp": 5.0, "wegmin_imp1": 30.0})
+        "W_FOLGETAG": [1 if leg[0] == 1 and leg[2] in next_day else 0 for leg in legs],
+        "hvm_imp": 4, "wegkm": 5.0, "wegkm_imp": 5.0, "wegmin_imp1": 30.0})
 
 
 @pytest.mark.parametrize("case, expected_class, n_with_readable_class", [
@@ -815,15 +798,7 @@ def test_the_whole_chain_mode_marks_every_leg_of_a_rewritten_chain_on_both_sides
     the seed marks every kept leg of a donor with an unreadable leg, and the trip build marks every trip of the
     persons stage A imputed: the same legs."""
     from braunschweig.popsim.trips import TIME_IMPUTED_COLUMN, build_validated_trip_table, mark_time_imputed_legs
-    rows = []
-    for h_id, (legs, _expected) in enumerate(_MASK_CASES.values(), start=1):
-        rows += [(h_id, w_id, purpose, times) for w_id, (purpose, times) in enumerate(legs, start=1)]
-    rows += [(99, 1, 1, (5, 30, 6, 0)), (99, 2, 8, (14, 0, 14, 30))]
-    wege = pd.DataFrame({
-        "H_ID": [r[0] for r in rows], "P_ID": 1, "W_ID": [r[1] for r in rows], "W_ZWECK": [r[2] for r in rows],
-        "W_SZS": [r[3][0] for r in rows], "W_SZM": [r[3][1] for r in rows],
-        "W_AZS": [r[3][2] for r in rows], "W_AZM": [r[3][3] for r in rows],
-        "W_RBW": 0, "W_SO1": 1, "W_FOLGETAG": 0, "hvm_imp": 4, "wegkm": 5.0, "wegkm_imp": 5.0, "wegmin_imp1": 30.0})
+    wege = _mask_case_wege()
     seed = mark_time_imputed_legs(wege, time_imputation_mode="whole_chain")
     assert seed.groupby("H_ID")[TIME_IMPUTED_COLUMN].all().drop(99).all()
     assert not seed.loc[seed["H_ID"] == 99, TIME_IMPUTED_COLUMN].any()
@@ -834,3 +809,86 @@ def test_the_whole_chain_mode_marks_every_leg_of_a_rewritten_chain_on_both_sides
     own = table[~table["is_synthetic_closure"] & table[TIME_IMPUTED_COLUMN]]
     assert len(own) and own.groupby("H_ID").size().to_dict() == wege[wege["H_ID"].isin(own["H_ID"])].groupby(
         "H_ID").size().to_dict()
+
+
+#: Day evidence for stage A (PR #722 second review): a leg is (W_ZWECK, (W_SZS, W_SZM, W_AZS, W_AZM), W_FOLGETAG,
+#: wegmin_imp1). An early duty (05:30-06:00 to work, 14:00-14:30 home) precedes each night part, so a needless
+#: whole-chain rewrite shows as a lost class. Expected: the legs with an imputed time, and the class on both sides.
+_EARLY = [(1, (5, 30, 6, 0), 0, 30.0), (8, (14, 0, 14, 30), 0, 30.0)]
+_DAY_EVIDENCE_CASES = {
+    # Review case 1: the 01:00 arrival of the first post-midnight trip is coded; both night trips are flagged.
+    "missing_arrival_first_trip_after_midnight": (_EARLY + [
+        (4, (22, 0, 22, 30), 0, 30.0), (7, (0, 40, 99, 99), 1, 20.0), (8, (1, 30, 1, 50), 1, 20.0)],
+        [False, False, False, True, False], "early"),
+    "missing_departure_first_trip_after_midnight": (_EARLY + [
+        (4, (22, 0, 22, 30), 0, 30.0), (7, (99, 99, 1, 0), 1, 20.0), (8, (1, 30, 1, 50), 1, 20.0)],
+        [False, False, False, True, False], "early"),
+    "missing_arrival_last_trip": (_EARLY + [
+        (4, (22, 0, 22, 30), 0, 30.0), (7, (0, 40, 1, 0), 1, 20.0), (8, (1, 30, 99, 99), 1, 20.0)],
+        [False, False, False, False, True], "early"),
+    "missing_departure_later_trip_after_midnight": (_EARLY + [
+        (4, (22, 0, 22, 30), 0, 30.0), (7, (0, 40, 1, 0), 1, 20.0), (8, (99, 99, 1, 50), 1, 20.0)],
+        [False, False, False, False, True], "early"),
+    "missing_arrival_before_midnight": (_EARLY + [
+        (4, (22, 0, 99, 99), 0, 30.0), (7, (0, 40, 1, 0), 1, 20.0), (8, (1, 30, 1, 50), 1, 20.0)],
+        [False, False, True, False, False], "early"),
+    "missing_arrival_crossing_midnight_flagged": (_EARLY + [
+        (4, (23, 50, 99, 99), 1, 30.0), (8, (0, 40, 1, 0), 1, 20.0)],
+        [False, False, True, False], "early"),
+    # Review case 2: no leg is flagged; the implied 03:10 departure overlaps the 03:15 arrival. No day change
+    # without evidence: the chain is inconsistent and rewritten whole (every leg marked).
+    "same_day_overlap_without_evidence": ([
+        (4, (2, 50, 3, 15), 0, 25.0), (7, (99, 99, 3, 30), 0, 20.0), (8, (4, 0, 4, 15), 0, 15.0)],
+        [True, True, True], "other"),
+    # The genuine overnight counterpart: flagged, consistent, only the partial leg imputed.
+    "overnight_with_evidence": ([
+        (4, (23, 50, 0, 15), 1, 25.0), (7, (99, 99, 0, 30), 1, 10.0), (8, (1, 0, 1, 15), 1, 15.0)],
+        [False, True, False], "other"),
+    # The filled arrival of an unflagged leg would fall on the next day: reported day, clock and own duration
+    # disagree, so the chain is rewritten whole.
+    "filled_arrival_contradicts_the_flag": (_EARLY + [
+        (4, (23, 50, 99, 99), 0, 30.0), (8, (0, 40, 1, 0), 1, 20.0)],
+        [True, True, True, True], "other"),
+}
+
+
+@pytest.mark.parametrize("case", list(_DAY_EVIDENCE_CASES))
+def test_the_day_of_every_readable_clock_comes_from_the_next_day_flag(case):
+    """The seed and the validated trip build resolve the day of every readable clock from W_FOLGETAG (never from
+    the order of the clocks), mark the same legs, keep every unmarked leg's reported clock on its reported day, and
+    give the same class."""
+    from braunschweig.popsim.mid.participation import derive_work_time_class_seed
+    from braunschweig.popsim.trips import TIME_IMPUTED_COLUMN, build_validated_trip_table, mark_time_imputed_legs
+    legs, expected_mask, expected_class = _DAY_EVIDENCE_CASES[case]
+    rows = [(1, w_id, *leg) for w_id, leg in enumerate(legs, start=1)]
+    rows += [(5, 1, 1, (5, 30, 6, 0), 0, 30.0), (5, 2, 8, (14, 0, 14, 30), 0, 30.0)]
+    wege = pd.DataFrame({
+        "H_ID": [r[0] for r in rows], "P_ID": 1, "W_ID": [r[1] for r in rows], "W_ZWECK": [r[2] for r in rows],
+        "W_SZS": [r[3][0] for r in rows], "W_SZM": [r[3][1] for r in rows],
+        "W_AZS": [r[3][2] for r in rows], "W_AZM": [r[3][3] for r in rows], "W_FOLGETAG": [r[4] for r in rows],
+        "wegmin_imp1": [r[5] for r in rows], "W_RBW": 0, "W_SO1": 1, "hvm_imp": 4, "wegkm": 5.0, "wegkm_imp": 5.0})
+    seed_marks = mark_time_imputed_legs(wege)
+    assert seed_marks.loc[seed_marks["H_ID"] == 1, TIME_IMPUTED_COLUMN].tolist() == expected_mask
+    seed = derive_work_time_class_seed(
+        pd.DataFrame({"H_ID": [1, 5], "P_ID": [1, 1], "HP_ALTER": [40, 45],
+                      "employment_status": ["vollzeit", "vollzeit"], "member_imputed": [False, False],
+                      "source_H_ID": [1, 5], "source_P_ID": [1, 1]}),
+        wege, exclude_rbw_legs=True, drop_leading_arrive_home_leg=True, max_unclassified_stay_share=1.0)
+    assert seed.set_index(["H_ID", "P_ID"])["work_time_class"][(1, 1)] == expected_class
+
+    table, _report = build_validated_trip_table(pd.DataFrame({"person_id": ["p", "q"], "H_ID": [1, 5], "P_ID": 1}),
+                                                wege, exclude_rbw_legs=True, drop_leading_arrive_home_leg=True,
+                                                resample=True, random_seed=0)
+    chain = table[(table["person_id"] == "p") & ~table["is_synthetic_closure"]].sort_values("W_ID")
+    assert chain[TIME_IMPUTED_COLUMN].tolist() == expected_mask
+    # Every unmarked leg keeps its reported clock on the day its flag gives (departure: the next day once an
+    # earlier leg arrived there, or when its own flagged trip starts after midnight).
+    crossed = False
+    for (_purpose, t, flag, _d), marked, dep, arr in zip(legs, expected_mask, chain["departure_time"],
+                                                         chain["arrival_time"]):
+        dep_clock, arr_clock = (t[0] * 60 + t[1]) * 60.0, (t[2] * 60 + t[3]) * 60.0
+        if not marked:
+            dep_day = 1 if crossed or (flag == 1 and dep_clock <= arr_clock) else 0
+            assert (dep, arr) == (dep_clock + 86400.0 * dep_day, arr_clock + 86400.0 * (1 if crossed or flag else 0))
+        crossed = crossed or flag == 1
+    assert _reporting_day_class(table).get("p", "other") == expected_class

@@ -338,8 +338,9 @@ def require_time_imputed_marker(table: pd.DataFrame, *, where: str) -> pd.Series
     return _require_trip_marker(table, TIME_IMPUTED_COLUMN, where=where)
 
 
-def legs_with_imputed_times(person_keys: pd.DataFrame, diary_order, departure_s, arrival_s, wegmin_minutes, *,
-                            max_plan_time_seconds: float, mode: str | None = None) -> np.ndarray:
+def legs_with_imputed_times(person_keys: pd.DataFrame, diary_order, departure_s, arrival_s, wegmin_minutes,
+                            next_day_flags=None, *, max_plan_time_seconds: float,
+                            mode: str | None = None) -> np.ndarray:
     """Bool per row: the trip build's coded-time imputation (cascade stage A) writes at least one time of this leg.
 
     The ONE predicate of the imputed legs, shared by :func:`_impute_nan_time_unfixable` (which rows of the trip
@@ -358,9 +359,13 @@ def legs_with_imputed_times(person_keys: pd.DataFrame, diary_order, departure_s,
     diary_order:
         Within-person leg order (MiD ``W_ID``).
     departure_s, arrival_s:
-        Seconds after midnight as the trip build reads them before stage A (NaN = unreadable).
+        Reported clock seconds after midnight (NaN = unreadable), as ``time_imputation.chain_evidence`` reads
+        them on both sides.
     wegmin_minutes:
         Own leg duration ``wegmin_imp1`` in minutes.
+    next_day_flags:
+        MiD ``W_FOLGETAG`` as ``work_time_classes.mid_next_day_flags`` gives it (the day evidence of the clocks;
+        ``time_imputation.chain_evidence``).
     max_plan_time_seconds:
         The plan bound of the trip build's ``PlanValidator``.
     mode:
@@ -375,6 +380,8 @@ def legs_with_imputed_times(person_keys: pd.DataFrame, diary_order, departure_s,
     departure_s = np.asarray(departure_s, dtype=float)
     arrival_s = np.asarray(arrival_s, dtype=float)
     wegmin_minutes = np.asarray(wegmin_minutes, dtype=float)
+    next_day_flags = (np.full(len(departure_s), np.nan) if next_day_flags is None
+                      else np.asarray(next_day_flags, dtype=float))
     out = np.zeros(len(departure_s), dtype=bool)
     unreadable = np.isnan(departure_s) | np.isnan(arrival_s)
     if not unreadable.any():
@@ -389,38 +396,9 @@ def legs_with_imputed_times(person_keys: pd.DataFrame, diary_order, departure_s,
     blocks = np.split(frame["_position"].to_numpy(), np.flatnonzero(np.diff(person_codes)) + 1)
     for positions in blocks:
         out[positions] = plan_chain_imputation(
-            departure_s[positions], arrival_s[positions], wegmin_minutes[positions],
+            departure_s[positions], arrival_s[positions], wegmin_minutes[positions], next_day_flags[positions],
             max_plan_time_seconds=max_plan_time_seconds, mode=mode).imputed_legs
     return out
-
-
-def _mid_leg_times_as_the_trip_build_reads(legs: pd.DataFrame, *, household_col: str, person_col: str,
-                                           trip_col: str) -> tuple[np.ndarray, np.ndarray]:
-    """Departure and arrival seconds of MiD legs as stage A sees them: :func:`mid_time_seconds`, then the eqasim
-    midnight repair ``hts.fix_trip_times`` in diary order twice, as :func:`build_trip_table` (its step 6) and the
-    first ``PlanValidator.repair_trips`` apply it before stage A. A readable leg crossing midnight then has its
-    arrival on the next day here as there, so :func:`legs_with_imputed_times` reads the same chain on both sides.
-    A mirror, not a shared call (the trip build repairs inside its own frames): tests/test_work_time_class_control.py
-    runs both on one fixture with midnight, coded and rbW legs and requires identical seconds."""
-    frame = pd.DataFrame({
-        "person_id": legs.groupby([household_col, person_col], sort=True, dropna=False).ngroup().to_numpy(),
-        "_order": legs[trip_col].to_numpy(),
-        "departure_time": mid_time_seconds(legs, "W_SZS", "W_SZM").to_numpy(),
-        "arrival_time": mid_time_seconds(legs, "W_AZS", "W_AZM").to_numpy(),
-        "_position": np.arange(len(legs)),
-    })
-    frame = frame.sort_values(["person_id", "_order"], kind="stable", ignore_index=True)
-    frame["trip_id"] = np.arange(len(frame))
-    frame = hts.compute_first_last(frame)
-    for _pass in range(2):
-        times = hts.fix_trip_times(frame[["departure_time", "arrival_time", "is_first_trip", "is_last_trip"]].copy())
-        frame["departure_time"] = times["departure_time"]
-        frame["arrival_time"] = times["arrival_time"]
-    departure_s = np.empty(len(frame))
-    arrival_s = np.empty(len(frame))
-    departure_s[frame["_position"].to_numpy()] = frame["departure_time"].to_numpy()
-    arrival_s[frame["_position"].to_numpy()] = frame["arrival_time"].to_numpy()
-    return departure_s, arrival_s
 
 
 def mark_time_imputed_legs(kept_legs: pd.DataFrame, *, household_col: str = "H_ID",
@@ -429,20 +407,22 @@ def mark_time_imputed_legs(kept_legs: pd.DataFrame, *, household_col: str = "H_I
                            time_imputation_mode: str | None = None) -> pd.DataFrame:
     """``kept_legs`` (the legs :func:`legs_kept_by_the_trip_build` returned) plus the bool column
     :data:`TIME_IMPUTED_COLUMN`: True on every leg the trip build's coded-time imputation writes a time of
-    (:func:`legs_with_imputed_times` on the times :func:`build_trip_table` reads, ``W_SZS/W_SZM`` and
-    ``W_AZS/W_AZM`` through :func:`mid_time_seconds` and its midnight repair, and on ``wegmin_imp1``). The seed's
-    counterpart of the trip table's marker, as :func:`mark_dropped_followers` is of ``followed_by_dropped_leg``.
+    (:func:`legs_with_imputed_times` on the evidence ``time_imputation.chain_evidence`` reads, the reported clocks
+    ``W_SZS/W_SZM`` and ``W_AZS/W_AZM`` and the next-day flag ``W_FOLGETAG``, the same reading the trip build's
+    stage A makes of the same MiD columns on the trip table, and on ``wegmin_imp1``). The seed's counterpart of the
+    trip table's marker, as :func:`mark_dropped_followers` is of ``followed_by_dropped_leg``.
 
     ``max_plan_time_seconds`` defaults to ``plan_validation.MAX_PLAN_TIME_SECONDS``, the bound of the trip build's
     validator. Without a ``wegmin_imp1`` column (not an MiD delivery) no leg can be filled, so every person with an
     unreadable leg is marked whole, as the trip build (which then skips stage A) leaves it to the replacement;
     that case is logged as a warning."""
     from braunschweig.popsim.plan_validation import MAX_PLAN_TIME_SECONDS
+    from braunschweig.popsim.time_imputation import chain_evidence
 
     bound_s = float(MAX_PLAN_TIME_SECONDS if max_plan_time_seconds is None else max_plan_time_seconds)
     out = kept_legs.copy()
-    departure_s, arrival_s = _mid_leg_times_as_the_trip_build_reads(
-        out, household_col=household_col, person_col=person_col, trip_col=trip_col)
+    departure, arrival, next_day_flags, _source = chain_evidence(out)
+    departure_s, arrival_s = departure.to_numpy(), arrival.to_numpy()
     unreadable = np.isnan(departure_s) | np.isnan(arrival_s)
     if "wegmin_imp1" in out.columns:
         wegmin_minutes = out["wegmin_imp1"].astype(float).to_numpy()
@@ -454,7 +434,7 @@ def mark_time_imputed_legs(kept_legs: pd.DataFrame, *, household_col: str = "H_I
                            int(unreadable.sum()), TIME_IMPUTED_COLUMN)
     out[TIME_IMPUTED_COLUMN] = legs_with_imputed_times(
         out[[household_col, person_col]], out[trip_col].to_numpy(), departure_s, arrival_s, wegmin_minutes,
-        max_plan_time_seconds=bound_s, mode=time_imputation_mode)
+        next_day_flags.to_numpy(), max_plan_time_seconds=bound_s, mode=time_imputation_mode)
     keys = [household_col, person_col]
     n_persons = int(out[keys].drop_duplicates().shape[0])
     n_unreadable = int(out.loc[unreadable, keys].drop_duplicates().shape[0])
@@ -2038,6 +2018,7 @@ def _impute_nan_time_unfixable(
         DEFAULT_WHOLE_CHAIN_FALLBACK_WARN_SHARE,
         MODE_KEEP_READABLE,
         TIME_IMPUTATION_SEED_OFFSET,
+        chain_evidence,
         impute_chain_times,
     )
 
@@ -2067,10 +2048,16 @@ def _impute_nan_time_unfixable(
     order_col = "W_ID" if "W_ID" in table.columns else "trip_index"
     candidate_rows = table["person_id"].isin(nan_time_persons).to_numpy()
     rule_marks = np.zeros(len(table), dtype=bool)
+    candidates = table.loc[candidate_rows]
+    if mode == MODE_KEEP_READABLE:
+        # The same evidence reading as impute_chain_times and the seed (reported MiD clocks, W_FOLGETAG).
+        clock_dep, clock_arr, next_day, _source = chain_evidence(candidates)
+    else:
+        clock_dep, clock_arr = candidates["departure_time"], candidates["arrival_time"]
+        next_day = pd.Series(np.nan, index=candidates.index)
     rule_marks[candidate_rows] = legs_with_imputed_times(
-        table.loc[candidate_rows, ["person_id"]], table.loc[candidate_rows, order_col].to_numpy(),
-        table.loc[candidate_rows, "departure_time"].to_numpy(), table.loc[candidate_rows, "arrival_time"].to_numpy(),
-        table.loc[candidate_rows, "wegmin_imp1"].astype(float).to_numpy(),
+        candidates[["person_id"]], candidates[order_col].to_numpy(), clock_dep.to_numpy(), clock_arr.to_numpy(),
+        candidates["wegmin_imp1"].astype(float).to_numpy(), next_day.to_numpy(),
         max_plan_time_seconds=validator.max_plan_time_seconds, mode=mode)
 
     rng = np.random.RandomState(random_seed + TIME_IMPUTATION_SEED_OFFSET)

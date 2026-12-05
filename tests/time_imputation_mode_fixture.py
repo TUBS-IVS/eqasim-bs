@@ -25,11 +25,16 @@ DIARIES = [
     # Mixed diaries (sorted before the fully coded ones).
     (4, [(1, (5, 30, 6, 0), 30.0), (8, (14, 0, 14, 30), 30.0), (4, NO_ANSWER, 15.0), (8, (18, 0, 18, 30), 30.0)]),
     (5, [(1, (7, 30, 8, 0), 30.0), (4, (17, 0, 99, 99), 25.0), (8, (19, 0, 19, 20), 20.0)]),
+    # The return home at 00:30 is flagged as arriving on the next day (W_FOLGETAG 1, NEXT_DAY below).
     (6, [(1, (20, 0, 20, 30), 30.0), (4, NO_ANSWER, 10.0), (8, (0, 30, 0, 50), 20.0)]),
     # Fully coded (rbW-style) diaries.
     (7, [(1, CODED, 25.0), (8, CODED, 25.0)]),
     (8, [(1, CODED, 45.0), (4, CODED, 10.0), (8, CODED, 35.0)]),
 ]
+
+
+#: W_FOLGETAG per (H_ID, W_ID) where it is not 0: 1 = arrival on the next day; 701 on the coded rbW-style legs.
+NEXT_DAY = {(6, 3): 1, **{(h_id, w_id): 701 for h_id in (7, 8) for w_id in (1, 2, 3)}}
 
 
 def wege() -> pd.DataFrame:
@@ -39,7 +44,8 @@ def wege() -> pd.DataFrame:
         "H_ID": [r[0] for r in rows], "P_ID": 1, "W_ID": [r[1] for r in rows], "W_ZWECK": [r[2] for r in rows],
         "W_SZS": [r[3][0] for r in rows], "W_SZM": [r[3][1] for r in rows],
         "W_AZS": [r[3][2] for r in rows], "W_AZM": [r[3][3] for r in rows],
-        "hvm_imp": 4, "wegkm_imp": 5.0, "wegmin_imp1": [r[4] for r in rows]})
+        "hvm_imp": 4, "wegkm_imp": 5.0, "wegmin_imp1": [r[4] for r in rows],
+        "W_FOLGETAG": [NEXT_DAY.get((r[0], r[1]), 0) for r in rows]})
 
 
 def persons() -> pd.DataFrame:

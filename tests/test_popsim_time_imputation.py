@@ -263,14 +263,14 @@ def test_fixed_trip_durations_alone_exceeding_bound_still_skipped():
 
 def _mixed_person(person_id: str, legs: list[tuple]) -> list[dict]:
     """Rows for one person with readable and unreadable legs: ``legs`` holds
-    ``(purpose, departure_s, arrival_s, wegmin_minutes)`` per leg in diary order
-    (NaN = the MiD time was coded)."""
+    ``(purpose, departure_s, arrival_s, wegmin_minutes[, W_FOLGETAG])`` per leg in diary order
+    (NaN = the MiD time was coded; the next-day flag defaults to 0)."""
     return [{
         "person_id": person_id, "W_ID": i + 1,
-        "departure_time": dep, "arrival_time": arr,
-        "trip_duration": arr - dep, "activity_duration": float("nan"),
-        "following_purpose": purpose, "wegmin_imp1": wegmin,
-    } for i, (purpose, dep, arr, wegmin) in enumerate(legs)]
+        "departure_time": leg[1], "arrival_time": leg[2],
+        "trip_duration": leg[2] - leg[1], "activity_duration": float("nan"),
+        "following_purpose": leg[0], "wegmin_imp1": leg[3], "W_FOLGETAG": leg[4] if len(leg) > 4 else 0,
+    } for i, leg in enumerate(legs)]
 
 
 NAN = float("nan")
@@ -337,17 +337,17 @@ def test_readable_times_are_kept_and_only_the_missing_ones_imputed(case):
 @pytest.mark.parametrize("legs, next_day_legs", [
     # Leisure 20:00-20:30, a coded leg, home 00:30-00:50: the midnight repair cannot move the 00:30 leg (the leg
     # before it has no time), so the plan reads it on the next day.
-    ([("leisure", 20 * H, 20.5 * H, 30.0), ("shop", NAN, NAN, 10.0), ("home", 0.5 * H, 0.5 * H + 1200.0, 20.0)],
-     [2]),
+    ([("leisure", 20 * H, 20.5 * H, 30.0, 0), ("shop", NAN, NAN, 10.0, 0),
+      ("home", 0.5 * H, 0.5 * H + 1200.0, 20.0, 1)], [2]),
     # Work 22:00-23:00, leisure 23:30-00:10 (the repair already read its arrival as 24:10), a coded leg, home
     # 01:00-01:20.
-    ([("work", 22 * H, 23 * H, 60.0), ("leisure", 23.5 * H, 24 * H + 600.0, 40.0), ("shop", NAN, NAN, 10.0),
-      ("home", 1 * H, 1 * H + 1200.0, 20.0)], [3]),
+    ([("work", 22 * H, 23 * H, 60.0, 0), ("leisure", 23.5 * H, 24 * H + 600.0, 40.0, 1), ("shop", NAN, NAN, 10.0, 1),
+      ("home", 1 * H, 1 * H + 1200.0, 20.0, 1)], [3]),
 ])
 def test_a_readable_leg_after_midnight_behind_a_coded_leg_is_read_on_the_next_day(legs, next_day_legs):
-    """A readable leg after a run of coded legs whose time is earlier than the last readable arrival lies on the
-    next day: its clock times are kept (+24 h), the coded leg is filled into the gap, and the readable times are
-    not rewritten from a daytime anchor (which would erase a late or night day)."""
+    """A readable leg after a run of coded legs that MiD flags as arriving on the next day (W_FOLGETAG) lies there:
+    its clock times are kept (+24 h), the coded leg is filled into the gap, and the readable times are not rewritten
+    from a daytime anchor (which would erase a late or night day)."""
     df = _base_frame(_pool_persons() + _mixed_person("m1", legs))
     out, report = impute_chain_times(df, {"m1"}, rng=np.random.RandomState(0), max_plan_time_seconds=MAX_PLAN_S)
     assert report.n_gap_filled == 1 and report.n_whole_chain_fallback == 0
@@ -511,7 +511,7 @@ def _validated_build_without_timed_donors(diaries):
         "H_ID": [r[0] for r in rows], "P_ID": 1, "W_ID": [r[1] for r in rows], "W_ZWECK": [r[2] for r in rows],
         "W_SZS": [r[3][0] for r in rows], "W_SZM": [r[3][1] for r in rows],
         "W_AZS": [r[3][2] for r in rows], "W_AZM": [r[3][3] for r in rows],
-        "hvm_imp": 4, "wegkm_imp": 5.0, "wegmin_imp1": [r[4] for r in rows]})
+        "hvm_imp": 4, "wegkm_imp": 5.0, "wegmin_imp1": [r[4] for r in rows], "W_FOLGETAG": 0})
     persons = pd.DataFrame({"person_id": [f"p{h}" for h in diaries], "H_ID": list(diaries), "P_ID": 1})
     table, _report = popsim_trips.build_validated_trip_table(persons, wege, resample=True, random_seed=0)
     return table
@@ -552,3 +552,23 @@ def test_the_whole_chain_mode_reproduces_the_base_trip_build():
     # The default mode keeps the readable times, so it differs from the base on these diaries.
     default = trip_times(build_validated_trip_table)
     assert set(default["person_id"]) != set(expected["person_id"])
+
+
+@pytest.mark.parametrize("mode, planned", [
+    ("whole_chain", {"whole_chain_mode": 1, "fully_coded": 1}),
+    ("keep_readable", {"gap_filled": 1, "fully_coded": 1}),
+])
+def test_without_pools_the_breakdowns_cover_every_candidate(mode, planned):
+    """PR #722 second review: with no valid person (no pools) both persons go to stage B. The planned and the
+    skipped breakdowns account for every candidate in both modes, and the times stay missing (the whole_chain
+    branch keeps the base behaviour)."""
+    rows = _mixed_person("m1", [("work", 7 * H, 7.5 * H, 30.0), ("shop", NAN, NAN, 10.0),
+                                ("home", 17 * H, 17 * H + 1200.0, 20.0)])
+    rows += _nan_time_person("n1", ["work", "home"], [10.0, 15.0])
+    out, report = impute_chain_times(_base_frame(rows), {"m1", "n1"}, rng=np.random.RandomState(0),
+                                     max_plan_time_seconds=MAX_PLAN_S, mode=mode)
+    assert report.n_candidates == report.n_skipped == 2
+    assert {k: v for k, v in report.planned_outcomes.items() if v} == planned
+    assert {k: v for k, v in report.skipped_by_outcome.items() if v} == planned
+    assert out.loc[out["person_id"] == "n1", "departure_time"].isna().all()
+    assert out.loc[out["person_id"] == "m1", "departure_time"].isna().sum() == 1

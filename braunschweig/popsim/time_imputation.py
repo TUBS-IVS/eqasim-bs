@@ -13,19 +13,21 @@ MiD-imputed per-trip duration ``wegmin_imp1`` (minutes; fully populated and
 code-free for all rbW rows, audited) and ``wegkm_imp`` distances are real —
 and imputes ONLY the missing clock times.  Every readable reported time is kept
 byte-identical.  Per person, in diary order (``W_ID``), a leg is *readable*
-(both times), *partial* (one time) or *missing* (neither).  The rule is decided
+(both times), *partial* (one time) or *missing* (neither).  The reported
+clocks are read from the MiD columns and placed on their reported day by MiD's
+next-day flag ``W_FOLGETAG`` alone (``chain_evidence``,
+``braunschweig.calibration.work_time_classes.mid_next_day_offsets``, the rule
+the seed's stays use): never from the order of the clocks.  The rule is decided
 by :func:`plan_chain_imputation` from the readable times, the own durations and
 the activity floor alone (no random draw), so the PopulationSim seed computes
 the same per-leg mask (``braunschweig.popsim.trips.legs_with_imputed_times``):
 
 - partial leg: the missing time from the other and the own duration
   (``arr = dep + wegmin_imp1 * 60`` or ``dep = arr - wegmin_imp1 * 60``);
-- a leg next to an unreadable time (the leg before it has one, or its own
-  departure is one) that starts, after the partial-leg fill, before the last
-  known arrival lies on the next day (the trip build's midnight repair
-  compares a leg only with the leg right before it, and never across a missing
-  time): it and every later leg are read 24 h later, their clock times kept
-  (e.g. 23:50 with a coded arrival, then 00:40-01:00);
+- a filled arrival must fall on the day the leg's flag reports, and a readable
+  leg must not end before it starts on its reported days; otherwise reported
+  day, clocks and own duration disagree and the whole chain is rewritten (no
+  reported clock is ever moved to another day without the flag);
 - a run of missing legs between two readable anchors (the previous arrival and
   the next departure) is placed inside that gap: the own trip durations plus
   activity dwells drawn from the empirical pool (below), scaled proportionally
@@ -45,7 +47,8 @@ the same per-leg mask (``braunschweig.popsim.trips.legs_with_imputed_times``):
   keep-readable rule, and the floor applies only to the dwell scaling below).
 
 Whole-chain fallback: when a needed ``wegmin_imp1`` is missing or coded, the
-readable (and partial-filled) times are not ordered or leave the day, or a run
+readable (and partial-filled) times on their reported days are not ordered,
+leave the day or contradict the flag, or a run
 cannot hold its own durations plus the floors, the person's whole chain is
 imputed as a chain of missing legs (every time rewritten).  A plan that needs
 no draw (partial legs only) is filled even when no pool can be built; a plan
@@ -66,9 +69,11 @@ chain rewritten in sorted person order on one stream, no end clamp, every
 candidate skipped when no pool can be built, and no re-derived trip order in
 the caller; it reproduces base commit 8a13c796 byte-identically
 (``tests/fixtures/time_imputation_whole_chain_base_8a13c796.csv``). The
-next-day reading, the trip-order re-derivation before the re-repair
-(``trips._impute_nan_time_unfixable``) and the clamps belong to
-``keep_readable`` only.
+day evidence from ``W_FOLGETAG``, the trip-order re-derivation before the
+re-repair (``trips._impute_nan_time_unfixable``) and the clamps belong to
+``keep_readable`` only. Both breakdowns of the report (planned and skipped by
+outcome) cover every candidate on every path, the empty-pool paths and the
+candidates without rows (``absent_from_table``) included.
 
 ASSUMPTION: first-departure anchors and between-trip activity durations are
 transferable from the valid same-purpose reporters in the same trip table to
@@ -156,8 +161,10 @@ OUTCOME_GAP_FILLED = "gap_filled"
 OUTCOME_FULLY_CODED = "fully_coded"
 OUTCOME_WHOLE_CHAIN_FALLBACK = "whole_chain_fallback"
 OUTCOME_WHOLE_CHAIN_MODE = "whole_chain_mode"
+# A candidate without rows in the trip table (counted, never planned).
+OUTCOME_ABSENT_FROM_TABLE = "absent_from_table"
 OUTCOMES = (OUTCOME_NO_IMPUTATION, OUTCOME_PARTIAL_ONLY, OUTCOME_GAP_FILLED, OUTCOME_FULLY_CODED,
-            OUTCOME_WHOLE_CHAIN_FALLBACK, OUTCOME_WHOLE_CHAIN_MODE)
+            OUTCOME_WHOLE_CHAIN_FALLBACK, OUTCOME_WHOLE_CHAIN_MODE, OUTCOME_ABSENT_FROM_TABLE)
 _WHOLE_CHAIN_OUTCOMES = (OUTCOME_FULLY_CODED, OUTCOME_WHOLE_CHAIN_FALLBACK, OUTCOME_WHOLE_CHAIN_MODE)
 _KEEP_READABLE_OUTCOMES = (OUTCOME_PARTIAL_ONLY, OUTCOME_GAP_FILLED)
 
@@ -172,7 +179,7 @@ class ChainImputationPlan:
     """What stage A does with one person's chain; decided without a random draw (:func:`plan_chain_imputation`).
 
     ``imputed_legs`` is True on every leg that gets at least one imputed time (every leg on a whole chain).
-    ``departure_s`` / ``arrival_s`` hold the readable times (moved by 24 h where read on the next day) plus the
+    ``departure_s`` / ``arrival_s`` hold the readable clocks on their reported day (from ``W_FOLGETAG``) plus the
     partial-leg fills and NaN on the legs of a run (only meaningful for the keep-readable outcomes); ``runs`` lists
     ``(start, stop, kind)`` per run of missing legs (``stop`` exclusive)."""
 
@@ -183,6 +190,40 @@ class ChainImputationPlan:
     runs: tuple = ()
 
 
+#: The MiD clock columns (hour, minute of departure and arrival) the stage reads the reported clocks from.
+MID_CLOCK_COLUMNS = ("W_SZS", "W_SZM", "W_AZS", "W_AZM")
+
+
+def chain_evidence(frame: pd.DataFrame) -> tuple[pd.Series, pd.Series, pd.Series, str]:
+    """The reported clocks (seconds after midnight, NaN where coded) and MiD next-day flags of trip rows or MiD legs.
+
+    The ONE reading of the evidence for :func:`plan_chain_imputation`, used on the trip table by the trip build and
+    on the MiD legs by the PopulationSim seed (``braunschweig.popsim.trips.mark_time_imputed_legs``), so both plan
+    on the same inputs. The clocks come from the MiD columns (``MID_CLOCK_COLUMNS`` through
+    ``trips.mid_time_seconds``), never from the trip table's times, which the eqasim midnight repair may have moved
+    or swapped. A frame without those columns (not a MiD table) gives its ``departure_time`` / ``arrival_time``
+    modulo one day, and the returned source label says so (the caller logs it). The flags are
+    ``work_time_classes.mid_next_day_flags`` of ``W_FOLGETAG`` (NaN where the column or a value is missing; an
+    unknown code raises).
+
+    Returns ``(departure_clock_s, arrival_clock_s, next_day_flags, clock_source)`` aligned with ``frame``.
+    """
+    from braunschweig.calibration.work_time_classes import mid_next_day_flags
+
+    if all(column in frame.columns for column in MID_CLOCK_COLUMNS):
+        from braunschweig.popsim.trips import mid_time_seconds
+        departure = mid_time_seconds(frame, "W_SZS", "W_SZM").astype(float)
+        arrival = mid_time_seconds(frame, "W_AZS", "W_AZM").astype(float)
+        source = "MiD clock columns"
+    else:
+        departure = frame["departure_time"].astype(float) % SECONDS_PER_DAY
+        arrival = frame["arrival_time"].astype(float) % SECONDS_PER_DAY
+        source = "trip-table seconds modulo one day (no MiD clock columns)"
+    flags = (mid_next_day_flags(frame["W_FOLGETAG"]) if "W_FOLGETAG" in frame.columns
+             else pd.Series(np.nan, index=frame.index))
+    return departure, arrival, flags, source
+
+
 def valid_wegmin_minutes(wegmin_minutes) -> np.ndarray:
     """Bool per leg: ``wegmin_imp1`` is a usable own duration (finite, > 0, below the MiD code range)."""
     wegmin = np.asarray(wegmin_minutes, dtype=float)
@@ -190,21 +231,27 @@ def valid_wegmin_minutes(wegmin_minutes) -> np.ndarray:
         return np.isfinite(wegmin) & (wegmin > 0) & (wegmin < WEGMIN_CODE_THRESHOLD)
 
 
-def plan_chain_imputation(departure_s, arrival_s, wegmin_minutes, *, max_plan_time_seconds: float,
-                          mode: str = MODE_KEEP_READABLE) -> ChainImputationPlan:
+def plan_chain_imputation(departure_clock_s, arrival_clock_s, wegmin_minutes, next_day_flags=None, *,
+                          max_plan_time_seconds: float, mode: str = MODE_KEEP_READABLE) -> ChainImputationPlan:
     """Decide how stage A imputes ONE person's chain (legs in diary order), without a random draw.
 
     The one definition of the keep-readable rule (module docstring), shared by :func:`impute_chain_times` and the
-    PopulationSim seed (``braunschweig.popsim.trips.legs_with_imputed_times``), so both mark the same legs.
+    PopulationSim seed (``braunschweig.popsim.trips.legs_with_imputed_times``), so both mark the same legs. The day
+    of every readable clock comes from MiD's next-day flag through
+    ``braunschweig.calibration.work_time_classes.mid_next_day_offsets`` (the rule the seed's stays use), never from
+    the order of the clocks; the imputation is then planned on the resolved absolute times.
 
     Parameters
     ----------
-    departure_s, arrival_s:
-        Seconds after midnight per leg, NaN where the MiD time is coded (as the trip build reads them, i.e.
-        after its midnight repair).
+    departure_clock_s, arrival_clock_s:
+        Reported clock times per leg in seconds after midnight (``[0, 86400)``), NaN where the MiD time is coded
+        (:func:`chain_evidence`).
     wegmin_minutes:
         Own per-leg duration ``wegmin_imp1`` in minutes; only the legs with a missing time need a usable one
         (:func:`valid_wegmin_minutes`).
+    next_day_flags:
+        ``W_FOLGETAG`` per leg as ``work_time_classes.mid_next_day_flags`` gives it (1, 0, NaN = missing). Required
+        (no NaN) in the keep_readable mode for a chain with a readable clock: a missing flag raises.
     max_plan_time_seconds:
         Plan bound in seconds; a readable time beyond it, or a trailing run that cannot end within it, falls back
         to the whole chain.
@@ -212,60 +259,66 @@ def plan_chain_imputation(departure_s, arrival_s, wegmin_minutes, *, max_plan_ti
         ``MODE_KEEP_READABLE`` (the rule above) or ``MODE_WHOLE_CHAIN`` (the behaviour before it: every chain with
         an unreadable time is rewritten whole, outcome ``OUTCOME_WHOLE_CHAIN_MODE`` unless fully coded).
     """
+    from braunschweig.calibration.work_time_classes import mid_next_day_offsets
+
     if mode not in TIME_IMPUTATION_MODES:
         raise ValueError(f"[popsim.time_imputation] unknown time imputation mode {mode!r}; expected one of "
                          f"{TIME_IMPUTATION_MODES}")
-    dep = np.asarray(departure_s, dtype=float)
-    arr = np.asarray(arrival_s, dtype=float)
-    dep_missing = np.isnan(dep)
-    arr_missing = np.isnan(arr)
+    dep_clock = np.asarray(departure_clock_s, dtype=float)
+    arr_clock = np.asarray(arrival_clock_s, dtype=float)
+    dep_missing = np.isnan(dep_clock)
+    arr_missing = np.isnan(arr_clock)
     unreadable = dep_missing | arr_missing
-    n_legs = len(dep)
+    n_legs = len(dep_clock)
     if not unreadable.any():
-        return ChainImputationPlan(OUTCOME_NO_IMPUTATION, np.zeros(n_legs, dtype=bool), dep.copy(), arr.copy())
+        return ChainImputationPlan(OUTCOME_NO_IMPUTATION, np.zeros(n_legs, dtype=bool), dep_clock.copy(),
+                                   arr_clock.copy())
     every_leg = np.ones(n_legs, dtype=bool)
     missing = dep_missing & arr_missing
     if missing.all():
-        return ChainImputationPlan(OUTCOME_FULLY_CODED, every_leg, dep.copy(), arr.copy())
+        return ChainImputationPlan(OUTCOME_FULLY_CODED, every_leg, dep_clock.copy(), arr_clock.copy())
     if mode == MODE_WHOLE_CHAIN:
-        return ChainImputationPlan(OUTCOME_WHOLE_CHAIN_MODE, every_leg, dep.copy(), arr.copy())
+        return ChainImputationPlan(OUTCOME_WHOLE_CHAIN_MODE, every_leg, dep_clock.copy(), arr_clock.copy())
 
     def whole_chain() -> ChainImputationPlan:
-        return ChainImputationPlan(OUTCOME_WHOLE_CHAIN_FALLBACK, every_leg, dep.copy(), arr.copy())
+        return ChainImputationPlan(OUTCOME_WHOLE_CHAIN_FALLBACK, every_leg, dep_clock.copy(), arr_clock.copy())
 
     if (unreadable & ~valid_wegmin_minutes(wegmin_minutes)).any():
         return whole_chain()
+    flags = (np.full(n_legs, np.nan) if next_day_flags is None else np.asarray(next_day_flags, dtype=float))
+    if np.isnan(flags).any():
+        raise ValueError(
+            "[popsim.time_imputation] a chain with a readable clock needs MiD's next-day flag W_FOLGETAG on every "
+            "leg to place its clocks on their reported day; it is missing (the day is never guessed from the "
+            "order of the clocks).")
     duration_s = np.asarray(wegmin_minutes, dtype=float) * 60.0
-    filled_dep = dep.copy()
-    filled_arr = arr.copy()
+
+    # The reported day of every readable clock, from the flag alone (one person: one key).
+    one_person = np.zeros(n_legs, dtype=int)
+    departure_day, arrival_day = mid_next_day_offsets(
+        pd.Series(flags), pd.Series(dep_clock), pd.Series(arr_clock), [one_person], day_length=SECONDS_PER_DAY,
+        duration=pd.Series(duration_s))
+    departure_day = departure_day.to_numpy()
+    arrival_day = arrival_day.to_numpy()
+    filled_dep = dep_clock + SECONDS_PER_DAY * departure_day
+    filled_arr = arr_clock + SECONDS_PER_DAY * arrival_day
     partial_dep = dep_missing & ~arr_missing
     partial_arr = arr_missing & ~dep_missing
-    filled_dep[partial_dep] = arr[partial_dep] - duration_s[partial_dep]
-    filled_arr[partial_arr] = dep[partial_arr] + duration_s[partial_arr]
+    filled_dep[partial_dep] = filled_arr[partial_dep] - duration_s[partial_dep]
+    filled_arr[partial_arr] = filled_dep[partial_arr] + duration_s[partial_arr]
 
-    # Next-day reading next to unreadable times: the trip build's midnight repair (hts.fix_trip_times) moves a leg
-    # to the next day only by comparing its own times with those of the leg right before it, and a comparison with
-    # a missing time never fires. So a readable leg after a leg with an unreadable time keeps its clock time even
-    # when it lies after midnight (20:00-20:30, coded, 00:30-00:50; or 23:50 with a coded arrival, then
-    # 00:40-01:00), and a leg whose own departure is unreadable is moved only by its arrival. A leg next to an
-    # unreadable time (the leg before it has one, or its own departure is one) that starts, after the partial-leg
-    # fill, before the last known arrival is therefore read on the next day: it and every later leg move by 24 h
-    # (their clock times are kept). The ordering and bound check below then decides on the moved times.
-    last_known_arrival = -np.inf
-    previous_unreadable = False
-    for leg in range(n_legs):
-        if missing[leg]:
-            previous_unreadable = True
-            continue
-        next_to_unreadable = previous_unreadable or dep_missing[leg]
-        if next_to_unreadable and filled_dep[leg] < last_known_arrival:
-            filled_dep[leg:] += SECONDS_PER_DAY
-            filled_arr[leg:] += SECONDS_PER_DAY
-        previous_unreadable = bool(unreadable[leg])
-        last_known_arrival = filled_arr[leg]
+    # Reported day, clocks and own duration must agree: a filled arrival must fall on the day its flag reports,
+    # and a readable leg must not end before it starts (a negative duration without a next-day flag). Otherwise
+    # the chain is rewritten whole (as before the keep-readable rule) rather than any reported clock moved.
+    filled_arrival_day = np.floor(filled_arr[partial_arr] / SECONDS_PER_DAY)
+    if (filled_arrival_day != arrival_day[partial_arr]).any():
+        return whole_chain()
+    readable = ~unreadable
+    if (filled_arr[readable] < filled_dep[readable]).any():
+        return whole_chain()
 
     # The kept and partial-filled times must form an ordered day inside [0, bound]: any other chain cannot hold
-    # imputed legs between its readable times, so it is rewritten whole (as before the keep-readable rule).
+    # imputed legs between its readable times, so it is rewritten whole.
     known = np.column_stack([filled_dep, filled_arr]).ravel()
     known = known[~np.isnan(known)]
     if known[0] < 0.0 or known[-1] > max_plan_time_seconds or (np.diff(known) < 0.0).any():
@@ -392,7 +445,7 @@ def impute_chain_times(
     -------
     tuple[pd.DataFrame, TimeImputationReport]
         A copy of ``df_trips`` with the imputed times written (readable times
-        kept, moved by 24 h where read on the next day; ``trip_duration``
+        kept on their reported day, from ``W_FOLGETAG``; ``trip_duration``
         recomputed on the rows with an imputed time), plus the report
         (``imputed_legs`` marks those rows). ``activity_duration`` is left to
         the caller's standard recompute (see module docstring).
@@ -460,21 +513,7 @@ def impute_chain_times(
             )
         valid = valid[valid["person_id"].isin(within_bound[within_bound].index)]
 
-    if valid.empty and mode == MODE_WHOLE_CHAIN:
-        # No empirical pools can be built: every candidate must go to stage B (the base behaviour).
-        logger.warning(
-            "[popsim.time_imputation] no within-bound valid persons available to "
-            "build the empirical pools; all %d candidates are skipped (routed to "
-            "stage B).",
-            len(nan_time_persons),
-        )
-        report = TimeImputationReport(
-            n_candidates=len(nan_time_persons), n_imputed=0,
-            n_skipped=len(nan_time_persons), imputed_persons=set(),
-            skipped_persons=set(nan_time_persons), imputed_legs=imputed_legs,
-        )
-        return df, report
-    if valid.empty:
+    if valid.empty and mode == MODE_KEEP_READABLE:
         # No empirical pools: a plan that needs no draw (partial legs only) is still filled; a plan that needs an
         # anchor or a dwell draw is skipped to stage B and counted below.
         logger.warning(
@@ -522,6 +561,17 @@ def impute_chain_times(
     candidate_rows = df[df["person_id"].isin(nan_time_persons)]
     groups = {person_id: group.sort_values(order_col, kind="mergesort")
               for person_id, group in candidate_rows.groupby("person_id")}
+    # The reported clocks and next-day flags of the candidates (the evidence the plan reads; chain_evidence).
+    if mode == MODE_WHOLE_CHAIN:
+        # The base path reads nothing but which times are missing (no flag, no MiD clock column).
+        evidence_dep = candidate_rows["departure_time"].astype(float)
+        evidence_arr = candidate_rows["arrival_time"].astype(float)
+        evidence_flag = pd.Series(np.nan, index=candidate_rows.index)
+    else:
+        evidence_dep, evidence_arr, evidence_flag, clock_source = chain_evidence(candidate_rows)
+    if len(candidate_rows) and mode == MODE_KEEP_READABLE:
+        logger.info("[popsim.time_imputation] reported clocks read from the %s; their day from W_FOLGETAG.",
+                    clock_source)
 
     missing_from_table = nan_time_persons - set(groups)
     if missing_from_table:
@@ -534,13 +584,35 @@ def impute_chain_times(
 
     plans = {
         person_id: plan_chain_imputation(
-            group["departure_time"].to_numpy(), group["arrival_time"].to_numpy(),
-            group["wegmin_imp1"].astype(float).to_numpy(), max_plan_time_seconds=max_plan_time_seconds, mode=mode)
+            evidence_dep.loc[group.index].to_numpy(), evidence_arr.loc[group.index].to_numpy(),
+            group["wegmin_imp1"].astype(float).to_numpy(), evidence_flag.loc[group.index].to_numpy(),
+            max_plan_time_seconds=max_plan_time_seconds, mode=mode)
         for person_id, group in groups.items()
     }
     planned_outcomes = {outcome: 0 for outcome in OUTCOMES}
     for plan in plans.values():
         planned_outcomes[plan.outcome] += 1
+    # A candidate without rows has no plan; it is planned and skipped as absent, so both breakdowns cover every
+    # candidate.
+    planned_outcomes[OUTCOME_ABSENT_FROM_TABLE] = len(missing_from_table)
+
+    if valid.empty and mode == MODE_WHOLE_CHAIN:
+        # No empirical pools can be built: every candidate must go to stage B (the base behaviour; the plans above
+        # draw nothing, so the times and the stage-B routing stay those of base commit 8a13c796).
+        logger.warning(
+            "[popsim.time_imputation] no within-bound valid persons available to "
+            "build the empirical pools; all %d candidates are skipped (routed to "
+            "stage B); planned by outcome %s.",
+            len(nan_time_persons), {k: v for k, v in planned_outcomes.items() if v},
+        )
+        report = TimeImputationReport(
+            n_candidates=len(nan_time_persons), n_imputed=0,
+            n_skipped=len(nan_time_persons), imputed_persons=set(),
+            skipped_persons=set(nan_time_persons), imputed_legs=imputed_legs,
+            n_no_imputation_needed=planned_outcomes[OUTCOME_NO_IMPUTATION],
+            planned_outcomes=planned_outcomes, skipped_by_outcome=dict(planned_outcomes),
+        )
+        return df, report
 
     # Pass 1: whole chains (fully coded and fallback persons), drawn exactly as before the keep-readable rule. In
     # the whole_chain mode every candidate is drawn here, in sorted order, as base commit 8a13c796 did.
@@ -771,6 +843,7 @@ def impute_chain_times(
     skipped_by_outcome = {outcome: 0 for outcome in OUTCOMES}
     for person_id in skipped_persons & set(plans):
         skipped_by_outcome[plans[person_id].outcome] += 1
+    skipped_by_outcome[OUTCOME_ABSENT_FROM_TABLE] = len(missing_from_table)
     # Primary (readable times kept) versus not kept (whole chain rewritten, or skipped to stage B) among the
     # candidates WITH a readable time, from the successful writes; a fully coded chain has none to keep.
     readable_outcomes = (OUTCOME_PARTIAL_ONLY, OUTCOME_GAP_FILLED, OUTCOME_WHOLE_CHAIN_FALLBACK, OUTCOME_WHOLE_CHAIN_MODE)
