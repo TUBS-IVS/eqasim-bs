@@ -163,3 +163,36 @@ def test_a_donor_with_inconsistent_placed_times_leaves_the_donor_and_dwell_pools
     assert model.draw("home", 4.9 * H) == 8.5 * H
     drops = [r for r in caplog.records if "dropped 1/2 persons" in r.getMessage()]
     assert len(drops) == 2 and all(r.levelno == logging.WARNING for r in drops)
+
+
+def test_the_repair_raises_when_fix_trip_times_shifts_a_placed_trip_by_a_day(monkeypatch):
+    """The guard of repair_placed_trip_times: should fix_trip_times ever move a flag-placed trip by a day on a chain
+    whose day-guess conditions were excluded (a changed eqasim helper), the repair raises instead of passing a day
+    shift through."""
+    from braunschweig.popsim import mid_day_placement as mdp
+
+    def shifting_fix_trip_times(frame):
+        frame["arrival_time"] = frame["arrival_time"] + 86400.0
+        return frame
+
+    monkeypatch.setattr(mdp.hts, "fix_trip_times", shifting_fix_trip_times)
+    times = pd.DataFrame({"departure_time": [7 * H, 16 * H], "arrival_time": [7.5 * H, 16.5 * H],
+                          "is_first_trip": [True, False], "is_last_trip": [False, True]})
+    with pytest.raises(RuntimeError, match="by a day"):
+        mdp.repair_placed_trip_times(times)
+
+
+def test_a_stage_a_chain_across_midnight_survives_the_flag_placed_re_repair():
+    """Stage A fills the departure of a coded leg between two flagged legs after midnight; the re-repair repairs
+    without a day shift and must neither move the filled leg nor call the chain inconsistent (which would replace
+    it in stage B)."""
+    from braunschweig.popsim.trips import build_validated_trip_table
+    wege = _wege([(4, (23, 50, 0, 15), 1), (7, (99, 99, 0, 30), 1), (8, (1, 0, 1, 15), 1)]).assign(
+        wegmin_imp1=[25.0, 10.0, 15.0])
+    table, _report = build_validated_trip_table(
+        pd.DataFrame({"person_id": ["p"], "H_ID": [1], "P_ID": [1]}), wege, resample=True, random_seed=0)
+    own = table[(table["person_id"] == "p") & table["W_ID"].notna()].sort_values("W_ID")
+    assert list(zip(own["departure_time"], own["arrival_time"])) == [
+        (23 * H + 50 * 60.0, 24 * H + 15 * 60.0), (24 * H + 20 * 60.0, 24.5 * H), (25 * H, 25 * H + 15 * 60.0)]
+    assert own["time_imputed"].tolist() == [False, True, False]
+    assert not (own["day_placement_inconsistent"] == True).any()  # noqa: E712
