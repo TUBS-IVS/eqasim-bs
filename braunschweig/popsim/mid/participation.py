@@ -912,6 +912,12 @@ def derive_work_time_class_seed(persons, wege, *, exclude_rbw_legs, drop_leading
     # where they cannot hold the imputed legs); a leg with an imputed time is unreadable here too.
     marked = trips.mark_time_imputed_legs(marked, household_col=household_id, person_col=person_id,
                                           time_imputation_mode=time_imputation_mode)
+    # The own duration the trip build corroborates a same-day swap with (ADR-0220), so the stays repair the same way.
+    if "wegmin_imp1" in marked.columns:
+        from braunschweig.popsim.mid_day_placement import OWN_DURATION_SECONDS_COLUMN
+        from braunschweig.popsim.time_imputation import valid_wegmin_minutes
+        wegmin = marked["wegmin_imp1"].astype(float)
+        marked = marked.assign(**{OWN_DURATION_SECONDS_COLUMN: (wegmin * 60.0).where(valid_wegmin_minutes(wegmin))})
     # The stays read the same repaired clocks as the trip build under its day placement (config key
     # braunschweig.population.popsim.mid_day_placement, ADR-0220; None = next_day_flag).
     stays = work_time_classes.stays_from_mid_legs(

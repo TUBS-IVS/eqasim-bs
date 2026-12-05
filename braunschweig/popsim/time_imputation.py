@@ -404,6 +404,7 @@ def impute_chain_times(
     max_attempts: int = 5,
     whole_chain_fallback_warn_share: float = DEFAULT_WHOLE_CHAIN_FALLBACK_WARN_SHARE,
     mode: str = MODE_KEEP_READABLE,
+    pool_excluded_persons=None,
 ) -> tuple[pd.DataFrame, TimeImputationReport]:
     """Impute the missing departure/arrival times of coded-time persons (module docstring for the rule).
 
@@ -420,6 +421,10 @@ def impute_chain_times(
     nan_time_persons:
         Person ids whose times are NaN and shall be imputed (stage A
         candidates).  These persons are excluded from the empirical pools.
+    pool_excluded_persons:
+        Further person ids that never seed the pools although their times are complete: the persons whose times,
+        placed by MiD's next-day flag, stay inconsistent (``trips._impute_nan_time_unfixable`` passes them; ADR-0220).
+        Counted in the outcome summary. ``None`` excludes nobody else.
     rng:
         Seeded ``numpy.random.RandomState``; all draws use it (determinism is
         mandatory; iteration over candidates is sorted, whole chains first).
@@ -484,7 +489,11 @@ def impute_chain_times(
     # also excludes other coded-time persons the caller did not pass).
     nan_rows = df["departure_time"].isna() | df["arrival_time"].isna()
     persons_with_nan = set(df.loc[nan_rows, "person_id"].unique())
-    valid = df[~df["person_id"].isin(nan_time_persons | persons_with_nan)]
+    # Persons marked inconsistent by the day placement (ADR-0220) never seed the pools either.
+    pool_excluded = set(pool_excluded_persons or ())
+    n_pool_inconsistent = len(pool_excluded & (set(df["person_id"].unique()) - persons_with_nan
+                                               - set(nan_time_persons)))
+    valid = df[~df["person_id"].isin(set(nan_time_persons) | persons_with_nan | pool_excluded)]
 
     # Pool filter: only WITHIN-BOUND contributors feed the anchor and the
     # activity-duration pools — the entire chain must stay within the plan
@@ -825,7 +834,8 @@ def impute_chain_times(
         "wegmin_imp1 + empirical anchors; skipped %d (%.1f%%) -> stage B "
         "(%d missing/coded wegmin_imp1, %d exceeded the %.0fh plan bound after "
         "%d attempts + dwell scaling, %d without an activity pool, %d absent from the table); "
-        "n_dwell_scaled=%d (%.1f%% of candidates saved by proportional dwell scaling).",
+        "n_dwell_scaled=%d (%.1f%% of candidates saved by proportional dwell scaling); %d persons with complete "
+        "times kept out of the pools because their placed times stay inconsistent (ADR-0220).",
         n_imputed, n_candidates,
         100.0 * n_imputed / n_candidates if n_candidates > 0 else 0.0,
         n_skipped,
@@ -834,6 +844,7 @@ def impute_chain_times(
         max_attempts, n_no_pool, len(missing_from_table),
         n_dwell_scaled,
         100.0 * n_dwell_scaled / n_candidates if n_candidates > 0 else 0.0,
+        n_pool_inconsistent,
     )
     # Planned outcomes (decided before any draw) versus what was written: a plan that needed a draw which could not
     # be made (no pool, bound) is skipped to stage B and counted under its planned outcome.

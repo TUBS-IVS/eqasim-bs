@@ -551,7 +551,8 @@ def stays_from_mid_legs(legs: pd.DataFrame, *, household_col: str = "H_ID",
     ``mid_day_placement`` is the trip build's day placement (config key
     ``braunschweig.population.popsim.mid_day_placement``; ``None`` = ``next_day_flag``; ADR-0220). With
     ``next_day_flag`` the placed clocks of a person with every time readable are repaired by the trip build's own
-    function (``braunschweig.popsim.mid_day_placement.repair_placed_trip_times``: the same-day swap, the overlap
+    function (``braunschweig.popsim.mid_day_placement.repair_placed_trip_times``: the same-day swap, corroborated by
+    the own duration in ``mid_day_placement.OWN_DURATION_SECONDS_COLUMN`` when the legs carry it, and the overlap
     cut), so a repaired time gives the same stay on both sides; every stay of a person it calls inconsistent (the trip
     build replaces that chain) is censored and counted (``attrs["n_censored_day_placement"]``, part of
     ``n_censored``). ``clock_order`` keeps the placed clocks unrepaired (the seed before ADR-0220).
@@ -638,7 +639,7 @@ def _repair_like_the_trip_build(t: pd.DataFrame, keys: list, mid_day_placement: 
     the trip build's function, under ``next_day_flag``; return the per-leg inconsistency mark (all False under
     ``clock_order``). The repair works in seconds; minutes convert exactly."""
     from braunschweig.popsim.mid_day_placement import (
-        MODE_NEXT_DAY_FLAG, repair_placed_trip_times, resolve_mid_day_placement,
+        MODE_NEXT_DAY_FLAG, OWN_DURATION_SECONDS_COLUMN, repair_placed_trip_times, resolve_mid_day_placement,
     )
     if resolve_mid_day_placement(mid_day_placement) != MODE_NEXT_DAY_FLAG or t.empty:
         return np.zeros(len(t), dtype=bool)
@@ -647,7 +648,9 @@ def _repair_like_the_trip_build(t: pd.DataFrame, keys: list, mid_day_placement: 
     repair = repair_placed_trip_times(pd.DataFrame({
         "departure_time": t["departure"].to_numpy(dtype=float) * 60.0,
         "arrival_time": t["arrival"].to_numpy(dtype=float) * 60.0,
-        "is_first_trip": position == 0, "is_last_trip": position == size - 1}))
+        "is_first_trip": position == 0, "is_last_trip": position == size - 1}),
+        own_duration_s=(t[OWN_DURATION_SECONDS_COLUMN].to_numpy(dtype=float)
+                        if OWN_DURATION_SECONDS_COLUMN in t.columns else None))
     t["departure"] = repair.times["departure_time"].to_numpy() / 60.0
     t["arrival"] = repair.times["arrival_time"].to_numpy() / 60.0
     return repair.inconsistent

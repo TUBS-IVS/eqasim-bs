@@ -30,7 +30,14 @@ _CASES = {
     "trip_ends_five_minutes_before_the_previous_starts": (
         [(1, (5, 0, 5, 30), 0), (8, (4, 50, 4, 55), 0)],
         None, "inconsistent (not moved; unfixable, stage B) 1/1", True),
-    # A same-day data-entry swap without conflict with the neighbours: swapped back.
+    # Codex round 3: 23:50 -> 00:10 flagged on the same day, own duration 20 minutes, then a return flagged after
+    # midnight. The own duration fits a midnight crossing the flag does not report and contradicts the swap (23 h
+    # 40 min): not swapped, inconsistent, replaced.
+    "own_duration_contradicts_the_swap": (
+        [(4, (23, 50, 0, 10), 0), (8, (0, 40, 1, 0), 1)],
+        None, "inconsistent (not moved; unfixable, stage B) 1/1", True),
+    # A same-day data-entry swap without conflict with the neighbours, its own duration (20 min) within the tolerance
+    # of the swapped reading (30 min): swapped back.
     "departure_and_arrival_swapped_same_day": (
         [(1, (7, 0, 7, 30), 0), (4, (12, 30, 12, 0), 0), (8, (17, 0, 17, 30), 0)],
         [(7 * H, 7.5 * H), (12 * H, 12.5 * H), (17 * H, 17.5 * H)], "clear swap repaired 1/1", False),
@@ -223,3 +230,41 @@ def test_a_stage_a_chain_across_midnight_survives_the_flag_placed_re_repair():
         (23 * H + 50 * 60.0, 24 * H + 15 * 60.0), (24 * H + 20 * 60.0, 24.5 * H), (25 * H, 25 * H + 15 * 60.0)]
     assert own["time_imputed"].tolist() == [False, True, False]
     assert not (own["day_placement_inconsistent"] == True).any()  # noqa: E712
+
+
+def _stage_a_pool_case(with_valid_donor: bool):
+    """Codex round 3: an inconsistent fully timed person (05:00-05:30, 04:50-04:55 to work, 16:00-16:30 home, all on
+    the same flagged day), a fully coded two-trip diary (own durations 30 min) and, optionally, a valid donor
+    (09:00-09:30 to work, 17:00-17:30 home)."""
+    coded = (701, 701, 701, 701)
+    frames = [_wege([(1, (5, 0, 5, 30), 0), (1, (4, 50, 4, 55), 0), (8, (16, 0, 16, 30), 0)]),
+              _wege([(1, coded, 701), (8, coded, 701)]).assign(H_ID=2, wegmin_imp1=30.0)]
+    if with_valid_donor:
+        frames.append(_wege([(1, (9, 0, 9, 30), 0), (8, (17, 0, 17, 30), 0)]).assign(H_ID=3))
+    wege = pd.concat(frames, ignore_index=True)
+    h_ids = sorted(wege["H_ID"].unique())
+    persons = pd.DataFrame({"person_id": [f"p{h}" for h in h_ids], "H_ID": h_ids, "P_ID": 1})
+    return persons, wege
+
+
+@pytest.mark.parametrize("with_valid_donor", [True, False])
+def test_an_inconsistent_person_seeds_no_stage_a_pool_and_gives_no_chain(with_valid_donor, caplog):
+    """A fully timed person marked inconsistent never feeds the stage-A anchor and dwell pools nor the stage-B donor
+    pool. With a valid donor the coded person's whole chain comes from that donor's 09:00 anchor and 7.5 h work
+    dwell (the inconsistent person's 04:50 anchor and 5-minute dwell would otherwise be drawable); without one no
+    pool can be built, so the coded person goes the documented no-pool route to stage B, counted."""
+    from braunschweig.popsim.trips import build_validated_trip_table
+    persons, wege = _stage_a_pool_case(with_valid_donor)
+    with caplog.at_level(logging.INFO):
+        table, _report = build_validated_trip_table(persons, wege, resample=True, random_seed=0)
+    coded = table[(table["person_id"] == "p2") & table["W_ID"].notna()].sort_values("W_ID")
+    assert table.loc[(table["person_id"] == "p1") & table["W_ID"].notna()].empty
+    if with_valid_donor:
+        assert list(zip(coded["departure_time"], coded["arrival_time"])) == [(9 * H, 9.5 * H), (17 * H, 17.5 * H)]
+        assert coded["time_imputed"].all()
+    else:
+        assert coded.empty
+    summary = [r.getMessage() for r in caplog.records if r.getMessage().startswith("[popsim.time_imputation] imputed")]
+    assert len(summary) == 1 and "1 persons with complete times kept out of the pools" in summary[0]
+    if not with_valid_donor:
+        assert "skipped 1 (" in summary[0] and "1 without an activity pool" in summary[0]

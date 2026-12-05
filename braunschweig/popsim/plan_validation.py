@@ -160,10 +160,12 @@ def _repair_flag_placed_trip_times(df_trips: pd.DataFrame) -> pd.DataFrame:
     """The time repair of a table whose days the MiD next-day flag placed: never a 24 h shift.
 
     Same order and boundary flags as :func:`_eqasim_fix_trip_times`, then
-    ``mid_day_placement.repair_placed_trip_times`` on the four columns it reads (ADR-0135). A person it finds
-    inconsistent keeps its times and gets ``True`` in :data:`DAY_PLACEMENT_INCONSISTENT_COLUMN`, added to the marks
-    already there (a mark is never cleared; a row without a value counts as unmarked), so every later validation
-    reports the person unfixable even after a re-sort hides the diary-order conflict.
+    ``mid_day_placement.repair_placed_trip_times`` on the four columns it reads (ADR-0135), for the persons not
+    marked yet (a marked person keeps its times). A person it finds inconsistent keeps its times and gets ``True`` in
+    :data:`DAY_PLACEMENT_INCONSISTENT_COLUMN`, added to the marks already there (a mark is never cleared; a row
+    without a value counts as unmarked), so every later validation reports the person unfixable even after a re-sort
+    hides the diary-order conflict. No own duration is passed: the build already swapped what the own duration
+    corroborates, and a later pass meets only those chains and stage-A chains, neither with a negative duration.
     """
     if "trip_id" not in df_trips.columns:
         df = df_trips.sort_values(["person_id", "departure_time"])
@@ -171,12 +173,19 @@ def _repair_flag_placed_trip_times(df_trips: pd.DataFrame) -> pd.DataFrame:
     else:
         df = df_trips.sort_values(["person_id", "trip_id"])
     df = hts.compute_first_last(df)
-    repair = repair_placed_trip_times(df[list(_FIX_TRIP_TIMES_COLUMNS)])
-    df["departure_time"] = repair.times["departure_time"]
-    df["arrival_time"] = repair.times["arrival_time"]
     marked = (df[DAY_PLACEMENT_INCONSISTENT_COLUMN] == True).to_numpy() \
         if DAY_PLACEMENT_INCONSISTENT_COLUMN in df.columns else np.zeros(len(df), dtype=bool)  # noqa: E712
-    df[DAY_PLACEMENT_INCONSISTENT_COLUMN] = marked | repair.inconsistent
+    # A person marked by an earlier pass keeps its times: the build refused its repair (its own duration may have
+    # contradicted a swap), so a later pass must not repair it now. Whole persons are left out, so the boundary flags
+    # of the others stay valid.
+    marked_person = df["person_id"].isin(set(df.loc[marked, "person_id"])).to_numpy()
+    inconsistent = marked.copy()
+    if (~marked_person).any():
+        repair = repair_placed_trip_times(df.loc[~marked_person, list(_FIX_TRIP_TIMES_COLUMNS)])
+        df.loc[~marked_person, "departure_time"] = repair.times["departure_time"]
+        df.loc[~marked_person, "arrival_time"] = repair.times["arrival_time"]
+        inconsistent[~marked_person] |= repair.inconsistent
+    df[DAY_PLACEMENT_INCONSISTENT_COLUMN] = inconsistent
     return df
 
 

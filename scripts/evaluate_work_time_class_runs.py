@@ -747,6 +747,10 @@ def main(argv=None) -> int:
     mid_day_placement = resolve_mid_day_placement(str(config_on.config(ck.KEY_MID_DAY_PLACEMENT)))
     if mid_day_placement != str(config_off.config(ck.KEY_MID_DAY_PLACEMENT)):
         raise ValueError(f"{ck.KEY_MID_DAY_PLACEMENT} differs between the two runs; the classes are not comparable")
+    # The pair the runs could have used at all: whole_chain needs clock_order (the rule of the trips stage and the
+    # PopulationSim stage), checked before any class is derived or reported.
+    from braunschweig.popsim.trips import require_consistent_modes
+    require_consistent_modes(mid_day_placement, time_imputation_mode)
     resolved = {
         "config file": args.config.name if args.config.is_absolute() else args.config.as_posix(),
         "--set overrides": ", ".join(args.overrides) or "none",

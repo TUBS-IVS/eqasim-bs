@@ -1335,12 +1335,17 @@ def test_the_derived_class_follows_the_runs_imputation_mode(mode, expected):
 
 def test_the_script_records_the_imputation_mode_and_refuses_an_unknown_one(tmp_path):
     """The evaluation resolves the stage-A mode like its other settings (--set over the yml over the stage
-    default), writes it into summary.md, and raises on a value the stage does not know."""
+    default), writes it into summary.md, and raises on a value the stage does not know and on a pair the stages
+    refuse: whole_chain with the default day placement next_day_flag (ADR-0220); whole_chain with clock_order runs."""
     script = _script()
     common, stages, work_dirs = _write_cli_inputs(tmp_path, script)
     key = "braunschweig.population.popsim.time_imputation_mode"
+    placement = "braunschweig.population.popsim.mid_day_placement"
+    with pytest.raises(ValueError, match="whole_chain"):
+        script.main(_pair_args(stages, work_dirs) + common + ["--diagnostics-only", "--set", f"{key}=whole_chain"])
     assert script.main(_pair_args(stages, work_dirs) + common + ["--diagnostics-only", "--set",
-                                                                  f"{key}=whole_chain"]) == 0
+                                                                  f"{key}=whole_chain", "--set",
+                                                                  f"{placement}=clock_order"]) == 0
     assert "time_imputation_mode (class derivation): whole_chain" in (tmp_path / "out" / "summary.md").read_text(
         encoding="utf-8")
     with pytest.raises(ValueError, match="time_imputation_mode"):

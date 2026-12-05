@@ -12,8 +12,12 @@ which keeps this module free of the trip build's imports). No time is moved to a
 :func:`repair_placed_trip_times` then repairs, per person in diary order, only what the flag cannot explain:
 
 1. **Clear swap.** A trip whose departure is after its arrival on their placed days, and whose swapped times fit
-   between the previous trip's arrival and the next trip's departure, has its two times swapped (the condition of
-   step 1.1 of ``data.hts.hts.fix_trip_times``, applied with its helper ``swap_departure_arrival_times``).
+   between the previous trip's arrival and the next trip's departure (the condition of step 1.1 of
+   ``data.hts.hts.fix_trip_times``), has its two times swapped with that function's helper
+   ``swap_departure_arrival_times`` only when the swapped reading's duration agrees with the trip's own duration
+   ``wegmin_imp1`` within :data:`SWAP_DURATION_TOLERANCE_SECONDS`, or when no usable own duration is given (then the
+   swap is the only reading consistent with the flag). An own duration that contradicts the swap (it fits a
+   midnight crossing the flag does not report) leaves the trip as it is, and step 2 calls the chain inconsistent.
 2. **No day guess.** A trip still ending before it starts, or ending before the previous trip starts (the two
    conditions under which ``fix_trip_times`` swaps despite conflicts or adds 24 h: its steps 1.2, 1.3 and 2), is not
    moved. The person's chain is ``inconsistent``.
@@ -66,6 +70,16 @@ DEFAULT_MID_DAY_PLACEMENT = MODE_NEXT_DAY_FLAG
 #: Warn bound in [0, 1] on the share of the persons with every time readable that are inconsistent. ASSUMPTION:
 #: 1 %; it only sets a log level (config key ``braunschweig.population.popsim.mid_day_placement_inconsistent_warn_share``).
 DEFAULT_INCONSISTENT_WARN_SHARE = 0.01
+
+#: Largest difference in seconds between a swapped trip's duration and its own duration ``wegmin_imp1`` at which the
+#: own duration corroborates the swap (step 1 of the module docstring). ASSUMPTION: 15 minutes, a parameter set here,
+#: not a measured value: reported clock times are often rounded to 5 or 15 minutes.
+SWAP_DURATION_TOLERANCE_SECONDS = 900.0
+
+#: Column of MiD legs read by the seed's stays (``work_time_classes.stays_from_mid_legs``): the leg's own duration in
+#: seconds, ``wegmin_imp1`` x 60 where usable, NaN where not (written by ``mid.participation``), so the seed corroborates
+#: a swap with the same own duration as the trip build (step 1 of the module docstring).
+OWN_DURATION_SECONDS_COLUMN = "own_duration_seconds"
 
 #: The MiD Wege column holding the next-day flag.
 NEXT_DAY_FLAG_COLUMN = "W_FOLGETAG"
@@ -158,12 +172,14 @@ def _diary_order_violations(dep: np.ndarray, arr: np.ndarray, first: np.ndarray)
         return (arr < dep) | (~first & (dep < _shift(arr, 1)))
 
 
-def repair_placed_trip_times(times: pd.DataFrame) -> PlacementRepair:
+def repair_placed_trip_times(times: pd.DataFrame, own_duration_s=None) -> PlacementRepair:
     """Repair placed times without any day shift (steps 1-4 of the module docstring).
 
     ``times`` holds ``departure_time``, ``arrival_time`` (seconds, already placed on their day), ``is_first_trip``
-    and ``is_last_trip`` in person and diary order (each person's rows contiguous). Returns a copy with the repaired
-    times and the per-row flags; ``times`` is not modified.
+    and ``is_last_trip`` in person and diary order (each person's rows contiguous). ``own_duration_s`` is each trip's
+    own duration in seconds (``wegmin_imp1`` x 60 where usable, NaN where not; ``None`` = none usable), aligned with
+    the rows; it decides whether a swap is corroborated (step 1). Returns a copy with the repaired times and the
+    per-row flags; ``times`` is not modified.
     """
     # A positional index: the eqasim helpers align their masks and shifts on it.
     df = times[["departure_time", "arrival_time", "is_first_trip", "is_last_trip"]].reset_index(drop=True)
@@ -175,11 +191,15 @@ def repair_placed_trip_times(times: pd.DataFrame) -> PlacementRepair:
     unreadable_person = _person_any(np.isnan(dep) | np.isnan(arr), block)
     readable = ~unreadable_person
 
-    # Step 1: the clear swap of fix_trip_times step 1.1, on the persons with every time readable.
+    # Step 1: the clear swap of fix_trip_times step 1.1, on the persons with every time readable, when the own
+    # duration corroborates the swapped reading or no own duration is usable.
+    own = (np.full(len(df), np.nan) if own_duration_s is None else np.asarray(own_duration_s, dtype=float))
     with np.errstate(invalid="ignore"):
         swap = readable & (dep > arr)
         swap &= (arr > _shift(arr, 1)) | first
         swap &= (dep < _shift(dep, -1)) | last
+        own_usable = np.isfinite(own) & (own > 0)
+        swap &= ~own_usable | (np.abs((dep - arr) - own) <= SWAP_DURATION_TOLERANCE_SECONDS)
     hts.swap_departure_arrival_times(df, pd.Series(swap, index=df.index))
     dep = df["departure_time"].to_numpy(dtype=float)
     arr = df["arrival_time"].to_numpy(dtype=float)

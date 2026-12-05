@@ -1327,7 +1327,7 @@ def _place_trip_days_by_next_day_flag(df: pd.DataFrame, *, warn_share: float) ->
     times = pd.DataFrame({"departure_time": departure, "arrival_time": arrival,
                           "is_first_trip": df["is_first_trip"].to_numpy(),
                           "is_last_trip": df["is_last_trip"].to_numpy()}, index=df.index)
-    repair = repair_placed_trip_times(times)
+    repair = repair_placed_trip_times(times, own_duration_s=None if duration is None else duration.to_numpy())
     df["departure_time"] = repair.times["departure_time"].to_numpy()
     df["arrival_time"] = repair.times["arrival_time"].to_numpy()
     df[DAY_PLACEMENT_INCONSISTENT_COLUMN] = repair.inconsistent
@@ -2057,6 +2057,25 @@ def build_validated_trip_table(
     return table, report
 
 
+def _day_placement_marked_persons(table: pd.DataFrame) -> set:
+    """The persons with a ``True`` in :data:`DAY_PLACEMENT_INCONSISTENT_COLUMN` (their times, placed by the next-day
+    flag, stay inconsistent; ADR-0220); empty without the column (``clock_order``)."""
+    if DAY_PLACEMENT_INCONSISTENT_COLUMN not in table.columns:
+        return set()
+    return set(table.loc[(table[DAY_PLACEMENT_INCONSISTENT_COLUMN] == True).to_numpy(), "person_id"].unique())  # noqa: E712
+
+
+def _stage_b_donor_rows(table: pd.DataFrame, unfixable, *, log_tag: str) -> pd.DataFrame:
+    """The rows of the persons that may give their chain in stage B: not unfixable and not marked inconsistent by the
+    day placement (ADR-0220; such a person is unfixable after every repair pass, the exclusion keeps it out of the
+    pool on every path). The marked persons outside the unfixable set are counted and logged."""
+    marked = _day_placement_marked_persons(table)
+    n_marked_extra = len(marked - set(unfixable))
+    logger.info("%s stage B donor pool: %d persons marked inconsistent by the day placement are excluded, %d of them "
+                "not in the unfixable set (ADR-0220)", log_tag, len(marked), n_marked_extra)
+    return table[~table["person_id"].isin(set(unfixable) | marked)]
+
+
 def _impute_nan_time_unfixable(
     table: pd.DataFrame,
     repair_report,
@@ -2161,6 +2180,7 @@ def _impute_nan_time_unfixable(
         max_plan_time_seconds=validator.max_plan_time_seconds, mode=mode)
 
     rng = np.random.RandomState(random_seed + TIME_IMPUTATION_SEED_OFFSET)
+    # A person whose placed times stay inconsistent (ADR-0220) never seeds the anchor and dwell pools.
     table, imputation_report = impute_chain_times(
         table,
         nan_time_persons,
@@ -2170,6 +2190,7 @@ def _impute_nan_time_unfixable(
                                          if whole_chain_fallback_warn_share is None
                                          else whole_chain_fallback_warn_share),
         mode=mode,
+        pool_excluded_persons=_day_placement_marked_persons(table),
     )
 
     if imputation_report.n_imputed == 0:
@@ -2394,7 +2415,7 @@ def _match_unfixable(
     # Pool = persons with VALID chains after stage A (rows kept in the table
     # and not classified unfixable); one row per person, weight 1.0 (the
     # synthetic frame is already expanded), hts_id = their person_id.
-    valid_table = table[~table["person_id"].isin(unfixable)]
+    valid_table = _stage_b_donor_rows(table, unfixable, log_tag="[popsim.trips]")
     valid_chain_persons = set(valid_table["person_id"].unique())
     pool = persons_unique[
         persons_unique["person_id"].isin(valid_chain_persons)
@@ -2537,7 +2558,7 @@ def _resample_unfixable(
         person_cells[p] for p in unfixable_persons if p in person_cells
     }
     donor_chains: dict = {cell: [] for cell in needed_cells}
-    valid_table = table[~table["person_id"].isin(set(unfixable_persons))]
+    valid_table = _stage_b_donor_rows(table, unfixable_persons, log_tag="[popsim.trips]")
     # Sorted iteration over donor person ids for deterministic pool order.
     for person_id, chain in valid_table.sort_values(
         ["person_id", "departure_time"]
