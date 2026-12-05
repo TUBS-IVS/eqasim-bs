@@ -62,3 +62,7 @@ limitations: |
 notes: |
   Part of the shift-days feature (issue #709). The counts, shares and the censored rate live in the
   committed table and its header, not here.
+  Evening class amended 2026-12-05 (owner's decision, ADR-0219 "Amendment 2026-12-05"): a night shift closed by a
+  readable departure after midnight is an evening day, and the evening window runs to the end of the day (rule:
+  module docstring of braunschweig/calibration/work_time_classes.py). The table was rebuilt under that rule. Its night balance (n_evening_terminal /
+  w_evening_terminal) stays terminal-only (the header says why).

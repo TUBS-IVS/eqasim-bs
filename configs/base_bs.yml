@@ -854,9 +854,9 @@ config:
   braunschweig.shift_days.exchange_max_unclassified_share: 0.5
   # The night shift day (issue #709, ADR-0219 decision 13; rule in
   # braunschweig.synthesis.shift_days.night_return, applied by the reporting-day stage
-  # braunschweig.synthesis.commute_day.trips_day_stage): for a person with an evening day whose workplace has a
-  # place, the synthetic return home moves from the end of the day to the morning, so the day starts and ends at
-  # the workplace. false = the reporting-day trips unchanged (byte-identical).
+  # braunschweig.synthesis.commute_day.trips_day_stage): for a person with an evening day that ends open at the
+  # workplace (not one closed by a return after midnight) whose workplace has a place, the synthetic return home
+  # moves from the end of the day to the morning, so the day starts and ends at the workplace. false = the reporting-day trips unchanged (byte-identical).
   braunschweig.shift_days.morning_return_enabled: true
   # Seconds (>= 0) the worker stays at home at least between the arrival of the morning return and the first own
   # departure. ASSUMPTION: 300 s, a parameter set by ADR-0219 decision 13, not an observed value.
