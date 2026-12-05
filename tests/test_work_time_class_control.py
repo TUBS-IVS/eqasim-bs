@@ -805,7 +805,7 @@ def test_the_whole_chain_mode_marks_every_leg_of_a_rewritten_chain_on_both_sides
     h_ids = sorted(wege["H_ID"].unique())
     persons = pd.DataFrame({"person_id": [f"p{h}" for h in h_ids], "H_ID": h_ids, "P_ID": 1})
     table, _report = build_validated_trip_table(persons, wege, resample=True, random_seed=0,
-                                                time_imputation_mode="whole_chain")
+                                                time_imputation_mode="whole_chain", mid_day_placement="clock_order")
     own = table[~table["is_synthetic_closure"] & table[TIME_IMPUTED_COLUMN]]
     assert len(own) and own.groupby("H_ID").size().to_dict() == wege[wege["H_ID"].isin(own["H_ID"])].groupby(
         "H_ID").size().to_dict()
@@ -849,6 +849,17 @@ _DAY_EVIDENCE_CASES = {
     "filled_arrival_contradicts_the_flag": (_EARLY + [
         (4, (23, 50, 99, 99), 0, 30.0), (8, (0, 40, 1, 0), 1, 20.0)],
         [True, True, True, True], "other"),
+    # Fully reported diaries across midnight (ADR-0220: the trip build places them by the same flag rule). A night
+    # shift: evening arrival at work, the morning return flagged on the next day (05:30, placed at 29:30 on both
+    # sides). The class rule reads an evening arrival with an observed departure as no evening day
+    # (work_time_classes module docstring), so both sides give 'other'.
+    "fully_reported_night_shift": ([
+        (1, (21, 30, 22, 0), 0, 30.0), (8, (5, 30, 5, 50), 1, 20.0)],
+        [False, False], "other"),
+    # An early duty, then an evening out with the return flagged after midnight: nothing imputed, the early class kept.
+    "fully_reported_overnight_after_an_early_duty": (_EARLY + [
+        (4, (22, 0, 22, 30), 0, 30.0), (8, (0, 40, 1, 0), 1, 20.0)],
+        [False, False, False, False], "early"),
 }
 
 

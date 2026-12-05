@@ -100,6 +100,8 @@ _HELPER_MODULES = (_plan_replacement, _departure_time_model, _reported_time_prec
 #: reads: a changed DEFAULT_ there changes the parameters this stage's trips were built
 #: under while leaving every module the tuple above covers untouched (#327 gate).
 _DEFERRED_HELPER_MODULE_NAMES = (
+    # plan_validation and trips read the MiD day placement (issue #709 cleanup, ADR-0220).
+    "braunschweig.popsim.mid_day_placement",
     "braunschweig.popsim.stage.config_keys",
     # The rest of this stage's import closure: modules its helpers import, whose code this
     # stage runs without importing it itself (tests/test_audit_synpp_helper_hash.py, ADR-0136).

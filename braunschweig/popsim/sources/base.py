@@ -58,7 +58,8 @@ build_trips(persons, donor_trips, *, random_seed, escort_purpose=False,
             vectorized_validation=True, keep_overnight_open_ends=False,
             overnight_answers=None,
             time_imputation_whole_chain_fallback_warn_share=None,
-            time_imputation_mode=None) -> trips:
+            time_imputation_mode=None, mid_day_placement=None,
+            mid_day_placement_inconsistent_warn_share=None) -> trips:
     Build the 11-column synthesis.population.trips contract DataFrame from the
     per-synthetic-person donor trip chains.  ``persons`` carries
     ``person_id``, ``H_ID``, ``P_ID``; ``donor_trips`` is the table returned
@@ -234,6 +235,8 @@ class PopsimSource(Protocol):
         overnight_answers: pd.DataFrame | None = None,
         time_imputation_whole_chain_fallback_warn_share: float | None = None,
         time_imputation_mode: str | None = None,
+        mid_day_placement: str | None = None,
+        mid_day_placement_inconsistent_warn_share: float | None = None,
     ) -> pd.DataFrame:
         """Build the synthesis.population.trips contract DataFrame.
 
@@ -340,6 +343,11 @@ class PopsimSource(Protocol):
             mode of the MiD coded-time imputation (config key
             ``braunschweig.population.popsim.time_imputation_mode``; ``None`` = ``keep_readable``); an
             adapter without that imputation accepts and ignores it.
+        mid_day_placement, mid_day_placement_inconsistent_warn_share:
+            day placement of the reported MiD trip times by the next-day flag and its warn bound (config keys
+            ``braunschweig.population.popsim.mid_day_placement`` and ``..._inconsistent_warn_share``;
+            ``None`` = ``next_day_flag`` and the module default). An adapter whose trips carry no next-day flag
+            accepts them and logs that its trips keep the clock-order rule.
 
         Returns
         -------

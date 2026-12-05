@@ -717,6 +717,29 @@ DEFAULT_TIME_IMPUTATION_WHOLE_CHAIN_FALLBACK_WARN_SHARE = 0.20
 # not part of ENTD_REJECTED_KEYS.
 KEY_TIME_IMPUTATION_MODE = "braunschweig.population.popsim.time_imputation_mode"
 DEFAULT_TIME_IMPUTATION_MODE = "keep_readable"
+# Day placement of the reported MiD trip times in the trip build (issue #709 cleanup, ADR-0220): "next_day_flag"
+# (default, project rule: new features default on) places every readable clock on its day by MiD's next-day flag
+# W_FOLGETAG and repairs the times without any 24 h shift (a person whose placed times stay inconsistent is unfixable
+# and replaced in stage B); "clock_order" restores the clock-order midnight repair of data.hts.hts.fix_trip_times for
+# every diary, byte-identical to the trip build of commit d5a71328 (rule: braunschweig.popsim.mid_day_placement module
+# docstring). Combination with KEY_TIME_IMPUTATION_MODE: "whole_chain" (the base build of 8a13c796) requires
+# "clock_order" and raises otherwise; "keep_readable" works with both ("clock_order" is then the d5a71328 build).
+# Read by every stage that builds MiD trips: braunschweig.popsim.trips_stage (and its closure-dwell donor build),
+# braunschweig.synthesis.commute_day.home_office_donors_stage and braunschweig.data.hts.mid_donor. The PopulationSim
+# seed's stays always read the flag (braunschweig.calibration.work_time_classes.mid_next_day_offsets). The default
+# MUST equal braunschweig.popsim.mid_day_placement.DEFAULT_MID_DAY_PLACEMENT (pinned by tests/test_mid_day_placement.py).
+# A table without W_FOLGETAG (a source without the flag) keeps the clock-order rule, logged as a warning; ENTD trips
+# never pass through this build, so the key is not part of ENTD_REJECTED_KEYS.
+KEY_MID_DAY_PLACEMENT = "braunschweig.population.popsim.mid_day_placement"
+DEFAULT_MID_DAY_PLACEMENT = "next_day_flag"
+# Warn bound in [0, 1] of that placement: share of the persons with every time readable that are inconsistent after
+# the placement or carry a missing next-day flag. Above it the placement's outcome summary is logged at warning level;
+# it never raises and changes no time. ASSUMPTION: 0.01 is a parameter set here, not a measured value; a share above
+# it means the flag and the clocks disagree systematically (a join, code or column mismatch). Read by the stages of
+# KEY_MID_DAY_PLACEMENT. The default MUST equal braunschweig.popsim.mid_day_placement.DEFAULT_INCONSISTENT_WARN_SHARE
+# (pinned by tests/test_mid_day_placement.py).
+KEY_MID_DAY_PLACEMENT_INCONSISTENT_WARN_SHARE = "braunschweig.population.popsim.mid_day_placement_inconsistent_warn_share"
+DEFAULT_MID_DAY_PLACEMENT_INCONSISTENT_WARN_SHARE = 0.01
 # Seed the trip_class KREIS-control seed counts from the CLOSURE-augmented
 # diary (i.e. after a synthesised closing leg is added) rather than the raw
 # MiD anzwege1. Default ON (project rule: new features default on). Read by

@@ -629,7 +629,9 @@ def donor_trips(donors: pd.DataFrame, attributes: pd.DataFrame, wege: pd.DataFra
                 DEFAULT_PASSIVE_PAIR_ADULT_MIN_AGE_YEARS,
                 dwell_model=None, vectorized_validation: bool = True,
                 open_end_donors: pd.Series | None = None,
-                time_imputation_mode: str | None = None) -> pd.DataFrame:
+                time_imputation_mode: str | None = None,
+                mid_day_placement: str | None = None,
+                mid_day_placement_inconsistent_warn_share: float | None = None) -> pd.DataFrame:
     """The donors' own trip chains in the ``synthesis.population.trips`` CONTRACT, ``donor_id``-keyed.
 
     Built with :func:`braunschweig.popsim.trips.build_validated_trip_table` using the keyword
@@ -677,7 +679,9 @@ def donor_trips(donors: pd.DataFrame, attributes: pd.DataFrame, wege: pd.DataFra
 
     ``time_imputation_mode`` (issue #709): the stage-A mode of the trip build (config key
     ``braunschweig.population.popsim.time_imputation_mode``), forwarded to ``build_validated_trip_table``;
-    ``None`` means ``keep_readable``.
+    ``None`` means ``keep_readable``. ``mid_day_placement`` and its warn bound (config keys
+    ``braunschweig.population.popsim.mid_day_placement`` and ``..._inconsistent_warn_share``) are forwarded the same
+    way, so a donor day's times are placed on their day like the day it replaces.
 
     ``donors`` needs ``HP_ID`` (must be unique -- raises otherwise), ``H_ID``, ``P_ID``.
     ``attributes`` needs ``donor_id``, ``sex``, ``age``, ``employed`` (one row per donor,
@@ -752,6 +756,8 @@ def donor_trips(donors: pd.DataFrame, attributes: pd.DataFrame, wege: pd.DataFra
         vectorized_validation=vectorized_validation,
         open_end_donors=open_end_donors,
         time_imputation_mode=time_imputation_mode,
+        mid_day_placement=mid_day_placement,
+        mid_day_placement_inconsistent_warn_share=mid_day_placement_inconsistent_warn_share,
     )
     n_donors_with_trips = table["person_id"].nunique() if len(table) else 0
     logger.info("%s donor trip table built: %d trips for %d/%d donors (valid=%s)",
@@ -883,6 +889,8 @@ def build_home_office_donor_pool(persons: pd.DataFrame, wege: pd.DataFrame, hous
                                  vectorized_validation: bool = True,
                                  open_end_donors: pd.Series | None = None,
                                  time_imputation_mode: str | None = None,
+                                 mid_day_placement: str | None = None,
+                                 mid_day_placement_inconsistent_warn_share: float | None = None,
                                  ) -> tuple[pd.DataFrame, pd.DataFrame, dict]:
     """Build the MiD home-office-day donor pool: attributes + trip chains + diagnostics.
 
@@ -923,6 +931,8 @@ def build_home_office_donor_pool(persons: pd.DataFrame, wege: pd.DataFrame, hous
     * ``open_end_donors`` -- the overnight open-day-end decision per MiD donor (issue #694),
       forwarded to :func:`donor_trips`; ``None`` keeps the pre-#694 output byte-identical.
     * ``time_imputation_mode`` -- the stage-A mode of the trip build, forwarded to :func:`donor_trips`.
+    * ``mid_day_placement``, ``mid_day_placement_inconsistent_warn_share`` -- the day placement of the reported
+      times and its warn bound, forwarded to :func:`donor_trips` and the closure-dwell donor build.
 
     Returns ``(attributes, trips, diagnostics)``. ``attributes`` carries
     :func:`donor_attributes`' columns PLUS the four :func:`attach_trip_derived_attributes` adds
@@ -985,6 +995,8 @@ def build_home_office_donor_pool(persons: pd.DataFrame, wege: pd.DataFrame, hous
             escort_passive_from_adult=escort_passive_from_adult,
             passive_pair_max_gap_minutes=passive_pair_max_gap_minutes,
             passive_pair_adult_min_age_years=passive_pair_adult_min_age_years,
+            mid_day_placement=mid_day_placement,
+            mid_day_placement_inconsistent_warn_share=mid_day_placement_inconsistent_warn_share,
         )
     trips = donor_trips(
         donors, attributes, wege, random_seed=random_seed, escort_purpose=escort_purpose,
@@ -1000,6 +1012,8 @@ def build_home_office_donor_pool(persons: pd.DataFrame, wege: pd.DataFrame, hous
         vectorized_validation=vectorized_validation,
         open_end_donors=open_end_donors,
         time_imputation_mode=time_imputation_mode,
+        mid_day_placement=mid_day_placement,
+        mid_day_placement_inconsistent_warn_share=mid_day_placement_inconsistent_warn_share,
     )
     if dwell_model is not None:
         # AFTER the trip build, exactly where trips_stage.run logs the identical report: the

@@ -51,6 +51,8 @@ _HELPER_MODULES = (
 # synpp hashes itself. The MiD source adapter loads the donor tables through
 # braunschweig.popsim.mid.donor.
 _DEFERRED_HELPER_MODULE_NAMES = (
+    # plan_validation and trips read the MiD day placement (issue #709 cleanup, ADR-0220).
+    "braunschweig.popsim.mid_day_placement",
     "braunschweig.popsim.expand",
     "braunschweig.popsim.attributes",
     "braunschweig.popsim.trips",
@@ -168,7 +170,8 @@ def _map_donor_demographics(persons, rng, *, sex_imputed_warn_share=SEX_IMPUTED_
     return out
 
 
-def build_mid_donor_frames(households, persons, wege, rng, *, preserve_demographics=True):
+def build_mid_donor_frames(households, persons, wege, rng, *, preserve_demographics=True, mid_day_placement=None,
+                           mid_day_placement_inconsistent_warn_share=None):
     """Pure transform: raw MiD (households, persons, wege) -> in-commuter donor
     (households, persons, trips).
 
@@ -177,7 +180,10 @@ def build_mid_donor_frames(households, persons, wege, rng, *, preserve_demograph
     ``preserve_demographics=False`` retains the legacy optional-column adapter,
     including its downstream scalar defaults on raw input (#397). ``trips``
     is the eqasim trip table (home-first, purposes + float departure/arrival
-    seconds) built by the shared MiD trip-table builder. ``households`` is
+    seconds) built by the shared MiD trip-table builder, its times placed on their day by
+    ``mid_day_placement`` (config key ``braunschweig.population.popsim.mid_day_placement``; ``None`` =
+    ``next_day_flag``; a donor whose placed times stay inconsistent carries ``True`` in
+    ``mid_day_placement.DAY_PLACEMENT_INCONSISTENT_COLUMN``, this stage repairs no chain). ``households`` is
     passed through unchanged (only used here for the donor-pool size log).
 
     Raises
@@ -208,7 +214,9 @@ def build_mid_donor_frames(households, persons, wege, rng, *, preserve_demograph
 
     trips = trips_mod.build_trip_table(
         p[["person_id", "H_ID", "P_ID"]], wege,
-        household_col="H_ID", person_col="P_ID", trip_col="W_ID")
+        household_col="H_ID", person_col="P_ID", trip_col="W_ID",
+        mid_day_placement=mid_day_placement,
+        mid_day_placement_inconsistent_warn_share=mid_day_placement_inconsistent_warn_share)
 
     keep = ["person_id", "employed", "studies"]
     for optional_col in ("age", "sex"):
@@ -500,6 +508,10 @@ def configure(context):
     context.config(KEY_MID, DEFAULT_MID_RAW_PATH)
     context.config("random_seed")
     context.config(KEY_DEMOGRAPHICS, True)
+    # Day placement of the reported MiD times (issue #709 cleanup, ADR-0220): the shared key of every MiD trip build.
+    context.config(_popsim_config_keys.KEY_MID_DAY_PLACEMENT, _popsim_config_keys.DEFAULT_MID_DAY_PLACEMENT)
+    context.config(_popsim_config_keys.KEY_MID_DAY_PLACEMENT_INCONSISTENT_WARN_SHARE,
+                   _popsim_config_keys.DEFAULT_MID_DAY_PLACEMENT_INCONSISTENT_WARN_SHARE, volatile=True)
 
 
 def execute(context):
@@ -524,7 +536,10 @@ def execute(context):
     random_seed = int(context.config("random_seed"))
     households_out, persons_out, trips = build_mid_donor_frames(
         households, persons, wege, np.random.RandomState(random_seed),
-        preserve_demographics=context.config(KEY_DEMOGRAPHICS))
+        preserve_demographics=context.config(KEY_DEMOGRAPHICS),
+        mid_day_placement=str(context.config(_popsim_config_keys.KEY_MID_DAY_PLACEMENT)),
+        mid_day_placement_inconsistent_warn_share=float(
+            context.config(_popsim_config_keys.KEY_MID_DAY_PLACEMENT_INCONSISTENT_WARN_SHARE)))
     households_with_ages = households.merge(
         _load_household_ages(mid_dir), on="H_ID", how="left", validate="one_to_one")
     persons_out = attach_donor_household(

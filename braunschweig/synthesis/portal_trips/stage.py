@@ -66,7 +66,9 @@ REQUIRED_TRIP_COLUMNS = ("person_id", "trip_index", "preceding_purpose", "follow
 _HELPER_MODULES = (_classification, _config_keys, _gates, _modes, _no_connection, rewrite, _timing,
                    _plan_check, _plan_validation)
 #: Cross-package modules imported inside execute() (hashed by dotted name).
-_DEFERRED_HELPER_MODULE_NAMES = ("braunschweig.data.spatial.cordon", "braunschweig.data.cordon.network",
+# plan_validation and trips read the MiD day placement (issue #709 cleanup, ADR-0220).
+_DEFERRED_HELPER_MODULE_NAMES = ("braunschweig.popsim.mid_day_placement",
+                                 "braunschweig.data.spatial.cordon", "braunschweig.data.cordon.network",
                                  "braunschweig.data.transit.schedule", "braunschweig.data.transit.connections",
                                  "braunschweig.data.transit.router_cache",
                                  "braunschweig.matsim.scenario.day_end_margin",

@@ -428,6 +428,8 @@ class EntdSource:
         overnight_answers: pd.DataFrame | None = None,
         time_imputation_whole_chain_fallback_warn_share: float | None = None,
         time_imputation_mode: str | None = None,
+        mid_day_placement: str | None = None,
+        mid_day_placement_inconsistent_warn_share: float | None = None,
     ) -> pd.DataFrame:
         """Build the synthesis.population.trips contract DataFrame from ENTD trips.
 
@@ -488,6 +490,9 @@ class EntdSource:
         ``time_imputation_whole_chain_fallback_warn_share`` and ``time_imputation_mode`` are accepted
         and ignored WITHOUT a rejection: they configure the MiD coded-time imputation (stage A), which
         needs ``wegmin_imp1`` and never runs on ENTD frames, so neither can take effect here.
+        ``mid_day_placement`` and its warn bound are accepted the same way: ENTD trips carry no next-day flag,
+        so their days keep the clock-order repair of ``data.hts.entd.cleaned`` (``hts.fix_trip_times``),
+        which is logged with its rate (every ENTD person) whenever ``next_day_flag`` is configured.
 
         The nine checks below compare against ``config_keys.ENTD_REJECTED_KEYS`` (a
         deferred import, like every other ``config_keys`` reference from this
@@ -571,6 +576,15 @@ class EntdSource:
                 "braunschweig.population.popsim.keep_overnight_open_ends to False for "
                 "popsim_open runs."
             )
+        from braunschweig.popsim.mid_day_placement import (
+            MODE_NEXT_DAY_FLAG, log_clock_order_rule, resolve_mid_day_placement,
+        )
+        if resolve_mid_day_placement(mid_day_placement) == MODE_NEXT_DAY_FLAG:
+            # No silent fallback: the configured flag placement cannot apply to ENTD trips (no next-day flag).
+            log_clock_order_rule(
+                int(persons["person_id"].nunique()), log_tag="[popsim.sources.entd]", warn=False,
+                reason="ENTD trips carry no next-day flag; their days come from the clock-order repair of "
+                       "data.hts.entd.cleaned")
         return _build_trips(
             persons,
             donor_trips,

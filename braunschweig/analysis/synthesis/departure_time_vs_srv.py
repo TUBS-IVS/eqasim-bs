@@ -154,6 +154,8 @@ _HELPER_MODULES = (D, _plan_structure, SRVDT, _srv_plan_structure, _departure_ti
 #: import, whose code this stage runs without importing it itself. The gate in
 #: tests/test_audit_synpp_helper_hash.py keeps this list complete (ADR-0136).
 _DEFERRED_HELPER_MODULE_NAMES = (
+    # plan_validation and trips read the MiD day placement (issue #709 cleanup, ADR-0220).
+    "braunschweig.popsim.mid_day_placement",
     "braunschweig.calibration.circuity",
     "braunschweig.calibration.reported_time_precision",
     "braunschweig.calibration.srv_distance_targets",
@@ -441,7 +443,8 @@ def summary_markdown(decomposition, emd, durations, headline, provenance) -> str
         "",
         "The two steps mean different things: `pre_offset -> realised` is the departure-time "
         "model and nothing else, while `raw -> pre_offset` is everything the trip build did "
-        "before it (the midnight-crossing and inconsistent-chain repairs of `fix_trip_times`, "
+        "before it (the day placement past midnight -- by MiD's next-day flag, or the clock-order repair of "
+        "`fix_trip_times` on its OFF path -- the inconsistent-chain repairs, "
         "the unfixable-plan resampling, and on the reporting-day view the donor day a spliced "
         "home-office chain brought with it).",
         "The two sides also run on different clocks: the raw MiD report is decoded on a 0-23 h "
@@ -605,7 +608,7 @@ def execute(context):
             "share_legs_with_raw_time": float(frame.attrs["share_legs_with_raw_time"]),
             "raw_columns_present": bool(frame.attrs["raw_columns_present"]),
             "n_legs_without_offset": int(frame.attrs["n_legs_without_offset"]),
-            # Two clocks: legs fix_trip_times moved past midnight, whose raw value is 24 h below
+            # Two clocks: legs the trip build placed past midnight, whose raw value is 24 h below
             # their pre-offset one with nothing wrong. See summary.md's "Reading the
             # decomposition" note and the departure_time module docstring.
             "n_legs_raw_pre_offset_differ_by_24h":

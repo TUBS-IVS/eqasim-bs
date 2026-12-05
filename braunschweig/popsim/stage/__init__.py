@@ -580,6 +580,8 @@ _HELPER_MODULES = (
 # this token covers first-party source only; third-party versions are pinned by
 # the environment.
 _DEFERRED_HELPER_MODULE_NAMES = (
+    # plan_validation and trips read the MiD day placement (issue #709 cleanup, ADR-0220).
+    "braunschweig.popsim.mid_day_placement",
     "braunschweig.data.mid.tenure_by_income",
     # The work-time class rules the work_time_class seed reads (imported by mid.participation;
     # issue #709, ADR-0219).

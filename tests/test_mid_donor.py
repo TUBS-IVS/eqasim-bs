@@ -100,7 +100,7 @@ class _RecordingCtx:
         self._known = dict(known or {})
         self.calls = []
 
-    def config(self, key, default=None):
+    def config(self, key, default=None, volatile=False):  # synpp ConfigurationContext signature
         self.calls.append((key, default))
         if key in self._known:
             return self._known[key]

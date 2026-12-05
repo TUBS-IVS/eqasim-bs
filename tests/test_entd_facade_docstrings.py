@@ -133,7 +133,8 @@ _EXPECTED_SIGNATURES = {
         "keep_overnight_open_ends: 'bool' = False, "
         "overnight_answers: 'pd.DataFrame | None' = None, "
         "time_imputation_whole_chain_fallback_warn_share: 'float | None' = None, "
-        "time_imputation_mode: 'str | None' = None) -> 'pd.DataFrame'"
+        "time_imputation_mode: 'str | None' = None, mid_day_placement: 'str | None' = None, "
+        "mid_day_placement_inconsistent_warn_share: 'float | None' = None) -> 'pd.DataFrame'"
     ),
 }
 

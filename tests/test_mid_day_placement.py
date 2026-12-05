@@ -1,0 +1,121 @@
+"""Day placement of the reported MiD trip times by MiD's next-day flag (issue #709 cleanup, ADR-0220).
+
+Through the real entry point ``trips.build_validated_trip_table(resample=True)``: a fully reported diary keeps its
+clocks on the day ``W_FOLGETAG`` gives; what the flag cannot explain is repaired without a day shift or routed to the
+replacement, and every outcome is counted. The ``clock_order`` OFF path reproduces the trip build before the rule.
+"""
+from __future__ import annotations
+
+import logging
+import sys
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import pytest
+
+H = 3600.0
+PLACEMENT_LOGGER = "braunschweig.popsim.mid_day_placement"
+
+#: (legs, expected own trip times or None when the chain is replaced, outcome text of the placement log, warns)
+#: A leg is (W_ZWECK, (W_SZS, W_SZM, W_AZS, W_AZM), W_FOLGETAG); None is a missing flag.
+_CASES = {
+    # The return home after midnight is flagged: arrival and departure on the next day, nothing repaired.
+    "overnight_return_flagged": (
+        [(4, (22, 0, 22, 30), 0), (8, (0, 40, 1, 0), 1)],
+        [(22 * H, 22.5 * H), (24 * H + 40 * 60.0, 25 * H)], "placed as reported 1/1", False),
+    # Codex's case: both trips flagged on the same day, the second ends five minutes before the first starts.
+    # The clock-order rule moved it (and the rest of the day) by 24 h; the flag forbids that, so the chain is
+    # inconsistent and replaced.
+    "trip_ends_five_minutes_before_the_previous_starts": (
+        [(1, (5, 0, 5, 30), 0), (8, (4, 50, 4, 55), 0)],
+        None, "inconsistent (not moved; unfixable, stage B) 1/1", True),
+    # A same-day data-entry swap without conflict with the neighbours: swapped back.
+    "departure_and_arrival_swapped_same_day": (
+        [(1, (7, 0, 7, 30), 0), (4, (12, 30, 12, 0), 0), (8, (17, 0, 17, 30), 0)],
+        [(7 * H, 7.5 * H), (12 * H, 12.5 * H), (17 * H, 17.5 * H)], "clear swap repaired 1/1", False),
+    # A five-minute overlap with the next trip (no reversal): eqasim's overlap repair cuts the arrival, no day shift.
+    "arrival_five_minutes_after_the_next_departure": (
+        [(1, (7, 0, 7, 35), 0), (4, (7, 30, 7, 45), 0), (8, (17, 0, 17, 30), 0)],
+        [(7 * H, 7.5 * H), (7.5 * H, 7.75 * H), (17 * H, 17.5 * H)], "overlap repaired 1/1", False),
+    # A missing flag is no evidence of the next day: placed as reported on the same day, counted, warned.
+    "missing_flag": (
+        [(1, (6, 0, 6, 40), None), (8, (14, 30, 15, 0), 0)],
+        [(6 * H, 6 * H + 2400.0), (14.5 * H, 15 * H)], "missing flag (read as same day) 1/1", True),
+    # A flagged leg whose clocks follow the previous leg's: the flag puts it on the next day (47:55), past the plan
+    # bound, so the chain is replaced; the clock-order rule had kept it at 23:55 on the same day.
+    "flag_puts_a_late_leg_past_the_plan_bound": (
+        [(4, (22, 0, 22, 30), 0), (8, (23, 55, 23, 55), 1)],
+        None, "placed as reported 1/1", False),
+}
+
+
+def _wege(legs) -> pd.DataFrame:
+    return pd.DataFrame({
+        "H_ID": 1, "P_ID": 1, "W_ID": list(range(1, len(legs) + 1)), "W_ZWECK": [leg[0] for leg in legs],
+        "W_SZS": [leg[1][0] for leg in legs], "W_SZM": [leg[1][1] for leg in legs],
+        "W_AZS": [leg[1][2] for leg in legs], "W_AZM": [leg[1][3] for leg in legs],
+        "W_FOLGETAG": [np.nan if leg[2] is None else float(leg[2]) for leg in legs],
+        "wegmin_imp1": 20.0, "hvm_imp": 4, "wegkm_imp": 5.0})
+
+
+@pytest.mark.parametrize("case", list(_CASES))
+def test_a_fully_reported_diary_is_placed_by_the_next_day_flag(case, caplog):
+    """No reported clock is moved to another day without the flag: kept chains carry their clocks on the flag's day
+    (repaired only by a same-day swap or an overlap cut), contradicted chains are replaced, and the placement log
+    counts the outcome and warns when an inconsistent chain or a missing flag occurs."""
+    from braunschweig.popsim.trips import build_validated_trip_table
+    legs, expected, outcome, warns = _CASES[case]
+    with caplog.at_level(logging.INFO, logger=PLACEMENT_LOGGER):
+        table, _report = build_validated_trip_table(
+            pd.DataFrame({"person_id": ["p"], "H_ID": [1], "P_ID": [1]}), _wege(legs), resample=True,
+            random_seed=0)
+    own = table[(table["person_id"] == "p") & table["W_ID"].notna()].sort_values("W_ID")
+    if expected is None:
+        assert own.empty
+    else:
+        assert list(zip(own["departure_time"], own["arrival_time"])) == expected
+        assert not own["time_imputed"].any()
+    records = [r for r in caplog.records if r.name == PLACEMENT_LOGGER and "next-day flag" in r.getMessage()]
+    assert len(records) == 1
+    assert outcome in records[0].getMessage()
+    assert records[0].levelno == (logging.WARNING if warns else logging.INFO)
+
+
+def test_the_clock_order_placement_reproduces_the_trip_build_before_the_flag():
+    """The OFF path: mid_day_placement='clock_order' reproduces the trip build of commit d5a71328 byte-identically on
+    diaries the two placements read differently (frozen output: tests/mid_day_placement_fixture.py); the default
+    differs on them."""
+    from braunschweig.popsim.trips import build_validated_trip_table
+    # Appended, never inserted first: tests/ holds a 'braunschweig' folder that would shadow the package.
+    if str(Path(__file__).parent) not in sys.path:
+        sys.path.append(str(Path(__file__).parent))
+    from mid_day_placement_fixture import trip_times
+    expected = pd.read_csv(Path(__file__).parent / "fixtures" / "mid_day_placement_clock_order_base_d5a71328.csv",
+                           float_precision="round_trip")
+    got = trip_times(build_validated_trip_table, mid_day_placement="clock_order")
+    pd.testing.assert_frame_equal(got, expected, check_exact=True)
+    default = trip_times(build_validated_trip_table)
+    assert set(default["person_id"]) != set(expected["person_id"])
+
+
+def test_the_modes_combine_as_documented_and_the_config_defaults_match():
+    """whole_chain (the base build) needs clock_order; keep_readable takes both; an unknown placement raises. The
+    config-key defaults equal the module defaults."""
+    from braunschweig.popsim import mid_day_placement as mdp
+    from braunschweig.popsim.stage import config_keys as ck
+    from braunschweig.popsim.trips import build_validated_trip_table, require_consistent_modes
+    assert require_consistent_modes(None, None) == mdp.MODE_NEXT_DAY_FLAG
+    assert require_consistent_modes("clock_order", "keep_readable") == mdp.MODE_CLOCK_ORDER
+    assert require_consistent_modes("clock_order", "whole_chain") == mdp.MODE_CLOCK_ORDER
+    legs = [(1, (7, 0, 7, 30), 0), (8, (16, 0, 16, 30), 0)]
+    persons = pd.DataFrame({"person_id": ["p"], "H_ID": [1], "P_ID": [1]})
+    with pytest.raises(ValueError, match="whole_chain"):
+        build_validated_trip_table(persons, _wege(legs), resample=True, random_seed=0,
+                                   time_imputation_mode="whole_chain")
+    with pytest.raises(ValueError, match="mid_day_placement"):
+        build_validated_trip_table(persons, _wege(legs), mid_day_placement="by_guess")
+    with pytest.raises(ValueError, match=r"\[0, 1\]"):
+        mdp.resolve_inconsistent_warn_share(1.5)
+    assert ck.DEFAULT_MID_DAY_PLACEMENT == mdp.DEFAULT_MID_DAY_PLACEMENT
+    assert ck.DEFAULT_MID_DAY_PLACEMENT_INCONSISTENT_WARN_SHARE == mdp.DEFAULT_INCONSISTENT_WARN_SHARE

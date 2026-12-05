@@ -2299,6 +2299,8 @@ _HELPER_MODULES = (_plans, _constants, _demand, _donor_draw, _gate_assignment, _
 #: ``external_workplaces`` supplies the Gemeinden the destinations are drawn in, and
 #: ``fleet_sampling_de`` draws the in-commuters' vehicles.
 _DEFERRED_HELPER_MODULE_NAMES = (
+    # plan_validation and trips read the MiD day placement (issue #709 cleanup, ADR-0220).
+    "braunschweig.popsim.mid_day_placement",
     "braunschweig.data.cordon.incommuter_origins",
     "braunschweig.data.cordon.network",
     "braunschweig.data.external_workplaces",

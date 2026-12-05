@@ -20,6 +20,10 @@ from data.hts import hts  # noqa: E402
 
 from braunschweig.popsim.closure_dwell import CLOSURE_GLOBAL_FALLBACK_WARN_RATE
 from braunschweig.popsim.fallback_rates import log_fallback_rate
+from braunschweig.popsim.mid_day_placement import (
+    DAY_PLACEMENT_INCONSISTENT_COLUMN, MID_DAY_PLACEMENTS, MODE_CLOCK_ORDER, MODE_NEXT_DAY_FLAG,
+    repair_placed_trip_times,
+)
 
 #: Column carrying the per-donor overnight open-day-end decision (issue #694). Defined HERE, the
 #: low-level module every trip stage already hashes, and imported by
@@ -149,6 +153,30 @@ def _eqasim_fix_trip_times(df_trips: pd.DataFrame) -> pd.DataFrame:
     times = hts.fix_trip_times(df[list(_FIX_TRIP_TIMES_COLUMNS)].copy())
     df["departure_time"] = times["departure_time"]
     df["arrival_time"] = times["arrival_time"]
+    return df
+
+
+def _repair_flag_placed_trip_times(df_trips: pd.DataFrame) -> pd.DataFrame:
+    """The time repair of a table whose days the MiD next-day flag placed: never a 24 h shift.
+
+    Same order and boundary flags as :func:`_eqasim_fix_trip_times`, then
+    ``mid_day_placement.repair_placed_trip_times`` on the four columns it reads (ADR-0135). A person it finds
+    inconsistent keeps its times and gets ``True`` in :data:`DAY_PLACEMENT_INCONSISTENT_COLUMN`, added to the marks
+    already there (a mark is never cleared; a row without a value counts as unmarked), so every later validation
+    reports the person unfixable even after a re-sort hides the diary-order conflict.
+    """
+    if "trip_id" not in df_trips.columns:
+        df = df_trips.sort_values(["person_id", "departure_time"])
+        df["trip_id"] = df.groupby("person_id").cumcount()
+    else:
+        df = df_trips.sort_values(["person_id", "trip_id"])
+    df = hts.compute_first_last(df)
+    repair = repair_placed_trip_times(df[list(_FIX_TRIP_TIMES_COLUMNS)])
+    df["departure_time"] = repair.times["departure_time"]
+    df["arrival_time"] = repair.times["arrival_time"]
+    marked = (df[DAY_PLACEMENT_INCONSISTENT_COLUMN] == True).to_numpy() \
+        if DAY_PLACEMENT_INCONSISTENT_COLUMN in df.columns else np.zeros(len(df), dtype=bool)  # noqa: E712
+    df[DAY_PLACEMENT_INCONSISTENT_COLUMN] = marked | repair.inconsistent
     return df
 
 
@@ -486,16 +514,28 @@ class PlanValidator:
     ``require_home_closure=False``, where the exemption itself has no effect
     because no home-end check or closure runs. With ``keep_open_ends=False`` (default) the
     column is ignored and the behaviour is exactly the pre-#694 one.
+
+    ``mid_day_placement`` (issue #709 cleanup, ADR-0220) names how the table's days were placed:
+    ``clock_order`` (default) repairs the times with ``hts.fix_trip_times``; ``next_day_flag`` (a MiD table placed
+    by ``W_FOLGETAG`` in ``trips.build_trip_table``) repairs them without any 24 h shift
+    (:func:`_repair_flag_placed_trip_times`). Whenever the table carries
+    ``mid_day_placement.DAY_PLACEMENT_INCONSISTENT_COLUMN``, a person with a ``True`` there gets the issue
+    ``day_placement_inconsistent`` (unfixable).
     """
 
     def __init__(self, *, require_home_closure: bool = True,
                  max_plan_time_seconds: float = MAX_PLAN_TIME_SECONDS,
                  vectorized: bool = True,
-                 keep_open_ends: bool = False):
+                 keep_open_ends: bool = False,
+                 mid_day_placement: str = MODE_CLOCK_ORDER):
+        if mid_day_placement not in MID_DAY_PLACEMENTS:
+            raise ValueError(f"[popsim.plan_validation] mid_day_placement={mid_day_placement!r}; expected one of "
+                             f"{MID_DAY_PLACEMENTS}")
         self.require_home_closure = require_home_closure
         self.max_plan_time_seconds = max_plan_time_seconds
         self.vectorized = vectorized
         self.keep_open_ends = keep_open_ends
+        self.mid_day_placement = mid_day_placement
 
     def _require_open_end_column(self, df_trips: pd.DataFrame) -> None:
         """Fail fast when ``keep_open_ends`` is on but the decision column is unusable."""
@@ -577,6 +617,9 @@ class PlanValidator:
             "not_time_sorted": "departure times are not non-decreasing",
             "negative_activity_duration": "a between-trip activity has negative duration",
             "trip_overlap": "a trip arrives after the next trip departs",
+            "day_placement_inconsistent": (
+                "the reported times, placed on their day by the MiD next-day flag, stay inconsistent"
+            ),
             "no_home_start": "the day does not start at home",
             "no_home_end": "the day does not end at home",
         }
@@ -647,6 +690,12 @@ class PlanValidator:
                 negative_activity_rows, group_sizes),
             "trip_overlap": self._group_any(trip_overlap_rows, group_sizes),
         }
+        if DAY_PLACEMENT_INCONSISTENT_COLUMN in sorted_trips.columns:
+            # Only True counts: a row not built from reported MiD times (a synthetic return) may carry no value.
+            inconsistent_rows = (sorted_trips[DAY_PLACEMENT_INCONSISTENT_COLUMN] == True).to_numpy()  # noqa: E712
+            flags["day_placement_inconsistent"] = self._group_any(inconsistent_rows[grouped_rows], group_sizes)
+        else:
+            flags["day_placement_inconsistent"] = np.zeros(len(group_sizes), dtype=bool)
 
         nonempty_starts = np.concatenate(([0], np.cumsum(nonempty_sizes)[:-1])) \
             if len(nonempty_sizes) else np.array([], dtype=np.intp)
@@ -661,6 +710,7 @@ class PlanValidator:
         code_order = (
             "nan_times", "time_exceeds_bound", "departure_after_arrival",
             "not_time_sorted", "negative_activity_duration", "trip_overlap",
+            "day_placement_inconsistent",
         )
         for group_index, person_id in enumerate(person_ids):
             for code in code_order:
@@ -707,6 +757,9 @@ class PlanValidator:
                 out.append(self._issue(person_id, "negative_activity_duration"))
             if (arr[:-1] > dep[1:]).any():
                 out.append(self._issue(person_id, "trip_overlap"))
+        if DAY_PLACEMENT_INCONSISTENT_COLUMN in group.columns and (
+                group[DAY_PLACEMENT_INCONSISTENT_COLUMN] == True).any():  # noqa: E712
+            out.append(self._issue(person_id, "day_placement_inconsistent"))
         if self.require_home_closure:
             first_origin = group.iloc[0]["preceding_purpose"]
             last_dest = group.iloc[-1]["following_purpose"]
@@ -725,7 +778,9 @@ class PlanValidator:
 
         Pipeline:
         1. Validate before repair to identify which persons have issues.
-        2. Delegate time repair to ``hts.fix_trip_times`` (eqasim helper).
+        2. Delegate time repair to ``hts.fix_trip_times`` (eqasim helper), or, with
+           ``mid_day_placement='next_day_flag'``, repair without any 24 h shift and mark the persons
+           whose flag-placed times stay inconsistent (:func:`_repair_flag_placed_trip_times`).
         3. If ``require_home_closure``, append a synthetic return-home trip for
            every person whose day does not end at home, except (with
            ``keep_open_ends``) a person whose last trip carries ``True`` in
@@ -764,8 +819,12 @@ class PlanValidator:
         before = self.validate_trips(df_trips)
         persons_with_issues_before = {i.person_id for i in before.issues}
 
-        # --- Step 2: time repair via eqasim helper ----------------------------
-        fixed = _eqasim_fix_trip_times(df_trips)
+        # --- Step 2: time repair: eqasim's helper, or without a day shift when the MiD next-day flag placed the
+        # days (ADR-0220; the inconsistent persons are marked and reported unfixable by the validation below).
+        if self.mid_day_placement == MODE_NEXT_DAY_FLAG:
+            fixed = _repair_flag_placed_trip_times(df_trips)
+        else:
+            fixed = _eqasim_fix_trip_times(df_trips)
 
         # --- Step 2b: identify NaN-time persons (MiD coded times 99/701) -------
         # ANY NaN departure/arrival time makes the person unfixable: an all-NaN

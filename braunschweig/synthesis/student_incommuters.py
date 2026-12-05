@@ -212,6 +212,8 @@ def _empty_frames(crs=CRS_METRIC):
 #: ``external_workplaces`` supplies the Gemeinden geometry, and ``constants`` carries
 #: ``ROUTED_DETOUR_FACTOR``, with which the straight-line distances are converted.
 _DEFERRED_HELPER_MODULE_NAMES = (
+    # plan_validation and trips read the MiD day placement (issue #709 cleanup, ADR-0220).
+    "braunschweig.popsim.mid_day_placement",
     "braunschweig.synthesis.incommuters",
     # Reached through incommuters._high_income (ADR-0191).
     "braunschweig.popsim.income",

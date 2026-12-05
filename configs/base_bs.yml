@@ -510,6 +510,15 @@ config:
   # chain with an unreadable time, byte-identically (meaning: config_keys). Read by the trips stage, the PopulationSim
   # seed and the commute-day donor days alike.
   braunschweig.population.popsim.time_imputation_mode: keep_readable
+  # Day placement of the reported MiD trip times (issue #709 cleanup, ADR-0220): next_day_flag (default) places every
+  # readable clock on its day by MiD's next-day flag W_FOLGETAG, never by the clock order; clock_order restores the
+  # earlier clock-order midnight repair byte-identically. whole_chain above needs clock_order (meaning and the
+  # combination: config_keys). Read by every stage that builds MiD trips.
+  braunschweig.population.popsim.mid_day_placement: next_day_flag
+  # Warn bound in [0, 1] of that placement: persons inconsistent after it or with a missing flag, as a share of the
+  # persons with every time readable (meaning: config_keys). Warn only, volatile. ASSUMPTION: a parameter, not a
+  # measured value.
+  braunschweig.population.popsim.mid_day_placement_inconsistent_warn_share: 0.01
   # Count the closed day in the trip_class PopulationSim seed (anzwege1 + 1 for a plan
   # source whose last directly recorded non-rbW leg does not end at home, clipped at
   # 50): seed and realised plan must count the same day. ADR-0108.

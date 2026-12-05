@@ -536,7 +536,8 @@ def test_a_partial_leg_is_filled_without_pools_and_a_coded_run_without_pools_goe
 def test_the_whole_chain_mode_reproduces_the_base_trip_build():
     """The OFF path of the keep-readable rule: time_imputation_mode='whole_chain' rewrites every candidate's whole
     chain in the base draw order, byte-identical to base commit 8a13c796 on mixed and fully coded diaries
-    together (frozen output: tests/time_imputation_mode_fixture.py)."""
+    together (frozen output: tests/time_imputation_mode_fixture.py), with the base day placement
+    (mid_day_placement='clock_order', which whole_chain requires; ADR-0220)."""
     import sys
     from pathlib import Path
 
@@ -546,7 +547,7 @@ def test_the_whole_chain_mode_reproduces_the_base_trip_build():
         sys.path.append(str(Path(__file__).parent))
     from time_imputation_mode_fixture import trip_times
     expected = pd.read_csv(Path(__file__).parent / "fixtures" / "time_imputation_whole_chain_base_8a13c796.csv")
-    got = trip_times(build_validated_trip_table, time_imputation_mode="whole_chain")
+    got = trip_times(build_validated_trip_table, time_imputation_mode="whole_chain", mid_day_placement="clock_order")
     got["W_ID"] = got["W_ID"].astype(float)
     pd.testing.assert_frame_equal(got, expected, check_exact=True)
     # The default mode keeps the readable times, so it differs from the base on these diaries.

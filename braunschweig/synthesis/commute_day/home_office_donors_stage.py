@@ -196,6 +196,8 @@ _HELPER_MODULES = (_donor_pool, _popsim_trips, _plan_validation, _trips_stage, _
 #: ``trips_stage`` hashes it: a renamed key or a changed declared default must not serve a
 #: donor pool built under the old option surface.
 _DEFERRED_HELPER_MODULE_NAMES = (
+    # plan_validation and trips read the MiD day placement (issue #709 cleanup, ADR-0220).
+    "braunschweig.popsim.mid_day_placement",
     "braunschweig.popsim.stage.config_keys",
     # The rest of this stage's import closure: modules its helpers import, whose code this
     # stage runs without importing it itself (tests/test_audit_synpp_helper_hash.py, ADR-0136).
@@ -247,6 +249,8 @@ def configure(context):
         KEY_OVERNIGHT_OPEN_END_MAX_NO_ANSWER_SHARE, KEY_PASSIVE_PAIR_ADULT_MIN_AGE_YEARS,
         KEY_PASSIVE_PAIR_MAX_GAP_MINUTES, KEY_W_ZWECK_10_AS_LEISURE,
         require_positive, DEFAULT_TIME_IMPUTATION_MODE, KEY_TIME_IMPUTATION_MODE,
+        DEFAULT_MID_DAY_PLACEMENT, KEY_MID_DAY_PLACEMENT,
+        DEFAULT_MID_DAY_PLACEMENT_INCONSISTENT_WARN_SHARE, KEY_MID_DAY_PLACEMENT_INCONSISTENT_WARN_SHARE,
     )
     context.config(KEY_MID_DIR)
     context.config(KEY_ESCORT_PURPOSE, DEFAULT_ESCORT_PURPOSE)
@@ -266,6 +270,11 @@ def configure(context):
     # Mode of the coded-time imputation (issue #709): the SAME shared key trips_stage and the popsim stage read, so
     # a donor day's imputed times follow the rule of the day it replaces.
     context.config(KEY_TIME_IMPUTATION_MODE, DEFAULT_TIME_IMPUTATION_MODE)
+    # Day placement of the reported MiD times (issue #709 cleanup, ADR-0220): the SAME shared key trips_stage reads, so
+    # a donor day's times sit on the day the flag gives, like the day it replaces. The warn bound is volatile.
+    context.config(KEY_MID_DAY_PLACEMENT, DEFAULT_MID_DAY_PLACEMENT)
+    context.config(KEY_MID_DAY_PLACEMENT_INCONSISTENT_WARN_SHARE, DEFAULT_MID_DAY_PLACEMENT_INCONSISTENT_WARN_SHARE,
+                   volatile=True)
     # require_positive (issue #409 range-guard follow-up): both pairing parameters are
     # documented "valid range > 0" (config_keys); a non-positive value would otherwise reach
     # braunschweig.popsim.escort_pairing.pair_passive_legs unchecked -- see that module's own
@@ -420,6 +429,7 @@ def execute(context):
         KEY_EXCLUDE_HOLIDAY_PLAN_SOURCES, KEY_EXCLUDE_RBW_LEGS, KEY_KEEP_OVERNIGHT_OPEN_ENDS,
         KEY_OVERNIGHT_OPEN_END_MAX_NO_ANSWER_SHARE, KEY_PASSIVE_PAIR_ADULT_MIN_AGE_YEARS,
         KEY_PASSIVE_PAIR_MAX_GAP_MINUTES, KEY_TIME_IMPUTATION_MODE, KEY_W_ZWECK_10_AS_LEISURE,
+        KEY_MID_DAY_PLACEMENT, KEY_MID_DAY_PLACEMENT_INCONSISTENT_WARN_SHARE,
     )
     if not bool(context.config(KEY_ENABLED)):
         logger.info("%s %s is false -- returning an empty donor pool (no raw MiD is read).",
@@ -475,6 +485,8 @@ def execute(context):
             context.config(_plan_validation.KEY_VECTORIZED_PLAN_VALIDATION)),
         open_end_donors=open_end_donors,
         time_imputation_mode=str(context.config(KEY_TIME_IMPUTATION_MODE)),
+        mid_day_placement=str(context.config(KEY_MID_DAY_PLACEMENT)),
+        mid_day_placement_inconsistent_warn_share=float(context.config(KEY_MID_DAY_PLACEMENT_INCONSISTENT_WARN_SHARE)),
         **filter_flags,
     )
 

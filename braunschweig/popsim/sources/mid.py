@@ -205,6 +205,8 @@ class MidSource:
         overnight_answers: pd.DataFrame | None = None,
         time_imputation_whole_chain_fallback_warn_share: float | None = None,
         time_imputation_mode: str | None = None,
+        mid_day_placement: str | None = None,
+        mid_day_placement_inconsistent_warn_share: float | None = None,
     ) -> pd.DataFrame:
         """Build the synthesis.population.trips contract DataFrame.
 
@@ -274,6 +276,8 @@ class MidSource:
             :func:`braunschweig.popsim.trips_stage.run`.
         time_imputation_mode:
             mode of the coded-time imputation; see :func:`braunschweig.popsim.trips_stage.run`.
+        mid_day_placement, mid_day_placement_inconsistent_warn_share:
+            day placement of the reported times and its warn bound; see :func:`braunschweig.popsim.trips_stage.run`.
 
         Returns
         -------
@@ -304,4 +308,6 @@ class MidSource:
             overnight_answers=overnight_answers,
             time_imputation_whole_chain_fallback_warn_share=time_imputation_whole_chain_fallback_warn_share,
             time_imputation_mode=time_imputation_mode,
+            mid_day_placement=mid_day_placement,
+            mid_day_placement_inconsistent_warn_share=mid_day_placement_inconsistent_warn_share,
         )
