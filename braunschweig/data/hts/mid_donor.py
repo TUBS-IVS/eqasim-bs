@@ -183,7 +183,8 @@ def build_mid_donor_frames(households, persons, wege, rng, *, preserve_demograph
     seconds) built by the shared MiD trip-table builder, its times placed on their day by
     ``mid_day_placement`` (config key ``braunschweig.population.popsim.mid_day_placement``; ``None`` =
     ``next_day_flag``; a donor whose placed times stay inconsistent carries ``True`` in
-    ``mid_day_placement.DAY_PLACEMENT_INCONSISTENT_COLUMN``, this stage repairs no chain). ``households`` is
+    ``mid_day_placement.DAY_PLACEMENT_INCONSISTENT_COLUMN`` and is dropped from the trips and the persons,
+    counted). ``households`` is
     passed through unchanged (only used here for the donor-pool size log).
 
     Raises
@@ -217,6 +218,13 @@ def build_mid_donor_frames(households, persons, wege, rng, *, preserve_demograph
         household_col="H_ID", person_col="P_ID", trip_col="W_ID",
         mid_day_placement=mid_day_placement,
         mid_day_placement_inconsistent_warn_share=mid_day_placement_inconsistent_warn_share)
+    # A donor whose placed times stay inconsistent (ADR-0220) leaves the donor pool entirely (trips and person): no
+    # stage-B replacement follows this build, and the cordon donor selection and activity times read these trips.
+    from braunschweig.popsim.mid_day_placement import drop_inconsistent_persons, resolve_inconsistent_warn_share
+    trips, dropped = drop_inconsistent_persons(
+        trips, warn_share=resolve_inconsistent_warn_share(mid_day_placement_inconsistent_warn_share),
+        log_tag="[mid_donor]", pool="in-commuter donor pool")
+    p = p[~p["person_id"].isin(dropped)]
 
     keep = ["person_id", "employed", "studies"]
     for optional_col in ("age", "sex"):

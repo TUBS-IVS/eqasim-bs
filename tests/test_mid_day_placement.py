@@ -133,3 +133,33 @@ def test_the_modes_combine_as_documented_and_the_config_defaults_match():
         mdp.resolve_inconsistent_warn_share(1.5)
     assert ck.DEFAULT_MID_DAY_PLACEMENT == mdp.DEFAULT_MID_DAY_PLACEMENT
     assert ck.DEFAULT_MID_DAY_PLACEMENT_INCONSISTENT_WARN_SHARE == mdp.DEFAULT_INCONSISTENT_WARN_SHARE
+
+
+#: A donor whose second trip ends five minutes before its first starts, both on the same flagged day (inconsistent),
+#: and a consistent donor. H_ID 1 and 2, one person each.
+_MARKED_AND_VALID_DONORS = pd.concat([
+    _wege([(1, (5, 0, 5, 30), 0), (8, (4, 50, 4, 55), 0)]),
+    _wege([(1, (7, 0, 7, 30), 0), (8, (16, 0, 16, 30), 0)]).assign(H_ID=2),
+], ignore_index=True)
+
+
+def test_a_donor_with_inconsistent_placed_times_leaves_the_donor_and_dwell_pools(caplog):
+    """No stage-B replacement follows the in-commuter donor build or the closure-dwell donor build, so a donor whose
+    placed times stay inconsistent must not seed their pools: it is dropped (trips and person), counted and warned
+    about. Defect caught: the reversed chain, sorted by time, would pool a 5-minute 'home' dwell and a 04:50 commute."""
+    from braunschweig.data.hts import mid_donor
+    from braunschweig.popsim.trips_stage import build_closure_dwell_model
+    households = pd.DataFrame({"H_ID": [1, 2]})
+    persons = pd.DataFrame({"H_ID": [1, 2], "P_ID": [1, 1], "P_TAET": [1, 1], "alter_gr1": [5, 5],
+                            "RegioStaR7": [71, 71], "HP_ALTER": [45, 40], "HP_SEX": [1, 2]})
+    with caplog.at_level(logging.INFO, logger=PLACEMENT_LOGGER):
+        _households, donors, trips = mid_donor.build_mid_donor_frames(
+            households, persons, _MARKED_AND_VALID_DONORS, np.random.RandomState(0))
+        model = build_closure_dwell_model(
+            pd.DataFrame({"person_id": ["a", "b"], "H_ID": [1, 2], "P_ID": [1, 1]}), _MARKED_AND_VALID_DONORS,
+            closure_dwell_model="empirical", random_seed=0, closure_dwell_min_obs=1)
+    assert set(donors["person_id"]) == set(trips["person_id"]) == {"2_1"}
+    # Only the valid donor's 07:30-16:00 work stay is pooled: a 'home' draw falls back to it, never to 5 minutes.
+    assert model.draw("home", 4.9 * H) == 8.5 * H
+    drops = [r for r in caplog.records if "dropped 1/2 persons" in r.getMessage()]
+    assert len(drops) == 2 and all(r.levelno == logging.WARNING for r in drops)

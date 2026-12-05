@@ -385,7 +385,9 @@ def build_closure_dwell_model(
 
     The donor trip table is built with the SAME purpose/leg flags and the SAME day placement
     (``mid_day_placement`` and its warn bound, config key
-    ``braunschweig.population.popsim.mid_day_placement``) as the main trip table, because the empirical pools are stratified by
+    ``braunschweig.population.popsim.mid_day_placement``) as the main trip table; a donor whose placed
+    times stay inconsistent is dropped from the pools, counted
+    (``mid_day_placement.drop_inconsistent_persons``). The flags matter because the empirical pools are stratified by
     ``following_purpose``: building the pools with a different purpose
     vocabulary would send every draw of a flag-specific purpose (e.g.
     ``"escort"``) into the model's purpose-marginal fallback.
@@ -473,6 +475,12 @@ def build_closure_dwell_model(
         mid_day_placement=mid_day_placement,
         mid_day_placement_inconsistent_warn_share=mid_day_placement_inconsistent_warn_share,
     )
+    # A donor whose placed times stay inconsistent (ADR-0220) never seeds the dwell pools: no stage-B replacement
+    # follows this build, so its times would enter the pools as they are.
+    from braunschweig.popsim.mid_day_placement import drop_inconsistent_persons, resolve_inconsistent_warn_share
+    donor_trips, _dropped = drop_inconsistent_persons(
+        donor_trips, warn_share=resolve_inconsistent_warn_share(mid_day_placement_inconsistent_warn_share),
+        log_tag="[trips_stage]", pool="closure-dwell pools")
     return ClosureDwellModel.from_trips(
         donor_trips, rng=np.random.RandomState(random_seed + CLOSURE_SEED_OFFSET),
         min_obs=int(closure_dwell_min_obs),

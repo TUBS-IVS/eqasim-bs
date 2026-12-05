@@ -257,6 +257,27 @@ def log_placement_report(report: dict, *, warn_share: float, log_tag: str) -> No
         100.0 * warn_share, rate(report["n_placed_on_next_day"], n_readable), report["outcomes"][OUTCOME_UNREADABLE])
 
 
+def drop_inconsistent_persons(trips: pd.DataFrame, *, warn_share: float, log_tag: str, pool: str,
+                              person_col: str = "person_id") -> tuple[pd.DataFrame, np.ndarray]:
+    """``trips`` without the persons marked in :data:`DAY_PLACEMENT_INCONSISTENT_COLUMN`, and their ids.
+
+    For a donor or dwell pool built straight from ``trips.build_trip_table`` (no stage-B replacement follows): a
+    marked person's placed times stay inconsistent, so none of them may seed a pool. The dropped persons are
+    counted against all persons of ``trips`` and logged as a rate, WARNING above ``warn_share`` (the placement's
+    bound). A table without the column (``clock_order``) is returned unchanged.
+    """
+    if DAY_PLACEMENT_INCONSISTENT_COLUMN not in trips.columns:
+        return trips, np.array([], dtype=object)
+    marked = (trips[DAY_PLACEMENT_INCONSISTENT_COLUMN] == True).to_numpy()  # noqa: E712
+    dropped = pd.unique(trips.loc[marked, person_col])
+    n_persons = int(trips[person_col].nunique())
+    share = len(dropped) / n_persons if n_persons else 0.0
+    log = logger.warning if share > warn_share else logger.info
+    log("%s %s: dropped %d/%d persons (%.2f%%) whose times, placed by the next-day flag, stay inconsistent "
+        "(ADR-0220; warn above %.1f%%)", log_tag, pool, len(dropped), n_persons, 100.0 * share, 100.0 * warn_share)
+    return trips.loc[~trips[person_col].isin(dropped)], dropped
+
+
 def log_clock_order_rule(n_persons: int, *, log_tag: str) -> None:
     """Log the configured OFF path with its rate: the clock-order repair of ``fix_trip_times`` places every person of
     the table, no next-day flag is read."""
