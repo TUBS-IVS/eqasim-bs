@@ -18,8 +18,15 @@ Rules (all bounds inclusive, minutes after midnight)
 ----------------------------------------------------
 * ``early`` / ``late``: ONE stay meets arrival, departure and stay length of :data:`EARLY` /
   :data:`LATE` at the same time; two stays never combine into one class.
-* ``evening``: the person's last stay is ``terminal``, has an arrival in
-  :data:`EVENING_ARRIVAL` and no departure. An evening arrival with an observed departure is not
+* ``evening``: the person's last stay has an arrival in :data:`EVENING_ARRIVAL` (20:00 to 23:59)
+  and either is ``terminal`` without a departure (the day ends at the workplace) or is closed by a
+  readable departure after midnight (``departure_min >= 1440``: a night shift that ends with the
+  return home on the next day). An evening arrival with a departure before midnight is not an
+  evening day. Owner's decision of 2026-12-05 (ADR-0219, amendment of that date): the night shift
+  closed after midnight counts, and the window runs to 23:59 (before: 23:00, open stays only).
+  Minutes after midnight run past 1440 on the next day in all three readers (SrV ``E_BEGINN``
+  as delivered, MiD by ``W_FOLGETAG``, the trip table in absolute seconds), so the bound is one
+  comparison. A stay whose closing leg is unreadable or imputed is still censored (below), never
   an evening day.
 * A stay after which the reported sequence breaks (the next trip is missing or invalid, or does
   not start at the workplace) is CENSORED: it is not returned, it is counted in
@@ -100,7 +107,7 @@ MORNING = "morning"  # a flag of SrV and of the model's trip table, never a seed
 #: Inclusive bounds in minutes after midnight.
 EARLY = {"arrival": (270, 420), "departure": (780, 900), "stay": (420, 600)}
 LATE = {"arrival": (750, 900), "departure": (1230, 1380), "stay": (360, 600)}
-EVENING_ARRIVAL = (1200, 1380)
+EVENING_ARRIVAL = (1200, 1439)  # 20:00 to 23:59; 1440 (00:00 the next day) is outside
 MORNING_DEPARTURE = (300, 450)
 
 #: ``E_WEG_GUELTIG`` encodings of the SrV codebook (see module docstring).
@@ -146,18 +153,31 @@ def _shift_masks(arrival: pd.Series, departure: pd.Series) -> tuple:
     return late, early
 
 
-def classify_stay(arrival_min: float, departure_min: float) -> str:
-    """Class of ONE stay with both times: ``late``, ``early`` or ``other`` (never ``evening``).
+def _evening_mask(arrival: pd.Series, departure: pd.Series, terminal: pd.Series) -> pd.Series:
+    """Stays that make an evening day when they are the person's last (module docstring): an arrival in
+    :data:`EVENING_ARRIVAL` and either open at the end of the day or closed after midnight."""
+    open_at_day_end = terminal & departure.isna()
+    closed_after_midnight = departure >= _MINUTES_PER_DAY
+    return _within(arrival, EVENING_ARRIVAL) & (open_at_day_end | closed_after_midnight)
 
-    The rule :func:`classify_persons` applies to a single stay; ``evening`` needs the end of the
-    day and cannot be decided from one stay with a departure. A NaN time gives ``other``.
+
+def classify_stay(arrival_min: float, departure_min: float) -> str:
+    """Class of ONE stay with both times: ``evening``, ``late``, ``early`` or ``other`` (that priority).
+
+    The rule :func:`classify_persons` applies to a single stay with a departure: ``evening`` when the
+    arrival lies in :data:`EVENING_ARRIVAL` and the departure after midnight (a night shift closed by a
+    readable departure). An open evening stay needs the end of the day (``terminal``), which one stay
+    does not show, so a NaN time (an open stay included) gives ``other`` here.
 
     Parameters
     ----------
     arrival_min, departure_min:
         Minutes after midnight.
     """
-    late, early = _shift_masks(pd.Series([float(arrival_min)]), pd.Series([float(departure_min)]))
+    arrival, departure = pd.Series([float(arrival_min)]), pd.Series([float(departure_min)])
+    if bool(_evening_mask(arrival, departure, pd.Series([False])).iloc[0]):
+        return "evening"
+    late, early = _shift_masks(arrival, departure)
     if bool(late.iloc[0]):
         return "late"
     if bool(early.iloc[0]):
@@ -198,8 +218,7 @@ def classify_persons(stays: pd.DataFrame, keys: Sequence[str], *, log: bool = Tr
     departure = frame["departure_min"].astype(float)
     late, early = _shift_masks(arrival, departure)
     morning = arrival.isna() & _within(departure, MORNING_DEPARTURE)
-    evening_stay = (frame["terminal"].astype(bool) & _within(arrival, EVENING_ARRIVAL)
-                    & departure.isna())
+    evening_stay = _evening_mask(arrival, departure, frame["terminal"].astype(bool))
     # Only the person's LAST stay can be an evening day.
     is_last = ~frame.duplicated(subset=keys, keep="last")
     flags = pd.DataFrame({

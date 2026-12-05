@@ -851,11 +851,11 @@ _DAY_EVIDENCE_CASES = {
         [True, True, True, True], "other"),
     # Fully reported diaries across midnight (ADR-0220: the trip build places them by the same flag rule). A night
     # shift: evening arrival at work, the morning return flagged on the next day (05:30, placed at 29:30 on both
-    # sides). The class rule reads an evening arrival with an observed departure as no evening day
-    # (work_time_classes module docstring), so both sides give 'other'.
+    # sides). An evening arrival closed by a readable departure after midnight is an evening day (work_time_classes
+    # module docstring; owner's decision of 2026-12-05), so both sides give 'evening'.
     "fully_reported_night_shift": ([
         (1, (21, 30, 22, 0), 0, 30.0), (8, (5, 30, 5, 50), 1, 20.0)],
-        [False, False], "other"),
+        [False, False], "evening"),
     # An early duty, then an evening out with the return flagged after midnight: nothing imputed, the early class kept.
     "fully_reported_overnight_after_an_early_duty": (_EARLY + [
         (4, (22, 0, 22, 30), 0, 30.0), (8, (0, 40, 1, 0), 1, 20.0)],

@@ -49,9 +49,19 @@ def test_two_stays_never_combine_into_one_class():
     assert _classes(stays) == {8: "other"}
 
 
-def test_an_evening_arrival_with_an_observed_departure_is_not_an_evening_day():
-    stays = {"person_id": [9], "arrival_min": [1295], "departure_min": [1400]}
-    assert _classes(stays) == {9: "other"}
+@pytest.mark.parametrize("arrival, departure, terminal, expected", [
+    (1230, 1480, False, "evening"),   # 20:30 to 00:40 the next day: a night shift closed by a real return home
+    (1410, 1500, False, "evening"),   # 23:30 arrival: inside the evening window, which runs to 23:59
+    (1190, 1500, False, "other"),     # 19:50 arrival: before the evening window, although it ends after midnight
+    (1295, 1400, False, "other"),     # an evening arrival with a departure before midnight is not an evening day
+    (1435, NAN, True, "evening"),     # 23:55 arrival that ends the day
+    (1440, NAN, True, "other"),       # 00:00 the next day is no evening arrival
+])
+def test_the_evening_day_covers_open_and_after_midnight_stays(arrival, departure, terminal, expected):
+    stays = {"person_id": [9], "arrival_min": [arrival], "departure_min": [departure], "terminal": [terminal]}
+    assert _classes(stays) == {9: expected}
+    if not np.isnan(departure):  # the single-stay rule agrees on a stay with both times
+        assert W.classify_stay(arrival, departure) == expected
 
 
 def test_a_stay_without_arrival_or_departure_has_no_early_or_late_class():
@@ -187,6 +197,8 @@ def test_a_flagged_trip_that_departs_after_midnight_departs_on_the_next_day():
                   (1, 1, 2, 3, 0, 40, 1, 0, 1)])    # leaves at 00:40 the next day, flagged
     stays = W.stays_from_mid_legs(legs)
     assert stays[["arrival_min", "departure_min"]].values.tolist() == [[1230, 1440 + 40]]
+    # A stay in the evening window closed after midnight is a night shift: an evening day.
+    assert W.classify_persons(stays, ["H_ID", "P_ID"])["work_time_class"].tolist() == ["evening"]
 
 
 def test_the_next_day_code_701_is_not_a_next_day():

@@ -28,6 +28,13 @@ Three bases, one per question (each table header names its own)
 3. ``morning_departure_from_workplace``: every respondent with a valid weight whose FIRST reported
    trip has both clock times, starts at the own workplace (``E_START_ZWECK`` 1) and departs 05:00 to 07:30.
 
+The night balance of the destination table (``n_evening_terminal`` / ``w_evening_terminal``) counts
+TERMINAL evening stays only: an arrival in the evening window that ends the reported day at the
+workplace. An evening stay closed by a readable departure after midnight is class ``evening`` in the
+class shares, but not a terminal evening arrival: the balance sets the evening starts against the
+morning starts (the night return of ``braunschweig.synthesis.shift_days.night_return``, which moves
+only the open evening days), and a day that already ends with the return home is not one of them.
+
 Codes (SrV codebook ``SrV2023_Datenkodierung_SciUse.xlsx``, sheet ``Tabelle1``): ``V_ZWECK`` 1 "Eigener
 Arbeitsplatz", 2 "Anderer Dienstort/-weg"; ``E_START_ZWECK`` (purpose of the preceding trip) 1
 "Eigener Arbeitsplatz"; ``E_ZWECK_9`` 1 "Eigener Arbeitsplatz", 2 "Anderer Dienstort/-weg";
@@ -314,7 +321,7 @@ class Frames:
     base_work_trip: pd.DataFrame        # bases 1 and 2: persons the work control counts as having a work trip
     work_universe: pd.DataFrame         # universe of the work control (for the regional work-trip rate)
     morning_starts: pd.DataFrame        # base 3: first trip leaves the workplace 05:00-07:30
-    evening_terminals: pd.DataFrame     # persons whose day ends with an evening arrival at the workplace
+    evening_terminals: pd.DataFrame     # persons whose day ends with an evening arrival at the workplace (terminal only)
     diagnostics: dict = field(default_factory=dict)
 
 
@@ -612,7 +619,8 @@ def wolfsburg_inputs_table(frames: Frames) -> pd.DataFrame:
 
 
 def night_balance_summary(frames: Frames) -> dict:
-    """Morning starts and terminal evening arrivals, raw and weighted, for the lead only (stdout)."""
+    """Morning starts and terminal evening arrivals (an evening stay closed after midnight is not one), raw and
+    weighted, for the lead only (stdout)."""
     out = {}
     for name, frame in (("morning_start", frames.morning_starts), ("evening_terminal", frames.evening_terminals)):
         inside = frame[frame["destination_kind"] == "region"]
@@ -719,7 +727,9 @@ def main(argv=None) -> int:
         "Night balance: n_morning_start / w_morning_start = raw persons / corrected weight of the persons "
         "of base 3 (all respondents whose first trip leaves the workplace 05:00-07:30) by the municipality "
         "(V_START_AGS) of that workplace; n_evening_terminal / w_evening_terminal = terminal evening "
-        "arrivals by the municipality of that workplace; a person with both counts in both",
+        "arrivals by the municipality of that workplace (terminal only: an evening stay closed by a readable "
+        "departure after midnight is class evening in the shares but not counted here); a person with both "
+        "counts in both",
         SAMPLE_LIMITS, no_stay_line,
         validity_line] + common, destination)
 

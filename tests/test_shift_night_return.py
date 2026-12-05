@@ -106,6 +106,33 @@ def test_a_censored_evening_arrival_is_no_night_day():
     assert list(N.night_day_persons(_day())) == ["p"]    # positive control: the same day with the leg kept
 
 
+@pytest.mark.parametrize("after_work", [
+    # the worker leaves at 00:40 the next day and arrives home 01:10: a real return, no closure
+    [(3, 88800, 90600, "work", "home", False)],
+    # the worker leaves at 00:40 for a leisure stop; the plan repair closes the day with a synthetic return from
+    # there, which must not move to the morning on top of the real end of the night shift
+    [(3, 88800, 90000, "work", "leisure", False), (4, 93600, 95400, "leisure", "home", True)],
+])
+def test_an_evening_day_closed_after_midnight_is_counted_and_untouched(after_work):
+    day = _day().iloc[:3].copy()
+    extra = pd.DataFrame([("p", i, dep, arr, pre, fol, False, closure, "car")
+                          for i, dep, arr, pre, fol, closure in after_work], columns=list(day.columns[:9]))
+    day = pd.concat([day[list(day.columns[:9])], extra], ignore_index=True)
+    day["is_first_trip"] = day.trip_index.eq(0)
+    day["is_last_trip"] = day.trip_index.eq(day.trip_index.max())
+    day["followed_by_dropped_leg"] = False
+    day["time_imputed"] = False
+    assert W.classify_persons(W.stays_from_trip_table(day), ["person_id"])["work_time_class"].tolist() == ["evening"]
+    assert list(N.night_day_persons(day)) == []
+    out, outcome = _move(day)
+    assert out.drop(columns="is_morning_return").equals(day) and not out.is_morning_return.any()
+    assert _outcomes(outcome) == {"p": "returned_after_midnight"}
+    counts = N.outcome_counts(outcome)
+    assert counts["returned_after_midnight"] == 1 and counts["n_evening"] == 1
+    # no night day to place: neither share check counts the person
+    assert N.unplaced_share(counts) is None and N.without_place_share(counts) is None
+
+
 def test_an_ordinary_day_is_untouched():
     rows = [("o", 0, 28800, 30600, "home", "work", True, False, "car"),       # work stay 08:30-16:30
             ("o", 1, 59400, 61200, "work", "home", False, False, "car")]

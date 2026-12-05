@@ -306,7 +306,8 @@ def test_every_admitted_donor_emits_times_of_its_own_pool():
     assert reasons.loc[7] == reasons.loc[11] == "shift_stay_not_from_home_to_home"
     assert reasons.loc[12] == reasons.loc[13] == "unclosed_stay"
     assert pools.attrs["not_representable"] == {"contracted_stays": 1, "shift_stay_not_from_home_to_home": 2,
-                                                 "no_own_workplace_stay": 1, "unclosed_stay": 2, "untimed_leg_after_arrival": 0,
+                                                 "no_own_workplace_stay": 1, "unclosed_stay": 2,
+                                                 "evening_stay_closed_after_midnight": 0, "untimed_leg_after_arrival": 0,
                                                  "unordered_commute_times": 0, "trip_order_disagrees": 0,
                                                  "first_leg_not_from_home": 0, "first_leg_start_unknown": 0,
                                                  "unreadable_work_times": 0}
@@ -371,6 +372,11 @@ def test_a_night_duty_that_ends_the_diary_is_in_no_pool():
     # departure time): the stay has no end to classify. Not a night duty, so not counted as an unclosed stay.
     ([("home", "work", 7, 8, True), ("work", "work", np.nan, np.nan, False), ("work", "home", 16, 16.5, False)],
      "untimed_leg_after_arrival"),
+    # A night shift from 20:30 closed by the way home at 00:40 the next day: an evening day (work_time_classes),
+    # which commuters from outside never get (ADR-0219 decision 14). Without its own reason the donor would count as
+    # contracted stays, or, under the earlier class rule, as an ordinary day with a night shift's times.
+    ([("home", "work", 20, 20.5, True), ("work", "home", 24 + 40 / 60, 25, False)],
+     "evening_stay_closed_after_midnight"),
 ])
 def test_a_donor_whose_commute_times_are_no_day_is_in_no_pool(legs, reason):
     trips = pd.DataFrame([_trip(21, i, before, after, dep, arr, own=own)
@@ -874,7 +880,9 @@ def test_the_incommuter_stage_runs_with_the_switch_on_and_off(monkeypatch, tmp_p
         assert rows["early"]["expected"] == pytest.approx(3.0) and rows["early"]["allocated"] == 3
         assert all(r["allocated"] == r["emitted"] for r in rows.values())
         assert shift["donors_not_representable"] == {"contracted_stays": 1, "shift_stay_not_from_home_to_home": 2,
-                                                     "no_own_workplace_stay": 1, "unclosed_stay": 1, "untimed_leg_after_arrival": 0,
+                                                     "no_own_workplace_stay": 1, "unclosed_stay": 1,
+                                                     "evening_stay_closed_after_midnight": 0,
+                                                     "untimed_leg_after_arrival": 0,
                                                      "unordered_commute_times": 0, "trip_order_disagrees": 0,
                                                      "first_leg_not_from_home": 0, "first_leg_start_unknown": 0,
                                                      "unreadable_work_times": 0}

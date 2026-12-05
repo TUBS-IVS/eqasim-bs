@@ -527,9 +527,11 @@ def _apply_morning_return(context, day_trips):
     share = _night_return.unplaced_share(counts)
     moved, eligible = counts[_night_return.MOVED], counts[_night_return.MOVED] + counts[_night_return.NO_DEPARTURE_FITS]
     logger.info("%s night days: %d of %d start with a morning return (%s); %d without a place; %d kept "
-                "open by the overnight rule", _LOG_TAG, moved, eligible,
+                "open by the overnight rule; %d evening days closed by a readable departure after midnight "
+                "(nothing moved)", _LOG_TAG, moved, eligible,
                 "%.1f %%" % (100.0 * moved / eligible) if eligible else "no eligible person",
-                counts[_night_return.WITHOUT_PLACE], counts[_night_return.OPEN_BY_OVERNIGHT_RULE])
+                counts[_night_return.WITHOUT_PLACE], counts[_night_return.OPEN_BY_OVERNIGHT_RULE],
+                counts[_night_return.RETURNED_AFTER_MIDNIGHT])
     _check_without_place(counts, limits[_night_return.KEY_MAX_WITHOUT_PLACE_SHARE])
     limit = limits[_night_return.KEY_MAX_UNPLACED_SHARE]
     if share is not None and share > limit:
