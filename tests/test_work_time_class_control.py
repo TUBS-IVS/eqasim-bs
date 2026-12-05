@@ -860,6 +860,12 @@ _DAY_EVIDENCE_CASES = {
     "fully_reported_overnight_after_an_early_duty": (_EARLY + [
         (4, (22, 0, 22, 30), 0, 30.0), (8, (0, 40, 1, 0), 1, 20.0)],
         [False, False, False, False], "early"),
+    # The return home (15:05-15:10) lies inside the next trip (15:00-15:20): the trip build's overlap repair moves it
+    # to 15:00, which makes the stay an early duty (departure bound 15:00 inclusive); read unrepaired, the 15:05
+    # departure would give 'other'. The seed repairs with the same function, so both sides say 'early'.
+    "overlap_cut_moves_the_closing_departure": ([
+        (1, (5, 0, 5, 30), 0, 30.0), (8, (15, 5, 15, 10), 0, 5.0), (4, (15, 0, 15, 20), 0, 20.0)],
+        [False, False, False], "early", {1: (15 * 3600.0, 15 * 3600.0)}),
 }
 
 
@@ -870,7 +876,8 @@ def test_the_day_of_every_readable_clock_comes_from_the_next_day_flag(case):
     give the same class."""
     from braunschweig.popsim.mid.participation import derive_work_time_class_seed
     from braunschweig.popsim.trips import TIME_IMPUTED_COLUMN, build_validated_trip_table, mark_time_imputed_legs
-    legs, expected_mask, expected_class = _DAY_EVIDENCE_CASES[case]
+    legs, expected_mask, expected_class, *repaired = _DAY_EVIDENCE_CASES[case]
+    repaired = repaired[0] if repaired else {}
     rows = [(1, w_id, *leg) for w_id, leg in enumerate(legs, start=1)]
     rows += [(5, 1, 1, (5, 30, 6, 0), 0, 30.0), (5, 2, 8, (14, 0, 14, 30), 0, 30.0)]
     wege = pd.DataFrame({
@@ -895,10 +902,13 @@ def test_the_day_of_every_readable_clock_comes_from_the_next_day_flag(case):
     # Every unmarked leg keeps its reported clock on the day its flag gives (departure: the next day once an
     # earlier leg arrived there, or when its own flagged trip starts after midnight).
     crossed = False
-    for (_purpose, t, flag, _d), marked, dep, arr in zip(legs, expected_mask, chain["departure_time"],
-                                                         chain["arrival_time"]):
+    for position, ((_purpose, t, flag, _d), marked, dep, arr) in enumerate(zip(
+            legs, expected_mask, chain["departure_time"], chain["arrival_time"])):
         dep_clock, arr_clock = (t[0] * 60 + t[1]) * 60.0, (t[2] * 60 + t[3]) * 60.0
-        if not marked:
+        if position in repaired:
+            # A leg the trip build's overlap repair moved (no day shift): the repaired times.
+            assert (dep, arr) == repaired[position]
+        elif not marked:
             dep_day = 1 if crossed or (flag == 1 and dep_clock <= arr_clock) else 0
             assert (dep, arr) == (dep_clock + 86400.0 * dep_day, arr_clock + 86400.0 * (1 if crossed or flag else 0))
         crossed = crossed or flag == 1

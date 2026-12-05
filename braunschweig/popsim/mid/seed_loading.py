@@ -635,6 +635,7 @@ def _derive_participation_seed_columns(
     passive_pair_adult_min_age_years: int = DEFAULT_PASSIVE_PAIR_ADULT_MIN_AGE_YEARS,
     education_flag_drop_leading_arrive_home_leg: bool = False,
     time_imputation_mode: str | None = None,
+    mid_day_placement: str | None = None,
 ) -> pd.DataFrame:
     """Derive the participation seed columns for ``load_mid_seed``.
 
@@ -717,7 +718,7 @@ def _derive_participation_seed_columns(
                 persons, wege, exclude_rbw_legs=exclude_rbw_legs,
                 drop_leading_arrive_home_leg=education_flag_drop_leading_arrive_home_leg,
                 household_id=columns.person_household_id, person_id=columns.person_id,
-                time_imputation_mode=time_imputation_mode)
+                time_imputation_mode=time_imputation_mode, mid_day_placement=mid_day_placement)
             work_time_class_seeded = persons
         # Every education-by-age-range entry reads the SAME education_flag column (they
         # differ only in their age universe), so it is derived ONCE if any is active.
@@ -830,6 +831,7 @@ def _derive_projected_participation_seed_columns(
     passive_pair_adult_min_age_years: int = DEFAULT_PASSIVE_PAIR_ADULT_MIN_AGE_YEARS,
     education_flag_drop_leading_arrive_home_leg: bool = False,
     time_imputation_mode: str | None = None,
+    mid_day_placement: str | None = None,
 ) -> pd.DataFrame:
     """Derive the participation seed columns for ``project_completed_seed``.
 
@@ -917,7 +919,7 @@ def _derive_projected_participation_seed_columns(
                 persons, wege, exclude_rbw_legs=exclude_rbw_legs,
                 drop_leading_arrive_home_leg=education_flag_drop_leading_arrive_home_leg,
                 household_id=columns.person_household_id, person_id=columns.person_id,
-                time_imputation_mode=time_imputation_mode)
+                time_imputation_mode=time_imputation_mode, mid_day_placement=mid_day_placement)
             work_time_class_seeded = persons
         # Every education-by-age-range entry reads the SAME education_flag column (they
         # differ only in their age universe), so it is derived ONCE if any is active.
@@ -993,6 +995,7 @@ def load_mid_seed(
     passive_pair_adult_min_age_years: int = DEFAULT_PASSIVE_PAIR_ADULT_MIN_AGE_YEARS,
     education_flag_drop_leading_arrive_home_leg: bool = False,
     time_imputation_mode: str | None = None,
+    mid_day_placement: str | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame, seedmod.CompletenessReport]:
     """Load the consistent MiD seed (complete-household filtered) -- performant.
 
@@ -1142,6 +1145,7 @@ def load_mid_seed(
         passive_pair_adult_min_age_years=passive_pair_adult_min_age_years,
         education_flag_drop_leading_arrive_home_leg=education_flag_drop_leading_arrive_home_leg,
         time_imputation_mode=time_imputation_mode,
+        mid_day_placement=mid_day_placement,
     )
     households = _join_hh_type5_column(households, persons, columns)
     _hh_extra, _person_extra = _split_kreis_entries_by_level(effective_kreis_entries)
@@ -1173,6 +1177,7 @@ def project_completed_seed(
     passive_pair_adult_min_age_years: int = DEFAULT_PASSIVE_PAIR_ADULT_MIN_AGE_YEARS,
     education_flag_drop_leading_arrive_home_leg: bool = False,
     time_imputation_mode: str | None = None,
+    mid_day_placement: str | None = None,
     overnight_flags: Optional[pd.Series] = None,
 ):
     """Project completed-donor frames onto the PopulationSim seed, deriving the
@@ -1334,6 +1339,7 @@ def project_completed_seed(
         passive_pair_adult_min_age_years=passive_pair_adult_min_age_years,
         education_flag_drop_leading_arrive_home_leg=education_flag_drop_leading_arrive_home_leg,
         time_imputation_mode=time_imputation_mode,
+        mid_day_placement=mid_day_placement,
     )
 
     households = _join_hh_type5_column(households, persons, columns)

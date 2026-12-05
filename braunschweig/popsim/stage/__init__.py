@@ -266,6 +266,8 @@ from .config_keys import (  # noqa: F401  (re-exports)
     DEFAULT_WORK_TIME_CLASS_IMPUTED_TIME_CENSORED_WARN_SHARE,
     KEY_TIME_IMPUTATION_MODE,
     DEFAULT_TIME_IMPUTATION_MODE,
+    KEY_MID_DAY_PLACEMENT,
+    DEFAULT_MID_DAY_PLACEMENT,
     KEY_KREIS_BATCH_APPORTIONMENT,
     KEY_KREIS_CONTROLS_FOLLOW_GRIDS,
     KEY_EMPLOYMENT_LEVEL_SOURCE,
@@ -1005,6 +1007,10 @@ def configure(context):
     # Mode of the trip build's coded-time imputation (meaning: config_keys): the work_time_class seed marks the legs
     # the trip build imputes, so it reads the SAME key as trips_stage. It changes the seed: not volatile.
     context.config(KEY_TIME_IMPUTATION_MODE, DEFAULT_TIME_IMPUTATION_MODE)
+    # Day placement of the reported MiD times (meaning: config_keys, ADR-0220): the work_time_class seed's stays read
+    # the clocks the trip build places and repairs, so it reads the SAME key as trips_stage. It changes the seed: not
+    # volatile.
+    context.config(KEY_MID_DAY_PLACEMENT, DEFAULT_MID_DAY_PLACEMENT)
     # KREIS input consistency (#658, Part A; meaning: config_keys). Code defaults = legacy values.
     _configure_kreis_consistency_keys(context)
     # Household universes (#659, Part B; meaning: config_keys). Code defaults = legacy values.
@@ -2935,7 +2941,8 @@ def _build_populationsim_seed(context, source, source_name: str, mid_dir, comple
         passive_pair_max_gap_minutes: float = DEFAULT_PASSIVE_PAIR_MAX_GAP_MINUTES,
         passive_pair_adult_min_age_years: int = DEFAULT_PASSIVE_PAIR_ADULT_MIN_AGE_YEARS,
         seed_fill_rng=None, resolve_binary_sex: bool = False,
-        resolve_tenure_building_type: bool = False, time_imputation_mode: str | None = None):
+        resolve_tenure_building_type: bool = False, time_imputation_mode: str | None = None,
+        mid_day_placement: str | None = None):
     """Build the PopulationSim seed through the active donor source.
 
     ``time_imputation_mode`` (config key ``braunschweig.population.popsim.time_imputation_mode``) reaches both seed
@@ -3110,6 +3117,7 @@ def _build_populationsim_seed(context, source, source_name: str, mid_dir, comple
             passive_pair_adult_min_age_years=passive_pair_adult_min_age_years,
             education_flag_drop_leading_arrive_home_leg=drop_leading_arrive_home_leg,
             time_imputation_mode=time_imputation_mode,
+            mid_day_placement=mid_day_placement,
             overnight_flags=overnight_flags,
         )
         # Surface the build reports on THIS run too (so they are present even when
@@ -3137,6 +3145,7 @@ def _build_populationsim_seed(context, source, source_name: str, mid_dir, comple
             passive_pair_adult_min_age_years=passive_pair_adult_min_age_years,
             education_flag_drop_leading_arrive_home_leg=drop_leading_arrive_home_leg,
             time_imputation_mode=time_imputation_mode,
+            mid_day_placement=mid_day_placement,
         )
     context.set_info("seed_completeness_rate", report.completeness_rate)
     return (
@@ -4333,6 +4342,7 @@ def execute(context) -> pd.DataFrame:
         resolve_tenure_building_type=bool(
             context.config(KEY_SEED_RESOLVE_TENURE_BUILDING_TYPE)),
         time_imputation_mode=str(context.config(KEY_TIME_IMPUTATION_MODE)),
+        mid_day_placement=str(context.config(KEY_MID_DAY_PLACEMENT)),
     )
     _write_work_time_class_seed_report(
         context, seed_persons, active_entries,

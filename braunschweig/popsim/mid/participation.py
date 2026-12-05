@@ -796,7 +796,8 @@ WORK_TIME_CLASS_WARN_UNCLASSIFIED_STAY_SHARE = 0.05
 WORK_TIME_CLASS_SEED_COUNTS_ATTR = "work_time_class_seed_counts"
 
 
-def _classes_censored_by_imputed_times(marked, *, household_id, person_id, n_real_donors) -> dict:
+def _classes_censored_by_imputed_times(marked, *, household_id, person_id, n_real_donors,
+                                       mid_day_placement=None) -> dict:
     """Counts of the real donors with a leg that carries ``time_imputed`` (``trips.mark_time_imputed_legs``: the trip
     build imputes a time of it), of those among them whose legs read as reported would give any class
     (``other`` included), and of those whose early, late or evening class as read is lost to the marker (their
@@ -816,7 +817,7 @@ def _classes_censored_by_imputed_times(marked, *, household_id, person_id, n_rea
         def classes(legs):
             return work_time_classes.classify_persons(
                 work_time_classes.stays_from_mid_legs(legs, household_col=household_id, person_col=person_id,
-                                                      log=False),
+                                                      log=False, mid_day_placement=mid_day_placement),
                 keys, log=False)[keys + ["work_time_class"]]
 
         with_marker = classes(subset).rename(columns={"work_time_class": "class_with_marker"})
@@ -843,7 +844,7 @@ def _classes_censored_by_imputed_times(marked, *, household_id, person_id, n_rea
 def derive_work_time_class_seed(persons, wege, *, exclude_rbw_legs, drop_leading_arrive_home_leg,
                                 household_id="H_ID", person_id="P_ID",
                                 max_unclassified_stay_share=WORK_TIME_CLASS_MAX_UNCLASSIFIED_STAY_SHARE,
-                                time_imputation_mode=None):
+                                time_imputation_mode=None, mid_day_placement=None):
     """Derive the ``work_time_class`` seed column (issue #709, shift days, ADR-0219): one of
     ``kreis_attribute_control.WORK_TIME_CLASS_CATEGORIES`` per person.
 
@@ -862,6 +863,10 @@ def derive_work_time_class_seed(persons, wege, *, exclude_rbw_legs, drop_leading
     every leg of a chain it rewrites whole; ``time_imputation_mode`` is the trip build's stage-A mode, config key
     ``braunschweig.population.popsim.time_imputation_mode``, ``None`` = ``keep_readable``), so those legs are
     unreadable here as the imputed times are on the reporting day; the donors this censors are counted and logged.
+    ``mid_day_placement`` (config key ``braunschweig.population.popsim.mid_day_placement``, ``None`` =
+    ``next_day_flag``) is the trip build's day placement: the stays read the clocks it places and repairs, and the
+    stays of a donor whose placed times stay inconsistent are censored
+    (:func:`braunschweig.calibration.work_time_classes.stays_from_mid_legs`).
     A real
     donor without a classified stay at the own workplace (no trip there, or only censored or
     unreadable stays) is ``other`` (the classifier's documented rule, not
@@ -907,10 +912,12 @@ def derive_work_time_class_seed(persons, wege, *, exclude_rbw_legs, drop_leading
     # where they cannot hold the imputed legs); a leg with an imputed time is unreadable here too.
     marked = trips.mark_time_imputed_legs(marked, household_col=household_id, person_col=person_id,
                                           time_imputation_mode=time_imputation_mode)
+    # The stays read the same repaired clocks as the trip build under its day placement (config key
+    # braunschweig.population.popsim.mid_day_placement, ADR-0220; None = next_day_flag).
     stays = work_time_classes.stays_from_mid_legs(
-        marked, household_col=household_id, person_col=person_id)
+        marked, household_col=household_id, person_col=person_id, mid_day_placement=mid_day_placement)
     rewrite_counts = _classes_censored_by_imputed_times(marked, household_id=household_id, person_id=person_id,
-                                                        n_real_donors=len(real))
+                                                        n_real_donors=len(real), mid_day_placement=mid_day_placement)
     n_considered = int(stays.attrs["n_stays_considered"])
     if n_considered == 0:
         # Without any stay every donor would be 'other' and both rates below would read 0 %.

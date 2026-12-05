@@ -513,7 +513,7 @@ config:
   # Day placement of the reported MiD trip times (issue #709 cleanup, ADR-0220): next_day_flag (default) places every
   # readable clock on its day by MiD's next-day flag W_FOLGETAG, never by the clock order; clock_order restores the
   # earlier clock-order midnight repair byte-identically. whole_chain above needs clock_order (meaning and the
-  # combination: config_keys). Read by every stage that builds MiD trips.
+  # combination: config_keys). Read by every stage that builds MiD trips and by the PopulationSim seed.
   braunschweig.population.popsim.mid_day_placement: next_day_flag
   # Warn bound in [0, 1] of that placement: persons inconsistent after it, as a share of the persons with every time
   # readable (meaning: config_keys). Warn only, volatile. ASSUMPTION: a parameter, not a

@@ -725,8 +725,10 @@ DEFAULT_TIME_IMPUTATION_MODE = "keep_readable"
 # docstring). Combination with KEY_TIME_IMPUTATION_MODE: "whole_chain" (the base build of 8a13c796) requires
 # "clock_order" and raises otherwise; "keep_readable" works with both ("clock_order" is then the d5a71328 build).
 # Read by every stage that builds MiD trips: braunschweig.popsim.trips_stage (and its closure-dwell donor build),
-# braunschweig.synthesis.commute_day.home_office_donors_stage and braunschweig.data.hts.mid_donor. The PopulationSim
-# seed's stays always read the flag (braunschweig.calibration.work_time_classes.mid_next_day_offsets). The default
+# braunschweig.synthesis.commute_day.home_office_donors_stage and braunschweig.data.hts.mid_donor; and by
+# braunschweig.popsim.stage, whose work_time_class seed reads the stays on the clocks the trip build places and
+# repairs (braunschweig.calibration.work_time_classes.stays_from_mid_legs), so EVERY reader must see the SAME value.
+# The default
 # MUST equal braunschweig.popsim.mid_day_placement.DEFAULT_MID_DAY_PLACEMENT (pinned by tests/test_mid_day_placement.py).
 # With next_day_flag a missing W_FOLGETAG column or value raises (the next day is never guessed; the column is in
 # mid.MID_WEGE_REQUIRED_COLS). ENTD trips never pass through this build (the ENTD source logs that the flag does not

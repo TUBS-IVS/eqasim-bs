@@ -477,7 +477,8 @@ def stay_outcomes(opener_readable, followed_by_dropped_leg, has_closer, closer_r
 
 
 def stays_from_mid_legs(legs: pd.DataFrame, *, household_col: str = "H_ID",
-                        person_col: str = "P_ID", log: bool = True) -> pd.DataFrame:
+                        person_col: str = "P_ID", log: bool = True,
+                        mid_day_placement: str | None = None) -> pd.DataFrame:
     """Stays at the own workplace from MiD legs (see the module docstring for the contract).
 
     ``legs`` carries ``W_ID, W_ZWECK, W_SZS, W_SZM, W_AZS, W_AZM, W_FOLGETAG``, the bool
@@ -498,6 +499,14 @@ def stays_from_mid_legs(legs: pd.DataFrame, *, household_col: str = "H_ID",
     readable is censored: neither open nor closed (``n_censored``).
 
     ``log`` (default True) logs the stay counts; False for a caller that reads a subset for its own count.
+
+    ``mid_day_placement`` is the trip build's day placement (config key
+    ``braunschweig.population.popsim.mid_day_placement``; ``None`` = ``next_day_flag``; ADR-0220). With
+    ``next_day_flag`` the placed clocks of a person with every time readable are repaired by the trip build's own
+    function (``braunschweig.popsim.mid_day_placement.repair_placed_trip_times``: the same-day swap, the overlap
+    cut), so a repaired time gives the same stay on both sides; every stay of a person it calls inconsistent (the trip
+    build replaces that chain) is censored and counted (``attrs["n_censored_day_placement"]``, part of
+    ``n_censored``). ``clock_order`` keeps the placed clocks unrepaired (the seed before ADR-0220).
 
     Returns
     -------
@@ -534,6 +543,7 @@ def stays_from_mid_legs(legs: pd.DataFrame, *, household_col: str = "H_ID",
         day_length=_MINUTES_PER_DAY)
     t["arrival"] = arrival_clock + _MINUTES_PER_DAY * arrival_day
     t["departure"] = departure_clock + _MINUTES_PER_DAY * departure_day
+    t["day_placement_inconsistent"] = _repair_like_the_trip_build(t, keys, mid_day_placement)
     t["leg_readable"] = t["arrival"].notna() & t["departure"].notna()
     group = t.groupby(keys, dropna=False)
     t["next_departure"] = group["departure"].shift(-1)
@@ -545,13 +555,17 @@ def stays_from_mid_legs(legs: pd.DataFrame, *, household_col: str = "H_ID",
     to_work = pd.to_numeric(t["W_ZWECK"], errors="coerce") == MID_WORK_CODE
     n_considered = int(to_work.sum())
     openers = t[to_work].copy()
-    # The rule shared with stays_from_trip_table (stay_outcomes).
+    # The rule shared with stays_from_trip_table (stay_outcomes). A stay of a person the day placement calls
+    # inconsistent is censored like one whose closing leg was dropped: the trip build replaces that chain.
     openers["outcome"] = stay_outcomes(
-        openers["leg_readable"], openers["followed_by_dropped_leg"], openers["has_next"],
+        openers["leg_readable"], openers["followed_by_dropped_leg"] | openers["day_placement_inconsistent"],
+        openers["has_next"],
         openers["next_readable"].fillna(False).astype(bool),
         opener_time_imputed=openers["rewritten"], closer_time_imputed=openers["next_rewritten"])
     n_invalid = int((openers["outcome"] == STAY_INVALID_TIME).sum())
     n_censored = int((openers["outcome"] == STAY_CENSORED).sum())
+    n_censored_day_placement = int(((openers["outcome"] == STAY_CENSORED)
+                                    & openers["day_placement_inconsistent"]).sum())
     for r in openers[openers["outcome"].isin([STAY_CLOSED, STAY_OPEN])].itertuples(index=False):
         closed = r.outcome == STAY_CLOSED
         rows.append([getattr(r, household_col), getattr(r, person_col), r.arrival,
@@ -559,13 +573,36 @@ def stays_from_mid_legs(legs: pd.DataFrame, *, household_col: str = "H_ID",
     out = _stays_frame(rows, keys)
     out["terminal"] = out["terminal"].astype(bool)
     out.attrs["n_censored"] = n_censored
+    out.attrs["n_censored_day_placement"] = n_censored_day_placement
     out.attrs["n_invalid_times"] = n_invalid
     out.attrs["n_stays_considered"] = n_considered
     if log:
         logger.info("[work_time_classes] MiD stays: %d returned of %d considered; censored (a dropped "
-                    "closing leg or an unreadable closing leg) %s; dropped for an invalid time %s", len(out),
-                    n_considered, _rate(n_censored, n_considered), _rate(n_invalid, n_considered))
+                    "closing leg, an unreadable closing leg or inconsistent placed times) %s, of which inconsistent "
+                    "placed times %s; dropped for an invalid time %s", len(out), n_considered,
+                    _rate(n_censored, n_considered), _rate(n_censored_day_placement, n_considered),
+                    _rate(n_invalid, n_considered))
     return out
+
+
+def _repair_like_the_trip_build(t: pd.DataFrame, keys: list, mid_day_placement: str | None) -> np.ndarray:
+    """Repair the placed ``departure`` / ``arrival`` minutes of ``t`` (sorted by person and ``W_ID``) in place with
+    the trip build's function, under ``next_day_flag``; return the per-leg inconsistency mark (all False under
+    ``clock_order``). The repair works in seconds; minutes convert exactly."""
+    from braunschweig.popsim.mid_day_placement import (
+        MODE_NEXT_DAY_FLAG, repair_placed_trip_times, resolve_mid_day_placement,
+    )
+    if resolve_mid_day_placement(mid_day_placement) != MODE_NEXT_DAY_FLAG or t.empty:
+        return np.zeros(len(t), dtype=bool)
+    position = t.groupby(keys, dropna=False, sort=False).cumcount().to_numpy()
+    size = t.groupby(keys, dropna=False, sort=False)["W_ID"].transform("size").to_numpy()
+    repair = repair_placed_trip_times(pd.DataFrame({
+        "departure_time": t["departure"].to_numpy(dtype=float) * 60.0,
+        "arrival_time": t["arrival"].to_numpy(dtype=float) * 60.0,
+        "is_first_trip": position == 0, "is_last_trip": position == size - 1}))
+    t["departure"] = repair.times["departure_time"].to_numpy() / 60.0
+    t["arrival"] = repair.times["arrival_time"].to_numpy() / 60.0
+    return repair.inconsistent
 
 
 def _require_complete_bool(trips: pd.DataFrame, column: str,

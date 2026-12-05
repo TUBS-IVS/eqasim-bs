@@ -122,6 +122,8 @@ _HELPER_MODULES = (_exchange, _places, _state, _state_reference, _work_time_clas
 #: ``places`` imports ``place_fit`` and the release rules; ``base`` imports the candidates stage (and through it
 #: the TAZ margins), which the wrapped stage hashes by name as well.
 _DEFERRED_HELPER_MODULE_NAMES = (
+    # work_time_classes (the seed's stay reader) repairs the placed clocks with the trip build's function (ADR-0220).
+    "braunschweig.popsim.mid_day_placement", "data.hts.hts",
     "braunschweig.data.building_potentials_release",
     "braunschweig.synthesis.shift_days.place_fit",
     "synthesis.population.spatial.primary.candidates",
