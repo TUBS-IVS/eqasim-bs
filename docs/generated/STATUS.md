@@ -11,7 +11,7 @@ A=active, s=supported, i=inactive (wired, off), -=not used.
 
 - Production population method (resolved config): `popsim_mid`
 - `mode_choice` in the resolved production config: `False` -- no calibrated modal split exists; run mode shares are not behaviourally validated, and mode-share convergence is stability, not validation.
-- Features: 123 | stages: 143 | datasets: 132 | ADRs: 214 | run manifests: 132
+- Features: 125 | stages: 143 | datasets: 132 | ADRs: 215 | run manifests: 132
 
 ## Population synthesis
 
@@ -158,6 +158,7 @@ A=active, s=supported, i=inactive (wired, off), -=not used.
 | [Einpendler injection](../registry/features/einpendler_injection.yml) | active | ON | A/A/- | unvalidated |  |
 | [Cordon gate facilities linked to the carriageway feeding the inward gate link](../registry/features/gate_facility_links.yml) | active | ON | A/A/- | unvalidated (`freight-a2-east-turnaround-prod100-2026-10-23`, `gate-facility-links-1pct-2026-10-23`) | [#465](https://github.com/TUBS-IVS/eqasim-bs/issues/465) |
 | [Preserve MiD in-commuter donor demographics](../registry/features/incommuter_donor_demographics.yml) | active | ON | A/A/- | unvalidated (`incommuter-donor-smoke-2026-09-14`, `incommuter-donor-pr-integration-2026-09-15`) | [#397](https://github.com/TUBS-IVS/eqasim-bs/issues/397) |
+| [In-commuters depart by the free-flow time on the network (#709)](../registry/features/incommuter_gate_time_network.yml) | active | ON | A/i/- | unvalidated | [#709](https://github.com/TUBS-IVS/eqasim-bs/issues/709) |
 | [Chronological in-commuter plan-time repair](../registry/features/incommuter_time_chronology.yml) | active | ON | A/A/- | unvalidated (`incommuter-donor-smoke-2026-09-14`, `incommuter-donor-pr-integration-2026-09-15`) | [#397](https://github.com/TUBS-IVS/eqasim-bs/issues/397) |
 | [Outside-tour modes judged against the regional survey](../registry/features/outside_tour_modes.yml) | active | ON | A/-/- | unvalidated (`i453-i443-ab-1pct-2026-10-16`) | [#453](https://github.com/TUBS-IVS/eqasim-bs/issues/453) |
 | [Portal trips (long-distance legs through the cordon gates)](../registry/features/portal_trips.yml) | active | ON | A/-/- | unvalidated (`portal-trips-ab-1pct-2026-10-09`, `i465-wpe-smoke-1pct-2026-10-23`, `i574-portal-replay-prod100-2026-11-06`) | [#442](https://github.com/TUBS-IVS/eqasim-bs/issues/442) |
@@ -180,6 +181,7 @@ A=active, s=supported, i=inactive (wired, off), -=not used.
 
 | Feature | Lifecycle | Prod | Pipelines | Validation | Issue |
 |---|---|---|---|---|---|
+| [Cap of the car free speed of the road network (#709)](../registry/features/car_free_speed_cap.yml) | active | ON | A/A/A | unvalidated | [#709](https://github.com/TUBS-IVS/eqasim-bs/issues/709) |
 | [Carless routing re-mode](../registry/features/carless_routing_remode.yml) | active | ON | A/A/s | unvalidated |  |
 | [Initial mode choice before iteration 0 with free-flow travel times](../registry/features/initial_mode_choice.yml) | active | ON | A/A/A | unvalidated | [#542](https://github.com/TUBS-IVS/eqasim-bs/issues/542) |
 | [Large sites spread their car access over their parking lots or get one high-capacity link](../registry/features/large_facility_access_links.yml) | active | ON | A/A/A | unvalidated (`i465-large-facility-access-1pct-2026-10-23`) | [#465](https://github.com/TUBS-IVS/eqasim-bs/issues/465) |
