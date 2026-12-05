@@ -5,7 +5,7 @@
 # Conditional shares among the persons with a work trip of the home district, SrV 2023, school-corrected weight (srv2023_work_time_class_by_home_kreis.csv). early and late: shrunk towards the region, (n x raw + strength x region) / (n + strength) with n = n_effective; a district with n = 0 takes the region share. evening: the region share in every district (ASSUMPTION: the few evening persons per district, column n_evening of srv2023_work_time_class_by_home_kreis.csv, carry no district value).
 # Strength per class by the method of moments over the seven surveyed districts (region row and Wolfsburg excluded): s2 = n-weighted variance of the raw shares around the region share, v = K x region x (1 - region) / sum of n over the K districts (the sampling noise of the n-weighted s2), tau2 = max(0, s2 - v), strength = region x (1 - region) / tau2 - 1 clipped to [0, 5000] (ASSUMPTION: bounds set here); tau2 = 0 means every district takes the region share.
 # Strength: early 100.6; late 305.0
-# Region shares (03ZGB, n_effective 2343.2, n_persons 5823): early 0.098348, late 0.029340, evening 0.015661
+# Region shares (03ZGB, n_effective 2343.2, n_persons 5823): early 0.098348, late 0.029340, evening 0.017523
 # District 03101: n_effective 573.5; early raw 0.055292 shrunk 0.061720; late raw 0.015733 shrunk 0.020458
 # District 03102: n_effective 294.7; early raw 0.164529 shrunk 0.147683; late raw 0.055389 shrunk 0.042141
 # District 03151: n_effective 351.8; early raw 0.105739 shrunk 0.104095; late raw 0.043514 shrunk 0.036932
@@ -18,14 +18,14 @@
 # Wolfsburg variant salzgitter: conditional early 0.147683, late 0.042141; target share early 0.0499, late 0.0142; SrV persons 526, n_effective 294.7
 # Wolfsburg variant region: conditional early 0.098348, late 0.029340; target share early 0.0332, late 0.0099; SrV persons 5823, n_effective 2343.2
 # Built 2026-12-05 by scripts/build_work_time_class_target.py --wolfsburg-rule destination (text sha256 c23b0191f1326c1c4aace19cf8ab9e6e77f12282cb4a4400cd43fb332eeb90ad)
-# Inputs (sha256 of the LF-normalised text with its build date blanked): target2026_work_by_employment_by_kreis.csv c8c5ec46abbc45ab8db06b220ac9de1b249deee8dc52e7b825a27d7bc9f431b3, srv2023_work_time_class_by_home_kreis.csv fb91406e173f7d9afacfd0095a076d39b3f26b211e3357522f2c5f258016adad, srv2023_work_time_class_wolfsburg_inputs.csv 4ed47a2c04ffc62df0bbfbe62e5936ea8cd2bf180e44b5cfa2f0e7023456ac6b, zensus2022_school_degree_by_kreis_age.csv f6e81b55643f0e77e9d598de1e387ef4bf23209e2e53274657be41899fd00f05
+# Inputs (sha256 of the LF-normalised text with its build date blanked): target2026_work_by_employment_by_kreis.csv c8c5ec46abbc45ab8db06b220ac9de1b249deee8dc52e7b825a27d7bc9f431b3, srv2023_work_time_class_by_home_kreis.csv e10a6e75ce894c4f8d2d3d2d30aaeac9bd527bac4b1e14fd1e2d665adfb42457, srv2023_work_time_class_wolfsburg_inputs.csv 37ea23adbb57a9dd3720d9cb2e8c8d1cc36d241d3505f0da3bf5ec994403a925, zensus2022_school_degree_by_kreis_age.csv f6e81b55643f0e77e9d598de1e387ef4bf23209e2e53274657be41899fd00f05
 ars5,source,n_effective,early,late,evening,other
-03101,srv_home_kreis_shrunk,573.5,0.0241,0.008,0.0061,0.9618
-03102,srv_home_kreis_shrunk,294.7,0.0596,0.017,0.0063,0.9171
-03151,srv_home_kreis_shrunk,351.8,0.0429,0.0152,0.0065,0.9354
-03153,srv_home_kreis_shrunk,406.3,0.047,0.0125,0.0059,0.9346
-03154,srv_home_kreis_shrunk,227.3,0.038,0.0107,0.0058,0.9455
-03157,srv_home_kreis_shrunk,392.6,0.0373,0.01,0.006,0.9467
-03158,srv_home_kreis_shrunk,276.5,0.043,0.0105,0.0066,0.9399
-03103,srv_wolfsburg_workplace_by_school_class,230.8,0.0363,0.026,0.0053,0.9324
-Gesamt,srv_region,2343.2,0.0384,0.0115,0.0061,0.944
+03101,srv_home_kreis_shrunk,573.5,0.0241,0.008,0.0068,0.9611
+03102,srv_home_kreis_shrunk,294.7,0.0596,0.017,0.0071,0.9163
+03151,srv_home_kreis_shrunk,351.8,0.0429,0.0152,0.0072,0.9347
+03153,srv_home_kreis_shrunk,406.3,0.047,0.0125,0.0066,0.9339
+03154,srv_home_kreis_shrunk,227.3,0.038,0.0107,0.0065,0.9448
+03157,srv_home_kreis_shrunk,392.6,0.0373,0.01,0.0067,0.946
+03158,srv_home_kreis_shrunk,276.5,0.043,0.0105,0.0074,0.9391
+03103,srv_wolfsburg_workplace_by_school_class,230.8,0.0363,0.026,0.0059,0.9318
+Gesamt,srv_region,2343.2,0.0384,0.0115,0.0068,0.9433
