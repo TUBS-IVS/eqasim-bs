@@ -649,9 +649,9 @@ def _digest_lines(raw: Path, factors: Path) -> list:
                        for name in (S.PERSONS_FILE, S.HOUSEHOLDS_FILE, TRIPS_FILE))
     code = ", ".join("%s text sha256 %s" % (p.relative_to(REPO).as_posix(), text_file_sha256(p))
                      for p in (SCRIPT_PATH,) + MODULE_PATHS)
-    # The factor table is itself generated (dated header): its digest leaves out the build-date line, so a rebuild
+    # The factor table is itself generated (dated header): its digest blanks only the build date, so a rebuild
     # on another day with the same inputs and code names the same digest (braunschweig.generated_table_digest).
-    return ["Inputs: %s; %s sha256 without its Built line %s" % (inputs, factors.name,
+    return ["Inputs: %s; %s sha256 with its build date blanked %s" % (inputs, factors.name,
                                                                   generated_table_sha256(factors)),
             "Code: %s" % code]
 

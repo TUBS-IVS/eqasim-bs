@@ -171,21 +171,29 @@ def test_candidate_buildings_keep_the_ags_as_text_and_take_the_work_weight(tmp_p
 
 
 def test_the_generated_table_digest_ignores_only_the_build_date(tmp_path):
-    """PR #722 review: a downstream header names its generated inputs by a digest that leaves out the input's
-    '# Built <date>' line, so a rebuild on another day keeps the digest, while a changed data row, a changed digest
-    in another header line or another build line still changes it."""
+    """PR #722 reviews: a downstream header names its generated inputs by a digest that leaves out only the DATE
+    of the input's '# Built <date> by <producer> (text sha256 ...)' line (the real header format of
+    srv2023_school_weight_factors.csv), so a rebuild on another day keeps the digest, while a changed data row, a
+    changed producer or code digest on that same line, or a changed digest in another header line changes it."""
     from braunschweig.generated_table_digest import generated_table_sha256
+    sha_a, sha_b = "a" * 64, "b" * 64
 
-    def write(name, built, row="u1,0.5", code="Code: x.py text sha256 " + "a" * 64):
+    def write(name, built, row="u1,0.5", code="Inputs: x.csv sha256 " + "c" * 64):
         path = tmp_path / name
         path.write_text(f"# Table header\n# {built}\n# {code}\nunit,share\n{row}\n", encoding="utf-8")
         return generated_table_sha256(path)
 
-    base = write("a.csv", "Built 2026-12-04 by scripts/x.py")
-    assert write("b.csv", "Built 2026-12-05 by scripts/x.py") == base
-    assert write("c.csv", "Built 2026-12-04 by scripts/x.py", row="u1,0.6") != base
-    assert write("d.csv", "Built 2026-12-04 by scripts/x.py", code="Code: x.py text sha256 " + "b" * 64) != base
-    assert write("e.csv", "Made 2026-12-04 by scripts/x.py") != base
+    def built(date="2026-12-04", script="scripts/build_srv_school_weight.py", script_sha=sha_a, module_sha=sha_a):
+        return (f"Built {date} by {script} (text sha256 {script_sha}) with braunschweig/calibration/"
+                f"srv_school_weight.py (text sha256 {module_sha})")
+
+    base = write("a.csv", built())
+    assert write("b.csv", built(date="2026-12-05")) == base
+    assert write("c.csv", built(), row="u1,0.6") != base
+    assert write("d.csv", built(), code="Inputs: x.csv sha256 " + "d" * 64) != base
+    assert write("e.csv", built(script="scripts/other_builder.py")) != base
+    assert write("f.csv", built(script_sha=sha_b)) != base
+    assert write("g.csv", built(module_sha=sha_b)) != base
 
 
 @pytest.mark.skipif(not all(p.is_file() for p in RAW_INPUTS[:4]),

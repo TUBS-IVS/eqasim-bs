@@ -428,7 +428,7 @@ def _sha256(path: Path) -> str:
 
 
 def _input_sha256(path: Path) -> str:
-    """Digest of a committed generated input table without its build-date line
+    """Digest of a committed generated input table with only its build date blanked
     (``braunschweig.generated_table_digest``), so a rebuild of the input on another day names the same digest."""
     from braunschweig.generated_table_digest import generated_table_sha256
     return generated_table_sha256(path)
@@ -497,7 +497,7 @@ def header_lines(table: pd.DataFrame, wolfsburg_rule: str, inputs: dict) -> list
                 "srv2023_work_time_class_wolfsburg_inputs.csv)" if rule == "destination" else ""))
     lines.append(f"Built {date.today().isoformat()} by scripts/build_work_time_class_target.py "
                  f"--wolfsburg-rule {wolfsburg_rule} (text sha256 {_sha256(Path(__file__))})")
-    lines.append("Inputs (sha256 of the LF-normalised text without its Built line): " + ", ".join(
+    lines.append("Inputs (sha256 of the LF-normalised text with its build date blanked): " + ", ".join(
         f"{name} {digest}" for name, digest in inputs.items()))
     return lines
 

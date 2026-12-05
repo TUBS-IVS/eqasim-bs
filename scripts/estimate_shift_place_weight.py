@@ -173,9 +173,9 @@ def main(argv=None) -> int:
     without, frame_without = _fit_table(destination, shares, exclude_units=plant_cities,
                                         max_weight=args.max_weight)
 
-    # The destination table is generated (dated header): its digest leaves out the build-date line
+    # The destination table is generated (dated header): its digest blanks only the build date
     # (braunschweig.generated_table_digest), so a rebuild on another day names the same digest.
-    digests = ("destination table %s (sha256 without its Built line %s); %s, building file %s (sha256 %s); "
+    digests = ("destination table %s (sha256 with its build date blanked %s); %s, building file %s (sha256 %s); "
                "building-to-municipality table %s (text sha256 %s); place types %s (text sha256 %s)"
                % (args.destination_table.name, generated_table_sha256(args.destination_table),
                   args.building_release_label,
