@@ -1006,11 +1006,15 @@ def configure(context):
                    DEFAULT_WORK_TIME_CLASS_IMPUTED_TIME_CENSORED_WARN_SHARE, volatile = True)
     # Mode of the trip build's coded-time imputation (meaning: config_keys): the work_time_class seed marks the legs
     # the trip build imputes, so it reads the SAME key as trips_stage. It changes the seed: not volatile.
-    context.config(KEY_TIME_IMPUTATION_MODE, DEFAULT_TIME_IMPUTATION_MODE)
+    time_imputation_mode = context.config(KEY_TIME_IMPUTATION_MODE, DEFAULT_TIME_IMPUTATION_MODE)
     # Day placement of the reported MiD times (meaning: config_keys, ADR-0220): the work_time_class seed's stays read
     # the clocks the trip build places and repairs, so it reads the SAME key as trips_stage. It changes the seed: not
     # volatile.
-    context.config(KEY_MID_DAY_PLACEMENT, DEFAULT_MID_DAY_PLACEMENT)
+    mid_day_placement = context.config(KEY_MID_DAY_PLACEMENT, DEFAULT_MID_DAY_PLACEMENT)
+    # The seed reads both keys, so it refuses their one inconsistent pair itself (the trip build's check), at DAG
+    # build: whole_chain needs clock_order.
+    from braunschweig.popsim.trips import require_consistent_modes
+    require_consistent_modes(str(mid_day_placement), str(time_imputation_mode))
     # KREIS input consistency (#658, Part A; meaning: config_keys). Code defaults = legacy values.
     _configure_kreis_consistency_keys(context)
     # Household universes (#659, Part B; meaning: config_keys). Code defaults = legacy values.

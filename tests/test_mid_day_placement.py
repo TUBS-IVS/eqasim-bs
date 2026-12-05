@@ -135,6 +135,33 @@ def test_the_modes_combine_as_documented_and_the_config_defaults_match():
     assert ck.DEFAULT_MID_DAY_PLACEMENT_INCONSISTENT_WARN_SHARE == mdp.DEFAULT_INCONSISTENT_WARN_SHARE
 
 
+@pytest.mark.parametrize("time_imputation_mode, mid_day_placement, raises", [
+    ("whole_chain", "next_day_flag", True),
+    ("whole_chain", "clock_order", False),
+    ("keep_readable", "next_day_flag", False),
+])
+def test_the_populationsim_stage_refuses_the_inconsistent_modes_at_configure(time_imputation_mode, mid_day_placement,
+                                                                           raises):
+    """The PopulationSim stage reads both keys for the work_time_class seed: it refuses whole_chain with
+    next_day_flag itself (as the trip build does), at DAG build, not only when the trips stage runs."""
+    from braunschweig.popsim import stage as popsim_stage
+    overrides = {popsim_stage.KEY_TIME_IMPUTATION_MODE: time_imputation_mode,
+                 popsim_stage.KEY_MID_DAY_PLACEMENT: mid_day_placement}
+
+    class _Context:
+        def config(self, key, default=None, **kwargs):
+            return overrides.get(key, default)
+
+        def stage(self, *args, **kwargs):
+            return None
+
+    if raises:
+        with pytest.raises(ValueError, match="whole_chain"):
+            popsim_stage.configure(_Context())
+    else:
+        popsim_stage.configure(_Context())
+
+
 #: A donor whose second trip ends five minutes before its first starts, both on the same flagged day (inconsistent),
 #: and a consistent donor. H_ID 1 and 2, one person each.
 _MARKED_AND_VALID_DONORS = pd.concat([
