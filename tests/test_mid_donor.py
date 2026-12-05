@@ -54,7 +54,7 @@ def _synthetic_mid():
         "hvm_imp": [4, 4, 5, 5],    # 4 -> car, 5 -> pt
         # Departure (W_SZS/W_SZM) + arrival (W_AZS/W_AZM) hour/minute columns
         # read directly by trips.mid_time_seconds inside build_trip_table.
-        "W_SZS": [8, 17, 8, 16], "W_SZM": [0, 0, 30, 0],
+        "W_FOLGETAG": 0, "W_SZS": [8, 17, 8, 16], "W_SZM": [0, 0, 30, 0],
         "W_AZS": [8, 17, 9, 16], "W_AZM": [30, 30, 0, 30],
     })
     return households, persons, wege
@@ -100,7 +100,7 @@ class _RecordingCtx:
         self._known = dict(known or {})
         self.calls = []
 
-    def config(self, key, default=None):
+    def config(self, key, default=None, volatile=False):  # synpp ConfigurationContext signature
         self.calls.append((key, default))
         if key in self._known:
             return self._known[key]

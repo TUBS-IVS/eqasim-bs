@@ -14,12 +14,23 @@ Vocabulary
   (priority order of :data:`SHIFT_CLASSES`). ``morning`` is a separate flag (a stay without
   arrival and a departure in :data:`MORNING_DEPARTURE`), never a class.
 
-Rules (all bounds inclusive, minutes after midnight)
-----------------------------------------------------
+Rules (all bounds inclusive whole minutes after midnight)
+---------------------------------------------------------
+A time counts in the whole minute it falls in (rounded down): the trip table gives minutes as seconds / 60,
+so 23:59:30 is the minute 23:59 and inside a window that ends at 23:59, and a stay length is the difference of
+the two whole minutes. SrV and the MiD seed give whole minutes, which this leaves as they are.
+
 * ``early`` / ``late``: ONE stay meets arrival, departure and stay length of :data:`EARLY` /
   :data:`LATE` at the same time; two stays never combine into one class.
-* ``evening``: the person's last stay is ``terminal``, has an arrival in
-  :data:`EVENING_ARRIVAL` and no departure. An evening arrival with an observed departure is not
+* ``evening``: the person's last stay has an arrival in :data:`EVENING_ARRIVAL` (20:00 to 23:59)
+  and either is ``terminal`` without a departure (the day ends at the workplace) or is closed by a
+  readable departure after midnight (``departure_min >= 1440``: a night shift that ends with the
+  return home on the next day). An evening arrival with a departure before midnight is not an
+  evening day. Owner's decision of 2026-12-05 (ADR-0219, amendment of that date): the night shift
+  closed after midnight counts, and the window runs to 23:59 (before: 23:00, open stays only).
+  Minutes after midnight run past 1440 on the next day in all three readers (SrV ``E_BEGINN``
+  as delivered, MiD by ``W_FOLGETAG``, the trip table in absolute seconds), so the bound is one
+  comparison. A stay whose closing leg is unreadable or imputed is still censored (below), never
   an evening day.
 * A stay after which the reported sequence breaks (the next trip is missing or invalid, or does
   not start at the workplace) is CENSORED: it is not returned, it is counted in
@@ -30,7 +41,10 @@ Rules (all bounds inclusive, minutes after midnight)
   (:func:`stays_from_trip_table`, which carries the same column from the trip build) decide every
   stay by ONE function, :func:`stay_outcomes`: a leg counts only with BOTH its clock times (the SrV
   two-clock rule), so an opening leg without them opens no stay and a closing leg without them
-  censors the stay, in both readers.
+  censors the stay, in both readers. A trip or leg with the bool column :data:`TIME_IMPUTED` counts as
+  unreadable too: on the trip table a time of it was imputed; on the seed's MiD legs it marks every leg the
+  trip build imputes a time of (``braunschweig.popsim.trips.mark_time_imputed_legs``, the same predicate), so
+  both readers censor the same stays (ADR-0219, "Known limit (imputed times)").
 * A person without a stay is absent from :func:`classify_persons`; callers treat absent as
   ``other``.
 
@@ -60,14 +74,18 @@ Assumptions (explicit, not measured here)
   stay rules use (``attrs["n_trips_flag_false_with_times"]``).
 * MiD ``W_FOLGETAG`` is the MiD 2023 B1 codeplan variable "Ankunftszeit am Folgetag" (sheet
   ``Wege``): 0 no, 1 yes, 701 not collected for the summaries of regular occupational trips
-  (rbW). Only the value 1 moves a leg's ARRIVAL by 1440 minutes; the following departure stays on
-  the same time axis by adding 1440 once an earlier leg of the person arrived on the following
-  day (a running maximum, never 2880). The next day is never guessed from the clock times.
+  (rbW). The day of every readable clock comes from it alone (:func:`mid_next_day_offsets`, the ONE
+  rule, shared with the trip build's coded-time imputation): a leg's ARRIVAL is on the following
+  day when the leg or an earlier leg of the person carries 1; its DEPARTURE is on the following day
+  when an earlier leg carries 1, or when its own leg carries 1 and does not cross midnight (its
+  departure clock is not after its arrival clock: a trip departing after midnight). Never 2880. The
+  next day is never guessed from the order of the clock times.
 * The MiD legs passed to :func:`stays_from_mid_legs` must already be reduced by
   :func:`braunschweig.popsim.trips.legs_kept_by_the_trip_build` and marked by
   :func:`braunschweig.popsim.trips.mark_dropped_followers` (the one definition of the marker,
   which the trip build also writes onto the trip table); the filtered frame alone no longer shows
-  which later legs the trip build dropped.
+  which later legs the trip build dropped. They are then marked by
+  :func:`braunschweig.popsim.trips.mark_time_imputed_legs` (:data:`TIME_IMPUTED`).
 
 Fallback transparency: censored stays, invalid trips and times are counted in the returned
 frame's ``.attrs`` together with the denominator (stays or trips considered) and logged as rates
@@ -93,7 +111,7 @@ MORNING = "morning"  # a flag of SrV and of the model's trip table, never a seed
 #: Inclusive bounds in minutes after midnight.
 EARLY = {"arrival": (270, 420), "departure": (780, 900), "stay": (420, 600)}
 LATE = {"arrival": (750, 900), "departure": (1230, 1380), "stay": (360, 600)}
-EVENING_ARRIVAL = (1200, 1380)
+EVENING_ARRIVAL = (1200, 1439)  # 20:00 to 23:59; 1440 (00:00 the next day) is outside
 MORNING_DEPARTURE = (300, 450)
 
 #: ``E_WEG_GUELTIG`` encodings of the SrV codebook (see module docstring).
@@ -113,17 +131,48 @@ MID_NEXT_DAY_KNOWN_CODES = (0, 1, 701)
 #: this module's import closure; tests/test_work_time_class_control.py ties the two).
 FOLLOWED_BY_DROPPED_LEG = "followed_by_dropped_leg"
 
+#: Bool column of the trip table: a time of the trip was imputed by the trip build (cascade stage A), so the trip is
+#: no reported observation and counts as unreadable (:func:`stay_outcomes`). Written by
+#: ``braunschweig.popsim.trips`` (``trips.TIME_IMPUTED_COLUMN``, the same name; not imported for the reason above;
+#: tests/test_work_time_class_control.py ties the two). On the seed's MiD legs the same column marks every leg the
+#: trip build will impute a time of (``trips.mark_time_imputed_legs``).
+TIME_IMPUTED = "time_imputed"
+
 _MINUTES_PER_DAY = 1440
 _STAY_COLUMNS = ("arrival_min", "departure_min", "terminal")
 
 
 def _within(values: pd.Series, bounds: tuple) -> pd.Series:
-    """Inclusive range test; NaN is False."""
+    """Inclusive range test on whole minutes (:func:`_whole_minutes`); NaN is False."""
     return values.between(bounds[0], bounds[1])
 
 
+def _whole_minutes(values: pd.Series) -> pd.Series:
+    """The whole minute each time falls in (rounded down; NaN stays NaN): the module's time resolution, so a
+    trip-table time a few seconds past the last minute of a window (seconds / 60) is not lost in the gap
+    between two inclusive whole-minute bounds. Whole minutes (SrV, MiD) are unchanged."""
+    return np.floor(values.astype(float))
+
+
+def _ordered_stays(stays: pd.DataFrame, keys: list) -> pd.DataFrame:
+    """The stays in the order the person rule reads them: by person, then by arrival, a stay without arrival
+    first. The last row of a person is the person's LAST stay, the only one that can make an evening day."""
+    return stays.sort_values(keys + ["arrival_min"], na_position="first", kind="stable")
+
+
+def last_stays(stays: pd.DataFrame, keys: Sequence[str]) -> pd.DataFrame:
+    """One row per person: the LAST stay as :func:`classify_persons` chooses it (the one owner of that choice).
+
+    ``stays`` needs the ``keys`` columns and ``arrival_min``. A caller that must know how a person's evening day
+    ends (open, or closed by a departure after midnight) reads it from this row.
+    """
+    keys = list(keys)
+    frame = _ordered_stays(stays, keys)
+    return frame[~frame.duplicated(subset=keys, keep="last")]
+
+
 def _shift_masks(arrival: pd.Series, departure: pd.Series) -> tuple:
-    """``(is_late, is_early)`` masks of stays with arrival, departure and stay length."""
+    """``(is_late, is_early)`` masks of stays with arrival, departure and stay length (whole minutes)."""
     length = departure - arrival
     late = (_within(arrival, LATE["arrival"]) & _within(departure, LATE["departure"])
             & _within(length, LATE["stay"]))
@@ -132,18 +181,32 @@ def _shift_masks(arrival: pd.Series, departure: pd.Series) -> tuple:
     return late, early
 
 
-def classify_stay(arrival_min: float, departure_min: float) -> str:
-    """Class of ONE stay with both times: ``late``, ``early`` or ``other`` (never ``evening``).
+def _evening_mask(arrival: pd.Series, departure: pd.Series, terminal: pd.Series) -> pd.Series:
+    """Stays that make an evening day when they are the person's last (module docstring): an arrival in
+    :data:`EVENING_ARRIVAL` and either open at the end of the day or closed after midnight."""
+    open_at_day_end = terminal & departure.isna()
+    closed_after_midnight = departure >= _MINUTES_PER_DAY
+    return _within(arrival, EVENING_ARRIVAL) & (open_at_day_end | closed_after_midnight)
 
-    The rule :func:`classify_persons` applies to a single stay; ``evening`` needs the end of the
-    day and cannot be decided from one stay with a departure. A NaN time gives ``other``.
+
+def classify_stay(arrival_min: float, departure_min: float) -> str:
+    """Class of ONE stay with both times: ``evening``, ``late``, ``early`` or ``other`` (that priority).
+
+    The rule :func:`classify_persons` applies to a single stay with a departure: ``evening`` when the
+    arrival lies in :data:`EVENING_ARRIVAL` and the departure after midnight (a night shift closed by a
+    readable departure). An open evening stay needs the end of the day (``terminal``), which one stay
+    does not show, so a NaN time (an open stay included) gives ``other`` here.
 
     Parameters
     ----------
     arrival_min, departure_min:
         Minutes after midnight.
     """
-    late, early = _shift_masks(pd.Series([float(arrival_min)]), pd.Series([float(departure_min)]))
+    arrival = _whole_minutes(pd.Series([float(arrival_min)]))
+    departure = _whole_minutes(pd.Series([float(departure_min)]))
+    if bool(_evening_mask(arrival, departure, pd.Series([False])).iloc[0]):
+        return "evening"
+    late, early = _shift_masks(arrival, departure)
     if bool(late.iloc[0]):
         return "late"
     if bool(early.iloc[0]):
@@ -151,7 +214,7 @@ def classify_stay(arrival_min: float, departure_min: float) -> str:
     return "other"
 
 
-def classify_persons(stays: pd.DataFrame, keys: Sequence[str]) -> pd.DataFrame:
+def classify_persons(stays: pd.DataFrame, keys: Sequence[str], *, log: bool = True) -> pd.DataFrame:
     """One row per person key with ``work_time_class`` (one of :data:`CLASSES`) and ``morning``.
 
     Parameters
@@ -162,6 +225,9 @@ def classify_persons(stays: pd.DataFrame, keys: Sequence[str]) -> pd.DataFrame:
         in the frame (the ``stays_from_*`` functions do not return them).
     keys:
         Columns identifying a person.
+    log:
+        Log the class counts (default). False for a caller that classifies a subset for its own count,
+        so the run log keeps one "persons classified" line per real classification.
 
     Returns
     -------
@@ -176,14 +242,13 @@ def classify_persons(stays: pd.DataFrame, keys: Sequence[str]) -> pd.DataFrame:
     if stays.empty:
         return pd.DataFrame(columns=keys + ["work_time_class", "morning"])
 
-    frame = stays.sort_values(keys + ["arrival_min"], na_position="first", kind="stable")
-    arrival = frame["arrival_min"].astype(float)
-    departure = frame["departure_min"].astype(float)
+    frame = _ordered_stays(stays, keys)
+    arrival = _whole_minutes(frame["arrival_min"])
+    departure = _whole_minutes(frame["departure_min"])
     late, early = _shift_masks(arrival, departure)
     morning = arrival.isna() & _within(departure, MORNING_DEPARTURE)
-    evening_stay = (frame["terminal"].astype(bool) & _within(arrival, EVENING_ARRIVAL)
-                    & departure.isna())
-    # Only the person's LAST stay can be an evening day.
+    evening_stay = _evening_mask(arrival, departure, frame["terminal"].astype(bool))
+    # Only the person's LAST stay can be an evening day (the order of _ordered_stays, shared with last_stays).
     is_last = ~frame.duplicated(subset=keys, keep="last")
     flags = pd.DataFrame({
         "evening": evening_stay & is_last, "late": late, "early": early, "morning": morning,
@@ -194,9 +259,10 @@ def classify_persons(stays: pd.DataFrame, keys: Sequence[str]) -> pd.DataFrame:
     condition = [per_person[c].to_numpy() for c in SHIFT_CLASSES]
     per_person["work_time_class"] = np.select(condition, list(SHIFT_CLASSES), default="other")
     result = per_person[keys + ["work_time_class", "morning"]]
-    logger.info("[work_time_classes] %d persons classified: %s; morning flag %d",
-                len(result), result["work_time_class"].value_counts().to_dict(),
-                int(result["morning"].sum()))
+    if log:
+        logger.info("[work_time_classes] %d persons classified: %s; morning flag %d",
+                    len(result), result["work_time_class"].value_counts().to_dict(),
+                    int(result["morning"].sum()))
     return result
 
 
@@ -359,6 +425,63 @@ def _mid_clock_minutes(hours: pd.Series, minutes: pd.Series) -> pd.Series:
     return (hours * 60.0 + minutes).where(valid)
 
 
+def mid_next_day_flags(codes: pd.Series) -> pd.Series:
+    """1 where MiD ``W_FOLGETAG`` says the arrival is on the following day, 0 for 0 and 701, NaN where the value
+    is missing; any other value raises (the next day is never guessed)."""
+    numeric = pd.to_numeric(codes, errors="coerce")
+    unknown = codes[numeric.notna() & ~numeric.isin(MID_NEXT_DAY_KNOWN_CODES)
+                    | (numeric.isna() & codes.notna())]
+    if len(unknown):
+        raise ValueError(f"W_FOLGETAG has unknown value(s) {unknown.astype(str).value_counts().to_dict()}; expected "
+                         f"one of {MID_NEXT_DAY_KNOWN_CODES}. The next day is never guessed from clock times.")
+    return (numeric == MID_NEXT_DAY_CODE).astype(float).where(numeric.notna())
+
+
+def mid_next_day_offsets(next_day: pd.Series, departure_clock: pd.Series, arrival_clock: pd.Series,
+                         person_keys: list, *, day_length: float,
+                         duration: pd.Series | None = None) -> tuple[pd.Series, pd.Series]:
+    """Day offsets (0 or 1) of the departure and the arrival clock of every MiD leg, from ``W_FOLGETAG`` alone.
+
+    The ONE rule (module docstring) for the PopulationSim seed (:func:`stays_from_mid_legs`) and the trip build's
+    coded-time imputation (``braunschweig.popsim.time_imputation.plan_chain_imputation``). The rows must be sorted
+    by person and diary order; ``person_keys`` are Series (or arrays) aligned with them.
+
+    Parameters
+    ----------
+    next_day:
+        :func:`mid_next_day_flags` (1 / 0; NaN counts as 0 here, the callers refuse a missing flag where it
+        matters).
+    departure_clock, arrival_clock:
+        Clock times (``day_length`` units after midnight), NaN where unreadable.
+    day_length:
+        1440 for minutes, 86400 for seconds.
+    duration:
+        Own leg duration in the same unit; decides the departure day of a flagged leg whose arrival clock is
+        unreadable (it departs on the following day when departure + duration stays before midnight). Without it,
+        or without a usable value, that departure day is NaN.
+
+    Returns
+    -------
+    tuple[pd.Series, pd.Series]
+        Departure and arrival day offsets aligned with the input (float; NaN where undetermined).
+    """
+    flag = next_day.fillna(0).astype(int)
+    crossed_incl = flag.groupby(person_keys, dropna=False).cummax()
+    crossed_before = crossed_incl.groupby(person_keys, dropna=False).shift(1).fillna(0).astype(int)
+    arrival_day = crossed_incl.astype(float)
+    departure_day = crossed_before.astype(float)
+    own = (flag == 1) & (crossed_before == 0)
+    both = departure_clock.notna() & arrival_clock.notna()
+    departure_day = departure_day.mask(own & both, (departure_clock <= arrival_clock).astype(float))
+    only_departure = departure_clock.notna() & arrival_clock.isna()
+    if duration is not None:
+        ends_before_midnight = (departure_clock + duration < day_length).astype(float).where(duration.notna())
+        departure_day = departure_day.mask(own & only_departure, ends_before_midnight)
+    else:
+        departure_day = departure_day.mask(own & only_departure, np.nan)
+    return departure_day, arrival_day
+
+
 #: Outcomes of :func:`stay_outcomes`.
 STAY_INVALID_TIME = "invalid_time"
 STAY_CENSORED = "censored"
@@ -366,13 +489,16 @@ STAY_CLOSED = "closed"
 STAY_OPEN = "open"
 
 
-def stay_outcomes(opener_readable, followed_by_dropped_leg, has_closer, closer_readable) -> np.ndarray:
+def stay_outcomes(opener_readable, followed_by_dropped_leg, has_closer, closer_readable, *,
+                  opener_time_imputed, closer_time_imputed) -> np.ndarray:
     """What becomes of the stay each leg to the own workplace opens: the ONE rule of both stay readers.
 
     :func:`stays_from_mid_legs` (the seed) and :func:`stays_from_trip_table` (the reporting day) call this
     with their own columns, so one diary gets one answer in both (ADR-0219 decision 2). A leg is READABLE
     only with both its clock times (departure and arrival; the SrV two-clock rule,
-    :func:`srv_trip_times_valid`). Checked in this order, per opening leg:
+    :func:`srv_trip_times_valid`) and only when they were not imputed (:data:`TIME_IMPUTED`: the trip build
+    filled them in for a leg the seed reads as unreadable; ADR-0219, "Known limit (imputed times)"). Checked in
+    this order, per opening leg:
 
     1. the opening leg is not readable: :data:`STAY_INVALID_TIME` (no stay);
     2. its immediate raw successor was dropped by the trip build (:data:`FOLLOWED_BY_DROPPED_LEG`):
@@ -382,24 +508,31 @@ def stay_outcomes(opener_readable, followed_by_dropped_leg, has_closer, closer_r
     4. the closing leg is readable: :data:`STAY_CLOSED` at its departure; else :data:`STAY_CENSORED` (a
        readable departure of a leg without a readable arrival is no observed end of the stay).
 
-    Parameters are bool arrays of one length (one entry per opening leg); ``closer_readable`` is ignored
-    where ``has_closer`` is False. Returns an object array of the four outcome constants.
+    Parameters are bool arrays of one length (one entry per opening leg); ``closer_readable`` and
+    ``closer_time_imputed`` are ignored where ``has_closer`` is False. ``opener_time_imputed`` /
+    ``closer_time_imputed`` make a leg with both times unreadable (the :data:`TIME_IMPUTED` column of both
+    readers). Returns an object array of the four outcome constants.
     """
-    opener_readable = np.asarray(opener_readable, dtype=bool)
+    opener_readable = (np.asarray(opener_readable, dtype=bool)
+                       & ~np.asarray(opener_time_imputed, dtype=bool))
     followed = np.asarray(followed_by_dropped_leg, dtype=bool)
     has_closer = np.asarray(has_closer, dtype=bool)
-    closer_readable = np.asarray(closer_readable, dtype=bool)
+    closer_readable = (np.asarray(closer_readable, dtype=bool)
+                       & ~np.asarray(closer_time_imputed, dtype=bool))
     return np.select([~opener_readable, followed, ~has_closer, closer_readable],
                      [STAY_INVALID_TIME, STAY_CENSORED, STAY_OPEN, STAY_CLOSED],
                      default=STAY_CENSORED).astype(object)
 
 
 def stays_from_mid_legs(legs: pd.DataFrame, *, household_col: str = "H_ID",
-                        person_col: str = "P_ID") -> pd.DataFrame:
+                        person_col: str = "P_ID", log: bool = True,
+                        mid_day_placement: str | None = None) -> pd.DataFrame:
     """Stays at the own workplace from MiD legs (see the module docstring for the contract).
 
-    ``legs`` carries ``W_ID, W_ZWECK, W_SZS, W_SZM, W_AZS, W_AZM, W_FOLGETAG`` and the bool
-    column :data:`FOLLOWED_BY_DROPPED_LEG` of ``braunschweig.popsim.trips.mark_dropped_followers``. A leg with
+    ``legs`` carries ``W_ID, W_ZWECK, W_SZS, W_SZM, W_AZS, W_AZM, W_FOLGETAG``, the bool
+    column :data:`FOLLOWED_BY_DROPPED_LEG` of ``braunschweig.popsim.trips.mark_dropped_followers`` and the bool
+    column :data:`TIME_IMPUTED` of ``braunschweig.popsim.trips.mark_time_imputed_legs`` (a marked leg counts as
+    unreadable: the trip build imputes a time of it). A leg with
     ``W_ZWECK == 1`` opens a stay at its arrival (plus 1440 once the person's legs up to and
     including it have arrived on the following day; never 2880); the person's next kept leg closes it at its
     departure; with no next leg the stay is open and ``terminal``. A stay whose opening leg is
@@ -413,24 +546,37 @@ def stays_from_mid_legs(legs: pd.DataFrame, *, household_col: str = "H_ID",
     is not readable opens no stay (``n_invalid_times``). A stay whose closing leg is not
     readable is censored: neither open nor closed (``n_censored``).
 
+    ``log`` (default True) logs the stay counts; False for a caller that reads a subset for its own count.
+
+    ``mid_day_placement`` is the trip build's day placement (config key
+    ``braunschweig.population.popsim.mid_day_placement``; ``None`` = ``next_day_flag``; ADR-0220). With
+    ``next_day_flag`` the placed clocks of a person with every time readable are repaired by the trip build's own
+    function (``braunschweig.popsim.mid_day_placement.repair_placed_trip_times``: the same-day swap, corroborated by
+    the own duration in ``mid_day_placement.OWN_DURATION_SECONDS_COLUMN`` when the legs carry it, and the overlap
+    cut), so a repaired time gives the same stay on both sides; every stay of a person it calls inconsistent (the trip
+    build replaces that chain) is censored and counted (``attrs["n_censored_day_placement"]``, part of
+    ``n_censored``). ``clock_order`` keeps the placed clocks unrepaired (the seed before ADR-0220).
+
     Returns
     -------
     pd.DataFrame
         ``household_col, person_col, arrival_min, departure_min, terminal``; ``attrs`` carry
         ``n_censored``, ``n_invalid_times`` and ``n_stays_considered`` (legs to the workplace).
         An unknown ``W_FOLGETAG`` value (not 0, 1, 701; missing included) raises, and so does a
-        ``followed_by_dropped_leg`` that is not complete bool or 0/1.
+        ``followed_by_dropped_leg`` or ``time_imputed`` that is not complete bool or 0/1.
     """
     keys = [household_col, person_col]
     required = keys + ["W_ID", "W_ZWECK", "W_SZS", "W_SZM", "W_AZS", "W_AZM", "W_FOLGETAG",
-                       FOLLOWED_BY_DROPPED_LEG]
+                       FOLLOWED_BY_DROPPED_LEG, TIME_IMPUTED]
     missing = [c for c in required if c not in legs.columns]
     if missing:
         raise KeyError(f"stays_from_mid_legs: legs lack the column(s) {missing}; W_FOLGETAG is "
-                       "never guessed from clock times and followed_by_dropped_leg comes from "
-                       "braunschweig.popsim.trips.mark_dropped_followers")
+                       "never guessed from clock times, followed_by_dropped_leg comes from "
+                       "braunschweig.popsim.trips.mark_dropped_followers and time_imputed from "
+                       "braunschweig.popsim.trips.mark_time_imputed_legs")
     t = legs.sort_values(keys + ["W_ID"], kind="stable").reset_index(drop=True)
     t["followed_by_dropped_leg"] = _dropped_successor_flags(t, caller="stays_from_mid_legs")
+    t["rewritten"] = _require_complete_bool(t, TIME_IMPUTED, caller="stays_from_mid_legs")
     folgetag = pd.to_numeric(t["W_FOLGETAG"], errors="coerce")
     unknown = t["W_FOLGETAG"][~folgetag.isin(MID_NEXT_DAY_KNOWN_CODES)]
     if len(unknown):
@@ -438,31 +584,37 @@ def stays_from_mid_legs(legs: pd.DataFrame, *, household_col: str = "H_ID",
             f"stays_from_mid_legs: W_FOLGETAG has unknown value(s) "
             f"{unknown.astype(str).value_counts().to_dict()} (missing included); expected one of "
             f"{MID_NEXT_DAY_KNOWN_CODES}. The next day is never guessed from clock times.")
-    next_day = (folgetag == MID_NEXT_DAY_CODE).astype(int)
-    # Once a leg arrived on the following day, later times of the person are +1440 (never +2880).
-    crossed_incl = next_day.groupby([t[k] for k in keys], dropna=False).cummax()
-    crossed_before = (crossed_incl.groupby([t[k] for k in keys], dropna=False).shift(1)
-                      .fillna(0).astype(int))
-    t["arrival"] = (_mid_clock_minutes(t["W_AZS"], t["W_AZM"])
-                    + _MINUTES_PER_DAY * crossed_incl)
-    t["departure"] = (_mid_clock_minutes(t["W_SZS"], t["W_SZM"])
-                      + _MINUTES_PER_DAY * crossed_before)
+    # The day of every clock from W_FOLGETAG alone (the rule shared with the trip build's imputation).
+    departure_clock = _mid_clock_minutes(t["W_SZS"], t["W_SZM"])
+    arrival_clock = _mid_clock_minutes(t["W_AZS"], t["W_AZM"])
+    departure_day, arrival_day = mid_next_day_offsets(
+        mid_next_day_flags(t["W_FOLGETAG"]), departure_clock, arrival_clock, [t[k] for k in keys],
+        day_length=_MINUTES_PER_DAY)
+    t["arrival"] = arrival_clock + _MINUTES_PER_DAY * arrival_day
+    t["departure"] = departure_clock + _MINUTES_PER_DAY * departure_day
+    t["day_placement_inconsistent"] = _repair_like_the_trip_build(t, keys, mid_day_placement)
     t["leg_readable"] = t["arrival"].notna() & t["departure"].notna()
     group = t.groupby(keys, dropna=False)
     t["next_departure"] = group["departure"].shift(-1)
     t["next_readable"] = group["leg_readable"].shift(-1)
     t["has_next"] = group["W_ID"].shift(-1).notna()
+    t["next_rewritten"] = group["rewritten"].shift(-1).fillna(False).astype(bool)
 
     rows = []
     to_work = pd.to_numeric(t["W_ZWECK"], errors="coerce") == MID_WORK_CODE
     n_considered = int(to_work.sum())
     openers = t[to_work].copy()
-    # The rule shared with stays_from_trip_table (stay_outcomes).
+    # The rule shared with stays_from_trip_table (stay_outcomes). A stay of a person the day placement calls
+    # inconsistent is censored like one whose closing leg was dropped: the trip build replaces that chain.
     openers["outcome"] = stay_outcomes(
-        openers["leg_readable"], openers["followed_by_dropped_leg"], openers["has_next"],
-        openers["next_readable"].fillna(False).astype(bool))
+        openers["leg_readable"], openers["followed_by_dropped_leg"] | openers["day_placement_inconsistent"],
+        openers["has_next"],
+        openers["next_readable"].fillna(False).astype(bool),
+        opener_time_imputed=openers["rewritten"], closer_time_imputed=openers["next_rewritten"])
     n_invalid = int((openers["outcome"] == STAY_INVALID_TIME).sum())
     n_censored = int((openers["outcome"] == STAY_CENSORED).sum())
+    n_censored_day_placement = int(((openers["outcome"] == STAY_CENSORED)
+                                    & openers["day_placement_inconsistent"]).sum())
     for r in openers[openers["outcome"].isin([STAY_CLOSED, STAY_OPEN])].itertuples(index=False):
         closed = r.outcome == STAY_CLOSED
         rows.append([getattr(r, household_col), getattr(r, person_col), r.arrival,
@@ -470,12 +622,38 @@ def stays_from_mid_legs(legs: pd.DataFrame, *, household_col: str = "H_ID",
     out = _stays_frame(rows, keys)
     out["terminal"] = out["terminal"].astype(bool)
     out.attrs["n_censored"] = n_censored
+    out.attrs["n_censored_day_placement"] = n_censored_day_placement
     out.attrs["n_invalid_times"] = n_invalid
     out.attrs["n_stays_considered"] = n_considered
-    logger.info("[work_time_classes] MiD stays: %d returned of %d considered; censored (a dropped "
-                "closing leg or an unreadable closing leg) %s; dropped for an invalid time %s", len(out), n_considered,
-                _rate(n_censored, n_considered), _rate(n_invalid, n_considered))
+    if log:
+        logger.info("[work_time_classes] MiD stays: %d returned of %d considered; censored (a dropped "
+                    "closing leg, an unreadable closing leg or inconsistent placed times) %s, of which inconsistent "
+                    "placed times %s; dropped for an invalid time %s", len(out), n_considered,
+                    _rate(n_censored, n_considered), _rate(n_censored_day_placement, n_considered),
+                    _rate(n_invalid, n_considered))
     return out
+
+
+def _repair_like_the_trip_build(t: pd.DataFrame, keys: list, mid_day_placement: str | None) -> np.ndarray:
+    """Repair the placed ``departure`` / ``arrival`` minutes of ``t`` (sorted by person and ``W_ID``) in place with
+    the trip build's function, under ``next_day_flag``; return the per-leg inconsistency mark (all False under
+    ``clock_order``). The repair works in seconds; minutes convert exactly."""
+    from braunschweig.popsim.mid_day_placement import (
+        MODE_NEXT_DAY_FLAG, OWN_DURATION_SECONDS_COLUMN, repair_placed_trip_times, resolve_mid_day_placement,
+    )
+    if resolve_mid_day_placement(mid_day_placement) != MODE_NEXT_DAY_FLAG or t.empty:
+        return np.zeros(len(t), dtype=bool)
+    position = t.groupby(keys, dropna=False, sort=False).cumcount().to_numpy()
+    size = t.groupby(keys, dropna=False, sort=False)["W_ID"].transform("size").to_numpy()
+    repair = repair_placed_trip_times(pd.DataFrame({
+        "departure_time": t["departure"].to_numpy(dtype=float) * 60.0,
+        "arrival_time": t["arrival"].to_numpy(dtype=float) * 60.0,
+        "is_first_trip": position == 0, "is_last_trip": position == size - 1}),
+        own_duration_s=(t[OWN_DURATION_SECONDS_COLUMN].to_numpy(dtype=float)
+                        if OWN_DURATION_SECONDS_COLUMN in t.columns else None))
+    t["departure"] = repair.times["departure_time"].to_numpy() / 60.0
+    t["arrival"] = repair.times["arrival_time"].to_numpy() / 60.0
+    return repair.inconsistent
 
 
 def _require_complete_bool(trips: pd.DataFrame, column: str,
@@ -557,7 +735,8 @@ def unclassified_stay_causes(trips: pd.DataFrame, classes: pd.DataFrame, *, prep
 
 def prepare_trip_table(trips: pd.DataFrame, *, caller: str = "prepare_trip_table") -> tuple:
     """``(table, openers)`` of a trip table: the sorted table with the readers' ``tt_*`` columns, and its trips
-    to the own workplace with their ``outcome`` (:func:`stay_outcomes`).
+    to the own workplace with their ``outcome`` (:func:`stay_outcomes`; a trip with :data:`TIME_IMPUTED` counts as
+    unreadable).
 
     The one preparation behind :func:`stays_from_trip_table` and :func:`unclassified_stay_causes`, so the
     cause of an unclassified person is read from the outcome the builder itself used. A trip is readable
@@ -577,6 +756,7 @@ def prepare_trip_table(trips: pd.DataFrame, *, caller: str = "prepare_trip_table
     t["tt_own"] = _require_complete_bool(t, "to_own_workplace", caller=caller)
     t["tt_closure"] = _require_complete_bool(t, "is_synthetic_closure", caller=caller)
     t["tt_dropped_next"] = _dropped_successor_flags(t, caller=caller)
+    t["tt_imputed"] = _require_complete_bool(t, TIME_IMPUTED, caller=caller)
     t["tt_morning"] = (_require_complete_bool(t, "is_morning_return", caller=caller)
                      if "is_morning_return" in t.columns else False)
     t = t.sort_values([key, "trip_index"], kind="stable").reset_index(drop=True)
@@ -588,11 +768,13 @@ def prepare_trip_table(trips: pd.DataFrame, *, caller: str = "prepare_trip_table
     t["tt_next_dep"] = group["tt_dep"].shift(-1)
     t["tt_next_readable"] = group["tt_readable"].shift(-1).fillna(False).astype(bool)
     t["tt_next_closure"] = group["tt_closure"].shift(-1).fillna(False).astype(bool)
+    t["tt_next_imputed"] = group["tt_imputed"].shift(-1).fillna(False).astype(bool)
     t["tt_first"] = ~t.duplicated(subset=[key], keep="first")
     openers = t[t["tt_own"]].copy()
     openers["outcome"] = stay_outcomes(
         openers["tt_readable"], openers["tt_dropped_next"], openers["tt_has_next"] & ~openers["tt_next_closure"],
-        openers["tt_next_readable"])
+        openers["tt_next_readable"], opener_time_imputed=openers["tt_imputed"],
+        closer_time_imputed=openers["tt_next_imputed"])
     return t, openers
 
 
@@ -607,12 +789,12 @@ def _prepared_trip_table(trips: pd.DataFrame, prepared: tuple | None, *, caller:
     return table, openers
 
 
-def stays_from_trip_table(trips: pd.DataFrame, *, prepared: tuple | None = None) -> pd.DataFrame:
+def stays_from_trip_table(trips: pd.DataFrame, *, prepared: tuple | None = None, log: bool = True) -> pd.DataFrame:
     """Stays at the own workplace from the ``synthesis.population.trips`` contract.
 
     Needs ``person_id, trip_index, departure_time, arrival_time`` (seconds) and the bool columns
-    ``to_own_workplace``, ``is_synthetic_closure`` and :data:`FOLLOWED_BY_DROPPED_LEG` (all
-    written by the trip build); ``is_morning_return`` is optional (a table without the column has
+    ``to_own_workplace``, ``is_synthetic_closure``, :data:`FOLLOWED_BY_DROPPED_LEG` and
+    :data:`TIME_IMPUTED` (all written by the trip build); ``is_morning_return`` is optional (a table without the column has
     none). A trip with ``to_own_workplace`` opens a stay, decided by :func:`stay_outcomes`, the rule
     of :func:`stays_from_mid_legs`: a trip without both times opens none; a trip with
     :data:`FOLLOWED_BY_DROPPED_LEG` censors it; otherwise the person's next trip closes it at its
@@ -621,11 +803,14 @@ def stays_from_trip_table(trips: pd.DataFrame, *, prepared: tuple | None = None)
     column raises. A person's first trip that is a morning return gives a stay without arrival
     ending at the trip's departure.
 
-    A time the trip build imputed is a finite time here: the table does not say which times were
-    observed (the known limit of ADR-0219 decision 2).
+    A trip with :data:`TIME_IMPUTED` counts as a trip without its times (its times are finite but not
+    reported; the seed cannot read the same leg), so an imputed opening trip opens no stay, an imputed
+    closing trip censors it and an imputed morning return gives none (ADR-0219, "Known limit (imputed
+    times)"); :func:`imputed_time_class_effect` counts the persons whose class this changes.
 
     ``prepared``: :func:`prepare_trip_table` of ``trips``, when the caller shares it with
-    :func:`unclassified_stay_causes`; the result is the same with and without it.
+    :func:`unclassified_stay_causes`; the result is the same with and without it. ``log`` (default True) logs the
+    stay counts; False for a caller that reads a subset for its own count.
 
     Returns
     -------
@@ -648,7 +833,7 @@ def stays_from_trip_table(trips: pd.DataFrame, *, prepared: tuple | None = None)
         closed = r.outcome == STAY_CLOSED
         rows.append([getattr(r, key), r.tt_arr, r.tt_next_dep if closed else np.nan, not closed])
     for r in t[t["tt_first"] & t["tt_morning"]].itertuples(index=False):
-        if pd.isna(r.tt_dep):
+        if pd.isna(r.tt_dep) or r.tt_imputed:
             n_invalid += 1
             continue
         rows.append([getattr(r, key), np.nan, r.tt_dep, False])
@@ -658,8 +843,61 @@ def stays_from_trip_table(trips: pd.DataFrame, *, prepared: tuple | None = None)
     out.attrs["n_invalid_times"] = n_invalid
     out.attrs["n_stays_considered"] = n_considered
     out.attrs["n_morning_returns_not_first"] = n_not_first
-    logger.info("[work_time_classes] trip-table stays: %d returned of %d considered; censored (a "
-                "dropped or an unreadable closing leg) %s; dropped for an invalid time %s; "
-                "is_morning_return on a non-first trip (not a stay) %d", len(out), n_considered,
-                _rate(n_censored, n_considered), _rate(n_invalid, n_considered), n_not_first)
+    if log:
+        logger.info("[work_time_classes] trip-table stays: %d returned of %d considered; censored (a "
+                    "dropped or an unreadable closing leg) %s; dropped for an invalid time %s; "
+                    "is_morning_return on a non-first trip (not a stay) %d", len(out), n_considered,
+                    _rate(n_censored, n_considered), _rate(n_invalid, n_considered), n_not_first)
     return out
+
+
+def imputed_time_class_effect(trips: pd.DataFrame) -> dict:
+    """How many persons the rule "an imputed time is unreadable" (:data:`TIME_IMPUTED`) gives another class.
+
+    For the callers' fallback-transparency log: classifies the persons with at least one imputed trip twice, by the
+    rule and with their imputed times read as observations, and compares. Returns ``persons_with_imputed_time``
+    (persons with an imputed trip), ``became_unreadable`` (classified when the imputed times are read, any class
+    ``other`` included, without a class by the rule: such a person counts as ``other``), ``lost_shift_class`` (the
+    part of ``became_unreadable`` whose class as read is early, late or evening: only these lose a class, since a
+    person read as ``other`` stays ``other``), ``class_changed`` (a class both ways, a different one) and
+    ``became_classified`` (the reverse of ``became_unreadable``; the rule only removes stays, so a value above 0
+    means the rule is broken). Only the persons with an imputed trip are prepared again, not the whole table, and
+    without logging the stays and classes of that subset (their denominators are not the caller's).
+    """
+    imputed = _require_complete_bool(trips, TIME_IMPUTED, caller="imputed_time_class_effect")
+    persons = pd.unique(trips.loc[imputed.to_numpy(), "person_id"])
+    counts = {"persons_with_imputed_time": int(len(persons)), "became_unreadable": 0, "lost_shift_class": 0,
+              "class_changed": 0, "became_classified": 0}
+    if not len(persons):
+        return counts
+    subset = trips[trips["person_id"].isin(set(persons))]
+    by_rule = classify_persons(stays_from_trip_table(subset, log=False), ["person_id"], log=False)
+    as_observed = classify_persons(stays_from_trip_table(subset.assign(**{TIME_IMPUTED: False}), log=False),
+                                   ["person_id"], log=False)
+    joined = (pd.DataFrame({"person_id": persons})
+              .merge(by_rule[["person_id", "work_time_class"]].rename(columns={"work_time_class": "by_rule"}),
+                     on="person_id", how="left")
+              .merge(as_observed[["person_id", "work_time_class"]].rename(columns={"work_time_class": "as_observed"}),
+                     on="person_id", how="left"))
+    rule, observed = joined["by_rule"], joined["as_observed"]
+    counts["became_unreadable"] = int((rule.isna() & observed.notna()).sum())
+    counts["lost_shift_class"] = int((rule.isna() & observed.isin(SHIFT_CLASSES)).sum())
+    counts["became_classified"] = int((rule.notna() & observed.isna()).sum())
+    counts["class_changed"] = int((rule.notna() & observed.notna() & (rule != observed)).sum())
+    return counts
+
+
+def log_imputed_time_class_effect(trips: pd.DataFrame, *, log_tag: str) -> dict:
+    """:func:`imputed_time_class_effect` of ``trips``, logged under the caller's tag as rates of the persons with an
+    imputed trip; raises when the rule gave a class to a person it can only take one from (a broken rule)."""
+    counts = imputed_time_class_effect(trips)
+    n = counts["persons_with_imputed_time"]
+    logger.info("%s imputed trip times (time_imputed) read as unreadable: %d persons with an imputed trip; their "
+                "class changed for %s; they lost an early, late or evening class (counted as other) for %s; "
+                "without a class by the rule but with one as read, other included: %s", log_tag, n,
+                _rate(counts["class_changed"], n), _rate(counts["lost_shift_class"], n),
+                _rate(counts["became_unreadable"], n))
+    if counts["became_classified"]:
+        raise AssertionError("%s %d persons gained a work-time class by reading imputed times as unreadable; the "
+                             "rule only removes stays" % (log_tag, counts["became_classified"]))
+    return counts

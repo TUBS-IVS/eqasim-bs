@@ -9,10 +9,12 @@ description: >-
   (school-corrected weight, early and late shrunk towards the region, evening regional; Wolfsburg
   by an assumed transfer rule, ADR-0219 decisions 5 and 6). The class rules live in one module
   (braunschweig.calibration.work_time_classes) shared by the SrV tables, the MiD seed and the trip
-  table; the trip table carries the own-workplace marker to_own_workplace (MiD W_ZWECK 1) and the
-  dropped-successor marker followed_by_dropped_leg (ADR-0219 decision 2) through the donor pool of the
+  table; the trip table carries the own-workplace marker to_own_workplace (MiD W_ZWECK 1), the
+  dropped-successor marker followed_by_dropped_leg and the imputed-time marker time_imputed (ADR-0219 decision 2) through the donor pool of the
   replaced days so the class of a modelled day can be read and censors the stays whose closing leg the trip build
-  dropped or left without a readable time, as the seed does (a work time the trip build imputes is a known limit, ADR-0219 decision 2). With the Zensus
+  dropped or left without a readable time or with an imputed one (time_imputed), as the seed does; what remains
+  (a chain replaced by another donor's, and the seed censoring of the imputed legs and of a chain the trip build rewrites whole) is the known
+  limit in ADR-0219 decision 2. With the Zensus
   employment level the batch assembly scales early, late and evening per Kreis part by the change
   of the work persons (employment_level.follow_work_level_with_work_time_classes, ADR-0219
   decision 5). The two PopulationSim runs (control off and on) are judged by
@@ -34,8 +36,9 @@ description: >-
   commute-distance band and far side, towards shift places drawn by the confirmed place weights; nobody's day
   changes (ADR-0219 decision 10, rules in braunschweig.synthesis.shift_days.exchange).
   The night shift day (switch braunschweig.shift_days.morning_return_enabled, applied in the reporting-day view
-  by braunschweig.synthesis.commute_day.trips_day_stage) moves the synthetic return home of an evening day with a
-  place to the morning (ADR-0219 decision 13, rules in braunschweig.synthesis.shift_days.night_return).
+  by braunschweig.synthesis.commute_day.trips_day_stage) moves the synthetic return home of an evening day with an
+  open evening stay and a place to the morning (ADR-0219 decision 13, rules in
+  braunschweig.synthesis.shift_days.night_return).
   The commuters from outside (switch braunschweig.incommuters.shift_days_enabled) get the early and late days of
   the residents at the same kind of place: braunschweig.synthesis.shift_days.resident_class_shares_stage counts the
   residents' shares per town and place type, and braunschweig.synthesis.incommuters allocates one class per agent
@@ -52,6 +55,7 @@ stages:
 - synthesis.population.spatial.primary.locations
 - braunschweig.synthesis.shift_days.resident_class_shares_stage
 - braunschweig.synthesis.incommuters
+- braunschweig.synthesis.portal_trips.stage
 pipelines:
   popsim_mid: active
   popsim_open: inactive
@@ -66,7 +70,7 @@ production:
   - braunschweig.incommuters.shift_days_enabled
 introduced:
   issue: '#709'
-  pr: null
+  pr: '#716'
   adr: ADR-0219
 detail_doc: null
 code_paths:
@@ -126,4 +130,6 @@ assessment:
     The control's fit, the diary numbers behind the early and late persons per district and the effect on the existing hard controls are measured by the two PopulationSim runs of the plan; the owner chooses the Wolfsburg rule (ADR-0219 decision 6).
   source: null
 notes: |-
+  Open: the analysis stage on the plans (ADR-0219 decision 11, part 5 of #709) is not built; the acceptance bounds are decided, but no stage checks them on the plans yet.
+  Evening class amended 2026-12-05 (owner's decision, ADR-0219 "Amendment 2026-12-05"): a night shift closed by a readable departure after midnight is an evening day, and the evening arrival window runs to the end of the day; the rule is the braunschweig.calibration.work_time_classes module docstring. The SrV class tables and the target were rebuilt; the night shift day leaves such a day as it is (outcome returned_after_midnight), and the commuters from outside do not draw such a donor.
   Known limit of the classes (ADR-0219 decision 1): twelve-hour duties, evening duties that start after 15:00 and day duties that end after 15:00 are 'other'; MiD cannot show the 'morning' flag (no start place of the day, and the trip build drops a leading arrival at home).

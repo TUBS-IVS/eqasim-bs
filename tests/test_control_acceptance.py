@@ -427,7 +427,8 @@ def _wege():
         "W_FOLGETAG": 0, "HP_ALTER": 40})
 
 
-_DERIVE = dict(exclude_rbw_legs=True, drop_leading_arrive_home_leg=True, min_donor_match_share=0.5, name="t")
+_DERIVE = dict(exclude_rbw_legs=True, drop_leading_arrive_home_leg=True, min_donor_match_share=0.5, name="t",
+               time_imputation_mode="keep_readable")
 
 
 def test_the_class_is_derived_through_the_own_key_and_through_the_plan_source():
@@ -1300,3 +1301,52 @@ def test_margins_that_cannot_be_built_fail_point_zero_instead_of_crashing(tmp_pa
     reasons = acceptance.query("scope == 'home district' and not passed")["reason"]
     assert len(reasons) == 1 and "cannot be built" in reasons.iloc[0], reasons.tolist()
     assert "Verdict: INVALID PAIR" in (tmp_path / "out" / "summary.md").read_text(encoding="utf-8")
+
+
+def _mode_sensitive_wege():
+    """Donor 7/1: an early duty (05:30-06:00 to work, 14:00-14:30 home), then a shopping leg leaving 18:00 whose
+    arrival is MiD code 99 (own duration 30 min). keep_readable imputes only that arrival (early stays early);
+    whole_chain rewrites the chain, so the seed reads every leg as unreadable (other). Donors 8/1 to 11/1 have the
+    same early duty fully reported (the seed requires somebody in a shift class and bounds the unclassified
+    stays)."""
+    h_ids = [7, 7, 7] + [h for h in (8, 9, 10, 11) for _leg in (1, 2)]
+    return pd.DataFrame({
+        "H_ID": h_ids, "P_ID": 1, "W_ID": [1, 2, 3] + [1, 2] * 4, "W_ZWECK": [1, 8, 4] + [1, 8] * 4, "hvm_imp": 1,
+        "wegkm_imp": 5.0, "wegmin_imp1": 30.0, "W_RBW": 0, "W_SO1": 1, "W_SZS": [5, 14, 18] + [5, 14] * 4,
+        "W_SZM": [30, 0, 0] + [30, 0] * 4, "W_AZS": [6, 14, 99] + [6, 14] * 4, "W_AZM": [0, 30, 99] + [0, 30] * 4,
+        "W_FOLGETAG": 0, "HP_ALTER": 40})
+
+
+@pytest.mark.parametrize("mode, expected", [("whole_chain", "other"), ("keep_readable", "early")])
+def test_the_derived_class_follows_the_runs_imputation_mode(mode, expected):
+    """PR #722 second review: the class derived for a run without a stored class (the control-off run) must use
+    the stage-A mode the runs used, as the stored class of the other run did; with whole_chain the same diary is
+    other, with keep_readable early, so a defaulted mode would compare different classes for identical diaries."""
+    from braunschweig.popsim.mid.participation import derive_work_time_class_seed
+    script = _script()
+    wege = _mode_sensitive_wege()
+    stored = derive_work_time_class_seed(
+        pd.DataFrame({"H_ID": [7, 8, 9, 10, 11], "P_ID": 1, "HP_ALTER": 40}), wege, exclude_rbw_legs=True,
+        drop_leading_arrive_home_leg=True, max_unclassified_stay_share=1.0, time_imputation_mode=mode)
+    derived = script.ensure_work_time_class(pd.DataFrame({"H_ID": [7, 8, 9, 10, 11], "P_ID": 1}), wege,
+                                            **{**_DERIVE, "time_imputation_mode": mode})
+    assert derived["work_time_class"].tolist() == stored["work_time_class"].tolist() == [expected] + ["early"] * 4
+
+
+def test_the_script_records_the_imputation_mode_and_refuses_an_unknown_one(tmp_path):
+    """The evaluation resolves the stage-A mode like its other settings (--set over the yml over the stage
+    default), writes it into summary.md, and raises on a value the stage does not know and on a pair the stages
+    refuse: whole_chain with the default day placement next_day_flag (ADR-0220); whole_chain with clock_order runs."""
+    script = _script()
+    common, stages, work_dirs = _write_cli_inputs(tmp_path, script)
+    key = "braunschweig.population.popsim.time_imputation_mode"
+    placement = "braunschweig.population.popsim.mid_day_placement"
+    with pytest.raises(ValueError, match="whole_chain"):
+        script.main(_pair_args(stages, work_dirs) + common + ["--diagnostics-only", "--set", f"{key}=whole_chain"])
+    assert script.main(_pair_args(stages, work_dirs) + common + ["--diagnostics-only", "--set",
+                                                                  f"{key}=whole_chain", "--set",
+                                                                  f"{placement}=clock_order"]) == 0
+    assert "time_imputation_mode (class derivation): whole_chain" in (tmp_path / "out" / "summary.md").read_text(
+        encoding="utf-8")
+    with pytest.raises(ValueError, match="time_imputation_mode"):
+        script.main(_pair_args(stages, work_dirs) + common + ["--diagnostics-only", "--set", f"{key}=sometimes"])

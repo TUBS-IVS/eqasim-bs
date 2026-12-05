@@ -1,6 +1,6 @@
 dataset: shift_place_weights
 title: Pilot fit of the weight of shift places per work-time class (early, late, evening), with and without Wolfsburg and Salzgitter
-provider: derived in-repo from the SrV 2023 destination shares and the building potentials of the candidate release
+provider: derived in-repo from the SrV 2023 destination shares and the building potentials of release 2025b, the release production reads (since #720)
 vintage: SrV 2023 survey year; building release 2025b (reference date 30 June 2025 for the municipal employees)
 geography: work-destination units of the SrV destination table (municipality and district_rest rows, 18 units in
   the fit, 16 without the two plant cities)
@@ -12,11 +12,12 @@ used_by:
 acquisition:
   method: committed
   source: |
-    Regenerate with: python scripts/estimate_shift_place_weight.py --buildings <workplace_potentials.gpkg of the
-    candidate release> --building-municipalities <building_changes.csv of that release> --building-release-label
+    Regenerate with: python scripts/estimate_shift_place_weight.py --buildings <workplace_potentials.gpkg of
+    release 2025b> --building-municipalities <building_changes.csv of that release> --building-release-label
     "buildings release 2025b" --out-dir <dir>. Reads the committed destination table
     srv2023_work_time_class_by_destination.csv, the place types shift_place_types.csv and the two local release
-    files. The CSV header names the text sha256 of the destination table, the sha256 of the building file (raw
+    files. The CSV header names the sha256 of the destination table with its build date blanked
+    (braunschweig.generated_table_digest), the sha256 of the building file (raw
     bytes), the text sha256 (line endings read as LF) of its building-to-municipality table building_changes.csv,
     which the exchange compares, and the text sha256 of the place types, of the script and of the module.
   script: scripts/estimate_shift_place_weight.py
@@ -51,7 +52,7 @@ limitations: |
 
   The five cases of the rule, in this order: module docstring of braunschweig/synthesis/shift_days/place_fit.py
   (function fit_place_rates). The raw fit stays readable in the columns.
-  At the build of 2026-12-03 on the candidate release 2025b: with all units early met case 4 and late met case 5
+  At the build of 2026-12-03 on release 2025b: with all units early met case 4 and late met case 5
   (evening with it); without Wolfsburg and Salzgitter early met case 4 and late met case 2. The numbers are in
   the committed tables, not here.
 
@@ -70,12 +71,10 @@ limitations: |
   municipality. These destination shares are the ones the later cross-check of the modelled shift days against SrV
   (issue TUBS-IVS/eqasim-bs#709) looks at again, so that check is not independent of the weights.
 
-  Owner's gate: the owner confirms the weights or writes other values into the table (source then reads
-  owner, <date>) before part 4 builds the workplace exchange on them. A class with no_evidence or
-  not_identified has no weight until the owner has decided.
 notes: |
   Part of the shift-days feature (issue TUBS-IVS/eqasim-bs#709, part 1). Types: record shift_place_types.
-  On 4 December 2026 the header line naming the building-to-municipality table was re-stamped by hand from the
-  raw-byte sha256 to the CRLF-neutral text sha256 of the same file (so a release regenerated with LF line endings
-  is accepted); the weights and every other byte are unchanged; the "Built by" line still names the script version
-  that produced the weights.
+  On 4 December 2026 the three tables were regenerated from the raw data with the current script: the header names
+  the building-to-municipality table by its CRLF-neutral text sha256 (so a release regenerated with LF line endings
+  is accepted), its first line points to this record for the owner's confirmation, and the "Built by" line names
+  the script and module that wrote the tables. Every data row is byte-identical to the previously committed tables; only
+  header lines changed (tests/test_shift_days_table_regeneration.py checks the rows and the named digests).

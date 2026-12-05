@@ -262,6 +262,12 @@ from .config_keys import (  # noqa: F401  (re-exports)
     KEY_SEED_RESOLVE_BINARY_SEX,
     KEY_SEED_RESOLVE_TENURE_BUILDING_TYPE,
     KEY_BUILDING_TYPE_TARGETS_TO_HOUSEHOLDS,
+    KEY_WORK_TIME_CLASS_IMPUTED_TIME_CENSORED_WARN_SHARE,
+    DEFAULT_WORK_TIME_CLASS_IMPUTED_TIME_CENSORED_WARN_SHARE,
+    KEY_TIME_IMPUTATION_MODE,
+    DEFAULT_TIME_IMPUTATION_MODE,
+    KEY_MID_DAY_PLACEMENT,
+    DEFAULT_MID_DAY_PLACEMENT,
     KEY_KREIS_BATCH_APPORTIONMENT,
     KEY_KREIS_CONTROLS_FOLLOW_GRIDS,
     KEY_EMPLOYMENT_LEVEL_SOURCE,
@@ -576,6 +582,8 @@ _HELPER_MODULES = (
 # this token covers first-party source only; third-party versions are pinned by
 # the environment.
 _DEFERRED_HELPER_MODULE_NAMES = (
+    # plan_validation and trips read the MiD day placement (issue #709 cleanup, ADR-0220).
+    "braunschweig.popsim.mid_day_placement",
     "braunschweig.data.mid.tenure_by_income",
     # The work-time class rules the work_time_class seed reads (imported by mid.participation;
     # issue #709, ADR-0219).
@@ -992,6 +1000,21 @@ def configure(context):
     context.config(KEY_SEED_RESOLVE_TENURE_BUILDING_TYPE, True)
     # Building-type targets rescaled from dwellings to households per cell (#647). Default True.
     context.config(KEY_BUILDING_TYPE_TARGETS_TO_HOUSEHOLDS, True)
+    # Warn bound of the work_time_class seed's imputed-time censoring (meaning: config_keys). Volatile: it
+    # only decides the level of a log line, so a changed bound does not devalidate the cached stage.
+    context.config(KEY_WORK_TIME_CLASS_IMPUTED_TIME_CENSORED_WARN_SHARE,
+                   DEFAULT_WORK_TIME_CLASS_IMPUTED_TIME_CENSORED_WARN_SHARE, volatile = True)
+    # Mode of the trip build's coded-time imputation (meaning: config_keys): the work_time_class seed marks the legs
+    # the trip build imputes, so it reads the SAME key as trips_stage. It changes the seed: not volatile.
+    time_imputation_mode = context.config(KEY_TIME_IMPUTATION_MODE, DEFAULT_TIME_IMPUTATION_MODE)
+    # Day placement of the reported MiD times (meaning: config_keys, ADR-0220): the work_time_class seed's stays read
+    # the clocks the trip build places and repairs, so it reads the SAME key as trips_stage. It changes the seed: not
+    # volatile.
+    mid_day_placement = context.config(KEY_MID_DAY_PLACEMENT, DEFAULT_MID_DAY_PLACEMENT)
+    # The seed reads both keys, so it refuses their one inconsistent pair itself (the trip build's check), at DAG
+    # build: whole_chain needs clock_order.
+    from braunschweig.popsim.trips import require_consistent_modes
+    require_consistent_modes(str(mid_day_placement), str(time_imputation_mode))
     # KREIS input consistency (#658, Part A; meaning: config_keys). Code defaults = legacy values.
     _configure_kreis_consistency_keys(context)
     # Household universes (#659, Part B; meaning: config_keys). Code defaults = legacy values.
@@ -2173,7 +2196,8 @@ def _write_consistency_report(context, consistency: KreisConsistencySettings) ->
 WORK_TIME_CLASS_SEED_REPORT_KEY = "work_time_class_seed"
 
 
-def _write_work_time_class_seed_report(context, seed_persons, active_entries) -> Path:
+def _write_work_time_class_seed_report(context, seed_persons, active_entries, *,
+                                       imputed_time_censored_warn_share: float) -> Path:
     """Write the entry ``work_time_class_seed`` of the stage report file.
 
     The counts of :func:`mid.participation.derive_work_time_class_seed` from whichever seed loader
@@ -2185,7 +2209,15 @@ def _write_work_time_class_seed_report(context, seed_persons, active_entries) ->
     earlier run survives. When the entry IS active the counts must be on the frame: a missing
     count (e.g. a later frame operation dropped ``attrs``) raises, because null would read exactly
     like "off".
+
+    Fallback transparency for the imputed-time censoring (ADR-0219 decision 2, "Known limit (imputed
+    times)"): above ``imputed_time_censored_warn_share``
+    (``KEY_WORK_TIME_CLASS_IMPUTED_TIME_CENSORED_WARN_SHARE``) of the real donors losing an early, late or
+    evening class to it, the counts are logged at warning level; it never raises.
     """
+    if not 0.0 <= imputed_time_censored_warn_share <= 1.0:
+        raise ValueError(f"{KEY_WORK_TIME_CLASS_IMPUTED_TIME_CENSORED_WARN_SHARE} must lie in [0, 1], got "
+                         f"{imputed_time_censored_warn_share!r}")
     counts = seed_persons.attrs.get(mid.participation.WORK_TIME_CLASS_SEED_COUNTS_ATTR)
     if counts is None and any(entry.name == "work_time_class" for entry in active_entries):
         raise ValueError(
@@ -2193,6 +2225,17 @@ def _write_work_time_class_seed_report(context, seed_persons, active_entries) ->
             f"persons carry no attrs[{mid.participation.WORK_TIME_CLASS_SEED_COUNTS_ATTR!r}] "
             "(a frame operation between the seed loader and the report dropped them); the report "
             "entry would read null, i.e. like an inactive entry")
+    if counts is not None and (counts["share_real_donors_class_censored_by_imputed_time"]
+                               > imputed_time_censored_warn_share):
+        logger.warning(
+            "[popsim.stage] work_time_class seed: %d/%d real donors (%.1f%%) lose an early, late or evening "
+            "class because the trip build imputes a time of their legs (%d donors with an imputed leg, by class %s), "
+            "above the warn bound %.1f%% (%s); stage A gives them imputed times the control does not steer, so "
+            "the realised shift share of the plans can exceed the target (ADR-0219 decision 2, Known limit)",
+            counts["n_real_donors_class_censored_by_imputed_time"], counts["n_real_donors"],
+            100.0 * counts["share_real_donors_class_censored_by_imputed_time"],
+            counts["n_real_donors_with_imputed_time"], counts["class_censored_by_imputed_time"],
+            100.0 * imputed_time_censored_warn_share, KEY_WORK_TIME_CLASS_IMPUTED_TIME_CENSORED_WARN_SHARE)
     return _update_stage_report(context, WORK_TIME_CLASS_SEED_REPORT_KEY, counts)
 
 
@@ -2902,8 +2945,12 @@ def _build_populationsim_seed(context, source, source_name: str, mid_dir, comple
         passive_pair_max_gap_minutes: float = DEFAULT_PASSIVE_PAIR_MAX_GAP_MINUTES,
         passive_pair_adult_min_age_years: int = DEFAULT_PASSIVE_PAIR_ADULT_MIN_AGE_YEARS,
         seed_fill_rng=None, resolve_binary_sex: bool = False,
-        resolve_tenure_building_type: bool = False):
+        resolve_tenure_building_type: bool = False, time_imputation_mode: str | None = None,
+        mid_day_placement: str | None = None):
     """Build the PopulationSim seed through the active donor source.
+
+    ``time_imputation_mode`` (config key ``braunschweig.population.popsim.time_imputation_mode``) reaches both seed
+    loaders, whose work_time_class seed marks the legs the trip build's stage A imputes in that mode.
 
     ``resolve_binary_sex`` (config key ``seed_resolve_binary_sex``, issue #647) applies to the
     ``complete_members`` branch ONLY: the completed donor persons get their MiD sex codes 3 / 9
@@ -3073,6 +3120,8 @@ def _build_populationsim_seed(context, source, source_name: str, mid_dir, comple
             passive_pair_max_gap_minutes=passive_pair_max_gap_minutes,
             passive_pair_adult_min_age_years=passive_pair_adult_min_age_years,
             education_flag_drop_leading_arrive_home_leg=drop_leading_arrive_home_leg,
+            time_imputation_mode=time_imputation_mode,
+            mid_day_placement=mid_day_placement,
             overnight_flags=overnight_flags,
         )
         # Surface the build reports on THIS run too (so they are present even when
@@ -3099,6 +3148,8 @@ def _build_populationsim_seed(context, source, source_name: str, mid_dir, comple
             passive_pair_max_gap_minutes=passive_pair_max_gap_minutes,
             passive_pair_adult_min_age_years=passive_pair_adult_min_age_years,
             education_flag_drop_leading_arrive_home_leg=drop_leading_arrive_home_leg,
+            time_imputation_mode=time_imputation_mode,
+            mid_day_placement=mid_day_placement,
         )
     context.set_info("seed_completeness_rate", report.completeness_rate)
     return (
@@ -4294,8 +4345,13 @@ def execute(context) -> pd.DataFrame:
         resolve_binary_sex=bool(context.config(KEY_SEED_RESOLVE_BINARY_SEX)),
         resolve_tenure_building_type=bool(
             context.config(KEY_SEED_RESOLVE_TENURE_BUILDING_TYPE)),
+        time_imputation_mode=str(context.config(KEY_TIME_IMPUTATION_MODE)),
+        mid_day_placement=str(context.config(KEY_MID_DAY_PLACEMENT)),
     )
-    _write_work_time_class_seed_report(context, seed_persons, active_entries)
+    _write_work_time_class_seed_report(
+        context, seed_persons, active_entries,
+        imputed_time_censored_warn_share=float(
+            context.config(KEY_WORK_TIME_CLASS_IMPUTED_TIME_CENSORED_WARN_SHARE)))
     seed_households = household_universes.seed_households_for_run(seed_households)
 
     # Contract check (#647, G6) on the final controls and cells, before any batch is written.

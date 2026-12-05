@@ -26,7 +26,8 @@ acquisition:
         srv2023_work_time_class_wolfsburg_inputs): the Wolfsburg inputs per school class;
       - popsim/zensus2022_school_degree_by_kreis_age.csv (data record
         zensus2022_school_degree_by_kreis_age): Wolfsburg's school mix at ages 20-69.
-    The header names the LF-normalised sha256 of the four inputs and of the script.
+    The header names the sha256 of the four inputs with their build dates blanked (braunschweig.generated_table_digest)
+    and the text sha256 of the script.
   script: scripts/build_work_time_class_target.py
 storage:
   expected_path: eqasim-data/data/braunschweig/targets/target2026_work_time_class_by_kreis.csv
@@ -83,4 +84,7 @@ limitations: |
 notes: |
   Steers the work_time_class person-level Kreis control (tier hard, min_age 14) of the shift-days
   feature (issue #709; feature record shift_days). Hitting these shares is control fit, never
-  validation; no PopulationSim run has executed this control yet.
+  validation; no PopulationSim run has executed this control yet. Rebuilt 2026-12-05 from the SrV
+  table by home district after the evening class came to include night shifts closed after
+  midnight (owner's decision, ADR-0219 "Amendment 2026-12-05"; rule: module docstring of
+  braunschweig/calibration/work_time_classes.py).

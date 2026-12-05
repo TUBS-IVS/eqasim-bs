@@ -358,6 +358,8 @@ _HELPER_MODULES: Tuple[Any, ...] = (
 #: function-level import of that audit, is hashed as a module object in _HELPER_MODULES,
 #: through the module-level import added for exactly that.
 _DEFERRED_HELPER_MODULE_NAMES = (
+    # plan_validation and trips read the MiD day placement (issue #709 cleanup, ADR-0220).
+    "braunschweig.popsim.mid_day_placement",
     "braunschweig.parallelism",
     # configure() and execute() reach the KEY_/DEFAULT_ constants of this stage through
     # FUNCTION-LEVEL imports of config_keys, so its source is invisible to
@@ -387,6 +389,8 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.popsim.sampling",
     "braunschweig.popsim.shop_subtype",
     "braunschweig.popsim.time_imputation",
+    # time_imputation reads the MiD next-day rule (mid_next_day_offsets) from work_time_classes (issue #709).
+    "braunschweig.calibration.work_time_classes",
     "braunschweig.popsim.weekend_plan_match",
     "braunschweig.population.methods",
     "braunschweig.population.socioprofessional_class",

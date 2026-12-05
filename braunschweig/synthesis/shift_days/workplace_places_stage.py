@@ -35,7 +35,7 @@ KEY_PLACE_TYPES_PATH = "braunschweig.shift_days.place_types_path"
 KEY_SITES_PATH = "braunschweig.shift_days.sites_path"
 DEFAULT_PLACE_TYPES_PATH = os.path.join("braunschweig", "svb", "shift_place_types.csv")
 DEFAULT_SITES_PATH = os.path.join("braunschweig", "svb", "workplace_pinned_sites.csv")
-DEFAULT_BUILDING_POTENTIALS_PATH = "braunschweig/buildings/08_redistribution.gpkg"
+DEFAULT_BUILDING_POTENTIALS_PATH = "braunschweig/buildings/releases/2025b/workplace_potentials.gpkg"
 REPORT_NAME = "workplace_places_stage_report.json"
 
 #: Helper modules whose source shapes the result (hashed by ``validate``).

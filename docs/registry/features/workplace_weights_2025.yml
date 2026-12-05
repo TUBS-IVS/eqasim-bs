@@ -16,7 +16,7 @@ production:
   enabled: true
 introduced:
   issue: '#709'
-  pr: null
+  pr: '#714'
   adr: ADR-0216
 code_paths:
 - scripts/prepare_workplace_potentials.py

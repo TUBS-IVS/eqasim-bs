@@ -426,6 +426,10 @@ class EntdSource:
         vectorized_validation: bool = True,
         keep_overnight_open_ends: bool = False,
         overnight_answers: pd.DataFrame | None = None,
+        time_imputation_whole_chain_fallback_warn_share: float | None = None,
+        time_imputation_mode: str | None = None,
+        mid_day_placement: str | None = None,
+        mid_day_placement_inconsistent_warn_share: float | None = None,
     ) -> pd.DataFrame:
         """Build the synthesis.population.trips contract DataFrame from ENTD trips.
 
@@ -482,6 +486,13 @@ class EntdSource:
         which the ENTD frames carry, so a popsim_open run would otherwise believe overnight
         days stayed open while every day was closed. ``overnight_answers`` is accepted and
         ignored, like ``departure_time_reference``.
+
+        ``time_imputation_whole_chain_fallback_warn_share`` and ``time_imputation_mode`` are accepted
+        and ignored WITHOUT a rejection: they configure the MiD coded-time imputation (stage A), which
+        needs ``wegmin_imp1`` and never runs on ENTD frames, so neither can take effect here.
+        ``mid_day_placement`` and its warn bound are accepted the same way: ENTD trips carry no next-day flag,
+        so their days keep the clock-order repair of ``data.hts.entd.cleaned`` (``hts.fix_trip_times``),
+        which is logged with its rate (every ENTD person) whenever ``next_day_flag`` is configured.
 
         The nine checks below compare against ``config_keys.ENTD_REJECTED_KEYS`` (a
         deferred import, like every other ``config_keys`` reference from this
@@ -565,6 +576,17 @@ class EntdSource:
                 "braunschweig.population.popsim.keep_overnight_open_ends to False for "
                 "popsim_open runs."
             )
+        from braunschweig.popsim.mid_day_placement import MODE_NEXT_DAY_FLAG, resolve_mid_day_placement
+        if resolve_mid_day_placement(mid_day_placement) == MODE_NEXT_DAY_FLAG:
+            # No silent fallback: the configured flag placement cannot apply to ENTD trips (no next-day flag). The
+            # rate is over the ENTD donor diaries, whose days data.hts.entd.cleaned placed; the synthetic persons
+            # only copy them.
+            n_donors = int(donor_trips["person_id"].nunique()) if "person_id" in donor_trips.columns else 0
+            logger.info(
+                "[popsim.sources.entd] mid_day_placement=next_day_flag does not apply to ENTD: %d/%d ENTD donor "
+                "diaries (100.00%%) keep the days the clock-order repair of data.hts.entd.cleaned "
+                "(hts.fix_trip_times) gave them (ENTD has no next-day flag); %d synthetic persons draw their chains "
+                "from them", n_donors, n_donors, int(persons["person_id"].nunique()))
         return _build_trips(
             persons,
             donor_trips,

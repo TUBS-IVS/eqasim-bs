@@ -306,6 +306,7 @@ def _night_day_fixture(outside_before_work=False):
         "preceding_purpose": ["home", "shop", "home", "work"], "following_purpose": ["shop", "home", "work", "home"],
         "to_own_workplace": [False, False, True, False], "is_synthetic_closure": [False, False, False, True],
         "followed_by_dropped_leg": [False] * 4,
+        "time_imputed": [False] * 4,
         "mode": ["car"] * 4, "euclidean_distance": [3000.0, 3000.0, np.nan, np.nan]})
     if outside_before_work:  # drop shop -> home: the far shop stay is followed by the final work leg
         night = night[night.trip_index != 1].assign(trip_index=[0, 1, 2], euclidean_distance=[120000.0, np.nan,
@@ -322,7 +323,7 @@ def _night_day_fixture(outside_before_work=False):
         "following_purpose": ["work", "home"], "to_own_workplace": [True, False], "is_synthetic_closure": [False] * 2,
         "mode": ["car"] * 2, "euclidean_distance": [np.nan, 47900.0], "is_morning_return": [False] * 2})
     fixture["trips"] = pd.concat([night, ordinary], ignore_index=True).drop(
-        columns=["is_first_trip", "is_last_trip", "to_own_workplace", "followed_by_dropped_leg"])
+        columns=["is_first_trip", "is_last_trip", "to_own_workplace", "followed_by_dropped_leg", "time_imputed"])
     return fixture
 
 

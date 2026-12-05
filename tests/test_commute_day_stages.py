@@ -123,7 +123,7 @@ def _trip(person_id, trip_index, preceding, following, wegkm, departure, arrival
         # The trip build's own-workplace marker (issue #709), required on the receiving frame.
         "to_own_workplace": following == "work",
         # The trip build's dropped-successor marker (issue #709), required on the receiving frame.
-        "followed_by_dropped_leg": False,
+        "followed_by_dropped_leg": False, "time_imputed": False,
     }
 
 
@@ -236,7 +236,7 @@ def _donor_trips():
                 "trip_duration": float(arrival - departure), "activity_duration": 3600.0,
                 "mode": "walk", "euclidean_distance": 1000.0,
                 "trip_key": f"{donor_id}_{trip_index}", "is_synthetic_closure": False,
-                "to_own_workplace": False, "followed_by_dropped_leg": False,
+                "to_own_workplace": False, "followed_by_dropped_leg": False, "time_imputed": False,
             })
     return pd.DataFrame(rows)
 
@@ -317,6 +317,7 @@ def _write_raw_mid(directory):
         "W_ID": [1, 2, 1, 2, 1, 2],
         "W_ZWECK": [6, 8, 1, 8, 1, 8],
         "hvm_imp": [4, 4, 4, 4, 4, 4],
+        "W_FOLGETAG": 0,
         "W_SZS": [7, 7, 8, 17, 8, 17],
         "W_SZM": [0, 30, 0, 0, 0, 0],
         "W_AZS": [7, 7, 8, 17, 8, 17],

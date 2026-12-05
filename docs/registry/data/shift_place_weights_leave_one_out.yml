@@ -1,6 +1,6 @@
 dataset: shift_place_weights_leave_one_out
 title: Leave-one-out check of the pilot fit of the weight of shift places (early, late), one refit per left-out destination unit
-provider: derived in-repo from the SrV 2023 destination shares and the building potentials of the candidate release
+provider: derived in-repo from the SrV 2023 destination shares and the building potentials of release 2025b, the release production reads (since #720)
 vintage: SrV 2023 survey year; building release 2025b (reference date 30 June 2025 for the municipal employees)
 geography: work-destination units of the SrV destination table (municipality and district_rest rows of the fit)
 crs: null
@@ -11,7 +11,7 @@ acquisition:
   method: committed
   source: |
     Written by the same run as shift_place_weights.csv: python scripts/estimate_shift_place_weight.py --buildings
-    <workplace_potentials.gpkg of the candidate release> --building-municipalities <building_changes.csv of that
+    <workplace_potentials.gpkg of release 2025b> --building-municipalities <building_changes.csv of that
     release> --building-release-label "buildings release 2025b" --out-dir <dir>. The CSV header names the same
     input and code digests as shift_place_weights.csv.
   script: scripts/estimate_shift_place_weight.py
@@ -40,7 +40,7 @@ limitations: |
   one unit, with the same rule and bound. Evening is not refitted (it copies the late weight). A weight that
   moves far, or a status that changes, when one unit is out means that unit carries the fit.
 
-  At the build of 2026-12-03 on the candidate release 2025b: leaving out Salzgitter (03102000) turns early into
+  At the build of 2026-12-03 on release 2025b: leaving out Salzgitter (03102000) turns early into
   no_evidence (case 2 of the rule); with any other unit left out, early stays ok (case 4) and late stays at the
   bound (case 5). The weights are in the committed table, not here.
 

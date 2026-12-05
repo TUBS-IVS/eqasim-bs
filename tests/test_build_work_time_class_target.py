@@ -223,7 +223,7 @@ def test_the_committed_target_is_the_build_of_the_committed_inputs(tmp_path):
         wolfsburg_rule="destination")
     rebuilt = tmp_path / B.OUT_NAME
     B.write_target(table, rebuilt, B.header_lines(
-        table, "destination", {Path(rel).name: B._sha256(path) for rel, path in inputs.items()}))
+        table, "destination", {Path(rel).name: B._input_sha256(path) for rel, path in inputs.items()}))
 
     def lines(path):
         return [line for line in path.read_text(encoding="utf-8").splitlines() if not line.startswith("# Built ")]

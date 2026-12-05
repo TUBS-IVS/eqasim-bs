@@ -95,7 +95,7 @@ DEFAULT_WEIGHTS_PATH = os.path.join("braunschweig", "svb", "shift_place_weights.
 DEFAULT_MAX_NO_PARTNER_SHARE = 0.30
 DEFAULT_SENSITIVITY_WEIGHTS = [1, 10]
 #: Same key and default as ``braunschweig.synthesis.shift_days.workplace_places_stage``.
-DEFAULT_BUILDING_POTENTIALS_PATH = "braunschweig/buildings/08_redistribution.gpkg"
+DEFAULT_BUILDING_POTENTIALS_PATH = "braunschweig/buildings/releases/2025b/workplace_potentials.gpkg"
 #: Same keys and defaults as ``braunschweig.synthesis.commute_day.state_stage`` (tested).
 KEY_FAR_THRESHOLD_KM = "commute_day_far_threshold_km"
 DEFAULT_FAR_THRESHOLD_KM = 200.0
@@ -122,6 +122,8 @@ _HELPER_MODULES = (_exchange, _places, _state, _state_reference, _work_time_clas
 #: ``places`` imports ``place_fit`` and the release rules; ``base`` imports the candidates stage (and through it
 #: the TAZ margins), which the wrapped stage hashes by name as well.
 _DEFERRED_HELPER_MODULE_NAMES = (
+    # work_time_classes (the seed's stay reader) repairs the placed clocks with the trip build's function (ADR-0220).
+    "braunschweig.popsim.mid_day_placement", "data.hts.hts",
     "braunschweig.data.building_potentials_release",
     "braunschweig.synthesis.shift_days.place_fit",
     "synthesis.population.spatial.primary.candidates",
@@ -360,6 +362,8 @@ def _workers(df_work, persons, homes, places, trips, weights, *, origin_column, 
     prepared_trips = _work_time_classes.prepare_trip_table(trips)
     stays = _work_time_classes.stays_from_trip_table(trips, prepared=prepared_trips)
     classes = _work_time_classes.classify_persons(stays, ["person_id"])
+    # An imputed trip time is no observation (ADR-0219, "Known limit (imputed times)"): count whom that changes.
+    _work_time_classes.log_imputed_time_class_effect(trips, log_tag=_LOG_TAG)
     frame["work_time_class"] = frame["person_id"].map(dict(zip(classes["person_id"], classes["work_time_class"])))
     # A worker without a classified stay at the own workplace is `other` (ADR-0219 decision 4); counted and bounded
     # in execute(). A worker WITH a trip there but no classified stay is counted by cause (a censored stay: the trip

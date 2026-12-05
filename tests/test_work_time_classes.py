@@ -49,9 +49,44 @@ def test_two_stays_never_combine_into_one_class():
     assert _classes(stays) == {8: "other"}
 
 
-def test_an_evening_arrival_with_an_observed_departure_is_not_an_evening_day():
-    stays = {"person_id": [9], "arrival_min": [1295], "departure_min": [1400]}
-    assert _classes(stays) == {9: "other"}
+@pytest.mark.parametrize("arrival, departure, terminal, expected", [
+    (1230, 1480, False, "evening"),   # 20:30 to 00:40 the next day: a night shift closed by a real return home
+    (1410, 1500, False, "evening"),   # 23:30 arrival: inside the evening window, which runs to 23:59
+    (1190, 1500, False, "other"),     # 19:50 arrival: before the evening window, although it ends after midnight
+    (1295, 1400, False, "other"),     # an evening arrival with a departure before midnight is not an evening day
+    (1435, NAN, True, "evening"),     # 23:55 arrival that ends the day
+    (1439, NAN, True, "evening"),     # 23:59, the last minute of the window
+    (1439.5, NAN, True, "evening"),   # 23:59:30 on the trip table (seconds / 60): still the minute 23:59
+    (1440, NAN, True, "other"),       # 00:00 the next day is no evening arrival
+    (1230, 1440, False, "evening"),   # a departure at exactly midnight closes the stay after midnight
+    (1230, 1439.5, False, "other"),   # 23:59:30 is before midnight
+])
+def test_the_evening_day_covers_open_and_after_midnight_stays(arrival, departure, terminal, expected):
+    stays = {"person_id": [9], "arrival_min": [arrival], "departure_min": [departure], "terminal": [terminal]}
+    assert _classes(stays) == {9: expected}
+    if not np.isnan(departure):  # the single-stay rule agrees on a stay with both times
+        assert W.classify_stay(arrival, departure) == expected
+
+
+@pytest.mark.parametrize("arrival, departure, expected", [
+    # The trip table gives minutes as seconds / 60: a time counts in the whole minute it falls in, so a few
+    # seconds past the last minute of a window are still inside it (every bound is a whole minute, inclusive).
+    (900.5, 1300, "late"),            # arrival 15:00:30, the last minute of the late arrival window
+    (750, 1350.5, "late"),            # stay 600 whole minutes (12:30 to 22:30:30), the late maximum
+    (870.5, 1230, "late"),            # 14:30:30 to 20:30: 360 whole minutes (359.5 exact), the late minimum
+    (420.5, 900.5, "early"),          # arrival 07:00:30 and departure 15:00:30, the last minutes of both windows
+    (901, 1300, "other"),             # 15:01 is past the late arrival window
+    (750, 1351, "other"),             # 601 minutes is past the late maximum
+])
+def test_a_time_counts_in_the_whole_minute_it_falls_in(arrival, departure, expected):
+    stays = {"person_id": [9], "arrival_min": [arrival], "departure_min": [departure], "terminal": [False]}
+    assert _classes(stays) == {9: expected} and W.classify_stay(arrival, departure) == expected
+
+
+def test_the_morning_flag_counts_a_departure_in_the_last_minute_of_its_window():
+    stays = {"person_id": [1, 2], "arrival_min": [NAN, NAN], "departure_min": [450.5, 451.0]}
+    out = W.classify_persons(_frame(stays), ["person_id"]).set_index("person_id")
+    assert out["morning"].to_dict() == {1: True, 2: False}
 
 
 def test_a_stay_without_arrival_or_departure_has_no_early_or_late_class():
@@ -136,6 +171,18 @@ def test_a_broken_sequence_after_an_evening_arrival_is_not_an_evening_day():
     assert out["work_time_class"].iloc[0] == "evening"
 
 
+@pytest.mark.parametrize("leaves_work_min, expected", [
+    (1480, "evening"),   # SrV runs E_BEGINN past 1440: 00:40 the next day closes the 20:30 stay after midnight
+    (1440, "evening"),   # exactly midnight
+    (1400, "other"),     # 23:20, before midnight
+])
+def test_a_srv_evening_stay_closed_after_midnight_is_an_evening_day(leaves_work_min, expected):
+    trips = _srv([(1, 1, 1, 1, 7, 1200, 1230, -1), (1, 1, 2, 7, 1, leaves_work_min, leaves_work_min + 30, -1)])
+    stays = W.stays_from_srv(trips)
+    assert stays[["arrival_min", "departure_min", "terminal"]].values.tolist() == [[1230, leaves_work_min, False]]
+    assert W.classify_persons(stays, ["HHNR", "PNR"])["work_time_class"].tolist() == [expected]
+
+
 def test_srv_next_trip_from_elsewhere_censors_the_stay():
     trips = _srv([(1, 1, 1, 1, 7, 340, 350, -1), (1, 1, 2, 7, 2, 840, 880, -1)])
     stays = W.stays_from_srv(trips)
@@ -147,6 +194,7 @@ def _legs(rows):
     columns = ["H_ID", "P_ID", "W_ID", "W_ZWECK", "W_SZS", "W_SZM", "W_AZS", "W_AZM", "W_FOLGETAG"]
     frame = pd.DataFrame(rows, columns=columns)
     frame["followed_by_dropped_leg"] = False
+    frame["time_imputed"] = False
     return frame
 
 
@@ -175,6 +223,19 @@ def test_next_day_arrivals_and_departures_use_the_next_day_flag():
     stays = W.stays_from_mid_legs(legs)
     assert stays["arrival_min"].iloc[0] == 1440 + 30
     assert stays["departure_min"].iloc[0] == 1440 + 360
+
+
+def test_a_flagged_trip_that_departs_after_midnight_departs_on_the_next_day():
+    """PR #722 second review: a flagged trip whose departure clock is not after its arrival clock (00:40-01:00)
+    did not cross midnight, so it departs on the next day too. Read as 00:40 of the reporting day (the earlier
+    rule), the stay at work from 20:30 would close before it opened; on the trip table the midnight repair reads
+    24:40, so seed and reporting day disagreed."""
+    legs = _legs([(1, 1, 1, 1, 20, 0, 20, 30, 0),   # arrives at work 20:30
+                  (1, 1, 2, 3, 0, 40, 1, 0, 1)])    # leaves at 00:40 the next day, flagged
+    stays = W.stays_from_mid_legs(legs)
+    assert stays[["arrival_min", "departure_min"]].values.tolist() == [[1230, 1440 + 40]]
+    # A stay in the evening window closed after midnight is a night shift: an evening day.
+    assert W.classify_persons(stays, ["H_ID", "P_ID"])["work_time_class"].tolist() == ["evening"]
 
 
 def test_the_next_day_code_701_is_not_a_next_day():
@@ -260,6 +321,7 @@ def _trips(rows, followed_by_dropped_leg=None):
     frame = pd.DataFrame(rows, columns=columns)
     frame["followed_by_dropped_leg"] = ([False] * len(frame) if followed_by_dropped_leg is None
                                         else followed_by_dropped_leg)
+    frame["time_imputed"] = False
     return frame
 
 

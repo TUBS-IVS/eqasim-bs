@@ -15,7 +15,8 @@ acquisition:
     Regenerate with: python scripts/extract_srv_work_time_classes.py --raw <srv2023_raw dir> --out-dir <dir>.
     Reads SrV2023_Personen.csv, SrV2023_Haushalte.csv and SrV2023_Wege.csv (local-only raw microdata)
     and the committed srv2023_school_weight_factors.csv; one run writes all four work-time tables. The
-    CSV header names the sha256 of the three SrV files and of the factor table, and the text sha256 of
+    CSV header names the sha256 of the three SrV files and of the factor table (with its build date blanked,
+    braunschweig.generated_table_digest), and the text sha256 of
     the script and of the modules it uses.
   script: scripts/extract_srv_work_time_classes.py
 storage:

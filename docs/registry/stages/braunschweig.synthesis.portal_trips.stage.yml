@@ -45,6 +45,7 @@ production: true
 inputs: []
 features:
 - portal_trips
+- shift_days
 decisions:
 - ADR-0141
 - ADR-0027
@@ -56,6 +57,7 @@ decisions:
 - ADR-0185
 - ADR-0186
 - ADR-0196
+- ADR-0219
 notes: >-
   Reads braunschweig.synthesis.commute_day.trips_day_stage (the reporting-day trips),
   synthesis.population.enriched (persons with the availability columns the mode check needs),

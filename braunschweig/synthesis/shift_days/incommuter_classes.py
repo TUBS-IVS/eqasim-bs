@@ -69,14 +69,15 @@ REASON_CONTRACTED = "contracted_stays"
 REASON_NOT_HOME_TO_HOME = "shift_stay_not_from_home_to_home"
 REASON_NO_STAY = "no_own_workplace_stay"
 REASON_UNCLOSED = "unclosed_stay"
+REASON_EVENING_CLOSED_AFTER_MIDNIGHT = "evening_stay_closed_after_midnight"
 REASON_UNTIMED_LEG = "untimed_leg_after_arrival"
 REASON_UNORDERED = "unordered_commute_times"
 REASON_ORDER_DISAGREES = "trip_order_disagrees"
 REASON_FIRST_LEG_NOT_FROM_HOME = "first_leg_not_from_home"
 REASON_FIRST_LEG_START_UNKNOWN = "first_leg_start_unknown"
 REASON_UNREADABLE = "unreadable_work_times"
-REASONS = (REASON_CONTRACTED, REASON_NOT_HOME_TO_HOME, REASON_NO_STAY, REASON_UNCLOSED, REASON_UNTIMED_LEG,
-           REASON_UNORDERED, REASON_ORDER_DISAGREES, REASON_FIRST_LEG_NOT_FROM_HOME, REASON_FIRST_LEG_START_UNKNOWN,
+REASONS = (REASON_CONTRACTED, REASON_NOT_HOME_TO_HOME, REASON_NO_STAY, REASON_UNCLOSED,
+           REASON_EVENING_CLOSED_AFTER_MIDNIGHT, REASON_UNTIMED_LEG, REASON_UNORDERED, REASON_ORDER_DISAGREES, REASON_FIRST_LEG_NOT_FROM_HOME, REASON_FIRST_LEG_START_UNKNOWN,
            REASON_UNREADABLE)
 
 #: MiD start situation of the diary's first recorded leg (carried on every leg by ``popsim.trips.build_trip_table``,
@@ -368,6 +369,27 @@ def fairness_by_cell_size(cells: pd.DataFrame) -> list:
 # -- 3. donor pools ---------------------------------------------------------------------------------------------
 
 
+def _require_no_dropped_successor_nor_imputed_time(trips: pd.DataFrame) -> None:
+    """Raise unless both markers of the stay rule of the reporting day are complete and False on every donor trip.
+
+    :func:`donor_work_stays` keeps its own stay rule instead of ``work_time_classes.prepare_trip_table`` /
+    ``stay_outcomes``: it needs the times of the trips into and out of a stay and where they lead, it keeps a stay
+    whose closing leg has no departure time apart (``left_by_untimed_leg``, its own reason) and it reads an arrival
+    or a departure alone, where ``stay_outcomes`` needs both clock times of a leg; routing it through that rule would
+    move donors between the pools. The two rules agree on these markers only while no donor trip carries one: the
+    donors' trip build (``braunschweig.data.hts.mid_donor``, ``trips.build_trip_table`` without the drop rules and
+    without the time imputation) leaves both False. A True value means the donor trips come from another build,
+    whose dropped legs or imputed times this rule would read as observed, so it raises.
+    """
+    for column in (_wtc.FOLLOWED_BY_DROPPED_LEG, _wtc.TIME_IMPUTED):
+        flags = _wtc._require_complete_bool(trips, column, caller="donor_work_stays")
+        if flags.any():
+            raise ValueError(
+                f"[incommuter_classes] donor_work_stays: {int(flags.sum())} of {len(flags)} donor trips carry "
+                f"'{column}' = True; the donor stays read neither marker, so they need donor trips from the trip "
+                "build without drop rules and time imputation (braunschweig.data.hts.mid_donor)")
+
+
 def donor_work_stays(hts_trips: pd.DataFrame, person_col: str) -> pd.DataFrame:
     """One row per stay of a donor at the own workplace.
 
@@ -386,10 +408,14 @@ def donor_work_stays(hts_trips: pd.DataFrame, person_col: str) -> pd.DataFrame:
     NaN where a stay is not
     closed or is left by a leg without departure time; ``left_by_untimed_leg`` marks the second case, e.g. the MiD
     summary leg of regular business trips that follows the arrival at work).
+
+    The trips must carry ``followed_by_dropped_leg`` and ``time_imputed`` complete and False everywhere; else it
+    raises (:func:`_require_no_dropped_successor_nor_imputed_time` says why this rule does not read them).
     """
     _require(hts_trips, (person_col, "preceding_purpose", "following_purpose", "departure_time", "arrival_time",
                          START_SITUATION_COLUMN), "donor_work_stays")
     t = hts_trips.copy()
+    _require_no_dropped_successor_nor_imputed_time(t)
     t["_own"] = _wtc._require_complete_bool(t, "to_own_workplace", caller="donor_work_stays")
     t["_closure"] = (_wtc._require_complete_bool(t, "is_synthetic_closure", caller="donor_work_stays")
                      if "is_synthetic_closure" in t.columns else False)
@@ -444,6 +470,13 @@ def _first_leg_start_unknown(ordered: pd.DataFrame, person_col: str) -> pd.Serie
 
 def _minutes(seconds: float) -> float:
     return float(seconds) / 60.0
+
+
+def _last_stay_class(own: pd.DataFrame) -> str:
+    """``stay_class`` of the donor's LAST stay at the own workplace (rows of :func:`donor_work_stays` with
+    ``stay_class``), chosen by ``work_time_classes.last_stays``, the choice of the person rule."""
+    last = _wtc.last_stays(own.assign(arrival_min=own["arrival_s"].astype(float) / 60.0), ["person"])
+    return str(last["stay_class"].iloc[0])
 
 
 def _picked_commute_trips(ordered: pd.DataFrame) -> tuple:
@@ -530,6 +563,11 @@ def donor_pools(donors: pd.DataFrame, hts_trips: pd.DataFrame, person_col: str) 
       short stays), ``shift_stay_not_from_home_to_home``, ``no_own_workplace_stay`` (e.g. a business-only day),
       ``unclosed_stay`` (no shift stay from home to home and a stay at the own workplace that is never closed:
       typically a night duty that ends the diary, or a stay closed only by a synthetic return),
+      ``evening_stay_closed_after_midnight`` (no shift stay from home to home, and the donor's LAST stay at the own
+      workplace, chosen as the person rule chooses it (``work_time_classes.last_stays``), is one ``classify_stay``
+      calls ``evening``: an arrival in the evening window closed by a readable departure after midnight, a night
+      shift; commuters from outside get no night shift, ADR-0219 decision 14; an earlier such stay decides nothing,
+      as in the person rule, and such a donor is left out by the later rules),
       ``untimed_leg_after_arrival`` (no shift stay from home to home and a stay at the own workplace left by a leg
       without departure time, e.g. the MiD summary leg of regular business trips: the stay has no end to classify),
       ``trip_order_disagrees`` (for the ordinary branch: the diary order and the departure order pick different
@@ -590,6 +628,11 @@ def donor_pools(donors: pd.DataFrame, hts_trips: pd.DataFrame, person_col: str) 
             # closed only by a synthetic return): the commute times would return the outbound trip twice or a
             # departure nobody reported, and commuters from outside get no night shift (ADR-0219, decision 14).
             result[pid] = (NOT_REPRESENTABLE, REASON_UNCLOSED, nan4)
+        elif _last_stay_class(own) == "evening":
+            # The last stay is a night shift closed by a readable departure after midnight (the evening class of
+            # work_time_classes): no night shift for commuters from outside (ADR-0219, decision 14), so the donor
+            # is in no pool. Counted apart from unclosed_stay: here the end of the night is observed.
+            result[pid] = (NOT_REPRESENTABLE, REASON_EVENING_CLOSED_AFTER_MIDNIGHT, nan4)
         elif own["departure_s"].isna().any():
             # A stay left by a leg without departure time (the MiD summary leg of regular business trips): the stay
             # has no end, so its class is unknown. Not a night duty; counted apart so the two causes stay readable.

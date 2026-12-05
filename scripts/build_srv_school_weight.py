@@ -130,7 +130,11 @@ def main(argv=None) -> int:
     parser.add_argument("--census", type=Path, required=True,
                         help="JSON of census table 2000S-2038 over ALTGR2 x GEOLK4")
     parser.add_argument("--out-dir", type=Path, required=True)
+    parser.add_argument("--build-date", type=dt.date.fromisoformat, default=None,
+                        help="date written into the 'Built' header line (YYYY-MM-DD; default today); only the "
+                             "regression test of the date-independent downstream digests sets it")
     args = parser.parse_args(argv)
+    build_date = args.build_date or dt.date.today()
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
 
     if not args.census.is_file():
@@ -144,7 +148,7 @@ def main(argv=None) -> int:
     corrected = S.apply_school_weight(persons, factors)
     built_line = ("Built %s by scripts/build_srv_school_weight.py (text sha256 %s) with "
                   "braunschweig/calibration/srv_school_weight.py (text sha256 %s)"
-                  % (dt.date.today().isoformat(), text_file_sha256(SCRIPT_PATH), text_file_sha256(MODULE_PATH)))
+                  % (build_date.isoformat(), text_file_sha256(SCRIPT_PATH), text_file_sha256(MODULE_PATH)))
     srv_digests = ", ".join("%s sha256 %s" % (name, file_sha256(args.raw / name))
                             for name in (S.PERSONS_FILE, S.HOUSEHOLDS_FILE))
     households = pd.read_csv(args.raw / S.HOUSEHOLDS_FILE, usecols=U.HOUSEHOLD_COLUMNS, **S.CSV_READ_KWARGS)

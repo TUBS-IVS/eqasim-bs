@@ -69,7 +69,9 @@ Inputs
   set is the one its batches solved.
 * ``--config``: the run's yml (default ``configs/base_bs.yml`` of the repository). Its
   ``braunschweig.population.popsim.*`` keys give ``control_tiers``, ``controls_source``, the control
-  toggles, ``exclude_rbw_legs`` and ``drop_leading_arrive_home_leg``; ``--set`` overrides. The resolved
+  toggles, ``exclude_rbw_legs``, ``drop_leading_arrive_home_leg`` and ``time_imputation_mode`` (the stage-A mode
+  the derived class follows, as the stored class of the run with the control did; an unknown value raises);
+  ``--set`` overrides. The resolved
   values are written into ``summary.md``.
 * ``--data``: the data root that holds ``braunschweig/targets/target2026_*_by_kreis.csv`` (the committed
   targets; in the repository ``eqasim-data/data``).
@@ -211,7 +213,9 @@ class _ConfigView:
         stage_defaults = {ck.KEY_CONTROL_TIERS: ck.DEFAULT_CONTROL_TIERS,
                           ck.KEY_CONTROLS_SOURCE: ck.DEFAULT_CONTROLS_SOURCE,
                           ck.KEY_EXCLUDE_RBW_LEGS: ck.DEFAULT_EXCLUDE_RBW_LEGS,
-                          ck.KEY_DROP_LEADING_ARRIVE_HOME_LEG: ck.DEFAULT_DROP_LEADING_ARRIVE_HOME_LEG}
+                          ck.KEY_DROP_LEADING_ARRIVE_HOME_LEG: ck.DEFAULT_DROP_LEADING_ARRIVE_HOME_LEG,
+                          ck.KEY_TIME_IMPUTATION_MODE: ck.DEFAULT_TIME_IMPUTATION_MODE,
+                          ck.KEY_MID_DAY_PLACEMENT: ck.DEFAULT_MID_DAY_PLACEMENT}
         self._values = {**stage_defaults, **defaults, **file_values, **overrides}
 
     def config(self, key):
@@ -263,14 +267,21 @@ def read_stage_population(path: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
 
 
 def ensure_work_time_class(persons: pd.DataFrame, wege: pd.DataFrame | None, *, exclude_rbw_legs: bool,
-                           drop_leading_arrive_home_leg: bool, min_donor_match_share: float,
-                           name: str) -> pd.DataFrame:
+                           drop_leading_arrive_home_leg: bool, time_imputation_mode: str,
+                           mid_day_placement: str | None = None,
+                           min_donor_match_share: float, name: str) -> pd.DataFrame:
     """``persons`` with a ``work_time_class`` column, derived for the evaluation when it is absent.
 
     The class is derived once per distinct plan source (:func:`control_acceptance.diary_keys`) with the
     seed derivation of the PopulationSim stage and mapped onto every person through that source, so it is
     the class the control would have counted. Raises without ``wege`` when the column is absent, and when
     fewer than ``min_donor_match_share`` of the plan sources occur in the Wege table (an id mismatch).
+    ``time_imputation_mode`` is the stage-A mode of the runs (config key
+    ``braunschweig.population.popsim.time_imputation_mode``, resolved like every other setting of the evaluation and
+    recorded in its summary): the seed's imputed-time marker follows it, so a class derived under another mode than
+    the run's would compare different classes for identical diaries (no default on purpose). ``mid_day_placement``
+    (config key ``braunschweig.population.popsim.mid_day_placement``, ``None`` = ``next_day_flag``) is resolved the same
+    way: the seed's stays read the clocks the trip build places and repairs under it.
     """
     if "work_time_class" in persons.columns:
         LOGGER.info("[evaluate] %s run: work_time_class column present, not derived", name)
@@ -297,7 +308,8 @@ def ensure_work_time_class(persons: pd.DataFrame, wege: pd.DataFrame | None, *, 
         donors["HP_ALTER"] = ages.reindex(donor_index).to_numpy()
     derived = derive_work_time_class_seed(
         donors, wege, exclude_rbw_legs=exclude_rbw_legs,
-        drop_leading_arrive_home_leg=drop_leading_arrive_home_leg)
+        drop_leading_arrive_home_leg=drop_leading_arrive_home_leg, time_imputation_mode=time_imputation_mode,
+        mid_day_placement=mid_day_placement)
     real_category = pd.Series(derived["work_time_class"].to_numpy(),
                               index=pd.MultiIndex.from_arrays([derived["H_ID"], derived["P_ID"]]))
     # The same plan-source mapping the seed derivation uses (it raises on an unresolved source).
@@ -719,6 +731,26 @@ def main(argv=None) -> int:
             raise ValueError(f"the Wege file lacks required columns {missing}")
     exclude_rbw = _parse_bool(config_on.config(ck.KEY_EXCLUDE_RBW_LEGS))
     drop_leading = _parse_bool(config_on.config(ck.KEY_DROP_LEADING_ARRIVE_HOME_LEG))
+    # The stage-A mode of the two runs (stage default, then the yml, then --set, like every key here; both runs
+    # share this view, only the control toggle differs): the class derived for a run without a stored class
+    # must follow it, as the stored class of the other run did.
+    from braunschweig.popsim.time_imputation import TIME_IMPUTATION_MODES
+    time_imputation_mode = str(config_on.config(ck.KEY_TIME_IMPUTATION_MODE))
+    if time_imputation_mode != str(config_off.config(ck.KEY_TIME_IMPUTATION_MODE)):
+        raise ValueError(f"{ck.KEY_TIME_IMPUTATION_MODE} differs between the two runs; the classes are not comparable")
+    if time_imputation_mode not in TIME_IMPUTATION_MODES:
+        raise ValueError(f"{ck.KEY_TIME_IMPUTATION_MODE} is {time_imputation_mode!r}; expected one of "
+                         f"{TIME_IMPUTATION_MODES}")
+    # The day placement of the two runs (ADR-0220): the seed's stays read the clocks it repairs, so the derived class
+    # follows it like the stage-A mode.
+    from braunschweig.popsim.mid_day_placement import resolve_mid_day_placement
+    mid_day_placement = resolve_mid_day_placement(str(config_on.config(ck.KEY_MID_DAY_PLACEMENT)))
+    if mid_day_placement != str(config_off.config(ck.KEY_MID_DAY_PLACEMENT)):
+        raise ValueError(f"{ck.KEY_MID_DAY_PLACEMENT} differs between the two runs; the classes are not comparable")
+    # The pair the runs could have used at all: whole_chain needs clock_order (the rule of the trips stage and the
+    # PopulationSim stage), checked before any class is derived or reported.
+    from braunschweig.popsim.trips import require_consistent_modes
+    require_consistent_modes(mid_day_placement, time_imputation_mode)
     resolved = {
         "config file": args.config.name if args.config.is_absolute() else args.config.as_posix(),
         "--set overrides": ", ".join(args.overrides) or "none",
@@ -727,6 +759,8 @@ def main(argv=None) -> int:
         "census (tier3) controls active": census_active,
         "exclude_rbw_legs (class derivation)": exclude_rbw,
         "drop_leading_arrive_home_leg (class derivation)": drop_leading,
+        "time_imputation_mode (class derivation)": time_imputation_mode,
+        "mid_day_placement (class derivation)": mid_day_placement,
         "configured registry controls (run with the control)": ", ".join(names_on),
         "solved registry controls, run without the control": ", ".join(solved["off"]),
         "solved registry controls, run with the control": ", ".join(solved["on"]),
@@ -743,6 +777,7 @@ def main(argv=None) -> int:
         persons = ca.attach_seed_columns(persons, seed_persons, ["H_ID", "P_ID"], name=f"{name} persons")
         persons = ensure_work_time_class(
             persons, wege, exclude_rbw_legs=exclude_rbw, drop_leading_arrive_home_leg=drop_leading,
+            time_imputation_mode=time_imputation_mode, mid_day_placement=mid_day_placement,
             min_donor_match_share=args.min_donor_match_share, name=name)
         run_margins[name] = ca.apply_solve_targets(margins, solves[name])
         fits[name] = ca.control_fit(households, persons, run_margins[name],

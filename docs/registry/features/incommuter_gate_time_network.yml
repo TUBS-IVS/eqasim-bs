@@ -1,0 +1,70 @@
+feature: incommuter_gate_time_network
+title: In-commuters depart by the free-flow time on the network (#709)
+area: cordon
+description: >-
+  The home departure of the driving car in-commuters is the donor's work arrival minus the travel time. With
+  braunschweig.incommuters.gate_time_model = network_free_flow (the default in configs/base_bs.yml) both parts
+  of that time (gate to workplace, and for a real home in the ring home to gate) are free-flow shortest-path
+  times on the pre-cut car network (braunschweig.data.cordon.network_times), scaled by one factor and by an
+  hourly table (ASSUMPTION parameters, not calibrated, ADR-0217). straight_line_speed reproduces the former rule
+  of thumb and its frames exactly. A workplace or home beyond the snap distance from a car link keeps the rule
+  of thumb for that part, counted; the stage raises above a configured share. The pairs are written to
+  incommuter_gate_times.csv for scripts/check_gate_times_against_final_network.py.
+stages:
+- braunschweig.synthesis.incommuters
+pipelines:
+  popsim_mid: active
+  popsim_open: inactive
+  simple_ipf_open: not_used
+lifecycle: active
+production:
+  enabled: true
+  flags:
+  - braunschweig.incommuters.gate_time_model
+introduced:
+  issue: '#709'
+  pr: '#712'
+  adr: ADR-0217
+detail_doc: null
+code_paths:
+- braunschweig/data/cordon/network_times.py
+- braunschweig/synthesis/incommuters.py
+- scripts/check_gate_times_against_final_network.py
+evidence:
+  tests:
+  - tests/test_cordon_network_times.py
+  - tests/test_check_gate_times.py
+  - tests/test_incommuters.py
+  off_path_byte_identical:
+    claimed: 'true'
+    test: tests/test_incommuters.py::test_the_straight_line_model_reproduces_the_base_commit_frames_exactly
+    note: |
+      With gate_time_model = straight_line_speed the frames equal those of the base commit
+      (test_the_straight_line_model_leaves_every_existing_column_identical checks that every existing column is identical).
+  fallback_rate:
+    instrumented: true
+    log_marker: '[incommuters]'
+    note: |
+      Separately for the inside part (driving in-commuters) and the outside part (driving real-origin in-commuters) the
+      stage logs the share on the network time against the share on the rule of thumb (message "network n of N ... rule of
+      thumb m"), writes the counts to incommuters_report.json and raises above
+      braunschweig.incommuters.gate_time_max_fallback_share (ADR-0217 decision 6).
+  reference:
+    kind: none
+    note: |
+      The network time is a modelled free-flow time; no observed travel time is compared. scripts/check_gate_times_against_final_network.py
+      compares the pairs with the network the simulation finally drives on (a consistency check, not a validation).
+validation:
+  state: unvalidated
+  runs: []
+  metric: null
+  note: No run compares the modelled in-commuter departure times with observed ones.
+assessment:
+  status: pending
+  by: null
+  date: null
+  pending_reason: |
+    Default ON by the owner's decision of 2026-12-03; the effect on the in-commuter day is not measured by a run.
+  source: ADR-0217
+notes: |
+  Rule, parameters and rejected options: ADR-0217. Part of the shift-days work of issue #709 (feature record shift_days).

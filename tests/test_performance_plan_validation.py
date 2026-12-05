@@ -328,7 +328,7 @@ def _trip_build_fixture() -> tuple[pd.DataFrame, pd.DataFrame]:
     wege = pd.DataFrame({
         "H_ID": [1, 1], "P_ID": [1, 1], "W_ID": [1, 2],
         "W_ZWECK": [1, 8], "hvm_imp": [4, 4],
-        "W_SZS": [8, 17], "W_SZM": [0, 0],
+        "W_FOLGETAG": 0, "W_SZS": [8, 17], "W_SZM": [0, 0],
         "W_AZS": [8, 17], "W_AZM": [30, 30],
     })
     return persons, wege
@@ -363,7 +363,7 @@ def test_validated_trip_table_resample_is_exact_on_off_and_rng_neutral():
     wege = pd.DataFrame({
         "H_ID": [1, 2], "P_ID": [1, 1], "W_ID": [1, 1],
         "W_ZWECK": [1, 1], "hvm_imp": [4, 4],
-        "W_SZS": [701, 8], "W_SZM": [701, 0],
+        "W_FOLGETAG": 0, "W_SZS": [701, 8], "W_SZM": [701, 0],
         "W_AZS": [701, 9], "W_AZM": [701, 0],
         "wegkm_imp": [5.0, 5.0],
     })
@@ -394,7 +394,7 @@ def test_trips_stage_registers_default_on_and_run_forwards_off(monkeypatch):
         def stage(self, *_args, **_kwargs):
             pass
 
-        def config(self, key, default=None):
+        def config(self, key, default=None, volatile=False):  # synpp ConfigurationContext signature
             configured[key] = default
             return default
 
@@ -472,6 +472,10 @@ def test_mid_source_and_trips_execute_forward_off_switch(monkeypatch):
                 "departure_time_mapping_max_median_shift_hours": 2.0,
                 "braunschweig.population.popsim.keep_overnight_open_ends": False,
                 "braunschweig.population.popsim.overnight_open_end_max_no_answer_share": 0.20,
+                "braunschweig.population.popsim.time_imputation_whole_chain_fallback_warn_share": 0.20,
+                "braunschweig.population.popsim.time_imputation_mode": "keep_readable",
+                "braunschweig.population.popsim.mid_day_placement": "next_day_flag",
+                "braunschweig.population.popsim.mid_day_placement_inconsistent_warn_share": 0.01,
             }
             return values[key] if key in values else defaults[key]
 
@@ -487,7 +491,7 @@ def test_donor_builder_and_stage_forward_off_switch(monkeypatch):
         def stage(self, *_args, **_kwargs):
             pass
 
-        def config(self, key, default=None):
+        def config(self, key, default=None, volatile=False):  # synpp ConfigurationContext signature
             configured[key] = default
             return default
 
@@ -497,6 +501,7 @@ def test_donor_builder_and_stage_forward_off_switch(monkeypatch):
     observed = []
     empty_trips = pd.DataFrame(columns=list(trips_stage.CONTRACT) + [
         "euclidean_distance", "trip_key", "is_synthetic_closure", "to_own_workplace", "followed_by_dropped_leg",
+        "time_imputed",
     ])
 
     def fake_validated_builder(*_args, **kwargs):

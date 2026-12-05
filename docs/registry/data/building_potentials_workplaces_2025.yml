@@ -2,7 +2,7 @@ dataset: building_potentials_workplaces_2025
 title: Building potentials with 2025 work weights (release written by the release script)
 provider: derived in-repo by scripts/prepare_workplace_potentials.py from the delivered potentials (record building_potentials_redistribution)
 vintage: |
-  One directory per release id below the releases folder (first release id 2025a, written 2 December 2026). Municipal
+  One directory per release id below the releases folder (first release id 2025a, written 2 December 2026; release 2025b, the release production reads, was written on 3 December 2026 and regenerated in place on the same day, see storage.notes). Municipal
   employee counts: GENESIS workbook, 30 June 2025; district totals: ETR 2025.
 geography: The Braunschweig model area (ZGB); same buildings as the delivered file (same rows, same columns, same CRS).
 crs: EPSG:25832
@@ -40,8 +40,8 @@ storage:
   local_only: true
   notes: |
     Local data product like the delivered file. An approved release is never overwritten; a new rule or table edit
-    gets a new release id. Release 2025b, not yet approved, was regenerated in place on 3 December 2026 after the
-    review fixes of the release script: every column of its earlier tables stayed byte-identical, the tables and
+    gets a new release id. Release 2025b, which production reads since PR #720 (owner's decision of 3 December 2026), was
+    regenerated in place on 3 December 2026 after the review fixes of the release script: every column of its earlier tables stayed byte-identical, the tables and
     files gained added columns and files only, and two generated files changed: the text of HANDOVER.md and
     release.json (the hash of the pinned-sites input, which gained a column, and the script commit, besides the
     added entries). The earlier files are kept outside the repository as a local backup.

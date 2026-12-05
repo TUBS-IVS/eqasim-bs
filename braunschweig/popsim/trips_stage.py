@@ -145,6 +145,8 @@ _HELPER_MODULES = (
     _overnight_open_end,
 )
 _DEFERRED_HELPER_MODULE_NAMES = (
+    # plan_validation and trips read the MiD day placement (issue #709 cleanup, ADR-0220).
+    "braunschweig.popsim.mid_day_placement",
     "braunschweig.popsim.sources",
     "braunschweig.popsim.sources.base",
     "braunschweig.popsim.sources.entd",
@@ -166,6 +168,8 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.popsim.missing",
     "braunschweig.popsim.seed",
     "braunschweig.popsim.time_imputation",
+    # time_imputation reads the MiD next-day rule (mid_next_day_offsets) from work_time_classes (issue #709).
+    "braunschweig.calibration.work_time_classes",
     "braunschweig.population.methods",
     "braunschweig.population.socioprofessional_class",
     "braunschweig.resources",
@@ -369,6 +373,8 @@ def build_closure_dwell_model(
     escort_passive_from_adult: bool = False,
     passive_pair_max_gap_minutes: float = DEFAULT_PASSIVE_PAIR_MAX_GAP_MINUTES,
     passive_pair_adult_min_age_years: int = DEFAULT_PASSIVE_PAIR_ADULT_MIN_AGE_YEARS,
+    mid_day_placement: str | None = None,
+    mid_day_placement_inconsistent_warn_share: float | None = None,
 ):
     """Build the :class:`ClosureDwellModel` selected by ``closure_dwell_model``.
 
@@ -377,8 +383,11 @@ def build_closure_dwell_model(
     dwell distribution from the DONOR diaries this stage builds trips from (see
     :func:`_donor_diary_frame`), pooled by (following purpose, arrival band).
 
-    The donor trip table is built with the SAME purpose/leg flags as the main
-    trip table, because the empirical pools are stratified by
+    The donor trip table is built with the SAME purpose/leg flags and the SAME day placement
+    (``mid_day_placement`` and its warn bound, config key
+    ``braunschweig.population.popsim.mid_day_placement``) as the main trip table; a donor whose placed
+    times stay inconsistent is dropped from the pools, counted
+    (``mid_day_placement.drop_inconsistent_persons``). The flags matter because the empirical pools are stratified by
     ``following_purpose``: building the pools with a different purpose
     vocabulary would send every draw of a flag-specific purpose (e.g.
     ``"escort"``) into the model's purpose-marginal fallback.
@@ -463,7 +472,15 @@ def build_closure_dwell_model(
         escort_passive_from_adult=escort_passive_from_adult,
         passive_pair_max_gap_minutes=passive_pair_max_gap_minutes,
         passive_pair_adult_min_age_years=passive_pair_adult_min_age_years,
+        mid_day_placement=mid_day_placement,
+        mid_day_placement_inconsistent_warn_share=mid_day_placement_inconsistent_warn_share,
     )
+    # A donor whose placed times stay inconsistent (ADR-0220) never seeds the dwell pools: no stage-B replacement
+    # follows this build, so its times would enter the pools as they are.
+    from braunschweig.popsim.mid_day_placement import drop_inconsistent_persons, resolve_inconsistent_warn_share
+    donor_trips, _dropped = drop_inconsistent_persons(
+        donor_trips, warn_share=resolve_inconsistent_warn_share(mid_day_placement_inconsistent_warn_share),
+        log_tag="[trips_stage]", pool="closure-dwell pools")
     return ClosureDwellModel.from_trips(
         donor_trips, rng=np.random.RandomState(random_seed + CLOSURE_SEED_OFFSET),
         min_obs=int(closure_dwell_min_obs),
@@ -659,6 +676,10 @@ def run(
     vectorized_validation: bool = True,
     keep_overnight_open_ends: bool = False,
     overnight_answers: pd.DataFrame | None = None,
+    time_imputation_whole_chain_fallback_warn_share: float | None = None,
+    time_imputation_mode: str | None = None,
+    mid_day_placement: str | None = None,
+    mid_day_placement_inconsistent_warn_share: float | None = None,
 ) -> pd.DataFrame:
     """Build popsim_mid trips in the synthesis.population.trips 11-column contract.
 
@@ -773,6 +794,20 @@ def run(
     overnight_answers:
         ``overnight_open_end.load_overnight_answers`` output (``H_ID``, ``P_ID``,
         ``P_STREISE``); required when ``keep_overnight_open_ends`` is True, ignored otherwise.
+    time_imputation_whole_chain_fallback_warn_share:
+        warn bound in [0, 1] of the coded-time imputation (stage A) on its whole-chain fallback
+        (config key ``braunschweig.population.popsim.time_imputation_whole_chain_fallback_warn_share``;
+        forwarded to ``build_validated_trip_table``, where ``None`` means the module default); it only
+        gates a log level.
+    time_imputation_mode:
+        stage-A mode (config key ``braunschweig.population.popsim.time_imputation_mode``):
+        ``keep_readable`` (``None``, the default) or ``whole_chain`` (the base behaviour); forwarded to
+        ``build_validated_trip_table``.
+    mid_day_placement, mid_day_placement_inconsistent_warn_share:
+        day placement of the reported MiD times and its warn bound (config keys
+        ``braunschweig.population.popsim.mid_day_placement`` and ``..._inconsistent_warn_share``); forwarded to
+        ``build_closure_dwell_model`` and ``build_validated_trip_table`` alike, so the dwell pools and the trip
+        table read the same days.
 
     Returns
     -------
@@ -835,6 +870,8 @@ def run(
         escort_passive_from_adult=escort_passive_from_adult,
         passive_pair_max_gap_minutes=passive_pair_max_gap_minutes,
         passive_pair_adult_min_age_years=passive_pair_adult_min_age_years,
+        mid_day_placement=mid_day_placement,
+        mid_day_placement_inconsistent_warn_share=mid_day_placement_inconsistent_warn_share,
     )
     table, report = popsim_trips.build_validated_trip_table(
         persons, mid_wege,
@@ -853,6 +890,10 @@ def run(
         dwell_model=dwell_model,
         vectorized_validation=vectorized_validation,
         open_end_donors=open_end_donors,
+        time_imputation_whole_chain_fallback_warn_share=time_imputation_whole_chain_fallback_warn_share,
+        time_imputation_mode=time_imputation_mode,
+        mid_day_placement=mid_day_placement,
+        mid_day_placement_inconsistent_warn_share=mid_day_placement_inconsistent_warn_share,
     )
 
     if "is_synthetic_closure" in table.columns:
@@ -977,6 +1018,11 @@ def configure(context):
         KEY_OVERNIGHT_OPEN_END_MAX_NO_ANSWER_SHARE, KEY_PASSIVE_PAIR_ADULT_MIN_AGE_YEARS,
         KEY_PASSIVE_PAIR_MAX_GAP_MINUTES,
         KEY_W_ZWECK_10_AS_LEISURE, require_positive,
+        DEFAULT_TIME_IMPUTATION_WHOLE_CHAIN_FALLBACK_WARN_SHARE,
+        KEY_TIME_IMPUTATION_WHOLE_CHAIN_FALLBACK_WARN_SHARE,
+        DEFAULT_TIME_IMPUTATION_MODE, KEY_TIME_IMPUTATION_MODE,
+        DEFAULT_MID_DAY_PLACEMENT, KEY_MID_DAY_PLACEMENT,
+        DEFAULT_MID_DAY_PLACEMENT_INCONSISTENT_WARN_SHARE, KEY_MID_DAY_PLACEMENT_INCONSISTENT_WARN_SHARE,
     )
     # Read from synthesis.population.sampled (not the raw producer): sampled carries the
     # reassigned integer person_id and the preserved donor keys H_ID/P_ID, so the trip
@@ -1021,6 +1067,17 @@ def configure(context):
     context.config(KEY_DROP_LEADING_ARRIVE_HOME_LEG, DEFAULT_DROP_LEADING_ARRIVE_HOME_LEG)
     context.config(KEY_CLOSURE_DWELL_MODEL, DEFAULT_CLOSURE_DWELL_MODEL)
     context.config(KEY_CLOSURE_DWELL_MIN_OBS, DEFAULT_CLOSURE_DWELL_MIN_OBS)
+    # Warn bound of the coded-time imputation's whole-chain fallback (meaning: config_keys). Volatile: it
+    # only gates a log level, no result, so a changed value must not invalidate the cached trip table.
+    context.config(KEY_TIME_IMPUTATION_WHOLE_CHAIN_FALLBACK_WARN_SHARE,
+                   DEFAULT_TIME_IMPUTATION_WHOLE_CHAIN_FALLBACK_WARN_SHARE, volatile=True)
+    # Mode of the coded-time imputation (meaning: config_keys); it changes trip times, so it is NOT volatile.
+    context.config(KEY_TIME_IMPUTATION_MODE, DEFAULT_TIME_IMPUTATION_MODE)
+    # Day placement of the reported MiD times (meaning: config_keys); it changes trip times, so it is NOT volatile.
+    # Its warn bound only gates a log level: volatile.
+    context.config(KEY_MID_DAY_PLACEMENT, DEFAULT_MID_DAY_PLACEMENT)
+    context.config(KEY_MID_DAY_PLACEMENT_INCONSISTENT_WARN_SHARE, DEFAULT_MID_DAY_PLACEMENT_INCONSISTENT_WARN_SHARE,
+                   volatile=True)
     # Overnight open day end (issue #694): declared with the SHARED key/default constants; the
     # popsim stage's trip_class seed and the commute-day donor stage read the same key and
     # must agree (see config_keys.KEY_KEEP_OVERNIGHT_OPEN_ENDS).
@@ -1173,8 +1230,26 @@ def execute(context):
         KEY_ESCORT_PASSIVE_FROM_ADULT, KEY_EXCLUDE_RBW_LEGS, KEY_KEEP_OVERNIGHT_OPEN_ENDS,
         KEY_OVERNIGHT_OPEN_END_MAX_NO_ANSWER_SHARE,
         KEY_PASSIVE_PAIR_ADULT_MIN_AGE_YEARS, KEY_PASSIVE_PAIR_MAX_GAP_MINUTES,
-        KEY_W_ZWECK_10_AS_LEISURE,
+        KEY_TIME_IMPUTATION_MODE, KEY_TIME_IMPUTATION_WHOLE_CHAIN_FALLBACK_WARN_SHARE, KEY_W_ZWECK_10_AS_LEISURE,
+        KEY_MID_DAY_PLACEMENT, KEY_MID_DAY_PLACEMENT_INCONSISTENT_WARN_SHARE,
     )
+    from braunschweig.popsim.mid_day_placement import resolve_inconsistent_warn_share
+    from braunschweig.popsim.trips import require_consistent_modes
+    from braunschweig.popsim.time_imputation import TIME_IMPUTATION_MODES
+    time_imputation_mode = str(context.config(KEY_TIME_IMPUTATION_MODE))
+    if time_imputation_mode not in TIME_IMPUTATION_MODES:
+        raise ValueError(f"[trips_stage] {KEY_TIME_IMPUTATION_MODE} must be one of {TIME_IMPUTATION_MODES}, got "
+                         f"{time_imputation_mode!r}")
+    # Fail before any data is read: an unknown placement, or whole_chain without clock_order, raises.
+    mid_day_placement = require_consistent_modes(str(context.config(KEY_MID_DAY_PLACEMENT)), time_imputation_mode)
+    mid_day_placement_inconsistent_warn_share = resolve_inconsistent_warn_share(
+        context.config(KEY_MID_DAY_PLACEMENT_INCONSISTENT_WARN_SHARE))
+    time_imputation_whole_chain_fallback_warn_share = float(
+        context.config(KEY_TIME_IMPUTATION_WHOLE_CHAIN_FALLBACK_WARN_SHARE))
+    if not 0.0 <= time_imputation_whole_chain_fallback_warn_share <= 1.0:
+        raise ValueError(
+            f"[trips_stage] {KEY_TIME_IMPUTATION_WHOLE_CHAIN_FALLBACK_WARN_SHARE} must lie in [0, 1] (a share of "
+            f"the coded-time persons with a readable time), got {time_imputation_whole_chain_fallback_warn_share!r}")
     keep_overnight_open_ends = bool(context.config(KEY_KEEP_OVERNIGHT_OPEN_ENDS))
     # Read only when the feature is ON; OFF touches no extra file.
     overnight_answers = (
@@ -1217,4 +1292,8 @@ def execute(context):
         vectorized_validation=vectorized_validation,
         keep_overnight_open_ends=keep_overnight_open_ends,
         overnight_answers=overnight_answers,
+        time_imputation_whole_chain_fallback_warn_share=time_imputation_whole_chain_fallback_warn_share,
+        time_imputation_mode=time_imputation_mode,
+        mid_day_placement=mid_day_placement,
+        mid_day_placement_inconsistent_warn_share=mid_day_placement_inconsistent_warn_share,
     )

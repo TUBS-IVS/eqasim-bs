@@ -70,7 +70,7 @@ def _make_wege():
         "W_ID": [1],
         "W_ZWECK": [1],   # Arbeit -> "work"
         "hvm_imp": [4],   # MIV-Fahrer -> "car"
-        "W_SZS": [8],     # departure hour
+        "W_FOLGETAG": 0, "W_SZS": [8],     # departure hour
         "W_SZM": [0],     # departure minute
         "W_AZS": [8],     # arrival hour
         "W_AZM": [30],    # arrival minute

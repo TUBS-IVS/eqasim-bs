@@ -64,8 +64,8 @@ def test_completed_donor_attaches_diary_evidence_only_when_enabled(tmp_path):
     _write_mid_attribute_files(tmp_path, include_p_vauto=True)
     (tmp_path / "MiD2023_Wege.csv").write_text(
         "H_ID,P_ID,W_ID,W_ZWECK,hvm_imp,W_SZS,W_SZM,W_AZS,W_AZM,wegkm_imp,"
-        "wegmin_imp1,W_RBW,W_SO1,HP_ALTER\n"
-        "1,1,1,8,3,7,0,7,20,5.0,20,0,1,40\n",
+        "wegmin_imp1,W_RBW,W_SO1,HP_ALTER,W_FOLGETAG\n"
+        "1,1,1,8,3,7,0,7,20,5.0,20,0,1,40,0\n",
         encoding="utf-8",
     )
 

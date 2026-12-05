@@ -12,8 +12,8 @@ acquisition:
   method: committed
   source: |
     Written by hand; no generating script. One row per use class of the delivered potentials file
-    (braunschweig/buildings/08_redistribution.gpkg, config building_potentials_path) and of the candidate
-    release 2025b; both files carry the same use classes, checked with the stage reader
+    (braunschweig/buildings/08_redistribution.gpkg) and of the building release 2025b that production reads
+    (config building_potentials_path, since #720); both files carry the same use classes, checked with the stage reader
     braunschweig.data.building_potentials.load_potentials.
 storage:
   expected_path: eqasim-data/data/braunschweig/svb/shift_place_types.csv

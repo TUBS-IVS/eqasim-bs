@@ -100,6 +100,8 @@ _HELPER_MODULES = (_plan_replacement, _departure_time_model, _reported_time_prec
 #: reads: a changed DEFAULT_ there changes the parameters this stage's trips were built
 #: under while leaving every module the tuple above covers untouched (#327 gate).
 _DEFERRED_HELPER_MODULE_NAMES = (
+    # plan_validation and trips read the MiD day placement (issue #709 cleanup, ADR-0220).
+    "braunschweig.popsim.mid_day_placement",
     "braunschweig.popsim.stage.config_keys",
     # The rest of this stage's import closure: modules its helpers import, whose code this
     # stage runs without importing it itself (tests/test_audit_synpp_helper_hash.py, ADR-0136).
@@ -358,12 +360,13 @@ def _empty_donor_trips():
 
     Columns: ``donor_id`` plus the CONTRACT columns (minus ``person_id``, which names the
     RECEIVING person, not the donor) plus the donor extras ``euclidean_distance``, ``trip_key``,
-    ``is_synthetic_closure``, ``to_own_workplace`` and ``followed_by_dropped_leg`` (issue #709) -- exactly what ``plan_replacement._require_columns`` checks for the
+    ``is_synthetic_closure``, ``to_own_workplace``, ``followed_by_dropped_leg`` and ``time_imputed`` (issue #709) -- exactly what ``plan_replacement._require_columns`` checks for the
     ``donor_trips`` argument (CONTRACT columns plus ``_DONOR_EXTRA_COLUMNS``). Used only on the
     commute-OFF path, where there are no donors to splice in at all.
     """
     columns = ("donor_id",) + tuple(c for c in CONTRACT if c != "person_id") + (
-        "euclidean_distance", "trip_key", "is_synthetic_closure", "to_own_workplace", "followed_by_dropped_leg")
+        "euclidean_distance", "trip_key", "is_synthetic_closure", "to_own_workplace", "followed_by_dropped_leg",
+        "time_imputed")
     return pd.DataFrame({column: pd.Series(dtype=object) for column in columns})
 
 
@@ -524,9 +527,11 @@ def _apply_morning_return(context, day_trips):
     share = _night_return.unplaced_share(counts)
     moved, eligible = counts[_night_return.MOVED], counts[_night_return.MOVED] + counts[_night_return.NO_DEPARTURE_FITS]
     logger.info("%s night days: %d of %d start with a morning return (%s); %d without a place; %d kept "
-                "open by the overnight rule", _LOG_TAG, moved, eligible,
+                "open by the overnight rule; %d evening days closed by a readable departure after midnight "
+                "(nothing moved)", _LOG_TAG, moved, eligible,
                 "%.1f %%" % (100.0 * moved / eligible) if eligible else "no eligible person",
-                counts[_night_return.WITHOUT_PLACE], counts[_night_return.OPEN_BY_OVERNIGHT_RULE])
+                counts[_night_return.WITHOUT_PLACE], counts[_night_return.OPEN_BY_OVERNIGHT_RULE],
+                counts[_night_return.RETURNED_AFTER_MIDNIGHT])
     _check_without_place(counts, limits[_night_return.KEY_MAX_WITHOUT_PLACE_SHARE])
     limit = limits[_night_return.KEY_MAX_UNPLACED_SHARE]
     if share is not None and share > limit:

@@ -8,11 +8,14 @@ the reporting-day view only (``braunschweig.synthesis.commute_day.trips_day_stag
 commute distances, the work assignment and the exchange never see a day that starts at work.
 
 Who (:func:`night_day_persons`): the persons whose class on the trip table is ``evening``
-(``braunschweig.calibration.work_time_classes``: the last stay at the own workplace begins with an arrival in
-``EVENING_ARRIVAL`` and is followed only by the synthetic return) AND whose last trip is a synthetic closure. A
-person of the class without a closure (a day ADR-0214 keeps open overnight) has nothing to move. A stay whose
-closing MiD leg the trip build dropped (``followed_by_dropped_leg``) is censored by the classifier, so such a day is
-no evening day and its synthetic return stays at the end of the day.
+(``braunschweig.calibration.work_time_classes``, whose module docstring owns the rule) with an OPEN evening stay
+(the last stay at the own workplace is followed only by the synthetic return, no readable closing departure) AND
+whose last trip is a synthetic closure. A person of the class without a closure (a day ADR-0214 keeps open
+overnight) has nothing to move. A person whose evening stay is closed by a readable departure after midnight
+already has the end of the night shift in the day (a real return home, or a later trip the plan repair closes with
+a synthetic return from elsewhere): nothing moves, a synthetic return is never put on top of that real end. A stay
+whose closing MiD leg the trip build dropped (``followed_by_dropped_leg``) is censored by the classifier, so such a
+day is no evening day and its synthetic return stays at the end of the day.
 
 What (:func:`place_closures_in_the_morning`), for each such person whose workplace has a place:
 
@@ -37,7 +40,10 @@ The person's first own trip must start at ``home`` (the plan repair guarantees i
 day that does not raises, because the chain ``following[i] == preceding[i + 1]`` would break at the moved row.
 
 Every person of the class gets exactly one outcome (:data:`OUTCOMES`): ``moved``, ``without_place`` (the
-workplace is external or synthetic, or the person has none), ``no_departure_fits`` or ``open_by_overnight_rule``.
+workplace is external or synthetic, or the person has none), ``no_departure_fits``, ``open_by_overnight_rule`` or
+``returned_after_midnight`` (the evening stay is closed by a readable departure after midnight; nothing moved). Only
+the first three are night days to place: the share checks (:func:`unplaced_share`, :func:`without_place_share`)
+count neither of the last two.
 
 Draws: one generator per person, seeded with ``random_seed + SEED_OFFSET`` and the SHA-256 digest of the person id
 (as ``exchange._cell_generator`` keys its cells), so the result does not depend on the row order nor on the other
@@ -64,8 +70,8 @@ logger = logging.getLogger(__name__)
 _LOG_TAG = "[night return]"
 
 MORNING_RETURN_COLUMN = "is_morning_return"
-OUTCOMES = ("moved", "without_place", "no_departure_fits", "open_by_overnight_rule")
-MOVED, WITHOUT_PLACE, NO_DEPARTURE_FITS, OPEN_BY_OVERNIGHT_RULE = OUTCOMES
+OUTCOMES = ("moved", "without_place", "no_departure_fits", "open_by_overnight_rule", "returned_after_midnight")
+MOVED, WITHOUT_PLACE, NO_DEPARTURE_FITS, OPEN_BY_OVERNIGHT_RULE, RETURNED_AFTER_MIDNIGHT = OUTCOMES
 
 KEY_ENABLED = "braunschweig.shift_days.morning_return_enabled"
 DEFAULT_ENABLED = True
@@ -95,7 +101,7 @@ SEED_OFFSET = 77003
 _REFERENCE_COLUMNS = ("bin_start_min", "bin_end_min", "share")
 _REQUIRED_COLUMNS = ("person_id", "trip_index", "departure_time", "arrival_time", "preceding_purpose",
                      "following_purpose", "is_first_trip", "is_last_trip", "to_own_workplace",
-                     "is_synthetic_closure", "followed_by_dropped_leg")
+                     "is_synthetic_closure", "followed_by_dropped_leg", "time_imputed")
 _SHARE_SUM_TOLERANCE = 1e-6
 _HOME = "home"
 _WORK = "work"
@@ -128,20 +134,31 @@ def check_reference(reference: pd.DataFrame) -> pd.DataFrame:
 
 
 def _evening_persons_and_closure(trips: pd.DataFrame):
-    """``(evening, closes)``: the persons of class ``evening`` and the persons whose last trip is a synthetic closure."""
+    """``(evening_open, returned, closes)``: the persons of class ``evening`` whose evening stay is open, those whose
+    evening stay is closed by a readable departure after midnight, and the persons whose last trip is a synthetic
+    closure."""
     stays = _work_time_classes.stays_from_trip_table(trips)
     classes = _work_time_classes.classify_persons(stays, ["person_id"])
+    # An imputed trip time is no observation (ADR-0219, "Known limit (imputed times)"): count whom that changes.
+    _work_time_classes.log_imputed_time_class_effect(trips, log_tag=_LOG_TAG)
     evening = pd.Index(classes.loc[classes["work_time_class"] == "evening", "person_id"])
+    # The evening stay is the person's last stay as classify_persons chooses it (work_time_classes.last_stays);
+    # of an evening person it is either open (no departure) or closed after midnight.
+    last_stay = _work_time_classes.last_stays(stays, ["person_id"])
+    closed = pd.Index(last_stay.loc[last_stay["departure_min"].notna(), "person_id"])
+    returned = evening[evening.isin(closed)]
+    evening_open = evening[~evening.isin(closed)]
     ordered = trips.sort_values(["person_id", "trip_index"], kind="stable")
     last = ordered.drop_duplicates("person_id", keep="last")
     closes = pd.Index(last.loc[last["is_synthetic_closure"].astype(bool), "person_id"])
-    return evening, closes
+    return evening_open, returned, closes
 
 
 def night_day_persons(trips: pd.DataFrame) -> pd.Index:
-    """The persons of class ``evening`` whose last trip is a synthetic closure (see the module docstring)."""
-    evening, closes = _evening_persons_and_closure(trips)
-    return evening[evening.isin(closes)]
+    """The persons of class ``evening`` with an open evening stay whose last trip is a synthetic closure (see the
+    module docstring)."""
+    evening_open, _returned, closes = _evening_persons_and_closure(trips)
+    return evening_open[evening_open.isin(closes)]
 
 
 def _person_generator(person_id, random_seed: int) -> np.random.Generator:
@@ -213,11 +230,13 @@ def place_closures_in_the_morning(trips: pd.DataFrame, persons_with_place: pd.In
     start_s, end_s = _bin_seconds(reference)
     share = reference["share"].to_numpy(dtype=float)
 
-    evening, closes = _evening_persons_and_closure(trips)
+    evening, returned, closes = _evening_persons_and_closure(trips)
     out = trips.sort_values(["person_id", "trip_index"], kind="stable", ignore_index=True)
     out[MORNING_RETURN_COLUMN] = False
 
     outcome = {}
+    for person_id in returned:
+        outcome[person_id] = RETURNED_AFTER_MIDNIGHT
     for person_id in evening[~evening.isin(closes)]:
         outcome[person_id] = OPEN_BY_OVERNIGHT_RULE
     night = evening[evening.isin(closes)]

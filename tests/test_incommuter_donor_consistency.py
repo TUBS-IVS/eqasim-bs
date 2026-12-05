@@ -13,13 +13,16 @@ from shapely.geometry import Point
 from braunschweig.data.cordon import plans
 from braunschweig.data.hts import mid_donor
 from braunschweig.synthesis import incommuters, student_incommuters
-from braunschweig.popsim.trips import FOLLOWED_BY_DROPPED_LEG_COLUMN, OWN_WORKPLACE_COLUMN
+from braunschweig.popsim.trips import FOLLOWED_BY_DROPPED_LEG_COLUMN, OWN_WORKPLACE_COLUMN, TIME_IMPUTED_COLUMN
 from tests.incommuter_donor_fixture import with_donor_household
 from tests.test_mid_donor import _synthetic_mid
 
 # Columns the shift-days plan adds by name; the frozen baseline predates them ("Off means" rule).
 SHIFT_DAYS_PLAN_COLUMNS = ("building_id", OWN_WORKPLACE_COLUMN, "work_location_id", "is_morning_return",
-                           FOLLOWED_BY_DROPPED_LEG_COLUMN)
+                           FOLLOWED_BY_DROPPED_LEG_COLUMN, TIME_IMPUTED_COLUMN,
+                           # Added after the baseline was frozen (ADR-0220): the fixture's next-day flag (every leg on the
+                           # reporting day, so the compared times are unchanged) and the trip build's day-placement mark.
+                           "W_FOLGETAG", "day_placement_inconsistent")
 
 
 def raw_mid():
@@ -84,7 +87,7 @@ def test_legacy_off_outputs_match_frozen_pre_fix_baseline():
     frames = mid_donor.build_mid_donor_frames(
         *raw_mid(), rng=rng, preserve_demographics=False)
     # The trip frame must carry the plan-added flag, so the drop below cannot hide a missing column.
-    assert {OWN_WORKPLACE_COLUMN, FOLLOWED_BY_DROPPED_LEG_COLUMN} <= set(frames[2].columns)
+    assert {OWN_WORKPLACE_COLUMN, FOLLOWED_BY_DROPPED_LEG_COLUMN, TIME_IMPUTED_COLUMN} <= set(frames[2].columns)
     compared = [frame.drop(columns=[c for c in SHIFT_DAYS_PLAN_COLUMNS if c in frame.columns])
                 for frame in frames]
     assert [frame.to_csv(index=False, lineterminator="\n") for frame in compared] == baseline["frames"]

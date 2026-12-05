@@ -395,6 +395,10 @@ config:
   # share by home district (school-corrected weight), shrunk towards the region; meant to run
   # with work_by_employment "on".
   braunschweig.population.popsim.work_time_class_kreis_control: "on"
+  # Warn bound (share of the real MiD donors) on the early/late/evening classes the seed censors because the
+  # trip build imputes a time of the donor's legs (meaning: config_keys; ADR-0219 decision 2). Warn only, volatile.
+  # ASSUMPTION: a parameter, not a measured value.
+  braunschweig.population.popsim.work_time_class_imputed_time_censored_warn_share: 0.05
   # education_by_age REPLACES education_participation: edu/noedu over three age bands
   # (0-5, 6-17, 18+). Measured before: 6-17 was 84.3 % against the SrV target 90.0 %,
   # 0-5 was 73.4 % against 65.6 % (same arm-3 run manifest).
@@ -496,6 +500,25 @@ config:
   # constant in braunschweig/popsim/closure_dwell.py, not a config key: it delimits
   # what a closing activity can plausibly last, it is not a study parameter.
   braunschweig.population.popsim.closure_dwell_min_obs: 30
+  # Warn bound (share in [0, 1] of the coded-time persons with a readable MiD time) on the whole-chain fallback of
+  # the trip build's time imputation (stage A keeps the readable times; above the bound its outcome summary is
+  # logged as a warning; meaning: config_keys; ADR-0219 decision 2). Warn only, volatile. ASSUMPTION: a parameter,
+  # not a measured value.
+  braunschweig.population.popsim.time_imputation_whole_chain_fallback_warn_share: 0.20
+  # Mode of the trip build's coded-time imputation (issue #709, ADR-0219 decision 2): keep_readable (default) keeps
+  # every readable MiD time and imputes only the missing ones; whole_chain restores the earlier rewrite of every
+  # chain with an unreadable time, byte-identically (meaning: config_keys). Read by the trips stage, the PopulationSim
+  # seed and the commute-day donor days alike.
+  braunschweig.population.popsim.time_imputation_mode: keep_readable
+  # Day placement of the reported MiD trip times (issue #709 cleanup, ADR-0220): next_day_flag (default) places every
+  # readable clock on its day by MiD's next-day flag W_FOLGETAG, never by the clock order; clock_order restores the
+  # earlier clock-order midnight repair byte-identically. whole_chain above needs clock_order (meaning and the
+  # combination: config_keys). Read by every stage that builds MiD trips and by the PopulationSim seed.
+  braunschweig.population.popsim.mid_day_placement: next_day_flag
+  # Warn bound in [0, 1] of that placement: persons inconsistent after it, as a share of the persons with every time
+  # readable (meaning: config_keys). Warn only, volatile. ASSUMPTION: a parameter, not a
+  # measured value.
+  braunschweig.population.popsim.mid_day_placement_inconsistent_warn_share: 0.01
   # Count the closed day in the trip_class PopulationSim seed (anzwege1 + 1 for a plan
   # source whose last directly recorded non-rbW leg does not end at home, clipped at
   # 50): seed and realised plan must count the same day. ADR-0108.
@@ -805,6 +828,12 @@ config:
   # swap workplaces with persons of class other, towards shift places drawn by the place weights; nobody's day,
   # band or far side changes. false = the work assignment unchanged (byte-identical).
   braunschweig.shift_days.exchange_enabled: true
+  # The place-type table (cleaned building use class -> place type) and the pinned-sites table (named sites and
+  # their buildings) of braunschweig.synthesis.shift_days.workplace_places_stage (ADR-0219 decision 9; relative to
+  # data_path; data records shift_place_types and workplace_pinned_sites). The values are the code defaults; a
+  # missing file raises.
+  braunschweig.shift_days.place_types_path: braunschweig/svb/shift_place_types.csv
+  braunschweig.shift_days.sites_path: braunschweig/svb/workplace_pinned_sites.csv
   # The committed place-weights table of the pilot fit (relative to data_path). Its header names the buildings
   # release it was fitted on; the stage refuses it unless building_potentials_path lies in that release
   # (release.json and the text sha256 of building_changes.csv).
@@ -825,9 +854,9 @@ config:
   braunschweig.shift_days.exchange_max_unclassified_share: 0.5
   # The night shift day (issue #709, ADR-0219 decision 13; rule in
   # braunschweig.synthesis.shift_days.night_return, applied by the reporting-day stage
-  # braunschweig.synthesis.commute_day.trips_day_stage): for a person with an evening day whose workplace has a
-  # place, the synthetic return home moves from the end of the day to the morning, so the day starts and ends at
-  # the workplace. false = the reporting-day trips unchanged (byte-identical).
+  # braunschweig.synthesis.commute_day.trips_day_stage): for a person with an evening day that ends open at the
+  # workplace (not one closed by a return after midnight) whose workplace has a place, the synthetic return home
+  # moves from the end of the day to the morning, so the day starts and ends at the workplace. false = the reporting-day trips unchanged (byte-identical).
   braunschweig.shift_days.morning_return_enabled: true
   # Seconds (>= 0) the worker stays at home at least between the arrival of the morning return and the first own
   # departure. ASSUMPTION: 300 s, a parameter set by ADR-0219 decision 13, not an observed value.

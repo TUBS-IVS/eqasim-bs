@@ -17,7 +17,7 @@ Output: ``(attributes, trips, diagnostics)``.
 * ``trips`` -- one row per (donor, trip), columns :data:`TRIP_COLUMNS`: the
   ``synthesis.population.trips`` contract with ``person_id`` renamed to ``donor_id``, plus
   the donor extras ``euclidean_distance``, ``trip_key``, ``is_synthetic_closure``,
-  ``to_own_workplace`` and ``followed_by_dropped_leg`` (see
+  ``to_own_workplace``, ``followed_by_dropped_leg`` and ``time_imputed`` (see
   ``donor_pool.donor_trips``).
 * ``diagnostics`` -- the builder's diagnostics dict (see
   ``donor_pool.build_home_office_donor_pool``) plus the stage-level counts documented on
@@ -166,7 +166,8 @@ ATTRIBUTE_COLUMNS = ("donor_id", "H_ID", "P_ID", "sex", "age", "age_class", "emp
 #: Columns of the ``trips`` frame (``donor_pool.donor_trips``): the ``synthesis.population.trips``
 #: CONTRACT with ``person_id`` renamed to ``donor_id``, plus the documented extras.
 TRIP_COLUMNS = tuple("donor_id" if column == "person_id" else column for column in CONTRACT) \
-    + ("euclidean_distance", "trip_key", "is_synthetic_closure", "to_own_workplace", "followed_by_dropped_leg")
+    + ("euclidean_distance", "trip_key", "is_synthetic_closure", "to_own_workplace", "followed_by_dropped_leg",
+       "time_imputed")
 
 #: Helper modules whose source is folded into :func:`validate`'s token. synpp hashes only THIS
 #: file's source, so without them an edit to the pure donor-pool builder (or to the trip-table
@@ -195,6 +196,8 @@ _HELPER_MODULES = (_donor_pool, _popsim_trips, _plan_validation, _trips_stage, _
 #: ``trips_stage`` hashes it: a renamed key or a changed declared default must not serve a
 #: donor pool built under the old option surface.
 _DEFERRED_HELPER_MODULE_NAMES = (
+    # plan_validation and trips read the MiD day placement (issue #709 cleanup, ADR-0220).
+    "braunschweig.popsim.mid_day_placement",
     "braunschweig.popsim.stage.config_keys",
     # The rest of this stage's import closure: modules its helpers import, whose code this
     # stage runs without importing it itself (tests/test_audit_synpp_helper_hash.py, ADR-0136).
@@ -219,6 +222,8 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.popsim.sources",
     "braunschweig.popsim.sources.base",
     "braunschweig.popsim.time_imputation",
+    # time_imputation reads the MiD next-day rule (mid_next_day_offsets) from work_time_classes (issue #709).
+    "braunschweig.calibration.work_time_classes",
     "braunschweig.popsim.unused_mid_wege_columns",
     "braunschweig.popsim.weekend_plan_match",
     "braunschweig.population.methods",
@@ -243,7 +248,9 @@ def configure(context):
         KEY_EXCLUDE_HOLIDAY_PLAN_SOURCES, KEY_EXCLUDE_RBW_LEGS, KEY_KEEP_OVERNIGHT_OPEN_ENDS,
         KEY_OVERNIGHT_OPEN_END_MAX_NO_ANSWER_SHARE, KEY_PASSIVE_PAIR_ADULT_MIN_AGE_YEARS,
         KEY_PASSIVE_PAIR_MAX_GAP_MINUTES, KEY_W_ZWECK_10_AS_LEISURE,
-        require_positive,
+        require_positive, DEFAULT_TIME_IMPUTATION_MODE, KEY_TIME_IMPUTATION_MODE,
+        DEFAULT_MID_DAY_PLACEMENT, KEY_MID_DAY_PLACEMENT,
+        DEFAULT_MID_DAY_PLACEMENT_INCONSISTENT_WARN_SHARE, KEY_MID_DAY_PLACEMENT_INCONSISTENT_WARN_SHARE,
     )
     context.config(KEY_MID_DIR)
     context.config(KEY_ESCORT_PURPOSE, DEFAULT_ESCORT_PURPOSE)
@@ -260,6 +267,14 @@ def configure(context):
     context.config(KEY_KEEP_OVERNIGHT_OPEN_ENDS, DEFAULT_KEEP_OVERNIGHT_OPEN_ENDS)
     context.config(KEY_OVERNIGHT_OPEN_END_MAX_NO_ANSWER_SHARE,
                    DEFAULT_OVERNIGHT_OPEN_END_MAX_NO_ANSWER_SHARE)
+    # Mode of the coded-time imputation (issue #709): the SAME shared key trips_stage and the popsim stage read, so
+    # a donor day's imputed times follow the rule of the day it replaces.
+    context.config(KEY_TIME_IMPUTATION_MODE, DEFAULT_TIME_IMPUTATION_MODE)
+    # Day placement of the reported MiD times (issue #709 cleanup, ADR-0220): the SAME shared key trips_stage reads, so
+    # a donor day's times sit on the day the flag gives, like the day it replaces. The warn bound is volatile.
+    context.config(KEY_MID_DAY_PLACEMENT, DEFAULT_MID_DAY_PLACEMENT)
+    context.config(KEY_MID_DAY_PLACEMENT_INCONSISTENT_WARN_SHARE, DEFAULT_MID_DAY_PLACEMENT_INCONSISTENT_WARN_SHARE,
+                   volatile=True)
     # require_positive (issue #409 range-guard follow-up): both pairing parameters are
     # documented "valid range > 0" (config_keys); a non-positive value would otherwise reach
     # braunschweig.popsim.escort_pairing.pair_passive_legs unchecked -- see that module's own
@@ -413,7 +428,8 @@ def execute(context):
         KEY_DROP_LEADING_ARRIVE_HOME_LEG, KEY_ESCORT_PASSIVE_FROM_ADULT,
         KEY_EXCLUDE_HOLIDAY_PLAN_SOURCES, KEY_EXCLUDE_RBW_LEGS, KEY_KEEP_OVERNIGHT_OPEN_ENDS,
         KEY_OVERNIGHT_OPEN_END_MAX_NO_ANSWER_SHARE, KEY_PASSIVE_PAIR_ADULT_MIN_AGE_YEARS,
-        KEY_PASSIVE_PAIR_MAX_GAP_MINUTES, KEY_W_ZWECK_10_AS_LEISURE,
+        KEY_PASSIVE_PAIR_MAX_GAP_MINUTES, KEY_TIME_IMPUTATION_MODE, KEY_W_ZWECK_10_AS_LEISURE,
+        KEY_MID_DAY_PLACEMENT, KEY_MID_DAY_PLACEMENT_INCONSISTENT_WARN_SHARE,
     )
     if not bool(context.config(KEY_ENABLED)):
         logger.info("%s %s is false -- returning an empty donor pool (no raw MiD is read).",
@@ -468,6 +484,9 @@ def execute(context):
         vectorized_validation=bool(
             context.config(_plan_validation.KEY_VECTORIZED_PLAN_VALIDATION)),
         open_end_donors=open_end_donors,
+        time_imputation_mode=str(context.config(KEY_TIME_IMPUTATION_MODE)),
+        mid_day_placement=str(context.config(KEY_MID_DAY_PLACEMENT)),
+        mid_day_placement_inconsistent_warn_share=float(context.config(KEY_MID_DAY_PLACEMENT_INCONSISTENT_WARN_SHARE)),
         **filter_flags,
     )
 

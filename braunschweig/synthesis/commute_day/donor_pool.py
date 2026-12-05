@@ -64,8 +64,8 @@ from braunschweig.popsim.chain_matching import derive_age_class
 from braunschweig.popsim.diary_facts import compute_diary_facts, validate_trip_length_km
 from braunschweig.popsim.diary_plan_match import MID_HOLIDAY, NO_DIARY_CODES
 from braunschweig.popsim.trips import (
-    FOLLOWED_BY_DROPPED_LEG_COLUMN, OWN_WORKPLACE_COLUMN, require_followed_by_dropped_leg_marker,
-    require_own_workplace_marker,
+    FOLLOWED_BY_DROPPED_LEG_COLUMN, OWN_WORKPLACE_COLUMN, TIME_IMPUTED_COLUMN, require_followed_by_dropped_leg_marker,
+    require_own_workplace_marker, require_time_imputed_marker,
     DEFAULT_PASSIVE_PAIR_ADULT_MIN_AGE_YEARS, DEFAULT_PASSIVE_PAIR_MAX_GAP_MINUTES,
     build_validated_trip_table)
 from braunschweig.popsim.trips_stage import (
@@ -628,7 +628,10 @@ def donor_trips(donors: pd.DataFrame, attributes: pd.DataFrame, wege: pd.DataFra
                 passive_pair_adult_min_age_years: int =
                 DEFAULT_PASSIVE_PAIR_ADULT_MIN_AGE_YEARS,
                 dwell_model=None, vectorized_validation: bool = True,
-                open_end_donors: pd.Series | None = None) -> pd.DataFrame:
+                open_end_donors: pd.Series | None = None,
+                time_imputation_mode: str | None = None,
+                mid_day_placement: str | None = None,
+                mid_day_placement_inconsistent_warn_share: float | None = None) -> pd.DataFrame:
     """The donors' own trip chains in the ``synthesis.population.trips`` CONTRACT, ``donor_id``-keyed.
 
     Built with :func:`braunschweig.popsim.trips.build_validated_trip_table` using the keyword
@@ -674,6 +677,12 @@ def donor_trips(donors: pd.DataFrame, attributes: pd.DataFrame, wege: pd.DataFra
     spliced home-office day ends away too. ``None`` (default) is the byte-identical pre-#694
     path. The decision column itself is not part of the narrowed output.
 
+    ``time_imputation_mode`` (issue #709): the stage-A mode of the trip build (config key
+    ``braunschweig.population.popsim.time_imputation_mode``), forwarded to ``build_validated_trip_table``;
+    ``None`` means ``keep_readable``. ``mid_day_placement`` and its warn bound (config keys
+    ``braunschweig.population.popsim.mid_day_placement`` and ``..._inconsistent_warn_share``) are forwarded the same
+    way, so a donor day's times are placed on their day like the day it replaces.
+
     ``donors`` needs ``HP_ID`` (must be unique -- raises otherwise), ``H_ID``, ``P_ID``.
     ``attributes`` needs ``donor_id``, ``sex``, ``age``, ``employed`` (one row per donor,
     matching ``donors`` 1:1). Donors without any MiD trip yield NO rows here (an immobile
@@ -692,7 +701,9 @@ def donor_trips(donors: pd.DataFrame, attributes: pd.DataFrame, wege: pd.DataFra
     the trip build's own-workplace marker, ``trips.OWN_WORKPLACE_COLUMN``, carried so the work-time
     classes of a replaced day can be read, issue #709; a missing value raises) and ``followed_by_dropped_leg``
     (bool: the trip build's dropped-successor marker, ``trips.FOLLOWED_BY_DROPPED_LEG_COLUMN``, carried so a
-    replaced day censors the same stays as the seed, issue #709; a missing value raises). The raw MiD Wege extras
+    replaced day censors the same stays as the seed, issue #709; a missing value raises) and ``time_imputed`` (bool: the
+    trip build's imputed-time marker, ``trips.TIME_IMPUTED_COLUMN``, carried so a replaced day reads an imputed time as
+    unreadable like the seed, issue #709; a missing value raises). The raw MiD Wege extras
     (``W_ZWECK``, ``hvm_imp``, ``wegkm``, ...) are dropped to keep the donor pool small; the
     docstring here is the single place documenting that intentional narrowing.
     """
@@ -744,6 +755,9 @@ def donor_trips(donors: pd.DataFrame, attributes: pd.DataFrame, wege: pd.DataFra
         dwell_model=dwell_model,
         vectorized_validation=vectorized_validation,
         open_end_donors=open_end_donors,
+        time_imputation_mode=time_imputation_mode,
+        mid_day_placement=mid_day_placement,
+        mid_day_placement_inconsistent_warn_share=mid_day_placement_inconsistent_warn_share,
     )
     n_donors_with_trips = table["person_id"].nunique() if len(table) else 0
     logger.info("%s donor trip table built: %d trips for %d/%d donors (valid=%s)",
@@ -780,11 +794,13 @@ def donor_trips(donors: pd.DataFrame, attributes: pd.DataFrame, wege: pd.DataFra
         table, where=f"{_LOG_TAG} donor_trips").to_numpy()
     table[FOLLOWED_BY_DROPPED_LEG_COLUMN] = require_followed_by_dropped_leg_marker(
         table, where=f"{_LOG_TAG} donor_trips").to_numpy()
+    table[TIME_IMPUTED_COLUMN] = require_time_imputed_marker(table, where=f"{_LOG_TAG} donor_trips").to_numpy()
 
     extra_columns = [column for column in ("euclidean_distance", "trip_key") if column in table.columns]
     extra_columns.append(_CLOSURE_COLUMN)
     extra_columns.append(OWN_WORKPLACE_COLUMN)
     extra_columns.append(FOLLOWED_BY_DROPPED_LEG_COLUMN)
+    extra_columns.append(TIME_IMPUTED_COLUMN)
     contract_columns = ["donor_id" if column == "person_id" else column for column in CONTRACT]
     return table[contract_columns + extra_columns]
 
@@ -872,6 +888,9 @@ def build_home_office_donor_pool(persons: pd.DataFrame, wege: pd.DataFrame, hous
                                  exclude_only_rbw: bool = False,
                                  vectorized_validation: bool = True,
                                  open_end_donors: pd.Series | None = None,
+                                 time_imputation_mode: str | None = None,
+                                 mid_day_placement: str | None = None,
+                                 mid_day_placement_inconsistent_warn_share: float | None = None,
                                  ) -> tuple[pd.DataFrame, pd.DataFrame, dict]:
     """Build the MiD home-office-day donor pool: attributes + trip chains + diagnostics.
 
@@ -911,6 +930,9 @@ def build_home_office_donor_pool(persons: pd.DataFrame, wege: pd.DataFrame, hous
       :func:`filter_donor_diaries`.
     * ``open_end_donors`` -- the overnight open-day-end decision per MiD donor (issue #694),
       forwarded to :func:`donor_trips`; ``None`` keeps the pre-#694 output byte-identical.
+    * ``time_imputation_mode`` -- the stage-A mode of the trip build, forwarded to :func:`donor_trips`.
+    * ``mid_day_placement``, ``mid_day_placement_inconsistent_warn_share`` -- the day placement of the reported
+      times and its warn bound, forwarded to :func:`donor_trips` and the closure-dwell donor build.
 
     Returns ``(attributes, trips, diagnostics)``. ``attributes`` carries
     :func:`donor_attributes`' columns PLUS the four :func:`attach_trip_derived_attributes` adds
@@ -973,6 +995,8 @@ def build_home_office_donor_pool(persons: pd.DataFrame, wege: pd.DataFrame, hous
             escort_passive_from_adult=escort_passive_from_adult,
             passive_pair_max_gap_minutes=passive_pair_max_gap_minutes,
             passive_pair_adult_min_age_years=passive_pair_adult_min_age_years,
+            mid_day_placement=mid_day_placement,
+            mid_day_placement_inconsistent_warn_share=mid_day_placement_inconsistent_warn_share,
         )
     trips = donor_trips(
         donors, attributes, wege, random_seed=random_seed, escort_purpose=escort_purpose,
@@ -987,6 +1011,9 @@ def build_home_office_donor_pool(persons: pd.DataFrame, wege: pd.DataFrame, hous
         dwell_model=dwell_model,
         vectorized_validation=vectorized_validation,
         open_end_donors=open_end_donors,
+        time_imputation_mode=time_imputation_mode,
+        mid_day_placement=mid_day_placement,
+        mid_day_placement_inconsistent_warn_share=mid_day_placement_inconsistent_warn_share,
     )
     if dwell_model is not None:
         # AFTER the trip build, exactly where trips_stage.run logs the identical report: the

@@ -56,7 +56,9 @@ _OUTPUT_HASH_EXCLUDE = (f"{ROUTER_WORK_DIR_NAME}/router_*.csv",)
 _HELPER_MODULES = (_config_keys, _rule, _srv_table, _tours, _srv_table_module, _portal_modes, _portal_rewrite,
                    _portal_config_keys, _pt_connections, _incommuter_pt_connections, _day_end_margin)
 #: Cross-package modules imported inside execute() (hashed by dotted name).
-_DEFERRED_HELPER_MODULE_NAMES = ("braunschweig.data.spatial.cordon", "braunschweig.data.transit.connections",
+# plan_validation and trips read the MiD day placement (issue #709 cleanup, ADR-0220).
+_DEFERRED_HELPER_MODULE_NAMES = ("braunschweig.popsim.mid_day_placement",
+                                 "braunschweig.data.spatial.cordon", "braunschweig.data.transit.connections",
                                  "braunschweig.data.transit.router_cache",
                                  "braunschweig.data.transit.schedule", "braunschweig.matsim.simulation.plan_check",
                                  "braunschweig.popsim.plan_validation",

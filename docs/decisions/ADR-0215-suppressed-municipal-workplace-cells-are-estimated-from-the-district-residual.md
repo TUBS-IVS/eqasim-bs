@@ -1,6 +1,6 @@
 # ADR-0215 · 2026-12-02 · Suppressed municipal workplace cells are estimated from the district residual
 
-- **Status:** active (branch `feature/i709-workplaces-2025`, default ON). Part A of umbrella issue #709; [ADR-0216](ADR-0216-the-2025-work-potentials-are-written-by-a-standalone-release-script.md) (the release script) builds on it.
+- **Status:** active (merged in PR #714, default ON). Part A of umbrella issue #709; [ADR-0216](ADR-0216-the-2025-work-potentials-are-written-by-a-standalone-release-script.md) (the release script) builds on it.
 - **Numbering:** ADR-0215 is the next free id; checked on 2026-12-02 in `docs/decisions`, all local and remote branches, the history of `docs/decisions` on all refs and the files of the open pull requests (highest id taken: ADR-0214).
 - **Issue:** #709.
 - **Numbers:** none are copied here. Priors: `docs/registry/data/svb_workplace_suppressed_cell_priors.yml`. The per-run estimates are in the ledger `suppressed_cells_ledger.csv` of the employees stage; the residuals of the 2025 workbook are pinned by `tests/test_employees_suppressed_cells.py::test_real_2025_workbook_residuals`.

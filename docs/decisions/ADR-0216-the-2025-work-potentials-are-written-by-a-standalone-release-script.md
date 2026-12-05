@@ -1,6 +1,6 @@
 # ADR-0216 · 2026-12-02 · The 2025 work potentials are written by a standalone release script
 
-- **Status:** active (branch `feature/i709-workplaces-2025`). The release script of umbrella issue #709. A tool, not a model change: the model reads a release only when the owner points `building_potentials_path` at it; nothing in any config did so at the time of writing. Production reads release 2025b since the pull request of part 4 of issue #709 (shift places; owner decision 3 December 2026).
+- **Status:** active (merged in PR #714). The release script of umbrella issue #709. A tool, not a model change: the model reads a release only when the owner points `building_potentials_path` at it; nothing in any config did so at the time of writing. Production reads release 2025b since the pull request of part 4 of issue #709 (shift places; owner decision 3 December 2026).
 - **Numbering:** ADR-0216 is the next free id; checked on 2026-12-02 in `docs/decisions`, all local and remote branches, the history of `docs/decisions` on all refs and the files of the open pull requests (none open; highest id taken: ADR-0215).
 - **Issue:** #709. Builds on [ADR-0215](ADR-0215-suppressed-municipal-workplace-cells-are-estimated-from-the-district-residual.md) (the municipal employee counts it distributes by).
 - **Numbers:** none are copied here. Pinned sites: `docs/registry/data/workplace_pinned_sites.yml`; district totals: `docs/registry/data/etr2025_employed_by_kreis.yml`; the totals before and after of each release are in its local `release.json` and `HANDOVER.md`.
@@ -25,7 +25,7 @@ The delivered building potentials (`08_redistribution.gpkg`, record `building_po
 
 ## Consequences
 
-- **No model result changes** until the owner approves a release and sets `building_potentials_path` (feature record `workplace_weights_2025`, production not enabled). The stage `braunschweig.data.building_potentials` hashes the content of the file, so a switch to a release, or a release rewritten at the same path, recomputes the stage and everything downstream of it.
+- **Production reads release 2025b** since PR #720 (owner's decision of 2026-12-03; feature record `workplace_weights_2025`, `production.enabled: true`), so the 2025 work potentials change the model results. The stage `braunschweig.data.building_potentials` hashes the content of the file, so a switch to a release, or a release rewritten at the same path, recomputes the stage and everything downstream of it.
 - The ETR table holds the values at the precision the publisher allows to pass on (one decimal of thousands); the publisher's imprint is paraphrased in its record.
 - Not covered: the temporal (shift-day) part of #709 and any change of the delivered zone targets; the zones with a delivered target of zero are listed in each `HANDOVER.md` for the pipeline author.
 

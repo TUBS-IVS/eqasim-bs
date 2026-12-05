@@ -71,6 +71,15 @@ def test_implementation_exposes_the_expected_trip_building_keywords():
         # Added 2026-11-27 (overnight open day end, issue #694, ADR-0214): whether overnight
         # travellers keep their day open, and the MiD answers that decide it.
         "keep_overnight_open_ends", "overnight_answers",
+        # Added 2026-12-04 (issue #709, ADR-0219 decision 2): the warn bound of the coded-time imputation's
+        # whole-chain fallback, read by trips_stage.execute from its config key.
+        "time_imputation_whole_chain_fallback_warn_share",
+        # Added 2026-12-05 (PR #722 review): the stage-A mode (keep_readable / whole_chain).
+        "time_imputation_mode",
+        # Added 2026-12-05 (issue #709 cleanup, ADR-0220): the day placement of the reported MiD times and its
+        # warn bound.
+        "mid_day_placement",
+        "mid_day_placement_inconsistent_warn_share",
     }
 
 

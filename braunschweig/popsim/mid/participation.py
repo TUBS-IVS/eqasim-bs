@@ -796,9 +796,55 @@ WORK_TIME_CLASS_WARN_UNCLASSIFIED_STAY_SHARE = 0.05
 WORK_TIME_CLASS_SEED_COUNTS_ATTR = "work_time_class_seed_counts"
 
 
+def _classes_censored_by_imputed_times(marked, *, household_id, person_id, n_real_donors,
+                                       mid_day_placement=None) -> dict:
+    """Counts of the real donors with a leg that carries ``time_imputed`` (``trips.mark_time_imputed_legs``: the trip
+    build imputes a time of it), of those among them whose legs read as reported would give any class
+    (``other`` included), and of those whose early, late or evening class as read is lost to the marker (their
+    class with the marker differs; in practice the persons whose whole chain stage A rewrites, since a leg it only
+    fills is unreadable in the diary already), by that class and as a share of ``n_real_donors``.
+    Logged; the seed loaders carry them to the stage report, where
+    ``braunschweig.popsim.stage`` checks the share against its warn bound (ADR-0219 decision 2, "Known limit
+    (imputed times)"). The subset is read without logging its stays and classes: their denominators are not the
+    seed's."""
+    keys = [household_id, person_id]
+    flagged = marked.loc[marked[trips.TIME_IMPUTED_COLUMN].astype(bool), keys].drop_duplicates()
+    n_rewritten = len(flagged)
+    as_read = pd.DataFrame(columns=keys + ["work_time_class", "class_with_marker"])
+    if n_rewritten:
+        subset = marked.merge(flagged, on=keys, how="inner")
+
+        def classes(legs):
+            return work_time_classes.classify_persons(
+                work_time_classes.stays_from_mid_legs(legs, household_col=household_id, person_col=person_id,
+                                                      log=False, mid_day_placement=mid_day_placement),
+                keys, log=False)[keys + ["work_time_class"]]
+
+        with_marker = classes(subset).rename(columns={"work_time_class": "class_with_marker"})
+        as_read = classes(subset.assign(**{trips.TIME_IMPUTED_COLUMN: False})).merge(with_marker, on=keys,
+                                                                                     how="left")
+        # A donor absent from the classified frame is 'other' (the classifier's documented rule).
+        as_read["class_with_marker"] = as_read["class_with_marker"].fillna("other")
+    lost = as_read[as_read["work_time_class"] != as_read["class_with_marker"]]
+    by_class = {name: int((lost["work_time_class"] == name).sum()) for name in work_time_classes.SHIFT_CLASSES}
+    n_lost = sum(by_class.values())
+    share_lost = n_lost / n_real_donors if n_real_donors else 0.0
+    logger.info("[popsim.mid] work_time_class seed: %d real donors have a kept leg with a time the trip build "
+                "imputes, so that leg is unreadable here (time_imputed); %d of them would have a class from their "
+                "legs read as reported (other included); %d/%d real donors (%.1f%%) lose an early, late or evening "
+                "class to the marker (their whole chain is rewritten): %s",
+                n_rewritten, len(as_read), n_lost, n_real_donors, 100.0 * share_lost, by_class)
+    return {"n_real_donors_with_imputed_time": n_rewritten,
+            "n_real_donors_with_imputed_time_and_reported_class": int(len(as_read)),
+            "n_real_donors_class_censored_by_imputed_time": n_lost,
+            "share_real_donors_class_censored_by_imputed_time": share_lost,
+            "class_censored_by_imputed_time": by_class}
+
+
 def derive_work_time_class_seed(persons, wege, *, exclude_rbw_legs, drop_leading_arrive_home_leg,
                                 household_id="H_ID", person_id="P_ID",
-                                max_unclassified_stay_share=WORK_TIME_CLASS_MAX_UNCLASSIFIED_STAY_SHARE):
+                                max_unclassified_stay_share=WORK_TIME_CLASS_MAX_UNCLASSIFIED_STAY_SHARE,
+                                time_imputation_mode=None, mid_day_placement=None):
     """Derive the ``work_time_class`` seed column (issue #709, shift days, ADR-0219): one of
     ``kreis_attribute_control.WORK_TIME_CLASS_CATEGORIES`` per person.
 
@@ -811,7 +857,17 @@ def derive_work_time_class_seed(persons, wege, *, exclude_rbw_legs, drop_leading
     the RAW legs before that filter (:func:`braunschweig.popsim.trips.mark_dropped_followers`, the
     same marker the trip build writes onto the trip table), so a stay
     whose closing leg (the immediate raw successor) the trip build dropped is censored, neither
-    read as an open evening day nor closed by a later kept leg. A real
+    read as an open evening day nor closed by a later kept leg. ``time_imputed`` is set on every kept
+    leg the trip build imputes a time of (:func:`braunschweig.popsim.trips.mark_time_imputed_legs`, the predicate
+    by which the trip build marks its imputed trips: the unreadable legs of a chain whose readable times it keeps,
+    every leg of a chain it rewrites whole; ``time_imputation_mode`` is the trip build's stage-A mode, config key
+    ``braunschweig.population.popsim.time_imputation_mode``, ``None`` = ``keep_readable``), so those legs are
+    unreadable here as the imputed times are on the reporting day; the donors this censors are counted and logged.
+    ``mid_day_placement`` (config key ``braunschweig.population.popsim.mid_day_placement``, ``None`` =
+    ``next_day_flag``) is the trip build's day placement: the stays read the clocks it places and repairs, and the
+    stays of a donor whose placed times stay inconsistent are censored
+    (:func:`braunschweig.calibration.work_time_classes.stays_from_mid_legs`).
+    A real
     donor without a classified stay at the own workplace (no trip there, or only censored or
     unreadable stays) is ``other`` (the classifier's documented rule, not
     an imputation). The class is mapped onto every person through the plan source by
@@ -819,7 +875,9 @@ def derive_work_time_class_seed(persons, wege, *, exclude_rbw_legs, drop_leading
 
     Needs the Wege columns of :func:`work_time_classes.stays_from_mid_legs` (``W_ID, W_ZWECK,
     W_SZS, W_SZM, W_AZS, W_AZM, W_FOLGETAG``) plus the trip build's own (``W_RBW`` /
-    ``W_SO1`` when the respective rule is on); a missing one raises.
+    ``W_SO1`` when the respective rule is on); a missing one raises. ``wegmin_imp1`` (the own leg
+    duration stage A fills an unreadable time from) is read when present; without it every donor with an
+    unreadable leg is marked whole, with a warning (``trips.mark_time_imputed_legs``).
 
     Fallback transparency: the stays at the own workplace that give no class (censored or an
     unreadable time) are logged as a rate over all such stays of the real donors; above
@@ -830,7 +888,10 @@ def derive_work_time_class_seed(persons, wege, *, exclude_rbw_legs, drop_leading
     the control's universe in early, late or evening. The label distribution is logged as counts and
     rates over the control's 14+ universe (``WORK_BY_EMPLOYMENT_MIN_AGE_YEARS``).
 
-    The same two rates, as numerators and denominators, are attached to the returned frame as
+    The same two rates, as numerators and denominators, and the counts of the imputed-time marker
+    (``n_real_donors_with_imputed_time``, ``n_real_donors_with_imputed_time_and_reported_class``,
+    ``n_real_donors_class_censored_by_imputed_time`` with its share of the real donors and its split by
+    class; :func:`_classes_censored_by_imputed_times`) are attached to the returned frame as
     ``out.attrs[WORK_TIME_CLASS_SEED_COUNTS_ATTR]``; both seed loaders carry them to their
     returned persons frame, and the PopulationSim stage writes them into its report file.
 
@@ -847,8 +908,22 @@ def derive_work_time_class_seed(persons, wege, *, exclude_rbw_legs, drop_leading
         household_col=household_id, person_col=person_id)
     marked = trips.mark_dropped_followers(
         raw_legs, kept_legs, household_col=household_id, person_col=person_id)
+    # The trip build imputes the unreadable times of a chain (keeping its readable ones, or rewriting it whole
+    # where they cannot hold the imputed legs); a leg with an imputed time is unreadable here too.
+    marked = trips.mark_time_imputed_legs(marked, household_col=household_id, person_col=person_id,
+                                          time_imputation_mode=time_imputation_mode)
+    # The own duration the trip build corroborates a same-day swap with (ADR-0220), so the stays repair the same way.
+    if "wegmin_imp1" in marked.columns:
+        from braunschweig.popsim.mid_day_placement import OWN_DURATION_SECONDS_COLUMN
+        from braunschweig.popsim.time_imputation import valid_wegmin_minutes
+        wegmin = marked["wegmin_imp1"].astype(float)
+        marked = marked.assign(**{OWN_DURATION_SECONDS_COLUMN: (wegmin * 60.0).where(valid_wegmin_minutes(wegmin))})
+    # The stays read the same repaired clocks as the trip build under its day placement (config key
+    # braunschweig.population.popsim.mid_day_placement, ADR-0220; None = next_day_flag).
     stays = work_time_classes.stays_from_mid_legs(
-        marked, household_col=household_id, person_col=person_id)
+        marked, household_col=household_id, person_col=person_id, mid_day_placement=mid_day_placement)
+    rewrite_counts = _classes_censored_by_imputed_times(marked, household_id=household_id, person_id=person_id,
+                                                        n_real_donors=len(real), mid_day_placement=mid_day_placement)
     n_considered = int(stays.attrs["n_stays_considered"])
     if n_considered == 0:
         # Without any stay every donor would be 'other' and both rates below would read 0 %.
@@ -915,6 +990,7 @@ def derive_work_time_class_seed(persons, wege, *, exclude_rbw_legs, drop_leading
         "n_censored_stays": int(stays.attrs["n_censored"]),
         "n_unreadable_time_stays": int(stays.attrs["n_invalid_times"]),
         "share_unclassified_stays": unclassified_share,
+        **rewrite_counts,
     }
     if "HP_ALTER" in out.columns:
         universe = pd.to_numeric(out["HP_ALTER"], errors="coerce") >= WORK_BY_EMPLOYMENT_MIN_AGE_YEARS

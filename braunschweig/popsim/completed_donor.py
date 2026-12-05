@@ -87,6 +87,8 @@ _HELPER_MODULES = (
     mid_donor,
 )
 _DEFERRED_HELPER_MODULE_NAMES = (
+    # plan_validation and trips read the MiD day placement (issue #709 cleanup, ADR-0220).
+    "braunschweig.popsim.mid_day_placement",
     "braunschweig.popsim.member_completion",
     # Leaf module holding the KEY_* names AND (since issue #374) the DEFAULT_* values this
     # stage's configure() declares its plan-structure options with. Imported inside
@@ -108,6 +110,8 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.popsim.plan_validation",
     "braunschweig.popsim.sampling",
     "braunschweig.popsim.time_imputation",
+    # time_imputation reads the MiD next-day rule (mid_next_day_offsets) from work_time_classes (issue #709).
+    "braunschweig.calibration.work_time_classes",
     "braunschweig.popsim.trips",
     "braunschweig.population.methods",
     "braunschweig.population.socioprofessional_class",

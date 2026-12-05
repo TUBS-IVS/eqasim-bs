@@ -32,6 +32,8 @@ _ORDER_AFTER_STAGES = (ARCHIVE_PRODUCER_STAGE,)
 #: Hashed by dotted NAME (see :func:`validate`): first the modules ``execute()`` imports, then
 #: the rest of their import closure.
 _DEFERRED_HELPER_MODULE_NAMES = (
+    # plan_validation and trips read the MiD day placement (issue #709 cleanup, ADR-0220).
+    "braunschweig.popsim.mid_day_placement",
     "braunschweig.analysis.simwrapper.export",
     "braunschweig.analysis.matsim_archive",
     # The rest of the import closure: modules the sub-analyses import, whose code this

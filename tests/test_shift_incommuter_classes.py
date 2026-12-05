@@ -254,7 +254,8 @@ def _trip(person, trip_id, before, after, dep_h, arr_h, own=None, so1=1):
     # donor's first leg is read.
     return dict(person_id=person, trip_id=trip_id, preceding_purpose=before, following_purpose=after,
                 departure_time=dep_h * H, arrival_time=arr_h * H,
-                to_own_workplace=(after == "work") if own is None else own, W_SO1=so1)
+                to_own_workplace=(after == "work") if own is None else own, W_SO1=so1,
+                followed_by_dropped_leg=False, time_imputed=False)
 
 
 def _day(person, *legs, start=0):
@@ -305,7 +306,8 @@ def test_every_admitted_donor_emits_times_of_its_own_pool():
     assert reasons.loc[7] == reasons.loc[11] == "shift_stay_not_from_home_to_home"
     assert reasons.loc[12] == reasons.loc[13] == "unclosed_stay"
     assert pools.attrs["not_representable"] == {"contracted_stays": 1, "shift_stay_not_from_home_to_home": 2,
-                                                 "no_own_workplace_stay": 1, "unclosed_stay": 2, "untimed_leg_after_arrival": 0,
+                                                 "no_own_workplace_stay": 1, "unclosed_stay": 2,
+                                                 "evening_stay_closed_after_midnight": 0, "untimed_leg_after_arrival": 0,
                                                  "unordered_commute_times": 0, "trip_order_disagrees": 0,
                                                  "first_leg_not_from_home": 0, "first_leg_start_unknown": 0,
                                                  "unreadable_work_times": 0}
@@ -370,6 +372,16 @@ def test_a_night_duty_that_ends_the_diary_is_in_no_pool():
     # departure time): the stay has no end to classify. Not a night duty, so not counted as an unclosed stay.
     ([("home", "work", 7, 8, True), ("work", "work", np.nan, np.nan, False), ("work", "home", 16, 16.5, False)],
      "untimed_leg_after_arrival"),
+    # A night shift from 20:30 closed by the way home at 00:40 the next day: an evening day (work_time_classes),
+    # which commuters from outside never get (ADR-0219 decision 14). Without its own reason the donor would count as
+    # contracted stays, or, under the earlier class rule, as an ordinary day with a night shift's times.
+    ([("home", "work", 20, 20.5, True), ("work", "home", 24 + 40 / 60, 25, False)],
+     "evening_stay_closed_after_midnight"),
+    # The same stay followed by a second stay at the own workplace (back at 02:00, home at 06:00): as in the person
+    # rule only the LAST stay decides, so it is no evening stay closed after midnight; the commute times (arrival
+    # 20:30, departure 06:00 the next day) look like a shift, so the donor stays out as contracted stays.
+    ([("home", "work", 20, 20.5, True), ("work", "shop", 24 + 40 / 60, 25, False), ("shop", "work", 25.5, 26, True),
+      ("work", "home", 30, 30.5, False)], "contracted_stays"),
 ])
 def test_a_donor_whose_commute_times_are_no_day_is_in_no_pool(legs, reason):
     trips = pd.DataFrame([_trip(21, i, before, after, dep, arr, own=own)
@@ -438,6 +450,48 @@ def test_a_later_stay_keeps_its_preceding_destination_when_the_day_started_elsew
     donors = with_donor_household(pd.DataFrame({"person_id": [24], "employed": True}))
     row = ic.donor_pools(donors, trips, "person_id").iloc[0]
     assert (row["pool"], row["reason"]) == ("early", "")
+
+
+@pytest.mark.parametrize("marker", ["followed_by_dropped_leg", "time_imputed"])
+@pytest.mark.parametrize("damage", ["set_on_a_work_leg", "missing_column"])
+def test_donor_trips_with_a_dropped_successor_or_an_imputed_time_raise(marker, damage):
+    # The donor stays are built by their own rule, which reads neither marker; the donors' trip build
+    # (mid_donor) drops no leg and imputes no time, so a marker set there would be silently ignored.
+    trips = pd.DataFrame(_day(27, ("home", "work", 5.5, 6), ("work", "home", 14, 14.5)))
+    if damage == "missing_column":
+        trips = trips.drop(columns=marker)
+    else:
+        trips.loc[trips["to_own_workplace"], marker] = True
+    donors = with_donor_household(pd.DataFrame({"person_id": [27], "employed": True}))
+    with pytest.raises((KeyError, ValueError), match=marker):
+        ic.donor_pools(donors, trips, "person_id")
+
+
+def test_the_donor_trip_build_leaves_both_markers_false_so_the_donor_pools_run():
+    """The premise of _require_no_dropped_successor_nor_imputed_time on the production path: the donors' trip
+    build (braunschweig.data.hts.mid_donor, build_trip_table without drop rules and time imputation) keeps an rbW
+    leg and leaves a coded time (MiD 99) missing, and writes both markers complete and False, so donor_pools runs.
+    The defect: a build default that drops rbW legs or imputes times would set a marker and stop the stage."""
+    from braunschweig.data.hts import mid_donor   # noqa: PLC0415
+    households = pd.DataFrame({"H_ID": [1, 2]})
+    persons = pd.DataFrame({"H_ID": [1, 2], "P_ID": [1, 1], "P_TAET": [1, 1], "alter_gr1": [5, 5],
+                            "RegioStaR7": [71, 71], "HP_ALTER": [45, 40], "HP_SEX": [1, 2]})
+    # 1/1: work 05:30-06:00, an rbW business leg 09:00-09:30, home 14:00-14:30. 2/1: work 07:30-08:00, home
+    # leaving 16:00 with the arrival coded 99 (keine Angabe).
+    wege = pd.DataFrame({
+        "H_ID": [1, 1, 1, 2, 2], "P_ID": 1, "W_ID": [1, 2, 3, 1, 2], "W_ZWECK": [1, 2, 8, 1, 8],
+        "W_RBW": [0, 1, 0, 0, 0], "W_SO1": 1, "W_SZS": [5, 9, 14, 7, 16], "W_SZM": [30, 0, 0, 30, 0],
+        "W_AZS": [6, 9, 14, 8, 99], "W_AZM": [0, 30, 30, 0, 99], "W_FOLGETAG": [0, 701, 0, 0, 0],
+        "hvm_imp": 4, "wegkm": 5.0, "wegkm_imp": 5.0, "wegmin_imp1": 30.0})
+    _, donor_persons, trips = mid_donor.build_mid_donor_frames(households, persons, wege, np.random.RandomState(0))
+    by_person = trips.groupby("person_id")
+    assert by_person.size().to_dict() == {"1_1": 3, "2_1": 2}         # the rbW leg is kept
+    assert trips.loc[trips["person_id"] == "2_1", "arrival_time"].isna().sum() == 1   # the 99 is not imputed
+    for marker in ("followed_by_dropped_leg", "time_imputed"):
+        assert trips[marker].dtype == bool and not trips[marker].any()
+    donors = with_donor_household(donor_persons[["person_id", "employed"]])
+    pools = ic.donor_pools(donors, trips, "person_id")
+    assert pools["person_id"].tolist() == ["1_1", "2_1"]
 
 
 def test_donor_trips_without_the_start_situation_raise():
@@ -722,10 +776,10 @@ def _resident_trips():
             times = (7, 8, 16, 17)
         rows.append(dict(person_id=person, trip_index=0, departure_time=times[0] * H, arrival_time=times[1] * H,
                          to_own_workplace=True, is_synthetic_closure=False, is_morning_return=False,
-                         followed_by_dropped_leg=False))
+                         followed_by_dropped_leg=False, time_imputed=False))
         rows.append(dict(person_id=person, trip_index=1, departure_time=times[2] * H, arrival_time=times[3] * H,
                          to_own_workplace=False, is_synthetic_closure=False, is_morning_return=False,
-                         followed_by_dropped_leg=False))
+                         followed_by_dropped_leg=False, time_imputed=False))
     trips = pd.DataFrame(rows)
     work = pd.DataFrame({"person_id": range(11), "location_id": ["work_1"] * 10 + ["ext_1"]})
     places = pd.DataFrame({"location_id": ["work_1", "ext_1"], "has_place": [True, False],
@@ -831,7 +885,9 @@ def test_the_incommuter_stage_runs_with_the_switch_on_and_off(monkeypatch, tmp_p
         assert rows["early"]["expected"] == pytest.approx(3.0) and rows["early"]["allocated"] == 3
         assert all(r["allocated"] == r["emitted"] for r in rows.values())
         assert shift["donors_not_representable"] == {"contracted_stays": 1, "shift_stay_not_from_home_to_home": 2,
-                                                     "no_own_workplace_stay": 1, "unclosed_stay": 1, "untimed_leg_after_arrival": 0,
+                                                     "no_own_workplace_stay": 1, "unclosed_stay": 1,
+                                                     "evening_stay_closed_after_midnight": 0,
+                                                     "untimed_leg_after_arrival": 0,
                                                      "unordered_commute_times": 0, "trip_order_disagrees": 0,
                                                      "first_leg_not_from_home": 0, "first_leg_start_unknown": 0,
                                                      "unreadable_work_times": 0}

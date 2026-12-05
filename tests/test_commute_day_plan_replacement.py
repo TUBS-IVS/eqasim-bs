@@ -53,6 +53,7 @@ def _trips_fixture():
         # whenever a donor day is spliced in.
         "to_own_workplace":  [True, False, True, False, True, False, True, False, False],
         "followed_by_dropped_leg": [False] * 9,
+        "time_imputed": [False] * 9,
         "raw_mid_extra":     ["x", "x", "x", "x", "x", "x", "x", "x", "x"],
     })
 
@@ -97,6 +98,7 @@ def _donor_trips_fixture():
         "to_own_workplace": [True, False, False],
         # The dropped-successor marker of the trip build (issue #709): no raw leg of the donor was dropped.
         "followed_by_dropped_leg": [False, False, False],
+        "time_imputed": [False, False, False],
     })
 
 
@@ -449,7 +451,7 @@ def _many_persons_fixture(n_persons=300, n_extra_columns=120, n_trips_per_person
                 "is_last_trip": trip_index == n_trips_per_person - 1,
                 "trip_duration": 900.0, "activity_duration": np.nan, "mode": "car",
                 "euclidean_distance": 5000.0, "trip_key": f"{person_id}_{trip_index}",
-                "to_own_workplace": trip_index == 0, "followed_by_dropped_leg": False,
+                "to_own_workplace": trip_index == 0, "followed_by_dropped_leg": False, "time_imputed": False,
             })
     trips = pd.DataFrame(rows)
     # Built with ONE concat rather than a column-at-a-time loop, so the fixture itself does not
@@ -875,7 +877,7 @@ def test_replaced_day_keeps_open_end():
     wege = pd.DataFrame({
         "H_ID": [2, 2, 2, 2], "P_ID": [1, 1, 2, 2], "W_ID": [1, 2, 1, 2],
         "W_ZWECK": [1, 8, 1, 4], "hvm_imp": [4] * 4,
-        "W_SZS": [8, 17, 8, 17], "W_SZM": [0] * 4, "W_AZS": [8, 17, 8, 17],
+        "W_FOLGETAG": 0, "W_SZS": [8, 17, 8, 17], "W_SZM": [0] * 4, "W_AZS": [8, 17, 8, 17],
         "W_AZM": [30, 30, 40, 40], "wegkm": [5.0] * 4, "wegkm_imp": [5.0] * 4})
     donors = donor_pool.select_home_office_day_donors(persons)
     attributes = donor_pool.donor_attributes(

@@ -93,6 +93,8 @@ _HELPER_MODULES = (base, _day_view, _incommuter_merge_base, _free_draw_options, 
 #: ``braunschweig.popsim.closure_dwell`` and ``data.hts.hts`` are imported by ``plan_validation`` (hashed above for
 #: the end of the simulated day the day-end margin uses, eqasim-bs#465).
 _DEFERRED_HELPER_MODULE_NAMES = (
+    # plan_validation and trips read the MiD day placement (issue #709 cleanup, ADR-0220).
+    "braunschweig.popsim.mid_day_placement",
     "matsim.writers",
     "braunschweig.parking.attach",
     "braunschweig.parking.zones",

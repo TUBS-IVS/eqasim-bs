@@ -82,6 +82,8 @@ _HELPER_MODULES = (_state, _matching, _state_reference, _constants, _chain_match
 #: import, whose code this stage runs without importing it itself. The gate in
 #: tests/test_audit_synpp_helper_hash.py keeps this list complete (ADR-0136).
 _DEFERRED_HELPER_MODULE_NAMES = (
+    # plan_validation and trips read the MiD day placement (issue #709 cleanup, ADR-0220).
+    "braunschweig.popsim.mid_day_placement",
     "braunschweig.data.mid.reference_tables",
     "braunschweig.data.mid.status_by_hhtype",
     "braunschweig.popsim.attributes",
@@ -95,6 +97,8 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.popsim.sampling",
     "braunschweig.popsim.seed",
     "braunschweig.popsim.time_imputation",
+    # time_imputation reads the MiD next-day rule (mid_next_day_offsets) from work_time_classes (issue #709).
+    "braunschweig.calibration.work_time_classes",
     "braunschweig.popsim.trips",
     "braunschweig.popsim.weekend_plan_match",
     "braunschweig.population.socioprofessional_class",
