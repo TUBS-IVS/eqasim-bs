@@ -1,0 +1,73 @@
+id: shift-days-popsim-off-on-100pct-2026-12-05
+date: '2026-12-05'
+repository:
+  commit: 32c9e4c7826a1c51d22503f6ca8b535a1f1d922a
+  branch: main
+  notes: >-
+    FROZEN BEFORE ANY RESULT WAS READ (issue #709, plan Task 14 Steps 1 and 3; owner's go of 2026-12-05). Both runs
+    build origin/main 32c9e4c7 (every building part of #709 merged: #711, #712, #714, #716, #720, #722) as two
+    isolated runs (scripts/isolated_run.py) on the run server, one run directory each, so each run has its own synpp
+    cache (working_directory) and its own PopulationSim work_dir. The plan named the merge commit of part 3; the
+    owner moved the pair to current main because the seed (ADR-0219 decision 2 amendments) and the time imputation
+    (keep_readable, ADR-0220 day placement) changed since.
+configuration:
+  base: configs/base_bs.yml
+  overlays:
+  - configs/overlays/test_100pct.yml (run list replaced by the PopulationSim stage; paths made run-local by isolated_run.py overlay)
+  config:
+    run_off: braunschweig.population.popsim.work_time_class_kreis_control "off"
+    run_on: braunschweig.population.popsim.work_time_class_kreis_control "on" (the production value of base_bs.yml)
+  notes: >-
+    The ONLY intended difference between the two runs is the toggle above; every other key is production
+    (configs/base_bs.yml + configs/overlays/test_100pct.yml at 32c9e4c7), among them
+    braunschweig.population.popsim.time_imputation_mode keep_readable, braunschweig.population.popsim.mid_day_placement
+    next_day_flag, work_by_employment_kreis_control on, num_workers auto. Run-local strings set by the tool
+    (working_directory, analysis_working_directory, output_path, popsim work_dir) are the same strings in both runs.
+    Wolfsburg rule of the target: destination (the committed default of the target table, owner's decision of
+    2026-12-05). Pinned inputs, sha256 of the file bytes (the target of the committed git blob):
+    target2026_work_time_class_by_kreis.csv 358015e1fd7f5c13087f0a90bdb45761a292bf4c1461edf9fff2693314d576a3
+    (its header: built 2026-12-05 with --wolfsburg-rule destination, text sha256 c23b0191...eb90ad); building
+    release 2025b (building_potentials_path; identical bytes locally and on the run server, checked 2026-12-05):
+    workplace_potentials.gpkg a794a0ce229b0b3fd5f6143809b24d64d9bd947b7ef9606e20869aa290bb9ddf, release.json
+    0078776cc7a8c3e8e9d22d5645a68c7e7e3c3559fb7e5e9429a076d459800d9f, building_changes.csv
+    fbc9783157e4fa6f12bf12d0f4ad554ec20503df94d103b5e026ecf8a11f5814, pinned_sites_applied.csv
+    a7a90e6113bcc8cfbe39f0bb8c410ad04eaff1f033b7a7867c00d604367f1733, zone_sums.csv
+    eceac99af413e3c48fff057439b52ad1515458b3144fd346e3055c95865c6c64, municipality_ledger.csv
+    e13096ae1a1f1ff2c91aace48ec1d03b6226e2206e852ec5252ab1b5c7026013, nearest_municipality_buildings.csv
+    0a942cbde8e01bb3c61788080d7194200be53be79d8227da0b72aa6768a73742, suppressed_cells_ledger.csv
+    ac40d339780c845dedc2acea4fdc09e90637e7fdda0e7c727a57e9c56bf55d39. The PopulationSim stage does not read the
+    building release; it is named because the plan freezes it for the whole #709 run series.
+sampling:
+  rate: 1.0
+  scope: the full model area; the PopulationSim stage is sampling-independent (it integerizes the full census household count).
+pipeline:
+  targets:
+  - braunschweig.popsim.stage
+  notes: >-
+    PopulationSim only, nothing after it (no trip build, no locations, no simulation). Evaluation:
+    scripts/evaluate_work_time_class_runs.py on the two stage cache files and work directories, configuration
+    resolved as production.
+classification:
+- ab_test
+status:
+  execution: running
+  notes: >-
+    ACCEPTANCE TEXT, pre-registered (ADR-0219 decision 11; design section 7.8, points 1 to 4 on these two runs).
+    A control meets its target per district and category when |realised share - target share| <= min(1.0 pp,
+    max(0.3 pp, 10 % of the target share)), on the population as PopulationSim writes it. (1) The new work-time-class
+    control meets its target in every district (run with the control). (2) The school-degree control meets its
+    census shares in every district. (3) At least 30 effective diaries stand behind the early and behind the late
+    persons of every district, counted on the diary a person really executes. (4) No existing hard district control
+    that meets its target with the control off misses it with the control on. The pair is judged only when it is a
+    valid pair (point 0 of the evaluation script: two different cache files and work directories, households and
+    members tied to their own batches, solve geography). A failure stops the work here and goes to the owner with
+    the target header; nothing is tuned. Meeting the targets is control fit against the run's own inputs, NOT a
+    validation of shift behaviour; this pair says what the control does to the POPULATION, nothing about traffic.
+source: >-
+  Run directories on the run server (one per run: cache, popsim_work, logs, run.json); committed copies of the
+  evaluation outputs under docs/runs/artifacts/shift-days-popsim-off-on-100pct-2026-12-05/ once the runs finish.
+issues:
+- '#709'
+decisions:
+- ADR-0219
+- ADR-0220
