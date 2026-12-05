@@ -18,7 +18,7 @@
 # Wolfsburg variant salzgitter: conditional early 0.147683, late 0.042141; target share early 0.0499, late 0.0142; SrV persons 526, n_effective 294.7
 # Wolfsburg variant region: conditional early 0.098348, late 0.029340; target share early 0.0332, late 0.0099; SrV persons 5823, n_effective 2343.2
 # Built 2026-12-05 by scripts/build_work_time_class_target.py --wolfsburg-rule destination (text sha256 c23b0191f1326c1c4aace19cf8ab9e6e77f12282cb4a4400cd43fb332eeb90ad)
-# Inputs (sha256 of the LF-normalised text with its build date blanked): target2026_work_by_employment_by_kreis.csv c8c5ec46abbc45ab8db06b220ac9de1b249deee8dc52e7b825a27d7bc9f431b3, srv2023_work_time_class_by_home_kreis.csv e10a6e75ce894c4f8d2d3d2d30aaeac9bd527bac4b1e14fd1e2d665adfb42457, srv2023_work_time_class_wolfsburg_inputs.csv 37ea23adbb57a9dd3720d9cb2e8c8d1cc36d241d3505f0da3bf5ec994403a925, zensus2022_school_degree_by_kreis_age.csv f6e81b55643f0e77e9d598de1e387ef4bf23209e2e53274657be41899fd00f05
+# Inputs (sha256 of the LF-normalised text with its build date blanked): target2026_work_by_employment_by_kreis.csv c8c5ec46abbc45ab8db06b220ac9de1b249deee8dc52e7b825a27d7bc9f431b3, srv2023_work_time_class_by_home_kreis.csv 3b89151c838df0300c0f690552c672ce7d71980398500115f436977d473ef8e5, srv2023_work_time_class_wolfsburg_inputs.csv d3610cf837debfbcea7626e71d7a3c5e06ffc8ced48ae272aca54f478c9a882b, zensus2022_school_degree_by_kreis_age.csv f6e81b55643f0e77e9d598de1e387ef4bf23209e2e53274657be41899fd00f05
 ars5,source,n_effective,early,late,evening,other
 03101,srv_home_kreis_shrunk,573.5,0.0241,0.008,0.0068,0.9611
 03102,srv_home_kreis_shrunk,294.7,0.0596,0.017,0.0071,0.9163
