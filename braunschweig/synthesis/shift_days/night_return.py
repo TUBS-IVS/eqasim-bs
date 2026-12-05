@@ -142,10 +142,9 @@ def _evening_persons_and_closure(trips: pd.DataFrame):
     # An imputed trip time is no observation (ADR-0219, "Known limit (imputed times)"): count whom that changes.
     _work_time_classes.log_imputed_time_class_effect(trips, log_tag=_LOG_TAG)
     evening = pd.Index(classes.loc[classes["work_time_class"] == "evening", "person_id"])
-    # The evening stay is the person's last stay in the order classify_persons reads (by arrival, a stay without
-    # arrival first); of an evening person it is either open (no departure) or closed after midnight.
-    last_stay = (stays.sort_values(["person_id", "arrival_min"], na_position="first", kind="stable")
-                 .drop_duplicates("person_id", keep="last"))
+    # The evening stay is the person's last stay as classify_persons chooses it (work_time_classes.last_stays);
+    # of an evening person it is either open (no departure) or closed after midnight.
+    last_stay = _work_time_classes.last_stays(stays, ["person_id"])
     closed = pd.Index(last_stay.loc[last_stay["departure_min"].notna(), "person_id"])
     returned = evening[evening.isin(closed)]
     evening_open = evening[~evening.isin(closed)]

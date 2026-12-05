@@ -377,6 +377,11 @@ def test_a_night_duty_that_ends_the_diary_is_in_no_pool():
     # contracted stays, or, under the earlier class rule, as an ordinary day with a night shift's times.
     ([("home", "work", 20, 20.5, True), ("work", "home", 24 + 40 / 60, 25, False)],
      "evening_stay_closed_after_midnight"),
+    # The same stay followed by a second stay at the own workplace (back at 02:00, home at 06:00): as in the person
+    # rule only the LAST stay decides, so it is no evening stay closed after midnight; the commute times (arrival
+    # 20:30, departure 06:00 the next day) look like a shift, so the donor stays out as contracted stays.
+    ([("home", "work", 20, 20.5, True), ("work", "shop", 24 + 40 / 60, 25, False), ("shop", "work", 25.5, 26, True),
+      ("work", "home", 30, 30.5, False)], "contracted_stays"),
 ])
 def test_a_donor_whose_commute_times_are_no_day_is_in_no_pool(legs, reason):
     trips = pd.DataFrame([_trip(21, i, before, after, dep, arr, own=own)

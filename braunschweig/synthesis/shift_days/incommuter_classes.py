@@ -472,6 +472,13 @@ def _minutes(seconds: float) -> float:
     return float(seconds) / 60.0
 
 
+def _last_stay_class(own: pd.DataFrame) -> str:
+    """``stay_class`` of the donor's LAST stay at the own workplace (rows of :func:`donor_work_stays` with
+    ``stay_class``), chosen by ``work_time_classes.last_stays``, the choice of the person rule."""
+    last = _wtc.last_stays(own.assign(arrival_min=own["arrival_s"].astype(float) / 60.0), ["person"])
+    return str(last["stay_class"].iloc[0])
+
+
 def _picked_commute_trips(ordered: pd.DataFrame) -> tuple:
     """The two trips the commute times come from when one donor's trips are read in the order of ``ordered``.
 
@@ -556,9 +563,11 @@ def donor_pools(donors: pd.DataFrame, hts_trips: pd.DataFrame, person_col: str) 
       short stays), ``shift_stay_not_from_home_to_home``, ``no_own_workplace_stay`` (e.g. a business-only day),
       ``unclosed_stay`` (no shift stay from home to home and a stay at the own workplace that is never closed:
       typically a night duty that ends the diary, or a stay closed only by a synthetic return),
-      ``evening_stay_closed_after_midnight`` (no shift stay from home to home and a stay that ``classify_stay`` calls
-      ``evening``: an arrival in the evening window closed by a readable departure after midnight, a night shift;
-      commuters from outside get no night shift, ADR-0219 decision 14),
+      ``evening_stay_closed_after_midnight`` (no shift stay from home to home, and the donor's LAST stay at the own
+      workplace, chosen as the person rule chooses it (``work_time_classes.last_stays``), is one ``classify_stay``
+      calls ``evening``: an arrival in the evening window closed by a readable departure after midnight, a night
+      shift; commuters from outside get no night shift, ADR-0219 decision 14; an earlier such stay decides nothing,
+      as in the person rule, and such a donor is left out by the later rules),
       ``untimed_leg_after_arrival`` (no shift stay from home to home and a stay at the own workplace left by a leg
       without departure time, e.g. the MiD summary leg of regular business trips: the stay has no end to classify),
       ``trip_order_disagrees`` (for the ordinary branch: the diary order and the departure order pick different
@@ -619,8 +628,8 @@ def donor_pools(donors: pd.DataFrame, hts_trips: pd.DataFrame, person_col: str) 
             # closed only by a synthetic return): the commute times would return the outbound trip twice or a
             # departure nobody reported, and commuters from outside get no night shift (ADR-0219, decision 14).
             result[pid] = (NOT_REPRESENTABLE, REASON_UNCLOSED, nan4)
-        elif (own["stay_class"] == "evening").any():
-            # A night shift closed by a readable departure after midnight (the evening class of
+        elif _last_stay_class(own) == "evening":
+            # The last stay is a night shift closed by a readable departure after midnight (the evening class of
             # work_time_classes): no night shift for commuters from outside (ADR-0219, decision 14), so the donor
             # is in no pool. Counted apart from unclosed_stay: here the end of the night is observed.
             result[pid] = (NOT_REPRESENTABLE, REASON_EVENING_CLOSED_AFTER_MIDNIGHT, nan4)

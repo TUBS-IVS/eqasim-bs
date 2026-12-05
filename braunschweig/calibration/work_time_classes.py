@@ -14,8 +14,12 @@ Vocabulary
   (priority order of :data:`SHIFT_CLASSES`). ``morning`` is a separate flag (a stay without
   arrival and a departure in :data:`MORNING_DEPARTURE`), never a class.
 
-Rules (all bounds inclusive, minutes after midnight)
-----------------------------------------------------
+Rules (all bounds inclusive whole minutes after midnight)
+---------------------------------------------------------
+A time counts in the whole minute it falls in (rounded down): the trip table gives minutes as seconds / 60,
+so 23:59:30 is the minute 23:59 and inside a window that ends at 23:59, and a stay length is the difference of
+the two whole minutes. SrV and the MiD seed give whole minutes, which this leaves as they are.
+
 * ``early`` / ``late``: ONE stay meets arrival, departure and stay length of :data:`EARLY` /
   :data:`LATE` at the same time; two stays never combine into one class.
 * ``evening``: the person's last stay has an arrival in :data:`EVENING_ARRIVAL` (20:00 to 23:59)
@@ -139,12 +143,36 @@ _STAY_COLUMNS = ("arrival_min", "departure_min", "terminal")
 
 
 def _within(values: pd.Series, bounds: tuple) -> pd.Series:
-    """Inclusive range test; NaN is False."""
+    """Inclusive range test on whole minutes (:func:`_whole_minutes`); NaN is False."""
     return values.between(bounds[0], bounds[1])
 
 
+def _whole_minutes(values: pd.Series) -> pd.Series:
+    """The whole minute each time falls in (rounded down; NaN stays NaN): the module's time resolution, so a
+    trip-table time a few seconds past the last minute of a window (seconds / 60) is not lost in the gap
+    between two inclusive whole-minute bounds. Whole minutes (SrV, MiD) are unchanged."""
+    return np.floor(values.astype(float))
+
+
+def _ordered_stays(stays: pd.DataFrame, keys: list) -> pd.DataFrame:
+    """The stays in the order the person rule reads them: by person, then by arrival, a stay without arrival
+    first. The last row of a person is the person's LAST stay, the only one that can make an evening day."""
+    return stays.sort_values(keys + ["arrival_min"], na_position="first", kind="stable")
+
+
+def last_stays(stays: pd.DataFrame, keys: Sequence[str]) -> pd.DataFrame:
+    """One row per person: the LAST stay as :func:`classify_persons` chooses it (the one owner of that choice).
+
+    ``stays`` needs the ``keys`` columns and ``arrival_min``. A caller that must know how a person's evening day
+    ends (open, or closed by a departure after midnight) reads it from this row.
+    """
+    keys = list(keys)
+    frame = _ordered_stays(stays, keys)
+    return frame[~frame.duplicated(subset=keys, keep="last")]
+
+
 def _shift_masks(arrival: pd.Series, departure: pd.Series) -> tuple:
-    """``(is_late, is_early)`` masks of stays with arrival, departure and stay length."""
+    """``(is_late, is_early)`` masks of stays with arrival, departure and stay length (whole minutes)."""
     length = departure - arrival
     late = (_within(arrival, LATE["arrival"]) & _within(departure, LATE["departure"])
             & _within(length, LATE["stay"]))
@@ -174,7 +202,8 @@ def classify_stay(arrival_min: float, departure_min: float) -> str:
     arrival_min, departure_min:
         Minutes after midnight.
     """
-    arrival, departure = pd.Series([float(arrival_min)]), pd.Series([float(departure_min)])
+    arrival = _whole_minutes(pd.Series([float(arrival_min)]))
+    departure = _whole_minutes(pd.Series([float(departure_min)]))
     if bool(_evening_mask(arrival, departure, pd.Series([False])).iloc[0]):
         return "evening"
     late, early = _shift_masks(arrival, departure)
@@ -213,13 +242,13 @@ def classify_persons(stays: pd.DataFrame, keys: Sequence[str], *, log: bool = Tr
     if stays.empty:
         return pd.DataFrame(columns=keys + ["work_time_class", "morning"])
 
-    frame = stays.sort_values(keys + ["arrival_min"], na_position="first", kind="stable")
-    arrival = frame["arrival_min"].astype(float)
-    departure = frame["departure_min"].astype(float)
+    frame = _ordered_stays(stays, keys)
+    arrival = _whole_minutes(frame["arrival_min"])
+    departure = _whole_minutes(frame["departure_min"])
     late, early = _shift_masks(arrival, departure)
     morning = arrival.isna() & _within(departure, MORNING_DEPARTURE)
     evening_stay = _evening_mask(arrival, departure, frame["terminal"].astype(bool))
-    # Only the person's LAST stay can be an evening day.
+    # Only the person's LAST stay can be an evening day (the order of _ordered_stays, shared with last_stays).
     is_last = ~frame.duplicated(subset=keys, keep="last")
     flags = pd.DataFrame({
         "evening": evening_stay & is_last, "late": late, "early": early, "morning": morning,

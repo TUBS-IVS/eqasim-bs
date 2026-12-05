@@ -55,13 +55,38 @@ def test_two_stays_never_combine_into_one_class():
     (1190, 1500, False, "other"),     # 19:50 arrival: before the evening window, although it ends after midnight
     (1295, 1400, False, "other"),     # an evening arrival with a departure before midnight is not an evening day
     (1435, NAN, True, "evening"),     # 23:55 arrival that ends the day
+    (1439, NAN, True, "evening"),     # 23:59, the last minute of the window
+    (1439.5, NAN, True, "evening"),   # 23:59:30 on the trip table (seconds / 60): still the minute 23:59
     (1440, NAN, True, "other"),       # 00:00 the next day is no evening arrival
+    (1230, 1440, False, "evening"),   # a departure at exactly midnight closes the stay after midnight
+    (1230, 1439.5, False, "other"),   # 23:59:30 is before midnight
 ])
 def test_the_evening_day_covers_open_and_after_midnight_stays(arrival, departure, terminal, expected):
     stays = {"person_id": [9], "arrival_min": [arrival], "departure_min": [departure], "terminal": [terminal]}
     assert _classes(stays) == {9: expected}
     if not np.isnan(departure):  # the single-stay rule agrees on a stay with both times
         assert W.classify_stay(arrival, departure) == expected
+
+
+@pytest.mark.parametrize("arrival, departure, expected", [
+    # The trip table gives minutes as seconds / 60: a time counts in the whole minute it falls in, so a few
+    # seconds past the last minute of a window are still inside it (every bound is a whole minute, inclusive).
+    (900.5, 1300, "late"),            # arrival 15:00:30, the last minute of the late arrival window
+    (750, 1350.5, "late"),            # stay 600 whole minutes (12:30 to 22:30:30), the late maximum
+    (870.5, 1230, "late"),            # 14:30:30 to 20:30: 360 whole minutes (359.5 exact), the late minimum
+    (420.5, 900.5, "early"),          # arrival 07:00:30 and departure 15:00:30, the last minutes of both windows
+    (901, 1300, "other"),             # 15:01 is past the late arrival window
+    (750, 1351, "other"),             # 601 minutes is past the late maximum
+])
+def test_a_time_counts_in_the_whole_minute_it_falls_in(arrival, departure, expected):
+    stays = {"person_id": [9], "arrival_min": [arrival], "departure_min": [departure], "terminal": [False]}
+    assert _classes(stays) == {9: expected} and W.classify_stay(arrival, departure) == expected
+
+
+def test_the_morning_flag_counts_a_departure_in_the_last_minute_of_its_window():
+    stays = {"person_id": [1, 2], "arrival_min": [NAN, NAN], "departure_min": [450.5, 451.0]}
+    out = W.classify_persons(_frame(stays), ["person_id"]).set_index("person_id")
+    assert out["morning"].to_dict() == {1: True, 2: False}
 
 
 def test_a_stay_without_arrival_or_departure_has_no_early_or_late_class():
@@ -144,6 +169,18 @@ def test_a_broken_sequence_after_an_evening_arrival_is_not_an_evening_day():
     last = _srv([(1, 1, 1, 1, 7, 1280, 1300, -1)])
     out = W.classify_persons(W.stays_from_srv(last), ["HHNR", "PNR"])
     assert out["work_time_class"].iloc[0] == "evening"
+
+
+@pytest.mark.parametrize("leaves_work_min, expected", [
+    (1480, "evening"),   # SrV runs E_BEGINN past 1440: 00:40 the next day closes the 20:30 stay after midnight
+    (1440, "evening"),   # exactly midnight
+    (1400, "other"),     # 23:20, before midnight
+])
+def test_a_srv_evening_stay_closed_after_midnight_is_an_evening_day(leaves_work_min, expected):
+    trips = _srv([(1, 1, 1, 1, 7, 1200, 1230, -1), (1, 1, 2, 7, 1, leaves_work_min, leaves_work_min + 30, -1)])
+    stays = W.stays_from_srv(trips)
+    assert stays[["arrival_min", "departure_min", "terminal"]].values.tolist() == [[1230, leaves_work_min, False]]
+    assert W.classify_persons(stays, ["HHNR", "PNR"])["work_time_class"].tolist() == [expected]
 
 
 def test_srv_next_trip_from_elsewhere_censors_the_stay():
