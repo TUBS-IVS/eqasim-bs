@@ -19,7 +19,10 @@ from tests.test_mid_donor import _synthetic_mid
 
 # Columns the shift-days plan adds by name; the frozen baseline predates them ("Off means" rule).
 SHIFT_DAYS_PLAN_COLUMNS = ("building_id", OWN_WORKPLACE_COLUMN, "work_location_id", "is_morning_return",
-                           FOLLOWED_BY_DROPPED_LEG_COLUMN, TIME_IMPUTED_COLUMN)
+                           FOLLOWED_BY_DROPPED_LEG_COLUMN, TIME_IMPUTED_COLUMN,
+                           # Added after the baseline was frozen (ADR-0220): the fixture's next-day flag (every leg on the
+                           # reporting day, so the compared times are unchanged) and the trip build's day-placement mark.
+                           "W_FOLGETAG", "day_placement_inconsistent")
 
 
 def raw_mid():

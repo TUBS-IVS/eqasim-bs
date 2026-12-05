@@ -61,20 +61,20 @@ def _write_mid_attribute_fixture(tmp_path):
     # rbW summary leg; W_SO1 1 on the first leg = diary starts at home, 809 =
     # not-applicable placeholder on the second leg, since only the FIRST leg's
     # W_SO1 feeds diary_facts.compute_diary_facts). Columns copied verbatim
-    # from braunschweig.popsim.mid.donor.MID_WEGE_REQUIRED_COLS.
+    # from braunschweig.popsim.mid.donor.MID_WEGE_REQUIRED_COLS (W_FOLGETAG 0: every leg on the reporting day).
     _wege_persons = [
         (1, 1), (1, 2), (2, 1), (2, 2), (2, 3), (2, 4),
         (3, 1), (3, 2), (3, 3), (3, 4),
     ]
     _wege_rows = [
-        "H_ID,P_ID,W_ID,W_ZWECK,hvm_imp,W_SZS,W_SZM,W_AZS,W_AZM,wegkm_imp,wegmin_imp1,W_RBW,W_SO1,HP_ALTER"
+        "H_ID,P_ID,W_ID,W_ZWECK,hvm_imp,W_SZS,W_SZM,W_AZS,W_AZM,wegkm_imp,wegmin_imp1,W_RBW,W_SO1,HP_ALTER,W_FOLGETAG"
     ]
     for h_id, p_id in _wege_persons:
         # The trailing 40 is HP_ALTER, required by MID_WEGE_REQUIRED_COLS since issue #372
         # (the passive-escort pairing reads it to identify the accompanying adult); this
         # fixture does not exercise the pairing, so one adult age is used on every leg.
-        _wege_rows.append(f"{h_id},{p_id},1,1,4,7,0,7,30,10.0,30,0,1,40")
-        _wege_rows.append(f"{h_id},{p_id},2,8,4,17,0,17,30,10.0,30,0,809,40")
+        _wege_rows.append(f"{h_id},{p_id},1,1,4,7,0,7,30,10.0,30,0,1,40,0")
+        _wege_rows.append(f"{h_id},{p_id},2,8,4,17,0,17,30,10.0,30,0,809,40,0")
     (tmp_path / "MiD2023_Wege.csv").write_text("\n".join(_wege_rows) + "\n", encoding="utf-8")
 
 
@@ -312,12 +312,12 @@ def _write_student_fixture(tmp_path):
         + "".join(f"{h},{p},{age},{sex},{taet},1,3,1,5,{anz},1.0,{kw},1,1,0\n"
                   for h, p, age, sex, taet, anz, kw in persons),
         encoding="utf-8")
-    rows = ["H_ID,P_ID,W_ID,W_ZWECK,hvm_imp,W_SZS,W_SZM,W_AZS,W_AZM,wegkm_imp,wegmin_imp1,W_RBW,W_SO1,HP_ALTER"]
+    rows = ["H_ID,P_ID,W_ID,W_ZWECK,hvm_imp,W_SZS,W_SZM,W_AZS,W_AZM,wegkm_imp,wegmin_imp1,W_RBW,W_SO1,HP_ALTER,W_FOLGETAG"]
     for h, p, *_rest in persons:
         if (h, p) == (5, 1):
             continue
-        rows.append(f"{h},{p},1,1,4,7,0,7,30,10.0,30,0,1,40")
-        rows.append(f"{h},{p},2,8,4,17,0,17,30,10.0,30,0,809,40")
+        rows.append(f"{h},{p},1,1,4,7,0,7,30,10.0,30,0,1,40,0")
+        rows.append(f"{h},{p},2,8,4,17,0,17,30,10.0,30,0,809,40,0")
     (tmp_path / "MiD2023_Wege.csv").write_text("\n".join(rows) + "\n", encoding="utf-8")
 
 

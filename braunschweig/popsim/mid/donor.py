@@ -138,6 +138,10 @@ MID_WEGE_REQUIRED_COLS = (
     # #372). Required rather than optional so a delivery without it fails at LOAD time with a
     # message naming the column, instead of deep inside map_purpose after the balancing.
     "HP_ALTER",
+    # W_FOLGETAG (MiD codeplan "Ankunftszeit am Folgetag": 0 no, 1 yes, 701 rbW not collected) places every reported
+    # clock on its day in the trip build, the seed's stays and stage A (ADR-0220); the next day is never guessed, so a
+    # delivery without it fails at LOAD time instead of in the trip build.
+    "W_FOLGETAG",
 )
 
 

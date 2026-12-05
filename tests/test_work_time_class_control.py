@@ -337,7 +337,7 @@ def _donor_day():
     attributes = pd.DataFrame({"donor_id": ["9_1"], "sex": ["male"], "age": [40], "employed": [True]})
     wege = pd.DataFrame({
         "H_ID": [9, 9], "P_ID": [1, 1], "W_ID": [1, 2], "W_ZWECK": [1, 2], "hvm_imp": [4, 4],
-        "W_SZS": [13, 21], "W_SZM": [30, 30], "W_AZS": [14, 22], "W_AZM": [0, 0],
+        "W_FOLGETAG": 0, "W_SZS": [13, 21], "W_SZM": [30, 30], "W_AZS": [14, 22], "W_AZM": [0, 0],
         "wegkm": [5.0, 3.0], "wegkm_imp": [5.0, 3.0]})
     return donors, attributes, wege
 

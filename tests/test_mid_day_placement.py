@@ -18,7 +18,7 @@ H = 3600.0
 PLACEMENT_LOGGER = "braunschweig.popsim.mid_day_placement"
 
 #: (legs, expected own trip times or None when the chain is replaced, outcome text of the placement log, warns)
-#: A leg is (W_ZWECK, (W_SZS, W_SZM, W_AZS, W_AZM), W_FOLGETAG); None is a missing flag.
+#: A leg is (W_ZWECK, (W_SZS, W_SZM, W_AZS, W_AZM), W_FOLGETAG).
 _CASES = {
     # The return home after midnight is flagged: arrival and departure on the next day, nothing repaired.
     "overnight_return_flagged": (
@@ -38,10 +38,6 @@ _CASES = {
     "arrival_five_minutes_after_the_next_departure": (
         [(1, (7, 0, 7, 35), 0), (4, (7, 30, 7, 45), 0), (8, (17, 0, 17, 30), 0)],
         [(7 * H, 7.5 * H), (7.5 * H, 7.75 * H), (17 * H, 17.5 * H)], "overlap repaired 1/1", False),
-    # A missing flag is no evidence of the next day: placed as reported on the same day, counted, warned.
-    "missing_flag": (
-        [(1, (6, 0, 6, 40), None), (8, (14, 30, 15, 0), 0)],
-        [(6 * H, 6 * H + 2400.0), (14.5 * H, 15 * H)], "missing flag (read as same day) 1/1", True),
     # A flagged leg whose clocks follow the previous leg's: the flag puts it on the next day (47:55), past the plan
     # bound, so the chain is replaced; the clock-order rule had kept it at 23:55 on the same day.
     "flag_puts_a_late_leg_past_the_plan_bound": (
@@ -63,7 +59,7 @@ def _wege(legs) -> pd.DataFrame:
 def test_a_fully_reported_diary_is_placed_by_the_next_day_flag(case, caplog):
     """No reported clock is moved to another day without the flag: kept chains carry their clocks on the flag's day
     (repaired only by a same-day swap or an overlap cut), contradicted chains are replaced, and the placement log
-    counts the outcome and warns when an inconsistent chain or a missing flag occurs."""
+    counts the outcome and warns when an inconsistent chain occurs."""
     from braunschweig.popsim.trips import build_validated_trip_table
     legs, expected, outcome, warns = _CASES[case]
     with caplog.at_level(logging.INFO, logger=PLACEMENT_LOGGER):
@@ -80,6 +76,24 @@ def test_a_fully_reported_diary_is_placed_by_the_next_day_flag(case, caplog):
     assert len(records) == 1
     assert outcome in records[0].getMessage()
     assert records[0].levelno == (logging.WARNING if warns else logging.INFO)
+
+
+@pytest.mark.parametrize("damage, error", [("missing_column", KeyError), ("missing_value", ValueError)])
+def test_a_missing_next_day_flag_raises(damage, error):
+    """The next day is never guessed: without the W_FOLGETAG column, or with a row without a value, the trip build
+    raises under next_day_flag (as the seed and stage A do) and names the column; clock_order needs no flag."""
+    from braunschweig.popsim.trips import build_validated_trip_table
+    wege = _wege([(1, (6, 0, 6, 40), 0), (8, (14, 30, 15, 0), 0)])
+    if damage == "missing_column":
+        wege = wege.drop(columns=["W_FOLGETAG"])
+    else:
+        wege.loc[0, "W_FOLGETAG"] = np.nan
+    persons = pd.DataFrame({"person_id": ["p"], "H_ID": [1], "P_ID": [1]})
+    with pytest.raises(error, match="W_FOLGETAG"):
+        build_validated_trip_table(persons, wege, resample=True, random_seed=0)
+    table, _report = build_validated_trip_table(persons, wege, resample=True, random_seed=0,
+                                                mid_day_placement="clock_order")
+    assert table.loc[table["W_ID"].notna(), "departure_time"].tolist() == [6 * H, 14.5 * H]
 
 
 def test_the_clock_order_placement_reproduces_the_trip_build_before_the_flag():

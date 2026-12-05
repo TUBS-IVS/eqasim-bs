@@ -60,7 +60,7 @@ def _wege_fixture() -> pd.DataFrame:
         "W_ID":      [1, 2, 1, 2, 1, 2],
         "W_ZWECK":   [6, 8, 1, 8, 1, 8],
         "hvm_imp":   [4, 4, 4, 4, 4, 4],
-        "W_SZS":     [7, 7, 8, 17, 8, 17],
+        "W_FOLGETAG": 0, "W_SZS":     [7, 7, 8, 17, 8, 17],
         "W_SZM":     [0, 30, 0, 0, 0, 0],
         "W_AZS":     [7, 7, 8, 17, 8, 17],
         "W_AZM":     [15, 45, 30, 30, 40, 40],
@@ -444,7 +444,7 @@ def test_build_home_office_donor_pool_distinguishes_chain_dropped_from_immobile(
         # imputation) is skipped; stage B (attribute-matched chain replacement) then tries to
         # match "21_1" (sex "female") against the only other donor, "20_1" (sex "male") -- the
         # never-relaxed first key -- and fails deterministically.
-        "W_SZS":     [8, 17, 99, 99],
+        "W_FOLGETAG": 0, "W_SZS":     [8, 17, 99, 99],
         "W_SZM":     [0, 0, 99, 99],
         "W_AZS":     [8, 17, 99, 99],
         "W_AZM":     [30, 30, 99, 99],
@@ -576,7 +576,7 @@ def _rbw_wege_fixture() -> pd.DataFrame:
         "W_RBW":     [0, 1, 0],
         "W_SO1":     [1, 809, 809],  # the day starts AT HOME (1), so no leading arrive-home leg
         "hvm_imp":   [4, 4, 4],
-        "W_SZS":     [8, 12, 17],
+        "W_FOLGETAG": 0, "W_SZS":     [8, 12, 17],
         "W_SZM":     [0, 0, 0],
         "W_AZS":     [8, 12, 17],
         "W_AZM":     [30, 15, 30],
@@ -659,7 +659,7 @@ def _filter_donors_fixture() -> tuple[pd.DataFrame, pd.DataFrame]:
         # The time/mode/length columns the trip-table build needs, so the same fixture drives
         # both filter_donor_diaries alone and the whole pool builder.
         "hvm_imp":   [4, 4, 4, 4, 4],
-        "W_SZS":     [8, 17, 8, 17, 12],
+        "W_FOLGETAG": 0, "W_SZS":     [8, 17, 8, 17, 12],
         "W_SZM":     [0, 0, 0, 0, 0],
         "W_AZS":     [8, 17, 8, 17, 12],
         "W_AZM":     [30, 30, 30, 30, 15],
@@ -931,7 +931,7 @@ def _open_chain_frames() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
         "W_RBW":     [0, 0, 0],
         "W_SO1":     [1, 1, 809],
         "hvm_imp":   [4, 4, 4],
-        "W_SZS":     [8, 9, 11],
+        "W_FOLGETAG": 0, "W_SZS":     [8, 9, 11],
         "W_SZM":     [0, 0, 0],
         "W_AZS":     [8, 9, 11],
         "W_AZM":     [30, 20, 20],

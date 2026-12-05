@@ -27,20 +27,20 @@ An ``inconsistent`` person keeps its placed times and is marked in :data:`DAY_PL
 ``PlanValidator`` reports the marker as the issue ``day_placement_inconsistent``, so the person is unfixable and goes
 the existing route (``trips.build_validated_trip_table``: the attribute-matched replacement of stage B). A person with
 an unreadable time is placed but not repaired here: stage A owns that chain (it reads the same clocks and flags,
-``time_imputation.chain_evidence``). A missing flag value is read as no evidence of the next day (no 24 h shift) and
-counted; a value outside the codebook raises (``work_time_classes.mid_next_day_flags``).
+``time_imputation.chain_evidence``). A missing ``W_FOLGETAG`` column or a missing value raises
+(:func:`require_next_day_flags`), like the seed's stays and stage A; a value outside the codebook raises
+(``work_time_classes.mid_next_day_flags``). The next day is never guessed.
 
-Every person is counted by one outcome (:data:`OUTCOMES`) and the persons with a missing flag on a readable trip
-separately; the counts and rates are logged by :func:`log_placement_report`, which warns when the inconsistent and
-the flag-missing persons together exceed the configured share of the placed persons (config key
-``braunschweig.population.popsim.mid_day_placement_inconsistent_warn_share``).
+Every person is counted by one outcome (:data:`OUTCOMES`); the counts and rates are logged by
+:func:`log_placement_report`, which warns when the inconsistent persons exceed the configured share of the persons
+with every time readable (config key ``braunschweig.population.popsim.mid_day_placement_inconsistent_warn_share``).
 
 Modes (config key ``braunschweig.population.popsim.mid_day_placement``; meaning and the combination with
 ``braunschweig.population.popsim.time_imputation_mode``: ``braunschweig.popsim.stage.config_keys``):
 ``next_day_flag`` (default) is the rule above; ``clock_order`` is the OFF path, the clock-order midnight repair of
 ``fix_trip_times`` for every diary, byte-identical to the trip build of commit d5a71328
-(``tests/fixtures/mid_day_placement_clock_order_base_d5a71328.csv``). A table without a ``W_FOLGETAG`` column (a
-source without the flag) keeps the clock-order rule in either mode, logged as a warning with its rate.
+(``tests/fixtures/mid_day_placement_clock_order_base_d5a71328.csv``). Sources without the flag (ENTD) never reach
+the MiD trip build; their days come from their own clock-order repair.
 
 Pure pandas; no synpp.
 """
@@ -63,7 +63,7 @@ MODE_CLOCK_ORDER = "clock_order"
 MID_DAY_PLACEMENTS = (MODE_NEXT_DAY_FLAG, MODE_CLOCK_ORDER)
 DEFAULT_MID_DAY_PLACEMENT = MODE_NEXT_DAY_FLAG
 
-#: Warn bound in [0, 1] on the share of placed persons that are inconsistent or carry a missing flag. ASSUMPTION:
+#: Warn bound in [0, 1] on the share of the persons with every time readable that are inconsistent. ASSUMPTION:
 #: 1 %; it only sets a log level (config key ``braunschweig.population.popsim.mid_day_placement_inconsistent_warn_share``).
 DEFAULT_INCONSISTENT_WARN_SHARE = 0.01
 
@@ -95,6 +95,23 @@ def resolve_mid_day_placement(value: str | None) -> str:
         raise ValueError(f"[popsim.mid_day_placement] mid_day_placement={mode!r} (config key "
                          f"braunschweig.population.popsim.mid_day_placement); expected one of {MID_DAY_PLACEMENTS}")
     return mode
+
+
+def require_next_day_flags(frame: pd.DataFrame, *, where: str, id_columns: tuple = ("person_id",)) -> None:
+    """Raise when ``frame`` has no :data:`NEXT_DAY_FLAG_COLUMN` or a row without a value (the next day is never
+    guessed, the policy of the seed's stays and of stage A). The message names the column, the number of rows and up
+    to five of them by ``id_columns`` (those present)."""
+    if NEXT_DAY_FLAG_COLUMN not in frame.columns:
+        raise KeyError(f"{where}: mid_day_placement=next_day_flag needs the MiD Wege column {NEXT_DAY_FLAG_COLUMN!r} "
+                       f"(the next-day flag); the table has none ({len(frame)} rows). Load it with the MiD delivery "
+                       "(mid.MID_WEGE_REQUIRED_COLS), or set braunschweig.population.popsim.mid_day_placement to "
+                       "clock_order for the legacy rule.")
+    missing = frame[NEXT_DAY_FLAG_COLUMN].isna().to_numpy()
+    if missing.any():
+        columns = [c for c in id_columns if c in frame.columns]
+        examples = frame.loc[missing, columns].head(5).to_dict("records") if columns else []
+        raise ValueError(f"{where}: {int(missing.sum())} of {len(frame)} rows have no {NEXT_DAY_FLAG_COLUMN!r} value, "
+                         f"e.g. {examples}; the next day is never guessed from the clock times.")
 
 
 def resolve_inconsistent_warn_share(value: float | None) -> float:
@@ -202,14 +219,12 @@ def repair_placed_trip_times(times: pd.DataFrame) -> PlacementRepair:
                            unreadable_person=unreadable_person)
 
 
-def placement_report(person_ids: pd.Series, repair: PlacementRepair, flag_missing: np.ndarray,
-                     arrival_day_offset_positive: np.ndarray) -> dict:
-    """Counts per outcome (one per person), persons with a missing flag on a readable trip, and persons placed
-    across midnight by the flag."""
+def placement_report(person_ids: pd.Series, repair: PlacementRepair, arrival_day_offset_positive: np.ndarray) -> dict:
+    """Counts per outcome (one per person) and the persons placed across midnight by the flag."""
     frame = pd.DataFrame({
         "person": person_ids.to_numpy(), "inconsistent": repair.inconsistent, "swapped": repair.swapped,
         "overlap": repair.overlap_repaired, "unreadable": repair.unreadable_person,
-        "flag_missing": flag_missing & ~repair.unreadable_person, "next_day": arrival_day_offset_positive})
+        "next_day": arrival_day_offset_positive})
     per_person = frame.groupby("person", sort=False).any()
     outcome = np.select(
         [per_person["unreadable"], per_person["inconsistent"], per_person["swapped"], per_person["overlap"]],
@@ -218,36 +233,32 @@ def placement_report(person_ids: pd.Series, repair: PlacementRepair, flag_missin
     counts = {name: int((outcome == name).sum()) for name in OUTCOMES}
     readable = ~per_person["unreadable"]
     return {"n_persons": int(len(per_person)), "outcomes": counts,
-            "n_flag_missing": int(per_person["flag_missing"].sum()),
             "n_placed_on_next_day": int((per_person["next_day"] & readable).sum())}
 
 
 def log_placement_report(report: dict, *, warn_share: float, log_tag: str) -> None:
-    """Log the outcome rates; WARNING when inconsistent plus flag-missing persons exceed ``warn_share`` of the
-    persons with every time readable (the persons this step places and repairs)."""
+    """Log the outcome rates; WARNING when the inconsistent persons exceed ``warn_share`` of the persons with every
+    time readable (the persons this step places and repairs)."""
     n_readable = report["n_persons"] - report["outcomes"][OUTCOME_UNREADABLE]
-    n_fallback = report["outcomes"][OUTCOME_INCONSISTENT] + report["n_flag_missing"]
-    share = n_fallback / n_readable if n_readable else 0.0
+    n_inconsistent = report["outcomes"][OUTCOME_INCONSISTENT]
+    share = n_inconsistent / n_readable if n_readable else 0.0
 
     def rate(n: int, total: int) -> str:
         return f"{n}/{total} ({100.0 * n / total if total else 0.0:.2f}%)"
 
     log = logger.warning if share > warn_share else logger.info
     log("%s MiD day placement by the next-day flag W_FOLGETAG: of %d persons with every time readable, placed as "
-        "reported %s, clear swap repaired %s, overlap repaired %s, inconsistent (not moved; unfixable, stage B) %s, "
-        "missing flag (read as same day) %s, placed across midnight by the flag %s; %d persons with an unreadable "
-        "time left to stage A; inconsistent plus missing flag %s (warn above %.1f%%)",
+        "reported %s, clear swap repaired %s, overlap repaired %s, inconsistent (not moved; unfixable, stage B) %s "
+        "(warn above %.1f%%), placed across midnight by the flag %s; %d persons with an unreadable time left to "
+        "stage A",
         log_tag, n_readable, rate(report["outcomes"][OUTCOME_PLACED], n_readable),
         rate(report["outcomes"][OUTCOME_SWAP_REPAIRED], n_readable),
-        rate(report["outcomes"][OUTCOME_OVERLAP_REPAIRED], n_readable),
-        rate(report["outcomes"][OUTCOME_INCONSISTENT], n_readable), rate(report["n_flag_missing"], n_readable),
-        rate(report["n_placed_on_next_day"], n_readable), report["outcomes"][OUTCOME_UNREADABLE],
-        rate(n_fallback, n_readable), 100.0 * warn_share)
+        rate(report["outcomes"][OUTCOME_OVERLAP_REPAIRED], n_readable), rate(n_inconsistent, n_readable),
+        100.0 * warn_share, rate(report["n_placed_on_next_day"], n_readable), report["outcomes"][OUTCOME_UNREADABLE])
 
 
-def log_clock_order_rule(n_persons: int, *, reason: str, log_tag: str, warn: bool) -> None:
-    """Log that the clock-order rule of ``fix_trip_times`` places the days, with its rate (every person of the
-    table): INFO for the configured OFF path, WARNING (``warn``) for a table without the flag column."""
-    log = logger.warning if warn else logger.info
-    log("%s MiD day placement: the clock-order midnight repair of fix_trip_times places %d/%d persons (100.00%%) "
-        "(%s); no next-day flag is read", log_tag, n_persons, n_persons, reason)
+def log_clock_order_rule(n_persons: int, *, log_tag: str) -> None:
+    """Log the configured OFF path with its rate: the clock-order repair of ``fix_trip_times`` places every person of
+    the table, no next-day flag is read."""
+    logger.info("%s MiD day placement: mid_day_placement=clock_order, the clock-order midnight repair of "
+                "fix_trip_times places %d/%d persons (100.00%%); no next-day flag is read", log_tag, n_persons, n_persons)

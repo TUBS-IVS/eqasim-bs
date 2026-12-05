@@ -21,7 +21,7 @@ import pandas as pd
 from braunschweig.popsim.mid_day_placement import (
     DAY_PLACEMENT_INCONSISTENT_COLUMN, MODE_CLOCK_ORDER, MODE_NEXT_DAY_FLAG, NEXT_DAY_FLAG_COLUMN,
     log_clock_order_rule, log_placement_report, placement_report, repair_placed_trip_times,
-    resolve_inconsistent_warn_share, resolve_mid_day_placement,
+    require_next_day_flags, resolve_inconsistent_warn_share, resolve_mid_day_placement,
 )
 from braunschweig.popsim.seed import MID_SEED_COLUMNS
 from data.hts import hts
@@ -1308,11 +1308,13 @@ def _place_trip_days_by_next_day_flag(df: pd.DataFrame, *, warn_share: float) ->
     and stage A use it too; the own ``wegmin_imp1`` decides the day of a flagged trip's departure when its arrival
     is unreadable); the times are then repaired without any day shift
     (``mid_day_placement.repair_placed_trip_times``). Writes the times and :data:`DAY_PLACEMENT_INCONSISTENT_COLUMN`
-    and logs the outcome rates; a ``W_FOLGETAG`` value outside the codebook raises.
+    and logs the outcome rates. A missing ``W_FOLGETAG`` column or value raises
+    (``mid_day_placement.require_next_day_flags``), and so does a value outside the codebook.
     """
     from braunschweig.calibration.work_time_classes import mid_next_day_flags, mid_next_day_offsets
     from braunschweig.popsim.time_imputation import valid_wegmin_minutes
 
+    require_next_day_flags(df, where="[popsim.trips] build_trip_table", id_columns=("person_id", "trip_key"))
     flags = mid_next_day_flags(df[NEXT_DAY_FLAG_COLUMN])
     duration = None
     if "wegmin_imp1" in df.columns:
@@ -1322,7 +1324,6 @@ def _place_trip_days_by_next_day_flag(df: pd.DataFrame, *, warn_share: float) ->
         flags, df["departure_time"], df["arrival_time"], [df["person_id"]], day_length=86400.0, duration=duration)
     departure = (df["departure_time"] + 86400.0 * departure_day).to_numpy(dtype=float)
     arrival = (df["arrival_time"] + 86400.0 * arrival_day).to_numpy(dtype=float)
-    flag_missing = flags.isna().to_numpy()
     times = pd.DataFrame({"departure_time": departure, "arrival_time": arrival,
                           "is_first_trip": df["is_first_trip"].to_numpy(),
                           "is_last_trip": df["is_last_trip"].to_numpy()}, index=df.index)
@@ -1332,7 +1333,7 @@ def _place_trip_days_by_next_day_flag(df: pd.DataFrame, *, warn_share: float) ->
     df[DAY_PLACEMENT_INCONSISTENT_COLUMN] = repair.inconsistent
     with np.errstate(invalid="ignore"):
         on_next_day = arrival >= 86400.0
-    log_placement_report(placement_report(df["person_id"], repair, flag_missing, on_next_day),
+    log_placement_report(placement_report(df["person_id"], repair, on_next_day),
                          warn_share=warn_share, log_tag="[popsim.trips]")
     return df
 
@@ -1391,8 +1392,8 @@ def build_trip_table(
        clock is placed on its day by MiD's next-day flag ``W_FOLGETAG`` and the times are repaired
        without any 24 h shift; a person whose placed times stay inconsistent is marked in
        ``mid_day_placement.DAY_PLACEMENT_INCONSISTENT_COLUMN`` (the rule and the counted outcomes:
-       ``braunschweig.popsim.mid_day_placement`` module docstring; ADR-0220). ``clock_order`` (the
-       OFF path) and a Wege table without ``W_FOLGETAG``: ``hts.fix_trip_times`` repairs negative
+       ``braunschweig.popsim.mid_day_placement`` module docstring; ADR-0220); a missing ``W_FOLGETAG``
+       column or value raises. ``clock_order`` (the OFF path): ``hts.fix_trip_times`` repairs negative
        durations (swap / +24 h midnight crossing guessed from the clock order) and overlapping trips.
     7. ``trip_duration = arrival_time - departure_time``; ``hts.compute_activity_duration``
        (NaN on last trip of each person).
@@ -1480,7 +1481,7 @@ def build_trip_table(
         ``next_day_flag`` (``None``, the default) or ``clock_order`` (byte-identical to the trip build
         of commit d5a71328).
     mid_day_placement_inconsistent_warn_share:
-        Warn bound in [0, 1] of the placement's inconsistent and flag-missing persons (config key
+        Warn bound in [0, 1] of the placement's inconsistent persons (config key
         ``braunschweig.population.popsim.mid_day_placement_inconsistent_warn_share``); ``None`` uses
         ``mid_day_placement.DEFAULT_INCONSISTENT_WARN_SHARE``. It only sets a log level.
 
@@ -1494,7 +1495,7 @@ def build_trip_table(
         :data:`OWN_WORKPLACE_COLUMN`, :data:`FOLLOWED_BY_DROPPED_LEG_COLUMN` and
         :data:`TIME_IMPUTED_COLUMN` (False on every row here) (plus
         ``KEEPS_OPEN_END_COLUMN`` when ``open_end_donors`` is given, and
-        ``DAY_PLACEMENT_INCONSISTENT_COLUMN`` when the next-day flag placed the days).
+        ``DAY_PLACEMENT_INCONSISTENT_COLUMN`` in the ``next_day_flag`` mode).
     """
     placement = resolve_mid_day_placement(mid_day_placement)
     # One trip chain per unique synthetic person; avoids a person x wege cross-join
@@ -1595,17 +1596,14 @@ def build_trip_table(
     df["arrival_time"] = mid_time_seconds(df, "W_AZS", "W_AZM").to_numpy()
 
     # Step 6: the day of every time. next_day_flag (default): the clocks are placed by MiD's next-day flag W_FOLGETAG
-    # and repaired without any 24 h shift (mid_day_placement module docstring, ADR-0220). clock_order (the OFF path)
-    # and a table without the flag column: fix_trip_times repairs negative durations (swap / +24h midnight
+    # and repaired without any 24 h shift (mid_day_placement module docstring, ADR-0220); a missing flag column or
+    # value raises. clock_order (the OFF path): fix_trip_times repairs negative durations (swap / +24h midnight
     # crossing) and overlapping trips; it mutates df in place and also returns it.
-    if placement == MODE_NEXT_DAY_FLAG and NEXT_DAY_FLAG_COLUMN in df.columns:
+    if placement == MODE_NEXT_DAY_FLAG:
         df = _place_trip_days_by_next_day_flag(df, warn_share=resolve_inconsistent_warn_share(
             mid_day_placement_inconsistent_warn_share))
     else:
-        log_clock_order_rule(
-            int(df["person_id"].nunique()), log_tag="[popsim.trips]", warn=placement == MODE_NEXT_DAY_FLAG,
-            reason=("mid_day_placement=clock_order" if placement == MODE_CLOCK_ORDER
-                    else f"the Wege table has no {NEXT_DAY_FLAG_COLUMN} column: a source without the next-day flag"))
+        log_clock_order_rule(int(df["person_id"].nunique()), log_tag="[popsim.trips]")
         df = hts.fix_trip_times(df)
 
     # Step 7: trip_duration and activity_duration (NaN on last trip of each person).
@@ -2008,14 +2006,12 @@ def build_validated_trip_table(
         mid_day_placement_inconsistent_warn_share=mid_day_placement_inconsistent_warn_share, **kwargs,
     )
     # One validator for the first repair, the stage-A re-repair and the final
-    # validation, so every pass applies the same open-end rule and the same day rule (the flag's only where
-    # build_trip_table placed the days by it).
+    # validation, so every pass applies the same open-end rule and the same day rule.
     validator = PlanValidator(
         require_home_closure=require_home_closure,
         vectorized=vectorized_validation,
         keep_open_ends=open_end_donors is not None,
-        mid_day_placement=(MODE_NEXT_DAY_FLAG if placement == MODE_NEXT_DAY_FLAG
-                           and NEXT_DAY_FLAG_COLUMN in mid_wege.columns else MODE_CLOCK_ORDER),
+        mid_day_placement=placement,
     )
     repair_report = None
     if repair:

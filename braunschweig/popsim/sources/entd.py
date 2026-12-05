@@ -576,15 +576,17 @@ class EntdSource:
                 "braunschweig.population.popsim.keep_overnight_open_ends to False for "
                 "popsim_open runs."
             )
-        from braunschweig.popsim.mid_day_placement import (
-            MODE_NEXT_DAY_FLAG, log_clock_order_rule, resolve_mid_day_placement,
-        )
+        from braunschweig.popsim.mid_day_placement import MODE_NEXT_DAY_FLAG, resolve_mid_day_placement
         if resolve_mid_day_placement(mid_day_placement) == MODE_NEXT_DAY_FLAG:
-            # No silent fallback: the configured flag placement cannot apply to ENTD trips (no next-day flag).
-            log_clock_order_rule(
-                int(persons["person_id"].nunique()), log_tag="[popsim.sources.entd]", warn=False,
-                reason="ENTD trips carry no next-day flag; their days come from the clock-order repair of "
-                       "data.hts.entd.cleaned")
+            # No silent fallback: the configured flag placement cannot apply to ENTD trips (no next-day flag). The
+            # rate is over the ENTD donor diaries, whose days data.hts.entd.cleaned placed; the synthetic persons
+            # only copy them.
+            n_donors = int(donor_trips["person_id"].nunique()) if "person_id" in donor_trips.columns else 0
+            logger.info(
+                "[popsim.sources.entd] mid_day_placement=next_day_flag does not apply to ENTD: %d/%d ENTD donor "
+                "diaries (100.00%%) keep the days the clock-order repair of data.hts.entd.cleaned "
+                "(hts.fix_trip_times) gave them (ENTD has no next-day flag); %d synthetic persons draw their chains "
+                "from them", n_donors, n_donors, int(persons["person_id"].nunique()))
         return _build_trips(
             persons,
             donor_trips,

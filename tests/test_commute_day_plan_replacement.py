@@ -877,7 +877,7 @@ def test_replaced_day_keeps_open_end():
     wege = pd.DataFrame({
         "H_ID": [2, 2, 2, 2], "P_ID": [1, 1, 2, 2], "W_ID": [1, 2, 1, 2],
         "W_ZWECK": [1, 8, 1, 4], "hvm_imp": [4] * 4,
-        "W_SZS": [8, 17, 8, 17], "W_SZM": [0] * 4, "W_AZS": [8, 17, 8, 17],
+        "W_FOLGETAG": 0, "W_SZS": [8, 17, 8, 17], "W_SZM": [0] * 4, "W_AZS": [8, 17, 8, 17],
         "W_AZM": [30, 30, 40, 40], "wegkm": [5.0] * 4, "wegkm_imp": [5.0] * 4})
     donors = donor_pool.select_home_office_day_donors(persons)
     attributes = donor_pool.donor_attributes(

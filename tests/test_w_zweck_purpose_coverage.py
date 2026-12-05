@@ -95,7 +95,7 @@ def test_the_trip_table_build_honours_the_switch_off():
     """Audit B6: build_trip_table took the flag but never passed it on, so the OFF arm
     of the A/B built exactly the ON trip table."""
     persons = pd.DataFrame({"person_id": [0], "H_ID": [1], "P_ID": [1]})
-    wege = pd.DataFrame([dict(H_ID=1, P_ID=1, W_ID=1, W_ZWECK=14, hvm_imp=3, W_SZS=8, W_SZM=0,
+    wege = pd.DataFrame([dict(H_ID=1, P_ID=1, W_ID=1, W_ZWECK=14, hvm_imp=3, W_FOLGETAG=0, W_SZS=8, W_SZM=0,
                               W_AZS=8, W_AZM=30, wegkm_imp=5.0, wegmin_imp1=30, W_GEW=1.0)])
     off = T.build_trip_table(persons, wege, explicit_round_trip_purposes=False)
     on = T.build_trip_table(persons, wege, explicit_round_trip_purposes=True)

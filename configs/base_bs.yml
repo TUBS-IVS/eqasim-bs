@@ -515,8 +515,8 @@ config:
   # earlier clock-order midnight repair byte-identically. whole_chain above needs clock_order (meaning and the
   # combination: config_keys). Read by every stage that builds MiD trips.
   braunschweig.population.popsim.mid_day_placement: next_day_flag
-  # Warn bound in [0, 1] of that placement: persons inconsistent after it or with a missing flag, as a share of the
-  # persons with every time readable (meaning: config_keys). Warn only, volatile. ASSUMPTION: a parameter, not a
+  # Warn bound in [0, 1] of that placement: persons inconsistent after it, as a share of the persons with every time
+  # readable (meaning: config_keys). Warn only, volatile. ASSUMPTION: a parameter, not a
   # measured value.
   braunschweig.population.popsim.mid_day_placement_inconsistent_warn_share: 0.01
   # Count the closed day in the trip_class PopulationSim seed (anzwege1 + 1 for a plan

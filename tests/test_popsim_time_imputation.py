@@ -453,7 +453,7 @@ def test_e2e_build_validated_trip_table_keeps_own_chain(caplog):
         # pA: work then home; pB (donor): shop then home.
         "W_ZWECK":   [1, 8, 4, 8],
         "hvm_imp":   [4, 4, 5, 5],
-        "W_SZS":     [701, 701, 9, 17],
+        "W_FOLGETAG": 0, "W_SZS":     [701, 701, 9, 17],
         "W_SZM":     [701, 701, 0, 0],
         "W_AZS":     [701, 701, 9, 17],
         "W_AZM":     [701, 701, 10, 15],
