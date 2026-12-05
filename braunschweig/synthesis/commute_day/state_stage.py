@@ -95,6 +95,8 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.popsim.sampling",
     "braunschweig.popsim.seed",
     "braunschweig.popsim.time_imputation",
+    # time_imputation reads the MiD next-day rule (mid_next_day_offsets) from work_time_classes (issue #709).
+    "braunschweig.calibration.work_time_classes",
     "braunschweig.popsim.trips",
     "braunschweig.popsim.weekend_plan_match",
     "braunschweig.population.socioprofessional_class",

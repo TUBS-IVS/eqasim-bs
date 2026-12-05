@@ -280,6 +280,8 @@ def _persons_and_wege_with_rbw():
         "wegkm_imp": [12.0, 30.0, 5.0, 12.0, 30.0, 5.0],
         "wegmin_imp1": [30.0, 60.0, 20.0, 30.0, 60.0, 15.0],
         "W_GEW": [1.0, 1.0, 1.0, 1.0, 1.0, 1.0],
+        # MiD's next-day flag (701 on the rbW summary legs, as in the delivery); stage A reads it.
+        "W_FOLGETAG": [0, 701, 0, 0, 701, 0],
     })
     return persons, wege
 
@@ -1024,6 +1026,8 @@ def _production_like_persons_and_wege(seed=20260928):
                     "wegkm_imp": float(rng.randint(1, 300)) / 10.0, "wegmin_imp1": leg_minutes,
                     "W_RBW": rbw, "W_SO1": 2 if (leg == 1 and leading_home) else 1,
                     "HP_ALTER": age, "W_GEW": float(rng.rand() + 0.5),
+                    # MiD's next-day flag: 701 on a coded summary leg, 0 elsewhere (stage A reads it).
+                    "W_FOLGETAG": 701 if (coded and leg == 2) else 0,
                 })
                 minute += duration + int(rng.randint(20, 240))
     wege = pd.DataFrame(wege_rows)
