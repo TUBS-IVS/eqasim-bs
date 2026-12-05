@@ -50,8 +50,16 @@ pipeline:
 classification:
 - ab_test
 status:
-  execution: running
+  execution: completed
   notes: >-
+    Both runs finished with exit 0 (run without the control: PopulationSim stage 13:37 to 14:12; run with it:
+    14:28 to 15:04, 2026-12-05; 14 batch workers each, sized by the resource gate; 60 batches each). The first
+    launch of the run without the control stopped at the stage's PopulationSim version check before any solve: the
+    run worktree had no synced environments/populationsim; `uv sync --frozen` (fork 0.10.0+bs.3, the commit's lock)
+    in both run worktrees, then relaunch; no code or config changed. The two run overlays differ only in the toggle
+    (diffed on the server). Gates passed with --allow-popsim and --allow-environment-mismatch (one pip package of the
+    commit's snapshot, py-spy, absent from the server env; not imported by the pipeline; recorded in each run.json).
+    The text below was committed unchanged in 0e48403e before any result was read.
     ACCEPTANCE TEXT, pre-registered (ADR-0219 decision 11; design section 7.8, points 1 to 4 on these two runs).
     A control meets its target per district and category when |realised share - target share| <= min(1.0 pp,
     max(0.3 pp, 10 % of the target share)), on the population as PopulationSim writes it. (1) The new work-time-class
@@ -65,7 +73,77 @@ status:
     validation of shift behaviour; this pair says what the control does to the POPULATION, nothing about traffic.
 source: >-
   Run directories on the run server (one per run: cache, popsim_work, logs, run.json); committed copies of the
-  evaluation outputs under docs/runs/artifacts/shift-days-popsim-off-on-100pct-2026-12-05/ once the runs finish.
+  evaluation outputs under docs/runs/artifacts/shift-days-popsim-off-on-100pct-2026-12-05/ (written by
+  scripts/evaluate_work_time_class_runs.py at 32c9e4c7; summary.md names the sha256 of both stage cache files and
+  batch outputs: run without the control braunschweig.popsim.stage__1f34af2909668d522c186272c06a84d3, run with it
+  braunschweig.popsim.stage__d250c40c49f55810bcf910fc43bdddc7).
+environment: >-
+  run server (Linux, 62-core budget, 94 GB); conda eqasim (Python 3.10) for the pipeline; PopulationSim in
+  environments/populationsim (Python 3.12, fork 0.10.0+bs.3, uv lock of 32c9e4c7).
+validation:
+- metric: point 0, the two runs form a valid off/on pair (run identity, households and members tied to their own batches, solve geography, home districts, solved control sets)
+  reference: none (internal consistency of the pair, ADR-0219 decision 11)
+  result: >-
+    5 of 5 rows passed. Run without the control: 558,188 households, 1,129,406 persons; run with it: 558,166
+    households, 1,129,483 persons, every one the household or member its own batches placed. The run without the
+    control solved 16 registry controls, the run with it the same 16 plus work_time_class (63 other KREIS control
+    fields in both); each run's configured set equals its solved set.
+  artifact: docs/runs/artifacts/shift-days-popsim-off-on-100pct-2026-12-05/acceptance_populationsim.csv
+- metric: point 1, the work-time-class control meets its target per district and class (run with the control)
+  reference: >-
+    the run's own solve targets: target2026_work_time_class_by_kreis.csv rescaled per Kreis part to the Zensus
+    work level (ADR-0219 decision 5); a control target, not an observed reference
+  result: >-
+    32 of 32 rows passed (8 districts x early, late, evening, other); largest |realised - target| 0.016 percentage
+    points against a bound of at least 0.3. Without the control the same margins miss their file target in all 32
+    rows: early and late fall short in every district except early in 03101 (Braunschweig, 0.19 pp above), most in
+    03102 (Salzgitter, early -2.14, late -0.93 pp) and 03103 (Wolfsburg, late -2.35 pp); the control raises the
+    early, late and evening persons in every district except early in 03101.
+  artifact: docs/runs/artifacts/shift-days-popsim-off-on-100pct-2026-12-05/control_fit_on.csv
+  notes: >-
+    The off-run figures are read from control_fit_off.csv (its work_time_class rows carry the file share as target,
+    no solve target). Control fit is convergence to the run's own target, NOT a validation of shift behaviour.
+- metric: point 2, the census school mix per district (Schulabschluss low, mid, high)
+  reference: Zensus 2022 school-degree shares per Kreis (kreis_schulabschluss.parquet of the stage's kreis_controls_dir)
+  result: 24 of 24 rows passed; largest |realised - census| 0.034 percentage points (bound 1.0).
+  artifact: docs/runs/artifacts/shift-days-popsim-off-on-100pct-2026-12-05/acceptance_populationsim.csv
+  notes: The school mix is itself a census control of the solve (ADR-0219 decision 8), so this checks that the new control does not push it off, not independent agreement.
+- metric: point 3, effective diaries behind the early and the late persons per district (run with the control)
+  reference: none (the bound of 30 is a parameter set by ADR-0219 decision 11)
+  result: >-
+    16 of 16 rows passed; the fewest effective diaries are 90.0 (late, 03102 Salzgitter, 1,393 persons from 347
+    diaries); the most 517.8 (early, 03158 Wolfenbüttel).
+  artifact: docs/runs/artifacts/shift-days-popsim-off-on-100pct-2026-12-05/diaries_on.csv
+- metric: point 4, every other hard district control that meets its target without the control still meets it with the control
+  reference: the run's own solve targets
+  result: >-
+    256 of 256 rows passed; every one of these rows meets its target in both runs (none misses already without the
+    control); largest deviation in the run with the control 0.258 percentage points (03103 Wolfsburg,
+    work_by_employment nonemployed_nowork; bound 1.0). Over all 504 district margins the run with the control meets
+    504 (largest deviation 0.299 pp, 03103 employment_status nicht_erwerbstaetig, a census control outside point 4);
+    the run without it meets 472, its 32 misses are exactly the work-time-class margins it did not steer.
+  artifact: docs/runs/artifacts/shift-days-popsim-off-on-100pct-2026-12-05/control_fit_off.csv
+- metric: seed counts of the work-time class under the new time rules (keep_readable imputation, next_day_flag day placement), from the stage log of the run with the control
+  reference: none (counts of the seed derivation, ADR-0219 decision 2)
+  result: >-
+    MiD stays at the own workplace 79,149: 76,712 returned, 1,516 censored (1.9 %; of them 234 by inconsistent
+    placed times, 0.3 %), 921 dropped for an invalid time (1.2 %). 12,410 real donors have a kept leg with an
+    imputed time; 28 of 420,667 real donors (0.0 %) lose a class to that marker (27 early, 1 evening, 0 late), below
+    the warn bound 5 %. 71,164 persons classified (other 64,602, early 4,887, late 1,101, evening 574). Seed over the
+    422,056 persons aged 14+: early 9,065 (2.1 %), late 1,877 (0.4 %), evening 1,027 (0.2 %), other 410,087.
+  notes: >-
+    The PopulationSim run builds no trip table, so the counts of the trip build's own imputation and day placement
+    logs (whole-chain fallback, persons inconsistent after placement) are not part of this pair; they come with the
+    full rerun. The stage report entry work_time_class_seed of the run with the control holds the seed counts above;
+    the run without the control writes null there (entry inactive).
+artifacts:
+- docs/runs/artifacts/shift-days-popsim-off-on-100pct-2026-12-05/summary.md
+- docs/runs/artifacts/shift-days-popsim-off-on-100pct-2026-12-05/acceptance_populationsim.csv
+- docs/runs/artifacts/shift-days-popsim-off-on-100pct-2026-12-05/control_fit_off.csv
+- docs/runs/artifacts/shift-days-popsim-off-on-100pct-2026-12-05/control_fit_on.csv
+- docs/runs/artifacts/shift-days-popsim-off-on-100pct-2026-12-05/margins_used_off.csv
+- docs/runs/artifacts/shift-days-popsim-off-on-100pct-2026-12-05/margins_used_on.csv
+- docs/runs/artifacts/shift-days-popsim-off-on-100pct-2026-12-05/diaries_on.csv
 issues:
 - '#709'
 decisions:
