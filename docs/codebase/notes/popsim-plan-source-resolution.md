@@ -173,3 +173,32 @@ unrunnable.
   cached trips frame (deliberately not in `trips.csv`).
 - The whole realised structure against SrV 2023:
   `braunschweig.analysis.synthesis.plan_structure_vs_srv`.
+
+
+## Diary compatibility across stages
+
+The host pair `H_ID, P_ID` identifies the row used in PopulationSim and in both
+donor-preparation traces. For a mirror member, `attribute_source_H_ID,
+attribute_source_P_ID` identify the original respondent who supplied their
+attributes. The final `source_H_ID, source_P_ID` identify the selected weekday.
+Validate these pairs independently. The last applicable trace gives the current
+weekday even when a draw happens to return the same respondent.
+
+PopulationSim uses the projected seed for fitting and the current arm's full
+donor frames for expansion. A change to a projected participation column
+changes the work-directory signature and each affected batch input fingerprint.
+Identical fitting inputs can reuse a fitted batch. The sampled population and
+the trip and enriched branches still read the current arm's diary lineage.
+
+In the trip output, `chain_donor_id` identifies the synthetic resident from
+whom late repair copied a chain. Look that resident up in the same arm's sampled
+frame to recover the real diary respondent. Verify the observed rows of the new
+chain using the raw `H_ID, P_ID, W_ID` keys. The copied demographics describe
+the donor. Use the original sampled recipient for the compatibility check.
+Exclude generated closure rows from observed evidence and use the sampled
+person set for trip-less outcomes. Source-day arrival times describe the diary
+used in synthesis.
+
+The [decision record](../../decisions/ADR-0221-match-replacement-mid-diaries-to-the-actual-respondent.md)
+sets the compatibility rules. The
+[run manifest](../../runs/mid-diary-compatibility-2026-12-07.yml) records the comparison.
