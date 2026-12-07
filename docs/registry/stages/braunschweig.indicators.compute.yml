@@ -36,7 +36,7 @@ inputs: []
 features:
 - indicator_catalogue
 decisions:
-- ADR-0220
+- ADR-0221
 notes: >-
   Not in any run list; request it explicitly. Config keys indicators_* with defaults in compute.DEFAULTS; their
   reasons are in the catalogue section settings. Writes nothing to <output_path>.

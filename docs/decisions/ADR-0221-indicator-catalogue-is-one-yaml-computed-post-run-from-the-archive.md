@@ -1,7 +1,7 @@
-# ADR-0220 · 2026-12-04 · The indicator catalogue is one YAML file, computed post-run from the archive
+# ADR-0221 · 2026-12-04 · The indicator catalogue is one YAML file, computed post-run from the archive
 
 - **Status:** active (provisional where marked: the owner decisions listed under "Open points" are not taken)
-- **Numbering:** 0220 checked free across all remote branches on 2026-12-04 (highest taken: 0219 on `main`).
+- **Numbering:** drafted as 0220 on 2026-12-04; renumbered to 0221 on 2026-12-07 when merging `origin/main`, which had taken 0220 meanwhile (checked free across all remote branches).
 - **Issue:** #728. **Feature record:** `indicator_catalogue`.
   **Method:** `docs/features/indicator-catalogue.md`.
 - **Who decided what:** Felix asked for a state-of-the-art catalogue for UCFL tasks MOB-03 to MOB-07 with a running

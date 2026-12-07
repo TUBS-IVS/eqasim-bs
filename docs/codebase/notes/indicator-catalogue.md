@@ -1,7 +1,7 @@
 # Indicator catalogue: package layout and maintainer rules
 
 Package `braunschweig/indicators/`. Method: [`docs/features/indicator-catalogue.md`](../../features/indicator-catalogue.md).
-Decisions: ADR-0220.
+Decisions: ADR-0221.
 
 ## Layout
 

@@ -1,7 +1,7 @@
 # Indicator catalogue (UCFL MOB-03 to MOB-07)
 
 Method of the feature `indicator_catalogue`. Why it is built this way and what was rejected:
-[ADR-0220](../decisions/ADR-0220-indicator-catalogue-is-one-yaml-computed-post-run-from-the-archive.md).
+[ADR-0221](../decisions/ADR-0221-indicator-catalogue-is-one-yaml-computed-post-run-from-the-archive.md).
 The indicators themselves (definition, unit, sources, model link, assumptions) live in ONE file,
 [`braunschweig/indicators/catalogue.yml`](../../braunschweig/indicators/catalogue.yml); this page
 explains how to read and run it and does not repeat it. Maintainer rules:

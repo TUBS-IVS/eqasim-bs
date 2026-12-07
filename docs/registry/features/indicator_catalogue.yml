@@ -20,7 +20,7 @@ production:
 introduced:
   issue: '#728'
   pr: null
-  adr: ADR-0220
+  adr: ADR-0221
 detail_doc: docs/features/indicator-catalogue.md
 code_paths:
 - braunschweig/indicators/catalogue.yml
@@ -70,8 +70,8 @@ assessment:
   by: null
   date: null
   pending_reason: |
-    Owner decisions open (ADR-0220): selection for MS2.1, CO2 quantity and WTW factor table, HBEFA licence, issue.
-  source: ADR-0220
+    Owner decisions open (ADR-0221): selection for MS2.1, CO2 quantity and WTW factor table, HBEFA licence, issue.
+  source: ADR-0221
 notes: |
   The stages are in no run list and therefore in no DAG snapshot; their records carry
   `features: [indicator_catalogue]`, like the post-run emission stages.

@@ -25,6 +25,6 @@ inputs: []
 features:
 - indicator_catalogue
 decisions:
-- ADR-0220
+- ADR-0221
 notes: >-
   Not in any run list; depends on the emission chain of ADR-0209.
