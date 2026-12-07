@@ -14,6 +14,7 @@ trip records produced here.
 from __future__ import annotations
 
 import logging
+from collections import Counter
 
 import numpy as np
 import pandas as pd
@@ -2377,8 +2378,10 @@ def _match_valid_chain_pool(targets, pool, columns, *, random_seed):
     from synthesis.population.matched import match_donors
 
     n_unfixable = len(targets)
+    unmatched = Counter(no_eligible_pool=0, below_first_key_minimum=0, matcher_failure=0)
     assignment = pd.DataFrame(columns=["person_id", "hts_id"])
     if len(pool) == 0:
+        unmatched["no_eligible_pool"] = n_unfixable
         logger.warning(
             "[popsim.trips] stage B matching: the valid-chain donor pool is "
             "EMPTY; all %d unfixable persons become trip-less (home-only). "
@@ -2399,6 +2402,7 @@ def _match_valid_chain_pool(targets, pool, columns, *, random_seed):
         )
         feasible = targets[first_key].isin(feasible_values)
         n_infeasible = int((~feasible).sum())
+        unmatched["below_first_key_minimum"] = n_infeasible
         if n_infeasible > 0:
             logger.warning(
                 "[popsim.trips] stage B matching: %d/%d unfixable persons are "
@@ -2419,6 +2423,7 @@ def _match_valid_chain_pool(targets, pool, columns, *, random_seed):
                     random_seed=random_seed,
                 )
             except RuntimeError:
+                unmatched["matcher_failure"] = len(targets)
                 # Belt-and-braces: the pre-filter above should prevent this;
                 # if it fires anyway, leave the remaining persons trip-less
                 # and report loudly rather than crashing the trips build.
@@ -2429,7 +2434,7 @@ def _match_valid_chain_pool(targets, pool, columns, *, random_seed):
                     len(targets),
                 )
 
-    return assignment
+    return assignment, unmatched
 
 
 def _match_compatible_diaries(targets, pool, valid_table, columns, *, diary_source_keys, random_seed):
@@ -2474,26 +2479,29 @@ def _match_compatible_diaries(targets, pool, valid_table, columns, *, diary_sour
     donors_by_class = eligible_classes.groupby(class_columns, sort=False).indices
     rng = np.random.RandomState(random_seed)
     assignments = []
+    unmatched = Counter(no_eligible_pool=0, below_first_key_minimum=0, matcher_failure=0)
     for (*diary_class, driver_free), group in groups.groupby(class_columns + ["driver_free"], sort=True):
         child_seed = int(rng.randint(0, 2**32, dtype=np.uint32))
         candidates = eligible.iloc[donors_by_class.get(tuple(diary_class), [])]
         if driver_free:
             candidates = candidates.loc[~candidates["hts_id"].isin(drivers)]
         if candidates.empty:
+            unmatched["no_eligible_pool"] += len(group)
             logger.warning(
                 "[popsim.trips] stage B compatibility: no eligible donors for %d unfixable persons "
                 "(class %s, driver-free required: %s).",
                 len(group), tuple(diary_class), driver_free,
             )
             continue
-        assignment = _match_valid_chain_pool(
+        assignment, group_unmatched = _match_valid_chain_pool(
             targets.loc[group.index], candidates, columns, random_seed=child_seed,
         )
+        unmatched.update(group_unmatched)
         if not assignment.empty:
             assignments.append(assignment)
     if assignments:
-        return pd.concat(assignments, ignore_index=True)
-    return pd.DataFrame(columns=["person_id", "hts_id"])
+        return pd.concat(assignments, ignore_index=True), unmatched
+    return pd.DataFrame(columns=["person_id", "hts_id"]), unmatched
 
 
 def _match_unfixable(
@@ -2597,12 +2605,19 @@ def _match_unfixable(
 
     stage_b_seed = random_seed + MATCHED_REPLACEMENT_SEED_OFFSET
     if donor_match_education_role:
-        assignment = _match_compatible_diaries(
+        assignment, unmatched = _match_compatible_diaries(
             targets, pool, valid_table, columns, diary_source_keys=diary_source_keys,
             random_seed=stage_b_seed,
         )
     else:
-        assignment = _match_valid_chain_pool(targets, pool, columns, random_seed=stage_b_seed)
+        assignment, unmatched = _match_valid_chain_pool(targets, pool, columns, random_seed=stage_b_seed)
+
+    matched_ids = assignment["person_id"]
+    n_matched = len(matched_ids)
+    n_home_only = n_unfixable - n_matched
+    if (not matched_ids.is_unique or not matched_ids.isin(unfixable).all()
+            or sum(unmatched.values()) != n_home_only):
+        raise RuntimeError("[popsim.trips] stage B matched and unmatched outcomes do not reconcile")
 
     # Matched persons inherit the matched donor's FULL final chain; the donor
     # is recorded per trip row as chain_donor_id (entd.py convention).
@@ -2620,13 +2635,12 @@ def _match_unfixable(
             columns=["_target_person_id", "hts_id"]
         )
 
-    n_matched = int(assignment["person_id"].nunique())
-    n_home_only = n_unfixable - n_matched
     log = logger.warning if n_home_only > 0 else logger.info
     log(
         "[popsim.trips] stage B: %d unfixable persons -> %d matched chains, "
-        "%d home-only (trip-less persons without trip rows; expected ~0).",
-        n_unfixable, n_matched, n_home_only,
+        "%d home-only (trip-less persons without trip rows; expected ~0). Reasons: %s.",
+        n_unfixable, n_matched, n_home_only, dict(unmatched),
+        extra={"stage_b_unmatched": dict(unmatched)},
     )
 
     if replacement_rows is not None:

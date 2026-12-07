@@ -367,3 +367,29 @@ def test_custom_diary_join_keys_and_conflicting_observed_evidence(diary_repair_i
     assert report.is_valid
     assert table.loc[table["person_id"].eq(1), "chain_donor_id"].tolist() == [4, 4]
     assert len(table.loc[table["person_id"].eq(3)]) == 2
+
+
+@pytest.mark.parametrize("reason", ["no_eligible_pool", "below_first_key_minimum", "matcher_failure"])
+def test_stage_b_reconciles_unmatched_outcomes(diary_repair_inputs, monkeypatch, caplog, reason):
+    from synthesis.population import matched
+
+    persons, wege = diary_repair_inputs
+    if reason == "no_eligible_pool":
+        persons.loc[persons["person_id"].eq(1), "P_TAET"] = 9
+    elif reason == "below_first_key_minimum":
+        wege.loc[wege["H_ID"].eq(34), "P_TAET"] = 10
+    else:
+        def fail_match(*args, **kwargs):
+            raise RuntimeError("forced matcher failure")
+
+        monkeypatch.setattr(matched, "match_donors", fail_match)
+
+    table, _ = popsim_trips.build_validated_trip_table(
+        persons, wege, resample=True, random_seed=1234, donor_match_education_role=True,
+    )
+    assert not table["person_id"].eq(1).any()
+    assert table["person_id"].eq(4).any()
+    counts = [record.stage_b_unmatched for record in caplog.records
+              if hasattr(record, "stage_b_unmatched")]
+    assert counts == [{key: int(key == reason) for key in
+                       ("no_eligible_pool", "below_first_key_minimum", "matcher_failure")}]
