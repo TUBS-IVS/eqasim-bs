@@ -418,3 +418,55 @@ def test_student_counts_for_a_path_without_student_targets_have_no_share():
     assert counts.student_donor_share is None and counts.fallback_share is None
     with pytest.raises(ValueError, match="does not add up"):
         dpm.StudentMatchCounts(2, 1, 0)
+
+
+def test_diary_compatibility_intersects_existing_reason_pools():
+    from braunschweig.popsim.attributes import diary_match_classes
+
+    donors = pd.concat([_donors(), _donors().iloc[[4]].assign(H_ID=8, source_H_ID=8, anzwege1=0),
+                        _donors().iloc[[4]].assign(H_ID=9, source_H_ID=9, P_TAET=8),
+                        _donors().iloc[[5]].assign(H_ID=10, source_H_ID=10, anzwege1=0)], ignore_index=True)
+    donors.loc[donors["H_ID"].isin([3, 10]), "HP_SEX"] = 2
+    donors.loc[donors["H_ID"] == 8, "HP_SEX"] = 2
+    donors.loc[donors["H_ID"] == 1, "P_FSCHEIN"] = np.nan
+    donors.loc[donors["H_ID"] == 4, "P_FSCHEIN"] = 2
+    wege = pd.concat([_wege(), _wege().query("H_ID == 5").assign(H_ID=9)])
+    facts = dfm.compute_diary_facts(wege)
+    lookup = diary_match_classes(donors["P_TAET"], donors["HP_ALTER"]).assign(
+        diary_reason=dpm.classify_plan_sources(donors, donors, facts, **FLAGS),
+        drives_private_car=False,
+    ).set_axis(pd.MultiIndex.from_frame(donors[["H_ID", "P_ID"]]))
+    # This recipient previously received the mobile holiday's diary, while
+    # their own reported holiday was immobile. The source's count controls the pool.
+    persons = pd.concat([donors, donors.query("H_ID == 10").assign(H_ID=11, source_H_ID=6)],
+                        ignore_index=True)
+    draws = []
+    for prepared in (True, False):
+        rng = np.random.RandomState(1234)
+        draws.append((*dpm.reassign_diaryless_plan_sources(
+            persons, donors, facts, rng=rng, hard_employment=True, fine_child_age_bands=True,
+            diary_compatibility=lookup, precompute_matching=prepared, **FLAGS,
+        ), rng.random_sample()))
+    pd.testing.assert_frame_equal(draws[0][0], draws[1][0])
+    pd.testing.assert_frame_equal(draws[0][1], draws[1][1])
+    assert draws[0][2:] == draws[1][2:]
+    trace = draws[0][1].set_index("H_ID")
+    assert trace["plan_source_H_ID"].tolist() == [5, 2, 8, 5, 5, 5, 5, 8, 9, 8, 5]
+    assert trace["compatibility_pool"].fillna("-").tolist() == [
+        "mobile", "-", "any", "mobile", "-", "mobile", "mobile", "-", "-", "any", "mobile",
+    ]
+
+    # Make the only compatible mobile respondent a driver. The existing matcher
+    # could otherwise draw a compatible empty day or the mobile apprentice.
+    lookup.loc[(5, 1), "drives_private_car"] = True
+    with pytest.raises(ValueError, match="only_rbw.*mobile.*eligible=0"):
+        dpm.reassign_diaryless_plan_sources(
+            donors, donors, facts, rng=np.random.RandomState(1234), hard_employment=True,
+            fine_child_age_bands=True, diary_compatibility=lookup, **FLAGS,
+        )
+    broken = donors.assign(source_H_ID=-1)
+    with pytest.raises(ValueError, match="upstream donor/source corruption"):
+        dpm.reassign_diaryless_plan_sources(
+            broken, donors, facts, rng=np.random.RandomState(1234), hard_employment=True,
+            fine_child_age_bands=True, diary_compatibility=lookup, **FLAGS,
+        )

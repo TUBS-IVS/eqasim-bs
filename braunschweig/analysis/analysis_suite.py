@@ -64,6 +64,8 @@ KEY_MINOR_EMP_RAISE = "analysis_minor_employment_raise"        # bool: raise vs 
 #: Hashed by dotted NAME (see :func:`validate`): first the sub-analyses ``configure()`` and
 #: ``execute()`` import, then the rest of their import closure.
 _DEFERRED_HELPER_MODULE_NAMES = (
+    # Weekend diary matching reuses the RegioStaR-2 mapping.
+    "braunschweig.popsim.stratum",
     # plan_validation and trips read the MiD day placement (issue #709 cleanup, ADR-0220).
     "braunschweig.popsim.mid_day_placement",
     "braunschweig.analysis.population_validation.controls",

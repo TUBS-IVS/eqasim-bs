@@ -273,3 +273,28 @@ def test_diary_match_uses_the_fine_child_bands_by_default_and_reports_the_crossi
     assert any("fine child age band crossed by 0/" in record.getMessage()
                and "remapped 6-13-year-olds" in record.getMessage()
                for record in caplog.records)
+
+
+def test_ordinary_compatibility_without_weekend_matching(tmp_path):
+    _write_mid_attribute_fixture(tmp_path)
+    hid, pid = _make_one_person_diaryless(tmp_path)
+    persons_path = tmp_path / "MiD2023_Personen.csv"
+    persons = pd.read_csv(persons_path)
+    persons.loc[(persons["H_ID"] == 2) & persons["P_ID"].isin([1, 2]), "P_TAET"] = 8
+    persons.to_csv(persons_path, index=False)
+    wege_path = tmp_path / "MiD2023_Wege.csv"
+    wege = pd.read_csv(wege_path).assign(pkw_fmf=2)
+    wege.loc[(wege["H_ID"] == 1) & (wege["P_ID"] == 2) & (wege["W_ID"] == 1), "W_ZWECK"] = 3
+    wege.to_csv(wege_path, index=False)
+
+    trace_path = tmp_path / "diary.parquet"
+    result = cd.build_completed_donor(
+        tmp_path, random_seed=1234, seed_day_filter=None, weekend_plan_match_on=False,
+        donor_match_education_role=True, diary_trace_path=trace_path,
+    )
+    trace = pd.read_parquet(trace_path).set_index(["H_ID", "P_ID"])
+    row = trace.loc[(hid, pid)]
+    assert row["reason"] == "nodiary_mobile"
+    assert (row["plan_source_H_ID"], row["plan_source_P_ID"]) == (1, 2)
+    assert row["compatibility_pool"] == "mobile"
+    assert result.weekend_report is None

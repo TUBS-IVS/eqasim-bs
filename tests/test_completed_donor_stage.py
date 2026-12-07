@@ -435,3 +435,31 @@ def test_completed_donor_configure_requires_a_student_warn_share_in_zero_one(val
     else:
         with pytest.raises(ValueError, match="donor_match_student_fallback_warn_share"):
             cd.configure(ctx)
+
+
+def test_completed_donor_uses_retained_wege_to_pair_whole_household(tmp_path):
+    _write_mid_attribute_fixture(tmp_path)
+    for table in ("Haushalte", "Personen", "Wege"):
+        path = tmp_path / f"MiD2023_{table}.csv"
+        frame = pd.read_csv(path)
+        frame = frame[frame["H_ID"] != 1].copy()
+        if table == "Personen":
+            frame.loc[(frame["H_ID"] == 3) & (frame["P_ID"] == 2), "P_FSCHEIN"] = 2
+        if table == "Wege":
+            frame["pkw_fmf"] = np.where(
+                (frame["H_ID"] == 2) & (frame["P_ID"] == 2), 3, 2,
+            )
+        frame.to_csv(path, index=False)
+
+    trace_path = tmp_path / "weekend.parquet"
+    result = cd.build_completed_donor(
+        tmp_path, random_seed=1234, seed_day_filter=None, weekend_plan_match_on=True,
+        donor_match_education_role=True, trace_path=trace_path,
+    )
+
+    trace = pd.read_parquet(trace_path).set_index(["H_ID", "P_ID"])
+    assert result.weekend_report.n_hh_matched == 1
+    assert result.diary_report.n_remapped == 0
+    assert trace.loc[(3, 2), "plan_source_P_ID"] == 1
+    assert trace.loc[(3, 1), "plan_source_P_ID"] == 2
+    assert trace.loc[(3, 2), "hh_jointly_observed"]

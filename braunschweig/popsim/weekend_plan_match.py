@@ -5,16 +5,23 @@ person-level fallback). Sibling of ``member_completion``; runs after it.
 from __future__ import annotations
 
 import logging
+from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 
 import numpy as np
 import pandas as pd
 
 from braunschweig.popsim.attributes import (
-    EMPLOYED_TAET, FINE_CHILD_AGE_BAND_EDGES, PT_SUBSCRIPTION_FKARTE, STUDENT_TAET,
+    EMPLOYED_TAET,
+    FINE_CHILD_AGE_BAND_EDGES,
+    PT_SUBSCRIPTION_FKARTE,
+    STUDENT_TAET,
+    diary_match_classes,
+    requires_driver_free_diary,
 )
 from braunschweig.popsim.fallback_rates import log_fallback_rate
 from braunschweig.popsim.sampling import draw_prepared_choice, prepare_weighted_choice, weighted_choice
+from braunschweig.popsim.stratum import cell_urban_class_from_rs7
 
 logger = logging.getLogger(__name__)
 
@@ -889,10 +896,143 @@ class WeekendMatchReport:
 STUDENT_PATHS_WEEKEND = ("household_pairs", "person_fallback", "mixed_person_sweep")
 
 
+DIARY_CLASS_COLUMNS = ("education_role", "education_age_band", "employed")
+# Treat regional centres in urban and rural regions as comparable settlement ranks.
+_SETTLEMENT_RANK = {71: 0, 72: 1, 75: 1, 73: 2, 76: 2, 74: 3, 77: 3}
+
+
+def _weekend_geographic_tiers(region):
+    category = cell_urban_class_from_rs7(region)
+    rank = _SETTLEMENT_RANK[int(region)]
+    by_distance = {}
+    for code, code_rank in _SETTLEMENT_RANK.items():
+        distance = (cell_urban_class_from_rs7(code) != category, abs(code_rank - rank))
+        by_distance.setdefault(distance, []).append(code)
+    return tuple(by_distance[key] for key in sorted(by_distance))
+
+
+@dataclass(frozen=True)
+class IndividualDiaryDrawCounts:
+    attempted: int
+    matched: int
+    exhausted: int
+
+
+@dataclass(frozen=True, kw_only=True)
+class CompatibleWeekendMatchReport(WeekendMatchReport):
+    compatibility_draw_counts: dict[str, IndividualDiaryDrawCounts]
+
+
+class CompatiblePersonPools:
+    """Keep ordered eligibility subsets bound to their optional prepared matcher pools."""
+
+    def __init__(self, persons, sources, *, prepare_kwargs, regions=None):
+        self.persons = persons
+        self.driver_free = ~sources["drives_private_car"].to_numpy(dtype=bool)
+        self.by_class = sources.groupby(list(DIARY_CLASS_COLUMNS), sort=False).indices
+        self.regions = regions
+        self.prepare_kwargs = prepare_kwargs
+        self.subsets = {}
+
+    def select(self, profile, restricted, *, path, reason, matched, origin=None, tiers=None):
+        key = (profile, restricted, origin)
+        if key in self.subsets:
+            return self.subsets[key]
+        positions = self.by_class.get(profile, np.empty(0, dtype=int))
+        n_class = len(positions)
+        if restricted:
+            positions = positions[self.driver_free[positions]]
+        tier = None
+        if tiers is not None and len(positions):
+            regions = self.regions[positions]
+            for tier, codes in enumerate(tiers):
+                in_tier = np.isin(regions, codes)
+                if in_tier.any():
+                    positions = positions[in_tier]
+                    break
+            else:
+                positions = positions[:0]
+        if not len(positions):
+            counts = IndividualDiaryDrawCounts(matched + 1, matched, 1)
+            raise ValueError(
+                f"{path}: exhausted compatible real weekday diaries; reason={reason}, class={profile}, "
+                f"driver_free_required={restricted}, target_regiostar7={origin}, "
+                f"base={len(self.persons)}, same_class={n_class}, eligible=0; "
+                f"attempted={counts.attempted}, matched={counts.matched}, exhausted={counts.exhausted}"
+            )
+        subset = self.persons.iloc[positions]
+        prepared = prepare_person_pool(subset, **self.prepare_kwargs) if self.prepare_kwargs is not None else None
+        self.subsets[key] = (subset, prepared, tier)
+        return self.subsets[key]
+
+    def validate(self):
+        for subset, prepared, _ in self.subsets.values():
+            if prepared is not None:
+                prepared.validate(subset, **self.prepare_kwargs)
+
+
+def real_diary_sources(lookup, keys, *, error):
+    """Align the immutable source facts to caller order, requiring real keys."""
+    positions = lookup.index.get_indexer(keys)
+    missing = int((positions < 0).sum())
+    if missing:
+        raise ValueError(error.format(missing))
+    return lookup.iloc[positions]
+
+
+def _weekday_households_by_profile(weekday_feats, member_positions, source_classes,
+                                   source_regions, eligible, driver_free):
+    """Index feasible source compositions and count driver-free slots per class."""
+    by_profile = defaultdict(list)
+    for hid, size, region in weekday_feats[["size", "regiostar7"]].itertuples():
+        positions = member_positions[hid]
+        if len(positions) != size or not eligible[positions].all():
+            continue
+        if not (source_regions[positions] == region).all():
+            continue
+        classes = Counter(source_classes[pos] for pos in positions)
+        free = Counter(source_classes[pos] for pos in positions if driver_free[pos])
+        by_profile[size, region, frozenset(classes.items())].append((hid, free))
+    return by_profile
+
+
+def _align_compatible_members(target_members, donor_members, target_classes, restricted,
+                              source_classes, driver_free, **align_kwargs):
+    """Spend driver-free slots on restricted members before offering unused slots."""
+    target_by_class = defaultdict(list)
+    donor_by_class = defaultdict(list)
+    for pos, diary_class in enumerate(target_classes):
+        target_by_class[diary_class].append(pos)
+    for pos, diary_class in enumerate(source_classes):
+        donor_by_class[diary_class].append(pos)
+
+    if len(target_by_class) == 1 and not restricted.any():
+        return align_members(target_members, donor_members, **align_kwargs)
+
+    pairs = []
+    for diary_class, targets in target_by_class.items():
+        donors = donor_by_class[diary_class]
+        restricted_targets = [pos for pos in targets if restricted[pos]]
+        restricted_donors = [pos for pos in donors if driver_free[pos]]
+        remaining_targets = [pos for pos in targets if not restricted[pos]]
+        used = set()
+        for subset, available in ((restricted_targets, restricted_donors), (remaining_targets, donors)):
+            if not subset:
+                continue
+            unused = [pos for pos in available if pos not in used]
+            for tpos, dpos in align_members(
+                target_members.iloc[subset], donor_members.iloc[unused], **align_kwargs,
+            ):
+                pairs.append((subset[tpos], unused[dpos]))
+                used.add(unused[dpos])
+    return sorted(pairs)
+
+
 def reassign_weekend_plan_sources(households, persons, *, rng, household_id="H_ID",
                                   fine_child_age_bands=True, precompute_matching=True,
                                   passenger_key=False, car_passenger_diaries=None,
-                                  student_key=False, student_fallback_warn_share=None):
+                                  student_key=False, student_fallback_warn_share=None,
+                                  diary_compatibility=None):
     """Give every weekend-reporting donor a matched WEEKDAY plan source.
 
     ``fine_child_age_bands`` (default True, issue #386): band 6-13-year-olds finely
@@ -929,6 +1069,11 @@ def reassign_weekend_plan_sources(households, persons, *, rng, household_id="H_I
     the report gains :attr:`WeekendMatchReport.student_counts`, and each path logs its primary (student
     donor) versus fallback (non-student donor) rate, a WARNING above ``student_fallback_warn_share``
     (``None`` = report only).
+
+    diary_compatibility is an optional real-respondent lookup indexed by (H_ID, P_ID).
+    Whole-household draws require a usable weekday diary of the target spatial type
+    for each slot, equality of diary classes and enough driver-free days in each class.
+    Individual draws use the first spatial tier with an eligible real respondent.
     """
     from braunschweig.popsim import day_type as _dt
     from braunschweig.popsim import seed as _seed
@@ -981,7 +1126,79 @@ def reassign_weekend_plan_sources(households, persons, *, rng, household_id="H_I
                 lift_free_never=lift_free_never, student_key=student_key)
         return prepared_pools[key]
 
-    persons_by_hh = dict(tuple(persons.groupby(household_id, sort=False)))
+    def match_weekday_person(target_row, ridx, path):
+        if diary_compatibility is None:
+            pool, prepared = weekday_pool, prepared_for(age_band_edges)
+        else:
+            pos = target_positions.at[ridx]
+            origin = target_regions[pos]
+            pool, prepared, tier = compatible_pools.select(
+                target_classes[pos], restricted[pos], path=f"weekend_plan_match.{path}",
+                reason=path, matched=individual_matches[path], origin=origin, tiers=geographic_tiers[origin],
+            )
+        result = match_person(
+            target_row, pool, rng=rng, age_band_edges=age_band_edges,
+            prepared_pool=prepared, passenger_key=passenger_key, lift_free_never=lift_free_never,
+            student_key=student_key,
+        )
+        if diary_compatibility is not None:
+            individual_matches[path] += 1
+            geography.at[ridx, "target_regiostar7"] = origin
+            geography.at[ridx, "source_regiostar7"] = diary_compatibility.at[result[:2], "RegioStaR7"]
+            geography.at[ridx, "geography_tier"] = tier
+        return result
+
+    grouped_persons = persons.groupby(household_id, sort=False)
+    persons_by_hh = dict(tuple(grouped_persons))
+    if diary_compatibility is not None:
+        source_keys = pd.MultiIndex.from_frame(persons[["source_H_ID", "source_P_ID"]])
+        if not diary_compatibility.index.is_unique:
+            raise ValueError("weekend_plan_match: diary compatibility requires unique real respondent keys")
+        sources = real_diary_sources(
+            diary_compatibility, source_keys,
+            error="weekend_plan_match: {} plan source(s) do not resolve to a real respondent",
+        )
+        own_keys = pd.MultiIndex.from_frame(weekday_pool[[household_id, "P_ID"]])
+        own_sources = real_diary_sources(
+            diary_compatibility, own_keys,
+            error="weekend_plan_match: {} weekday donor(s) do not resolve to a real respondent",
+        )
+        eligible = own_sources["eligible_weekday"].to_numpy(dtype=bool)
+        weekday_pool = weekday_pool.iloc[eligible]
+        own_sources = own_sources.iloc[eligible]
+        if lift_free_never:
+            weekday_pool = weekday_pool.assign(**{
+                DONOR_LIFT_COLUMN: own_sources.index.isin(car_passenger_diaries)
+            })
+        candidate_regions = own_sources["RegioStaR7"]
+        for code in candidate_regions.unique():
+            cell_urban_class_from_rs7(code)
+        prepare_kwargs = dict(age_band_edges=age_band_edges, passenger_key=passenger_key,
+                              lift_free_never=lift_free_never, student_key=student_key)
+        compatible_pools = CompatiblePersonPools(
+            weekday_pool, own_sources, regions=candidate_regions.astype(int).to_numpy(),
+            prepare_kwargs=prepare_kwargs if precompute_matching else None,
+        )
+        target_positions = pd.Series(np.arange(len(persons)), index=persons.index)
+        target_regions = persons[household_id].map(feats["regiostar7"]).to_numpy()
+        geographic_tiers = {code: _weekend_geographic_tiers(code) for code in pd.unique(target_regions)}
+        geography = pd.DataFrame(pd.NA, index=persons.index, dtype="Int64",
+                                 columns=("target_regiostar7", "source_regiostar7", "geography_tier"))
+        individual_matches = Counter()
+        source_classes = list(sources[list(DIARY_CLASS_COLUMNS)].itertuples(index=False, name=None))
+        target_classes = list(diary_match_classes(persons["P_TAET"], persons["HP_ALTER"])
+                              .itertuples(index=False, name=None))
+        driver_free = ~sources["drives_private_car"].to_numpy(dtype=bool)
+        restricted = requires_driver_free_diary(persons["P_FSCHEIN"], persons["HP_ALTER"]).to_numpy()
+        member_positions = grouped_persons.indices
+        weekday_by_profile = _weekday_households_by_profile(
+            weekday_feats, member_positions, source_classes, sources["RegioStaR7"].to_numpy(),
+            sources["eligible_weekday"].to_numpy(dtype=bool), driver_free,
+        )
+        feasible_pools = {}
+        jointly_observed = pd.Series(pd.NA, index=persons.index, dtype="boolean")
+        n_jointly_observed = 0
+        n_reused_slots = 0
     # default trace row = own plan (correct for weekday + filler bookkeeping below)
     resolution = pd.Series("own_plan", index=persons.index)
     match_level = pd.Series(np.nan, index=persons.index)
@@ -1011,9 +1228,10 @@ def reassign_weekend_plan_sources(households, persons, *, rng, household_id="H_I
     # so match_household does an O(1) lookup per weekend household instead of
     # re-scanning weekday_feats each time (was O(n_weekend x n_weekday), the
     # dominant cost of this stage). Byte-identical: see match_household docstring.
-    weekday_by_key = {
-        key: g for key, g in weekday_feats.groupby(["size", "regiostar7"], sort=False)
-    }
+    if diary_compatibility is None:
+        weekday_by_key = {
+            key: g for key, g in weekday_feats.groupby(["size", "regiostar7"], sort=False)
+        }
 
     weekend_ids_sorted = sorted(weekend_ids)
     n_weekend_total = len(weekend_ids_sorted)
@@ -1026,15 +1244,49 @@ def reassign_weekend_plan_sources(households, persons, *, rng, household_id="H_I
                 loop_index, n_weekend_total, 100.0 * loop_index / n_weekend_total,
             )
         target_members = persons_by_hh[hid].reset_index()  # keeps original index in 'index'
+        target_hh = feats.loc[hid]
+        if diary_compatibility is None:
+            candidate_groups = weekday_by_key
+        else:
+            positions = member_positions[hid]
+            classes = [target_classes[pos] for pos in positions]
+            required_free = Counter(target_classes[pos] for pos in positions if restricted[pos])
+            size_region = (target_hh["size"], target_hh["regiostar7"])
+            profile = (*size_region, frozenset(Counter(classes).items()))
+            pool_key = (profile, frozenset(required_free.items()))
+            feasible = feasible_pools.get(pool_key)
+            if feasible is None:
+                ids = [
+                    donor_id for donor_id, free in weekday_by_profile.get(profile, ())
+                    if all(free[diary_class] >= count for diary_class, count in required_free.items())
+                ]
+                feasible = weekday_feats.loc[ids]
+                if precompute_matching:
+                    feasible_pools[pool_key] = feasible
+            candidate_groups = {size_region: feasible}
         matched_id, level = match_household(
-            hid, feats.loc[hid], weekday_feats, rng=rng, weekday_by_key=weekday_by_key,
+            hid, target_hh, weekday_feats, rng=rng, weekday_by_key=candidate_groups,
             student_key=student_key)
-        uses_student_ladder = bool(student_key and feats.loc[hid, HH_STUDENT_KEY])
+        uses_student_ladder = bool(student_key and target_hh[HH_STUDENT_KEY])
         if matched_id is not None:
             donor_members = persons_by_hh[matched_id].reset_index(drop=True)
-            paired = align_members(target_members, donor_members,
-                                   age_band_edges=age_band_edges, passenger_key=passenger_key,
-                                   lift_free_never=lift_free_never, student_key=student_key)
+            align_kwargs = dict(age_band_edges=age_band_edges, passenger_key=passenger_key,
+                                lift_free_never=lift_free_never, student_key=student_key)
+            if diary_compatibility is None:
+                paired = align_members(target_members, donor_members, **align_kwargs)
+            else:
+                donor_positions = member_positions[matched_id]
+                paired = _align_compatible_members(
+                    target_members, donor_members, classes, restricted[positions],
+                    [source_classes[pos] for pos in donor_positions], driver_free[donor_positions],
+                    **align_kwargs,
+                )
+                used_sources = set(zip(donor_members["source_H_ID"], donor_members["source_P_ID"]))
+                reused_slots = len(donor_members) - len(used_sources)
+                joint = reused_slots == 0 and all(hid == matched_id for hid, _ in used_sources)
+                jointly_observed.loc[target_members["index"]] = joint
+                n_jointly_observed += int(joint)
+                n_reused_slots += reused_slots
             band_totals += count_pair_band_crossings(
                 target_members, donor_members, paired, age_band_edges=age_band_edges)
             target_adult_student = (_is_adult_student(target_members).to_numpy() if student_key else None)
@@ -1062,10 +1314,7 @@ def reassign_weekend_plan_sources(households, persons, *, rng, household_id="H_I
                     continue
                 ridx = target_members.loc[tpos, "index"]
                 trow = target_members.loc[tpos]
-                sh, sp, plevel, *student_result = match_person(
-                    trow, weekday_pool, rng=rng, age_band_edges=age_band_edges,
-                    prepared_pool=prepared_for(age_band_edges), passenger_key=passenger_key,
-                    lift_free_never=lift_free_never, student_key=student_key)
+                sh, sp, plevel, *student_result = match_weekday_person(trow, ridx, "person_fallback")
                 persons.loc[ridx, "source_H_ID"] = sh
                 persons.loc[ridx, "source_P_ID"] = sp
                 resolution[ridx] = "person_fallback"
@@ -1077,10 +1326,7 @@ def reassign_weekend_plan_sources(households, persons, *, rng, household_id="H_I
             for tpos in range(len(target_members)):
                 ridx = target_members.loc[tpos, "index"]
                 trow = target_members.loc[tpos]
-                sh, sp, plevel, *student_result = match_person(
-                    trow, weekday_pool, rng=rng, age_band_edges=age_band_edges,
-                    prepared_pool=prepared_for(age_band_edges), passenger_key=passenger_key,
-                    lift_free_never=lift_free_never, student_key=student_key)
+                sh, sp, plevel, *student_result = match_weekday_person(trow, ridx, "person_fallback")
                 persons.loc[ridx, "source_H_ID"] = sh
                 persons.loc[ridx, "source_P_ID"] = sp
                 resolution[ridx] = "person_fallback"
@@ -1119,10 +1365,7 @@ def reassign_weekend_plan_sources(households, persons, *, rng, household_id="H_I
     n_swept = 0
     for ridx in sorted(persons.index[sweep_mask].tolist()):  # deterministic order
         trow = persons.loc[ridx]
-        sh, sp, plevel, *student_result = match_person(
-            trow, weekday_pool, rng=rng, age_band_edges=age_band_edges,
-            prepared_pool=prepared_for(age_band_edges), passenger_key=passenger_key,
-            lift_free_never=lift_free_never, student_key=student_key)
+        sh, sp, plevel, *student_result = match_weekday_person(trow, ridx, "mixed_person_sweep")
         persons.loc[ridx, "source_H_ID"] = sh
         persons.loc[ridx, "source_P_ID"] = sp
         resolution[ridx] = "mixed_person_sweep"
@@ -1157,7 +1400,31 @@ def reassign_weekend_plan_sources(households, persons, *, rng, household_id="H_I
         student_counts = {path: StudentMatchCounts(n_student_targets=t, n_student_donor=d,
                                                    n_non_student_donor=t - d)
                           for path, (t, d) in student_totals.items()}
-    report = WeekendMatchReport(
+    report_class = WeekendMatchReport
+    compatibility_report = {}
+    if diary_compatibility is not None:
+        report_class = CompatibleWeekendMatchReport
+        compatible_pools.validate()
+        compatibility_draw_counts = {
+            path: IndividualDiaryDrawCounts(individual_matches[path], individual_matches[path], 0)
+            for path in ("person_fallback", "mixed_person_sweep")
+        }
+        compatibility_report["compatibility_draw_counts"] = compatibility_draw_counts
+        trace = pd.concat([trace, geography.reset_index(drop=True)], axis=1)
+        matched_geography = geography.dropna()
+        log_fallback_rate(
+            logger, "weekend_plan_match.compatible_geography", int(matched_geography["geography_tier"].gt(0).sum()),
+            len(matched_geography), what="eligible individual draws requiring a wider spatial tier",
+        )
+        logger.info("[weekend_plan_match] compatible individual draws by path %s; geography counts %s",
+                    compatibility_draw_counts, matched_geography.value_counts().sort_index().to_dict())
+        trace["hh_jointly_observed"] = jointly_observed.array
+        logger.info(
+            "[weekend_plan_match] %d/%d household matches use jointly observed days, "
+            "%d assembled; %d repeated respondent slots within matched households.",
+            n_jointly_observed, n_hh_matched, n_hh_matched - n_jointly_observed, n_reused_slots,
+        )
+    report = report_class(
         n_weekend_households=len(weekend_ids),
         n_hh_matched=n_hh_matched,
         n_person_fallback_households=n_person_fallback,
@@ -1171,6 +1438,7 @@ def reassign_weekend_plan_sources(households, persons, *, rng, household_id="H_I
         n_any_free_pairs=int(band_totals[4]),
         student_counts=student_counts,
         student_hh_match_level_counts=student_level_counts if student_key else None,
+        **compatibility_report,
     )
     for path, counts in (student_counts or {}).items():
         log_student_match_counts(logger, f"weekend_plan_match.student_donor.{path}", counts,

@@ -42,7 +42,7 @@ import numpy as np
 import pandas as pd
 
 from braunschweig import synpp_tokens
-from braunschweig.popsim import diary_facts, diary_plan_match
+from braunschweig.popsim import attributes, diary_facts, diary_plan_match
 from braunschweig.popsim.mid import donor as mid_donor
 from braunschweig.popsim import passenger_availability
 from braunschweig.popsim import seed as seedmod
@@ -98,6 +98,7 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.popsim.stage.config_keys",
     # The rest of this stage's import closure: modules its helpers import, whose code this
     # stage runs without importing it itself (tests/test_audit_synpp_helper_hash.py, ADR-0136).
+    "braunschweig.data.bbsr.regiostar",
     "braunschweig.data.mid.reference_tables",
     "braunschweig.data.mid.status_by_hhtype",
     "braunschweig.popsim.attributes",
@@ -109,6 +110,7 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.popsim.missing",
     "braunschweig.popsim.plan_validation",
     "braunschweig.popsim.sampling",
+    "braunschweig.popsim.stratum",
     "braunschweig.popsim.time_imputation",
     # time_imputation reads the MiD next-day rule (mid_next_day_offsets) from work_time_classes (issue #709).
     "braunschweig.calibration.work_time_classes",
@@ -140,6 +142,43 @@ class CompletedDonor:
     diary_report: Optional[object] = None
 
 
+def _build_diary_compatibility(households, persons, wege, facts, *, diary_plan_match_on,
+                               exclude_holidays, exclude_rbw_legs, drop_leading_arrive_home_leg):
+    """Snapshot each real respondent's own diary before plan-source remapping."""
+    real = persons.loc[~persons["member_imputed"].astype(bool)]
+    keys = pd.MultiIndex.from_frame(real[["H_ID", "P_ID"]])
+    if not keys.is_unique or real[["H_ID", "P_ID"]].isna().any().any():
+        raise ValueError("completed_donor: diary compatibility requires unique, non-null respondent keys")
+
+    regions = real["H_ID"].map(households.set_index("H_ID")["RegioStaR7"])
+    if regions.isna().any():
+        raise ValueError("completed_donor: real diary respondent has no original household spatial type")
+
+    classes = attributes.diary_match_classes(real["P_TAET"], real["HP_ALTER"])
+    drivers = diary_facts.private_car_driver_diary_keys(
+        wege, exclude_rbw_legs=exclude_rbw_legs,
+        drop_leading_arrive_home_leg=drop_leading_arrive_home_leg,
+    )
+    lookup = classes.assign(
+        kernwo=real["kernwo"],
+        RegioStaR7=regions,
+        drives_private_car=keys.isin(drivers),
+    )
+    eligible = lookup["kernwo"].isin(seedmod.WEEKDAY_KERNWO)
+    if diary_plan_match_on:
+        own_sources = real[["H_ID", "P_ID"]].rename(columns={"H_ID": "source_H_ID", "P_ID": "source_P_ID"})
+        lookup["diary_reason"] = diary_plan_match.classify_plan_sources(
+            own_sources, real, facts, exclude_rbw_legs=exclude_rbw_legs,
+            exclude_holidays=exclude_holidays, drop_leading_arrive_home_leg=drop_leading_arrive_home_leg,
+        )
+        eligible &= lookup["diary_reason"].isin(
+            [diary_plan_match.REASON_KEEP, diary_plan_match.REASON_KEEP_IMMOBILE],
+        )
+    lookup["eligible_weekday"] = eligible
+    lookup.index = keys
+    return lookup
+
+
 def build_completed_donor(
     mid_dir: Union[str, Path],
     *,
@@ -159,6 +198,7 @@ def build_completed_donor(
     donor_match_passenger_access: bool = True,
     donor_match_lift_free_never_passenger: bool = True,
     donor_match_student_status: bool = False,
+    donor_match_education_role: bool = False,
     student_fallback_warn_share: Optional[float] = None,
 ) -> CompletedDonor:
     """Build the completed MiD donor frames (member completion + weekend match +
@@ -267,6 +307,8 @@ def build_completed_donor(
         students re-drawn, the share with a student donor (primary) and the share relaxed to a
         non-student donor (fallback) are counted per match path in the reports
         (``student_counts``), logged, and published as run info by :func:`student_run_info`.
+    donor_match_education_role:
+        Require compatible actual diary respondents in whole-household weekend matches.
     student_fallback_warn_share:
         Share of student targets relaxed to a non-student donor, per path, above which the build
         logs a WARNING. ``None`` (default) = no bound set; the log says so. A path on which no student target
@@ -327,9 +369,18 @@ def build_completed_donor(
                 "to run without the diary plan match."
             )
 
-    # The lift-free preference needs the Wege table BEFORE the weekend match; the load draws no rng, so
-    # loading it earlier cannot shift the completion stream.
-    wege = mid_donor.load_mid_wege(mid_dir) if lift_free_never else None
+    # Load Wege before the weekend pass only when its matching inputs require them.
+    use_diary_compatibility = donor_match_education_role and (weekend_plan_match_on or diary_plan_match_on)
+    wege = mid_donor.load_mid_wege(mid_dir) if lift_free_never or use_diary_compatibility else None
+    facts = None
+    compatibility_kwargs = {}
+    if use_diary_compatibility:
+        facts = diary_facts.compute_diary_facts(wege)
+        compatibility_kwargs["diary_compatibility"] = _build_diary_compatibility(
+            households, persons, wege, facts, diary_plan_match_on=diary_plan_match_on,
+            exclude_holidays=exclude_holiday_plan_sources, exclude_rbw_legs=exclude_rbw_legs,
+            drop_leading_arrive_home_leg=drop_leading_arrive_home_leg,
+        )
     car_passenger_diaries = (passenger_availability.car_passenger_diary_keys(wege)
                              if lift_free_never else None)
 
@@ -354,6 +405,7 @@ def build_completed_donor(
             passenger_key=passenger_key,
             car_passenger_diaries=car_passenger_diaries,
             **student_kwargs,
+            **compatibility_kwargs,
         )
         if trace_path is not None:
             weekend_trace.to_parquet(trace_path)
@@ -372,7 +424,8 @@ def build_completed_donor(
     # unconditionally further down -- see the docstring Notes).
     if wege is None:
         wege = mid_donor.load_mid_wege(mid_dir)
-    facts = diary_facts.compute_diary_facts(wege)
+    if facts is None:
+        facts = diary_facts.compute_diary_facts(wege)
 
     diary_report = None
     if diary_plan_match_on:
@@ -390,6 +443,7 @@ def build_completed_donor(
             passenger_key=passenger_key,
             car_passenger_diaries=car_passenger_diaries,
             **student_kwargs,
+            **compatibility_kwargs,
         )
         if diary_trace_path is not None:
             diary_trace.to_parquet(diary_trace_path)
@@ -442,6 +496,16 @@ def student_run_info(weekend_report, diary_report) -> dict:
             info[f"donor_match_student_{path}_student_donor_share"] = counts.student_donor_share
             info[f"donor_match_student_{path}_fallback_share"] = counts.fallback_share
     return info
+
+
+def diary_compatibility_run_info(weekend_report, diary_report) -> dict:
+    """Expose compatible draw counts only for passes running the compatibility rule."""
+    return {
+        f"donor_match_education_role_{path}_{outcome}": getattr(counts, outcome)
+        for report in (weekend_report, diary_report)
+        for path, counts in getattr(report, "compatibility_draw_counts", {}).items()
+        for outcome in ("attempted", "matched", "exhausted")
+    }
 
 
 def count_passenger_class_crossings(persons: pd.DataFrame, household_id: str = "H_ID") -> tuple:
@@ -676,5 +740,7 @@ def execute(context) -> CompletedDonor:
         context.set_info("diary_plan_match_crossed_fine_child_age_band",
                          result.diary_report.n_crossed_fine_child_age_band)
     for key, value in student_run_info(result.weekend_report, result.diary_report).items():
+        context.set_info(key, value)
+    for key, value in diary_compatibility_run_info(result.weekend_report, result.diary_report).items():
         context.set_info(key, value)
     return result
