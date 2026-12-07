@@ -1,8 +1,8 @@
 stage: braunschweig.data.building_potentials
 title: Building activity potentials
 layer: work
-description: Loads the building-level activity potentials (layer buildings of the TUBS-IVS
-  redistribution GeoPackage, read directly; work/secondary/education weights per building) that
+description: Loads the building-level activity potentials (layer buildings of the GeoPackage named
+  by building_potentials_path, read directly; production reads release 2025b of the 2025 work weights, ADR-0216; work/secondary/education weights per building) that
   redistribute aggregate zone totals onto individual buildings (ADR-0025, ADR-0190).
 lineage:
   type: braunschweig_new
@@ -17,9 +17,11 @@ pipelines:
 production: true
 inputs:
 - building_potentials_redistribution
+- building_potentials_workplaces_2025
 features:
 - building_potentials_secondary
 - building_potentials_work
+- workplace_weights_2025
 decisions:
 - ADR-0025
 - ADR-0190

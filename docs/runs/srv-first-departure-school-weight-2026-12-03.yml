@@ -38,7 +38,7 @@ validation:
     %, 1,810 legs) is the same in both arms.
   artifact: docs/runs/artifacts/srv-first-departure-school-weight-2026-12-03/first_departure_comparison_plain_vs_school_corrected.csv
   notes: >-
-    Weights (generator log): the person weight total stays 787,251.0 (the raking keeps the totals per district, age band
+    Weights (taken from the generator's console log, which is NOT committed: the weight totals and the factor figures below are not backed by a committed file): the person weight total stays 787,251.0 (the raking keeps the totals per district, age band
     and sex); the leg weight total falls from 2,508,574.4 to 2,482,819.4 (-1.027 %) which is consistent with factors that
     act on persons whose numbers of legs differ. Factor range 0.489 to 3.140, factor 1 for 6,742 of 18,223 persons. The
     shares are those of share_derounded, the column the model reads; the distance counts whole 15-minute bins (a shift

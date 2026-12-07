@@ -212,12 +212,18 @@ def _empty_frames(crs=CRS_METRIC):
 #: ``external_workplaces`` supplies the Gemeinden geometry, and ``constants`` carries
 #: ``ROUTED_DETOUR_FACTOR``, with which the straight-line distances are converted.
 _DEFERRED_HELPER_MODULE_NAMES = (
+    # plan_validation and trips read the MiD day placement (issue #709 cleanup, ADR-0220).
+    "braunschweig.popsim.mid_day_placement",
     "braunschweig.synthesis.incommuters",
     # Reached through incommuters._high_income (ADR-0191).
     "braunschweig.popsim.income",
     # The weighted, distance-matched and Kreis-tilted donor draw of the student in-commuters (ADR-0191).
     "braunschweig.data.cordon.donor_draw",
     "braunschweig.data.cordon.plans",
+    # Imported by incommuters for the classes of the worker in-commuters (ADR-0219, decision 14); no student path
+    # runs them, but they are in the import closure of the hashed incommuters module.
+    "braunschweig.synthesis.shift_days.incommuter_classes",
+    "braunschweig.calibration.work_time_classes",
     "braunschweig.constants",
     "braunschweig.data.cordon.demand",
     "braunschweig.data.cordon.incommuter_origins",

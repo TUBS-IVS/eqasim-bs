@@ -342,10 +342,10 @@ _MINI_PERSONS = (
     "P_ID;H_ID;P_GEW;HP_ALTER;HP_SEX;kernwo;anzwege1;alter_gr1;P_BKAT\n"
     "11;1;1.0;40;1;1;1;5;1\n12;2;1.0;12;2;1;1;1;7\n13;3;1.0;50;1;1;1;5;7\n")
 _MINI_WEGE = (
-    "H_ID;P_ID;W_ID;W_ZWECK;hvm_imp;W_SZS;W_SZM;W_AZS;W_AZM;wegkm_imp;wegmin_imp1;W_RBW;W_SO1;HP_ALTER\n"
-    "1;11;101;1;4;8;0;8;30;5.0;30;0;1;40\n"
-    "2;12;102;13;1;9;0;9;20;2.0;20;0;1;40\n"
-    "3;13;103;1;4;8;0;8;30;5.0;30;1;1;40\n")
+    "H_ID;P_ID;W_ID;W_ZWECK;hvm_imp;W_SZS;W_SZM;W_AZS;W_AZM;wegkm_imp;wegmin_imp1;W_RBW;W_SO1;HP_ALTER;W_FOLGETAG\n"
+    "1;11;101;1;4;8;0;8;30;5.0;30;0;1;40;0\n"
+    "2;12;102;13;1;9;0;9;20;2.0;20;0;1;40;0\n"
+    "3;13;103;1;4;8;0;8;30;5.0;30;1;1;40;0\n")
 
 
 def _write_mini_mid(tmp: Path, *, with_wege: bool = True):
@@ -362,10 +362,10 @@ def _write_mini_mid(tmp: Path, *, with_wege: bool = True):
 # string-keyed for the same reason). The raw-MiD path above keeps numeric ids because
 # load_mid_seed reads BOTH sides from the CSVs.
 _DONOR_WEGE = (
-    "H_ID;P_ID;W_ID;W_ZWECK;hvm_imp;W_SZS;W_SZM;W_AZS;W_AZM;wegkm_imp;wegmin_imp1;W_RBW;W_SO1;HP_ALTER\n"
-    "h1;p11;101;1;4;8;0;8;30;5.0;30;0;1;40\n"
-    "h2;p12;102;13;1;9;0;9;20;2.0;20;0;1;40\n"
-    "h3;p13;103;1;4;8;0;8;30;5.0;30;1;1;40\n")
+    "H_ID;P_ID;W_ID;W_ZWECK;hvm_imp;W_SZS;W_SZM;W_AZS;W_AZM;wegkm_imp;wegmin_imp1;W_RBW;W_SO1;HP_ALTER;W_FOLGETAG\n"
+    "h1;p11;101;1;4;8;0;8;30;5.0;30;0;1;40;0\n"
+    "h2;p12;102;13;1;9;0;9;20;2.0;20;0;1;40;0\n"
+    "h3;p13;103;1;4;8;0;8;30;5.0;30;1;1;40;0\n")
 
 
 def _completed_donor_frames():
@@ -1347,6 +1347,11 @@ def test_execute_forwards_the_purpose_correctness_flags_to_build_populationsim_s
         popsim_stage.KEY_FAMILY_CONTROLS: "zensus_family5",
         # A2 of the student design (ADR-0211); off, so the stubbed grid step needs no level table.
         popsim_stage.KEY_STUDENT_EMPLOYMENT_CONCEPT: False,
+        # The #709 seed-report bound on donors censored by imputed times (execute reads it).
+        popsim_stage.KEY_WORK_TIME_CLASS_IMPUTED_TIME_CENSORED_WARN_SHARE: 0.05,
+        # The trip build's stage-A mode, read for the work_time_class seed (NON-default, so forwarding shows).
+        popsim_stage.KEY_TIME_IMPUTATION_MODE: "whole_chain",
+        popsim_stage.KEY_MID_DAY_PLACEMENT: "clock_order",
     }
     context = _StrictExecuteContext(values)
 
@@ -1427,6 +1432,8 @@ def test_execute_forwards_the_purpose_correctness_flags_to_build_populationsim_s
         captured["resolve_binary_sex"] = kwargs.get("resolve_binary_sex")
         captured["seed_fill_rng"] = kwargs.get("seed_fill_rng")
         captured["resolve_tenure_building_type"] = kwargs.get("resolve_tenure_building_type")
+        captured["time_imputation_mode"] = kwargs.get("time_imputation_mode")
+        captured["mid_day_placement"] = kwargs.get("mid_day_placement")
         return pd.DataFrame(), pd.DataFrame(), pd.DataFrame(), pd.DataFrame()
 
     monkeypatch.setattr(popsim_stage, "_build_populationsim_seed", capturing_build_populationsim_seed)
@@ -1451,6 +1458,8 @@ def test_execute_forwards_the_purpose_correctness_flags_to_build_populationsim_s
     # reach the seed build, so the complete_members wiring is live under execute().
     assert captured["resolve_binary_sex"] is True
     assert captured["resolve_tenure_building_type"] is True
+    assert captured["time_imputation_mode"] == "whole_chain"
+    assert captured["mid_day_placement"] == "clock_order"
     # The building-type targets key reaches the cell-target helper.
     assert aggregated_kwargs["building_type_targets_to_households"] is True
     assert isinstance(captured["seed_fill_rng"], np.random.RandomState)
@@ -1587,8 +1596,8 @@ def _write_student_mid(directory: Path, fixture=_STUDENT_FIXTURE, *, string_ids:
             + "".join(f"{p[0]};{p[0]};1.0;{p[1]};1;1;1;5;{p[3]};{p[2]};{p[4]}\n" for p in fixture),
             encoding="utf-8")
     (directory / "MiD2023_Wege.csv").write_text(
-        "H_ID;P_ID;W_ID;W_ZWECK;hvm_imp;W_SZS;W_SZM;W_AZS;W_AZM;wegkm_imp;wegmin_imp1;W_RBW;W_SO1;HP_ALTER\n"
-        + "".join(f"{hh_id(p[0])};{per_id(p[0])};{p[0]}01;{p[5]};4;8;0;8;30;5.0;30;0;1;{p[1]}\n"
+        "H_ID;P_ID;W_ID;W_ZWECK;hvm_imp;W_SZS;W_SZM;W_AZS;W_AZM;wegkm_imp;wegmin_imp1;W_RBW;W_SO1;HP_ALTER;W_FOLGETAG\n"
+        + "".join(f"{hh_id(p[0])};{per_id(p[0])};{p[0]}01;{p[5]};4;8;0;8;30;5.0;30;0;1;{p[1]};0\n"
                   for p in fixture if p[5] is not None), encoding="utf-8")
 
 

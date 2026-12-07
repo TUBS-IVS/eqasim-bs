@@ -221,4 +221,7 @@ notes: 'Pipelines. popsim_open is inactive, not not_used: its trip build DOES re
   departure_time_mapping_min_reference_n is unchanged, a supplied context is never itself mapped
   (and duplicate person_id rows are rejected), and there is no second threshold. Both call sites
   log their realised level split and where their base came from in one shared vocabulary, and
-  every cell reports n_context / n_context_pooled next to n_model / n_model_pooled.'
+  every cell reports n_context / n_context_pooled next to n_model / n_model_pooled.
+
+  The SrV first-departure reference is rebuilt with the school-corrected person weight (issue #709;
+  ADR-0219 decision 12, which amends ADR-0114; run manifest srv-first-departure-school-weight-2026-12-03).'

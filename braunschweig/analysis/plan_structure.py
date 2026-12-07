@@ -75,6 +75,12 @@ MODEL_TRIP_COLUMNS = ("person_id", "trip_index", "departure_time", "arrival_time
 #: Optional flag written by ``braunschweig.popsim.plan_validation`` on a synthesised
 #: return-home leg (the home-closure model, issue #367).
 CLOSURE_COLUMN = "is_synthetic_closure"
+#: Optional flag of a night shift day's morning return (issue #709, ADR-0219 decision 13): the plan
+#: repair's synthetic return home, moved from the end of the day to its start by
+#: ``braunschweig.synthesis.shift_days.night_return`` (its ``MORNING_RETURN_COLUMN``; the same name,
+#: not imported, so the night-return module stays out of this pure module's import closure;
+#: tests/test_plan_structure_vs_srv.py ties the two). The moved leg keeps :data:`CLOSURE_COLUMN`.
+MORNING_RETURN_COLUMN = "is_morning_return"
 #: Column carrying the home Kreis, as produced by ``spatial.assign_geographies``.
 KREIS_COLUMN = "ars5"
 HOME_PURPOSE = "home"
@@ -102,10 +108,32 @@ ACCEPTED_DEVIATION_NOTE_OPEN = ("closed plans by decision (issue #367) except th
                                 "are kept for overnight travellers (issue #694); far stays that "
                                 "end outside the study area are not visible in this pre-portal "
                                 "view; ADR in the stage record's decisions")
+#: Same note for a trip table whose only open day ends are night shift days (issue #709): their
+#: synthetic return home was moved to the morning, so the day starts and ends at the own workplace.
+ACCEPTED_DEVIATION_NOTE_NIGHT_SHIFT = ("closed plans by decision (issue #367) except night shift days, "
+                                       "which start and end at the own workplace because their "
+                                       "synthetic return home was moved to the morning (issue #709); "
+                                       "ADR in the stage record's decisions")
+#: Same note when both sources of open day ends are present.
+ACCEPTED_DEVIATION_NOTE_OPEN_AND_NIGHT_SHIFT = (
+    "closed plans by decision (issue #367) except two kinds of days: open day ends are kept for "
+    "overnight travellers (issue #694), and night shift days start and end at the own workplace "
+    "because their synthetic return home was moved to the morning (issue #709); far stays that end "
+    "outside the study area are not visible in this pre-portal view; ADR in the stage record's "
+    "decisions")
 
 
-def accepted_deviation_note(open_ends_kept: bool) -> str:
-    """The note of the accepted-deviation rows: open day ends are claimed only when present."""
+def accepted_deviation_note(open_ends_kept: bool, *, night_shift_open_ends: bool) -> str:
+    """The note of the accepted-deviation rows: each source of open day ends is claimed only when present.
+
+    ``open_ends_kept``: the trip table has open day ends of retained overnight diaries (issue #694).
+    ``night_shift_open_ends``: it has night shift days whose return home was moved to the morning
+    (issue #709). Both come from :func:`closure_metrics`, never from a config key.
+    """
+    if open_ends_kept and night_shift_open_ends:
+        return ACCEPTED_DEVIATION_NOTE_OPEN_AND_NIGHT_SHIFT
+    if night_shift_open_ends:
+        return ACCEPTED_DEVIATION_NOTE_NIGHT_SHIFT
     return ACCEPTED_DEVIATION_NOTE_OPEN if open_ends_kept else ACCEPTED_DEVIATION_NOTE_CLOSED
 
 
@@ -385,13 +413,15 @@ def compare(model_long: pd.DataFrame, reference_long: pd.DataFrame) -> pd.DataFr
 
 
 def accepted_deviations(comparison: pd.DataFrame, segment: str = "all", *,
-                        open_ends_kept: bool) -> pd.DataFrame:
+                        open_ends_kept: bool, night_shift_open_ends: bool) -> pd.DataFrame:
     """The three deviations that follow from the "plans start and end at home" decision.
 
     Most synthetic days are closed home-based chains (issue #367). Where the model trip table
-    contains open day ends (``open_ends_kept``, the observed ``n_persons_open_end`` > 0 of
-    :func:`closure_metrics`; overnight travellers keep their day open, issue #694), the note
-    says so; otherwise it claims only closed plans. Either way the model cannot reproduce the
+    contains open day ends, the note names their source: ``open_ends_kept`` (the observed
+    ``n_persons_open_end_overnight_diary`` > 0 of :func:`closure_metrics`; overnight travellers
+    keep their day open, issue #694) and ``night_shift_open_ends`` (the observed
+    ``n_persons_open_end_night_shift_day`` > 0; a night shift day starts and ends at the own
+    workplace, issue #709); otherwise it claims only closed plans. Either way the model cannot reproduce the
     SrV shares of days that end away from home, start away from home, or consist of a single
     trip. The flag is taken from the data, not from the config key, so a model view built by
     a source or with the switch off can never be described as keeping days open. These are
@@ -417,14 +447,15 @@ def accepted_deviations(comparison: pd.DataFrame, segment: str = "all", *,
             model, srv = 1.0 - model, 1.0 - srv
         rows.append({"deviation": name, "metric": metric, "model": model, "srv": srv,
                      "delta_pp": (model - srv) * 100.0, "n_srv": row["n_srv"],
-                     "note": accepted_deviation_note(open_ends_kept)})
+                     "note": accepted_deviation_note(
+                         open_ends_kept, night_shift_open_ends=night_shift_open_ends)})
     return pd.DataFrame(rows, columns=ACCEPTED_DEVIATION_COLUMNS)
 
 
 # --------------------------------------------------------------------------- closure
 
-def _count_open_end_persons(trips: pd.DataFrame) -> int:
-    """Persons whose chronologically last trip does not end at home (issue #694).
+def _open_end_persons(trips: pd.DataFrame) -> pd.Index:
+    """Persons whose chronologically last trip does not end at home (issue #694; issue #709 for a moved night day).
 
     The last trip is taken after a stable sort by ``person_id`` and ``trip_index``, so the
     row order of the input does not matter. A missing ``following_purpose`` on a last trip is
@@ -440,7 +471,29 @@ def _count_open_end_persons(trips: pd.DataFrame) -> int:
     if n_missing:
         raise ValueError("%d person(s) have a missing following_purpose on their last trip; "
                          "the open-end count cannot classify them" % n_missing)
-    return int((last_trips["following_purpose"].astype(str) != HOME_PURPOSE).sum())
+    return pd.Index(last_trips.loc[last_trips["following_purpose"].astype(str) != HOME_PURPOSE, "person_id"])
+
+
+def _morning_return_flags(trips: pd.DataFrame, closure: pd.Series) -> pd.Series:
+    """The :data:`MORNING_RETURN_COLUMN` per trip as bool; all False when the column is absent.
+
+    A moved morning return always keeps :data:`CLOSURE_COLUMN`, so the flag is read on the synthetic
+    legs only: a missing value there raises (it would count a moved leg as an end-of-day closure),
+    on any other row it is irrelevant (e.g. rows a later stage added without the column).
+    """
+    if MORNING_RETURN_COLUMN not in trips.columns:
+        return pd.Series(False, index=trips.index)
+    flags = trips[MORNING_RETURN_COLUMN]
+    n_missing = int((closure & flags.isna()).sum())
+    if n_missing:
+        raise ValueError("%d synthetic leg(s) have a missing '%s' value; a moved morning return "
+                         "cannot be told from an end-of-day closure" % (n_missing, MORNING_RETURN_COLUMN))
+    morning = flags.eq(True)
+    n_not_closure = int((morning & ~closure).sum())
+    if n_not_closure:
+        raise ValueError("%d trip(s) carry '%s' without '%s'; the night-return rule keeps the closure "
+                         "flag on the moved leg" % (n_not_closure, MORNING_RETURN_COLUMN, CLOSURE_COLUMN))
+    return morning
 
 
 def closure_metrics(trips: pd.DataFrame) -> dict:
@@ -453,17 +506,25 @@ def closure_metrics(trips: pd.DataFrame) -> dict:
     denominators mirror ``braunschweig.popsim.trips_stage._log_closure_share`` exactly, so
     the two reports cannot drift apart:
 
-    * ``share_trips_synthetic_closure`` -- synthesised legs / all trips
-    * ``share_persons_closed`` -- persons with a synthesised leg / persons WITH a trip
-      (an immobile person has no chain that could be closed)
-    * ``share_home_trips_synthetic`` -- synthesised legs / all trips to home
-    * ``share_persons_open_end`` -- mobile persons whose last trip does not end at home
-      (an overnight open day end, issue #694) / mobile persons (persons WITH a trip). It is
-      computed from the trips alone and does NOT depend on the ``is_synthetic_closure`` column.
+    * ``share_trips_synthetic_closure`` -- synthesised END-OF-DAY legs / all trips
+    * ``share_persons_closed`` -- persons with a synthesised end-of-day leg / persons WITH a
+      trip (an immobile person has no chain that could be closed)
+    * ``share_home_trips_synthetic`` -- synthesised end-of-day legs / all trips to home
+    * ``share_trips_morning_return`` and ``share_persons_morning_return`` -- the synthesised legs
+      moved to the morning of a night shift day (:data:`MORNING_RETURN_COLUMN`, issue #709) / all
+      trips, and the persons with one / persons WITH a trip. Such a leg keeps the closure flag
+      for provenance, but it closes no day end, so it is counted here and not above.
+    * ``share_persons_open_end`` -- mobile persons whose last trip does not end at home /
+      mobile persons (persons WITH a trip), split by source:
+      ``share_persons_open_end_night_shift_day`` (the person has a moved morning return: the
+      day ends at the own workplace, issue #709) and ``share_persons_open_end_overnight_diary``
+      (the others: an overnight diary kept open, issue #694). The total is computed from the
+      trips alone and does NOT depend on the ``is_synthetic_closure`` column.
 
-    When the column is absent the three shares are 0.0 and ``closure_column_present`` is
-    False, with a warning: ``PlanValidator.repair_trips`` always adds the column, so a
-    missing one means the repair did not run and the zeroes must not be read as "no closures".
+    When the closure column is absent the closure and morning-return shares are 0.0 and
+    ``closure_column_present`` is False, with a warning: ``PlanValidator.repair_trips`` always
+    adds the column, so a missing one means the repair did not run and the zeroes must not be
+    read as "no closures".
     """
     _require_columns(trips, ("person_id", "following_purpose"), "trips")
     n_trips = int(len(trips))
@@ -482,13 +543,24 @@ def closure_metrics(trips: pd.DataFrame) -> dict:
     else:
         closure = trips[CLOSURE_COLUMN].fillna(False).astype(bool)
 
-    n_closure = int(closure.sum())
-    n_persons_closed = int(trips.loc[closure, "person_id"].nunique())
-    n_home_closure = int((closure & is_home).sum())
-    n_persons_open_end = _count_open_end_persons(trips)
+    morning = _morning_return_flags(trips, closure)
+    end_of_day = closure & ~morning
+    n_closure = int(end_of_day.sum())
+    n_persons_closed = int(trips.loc[end_of_day, "person_id"].nunique())
+    n_home_closure = int((end_of_day & is_home).sum())
+    n_morning = int(morning.sum())
+    morning_persons = pd.Index(trips.loc[morning, "person_id"].unique())
+    open_end_persons = _open_end_persons(trips)
+    n_persons_open_end = int(len(open_end_persons))
+    n_open_end_night_shift = int(open_end_persons.isin(morning_persons).sum())
+    n_open_end_overnight = n_persons_open_end - n_open_end_night_shift
     metrics = {
         "n_persons_open_end": n_persons_open_end,
         "share_persons_open_end": (n_persons_open_end / n_persons) if n_persons else 0.0,
+        "n_persons_open_end_night_shift_day": n_open_end_night_shift,
+        "share_persons_open_end_night_shift_day": (n_open_end_night_shift / n_persons) if n_persons else 0.0,
+        "n_persons_open_end_overnight_diary": n_open_end_overnight,
+        "share_persons_open_end_overnight_diary": (n_open_end_overnight / n_persons) if n_persons else 0.0,
         "closure_column_present": present,
         "n_trips": n_trips,
         "n_trips_synthetic_closure": n_closure,
@@ -499,12 +571,21 @@ def closure_metrics(trips: pd.DataFrame) -> dict:
         "n_home_trips": n_home_trips,
         "n_home_trips_synthetic": n_home_closure,
         "share_home_trips_synthetic": (n_home_closure / n_home_trips) if n_home_trips else 0.0,
+        "n_trips_morning_return": n_morning,
+        "share_trips_morning_return": (n_morning / n_trips) if n_trips else 0.0,
+        "n_persons_morning_return": int(len(morning_persons)),
+        "share_persons_morning_return": (len(morning_persons) / n_persons) if n_persons else 0.0,
     }
-    logger.info("%s synthetic closure: %d/%d trips (%.2f%%), %d/%d persons with a trip "
-                "(%.2f%%), %d/%d home trips (%.2f%%)", _LOG_TAG,
+    logger.info("%s synthetic end-of-day closure: %d/%d trips (%.2f%%), %d/%d persons with a trip "
+                "(%.2f%%), %d/%d home trips (%.2f%%); synthetic return moved to the morning of a night "
+                "shift day: %d trips, %d persons", _LOG_TAG,
                 n_closure, n_trips, 100.0 * metrics["share_trips_synthetic_closure"],
                 n_persons_closed, n_persons, 100.0 * metrics["share_persons_closed"],
-                n_home_closure, n_home_trips, 100.0 * metrics["share_home_trips_synthetic"])
+                n_home_closure, n_home_trips, 100.0 * metrics["share_home_trips_synthetic"],
+                n_morning, len(morning_persons))
+    logger.info("%s open day ends: %d/%d persons with a trip, of them %d night shift days (return moved to "
+                "the morning, issue #709) and %d overnight diaries kept open (issue #694)", _LOG_TAG,
+                n_persons_open_end, n_persons, n_open_end_night_shift, n_open_end_overnight)
     return metrics
 
 

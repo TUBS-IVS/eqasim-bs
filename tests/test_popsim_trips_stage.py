@@ -20,7 +20,7 @@ from braunschweig.popsim import trips_stage
 def test_trips_stage_run_returns_contract_columns_and_euclidean():
     persons = pd.DataFrame({"person_id": ["A_1_0_1"], "H_ID": [1], "P_ID": [1]})
     wege = pd.DataFrame({"H_ID": [1, 1], "P_ID": [1, 1], "W_ID": [1, 2],
-                         "W_ZWECK": [1, 8], "hvm_imp": [4, 4], "W_SZS": [8, 17], "W_SZM": [0, 0],
+                         "W_ZWECK": [1, 8], "hvm_imp": [4, 4], "W_FOLGETAG": 0, "W_SZS": [8, 17], "W_SZM": [0, 0],
                          "W_AZS": [8, 17], "W_AZM": [30, 20], "wegkm_imp": [12.0, 12.0]})
     out = trips_stage.run(persons, wege, random_seed=0)
     for col in ["person_id", "trip_index", "departure_time", "arrival_time",
@@ -35,7 +35,7 @@ def test_trips_stage_jitter_is_per_person_keeps_chain_ordered():
     # Two trips for one person; after jitter the within-person ordering must hold.
     persons = pd.DataFrame({"person_id": ["A_1_0_1"], "H_ID": [1], "P_ID": [1]})
     wege = pd.DataFrame({"H_ID": [1, 1], "P_ID": [1, 1], "W_ID": [1, 2],
-                         "W_ZWECK": [1, 8], "hvm_imp": [4, 4], "W_SZS": [8, 17], "W_SZM": [0, 0],
+                         "W_ZWECK": [1, 8], "hvm_imp": [4, 4], "W_FOLGETAG": 0, "W_SZS": [8, 17], "W_SZM": [0, 0],
                          "W_AZS": [8, 17], "W_AZM": [30, 20], "wegkm_imp": [12.0, 12.0]})
     out = trips_stage.run(persons, wege, random_seed=0).sort_values("trip_index")
     deps = out["departure_time"].tolist()
@@ -132,7 +132,7 @@ def test_run_resamples_coded_time_persons_no_nan_in_output():
     wege = pd.DataFrame({
         "H_ID": [1, 2], "P_ID": [1, 1], "W_ID": [1, 1],
         "W_ZWECK": [1, 1], "hvm_imp": [4, 4],
-        "W_SZS": [701, 8], "W_SZM": [701, 0],
+        "W_FOLGETAG": 0, "W_SZS": [701, 8], "W_SZM": [701, 0],
         "W_AZS": [701, 9], "W_AZM": [701, 0],
         "wegkm_imp": [5.0, 5.0],
     })
@@ -152,7 +152,7 @@ def test_run_escort_purpose_flag_produces_escort_trips():
     wege = pd.DataFrame({
         "H_ID": [10, 10], "P_ID": [1, 1], "W_ID": [1, 2],
         "W_ZWECK": [6, 8], "hvm_imp": [4, 4],
-        "W_SZS": [8, 12], "W_SZM": [0, 0], "W_AZS": [8, 12], "W_AZM": [30, 30],
+        "W_FOLGETAG": 0, "W_SZS": [8, 12], "W_SZM": [0, 0], "W_AZS": [8, 12], "W_AZM": [30, 30],
         "wegkm_imp": [5.0, 5.0], "wegmin_imp1": [30.0, 30.0], "W_GEW": [1.0, 1.0],
     })
     table_on = trips_stage.run(persons, wege, random_seed=1, escort_purpose=True)
@@ -183,7 +183,7 @@ def test_trips_stage_threads_escort_passive_education():
     wege = pd.DataFrame({
         "H_ID": [10, 10], "P_ID": [1, 1], "W_ID": [1, 2],
         "W_ZWECK": [13, 8], "hvm_imp": [4, 4],
-        "W_SZS": [8, 12], "W_SZM": [0, 0], "W_AZS": [8, 12], "W_AZM": [30, 30],
+        "W_FOLGETAG": 0, "W_SZS": [8, 12], "W_SZM": [0, 0], "W_AZS": [8, 12], "W_AZM": [30, 30],
         "wegkm_imp": [5.0, 5.0], "wegmin_imp1": [30.0, 30.0], "W_GEW": [1.0, 1.0],
     })
     table = trips_stage.run(
@@ -227,7 +227,7 @@ def _persons_and_wege():
     wege = pd.DataFrame({
         "H_ID": [10, 10], "P_ID": [1, 1], "W_ID": [1, 2],
         "W_ZWECK": [1, 8], "hvm_imp": [4, 4],
-        "W_SZS": [8, 17], "W_SZM": [0, 0], "W_AZS": [8, 17], "W_AZM": [30, 20],
+        "W_FOLGETAG": 0, "W_SZS": [8, 17], "W_SZM": [0, 0], "W_AZS": [8, 17], "W_AZM": [30, 20],
         "wegkm_imp": [12.0, 12.0], "wegmin_imp1": [30.0, 20.0], "W_GEW": [1.0, 1.0],
     })
     return persons, wege
@@ -246,7 +246,7 @@ def _persons_and_wege_not_ending_home():
     wege = pd.DataFrame({
         "H_ID": [10, 10], "P_ID": [1, 1], "W_ID": [1, 2],
         "W_ZWECK": [1, 7], "hvm_imp": [4, 4],
-        "W_SZS": [8, 17], "W_SZM": [0, 0], "W_AZS": [8, 17], "W_AZM": [30, 20],
+        "W_FOLGETAG": 0, "W_SZS": [8, 17], "W_SZM": [0, 0], "W_AZS": [8, 17], "W_AZM": [30, 20],
         "wegkm_imp": [12.0, 12.0], "wegmin_imp1": [30.0, 20.0], "W_GEW": [1.0, 1.0],
     })
     return persons, wege
@@ -280,6 +280,8 @@ def _persons_and_wege_with_rbw():
         "wegkm_imp": [12.0, 30.0, 5.0, 12.0, 30.0, 5.0],
         "wegmin_imp1": [30.0, 60.0, 20.0, 30.0, 60.0, 15.0],
         "W_GEW": [1.0, 1.0, 1.0, 1.0, 1.0, 1.0],
+        # MiD's next-day flag (701 on the rbW summary legs, as in the delivery); stage A reads it.
+        "W_FOLGETAG": [0, 701, 0, 0, 701, 0],
     })
     return persons, wege
 
@@ -473,7 +475,9 @@ class _RecordingConfigureContext:
         self.stages = []
         self._values = values or {}
 
-    def config(self, key, default=None):
+    def config(self, key, default=None, volatile=False):
+        # ``volatile`` mirrors synpp's ConfigurationContext.config signature (a volatile key is excluded from the
+        # cache token); the stand-in records the declared default either way.
         self.calls[key] = default
         return self._values.get(key, default)
 
@@ -733,10 +737,10 @@ def _persons_and_wege_with_person_attributes():
         hour, minute = 6 + index % 3, (index % 4) * 15
         rows += [
             {"H_ID": household_id, "P_ID": 1, "W_ID": 1, "W_ZWECK": 1, "hvm_imp": 4,
-             "W_SZS": hour, "W_SZM": minute, "W_AZS": hour, "W_AZM": minute + 10,
+             "W_FOLGETAG": 0, "W_SZS": hour, "W_SZM": minute, "W_AZS": hour, "W_AZM": minute + 10,
              "wegkm_imp": 12.0, "wegmin_imp1": 10.0, "W_GEW": 1.0},
             {"H_ID": household_id, "P_ID": 1, "W_ID": 2, "W_ZWECK": 8, "hvm_imp": 4,
-             "W_SZS": 17, "W_SZM": 0, "W_AZS": 17, "W_AZM": 20,
+             "W_FOLGETAG": 0, "W_SZS": 17, "W_SZM": 0, "W_AZS": 17, "W_AZM": 20,
              "wegkm_imp": 12.0, "wegmin_imp1": 20.0, "W_GEW": 1.0},
         ]
     return persons, pd.DataFrame(rows)
@@ -1022,6 +1026,8 @@ def _production_like_persons_and_wege(seed=20260928):
                     "wegkm_imp": float(rng.randint(1, 300)) / 10.0, "wegmin_imp1": leg_minutes,
                     "W_RBW": rbw, "W_SO1": 2 if (leg == 1 and leading_home) else 1,
                     "HP_ALTER": age, "W_GEW": float(rng.rand() + 0.5),
+                    # MiD's next-day flag: 701 on a coded summary leg, 0 elsewhere (stage A reads it).
+                    "W_FOLGETAG": 701 if (coded and leg == 2) else 0,
                 })
                 minute += duration + int(rng.randint(20, 240))
     wege = pd.DataFrame(wege_rows)
@@ -1193,7 +1199,7 @@ def test_seed_trip_class_equals_the_realised_trip_count_for_every_kind_of_overni
         n = len(zwecke)
         return pd.DataFrame({
             "H_ID": h, "P_ID": 1, "W_ID": range(1, n + 1), "W_ZWECK": zwecke, "W_RBW": 0,
-            "W_SO1": so1, "hvm_imp": 4, "W_SZS": [8 + 2 * i for i in range(n)], "W_SZM": 0,
+            "W_SO1": so1, "hvm_imp": 4, "W_FOLGETAG": 0, "W_SZS": [8 + 2 * i for i in range(n)], "W_SZM": 0,
             "W_AZS": [8 + 2 * i for i in range(n)], "W_AZM": 30, "wegkm_imp": 5.0,
             "wegmin_imp1": 20.0, "W_GEW": 1.0})
     wege = pd.concat([

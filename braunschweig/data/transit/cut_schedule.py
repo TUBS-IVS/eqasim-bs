@@ -51,7 +51,9 @@ HUB_TABLE_COLUMNS = ("name", "stop_id", "x", "y", "inside_extent")
 #: covers their output, not this code (ADR-0194).
 _HELPER_MODULES = (_schedule, _cordon, _extent, eqasim, java)
 #: The schedule reader imports ``plan_check.parse_time_s``; the audit requires its import closure to be hashed too.
-_DEFERRED_HELPER_MODULE_NAMES = ("braunschweig.matsim.simulation.plan_check", "braunschweig.popsim.closure_dwell",
+# plan_validation and trips read the MiD day placement (issue #709 cleanup, ADR-0220).
+_DEFERRED_HELPER_MODULE_NAMES = ("braunschweig.popsim.mid_day_placement",
+                                 "braunschweig.matsim.simulation.plan_check", "braunschweig.popsim.closure_dwell",
                                  # plan_check imports mode_choice_reach, which imports config_modules (#678)
                                  "braunschweig.matsim.simulation.mode_choice_reach", "braunschweig.matsim.config_modules",
                                  "braunschweig.popsim.plan_validation", "data.hts.hts",

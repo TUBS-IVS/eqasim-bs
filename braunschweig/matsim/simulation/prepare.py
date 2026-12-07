@@ -170,6 +170,8 @@ PARKING_MODULE = "braunschweigParking"
 #: token must not depend on a flag: hashing them unconditionally is what makes the cached
 #: scenario of a cordon RUN trustworthy, and it costs nothing when the flag is off.
 _DEFERRED_HELPER_MODULE_NAMES = (
+    # plan_validation and trips read the MiD day placement (issue #709 cleanup, ADR-0220).
+    "braunschweig.popsim.mid_day_placement",
     # ``tariff_export`` turns every tariff row into a ``cost.ZoneTariff`` and writes its fields as the zone
     # entry of the parking tariff model, so the dataclass decides the model's content and its validation; it
     # converts every priced garage into a ``cost.GarageTariff`` through ``parking.garages`` (the tier and band

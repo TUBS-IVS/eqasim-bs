@@ -67,9 +67,12 @@ config:
   # Building-level activity potentials (OSM/ALKIS redistribution, TUBS-IVS
   # Activities-and-Potentials-Calculation-Pipeline). Aggregate references
   # (Census SvB, NDS) stay authoritative; the gpkg supplies the within-zone
-  # building weight. Requires the local-only redistribution
-  # GeoPackage (layer `buildings`, read directly by the building_potentials stage).
-  building_potentials_path: braunschweig/buildings/08_redistribution.gpkg
+  # building weight. Production reads release 2025b: the work weights of the 2025
+  # release (ADR-0216, data record building_potentials_workplaces_2025); every other
+  # potential is identical with the delivered file (braunschweig/buildings/08_redistribution.gpkg,
+  # set it here to switch back). Local-only GeoPackage (layer `buildings`, read directly
+  # by the building_potentials stage).
+  building_potentials_path: braunschweig/buildings/releases/2025b/workplace_potentials.gpkg
   work_building_potentials: true
   secondary_building_potentials: true
   # Part B scorer scale-alignment -- byte-identical defaults until calibrated:
@@ -392,6 +395,10 @@ config:
   # share by home district (school-corrected weight), shrunk towards the region; meant to run
   # with work_by_employment "on".
   braunschweig.population.popsim.work_time_class_kreis_control: "on"
+  # Warn bound (share of the real MiD donors) on the early/late/evening classes the seed censors because the
+  # trip build imputes a time of the donor's legs (meaning: config_keys; ADR-0219 decision 2). Warn only, volatile.
+  # ASSUMPTION: a parameter, not a measured value.
+  braunschweig.population.popsim.work_time_class_imputed_time_censored_warn_share: 0.05
   # education_by_age REPLACES education_participation: edu/noedu over three age bands
   # (0-5, 6-17, 18+). Measured before: 6-17 was 84.3 % against the SrV target 90.0 %,
   # 0-5 was 73.4 % against 65.6 % (same arm-3 run manifest).
@@ -493,6 +500,25 @@ config:
   # constant in braunschweig/popsim/closure_dwell.py, not a config key: it delimits
   # what a closing activity can plausibly last, it is not a study parameter.
   braunschweig.population.popsim.closure_dwell_min_obs: 30
+  # Warn bound (share in [0, 1] of the coded-time persons with a readable MiD time) on the whole-chain fallback of
+  # the trip build's time imputation (stage A keeps the readable times; above the bound its outcome summary is
+  # logged as a warning; meaning: config_keys; ADR-0219 decision 2). Warn only, volatile. ASSUMPTION: a parameter,
+  # not a measured value.
+  braunschweig.population.popsim.time_imputation_whole_chain_fallback_warn_share: 0.20
+  # Mode of the trip build's coded-time imputation (issue #709, ADR-0219 decision 2): keep_readable (default) keeps
+  # every readable MiD time and imputes only the missing ones; whole_chain restores the earlier rewrite of every
+  # chain with an unreadable time, byte-identically (meaning: config_keys). Read by the trips stage, the PopulationSim
+  # seed and the commute-day donor days alike.
+  braunschweig.population.popsim.time_imputation_mode: keep_readable
+  # Day placement of the reported MiD trip times (issue #709 cleanup, ADR-0220): next_day_flag (default) places every
+  # readable clock on its day by MiD's next-day flag W_FOLGETAG, never by the clock order; clock_order restores the
+  # earlier clock-order midnight repair byte-identically. whole_chain above needs clock_order (meaning and the
+  # combination: config_keys). Read by every stage that builds MiD trips and by the PopulationSim seed.
+  braunschweig.population.popsim.mid_day_placement: next_day_flag
+  # Warn bound in [0, 1] of that placement: persons inconsistent after it, as a share of the persons with every time
+  # readable (meaning: config_keys). Warn only, volatile. ASSUMPTION: a parameter, not a
+  # measured value.
+  braunschweig.population.popsim.mid_day_placement_inconsistent_warn_share: 0.01
   # Count the closed day in the trip_class PopulationSim seed (anzwege1 + 1 for a plan
   # source whose last directly recorded non-rbW leg does not end at home, clipped at
   # 50): seed and realised plan must count the same day. ADR-0108.
@@ -796,6 +822,61 @@ config:
   # the upstream greedy over the whole zone (byte-identical). The flows per origin zone are unchanged either way.
   primary_location_far_class_rank: true
   primary_location_far_class_min_distance_m: 30000
+  # Workplace exchange towards shift places (issue #709, ADR-0219 decision 10; stage
+  # braunschweig.synthesis.shift_days.workplace_exchange_stage). Inside one cell (origin zone, commute-distance
+  # band of the commute-day state, side of the far-class bound above) persons with an early, late or evening day
+  # swap workplaces with persons of class other, towards shift places drawn by the place weights; nobody's day,
+  # band or far side changes. false = the work assignment unchanged (byte-identical).
+  braunschweig.shift_days.exchange_enabled: true
+  # The place-type table (cleaned building use class -> place type) and the pinned-sites table (named sites and
+  # their buildings) of braunschweig.synthesis.shift_days.workplace_places_stage (ADR-0219 decision 9; relative to
+  # data_path; data records shift_place_types and workplace_pinned_sites). The values are the code defaults; a
+  # missing file raises.
+  braunschweig.shift_days.place_types_path: braunschweig/svb/shift_place_types.csv
+  braunschweig.shift_days.sites_path: braunschweig/svb/workplace_pinned_sites.csv
+  # The committed place-weights table of the pilot fit (relative to data_path). Its header names the buildings
+  # release it was fitted on; the stage refuses it unless building_potentials_path lies in that release
+  # (release.json and the text sha256 of building_changes.csv).
+  braunschweig.shift_days.place_weights_path: braunschweig/svb/shift_place_weights.csv
+  # Weight per class that replaces the table's (a mapping such as {late: 20}; 0 = shift places are never drawn for
+  # that class); null = the table's weights.
+  braunschweig.shift_days.place_weight_override: null
+  # Share (0..1) of the persons of a class with a place left without a partner above which the stage stops; it
+  # warns from a third of it. ASSUMPTION: 0.30, a parameter set by ADR-0219 decision 10 (no observed bound exists).
+  braunschweig.shift_days.exchange_max_no_partner_share: 0.30
+  # Late and evening weights of the sensitivity table exchange_sensitivity.csv (computed, never applied; the owner
+  # asked for 1 and 10 beside the weight at the bound, 2026-12-03).
+  braunschweig.shift_days.exchange_sensitivity_weights: [1, 10]
+  # Share (0..1) of the workers with a place without a stay at the own workplace in the trip table (they count as
+  # class other) above which the exchange stage stops before exchanging; it warns from a third of it. ASSUMPTION:
+  # 0.5, a parameter set here, not a measured share: a broken join of the trip table must stop the stage, days with
+  # business trips only are legitimately other.
+  braunschweig.shift_days.exchange_max_unclassified_share: 0.5
+  # The night shift day (issue #709, ADR-0219 decision 13; rule in
+  # braunschweig.synthesis.shift_days.night_return, applied by the reporting-day stage
+  # braunschweig.synthesis.commute_day.trips_day_stage): for a person with an evening day that ends open at the
+  # workplace (not one closed by a return after midnight) whose workplace has a place, the synthetic return home
+  # moves from the end of the day to the morning, so the day starts and ends at the workplace. false = the reporting-day trips unchanged (byte-identical).
+  braunschweig.shift_days.morning_return_enabled: true
+  # Seconds (>= 0) the worker stays at home at least between the arrival of the morning return and the first own
+  # departure. ASSUMPTION: 300 s, a parameter set by ADR-0219 decision 13, not an observed value.
+  braunschweig.shift_days.morning_return_min_home_stay_s: 300.0
+  # Share (0..1) of the night days with a place for which no morning departure fits, above which the stage stops.
+  # ASSUMPTION: 0.10, a parameter set by ADR-0219 decision 13 (no observed bound exists).
+  braunschweig.shift_days.morning_return_max_unplaced_share: 0.10
+  # Share (0..1) of the night days whose workplace has no place (external or synthetic; the return then stays at the
+  # end of the day) above which the stage stops; it warns from a third of it, and a share of 1.0 always stops it (a
+  # broken join of the places). ASSUMPTION: 0.5, a parameter set by ADR-0219 decision 13, not a measured share.
+  braunschweig.shift_days.morning_return_max_without_place_share: 0.5
+  # The SrV distribution of the morning departures from the own workplace (relative to data_path; data record
+  # srv2023_morning_departure_from_workplace).
+  braunschweig.shift_days.morning_departure_reference_path: braunschweig/srv/srv2023_morning_departure_from_workplace.csv
+  # k (persons, >= 0) of the pull of a town's share of early and late days among the residents at a place type towards
+  # the share of that place type in the region, (n x share + k x region) / (n + k), read by
+  # braunschweig.synthesis.shift_days.resident_class_shares_stage for the commuters from outside (ADR-0219 decision
+  # 14). ASSUMPTION: 50, a parameter set by ADR-0219 decision 14, not calibrated. k counts persons of the synthetic
+  # population as sampled: the design value holds at full scale (the stage warns below a sampling rate of 1).
+  braunschweig.shift_days.resident_share_prior_strength: 50.0
 
   # --- Education gravity (real NDS schools / Kita / Hochschule) ---
   education_gravity_enabled: true
@@ -1089,6 +1170,19 @@ config:
   # MiD donor from: the window around the agent's own commute length grows until it is reached.
   # ASSUMPTION, not calibrated (ADR-0191).
   braunschweig.incommuters.donor_min_effective_pool: 1000.0
+  # Early and late days of the worker in-commuters like the residents at the same kind of place (issue #709, ADR-0219
+  # decision 14; rules in braunschweig.synthesis.shift_days.incommuter_classes): one class per
+  # agent from a whole-number table per destination district, the donor from the pool of that class. false = one
+  # donor pool and no allocation (the frames as before, plus the persons column work_location_id).
+  braunschweig.incommuters.shift_days_enabled: true
+  # Smallest effective donor pool (Kish size) of the commute window of the early and the late donor pool; the
+  # ordinary pool keeps donor_min_effective_pool. ASSUMPTION: 100, a parameter set by ADR-0219 decision 14 (MiD holds
+  # far fewer early and late diaries than ordinary ones), not calibrated.
+  braunschweig.incommuters.shift_donor_min_effective_pool: 100.0
+  # Share (0..1) above which a fallback of these classes warns: agents on the region row of their place type, agents
+  # without a prior, agents without a place, donors not representable. Every agent without a prior or a place raises.
+  # ASSUMPTION: 0.25, a parameter set by ADR-0219 decision 14, not a measured share.
+  braunschweig.incommuters.shift_class_fallback_warn_share: 0.25
   # Travel time of the car in-commuters for their home departure (ADR-0217): network_free_flow = free-flow shortest
   # paths on the pre-cut car network, gate -> workplace and, for a real home in the ring, home -> gate;
   # straight_line_speed = the former rule of thumb (identical frames). ONE factor scales the whole network time,
@@ -1310,7 +1404,11 @@ aliases:
   data.od.weighted: braunschweig.gravity.model
   data.spatial.iris: eqasim_common.data.spatial.iris
   data.spatial.codes: eqasim_common.spatial.entd_codes
-  synthesis.population.spatial.primary.locations: braunschweig.locations.synthesis.replacement_education_gravity
+  # Workplace exchange towards shift places (issue #709, ADR-0219 decision 10): wraps
+  # braunschweig.locations.synthesis.replacement_education_gravity (requested under its own name) and swaps the
+  # workplaces of pairs inside origin zone, distance band and far side; braunschweig.shift_days.exchange_enabled
+  # false passes the wrapped output through unchanged.
+  synthesis.population.spatial.primary.locations: braunschweig.synthesis.shift_days.workplace_exchange_stage
   # Reporting-day view of the day (issue #244, ADR-0104): the pre-assignment
   # synthesis.population.trips / .activities stay unchanged and keep feeding the
   # commute distances and the primary location assignment; everything that needs

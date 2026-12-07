@@ -1,0 +1,16 @@
+person_id,W_ID,departure_time,arrival_time,preceding_purpose,following_purpose
+p1,1.0,25200.0,27000.0,home,work
+p1,2.0,57600.0,59400.0,work,home
+p2,1.0,32400.0,33600.0,home,work
+p2,2.0,61200.0,62100.0,work,shop
+p2,3.0,64800.0,66000.0,shop,home
+p3,1.0,21600.0,24000.0,home,work
+p3,2.0,52200.0,54000.0,work,home
+p5,1.0,21600.0,23400.0,home,work
+p5,2.0,51600.0,53100.0,work,shop
+p5,3.0,55800.0,57000.0,shop,home
+p7,1.0,32400.0,33900.0,home,work
+p7,2.0,64500.0,66000.0,work,home
+p8,1.0,32400.0,35100.0,home,work
+p8,2.0,65700.0,66300.0,work,shop
+p8,3.0,69000.0,71100.0,shop,home

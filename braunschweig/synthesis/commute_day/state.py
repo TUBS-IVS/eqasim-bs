@@ -291,6 +291,16 @@ def keep_probability(assigned_class: str, donor_class, table: pd.DataFrame) -> f
     return float(_clipped_keep_ratio(lookup[assigned_class], lookup[donor_class]))
 
 
+def is_far_commute(distance_km, far_threshold_km: float) -> np.ndarray:
+    """True where an assigned distance (km) lies STRICTLY beyond ``far_threshold_km``; a missing distance is False.
+
+    The far rule of :func:`draw_states`. The workplace exchange of the shift days
+    (``braunschweig.synthesis.shift_days.exchange``) keeps every exchanged person on the same side of it, so it calls
+    this one definition instead of re-typing the comparison.
+    """
+    return np.asarray(distance_km, dtype=float) > float(far_threshold_km)
+
+
 def draw_states(workers: pd.DataFrame, table: pd.DataFrame, rng: np.random.RandomState, *,
                 far_threshold_km: float, absent_share_far: float, escort_persons) -> tuple:
     """Seeded reporting-day state draw over a population of workers.
@@ -357,7 +367,7 @@ def draw_states(workers: pd.DataFrame, table: pd.DataFrame, rng: np.random.Rando
     u2 = rng.random_sample(n)
 
     is_escort = workers["person_id"].isin(escort_persons).to_numpy()
-    is_far = (workers["distance_km"] > far_threshold_km).to_numpy()
+    is_far = is_far_commute(workers["distance_km"], far_threshold_km)
 
     kept = eligible & (u < p_keep.to_numpy())
     not_kept_eligible = eligible & ~kept

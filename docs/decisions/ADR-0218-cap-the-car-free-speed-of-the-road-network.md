@@ -1,6 +1,6 @@
 # ADR-0218 · 2026-12-03 · Cap the car free speed of the road network
 
-- **Status:** active (branch `feature/i709-incommuter-network-time`, default ON). Owner's decision of 2026-12-03.
+- **Status:** active (merged in PR #712, default ON). Owner's decision of 2026-12-03.
 - **Numbering:** ADR-0218 is the id assigned for this task by the shift-days plan of issue #709.
 - **Issue:** #709 (shift days; follow-up of the in-commuter gate time, ADR-0217).
 - **Numbers:** none besides the assumed cap value. No probe or smoke number is stated here.

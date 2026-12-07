@@ -20,18 +20,18 @@ def _persons():
 
 
 def _wege():
-    base = dict(hvm_imp=3, W_SZS=8, W_SZM=0, W_AZS=8, W_AZM=30, wegkm_imp=5.0, wegmin_imp1=30)
+    base = dict(hvm_imp=3, W_FOLGETAG=0, W_SZS=8, W_SZM=0, W_AZS=8, W_AZM=30, wegkm_imp=5.0, wegmin_imp1=30)
     rows = [
         # person (1,1): H->work (direct), work->home (direct), rbW, rbW
         dict(H_ID=1, P_ID=1, W_ID=1, W_ZWECK=1, W_RBW=0, W_SO1=1, **base),
-        dict(H_ID=1, P_ID=1, W_ID=2, W_ZWECK=8, W_RBW=0, W_SO1=809, **{**base, "W_SZS": 17, "W_AZS": 17}),
-        dict(H_ID=1, P_ID=1, W_ID=3, W_ZWECK=2, W_RBW=1, W_SO1=701, **{**base, "W_SZS": 701, "W_SZM": 701, "W_AZS": 701, "W_AZM": 701}),
-        dict(H_ID=1, P_ID=1, W_ID=4, W_ZWECK=2, W_RBW=1, W_SO1=701, **{**base, "W_SZS": 701, "W_SZM": 701, "W_AZS": 701, "W_AZM": 701}),
+        dict(H_ID=1, P_ID=1, W_ID=2, W_ZWECK=8, W_RBW=0, W_SO1=809, **{**base, "W_FOLGETAG": 0, "W_SZS": 17, "W_AZS": 17}),
+        dict(H_ID=1, P_ID=1, W_ID=3, W_ZWECK=2, W_RBW=1, W_SO1=701, **{**base, "W_FOLGETAG": 0, "W_SZS": 701, "W_SZM": 701, "W_AZS": 701, "W_AZM": 701}),
+        dict(H_ID=1, P_ID=1, W_ID=4, W_ZWECK=2, W_RBW=1, W_SO1=701, **{**base, "W_FOLGETAG": 0, "W_SZS": 701, "W_SZM": 701, "W_AZS": 701, "W_AZM": 701}),
         # person (1,2): arrives home first (from elsewhere), then shop
-        dict(H_ID=1, P_ID=2, W_ID=1, W_ZWECK=8, W_RBW=0, W_SO1=2, **{**base, "W_SZS": 6, "W_AZS": 6}),
-        dict(H_ID=1, P_ID=2, W_ID=2, W_ZWECK=4, W_RBW=0, W_SO1=809, **{**base, "W_SZS": 10, "W_AZS": 10}),
+        dict(H_ID=1, P_ID=2, W_ID=1, W_ZWECK=8, W_RBW=0, W_SO1=2, **{**base, "W_FOLGETAG": 0, "W_SZS": 6, "W_AZS": 6}),
+        dict(H_ID=1, P_ID=2, W_ID=2, W_ZWECK=4, W_RBW=0, W_SO1=809, **{**base, "W_FOLGETAG": 0, "W_SZS": 10, "W_AZS": 10}),
         # person (2,1): only rbW
-        dict(H_ID=2, P_ID=1, W_ID=1, W_ZWECK=2, W_RBW=1, W_SO1=701, **{**base, "W_SZS": 701, "W_SZM": 701, "W_AZS": 701, "W_AZM": 701}),
+        dict(H_ID=2, P_ID=1, W_ID=1, W_ZWECK=2, W_RBW=1, W_SO1=701, **{**base, "W_FOLGETAG": 0, "W_SZS": 701, "W_SZM": 701, "W_AZS": 701, "W_AZM": 701}),
     ]
     return pd.DataFrame(rows)
 
@@ -65,7 +65,7 @@ def test_emptied_counters_ignore_donors_no_person_references(caplog):
     persons = _persons().iloc[:2].copy()
     wege = pd.concat([_wege(), pd.DataFrame([dict(
         H_ID=3, P_ID=1, W_ID=1, W_ZWECK=8, W_RBW=0, W_SO1=2, hvm_imp=3,
-        W_SZS=6, W_SZM=0, W_AZS=6, W_AZM=30, wegkm_imp=5.0, wegmin_imp1=30)])],
+        W_FOLGETAG=0, W_SZS=6, W_SZM=0, W_AZS=6, W_AZM=30, wegkm_imp=5.0, wegmin_imp1=30)])],
         ignore_index=True)
 
     with caplog.at_level(logging.INFO, logger="braunschweig.popsim.trips"):

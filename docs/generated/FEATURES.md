@@ -15,6 +15,7 @@ may only name run manifests (no run, no claim).
 | [building_potentials_education](../registry/features/building_potentials_education.yml) | education | active | ON | A/A/- | 1 | -- | none | none | unvalidated | pending |
 | [building_potentials_secondary](../registry/features/building_potentials_secondary.yml) | secondary | active | ON | A/i/i | 1 | -- | none | committed | unvalidated | pending |
 | [building_potentials_work](../registry/features/building_potentials_work.yml) | work | active | ON | A/i/i | 2 | not claimed | none | none | unvalidated | pending |
+| [car_free_speed_cap](../registry/features/car_free_speed_cap.yml) | matsim | active | ON | A/A/A | 1 | proven | none | none | unvalidated | pending |
 | [carless_routing_remode](../registry/features/carless_routing_remode.yml) | matsim | active | ON | A/A/s | 1 | -- | none | none | unvalidated | pending |
 | [cell_accurate_homes](../registry/features/cell_accurate_homes.yml) | home | active | ON | A/A/- | 5 | -- | marker | none | unvalidated | pending |
 | [commute_day_state](../registry/features/commute_day_state.yml) | behavior | active | ON | A/-/- | 9 | proven | marker | committed | measured_vs_reference (`commute-day-state-phase-b-proof-100pct-2026-09-06-rerun`, `commute-day-state-phase-b-proof-100pct-2026-09-05`, `commute-day-state-phase-b-sensitivity-far100-2026-09-06`) | Lasse Bienzeisler with Claude (Fable 5.1), 2026-09-06 |
@@ -66,6 +67,7 @@ may only name run manifests (no run, no claim).
 | [income_aware_cars](../registry/features/income_aware_cars.yml) | attributes | active | off | -/-/A | 1 | proven | marker | committed | unvalidated | pending |
 | [income_spatial_tilt](../registry/features/income_spatial_tilt.yml) | population | active | off | i/i/- | 3 | proven | marker | none | unvalidated | pending |
 | [incommuter_donor_demographics](../registry/features/incommuter_donor_demographics.yml) | cordon | active | ON | A/A/- | 2 | not claimed | marker | none | unvalidated (`incommuter-donor-smoke-2026-09-14`, `incommuter-donor-pr-integration-2026-09-15`) | pending |
+| [incommuter_gate_time_network](../registry/features/incommuter_gate_time_network.yml) | cordon | active | ON | A/i/- | 3 | proven | marker | none | unvalidated | pending |
 | [incommuter_time_chronology](../registry/features/incommuter_time_chronology.yml) | cordon | active | ON | A/A/- | 3 | proven | marker | none | unvalidated (`incommuter-donor-smoke-2026-09-14`, `incommuter-donor-pr-integration-2026-09-15`) | pending |
 | [initial_mode_choice](../registry/features/initial_mode_choice.yml) | matsim | active | ON | A/A/A | 2 | -- | marker | none | unvalidated | pending |
 | [integerizer_quality](../registry/features/integerizer_quality.yml) | analysis | active | ON | A/s/- | 1 | -- | marker | none | unvalidated | pending |
@@ -97,7 +99,7 @@ may only name run manifests (no run, no claim).
 | [popsim_method](../registry/features/popsim_method.yml) | population | active | ON | A/A/- | 4 | -- | none | none | measured_vs_reference (`synth-100pct-2.2.0-2026-07-23`, `popsim-batch-diagnostics-prod100-20261031-2026-11-16`, `popsim-ladder-baseline-2026-11-16`, `popsim-ladder-arm1-2026-11-17`, `popsim-ladder-arm2-2026-11-17`, `popsim-ladder-arm3-2026-11-18`, `popsim-full-rerun-20261120`, `popsim-bs3-release-2026-11-25`) | pending |
 | [population_validation](../registry/features/population_validation.yml) | validation | active | ON | A/s/s | 1 | -- | marker | none | unvalidated | pending |
 | [portal_trips](../registry/features/portal_trips.yml) | cordon | active | ON | A/-/- | 29 | proven | marker | none | unvalidated (`portal-trips-ab-1pct-2026-10-09`, `i465-wpe-smoke-1pct-2026-10-23`, `i574-portal-replay-prod100-2026-11-06`) | pending |
-| [post_run_emissions](../registry/features/post_run_emissions.yml) | analysis | experimental | off | s/-/- | 10 | -- | marker | none | unvalidated (`emissions-wiring-1pct-2026-11-26`, `emissions-road-type-parity-2026-11-26`) | pending |
+| [post_run_emissions](../registry/features/post_run_emissions.yml) | analysis | experimental | off | s/-/- | 10 | -- | marker | none | unvalidated (`emissions-wiring-1pct-2026-11-26`, `emissions-road-type-parity-2026-11-26`, `emissions-events-tool-wiring-1pct-2026-11-27`) | pending |
 | [primary_location_far_class_rank](../registry/features/primary_location_far_class_rank.yml) | work | active | ON | A/A/A | 2 | proven | marker | none | unvalidated (`i465-primary-assignment-measure-1pct-2026-10-23`) | pending |
 | [pt_subscription_conditioned](../registry/features/pt_subscription_conditioned.yml) | attributes | active | off | -/-/A | 1 | -- | marker | committed | unvalidated | pending |
 | [pt_ticket_group_kreis_control](../registry/features/pt_ticket_group_kreis_control.yml) | attributes | active | ON | A/-/- | 6 | not claimed | marker | committed | unvalidated (`smoke-control-fit-03101-2026-08-19`, `smoke-control-fit-03101-v2-2026-08-19`, `smoke-pt-never-group-03101-off-2026-08-21`, `smoke-pt-never-group-03101-on-2026-08-21`) | pending |
@@ -115,7 +117,7 @@ may only name run manifests (no run, no claim).
 | [sector_aware_attraction_tilt](../registry/features/sector_aware_attraction_tilt.yml) | work | parked | off | i/i/i | 1 | -- | none | none | measured_vs_reference (`sector-aware-ab-2026-07-15`) | pending |
 | [sex_aware_couples](../registry/features/sex_aware_couples.yml) | population | supported | off | -/-/A | 1 | proven | none | assumption | unvalidated | pending |
 | [shared_stage_cache](../registry/features/shared_stage_cache.yml) | infrastructure | active | ON | A/s/s | 5 | -- | marker | none | unvalidated (`cache-migration-100pct-2026-10-22`, `content-addressed-cache-acceptance-100pct-2026-10-22`) | pending |
-| [shift_days](../registry/features/shift_days.yml) | attributes | active | ON | A/i/- | 5 | proven | marker | committed | unvalidated | pending |
+| [shift_days](../registry/features/shift_days.yml) | attributes | active | ON | A/i/- | 9 | proven | marker | committed | unvalidated | pending |
 | [simwrapper_export](../registry/features/simwrapper_export.yml) | analysis | active | ON | A/-/- | 5 | not claimed | marker | none | unvalidated | pending |
 | [simwrapper_layer1](../registry/features/simwrapper_layer1.yml) | analysis | supported | ON | A/A/A | 1 | not claimed | none | none | unvalidated | pending |
 | [srv_participation_controls](../registry/features/srv_participation_controls.yml) | attributes | active | ON | A/i/- | 7 | proven | none | committed | unvalidated | pending |
@@ -132,4 +134,4 @@ may only name run manifests (no run, no claim).
 | [verbindungen_od_validation](../registry/features/verbindungen_od_validation.yml) | validation | active | ON | A/-/- | 2 | -- | none | none | measured_vs_reference (`verbindungen-ab-2026-07-16`) | pending |
 | [vrb_zone_fare_model](../registry/features/vrb_zone_fare_model.yml) | matsim | experimental | ON | A/s/s | 8 | proven | marker | committed | unvalidated (`vrb-zone-fares-smoke-1pct-2026-09-25`, `vrb-zone-fares-routing-surcharge-1pct-2026-09-25`) | pending |
 | [w_zwd_codeplan_sentinels](../registry/features/w_zwd_codeplan_sentinels.yml) | secondary | active | ON | A/-/- | 5 | proven | marker | committed | unvalidated | pending |
-| [workplace_weights_2025](../registry/features/workplace_weights_2025.yml) | work | experimental | off | -/-/- | 2 | -- | marker | none | unvalidated | pending |
+| [workplace_weights_2025](../registry/features/workplace_weights_2025.yml) | work | experimental | ON | A/-/- | 2 | -- | marker | none | unvalidated | pending |

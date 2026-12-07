@@ -214,5 +214,5 @@ def test_validate_token_follows_the_content_of_the_file_not_its_size(tmp_path):
     token_a = stage.validate(_Context("releases/a.gpkg"))
     assert stage.validate(_Context("releases/a.gpkg")) == token_a  # same bytes, same token
     assert stage.validate(_Context("releases/b.gpkg")) != token_a
-    with pytest.raises(RuntimeError, match="redistribution GeoPackage missing"):
+    with pytest.raises(RuntimeError, match="building potentials GeoPackage missing"):
         stage.validate(_Context("releases/missing.gpkg"))

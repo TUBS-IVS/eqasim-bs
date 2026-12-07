@@ -1,0 +1,505 @@
+ars5,control,category,level,tier,target_share,file_share,expression,base_expression,min_age,max_age,reason,active,note
+03101,economic_status,very_low,household,hard,0.1213010605517211,0.1213,(households.oek_status == 1),,,,,True,
+03101,economic_status,low,household,hard,0.11289862179510636,0.1129,(households.oek_status == 2),,,,,True,
+03101,economic_status,medium,household,hard,0.29430493240721084,0.2943,(households.oek_status == 3),,,,,True,
+03101,economic_status,high,household,hard,0.3197976973804592,0.3198,(households.oek_status == 4),,,,,True,
+03101,economic_status,very_high,household,hard,0.15169768786550242,0.1517,(households.oek_status == 5),,,,,True,
+03103,economic_status,very_low,household,hard,0.11000863490069863,0.10999999999999997,(households.oek_status == 1),,,,,True,
+03103,economic_status,low,household,hard,0.12999450506319177,0.12999999999999998,(households.oek_status == 2),,,,,True,
+03103,economic_status,medium,household,hard,0.3399952900541644,0.33999999999999997,(households.oek_status == 3),,,,,True,
+03103,economic_status,high,household,hard,0.3399952900541644,0.33999999999999997,(households.oek_status == 4),,,,,True,
+03103,economic_status,very_high,household,hard,0.08000627992778084,0.07999999999999999,(households.oek_status == 5),,,,,True,
+03102,economic_status,very_low,household,hard,0.16009862011373127,0.16010000000000002,(households.oek_status == 1),,,,,True,
+03102,economic_status,low,household,hard,0.18029983695868296,0.18030000000000002,(households.oek_status == 2),,,,,True,
+03102,economic_status,medium,household,hard,0.34190957171829645,0.34190000000000004,(households.oek_status == 3),,,,,True,
+03102,economic_status,high,household,hard,0.24319004254980717,0.24320000000000003,(households.oek_status == 4),,,,,True,
+03102,economic_status,very_high,household,hard,0.07450192865948224,0.07450000000000001,(households.oek_status == 5),,,,,True,
+03151,economic_status,very_low,household,hard,0.09759335885636207,0.0976,(households.oek_status == 1),,,,,True,
+03151,economic_status,low,household,hard,0.12249764749861428,0.1225,(households.oek_status == 2),,,,,True,
+03151,economic_status,medium,household,hard,0.2668058831870271,0.2668,(households.oek_status == 3),,,,,True,
+03151,economic_status,high,household,hard,0.35220490609330085,0.3522,(households.oek_status == 4),,,,,True,
+03151,economic_status,very_high,household,hard,0.16089820436469573,0.1609,(households.oek_status == 5),,,,,True,
+03157,economic_status,very_low,household,hard,0.049998377202947,0.05,(households.oek_status == 1),,,,,True,
+03157,economic_status,low,household,hard,0.1300022719158742,0.13,(households.oek_status == 2),,,,,True,
+03157,economic_status,medium,household,hard,0.36000129823764243,0.36,(households.oek_status == 3),,,,,True,
+03157,economic_status,high,household,hard,0.350004868391159,0.35,(households.oek_status == 4),,,,,True,
+03157,economic_status,very_high,household,hard,0.10999318425237739,0.11,(households.oek_status == 5),,,,,True,
+03154,economic_status,very_low,household,hard,0.14661131008052558,0.1466,(households.oek_status == 1),,,,,True,
+03154,economic_status,low,household,hard,0.1392887286995004,0.1393,(households.oek_status == 2),,,,,True,
+03154,economic_status,medium,household,hard,0.3046969455026575,0.3047,(households.oek_status == 3),,,,,True,
+03154,economic_status,high,household,hard,0.27659283253872297,0.2766,(households.oek_status == 4),,,,,True,
+03154,economic_status,very_high,household,hard,0.13281018317859342,0.1328,(households.oek_status == 5),,,,,True,
+03158,economic_status,very_low,household,hard,0.11470281543274242,0.1147,(households.oek_status == 1),,,,,True,
+03158,economic_status,low,household,hard,0.17120588183312416,0.1712,(households.oek_status == 2),,,,,True,
+03158,economic_status,medium,household,hard,0.26470016436613,0.2647,(households.oek_status == 3),,,,,True,
+03158,economic_status,high,household,hard,0.30890228168466444,0.3089,(households.oek_status == 4),,,,,True,
+03158,economic_status,very_high,household,hard,0.1404888566833389,0.1405,(households.oek_status == 5),,,,,True,
+03153,economic_status,very_low,household,hard,0.18541632935427368,0.18541854185418544,(households.oek_status == 1),,,,,True,
+03153,economic_status,low,household,hard,0.20742136328176744,0.2074207420742074,(households.oek_status == 2),,,,,True,
+03153,economic_status,medium,household,hard,0.2791327514387906,0.27912791279127913,(households.oek_status == 3),,,,,True,
+03153,economic_status,high,household,hard,0.24993008434036415,0.24992499249924993,(households.oek_status == 4),,,,,True,
+03153,economic_status,very_high,household,hard,0.07809947158480401,0.0781078107810781,(households.oek_status == 5),,,,,True,
+03101,number_of_cars,0,household,hard,0.21999487686171185,0.22,(households.number_of_cars == 0),,,,,True,
+03101,number_of_cars,1,household,hard,0.5300252497529916,0.53,(households.number_of_cars == 1),,,,,True,
+03101,number_of_cars,2,household,hard,0.21800417169832034,0.218,(households.number_of_cars == 2),,,,,True,
+03101,number_of_cars,3plus,household,hard,0.03197570168697625,0.032,(households.number_of_cars >= 3),,,,,True,
+03102,number_of_cars,0,household,hard,0.11503738466433344,0.115,(households.number_of_cars == 0),,,,,True,
+03102,number_of_cars,1,household,hard,0.5929844097995546,0.593,(households.number_of_cars == 1),,,,,True,
+03102,number_of_cars,2,household,hard,0.23196388800509068,0.232,(households.number_of_cars == 2),,,,,True,
+03102,number_of_cars,3plus,household,hard,0.060014317531021315,0.06,(households.number_of_cars >= 3),,,,,True,
+03103,number_of_cars,0,household,hard,0.1699686028257457,0.17,(households.number_of_cars == 0),,,,,True,
+03103,number_of_cars,1,household,hard,0.5699843014128728,0.57,(households.number_of_cars == 1),,,,,True,
+03103,number_of_cars,2,household,hard,0.22003139717425432,0.22,(households.number_of_cars == 2),,,,,True,
+03103,number_of_cars,3plus,household,hard,0.04001569858712716,0.04,(households.number_of_cars >= 3),,,,,True,
+03151,number_of_cars,0,household,hard,0.042795030254551086,0.0431,(households.number_of_cars == 0),,,,,True,
+03151,number_of_cars,1,household,hard,0.5299255570320865,0.5296,(households.number_of_cars == 1),,,,,True,
+03151,number_of_cars,2,household,hard,0.3428247042278961,0.3427,(households.number_of_cars == 2),,,,,True,
+03151,number_of_cars,3plus,household,hard,0.0844547084854662,0.0846,(households.number_of_cars >= 3),,,,,True,
+03153,number_of_cars,0,household,hard,0.19913751232650898,0.199,(households.number_of_cars == 0),,,,,True,
+03153,number_of_cars,1,household,hard,0.5300914001442385,0.53,(households.number_of_cars == 1),,,,,True,
+03153,number_of_cars,2,household,hard,0.22502686075092357,0.225,(households.number_of_cars == 2),,,,,True,
+03153,number_of_cars,3plus,household,hard,0.04574422677832889,0.046,(households.number_of_cars >= 3),,,,,True,
+03154,number_of_cars,0,household,hard,0.14277239018824872,0.143,(households.number_of_cars == 0),,,,,True,
+03154,number_of_cars,1,household,hard,0.5233314318311466,0.523,(households.number_of_cars == 1),,,,,True,
+03154,number_of_cars,2,household,hard,0.2670849971477467,0.267,(households.number_of_cars == 2),,,,,True,
+03154,number_of_cars,3plus,household,hard,0.06681118083285796,0.067,(households.number_of_cars >= 3),,,,,True,
+03157,number_of_cars,0,household,hard,0.07084198909374188,0.07089291070892911,(households.number_of_cars == 0),,,,,True,
+03157,number_of_cars,1,household,hard,0.45160347961568426,0.45165483451654836,(households.number_of_cars == 1),,,,,True,
+03157,number_of_cars,2,household,hard,0.38905479096338613,0.38886111388861117,(households.number_of_cars == 2),,,,,True,
+03157,number_of_cars,3plus,household,hard,0.08849974032718774,0.08859114088591141,(households.number_of_cars >= 3),,,,,True,
+03158,number_of_cars,0,household,hard,0.13597723697930475,0.136,(households.number_of_cars == 0),,,,,True,
+03158,number_of_cars,1,household,hard,0.5511549405298412,0.551,(households.number_of_cars == 1),,,,,True,
+03158,number_of_cars,2,household,hard,0.2319954756729053,0.232,(households.number_of_cars == 2),,,,,True,
+03158,number_of_cars,3plus,household,hard,0.08087234681794886,0.081,(households.number_of_cars >= 3),,,,,True,
+03101,number_of_bicycles,0,household,soft,0.15329215095002488,0.15328467153284672,(households.number_of_bicycles == 0),,,,,True,
+03101,number_of_bicycles,1,household,soft,0.2764440671019118,0.27647235276472354,(households.number_of_bicycles == 1),,,,,True,
+03101,number_of_bicycles,2,household,soft,0.25322042333928624,0.2531746825317468,(households.number_of_bicycles == 2),,,,,True,
+03101,number_of_bicycles,3,household,soft,0.12626255233187927,0.1262873712628737,(households.number_of_bicycles == 3),,,,,True,
+03101,number_of_bicycles,4plus,household,soft,0.19078080627689786,0.1907809219078092,(households.number_of_bicycles >= 4),,,,,True,
+03102,number_of_bicycles,0,household,soft,0.22933354534793585,0.22927707229277072,(households.number_of_bicycles == 0),,,,,True,
+03102,number_of_bicycles,1,household,soft,0.23634990359961042,0.23627637236276375,(households.number_of_bicycles == 1),,,,,True,
+03102,number_of_bicycles,2,household,soft,0.24316749816143587,0.24327567243275672,(households.number_of_bicycles == 2),,,,,True,
+03102,number_of_bicycles,3,household,soft,0.11255987756156706,0.1126887311268873,(households.number_of_bicycles == 3),,,,,True,
+03102,number_of_bicycles,4plus,household,soft,0.17858917532945082,0.17848215178482152,(households.number_of_bicycles >= 4),,,,,True,
+03103,number_of_bicycles,0,household,soft,0.35638932496075354,0.3564356435643564,(households.number_of_bicycles == 0),,,,,True,
+03103,number_of_bicycles,1,household,soft,0.21781789638932497,0.21782178217821782,(households.number_of_bicycles == 1),,,,,True,
+03103,number_of_bicycles,2,household,soft,0.20797488226059654,0.2079207920792079,(households.number_of_bicycles == 2),,,,,True,
+03103,number_of_bicycles,3,household,soft,0.07924646781789639,0.07920792079207921,(households.number_of_bicycles == 3),,,,,True,
+03103,number_of_bicycles,4plus,household,soft,0.13857142857142857,0.13861386138613863,(households.number_of_bicycles >= 4),,,,,True,
+03151,number_of_bicycles,0,household,soft,0.10457651153796571,0.10468953104689531,(households.number_of_bicycles == 0),,,,,True,
+03151,number_of_bicycles,1,household,soft,0.23605775428645095,0.23587641235876414,(households.number_of_bicycles == 1),,,,,True,
+03151,number_of_bicycles,2,household,soft,0.26720381590821196,0.26717328267173285,(households.number_of_bicycles == 2),,,,,True,
+03151,number_of_bicycles,3,household,soft,0.14978728890034806,0.1498850114988501,(households.number_of_bicycles == 3),,,,,True,
+03151,number_of_bicycles,4plus,household,soft,0.24237462936702334,0.24237576242375763,(households.number_of_bicycles >= 4),,,,,True,
+03153,number_of_bicycles,0,household,soft,0.3199505686081238,0.32003200320032005,(households.number_of_bicycles == 0),,,,,True,
+03153,number_of_bicycles,1,household,soft,0.22941462051108527,0.22932293229322934,(households.number_of_bicycles == 1),,,,,True,
+03153,number_of_bicycles,2,household,soft,0.18760390154914452,0.18741874187418742,(households.number_of_bicycles == 2),,,,,True,
+03153,number_of_bicycles,3,household,soft,0.09852441410560075,0.0987098709870987,(households.number_of_bicycles == 3),,,,,True,
+03153,number_of_bicycles,4plus,household,soft,0.16450649522604563,0.1645164516451645,(households.number_of_bicycles >= 4),,,,,True,
+03154,number_of_bicycles,0,household,soft,0.2624854554995323,0.2624,(households.number_of_bicycles == 0),,,,,True,
+03154,number_of_bicycles,1,household,soft,0.17937076498368734,0.1792,(households.number_of_bicycles == 1),,,,,True,
+03154,number_of_bicycles,2,household,soft,0.26928429650247543,0.2693,(households.number_of_bicycles == 2),,,,,True,
+03154,number_of_bicycles,3,household,soft,0.12555040952750338,0.1257,(households.number_of_bicycles == 3),,,,,True,
+03154,number_of_bicycles,4plus,household,soft,0.16330907348680157,0.1634,(households.number_of_bicycles >= 4),,,,,True,
+03157,number_of_bicycles,0,household,soft,0.1932019144966334,0.19310000000000002,(households.number_of_bicycles == 0),,,,,True,
+03157,number_of_bicycles,1,household,soft,0.22772775208891052,0.22770000000000004,(households.number_of_bicycles == 1),,,,,True,
+03157,number_of_bicycles,2,household,soft,0.22073497201265516,0.22080000000000002,(households.number_of_bicycles == 2),,,,,True,
+03157,number_of_bicycles,3,household,soft,0.14644276790784458,0.14650000000000002,(households.number_of_bicycles == 3),,,,,True,
+03157,number_of_bicycles,4plus,household,soft,0.21189259349395637,0.21190000000000003,(households.number_of_bicycles >= 4),,,,,True,
+03158,number_of_bicycles,0,household,soft,0.22946620977143461,0.22932293229322934,(households.number_of_bicycles == 0),,,,,True,
+03158,number_of_bicycles,1,household,soft,0.25728618362949096,0.25722572257225723,(households.number_of_bicycles == 1),,,,,True,
+03158,number_of_bicycles,2,household,soft,0.1874271381637051,0.18741874187418742,(households.number_of_bicycles == 2),,,,,True,
+03158,number_of_bicycles,3,household,soft,0.12652347475889356,0.1266126612661266,(households.number_of_bicycles == 3),,,,,True,
+03158,number_of_bicycles,4plus,household,soft,0.19929699367647577,0.1994199419941994,(households.number_of_bicycles >= 4),,,,,True,
+03101,has_ebike,yes,household,soft,0.18060119888455428,0.1806,(households.has_ebike == 1),,,,,True,
+03101,has_ebike,no,household,soft,0.8193988011154456,0.8194,(households.has_ebike == 0),,,,,True,
+03102,has_ebike,yes,household,soft,0.24350817194894023,0.2435,(households.has_ebike == 1),,,,,True,
+03102,has_ebike,no,household,soft,0.7564918280510597,0.7565,(households.has_ebike == 0),,,,,True,
+03151,has_ebike,yes,household,soft,0.31080088170462894,0.3108,(households.has_ebike == 1),,,,,True,
+03151,has_ebike,no,household,soft,0.6891991182953711,0.6892,(households.has_ebike == 0),,,,,True,
+03153,has_ebike,yes,household,soft,0.2817969060480725,0.2818,(households.has_ebike == 1),,,,,True,
+03153,has_ebike,no,household,soft,0.7182030939519274,0.7182,(households.has_ebike == 0),,,,,True,
+03154,has_ebike,yes,household,soft,0.301206743162169,0.3012,(households.has_ebike == 1),,,,,True,
+03154,has_ebike,no,household,soft,0.6987932568378311,0.6988,(households.has_ebike == 0),,,,,True,
+03157,has_ebike,yes,household,soft,0.2816039726071857,0.2816,(households.has_ebike == 1),,,,,True,
+03157,has_ebike,no,household,soft,0.7183960273928143,0.7184,(households.has_ebike == 0),,,,,True,
+03158,has_ebike,yes,household,soft,0.27770806454463515,0.2777,(households.has_ebike == 1),,,,,True,
+03158,has_ebike,no,household,soft,0.7222919354553649,0.7223,(households.has_ebike == 0),,,,,True,
+03103,has_ebike,yes,household,soft,0.2192008791898893,0.2192,(households.has_ebike == 1),,,,,True,
+03103,has_ebike,no,household,soft,0.7807991208101107,0.7808,(households.has_ebike == 0),,,,,True,
+03101,trip_class,0,person,hard,0.0996903584012528,0.09969003099690031,(persons.trip_class == 0),,,,,True,
+03101,trip_class,1_2,person,hard,0.3143672910907847,0.31436856314368566,(persons.trip_class == 1),,,,,True,
+03101,trip_class,3_4,person,hard,0.33576538420471935,0.3357664233576642,(persons.trip_class == 2),,,,,True,
+03101,trip_class,5plus,person,hard,0.25017696630324315,0.2501749825017498,(persons.trip_class == 3),,,,,True,
+03102,trip_class,0,person,hard,0.11990984942936607,0.11991199119911991,(persons.trip_class == 0),,,,,True,
+03102,trip_class,1_2,person,hard,0.3687350148652537,0.36873687368736874,(persons.trip_class == 1),,,,,True,
+03102,trip_class,3_4,person,hard,0.3242351587225472,0.3242324232423242,(persons.trip_class == 2),,,,,True,
+03102,trip_class,5plus,person,hard,0.18711997698283303,0.18711871187118712,(persons.trip_class == 3),,,,,True,
+03151,trip_class,0,person,hard,0.12198952279422721,0.12198780121987801,(persons.trip_class == 0),,,,,True,
+03151,trip_class,1_2,person,hard,0.3514621089675252,0.3514648535146485,(persons.trip_class == 1),,,,,True,
+03151,trip_class,3_4,person,hard,0.3127686646721001,0.3127687231276873,(persons.trip_class == 2),,,,,True,
+03151,trip_class,5plus,person,hard,0.2137797035661474,0.2137786221377862,(persons.trip_class == 3),,,,,True,
+03153,trip_class,0,person,hard,0.12109148472642352,0.12108789121087891,(persons.trip_class == 0),,,,,True,
+03153,trip_class,1_2,person,hard,0.3490666583076031,0.34906509349065096,(persons.trip_class == 1),,,,,True,
+03153,trip_class,3_4,person,hard,0.29606758302901115,0.2960703929607039,(persons.trip_class == 2),,,,,True,
+03153,trip_class,5plus,person,hard,0.2337742739369622,0.23377662233776622,(persons.trip_class == 3),,,,,True,
+03154,trip_class,0,person,hard,0.1145994432415713,0.1146,(persons.trip_class == 0),,,,,True,
+03154,trip_class,1_2,person,hard,0.3314038266095179,0.3314,(persons.trip_class == 1),,,,,True,
+03154,trip_class,3_4,person,hard,0.33000088374353764,0.33,(persons.trip_class == 2),,,,,True,
+03154,trip_class,5plus,person,hard,0.22399584640537315,0.224,(persons.trip_class == 3),,,,,True,
+03157,trip_class,0,person,hard,0.12240333780622832,0.1224,(persons.trip_class == 0),,,,,True,
+03157,trip_class,1_2,person,hard,0.34519750397794347,0.3452,(persons.trip_class == 1),,,,,True,
+03157,trip_class,3_4,person,hard,0.29889937452796295,0.2989,(persons.trip_class == 2),,,,,True,
+03157,trip_class,5plus,person,hard,0.23349978368786525,0.2335,(persons.trip_class == 3),,,,,True,
+03158,trip_class,0,person,hard,0.1000866919376498,0.10008999100089991,(persons.trip_class == 0),,,,,True,
+03158,trip_class,1_2,person,hard,0.32177157524350236,0.3217678232176782,(persons.trip_class == 1),,,,,True,
+03158,trip_class,3_4,person,hard,0.35086436961362594,0.3508649135086491,(persons.trip_class == 2),,,,,True,
+03158,trip_class,5plus,person,hard,0.2272773632052219,0.22727727227277272,(persons.trip_class == 3),,,,,True,
+03103,trip_class,0,person,hard,0.12910227674884983,0.1291,(persons.trip_class == 0),,,,,True,
+03103,trip_class,1_2,person,hard,0.3303999056269907,0.3304,(persons.trip_class == 1),,,,,True,
+03103,trip_class,3_4,person,hard,0.31619676772443084,0.3162,(persons.trip_class == 2),,,,,True,
+03103,trip_class,5plus,person,hard,0.22430104989972868,0.2243,(persons.trip_class == 3),,,,,True,
+03101,employment_status,vollzeit,person,soft,0.3595381132449009,0.35106489351064896,(persons.employment_status == 'vollzeit'),,14.0,,,True,
+03101,employment_status,teilzeit,person,soft,0.12329220708092196,0.12038796120387961,(persons.employment_status == 'teilzeit'),,14.0,,,True,
+03101,employment_status,geringfuegig,person,soft,0.03082305177023049,0.030096990300969902,(persons.employment_status == 'geringfuegig'),,14.0,,,True,
+03101,employment_status,sonstiges,person,soft,0.009737674998124226,0.009999000099990002,(persons.employment_status == 'sonstiges'),,14.0,,,True,
+03101,employment_status,erwerbstaetig_unspec,person,soft,0.0,0.0,(persons.employment_status == 'erwerbstaetig_unspec'),,14.0,,,True,
+03101,employment_status,in_ausbildung,person,soft,0.020580779884047745,0.020097990200979902,(persons.employment_status == 'in_ausbildung'),,14.0,,,True,
+03101,employment_status,nicht_erwerbstaetig,person,soft,0.4560281730217747,0.4683531646835316,(persons.employment_status == 'nicht_erwerbstaetig'),,14.0,,,True,
+03103,employment_status,vollzeit,person,soft,0.33932029735954333,0.2929,(persons.employment_status == 'vollzeit'),,14.0,,,True,
+03103,employment_status,teilzeit,person,soft,0.12870806356301856,0.1111,(persons.employment_status == 'teilzeit'),,14.0,,,True,
+03103,employment_status,geringfuegig,person,soft,0.03510027690399389,0.0303,(persons.employment_status == 'geringfuegig'),,14.0,,,True,
+03103,employment_status,sonstiges,person,soft,0.0,0.0,(persons.employment_status == 'sonstiges'),,14.0,,,True,
+03103,employment_status,erwerbstaetig_unspec,person,soft,0.0,0.0,(persons.employment_status == 'erwerbstaetig_unspec'),,14.0,,,True,
+03103,employment_status,in_ausbildung,person,soft,0.011703616425518445,0.0101,(persons.employment_status == 'in_ausbildung'),,14.0,,,True,
+03103,employment_status,nicht_erwerbstaetig,person,soft,0.4851677457479258,0.5556,(persons.employment_status == 'nicht_erwerbstaetig'),,14.0,,,True,
+03102,employment_status,vollzeit,person,soft,0.3257727349768396,0.3562,(persons.employment_status == 'vollzeit'),,14.0,,,True,
+03102,employment_status,teilzeit,person,soft,0.0956630155614058,0.1046,(persons.employment_status == 'teilzeit'),,14.0,,,True,
+03102,employment_status,geringfuegig,person,soft,0.029633401992671976,0.0324,(persons.employment_status == 'geringfuegig'),,14.0,,,True,
+03102,employment_status,sonstiges,person,soft,0.009915073272735254,0.0091,(persons.employment_status == 'sonstiges'),,14.0,,,True,
+03102,employment_status,erwerbstaetig_unspec,person,soft,0.0,0.0,(persons.employment_status == 'erwerbstaetig_unspec'),,14.0,,,True,
+03102,employment_status,in_ausbildung,person,soft,0.01783947194648752,0.0195,(persons.employment_status == 'in_ausbildung'),,14.0,,,True,
+03102,employment_status,nicht_erwerbstaetig,person,soft,0.5211763022498597,0.4782,(persons.employment_status == 'nicht_erwerbstaetig'),,14.0,,,True,
+03151,employment_status,vollzeit,person,soft,0.37315242722514047,0.38606139386061383,(persons.employment_status == 'vollzeit'),,14.0,,,True,
+03151,employment_status,teilzeit,person,soft,0.12313168494068237,0.1273872612738726,(persons.employment_status == 'teilzeit'),,14.0,,,True,
+03151,employment_status,geringfuegig,person,soft,0.03585699353641695,0.037096290370962896,(persons.employment_status == 'geringfuegig'),,14.0,,,True,
+03151,employment_status,sonstiges,person,soft,0.01777407001947197,0.016998300169983,(persons.employment_status == 'sonstiges'),,14.0,,,True,
+03151,employment_status,erwerbstaetig_unspec,person,soft,0.0,0.0,(persons.employment_status == 'erwerbstaetig_unspec'),,14.0,,,True,
+03151,employment_status,in_ausbildung,person,soft,0.026191476940873298,0.027097290270972896,(persons.employment_status == 'in_ausbildung'),,14.0,,,True,
+03151,employment_status,nicht_erwerbstaetig,person,soft,0.4238933473374148,0.4053594640535945,(persons.employment_status == 'nicht_erwerbstaetig'),,14.0,,,True,
+03157,employment_status,vollzeit,person,soft,0.3650919410649907,0.3612,(persons.employment_status == 'vollzeit'),,14.0,,,True,
+03157,employment_status,teilzeit,person,soft,0.13241211241918052,0.131,(persons.employment_status == 'teilzeit'),,14.0,,,True,
+03157,employment_status,geringfuegig,person,soft,0.02769668957267884,0.0274,(persons.employment_status == 'geringfuegig'),,14.0,,,True,
+03157,employment_status,sonstiges,person,soft,0.01105809808770411,0.0112,(persons.employment_status == 'sonstiges'),,14.0,,,True,
+03157,employment_status,erwerbstaetig_unspec,person,soft,0.0,0.0,(persons.employment_status == 'erwerbstaetig_unspec'),,14.0,,,True,
+03157,employment_status,in_ausbildung,person,soft,0.023551254276487434,0.0233,(persons.employment_status == 'in_ausbildung'),,14.0,,,True,
+03157,employment_status,nicht_erwerbstaetig,person,soft,0.44018990457895835,0.4459,(persons.employment_status == 'nicht_erwerbstaetig'),,14.0,,,True,
+03154,employment_status,vollzeit,person,soft,0.34936169807429945,0.3343,(persons.employment_status == 'vollzeit'),,14.0,,,True,
+03154,employment_status,teilzeit,person,soft,0.12979656451824875,0.1242,(persons.employment_status == 'teilzeit'),,14.0,,,True,
+03154,employment_status,geringfuegig,person,soft,0.0192266702258146,0.0184,(persons.employment_status == 'geringfuegig'),,14.0,,,True,
+03154,employment_status,sonstiges,person,soft,0.015081984222251318,0.0158,(persons.employment_status == 'sonstiges'),,14.0,,,True,
+03154,employment_status,erwerbstaetig_unspec,person,soft,0.0,0.0,(persons.employment_status == 'erwerbstaetig_unspec'),,14.0,,,True,
+03154,employment_status,in_ausbildung,person,soft,0.026967621417901,0.0258,(persons.employment_status == 'in_ausbildung'),,14.0,,,True,
+03154,employment_status,nicht_erwerbstaetig,person,soft,0.45956546154148487,0.4815,(persons.employment_status == 'nicht_erwerbstaetig'),,14.0,,,True,
+03158,employment_status,vollzeit,person,soft,0.3684037170802663,0.38606139386061383,(persons.employment_status == 'vollzeit'),,14.0,,,True,
+03158,employment_status,teilzeit,person,soft,0.12156471590377109,0.1273872612738726,(persons.employment_status == 'teilzeit'),,14.0,,,True,
+03158,employment_status,geringfuegig,person,soft,0.028723722919200154,0.030096990300969895,(persons.employment_status == 'geringfuegig'),,14.0,,,True,
+03158,employment_status,sonstiges,person,soft,0.017970042677300353,0.016998300169983,(persons.employment_status == 'sonstiges'),,14.0,,,True,
+03158,employment_status,erwerbstaetig_unspec,person,soft,0.0,0.0,(persons.employment_status == 'erwerbstaetig_unspec'),,14.0,,,True,
+03158,employment_status,in_ausbildung,person,soft,0.012497825978692242,0.0130986901309869,(persons.employment_status == 'in_ausbildung'),,14.0,,,True,
+03158,employment_status,nicht_erwerbstaetig,person,soft,0.45083997544076987,0.42635736426357357,(persons.employment_status == 'nicht_erwerbstaetig'),,14.0,,,True,
+03153,employment_status,vollzeit,person,soft,0.3305605953205064,0.3331,(persons.employment_status == 'vollzeit'),,14.0,,,True,
+03153,employment_status,teilzeit,person,soft,0.1180927010569333,0.119,(persons.employment_status == 'teilzeit'),,14.0,,,True,
+03153,employment_status,geringfuegig,person,soft,0.0303674386750829,0.0306,(persons.employment_status == 'geringfuegig'),,14.0,,,True,
+03153,employment_status,sonstiges,person,soft,0.010171489750540906,0.0101,(persons.employment_status == 'sonstiges'),,14.0,,,True,
+03153,employment_status,erwerbstaetig_unspec,person,soft,0.0,0.0,(persons.employment_status == 'erwerbstaetig_unspec'),,14.0,,,True,
+03153,employment_status,in_ausbildung,person,soft,0.014194042948473568,0.0143,(persons.employment_status == 'in_ausbildung'),,14.0,,,True,
+03153,employment_status,nicht_erwerbstaetig,person,soft,0.4966137322484629,0.4929,(persons.employment_status == 'nicht_erwerbstaetig'),,14.0,,,True,
+03101,pt_ticket_group4,deutschlandticket,person,soft,0.1087972078038303,0.1088,(persons.pt_ticket_group4 == 'deutschlandticket'),,14.0,,,True,
+03101,pt_ticket_group4,other_flatrate,person,soft,0.1488007875425094,0.1488,(persons.pt_ticket_group4 == 'other_flatrate'),,14.0,,,True,
+03101,pt_ticket_group4,never_pt,person,soft,0.12320118131376409,0.1232,(persons.pt_ticket_group4 == 'never_pt'),,14.0,,,True,
+03101,pt_ticket_group4,occasional_ticket,person,soft,0.6192008233398962,0.6192,(persons.pt_ticket_group4 == 'occasional_ticket'),,14.0,,,True,
+03103,pt_ticket_group4,deutschlandticket,person,soft,0.08910629055367458,0.0891089108910891,(persons.pt_ticket_group4 == 'deutschlandticket'),,14.0,,,True,
+03103,pt_ticket_group4,other_flatrate,person,soft,0.08910629055367458,0.0891089108910891,(persons.pt_ticket_group4 == 'other_flatrate'),,14.0,,,True,
+03103,pt_ticket_group4,never_pt,person,soft,0.36633600116812837,0.36633663366336633,(persons.pt_ticket_group4 == 'never_pt'),,14.0,,,True,
+03103,pt_ticket_group4,occasional_ticket,person,soft,0.45545141772452247,0.45544554455445546,(persons.pt_ticket_group4 == 'occasional_ticket'),,14.0,,,True,
+03102,pt_ticket_group4,deutschlandticket,person,soft,0.08539481939589494,0.0854,(persons.pt_ticket_group4 == 'deutschlandticket'),,14.0,,,True,
+03102,pt_ticket_group4,other_flatrate,person,soft,0.11019987451823968,0.1102,(persons.pt_ticket_group4 == 'other_flatrate'),,14.0,,,True,
+03102,pt_ticket_group4,never_pt,person,soft,0.32290266200591555,0.3229,(persons.pt_ticket_group4 == 'never_pt'),,14.0,,,True,
+03102,pt_ticket_group4,occasional_ticket,person,soft,0.4815026440799498,0.4815,(persons.pt_ticket_group4 == 'occasional_ticket'),,14.0,,,True,
+03151,pt_ticket_group4,deutschlandticket,person,soft,0.08599693035662821,0.086,(persons.pt_ticket_group4 == 'deutschlandticket'),,14.0,,,True,
+03151,pt_ticket_group4,other_flatrate,person,soft,0.08300101204399375,0.083,(persons.pt_ticket_group4 == 'other_flatrate'),,14.0,,,True,
+03151,pt_ticket_group4,never_pt,person,soft,0.4089998190384912,0.409,(persons.pt_ticket_group4 == 'never_pt'),,14.0,,,True,
+03151,pt_ticket_group4,occasional_ticket,person,soft,0.42200223856088687,0.422,(persons.pt_ticket_group4 == 'occasional_ticket'),,14.0,,,True,
+03157,pt_ticket_group4,deutschlandticket,person,soft,0.07999965823066013,0.08,(persons.pt_ticket_group4 == 'deutschlandticket'),,14.0,,,True,
+03157,pt_ticket_group4,other_flatrate,person,soft,0.07700063227327876,0.077,(persons.pt_ticket_group4 == 'other_flatrate'),,14.0,,,True,
+03157,pt_ticket_group4,never_pt,person,soft,0.4079956937063176,0.408,(persons.pt_ticket_group4 == 'never_pt'),,14.0,,,True,
+03157,pt_ticket_group4,occasional_ticket,person,soft,0.4350040157897435,0.435,(persons.pt_ticket_group4 == 'occasional_ticket'),,14.0,,,True,
+03154,pt_ticket_group4,deutschlandticket,person,soft,0.11480412266707184,0.1148,(persons.pt_ticket_group4 == 'deutschlandticket'),,14.0,,,True,
+03154,pt_ticket_group4,other_flatrate,person,soft,0.07650231710096482,0.0765,(persons.pt_ticket_group4 == 'other_flatrate'),,14.0,,,True,
+03154,pt_ticket_group4,never_pt,person,soft,0.3978956165007977,0.3979,(persons.pt_ticket_group4 == 'never_pt'),,14.0,,,True,
+03154,pt_ticket_group4,occasional_ticket,person,soft,0.4107979437311656,0.4108,(persons.pt_ticket_group4 == 'occasional_ticket'),,14.0,,,True,
+03158,pt_ticket_group4,deutschlandticket,person,soft,0.07199914690656688,0.072,(persons.pt_ticket_group4 == 'deutschlandticket'),,14.0,,,True,
+03158,pt_ticket_group4,other_flatrate,person,soft,0.08300211334509568,0.083,(persons.pt_ticket_group4 == 'other_flatrate'),,14.0,,,True,
+03158,pt_ticket_group4,never_pt,person,soft,0.3599957345328344,0.36,(persons.pt_ticket_group4 == 'never_pt'),,14.0,,,True,
+03158,pt_ticket_group4,occasional_ticket,person,soft,0.48500300521550305,0.485,(persons.pt_ticket_group4 == 'occasional_ticket'),,14.0,,,True,
+03153,pt_ticket_group4,deutschlandticket,person,soft,0.12100428658909981,0.121,(persons.pt_ticket_group4 == 'deutschlandticket'),,14.0,,,True,
+03153,pt_ticket_group4,other_flatrate,person,soft,0.06899658822500218,0.069,(persons.pt_ticket_group4 == 'other_flatrate'),,14.0,,,True,
+03153,pt_ticket_group4,never_pt,person,soft,0.429997375557694,0.43,(persons.pt_ticket_group4 == 'never_pt'),,14.0,,,True,
+03153,pt_ticket_group4,occasional_ticket,person,soft,0.380001749628204,0.38,(persons.pt_ticket_group4 == 'occasional_ticket'),,14.0,,,True,
+03101,leisure_participation,yes,person,hard,0.4177986578242833,0.4178,(persons.leisure_participation == 1),,,,,True,
+03101,leisure_participation,no,person,hard,0.5822013421757166,0.5822,(persons.leisure_participation == 0),,,,,True,
+03102,leisure_participation,yes,person,hard,0.3421981394456699,0.3422,(persons.leisure_participation == 1),,,,,True,
+03102,leisure_participation,no,person,hard,0.6578018605543301,0.6578,(persons.leisure_participation == 0),,,,,True,
+03151,leisure_participation,yes,person,hard,0.38210277749120214,0.3821,(persons.leisure_participation == 1),,,,,True,
+03151,leisure_participation,no,person,hard,0.6178972225087979,0.6179,(persons.leisure_participation == 0),,,,,True,
+03153,leisure_participation,yes,person,hard,0.34789900161434417,0.3479,(persons.leisure_participation == 1),,,,,True,
+03153,leisure_participation,no,person,hard,0.6521009983856558,0.6521,(persons.leisure_participation == 0),,,,,True,
+03154,leisure_participation,yes,person,hard,0.38330166585656844,0.3833,(persons.leisure_participation == 1),,,,,True,
+03154,leisure_participation,no,person,hard,0.6166983341434316,0.6167,(persons.leisure_participation == 0),,,,,True,
+03157,leisure_participation,yes,person,hard,0.3722988480462248,0.3723,(persons.leisure_participation == 1),,,,,True,
+03157,leisure_participation,no,person,hard,0.6277011519537752,0.6277,(persons.leisure_participation == 0),,,,,True,
+03158,leisure_participation,yes,person,hard,0.38520117629060496,0.3852,(persons.leisure_participation == 1),,,,,True,
+03158,leisure_participation,no,person,hard,0.614798823709395,0.6148,(persons.leisure_participation == 0),,,,,True,
+03103,leisure_participation,yes,person,hard,0.3832016043411584,0.3832,(persons.leisure_participation == 1),,,,,True,
+03103,leisure_participation,no,person,hard,0.6167983956588415,0.6168,(persons.leisure_participation == 0),,,,,True,
+03101,escort_participation,yes,person,hard,0.07510093999754817,0.0751,(persons.escort_participation == 1),,,,,True,
+03101,escort_participation,no,person,hard,0.9248990600024518,0.9249,(persons.escort_participation == 0),,,,,True,
+03102,escort_participation,yes,person,hard,0.1004987052843579,0.1005,(persons.escort_participation == 1),,,,,True,
+03102,escort_participation,no,person,hard,0.8995012947156421,0.8995,(persons.escort_participation == 0),,,,,True,
+03151,escort_participation,yes,person,hard,0.115100244162454,0.1151,(persons.escort_participation == 1),,,,,True,
+03151,escort_participation,no,person,hard,0.884899755837546,0.8849,(persons.escort_participation == 0),,,,,True,
+03153,escort_participation,yes,person,hard,0.12000219425418868,0.12,(persons.escort_participation == 1),,,,,True,
+03153,escort_participation,no,person,hard,0.8799978057458113,0.88,(persons.escort_participation == 0),,,,,True,
+03154,escort_participation,yes,person,hard,0.1066015642260616,0.1066,(persons.escort_participation == 1),,,,,True,
+03154,escort_participation,no,person,hard,0.8933984357739384,0.8934,(persons.escort_participation == 0),,,,,True,
+03157,escort_participation,yes,person,hard,0.10640357244989992,0.1064,(persons.escort_participation == 1),,,,,True,
+03157,escort_participation,no,person,hard,0.8935964275501002,0.8936,(persons.escort_participation == 0),,,,,True,
+03158,escort_participation,yes,person,hard,0.11549575889442282,0.1155,(persons.escort_participation == 1),,,,,True,
+03158,escort_participation,no,person,hard,0.8845042411055771,0.8845,(persons.escort_participation == 0),,,,,True,
+03103,escort_participation,yes,person,hard,0.09920176162950729,0.0992,(persons.escort_participation == 1),,,,,True,
+03103,escort_participation,no,person,hard,0.9007982383704927,0.9008,(persons.escort_participation == 0),,,,,True,
+03101,work_by_employment,employed_work,person,hard,0.36905957739393336,0.3604,(persons.work_by_employment == 'employed_work'),,14.0,,,True,
+03101,work_by_employment,employed_nowork,person,hard,0.16517457458616766,0.1613,(persons.work_by_employment == 'employed_nowork'),,14.0,,,True,
+03101,work_by_employment,nonemployed_work,person,hard,0.02853219422434347,0.0293,(persons.work_by_employment == 'nonemployed_work'),,14.0,,,True,
+03101,work_by_employment,nonemployed_nowork,person,hard,0.43723365379555545,0.449,(persons.work_by_employment == 'nonemployed_nowork'),,14.0,,,True,
+03102,work_by_employment,employed_work,person,hard,0.3541253018211423,0.38720000000000004,(persons.work_by_employment == 'employed_work'),,14.0,,,True,
+03102,work_by_employment,employed_nowork,person,hard,0.11478332265626262,0.12550000000000003,(persons.work_by_employment == 'employed_nowork'),,14.0,,,True,
+03102,work_by_employment,nonemployed_work,person,hard,0.017766541393879058,0.016300000000000002,(persons.work_by_employment == 'nonemployed_work'),,14.0,,,True,
+03102,work_by_employment,nonemployed_nowork,person,hard,0.5133248341287159,0.47100000000000003,(persons.work_by_employment == 'nonemployed_nowork'),,14.0,,,True,
+03151,work_by_employment,employed_work,person,hard,0.3799213717406332,0.3931,(persons.work_by_employment == 'employed_work'),,14.0,,,True,
+03151,work_by_employment,employed_nowork,person,hard,0.17841121090248005,0.1846,(persons.work_by_employment == 'employed_nowork'),,14.0,,,True,
+03151,work_by_employment,nonemployed_work,person,hard,0.019767364730612316,0.0189,(persons.work_by_employment == 'nonemployed_work'),,14.0,,,True,
+03151,work_by_employment,nonemployed_nowork,person,hard,0.4219000526262745,0.4034,(persons.work_by_employment == 'nonemployed_nowork'),,14.0,,,True,
+03153,work_by_employment,employed_work,person,hard,0.3630179529344444,0.3658,(persons.work_by_employment == 'employed_work'),,14.0,,,True,
+03153,work_by_employment,employed_nowork,person,hard,0.13019682506655178,0.1312,(persons.work_by_employment == 'employed_nowork'),,14.0,,,True,
+03153,work_by_employment,nonemployed_work,person,hard,0.011890035557352536,0.0118,(persons.work_by_employment == 'nonemployed_work'),,14.0,,,True,
+03153,work_by_employment,nonemployed_nowork,person,hard,0.4948951864416513,0.4912,(persons.work_by_employment == 'nonemployed_nowork'),,14.0,,,True,
+03154,work_by_employment,employed_work,person,hard,0.36619330476888734,0.35040000000000004,(persons.work_by_employment == 'employed_work'),,14.0,,,True,
+03154,work_by_employment,employed_nowork,person,hard,0.15915924946737645,0.15230000000000002,(persons.work_by_employment == 'employed_nowork'),,14.0,,,True,
+03154,work_by_employment,nonemployed_work,person,hard,0.017656072875568248,0.018500000000000003,(persons.work_by_employment == 'nonemployed_work'),,14.0,,,True,
+03154,work_by_employment,nonemployed_nowork,person,hard,0.45699137288816793,0.47880000000000006,(persons.work_by_employment == 'nonemployed_nowork'),,14.0,,,True,
+03157,work_by_employment,employed_work,person,hard,0.3690387409199063,0.3651,(persons.work_by_employment == 'employed_work'),,14.0,,,True,
+03157,work_by_employment,employed_nowork,person,hard,0.17971325641343125,0.1778,(persons.work_by_employment == 'employed_nowork'),,14.0,,,True,
+03157,work_by_employment,nonemployed_work,person,hard,0.01974600123822679,0.02,(persons.work_by_employment == 'nonemployed_work'),,14.0,,,True,
+03157,work_by_employment,nonemployed_nowork,person,hard,0.4315020014284357,0.4371,(persons.work_by_employment == 'nonemployed_nowork'),,14.0,,,True,
+03158,work_by_employment,employed_work,person,hard,0.38233912706975387,0.4007,(persons.work_by_employment == 'employed_work'),,14.0,,,True,
+03158,work_by_employment,employed_nowork,person,hard,0.14885085481217594,0.156,(persons.work_by_employment == 'employed_nowork'),,14.0,,,True,
+03158,work_by_employment,nonemployed_work,person,hard,0.02294429716034467,0.0217,(persons.work_by_employment == 'nonemployed_work'),,14.0,,,True,
+03158,work_by_employment,nonemployed_nowork,person,hard,0.44586572095772553,0.4216,(persons.work_by_employment == 'nonemployed_nowork'),,14.0,,,True,
+03103,work_by_employment,employed_work,person,hard,0.36202975362152495,0.3125,(persons.work_by_employment == 'employed_work'),,14.0,,,True,
+03103,work_by_employment,employed_nowork,person,hard,0.15280250063054931,0.1319,(persons.work_by_employment == 'employed_nowork'),,14.0,,,True,
+03103,work_by_employment,nonemployed_work,person,hard,0.02191506875391002,0.0251,(persons.work_by_employment == 'nonemployed_work'),,14.0,,,True,
+03103,work_by_employment,nonemployed_nowork,person,hard,0.4632526769940158,0.5305,(persons.work_by_employment == 'nonemployed_nowork'),,14.0,,,True,
+03101,education_0_5,edu,person,hard,0.6721895323629606,0.6722,(persons.education_flag == 'edu'),,0.0,5.0,,True,
+03101,education_0_5,noedu,person,hard,0.3278104676370393,0.3278,(persons.education_flag == 'noedu'),,0.0,5.0,,True,
+03102,education_0_5,edu,person,hard,0.6563688936234972,0.6563,(persons.education_flag == 'edu'),,0.0,5.0,,True,
+03102,education_0_5,noedu,person,hard,0.3436311063765028,0.3437,(persons.education_flag == 'noedu'),,0.0,5.0,,True,
+03151,education_0_5,edu,person,hard,0.6666066930550558,0.6666,(persons.education_flag == 'edu'),,0.0,5.0,,True,
+03151,education_0_5,noedu,person,hard,0.33339330694494423,0.3334,(persons.education_flag == 'noedu'),,0.0,5.0,,True,
+03153,education_0_5,edu,person,hard,0.7581886522283874,0.7582,(persons.education_flag == 'edu'),,0.0,5.0,,True,
+03153,education_0_5,noedu,person,hard,0.24181134777161267,0.2418,(persons.education_flag == 'noedu'),,0.0,5.0,,True,
+03154,education_0_5,edu,person,hard,0.6764647859538371,0.6765,(persons.education_flag == 'edu'),,0.0,5.0,,True,
+03154,education_0_5,noedu,person,hard,0.323535214046163,0.3235,(persons.education_flag == 'noedu'),,0.0,5.0,,True,
+03157,education_0_5,edu,person,hard,0.6973777462792345,0.6974,(persons.education_flag == 'edu'),,0.0,5.0,,True,
+03157,education_0_5,noedu,person,hard,0.3026222537207654,0.3026,(persons.education_flag == 'noedu'),,0.0,5.0,,True,
+03158,education_0_5,edu,person,hard,0.6491395793499044,0.6492,(persons.education_flag == 'edu'),,0.0,5.0,,True,
+03158,education_0_5,noedu,person,hard,0.3508604206500956,0.3508,(persons.education_flag == 'noedu'),,0.0,5.0,,True,
+03103,education_0_5,edu,person,hard,0.6784443314692425,0.6785,(persons.education_flag == 'edu'),,0.0,5.0,,True,
+03103,education_0_5,noedu,person,hard,0.3215556685307575,0.3215,(persons.education_flag == 'noedu'),,0.0,5.0,,True,
+03101,education_6_17,edu,person,hard,0.9177040110650069,0.9177,(persons.education_flag == 'edu'),,6.0,17.0,,True,
+03101,education_6_17,noedu,person,hard,0.08229598893499308,0.0823,(persons.education_flag == 'noedu'),,6.0,17.0,,True,
+03102,education_6_17,edu,person,hard,0.9063910667617011,0.9064,(persons.education_flag == 'edu'),,6.0,17.0,,True,
+03102,education_6_17,noedu,person,hard,0.09360893323829889,0.0936,(persons.education_flag == 'noedu'),,6.0,17.0,,True,
+03151,education_6_17,edu,person,hard,0.8904946929492039,0.8905,(persons.education_flag == 'edu'),,6.0,17.0,,True,
+03151,education_6_17,noedu,person,hard,0.10950530705079606,0.1095,(persons.education_flag == 'noedu'),,6.0,17.0,,True,
+03153,education_6_17,edu,person,hard,0.9015421115065243,0.9015,(persons.education_flag == 'edu'),,6.0,17.0,,True,
+03153,education_6_17,noedu,person,hard,0.09845788849347568,0.0985,(persons.education_flag == 'noedu'),,6.0,17.0,,True,
+03154,education_6_17,edu,person,hard,0.9252172114191146,0.9252,(persons.education_flag == 'edu'),,6.0,17.0,,True,
+03154,education_6_17,noedu,person,hard,0.0747827885808854,0.0748,(persons.education_flag == 'noedu'),,6.0,17.0,,True,
+03157,education_6_17,edu,person,hard,0.9328289352279018,0.9328,(persons.education_flag == 'edu'),,6.0,17.0,,True,
+03157,education_6_17,noedu,person,hard,0.06717106477209818,0.0672,(persons.education_flag == 'noedu'),,6.0,17.0,,True,
+03158,education_6_17,edu,person,hard,0.961103938024532,0.9611,(persons.education_flag == 'edu'),,6.0,17.0,,True,
+03158,education_6_17,noedu,person,hard,0.03889606197546805,0.0389,(persons.education_flag == 'noedu'),,6.0,17.0,,True,
+03103,education_6_17,edu,person,hard,0.9170915694628763,0.9171,(persons.education_flag == 'edu'),,6.0,17.0,,True,
+03103,education_6_17,noedu,person,hard,0.0829084305371237,0.0829,(persons.education_flag == 'noedu'),,6.0,17.0,,True,
+03101,student_education_18_29,student_edu,person,hard,0.10127335475425443,,(persons.student_education_18_29 == 'student_edu'),,18.0,29.0,,True,student targets file not given; judged on the solve's batch targets
+03101,student_education_18_29,student_noedu,person,hard,0.1720099964298465,,(persons.student_education_18_29 == 'student_noedu'),,18.0,29.0,,True,student targets file not given; judged on the solve's batch targets
+03101,student_education_18_29,other_edu,person,hard,0.10665238605260026,,(persons.student_education_18_29 == 'other_edu'),,18.0,29.0,,True,student targets file not given; judged on the solve's batch targets
+03101,student_education_18_29,other_noedu,person,hard,0.6200642627632988,,(persons.student_education_18_29 == 'other_noedu'),,18.0,29.0,,True,student targets file not given; judged on the solve's batch targets
+03102,student_education_18_29,student_edu,person,hard,0.052159323023052234,,(persons.student_education_18_29 == 'student_edu'),,18.0,29.0,,True,student targets file not given; judged on the solve's batch targets
+03102,student_education_18_29,student_noedu,person,hard,0.08863437408812372,,(persons.student_education_18_29 == 'student_noedu'),,18.0,29.0,,True,student targets file not given; judged on the solve's batch targets
+03102,student_education_18_29,other_edu,person,hard,0.17135978990370587,,(persons.student_education_18_29 == 'other_edu'),,18.0,29.0,,True,student targets file not given; judged on the solve's batch targets
+03102,student_education_18_29,other_noedu,person,hard,0.6878465129851182,,(persons.student_education_18_29 == 'other_noedu'),,18.0,29.0,,True,student targets file not given; judged on the solve's batch targets
+03103,student_education_18_29,student_edu,person,hard,0.0540391676866585,,(persons.student_education_18_29 == 'student_edu'),,18.0,29.0,,True,student targets file not given; judged on the solve's batch targets
+03103,student_education_18_29,student_noedu,person,hard,0.09186046511627906,,(persons.student_education_18_29 == 'student_noedu'),,18.0,29.0,,True,student targets file not given; judged on the solve's batch targets
+03103,student_education_18_29,other_edu,person,hard,0.146328029375765,,(persons.student_education_18_29 == 'other_edu'),,18.0,29.0,,True,student targets file not given; judged on the solve's batch targets
+03103,student_education_18_29,other_noedu,person,hard,0.7077723378212973,,(persons.student_education_18_29 == 'other_noedu'),,18.0,29.0,,True,student targets file not given; judged on the solve's batch targets
+03151,student_education_18_29,student_edu,person,hard,0.03684319618613328,,(persons.student_education_18_29 == 'student_edu'),,18.0,29.0,,True,student targets file not given; judged on the solve's batch targets
+03151,student_education_18_29,student_noedu,person,hard,0.06259716032749507,,(persons.student_education_18_29 == 'student_noedu'),,18.0,29.0,,True,student targets file not given; judged on the solve's batch targets
+03151,student_education_18_29,other_edu,person,hard,0.243704010778319,,(persons.student_education_18_29 == 'other_edu'),,18.0,29.0,,True,student targets file not given; judged on the solve's batch targets
+03151,student_education_18_29,other_noedu,person,hard,0.6568556327080527,,(persons.student_education_18_29 == 'other_noedu'),,18.0,29.0,,True,student targets file not given; judged on the solve's batch targets
+03153,student_education_18_29,student_edu,person,hard,0.07515548281505728,,(persons.student_education_18_29 == 'student_edu'),,18.0,29.0,,True,student targets file not given; judged on the solve's batch targets
+03153,student_education_18_29,student_noedu,person,hard,0.12772504091653028,,(persons.student_education_18_29 == 'student_noedu'),,18.0,29.0,,True,student targets file not given; judged on the solve's batch targets
+03153,student_education_18_29,other_edu,person,hard,0.10330605564648118,,(persons.student_education_18_29 == 'other_edu'),,18.0,29.0,,True,student targets file not given; judged on the solve's batch targets
+03153,student_education_18_29,other_noedu,person,hard,0.6938134206219313,,(persons.student_education_18_29 == 'other_noedu'),,18.0,29.0,,True,student targets file not given; judged on the solve's batch targets
+03154,student_education_18_29,student_edu,person,hard,0.056241003495784495,,(persons.student_education_18_29 == 'student_edu'),,18.0,29.0,,True,student targets file not given; judged on the solve's batch targets
+03154,student_education_18_29,student_noedu,person,hard,0.09561998766193708,,(persons.student_education_18_29 == 'student_noedu'),,18.0,29.0,,True,student targets file not given; judged on the solve's batch targets
+03154,student_education_18_29,other_edu,person,hard,0.09952704092124202,,(persons.student_education_18_29 == 'other_edu'),,18.0,29.0,,True,student targets file not given; judged on the solve's batch targets
+03154,student_education_18_29,other_noedu,person,hard,0.7486119679210363,,(persons.student_education_18_29 == 'other_noedu'),,18.0,29.0,,True,student targets file not given; judged on the solve's batch targets
+03157,student_education_18_29,student_edu,person,hard,0.04941251190854239,,(persons.student_education_18_29 == 'student_edu'),,18.0,29.0,,True,student targets file not given; judged on the solve's batch targets
+03157,student_education_18_29,student_noedu,person,hard,0.08396316290885995,,(persons.student_education_18_29 == 'student_noedu'),,18.0,29.0,,True,student targets file not given; judged on the solve's batch targets
+03157,student_education_18_29,other_edu,person,hard,0.17237218164496665,,(persons.student_education_18_29 == 'other_edu'),,18.0,29.0,,True,student targets file not given; judged on the solve's batch targets
+03157,student_education_18_29,other_noedu,person,hard,0.694252143537631,,(persons.student_education_18_29 == 'other_noedu'),,18.0,29.0,,True,student targets file not given; judged on the solve's batch targets
+03158,student_education_18_29,student_edu,person,hard,0.0647427664878749,,(persons.student_education_18_29 == 'student_edu'),,18.0,29.0,,True,student targets file not given; judged on the solve's batch targets
+03158,student_education_18_29,student_noedu,person,hard,0.10999471179270227,,(persons.student_education_18_29 == 'student_noedu'),,18.0,29.0,,True,student targets file not given; judged on the solve's batch targets
+03158,student_education_18_29,other_edu,person,hard,0.14285714285714285,,(persons.student_education_18_29 == 'other_edu'),,18.0,29.0,,True,student targets file not given; judged on the solve's batch targets
+03158,student_education_18_29,other_noedu,person,hard,0.6824053788622799,,(persons.student_education_18_29 == 'other_noedu'),,18.0,29.0,,True,student targets file not given; judged on the solve's batch targets
+03101,student_education_30plus,student,person,hard,0.004897323488694047,,(persons.student_education_30plus == 'student'),,30.0,,,True,student targets file not given; judged on the solve's batch targets
+03101,student_education_30plus,other_edu,person,hard,0.00983502538071066,,(persons.student_education_30plus == 'other_edu'),,30.0,,,True,student targets file not given; judged on the solve's batch targets
+03101,student_education_30plus,other_noedu,person,hard,0.9852676511305953,,(persons.student_education_30plus == 'other_noedu'),,30.0,,,True,student targets file not given; judged on the solve's batch targets
+03102,student_education_30plus,student,person,hard,0.0020038114455467743,,(persons.student_education_30plus == 'student'),,30.0,,,True,student targets file not given; judged on the solve's batch targets
+03102,student_education_30plus,other_edu,person,hard,0.013410122750966874,,(persons.student_education_30plus == 'other_edu'),,30.0,,,True,student targets file not given; judged on the solve's batch targets
+03102,student_education_30plus,other_noedu,person,hard,0.9845860658034864,,(persons.student_education_30plus == 'other_noedu'),,30.0,,,True,student targets file not given; judged on the solve's batch targets
+03103,student_education_30plus,student,person,hard,0.0019857835947196213,,(persons.student_education_30plus == 'student'),,30.0,,,True,student targets file not given; judged on the solve's batch targets
+03103,student_education_30plus,other_edu,person,hard,0.01151980142164053,,(persons.student_education_30plus == 'other_edu'),,30.0,,,True,student targets file not given; judged on the solve's batch targets
+03103,student_education_30plus,other_noedu,person,hard,0.9864944149836399,,(persons.student_education_30plus == 'other_noedu'),,30.0,,,True,student targets file not given; judged on the solve's batch targets
+03151,student_education_30plus,student,person,hard,0.001154884674192394,,(persons.student_education_30plus == 'student'),,30.0,,,True,student targets file not given; judged on the solve's batch targets
+03151,student_education_30plus,other_edu,person,hard,0.018201633104525196,,(persons.student_education_30plus == 'other_edu'),,30.0,,,True,student targets file not given; judged on the solve's batch targets
+03151,student_education_30plus,other_noedu,person,hard,0.9806434822212824,,(persons.student_education_30plus == 'other_noedu'),,30.0,,,True,student targets file not given; judged on the solve's batch targets
+03153,student_education_30plus,student,person,hard,0.0024225316509026563,,(persons.student_education_30plus == 'student'),,30.0,,,True,student targets file not given; judged on the solve's batch targets
+03153,student_education_30plus,other_edu,person,hard,0.00871058119694129,,(persons.student_education_30plus == 'other_edu'),,30.0,,,True,student targets file not given; judged on the solve's batch targets
+03153,student_education_30plus,other_noedu,person,hard,0.9888668871521561,,(persons.student_education_30plus == 'other_noedu'),,30.0,,,True,student targets file not given; judged on the solve's batch targets
+03154,student_education_30plus,student,person,hard,0.001649990160609134,,(persons.student_education_30plus == 'student'),,30.0,,,True,student targets file not given; judged on the solve's batch targets
+03154,student_education_30plus,other_edu,person,hard,0.007886650217223476,,(persons.student_education_30plus == 'other_edu'),,30.0,,,True,student targets file not given; judged on the solve's batch targets
+03154,student_education_30plus,other_noedu,person,hard,0.9904633596221674,,(persons.student_education_30plus == 'other_noedu'),,30.0,,,True,student targets file not given; judged on the solve's batch targets
+03157,student_education_30plus,student,person,hard,0.0016161152759386502,,(persons.student_education_30plus == 'student'),,30.0,,,True,student targets file not given; judged on the solve's batch targets
+03157,student_education_30plus,other_edu,person,hard,0.013366837314537739,,(persons.student_education_30plus == 'other_edu'),,30.0,,,True,student targets file not given; judged on the solve's batch targets
+03157,student_education_30plus,other_noedu,person,hard,0.9850170474095236,,(persons.student_education_30plus == 'other_noedu'),,30.0,,,True,student targets file not given; judged on the solve's batch targets
+03158,student_education_30plus,student,person,hard,0.0019940993318018027,,(persons.student_education_30plus == 'student'),,30.0,,,True,student targets file not given; judged on the solve's batch targets
+03158,student_education_30plus,other_edu,person,hard,0.011638076801977773,,(persons.student_education_30plus == 'other_edu'),,30.0,,,True,student targets file not given; judged on the solve's batch targets
+03158,student_education_30plus,other_noedu,person,hard,0.9863678238662205,,(persons.student_education_30plus == 'other_noedu'),,30.0,,,True,student targets file not given; judged on the solve's batch targets
+03101,student_work_leg,student_work,person,soft,0.04860168987266453,,(persons.student_work_leg == 'student_work'),,18.0,29.0,,True,student targets file not given; judged on the solve's batch targets
+03101,student_work_leg,student_nowork,person,soft,0.22468166131143638,,(persons.student_work_leg == 'student_nowork'),,18.0,29.0,,True,student targets file not given; judged on the solve's batch targets
+03101,student_work_leg,not_student,person,soft,0.726716648815899,,(persons.student_work_leg == 'not_student'),,18.0,29.0,,True,student targets file not given; judged on the solve's batch targets
+03102,student_work_leg,student_work,person,soft,0.025021885030639044,,(persons.student_work_leg == 'student_work'),,18.0,29.0,,True,student targets file not given; judged on the solve's batch targets
+03102,student_work_leg,student_nowork,person,soft,0.11577181208053691,,(persons.student_work_leg == 'student_nowork'),,18.0,29.0,,True,student targets file not given; judged on the solve's batch targets
+03102,student_work_leg,not_student,person,soft,0.859206302888824,,(persons.student_work_leg == 'not_student'),,18.0,29.0,,True,student targets file not given; judged on the solve's batch targets
+03103,student_work_leg,student_work,person,soft,0.02594859241126071,,(persons.student_work_leg == 'student_work'),,18.0,29.0,,True,student targets file not given; judged on the solve's batch targets
+03103,student_work_leg,student_nowork,person,soft,0.11995104039167687,,(persons.student_work_leg == 'student_nowork'),,18.0,29.0,,True,student targets file not given; judged on the solve's batch targets
+03103,student_work_leg,not_student,person,soft,0.8541003671970624,,(persons.student_work_leg == 'not_student'),,18.0,29.0,,True,student targets file not given; judged on the solve's batch targets
+03151,student_work_leg,student_work,person,soft,0.017670224893771375,,(persons.student_work_leg == 'student_work'),,18.0,29.0,,True,student targets file not given; judged on the solve's batch targets
+03151,student_work_leg,student_nowork,person,soft,0.08177013161985698,,(persons.student_work_leg == 'student_nowork'),,18.0,29.0,,True,student targets file not given; judged on the solve's batch targets
+03151,student_work_leg,not_student,person,soft,0.9005596434863716,,(persons.student_work_leg == 'not_student'),,18.0,29.0,,True,student targets file not given; judged on the solve's batch targets
+03153,student_work_leg,student_work,person,soft,0.03607201309328969,,(persons.student_work_leg == 'student_work'),,18.0,29.0,,True,student targets file not given; judged on the solve's batch targets
+03153,student_work_leg,student_nowork,person,soft,0.16680851063829788,,(persons.student_work_leg == 'student_nowork'),,18.0,29.0,,True,student targets file not given; judged on the solve's batch targets
+03153,student_work_leg,not_student,person,soft,0.7971194762684124,,(persons.student_work_leg == 'not_student'),,18.0,29.0,,True,student targets file not given; judged on the solve's batch targets
+03154,student_work_leg,student_work,person,soft,0.027040921242031668,,(persons.student_work_leg == 'student_work'),,18.0,29.0,,True,student targets file not given; judged on the solve's batch targets
+03154,student_work_leg,student_nowork,person,soft,0.1248200699156899,,(persons.student_work_leg == 'student_nowork'),,18.0,29.0,,True,student targets file not given; judged on the solve's batch targets
+03154,student_work_leg,not_student,person,soft,0.8481390088422784,,(persons.student_work_leg == 'not_student'),,18.0,29.0,,True,student targets file not given; judged on the solve's batch targets
+03157,student_work_leg,student_work,person,soft,0.023690060336614797,,(persons.student_work_leg == 'student_work'),,18.0,29.0,,True,student targets file not given; judged on the solve's batch targets
+03157,student_work_leg,student_nowork,person,soft,0.10968561448078755,,(persons.student_work_leg == 'student_nowork'),,18.0,29.0,,True,student targets file not given; judged on the solve's batch targets
+03157,student_work_leg,not_student,person,soft,0.8666243251825977,,(persons.student_work_leg == 'not_student'),,18.0,29.0,,True,student targets file not given; judged on the solve's batch targets
+03158,student_work_leg,student_work,person,soft,0.03104933141950593,,(persons.student_work_leg == 'student_work'),,18.0,29.0,,True,student targets file not given; judged on the solve's batch targets
+03158,student_work_leg,student_nowork,person,soft,0.14368814686107123,,(persons.student_work_leg == 'student_nowork'),,18.0,29.0,,True,student targets file not given; judged on the solve's batch targets
+03158,student_work_leg,not_student,person,soft,0.8252625217194228,,(persons.student_work_leg == 'not_student'),,18.0,29.0,,True,student targets file not given; judged on the solve's batch targets
+03101,student_season_ticket,student_flatrate,person,soft,0.2550041651791027,,(persons.student_season_ticket == 'student_flatrate'),,18.0,29.0,,True,student targets file not given; judged on the solve's batch targets
+03101,student_season_ticket,student_no_flatrate,person,soft,0.018279186004998216,,(persons.student_season_ticket == 'student_no_flatrate'),,18.0,29.0,,True,student targets file not given; judged on the solve's batch targets
+03101,student_season_ticket,not_student,person,soft,0.726716648815899,,(persons.student_season_ticket == 'not_student'),,18.0,29.0,,True,student targets file not given; judged on the solve's batch targets
+03102,student_season_ticket,student_flatrate,person,soft,0.10840385176539247,,(persons.student_season_ticket == 'student_flatrate'),,18.0,29.0,,True,student targets file not given; judged on the solve's batch targets
+03102,student_season_ticket,student_no_flatrate,person,soft,0.032389845345783486,,(persons.student_season_ticket == 'student_no_flatrate'),,18.0,29.0,,True,student targets file not given; judged on the solve's batch targets
+03102,student_season_ticket,not_student,person,soft,0.859206302888824,,(persons.student_season_ticket == 'not_student'),,18.0,29.0,,True,student targets file not given; judged on the solve's batch targets
+03103,student_season_ticket,student_flatrate,person,soft,0.12649938800489596,,(persons.student_season_ticket == 'student_flatrate'),,18.0,29.0,,True,student targets file not given; judged on the solve's batch targets
+03103,student_season_ticket,student_no_flatrate,person,soft,0.019400244798041616,,(persons.student_season_ticket == 'student_no_flatrate'),,18.0,29.0,,True,student targets file not given; judged on the solve's batch targets
+03103,student_season_ticket,not_student,person,soft,0.8541003671970624,,(persons.student_season_ticket == 'not_student'),,18.0,29.0,,True,student targets file not given; judged on the solve's batch targets
+03151,student_season_ticket,student_flatrate,person,soft,0.07653642864545548,,(persons.student_season_ticket == 'student_flatrate'),,18.0,29.0,,True,student targets file not given; judged on the solve's batch targets
+03151,student_season_ticket,student_no_flatrate,person,soft,0.022903927868172868,,(persons.student_season_ticket == 'student_no_flatrate'),,18.0,29.0,,True,student targets file not given; judged on the solve's batch targets
+03151,student_season_ticket,not_student,person,soft,0.9005596434863716,,(persons.student_season_ticket == 'not_student'),,18.0,29.0,,True,student targets file not given; judged on the solve's batch targets
+03153,student_season_ticket,student_flatrate,person,soft,0.15620294599018003,,(persons.student_season_ticket == 'student_flatrate'),,18.0,29.0,,True,student targets file not given; judged on the solve's batch targets
+03153,student_season_ticket,student_no_flatrate,person,soft,0.04667757774140753,,(persons.student_season_ticket == 'student_no_flatrate'),,18.0,29.0,,True,student targets file not given; judged on the solve's batch targets
+03153,student_season_ticket,not_student,person,soft,0.7971194762684124,,(persons.student_season_ticket == 'not_student'),,18.0,29.0,,True,student targets file not given; judged on the solve's batch targets
+03154,student_season_ticket,student_flatrate,person,soft,0.11690314620604565,,(persons.student_season_ticket == 'student_flatrate'),,18.0,29.0,,True,student targets file not given; judged on the solve's batch targets
+03154,student_season_ticket,student_no_flatrate,person,soft,0.03495784495167592,,(persons.student_season_ticket == 'student_no_flatrate'),,18.0,29.0,,True,student targets file not given; judged on the solve's batch targets
+03154,student_season_ticket,not_student,person,soft,0.8481390088422784,,(persons.student_season_ticket == 'not_student'),,18.0,29.0,,True,student targets file not given; judged on the solve's batch targets
+03157,student_season_ticket,student_flatrate,person,soft,0.1026992696093998,,(persons.student_season_ticket == 'student_flatrate'),,18.0,29.0,,True,student targets file not given; judged on the solve's batch targets
+03157,student_season_ticket,student_no_flatrate,person,soft,0.03067640520800254,,(persons.student_season_ticket == 'student_no_flatrate'),,18.0,29.0,,True,student targets file not given; judged on the solve's batch targets
+03157,student_season_ticket,not_student,person,soft,0.8666243251825977,,(persons.student_season_ticket == 'not_student'),,18.0,29.0,,True,student targets file not given; judged on the solve's batch targets
+03158,student_season_ticket,student_flatrate,person,soft,0.13454710281785903,,(persons.student_season_ticket == 'student_flatrate'),,18.0,29.0,,True,student targets file not given; judged on the solve's batch targets
+03158,student_season_ticket,student_no_flatrate,person,soft,0.04019037546271814,,(persons.student_season_ticket == 'student_no_flatrate'),,18.0,29.0,,True,student targets file not given; judged on the solve's batch targets
+03158,student_season_ticket,not_student,person,soft,0.8252625217194228,,(persons.student_season_ticket == 'not_student'),,18.0,29.0,,True,student targets file not given; judged on the solve's batch targets
+03101,work_time_class,early,person,hard,0.0241,0.0241,(persons.work_time_class == 'early'),,14.0,,not a control of this run's solve (file share kept),False,
+03101,work_time_class,late,person,hard,0.008,0.008,(persons.work_time_class == 'late'),,14.0,,not a control of this run's solve (file share kept),False,
+03101,work_time_class,evening,person,hard,0.0068,0.0068,(persons.work_time_class == 'evening'),,14.0,,not a control of this run's solve (file share kept),False,
+03101,work_time_class,other,person,hard,0.9611,0.9611,(persons.work_time_class == 'other'),,14.0,,not a control of this run's solve (file share kept),False,
+03102,work_time_class,early,person,hard,0.0596,0.0596,(persons.work_time_class == 'early'),,14.0,,not a control of this run's solve (file share kept),False,
+03102,work_time_class,late,person,hard,0.017,0.017,(persons.work_time_class == 'late'),,14.0,,not a control of this run's solve (file share kept),False,
+03102,work_time_class,evening,person,hard,0.0071,0.0071,(persons.work_time_class == 'evening'),,14.0,,not a control of this run's solve (file share kept),False,
+03102,work_time_class,other,person,hard,0.9163,0.9163,(persons.work_time_class == 'other'),,14.0,,not a control of this run's solve (file share kept),False,
+03151,work_time_class,early,person,hard,0.0429,0.0429,(persons.work_time_class == 'early'),,14.0,,not a control of this run's solve (file share kept),False,
+03151,work_time_class,late,person,hard,0.0152,0.0152,(persons.work_time_class == 'late'),,14.0,,not a control of this run's solve (file share kept),False,
+03151,work_time_class,evening,person,hard,0.0072,0.0072,(persons.work_time_class == 'evening'),,14.0,,not a control of this run's solve (file share kept),False,
+03151,work_time_class,other,person,hard,0.9347,0.9347,(persons.work_time_class == 'other'),,14.0,,not a control of this run's solve (file share kept),False,
+03153,work_time_class,early,person,hard,0.047,0.047,(persons.work_time_class == 'early'),,14.0,,not a control of this run's solve (file share kept),False,
+03153,work_time_class,late,person,hard,0.0125,0.0125,(persons.work_time_class == 'late'),,14.0,,not a control of this run's solve (file share kept),False,
+03153,work_time_class,evening,person,hard,0.0066,0.0066,(persons.work_time_class == 'evening'),,14.0,,not a control of this run's solve (file share kept),False,
+03153,work_time_class,other,person,hard,0.9339,0.9339,(persons.work_time_class == 'other'),,14.0,,not a control of this run's solve (file share kept),False,
+03154,work_time_class,early,person,hard,0.038,0.038,(persons.work_time_class == 'early'),,14.0,,not a control of this run's solve (file share kept),False,
+03154,work_time_class,late,person,hard,0.0107,0.0107,(persons.work_time_class == 'late'),,14.0,,not a control of this run's solve (file share kept),False,
+03154,work_time_class,evening,person,hard,0.0065,0.0065,(persons.work_time_class == 'evening'),,14.0,,not a control of this run's solve (file share kept),False,
+03154,work_time_class,other,person,hard,0.9448,0.9448,(persons.work_time_class == 'other'),,14.0,,not a control of this run's solve (file share kept),False,
+03157,work_time_class,early,person,hard,0.0373,0.0373,(persons.work_time_class == 'early'),,14.0,,not a control of this run's solve (file share kept),False,
+03157,work_time_class,late,person,hard,0.01,0.01,(persons.work_time_class == 'late'),,14.0,,not a control of this run's solve (file share kept),False,
+03157,work_time_class,evening,person,hard,0.0067,0.0067,(persons.work_time_class == 'evening'),,14.0,,not a control of this run's solve (file share kept),False,
+03157,work_time_class,other,person,hard,0.946,0.946,(persons.work_time_class == 'other'),,14.0,,not a control of this run's solve (file share kept),False,
+03158,work_time_class,early,person,hard,0.043,0.043,(persons.work_time_class == 'early'),,14.0,,not a control of this run's solve (file share kept),False,
+03158,work_time_class,late,person,hard,0.0105,0.0105,(persons.work_time_class == 'late'),,14.0,,not a control of this run's solve (file share kept),False,
+03158,work_time_class,evening,person,hard,0.0074,0.0074,(persons.work_time_class == 'evening'),,14.0,,not a control of this run's solve (file share kept),False,
+03158,work_time_class,other,person,hard,0.9391,0.9391,(persons.work_time_class == 'other'),,14.0,,not a control of this run's solve (file share kept),False,
+03103,work_time_class,early,person,hard,0.0363,0.0363,(persons.work_time_class == 'early'),,14.0,,not a control of this run's solve (file share kept),False,
+03103,work_time_class,late,person,hard,0.026,0.026,(persons.work_time_class == 'late'),,14.0,,not a control of this run's solve (file share kept),False,
+03103,work_time_class,evening,person,hard,0.0059,0.0059,(persons.work_time_class == 'evening'),,14.0,,not a control of this run's solve (file share kept),False,
+03103,work_time_class,other,person,hard,0.9318,0.9318,(persons.work_time_class == 'other'),,14.0,,not a control of this run's solve (file share kept),False,
+03101,schulabschluss_low,yes,person,tier3,0.2364329111317063,0.2364329111317063,(persons.bildung1 == 2),(persons.bildung1 == 2)|(persons.bildung1 == 3)|(persons.bildung1 == 4),15.0,,,True,
+03101,schulabschluss_mid,yes,person,tier3,0.24590670373802903,0.24590670373802903,(persons.bildung1 == 3),(persons.bildung1 == 2)|(persons.bildung1 == 3)|(persons.bildung1 == 4),15.0,,,True,
+03101,schulabschluss_high,yes,person,tier3,0.5176603851302647,0.5176603851302647,(persons.bildung1 == 4),(persons.bildung1 == 2)|(persons.bildung1 == 3)|(persons.bildung1 == 4),15.0,,,True,
+03102,schulabschluss_low,yes,person,tier3,0.3666573582798101,0.3666573582798101,(persons.bildung1 == 2),(persons.bildung1 == 2)|(persons.bildung1 == 3)|(persons.bildung1 == 4),15.0,,,True,
+03102,schulabschluss_mid,yes,person,tier3,0.354789165037699,0.354789165037699,(persons.bildung1 == 3),(persons.bildung1 == 2)|(persons.bildung1 == 3)|(persons.bildung1 == 4),15.0,,,True,
+03102,schulabschluss_high,yes,person,tier3,0.2785534766824909,0.2785534766824909,(persons.bildung1 == 4),(persons.bildung1 == 2)|(persons.bildung1 == 3)|(persons.bildung1 == 4),15.0,,,True,
+03103,schulabschluss_low,yes,person,tier3,0.2890076845973939,0.2890076845973939,(persons.bildung1 == 2),(persons.bildung1 == 2)|(persons.bildung1 == 3)|(persons.bildung1 == 4),15.0,,,True,
+03103,schulabschluss_mid,yes,person,tier3,0.3249805100790734,0.3249805100790734,(persons.bildung1 == 3),(persons.bildung1 == 2)|(persons.bildung1 == 3)|(persons.bildung1 == 4),15.0,,,True,
+03103,schulabschluss_high,yes,person,tier3,0.3860118053235327,0.3860118053235327,(persons.bildung1 == 4),(persons.bildung1 == 2)|(persons.bildung1 == 3)|(persons.bildung1 == 4),15.0,,,True,
+03151,schulabschluss_low,yes,person,tier3,0.31877459680530906,0.31877459680530906,(persons.bildung1 == 2),(persons.bildung1 == 2)|(persons.bildung1 == 3)|(persons.bildung1 == 4),15.0,,,True,
+03151,schulabschluss_mid,yes,person,tier3,0.349255343776526,0.34925534377652595,(persons.bildung1 == 3),(persons.bildung1 == 2)|(persons.bildung1 == 3)|(persons.bildung1 == 4),15.0,,,True,
+03151,schulabschluss_high,yes,person,tier3,0.331970059418165,0.331970059418165,(persons.bildung1 == 4),(persons.bildung1 == 2)|(persons.bildung1 == 3)|(persons.bildung1 == 4),15.0,,,True,
+03153,schulabschluss_low,yes,person,tier3,0.3484345112252089,0.3484345112252089,(persons.bildung1 == 2),(persons.bildung1 == 2)|(persons.bildung1 == 3)|(persons.bildung1 == 4),15.0,,,True,
+03153,schulabschluss_mid,yes,person,tier3,0.33303130977549583,0.33303130977549583,(persons.bildung1 == 3),(persons.bildung1 == 2)|(persons.bildung1 == 3)|(persons.bildung1 == 4),15.0,,,True,
+03153,schulabschluss_high,yes,person,tier3,0.31853417899929526,0.31853417899929526,(persons.bildung1 == 4),(persons.bildung1 == 2)|(persons.bildung1 == 3)|(persons.bildung1 == 4),15.0,,,True,
+03154,schulabschluss_low,yes,person,tier3,0.3637550783517121,0.3637550783517121,(persons.bildung1 == 2),(persons.bildung1 == 2)|(persons.bildung1 == 3)|(persons.bildung1 == 4),15.0,,,True,
+03154,schulabschluss_mid,yes,person,tier3,0.3425710969239698,0.3425710969239698,(persons.bildung1 == 3),(persons.bildung1 == 2)|(persons.bildung1 == 3)|(persons.bildung1 == 4),15.0,,,True,
+03154,schulabschluss_high,yes,person,tier3,0.293673824724318,0.293673824724318,(persons.bildung1 == 4),(persons.bildung1 == 2)|(persons.bildung1 == 3)|(persons.bildung1 == 4),15.0,,,True,
+03157,schulabschluss_low,yes,person,tier3,0.3363286264441592,0.3363286264441592,(persons.bildung1 == 2),(persons.bildung1 == 2)|(persons.bildung1 == 3)|(persons.bildung1 == 4),15.0,,,True,
+03157,schulabschluss_mid,yes,person,tier3,0.34245087390145157,0.34245087390145157,(persons.bildung1 == 3),(persons.bildung1 == 2)|(persons.bildung1 == 3)|(persons.bildung1 == 4),15.0,,,True,
+03157,schulabschluss_high,yes,person,tier3,0.32122049965438926,0.32122049965438926,(persons.bildung1 == 4),(persons.bildung1 == 2)|(persons.bildung1 == 3)|(persons.bildung1 == 4),15.0,,,True,
+03158,schulabschluss_low,yes,person,tier3,0.31489455669647787,0.31489455669647787,(persons.bildung1 == 2),(persons.bildung1 == 2)|(persons.bildung1 == 3)|(persons.bildung1 == 4),15.0,,,True,
+03158,schulabschluss_mid,yes,person,tier3,0.3061720216407199,0.3061720216407199,(persons.bildung1 == 3),(persons.bildung1 == 2)|(persons.bildung1 == 3)|(persons.bildung1 == 4),15.0,,,True,
+03158,schulabschluss_high,yes,person,tier3,0.37893342166280225,0.37893342166280225,(persons.bildung1 == 4),(persons.bildung1 == 2)|(persons.bildung1 == 3)|(persons.bildung1 == 4),15.0,,,True,

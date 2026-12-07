@@ -29,6 +29,8 @@ GTFS_DATE_AUTO = "dayWithMostServices"
 #: without touching this file (closure-hash rule, ADR-0136).
 _HELPER_MODULES = (delegate, transit_next_day)
 _DEFERRED_HELPER_MODULE_NAMES = (
+    # plan_validation and trips read the MiD day placement (issue #709 cleanup, ADR-0220).
+    "braunschweig.popsim.mid_day_placement",
     # transit_next_day reads parse_time_s from plan_check, which reads MAX_PLAN_TIME_SECONDS from
     # braunschweig.popsim.plan_validation (closure_dwell, data.hts.hts, population.methods, resources).
     "braunschweig.matsim.config_modules",

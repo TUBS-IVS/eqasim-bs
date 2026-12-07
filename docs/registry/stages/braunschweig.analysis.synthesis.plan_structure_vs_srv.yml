@@ -56,10 +56,12 @@ notes: 'Writes seven files under <output_path>/analysis/plan_structure_vs_srv/:
   segment of the same table), by_kreis.csv (the kreis_* rows plus the model-only Kreise),
   closure.csv (the synthesised home-closure rates, measured over the WHOLE model trip
   table rather than only the head-to-head Kreise -- the closure is a property of the trip
-  builder, not of a region), accepted_deviations.csv (open-end days,
+  builder, not of a region; a synthetic return moved to the morning of a night shift day is
+  counted apart from the end-of-day closures, and the open day ends are split into moved night
+  shift days and retained overnight diaries, plan_structure.closure_metrics), accepted_deviations.csv (open-end days,
   open-start days, single-trip days -- the three consequences of the closed-plan decision, each
   with both sides'' value and the note of accepted_deviation_note (issue #367; issue #694 too when the
-  model trip table has open day ends), which points at this
+  model trip table has retained overnight open day ends, issue #709 when it has moved night shift days), which points at this
   record''s decisions list, where ADR-0108 is the record of the closed-plan decision), summary.md and
   provenance.json (git commit, parameters, reference path, universe counts, closure counts).
   delta_pp is (model - srv) x 100 for share metrics (mobility_rate, share_*, participation_*,

@@ -27,7 +27,7 @@ def _coded_wege(h_id, p_id, zwecke, hvm):
     return pd.DataFrame({
         "H_ID": [h_id] * n, "P_ID": [p_id] * n, "W_ID": list(range(1, n + 1)),
         "W_ZWECK": zwecke, "hvm_imp": hvm,
-        "W_SZS": [701] * n, "W_SZM": [701] * n,
+        "W_FOLGETAG": 0, "W_SZS": [701] * n, "W_SZM": [701] * n,
         "W_AZS": [701] * n, "W_AZM": [701] * n,
     })
 
@@ -38,7 +38,7 @@ def _valid_wege(h_id, p_id, zwecke, hvm, times):
     return pd.DataFrame({
         "H_ID": [h_id] * n, "P_ID": [p_id] * n, "W_ID": list(range(1, n + 1)),
         "W_ZWECK": zwecke, "hvm_imp": hvm,
-        "W_SZS": [t[0] for t in times], "W_SZM": [t[1] for t in times],
+        "W_FOLGETAG": 0, "W_SZS": [t[0] for t in times], "W_SZM": [t[1] for t in times],
         "W_AZS": [t[2] for t in times], "W_AZM": [t[3] for t in times],
     })
 

@@ -142,6 +142,8 @@ _HELPER_MODULES = (M, _student_parameters, _plan_structure, _srv_plan_structure,
 #: without importing it itself (scripts/audit_synpp_helper_hash.py, ADR-0136). Most of it comes
 #: from ``student_measurement``, which reuses the popsim attribute and plan-match definitions.
 _DEFERRED_HELPER_MODULE_NAMES = (
+    # plan_validation and trips read the MiD day placement (issue #709 cleanup, ADR-0220).
+    "braunschweig.popsim.mid_day_placement",
     "braunschweig.analysis.spatial",
     "braunschweig.data.bbsr.regiostar",
     "braunschweig.calibration.commute_day_state_reference",

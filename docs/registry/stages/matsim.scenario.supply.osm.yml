@@ -17,5 +17,7 @@ pipelines:
 production: true
 inputs:
 - osm_niedersachsen
+features:
+- car_free_speed_cap
 decisions:
 - ADR-0218

@@ -1690,10 +1690,18 @@ def straight_line_cases():
     return _straight_line_cases()
 
 
+def _without_plan_columns(frames):
+    """The frames without the column the shift-days plan adds by name (issue #709, ADR-0219, decision 14): the base
+    commit predates ``work_location_id`` of the persons frame ("Off means" rule); it must be there, so the drop cannot
+    hide a missing column."""
+    assert "work_location_id" in frames["persons"].columns
+    return dict(frames, persons=frames["persons"].drop(columns=["work_location_id"]))
+
+
 def test_the_straight_line_model_leaves_every_existing_column_identical(straight_line_cases):
     for name, frames in straight_line_cases.items():
-        assert "gate_times" not in frames and "gate_time" not in frames
-        assert _frames_digest(frames) == _BASE_COMMIT_DIGESTS[name], name
+        assert "gate_times" not in frames and "gate_time" not in frames and "shift_classes" not in frames
+        assert _frames_digest(_without_plan_columns(frames)) == _BASE_COMMIT_DIGESTS[name], name
 
 
 #: The base commit's frames themselves, written by tests/fixtures/make_incommuter_base_commit_frames.py.
@@ -1715,6 +1723,7 @@ def test_the_straight_line_model_reproduces_the_base_commit_frames_exactly(strai
         "regenerate the fixture on Windows with `python -m tests.fixtures.make_incommuter_base_commit_frames` "
         "(it replays the base commit, so the frames stay the base commit's) and commit it")
     for name, frames in straight_line_cases.items():
+        frames = _without_plan_columns(frames)
         expected = _BASE_COMMIT_PAYLOAD["frames"][name]
         assert set(frames) == set(expected), name
         for key, value in expected.items():
@@ -2084,7 +2093,10 @@ def _execute_with_the_network(monkeypatch, tmp_path, **config):
         "cordon_enabled": True, "random_seed": 1234, "data_path": "unused", "sampling_rate": 0.01,
         "braunschweig.political_prefix": ["03101"], "cordon_incommuter_real_origin": False,
         "cordon_incommuter_mode_balance": False, "cordon_incommuter_mode_reference_by_bundesland": False,
-        incommuters._pt_connections.KEY_ENABLED: False, "cordon_network_buffer_fraction": 0.0, **config})
+        incommuters._pt_connections.KEY_ENABLED: False, "cordon_network_buffer_fraction": 0.0,
+        # the classes of the commuters from outside (ADR-0219) need the resident shares; tested in
+        # test_shift_incommuter_classes.py
+        incommuters._incommuter_classes.KEY_ENABLED: False, **config})
     incommuters.configure(ctx)
     assert ctx.cfg[incommuters.KEY_GATE_TIME_MODEL] == incommuters.GATE_TIME_MODEL_NETWORK   # the default
     stages = {

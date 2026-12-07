@@ -23,7 +23,7 @@ acquisition:
   source: >-
     Separate TUBS-IVS pipeline (ALKIS/OSM geometry, LLM classification of a MiD activity label and a Bosserhof
     building-use class, disaggregation of zonal totals to buildings). Copy the delivered file unchanged to
-    storage.expected_path; the stage braunschweig.data.building_potentials reads its layer buildings directly.
+    storage.expected_path; the stage braunschweig.data.building_potentials reads its layer buildings directly. Production reads release 2025b (record building_potentials_workplaces_2025), derived from this file by scripts/prepare_workplace_potentials.py (ADR-0216).
   notes: >-
     File SHA-256 84af5b19bb36646923c08d4fc98b92215cc189b920874c182e3cbcbfdbc0e67f, 26,906,624 bytes. Columns read:
     building_id, zone_no, bosserhof_class, assigned_Workers, assigned_School, assigned_University,

@@ -1,0 +1,61 @@
+feature: car_free_speed_cap
+title: Cap of the car free speed of the road network (#709)
+area: matsim
+description: >-
+  pt2matsim's OSM conversion (stage matsim.scenario.supply.osm) takes an OSM maxspeed tag over its per-way-type
+  default and has no upper bound, so motorway sections without a limit come out far above the speed that is
+  driven. With car_max_freespeed_kmh (default 130.0 in configs/base_bs.yml, an ASSUMPTION: the German advisory
+  motorway speed, ADR-0218) the free speed of every link that cars or trucks may use is lowered to the cap;
+  null switches the cap off and leaves the network as pt2matsim wrote it. Every other byte of the network file is
+  unchanged (braunschweig.matsim.scenario.network_speed_cap).
+stages:
+- matsim.scenario.supply.osm
+pipelines:
+  popsim_mid: active
+  popsim_open: active
+  simple_ipf_open: active
+lifecycle: active
+production:
+  enabled: true
+  flags:
+  - car_max_freespeed_kmh
+introduced:
+  issue: '#709'
+  pr: '#712'
+  adr: ADR-0218
+detail_doc: null
+code_paths:
+- braunschweig/matsim/scenario/network_speed_cap.py
+- matsim/scenario/supply/osm.py
+evidence:
+  tests:
+  - tests/test_network_speed_cap.py
+  off_path_byte_identical:
+    claimed: 'true'
+    test: tests/test_network_speed_cap.py::test_stage_off_leaves_the_pt2matsim_network_unchanged
+    note: |
+      With car_max_freespeed_kmh null the stage leaves the network file as pt2matsim wrote it.
+  fallback_rate:
+    instrumented: false
+    log_marker: null
+    note: |
+      No fallback path: the cap either applies to a link or the link is not a road link. The stage logs the capped
+      links against all car links ("[supply.osm] car free speed cap"); a link start tag it cannot read raises.
+  reference:
+    kind: none
+    note: |
+      The cap value is an assumption, not compared with observed speeds.
+validation:
+  state: unvalidated
+  runs: []
+  metric: null
+  note: No run compares the capped network's travel times with observed ones.
+assessment:
+  status: pending
+  by: null
+  date: null
+  pending_reason: |
+    Default ON by the owner's decision of 2026-12-03; the effect on the assignment is not measured by a run.
+  source: ADR-0218
+notes: |
+  Rule and rejected options: ADR-0218. Part of the shift-days work of issue #709.

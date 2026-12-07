@@ -13,7 +13,12 @@ BS pipeline no longer delegates through ``bavaria.locations.work``.
 
 Schema is preserved (employees, fake, commune_id, iris_id, geometry,
 location_id) so downstream stages (commute-distance matching, primary
-locations) work unchanged.
+locations) work unchanged. One column is added: ``building_id``, the stage id
+of ``braunschweig.data.building_potentials`` (nullable integer; missing for a
+synthetic centroid, an external workplace and every candidate of the OFF path),
+which names the building of a candidate for the shift places
+(``braunschweig.synthesis.shift_days.workplace_places_stage``). No other column
+and no row order changes.
 
 When ``work_building_potentials`` is True (default), the ON path REPLACES the
 ALKIS/OSM candidate set entirely with gpkg activity buildings that carry
@@ -54,7 +59,8 @@ def build_work_candidates_from_potentials(df_buildings: gpd.GeoDataFrame) -> gpd
     -------
     GeoDataFrame
         Columns: employees (float), fake (bool), commune_id (str), iris_id (str),
-        geometry (Point, centroid of the input footprint polygon).  CRS matches
+        geometry (Point, centroid of the input footprint polygon), building_id
+        (nullable integer, the stage id of the input building).  CRS matches
         the input.
     """
     df = df_buildings[df_buildings["potential_work"] > 0].copy()
@@ -64,6 +70,7 @@ def build_work_candidates_from_potentials(df_buildings: gpd.GeoDataFrame) -> gpd
         "commune_id": df["commune_id"].astype(str).values,
         "iris_id": df["commune_id"].astype(str).values,
         "geometry": df.geometry.centroid.values,
+        "building_id": df["building_id"].astype("Int64").values,
     }, crs=df.crs)
     return out
 
@@ -85,7 +92,8 @@ def _execute_base(context):
         df = df[df["location_type"] == "work"].copy()
         df["employees"] = (df["area"] * df["floors"]).astype(float)
         df["fake"] = False
-        df = df[["employees", "fake", "commune_id", "iris_id", "geometry"]]
+        df["building_id"] = pd.array([pd.NA] * len(df), dtype="Int64")
+        df = df[["employees", "fake", "commune_id", "iris_id", "geometry", "building_id"]]
         n_gpkg = 0
 
     # Synthetic centroid for any Gemeinde missing from the candidate set (UNCHANGED logic).
@@ -96,11 +104,12 @@ def _execute_base(context):
     df_fake["iris_id"] = df_fake["iris_id"].astype("category")
     df_fake["employees"] = 1
     df_fake["fake"] = True
+    df_fake["building_id"] = pd.array([pd.NA] * len(df_fake), dtype="Int64")
 
     n_fake = len(df_fake)
     df = pd.concat([
-        df[["employees", "fake", "commune_id", "iris_id", "geometry"]],
-        df_fake[["employees", "fake", "commune_id", "iris_id", "geometry"]],
+        df[["employees", "fake", "commune_id", "iris_id", "geometry", "building_id"]],
+        df_fake[["employees", "fake", "commune_id", "iris_id", "geometry", "building_id"]],
     ])
     df["location_id"] = np.arange(len(df))
     df["location_id"] = "work_" + df["location_id"].astype(str)
@@ -210,13 +219,15 @@ def execute(context) -> gpd.GeoDataFrame:
         df_ext = df_ext.to_crs(df_zgb.crs)
 
     # Build synthetic rows that mirror the base schema (employees, fake,
-    # commune_id, iris_id, geometry, location_id).
+    # commune_id, iris_id, geometry, building_id, location_id); an external
+    # workplace has no building.
     df_rows = gpd.GeoDataFrame({
         "employees": df_ext["employees"].astype(int),
         "fake": False,
         "commune_id": df_ext["commune_id"].astype(str),
         "iris_id": df_ext["iris_id"].astype(str),
         "geometry": df_ext["geometry"],
+        "building_id": pd.array([pd.NA] * len(df_ext), dtype="Int64"),
     }, crs=df_zgb.crs)
 
     # Re-issue location_ids sequentially so the concatenated DataFrame

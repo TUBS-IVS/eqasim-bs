@@ -303,7 +303,7 @@ def test_filler_inherits_mirror_wege():
         "W_ID":      [1, 2],
         "W_ZWECK":   [1, 8],          # work, home
         "hvm_imp":   [4, 4],          # car
-        "W_SZS":     [8, 17],
+        "W_FOLGETAG": 0, "W_SZS":     [8, 17],
         "W_SZM":     [0, 0],
         "W_AZS":     [8, 17],
         "W_AZM":     [30, 30],
@@ -336,7 +336,7 @@ def test_trips_join_without_source_columns_is_unchanged():
     mid_wege = pd.DataFrame({
         "H_ID": ["B"], "P_ID": [3], "W_ID": [1],
         "W_ZWECK": [1], "hvm_imp": [4],
-        "W_SZS": [8], "W_SZM": [0], "W_AZS": [8], "W_AZM": [30],
+        "W_FOLGETAG": 0, "W_SZS": [8], "W_SZM": [0], "W_AZS": [8], "W_AZM": [30],
         "wegkm_imp": [5.0],
     })
     table = trips.build_trip_table(persons, mid_wege)

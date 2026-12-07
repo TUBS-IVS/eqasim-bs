@@ -1,0 +1,39 @@
+stage: braunschweig.synthesis.shift_days.resident_class_shares_stage
+title: Residents' shares of early and late days per town and place type
+layer: behavior
+description: 'Counts, for the residents with a trip to the own workplace on the reporting day
+  (braunschweig.synthesis.commute_day.trips_day_stage, classes by work_time_classes.stays_from_trip_table and
+  classify_persons; a resident whose stays there are all censored is other, as in the seed, and counted) whose assigned workplace after the exchange (synthesis.population.spatial.primary.locations) has
+  a place (braunschweig.synthesis.shift_days.workplace_places_stage), the share with an early and with a late day per
+  town and place type, pulled towards the share of the place type in the region, and one region row per place type
+  (braunschweig.synthesis.shift_days.incommuter_classes.resident_class_shares; the formula is owned by its docstring
+  and ADR-0219 decision 14). Output frame town, place_type, n_residents, share_early, share_late (town * for the
+  region rows). The in-commuter stage gives the commuters from outside these shares. Residents at work without a
+  place are left out and counted; a workplace without a row in the places stage raises. Writes
+  resident_class_shares_stage_report.json (residents per place type, without a place, pairs, pairs below the prior
+  strength, place types without residents, region shares).'
+lineage:
+  type: braunschweig_new
+  upstream: null
+  notes: No eqasim precedent. The rules live in the pure module incommuter_classes.py; the stage owns the synpp
+    plumbing, the config key and the report.
+code:
+- braunschweig/synthesis/shift_days/resident_class_shares_stage.py
+- braunschweig/synthesis/shift_days/incommuter_classes.py
+pipelines:
+  popsim_mid: active
+  popsim_open: not_used
+  simple_ipf_open: not_used
+production: true
+inputs: []
+features:
+- shift_days
+decisions:
+- ADR-0219
+notes: 'Config key braunschweig.shift_days.resident_share_prior_strength (k; value in configs/base_bs.yml). ASSUMPTION:
+  k counts persons of the synthetic population as sampled, so the design value holds at full scale; below a sampling
+  rate of 1 the stage warns and writes sampling_rate to its report (in a 1 % sample nearly every pair takes the
+  region share).
+  The cache token (validate) holds the semantic digests of incommuter_classes.py, work_time_classes.py, place_fit.py
+  and cordon/plans.py. Requested by braunschweig.synthesis.incommuters with braunschweig.incommuters.shift_days_enabled
+  on.'

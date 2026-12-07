@@ -10,7 +10,8 @@ geography: |
 crs: null
 roles:
 - assumption_basis
-used_by: []
+used_by:
+- braunschweig.synthesis.shift_days.workplace_places_stage
 acquisition:
   method: committed
   source: |
@@ -50,9 +51,9 @@ verification:
     The path is ignored by the catch-all eqasim-data/* rule, so the file is committed with git add -f; the
     .gitignore comment lists it.
 requirements:
-  synthesis: not_needed
+  synthesis: required
   matsim: not_needed
-  production: optional
+  production: required
 licensing:
   license: facts from public sources, cited per row; outlines OpenStreetMap contributors (ODbL 1.0), used only to find building ids
   restricted: false
@@ -67,4 +68,5 @@ limitations: |
   stored as stated in headcount_unit and bound. Reference years differ per row. The headcounts of review rows are
   not applied, and a row may establish presence only (empty headcount).
 notes: |
-  The release script of umbrella issue #709 consumes it; no stage reads it.
+  The release script of umbrella issue #709 consumes it; the stage braunschweig.synthesis.shift_days.workplace_places_stage reads it too, only to name the
+  sites of the workplaces (a site changes no type and no weight).

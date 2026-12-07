@@ -13,9 +13,10 @@ Three questions, one module:
 
    The two differences mean DIFFERENT things and must not be read as one:
    ``pre_offset -> realised`` is the departure-time MODEL and nothing else, while
-   ``raw -> pre_offset`` is everything the TRIP BUILD did before the model ran -- the
-   midnight-crossing and inconsistent-chain repairs of ``data.hts.hts.fix_trip_times``, the
-   unfixable-plan resampling of :mod:`braunschweig.popsim.plan_validation`, and, on the
+   ``raw -> pre_offset`` is everything the TRIP BUILD did before the model ran -- the day
+   placement past midnight (by MiD's next-day flag, ``braunschweig.popsim.mid_day_placement``; the
+   clock-order repair of ``data.hts.hts.fix_trip_times`` on its OFF path), the inconsistent-chain
+   repairs, the unfixable-plan resampling of :mod:`braunschweig.popsim.plan_validation`, and, on the
    reporting-day view, the donor day a spliced home-office chain brought with it. Attributing a
    raw-to-pre-offset shift to the model would credit (or blame) it for a repair it never made.
 
@@ -23,8 +24,9 @@ Two clocks
 ----------
 ``mid_time_seconds`` decodes the MiD report on a 0..23 h clock: it returns NaN for anything
 outside that range, because a value outside it is a design code (99, 701), not a time. The trip
-build's times are on a 0..47 h clock instead -- ``fix_trip_times`` shifts a midnight-crossing leg
-and every following leg of that chain by +24 h so a chain stays monotone. A leg repaired that way
+build's times are on a 0..47 h clock instead -- the trip build puts a leg past midnight, and every
+following leg of that chain, on the next day (+24 h): by MiD's next-day flag (ADR-0220), or by
+``fix_trip_times``' clock order on the OFF path. A leg placed that way
 therefore appears at hour 0-3 in the ``raw`` column and at hour 24-27 in ``pre_offset`` /
 ``realised``, a full 24 h apart, with no error anywhere: the two columns are simply not on the
 same clock. Two consequences a reader must know. First, ``n_hours_clipped_raw`` is structurally
@@ -112,8 +114,8 @@ MODEL_TRIP_COLUMNS = ("person_id", "trip_index", "departure_time", "arrival_time
 
 SECONDS_PER_MINUTE = 60.0
 MINUTES_PER_HOUR = 60.0
-#: One clock day in minutes -- the exact offset ``data.hts.hts.fix_trip_times`` adds to a
-#: midnight-crossing chain, and therefore the raw-vs-pre-offset difference such a leg shows.
+#: One clock day in minutes -- the exact offset the trip build adds to a leg it places on the next
+#: day (ADR-0220), and therefore the raw-vs-pre-offset difference such a leg shows.
 MINUTES_PER_DAY = 1440.0
 #: How far from exactly :data:`MINUTES_PER_DAY` a raw-vs-pre-offset difference may sit and still
 #: be counted as the midnight shift rather than a genuine time change. One minute: the raw MiD
@@ -316,7 +318,7 @@ def harmonise_model_times(persons: pd.DataFrame, trips: pd.DataFrame, groups: pd
     else:
         logger.info(message, *arguments)
 
-    # Two clocks (see the module docstring): a leg that fix_trip_times moved past midnight sits
+    # Two clocks (see the module docstring): a leg the trip build placed past midnight sits
     # 24 h below its pre-offset time in the raw column, with nothing wrong anywhere. Counting
     # those legs explicitly is what keeps the remaining raw-vs-pre-offset differences readable as
     # actual shifts -- and it is the only way to see the after-midnight tail at all, since the raw
@@ -329,7 +331,7 @@ def harmonise_model_times(persons: pd.DataFrame, trips: pd.DataFrame, groups: pd
     if n_midnight:
         logger.info(
             "%s %d/%d leg(s) with a raw time (%.2f%% of them) sit exactly %g h below their "
-            "pre-offset time: fix_trip_times moved them past midnight, so their raw value is on "
+            "pre-offset time: the trip build placed them past midnight, so their raw value is on "
             "the 0-23 h clock while pre_offset/realised are on the 0-47 h one -- not a shift the "
             "departure-time model made", _LOG_TAG, n_midnight, n_raw,
             100.0 * n_midnight / n_raw if n_raw else float("nan"),

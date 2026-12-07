@@ -145,7 +145,7 @@ def _make_two_trip_persons_and_wege():
     wege = pd.DataFrame({
         "H_ID": [1, 1], "P_ID": [1, 1], "W_ID": [1, 2],
         "W_ZWECK": [1, 8], "hvm_imp": [4, 4],
-        "W_SZS": [8, 17], "W_SZM": [0, 0],
+        "W_FOLGETAG": 0, "W_SZS": [8, 17], "W_SZM": [0, 0],
         "W_AZS": [8, 17], "W_AZM": [30, 20],
         "wegkm": [12.0, 12.0],
         # extras (carried through):
@@ -198,7 +198,7 @@ def test_build_trip_table_has_integer_trip_index():
         "P_ID": [1, 1, 2, 2, 2],
         "W_ID": [1, 2, 1, 2, 3],
         "W_ZWECK": [1, 8, 4, 7, 8], "hvm_imp": [4, 4, 5, 1, 4],
-        "W_SZS": [8, 17, 9, 12, 18], "W_SZM": [0, 0, 0, 30, 0],
+        "W_FOLGETAG": 0, "W_SZS": [8, 17, 9, 12, 18], "W_SZM": [0, 0, 0, 30, 0],
         "W_AZS": [8, 17, 9, 12, 18], "W_AZM": [30, 20, 45, 50, 30],
         "wegkm": [12.0, 12.0, 5.0, 3.0, 8.0],
     })
@@ -216,8 +216,8 @@ def test_build_trip_table_midnight_repair():
 
     We encode: departure at 23:30, arrival at 00:30 (next day), which appears
     in MiD as W_AZS=0, W_AZM=30 (raw seconds = 1800) while departure is
-    23*3600+30*60 = 84600.  This yields arrival_time < departure_time before
-    fix_trip_times; hts.fix_trip_times must shift arrival by +24h so that
+    23*3600+30*60 = 84600. MiD flags the arrival on the next day (W_FOLGETAG 1), so the
+    day placement (ADR-0220) must put the arrival on the next day (+24h) so that
     arrival_time >= departure_time.
     """
     persons = pd.DataFrame({
@@ -230,13 +230,13 @@ def test_build_trip_table_midnight_repair():
         "W_ZWECK": [1, 8], "hvm_imp": [4, 4],
         # trip 1: 08:00 -> 08:30
         # trip 2: 23:30 -> 00:30 (midnight crossing; arrival coded as 00:30)
-        "W_SZS": [8, 23], "W_SZM": [0, 30],
+        "W_FOLGETAG": [0, 1], "W_SZS": [8, 23], "W_SZM": [0, 30],
         "W_AZS": [8, 0], "W_AZM": [30, 30],
         "wegkm": [12.0, 12.0],
     })
     out = trips.build_trip_table(persons, wege)
     trip2 = out[out["trip_index"] == 1].iloc[0]
-    # After fix_trip_times, arrival_time must be >= departure_time.
+    # After the day placement, arrival_time must be >= departure_time.
     assert trip2["arrival_time"] >= trip2["departure_time"], (
         f"Midnight crossing not repaired: departure={trip2['departure_time']}, "
         f"arrival={trip2['arrival_time']}"
@@ -252,7 +252,7 @@ def test_build_validated_trip_table_returns_report():
     wege = pd.DataFrame({
         "H_ID": [1, 1], "P_ID": [1, 1], "W_ID": [1, 2],
         "W_ZWECK": [1, 8], "hvm_imp": [4, 4],
-        "W_SZS": [8, 17], "W_SZM": [0, 0], "W_AZS": [8, 17], "W_AZM": [30, 20],
+        "W_FOLGETAG": 0, "W_SZS": [8, 17], "W_SZM": [0, 0], "W_AZS": [8, 17], "W_AZM": [30, 20],
     })
     table, report = trips.build_validated_trip_table(persons, wege, require_home_closure=True)
     assert "departure_time" in table.columns
@@ -277,7 +277,7 @@ def test_build_validated_trip_table_resamples_coded_time_persons():
         "W_ID":   [1, 1],
         "W_ZWECK": [1, 1],
         "hvm_imp": [4, 4],
-        "W_SZS": [701, 8], "W_SZM": [701, 0],
+        "W_FOLGETAG": 0, "W_SZS": [701, 8], "W_SZM": [701, 0],
         "W_AZS": [701, 9], "W_AZM": [701, 0],
         "wegkm_imp": [5.0, 5.0],
     })
@@ -400,7 +400,7 @@ def test_build_validated_trip_table_threads_w_zweck_10_as_leisure_to_map_purpose
     wege = pd.DataFrame({
         "H_ID": [1, 1], "P_ID": [1, 1], "W_ID": [1, 2],
         "W_ZWECK": [10, 8], "hvm_imp": [4, 4],
-        "W_SZS": [8, 17], "W_SZM": [0, 0], "W_AZS": [8, 17], "W_AZM": [30, 20],
+        "W_FOLGETAG": 0, "W_SZS": [8, 17], "W_SZM": [0, 0], "W_AZS": [8, 17], "W_AZM": [30, 20],
     })
     table_on, _ = trips.build_validated_trip_table(persons, wege, w_zweck_10_as_leisure=True)
     table_off, _ = trips.build_validated_trip_table(persons, wege, w_zweck_10_as_leisure=False)
@@ -422,7 +422,7 @@ def _household_wege():
     passive legs; H2 has a 7-year-old whose passive leg has no adult leg to pair with."""
     return pd.DataFrame({
         "H_ID": [1, 1, 1, 1, 1, 2], "P_ID": [1, 1, 1, 2, 2, 2], "W_ID": [1, 2, 3, 1, 2, 1],
-        "W_ZWECK": [4, 6, 8, 13, 13, 13], "W_SZS": [8, 12, 13, 8, 13, 9], "W_SZM": [0, 0, 0, 0, 0, 0],
+        "W_ZWECK": [4, 6, 8, 13, 13, 13], "W_FOLGETAG": 0, "W_SZS": [8, 12, 13, 8, 13, 9], "W_SZM": [0, 0, 0, 0, 0, 0],
         "HP_ALTER": [35, 35, 35, 5, 5, 7], "W_GEW": [1.0] * 6,
     })
 
@@ -508,7 +508,7 @@ def _teenage_sibling_household_wege():
     sibling's shop leg at 08:05. Pairing it depends only on the age floor."""
     return pd.DataFrame({
         "H_ID": [1, 1], "P_ID": [1, 2], "W_ID": [1, 1],
-        "W_ZWECK": [4, 13], "W_SZS": [8, 8], "W_SZM": [5, 0],
+        "W_ZWECK": [4, 13], "W_FOLGETAG": 0, "W_SZS": [8, 8], "W_SZM": [5, 0],
         "HP_ALTER": [15, 5], "W_GEW": [1.0, 1.0],
     })
 
@@ -536,7 +536,7 @@ def test_build_validated_trip_table_threads_the_adult_min_age_floor_to_map_purpo
     wege = pd.DataFrame({
         "H_ID": [1, 1], "P_ID": [1, 2], "W_ID": [1, 1],
         "W_ZWECK": [4, 13], "hvm_imp": [4, 3],
-        "W_SZS": [8, 8], "W_SZM": [5, 0],
+        "W_FOLGETAG": 0, "W_SZS": [8, 8], "W_SZM": [5, 0],
         "W_AZS": [8, 8], "W_AZM": [35, 30],
         "HP_ALTER": [15, 5], "W_GEW": [1.0, 1.0],
     })
@@ -557,7 +557,7 @@ def test_build_validated_trip_table_threads_escort_passive_from_adult_to_map_pur
     wege = pd.DataFrame({
         "H_ID": [1, 1, 1], "P_ID": [1, 1, 2], "W_ID": [1, 2, 1],
         "W_ZWECK": [4, 8, 13], "hvm_imp": [4, 4, 3],
-        "W_SZS": [8, 17, 8], "W_SZM": [0, 0, 0],
+        "W_FOLGETAG": 0, "W_SZS": [8, 17, 8], "W_SZM": [0, 0, 0],
         "W_AZS": [8, 17, 8], "W_AZM": [30, 20, 30],
         "HP_ALTER": [35, 35, 5], "W_GEW": [1.0, 1.0, 1.0],
     })
@@ -596,7 +596,7 @@ def test_legs_kept_by_the_trip_build_matches_what_expand_persons_to_trips_keeps(
         "H_ID": [1, 1, 1], "P_ID": [1, 1, 1], "W_ID": [1, 2, 3],
         # leg 1 is a leading arrive-home leg, leg 2 an rbW summary leg, leg 3 a real one.
         "W_ZWECK": [8, 1, 4], "hvm_imp": [4, 4, 4],
-        "W_SZS": [6, 8, 17], "W_SZM": [0, 0, 0], "W_AZS": [6, 8, 17], "W_AZM": [30, 30, 20],
+        "W_FOLGETAG": 0, "W_SZS": [6, 8, 17], "W_SZM": [0, 0, 0], "W_AZS": [6, 8, 17], "W_AZM": [30, 30, 20],
         "W_RBW": [0, 1, 0], "W_SO1": [2, 809, 809],
     })
     kept = trips.legs_kept_by_the_trip_build(
@@ -637,7 +637,7 @@ def _pairing_mask_fixture():
     (about to be dropped) leading arrive-home leg."""
     return pd.DataFrame({
         "H_ID": [1, 1, 1], "P_ID": [1, 1, 2], "W_ID": [1, 2, 1],
-        "W_ZWECK": [8, 6, 13], "W_SZS": [8, 8, 8], "W_SZM": [0, 5, 0],
+        "W_ZWECK": [8, 6, 13], "W_FOLGETAG": 0, "W_SZS": [8, 8, 8], "W_SZM": [0, 5, 0],
         "W_SO1": [2, 809, 809], "HP_ALTER": [35, 35, 5], "W_GEW": [1.0, 1.0, 1.0],
     })
 
@@ -733,7 +733,7 @@ def test_map_purpose_masked_branch_share_paired_uses_the_same_denominator_as_n_p
 
     wege = pd.DataFrame({
         "H_ID": [1, 1, 1], "P_ID": [1, 2, 3], "W_ID": [1, 1, 1],
-        "W_ZWECK": [6, 13, 13], "W_SZS": [8, 8, 8], "W_SZM": [0, 0, 0],
+        "W_ZWECK": [6, 13, 13], "W_FOLGETAG": 0, "W_SZS": [8, 8, 8], "W_SZM": [0, 0, 0],
         "HP_ALTER": [35, 5, 5], "W_GEW": [1.0, 2.0, 3.0],
     })
     # Only the FIRST passive leg (P_ID=2) sits inside the pairing's candidate universe; the
@@ -829,7 +829,7 @@ def test_build_validated_trip_table_returns_a_consistent_purpose_chain_on_a_depa
     wege = pd.DataFrame({
         "H_ID": [1, 1], "P_ID": [1, 1], "W_ID": [1, 2],
         "W_ZWECK": [7, 8], "hvm_imp": [1, 1],
-        "W_SZS": [8, 8], "W_SZM": [50, 50], "W_AZS": [8, 9], "W_AZM": [50, 30],
+        "W_FOLGETAG": 0, "W_SZS": [8, 8], "W_SZM": [50, 50], "W_AZS": [8, 9], "W_AZM": [50, 30],
     })
     table, report = trips.build_validated_trip_table(persons, wege, require_home_closure=True)
     assert pv.count_inconsistent_purpose_links(table) == 0
@@ -857,7 +857,7 @@ def _open_end_fixture(*, with_sex: bool):
     wege = pd.DataFrame({
         "H_ID": [1, 1, 2, 2, 3, 3], "P_ID": [1] * 6, "W_ID": [1, 2] * 3,
         "W_ZWECK": [1, 4, 1, 4, 1, 8], "hvm_imp": [4] * 6,
-        "W_SZS": [coded, coded, 8, 17, coded, coded], "W_SZM": [coded, coded, 0, 0, coded, coded],
+        "W_FOLGETAG": 0, "W_SZS": [coded, coded, 8, 17, coded, coded], "W_SZM": [coded, coded, 0, 0, coded, coded],
         "W_AZS": [coded, coded, 8, 17, coded, coded], "W_AZM": [coded, coded, 30, 20, coded, coded],
         "wegkm_imp": [5.0] * 6,
         "wegmin_imp1": [30.0, 20.0, 30.0, 20.0, np.nan, np.nan],

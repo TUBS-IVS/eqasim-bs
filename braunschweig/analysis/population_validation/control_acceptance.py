@@ -1,6 +1,6 @@
 """Acceptance rule "a control meets its target" and the evaluation of two PopulationSim runs.
 
-Issue #709 (shift days, ADR-0219), section 7.8 of the design: the work-time-class district control
+Issue #709 (shift days, ADR-0219 decision 11, measurement and acceptance): the work-time-class district control
 is judged on two PopulationSim runs at one commit, the control off and on. This module holds the
 pre-registered numeric rule (:func:`meets_target`), the realised fit of every ACTIVE district
 control of a run (:func:`control_fit`), the number of different diaries behind the early and late
@@ -19,6 +19,15 @@ HONESTY CAVEAT: the targets STEER the raking, so a met target is raking converge
 agreement with reality; the acceptance points test the mechanism and the existing controls'
 robustness, not the survey.
 
+District bases: PopulationSim solves the district controls on the KREIS geography of each run's
+``geo_cross_walk.csv``, which puts every 100 m cell of a border-crossing 1 km parent into the parent's
+dominant district (``popsim.folders.build_geo_crosswalk``); the stage output names the ACTUAL district of
+the placed 100 m cell (``departement_id``, ``assembly.derive_zone_ids``). A margin compared with the
+targets of the solve is therefore counted on the solve geography (:data:`DISTRICT_BASIS_SOLVE`,
+:func:`read_solve_crosswalk`); an observational comparison (the census school mix of point 2, the diaries
+of point 3) on the actual home district (:data:`DISTRICT_BASIS_HOME`). Every fit and acceptance row names
+its basis in ``district_basis``.
+
 Units: all shares are FRACTIONS (as every table of this plan stores them); the rule converts to
 percentage points itself, and the ``value`` / ``bound`` columns of the acceptance table are named
 in their ``unit`` column.
@@ -34,10 +43,11 @@ import pandas as pd
 
 from braunschweig.popsim import control_spec as cs
 from braunschweig.popsim import kreis_attribute_control as kac
+from braunschweig.popsim.merge import DEFAULT_OUTPUT_NAME
 
 LOGGER = logging.getLogger("braunschweig.analysis.control_acceptance")
 
-#: The rule of section 7.8: ``|realised - target| <= min(CAP, max(FLOOR, RELATIVE x target))``, in
+#: The rule of ADR-0219 decision 11: ``|realised - target| <= min(CAP, max(FLOOR, RELATIVE x target))``, in
 #: percentage points; ``MEETS_TARGET_RELATIVE`` is a fraction of the target share.
 MEETS_TARGET_FLOOR_PP, MEETS_TARGET_RELATIVE, MEETS_TARGET_CAP_PP = 0.3, 0.10, 1.0
 #: Acceptance point 3: the effective number of executed diaries behind the early and the late persons
@@ -65,8 +75,16 @@ CENSUS_TIER = "tier3"
 #: targets file was not given).
 MARGIN_COLUMNS = ("ars5", "control", "category", "level", "tier", "target_share", "file_share", "expression",
                   "base_expression", "min_age", "max_age", "reason", "active", "note")
-#: Columns of the fit table: the margin plus what was realised.
-FIT_COLUMNS = (*MARGIN_COLUMNS, "realised_share", "n_units", "meets_target")
+#: Columns of the fit table: the margin plus what was realised. ``realised_share`` / ``n_units`` /
+#: ``meets_target`` are counted on the district basis named in ``district_basis`` (the solve geography when
+#: the population carries it, :func:`control_fit`); ``realised_share_home`` / ``n_units_home`` always on the
+#: actual home district (``ars5``), the basis of the census comparison of point 2.
+FIT_COLUMNS = (*MARGIN_COLUMNS, "realised_share", "n_units", "meets_target", "realised_share_home", "n_units_home",
+               "district_basis")
+#: ``district_basis`` labels: the KREIS the solve's crosswalk gives the placed 100 m cell, or the actual
+#: district of that cell (``departement_id``).
+DISTRICT_BASIS_SOLVE = "solve district (KREIS of the placed 100 m cell in the run's geo_cross_walk.csv)"
+DISTRICT_BASIS_HOME = "home district (departement_id of the placed 100 m cell)"
 #: Person age columns, in the order they are looked for (the seed expressions use ``HP_ALTER``).
 AGE_COLUMNS = ("HP_ALTER", "age")
 #: Persons without a plan source key are not counted in :func:`diaries_behind`.
@@ -75,10 +93,11 @@ DIARY_COLUMNS = ("ars5", "category", "n_persons", "n_diaries", "n_effective_diar
 #: run's own solve used, ``census`` = the census share of point 2). ``solve_value`` / ``solve_bound`` /
 #: ``solve_met``: for point 2, the realised-versus-solve comparison of the run with the control, reported
 #: beside the verdict and never part of it. Point 0 is the check that the two runs form an OFF/ON pair
-#: (:func:`check_run_pair`).
+#: (:func:`check_run_pair`). ``district_basis``: the district geography the realised shares of the row were
+#: counted on (:data:`DISTRICT_BASIS_SOLVE` / :data:`DISTRICT_BASIS_HOME`; point 2 names both).
 ACCEPTANCE_COLUMNS = ("point", "scope", "ars5", "control", "category", "value", "bound", "unit",
                       "passed", "met_off", "met_on", "reason", "target_basis", "solve_value", "solve_bound",
-                      "solve_met")
+                      "solve_met", "district_basis")
 #: Reason of a student margin without the optional student targets file; :func:`apply_solve_targets`
 #: turns it into a ``note`` once the run's solve supplies the margin's target.
 STUDENT_FILE_NOT_GIVEN = "student targets file not given"
@@ -100,7 +119,7 @@ def meets_target(realised_share: float, target_share: float) -> bool:
     """Whether a control meets its target; both arguments are FRACTIONS.
 
     ``abs(100 x (realised - target)) <= min(CAP, max(FLOOR, RELATIVE x 100 x target))``, the one
-    rule of section 7.8. A missing (NaN) share never meets a target.
+    rule of ADR-0219 decision 11. A missing (NaN) share never meets a target.
     """
     if pd.isna(realised_share) or pd.isna(target_share):
         return False
@@ -176,6 +195,12 @@ def _school_margins(kreis_table: pd.DataFrame, districts: Sequence[str], active:
     ``schulabschluss_low/mid/high``; the target share of one is its census count over the sum of
     the three (``__3``, no completed degree, is dropped from the control by design), and the base
     is the persons of the three expressions aged ``control_spec.TIER3_PERSON_MIN_AGE`` and over.
+
+    Every census source count of the denominator (all source columns of the three controls) must be
+    finite and nonnegative in the district: ``sum()`` would read a missing count as zero and give three
+    wrong shares. A district with a missing or negative count gets NaN shares and a reason naming the
+    columns and how many of the source counts are affected, so its comparisons fail; a measured zero is a
+    valid count. The number of such districts is logged.
     """
     school = [c for c in cs.tier3_controls() if c.name.startswith(SCHOOL_CONTROL_PREFIX)]
     if len(school) != 3:
@@ -189,20 +214,33 @@ def _school_margins(kreis_table: pd.DataFrame, districts: Sequence[str], active:
     table["ARS_kreis"] = table["ARS_kreis"].astype(str).str.zfill(5)
     table = table.drop_duplicates("ARS_kreis").set_index("ARS_kreis")
     base = "|".join(c.expression_for("mid") for c in school)
+    sources = [col for c in school for col in c.census_source]
     rows = []
+    n_incomplete = 0
     for ars5 in districts:
         counts = None
+        reason = "no census count of completed degrees for the district"
         if ars5 in table.index:
-            counts = {c.name: float(table.loc[ars5, list(c.census_source)].sum()) for c in school}
-            total = sum(counts.values())
-            if not total > 0:
-                counts = None
+            values = pd.to_numeric(table.loc[ars5, sources], errors="coerce").astype(float)
+            invalid = [col for col in sources if not (np.isfinite(values[col]) and values[col] >= 0)]
+            if invalid:
+                n_incomplete += 1
+                reason = (f"census count(s) {invalid} of the completed-degree denominator missing or negative "
+                          f"({len(invalid)} of {len(sources)} source counts); the district's school shares are "
+                          "unknown")
+                LOGGER.warning("[control_acceptance] census school counts of district %s: %s", ars5, reason)
+            else:
+                counts = {c.name: float(values[list(c.census_source)].sum()) for c in school}
+                if not sum(counts.values()) > 0:
+                    counts = None
         for c in school:
-            reason = "" if counts else "no census count of completed degrees for the district"
+            reason = "" if counts else reason
             share = counts[c.name] / sum(counts.values()) if counts else np.nan
             rows.append(_margin_row(ars5, c.name, "yes", "person", CENSUS_TIER, share,
                                     c.expression_for("mid"), base, cs.TIER3_PERSON_MIN_AGE, None, reason,
                                     active))
+    LOGGER.info("[control_acceptance] census school counts: %d of %d districts with an incomplete denominator "
+                "(%.1f%%)", n_incomplete, len(districts), 100.0 * n_incomplete / max(len(districts), 1))
     return rows
 
 
@@ -228,7 +266,7 @@ def margins_for_entries(entries: Iterable, data_path, *, kreis_table: pd.DataFra
     ``census_controls_active``: whether the three school-degree controls were controls of the solve
     (the stage uses the Tier-3 census controls only with ``tier3`` in ``control_tiers`` and the
     catalog as control source). The margins are always built, because the spec measures the school
-    mix against the census either way (section 7.3); ``active`` says which case it is.
+    mix against the census either way (ADR-0219 decision 8); ``active`` says which case it is.
     """
     entries = list(entries)
     plain = [e for e in entries if e.name not in kac.STUDENT_ENTRY_NAMES]
@@ -257,9 +295,15 @@ def margins_for_entries(entries: Iterable, data_path, *, kreis_table: pd.DataFra
 # --------------------------------------------------------------------------- #
 
 def _district_codes(frame: pd.DataFrame) -> pd.Series:
-    """The 5-digit district code per row as a string (NaN stays NaN)."""
+    """The 5-digit district code per row as a string; a missing or blank code is NaN.
+
+    The blank check comes before the padding: ``zfill`` would turn an empty string into ``00000``, a code that
+    looks like a district and reaches no district's denominator.
+    """
     codes = frame["ars5"]
-    return codes.astype("string").str.strip().str.zfill(5).astype(object).where(codes.notna(), np.nan)
+    text = codes.astype("string").str.strip()
+    present = codes.notna().to_numpy() & text.fillna("").ne("").to_numpy()
+    return text.str.zfill(5).astype(object).where(present, np.nan)
 
 
 #: Key of a PLACED household in the stage output; ``H_ID`` is the donor id and is shared by every clone.
@@ -271,22 +315,74 @@ SOLVE_GEOGRAPHY = "KREIS"
 #: Column of the stage output holding the 5-digit district of the placed household
 #: (``assembly.derive_zone_ids``: the first five characters of the 12-digit ARS).
 STAGE_DISTRICT_COLUMN = "departement_id"
+#: Column of the stage output holding the placed 100 m cell (``expand.assign_synthetic_household_ids``).
+PLACED_CELL_COLUMN = "ZENSUS100m"
+#: Column added by :func:`split_stage_population`: the district the solve's crosswalk gives the placed cell.
+SOLVE_DISTRICT_COLUMN = "solve_ars5"
+#: The crosswalk file of every batch folder (``popsim.folders.write_popsim_folder``).
+CROSSWALK_FILE = "geo_cross_walk.csv"
 
 
 def _persons_with_district(households: pd.DataFrame, persons: pd.DataFrame) -> pd.DataFrame:
-    """``persons`` with ``ars5``: its own column, else the placed household's through ``household_id``
-    (never ``H_ID``: clones of one donor household sit in different districts)."""
-    if "ars5" in persons.columns:
-        return persons
-    if "ars5" in households.columns and PLACED_HOUSEHOLD_ID in households.columns \
-            and PLACED_HOUSEHOLD_ID in persons.columns:
-        return persons.merge(households[[PLACED_HOUSEHOLD_ID, "ars5"]].drop_duplicates(PLACED_HOUSEHOLD_ID),
+    """``persons`` with ``ars5`` (and ``solve_ars5`` where the households carry it): its own columns, else the
+    placed household's through ``household_id`` (never ``H_ID``: clones of one donor household sit in
+    different districts)."""
+    missing = [c for c in ("ars5", SOLVE_DISTRICT_COLUMN) if c not in persons.columns and c in households.columns]
+    if missing and PLACED_HOUSEHOLD_ID in households.columns and PLACED_HOUSEHOLD_ID in persons.columns:
+        return persons.merge(households[[PLACED_HOUSEHOLD_ID, *missing]].drop_duplicates(PLACED_HOUSEHOLD_ID),
                              on=PLACED_HOUSEHOLD_ID, how="left")
     return persons
 
 
-def split_stage_population(stage_frame: pd.DataFrame,
-                           district_column: str = STAGE_DISTRICT_COLUMN) -> tuple[pd.DataFrame, pd.DataFrame]:
+def read_solve_crosswalk(work_dir) -> pd.Series:
+    """The district (``KREIS``) of every 100 m cell in the geography the PopulationSim solve of a run used.
+
+    Every batch folder holds the crosswalk it solved on: ``batch_*/data/geo_cross_walk.csv``
+    (``popsim.folders.build_geo_crosswalk`` with ``resolve_parent_kreis``: columns ``ZENSUS100m``,
+    ``ZENSUS1km``, ``STAAT``, ``WELT``, ``KREIS``; every 100 m child of a 1 km parent carries the parent's
+    dominant district). The batches are cell-disjoint; a cell listed twice with one district is kept once.
+
+    Returns a Series indexed by the 100 m cell id (string) with the 5-digit district (string).
+
+    Raises:
+        FileNotFoundError: no ``batch_*`` folder, or a batch without its crosswalk file (the solve
+            geography of the run is unknown, so no solve-based margin can be evaluated).
+        ValueError: a crosswalk without the ``KREIS`` column, or a cell with two districts.
+    """
+    batches = sorted(p for p in Path(work_dir).glob("batch_*") if p.is_dir())
+    if not batches:
+        raise FileNotFoundError("read_solve_crosswalk: no batch_* folder in the work directory")
+    parts = []
+    for batch in batches:
+        path = batch / "data" / CROSSWALK_FILE
+        if not path.is_file():
+            raise FileNotFoundError(
+                f"read_solve_crosswalk: {batch.name} has no data/{CROSSWALK_FILE}; the district geography the "
+                "solve used is unknown, so the margins compared with the solve's targets cannot be evaluated "
+                "(pass the PopulationSim work directory of the run)")
+        table = pd.read_csv(path, dtype={PLACED_CELL_COLUMN: str, SOLVE_GEOGRAPHY: str})
+        missing = [c for c in (PLACED_CELL_COLUMN, SOLVE_GEOGRAPHY) if c not in table.columns]
+        if missing:
+            raise ValueError(f"read_solve_crosswalk: {batch.name}/data/{CROSSWALK_FILE} lacks column(s) {missing}; "
+                             "the run solved no district control on the KREIS geography")
+        parts.append(table[[PLACED_CELL_COLUMN, SOLVE_GEOGRAPHY]])
+    cells = pd.concat(parts, ignore_index=True).drop_duplicates()
+    cells[PLACED_CELL_COLUMN] = cells[PLACED_CELL_COLUMN].str.strip()
+    cells[SOLVE_GEOGRAPHY] = cells[SOLVE_GEOGRAPHY].str.strip().str.zfill(5)
+    cells = cells.drop_duplicates()
+    duplicated = cells[PLACED_CELL_COLUMN].duplicated(keep=False)
+    if duplicated.any():
+        raise ValueError(f"read_solve_crosswalk: {int(cells.loc[duplicated, PLACED_CELL_COLUMN].nunique())} cell(s) "
+                         f"carry two districts across the batches (e.g. "
+                         f"{cells.loc[duplicated, PLACED_CELL_COLUMN].unique()[:3].tolist()})")
+    LOGGER.info("[control_acceptance] solve crosswalk: %d cells, %d districts over %d batch(es)", len(cells),
+                cells[SOLVE_GEOGRAPHY].nunique(), len(batches))
+    return cells.set_index(PLACED_CELL_COLUMN)[SOLVE_GEOGRAPHY]
+
+
+def split_stage_population(stage_frame: pd.DataFrame, district_column: str = STAGE_DISTRICT_COLUMN, *,
+                           solve_crosswalk: pd.Series | None = None,
+                           allow_missing_district: bool = False) -> tuple[pd.DataFrame, pd.DataFrame]:
     """``(households, persons)`` from the one person-level frame the PopulationSim stage returns.
 
     The stage output has one row per placed person, keyed by ``household_id`` / ``person_id`` (the
@@ -296,7 +392,14 @@ def split_stage_population(stage_frame: pd.DataFrame,
     columns are those of its first person row. Raises if a ``household_id`` carries two districts, or if
     any person has no district: every placed household was put in a Zensus cell of the run's districts,
     so a missing code means a broken cell join, and dropping those persons would shift every share
-    (no real case needs a warning instead).
+    (no real case needs a warning instead). ``allow_missing_district`` leaves that one refusal to the
+    caller, which must then publish :func:`home_district_problems` before it counts anything (the
+    evaluation script: a failed point-0 row and its exit status instead of a crash without a verdict).
+
+    ``solve_crosswalk`` (:func:`read_solve_crosswalk` of the run): adds :data:`SOLVE_DISTRICT_COLUMN`, the
+    district the solve's geography gives the placed cell (:data:`PLACED_CELL_COLUMN`). Raises when the
+    frame has no cell column or a placed cell is not in the crosswalk (the wrong work directory). The
+    persons whose solve district differs from their home district are counted and logged as a rate.
     """
     missing = [c for c in (PLACED_HOUSEHOLD_ID, "person_id", district_column) if c not in stage_frame.columns]
     if missing:
@@ -312,11 +415,136 @@ def split_stage_population(stage_frame: pd.DataFrame,
     n_missing = int(persons["ars5"].isna().sum())
     LOGGER.info("[control_acceptance] stage population: %d persons, %d households, %d persons without a district",
                 len(persons), persons[PLACED_HOUSEHOLD_ID].nunique(), n_missing)
-    if n_missing:
+    if n_missing and not allow_missing_district:
         raise ValueError(f"split_stage_population: {n_missing} of {len(persons)} persons have no value in "
                          f"{district_column!r}; the cell join of the stage is broken")
+    if solve_crosswalk is not None:
+        persons = attach_solve_district(persons, solve_crosswalk)
     households = persons.drop_duplicates(PLACED_HOUSEHOLD_ID).reset_index(drop=True)
     return households, persons
+
+
+def _placed_cells(persons: pd.DataFrame) -> pd.Series:
+    if PLACED_CELL_COLUMN not in persons.columns:
+        raise KeyError(f"split_stage_population: the stage frame lacks the placed cell column "
+                       f"{PLACED_CELL_COLUMN!r}, needed to find the solve district of each placed household")
+    return persons[PLACED_CELL_COLUMN].astype(str).str.strip()
+
+
+def cells_outside_crosswalk(persons: pd.DataFrame, solve_crosswalk: pd.Series) -> str | None:
+    """``None`` when every placed cell of ``persons`` is in the solve's crosswalk, else the problem text.
+
+    A placed cell the crosswalk does not hold means the stage population and the work directory come from
+    two different solves (another crosswalk). Raises ``KeyError`` when the frame has no
+    :data:`PLACED_CELL_COLUMN` (a structural error, not a wrong pair).
+    """
+    cells = _placed_cells(persons)
+    unknown = ~cells.isin(solve_crosswalk.index)
+    if not unknown.any():
+        return None
+    return (f"{int(unknown.sum())} of {len(persons)} persons live in {cells[unknown].nunique()} cell(s) not in "
+            f"the solve's {CROSSWALK_FILE} (e.g. {cells[unknown].unique()[:3].tolist()}); the crosswalk is not "
+            "the one of this run")
+
+
+def home_district_problems(persons: pd.DataFrame, home_districts) -> list:
+    """Why the placed persons cannot all be counted on a home district of the evaluation; empty when they can.
+
+    ``persons``: the persons of :func:`split_stage_population` (``ars5`` = the stage's
+    :data:`STAGE_DISTRICT_COLUMN`, a blank code read as missing, :func:`_district_codes`). ``home_districts``:
+    the districts the census verdict of point 2 and the diaries of point 3 are counted in (the districts of
+    the margins, :func:`margins_for_entries`). A person without a home district, or with one outside these
+    districts (a foreign code such as ``99999``, or a district outside the evaluated region), would leave every
+    home-district denominator of its real district while the shares of the others still pass, so the stage
+    population is unusable: one problem text per cause with the persons and placed households concerned. The
+    persons counted in a district of the evaluation are logged as a rate and must be all persons (the
+    conservation check before point 2). The home district may differ from the solve district (a border cell
+    of a 1 km parent, :func:`attach_solve_district`); only membership in ``home_districts`` is checked here.
+    """
+    districts = {str(d) for d in home_districts}
+    missing = persons["ars5"].isna()
+    foreign = ~missing & ~persons["ars5"].isin(districts)
+    n_counted = int((~missing & ~foreign).sum())
+    LOGGER.info("[control_acceptance] home district: %d of %d persons (%.2f%%) live in one of the %d districts of "
+                "the evaluation; %d without a home district, %d in another district", n_counted, len(persons),
+                100.0 * n_counted / max(len(persons), 1), len(districts), int(missing.sum()), int(foreign.sum()))
+    problems = []
+    if missing.any():
+        problems.append(f"{int(missing.sum())} of {len(persons)} persons in "
+                        f"{persons.loc[missing, PLACED_HOUSEHOLD_ID].nunique()} placed household(s) have no home "
+                        f"district ({STAGE_DISTRICT_COLUMN} missing or blank); the cell join of the stage is broken")
+    if foreign.any():
+        problems.append(f"{int(foreign.sum())} of {len(persons)} persons in "
+                        f"{persons.loc[foreign, PLACED_HOUSEHOLD_ID].nunique()} placed household(s) have a home "
+                        f"district ({STAGE_DISTRICT_COLUMN}) outside the {len(districts)} districts of the evaluation "
+                        f"(e.g. {sorted(persons.loc[foreign, 'ars5'].astype(str).unique())[:3]}); they would be "
+                        "counted in no census or diary comparison")
+    if not problems and n_counted != len(persons):  # the two causes above are exhaustive; keep the count honest
+        problems.append(f"only {n_counted} of {len(persons)} persons are counted in a home district of the evaluation")
+    return problems
+
+
+def solve_district_problems(persons: pd.DataFrame, solve_crosswalk: pd.Series, solve_districts) -> list:
+    """Why the placed persons cannot all be counted in a district of their run's solve; empty when they can.
+
+    The solve-based shares group every person by the district the crosswalk gives the placed cell
+    (:func:`attach_solve_district`) and read the groups of the districts the solve has targets for. A person
+    whose cell is not in the crosswalk, has no district there (an empty ``KREIS``) or has a district outside
+    ``solve_districts`` (the districts of the run's KREIS control totals, the index of
+    :func:`read_solve_kreis_targets`) would silently leave every one of those shares. One problem text per
+    cause, each with the persons and cells concerned; the persons that can be counted are logged as a rate.
+    A run's own crosswalk gives every placed cell a district of its control totals, so any problem means the
+    stage population and the work directory are not one solve.
+
+    Raises ``KeyError`` when the frame has no :data:`PLACED_CELL_COLUMN` (a structural error, not a wrong pair).
+    """
+    problems = []
+    outside = cells_outside_crosswalk(persons, solve_crosswalk)
+    if outside is not None:
+        problems.append(outside)
+    cells = _placed_cells(persons)
+    known = cells.isin(solve_crosswalk.index)
+    districts = cells.map(solve_crosswalk)
+    targets = {str(d) for d in solve_districts}
+    without = known & districts.isna()
+    if without.any():
+        problems.append(
+            f"{int(without.sum())} of {len(persons)} persons live in {cells[without].nunique()} cell(s) without a "
+            f"district ({SOLVE_GEOGRAPHY}) in the solve's {CROSSWALK_FILE} (e.g. {cells[without].unique()[:3].tolist()}); "
+            "they would be counted in no district")
+    foreign = known & districts.notna() & ~districts.isin(targets)
+    if foreign.any():
+        problems.append(
+            f"{int(foreign.sum())} of {len(persons)} persons live in {cells[foreign].nunique()} cell(s) whose district "
+            f"in the solve's {CROSSWALK_FILE} is none of the {len(targets)} district(s) of this run's "
+            f"{SOLVE_GEOGRAPHY} control totals (e.g. cells {cells[foreign].unique()[:3].tolist()}, districts "
+            f"{sorted(districts[foreign].unique())[:3]}); they would be counted in no district of the solve")
+    n_counted = int((known & districts.isin(targets)).sum())
+    LOGGER.info("[control_acceptance] solve geography: %d of %d persons (%.2f%%) live in a cell with a district of "
+                "the run's %s control totals", n_counted, len(persons),
+                100.0 * n_counted / max(len(persons), 1), SOLVE_GEOGRAPHY)
+    if not problems and n_counted != len(persons):  # the three causes above are exhaustive; keep the count honest
+        problems.append(f"only {n_counted} of {len(persons)} persons are counted in a district of the solve")
+    return problems
+
+
+def attach_solve_district(persons: pd.DataFrame, solve_crosswalk: pd.Series) -> pd.DataFrame:
+    """``persons`` with :data:`SOLVE_DISTRICT_COLUMN`: the district the solve's crosswalk gives the placed cell.
+
+    Raises ``ValueError`` when a placed cell is not in the crosswalk (:func:`cells_outside_crosswalk`; the
+    wrong work directory) and ``KeyError`` without a cell column. The persons whose solve district differs
+    from their home district (``ars5``) are counted and logged as a rate.
+    """
+    problem = cells_outside_crosswalk(persons, solve_crosswalk)
+    if problem is not None:
+        raise ValueError(f"split_stage_population: {problem}")
+    persons = persons.copy()
+    persons[SOLVE_DISTRICT_COLUMN] = _placed_cells(persons).map(solve_crosswalk).to_numpy()
+    moved = persons[SOLVE_DISTRICT_COLUMN] != persons["ars5"]
+    LOGGER.info("[control_acceptance] solve geography: %d of %d persons (%.2f%%) live in a cell the solve "
+                "counted in another district than their home district (border cells of a 1 km parent)",
+                int(moved.sum()), len(persons), 100.0 * float(moved.mean()) if len(persons) else 0.0)
+    return persons
 
 
 def _normalised_key(values: pd.Series, name: str) -> pd.Series:
@@ -572,7 +800,8 @@ def _age_array(persons: pd.DataFrame) -> tuple[np.ndarray | None, str]:
     return None, ""
 
 
-def control_fit(households: pd.DataFrame, persons: pd.DataFrame, margins: pd.DataFrame) -> pd.DataFrame:
+def control_fit(households: pd.DataFrame, persons: pd.DataFrame, margins: pd.DataFrame, *,
+                solve_district_column: str | None = None) -> pd.DataFrame:
     """Realised share of every margin on the placed population; one output row per margin row.
 
     A household-level control counts each placed household once (``households`` rows), a person-level
@@ -584,7 +813,14 @@ def control_fit(households: pd.DataFrame, persons: pd.DataFrame, margins: pd.Dat
     ``households`` / ``persons`` carry ``ars5`` (persons may take it from their placed household
     through ``household_id``, never ``H_ID``) and the seed columns the margins' expressions name.
 
-    Returns ``margins`` plus ``realised_share, n_units, meets_target``. A margin that cannot be
+    ``solve_district_column``: the column with the district of the solve's geography
+    (:data:`SOLVE_DISTRICT_COLUMN`, :func:`split_stage_population`). Given, ``realised_share`` /
+    ``n_units`` / ``meets_target`` are counted on it (``district_basis`` :data:`DISTRICT_BASIS_SOLVE`), as
+    the solve's targets are; without it on ``ars5`` (:data:`DISTRICT_BASIS_HOME`). ``realised_share_home``
+    / ``n_units_home`` are always counted on ``ars5``, the actual home district.
+
+    Returns ``margins`` plus ``realised_share, n_units, meets_target, realised_share_home, n_units_home,
+    district_basis``. A margin that cannot be
     evaluated (column or expression missing, no eligible unit in the district, no target) keeps its
     row with ``realised_share`` NaN where it could not be computed, ``meets_target`` False and the
     cause in ``reason``; the counts of such rows are logged.
@@ -592,43 +828,59 @@ def control_fit(households: pd.DataFrame, persons: pd.DataFrame, margins: pd.Dat
     households = households.reset_index(drop=True)
     persons = _persons_with_district(households, persons).reset_index(drop=True)
     frames = {"household": households, "person": persons}
+    basis = DISTRICT_BASIS_HOME if solve_district_column is None else DISTRICT_BASIS_SOLVE
+    fit_column = solve_district_column or "ars5"
     districts = {}
     for level, frame in frames.items():
-        districts[level] = _district_codes(frame).to_numpy() if "ars5" in frame.columns else None
+        for key, column in (("fit", fit_column), ("home", "ars5")):
+            if column not in frame.columns:
+                if key == "fit" and solve_district_column is not None:
+                    raise KeyError(f"control_fit: the {level} table has no {column!r} column (the solve district)")
+                districts[(key, level)] = None
+            else:
+                districts[(key, level)] = _district_codes(frame.assign(ars5=frame[column])).to_numpy()
+    LOGGER.info("[control_acceptance] control fit counted on the %s; home-district shares beside it", basis)
     ages, age_column = _age_array(persons)
     if age_column:
         LOGGER.info("[control_acceptance] person age read from column %s", age_column)
     group_cache: dict = {}
 
-    def group_counts(spec):
-        """``{ars5: (n_eligible, n_member)}`` of one (level, expression, base, ages) group, or a reason."""
-        if spec in group_cache:
-            return group_cache[spec]
+    def group_counts(spec, key="fit"):
+        """``{ars5: (n_eligible, n_member)}`` of one (level, expression, base, ages) group on the district basis
+        ``key`` (``fit`` or ``home``), or a reason."""
+        if (key, spec) in group_cache:
+            return group_cache[(key, spec)]
         level, expression, base_expression, min_age, max_age = spec
         frame = frames[level]
-        if districts[level] is None:
-            group_cache[spec] = f"the {level} table has no ars5 column"
-            return group_cache[spec]
+        if districts[(key, level)] is None:
+            group_cache[(key, spec)] = f"the {level} table has no ars5 column"
+            return group_cache[(key, spec)]
         try:
             member = _flags(expression, households, persons, len(frame))
             eligible = (_flags(base_expression, households, persons, len(frame))
                         if base_expression else np.ones(len(frame), dtype=bool))
         except (AttributeError, KeyError, NameError, TypeError, SyntaxError, ValueError) as error:
-            group_cache[spec] = f"expression cannot be evaluated ({type(error).__name__}: {error})"
-            return group_cache[spec]
+            group_cache[(key, spec)] = f"expression cannot be evaluated ({type(error).__name__}: {error})"
+            return group_cache[(key, spec)]
         if level == "person" and (min_age is not None or max_age is not None):
             if ages is None:
-                group_cache[spec] = f"the persons table has none of the age columns {AGE_COLUMNS}"
-                return group_cache[spec]
+                group_cache[(key, spec)] = f"the persons table has none of the age columns {AGE_COLUMNS}"
+                return group_cache[(key, spec)]
             if min_age is not None:
                 eligible = eligible & (ages >= min_age)
             if max_age is not None:
                 eligible = eligible & (ages <= max_age)
-        counts = pd.DataFrame({"ars5": districts[level], "eligible": eligible,
-                               "member": member & eligible}).dropna(subset=["ars5"])
+        counts = pd.DataFrame({"ars5": districts[(key, level)], "eligible": eligible,
+                               "member": member & eligible})
+        # Grouping by district must conserve the eligible units: one without a district would leave every share.
+        n_lost = int(counts.loc[counts["ars5"].isna(), "eligible"].sum())
+        if n_lost:
+            raise ValueError(f"control_fit: {n_lost} of {int(eligible.sum())} eligible {level}(s) have no district on "
+                             f"the {'solve' if key == 'fit' and solve_district_column else 'home'} basis; grouping "
+                             "would drop them from every share")
         grouped = counts.groupby("ars5")[["eligible", "member"]].sum()
-        group_cache[spec] = {k: (int(r.eligible), int(r.member)) for k, r in grouped.iterrows()}
-        return group_cache[spec]
+        group_cache[(key, spec)] = {k: (int(r.eligible), int(r.member)) for k, r in grouped.iterrows()}
+        return group_cache[(key, spec)]
 
     out_rows = []
     for margin in margins.to_dict("records"):
@@ -651,8 +903,15 @@ def control_fit(households: pd.DataFrame, persons: pd.DataFrame, margins: pd.Dat
                 reason = "; ".join(r for r in (reason, "no eligible unit in the district") if r)
         if pd.isna(margin["target_share"]) and not reason:
             reason = "; ".join(r for r in (reason, "no target share") if r)
+        home_counts = counts if solve_district_column is None else group_counts(spec, "home")
+        realised_home, n_home = np.nan, 0
+        if not isinstance(home_counts, str):
+            n_home_eligible, n_home_member = home_counts.get(margin["ars5"], (0, 0))
+            n_home = n_home_eligible
+            realised_home = n_home_member / n_home_eligible if n_home_eligible > 0 else np.nan
         out_rows.append({**margin, "reason": reason, "realised_share": realised, "n_units": n_units,
-                         "meets_target": bool(not reason and meets_target(realised, margin["target_share"]))})
+                         "meets_target": bool(not reason and meets_target(realised, margin["target_share"])),
+                         "realised_share_home": realised_home, "n_units_home": n_home, "district_basis": basis})
     fit = pd.DataFrame(out_rows, columns=list(FIT_COLUMNS))
     n_bad = int((fit["reason"] != "").sum())
     LOGGER.info("[control_acceptance] control fit: %d margins, %d evaluated (%.1f%%), %d with a reason, "
@@ -750,22 +1009,26 @@ def _census_judgement(row_off, row_on) -> dict:
 
     Section 7.8 point 2 asks for the census shares, not for the shares the batch rescaled its totals to,
     so ``value`` / ``bound`` / ``passed`` use ``file_share``; the realised-versus-solve comparison of the
-    run with the control goes into ``solve_value`` / ``solve_bound`` / ``solve_met`` beside it. A missing
-    realised share or census share fails the row with the on run's reason. A reason of the on run that
-    concerns only the solve (e.g. no KREIS total of the district in the solve) does not block the census
-    comparison; it is kept in ``reason`` as a note on the solve columns.
+    run with the control goes into ``solve_value`` / ``solve_bound`` / ``solve_met`` beside it. The census
+    counts persons by their actual district, so the census verdict uses ``realised_share_home`` (the home
+    district); the solve columns use ``realised_share`` (the fit's basis, the solve geography in the
+    script). A missing realised share or census share fails the row with the on run's reason. A reason of
+    the on run that concerns only the solve (e.g. no KREIS total of the district in the solve) does not
+    block the census comparison; it is kept in ``reason`` as a note on the solve columns.
     """
-    realised, census = row_on["realised_share"], row_on["file_share"]
+    realised, census = row_on["realised_share_home"], row_on["file_share"]
+    realised_solve = row_on["realised_share"]
     on_reason = row_on["reason"] if isinstance(row_on["reason"], str) else ""
-    solve_ok = not on_reason and not pd.isna(realised) and not pd.isna(row_on["target_share"])
+    solve_ok = not on_reason and not pd.isna(realised_solve) and not pd.isna(row_on["target_share"])
     out = {"target_basis": "census",
-           "solve_value": _deviation_pp(realised, row_on["target_share"]) if solve_ok else np.nan,
+           "solve_value": _deviation_pp(realised_solve, row_on["target_share"]) if solve_ok else np.nan,
            "solve_bound": np.nan if pd.isna(row_on["target_share"]) else meets_target_bound_pp(row_on["target_share"]),
            "solve_met": bool(row_on["meets_target"]),
-           "met_off": meets_target(row_off["realised_share"], row_off["file_share"]),
-           "met_on": meets_target(realised, census)}
+           "met_off": meets_target(row_off["realised_share_home"], row_off["file_share"]),
+           "met_on": meets_target(realised, census),
+           "district_basis": f"census verdict: {DISTRICT_BASIS_HOME}; solve_* columns: {row_on['district_basis']}"}
     if pd.isna(realised) or pd.isna(census):
-        missing = "no realised share" if pd.isna(realised) else "no census share"
+        missing = "no realised share on the home district" if pd.isna(realised) else "no census share"
         out.update(value=np.nan, bound=np.nan if pd.isna(census) else meets_target_bound_pp(census), passed=False,
                    reason=f"on run: {on_reason or missing}")
         return out
@@ -776,14 +1039,15 @@ def _census_judgement(row_off, row_on) -> dict:
 
 def evaluate_control_runs(fit_off: pd.DataFrame, fit_on: pd.DataFrame,
                           diaries_on: pd.DataFrame) -> pd.DataFrame:
-    """Acceptance points 1 to 4 of section 7.8 per scope (district, control, category).
+    """Acceptance points 1 to 4 of ADR-0219 decision 11 per scope (district, control, category).
 
-    1. the new control meets its target (run with the control on), judged on the share its solve used;
+    1. the new control meets its target (run with the control on), judged on the share its solve used and
+       counted on the fit's district basis (the solve geography in the script);
     2. each school-degree control meets its CENSUS share (run with the control on): ``value`` / ``bound``
        / ``passed`` against ``file_share`` (the census share over the completed degrees), the comparison
        with the solve's share reported beside it (:func:`_census_judgement`);
     3. at least :data:`MIN_EFFECTIVE_DIARIES` effective diaries behind the early and behind the late
-       persons of every district (:func:`diaries_behind` of the run with the control on);
+       persons of every home district (:func:`diaries_behind` of the run with the control on);
     4. no hard control that meets its target with the control off misses it with the control on (each
        run judged on its own solve's shares); one that already misses with the control off cannot
        regress, passes here and is listed with that statement in ``reason``.
@@ -801,6 +1065,10 @@ def evaluate_control_runs(fit_off: pd.DataFrame, fit_on: pd.DataFrame,
         if "file_share" not in fit.columns:
             raise KeyError(f"evaluate_control_runs: the {name} fit has no file_share column (the census share "
                            "of point 2); build its margins with margins_for_entries / apply_solve_targets")
+        missing = [c for c in ("realised_share_home", "district_basis") if c not in fit.columns]
+        if missing:
+            raise KeyError(f"evaluate_control_runs: the {name} fit lacks {missing} (the home-district share of "
+                           "point 2 and the district basis); build it with control_fit")
     key = ["ars5", "control", "category"]
     off = fit_off.set_index(key)
     on = fit_on.set_index(key)
@@ -808,12 +1076,12 @@ def evaluate_control_runs(fit_off: pd.DataFrame, fit_on: pd.DataFrame,
     rows = []
 
     def add(point, ars5, control, category, value, bound, unit, passed, met_off=None, met_on=None, reason="",
-            target_basis="", solve_value=np.nan, solve_bound=np.nan, solve_met=None):
+            target_basis="", solve_value=np.nan, solve_bound=np.nan, solve_met=None, district_basis=""):
         rows.append({"point": point, "scope": f"{ars5}/{control}/{category}", "ars5": ars5,
                      "control": control, "category": category, "value": value, "bound": bound,
                      "unit": unit, "passed": bool(passed), "met_off": met_off, "met_on": met_on,
                      "reason": reason, "target_basis": target_basis, "solve_value": solve_value,
-                     "solve_bound": solve_bound, "solve_met": solve_met})
+                     "solve_bound": solve_bound, "solve_met": solve_met, "district_basis": district_basis})
 
     for k in keys:
         ars5, control, category = k
@@ -845,16 +1113,18 @@ def evaluate_control_runs(fit_off: pd.DataFrame, fit_on: pd.DataFrame,
         value = np.nan if row_on["reason"] else _deviation_pp(row_on["realised_share"], row_on["target_share"])
         bound = np.nan if pd.isna(row_on["target_share"]) else meets_target_bound_pp(row_on["target_share"])
         met_off, met_on = bool(row_off["meets_target"]), bool(row_on["meets_target"])
+        bases = sorted({str(row_off["district_basis"]), str(row_on["district_basis"])})
         if point == 1:
             bad = [b for b in bad if b.startswith("on run")]
             add(point, ars5, control, category, value, bound, "pp", not bad and met_on, met_off, met_on,
-                "; ".join(bad), basis)
+                "; ".join(bad), basis, district_basis=str(row_on["district_basis"]))
         elif bad:
-            add(point, ars5, control, category, value, bound, "pp", False, met_off, met_on, "; ".join(bad), basis)
+            add(point, ars5, control, category, value, bound, "pp", False, met_off, met_on, "; ".join(bad), basis,
+                district_basis=" / ".join(bases))
         else:
             note = "" if met_off else "already misses the target with the control off"
             add(point, ars5, control, category, value, bound, "pp", (not met_off) or met_on, met_off, met_on, note,
-                basis)
+                basis, district_basis=" / ".join(bases))
 
     districts = sorted({k[0] for k in on.index if k[1] == WORK_TIME_CLASS_CONTROL}
                        | set(diaries_on["ars5"]))
@@ -863,11 +1133,12 @@ def evaluate_control_runs(fit_off: pd.DataFrame, fit_on: pd.DataFrame,
         for category in DIARY_CLASSES:
             if (ars5, category) not in diaries.index:
                 add(3, ars5, "diaries", category, np.nan, MIN_EFFECTIVE_DIARIES, "effective diaries", False,
-                    reason="no diary row for the district and class in the run with the control")
+                    reason="no diary row for the district and class in the run with the control",
+                    district_basis=DISTRICT_BASIS_HOME)
                 continue
             effective = float(diaries.loc[(ars5, category), "n_effective_diaries"])
             add(3, ars5, "diaries", category, effective, MIN_EFFECTIVE_DIARIES, "effective diaries",
-                effective >= MIN_EFFECTIVE_DIARIES)
+                effective >= MIN_EFFECTIVE_DIARIES, district_basis=DISTRICT_BASIS_HOME)
 
     result = pd.DataFrame(rows, columns=list(ACCEPTANCE_COLUMNS)).sort_values(
         ["point", "ars5", "control", "category"], kind="stable").reset_index(drop=True)
@@ -882,6 +1153,276 @@ def evaluate_control_runs(fit_off: pd.DataFrame, fit_on: pd.DataFrame,
 
 #: ``control`` of the point-0 rows.
 RUN_PAIR_CONTROL = "run_pair"
+#: The batch output PopulationSim writes and the stage merges (owner: ``popsim.merge``).
+BATCH_OUTPUT_FILE = DEFAULT_OUTPUT_NAME
+
+
+def point_zero_rows(scope: str, problems: Sequence[str], passed_reason: str) -> pd.DataFrame:
+    """:data:`ACCEPTANCE_COLUMNS` rows of point 0 for one check: one failed row per problem, else one passed row
+    with ``passed_reason``. Problems are logged as errors."""
+    base = {"point": 0, "scope": scope, "ars5": "", "control": RUN_PAIR_CONTROL, "category": "",
+            "value": np.nan, "bound": np.nan, "unit": "", "met_off": None, "met_on": None, "target_basis": "",
+            "solve_value": np.nan, "solve_bound": np.nan, "solve_met": None, "district_basis": ""}
+    for problem in problems:
+        LOGGER.error("[control_acceptance] invalid OFF/ON pair (%s): %s", scope, problem)
+    rows = ([{**base, "passed": False, "reason": problem} for problem in problems] if problems
+            else [{**base, "passed": True, "reason": passed_reason}])
+    return pd.DataFrame(rows, columns=list(ACCEPTANCE_COLUMNS))
+
+
+class ControlSignatureError(ValueError):
+    """The control signatures of a solve's donors cannot be built from its batch folders."""
+
+
+def solve_control_signatures(work_dir, seed_households: pd.DataFrame, seed_persons: pd.DataFrame) -> pd.Series:
+    """The control signature of every donor household of a run's solve, as one group number per donor.
+
+    Two donors with one signature count alike in every control of the solve at every geography: the 0/1
+    value of each household control and the number of matching members of each person control. The controls
+    are every row of the run's own ``batch_*/configs/controls.csv`` (``seed_table``, ``expression``),
+    evaluated on the batch seed (:func:`read_batch_seed`) as PopulationSim evaluates them. This is the
+    definition of ``popsim.placement_income.donor_control_signatures``, whose catalog is the enforced one
+    (``popsim.stage._placement_income_catalog``); the income placement moves a donor only to a slot of
+    another donor with the same signature (``placement_income.reallocate_slots``).
+
+    The expressions are code of the run's own control list and are evaluated: pass only a work directory
+    of your own run (the stage cache file is a pickle with the same trust).
+
+    Returns a Series indexed by the donor id as text (the normalised ``H_ID``) with the group number.
+
+    Raises:
+        ControlSignatureError: a batch without ``configs/controls.csv``, a seed table other than
+            ``households`` / ``persons``, or an expression that does not evaluate on the batch seed.
+    """
+    controls: dict = {}
+    for batch in sorted(p for p in Path(work_dir).glob("batch_*") if p.is_dir()):
+        path = batch / "configs" / "controls.csv"
+        if not path.is_file():
+            raise ControlSignatureError(f"{batch.name} has no configs/controls.csv")
+        table = pd.read_csv(path, comment="#")
+        missing = [c for c in ("seed_table", "expression") if c not in table.columns]
+        if missing:
+            raise ControlSignatureError(f"{batch.name}/configs/controls.csv lacks column(s) {missing}")
+        for seed_table, expression in zip(table["seed_table"].astype(str), table["expression"].astype(str)):
+            controls.setdefault((seed_table.strip(), expression.strip()), batch.name)
+    households = seed_households.reset_index(drop=True)
+    persons = seed_persons.reset_index(drop=True)
+    donors = _normalised_key(households["H_ID"], "H_ID").astype(str).to_numpy()
+    person_donors = _normalised_key(persons["H_ID"], "H_ID").astype(str).to_numpy()
+    namespace = {"households": households, "persons": persons, "np": np, "pd": pd}
+    lengths = {"households": len(households), "persons": len(persons)}
+    columns = []
+    for (seed_table, expression), batch_name in controls.items():
+        if seed_table not in lengths:
+            raise ControlSignatureError(f"{batch_name}: control with unknown seed table {seed_table!r}")
+        try:
+            values = np.asarray(eval(expression, {"__builtins__": {}}, namespace), dtype=bool)
+        except (AttributeError, KeyError, NameError, TypeError, SyntaxError, ValueError) as error:
+            raise ControlSignatureError(f"{batch_name}: the {seed_table} control expression {expression!r} does not "
+                                        f"evaluate on the batch seed ({type(error).__name__}: {error})") from error
+        if values.shape != (lengths[seed_table],):
+            raise ControlSignatureError(f"{batch_name}: the {seed_table} control expression {expression!r} gave "
+                                        f"{values.shape} values for {lengths[seed_table]} seed rows")
+        if seed_table == "households":
+            columns.append(values.astype("int64"))
+        else:
+            per_donor = pd.Series(values.astype("int64")).groupby(person_donors).sum()
+            columns.append(per_donor.reindex(donors, fill_value=0).to_numpy(dtype="int64"))
+    if columns:
+        groups = np.unique(np.column_stack(columns), axis=0, return_inverse=True)[1].reshape(-1)
+    else:
+        groups = np.zeros(len(donors), dtype="int64")
+    LOGGER.info("[control_acceptance] control signatures of the solve: %d donor households, %d distinct controls, "
+                "%d signature group(s)", len(donors), len(columns), len(set(groups.tolist())))
+    return pd.Series(groups, index=donors)
+
+
+def _multiset_difference(stage: pd.DataFrame, output: pd.DataFrame, by) -> tuple:
+    """``(surplus, missing)``: stage rows beyond the output's rows of their ``by`` group, and output rows the
+    stage lacks, both with multiplicity."""
+    difference = stage.groupby(by).size().sub(output.groupby(by).size(), fill_value=0)
+    return int(difference.clip(lower=0).sum()), int((-difference).clip(lower=0).sum())
+
+
+def stage_matches_work_dir(households: pd.DataFrame, work_dir, seed_households: pd.DataFrame,
+                           seed_persons: pd.DataFrame) -> dict | None:
+    """Whether the placed households of a stage cache file are the population the solve of ``work_dir`` placed.
+
+    Every batch writes the households it placed, one row per placed household with its 100 m cell and donor
+    id (``batch_*/output/final_expanded_household_ids.csv``: ``ZENSUS100m``, ``H_ID``). The stage merges these
+    rows (``popsim.merge``), and its default income placement then gives slots to OTHER donors of the same
+    control signature (``placement_income.reallocate_slots``) before one household is built per row
+    (``expand.assign_synthetic_household_ids``). So the stage's (cell, donor) pairs are NOT the batch rows,
+    and the comparison is made at the levels the placement preserves, in BOTH directions and with
+    multiplicities (a stage that lacks households fails like one with foreign households):
+
+    * the number of households, and the households per placed cell (every slot keeps its cell);
+    * the clones per donor over the whole run (every donor keeps its number of clones);
+    * the households per cell and control signature (:func:`solve_control_signatures`; a slot only takes a
+      donor of the signature it had).
+
+    A population of another solve with the same cells and size fails the clones per donor wherever the two
+    solves weighted a donor differently. Two independent runs that placed the same households pass; they
+    stay apart by their provenance (file names, synpp hashes, digests; the script's summary). A stage
+    without the income placement passes too (its pairs are the batch rows).
+
+    The first two levels follow from the stage's code alone and have no override. The signature level also
+    needs the batch control list to split the donors no finer than the placement's own catalog did; that is
+    the design of ``popsim.stage._placement_income_catalog`` and UNVERIFIED on a real run, so a MISMATCH at
+    it is reported apart (``signature_problem``) and the caller may accept it explicitly
+    (``scripts/evaluate_work_time_class_runs.py --allow-control-signature-mismatch``). Signatures that
+    cannot be built at all are no such mismatch: a control expression that does not evaluate
+    (:class:`ControlSignatureError`) or a placed donor without a row in the batch seed (the seed join of
+    the evaluation would fail on it) is in ``problems`` and has no override.
+
+    Returns ``None`` when no batch folder holds the output file (a work directory without finished
+    batches: nothing to check, the caller logs and reports it), else a dict: ``n_households``,
+    ``n_output_rows``, ``n_moved`` (stage households whose own (cell, donor) pair is no batch row: moved by
+    the placement, or foreign), ``problems`` (texts of the failures without an override, signatures that
+    cannot be built included; empty when there is none) and ``signature_problem`` (text of a mismatch at
+    the signature level, or ``None``).
+
+    Raises:
+        FileNotFoundError: no ``batch_*`` folder.
+        ValueError: only some batches hold the output (an incomplete work directory), or a needed column
+            is missing.
+    """
+    batches = sorted(p for p in Path(work_dir).glob("batch_*") if p.is_dir())
+    if not batches:
+        raise FileNotFoundError("stage_matches_work_dir: no batch_* folder in the work directory")
+    paths = [b / "output" / BATCH_OUTPUT_FILE for b in batches]
+    present = [p for p in paths if p.is_file()]
+    if not present:
+        return None
+    if len(present) != len(paths):
+        missing = [b.name for b, p in zip(batches, paths) if not p.is_file()]
+        raise ValueError(f"stage_matches_work_dir: {len(missing)} of {len(paths)} batches have no "
+                         f"output/{BATCH_OUTPUT_FILE} (e.g. {missing[:3]}); the work directory is incomplete")
+    output = pd.concat([pd.read_csv(p, dtype={PLACED_CELL_COLUMN: str}, usecols=[PLACED_CELL_COLUMN, "H_ID"])
+                        for p in present], ignore_index=True)
+    for column in (PLACED_HOUSEHOLD_ID, PLACED_CELL_COLUMN, "H_ID"):
+        if column not in households.columns:
+            raise ValueError(f"stage_matches_work_dir: the stage households lack column {column!r}")
+    placed = households.drop_duplicates(PLACED_HOUSEHOLD_ID)
+
+    def keys(frame):
+        return pd.DataFrame({"cell": frame[PLACED_CELL_COLUMN].astype(str).str.strip().to_numpy(),
+                             "donor": _normalised_key(frame["H_ID"], "H_ID").astype(str).to_numpy()})
+
+    stage_keys, output_keys = keys(placed), keys(output)
+    n_stage, n_output = len(stage_keys), len(output_keys)
+    problems = []
+    if n_stage > n_output:
+        problems.append(f"it holds {n_stage - n_output} household(s) more than the batch outputs have rows")
+    elif n_stage < n_output:
+        problems.append(f"it lacks {n_output - n_stage} household(s) of the batch outputs' rows")
+    for by, label in (("cell", "households per cell"), ("donor", "clones per donor")):
+        surplus, missing = _multiset_difference(stage_keys, output_keys, by)
+        if surplus or missing:
+            problems.append(f"the {label} differ from the batch outputs: {surplus} household(s) beyond and "
+                            f"{missing} short of the rows of their {by}")
+    n_moved = _multiset_difference(stage_keys, output_keys, ["cell", "donor"])[0]
+
+    signature_problem = None
+    try:
+        signatures = solve_control_signatures(work_dir, seed_households, seed_persons)
+    except ControlSignatureError as error:
+        problems.append(f"the control signatures of the solve's donors cannot be built ({error})")
+    else:
+        stage_keys["signature"] = stage_keys["donor"].map(signatures)
+        output_keys["signature"] = output_keys["donor"].map(signatures)
+        n_unknown = int(stage_keys["signature"].isna().sum() + output_keys["signature"].isna().sum())
+        surplus, missing = _multiset_difference(stage_keys.dropna(subset=["signature"]),
+                                                output_keys.dropna(subset=["signature"]), ["cell", "signature"])
+        if n_unknown:
+            problems.append(f"{n_unknown} placed household(s) or batch output row(s) name a donor without a row in "
+                            "the batch seed, so they have no control signature")
+        elif surplus or missing:
+            signature_problem = (f"the households per cell and control signature differ from the batch outputs: "
+                                 f"{surplus} household(s) beyond and {missing} short of the rows of their cell and "
+                                 "signature (the income placement only exchanges donors of one control signature)")
+    result = {"n_households": n_stage, "n_output_rows": n_output, "n_moved": n_moved, "problems": problems,
+              "signature_problem": signature_problem}
+    LOGGER.info("[control_acceptance] stage vs work directory: %d placed households, %d batch output rows; %d "
+                "(%.2f%%) are no batch row with their own cell and donor (moved by the income placement, or "
+                "foreign); failures without an override: %d; mismatch of the control signatures per cell: %s",
+                n_stage, n_output, n_moved, 100.0 * n_moved / max(n_stage, 1), len(problems),
+                signature_problem or "none")
+    return result
+
+
+def member_roster_problems(persons: pd.DataFrame, seed_persons: pd.DataFrame) -> list:
+    """Why the members of the placed households are not the members their donors have; empty when they are.
+
+    The stage builds every placed household's persons by ``popsim.expand.expand_to_persons``: the donor
+    household's persons joined on ``H_ID``, one row per (placed household, donor person ``P_ID``), from the
+    completed donor persons when member completion is on (fillers carry the host ``H_ID`` and their own
+    ``P_ID``, ``popsim.member_completion``). The batch seed persons (:func:`read_batch_seed`) are those donor
+    persons projected for the solve, keyed by the same (``H_ID``, ``P_ID``), and the income placement
+    (``placement_income.reallocate_slots``) only changes which donor a slot holds. So every placed household
+    must hold exactly the seed roster of its donor, each member once. :func:`stage_matches_work_dir` checks
+    the households; this checks their members with multiplicity, which a person count cannot (a member put
+    in place of another keeps the count).
+
+    ``persons``: the placed persons (``household_id``, ``H_ID``, ``P_ID``, ``person_id``); a lacking column or a
+    missing donor key value is one problem text (the members cannot be compared). Otherwise one problem text per
+    cause, each with the persons and placed households concerned: a placed household whose persons name more
+    than one donor, a duplicated ``person_id``, a member of the donor roster missing, a member repeated, a
+    person not in the donor roster. The persons that match their roster are logged as a rate.
+
+    UNVERIFIED on a real run: that the seed persons cover the expansion's donor persons on the legacy path
+    without member completion (there the stage reloads the donor persons from the MiD files); a mismatch
+    there shows up here as missing or foreign members.
+    """
+    lacking = [c for c in (PLACED_HOUSEHOLD_ID, "person_id", "H_ID", "P_ID") if c not in persons.columns]
+    if lacking:
+        LOGGER.error("[control_acceptance] member roster: the stage persons lack column(s) %s", lacking)
+        return [f"the stage persons lack the column(s) {lacking}, so their members cannot be compared with the "
+                "donor rosters"]
+    try:
+        stage = pd.DataFrame({
+            "household": persons[PLACED_HOUSEHOLD_ID].astype(str).to_numpy(),
+            "donor": _normalised_key(persons["H_ID"], "H_ID").astype(str).to_numpy(),
+            "member": _normalised_key(persons["P_ID"], "P_ID").astype(str).to_numpy()})
+    except ValueError as error:  # a missing donor key value (_normalised_key)
+        LOGGER.error("[control_acceptance] member roster: the stage persons' donor keys cannot be read (%s)", error)
+        return [f"the donor keys of the stage persons cannot be read ({error}), so their members cannot be "
+                "compared with the donor rosters"]
+    seed = pd.DataFrame({"donor": _normalised_key(seed_persons["H_ID"], "H_ID").astype(str).to_numpy(),
+                         "member": _normalised_key(seed_persons["P_ID"], "P_ID").astype(str).to_numpy()})
+    problems = []
+    n_donors = stage.groupby("household")["donor"].nunique()
+    mixed = n_donors[n_donors > 1].index
+    if len(mixed):
+        problems.append(f"{len(mixed)} placed household(s) hold persons of more than one donor household (H_ID; "
+                        f"e.g. {list(mixed[:3])})")
+    duplicated = persons["person_id"].astype(str).duplicated(keep=False)
+    if duplicated.any():
+        problems.append(f"{int(duplicated.sum())} of {len(persons)} persons share a person_id with another person "
+                        f"(e.g. {persons.loc[duplicated, 'person_id'].astype(str).unique()[:3].tolist()})")
+    # expected roster: every placed household (with its first person's donor) times its donor's seed members
+    households = stage.drop_duplicates("household")[["household", "donor"]]
+    expected = households.merge(seed, on="donor", how="inner").groupby(["household", "member"]).size()
+    placed = stage.groupby(["household", "member"]).size()
+    difference = placed.sub(expected, fill_value=0)
+    in_roster = difference.index.isin(expected.index)
+    missing = (-difference).clip(lower=0)
+    repeated = difference.clip(lower=0).where(in_roster, 0)
+    foreign = difference.where(~in_roster, 0)
+    for counts, label in ((missing, "member(s) of the donor roster missing"),
+                          (repeated, "member(s) repeated beyond the donor roster"),
+                          (foreign, "person(s) not in the donor roster of their household's donor")):
+        if counts.sum() > 0:
+            hit = counts[counts > 0].index.get_level_values("household").unique()
+            problems.append(f"{int(counts.sum())} {label} in {len(hit)} placed household(s) (e.g. {list(hit[:3])})")
+    matched = int(np.minimum(placed, expected.reindex(placed.index, fill_value=0)).sum())
+    LOGGER.info("[control_acceptance] member roster: %d of %d placed persons (%.2f%%) match the seed roster of "
+                "their donor; %d expected roster members", matched, len(stage),
+                100.0 * matched / max(len(stage), 1), int(expected.sum()))
+    if not problems and (matched != len(stage) or matched != int(expected.sum())):  # keep the count honest
+        problems.append(f"only {matched} of {len(stage)} placed persons match the {int(expected.sum())} members "
+                        "of their donors' rosters")
+    return problems
 
 
 def check_run_pair(solve_off: pd.DataFrame, solve_on: pd.DataFrame, *, configured_off: Sequence[str],
@@ -924,18 +1465,11 @@ def check_run_pair(solve_off: pd.DataFrame, solve_on: pd.DataFrame, *, configure
             problems.append(f"the configured registry controls of the run {label} the control differ from those "
                             f"its batches solved: configured only {sorted(configured - entries[name])}, solved only "
                             f"{sorted(entries[name] - configured)}")
-    base = {"point": 0, "scope": "run pair", "ars5": "", "control": RUN_PAIR_CONTROL, "category": "",
-            "value": np.nan, "bound": np.nan, "unit": "", "met_off": None, "met_on": None, "target_basis": "",
-            "solve_value": np.nan, "solve_bound": np.nan, "solve_met": None}
-    if problems:
-        for problem in problems:
-            LOGGER.error("[control_acceptance] invalid OFF/ON pair: %s", problem)
-        rows = [{**base, "passed": False, "reason": problem} for problem in problems]
-    else:
+    if not problems:
         LOGGER.info("[control_acceptance] OFF/ON pair valid: %s only in the run with the control, %d other KREIS "
                     "control fields in both, configured and solved registry controls agree",
                     WORK_TIME_CLASS_CONTROL, len(fields_on))
-        rows = [{**base, "passed": True,
-                 "reason": f"{WORK_TIME_CLASS_CONTROL} solved only with the control; {len(fields_on)} other KREIS "
-                           "control fields solved in both runs; configured registry controls equal the solved ones"}]
-    return pd.DataFrame(rows, columns=list(ACCEPTANCE_COLUMNS))
+    return point_zero_rows(
+        "run pair", problems,
+        f"{WORK_TIME_CLASS_CONTROL} solved only with the control; {len(fields_on)} other KREIS control fields solved "
+        "in both runs; configured registry controls equal the solved ones")
