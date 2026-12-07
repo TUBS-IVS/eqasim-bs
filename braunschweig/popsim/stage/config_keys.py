@@ -589,6 +589,10 @@ DEFAULT_DONOR_MATCH_LIFT_FREE_NEVER_PASSENGER = True
 # byte-identical to the build before A1.
 KEY_DONOR_MATCH_STUDENT_STATUS = "braunschweig.population.popsim.donor_match_student_status"
 DEFAULT_DONOR_MATCH_STUDENT_STATUS = True
+
+# Hard compatibility of the actual MiD diary in both early draws and late chain repair.
+KEY_DONOR_MATCH_EDUCATION_ROLE = "braunschweig.population.popsim.donor_match_education_role"
+DEFAULT_DONOR_MATCH_EDUCATION_ROLE = True
 # Share of student targets relaxed to a non-student donor, per match path, above which the build logs a
 # WARNING. None = report only (no bound is set and the log says so): the bound comes from the one-batch smoke
 # of ADR-0211, never from a guess. Valid range: null or a share in [0, 1] (checked at DAG build by
@@ -1017,6 +1021,7 @@ DEFAULT_EXCLUDE_NO_ANSWER_PURPOSE_LEGS = True
 # forbids, which is the closure_dwell_min_obs treatment rather than the passive-pair-gap one --
 # the model key itself names them in its message, so no tuned threshold can pass unnoticed.
 ENTD_REJECTED_KEYS: dict[str, object] = {
+    KEY_DONOR_MATCH_EDUCATION_ROLE: False,
     KEY_EXCLUDE_RBW_LEGS: False,
     KEY_DROP_LEADING_ARRIVE_HOME_LEG: False,
     KEY_CLOSURE_DWELL_MODEL: "fixed_1h",

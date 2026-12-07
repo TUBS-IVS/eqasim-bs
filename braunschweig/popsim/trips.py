@@ -218,6 +218,18 @@ def private_car_driver_leg(wege: pd.DataFrame) -> pd.Series:
     return (mode.eq(4).fillna(False) & car_role.isin({1, 3})).astype(bool)
 
 
+DIARY_PRIVATE_CAR_DRIVER_LEG = "diary_private_car_driver_leg"
+
+
+def diary_private_car_driver_evidence(wege: pd.DataFrame) -> pd.Series:
+    """Derive compact stage-B evidence before the raw car-role column is pruned."""
+    missing = {"hvm_imp", "pkw_fmf"} - set(wege.columns)
+    if missing:
+        raise ValueError(f"[popsim.trips] MiD diary compatibility needs Wege columns {sorted(missing)}")
+    # Nullable bool keeps generated closure rows separate from observed non-driving legs.
+    return private_car_driver_leg(wege).astype("boolean")
+
+
 def legs_kept_by_the_trip_build(
     wege: pd.DataFrame, *, exclude_rbw_legs: bool, drop_leading_arrive_home_leg: bool,
     household_col: str = "H_ID", person_col: str = "P_ID", trip_col: str = "W_ID",
@@ -1833,6 +1845,7 @@ def build_validated_trip_table(
     time_imputation_mode: str | None = None,
     mid_day_placement: str | None = None,
     mid_day_placement_inconsistent_warn_share: float | None = None,
+    donor_match_education_role: bool = False,
     **kwargs,
 ):
     """Build the trip table, optionally repair + resample, return (table, ValidationReport).
@@ -1969,6 +1982,9 @@ def build_validated_trip_table(
         ``build_trip_table``. Every ``PlanValidator`` here repairs the times the same way (no 24 h shift on a
         table the next-day flag placed), and a person whose placed times stay inconsistent is unfixable and goes
         to stage B. ``whole_chain`` with ``next_day_flag`` raises (:func:`require_consistent_modes`).
+    donor_match_education_role:
+        Require compatible actual MiD diaries in stage B. Retain the raw driver
+        evidence as a temporary leg marker used only during the trip build.
     **kwargs:
         Passed to build_trip_table (e.g., household_col, person_col, trip_col).
 
@@ -1999,6 +2015,18 @@ def build_validated_trip_table(
             f"the persons frame (columns: {sorted(persons.columns)}). Pass None to "
             f"resample without cell matching (home-only fallback) or fix the column name."
         )
+
+    if donor_match_education_role:
+        _require_diary_recipient_columns(persons)
+        missing = {"P_TAET", "HP_ALTER"} - set(mid_wege.columns)
+        if missing:
+            raise ValueError(f"[popsim.trips] MiD diary compatibility needs Wege columns {sorted(missing)}")
+        if DIARY_PRIVATE_CAR_DRIVER_LEG not in mid_wege:
+            driver_legs = diary_private_car_driver_evidence(mid_wege)
+            mid_wege = mid_wege.drop(columns="pkw_fmf")
+            mid_wege[DIARY_PRIVATE_CAR_DRIVER_LEG] = driver_legs
+        elif "pkw_fmf" in mid_wege:
+            mid_wege = mid_wege.drop(columns="pkw_fmf")
 
     table = build_trip_table(
         persons, mid_wege, escort_purpose=escort_purpose,
@@ -2045,6 +2073,8 @@ def build_validated_trip_table(
             resample_cell_col=resample_cell_col,
             random_seed=random_seed,
             resample_chains=resample_chains,
+            donor_match_education_role=donor_match_education_role,
+            diary_source_keys=(kwargs.get("household_col", "H_ID"), kwargs.get("person_col", "P_ID")),
         )
 
     # Issue #258 (ADR-0174): repair, closure append and resample all ran AFTER the
@@ -2060,6 +2090,8 @@ def build_validated_trip_table(
     table[TIME_IMPUTED_COLUMN] = require_time_imputed_marker(
         table, where="[popsim.trips] build_validated_trip_table").to_numpy()
 
+    if donor_match_education_role:
+        table = table.drop(columns=DIARY_PRIVATE_CAR_DRIVER_LEG)
     report = validator.validate_trips(table)
     return table, report
 
@@ -2333,6 +2365,137 @@ def _recompute_chain_ids(table: pd.DataFrame) -> pd.DataFrame:
     return table
 
 
+def _require_diary_recipient_columns(persons: pd.DataFrame) -> None:
+    missing = {"sex", "P_TAET", "HP_ALTER", "P_FSCHEIN"} - set(persons.columns)
+    if missing:
+        raise ValueError(f"[popsim.trips] MiD diary compatibility needs person columns {sorted(missing)}")
+
+
+def _match_valid_chain_pool(targets, pool, columns, *, random_seed):
+    """Apply the usual stage-B matching and first-key feasibility to one pool."""
+    from braunschweig.popsim.chain_matching import effective_minimum_observations
+    from synthesis.population.matched import match_donors
+
+    n_unfixable = len(targets)
+    assignment = pd.DataFrame(columns=["person_id", "hts_id"])
+    if len(pool) == 0:
+        logger.warning(
+            "[popsim.trips] stage B matching: the valid-chain donor pool is "
+            "EMPTY; all %d unfixable persons become trip-less (home-only). "
+            "This signals a broken trip table, not a tolerable fallback.",
+            n_unfixable,
+        )
+    else:
+        minimum_observations = effective_minimum_observations(len(pool))
+
+        # Feasibility pre-filter on the FIRST key: match_donors never relaxes
+        # it, and a single infeasible target would raise RuntimeError for the
+        # whole call. Targets whose first-key value has too few donors are
+        # left trip-less individually (logged below) instead of aborting all.
+        first_key = columns[0]
+        donor_counts = pool[first_key].value_counts()
+        feasible_values = set(
+            donor_counts[donor_counts >= minimum_observations].index
+        )
+        feasible = targets[first_key].isin(feasible_values)
+        n_infeasible = int((~feasible).sum())
+        if n_infeasible > 0:
+            logger.warning(
+                "[popsim.trips] stage B matching: %d/%d unfixable persons are "
+                "unmatchable (their '%s' value has < %d valid-chain donors) "
+                "and become trip-less (home-only). A high rate signals a "
+                "broken donor pool, not a tolerable fallback.",
+                n_infeasible, n_unfixable, first_key, minimum_observations,
+            )
+        targets = targets.loc[feasible]
+
+        if len(targets) > 0:
+            try:
+                assignment = match_donors(
+                    targets[["person_id"] + columns],
+                    pool[["hts_id", "weight"] + columns],
+                    matching_columns=columns,
+                    minimum_observations=minimum_observations,
+                    random_seed=random_seed,
+                )
+            except RuntimeError:
+                # Belt-and-braces: the pre-filter above should prevent this;
+                # if it fires anyway, leave the remaining persons trip-less
+                # and report loudly rather than crashing the trips build.
+                logger.error(
+                    "[popsim.trips] stage B matching: match_donors failed at "
+                    "full relaxation for %d unfixable persons; they become "
+                    "trip-less (home-only). Investigate the donor pool.",
+                    len(targets),
+                )
+
+    return assignment
+
+
+def _match_compatible_diaries(targets, pool, valid_table, columns, *, diary_source_keys, random_seed):
+    """Use only the observed respondent's class and retained legs for eligibility."""
+    from braunschweig.popsim.attributes import diary_match_classes, requires_driver_free_diary
+
+    # These are the join keys on both sides, already set to the current diary
+    # source by build_trip_table. Attributes on the Wege side have the _weg suffix.
+    age, status = "HP_ALTER_weg", "P_TAET_weg"
+    observed_columns = [*diary_source_keys, age, status, DIARY_PRIVATE_CAR_DRIVER_LEG]
+    missing = set(observed_columns) - set(valid_table.columns)
+    if missing:
+        raise ValueError(f"[popsim.trips] MiD diary compatibility needs trip columns {sorted(missing)}")
+    observed = valid_table.loc[~valid_table["is_synthetic_closure"], ["person_id", *observed_columns]]
+    classes = diary_match_classes(observed[status], observed[age], allow_invalid_age=True)
+    class_columns = list(classes)
+    has_evidence = (
+        observed[list(diary_source_keys)].notna().all(axis=1)
+        & classes["education_age_band"].notna()
+        & observed[DIARY_PRIVATE_CAR_DRIVER_LEG].isin([True, False])
+    )
+    incomplete = observed.loc[~has_evidence, "person_id"]
+    identities = pd.concat([observed[["person_id", *diary_source_keys]], classes], axis=1).drop_duplicates()
+    unique = identities.loc[
+        ~identities["person_id"].duplicated(keep=False) & ~identities["person_id"].isin(incomplete)
+    ].set_index("person_id")
+    drivers = observed.loc[observed[DIARY_PRIVATE_CAR_DRIVER_LEG].eq(True), "person_id"]
+    eligible = pool.loc[pool["hts_id"].isin(unique.index)]
+    n_excluded = len(pool) - len(eligible)
+    log = logger.warning if n_excluded else logger.info
+    log(
+        "[popsim.trips] stage B compatibility: excluded %d/%d valid-chain donors (%.1f%%) "
+        "with missing or conflicting observed diary evidence.",
+        n_excluded, len(pool), 100.0 * n_excluded / max(len(pool), 1),
+    )
+
+    groups = diary_match_classes(targets["P_TAET"], targets["HP_ALTER"])
+    groups["driver_free"] = requires_driver_free_diary(targets["P_FSCHEIN"], targets["HP_ALTER"])
+    # The soft employment key belongs to the synthetic donor. Preserve it for
+    # the matcher, using the observed respondent's employment only for eligibility.
+    eligible_classes = unique[class_columns].reindex(eligible["hts_id"])
+    donors_by_class = eligible_classes.groupby(class_columns, sort=False).indices
+    rng = np.random.RandomState(random_seed)
+    assignments = []
+    for (*diary_class, driver_free), group in groups.groupby(class_columns + ["driver_free"], sort=True):
+        child_seed = int(rng.randint(0, 2**32, dtype=np.uint32))
+        candidates = eligible.iloc[donors_by_class.get(tuple(diary_class), [])]
+        if driver_free:
+            candidates = candidates.loc[~candidates["hts_id"].isin(drivers)]
+        if candidates.empty:
+            logger.warning(
+                "[popsim.trips] stage B compatibility: no eligible donors for %d unfixable persons "
+                "(class %s, driver-free required: %s).",
+                len(group), tuple(diary_class), driver_free,
+            )
+            continue
+        assignment = _match_valid_chain_pool(
+            targets.loc[group.index], candidates, columns, random_seed=child_seed,
+        )
+        if not assignment.empty:
+            assignments.append(assignment)
+    if assignments:
+        return pd.concat(assignments, ignore_index=True)
+    return pd.DataFrame(columns=["person_id", "hts_id"])
+
+
 def _match_unfixable(
     table: pd.DataFrame,
     persons: pd.DataFrame,
@@ -2341,6 +2504,8 @@ def _match_unfixable(
     resample_cell_col: str | None,
     random_seed: int,
     resample_chains,
+    donor_match_education_role: bool = False,
+    diary_source_keys: tuple[str, str] = ("H_ID", "P_ID"),
 ) -> pd.DataFrame:
     """Cascade stage B: replace unfixable persons' chains by attribute matching.
 
@@ -2373,11 +2538,7 @@ def _match_unfixable(
     # Reusing the legacy statistical-matching machinery from the shared
     # synthesis tree is established practice in this package (see
     # braunschweig.popsim.sources.entd, which wraps the same helper).
-    from braunschweig.popsim.chain_matching import (
-        derive_age_class,
-        effective_minimum_observations,
-    )
-    from synthesis.population.matched import match_donors
+    from braunschweig.popsim.chain_matching import derive_age_class
 
     unfixable = set(unfixable_persons)
     n_unfixable = len(unfixable)
@@ -2385,6 +2546,8 @@ def _match_unfixable(
     # One attribute row per unique synthetic person (like build_trip_table).
     persons_unique = persons.drop_duplicates(subset="person_id").copy()
 
+    if donor_match_education_role:
+        _require_diary_recipient_columns(persons_unique)
     if "sex" not in persons_unique.columns:
         logger.warning(
             "[popsim.trips] stage B: persons frame carries no 'sex' column, so "
@@ -2432,57 +2595,14 @@ def _match_unfixable(
 
     targets = persons_unique[persons_unique["person_id"].isin(unfixable)]
 
-    assignment = pd.DataFrame(columns=["person_id", "hts_id"])
-    if len(pool) == 0:
-        logger.warning(
-            "[popsim.trips] stage B matching: the valid-chain donor pool is "
-            "EMPTY; all %d unfixable persons become trip-less (home-only). "
-            "This signals a broken trip table, not a tolerable fallback.",
-            n_unfixable,
+    stage_b_seed = random_seed + MATCHED_REPLACEMENT_SEED_OFFSET
+    if donor_match_education_role:
+        assignment = _match_compatible_diaries(
+            targets, pool, valid_table, columns, diary_source_keys=diary_source_keys,
+            random_seed=stage_b_seed,
         )
     else:
-        minimum_observations = effective_minimum_observations(len(pool))
-
-        # Feasibility pre-filter on the FIRST key: match_donors never relaxes
-        # it, and a single infeasible target would raise RuntimeError for the
-        # whole call. Targets whose first-key value has too few donors are
-        # left trip-less individually (logged below) instead of aborting all.
-        first_key = columns[0]
-        donor_counts = pool[first_key].value_counts()
-        feasible_values = set(
-            donor_counts[donor_counts >= minimum_observations].index
-        )
-        feasible = targets[first_key].isin(feasible_values)
-        n_infeasible = int((~feasible).sum())
-        if n_infeasible > 0:
-            logger.warning(
-                "[popsim.trips] stage B matching: %d/%d unfixable persons are "
-                "unmatchable (their '%s' value has < %d valid-chain donors) "
-                "and become trip-less (home-only). A high rate signals a "
-                "broken donor pool, not a tolerable fallback.",
-                n_infeasible, n_unfixable, first_key, minimum_observations,
-            )
-        targets = targets.loc[feasible]
-
-        if len(targets) > 0:
-            try:
-                assignment = match_donors(
-                    targets[["person_id"] + columns],
-                    pool[["hts_id", "weight"] + columns],
-                    matching_columns=columns,
-                    minimum_observations=minimum_observations,
-                    random_seed=random_seed + MATCHED_REPLACEMENT_SEED_OFFSET,
-                )
-            except RuntimeError:
-                # Belt-and-braces: the pre-filter above should prevent this;
-                # if it fires anyway, leave the remaining persons trip-less
-                # and report loudly rather than crashing the trips build.
-                logger.error(
-                    "[popsim.trips] stage B matching: match_donors failed at "
-                    "full relaxation for %d unfixable persons; they become "
-                    "trip-less (home-only). Investigate the donor pool.",
-                    len(targets),
-                )
+        assignment = _match_valid_chain_pool(targets, pool, columns, random_seed=stage_b_seed)
 
     # Matched persons inherit the matched donor's FULL final chain; the donor
     # is recorded per trip row as chain_donor_id (entd.py convention).

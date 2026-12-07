@@ -59,7 +59,8 @@ build_trips(persons, donor_trips, *, random_seed, escort_purpose=False,
             overnight_answers=None,
             time_imputation_whole_chain_fallback_warn_share=None,
             time_imputation_mode=None, mid_day_placement=None,
-            mid_day_placement_inconsistent_warn_share=None) -> trips:
+            mid_day_placement_inconsistent_warn_share=None,
+            donor_match_education_role=False) -> trips:
     Build the 11-column synthesis.population.trips contract DataFrame from the
     per-synthetic-person donor trip chains.  ``persons`` carries
     ``person_id``, ``H_ID``, ``P_ID``; ``donor_trips`` is the table returned
@@ -237,6 +238,7 @@ class PopsimSource(Protocol):
         time_imputation_mode: str | None = None,
         mid_day_placement: str | None = None,
         mid_day_placement_inconsistent_warn_share: float | None = None,
+        donor_match_education_role: bool = False,
     ) -> pd.DataFrame:
         """Build the synthesis.population.trips contract DataFrame.
 

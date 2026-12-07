@@ -52,6 +52,11 @@ decisions:
 - ADR-0214
 - ADR-0219
 notes: >-
+  The diary compatibility key shared with synthesis.population.trips constrains both weekday
+  substitution passes when enabled. The check uses the real diary respondent's education role,
+  age band, employment and retained driving evidence. Stage run info records the resolved switch.
+
+
   STUDENT DONOR KEY (ADR-0211, issue #140): since A1 the stage also reads
   braunschweig.population.popsim.donor_match_student_status (default on) and
   .donor_match_student_fallback_warn_share (default unset; production value in configs/base_bs.yml); both are

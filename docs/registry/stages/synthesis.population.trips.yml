@@ -51,6 +51,14 @@ decisions:
 - ADR-0219
 - ADR-0220
 notes: >-
+  braunschweig.population.popsim.donor_match_education_role (default true for MiD and false for
+  ENTD) controls diary compatibility here and in the completed-donor stage. In late chain repair,
+  the policy compares recipient attributes with the actual observed respondent, using the
+  respondent's education role, age band, employment and retained private-car driver legs. The
+  eligible donor supplies the full valid chain, including any generated return. The private
+  leg marker is removed before the stage returns.
+
+
   Three MiD-ONLY config keys are read by braunschweig.popsim.trips_stage (issues #366 / #367):
   braunschweig.population.popsim.exclude_rbw_legs drops MiD "regelmaessige berufliche Wege"
   (W_RBW == 1) before purpose mapping, .drop_leading_arrive_home_leg drops a first leg that

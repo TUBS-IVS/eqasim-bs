@@ -207,6 +207,7 @@ class MidSource:
         time_imputation_mode: str | None = None,
         mid_day_placement: str | None = None,
         mid_day_placement_inconsistent_warn_share: float | None = None,
+        donor_match_education_role: bool = False,
     ) -> pd.DataFrame:
         """Build the synthesis.population.trips contract DataFrame.
 
@@ -310,4 +311,5 @@ class MidSource:
             time_imputation_mode=time_imputation_mode,
             mid_day_placement=mid_day_placement,
             mid_day_placement_inconsistent_warn_share=mid_day_placement_inconsistent_warn_share,
+            donor_match_education_role=donor_match_education_role,
         )

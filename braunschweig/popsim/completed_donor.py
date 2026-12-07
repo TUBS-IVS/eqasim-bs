@@ -308,7 +308,8 @@ def build_completed_donor(
         non-student donor (fallback) are counted per match path in the reports
         (``student_counts``), logged, and published as run info by :func:`student_run_info`.
     donor_match_education_role:
-        Require compatible actual diary respondents in whole-household weekend matches.
+        Require compatible actual diary respondents in the enabled weekend and
+        diary correction passes. The MiD stage defaults to True; direct callers opt in.
     student_fallback_warn_share:
         Share of student targets relaxed to a non-student donor, per path, above which the build
         logs a WARNING. ``None`` (default) = no bound set; the log says so. A path on which no student target
@@ -616,6 +617,7 @@ def configure(context):
     )
     from braunschweig.popsim.stage.config_keys import (
         DEFAULT_DIARY_MATCH_HARD_EMPLOYMENT, DEFAULT_DIARY_PLAN_MATCH,
+        DEFAULT_DONOR_MATCH_EDUCATION_ROLE, ENTD_REJECTED_KEYS, KEY_DONOR_MATCH_EDUCATION_ROLE, KEY_SOURCE,
         DEFAULT_DONOR_MATCH_FINE_CHILD_AGE_BANDS, DEFAULT_DONOR_MATCH_PASSENGER_ACCESS,
         KEY_DONOR_MATCH_PASSENGER_ACCESS, DEFAULT_DONOR_MATCH_LIFT_FREE_NEVER_PASSENGER,
         KEY_DONOR_MATCH_LIFT_FREE_NEVER_PASSENGER,
@@ -625,6 +627,12 @@ def configure(context):
         DEFAULT_EXCLUDE_RBW_LEGS, DEFAULT_SEED_DAY_FILTER, DEFAULT_WEEKEND_PLAN_MATCH,
     )
     context.config(KEY_MID)
+    source_name = context.config(KEY_SOURCE, "mid")
+    context.config(
+        KEY_DONOR_MATCH_EDUCATION_ROLE,
+        ENTD_REJECTED_KEYS[KEY_DONOR_MATCH_EDUCATION_ROLE] if source_name == "entd"
+        else DEFAULT_DONOR_MATCH_EDUCATION_ROLE,
+    )
     context.config("random_seed")
     context.config(KEY_SEED_DAY_FILTER, DEFAULT_SEED_DAY_FILTER)
     context.config(KEY_WEEKEND_PLAN_MATCH, DEFAULT_WEEKEND_PLAN_MATCH)
@@ -674,7 +682,7 @@ def execute(context) -> CompletedDonor:
     # unrelated popsim.stage edit. config_keys IS hashed (see
     # _DEFERRED_HELPER_MODULE_NAMES), so the narrower import is both cheaper and covered.
     from braunschweig.popsim.stage.config_keys import (
-        KEY_DIARY_MATCH_HARD_EMPLOYMENT, KEY_DIARY_PLAN_MATCH,
+        KEY_DIARY_MATCH_HARD_EMPLOYMENT, KEY_DIARY_PLAN_MATCH, KEY_DONOR_MATCH_EDUCATION_ROLE,
         KEY_DONOR_MATCH_FINE_CHILD_AGE_BANDS, KEY_DROP_LEADING_ARRIVE_HOME_LEG,
         KEY_EXCLUDE_HOLIDAY_PLAN_SOURCES, KEY_EXCLUDE_RBW_LEGS, KEY_MID,
         KEY_MID_PASSENGER_AVAILABILITY, KEY_SEED_DAY_FILTER, KEY_WEEKEND_PLAN_MATCH,
@@ -704,6 +712,8 @@ def execute(context) -> CompletedDonor:
     student_fallback_warn_share = validate_student_fallback_warn_share(
         context.config(KEY_DONOR_MATCH_STUDENT_FALLBACK_WARN_SHARE))
 
+    donor_match_education_role = bool(context.config(KEY_DONOR_MATCH_EDUCATION_ROLE))
+
     result = build_completed_donor(
         mid_dir,
         random_seed=random_seed,
@@ -723,10 +733,12 @@ def execute(context) -> CompletedDonor:
         donor_match_lift_free_never_passenger=donor_match_lift_free_never_passenger,
         donor_match_student_status=donor_match_student_status,
         student_fallback_warn_share=student_fallback_warn_share,
+        donor_match_education_role=donor_match_education_role,
     )
 
     # Surface the build reports as run info (also set on the consumer in popsim.stage
     # so they are present on a cache hit, where this execute does not run).
+    context.set_info("donor_match_education_role", donor_match_education_role)
     context.set_info("member_completion_filled", result.completion_report.n_households_filled)
     context.set_info("member_completion_persons_added", result.completion_report.n_persons_added)
     context.set_info("seed_completeness_rate", result.completeness_report.completeness_rate)

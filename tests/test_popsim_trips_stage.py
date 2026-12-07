@@ -962,6 +962,7 @@ def test_execute_hands_the_mid_trip_build_the_wege_without_the_unused_columns(tm
     configure_context = _RecordingConfigureContext()
     trips_stage.configure(configure_context)
     values = dict(configure_context.calls)
+    values["braunschweig.population.popsim.donor_match_education_role"] = False
     values.update({"random_seed": 1, "data_path": str(tmp_path),
                    "braunschweig.population.popsim.mid_dir": str(tmp_path),
                    # The column drop is independent of the overnight open-day-end flag.
@@ -1273,7 +1274,8 @@ def test_execute_reads_the_answers_only_when_the_flag_is_on(tmp_path, monkeypatc
         values = dict(configure_context.calls)
         values.update({"random_seed": 1, "data_path": str(tmp_path),
                        "braunschweig.population.popsim.mid_dir": str(tmp_path),
-                       KEY_KEEP_OVERNIGHT_OPEN_ENDS: flag})
+                       KEY_KEEP_OVERNIGHT_OPEN_ENDS: flag,
+                       "braunschweig.population.popsim.donor_match_education_role": False})
 
         class _Ctx:
             def config(self, key):

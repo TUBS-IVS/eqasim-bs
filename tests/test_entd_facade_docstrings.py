@@ -134,7 +134,7 @@ _EXPECTED_SIGNATURES = {
         "overnight_answers: 'pd.DataFrame | None' = None, "
         "time_imputation_whole_chain_fallback_warn_share: 'float | None' = None, "
         "time_imputation_mode: 'str | None' = None, mid_day_placement: 'str | None' = None, "
-        "mid_day_placement_inconsistent_warn_share: 'float | None' = None) -> 'pd.DataFrame'"
+        "mid_day_placement_inconsistent_warn_share: 'float | None' = None, donor_match_education_role: 'bool' = False) -> 'pd.DataFrame'"
     ),
 }
 

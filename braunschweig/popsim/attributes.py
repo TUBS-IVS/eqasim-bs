@@ -393,24 +393,28 @@ _DIARY_ROLE_BY_STATUS = {
 }
 
 
-def _diary_match_age(age: pd.Series) -> pd.Series:
+def _diary_match_age(age: pd.Series, *, allow_invalid: bool = False) -> pd.Series:
     years = pd.to_numeric(age, errors="coerce")
     valid = years.between(0, FINE_CHILD_AGE_BAND_EDGES[-1]) & years.mod(1).eq(0)
+    if allow_invalid:
+        return years.where(valid)
     n_invalid = int((~valid.fillna(False)).sum())
     if n_invalid:
         raise ValueError(f"Diary matching needs HP_ALTER in whole years: {n_invalid} invalid age(s)")
     return years
 
 
-def diary_match_classes(main_status: pd.Series, age: pd.Series) -> pd.DataFrame:
-    """Return the index-aligned MiD role, age band and employment for diary matching."""
+def diary_match_classes(
+    main_status: pd.Series, age: pd.Series, *, allow_invalid_age: bool = False,
+) -> pd.DataFrame:
+    """Return MiD role, age band and employment, with an absent band for tolerated invalid ages."""
     status = pd.to_numeric(main_status, errors="coerce")
     # Keep the student layer's status_unknown semantics without pulling its input
     # readers into the PopulationSim stages' source hashes.
     unknown = status.isna() | status.eq(TAET_NO_ANSWER)
     role = status.map(_DIARY_ROLE_BY_STATUS).fillna("other").mask(unknown, "unknown")
     band = pd.cut(
-        _diary_match_age(age), bins=_DIARY_AGE_BAND_EDGES, labels=_DIARY_AGE_BAND_LABELS,
+        _diary_match_age(age, allow_invalid=allow_invalid_age), bins=_DIARY_AGE_BAND_EDGES, labels=_DIARY_AGE_BAND_LABELS,
     ).astype(object)
     return pd.DataFrame({
         "education_role": role,

@@ -189,24 +189,31 @@ class _FakeContext:
         self.info[key] = value
 
 
-def test_completed_donor_stage_execute_returns_frames_and_writes_trace(tmp_path):
+@pytest.mark.parametrize("override", [None, False])
+def test_completed_donor_stage_execute_returns_frames_and_writes_trace(tmp_path, override):
+    from braunschweig.popsim.stage.config_keys import KEY_DONOR_MATCH_EDUCATION_ROLE
     (tmp_path / "mid").mkdir()
     _write_mid_attribute_fixture(tmp_path / "mid")
     cache = tmp_path / "cache"
     cache.mkdir()
-    ctx = _FakeContext(
-        {
-            "braunschweig.population.popsim.mid_raw_path": str(tmp_path / "mid"),
-            "random_seed": 1234,
-            "braunschweig.population.popsim.seed_day_filter": "default",
-            "braunschweig.population.popsim.weekend_plan_match": True,
-            "braunschweig.population.popsim.diary_plan_match": True,
-            "braunschweig.population.popsim.exclude_holiday_plan_sources": True,
-            "braunschweig.population.popsim.exclude_rbw_legs": True,
-            "braunschweig.population.popsim.drop_leading_arrive_home_leg": True,
-        },
-        cache,
-    )
+    wege_path = tmp_path / "mid" / "MiD2023_Wege.csv"
+    pd.read_csv(wege_path).assign(pkw_fmf=2).to_csv(wege_path, index=False)
+    values = {
+        "braunschweig.population.popsim.mid_raw_path": str(tmp_path / "mid"),
+        "random_seed": 1234,
+        "mid_passenger_availability": False,
+        "braunschweig.population.popsim.seed_day_filter": "default",
+        "braunschweig.population.popsim.weekend_plan_match": True,
+        "braunschweig.population.popsim.diary_plan_match": True,
+        "braunschweig.population.popsim.exclude_holiday_plan_sources": True,
+        "braunschweig.population.popsim.exclude_rbw_legs": True,
+        "braunschweig.population.popsim.drop_leading_arrive_home_leg": True,
+    }
+    if override is not None:
+        values[KEY_DONOR_MATCH_EDUCATION_ROLE] = override
+    configured = _RecordingConfigureContext(values)
+    cd.configure(configured)
+    ctx = _FakeContext(configured.calls | values, cache)
     result = cd.execute(ctx)
     assert len(result.households) > 0
     assert len(result.persons) > 0
@@ -216,6 +223,9 @@ def test_completed_donor_stage_execute_returns_frames_and_writes_trace(tmp_path)
     assert (cache / cd.DIARY_TRACE_FILE).is_file()
     # Build reports surfaced as run info.
     assert "member_completion_filled" in ctx.info
+    assert ctx.info["donor_match_education_role"] is (override is None)
+    if override is None:
+        assert "hh_jointly_observed" in pd.read_parquet(cache / cd.WEEKEND_TRACE_FILE)
     assert "seed_completeness_rate" in ctx.info
 
 

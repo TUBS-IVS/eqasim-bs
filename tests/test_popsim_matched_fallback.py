@@ -17,6 +17,7 @@ import logging
 
 import numpy as np
 import pandas as pd
+import pytest
 
 from braunschweig.popsim import trips as popsim_trips
 
@@ -190,3 +191,179 @@ def test_shared_chain_matching_constants_are_single_sourced():
     assert chain_matching.effective_minimum_observations(2) == 1
     assert chain_matching.effective_minimum_observations(1000) == 20
     assert chain_matching.effective_minimum_observations(0) == 1
+
+
+@pytest.fixture
+def diary_repair_inputs():
+    # The resident's host, attribute respondent and observed trip respondent
+    # have distinct keys. Only the last one supplies the diary evidence.
+    persons = pd.DataFrame({
+        "person_id": range(1, 8), "H_ID": range(11, 18), "P_ID": 1,
+        "attribute_source_H_ID": range(21, 28), "attribute_source_P_ID": 2,
+        "source_H_ID": range(31, 38), "source_P_ID": 3,
+        "sex": 1, "age": 30, "HP_ALTER": 30, "P_TAET": 5,
+        "P_FSCHEIN": [2, 1, 1, 1, 1, 1, 1],
+        "employed": False, "socioprofessional_class": [1, 1, 2, 2, 1, 2, 2],
+        "ZENSUS100m": "c1",
+    })
+    wege = pd.concat([
+        _coded_wege(31, 3, [1], [4]).assign(P_TAET=5, HP_ALTER=30),
+        _valid_wege(32, 3, [2, 8], [5, 5], [(8, 0, 8, 10), (15, 0, 15, 10)])
+        .assign(P_TAET=5, HP_ALTER=[30, np.nan]),
+        _valid_wege(33, 3, [2, 8], [4, 4], [(8, 0, 8, 20), (17, 0, 17, 20)])
+        .assign(P_TAET=5, HP_ALTER=31, pkw_fmf=[2, 3]),
+        _valid_wege(34, 3, [11], [4], [(10, 0, 10, 20)])
+        .assign(P_TAET=5, HP_ALTER=31, pkw_fmf=2),
+        _valid_wege(35, 3, [2, 8], [5, 5], [(9, 0, 9, 10), (14, 0, 14, 10)])
+        .assign(P_TAET=10, HP_ALTER=30),
+        _coded_wege(36, 3, [4, 8], [5, 5])
+        .assign(P_TAET=5, HP_ALTER=31, wegmin_imp1=12.0, W_FOLGETAG=701),
+        _valid_wege(37, 3, [4, 8], [5, 5], [(9, 0, 9, 10), (14, 0, 14, 10)])
+        .assign(P_TAET=5, HP_ALTER=19),
+    ], ignore_index=True)
+    # Different sex keeps the stage-A resident's valid diary out of target 1's
+    # pool, even though its actual respondent fits the hard diary constraints.
+    persons.loc[persons["person_id"].eq(6), "sex"] = 2
+    return persons, wege.assign(W_RBW=0, W_SO1=1)
+
+
+@pytest.mark.parametrize("eligible", [True, False])
+def test_stage_b_checks_observed_diary_before_copying_full_chain(diary_repair_inputs, eligible):
+    from braunschweig.popsim.unused_mid_wege_columns import drop_unused_mid_wege_columns
+
+    persons, wege = diary_repair_inputs
+    if not eligible:
+        wege.loc[wege["H_ID"].eq(34), "P_TAET"] = 10
+
+    flags = dict(resample=True, random_seed=1234)
+    legacy, legacy_report = popsim_trips.build_validated_trip_table(
+        persons, drop_unused_mid_wege_columns(wege, log_tag="[test]"), **flags)
+    assert legacy_report.is_valid
+    assert legacy.loc[legacy["person_id"].eq(1), "chain_donor_id"].tolist() == [5, 5]
+
+    def build():
+        return popsim_trips.build_validated_trip_table(
+            persons, wege, donor_match_education_role=True, **flags)
+
+    checked, report = build()
+    pd.testing.assert_frame_equal(checked, build()[0])
+    assert report.is_valid
+    assert "diary_private_car_driver_leg" not in checked
+    keep = ["person_id", "H_ID", "P_ID", "W_ID", "following_purpose",
+            "departure_time", "arrival_time", "is_synthetic_closure", "trip_index"]
+    pd.testing.assert_frame_equal(
+        checked.loc[checked["person_id"].ne(1), keep].reset_index(drop=True),
+        legacy.loc[legacy["person_id"].ne(1), keep].reset_index(drop=True),
+    )
+    assert checked.loc[checked["person_id"].eq(6), "time_imputed"].all()
+    replacement = checked.loc[checked["person_id"].eq(1)]
+    if not eligible:
+        assert replacement.empty
+        return
+    assert list(checked.columns) == list(legacy.columns)
+    assert checked.dtypes.equals(legacy.dtypes)
+    assert replacement["chain_donor_id"].tolist() == [4, 4]
+    assert replacement["is_synthetic_closure"].tolist() == [False, True]
+    assert replacement["following_purpose"].tolist() == ["education", "home"]
+    assert replacement["H_ID"].iloc[0] == 34
+    assert replacement["P_ID"].iloc[0] == 3
+    assert replacement["trip_index"].tolist() == [0, 1]
+    copied = [c for c in keep if c != "person_id"]
+    pd.testing.assert_frame_equal(
+        replacement[copied].reset_index(drop=True),
+        checked.loc[checked["person_id"].eq(4), copied].reset_index(drop=True),
+    )
+
+
+@pytest.mark.parametrize("frame,missing", [
+    ("persons", "sex"), ("persons", "P_FSCHEIN"),
+    ("wege", "P_TAET"), ("wege", "pkw_fmf"),
+])
+def test_enabled_stage_b_rejects_missing_schema(diary_repair_inputs, frame, missing):
+    persons, wege = diary_repair_inputs
+    if frame == "persons":
+        persons = persons.drop(columns=missing)
+    else:
+        wege = wege.drop(columns=missing)
+    with pytest.raises(ValueError, match=missing):
+        popsim_trips.build_validated_trip_table(
+            persons, wege, resample=True, random_seed=1234, donor_match_education_role=True)
+
+
+@pytest.mark.parametrize("enabled", [None, False])
+def test_mixed_diary_repair_reaches_normal_mid_adapter(diary_repair_inputs, monkeypatch, enabled):
+    from synpp.pipeline import ConfigurationContext
+    from braunschweig.popsim import trips_stage
+    from braunschweig.popsim.sources.mid import MidSource
+    from braunschweig.popsim.stage.config_keys import KEY_DONOR_MATCH_EDUCATION_ROLE
+
+    persons, wege = diary_repair_inputs
+    monkeypatch.setattr(MidSource, "load_donor", lambda self, path: (None, None, wege))
+    config = {
+        "random_seed": 1234, "data_path": ".", "braunschweig.population.popsim.mid_dir": ".",
+        "braunschweig.population.popsim.keep_overnight_open_ends": False,
+        "braunschweig.population.popsim.closure_dwell_model": "fixed_1h",
+    }
+    if enabled is not None:
+        config[KEY_DONOR_MATCH_EDUCATION_ROLE] = enabled
+    configured = ConfigurationContext(config)
+    trips_stage.configure(configured)
+
+    class ExecuteContext:
+        def stage(self, alias):
+            assert alias == "persons"
+            return persons
+
+        def config(self, key):
+            return configured.required_config[key]
+
+    # Observe the actual merge boundary while running both production repair stages.
+    original_build = popsim_trips.build_trip_table
+
+    def track_build(recipient_frame, raw, **kwargs):
+        assert "pkw_fmf" not in raw
+        table = original_build(recipient_frame, raw, **kwargs)
+        marker = "diary_private_car_driver_leg"
+        if enabled is None:
+            driver_legs = table.loc[table["person_id"].eq(3), marker]
+            assert driver_legs.tolist() == [False, True]
+        else:
+            assert marker not in table
+        return table
+
+    monkeypatch.setattr(popsim_trips, "build_trip_table", track_build)
+    table = trips_stage.execute(ExecuteContext())
+    assert "diary_private_car_driver_leg" not in table
+    assert "pkw_fmf" not in table
+    replacement = table.loc[table["person_id"].eq(1)]
+    assert replacement["chain_donor_id"].tolist() == ([4, 4] if enabled is None else [5, 5])
+    assert replacement["is_synthetic_closure"].tolist() == ([False, True] if enabled is None else [False, False])
+    assert replacement["following_purpose"].iloc[-1] == "home"
+
+
+@pytest.mark.parametrize("missing", [False, True])
+def test_custom_diary_join_keys_and_conflicting_observed_evidence(diary_repair_inputs, monkeypatch, missing):
+    persons, wege = diary_repair_inputs
+    names = {"H_ID": "household_key", "P_ID": "respondent_key"}
+    original = popsim_trips.build_trip_table
+
+    def with_invalid_observed_source(*args, **kwargs):
+        table = original(*args, **kwargs)
+        row = table["person_id"].eq(3) & table["W_ID"].eq(2)
+        table.loc[row, "household_key"] = np.nan if missing else 99
+        # The older resident can drive. Missing/conflicting evidence alone
+        # must exclude candidate 3 even if its reported class fits.
+        return table
+
+    monkeypatch.setattr(popsim_trips, "build_trip_table", with_invalid_observed_source)
+    persons["P_FSCHEIN"] = 1
+    wege.loc[wege["H_ID"].eq(32), "HP_ALTER"] = 30
+    wege.loc[wege["H_ID"].eq(32), "P_TAET"] = 1  # Same role, different employment.
+    table, report = popsim_trips.build_validated_trip_table(
+        persons.rename(columns=names), wege.rename(columns=names),
+        household_col="household_key", person_col="respondent_key",
+        resample=True, random_seed=1234, donor_match_education_role=True,
+    )
+    assert report.is_valid
+    assert table.loc[table["person_id"].eq(1), "chain_donor_id"].tolist() == [4, 4]
+    assert len(table.loc[table["person_id"].eq(3)]) == 2

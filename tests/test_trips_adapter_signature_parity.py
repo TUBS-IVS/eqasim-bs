@@ -80,6 +80,7 @@ def test_implementation_exposes_the_expected_trip_building_keywords():
         # warn bound.
         "mid_day_placement",
         "mid_day_placement_inconsistent_warn_share",
+        "donor_match_education_role",
     }
 
 
@@ -116,10 +117,11 @@ def test_mid_adapter_forwards_the_round_trip_flag_to_the_implementation(monkeypa
     monkeypatch.setattr(trips_stage, "run", _fake_run)
     result = MidSource().build_trips(
         persons=None, donor_trips=None, random_seed=42,
-        explicit_round_trip_purposes=False,
+        explicit_round_trip_purposes=False, donor_match_education_role=True,
     )
     assert result == "sentinel"
     assert seen["explicit_round_trip_purposes"] is False
+    assert seen["donor_match_education_role"] is True
     assert seen["random_seed"] == 42
 
 
@@ -127,8 +129,9 @@ def test_mid_adapter_forwards_the_round_trip_flag_to_the_implementation(monkeypa
     ("escort_passive_from_adult", True, "escort_passive_from_adult"),
     ("passive_pair_max_gap_minutes", 20.0, "escort_passive_pair_max_gap_minutes"),
     ("passive_pair_adult_min_age_years", 14, "escort_passive_pair_adult_min_age_years"),
+    ("donor_match_education_role", True, "donor_match_education_role"),
 ])
-def test_entd_adapter_rejects_each_passive_escort_keyword_by_name(keyword, value, key_in_message):
+def test_entd_adapter_rejects_unsupported_mid_keyword_by_name(keyword, value, key_in_message):
     """Fix round 1 (m9): accepting the keyword is not enough -- the ENTD donor has no MiD
     W_ZWECK 13 and no household diary to pair against, so a non-default value must RAISE with
     a message naming the CONFIG key to change (CLAUDE.md: no silent no-ops)."""
@@ -137,3 +140,23 @@ def test_entd_adapter_rejects_each_passive_escort_keyword_by_name(keyword, value
                                  **{keyword: value})
     assert key_in_message in str(excinfo.value)
     assert "popsim_open" in str(excinfo.value)
+
+
+@pytest.mark.parametrize("source,override,expected", [
+    ("mid", None, True), ("mid", False, False), ("entd", None, False),
+])
+def test_composed_config_resolves_the_same_diary_switch_in_both_stages(source, override, expected):
+    from synpp.pipeline import ConfigurationContext
+    from braunschweig.config_compose import compose
+    from braunschweig.popsim import completed_donor
+    from braunschweig.popsim.stage.config_keys import KEY_DONOR_MATCH_EDUCATION_ROLE, KEY_SOURCE
+
+    config = compose("configs/base_bs.yml", "configs/overlays/test_100pct.yml")["config"]
+    config[KEY_SOURCE] = source
+    if override is not None:
+        config[KEY_DONOR_MATCH_EDUCATION_ROLE] = override
+    for stage in (completed_donor, trips_stage):
+        context = ConfigurationContext(config)
+        stage.configure(context)
+        assert context.required_config[KEY_DONOR_MATCH_EDUCATION_ROLE] is expected
+        assert KEY_DONOR_MATCH_EDUCATION_ROLE not in context.volatile_config

@@ -430,6 +430,7 @@ class EntdSource:
         time_imputation_mode: str | None = None,
         mid_day_placement: str | None = None,
         mid_day_placement_inconsistent_warn_share: float | None = None,
+        donor_match_education_role: bool = False,
     ) -> pd.DataFrame:
         """Build the synthesis.population.trips contract DataFrame from ENTD trips.
 
@@ -504,11 +505,17 @@ class EntdSource:
         """
         from braunschweig.popsim.stage.config_keys import (
             ENTD_REJECTED_KEYS, KEY_CLOSURE_DWELL_MODEL, KEY_DEPARTURE_TIME_MODEL,
+            KEY_DONOR_MATCH_EDUCATION_ROLE,
             KEY_DROP_LEADING_ARRIVE_HOME_LEG, KEY_ESCORT_PASSIVE_FROM_ADULT,
             KEY_EXCLUDE_RBW_LEGS, KEY_KEEP_OVERNIGHT_OPEN_ENDS,
             KEY_PASSIVE_PAIR_ADULT_MIN_AGE_YEARS, KEY_PASSIVE_PAIR_MAX_GAP_MINUTES,
             KEY_W_ZWECK_10_AS_LEISURE,
         )
+        if donor_match_education_role != ENTD_REJECTED_KEYS[KEY_DONOR_MATCH_EDUCATION_ROLE]:
+            raise ValueError(
+                "[popsim.sources.entd] Diary compatibility requires MiD respondent and leg evidence; "
+                f"set {KEY_DONOR_MATCH_EDUCATION_ROLE} to False for popsim_open runs."
+            )
         if departure_time_model != ENTD_REJECTED_KEYS[KEY_DEPARTURE_TIME_MODEL]:
             raise ValueError(
                 f"[popsim.sources.entd] departure_time_model={departure_time_model!r} is not "

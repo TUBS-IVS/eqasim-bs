@@ -455,6 +455,7 @@ def test_mid_source_and_trips_execute_forward_off_switch(monkeypatch):
                 "escort_purpose": False,
                 "explicit_round_trip_purposes": True,
                 "braunschweig.performance.plan_validation": False,
+                "braunschweig.population.popsim.donor_match_education_role": False,
             }
             defaults = {
                 "escort_passive_education": False,

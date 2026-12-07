@@ -680,6 +680,7 @@ def run(
     time_imputation_mode: str | None = None,
     mid_day_placement: str | None = None,
     mid_day_placement_inconsistent_warn_share: float | None = None,
+    donor_match_education_role: bool = False,
 ) -> pd.DataFrame:
     """Build popsim_mid trips in the synthesis.population.trips 11-column contract.
 
@@ -894,6 +895,7 @@ def run(
         time_imputation_mode=time_imputation_mode,
         mid_day_placement=mid_day_placement,
         mid_day_placement_inconsistent_warn_share=mid_day_placement_inconsistent_warn_share,
+        donor_match_education_role=donor_match_education_role,
     )
 
     if "is_synthetic_closure" in table.columns:
@@ -1003,6 +1005,7 @@ def configure(context):
     # with (braunschweig.popsim.stage.config_keys is the single home for both halves).
     from braunschweig.popsim.stage.config_keys import (
         DEFAULT_CLOSURE_DWELL_MODEL, DEFAULT_DEPARTURE_TIME_MAX_MEDIAN_SHIFT_HOURS,
+        DEFAULT_DONOR_MATCH_EDUCATION_ROLE, ENTD_REJECTED_KEYS, KEY_DONOR_MATCH_EDUCATION_ROLE, KEY_SOURCE,
         DEFAULT_DEPARTURE_TIME_MIN_MODEL_N, DEFAULT_DEPARTURE_TIME_MIN_REFERENCE_N,
         DEFAULT_DEPARTURE_TIME_MODEL, DEFAULT_DROP_LEADING_ARRIVE_HOME_LEG,
         DEFAULT_ESCORT_PASSIVE_EDUCATION, DEFAULT_ESCORT_PASSIVE_FROM_ADULT,
@@ -1156,9 +1159,12 @@ def configure(context):
     context.config("braunschweig.population.popsim.mid_dir")
     # Donor source identifier: must match the value configured in popsim.stage
     # (default "mid" -> MidSource -> mid.load_mid_wege + trips_stage.run, byte-identical).
-    context.config("braunschweig.population.popsim.source", "mid")
-
-    source_name = context.config("braunschweig.population.popsim.source", "mid")
+    source_name = context.config(KEY_SOURCE, "mid")
+    context.config(
+        KEY_DONOR_MATCH_EDUCATION_ROLE,
+        ENTD_REJECTED_KEYS[KEY_DONOR_MATCH_EDUCATION_ROLE] if source_name == "entd"
+        else DEFAULT_DONOR_MATCH_EDUCATION_ROLE,
+    )
     if source_name == "entd":
         # popsim_open: the full-composition ENTD frames (including all trips) come
         # from data.hts.entd.FILTERED, NOT data.hts.selected (= reweighted, which
@@ -1172,6 +1178,7 @@ def execute(context):
     from braunschweig.popsim.stage.config_keys import (
         KEY_DEPARTURE_TIME_MAX_MEDIAN_SHIFT_HOURS, KEY_DEPARTURE_TIME_MIN_MODEL_N,
         KEY_DEPARTURE_TIME_MIN_REFERENCE_N, KEY_DEPARTURE_TIME_MODEL,
+        KEY_DONOR_MATCH_EDUCATION_ROLE, KEY_SOURCE,
     )
 
     # Resolved FIRST, before any upstream stage output is pulled in: a misconfigured
@@ -1194,10 +1201,12 @@ def execute(context):
     mid_dir = context.config("braunschweig.population.popsim.mid_dir")
     # synpp's ExecuteContext.config() takes only the key; the default ("mid") is
     # registered in configure().
-    source_name = context.config("braunschweig.population.popsim.source")
+    source_name = context.config(KEY_SOURCE)
+    donor_match_education_role = bool(context.config(KEY_DONOR_MATCH_EDUCATION_ROLE))
 
     source = sources.get_source(source_name)
-    logger.info("[trips_stage] active donor source: %s", source.name)
+    logger.info("[trips_stage] active donor source: %s, diary compatibility: %s",
+                source.name, donor_match_education_role)
 
     # Load donor tables through the source adapter.
     # For source="mid": reads MiD CSV files from mid_dir (byte-identical).
@@ -1217,8 +1226,13 @@ def execute(context):
         # ADR-0138: prune unused and raw-only MiD Wege columns before the persons x Wege
         # join copies each column once per synthetic trip. Rebinding also releases the
         # full-width frame before the trip build runs.
+        driver_legs = (
+            popsim_trips.diary_private_car_driver_evidence(donor_trips) if donor_match_education_role else None
+        )
         donor_trips = _unused_mid_wege_columns.drop_unused_mid_wege_columns(
             donor_trips, log_tag="[trips_stage]")
+        if driver_legs is not None:
+            donor_trips[popsim_trips.DIARY_PRIVATE_CAR_DRIVER_LEG] = driver_legs
 
     # Declared in configure(); ExecuteContext.config() takes the key alone.
     from braunschweig.popsim.stage.config_keys import (
@@ -1293,4 +1307,5 @@ def execute(context):
         time_imputation_mode=time_imputation_mode,
         mid_day_placement=mid_day_placement,
         mid_day_placement_inconsistent_warn_share=mid_day_placement_inconsistent_warn_share,
+        donor_match_education_role=donor_match_education_role,
     )

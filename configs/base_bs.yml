@@ -465,6 +465,8 @@ config:
   # docs/runs/student-synthesis-smoke-20261127.yml. Volatile (a log threshold only): changing it
   # rebuilds neither completed_donor nor PopulationSim.
   braunschweig.population.popsim.donor_match_student_status: true
+  # donor_match_education_role defaults to true for MiD and false for ENTD.
+  # Set braunschweig.population.popsim.donor_match_education_role: false to reproduce legacy MiD draws.
   braunschweig.population.popsim.donor_match_student_fallback_warn_share: 0.2
   # Exclude MiD reporting days that fell on a public holiday at the residence
   # (feiertag == 1, 5.2 % of weekday diary persons) from plan sources AND from the
