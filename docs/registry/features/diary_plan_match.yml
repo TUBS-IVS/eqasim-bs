@@ -188,6 +188,6 @@ assessment:
   by: null
   date: null
   pending_reason: |
-    The historical mobility measurement covers the previous diary matching policy. The
-    resident-scale effect of the diary compatibility rule (ADR-0221) is pending. See the
-    run manifest mid-diary-compatibility-2026-12-07 for the measured comparison scope.
+    Run mid-diary-compatibility-2026-12-07 measures the full resident comparison for ADR-0221.
+    The independent review confirmed compatible replacement diaries across all three selection
+    paths. External validation of attendance at the assigned facilities remains open.

@@ -26,4 +26,4 @@ The MiD production switch is `braunschweig.population.popsim.donor_match_educati
 
 ## Evidence
 
-See the [plan-source documentation](../codebase/notes/popsim-plan-source-resolution.md#diary-compatibility-across-stages) for provenance and the [comparison manifest](../runs/mid-diary-compatibility-2026-12-07.yml) for measured outcomes and pending checks.
+See the [plan-source documentation](../codebase/notes/popsim-plan-source-resolution.md#diary-compatibility-across-stages) for provenance and the [comparison manifest](../runs/mid-diary-compatibility-2026-12-07.yml) for the paired resident results and the independent review.

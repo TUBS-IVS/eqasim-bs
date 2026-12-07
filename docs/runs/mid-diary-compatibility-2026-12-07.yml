@@ -318,10 +318,9 @@ validation:
     SrV query selected MITTL_WERKTAG=1, E_ANZ_WEGE>=0, GEWICHT_P_ZENSUS>=0, V_ALTER>=20 and
     positive V_ERW outside 6/7/8. An E_ZWECK_9 education destination of 3 or 4 was reported by
     191/13,355, or 1.47% person-weighted. This is a related regional participation reference.
-    It cannot validate an institution, observed attendance or an ON simulation. Remaining
-    editorial correction for finalization: the diary_plan_match feature assessment still describes
-    the resident-scale comparison as pending. Point it to this completed synthesis measurement
-    and keep the external attendance assessment open.
+    Validation of attendance at individual facilities requires provider evidence. The
+    diary_plan_match feature assessment points to this completed resident comparison and
+    records the remaining external validation question.
 issues: []
 decisions:
 - ADR-0211
