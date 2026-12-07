@@ -54,24 +54,33 @@ pipeline:
     are under off/cache and on/cache. The log names are logs/donor-off.launch.log,
     logs/donor-on.launch.log, logs/audit-donor-off-expanded.log, logs/audit-donor-on.log,
     logs/audit-availability-on.log, logs/donor-source-change.json and logs/audit-resident-frozen.log.
-    The follow-up retained both arm caches and runs one target at a time with one PopulationSim
-    worker in both arms. Staged config digests and stage keys are in logs/resident-staged-config.sha256
-    and logs/resident-staged-keys.json. Target-specific logs and exit files use logs/staged-<phase>-<arm>.*.
+    The follow-up retained both arm caches and runs one target at a time with two PopulationSim
+    workers in both arms. The worker setting changed before either fit started. The same keys
+    for the PopulationSim and sampled checkpoints are used by the final target and all applicable
+    predecessor targets. Staged config digests and stage keys are in logs/resident-staged-config.sha256
+    and logs/resident-staged-keys.json. Target-specific server logs use logs/staged-<phase>-<arm>.*.
+    In private laptop WSL2 the config hashes and cache verifications are in logs/local-config.sha256,
+    logs/local-checkpoint-hashes.json and logs/local-cache-{off,on}.log. Run outputs are isolated
+    under local-runs/{off,on}/cache and local-runs/{off,on}/popsim_work. See
+    logs/local-population.launch.log, logs/local-resident.launch.log and logs/local-<phase>-<arm>.*
+    for phase timestamps, resource samples and exit codes. The four phases are PopulationSim,
+    sampling, trips and education. Their config paths and the private root are in the local handoff.
 classification:
 - ab_test
 status:
   execution: partial
   notes: >-
-    Both donor arms completed. The resident arms were prepared through the input and cache preflights.
-    The final education targets await adequate memory. At 17:11 CET on 7 December the run host had 19 GiB available
-    memory, exhausted swap and 233 GiB free disk. Its ongoing MATSim job used 74,412,124 KiB RSS.
-    The archived trip stage alone used 27.8 GiB peak RSS. The archived PopulationSim workers used
-    34.1 GiB peak private memory in aggregate, plus the driver. This prevents a like-for-like resident
-    run under the current resource conditions. See logs/resident-resource-check.txt and the private
-    plan handoff. The single staged launcher started the OFF donor refresh at 19:48 CET using
-    the final executable revision. It retains completed prerequisites and starts each larger stage
-    only when its memory gate passes. No resident ON assignment, realised control fit or late
-    matching rate is reported.
+    Both donor arms completed, and their final-code refreshes on the comparison host exited 0
+    with unchanged output digests. The host coordinator was stopped before PopulationSim.
+    The full resident run moved to private laptop WSL2. Its OFF PopulationSim target started
+    at 20:36:50 CET with 30.25 GiB available and 8 GiB swap free. The arms run in sequence using two
+    PopulationSim workers and the archived solver environment. Each arm has 25 verified local
+    cache hits and 10 stages to execute. The other targets wait for the local predecessor exit
+    codes. OFF PopulationSim and sampling exited 0 at 20:44 CET, with the archived population
+    size of 1,129,483. Both resulting population pickles are byte-identical to frozen production.
+    The PopulationSim JSON sidecar differs solely in three output path fields. Its student Kreis
+    target CSV is identical. ON PopulationSim started at 20:44:20 CET. Final trip, assignment and
+    control-fit results are pending.
 validation:
 - metric: donor preparation OFF parity
   reference: frozen production completed donor stage and both original Parquet traces
@@ -171,10 +180,16 @@ validation:
     2,337 students aged 18 or older. All 60 unstratified batches receive the complete seed,
     so the frozen fit cannot be reused for ON. The 60 OFF final outputs and archived input
     fingerprints were physically copied. The production runner checks their configuration and
-    full input fingerprints before reuse. No frozen sampled or location table was assigned to
+    full input fingerprints before reuse. The local OFF run accepted all 60 fingerprints at 20:41:48
+    CET, ran no new OFF solver jobs and merged all 60 completed batches without skips in the merge.
+    No frozen sampled or location table was assigned to
     a new stage key. The historical trip stage log contains 33 single-process observations,
-    with peak sampled RSS 24.92 GiB and high-water RSS 27.84 GiB. Lower batch concurrency reduces
-    PopulationSim worker memory but leaves that single-process trip stage's peak requirement.
+    with peak sampled RSS 24.92 GiB and high-water RSS 27.84 GiB. For PopulationSim, the
+    main process reached 17.14 GiB high-water RSS before workers started. During the solver
+    phase it reached 2.00 GiB sampled RSS. At most 14 solver workers ran within the 29-process
+    tree, and the highest single-solver high-water RSS was 3.40 GiB. The driver peaks describe
+    separate phases. Lower batch concurrency reduces the parallel solver footprint, while the
+    trip stage has its separate single-process peak. See logs/resident-stage-resource-concurrency.json.
     Sources are logs/resident-education-seed-parity-verified.log, logs/resident-minimum-dag.log,
     logs/resident-stage-resource-baseline.json and logs/resident-staged.launch.log.
 issues: []
