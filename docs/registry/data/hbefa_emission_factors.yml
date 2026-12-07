@@ -2,7 +2,7 @@ dataset: hbefa_emission_factors
 title: HBEFA emission-factor tables (cold and warm, average and detailed)
 inventory_id: null
 provider: INFRAS (Handbook Emission Factors for Road Transport, HBEFA)
-vintage: unknown -- the HBEFA version to use is an open owner decision (issue #688)
+vintage: HBEFA 5.1 (owner decision 2026-11-26, ADR-0209); reference year of the export not chosen yet
 geography: unknown -- the country is chosen at export; Germany is intended
 crs: null
 roles:
@@ -19,8 +19,9 @@ acquisition:
     to 2025-12): the institute software share holds INFRAS installers of HBEFA 3.3 (file dated 2017-05) and
     HBEFA 4.1 (file dated 2019-09), and a 2020 master thesis under X:\lehre\05_studentische_arbeiten holds
     HBEFA 4.1 exports in the MATSim layout (reference years 2019 and 2030). No invoice or licence document
-    was found; file dates are not purchase dates. A 5.1 order via hbefa.net (upgrade from 4.1, invoice
-    unknown, standard licence as fallback) was prepared 2026-12-07; outcome unknown.
+    was found; file dates are not purchase dates. HBEFA 5.1 licence acquired via hbefa.net on 2026-12-07
+    (owner statement); licence type (upgrade or standard) and invoice number not recorded here. No table
+    has been exported yet.
   script: null
 storage:
   expected_path: |
@@ -40,7 +41,7 @@ requirements:
   matsim: not_needed
   production: optional
 licensing:
-  license: HBEFA licence agreement (INFRAS); installers of 3.3 and 4.1 exist at the institute, licence proof not found as of 2026-12-04 (see acquisition)
+  license: HBEFA licence agreement (INFRAS); HBEFA 5.1 licensed since 2026-12-07; older 3.3/4.1 licence proof not found (see acquisition)
   restricted: true
   redistribution: forbidden
 limitations: |
