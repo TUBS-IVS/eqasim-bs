@@ -154,7 +154,7 @@ validation:
     on a changed projected participation seed and validates both resident branches with the
     current donor lineage. Each resident cache contains its own donor output plus 24 valid
     physically copied static prerequisites (343,472,661 bytes per arm verified against stored
-    content digests). No new downstream dependency output hashes have been produced.
+    content digests). At this preparatory checkpoint downstream outputs were still pending. Final parent hashes are reconciled below.
     WSL2 regression at the clean executable-code commit passed 14,146 tests, skipped 354 and
     deselected four pipeline cases. The previous session had the same skipped cases, primarily
     dependent on local or restricted data. Focused Windows verification passed 232 with zero skipped.
@@ -253,6 +253,75 @@ validation:
     60 batches in each arm because the column is absent. Diagnostics used the final integer
     expansions without archived solver checkpoint stores. Tables are under
     local-runs/{off,on}/analysis/popsim_fit. Paired residuals are in logs/local-control-fit-off-on.csv.
+- metric: independent branch review and source lineage
+  reference: integrated parent 11ef658b through 81300535, raw MiD respondents and legs, both final resident caches
+  result: >-
+    Implementation verdict: accept the three MiD replacement paths. Household selection tests the
+    actual sources of every member slot for type, class and driver-free capacity before the H_GEW
+    draw. The individual paths retain P_GEW and the applicable weekday or mobile/any pool.
+    All 7,288 chosen source types agree with the original respondents. Late repair compares the
+    sampled target to the observed supplier after time repair, preserves the other valid chains
+    and copies the full selected chain. Of 996,009 valid ON donor residents, zero were excluded for
+    incomplete or conflicting evidence. The source-dependent defaults, OFF RNG/trace fixtures,
+    adapter schema and cache invalidation agree with the design. Reused the final-code Linux
+    regression and Windows checks recorded above. The review found no release-blocking code defect.
+    Independent joins using the raw person pair matched sampled age, main status, licence and
+    passenger access in every resident. Raw person age and main status also agreed with the Wege
+    fields on every observed leg. For copied days the leg keys agreed with the sampled chain donor's
+    source pair. Including trip-less residents, 421,309 OFF and 457,599 ON had a foreign final day.
+    OFF role, age, employment and driving contradictions on that denominator numbered 42,405,
+    36,641, 51,681 and 6,155. ON had zero in all four, with all profiles resolved. Every arm's
+    education-person set from either purpose column equalled the set of assigned resident IDs.
+    Of 3,218 OFF adult assignments finally supplied by ordinary replacement, 595 had previously
+    drawn a weekend replacement. Of the 1,697 cross-role cases within those 3,218, 334 had both
+    draws. Each counts once at the last supplier.
+- metric: selection effects and residuals under the new constraints
+  reference: both completed-donor reports, weekday and ordinary traces, raw respondent and resident-trip joins
+  result: >-
+    Joint household days were checked for distinct people from one survey household sharing the
+    reporting year, week and weekday. After the ordinary pass, 45,630 OFF versus 54,713 ON
+    household-route selections still met that definition. The 51,914 OFF count above is immediately
+    after the weekend draw. Student targets received student days on 4,011/4,416 OFF household
+    pairs versus 3,892/3,892 ON, on 558/558 ON individual weekend draws and on all ordinary draws
+    (2,341 OFF, 1,709 ON). Among foreign observed resident days the passenger-access difference
+    rose from 6.66% to 7.26%. The composition shifted toward the household path, where the count
+    rose from 24,375/199,262 to 28,928/257,321 even as the within-path rate fell. Ordinary draws
+    had 1,124/184,771 and 718/133,941, late replacements 328/3,489 and 398/3,907, and the new
+    weekend individual path 212/21,635 ON. The separate never-passenger lift counts are above.
+    The 5,783 ON non-employed residents with a foreign own-workplace leg received 6,219 such legs
+    from people in non-employed main-status classes themselves, including students and retirees.
+    OFF had 12,486 such legs in 11,319 recipients. Main-status class and observed workplace
+    purpose measure different attributes. The 215 restricted ON original drivers are retained
+    survey reports. The small increase in spatial fitting error and the increased passenger-class
+    mismatch are tradeoffs for the maintainer's activation decision.
+- metric: adult education participation and limits on school attendance inference
+  reference: paired source trips and assignment registers, SrV 2023 persons and trips, frozen iteration-20 site and hour tables
+  result: >-
+    Scientific verdict: accept elimination of the specified foreign-day incompatibilities and
+    the measured change in planned destinations for this production configuration and seed.
+    Compatible adult assignments increased from 8,647 to 11,567 while the 5,821 cross-role
+    assignments disappeared. The two populations were fitted separately. All 14,283 ON observed
+    education-bound legs of those adults carried MiD W_ZWECK 3 (training establishment/school),
+    including all 33 at Westerbeck. A total of 2,471 ON adult assignments still had a supplier
+    with a different detailed main status inside the permitted classes. Among the 403 sites,
+    primary-only register institutions received 6,078 OFF and 4,765 ON adult assignments.
+    At abs_34034 the primary cohort was 173/183 and the adult cohort 44/24 (OFF/ON).
+    Source-day adult legs arriving at 06:00 through 08:59 numbered 32/20 at the site, within
+    totals of 53/33. Historical iteration 20 recorded 40 adult visitors and 49 starts there,
+    and 13,705 visitors and 17,044 starts regionally. ON ends at synthesis. School-register
+    membership and distance cannot establish a course, provider or attendance at the chosen site.
+    The municipal directory locates the primary school at Am Felde 2. Die Sassenburg 01/2026,
+    page 22, advertises evening courses at the IGS, Hauptstrasse 110, a different institution.
+    For the archived SrV plausibility comparison, select present residents aged 20 or older
+    with known main status outside 8/9/10 in the same 44 municipalities (residential ARS to AGS).
+    Adult assignments changed from 9,480/576,602 (1.64%) to 7,587/576,615 (1.32%). The independent
+    SrV query selected MITTL_WERKTAG=1, E_ANZ_WEGE>=0, GEWICHT_P_ZENSUS>=0, V_ALTER>=20 and
+    positive V_ERW outside 6/7/8. An E_ZWECK_9 education destination of 3 or 4 was reported by
+    191/13,355, or 1.47% person-weighted. This is a related regional participation reference.
+    It cannot validate an institution, observed attendance or an ON simulation. Remaining
+    editorial correction for finalization: the diary_plan_match feature assessment still describes
+    the resident-scale comparison as pending. Point it to this completed synthesis measurement
+    and keep the external attendance assessment open.
 issues: []
 decisions:
 - ADR-0211
@@ -262,7 +331,7 @@ notes: >-
   This run measures the change in sampled residents, recorded diary provenance, fits and planned
   education destinations. The historical iteration-20 experienced starts are a separate measurement.
   The change in attendance and the suitability of individual facilities are outside the paired run.
-  Independent scientific review and the maintainer's activation decision follow in Session 5b.
+  Session 5b recommends enabling the rule for MiD synthesis. Production activation remains a maintainer decision.
 source: >-
   Production overlay and locked environment, the repository launcher, the saved frozen stage outputs
   and the parameterized audit scripts in the restricted comparison run directory.
