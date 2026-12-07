@@ -15,7 +15,12 @@ acquisition:
     Exported by a licence holder from the HBEFA software (https://www.hbefa.net), four files: cold-start
     and warm emission factors, each once as fleet average per vehicle category and once detailed per
     sub-segment. Never downloaded by a script. Whether the institute holds a licence was not clarified
-    as of 2026-11-26 (issue #688).
+    as of 2026-11-26 (issue #688). Searched 2026-12-04 (shares S:, X:\ivs, X:\lehre, T:, local Outlook back
+    to 2025-12): the institute software share holds INFRAS installers of HBEFA 3.3 (file dated 2017-05) and
+    HBEFA 4.1 (file dated 2019-09), and a 2020 master thesis under X:\lehre\05_studentische_arbeiten holds
+    HBEFA 4.1 exports in the MATSim layout (reference years 2019 and 2030). No invoice or licence document
+    was found; file dates are not purchase dates. A 5.1 order via hbefa.net (upgrade from 4.1, invoice
+    unknown, standard licence as fallback) was prepared 2026-12-07; outcome unknown.
   script: null
 storage:
   expected_path: |
@@ -35,7 +40,7 @@ requirements:
   matsim: not_needed
   production: optional
 licensing:
-  license: HBEFA licence agreement (INFRAS); licence status and version at the institute unknown as of 2026-11-26
+  license: HBEFA licence agreement (INFRAS); installers of 3.3 and 4.1 exist at the institute, licence proof not found as of 2026-12-04 (see acquisition)
   restricted: true
   redistribution: forbidden
 limitations: |
