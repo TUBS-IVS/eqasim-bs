@@ -1,0 +1,1225 @@
+# Indicator catalogue of UCFL work package MOB (tasks MOB-03 to MOB-07), model-linked.
+#
+# Single source of truth: braunschweig/indicators/catalogue.py validates it and renders the
+# Excel view for the project partners. Stage braunschweig.indicators.compute refuses to finish
+# when an id marked "computed" here is not produced, or when it produces an id that is not here.
+#
+# Every number in this file is a definition, a threshold or an assumption, never a result.
+# Time base: every daily value refers to ONE simulated average working day. Uncertainty: values
+# come from one simulation seed; seed variance and sampling error are not yet reported (planned:
+# repeated runs or a bootstrap over persons for small cells).
+# Model output is model output: no indicator value is validated by being listed here.
+format: 1
+
+indicators:
+
+# --- Urban structure (MOB-03): the 5D/7D built-environment dimensions ------------------------
+- id: US01
+  group: urban_structure
+  plan_task: MOB-03
+  name_en: Residential density
+  name_de: Einwohnerdichte
+  definition: Residents of the study area living in the zone, per km2 of zone land area.
+  unit: residents per km2
+  spatial_levels: [study_area, kreis, gemeinde, regiostar7, grid_1km]
+  person_groups: false
+  sources: [CERVERO_KOCKELMAN_1997, EWING_CERVERO_2010]
+  rationale: Density is the first D of the built-environment framework and the dimension with the most evidence on travel distance and mode.
+  model:
+    status: computed
+    method: Count of synthetic residents by home location (first home activity) per zone, scaled by 1/sample size, divided by the VG250 land area of the zone (1 km2 for grid cells).
+    inputs: [output_persons, output_activities, municipality polygons]
+  assumptions: [Grid cells at the region border count their full 1 km2.]
+  limitations: Synthetic population; matches the census controls only as far as the population synthesis does.
+
+- id: US02
+  group: urban_structure
+  plan_task: MOB-03
+  name_en: Workplace density
+  name_de: Arbeitsplatzdichte
+  definition: Persons who work in the zone on the simulated day, per km2.
+  unit: workers at their workplace per km2
+  spatial_levels: [study_area, kreis, gemeinde, regiostar7, grid_1km]
+  person_groups: false
+  sources: [EWING_CERVERO_2010]
+  rationale: Destination density; jobs drive commuting distances.
+  model:
+    status: computed
+    method: Distinct (person, work facility) pairs of all work activities in the archive (residents and in-commuters), scaled by 1/sample size, per km2.
+    inputs: [output_activities]
+  assumptions: [Workplaces are those visited on the simulated working day; absent and home-office workers are not counted.]
+  limitations: Lower than the number of jobs (absence, home office, part-time days).
+
+- id: US03
+  group: urban_structure
+  plan_task: MOB-03
+  name_en: Activity density
+  name_de: Aktivitätsdichte (Einwohner + Beschäftigte)
+  definition: Residents plus workers at their workplace per km2.
+  unit: residents and workers per km2
+  spatial_levels: [study_area, kreis, gemeinde, regiostar7, grid_1km]
+  person_groups: false
+  sources: [EWING_CERVERO_2010]
+  rationale: Combined density used in the meta-analyses for mixed areas.
+  model:
+    status: computed
+    method: US01 numerator plus US02 numerator, per km2.
+    inputs: [output_persons, output_activities]
+  limitations: As US01 and US02.
+
+- id: US04
+  group: urban_structure
+  plan_task: MOB-03
+  name_en: Land-use mix (entropy)
+  name_de: Nutzungsmischung (Entropie)
+  definition: Shannon entropy of the activity opportunities by type in the zone, normalised by the log of the number of types (0 = one type only, 1 = all types equally present).
+  unit: normalised entropy (0..1)
+  spatial_levels: [study_area, kreis, gemeinde, regiostar7, grid_1km]
+  person_groups: false
+  sources: [CERVERO_KOCKELMAN_1997, EWING_CERVERO_2010]
+  rationale: Diversity dimension of the 5D framework; computable for every zone from the facilities.
+  model:
+    status: computed
+    method: Count of (facility, activity type) pairs per type of indicators_mix_activity_types in the zone; H = -sum(p ln p) / ln(K).
+    inputs: [output_facilities]
+  assumptions: [Facilities count equally whatever their size (no floor area or jobs in the archive).]
+  limitations: Measures the mix of places, not of floor space; small zones with few facilities have unstable values.
+
+- id: US05
+  group: urban_structure
+  plan_task: MOB-03
+  name_en: Functional diversity of the home cell
+  name_de: Funktionale Vielfalt am Wohnort
+  definition: Share of the configured daily-life functions present in the resident's 1 km grid cell, averaged over the residents of the zone.
+  unit: "%"
+  spatial_levels: [study_area, kreis, gemeinde, regiostar7, grid_1km]
+  person_groups: true
+  sources: [WBCSD_2015]
+  rationale: WBCSD indicator 'Functional diversity'; per resident, so it can be broken down by income.
+  model:
+    status: computed
+    method: Presence (at least one facility) of each type of indicators_mix_activity_types per INSPIRE 1 km cell; share of types present in the home cell; mean over residents.
+    inputs: [output_facilities, output_activities]
+  assumptions: [WBCSD uses 10 functions; the archive offers three usable opportunity types (work, education, shop; leisure and other are mostly private homes), so values are not comparable with WBCSD benchmarks.]
+  limitations: Adapted indicator (three function types; work occurs almost everywhere). The share saturates in built-up cells and discriminates little; finer OSM classes (leisure, health, services) would be needed.
+
+- id: US06
+  group: urban_structure
+  plan_task: MOB-03
+  name_en: Road-network node density (intersection proxy)
+  name_de: Knotendichte des Straßennetzes (Näherung Kreuzungsdichte)
+  definition: Nodes of the car network (motorways and trunk roads excluded) with three or more neighbouring nodes, per km2.
+  unit: intersections per km2
+  spatial_levels: [study_area, kreis, gemeinde, regiostar7, grid_1km]
+  person_groups: false
+  sources: [EWING_CERVERO_2010]
+  rationale: Design dimension; the meta-analysis finds intersection density among the strongest correlates of walking.
+  model:
+    status: computed
+    method: Undirected node degree from from/to nodes of links open to cars; node position = first vertex of its outgoing link geometry.
+    inputs: [output_links]
+  assumptions: [Simplification nodes of the OSM conversion with degree 2 are not intersections; pedestrian-only paths are not in the car network and are not counted.]
+  limitations: The simplified MATSim car network is not the street network of the meta-analyses (no footpaths); depends on the network simplification of the pipeline. Nodes without an outgoing car link have no position and are counted in the report.
+
+- id: US07
+  group: urban_structure
+  plan_task: MOB-03
+  name_en: Residents within 500 m / 1 km straight line of a stop (SDG 11.2.1 distances, not its network method)
+  name_de: Einwohner im Luftlinienradius 500 m / 1 km einer Haltestelle (Distanzen nach SDG 11.2.1)
+  definition: Share of residents living within the access distance of a public transport stop (bus/tram 500 m, rail 1000 m, straight line), optionally only stops with a minimum number of departures per day. Qualifier detour = the same with both radii divided by the detour factor (sensitivity towards walking distance).
+  unit: "%"
+  spatial_levels: [study_area, kreis, gemeinde, regiostar7, grid_1km]
+  person_groups: true
+  sources: [UN_SDG_11_2_1, EC_SUMI_2020, SUM4ALL_2017, WBCSD_2015]
+  rationale: SDG indicator 11.2.1 and SUMI 'access to mobility services'; per resident, so it can be broken down by income and age.
+  model:
+    status: computed
+    method: Straight-line distance from home to the nearest access node (GTFS stop id, per-link copies of the schedule merged) of the archived schedule (rail = served by a route with transportMode rail); departures per node summed over the routes serving it. Variant detour with radii / indicators_pt_detour_factor.
+    inputs: [output_transitSchedule, output_activities]
+  assumptions: [Straight-line instead of network walking distance (overstates access); straight line and detour variant bracket the network value. Detour factor 1.3 is an ASSUMPTION.]
+  limitations: The schedule is that of the model's GTFS date; no barrier-free access information.
+
+- id: US08
+  group: urban_structure
+  plan_task: MOB-03
+  name_en: Distance to the nearest opportunity
+  name_de: Entfernung zur nächsten Gelegenheit
+  definition: Mean straight-line distance from home to the nearest facility of the type, over the residents of the zone.
+  unit: m
+  qualifiers: one row per type in indicators_proximity_activity_types (default shop, education)
+  spatial_levels: [study_area, kreis, gemeinde, regiostar7, grid_1km]
+  person_groups: true
+  sources: [EWING_CERVERO_2010, GEURS_VAN_WEE_2004]
+  rationale: Destination accessibility at the local scale; proximity is the basis of '15-minute' indicators.
+  model:
+    status: computed
+    method: Nearest-neighbour search (KD-tree) from every home to the facilities of the type.
+    inputs: [output_facilities, output_activities]
+  limitations: Straight line; a facility of any size counts.
+
+- id: US09
+  group: urban_structure
+  plan_task: MOB-03
+  name_en: Residents with an opportunity nearby
+  name_de: Anteil Einwohner mit Gelegenheit in Nähe
+  definition: Share of residents with a facility of the type within the proximity threshold (default 1000 m straight line).
+  unit: "%"
+  qualifiers: one row per type in indicators_proximity_activity_types
+  spatial_levels: [study_area, kreis, gemeinde, regiostar7, grid_1km]
+  person_groups: true
+  sources: [GEURS_VAN_WEE_2004]
+  rationale: Cumulative-opportunity form of US08, easier to communicate.
+  model:
+    status: computed
+    method: As US08, thresholded at indicators_proximity_threshold_meters.
+    inputs: [output_facilities, output_activities]
+  assumptions: [Threshold 1000 m straight line (about 12-15 minutes walk with detours); a setting, not a norm.]
+
+- id: US10
+  group: urban_structure
+  plan_task: MOB-03
+  name_en: Road space per resident
+  name_de: Straßenraum je Einwohner
+  definition: Lane-metres of the road network open to cars in the zone, per resident.
+  unit: road lane-m per resident
+  spatial_levels: [study_area, kreis, gemeinde, regiostar7, grid_1km]
+  person_groups: false
+  sources: [WBCSD_2015]
+  rationale: Proxy for WBCSD 'Mobility space usage' (which asks for m2 including parking); the archive holds lanes and lengths, not widths or parking.
+  model:
+    status: computed
+    method: Sum over car links located in the zone (first vertex) of length x max(lanes, 1), divided by residents (scaled).
+    inputs: [output_links]
+  assumptions: [Lane counts of the network (defaults of the OSM conversion where OSM has none).]
+  limitations: No parking space and no lane width, so not m2; not comparable with WBCSD values.
+
+- id: US11
+  group: urban_structure
+  plan_task: MOB-03
+  name_en: Access to jobs by mode within 30/60 minutes
+  name_de: Erreichbare Arbeitsplätze in 30/60 Minuten je Verkehrsmittel
+  definition: Jobs reachable from the residents' homes within 30 and 60 minutes, by car, public transport and bicycle (cumulative opportunities).
+  unit: jobs (share of all jobs)
+  spatial_levels: [gemeinde, grid_1km]
+  person_groups: true
+  sources: [ITF_2019, GEURS_VAN_WEE_2004, SUM4ALL_2017]
+  rationale: The accessibility indicator recommended for policy benchmarking; links land use and transport supply.
+  model:
+    status: offline_possible
+    method: Travel-time matrices zone-to-zone from the archived network (congested link travel times from the events) and schedule (SwissRailRaptor of the pipeline jar), jobs from US02.
+    inputs: [output_events, output_network, output_transitSchedule]
+  limitations: Needs a router run after the simulation (hours on the server).
+
+- id: US12
+  group: urban_structure
+  plan_task: MOB-03
+  name_en: Jobs within 7.5 km of home (proximity)
+  name_de: Arbeitsplätze im Umkreis von 7,5 km um die Wohnung
+  definition: Workers at their workplace within a straight-line radius of the home (default 7.5 km = 30 minutes at 15 km/h, the DG REGIO proximity speed for public transport and bicycle), mean over the residents of the zone.
+  unit: workers at their workplace within the radius
+  spatial_levels: [study_area, kreis, gemeinde, regiostar7, grid_1km]
+  person_groups: true
+  sources: [REGIO_2020, EWING_CERVERO_2010, GEURS_VAN_WEE_2004]
+  rationale: Destination accessibility is the D with the largest VMT elasticities in the meta-analysis (job accessibility by car -0.20, distance to downtown -0.22); this proximity measure is the cheap interim until the travel-time based US11 exists.
+  model:
+    status: computed
+    method: Workplaces (US02 numerator) counted per 1 km cell; for every home cell the cells whose centre lies within the radius are summed; scaled by 1/sample size.
+    inputs: [output_activities]
+  assumptions: [Radius 7.5 km straight line (DG REGIO 2020 proximity definition for 30 minutes at 15 km/h).]
+  limitations: Proximity, not accessibility (no travel times, no competition); cell resolution error up to one cell diagonal.
+
+# --- Travel behaviour (MOB-04) ----------------------------------------------------------------
+- id: MB01
+  group: travel_behaviour
+  plan_task: MOB-04
+  name_en: Trip rate
+  name_de: Wege je Person und Tag
+  definition: Trips of the residents on the simulated day per resident (immobile residents included).
+  unit: trips per resident and average working day
+  spatial_levels: [study_area, kreis, gemeinde, regiostar7, grid_1km]
+  person_groups: true
+  sources: [MID_2023]
+  rationale: Standard key figure of German travel surveys; comparable with MiD and SrV only after aligning day type (one working day here), trips truncated at the model border and the survey's trip definition.
+  model:
+    status: computed
+    method: Count of output_trips rows per resident.
+    inputs: [output_trips, output_persons]
+  limitations: Trips are those of the synthetic plans after the simulation; trip definition follows the travel survey the plans come from.
+
+- id: MB02
+  group: travel_behaviour
+  plan_task: MOB-04
+  name_en: Share of mobile residents
+  name_de: Anteil mobiler Personen
+  definition: Share of residents with at least one trip on the simulated day.
+  unit: "%"
+  spatial_levels: [study_area, kreis, gemeinde, regiostar7, grid_1km]
+  person_groups: true
+  sources: [MID_2023]
+  model:
+    status: computed
+    method: Residents with one or more trips over residents.
+    inputs: [output_trips, output_persons]
+
+- id: MB03
+  group: travel_behaviour
+  plan_task: MOB-04
+  name_en: Modal split by trips
+  name_de: Modal Split (Wege)
+  definition: Share of the residents' trips by main mode.
+  unit: "%"
+  qualifiers: one row per mode of indicators_modes plus other
+  spatial_levels: [study_area, kreis, gemeinde, regiostar7, grid_1km]
+  person_groups: true
+  sources: [EC_SUMI_2020, SUM4ALL_2017, KRAUS_PROFF_2021, MID_2023]
+  rationale: The most used travel-behaviour indicator (SUMI 'modal split'); basis of the non-motorised share.
+  model:
+    status: computed
+    method: MATSim main_mode of each trip of the residents.
+    inputs: [output_trips]
+  limitations: outside is a category of its own (trip leaves the modelled network); comparisons with surveys must decide how to treat it.
+
+- id: MB04
+  group: travel_behaviour
+  plan_task: MOB-04
+  name_en: Modal split by person-km
+  name_de: Modal Split (Personenkilometer)
+  definition: Share of the residents' person-km by leg mode (walks to stops and parked cars count as walking).
+  unit: "%"
+  qualifiers: one row per mode of indicators_modes plus other
+  spatial_levels: [study_area, kreis, gemeinde, regiostar7, grid_1km]
+  person_groups: true
+  sources: [EC_SUMI_2020, SUM4ALL_2017]
+  rationale: The share that drives energy use and emissions; SUMI asks for both trip and distance shares.
+  model:
+    status: computed
+    method: Leg distance of output_legs by leg mode over all leg distance of the residents.
+    inputs: [output_legs]
+  limitations: Distances of outside legs cover the modelled part only.
+
+- id: MB05
+  group: travel_behaviour
+  plan_task: MOB-04
+  name_en: Person-km per resident
+  name_de: Personenkilometer je Person und Tag
+  definition: Distance travelled by the residents on the simulated day, per resident.
+  unit: person-km per resident and average working day
+  spatial_levels: [study_area, kreis, gemeinde, regiostar7, grid_1km]
+  person_groups: true
+  sources: [EWING_CERVERO_2010, MID_2023]
+  rationale: Total daily distance (all modes); the car-driver part, which the VMT elasticities of the meta-analysis refer to, is MB17.
+  model:
+    status: computed
+    method: Sum of leg distances per resident.
+    inputs: [output_legs]
+  limitations: Lower bound for residents with trips leaving the area.
+
+- id: MB06
+  group: travel_behaviour
+  plan_task: MOB-04
+  name_en: Travel time budget
+  name_de: Unterwegszeit je Person und Tag
+  definition: Time spent travelling by the residents on the simulated day, per resident.
+  unit: minutes per resident and average working day
+  spatial_levels: [study_area, kreis, gemeinde, regiostar7, grid_1km]
+  person_groups: true
+  sources: [MID_2023]
+  model:
+    status: computed
+    method: Sum of trip travel times (including waiting) per resident.
+    inputs: [output_trips]
+
+- id: MB07
+  group: travel_behaviour
+  plan_task: MOB-04
+  name_en: Active mobility time
+  name_de: Aktive Mobilität (Minuten zu Fuß und Rad)
+  definition: Minutes walked or cycled for transport per resident and day, access and egress walks included.
+  unit: minutes per resident and average working day
+  spatial_levels: [study_area, kreis, gemeinde, regiostar7, grid_1km]
+  person_groups: true
+  sources: [SUM4ALL_2017, WHO_HEAT]
+  rationale: Global Mobility Report indicator and the main input of WHO HEAT health assessments. HEAT uses adults 20-74 (walking) and 20-64 (cycling); the default age bands of the breakdown do not match these and must be set for a HEAT input.
+  model:
+    status: computed
+    method: Travel time of walk and bicycle legs per resident.
+    inputs: [output_legs]
+
+- id: MB08
+  group: travel_behaviour
+  plan_task: MOB-04
+  name_en: Commuting travel time
+  name_de: Pendelzeit
+  definition: Mean travel time of the residents' trips from home to work or education.
+  unit: minutes per trip
+  spatial_levels: [study_area, kreis, gemeinde, regiostar7, grid_1km]
+  person_groups: true
+  sources: [WBCSD_2015]
+  rationale: WBCSD indicator 'Commuting travel time'.
+  model:
+    status: computed
+    method: Trips with start activity home and end activity work or education; mean of their travel times.
+    inputs: [output_trips]
+  limitations: Only direct home-to-work trips; chained commutes (home, escort, work) are not counted.
+
+- id: MB09
+  group: travel_behaviour
+  plan_task: MOB-04
+  name_en: Non-motorised share of trips
+  name_de: Anteil nicht motorisierter Wege
+  definition: Share of the residents' trips with main mode walk or bicycle.
+  unit: "%"
+  spatial_levels: [study_area, kreis, gemeinde, regiostar7, grid_1km]
+  person_groups: true
+  sources: [KRAUS_PROFF_2021]
+  model:
+    status: computed
+    method: Trips with main_mode walk or bicycle over all trips.
+    inputs: [output_trips]
+
+- id: MB10
+  group: travel_behaviour
+  plan_task: MOB-04
+  name_en: Residents without car availability
+  name_de: Anteil Personen ohne Pkw-Verfügbarkeit
+  definition: Share of residents whose car availability is 'none'.
+  unit: "%"
+  spatial_levels: [study_area, kreis, gemeinde, regiostar7, grid_1km]
+  person_groups: true
+  sources: [MID_2023]
+  rationale: Mobility resources shape mode choice; also a social-inclusion indicator.
+  model:
+    status: computed
+    method: Synthetic person attribute carAvailability.
+    inputs: [output_persons]
+
+- id: MB11
+  group: travel_behaviour
+  plan_task: MOB-04
+  name_en: Public transport season ticket holders
+  name_de: Anteil mit ÖPNV-Zeitkarte
+  definition: Share of residents holding a period ticket (synthetic attribute hasPtSubscription).
+  unit: "%"
+  spatial_levels: [study_area, kreis, gemeinde, regiostar7, grid_1km]
+  person_groups: true
+  sources: [MID_2023]
+  model:
+    status: computed
+    method: Synthetic person attribute hasPtSubscription.
+    inputs: [output_persons]
+
+- id: MB12
+  group: travel_behaviour
+  plan_task: MOB-04
+  name_en: Car person-km per driver-km
+  name_de: Pkw-Besetzungsgrad (Näherung)
+  definition: (car + car passenger person-km) / car driver person-km of the residents.
+  unit: person-km per driver-km
+  spatial_levels: [study_area, kreis, gemeinde, regiostar7, grid_1km]
+  person_groups: true
+  sources: [WBCSD_2015, KRAUS_PROFF_2021]
+  rationale: Proxy for WBCSD 'Occupancy rate' of cars.
+  model:
+    status: computed
+    method: Leg person-km of car and car_passenger over car.
+    inputs: [output_legs]
+  assumptions: [Passengers are simulated independently of a driver (no joint trips); the ratio is not an observed vehicle occupancy.]
+
+- id: MB13
+  group: travel_behaviour
+  plan_task: MOB-04
+  name_en: Mean trip distance by mode
+  name_de: Mittlere Wegelänge je Verkehrsmittel
+  definition: Mean travelled distance of the residents' trips by main mode.
+  unit: km per trip
+  qualifiers: one row per mode of indicators_modes plus other
+  spatial_levels: [study_area, kreis, gemeinde, regiostar7, grid_1km]
+  person_groups: true
+  sources: [SUM4ALL_2017, MID_2023]
+  model:
+    status: computed
+    method: traveled_distance of output_trips, mean per main mode.
+    inputs: [output_trips]
+
+- id: MB14
+  group: travel_behaviour
+  plan_task: MOB-04
+  name_en: Mean travel speed by mode
+  name_de: Mittlere Reisegeschwindigkeit je Verkehrsmittel
+  definition: Person-km over hours travelled, by leg mode.
+  unit: km/h
+  qualifiers: walk, bicycle, car, car_passenger, pt
+  spatial_levels: [study_area, kreis, gemeinde, regiostar7, grid_1km]
+  person_groups: true
+  sources: [KRAUS_PROFF_2021]
+  model:
+    status: computed
+    method: Leg distance over leg travel time by mode (pt includes waiting at the stop as recorded in the leg).
+    inputs: [output_legs]
+
+- id: MB15
+  group: travel_behaviour
+  plan_task: MOB-04
+  name_en: Public transport affordability for the lowest income quartile
+  name_de: Bezahlbarkeit des ÖPNV (unterstes Einkommensquartil)
+  definition: Monthly cost of public transport use as a share of household income for the lowest income quartile.
+  unit: "% of household income"
+  spatial_levels: [study_area, kreis]
+  person_groups: true
+  sources: [WBCSD_2015, SUM4ALL_2017, KRAUS_PROFF_2021]
+  model:
+    status: needs_external_data
+    method: SUMI definition - price of a monthly pass for unlimited travel in the area over the income of the poorest quartile; needs the committed tariff value (VRB/Deutschlandticket price, with date); the denominator comes from the synthetic income (q1 of the equivalised income). Per-trip fares (output gap G03) would only allow a usage-based variant.
+    inputs: [tariff table (external), output_persons]
+
+- id: MB17
+  group: travel_behaviour
+  plan_task: MOB-04
+  name_en: Car driver km per resident
+  name_de: Pkw-Fahrerkilometer je Einwohner
+  definition: Distance driven as car driver by the residents per resident and average working day.
+  unit: car driver km per resident and average working day
+  spatial_levels: [study_area, kreis, gemeinde, regiostar7, grid_1km]
+  person_groups: true
+  sources: [EWING_CERVERO_2010]
+  rationale: The model counterpart of VMT, the outcome of the built-environment elasticities; links behaviour to the residents' emission footprint.
+  model:
+    status: computed
+    method: Leg distance of car legs per resident.
+    inputs: [output_legs]
+  limitations: Lower bound for residents driving beyond the network.
+
+# --- Transport system (supports MOB-04/05) ------------------------------------------------------
+- id: TS01
+  group: transport_system
+  plan_task: MOB-05
+  name_en: Road vehicle-km
+  name_de: Fahrzeugkilometer Straße
+  definition: Vehicle-km driven on the road network located in the zone on the simulated day, by network mode (and road class for the study area).
+  unit: vehicle-km per average working day
+  qualifiers: car, truck; for the study area also <mode>/<OSM highway class>
+  spatial_levels: [study_area, kreis, gemeinde, regiostar7, grid_1km]
+  person_groups: false
+  sources: [BISKO, SUM4ALL_2017]
+  rationale: Territorial activity that multiplies every emission factor (BISKO territorial principle).
+  model:
+    status: computed
+    method: vol_car and vol_truck of output_links (daily link entries) x link length, scaled by 1/sample size; link zone = its first vertex.
+    inputs: [output_links]
+  limitations: Unvalidated against counts until issue 693 compares link volumes with BASt count stations.
+
+- id: TS02
+  group: transport_system
+  plan_task: MOB-05
+  name_en: Public transport vehicle-km offered
+  name_de: Angebotene Fahrzeugkilometer ÖPNV
+  definition: Scheduled vehicle-km per day by transport mode.
+  unit: vehicle-km offered per average working day
+  qualifiers: bus, tram, rail
+  spatial_levels: [study_area]
+  person_groups: false
+  sources: [SUM4ALL_2017]
+  model:
+    status: computed
+    method: Per route, departures x summed length of the route's links in output_links.
+    inputs: [output_transitSchedule, output_links]
+  limitations: Length of the network route of the schedule mapping, which may differ from the real line length.
+
+- id: TS03
+  group: transport_system
+  plan_task: MOB-05
+  name_en: Congestion index and average speed by road type
+  name_de: Stauindex und mittlere Geschwindigkeit je Straßentyp
+  definition: MATSim TrafficAnalysis congestion index and average speed (daily), by road type.
+  unit: index; km/h
+  spatial_levels: [study_area]
+  person_groups: false
+  sources: [WBCSD_2015, MATSIM_APPLICATION]
+  rationale: WBCSD 'Congestion and delays'; computed by MATSim during the run, passed through with its definition.
+  model:
+    status: computed
+    method: Pass-through of analysis/traffic/traffic_stats_by_road_type_daily.csv of the archive.
+    inputs: [analysis/traffic]
+  limitations: The archive's road-type column currently holds one class only ('unclassified'), so no breakdown by road type exists yet (output gap G04).
+
+- id: TS04
+  group: transport_system
+  plan_task: MOB-05
+  name_en: Public transport occupancy
+  name_de: Auslastung ÖPNV
+  definition: Passenger-km over offered place-km of public transport, by mode.
+  unit: "%"
+  spatial_levels: [study_area]
+  person_groups: false
+  sources: [WBCSD_2015, KRAUS_PROFF_2021]
+  model:
+    status: offline_possible
+    method: PersonEntersVehicle/PersonLeavesVehicle events of transit vehicles give passenger-km per vehicle; capacities from output_transitVehicles.
+    inputs: [output_events, output_transitVehicles]
+
+# --- Climate impact (MOB-05) ---------------------------------------------------------------------
+- id: CI01
+  group: climate_impact
+  plan_task: MOB-05
+  name_en: Road traffic CO2 emissions (tank-to-wheel)
+  name_de: CO2-Emissionen Straßenverkehr (direkt, Tank-to-Wheel)
+  definition: CO2 emitted by road vehicles on the simulated day within the network, from HBEFA factors.
+  unit: t CO2 per average working day
+  spatial_levels: [study_area]
+  person_groups: false
+  sources: [HBEFA, HBEFA_51_QUICKREF, BISKO, WBCSD_2015]
+  rationale: Core climate indicator of the work package (S2-I.3); territorial like BISKO.
+  model:
+    status: pending_emission_factors
+    method: "braunschweig.emissions.summary (MATSim AirPollutionAnalysis with HBEFA 5.1 tables) -> stage braunschweig.indicators.climate; pollutant named by indicators_co2_pollutant (no default; owner decision, named in the indicator). HBEFA 5.1 definitions (quick reference section 2.2.1) - CO2(total) fossil plus biogenic CO2; CO2(rep) fossil ('reported') CO2 only, a subset of CO2(total); CO2e = CO2(rep) plus CH4 and N2O weighted with their global warming potential, all tank-to-wheel. Recommended - CO2e for the greenhouse-gas line, CO2(rep) where only CO2 is asked."
+    inputs: [emissions_by_pollutant.csv, emissions_by_vehicle_group.csv]
+  assumptions: [Public transport and car passengers emit nothing in the emission chain (owner assumption of issue 688). Electric cars are 0 tank-to-wheel by definition.]
+  limitations: Secondary to CI02 (tank-to-wheel sets electric cars, tram and rail to zero and biases electrification and shift comparisons). Diesel buses are missing from this total (public transport is excluded in the emission chain) - add them from TS02 or state the gap. The study-area total covers the links inside the municipality union only once per-link emissions are used; the current summary covers the whole network.
+
+- id: CI02
+  group: climate_impact
+  plan_task: MOB-05
+  name_en: Greenhouse gas emissions well-to-wheel (CO2e)
+  name_de: Treibhausgasemissionen inkl. Vorkette (CO2e, Well-to-Wheel)
+  definition: CO2-equivalent emissions of all modes including fuel and electricity supply.
+  unit: t CO2e per average working day
+  spatial_levels: [study_area]
+  person_groups: false
+  sources: [WBCSD_2015, BISKO, UBA_TREMOD]
+  rationale: WBCSD and BISKO account greenhouse gases with upstream chains; tank-to-wheel alone understates electric and public transport.
+  model:
+    status: needs_external_data
+    method: "HEADLINE climate indicator. Territorial, BISKO-consistent: HBEFA final energy (FC_MJ) per energy carrier x TREMOD CO2e factors incl. upstream; electricity at the federal grid mix (BISKO 2024: 0.420 kg CO2e/kWh). Public transport supply-based: TS02 vehicle-km x energy per vehicle-km (bus from HBEFA urban bus, tram/rail from a committed operator or TREMOD value). UBA g CO2e/pkm (national occupancy) is NOT used for territorial totals, only for person attribution (CI07, labelled ASSUMPTION). HBEFA 5.1 delivers tank-to-wheel only (its well-to-tank CO2e was discontinued with 5.1, quick reference section 2.1), so the upstream part must come from an external factor set."
+    inputs: [FC_MJ per energy carrier (emission chain), TS02, TREMOD/BISKO factor table (to be committed)]
+
+- id: CI03
+  group: climate_impact
+  plan_task: MOB-05
+  name_en: Territorial road CO2 per resident (BISKO comparison ratio)
+  name_de: Territoriales Straßenverkehrs-CO2 je Einwohner (BISKO-Vergleichsgröße)
+  definition: CI01 divided by the residents of the study area (scaled to the full population). A comparison ratio, NOT a per-capita footprint - the footprint is CI07.
+  unit: kg CO2 per resident and average working day
+  spatial_levels: [study_area]
+  person_groups: false
+  sources: [WBCSD_2015, BISKO]
+  model:
+    status: pending_emission_factors
+    method: CI01 / residents x sample size (compute stage). No annual value in the stage (see settings note annualisation).
+    inputs: [CI01, residents]
+  assumptions: [Territorial emissions per resident mix the principles - through traffic on the motorways counts, residents' driving outside does not - so it measures location on the network as much as behaviour.]
+
+- id: CI04
+  group: climate_impact
+  plan_task: MOB-05
+  name_en: CO2 intensity per vehicle-km
+  name_de: CO2-Intensität je Fahrzeugkilometer
+  definition: CO2 per vehicle-km of all emitting road vehicles (cars and trucks together in phase I).
+  unit: g CO2 per vehicle-km
+  spatial_levels: [study_area]
+  person_groups: false
+  sources: [KRAUS_PROFF_2021, HBEFA]
+  model:
+    status: pending_emission_factors
+    method: gram_per_vehicle_km of emissions_by_pollutant.csv for the CO2 pollutant.
+    inputs: [emissions_by_pollutant.csv]
+  limitations: One value over cars and trucks is hard to interpret; a split by vehicle class needs the per-vehicle-type output of the emission chain. Per person-km (g CO2e/pkm) needs CI02 and MB12 and is not covered by this value.
+
+- id: CI05
+  group: climate_impact
+  plan_task: MOB-05
+  name_en: Air pollutant emissions
+  name_de: Luftschadstoffemissionen
+  definition: NOx, PM2.5 and PM10 emitted by road vehicles on the simulated day; total and per resident.
+  unit: kg per average working day; g per resident and average working day
+  qualifiers: one row per pollutant of indicators_air_pollutants
+  spatial_levels: [study_area]
+  person_groups: false
+  sources: [WBCSD_2015, SUM4ALL_2017, HBEFA]
+  model:
+    status: pending_emission_factors
+    method: emissions_by_pollutant.csv per pollutant; per resident over the residents of the compute stage.
+    inputs: [emissions_by_pollutant.csv]
+  limitations: Emissions, not concentrations or exposure (see CI09).
+
+- id: CI06
+  group: climate_impact
+  plan_task: MOB-05
+  name_en: Energy use per vehicle-km
+  name_de: Endenergie je Fahrzeugkilometer
+  definition: Final energy of road vehicles per vehicle-km from the HBEFA fuel consumption in MJ.
+  unit: MJ per vehicle-km
+  spatial_levels: [study_area]
+  person_groups: false
+  sources: [WBCSD_2015, HBEFA]
+  model:
+    status: pending_emission_factors
+    method: Pollutant named by indicators_energy_pollutant (HBEFA FC_MJ) over vehicle-km.
+    inputs: [emissions_by_pollutant.csv]
+  limitations: SUMI and WBCSD define energy efficiency per pkm and tkm; per vehicle-km covers that only partly.
+
+- id: CI07
+  group: climate_impact
+  plan_task: MOB-05
+  name_en: Residents' transport CO2 footprint (by income group)
+  name_de: CO2-Fußabdruck der Einwohner im Verkehr (nach Einkommensgruppe)
+  definition: HEADLINE per-capita climate indicator. Emissions of the residents' own trips wherever they are modelled (car as driver from per-vehicle emission events; public transport by attribution), per resident, by equivalised income quintile and home zone.
+  unit: kg CO2 per resident and average working day
+  spatial_levels: [study_area, kreis, gemeinde]
+  person_groups: true
+  sources: [HBEFA]
+  rationale: Distribution of transport emissions across income groups; possible with the synthetic income and per-vehicle emission events.
+  model:
+    status: offline_possible
+    method: Per-vehicle emission events (issue 692) joined to the driver via the vehicle id <person>:car:<n>; public transport attributed with UBA g CO2e/pkm (ASSUMPTION, national occupancy); aggregated like the behaviour indicators. A distributional claim needs the synthetic income checked against official statistics first.
+    inputs: [emission events (issue 692), output_persons, output_legs]
+  limitations: Lower bound (trips truncated at the model border, no long-distance or air travel), one working day.
+
+- id: CI08
+  group: climate_impact
+  plan_task: MOB-05
+  name_en: Residents exposed to road traffic noise
+  name_de: Lärmbetroffene Einwohner
+  definition: Share of residents exposed at home to road traffic noise above Lden 55 dB and Lnight 40 dB (thresholds of the Global Mobility Report list).
+  unit: "%"
+  spatial_levels: [study_area, gemeinde]
+  person_groups: true
+  sources: [SUM4ALL_2017, WBCSD_2015, MATSIM_NOISE]
+  model:
+    status: offline_possible
+    method: MATSim noise contrib (NoiseOfflineCalculation, in the pipeline jar) on output_events and the network; receiver points at the residents' homes.
+    inputs: [output_events, output_network, output_persons]
+  limitations: The contrib follows the German RLS-90 method; RLS-19 and CNOSSOS-EU differ.
+
+- id: CI09
+  group: climate_impact
+  plan_task: MOB-05
+  name_en: Air quality (concentration)
+  name_de: Luftqualität (Immission)
+  definition: Annual mean NO2 and PM2.5 concentration attributable to road traffic.
+  unit: µg/m3
+  spatial_levels: [grid_1km]
+  person_groups: false
+  sources: [KRAUS_PROFF_2021]
+  model:
+    status: not_in_phase_1
+    method: Needs a dispersion model fed with CI05 per link and hour.
+    inputs: []
+
+- id: CI10
+  group: climate_impact
+  plan_task: MOB-05
+  name_en: Traffic safety
+  name_de: Verkehrssicherheit
+  definition: Road traffic fatalities and injuries per 100 000 residents.
+  unit: per 100 000 residents and year
+  spatial_levels: [kreis]
+  person_groups: false
+  sources: [WBCSD_2015, SUM4ALL_2017, EC_SUMI_2020]
+  model:
+    status: needs_external_data
+    method: Observed accident statistics (Destatis/LSN) per district; a model estimate needs the MATSim accidents contrib, which is not in the pipeline jar.
+    inputs: []
+
+- id: CI11
+  group: climate_impact
+  plan_task: MOB-05
+  name_en: Car drivers using a low-emission car
+  name_de: Anteil Pkw-Fahrende mit E-/Plug-in-Pkw
+  definition: Share of residents who drive a car on the simulated day and whose assigned fleet car has a low-emission HBEFA technology.
+  unit: "%"
+  spatial_levels: [study_area, kreis, gemeinde, regiostar7, grid_1km]
+  person_groups: true
+  sources: [SUM4ALL_2017]
+  rationale: Global Mobility Report 'low emission vehicle share'; by income it shows who drives the clean fleet.
+  model:
+    status: computed
+    method: Vehicle id <person>:car:<n> of output_vehicles -> HbefaTechnology of its type, in indicators_low_emission_technologies (default electricity, plug-in hybrid petrol/electricity).
+    inputs: [output_vehicles, output_trips]
+  qualifiers: "'' (all configured low-emission technologies), bev, phev"
+  limitations: Share of drivers, not of vehicle-km or of the registered fleet (a vehicle-km weighted share needs the events); drivers of default_car are left out (CI12).
+
+- id: CI12
+  group: climate_impact
+  plan_task: MOB-05
+  name_en: Car drivers without a fleet vehicle
+  name_de: Pkw-Fahrende ohne Flottenfahrzeug
+  definition: Share of car-driving residents who drive the technology-less default_car.
+  unit: "%"
+  spatial_levels: [study_area, kreis, gemeinde, regiostar7, grid_1km]
+  person_groups: true
+  sources: [HBEFA]
+  rationale: Quality indicator of the fleet link; it bounds how far CI11 and every fleet-based emission can be trusted.
+  model:
+    status: computed
+    method: Car-driving residents without a <person>:car vehicle over all car-driving residents.
+    inputs: [output_vehicles, output_trips]
+
+- id: MB16
+  group: travel_behaviour
+  plan_task: MOB-04
+  name_en: Trips per day by EU mode class (EU UMI SU.1)
+  name_de: Wege pro Tag nach EU-Verkehrsmittelklasse (EU-Indikator SU.1)
+  definition: Trips per day of the residents of the zone by the five main-mode classes of Implementing Regulation (EU) 2026/1554 (walking, cycling, individual motorised, public transport, other), multi-stage trips under their main mode.
+  unit: trips per average working day (residents)
+  qualifiers: walking, cycling, individual_motorised, public_transport, other, unknown_leaves_model
+  spatial_levels: [study_area, kreis, gemeinde, regiostar7, grid_1km]
+  person_groups: false
+  eu_umi: SU.1
+  sources: [EU_2026_1554, EC_SUMI_2020]
+  rationale: Binding EU indicator for urban nodes (first report due 31 Dec 2027); the regulation names a transport model as an admissible source, so the model can deliver it directly.
+  model:
+    status: computed
+    method: Sum of the residents' trips by main mode mapped to the EU classes (indicators_eu_su1_mode_classes), scaled by 1/sample size; residents counted at their home zone.
+    inputs: [output_trips, output_persons]
+  assumptions: [car_passenger counts as individual motorised; trips with main mode outside (they leave the modelled network, mode unknown) are a separate class unknown_leaves_model, not other; residents' trips, not all trips in the area (in-commuters are cordon agents with truncated plans, through traffic is fragments).]
+  limitations: One average working day; the regulation does not fix the day type.
+
+- id: CI13
+  group: climate_impact
+  plan_task: MOB-05
+  name_en: Car fleet by energy and Euro class (model counterpart of EU UMI SU.2)
+  name_de: Pkw-Bestand nach Antrieb und Euroklasse (Modellgegenstück zu EU-Indikator SU.2)
+  definition: Fleet cars assigned to the residents of the zone by energy class (petrol incl. HEV, diesel incl. HEV, PHEV, ZEV, other) and Euro class (1-4, 5-6c, 6d, 7; HBEFA classes the regulation does not name kept apart).
+  unit: vehicles (synthetic fleet)
+  qualifiers: <energy class>/<Euro class>
+  spatial_levels: [study_area, kreis, gemeinde, regiostar7, grid_1km]
+  person_groups: false
+  eu_umi: SU.2
+  sources: [EU_2026_1554, HBEFA]
+  rationale: The fleet matrix drives every emission factor; comparing the synthetic fleet with the register (KBA) per district checks the emission input.
+  model:
+    status: computed
+    method: Vehicles <person>:car:<n> of output_vehicles of resident owners; HbefaTechnology -> energy class, HbefaEmissionsConcept -> Euro class; scaled by 1/sample size.
+    inputs: [output_vehicles, output_persons]
+  assumptions: [Euro 6d-TEMP and pre-Euro are reported as own classes, not folded into a class of the regulation.]
+  limitations: The regulation's SU.2 comes from the vehicle register and splits by ownership; the model value is a counterpart for checking, not a reportable SU.2.
+
+- id: TS05
+  group: transport_system
+  plan_task: MOB-03
+  name_en: Public transport access nodes and frequent nodes (EU UMI HO.3 and AC.1)
+  name_de: ÖPNV-Zugangspunkte und gut bediente Zugangspunkte (EU-Indikatoren HO.3, AC.1)
+  definition: Access nodes of the schedule (HO.3) and those with at least 4 scheduled departures per route per peak hour on at least one route (AC.1).
+  unit: access nodes
+  qualifiers: HO.3_access_nodes, AC.1_any_peak_window, AC.1_all_peak_windows
+  spatial_levels: [study_area]
+  person_groups: false
+  eu_umi: HO.3, AC.1
+  sources: [EU_2026_1554]
+  rationale: Binding EU indicators computable from the timetable the model already holds.
+  model:
+    status: computed
+    method: Access node = GTFS stop id (schedule stop facility id without its .link suffix); departures at a node = route departure times plus the stop's departure offset; counted per route within each window of indicators_eu_ac1_peak_windows_seconds.
+    inputs: [output_transitSchedule]
+  assumptions: [Peak windows 07:00-08:00 and 16:00-17:00 (the Member State fixes them; at least one morning and one afternoon hour of a normal working day). Both readings of "in peak hours" are reported (any window, all windows).]
+  limitations: The schedule is the model's GTFS extract of one service day; GTFS stop points, not stop areas, are counted.
+
+# --- Hypotheses of task MOB-06 (relations; checked across municipalities, descriptive) --------
+# Elasticities quoted are weighted averages of Ewing & Cervero (2010), read from the authorised
+# reproduction of the paper's appendix; the authors state they carry unknown error. Stevens (2017)
+# is the main methodological critique and is cited with them. mechanism tags how the model can
+# produce the relation: input_inherited (from synthesised attributes), mechanistic (mode or
+# destination choice uses the explanatory variable, partly calibrated by region type), emergent.
+# The hypotheses are collinear along the urban-rural axis and form ONE check. A sign check across municipalities
+# is a plausibility check of the model, not a test of the literature: mode and destination choice
+# are model mechanisms, so the model can reproduce a relation by construction.
+hypotheses:
+- id: H01
+  explanatory: US01
+  outcome: MB17
+  mechanism: mechanistic
+  expected_sign: "-"
+  statement: Higher residential density goes with fewer car driver km (Ewing & Cervero 2010, weighted VMT elasticity of household/population density -0.04, 9 studies; destination choice is partly calibrated by region type, see mechanism).
+  sources: [EWING_CERVERO_2010, STEVENS_2017]
+- id: H02
+  explanatory: US01
+  outcome: "MB04:car"
+  mechanism: mechanistic
+  expected_sign: "-"
+  statement: Higher density goes with a lower car share of person-km (no pkm-share elasticity in the meta-analysis; direction from the VMT elasticity -0.04 and the transit-use elasticity +0.07).
+  sources: [EWING_CERVERO_2010]
+- id: H03
+  explanatory: US04
+  outcome: "MB03:walk"
+  mechanism: emergent
+  expected_sign: "+"
+  statement: More land-use mix goes with more walking and cycling trips (walking elasticity of the entropy mix +0.15, 8 studies).
+  sources: [CERVERO_KOCKELMAN_1997, EWING_CERVERO_2010]
+- id: H04
+  explanatory: US06
+  outcome: "MB03:walk"
+  mechanism: emergent
+  expected_sign: "+"
+  statement: Denser street grids go with more walking and cycling (walking elasticity of intersection density +0.39, 7 studies).
+  sources: [EWING_CERVERO_2010]
+- id: H05
+  explanatory: US07
+  outcome: "MB03:pt"
+  mechanism: mechanistic
+  expected_sign: "+"
+  statement: Better transit access goes with a higher public transport share (transit-use elasticity of the distance-to-stop variable 0.29 as coded in the meta-analysis; the source's sign convention for distance variables must be checked).
+  sources: [EWING_CERVERO_2010]
+- id: H06
+  explanatory: "US09:shop"
+  outcome: "MB03:walk"
+  mechanism: mechanistic
+  expected_sign: "+"
+  statement: Shops nearby go with more walking (walking elasticity of distance to store 0.25 as coded in the source; the meta-analysis has no VMT entry for it).
+  sources: [EWING_CERVERO_2010]
+- id: H07
+  explanatory: US07
+  outcome: MB10
+  mechanism: input_inherited
+  expected_sign: "+"
+  statement: Better transit access goes with more residents without a car (own hypothesis; car availability is a synthesised attribute, so the relation is largely inherited from the population synthesis).
+  sources: []
+
+# --- Simulation-output gaps: what the archive does not hold, and how to get it -----------------
+output_gaps:
+- id: G01
+  missing: Emission factors (HBEFA 5.1 tables)
+  indicators: [CI01, CI03, CI04, CI05, CI06]
+  route: Licence; the post-run chain of issue 688 then runs without any simulation change.
+  needs_simulation_change: "no"
+  effort: none once licensed
+- id: G02
+  missing: Per-vehicle emission records
+  indicators: [CI07]
+  route: Optional events output of the emission chain (issue 692), post-run.
+  needs_simulation_change: "no"
+  effort: days
+- id: G03
+  missing: Fare paid per trip or per person
+  indicators: [MB15]
+  route: Only for a usage-based affordability variant. A per-trip fare file written by the fare model during the run (Java, eqasim cost model; Lasse's area) or an offline re-evaluation of the VRB fare model on output_legs. The SUMI indicator itself needs a tariff value, not this.
+  needs_simulation_change: optional
+  effort: days
+- id: G04
+  missing: Road type of the MATSim traffic analysis (all links 'unclassified')
+  indicators: [TS03]
+  route: TrafficAnalysis reads the link attribute 'type'; the network carries the OSM class as 'osm:way:highway'. Either set 'type' at network build or recompute congestion post-run from events by OSM class.
+  needs_simulation_change: optional
+  effort: hours
+- id: G05
+  missing: Travel-time matrices for accessibility
+  indicators: [US11]
+  route: Post-run routing on the archived network (congested times from events) and schedule.
+  needs_simulation_change: "no"
+  effort: days
+- id: G06
+  missing: Hourly link volumes and HGV share per hour
+  indicators: [CI08, TS01]
+  route: Derivable post-run from output_events (link enter events by vehicle type); linkStats are written only every 50 iterations and not archived in the final iteration.
+  needs_simulation_change: "no"
+  effort: hours
+- id: G07
+  missing: Public transport passengers per vehicle
+  indicators: [TS04]
+  route: Post-run from output_events (enter/leave events of transit vehicles).
+  needs_simulation_change: "no"
+  effort: hours
+
+# --- Settings of the compute stage and why their defaults are what they are --------------------
+settings:
+  indicators_pt_bus_access_meters:
+    default: 500
+    reason: SDG 11.2.1 walking distance to low-capacity stops (UN-Habitat method); here straight line.
+  indicators_pt_rail_access_meters:
+    default: 1000
+    reason: SDG 11.2.1 walking distance to high-capacity stops (rail); here straight line.
+  indicators_pt_min_departures_per_day:
+    default: 0
+    reason: SDG 11.2.1 counts every stop; a frequency criterion is a variant the owner may set.
+  indicators_pt_detour_factor:
+    default: 1.3
+    reason: ASSUMPTION - network walking distance over straight line; US07 detour variant brackets the SDG 11.2.1 network value with the straight-line value.
+  indicators_jobs_radius_meters:
+    default: 7500
+    reason: DG REGIO (Poelman et al. 2020) proximity - 30 minutes at 15 km/h for public transport and bicycle.
+  annualisation (no key):
+    default: none
+    reason: "No annual value is produced by the stages. For reporting: annual = 365 x f_class x working-day value per vehicle class, f from DTV/DTVw ratios of BASt permanent count stations in the region (to be committed as a reference table); until then the Berlin factors 0.91 (cars) / 0.82 (HGV > 3.5 t) as a transferred ASSUMPTION (cross-check: MATSim ImpactAnalysis uses 334/302 days without source). Residents' person-based indicators need a weekday-to-year factor from MiD instead."
+  indicators_proximity_threshold_meters:
+    default: 1000
+    reason: ASSUMPTION - about 12-15 minutes walk with detours; a setting for US09, not a norm.
+  indicators_child_age_limit_years:
+    default: 14
+    reason: Modified OECD equivalence scale weighs members below 14 with 0.3.
+  indicators_min_persons_per_cell:
+    default: 30
+    reason: ASSUMPTION - cells with fewer sampled residents are flagged low_sample (kept, not dropped).
+  indicators_mix_activity_types:
+    default: [work, education, shop]
+    reason: "Facility types that are opportunities. leisure and other are left out - in the synthetic facilities they are mostly residential buildings used for private visits (100 % archive of 2026-09-25 - 342,813 leisure and 399,550 other facilities, of them 322,117 escort+leisure and 327,204 escort+other; mean distance from home to the nearest leisure facility 0.5 m), so they measure housing, not services."
+  indicators_proximity_activity_types:
+    default: [shop, education]
+    reason: As indicators_mix_activity_types; leisure and other would report the neighbouring house.
+  indicators_low_emission_technologies:
+    default: [electricity, plug-in hybrid petrol/electricity]
+    reason: Battery-electric and plug-in hybrid technologies present in the archived fleet; full hybrids without plug count as conventional.
+
+# --- Crosswalk from the starting literature table (Uebersicht_KPIs.xlsx, 2025-12-05) -----------
+# One row per indicator of that table; maps_to names the catalogue id, reason says why not.
+literature_crosswalk:
+- {source: WBCSD 2015, name: Affordability of public transport for the poorest of people, maps_to: MB15}
+- {source: WBCSD 2015, name: Accessibility for mobility impaired groups, reason: Survey-based (reported convenience); the model has no impairment attribute.}
+- {source: WBCSD 2015, name: Air polluting emissions, maps_to: CI05}
+- {source: WBCSD 2015, name: Noise hindrance, maps_to: CI08}
+- {source: WBCSD 2015, name: Traffic safety, maps_to: CI10}
+- {source: WBCSD 2015, name: Access to mobility services, maps_to: US07}
+- {source: WBCSD 2015, name: Quality of public area, reason: Survey-based (reported use and quality of public space).}
+- {source: WBCSD 2015, name: Functional diversity, maps_to: US05}
+- {source: WBCSD 2015, name: Commuting travel time, maps_to: MB08}
+- {source: WBCSD 2015, name: Economic opportunity, reason: Economic statistics (gross value added of the transport sector); not a model output.}
+- {source: WBCSD 2015, name: Net public finance, reason: Public budget data; not a model output.}
+- {source: WBCSD 2015, name: Mobility space usage, maps_to: US10, reason: Approximated by lane-m per resident (no widths, no parking).}
+- {source: WBCSD 2015, name: Emissions of greenhouse gases, maps_to: CI02}
+- {source: WBCSD 2015, name: Congestion and delays, maps_to: TS03}
+- {source: WBCSD 2015, name: Energy efficiency, maps_to: CI06}
+- {source: WBCSD 2015, name: Opportunity for active mobility, reason: Needs cycle-lane and 30 km/h data the network does not carry; active mobility itself is MB07.}
+- {source: WBCSD 2015, name: Resilience for disaster and ecologic/social disruptions, reason: Belongs to the CLIM interface (extreme events), not to the status-quo catalogue.}
+- {source: WBCSD 2015, name: Intermodal connectivity, reason: Count of interchange facilities is infrastructure data; candidate for a later indicator from the schedule (stops served by several modes).}
+- {source: WBCSD 2015, name: Intermodal integration, reason: Survey-based.}
+- {source: WBCSD 2015, name: Occupance Rate, maps_to: MB12, reason: Car part; public transport part is TS04.}
+- {source: WBCSD 2015, name: Comfort and pleasure, reason: Survey-based.}
+- {source: WBCSD 2015, name: Security, reason: Survey-based (perceived crime risk).}
+- {source: Kraus & Proff 2021, name: Air pollution from transportation, maps_to: CI09}
+- {source: Kraus & Proff 2021, name: CO2 emissions from fossil fuel combustion, maps_to: CI01}
+- {source: Kraus & Proff 2021, name: "Emission intensity of GHG (CO2e per pkm)", maps_to: CI04, reason: Per vehicle-km in phase I; per pkm needs CI02 and the car occupancy MB12.}
+- {source: Kraus & Proff 2021, name: Noise pollution, maps_to: CI08}
+- {source: Kraus & Proff 2021, name: Vibration level, reason: No vibration model.}
+- {source: Kraus & Proff 2021, name: Share of renewable in overall energy consumption, reason: Energy-system data outside the model.}
+- {source: Kraus & Proff 2021, name: Ratio of passenger-km to energy consumption, maps_to: CI06}
+- {source: Kraus & Proff 2021, name: Degree of depletion of natural resources, reason: Life-cycle resource accounting outside the model.}
+- {source: Kraus & Proff 2021, name: Share of non-motorized trips, maps_to: MB09}
+- {source: Kraus & Proff 2021, name: Ratio of injured people to km travelled, maps_to: CI10}
+- {source: Kraus & Proff 2021, name: Injury severity level, maps_to: CI10}
+- {source: Kraus & Proff 2021, name: Accident rate, maps_to: CI10}
+- {source: Kraus & Proff 2021, name: Mental accessibility, reason: Survey-based.}
+- {source: Kraus & Proff 2021, name: Share of citizens with physical access, maps_to: US07}
+- {source: Kraus & Proff 2021, name: Time spent travelling under congested conditions, maps_to: TS03}
+- {source: Kraus & Proff 2021, name: Ratio of user cost for transportation to household income, maps_to: MB15}
+- {source: Kraus & Proff 2021, name: Average speed in city, maps_to: MB14}
+- {source: Kraus & Proff 2021, name: Time to get to next transportation mode, maps_to: US08, reason: Approximated by distance to the nearest opportunity and to the nearest stop (US07).}
+- {source: Kraus & Proff 2021, name: Share of steps with public involvement, reason: Governance indicator.}
+- {source: Kraus & Proff 2021, name: Number of private cars replaced, reason: Scenario indicator (phase II), not status quo.}
+- {source: Kraus & Proff 2021, name: Share of population feeling safe against thefts, reason: Survey-based.}
+- {source: Kraus & Proff 2021, name: Perceived risks and danger, reason: Survey-based.}
+- {source: Kraus & Proff 2021, name: Operational, maintenance and fuel costs, reason: Operator accounts.}
+- {source: Kraus & Proff 2021, name: Overall system capacity utilization rate, maps_to: TS04}
+- {source: Kraus & Proff 2021, name: Ratio of revenues to cost, reason: Operator accounts.}
+- {source: Kraus & Proff 2021, name: Time needed to handle customer complaints, reason: Operator service data.}
+- {source: Kraus & Proff 2021, name: Capital cost, reason: Investment accounts.}
+- {source: Kraus & Proff 2021, name: Number of (potential) users, maps_to: MB11, reason: Season ticket holders as the model's user base.}
+- {source: Kraus & Proff 2021, name: Sum of public expenditures, investments and subsidies, reason: Public budget data.}
+- {source: Kraus & Proff 2021, name: Availability of transportation mode (on time), reason: Punctuality data; the simulation runs on schedule.}
+- {source: Kraus & Proff 2021, name: Ratio of benefit to risk, reason: Project appraisal indicator.}
+- {source: Kraus & Proff 2021, name: Ratio of output to input (paid labor hours), reason: Operator accounts.}
+- {source: Kraus & Proff 2021, name: Opportunity cost for potential customers not served, reason: Operator economics.}
+- {source: SuM4All 2017 / UN, name: Proportion of population with convenient access to public transport (SDG 11.2.1), maps_to: US07}
+- {source: SuM4All 2017 / UN, name: Percentage of the population within 500 m of a frequent public transport stop, maps_to: US07, reason: Variant with indicators_pt_min_departures_per_day.}
+- {source: SuM4All 2017 / UN, name: Rural access indicators (2 km all-season road, daily service, budget), reason: Designed for low-income rural contexts; not informative for the region.}
+- {source: SuM4All 2017 / UN, name: Percentage of household monthly expenditure spent on transport, maps_to: MB15}
+- {source: SuM4All 2017 / UN, name: Quality of roads / railroad infrastructure, reason: Infrastructure condition data.}
+- {source: SuM4All 2017 / UN, name: Passenger volume by mode of transport, maps_to: MB04}
+- {source: SuM4All 2017 / UN, name: Freight volumes by mode of transport, maps_to: TS01, reason: Road freight vehicle-km only; rail and water freight are not modelled.}
+- {source: SuM4All 2017 / UN, name: Number of public transport journeys by mode, maps_to: MB03}
+- {source: SuM4All 2017 / UN, name: Vehicle km offered per public transport mode, maps_to: TS02}
+- {source: SuM4All 2017 / UN, name: Number of public transport stops per area, maps_to: US07, reason: Access share reported instead of stop density; stop density is a one-line extension if needed.}
+- {source: SuM4All 2017 / UN, name: Percentage of jobs and urban services accessible within 60 minutes by each mode, maps_to: US11}
+- {source: SuM4All 2017 / UN, name: Average age of vehicle fleet, reason: The fleet carries emission standards, not vehicle ages (issue 316 lists the unused MiD vehicle year).}
+- {source: SuM4All 2017 / UN, name: Energy consumption of transport relative to GDP, reason: National-economy indicator.}
+- {source: SuM4All 2017 / UN, name: Number of deaths and injuries from road traffic accidents, maps_to: CI10}
+- {source: SuM4All 2017 / UN, name: GHG emissions from the transport sector, maps_to: CI02}
+- {source: SuM4All 2017 / UN, name: Annual premature deaths due to air pollution and physical inactivity, reason: Needs exposure and health models (WHO HEAT for the activity part, from MB07); not in phase I.}
+- {source: SuM4All 2017 / UN, name: Percentage of urban dwellers exposed to Lden/Lnight above 55/40 dB, maps_to: CI08}
+- {source: SuM4All 2017 / UN, name: Low emission vehicle share, maps_to: CI11}
+- {source: SuM4All 2017 / UN, name: Share of alternative fuels in transport, maps_to: CI11, reason: Driver share by technology; fuel-energy shares follow from CI06 once tables exist.}
+- {source: SuM4All 2017 / UN, name: Modal share of passenger transport, maps_to: MB03}
+- {source: SuM4All 2017 / UN, name: Average trip length, maps_to: MB13}
+- {source: SuM4All 2017 / UN, name: Emissions of PM10, PM2.5, black carbon, NOx, SOx, VOCs, maps_to: CI05}
+- {source: SuM4All 2017 / UN, name: Average minutes per day walked or cycled for transport, maps_to: MB07}
+- {source: SuM4All 2017 / UN, name: Percentage of adolescents walking or cycling to school, maps_to: MB09, reason: Breakdown of MB09 by age band and purpose; age band 0-17 is available.}
+- {source: SuM4All 2017 / UN, name: Climate-related disruption and investment indicators, reason: CLIM interface and investment data.}
+- {source: SuM4All 2017 / UN, name: Vehicle noise level change indicators, reason: Vehicle technology statistics.}
+- {source: SuM4All 2017 / UN, name: Goods VKM travelled in the city per capita, maps_to: TS01, reason: truck vehicle-km over residents.}
+
+sources:
+  WBCSD_2015:
+    short: WBCSD 2015
+    reference: World Business Council for Sustainable Development (2015). Methodology and indicator calculation method for sustainable urban mobility (SiM 2.0). Geneva.
+    url: https://docs.wbcsd.org/2015/03/Mobility_indicators.pdf
+    checked: in project folder
+  KRAUS_PROFF_2021:
+    short: Kraus & Proff 2021
+    reference: Kraus, L., Proff, H. (2021). Sustainable Urban Transportation Criteria and Measurement - A Systematic Literature Review. Sustainability 13(13), 7113.
+    url: https://doi.org/10.3390/su13137113
+    checked: to be confirmed
+  SUM4ALL_2017:
+    short: SuM4All 2017
+    reference: Sustainable Mobility for All (2017). Global Mobility Report 2017 - Tracking Sector Performance. Washington DC.
+    url: https://sdgs.un.org/sites/default/files/publications/2643Global_Mobility_Report_2017.pdf
+    checked: in project folder
+  UN_SDG_11_2_1:
+    short: UN-Habitat SDG 11.2.1
+    reference: UN-Habitat. SDG indicator 11.2.1 metadata - Proportion of population that has convenient access to public transport, by sex, age and persons with disabilities.
+    url: https://unstats.un.org/sdgs/metadata/files/Metadata-11-02-01.pdf
+    checked: verified (metadata of 2025-04-23; 500 m low-capacity, 1 km high-capacity stops along the street network)
+  EC_SUMI_2020:
+    short: EC SUMI 2020
+    reference: Rupprecht Consult et al. (2020). Technical support related to sustainable urban mobility indicators (SUMI), MOVE/B4/2017-358 - Harmonisation Guideline, final version, 28 August 2020. European Commission DG MOVE.
+    url: https://transport.ec.europa.eu/system/files/2020-09/sumi_wp1_harmonisation_guidelines.pdf
+    checked: verified (research 2026-12-04)
+  EU_2026_1554:
+    short: EU Implementing Regulation 2026/1554
+    reference: Commission Implementing Regulation (EU) 2026/1554 of 9 July 2026 on the indicators, methods and deadline for urban mobility data per urban node under Regulation (EU) 2024/1679. OJ L, 10.7.2026.
+    url: http://data.europa.eu/eli/reg_impl/2026/1554/oj
+    checked: verified (research 2026-12-04, Spanish OJ text)
+  EC_UMI_GHG_FICHE:
+    short: EC UMI GHG fiche 2024
+    reference: European Urban Mobility Observatory experts (2024). Greenhouse Gas Emissions - Urban Mobility Indicator fiche (not a legal proposal).
+    url: https://transport.ec.europa.eu/document/download/c36a4202-6f10-41fd-9a54-5c26f67bacd6_en?filename=UMI_fiche_GHG_Emissions.pdf
+    checked: verified (research 2026-12-04)
+  BMV_2025:
+    short: BMV/Difu 2025
+    reference: BMV / Rupprecht Consult, Difu, VDI/VDE-IT, TU Dresden (2025). Indikatoren nachhaltiger urbaner Mobilität - Indikatoren leicht gemacht (24 indicators with fact sheets).
+    url: https://www.bmv.de/SharedDocs/DE/Anlage/G/urbane-mobilitaet-indikatoren-leicht-gemacht.pdf
+    checked: verified (research 2026-12-04)
+  REGIO_2020:
+    short: Poelman et al. 2020 (DG REGIO)
+    reference: Poelman, H., Dijkstra, L., Ackermans, L. (2020). How many people can you reach by public transport, bicycle or on foot in European cities? DG REGIO Working Paper 01/2020.
+    url: https://doi.org/10.2776/021137
+    checked: verified (research 2026-12-04)
+  STEVENS_2017:
+    short: Stevens 2017
+    reference: Stevens, M.R. (2017). Does compact development make people drive less? Journal of the American Planning Association 83(1), 7-18.
+    url: https://doi.org/10.1080/01944363.2016.1240044
+    checked: metadata verified; content not read
+  TIRICO_2026:
+    short: Tirico et al. 2026
+    reference: Tirico, M., Le Bescond, V., Sengelin, D., Gastineau, P., Charvolin-Volta, P., Soulhac, L. (2026). Characterizing human exposure to traffic-related air pollution through daily activities using an agent-based framework. Environment International.
+    url: https://doi.org/10.1016/j.envint.2026.110435
+    checked: metadata verified (PubMed); content secondary
+  KICKHOEFER_KERN_2015:
+    short: Kickhöfer & Kern 2015
+    reference: Kickhöfer, B., Kern, J. (2015). Pricing local emission exposure of road traffic - An agent-based approach. Transportation Research Part D 37, 14-28.
+    url: https://doi.org/10.1016/j.trd.2015.04.019
+    checked: metadata verified
+  CERVERO_KOCKELMAN_1997:
+    short: Cervero & Kockelman 1997
+    reference: Cervero, R., Kockelman, K. (1997). Travel demand and the 3Ds - Density, diversity, and design. Transportation Research Part D 2(3), 199-219.
+    url: https://doi.org/10.1016/S1361-9209(97)00009-6
+    checked: metadata verified (research 2026-12-04)
+  EWING_CERVERO_2010:
+    short: Ewing & Cervero 2010
+    reference: Ewing, R., Cervero, R. (2010). Travel and the built environment - a meta-analysis. Journal of the American Planning Association 76(3), 265-294.
+    url: https://doi.org/10.1080/01944361003766766
+    checked: metadata verified (research 2026-12-04)
+  GEURS_VAN_WEE_2004:
+    short: Geurs & van Wee 2004
+    reference: Geurs, K.T., van Wee, B. (2004). Accessibility evaluation of land-use and transport strategies - review and research directions. Journal of Transport Geography 12(2), 127-140.
+    url: https://doi.org/10.1016/j.jtrangeo.2003.10.005
+    checked: metadata verified (research 2026-12-04)
+  ITF_2019:
+    short: ITF 2019
+    reference: International Transport Forum (2019). Benchmarking Accessibility in Cities - Measuring the Impact of Proximity and Transport Performance. OECD Publishing, Paris.
+    url: https://www.itf-oecd.org/benchmarking-accessibility-cities
+    checked: secondary (landing page)
+  MID_2023:
+    short: MiD 2023
+    reference: infas, DLR, IVT, infas 360 (2024/2025). Mobilität in Deutschland 2023 - Ergebnisbericht. Im Auftrag des BMDV.
+    url: https://www.mobilitaet-in-deutschland.de
+    checked: to be confirmed
+  WHO_HEAT:
+    short: WHO HEAT
+    reference: Kahlmeier, S. et al. (2017). Health economic assessment tool (HEAT) for walking and for cycling - Methods and user guide (HEAT 4.0). WHO Regional Office for Europe. ISBN 9789289052788.
+    url: https://www.who.int/europe/publications/i/item/9789289052788
+    checked: verified (research 2026-12-04)
+  HBEFA_51_QUICKREF:
+    short: HBEFA 5.1 quick reference
+    reference: Notter, B., Cox, B., Schweizer, S. (2025). Handbook of emission factors for road transport (HBEFA) 5.1 - Quick reference. INFRAS, Bern, October 20, 2025 (shipped with the HBEFA 5.1 client as helpfile/HBEFA51_help_en.pdf).
+    url: https://www.hbefa.net
+    checked: read 2026-12-07 (sections 2.1, 2.2.1, 3)
+  HBEFA:
+    short: HBEFA 5.1
+    reference: INFRAS et al. Handbook Emission Factors for Road Transport (HBEFA), version 5.1 (licence obtained 2026-12; issue 688).
+    url: https://www.hbefa.net
+    checked: version decided (ADR-0209)
+  BISKO:
+    short: BISKO 2026 (ifeu/Difu)
+    reference: Dünnebeil, F., Gugel, B., Rogge, N., Schreiner, L., Wachter, P. (2026). Methodenpapier BISKO Bilanzierungssystematik Kommunal (7th ed., balance year 2024). Difu / ifeu, Berlin.
+    url: https://repository.difu.de/bitstreams/5251738c-9b90-43aa-9837-2ae26b774d82/download
+    checked: verified (research 2026-12-04) - territorial principle on final energy, TREMOD factors as CO2e incl. fuel and electricity upstream, federal grid mix
+  UBA_TREMOD:
+    short: UBA 2025 (TREMOD 6.71B)
+    reference: Umweltbundesamt (2025). Vergleich der durchschnittlichen Emissionen einzelner Verkehrsmittel im Personen- und Güterverkehr in Deutschland 2024 (TREMOD 6.71B, 10/2025); g CO2e per pkm/tkm well-to-wheel, AR5.
+    url: https://www.umweltbundesamt.de/themen/verkehr/emissionsdaten
+    checked: verified (research 2026-12-04)
+  MATSIM_APPLICATION:
+    short: MATSim application analysis
+    reference: MATSim community. matsim-libs, module matsim-application, package org.matsim.application.analysis (TrafficAnalysis, TripAnalysis).
+    url: https://github.com/matsim-org/matsim-libs
+    checked: output present in the archive
+  MATSIM_NOISE:
+    short: MATSim noise contrib
+    reference: Kaddoura, I., Kröger, L., Nagel, K. (2017). An activity-based and dynamic approach to calculate road traffic noise damages. Transportation Research Part D 54, 335-347.
+    url: https://doi.org/10.1016/j.trd.2017.06.005
+    checked: metadata verified (research 2026-12-04)
+
+# --- Crosswalk to the indicator frameworks (state of the art, research 2026-12-04) -----------
+# EU UMI = Implementing Regulation (EU) 2026/1554 (binding); SUMI = EC 2020 set; BMV = BMV/Difu 2025.
+framework_crosswalk:
+- {framework: EU UMI, code: HO.1, name: Residents by sex and age group, maps_to: US01, reason: Census/Eurostat is the reporting source; US01 is the model counterpart.}
+- {framework: EU UMI, code: HO.2, name: Size of the area, maps_to: US01, reason: Area is the US01 denominator.}
+- {framework: EU UMI, code: HO.3, name: Public transport access nodes, maps_to: TS05}
+- {framework: EU UMI, code: SU.1, name: Trips per day by five main-mode classes, maps_to: MB16}
+- {framework: EU UMI, code: SU.2, name: Registered car fleet by energy x Euro class x ownership, maps_to: CI13, reason: Register-based; the model gives the synthetic counterpart without ownership.}
+- {framework: EU UMI, code: SA.1, name: Road traffic accidents, maps_to: CI10, reason: Observed data (CARE/police) only.}
+- {framework: EU UMI, code: SA.2, name: Seriously injured, maps_to: CI10, reason: Observed data only.}
+- {framework: EU UMI, code: SA.3, name: Fatalities, maps_to: CI10, reason: Observed data only.}
+- {framework: EU UMI, code: AC.1, name: "Access nodes with at least 4 departures per route per peak hour", maps_to: TS05}
+- {framework: EU UMI, code: AC.2, name: Rail stations, reason: ERSAD register; countable from the schedule's rail stops if needed.}
+- {framework: EU UMI, code: AC.3, name: Accessible rail stations, reason: ERSAD accessibility data; not in the model.}
+- {framework: SUMI, code: "1", name: Affordability of public transport for the poorest group, maps_to: MB15}
+- {framework: SUMI, code: "2", name: Accessibility of PT for mobility-impaired groups, reason: No impairment attribute and no barrier data in the model.}
+- {framework: SUMI, code: "3", name: Air pollutant emissions, maps_to: CI05}
+- {framework: SUMI, code: "4", name: Noise hindrance, maps_to: CI08}
+- {framework: SUMI, code: "5", name: Road deaths, maps_to: CI10}
+- {framework: SUMI, code: "6", name: Access to mobility services, maps_to: US07}
+- {framework: SUMI, code: "7", name: Greenhouse gas emissions (well-to-wheel), maps_to: CI02}
+- {framework: SUMI, code: "8", name: Congestion and delays, maps_to: TS03}
+- {framework: SUMI, code: "9", name: Energy efficiency, maps_to: CI06}
+- {framework: SUMI, code: "10", name: Opportunity for active mobility, reason: Needs cycle infrastructure data the network lacks.}
+- {framework: SUMI, code: "11", name: Multimodal integration, reason: Interchange inventory; candidate extension from the schedule.}
+- {framework: SUMI, code: "12", name: Satisfaction with PT, reason: Survey-based.}
+- {framework: SUMI, code: "13", name: Traffic safety active modes, maps_to: CI10, reason: Observed casualties over model exposure (walk and bicycle person-km of MB04) would be a hybrid indicator.}
+- {framework: SUMI, code: "14", name: Quality of public spaces, reason: Survey-based.}
+- {framework: SUMI, code: "15", name: Urban functional diversity, maps_to: US05}
+- {framework: SUMI, code: "16", name: Commuting travel time, maps_to: MB08}
+- {framework: SUMI, code: "17", name: Mobility space usage, maps_to: US10}
+- {framework: SUMI, code: "18", name: Security, reason: Survey-based.}
+- {framework: SUMI, code: modal split, name: Modal split by pkm and trips, maps_to: MB04, reason: Trips in MB03.}
+- {framework: BMV, code: "1", name: Population reaching daily destinations within 15 min on foot, maps_to: US09, reason: Straight-line threshold variant; network walking times via US11.}
+- {framework: BMV, code: "2", name: PT service quality levels, maps_to: US07, reason: Distance part; frequency via indicators_pt_min_departures_per_day.}
+- {framework: BMV, code: "3", name: Accessibility of central places by PT, maps_to: US11}
+- {framework: BMV, code: "4", name: PT barrier-freedom, reason: Not in the model.}
+- {framework: BMV, code: "5", name: Affordability of PT for at-risk-of-poverty groups, maps_to: MB15}
+- {framework: BMV, code: "6", name: Heavy-goods traffic at count stations, maps_to: TS01, reason: Model truck volumes; comparison with BASt counts in issue 693.}
+- {framework: BMV, code: "7", name: Share of locally zero-emission commercial vehicles, reason: Freight fleet carries no technology (heavy_truck average type).}
+- {framework: BMV, code: "8", name: Satisfaction with public space, reason: Survey-based.}
+- {framework: BMV, code: "9", name: Perceived security, reason: Survey-based.}
+- {framework: BMV, code: "10", name: Person-km per resident per day by mode, maps_to: MB05, reason: Shares in MB04.}
+- {framework: BMV, code: "11", name: Car density per 1000 inhabitants, maps_to: CI13, reason: Synthetic fleet over residents.}
+- {framework: BMV, code: "12", name: Transport GHG on the municipal territory incl. upstream (BISKO), maps_to: CI02}
+- {framework: BMV, code: "13", name: Share of zero-emission cars, maps_to: CI11}
+- {framework: BMV, code: "14", name: Land take for transport, maps_to: US10, reason: Proxy (lane-m per resident).}
+- {framework: BMV, code: "15", name: Adults with more than 30 min active mobility per day, maps_to: MB07, reason: Mean minutes; the share above 30 min is a one-line extension.}
+- {framework: BMV, code: "16", name: Annual mean NO2 at monitoring stations, maps_to: CI09}
+- {framework: BMV, code: "17", name: Residents highly exposed to noise, maps_to: CI08}
+- {framework: BMV, code: "18", name: Casualties per 10000 inhabitants by mode, maps_to: CI10}
+- {framework: BMV, code: "19", name: Perceived safety cycling and walking, reason: Survey-based.}
+- {framework: BMV, code: "20", name: Mobility hubs per 10000 inhabitants, reason: Hub inventory not in the model.}
+- {framework: BMV, code: "21", name: Length of cycling infrastructure, reason: Network carries no cycle-lane attribute.}
+- {framework: BMV, code: "22", name: Parking-regulated area share, reason: Parking zones exist as model input (issue 436), not yet linked.}
+- {framework: BMV, code: "23", name: Public charging points per inhabitant, reason: Not in the model.}
+- {framework: BMV, code: "24", name: SUMP self-assessment score, reason: Governance indicator.}

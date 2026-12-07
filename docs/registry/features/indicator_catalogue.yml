@@ -1,0 +1,77 @@
+feature: indicator_catalogue
+title: Indicator catalogue of urban structure, travel behaviour and climate impact (UCFL MOB-03..07)
+area: analysis
+description: >-
+  A literature-based, machine-readable catalogue (braunschweig/indicators/catalogue.yml) of urban-structure,
+  travel-behaviour, transport-system and climate-impact indicators with their model link, plus two post-run stages
+  that compute every computable indicator from a run archive: braunschweig.indicators.compute (archive, municipality
+  polygons, RegioStaR types) and braunschweig.indicators.climate (on braunschweig.emissions.summary). Read-only
+  consumers like the post-run emissions (ADR-0209): no upstream stage, no Java code and no simulation setting
+  changes. Output is a long table per indicator x qualifier x zone (study area, district, municipality, RegioStaR-7,
+  INSPIRE 1 km grid) x person group (income quintile, age band, sex, employment, car availability, ticket type).
+stages: []
+pipelines:
+  popsim_mid: supported
+  popsim_open: not_used
+  simple_ipf_open: not_used
+lifecycle: experimental
+production:
+  enabled: false
+introduced:
+  issue: null
+  pr: null
+  adr: ADR-0220
+detail_doc: docs/features/indicator-catalogue.md
+code_paths:
+- braunschweig/indicators/catalogue.yml
+- braunschweig/indicators/catalogue.py
+- braunschweig/indicators/compute.py
+- braunschweig/indicators/climate.py
+- braunschweig/indicators/archive_tables.py
+- braunschweig/indicators/zones.py
+- braunschweig/indicators/groups.py
+- braunschweig/indicators/aggregate.py
+- braunschweig/indicators/behaviour.py
+- braunschweig/indicators/structure.py
+- braunschweig/indicators/traffic.py
+- braunschweig/indicators/eu_umi.py
+- braunschweig/indicators/relations.py
+evidence:
+  tests:
+  - tests/test_indicators.py::test_the_compute_stage_reproduces_the_hand_computed_indicators
+  - tests/test_indicators.py::test_a_defective_catalogue_is_refused
+  - tests/test_indicators.py::test_code_and_catalogue_cannot_drift
+  - tests/test_indicators.py::test_the_climate_stage_scales_per_resident_values_and_names_its_pollutants
+  off_path_byte_identical:
+    claimed: not_applicable
+    note: |
+      No flag and no OFF path: the two stages are additional, run only when requested and change no existing stage.
+  fallback_rate:
+    instrumented: true
+    log_marker: 'primary %d/%d inside a municipality'
+    note: |
+      The only replacement is "unassigned" for points in no municipality polygon (homes, links, workplaces,
+      facilities); never moved to the nearest polygon. Homes are logged as primary against unassigned and bounded by
+      indicators_max_unassigned_share (default 1 %); all counts go to indicators_report.json.
+  reference:
+    kind: none
+    note: |
+      The catalogue states definitions, thresholds and assumptions, no reference values. No indicator value is
+      compared to an observed figure by these stages.
+validation:
+  state: unvalidated
+  runs:
+  - indicators-prod100-20260925-2026-12-04
+  metric: null
+  note: |
+    The listed run shows that the stage runs on a 100 % archive and what it produces; model output, not validation.
+assessment:
+  status: pending
+  by: null
+  date: null
+  pending_reason: |
+    Owner decisions open (ADR-0220): selection for MS2.1, CO2 quantity and WTW factor table, HBEFA licence, issue.
+  source: ADR-0220
+notes: |
+  The stages are in no run list and therefore in no DAG snapshot; their records carry
+  `features: [indicator_catalogue]`, like the post-run emission stages.
