@@ -16,6 +16,7 @@ configuration:
   - archived production overlay from attempt_01_oom_20261206
   - donor-off.yml and donor-on.yml
   - resident-off.yml and resident-on.yml
+  - staged donor, PopulationSim, sampled and resident target overlays
   notes: >-
     Seed 1234, sample 1.0, population method popsim_mid, MiD 2023 B1 donor and trip adapter.
     The general hts configuration value remains entd, as in production. The active population trip alias
@@ -53,18 +54,24 @@ pipeline:
     are under off/cache and on/cache. The log names are logs/donor-off.launch.log,
     logs/donor-on.launch.log, logs/audit-donor-off-expanded.log, logs/audit-donor-on.log,
     logs/audit-availability-on.log, logs/donor-source-change.json and logs/audit-resident-frozen.log.
+    The follow-up retained both arm caches and runs one target at a time with one PopulationSim
+    worker in both arms. Staged config digests and stage keys are in logs/resident-staged-config.sha256
+    and logs/resident-staged-keys.json. Target-specific logs and exit files use logs/staged-<phase>-<arm>.*.
 classification:
 - ab_test
 status:
   execution: partial
   notes: >-
     Both donor arms completed. The resident arms were prepared through the input and cache preflights.
-    Neither resident target was launched. At 17:11 CET on 7 December the run host had 19 GiB available
+    The final education targets await adequate memory. At 17:11 CET on 7 December the run host had 19 GiB available
     memory, exhausted swap and 233 GiB free disk. Its ongoing MATSim job used 74,412,124 KiB RSS.
     The archived trip stage alone used 27.8 GiB peak RSS. The archived PopulationSim workers used
     34.1 GiB peak private memory in aggregate, plus the driver. This prevents a like-for-like resident
     run under the current resource conditions. See logs/resident-resource-check.txt and the private
-    plan handoff. No resident ON assignment, realised control fit or late matching rate is reported.
+    plan handoff. The single staged launcher started the OFF donor refresh at 19:48 CET using
+    the final executable revision. It retains completed prerequisites and starts each larger stage
+    only when its memory gate passes. No resident ON assignment, realised control fit or late
+    matching rate is reported.
 validation:
 - metric: donor preparation OFF parity
   reference: frozen production completed donor stage and both original Parquet traces
@@ -151,6 +158,25 @@ validation:
     sampled person to remain, but the donor builder filters three inconsistent day placements
     (1,969 retained of 1,972). Both logs and JUnit results are retained under logs/real-mid-smokes*
     in the comparison directory.
+- metric: minimum resident computation and frozen fit reuse
+  reference: frozen stage metadata, measured memory and the archived PopulationSim education seed
+  result: >-
+    The verified 35-stage resident graph has 24 valid unchanged cache entries in each arm.
+    The two earlier donor entries devalidate at the final executable revision through the trips
+    helper token. Donor-only refreshes use the exact same arm keys and compare the refreshed
+    outputs with the previously measured digests. The archival outputs remain available for
+    comparison. The production PopSim education flag was reproduced for all 485,709 host rows
+    of archived batch_000 in OFF. ON changes that flag for 21,941 host rows, with 11,436 losing
+    participation and 10,505 gaining it. These include 4,903 aged 0–5, 8,333 aged 6–17 and
+    2,337 students aged 18 or older. All 60 unstratified batches receive the complete seed,
+    so the frozen fit cannot be reused for ON. The 60 OFF final outputs and archived input
+    fingerprints were physically copied. The production runner checks their configuration and
+    full input fingerprints before reuse. No frozen sampled or location table was assigned to
+    a new stage key. The historical trip stage log contains 33 single-process observations,
+    with peak sampled RSS 24.92 GiB and high-water RSS 27.84 GiB. Lower batch concurrency reduces
+    PopulationSim worker memory but leaves that single-process trip stage's peak requirement.
+    Sources are logs/resident-education-seed-parity-verified.log, logs/resident-minimum-dag.log,
+    logs/resident-stage-resource-baseline.json and logs/resident-staged.launch.log.
 issues: []
 decisions:
 - ADR-0211
