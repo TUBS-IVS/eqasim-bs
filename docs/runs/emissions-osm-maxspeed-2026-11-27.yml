@@ -1,0 +1,92 @@
+id: emissions-osm-maxspeed-2026-11-27
+date: '2026-11-27'
+repository:
+  commit: 688c50fd
+  branch: feature/i688-osm-maxspeed-side-table
+  notes: 'One script, osm_maxspeed_by_way.py (standard library only), copied to the run server and run
+    there; the copy has the sha256 of the committed file (c6e8b7950e574a66...). No pipeline code was
+    called. Everything was written below felix:~/felix_emissions/osm_maxspeed_2026-11-27 and nowhere
+    else.'
+configuration:
+  notes: 'No pipeline config. Network: felix:~/prod100_20260925/output/matsim_output/output_network.xml.gz
+    (sha256 158c9b901ae4388c775573714bf2289307f9c39021470e8f3f0aed08199145ca, the network of run
+    manifest emissions-road-type-parity-2026-11-26). OSM extract:
+    felix:~/eqasim-bs/eqasim-data/cache_shared/data.osm.cleaned__a283f46eece7d23f5e7328e33bcf520c.cache/output.osm.gz
+    (422,316,670 bytes, sha256 3c29dfec05f716edcc2d71b7575497682a274969efaaf0adb4f4ddebf0bf51f6).
+    Class defaults: wayDefaultParams of the pt2matsim converter config
+    felix:~/eqasim-bs/eqasim-data/cache_shared/matsim.scenario.supply.osm__e5a6270e322d2630b0905a0beabc8b01.cache/config.xml
+    (sha256 7d66581303b32090a0c5946691b927b2467b2f2f4a724f2342d7a12ca72c958a). Emitting network modes
+    car and truck. That converter config names its OSM input as the cache
+    data.osm.cleaned__a283f46eece7d23f5e7328e33bcf520c under a folder that no longer exists on the
+    server; the file read here carries the same stage cache id in another cache folder. That it is
+    the extract the network was built from is supported, not proven, by the result: every way id of
+    the network is in it and no highway class differs.'
+sampling:
+  rate: not applicable (a network and an OSM extract, no demand)
+  scope: 'All 220,980 links of the network of the 100 % production archive prod100_20260925; the
+    counts are on the 214,807 links usable by car or truck.'
+  notes: 'No simulation output and no emission value is involved.'
+pipeline:
+  targets: []
+  notes: 'No stage was executed.'
+classification:
+- wiring_proof
+status:
+  execution: completed
+  notes: 'A description of model input (which OSM speed tag stands behind each link), not a wiring
+    proof in the narrow sense and not a validation: the schema has no class for a measurement of
+    input data. The tags are OSM content as of the extract; whether a tag is the signed limit on
+    the road was not checked. Raw tag values are classified, never interpreted as a speed.'
+environment: 'server (felix, Linux), conda eqasim (Python 3.10.10); about 6 minutes wall by file times
+  (not measured)'
+validation:
+- metric: OSM maxspeed tag of the way behind each link usable by car or truck
+  reference: 'none -- observed OSM tags read back by osm:way:id; a description, not a comparison'
+  result: '79,897 distinct way ids on 214,807 usable links (27,619.4 km); all 79,897 are in the
+    extract (959,611 ways), so the tag was read for every usable link, and the highway class of
+    network and extract differs on none. Kind of the maxspeed value: digits only (km/h) 145,932
+    links (67.9 %, 65.1 % of length); no maxspeed tag 66,769 (31.1 %, 32.9 %); the literal none
+    1,954 (0.9 %, 2.0 %); an implicit code such as walk or DE:urban 143 (0.07 %); anything else 9.'
+  artifact: 'docs/runs/artifacts/emissions-osm-maxspeed-2026-11-27/osm_maxspeed_prod100_20260925.json,
+    docs/runs/artifacts/emissions-osm-maxspeed-2026-11-27/osm_maxspeed_by_way.py'
+  notes: 'Per OSM class the JSON holds the same split (for example residential: 38,751 of 115,892
+    links without a tag; living_street: 5,940 of 6,506; motorway: 1,720 of 2,637 with none).'
+- metric: links whose freespeed equals the pt2matsim class default, by kind of the maxspeed tag
+  reference: 'run manifest emissions-road-type-parity-2026-11-26 (65,991 links on a class default:
+    52,964 on a default that cannot be a signed limit, 13,027 on one that can)'
+  result: 'The same 65,991 links are on a class default here. 64,118 of them (97.2 %; 8,773.2 km)
+    come from a way without a maxspeed tag, 1,721 from a way whose numeric tag equals the default,
+    143 from an implicit code and 9 from another value pt2matsim did not turn into a speed. So the
+    exact count replaces the upper bound: 64,118 usable links (29.8 %) carry a class default because
+    the way has no tag. A further 2,651 links (303.4 km) have no tag and a freespeed that is NOT
+    the class default; where that freespeed comes from is not established.'
+  artifact: docs/runs/artifacts/emissions-osm-maxspeed-2026-11-27/osm_maxspeed_prod100_20260925.json
+  notes: 'ASSUMPTION carried over from the earlier manifest: a class default that is a multiple of
+    10 km/h can also be a signed limit. This run no longer needs it for the count above.'
+- metric: numeric maxspeed tag against the link freespeed
+  reference: 'none -- consistency of the network with its OSM source'
+  result: 'Of the 145,932 links with a numeric tag, 145,891 have a freespeed equal to the tag (within
+    1e-6 m/s), 20 a lower and 21 a higher one. The 1,954 links tagged none are all off the class
+    default.'
+  artifact: docs/runs/artifacts/emissions-osm-maxspeed-2026-11-27/osm_maxspeed_prod100_20260925.json
+  notes: 'Consequence for a road-type rule built on signed limits: a numeric tag is available on about
+    two thirds of the usable links; for the third without a tag any speed would have to come from
+    a rule (class, built-up area), which is a method decision and not made here.'
+features:
+- post_run_emissions
+artifacts:
+- docs/runs/artifacts/emissions-osm-maxspeed-2026-11-27/osm_maxspeed_by_way.py
+- docs/runs/artifacts/emissions-osm-maxspeed-2026-11-27/osm_maxspeed_prod100_20260925.json
+issues:
+- '#688'
+decisions:
+- ADR-0209
+notes: 'Server-only: felix:~/felix_emissions/osm_maxspeed_2026-11-27/. The side table
+  osm_maxspeed_by_way_prod100_20260925.csv.gz (79,897 rows, one per way id, with the raw values of
+  maxspeed, maxspeed:forward, maxspeed:backward, maxspeed:type, source:maxspeed, zone:maxspeed and
+  zone:traffic; 404,836 bytes, sha256
+  d0ec33c1d5cebfa5758d916197772ee580c77337926c8ceda73b840f8fe3cb00) is not committed: it is derived
+  from OpenStreetMap data and can be rebuilt from the extract. The script was first run on a
+  synthetic seven-link network with known expected counts.'
+source: 'python osm_maxspeed_by_way.py --network <network> --osm <output.osm.gz> --osm-config
+  <config.xml> --out <json> --out-table <table.csv.gz>'
