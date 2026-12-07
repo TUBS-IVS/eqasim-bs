@@ -18,7 +18,7 @@ lifecycle: experimental
 production:
   enabled: false
 introduced:
-  issue: null
+  issue: '#728'
   pr: null
   adr: ADR-0220
 detail_doc: docs/features/indicator-catalogue.md

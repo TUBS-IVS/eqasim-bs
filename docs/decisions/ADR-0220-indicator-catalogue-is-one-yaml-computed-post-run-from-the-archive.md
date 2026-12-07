@@ -2,7 +2,7 @@
 
 - **Status:** active (provisional where marked: the owner decisions listed under "Open points" are not taken)
 - **Numbering:** 0220 checked free across all remote branches on 2026-12-04 (highest taken: 0219 on `main`).
-- **Issue:** none yet (proposed to the owner; opening it needs his OK). **Feature record:** `indicator_catalogue`.
+- **Issue:** #728. **Feature record:** `indicator_catalogue`.
   **Method:** `docs/features/indicator-catalogue.md`.
 - **Who decided what:** Felix asked for a state-of-the-art catalogue for UCFL tasks MOB-03 to MOB-07 with a running
   model link, computed offline after the simulation (2026-12-04). Every decision below was set by the implementing
@@ -72,4 +72,4 @@
 
 - HBEFA licence; which CO2 quantity (CO2_rep vs CO2_TOTAL); the WTW factor table to commit (TREMOD/BISKO).
 - Whether the catalogue's selection (47 entries, 34 computed now) is the MS2.1 selection or needs cutting.
-- Opening the GitHub issue for this feature (text prepared).
+

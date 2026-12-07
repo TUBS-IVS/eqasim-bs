@@ -2,7 +2,7 @@ id: indicators-prod100-20260925-2026-12-04
 date: '2026-12-04'
 repository:
   commit: 5b426463
-  branch: feature/indicators-catalogue
+  branch: feature/i728-indicator-catalogue
   notes: 'Code = the staged tree of the branch (git archive of git write-tree, no line-ending conversion)
     extracted to felix:~/felix_emissions/indicators_test; the commit hash is filled when the branch is
     committed (5b426463; its code equals the run-3 tree, only catalogue texts and this manifest changed after the run). The stage was called through a driver (felix:~/felix_emissions/indicators_run/driver.py)
