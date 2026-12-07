@@ -1,0 +1,328 @@
+{
+  "archive_events_scan": {
+    "bytes": 47650110,
+    "emission_events": {},
+    "events": 4865094,
+    "events_by_type": {
+      "PersonEntersVehicle": 20172,
+      "PersonLeavesVehicle": 20112,
+      "actend": 95824,
+      "actstart": 95672,
+      "arrival": 95672,
+      "departure": 95824,
+      "entered link": 2154178,
+      "left link": 2154178,
+      "personInitialized": 12567,
+      "pt_transit": 4669,
+      "stuckAndAbort": 373,
+      "travelled": 75560,
+      "vehicle aborts": 60,
+      "vehicle enters traffic": 20121,
+      "vehicle leaves traffic": 20112
+    },
+    "file_ends_early": false,
+    "path": "~/eqasim-bs/eqasim-data/output_bs_1pct_pv3_v3/matsim_output/output_events.xml.gz"
+  },
+  "classification": "wiring_proof",
+  "inputs": {
+    "archive_events": {
+      "bytes": 47650110,
+      "path": "/home/felix/eqasim-bs/eqasim-data/output_bs_1pct_pv3_v3/matsim_output/output_events.xml.gz"
+    },
+    "jar": {
+      "path": "/home/felix/eqasim-bs/eqasim-data/output_bs_1pct_pv3_v3/braunschweig_1pct_pv3_v3_run.jar",
+      "sha256": "dd540a454fb901ea0c3e28db79a5a1f938561708998e1a7af370d1f36a49f596"
+    },
+    "road_types_module_sha256": "3059ea2cf557c6732de4e02c7826e123d6284d8a14924e8b29aa9173d7a2204b",
+    "sample_tables_sha256": {
+      "cold_average": "997a2372fb5b1b651733aa4313449bb1532823b94e5101ecfd9d62f1cddeb980",
+      "cold_detailed": "2e5fbc18f5cb756bdf3a490494850be5cf68df1daabde6115329a03067b9d8e1",
+      "warm_average": "fd34169f84d3de9a9bf831cf4843e68bb7a7d1d5b967acdc6299dd5c7a9f719d",
+      "warm_detailed": "9ad8494d5c23ddf4d2ffa07626375bfa401bb5d5a346a19aa725586ec8708274"
+    },
+    "view_config_sha256": "5553d831040aa6b76bf3065494897daa5077063f3a563a5536bb15e49a4cda36",
+    "view_network_sha256": "4ae81f6fe89d201e9e389de15a8d1cfc5eb6060de0cbbd6c9d7121950dd6ade8",
+    "view_vehicles_sha256": "d81a9212d2890ee416069358849d967729879f6310e57e51a7a4c24a0b586284"
+  },
+  "pass_a_sample_tables": {
+    "arguments": [
+      "-Xmx8g",
+      "-cp",
+      "~/eqasim-bs/eqasim-data/output_bs_1pct_pv3_v3/braunschweig_1pct_pv3_v3_run.jar",
+      "org.eqasim.core.components.emissions.RunComputeEmissionsEvents",
+      "--config-path",
+      "~/felix_emissions/chain_wiring_1pct/pass_b_all_links_on_fallback/braunschweig.emissions.inputs/view/output_config.xml",
+      "--hbefa-cold-avg",
+      "~/felix_emissions/sample_tables/sample_41_EFA_ColdStart_vehcat_2020average.csv",
+      "--hbefa-hot-avg",
+      "~/felix_emissions/sample_tables/sample_41_EFA_HOT_vehcat_2020average.csv",
+      "--hbefa-cold-detailed",
+      "~/felix_emissions/sample_tables/sample_41_EFA_ColdStart_SubSegm_2020detailed.csv",
+      "--hbefa-hot-detailed",
+      "~/felix_emissions/sample_tables/sample_41_EFA_HOT_SubSegm_2020detailed.csv",
+      "--config:controller.outputDirectory=~/felix_emissions/events_tool_wiring_1pct/pass_a_sample_tables",
+      "--config:network.inputNetworkFile=~/felix_emissions/chain_wiring_1pct/pass_b_all_links_on_fallback/braunschweig.emissions.inputs/view/output_network.xml.gz",
+      "--config:vehicles.vehiclesFile=~/felix_emissions/chain_wiring_1pct/pass_b_all_links_on_fallback/braunschweig.emissions.inputs/view/output_vehicles.xml.gz",
+      "--config:transit.transitScheduleFile=~/felix_emissions/chain_wiring_1pct/pass_b_all_links_on_fallback/braunschweig.emissions.inputs/view/output_transitSchedule.xml.gz",
+      "--config:transit.vehiclesFile=~/felix_emissions/chain_wiring_1pct/pass_b_all_links_on_fallback/braunschweig.emissions.inputs/view/output_transitVehicles.xml.gz",
+      "--config:plans.inputPlansFile=null",
+      "--config:facilities.inputFacilitiesFile=null"
+    ],
+    "child_cpu_seconds": 48.0,
+    "exit_code": 1,
+    "first_lookup_without_answer": [
+      "PASSENGER_CAR",
+      "N2O",
+      "URB/Trunk-Nat./100",
+      "STOPANDGO"
+    ],
+    "log_lines_class_not_in_hbefa_map": {
+      "busway": 8,
+      "construction": 26,
+      "pedestrian": 21,
+      "track": 18
+    },
+    "output": {
+      "bytes": 174376,
+      "emission_events": {},
+      "events": 11047,
+      "events_by_type": {
+        "personInitialized": 11047
+      },
+      "file_ends_early": true,
+      "path": "~/felix_emissions/events_tool_wiring_1pct/pass_a_sample_tables/output_emissions_events.xml.gz"
+    },
+    "peak_resident_memory_gb_of_all_children_so_far": 0.94,
+    "seconds": 12.4
+  },
+  "pass_b_wiring_tables": {
+    "arguments": [
+      "-Xmx8g",
+      "-cp",
+      "~/eqasim-bs/eqasim-data/output_bs_1pct_pv3_v3/braunschweig_1pct_pv3_v3_run.jar",
+      "org.eqasim.core.components.emissions.RunComputeEmissionsEvents",
+      "--config-path",
+      "~/felix_emissions/chain_wiring_1pct/pass_b_all_links_on_fallback/braunschweig.emissions.inputs/view/output_config.xml",
+      "--hbefa-cold-avg",
+      "~/felix_emissions/events_tool_wiring_1pct/wiring_tables/wiring_sample_41_EFA_ColdStart_vehcat_2020average.csv",
+      "--hbefa-hot-avg",
+      "~/felix_emissions/events_tool_wiring_1pct/wiring_tables/wiring_sample_41_EFA_HOT_vehcat_2020average.csv",
+      "--hbefa-cold-detailed",
+      "~/felix_emissions/events_tool_wiring_1pct/wiring_tables/wiring_sample_41_EFA_ColdStart_SubSegm_2020detailed.csv",
+      "--hbefa-hot-detailed",
+      "~/felix_emissions/events_tool_wiring_1pct/wiring_tables/wiring_sample_41_EFA_HOT_SubSegm_2020detailed.csv",
+      "--config:controller.outputDirectory=~/felix_emissions/events_tool_wiring_1pct/pass_b_wiring_tables",
+      "--config:network.inputNetworkFile=~/felix_emissions/chain_wiring_1pct/pass_b_all_links_on_fallback/braunschweig.emissions.inputs/view/output_network.xml.gz",
+      "--config:vehicles.vehiclesFile=~/felix_emissions/chain_wiring_1pct/pass_b_all_links_on_fallback/braunschweig.emissions.inputs/view/output_vehicles.xml.gz",
+      "--config:transit.transitScheduleFile=~/felix_emissions/chain_wiring_1pct/pass_b_all_links_on_fallback/braunschweig.emissions.inputs/view/output_transitSchedule.xml.gz",
+      "--config:transit.vehiclesFile=~/felix_emissions/chain_wiring_1pct/pass_b_all_links_on_fallback/braunschweig.emissions.inputs/view/output_transitVehicles.xml.gz",
+      "--config:plans.inputPlansFile=null",
+      "--config:facilities.inputFacilitiesFile=null"
+    ],
+    "child_cpu_seconds": 319.6,
+    "exit_code": 0,
+    "first_lookup_without_answer": null,
+    "log_lines_class_not_in_hbefa_map": {
+      "busway": 8,
+      "construction": 26,
+      "pedestrian": 21,
+      "track": 18
+    },
+    "output": {
+      "bytes": 577678264,
+      "emission_events": {
+        "coldEmissionEvent": {
+          "attribute_names": [
+            "BC_exhaust",
+            "Benzene",
+            "CH4",
+            "CO",
+            "CO2_TOTAL",
+            "CO2_rep",
+            "CO2e",
+            "FC",
+            "FC_MJ",
+            "HC",
+            "NMHC",
+            "NO2",
+            "NOx",
+            "PM",
+            "PM2_5",
+            "PN",
+            "Pb",
+            "SO2",
+            "linkId",
+            "time",
+            "type",
+            "vehicleId"
+          ],
+          "distinct_links": 16856,
+          "distinct_vehicles": 6623,
+          "events": 39154,
+          "events_from_24h_on": 437,
+          "first_time_seconds": 398.0,
+          "last_time_seconds": 107987.0
+        },
+        "warmEmissionEvent": {
+          "attribute_names": [
+            "BC_exhaust",
+            "BC_non_exhaust",
+            "Benzene",
+            "CH4",
+            "CO",
+            "CO2_TOTAL",
+            "CO2_rep",
+            "CO2e",
+            "FC",
+            "FC_MJ",
+            "HC",
+            "N2O",
+            "NH3",
+            "NMHC",
+            "NO2",
+            "NOx",
+            "PM",
+            "PM2_5",
+            "PM2_5_non_exhaust",
+            "PM_non_exhaust",
+            "PN",
+            "Pb",
+            "SO2",
+            "linkId",
+            "time",
+            "type",
+            "vehicleId"
+          ],
+          "distinct_links": 112431,
+          "distinct_vehicles": 6602,
+          "events": 2154169,
+          "events_from_24h_on": 41114,
+          "first_time_seconds": 430.0,
+          "last_time_seconds": 108000.0
+        }
+      },
+      "events": 7058417,
+      "events_by_type": {
+        "PersonEntersVehicle": 20172,
+        "PersonLeavesVehicle": 20112,
+        "actend": 95824,
+        "actstart": 95672,
+        "arrival": 95672,
+        "coldEmissionEvent": 39154,
+        "departure": 95824,
+        "entered link": 2154178,
+        "left link": 2154178,
+        "personInitialized": 12567,
+        "pt_transit": 4669,
+        "stuckAndAbort": 373,
+        "travelled": 75560,
+        "vehicle aborts": 60,
+        "vehicle enters traffic": 20121,
+        "vehicle leaves traffic": 20112,
+        "warmEmissionEvent": 2154169
+      },
+      "file_ends_early": false,
+      "path": "~/felix_emissions/events_tool_wiring_1pct/pass_b_wiring_tables/output_emissions_events.xml.gz"
+    },
+    "output_bytes_over_archive_events_bytes": 12.123,
+    "output_repeats_every_archive_event": true,
+    "peak_resident_memory_gb_of_all_children_so_far": 1.03,
+    "seconds": 280.6
+  },
+  "replay_matches_the_tool_log_on_unknown_classes": true,
+  "replayed_tool_road_types": {
+    "classes_on_the_tool_default_road_type": {
+      "busway": 8,
+      "construction": 26,
+      "pedestrian": 21,
+      "track": 18
+    },
+    "links": 219097,
+    "pre_rule_replacements": {
+      "link_class_to_unclassified": 2693,
+      "link_class_to_unclassified_usable": 2693,
+      "living_street_to_living": 6467,
+      "no_osm_class_to_unclassified": 5501
+    },
+    "road_types_all_links": {
+      "URB/Access/30": 115520,
+      "URB/Access/40": 139,
+      "URB/Access/50": 17261,
+      "URB/Distr/50": 17112,
+      "URB/Distr/60": 328,
+      "URB/Distr/70": 2970,
+      "URB/Distr/80": 5026,
+      "URB/Local/50": 26917,
+      "URB/Local/60": 8021,
+      "URB/MW-Nat./100": 2158,
+      "URB/MW-Nat./110": 33,
+      "URB/MW-Nat./120": 895,
+      "URB/MW-Nat./130": 4136,
+      "URB/MW-Nat./80": 347,
+      "URB/Trunk-City/50": 7007,
+      "URB/Trunk-City/60": 668,
+      "URB/Trunk-City/70": 2894,
+      "URB/Trunk-City/80": 3710,
+      "URB/Trunk-Nat./100": 3857,
+      "URB/Trunk-Nat./110": 14,
+      "URB/Trunk-Nat./90": 84
+    },
+    "road_types_usable_links": {
+      "URB/Access/30": 114869,
+      "URB/Access/40": 35,
+      "URB/Access/50": 16629,
+      "URB/Distr/50": 17112,
+      "URB/Distr/60": 328,
+      "URB/Distr/70": 2579,
+      "URB/Distr/80": 5026,
+      "URB/Local/50": 26917,
+      "URB/Local/60": 7843,
+      "URB/MW-Nat./100": 1478,
+      "URB/MW-Nat./120": 225,
+      "URB/MW-Nat./130": 1937,
+      "URB/MW-Nat./80": 347,
+      "URB/Trunk-City/50": 7007,
+      "URB/Trunk-City/60": 668,
+      "URB/Trunk-City/70": 2894,
+      "URB/Trunk-City/80": 3149,
+      "URB/Trunk-Nat./100": 3857,
+      "URB/Trunk-Nat./110": 14,
+      "URB/Trunk-Nat./90": 10
+    },
+    "usable_links": 212924,
+    "usable_links_typed_differently_from_the_port_by_osm_class": {
+      "motorway_link": 996,
+      "primary_link": 358,
+      "secondary_link": 255,
+      "tertiary_link": 261,
+      "trunk_link": 542
+    }
+  },
+  "tool": "org.eqasim.core.components.emissions.RunComputeEmissionsEvents",
+  "wiring_tables": {
+    "cold_average": {
+      "copied_unchanged": true,
+      "file": "wiring_sample_41_EFA_ColdStart_vehcat_2020average.csv",
+      "rows": 935
+    },
+    "cold_detailed": {
+      "copied_unchanged": true,
+      "file": "wiring_sample_41_EFA_ColdStart_SubSegm_2020detailed.csv",
+      "rows": 1871
+    },
+    "warm_average": {
+      "file": "wiring_sample_41_EFA_HOT_vehcat_2020average.csv",
+      "road_types": 21,
+      "rows": 2100,
+      "sample_road_type_family": "URB/Local/50",
+      "sample_rows": 100
+    },
+    "warm_detailed": {
+      "file": "wiring_sample_41_EFA_HOT_SubSegm_2020detailed.csv",
+      "road_types": 21,
+      "rows": 3864,
+      "sample_road_type_family": "URB/Local/50",
+      "sample_rows": 184
+    }
+  }
+}
