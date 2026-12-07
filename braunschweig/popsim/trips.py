@@ -211,6 +211,13 @@ def leading_arrive_home_leg_index(
                        & first[zweck_col].isin(HOME_W_ZWECK)]
 
 
+def private_car_driver_leg(wege: pd.DataFrame) -> pd.Series:
+    """Identify MiD private-car drivers, including legs with a driver change."""
+    mode = pd.to_numeric(wege["hvm_imp"], errors="coerce")
+    car_role = pd.to_numeric(wege["pkw_fmf"], errors="coerce")
+    return (mode.eq(4).fillna(False) & car_role.isin({1, 3})).astype(bool)
+
+
 def legs_kept_by_the_trip_build(
     wege: pd.DataFrame, *, exclude_rbw_legs: bool, drop_leading_arrive_home_leg: bool,
     household_col: str = "H_ID", person_col: str = "P_ID", trip_col: str = "W_ID",

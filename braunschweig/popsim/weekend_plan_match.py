@@ -10,7 +10,9 @@ from dataclasses import dataclass, field
 import numpy as np
 import pandas as pd
 
-from braunschweig.popsim.attributes import EMPLOYED_TAET, PT_SUBSCRIPTION_FKARTE, STUDENT_TAET
+from braunschweig.popsim.attributes import (
+    EMPLOYED_TAET, FINE_CHILD_AGE_BAND_EDGES, PT_SUBSCRIPTION_FKARTE, STUDENT_TAET,
+)
 from braunschweig.popsim.fallback_rates import log_fallback_rate
 from braunschweig.popsim.sampling import draw_prepared_choice, prepare_weighted_choice, weighted_choice
 
@@ -132,16 +134,6 @@ def match_household(target_id, target_feats, weekday_feats, *, rng, weekday_by_k
 
 
 AGE_BAND_EDGES = (-1, 5, 13, 17, 200)
-#: Refinement of :data:`AGE_BAND_EDGES` that splits the 6-13 child band into 6-9
-#: (primary school, Grundschule) and 10-13 (lower secondary). Member completion, the
-#: weekend match and the diary plan match all use it by default (issue #386). Under the coarse band a first-grader and a 13-year-old
-#: are interchangeable donors although their school days differ systematically:
-#: on the raw MiD 2023 B1 (measured 2026-09-09) a first education leg before 07:00
-#: occurs for 5.4 % of 6-9-year-olds but 18.2 % of 10-13-year-olds, and
-#: secondary-school ways are longer than primary-school ways. Every coarse edge is
-#: KEPT and only the value 9 is added, so the 0-5, 14-17 and 18+ bands -- and
-#: therefore which adult donors are interchangeable -- are unchanged.
-FINE_CHILD_AGE_BAND_EDGES = (-1, 5, 9, 13, 17, 200)
 
 
 def _split_child_age_range():

@@ -1214,12 +1214,9 @@ def execute(context):
         # instead of being held through the whole trip build.
         _donor_households, _donor_persons, donor_trips = source.load_donor(mid_dir)
         del _donor_households, _donor_persons
-        # ADR-0138: drop the MiD Wege columns no first-party code reads HERE, before the
-        # persons x Wege join inside the trip build copies every Wege column once per synthetic
-        # trip. Rebinding donor_trips also releases the full-width frame, which a drop inside
-        # run() could not: this function would still hold it for the whole build. No result can
-        # change, because none of the dropped columns is read anywhere
-        # (tests/test_unused_mid_wege_columns.py scans the repository for readers).
+        # ADR-0138: prune unused and raw-only MiD Wege columns before the persons x Wege
+        # join copies each column once per synthetic trip. Rebinding also releases the
+        # full-width frame before the trip build runs.
         donor_trips = _unused_mid_wege_columns.drop_unused_mid_wege_columns(
             donor_trips, log_tag="[trips_stage]")
 

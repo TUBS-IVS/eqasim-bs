@@ -947,6 +947,7 @@ def test_execute_hands_the_mid_trip_build_the_wege_without_the_unused_columns(tm
     from braunschweig.popsim.unused_mid_wege_columns import UNUSED_MID_WEGE_COLUMNS
     persons, wege = _persons_and_wege_with_person_attributes()
     delivered = _with_unused_mid_wege_columns(wege)
+    delivered["pkw_fmf"] = np.resize([3, 2], len(delivered))
     handed = {}
 
     def load_donor(self, data_dir, **kwargs):
