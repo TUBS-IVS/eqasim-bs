@@ -5,8 +5,9 @@ repository:
   branch: codex/education-role-diary-matching
   notes: >-
     The two donor launches used 7c6471be90059c58e4698308b0797ba7bdbdc8ed. The subsequent
-    integration commit adds a test and an aggregate late-repair diagnostic. It leaves the
-    completed-donor stage and its helper sources unchanged. The frozen production comparator is
+    integration commit adds a test and an aggregate late-repair diagnostic. Donor selection is
+    unchanged. The transitive trip-helper validation token changes, so both donor caches were
+    refreshed and verified at the final revision. The frozen production comparator is
     7ce106acf29176eccb5bae1c5bb55dbec03fc54b. From frozen production to the unmodified integrated
     parent 11ef658be0eb24ba0673af370654bfc4368f7ee9, only emissions documentation and its
     artifacts changed. The new comparison uses the production code path and locked Linux environment.
@@ -64,23 +65,20 @@ pipeline:
     under local-runs/{off,on}/cache and local-runs/{off,on}/popsim_work. See
     logs/local-population.launch.log, logs/local-resident.launch.log and logs/local-<phase>-<arm>.*
     for phase timestamps, resource samples and exit codes. The four phases are PopulationSim,
-    sampling, trips and education. Their config paths and the private root are in the local handoff.
+    sampling, trips and education. Their config paths and the private root are in the local handoff. The final target SHA-256 digests are
+    1714238cb3d5c19e92de7d6a6936c6932f4d5125f51ae7584c18bfa8ebd22950 (OFF) and
+    7aa85bc97d3ec6f3e91b15956c33dad12e844ae6fe5f70933a51c2a57a26dbb6 (ON).
 classification:
 - ab_test
 status:
-  execution: partial
+  execution: completed
   notes: >-
-    Both donor arms completed, and their final-code refreshes on the comparison host exited 0
-    with unchanged output digests. The host coordinator was stopped before PopulationSim.
-    The full resident run moved to private laptop WSL2. Its OFF PopulationSim target started
-    at 20:36:50 CET with 30.25 GiB available and 8 GiB swap free. The arms run in sequence using two
-    PopulationSim workers and the archived solver environment. Each arm has 25 verified local
-    cache hits and 10 stages to execute. The other targets wait for the local predecessor exit
-    codes. OFF PopulationSim and sampling exited 0 at 20:44 CET, with the archived population
-    size of 1,129,483. Both resulting population pickles are byte-identical to frozen production.
-    The PopulationSim JSON sidecar differs solely in three output path fields. Its student Kreis
-    target CSV is identical. ON PopulationSim started at 20:44:20 CET. Final trip, assignment and
-    control-fit results are pending.
+    The two final-code donor refreshes exited 0 on the comparison host with their original digests.
+    The host coordinator stopped before PopulationSim. Both full resident arms then completed
+    on the laptop in private WSL2. All eight phase exit codes are 0. OFF ran from 20:36:50 to
+    20:44:20 CET through sampling. ON ran from 20:44:20 to 21:54:57 CET through sampling.
+    The separate OFF and ON trips and education targets ran from 21:54:57 to 22:26:38 CET.
+    The new ON fit completed 60 of 60 batches in 1h03m24s. OFF reused all 60 by input fingerprint.
 validation:
 - metric: donor preparation OFF parity
   reference: frozen production completed donor stage and both original Parquet traces
@@ -192,14 +190,79 @@ validation:
     trip stage has its separate single-process peak. See logs/resident-stage-resource-concurrency.json.
     Sources are logs/resident-education-seed-parity-verified.log, logs/resident-minimum-dag.log,
     logs/resident-stage-resource-baseline.json and logs/resident-staged.launch.log.
+- metric: full resident OFF parity and cache lineage
+  reference: frozen production stage output hashes, local phase logs and within-arm dependency metadata
+  result: >-
+    The seven local OFF stage pickles for completed donors, fitted population, sampled population,
+    trips, enriched persons, primary candidates and education assignments are byte-identical.
+    The only output directory digest differences among those checkpoints are the PopulationSim report
+    (three output paths) and the education report (distance aggregates differ by at most 1.03e-12 km).
+    The PopulationSim student Kreis target CSV and donor traces are byte-identical. Both arms have
+    35 output records whose parent digests match the actual caches. Local evidence is
+    logs/local-off-frozen-digests.json, logs/local-off-frozen-{popsim,education}-sidecars.log
+    and logs/local-final-stage-lineage.json. OFF and ON PopulationSim took 7m19s and 1h10m26s
+    including population expansion. OFF and ON trips took 9m04s and 9m27s with 27.24 and
+    27.11 GiB maximum RSS; the final education targets took 6m34s and 6m37s.
+- metric: full resident coverage and observed supplier provenance
+  reference: same-tree OFF, with all OFF audit inputs identical to the already audited frozen outputs
+  result: >-
+    OFF and ON sampled residents number 1,129,483 and 1,129,477; 999,956 and 999,916 have trips;
+    129,527 and 129,561 have none. Trips including generated rows number 3,633,204 and 3,632,872.
+    All 3,431,229 OFF and 3,430,566 ON observed legs resolve exactly to survey keys and agree with
+    the audited supplier pair. There are zero unresolved people in both arms. Among 387,522 OFF and
+    416,804 ON residents with foreign observed days, role violations are 40,198 and 0, age-band
+    violations 34,489 and 0, employment violations 43,649 and 0 and restricted-driving violations
+    6,155 and 0. Original-day restricted-driving observations are 214 and 215. The independent
+    passenger-access class difference is 25,827 and 30,256. Non-employed residents with a foreign
+    day containing a recorded own-workplace leg number 11,319 and 5,783. Stage B matched 3,489 of
+    3,489 OFF cases and 3,907 of 3,907 ON cases, with zero empty pools, first-key shortfalls,
+    unexpected matching failures or newly trip-less residents. Arm aggregates are in
+    local-runs/{off,on}/analysis/resident-provenance.json and the trips logs.
+- metric: assigned education places and planned education arrivals
+  reference: same-tree OFF and frozen adult education location inventory
+  result: >-
+    OFF and ON have 576,177 and 574,725 people with work or education candidates, and 196,891
+    and 197,108 education assignments. Adult assignments decrease from 14,468 to 11,567.
+    Of these, 5,821 OFF and zero ON use an observed education diary from a different role,
+    with zero unresolved in either arm. The corresponding foreign-observed adult denominators
+    are 8,790 and 4,155. The OFF violations split into 4,106 weekend, 1,697 ordinary and 18 late
+    replacements. ON records 7,412 original adult assignments and 2,485 weekend, 1,617 ordinary
+    and 53 late foreign assignments. Westerbeck assigns 44 and 24 adults, with 19 and zero
+    cross-role cases and 27 and 8 foreign observed cases. The observed education-bound arrivals
+    number 17,964 and 14,283 regionally, and 53 and 33 at Westerbeck, with no missing arrival
+    times. All 403 adult sites have assigned people in both arms. The existing site inventory
+    labels the assignments and independently confirms every OFF site count.
+    Source-day arrival-hour bins are in each arm's resident-provenance.json. The aggregate
+    location and school-type table is logs/local-adult-education-by-site.csv.
+- metric: donor reuse and fitted participation controls
+  reference: local trace aggregates and the existing PopulationSim batch diagnostics
+  result: >-
+    Joint observed weekend household days increase from 51,914 of 62,572 household-route matches
+    to 54,713 of 60,976. Assembled days decrease from 10,658 to 6,263. The 7,286 same-type ON weekend
+    individual draws use 6,481 actual respondents with at most eight draws per respondent.
+    The two wider-tier draws use two distinct respondents. The ordinary pass uses 47,354 actual
+    respondents in 74,662 OFF draws and 37,581 in 54,512 ON draws. See logs/local-donor-reuse.json
+    and the archived donor-workplace-household.json. The two fits have identical targets for all
+    123 controls across the 60 batches. Weighted absolute percentage error across controls rises
+    from 0.221% to 0.225% at Kreis, 0.561% to 0.562% at 1 km and 12.199% to 12.220% at 100 m.
+    The Kreis measure sums the absolute errors of apportioned batch targets. The student 30+
+    category (target 1,975, synthetic 1,971 and 1,979) changes from 3.716% to 4.699%.
+    The working-student 18–29 category (target 4,748, synthetic 4,743 and 4,744) changes from 2.926%
+    to 3.534%. Both diagnostics report the same two seed coverage warnings for school and vocational
+    qualifications. Their optional persons_18plus input consistency comparison is skipped in all
+    60 batches in each arm because the column is absent. Diagnostics used the final integer
+    expansions without archived solver checkpoint stores. Tables are under
+    local-runs/{off,on}/analysis/popsim_fit. Paired residuals are in logs/local-control-fit-off-on.csv.
 issues: []
 decisions:
 - ADR-0211
 - ADR-0157
 - ADR-0221
 notes: >-
-  The observed ON result covers donor preparation. Effects on the fitted resident population, late
-  repair, source-day arrivals and facility assignments remain open.
+  This run measures the change in sampled residents, recorded diary provenance, fits and planned
+  education destinations. The historical iteration-20 experienced starts are a separate measurement.
+  The change in attendance and the suitability of individual facilities are outside the paired run.
+  Independent scientific review and the maintainer's activation decision follow in Session 5b.
 source: >-
   Production overlay and locked environment, the repository launcher, the saved frozen stage outputs
   and the parameterized audit scripts in the restricted comparison run directory.
