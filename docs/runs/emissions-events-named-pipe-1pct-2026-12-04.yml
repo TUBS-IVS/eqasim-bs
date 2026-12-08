@@ -74,8 +74,9 @@ issues:
 - '#688'
 decisions:
 - ADR-0209
-notes: 'Server-only: felix:~/felix_emissions/events_tool_wiring_1pct/pass_c_named_pipe/ (tool.log,
-  status files, the kept file of 514 MB with meaningless values; not deleted). Not tested: real HBEFA
-  tables, a 100 % archive through the tool.'
+notes: 'The pass folder felix:~/felix_emissions/events_tool_wiring_1pct/pass_c_named_pipe/ (tool.log,
+  status files, the kept file of 514 MB with meaningless values) was deleted on 2026-12-08 after
+  counting, by the owner''s decision; the counts, size and sha256 above are all that remain, and the
+  script reproduces the pass. Not tested: real HBEFA tables, a 100 % archive through the tool.'
 source: 'bash fifo_filter_test.sh (all paths are fixed inside the script; it refuses to write into an
   existing pass folder).'
