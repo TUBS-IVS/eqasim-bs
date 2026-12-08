@@ -384,7 +384,12 @@ def test_the_vehicle_link_events_stage_runs_the_tool_on_the_view_into_its_own_fo
     assert result == {"events_path": "output_emissions_events.xml.gz",
                       "report_path": "vehicle_link_events_report.json", "archive_sample_size": SAMPLE_SIZE}
     report = pipeline.report(vehicle_link_events_stage, result["report_path"])
-    assert report["archive_sample_size"] == SAMPLE_SIZE and report["unknown_osm_class_links"] == 0
+    assert report["archive_sample_size"] == SAMPLE_SIZE and report["port_road_type_fallback_links"] == 0
+    # Traceability: the settings that decide every value, and the identity of the tool that wrote the file.
+    assert report["settings"]["computation_method"] == "StopAndGoFraction"
+    assert report["tool_identity"]["tool_class_sha256"] == {
+        vehicle_link_events_stage.TOOL_CLASS_FILE: hashlib.sha256(b"tool").hexdigest()}
+    assert report["tool_identity"]["jar_sha256"] == hashlib.sha256(pipeline.jar.read_bytes()).hexdigest()
     assert report["output_size_bytes"] > 0 and report["road_type_proof"]["run_manifest"] == "test-proof"
     assert "output_emissions_events.xml.gz" not in {path.name for path in pipeline.archive.iterdir()}
 

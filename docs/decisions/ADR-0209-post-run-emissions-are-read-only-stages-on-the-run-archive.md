@@ -261,11 +261,14 @@ already carries the contrib's level-of-service suffixes (`Satur.`, `St+Go`, `St+
   only the emission events saved about 11 % on the 1 % archive (run manifest
   `emissions-events-named-pipe-1pct-2026-12-04`) and would add a reader that can block.
 - **C3. The road-type difference is accepted and stated, not corrected (owner, 2026-12-04, issue #692).** The
-  tool applies the contrib's `OsmHbefaMapping` after sending every `*_link` class to `unclassified`; on
-  `prod100_20260925` that types 2,433 of 214,807 usable links (2.55 % of sample vehicle-km, mostly
-  `motorway_link`) differently from `braunschweig.emissions.events` (run manifest
-  `emissions-events-tool-wiring-1pct-2026-11-27`). The stage therefore runs only on the jar whose
-  `OsmHbefaMapping` is the proven one (A7), for which this difference was measured.
+  tool applies the contrib's `OsmHbefaMapping` after sending every `*_link` class to `unclassified`, so it types
+  most ramp links differently from `braunschweig.emissions.events` (counts and vehicle-km: run manifest
+  `emissions-events-tool-wiring-1pct-2026-11-27`); links on the port's fallback road type differ too (no class:
+  `unclassified` by speed; unknown class: `URB/Access/30`). The contrib part is pinned: the stage runs only on
+  the jar whose `OsmHbefaMapping` is the proven one (A7). The eqasim part (`*_link` pre-rule,
+  `SafeOsmHbefaMapping`) is recorded, not pinned (implementing session): no proof record of those class files
+  exists, so the report holds the sha256 of the jar and of every class file of
+  `org.eqasim.core.components.emissions`. Reverse by adding such a proof record and refusing other digests.
 - **C4. How the events differ from the existing totals, stated in the stage report:** SAMPLE counts, not scaled
   by 1 / sample size; not cut at 24:00; the road types above; the pre-check of `braunschweig.emissions.inputs`
   covers the view's road types, not the tool's `unclassified` ramps, so a missing key on a ramp ends the tool

@@ -99,9 +99,8 @@ validation:
     a named pipe read by a filter that keeps only the emission events: it works but saves 11 %, so the
     stage writes the tool's file unfiltered (owner decision 2026-12-04, issue #692).
     bast-count-comparison-prod100-2026-12-08 compares the daily link volumes behind the emissions with BASt
-    2024 counts at 38 stations (rule of #693, per-station verdicts, no overall verdict): main archive
-    prod100_20260925 7 pass / 31 fail; A391 within 1.3 %, A2 26-66 % below, A39 south of Braunschweig
-    34-56 % above. It checks volumes only, never an emission value. No run on real HBEFA tables exists.
+    2024 counts per station (rule of #693, per-station verdicts, no overall verdict; the verdicts are in the
+    manifest). It checks volumes only, never an emission value. No run on real HBEFA tables exists.
 assessment:
   status: pending
   by: null

@@ -17,11 +17,14 @@ How the tool behaves, measured on the 1 % archive (run manifests
   decision of 2026-12-04 in #692: the file is kept as the tool writes it, no filter;
 * nothing is scaled by the sample size (the events are SAMPLE counts) and nothing is cut at 24:00;
 * the tool types links by its own rule, not by the road types of the view: every ``*_link`` class
-  becomes ``unclassified`` and every unknown class ``URB/Access/30``. On ``prod100_20260925`` that
-  types 2,433 links (2.55 % of sample vehicle-km) differently from ``braunschweig.emissions.events``;
-  accepted by the owner on 2026-12-04 and stated, not corrected. The rule is the contrib's
-  ``OsmHbefaMapping``, so the stage runs only on the jar the port was proven equal to
-  (``braunschweig.emissions.road_type_proof``); otherwise the stated difference would not hold;
+  becomes ``unclassified`` and every unknown class ``URB/Access/30``; links on the port's fallback
+  road type are typed differently as well. The counts on ``*_link`` links are in run manifest
+  ``emissions-events-tool-wiring-1pct-2026-11-27``; accepted by the owner on 2026-12-04 and stated,
+  not corrected. The contrib part of the rule (``OsmHbefaMapping``) is pinned: the stage runs only
+  on the jar the port was proven equal to (``braunschweig.emissions.road_type_proof``). The eqasim
+  part (the ``*_link`` pre-rule, ``SafeOsmHbefaMapping``) is NOT pinned, because no proof record of
+  those class files exists; the report records the sha256 of every eqasim emissions class file and
+  of the jar, so a later reader can tell which tool version wrote the file;
 * a missing table key ends the tool inside the events, possibly after hours. The pre-check of
   ``braunschweig.emissions.inputs`` covers the view's road types, not the tool's ``unclassified``
   ramps; the report says so instead of claiming coverage.
@@ -31,6 +34,7 @@ directory.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import os
@@ -128,6 +132,22 @@ def tool_arguments(view_dir, config_path, tables, output_dir):
     return arguments
 
 
+#: Package of the tool and of ``SafeOsmHbefaMapping``; their class files decide the eqasim part of the rule.
+_TOOL_PACKAGE_PREFIX = "org/eqasim/core/components/emissions/"
+
+
+def tool_identity(jar_path):
+    """sha256 of the jar and of every class file of the tool's package (recorded, not pinned)."""
+    digest = hashlib.sha256()
+    with open(jar_path, "rb") as handle:
+        for block in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(block)
+    with zipfile.ZipFile(jar_path) as jar:
+        classes = {name: hashlib.sha256(jar.read(name)).hexdigest() for name in sorted(jar.namelist())
+                   if name.startswith(_TOOL_PACKAGE_PREFIX) and name.endswith(".class")}
+    return {"jar_sha256": digest.hexdigest(), "tool_class_sha256": classes}
+
+
 def require_tool_class(jar_path):
     """Raise unless the jar holds the tool; a jar without it would fail only inside Java."""
     with zipfile.ZipFile(jar_path) as jar:
@@ -148,6 +168,7 @@ def execute(context):
     # The tool applies the contrib's OsmHbefaMapping itself; the road-type difference stated in the
     # report was measured for the proven version only.
     road_type_proof = _road_type_proof.require_proven_jar(jar_path)
+    tool = tool_identity(jar_path)
 
     stage_dir = os.path.abspath(context.path())
     for name in (RUN_EVENTS_FILE_NAME, EVENTS_OUTPUT_FILE_NAME):
@@ -172,7 +193,11 @@ def execute(context):
     report = {
         "stage": __name__,
         "tool": TOOL_CLASS,
+        "tool_identity": tool,
         "arguments": arguments,
+        # The tool reads method, lookup behaviour, high-speed handling and consistency level from the
+        # view's config; they decide every value in the file.
+        "settings": inputs["settings"],
         "archive": inputs["archive"],
         "archive_sample_size": inputs["archive_sample_size"],
         "tables": inputs["tables"],
@@ -180,14 +205,15 @@ def execute(context):
         "runtime_seconds": runtime_seconds,
         "road_type_proof": road_type_proof,
         "output_size_bytes": os.path.getsize(output),
-        # Links with an OSM class the mapping does not know; the tool puts the same links on its own
-        # default URB/Access/30 (counted by the port in braunschweig.emissions.inputs, not by the tool).
-        "unknown_osm_class_links": road_types.get("fallback_links"),
-        "unknown_osm_class_length_share": road_types.get("fallback_length_share"),
+        # Drivable links the PORT put on its fallback road type (no OSM class or an unmapped one),
+        # counted in braunschweig.emissions.inputs. The tool types them by its own rule instead (no
+        # class -> unclassified by speed, unknown class -> URB/Access/30) and counts nothing itself.
+        "port_road_type_fallback_links": road_types.get("fallback_links"),
+        "port_road_type_fallback_length_share": road_types.get("fallback_length_share"),
         "note": "Sample counts, NOT scaled by 1 / sample size; no cut at 24:00. The file repeats every event of "
                 "the run besides the emission events (owner decision 2026-12-04: no filter). Road types by the "
                 "tool's own rule (*_link -> unclassified), not by the view: differs from "
-                "braunschweig.emissions.events on *_link links. The pre-check of braunschweig.emissions.inputs "
+                "braunschweig.emissions.events on *_link links and on the port's fallback links. The pre-check of braunschweig.emissions.inputs "
                 "does not cover the tool's unclassified ramps.",
     }
     with open(os.path.join(stage_dir, REPORT_FILE_NAME), "w", encoding="utf-8") as handle:
