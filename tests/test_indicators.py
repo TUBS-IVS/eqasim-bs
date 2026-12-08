@@ -97,6 +97,10 @@ def test_the_compute_stage_reproduces_the_hand_computed_indicators(computed):
     assert not ((long["indicator_id"] == "TS01") & (long["zone_id"] == "unassigned")).any()
     class_rows = long[(long["indicator_id"] == "TS01") & long["qualifier"].str.startswith("car/")]
     assert set(class_rows["zone_id"]) == {"study_area"} and class_rows["value"].sum() == pytest.approx(8.0)
+    # ... in every zone system, the 1 km grid included: each system sums to the study-area total.
+    ts01_car = long[(long["indicator_id"] == "TS01") & (long["qualifier"] == "car")]
+    for system, total in ts01_car.groupby("zone_system")["value"].sum().items():
+        assert total == pytest.approx(8.0), system
     assert report["counts"]["workplaces_outside_municipalities"] == 0
     assert result["residents_scaled"] == pytest.approx(6.0)
     assert report["coverage"]["produced"] == sorted(set(long["indicator_id"]))
