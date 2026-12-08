@@ -80,6 +80,7 @@ validation:
   - emissions-wiring-1pct-2026-11-26
   - emissions-road-type-parity-2026-11-26
   - emissions-events-tool-wiring-1pct-2026-11-27
+  - emissions-events-named-pipe-1pct-2026-12-04
   metric: null
   note: |
     The first run listed is a wiring proof on the MATSim sample tables (altered values): it shows that the
@@ -87,7 +88,10 @@ validation:
     port equals the contrib's OsmHbefaMapping on a 100 % network, not that those road types are right for
     the roads. The third is a wiring proof of eqasim's emission-events tool on the same view and sample
     tables (issue #692; no stage uses that tool yet): it shows that the tool runs and counts the links its
-    road-type rule types differently from the port. No run on real HBEFA tables exists.
+    road-type rule types differently from the port. The fourth repeats the third with the tool writing into
+    a named pipe read by a filter that keeps only the emission events: it works but saves 11 %, so the
+    planned stage writes the tool's file unfiltered (owner decision 2026-12-04, issue #692). No run on real
+    HBEFA tables exists.
 assessment:
   status: pending
   by: null
