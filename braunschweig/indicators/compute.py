@@ -83,8 +83,20 @@ DEFAULTS = {
     "indicators_eu_ac1_peak_windows_seconds": [[25200, 28800], [57600, 61200]],
 }
 
-_HELPER_MODULES = (_aggregate, _tables, _behaviour, _catalogue, _eu_umi, _groups, _relations, _structure, _traffic, _zones)
-_DEFERRED_HELPER_MODULE_NAMES = ()
+#: Own and imported helpers whose source shapes this stage's output (hashed by validate()).
+#: matsim_archive and emissions.inputs give the archive path, sample size and identity.
+_HELPER_MODULES = (_aggregate, _tables, _behaviour, _catalogue, _eu_umi, _groups, _relations, _structure, _traffic,
+                   _zones, _matsim_archive, _emissions_inputs)
+#: Import closure of the helpers (ADR-0136): zones uses the ARS->AGS key of the RegioStaR stage
+#: module; emissions.inputs imports the rest of the emission view code.
+_DEFERRED_HELPER_MODULE_NAMES = (
+    "braunschweig.data.bbsr.regiostar",
+    "braunschweig.emissions.hbefa_tables",
+    "braunschweig.emissions.road_types",
+    "braunschweig.emissions.table_keys",
+    "braunschweig.emissions.vehicle_types",
+    "braunschweig.emissions.view",
+)
 
 
 def validate(context):
