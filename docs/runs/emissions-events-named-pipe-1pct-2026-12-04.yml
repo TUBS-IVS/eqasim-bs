@@ -52,9 +52,12 @@ validation:
     the archive events file (47,650,110 bytes).'
   artifact: docs/runs/artifacts/emissions-events-named-pipe-1pct-2026-12-04/fifo_filter_test.sh
   notes: 'Corrects a reading of 2026-11-27 (issue #692 comment, not the manifest): the output is not
-    large because it repeats the run''s events; the copy is about 64 MB of 578 MB. EXTRAPOLATION,
-    not measured: on prod100_20260925 (4,128,992,391 bytes of events) about 44 GB filtered against
-    about 50 GB unfiltered. UNKNOWN: the size per event with licensed HBEFA 5.1 tables (it depends
+    large because it repeats the run''s events. DERIVED, not measured: the two file sizes differ by
+    63,469,661 bytes, but they come from two compressors (the tool''s gzip stream and GNU gzip on the
+    filtered lines), so this difference is not the size of the copy; the archive events file the copy
+    repeats is 47,650,110 bytes on its own. The measured figure is the 11.0 % saving. EXTRAPOLATION,
+    not measured, scaling both ratios of this 1 % run to prod100_20260925 (4,128,992,391 bytes of
+    events): about 45 GB filtered against about 50 GB unfiltered. UNKNOWN: the size per event with licensed HBEFA 5.1 tables (it depends
     on the number of pollutants in the tables). Consequence: owner decision of 2026-12-04 in issue
     #692, the stage writes the tool''s file unfiltered.'
 - metric: failure mode, the tool dying before it opens the pipe
