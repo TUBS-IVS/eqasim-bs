@@ -1,0 +1,74 @@
+dataset: bast_permanent_counts_2024
+title: BASt permanent count stations (automatische Dauerzaehlstellen), year 2024, stations inside the study area
+provider: Bundesanstalt fuer Strassen- und Verkehrswesen (BASt)
+vintage: |
+  Count year 2024 of the BASt annual file of the permanent count stations ("Jahresergebnisse", all years in one
+  CSV). The file read on 8 December 2026 already holds the year 2025 as well; the extract keeps 2024 only, the year
+  the pre-registered bound of issue #693 fixes (comment 7408528081).
+geography: |
+  The 44 stations of year 2024 whose coordinates (Koor_UTM32_E/N) lie inside the study area: the union of the
+  123 VG250 municipalities of the eight districts of the model (03101, 03102, 03103, 03151, 03153, 03154, 03157,
+  03158; config braunschweig.political_prefix), no buffer. 27 stations on federal motorways (A2, A36, A39, A391,
+  A392), 17 on federal roads (B). 38 of the 44 have a value in the Monday-to-Friday columns; 3341, 3366, 3407, 3408,
+  3415 and 3424 have none for 2024 (empty cells, never imputed).
+crs: EPSG:25832
+roles:
+- validation_reference
+used_by: []
+acquisition:
+  method: manual_download
+  source: |
+    https://www.bast.de/DE/Themen/Digitales/HF_1/Massnahmen/verkehrszaehlung/Daten/2023_1/Jawe2023.csv?view=renderTcDataExportCSVAlleJahre
+    downloaded on 8 December 2026 (37,469,772 bytes, SHA-256
+    939ce314542079002c91eda76d90674d0b02c7dd185f88759ba12afd13c4debe; ISO-8859-1, separator ';', German number
+    format; not committed). An earlier download of 26 November 2026 (35,490,072 bytes, SHA-256
+    1884b9ffbacb044610d653e2d0ceb359ab3e01af700a5187302d7b78b930f8c3, years up to 2024) holds the same values in
+    every column of the extract for all 2,126 stations of 2024; the newer file adds the year 2025.
+    Extraction: docs/runs/artifacts/bast-count-comparison-prod100-2026-12-08/select_stations.py (study-area polygon
+    from eqasim-data/data/germany/vg250-ew_12-31.utm32s.gpkg.ebenen.zip, layer vg250_gem). Numbers are converted to
+    plain notation (thousands separator removed, decimal comma to point); text columns are kept as written.
+  script: null
+  notes: |
+    Column meaning, from BASt "Automatische Dauerzaehlstellen - Beschreibung der CSV-Ergebnistabelle"
+    (https://www.bast.de/DE/Themen/Digitales/HF_1/Massnahmen/verkehrszaehlung/pdf-dateien/DZ-Abkuerzungen-Beschreibung.pdf,
+    read 27 November 2026, issue #693): DTV_Kfz_W_MobisFr_Q all motor vehicles per 24 h, working days Monday to
+    Friday, cross-section (both directions); _Ri1 / _Ri2 one direction each (Fernziel_Ri1/2, Nahziel_Ri1/2 and the
+    compass letter Hi_Ri1/2 name the direction); DTV_SV_W_MobisFr_Q heavy vehicles (Schwerverkehr, motor vehicles
+    above 3.5 t gross weight; all 44 stations have recording type Erf_Art 8+1, so SV is the measured class, not
+    "Lkw-aehnlich"); pSV_W_MobisFr_Q the heavy-vehicle share in percent; Anz_Fs_Q the number of lanes of the
+    cross-section.
+storage:
+  expected_path: eqasim-data/data/braunschweig/counts/bast_dz_2024_study_area.csv
+  committed: true
+  local_only: false
+verification:
+  verifier_entry: null
+  notes: |
+    Not listed in scripts/verify_braunschweig_inputs.py: no pipeline stage reads it. The path is ignored by the
+    catch-all eqasim-data/* rule, so the file is committed with git add -f; the .gitignore comment lists it.
+    SHA-256 of the committed file: 20e3b9db2074eb1701a93d1253369d4d6e173b8bb4c7838f400587cfe4ac8232.
+requirements:
+  synthesis: not_needed
+  matsim: not_needed
+  production: not_needed
+licensing:
+  license: CC BY 4.0
+  restricted: false
+  redistribution: allowed
+  notes: |
+    BASt page "Nutzungsbedingungen fuer bereitgestellte Daten"
+    (https://www.bast.de/DE/Themen/Digitales/HF_1/Massnahmen/verkehrszaehlung/Nutzungsbedingungen.html, read
+    27 November 2026): the freely provided data are under Creative Commons Attribution 4.0 International. The page
+    gives no attribution wording of its own; attribution used here: "Bundesanstalt fuer Strassen- und Verkehrswesen
+    (BASt), automatische Dauerzaehlstellen, Jahresergebnisse 2024, CC BY 4.0"; changes: columns and stations
+    selected, number format converted.
+limitations: |
+  Federal roads only (motorways and B roads); no municipal or state road is counted. Monday-to-Friday working days
+  of 2024 outside holidays ("werktags"); the model day is one average weekday built on survey days Tuesday to
+  Thursday (ADR-0106). The BASt "Kfz" class includes vehicle classes the model does not simulate on the road network
+  (motorcycles, light goods vehicles up to 3.5 t, buses), and "SV" includes buses and regional heavy goods traffic;
+  the comparison manifest states what this means for each figure.
+notes: |
+  Reference of the count comparison of issue #693 (bound pre-registered in comment 7408528081; run manifest
+  bast-count-comparison-prod100-2026-12-08). Independent of the model as far as the repository shows: no stage
+  reads traffic counts and the long-haul freight is explicitly not calibrated against BASt (ADR-0030).
