@@ -74,11 +74,15 @@ def income_quintiles(equivalised: pd.Series) -> pd.Series:
     of one household, and every household of the same income class and composition) always land in
     the same quintile, independent of file order. The price is that tied values at a threshold make
     the realised quintile sizes differ from 20 %; the compute stage reports the realised shares.
+    A person without a household income (NaN: the synthesis could not classify the household) is
+    ``unknown``, never put into a quintile; the thresholds are computed over the known incomes.
     """
     values = equivalised.to_numpy(dtype=float)
-    thresholds = np.nanquantile(values, [0.2, 0.4, 0.6, 0.8])
-    index = np.searchsorted(thresholds, values, side="right")
-    return pd.Series(np.array(["q1", "q2", "q3", "q4", "q5"])[index], index=equivalised.index)
+    known = ~np.isnan(values)
+    thresholds = np.quantile(values[known], [0.2, 0.4, 0.6, 0.8]) if known.any() else np.zeros(4)
+    index = np.searchsorted(thresholds, np.where(known, values, 0.0), side="right")
+    labels = np.array(["q1", "q2", "q3", "q4", "q5"])[index]
+    return pd.Series(np.where(known, labels, "unknown"), index=equivalised.index)
 
 
 def age_bands(age: pd.Series, limits_years) -> pd.Series:

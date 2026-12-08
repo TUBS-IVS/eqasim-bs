@@ -84,7 +84,8 @@ def assign_points(x, y, municipalities: gpd.GeoDataFrame) -> pd.DataFrame:
         "gemeinde": joined["commune_id"].fillna(UNASSIGNED).to_numpy(),
         "kreis": joined["kreis"].fillna(UNASSIGNED).to_numpy(),
         "regiostar7": joined["regiostar7"].fillna(UNASSIGNED).to_numpy(),
-        "grid_1km": grid_cell_ids(x, y),
+        # The grid is territorial as well: a cell id only for a point inside the municipality union.
+        "grid_1km": np.where(joined["commune_id"].isna(), UNASSIGNED, grid_cell_ids(x, y)),
     })
     return zones
 

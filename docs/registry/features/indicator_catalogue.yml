@@ -50,9 +50,13 @@ evidence:
     instrumented: true
     log_marker: 'primary %d/%d inside a municipality'
     note: |
-      The only replacement is "unassigned" for points in no municipality polygon (homes, links, workplaces,
-      facilities); never moved to the nearest polygon. Homes are logged as primary against unassigned and bounded by
-      indicators_max_unassigned_share (default 1 %); all counts go to indicators_report.json.
+      Three replacements, each counted in indicators_report.json. (1) "unassigned" for points in no municipality
+      polygon (homes, links, workplaces, facilities), in every zone system including the 1 km grid; never moved to
+      the nearest polygon. Homes are logged as primary against unassigned and bounded by
+      indicators_max_unassigned_share (default 1 %). (2) The income group "unknown" for a resident without
+      household income (count residents_with_unknown_income, warned; never put into a quintile). (3) CI13 becomes
+      optional, with a warning, when the archive has no fleet car of a resident (fleet model off); every other
+      missing indicator still stops the stage.
   reference:
     kind: none
     note: |
