@@ -41,6 +41,9 @@ code_paths:
 - braunschweig/emissions/table_keys.py
 - braunschweig/emissions/totals.py
 - braunschweig/emissions/vehicle_km.py
+- braunschweig/emissions/hbefa51.py
+- braunschweig/emissions/hbefa51_crosswalk.csv
+- braunschweig/emissions/hbefa51_pollutants.csv
 evidence:
   tests:
   - tests/test_emissions_stages.py::test_the_chain_builds_the_view_runs_the_tool_and_summarises
@@ -53,6 +56,7 @@ evidence:
   - tests/test_emissions_vehicle_types.py
   - tests/test_emissions_hbefa_tables.py
   - tests/test_data_hbefa_stage.py
+  - tests/test_emissions_hbefa51.py
   off_path_byte_identical:
     claimed: not_applicable
     note: |
@@ -97,7 +101,10 @@ assessment:
   by: null
   date: null
   pending_reason: |
-    Open owner decisions (issue #688): HBEFA licence and version; how "heavy_truck without cold start" is
+    HBEFA 5.1 licence acquired 2026-12-07 (data record hbefa_emission_factors). The warm 5.1
+    tables are converted by braunschweig/emissions/hbefa51.py (format proof: run manifest
+    emissions-hbefa51-warm-conversion-2026-12-08); cold-start conversion and a run with real tables are pending.
+    Open owner decisions (issue #688): how "heavy_truck without cold start" is
     implemented if the cold tables hold no heavy-goods-vehicle rows; confirmation of the road-type method;
     StopAndGoFraction against AverageSpeed. No run on real tables yet.
   source: ADR-0209
