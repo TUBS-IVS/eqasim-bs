@@ -1,0 +1,109 @@
+id: bast-count-comparison-prod100-2026-12-08
+date: '2026-12-08'
+repository:
+  commit: unknown
+  branch: feature/i693-bast-count-comparison
+  notes: 'No pipeline code ran. Measurement helpers of this record (docs/runs/artifacts/bast-count-comparison-prod100-2026-12-08/)
+    read two existing 100 % archives on the run server, read-only; everything was written below
+    felix:~/felix_emissions/bast_counts_2026-12-08 and nowhere else. Archive 1, prod100_20260925
+    (~/prod100_20260925/output/matsim_output): has no run manifest of its own; its commit is unknown for the reasons
+    in freight-boundary-links-prod100-2026-10-15 (meta.json says 46246109, issue #444 says 1502e88e). Archive 2,
+    prod100_cold_20261205 (~/prod100_cold_20261205/eqasim-bs/eqasim-data/output_bs_100pct_allfeat_popsim/matsim_output):
+    run.json and meta.json pin eqasim-bs 7ce106acf29176eccb5bae1c5bb55dbec03fc54b and eqasim-java-bs
+    8f0d5d75d6cff51204a2c4c6e1a8ba665648e955; finished 2026-12-08 05:13 CET after iteration 57; its own run record
+    and postmortem are on the server only (logs/prod100_cold_20261205.md), no manifest in the repository yet.'
+configuration:
+  base: configs/base_bs.yml
+  notes: 'Both archives: sampleSize 1.0 and qsim flowCapacityFactor 1.0 in output_config.xml, freight and cordon
+    on. Sha256 of the files read. prod100_20260925: output_events.xml.gz
+    f2813b2e9dc37bdf63724be3520741a8c71a23210095863b71c1340a1dfab9e4, output_network.xml.gz
+    158c9b901ae4388c775573714bf2289307f9c39021470e8f3f0aed08199145ca, output_vehicles.xml.gz
+    f6e99eca90d2befc51d6db3775820e89e6c7971cad7c8c21d8ac50aaf0ecfc66. prod100_cold_20261205: output_events.xml.gz
+    0de1efb3a075944ee1392e626ab9081791babcef2a2db0d2d8551d418378b374, output_network.xml.gz
+    c2e6f48babdb45c4d5a4481b6e173fea9fce5faa948f48d633e9eafd5e9e10df, output_vehicles.xml.gz
+    272554eff758b56b741ccefaf9c82afdf9cd892a80a2e13068e473f639dc62f8.'
+sampling:
+  rate: 100% (sampling_rate 1.0, both archives)
+  scope: ZGB-8, full region, cordon on, freight on; final iteration of each run
+  notes: 'Model volumes are counts of the 100 % archives, factor 1.'
+pipeline:
+  targets:
+  - matsim.output
+  notes: 'Analysis of existing archives; no stage was executed.'
+classification:
+- validation
+status:
+  execution: running
+  notes: 'PRE-REGISTRATION PART, committed before any model volume was read. Station set, link matching,
+    heavy-vehicle type mapping, counting convention and the choice of archives are fixed below; the bound itself is
+    the one of issue #693 comment 7408528081 (owner decision 2026-12-04) and is not repeated or changed here.'
+environment: 'server (felix, Linux, 64 cores, 94 GB), conda eqasim (Python 3.10) for the geometry helpers'
+validation:
+- metric: 'pre-registered: reference and station set'
+  reference: 'BASt permanent count stations, year 2024, working days Monday to Friday (data record
+    bast_permanent_counts_2024, CC BY 4.0)'
+  result: '44 stations of 2024 lie inside the study area (union of the 123 VG250 municipalities of the eight model
+    districts, no buffer): 27 on motorways, 17 on federal roads. 38 have a value in DTV_Kfz_W_MobisFr_Q and get a
+    verdict; 3341, 3366, 3407, 3408, 3415 and 3424 have no 2024 value and get none. The nine stations of the bound
+    table in issue #693 are among the 38 with identical values.'
+  artifact: docs/runs/artifacts/bast-count-comparison-prod100-2026-12-08/select_stations.py
+- metric: 'pre-registered: station-to-link matching (network geometry only)'
+  reference: 'none -- rule written in the header of match_links.py before any volume was read'
+  result: 'Every one of the 44 stations is matched to one link per direction (motorway links for A stations;
+    trunk, primary, secondary or motorway links for B stations; ramps never; nearest link, then the nearest link of
+    opposite bearing, both within 150 m). Distances: 37 of 44 stations have both links within 15 m,
+    six more within 27 m; the largest is Braunschweig-Oelper (3426) at 41 and 42 m. Oelper lies on the ramp section where the A392 ends
+    (OSM motorway_link); the matched links are the motorway sections next to it, and the two nodes in between have
+    exactly one incoming and one outgoing link each, so the matched links carry the same vehicles as the section at
+    the station. No further link of the same direction passes any station (no parallel carriageway missed). The
+    two archives match to identical link ids. Labels Ri1/Ri2 from the compass letters Hi_Ri1/Hi_Ri2; two B-road
+    stations (3337, 3340) and one motorway station (3473) stay unassigned because both links are about equally close to the
+    compass direction; their direction figures are reported without a label.'
+  artifact: 'docs/runs/artifacts/bast-count-comparison-prod100-2026-12-08/match_links.py,
+    docs/runs/artifacts/bast-count-comparison-prod100-2026-12-08/station_links.csv,
+    docs/runs/artifacts/bast-count-comparison-prod100-2026-12-08/station_link_candidates.csv'
+- metric: 'pre-registered: heavy-vehicle mapping and counting convention'
+  reference: 'BASt SV = motor vehicles above 3.5 t gross weight (record bast_permanent_counts_2024)'
+  result: 'Vehicle types with link events in both archives: default_car, 90 car_* fleet types, heavy_truck
+    (output_vehicles.xml.gz). heavy_truck (the long-haul trucks of german-wide-freight v3, length 16.5 m, PCE 3.5,
+    feature freight_longhaul_v3) counts as heavy vehicle (SV). default_car and every car_* type count as not
+    heavy. Any other type found on a station link is counted as "other", reported, and added to the all-vehicle
+    volume. Model volume of a link = number of "entered link" events on it with time below 86,400 s (the simulated
+    24 h day); entries at or after 24:00 are counted and reported separately and are not added. Cross-section
+    volume m = sum over both matched links. Vehicles that start or end their trip on a matched link
+    ("vehicle enters traffic" / "vehicle leaves traffic" there) are counted and reported; they are not in m.
+    SQV (Friedrich et al. 2019, eq. 27) with f = 10,000 and c = DTV_Kfz_W_MobisFr_Q; pass if SQV >= 0.85.'
+  notes: 'Known before reading, stated with the result: the model has no light goods vehicles up to 3.5 t, no
+    motorcycles and no buses on the road network (transit vehicles have no link events), and no regional or urban
+    heavy goods traffic besides the long-haul injection; BASt Kfz and SV include them. The comparison therefore
+    tests the model volumes against a count that holds traffic the model does not simulate.'
+- metric: 'pre-registered: which archives'
+  reference: 'none -- choice made before reading'
+  result: 'Main archive: prod100_20260925, the 100 % archive behind the emissions work of #688 (run manifests
+    emissions-*). It predates the boundary-link rule of ADR-0144 and carries the A2-east delays of
+    freight-a2-east-turnaround-prod100-2026-10-23. Second archive, reported beside it under the same rule and never
+    used to replace a verdict of the first: prod100_cold_20261205, the newest 100 % production run (with ADR-0144),
+    whose own postmortem was still open on 2026-12-08.'
+features:
+- post_run_emissions
+- freight_longhaul_v3
+artifacts:
+- docs/runs/artifacts/bast-count-comparison-prod100-2026-12-08/select_stations.py
+- docs/runs/artifacts/bast-count-comparison-prod100-2026-12-08/match_links.py
+- docs/runs/artifacts/bast-count-comparison-prod100-2026-12-08/station_links.csv
+- docs/runs/artifacts/bast-count-comparison-prod100-2026-12-08/station_link_candidates.csv
+issues:
+- '#693'
+- '#688'
+decisions:
+- ADR-0209
+- ADR-0030
+- ADR-0106
+notes: 'Count year 2024 against the model''s reference year; Monday-to-Friday counts against a model day built on
+  Tuesday-to-Thursday survey days (issue #693 comment 7408528081).'
+source: 'python select_stations.py --bast Jawe2023.csv --encoding latin-1 --vg250-zip
+  ~/eqasim-bs/eqasim-data/data/germany/vg250-ew_12-31.utm32s.gpkg.ebenen.zip --vg250-member
+  vg250-ew_12-31.utm32s.gpkg.ebenen/vg250-ew_ebenen_1231/DE_VG250.gpkg --prefixes
+  03101,03102,03103,03151,03153,03154,03157,03158 --out bast_2024_study_area.csv; python match_links.py --stations
+  bast_2024_study_area.csv --network <archive>/output_network.xml.gz --out station_links.csv --candidates-out
+  station_link_candidates.csv'
