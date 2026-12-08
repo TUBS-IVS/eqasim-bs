@@ -33,10 +33,13 @@ pipeline:
 classification:
 - validation
 status:
-  execution: running
-  notes: 'PRE-REGISTRATION PART, committed before any model volume was read. Station set, link matching,
-    heavy-vehicle type mapping, counting convention and the choice of archives are fixed below; the bound itself is
-    the one of issue #693 comment 7408528081 (owner decision 2026-12-04) and is not repeated or changed here.'
+  execution: completed
+  notes: 'The first four validation entries were committed before any model volume was read (commit "Commit the
+    BASt 2024 count extract and pre-register the comparison method"): station set, link matching, heavy-vehicle
+    type mapping, counting convention and the choice of archives. The bound is the one of issue #693 comment
+    7408528081 (owner decision 2026-12-04), applied unchanged. Nothing was changed after the volumes were read
+    except a defect of the counting helper that stopped it before it wrote anything (it treated events without a
+    vehicle, such as actstart, as vehicles of unknown type); the counting rule itself is unchanged.'
 environment: 'server (felix, Linux, 64 cores, 94 GB), conda eqasim (Python 3.10) for the geometry helpers'
 validation:
 - metric: 'pre-registered: reference and station set'
@@ -84,6 +87,54 @@ validation:
     freight-a2-east-turnaround-prod100-2026-10-23. Second archive, reported beside it under the same rule and never
     used to replace a verdict of the first: prod100_cold_20261205, the newest 100 % production run (with ADR-0144),
     whose own postmortem was still open on 2026-12-08.'
+- metric: 'verdict per station: all vehicles, cross-section, SQV >= 0.85 (f = 10,000), main archive prod100_20260925'
+  reference: 'BASt 2024, DTV_Kfz_W_MobisFr_Q (observed data); model: entered-link events 00:00-24:00 (model output)'
+  result: 'Per-station verdicts, no overall verdict (rule of #693). 38 stations with a count: 7 pass, 31 fail.
+    Pass: Koenigskrug B4 (3338, +8.3 %, SQV 0.945), Sonnenberg B242 (3345, +21.5 %, 0.914), Didderse B214 (3398,
+    +11.7 %, 0.893), Braunschweig-Wilhelmitor A391 (3420, -0.8 %, 0.977), Scheppau A39 (3423, +7.4 %, 0.874),
+    Braunschweig-Weststadt A391 (3425, -1.3 %, 0.966), Floethe A36 (3427, -3.8 %, 0.939). The nine stations of the
+    bound table: Flughafen A2 -39.0 % (SQV 0.467) fail, Watenbuettel A2 -30.3 % (0.510) fail, Suedwest A39 +10.8 %
+    (0.760) fail, Rueningen A39 +24.6 % (0.626) fail, Suedstadt A39 +11.6 % (0.790) fail, Rautheim A39 +16.5 %
+    (0.735) fail, Weststadt A391 -1.3 % (0.966) pass, Wilhelmitor A391 -0.8 % (0.977) pass, Oelper A392 +71.1 %
+    (0.449) fail. Pattern by road (description, not a verdict): all seven A2 stations below the count (-25.8 % to
+    -65.8 %); the A39 stations above it (+7.4 % to +55.5 %), most from Salzgitter-Thiede southwards (+34 % to
+    +56 %); the two A391 stations within 1.3 %. Federal roads: -51.7 % to +52.0 %. Every figure per station:
+    verdict_prod100_20260925.csv.'
+  artifact: 'docs/runs/artifacts/bast-count-comparison-prod100-2026-12-08/verdict_prod100_20260925.csv,
+    docs/runs/artifacts/bast-count-comparison-prod100-2026-12-08/volumes_prod100_20260925.csv'
+  notes: 'Entries after 24:00 on the station links: 51,360 (3.0 % of the 1,704,964 counted; up to 4,137 at
+    Watenbuettel), not added. Trips starting or ending on a station link: 406 in total, not added. No vehicle of a
+    type other than car and heavy_truck. 13 stuckAndAbort events on station links.'
+- metric: 'verdict per station, second archive prod100_cold_20261205 (same rule, reported beside the main archive)'
+  reference: 'as above'
+  result: '38 stations with a count: 9 pass, 29 fail. Pass: Buntenbock B241 (3337, -6.3 %), Sonnenberg B242 (3345,
+    +29.4 %), Gross Lafferde B1 (3396, -10.0 %), Wilhelmitor A391 (3420, -0.8 %), Scheppau A39 (3423, -5.1 %),
+    Weststadt A391 (3425, -1.1 %), Schandelah A39 (3466, +7.9 %), Suedstadt A39 (3469, +7.1 %, SQV 0.860),
+    Sprakensehl B4 (4702, +12.0 %). Against the main archive: the A2 stations stay 27 % to 60 % below the count,
+    the A39 south of Braunschweig rises further (Salzgitter-Lichtenberg to Baddeckenstedt +61 % to +63 %).'
+  artifact: 'docs/runs/artifacts/bast-count-comparison-prod100-2026-12-08/verdict_prod100_cold_20261205.csv,
+    docs/runs/artifacts/bast-count-comparison-prod100-2026-12-08/volumes_prod100_cold_20261205.csv'
+  notes: 'Entries after 24:00: 10,142 (0.6 % of 1,725,059). Trips starting or ending on a station link: 460. No
+    stuckAndAbort on station links. The run''s own postmortem was open on 2026-12-08; this result describes its
+    archive as it stood then.'
+- metric: 'per direction (SQV, no verdict) and heavy vehicles (reported only)'
+  reference: 'DTV_Kfz_W_MobisFr_Ri1/_Ri2, DTV_SV_W_MobisFr_Q, pSV_W_MobisFr_Q (observed data)'
+  result: 'Directions: of 70 labelled directions with a count, 22 (main) and 25 (second archive) reach SQV 0.85.
+    Heavy vehicles, main archive: the model share is below the counted share at 37 of 38 stations; on the A2 the
+    model carries 10,383 to 14,189 heavy_truck per day against 26,475 to 29,942 counted SV (shares 17.4 % to
+    36.6 % against 29.5 % to 34.5 %); on the A39 and A391 2.3 % to 12.2 % against 8.5 % to 20.7 %. Second archive:
+    on the A2 about 21,300 to 22,400 heavy_truck (shares 30.7 % to 63.3 %), elsewhere similar to the main archive.
+    The counted SV includes buses and regional and urban heavy goods vehicles the model does not simulate.'
+  artifact: 'docs/runs/artifacts/bast-count-comparison-prod100-2026-12-08/verdict_prod100_20260925.csv,
+    docs/runs/artifacts/bast-count-comparison-prod100-2026-12-08/verdict_prod100_cold_20261205.csv'
+- metric: 'observation: Peine-Ost (3487) between two stations of the same carriageway'
+  reference: 'model output only'
+  result: 'Peine-Ost lies on the A2 between AS Peine-Ost and AS Peine, 5 km from Meerdorf (3486) and 2 km from
+    Peine (3306). The model carries 28,380 vehicles there against 64,870 and 64,907 at the two neighbours (second
+    archive 33,624 against 64,376 and 66,970), while the counts are 83,035, 94,982 and 95,955 and the heavy_truck
+    volume barely changes. The matched links are the A2 carriageways themselves (the next motorway link 92 m away
+    is the previous section of the same carriageway, checked in the network). So in the model about 35,000 cars a
+    day leave the A2 at Peine-Ost and rejoin at Peine. The cause was not investigated.'
 features:
 - post_run_emissions
 - freight_longhaul_v3
@@ -92,6 +143,12 @@ artifacts:
 - docs/runs/artifacts/bast-count-comparison-prod100-2026-12-08/match_links.py
 - docs/runs/artifacts/bast-count-comparison-prod100-2026-12-08/station_links.csv
 - docs/runs/artifacts/bast-count-comparison-prod100-2026-12-08/station_link_candidates.csv
+- docs/runs/artifacts/bast-count-comparison-prod100-2026-12-08/count_volumes.py
+- docs/runs/artifacts/bast-count-comparison-prod100-2026-12-08/verdict.py
+- docs/runs/artifacts/bast-count-comparison-prod100-2026-12-08/volumes_prod100_20260925.csv
+- docs/runs/artifacts/bast-count-comparison-prod100-2026-12-08/volumes_prod100_cold_20261205.csv
+- docs/runs/artifacts/bast-count-comparison-prod100-2026-12-08/verdict_prod100_20260925.csv
+- docs/runs/artifacts/bast-count-comparison-prod100-2026-12-08/verdict_prod100_cold_20261205.csv
 issues:
 - '#693'
 - '#688'
@@ -106,4 +163,6 @@ source: 'python select_stations.py --bast Jawe2023.csv --encoding latin-1 --vg25
   vg250-ew_12-31.utm32s.gpkg.ebenen/vg250-ew_ebenen_1231/DE_VG250.gpkg --prefixes
   03101,03102,03103,03151,03153,03154,03157,03158 --out bast_2024_study_area.csv; python match_links.py --stations
   bast_2024_study_area.csv --network <archive>/output_network.xml.gz --out station_links.csv --candidates-out
-  station_link_candidates.csv'
+  station_link_candidates.csv; python count_volumes.py --archive <archive> --links station_links.csv --out
+  volumes_<archive>.csv; python verdict.py --stations eqasim-data/data/braunschweig/counts/bast_dz_2024_study_area.csv
+  --links station_links.csv --volumes volumes_<archive>.csv --archive-label <archive> --out verdict_<archive>.csv'

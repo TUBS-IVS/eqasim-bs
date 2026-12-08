@@ -49,8 +49,13 @@ validation:
   state: unvalidated
   runs:
   - freight-tool-jar-1pct-2026-10-21
+  - bast-count-comparison-prod100-2026-12-08
   metric: null
   note: |
+    bast-count-comparison-prod100-2026-12-08 sets the heavy_truck volumes of two 100 % archives against the BASt
+    heavy-vehicle counts of 2024 at 38 stations, reported without a bound (issue #693): on the A2 the older archive
+    carries 35 % to 51 % of the counted heavy vehicles, the newer 71 % to 84 %. The counted class also holds buses and
+    regional heavy goods traffic the injection does not model, so this is a measurement, not a calibration target.
     No realised freight KPI can be validated without an external count reference. freight-tool-jar-1pct-2026-10-21 is an equivalence smoke (the extraction built from its own MATSim contrib jar reproduces the previous fork-jar entry byte for byte, ADR-0148), not a validation.
 assessment:
   status: pending
