@@ -40,6 +40,7 @@ from pathlib import Path
 
 from braunschweig import synpp_tokens
 from braunschweig.emissions import road_type_proof as _road_type_proof
+from braunschweig.emissions import vehicle_types as _vehicle_types
 from braunschweig.emissions import view as _view
 import matsim.runtime.eqasim as eqasim
 import matsim.runtime.java as java
@@ -75,7 +76,8 @@ _VIEW_INPUTS = {
     "transit.vehiclesFile": "output_transitVehicles.xml.gz",
 }
 
-_HELPER_MODULES = (eqasim, java, _road_type_proof, _view)
+#: ``view`` imports ``vehicle_types``: the closure is hashed whole (ADR-0136).
+_HELPER_MODULES = (eqasim, java, _road_type_proof, _vehicle_types, _view)
 _DEFERRED_HELPER_MODULE_NAMES = ("matsim.runtime.process_watchdog",)
 #: Stage modules the closure walk reaches through the hashed ``matsim.runtime.eqasim`` helper but
 #: whose code this stage never runs (read by scripts/audit_synpp_helper_hash.py, ADR-0136).
