@@ -44,7 +44,7 @@ HGV_ROWS = (("HGV", "diesel", "TT/AT >40-50t Euro-VI", "diesel", 1.0, 30.0, 4.0)
 
 
 def _write_export(path: Path, rows=PC_ROWS + HGV_ROWS, pollutants=("NOx", "EC"), situations=SITUATIONS,
-                  year="2024", extra_rows=()) -> Path:
+                  year="2024", extra_rows=(), gradient="0%", ec_unit="MJ/vehkm") -> Path:
     with path.open("w", newline="", encoding="utf-8") as handle:
         writer = csv.writer(handle)
         writer.writerow(HEADER)
@@ -54,8 +54,8 @@ def _write_export(path: Path, rows=PC_ROWS + HGV_ROWS, pollutants=("NOx", "EC"),
             factor = efa * 10 if pollutant == "EC" else efa
             writer.writerow([
                 index, year, "D", "hot", pollutant, "REF D HB51_v3", "�germany, 2019-2023", category, technology,
-                "not specified", subsegment, subsegment, 1000 + index, energy, "Urban", situation, "0%", "Urban",
-                "Access", "50", SITUATIONS.get(situation, "Saturated"), "MJ/vehkm" if pollutant == "EC" else "g/vehkm", weight,
+                "not specified", subsegment, subsegment, 1000 + index, energy, "Urban", situation, gradient, "Urban",
+                "Access", "50", SITUATIONS.get(situation, "Saturated"), ec_unit if pollutant == "EC" else "g/vehkm", weight,
                 v, "", "", factor, "", "", 1000.0,
             ])
             index += 1
@@ -148,8 +148,10 @@ def test_a_crosswalk_subsegment_missing_from_the_export_is_refused(tmp_path, mon
 @pytest.mark.parametrize("kwargs, message", [
     ({"pollutants": ("NOx", "WE-pos")}, "WE-pos"),
     ({"situations": ("URB/Local/50/Stop+go_II",)}, "level of service"),
+    ({"gradient": "+2%"}, "gradient"),
+    ({"ec_unit": "kWh/vehkm"}, "kWh/vehkm"),
 ])
-def test_an_unknown_pollutant_or_a_level_of_service_that_does_not_match_is_refused(tmp_path, monkeypatch,
+def test_an_export_the_contrib_would_misread_is_refused(tmp_path, monkeypatch,
                                                                                    kwargs, message):
     _subset_crosswalk(monkeypatch, SMALL_CROSSWALK)
     with pytest.raises(ValueError, match=message):

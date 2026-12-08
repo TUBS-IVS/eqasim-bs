@@ -32,4 +32,4 @@ bifuel CNG/petrol,PC CNG Euro-6d-temp,PC CNG/petrol Euro-6_(CNG)|PC CNG/petrol E
 bifuel CNG/petrol,PC CNG Euro-6d,PC CNG/petrol Euro-6_(CNG)|PC CNG/petrol Euro-6_(P),merged,"5.1 has one CNG Euro-6 concept; both energies weighted"
 electricity,PC BEV,PC BEV,identity,
 Plug-in Hybrid petrol/electric,PC PHEV petrol,PC PHEV petrol Euro-5_(El)|PC PHEV petrol Euro-5_(P)|PC PHEV petrol Euro-6abc_(El)|PC PHEV petrol Euro-6abc_(P)|PC PHEV petrol Euro-6de_(El)|PC PHEV petrol Euro-6de_(P),merged,"the fleet's PHEV carries no Euro stage: every PHEV petrol concept and both energies, weighted by their share of the vehicle-km (owner decision 2026-12-08)"
-FuelCell,PC Fuel Cell,,no_hbefa51_data,"5.1 has no fuel-cell passenger car; no detailed row, the tool takes the average table (counted by the key check)"
+FuelCell,PC Fuel Cell,,no_hbefa51_data,"5.1 has no fuel-cell passenger car; no detailed row. An archive with a fuel-cell car is refused by the pre-check of braunschweig.emissions.inputs unless emissions_max_detailed_fallback_type_share is raised deliberately; then the type gets the average table"

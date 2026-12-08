@@ -27,10 +27,13 @@ Output (contrib layout, ``;``):
 
 Departures from that primary method are refused or counted, never silent: an unknown pollutant
 or level of service, a non-constant column the contrib ignores, weights that do not sum to one,
-a crosswalk sub-segment missing from the export and a duplicate row raise; a group whose
+a crosswalk sub-segment missing from the export, a gradient other than 0 %, an ``EF unit`` other than
+the one in ``hbefa51_pollutants.csv`` and a duplicate row raise; a group whose
 sub-segments all have weight 0 in a traffic situation takes the plain mean and is counted (raise
 above ``max_unweighted_share``); a fleet key with status ``no_hbefa51_data`` gets no row and is
-reported (the contrib then takes the average table, which the key check of the HBEFA stage counts).
+reported. Such a type falls to the average table, which the pre-check of ``braunschweig.emissions.inputs``
+counts as a fallback and refuses under the default ``emissions_max_detailed_fallback_type_share`` of 0: an
+archive with such a type runs only after that share is raised deliberately.
 
 Cold-start tables are not converted yet (no 5.1 cold export has been seen).
 
@@ -83,6 +86,10 @@ _REQUIRED_COLUMNS = CONSTANT_COLUMNS + (
     "v", "EFA", "EF unit",
 )
 
+#: The only gradient accepted: the contrib keys warm factors without a gradient, so a table of another
+#: gradient would price every link with uphill or downhill factors (ADR-0209 amendment 2026-12-08, B5).
+REQUIRED_GRADIENT = "0%"
+
 #: Tolerance on the sum of the weights per vehicle category, pollutant and traffic situation.
 WEIGHT_SUM_TOLERANCE = 1e-4
 #: Default upper bound of the share of groups that fall back to the plain mean.
@@ -125,6 +132,13 @@ def load_pollutants() -> dict[str, str]:
     """5.1 pollutant name -> contrib component name, from ``hbefa51_pollutants.csv``."""
     with _POLLUTANT_FILE.open(newline="", encoding="utf-8") as handle:
         return {row["hbefa51_pollutant"]: row["contrib_component"] for row in csv.DictReader(handle)}
+
+
+@lru_cache(maxsize=1)
+def load_expected_units() -> dict[str, str]:
+    """5.1 pollutant name -> the unit of ``EF unit`` the contrib's component assumes."""
+    with _POLLUTANT_FILE.open(newline="", encoding="utf-8") as handle:
+        return {row["hbefa51_pollutant"]: row["expected_unit"] for row in csv.DictReader(handle)}
 
 
 @lru_cache(maxsize=1)
@@ -196,6 +210,7 @@ def convert_warm(export_path: str | Path, *,
     if not path.is_file():
         raise FileNotFoundError(f"HBEFA 5.1 export not found: {path}")
     pollutants = load_pollutants()
+    expected_units = load_expected_units()
     crosswalk = load_crosswalk()
     groups_of = defaultdict(list)
     for entry in crosswalk:
@@ -233,6 +248,9 @@ def convert_warm(export_path: str | Path, *,
             if identity in seen_rows:
                 raise ValueError(f"{path.name} line {line}: second row for {identity}")
             seen_rows.add(identity)
+            if row["EF unit"] != expected_units[row["Pollutant"]]:
+                raise ValueError(f"{path.name} line {line}: {row['Pollutant']} in {row['EF unit']!r}, expected "
+                                 f"{expected_units[row['Pollutant']]!r} ({_POLLUTANT_FILE.name})")
             units[component].add(row["EF unit"])
             weight = _number(row, "Weight", line)
             if weight < 0:
@@ -247,6 +265,9 @@ def convert_warm(export_path: str | Path, *,
         raise ValueError(f"{path.name}: the export has no data rows")
     if constants["Emission category"] != "hot":
         raise ValueError(f"{path.name}: emission category {constants['Emission category']!r}, expected 'hot'")
+    if constants["Gradient"] != REQUIRED_GRADIENT:
+        raise ValueError(f"{path.name}: gradient {constants['Gradient']!r}, expected {REQUIRED_GRADIENT!r}; the contrib "
+                         "ignores the gradient, so every link would get the factors of this slope")
 
     missing_subsegments = sorted(set(groups_of) - seen_subsegments)
     if missing_subsegments:
@@ -293,7 +314,8 @@ def convert_warm(export_path: str | Path, *,
     logger.info("%s weighted groups %d/%d, unweighted (all weights 0: plain mean) %d (%.2f%%)", _LOG_TAG,
                 len(grouped) - unweighted, len(grouped), unweighted, 100 * share)
     if without_data:
-        logger.warning("%s fleet keys without HBEFA 5.1 data, no detailed row (contrib uses the average table): %s",
+        logger.warning("%s fleet keys without HBEFA 5.1 data, no detailed row (the emissions pre-check refuses an archive "
+                       "with such a type unless emissions_max_detailed_fallback_type_share is raised): %s",
                        _LOG_TAG, without_data)
     if share > max_unweighted_share:
         raise ValueError(f"{unweighted} of {len(grouped)} groups are without weight in their traffic situation "
@@ -321,7 +343,8 @@ def convert_warm(export_path: str | Path, *,
 
 
 def write_warm_tables(result: WarmConversion, out_dir: str | Path) -> dict[str, Path]:
-    """Write ``EFA_HOT_vehcat_51_average.csv``, ``EFA_HOT_subsegm_51_detailed.csv`` and the report.
+    """Write ``EFA_HOT_vehcat_hbefa51_<year>_average.csv``, ``EFA_HOT_subsegm_hbefa51_<year>_detailed.csv``
+    and ``hbefa51_warm_conversion_<year>_report.json`` into ``out_dir``; returns their paths by kind.
 
     Refuses to overwrite an existing table: a converted table is an input of a run and must not
     change under its name.

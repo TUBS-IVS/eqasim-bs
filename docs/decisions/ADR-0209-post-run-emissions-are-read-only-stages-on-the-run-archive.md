@@ -230,12 +230,14 @@ already carries the contrib's level-of-service suffixes (`Satur.`, `St+Go`, `St+
   Rows marked `ASSUMPTION_unverified`: Euro-6c is put with Euro-6ab (the fleet has no 6c); the fleet's petrol full
   hybrid (`PC P-Hybrid`, 5.1 has no petrol full-hybrid car) gets the petrol Euro-6 mean; diesel Euro-0 gets diesel
   Euro-1 and CNG Euro-0 to 3 get CNG Euro-4 (5.1 has no older concepts); `PC Fuel Cell` has no 5.1 data and gets
-  no detailed row, so the tool takes the average table (counted by the key check). 5.1 has no size class for
+  no detailed row: an archive with a fuel-cell car is refused by the pre-check of `braunschweig.emissions.inputs`
+  (default `emissions_max_detailed_fallback_type_share` 0) unless that share is raised deliberately, and the
+  type then gets the average table. The 100 % archive `prod100_20260925` has no fuel-cell type. 5.1 has no size class for
   passenger cars: small, medium and large get the same factors. A test keeps the crosswalk complete for every
   (powertrain, Euro class) the vehicle stage can write. Reverse a row by editing the table.
 - **B5. Extending the contrib for 5.1 (owner question, 2026-12-08), assessment of the implementing session.** The
   warm conversion loses nothing that changes a result: the energy weighting is exact for totals, the gradient is
-  0 % in 4.x tables as well, and Braunschweig is flat. Where a contrib change could matter is the cold start (A1:
+  0 % in 4.x tables as well (the converter refuses any other gradient), and Braunschweig is flat. Where a contrib change could matter is the cold start (A1:
   5.1 describes a continuous grid of parking time, temperature and trip distance; the contrib reads 13 parking
   classes x 2 distances at one temperature). It is assessed once a 5.1 cold export exists. Per A6 and A7(b), any
   Java goes upstream to matsim-libs (issue matsim-org/matsim-libs#4115 asks for HBEFA version handling) or into
