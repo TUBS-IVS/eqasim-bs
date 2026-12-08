@@ -101,7 +101,9 @@ assessment:
   by: null
   date: null
   pending_reason: |
-    HBEFA 5.1 licence acquired 2026-12-07 (data record hbefa_emission_factors); no table exported yet.
+    HBEFA 5.1 licence acquired 2026-12-07 (data record hbefa_emission_factors). The warm 5.1
+    tables are converted by braunschweig/emissions/hbefa51.py (format proof: run manifest
+    emissions-hbefa51-warm-conversion-2026-12-08); cold-start conversion and a run with real tables are pending.
     Open owner decisions (issue #688): how "heavy_truck without cold start" is
     implemented if the cold tables hold no heavy-goods-vehicle rows; confirmation of the road-type method;
     StopAndGoFraction against AverageSpeed. No run on real tables yet.
