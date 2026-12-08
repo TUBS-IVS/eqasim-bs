@@ -67,7 +67,7 @@ DEFAULTS = {
     "indicators_pt_rail_access_meters": 1000.0,
     "indicators_pt_min_departures_per_day": 0,
     # leisure and other are excluded: in the synthetic facilities they are mostly residential
-    # buildings (private visits), measured on the 100 % archive of 2026-09-25 (catalogue settings).
+    # buildings (private visits); measured in run manifest indicators-prod100-20260925-2026-12-04.
     "indicators_proximity_activity_types": ["shop", "education"],
     "indicators_proximity_threshold_meters": 1000.0,
     "indicators_mix_activity_types": ["work", "education", "shop"],
@@ -198,6 +198,10 @@ def execute(context):
     groups_frame = _groups.person_groups(residents, child_age_limit_years=settings["child_age_limit_years"],
                                          age_band_limits_years=settings["age_band_limits_years"])
     counts["income_quintile_shares"] = groups_frame["income_quintile"].value_counts(normalize=True).sort_index().to_dict()
+    counts["residents_with_unknown_income"] = int((groups_frame["income_quintile"] == "unknown").sum())
+    if counts["residents_with_unknown_income"]:
+        logger.warning("%s %d residents have no household income and form the income group 'unknown'",
+                       _LOG_TAG, counts["residents_with_unknown_income"])
     person_frame = pd.concat([
         home_zones.reset_index(drop=True),
         groups_frame.drop(columns="person"),
@@ -218,6 +222,9 @@ def execute(context):
     counts["links_total"] = int(len(links))
     workplace_zones = assign(workplaces["coord_x"].to_numpy(), workplaces["coord_y"].to_numpy())
     facility_zones = assign(facilities["x"].to_numpy(), facilities["y"].to_numpy())
+    for label, frame in (("workplaces", workplace_zones), ("facility_types", facility_zones)):
+        counts[f"{label}_outside_municipalities"] = int((frame["gemeinde"] == _zones.UNASSIGNED).sum())
+        counts[f"{label}_total"] = int(len(frame))
     facility_zones["activity_type"] = facilities["activity_type"].to_numpy()
     nodes, counts["intersections_without_position"] = _structure.intersection_nodes(links)
     node_zones = assign(nodes["x"].to_numpy(), nodes["y"].to_numpy())
@@ -249,7 +256,14 @@ def execute(context):
 
     long = pd.concat([person_rows, _aggregate.totals_to_long(total_rows)], ignore_index=True)
     produced = set(long["indicator_id"])
-    coverage = _catalogue.check_coverage(catalogue, produced, optional={"TS03"})
+    optional = {"TS03"}
+    if fleet_counts["fleet_cars_of_residents"] == 0:
+        # An archive without household-fleet cars (fleet model off: ids <person>:car, default_car)
+        # has no CI13; that is a property of the archive, not a drift of the catalogue.
+        logger.warning("%s the archive has no fleet car of a resident (ids <person>:car:<n>): CI13 not computed",
+                       _LOG_TAG)
+        optional.add("CI13")
+    coverage = _catalogue.check_coverage(catalogue, produced, optional=optional)
 
     relations = _relations.gemeinde_correlations(long, catalogue)
     stage_dir = Path(context.path())

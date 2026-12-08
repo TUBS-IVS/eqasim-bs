@@ -8,12 +8,15 @@ from __future__ import annotations
 import copy
 import json
 
+import numpy as np
 import pandas as pd
 import pytest
 
 from braunschweig.indicators import catalogue as catalogue_module
 from braunschweig.indicators import climate as climate_stage
 from braunschweig.indicators import compute as compute_stage
+from braunschweig.indicators import groups as groups_module
+from braunschweig.indicators import relations as relations_module
 from tests import indicators_archive
 
 
@@ -89,8 +92,56 @@ def test_the_compute_stage_reproduces_the_hand_computed_indicators(computed):
     assert report["counts"]["homes_from_plan_first_activity"] == 1 and report["counts"]["residents_without_home"] == 0
     assert report["counts"]["resident homes_outside_municipalities"] == 0
     assert report["counts"]["access_nodes"] == 2
+    # Territorial: the motorway link outside both municipalities reaches no total and no row.
+    assert report["counts"]["links_outside_municipalities"] == 1
+    assert not ((long["indicator_id"] == "TS01") & (long["zone_id"] == "unassigned")).any()
+    class_rows = long[(long["indicator_id"] == "TS01") & long["qualifier"].str.startswith("car/")]
+    assert set(class_rows["zone_id"]) == {"study_area"} and class_rows["value"].sum() == pytest.approx(8.0)
+    # ... in every zone system, the 1 km grid included: each system sums to the study-area total.
+    ts01_car = long[(long["indicator_id"] == "TS01") & (long["qualifier"] == "car")]
+    for system, total in ts01_car.groupby("zone_system")["value"].sum().items():
+        assert total == pytest.approx(8.0), system
+    assert report["counts"]["workplaces_outside_municipalities"] == 0
     assert result["residents_scaled"] == pytest.approx(6.0)
     assert report["coverage"]["produced"] == sorted(set(long["indicator_id"]))
+
+
+def test_income_quintiles_keep_households_together_and_never_rank_an_unknown_income():
+    incomes = pd.Series([1000.0, 1000.0, 2000.0, 3000.0, 4000.0, 5000.0, np.nan])
+    quintiles = groups_module.income_quintiles(incomes)
+    assert quintiles.iloc[0] == quintiles.iloc[1]
+    assert quintiles.iloc[6] == "unknown" and quintiles.iloc[5] == "q5"
+
+
+def test_the_setting_defaults_of_the_catalogue_are_those_of_the_stage():
+    settings = catalogue_module.load()["settings"]
+    shared = [key for key in settings if key in compute_stage.DEFAULTS]
+    assert len(shared) >= 8
+    for key in shared:
+        assert settings[key]["default"] == compute_stage.DEFAULTS[key], key
+
+
+def test_the_gradient_check_uses_only_reliable_municipality_rows():
+    rows = []
+    for index in range(25):
+        zone = f"0310{index:04d}"
+        low = index == 0  # a low-sample municipality with an extreme value must be left out
+        rows.append(("US01", "", zone, float(index), low))
+        rows.append(("MB17", "", zone, 100.0 if low else 50.0 - index, low))
+        rows.append(("MB03", "walk", zone, float(index), False))
+        rows.append(("MB03", "car", zone, -float(index), False))  # other qualifier, must not be picked
+    long = pd.DataFrame(rows, columns=["indicator_id", "qualifier", "zone_id", "value", "low_sample"])
+    long["zone_system"], long["group_dimension"] = "gemeinde", "all"
+    catalogue = {"hypotheses": [
+        {"id": "A", "explanatory": "US01", "outcome": "MB17", "expected_sign": "-"},
+        {"id": "B", "explanatory": "US01", "outcome": "MB03:walk", "expected_sign": "-"},
+        {"id": "C", "explanatory": "US01", "outcome": "CI03", "expected_sign": "-"},
+    ]}
+    result = relations_module.gemeinde_correlations(long, catalogue).set_index("hypothesis_id")
+    assert result.loc["A", "status"] == "computed" and result.loc["A", "n_municipalities"] == 24
+    assert result.loc["A", "spearman_rho"] == pytest.approx(-1.0) and result.loc["A", "observed_sign_matches"]
+    assert result.loc["B", "spearman_rho"] == pytest.approx(1.0) and not result.loc["B", "observed_sign_matches"]
+    assert result.loc["C", "status"] == "indicator_missing"
 
 
 @pytest.mark.parametrize("defect", ["status", "source", "hypothesis", "crosswalk"])

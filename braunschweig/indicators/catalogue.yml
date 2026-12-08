@@ -950,7 +950,7 @@ settings:
     reason: ASSUMPTION - cells with fewer sampled residents are flagged low_sample (kept, not dropped).
   indicators_mix_activity_types:
     default: [work, education, shop]
-    reason: "Facility types that are opportunities. leisure and other are left out - in the synthetic facilities they are mostly residential buildings used for private visits (100 % archive of 2026-09-25 - 342,813 leisure and 399,550 other facilities, of them 322,117 escort+leisure and 327,204 escort+other; mean distance from home to the nearest leisure facility 0.5 m), so they measure housing, not services."
+    reason: "Facility types that are opportunities. leisure and other are left out - in the synthetic facilities they are mostly residential buildings used for private visits (measured in run manifest indicators-prod100-20260925-2026-12-04), so they measure housing, not services."
   indicators_proximity_activity_types:
     default: [shop, education]
     reason: As indicators_mix_activity_types; leisure and other would report the neighbouring house.

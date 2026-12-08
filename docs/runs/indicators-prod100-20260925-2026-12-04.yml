@@ -69,8 +69,10 @@ validation:
   artifact: felix:~/felix_emissions/indicators_run/stage/indicators_long.csv.gz (sha256
     5b4e35c8203df74f50bd2983a238f47aff6b5cd467e68754fe7cab36d93a1f34)
   notes: 'Run 2 with leisure and other as opportunity types gave a mean distance to the nearest
-    leisure facility of 0.5 m: those types are mostly residential buildings, which is why they were
-    removed.'
+    leisure facility of 0.5 m. Facilities of the archive by type: 342,813 with leisure (322,117 of
+    them escort+leisure) and 399,550 with other (327,204 escort+other), 21,647 shop, 3,912 education,
+    118,450 work; none of them also carries home, but the escort+leisure and escort+other sets are
+    residential buildings used for private visits, which is why leisure and other were removed.'
 - metric: MOB-06 gradient check, Spearman rho across municipalities (run 3)
   reference: 'Expected signs from Ewing & Cervero (2010) and the 5D framework (catalogue hypotheses);
     a sign check of the model against itself, not a validation.'
