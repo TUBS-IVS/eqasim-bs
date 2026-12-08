@@ -90,8 +90,8 @@
   and no table, does not scale by the sample size, counts no fallback (an unknown road class gets
   `URB/Access/30` with a log line per link) and uses the average tables alone when no detailed table is named;
   `RunExportEmissionsNetwork` writes a shapefile with the coordinate system `epsg:2154` hard-coded. What they
-  offer and this chain does not is listed under "Consequences"; the events tool stays an option for a later
-  per-vehicle output.
+  offer and this chain does not is listed under "Consequences"; the events tool became the optional
+  per-vehicle stage of amendment C1.
 - **Downloading tables like `eqasim-org/eqasim-france` (`data/hbefa/raw.py`):** that stage fetches the sample
   tables (read on 2026-11-26, not pinned to a commit).
 - **Editing `braunschweig/synthesis/vehicles/hbefa.py`** to rename the three technology names: it would change the
@@ -247,6 +247,31 @@ already carries the contrib's level-of-service suffixes (`Satur.`, `St+Go`, `St+
   `CO2_TOTAL`); the 5.1 name pair `PM10-nx` = `PM (non-exhaust)` is unverified until the list "Pollutant
   definitions" is read; the export header showed the user role "(public)", to be checked against the licence
   account.
+
+## Amendment 2026-12-08: optional stage for the emission events (#692)
+
+- **C1. eqasim's events tool becomes an optional stage, off by default (owner, issue #692).**
+  `braunschweig.emissions.vehicle_link_events` runs `org.eqasim.core.components.emissions.RunComputeEmissionsEvents`
+  from the pipeline jar on the view of `braunschweig.emissions.inputs`, with the input overrides of run manifest
+  `emissions-events-tool-wiring-1pct-2026-11-27`, and writes into its own stage directory (the run's events are
+  linked there because the tool reads them from its output directory). No run list names it and no stage
+  depends on it, so the OFF path changes nothing (a test pins it). It complements, not replaces,
+  `braunschweig.emissions.events`: the primary path stays the MATSim tool and the summary.
+- **C2. The file is kept as the tool writes it, no filter (owner, 2026-12-04, issue #692).** A filter that keeps
+  only the emission events saved about 11 % on the 1 % archive (run manifest
+  `emissions-events-named-pipe-1pct-2026-12-04`) and would add a reader that can block.
+- **C3. The road-type difference is accepted and stated, not corrected (owner, 2026-12-04, issue #692).** The
+  tool applies the contrib's `OsmHbefaMapping` after sending every `*_link` class to `unclassified`; on
+  `prod100_20260925` that types 2,433 of 214,807 usable links (2.55 % of sample vehicle-km, mostly
+  `motorway_link`) differently from `braunschweig.emissions.events` (run manifest
+  `emissions-events-tool-wiring-1pct-2026-11-27`). The stage therefore runs only on the jar whose
+  `OsmHbefaMapping` is the proven one (A7), for which this difference was measured.
+- **C4. How the events differ from the existing totals, stated in the stage report:** SAMPLE counts, not scaled
+  by 1 / sample size; not cut at 24:00; the road types above; the pre-check of `braunschweig.emissions.inputs`
+  covers the view's road types, not the tool's `unclassified` ramps, so a missing key on a ramp ends the tool
+  inside the events. The size of the file on a 100 % archive and with 5.1 tables is not measured.
+- **C5. Stage name `braunschweig.emissions.vehicle_link_events` (implementing session):**
+  `braunschweig.emissions.events` is taken by the MATSim tool. Reverse by renaming the module and its record.
 
 ## Evidence
 
