@@ -69,6 +69,7 @@ may only name run manifests (no run, no claim).
 | [incommuter_donor_demographics](../registry/features/incommuter_donor_demographics.yml) | cordon | active | ON | A/A/- | 2 | not claimed | marker | none | unvalidated (`incommuter-donor-smoke-2026-09-14`, `incommuter-donor-pr-integration-2026-09-15`) | pending |
 | [incommuter_gate_time_network](../registry/features/incommuter_gate_time_network.yml) | cordon | active | ON | A/i/- | 3 | proven | marker | none | unvalidated | pending |
 | [incommuter_time_chronology](../registry/features/incommuter_time_chronology.yml) | cordon | active | ON | A/A/- | 3 | proven | marker | none | unvalidated (`incommuter-donor-smoke-2026-09-14`, `incommuter-donor-pr-integration-2026-09-15`) | pending |
+| [indicator_catalogue](../registry/features/indicator_catalogue.yml) | analysis | experimental | off | s/-/- | 4 | -- | marker | none | unvalidated (`indicators-prod100-20260925-2026-12-04`) | pending |
 | [initial_mode_choice](../registry/features/initial_mode_choice.yml) | matsim | active | ON | A/A/A | 2 | -- | marker | none | unvalidated | pending |
 | [integerizer_quality](../registry/features/integerizer_quality.yml) | analysis | active | ON | A/s/- | 1 | -- | marker | none | unvalidated | pending |
 | [ipf_synthesis_legacy](../registry/features/ipf_synthesis_legacy.yml) | population | supported | off | -/-/A | 4 | -- | marker | none | unvalidated | pending |
