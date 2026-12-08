@@ -19,6 +19,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+from braunschweig.indicators import zones as _zones
 from braunschweig.indicators.aggregate import Ratio
 
 
@@ -29,17 +30,19 @@ def road_vehicle_km(links: pd.DataFrame, link_zones: pd.DataFrame, scale: float,
         "car": (links["vol_car"].astype(float) * links["length"].astype(float) / 1000.0 * scale).to_numpy(),
         "truck": (links["vol_truck"].astype(float) * links["length"].astype(float) / 1000.0 * scale).to_numpy(),
     })
+    # Links outside the municipality union are outside the territory: no row for "unassigned",
+    # as in every other zone total (their count is in the report as links_outside_municipalities).
     for system in zone_systems:
         frame["zone"] = link_zones[system].to_numpy()
+        inside = frame[frame["zone"] != _zones.UNASSIGNED]
         for mode in ("car", "truck"):
-            totals = frame.groupby("zone")[mode].sum()
-            for zone_id, value in totals.items():
+            for zone_id, value in inside.groupby("zone")[mode].sum().items():
                 rows.append({"indicator_id": "TS01", "qualifier": mode, "zone_system": system,
                              "zone_id": str(zone_id), "value": float(value), "unit": "vehicle-km per average working day"})
             if system == "study_area":
-                for road_class, value in frame.groupby("road_class")[mode].sum().items():
+                for road_class, value in inside.groupby("road_class")[mode].sum().items():
                     rows.append({"indicator_id": "TS01", "qualifier": f"{mode}/{road_class}",
-                                 "zone_system": system, "zone_id": str(frame["zone"].iloc[0]),
+                                 "zone_system": system, "zone_id": _zones.STUDY_AREA_ID,
                                  "value": float(value), "unit": "vehicle-km per average working day"})
     return rows
 

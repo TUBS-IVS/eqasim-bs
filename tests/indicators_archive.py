@@ -11,7 +11,8 @@ p1 drives home -> work (in B) -> home, 10 km and 20 min each; p2 walks home -> s
 1 km and 15 min each. p1 owns a battery-electric fleet car, p2 a petrol Euro-6ab car.
 
 Network: L1 (n1 -> n2, 1 km, 3 cars and 1 truck), L2 (n2 -> n3, 1 km, 1 car), L3 (n2 -> n4,
-500 m), all starting in A; n2 has three neighbours. Schedule: line l1, route r1 serves S1 then
+500 m), all starting in A; n2 has three neighbours. L4 (2 km motorway, 5 cars and 5 trucks) lies
+outside both municipalities: outside the territory, it must not reach any vehicle-km total. Schedule: line l1, route r1 serves S1 then
 S2 (2 min later) at 07:00/07:15/07:30/07:45 over L2; route r2 serves S1 (another link copy) at
 16:00 over L3. S1 lies 100 m from the p1/p2 home, S2 is 900 m from p3's home.
 """
@@ -68,6 +69,7 @@ _LINKS = """link;from_node;to_node;length;lanes;modes;vol_car;vol_truck;osm:way:
 1;n1;n2;1000;1;car,truck;3;1;primary;LINESTRING( 600100 5790100, 600500 5790100 )
 2;n2;n3;1000;2;car,pt;1;0;secondary;LINESTRING( 600500 5790100, 601500 5790100 )
 3;n2;n4;500;1;car,pt;0;0;residential;LINESTRING( 600500 5790100, 600500 5790600 )
+4;n7;n8;2000;2;car,truck;5;5;motorway;LINESTRING( 650000 5790000, 652000 5790000 )
 """
 
 _SCHEDULE = """<?xml version="1.0" encoding="UTF-8"?>
