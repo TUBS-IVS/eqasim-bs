@@ -1,0 +1,15 @@
+hbefa51_pollutant,contrib_component,status,note
+CH4,CH4,identity,
+CO,CO,identity,
+CO2(rep),CO2(rep),identity,"CO2 from the fuel consumption, reported basis"
+CO2(total),CO2(total),identity,AirPollutionAnalysis builds its raster from CO2_TOTAL
+CO2e,CO2e,identity,"HBEFA 5.1 CO2e is tank-to-wheel only: CO2(rep) + CH4 + N2O (help file 5.1)"
+EC,FC_MJ,renamed,"energy consumption in MJ/vehkm; HBEFA 4.2 called it FC_MJ (help file 5.1)"
+FC,FC,identity,fuel consumption in g/vehkm
+HC,HC,identity,
+N2O,N2O,identity,
+NMHC,NMHC,identity,
+NO2,NO2,identity,
+NOx,NOx,identity,
+PM10-ex,PM,renamed,"exhaust PM10; HBEFA 4.2 called it PM (help file 5.1)"
+PM10-nx,PM (non-exhaust),ASSUMPTION_unverified,"non-exhaust PM10 (tyre, brake, road abrasion); name pair to be confirmed against the 5.1 list Pollutant definitions"

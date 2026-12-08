@@ -1,0 +1,35 @@
+contrib_technology,fleet_concept,hbefa51_subsegments,status,note
+petrol (4S),PC petrol Euro-0,PC petrol ECE-15'04|PC petrol Ucat|PC petrol conv other concepts,merged,"5.1 has no Euro-0 concept; the three pre-Euro-1 petrol concepts, weighted"
+petrol (4S),PC petrol Euro-1,PC petrol Euro-1,identity,
+petrol (4S),PC petrol Euro-2,PC petrol Euro-2,identity,
+petrol (4S),PC petrol Euro-3,PC petrol Euro-3,identity,
+petrol (4S),PC petrol Euro-4,PC petrol Euro-4,identity,
+petrol (4S),PC petrol Euro-5,PC petrol Euro-5,identity,
+petrol (4S),PC petrol Euro-6,PC petrol Euro-6ab|PC petrol Euro-6c|PC petrol Euro-6d-temp|PC petrol Euro-6de,merged,"plain Euro-6 is the fleet's fallback without substage data: every Euro-6 substage, weighted"
+petrol (4S),PC petrol Euro-6ab,PC petrol Euro-6ab|PC petrol Euro-6c,ASSUMPTION_unverified,"the fleet has no Euro-6c substage; 6c sits between 6b and 6d-temp and is put with 6ab"
+petrol (4S),PC petrol Euro-6d-temp,PC petrol Euro-6d-temp,identity,
+petrol (4S),PC petrol Euro-6d,PC petrol Euro-6de,renamed,"5.1 names the final Euro-6 stage 6de (6d and 6e)"
+petrol (4S),PC P-Hybrid,PC petrol Euro-6ab|PC petrol Euro-6c|PC petrol Euro-6d-temp|PC petrol Euro-6de,ASSUMPTION_unverified,"5.1 has no petrol full hybrid passenger car; the fleet's full hybrids get the petrol Euro-6 average, as the technology table already maps petrol (hybrid) to petrol (4S)"
+diesel,PC diesel Euro-0,PC diesel Euro-1,ASSUMPTION_unverified,"5.1 has no pre-Euro-1 diesel passenger car; the oldest diesel concept stands in"
+diesel,PC diesel Euro-1,PC diesel Euro-1,identity,
+diesel,PC diesel Euro-2,PC diesel Euro-2,identity,
+diesel,PC diesel Euro-3,PC diesel Euro-3|PC diesel Euro-3 (DPF),merged,"with and without particle filter, weighted"
+diesel,PC diesel Euro-4,PC diesel Euro-4|PC diesel Euro-4 (DPF),merged,"with and without particle filter, weighted"
+diesel,PC diesel Euro-5,PC diesel Euro-5|PC diesel Euro-5 other SU before software update|PC diesel Euro-5 EA189 after software update|PC diesel Euro-5 other SU after software update,merged,"with and without software update, weighted"
+diesel,PC diesel Euro-6,PC diesel Euro-6ab|PC diesel Euro-6ab SU before software update|PC diesel Euro-6ab SU after software update|PC diesel Euro-6c|PC diesel Euro-6d-temp|PC diesel Euro-6de,merged,"plain Euro-6 is the fleet's fallback without substage data: every Euro-6 substage, weighted"
+diesel,PC diesel Euro-6ab,PC diesel Euro-6ab|PC diesel Euro-6ab SU before software update|PC diesel Euro-6ab SU after software update|PC diesel Euro-6c,ASSUMPTION_unverified,"software-update variants weighted; 6c put with 6ab as for petrol"
+diesel,PC diesel Euro-6d-temp,PC diesel Euro-6d-temp,identity,
+diesel,PC diesel Euro-6d,PC diesel Euro-6de,renamed,"5.1 names the final Euro-6 stage 6de (6d and 6e)"
+bifuel CNG/petrol,PC CNG Euro-0,PC CNG/petrol Euro-4_(CNG)|PC CNG/petrol Euro-4_(P),ASSUMPTION_unverified,"5.1 has CNG bifuel from Euro-4 on only; the oldest CNG concept stands in"
+bifuel CNG/petrol,PC CNG Euro-1,PC CNG/petrol Euro-4_(CNG)|PC CNG/petrol Euro-4_(P),ASSUMPTION_unverified,as Euro-0
+bifuel CNG/petrol,PC CNG Euro-2,PC CNG/petrol Euro-4_(CNG)|PC CNG/petrol Euro-4_(P),ASSUMPTION_unverified,as Euro-0
+bifuel CNG/petrol,PC CNG Euro-3,PC CNG/petrol Euro-4_(CNG)|PC CNG/petrol Euro-4_(P),ASSUMPTION_unverified,as Euro-0
+bifuel CNG/petrol,PC CNG Euro-4,PC CNG/petrol Euro-4_(CNG)|PC CNG/petrol Euro-4_(P),merged,"both energies, weighted by their share of the vehicle-km (owner decision 2026-12-08)"
+bifuel CNG/petrol,PC CNG Euro-5,PC CNG/petrol Euro-5_(CNG)|PC CNG/petrol Euro-5_(P),merged,"both energies, weighted by their share of the vehicle-km (owner decision 2026-12-08)"
+bifuel CNG/petrol,PC CNG Euro-6,PC CNG/petrol Euro-6_(CNG)|PC CNG/petrol Euro-6_(P),merged,"5.1 has one CNG Euro-6 concept; both energies weighted"
+bifuel CNG/petrol,PC CNG Euro-6ab,PC CNG/petrol Euro-6_(CNG)|PC CNG/petrol Euro-6_(P),merged,"5.1 has one CNG Euro-6 concept; both energies weighted"
+bifuel CNG/petrol,PC CNG Euro-6d-temp,PC CNG/petrol Euro-6_(CNG)|PC CNG/petrol Euro-6_(P),merged,"5.1 has one CNG Euro-6 concept; both energies weighted"
+bifuel CNG/petrol,PC CNG Euro-6d,PC CNG/petrol Euro-6_(CNG)|PC CNG/petrol Euro-6_(P),merged,"5.1 has one CNG Euro-6 concept; both energies weighted"
+electricity,PC BEV,PC BEV,identity,
+Plug-in Hybrid petrol/electric,PC PHEV petrol,PC PHEV petrol Euro-5_(El)|PC PHEV petrol Euro-5_(P)|PC PHEV petrol Euro-6abc_(El)|PC PHEV petrol Euro-6abc_(P)|PC PHEV petrol Euro-6de_(El)|PC PHEV petrol Euro-6de_(P),merged,"the fleet's PHEV carries no Euro stage: every PHEV petrol concept and both energies, weighted by their share of the vehicle-km (owner decision 2026-12-08)"
+FuelCell,PC Fuel Cell,,no_hbefa51_data,"5.1 has no fuel-cell passenger car; no detailed row, the tool takes the average table (counted by the key check)"

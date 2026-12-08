@@ -17,9 +17,10 @@ ADR-0209.
 | `hbefa_tables.py` | file checks, refusal of the sample tables (`inspect_hbefa_tables`) | reads the tables |
 | `table_keys.py` | key index and lookup replay (`read_table_keys`, `precheck_lookups`) | reads key columns only |
 | `totals.py`, `vehicle_km.py` | aggregation, vehicle-km from the events | pure / streams the events |
+| `hbefa51.py` + `hbefa51_crosswalk.csv`, `hbefa51_pollutants.csv` | HBEFA 5.1 export -> contrib warm tables (`convert_warm`, CLI; ADR-0209 amendment 2026-12-08) | reads one export, writes two tables + report outside the repo |
 
-Scientific content (which type emits what, which OSM class is which road class) lives in the three
-committed CSV tables, not in Python. The stages add them to their `validate()` token through
+Scientific content (which type emits what, which OSM class is which road class, which 5.1 sub-segments
+stand behind a fleet concept) lives in the committed CSV tables, not in Python. The stages add them to their `validate()` token through
 `COMMITTED_TABLE_FILES`.
 
 ## Rules

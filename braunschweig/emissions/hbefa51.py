@@ -1,0 +1,375 @@
+"""Convert an HBEFA 5.1 warm export into the two warm tables of the emissions contrib (#688).
+
+Why: the emissions contrib of the pinned run jar (``emissions-2026.0-2026w12``) reads only the
+HBEFA 3.x/4.1 table layout (``;``-separated, ``VehCat``/``Component``/``TrafficSit`` ...,
+4.1 pollutant names); HBEFA 5.1 exports a comma-separated table with
+"speaking" titles, new pollutant names and new emission concepts (ADR-0209, amendment
+2026-12-08). This module rewrites ONE licensed 5.1 export into the warm average and warm detailed
+tables. The tables stay licensed: the converter writes them where the user says, never into the
+repository.
+
+Input: an HBEFA 5.1 "emission factor result" export, hot emissions, weighted ("Weight" is the
+share of the sub-segment in the vehicle-km of its vehicle category in that traffic situation),
+fleet aggregation level sub-segment, every traffic situation, one reference year, one country,
+one traffic scenario, one ambient pattern, gradient 0 %.
+
+Output (contrib layout, ``;``):
+
+* ``warm_average``: per vehicle category, component and traffic situation, ``EFA_weighted`` =
+  sum(Weight * EFA) / sum(Weight) and ``V_weighted`` likewise over the sub-segments. ASSUMPTION
+  (to check against a 5.1 export at vehicle-category level): this is how HBEFA itself weights.
+* ``warm_detailed``: one row per fleet key (technology, size class, concept) the vehicle stage can
+  write and per component and traffic situation. The committed ``hbefa51_crosswalk.csv`` names
+  the 5.1 sub-segments behind each fleet concept; the row is their Weight-weighted mean. So the
+  two energies of a plug-in hybrid or bifuel car are combined by their share of the vehicle-km
+  (owner decision 2026-12-08), which keeps the vehicle-km totals exact. 5.1 has no size class for
+  passenger cars, so small, medium and large get the same factors.
+
+Departures from that primary method are refused or counted, never silent: an unknown pollutant
+or level of service, a non-constant column the contrib ignores, weights that do not sum to one,
+a crosswalk sub-segment missing from the export and a duplicate row raise; a group whose
+sub-segments all have weight 0 in a traffic situation takes the plain mean and is counted (raise
+above ``max_unweighted_share``); a fleet key with status ``no_hbefa51_data`` gets no row and is
+reported (the contrib then takes the average table, which the key check of the HBEFA stage counts).
+
+Cold-start tables are not converted yet (no 5.1 cold export has been seen).
+
+Usage::
+
+    python -m braunschweig.emissions.hbefa51 --hot-export <5.1 export.csv> --out-dir <folder>
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+import hashlib
+import json
+import logging
+import math
+from collections import defaultdict
+from dataclasses import dataclass, field
+from functools import lru_cache
+from pathlib import Path
+
+from braunschweig.synthesis.vehicles.hbefa import HBEFA_SIZE_CLASSES
+
+logger = logging.getLogger("braunschweig.emissions.hbefa51")
+
+_LOG_TAG = "[emissions.hbefa51]"
+
+_POLLUTANT_FILE = Path(__file__).with_name("hbefa51_pollutants.csv")
+_CROSSWALK_FILE = Path(__file__).with_name("hbefa51_crosswalk.csv")
+#: The committed tables a stage using this module must add to its validate() token.
+COMMITTED_TABLE_FILES = (_POLLUTANT_FILE, _CROSSWALK_FILE)
+
+#: 5.1 column "Level of service" -> the suffix of "Traffic situation", which already is the
+#: spelling the contrib's suffix match accepts (HbefaTables; measured on the export of 2026-12-08:
+#: ``URB/Local/50/St+Go2`` carries level of service ``Stop+go_II``). The pair is checked per row.
+LEVEL_OF_SERVICE = {
+    "Freeflow": "Freeflow",
+    "Heavy": "Heavy",
+    "Saturated": "Satur.",
+    "Stop+go": "St+Go",
+    "Stop+go_II": "St+Go2",
+}
+
+#: Columns the contrib ignores; more than one value in a file would let one row silently
+#: overwrite another (last row wins in HbefaTables.load).
+CONSTANT_COLUMNS = (
+    "Reference year", "Country", "Emission category", "Traffic scenario", "Ambient cond. pattern", "Gradient",
+)
+_REQUIRED_COLUMNS = CONSTANT_COLUMNS + (
+    "Pollutant", "Vehicle category", "Subsegment", "Traffic situation", "Level of service", "Weight",
+    "v", "EFA", "EF unit",
+)
+
+#: Tolerance on the sum of the weights per vehicle category, pollutant and traffic situation.
+WEIGHT_SUM_TOLERANCE = 1e-4
+#: Default upper bound of the share of groups that fall back to the plain mean.
+DEFAULT_MAX_UNWEIGHTED_SHARE = 0.05
+
+_PASSENGER_CAR = "pass. car"
+_STATUSES = frozenset({"identity", "renamed", "merged", "ASSUMPTION_unverified", "no_hbefa51_data"})
+
+WARM_AVERAGE_HEADER = ("Case", "VehCat", "Component", "TrafficSit", "Gradient", "V_weighted", "EFA_weighted")
+WARM_DETAILED_HEADER = (
+    "Case", "VehCat", "Component", "TrafficSit", "Gradient", "Technology", "SizeClasse", "EmConcept", "V", "EFA",
+)
+
+
+@dataclass(frozen=True)
+class CrosswalkEntry:
+    """One fleet concept and the 5.1 sub-segments whose weighted mean it gets."""
+
+    contrib_technology: str
+    fleet_concept: str
+    hbefa51_subsegments: tuple[str, ...]
+    status: str
+
+    @property
+    def key(self) -> str:
+        return f"{self.contrib_technology}|{self.fleet_concept}"
+
+
+@dataclass
+class WarmConversion:
+    """Rows of the two warm tables and the report of the conversion."""
+
+    average: list[dict] = field(default_factory=list)
+    detailed: list[dict] = field(default_factory=list)
+    report: dict = field(default_factory=dict)
+
+
+@lru_cache(maxsize=1)
+def load_pollutants() -> dict[str, str]:
+    """5.1 pollutant name -> contrib component name, from ``hbefa51_pollutants.csv``."""
+    with _POLLUTANT_FILE.open(newline="", encoding="utf-8") as handle:
+        return {row["hbefa51_pollutant"]: row["contrib_component"] for row in csv.DictReader(handle)}
+
+
+@lru_cache(maxsize=1)
+def load_crosswalk() -> tuple[CrosswalkEntry, ...]:
+    """The committed fleet-concept crosswalk; raises for an unknown status or a repeated key."""
+    entries = []
+    with _CROSSWALK_FILE.open(newline="", encoding="utf-8") as handle:
+        for row in csv.DictReader(handle):
+            if row["status"] not in _STATUSES:
+                raise ValueError(f"{_CROSSWALK_FILE.name}: unknown status {row['status']!r}")
+            subsegments = tuple(name for name in row["hbefa51_subsegments"].split("|") if name)
+            entries.append(CrosswalkEntry(row["contrib_technology"], row["fleet_concept"], subsegments, row["status"]))
+    keys = [entry.key for entry in entries]
+    if len(keys) != len(set(keys)):
+        raise ValueError(f"{_CROSSWALK_FILE.name}: a (technology, concept) pair is listed twice")
+    return tuple(entries)
+
+
+def _traffic_situation(value: str, level_of_service: str) -> str:
+    road_type, _, suffix = value.rpartition("/")
+    expected = LEVEL_OF_SERVICE.get(level_of_service)
+    if expected is None or suffix != expected or not road_type:
+        raise ValueError(f"traffic situation {value!r} with level of service {level_of_service!r}: expected the "
+                         f"suffix {expected!r} (known levels: {sorted(LEVEL_OF_SERVICE)})")
+    return value
+
+
+def _number(row: dict, column: str, line: int) -> float:
+    try:
+        value = float(row[column])
+    except ValueError:
+        raise ValueError(f"line {line}: column {column!r} is not a number: {row[column]!r}") from None
+    if not math.isfinite(value):
+        raise ValueError(f"line {line}: column {column!r} is not finite: {row[column]!r}")
+    return value
+
+
+class _Sums:
+    """Weighted and plain sums of EFA and v for one group."""
+
+    __slots__ = ("weight", "weighted_efa", "weighted_v", "count", "efa", "v")
+
+    def __init__(self):
+        self.weight = self.weighted_efa = self.weighted_v = 0.0
+        self.count = 0
+        self.efa = self.v = 0.0
+
+    def add(self, weight: float, efa: float, v: float) -> None:
+        self.weight += weight
+        self.weighted_efa += weight * efa
+        self.weighted_v += weight * v
+        self.count += 1
+        self.efa += efa
+        self.v += v
+
+    def mean(self) -> tuple[float, float, bool]:
+        """(v, EFA, weighted); the plain mean when no sub-segment has weight."""
+        if self.weight > 0:
+            return self.weighted_v / self.weight, self.weighted_efa / self.weight, True
+        return self.v / self.count, self.efa / self.count, False
+
+
+def convert_warm(export_path: str | Path, *,
+                 max_unweighted_share: float = DEFAULT_MAX_UNWEIGHTED_SHARE) -> WarmConversion:
+    """Read one 5.1 hot export and build the rows of the two warm tables (see module docstring)."""
+    if not 0.0 <= max_unweighted_share <= 1.0:
+        raise ValueError(f"max_unweighted_share must be in [0, 1], got {max_unweighted_share}")
+    path = Path(export_path)
+    if not path.is_file():
+        raise FileNotFoundError(f"HBEFA 5.1 export not found: {path}")
+    pollutants = load_pollutants()
+    crosswalk = load_crosswalk()
+    groups_of = defaultdict(list)
+    for entry in crosswalk:
+        for subsegment in entry.hbefa51_subsegments:
+            groups_of[subsegment].append(entry.key)
+
+    constants: dict[str, str] = {}
+    units: dict[str, set] = defaultdict(set)
+    average = defaultdict(_Sums)
+    grouped = defaultdict(_Sums)
+    group_category: dict[str, set] = defaultdict(set)
+    seen_subsegments: set[str] = set()
+    seen_rows: set[tuple] = set()
+    rows_read = 0
+    with path.open(newline="", encoding="utf-8", errors="replace") as handle:
+        reader = csv.DictReader(handle)
+        missing = [column for column in _REQUIRED_COLUMNS if column not in (reader.fieldnames or ())]
+        if missing:
+            raise ValueError(f"{path.name}: not an HBEFA 5.1 emission-factor export, columns {missing} missing")
+        for line, row in enumerate(reader, start=2):
+            rows_read += 1
+            for column in CONSTANT_COLUMNS:
+                known = constants.setdefault(column, row[column])
+                if row[column] != known:
+                    raise ValueError(f"{path.name} line {line}: {column} {row[column]!r} differs from {known!r}; "
+                                     "export one value per file (the contrib would overwrite rows silently)")
+            if row["Pollutant"] not in pollutants:
+                raise ValueError(f"{path.name} line {line}: pollutant {row['Pollutant']!r} is not in "
+                                 f"{_POLLUTANT_FILE.name}; add it with its contrib name once verified")
+            component = pollutants[row["Pollutant"]]
+            situation = _traffic_situation(row["Traffic situation"], row["Level of service"])
+            category = row["Vehicle category"]
+            subsegment = row["Subsegment"]
+            identity = (component, situation, category, subsegment)
+            if identity in seen_rows:
+                raise ValueError(f"{path.name} line {line}: second row for {identity}")
+            seen_rows.add(identity)
+            units[component].add(row["EF unit"])
+            weight = _number(row, "Weight", line)
+            if weight < 0:
+                raise ValueError(f"{path.name} line {line}: negative weight {weight}")
+            efa, v = _number(row, "EFA", line), _number(row, "v", line)
+            average[(category, component, situation)].add(weight, efa, v)
+            seen_subsegments.add(subsegment)
+            for key in groups_of.get(subsegment, ()):
+                grouped[(key, component, situation)].add(weight, efa, v)
+                group_category[key].add(category)
+    if rows_read == 0:
+        raise ValueError(f"{path.name}: the export has no data rows")
+    if constants["Emission category"] != "hot":
+        raise ValueError(f"{path.name}: emission category {constants['Emission category']!r}, expected 'hot'")
+
+    missing_subsegments = sorted(set(groups_of) - seen_subsegments)
+    if missing_subsegments:
+        raise ValueError(f"{path.name}: sub-segments of {_CROSSWALK_FILE.name} missing from the export: "
+                         f"{missing_subsegments}; export every sub-segment, or correct the crosswalk")
+    off = {key: sums.weight for key, sums in average.items() if abs(sums.weight - 1.0) > WEIGHT_SUM_TOLERANCE}
+    if off:
+        example = next(iter(off.items()))
+        raise ValueError(f"{path.name}: weights do not sum to 1 for {len(off)} of {len(average)} "
+                         f"(category, pollutant, situation) cells, e.g. {example}; a weighted export at "
+                         "sub-segment level with every sub-segment is required")
+    for key, categories in group_category.items():
+        if categories != {_PASSENGER_CAR}:
+            raise ValueError(f"crosswalk entry {key}: sub-segments of categories {sorted(categories)}, "
+                             f"expected only {_PASSENGER_CAR!r}")
+
+    case = (f"HBEFA 5.1 {constants['Traffic scenario']} {constants['Reference year']} {constants['Country']} "
+            f"via braunschweig.emissions.hbefa51")
+    gradient = constants["Gradient"]
+    result = WarmConversion()
+    for (category, component, situation), sums in sorted(average.items()):
+        v, efa, _ = sums.mean()
+        result.average.append({"Case": case, "VehCat": category, "Component": component, "TrafficSit": situation,
+                               "Gradient": gradient, "V_weighted": v, "EFA_weighted": efa})
+
+    entries = {entry.key: entry for entry in crosswalk}
+    unweighted = 0
+    fleet_keys = {}
+    for (key, component, situation), sums in sorted(grouped.items()):
+        entry = entries[key]
+        v, efa, weighted = sums.mean()
+        unweighted += not weighted
+        for size_class in HBEFA_SIZE_CLASSES:
+            result.detailed.append({
+                "Case": case, "VehCat": _PASSENGER_CAR, "Component": component, "TrafficSit": situation,
+                "Gradient": gradient, "Technology": entry.contrib_technology, "SizeClasse": size_class,
+                "EmConcept": entry.fleet_concept, "V": v, "EFA": efa,
+            })
+    for entry in crosswalk:
+        if entry.hbefa51_subsegments:
+            fleet_keys[entry.key] = {"status": entry.status, "subsegments_found": len(entry.hbefa51_subsegments)}
+    without_data = [entry.key for entry in crosswalk if not entry.hbefa51_subsegments]
+    share = unweighted / len(grouped) if grouped else 0.0
+    logger.info("%s weighted groups %d/%d, unweighted (all weights 0: plain mean) %d (%.2f%%)", _LOG_TAG,
+                len(grouped) - unweighted, len(grouped), unweighted, 100 * share)
+    if without_data:
+        logger.warning("%s fleet keys without HBEFA 5.1 data, no detailed row (contrib uses the average table): %s",
+                       _LOG_TAG, without_data)
+    if share > max_unweighted_share:
+        raise ValueError(f"{unweighted} of {len(grouped)} groups are without weight in their traffic situation "
+                         f"(share {share:.3f} > max_unweighted_share {max_unweighted_share}); the export is "
+                         "probably not weighted for the reference year")
+
+    used = set(groups_of)
+    unused_car = sorted({key[3] for key in seen_rows if key[2] == _PASSENGER_CAR} - used)
+    result.report = {
+        "export": {"path": str(path.resolve()), "sha256": _sha256(path), "data_rows": rows_read},
+        "constants": constants,
+        "units": {component: sorted(values) for component, values in sorted(units.items())},
+        "vehicle_categories": sorted({key[0] for key in average}),
+        "traffic_situations": len({key[2] for key in average}),
+        "average_rows": len(result.average),
+        "detailed_rows": len(result.detailed),
+        "fleet_keys": fleet_keys,
+        "keys_without_hbefa51_data": without_data,
+        "unweighted_groups": {"count": unweighted, "of": len(grouped), "share": share},
+        "passenger_car_subsegments_in_no_fleet_key": unused_car,
+        "crosswalk": {"path": _CROSSWALK_FILE.name, "sha256": _sha256(_CROSSWALK_FILE)},
+        "pollutants": {"path": _POLLUTANT_FILE.name, "sha256": _sha256(_POLLUTANT_FILE)},
+    }
+    return result
+
+
+def write_warm_tables(result: WarmConversion, out_dir: str | Path) -> dict[str, Path]:
+    """Write ``EFA_HOT_vehcat_51_average.csv``, ``EFA_HOT_subsegm_51_detailed.csv`` and the report.
+
+    Refuses to overwrite an existing table: a converted table is an input of a run and must not
+    change under its name.
+    """
+    folder = Path(out_dir)
+    folder.mkdir(parents=True, exist_ok=True)
+    year = result.report.get("constants", {}).get("Reference year", "unknown")
+    paths = {
+        "warm_average": folder / f"EFA_HOT_vehcat_hbefa51_{year}_average.csv",
+        "warm_detailed": folder / f"EFA_HOT_subsegm_hbefa51_{year}_detailed.csv",
+    }
+    for path in paths.values():
+        if path.exists():
+            raise FileExistsError(f"{path} exists; remove it explicitly to convert again")
+    for kind, header, rows in (("warm_average", WARM_AVERAGE_HEADER, result.average),
+                               ("warm_detailed", WARM_DETAILED_HEADER, result.detailed)):
+        with paths[kind].open("w", newline="", encoding="utf-8") as handle:
+            writer = csv.DictWriter(handle, fieldnames=header, delimiter=";", lineterminator="\n")
+            writer.writeheader()
+            writer.writerows(rows)
+    report_path = folder / f"hbefa51_warm_conversion_{year}_report.json"
+    report = dict(result.report, tables={kind: str(path.resolve()) for kind, path in paths.items()})
+    report_path.write_text(json.dumps(report, indent=2, sort_keys=True), encoding="utf-8")
+    logger.info("%s wrote %d average and %d detailed rows to %s", _LOG_TAG, len(result.average),
+                len(result.detailed), folder)
+    return dict(paths, report=report_path)
+
+
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for block in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("--hot-export", required=True, help="HBEFA 5.1 emission-factor export, hot, sub-segment level")
+    parser.add_argument("--out-dir", required=True, help="folder for the converted tables (outside the repository)")
+    parser.add_argument("--max-unweighted-share", type=float, default=DEFAULT_MAX_UNWEIGHTED_SHARE,
+                        help="largest accepted share of groups without weight (default %(default)s)")
+    args = parser.parse_args(argv)
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+    result = convert_warm(args.hot_export, max_unweighted_share=args.max_unweighted_share)
+    write_warm_tables(result, args.out_dir)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
