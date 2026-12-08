@@ -97,7 +97,8 @@ assessment:
   by: null
   date: null
   pending_reason: |
-    Open owner decisions (issue #688): HBEFA licence and version; how "heavy_truck without cold start" is
+    HBEFA 5.1 licence acquired 2026-12-07 (data record hbefa_emission_factors); no table exported yet.
+    Open owner decisions (issue #688): how "heavy_truck without cold start" is
     implemented if the cold tables hold no heavy-goods-vehicle rows; confirmation of the road-type method;
     StopAndGoFraction against AverageSpeed. No run on real tables yet.
   source: ADR-0209

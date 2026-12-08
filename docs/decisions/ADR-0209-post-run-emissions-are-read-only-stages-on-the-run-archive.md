@@ -130,7 +130,7 @@
 
 ## Open points (owner)
 
-1. DECIDED (owner, 2026-11-26): HBEFA 5.1; the licence is pending. See "Amendment 2026-11-26".
+1. DECIDED (owner, 2026-11-26): HBEFA 5.1. Licence acquired 2026-12-07 (data record `hbefa_emission_factors`). See "Amendment 2026-11-26".
 2. `heavy_truck` without cold start: the tool looks up cold factors for every non-excluded vehicle category and
    stops when none is found. If the real cold tables hold no heavy-goods-vehicle rows, the assumption needs a
    mechanism; the pre-check stops before the Java run and names the type. UNVERIFIED on real tables. New with
