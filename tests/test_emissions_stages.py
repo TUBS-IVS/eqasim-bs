@@ -387,6 +387,8 @@ def test_the_vehicle_link_events_stage_runs_the_tool_on_the_view_into_its_own_fo
     assert report["archive_sample_size"] == SAMPLE_SIZE and report["port_road_type_fallback_links"] == 0
     # Traceability: the settings that decide every value, and the identity of the tool that wrote the file.
     assert report["settings"]["computation_method"] == "StopAndGoFraction"
+    assert report["tool_fixed_settings"] == {
+        "lookup_behavior": "tryDetailedThenTechnologyAverageThenAverageTable", "consistency_check": "consistent"}
     assert report["tool_identity"]["tool_class_sha256"] == {
         vehicle_link_events_stage.TOOL_CLASS_FILE: hashlib.sha256(b"tool").hexdigest()}
     assert report["tool_identity"]["jar_sha256"] == hashlib.sha256(pipeline.jar.read_bytes()).hexdigest()
@@ -396,6 +398,11 @@ def test_the_vehicle_link_events_stage_runs_the_tool_on_the_view_into_its_own_fo
     # A rerun replaces the files of the earlier execution; a tool that writes nothing is refused.
     fake_events_tool["write"] = False
     with pytest.raises(RuntimeError, match="without writing output_emissions_events.xml.gz"):
+        pipeline.run(vehicle_link_events_stage)
+    assert len(fake_events_tool["calls"]) == 2
+    # The tool fixes the lookup in code: a configured average-only lookup would be overridden silently.
+    pipeline.results[STAGE_NAMES[inputs_stage]]["settings"]["lookup_behavior"] = "directlyTryAverageTable"
+    with pytest.raises(ValueError, match="lookup_behavior='directlyTryAverageTable' is configured"):
         pipeline.run(vehicle_link_events_stage)
     assert len(fake_events_tool["calls"]) == 2
 
