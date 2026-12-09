@@ -1,0 +1,44 @@
+stage: braunschweig.emissions.vehicle_link_events
+title: Emission events per vehicle, link and time (eqasim RunComputeEmissionsEvents on the view)
+layer: analysis
+description: >-
+  Optional, off by default. Runs eqasim's org.eqasim.core.components.emissions.RunComputeEmissionsEvents
+  from the pipeline jar (matsim.runtime.eqasim) on the view of braunschweig.emissions.inputs; no Java code of
+  this project is involved (ADR-0209 A6). Points network, vehicles, transit schedule and transit vehicles at
+  the view, switches plans and facilities off, links the run's output_events.xml.gz into its own stage
+  directory and makes that directory the tool's output directory, so the run archive stays read-only.
+  Writes output_emissions_events.xml.gz as the tool writes it (every event of the run plus one warm or cold
+  emission event per vehicle and link; owner decision of 2026-12-04 in #692: no filter) and
+  vehicle_link_events_report.json (tool class, arguments, archive sample size, tables, runtime, output size,
+  emission settings, road-type proof, sha256 of the jar and of the tool's class files, the port's fallback
+  links). Stops before the call when the jar does not hold the
+  tool or its OsmHbefaMapping is not the proven one; raises when the tool writes nothing.
+lineage:
+  type: braunschweig_new
+  upstream: null
+  notes: >-
+    eqasim-org/eqasim-france runs the same eqasim class as its emissions step; here it is the optional
+    per-vehicle complement of braunschweig.emissions.events (#692).
+code:
+- braunschweig/emissions/vehicle_link_events.py
+pipelines:
+  popsim_mid: not_used
+  popsim_open: not_used
+  simple_ipf_open: not_used
+production: false
+inputs: []
+features:
+- post_run_emissions
+decisions:
+- ADR-0209
+notes: >-
+  Not in any run list; nothing depends on it (OFF path pinned by
+  tests/test_emissions_stages.py::test_the_vehicle_link_events_stage_is_off_unless_named). Needs Java 25
+  (java_binary); heap java_memory (8 GB ran the 1 % archive). The events are SAMPLE counts, not scaled by
+  1 / sample size, and not cut at 24:00. The tool types links by its own rule (every *_link class becomes
+  unclassified, every unknown class URB/Access/30), so its road types differ from those of
+  braunschweig.emissions.events on *_link links and on the port's fallback links (counts and the file size
+  on the 1 % archive: run manifest emissions-events-tool-wiring-1pct-2026-11-27); the pre-check of
+  braunschweig.emissions.inputs does not cover the tool's unclassified ramps. Only the contrib's
+  OsmHbefaMapping is pinned; the eqasim tool classes are recorded (sha256) in the report, not pinned
+  (ADR-0209 C3). Size on a 100 % archive and with HBEFA 5.1 tables not measured.

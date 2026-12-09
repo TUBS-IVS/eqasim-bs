@@ -27,6 +27,7 @@ code_paths:
 - braunschweig/data/hbefa.py
 - braunschweig/emissions/inputs.py
 - braunschweig/emissions/events.py
+- braunschweig/emissions/vehicle_link_events.py
 - braunschweig/emissions/summary.py
 - braunschweig/emissions/vehicle_types.py
 - braunschweig/emissions/vehicle_type_rules.csv
@@ -85,17 +86,21 @@ validation:
   - emissions-road-type-parity-2026-11-26
   - emissions-events-tool-wiring-1pct-2026-11-27
   - emissions-events-named-pipe-1pct-2026-12-04
+  - bast-count-comparison-prod100-2026-12-08
   metric: null
   note: |
     The first run listed is a wiring proof on the MATSim sample tables (altered values): it shows that the
     chain runs on a real archive, not that any emission value is right. The second shows that the road-type
     port equals the contrib's OsmHbefaMapping on a 100 % network, not that those road types are right for
     the roads. The third is a wiring proof of eqasim's emission-events tool on the same view and sample
-    tables (issue #692; no stage uses that tool yet): it shows that the tool runs and counts the links its
+    tables (issue #692; the optional stage braunschweig.emissions.vehicle_link_events now runs it,
+    ADR-0209 C1, not yet on an archive): it shows that the tool runs and counts the links its
     road-type rule types differently from the port. The fourth repeats the third with the tool writing into
     a named pipe read by a filter that keeps only the emission events: it works but saves 11 %, so the
-    planned stage writes the tool's file unfiltered (owner decision 2026-12-04, issue #692). No run on real
-    HBEFA tables exists.
+    stage writes the tool's file unfiltered (owner decision 2026-12-04, issue #692).
+    bast-count-comparison-prod100-2026-12-08 compares the daily link volumes behind the emissions with BASt
+    2024 counts per station (rule of #693, per-station verdicts, no overall verdict; the verdicts are in the
+    manifest). It checks volumes only, never an emission value. No run on real HBEFA tables exists.
 assessment:
   status: pending
   by: null
@@ -109,7 +114,7 @@ assessment:
     StopAndGoFraction against AverageSpeed. No run on real tables yet.
   source: ADR-0209
 notes: |
-  The four stages are in no run list and therefore in no DAG snapshot, so the registry cannot list them
+  The four stages (and the optional fifth, braunschweig.emissions.vehicle_link_events, ADR-0209 C1) are in no run list and therefore in no DAG snapshot, so the registry cannot list them
   under `stages` (check R1 resolves that list against the snapshots); their records carry
   `features: [post_run_emissions]` instead. popsim_mid is `supported` because the archives the chain was
   wired against come from that workflow; the chain depends only on the archive, but was not exercised on
