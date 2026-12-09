@@ -66,6 +66,7 @@ the DAG node names; aliased seams list their per-workflow resolution).
 | [braunschweig.emissions.events](../registry/stages/braunschweig.emissions.events.yml) | analysis | braunschweig_new | -- | -/-/- | -- | post_run_emissions |
 | [braunschweig.emissions.inputs](../registry/stages/braunschweig.emissions.inputs.yml) | analysis | braunschweig_new | -- | -/-/- | -- | post_run_emissions |
 | [braunschweig.emissions.summary](../registry/stages/braunschweig.emissions.summary.yml) | analysis | braunschweig_new | -- | -/-/- | -- | post_run_emissions |
+| [braunschweig.emissions.vehicle_link_events](../registry/stages/braunschweig.emissions.vehicle_link_events.yml) | analysis | braunschweig_new | -- | -/-/- | -- | post_run_emissions |
 | [braunschweig.freight.extraction](../registry/stages/braunschweig.freight.extraction.yml) | freight | braunschweig_new | x | A/-/- | -- | freight_longhaul_v3 |
 | [braunschweig.freight.extraction_tool](../registry/stages/braunschweig.freight.extraction_tool.yml) | freight | braunschweig_new | x | A/-/- | -- | freight_longhaul_v3 |
 | [braunschweig.freight.trips](../registry/stages/braunschweig.freight.trips.yml) | freight | braunschweig_new | x | A/-/- | -- | freight_longhaul_v3 |
