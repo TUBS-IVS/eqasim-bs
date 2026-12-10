@@ -7,7 +7,7 @@ repository:
     in eqasim-java-bs at ae6a10a) from the run jar of the archive, braunschweig_1pct_pv3_v3_run.jar,
     sha256 dd540a454fb901ea0c3e28db79a5a1f938561708998e1a7af370d1f36a49f596. No Java was written or
     built. The road-type rule of the tool was replayed with braunschweig/emissions/road_types.py of
-    the tree of commit 200f55e7 (server copy felix:~/felix_emissions/repo_a7; sha256 of the module
+    the tree of commit 200f55e7 (server copy felix:~/felix_emissions/repo_a7, deleted on 2026-12-10; sha256 of the module
     3059ea2cf557c6732de4e02c7826e123d6284d8a14924e8b29aa9173d7a2204b). The two scripts are artifacts
     of this manifest; they ran as copies on the server with the sha256 of the committed files.
     Everything was written below felix:~/felix_emissions/events_tool_wiring_1pct and nowhere else.'

@@ -81,7 +81,8 @@ issues:
 - '#688'
 decisions:
 - ADR-0209
-notes: 'Server-only: felix:~/felix_emissions/osm_maxspeed_2026-11-27/. The side table
+notes: 'The server folder felix:~/felix_emissions/osm_maxspeed_2026-11-27/ was deleted on 2026-12-10 by the
+  owner''s decision, after its side table was checked against the sha256 below. The side table
   osm_maxspeed_by_way_prod100_20260925.csv.gz (79,897 rows, one per way id, with the raw values of
   maxspeed, maxspeed:forward, maxspeed:backward, maxspeed:type, source:maxspeed, zone:maxspeed and
   zone:traffic; 404,836 bytes, sha256
