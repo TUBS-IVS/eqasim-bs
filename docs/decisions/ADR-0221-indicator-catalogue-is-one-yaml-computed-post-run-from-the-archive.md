@@ -31,7 +31,9 @@
 - **D2. Read-only post-run stages, like ADR-0209.** `braunschweig.indicators.compute` reads the archive and the
   municipality polygons and RegioStaR types; `braunschweig.indicators.climate` reads `braunschweig.emissions.summary`.
   No upstream stage, no Java code and no simulation setting changes. Reverse: none needed; the stages are requested
-  explicitly and are in no run list.
+  explicitly and are in no run list. (Added 2026-12-10, D14: the climate stage also reads the per-link and
+  per-vehicle-type files of `braunschweig.emissions.events` and the vehicle-type lookups of
+  `braunschweig.emissions.inputs`; still read-only, and the compute stage still depends on no emission stage.)
 - **D3. Code and catalogue cannot drift.** The stages raise when an id marked `computed` (resp.
   `pending_emission_factors`) is not produced or an uncatalogued id is.
 - **D4. Long table with numerator, denominator and sample count** per indicator x qualifier x zone x person group;
@@ -56,7 +58,8 @@
   peak hours" reported; peak windows 07-08 and 16-17 (ASSUMPTION; the Member State fixes them).
 - **D12. MOB-06 hypotheses are a model-internal gradient check:** Spearman across municipalities, at least 20
   usable municipalities, no p-values, each hypothesis tagged `input_inherited`, `mechanistic` or `emergent`; never
-  reported as confirmation of the literature.
+  reported as confirmation of the literature. (Added 2026-12-10, D14: the check also runs in the climate stage, for
+  the hypotheses that name an indicator the compute stage does not produce.)
 - **D13 (added 2026-12-10, MS2.1 report). The MOB-06 matrix covers all three groups and its confounders.** Set by the
   session preparing the MS2.1 report (Claude), not yet seen by the owner. The task plan asks for hypotheses between
   urban structure, behaviour AND climate impact, with influence and disturbance variables; H01-H07 covered structure
@@ -70,7 +73,89 @@
   evaluate them even once CI07 exists (issue 692): the gradient check runs only in the compute stage, on that
   stage's own table, and CI07 comes from the emission chain, which the compute stage must not depend on (D2).
   Evaluating them needs the check to run on a table that also holds the climate-stage rows; that step is not
-  built and belongs to the CI07 work. Reverse: delete the entries; nothing else reads them.
+  built and belongs to the CI07 work. Reverse: delete the entries; nothing else reads them. (Superseded in part
+  2026-12-10 by D14: that step is now built. The climate stage evaluates such hypotheses on the union of both long
+  tables, so H09 and H10 are evaluated once CI07 is produced in either table; until then they stay
+  `indicator_missing`.)
+- **D14 (added 2026-12-10, proposal coverage). The catalogue covers the seven points of the research proposal that
+  it lacked or held only thinly.** The owner compared the catalogue with the UCFL research proposal and asked for
+  seven points to be covered: temporal and spatial spread of emissions; the extended literature analysis; TOPOI
+  settlement types as spatial reference; land, resource and energy use; noise; data delivery to the project
+  knowledge graph; an overarching frame tying the catalogue to the UN SDGs and the IPCC. The implementing session
+  (Claude) set how each is covered; the individual choices below are not yet seen by the owner. Each point is also a
+  `framework_crosswalk` row of framework `UCFL proposal` (codes 1a to 7) naming where it is covered.
+  - *Spatial spread* = **CI14**, road emissions by zone (`pending_emission_factors`): `emissions_per_link.csv` of
+    `braunschweig.emissions.events` summed per zone of every zone system, plus the CO2 density per km2 (VG250 land
+    area; a grid cell is 1 km2). The compute stage writes the spatial key for it (`link_zones.csv.gz`, `zone_areas.csv`;
+    a link belongs to the zone of its first vertex, as for TS01). Territorial (links outside the municipality union
+    reach no zone) and ending at 24:00, because the tool's per-link file stops there; the stage report sets the
+    study-area sum against the all-links sum and the summary's before-24:00 value. Why: it adds up over the zones of
+    one system and is the link-level method class the inventory guidebook ranks most detailed. Cost: CI14 summed
+    over the study area is below CI01 (whole network, whole simulated time), and the two coverages meet in one stage;
+    they are kept apart by name, unit text and report.
+  - *Temporal spread* = **CI16**, hourly emission profile, `offline_possible` only: it needs the time-stamped
+    emission events of issue 692 (output gap G02). The tool's `emissions_grid_per_hour.csv` is not used (see
+    Rejected). Cost: no temporal value until issue 692.
+  - *Energy use* = **CI15**, road final energy (`pending_emission_factors`): the summary total in MWh (whole network,
+    as CI01) and a split by HBEFA technology of the vehicle type from `emissions_per_vehicle_type.csv` and the lookup
+    pre-check of `braunschweig.emissions.inputs`; a type the pre-check does not know goes to the row
+    `<energy>/unknown` with its share reported and warned; without a pre-check only the total is written. Cost: a
+    technology split, not the delivered energy carrier of an energy balance (CI15 limitations).
+  - *Land use* = **US13**, transport area per resident from the official land-use statistics (Regionalstatistik
+    33111), `needs_external_data`: observed data, not model output; US10 (lane-km) stays the model proxy. Cost: one
+    more external dataset to register before use. *Resource use* is no indicator: the crosswalk row 4c records
+    which model quantities feed a material accounting (TS01, CI13, US10) and what lies outside a traffic model.
+  - *Noise* = **CI08** corrected, still `offline_possible`: END reporting thresholds Lden 55 / Lnight 50 dB plus the
+    WHO 2018 road values 53 / 45 dB side by side, as the EEA reports; the former Lnight 40 dB of the starting table
+    is dropped (the 2009 WHO all-source night target). The method text says what the MATSim noise contrib can and
+    cannot deliver (RLS-90/RLS-19, not CNOSSOS-EU). Cost: no noise value yet (open point).
+  - *Extended literature analysis*: six research notes of 2026-12-10, kept outside the repository as per-feature
+    working material, were carried into the catalogue: H01-H10 carry the evidence strength and effect sizes found,
+    with their place in the source (H09 holds for everyday travel only; H03 and H04 are weak expectations; H10 is an
+    accounting identity of the model, not an empirical hypothesis); confounders C05-C07 (public transport supply,
+    household structure and city size, spatial fleet variation); CI01 and CI02 name their inventory comparability,
+    accounting boundary (GPC) and the GWP sets in question; CI07 plans percentiles and a Gini coefficient; US07
+    states its relation to SDG 11.2.1. Every source's `checked` field says what that pass actually read (abstract
+    only, full text, working-paper version, figures extracted by a fetch tool and to be spot-checked); nothing was
+    re-read when the catalogue was extended. Cost: the evidence statements are only as good as that reading, and
+    the notes themselves are not in the repository.
+  - *TOPOI settlement types*: an optional zone system `settlement_type` in the compute stage, off by default
+    (settings entry `indicators_settlement_units_path`). It takes the layer of settlement units as an input
+    (path, type column, version text) and ships or guesses none; a point inside no unit goes to the explicit,
+    counted class `outside_settlement_units`, never to the nearest unit, and too many resident homes outside every
+    unit stop the stage. Only the types are a zone system, not the single units. Cost: no run has used it yet; it
+    waits for the layer and its version (open point).
+  - *Knowledge-graph delivery*: block `export_contract`, a PROPOSAL of columns (RDF Data Cube, PROV-O, DCAT 3,
+    GeoSPARQL as motivating standards), each with what the present long table already holds (`present`,
+    `partial`, `dataset_level`, `missing`). Not agreed with the partner work package; nothing is exported.
+  - *Overarching frame*: block `overarching_frame` (F01-F06), the Avoid / Shift / Improve role (IPCC AR6 WGIII) and
+    the SDG, German-SDG and EU-SDG targets per catalogue group and for the headline indicators CI02 and CI07; and 76
+    new `framework_crosswalk` rows (UN SDG, German and EU SDG sets, city and programme sets, model-based practice,
+    UCFL proposal), each with an optional `source_key` and a relation word (same, counterpart, related). Values and
+    targets of those sets are not entered (see Rejected); IPCC percentages are global literature statements, never
+    targets for the region.
+  - *Code consequences.* (1) The MOB-06 gradient check also runs in the climate stage
+    (`climate.climate_relations` with `relations.hypotheses_beyond`), on the municipality rows of both long tables,
+    for the hypotheses naming an indicator the compute stage does not produce; it writes
+    `climate_indicator_relations_gemeinde.csv`. This answers an accepted review finding on the base PR: the compute
+    stage must not depend on the emission chain (D2), so a hypothesis naming a climate indicator could never be
+    evaluated (D13). (2) The climate stage refuses a CO2 quantity or air pollutant whose summary total names a unit
+    other than kg (`climate.check_mass_units`), and an energy pollutant listed among the air pollutants
+    (`climate.read_settings`), because CI01, CI03, CI05 and CI14 label these values as masses. The present emission
+    summary names no unit, so the guard lists every pollutant as not checked (warned) and checks nothing until the
+    emission summary writes `unit_total` (open emissions PR 744); its tests use a hand-made summary with that key.
+    It does not raise on a missing key, which would stop every run before that PR. (2b, added 2026-12-11 on the
+    branch review) CI03 divides the CI14 study-area sum of the CO2 quantity (links inside the municipality union,
+    up to 24:00) by the residents of the same municipalities; before, it divided the whole-network total of CI01,
+    mixing two territories. No value had been published. (3) `catalogue.validate_catalogue`
+    refuses a crosswalk `source_key`, frame row or export-contract column that names an unknown source, group,
+    indicator, role or status; the Excel view gains the sheets of the frame and of the contract.
+  - Cost overall: the catalogue grows from 47 to 51 entries and by two blocks, and nothing of it is validated; no run
+    on real emission tables exists, so the tests of CI14 and CI15 use only hand-made emission files. Reverse: per point,
+    delete the entry, block or rows (nothing outside the catalogue reads US13, CI16, the frame or the contract); for
+    CI14 / CI15 delete the entries together with `climate.zone_emission_rows` / `climate.energy_by_technology` and the
+    two compute-stage outputs (D3 keeps code and catalogue in step); for the gradient check drop the
+    `climate.climate_relations` call, which returns H09 and H10 to the D13 state.
 
 ## Rejected
 
@@ -81,6 +166,22 @@
 - **Rank-based income quintiles (`rank(method="first")`):** file order would decide quintile membership of tied
   incomes and could split a household.
 - **A scalar annualisation factor on total CO2:** cars and trucks need different factors.
+- **Adding every indicator the other sets hold (UN SDG, German and EU SDG sets, city and programme sets) as a
+  catalogue entry (D14):** which of them join the MS2.1 selection is the owner's open decision; a crosswalk row
+  with its relation word records the link without widening the selection.
+- **Entering published policy targets (KSG sector budget, city reduction targets, SDG values) as reference values
+  (D14):** a policy target is not an observation, so comparing model output to it would fabricate a validation;
+  the crosswalk names them as targets and enters no number.
+- **Using the tool's `emissions_grid_per_hour.csv` for CI16 unverified (D14):** its single unnamed value per cell
+  and hour is not identified (which pollutant, which unit, whether smoothed by the grid kernel, which moves mass
+  across cell borders); an hourly profile built on it could be silently wrong. CI16 waits for the emission events
+  of issue 692.
+- **Computing noise (CI08) now (D14):** the MATSim noise contrib is not the official END method (RLS-based, not
+  CNOSSOS-EU; no facade receivers), its receiver grid and computation method need settings that are not chosen,
+  and Lnight must be derived from hourly bins; whether noise is computed at all is an open owner point.
+- **Implementing the knowledge-graph export before the partner agrees on the contract (D14):** column names,
+  code lists and identifiers would be fixed one-sidedly and probably rebuilt; the contract stays a proposal that
+  records what the long table already holds.
 
 ## Open points (owner)
 
@@ -90,4 +191,19 @@
   0.339 t CO2e/MWh for 2024 including the biofuel blend (Table 10, p. 26; gas vehicles are counted with petrol or
   diesel), federal grid mix 0.420 t CO2e/MWh (Table 6, p. 18). Committing them is still the owner's decision.
 - Whether the catalogue's selection (47 entries, 34 computed now) is the MS2.1 selection or needs cutting.
+  (2026-12-10, D14: now 51 entries, still 34 computed; CI14 and CI15 `pending_emission_factors`, US13
+  `needs_external_data`, CI16 `offline_possible`; and which crosswalk rows of other sets join the selection.)
+- (Added 2026-12-10, D14.) The TOPOI layer for the optional zone systems and its version (dataset DOI and version,
+  unit id, type id, CRS) from the partner work package: the open TOPOI v1.0 covers two exemplary regions in Lower
+  Saxony, and whether they cover the model study area is unknown. The zone system `settlement_type` exists, off by
+  default; until the layer is chosen no run uses it.
+- (Added 2026-12-10, D14.) Agreement on the export contract with the partner work package that runs the knowledge
+  graph; until then `export_contract` is a proposal and nothing is exported.
+- (Added 2026-12-10, D14.) The GWP set of the CO2e (AR5 as SDG 13.2.2 and the German inventory use, or AR6 as the
+  UBA valuation guidance recommends); the GWP set behind HBEFA's CO2e and BISKO's factors is unknown (CI01, CI02).
+- (Added 2026-12-10, D14.) Whether noise (CI08) is computed with the MATSim noise contrib, and with which computation
+  method (RLS-90 or RLS-19) and receiver points.
+- Already in place for these points (D14): CI14 and CI15 implemented, their tests on hand-made emission files, waiting
+  for the HBEFA 5.1 tables; the climate-stage gradient check; the unit guard; US13, CI16, the frame and the export
+  proposal in the catalogue.
 

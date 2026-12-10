@@ -8,7 +8,7 @@ description: >-
   and, from braunschweig.indicators.compute, the scaled resident count, the long table, link_zones.csv.gz and
   zone_areas.csv; writes climate_indicators_long.csv (CI01, CI03, CI04, CI05, CI06, CI15 whole network, CI15 also
   per vehicle technology with an unknown row for types the lookups do not know; CI14 per zone of study_area, kreis,
-  gemeinde, regiostar7 and grid_1km for each configured pollutant plus the CO2 density per km2, territory only and up to
+  gemeinde, regiostar7 and grid_1km (and settlement_type when link_zones.csv.gz carries it) for each configured pollutant plus the CO2 density per km2, territory only and up to
   24:00; same columns as the compute stage's long table) and climate_indicators_report.json (incl. links in the
   per-link file, matched, outside the territory, and per pollutant the study-area sum, the all-links sum and the
   summary's before_24h_kg; the CI15 sum over technologies next to the summary total and the energy share of
@@ -18,7 +18,11 @@ description: >-
   until CI07 exists) into its own stage directory. A link id of the per-link file unknown to the network raises.
   The pollutant names (indicators_co2_pollutant, indicators_energy_pollutant, indicators_air_pollutants) have no
   default; a configured pollutant missing from the emission output raises. Per-resident values divide by residents
-  scaled to the full population. No annual value. Cannot run before licensed HBEFA tables exist.
+  scaled to the full population; CI03 divides the territorial CI14 study-area CO2 (up to 24:00), and the report
+  writes it beside the whole-network total. Pollutant columns of the per-link file must be numeric and
+  non-negative; a link id twice in link_zones raises; the per-link sum is warned about when it differs from the
+  summary's before-24:00 value by more than indicators_ci14_max_relative_difference. No annual value. Cannot run
+  before the HBEFA 5.1 tables are prepared (issue 688).
 lineage:
   type: braunschweig_new
   upstream: null

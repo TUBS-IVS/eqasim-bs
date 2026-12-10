@@ -11,7 +11,15 @@ description: >-
   system, by its first vertex; unassigned outside the municipality union) and zone_areas.csv (area_km2 per zone of the
   polygon-based systems); the last two are the spatial key of CI14 in braunschweig.indicators.climate. Raises when an id the catalogue marks computed is not produced
   or an uncatalogued id is, when the archive names no sample size, and when more resident homes than allowed lie in no
-  municipality. All values are model output; the stage compares them to nothing.
+  municipality. All values are model output; the stage compares them to nothing. Optional zone system
+  settlement_type (TOPOI settlement types), off by default: with indicators_settlement_units_path set it reads that
+  polygon layer (not shipped), assigns every point to the type of the settlement unit it lies in or to the explicit
+  class outside_settlement_units, adds rows with zone_system = settlement_type, a settlement_type column to
+  link_zones.csv.gz, the type areas to zone_areas.csv and a settlement_units block to the report (layer path,
+  sha256, version, unit and type counts, homes and links inside a unit, outside every unit and unassigned, and the
+  inside share of links by count and by car vehicle-km, warned below indicators_settlement_units_min_link_inside_share);
+  it raises
+  when more resident homes than indicators_settlement_units_max_home_outside_share lie outside every unit.
 lineage:
   type: braunschweig_new
   upstream: null
@@ -41,4 +49,11 @@ decisions:
 - ADR-0221
 notes: >-
   Not in any run list; request it explicitly. Config keys indicators_* with defaults in compute.DEFAULTS; their
-  reasons are in the catalogue section settings. Writes nothing to <output_path>.
+  reasons are in the catalogue section settings. Writes nothing to <output_path>. Optional input, off by default:
+  the settlement unit layer of indicators_settlement_units_path, with indicators_settlement_units_type_column and
+  indicators_settlement_units_version (both required with a path), indicators_settlement_units_layer_name (for a
+  source with several layers) and indicators_settlement_units_max_home_outside_share and indicators_settlement_units_min_link_inside_share (defaults
+  and reasons in the catalogue settings). It has no Data
+  Registry record because the layer and its version are not chosen yet (ADR-0221 D14); the layer's sha256 enters
+  the stage's validate() token. Without a path every output has the same content as a run without the option (the gzip files carry their write
+  time).

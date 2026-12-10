@@ -9,6 +9,14 @@ description: >-
   consumers like the post-run emissions (ADR-0209): no upstream stage, no Java code and no simulation setting
   changes. Output is a long table per indicator x qualifier x zone (study area, district, municipality, RegioStaR-7,
   INSPIRE 1 km grid) x person group (income quintile, age band, sex, employment, car availability, ticket type).
+  The climate stage also reads the per-link and per-vehicle-type emission files of braunschweig.emissions.events
+  and the vehicle-type lookups of braunschweig.emissions.inputs for CI14 (road emissions by zone, territorial, up to
+  24:00, on the link zones and zone areas the compute stage writes) and CI15 (road final energy, total and by vehicle
+  technology), refuses a configured CO2 or air pollutant whose summary unit is not kg (a guard that checks nothing until the
+  emission summary writes unit_total, open emissions PR 744; its tests use a hand-made summary with that key), and runs the MOB-06 gradient
+  check for the hypotheses naming an indicator the compute stage does not produce, on both long tables. The
+  catalogue also holds an overarching frame (Avoid-Shift-Improve role and SDG targets per group) and a PROPOSED,
+  not agreed, export contract for the project knowledge graph (ADR-0221 D14).
 stages: []
 pipelines:
   popsim_mid: supported
@@ -42,6 +50,7 @@ evidence:
   - tests/test_indicators.py::test_a_defective_catalogue_is_refused
   - tests/test_indicators.py::test_code_and_catalogue_cannot_drift
   - tests/test_indicators.py::test_the_climate_stage_scales_per_resident_values_and_names_its_pollutants
+  - tests/test_indicators.py::test_the_climate_stage_checks_the_hypotheses_the_compute_stage_cannot
   off_path_byte_identical:
     claimed: not_applicable
     note: |
@@ -78,8 +87,13 @@ assessment:
   date: null
   pending_reason: |
     Owner decisions open (ADR-0221): selection for MS2.1, CO2 quantity and WTW factor table. HBEFA 5.1 tables are
-    being prepared (issue 688); no climate value exists before them.
+    being prepared (issue 688); no climate value exists before them, and the tests of CI14 and CI15 use hand-made
+    emission files only. Further open points of D14: the TOPOI layer and its version, agreement on the export
+    contract, the GWP set of the CO2e, whether noise is computed.
   source: ADR-0221
 notes: |
   The stages are in no run list and therefore in no DAG snapshot; their records carry
   `features: [indicator_catalogue]`, like the post-run emission stages.
+  US13 (transport area, official statistics) and CI16 (hourly emission profile, needs issue 692) are catalogue
+  entries only. The TOPOI zone system settlement_type is implemented in the compute stage, off by default; it needs
+  a settlement unit layer that is not shipped (open point of D14).

@@ -33,7 +33,92 @@ Model status per indicator: `computed`, `pending_emission_factors` (implemented,
 - Network-based totals follow the territorial principle (all vehicles on the links of a zone);
   per-capita climate values exist in two named forms (CI03 territorial ratio, CI07 footprint).
 - All values are MODEL OUTPUT. None is compared to an observed reference by these stages; a
-  plausible value is not a validated one.
+  plausible value is not a validated one. US13 is the exception in kind: observed land-use
+  statistics, not model output, and not computed by the stages (external data).
+
+## Two coverages of road emissions and energy (CI01, CI14, CI15)
+
+The climate stage holds two coverages; they are kept apart by name, by the unit text of each row
+and in `climate_indicators_report.json`:
+
+| Indicator | Source file of the emission chain | Space | Time |
+|---|---|---|---|
+| CI01, CI05, CI15 (total) | summary of `braunschweig.emissions.summary` | whole network | whole simulated time |
+| CI15 by technology | `emissions_per_vehicle_type.csv` of `braunschweig.emissions.events` | whole network | whole simulated time |
+| CI14 (per zone, and CO2 per km2) | `emissions_per_link.csv` of `braunschweig.emissions.events` | territory: links inside the municipality union | up to 24:00 |
+
+- **CI14 summed over the study area is below CI01** by the emissions on links outside the
+  municipality union and by those after 24:00 (the tool's per-link file stops there). The report
+  sets the study-area sum against the sum over all links of the file and the summary's
+  before-24:00 value, so the size of each gap is visible.
+- **A link belongs to the zone of its first vertex** (as for TS01); the key is the compute stage's
+  `link_zones.csv.gz`. A long link crossing a border counts wholly to one zone. A link of the
+  emission file that the network does not know stops the stage (broken join key); a link outside
+  the territory is counted, not moved.
+- **The density** (qualifier `<CO2 pollutant>/per_km2`) divides by the VG250 land area of the zone
+  (`zone_areas.csv`; a grid cell is 1 km2). Emission per area is not concentration or exposure.
+- **CI15 by technology** is the HBEFA technology of the vehicle type from the lookup pre-check of
+  `braunschweig.emissions.inputs`, not the delivered energy carrier of an energy balance. Types the
+  pre-check does not know form the row `<energy pollutant>/unknown`, whose energy share is reported
+  and warned; without a pre-check only the total is written. The report sets the sum over
+  technologies against the summary total.
+- **CI03** is territorial: the CI14 study-area sum of the CO2 quantity (links inside the municipality
+  union, up to 24:00) over the residents of the same municipalities. The report (block `ci03`) writes the
+  whole-network total of CI01 beside it. CI01, CI05 and CI15 cover the whole network; their zone id
+  `study_area` names the model network there.
+- **CI16** (hourly profile) is not computed: it needs time-stamped emission events (issue 692).
+
+## Where the MOB-06 gradient check runs
+
+`relations.gemeinde_correlations` runs twice with the same rules (ADR-0221 D12):
+
+- in `braunschweig.indicators.compute` on its own long table, writing
+  `indicator_relations_gemeinde.csv`; a hypothesis naming a climate indicator is
+  `indicator_missing` there, because the compute stage does not depend on the emission chain;
+- in `braunschweig.indicators.climate` for exactly those hypotheses (`relations.hypotheses_beyond`),
+  on the municipality rows of both long tables, writing `climate_indicator_relations_gemeinde.csv`.
+  A hypothesis whose indicator exists in neither table (H09 and H10 until CI07 exists) stays
+  `indicator_missing`.
+
+## Unit guard of the climate stage
+
+CI01, CI03, CI05 and CI14 label the CO2 quantity and the air pollutants as masses. The stage
+refuses a configured pollutant whose summary entry names a total unit other than kg (e.g. a
+particle number) and an energy pollutant listed among the air pollutants (`climate.check_mass_units`,
+`climate.read_settings`). Summary entries that name no unit cannot be checked; they are listed
+under `units.not_checked` in the report and warned about. Limit: the present emission summary writes no
+`unit_total` (it comes with the open emissions PR 744), so until then the guard checks nothing in a real run;
+its tests use a hand-made summary with that key. The stage does not raise on a missing key, which would stop
+every run before that PR.
+
+## Overarching frame and export contract
+
+Two blocks of `catalogue.yml` besides the indicators (ADR-0221 D14), each rendered as a sheet of
+the Excel view:
+
+- **`overarching_frame`**: per catalogue group, and for the headline indicators CI02 and CI07, the
+  role in the Avoid / Shift / Improve framing of IPCC AR6 WGIII (plus `outcome` for emission
+  totals) and the SDG, German-SDG and EU-SDG targets it relates to. The links to individual
+  indicators of those sets are rows of `framework_crosswalk` with a relation word: `same` (the
+  official definition at city-region scale), `counterpart` (same phenomenon, different definition,
+  scope or unit; reported next to, never as, the official value) or `related` (thematic only). IPCC
+  percentages are global literature statements; neither they nor any SDG or policy value is a
+  target or reference for the region.
+- **`export_contract`**: the columns proposed for delivering the long table to the project
+  knowledge graph (one row = one observation; dataset metadata in a sidecar), each with the
+  standard that motivates it and what the present output holds (`present`, `partial`,
+  `dataset_level`, `missing`). Its `status` says PROPOSAL: it is not agreed with the partner work
+  package, names and code lists may change, and nothing is exported. "Proposal" means no stage
+  writes or checks these columns.
+
+## Read status of the sources
+
+Every entry of `sources` in the catalogue carries a `checked` field that says what was actually
+read: metadata only, the abstract, the full text (and which version, e.g. a working paper instead
+of the published article), a page or table number, or values extracted by a fetch tool that must
+be spot-checked before quoting. A statement in the catalogue is only as strong as that reading. A
+source marked "not re-read" was not opened again when the catalogue text was written from the
+research notes; the notes themselves are per-feature working material outside the repository.
 
 ## How to run
 
@@ -42,6 +127,24 @@ Request the stage explicitly (it is in no run list), with `output_path` pointing
 catalogue; keys `indicators_*` with defaults in `braunschweig/indicators/compute.py` (`DEFAULTS`).
 The climate stage needs `indicators_co2_pollutant`, `indicators_energy_pollutant` and
 `indicators_air_pollutants` (no defaults) and the emission chain of ADR-0209.
+
+The optional zone system `settlement_type` aggregates by the settlement types of the TOPOI method.
+It is off by default and needs a polygon layer of settlement units that the stage does not ship:
+`indicators_settlement_units_path`, `indicators_settlement_units_type_column` and
+`indicators_settlement_units_version` (both required with a path), `indicators_settlement_units_layer_name`
+for a source with several layers. A home, link or facility inside a unit gets the unit's type id;
+inside the municipality union but inside no unit it gets the explicit class
+`outside_settlement_units` (never dropped, never moved to the nearest unit); outside the union it is
+`unassigned`. A type's area is the summed area of its units clipped to the municipality union; the
+outside class has no area and so no density row. The report block `settlement_units` records the
+layer (path, sha256, version, units, types) and, for resident homes and links, how many lie inside a
+unit, outside every unit and unassigned; above `indicators_settlement_units_max_home_outside_share`
+(default and reason in the catalogue settings) of homes outside every unit the stage stops, since that
+points to a wrong layer or CRS. Link-based indicators by settlement type (TS01, CI14, US06, US10) describe
+only the traffic on links whose first vertex lies inside a unit; units are building footprints and often
+hold no road space, so the report gives the inside share of links by count and by car vehicle-km and the
+stage warns below `indicators_settlement_units_min_link_inside_share`. The system applies to every indicator with the municipality level; the climate stage's
+CI14 follows it through `link_zones.csv.gz`. Which layer and version to use is open (ADR-0221 D14).
 
 Excel view for the project partners: `python -m braunschweig.indicators.catalogue --xlsx <path>`.
 
