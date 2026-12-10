@@ -63,6 +63,37 @@ unused elsewhere in the repository on 2026-09-09. That ONE stream draws the TARG
 de-rounding first and the ``ranking_context``'s second (context rows sorted by ``person_id``), so
 adding a context leaves the targets' own de-rounding draws untouched.
 
+Work-time class guard (issue #709, ``keep_work_time_class``): the PopulationSim solve controls
+the population on the work-time class of each person's day (an early, late or evening day at the
+own workplace, else ``other``; the rules are the module docstring of
+:mod:`braunschweig.calibration.work_time_classes`, the control is ADR-0219). Moving a chain by an
+offset can carry a stay across a class window's bound and change that class after the control:
+the mapping pulls a late day into the SrV morning or an ``other`` day into the early window, and
+a de-rounding draw one minute past the window's last minute ends an early day. With the guard on,
+every person keeps the class the chain has as it arrives (``class0``, :func:`classes_at_offset`
+at offset 0); the applied offset is the FIRST of a fixed order of candidates under which the
+class is ``class0``, each candidate rounded and clipped exactly like the unguarded offset
+(:data:`GUARD_STEPS`):
+
+* a person of class ``other``: ``mapped`` (de-rounding + mapping, the unguarded offset),
+  ``derounded`` (the de-rounding draw alone), ``mirrored`` (its negative), ``unshifted`` (0);
+* a person with a shift class: ``derounded``, ``mirrored``, ``unshifted``; ``mapped`` is never
+  tried. ASSUMPTION: inside a class window the diary's reported time stands, up to its reporting
+  precision; SrV does not calibrate the start time of the persons with a shift class, so mapping
+  them onto a reference that pools every start time of their cell would replace a controlled
+  class by a pooled start time. They stay in the ranking base, so the mapping of every other
+  person is today's.
+
+The mirrored draw keeps the de-rounding's spread on the side of the reported time that has room,
+so a day on a window bound spreads below the bound instead of heaping on it; ``unshifted`` is the
+last step, for a chain with no room on either side. For ``derounded`` the mapping is 0, so
+``mapped`` equals ``derounded``. The guard draws no random number (the stream is consumed exactly
+as without it, the ranking context included). Each step is counted per class and logged as a
+rate, together with what the unguarded offset would have done to every person; after the offsets
+are applied the classes are read again and any difference raises (a chain beyond the plan bound
+can make even ``unshifted`` non-zero through the clip). The eqasim jitter is not drawn here; the
+guard does not apply to it.
+
 Import direction (ruling A-R3): :data:`OFFSET_COLUMN` is declared HERE, and ``trips_stage``
 imports it at module level and re-exports it under its historical name. This module therefore
 imports ``trips_stage.apply_per_person_jitter`` LAZILY, inside
@@ -79,6 +110,7 @@ import pandas as pd
 from braunschweig import synpp_tokens
 from braunschweig.calibration import reported_time_precision as reported_precision
 from braunschweig.calibration import srv_plan_structure
+from braunschweig.calibration import work_time_classes
 from braunschweig.calibration.srv_departure_times import (BIN_MINUTES, DEPARTURE_TIME_COLUMNS,
                                                           DEPARTURE_TIME_TABLE, N_BINS,
                                                           PURPOSE_ALL, REFERENCE_SUM_TOLERANCE,
@@ -170,6 +202,31 @@ COARSENED_SHARE_WARN = 0.25
 #: Above this share of persons whose MiD ``P_TAET`` is missing or outside the substantive code
 #: range (and are therefore grouped as NOT employed), :func:`persons_from_mid_schema` warns.
 UNKNOWN_TAET_WARN_THRESHOLD = 0.10
+
+#: Candidate offsets of the work-time class guard, in the order they are tried (module docstring,
+#: "Work-time class guard"); a person with a shift class skips ``mapped``.
+GUARD_STEPS = ("mapped", "derounded", "mirrored", "unshifted")
+
+#: Above this share of a class's persons on the last step (``unshifted``: neither the mapping nor
+#: the de-rounding happened, the reported grid time stands), the class guard logs a WARNING.
+#: ASSUMPTION: an observability threshold chosen like :data:`COARSENED_SHARE_WARN`, not a
+#: scientific bound; only a chain with no room on either side of its class windows should land
+#: there.
+GUARD_UNSHIFTED_SHARE_WARN = 0.05
+
+#: The class of :data:`braunschweig.calibration.work_time_classes.CLASSES` that is no shift class;
+#: also the class of a person without a stay at the own workplace.
+_CLASS_OTHER = "other"
+
+#: Trip-table columns :func:`braunschweig.calibration.work_time_classes.stays_from_trip_table`
+#: reads besides ``person_id``, ``trip_index`` and the two times (its docstring owns that
+#: contract; ``is_morning_return`` is optional there). :func:`classes_at_offset` copies only these
+#: columns for each pass; a column the reader needs and this tuple lacks makes the reader raise,
+#: never a silent default.
+_CLASS_MARKER_COLUMNS = ("to_own_workplace", "is_synthetic_closure",
+                         work_time_classes.FOLLOWED_BY_DROPPED_LEG, work_time_classes.TIME_IMPUTED,
+                         "is_morning_return")
+_OWN_WORKPLACE_COLUMN = "to_own_workplace"
 
 #: Substantive MiD ``P_TAET`` code range (1..17); 99 is item non-response -- see
 #: :mod:`braunschweig.popsim.attributes`, which imputes it for the population's own ``employed``
@@ -935,6 +992,196 @@ def quantile_map_first_departures(first_departure_seconds, cells, reference: pd.
     return offsets, report
 
 
+# --------------------------------------------------------------------------- work-time classes
+def _rows_to_classify(table: pd.DataFrame, persons: pd.Index) -> np.ndarray:
+    """Row mask of the persons of ``persons`` whose work-time class can be other than ``other``.
+
+    Those are the persons with a trip to the own workplace: a person without one has no stay with
+    an arrival (a morning return alone gives a stay without arrival, which is never a class), so
+    they are ``other`` at every offset and need no pass of the stay reader. A row whose marker
+    value the reader rejects (missing, not a flag) keeps its person in, so the reader raises its
+    own error for it, unchanged; so does a missing ``to_own_workplace`` column (every in-scope
+    row is kept).
+    """
+    person_ids = table["person_id"]
+    in_scope = person_ids.isin(persons).to_numpy()
+    if _OWN_WORKPLACE_COLUMN not in table.columns:
+        return in_scope
+    # isin([False]) also matches 0 and isin([True, False]) also 0 and 1: the flag values the
+    # reader accepts (bool or 0/1, see work_time_classes.prepare_trip_table); NaN and any other
+    # value match neither, which keeps that person in.
+    keep = ~table[_OWN_WORKPLACE_COLUMN].isin([False]).to_numpy()
+    for column in _CLASS_MARKER_COLUMNS:
+        if column in table.columns:
+            keep |= ~table[column].isin([True, False]).to_numpy()
+    selected = pd.unique(person_ids.to_numpy()[keep & in_scope])
+    return person_ids.isin(selected).to_numpy()
+
+
+def classes_at_offset(table: pd.DataFrame, offset_seconds: pd.Series) -> pd.Series:
+    """The work-time class of each person when every trip time moves by that person's offset.
+
+    Both times of every trip of a person are shifted by the person's offset and rounded to whole
+    seconds exactly as :func:`apply_departure_time_model` writes them (``np.round(time +
+    offset)``), so the class read here at a candidate offset is the class the written table will
+    have. Read by the shared rules: :func:`braunschweig.calibration.work_time_classes.stays_from_trip_table`
+    and :func:`~braunschweig.calibration.work_time_classes.classify_persons`, both without their
+    log lines (one pass per candidate offset would otherwise flood the run log).
+
+    Only the persons with at least one ``to_own_workplace`` trip are classified (vectorised, one
+    pass of the stay reader for all of them); every other person is ``other``, as is a person
+    without a stay. The errors of
+    :func:`~braunschweig.calibration.work_time_classes.prepare_trip_table` (a missing column, a
+    missing or non-flag marker value) pass through unchanged.
+
+    Parameters
+    ----------
+    table:
+        Trip table with ``person_id``, ``trip_index``, ``departure_time``, ``arrival_time``
+        (seconds) and the marker columns the stay reader needs. Rows of persons outside
+        ``offset_seconds`` are ignored.
+    offset_seconds:
+        Offset per person in seconds, indexed by ``person_id`` (unique).
+
+    Returns
+    -------
+    pd.Series
+        Class per person (one of :data:`braunschweig.calibration.work_time_classes.CLASSES`),
+        index = the index of ``offset_seconds``.
+
+    Raises
+    ------
+    ValueError
+        If ``offset_seconds`` has a duplicate person, or a classified person has no finite
+        offset.
+    """
+    persons = offset_seconds.index
+    if persons.has_duplicates:
+        raise ValueError(
+            "departure_time_model.classes_at_offset: offset_seconds has %d duplicate person "
+            "id(s) (e.g. %s); one offset per person is required"
+            % (int(persons.duplicated().sum()), persons[persons.duplicated()][:5].tolist()))
+    classes = pd.Series(_CLASS_OTHER, index=persons, name="work_time_class", dtype=object)
+    columns = [column for column in ("person_id", "trip_index", "departure_time",
+                                     "arrival_time") + _CLASS_MARKER_COLUMNS
+               if column in table.columns]
+    subset = table.loc[_rows_to_classify(table, persons), columns]
+    row_offset = offset_seconds.reindex(subset["person_id"].to_numpy()).to_numpy(dtype=float)
+    n_without_offset = int((~np.isfinite(row_offset)).sum())
+    if n_without_offset:
+        raise ValueError(
+            "departure_time_model.classes_at_offset: %d/%d trip row(s) of classified persons have "
+            "no finite offset; every person with a trip to the own workplace needs one"
+            % (n_without_offset, len(subset)))
+    departure = pd.to_numeric(subset["departure_time"], errors="coerce").to_numpy(dtype=float)
+    arrival = pd.to_numeric(subset["arrival_time"], errors="coerce").to_numpy(dtype=float)
+    subset = subset.assign(departure_time=np.round(departure + row_offset),
+                           arrival_time=np.round(arrival + row_offset))
+    stays = work_time_classes.stays_from_trip_table(subset, log=False)
+    per_person = work_time_classes.classify_persons(stays, ["person_id"], log=False)
+    if len(per_person):
+        classes.loc[per_person["person_id"].to_numpy()] = (
+            per_person["work_time_class"].to_numpy(dtype=object))
+    return classes
+
+
+def _clip_offsets(offset: np.ndarray, lower_bound: np.ndarray, upper_bound: np.ndarray):
+    """``(clipped, above, below)``: ``offset`` kept inside ``[lower_bound, upper_bound]``.
+
+    The upper bound is applied first and the lower bound wins a conflict (non-negativity is
+    asserted after the shift); a NaN bound clips nothing. ``above`` / ``below`` mark the persons
+    each bound clipped.
+    """
+    above = np.isfinite(upper_bound) & (offset > upper_bound)
+    offset = np.where(above, upper_bound, offset)
+    below = np.isfinite(lower_bound) & (offset < lower_bound)
+    offset = np.where(below, lower_bound, offset)
+    return offset, above, below
+
+
+def _class_guard_report(class0: np.ndarray, unguarded_class: np.ndarray,
+                        step_index: np.ndarray) -> dict:
+    """``diagnostics["class_guard"]``: per class of ``class0`` the persons, what the unguarded
+    offset would have made of them and the steps taken (indices into :data:`GUARD_STEPS`)."""
+    by_class = {}
+    for work_time_class in work_time_classes.CLASSES:
+        members = class0 == work_time_class
+        by_class[work_time_class] = {
+            "persons": int(members.sum()),
+            "changed_by_unguarded_offset": int((members & (unguarded_class != work_time_class))
+                                               .sum()),
+            "unguarded_class": {other: int((members & (unguarded_class == other)).sum())
+                                for other in work_time_classes.CLASSES},
+            "steps": {step: int((members & (step_index == position)).sum())
+                      for position, step in enumerate(GUARD_STEPS)},
+        }
+    return {"by_class": by_class, "n_class_changed": 0}
+
+
+def _class_keeping_offsets(table: pd.DataFrame, person_order: np.ndarray, class0: np.ndarray,
+                           candidates: dict):
+    """Pick per person the first candidate offset that keeps ``class0`` (module docstring).
+
+    ``candidates`` maps every step of :data:`GUARD_STEPS` to its ``(offset, above, below)`` from
+    :func:`_clip_offsets`. At most one classification pass per candidate: ``mapped`` over every
+    person (its class is reported for all of them), ``derounded`` and ``mirrored`` over the
+    persons still without a step, where a candidate equal to the person's ``mapped`` offset
+    reuses the class already read for it. ``unshifted`` is not read: it is the last step, and the
+    classes read again after the offsets are applied decide whether it kept the class.
+
+    Returns ``(offset, above, below, report)``: the chosen offsets with their clip marks and the
+    :func:`_class_guard_report`.
+    """
+    n_persons = person_order.size
+    is_other = class0 == _CLASS_OTHER
+    step_index = np.full(n_persons, -1)
+    mapped_offset = candidates["mapped"][0]
+    unguarded_class = classes_at_offset(
+        table, pd.Series(mapped_offset, index=person_order)).to_numpy(dtype=object)
+    step_index[is_other & (unguarded_class == class0)] = GUARD_STEPS.index("mapped")
+    for step in ("derounded", "mirrored"):
+        pending = step_index < 0
+        offset = candidates[step][0]
+        classes = unguarded_class.copy()
+        read = pending & (offset != mapped_offset)
+        if read.any():
+            classes[read] = classes_at_offset(
+                table, pd.Series(offset[read], index=person_order[read])).to_numpy(dtype=object)
+        step_index[pending & (classes == class0)] = GUARD_STEPS.index(step)
+    step_index[step_index < 0] = GUARD_STEPS.index("unshifted")
+
+    persons = np.arange(n_persons)
+    chosen = [np.stack([candidates[step][part] for step in GUARD_STEPS])[step_index, persons]
+              for part in range(3)]
+    return chosen[0], chosen[1], chosen[2], _class_guard_report(class0, unguarded_class,
+                                                                step_index)
+
+
+def _log_class_guard(report: dict) -> None:
+    """One INFO line per class with every count as ``x/N (p%)`` (CLAUDE.md fallback
+    transparency); a WARNING where the share on the last step exceeds
+    :data:`GUARD_UNSHIFTED_SHARE_WARN`."""
+    def rate(count, total):
+        return "%d/%d (%.1f%%)" % (count, total, 100.0 * count / total if total else 0.0)
+
+    for work_time_class, entry in report["by_class"].items():
+        n_persons = entry["persons"]
+        logger.info("%s class guard, class %s: %d person(s); would change under the unguarded "
+                    "offset %s %s; steps taken: %s", _LOG_TAG, work_time_class, n_persons,
+                    rate(entry["changed_by_unguarded_offset"], n_persons),
+                    entry["unguarded_class"],
+                    ", ".join("%s %s" % (step, rate(entry["steps"][step], n_persons))
+                              for step in GUARD_STEPS))
+        n_unshifted = entry["steps"]["unshifted"]
+        if n_persons and n_unshifted / n_persons > GUARD_UNSHIFTED_SHARE_WARN:
+            logger.warning(
+                "%s class guard, class %s: %s person(s) kept their reported time unshifted -- "
+                "above the %.0f%% threshold. Neither the mapping nor the de-rounding kept their "
+                "class, so their start time stays on the survey's reporting grid; check how many "
+                "chains sit on the class windows' bounds", _LOG_TAG, work_time_class,
+                rate(n_unshifted, n_persons), 100.0 * GUARD_UNSHIFTED_SHARE_WARN)
+
+
 # --------------------------------------------------------------------------- dispatch
 def _empty_diagnostics(model: str, n_persons: int, n_trips: int) -> dict:
     """Diagnostics for a model that does no mapping (``eqasim_uniform``) -- the mapping-specific
@@ -944,7 +1191,7 @@ def _empty_diagnostics(model: str, n_persons: int, n_trips: int) -> dict:
             "n_persons_by_level": {}, "share_unmapped": float("nan"), "n_persons_unmapped": 0,
             "n_persons_without_first_departure": 0, "n_clipped_lower": 0, "n_clipped_upper": 0,
             "n_clip_bound_conflicts": 0, "n_cells_over_median_shift_guard": 0,
-            "n_ranking_context": None}
+            "n_ranking_context": None, "class_guard": None}
 
 
 def apply_departure_time_model(table: pd.DataFrame, persons: pd.DataFrame, *, model: str,
@@ -952,11 +1199,14 @@ def apply_departure_time_model(table: pd.DataFrame, persons: pd.DataFrame, *, mo
                                min_reference_n: int = DEFAULT_MIN_REFERENCE_N,
                                min_model_n: int = DEFAULT_MIN_MODEL_N,
                                max_median_shift_hours: float = DEFAULT_MAX_MEDIAN_SHIFT_HOURS,
-                               ranking_context: pd.DataFrame = None):
+                               ranking_context: pd.DataFrame = None,
+                               keep_work_time_class: bool = False):
     """Apply one of the three departure-time models to a trip table (see the module docstring).
 
     Every person's whole chain is shifted by ONE offset -- ``derounding + mapping`` for
-    ``srv_mapped``, ``derounding`` alone for ``derounded`` -- clipped so that the person's first
+    ``srv_mapped``, ``derounding`` alone for ``derounded``, or with ``keep_work_time_class`` the
+    first candidate of :data:`GUARD_STEPS` that keeps the person's work-time class -- clipped so
+    that the person's first
     departure stays non-negative and their last arrival stays within
     :data:`braunschweig.popsim.plan_validation.MAX_PLAN_TIME_SECONDS`. The offset is rounded to
     whole seconds BEFORE it is applied (so the chain shifts rigidly -- see the comment at the
@@ -1000,6 +1250,12 @@ def apply_departure_time_model(table: pd.DataFrame, persons: pd.DataFrame, *, mo
         pre-assignment trip build, whose mapped set IS the population, passes nothing and keeps
         today's behaviour byte for byte. Rejected for the two models that map nothing, so a
         caller cannot believe a context is in effect when it is not.
+    keep_work_time_class:
+        The work-time class guard (module docstring, "Work-time class guard"): every person keeps
+        the work-time class their chain has as it arrives. Needs the marker columns the stay
+        reader :func:`braunschweig.calibration.work_time_classes.stays_from_trip_table` reads.
+        ``False`` (the default) leaves every offset byte-identical to the model without the
+        guard; ignored, with one INFO line, by ``eqasim_uniform``.
 
     Returns
     -------
@@ -1007,18 +1263,29 @@ def apply_departure_time_model(table: pd.DataFrame, persons: pd.DataFrame, *, mo
         ``diagnostics`` carries ``model``, ``n_persons``, ``n_trips``, the per-cell ``cells``
         report, ``n_persons_by_level`` / ``share_unmapped`` / ``n_persons_unmapped``,
         ``n_persons_without_first_departure``, ``n_clipped_lower`` / ``n_clipped_upper`` /
-        ``n_clip_bound_conflicts``, ``n_cells_over_median_shift_guard`` and ``n_ranking_context``
-        (the number of population persons the targets were ranked against, ``None`` when no
-        context was given). Mapping-specific entries are empty/NaN for the models that do no
-        mapping.
+        ``n_clip_bound_conflicts`` (of the offset finally applied),
+        ``n_cells_over_median_shift_guard``, ``n_ranking_context`` (the number of population
+        persons the targets were ranked against, ``None`` when no context was given) and
+        ``class_guard``: ``None`` without the guard, else ``{"by_class": {<class>: {"persons",
+        "changed_by_unguarded_offset", "unguarded_class": {<class>: n}, "steps": {<step>: n}}},
+        "n_class_changed": 0}`` for every class of
+        :data:`braunschweig.calibration.work_time_classes.CLASSES` and step of
+        :data:`GUARD_STEPS`; ``changed_by_unguarded_offset`` and ``unguarded_class`` say what the
+        unguarded offset (``mapped``) would have done to every person of the class.
+        Mapping-specific entries are empty/NaN for the models that do no mapping.
 
     Raises
     ------
     ValueError
         If ``model`` is unknown, ``srv_mapped`` is requested without a ``reference``, a
         ``ranking_context`` is passed for a model that maps nothing, a required column is missing,
-        or -- for ``srv_mapped`` only, the one model that groups persons -- a person in ``table``
-        has no attribute row in ``persons``.
+        a person in ``table`` has no attribute row in ``persons`` (``srv_mapped`` only, the one
+        model that groups persons), or, with the guard, a person's class read after the offsets
+        are applied differs from the class before (the message names up to five persons).
+    KeyError, ValueError
+        With the guard, the errors of
+        :func:`braunschweig.calibration.work_time_classes.prepare_trip_table` (a missing marker
+        column, a missing or non-flag marker value), unchanged.
     """
     if model not in MODELS:
         raise ValueError(
@@ -1038,6 +1305,10 @@ def apply_departure_time_model(table: pd.DataFrame, persons: pd.DataFrame, *, mo
         n_persons = int(table["person_id"].nunique()) if len(table) else 0
         logger.info("%s model=%s: delegating to the eqasim per-person jitter (%d trip row(s), "
                     "%d person(s)) -- unchanged behaviour", _LOG_TAG, model, len(table), n_persons)
+        if keep_work_time_class:
+            logger.info("%s model=%s: keep_work_time_class is ignored -- the work-time class "
+                        "guard does not apply to the eqasim jitter, whose offset is not drawn by "
+                        "this module", _LOG_TAG, model)
         return apply_per_person_jitter(table, random_seed), _empty_diagnostics(
             model, n_persons, len(table))
 
@@ -1052,9 +1323,16 @@ def apply_departure_time_model(table: pd.DataFrame, persons: pd.DataFrame, *, mo
         required.append("following_purpose")
     _require_columns(table, required, "trip table")
     if len(table) == 0:
+        diagnostics = _empty_diagnostics(model, 0, 0)
+        if keep_work_time_class:
+            # Read even with no row, so a missing marker column fails here as it would on data.
+            classes_at_offset(table, pd.Series(np.zeros(0, dtype=float), dtype=float))
+            nothing = np.zeros(0, dtype=object)
+            diagnostics["class_guard"] = _class_guard_report(nothing, nothing,
+                                                             np.zeros(0, dtype=int))
         table[OFFSET_COLUMN] = np.zeros(0, dtype=float)
         logger.info("%s model=%s: empty trip table, nothing to shift", _LOG_TAG, model)
-        return table, _empty_diagnostics(model, 0, 0)
+        return table, diagnostics
 
     # ---- per-person view, ordered by person_id (the deterministic order of every draw below)
     positions = pd.DataFrame({
@@ -1066,6 +1344,13 @@ def apply_departure_time_model(table: pd.DataFrame, persons: pd.DataFrame, *, mo
     person_order = first_position.index.to_numpy()
     first_position = first_position.to_numpy()
     n_persons = person_order.size
+
+    # The class each chain has AS IT ARRIVES -- read before anything moves, and first, so a trip
+    # table without the stay reader's markers fails before any draw.
+    class0 = None
+    if keep_work_time_class:
+        class0 = classes_at_offset(
+            table, pd.Series(np.zeros(n_persons), index=person_order)).to_numpy(dtype=object)
 
     departure = pd.to_numeric(table["departure_time"], errors="coerce").to_numpy(dtype=float)
     arrival = pd.to_numeric(table["arrival_time"], errors="coerce").to_numpy(dtype=float)
@@ -1144,10 +1429,22 @@ def apply_departure_time_model(table: pd.DataFrame, persons: pd.DataFrame, *, mo
     # itself an integer and the bound holds exactly rather than up to half a second.
     lower_bound = np.ceil(-earliest_departure)                       # earliest departure >= 0
     upper_bound = np.floor(MAX_PLAN_TIME_SECONDS - last_arrival)     # last arrival <= plan bound
-    above = np.isfinite(upper_bound) & (offset > upper_bound)
-    offset = np.where(above, upper_bound, offset)
-    below = np.isfinite(lower_bound) & (offset < lower_bound)
-    offset = np.where(below, lower_bound, offset)
+    offset, above, below = _clip_offsets(offset, lower_bound, upper_bound)
+
+    # ---- the work-time class guard: the first candidate that keeps the class (module docstring).
+    # Every candidate is rounded and clipped like the unguarded offset; none draws a number, so
+    # the stream above is consumed exactly as without the guard. `0.0 - derounding` instead of
+    # `-derounding` keeps a zero draw a positive zero.
+    class_guard = None
+    if keep_work_time_class:
+        candidates = {
+            "mapped": (offset, above, below),
+            "derounded": _clip_offsets(np.round(derounding), lower_bound, upper_bound),
+            "mirrored": _clip_offsets(np.round(0.0 - derounding), lower_bound, upper_bound),
+            "unshifted": _clip_offsets(np.zeros(n_persons), lower_bound, upper_bound),
+        }
+        offset, above, below, class_guard = _class_keeping_offsets(table, person_order, class0,
+                                                                   candidates)
     n_clipped_upper, n_clipped_lower = int(above.sum()), int(below.sum())
     # Both bounds firing means the chain is longer than the plan bound allows even at departure 0:
     # non-negativity wins (it is asserted below), so those chains stay beyond the bound and are
@@ -1175,6 +1472,21 @@ def apply_departure_time_model(table: pd.DataFrame, persons: pd.DataFrame, *, mo
             "make this impossible -- do not use this trip table"
             % (n_negative_departure, len(table), n_negative_arrival, len(table)))
 
+    if keep_work_time_class:
+        # Read the classes again on the table as written: the candidates were judged on the same
+        # rounded times, so a difference means a broken guard -- or a chain beyond the plan bound
+        # that the clip moved even on the last step ("unshifted").
+        after = classes_at_offset(
+            table, pd.Series(np.zeros(n_persons), index=person_order)).to_numpy(dtype=object)
+        changed = np.flatnonzero(after != class0)
+        if changed.size:
+            raise ValueError(
+                "departure_time_model: the work-time class guard is on, but %d/%d person(s) have "
+                "another class after the departure-time offsets were applied (e.g. %s); do not "
+                "use this trip table" % (changed.size, n_persons, [
+                    "%s: %s -> %s (offset %.0f s)" % (person_order[i], class0[i], after[i],
+                                                       offset[i]) for i in changed[:5]]))
+
     diagnostics = {
         "model": model, "n_persons": n_persons, "n_trips": len(table), "cells": cell_report,
         "n_persons_by_level": n_persons_by_level, "share_unmapped": share_unmapped,
@@ -1182,10 +1494,12 @@ def apply_departure_time_model(table: pd.DataFrame, persons: pd.DataFrame, *, mo
         "n_persons_without_first_departure": n_without_first_departure,
         "n_clipped_lower": n_clipped_lower, "n_clipped_upper": n_clipped_upper,
         "n_clip_bound_conflicts": n_conflicts, "n_cells_over_median_shift_guard": 0,
-        "n_ranking_context": n_ranking_context,
+        "n_ranking_context": n_ranking_context, "class_guard": class_guard,
     }
     diagnostics["n_cells_over_median_shift_guard"] = _log_diagnostics(
         diagnostics, max_median_shift_hours=max_median_shift_hours, n_finite=int(finite.sum()))
+    if class_guard is not None:
+        _log_class_guard(class_guard)
     return table, diagnostics
 
 
