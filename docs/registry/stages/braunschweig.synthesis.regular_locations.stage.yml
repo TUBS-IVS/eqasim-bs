@@ -1,0 +1,58 @@
+stage: braunschweig.synthesis.regular_locations.stage
+title: Register of regular work locations
+layer: behavior
+description: 'A sink stage that gives every employed resident with a fixed workplace and every modelled in-commuter ONE
+  regular work location, kept apart from the model day (ADR-0223). A resident with a trip to the own workplace keeps
+  the final day location read through the alias synthesis.population.spatial.primary.locations; every other eligible
+  resident is drawn by braunschweig.synthesis.regular_locations.work_allocation from the gravity residual of
+  data.od.weighted, then from the building residual inside the destination municipality, with fixed residents and
+  in-commuters counted as present. In-commuters (only with cordon_enabled) are taken over as modelled. The
+  fixed-workplace state of residents comes from the MiD answer P_ARB_ENTF of the attribute donor, imputed within the
+  P_TAET code where the donor was not asked (braunschweig.synthesis.regular_locations.fixed_workplace); with
+  braunschweig.regular_locations.fixed_workplace_source none every role holder is not_observed. Roles and day
+  evidence: braunschweig.synthesis.regular_locations.roles. Columns, files and reports: the module docstring of
+  braunschweig.synthesis.regular_locations.output (the schema owner). Output {register, balance, diagnostics} plus
+  regular_locations_report.json in the stage path (counts per residence group and of every fallback). Requested only
+  by synthesis.output while braunschweig.regular_locations.enabled is true; it needs work_building_potentials true
+  and raises in configure otherwise. The script scripts/regular_work_site_comparison.py compares the written register
+  with the plans of one site.'
+lineage:
+  type: braunschweig_new
+  upstream: null
+  notes: >-
+    No eqasim precedent (the idea of a separate Parquet export follows eqasim-france PR 559). The rules live in
+    pure modules; the stage owns the synpp plumbing, the config keys and the report. Sink by design: no existing
+    stage has it as an ancestor except synthesis.output.
+code:
+- braunschweig/synthesis/regular_locations/stage.py
+- braunschweig/synthesis/regular_locations/roles.py
+- braunschweig/synthesis/regular_locations/fixed_workplace.py
+- braunschweig/synthesis/regular_locations/work_allocation.py
+- braunschweig/synthesis/regular_locations/output.py
+- scripts/regular_work_site_comparison.py
+pipelines:
+  popsim_mid: active
+  popsim_open: not_used
+  simple_ipf_open: not_used
+production: true
+inputs:
+- mid2023_b1
+features:
+- regular_work_locations
+decisions:
+- ADR-0223
+notes: 'Outputs: <prefix>regular_locations.parquet and <prefix>regular_locations.json (written by synthesis.output), the
+  CSVs work_coverage.csv, work_allocation_balance.csv and work_by_site.csv under analysis/regular_locations/ of the
+  output path, and regular_locations_report.json in the stage path. Config keys (defaults in configs/base_bs.yml, each
+  with its reason there): braunschweig.regular_locations.enabled, .fixed_workplace_source, .min_group_respondents,
+  .max_unresolved_share; the MiD directory is braunschweig.population.popsim.mid_raw_path. Cache token (validate):
+  the semantic digests of the helper modules and of the stage, and the sha256 of the MiD person file when the source
+  is mid (the file lies outside the repository and decides every reported answer). Fallbacks, each counted and logged
+  as a rate: the group share replaced by the overall share (log marker ''[regular fixed workplace]''); unresolved
+  residents by reason, bounded by max_unresolved_share (warns from a third of it, raises above it; marker ''[regular
+  locations]''); fixed persons off the OD cells (marker ''[regular work allocation]'', warns above
+  MAX_FIXED_OFF_OD_SHARE, raises from FIXED_OFF_OD_RAISE_SHARE); a site lookup without a places row, site left null
+  (marker ''[regular locations] site lookup unavailable''); fixed-workplace state not observed (marker
+  ''[regular work roles]'', one warning with the assumption). A person id that is both resident and in-commuter
+  raises. Randomness: own generators (REGULAR_WORK_SEED_OFFSET, FIXED_WORKPLACE_SEED_OFFSET), no existing stream
+  moves.'

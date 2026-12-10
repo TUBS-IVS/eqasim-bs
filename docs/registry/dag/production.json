@@ -270,6 +270,10 @@
   ],
   [
    "braunschweig.locations.work",
+   "braunschweig.synthesis.regular_locations.stage"
+  ],
+  [
+   "braunschweig.locations.work",
    "braunschweig.synthesis.shift_days.workplace_places_stage"
   ],
   [
@@ -315,6 +319,10 @@
   [
    "braunschweig.synthesis.commute_day.state_stage",
    "braunschweig.synthesis.commute_day.trips_day_stage"
+  ],
+  [
+   "braunschweig.synthesis.commute_day.state_stage",
+   "braunschweig.synthesis.regular_locations.stage"
   ],
   [
    "braunschweig.synthesis.commute_day.state_stage",
@@ -398,6 +406,10 @@
   ],
   [
    "braunschweig.synthesis.day_absence.absence_stage",
+   "braunschweig.synthesis.regular_locations.stage"
+  ],
+  [
+   "braunschweig.synthesis.day_absence.absence_stage",
    "matsim.scenario.population"
   ],
   [
@@ -407,6 +419,10 @@
   [
    "braunschweig.synthesis.incommuters",
    "braunschweig.analysis.cordon_validation"
+  ],
+  [
+   "braunschweig.synthesis.incommuters",
+   "braunschweig.synthesis.regular_locations.stage"
   ],
   [
    "braunschweig.synthesis.incommuters",
@@ -457,6 +473,10 @@
    "synthesis.population.trips.final"
   ],
   [
+   "braunschweig.synthesis.regular_locations.stage",
+   "synthesis.output"
+  ],
+  [
    "braunschweig.synthesis.shift_days.resident_class_shares_stage",
    "braunschweig.synthesis.incommuters"
   ],
@@ -467,6 +487,10 @@
   [
    "braunschweig.synthesis.shift_days.workplace_places_stage",
    "braunschweig.synthesis.incommuters"
+  ],
+  [
+   "braunschweig.synthesis.shift_days.workplace_places_stage",
+   "braunschweig.synthesis.regular_locations.stage"
   ],
   [
    "braunschweig.synthesis.shift_days.workplace_places_stage",
@@ -523,6 +547,10 @@
   [
    "data.gtfs.cleaned",
    "matsim.simulation.prepare"
+  ],
+  [
+   "data.od.weighted",
+   "braunschweig.synthesis.regular_locations.stage"
   ],
   [
    "data.od.weighted",
@@ -1046,6 +1074,10 @@
   ],
   [
    "synthesis.population.enriched",
+   "braunschweig.synthesis.regular_locations.stage"
+  ],
+  [
+   "synthesis.population.enriched",
    "braunschweig.synthesis.student_incommuters"
   ],
   [
@@ -1206,6 +1238,10 @@
   ],
   [
    "synthesis.population.spatial.home.zones",
+   "braunschweig.synthesis.regular_locations.stage"
+  ],
+  [
+   "synthesis.population.spatial.home.zones",
    "braunschweig.synthesis.vehicles.cars.household"
   ],
   [
@@ -1270,6 +1306,10 @@
   ],
   [
    "synthesis.population.spatial.primary.locations",
+   "braunschweig.synthesis.regular_locations.stage"
+  ],
+  [
+   "synthesis.population.spatial.primary.locations",
    "braunschweig.synthesis.shift_days.resident_class_shares_stage"
   ],
   [
@@ -1319,6 +1359,10 @@
   [
    "synthesis.population.trips",
    "braunschweig.synthesis.locations.education_gravity"
+  ],
+  [
+   "synthesis.population.trips",
+   "braunschweig.synthesis.regular_locations.stage"
   ],
   [
    "synthesis.population.trips",
@@ -1442,6 +1486,7 @@
   "braunschweig.synthesis.locations.secondary_candidates",
   "braunschweig.synthesis.portal_trips.anchors",
   "braunschweig.synthesis.portal_trips.stage",
+  "braunschweig.synthesis.regular_locations.stage",
   "braunschweig.synthesis.shift_days.resident_class_shares_stage",
   "braunschweig.synthesis.shift_days.workplace_places_stage",
   "braunschweig.synthesis.student_incommuters",
