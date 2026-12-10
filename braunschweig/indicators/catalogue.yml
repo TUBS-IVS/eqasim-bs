@@ -826,9 +826,9 @@ indicators:
   rationale: Energy use promised by the work package; BISKO balances start from final energy per carrier.
   model:
     status: pending_emission_factors
-    method: total_kg of the energy pollutant (indicators_energy_pollutant) in braunschweig.emissions.summary, which is MJ / 1000 for the energy column; MWh = total_kg x 1000 / 3600.
-    inputs: [emissions_by_pollutant.csv]
-  limitations: Whole network and whole simulated time, as CI01 - not territorial; the territorial split by zone is CI14. No split by energy carrier yet. One simulated working day; no annual value.
+    method: total_kg of the energy pollutant (indicators_energy_pollutant) in braunschweig.emissions.summary, which is MJ / 1000 for the energy column; MWh = total_kg x 1000 / 3600. Split by technology (qualifier <energy pollutant>/<technology>) from emissions_per_vehicle_type.csv of braunschweig.emissions.events (MJ, already scaled), each vehicle type taking the technology of the lookup pre-check of braunschweig.emissions.inputs; the report sets the sum over technologies against the total.
+    inputs: [emissions_by_pollutant.csv, emissions_per_vehicle_type.csv, emissions_inputs_report.json]
+  limitations: Whole network and whole simulated time, as CI01 - not territorial; the territorial split by zone is CI14. The split is by HBEFA technology of the vehicle type (an average type counts as average), not by delivered energy carrier of a balance; types the pre-check does not know form the row <energy pollutant>/unknown, their energy share is reported; without a pre-check only the total is written. One simulated working day; no annual value.
 
 - id: TS05
   group: transport_system
