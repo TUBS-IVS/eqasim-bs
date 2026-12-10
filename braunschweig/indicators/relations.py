@@ -13,6 +13,11 @@ No p-values are reported (spatial autocorrelation, multiple tests); fewer than
 
 A hypothesis whose indicators are not in the table (e.g. climate indicators before HBEFA tables
 exist) is listed with ``status = indicator_missing``, never dropped.
+
+The compute stage evaluates every hypothesis on its own table. The climate stage evaluates again
+those that name an indicator the compute stage does not produce (:func:`hypotheses_beyond`), on
+the union of both tables, so a climate hypothesis is checked once its indicator exists without
+the compute stage depending on the emission chain (ADR-0221 D2).
 """
 from __future__ import annotations
 
@@ -23,6 +28,18 @@ from scipy.stats import spearmanr
 COLUMNS = ["hypothesis_id", "explanatory", "outcome", "expected_sign", "mechanism", "spearman_rho",
            "n_municipalities", "observed_sign_matches", "status"]
 MIN_MUNICIPALITIES = 20
+
+
+def indicator_id_of(reference: str) -> str:
+    """The catalogue id of a hypothesis side ``<indicator id>[:<qualifier>]``."""
+    return str(reference).partition(":")[0]
+
+
+def hypotheses_beyond(catalogue: dict, produced_ids: set) -> dict:
+    """A catalogue view holding only the hypotheses with a side outside ``produced_ids``."""
+    return {"hypotheses": [hypothesis for hypothesis in catalogue.get("hypotheses", [])
+                           if {indicator_id_of(hypothesis["explanatory"]),
+                               indicator_id_of(hypothesis["outcome"])} - set(produced_ids)]}
 
 
 def _series(long: pd.DataFrame, reference: str) -> pd.Series:

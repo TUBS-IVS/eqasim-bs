@@ -2,9 +2,10 @@
 
 Reads the summary of ``braunschweig.emissions.summary`` (#688, ADR-0209), the per-link emission
 file of ``braunschweig.emissions.events`` and, from ``braunschweig.indicators.compute``, the
-resident count, the zone of every link and the zone areas; writes ``climate_indicators_long.csv``
-(same columns as the long table) and ``climate_indicators_report.json`` into its own stage
-directory. Produces every catalogue id with status ``pending_emission_factors`` and refuses to
+resident count, the zone of every link, the zone areas and the long table; writes
+``climate_indicators_long.csv`` (same columns as the long table),
+``climate_indicator_relations_gemeinde.csv`` and ``climate_indicators_report.json`` into its own
+stage directory. Produces every catalogue id with status ``pending_emission_factors`` and refuses to
 finish otherwise.
 
 Until licensed HBEFA tables exist the emission chain cannot run, so this stage cannot either; it is
@@ -32,6 +33,12 @@ Two coverages meet in this stage and are kept apart by name:
   (the territory) reach a zone; a link belongs to the zone of its first vertex. The report sets the
   study-area sum against the sum over all links of the file and the summary's ``before_24h_kg``,
   so the reader sees what the zone values cover.
+
+The gradient check of MOB-06 (``relations``) runs in the compute stage on its own table, which
+holds no climate indicator. This stage evaluates again, with the same function and rules, every
+hypothesis that names an indicator the compute stage did not produce, on the municipality rows of
+both tables. A hypothesis whose indicator exists in neither (CI07 until the per-vehicle records of
+issue 692) stays ``indicator_missing``.
 """
 from __future__ import annotations
 
@@ -44,6 +51,7 @@ import pandas as pd
 from braunschweig import synpp_tokens
 from braunschweig.indicators import aggregate as _aggregate
 from braunschweig.indicators import catalogue as _catalogue
+from braunschweig.indicators import relations as _relations
 from braunschweig.indicators import zones as _zones
 
 logger = logging.getLogger(__name__)
@@ -57,6 +65,7 @@ EVENTS_STAGE = "braunschweig.emissions.events"
 PER_LINK_FILE_NAME = "emissions_per_link.csv"
 PER_LINK_ID_COLUMN = "linkId"
 LONG_FILE_NAME = "climate_indicators_long.csv"
+RELATIONS_FILE_NAME = "climate_indicator_relations_gemeinde.csv"
 REPORT_FILE_NAME = "climate_indicators_report.json"
 
 KEY_CO2 = "indicators_co2_pollutant"
@@ -68,7 +77,7 @@ _GRAMS_PER_KILOGRAM = 1.0e3
 _MEGAJOULES_PER_MEGAWATT_HOUR = 3600.0
 _KILOGRAMS_PER_TONNE = 1000.0
 
-_HELPER_MODULES = (_aggregate, _catalogue, _zones)
+_HELPER_MODULES = (_aggregate, _catalogue, _relations, _zones)
 #: Import closure of zones (ADR-0136): the ARS->AGS key of the RegioStaR stage module.
 _DEFERRED_HELPER_MODULE_NAMES = ("braunschweig.data.bbsr.regiostar",)
 
@@ -205,6 +214,33 @@ def zone_emission_rows(per_link: pd.DataFrame, link_zones: pd.DataFrame, areas: 
     return rows, counts, coverage
 
 
+#: Columns of the compute stage's long table the gradient check reads.
+_RELATION_INPUT_COLUMNS = ["indicator_id", "qualifier", "zone_system", "zone_id", "group_dimension", "value",
+                           "low_sample"]
+
+
+def climate_relations(compute_long: pd.DataFrame, climate_long: pd.DataFrame, catalogue: dict) -> pd.DataFrame:
+    """The gradient check for the hypotheses the compute stage cannot evaluate.
+
+    Only hypotheses with a side outside the ids of ``compute_long`` are evaluated, on the union of
+    both tables, by :func:`relations.gemeinde_correlations` (same rules, same columns).
+    """
+    pending = _relations.hypotheses_beyond(catalogue, set(compute_long["indicator_id"]))
+    union = pd.concat([compute_long[_RELATION_INPUT_COLUMNS], climate_long[_RELATION_INPUT_COLUMNS]],
+                      ignore_index=True)
+    return _relations.gemeinde_correlations(union, pending)
+
+
+def read_compute_long(path: Path) -> pd.DataFrame:
+    if not path.exists():
+        raise FileNotFoundError(f"{path} is missing: braunschweig.indicators.compute writes it; re-run that stage")
+    long = pd.read_csv(path, usecols=_RELATION_INPUT_COLUMNS,
+                       dtype={"indicator_id": str, "qualifier": str, "zone_system": str, "zone_id": str,
+                              "group_dimension": str})
+    long["low_sample"] = long["low_sample"].astype(bool)
+    return long
+
+
 def execute(context):
     settings = read_settings(context)
     computed = context.stage(COMPUTE_STAGE)
@@ -231,6 +267,10 @@ def execute(context):
     coverage_check = _catalogue.check_coverage(catalogue, set(long["indicator_id"]), status="pending_emission_factors")
     stage_dir = Path(context.path())
     long.to_csv(stage_dir / LONG_FILE_NAME, index=False)
+    compute_long_path = compute_dir / computed["long_path"]
+    relations = climate_relations(read_compute_long(compute_long_path), long, catalogue)
+    relations.to_csv(stage_dir / RELATIONS_FILE_NAME, index=False)
+    relation_status = dict(zip(relations["hypothesis_id"], relations["status"]))
     report = {"stage": __name__, "classification": "model output; compared to no reference value",
               "settings": settings, "residents_scaled": float(computed["residents_scaled"]),
               "coverage": coverage_check,
@@ -239,6 +279,11 @@ def execute(context):
                            "note": "CI14 covers the links inside the municipality union up to 24:00 (the tool's "
                                    "per-link file); CI01/CI05/CI15 cover the whole network and the whole simulated "
                                    "time. Values in kg; for the energy column MJ / 1000, as in the summary."},
+              "relations": {"file": RELATIONS_FILE_NAME, "compute_long": str(compute_long_path),
+                            "status": relation_status,
+                            "note": "Hypotheses naming an indicator the compute stage does not produce, evaluated "
+                                    "on the municipality rows of both long tables (same rules as "
+                                    "indicator_relations_gemeinde.csv of the compute stage)."},
               "annual_values": "not computed (class-specific factors; see catalogue settings)"}
     with open(stage_dir / REPORT_FILE_NAME, "w", encoding="utf-8") as handle:
         json.dump(report, handle, indent=2, sort_keys=True)
@@ -249,4 +294,6 @@ def execute(context):
                 link_counts["links_outside_territory"], settings["co2"], co2_cover["study_area_kg"],
                 co2_cover["all_links_kg"], co2_cover["summary_before_24h_kg"])
     logger.info("%s %d climate rows for %.0f residents (scaled)", _LOG_TAG, len(long), computed["residents_scaled"])
-    return {"long_path": LONG_FILE_NAME, "report_path": REPORT_FILE_NAME}
+    logger.info("%s gradient check of %d hypotheses beyond the compute stage: %s", _LOG_TAG, len(relations),
+                relation_status)
+    return {"long_path": LONG_FILE_NAME, "relations_path": RELATIONS_FILE_NAME, "report_path": REPORT_FILE_NAME}

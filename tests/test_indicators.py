@@ -14,6 +14,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from braunschweig.indicators import aggregate as aggregate_module
 from braunschweig.indicators import catalogue as catalogue_module
 from braunschweig.indicators import climate as climate_stage
 from braunschweig.indicators import compute as compute_stage
@@ -219,22 +220,43 @@ regiostar7,77,0.5
 """
 
 
-def test_the_climate_stage_scales_per_resident_values_and_names_its_pollutants(tmp_path):
-    summary = {"pollutants": {
-        "CO2_rep": {"total_kg": 2000.0, "before_24h_kg": 2000.0, "gram_per_vehicle_km": 150.0},
-        "FC_MJ": {"total_kg": 30.0, "before_24h_kg": 28.8, "gram_per_vehicle_km": 2.5},
-        "NOx": {"total_kg": 10.0, "before_24h_kg": 10.0, "gram_per_vehicle_km": 0.3},
-    }}
+_SUMMARY = {"pollutants": {
+    "CO2_rep": {"total_kg": 2000.0, "before_24h_kg": 2000.0, "gram_per_vehicle_km": 150.0},
+    "FC_MJ": {"total_kg": 30.0, "before_24h_kg": 28.8, "gram_per_vehicle_km": 2.5},
+    "NOx": {"total_kg": 10.0, "before_24h_kg": 10.0, "gram_per_vehicle_km": 0.3},
+}}
+
+
+def _gemeinde_long(rows):
+    """A compute-stage long table of reliable municipality rows ``(indicator_id, zone_id, value)``."""
+    frame = pd.DataFrame(rows, columns=["indicator_id", "zone_id", "value"])
+    frame["qualifier"], frame["zone_system"], frame["group_dimension"], frame["group_value"] = "", "gemeinde", "all", "all"
+    frame["unit"], frame["low_sample"] = "", False
+    for column in ("numerator", "denominator", "n_persons_sample"):
+        frame[column] = np.nan
+    return frame[aggregate_module.LONG_COLUMNS]
+
+
+def _climate_context(tmp_path, per_link, link_zones, zone_areas, compute_long):
+    """A climate-stage context over hand-made emission and compute-stage outputs."""
     values = {climate_stage.KEY_CO2: "CO2_rep", climate_stage.KEY_ENERGY: "FC_MJ", climate_stage.KEY_AIR: ["NOx"]}
     stages = {climate_stage.COMPUTE_STAGE: {"residents": 500, "residents_scaled": 1000.0,
+                                            "long_path": "indicators_long.csv.gz",
                                             "link_zones_path": "link_zones.csv.gz", "zone_areas_path": "zone_areas.csv"},
-              climate_stage.EMISSIONS_STAGE: {"summary": summary}}
+              climate_stage.EMISSIONS_STAGE: {"summary": copy.deepcopy(_SUMMARY)}}
     context = _Context(tmp_path, values, stages)
     compute_dir = Path(context.path(climate_stage.COMPUTE_STAGE))
-    pd.read_csv(io.StringIO(_LINK_ZONES), dtype=str).to_csv(compute_dir / "link_zones.csv.gz", index=False)
-    (compute_dir / "zone_areas.csv").write_text(_ZONE_AREAS, encoding="utf-8")
+    pd.read_csv(io.StringIO(link_zones), dtype=str).to_csv(compute_dir / "link_zones.csv.gz", index=False)
+    (compute_dir / "zone_areas.csv").write_text(zone_areas, encoding="utf-8")
+    compute_long.to_csv(compute_dir / "indicators_long.csv.gz", index=False)
     per_link_file = Path(context.path(climate_stage.EVENTS_STAGE)) / climate_stage.PER_LINK_FILE_NAME
-    per_link_file.write_text(_PER_LINK, encoding="utf-8")
+    per_link_file.write_text(per_link, encoding="utf-8")
+    return context, values, per_link_file
+
+
+def test_the_climate_stage_scales_per_resident_values_and_names_its_pollutants(tmp_path):
+    context, values, per_link_file = _climate_context(tmp_path, _PER_LINK, _LINK_ZONES, _ZONE_AREAS,
+                                                      _gemeinde_long([]))
     climate_stage.execute(context)
     long = pd.read_csv(tmp_path / "stage" / climate_stage.LONG_FILE_NAME, keep_default_na=False,
                        dtype={"zone_id": str, "qualifier": str})
@@ -272,3 +294,38 @@ def test_the_climate_stage_scales_per_resident_values_and_names_its_pollutants(t
     values[climate_stage.KEY_AIR] = ["PM2_5"]
     with pytest.raises(ValueError, match="PM2_5"):
         climate_stage.execute(context)
+
+
+def test_the_climate_stage_checks_the_hypotheses_the_compute_stage_cannot(tmp_path, monkeypatch):
+    # 22 municipalities with one link each; CO2 falls with density US01 except for one swapped
+    # adjacent pair, so the hand-computed Spearman rho is -(1 - 6 * 2 / (n (n^2 - 1))).
+    n = 22
+    zones = [f"0310{index:04d}" for index in range(n)]
+    co2_tonnes = [100.0 - index for index in range(n)]
+    co2_tonnes[0], co2_tonnes[1] = co2_tonnes[1], co2_tonnes[0]
+    per_link = "linkId,CO2_rep,FC_MJ,NOx\n" + "".join(
+        f"l{index},{tonnes * 1e6},3600,1000\n" for index, tonnes in enumerate(co2_tonnes))
+    link_zones = "link,study_area,kreis,gemeinde,grid_1km,regiostar7\n" + "".join(
+        f"l{index},study_area,03101,{zone},g{index},72\n" for index, zone in enumerate(zones))
+    zone_areas = ("zone_system,zone_id,area_km2\nstudy_area,study_area,22\nkreis,03101,22\nregiostar7,72,22\n"
+                  + "".join(f"gemeinde,{zone},1.0\n" for zone in zones))
+    # The compute stage produced US01 and MB17: H01 (US01 -> MB17) is its own and must not be repeated.
+    compute_long = _gemeinde_long([("US01", zone, float(index)) for index, zone in enumerate(zones)]
+                                  + [("MB17", zone, float(index)) for index, zone in enumerate(zones)])
+    catalogue = copy.deepcopy(catalogue_module.load())
+    catalogue["hypotheses"].append({"id": "HX", "explanatory": "US01", "outcome": "CI14:CO2_rep",
+                                    "expected_sign": "-", "mechanism": "mechanistic"})
+    monkeypatch.setattr(catalogue_module, "load", lambda: catalogue)
+    context, _, _ = _climate_context(tmp_path, per_link, link_zones, zone_areas, compute_long)
+    result = climate_stage.execute(context)
+    relations = pd.read_csv(tmp_path / "stage" / result["relations_path"]).set_index("hypothesis_id")
+    report = json.loads((tmp_path / "stage" / climate_stage.REPORT_FILE_NAME).read_text(encoding="utf-8"))
+    assert list(relations.columns) == relations_module.COLUMNS[1:]
+    assert relations.loc["HX", "status"] == "computed" and relations.loc["HX", "n_municipalities"] == n
+    assert relations.loc["HX", "spearman_rho"] == pytest.approx(-(1 - 6 * 2 / (n * (n ** 2 - 1))))
+    assert str(relations.loc["HX", "observed_sign_matches"]) == "True"
+    assert "H01" not in relations.index
+    for hypothesis in ("H09", "H10"):  # CI07 does not exist yet: honest, not invented
+        assert relations.loc[hypothesis, "status"] == "indicator_missing"
+        assert report["relations"]["status"][hypothesis] == "indicator_missing"
+    assert report["relations"]["status"]["HX"] == "computed"
