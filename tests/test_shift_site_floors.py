@@ -22,7 +22,7 @@ OWN_COLUMNS = ["cell", "shift_class", "site_id", "slots"]
 OTHER_COLUMNS = ["cell", "site_id", "slots"]
 FLOOR_COLUMNS = ["site_id", "shift_class", "floor_persons"]
 SITE_COLUMNS = ["site_id", "shift_class", "floor_persons", "slots", "reserved", "shortfall", "binding",
-                "balanced_fill"]
+                "balanced_fill", "floor_cut"]
 
 
 def _frames(holders, other, floors, own=()):
@@ -46,13 +46,14 @@ def _site(result, site_id, shift_class="late"):
     assert len(row) == 1
     values = row.iloc[0].to_dict()
     values.pop("balanced_fill")  # fractional; asserted where a test needs it
+    values["floor_cut"] = bool(values["floor_cut"])
     return {key: (int(value) if key in ("floor_persons", "slots", "reserved", "shortfall") else value)
             for key, value in values.items()}
 
 
-def _site_row(site_id, floor_persons, slots, reserved, binding, shift_class="late"):
+def _site_row(site_id, floor_persons, slots, reserved, binding, shift_class="late", floor_cut=False):
     return {"site_id": site_id, "shift_class": shift_class, "floor_persons": floor_persons, "slots": slots,
-            "reserved": reserved, "shortfall": floor_persons - reserved, "binding": binding}
+            "reserved": reserved, "shortfall": floor_persons - reserved, "binding": binding, "floor_cut": floor_cut}
 
 
 def test_floor_shares_by_hand():
@@ -202,10 +203,24 @@ def test_short_cell_is_shared_in_proportion():
     assert _site(result, "B") == _site_row("B", 2, 2, 1, "supply")
 
 
-def test_floor_above_the_slots_is_cut_and_named():
-    result = _allocate(holders=[("k", "late", 100)], other=[("k", "A", 12)], floors=[("A", "late", 50)])
-    assert _reserved(result) == {("k", "late", "A"): 12}
-    assert _site(result, "A") == _site_row("A", 50, 12, 12, "slots")
+@pytest.mark.parametrize("persons, reserved, binding", [(100, 12, "slots"), (3, 3, "supply")],
+                         ids=["slots_reached", "cut_floor_not_reached"])
+def test_floor_above_the_slots_is_cut_and_named(persons, reserved, binding):
+    # floor 50 against 12 slots: cut to 12. With 3 persons the cut floor is not reached either: the binding says
+    # supply and floor_cut keeps the cut visible beside it.
+    result = _allocate(holders=[("k", "late", persons)], other=[("k", "A", 12)], floors=[("A", "late", 50)])
+    assert _reserved(result) == {("k", "late", "A"): reserved}
+    assert _site(result, "A") == _site_row("A", 50, 12, reserved, binding, floor_cut=True)
+
+
+def test_a_spare_person_goes_to_a_site_below_its_floor():
+    # 4 persons, asks 5 and 2: x = (20/7, 8/7) rounds to (2, 1) and leaves one person. The refill gives that person
+    # to A (sites in sorted order; A has a slot left); B then finds no spare person.
+    result = _allocate(holders=[("k", "late", 4)], other=[("k", "A", 5), ("k", "B", 2)],
+                       floors=[("A", "late", 5), ("B", "late", 2)])
+    assert _reserved(result) == {("k", "late", "A"): 3, ("k", "late", "B"): 1}
+    assert _site(result, "A") == _site_row("A", 5, 5, 3, "supply")
+    assert _site(result, "B") == _site_row("B", 2, 2, 1, "supply")
 
 
 def test_supply_shortfall_is_named():
@@ -221,7 +236,7 @@ def test_site_without_slots_and_cell_without_persons(holders, caplog):
     caplog.set_level(logging.INFO, logger=F.logger.name)
     result = _allocate(holders=holders, other=[("k1", "B", 8)], floors=[("A", "late", 5), ("B", "late", 5)])
     assert _reserved(result) == {}
-    assert _site(result, "A") == _site_row("A", 5, 0, 0, "slots")
+    assert _site(result, "A") == _site_row("A", 5, 0, 0, "slots", floor_cut=True)
     assert _site(result, "B") == _site_row("B", 5, 8, 0, "supply")
     # no error; one warning, because the class has a floor and nothing is reserved for it (whatever the threshold)
     warnings = [record.getMessage() for record in caplog.records if record.levelno >= logging.WARNING]
@@ -250,13 +265,43 @@ def test_large_floor_is_reached_after_many_iterations():
     assert result.attrs["converged"]["late"]
 
 
+@pytest.mark.parametrize("short_persons, short_slots, other_slots, expected", [
+    (5800, 23500, 500, (5800, 200)),    # converges at the rate 5800 / 6000 = 0.967 under the factor update
+    (5950, 23900, 100, (5950, 50)),     # rate 0.992
+], ids=["rate_0.967", "rate_0.992"])
+def test_slow_balancing_settles_without_the_iteration_cap(short_persons, short_slots, other_slots, expected, caplog):
+    # A short cell holds most of the floor: the update lam * F / fill closes the gap by only (1 - rate) per pass and
+    # did not settle in 200 passes. The factor of each site is now solved for directly.
+    caplog.set_level(logging.INFO, logger=F.logger.name)
+    result = _allocate(holders=[("k1", "late", short_persons), ("k2", "late", 10000)],
+                       other=[("k1", "A", short_slots), ("k2", "A", other_slots)], floors=[("A", "late", 6000)])
+    assert _reserved(result) == {("k1", "late", "A"): expected[0], ("k2", "late", "A"): expected[1]}
+    assert result.attrs["converged"]["late"]
+    assert [record.getMessage() for record in caplog.records if record.levelno >= logging.WARNING] == []
+
+
+def test_an_unsettled_gap_is_refilled_to_the_cut_floor():
+    # Reviewer case: k1 gives its 9900 persons, k2 must give 100 of its 500. With the balancing stopped after one
+    # pass the fill is 9950.25; the refill takes the rest from k2, which has persons and slots left.
+    result = _allocate(holders=[("k1", "late", 9900), ("k2", "late", 500)],
+                       other=[("k1", "A", 99000), ("k2", "A", 500)], floors=[("A", "late", 10000)],
+                       max_iterations=1, warn_shortfall_rate=1.0)
+    assert _reserved(result) == {("k1", "late", "A"): 9900, ("k2", "late", "A"): 100}
+    assert _site(result, "A") == _site_row("A", 10000, 99500, 10000, "none")
+    # and with the default limit the balancing itself settles there
+    result = _allocate(holders=[("k1", "late", 9900), ("k2", "late", 500)],
+                       other=[("k1", "A", 99000), ("k2", "A", 500)], floors=[("A", "late", 10000)])
+    assert _reserved(result) == {("k1", "late", "A"): 9900, ("k2", "late", "A"): 100}
+    assert result.attrs["converged"]["late"]
+
+
 def test_an_other_slot_is_reserved_for_one_class_only():
     # evening first: 2 of the 3 free slots; late then finds 1 left (its floor of 2 is cut to 1).
     result = _allocate(holders=[("k", "evening", 2), ("k", "late", 5)], other=[("k", "A", 3)],
                        floors=[("A", "evening", 2), ("A", "late", 2)])
     assert _reserved(result) == {("k", "evening", "A"): 2, ("k", "late", "A"): 1}
     assert _site(result, "A", "evening") == _site_row("A", 2, 3, 2, "none", "evening")
-    assert _site(result, "A", "late") == _site_row("A", 2, 1, 1, "slots", "late")
+    assert _site(result, "A", "late") == _site_row("A", 2, 1, 1, "slots", "late", floor_cut=True)
 
 
 def test_reserved_slots_use_the_class_own_slots_first():
@@ -306,8 +351,10 @@ def test_iteration_cap_warns_once_and_keeps_the_limits(caplog):
                        warn_shortfall_rate=1.0)  # the shortfall of 6/10 would warn on its own
     warnings = [record for record in caplog.records if record.levelno >= logging.WARNING]
     assert len(warnings) == 1
-    # one pass at lam = 1: x = (2, 2.5) -> (2, 2)
-    assert _reserved(result) == {("k1", "late", "A"): 2, ("k2", "late", "A"): 2}
+    # one pass at lam = 1: x = (2, 2.5) rounds to (2, 2); the refill brings the site to its floor from k2, which has
+    # 18 persons and 8 slots left
+    assert _reserved(result) == {("k1", "late", "A"): 2, ("k2", "late", "A"): 8}
+    assert not result.attrs["converged"]["late"]
 
 
 def _random_instance(seed=20261210):
@@ -371,9 +418,31 @@ def test_allocation_keeps_every_limit():
     reached = (cut_floor > 0) & (sites["balanced_fill"] >= cut_floor - 1e-6)
     assert reached.sum() >= 8
     assert (sites.loc[reached, "reserved"] == np.floor(sites.loc[reached, "balanced_fill"] + 1e-6)).all()
-    taken_back, refilled = result.attrs["taken_back_by_cell_limit"], result.attrs["refilled_after_cell_limit"]
-    assert all(taken_back[name] > 0 and refilled[name] <= taken_back[name] for name in SHIFT_CLASSES)
+    assert all(result.attrs["taken_back_by_cell_limit"][name] > 0 for name in SHIFT_CLASSES)
+    assert (sites["floor_cut"] == (sites["floor_persons"] > sites["slots"])).all()
     assert result["cell"].nunique() >= 50
+
+    # A site below its cut floor has no cell left with both a person of the class and a slot of the site for the
+    # class: the refill stops only there. The free slots left for a class are the other slots less what the earlier
+    # classes (order of SHIFT_CLASSES) reserved beyond their own slots.
+    reserved_of = result.set_index(["cell", "shift_class", "site_id"])["reserved"].to_dict()
+    own_of = own.set_index(["cell", "shift_class", "site_id"])["slots"].to_dict()
+    persons_of = holders.set_index(["cell", "shift_class"])["persons"].to_dict()
+    free_left = other.set_index(["cell", "site_id"])["slots"].to_dict()
+    cells = sorted(set(own["cell"]) | set(other["cell"]))
+    below = sites[sites["reserved"] < cut_floor]
+    assert len(below) >= 1  # positive control: this instance has a site below its cut floor
+    for name in SHIFT_CLASSES:
+        taken = {cell: sum(value for (c, n, _), value in reserved_of.items() if c == cell and n == name)
+                 for cell in cells}
+        for site in below.loc[below["shift_class"] == name, "site_id"]:
+            for cell in cells:
+                slots_left = (own_of.get((cell, name, site), 0) + free_left.get((cell, site), 0)
+                              - reserved_of.get((cell, name, site), 0))
+                assert not (persons_of.get((cell, name), 0) > taken[cell] and slots_left > 0), (name, site, cell)
+        for cell, site in list(free_left):
+            beyond_own = reserved_of.get((cell, name, site), 0) - own_of.get((cell, name, site), 0)
+            free_left[(cell, site)] -= max(0, beyond_own)
 
 
 def test_allocation_does_not_depend_on_row_order():

@@ -72,17 +72,18 @@ SHARE_SOURCE_SITE = "site"
 SITE_SHARE_TOLERANCE_PERCENT = 1e-3
 RESERVATION_COLUMNS = ["cell", "shift_class", "site_id", "reserved"]
 SITE_RESULT_COLUMNS = ["site_id", "shift_class", "floor_persons", "slots", "reserved", "shortfall", "binding",
-                       "balanced_fill"]
+                       "balanced_fill", "floor_cut"]
 
 #: ``binding`` of a site and class: the floor is reached.
 BINDING_NONE = "none"
 #: The floor was above the slots of the site (cut to them, or the site has no slot) and every slot is reserved.
 BINDING_SLOTS = "slots"
 #: Every other shortfall: slots were left, but the cells holding them had too few persons of the class or gave them to
-#: other sites. A unit the cell limit of the rounding took back counts here only when the refill found no cell with
-#: both a person of the class and a slot of the site left (steps 4 and 5 of :func:`allocate_site_floors`). The refill
-#: is greedy (sites in sorted order, one unit at a time), so in rare cases ``supply`` also holds a unit that another
-#: allocation of the whole persons would have placed (a review search found 1 such unit in 3000 small random cases).
+#: other sites. The refill (step 5 of :func:`allocate_site_floors`) brings every site up to its cut floor where a cell
+#: still has a person of the class and a slot of the site, so ``supply`` remains only where no such cell is left. The
+#: refill is greedy (sites in sorted order, one unit at a time), so in rare cases ``supply`` also holds a unit that
+#: another allocation of the whole persons would have placed. When the floor was also above the slots, the column
+#: ``floor_cut`` of the site table says so.
 BINDING_SUPPLY = "supply"
 BINDINGS = (BINDING_NONE, BINDING_SUPPLY, BINDING_SLOTS)
 
@@ -93,6 +94,9 @@ ROUNDING_OFFSET = 1e-6
 #: site that can still rise is at most this far below its cut floor. An order of magnitude below
 #: :data:`ROUNDING_OFFSET`, and far above the floating-point error of a sum of a few thousand fills of persons.
 FILL_TOLERANCE_PERSONS = 1e-7
+#: Halvings of the bracket ``[lam_s, S_s / F_s]`` when the factor of a site is solved for (step 2 of
+#: :func:`allocate_site_floors`): 2**-64 of the bracket is below the floating-point resolution of the factor.
+BISECTION_STEPS = 64
 
 
 def _rate(count: float, total: float) -> str:
@@ -434,29 +438,68 @@ def _balance(slots: np.ndarray, floor_cut: np.ndarray, persons: np.ndarray, *, m
         open_gap = rising & (target - fill > fill_tolerance)
         if not open_gap.any():
             return x, iteration, True
-        new_lam = lam.copy()
-        empty = rising & (fill == 0)
-        new_lam[empty] = cap[empty]
-        partial = rising & (fill > 0)
-        new_lam[partial] = np.minimum(cap[partial], lam[partial] * target[partial] / fill[partial])
+        new_lam = _solve_factors(lam, rising, ask, asked, slots_float, target, divisor, cap, persons)
         if np.array_equal(new_lam, lam):
             break  # no factor moves any more in floating point: further passes cannot close the gap
         lam = new_lam
     gap = np.where(open_gap, target - fill, -np.inf)
     worst = int(np.argmax(gap))
     logger.warning("%s %s: the balancing did not settle within %d of at most %d iterations; %d site(s) still more "
-                   "than %.1g persons below their cut floor, the largest gap is %.6g persons at site %s; the fill of "
-                   "the last pass is rounded, so such a site can end one person short", _LOG_TAG, name, iteration,
+                   "than %.1g persons below their cut floor, the largest gap is %.6g persons at site %s; the last "
+                   "pass is rounded and the refill closes the gap where cells have persons and slots left, so the "
+                   "split over the cells can differ from the balanced one", _LOG_TAG, name, iteration,
                    max_iterations, int(open_gap.sum()), fill_tolerance, gap[worst], sites[worst])
     return x, iteration, False
 
 
-def _whole_persons(x: np.ndarray, persons: np.ndarray, slots: np.ndarray, name: str, cells: list,
-                   sites: list) -> tuple:
-    """Whole persons from ``x`` (steps 3 to 5 of :func:`allocate_site_floors`): rounding, cell limit, refill.
+def _fill_with_others_fixed(lam: np.ndarray, slots: np.ndarray, target: np.ndarray, divisor: np.ndarray,
+                            rest: np.ndarray, persons: np.ndarray) -> np.ndarray:
+    """Fill of each given site at the factors ``lam`` while the asks of the other sites in every cell stay ``rest``:
+    the rule of step 2 of :func:`allocate_site_floors` for one site, ``g_k = min(1, persons_k / (rest_k + ask_k))``."""
+    ask = np.minimum(slots, (lam * target)[None, :] * slots / divisor[None, :])
+    total = rest + ask
+    give = np.where(total > 0, np.minimum(1.0, persons[:, None] / np.where(total > 0, total, 1.0)), 1.0)
+    return (give * ask).sum(axis=0)
+
+
+def _solve_factors(lam: np.ndarray, rising: np.ndarray, ask: np.ndarray, asked: np.ndarray, slots: np.ndarray,
+                   target: np.ndarray, divisor: np.ndarray, cap: np.ndarray, persons: np.ndarray) -> np.ndarray:
+    """The factors of the next pass: each rising site's factor solved by bisection with the other sites fixed.
+
+    The fill of a site is continuous and non-decreasing in its own factor, so the largest factor in
+    ``[lam_s, S_s / F_s]`` whose fill does not pass ``F_s`` is found by halving the bracket
+    :data:`BISECTION_STEPS` times (a site whose fill stays at or below ``F_s`` even with every slot asked takes
+    ``S_s / F_s``). All rising sites are solved at once against the asks of the current pass (a Jacobi step); as the
+    other factors rise too, each site's fill can only fall, so no site passes its floor, and the next pass solves
+    again. The factors only grow.
+    """
+    rows = np.flatnonzero(rising)
+    rest = np.maximum(asked[:, None] - ask[:, rows], 0.0)
+    args = (slots[:, rows], target[rows], divisor[rows], rest, persons)
+    low, high = lam[rows].copy(), cap[rows].copy()
+    solved = high.copy()
+    reaches = _fill_with_others_fixed(high, *args) > target[rows]
+    if reaches.any():
+        args = (slots[:, rows][:, reaches], target[rows][reaches], divisor[rows][reaches], rest[:, reaches], persons)
+        low, high = low[reaches], high[reaches]
+        for _ in range(BISECTION_STEPS):
+            middle = 0.5 * (low + high)
+            within = _fill_with_others_fixed(middle, *args) <= args[1]
+            low = np.where(within, middle, low)
+            high = np.where(within, high, middle)
+        solved[reaches] = low
+    out = lam.copy()
+    out[rows] = np.maximum(lam[rows], solved)
+    return out
+
+
+def _whole_persons(x: np.ndarray, persons: np.ndarray, slots: np.ndarray, floor_cut: np.ndarray, name: str,
+                   cells: list, sites: list) -> tuple:
+    """Whole persons from ``x`` (steps 3 to 5 of :func:`allocate_site_floors`): rounding, cell limit, refill up to
+    the cut floor ``floor_cut``.
 
     Returns ``(reserved, rounded_total, taken_back, refilled)``: the int64 matrix, the sum of the rounded totals
-    ``T_s`` over the sites, and the units the cell limit took back and the refill gave back.
+    ``T_s`` over the sites, and the units the cell limit took back and the refill added.
     """
     if not x.size:
         return np.zeros(x.shape, dtype=np.int64), 0, 0, 0
@@ -470,20 +513,22 @@ def _whole_persons(x: np.ndarray, persons: np.ndarray, slots: np.ndarray, name: 
             gain = np.where(reserved[k] > 0, reserved[k] - x[k], -np.inf)
             reserved[k, int(np.argmax(gain))] -= 1  # first maximum: the smaller site id on a tie (sorted sites)
             taken_back += 1
+    # Refill every site below its cut floor (not only up to T_s after a take-back): a unit the rounding dropped, a gap
+    # left by an unsettled balancing and a unit the cell limit took back are all placed where a cell still has a
+    # person of the class and a slot of the site.
     refilled = 0
-    if taken_back:
-        spare_persons = persons - reserved.sum(axis=1)
-        for s in range(x.shape[1]):
-            total = int(reserved[:, s].sum())
-            while total < target[s]:
-                open_cells = (spare_persons > 0) & (slots[:, s] - reserved[:, s] > 0)
-                if not open_cells.any():
-                    break  # no cell has both a person and a slot left: a real shortfall of persons
-                k = int(np.argmax(np.where(open_cells, x[:, s] - reserved[:, s], -np.inf)))  # tie: smaller cell
-                reserved[k, s] += 1
-                spare_persons[k] -= 1
-                total += 1
-                refilled += 1
+    spare_persons = persons - reserved.sum(axis=1)
+    for s in range(x.shape[1]):
+        total = int(reserved[:, s].sum())
+        while total < floor_cut[s]:
+            open_cells = (spare_persons > 0) & (slots[:, s] - reserved[:, s] > 0)
+            if not open_cells.any():
+                break  # no cell has both a person and a slot left: a real shortfall of persons
+            k = int(np.argmax(np.where(open_cells, x[:, s] - reserved[:, s], -np.inf)))  # tie: smaller cell
+            reserved[k, s] += 1
+            spare_persons[k] -= 1
+            total += 1
+            refilled += 1
     over_slots = reserved > slots
     if (reserved < 0).any() or over_slots.any():
         k, s = (np.argwhere(over_slots)[0] if over_slots.any() else np.argwhere(reserved < 0)[0])
@@ -535,29 +580,36 @@ def allocate_site_floors(holders: pd.DataFrame, own_slots: pd.DataFrame, other_s
     2. Balancing with a factor ``lam_s`` per site, starting at 1. Repeat: every cell is asked
        ``ask[k, s] = min(slots[k, s], lam_s * F_s * slots[k, s] / S_s)``; a cell with fewer persons than all sites
        ask of it gives each site the same fraction ``g_k = min(1, persons_k / sum_s ask[k, s])`` (1 where nothing is
-       asked), so ``x[k, s] = g_k * ask[k, s]`` and ``fill_s = sum_k x[k, s]``. A site with ``fill_s`` more than
-       ``tolerance`` below ``F_s`` and ``lam_s < S_s / F_s`` raises its factor to ``S_s / F_s`` when its fill is 0,
-       else to ``min(S_s / F_s, lam_s * F_s / fill_s)``. Stop when every site that can still rise (fill more than
-       ``tolerance`` below ``F_s`` and ``lam_s < S_s / F_s``) is at most ``fill_tolerance`` persons below ``F_s``;
-       else after ``max_iterations`` passes or when no factor moves any more in floating point (then one warning
-       naming the largest gap). The factors only grow, and the fill of a site is a concave function of its own
-       factor that only falls when other factors grow, so no site passes its floor.
+       asked), so ``x[k, s] = g_k * ask[k, s]`` and ``fill_s = sum_k x[k, s]``. Every site with ``fill_s`` more than
+       ``tolerance`` below ``F_s`` and ``lam_s < S_s / F_s`` takes as its next factor the largest one in
+       ``[lam_s, S_s / F_s]`` whose fill, with the asks of the other sites in each cell held as they are, does not
+       pass ``F_s``, found by bisection (``_solve_factors``; ``S_s / F_s`` when even that fill stays at or below
+       ``F_s``). Stop when every site that can still rise is at most ``fill_tolerance`` persons below ``F_s``; else
+       after ``max_iterations`` passes or when no factor moves any more in floating point (then one warning naming
+       the largest gap; step 5 closes the gap where it can). The factors only grow, and the fill of a site is
+       non-decreasing in its own factor and only falls when other factors grow, so no site passes its floor.
 
-       Why the stop is a gap in persons: the factor converges linearly, at a rate near the share of the floor that
-       cells without persons left already give. A stop on a relative factor change of 1e-9 can leave a site with a
-       floor in the thousands several 1e-6 persons below it, and the rounding of step 3 (an offset of
-       :data:`ROUNDING_OFFSET`) then reserves one person less than the floor. A gap of at most ``fill_tolerance``
-       (below the offset) is rounded to the floor whatever its size.
+       Why bisection and a gap in persons: the update ``lam_s * F_s / fill_s`` of the first version reaches the
+       same factors, but only linearly, at a rate near the share of the floor that cells without persons left
+       already give (0.99 for a floor of 10000 of which a short cell gives 9900): it did not settle in 200 passes,
+       and a stop on a relative factor change of 1e-9 left floors in the thousands several 1e-6 persons short. The
+       bisection solves a site's own share of the problem in one pass; only the coupling between sites that share
+       short cells needs further passes. Both start below the factors that balance the floors and only rise, so
+       they end at the same factors. A gap of at most ``fill_tolerance`` (below :data:`ROUNDING_OFFSET`) is rounded
+       to the floor whatever its size.
     3. Whole persons, per site: with ``c_k`` the running sum of ``x[., s]`` over the sorted cells,
        ``reserved[k, s] = floor(c_k + ROUNDING_OFFSET) - floor(c_(k-1) + ROUNDING_OFFSET)``; the rounded total of
        the site is ``T_s = floor(c_last + ROUNDING_OFFSET)``, at most ``F_s``.
     4. Cell limit: while a cell reserves more than its persons, one is taken back from the site with the largest
        ``reserved[k, s] - x[k, s]`` (on a tie the smaller site id).
-    5. Refill, sites in sorted order: while a site reserves fewer than ``T_s``, one unit goes to the cell with the
-       largest ``x[k, s] - reserved[k, s]`` among the cells with a person of the class left
+    5. Refill, sites in sorted order: while a site reserves fewer than its cut floor ``F_s``, one unit goes to the
+       cell with the largest ``x[k, s] - reserved[k, s]`` among the cells with a person of the class left
        (``persons_k > sum_s reserved[k, s]``) and a slot of the site left (``slots[k, s] > reserved[k, s]``); on a
-       tie the smaller cell. Without such a cell the site stops: the rest is a shortfall of persons. So a unit is
-       lost to the rounding only where no cell can take it.
+       tie the smaller cell. Without such a cell the site stops: the rest is a shortfall of persons. This places a
+       unit the cell limit took back, a fraction the rounding dropped (for instance at a site whose fill is bound by
+       the persons of short cells) and a gap left by an unsettled balancing alike, so a site ends below its cut
+       floor only where no cell has both a person of the class and a slot of the site left. The refill is greedy:
+       an earlier site may take the last spare person of a cell that a later site would also have used.
 
     The result is checked against the slots of every cell and site, the persons of every cell and the cut floor of
     every site; a breach raises ``AssertionError`` at run time and is never clipped. By the construction above it
@@ -579,8 +631,11 @@ def allocate_site_floors(holders: pd.DataFrame, own_slots: pd.DataFrame, other_s
           ``SHIFT_CLASSES``, then ``site_id``. ``slots`` = ``S_s``; ``shortfall`` = ``floor_persons - reserved``;
           ``binding`` :data:`BINDING_NONE` when ``reserved >= floor_persons``, :data:`BINDING_SLOTS` when the floor
           was above the slots (a site without a slot included) and every slot is reserved, else
-          :data:`BINDING_SUPPLY`; ``balanced_fill`` = ``fill_s`` of step 2 (fractional persons, at most ``F_s``).
-        * ``taken_back_by_cell_limit`` and ``refilled_after_cell_limit``: units per class (steps 4 and 5).
+          :data:`BINDING_SUPPLY`; ``balanced_fill`` = ``fill_s`` of step 2 (fractional persons, at most ``F_s``);
+          ``floor_cut`` True when the floor was above the slots (``floor_persons > S_s``), shown beside
+          ``binding``, which says ``supply`` when even the cut floor is not reached.
+        * ``taken_back_by_cell_limit`` and ``refilled_after_cell_limit``: units per class of step 4 and of step 5
+          (the refill adds units for every gap to the cut floor, so it can add more than the cell limit took back).
         * ``iterations`` and ``converged``: the balancing per class.
 
     Raises
@@ -634,8 +689,8 @@ def allocate_site_floors(holders: pd.DataFrame, own_slots: pd.DataFrame, other_s
         x, iterations[name], converged[name] = _balance(slots, floor_cut, persons.astype(float),
                                                         max_iterations=max_iterations, tolerance=tolerance,
                                                         fill_tolerance=fill_tolerance, name=name, sites=sites)
-        reserved, rounded_total, taken_back[name], refilled[name] = _whole_persons(x, persons, slots, name, cells,
-                                                                                   sites)
+        reserved, rounded_total, taken_back[name], refilled[name] = _whole_persons(x, persons, slots, floor_cut, name,
+                                                                                   cells, sites)
         per_site = reserved.sum(axis=0)
         fill = x.sum(axis=0)
         if (per_site > floor_cut).any() or (reserved.sum(axis=1) > persons).any():
@@ -683,10 +738,11 @@ def _site_table(floors: pd.DataFrame, site_rows: dict) -> pd.DataFrame:
             supply, reserved, fill = site_rows[(row.site_id, name)]
             floor_persons = int(row.floor_persons)
             rows.append((row.site_id, name, floor_persons, supply, reserved, floor_persons - reserved,
-                         _binding(floor_persons, supply, reserved), fill))
+                         _binding(floor_persons, supply, reserved), fill, floor_persons > supply))
     table = pd.DataFrame(rows, columns=SITE_RESULT_COLUMNS)
     for column in ("floor_persons", "slots", "reserved", "shortfall"):
         table[column] = table[column].astype(np.int64)
+    table["floor_cut"] = table["floor_cut"].astype(bool)
     return table
 
 
@@ -706,11 +762,12 @@ def _log_class(name: str, floor_persons: np.ndarray, floor_cut: np.ndarray, supp
         counts[_binding(int(floor_s), int(supply_s), int(reserved_s))] += 1
     logger.info("%s %s: persons of the class in cells with a slot of the class at a floor site %s; floor persons %d at "
                 "%d site(s); reserved %s; shortfall %s, of which above the slots of the site %s; units taken back by "
-                "the cell limit %s of the rounded totals, refilled %s of them; balancing %d iteration(s), converged "
-                "%s; sites by binding %s", _LOG_TAG, name, _rate(*holders_near), total_floor, len(floor_persons),
-                _rate(total_reserved, total_floor), _rate(shortfall, total_floor),
-                _rate(int((floor_persons - floor_cut).sum()), total_floor), _rate(taken_back, rounded_total),
-                _rate(refilled, taken_back), iterations, converged, counts)
+                "the cell limit %s of the rounded totals; units added by the refill up to the cut floors %s of the cut "
+                "floors; balancing %d iteration(s), converged %s; sites by binding %s", _LOG_TAG, name,
+                _rate(*holders_near), total_floor, len(floor_persons), _rate(total_reserved, total_floor),
+                _rate(shortfall, total_floor), _rate(int((floor_persons - floor_cut).sum()), total_floor),
+                _rate(taken_back, rounded_total), _rate(refilled, int(floor_cut.sum())), iterations, converged,
+                counts)
     if total_floor > 0 and total_reserved == 0:
         logger.warning("%s %s: floor persons %d at %d site(s) but nothing is reserved (slots of the class at the floor "
                        "sites %d; persons of the class in cells with such a slot %s); check the slots and the cells "
