@@ -12,7 +12,9 @@ applies the classes. No file-system access, no synpp dependency.
    workplace district (every count its expectation rounded down or up, the three counts of a cell add up to its
    agents, the district totals as close to the sums of the probabilities as a table allows), chosen by a seeded
    minimum-cost flow in which an entry with a larger fractional part is rounded up more often. ``evening`` is never
-   allocated: commuters from outside get no night shift (ADR-0219 decision 14); its share stays in ``other``.
+   allocated: commuters from outside get no night shift (ADR-0219 decision 14); its share stays in ``other``. With
+   ``site_floor_shares`` the cell also holds the site of the workplace, and at a documented shift site the share of
+   ``early`` and of ``late`` is at least the floor share of the site (ADR-0225; ``site_floors.site_floor_shares``).
 3. :func:`donor_work_stays` and :func:`donor_pools`: a donor belongs to the pool of the class the times it gives the
    plan will have. An early or late donor gives the times of ONE stay entered from home (for the diary's first leg:
    as recorded by MiD ``W_SO1``) and left for home; an ordinary donor gives the four commute times of
@@ -20,7 +22,8 @@ applies the classes. No file-system access, no synpp dependency.
    ``other``. Every other donor is in no pool (:data:`NOT_REPRESENTABLE`), counted by reason.
 
 Fallback transparency: region fallbacks, cells without a prior, agents without a place and the donors that are not
-representable are counted and returned (``attrs``) for the stage report; nothing is filled silently.
+representable are counted and returned (``attrs``) for the stage report; nothing is filled silently. The cells and
+agents the floor share raises are counted per class and logged as a rate.
 """
 from __future__ import annotations
 
@@ -43,6 +46,12 @@ NOT_REPRESENTABLE = "not_representable"
 #: plus the column ``work_location_id``).
 KEY_ENABLED = "braunschweig.incommuters.shift_days_enabled"
 DEFAULT_ENABLED = True
+#: Switch of the floor share at the documented shift sites (default on; only read with the classes on; off: the cell
+#: of an agent is its district, town and place type, and the classes are the residents' mix alone). ASSUMPTION
+#: (ADR-0225): the national sector shares, or the site-specific counts of the site table, hold as a minimum for a
+#: single site, here for the commuters from outside as for the residents.
+KEY_SITE_FLOOR_SHARES_ENABLED = "braunschweig.incommuters.site_floor_shares_enabled"
+DEFAULT_SITE_FLOOR_SHARES_ENABLED = True
 #: ``k`` of the pull of a town's share towards its place type in the region (persons). ASSUMPTION: a parameter set by
 #: ADR-0219 decision 14, not calibrated; default in configs/base_bs.yml.
 KEY_SHARE_PRIOR_STRENGTH = "braunschweig.shift_days.resident_share_prior_strength"
@@ -59,6 +68,11 @@ ALLOCATION_RNG_OFFSET = 55021
 REGION_TOWN = "*"
 #: ``place_type`` key of an agent whose workplace has no place.
 NO_PLACE = ""
+#: ``site_id`` of an agent whose workplace is at no documented site (``places.NO_SITE``, repeated here so the pure
+#: rules need no import of the places module).
+NO_SITE = ""
+#: The classes the floor share applies to; the night class is not allocated to commuters from outside.
+FLOOR_CLASSES = ("early", "late")
 
 PRIOR_CELL = "cell"
 PRIOR_REGION = "region_fallback"
@@ -168,38 +182,82 @@ def resident_class_shares(residents: pd.DataFrame, *, prior_strength: float) -> 
 # -- 2. expectations and the joint allocation ------------------------------------------------------------------
 
 
-def _agent_keys(agents: pd.DataFrame) -> pd.DataFrame:
-    _require(agents, ("agent_id", "district", "town", "place_type"), "incommuter classes")
+def _agent_keys(agents: pd.DataFrame, *, with_site: bool = False) -> pd.DataFrame:
+    _require(agents, ("agent_id", "district", "town", "place_type") + (("site_id",) if with_site else ()),
+             "incommuter classes")
     if agents["agent_id"].duplicated().any():
         raise ValueError("incommuter classes: agent_id must be unique")
     place = agents["place_type"]
     no_place = place.isna() | (place.astype(str) == NO_PLACE)
-    return pd.DataFrame({"agent_id": agents["agent_id"].to_numpy(),
+    keys = pd.DataFrame({"agent_id": agents["agent_id"].to_numpy(),
                          "district": agents["district"].astype(str).to_numpy(),
                          "town": agents["town"].astype(str).to_numpy(),
                          "place_type": np.where(no_place, NO_PLACE, place.astype(str)).astype(object)})
+    if with_site:
+        if agents["site_id"].isna().any():
+            raise ValueError(f"incommuter classes: site_id is missing for {int(agents['site_id'].isna().sum())} "
+                             f"agent(s); an agent at no site has site_id {NO_SITE!r}")
+        keys["site_id"] = agents["site_id"].astype(str).to_numpy()
+    return keys
 
 
-def expected_class_counts(agents: pd.DataFrame, shares: pd.DataFrame) -> pd.DataFrame:
+def _floor_by_site(site_floor_shares: pd.DataFrame) -> pd.DataFrame:
+    """``early`` and ``late`` floor share (fractions of 1) per site, from ``site_id, shift_class, floor_share``.
+
+    Raises ``ValueError`` for a site listed twice per class, a share outside [0, 1] or not finite, a site without a
+    row for both classes, and the site id :data:`NO_SITE`.
+    """
+    _require(site_floor_shares, ("site_id", "shift_class", "floor_share"), "expected_class_counts (site_floor_shares)")
+    table = site_floor_shares[site_floor_shares["shift_class"].isin(FLOOR_CLASSES)]
+    table = table.assign(site_id=table["site_id"].astype(str), floor_share=table["floor_share"].astype(float))
+    if table.duplicated(["site_id", "shift_class"]).any():
+        raise ValueError("expected_class_counts: site_floor_shares repeats a site and class")
+    if (table["site_id"] == NO_SITE).any():
+        raise ValueError(f"expected_class_counts: site_floor_shares lists the site id {NO_SITE!r} of workplaces at no site")
+    share = table["floor_share"].to_numpy()
+    if not (np.isfinite(share).all() and ((share >= 0) & (share <= 1)).all()):
+        raise ValueError("expected_class_counts: a floor share is not a finite fraction in [0, 1]")
+    by_site = table.pivot(index="site_id", columns="shift_class", values="floor_share").reindex(columns=list(FLOOR_CLASSES))
+    if by_site.isna().any().any():
+        raise ValueError("expected_class_counts: site_floor_shares lacks a floor share for early or late at site(s) "
+                         f"{sorted(by_site.index[by_site.isna().any(axis=1)])}")
+    return by_site
+
+
+def expected_class_counts(agents: pd.DataFrame, shares: pd.DataFrame, *,
+                          site_floor_shares: pd.DataFrame | None = None) -> pd.DataFrame:
     """Per district (the workplace district) and cell (``town``, ``place_type``): agents, shares and expectations.
 
     ``agents``: ``agent_id, district, town, place_type`` (``place_type`` missing or :data:`NO_PLACE` for a workplace
     without a place). A cell not in ``shares`` takes the region row of its place type (``region_fallback``); a place
     type without a region row (``no_prior``) and a workplace without a place (``no_place``) have both shares 0.
 
+    ``site_floor_shares`` (``site_id, shift_class, floor_share``; ``site_floors.site_floor_shares``), default
+    ``None``: ``agents`` then also carry ``site_id`` (:data:`NO_SITE` at no site) and the cell is (district, town,
+    place type, site). In a cell at a site of the table the share of ``early`` and of ``late`` is the higher of the
+    share above (the residents' mix, with its region fallback) and the floor share; ``other`` is the rest and a sum
+    above 1 raises. Without it the cell, the order and the frame are those of the residents' mix alone.
+
     Returns ``district, town, place_type, prior, n_agents, share_early, share_late, expected_early, expected_late,
     expected_other`` sorted by district and cell; ``attrs`` count agents: ``n_agents``, ``n_cell``,
-    ``n_region_fallback``, ``n_no_prior``, ``n_no_place``.
+    ``n_region_fallback``, ``n_no_prior``, ``n_no_place``. With floor shares the frame has ``site_id`` (before
+    ``prior``), ``residents_expected_early``, ``residents_expected_late`` (the expectations of the residents' mix
+    alone) and ``floor_share_early``, ``floor_share_late`` (NaN outside the sites of the table); ``share_*`` and
+    ``expected_*`` are the values with the floor, and ``attrs["site_floor"]`` holds per class of
+    :data:`FLOOR_CLASSES` ``cells_raised``, ``cells_at_floor_sites``, ``agents_raised`` and
+    ``agents_at_floor_sites`` (a cell is raised where the floor share is above the residents' share).
     """
     _require(shares, SHARE_COLUMNS, "expected_class_counts (shares)")
-    keys = _agent_keys(agents)
+    with_site = site_floor_shares is not None
+    keys = _agent_keys(agents, with_site=with_site)
+    cell_keys = ["district", "town", "place_type"] + (["site_id"] if with_site else [])
     shares = shares.assign(town=shares["town"].astype(str), place_type=shares["place_type"].astype(str))
     is_region = shares["town"] == REGION_TOWN
     by_cell = shares[~is_region].set_index(["town", "place_type"])[["share_early", "share_late"]]
     by_region = shares[is_region].set_index("place_type")[["share_early", "share_late"]]
     if by_cell.index.duplicated().any() or by_region.index.duplicated().any():
         raise ValueError("expected_class_counts: the shares frame repeats a cell or a region row")
-    cells = (keys.groupby(["district", "town", "place_type"], sort=True).size().rename("n_agents").reset_index())
+    cells = keys.groupby(cell_keys, sort=True).size().rename("n_agents").reset_index()
     cell_rows = dict(zip(by_cell.index, zip(by_cell["share_early"], by_cell["share_late"])))
     region_rows = dict(zip(by_region.index, zip(by_region["share_early"], by_region["share_late"])))
     priors, early, late = [], [], []
@@ -215,19 +273,48 @@ def expected_class_counts(agents: pd.DataFrame, shares: pd.DataFrame) -> pd.Data
         priors.append(prior)
         early.append(0.0 if row is None else float(row[0]))
         late.append(0.0 if row is None else float(row[1]))
-    cells.insert(3, "prior", priors)
+    cells.insert(len(cell_keys), "prior", priors)
     cells["share_early"], cells["share_late"] = early, late
+    n = cells["n_agents"].to_numpy(dtype=float)
+    if with_site:
+        cells["residents_expected_early"] = n * cells["share_early"].to_numpy()
+        cells["residents_expected_late"] = n * cells["share_late"].to_numpy()
+        floor_stats = _lift_to_floor_shares(cells, _floor_by_site(site_floor_shares))
     bad = (cells["share_early"] < 0) | (cells["share_late"] < 0) | (cells["share_early"] + cells["share_late"] > 1 + 1e-12)
     if bad.any():
-        raise ValueError(f"expected_class_counts: shares outside [0, 1] or summing above 1 in {int(bad.sum())} cell(s)")
-    n = cells["n_agents"].to_numpy(dtype=float)
+        raise ValueError(f"expected_class_counts: shares outside [0, 1] or summing above 1 in {int(bad.sum())} cell(s)"
+                         + (" (after the floor shares)" if with_site else ""))
     cells["expected_early"] = n * cells["share_early"].to_numpy()
     cells["expected_late"] = n * cells["share_late"].to_numpy()
     cells["expected_other"] = np.clip(n - cells["expected_early"] - cells["expected_late"], 0.0, None)
     by_prior = cells.groupby("prior")["n_agents"].sum()
     cells.attrs.update({"n_agents": int(n.sum()), **{
         f"n_{name}": int(by_prior.get(name, 0)) for name in (PRIOR_CELL, PRIOR_REGION, PRIOR_NONE, PRIOR_NO_PLACE)}})
+    if with_site:
+        cells.attrs["site_floor"] = floor_stats
     return cells
+
+
+def _lift_to_floor_shares(cells: pd.DataFrame, floor: pd.DataFrame) -> dict:
+    """Raise ``share_early`` and ``share_late`` of ``cells`` (in place) at the sites of ``floor`` to the floor share
+    where the residents' share is lower; adds ``floor_share_early`` and ``floor_share_late``. Returns the counts per
+    class (``expected_class_counts``, ``attrs["site_floor"]``) and logs each as a rate."""
+    at_floor = cells["site_id"].isin(floor.index).to_numpy()
+    n = cells["n_agents"].to_numpy(dtype=float)
+    stats = {}
+    for cls in FLOOR_CLASSES:
+        floor_share = cells["site_id"].map(floor[cls]).to_numpy(dtype=float)
+        residents = cells[f"share_{cls}"].to_numpy()
+        raised = at_floor & (floor_share > residents)
+        cells[f"floor_share_{cls}"] = floor_share
+        cells[f"share_{cls}"] = np.where(raised, floor_share, residents)
+        stats[cls] = {"cells_raised": int(raised.sum()), "cells_at_floor_sites": int(at_floor.sum()),
+                      "agents_raised": int(n[raised].sum()), "agents_at_floor_sites": int(n[at_floor].sum())}
+        logger.info("[incommuter_classes] floor share of the shift sites, %s: share raised in cells %s, agents %s "
+                    "(ASSUMPTION: the floor share of the site is a minimum for commuters from outside, ADR-0225)", cls,
+                    _rate(stats[cls]["cells_raised"], stats[cls]["cells_at_floor_sites"]),
+                    _rate(stats[cls]["agents_raised"], stats[cls]["agents_at_floor_sites"]))
+    return stats
 
 
 def _snap(values: np.ndarray) -> np.ndarray:
@@ -298,7 +385,8 @@ def _allocate_table(expected: np.ndarray, n_agents: np.ndarray, rng: np.random.G
                        "expectations that add up per cell this cannot happen (check the shares)")
 
 
-def allocate_incommuter_classes(agents: pd.DataFrame, shares: pd.DataFrame, *, random_seed: int) -> pd.Series:
+def allocate_incommuter_classes(agents: pd.DataFrame, shares: pd.DataFrame, *, random_seed: int,
+                                site_floor_shares: pd.DataFrame | None = None) -> pd.Series:
     """Early, late or other per agent: one whole-number table per district (the caller passes the workplace district), not draws.
 
     1. Per cell the three expectations ``n x share_early``, ``n x share_late`` and the rest (:func:`expected_class_counts`).
@@ -317,13 +405,19 @@ def allocate_incommuter_classes(agents: pd.DataFrame, shares: pd.DataFrame, *, r
     expectation. NOT promised: that a cell meets its expectation on average over seeds (with whole totals it cannot
     in general); the fairness is measured (``attrs["cells"]``) and reported per run.
 
+    ``site_floor_shares`` (default ``None``) is passed to :func:`expected_class_counts`: the cells then also hold the
+    site, and the table of a district is built on these cells; without it everything above is as before.
+
     Returns a Series indexed by ``agent_id`` (input order) with values in :data:`INCOMMUTER_CLASSES`;
     ``attrs["district_report"]`` (district, class, expected, allocated), ``attrs["cells"]`` (the expectation frame
-    with the allocated counts) and ``attrs["counts"]`` (the prior counts of :func:`expected_class_counts`).
+    with the allocated counts) and ``attrs["counts"]`` (the prior counts of :func:`expected_class_counts`); with floor shares also
+    ``attrs["site_floor"]`` (the raise counts of that function).
     """
-    cells = expected_class_counts(agents, shares)
-    keys = _agent_keys(agents).sort_values(["district", "town", "place_type", "agent_id"], kind="stable")
-    members = {key: group["agent_id"].to_numpy() for key, group in keys.groupby(["district", "town", "place_type"])}
+    cells = expected_class_counts(agents, shares, site_floor_shares=site_floor_shares)
+    cell_keys = ["district", "town", "place_type"] + (["site_id"] if site_floor_shares is not None else [])
+    keys = _agent_keys(agents, with_site=site_floor_shares is not None).sort_values(cell_keys + ["agent_id"],
+                                                                                   kind="stable")
+    members = {key: group["agent_id"].to_numpy() for key, group in keys.groupby(cell_keys)}
     classes = {}
     allocated = np.zeros((len(cells), 3), dtype=int)
     report = []
@@ -331,8 +425,8 @@ def allocate_incommuter_classes(agents: pd.DataFrame, shares: pd.DataFrame, *, r
         rng = _district_rng(random_seed, district)
         table = _allocate_table(frame[_EXPECTED].to_numpy(), frame["n_agents"].to_numpy(), rng)
         allocated[frame.index.to_numpy()] = table
-        for counts, town, place_type in zip(table, frame["town"], frame["place_type"]):
-            ids = members[(district, town, place_type)]
+        for counts, *cell in zip(table, *[frame[column] for column in cell_keys[1:]]):
+            ids = members[(district, *cell)]
             shuffled = ids[rng.permutation(len(ids))]
             labels = np.repeat(np.array(INCOMMUTER_CLASSES, dtype=object), counts)
             classes.update(zip(shuffled, labels))
@@ -346,7 +440,9 @@ def allocate_incommuter_classes(agents: pd.DataFrame, shares: pd.DataFrame, *, r
         cells[f"allocated_{cls}"] = allocated[:, k]
     out.attrs["district_report"] = pd.DataFrame(report, columns=["district", "class", "expected", "allocated"])
     out.attrs["cells"] = cells
-    out.attrs["counts"] = dict(cells.attrs)
+    out.attrs["counts"] = {name: value for name, value in cells.attrs.items() if name != "site_floor"}
+    if site_floor_shares is not None:
+        out.attrs["site_floor"] = cells.attrs["site_floor"]
     logger.info("[incommuter_classes] %d agents in %d districts: allocated %s; priors: cell %d, region fallback %d, "
                 "no prior %d, no place %d", len(out), cells["district"].nunique(),
                 out.value_counts().to_dict(), cells.attrs["n_cell"], cells.attrs["n_region_fallback"],

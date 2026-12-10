@@ -4,7 +4,9 @@ The resident shares per town and place type, the joint whole-number allocation o
 district, the donor pools by what the plan will carry, and the wiring into the in-commuter stage (switch on and
 off, fixture level).
 """
+import hashlib
 import json
+from pathlib import Path
 
 import geopandas as gpd
 import numpy as np
@@ -15,11 +17,13 @@ from shapely.geometry import Point
 from braunschweig.calibration.work_time_classes import classify_stay
 from braunschweig.synthesis import incommuters
 from braunschweig.synthesis.shift_days import incommuter_classes as ic
+from braunschweig.synthesis.shift_days import site_floors
 from braunschweig.synthesis.shift_days import resident_class_shares_stage as shares_stage
 from tests.incommuter_donor_fixture import with_donor_household
 
 H = 3600.0
 DISTRICT = "03101"
+REPO = Path(__file__).resolve().parents[1]
 
 
 # -- helpers --------------------------------------------------------------------------------------------------
@@ -40,6 +44,23 @@ def _agents(cells, district=DISTRICT, start=0):
             rows.append((agent_id, district, town, place_type))
             agent_id += 1
     return pd.DataFrame(rows, columns=["agent_id", "district", "town", "place_type"])
+
+
+def _site_agents(cells, district=DISTRICT):
+    """Agents from ``(town, place_type, site_id, n)``; ids consecutive from 0."""
+    rows, agent_id = [], 0
+    for town, place_type, site_id, n in cells:
+        for _ in range(n):
+            rows.append((agent_id, district, town, place_type, site_id))
+            agent_id += 1
+    return pd.DataFrame(rows, columns=["agent_id", "district", "town", "place_type", "site_id"])
+
+
+def _floors(rows):
+    """Floor shares from ``(site_id, early, late)``; the night class is listed too and never used."""
+    return pd.DataFrame([(site, cls, share) for site, early, late in rows
+                         for cls, share in (("evening", 0.05), ("late", late), ("early", early))],
+                        columns=["site_id", "shift_class", "floor_share"])
 
 
 def _twenty_towns():
@@ -244,6 +265,89 @@ def test_districts_are_allocated_apart_with_their_own_totals():
     assert _counts(classes.loc[other["agent_id"]]) == {"early": 2, "late": 1, "other": 7}
     report = classes.attrs["district_report"]
     assert set(report["district"]) == {DISTRICT, "03103"}
+
+
+# -- the floor share of a shift site ----------------------------------------------------------------------------
+
+
+def _floor_cells():
+    """Four cells at three floor sites and without a site (35 agents); the region row of ``care`` is (0.10, 0.30)."""
+    agents = _site_agents([("A", "care", "S1", 7), ("B", "care", "S2", 7), ("Z", "care", "S3", 7),
+                           ("Z", "care", "", 4), ("D", "care", "", 10)])
+    shares = pd.concat([_shares([("A", "care", 0.50, 0.50), ("B", "care", 0.05, 0.05), ("D", "care", 0.05, 0.05)]),
+                        pd.DataFrame([(ic.REGION_TOWN, "care", 300, 0.10, 0.30)], columns=ic.SHARE_COLUMNS)],
+                       ignore_index=True)
+    return agents, shares, _floors([("S1", 0.20, 0.20), ("S2", 0.20, 0.20), ("S3", 0.20, 0.20)])
+
+
+def test_floor_share_is_a_minimum_for_agents_at_a_floor_site():
+    agents, shares, floors = _floor_cells()
+    cells = ic.expected_class_counts(agents, shares, site_floor_shares=floors)
+    by_cell = cells.set_index(["town", "site_id"])
+    # A: the residents' shares (0.5, 0.5) are above the floor and stay; B: below it, raised to 0.2; Z at S3: no
+    # resident row, the region row (0.10, 0.30) applies and is counted, the floor lifts early only; the cells of Z
+    # without a site and of D keep today's rule (their shares are not lifted).
+    assert by_cell["expected_early"].to_dict() == pytest.approx({
+        ("A", "S1"): 3.5, ("B", "S2"): 1.4, ("Z", "S3"): 1.4, ("Z", ""): 0.4, ("D", ""): 0.5})
+    assert by_cell["expected_late"].to_dict() == pytest.approx({
+        ("A", "S1"): 3.5, ("B", "S2"): 1.4, ("Z", "S3"): 2.1, ("Z", ""): 1.2, ("D", ""): 0.5})
+    assert by_cell["expected_other"].to_dict() == pytest.approx({
+        ("A", "S1"): 0.0, ("B", "S2"): 4.2, ("Z", "S3"): 3.5, ("Z", ""): 2.4, ("D", ""): 9.0})
+    assert by_cell.loc[("B", "S2"), ["residents_expected_early", "residents_expected_late"]].tolist() == \
+        pytest.approx([0.35, 0.35])
+    assert by_cell["prior"].to_dict() == {("A", "S1"): "cell", ("B", "S2"): "cell", ("Z", "S3"): "region_fallback",
+                                          ("Z", ""): "region_fallback", ("D", ""): "cell"}
+    assert cells.attrs["n_region_fallback"] == 11
+    assert cells.attrs["site_floor"] == {
+        "early": {"cells_raised": 2, "cells_at_floor_sites": 3, "agents_raised": 14, "agents_at_floor_sites": 21},
+        "late": {"cells_raised": 1, "cells_at_floor_sites": 3, "agents_raised": 7, "agents_at_floor_sites": 21}}
+    for seed in range(10):
+        classes = ic.allocate_incommuter_classes(agents, shares, random_seed=seed, site_floor_shares=floors)
+        report = classes.attrs["district_report"].set_index("class")
+        allocated = report["allocated"]
+        # whole numbers per district: the sum of the expectations (7.2, 8.7, 19.1) rounded down or up, all agents placed
+        assert allocated["early"] in (7, 8) and allocated["late"] in (8, 9) and allocated.sum() == len(agents)
+        assert _counts(classes) == allocated.to_dict()
+        table = classes.attrs["cells"]
+        for cls in ic.INCOMMUTER_CLASSES:
+            assert (table[f"allocated_{cls}"] - table[f"expected_{cls}"]).abs().max() < 1.0
+        assert (table[[f"allocated_{c}" for c in ic.INCOMMUTER_CLASSES]].sum(axis=1) == table["n_agents"]).all()
+        # B at S2 and Z at S3 hold at least their floor of one person (0.2 x 7 = 1.4 rounded down)
+        shift_at_floor = table[table["site_id"].isin(["S2", "S3"])]
+        assert (shift_at_floor["allocated_early"] >= 1).all() and (shift_at_floor["allocated_late"] >= 1).all()
+
+
+def test_without_floor_shares_the_expectation_is_todays():
+    agents, shares, _floors_unused = _floor_cells()
+    plain = agents.drop(columns="site_id")
+    today = ic.expected_class_counts(plain, shares)
+    assert list(today.columns) == ["district", "town", "place_type", "prior", "n_agents", "share_early", "share_late",
+                                   "expected_early", "expected_late", "expected_other"]
+    with_column = ic.expected_class_counts(agents, shares)       # a site column is ignored without floor shares
+    pd.testing.assert_frame_equal(with_column, today)
+    assert with_column.attrs == today.attrs and "site_floor" not in today.attrs
+    one = ic.allocate_incommuter_classes(agents, shares, random_seed=4)
+    two = ic.allocate_incommuter_classes(plain, shares, random_seed=4)
+    pd.testing.assert_series_equal(one, two)
+
+
+def test_shares_above_one_raise():
+    agents = _site_agents([("A", "care", "S1", 5)])
+    shares = _shares([("A", "care", 0.70, 0.30)])
+    with pytest.raises(ValueError, match="summing above 1"):
+        ic.expected_class_counts(agents, shares, site_floor_shares=_floors([("S1", 0.90, 0.30)]))
+    # the same cell without a floor above the residents' share is fine (0.7 + 0.3 = 1)
+    assert ic.expected_class_counts(agents, shares, site_floor_shares=_floors([("S1", 0.20, 0.20)])
+                                    )["expected_other"].iloc[0] == pytest.approx(0.0)
+
+
+def test_floor_shares_need_the_site_of_every_agent():
+    agents, shares, floors = _floor_cells()
+    with pytest.raises(KeyError, match="site_id"):
+        ic.expected_class_counts(agents.drop(columns="site_id"), shares, site_floor_shares=floors)
+    with pytest.raises(ValueError, match="site_id"):
+        ic.expected_class_counts(agents.assign(site_id=[None] + [""] * (len(agents) - 1)), shares,
+                                 site_floor_shares=floors)
 
 
 # -- donor pools ----------------------------------------------------------------------------------------------
@@ -729,6 +833,49 @@ def test_switch_off_leaves_every_existing_column_identical():
         pd.testing.assert_frame_equal(off[key], default[key])
 
 
+# Digest of persons, trips and activities of ``_frames`` on ``_floor_site_inputs`` without floor shares, taken on the
+# code of origin/main before the floor shares existed (sha256 of the csv text, floats to 6 decimals). The switch off
+# must give exactly these frames.
+DIGEST_WITHOUT_FLOOR_SHARES = "69b7140cbe9056962647ec92633959ebbf2b97976c9b2be92724bc8d89f8c5c6"
+
+
+def _floor_site_inputs():
+    inputs = list(_stage_inputs(_mixed_donor_trips(), 0.3, 0.1, list(range(1, 13))))
+    inputs[6] = inputs[6].assign(site_id="S1")
+    return tuple(inputs)
+
+
+def _digest(frames):
+    text = "".join(frames[key].to_csv(index=False, float_format="%.6f") for key in ("persons", "trips", "activities"))
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
+def test_site_floor_switch_off_gives_todays_frames():
+    frames = _frames(_floor_site_inputs())
+    assert "floor_sites" not in frames["shift_classes"] and "site_floor_raise" not in frames["shift_classes"]
+    assert _digest(frames) == DIGEST_WITHOUT_FLOOR_SHARES
+
+
+def test_floor_shares_lift_the_class_of_commuters_at_a_floor_site_and_the_report_names_the_site():
+    # S1: the residents' mix (0.3 early, 0.1 late) is below a floor of 0.6 and 0.2 for the 10 agents.
+    frames = _frames(_floor_site_inputs(), site_floor_shares=_floors([("S1", 0.6, 0.2)]))
+    report = frames["shift_classes"]
+    rows = {row["class"]: row for row in report["floor_sites"]}
+    assert set(rows) == {"early", "late", "other"} and {row["site_id"] for row in report["floor_sites"]} == {"S1"}
+    assert {c: rows[c]["n_agents"] for c in rows} == {"early": 10, "late": 10, "other": 10}
+    assert rows["early"]["expected_residents_mix"] == pytest.approx(3.0)
+    assert rows["early"]["expected_with_floor"] == pytest.approx(6.0)
+    assert rows["late"]["expected_residents_mix"] == pytest.approx(1.0)
+    assert rows["late"]["expected_with_floor"] == pytest.approx(2.0)
+    assert rows["other"]["expected_with_floor"] == pytest.approx(2.0)
+    for cls in rows:
+        assert rows[cls]["allocated"] == rows[cls]["final"] == round(rows[cls]["expected_with_floor"])
+    assert report["site_floor_raise"]["early"] == {"cells_raised": 1, "cells_at_floor_sites": 1, "agents_raised": 10,
+                                                   "agents_at_floor_sites": 10}
+    district = {r["class"]: r for r in report["by_district_and_class"]}
+    assert district["early"]["expected"] == pytest.approx(6.0) and district["early"]["allocated"] == 6
+
+
 # -- the two stages, fixture level (controller ruling R3: no cached population here) ------------------------
 
 
@@ -834,13 +981,13 @@ def test_the_resident_share_stage_refuses_a_cause_count_that_disagrees_with_the_
         shares_stage.residents_at_work(trips, work, places)
 
 
-def _incommuter_context(tmp_path, enabled):
+def _incommuter_context(tmp_path, enabled, floors=False, site_id=""):
     from tests.test_incommuter_assembly import _inputs   # noqa: PLC0415
     gates, assignment, flows, work, _persons, _trips = _inputs()
     donor_trips = pd.DataFrame(_mixed_donor_trips())
     persons = with_donor_household(pd.DataFrame({"person_id": list(range(1, 13)), "employed": True}))
     places = pd.DataFrame({"location_id": ["work_1"], "has_place": [True], "place_type": ["care"],
-                           "is_shift_place": [True], "town": ["03101000"], "site_id": [""]})
+                           "is_shift_place": [True], "town": ["03101000"], "site_id": [site_id]})
     stages = {
         "hts": (None, persons, donor_trips),
         "synthesis.population.enriched": pd.DataFrame({"person_id": [0], "household_id": [0]}),
@@ -854,7 +1001,10 @@ def _incommuter_context(tmp_path, enabled):
         incommuters.WORKPLACE_PLACES_STAGE: places,
     }
     ctx = _Context({
-        "cordon_enabled": True, "random_seed": 1234, "data_path": "unused", "sampling_rate": 0.01,
+        "cordon_enabled": True, "random_seed": 1234, "sampling_rate": 0.01,
+        # the committed tables of the floor shares; "unused" where the switch is off and no table is read
+        "data_path": str(REPO / "eqasim-data" / "data") if floors else "unused",
+        ic.KEY_SITE_FLOOR_SHARES_ENABLED: floors,
         "braunschweig.political_prefix": ["03101"], "cordon_incommuter_real_origin": False,
         "cordon_incommuter_mode_balance": False, "cordon_incommuter_mode_reference_by_bundesland": False,
         incommuters._pt_connections.KEY_ENABLED: False,
@@ -895,3 +1045,47 @@ def test_the_incommuter_stage_runs_with_the_switch_on_and_off(monkeypatch, tmp_p
         assert shift["fallback_rates"]["n_region_fallback"] == 0.0
         assert set(shift["donor_draw_by_class"]) == {"early", "late", "other"}
         assert shift["counts"]["n_region_fallback"] == 0 and shift["counts"]["n_no_place"] == 0
+
+
+def _committed_site_floor_shares():
+    svb = REPO / "eqasim-data" / "data" / "braunschweig" / "svb"
+    return site_floors.site_floor_shares(
+        site_floors.read_site_sectors(str(svb / "shift_site_sectors.csv")),
+        site_floors.read_sector_shares(str(svb / "mikrozensus_shift_work_by_division.csv")),
+        site_floors.read_site_shift_shares(str(svb / "shift_site_shift_shares.csv")))
+
+
+def _run_stage(monkeypatch, ctx):
+    monkeypatch.setattr("braunschweig.data.cordon.network.verify_clip_signature", lambda *args: None)
+    monkeypatch.setattr("braunschweig.data.mikrozensus.reference.load_commute_mode_by_distance",
+                        lambda path: {"20-50": {"car": 1.0}})
+    return incommuters.execute(ctx.execute_view())
+
+
+def test_the_stage_gives_commuters_at_a_committed_floor_site_their_floor_share(monkeypatch, tmp_path):
+    table = _committed_site_floor_shares()
+    site = table["site_id"].iloc[0]
+    floor = table[table["site_id"] == site].set_index("shift_class")["floor_share"]
+    ctx = _incommuter_context(tmp_path, True, floors=True, site_id=site)
+    # the keys of the three tables are declared with the defaults of the floors of the residents (one owner)
+    for key, default in ((site_floors.KEY_SITE_SECTORS_PATH, site_floors.DEFAULT_SITE_SECTORS_PATH),
+                         (site_floors.KEY_SECTOR_SHARES_PATH, site_floors.DEFAULT_SECTOR_SHARES_PATH),
+                         (site_floors.KEY_SITE_SHIFT_SHARES_PATH, site_floors.DEFAULT_SITE_SHIFT_SHARES_PATH)):
+        assert ctx.cfg[key] == default
+    _run_stage(monkeypatch, ctx)
+    report = json.loads((tmp_path / incommuters.REPORT_FILE).read_text(encoding="utf-8"))["shift_classes"]
+    rows = {row["class"]: row for row in report["floor_sites"]}
+    assert {row["site_id"] for row in report["floor_sites"]} == {site}
+    # residents' mix 0.3 early and 0.1 late (fixture), 10 agents: the higher share of the two
+    assert rows["early"]["expected_residents_mix"] == pytest.approx(3.0)
+    assert rows["early"]["expected_with_floor"] == pytest.approx(10 * max(0.3, floor["early"]))
+    assert rows["late"]["expected_with_floor"] == pytest.approx(10 * max(0.1, floor["late"]))
+    assert report["site_floor_raise"]["late"]["cells_at_floor_sites"] == 1
+
+
+def test_the_stage_token_digests_the_floor_tables_only_while_the_floor_shares_are_on(tmp_path):
+    names = {"site_sectors_table", "sector_shares_table", "site_shift_shares_table"}
+    on = incommuters.validate(_incommuter_context(tmp_path, True, floors=True))["files"]
+    assert names <= set(on) and all(on[name] for name in names)
+    for switch_off in (_incommuter_context(tmp_path, True, floors=False), _incommuter_context(tmp_path, False)):
+        assert not names & set(incommuters.validate(switch_off)["files"])

@@ -1207,6 +1207,11 @@ config:
   # agent from a whole-number table per destination district, the donor from the pool of that class. false = one
   # donor pool and no allocation (the frames as before, plus the persons column work_location_id).
   braunschweig.incommuters.shift_days_enabled: true
+  # Floor share at the documented shift sites for these in-commuters (ADR-0225): at least the floor share of the site as
+  # the share of early and of late days, read from the tables of braunschweig.shift_days.site_sectors_path,
+  # sector_shift_shares_path and site_shift_shares_path above. ASSUMPTION: national sector shares, or the
+  # site-specific Salzgitter counts, used as a minimum for a single site. false = the residents' mix alone.
+  braunschweig.incommuters.site_floor_shares_enabled: true
   # Smallest effective donor pool (Kish size) of the commute window of the early and the late donor pool; the
   # ordinary pool keeps donor_min_effective_pool. ASSUMPTION: 100, a parameter set by ADR-0219 decision 14 (MiD holds
   # far fewer early and late diaries than ordinary ones), not calibrated.
