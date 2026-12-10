@@ -27,7 +27,7 @@ The workplace exchange of ADR-0219 moves persons with a shift day onto shift pla
 - ASSUMPTION: night workers are part of the shift workers. Workers in night work rotate through three equally staffed shifts, the other shift workers through two; shift workers are at work on the survey day as often as the site's other workers.
 - ASSUMPTION: a floor is a minimum, not a count: early days by the clock also come from staff outside shift systems.
 - Amazon Helmstedt is read as warehousing (WZ 52) and Bosch Salzgitter as vehicles (WZ 29); both readings were confirmed by the owner on 10 December 2026.
-- The three Salzgitter sites (`flachstahl_huettenwerk_salzgitter`, `europlatinen_salzgitter`, `deumu_salzgitter`) take their shares from the shift systems of the application document of the NLWKN, Anlage 2.1, January 2020 (owner decision of 10 December 2026). The document is offline since December 2026; two independent extracts agree. 3-, 4- and 5-shift systems are read as shift work with night work, 2-shift systems as without. The Flachstahl share is taken over the whole company workforce of 2025 and is a lower bound; the Kokerei is left out. Details: data record `shift_site_shift_shares`.
+- The three Salzgitter sites (`flachstahl_huettenwerk_salzgitter`, `europlatinen_salzgitter`, `deumu_salzgitter`) take their shares from the shift systems of the application document of the NLWKN, Anlage 2.1, January 2020 (owner decision of 10 December 2026). The document is offline since December 2026; two independent extracts agree. The reading rule for the shift systems, the denominators and the limitations are kept in the data record `shift_site_shift_shares`.
 
 ## Rejected
 
