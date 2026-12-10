@@ -236,6 +236,19 @@ INPUTS: List[Input] = [
               "not a level); not read by a stage yet.",
         optional=True,
     ),
+    Input(
+        name="B16 SrV 2023 escort split between primary and other schools (committed)",
+        rel_path="braunschweig/srv/srv2023_escort_school_level_shares.csv",
+        source=(
+            "Committed with the repository (docs/registry/data/srv2023_escort_school_level_shares.yml); "
+            "regenerate with python scripts/derive_escort_location_weights.py from the local SrV Wege file."
+        ),
+        notes=(
+            "Config key secondary_escort_school_level_shares_path. Read by "
+            "braunschweig.synthesis.locations.secondary_candidates while escort_purpose is on, the education "
+            "escort comes from the facilities and a school escort can be drawn (issue #748)."
+        ),
+    ),
 
     # --- C: Preprocessed ALKIS / ATKIS / OSM parquets ---------------------
     Input(

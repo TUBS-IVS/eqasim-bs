@@ -255,29 +255,234 @@ def append_residential_visit_candidates(candidates: gpd.GeoDataFrame,
     return out
 
 
+#: The id column of each education facility stage the escort candidates read (issue #748):
+#: kindergarten ``braunschweig.data.schools.kita_facilities``, school
+#: ``braunschweig.data.schools.facilities``, university ``braunschweig.data.schools.university_facilities``.
+ESCORT_FACILITY_ID_COLUMN = {
+    "kindergarten": "location_id",
+    "school": "school_id",
+    "university": "location_id",
+}
+#: Id prefix of a surrounding university institution on the university stage's path without the
+#: student flows, which has no ``scope`` column (the flows path states it in ``scope`` as well).
+SURROUNDING_UNIVERSITY_ID_PREFIX = "uni_sur_"
+#: Absolute tolerance of the sum of the SrV school-group shares around 1.
+SCHOOL_SHARE_SUM_TOLERANCE = 1e-6
+
+
+def read_escort_school_level_shares(path) -> dict:
+    """``{school levels of a group: SrV share}`` from ``srv2023_escort_school_level_shares.csv``.
+
+    The table (scripts/derive_escort_location_weights.py) has one row per school group with its
+    ";"-joined ``school_levels`` and its ``weight_share`` of the SrV escort legs to a school. The
+    shares are checked where they are used (:func:`append_escort_candidates`).
+    """
+    table = pd.read_csv(path, comment="#", dtype={"school_levels": str})
+    missing = [c for c in ("school_group", "school_levels", "weight_share") if c not in table.columns]
+    if missing:
+        raise ValueError(
+            "[secondary candidates] the SrV school split %s is missing column(s) %s; available: %s."
+            % (path, missing, list(table.columns)))
+    shares = {tuple(str(levels).split(";")): float(share)
+              for levels, share in zip(table["school_levels"], table["weight_share"])}
+    if len(shares) != len(table):
+        raise ValueError("[secondary candidates] the SrV school split %s lists one level set twice." % path)
+    return shares
+
+
+def _school_escort_weights(schools: gpd.GeoDataFrame, capacity: np.ndarray, school_level_shares):
+    """Escort weight of each school row: capacity x share of its group x C / C_group.
+
+    ``C_group`` is the capacity of the group's schools, ``C`` that of all schools. Inside a group
+    the weight follows the pupils; the groups receive the SrV shares of the school escort legs;
+    the weights sum to the pupils ``C``, so the weight stays in persons like the places and
+    students of the other two types (all three share ``pot_escort_edu``). Returns the weights
+    and ``{group: (SrV share, capacity)}``.
+    """
+    if school_level_shares is None:
+        raise ValueError(
+            "[secondary candidates] escort facilities school: school_level_shares is required (the "
+            "SrV split between primary and other schools, srv2023_escort_school_level_shares.csv).")
+    group_of_level = {}
+    for levels, share in school_level_shares.items():
+        if not np.isfinite(share) or share < 0.0:
+            raise ValueError("[secondary candidates] the SrV school share of %s must be finite and "
+                             ">= 0, got %r." % (list(levels), share))
+        for level in levels:
+            if level in group_of_level:
+                raise ValueError("[secondary candidates] school level %r is in two groups of the SrV "
+                                 "school split." % level)
+            group_of_level[level] = tuple(levels)
+    total_share = float(sum(school_level_shares.values()))
+    if not abs(total_share - 1.0) <= SCHOOL_SHARE_SUM_TOLERANCE:
+        raise ValueError("[secondary candidates] the SrV school shares sum to %r, not 1." % total_share)
+    levels = schools["level"].astype(str).to_numpy()
+    unknown = sorted(set(levels) - set(group_of_level))
+    if unknown:
+        raise ValueError(
+            "[secondary candidates] school level(s) %s of braunschweig.data.schools.facilities belong "
+            "to no group of the SrV school split %s." % (unknown, [list(g) for g in school_level_shares]))
+    groups = [group_of_level[level] for level in levels]
+    group_capacity = {group: 0.0 for group in school_level_shares}
+    for group, value in zip(groups, capacity):
+        group_capacity[group] += float(value)
+    for group, share in school_level_shares.items():
+        if share > 0.0 and group_capacity[group] <= 0.0:
+            raise ValueError(
+                "[secondary candidates] escort facilities school: the SrV escort draw sends %.1f%% of the "
+                "school escorts to %s, but no school of those levels has a capacity." % (100.0 * share, list(group)))
+    total_capacity = float(sum(group_capacity.values()))
+    weights = np.array([
+        value * school_level_shares[group] * total_capacity / group_capacity[group]
+        for value, group in zip(capacity, groups)], dtype=float)
+    summary = {group: (school_level_shares[group], group_capacity[group]) for group in school_level_shares}
+    return weights, summary
+
+
+def _facility_escort_points(education_type: str, frame: gpd.GeoDataFrame, crs, school_level_shares):
+    """One escort candidate per facility point of one type (issue #748).
+
+    A facility without capacity (missing or zero) is no candidate; a surrounding university
+    institution (outside the region) is none either. Facilities at one point (the levels of one
+    school, two university sites sharing a building) are one candidate with their summed weight,
+    named after the smallest facility id there. Returns ``(ids, weights, geometry)`` and logs the
+    counts; raises when no candidate is left, on a negative capacity or on a non-point geometry.
+    """
+    id_column = ESCORT_FACILITY_ID_COLUMN[education_type]
+    required = [id_column, "capacity", "geometry"] + (["level"] if education_type == "school" else [])
+    missing = [c for c in required if c not in frame.columns]
+    if missing:
+        raise ValueError("[secondary candidates] escort facilities %s: the facility frame is missing "
+                         "column(s) %s; available: %s." % (education_type, missing, list(frame.columns)))
+    if frame.crs is not None and crs is not None and frame.crs != crs:
+        frame = frame.to_crs(crs)
+    n_surrounding = 0
+    if education_type == "university":
+        if "scope" in frame.columns:
+            surrounding = (frame["scope"].astype(str) == "surrounding").to_numpy()
+        else:
+            surrounding = frame[id_column].astype(str).str.startswith(SURROUNDING_UNIVERSITY_ID_PREFIX).to_numpy()
+        n_surrounding = int(surrounding.sum())
+        frame = frame[~surrounding]
+    capacity = frame["capacity"].astype(float).to_numpy()
+    if (capacity < 0.0).any():
+        raise ValueError("[secondary candidates] escort facilities %s: negative capacity at %s."
+                         % (education_type, frame.loc[capacity < 0.0, id_column].astype(str).tolist()))
+    with_capacity = capacity > 0.0  # NaN compares False: a missing capacity is no capacity
+    n_without = int((~with_capacity).sum())
+    frame, capacity = frame[with_capacity], capacity[with_capacity]
+    if not len(frame):
+        raise ValueError(
+            "[secondary candidates] escort facilities %s: no facility with a capacity (%d without "
+            "capacity, %d surrounding institutions); the SrV escort draw asks for this type, so it "
+            "needs a candidate." % (education_type, n_without, n_surrounding))
+    if not (frame.geometry.geom_type == "Point").all():
+        raise ValueError("[secondary candidates] escort facilities %s: the facility geometries must be "
+                         "points." % education_type)
+    summary = None
+    if education_type == "school":
+        weights, summary = _school_escort_weights(frame, capacity, school_level_shares)
+    else:
+        weights = capacity
+    points = pd.DataFrame({
+        "facility_id": frame[id_column].astype(str).to_numpy(),
+        "x": frame.geometry.x.to_numpy(), "y": frame.geometry.y.to_numpy(),
+        "weight": weights, "capacity": capacity,
+    })
+    points = points[points["weight"] > 0.0]  # a school of a group with SrV share 0
+    n_zero_weight = int(len(frame) - len(points))
+    points = (points.groupby(["x", "y"], sort=False)
+              .agg(facility_id=("facility_id", "min"), weight=("weight", "sum"),
+                   capacity=("capacity", "sum"))
+              .reset_index())
+    print(
+        "[secondary candidates] escort facilities %s: %d candidates, capacity %.1f; %d facilities "
+        "with a capacity, %d without capacity left out%s%s"
+        % (education_type, len(points), float(points["capacity"].sum()), len(frame), n_without,
+           (", %d surrounding institutions left out" % n_surrounding) if education_type == "university" else "",
+           (", %d in a school group of SrV share 0 left out" % n_zero_weight) if n_zero_weight else ""))
+    if summary is not None:
+        print("[secondary candidates] escort facilities school groups: " + "; ".join(
+            "%s SrV share %.4f, capacity %.1f" % ("+".join(group), share, group_capacity)
+            for group, (share, group_capacity) in summary.items()))
+    geometry = gpd.points_from_xy(points["x"], points["y"], crs=crs)
+    return points["facility_id"].to_numpy(), points["weight"].to_numpy(dtype=float), geometry
+
+
+def _education_escort_rows(base: gpd.GeoDataFrame, location_ids, commune_ids, iris_ids, potentials,
+                           education_types: np.ndarray, geometry, crs) -> gpd.GeoDataFrame:
+    """The education escort candidate rows: only their per-type escort offer and ``pot_escort_edu``."""
+    data = {
+        "location_id": location_ids,
+        "commune_id": commune_ids,
+        "iris_id": iris_ids,
+        "offers_shop": False,
+        "offers_leisure": False,
+        "offers_other": False,
+        "offers_escort": True,
+        "pot_shop": 0.0,
+        "pot_shop_daily": 0.0,
+        "pot_shop_non_daily": 0.0,
+        "pot_leisure": 0.0,
+        "pot_other": 0.0,
+        ESCORT_EDU_POTENTIAL_COLUMN: potentials,
+        ESCORT_RESIDENTIAL_OFFER_COLUMN: False,
+        "geometry": geometry,
+    }
+    # Visit columns exist on base whenever the residential machinery ran; keep
+    # the frames column-aligned.
+    if VISIT_OFFER_COLUMN in base.columns:
+        data[VISIT_OFFER_COLUMN] = False
+        data[VISIT_POTENTIAL_COLUMN] = 0.0
+    for education_type, column in ESCORT_EDU_OFFER_BY_TYPE.items():
+        data[column] = (education_types == education_type)
+    return gpd.GeoDataFrame(data, crs=crs)
+
+
 def append_escort_candidates(candidates: gpd.GeoDataFrame,
-                             df_education: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
-    """Append education escort candidates + escort offer columns (issue #201).
+                             df_education: gpd.GeoDataFrame | None = None,
+                             facilities=None,
+                             school_level_shares=None) -> gpd.GeoDataFrame:
+    """Append education escort candidates + escort offer columns (issues #201, #748).
 
     Adds, on EVERY row: the three education offer columns
     (ESCORT_EDU_OFFER_BY_TYPE, default False), ESCORT_EDU_POTENTIAL_COLUMN
     (default 0.0) and ESCORT_RESIDENTIAL_OFFER_COLUMN (True where the row is a
     residential visit candidate, i.e. its VISIT_OFFER_COLUMN is True; False
-    elsewhere / when the visit machinery is off). Then appends one
-    ``sec_edu_<n>`` candidate row per NON-fake education facility from
-    ``synthesis.locations.education`` (fake rows are municipality-centroid
-    placeholders, not real facilities), carrying ONLY its per-type escort offer
-    and ``pot_escort_edu = weight`` (the OSM area*floors capacity proxy the
-    education gravity assignment uses -- ASSUMPTION documented in the spec).
+    elsewhere / when the visit machinery is off). Then appends the education
+    candidates of exactly one source:
+
+    ``facilities`` (``secondary_escort_education_source: facilities``, issue #748): a mapping
+    education type -> output of its facility stage (``ESCORT_FACILITY_ID_COLUMN``), the
+    facilities the primary education placement uses. One ``sec_edu_<facility id>`` row per
+    facility point, carrying only its per-type escort offer; ``pot_escort_edu`` is what the
+    facilities there hold: places (kindergarten), students of the local sites (university), and
+    for schools the pupils re-weighted to the SrV split between primary and other schools
+    (``school_level_shares``, ``{school levels of a group: share}``; rule in
+    ``_school_escort_weights``). The facility rows carry an empty ``commune_id`` / ``iris_id``:
+    the facility stages share no commune key, and no consumer of the candidate set reads it for
+    these rows. Every type in the mapping must keep a candidate (the stage passes the types the
+    SrV escort draw can ask for); a candidate id already in ``candidates`` raises.
+
+    ``df_education`` (``osm_area``, the behaviour before #748): one ``sec_<location_id>`` row
+    per NON-fake education feature of ``synthesis.locations.education`` (fake rows are
+    municipality-centroid placeholders, not real facilities), ``pot_escort_edu = weight``
+    (the OSM area*floors capacity proxy the education gravity assignment used -- ASSUMPTION
+    documented in the spec).
     """
-    required = ["fake", "education_type", "weight", "location_id", "commune_id", "geometry"]
-    missing = [c for c in required if c not in df_education.columns]
-    if missing:
+    if (df_education is None) == (facilities is None):
         raise ValueError(
-            "[braunschweig.secondary_chainsolvers] escort education candidate source "
-            "(synthesis.locations.education) is missing column(s) %s; available: %s."
-            % (missing, list(df_education.columns))
-        )
+            "[braunschweig.secondary_chainsolvers] append_escort_candidates needs exactly one "
+            "education escort source: df_education (osm_area) or facilities.")
+    if df_education is not None:
+        required = ["fake", "education_type", "weight", "location_id", "commune_id", "geometry"]
+        missing = [c for c in required if c not in df_education.columns]
+        if missing:
+            raise ValueError(
+                "[braunschweig.secondary_chainsolvers] escort education candidate source "
+                "(synthesis.locations.education) is missing column(s) %s; available: %s."
+                % (missing, list(df_education.columns))
+            )
 
     base = candidates.copy()
     for column in ESCORT_EDU_OFFER_BY_TYPE.values():
@@ -288,54 +493,58 @@ def append_escort_candidates(candidates: gpd.GeoDataFrame,
     else:
         base[ESCORT_RESIDENTIAL_OFFER_COLUMN] = False
 
-    edu = df_education[~df_education["fake"].astype(bool)].copy()
-    n_excluded_fake = int(df_education["fake"].astype(bool).sum())
-    n_unknown = int((edu["education_type"].astype(str) == "unknown").sum())
-    edu = edu[edu["education_type"].astype(str).isin(ESCORT_EDU_OFFER_BY_TYPE)]
-    if edu.crs is not None and candidates.crs is not None and edu.crs != candidates.crs:
-        edu = edu.to_crs(candidates.crs)
+    if facilities is not None:
+        unknown = sorted(set(facilities) - set(ESCORT_FACILITY_ID_COLUMN))
+        if unknown:
+            raise ValueError("[secondary candidates] unknown escort facility type(s) %s; known: %s."
+                             % (unknown, list(ESCORT_FACILITY_ID_COLUMN)))
+        ids, potentials, types, geometries = [], [], [], []
+        for education_type, frame in facilities.items():
+            type_ids, type_weights, type_geometry = _facility_escort_points(
+                education_type, frame, candidates.crs, school_level_shares)
+            ids.append(np.array(["sec_edu_" + i for i in type_ids], dtype=object))
+            potentials.append(type_weights)
+            types.append(np.full(len(type_ids), education_type, dtype=object))
+            geometries.extend(type_geometry)
+        location_ids = np.concatenate(ids) if ids else np.array([], dtype=object)
+        id_series = pd.Series(location_ids, dtype=object)
+        duplicated = sorted(set(id_series[id_series.duplicated()])
+                            | (set(id_series) & set(base["location_id"].astype(str))))
+        if duplicated:
+            raise ValueError("[secondary candidates] escort facility candidate id(s) %s are not unique "
+                             "in the candidate set." % duplicated[:10])
+        education_types = np.concatenate(types) if types else np.array([], dtype=object)
+        edu_rows = _education_escort_rows(
+            base, location_ids, "", "",
+            np.concatenate(potentials) if potentials else np.array([], dtype=float),
+            education_types, gpd.GeoSeries(geometries, crs=candidates.crs).values, candidates.crs)
+    else:
+        edu = df_education[~df_education["fake"].astype(bool)].copy()
+        n_excluded_fake = int(df_education["fake"].astype(bool).sum())
+        n_unknown = int((edu["education_type"].astype(str) == "unknown").sum())
+        edu = edu[edu["education_type"].astype(str).isin(ESCORT_EDU_OFFER_BY_TYPE)]
+        if edu.crs is not None and candidates.crs is not None and edu.crs != candidates.crs:
+            edu = edu.to_crs(candidates.crs)
 
-    iris_col = "iris_id" if "iris_id" in edu.columns else "commune_id"
-    data = {
-        "location_id": ("sec_" + edu["location_id"].astype(str)).values,
-        "commune_id": edu["commune_id"].astype(str).values,
-        "iris_id": edu[iris_col].astype(str).values,
-        "offers_shop": False,
-        "offers_leisure": False,
-        "offers_other": False,
-        "offers_escort": True,
-        "pot_shop": 0.0,
-        "pot_shop_daily": 0.0,
-        "pot_shop_non_daily": 0.0,
-        "pot_leisure": 0.0,
-        "pot_other": 0.0,
-        ESCORT_EDU_POTENTIAL_COLUMN: edu["weight"].astype(float).values,
-        ESCORT_RESIDENTIAL_OFFER_COLUMN: False,
-        "geometry": edu.geometry.values,
-    }
-    # Visit columns exist on base whenever the residential machinery ran; keep
-    # the frames column-aligned.
-    if VISIT_OFFER_COLUMN in base.columns:
-        data[VISIT_OFFER_COLUMN] = False
-        data[VISIT_POTENTIAL_COLUMN] = 0.0
-    education_types = edu["education_type"].astype(str).values
-    for education_type, column in ESCORT_EDU_OFFER_BY_TYPE.items():
-        data[column] = (education_types == education_type)
-
-    edu_rows = gpd.GeoDataFrame(data, crs=candidates.crs)
+        iris_col = "iris_id" if "iris_id" in edu.columns else "commune_id"
+        education_types = edu["education_type"].astype(str).values
+        edu_rows = _education_escort_rows(
+            base, ("sec_" + edu["location_id"].astype(str)).values,
+            edu["commune_id"].astype(str).values, edu[iris_col].astype(str).values,
+            edu["weight"].astype(float).values, education_types, edu.geometry.values, candidates.crs)
     out = gpd.GeoDataFrame(
         pd.concat([base, edu_rows], ignore_index=True), crs=candidates.crs)
-    print(
-        "[braunschweig.secondary_chainsolvers] escort candidates: appended "
-        f"{len(edu_rows)} education rows "
-        f"(kindergarten={int((education_types == 'kindergarten').sum())}, "
-        f"school={int((education_types == 'school').sum())}, "
-        f"university={int((education_types == 'university').sum())}); "
-        f"excluded {n_excluded_fake} fake centroid rows and {n_unknown} "
-        "unknown-type rows"
-    )
+    if facilities is None:
+        print(
+            "[braunschweig.secondary_chainsolvers] escort candidates: appended "
+            f"{len(edu_rows)} education rows "
+            f"(kindergarten={int((education_types == 'kindergarten').sum())}, "
+            f"school={int((education_types == 'school').sum())}, "
+            f"university={int((education_types == 'university').sum())}); "
+            f"excluded {n_excluded_fake} fake centroid rows and {n_unknown} "
+            "unknown-type rows"
+        )
     return out
-
 
 
 def build_scorer(enabled: bool, mode: str, pot_weight: float, dist_dev_weight: float,

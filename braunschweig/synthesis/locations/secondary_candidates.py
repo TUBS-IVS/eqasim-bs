@@ -10,7 +10,10 @@ when building potentials are ON:
 - ``sec_res_<building_id>`` residential leisure_visit / escort_residential candidates
   (``leisure_visit_building_potential`` and/or ``escort_purpose``, issues #127/#201), weighted
   by the building's dwellings (``secondary_visit_weight``, issue #748),
-- ``sec_edu_<n>``           education escort candidates (``escort_purpose``, issue #201).
+- ``sec_edu_<facility id>`` education escort candidates (``escort_purpose``, issue #201): the
+  facilities of the primary education placement weighted by what they hold
+  (``secondary_escort_education_source``, issue #748), or ``sec_<location_id>`` OSM features
+  weighted by area x floors with ``osm_area``.
 
 Both consumers depend on THIS stage so they can never diverge again:
 ``braunschweig.synthesis.locations.secondary_chainsolvers`` (placement) and
@@ -28,6 +31,7 @@ unchanged (byte-identical OFF path).
 from __future__ import annotations
 
 import logging
+import os
 
 from braunschweig import synpp_tokens
 
@@ -44,6 +48,47 @@ _VISIT_WEIGHTS = (VISIT_WEIGHT_DWELLINGS, VISIT_WEIGHT_FOOTPRINT_AREA)
 
 #: The stage that counts the dwellings per building.
 _DWELLING_SLOTS_STAGE = "braunschweig.synthesis.locations.dwelling_slots"
+
+#: Source of the education escort candidates (issue #748); meaning of the two values: the comment
+#: at the key in configs/base_bs.yml. Only ``facilities`` requests the facility stages below, the
+#: escort draw keys and the SrV school split; only ``osm_area`` requests synthesis.locations.education.
+KEY_ESCORT_EDUCATION_SOURCE = "secondary_escort_education_source"
+ESCORT_EDUCATION_SOURCE_FACILITIES = "facilities"
+ESCORT_EDUCATION_SOURCE_OSM_AREA = "osm_area"
+DEFAULT_ESCORT_EDUCATION_SOURCE = ESCORT_EDUCATION_SOURCE_FACILITIES
+_ESCORT_EDUCATION_SOURCES = (ESCORT_EDUCATION_SOURCE_FACILITIES, ESCORT_EDUCATION_SOURCE_OSM_AREA)
+
+#: The committed SrV split of the school escort legs between primary and other schools
+#: (scripts/derive_escort_location_weights.py), read while a school escort can be drawn.
+KEY_ESCORT_SCHOOL_LEVEL_SHARES_PATH = "secondary_escort_school_level_shares_path"
+DEFAULT_ESCORT_SCHOOL_LEVEL_SHARES_PATH = "eqasim-data/data/braunschweig/srv/srv2023_escort_school_level_shares.csv"
+
+#: Escort draw category (escort_locations_activities) -> (education type, facility stage of the
+#: primary education placement that supplies its candidates).
+_ESCORT_FACILITY_STAGES = {
+    "edu_kindergarten": ("kindergarten", "braunschweig.data.schools.kita_facilities"),
+    "edu_school": ("school", "braunschweig.data.schools.facilities"),
+    "edu_university": ("university", "braunschweig.data.schools.university_facilities"),
+}
+
+
+def _drawn_escort_facility_stages(activities, weights):
+    """``{education type: facility stage}`` of the education categories the SrV escort draw can
+    ask for: those listed in ``escort_locations_activities`` with a positive weight."""
+    activities, weights = list(activities), [float(w) for w in weights]
+    if len(activities) != len(weights):
+        raise ValueError(
+            "[braunschweig.secondary_candidates] escort_locations_activities and "
+            "escort_locations_weights must have the same length, got %d and %d."
+            % (len(activities), len(weights)))
+    return {_ESCORT_FACILITY_STAGES[category][0]: _ESCORT_FACILITY_STAGES[category][1]
+            for category, weight in zip(activities, weights)
+            if category in _ESCORT_FACILITY_STAGES and weight > 0.0}
+
+
+def _escort_facilities_on(sec_enabled, escort_on, source) -> bool:
+    """The facility source is in use: candidates built (building potentials on) with escort on."""
+    return bool(sec_enabled) and bool(escort_on) and source == ESCORT_EDUCATION_SOURCE_FACILITIES
 
 
 #: Modules hashed by dotted NAME because this stage imports them inside a function body.
@@ -84,15 +129,39 @@ def validate(context):
     (tests/test_audit_synpp_helper_hash.py).
 
     Returns the structured token of ``braunschweig.synpp_tokens.source_token``: one semantic
-    digest per helper module (docstrings, comments and formatting do not change it).
+    digest per helper module (docstrings, comments and formatting do not change it). While the
+    education escort candidates come from the facilities and a school escort can be drawn, the
+    token also carries ``escort_school_level_shares``, the LF-normalised digest of the SrV school
+    split execute() reads (issue #748); otherwise it is exactly the source token.
     """
-    return synpp_tokens.source_token(
+    token = synpp_tokens.source_token(
         (), _DEFERRED_HELPER_MODULE_NAMES,
         stage_label=__name__ + ".validate()")
+    if _escort_facilities_on(context.config("secondary_building_potentials"),
+                             context.config("escort_purpose"),
+                             context.config(KEY_ESCORT_EDUCATION_SOURCE)):
+        drawn = _drawn_escort_facility_stages(context.config("escort_locations_activities"),
+                                              context.config("escort_locations_weights"))
+        if "school" in drawn:
+            path = context.config(KEY_ESCORT_SCHOOL_LEVEL_SHARES_PATH)
+            if not os.path.isfile(path):
+                raise RuntimeError(
+                    "[braunschweig.secondary_candidates] SrV school split missing at %s (config key %s); "
+                    "the school escort candidates read it." % (path, KEY_ESCORT_SCHOOL_LEVEL_SHARES_PATH))
+            token["escort_school_level_shares"] = synpp_tokens.text_file_sha256(path)
+    return token
 
 
 def configure(context):
     context.stage("synthesis.locations.secondary")
+
+    # Declared unconditionally, like escort_purpose below: validate() and execute() read it with
+    # the one-argument config() (issue #748).
+    escort_source = context.config(KEY_ESCORT_EDUCATION_SOURCE, DEFAULT_ESCORT_EDUCATION_SOURCE)
+    if escort_source not in _ESCORT_EDUCATION_SOURCES:
+        raise ValueError(
+            "[braunschweig.secondary_candidates] %s must be one of %s, got %r."
+            % (KEY_ESCORT_EDUCATION_SOURCE, list(_ESCORT_EDUCATION_SOURCES), escort_source))
 
     # Defaults mirror secondary_chainsolvers.configure EXACTLY (sec/external
     # default True there); a divergent default here would silently split the
@@ -121,7 +190,24 @@ def configure(context):
         # leisure_visit_building_potential) so configure() always knows it,
         # even when this block is skipped.
         if context.config("escort_purpose", False):
-            context.stage("synthesis.locations.education")
+            if escort_source == ESCORT_EDUCATION_SOURCE_OSM_AREA:
+                context.stage("synthesis.locations.education")
+            else:
+                # Issue #748: the facility stages of the primary education placement, only for the
+                # education types the escort draw can ask for (draw keys and defaults as in
+                # secondary_chainsolvers.configure).
+                from braunschweig.synthesis.locations.secondary_chainsolvers.activity_types import (
+                    DEFAULT_ESCORT_LOCATIONS_ACTIVITIES,
+                    DEFAULT_ESCORT_LOCATIONS_WEIGHTS,
+                )
+                drawn = _drawn_escort_facility_stages(
+                    context.config("escort_locations_activities", DEFAULT_ESCORT_LOCATIONS_ACTIVITIES),
+                    context.config("escort_locations_weights", DEFAULT_ESCORT_LOCATIONS_WEIGHTS))
+                for stage in drawn.values():
+                    context.stage(stage)
+                if "school" in drawn:
+                    context.config(KEY_ESCORT_SCHOOL_LEVEL_SHARES_PATH,
+                                   DEFAULT_ESCORT_SCHOOL_LEVEL_SHARES_PATH)
 
     # Needed for the fail-fast cross-flag guard below (the flag itself is
     # owned by the chainsolvers stage; read-only here).
@@ -277,9 +363,28 @@ def execute(context):
     if escort_on:
         from braunschweig.synthesis.locations.secondary_chainsolvers.candidates import (
             append_escort_candidates,
+            read_escort_school_level_shares,
         )
-        df_secondary = append_escort_candidates(
-            df_secondary, context.stage("synthesis.locations.education"))
+        if context.config(KEY_ESCORT_EDUCATION_SOURCE) == ESCORT_EDUCATION_SOURCE_OSM_AREA:
+            # The deliberate switch, not a fallback: named once so the run log shows the source.
+            logger.info(
+                "[secondary candidates] education escort from the OSM education features weighted by "
+                "area x floors (%s=%s): the facility stages are not used",
+                KEY_ESCORT_EDUCATION_SOURCE, ESCORT_EDUCATION_SOURCE_OSM_AREA)
+            df_secondary = append_escort_candidates(
+                df_secondary, context.stage("synthesis.locations.education"))
+        else:
+            drawn = _drawn_escort_facility_stages(context.config("escort_locations_activities"),
+                                                  context.config("escort_locations_weights"))
+            if not drawn:
+                logger.info("[secondary candidates] escort facilities: the escort draw asks for no "
+                            "education type, so no education escort candidate is appended")
+            facilities = {education_type: context.stage(stage) for education_type, stage in drawn.items()}
+            school_level_shares = (
+                read_escort_school_level_shares(context.config(KEY_ESCORT_SCHOOL_LEVEL_SHARES_PATH))
+                if "school" in facilities else None)
+            df_secondary = append_escort_candidates(
+                df_secondary, facilities=facilities, school_level_shares=school_level_shares)
 
     if srv_location_types:
         from braunschweig.data.bosserhof_location_category import BUILDING_CATEGORIES

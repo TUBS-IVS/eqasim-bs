@@ -97,3 +97,44 @@ Rejected for D6 and D7:
 Consequences of D6 and D7: the stages `dwelling_slots` (new), `secondary_candidates` and the secondary-location stage
 recompute; the residential candidate set shrinks by the buildings without a dwelling. Nothing is validated by this:
 a run and a comparison of the realised visit destinations with a committed reference are the later calibration task.
+
+## The education escort goes to the primary facilities (issue #748, added by Task 6d)
+
+- **D8.** An education escort that the escort draw places (not the one anchored at a child of the household,
+  `escort_household_link`, which is unchanged) chooses among the facilities the primary education placement
+  uses: Kitas of `braunschweig.data.schools.kita_facilities`, schools of `braunschweig.data.schools.facilities`
+  and the local university sites of `braunschweig.data.schools.university_facilities`. Their `pot_escort_edu`
+  is what they hold: places, pupils, students. A facility without capacity is no candidate; facilities at one
+  point (the levels of one school, two university sites sharing a building) are one candidate. The stage reads
+  the facility stages only of the education types the escort draw can ask for and raises when one of them has
+  no candidate. The config key `secondary_escort_education_source` (meaning at its place in
+  `configs/base_bs.yml`) switches back to the OSM features weighted by area x floors.
+- **D9.** Schools: SrV separates an escort to a Grundschule from one to another school; the split is the
+  committed table of the data record `srv2023_escort_school_level_shares`, which also states its assumption on
+  vocational schools. A school's weight is its pupils x the share of its group x the pupils of all schools /
+  the pupils of its group: inside a group the pupils decide, each group gets its SrV share of the school
+  escorts, and the weights sum to the pupils. The plan wrote capacity x share / group pupils; the factor of
+  all pupils is one constant for every school candidate, so it cancels under the `log` transform of D4, and it
+  keeps the three types of `pot_escort_edu` in persons under the production transform `linear`, where the
+  plan's form would make every school weight a fraction of one and leave the school escort almost to distance alone.
+- **Why.** By OSM area x floors with default floors, a nursery mapped as its grounds weighs many times one
+  mapped as a building, whatever the children it holds (issue #748; the Codex review asked to align the
+  primary and the escort facility identities and weights). The primary placement already gives every facility
+  its places, pupils or students.
+
+Rejected for D8 and D9:
+
+- **Pupils without the SrV split**: the primary schools hold fewer pupils than the other schools together,
+  while most SrV escorts to a school go to a Grundschule; the plain pupil count would send most school
+  escorts to the other schools.
+- **The surrounding universities as candidates**: they are one point per institution outside the region (as
+  far as Magdeburg and Lueneburg, `student_destination_points.csv`), and their capacity counts the region's
+  students who study there, not what draws an escort; the OSM candidates before #748 lay in the region too.
+- **One candidate per school level**: two candidates at one point split one school's weight, and the
+  combined score ranks each part below a single candidate of the same total.
+
+Consequences of D8 and D9: `secondary_candidates` and the secondary-location stage recompute; the three
+facility stages, which the primary placement computes anyway, become inputs of the candidate stage; the
+escort candidate ids change from `sec_edu_<n>` of the OSM features to `sec_edu_<facility id>`. Nothing is
+validated by this: a run and a comparison of the realised escort destinations with a committed reference
+are the later calibration task.

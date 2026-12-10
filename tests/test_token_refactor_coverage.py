@@ -73,6 +73,9 @@ _COMPOSITE_STAGES = {
     # Holds the SrV location-type table digests next to the module digests while
     # secondary_srv_location_types is ON (repository audit C3).
     "braunschweig.synthesis.locations.secondary_chainsolvers",
+    # Holds the digest of the SrV school split while the education escort candidates come from the
+    # facilities and a school escort can be drawn (issue #748).
+    "braunschweig.synthesis.locations.secondary_candidates",
     # Holds the digests of the committed Kreis target CSVs and MiD / Zensus tables next to the module
     # digests, the PopulationSim commit and the lock hash.
     "braunschweig.popsim.stage",

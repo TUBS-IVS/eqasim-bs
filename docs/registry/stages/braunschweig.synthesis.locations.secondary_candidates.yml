@@ -42,3 +42,14 @@ notes: >-
   then the dwelling stage is not requested. The join logs kept, dropped and absent buildings and the
   area-fallback share, warns on an absent building or a share above VISIT_DWELLING_AREA_FALLBACK_WARN_SHARE,
   and raises when no building has a dwelling.
+
+  EDUCATION ESCORT (issue #748, ADR-0230 section on the education escort): with the declared option
+  secondary_escort_education_source at facilities (meaning at its place in configs/base_bs.yml) the
+  education escort candidates (sec_edu_<facility id>) are the facilities of braunschweig.data.schools.kita_facilities,
+  braunschweig.data.schools.facilities and braunschweig.data.schools.university_facilities, requested only for
+  the education types the escort draw (escort_locations_activities / escort_locations_weights) can ask for;
+  the school weight reads the committed SrV split (data record srv2023_escort_school_level_shares, config key
+  secondary_escort_school_level_shares_path, hashed in validate()). append_escort_candidates
+  (secondary_chainsolvers/candidates.py) logs per type the candidates, capacity and the facilities left out
+  without capacity, and raises when a requested type keeps no candidate. osm_area keeps the OSM features of
+  synthesis.locations.education and requests none of the facility stages.

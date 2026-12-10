@@ -126,6 +126,12 @@ config:
   escort_purpose: true
   escort_locations_activities: [edu_kindergarten, edu_school, edu_university, other, leisure, residential, shop]
   escort_locations_weights: [0.4305, 0.2032, 0.003, 0.145, 0.1105, 0.1023, 0.0055]
+  # Candidates of a drawn education escort (issue #748, ADR-0230): facilities = the facilities of
+  # the primary education placement, weighted by places (Kita), by pupils re-weighted to the SrV
+  # split between primary and other schools (srv2023_escort_school_level_shares.csv) and by the
+  # students of the local university sites; osm_area = the OSM education features weighted by
+  # area x floors (the behaviour before #748). Code default facilities.
+  secondary_escort_education_source: facilities
   # Phase 2: anchor escort activities at the education location of the youngest
   # child (<= max age) in the same household; unlinked escorters use the draw.
   escort_household_link: true

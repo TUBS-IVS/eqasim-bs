@@ -12,6 +12,9 @@ Usage:
 Input : eqasim-data/data/braunschweig/srv/srv2023_raw/SrV2023_Wege.csv
         (cp1252 encoded, GEWICHT_W_ZENSUS uses a decimal comma)
 Output: eqasim-data/data/braunschweig/srv/srv2023_escort_destination_types.csv
+        srv2023_escort_school_level_shares.csv beside it (issue #748): the split of the
+        edu_school legs between primary and other schools, which the education escort
+        candidates of braunschweig.synthesis.locations.secondary_candidates read
 
 Category mapping (SrV2023_Datenkodierung_SciUse.xlsx, variable V_ZWECK_BHOL):
     edu_kindergarten  3 (Kinderkrippe/-garten)
@@ -67,6 +70,21 @@ CATEGORY_ORDER = (
     "edu_kindergarten", "edu_school", "edu_university",
     "other", "leisure", "residential", "shop",
 )
+
+# Split of the edu_school legs (BHOL 4, 5, 7) into the two school groups the education escort
+# candidates weight separately (issue #748): SrV separates the Grundschule from the other schools.
+# Each group names the school levels of braunschweig/data/schools/typing.py (SCHOOL_LEVELS) it
+# covers; tests/test_derive_escort_location_weights.py checks that the groups partition those
+# levels and that their codes are exactly the edu_school codes of BHOL_CATEGORY.
+# ASSUMPTION: code 7 (andere Bildung) goes with the other schools, and the vocational schools
+# (level bbs) are "other" schools, while code 6 (Berufs-/Fach-/Hochschule) stays edu_university.
+SCHOOL_GROUP_BY_BHOL = {4: "primary", 5: "other", 7: "other"}
+SCHOOL_GROUP_LEVELS = {
+    "primary": ("grundschule",),
+    "other": ("sekundar_1", "oberstufe", "bbs"),
+}
+SCHOOL_GROUP_ORDER = ("primary", "other")
+SCHOOL_LEVEL_SHARES_FILENAME = "srv2023_escort_school_level_shares.csv"
 
 # E_ZWECK_OBHOL is SrV's own derived purpose with Bringen/Holen split out; on
 # valid escort legs it must (almost) always equal V_ZWECK_BHOL. Below this
@@ -342,6 +360,47 @@ def derive_weights(df: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
     return table, stats
 
 
+def derive_school_level_shares(df: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
+    """Weighted split of the edu_school escort legs between primary and other schools (#748).
+
+    The legs are exactly the ``edu_school`` legs of :func:`derive_weights`: V_ZWECK == 12 with
+    V_ZWECK_BHOL 4, 5 or 7, weighted by GEWICHT_W_ZENSUS. ``weight_share`` is a group's weight over
+    the weight of all those legs, so the two shares sum to 1. Without any school leg (or with a
+    zero weight total) both shares are NaN and a WARNING is logged, as for an absent category of
+    :func:`derive_distance_factors`; the stage that reads the table raises on a non-finite share.
+
+    Returns
+    -------
+    (table, stats):
+        table: DataFrame [school_group, srv_bhol_codes, school_levels, weight_share,
+        n_legs_unweighted] in SCHOOL_GROUP_ORDER; the codes and levels are ";"-joined.
+        stats: dict with n_school_legs and weight_total.
+    """
+    escort = df[df["V_ZWECK"] == ESCORT_V_ZWECK]
+    school = escort[escort["V_ZWECK_BHOL"].isin(SCHOOL_GROUP_BY_BHOL)].copy()
+    school["school_group"] = school["V_ZWECK_BHOL"].astype(int).map(SCHOOL_GROUP_BY_BHOL)
+    weight = school[WEIGHT_COLUMN].astype(float)
+    w_total = float(weight.sum())
+    if not len(school) or w_total <= 0.0:
+        logger.warning(
+            "[derive_escort_location_weights] no escort leg to a school (V_ZWECK_BHOL 4, 5, 7) "
+            "with a positive weight: the school-level shares are NaN.")
+    rows = []
+    for group in SCHOOL_GROUP_ORDER:
+        mask = school["school_group"] == group
+        rows.append({
+            "school_group": group,
+            "srv_bhol_codes": ";".join(
+                str(code) for code, name in sorted(SCHOOL_GROUP_BY_BHOL.items()) if name == group),
+            "school_levels": ";".join(SCHOOL_GROUP_LEVELS[group]),
+            "weight_share": float(weight[mask].sum() / w_total) if w_total > 0.0 else float("nan"),
+            "n_legs_unweighted": int(mask.sum()),
+        })
+    table = pd.DataFrame(rows, columns=["school_group", "srv_bhol_codes", "school_levels",
+                                        "weight_share", "n_legs_unweighted"])
+    return table, {"n_school_legs": int(len(school)), "weight_total": w_total}
+
+
 def main(argv=None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     parser = argparse.ArgumentParser(description=__doc__)
@@ -364,6 +423,9 @@ def main(argv=None) -> int:
     parser.add_argument("--distance-factors-output", type=Path,
         default=REPO / "eqasim-data" / "data" / "braunschweig" / "srv"
                 / "srv2023_escort_distance_factors.csv")
+    parser.add_argument("--school-level-shares-output", type=Path, default=None,
+        help=f"Output of the primary/other school split (default: {SCHOOL_LEVEL_SHARES_FILENAME} "
+             "in the folder of --out).")
     parser.add_argument("--distance-factor-min-obs", type=int,
         default=DEFAULT_DISTANCE_FACTOR_MIN_OBS)
     parser.add_argument("--coherence-l1-threshold-pp", type=float, default=25.0,
@@ -428,6 +490,31 @@ def main(argv=None) -> int:
         handle.write(header)
         table.to_csv(handle, index=False)
     logger.info("[derive_escort_location_weights] wrote %s", args.out)
+
+    school_table, school_stats = derive_school_level_shares(df)
+    school_output = (args.school_level_shares_output
+                     or args.out.parent / SCHOOL_LEVEL_SHARES_FILENAME)
+    school_header = (
+        "# Source: SrV 2023 Braunschweig+RGB SciUse (TU Dresden), Wege table, V_ZWECK==12 legs with "
+        "V_ZWECK_BHOL 4, 5 or 7 (the edu_school legs of srv2023_escort_destination_types.csv), "
+        "GEWICHT_W_ZENSUS-weighted.\n"
+        f"# Generated by scripts/derive_escort_location_weights.py; "
+        f"n_school_legs={school_stats['n_school_legs']}; weight_share sums to 1 over the groups.\n"
+        "# school_group primary = BHOL 4 (Grundschule); other = BHOL 5 (weiterfuehrende Schule) and "
+        "7 (andere Bildung). school_levels: the school levels of braunschweig/data/schools/typing.py "
+        "in the group (ASSUMPTION: andere Bildung and the vocational schools (bbs) are other schools; "
+        "BHOL 6 Berufs-/Fach-/Hochschule stays edu_university). Read by "
+        "braunschweig.synthesis.locations.secondary_candidates (issue #748).\n"
+    )
+    school_output.parent.mkdir(parents=True, exist_ok=True)
+    with open(school_output, "w", encoding="utf-8", newline="") as handle:
+        handle.write(school_header)
+        # LF on every platform, so the file is the same bytes as git stores it.
+        school_table.to_csv(handle, index=False, lineterminator="\n")
+    for _, row in school_table.iterrows():
+        logger.info("  school group %-8s %.3f (n=%d)", row["school_group"], row["weight_share"],
+                    row["n_legs_unweighted"])
+    logger.info("[derive_escort_location_weights] wrote %s", school_output)
 
     factors_table, factor_stats = derive_distance_factors(
         df, min_obs=args.distance_factor_min_obs)
