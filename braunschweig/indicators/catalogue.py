@@ -18,7 +18,7 @@ CATALOGUE_FILE = Path(__file__).with_name("catalogue.yml")
 GROUPS = ("urban_structure", "travel_behaviour", "transport_system", "climate_impact")
 STATUSES = (
     "computed",                   # computed by a stage of this package from every archive
-    "pending_emission_factors",   # implemented; needs licensed HBEFA tables (#688) to produce values
+    "pending_emission_factors",   # implemented; needs the HBEFA 5.1 tables (#688) to produce values
     "offline_possible",           # computable after the run from the archive, not implemented yet
     "needs_external_data",        # needs data the model does not hold (named in the entry)
     "not_in_phase_1",             # needs a further model (dispersion, health, accidents)
@@ -115,7 +115,7 @@ def check_coverage(catalogue: dict, produced: set, *, optional: set = frozenset(
 
 _STATUS_LABEL_DE = {
     "computed": "berechnet",
-    "pending_emission_factors": "implementiert, wartet auf HBEFA-Lizenz",
+    "pending_emission_factors": "implementiert, wartet auf die HBEFA-5.1-Tabellen",
     "offline_possible": "nachträglich berechenbar (noch nicht implementiert)",
     "needs_external_data": "braucht externe Daten",
     "not_in_phase_1": "braucht weiteres Modell (nicht Phase I)",

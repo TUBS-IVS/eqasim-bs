@@ -19,7 +19,7 @@ and the confounders that bound them (ADR-0221 D13), and two stages that compute 
 | `braunschweig.indicators.climate` | `braunschweig.indicators.compute`, `braunschweig.emissions.summary` | `climate_indicators_long.csv`, `climate_indicators_report.json` |
 
 Model status per indicator: `computed`, `pending_emission_factors` (implemented, needs the HBEFA
-licence), `offline_possible` (post-run computable, not implemented), `needs_external_data`,
+5.1 tables of issue 688), `offline_possible` (post-run computable, not implemented), `needs_external_data`,
 `not_in_phase_1`, `not_modellable`.
 
 ## How to read a value
