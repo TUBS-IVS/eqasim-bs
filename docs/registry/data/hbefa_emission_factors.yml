@@ -48,8 +48,8 @@ limitations: |
   HBEFA 5.1 exports do not have the layout the contrib reads (comma-separated, "speaking" column titles,
   renamed pollutants and concepts; measured on two exports of 2026-12-07/08, ADR-0209 amendment 2026-12-08).
   They are converted by braunschweig/emissions/hbefa51.py; the converted warm tables pass the key check of
-  braunschweig.data.hbefa. Cold-start tables are not converted yet (no 5.1 cold export seen). Missing in the
-  first exports: CO2(total), NO2, PM2.5. 5.1 has no size class for passenger cars. Whether the cold-start
+  braunschweig.data.hbefa. Cold-start tables are not converted yet (no 5.1 cold export seen). The export of
+  2026-12-10 holds all 47 5.1 pollutants; 21 are converted (ADR-0209 B6). 5.1 has no size class for passenger cars. Whether the cold-start
   tables hold heavy-goods-vehicle rows is unverified and decides how the owner assumption "heavy_truck
   without cold start" can be implemented (ADR-0209).
 notes: |

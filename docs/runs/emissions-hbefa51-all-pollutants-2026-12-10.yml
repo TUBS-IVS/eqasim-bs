@@ -1,0 +1,56 @@
+id: emissions-hbefa51-all-pollutants-2026-12-10
+date: '2026-12-10'
+repository:
+  commit: unknown
+  branch: feature/i688-hbefa51-all-pollutants
+  notes: 'python -m braunschweig.emissions.hbefa51 run on the owner''s laptop from the working copy of the
+    branch before its commit; the commit that adds this manifest carries the same code. The converted
+    tables were written to a session scratch folder on the laptop, never into the repository and never
+    to the run server: they are licensed (redistribution forbidden).'
+configuration:
+  notes: 'No pipeline config. Input: the owner''s HBEFA 5.1 export
+    eqasim-data/hbefa51/exports/hbefa51_2024_hot_subsegment_urban_allpollutants.csv of 2026-12-10 (main
+    checkout, gitignored; 1,073,165,390 bytes): hot, weighted, fleet aggregation sub-segment, all 6 vehicle
+    categories, all 175 urban traffic situations, gradient 0 %, reference year 2024, country D, traffic
+    scenario REF D HB51_v3, all 47 pollutants of the application. Pollutant table as committed with this
+    manifest. max_unweighted_share 0.05 (default).'
+sampling:
+  rate: not applicable (an emission-factor table, no demand)
+  scope: 'The whole export: 3,406,415 data rows.'
+  notes: 'No simulation output and no emission of any run is involved.'
+pipeline:
+  targets: []
+  notes: 'No stage was executed. The converted warm tables were read afterwards by
+    braunschweig.emissions.table_keys (the replay of the contrib parser used by stage braunschweig.data.hbefa).'
+classification:
+- wiring_proof
+status:
+  execution: completed
+  notes: 'A format proof of the converter on a real export, not a validation: no emission factor is
+    compared with an observed value and no emission was computed. Cold-start tables were not part of the run.'
+source: 'python -m braunschweig.emissions.hbefa51 --hot-export <5.1 export> --out-dir <scratch folder>'
+environment: 'laptop (Windows 11), CPython 3.10.19, standard library only; a few minutes wall (not measured)'
+validation:
+- metric: rows, pollutants and fallbacks of the conversion
+  reference: 'none -- counts of the converter report (local)'
+  result: '1,551,270 of 3,406,415 rows converted (21 pollutants); 1,855,145 left out on purpose (24 pollutants
+    not_in_contrib, Pb and SO2 incomplete_in_export: no row for the 53 CNG, LNG and LPG sub-segments). Warm
+    average 22,050 rows (6 categories x 21 components x 175 situations), warm detailed 363,825 rows (33
+    crosswalk keys x 21 x 175 x 3 size classes). Groups without weight (plain-mean fallback): 0 of 121,275.'
+  artifact: none (the report names licensed table files; kept locally)
+  notes: 'Contrib components written: BC_exhaust, BC_non_exhaust, Benzene, CH4, CO, CO2_TOTAL, CO2_rep, CO2e,
+    FC, FC_MJ, HC, N2O, NH3, NMHC, NO2, NOx, PM, PM2_5, PM2_5_non_exhaust, PM_non_exhaust, PN.'
+- metric: the converted tables read as the contrib reads them
+  reference: 'braunschweig.emissions.table_keys'
+  result: 'Both warm tables parsed without error; duplicate keys 0, undecodable lines 0; ignored columns
+    constant. Key index: 1,050 average and 17,325 detailed lookups, as in run manifest
+    emissions-hbefa51-warm-conversion-2026-12-08.'
+  artifact: none
+  notes: ''
+- metric: agreement with the 12-pollutant export of 2026-12-08 on the shared pollutants
+  reference: 'the converted tables of run manifest emissions-hbefa51-warm-conversion-2026-12-08'
+  result: 'All 12,600 average and 207,900 detailed rows of the earlier conversion are present; largest
+    relative EFA difference 6.3e-07, largest speed difference 1.1e-09 km/h: equal up to the rounding of the
+    export.'
+  artifact: none
+  notes: 'Consistency of two exports of the same application and settings, not a validation.'

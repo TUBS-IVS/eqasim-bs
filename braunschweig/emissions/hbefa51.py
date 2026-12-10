@@ -28,7 +28,9 @@ Output (contrib layout, ``;``):
 Departures from that primary method are refused or counted, never silent: an unknown pollutant
 or level of service, a non-constant column the contrib ignores, weights that do not sum to one,
 a crosswalk sub-segment missing from the export, a gradient other than 0 %, an ``EF unit`` other than
-the one in ``hbefa51_pollutants.csv`` and a duplicate row raise; a group whose
+the one in ``hbefa51_pollutants.csv`` and a duplicate row raise. A pollutant the table marks
+``not_in_contrib`` (the contrib has no component for it) or ``incomplete_in_export`` (rows missing for
+some sub-segments, so the average would be wrong) is left out, its rows counted in the report; a group whose
 sub-segments all have weight 0 in a traffic situation takes the plain mean and is counted (raise
 above ``max_unweighted_share``); a fleet key with status ``no_hbefa51_data`` gets no row and is
 reported. Such a type falls to the average table, which the pre-check of ``braunschweig.emissions.inputs``
@@ -127,18 +129,40 @@ class WarmConversion:
     report: dict = field(default_factory=dict)
 
 
+#: Pollutant statuses that are converted, and those that are left out on purpose (counted).
+_CONVERTED_POLLUTANT_STATUSES = frozenset({"identity", "renamed", "ASSUMPTION_unverified"})
+_DROPPED_POLLUTANT_STATUSES = frozenset({"not_in_contrib", "incomplete_in_export"})
+
+
 @lru_cache(maxsize=1)
+def _pollutant_rows() -> tuple[dict, ...]:
+    with _POLLUTANT_FILE.open(newline="", encoding="utf-8") as handle:
+        rows = tuple(csv.DictReader(handle))
+    for row in rows:
+        status = row["status"]
+        if status not in _CONVERTED_POLLUTANT_STATUSES | _DROPPED_POLLUTANT_STATUSES:
+            raise ValueError(f"{_POLLUTANT_FILE.name}: unknown status {status!r} for {row['hbefa51_pollutant']!r}")
+        if (status in _CONVERTED_POLLUTANT_STATUSES) != bool(row["contrib_component"]):
+            raise ValueError(f"{_POLLUTANT_FILE.name}: {row['hbefa51_pollutant']!r} needs a contrib component "
+                             "exactly when it is converted")
+    return rows
+
+
 def load_pollutants() -> dict[str, str]:
-    """5.1 pollutant name -> contrib component name, from ``hbefa51_pollutants.csv``."""
-    with _POLLUTANT_FILE.open(newline="", encoding="utf-8") as handle:
-        return {row["hbefa51_pollutant"]: row["contrib_component"] for row in csv.DictReader(handle)}
+    """Converted 5.1 pollutant name -> contrib component name, from ``hbefa51_pollutants.csv``."""
+    return {row["hbefa51_pollutant"]: row["contrib_component"] for row in _pollutant_rows()
+            if row["status"] in _CONVERTED_POLLUTANT_STATUSES}
 
 
-@lru_cache(maxsize=1)
+def load_dropped_pollutants() -> dict[str, str]:
+    """5.1 pollutants left out on purpose -> their status (``not_in_contrib``, ``incomplete_in_export``)."""
+    return {row["hbefa51_pollutant"]: row["status"] for row in _pollutant_rows()
+            if row["status"] in _DROPPED_POLLUTANT_STATUSES}
+
+
 def load_expected_units() -> dict[str, str]:
-    """5.1 pollutant name -> the unit of ``EF unit`` the contrib's component assumes."""
-    with _POLLUTANT_FILE.open(newline="", encoding="utf-8") as handle:
-        return {row["hbefa51_pollutant"]: row["expected_unit"] for row in csv.DictReader(handle)}
+    """5.1 pollutant name -> the unit of ``EF unit`` the export must carry."""
+    return {row["hbefa51_pollutant"]: row["expected_unit"] for row in _pollutant_rows()}
 
 
 @lru_cache(maxsize=1)
@@ -210,6 +234,8 @@ def convert_warm(export_path: str | Path, *,
     if not path.is_file():
         raise FileNotFoundError(f"HBEFA 5.1 export not found: {path}")
     pollutants = load_pollutants()
+    dropped = load_dropped_pollutants()
+    dropped_rows: dict[str, int] = defaultdict(int)
     expected_units = load_expected_units()
     crosswalk = load_crosswalk()
     groups_of = defaultdict(list)
@@ -237,9 +263,15 @@ def convert_warm(export_path: str | Path, *,
                 if row[column] != known:
                     raise ValueError(f"{path.name} line {line}: {column} {row[column]!r} differs from {known!r}; "
                                      "export one value per file (the contrib would overwrite rows silently)")
-            if row["Pollutant"] not in pollutants:
+            if row["Pollutant"] not in pollutants and row["Pollutant"] not in dropped:
                 raise ValueError(f"{path.name} line {line}: pollutant {row['Pollutant']!r} is not in "
                                  f"{_POLLUTANT_FILE.name}; add it with its contrib name once verified")
+            if row["EF unit"] != expected_units[row["Pollutant"]]:
+                raise ValueError(f"{path.name} line {line}: {row['Pollutant']} in {row['EF unit']!r}, expected "
+                                 f"{expected_units[row['Pollutant']]!r} ({_POLLUTANT_FILE.name})")
+            if row["Pollutant"] in dropped:
+                dropped_rows[row["Pollutant"]] += 1
+                continue
             component = pollutants[row["Pollutant"]]
             situation = _traffic_situation(row["Traffic situation"], row["Level of service"])
             category = row["Vehicle category"]
@@ -248,9 +280,6 @@ def convert_warm(export_path: str | Path, *,
             if identity in seen_rows:
                 raise ValueError(f"{path.name} line {line}: second row for {identity}")
             seen_rows.add(identity)
-            if row["EF unit"] != expected_units[row["Pollutant"]]:
-                raise ValueError(f"{path.name} line {line}: {row['Pollutant']} in {row['EF unit']!r}, expected "
-                                 f"{expected_units[row['Pollutant']]!r} ({_POLLUTANT_FILE.name})")
             units[component].add(row["EF unit"])
             weight = _number(row, "Weight", line)
             if weight < 0:
@@ -263,6 +292,12 @@ def convert_warm(export_path: str | Path, *,
                 group_category[key].add(category)
     if rows_read == 0:
         raise ValueError(f"{path.name}: the export has no data rows")
+    if not seen_rows:
+        raise ValueError(f"{path.name}: no row of a converted pollutant ({sorted(pollutants)})")
+    converted_rows = rows_read - sum(dropped_rows.values())
+    logger.info("%s rows converted %d/%d (%.1f%%), left out on purpose %d: %s", _LOG_TAG, converted_rows, rows_read,
+                100 * converted_rows / rows_read, rows_read - converted_rows,
+                {name: dropped[name] for name in sorted(dropped_rows)})
     if constants["Emission category"] != "hot":
         raise ValueError(f"{path.name}: emission category {constants['Emission category']!r}, expected 'hot'")
     if constants["Gradient"] != REQUIRED_GRADIENT:
@@ -328,6 +363,9 @@ def convert_warm(export_path: str | Path, *,
         "export": {"path": str(path.resolve()), "sha256": _sha256(path), "data_rows": rows_read},
         "constants": constants,
         "units": {component: sorted(values) for component, values in sorted(units.items())},
+        "converted_rows": converted_rows,
+        "pollutants_left_out": {name: {"status": dropped[name], "rows": count}
+                                for name, count in sorted(dropped_rows.items())},
         "vehicle_categories": sorted({key[0] for key in average}),
         "traffic_situations": len({key[2] for key in average}),
         "average_rows": len(result.average),
