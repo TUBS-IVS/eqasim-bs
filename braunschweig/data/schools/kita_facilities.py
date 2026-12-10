@@ -33,7 +33,8 @@ CRS_METRIC = "EPSG:25832"
 
 SUPPLEMENTS_DEFAULT_PATH = "braunschweig/schools/kita_site_supplements.csv"
 
-# Share of skipped units above which the rate line is prefixed WARNING.
+# Share above which a rate line is prefixed WARNING: the zero-weight units skipped, and the
+# OSM sites of supplemented units that are dropped because no establishment lies near them.
 FALLBACK_WARN_FRACTION = 0.05
 
 
@@ -45,10 +46,9 @@ def lsn_unit(commune_id):
 
 SUPPLEMENT_COLUMNS = ("lsn_code", "establishment", "x_25832", "y_25832", "places")
 
-# ASSUMPTION (owner ruling of #748, Task 6b): an OSM kindergarten site of the same LSN
-# unit within this distance of a supplement establishment is that establishment mapped
-# in OSM; no name match is required because OSM names are outdated or missing. Not a
-# sourced value.
+# Distance (metres, EPSG:25832) below which an OSM kindergarten site of a supplemented unit
+# is counted as "absorbed" into a supplement establishment rather than "dropped" in the log.
+# Both kinds get no capacity, so the output does not depend on it (ADR-0229 decision 10).
 SUPPLEMENT_ABSORB_DISTANCE_METERS = 100.0
 
 
@@ -88,9 +88,31 @@ def _check_supplements(supplements, df_kitas, plaetze):
     return sup
 
 
+def _check_supplements_inside_units(sup, municipalities, unit_of_commune):
+    """Raise when a supplement point lies outside the municipality polygons of its LSN unit.
+
+    ``municipalities``: ``data.spatial.municipalities`` (12-digit ARS ``commune_id``, polygons);
+    ``unit_of_commune`` maps a commune id to its LSN unit as the OSM POIs are mapped. This is the
+    strongest location check available to the stage: the polygons are its own upstream input.
+    """
+    communes = municipalities.to_crs(CRS_METRIC).copy()
+    communes["unit"] = communes["commune_id"].astype(str).map(unit_of_commune)
+    points = gpd.GeoSeries(gpd.points_from_xy(sup["x_25832"], sup["y_25832"]), crs=CRS_METRIC)
+    outside = []
+    for position, (unit, point) in enumerate(zip(sup["lsn_code"], points)):
+        unit_polygons = communes.loc[communes["unit"] == unit, "geometry"]
+        if not unit_polygons.covers(point).any():
+            outside.append("%s (unit %s)" % (sup["establishment"].iloc[position], unit))
+    if outside:
+        raise ValueError(
+            "kita site supplements: the coordinate lies outside the municipalities of its LSN unit "
+            "for %s; fix x_25832/y_25832 in kita_site_supplements.csv" % ", ".join(outside))
+
+
 def build_kita_facilities(df_kitas, df_osm_kg, weight_column="weight",
                          area_weight_column=None, supplements=None,
-                         absorb_distance_meters=SUPPLEMENT_ABSORB_DISTANCE_METERS):
+                         absorb_distance_meters=SUPPLEMENT_ABSORB_DISTANCE_METERS,
+                         municipalities=None):
     """Distribute each LSN unit's Plaetze across its OSM kindergarten POIs.
 
     Parameters
@@ -114,30 +136,27 @@ def build_kita_facilities(df_kitas, df_osm_kg, weight_column="weight",
         Establishments researched per LSN unit (columns ``SUPPLEMENT_COLUMNS``;
         coordinates EPSG:25832; ``places`` empty where only the unit total is known).
         None (default) or an empty frame: the unit totals are distributed over the
-        OSM POIs only, as before. Per unit with supplement rows:
-
-        0. The rows are the unit's COMPLETE establishment list: their number must
-           equal the register's ``einrichtungen`` of the unit, else ``ValueError``.
-        1. A row with ``places`` gets exactly that capacity.
-        2. An OSM POI of the unit within ``absorb_distance_meters`` of a row is the
-           same establishment and is absorbed (ASSUMPTION, no name match). Every
-           other OSM POI of the unit gets no capacity (a duplicate farther away, an
-           outdated feature or childminding); they are counted and logged.
-        3. rest = register places of the unit minus the published places;
-           rest < 0 raises.
-        4. rest goes equally over the rows without places (ASSUMPTION: only the unit
-           total is known for them); if every row has places, proportionally over
-           them (ASSUMPTION: the gap between the register and the published places
-           is spread by size). The OSM weights play no part in a supplemented unit.
+        OSM POIs only. A unit with supplement rows places its register total on those
+        rows only, by the rules of ADR-0229 decision 10; its OSM POIs get no capacity
+        (``absorb_distance_meters`` only sorts them into the absorbed and dropped log
+        counts).
+    municipalities:
+        ``data.spatial.municipalities`` (commune_id, polygons). When given, every
+        supplement point must lie inside a municipality of its unit, else
+        ``ValueError``. None: no location check (the unit tests).
 
     A unit with register places and no site at all (no OSM POI, no supplement row)
-    raises ``ValueError``: its children would be silently sent to other units.
+    raises ``ValueError`` (ADR-0229 decision 11), with or without supplements.
     """
     osm = df_osm_kg.to_crs(CRS_METRIC).copy()
     osm["lsn6"] = osm["commune_id"].map(lsn_unit)
     osm["kreis3"] = osm["commune_id"].astype(str).str[2:5]
 
     plaetze = dict(zip(df_kitas["lsn_code"].astype(str), df_kitas["plaetze"]))
+
+    def unit_of_commune(commune_id):
+        lsn6 = lsn_unit(commune_id)
+        return lsn6 if lsn6 in plaetze else str(commune_id)[2:5]
 
     def unit_key(row):
         return row["lsn6"] if row["lsn6"] in plaetze else row["kreis3"]
@@ -147,6 +166,8 @@ def build_kita_facilities(df_kitas, df_osm_kg, weight_column="weight",
         sup_by_unit = {}
     else:
         sup_all = _check_supplements(supplements, df_kitas, plaetze)
+        if municipalities is not None:
+            _check_supplements_inside_units(sup_all, municipalities, unit_of_commune)
         sup_by_unit = {u: g.reset_index(drop=True) for u, g in sup_all.groupby("lsn_code")}
 
     osm_by_unit = {u: g for u, g in osm.groupby("unit")} if len(osm) else {}
@@ -168,8 +189,9 @@ def build_kita_facilities(df_kitas, df_osm_kg, weight_column="weight",
         sup = sup_by_unit.get(unit)
         if sub is not None:
             n_osm_units += 1
-            n_units += 1
         if sup is None:
+            # a unit placed by its OSM POI weights (the supplemented units are counted apart)
+            n_units += 1
             weights, used_potential = _unit_weights(
                 sub, weight_column, area_weight_column)
             total = weights.sum()
@@ -239,8 +261,8 @@ def build_kita_facilities(df_kitas, df_osm_kg, weight_column="weight",
     if area_weight_column is not None:
         log_unit_basis("kita", n_potential_units, n_area_units)
     skipped_fraction = n_zero_weight / n_units if n_units else 0.0
-    print("[kita_facilities] %sunits with OSM POIs: placed %d/%d (%.1f%%), zero-weight "
-          "units skipped (Plaetze not placed) %d (%.1f%%)" % (
+    print("[kita_facilities] %sunits placed by their OSM POI weights (supplemented units not "
+          "counted): placed %d/%d (%.1f%%), zero-weight units skipped (Plaetze not placed) %d (%.1f%%)" % (
               "WARNING " if skipped_fraction > FALLBACK_WARN_FRACTION else "",
               n_units - n_zero_weight, n_units,
               100.0 * (1.0 - skipped_fraction) if n_units else 0.0,
@@ -248,10 +270,13 @@ def build_kita_facilities(df_kitas, df_osm_kg, weight_column="weight",
     print("[kita] units with OSM sites %d/%d, supplemented %d (%.0f places)"
           % (n_osm_units, len(plaetze), len(sup_by_unit), sup_places_placed))
     if sup_by_unit:
-        print("[kita] supplements: OSM sites absorbed into an establishment (within %.0f m) %d; "
-              "dropped %d unmatched OSM sites in supplemented units; rest of the unit total "
-              "(register minus published places) placed: %s"
-              % (absorb_distance_meters, n_absorbed, n_dropped_osm,
+        n_sup_osm = n_absorbed + n_dropped_osm
+        dropped_fraction = n_dropped_osm / n_sup_osm if n_sup_osm else 0.0
+        print("[kita] %ssupplements: OSM sites absorbed into an establishment (within %.0f m) %d; "
+              "dropped %d unmatched OSM sites in supplemented units (%.1f%% of their OSM sites); "
+              "rest of the unit total (register minus published places) placed: %s"
+              % ("WARNING " if dropped_fraction > FALLBACK_WARN_FRACTION else "",
+                 absorb_distance_meters, n_absorbed, n_dropped_osm, 100.0 * dropped_fraction,
                  ", ".join("%s %d" % (k, v) for k, v in route_counts.items())))
 
     gdf = gpd.GeoDataFrame({"location_id": rows_id, "capacity": rows_cap},
@@ -275,6 +300,8 @@ def configure(context):
     # (ADR-0229, "Kindergarten units without any site"); the file is committed.
     context.config("kita_site_supplements_path", SUPPLEMENTS_DEFAULT_PATH)
     context.stage("eqasim_common.locations.education")
+    # Commune polygons: each supplement point must lie inside its LSN unit
+    context.stage("data.spatial.municipalities")
     enabled = context.config("education_building_distribution", True)
     if enabled:
         context.stage("braunschweig.data.building_potentials")
@@ -307,7 +334,8 @@ def execute(context):
         dtype={"lsn_code": str})
     gdf = build_kita_facilities(df_k, df_osm, weight_column=weight_column,
                                 area_weight_column=area_weight_column,
-                                supplements=supplements)
+                                supplements=supplements,
+                                municipalities=context.stage("data.spatial.municipalities"))
     placed = float(gdf["capacity"].sum())
     expected = float(df_k["plaetze"].sum())
 

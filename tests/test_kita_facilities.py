@@ -52,6 +52,7 @@ def test_capacities_sum_to_total_plaetze():
 # --------------------------------------------------------------------------- #
 
 import os
+import re
 from pathlib import Path
 
 import pytest
@@ -139,7 +140,10 @@ def test_unmatched_osm_sites_in_a_supplemented_unit_get_no_places(capsys):
     unit_points = gdf[gdf.geometry.x < 600000]
     assert len(unit_points) == 2
     assert unit_points["capacity"].sum() == pytest.approx(300.0)
-    assert "dropped 1 unmatched OSM sites in supplemented units" in capsys.readouterr().out
+    # every OSM site of the supplemented unit is dropped: above FALLBACK_WARN_FRACTION, so a WARNING
+    dropped_lines = [line for line in capsys.readouterr().out.splitlines()
+                     if "dropped 1 unmatched OSM sites in supplemented units" in line]
+    assert len(dropped_lines) == 1 and "WARNING" in dropped_lines[0]
 
 
 def test_unit_without_osm_site_splits_its_rest_equally_over_supplements():
@@ -184,9 +188,10 @@ def test_supplement_count_must_equal_the_register_count():
                               supplements=sup)
 
 
-def test_osm_site_within_100m_is_absorbed_not_doubled():
+def test_osm_site_within_100m_is_absorbed_not_doubled(capsys):
     # 60 m from A: the same establishment (no name needed), so no second point; the
-    # 140 m site matches no row and is dropped (complete list)
+    # 140 m site matches no row and is dropped (complete list). The output is the same
+    # either way; the distance only sorts the removed OSM sites into the two log counts.
     sup = _supplements(("A", 0, 0, 100), ("B", 2000, 0, None))
     osm = _osm([((60, 0), 5.0), ((140, 0), 1.0)])
     gdf = build_kita_facilities(_unit_register(300.0, establishments=2), osm, supplements=sup)
@@ -194,6 +199,9 @@ def test_osm_site_within_100m_is_absorbed_not_doubled():
     assert len(unit_points) == 2
     assert _capacity_at(gdf, 0, 0) == 100.0
     assert _capacity_at(gdf, 2000, 0) == pytest.approx(200.0)
+    counts = re.search(r"absorbed into an establishment \(within 100 m\) (\d+); dropped (\d+) unmatched",
+                       capsys.readouterr().out)
+    assert counts and counts.groups() == ("1", "1")
 
 
 def test_supplemented_units_and_places_are_logged(capsys):
@@ -204,6 +212,48 @@ def test_supplemented_units_and_places_are_logged(capsys):
     # both units have an OSM site; one unit is supplemented and places its whole total
     # on its two establishments (300 = 100 + 80 + the proportional rest)
     assert "[kita] units with OSM sites 2/2, supplemented 1 (300 places)" in out
+    # the OSM-weight placement line counts the unsupplemented unit 101 only
+    osm_line = next(line for line in out.splitlines() if line.startswith("[kita_facilities]"))
+    assert re.search(r"(\d+)/(\d+)", osm_line).groups() == ("1", "1")
+
+
+def _municipalities():
+    """Commune polygons: UNIT's commune is a 10 km square around (X0, Y0); unit 101 lies elsewhere."""
+    return gpd.GeoDataFrame(
+        {"commune_id": [UNIT_COMMUNE, "031010000000"]},
+        geometry=[Point(X0, Y0).buffer(5000.0, cap_style=3), Point(605000, 5790000).buffer(5000.0, cap_style=3)],
+        crs="EPSG:25832")
+
+
+def test_supplement_outside_its_unit_raises():
+    register = _unit_register(300.0, establishments=2)
+    inside = _supplements(("A", 0, 0, 100), ("B", 2000, 0, None))
+    build_kita_facilities(register, _bs_site(), supplements=inside, municipalities=_municipalities())
+
+    # B 20 km east lies outside every commune of its unit (a typo or a swapped coordinate)
+    outside = _supplements(("A", 0, 0, 100), ("B", 20000, 0, None))
+    with pytest.raises(ValueError, match="B"):
+        build_kita_facilities(register, _bs_site(), supplements=outside, municipalities=_municipalities())
+
+
+# Bounding box of the eight ZGB Kreise (VG250 vg250_krs, EPSG:25832), rounded outward to the km.
+_ZGB_EXTENT_25832 = (567000.0, 5722000.0, 643000.0, 5855000.0)
+
+
+def test_committed_supplement_table_is_well_formed():
+    from braunschweig.data.schools.kita_facilities import SUPPLEMENT_COLUMNS
+
+    supplements = pd.read_csv(_SUPPLEMENTS, dtype={"lsn_code": str})
+    sources = pd.read_csv(_SUPPLEMENTS.with_name("kita_site_supplements_sources.csv"))
+
+    required = set(SUPPLEMENT_COLUMNS) | {"places_basis", "source_id", "observed_on"}
+    assert required <= set(supplements.columns)
+    assert set(supplements["source_id"]) <= set(sources["source_id"])
+    minx, miny, maxx, maxy = _ZGB_EXTENT_25832
+    assert supplements["x_25832"].between(minx, maxx).all() and supplements["y_25832"].between(miny, maxy).all()
+    assert (supplements["places"].dropna() >= 0).all()
+    # one row per establishment; the stage checks these counts against the register's einrichtungen
+    assert supplements.groupby("lsn_code").size().to_dict() == {"153008": 6, "157002": 7, "158039": 6}
 
 
 def test_no_or_empty_supplements_reproduce_the_unsupplemented_output():

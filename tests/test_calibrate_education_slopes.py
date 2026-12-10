@@ -76,3 +76,17 @@ def test_mean_distance_decay_decreases_with_steeper_slope():
     steep = mean_distance_decay(-0.5, pupils, unis, weight, 150.0,
                                 np.random.RandomState(1))
     assert steep < flat
+
+
+def test_kita_supplements_path_resolves_to_the_committed_table():
+    # regression: the legacy calibration joined "eqasim-data/data/braunschweig" with a default
+    # path that already starts with "braunschweig/", so it looked for a file that never exists
+    from pathlib import Path
+
+    from braunschweig.calibration._legacy_education_slopes import kita_supplements_csv_path
+
+    repo_root = Path(__file__).resolve().parents[1]
+    path = Path(kita_supplements_csv_path(str(repo_root)))
+    assert path.resolve() == (repo_root / "eqasim-data" / "data" / "braunschweig" / "schools"
+                              / "kita_site_supplements.csv").resolve()
+    assert path.is_file()
