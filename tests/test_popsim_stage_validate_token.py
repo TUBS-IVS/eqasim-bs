@@ -172,9 +172,11 @@ _SETTINGS = Path(__file__).resolve().parent / "data" / "popsim_validate_token" /
 
 def _context(data_path=_DATA_ROOT, popsimprep_dir="environments/populationsim",
              settings_path=_SETTINGS):
-    """The keys ``validate()`` reads: the project dir, ``data_path`` and the settings file."""
+    """The keys ``validate()`` reads: the project dir, ``data_path``, the settings file and the role
+    mix table of the student education role split (ADR-0228)."""
     values = {stage.KEY_POPSIMPREP: str(popsimprep_dir), "data_path": str(data_path),
-              stage.KEY_SETTINGS: str(settings_path)}
+              stage.KEY_SETTINGS: str(settings_path),
+              stage.KEY_STUDENT_EDUCATION_ROLE_MIX_PATH: stage.DEFAULT_STUDENT_EDUCATION_ROLE_MIX_PATH}
     return SimpleNamespace(config=lambda key: values[key])
 
 
@@ -639,7 +641,8 @@ def data_copy(tmp_path):
     Only those files: on a full-data machine the same folders also hold GB of local-only cell
     parquets and MiD microdata.
     """
-    for relpath in [*_registry_target_relpaths(), *stage._COMMITTED_DATA_FILES]:
+    for relpath in [*_registry_target_relpaths(), *stage._COMMITTED_DATA_FILES,
+                    stage.DEFAULT_STUDENT_EDUCATION_ROLE_MIX_PATH]:
         destination = tmp_path / relpath
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(_DATA_ROOT / relpath, destination)
@@ -672,14 +675,22 @@ def test_validate_token_follows_committed_data_file_content_not_line_endings(dat
         target_relpaths[0]}
 
 
-def test_the_student_entry_inputs_are_hashed():
-    """The student entries (A3, ADR-0211) read the level table and three SrV tables at execute()
-    time under the paths their readers own; the literal list must name those very paths, or a
-    changed table would not devalidate a warm cache."""
+def test_the_student_entry_inputs_are_hashed(data_copy):
+    """The student entries (A3, ADR-0211) read the level table and four SrV tables at execute()
+    time under the paths their readers own, and the role mix table under its CONFIGURED path
+    (ADR-0228); the token must name those very paths, or a changed table would not devalidate a
+    warm cache. The role mix is hashed by content: an edit under the same path changes the token."""
     from braunschweig.popsim import student_level, student_targets
-    files = set(stage._committed_data_file_digests(_DATA_ROOT))
+    baseline = stage.validate(_context(data_copy))
     assert {student_level.STUDENT_LEVEL_TABLE_RELPATH, student_targets.REGIONAL_RELPATH,
-            student_targets.AREA_RELPATH, student_targets.OTHER_ADULTS_RELPATH} <= files
+            student_targets.AREA_RELPATH, student_targets.OTHER_ADULTS_RELPATH,
+            student_targets.ROLE_SHARES_RELPATH,
+            stage.DEFAULT_STUDENT_EDUCATION_ROLE_MIX_PATH} <= set(baseline["files"])
+    mix = data_copy / stage.DEFAULT_STUDENT_EDUCATION_ROLE_MIX_PATH
+    mix.write_bytes(mix.read_bytes() + b"# content change\n")
+    changed = stage.validate(_context(data_copy))
+    assert {rel for rel in baseline["files"] if changed["files"][rel] != baseline["files"][rel]} == {
+        stage.DEFAULT_STUDENT_EDUCATION_ROLE_MIX_PATH}
 
 
 @pytest.mark.parametrize("relpath", (

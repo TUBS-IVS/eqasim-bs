@@ -375,7 +375,8 @@ def _derive(tmp_path, overrides=None, *, run_kreise=_REGION, parents=tuple(_STUD
     active = (stage.active_kreis_entries(KreisToggleContext(overrides), "mid")
               if entries is None else entries)
     values = {"data_path": str(_DATA_ROOT), stage.KEY_KREISE: list(run_kreise),
-              stage.KEY_STUDENT_HOME_AREA_KREISE: stage.DEFAULT_STUDENT_HOME_AREA_KREISE}
+              stage.KEY_STUDENT_HOME_AREA_KREISE: stage.DEFAULT_STUDENT_HOME_AREA_KREISE,
+              stage.KEY_STUDENT_EDUCATION_ROLE_MIX_PATH: stage.DEFAULT_STUDENT_EDUCATION_ROLE_MIX_PATH}
     tmp_path.mkdir(parents=True, exist_ok=True)
     context = SimpleNamespace(config=lambda key: values[key], path=lambda: str(tmp_path))
     household_names: set[str] = set()
@@ -401,12 +402,15 @@ def test_student_entries_are_split_by_their_own_age_universe(tmp_path):
     assert "education_18plus" not in names
     assert set(kac.STUDENT_ENTRY_NAMES) <= set(names)
     table = table.set_index("ARS_kreis")
+    # The default role split (ADR-0228): the 18-to-29 entry carries its eight role categories.
+    active_entry = {entry.name: entry for entry in active}
+    assert active_entry[kac.STUDENT_EDUCATION_18_29] == kac.STUDENT_EDUCATION_18_29_ROLE_ENTRY
 
     # The stage's own output: one row per Kreis, entry and category, equal to the Kreis table,
     # each entry's row summing to its universe; the Wolfsburg substitutions are reported.
     written = pd.read_csv(tmp_path / stage.STUDENT_TARGETS_FILE, dtype={"ars5": str})
     student_columns = [f"{e}_{c}" for e in sorted(kac.STUDENT_ENTRY_NAMES)
-                       for c in (label for label, _ in ENTRY[e].categories)]
+                       for c in (label for label, _ in active_entry[e].categories)]
     assert len(written) == 2 * len(student_columns)
     for row in written.itertuples(index=False):
         assert table.loc[row.ars5, f"{row.control}_{row.category}"] == row.target_persons
@@ -429,7 +433,7 @@ def test_student_entries_are_split_by_their_own_age_universe(tmp_path):
     old = mapping["student_education_30plus_student_KREIS"]
     assert young != old
     for entry in kac.STUDENT_ENTRY_NAMES:
-        for label, _ in ENTRY[entry].categories:
+        for label, _ in active_entry[entry].categories:
             assert mapping[f"{entry}_{label}_KREIS"] == (old if entry == kac.STUDENT_EDUCATION_30PLUS
                                                          else young)
     parts = _assemble(tmp_path / "batches", cells, mapping,
@@ -494,3 +498,41 @@ def test_student_switches_off_reproduce_todays_stage_tables(tmp_path):
     today_controls, today_base = controls(tuple(_PRE_STUDENT_ENTRIES))
     pd.testing.assert_frame_equal(off_controls, today_controls)
     assert off_base == today_base
+
+
+def test_role_split_off_is_byte_identical(tmp_path):
+    """The role split off (ADR-0228): every active entry is the registered one, and the Kreis table,
+    the KREIS map, the written student targets, the stage report and the rendered controls equal those
+    of the registered entries, the stage before the split. (The seed columns of the off path:
+    test_seed_labels_by_role_and_education_day.)"""
+    from braunschweig.popsim import stage
+
+    active, table, controls_map, household = _derive(
+        tmp_path / "off", {stage.KEY_STUDENT_EDUCATION_ROLE_SPLIT: False})
+    assert all(any(entry is registered for registered in kac.REGISTRY) for entry in active)
+    names = [entry.name for entry in active]
+    _entries, today, today_map, today_household = _derive(
+        tmp_path / "today", entries=[ENTRY[name] for name in names])
+    pd.testing.assert_frame_equal(table, today)
+    assert (controls_map, household) == (today_map, today_household)
+    assert ((tmp_path / "off" / stage.STUDENT_TARGETS_FILE).read_bytes()
+            == (tmp_path / "today" / stage.STUDENT_TARGETS_FILE).read_bytes())
+    off_report = {k: v for k, v in _student_report(tmp_path / "off").items() if k != "table"}
+    today_report = {k: v for k, v in _student_report(tmp_path / "today").items() if k != "table"}
+    assert off_report == today_report
+
+    def controls(entries):
+        return stage._build_control_frame(
+            "catalog", None, "mid", ("tier0", "tier1", "tier2", "tier3"), True, entries, "uniform",
+            fine_teen_age_bands=True, ownership_grid_on=True)
+    off_controls, off_base = controls(active)
+    today_controls, today_base = controls(tuple(names))
+    pd.testing.assert_frame_equal(off_controls, today_controls)
+    assert off_base == today_base
+    # The switch on (the default) renders the eight cells of the role variant instead of the four.
+    from tests.stage_context import KreisToggleContext
+    on_controls, _ = controls(stage.active_kreis_entries(KreisToggleContext(), "mid"))
+    young = [field for field in on_controls["control_field"]
+             if field.startswith(kac.STUDENT_EDUCATION_18_29 + "_")]
+    assert young == [f"{kac.STUDENT_EDUCATION_18_29}_{label}_KREIS"
+                     for label in kac.STUDENT_EDUCATION_18_29_ROLE_CATEGORIES]

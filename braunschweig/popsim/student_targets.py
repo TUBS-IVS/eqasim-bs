@@ -29,6 +29,17 @@ Rules implemented (the design owns them; numbers live in the CSV headers, not he
   holds them as one label.
 * **A23** (ASSUMPTION): the SrV work-leg share of all adult students holds for the students aged 18 to 29.
 
+With the role split (ADR-0228, amends A3 and A21; read with ``read_student_shares(role_split=True)``):
+
+* **Roles 18 to 29.** The non-students ``NS = round(persons_18_29) - S_18_29`` of a Kreis are split by
+  the Kreis's role mix (held ASSUMPTION, the table of ``KEY_STUDENT_EDUCATION_ROLE_MIX_PATH``) into
+  apprentices ``A``, pupils ``P`` and the rest ``O``; each role gets a cell pair, the role count times the
+  REGIONAL SrV share of that role with an education leg (ASSUMPTION: no Kreis difference inside a
+  role), the six parts rounded together to ``NS`` by largest remainder. The student cells are unchanged.
+* **Other adults 30+.** ``other_edu = round((round(persons_30plus) - S_30plus) * s_k)`` with ``s_k`` the
+  Kreis's own SrV share of the non-students aged 30 or older (Wolfsburg: the region's, A21). The
+  ``18plus`` share is not used.
+
 No fallback value exists: a missing file, row or column, a share outside (0, 1), or any negative
 remainder raises ``ValueError`` naming the file and column. Every count is rounded with
 ``kreis_attribute_control.round_count`` (Python ``round``), the convention of every KREIS entry, and
@@ -39,8 +50,9 @@ from __future__ import annotations
 
 import logging
 import math
+import re
 from collections.abc import Collection, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import numpy as np
@@ -59,10 +71,26 @@ _LOG_TAG = "[student targets]"
 REGIONAL_RELPATH = "braunschweig/srv/srv2023_student_parameters.csv"
 AREA_RELPATH = "braunschweig/srv/srv2023_student_parameters_by_area.csv"
 OTHER_ADULTS_RELPATH = "braunschweig/srv/srv2023_education_leg_by_student_status.csv"
+#: The SrV share with an education leg by role (ADR-0228), written by
+#: ``srv_student_reference.build_education_leg_by_role`` (``EDUCATION_LEG_BY_ROLE_TABLE``).
+ROLE_SHARES_RELPATH = "braunschweig/srv/srv2023_education_leg_by_role.csv"
 
 #: Header keys of the control definitions of the regional parameter table (section 5a, A23).
 EDUCATION_SHARE_HEADER_KEY = "education_leg_share_control_definition"
 WORK_SHARE_HEADER_KEY = "work_leg_share_control_definition"
+
+#: Role values of :data:`ROLE_SHARES_RELPATH` (owner: ``srv_student_reference.ROLES`` and
+#: ``ROLE_NON_STUDENT``; typed here because the calibration modules stay out of the stage). A drift
+#: shows as a missing row of the committed table.
+ROLE_APPRENTICE = "apprentice"
+ROLE_PUPIL = "pupil"
+ROLE_OTHER = "other"
+ROLES = (ROLE_APPRENTICE, ROLE_PUPIL, ROLE_OTHER)
+ROLE_NON_STUDENT = "non_student"
+#: The leading header line of a by-status or by-role SrV table that states its education-leg
+#: definition, and the code set inside it (``E_ZWECK_9 in [3, 4]``).
+_EDUCATION_LEG_LINE = "# Education leg"
+_EDUCATION_LEG_CODES = re.compile(r"E_ZWECK_9 in \[([0-9, ]*)\]")
 
 #: The two age ranges of the entries (spec A3 "Age"): the three young level groups, and 30 or older.
 AGE_RANGE_YOUNG = "18_29"
@@ -91,6 +119,9 @@ STUDENT_ENTRY_CATEGORIES: dict[str, tuple[str, ...]] = {
     ENTRY_WORK_LEG: kac.STUDENT_WORK_LEG_CATEGORIES,
     ENTRY_SEASON_TICKET: kac.STUDENT_SEASON_TICKET_CATEGORIES,
 }
+#: The same with the role split (ADR-0228): the 18-to-29 entry has the eight role categories.
+STUDENT_ENTRY_CATEGORIES_ROLE_SPLIT: dict[str, tuple[str, ...]] = {
+    **STUDENT_ENTRY_CATEGORIES, ENTRY_EDUCATION_YOUNG: kac.STUDENT_EDUCATION_18_29_ROLE_CATEGORIES}
 #: Age range of the universe of each entry (the persons its categories partition), read off
 #: ``kac.STUDENT_AGE_BOUNDS`` (18 to 29 -> the young range, 30 or older -> the old range).
 _RANGE_OF_BOUNDS = {(18, 29): AGE_RANGE_YOUNG, (30, None): AGE_RANGE_OLD}
@@ -109,6 +140,13 @@ class StudentShares:
     ``other_education_by_kreis`` the share of non-student adults with an education leg per Kreis
     (Wolfsburg = the regional value, A21) and ``other_education_by_age_range`` the regional share per
     age range of the entries.
+
+    The role split (ADR-0228) sets all three of the last fields, or none (``None``: no role split):
+    ``role_education_share_18_29`` the regional SrV share with an education leg per role
+    (:data:`ROLES`) aged 18 to 29; ``non_student_education_share_30plus_by_kreis`` the share of the
+    non-students aged 30 or older per Kreis (Wolfsburg = the regional row, A21);
+    ``role_mix_by_kreis`` ``{Kreis: (apprentice share, pupil share)}`` of the non-students aged 18 to
+    29 (in [0, 1]).
     """
     education_leg: float
     work_leg: float
@@ -116,6 +154,21 @@ class StudentShares:
     season_ticket_region: float
     other_education_by_kreis: Mapping[str, float]
     other_education_by_age_range: Mapping[str, float]
+    role_education_share_18_29: Mapping[str, float] | None = None
+    non_student_education_share_30plus_by_kreis: Mapping[str, float] | None = None
+    role_mix_by_kreis: Mapping[str, tuple[float, float]] | None = None
+
+    @property
+    def role_split(self) -> bool:
+        """Whether the shares carry the role split; ``ValueError`` when only some of its fields do."""
+        fields = (self.role_education_share_18_29, self.non_student_education_share_30plus_by_kreis,
+                  self.role_mix_by_kreis)
+        if all(field is None for field in fields):
+            return False
+        if any(field is None for field in fields):
+            raise ValueError(f"{_LOG_TAG} StudentShares: the role split needs the role shares, the 30plus "
+                             "shares by Kreis and the role mix together; some are missing")
+        return True
 
 
 # ----------------------------------------------------------------------------- reading
@@ -196,9 +249,105 @@ def _check_home_areas_against_table(area_path: Path, home_areas: Mapping[str, Se
                          "regenerate the table with the new areas (srv_student_reference.HOME_AREAS)")
 
 
+def _education_leg_codes(path: Path, *, key: str | None = None) -> tuple[int, ...]:
+    """The ``E_ZWECK_9`` codes of the one leading header line ``# Education leg ...`` of ``path``.
+
+    With ``key`` the line must also name that header key (the role table states that its legs are the
+    ``education_leg_share_control_definition`` of the parameter table, the share of the student cells).
+    ``ValueError`` naming the file when the line is absent or repeated, lacks ``key`` or lacks the codes.
+    """
+    lines = []
+    with open(path, encoding="utf-8") as handle:
+        for line in handle:
+            if not line.startswith("#"):
+                break
+            if line.startswith(_EDUCATION_LEG_LINE):
+                lines.append(line.strip())
+    if len(lines) != 1:
+        raise ValueError(f"{_LOG_TAG} {path.name}: expected one header line '{_EDUCATION_LEG_LINE} ...' "
+                         f"stating the education-leg definition, found {len(lines)}; regenerate it with "
+                         "scripts/extract_srv_student_reference.py")
+    if key is not None and key not in lines[0]:
+        raise ValueError(f"{_LOG_TAG} {path.name}: the header line '{_EDUCATION_LEG_LINE} ...' does not name "
+                         f"{key!r}, so its legs cannot be checked against the student cells")
+    match = _EDUCATION_LEG_CODES.search(lines[0])
+    if match is None:
+        raise ValueError(f"{_LOG_TAG} {path.name}: the header line '{_EDUCATION_LEG_LINE} ...' holds no "
+                         "'E_ZWECK_9 in [...]' definition")
+    return tuple(sorted(int(code) for code in match.group(1).split(",") if code.strip()))
+
+
+def _read_role_shares(data_path, expected_kreise: Sequence[str], other_path: Path):
+    """``(role shares 18_29, non-student shares 30plus by Kreis)`` of :data:`ROLE_SHARES_RELPATH`.
+
+    The role table must define its education leg like :data:`OTHER_ADULTS_RELPATH` (``E_ZWECK_9``
+    codes of the ``# Education leg`` header lines) and name ``education_leg_share_control_definition``:
+    the student cells and the role cells of one entry count the same legs. Wolfsburg takes the
+    region's 30plus row (A21)."""
+    role_path, roles = _read_table(data_path, ROLE_SHARES_RELPATH, ("code", "age_range", "role", "share"))
+    role_codes = _education_leg_codes(role_path, key=EDUCATION_SHARE_HEADER_KEY)
+    other_codes = _education_leg_codes(other_path)
+    if role_codes != other_codes:
+        raise ValueError(f"{_LOG_TAG} {role_path.name}: education-leg definition E_ZWECK_9 in "
+                         f"{list(role_codes)} differs from the definition E_ZWECK_9 in {list(other_codes)} "
+                         f"of {other_path.name}; regenerate both with scripts/extract_srv_student_reference.py")
+    by_role = {role: _single_share(roles, role_path, "share", code=REGION_CODE, age_range=AGE_RANGE_YOUNG,
+                                   role=role) for role in ROLES}
+    region_30plus = _single_share(roles, role_path, "share", code=REGION_CODE, age_range=AGE_RANGE_OLD,
+                                  role=ROLE_NON_STUDENT)
+    by_kreis = {}
+    for kreis in expected_kreise:
+        kreis = str(kreis)
+        by_kreis[kreis] = (region_30plus if kreis == WOLFSBURG_CODE else _single_share(
+            roles, role_path, "share", code=kreis, age_range=AGE_RANGE_OLD, role=ROLE_NON_STUDENT))
+    logger.info("%s %s: education-leg share by role aged 18 to 29 (region) %s; non-students aged 30 or "
+                "older of %d Kreise (Wolfsburg rule A21: %d on the regional value)", _LOG_TAG, role_path.name,
+                {role: round(share, 6) for role, share in by_role.items()}, len(by_kreis),
+                sum(kreis == WOLFSBURG_CODE for kreis in by_kreis))
+    return by_role, by_kreis
+
+
+def _read_role_mix(data_path, relpath, expected_kreise: Sequence[str]) -> dict[str, tuple[float, float]]:
+    """``{Kreis: (apprentice share, pupil share)}`` of the role mix table ``relpath`` (under ``data_path``).
+
+    Every Kreis of ``expected_kreise`` needs exactly one row and both shares in [0, 1]; ``ValueError``
+    naming the file, the column or the Kreis otherwise. Wolfsburg has its own row (the mix is a model
+    measurement, not a survey)."""
+    from braunschweig.popsim.stage.config_keys import KEY_STUDENT_EDUCATION_ROLE_MIX_PATH as key
+    if relpath is None:
+        raise ValueError(f"{_LOG_TAG} the role split needs the role mix table ({key})")
+    path = Path(data_path) / str(relpath)
+    if not path.is_file():
+        raise ValueError(f"{_LOG_TAG} the role mix table {path} ({key}) does not exist; restore it or point "
+                         "the key at the table (scripts/measure_education_role_mix.py writes one)")
+    table = pd.read_csv(path, comment="#", dtype={"ars5": str})
+    missing = [column for column in ("ars5", "apprentice_share", "pupil_share") if column not in table.columns]
+    if missing:
+        raise ValueError(f"{_LOG_TAG} {path.name}: missing column(s) {missing}; found {list(table.columns)}")
+    mix = {}
+    for kreis in expected_kreise:
+        kreis = str(kreis)
+        rows = table[table["ars5"] == kreis]
+        if len(rows) != 1:
+            raise ValueError(f"{_LOG_TAG} {path.name}: expected exactly one row with ars5={kreis}, found "
+                             f"{len(rows)} ({key})")
+        shares = []
+        for column in ("apprentice_share", "pupil_share"):
+            value = float(rows[column].iloc[0])
+            if not (math.isfinite(value) and 0.0 <= value <= 1.0):
+                raise ValueError(f"{_LOG_TAG} {path.name}: {column} of Kreis {kreis} = {value!r} lies outside "
+                                 "[0, 1]")
+            shares.append(value)
+        mix[kreis] = (shares[0], shares[1])
+    logger.info("%s %s: role mix of the non-students aged 18 to 29 for %d Kreise (ASSUMPTION: held at the "
+                "level of the run in the table header)", _LOG_TAG, path.name, len(mix))
+    return mix
+
+
 def read_student_shares(data_path, expected_kreise: Sequence[str],
                         areas: Sequence[str] | None = None,
-                        home_areas: Mapping[str, Sequence[str]] | None = None) -> StudentShares:
+                        home_areas: Mapping[str, Sequence[str]] | None = None,
+                        role_split: bool = False, role_mix_path: str | None = None) -> StudentShares:
     """Read the committed SrV tables under ``data_path``; no fallback.
 
     ``home_areas`` (the value of ``config_keys.KEY_STUDENT_HOME_AREA_KREISE``) is checked against the
@@ -213,6 +362,12 @@ def read_student_shares(data_path, expected_kreise: Sequence[str],
     ``expected_kreise`` (Wolfsburg takes the ``03ZGB`` value, A21; every other Kreis needs a finite share)
     and the regional shares of the two age ranges. A missing file, row or column, or a share outside
     (0, 1), raises ``ValueError`` naming the file and the column.
+
+    ``role_split`` (ADR-0228) also reads :data:`ROLE_SHARES_RELPATH` (the regional share per role aged
+    18 to 29, the 30plus share of the non-students per Kreis, Wolfsburg the region's; its education-leg
+    definition must equal that of :data:`OTHER_ADULTS_RELPATH`) and the role mix table ``role_mix_path``
+    (relative to ``data_path``, one row per Kreis of ``expected_kreise``). Without it the shares are read
+    exactly as before the split and the role fields stay ``None``.
     """
     regional_path, regional = _read_table(
         data_path, REGIONAL_RELPATH, ("parameter", "base", "label", "share"))
@@ -257,9 +412,15 @@ def read_student_shares(data_path, expected_kreise: Sequence[str],
                 "regional value); %s: flat-rate share of %d area(s)", _LOG_TAG, other_path.name,
                 len(by_kreis), sum(kreis == WOLFSBURG_CODE for kreis in by_kreis), area_path.name,
                 len(ticket_by_area))
-    return StudentShares(education_leg=education, work_leg=work, season_ticket_by_area=ticket_by_area,
-                         season_ticket_region=ticket_region, other_education_by_kreis=by_kreis,
-                         other_education_by_age_range=by_range)
+    shares = StudentShares(education_leg=education, work_leg=work, season_ticket_by_area=ticket_by_area,
+                           season_ticket_region=ticket_region, other_education_by_kreis=by_kreis,
+                           other_education_by_age_range=by_range)
+    if not role_split:
+        return shares
+    by_role, by_kreis_30plus = _read_role_shares(data_path, expected_kreise, other_path)
+    return replace(shares, role_education_share_18_29=by_role,
+                   non_student_education_share_30plus_by_kreis=by_kreis_30plus,
+                   role_mix_by_kreis=_read_role_mix(data_path, role_mix_path, expected_kreise))
 
 
 def area_of_kreis_from_home_areas(home_areas: Mapping[str, Sequence[str]],
@@ -353,8 +514,53 @@ def _non_negative(value: int, kreis: str, entry: str, label: str) -> int:
     return value
 
 
-def _entry_categories(categories: Mapping[str, Sequence[str]] | None) -> Mapping[str, Sequence[str]]:
-    return STUDENT_ENTRY_CATEGORIES if categories is None else categories
+def _entry_categories(categories: Mapping[str, Sequence[str]] | None,
+                      role_split: bool = False) -> Mapping[str, Sequence[str]]:
+    if categories is not None:
+        return categories
+    return STUDENT_ENTRY_CATEGORIES_ROLE_SPLIT if role_split else STUDENT_ENTRY_CATEGORIES
+
+
+#: A negative rest of other non-students smaller than this (persons) is float residue of a role mix
+#: whose shares sum to exactly 1 and counts as zero; a larger one is an error.
+_ROLE_REST_TOLERANCE_PERSONS = 1e-9
+
+
+def _role_cells(kreis: str, students: int, universe: int, shares: StudentShares) -> tuple[dict, dict]:
+    """The eight cells of the 18-to-29 entry with the role split, and the persons per role (ADR-0228).
+
+    ``NS = universe - students``; ``A = NS * apprentice_share_k``, ``P = NS * pupil_share_k`` and
+    ``O = NS - A - P``. The parts ``A*a, A*(1-a), P*p, P*(1-p), O*o, O*(1-o)`` (regional SrV shares
+    ``a``, ``p``, ``o``) are rounded together to ``NS`` by largest remainder in that order; the two
+    student cells are ``round(students * e)`` and the rest, as without roles. A Kreis without a mix or a
+    negative ``O`` raises ``ValueError`` naming the Kreis.
+    """
+    mix = shares.role_mix_by_kreis.get(kreis)
+    if mix is None:
+        raise ValueError(f"{_LOG_TAG} the role mix has no row for Kreis {kreis}")
+    apprentice_share, pupil_share = mix
+    non_students = universe - students
+    apprentices = non_students * apprentice_share
+    pupils = non_students * pupil_share
+    other = non_students - apprentices - pupils
+    if other < -_ROLE_REST_TOLERANCE_PERSONS:
+        raise ValueError(f"{_LOG_TAG} Kreis {kreis}: the role mix (apprentices {apprentice_share}, pupils "
+                         f"{pupil_share}) leaves a negative number {other:.3f} of other non-students")
+    other = max(other, 0.0)
+    role_share = shares.role_education_share_18_29
+    parts = []
+    for persons, share in ((apprentices, role_share[ROLE_APPRENTICE]), (pupils, role_share[ROLE_PUPIL]),
+                           (other, role_share[ROLE_OTHER])):
+        parts.extend((persons * share, persons * (1.0 - share)))
+    role_cells = largest_remainder_round(parts, non_students)
+    role_labels = (kac.STUDENT_LABEL_APPRENTICE_EDU, kac.STUDENT_LABEL_APPRENTICE_NOEDU,
+                   kac.STUDENT_LABEL_PUPIL_EDU, kac.STUDENT_LABEL_PUPIL_NOEDU,
+                   kac.STUDENT_LABEL_OTHER_EDU, kac.STUDENT_LABEL_OTHER_NOEDU)
+    student_edu = kac.round_count(students * shares.education_leg)
+    cells = {kac.STUDENT_LABEL_STUDENT_EDU: student_edu,
+             kac.STUDENT_LABEL_STUDENT_NOEDU: students - student_edu,
+             **dict(zip(role_labels, role_cells))}
+    return cells, {ROLE_APPRENTICE: apprentices, ROLE_PUPIL: pupils, ROLE_OTHER: other}
 
 
 def student_kreis_targets_with_diagnostics(
@@ -377,6 +583,12 @@ def student_kreis_targets_with_diagnostics(
     ``round(persons of the entry's universe)``. A negative remainder, an unknown entry name, a Kreis
     without area or a missing area share raises ``ValueError``.
 
+    With ``shares.role_split`` (ADR-0228) the two education entries follow the module rules "Roles 18
+    to 29" (:func:`_role_cells`; default categories :data:`STUDENT_ENTRY_CATEGORIES_ROLE_SPLIT`) and
+    "Other adults 30+"; the Wolfsburg counter then counts the 30plus share instead of the other-adult
+    share, ``diagnostics["role_persons_18_29"]`` holds the persons per role and Kreis, and every Kreis
+    logs its role counts and cells.
+
     Returns ``(tables, diagnostics)``. ``diagnostics`` counts the Wolfsburg substitutions of A21, one
     counter for both quantities: ``region_value_substitutions`` is the number of (Kreis, quantity)
     cells that took the regional SrV value (the other-adult share of ``03103``, the season ticket of a
@@ -385,7 +597,9 @@ def student_kreis_targets_with_diagnostics(
     of Kreise. The stage writes it into its report.
     """
     names = list(entry_names)
-    labels = _entry_categories(categories)
+    role_split = shares.role_split
+    labels = _entry_categories(categories, role_split)
+    role_persons: dict[str, dict[str, float]] = {}
     unknown = [name for name in names if name not in labels or name not in STUDENT_ENTRY_AGE_RANGE]
     if unknown:
         raise ValueError(f"{_LOG_TAG} unknown student entr(y/ies) {unknown}; known: "
@@ -411,7 +625,27 @@ def student_kreis_targets_with_diagnostics(
                                  f"{persons[r]:.1f} persons of age range {r} (negative remainder)")
 
         values: dict[str, dict[str, int]] = {}
-        if ENTRY_EDUCATION_YOUNG in names or ENTRY_EDUCATION_OLD in names:
+        if role_split and (ENTRY_EDUCATION_YOUNG in names or ENTRY_EDUCATION_OLD in names):
+            share_k = shares.non_student_education_share_30plus_by_kreis.get(kreis)
+            if share_k is None:
+                raise ValueError(f"{_LOG_TAG} {ROLE_SHARES_RELPATH}: no 30plus non-student share for Kreis "
+                                 f"{kreis}")
+            cells += 1
+            if kreis == WOLFSBURG_CODE:
+                substitutions += 1
+            values[ENTRY_EDUCATION_YOUNG], role_persons[kreis] = _role_cells(
+                kreis, s_young, universe[AGE_RANGE_YOUNG], shares)
+            non_students_old = universe[AGE_RANGE_OLD] - s_old
+            other_edu_old = kac.round_count(non_students_old * share_k)
+            values[ENTRY_EDUCATION_OLD] = {
+                "student": s_old, "other_edu": other_edu_old,
+                "other_noedu": non_students_old - other_edu_old}
+            logger.info("%s Kreis %s: non-students 18-29 %d = apprentices %.1f + pupils %.1f + other %.1f; "
+                        "18-29 cells %s; 30+ cells %s (30plus share %.6f%s)", _LOG_TAG, kreis,
+                        universe[AGE_RANGE_YOUNG] - s_young, *role_persons[kreis].values(),
+                        values[ENTRY_EDUCATION_YOUNG], values[ENTRY_EDUCATION_OLD], share_k,
+                        ", the region's (Wolfsburg rule A21)" if kreis == WOLFSBURG_CODE else "")
+        elif ENTRY_EDUCATION_YOUNG in names or ENTRY_EDUCATION_OLD in names:
             share_k = shares.other_education_by_kreis.get(kreis)
             if share_k is None:
                 raise ValueError(f"{_LOG_TAG} {OTHER_ADULTS_RELPATH}: no other-adult share for Kreis {kreis}")
@@ -473,9 +707,13 @@ def student_kreis_targets_with_diagnostics(
     rate = substitutions / cells if cells else 0.0
     diagnostics = {"kreise": len(kreise), "region_value_substitutions": substitutions,
                    "region_value_cells": cells, "region_value_rate": rate}
+    if role_persons:
+        # The persons per role behind the 18-to-29 cells (ADR-0228), for the stage report.
+        diagnostics["role_persons_18_29"] = role_persons
     logger.info("%s %d Kreise, entries %s; regional SrV value (Wolfsburg rule A21) for %d of %d "
-                "(Kreis, quantity) cells = %.1f%% (other-adult share and season ticket)", _LOG_TAG,
-                len(kreise), names, substitutions, cells, 100.0 * rate)
+                "(Kreis, quantity) cells = %.1f%% (%s and season ticket)", _LOG_TAG,
+                len(kreise), names, substitutions, cells, 100.0 * rate,
+                "30plus non-student share" if role_split else "other-adult share")
     tables = {}
     for name in names:
         columns = [_KREIS_COLUMN] + [f"{name}_{label}" for label in labels[name]]
@@ -502,7 +740,8 @@ def student_targets_long(tables: Mapping[str, pd.DataFrame],
     Columns ``ars5, control, category, target_persons, universe_persons, target_share``; ``control`` is
     the entry name, ``universe_persons`` is ``round(persons of the entry's age range)`` (what the row of
     the entry sums to) and ``target_share = target_persons / universe_persons`` (NaN for an empty
-    universe).
+    universe). ``categories`` must be those the tables were built with (the stage passes the categories
+    of its active entries, the eight role categories under the role split of ADR-0228).
     """
     labels = _entry_categories(categories)
     rows = []

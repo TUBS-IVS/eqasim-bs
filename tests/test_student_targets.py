@@ -3,6 +3,7 @@
 Expected values are computed by hand in the comments; none re-implements the builder.
 """
 
+import re
 from pathlib import Path
 
 import pandas as pd
@@ -130,6 +131,7 @@ def _write(root, regional=None, by_area=None, other=None):
         "braunschweig,mobility_tools,season_ticket,students_present,flatrate,10,10,0.9,10,0.1\n"
         "surrounding,mobility_tools,season_ticket,students_present,flatrate,10,10,0.8,10,0.1\n")
     other = other or (
+        "# Education leg: E_ZWECK_9 in [3, 4], the control definition of\n"
         "code,level,group,age_range,n_unweighted,n_with_leg_unweighted,weight_sum,share,n_effective,se_share\n"
         "03101,kreis,other_adult,18plus,100,3,100,0.03,100,0.01\n"
         "03102,kreis,other_adult,18plus,100,4,100,0.04,100,0.01\n"
@@ -304,3 +306,157 @@ def test_student_rows_round_their_universe_like_every_other_kreis_entry():
     assert int(other.drop(columns="ARS_kreis").sum(axis=1).iloc[0]) == sums["student_work_leg"]
     long = ST.student_targets_long(tables, persons)
     assert set(long.groupby("control")["universe_persons"].first()) == {100, 200}
+
+
+# ----------------------------------------------------------------------------- role entries (#746)
+# Apprentices, pupils and the other non-students aged 18 to 29 get one cell pair each (ADR-0228).
+
+YOUNG = ST.ENTRY_EDUCATION_YOUNG
+OLD = ST.ENTRY_EDUCATION_OLD
+ROLE_LABELS = ("apprentice_edu", "apprentice_noedu", "pupil_edu", "pupil_noedu", "other_edu", "other_noedu")
+_REGION = ("03101", "03102", "03103", "03151", "03153", "03154", "03157", "03158")
+_MIX = "braunschweig/calibration/role_mix_test/role_mix_18_29_by_kreis.csv"
+_ROLE_TABLE = (
+    "# Education leg = the education_leg_share_control_definition of srv2023_student_parameters.csv: "
+    "E_ZWECK_9 in [3, 4],\n"
+    "#   the definition of srv2023_education_leg_by_student_status.csv.\n"
+    "code,level,age_range,role,n_unweighted,n_with_leg_unweighted,weight_sum,weight_with_leg,share,"
+    "n_effective,se_share\n"
+    "03ZGB,total,18_29,apprentice,100,30,100,30,0.316,100,0.04\n"
+    "03ZGB,total,18_29,pupil,100,80,100,80,0.868,100,0.03\n"
+    "03ZGB,total,18_29,other,100,3,100,3,0.0328,100,0.01\n"
+    "03101,kreis,30plus,non_student,100,1,100,1,0.013,100,0.003\n"
+    "03102,kreis,30plus,non_student,100,2,100,2,0.017,100,0.004\n"
+    "03103,kreis,30plus,non_student,0,0,0,0,,,\n"
+    "03ZGB,total,30plus,non_student,300,4,300,4,0.014,300,0.002\n")
+_ROLE_MIX = ("# test role mix\n"
+             "ars5,non_students,apprentices,pupils,apprentice_share,pupil_share\n"
+             "03101,1000,140,120,0.14,0.12\n"
+             "03102,1000,120,150,0.12,0.15\n"
+             "03103,1000,80,140,0.08,0.14\n")
+
+
+def _role_shares(**overrides):
+    values = dict(role_education_share_18_29={"apprentice": 0.316, "pupil": 0.868, "other": 0.0328},
+                  non_student_education_share_30plus_by_kreis={"03101": 0.01},
+                  role_mix_by_kreis={"03101": (0.14, 0.12)})
+    values.update(overrides)
+    return _shares(**values)
+
+
+def _write_roles(root, roles=_ROLE_TABLE, mix=_ROLE_MIX):
+    (root / "braunschweig" / "srv" / "srv2023_education_leg_by_role.csv").write_text(roles, encoding="utf-8")
+    mix_path = root / _MIX
+    mix_path.parent.mkdir(parents=True, exist_ok=True)
+    mix_path.write_text(mix, encoding="utf-8")
+    return root
+
+
+def test_role_cells_by_hand():
+    # 03101: persons 18-29 1200, students 200 -> NS = 1000; role mix .14 / .12 -> A 140, P 120, O 740;
+    # SrV shares a .316, p .868, o .0328 -> parts 44.24, 95.76, 104.16, 15.84, 24.272, 715.728 (sum 1000);
+    # floors sum to 997, the three largest remainders (.84, .76, .728) get one -> 44, 96, 104, 16, 24, 716.
+    # The students as without roles: round(200 x .4) = 80 and 120.
+    persons = {("03101", "18_29"): 1200, ("03101", "30plus"): 4000}
+    tables = ST.student_kreis_targets(_counts([("03101", 200, 15)]), persons, _role_shares(),
+                                      {"03101": "braunschweig"}, [YOUNG])
+    table = tables[YOUNG]
+    assert list(table.columns) == ["ARS_kreis"] + [f"{YOUNG}_{label}" for label in (
+        "student_edu", "student_noedu", *ROLE_LABELS)]
+    assert table.drop(columns="ARS_kreis").iloc[0].tolist() == [80, 120, 44, 96, 104, 16, 24, 716]
+
+
+def _committed_role_inputs():
+    """The committed level table, SrV tables and role mix, with persons per Kreis ending in .5."""
+    from braunschweig.popsim.stage.config_keys import (
+        DEFAULT_STUDENT_EDUCATION_ROLE_MIX_PATH, DEFAULT_STUDENT_HOME_AREA_KREISE)
+    from braunschweig.popsim.student_level import read_student_level_table
+    counts = ST.student_counts(read_student_level_table(REPO_DATA, _REGION))
+    persons = {}
+    for i, kreis in enumerate(_REGION):
+        persons[(kreis, "18_29")] = 60000.5 + 1001 * i      # above the largest student count of a Kreis
+        persons[(kreis, "30plus")] = 400000.5 + 1001 * i
+    area = ST.area_of_kreis_from_home_areas(DEFAULT_STUDENT_HOME_AREA_KREISE, _REGION)
+    on = ST.read_student_shares(REPO_DATA, _REGION, home_areas=DEFAULT_STUDENT_HOME_AREA_KREISE,
+                                role_split=True, role_mix_path=DEFAULT_STUDENT_EDUCATION_ROLE_MIX_PATH)
+    off = ST.read_student_shares(REPO_DATA, _REGION, home_areas=DEFAULT_STUDENT_HOME_AREA_KREISE)
+    mix = pd.read_csv(REPO_DATA / DEFAULT_STUDENT_EDUCATION_ROLE_MIX_PATH, comment="#",
+                      dtype={"ars5": str}).set_index("ars5")
+    return counts, persons, area, on, off, mix
+
+
+def test_role_cells_partition_the_non_students_of_every_kreis():
+    """On the committed tables: the six cells of a Kreis are its non-students aged 18 to 29, each
+    role pair holds the role count of the mix (every cell is the floor or ceiling of its part, so a
+    pair lies within 2 of it), and the two student cells keep the values they have without roles."""
+    counts, persons, area, on, off, mix = _committed_role_inputs()
+    with_roles = ST.student_kreis_targets(counts, persons, on, area, [YOUNG, OLD])[YOUNG].set_index("ARS_kreis")
+    without = ST.student_kreis_targets(counts, persons, off, area, [YOUNG, OLD])[YOUNG].set_index("ARS_kreis")
+    students = counts[counts["age_range"] == "18_29"].set_index("ars5")["students_count"]
+    for kreis in _REGION:
+        non_students = round(persons[(kreis, "18_29")]) - students[kreis]
+        cells = with_roles.loc[kreis, [f"{YOUNG}_{label}" for label in ROLE_LABELS]]
+        assert cells.sum() == non_students and (cells >= 0).all(), kreis
+        for role in ("apprentice", "pupil"):
+            pair = cells[f"{YOUNG}_{role}_edu"] + cells[f"{YOUNG}_{role}_noedu"]
+            assert abs(pair - non_students * mix.loc[kreis, f"{role}_share"]) < 2, (kreis, role)
+        for label in ("student_edu", "student_noedu"):
+            assert with_roles.loc[kreis, f"{YOUNG}_{label}"] == without.loc[kreis, f"{YOUNG}_{label}"]
+
+
+def test_30plus_uses_the_age_specific_kreis_share():
+    """``other_edu`` of the 30+ entry is round(N x s_k) with N the non-students aged 30 or older and
+    s_k the Kreis's own 30plus row of the role table; Wolfsburg (not surveyed) takes the region's row
+    and is counted. The 18plus share is not read: the entry is built without it."""
+    import dataclasses
+    counts, persons, area, on, _off, _mix = _committed_role_inputs()
+    without_18plus = dataclasses.replace(on, other_education_by_kreis={}, other_education_by_age_range={})
+    tables, diagnostics = ST.student_kreis_targets_with_diagnostics(
+        counts, persons, without_18plus, area, [OLD])
+    old = tables[OLD].set_index("ARS_kreis")
+    roles = pd.read_csv(REPO_DATA / ST.ROLE_SHARES_RELPATH, comment="#", dtype={"code": str})
+    share_30plus = roles[(roles["age_range"] == "30plus")
+                         & (roles["role"] == "non_student")].set_index("code")["share"]
+    students = counts[counts["age_range"] == "30plus"].set_index("ars5")["students_count"]
+    for kreis in _REGION:
+        share = share_30plus["03ZGB" if kreis == "03103" else kreis]
+        non_students = round(persons[(kreis, "30plus")]) - students[kreis]
+        assert old.loc[kreis, f"{OLD}_student"] == students[kreis]
+        assert old.loc[kreis, f"{OLD}_other_edu"] == round(non_students * share), kreis
+        assert old.loc[kreis, f"{OLD}_other_noedu"] == non_students - round(non_students * share), kreis
+    assert (diagnostics["region_value_substitutions"], diagnostics["region_value_cells"]) == (1, 8)
+
+
+def test_missing_kreis_in_the_role_mix_raises(tmp_path):
+    kreise = ["03101", "03102", "03103"]
+    without_03102 = "\n".join(line for line in _ROLE_MIX.splitlines() if not line.startswith("03102")) + "\n"
+    with pytest.raises(ValueError, match=r"role_mix_18_29_by_kreis\.csv.*03102"):
+        ST.read_student_shares(_write_roles(_write(tmp_path), mix=without_03102), kreise,
+                               role_split=True, role_mix_path=_MIX)
+    # The builder given no mix for a Kreis, and a mix whose apprentices and pupils outnumber the
+    # non-students (a negative rest of other non-students), both name the Kreis.
+    persons = {("03101", "18_29"): 1200, ("03101", "30plus"): 4000}
+    with pytest.raises(ValueError, match=r"Kreis 03101"):
+        ST.student_kreis_targets(_counts([("03101", 200, 15)]), persons,
+                                 _role_shares(role_mix_by_kreis={}), {"03101": "braunschweig"}, [YOUNG])
+    with pytest.raises(ValueError, match=r"Kreis 03101.*negative"):
+        ST.student_kreis_targets(_counts([("03101", 200, 15)]), persons,
+                                 _role_shares(role_mix_by_kreis={"03101": (0.6, 0.5)}),
+                                 {"03101": "braunschweig"}, [YOUNG])
+
+
+@pytest.mark.parametrize("roles, message", [
+    (_ROLE_TABLE.replace("03ZGB,total,18_29,pupil,100,80,100,80,0.868,100,0.03\n", ""), "role=pupil"),
+    (_ROLE_TABLE.replace("03102,kreis,30plus,non_student,100,2,100,2,0.017,100,0.004\n", ""), "code=03102"),
+    (_ROLE_TABLE.replace("E_ZWECK_9 in [3, 4]", "E_ZWECK_9 in [3]"), "definition"),
+    (_ROLE_TABLE.replace("the education_leg_share_control_definition of", "the purpose of"),
+     "education_leg_share_control_definition"),
+    ("\n".join(line for line in _ROLE_TABLE.splitlines() if "Education leg" not in line) + "\n",
+     "Education leg"),
+])
+def test_missing_role_row_or_definition_mismatch_raises_naming_the_file(tmp_path, roles, message):
+    """A missing row, or an education leg defined otherwise than in the table of the other adults (the
+    student cells and the role cells of one entry must count the same legs), is refused, not guessed."""
+    root = _write_roles(_write(tmp_path), roles=roles)
+    with pytest.raises(ValueError, match=r"srv2023_education_leg_by_role\.csv.*" + re.escape(message)):
+        ST.read_student_shares(root, ["03101", "03102", "03103"], role_split=True, role_mix_path=_MIX)
