@@ -145,7 +145,7 @@ def test_the_gradient_check_uses_only_reliable_municipality_rows():
 
 
 @pytest.mark.parametrize("defect", ["status", "source", "hypothesis", "unsourced_hypothesis",
-                                    "confounder", "crosswalk"])
+                                    "mechanism", "confounder", "crosswalk"])
 def test_a_defective_catalogue_is_refused(defect):
     catalogue = copy.deepcopy(catalogue_module.load())
     if defect == "status":
@@ -156,6 +156,9 @@ def test_a_defective_catalogue_is_refused(defect):
         catalogue["hypotheses"][0]["outcome"] = "XX99"
     elif defect == "unsourced_hypothesis":
         catalogue["hypotheses"][0]["sources"] = []
+    elif defect == "mechanism":
+        # A tag outside catalogue_module.MECHANISMS (ADR-0221 D13).
+        catalogue["hypotheses"][0]["mechanism"] = "causal"
     elif defect == "confounder":
         # A confounder pointing at a hypothesis that was renumbered or removed.
         catalogue["confounders"][0]["hypotheses"] = ["H99"]
