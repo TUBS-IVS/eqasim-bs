@@ -37,10 +37,23 @@ FALLBACK, and its rate is logged (CLAUDE.md "Fallback transparency").
 
 Donor key
 ---------
-A resident's donor is ``(source_H_ID, source_P_ID)`` where both columns exist and are not null for
-that resident -- a member-completion filler carries its mirror donor's answers -- and otherwise its
-own ``(H_ID, P_ID)``. Every resident of the MiD producer has a donor, so a key missing from the MiD
-table raises.
+A resident's donor is the ATTRIBUTE donor: the MiD person whose answers the resident's attributes
+(``P_TAET`` included) were copied from. Its key is ``(attribute_source_H_ID, attribute_source_P_ID)``
+(``braunschweig.popsim.passenger_availability.ATTRIBUTE_SOURCE_HOUSEHOLD_COLUMN`` /
+``ATTRIBUTE_SOURCE_PERSON_COLUMN``) where both columns exist and are not null for that resident, and
+otherwise its own ``(H_ID, P_ID)``. These protected keys equal ``(H_ID, P_ID)`` for a real donor person
+and the MIRROR donor's keys for a member-completion filler, whose own ``(H_ID, P_ID)`` (host household,
+fresh ``P_ID``) belongs to no MiD respondent.
+
+``(source_H_ID, source_P_ID)`` is deliberately NOT used: it is the PLAN donor. After member completion,
+``braunschweig.popsim.weekend_plan_match.reassign_weekend_plan_sources`` and
+``braunschweig.popsim.diary_plan_match.reassign_diaryless_plan_sources`` overwrite it with another
+respondent whose diary the resident follows (weekend households, persons without a usable weekday
+diary). That respondent's workplace answer is not the resident's: taking it would pair the plan
+donor's answer with the attribute donor's ``P_TAET``.
+
+Every resident of the MiD producer has a donor, so a key missing from the MiD table raises; that also
+catches a filler when the attribute keys are absent.
 
 Randomness: one ``numpy.random.default_rng(random_seed + FIXED_WORKPLACE_SEED_OFFSET)`` stream, one
 uniform per resident over the residents sorted by ``person_id`` (reported residents draw too and
@@ -57,6 +70,8 @@ import numpy as np
 import pandas as pd
 
 from braunschweig.popsim.attributes import EMPLOYED_TAET
+from braunschweig.popsim.passenger_availability import (ATTRIBUTE_SOURCE_HOUSEHOLD_COLUMN,
+                                                        ATTRIBUTE_SOURCE_PERSON_COLUMN)
 
 logger = logging.getLogger(__name__)
 
@@ -271,13 +286,26 @@ def no_fixed_workplace_shares(answers: pd.DataFrame, *, min_group_respondents: i
 
 
 def _donor_keys(persons: pd.DataFrame) -> tuple[pd.Series, pd.Series]:
-    """Donor ``(H_ID, P_ID)`` per resident: the mirror donor where both source columns are set, else own."""
+    """Donor ``(H_ID, P_ID)`` per resident: the attribute donor where both keys are set, else its own ids.
+
+    Never ``source_H_ID`` / ``source_P_ID`` (the plan donor; see the module docstring). Logs how many
+    residents used which key.
+    """
     donor_h = persons["H_ID"]
     donor_p = persons["P_ID"]
-    if "source_H_ID" in persons.columns and "source_P_ID" in persons.columns:
-        has_source = persons["source_H_ID"].notna() & persons["source_P_ID"].notna()
-        donor_h = persons["source_H_ID"].where(has_source, donor_h)
-        donor_p = persons["source_P_ID"].where(has_source, donor_p)
+    has_attribute_key = pd.Series(False, index=persons.index)
+    if ATTRIBUTE_SOURCE_HOUSEHOLD_COLUMN in persons.columns and ATTRIBUTE_SOURCE_PERSON_COLUMN in persons.columns:
+        has_attribute_key = (persons[ATTRIBUTE_SOURCE_HOUSEHOLD_COLUMN].notna()
+                             & persons[ATTRIBUTE_SOURCE_PERSON_COLUMN].notna())
+        donor_h = persons[ATTRIBUTE_SOURCE_HOUSEHOLD_COLUMN].where(has_attribute_key, donor_h)
+        donor_p = persons[ATTRIBUTE_SOURCE_PERSON_COLUMN].where(has_attribute_key, donor_p)
+    n = len(persons)
+    n_attribute = int(has_attribute_key.sum())
+    logger.info(
+        "%s donor key: attribute donor (%s, %s) %d of %d residents (%s), own (H_ID, P_ID) %d (%s)",
+        LOG_PREFIX, ATTRIBUTE_SOURCE_HOUSEHOLD_COLUMN, ATTRIBUTE_SOURCE_PERSON_COLUMN,
+        n_attribute, n, _percent(n_attribute, n), n - n_attribute, _percent(n - n_attribute, n),
+    )
     if donor_h.isna().any() or donor_p.isna().any():
         n_missing = int((donor_h.isna() | donor_p.isna()).sum())
         raise ValueError(f"{LOG_PREFIX} {n_missing} residents have no donor key (H_ID / P_ID missing)")
@@ -297,8 +325,9 @@ def assign_fixed_workplace(
 ) -> pd.DataFrame:
     """Assign each resident the fixed-workplace state of its MiD donor, imputed where not reported.
 
-    ``persons`` has ``person_id, H_ID, P_ID, P_TAET`` and optionally ``source_H_ID, source_P_ID`` (the
-    mirror donor of a member-completion filler); ``answers`` is the frame of :func:`classify_mid_answers`.
+    ``persons`` has ``person_id, H_ID, P_ID, P_TAET`` and optionally ``attribute_source_H_ID,
+    attribute_source_P_ID`` (the attribute donor; a filler's mirror donor); ``source_H_ID`` /
+    ``source_P_ID`` are ignored (the plan donor); ``answers`` is the frame of :func:`classify_mid_answers`.
     Returns ``[person_id, no_fixed_workplace (bool), fixed_workplace_evidence]`` sorted by ``person_id``;
     the evidence is ``reported`` for a donor answer and ``imputed`` for a Bernoulli draw with the share of
     the resident's own ``P_TAET`` (group share) or the overall share (fallback; see the module docstring).

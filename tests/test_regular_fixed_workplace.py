@@ -100,18 +100,39 @@ def test_shares_are_weighted():
     assert overall == pytest.approx(0.75)
 
 
-def test_filler_takes_the_mirror_donor_answer():
+ATTRIBUTE_COLUMNS = ("person_id", "H_ID", "P_ID", "P_TAET", "attribute_source_H_ID", "attribute_source_P_ID")
+
+
+def test_attribute_donor_key_wins_over_own_ids():
     # Person 2 is a member-completion filler: its own (H_ID, P_ID) points at a donor WITH a distance, its
-    # mirror donor (source_H_ID, source_P_ID) has none; the mirror wins. Person 3 has no source key and
-    # keeps its own donor.
+    # attribute donor (the mirror) has none; the attribute key wins. Person 3 has no attribute key and keeps
+    # its own donor.
     answers = _answers(BASE_DONORS + [(2, 1, 1, 1.0, 996, 1)])
-    persons = _persons(
-        [(1, 1, 2, 1, 1, 2), (2, 1, 2, 1, 2, 1), (3, 1, 1, 1, np.nan, np.nan)],
-        columns=("person_id", "H_ID", "P_ID", "P_TAET", "source_H_ID", "source_P_ID"),
-    )
+    persons = _persons([(1, 1, 2, 1, 1, 2), (2, 1, 2, 1, 2, 1), (3, 1, 1, 1, np.nan, np.nan)],
+                       columns=ATTRIBUTE_COLUMNS)
     out = _assign(persons, answers)
     assert out["no_fixed_workplace"].tolist() == [False, True, True]
     assert (out["fixed_workplace_evidence"] == "reported").all()
+
+
+def test_plan_donor_source_ids_are_ignored():
+    # source_H_ID / source_P_ID is the PLAN donor after the diary / weekend rematch: here it points at a donor
+    # without a fixed workplace, while the attribute donor reports a distance. The attribute donor decides.
+    answers = _answers(BASE_DONORS)
+    persons = _persons([(1, 1, 2, 1, 1, 2, 1, 1)],
+                       columns=ATTRIBUTE_COLUMNS + ("source_H_ID", "source_P_ID"))
+    out = _assign(persons, answers)
+    assert bool(out.loc[1, "no_fixed_workplace"]) is False
+    assert out.loc[1, "fixed_workplace_evidence"] == "reported"
+
+
+def test_without_attribute_columns_own_ids_are_the_donor():
+    # No attribute keys: the own (H_ID, P_ID) is the donor, even when source_* names another respondent.
+    answers = _answers(BASE_DONORS)
+    persons = _persons([(1, 1, 1, 1, 1, 2), (2, 1, 2, 1, 1, 1)],
+                       columns=("person_id", "H_ID", "P_ID", "P_TAET", "source_H_ID", "source_P_ID"))
+    out = _assign(persons, answers)
+    assert out["no_fixed_workplace"].tolist() == [True, False]
 
 
 def test_unknown_donor_raises():
