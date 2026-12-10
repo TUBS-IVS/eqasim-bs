@@ -770,6 +770,44 @@ def test_reserved_slots_are_paired_before_other_drawn_slots():
     assert pairs.attrs["no_partner"][["person_id", "reason"]].values.tolist() == [["l2", E.REASON_DISTANCE_RULES]]
 
 
+def test_a_holder_already_at_the_site_keeps_a_reserved_slot():
+    # h0 (late) already works at the site; l0 and l1 (late) work at ordinary places of late weight 0. The reservation
+    # of 2 at the site takes h0's own slot first (no draw), then one of the site's other slots s00..s02. The remaining
+    # 3 - 2 = 1 slot is drawn among the rest. h0 stays (no seeker, no partner); l0 takes the reserved slot (offered
+    # first), l1 the slot of the remaining draw.
+    rows = [("h0", "z", "ph", "late", 0.0, 15000.0, 1.0, 1.0, 1.0),
+            ("l0", "z", "a0", "late", 100.0, 12000.0, 0.0, 1.0, 1.0),
+            ("l1", "z", "a1", "late", 200.0, 12100.0, 0.0, 1.0, 1.0)]
+    rows += [("s%02d" % i, "z", "pl%d" % i, "other", 300.0 + 10.0 * i, 15100.0 + 10.0 * i, 1.0, 1.0, 1.0)
+             for i in range(3)]
+    rows += [("o%02d" % i, "z", "q%d" % i, "other", 500.0 + 10.0 * i, 13000.0 + 100.0 * i, 1.0, 1.0, 1.0)
+             for i in range(10)]
+    site_of = {"ph": "plant", **{"pl%d" % i: "plant" for i in range(3)}}
+    workers = _with_site(_rows(rows), site_of)
+    reservations = _reservations([(_cell(workers), "late", "plant", 2)])
+    site_partners = {"s00", "s01", "s02"}
+    for seed in range(10):
+        pairs = E.exchange_pairs(workers, random_seed=seed, site_reservations=reservations, **KW)
+        assert pairs.attrs["drawn_stays"].values.tolist() == [["h0", "late"]]
+        assert "h0" not in _paired(pairs)
+        by_seeker = dict(zip(pairs["person_id_a"], pairs["person_id_b"]))
+        assert set(by_seeker) == {"l0", "l1"} and by_seeker["l0"] in site_partners
+        assert pairs.attrs["reserved"][["reserved", "drawn", "paired"]].values.tolist() == [[2, 2, 2]]
+        cells = pairs.attrs["cells"].set_index("shift_class").loc["late"]
+        # 2 reserved (h0 and one site slot) + 1 drawn for the remaining person; h0 stays, two pairs, nobody open
+        assert cells[["persons", "drawn_slots", "stays", "pairs", "open"]].tolist() == [3, 3, 1, 2, 0]
+    # A reservation of 1 with two holders at the site is cut to the first own slot (by person_id): h0 is reserved,
+    # h1 only competes in the remaining draw.
+    rows_two = [("h1", "z", "ph1", "late", 50.0, 15050.0, 1.0, 1.0, 1.0)] + rows
+    workers_two = _with_site(_rows(rows_two), {"ph1": "plant", **site_of})
+    one = _reservations([(_cell(workers_two), "late", "plant", 1)])
+    for seed in range(10):
+        pairs = E.exchange_pairs(workers_two, random_seed=seed, site_reservations=one, **KW)
+        assert pairs.attrs["reserved"][["reserved", "drawn", "paired"]].values.tolist() == [[1, 1, 1]]
+        assert "h0" in set(pairs.attrs["drawn_stays"]["person_id"]) and "h0" not in _paired(pairs)
+        assert pairs.attrs["cells"].set_index("shift_class").loc["late", "drawn_slots"] == 4
+
+
 def test_site_count_does_not_depend_on_the_exchange_seed():
     workers = _plant_cell(n_late=4, n_site=6, n_ordinary=20)
     reservations = _reservations([(_cell(workers), "late", "plant", 3)])
