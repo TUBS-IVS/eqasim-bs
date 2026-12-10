@@ -1,18 +1,22 @@
 stage: braunschweig.synthesis.regular_locations.stage
 title: Register of regular work locations
 layer: behavior
-description: 'A sink stage that gives every employed resident with a fixed workplace and every modelled in-commuter ONE
-  regular work location, kept apart from the model day (ADR-0223). A resident with a trip to the own workplace keeps
+description: 'A sink stage with one register row per resident (role holder or not) and per modelled in-commuter; every
+  resident with a work role and a fixed workplace and every modelled in-commuter gets ONE regular work location,
+  kept apart from the model day (ADR-0223). A resident with a trip to the own workplace keeps
   the final day location read through the alias synthesis.population.spatial.primary.locations; every other eligible
   resident is drawn by braunschweig.synthesis.regular_locations.work_allocation from the gravity residual of
   data.od.weighted, then from the building residual inside the destination municipality, with fixed residents and
   in-commuters counted as present. In-commuters (only with cordon_enabled) are taken over as modelled. The
-  fixed-workplace state of residents comes from the MiD answer P_ARB_ENTF of the attribute donor, imputed within the
-  P_TAET code where the donor was not asked (braunschweig.synthesis.regular_locations.fixed_workplace); with
+  fixed-workplace state of residents comes from the MiD answer P_ARB_ENTF of the attribute donor, imputed by a share per
+  P_TAET x own-workplace day from weekday donors where the donor was not asked, with a counted fallback chain
+  (braunschweig.synthesis.regular_locations.fixed_workplace; the MiD trip table gives the donors'' own-workplace
+  day); with
   braunschweig.regular_locations.fixed_workplace_source none every role holder is not_observed. Roles and day
   evidence: braunschweig.synthesis.regular_locations.roles. Columns, files and reports: the module docstring of
   braunschweig.synthesis.regular_locations.output (the schema owner). Output {register, balance, diagnostics} plus
-  regular_locations_report.json in the stage path (counts per residence group and of every fallback). Requested only
+  regular_locations_report.json in the stage path (counts per residence group and of every fallback, and the block
+  fixed_workplace counted on the role holders). Requested only
   by synthesis.output while braunschweig.regular_locations.enabled is true; it needs work_building_potentials true
   and raises in configure otherwise. The script scripts/regular_work_site_comparison.py compares the written register
   with the plans of one site.'
@@ -21,8 +25,12 @@ lineage:
   upstream: null
   notes: >-
     No eqasim precedent (the idea of a separate Parquet export follows eqasim-france PR 559). The rules live in
-    pure modules; the stage owns the synpp plumbing, the config keys and the report. Sink by design: no existing
-    stage has it as an ancestor except synthesis.output.
+    pure modules; the stage owns the synpp plumbing, the config keys and the report. Sink by design: no stage that feeds the simulation
+    depends on it. In the production DAG snapshot (docs/registry/dag/production.json) its descendants are
+    synthesis.output and, behind it, braunschweig.analysis.analysis_suite and
+    braunschweig.analysis.simwrapper_export, so a raise of the register stage
+    (unresolved share above the bound, a missing MiD file, conflicting duplicate input rows) stops synthesis.output
+    and both analysis stages; with braunschweig.regular_locations.enabled false none of this applies.
 code:
 - braunschweig/synthesis/regular_locations/stage.py
 - braunschweig/synthesis/regular_locations/roles.py
@@ -46,13 +54,17 @@ notes: 'Outputs: <prefix>regular_locations.parquet and <prefix>regular_locations
   output path, and regular_locations_report.json in the stage path. Config keys (defaults in configs/base_bs.yml, each
   with its reason there): braunschweig.regular_locations.enabled, .fixed_workplace_source, .min_group_respondents,
   .max_unresolved_share; the MiD directory is braunschweig.population.popsim.mid_raw_path. Cache token (validate):
-  the semantic digests of the helper modules and of the stage, and the sha256 of the MiD person file when the source
-  is mid (the file lies outside the repository and decides every reported answer). Fallbacks, each counted and logged
+  the semantic digests of the helper modules and of the stage, and the sha256 of the MiD person file and of the MiD trip file
+  (MiD2023_Wege.csv) when the source is mid (the files lie outside the repository; the person file decides every
+  reported answer, the trip file the donors'' own-workplace day and so the imputation shares). Fallbacks, each counted and logged
   as a rate: the group share replaced by the overall share (log marker ''[regular fixed workplace]''); unresolved
   residents by reason, bounded by max_unresolved_share (warns from a third of it, raises above it; marker ''[regular
   locations]''); fixed persons off the OD cells (marker ''[regular work allocation]'', warns above
   MAX_FIXED_OFF_OD_SHARE, raises from FIXED_OFF_OD_RAISE_SHARE); a site lookup without a places row, site left null
   (marker ''[regular locations] site lookup unavailable''); fixed-workplace state not observed (marker
-  ''[regular work roles]'', one warning with the assumption). A person id that is both resident and in-commuter
-  raises. Randomness: own generators (REGULAR_WORK_SEED_OFFSET, FIXED_WORKPLACE_SEED_OFFSET), no existing stream
+  ''[regular work roles]'', one warning with the assumption). Identical duplicate input rows (home zones, home TAZ,
+  commute-day and day-absence states) are dropped and counted (identical_duplicates_dropped); conflicting duplicates
+  and a person id that is both resident and in-commuter raise. Tests: tests/test_regular_locations_stage.py, including a TAZ-path
+  fixture (test_taz_path_reads_the_home_taz_and_the_day_work_taz: home TAZ by point in polygon with the nearest
+  fallback, the alias column work_taz_id). Randomness: own generators (REGULAR_WORK_SEED_OFFSET, FIXED_WORKPLACE_SEED_OFFSET), no existing stream
   moves.'

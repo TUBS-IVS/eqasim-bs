@@ -1,7 +1,7 @@
 # ADR-0223 · 2026-12-10 · Regular work locations are a sink register beside the day assignment
 
 - **Status:** active (work half of issue #203; the education half follows in a separate change).
-- **Numbering:** ADR-0223 was reserved for this feature on 2026-12-10 (ADR-0222 is claimed by an open PR).
+- **Numbering:** ADR-0223 was reserved for this feature on 2026-12-10.
 - **Issue:** #203. **Feature record:** `regular_work_locations`. **Stage record:** `braunschweig.synthesis.regular_locations.stage`.
 - **Who decided what:** the owner decided the rules below in chat on 2026-12-10 (answers 1 to 6 of the plan
   `docs/superpowers/plans/2026-12-10-regular-work-locations.md`, which is gitignored). Every number named here is a
@@ -18,8 +18,9 @@ person, kept apart from the day.
 
 ## Decision
 
-- **D1. A register beside the day.** One row per employed resident with a fixed workplace and per modelled
-  in-commuter, holding ONE regular work location. It is a sink: only `synthesis.output` requests the stage, no
+- **D1. A register beside the day.** One row per resident (role holder or not) and per modelled in-commuter,
+  holding ONE regular work location where the person has one (`work_role`, `fixed_workplace_state` and
+  `work_resolution` say why a row has none). It is a sink: only `synthesis.output` requests the stage, no
   existing frame, trip, plan or random stream changes, and the switch `braunschweig.regular_locations.enabled`
   (default true) turns it off byte-identically.
 - **D2. The physical site counts, not the legal employer.** The register carries the building, the pinned site, the
@@ -47,18 +48,32 @@ person, kept apart from the day.
   `weekend_plan_match.reassign_weekend_plan_sources` and `diary_plan_match.reassign_diaryless_plan_sources`
   overwrite the plan donor after the attributes were fixed, so its answer would be paired with another person's
   `P_TAET`. A resident whose donor was not asked or gave no answer is imputed by a Bernoulli draw with the
-  `P_GEW`-weighted share of "no fixed workplace" among the answering donors of the same `P_TAET` code. This is a
-  deliberate deviation, decided by the owner on 2026-12-10, from the rule that variables of the home-office module
-  are not transferred population-wide. The own-workplace trip wins over a no-fixed-workplace state (counted).
+  `P_GEW`-weighted share of "no fixed workplace" among the answering donors of the same cell, the cell being
+  `P_TAET` crossed with the own-workplace day (donor: a MiD leg with `W_ZWECK` 1 in the trip table; resident: a
+  trip with the own-workplace marker). Only donors with a weekday reporting day count (the model's weekday diary
+  universe, because the residents' trips come from weekday diaries). Fallback chain, each level counted: a cell
+  with fewer than `min_group_respondents` answering donors takes the share of its `P_TAET` code, a code with fewer
+  or outside the employed codes (and a missing code) the overall share. The stratification by the own-workplace day
+  is an owner decision of 2026-12-10: the 100 % run showed that among role holders whose donor answered, "no
+  fixed workplace" depends strongly on whether the person has an own-workplace trip, and a share per `P_TAET`
+  alone would give the imputed persons without such a trip a share between the two (figures: the run manifest).
+  This is a deliberate deviation, decided by the owner on 2026-12-10, from the rule that variables of the
+  home-office module are not transferred population-wide. The own-workplace trip wins over a no-fixed-workplace state (counted).
   "Works only at home" is not derived: no MiD code states it.
 
 ## ASSUMPTIONS
 
-- **Imputation is missing at random within `P_TAET`:** donors outside the module have the no-fixed-workplace share
-  of the answering donors of their code. Not testable with the data in the repo; the register marks every state
+- **Imputation is missing at random within `P_TAET` x own-workplace day:** a resident whose donor was not asked or
+  gave no answer has the no-fixed-workplace share of the answering weekday donors of the same cell. The
+  own-workplace day is handled by the stratification (the 100 % run showed that it matters, run manifest
+  `docs/runs/regular-work-locations-prod100-20261210.yml`); what remains is the assumption that, inside a cell, the
+  persons outside the home-office module answer like those inside it, and that weekday donors describe the
+  residents' weekday trips. No data in the repo tests that. Where the cell or the code has too few donors the
+  fallback chain (cell, `P_TAET`, overall share) applies and every level is counted. The register marks every state
   `reported` or `imputed`, so the effect can be separated.
-- `min_group_respondents` = 30: a code with fewer answering donors takes the share over all answering employed
-  donors (fallback, counted). A parameter set here, not calibrated.
+- `min_group_respondents` = 30: a cell with fewer answering weekday donors takes the share of its `P_TAET` code, a
+  code with fewer the share over all answering employed weekday donors (fallbacks, each level counted). A parameter
+  set here, not calibrated.
 - `max_unresolved_share` = 0.01: warn from a third of it, raise above it. A bound set here, not a measured share.
 - The thresholds of the guard against fixed persons off the OD cells (`MAX_FIXED_OFF_OD_SHARE`,
   `FIXED_OFF_OD_RAISE_SHARE` in `braunschweig.synthesis.regular_locations.work_allocation`) are parameters set here.
@@ -82,8 +97,9 @@ person, kept apart from the day.
 
 ## Consequences
 
-- The register adds files and changes no existing output. The cache token of the register stage includes the digest
-  of the MiD person file.
+- The register adds files and changes no existing output. The cache token of the register stage includes the digests
+  of the MiD person file and of the MiD trip file (the trip file decides the donors' own-workplace day and so the
+  imputation shares).
 - Education is not covered. The register is built from per-purpose column blocks, so an education block is an
   addition of columns.
 - Run evidence: run manifest `docs/runs/regular-work-locations-prod100-20261210.yml`. The feature stays `unvalidated`; the rule parameters

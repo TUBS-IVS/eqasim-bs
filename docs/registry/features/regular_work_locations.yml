@@ -2,12 +2,14 @@ feature: regular_work_locations
 title: Regular work locations of residents and in-commuters (#203, work half)
 area: attributes
 description: >-
-  A person-level register gives every employed resident with a fixed workplace and every modelled in-commuter ONE
-  regular work location (building, site, municipality or district), kept apart from what the person does on the
+  A person-level register has one row per resident (role holder or not) and per modelled in-commuter and gives
+  every resident with a work role and a fixed workplace, and every modelled in-commuter, ONE regular work location
+  (building, site, municipality or district), kept apart from what the person does on the
   model day (ADR-0223). A resident with a trip to the own workplace keeps the final day location; the others are
   drawn from the gravity OD residual of the whole eligible cohort and then from the building residual, with fixed
   residents and in-commuters counted as present. The fixed-workplace state of residents is taken from the MiD answer
-  P_ARB_ENTF of the attribute donor and imputed within the P_TAET code where the donor was not asked. Rules live in
+  P_ARB_ENTF of the attribute donor and, where the donor was not asked or gave no answer, imputed by a share per
+  P_TAET x own-workplace day from weekday donors, with a counted fallback chain (cell, P_TAET, overall). Rules live in
   braunschweig.synthesis.regular_locations (roles, fixed_workplace, work_allocation; schema and files in output);
   the stage braunschweig.synthesis.regular_locations.stage assembles it. Written by synthesis.output as a sink: the
   trips, plans, shift classes and the simulation are untouched. scripts/regular_work_site_comparison.py compares the
@@ -50,7 +52,7 @@ evidence:
     claimed: 'true'
     test: tests/test_commute_day_consumers.py
     note: |
-      test_off_declares_no_stage: with braunschweig.regular_locations.enabled false synthesis.output does not request the stage; test_on_adds_only_the_register_files: switching it on adds only the register files. tests/test_regular_locations_stage.py::test_register_is_a_sink_in_the_production_dag checks the sink position in the production DAG.
+      test_off_writes_exactly_todays_files: with braunschweig.regular_locations.enabled false the real writer of synthesis.output writes exactly today's files, with the frozen sha256 of each; test_off_declares_no_stage: it does not request the stage; test_on_adds_only_the_register_files: switching it on adds only the register files. tests/test_regular_locations_stage.py::test_register_is_a_sink_in_the_production_dag checks the sink position in the production DAG.
   fallback_rate:
     instrumented: true
     log_marker: '[regular fixed workplace]'
@@ -75,5 +77,5 @@ assessment:
     Awaiting the owner's reading of the coverage by residence group, the unresolved reasons and the over-filled cells.
   source: null
 notes: |-
-  Limitations: the fixed-workplace state is imputed for most residents (the MiD asks it only inside the home-office module; ADR-0223 decision 8, assumption stated there); the supplement has no commute distance (random order within a destination); building weights are modelled potentials, not observed employees; "works only at home" is not derived; education (pupils, students, apprentices' schools) is not covered yet, the register is built from per-purpose column blocks so it can be added.
+  Limitations: the fixed-workplace state is imputed for most role holders (the MiD asks it only inside the home-office module; ADR-0223 decision 8, assumption stated there; share in the run manifest); the supplement has no commute distance (random order within a destination); building weights are modelled potentials, not observed employees; "works only at home" is not derived; education (pupils, students, apprentices' schools) is not covered yet, the register is built from per-purpose column blocks so it can be added.
   Switch: braunschweig.regular_locations.enabled, default true; off = byte-identical, and it needs work_building_potentials true. Outputs: <prefix>regular_locations.parquet and .json, analysis/regular_locations/*.csv under the output path, and regular_locations_report.json in the stage path.
