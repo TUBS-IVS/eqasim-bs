@@ -12,7 +12,7 @@ This file holds only what EVERY session needs. Topic rules live in `.claude/rule
 
 Information is maintained ONCE, machine-readable, and rendered into views. The truth hierarchy (code + synpp DAG > resolved canonical production config `configs/base_bs.yml` + `configs/overlays/test_100pct.yml` > registries and ADRs > generated views), the maintenance duties and the checker vocabularies are in `docs/DOCUMENTATION_GOVERNANCE.md` (ADR-0077). Always in force:
 
-- **`docs/generated/*.md` are NEVER edited manually and NEVER committed on a branch:** `python -m braunschweig.documentation build` to read them fresh, `... check` must show 0 FAIL (a stale view is WARN on a branch); only main's `generated-views` workflow commits them, and `docs.yml` fails a PR that changes them (ADR-0168).
+- **`docs/generated/*.md` are never edited manually and never committed on a branch:** `python -m braunschweig.documentation build` to read them fresh, `... check` must show 0 FAIL (a stale view is WARN on a branch); only main's `generated-views` workflow commits them, and `docs.yml` fails a PR that changes them (ADR-0168).
 - **GitHub issues** on `TUBS-IVS/eqasim-bs` are the ONLY backlog. Never claim validation without reference + run + comparison evidence in a run manifest `docs/runs/<run_id>.yml`.
 - **Retired** (pointer stubs; content in `docs/archive/`): `PROJECT_STATUS.md`, `PROJECT_BACKLOG.md`, the `RUNS.md` ledger, the monolithic `docs/DECISIONS.md`, the readiness register `docs/readiness/`. Never resurrect them or any parallel STATUS-style state.
 - **Non-authoritative:** `SESSION_LOG.md` (gitignored) = local session narrative; Claude memory (`~/.claude/.../memory/`) = durable lessons; `docs/superpowers/{specs,plans}/` (gitignored) = per-feature designs; `docs/features/*.md` = per-feature scientific method, no live state.
@@ -41,7 +41,7 @@ All code must be written in English: class, method, variable, package and file n
 
 ## Tests
 
-**Mandatory for every coding agent:** the
+**Every coding agent runs** the
 [required verification gate](docs/codebase/TESTING.md#required-agent-verification-gate)
 (`python scripts/run_tests.py`, `--check` at session start; no direct-pytest, patched,
 skipped or other-code-state substitutes; evidence recorded in the handoff/PR; both CI
@@ -49,7 +49,7 @@ platforms before merge). Locally, run only the tests the change affects, includi
 data-gated tests; the full suite runs in CI on the PR, never as parallel local runs
 (ADR-0150). How tests are written: `.claude/rules/tests.md`.
 
-## Fallback transparency (no silent fallbacks) — MANDATORY
+## Fallback transparency (no silent fallbacks)
 
 Silent fallbacks are a recurring source of hidden bugs here: a stage's primary
 (real-data / proper) method quietly fails for some or all items, a fallback catches it,
@@ -74,9 +74,9 @@ existing ones included (add missing instrumentation whenever you touch a stage):
    coverage** and wire in the rate logging — proactively across the model, not only
    when a bug appears.
 
-## No invented reference values; convergence is not validation — MANDATORY
+## No invented reference values; convergence is not validation
 
-Two related failure modes are strictly forbidden because they silently fabricate
+Two related failure modes are forbidden because they silently fabricate
 scientific claims:
 
 1. **Never invent or assert "target" / "reference" / "ground-truth" values.** A reference
