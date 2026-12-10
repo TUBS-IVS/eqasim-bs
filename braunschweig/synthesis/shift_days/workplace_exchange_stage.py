@@ -45,6 +45,19 @@ Config keys (declared in :func:`configure`, read with one argument everywhere el
   raises before the exchange; from a third of it, it warns. ASSUMPTION: a parameter set here, not a measured share; a
   broken join of the trip table (every worker unclassified) must stop the stage, while days with business trips only
   are legitimately ``other``.
+- ``braunschweig.shift_days.site_floors_enabled`` (default true): the floors of the documented shift sites
+  (:mod:`braunschweig.synthesis.shift_days.site_floors`, issue #709 part 2). Each site of the site table gets a
+  minimum number of persons per shift class from the national shift and night shares of its WZ division
+  (ASSUMPTION: national division shares applied to a single site); the stage turns the floors into reserved slots
+  per cell (``exchange.cell_supply``, ``site_floors.allocate_site_floors``) and the exchange draws and pairs those
+  slots first. Nobody's day changes; flows and facility loads stay as assigned. A class whose shift-place weight is
+  0 gets no reservation (logged). false: the two tables below are not read and every output is byte-identical to
+  the exchange without floors.
+- ``braunschweig.shift_days.site_sectors_path`` (default ``braunschweig/svb/shift_site_sectors.csv``) and
+  ``braunschweig.shift_days.sector_shift_shares_path`` (default
+  ``braunschweig/svb/mikrozensus_shift_work_by_division.csv``): the site table and the division shares, relative to
+  ``data_path`` like the weights table. A site of the site table that the pinned-sites table
+  (``braunschweig.shift_days.sites_path``, the key and default of the places stage) does not know raises.
 - Read from the assignment and the commute-day state with the same keys and defaults:
   ``primary_location_far_class_min_distance_m``, ``taz_work_location_choice``, ``commute_day_far_threshold_km``,
   ``cds_detour_factor``, ``random_seed``, ``building_potentials_path``.
@@ -54,7 +67,10 @@ and destination zone, workers per ``location_id``, every row outside a pair, and
 band and both far sides, recomputed with ``state.assigned_distance_class`` on the geometry before and after.
 
 Outputs in ``context.path()``: ``workplace_exchange_stage_report.json``, ``exchange_diagnostics.csv``,
-``exchange_by_site.csv`` and ``exchange_sensitivity.csv`` (columns described in :func:`execute`).
+``exchange_by_site.csv`` and ``exchange_sensitivity.csv`` (columns described in :func:`execute`); with the floors on
+also ``exchange_site_floors.csv`` (:func:`_site_floor_table`). With the floors on, the weight scenarios of
+``exchange_sensitivity.csv`` carry the same reservations as the applied run, and a second exchange without
+reservations is computed (never applied) for the column ``persons_without_floors``.
 """
 import io
 import json
@@ -75,6 +91,7 @@ from braunschweig.calibration import work_time_classes as _work_time_classes
 from braunschweig.synthesis.commute_day import state as _state
 from braunschweig.synthesis.shift_days import exchange as _exchange
 from braunschweig.synthesis.shift_days import places as _places
+from braunschweig.synthesis.shift_days import site_floors as _site_floors
 
 logger = logging.getLogger(__name__)
 
@@ -89,6 +106,18 @@ KEY_WEIGHT_OVERRIDE = "braunschweig.shift_days.place_weight_override"
 KEY_MAX_NO_PARTNER_SHARE = "braunschweig.shift_days.exchange_max_no_partner_share"
 KEY_SENSITIVITY_WEIGHTS = "braunschweig.shift_days.exchange_sensitivity_weights"
 KEY_MAX_UNCLASSIFIED_SHARE = "braunschweig.shift_days.exchange_max_unclassified_share"
+KEY_SITE_FLOORS_ENABLED = "braunschweig.shift_days.site_floors_enabled"
+KEY_SITE_SECTORS_PATH = "braunschweig.shift_days.site_sectors_path"
+KEY_SECTOR_SHARES_PATH = "braunschweig.shift_days.sector_shift_shares_path"
+#: Same key and default as ``braunschweig.synthesis.shift_days.workplace_places_stage`` (tested): the pinned-sites
+#: table, read here only to refuse a site of the site table that it does not know.
+KEY_SITES_PATH = "braunschweig.shift_days.sites_path"
+DEFAULT_SITES_PATH = os.path.join("braunschweig", "svb", "workplace_pinned_sites.csv")
+DEFAULT_SITE_SECTORS_PATH = os.path.join("braunschweig", "svb", "shift_site_sectors.csv")
+DEFAULT_SECTOR_SHARES_PATH = os.path.join("braunschweig", "svb", "mikrozensus_shift_work_by_division.csv")
+#: ``binding`` in ``exchange_site_floors.csv`` of a class whose shift-place weight is 0: the stage reserves nothing
+#: for it (the exchange never draws a slot of weight 0), in addition to the bindings of ``site_floors.BINDINGS``.
+BINDING_CLASS_WEIGHT_ZERO = "class_weight_zero"
 #: ASSUMPTION (see the module docstring): a parameter set here, not a measured share.
 DEFAULT_MAX_UNCLASSIFIED_SHARE = 0.5
 DEFAULT_WEIGHTS_PATH = os.path.join("braunschweig", "svb", "shift_place_weights.csv")
@@ -108,6 +137,11 @@ REPORT_NAME = "workplace_exchange_stage_report.json"
 DIAGNOSTICS_NAME = "exchange_diagnostics.csv"
 BY_SITE_NAME = "exchange_by_site.csv"
 SENSITIVITY_NAME = "exchange_sensitivity.csv"
+SITE_FLOORS_NAME = "exchange_site_floors.csv"
+SITE_FLOOR_SITE_COLUMNS = ["wz_division", "floor_share", "base_persons", "floor_persons", "slots", "reserved",
+                           "drawn", "paired", "shortfall", "binding", "balanced_fill"]
+SITE_FLOOR_COLUMNS = (["grouping", "id", "shift_class", "persons_before", "persons_without_floors", "persons_after"]
+                      + SITE_FLOOR_SITE_COLUMNS)
 RELEASE_CHANGES_NAME = "building_changes.csv"
 RELEASE_MANIFEST_NAME = "release.json"
 _RELEASE_PATTERN = re.compile(r"buildings release ([^\s,;()]+)")
@@ -117,7 +151,7 @@ _OWNERS_GATE = ("the owner's gate of the pilot fit of the place weights (issue #
 
 #: Helper modules whose source shapes the result (hashed by ``validate``). ``base`` is the assignment whose far-class
 #: rule this stage rebuilds and whose key declaration it calls.
-_HELPER_MODULES = (_exchange, _places, _state, _state_reference, _work_time_classes, _constants, base)
+_HELPER_MODULES = (_exchange, _places, _site_floors, _state, _state_reference, _work_time_classes, _constants, base)
 #: Hashed by dotted name: imported by the helpers, run by this stage without being imported here (ADR-0136).
 #: ``places`` imports ``place_fit`` and the release rules; ``base`` imports the candidates stage (and through it
 #: the TAZ margins), which the wrapped stage hashes by name as well.
@@ -259,6 +293,43 @@ def _paths(context) -> dict:
             "building_file": os.path.join(data_path, context.config("building_potentials_path"))}
 
 
+def _floor_paths(context) -> dict:
+    """The tables of the site floors (an absolute path is kept by ``os.path.join``)."""
+    data_path = str(context.config("data_path"))
+    return {"site_sectors_table": os.path.join(data_path, context.config(KEY_SITE_SECTORS_PATH)),
+            "sector_shares_table": os.path.join(data_path, context.config(KEY_SECTOR_SHARES_PATH)),
+            "pinned_sites_table": os.path.join(data_path, context.config(KEY_SITES_PATH))}
+
+
+def _read_floor_tables(paths: dict) -> tuple:
+    """``(site_sectors, sector_shares)`` after the checks: every table present, every site of the site table known
+    to the pinned-sites table.
+
+    Raises
+    ------
+    FileNotFoundError
+        A table is missing (named).
+    ValueError
+        A site of the site table that the pinned-sites table does not list, or a table the readers of
+        :mod:`~braunschweig.synthesis.shift_days.site_floors` refuse.
+    """
+    for name, path in paths.items():
+        if not os.path.isfile(path):
+            raise FileNotFoundError("%s the %s of the site floors is missing: %s (switch the floors off with %s false)"
+                                    % (_LOG_TAG, name.replace("_", " "), path, KEY_SITE_FLOORS_ENABLED))
+    site_sectors = _site_floors.read_site_sectors(paths["site_sectors_table"])
+    sector_shares = _site_floors.read_sector_shares(paths["sector_shares_table"])
+    pinned = pd.read_csv(paths["pinned_sites_table"], dtype=str, keep_default_na=False)
+    if "site_id" not in pinned.columns:
+        raise ValueError("%s the pinned-sites table %s has no site_id column" % (_LOG_TAG, paths["pinned_sites_table"]))
+    unknown = sorted(set(site_sectors["site_id"]) - set(pinned["site_id"]))
+    if unknown:
+        raise ValueError("%s site(s) %s of the site table %s are not in the pinned-sites table %s: a floor needs a "
+                         "located site" % (_LOG_TAG, unknown, paths["site_sectors_table"],
+                                           paths["pinned_sites_table"]))
+    return site_sectors, sector_shares
+
+
 def configure(context):
     context.config("data_path")
     context.config("random_seed")
@@ -276,6 +347,10 @@ def configure(context):
     max_unclassified = float(context.config(KEY_MAX_UNCLASSIFIED_SHARE, DEFAULT_MAX_UNCLASSIFIED_SHARE))
     if not 0.0 <= max_unclassified <= 1.0:
         raise ValueError("%s %s must lie in [0, 1], got %r" % (_LOG_TAG, KEY_MAX_UNCLASSIFIED_SHARE, max_unclassified))
+    context.config(KEY_SITE_FLOORS_ENABLED, True)
+    context.config(KEY_SITE_SECTORS_PATH, DEFAULT_SITE_SECTORS_PATH)
+    context.config(KEY_SECTOR_SHARES_PATH, DEFAULT_SECTOR_SHARES_PATH)
+    context.config(KEY_SITES_PATH, DEFAULT_SITES_PATH)
     if context.config(KEY_ENABLED, True):
         context.stage("synthesis.population.spatial.primary.candidates")
         context.stage("synthesis.population.spatial.commute_distance")
@@ -298,7 +373,13 @@ def validate(context):
     (:func:`check_weights_belong_to_building_file`; a missing ``release.json`` or ``building_changes.csv`` raises and
     is named), so weights fitted on another building file, or an incomplete release, stop the DAG build instead of
     failing after PopulationSim and the assignment. Without the building file (a DAG built without the data tree) the
-    check is left to ``execute``, which refuses the weights with the reason."""
+    check is left to ``execute``, which refuses the weights with the reason.
+
+    While ON with the site floors on, the site table and the division shares enter the token as text digests
+    (``site_sectors_table``, ``sector_shares_table``) and are checked here (:func:`_read_floor_tables`: a missing
+    table or a site the pinned-sites table does not know stops the DAG build). With the floors off they are neither
+    read nor digested: the ``files`` part of the token is then the one of the exchange without floors, and an edit
+    of the floor tables does not invalidate a run without floors."""
     token = synpp_tokens.source_token(_HELPER_MODULES, _DEFERRED_HELPER_MODULE_NAMES,
                                       stage_label=__name__ + ".validate()")
     if not bool(context.config(KEY_ENABLED)):
@@ -313,6 +394,11 @@ def validate(context):
         check_weights_belong_to_building_file(header, paths["building_file"])
     token["files"] = {"place_weights_table": synpp_tokens.text_file_sha256(paths["place_weights_table"]),
                       "building_changes": synpp_tokens.text_file_sha256(changes) if os.path.isfile(changes) else None}
+    if bool(context.config(KEY_SITE_FLOORS_ENABLED)):
+        floor_paths = _floor_paths(context)
+        _read_floor_tables(floor_paths)
+        token["files"].update({name: synpp_tokens.text_file_sha256(floor_paths[name])
+                               for name in ("site_sectors_table", "sector_shares_table")})
     return token
 
 
@@ -495,6 +581,11 @@ def _share(numerator, denominator):
     return float(numerator) / denominator if denominator else float("nan")
 
 
+def _rate(count: int, total: int) -> str:
+    """``"x/N (p%)"`` for the fallback-transparency logs."""
+    return "%d/%d (%.1f%%)" % (count, total, 100.0 * count / total) if total else "%d/0 (n/a)" % count
+
+
 def _class_rows(workers, after_location, pairs, shift_after, free_draw, counts):
     rows = []
     open_ = pairs.attrs["no_partner"]
@@ -581,9 +672,10 @@ def _by_site(workers, after_place, pairs):
                                        "persons_before", "persons_after"])
 
 
-def _sensitivity(workers, weights, values, pairs_in_use, kw, random_seed):
+def _sensitivity(workers, weights, values, pairs_in_use, kw, random_seed, site_reservations=None):
     """``exchange_sensitivity.csv``: shares at shift places and persons without a partner per class without any
-    exchange, with the weights in use and with each value as the weight of late and evening (never applied)."""
+    exchange, with the weights in use and with each value as the weight of late and evening (never applied). The
+    weight scenarios carry ``site_reservations`` (the reservations of the applied run, or ``None``)."""
     rows = []
     scenarios = [("no_exchange", None, None), ("weights_in_use", weights, pairs_in_use)]
     for value in values:
@@ -593,7 +685,8 @@ def _sensitivity(workers, weights, values, pairs_in_use, kw, random_seed):
     shift = shift[~shift.index.duplicated()]
     for scenario, scenario_weights, pairs in scenarios:
         if scenario_weights is not None and pairs is None:
-            pairs = _exchange.exchange_pairs(_with_weights(workers, scenario_weights), random_seed=random_seed, **kw)
+            pairs = _exchange.exchange_pairs(_with_weights(workers, scenario_weights), random_seed=random_seed,
+                                             site_reservations=site_reservations, **kw)
         location = workers.set_index("person_id")["location_id"] if pairs is None \
             else _exchange.final_locations(workers, pairs)
         at_shift = location.map(shift).astype(bool).to_numpy()
@@ -608,6 +701,89 @@ def _sensitivity(workers, weights, values, pairs_in_use, kw, random_seed):
                          "pairs": 0 if pairs is None else int((pairs["shift_class"] == name).sum()),
                          "no_partner": n_open})
     return pd.DataFrame(rows)
+
+
+def _site_reservations(workers, site_sectors, sector_shares, weights, kw):
+    """Floors, reservations and the classes without a reservation for a shift-place weight of 0.
+
+    Returns ``(floors, reservations, zero_classes)``: :func:`site_floors.site_floors` on the workers, the result of
+    :func:`site_floors.allocate_site_floors` on :func:`exchange.cell_supply`. A class whose shift-place weight is 0
+    enters the allocation with a floor of 0 (the exchange never draws a slot of weight 0), so it reserves nothing and
+    leaves the slots to the other classes; its floor stays in ``floors`` and is reported as open.
+    """
+    floors = _site_floors.site_floors(workers, site_sectors, sector_shares)
+    zero_classes = [name for name in _work_time_classes.SHIFT_CLASSES if weights[name] == 0.0]
+    for name in zero_classes:
+        rows = floors["shift_class"] == name
+        logger.warning("%s %s: the shift-place weight is 0, so no slot is reserved for this class; its floor of %d "
+                       "persons at %d site(s) stays open", _LOG_TAG, name, int(floors.loc[rows, "floor_persons"].sum()),
+                       int(rows.sum()))
+    allocation_floors = floors[["site_id", "shift_class", "floor_persons"]].copy()
+    allocation_floors.loc[allocation_floors["shift_class"].isin(zero_classes), "floor_persons"] = 0
+    holders, own_slots, other_slots = _exchange.cell_supply(workers, **kw)
+    reservations = _site_floors.allocate_site_floors(holders, own_slots, other_slots, allocation_floors)
+    return floors, reservations, zero_classes
+
+
+def _site_floor_table(workers, after_place, without_place, floors, reservations, reserved, zero_classes):
+    """``exchange_site_floors.csv``.
+
+    ``grouping`` ``site``: one row per site with workers and class (``id`` = ``site_id``); ``town``: one row per
+    destination town and class (``id`` = town). ``persons_before``, ``persons_without_floors`` and
+    ``persons_after``: persons of the class with a place at the site or town before the exchange, after the exchange
+    without reservations (computed, never applied) and after the applied exchange. Site rows also carry the floor
+    (``wz_division, floor_share, base_persons, floor_persons``; ``site_floors.site_floors``), the allocation
+    (``slots, reserved, shortfall, binding, balanced_fill``; ``site_floors.allocate_site_floors``) and the
+    exchange (``drawn``: slots reserved in the cells; ``paired``: of those, slots a person of the class ends on).
+    A class with a shift-place weight of 0 shows ``reserved`` 0, ``shortfall`` = its floor and ``binding``
+    :data:`BINDING_CLASS_WEIGHT_ZERO`.
+    """
+    placed = workers["has_place_original"].to_numpy(bool)
+    work_class = workers["work_time_class"].to_numpy()[placed]
+    frames = {"persons_before": workers[["site_id", "town"]][placed].reset_index(drop=True),
+              "persons_without_floors": without_place[["site_id", "town"]][placed].reset_index(drop=True),
+              "persons_after": after_place[["site_id", "town"]][placed].reset_index(drop=True)}
+    counts = {key: {column: pd.DataFrame({"id": frame[column].to_numpy(), "shift_class": work_class})
+                    .value_counts() for column in ("site_id", "town")} for key, frame in frames.items()}
+    sites = reservations.attrs["sites"].set_index(["site_id", "shift_class"])
+    exchanged = reserved.groupby(["site_id", "shift_class"])[["drawn", "paired"]].sum()
+    rows = []
+    for floor in floors.itertuples(index=False):
+        key = (floor.site_id, floor.shift_class)
+        allocation = sites.loc[key]
+        drawn, paired = (int(exchanged.loc[key, column]) if key in exchanged.index else 0
+                         for column in ("drawn", "paired"))
+        reserved_persons, binding = int(allocation["reserved"]), allocation["binding"]
+        if floor.shift_class in zero_classes:
+            reserved_persons, binding = 0, BINDING_CLASS_WEIGHT_ZERO
+        rows.append({"grouping": "site", "id": floor.site_id, "shift_class": floor.shift_class,
+                     **{name: int(counts[name]["site_id"].get(key, 0)) for name in frames},
+                     "wz_division": floor.wz_division, "floor_share": float(floor.floor_share),
+                     "base_persons": int(floor.base_persons), "floor_persons": int(floor.floor_persons),
+                     "slots": int(allocation["slots"]), "reserved": reserved_persons, "drawn": drawn,
+                     "paired": paired, "shortfall": int(floor.floor_persons) - reserved_persons, "binding": binding,
+                     "balanced_fill": float(allocation["balanced_fill"])})
+    towns = workers["town"][placed]
+    for town in sorted(set(towns[towns.notna()].astype(str))):
+        for name in _work_time_classes.SHIFT_CLASSES:
+            rows.append({"grouping": "town", "id": town, "shift_class": name,
+                         **{key: int(counts[key]["town"].get((town, name), 0)) for key in frames}})
+    return pd.DataFrame(rows, columns=SITE_FLOOR_COLUMNS)
+
+
+def _log_site_floors(table: pd.DataFrame) -> None:
+    """One INFO line per class over the floor sites: floor persons, reserved, drawn and paired as rates of the floor,
+    and the persons of the class at the floor sites before, without floors and after."""
+    site = table[table["grouping"] == "site"]
+    for name in _work_time_classes.SHIFT_CLASSES:
+        rows = site[site["shift_class"] == name]
+        floor = int(rows["floor_persons"].sum())
+        rate = lambda value: _rate(int(value), floor)
+        logger.info("%s %s: floor persons %d at %d site(s); reserved %s, drawn %s, with a person of the class %s of the "
+                    "floor; persons of the class at the floor sites %d before, %d without floors, %d after", _LOG_TAG,
+                    name, floor, len(rows), rate(rows["reserved"].sum()), rate(rows["drawn"].sum()),
+                    rate(rows["paired"].sum()), int(rows["persons_before"].sum()),
+                    int(rows["persons_without_floors"].sum()), int(rows["persons_after"].sum()))
 
 
 def execute(context):
@@ -662,7 +838,13 @@ def execute(context):
                        _LOG_TAG, n_no_home, int(workers["has_place_original"].sum()),
                        100.0 * n_no_home / max(int(workers["has_place_original"].sum()), 1))
 
-    pairs = _exchange.exchange_pairs(workers, random_seed=random_seed, **kw)
+    floors_enabled = bool(context.config(KEY_SITE_FLOORS_ENABLED))
+    reservations = None
+    if floors_enabled:
+        floor_paths = _floor_paths(context)
+        site_sectors, sector_shares = _read_floor_tables(floor_paths)
+        floors, reservations, zero_classes = _site_reservations(workers, site_sectors, sector_shares, weights, kw)
+    pairs = _exchange.exchange_pairs(workers, random_seed=random_seed, site_reservations=reservations, **kw)
     permutation = _exchange.swap_permutation(df_work["person_id"], pairs)
     after = _apply(df_work, permutation)
     n_checked = _guards(df_work, after, workers, pairs, permutation, homes, persons, detour=detour,
@@ -686,7 +868,15 @@ def execute(context):
                                                                             values="value")
     if not (out_rows["persons_before"] == out_rows["persons_after"]).all():
         raise AssertionError("%s the out-commuters per class changed" % _LOG_TAG)
-    sensitivity = _sensitivity(workers, weights, sensitivity_values, pairs, kw, random_seed)
+    sensitivity = _sensitivity(workers, weights, sensitivity_values, pairs, kw, random_seed,
+                               site_reservations=reservations)
+    if floors_enabled:
+        # The exchange without reservations, computed and never applied: what the floors change.
+        pairs_without = _exchange.exchange_pairs(workers, random_seed=random_seed, **kw)
+        without_place = workers[["site_id", "town"]].iloc[
+            _exchange.swap_permutation(df_work["person_id"], pairs_without)].reset_index(drop=True)
+        floor_table = _site_floor_table(workers, after_place, without_place, floors, reservations,
+                                        pairs.attrs["reserved"], zero_classes)
 
     by_class = {name: {row["metric"]: (None if isinstance(row["value"], float) and math.isnan(row["value"])
                                        else row["value"]) for row in class_rows if row["group"] == name}
@@ -707,12 +897,32 @@ def execute(context):
                        "sensitivity_weights": sensitivity_values},
         "provenance": dict(provenance, place_weights_table=synpp_tokens.text_file_sha256(paths["place_weights_table"])),
     }
+    if floors_enabled:
+        site_rows = floor_table[floor_table["grouping"] == "site"]
+        per_class = lambda column: {name: int(site_rows.loc[site_rows["shift_class"] == name, column].sum())
+                                    for name in _work_time_classes.SHIFT_CLASSES}
+        report["site_floors"] = {
+            "digests": {name: synpp_tokens.text_file_sha256(floor_paths[name])
+                        for name in ("site_sectors_table", "sector_shares_table")},
+            "sites_without_workers": list(floors.attrs["site_ids_without_workers"]),
+            "classes_with_weight_zero": zero_classes,
+            "floor_persons": per_class("floor_persons"), "reserved": per_class("reserved"),
+            "drawn": per_class("drawn"), "paired": per_class("paired"), "shortfall": per_class("shortfall"),
+            "allocation": {key: reservations.attrs[key] for key in ("taken_back_by_cell_limit",
+                                                                     "refilled_after_cell_limit", "iterations",
+                                                                     "converged")},
+            # The weight scenarios of exchange_sensitivity.csv were drawn with the reservations of the applied run.
+            "sensitivity_with_the_same_reservations": True,
+        }
     out_dir = context.path()
     with open(os.path.join(out_dir, REPORT_NAME), "w", encoding="utf-8") as handle:
         json.dump(report, handle, indent=2, sort_keys=True, default=str)
     diagnostics.to_csv(os.path.join(out_dir, DIAGNOSTICS_NAME), index=False)
     _by_site(workers, after_place, pairs).to_csv(os.path.join(out_dir, BY_SITE_NAME), index=False)
     sensitivity.to_csv(os.path.join(out_dir, SENSITIVITY_NAME), index=False)
+    if floors_enabled:
+        floor_table.to_csv(os.path.join(out_dir, SITE_FLOORS_NAME), index=False)
+        _log_site_floors(floor_table)
 
     for name in _work_time_classes.SHIFT_CLASSES:
         info = by_class[name]

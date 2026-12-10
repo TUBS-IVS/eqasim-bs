@@ -24,6 +24,21 @@ Per cell and per class in the order of ``work_time_classes.SHIFT_CLASSES`` (even
    partner leaves the person where the assignment put them; they are listed in ``attrs["no_partner"]`` with the
    reason (:data:`REASON_TOO_FEW_SLOTS`, :data:`REASON_DISTANCE_RULES`, :data:`REASON_PARTNER_TAKEN`).
 
+Reserved slots at the shift sites (issue #709 part 2; the reservations come from
+``site_floors.allocate_site_floors`` on :func:`cell_supply`). In a cell and class with reservations, step 3 changes:
+
+3a. Before the weighted draw, for each site of the cell's reservations in sorted order, among the serviceable slots
+    with a positive class weight at the site: first the slots whose occupant has the class (by ``person_id``), then
+    the rest of the reservation by the weighted draw of step 3 among the site's slots held by ``other``. A
+    reservation is cut to the slots present.
+3b. The remaining ``n`` minus the reserved slots are drawn as in step 3 among all candidates not yet reserved, the
+    site's other slots included.
+5'. In the pairing, the persons of class ``other`` on reserved slots are offered before those on the other drawn
+    slots (each group by ``person_id``), so that a pair the distance rules reject costs an ordinary slot first.
+
+A cell (and class) without a reservation draws exactly as before: not one additional random number, the same order
+of partners, the same pairs. Nobody's day changes for a floor; the floor only decides which workplaces are swapped.
+
 The draw of a cell uses its own generator, seeded with ``random_seed + SEED_OFFSET`` and the SHA-256 digest of the
 cell key, and works on the cell's rows sorted by ``person_id``: the result does not depend on the row order of the
 input nor on which other cells exist.
@@ -58,6 +73,13 @@ WORKER_COLUMNS = ("person_id", "origin_zone", "location_id", "has_place", "work_
                   "weight_late", "weight_evening", "home_x", "home_y", "work_x", "work_y", "far_side")
 PAIR_COLUMNS = ["person_id_a", "person_id_b", "shift_class"]
 NO_PARTNER_COLUMNS = ["person_id", "shift_class", "n_fitting_partners", "reason", "cell"]
+#: Columns of a reservation table (``site_floors.RESERVATION_COLUMNS``).
+RESERVATION_COLUMNS = ["cell", "shift_class", "site_id", "reserved"]
+#: ``attrs["reserved"]`` of :func:`exchange_pairs`: per reservation the slots actually reserved in the cell (``drawn``)
+#: and, of those, the slots a person of the class ends on (``paired``: holders who stay plus paired partners).
+RESERVED_RESULT_COLUMNS = RESERVATION_COLUMNS + ["drawn", "paired"]
+#: ``places.NO_SITE``, repeated here so the pure rules need no import of the places module.
+NO_SITE = ""
 
 #: No free partner was left on the drawn slots at the person's turn: the cell had fewer serviceable slots with a
 #: positive weight than persons with the class.
@@ -158,9 +180,30 @@ def _draw(candidates: np.ndarray, weight: np.ndarray, n: int, rng: np.random.Gen
     return np.sort(candidates[np.argsort(keys, kind="stable")[:n]])
 
 
+def _draw_reserved(name: str, candidates: np.ndarray, weight: np.ndarray, work_class: np.ndarray,
+                   site_id: np.ndarray, reservations: dict, rng: np.random.Generator) -> list:
+    """Step 3a: ``[(site_id, reserved, slots drawn for the site)]`` per site of ``reservations`` (sorted)."""
+    taken = np.zeros(len(work_class), dtype=bool)
+    out = []
+    for site in sorted(reservations):
+        reserved = reservations[site]
+        at_site = candidates[(site_id[candidates] == site) & ~taken[candidates]]
+        own = at_site[work_class[at_site] == name][:reserved]  # rows are sorted by person_id
+        rest = reserved - len(own)
+        others = at_site[work_class[at_site] == OTHER]
+        drawn_other = _draw(others, weight, rest, rng) if rest > 0 else others[:0]
+        site_drawn = np.sort(np.concatenate([own, drawn_other]))
+        taken[site_drawn] = True
+        out.append((site, reserved, site_drawn))
+    return out
+
+
 def _exchange_in_cell(cell: str, group: pd.DataFrame, rng: np.random.Generator, edges: np.ndarray,
-                      far_threshold_km: float, detour_factor: float, out: dict) -> None:
-    """Run the passes of all classes in one cell (rows sorted by ``person_id``) and append to ``out``."""
+                      far_threshold_km: float, detour_factor: float, out: dict,
+                      reservations: dict | None = None) -> None:
+    """Run the passes of all classes in one cell (rows sorted by ``person_id``) and append to ``out``.
+
+    ``reservations``: ``{shift_class: {site_id: reserved}}`` of this cell, or ``None`` (today's draw)."""
     person = group["person_id"].to_numpy()
     work_class = group["work_time_class"].astype(str).to_numpy()
     home_x, home_y = group["home_x"].to_numpy(float), group["home_y"].to_numpy(float)
@@ -177,13 +220,33 @@ def _exchange_in_cell(cell: str, group: pd.DataFrame, rng: np.random.Generator, 
         weight = group[WEIGHT_COLUMN[name]].to_numpy(float)
         serviceable = free & ((work_class == name) | (work_class == OTHER))
         candidates = np.flatnonzero(serviceable & (weight > 0))
-        drawn = _draw(candidates, weight, len(holders), rng)
+        class_reservations = (reservations or {}).get(name)
+        if class_reservations:
+            total = sum(class_reservations.values())
+            if total > len(holders):
+                raise ValueError("%s cell %s reserves %d slots for class %s, which has only %d persons there"
+                                 % (_LOG_TAG, cell, total, name, len(holders)))
+            by_site = _draw_reserved(name, candidates, weight, work_class, group["site_id"].astype(str).to_numpy(),
+                                     class_reservations, rng)
+            reserved_rows = np.sort(np.concatenate([rows for _, _, rows in by_site])).astype(int)
+            on_reserved = np.zeros(len(group), dtype=bool)
+            on_reserved[reserved_rows] = True
+            remaining = len(holders) - len(reserved_rows)
+            rest = candidates[~on_reserved[candidates]]
+            drawn_rest = _draw(rest, weight, remaining, rng) if remaining > 0 else rest[:0]
+            drawn = np.sort(np.concatenate([reserved_rows, drawn_rest]))
+            # step 5': partners on reserved slots first, then the other drawn partners (each by person_id)
+            partners = np.concatenate([reserved_rows[work_class[reserved_rows] == OTHER],
+                                       drawn_rest[work_class[drawn_rest] == OTHER]])
+        else:
+            by_site = []
+            drawn = _draw(candidates, weight, len(holders), rng)
+            partners = drawn[work_class[drawn] == OTHER]
         on_drawn = np.zeros(len(group), dtype=bool)
         on_drawn[drawn] = True
         stays = holders[on_drawn[holders]]
         free[stays] = False
         seekers = holders[~on_drawn[holders]]
-        partners = drawn[work_class[drawn] == OTHER]
         used = np.zeros(len(partners), dtype=bool)
         n_pairs = 0
         for i in seekers:
@@ -211,10 +274,109 @@ def _exchange_in_cell(cell: str, group: pd.DataFrame, rng: np.random.Generator, 
         out["drawn_stays"].extend((person[i], name) for i in stays)
         out["cells"].append((cell, name, len(holders), len(candidates), len(drawn), len(stays), n_pairs,
                              len(seekers) - n_pairs, max(len(holders) - len(drawn), 0)))
+        if by_site:
+            paired_partner = np.zeros(len(group), dtype=bool)
+            paired_partner[partners[used]] = True
+            for site, reserved, rows in by_site:
+                ends_with_class = (work_class[rows] == name) | paired_partner[rows]
+                out["reserved"][(cell, name, site)] = (reserved, len(rows), int(ends_with_class.sum()))
+
+
+def cell_supply(workers: pd.DataFrame, *, band_edges_km: Sequence[float], far_threshold_km: float,
+                detour_factor: float) -> tuple:
+    """The inputs of ``site_floors.allocate_site_floors``: ``(holders, own_slots, other_slots)``.
+
+    On the frame of :func:`prepare_workers` (``workers`` also needs ``site_id``, :data:`NO_SITE` at no site):
+
+    * ``holders``: ``cell, shift_class, persons``, the persons of each class of ``SHIFT_CLASSES`` per cell (rows with
+      at least one person).
+    * ``own_slots``: ``cell, shift_class, site_id, slots``, rows at a site whose occupant has the class and a
+      positive weight of that class there (a class whose weight at the row is 0 has no slot there).
+    * ``other_slots``: ``cell, site_id, slots``, rows at a site whose occupant has the class ``other`` and a positive
+      weight of at least one class there. A class with weight 0 at such a row would find the slot missing in
+      :func:`exchange_pairs`, which cuts the reservation to the slots present; the stage therefore reserves nothing
+      for a class whose shift-place weight is 0.
+
+    Only rows at a site (``site_id != NO_SITE``) are listed as slots.
+    """
+    _require_columns(workers, ("site_id",), "workers")
+    frame = prepare_workers(workers, band_edges_km=band_edges_km, far_threshold_km=far_threshold_km,
+                            detour_factor=detour_factor)
+    if frame["site_id"].isna().any():
+        raise ValueError("%s site_id is missing for %d worker(s) with a place; a row at no site carries %r"
+                         % (_LOG_TAG, int(frame["site_id"].isna().sum()), NO_SITE))
+    work_class = frame["work_time_class"].astype(str)
+    site = frame["site_id"].astype(str)
+    at_site = site != NO_SITE
+    in_class = work_class.isin(SHIFT_CLASSES)
+    holders = frame[in_class].groupby(["cell", "work_time_class"], sort=True).size() \
+        .rename("persons").reset_index().rename(columns={"work_time_class": "shift_class"})
+    own_weight = pd.Series(0.0, index=frame.index)
+    for name in SHIFT_CLASSES:
+        mask = work_class == name
+        own_weight[mask] = frame.loc[mask, WEIGHT_COLUMN[name]].astype(float)
+    own = frame[at_site & in_class & (own_weight > 0)]
+    own_slots = own.groupby(["cell", "work_time_class", "site_id"], sort=True).size().rename("slots").reset_index() \
+        .rename(columns={"work_time_class": "shift_class"})
+    any_weight = (frame[list(WEIGHT_COLUMN.values())].astype(float) > 0).any(axis=1)
+    other = frame[at_site & (work_class == OTHER) & any_weight]
+    other_slots = other.groupby(["cell", "site_id"], sort=True).size().rename("slots").reset_index()
+    holders = holders[["cell", "shift_class", "persons"]].astype({"persons": np.int64})
+    own_slots = own_slots[["cell", "shift_class", "site_id", "slots"]].astype({"slots": np.int64})
+    other_slots = other_slots[["cell", "site_id", "slots"]].astype({"slots": np.int64})
+    logger.info("%s supply for the site floors: %d slots at sites held by a shift class with a positive weight, %d "
+                "held by class other, in %d cells", _LOG_TAG, int(own_slots["slots"].sum()),
+                int(other_slots["slots"].sum()), frame.loc[at_site, "cell"].nunique())
+    return holders, own_slots, other_slots
+
+
+def _reservations_by_cell(site_reservations: pd.DataFrame) -> dict:
+    """``{cell: {shift_class: {site_id: reserved}}}``; raises on a missing column, an unknown class, a duplicated
+    key or a count that is not a non-negative whole number. Rows with ``reserved == 0`` are dropped."""
+    _require_columns(site_reservations, RESERVATION_COLUMNS, "the site reservations")
+    frame = site_reservations[RESERVATION_COLUMNS]
+    if frame[["cell", "shift_class", "site_id"]].isna().any().any():
+        raise ValueError("%s the site reservations miss a cell, class or site" % _LOG_TAG)
+    unknown = sorted(set(frame["shift_class"].astype(str)) - set(SHIFT_CLASSES))
+    if unknown:
+        raise ValueError("%s the site reservations name the class(es) %s; allowed: %s" % (_LOG_TAG, unknown,
+                                                                                         SHIFT_CLASSES))
+    if frame.duplicated(subset=["cell", "shift_class", "site_id"]).any():
+        raise ValueError("%s the site reservations list a cell, class and site twice" % _LOG_TAG)
+    reserved = pd.to_numeric(frame["reserved"], errors="coerce").to_numpy(dtype=float)
+    if (~np.isfinite(reserved) | (reserved < 0) | (reserved != np.floor(reserved))).any():
+        raise ValueError("%s a reservation must be a non-negative whole number" % _LOG_TAG)
+    if (frame["site_id"].astype(str) == NO_SITE).any():
+        raise ValueError("%s a reservation names no site" % _LOG_TAG)
+    out: dict = {}
+    for cell, name, site, value in zip(frame["cell"].astype(str), frame["shift_class"].astype(str),
+                                       frame["site_id"].astype(str), reserved.astype(np.int64)):
+        if value > 0:
+            out.setdefault(cell, {}).setdefault(name, {})[site] = int(value)
+    return out
+
+
+def _rate(count: int, total: int) -> str:
+    return "%d/%d (%.1f%%)" % (count, total, 100.0 * count / total) if total else "%d/0 (n/a)" % count
+
+
+def _log_reserved(reserved: pd.DataFrame, no_partner: pd.DataFrame) -> None:
+    """Per class: reserved, drawn, paired (rates), reserved slots not drawn, drawn slots left without a person of the
+    class, and the persons without a partner by reason in the cells with a reservation of the class."""
+    for name in SHIFT_CLASSES:
+        rows = reserved[reserved["shift_class"] == name]
+        n_reserved, n_drawn, n_paired = (int(rows[column].sum()) for column in ("reserved", "drawn", "paired"))
+        open_ = no_partner[(no_partner["shift_class"] == name) & no_partner["cell"].isin(set(rows["cell"]))]
+        logger.info("%s %s: reserved slots %d; drawn %s of the reserved (not drawn %s: too few slots at the site in "
+                    "the cell); with a person of the class %s of the drawn (left without one %s); in the cells with a "
+                    "reservation %d persons without a partner %s", _LOG_TAG, name, n_reserved,
+                    _rate(n_drawn, n_reserved), _rate(n_reserved - n_drawn, n_reserved), _rate(n_paired, n_drawn),
+                    _rate(n_drawn - n_paired, n_drawn), len(open_), no_partner_counts(open_)[name])
 
 
 def exchange_pairs(workers: pd.DataFrame, *, band_edges_km: Sequence[float], far_threshold_km: float,
-                   detour_factor: float, random_seed: int) -> pd.DataFrame:
+                   detour_factor: float, random_seed: int,
+                   site_reservations: pd.DataFrame | None = None) -> pd.DataFrame:
     """The pairs of the exchange (see the module docstring for the rules).
 
     Parameters
@@ -229,6 +391,11 @@ def exchange_pairs(workers: pd.DataFrame, *, band_edges_km: Sequence[float], far
         state.
     random_seed : int
         The pipeline seed; the draws use ``random_seed + SEED_OFFSET`` and the cell key.
+    site_reservations : pandas.DataFrame or None
+        :data:`RESERVATION_COLUMNS` (``site_floors.allocate_site_floors``): slots at a site reserved for persons of
+        a class in a cell (steps 3a, 3b and 5' of the module docstring); ``workers`` then needs ``site_id``. ``None``
+        or no row for a cell: that cell draws as without reservations. The reservations of a cell and class must not
+        exceed its persons of the class (raises).
 
     Returns
     -------
@@ -237,18 +404,34 @@ def exchange_pairs(workers: pd.DataFrame, *, band_edges_km: Sequence[float], far
         ``a`` takes), ``shift_class``. ``attrs``: ``no_partner`` (``person_id, shift_class, n_fitting_partners,
         reason, cell``: persons with a class on no drawn slot without a partner; ``n_fitting_partners`` counts the
         partners on the drawn slots that fitted before the pass), ``drawn_stays`` (``person_id, shift_class``:
-        persons whose own slot was drawn) and ``cells`` (per cell and class: persons, serviceable slots with a
-        positive weight, drawn slots, stays, pairs, open persons, shortage of slots).
+        persons whose own slot was drawn), ``cells`` (per cell and class: persons, serviceable slots with a
+        positive weight, drawn slots, stays, pairs, open persons, shortage of slots) and ``reserved``
+        (:data:`RESERVED_RESULT_COLUMNS`, one row per positive reservation; empty without reservations).
     """
     edges = _check_edges(band_edges_km)
+    by_cell = None
+    if site_reservations is not None:
+        _require_columns(workers, ("site_id",), "workers")
+        by_cell = _reservations_by_cell(site_reservations)
     frame = prepare_workers(workers, band_edges_km=edges, far_threshold_km=far_threshold_km,
                             detour_factor=detour_factor)
-    out = {"pairs": [], "no_partner": [], "drawn_stays": [], "cells": []}
+    out = {"pairs": [], "no_partner": [], "drawn_stays": [], "cells": [], "reserved": {}}
+    # every positive reservation is reported, also one whose cell or class has nobody (drawn 0)
+    for cell, classes in (by_cell or {}).items():
+        for name, sites in classes.items():
+            for site, value in sites.items():
+                out["reserved"][(cell, name, site)] = (value, 0, 0)
     for cell, group in frame.groupby("cell", sort=True):
         group = group.sort_values("person_id", kind="mergesort").reset_index(drop=True)
         _exchange_in_cell(cell, group, _cell_generator(cell, random_seed), edges, far_threshold_km, detour_factor,
-                          out)
+                          out, (by_cell or {}).get(cell))
     pairs = pd.DataFrame(out["pairs"], columns=PAIR_COLUMNS)
+    order = {name: index for index, name in enumerate(SHIFT_CLASSES)}
+    reserved = pd.DataFrame([key + value for key, value in
+                             sorted(out["reserved"].items(), key=lambda item: (order[item[0][1]], item[0][0],
+                                                                               item[0][2]))],
+                            columns=RESERVED_RESULT_COLUMNS)
+    pairs.attrs["reserved"] = reserved.astype({"reserved": np.int64, "drawn": np.int64, "paired": np.int64})
     pairs.attrs["no_partner"] = pd.DataFrame(out["no_partner"], columns=NO_PARTNER_COLUMNS)
     pairs.attrs["drawn_stays"] = pd.DataFrame(out["drawn_stays"], columns=["person_id", "shift_class"])
     pairs.attrs["cells"] = pd.DataFrame(out["cells"], columns=[
@@ -257,6 +440,8 @@ def exchange_pairs(workers: pd.DataFrame, *, band_edges_km: Sequence[float], far
     logger.info("%s %d workers with a place in %d cells: %d pairs %s, %d without a partner %s", _LOG_TAG, len(frame),
                 frame["cell"].nunique(), len(pairs), pairs["shift_class"].value_counts().to_dict(),
                 len(pairs.attrs["no_partner"]), no_partner_counts(pairs.attrs["no_partner"]))
+    if by_cell:
+        _log_reserved(pairs.attrs["reserved"], pairs.attrs["no_partner"])
     return pairs
 
 
