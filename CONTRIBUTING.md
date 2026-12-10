@@ -17,7 +17,7 @@ onto the `superpowers` skill chain, named in brackets.)
    `[writing-plans]`.
 4. **Isolate** — work on a branch/worktree off `main`; parallel agents get **separate
    worktrees**, never one working dir `[using-git-worktrees]`. Every subagent dispatch
-   names its model and a tool-call budget per
+   names its model and the task's expected size per
    [subagent-budget](docs/codebase/notes/subagent-budget.md).
 5. **Implement TDD** — red → green → refactor. New behaviour is **flag-gated, default-ON**
    with an explicit byte-identical **OFF-path test** `[test-driven-development]`.

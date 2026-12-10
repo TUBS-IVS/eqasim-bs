@@ -12,7 +12,7 @@ This file holds only what EVERY session needs. Topic rules live in `.claude/rule
 
 Information is maintained ONCE, machine-readable, and rendered into views. The truth hierarchy (code + synpp DAG > resolved canonical production config `configs/base_bs.yml` + `configs/overlays/test_100pct.yml` > registries and ADRs > generated views), the maintenance duties and the checker vocabularies are in `docs/DOCUMENTATION_GOVERNANCE.md` (ADR-0077). Always in force:
 
-- **`docs/generated/*.md` are NEVER edited manually and NEVER committed on a branch:** `python -m braunschweig.documentation build` to read them fresh, `... check` must show 0 FAIL (a stale view is WARN on a branch); only main's `generated-views` workflow commits them, and `docs.yml` fails a PR that changes them (ADR-0168).
+- **`docs/generated/*.md` are never edited manually and never committed on a branch:** `python -m braunschweig.documentation build` to read them fresh, `... check` must show 0 FAIL (a stale view is WARN on a branch); only main's `generated-views` workflow commits them, and `docs.yml` fails a PR that changes them (ADR-0168).
 - **GitHub issues** on `TUBS-IVS/eqasim-bs` are the ONLY backlog. Never claim validation without reference + run + comparison evidence in a run manifest `docs/runs/<run_id>.yml`.
 - **Retired** (pointer stubs; content in `docs/archive/`): `PROJECT_STATUS.md`, `PROJECT_BACKLOG.md`, the `RUNS.md` ledger, the monolithic `docs/DECISIONS.md`, the readiness register `docs/readiness/`. Never resurrect them or any parallel STATUS-style state.
 - **Non-authoritative:** `SESSION_LOG.md` (gitignored) = local session narrative; Claude memory (`~/.claude/.../memory/`) = durable lessons; `docs/superpowers/{specs,plans}/` (gitignored) = per-feature designs; `docs/features/*.md` = per-feature scientific method, no live state.
@@ -26,7 +26,7 @@ Information is maintained ONCE, machine-readable, and rendered into views. The t
 
 **Parallel branches:** merge `origin/main` into your branch before opening the PR with `git sync-main` (merges, sets `docs/generated/*` to main's state, runs the documentation check; never hand-merge a generated view — `docs/codebase/notes/merging-main.md`, ADR-0165, ADR-0168), and let CI test the pushed merge; if `main` moves before merge, merge it again and push — a green run against a stale base says nothing about the merge state (#284 + #287 turned `main` red exactly this way, each green on its own). While sibling branches are open, do not edit a shared prose file at all.
 
-**Working discipline (one task, fully closed before the next):** the canonical feature workflow is in `CONTRIBUTING.md` (brainstorm -> plan -> worktree -> TDD -> verify -> review -> PR -> record). A branch is either merged-and-deleted or explicitly parked in a GitHub issue — never just left lying around. Subagents: every dispatch names its model and a tool-call budget, per `docs/codebase/notes/subagent-budget.md`.
+**Working discipline (one task, fully closed before the next):** the canonical feature workflow is in `CONTRIBUTING.md` (brainstorm -> plan -> worktree -> TDD -> verify -> review -> PR -> record). A branch is either merged-and-deleted or explicitly parked in a GitHub issue — never just left lying around. Subagents: every dispatch names its model and the task's expected size; one review of the finished branch, per-task reviews only for `xhigh` tasks (`docs/codebase/notes/subagent-budget.md`, ADR-0222).
 
 **Mandatory at `/close` (end of every session):** step 9 of `CONTRIBUTING.md` (registries/ADRs/run manifests for what happened, rebuild + check the generated docs, `SESSION_LOG.md`; no Project board, ADR-0208), the fix-now-or-issue triage for newly discovered work (quick fixes listed in `SESSION_LOG.md`, larger work proposed as issues), and the triage check in `docs/codebase/notes/issue-and-pr-conventions.md` ("Triage check"). Where the session-retro automation of `docs/codebase/notes/agent-process-automation.md` is installed, it covers these duties automatically: nothing it learns waits for a decision (ADR-0170).
 
@@ -41,7 +41,7 @@ All code must be written in English: class, method, variable, package and file n
 
 ## Tests
 
-**Mandatory for every coding agent:** the
+**Every coding agent runs** the
 [required verification gate](docs/codebase/TESTING.md#required-agent-verification-gate)
 (`python scripts/run_tests.py`, `--check` at session start; no direct-pytest, patched,
 skipped or other-code-state substitutes; evidence recorded in the handoff/PR; both CI
@@ -49,7 +49,7 @@ platforms before merge). Locally, run only the tests the change affects, includi
 data-gated tests; the full suite runs in CI on the PR, never as parallel local runs
 (ADR-0150). How tests are written: `.claude/rules/tests.md`.
 
-## Fallback transparency (no silent fallbacks) — MANDATORY
+## Fallback transparency (no silent fallbacks)
 
 Silent fallbacks are a recurring source of hidden bugs here: a stage's primary
 (real-data / proper) method quietly fails for some or all items, a fallback catches it,
@@ -74,9 +74,9 @@ existing ones included (add missing instrumentation whenever you touch a stage):
    coverage** and wire in the rate logging — proactively across the model, not only
    when a bug appears.
 
-## No invented reference values; convergence is not validation — MANDATORY
+## No invented reference values; convergence is not validation
 
-Two related failure modes are strictly forbidden because they silently fabricate
+Two related failure modes are forbidden because they silently fabricate
 scientific claims:
 
 1. **Never invent or assert "target" / "reference" / "ground-truth" values.** A reference
