@@ -366,6 +366,20 @@ def test_role_cells_by_hand():
     assert table.drop(columns="ARS_kreis").iloc[0].tolist() == [80, 120, 44, 96, 104, 16, 24, 716]
 
 
+def test_targets_long_keeps_every_column_of_a_role_table():
+    """The long form follows the columns of the table: all eight cells of a role-split table, summing
+    to the universe; categories that name other columns are refused instead of dropping some."""
+    persons = {("03101", "18_29"): 1200, ("03101", "30plus"): 4000}
+    tables = ST.student_kreis_targets(_counts([("03101", 200, 15)]), persons, _role_shares(),
+                                      {"03101": "braunschweig"}, [YOUNG])
+    long = ST.student_targets_long(tables, persons)
+    assert list(long["category"]) == ["student_edu", "student_noedu", *ROLE_LABELS]
+    assert list(long["target_persons"]) == [80, 120, 44, 96, 104, 16, 24, 716]
+    assert set(long["universe_persons"]) == {1200}
+    with pytest.raises(ValueError, match="differ from the table's columns"):
+        ST.student_targets_long(tables, persons, ST.STUDENT_ENTRY_CATEGORIES)
+
+
 def _committed_role_inputs():
     """The committed level table, SrV tables and role mix, with persons per Kreis ending in .5."""
     from braunschweig.popsim.stage.config_keys import (

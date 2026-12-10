@@ -500,35 +500,61 @@ def test_student_switches_off_reproduce_todays_stage_tables(tmp_path):
     assert off_base == today_base
 
 
+#: The student outputs of the default switches of the code BEFORE the role split (commit 60a7a14b), for
+#: the fixture of :func:`_derive`: SHA-256 of the LF CSV text (values, not dtypes, so a Windows int32
+#: and a Linux int64 column give one digest) of the student columns of the Kreis table, of the written
+#: student targets file and of the student rows of the rendered controls, plus the report section.
+#: Regenerate only for a deliberate change of the committed level or SrV tables: run the same three
+#: renderings on a detached checkout of the code before the split (ADR-0228).
+_PRE_SPLIT_STUDENT_DIGESTS = {
+    "kreis_student_columns": "6b858301cbea8cb8142c94befabe19a6a649894eb459eeb5245d1bbce229bdc8",
+    "targets_file": "c9a2303b0043bd38d6cd70d3105e6e215c4cf039289c54a9fedd2a85726a856e",
+    "controls_student_rows": "47f39f6aa53a083545661268ace898697dfac805e93b458f46eb2cb9779226c1",
+}
+_PRE_SPLIT_STUDENT_REPORT = {
+    "entries": ["student_education_18_29", "student_education_30plus", "student_work_leg",
+                "student_season_ticket"],
+    "kreise": 2, "level_table": "braunschweig/popsim/student_level_table.csv", "region_value_cells": 4,
+    "region_value_rate": 0.5, "region_value_substitutions": 2, "students_count": 14891}
+
+
 def test_role_split_off_is_byte_identical(tmp_path):
-    """The role split off (ADR-0228): every active entry is the registered one, and the Kreis table,
-    the KREIS map, the written student targets, the stage report and the rendered controls equal those
-    of the registered entries, the stage before the split. (The seed columns of the off path:
-    test_seed_labels_by_role_and_education_day.)"""
+    """The role split off (ADR-0228): every active entry is the registered one, and the student
+    columns of the Kreis table, the written student targets, the student rows of the rendered
+    controls and the report section equal those of the code before the split (pinned digests); the
+    controls rendered from the active entries equal those rendered from their names. (The seed
+    columns of the off path: test_seed_labels_by_role_and_education_day.)"""
+    import hashlib
+
     from braunschweig.popsim import stage
 
-    active, table, controls_map, household = _derive(
+    def sha(text):
+        return hashlib.sha256(text if isinstance(text, bytes) else text.encode("utf-8")).hexdigest()
+
+    active, table, _map, _household = _derive(
         tmp_path / "off", {stage.KEY_STUDENT_EDUCATION_ROLE_SPLIT: False})
     assert all(any(entry is registered for registered in kac.REGISTRY) for entry in active)
-    names = [entry.name for entry in active]
-    _entries, today, today_map, today_household = _derive(
-        tmp_path / "today", entries=[ENTRY[name] for name in names])
-    pd.testing.assert_frame_equal(table, today)
-    assert (controls_map, household) == (today_map, today_household)
-    assert ((tmp_path / "off" / stage.STUDENT_TARGETS_FILE).read_bytes()
-            == (tmp_path / "today" / stage.STUDENT_TARGETS_FILE).read_bytes())
-    off_report = {k: v for k, v in _student_report(tmp_path / "off").items() if k != "table"}
-    today_report = {k: v for k, v in _student_report(tmp_path / "today").items() if k != "table"}
-    assert off_report == today_report
 
     def controls(entries):
         return stage._build_control_frame(
             "catalog", None, "mid", ("tier0", "tier1", "tier2", "tier3"), True, entries, "uniform",
             fine_teen_age_bands=True, ownership_grid_on=True)
     off_controls, off_base = controls(active)
-    today_controls, today_base = controls(tuple(names))
-    pd.testing.assert_frame_equal(off_controls, today_controls)
-    assert off_base == today_base
+    student_columns = ["ARS_kreis"] + [c for c in table.columns if c.startswith("student_")]
+    rendered = {
+        "kreis_student_columns": table[student_columns].to_csv(index=False, lineterminator="\n"),
+        "targets_file": (tmp_path / "off" / stage.STUDENT_TARGETS_FILE).read_bytes(),
+        "controls_student_rows": off_controls[off_controls["control_field"].str.startswith("student_")]
+        .to_csv(index=False, lineterminator="\n"),
+    }
+    for name, digest in _PRE_SPLIT_STUDENT_DIGESTS.items():
+        assert sha(rendered[name]) == digest, (name, rendered[name])
+    report = {k: v for k, v in _student_report(tmp_path / "off").items() if k != "table"}
+    assert report == _PRE_SPLIT_STUDENT_REPORT
+
+    names_controls, names_base = controls(tuple(entry.name for entry in active))
+    pd.testing.assert_frame_equal(off_controls, names_controls)
+    assert off_base == names_base
     # The switch on (the default) renders the eight cells of the role variant instead of the four.
     from tests.stage_context import KreisToggleContext
     on_controls, _ = controls(stage.active_kreis_entries(KreisToggleContext(), "mid"))

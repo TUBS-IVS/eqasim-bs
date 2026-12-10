@@ -21,8 +21,8 @@ ADR-0211 gives the non-students of each age range one cell pair, "other adults w
 ASSUMPTIONS:
 
 - **Role mix held.** The counts of apprentices and pupils per Kreis are held at the level of run `mid-diary-compatibility-2026-12-07` (data record [`education_role_mix`](../registry/data/education_role_mix.yml)). It is a model output held constant, not an official school membership and not a reference value. The official counts of pupils and apprentices by residence (school statistics of the school-commuting plan) replace it.
-- **No Kreis difference inside a role, ages 18 to 29.** The role shares are regional: the role table holds 167 apprentices and 166 pupils aged 18 to 29 among the SrV respondents of the region (`n_unweighted`), on average fewer than 30 per surveyed Kreis, the cell minimum of rule 1 of ADR-0211.
-- **No role split for the ages 30 or older.** The role table has 34 apprentices and no pupil aged 30 or older among the respondents; the entry keeps one pair for all non-students, with a share per Kreis.
+- **No Kreis difference inside a role, ages 18 to 29.** The role shares are regional: the respondents per role of the region (column `n_unweighted` of the `18_29` rows of the [role table](../../eqasim-data/data/braunschweig/srv/srv2023_education_leg_by_role.csv)), spread over the seven surveyed Kreise, give apprentices and pupils on average fewer respondents per Kreis than the 30-respondent cell minimum of rule 1 of ADR-0211.
+- **No role split for the ages 30 or older.** Few apprentices and no pupils aged 30 or older are among the respondents (the `30plus` rows of the same table); the entry keeps one pair for all non-students, with a share per Kreis.
 
 ## Alternatives considered
 

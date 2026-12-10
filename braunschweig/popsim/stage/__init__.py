@@ -726,23 +726,28 @@ _COMMITTED_DATA_FILES = (
 )
 
 
-def _committed_data_file_digests(data_path, configured_relpaths=()) -> dict:
+def _committed_data_file_digests(data_path, configured_relpaths=None) -> dict:
     """``{path relative to data_path: LF-normalised sha256}`` of every committed data file.
 
     The files are the Kreis target CSV of every ``kreis_attribute_control.REGISTRY`` entry
     (derived from the registry, never listed by hand) plus ``_COMMITTED_DATA_FILES`` plus
-    ``configured_relpaths`` (inputs whose path is a config value, e.g. the role mix table). A missing
-    file raises ``RuntimeError``: ``execute()`` cannot run without it, and a token that skipped
-    it would hide the missing input.
+    ``configured_relpaths``, ``{config key: path relative to data_path}`` of the inputs whose path is
+    a config value (the role mix table, ADR-0228). A missing file raises ``RuntimeError``: ``execute()``
+    cannot run without it, and a token that skipped it would hide the missing input. The message of a
+    configured input names its config key, the setting to correct.
     """
     from braunschweig.popsim import kreis_attribute_control  # deferred like the other helpers
-    relpaths = [control.target_csv_relpath for control in kreis_attribute_control.REGISTRY]
-    relpaths.extend(_COMMITTED_DATA_FILES)
-    relpaths.extend(str(relpath) for relpath in configured_relpaths)
+    relpaths = {control.target_csv_relpath: None for control in kreis_attribute_control.REGISTRY}
+    relpaths.update({relpath: None for relpath in _COMMITTED_DATA_FILES})
+    relpaths.update({str(relpath): key for key, relpath in (configured_relpaths or {}).items()})
     digests = {}
-    for relpath in relpaths:
+    for relpath, key in relpaths.items():
         path = Path(data_path) / relpath
         if not path.is_file():
+            if key is not None:
+                raise RuntimeError(
+                    f"[braunschweig.popsim.stage] input {relpath!r} of config key {key!r} not found at "
+                    f"{path} (relative to config key 'data_path'); point {key} at an existing table.")
             raise RuntimeError(
                 f"[braunschweig.popsim.stage] committed data file {relpath!r} not found at {path} "
                 "(config key 'data_path'); restore it from the repository.")
@@ -914,7 +919,8 @@ def validate(context):
     token["populationsim_commit"] = tool_version.expected_populationsim_commit(project_dir)
     token["populationsim_lock_hash"] = tool_version.lock_content_hash(project_dir)
     token["files"] = _committed_data_file_digests(
-        context.config("data_path"), (context.config(KEY_STUDENT_EDUCATION_ROLE_MIX_PATH),))
+        context.config("data_path"),
+        {KEY_STUDENT_EDUCATION_ROLE_MIX_PATH: context.config(KEY_STUDENT_EDUCATION_ROLE_MIX_PATH)})
     # The PopulationSim settings file lives outside the repository (KEY_SETTINGS); its path is a
     # config value, so only its CONTENT needs the digest. execute() cannot run without it.
     settings_path = Path(context.config(KEY_SETTINGS))
@@ -3294,7 +3300,8 @@ def _build_student_kreis_targets(context, student_entries, kreise, *, young_pers
     counts = counts[counts["ars5"].isin(kreise)].reset_index(drop=True)
     shares = _st.read_student_shares(
         data_path, kreise, home_areas=context.config(KEY_STUDENT_HOME_AREA_KREISE), role_split=role_split,
-        role_mix_path=context.config(KEY_STUDENT_EDUCATION_ROLE_MIX_PATH) if role_split else None)
+        role_mix_path=context.config(KEY_STUDENT_EDUCATION_ROLE_MIX_PATH) if role_split else None,
+        role_mix_key=KEY_STUDENT_EDUCATION_ROLE_MIX_PATH)
     persons_by_range = {}
     for kreis in kreise:
         persons_by_range[(kreis, _st.AGE_RANGE_YOUNG)] = float(young_persons[kreis])

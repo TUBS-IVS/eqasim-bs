@@ -307,19 +307,19 @@ def _read_role_shares(data_path, expected_kreise: Sequence[str], other_path: Pat
     return by_role, by_kreis
 
 
-def _read_role_mix(data_path, relpath, expected_kreise: Sequence[str]) -> dict[str, tuple[float, float]]:
+def _read_role_mix(data_path, relpath, expected_kreise: Sequence[str],
+                   source: str) -> dict[str, tuple[float, float]]:
     """``{Kreis: (apprentice share, pupil share)}`` of the role mix table ``relpath`` (under ``data_path``).
 
     Every Kreis of ``expected_kreise`` needs exactly one row and both shares in [0, 1]; ``ValueError``
-    naming the file, the column or the Kreis otherwise. Wolfsburg has its own row (the mix is a model
-    measurement, not a survey)."""
-    from braunschweig.popsim.stage.config_keys import KEY_STUDENT_EDUCATION_ROLE_MIX_PATH as key
+    naming the file, the column or the Kreis otherwise, and ``source`` (where the path came from, e.g.
+    the stage's config key). Wolfsburg has its own row (the mix is a model measurement, not a survey)."""
     if relpath is None:
-        raise ValueError(f"{_LOG_TAG} the role split needs the role mix table ({key})")
+        raise ValueError(f"{_LOG_TAG} the role split needs the role mix table ({source})")
     path = Path(data_path) / str(relpath)
     if not path.is_file():
-        raise ValueError(f"{_LOG_TAG} the role mix table {path} ({key}) does not exist; restore it or point "
-                         "the key at the table (scripts/measure_education_role_mix.py writes one)")
+        raise ValueError(f"{_LOG_TAG} the role mix table {path} ({source}) does not exist; restore it or "
+                         "point the setting at the table (scripts/measure_education_role_mix.py writes one)")
     table = pd.read_csv(path, comment="#", dtype={"ars5": str})
     missing = [column for column in ("ars5", "apprentice_share", "pupil_share") if column not in table.columns]
     if missing:
@@ -330,7 +330,7 @@ def _read_role_mix(data_path, relpath, expected_kreise: Sequence[str]) -> dict[s
         rows = table[table["ars5"] == kreis]
         if len(rows) != 1:
             raise ValueError(f"{_LOG_TAG} {path.name}: expected exactly one row with ars5={kreis}, found "
-                             f"{len(rows)} ({key})")
+                             f"{len(rows)} ({source})")
         shares = []
         for column in ("apprentice_share", "pupil_share"):
             value = float(rows[column].iloc[0])
@@ -347,7 +347,8 @@ def _read_role_mix(data_path, relpath, expected_kreise: Sequence[str]) -> dict[s
 def read_student_shares(data_path, expected_kreise: Sequence[str],
                         areas: Sequence[str] | None = None,
                         home_areas: Mapping[str, Sequence[str]] | None = None,
-                        role_split: bool = False, role_mix_path: str | None = None) -> StudentShares:
+                        role_split: bool = False, role_mix_path: str | None = None,
+                        role_mix_key: str | None = None) -> StudentShares:
     """Read the committed SrV tables under ``data_path``; no fallback.
 
     ``home_areas`` (the value of ``config_keys.KEY_STUDENT_HOME_AREA_KREISE``) is checked against the
@@ -366,7 +367,9 @@ def read_student_shares(data_path, expected_kreise: Sequence[str],
     ``role_split`` (ADR-0228) also reads :data:`ROLE_SHARES_RELPATH` (the regional share per role aged
     18 to 29, the 30plus share of the non-students per Kreis, Wolfsburg the region's; its education-leg
     definition must equal that of :data:`OTHER_ADULTS_RELPATH`) and the role mix table ``role_mix_path``
-    (relative to ``data_path``, one row per Kreis of ``expected_kreise``). Without it the shares are read
+    (relative to ``data_path``, one row per Kreis of ``expected_kreise``; ``role_mix_key`` names the
+    setting it came from in the errors, the stage passes its config key, so this module never imports
+    the stage package for it). Without it the shares are read
     exactly as before the split and the role fields stay ``None``.
     """
     regional_path, regional = _read_table(
@@ -420,7 +423,8 @@ def read_student_shares(data_path, expected_kreise: Sequence[str],
     by_role, by_kreis_30plus = _read_role_shares(data_path, expected_kreise, other_path)
     return replace(shares, role_education_share_18_29=by_role,
                    non_student_education_share_30plus_by_kreis=by_kreis_30plus,
-                   role_mix_by_kreis=_read_role_mix(data_path, role_mix_path, expected_kreise))
+                   role_mix_by_kreis=_read_role_mix(data_path, role_mix_path, expected_kreise,
+                                                    role_mix_key or "argument role_mix_path"))
 
 
 def area_of_kreis_from_home_areas(home_areas: Mapping[str, Sequence[str]],
@@ -740,19 +744,29 @@ def student_targets_long(tables: Mapping[str, pd.DataFrame],
     Columns ``ars5, control, category, target_persons, universe_persons, target_share``; ``control`` is
     the entry name, ``universe_persons`` is ``round(persons of the entry's age range)`` (what the row of
     the entry sums to) and ``target_share = target_persons / universe_persons`` (NaN for an empty
-    universe). ``categories`` must be those the tables were built with (the stage passes the categories
-    of its active entries, the eight role categories under the role split of ADR-0228).
+    universe). The categories of an entry are those of its table's columns (``<entry>_<category>``, in
+    column order), so a table built with the eight role categories of ADR-0228 keeps all of them.
+    ``categories``, when given (the stage passes the categories of its active entries), must name exactly
+    those columns in that order; ``ValueError`` otherwise, so a column is never dropped silently.
     """
-    labels = _entry_categories(categories)
     rows = []
     for name, table in tables.items():
         if name not in STUDENT_ENTRY_AGE_RANGE:
             raise ValueError(f"{_LOG_TAG} unknown student entry {name!r}")
+        prefix = f"{name}_"
+        columns = [column for column in table.columns if column != _KREIS_COLUMN]
+        foreign = [column for column in columns if not column.startswith(prefix)]
+        if foreign:
+            raise ValueError(f"{_LOG_TAG} entry {name}: table columns {foreign} do not belong to the entry")
+        labels = [column[len(prefix):] for column in columns]
+        if categories is not None and list(categories.get(name, ())) != labels:
+            raise ValueError(f"{_LOG_TAG} entry {name}: the categories {list(categories.get(name, ()))} differ "
+                             f"from the table's columns {labels}")
         age_range = STUDENT_ENTRY_AGE_RANGE[name]
         for record in table.to_dict("records"):
             kreis = str(record[_KREIS_COLUMN])
             universe = kac.round_count(_persons(persons_by_range, kreis, age_range))
-            for label in labels[name]:
+            for label in labels:
                 target = int(record[f"{name}_{label}"])
                 rows.append({"ars5": kreis, "control": name, "category": label,
                              "target_persons": target, "universe_persons": universe,

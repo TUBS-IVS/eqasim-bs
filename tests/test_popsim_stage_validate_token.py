@@ -42,6 +42,7 @@ from __future__ import annotations
 import importlib
 import inspect
 import pkgutil
+import re
 import shutil
 from pathlib import Path
 from types import SimpleNamespace
@@ -691,6 +692,10 @@ def test_the_student_entry_inputs_are_hashed(data_copy):
     changed = stage.validate(_context(data_copy))
     assert {rel for rel in baseline["files"] if changed["files"][rel] != baseline["files"][rel]} == {
         stage.DEFAULT_STUDENT_EDUCATION_ROLE_MIX_PATH}
+    # Missing, the role mix is a wrong setting, not a lost committed file: the message names its key.
+    mix.unlink()
+    with pytest.raises(RuntimeError, match=re.escape(stage.KEY_STUDENT_EDUCATION_ROLE_MIX_PATH)):
+        stage.validate(_context(data_copy))
 
 
 @pytest.mark.parametrize("relpath", (
