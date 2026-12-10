@@ -49,7 +49,12 @@ pipeline:
     was taken with the code files of the earlier commit 40ea82de: baseline, commit 7ce106ac alone, 110 stages,
     97 HIT, 13 stale; with those code files 111 stages, 97 HIT, 14 stale; the only stale stage that is not in the
     baseline list is braunschweig.synthesis.regular_locations.stage, the other stale ones are the run's required
-    targets. No gate summary for the final code state (7d31df8f) is recorded; the final driver log shows the two
+    targets. No gate summary for the final code state (7d31df8f) is recorded (the server was unreachable). The earlier
+    gate still holds for it: git diff 40ea82de 7d31df8f touches only fixed_workplace.py, output.py and stage.py of
+    braunschweig/synthesis/regular_locations and the comparison script, which only the register stage and
+    synthesis.output import, and both were already stale or required targets, so no cached upstream stage can be
+    newly invalidated; the later commit 661be370 adds only a warning and comments to fixed_workplace.py, so the
+    register output of this run is the output of the branch head; the final driver log shows the two
     stages executed from the read-only cache. The simulation was not run: the register is a sink and changes no
     trip, plan or simulation input.
 classification:

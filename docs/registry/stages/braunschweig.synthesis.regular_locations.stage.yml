@@ -57,7 +57,9 @@ notes: 'Outputs: <prefix>regular_locations.parquet and <prefix>regular_locations
   the semantic digests of the helper modules and of the stage, and the sha256 of the MiD person file and of the MiD trip file
   (MiD2023_Wege.csv) when the source is mid (the files lie outside the repository; the person file decides every
   reported answer, the trip file the donors'' own-workplace day and so the imputation shares). Fallbacks, each counted and logged
-  as a rate: the group share replaced by the overall share (log marker ''[regular fixed workplace]''); unresolved
+  as a rate: an imputation cell (P_TAET x own-workplace day) with too few donors replaced by its P_TAET share
+  (first fallback, imputed_with_group_share, warns above FALLBACK_WARN_SHARE of employed-code residents), then by the
+  overall share (second fallback, imputed_with_overall_share, same warning bound; log marker ''[regular fixed workplace]''); unresolved
   residents by reason, bounded by max_unresolved_share (warns from a third of it, raises above it; marker ''[regular
   locations]''); fixed persons off the OD cells (marker ''[regular work allocation]'', warns above
   MAX_FIXED_OFF_OD_SHARE, raises from FIXED_OFF_OD_RAISE_SHARE); a site lookup without a places row, site left null
