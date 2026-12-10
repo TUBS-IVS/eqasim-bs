@@ -216,8 +216,9 @@ already carries the contrib's level-of-service suffixes (`Satur.`, `St+Go`, `St+
   year per file and refuses a mixed file.
 - **B2. Conversion in Python, `braunschweig/emissions/hbefa51.py` (implementing session).** It writes the warm
   average and warm detailed tables in the contrib layout from one weighted 5.1 export at sub-segment level. The
-  average table is the `Weight`-weighted mean of the sub-segments; ASSUMPTION, to check against a 5.1 export at
-  vehicle-category level: HBEFA weights the same way. A1 placed the conversion in `braunschweig.data.hbefa`; it
+  average table is the `Weight`-weighted mean of the sub-segments; checked 2026-12-10 against HBEFA's own export at
+  vehicle-category level: equal on all 22,050 values up to a relative 1.7e-08 (run manifest
+  emissions-hbefa51-all-pollutants-2026-12-10). A1 placed the conversion in `braunschweig.data.hbefa`; it
   sits next to the other emissions modules instead, because it is a one-off tool run by the licence holder, not a
   stage, and the stage keeps reading finished tables.
 - **B3. Plug-in hybrids and bifuel cars: both energies weighted by their share of the vehicle-km (owner,

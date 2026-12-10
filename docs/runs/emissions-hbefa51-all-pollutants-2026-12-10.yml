@@ -16,7 +16,7 @@ configuration:
     manifest. max_unweighted_share 0.05 (default).'
 sampling:
   rate: not applicable (an emission-factor table, no demand)
-  scope: 'The whole export: 3,406,415 data rows.'
+  scope: 'The whole export: 3,406,415 data rows; the vehicle-category export of the same query for the check.'
   notes: 'No simulation output and no emission of any run is involved.'
 pipeline:
   targets: []
@@ -54,3 +54,12 @@ validation:
     export.'
   artifact: none
   notes: 'Consistency of two exports of the same application and settings, not a validation.'
+- metric: own vehicle-category averages against HBEFA's own vehicle-category export
+  reference: 'eqasim-data/hbefa51/exports/hbefa51_2024_hot_vehcat_urban.csv of 2026-12-10 (main checkout,
+    gitignored; 11,155,865 bytes): the same query at fleet aggregation vehcat, 49,350 rows'
+  result: 'All 22,050 average rows (6 categories x 21 components x 175 situations) found in the HBEFA export,
+    none missing. Largest relative EFA difference 1.65e-08 (in every component, on coach rows), largest
+    speed difference 6.1e-06 km/h. The Weight-weighted mean of the sub-segments is what HBEFA computes; the
+    assumption of ADR-0209 B2 holds.'
+  artifact: none
+  notes: 'The residual is the rounding of the exported weights (they sum to 1 within about 1e-08).'

@@ -28,7 +28,8 @@ storage:
     No fixed path. The four files are named by the config keys hbefa_cold_average_path,
     hbefa_warm_average_path, hbefa_cold_detailed_path and hbefa_warm_detailed_path, which have no default
     (stage braunschweig.data.hbefa). Keep the files outside the repository or under the gitignored
-    eqasim-data/; never commit them.
+    eqasim-data/; never commit them. Convention since 2026-12-10: the HBEFA 5.1 client in
+    eqasim-data/hbefa51/client/, raw exports in eqasim-data/hbefa51/exports/ (gitignored by eqasim-data/*).
   committed: false
   local_only: true
 verification:

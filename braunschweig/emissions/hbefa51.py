@@ -16,8 +16,9 @@ one traffic scenario, one ambient pattern, gradient 0 %.
 Output (contrib layout, ``;``):
 
 * ``warm_average``: per vehicle category, component and traffic situation, ``EFA_weighted`` =
-  sum(Weight * EFA) / sum(Weight) and ``V_weighted`` likewise over the sub-segments. ASSUMPTION
-  (to check against a 5.1 export at vehicle-category level): this is how HBEFA itself weights.
+  sum(Weight * EFA) / sum(Weight) and ``V_weighted`` likewise over the sub-segments. Checked against
+  HBEFA's own vehicle-category export (run manifest emissions-hbefa51-all-pollutants-2026-12-10): equal up
+  to rounding.
 * ``warm_detailed``: one row per fleet key (technology, size class, concept) the vehicle stage can
   write and per component and traffic situation. The committed ``hbefa51_crosswalk.csv`` names
   the 5.1 sub-segments behind each fleet concept; the row is their Weight-weighted mean. So the
