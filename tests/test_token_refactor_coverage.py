@@ -47,7 +47,8 @@ REPO = pathlib.Path(__file__).resolve().parents[1]
 #: 2026-12-08 on branch feature/i728-indicator-catalogue: 82 (+2 braunschweig.indicators.compute,
 #: braunschweig.indicators.climate, ADR-0221).
 #: 2026-12-08 on branch feature/i692-emission-events-stage: 83 (+1 braunschweig.emissions.vehicle_link_events, #692).
-EXPECTED_SOURCE_HASHING_STAGES = 83
+#: 2026-12-10 on branch feature/i746-adult-education: 84 (+1 braunschweig.data.schools.adult_learning_venues, ADR-0227).
+EXPECTED_SOURCE_HASHING_STAGES = 84
 
 #: Stages whose token holds a non-source part (data files, sizes) next to the module digests.
 _COMPOSITE_STAGES = {

@@ -896,6 +896,15 @@ config:
   education_adult_min_age: 30
   education_adult_slope: -0.15
   education_adult_max_radius_km: 30.0
+  # Adult learning venues (#746, ADR-0227): ON, the adult education draw chooses among the committed venues (adult
+  # education centres, professional academies, training sites), weighted by teaching places, with the slope and radius
+  # above; the school buildings are no candidates. OFF is the draw above, byte for byte. ASSUMPTION: taught interest
+  # courses follow the MiD leisure coding and second-chance schools belong to the pupil route, so only the audiences
+  # general and professional count. The weight column is one of weight_low, choice_weight, weight_high (uncalibrated).
+  education_adult_venues_enabled: true
+  education_adult_venues_path: braunschweig/adult_education/adult_education_venues.csv
+  education_adult_venue_audiences: [general, professional]
+  education_adult_venue_weight: choice_weight
 
   # --- Vehicle fleet (all features ON) ---
   vehicles_method: household
