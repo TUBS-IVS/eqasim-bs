@@ -9,19 +9,22 @@ feature workflow in `CONTRIBUTING.md`; it does not replace any of its steps.
 1. **Size the task, not the agent.** One implementer should finish a task in about
    80 tool calls. If the plan cannot name the 1-3 files and the tests a task touches,
    split the task before dispatching it.
-2. **Every dispatch prompt names the model and the budget**, for example:
-   "Model: sonnet. Budget: about 80 tool calls. At about 120, stop, commit what passes,
-   and report REMAINING." A subagent never inherits the session model by omission.
-3. **Reviews stay, but bounded.** One task review (spec compliance and code quality in
-   one dispatch, sonnet), then one scoped re-review of the fix diff only. After the second
-   failed fix round the controller takes the task over instead of running further rounds.
-   The most capable model is reserved for the final whole-branch review.
+2. **Every dispatch prompt names the model and the expected size**, for example:
+   "Model: sonnet. Expected size: about 80 tool calls." The size is a planning signal, not
+   a stop line: a subagent that runs far beyond it finishes the task and says so in its
+   report. A subagent never inherits the session model by omission.
+3. **One review, at the end** (ADR-0222). The finished branch gets one review against the
+   plan's completion criteria, on the most capable model; it sends specific failures back
+   to the implementer, and after the second failed fix round the controller takes the task
+   over. A task gets its own review (Opus `high`) only where a mistake would silently
+   corrupt results, which are the tasks the plan marks with effort `xhigh`. This replaces
+   the per-task spec and code-quality reviews of `superpowers:subagent-driven-development`.
 4. **Keep shell output short inside subagents too:** `tail`/`grep` long output, never
    paste full logs into the context. `scripts/run_tests.py` already runs pytest with
    `-q --tb=short` for every selection, test paths included; do not add `-v` or a longer
    `--tb` unless a failure needs it.
-5. **Record the call count per task** in the plan ledger. A task that overran its budget
-   is split before the next task of its kind is dispatched.
+5. **Record the call count per task** in the plan ledger. A task that ran far beyond its
+   expected size is split before the next task of its kind is dispatched.
 6. **Fan-out needs the owner's OK** (model, plan, scale) before dispatch, and at most
    three implementers run in parallel.
 7. **Dispatch the tool-restricted agent type, not `general-purpose`, when one fits.**
@@ -60,7 +63,8 @@ Within the 326 subagents, length dominates, not count:
 A long agent re-reads its whole accumulated context on every call, so each call costs
 more than twice as much as in a short one. By role, implementers took 70 % of the
 subagent cost, task reviews 18 %, re-reviews 4 %, fix rounds 3 %. Cutting reviews was
-therefore rejected as the lever: it saves little and costs quality.
+first rejected as the lever on the ground that it costs quality; ADR-0222 reversed that,
+since the quality effect was never measured.
 
 ## Expected effect (assumption)
 
