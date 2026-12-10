@@ -755,8 +755,8 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
     the agents at a documented shift site take at least the floor share of the site as the share of ``early`` and of
     ``late`` (``incommuter_classes.expected_class_counts``; ADR-0225). The report then also holds ``floor_sites`` (per
     site and class: agents, expected by the residents' mix, expected with the floor, allocated, final) and
-    ``site_floor_raise`` (the cells and agents the floor raises, per class). Without it the frames are those of the
-    residents' mix alone.
+    ``site_floor_raise`` (the cells and agents the floor raises, per class) and ``site_floor_coverage`` (the agents at
+    floor sites and the listed sites without an agent). Without it the frames are those of the residents' mix alone.
     """
     if shift_days_enabled and (resident_class_shares is None or workplace_places is None or class_random_seed is None):
         raise ValueError("build_incommuter_frames: shift_days_enabled needs resident_class_shares, workplace_places "
@@ -805,7 +805,7 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
             # one.
             frames["persons"] = frames["persons"].assign(work_location_id=pd.Series(dtype=object))
             frames["shift_classes"] = _empty_shift_class_report(shift_class_fallback_warn_share,
-                                                                  site_floors_on=site_floor_shares is not None)
+                                                                  site_floor_shares=site_floor_shares)
         return frames
 
     ids = make_incommuter_ids(n, n_residents, n_resident_households)
@@ -1807,7 +1807,8 @@ def _realised_districts(work_location_ids, zgb_work):
 
 def _class_agents(person_ids, district, work_location_ids, workplace_places):
     """The agents frame of ``incommuter_classes.allocate_incommuter_classes``: ``agent_id, district, town,
-    place_type`` (``None`` where the workplace has no place) and ``site_id`` (``places.NO_SITE`` at no site). ``district`` is the REALISED workplace district
+    place_type`` (``None`` where the workplace has no place) and ``site_id`` (``places.NO_SITE`` at no site).
+    ``district`` is the REALISED workplace district
     (:func:`_realised_districts`), so the allocation groups the agents where their town and prior come from. A
     workplace without a row in the places stage raises (the stage covers every work candidate, so a missing row is a
     broken join)."""
@@ -1955,7 +1956,8 @@ def _shift_class_report(agent_classes, emitted_class, activities, person_ids, re
     (:data:`DISTRICT_BASIS`) and class (expected, allocated, emitted by the drawn donors before any imputation, in the
     final plans), the transitions from the emitted to the final class, the priors, the fairness per cell size, the
     donor pools, the draws per district and class, and the agents per requested and realised district. With
-    ``agent_site`` (the site of every agent, floor shares on) also ``floor_sites`` and ``site_floor_raise``
+    ``agent_site`` (the site of every agent, floor shares on) also ``floor_sites``, ``site_floor_coverage`` and
+    ``site_floor_raise``
     (:func:`_floor_site_rows`, ``incommuter_classes.expected_class_counts``)."""
     classes = _incommuter_classes.INCOMMUTER_CLASSES
     work = activities[activities["purpose"] == "work"].drop_duplicates("person_id").set_index("person_id")
@@ -2020,15 +2022,17 @@ def _shift_class_report(agent_classes, emitted_class, activities, person_ids, re
     if agent_site is not None:
         report["floor_sites"] = _floor_site_rows(agent_classes, final_class, agent_site)
         report["site_floor_raise"] = agent_classes.attrs["site_floor"]
+        report["site_floor_coverage"] = agent_classes.attrs["site_floor_coverage"]
     return report
 
 
-def _empty_shift_class_report(warn_share, site_floors_on=False) -> dict:
+def _empty_shift_class_report(warn_share, site_floor_shares=None) -> dict:
     """The ``shift_classes`` report of a run with the classes on and no in-commuter in the sample (an empty inbound
     selection, or positive flows rounded to zero at the sampling rate): the keys of :func:`_shift_class_report` with
     zero counts, so an enabled empty run is told apart from a disabled one. No donor pool is built (nothing is
-    drawn), so the pools and reasons are 0. ``site_floors_on`` adds the empty ``floor_sites`` and the zero counts of
-    ``site_floor_raise``."""
+    drawn), so the pools and reasons are 0. ``site_floor_shares`` (the floor table, when the floor shares are on) adds the empty
+    ``floor_sites``, the zero counts of ``site_floor_raise`` and ``site_floor_coverage`` with every listed site
+    without an agent."""
     counts = {"n_agents": 0, **{f"n_{prior}": 0 for prior in (
         _incommuter_classes.PRIOR_CELL, _incommuter_classes.PRIOR_REGION, _incommuter_classes.PRIOR_NONE,
         _incommuter_classes.PRIOR_NO_PLACE)}}
@@ -2048,7 +2052,10 @@ def _empty_shift_class_report(warn_share, site_floors_on=False) -> dict:
         "fallback_rates": _incommuter_classes.check_fallback_rates(counts, not_representable, 0,
                                                                     warn_share=warn_share),
     }
-    if site_floors_on:
+    if site_floor_shares is not None:
+        listed = sorted(set(site_floor_shares["site_id"].astype(str)))
+        report["site_floor_coverage"] = {"n_agents": 0, "agents_at_floor_sites": 0, "listed_sites": len(listed),
+                                         "listed_sites_with_agent": 0, "sites_without_agent": listed}
         report["floor_sites"] = []
         report["site_floor_raise"] = {cls: {"cells_raised": 0, "cells_at_floor_sites": 0, "agents_raised": 0,
                                             "agents_at_floor_sites": 0} for cls in _incommuter_classes.FLOOR_CLASSES}

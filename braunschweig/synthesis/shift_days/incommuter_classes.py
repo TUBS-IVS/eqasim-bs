@@ -245,7 +245,10 @@ def expected_class_counts(agents: pd.DataFrame, shares: pd.DataFrame, *,
     alone) and ``floor_share_early``, ``floor_share_late`` (NaN outside the sites of the table); ``share_*`` and
     ``expected_*`` are the values with the floor, and ``attrs["site_floor"]`` holds per class of
     :data:`FLOOR_CLASSES` ``cells_raised``, ``cells_at_floor_sites``, ``agents_raised`` and
-    ``agents_at_floor_sites`` (a cell is raised where the floor share is above the residents' share).
+    ``agents_at_floor_sites`` (a cell is raised where the floor share is above the residents' share), and
+    ``attrs["site_floor_coverage"]``: ``n_agents``, ``agents_at_floor_sites``, ``listed_sites``,
+    ``listed_sites_with_agent`` and ``sites_without_agent`` (the listed sites no agent works at; a warning when
+    the table is not empty and matches no agent).
     """
     _require(shares, SHARE_COLUMNS, "expected_class_counts (shares)")
     with_site = site_floor_shares is not None
@@ -279,11 +282,14 @@ def expected_class_counts(agents: pd.DataFrame, shares: pd.DataFrame, *,
     if with_site:
         cells["residents_expected_early"] = n * cells["share_early"].to_numpy()
         cells["residents_expected_late"] = n * cells["share_late"].to_numpy()
-        floor_stats = _lift_to_floor_shares(cells, _floor_by_site(site_floor_shares))
+        floor_stats, floor_coverage = _lift_to_floor_shares(cells, _floor_by_site(site_floor_shares))
     bad = (cells["share_early"] < 0) | (cells["share_late"] < 0) | (cells["share_early"] + cells["share_late"] > 1 + 1e-12)
     if bad.any():
+        named = [tuple(row[:-2]) + (f"early {row[-2]:.4f}", f"late {row[-1]:.4f}")
+                 for row in cells.loc[bad, cell_keys + ["share_early", "share_late"]].itertuples(index=False)][:5]
         raise ValueError(f"expected_class_counts: shares outside [0, 1] or summing above 1 in {int(bad.sum())} cell(s)"
-                         + (" (after the floor shares)" if with_site else ""))
+                         + (" (after the floor shares)" if with_site else "")
+                         + f"; first cells ({', '.join(cell_keys)}, shares): {named}")
     cells["expected_early"] = n * cells["share_early"].to_numpy()
     cells["expected_late"] = n * cells["share_late"].to_numpy()
     cells["expected_other"] = np.clip(n - cells["expected_early"] - cells["expected_late"], 0.0, None)
@@ -292,16 +298,23 @@ def expected_class_counts(agents: pd.DataFrame, shares: pd.DataFrame, *,
         f"n_{name}": int(by_prior.get(name, 0)) for name in (PRIOR_CELL, PRIOR_REGION, PRIOR_NONE, PRIOR_NO_PLACE)}})
     if with_site:
         cells.attrs["site_floor"] = floor_stats
+        cells.attrs["site_floor_coverage"] = floor_coverage
     return cells
 
 
-def _lift_to_floor_shares(cells: pd.DataFrame, floor: pd.DataFrame) -> dict:
+def _lift_to_floor_shares(cells: pd.DataFrame, floor: pd.DataFrame) -> tuple:
     """Raise ``share_early`` and ``share_late`` of ``cells`` (in place) at the sites of ``floor`` to the floor share
-    where the residents' share is lower; adds ``floor_share_early`` and ``floor_share_late``. Returns the counts per
-    class (``expected_class_counts``, ``attrs["site_floor"]``) and logs each as a rate."""
+    where the residents' share is lower; adds ``floor_share_early`` and ``floor_share_late``. Returns ``(stats,
+    coverage)``, the two ``attrs`` of :func:`expected_class_counts` (``site_floor``, ``site_floor_coverage``), and logs
+    both with their denominators; warns when the table lists sites and no agent works at one of them."""
     at_floor = cells["site_id"].isin(floor.index).to_numpy()
     n = cells["n_agents"].to_numpy(dtype=float)
     stats = {}
+    with_agent = sorted(set(cells.loc[at_floor, "site_id"]))
+    without_agent = sorted(set(floor.index) - set(with_agent))
+    coverage = {"n_agents": int(n.sum()), "agents_at_floor_sites": int(n[at_floor].sum()),
+                "listed_sites": int(len(floor)), "listed_sites_with_agent": len(with_agent),
+                "sites_without_agent": without_agent}
     for cls in FLOOR_CLASSES:
         floor_share = cells["site_id"].map(floor[cls]).to_numpy(dtype=float)
         residents = cells[f"share_{cls}"].to_numpy()
@@ -310,11 +323,20 @@ def _lift_to_floor_shares(cells: pd.DataFrame, floor: pd.DataFrame) -> dict:
         cells[f"share_{cls}"] = np.where(raised, floor_share, residents)
         stats[cls] = {"cells_raised": int(raised.sum()), "cells_at_floor_sites": int(at_floor.sum()),
                       "agents_raised": int(n[raised].sum()), "agents_at_floor_sites": int(n[at_floor].sum())}
-        logger.info("[incommuter_classes] floor share of the shift sites, %s: share raised in cells %s, agents %s "
+        logger.info("[incommuter_classes] floor share of the shift sites, %s: raised in %s cells at floor sites and "
+                    "for %s agents at floor sites; %s agents of all are at floor sites; %s listed sites have an agent "
                     "(ASSUMPTION: the floor share of the site is a minimum for commuters from outside, ADR-0225)", cls,
-                    _rate(stats[cls]["cells_raised"], stats[cls]["cells_at_floor_sites"]),
-                    _rate(stats[cls]["agents_raised"], stats[cls]["agents_at_floor_sites"]))
-    return stats
+                    _ratio(stats[cls]["cells_raised"], stats[cls]["cells_at_floor_sites"]),
+                    _ratio(stats[cls]["agents_raised"], stats[cls]["agents_at_floor_sites"]),
+                    _ratio(coverage["agents_at_floor_sites"], coverage["n_agents"]),
+                    _ratio(coverage["listed_sites_with_agent"], coverage["listed_sites"]))
+    if coverage["listed_sites"] and not with_agent:
+        logger.warning("[incommuter_classes] none of the %d listed floor sites has an agent: no floor share is applied "
+                       "(a small sample, or the places carry none of the sites: check the site ids)",
+                       coverage["listed_sites"])
+    elif without_agent:
+        logger.info("[incommuter_classes] listed floor sites without an agent: %s", without_agent)
+    return stats, coverage
 
 
 def _snap(values: np.ndarray) -> np.ndarray:
@@ -411,7 +433,7 @@ def allocate_incommuter_classes(agents: pd.DataFrame, shares: pd.DataFrame, *, r
     Returns a Series indexed by ``agent_id`` (input order) with values in :data:`INCOMMUTER_CLASSES`;
     ``attrs["district_report"]`` (district, class, expected, allocated), ``attrs["cells"]`` (the expectation frame
     with the allocated counts) and ``attrs["counts"]`` (the prior counts of :func:`expected_class_counts`); with floor shares also
-    ``attrs["site_floor"]`` (the raise counts of that function).
+    ``attrs["site_floor"]`` and ``attrs["site_floor_coverage"]`` (the counts of that function).
     """
     cells = expected_class_counts(agents, shares, site_floor_shares=site_floor_shares)
     cell_keys = ["district", "town", "place_type"] + (["site_id"] if site_floor_shares is not None else [])
@@ -440,9 +462,11 @@ def allocate_incommuter_classes(agents: pd.DataFrame, shares: pd.DataFrame, *, r
         cells[f"allocated_{cls}"] = allocated[:, k]
     out.attrs["district_report"] = pd.DataFrame(report, columns=["district", "class", "expected", "allocated"])
     out.attrs["cells"] = cells
-    out.attrs["counts"] = {name: value for name, value in cells.attrs.items() if name != "site_floor"}
+    out.attrs["counts"] = {name: value for name, value in cells.attrs.items()
+                           if name not in ("site_floor", "site_floor_coverage")}
     if site_floor_shares is not None:
         out.attrs["site_floor"] = cells.attrs["site_floor"]
+        out.attrs["site_floor_coverage"] = cells.attrs["site_floor_coverage"]
     logger.info("[incommuter_classes] %d agents in %d districts: allocated %s; priors: cell %d, region fallback %d, "
                 "no prior %d, no place %d", len(out), cells["district"].nunique(),
                 out.value_counts().to_dict(), cells.attrs["n_cell"], cells.attrs["n_region_fallback"],
@@ -814,6 +838,11 @@ def check_fallback_rates(counts: dict, not_representable: dict, n_donors: int, *
     else:
         logger.info(message)
     return dict(rates, warn_share=share, above_warn_share=high)
+
+
+def _ratio(count, total) -> str:
+    """``"x of N (p%)"`` for the logs that name their denominator."""
+    return "%d of %d (%.1f%%)" % (int(count), int(total), 100.0 * int(count) / total if total else 0.0)
 
 
 def _rate(count, total) -> str:
