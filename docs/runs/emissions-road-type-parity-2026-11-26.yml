@@ -120,7 +120,9 @@ issues:
 - '#688'
 decisions:
 - ADR-0209
-notes: 'Server-only: felix:~/felix_emissions/parity_2026-11-26/ (scripts, port, out). The per-link
+notes: 'The server folder felix:~/felix_emissions/parity_2026-11-26/ (scripts, port, out) was deleted on
+  2026-12-10 by the owner''s decision, after its table was checked against the sha256 below; the source line
+  and the committed artifacts rebuild it from the prod100_20260925 archive and the run jar. The per-link
   table of the Java side, out/java_road_types_prod100_20260925.tsv (19.8 MB, sha256
   9b083991f6a9f3a353a0ede837c3f426a4e25b6acebfce3c88bc942cd9aaef5d), is not committed. Both Python
   scripts were first run on a five-link synthetic network with one planted wrong value, which the
