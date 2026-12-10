@@ -36,6 +36,12 @@ Aliased to ``synthesis.output``. Two things distinguish it from the vendored
    activity, with the work location taken from ``synthesis.population.spatial.primary.locations``. The home ->
    education lines are the second layer ``education`` of the same GeoPackage.
 
+6. **The register of regular work locations** (issue #203). With ``braunschweig.regular_locations.enabled`` true the
+   stage requests ``braunschweig.synthesis.regular_locations.stage`` and, after every writer above, writes
+   ``<prefix>regular_locations.parquet`` and its JSON sidecar through
+   ``braunschweig.synthesis.regular_locations.output.write_register``. No other file changes. With the flag false
+   the stage is not requested and nothing of the register is written.
+
 The eqasim writer itself is NOT re-implemented: ``configure`` and ``execute`` are the vendored
 ones, run through the proxies of :mod:`braunschweig.synthesis.commute_day.day_view`.
 
@@ -60,6 +66,7 @@ from braunschweig.synthesis.commute_day.day_view import (
     StageOverrideContext,
 )
 from braunschweig.synthesis.portal_trips import config_keys as _portal_config_keys
+from braunschweig.synthesis.regular_locations import output as _regular_output
 
 logger = logging.getLogger(__name__)
 
@@ -104,7 +111,14 @@ ABSENCE_STATE_COLUMN = "day_absence_state"
 #: a stale CSV set in the cache.
 #: ``_portal_config_keys`` carries the flag default, the pre-portal stage name and the file stem this stage declares
 #: and writes with (eqasim-bs#442).
-_HELPER_MODULES = (_day_view, base, _portal_config_keys)
+#: ``_regular_output`` is the writer of the register of regular work locations (issue #203).
+_HELPER_MODULES = (_day_view, base, _portal_config_keys, _regular_output)
+
+#: Register of regular work locations (issue #203): the switch and the sink stage it requests. Same key and default
+#: as ``braunschweig.synthesis.regular_locations.stage.KEY_ENABLED`` (tested).
+KEY_REGULAR_LOCATIONS_ENABLED = "braunschweig.regular_locations.enabled"
+DEFAULT_REGULAR_LOCATIONS_ENABLED = True
+REGULAR_LOCATIONS_STAGE = "braunschweig.synthesis.regular_locations.stage"
 
 #: Stages the pre-portal commutes read (declared only while the portal layer is on): the assigned work/education
 #: locations (a pair of frames) and the household home locations. Both are upstream of ``trips.final``.
@@ -157,6 +171,10 @@ def configure(context):
         context.stage(_portal_config_keys.PRE_PORTAL_TRIPS_STAGE)
         context.stage(PRIMARY_LOCATIONS_STAGE)
         context.stage(HOME_LOCATIONS_STAGE)
+    # issue #203: the register is a sink requested only here; with the flag off it is not in the DAG at all.
+    context.config(KEY_REGULAR_LOCATIONS_ENABLED, DEFAULT_REGULAR_LOCATIONS_ENABLED)
+    if context.config(KEY_REGULAR_LOCATIONS_ENABLED):
+        context.stage(REGULAR_LOCATIONS_STAGE)
 
 
 def _persons_with_activity(trips, purpose):
@@ -412,4 +430,12 @@ def execute(context):
             context.stage(HOME_LOCATIONS_STAGE), df_work, df_education)
         write_pre_portal_commutes(work_lines, education_lines, context.config("output_path"),
                                   context.config("output_prefix"), context.config("output_formats"))
+    # issue #203: last, so every file above is written exactly as without the register.
+    if bool(context.config(KEY_REGULAR_LOCATIONS_ENABLED)):
+        regular = context.stage(REGULAR_LOCATIONS_STAGE)
+        _regular_output.write_register(regular["register"], regular["diagnostics"], context.config("output_path"),
+                                       context.config("output_prefix"))
+    else:
+        logger.info("%s %s is false -- no register of regular work locations is written.", _LOG_TAG,
+                    KEY_REGULAR_LOCATIONS_ENABLED)
     return result

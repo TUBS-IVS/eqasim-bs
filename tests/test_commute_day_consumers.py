@@ -209,7 +209,9 @@ def _output_context(enabled, states=None, absence_enabled=False, absence=None):
                                 OUTPUT.KEY_DAY_ABSENCE_ENABLED: absence_enabled,
                                 # eqasim-bs#442: the portal layer is off here, so no pre-portal file is written
                                 # (tests/test_pre_portal_trips_output.py covers the file).
-                                OUTPUT._portal_config_keys.KEY_ENABLED: False})
+                                OUTPUT._portal_config_keys.KEY_ENABLED: False,
+                                # issue #203: the register is off here (test_on_adds_only_the_register_files covers it).
+                                OUTPUT.KEY_REGULAR_LOCATIONS_ENABLED: False})
 
 
 def test_output_day_declares_the_reporting_day_view_and_the_state_stage():
@@ -337,6 +339,136 @@ def test_attach_day_absence_state_covers_every_person():
     assert merged[OUTPUT.ABSENCE_STATE_COLUMN].notna().all()
     assert list(merged[OUTPUT.ABSENCE_STATE_COLUMN]) == [
         "present", "absent_household", "absent_individual"]
+
+
+# --------------------------------------------------------------------------- written files (frozen expectation)
+
+_PREFIX = "bs_"
+_PRE_PORTAL_TRIPS_STAGE = "braunschweig.synthesis.commute_day.trips_day_stage"
+_PRIMARY_LOCATIONS_STAGE = "synthesis.population.spatial.primary.locations"
+_HOME_LOCATIONS_STAGE = "synthesis.population.spatial.home.locations"
+_REGULAR_KEY = "braunschweig.regular_locations.enabled"
+_REGULAR_STAGE = "braunschweig.synthesis.regular_locations.stage"
+
+#: sha256 of every file the synthesis output writes for the frame set of :func:`_writer_context` (csv format,
+#: commute-day state, day absence and the portal layer on). Captured on 10 December 2026 BEFORE output_day learned
+#: the regular-location register (issue #203), from the real vendored writer; a changed digest means today's files
+#: changed, which the register switch must never cause.
+_FROZEN_OUTPUT_SHA256 = {
+    "bs_activities.csv": "67d58148ae2e69f7f2cdd5848bb43ded3c32bf7dcfd3a6ebae709d6390bc5a52",
+    "bs_households.csv": "91c35355c8c7aa354901e4bb6400f32675bac810e017692a64f6fe6ac6b493a2",
+    "bs_persons.csv": "e59cbfa16269b0f0093a1c1418706e68eaa87f6eef1bc7a5d6165c663ae5a2a1",
+    "bs_trips.csv": "90b0fa0a8315474e9859ee7c129fe8818b2e448e5f8d3cd17e3874448ad89799",
+    "bs_trips_pre_portal.csv": "90b0fa0a8315474e9859ee7c129fe8818b2e448e5f8d3cd17e3874448ad89799",
+    "bs_vehicle_types.csv": "666c658c8f5c47decfc6c9f9b7c460518d3195d3f6159c0a8c11679edc0e8f9a",
+    "bs_vehicles.csv": "97369003f23a6e75a225dfca7416eb8cdc5546823313bc3a71f43970d757fd32",
+}
+
+
+def _writer_frames():
+    """The smallest frame set the REAL vendored writer accepts: two households, three persons, one work day."""
+    from shapely.geometry import Point
+    import geopandas as gpd
+
+    persons = _enriched_persons().assign(
+        car_availability=["all", "all", "none"], bicycle_availability=["all", "all", "some"],
+        number_of_cars=[1, 1, 0], number_of_bicycles=[2, 2, 1], household_income=[3200.0, 3200.0, 1800.0],
+        high_income=[False, False, False], household_size=[2, 2, 1], census_household_id=[101, 101, 102])
+    trips = pd.DataFrame({
+        "person_id": [1, 1, 3, 3], "trip_index": [0, 1, 0, 1],
+        "departure_time": [25200.0, 59400.0, 30600.0, 43200.0], "arrival_time": [27000.0, 61200.0, 31500.0, 44100.0],
+        "preceding_purpose": ["home", "work", "home", "shop"], "following_purpose": ["work", "home", "shop", "home"],
+        "is_first_trip": [True, False, True, False], "is_last_trip": [False, True, False, True],
+    })
+    activities = pd.DataFrame({
+        "person_id": [1, 1, 1, 2, 3, 3, 3], "activity_index": [0, 1, 2, 0, 0, 1, 2],
+        "trip_index": [0, 1, -1, -1, 0, 1, -1],
+        "purpose": ["home", "work", "home", "home", "home", "shop", "home"],
+        "start_time": [np.nan, 27000.0, 61200.0, np.nan, np.nan, 31500.0, 44100.0],
+        "end_time": [25200.0, 59400.0, np.nan, np.nan, 30600.0, 43200.0, np.nan],
+        "is_first": [True, False, False, True, True, False, False],
+        "is_last": [False, False, True, True, False, False, True],
+    })
+    home_1, home_2, work, shop = Point(604000, 5791000), Point(606500, 5792500), Point(605200, 5790100), \
+        Point(606900, 5792000)
+    locations = gpd.GeoDataFrame({
+        "person_id": activities["person_id"], "activity_index": activities["activity_index"],
+        "geometry": [home_1, work, home_1, home_1, home_2, shop, home_2]}, geometry="geometry", crs="EPSG:25832")
+    vehicle_types = pd.DataFrame({"type_id": ["default_car"], "length": [7.5], "width": [1.0], "mode": ["car"]})
+    vehicles = pd.DataFrame({"owner_id": [1, 3], "vehicle_id": ["1:car", "3:car"], "mode": ["car", "car"],
+                             "type_id": ["default_car", "default_car"]})
+    df_work = gpd.GeoDataFrame({"person_id": [1], "commune_id": ["03101000"], "location_id": ["work_7"],
+                                "geometry": [work]}, geometry="geometry", crs="EPSG:25832")
+    df_education = gpd.GeoDataFrame({"person_id": pd.Series([], dtype="int64"), "location_id": pd.Series([], dtype=object)},
+                                    geometry=gpd.GeoSeries([], crs="EPSG:25832"), crs="EPSG:25832")
+    homes = gpd.GeoDataFrame({"household_id": [1, 2], "geometry": [home_1, home_2]}, geometry="geometry",
+                             crs="EPSG:25832")
+    return {
+        DAY_TRIPS_STAGE: trips,
+        SIMULATED_ACTIVITIES_STAGE: activities,
+        ENRICHED_STAGE: persons,
+        STATE_STAGE: {"states": _states()},
+        OUTPUT.ABSENCE_STAGE: {"absence": _absence()},
+        "synthesis.population.spatial.locations": locations,
+        "synthesis.vehicles.vehicles": (vehicle_types, vehicles),
+        _PRE_PORTAL_TRIPS_STAGE: trips,
+        _PRIMARY_LOCATIONS_STAGE: (df_work, df_education),
+        _HOME_LOCATIONS_STAGE: homes,
+    }
+
+
+def _writer_context(tmp_path, regular_enabled, extra_stages=None):
+    config = {"mode_choice": False, OUTPUT.KEY_ENABLED: True, OUTPUT.KEY_DAY_ABSENCE_ENABLED: True,
+              OUTPUT._portal_config_keys.KEY_ENABLED: True, _REGULAR_KEY: regular_enabled,
+              "output_path": str(tmp_path), "output_prefix": _PREFIX, "output_formats": ["csv"]}
+    recorder = _recorder(OUTPUT, config=config)
+    stages = _writer_frames()
+    stages.update(extra_stages or {})
+    return _StubContext(recorder, stages=stages, config=config)
+
+
+def _written_digests(directory):
+    import hashlib
+
+    return {path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in sorted(directory.iterdir())}
+
+
+def test_off_writes_exactly_todays_files(tmp_path):
+    # The real vendored writer, not a recorder: the contract is the set of files and their bytes.
+    OUTPUT.execute(_writer_context(tmp_path, regular_enabled=False))
+    assert _written_digests(tmp_path) == _FROZEN_OUTPUT_SHA256
+
+
+def _register_stub():
+    """A two-row register in the schema of the writer (one resident, one in-commuter)."""
+    from braunschweig.synthesis.regular_locations import output as REGISTER
+
+    row = {column: None for column in REGISTER.REGISTER_COLUMNS}
+    row.update(employment_status_conflict=False, work_fixed=True, work_supplement_eligible=False)
+    register = pd.DataFrame([dict(row, person_id=1, residence_group="resident", home_district="03101",
+                                  work_resolution="building", work_assignment_source="fixed_day_location"),
+                             dict(row, person_id=900, residence_group="incommuter", home_district="03154",
+                                  work_resolution="building", work_assignment_source="incommuter")])
+    return {"register": register, "balance": pd.DataFrame(), "diagnostics": {"random_seed": 1234, "config": {}}}
+
+
+def test_on_adds_only_the_register_files(tmp_path):
+    OUTPUT.execute(_writer_context(tmp_path, regular_enabled=True, extra_stages={_REGULAR_STAGE: _register_stub()}))
+    digests = _written_digests(tmp_path)
+    register_files = {f"{_PREFIX}regular_locations.parquet", f"{_PREFIX}regular_locations.json"}
+    assert set(digests) == set(_FROZEN_OUTPUT_SHA256) | register_files
+    assert {name: digests[name] for name in _FROZEN_OUTPUT_SHA256} == _FROZEN_OUTPUT_SHA256
+
+
+def test_off_declares_no_stage():
+    on = _recorder(OUTPUT, config={"mode_choice": False})
+    off = _recorder(OUTPUT, config={"mode_choice": False, _REGULAR_KEY: False})
+    assert on.config_keys[_REGULAR_KEY] is True and _REGULAR_STAGE in on.stages
+    assert _REGULAR_STAGE not in off.stages
+    assert set(on.stages) - set(off.stages) == {_REGULAR_STAGE}
+    # Only the switch is new; the stage's own keys are declared by the stage, never here.
+    assert [key for key in off.config_keys if "regular_locations" in key] == [_REGULAR_KEY]
+    assert set(on.config_keys) == set(off.config_keys)
 
 
 # --------------------------------------------------------------------------- static declarations
