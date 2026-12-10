@@ -1,17 +1,21 @@
 """Shift-work floor at the documented shift sites (issue #709).
 
-Pure rules, no file-system access beyond the two readers and no synpp dependency; the wiring into the workplace
+Pure rules, no file-system access beyond the three readers and no synpp dependency; the wiring into the workplace
 exchange belongs to :mod:`braunschweig.synthesis.shift_days.workplace_exchange_stage`, the draw of the reserved slots
 to :mod:`braunschweig.synthesis.shift_days.exchange`.
 
 A documented shift site (a large plant, a hospital) gets at least a minimum number, its FLOOR, of workers with each
-shift class of ``work_time_classes.SHIFT_CLASSES``. The committed table ``shift_site_sectors.csv``
-(:func:`read_site_sectors`) names the WZ 2008 division of each site; the committed table
-``mikrozensus_shift_work_by_division.csv`` (:func:`read_sector_shares`) gives the national shares of shift work and
-night work of the dependent employees of each division (Mikrozensus 2023; the source is in the table's header and in
-its data record).
+shift class of ``work_time_classes.SHIFT_CLASSES``. A site takes its shift and night share from one of two committed
+tables, never from both:
 
-1. :func:`floor_shares` turns the shift share ``s`` and the night share ``n`` of the division (fractions of 1) into a
+* by its division: ``shift_site_sectors.csv`` (:func:`read_site_sectors`) names the WZ 2008 division of the site and
+  ``mikrozensus_shift_work_by_division.csv`` (:func:`read_sector_shares`) gives the national shares of shift work and
+  night work of the dependent employees of each division (Mikrozensus 2023);
+* by its own counts: ``shift_site_shift_shares.csv`` (:func:`read_site_shift_shares`) gives the shares of a site whose
+  division has no statistics row from documented counts of persons in shift systems (owner decision of 10 December
+  2026; the reading rule and the sources are in the table's header).
+
+1. :func:`floor_shares` turns the shift share ``s`` and the night share ``n`` of the site (fractions of 1) into a
    share per class: ``evening`` (the class of a night shift) ``n / 3``; ``late`` and ``early`` ``(s - n) / 2 + n / 3``
    each.
 2. :func:`site_floors` applies the shares to the workers of the run at the site who take part in the exchange and
@@ -23,7 +27,9 @@ its data record).
 Assumptions (explicit, not measured here)
 -----------------------------------------
 * ASSUMPTION: the national shares of a division hold for a single site of that division in the region. The site's
-  own shift share is unknown, so every floor shown anywhere rests on this assumption.
+  own shift share is unknown, so every floor from a division rests on this assumption.
+* ASSUMPTION: the documented counts of a site (``shift_site_shift_shares.csv``, of other years than the run) hold
+  for the site's workers in the model.
 * ASSUMPTION: night workers are part of the shift workers (``n <= s``; a share pair with night above shift is
   refused). Workers in night work rotate through three equally staffed shifts (early, late, night), the other shift
   workers through two (early, late); shift workers are at work on a given day as often as the site's other workers.
@@ -53,7 +59,17 @@ _LOG_TAG = "[site floors]"
 SECTOR_SHARE_COLUMNS = ["wz_division", "label", "survey_year", "employees_thousand", "share_shift_work_percent",
                         "share_night_work_percent"]
 SITE_SECTOR_COLUMNS = ["site_id", "wz_division", "sector_source"]
-FLOOR_COLUMNS = ["site_id", "shift_class", "wz_division", "floor_share", "base_persons", "floor_persons"]
+SITE_SHIFT_SHARE_COLUMNS = ["site_id", "persons_in_shift_systems", "persons_in_night_shift_systems",
+                            "denominator_persons", "share_shift_work_percent", "share_night_work_percent",
+                            "reference_year_shift_systems", "reference_year_denominator", "source"]
+FLOOR_COLUMNS = ["site_id", "shift_class", "wz_division", "floor_share", "base_persons", "floor_persons",
+                 "share_source"]
+#: ``share_source`` of a floor row: the shares of the site's division (``wz_division`` names it).
+SHARE_SOURCE_DIVISION = "division"
+#: The site's own shares (``shift_site_shift_shares.csv``; ``wz_division`` is empty).
+SHARE_SOURCE_SITE = "site"
+#: Largest difference (percentage points) between a share of the site table and ``100 * persons / denominator``.
+SITE_SHARE_TOLERANCE_PERCENT = 1e-3
 RESERVATION_COLUMNS = ["cell", "shift_class", "site_id", "reserved"]
 SITE_RESULT_COLUMNS = ["site_id", "shift_class", "floor_persons", "slots", "reserved", "shortfall", "binding",
                        "balanced_fill"]
@@ -148,6 +164,46 @@ def read_site_sectors(path: str) -> pd.DataFrame:
     return _read_table(path, SITE_SECTOR_COLUMNS, "site_id", SITE_SECTOR_COLUMNS)
 
 
+def read_site_shift_shares(path: str) -> pd.DataFrame:
+    """The site-specific shift and night work shares of documented sites (``shift_site_shift_shares.csv``).
+
+    Returns the columns :data:`SITE_SHIFT_SHARE_COLUMNS`; the three persons columns and the two years as int64, the
+    shares as float, ``site_id`` and ``source`` as text. Raises ``ValueError`` naming the file on a missing column, a
+    missing site or source, a duplicated site, persons or a year that are not a non-negative whole number, a
+    denominator of 0, night persons above shift persons or shift persons above the denominator, a share that differs
+    from ``100 * persons / denominator`` by more than :data:`SITE_SHARE_TOLERANCE_PERCENT`, a share outside
+    (0, 100] percent (100 is allowed: every person of the site in a shift system), and a night share above the shift
+    share.
+    """
+    frame = _read_table(path, SITE_SHIFT_SHARE_COLUMNS, "site_id", ["site_id", "source"])
+    for column in ("persons_in_shift_systems", "persons_in_night_shift_systems", "denominator_persons",
+                   "reference_year_shift_systems", "reference_year_denominator"):
+        frame[column] = _whole_numbers(frame, column, path)  # its error names the file
+    shift, night = frame["persons_in_shift_systems"], frame["persons_in_night_shift_systems"]
+    denominator = frame["denominator_persons"]
+    broken = (denominator <= 0) | (night > shift) | (shift > denominator)
+    if broken.any():
+        raise ValueError("%s %s: persons must satisfy night <= shift <= denominator > 0; site(s) %s do not"
+                         % (_LOG_TAG, path, frame.loc[broken, "site_id"].tolist()))
+    for column, persons in (("share_shift_work_percent", shift), ("share_night_work_percent", night)):
+        share = pd.to_numeric(frame[column], errors="coerce").astype(float)
+        outside = ~((share > 0) & (share <= 100))
+        if outside.any():
+            raise ValueError("%s %s: %s must lie in (0, 100] percent; site(s) %s do not"
+                             % (_LOG_TAG, path, column, frame.loc[outside, "site_id"].tolist()))
+        off = (share - 100.0 * persons / denominator).abs() > SITE_SHARE_TOLERANCE_PERCENT
+        if off.any():
+            raise ValueError("%s %s: %s is not 100 x persons / denominator (to %g) for site(s) %s"
+                             % (_LOG_TAG, path, column, SITE_SHARE_TOLERANCE_PERCENT,
+                                frame.loc[off, "site_id"].tolist()))
+        frame[column] = share
+    above = frame["share_night_work_percent"] > frame["share_shift_work_percent"]
+    if above.any():
+        raise ValueError("%s %s: the night share is above the shift share for site(s) %s"
+                         % (_LOG_TAG, path, frame.loc[above, "site_id"].tolist()))
+    return frame
+
+
 def floor_shares(share_shift_work_percent: float, share_night_work_percent: float) -> dict:
     """Floor share of each class of ``SHIFT_CLASSES`` (fractions of 1) from a division's shift and night share.
 
@@ -168,9 +224,10 @@ def floor_shares(share_shift_work_percent: float, share_night_work_percent: floa
     return {"evening": n / 3.0, "late": day_shift, "early": day_shift}
 
 
-def site_floors(workers: pd.DataFrame, site_sectors: pd.DataFrame, sector_shares: pd.DataFrame, *,
+def site_floors(workers: pd.DataFrame, site_sectors: pd.DataFrame, sector_shares: pd.DataFrame,
+                site_shift_shares: pd.DataFrame | None = None, *,
                 warn_min_class_read_rate: float = 0.5) -> pd.DataFrame:
-    """Floor persons per site of ``site_sectors`` and class of ``SHIFT_CLASSES``.
+    """Floor persons per site of ``site_sectors`` and of ``site_shift_shares`` and class of ``SHIFT_CLASSES``.
 
     Parameters
     ----------
@@ -180,6 +237,11 @@ def site_floors(workers: pd.DataFrame, site_sectors: pd.DataFrame, sector_shares
         person's class is read from the trip table, not set to ``other`` for want of a classified stay).
     site_sectors, sector_shares : pandas.DataFrame
         :func:`read_site_sectors` and :func:`read_sector_shares` (or frames with the same columns).
+    site_shift_shares : pandas.DataFrame, optional
+        :func:`read_site_shift_shares` (at least ``site_id, share_shift_work_percent, share_night_work_percent``): a
+        site listed here takes its shares from this table (``share_source`` ``site``, ``wz_division`` empty). A site
+        in both this table and ``site_sectors`` raises (one fact, one place). ``None`` (the default) leaves every
+        floor to the divisions.
     warn_min_class_read_rate : float
         Per site, the share of the workers in the exchange (``has_place``) that carry a class read from the trip
         table (the base) is logged; below this share the site is named in one warning. The others count as
@@ -191,23 +253,25 @@ def site_floors(workers: pd.DataFrame, site_sectors: pd.DataFrame, sector_shares
     pandas.DataFrame
         :data:`FLOOR_COLUMNS`, sorted by ``site_id`` and the order of ``SHIFT_CLASSES``. ``base_persons`` counts the
         workers with ``has_place`` and ``class_from_trips`` at the site; ``floor_persons`` is
-        ``floor(floor_share * base_persons + 0.5)`` (:func:`floor_shares` of the site's division). A site of
-        ``site_sectors`` that no row of ``workers`` names (a small sample run) gets no rows; ``attrs`` carry
-        ``sites_without_workers`` (their number) and ``site_ids_without_workers`` (sorted).
+        ``floor(floor_share * base_persons + 0.5)`` (:func:`floor_shares` of the site's shares); ``share_source``
+        :data:`SHARE_SOURCE_DIVISION` or :data:`SHARE_SOURCE_SITE`. A site of either table that no row of
+        ``workers`` names (a small sample run) gets no rows; ``attrs`` carry ``sites_without_workers`` (their number)
+        and ``site_ids_without_workers`` (sorted).
 
     Raises
     ------
     ValueError
         A missing column or value, a flag column that is not boolean, a duplicated site or division, a site whose
-        division has no row in ``sector_shares`` (checked for every site of the table, with workers or not), or a
-        parameter outside [0, 1].
+        division has no row in ``sector_shares`` (checked for every site of the table, with workers or not), a site
+        in both share tables, or a parameter outside [0, 1].
     """
     _require_columns(workers, ("site_id", "has_place", "class_from_trips"), "workers")
     _require_columns(site_sectors, ("site_id", "wz_division"), "site sectors")
     _require_columns(sector_shares, ("wz_division", "share_shift_work_percent", "share_night_work_percent"),
                      "sector shares")
     if not 0.0 <= warn_min_class_read_rate <= 1.0:
-        raise ValueError("%s warn_min_class_read_rate must lie in [0, 1], got %r" % (_LOG_TAG, warn_min_class_read_rate))
+        raise ValueError("%s warn_min_class_read_rate must lie in [0, 1], got %r"
+                         % (_LOG_TAG, warn_min_class_read_rate))
     for column in ("site_id", "has_place", "class_from_trips"):
         if workers[column].isna().any():
             raise ValueError("%s workers: %s is missing for %d row(s)"
@@ -234,6 +298,27 @@ def site_floors(workers: pd.DataFrame, site_sectors: pd.DataFrame, sector_shares
     if len(unknown):
         raise ValueError("%s site(s) %s name division(s) %s without a row in the sector shares"
                          % (_LOG_TAG, unknown["site_id"].tolist(), sorted(set(unknown["wz_division"]))))
+    # site -> (share_source, wz_division, shift share, night share), from exactly one of the two tables
+    share_of_site = {site_id: (SHARE_SOURCE_DIVISION, division, float(shares.at[division, "share_shift_work_percent"]),
+                               float(shares.at[division, "share_night_work_percent"]))
+                     for site_id, division in zip(sectors["site_id"], sectors["wz_division"])}
+    if site_shift_shares is not None:
+        _require_columns(site_shift_shares, ("site_id", "share_shift_work_percent", "share_night_work_percent"),
+                         "site shift shares")
+        if _missing_text(site_shift_shares["site_id"]).any():
+            raise ValueError("%s site shift shares: site_id is missing in %d row(s)"
+                             % (_LOG_TAG, int(_missing_text(site_shift_shares["site_id"]).sum())))
+        own = site_shift_shares["site_id"].astype(str)
+        if own.duplicated().any():
+            raise ValueError("%s site shift shares: site_id %s appear(s) more than once"
+                             % (_LOG_TAG, sorted(set(own[own.duplicated()]))))
+        both = sorted(set(own) & set(share_of_site))
+        if both:
+            raise ValueError("%s site(s) %s are in the site table of divisions and in the table of site shift shares; "
+                             "a site takes its shares from one of them only" % (_LOG_TAG, both))
+        for site_id, shift, night in zip(own, site_shift_shares["share_shift_work_percent"],
+                                         site_shift_shares["share_night_work_percent"]):
+            share_of_site[site_id] = (SHARE_SOURCE_SITE, "", float(shift), float(night))
 
     site_of_worker = workers["site_id"].astype(str)
     eligible = (workers["has_place"].astype(bool) & workers["class_from_trips"].astype(bool)).to_numpy()
@@ -244,23 +329,23 @@ def site_floors(workers: pd.DataFrame, site_sectors: pd.DataFrame, sector_shares
 
     rows = []
     without_workers = []
-    for site_id, division in sorted(zip(sectors["site_id"], sectors["wz_division"])):
+    for site_id in sorted(share_of_site):
         if site_id not in present:
             without_workers.append(site_id)
             continue
+        source, division, shift, night = share_of_site[site_id]
         base = int(base_of.get(site_id, 0))
-        share_of = floor_shares(shares.at[division, "share_shift_work_percent"],
-                                shares.at[division, "share_night_work_percent"])
+        share_of = floor_shares(shift, night)
         for name in SHIFT_CLASSES:
             rows.append((site_id, name, division, share_of[name], base,
-                         int(math.floor(share_of[name] * base + 0.5))))
+                         int(math.floor(share_of[name] * base + 0.5)), source))
     floors = pd.DataFrame(rows, columns=FLOOR_COLUMNS)
     floors["base_persons"] = floors["base_persons"].astype(np.int64)
     floors["floor_persons"] = floors["floor_persons"].astype(np.int64)
     floors.attrs["sites_without_workers"] = len(without_workers)
     floors.attrs["site_ids_without_workers"] = without_workers
 
-    n_sites = len(sectors)
+    n_sites = len(share_of_site)
     log = logger.warning if n_sites and len(without_workers) == n_sites else logger.info
     log("%s sites of the site table without any worker in this run (no floor): %s%s", _LOG_TAG,
         _rate(len(without_workers), n_sites), (" %s" % without_workers) if without_workers else "")
@@ -278,10 +363,11 @@ def site_floors(workers: pd.DataFrame, site_sectors: pd.DataFrame, sector_shares
         logger.warning("%s at %d site(s) fewer than %.0f%% of the workers in the exchange carry a class read from the "
                        "trip table, so their floors rest on a small base: %s", _LOG_TAG, len(low),
                        100.0 * warn_min_class_read_rate, {site: per_site_rate[site] for site in low})
+    by_source = floors.drop_duplicates("site_id")["share_source"].value_counts().to_dict()
     for name in SHIFT_CLASSES:
-        logger.info("%s %s: floor persons %d over a base of %d (ASSUMPTION: national division shares applied to "
-                    "single sites)", _LOG_TAG, name, int(floors.loc[floors["shift_class"] == name,
-                                                                     "floor_persons"].sum()), n_base)
+        logger.info("%s %s: floor persons %d over a base of %d at sites with shares by %s (ASSUMPTION: national "
+                    "division shares or documented site counts applied to the site's workers)", _LOG_TAG, name,
+                    int(floors.loc[floors["shift_class"] == name, "floor_persons"].sum()), n_base, by_source)
     return floors
 
 

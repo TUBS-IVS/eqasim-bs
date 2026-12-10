@@ -855,7 +855,7 @@ config:
   # Floors of the documented shift sites in the workplace exchange (issue #709 part 2; rules in
   # braunschweig.synthesis.shift_days.site_floors): each site of the site table gets a minimum number of persons per
   # shift class, whose slots are reserved per cell and drawn and paired first. Nobody's day changes, flows and
-  # facility loads stay as assigned. false = the two tables below are not read and the exchange is byte-identical
+  # facility loads stay as assigned. false = the three tables below are not read and the exchange is byte-identical
   # to the one without floors.
   braunschweig.shift_days.site_floors_enabled: true
   # The WZ 2008 division of each documented shift site (relative to data_path; data record shift_site_sectors). A
@@ -865,6 +865,11 @@ config:
   # mikrozensus_shift_work_by_division). ASSUMPTION: the national division shares are applied to single sites;
   # the site's own shift share is unknown, so every floor rests on this assumption.
   braunschweig.shift_days.sector_shift_shares_path: braunschweig/svb/mikrozensus_shift_work_by_division.csv
+  # Own shares of shift and night work of documented sites whose division has no statistics row, from documented
+  # counts of persons in shift systems (relative to data_path; the source is offline, see the data record
+  # shift_site_shift_shares). A site is in this table or in the site table above, never in both. ASSUMPTION: the
+  # counts of their year are applied to the site's workers in the model.
+  braunschweig.shift_days.site_shift_shares_path: braunschweig/svb/shift_site_shift_shares.csv
   # The night shift day (issue #709, ADR-0219 decision 13; rule in
   # braunschweig.synthesis.shift_days.night_return, applied by the reporting-day stage
   # braunschweig.synthesis.commute_day.trips_day_stage): for a person with an evening day that ends open at the

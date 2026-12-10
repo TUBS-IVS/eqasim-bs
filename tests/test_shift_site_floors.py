@@ -64,6 +64,8 @@ def test_floor_shares_by_hand():
     assert shares["early"] == pytest.approx(0.125667, abs=1e-6)
     with pytest.raises(ValueError):
         F.floor_shares(7.4, 27.6)
+    # a site where every worker is in a shift system with night work (site table): a third in each class
+    assert F.floor_shares(100.0, 100.0) == pytest.approx({"evening": 1 / 3, "late": 1 / 3, "early": 1 / 3})
 
 
 def _workers(spec):
@@ -93,7 +95,8 @@ def test_floor_persons_count_workers_with_a_read_class():
     floors = F.site_floors(workers, sectors, SECTOR_SHARES)
 
     assert list(floors.columns) == ["site_id", "shift_class", "wz_division", "floor_share", "base_persons",
-                                    "floor_persons"]
+                                    "floor_persons", "share_source"]
+    assert set(floors["share_source"]) == {"division"}  # no site table given: every site from its division
     got = {(row.site_id, row.shift_class): (row.wz_division, row.floor_share, int(row.base_persons),
                                             int(row.floor_persons)) for row in floors.itertuples(index=False)}
     # plant: 20 x 0.024667 = 0.49 -> 0; 20 x 0.125667 = 2.51 -> 3 (rounded half up, not truncated).
@@ -114,6 +117,42 @@ def test_site_floors_rejects_a_division_without_shares():
     sectors = pd.DataFrame({"site_id": ["plant"], "wz_division": ["10"], "sector_source": ["a"]})
     with pytest.raises(ValueError, match="10"):
         F.site_floors(workers, sectors, SECTOR_SHARES)
+
+
+SITE_SHIFT_COLUMNS = ["site_id", "persons_in_shift_systems", "persons_in_night_shift_systems", "denominator_persons",
+                      "share_shift_work_percent", "share_night_work_percent", "reference_year_shift_systems",
+                      "reference_year_denominator", "source"]
+
+
+def _site_shift_shares(rows):
+    return pd.DataFrame([row + (2020, 2020, "test") for row in rows], columns=SITE_SHIFT_COLUMNS)
+
+
+def test_site_shares_take_precedence_for_the_sites_they_list():
+    workers = _workers([("plant", True, True, 20), ("mill", True, True, 60), ("mill", True, False, 5)])
+    sectors = pd.DataFrame({"site_id": ["plant"], "wz_division": ["29"], "sector_source": ["a"]})
+    # 1898 of 6002 in shift systems, 1799 of them with night work
+    shift_shares = _site_shift_shares([("mill", 1898, 1799, 6002, 31.6228, 29.9733)])
+    floors = F.site_floors(workers, sectors, SECTOR_SHARES, site_shift_shares=shift_shares)
+    mill = floors[floors["site_id"] == "mill"].set_index("shift_class")
+    assert set(mill["share_source"]) == {"site"} and set(mill["wz_division"]) == {""}
+    # evening 0.299733 / 3 = 0.099911 -> 60 x 0.099911 = 5.99 -> 6; late = early = 0.0082475 + 0.099911 = 0.108159
+    # -> 6.49 -> 6
+    assert mill.loc["evening", "floor_share"] == pytest.approx(0.299733 / 3, abs=1e-12)
+    assert mill.loc["late", "floor_share"] == pytest.approx((0.316228 - 0.299733) / 2 + 0.299733 / 3, abs=1e-12)
+    assert mill["base_persons"].tolist() == [60, 60, 60]
+    assert mill["floor_persons"].to_dict() == {"evening": 6, "late": 6, "early": 6}
+    # the division site is the same as without the site table
+    without = F.site_floors(workers, sectors, SECTOR_SHARES)
+    pd.testing.assert_frame_equal(floors[floors["site_id"] == "plant"].reset_index(drop=True), without)
+
+
+def test_a_site_in_both_share_tables_raises():
+    workers = _workers([("plant", True, True, 20)])
+    sectors = pd.DataFrame({"site_id": ["plant"], "wz_division": ["29"], "sector_source": ["a"]})
+    shift_shares = _site_shift_shares([("plant", 10, 5, 20, 50.0, 25.0)])
+    with pytest.raises(ValueError, match="plant"):
+        F.site_floors(workers, sectors, SECTOR_SHARES, site_shift_shares=shift_shares)
 
 
 @pytest.mark.parametrize("column", ["has_place", "class_from_trips"])
@@ -365,6 +404,26 @@ def test_allocation_rejects_broken_input(change):
 SHARES_HEADER = ("wz_division,label,survey_year,employees_thousand,share_shift_work_percent,"
                  "share_night_work_percent")
 SECTORS_HEADER = "site_id,wz_division,sector_source"
+SITE_SHARES_HEADER = ",".join(SITE_SHIFT_COLUMNS)
+
+
+@pytest.mark.parametrize("lines", [
+    ["# source", SITE_SHARES_HEADER.replace(",source", ""), "mill,1898,1799,6002,31.6228,29.9733,2020,2025"],
+    [SITE_SHARES_HEADER, "mill,10,5,20,50.0,25.0,2020,2020,a", "mill,10,5,20,50.0,25.0,2020,2020,b"],
+    [SITE_SHARES_HEADER, "mill,10,12,20,50.0,60.0,2020,2020,a"],     # night persons above shift persons
+    [SITE_SHARES_HEADER, "mill,30,5,20,150.0,25.0,2020,2020,a"],     # shift persons above the denominator
+    [SITE_SHARES_HEADER, "mill,10.5,5,20,52.5,25.0,2020,2020,a"],    # not a whole number of persons
+    [SITE_SHARES_HEADER, "mill,10,5,20,50.1,25.0,2020,2020,a"],      # share not 100 x persons / denominator
+    [SITE_SHARES_HEADER, "mill,0,0,20,0.0,0.0,2020,2020,a"],         # share outside (0, 100]
+    [SITE_SHARES_HEADER, "mill,10,5,0,50.0,25.0,2020,2020,a"],       # no denominator
+], ids=["missing_column", "duplicate", "night_above_shift_persons", "shift_above_denominator", "fractional",
+        "share_not_from_persons", "share_zero", "denominator_zero"])
+def test_read_site_shift_shares_rejects_a_broken_table(tmp_path, lines):
+    path = tmp_path / "broken_site_shares.csv"
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    with pytest.raises(ValueError) as error:
+        F.read_site_shift_shares(str(path))
+    assert path.name in str(error.value)
 
 
 @pytest.mark.parametrize("reader, lines", [
@@ -395,3 +454,5 @@ def test_readers_accept_the_committed_tables():
     assert list(sectors.columns) == SECTORS_HEADER.split(",")
     # the division is the join key and must be read as text on both sides ("total" is a row of the shares)
     assert len(sectors) > 0 and set(sectors["wz_division"]) <= set(shares["wz_division"])
+    site_shares = F.read_site_shift_shares(str(SVB / "shift_site_shift_shares.csv"))
+    assert list(site_shares.columns) == SITE_SHIFT_COLUMNS and len(site_shares) > 0

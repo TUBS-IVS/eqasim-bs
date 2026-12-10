@@ -48,16 +48,19 @@ Config keys (declared in :func:`configure`, read with one argument everywhere el
 - ``braunschweig.shift_days.site_floors_enabled`` (default true): the floors of the documented shift sites
   (:mod:`braunschweig.synthesis.shift_days.site_floors`, issue #709 part 2). Each site of the site table gets a
   minimum number of persons per shift class from the national shift and night shares of its WZ division
-  (ASSUMPTION: national division shares applied to a single site); the stage turns the floors into reserved slots
-  per cell (``exchange.cell_supply``, ``site_floors.allocate_site_floors``) and the exchange draws and pairs those
-  slots first. Nobody's day changes; flows and facility loads stay as assigned. A class whose shift-place weight is
-  0 gets no reservation (logged). false: the two tables below are not read and every output is byte-identical to
-  the exchange without floors.
-- ``braunschweig.shift_days.site_sectors_path`` (default ``braunschweig/svb/shift_site_sectors.csv``) and
+  (ASSUMPTION: national division shares applied to a single site), each site of the table of site shift shares from
+  its own documented shift-system counts (ASSUMPTION: counts of another year applied to the site's workers); the
+  stage turns the floors into reserved slots per cell (``exchange.cell_supply``, ``site_floors.allocate_site_floors``)
+  and the exchange draws and pairs those slots first. Nobody's day changes; flows and facility loads stay as
+  assigned. A class whose shift-place weight is 0 gets no reservation (logged). false: the three tables below are not
+  read and every output is byte-identical to the exchange without floors.
+- ``braunschweig.shift_days.site_sectors_path`` (default ``braunschweig/svb/shift_site_sectors.csv``),
   ``braunschweig.shift_days.sector_shift_shares_path`` (default
-  ``braunschweig/svb/mikrozensus_shift_work_by_division.csv``): the site table and the division shares, relative to
-  ``data_path`` like the weights table. A site of the site table that the pinned-sites table
-  (``braunschweig.shift_days.sites_path``, the key and default of the places stage) does not know raises.
+  ``braunschweig/svb/mikrozensus_shift_work_by_division.csv``) and ``braunschweig.shift_days.site_shift_shares_path``
+  (default ``braunschweig/svb/shift_site_shift_shares.csv``): the site table, the division shares and the site shift
+  shares, relative to ``data_path`` like the weights table. A site of the site table or of the site shift shares that
+  the pinned-sites table (``braunschweig.shift_days.sites_path``, the key and default of the places stage) does not
+  know raises, and so does a site in both.
 - Read from the assignment and the commute-day state with the same keys and defaults:
   ``primary_location_far_class_min_distance_m``, ``taz_work_location_choice``, ``commute_day_far_threshold_km``,
   ``cds_detour_factor``, ``random_seed``, ``building_potentials_path``.
@@ -109,12 +112,16 @@ KEY_MAX_UNCLASSIFIED_SHARE = "braunschweig.shift_days.exchange_max_unclassified_
 KEY_SITE_FLOORS_ENABLED = "braunschweig.shift_days.site_floors_enabled"
 KEY_SITE_SECTORS_PATH = "braunschweig.shift_days.site_sectors_path"
 KEY_SECTOR_SHARES_PATH = "braunschweig.shift_days.sector_shift_shares_path"
+KEY_SITE_SHIFT_SHARES_PATH = "braunschweig.shift_days.site_shift_shares_path"
 #: Same key and default as ``braunschweig.synthesis.shift_days.workplace_places_stage`` (tested): the pinned-sites
 #: table, read here only to refuse a site of the site table that it does not know.
 KEY_SITES_PATH = "braunschweig.shift_days.sites_path"
 DEFAULT_SITES_PATH = os.path.join("braunschweig", "svb", "workplace_pinned_sites.csv")
 DEFAULT_SITE_SECTORS_PATH = os.path.join("braunschweig", "svb", "shift_site_sectors.csv")
 DEFAULT_SECTOR_SHARES_PATH = os.path.join("braunschweig", "svb", "mikrozensus_shift_work_by_division.csv")
+DEFAULT_SITE_SHIFT_SHARES_PATH = os.path.join("braunschweig", "svb", "shift_site_shift_shares.csv")
+#: The floor tables digested by ``validate`` and named in the report (keys of :func:`_floor_paths`).
+FLOOR_TABLE_NAMES = ("site_sectors_table", "sector_shares_table", "site_shift_shares_table")
 #: ``binding`` in ``exchange_site_floors.csv`` of a class whose shift-place weight is 0: the stage reserves nothing
 #: for it (the exchange never draws a slot of weight 0), in addition to the bindings of ``site_floors.BINDINGS``.
 BINDING_CLASS_WEIGHT_ZERO = "class_weight_zero"
@@ -138,8 +145,8 @@ DIAGNOSTICS_NAME = "exchange_diagnostics.csv"
 BY_SITE_NAME = "exchange_by_site.csv"
 SENSITIVITY_NAME = "exchange_sensitivity.csv"
 SITE_FLOORS_NAME = "exchange_site_floors.csv"
-SITE_FLOOR_SITE_COLUMNS = ["wz_division", "floor_share", "base_persons", "floor_persons", "slots", "reserved",
-                           "drawn", "paired", "shortfall", "binding", "balanced_fill"]
+SITE_FLOOR_SITE_COLUMNS = ["share_source", "wz_division", "floor_share", "base_persons", "floor_persons", "slots",
+                           "reserved", "drawn", "paired", "shortfall", "binding", "balanced_fill"]
 SITE_FLOOR_COLUMNS = (["grouping", "id", "shift_class", "persons_before", "persons_without_floors", "persons_after"]
                       + SITE_FLOOR_SITE_COLUMNS)
 RELEASE_CHANGES_NAME = "building_changes.csv"
@@ -298,20 +305,21 @@ def _floor_paths(context) -> dict:
     data_path = str(context.config("data_path"))
     return {"site_sectors_table": os.path.join(data_path, context.config(KEY_SITE_SECTORS_PATH)),
             "sector_shares_table": os.path.join(data_path, context.config(KEY_SECTOR_SHARES_PATH)),
+            "site_shift_shares_table": os.path.join(data_path, context.config(KEY_SITE_SHIFT_SHARES_PATH)),
             "pinned_sites_table": os.path.join(data_path, context.config(KEY_SITES_PATH))}
 
 
 def _read_floor_tables(paths: dict) -> tuple:
-    """``(site_sectors, sector_shares)`` after the checks: every table present, every site of the site table known
-    to the pinned-sites table.
+    """``(site_sectors, sector_shares, site_shift_shares)`` after the checks: every table present, every site of the
+    site table and of the site shift shares known to the pinned-sites table, no site in both (``site_floors``).
 
     Raises
     ------
     FileNotFoundError
         A table is missing (named).
     ValueError
-        A site of the site table that the pinned-sites table does not list, or a table the readers of
-        :mod:`~braunschweig.synthesis.shift_days.site_floors` refuse.
+        A site of the site table or of the site shift shares that the pinned-sites table does not list, a site in
+        both, or a table the readers of :mod:`~braunschweig.synthesis.shift_days.site_floors` refuse.
     """
     for name, path in paths.items():
         if not os.path.isfile(path):
@@ -319,15 +327,22 @@ def _read_floor_tables(paths: dict) -> tuple:
                                     % (_LOG_TAG, name.replace("_", " "), path, KEY_SITE_FLOORS_ENABLED))
     site_sectors = _site_floors.read_site_sectors(paths["site_sectors_table"])
     sector_shares = _site_floors.read_sector_shares(paths["sector_shares_table"])
+    site_shift_shares = _site_floors.read_site_shift_shares(paths["site_shift_shares_table"])
     pinned = pd.read_csv(paths["pinned_sites_table"], dtype=str, keep_default_na=False)
     if "site_id" not in pinned.columns:
         raise ValueError("%s the pinned-sites table %s has no site_id column" % (_LOG_TAG, paths["pinned_sites_table"]))
-    unknown = sorted(set(site_sectors["site_id"]) - set(pinned["site_id"]))
-    if unknown:
-        raise ValueError("%s site(s) %s of the site table %s are not in the pinned-sites table %s: a floor needs a "
-                         "located site" % (_LOG_TAG, unknown, paths["site_sectors_table"],
-                                           paths["pinned_sites_table"]))
-    return site_sectors, sector_shares
+    for table, name in ((site_sectors, "site_sectors_table"), (site_shift_shares, "site_shift_shares_table")):
+        unknown = sorted(set(table["site_id"]) - set(pinned["site_id"]))
+        if unknown:
+            raise ValueError("%s site(s) %s of the %s %s are not in the pinned-sites table %s: a floor needs a "
+                             "located site" % (_LOG_TAG, unknown, name.replace("_", " "), paths[name],
+                                               paths["pinned_sites_table"]))
+    both = sorted(set(site_sectors["site_id"]) & set(site_shift_shares["site_id"]))
+    if both:
+        raise ValueError("%s site(s) %s are in the site table %s and in the site shift shares %s; a site takes its "
+                         "shares from one of them only" % (_LOG_TAG, both, paths["site_sectors_table"],
+                                                           paths["site_shift_shares_table"]))
+    return site_sectors, sector_shares, site_shift_shares
 
 
 def configure(context):
@@ -350,6 +365,7 @@ def configure(context):
     context.config(KEY_SITE_FLOORS_ENABLED, True)
     context.config(KEY_SITE_SECTORS_PATH, DEFAULT_SITE_SECTORS_PATH)
     context.config(KEY_SECTOR_SHARES_PATH, DEFAULT_SECTOR_SHARES_PATH)
+    context.config(KEY_SITE_SHIFT_SHARES_PATH, DEFAULT_SITE_SHIFT_SHARES_PATH)
     context.config(KEY_SITES_PATH, DEFAULT_SITES_PATH)
     if context.config(KEY_ENABLED, True):
         context.stage("synthesis.population.spatial.primary.candidates")
@@ -375,11 +391,11 @@ def validate(context):
     failing after PopulationSim and the assignment. Without the building file (a DAG built without the data tree) the
     check is left to ``execute``, which refuses the weights with the reason.
 
-    While ON with the site floors on, the site table and the division shares enter the token as text digests
-    (``site_sectors_table``, ``sector_shares_table``) and are checked here (:func:`_read_floor_tables`: a missing
-    table or a site the pinned-sites table does not know stops the DAG build). With the floors off they are neither
-    read nor digested: the ``files`` part of the token is then the one of the exchange without floors, and an edit
-    of the floor tables does not invalidate a run without floors."""
+    While ON with the site floors on, the site table, the division shares and the site shift shares enter the token
+    as text digests (:data:`FLOOR_TABLE_NAMES`) and are checked here (:func:`_read_floor_tables`: a missing table, a
+    site the pinned-sites table does not know or a site in both share tables stops the DAG build). With the floors
+    off they are neither read nor digested: the ``files`` part of the token is then the one of the exchange without
+    floors, and an edit of the floor tables does not invalidate a run without floors."""
     token = synpp_tokens.source_token(_HELPER_MODULES, _DEFERRED_HELPER_MODULE_NAMES,
                                       stage_label=__name__ + ".validate()")
     if not bool(context.config(KEY_ENABLED)):
@@ -397,8 +413,7 @@ def validate(context):
     if bool(context.config(KEY_SITE_FLOORS_ENABLED)):
         floor_paths = _floor_paths(context)
         _read_floor_tables(floor_paths)
-        token["files"].update({name: synpp_tokens.text_file_sha256(floor_paths[name])
-                               for name in ("site_sectors_table", "sector_shares_table")})
+        token["files"].update({name: synpp_tokens.text_file_sha256(floor_paths[name]) for name in FLOOR_TABLE_NAMES})
     return token
 
 
@@ -703,15 +718,16 @@ def _sensitivity(workers, weights, values, pairs_in_use, kw, random_seed, site_r
     return pd.DataFrame(rows)
 
 
-def _site_reservations(workers, site_sectors, sector_shares, weights, kw):
+def _site_reservations(workers, site_sectors, sector_shares, site_shift_shares, weights, kw):
     """Floors, reservations and the classes without a reservation for a shift-place weight of 0.
 
-    Returns ``(floors, reservations, zero_classes)``: :func:`site_floors.site_floors` on the workers, the result of
-    :func:`site_floors.allocate_site_floors` on :func:`exchange.cell_supply`. A class whose shift-place weight is 0
-    enters the allocation with a floor of 0 (the exchange never draws a slot of weight 0), so it reserves nothing and
-    leaves the slots to the other classes; its floor stays in ``floors`` and is reported as open.
+    Returns ``(floors, reservations, zero_classes)``: :func:`site_floors.site_floors` on the workers (shares by
+    division or by the site's own counts), the result of :func:`site_floors.allocate_site_floors` on
+    :func:`exchange.cell_supply`. A class whose shift-place weight is 0 enters the allocation with a floor of 0 (the
+    exchange never draws a slot of weight 0), so it reserves nothing and leaves the slots to the other classes; its
+    floor stays in ``floors`` and is reported as open.
     """
-    floors = _site_floors.site_floors(workers, site_sectors, sector_shares)
+    floors = _site_floors.site_floors(workers, site_sectors, sector_shares, site_shift_shares)
     zero_classes = [name for name in _work_time_classes.SHIFT_CLASSES if weights[name] == 0.0]
     for name in zero_classes:
         rows = floors["shift_class"] == name
@@ -732,7 +748,8 @@ def _site_floor_table(workers, after_place, without_place, floors, reservations,
     destination town and class (``id`` = town). ``persons_before``, ``persons_without_floors`` and
     ``persons_after``: persons of the class with a place at the site or town before the exchange, after the exchange
     without reservations (computed, never applied) and after the applied exchange. Site rows also carry the floor
-    (``wz_division, floor_share, base_persons, floor_persons``; ``site_floors.site_floors``), the allocation
+    (``share_source`` ``division`` or ``site``, ``wz_division`` (empty for ``site``), ``floor_share, base_persons,
+    floor_persons``; ``site_floors.site_floors``), the allocation
     (``slots, reserved, shortfall, binding, balanced_fill``; ``site_floors.allocate_site_floors``) and the
     exchange (``drawn``: slots reserved in the cells; ``paired``: of those, slots a person of the class ends on).
     A class with a shift-place weight of 0 shows ``reserved`` 0, ``shortfall`` = its floor and ``binding``
@@ -758,7 +775,8 @@ def _site_floor_table(workers, after_place, without_place, floors, reservations,
             reserved_persons, binding = 0, BINDING_CLASS_WEIGHT_ZERO
         rows.append({"grouping": "site", "id": floor.site_id, "shift_class": floor.shift_class,
                      **{name: int(counts[name]["site_id"].get(key, 0)) for name in frames},
-                     "wz_division": floor.wz_division, "floor_share": float(floor.floor_share),
+                     "share_source": floor.share_source, "wz_division": floor.wz_division,
+                     "floor_share": float(floor.floor_share),
                      "base_persons": int(floor.base_persons), "floor_persons": int(floor.floor_persons),
                      "slots": int(allocation["slots"]), "reserved": reserved_persons, "drawn": drawn,
                      "paired": paired, "shortfall": int(floor.floor_persons) - reserved_persons, "binding": binding,
@@ -842,8 +860,9 @@ def execute(context):
     reservations = None
     if floors_enabled:
         floor_paths = _floor_paths(context)
-        site_sectors, sector_shares = _read_floor_tables(floor_paths)
-        floors, reservations, zero_classes = _site_reservations(workers, site_sectors, sector_shares, weights, kw)
+        site_sectors, sector_shares, site_shift_shares = _read_floor_tables(floor_paths)
+        floors, reservations, zero_classes = _site_reservations(workers, site_sectors, sector_shares,
+                                                                site_shift_shares, weights, kw)
     pairs = _exchange.exchange_pairs(workers, random_seed=random_seed, site_reservations=reservations, **kw)
     permutation = _exchange.swap_permutation(df_work["person_id"], pairs)
     after = _apply(df_work, permutation)
@@ -902,8 +921,7 @@ def execute(context):
         per_class = lambda column: {name: int(site_rows.loc[site_rows["shift_class"] == name, column].sum())
                                     for name in _work_time_classes.SHIFT_CLASSES}
         report["site_floors"] = {
-            "digests": {name: synpp_tokens.text_file_sha256(floor_paths[name])
-                        for name in ("site_sectors_table", "sector_shares_table")},
+            "digests": {name: synpp_tokens.text_file_sha256(floor_paths[name]) for name in FLOOR_TABLE_NAMES},
             "sites_without_workers": list(floors.attrs["site_ids_without_workers"]),
             "classes_with_weight_zero": zero_classes,
             "floor_persons": per_class("floor_persons"), "reserved": per_class("reserved"),

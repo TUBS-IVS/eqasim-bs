@@ -18,6 +18,7 @@ import pandas as pd
 import pytest
 from shapely.geometry import Point
 
+from braunschweig import synpp_tokens
 from braunschweig.calibration.commute_day_state_reference import (
     COMMUTE_CLASS_EDGES_KM,
     COMMUTE_CLASS_LABELS,
@@ -409,11 +410,13 @@ SHARES_TEXT = ("# test fixture\nwz_division,label,survey_year,employees_thousand
                "share_night_work_percent\ntotal,all,2023,100,10.0,4.0\n29,cars,2023,10,40.0,15.0\n")
 
 
-def _floor_tables(tmp_path, site_divisions=None, pinned=None, directory="floor_tables"):
-    """The site table (``{site_id: division}``, default ``plant`` in division 29), the sector shares and the
-    pinned-sites table (default: the sites of the site table) in ``tmp_path / directory``; returns their paths."""
+def _floor_tables(tmp_path, site_divisions=None, pinned=None, directory="floor_tables", site_counts=None):
+    """The site table (``{site_id: division}``, default ``plant`` in division 29), the sector shares, the site shift
+    shares (``{site_id: (persons in shift systems, of them with night work, denominator)}``, default none) and the
+    pinned-sites table (default: the sites of both share tables) in ``tmp_path / directory``; returns their paths."""
     site_divisions = {"plant": "29"} if site_divisions is None else site_divisions
-    pinned = sorted(site_divisions) if pinned is None else pinned
+    site_counts = {} if site_counts is None else site_counts
+    pinned = sorted(set(site_divisions) | set(site_counts)) if pinned is None else pinned
     tmp_path = tmp_path / directory
     tmp_path.mkdir(exist_ok=True)
     sectors = tmp_path / "site_sectors.csv"
@@ -421,11 +424,18 @@ def _floor_tables(tmp_path, site_divisions=None, pinned=None, directory="floor_t
                        + "".join("%s,%s,test\n" % item for item in sorted(site_divisions.items())))
     shares = tmp_path / "sector_shares.csv"
     shares.write_text(SHARES_TEXT)
+    site_shares = tmp_path / "site_shift_shares.csv"
+    site_shares.write_text(
+        "# test fixture\nsite_id,persons_in_shift_systems,persons_in_night_shift_systems,denominator_persons,"
+        "share_shift_work_percent,share_night_work_percent,reference_year_shift_systems,reference_year_denominator,"
+        "source\n" + "".join("%s,%d,%d,%d,%.4f,%.4f,2020,2020,test\n"
+                             % (site, shift, night, total, 100.0 * shift / total, 100.0 * night / total)
+                             for site, (shift, night, total) in sorted(site_counts.items())))
     pinned_path = tmp_path / "pinned_sites.csv"
     pinned_path.write_text("site_id,ags,building_ids,status\n" + "".join("%s,03101000,b,apply\n" % site
                                                                           for site in pinned))
     return {X.KEY_SITE_SECTORS_PATH: str(sectors), X.KEY_SECTOR_SHARES_PATH: str(shares),
-            X.KEY_SITES_PATH: str(pinned_path)}
+            X.KEY_SITE_SHIFT_SHARES_PATH: str(site_shares), X.KEY_SITES_PATH: str(pinned_path)}
 
 
 def _world(tmp_path, persons, workplaces, *, config=None, site_of=None):
@@ -687,6 +697,7 @@ def test_the_stage_declares_its_keys_with_one_default_each():
     assert declared[X.KEY_SITE_SECTORS_PATH] == os.path.join("braunschweig", "svb", "shift_site_sectors.csv")
     assert declared[X.KEY_SECTOR_SHARES_PATH] == os.path.join("braunschweig", "svb",
                                                               "mikrozensus_shift_work_by_division.csv")
+    assert declared[X.KEY_SITE_SHIFT_SHARES_PATH] == os.path.join("braunschweig", "svb", "shift_site_shift_shares.csv")
     # the pinned-sites table of the unknown-site check: the same key and default as the places stage
     assert X.KEY_SITES_PATH == S.KEY_SITES_PATH and declared[X.KEY_SITES_PATH] == S.DEFAULT_SITES_PATH
 
@@ -793,17 +804,18 @@ def test_cell_supply_counts_holders_and_the_slots_at_sites():
     assert other.values.tolist() == [[cell, "plant", 3]]
 
 
-def _plant_world(tmp_path, *, config=None, site_divisions=None, pinned=None):
+def _plant_world(tmp_path, *, config=None, site_divisions=None, pinned=None, site_counts=None):
     """One origin zone: four late persons at ordinary places, ten other persons at the site ``plant`` (shift places
     pl0..pl9) and ten at shift places outside any site (q0..q9); homes 0 to 1 km from the origin, workplaces 12 to
-    20 km. With the shares of :data:`SHARES_TEXT` the base of 10 gives the floors late 2, early 2, evening 1."""
+    20 km. With the shares of :data:`SHARES_TEXT` the base of 10 gives the floors late 2, early 2, evening 1.
+    ``site_counts``: the site shift shares of :func:`_floor_tables`."""
     workplaces = {"a%d" % i: (12000.0 + 300.0 * i, 0.0, False, True, "03101000") for i in range(4)}
     workplaces.update({"pl%d" % i: (15000.0 + 200.0 * i, 500.0, True, True, "03101000") for i in range(10)})
     workplaces.update({"q%d" % i: (13000.0 + 400.0 * i, -500.0, True, True, "03103000") for i in range(10)})
     persons = [("l%d" % i, "03101000", 100.0 * i, 0.0, "a%d" % i, "late") for i in range(4)]
     persons += [("s%d" % i, "03101000", 50.0 * i, 200.0, "pl%d" % i, "other") for i in range(10)]
     persons += [("q%d" % i, "03101000", 60.0 * i, 400.0, "q%d" % i, "other") for i in range(10)]
-    tables = _floor_tables(tmp_path, site_divisions, pinned)
+    tables = _floor_tables(tmp_path, site_divisions, pinned, site_counts=site_counts)
     return _world(tmp_path, persons, workplaces, config={**tables, **(config or {})},
                   site_of={"pl%d" % i: "plant" for i in range(10)})
 
@@ -842,7 +854,7 @@ def test_floors_off_is_byte_identical(tmp_path):
     missing = str(tmp_path / "missing.csv")
     context, _, out_dir = _world(tmp_path, persons, workplaces, config={
         X.KEY_SITE_FLOORS_ENABLED: False, X.KEY_SITE_SECTORS_PATH: missing, X.KEY_SECTOR_SHARES_PATH: missing,
-        X.KEY_SITES_PATH: missing})
+        X.KEY_SITE_SHIFT_SHARES_PATH: missing, X.KEY_SITES_PATH: missing})
     work, _ = X.execute(context)
     read = lambda path: pd.read_csv(path, dtype={"commune_id": str, "group": str, "town": str})
     _assert_table_equal(work_table(work), read(_golden("work.csv")))
@@ -874,6 +886,7 @@ def test_floor_report_names_floor_reserved_and_shortfall(tmp_path):
     table = pd.read_csv(out_dir / X.SITE_FLOORS_NAME, dtype={"id": str, "wz_division": str})
     site = table[table["grouping"] == "site"].set_index("shift_class")
     assert set(site["id"]) == {"plant"}
+    assert set(site["share_source"]) == {"division"} and set(site["wz_division"]) == {"29"}
     assert site.loc["late", ["floor_persons", "reserved", "drawn", "paired", "shortfall", "binding"]].tolist() == \
         [2, 2, 2, 2, 0, "none"]
     assert site.loc["late", "floor_share"] == pytest.approx(0.175) and site.loc["late", "base_persons"] == 10
@@ -887,7 +900,7 @@ def test_floor_report_names_floor_reserved_and_shortfall(tmp_path):
     assert late_town["persons_without_floors"].sum() == 4
     report = json.loads((out_dir / X.REPORT_NAME).read_text())
     floors = report["site_floors"]
-    assert set(floors["digests"]) == {"site_sectors_table", "sector_shares_table"}
+    assert set(floors["digests"]) == {"site_sectors_table", "sector_shares_table", "site_shift_shares_table"}
     assert all(len(value) == 64 for value in floors["digests"].values())
     assert floors["sites_without_workers"] == [] and floors["sensitivity_with_the_same_reservations"] is True
     # a weight of 0 for late: the stage reserves nothing for late
@@ -898,10 +911,48 @@ def test_floor_report_names_floor_reserved_and_shortfall(tmp_path):
     assert (late["reserved"], late["binding"]) == (0, X.BINDING_CLASS_WEIGHT_ZERO)
 
 
-def test_unknown_floor_site_raises(tmp_path):
-    context, _, _ = _plant_world(tmp_path, site_divisions={"plant": "29", "ghost": "29"}, pinned=["plant"])
-    with pytest.raises(ValueError, match="ghost"):
+@pytest.mark.parametrize("tables, named", [
+    (dict(site_divisions={"plant": "29", "ghost": "29"}, pinned=["plant"]), "ghost"),  # unknown, site table
+    (dict(site_counts={"ghost": (10, 5, 20)}, pinned=["plant"]), "ghost"),            # unknown, site shift shares
+    (dict(site_counts={"plant": (10, 5, 20)}, pinned=["plant"]), "plant"),            # in both share tables
+], ids=["site_table", "site_shift_shares", "both_tables"])
+def test_unknown_or_doubled_floor_site_raises(tmp_path, tables, named):
+    context, _, _ = _plant_world(tmp_path, **tables)
+    with pytest.raises(ValueError, match=named):
         X.execute(context)
+
+
+def test_a_site_with_own_shift_counts_takes_its_floor_from_them(tmp_path):
+    # 10 of 20 persons in shift systems, 5 with night work: evening 0.25 / 3, late = early = 0.125 + 0.25 / 3; the base
+    # of 10 gives the floors evening 1 (0.83 rounded) and late = early 2 (2.08 rounded).
+    context, _, out_dir = _plant_world(tmp_path, site_divisions={}, site_counts={"plant": (10, 5, 20)})
+    X.execute(context)
+    table = pd.read_csv(out_dir / X.SITE_FLOORS_NAME, dtype={"id": str, "wz_division": str}, keep_default_na=False)
+    site = table[table["grouping"] == "site"].set_index("shift_class")
+    assert set(site["share_source"]) == {"site"} and set(site["wz_division"]) == {""}
+    assert site["floor_share"].astype(float).to_dict() == pytest.approx(
+        {"evening": 0.25 / 3, "late": 0.125 + 0.25 / 3, "early": 0.125 + 0.25 / 3})
+    # written as 1.0 etc.: the town rows leave the column empty
+    assert site["floor_persons"].astype(float).to_dict() == {"evening": 1.0, "late": 2.0, "early": 2.0}
+
+
+def test_validate_digests_the_three_floor_tables_only_with_the_floors_on(tmp_path):
+    building, weights = _release(tmp_path)
+    tables = _floor_tables(tmp_path, site_counts={"mill": (10, 5, 20)})
+    values = {X.KEY_ENABLED: True, "data_path": str(tmp_path), X.KEY_WEIGHTS_PATH: str(weights),
+              "building_potentials_path": building, X.KEY_SITE_FLOORS_ENABLED: True, **tables}
+    context = SimpleNamespace(config=lambda key: values[key])
+    files = X.validate(context)["files"]
+    assert {name: files[name] for name in X.FLOOR_TABLE_NAMES} == {
+        "site_sectors_table": synpp_tokens.text_file_sha256(tables[X.KEY_SITE_SECTORS_PATH]),
+        "sector_shares_table": synpp_tokens.text_file_sha256(tables[X.KEY_SECTOR_SHARES_PATH]),
+        "site_shift_shares_table": synpp_tokens.text_file_sha256(tables[X.KEY_SITE_SHIFT_SHARES_PATH])}
+    # an unknown site of the site shift shares stops the DAG build
+    _floor_tables(tmp_path, site_counts={"mill": (10, 5, 20)}, pinned=["plant"])
+    with pytest.raises(ValueError, match="mill"):
+        X.validate(context)
+    values[X.KEY_SITE_FLOORS_ENABLED] = False
+    assert not set(X.validate(context)["files"]) & set(X.FLOOR_TABLE_NAMES)
 
 
 def test_the_stage_runs_when_a_floor_site_has_no_worker(tmp_path):
