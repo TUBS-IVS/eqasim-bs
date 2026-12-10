@@ -6,7 +6,7 @@
 - **Who decided what:** the owner decided the rules below in chat on 2026-12-10 (answers 1 to 6 of the plan
   `docs/superpowers/plans/2026-12-10-regular-work-locations.md`, which is gitignored). Every number named here is a
   parameter set by this decision or a code constant; no figure of a run or a probe is quoted.
-- **Numbers:** none. Evidence: run manifest to follow (plan Task 7), linked from the feature record once it exists.
+- **Numbers:** none. Evidence: run manifest `docs/runs/regular-work-locations-prod100-20261210.yml` (the figures live there).
 
 ## Context
 
@@ -86,5 +86,5 @@ person, kept apart from the day.
   of the MiD person file.
 - Education is not covered. The register is built from per-purpose column blocks, so an education block is an
   addition of columns.
-- Run evidence: run manifest to follow (plan Task 7). Until then the feature is `unvalidated`; the rule parameters
+- Run evidence: run manifest `docs/runs/regular-work-locations-prod100-20261210.yml`. The feature stays `unvalidated`; the rule parameters
   are assumptions, and convergence of the allocation is not validation.

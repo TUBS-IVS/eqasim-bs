@@ -1,0 +1,179 @@
+id: regular-work-locations-prod100-20261210
+date: '2026-12-10'
+repository:
+  commit: 7ce106acf29176eccb5bae1c5bb55dbec03fc54b
+  branch: feature/i203-regular-work-locations
+  notes: >-
+    Code state: commit 7ce106ac (the code of the production run prod100_cold_20261205) plus these files of the
+    branch, copied by path from commit 40ea82de: braunschweig/synthesis/regular_locations/{__init__,roles,
+    fixed_workplace,work_allocation,stage,output}.py, braunschweig/synthesis/commute_day/output_day.py and
+    scripts/regular_work_site_comparison.py. The sha256 of each copied file equals that of
+    `git show 40ea82de:<path>`. The branch itself was not checked out on the run server.
+configuration:
+  base: configs/base_bs.yml
+  overlays:
+  - the run overlay of prod100_cold_20261205
+  notes: >-
+    Same config and cache as prod100_cold_20261205 (100 % production run, commit 7ce106ac). The driver log
+    shows the composed config: configs/base_bs.yml plus the run overlay (2 values overridden, 12 added;
+    config.sampling_rate 1.0, matsim_last_iteration 150, popsim max_cells 750, cache_share_enabled switched to
+    False, run targets synthesis.output, matsim.output and the analysis stages, synpp_expected_stale_stages
+    listing the stages that this run does not execute). The register runs with its default config:
+    braunschweig.regular_locations.fixed_workplace_source mid, min_group_respondents 30, max_unresolved_share
+    0.01 (output sidecar, artifact braunschweig_100pct_allfeat_popsim_regular_locations.json). Random seed 1234,
+    one seed. The population and every upstream stage are the ones of the production run, read from its synpp
+    cache READ-ONLY; nothing was recomputed upstream.
+sampling:
+  rate: 1.0 (100 % of the population)
+  scope: >-
+    All 1,129,483 modelled residents and the 68,630 modelled in-commuters of the production population
+    (register rows 1,198,113).
+  notes: >-
+    The prepared MATSim population of the 5 December run used by the site comparison has 1,255,304 persons
+    (sha256 8286eb293a112a3c3e73896770cdb0b696534b3658a296b184733e5d4fd84e63). Education locations are not
+    part of the register.
+pipeline:
+  targets:
+  - braunschweig.synthesis.regular_locations.stage
+  - synthesis.output
+  notes: >-
+    Executed with the committed read-only driver
+    docs/runs/artifacts/student-synthesis-smoke-20261127/scripts/run_stages_readonly.py: the two stages
+    braunschweig.synthesis.regular_locations.stage and braunschweig.synthesis.commute_day.output_day (the part
+    of synthesis.output that writes the register files) ran into a separate view directory and a separate output
+    directory; the source cache was linked read-only. The driver exited 0 and reported zero files in the source
+    cache newer than its start marker (NEWER_IN_CACHE 0). Stale-stage gate (scripts/explain_stale_stages.py on
+    the same config and cache, summary in stale_stage_check.txt): baseline, commit 7ce106ac alone, 110 stages,
+    97 HIT, 13 stale; with the copied code files 111 stages, 97 HIT, 14 stale; the only stale stage that is not
+    in the baseline list is braunschweig.synthesis.regular_locations.stage, the other stale ones are the run's
+    required targets. Nothing else of the production cache was invalidated by the code files. The simulation was
+    not run: the register is a sink and changes no trip, plan or simulation input.
+classification:
+- wiring_proof
+status:
+  execution: completed
+  notes: >-
+    The register was written for the whole production population and the stages ran to the end. This is a
+    first measurement of the register at full scale and of its comparison with one site; it is COMPARED, NOT
+    VALIDATED. Classification wiring_proof is the closest value of the schema: the run is neither a production
+    run (no simulation) nor a validation (no observed reference for the regular work location exists in the
+    repository).
+environment: >-
+  server (Linux), conda env of the production run prod100_cold_20261205 (Python 3.10); driver log shows a
+  PROJ database path error from the copied conda env (ERROR 1: PROJ: proj_create_from_database) and the
+  UserWarning 'crs' was not provided on the two pre-portal gpkg writes of output_day; both are known side
+  effects of the read-only view, neither touches the register.
+validation:
+- metric: coverage of the register by residence group and role source (counts of the sidecar)
+  reference: 'none -- a description of the model product, no observed reference exists in the repository'
+  result: >-
+    Register 1,198,113 rows: residents 1,129,483 and in-commuters 68,630. Residents: work role yes 557,277
+    (log line '[regular work roles]': own-workplace trip 362,046, status 183,033, imputed 932, on leave 10,545,
+    voluntary service 721), role no 572,206. Work assignment source of residents:
+    fixed_day_location 362,046, supplementary_gravity 177,777, none 589,660. Work resolution of residents:
+    building 467,064, district 72,759, no_fixed_workplace 17,454, null 572,206. In-commuters: all 68,630 role
+    yes from their modelled workplace, work resolution building 68,629 and municipality 1. Residents with a
+    regular location due: 539,823; fixed 362,046 (67.1 % of them), supplement 177,777, no fixed workplace 17,454
+    (stage log line '[regular locations]'). Business trips only 22,329; not employed with an own-workplace trip
+    17,365 (log line '[regular work roles]').
+  artifact: >-
+    docs/runs/artifacts/regular-work-locations-prod100-20261210/braunschweig_100pct_allfeat_popsim_regular_locations.json,
+    docs/runs/artifacts/regular-work-locations-prod100-20261210/work_coverage.csv
+  notes: >-
+    The counts are what the register contains, not a result against reality. work_coverage.csv holds the counts
+    per residence group and home district (Kreis) with the share of the same group and district, never pooled.
+- metric: fixed-workplace state of the residents (reported by the MiD donor, or imputed)
+  reference: >-
+    none -- the MiD item P_ARB_ENTF of the attribute donor is the source; the imputation share is an ASSUMPTION
+    of ADR-0223 decision 8
+  result: >-
+    Residents 1,129,483 (log line '[regular fixed workplace]'): reported fixed 157,689 (14.0 %), reported none
+    11,540 (1.0 %); imputed fixed 894,103 (79.2 %), imputed none 66,151 (5.9 %). Of the imputed persons, 358,428
+    (37.3 %) took the share of their own P_TAET group and 601,826 (62.7 %) the overall share, which is the
+    fallback for a group with fewer than 30 respondents. Imputed residents with an employed P_TAET code that
+    fell back to the overall share: 0 of 358,428 (0.0 %). No-fixed-workplace share over 69,296 answering
+    employed donors: 7.0 %. Answering donors whose mode item disagrees: 2,970 of 69,296 (4.3 %). Donor key: the
+    attribute donor for 1,129,483 of 1,129,483 residents (100.0 %), own key 0. In the sidecar, fixed_workplace_state
+    of the residents is fixed 519,672, no_fixed_workplace 37,605, null 572,206 (the persons with role no).
+    Residents with an own-workplace trip despite a no-fixed-workplace state: 20,151; they are kept fixed (37,605
+    minus 20,151 gives the 17,454 residents with no fixed workplace in the stage line).
+  artifact: 'docs/runs/artifacts/regular-work-locations-prod100-20261210/braunschweig_100pct_allfeat_popsim_regular_locations.json'
+  notes: >-
+    Most residents carry an imputed state (894,103 + 66,151 of 1,129,483). The imputation assumes that a person
+    answers like the donors of the same activity code; the MiD asks the item only inside the home-office module.
+    All 6 employed P_TAET codes had their own share (0 with the overall share); the 601,826 residents imputed
+    with the overall share are therefore not of an employed code, and the log says no more about them.
+- metric: supplement allocation (residents with a work role and no own-workplace trip), unresolved by reason, overfilled cells
+  reference: 'none -- internal consistency of the allocation; max_unresolved_share 0.01 is a configured bound'
+  result: >-
+    Supplement eligible 177,777: assigned 177,777 (100.0 %), unresolved 0 (0.0 %: no home zone 0, no OD support
+    0, no candidate 0). Resolution level building 147,256, municipality 0, district 30,521. Overfilled cells
+    7,089 of 159,119 cells, fixed persons above the expectation by 5,705.1002107893655 persons in total. Fixed
+    persons with a home zone 362,046: on an OD cell 362,046 (100.0 %), off the OD cells 0. Site lookup
+    unavailable for 0 day locations and 0 regular locations (1,061,458 looked up).
+  artifact: >-
+    docs/runs/artifacts/regular-work-locations-prod100-20261210/braunschweig_100pct_allfeat_popsim_regular_locations.json
+  notes: >-
+    Unresolved 0 means the primary path (building residual) plus the district level served every supplement
+    person, so the fallback bound was not tested by this run. Allocation convergence is not validation.
+    The full per-cell table work_allocation_balance.csv (159,119 rows, 12 MB) is NOT committed; it stayed in the
+    output directory of this run on the run server.
+- metric: one site, the fixed set of the VW main plant (vw_wolfsburg_stammwerk) against the register
+  reference: >-
+    none -- the plan's own check (fixed set = fixed residents + in-commuters at the site) and, as a comparison
+    value only, row vw_wolfsburg_stammwerk of eqasim-data/data/braunschweig/svb/workplace_pinned_sites.csv
+  result: >-
+    Fixed set (persons whose work_day_site_id is the site): 46,765 = 37,400 residents + 9,365 in-commuters; the
+    check of the plan matches (37,400 + 9,365 = 46,765), 0 without a selected plan. Fixed set by work day
+    trip: residents 35,799 own workplace and 1,601 business only; in-commuters 9,365 own workplace. Timed work
+    arrivals 43,759 (34,394 residents + 9,365 in-commuters). Without a timed arrival: 3,006 residents (in-commuters
+    0), all with the reason no_work_activity; by commute-day state at_workplace 2,209 and home 797; by day-absence
+    state absent_household 1,003, absent_individual 853, present 1,150. Without a timed arrival is NOT
+    absent: 1,150 of the 3,006 have the day-absence state present and were not examined further. Register
+    members at the site after the register: kept from the fixed set 45,448 (36,083 residents + 9,365
+    in-commuters), business visitors of the fixed set who left 1,317 (all residents), new supplementary members
+    16,295 (all residents), total 61,743 (residents 52,378, in-commuters 9,365). Left for another reason 0, new
+    members of another source 0.
+  artifact: >-
+    docs/runs/artifacts/regular-work-locations-prod100-20261210/vw_comparison.csv,
+    docs/runs/artifacts/regular-work-locations-prod100-20261210/work_by_site.csv
+  notes: >-
+    Comparison value only, NO target and NO validation. Row vw_wolfsburg_stammwerk of the pinned-sites table has
+    headcount 62,204 with unit 'employees of Volkswagen AG at the site (annual average)', reference year 2025,
+    bound 'reported', source the 2025 annual financial statements of Volkswagen AG (employees on annual average
+    by plant, trainees included); the table's note adds that the outline of the main plant includes other firms
+    and that the figure may include workplaces outside the plant. The register total 61,743 is a different
+    universe: modelled residents with a work role plus modelled in-commuters whose regular work location is a
+    building of the site, a count of persons at 100 % sampling, not employees of one company, and not an
+    annual average. The two numbers are close (61,743 against 62,204), but nothing in the run tests whether the
+    agreement is more than that; whether the site's pinned weight steers the allocation was not checked in this run, so
+    the comparison may not be independent of the model inputs. The supplement members (16,295) have no commute
+    distance (see limitations).
+features:
+- regular_work_locations
+artifacts:
+- docs/runs/artifacts/regular-work-locations-prod100-20261210/vw_comparison.csv
+- docs/runs/artifacts/regular-work-locations-prod100-20261210/work_by_site.csv
+- docs/runs/artifacts/regular-work-locations-prod100-20261210/work_coverage.csv
+- docs/runs/artifacts/regular-work-locations-prod100-20261210/braunschweig_100pct_allfeat_popsim_regular_locations.json
+- docs/runs/artifacts/regular-work-locations-prod100-20261210/stale_stage_check.txt
+issues:
+- '#203'
+decisions:
+- ADR-0223
+notes: >-
+  Output hashes: the register parquet <prefix>regular_locations.parquet has sha256
+  1b4c20dcc815bc1d3b732fd4694e5de83e45d73ea74d262d78da2f01d9bc0c5f (1,198,113 rows; recorded on the run server,
+  the parquet is not committed). Left on the run server, not committed: the parquet, the per-cell table
+  work_allocation_balance.csv (12 MB) and the full explain logs. The run's output directory is separate from the
+  production run's output directory. Limitations: the fixed-workplace state is imputed for most
+  residents (share-based; ASSUMPTION of ADR-0223); the 20,151 residents with an own-workplace trip despite a
+  no-fixed-workplace state are kept fixed; the supplement has no commute distance; building weights are
+  modelled potentials, not observed employees; one seed (1234), so no spread is known; education is not
+  covered. The run name does not make the register part of the production result: the feature is unvalidated.
+source: >-
+  Read-only driver on the run server: python docs/runs/artifacts/student-synthesis-smoke-20261127/scripts/run_stages_readonly.py
+  with the production config of prod100_cold_20261205 and its cache, stages braunschweig.synthesis.regular_locations.stage
+  and synthesis.output, output into a separate directory; then python scripts/regular_work_site_comparison.py
+  (site vw_wolfsburg_stammwerk) against the prepared population of the 5 December run; gate
+  python scripts/explain_stale_stages.py on the same config and cache before and after the code files were copied.

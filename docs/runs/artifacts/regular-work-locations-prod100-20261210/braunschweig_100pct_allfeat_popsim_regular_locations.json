@@ -1,0 +1,85 @@
+{
+ "config": {
+  "braunschweig.regular_locations.fixed_workplace_source": "mid",
+  "braunschweig.regular_locations.max_unresolved_share": 0.01,
+  "braunschweig.regular_locations.min_group_respondents": 30,
+  "cordon_enabled": true,
+  "taz_work_location_choice": false
+ },
+ "counts": {
+  "incommuter": {
+   "fixed_workplace_state": {
+    "not_observed": 68630
+   },
+   "rows": 68630,
+   "work_assignment_source": {
+    "incommuter": 68630
+   },
+   "work_resolution": {
+    "building": 68629,
+    "municipality": 1
+   },
+   "work_role": {
+    "yes": 68630
+   },
+   "work_role_source": {
+    "incommuter": 68630
+   },
+   "work_unresolved_reason": {
+    "null": 68630
+   }
+  },
+  "resident": {
+   "fixed_workplace_state": {
+    "fixed": 519672,
+    "no_fixed_workplace": 37605,
+    "null": 572206
+   },
+   "rows": 1129483,
+   "work_assignment_source": {
+    "fixed_day_location": 362046,
+    "none": 589660,
+    "supplementary_gravity": 177777
+   },
+   "work_resolution": {
+    "building": 467064,
+    "district": 72759,
+    "no_fixed_workplace": 17454,
+    "null": 572206
+   },
+   "work_role": {
+    "no": 572206,
+    "yes": 557277
+   },
+   "work_role_source": {
+    "employment_imputed": 1471,
+    "employment_on_leave": 10545,
+    "employment_status": 754700,
+    "own_workplace_trip": 362046,
+    "voluntary_service": 721
+   },
+   "work_unresolved_reason": {
+    "null": 1129483
+   }
+  }
+ },
+ "diagnostics": {
+  "balance": {
+   "cells": 159119,
+   "fixed_above_expectation": 5705.1002107893655,
+   "overfilled_cells": 7089
+  },
+  "residents_with_regular_location_due": 539823,
+  "site_lookup_unavailable": {
+   "day_locations": 0,
+   "looked_up": 1061458,
+   "regular_locations": 0
+  },
+  "unresolved_share": 0.0
+ },
+ "purposes": [
+  "work"
+ ],
+ "random_seed": 1234,
+ "schema_version": 1
+}

@@ -63,15 +63,16 @@ evidence:
       No observed reference for the regular work location of the modelled persons exists in the repository; the register is a model product and its shares are not compared with a target. The comparison with the employees of one site is a comparison value, never a target.
 validation:
   state: unvalidated
-  runs: []
+  runs:
+  - regular-work-locations-prod100-20261210
   metric: null
-  note: No production run has written the register yet; the run manifest follows (plan Task 7 of issue #203). Convergence of the allocation is not validation.
+  note: Compared, NOT validated. The register was written on the 100 % production population and compared with one site; the evidence and its limits are in the run manifest regular-work-locations-prod100-20261210. Convergence of the allocation is not validation.
 assessment:
   status: pending
   by: null
   date: null
   pending_reason: |
-    Awaiting the run on the 100 % production population and the owner's reading of the coverage by residence group, the unresolved reasons and the over-filled cells.
+    Awaiting the owner's reading of the coverage by residence group, the unresolved reasons and the over-filled cells.
   source: null
 notes: |-
   Limitations: the fixed-workplace state is imputed for most residents (the MiD asks it only inside the home-office module; ADR-0223 decision 8, assumption stated there); the supplement has no commute distance (random order within a destination); building weights are modelled potentials, not observed employees; "works only at home" is not derived; education (pupils, students, apprentices' schools) is not covered yet, the register is built from per-purpose column blocks so it can be added.
