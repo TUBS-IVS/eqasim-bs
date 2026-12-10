@@ -70,8 +70,8 @@ validation:
   metric: null
   note: |
     The listed runs show that the stage runs on two 100 % archives and what it produces; model output, not validation.
-    The archive of the second run is not accepted as the status quo (its combined car share exceeds SrV 2023 by
-    11.11 percentage points, see that manifest).
+    The archive of the second run is not accepted as the status quo (see that manifest for the reason and its
+    source).
 assessment:
   status: pending
   by: null
