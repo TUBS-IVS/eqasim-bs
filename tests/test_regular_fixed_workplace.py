@@ -1,0 +1,185 @@
+"""Tests for the fixed-workplace state of residents (braunschweig.synthesis.regular_locations.fixed_workplace).
+
+All MiD frames are hand-built: the raw MiD is scientific-use microdata and never enters a test.
+"""
+import numpy as np
+import pandas as pd
+import pytest
+
+from braunschweig.popsim.mid.csv_format import MID_PERSONS_FILE
+from braunschweig.synthesis.regular_locations import fixed_workplace as fw
+
+NOT_ASKED = fw.MID_MODULE_NOT_RECEIVED_CODE
+MID_COLUMNS = ["H_ID", "P_ID", "P_TAET", "P_GEW", "P_ARB_ENTF", "P_ARB_VM2_G"]
+
+
+def _answers(rows):
+    """rows: (H_ID, P_ID, P_TAET, P_GEW, P_ARB_ENTF, P_ARB_VM2_G) -> classified MiD answers."""
+    return fw.classify_mid_answers(pd.DataFrame(rows, columns=MID_COLUMNS))
+
+
+def _persons(rows, columns=("person_id", "H_ID", "P_ID", "P_TAET")):
+    return pd.DataFrame(rows, columns=list(columns))
+
+
+def _assign(persons, answers, *, random_seed=1, min_group_respondents=1):
+    out = fw.assign_fixed_workplace(
+        persons, answers, random_seed=random_seed, min_group_respondents=min_group_respondents
+    )
+    return out.set_index("person_id")
+
+
+# Two answering donors of P_TAET 1 (one without a fixed workplace, one with a distance): the reference pool
+# every small test below shares, so the shares are always defined.
+BASE_DONORS = [(1, 1, 1, 1.0, 996, 1), (1, 2, 1, 1.0, 12.5, 0)]
+
+
+def test_reported_996_means_no_fixed_workplace():
+    out = _assign(_persons([(10, 1, 1, 1)]), _answers(BASE_DONORS))
+    assert list(out.columns) == ["no_fixed_workplace", "fixed_workplace_evidence"]
+    assert bool(out.loc[10, "no_fixed_workplace"]) is True
+    assert out.loc[10, "fixed_workplace_evidence"] == "reported"
+
+
+@pytest.mark.parametrize("distance_km", [0.0, 12.5, 200.0])
+def test_reported_distance_means_fixed(distance_km):
+    answers = _answers(BASE_DONORS + [(2, 1, 2, 1.0, distance_km, 0)])
+    out = _assign(_persons([(11, 2, 1, 2)]), answers)
+    assert bool(out.loc[11, "no_fixed_workplace"]) is False
+    assert out.loc[11, "fixed_workplace_evidence"] == "reported"
+
+
+def test_not_asked_person_takes_the_group_share():
+    # P_TAET 1: every answering donor has no fixed workplace (share 1); P_TAET 2: every one reports a
+    # distance (share 0). Not-asked and no-answer donors must take their own group's share, so the draw is
+    # certain either way.
+    answers = _answers([
+        (1, 1, 1, 1.0, 996, 1), (1, 2, 1, 2.0, 996, 0), (1, 3, 1, 0.5, 996, 1),
+        (2, 1, 2, 1.0, 3.0, 0), (2, 2, 2, 1.0, 40.0, 0), (2, 3, 2, 1.0, 7.0, 0),
+        (3, 1, 1, 1.0, NOT_ASKED, 110), (3, 2, 2, 1.0, fw.MID_NOT_COLLECTED_PAPI_CODE, 202),
+        (3, 3, 1, 1.0, fw.MID_NO_ANSWER_CODE, 0), (3, 4, 2, 1.0, fw.MID_PROXY_INTERVIEW_CODE, 206),
+    ])
+    persons = _persons([(1, 3, 1, 1), (2, 3, 2, 2), (3, 3, 3, 1), (4, 3, 4, 2)])
+    out = _assign(persons, answers, min_group_respondents=3)
+    assert out["no_fixed_workplace"].tolist() == [True, False, True, False]
+    assert (out["fixed_workplace_evidence"] == "imputed").all()
+
+
+def test_small_group_takes_the_overall_share():
+    # P_TAET 1 has 30 answering donors, all without a fixed workplace; P_TAET 3 has ONE donor, who reports a
+    # distance, but with weight 1e-6, so the overall share is 30 / (30 + 1e-6): a draw misses it with
+    # probability 3e-8. A small group that wrongly kept its own share (0) would give "fixed" instead.
+    donors = [(1, p, 1, 1.0, 996, 1) for p in range(1, 31)] + [(2, 1, 3, 1e-6, 5.0, 0)]
+    not_asked = [(3, 1, 3, 1.0, NOT_ASKED, 110), (3, 2, 5, 1.0, NOT_ASKED, 110),
+                 (3, 3, 99, 1.0, fw.MID_NO_ACTIVITY_INFO_CODE, 407)]
+    answers = _answers(donors + not_asked)
+
+    shares, overall = fw.no_fixed_workplace_shares(answers, min_group_respondents=30)
+    shares = shares.set_index("P_TAET")
+    assert overall == pytest.approx(30 / (30 + 1e-6))
+    assert shares.loc[1, "share_source"] == "group"
+    assert shares.loc[1, "respondents"] == 30
+    assert shares.loc[3, "share_source"] == "all_employed_fallback"
+    assert shares.loc[3, "respondents"] == 1
+    assert shares.loc[3, "share"] == pytest.approx(overall)
+    assert set(shares.index) == set(fw.EMPLOYED_TAET)
+
+    persons = _persons([(1, 3, 1, 3), (2, 3, 2, 5), (3, 3, 3, 99), (4, 3, 1, np.nan)])
+    out = _assign(persons, answers, min_group_respondents=30)
+    assert out["no_fixed_workplace"].tolist() == [True, True, True, True]
+    assert (out["fixed_workplace_evidence"] == "imputed").all()
+
+
+def test_shares_are_weighted():
+    answers = _answers([(1, 1, 1, 3.0, 996, 1), (1, 2, 1, 1.0, 8.0, 0), (1, 3, 1, 5.0, NOT_ASKED, 110)])
+    shares, overall = fw.no_fixed_workplace_shares(answers, min_group_respondents=1)
+    row = shares.set_index("P_TAET").loc[1]
+    assert row["respondents"] == 2
+    assert row["share"] == pytest.approx(0.75)
+    assert row["share_source"] == "group"
+    assert overall == pytest.approx(0.75)
+
+
+def test_filler_takes_the_mirror_donor_answer():
+    # Person 2 is a member-completion filler: its own (H_ID, P_ID) points at a donor WITH a distance, its
+    # mirror donor (source_H_ID, source_P_ID) has none; the mirror wins. Person 3 has no source key and
+    # keeps its own donor.
+    answers = _answers(BASE_DONORS + [(2, 1, 1, 1.0, 996, 1)])
+    persons = _persons(
+        [(1, 1, 2, 1, 1, 2), (2, 1, 2, 1, 2, 1), (3, 1, 1, 1, np.nan, np.nan)],
+        columns=("person_id", "H_ID", "P_ID", "P_TAET", "source_H_ID", "source_P_ID"),
+    )
+    out = _assign(persons, answers)
+    assert out["no_fixed_workplace"].tolist() == [False, True, True]
+    assert (out["fixed_workplace_evidence"] == "reported").all()
+
+
+def test_unknown_donor_raises():
+    persons = _persons([(1, 1, 1, 1), (2, 7, 1, 1), (3, 7, 2, 1)])
+    with pytest.raises(ValueError, match="2 "):
+        _assign(persons, _answers(BASE_DONORS))
+
+
+def test_duplicate_person_id_raises():
+    with pytest.raises(ValueError, match="person_id"):
+        _assign(_persons([(1, 1, 1, 1), (1, 1, 2, 1)]), _answers(BASE_DONORS))
+
+
+@pytest.mark.parametrize("value", [500.0, -1.0, 997.0, np.nan])
+def test_unknown_code_raises(value):
+    with pytest.raises(ValueError, match="P_ARB_ENTF"):
+        _answers(BASE_DONORS + [(2, 1, 1, 1.0, value, 0)])
+
+
+def test_imputed_share_follows_the_group_share():
+    # Group share 0.25 (one of four equally weighted donors without a fixed workplace). With 10,000 imputed
+    # persons the standard error is sqrt(0.25 * 0.75 / 10,000) = 0.0043, so the band [0.23, 0.27] is
+    # +-4.6 standard errors: a correct draw misses it with probability about 4e-6.
+    answers = _answers([(1, 1, 1, 1.0, 996, 1), (1, 2, 1, 1.0, 2.0, 0), (1, 3, 1, 1.0, 9.0, 0),
+                        (1, 4, 1, 1.0, 30.0, 0), (2, 1, 1, 1.0, NOT_ASKED, 110)])
+    persons = _persons([(i, 2, 1, 1) for i in range(10_000)])
+    out = _assign(persons, answers, random_seed=7, min_group_respondents=4)
+    assert (out["fixed_workplace_evidence"] == "imputed").all()
+    assert 0.23 <= out["no_fixed_workplace"].mean() <= 0.27
+
+
+def _half_share_case():
+    answers = _answers(BASE_DONORS + [(2, 1, 1, 1.0, NOT_ASKED, 110)])
+    persons = _persons([(i, 2, 1, 1) for i in range(200)] + [(500, 1, 1, 1), (501, 1, 2, 1)])
+    return persons, answers
+
+
+def test_row_order_does_not_change_the_result():
+    persons, answers = _half_share_case()
+    reference = _assign(persons, answers, random_seed=3)
+    shuffled = persons.sample(frac=1.0, random_state=11).reset_index(drop=True)
+    result = _assign(shuffled, answers, random_seed=3)
+    pd.testing.assert_frame_equal(result.sort_index(), reference.sort_index())
+    assert 0 < reference["no_fixed_workplace"].iloc[:200].sum() < 200
+
+
+def test_another_seed_changes_the_draw():
+    persons, answers = _half_share_case()
+    first = _assign(persons, answers, random_seed=3)
+    second = _assign(persons, answers, random_seed=4)
+    assert not first["no_fixed_workplace"].equals(second["no_fixed_workplace"])
+    # Reported persons never depend on the seed.
+    assert first.loc[[500, 501]].equals(second.loc[[500, 501]])
+
+
+@pytest.mark.parametrize("separator", [",", ";"])
+def test_loader_reads_the_columns(tmp_path, separator):
+    table = pd.DataFrame(
+        [(1, 1, 1, 1.2, 996, 1, 40), (1, 2, 11, 0.8, NOT_ASKED, 404, 12)],
+        columns=MID_COLUMNS + ["HP_ALTER"],
+    )
+    table.to_csv(tmp_path / MID_PERSONS_FILE, sep=separator, index=False)
+    loaded = fw.load_mid_person_answers(str(tmp_path))
+    assert list(loaded.columns) == MID_COLUMNS
+    assert loaded["P_ARB_ENTF"].tolist() == [996, NOT_ASKED]
+
+    table.drop(columns=["P_GEW"]).to_csv(tmp_path / MID_PERSONS_FILE, sep=separator, index=False)
+    with pytest.raises(KeyError, match="P_GEW"):
+        fw.load_mid_person_answers(str(tmp_path))
+    with pytest.raises(FileNotFoundError):
+        fw.load_mid_person_answers(str(tmp_path / "missing"))
