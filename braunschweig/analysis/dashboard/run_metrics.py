@@ -42,6 +42,7 @@ from braunschweig.analysis.dashboard.spatial_metrics import _load_zgb_kreise
 from braunschweig.analysis.dashboard.spatial_metrics import metrics_od_matrix
 from braunschweig.analysis.dashboard.spatial_metrics import metrics_per_kreis
 from braunschweig.analysis.dashboard.spatial_metrics import metrics_time_of_day
+from braunschweig.analysis.loop_trip_distances import LoopTripAlignmentError
 from braunschweig.analysis.loop_trip_distances import apply_loop_trip_distances
 from braunschweig.analysis.matsim_archive import EQASIM_TRIPS_FILE_NAMES
 from braunschweig.analysis.matsim_archive import eqasim_trips_missing_reason
@@ -253,9 +254,18 @@ def metrics_matsim(sim_output: Path, stuck_summary_path: Path | None = None,
         et = et[et["mode"] != "outside"].copy()
         et["km"] = et["routed_distance"].astype(float) / 1000.0
         # Loop trips are 0 m in the model; use their survey diary length for every km metric below.
-        et, out["loop_trips"] = apply_loop_trip_distances(
-            et, loop_trips, key_columns=("person_id", "person_trip_id"), distance_column="km", distance_unit="km",
-            metric_kind="path", crow_fly_column="euclidean_distance", crow_fly_unit="m")
+        # When the loop table's trip indices do not line up with the simulated trips (the guard refuses to
+        # overwrite real distances), the km metrics are reported WITHOUT the correction, recorded and warned,
+        # instead of losing the whole run record (first production read, prod100_cold_20261205: 1,727 of
+        # 69,947 loop keys pointed at non-zero trips).
+        try:
+            et, out["loop_trips"] = apply_loop_trip_distances(
+                et, loop_trips, key_columns=("person_id", "person_trip_id"), distance_column="km",
+                distance_unit="km", metric_kind="path", crow_fly_column="euclidean_distance", crow_fly_unit="m")
+        except LoopTripAlignmentError as exc:
+            out["loop_trips"] = {"available": False, "applied": False, "reason": str(exc)}
+            logger.warning("[dashboard] loop-trip correction NOT applied, km metrics keep the model's 0 m for "
+                           "loop trips: %s", exc)
 
         # Cross-boundary trips (eqasim-bs#442): a portal stay of a resident or an in-commuter's home
         # is an "outside" activity. They are reported as an ADDITIVE category (``cross_boundary``) next
