@@ -17,7 +17,7 @@ description: >-
   control was met among diary-carrying sources. The eight src_* plan-source fact columns computed
   for this pass are attached unconditionally and are also what rbw_leg_convention and
   home_closure_model read. The separate donor_match_education_role switch adds compatibility
-  constraints across both donor-preparation passes and late trip repair (ADR-0221).
+  constraints across both donor-preparation passes and late trip repair (ADR-0226).
 stages:
 - synthesis.population.trips
 - braunschweig.popsim.completed_donor
@@ -188,6 +188,6 @@ assessment:
   by: null
   date: null
   pending_reason: |
-    Run mid-diary-compatibility-2026-12-07 measures the full resident comparison for ADR-0221.
+    Run mid-diary-compatibility-2026-12-07 measures the full resident comparison for ADR-0226.
     The independent review confirmed compatible replacement diaries across all three selection
     paths. External validation of attendance at the assigned facilities remains open.

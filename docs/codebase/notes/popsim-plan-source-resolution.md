@@ -199,6 +199,6 @@ Exclude generated closure rows from observed evidence and use the sampled
 person set for trip-less outcomes. Source-day arrival times describe the diary
 used in synthesis.
 
-The [decision record](../../decisions/ADR-0221-match-replacement-mid-diaries-to-the-actual-respondent.md)
+The [decision record](../../decisions/ADR-0226-match-replacement-mid-diaries-to-the-actual-respondent.md)
 sets the compatibility rules. The
 [run manifest](../../runs/mid-diary-compatibility-2026-12-07.yml) records the comparison.

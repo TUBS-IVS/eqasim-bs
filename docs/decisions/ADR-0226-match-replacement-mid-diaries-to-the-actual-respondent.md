@@ -1,4 +1,4 @@
-# ADR-0221 · 2026-12-07 · Match replacement MiD diaries to the actual respondent
+# ADR-0226 · 2026-12-07 · Match replacement MiD diaries to the actual respondent
 
 - **Status:** implemented on the diary-compatibility branch. Production-scale comparison evidence belongs to the run manifest.
 - **Amends:** [ADR-0211](ADR-0211-students-lower-the-employed-target-and-get-their-own-education-entries.md) A1 for MiD diary eligibility. The selection rule runs before the existing student preference.
