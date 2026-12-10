@@ -17,8 +17,12 @@ feature workflow in `CONTRIBUTING.md`; it does not replace any of its steps.
    plan's completion criteria, on the most capable model; it sends specific failures back
    to the implementer, and after the second failed fix round the controller takes the task
    over. A task gets its own review (Opus `high`) only where a mistake would silently
-   corrupt results, which are the tasks the plan marks with effort `xhigh`. This replaces
-   the per-task spec and code-quality reviews of `superpowers:subagent-driven-development`.
+   corrupt results, for example a change to a calibration target table, a control, a join
+   key or a unit. Every plan task therefore states its effort and its review on one line
+   (`**Effort:** ... · **Review:** final branch review` or `**Review:** own review`); the
+   plan author lists every task whose mistake would silently corrupt results, gives it
+   effort `xhigh` and its own review, and says why. This replaces the per-task spec and
+   code-quality reviews of `superpowers:subagent-driven-development`.
 4. **Keep shell output short inside subagents too:** `tail`/`grep` long output, never
    paste full logs into the context. `scripts/run_tests.py` already runs pytest with
    `-q --tb=short` for every selection, test paths included; do not add `-v` or a longer
@@ -63,8 +67,8 @@ Within the 326 subagents, length dominates, not count:
 A long agent re-reads its whole accumulated context on every call, so each call costs
 more than twice as much as in a short one. By role, implementers took 70 % of the
 subagent cost, task reviews 18 %, re-reviews 4 %, fix rounds 3 %. Cutting reviews was
-first rejected as the lever on the ground that it costs quality; ADR-0222 reversed that,
-since the quality effect was never measured.
+therefore rejected as the lever: it saves little and costs quality. ADR-0222 reversed only
+the quality argument, which was never measured; the measured cost share above still stands.
 
 ## Expected effect (assumption)
 
