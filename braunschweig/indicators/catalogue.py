@@ -2,7 +2,8 @@
 
 ``catalogue.yml`` is the single source of every indicator (definition, unit, literature, model
 link, assumptions), of the hypotheses of task MOB-06, of the crosswalk from the literature table
-the project started from, and of the simulation-output gaps. The Excel and Markdown files the
+the project started from, of the simulation-output gaps, of the overarching SDG/IPCC frame and of
+the proposed export contract for the project knowledge graph. The Excel and Markdown files the
 project partners read are rendered from it (``python -m braunschweig.indicators.catalogue``);
 they are views and are never edited by hand.
 """
@@ -29,6 +30,14 @@ _REQUIRED_MODEL = ("status", "method")
 # How the model can produce a MOB-06 relation (see the comment above ``hypotheses`` in catalogue.yml).
 MECHANISMS = ("input_inherited", "mechanistic", "emergent", "definitional")
 _REQUIRED_CONFOUNDER = ("id", "name_de", "hypotheses", "statement", "model_treatment", "sources")
+# Roles of the overarching frame: the Avoid-Shift-Improve framing of IPCC AR6 WGIII (chapter 5, section 5.1;
+# chapter 10, section 10.1) plus outcome for the emission totals the three levers act on.
+ASI_ROLES = ("avoid", "shift", "improve", "outcome")
+_REQUIRED_FRAME = ("id", "applies_to", "asi_roles", "sdg_targets", "statement", "sources")
+# What the present output holds of a proposed export column: a long-table column, part of it, a value in
+# the stage report only (not per row), or nothing.
+CONTRACT_STATUSES = ("present", "partial", "dataset_level", "missing")
+_REQUIRED_CONTRACT_COLUMN = ("column", "required", "content", "standard", "status")
 
 
 def load(path: Path = CATALOGUE_FILE) -> dict:
@@ -84,8 +93,42 @@ def validate_catalogue(catalogue: dict) -> None:
             errors.append(f"crosswalk {row.get('name')!r}: maps_to {target!r} is no catalogue id")
         if not target and not row.get("reason"):
             errors.append(f"crosswalk {row.get('name')!r}: neither maps_to nor reason")
+        if row.get("source_key") and row["source_key"] not in sources:
+            errors.append(f"crosswalk {row.get('name')!r}: unknown source {row['source_key']!r}")
+    errors += _frame_errors(catalogue.get("overarching_frame") or [], indicator_ids, sources)
+    errors += _contract_errors(catalogue.get("export_contract"), sources)
     if errors:
         raise ValueError("catalogue.yml is invalid:\n  " + "\n  ".join(errors))
+
+
+def _frame_errors(rows: list, indicator_ids: set, sources: set) -> list:
+    """Defects of the ``overarching_frame`` rows: each names a group or an indicator, known ASI roles and sources."""
+    errors = []
+    for row in rows:
+        label = f"frame {row.get('id', '<no id>')}"
+        errors += [f"{label}: missing {key}" for key in _REQUIRED_FRAME if not row.get(key)]
+        if row.get("applies_to") not in set(GROUPS) | indicator_ids:
+            errors.append(f"{label}: applies_to {row.get('applies_to')!r} is neither a group nor a catalogue id")
+        errors += [f"{label}: role {role!r} not in {ASI_ROLES}" for role in row.get("asi_roles") or []
+                   if role not in ASI_ROLES]
+        errors += [f"{label}: unknown source {key!r}" for key in row.get("sources") or [] if key not in sources]
+    return errors
+
+
+def _contract_errors(contract, sources: set) -> list:
+    """Defects of the ``export_contract`` block: a status note and complete column rows with a known status."""
+    if contract is None:
+        return []
+    errors = [] if contract.get("status") else ["export_contract: missing status (proposal or agreed)"]
+    for row in contract.get("columns") or []:
+        label = f"export column {row.get('column', '<no column>')!r}"
+        errors += [f"{label}: missing {key}" for key in _REQUIRED_CONTRACT_COLUMN if not row.get(key)]
+        if row.get("status") not in CONTRACT_STATUSES:
+            errors.append(f"{label}: status {row.get('status')!r} not in {CONTRACT_STATUSES}")
+        errors += [f"{label}: unknown source {key!r}" for key in row.get("sources") or [] if key not in sources]
+    if not contract.get("columns"):
+        errors.append("export_contract: no columns")
+    return errors
 
 
 def ids_with_status(catalogue: dict, status: str) -> set:
@@ -154,6 +197,27 @@ def indicator_rows(catalogue: dict) -> list:
     return rows
 
 
+_CONTRACT_STATUS_LABEL_DE = {
+    "present": "vorhanden (Spalte der Langtabelle)",
+    "partial": "teilweise",
+    "dataset_level": "nur im Stage-Bericht (nicht je Zeile)",
+    "missing": "fehlt",
+}
+
+
+def _contract_frame(catalogue: dict, pd):
+    """The export contract as a sheet; its first row repeats the agreement status so no reader misses it."""
+    contract = catalogue.get("export_contract") or {"status": "", "columns": []}
+    rows = [{"Spalte": "STATUS", "Pflicht": "", "Inhalt": contract["status"], "Motivierender Standard": "",
+             "Stand im Modell-Output": "", "Anmerkung": "", "Quellen": ""}]
+    rows += [{
+        "Spalte": row["column"], "Pflicht": row["required"], "Inhalt": row["content"],
+        "Motivierender Standard": row["standard"], "Stand im Modell-Output": _CONTRACT_STATUS_LABEL_DE[row["status"]],
+        "Anmerkung": row.get("note", ""), "Quellen": _source_label(catalogue, row.get("sources")),
+    } for row in contract["columns"]]
+    return pd.DataFrame(rows)
+
+
 def write_xlsx(catalogue: dict, path: Path) -> None:
     import pandas as pd
 
@@ -176,7 +240,14 @@ def write_xlsx(catalogue: dict, path: Path) -> None:
         "Abgleich Rahmenwerke": pd.DataFrame([{
             "Rahmenwerk": row["framework"], "Code": row["code"], "Indikator": row["name"],
             "Katalog-ID": row.get("maps_to") or "", "Begründung / Anmerkung": row.get("reason", ""),
+            "Quelle": _source_label(catalogue, [row["source_key"]] if row.get("source_key") else []),
         } for row in catalogue.get("framework_crosswalk", [])]),
+        "Rahmen SDG-IPCC": pd.DataFrame([{
+            "ID": row["id"], "Gilt für": row["applies_to"], "Rolle (Avoid-Shift-Improve)": ", ".join(row["asi_roles"]),
+            "SDG-Bezug": ", ".join(row["sdg_targets"]), "Aussage": row["statement"],
+            "Quellen": _source_label(catalogue, row["sources"]),
+        } for row in catalogue.get("overarching_frame", [])]),
+        "Exportvertrag (Vorschlag)": _contract_frame(catalogue, pd),
         "Output-Lücken": pd.DataFrame([{
             "ID": gap["id"], "Fehlt": gap["missing"], "Für Indikatoren": ", ".join(gap.get("indicators", [])),
             "Weg": gap["route"], "Simulation ändern?": gap["needs_simulation_change"],

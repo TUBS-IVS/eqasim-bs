@@ -10,9 +10,11 @@ import io
 import json
 from pathlib import Path
 
+import geopandas as gpd
 import numpy as np
 import pandas as pd
 import pytest
+from shapely.geometry import box
 
 from braunschweig.indicators import aggregate as aggregate_module
 from braunschweig.indicators import catalogue as catalogue_module
@@ -120,6 +122,62 @@ def test_the_compute_stage_reproduces_the_hand_computed_indicators(computed):
     assert areas[("study_area", "study_area")] == pytest.approx(2.0)
     assert areas[("gemeinde", "03151001")] == pytest.approx(1.0)
     assert areas[("regiostar7", "72")] == pytest.approx(1.0)
+    # OFF path of the optional settlement_type zone system: no row, column, area or report block.
+    assert "settlement_type" not in set(long["zone_system"]) and "settlement_type" not in link_zones.columns
+    assert "settlement_type" not in set(zone_areas["zone_system"]) and "settlement_units" not in report
+
+
+def test_the_settlement_type_zone_system_classifies_homes_and_measures_type_areas(tmp_path, computed):
+    # Hand-made layer (EPSG:25832): unit of type 1 = 200 m x 200 m around the p1/p2 home (0.04 km2);
+    # unit of type 2 = 200 m x 800 m around p1's workplace, 200 m of it north of the municipality
+    # union, so its clipped area is 200 m x 600 m = 0.12 km2. p3's home lies in no unit.
+    layer = tmp_path / "settlement_units.gpkg"
+    gpd.GeoDataFrame({"topoi_type": [1, 2]},
+                     geometry=[box(600100, 5790400, 600300, 5790600), box(601400, 5790400, 601600, 5791200)],
+                     crs="EPSG:25832").to_file(layer, driver="GPKG")
+    indicators_archive.write_archive(tmp_path / "output")
+    values = dict(compute_stage.DEFAULTS, output_path=str(tmp_path / "output"),
+                  indicators_settlement_units_path=str(layer), indicators_settlement_units_type_column="topoi_type",
+                  indicators_settlement_units_version="hand-made test layer",
+                  indicators_settlement_units_max_home_outside_share=0.5)
+    stages = {compute_stage.MUNICIPALITIES_STAGE: indicators_archive.municipalities(),
+              compute_stage.REGIOSTAR_STAGE: indicators_archive.regiostar()}
+    result = compute_stage.execute(_Context(tmp_path, values, stages))
+    stage_dir = tmp_path / "stage"
+    long = pd.read_csv(stage_dir / compute_stage.LONG_FILE_NAME, keep_default_na=False,
+                       dtype={"zone_id": str, "qualifier": str})
+    long["value"] = pd.to_numeric(long["value"], errors="coerce")
+    system = "settlement_type"
+    # MB01 trips per resident: p1 and p2 (type 1) 2 trips each; p3 (outside every unit) none.
+    assert _value(long, "MB01", system=system, zone="1") == pytest.approx(2.0)
+    assert _value(long, "MB01", system=system, zone="outside_settlement_units") == pytest.approx(0.0)
+    # Densities from the polygon areas: 4 scaled residents / 0.04 km2; 2 scaled workers / 0.12 km2 (clipped).
+    assert _value(long, "US01", system=system, zone="1") == pytest.approx(100.0)
+    assert _value(long, "US02", system=system, zone="2") == pytest.approx(2 / 0.12)
+    # The outside class has no area: no density row, never a NaN one.
+    densities = long[(long["zone_system"] == system) & long["indicator_id"].isin(["US01", "US02", "US03", "US06"])]
+    assert "outside_settlement_units" not in set(densities["zone_id"])
+    zone_areas = pd.read_csv(stage_dir / result["zone_areas_path"], dtype={"zone_id": str})
+    areas = zone_areas[zone_areas["zone_system"] == system].set_index("zone_id")["area_km2"]
+    assert areas.to_dict() == pytest.approx({"1": 0.04, "2": 0.12})
+    # Links 1-3 start in the territory but in no unit; the motorway link 4 stays unassigned.
+    link_zones = pd.read_csv(stage_dir / result["link_zones_path"], dtype=str, keep_default_na=False)
+    assert list(link_zones[system]) == ["outside_settlement_units"] * 3 + ["unassigned"]
+    report = json.loads((stage_dir / compute_stage.REPORT_FILE_NAME).read_text(encoding="utf-8"))
+    block = report["settlement_units"]
+    assert (block["units"], block["types"], block["version"]) == (2, 2, "hand-made test layer")
+    homes, links = block["resident_homes"], block["links"]
+    assert (homes["inside_settlement_unit"], homes["outside_settlement_units"], homes["unassigned"]) == (2, 1, 0)
+    assert homes["outside_settlement_units_share"] == pytest.approx(1 / 3)
+    assert (links["inside_settlement_unit"], links["outside_settlement_units"], links["unassigned"]) == (0, 3, 1)
+    # No territory link starts inside a unit: both inside shares are 0 (the stage warns, M2 of the review).
+    assert links["inside_share_of_territory_links"] == 0.0 and links["inside_share_of_territory_car_vehicle_km"] == 0.0
+    # Everything outside the new zone system is unchanged by the option.
+    off = computed[1]
+    assert long[long["zone_system"] != system].reset_index(drop=True).equals(off)
+    # One home in three outside every unit is above a bound of 0.3: a wrong layer or CRS must stop the stage.
+    with pytest.raises(ValueError, match="lie in no settlement unit"):
+        compute_stage.check_home_outside_share(homes, 0.3, layer)
 
 
 def test_income_quintiles_keep_households_together_and_never_rank_an_unknown_income():
@@ -161,7 +219,9 @@ def test_the_gradient_check_uses_only_reliable_municipality_rows():
 
 
 @pytest.mark.parametrize("defect", ["status", "source", "hypothesis", "unsourced_hypothesis",
-                                    "mechanism", "confounder", "crosswalk"])
+                                    "mechanism", "confounder", "crosswalk", "crosswalk_source",
+                                    "frame_target", "frame_role", "frame_source", "contract_status",
+                                    "contract_column"])
 def test_a_defective_catalogue_is_refused(defect):
     catalogue = copy.deepcopy(catalogue_module.load())
     if defect == "status":
@@ -178,6 +238,19 @@ def test_a_defective_catalogue_is_refused(defect):
     elif defect == "confounder":
         # A confounder pointing at a hypothesis that was renumbered or removed.
         catalogue["confounders"][0]["hypotheses"] = ["H99"]
+    elif defect == "crosswalk_source":
+        catalogue["framework_crosswalk"][-1]["source_key"] = "NO_SUCH_SOURCE"
+    elif defect == "frame_target":
+        # A frame row naming a group or indicator that was renamed or removed.
+        catalogue["overarching_frame"][0]["applies_to"] = "land_use"
+    elif defect == "frame_role":
+        catalogue["overarching_frame"][0]["asi_roles"] = ["reduce"]
+    elif defect == "frame_source":
+        catalogue["overarching_frame"][0]["sources"] = ["NO_SUCH_SOURCE"]
+    elif defect == "contract_status":
+        catalogue["export_contract"]["columns"][0]["status"] = "done"
+    elif defect == "contract_column":
+        del catalogue["export_contract"]["columns"][0]["standard"]
     else:
         catalogue["literature_crosswalk"].append({"source": "x", "name": "y"})
     with pytest.raises(ValueError, match="catalogue.yml is invalid"):
@@ -253,7 +326,8 @@ def _gemeinde_long(rows):
 
 def _climate_context(tmp_path, per_link, link_zones, zone_areas, compute_long):
     """A climate-stage context over hand-made emission and compute-stage outputs."""
-    values = {climate_stage.KEY_CO2: "CO2_rep", climate_stage.KEY_ENERGY: "FC_MJ", climate_stage.KEY_AIR: ["NOx"]}
+    values = {climate_stage.KEY_CO2: "CO2_rep", climate_stage.KEY_ENERGY: "FC_MJ", climate_stage.KEY_AIR: ["NOx"],
+              climate_stage.KEY_MAX_RELATIVE_DIFFERENCE: climate_stage.DEFAULT_MAX_RELATIVE_DIFFERENCE}
     stages = {climate_stage.COMPUTE_STAGE: {"residents": 500, "residents_scaled": 1000.0,
                                             "long_path": "indicators_long.csv.gz",
                                             "link_zones_path": "link_zones.csv.gz", "zone_areas_path": "zone_areas.csv"},
@@ -296,8 +370,9 @@ def test_the_climate_stage_scales_per_resident_values_and_names_its_pollutants(t
                        dtype={"zone_id": str, "qualifier": str})
     report = json.loads((tmp_path / "stage" / climate_stage.REPORT_FILE_NAME).read_text(encoding="utf-8"))
     assert _value(long, "CI01", "CO2_rep") == pytest.approx(2.0)
-    # The sample count (500) must not be used: per resident divides by the scaled 1000.
-    assert _value(long, "CI03", "territorial_per_resident") == pytest.approx(2.0)
+    # CI03 is territorial: the CI14 study-area CO2 (a1 + a2 + b1 = 1200 kg; x lies outside) over the
+    # scaled 1000 residents, never the whole-network 2000 kg nor the sample count (500).
+    assert _value(long, "CI03", "territorial_per_resident") == pytest.approx(1.2)
     assert _value(long, "CI05", "NOx/per_resident") == pytest.approx(10.0)
     assert _value(long, "CI06", "FC_MJ") == pytest.approx(2.5)
     # CI15: 30 "kg" of FC_MJ = 30000 MJ = 8.33 MWh, whole network.
@@ -333,6 +408,8 @@ def test_the_climate_stage_scales_per_resident_values_and_names_its_pollutants(t
     co2 = per_link["pollutants"]["CO2_rep"]
     assert co2["study_area_kg"] == pytest.approx(1200.0) and co2["all_links_kg"] == pytest.approx(2000.0)
     assert co2["summary_before_24h_kg"] == pytest.approx(2000.0)
+    assert report["ci03"]["territorial_up_to_24h_kg"] == pytest.approx(1200.0)
+    assert report["ci03"]["whole_network_total_kg"] == pytest.approx(2000.0)
     # A link of the emission file that the network does not know is a broken join key, never dropped.
     # Without a lookup pre-check CI15 is the total only, and the report says why.
     context.stages[climate_stage.INPUTS_STAGE]["lookups"] = None
@@ -348,6 +425,30 @@ def test_the_climate_stage_scales_per_resident_values_and_names_its_pollutants(t
     values[climate_stage.KEY_AIR] = ["PM2_5"]
     with pytest.raises(ValueError, match="PM2_5"):
         climate_stage.execute(context)
+
+
+def test_the_climate_stage_follows_the_settlement_type_column_of_the_link_zones(tmp_path):
+    # a1 starts in a unit of type 1 (0.5 km2), b1 in type 2 (0.25 km2), a2 and n in no unit, x outside the territory.
+    link_zones = """link,study_area,kreis,gemeinde,grid_1km,regiostar7,settlement_type
+a1,study_area,03101,03101000,gA,72,1
+a2,study_area,03101,03101000,gA,72,outside_settlement_units
+n,study_area,03101,03101000,gA2,72,outside_settlement_units
+b1,study_area,03151,03151001,gB,77,2
+x,unassigned,unassigned,unassigned,unassigned,unassigned,unassigned
+"""
+    zone_areas = _ZONE_AREAS + "settlement_type,1,0.5\nsettlement_type,2,0.25\n"
+    context, _, _ = _climate_context(tmp_path, _PER_LINK, link_zones, zone_areas, _gemeinde_long([]))
+    climate_stage.execute(context)
+    long = pd.read_csv(tmp_path / "stage" / climate_stage.LONG_FILE_NAME, keep_default_na=False,
+                       dtype={"zone_id": str, "qualifier": str})
+    system = "settlement_type"
+    # CO2: a1 0.2 t, b1 0.4 t, the outside class a2 0.6 t; per km2 0.2 / 0.5 and 0.4 / 0.25.
+    assert _value(long, "CI14", "CO2_rep", system=system, zone="1") == pytest.approx(0.2)
+    assert _value(long, "CI14", "CO2_rep", system=system, zone="outside_settlement_units") == pytest.approx(0.6)
+    assert _value(long, "CI14", "CO2_rep/per_km2", system=system, zone="2") == pytest.approx(1.6)
+    # The outside class has no area: its totals are written, a density row is not (and nothing raises).
+    density = long[(long["zone_system"] == system) & (long["qualifier"] == "CO2_rep/per_km2")]
+    assert set(density["zone_id"]) == {"1", "2"}
 
 
 def test_the_climate_stage_checks_the_hypotheses_the_compute_stage_cannot(tmp_path, monkeypatch):

@@ -9,8 +9,8 @@ resident count, the zone of every link, the zone areas and the long table; write
 stage directory. Produces every catalogue id with status ``pending_emission_factors`` and refuses to
 finish otherwise.
 
-Until licensed HBEFA tables exist the emission chain cannot run, so this stage cannot either; it is
-tested on a hand-made emission summary and per-link file.
+Until the HBEFA 5.1 tables are prepared for the emission chain (issue 688) it cannot run, so this
+stage cannot either; its tests use a hand-made emission summary and per-link file.
 
 The pollutant names are those of MATSim's emission output for the configured HBEFA tables. They
 have NO default: which CO2 quantity (e.g. total CO2 or the 'reported' CO2 of HBEFA), which energy
@@ -21,25 +21,31 @@ No annual value is written: the model simulates one average working day, the fac
 differs by vehicle class (cars against trucks) and the emission summary does not split by class.
 Annualisation is a documented post-processing step (catalogue, setting notes), not a silent default.
 
-``CI03`` is the TERRITORIAL emission divided by the residents (scaled to the full population): a
+``CI03`` is the TERRITORIAL emission divided by the residents (scaled to the full population): the
+study-area sum of ``CI14`` for the CO2 quantity (links inside the municipality union, up to 24:00)
+over the residents of the same municipalities, so numerator and denominator share one territory. A
 comparison ratio in the sense of BISKO, not a per-capita footprint (through traffic counts,
-residents' driving beyond the network does not). The residents' footprint is ``CI07``.
+residents' driving beyond the network does not). The residents' footprint is ``CI07``. Until
+2026-12-10 the numerator was the whole-network total (``CI01``); the report writes both.
 
 Two coverages meet in this stage and are kept apart by name:
 
 * ``CI01``, ``CI05`` and ``CI15`` come from the summary: the WHOLE network and the whole simulated
-  time (the per-vehicle-type output of the tool, which does not stop at 24:00);
-* ``CI15`` is also split by energy carrier: ``emissions_per_vehicle_type.csv`` of the tool (the
-  energy column in MJ, already scaled, no cut at 24:00, the file the summary totals come from)
-  summed per ``technology`` of the vehicle type in the pre-check of the inputs stage. A type the
-  pre-check does not know goes to the row ``<energy>/unknown``, its share is reported and warned
-  about; without a pre-check (no drivable road types tagged) only the total is written. The report
-  sets the sum over technologies against the summary total;
+  time (the per-vehicle-type output of the tool, which does not stop at 24:00); their zone id
+  ``study_area`` names the model network here, not the municipality union;
+* ``CI15`` is also split by HBEFA technology of the vehicle type (not by delivered energy carrier):
+  ``emissions_per_vehicle_type.csv`` of the tool (the energy column in MJ, already scaled, no cut
+  at 24:00, the file the summary totals come from) summed per ``technology`` of the vehicle type
+  in the pre-check of the inputs stage. A type the pre-check does not know goes to the row
+  ``<energy>/unknown``, its share is reported and warned about; without a pre-check (no drivable
+  road types tagged) only the total is written. The report sets the sum over technologies against
+  the summary total;
 * ``CI14`` comes from ``emissions_per_link.csv`` of the tool: grams per link (the energy column in
   MJ), already scaled by 1 / sample size, ending at 24:00. Only links inside the municipality union
   (the territory) reach a zone; a link belongs to the zone of its first vertex. The report sets the
   study-area sum against the sum over all links of the file and the summary's ``before_24h_kg``,
-  so the reader sees what the zone values cover.
+  so the reader sees what the zone values cover, and warns when the two differ by more than
+  ``indicators_ci14_max_relative_difference``. ``CI03`` is derived from the CI14 study-area sum.
 
 The gradient check of MOB-06 (``relations``) runs in the compute stage on its own table, which
 holds no climate indicator. This stage evaluates again, with the same function and rules, every
@@ -82,6 +88,10 @@ REPORT_FILE_NAME = "climate_indicators_report.json"
 KEY_CO2 = "indicators_co2_pollutant"
 KEY_ENERGY = "indicators_energy_pollutant"
 KEY_AIR = "indicators_air_pollutants"
+#: Relative difference between the per-link file's sum and the summary's before-24:00 value above
+#: which the stage warns (both come from one tool run and should agree; see catalogue settings).
+KEY_MAX_RELATIVE_DIFFERENCE = "indicators_ci14_max_relative_difference"
+DEFAULT_MAX_RELATIVE_DIFFERENCE = 0.01
 
 _GRAMS_PER_TONNE = 1.0e6
 _GRAMS_PER_KILOGRAM = 1.0e3
@@ -106,10 +116,12 @@ def configure(context):
     context.config(KEY_CO2)
     context.config(KEY_ENERGY)
     context.config(KEY_AIR)
+    context.config(KEY_MAX_RELATIVE_DIFFERENCE, DEFAULT_MAX_RELATIVE_DIFFERENCE)
 
 
 def read_settings(context) -> dict:
-    settings = {"co2": context.config(KEY_CO2), "energy": context.config(KEY_ENERGY), "air": context.config(KEY_AIR)}
+    settings = {"co2": context.config(KEY_CO2), "energy": context.config(KEY_ENERGY), "air": context.config(KEY_AIR),
+                "max_relative_difference": context.config(KEY_MAX_RELATIVE_DIFFERENCE)}
     for key, name in ((KEY_CO2, "co2"), (KEY_ENERGY, "energy")):
         if not isinstance(settings[name], str) or not settings[name]:
             raise ValueError(f"{key} has no default; name the pollutant of the emission output, got {settings[name]!r}")
@@ -119,6 +131,13 @@ def read_settings(context) -> dict:
         # CI05 and CI14 label an air pollutant in kg; the energy column is MJ (its summary total MJ / 1000).
         raise ValueError(f"{KEY_AIR} lists the energy pollutant {settings['energy']!r} ({KEY_ENERGY}); an energy "
                          "column is no air pollutant and would be labelled as kg")
+    names = [settings["co2"], settings["energy"], *settings["air"]]
+    if len(set(names)) != len(names):
+        # A name used twice would overwrite its unit (t against kg) and duplicate a per-link column.
+        raise ValueError(f"{KEY_CO2}, {KEY_ENERGY} and {KEY_AIR} must name distinct pollutants, got {names}")
+    tolerance = settings["max_relative_difference"]
+    if isinstance(tolerance, bool) or not isinstance(tolerance, (int, float)) or tolerance < 0:
+        raise ValueError(f"{KEY_MAX_RELATIVE_DIFFERENCE} must be a non-negative number, got {tolerance!r}")
     return settings
 
 
@@ -161,10 +180,7 @@ def climate_rows(pollutants: dict, residents: float, settings: dict) -> list:
     energy = pollutants[settings["energy"]]
     rows = [
         {**base, "indicator_id": "CI01", "qualifier": settings["co2"], "value": co2["total_kg"] / 1000.0,
-         "unit": "t per average working day"},
-        {**base, "indicator_id": "CI03", "qualifier": "territorial_per_resident", "value": co2["total_kg"] / residents,
-         "unit": "kg per resident and average working day", "numerator": co2["total_kg"],
-         "denominator": float(residents)},
+         "unit": "t per average working day (whole network, whole simulated time)"},
         {**base, "indicator_id": "CI04", "qualifier": settings["co2"], "value": co2["gram_per_vehicle_km"],
          "unit": "g per vehicle-km"},
         {**base, "indicator_id": "CI06", "qualifier": settings["energy"],
@@ -179,10 +195,23 @@ def climate_rows(pollutants: dict, residents: float, settings: dict) -> list:
     for name in settings["air"]:
         total = pollutants[name]["total_kg"]
         rows.append({**base, "indicator_id": "CI05", "qualifier": name, "value": total,
-                     "unit": "kg per average working day"})
+                     "unit": "kg per average working day (whole network, whole simulated time)"})
         rows.append({**base, "indicator_id": "CI05", "qualifier": f"{name}/per_resident",
-                     "value": total * 1000.0 / residents, "unit": "g per resident and average working day"})
+                     "value": total * 1000.0 / residents,
+                     "unit": "g per resident and average working day (whole network, whole simulated time)"})
     return rows
+
+
+def territorial_per_resident_row(study_area_co2_kg: float, residents: float) -> dict:
+    """CI03: the CO2 quantity on the links inside the municipality union (the CI14 study-area sum, up
+    to 24:00) divided by the residents of the same municipalities (full-population count)."""
+    if residents <= 0:
+        raise ValueError("no residents: per-resident climate indicators cannot be computed")
+    return {"zone_system": "study_area", "zone_id": "study_area", "indicator_id": "CI03",
+            "qualifier": "territorial_per_resident", "value": study_area_co2_kg / residents,
+            "unit": "kg per resident and average working day (territory: links inside the municipality union, "
+                    "up to 24:00)",
+            "numerator": study_area_co2_kg, "denominator": float(residents)}
 
 
 def energy_by_technology(grams: dict, lookups, energy: str, summary_total_kg: float) -> tuple:
@@ -200,7 +229,7 @@ def energy_by_technology(grams: dict, lookups, energy: str, summary_total_kg: fl
     summary_total_mwh = summary_total_kg * 1000.0 / _MEGAJOULES_PER_MEGAWATT_HOUR
     if lookups is None:
         logger.warning("%s the inputs stage ran no lookup pre-check (no drivable road type tagged): CI15 is written "
-                       "as a total only, not split by energy carrier", _LOG_TAG)
+                       "as a total only, not split by technology", _LOG_TAG)
         return [], {"split": "not computed: the inputs stage has no lookup pre-check (lookups is None)",
                     "summary_total_mwh": summary_total_mwh}
     technology_of = {entry["type_id"]: entry["technology"] for entry in lookups["types"]}
@@ -246,6 +275,14 @@ def read_per_link(path: Path, pollutants: list) -> pd.DataFrame:
     if frame[PER_LINK_ID_COLUMN].duplicated().any():
         raise ValueError(f"{path} names a link more than once, e.g. "
                          f"{frame.loc[frame[PER_LINK_ID_COLUMN].duplicated(), PER_LINK_ID_COLUMN].iloc[0]!r}")
+    for name in pollutants:
+        try:
+            frame[name] = pd.to_numeric(frame[name], errors="raise")
+        except (ValueError, TypeError) as error:
+            raise ValueError(f"{path}: column {name!r} holds a non-numeric value ({error})") from error
+        negative = int((frame[name] < 0).sum())
+        if negative:
+            raise ValueError(f"{path}: column {name!r} holds {negative} negative values; emissions cannot be negative")
     return frame[[PER_LINK_ID_COLUMN, *pollutants]].rename(columns={PER_LINK_ID_COLUMN: "link"})
 
 
@@ -258,9 +295,11 @@ def zone_emission_rows(per_link: pd.DataFrame, link_zones: pd.DataFrame, areas: 
     """CI14 rows per zone system, zone and configured pollutant, plus the coverage counts.
 
     ``per_link``: column ``link`` and one column per pollutant (grams; the energy column in MJ);
-    ``link_zones``: column ``link`` and one column per ``zones.ZONE_SYSTEMS``. A link of the emission
-    file that the network does not know is a broken join key and raises; a link outside the
-    municipality union is outside the territory and reaches no row (it is counted).
+    ``link_zones``: column ``link`` and one column per ``zones.ZONE_SYSTEMS``, plus ``settlement_type``
+    when the compute stage ran with a settlement unit layer. A link of the emission file that the
+    network does not know is a broken join key and raises; a link outside the municipality union is
+    outside the territory and reaches no row (it is counted). A zone without a land area
+    (``zones.has_area``: the class outside every settlement unit) gets its totals but no per-km2 row.
     """
     co2, energy, air = settings["co2"], settings["energy"], list(settings["air"])
     units = {co2: (_GRAMS_PER_TONNE, "t per average working day (territory, up to 24:00)"),
@@ -268,7 +307,8 @@ def zone_emission_rows(per_link: pd.DataFrame, link_zones: pd.DataFrame, areas: 
     for name in air:
         units[name] = (_GRAMS_PER_KILOGRAM, "kg per average working day (territory, up to 24:00)")
     pollutants = list(units)
-    joined = per_link.merge(link_zones, on="link", how="left", indicator=True)
+    # many_to_one: a link id twice in link_zones would count its emissions twice.
+    joined = per_link.merge(link_zones, on="link", how="left", indicator=True, validate="many_to_one")
     unknown = joined.loc[joined["_merge"] == "left_only", "link"]
     if len(unknown):
         raise ValueError(f"{len(unknown)} links of {PER_LINK_FILE_NAME} are not in the network of the compute stage, "
@@ -277,7 +317,7 @@ def zone_emission_rows(per_link: pd.DataFrame, link_zones: pd.DataFrame, areas: 
     counts = {"links_in_emission_file": int(len(per_link)), "links_matched": int(len(joined)),
               "links_outside_territory": int((~inside_study_area).sum())}
     rows = []
-    for system in _zones.ZONE_SYSTEMS:
+    for system in _zones.active_zone_systems(_zones.SETTLEMENT_TYPE_SYSTEM in link_zones.columns):
         inside = joined[joined[system] != _zones.UNASSIGNED]
         sums = inside.groupby(system)[pollutants].sum()
         for zone_id, values in sums.iterrows():
@@ -286,6 +326,8 @@ def zone_emission_rows(per_link: pd.DataFrame, link_zones: pd.DataFrame, areas: 
                 divisor, unit = units[name]
                 rows.append({"indicator_id": "CI14", "qualifier": name, "zone_system": system, "zone_id": zone_id,
                              "value": float(values[name]) / divisor, "unit": unit})
+            if not _zones.has_area(zone_id):
+                continue
             area = _zones.area_km2(system, zone_id, areas)
             if not area > 0:
                 raise ValueError(f"zone {system}/{zone_id} has links but no positive area ({area!r}) in the compute "
@@ -344,6 +386,15 @@ def execute(context):
     per_link = read_per_link(Path(context.path(EVENTS_STAGE)) / PER_LINK_FILE_NAME, names)
     zone_rows, link_counts, coverage = zone_emission_rows(per_link, link_zones, areas, settings)
     rows.extend(zone_rows)
+    residents_scaled = float(computed["residents_scaled"])
+    territorial_co2_kg = coverage[settings["co2"]]["study_area_kg"]
+    rows.append(territorial_per_resident_row(territorial_co2_kg, residents_scaled))
+    ci03_report = {"territorial_up_to_24h_kg": territorial_co2_kg,
+                   "whole_network_total_kg": float(pollutants[settings["co2"]]["total_kg"]),
+                   "residents_scaled": residents_scaled,
+                   "note": "CI03 = territorial_up_to_24h_kg / residents_scaled (links inside the municipality "
+                           "union, up to 24:00, the CI14 study-area sum); the whole-network total of CI01 is "
+                           "written beside it for comparison and is not used."}
     events_dir = Path(context.path(EVENTS_STAGE))
     per_vehicle_type_path = events_dir / context.stage(EVENTS_STAGE)["files"]["per_vehicle_type"]
     technology_rows, technology_report = energy_by_technology(
@@ -357,6 +408,15 @@ def execute(context):
         entry["summary_total_kg"] = pollutants[name]["total_kg"]
         entry["all_links_vs_before_24h_relative_difference"] = (
             entry["all_links_kg"] / before - 1.0 if before else None)
+        difference = entry["all_links_vs_before_24h_relative_difference"]
+        if difference is None:
+            logger.warning("%s the summary has no before-24:00 value for %s: the per-link file cannot be checked "
+                           "against it", _LOG_TAG, name)
+        elif abs(difference) > settings["max_relative_difference"]:
+            logger.warning("%s %s: the per-link file sums to %.1f kg, the summary's before-24:00 value is %.1f kg "
+                           "(relative difference %.2f%%, bound %s=%s); the per-link file may come from another "
+                           "tool run", _LOG_TAG, name, entry["all_links_kg"], before, 100.0 * difference,
+                           KEY_MAX_RELATIVE_DIFFERENCE, settings["max_relative_difference"])
 
     long = _aggregate.totals_to_long(rows)
     catalogue = _catalogue.load()
@@ -368,13 +428,14 @@ def execute(context):
     relations.to_csv(stage_dir / RELATIONS_FILE_NAME, index=False)
     relation_status = dict(zip(relations["hypothesis_id"], relations["status"]))
     report = {"stage": __name__, "classification": "model output; compared to no reference value",
-              "settings": settings, "residents_scaled": float(computed["residents_scaled"]),
+              "settings": settings, "residents_scaled": residents_scaled, "ci03": ci03_report,
               "coverage": coverage_check,
               "per_link": {"file": str(Path(context.path(EVENTS_STAGE)) / PER_LINK_FILE_NAME), "counts": link_counts,
                            "pollutants": coverage,
-                           "note": "CI14 covers the links inside the municipality union up to 24:00 (the tool's "
-                                   "per-link file); CI01/CI05/CI15 cover the whole network and the whole simulated "
-                                   "time. Values in kg; for the energy column MJ / 1000, as in the summary."},
+                           "note": "CI14 and CI03 cover the links inside the municipality union up to 24:00 (the "
+                                   "tool's per-link file); CI01/CI05/CI15 cover the whole network and the whole "
+                                   "simulated time. Values in kg; for the energy column MJ / 1000, as in the "
+                                   "summary."},
               "energy_by_technology": technology_report,
               "units": unit_check,
               "relations": {"file": RELATIONS_FILE_NAME, "compute_long": str(compute_long_path),

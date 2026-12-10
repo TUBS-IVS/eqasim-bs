@@ -137,7 +137,7 @@ indicators:
     method: Straight-line distance from home to the nearest access node (GTFS stop id, per-link copies of the schedule merged) of the archived schedule (rail = served by a route with transportMode rail); departures per node summed over the routes serving it. Variant detour with radii / indicators_pt_detour_factor.
     inputs: [output_transitSchedule, output_activities]
   assumptions: [Straight-line instead of network walking distance (overstates access); straight line and detour variant bracket the network value. Detour factor 1.3 is an ASSUMPTION.]
-  limitations: The schedule is that of the model's GTFS date; no barrier-free access information.
+  limitations: "The schedule is that of the model's GTFS date; no barrier-free access information. Relation to SDG 11.2.1 (UN SDG metadata 11.2.1, last updated 2025-04-23) - a counterpart, not the SDG value. The metadata counts access as convenient when a stop is within a walking distance ALONG THE STREET NETWORK of 500 m to a low-capacity system (e.g. bus, Bus Rapid Transit) and/or 1 km to a high-capacity system (e.g. rail, metro, ferry); US07 measures the straight line, which overstates access. US07 would be the same indicator only with network walking distance and the low/high-capacity split. The additional criterion b of the metadata (frequent service during peak travel times) is covered by TS05, not by US07. Counting trams as low-capacity is this catalogue's reading; the metadata examples do not name trams."
 
 - id: US08
   group: urban_structure
@@ -227,6 +227,24 @@ indicators:
     inputs: [output_activities]
   assumptions: [Radius 7.5 km straight line (DG REGIO 2020 proximity definition for 30 minutes at 15 km/h).]
   limitations: Proximity, not accessibility (no travel times, no competition); cell resolution error up to one cell diagonal.
+
+- id: US13
+  group: urban_structure
+  plan_task: MOB-03
+  name_en: Transport area per resident (official land-use statistics)
+  name_de: Verkehrsfläche je Einwohner (amtliche Flächenerhebung)
+  definition: Transport area (Verkehrsfläche, ALKIS actual-use group 20000 with all its sub-groups) of the municipality on 31 December of the reference year, per resident of the same date; also as a share of the municipal land area. Observed data, not model output.
+  unit: m2 per resident; % of land area
+  spatial_levels: [study_area, gemeinde]
+  person_groups: false
+  sources: [REGIONALSTATISTIK_33111, STATISTIKPORTAL_OPEN_DATA, DESTATIS_PD_416_2026, STMWI_2022_FLAECHE, EEA_NET_LAND_TAKE, BMV_2025]
+  rationale: Land take for transport is promised by the work package and is a BMV/Difu indicator; the model network gives only the proxy US10 (lane-m), so the observed counterpart comes from the official statistics.
+  model:
+    status: needs_external_data
+    method: "Regionaldatenbank Deutschland, statistic 33111 (Flächenerhebung nach Art der tatsächlichen Nutzung), municipal tables 33111-03-02-5 (Verkehrsfläche nach Art der tatsächlichen Nutzung, Gemeinden, from 2023) or 33111-03-01-5 (the same, 2016-2022); land area from 33111-01-03-5 (from 2023) or 33111-01-02-5 (2016-2022); reference date 31 December. Licence Datenlizenz Deutschland - Namensnennung - 2.0 (dl-de/by-2-0), attribution required; to be recorded in the Data Registry before use. Residents from the official population table of the same date (the synthetic population is a check, not the denominator)."
+    inputs: [Regionaldatenbank 33111-03-0x-5 (external), Regionaldatenbank 33111-01-0x-5 (external), official population of the same date (external)]
+  assumptions: [Optional road-only variant = groups 21000 (Straßenverkehr) + 22000 (Weg) + 23000 (Platz); the default counts the whole group 20000.]
+  limitations: "Observed data, scenario-invariant unless a scenario changes infrastructure; US10 stays the model proxy. Transport area is NOT sealed area (Destatis press release 416 of 30 Nov 2026); it includes cycle and footpaths, parking strips, green side strips, embankments, unpaved farm and forest tracks and the areas of rail, air and shipping (StMWi 2022, pp. 1-2), so it serves all modes, not cars only. The modelling criteria of actual use changed for reporting year 2023, so the 2016-2022 and the 2023+ tables must not be spliced without the adjustment factors of the Destatis quality report (not yet opened). A stock from the cadastre, not the EU 'land take', which is a flow (conversion of natural and semi-natural land to artificial surfaces, EEA)."
 
 # --- Travel behaviour (MOB-04) ----------------------------------------------------------------
 - id: MB01
@@ -567,14 +585,14 @@ indicators:
   unit: t CO2 per average working day
   spatial_levels: [study_area]
   person_groups: false
-  sources: [HBEFA, HBEFA_51_QUICKREF, BISKO, WBCSD_2015]
+  sources: [HBEFA, HBEFA_51_QUICKREF, BISKO, WBCSD_2015, UBA_NID_2025, GPC_2021]
   rationale: Core climate indicator of the work package (S2-I.3); territorial like BISKO.
   model:
     status: pending_emission_factors
     method: "braunschweig.emissions.summary (MATSim AirPollutionAnalysis with HBEFA 5.1 tables) -> stage braunschweig.indicators.climate; pollutant named by indicators_co2_pollutant (no default; owner decision, named in the indicator). HBEFA 5.1 definitions (quick reference section 2.2.1) - CO2(total) fossil plus biogenic CO2; CO2(rep) fossil ('reported') CO2 only, a subset of CO2(total); CO2e = CO2(rep) plus CH4 and N2O weighted with their global warming potential, all tank-to-wheel. Recommended - CO2e for the greenhouse-gas line, CO2(rep) where only CO2 is asked."
     inputs: [emissions_by_pollutant.csv, emissions_by_vehicle_group.csv]
   assumptions: [Public transport and car passengers emit nothing in the emission chain (owner assumption of issue 688). Electric cars are 0 tank-to-wheel by definition.]
-  limitations: Secondary to CI02 (tank-to-wheel sets electric cars, tram and rail to zero and biases electrification and shift comparisons). Diesel buses are missing from this total (public transport is excluded in the emission chain) - add them from TS02 or state the gap. The study-area total covers the links inside the municipality union only once per-link emissions are used; the current summary covers the whole network.
+  limitations: Secondary to CI02 (tank-to-wheel sets electric cars, tram and rail to zero and biases electrification and shift comparisons). Diesel buses are missing from this total (public transport is excluded in the emission chain) - add them from TS02 or state the gap. Whole network and whole simulated time - its zone id study_area names the model network, not the municipality union; the territorial value (links inside the union, up to 24:00) is the study_area row of CI14. Comparison with the national inventory (NID 2025, section 3.2.8.2) - CI01 is the quantity of the type of inventory category 1.A.3.b (road transport) on a territorial basis, the comparable one of CI01 and CI02, but not the same number. The inventory distributes the fuel SOLD in Germany over the vehicle layers of TREMOD (tier 2 for CO2) and lists the biogenic CO2 of biofuels only as a memo item; the model multiplies simulated vehicle-km by HBEFA factors. Use CO2(rep) (fossil) for that comparison; CO2(total) includes biogenic CO2. Electricity is accounted in the energy sector (1.A.1.a), not in 1.A.3 - stated by the inventory for rail traction power (NID 2025, section 3.2.8.3); that it holds for road electric vehicles too is this catalogue's reading of that rule, not a sentence of the inventory. Accounting boundary - geographic/territorial in the sense of the GPC (version 1.1, section 7.3.1, scope 1 analogue); the GPC recommends the induced-activity method (p. 78), which the catalogue does not compute. If the CO2e pollutant is named, the GWP set behind HBEFA's CO2e is not verified (unknown) and must be stated before publication (see CI02).
 
 - id: CI02
   group: climate_impact
@@ -585,28 +603,30 @@ indicators:
   unit: t CO2e per average working day
   spatial_levels: [study_area]
   person_groups: false
-  sources: [WBCSD_2015, BISKO, UBA_TREMOD]
+  sources: [WBCSD_2015, BISKO, UBA_TREMOD, UBA_NID_2025, GPC_2021, UN_SDG_METADATA, IPCC_AR5_WG1_CH8, IPCC_AR6_WG1_CH7, UBA_GHG_VALUATION, BISKO_A6_2025]
   rationale: WBCSD and BISKO account greenhouse gases with upstream chains; tank-to-wheel alone understates electric and public transport.
   model:
     status: needs_external_data
     method: "HEADLINE climate indicator. Territorial, BISKO-consistent: HBEFA final energy (FC_MJ) per energy carrier x TREMOD CO2e factors incl. upstream; electricity at the federal grid mix (BISKO 2024: 0.420 kg CO2e/kWh). Public transport supply-based: TS02 vehicle-km x energy per vehicle-km (bus from HBEFA urban bus, tram/rail from a committed operator or TREMOD value). UBA g CO2e/pkm (national occupancy) is NOT used for territorial totals, only for person attribution (CI07, labelled ASSUMPTION). HBEFA 5.1 delivers tank-to-wheel only (its well-to-tank CO2e was discontinued with 5.1, quick reference section 2.1), so the upstream part must come from an external factor set."
     inputs: [FC_MJ per energy carrier (emission chain), TS02, TREMOD/BISKO factor table (to be committed)]
+  limitations: "Not comparable with the national inventory or with SDG 13.2.2 - inventories count direct (tank-to-wheel) emissions in 1.A.3.b and electricity in the energy sector 1.A.1.a (NID 2025, sections 3.2.8.2 and 3.2.8.3), CI02 adds upstream chains and electricity (BISKO convention); the GPC places upstream fuel emissions in Other Scope 3 (version 1.1, p. 76). CI01 is the inventory-comparable quantity. Accounting boundary - territorial (GPC geographic method); the residents' footprint is CI07. The CO2e must name its GWP set (100-year horizon). AR5 (IPCC AR5 WGI chapter 8, Table 8.A.1, PDF p. 73) - CH4 28 (fossil methane 30), N2O 265. AR6 (IPCC AR6 WGI chapter 7, Table 7.15, PDF p. 95) - CH4-fossil 29.8 +/- 11, CH4-non fossil 27.0 +/- 11, N2O 273 +/- 130. SDG 13.2.2 (UN SDG metadata 13.2.2, section 4.c) and the German inventory (NID 2025, p. 39) use AR5; the UBA valuation guidance recommends AR6 GWP100. Unknown - the GWP set of BISKO (edition 6 searched, none named; the 7th edition cited here was not searched for it) and of the HBEFA CO2e; therefore also of a factor set taken from them."
 
 - id: CI03
   group: climate_impact
   plan_task: MOB-05
   name_en: Territorial road CO2 per resident (BISKO comparison ratio)
   name_de: Territoriales Straßenverkehrs-CO2 je Einwohner (BISKO-Vergleichsgröße)
-  definition: CI01 divided by the residents of the study area (scaled to the full population). A comparison ratio, NOT a per-capita footprint - the footprint is CI07.
+  definition: The CO2 quantity on the links inside the municipality union up to 24:00 (the study_area row of CI14) divided by the residents of the same municipalities (scaled to the full population), so numerator and denominator share one territory. A comparison ratio, NOT a per-capita footprint - the footprint is CI07.
   unit: kg CO2 per resident and average working day
   spatial_levels: [study_area]
   person_groups: false
   sources: [WBCSD_2015, BISKO]
   model:
     status: pending_emission_factors
-    method: CI01 / residents x sample size (compute stage). No annual value in the stage (see settings note annualisation).
-    inputs: [CI01, residents]
+    method: "CI14 study-area sum of the CO2 quantity (indicators_co2_pollutant) / residents scaled to the full population (stage braunschweig.indicators.climate); the stage report (block ci03) writes the whole-network total of CI01 beside the territorial sum. Definition corrected on branch feature/indicators-proposal-coverage (review 2026-12-11) - it divided the whole-network total (CI01, incl. links outside the municipality union and emissions after 24:00) by the residents of the union, mixing two territories; no value had been published, since no emission run exists. No annual value in the stage (see settings note annualisation)."
+    inputs: [CI14, residents]
   assumptions: [Territorial emissions per resident mix the principles - through traffic on the motorways counts, residents' driving outside does not - so it measures location on the network as much as behaviour.]
+  limitations: Ends at 24:00 (the tool's per-link file drops later emissions), so it is below the share of CI01 that falls on the territory; a link belongs to the territory by its first vertex.
 
 - id: CI04
   group: climate_impact
@@ -639,7 +659,7 @@ indicators:
     status: pending_emission_factors
     method: emissions_by_pollutant.csv per pollutant; per resident over the residents of the compute stage.
     inputs: [emissions_by_pollutant.csv]
-  limitations: Emissions, not concentrations or exposure (see CI09).
+  limitations: Emissions, not concentrations or exposure (see CI09). Whole network and whole simulated time - the zone id study_area names the model network; the per-resident value divides that by the residents of the municipality union, so it mixes two territories (territorial pollutant totals are CI14).
 
 - id: CI06
   group: climate_impact
@@ -662,33 +682,35 @@ indicators:
   plan_task: MOB-05
   name_en: Residents' transport CO2 footprint (by income group)
   name_de: CO2-Fußabdruck der Einwohner im Verkehr (nach Einkommensgruppe)
-  definition: HEADLINE per-capita climate indicator. Emissions of the residents' own trips wherever they are modelled (car as driver from per-vehicle emission events; public transport by attribution), per resident, by equivalised income quintile and home zone.
-  unit: kg CO2 per resident and average working day
+  definition: HEADLINE per-capita climate indicator. Emissions of the residents' own trips wherever they are modelled (car as driver from per-vehicle emission events; public transport by attribution), per resident, by equivalised income quintile and home zone. Planned next to the group means - the distribution over the residents, as the 10th, 50th and 90th percentile and a Gini coefficient of the per-resident value (qualifiers mean, p10, p50, p90, gini).
+  unit: kg CO2 per resident and average working day (Gini - dimensionless, 0..1)
   spatial_levels: [study_area, kreis, gemeinde]
   person_groups: true
-  sources: [HBEFA]
+  sources: [HBEFA, LENDOYE_2026, IPCC_AR6_WG3_SPM, GPC_2021]
   rationale: Distribution of transport emissions across income groups; possible with the synthetic income and per-vehicle emission events.
   model:
     status: offline_possible
-    method: Per-vehicle emission events (issue 692) joined to the driver via the vehicle id <person>:car:<n>; public transport attributed with UBA g CO2e/pkm (ASSUMPTION, national occupancy); aggregated like the behaviour indicators. A distributional claim needs the synthetic income checked against official statistics first.
+    method: Per-vehicle emission events (issue 692) joined to the driver via the vehicle id <person>:car:<n>; public transport attributed with UBA g CO2e/pkm (ASSUMPTION, national occupancy); aggregated like the behaviour indicators. A distributional claim needs the synthetic income checked against official statistics first. Distribution (planned) - percentiles and the Gini coefficient over the residents of the zone and group, as in the per-person emission distribution of Lendoye et al. 2026 (Table 5 percentiles, Fig. 2 Lorenz curve and Gini); group means alone hide a concentration on high emitters.
     inputs: [emission events (issue 692), output_persons, output_legs]
-  limitations: Lower bound (trips truncated at the model border, no long-distance or air travel), one working day.
+  assumptions: ["Residents without an emitting trip enter the distribution with 0 (ASSUMPTION, to be confirmed when implemented); a Gini over a population with many zeros mostly measures who drives at all."]
+  limitations: "Lower bound (trips truncated at the model border, no long-distance or air travel), one working day; H09 therefore holds only for everyday travel (confounder C03). Accounting boundary - the resident-activity method of the GPC (residents' travel only, version 1.1, section 7.3.1), unlike the territorial CI01/CI02."
 
 - id: CI08
   group: climate_impact
   plan_task: MOB-05
   name_en: Residents exposed to road traffic noise
   name_de: Lärmbetroffene Einwohner
-  definition: Share of residents exposed at home to road traffic noise above Lden 55 dB and Lnight 40 dB (thresholds of the Global Mobility Report list).
-  unit: "%"
+  definition: "Number and share of residents whose home receiver value exceeds (a) the END reporting thresholds Lden >= 55 dB and Lnight >= 50 dB, also in the END 5-dB bands (Directive 2002/49/EC, Annex VI 1.5 and 1.6), and (b) the WHO 2018 road-traffic levels Lden 53 dB and Lnight 45 dB (values as reported by EEA 2025 and UBA 2025; the WHO original was not opened). Lden and Lnight from the hourly immissions with the END periods 07-19, 19-23, 23-07 (+5 dB evening, +10 dB night; Annex I). The former Lnight 40 dB of the Global Mobility Report list is dropped - it is the 2009 WHO all-source night target (Lnight,outside 40 dB, with 55 dB as interim target), superseded for road traffic by the 2018 value of 45 dB, and it is also the night threshold of the damage-cost weighting in the MATSim noise contrib, not an exposure guideline."
+  unit: "persons; % of residents"
   spatial_levels: [study_area, gemeinde]
   person_groups: true
-  sources: [SUM4ALL_2017, WBCSD_2015, MATSIM_NOISE]
+  sources: [END_2002, EEA_NOISE_2025, UBA_NOISE_INDICATOR_2025, WHO_NOISE_2018, WHO_NIGHT_NOISE_2009, MATSIM_NOISE_CODE, MATSIM_NOISE, BUB_2021, LFU_LAERMKARTIERUNG, SUM4ALL_2017, WBCSD_2015]
+  rationale: Reporting both the END and the WHO thresholds side by side follows the EEA practice (Environmental noise in Europe 2025); the German UBA indicator uses 55/50 because they are the lowest values available from noise mapping.
   model:
     status: offline_possible
-    method: MATSim noise contrib (NoiseOfflineCalculation, in the pipeline jar) on output_events and the network; receiver points at the residents' homes.
+    method: "MATSim noise contrib (NoiseOfflineCalculation, in the pipeline jar) on output_events and the network. What it computes (README and source, branch main) - link emission from volume, HGV share and speed; immission at receiver points from the surrounding links; agents mapped to the nearest receiver point; damage costs with a modified German EWS approach (weight 2^(0.1 (L - threshold)) above 50 dB day, 45 dB evening, 40 dB night). Defaults - receiverPointGap 250 m, time bin 3600 s, noiseComputationMethod RLS90 (RLS19 available; to be set). ProcessNoiseImmissions writes hourly immissions and Lden per receiver point (plus L_6-9 and L_16-19) but no Lnight column, so Lnight is derived here from the hourly bins 23-07 (the bin-label convention to be documented). Receiver points at the residents' homes or a dense grid (250 m is coarse)."
     inputs: [output_events, output_network, output_persons]
-  limitations: The contrib follows the German RLS-90 method; RLS-19 and CNOSSOS-EU differ.
+  limitations: "What the contrib cannot deliver - the official END metric. It implements RLS-90 (default) and RLS-19 with simplifications, not CNOSSOS-EU/BUB, the method German END mapping uses (BUB, mandatory CNOSSOS-EU since the 2022 mapping round); RLS-19 is the planning method of the 16. BImSchV, and the BUB does not apply to it. Receiver points are not the 4 m point at the most exposed facade of each dwelling, and the BEB counting rules are not applied, so the exposure count is approximate. One simulated working day is used as if it were the annual average that Lden and Lnight are by definition. Only modelled road traffic (no rail, tram, air or industry); sample scaling and missing minor-road traffic bias low-volume streets. Activity-based exposure (work, education places) is a variant (Kaddoura et al. 2017); the residential count stays the headline comparable with END."
 
 - id: CI09
   group: climate_impact
@@ -804,13 +826,13 @@ indicators:
   qualifiers: "<pollutant> for each of indicators_co2_pollutant, indicators_energy_pollutant, indicators_air_pollutants; <CO2 pollutant>/per_km2 for the density"
   spatial_levels: [study_area, kreis, gemeinde, regiostar7, grid_1km]
   person_groups: false
-  sources: [BISKO, HBEFA, HBEFA_51_QUICKREF]
+  sources: [BISKO, HBEFA, HBEFA_51_QUICKREF, EMEP_EEA_2023_A7, UBA_IIR_2026]
   rationale: The spatial spread of emissions promised by the work package; territorial like BISKO, so it adds up over zones of one system.
   model:
     status: pending_emission_factors
     method: emissions_per_link.csv of braunschweig.emissions.events (MATSim AirPollutionAnalysis; grams per link, the energy column in MJ, already scaled by 1/sample size) joined to link_zones.csv.gz of braunschweig.indicators.compute and summed per zone -> stage braunschweig.indicators.climate. MWh = MJ / 3600. Density over the VG250 land area of the zone from zone_areas.csv (1 km2 for grid cells). A link id of the emission file unknown to the network raises.
     inputs: [emissions_per_link.csv, link_zones.csv.gz, zone_areas.csv]
-  limitations: Territory only - links outside the municipality union reach no zone (counted in the stage report). Ends at 24:00 (the tool's per-link file drops later emissions), so the study-area value is below CI01, which covers the whole network and the whole simulated time; the report sets the study-area sum against the sum over all links and the summary's before-24:00 value. A link belongs to the zone of its first vertex. One simulated working day; no annual value.
+  limitations: Territory only - links outside the municipality union reach no zone (counted in the stage report). Ends at 24:00 (the tool's per-link file drops later emissions), so the study-area value is below CI01, which covers the whole network and the whole simulated time; the report sets the study-area sum against the sum over all links and the summary's before-24:00 value. A link belongs to the zone of its first vertex. One simulated working day; no annual value. Method class - a link-level calculation from traffic flows by vehicle type is the most detailed (Tier 3) spatial method of the EMEP/EEA guidebook (chapter A.7, section 3.3.2); aggregating links to zones is a reporting step, not a new estimate. The official German gridded data distribute national fuel-sold totals top-down over road links by mileage (UBA Informative Inventory Report 2026, chapter 10.2), so zone values will not match them. Emission per area is not concentration or exposure (no dispersion, CI09).
 
 - id: CI15
   group: climate_impact
@@ -822,13 +844,32 @@ indicators:
   qualifiers: the pollutant named by indicators_energy_pollutant
   spatial_levels: [study_area]
   person_groups: false
-  sources: [BISKO, HBEFA, HBEFA_51_QUICKREF]
+  sources: [BISKO, HBEFA, HBEFA_51_QUICKREF, AGEB_2015]
   rationale: Energy use promised by the work package; BISKO balances start from final energy per carrier.
   model:
     status: pending_emission_factors
     method: total_kg of the energy pollutant (indicators_energy_pollutant) in braunschweig.emissions.summary, which is MJ / 1000 for the energy column; MWh = total_kg x 1000 / 3600. Split by technology (qualifier <energy pollutant>/<technology>) from emissions_per_vehicle_type.csv of braunschweig.emissions.events (MJ, already scaled), each vehicle type taking the technology of the lookup pre-check of braunschweig.emissions.inputs; the report sets the sum over technologies against the total.
     inputs: [emissions_by_pollutant.csv, emissions_per_vehicle_type.csv, emissions_inputs_report.json]
-  limitations: Whole network and whole simulated time, as CI01 - not territorial; the territorial split by zone is CI14. The split is by HBEFA technology of the vehicle type (an average type counts as average), not by delivered energy carrier of a balance; types the pre-check does not know form the row <energy pollutant>/unknown, their energy share is reported; without a pre-check only the total is written. One simulated working day; no annual value.
+  limitations: Whole network and whole simulated time, as CI01 - not territorial, its zone id study_area names the model network; the territorial split by zone is CI14. The split is by HBEFA technology of the vehicle type (an average type counts as average), not by delivered energy carrier of a balance; types the pre-check does not know form the row <energy pollutant>/unknown, their energy share is reported; without a pre-check only the total is written. One simulated working day; no annual value. Consumption-based (vehicle-km x factor), so not comparable 1:1 with the energy balances, which are based on deliveries to transport and count only the energy for the immediate production of transport services (AG Energiebilanzen, Vorwort, pp. 7-8).
+
+- id: CI16
+  group: climate_impact
+  plan_task: MOB-05
+  name_en: Hourly profile of road traffic emissions
+  name_de: Tagesganglinie der Straßenverkehrsemissionen
+  definition: Mass of each pollutant (CO2 quantity, energy column, air pollutants) emitted by road vehicles in each hour of the simulated working day, and its share of the daily total; warm and cold-start parts kept apart. Whole network first, per zone (territorial, as CI14) as a later step.
+  unit: "t (CO2 quantity), MWh (energy column), kg (air pollutants) per hour; % of the daily total"
+  qualifiers: <pollutant>/<hour of the simulated day>
+  spatial_levels: [study_area]
+  person_groups: false
+  sources: [MATSIM_EMISSIONS_CODE, MATSIM_ANALYSIS_CODE, EQASIM_EMISSIONS_CODE, KICKHOEFER_NAGEL_2011, DADASHEV_2023, LAUDAN_2024, CAMS_TEMPO_2021, EMEP_EEA_2023_A7]
+  rationale: The temporal spread of emissions promised by the work package. Practice - an hourly output is standard in the tools the chain uses (MATSim AirPollutionAnalysis writes emissions per grid cell and hour; the eqasim grid tool defaults to 3600 s bins) and is reported in model studies (Kickhöfer & Nagel 2011, hourly analysis by time of day; Dadashev et al. 2023, emissions per road section by time of day; Laudan et al. 2024, hourly emission intervals). Inventories need external temporal profiles; an activity-based model produces the profile itself.
+  model:
+    status: offline_possible
+    method: "Time-stamped warm and cold emission events (optional events output of the emission chain, issue 692) summed per hour (MATSim EmissionsOnLinkEventHandler collects warm and cold emission events by time bin and link; time bin 3600 s), scaled by 1/sample size. The emission tool also writes emissions_grid_per_hour.csv (AirPollutionAnalysis); its single unnamed value per grid cell and hour has not been verified (which pollutant or unit, whether it is smoothed by the grid kernel), so it is NOT used until it is. Grid kernels move mass across cell borders (EmissionGridAnalyzer), so a reported zone value uses the link sums, not the smoothed grid."
+    inputs: [emission events (issue 692), output_network]
+  assumptions: ["Hours after 24:00 of the simulated day are kept as their own bins, not folded onto the morning (ASSUMPTION, to be decided when implemented).", "Cold-start emissions are attributed to the link where the cold-start event is written, presumably the departure link (ASSUMPTION of the research note; not yet checked in the MATSim cold-start module)."]
+  limitations: "One simulated working day, so a working-day profile only - hourly road-transport profiles differ by region and day of the week (weekday, Saturday, Sunday; CAMS-TEMPO, section 2.5.4); no seasonal profile. The per-link file of the present chain ends at 24:00 (see CI14). Sample scaling makes low-volume hours noisy. Emission per hour is not concentration or exposure."
 
 - id: TS05
   group: transport_system
@@ -859,8 +900,8 @@ indicators:
 # definitional (the outcome is computed from the explanatory; listed to close the chain urban
 # structure -> travel behaviour -> climate impact, not as a test). Every hypothesis names at least
 # one source; what else drives both sides is listed under confounders. H09 and H10 name CI07, which the
-# compute stage never holds: the gradient check cannot evaluate them until it also runs on the climate
-# indicators (ADR-0221 D13).
+# compute stage never holds; the climate stage evaluates them as well (ADR-0221 D13, D14), and they stay
+# indicator_missing until CI07 exists.
 # The hypotheses are collinear along the urban-rural axis and form ONE check. A sign check across municipalities
 # is a plausibility check of the model, not a test of the literature: mode and destination choice
 # are model mechanisms, so the model can reproduce a relation by construction.
@@ -870,36 +911,36 @@ hypotheses:
   outcome: MB17
   mechanism: mechanistic
   expected_sign: "-"
-  statement: Higher residential density goes with fewer car driver km (Ewing & Cervero 2010, weighted VMT elasticity of household/population density -0.04, 9 studies; destination choice is partly calibrated by region type, see mechanism).
-  sources: [EWING_CERVERO_2010, STEVENS_2017]
+  statement: "Higher residential density goes with fewer car driver km (Ewing & Cervero 2010, weighted VMT elasticity of household/population density -0.04, 9 studies; destination choice is partly calibrated by region type, see mechanism). Literature pass 2026-12-10 - the direction is supported by every source opened, the magnitude is small. Elasticity of household VKT to the density of residents and jobs within 10 km between -7% and -10% (Duranton & Turner, working paper 2017, Section 1); 0.06 VMT reduction per log point of density, 0.21 for France (Ahlfeldt & Pietrostefani 2019, Table 6). In 44 German cities the best model of car distance as driver does not retain population density; population size and jobs-housing balance carry the effect (Wachter et al. 2024, Section 3.1.3). Evidence strong for the sign, moderate for the size; the check tests the sign only."
+  sources: [EWING_CERVERO_2010, STEVENS_2017, DURANTON_TURNER_2018, AHLFELDT_PIETROSTEFANI_2019, WACHTER_2024]
 - id: H02
   explanatory: US01
   outcome: "MB04:car"
   mechanism: mechanistic
   expected_sign: "-"
-  statement: Higher density goes with a lower car share of person-km (no pkm-share elasticity in the meta-analysis; direction from the VMT elasticity -0.04 and the transit-use elasticity +0.07).
-  sources: [EWING_CERVERO_2010]
+  statement: "Higher density goes with a lower car share of person-km (no pkm-share elasticity in the meta-analysis; direction from the VMT elasticity -0.04 and the transit-use elasticity +0.07). Literature pass 2026-12-10 - supported only indirectly, no evidence on the car share of person-km was found; car use reduction 0.05 per log point of density, from two estimates only (Ahlfeldt & Pietrostefani 2019, Table 6). Evidence weak to moderate."
+  sources: [EWING_CERVERO_2010, AHLFELDT_PIETROSTEFANI_2019]
 - id: H03
   explanatory: US04
   outcome: "MB03:walk"
   mechanism: emergent
   expected_sign: "+"
-  statement: More land-use mix goes with more walking and cycling trips (walking elasticity of the entropy mix +0.15, 8 studies).
-  sources: [CERVERO_KOCKELMAN_1997, EWING_CERVERO_2010]
+  statement: "More land-use mix goes with more walking and cycling trips (walking elasticity of the entropy mix +0.15, 8 studies). Literature pass 2026-12-10 - evidence weak to moderate and measure-dependent. In a synthesis of Canadian studies only 9 of 32 transport-walking comparisons for land-use mix were positive (Farkas et al. 2019, Table 3; counts extracted by a fetch tool, to be spot-checked before quoting), and entropy coefficients change with the areal unit (Zhang & Kukadia 2005). Treat H03 as a weak expectation."
+  sources: [CERVERO_KOCKELMAN_1997, EWING_CERVERO_2010, FARKAS_2019, ZHANG_KUKADIA_2005]
 - id: H04
   explanatory: US06
   outcome: "MB03:walk"
   mechanism: emergent
   expected_sign: "+"
-  statement: Denser street grids go with more walking and cycling (walking elasticity of intersection density +0.39, 7 studies).
-  sources: [EWING_CERVERO_2010]
+  statement: "Denser street grids go with more walking and cycling (walking elasticity of intersection density +0.39, 7 studies). Literature pass 2026-12-10 - evidence weak for the walking share. 0 of 5 street-connectivity comparisons were positive for transport walking in the Canadian synthesis (Farkas et al. 2019, Table 2; to be spot-checked); Ewing & Cervero 2010 remains the main support. Treat H04 as a weak expectation."
+  sources: [EWING_CERVERO_2010, FARKAS_2019]
 - id: H05
   explanatory: US07
   outcome: "MB03:pt"
   mechanism: mechanistic
   expected_sign: "+"
-  statement: Better transit access goes with a higher public transport share (transit-use elasticity of the distance-to-stop variable 0.29 as coded in the meta-analysis; the source's sign convention for distance variables must be checked).
-  sources: [EWING_CERVERO_2010]
+  statement: "Better transit access goes with a higher public transport share (transit-use elasticity of the distance-to-stop variable 0.29 as coded in the meta-analysis; the source's sign convention for distance variables must be checked). Literature pass 2026-12-10 - evidence moderate. Updated transit-use meta-elasticities range from below 0.01 to 0.26, and local-access elasticities fell in post-2010 studies (Aston et al. 2021, abstract); service frequency and regional accessibility matter beside stop distance (confounder C05)."
+  sources: [EWING_CERVERO_2010, ASTON_2021]
 - id: H06
   explanatory: "US09:shop"
   outcome: "MB03:walk"
@@ -912,75 +953,97 @@ hypotheses:
   outcome: MB10
   mechanism: input_inherited
   expected_sign: "+"
-  statement: Better transit access goes with more residents without a car. Van Acker & Witlox (2010, structural equation model, Ghent) show that the built environment shapes car ownership, which in turn mediates its effect on car use; Cullinane (2002, survey of 389 students in Hong Kong) reports good public transport as a stated reason not to buy a car (limited transferability). Transit access as the specific variable is this catalogue's reading of them. Car availability is a synthesised attribute, so in the model the relation is largely inherited from the population synthesis.
-  sources: [VAN_ACKER_WITLOX_2010, CULLINANE_2002]
+  statement: "Better transit access goes with more residents without a car. Van Acker & Witlox (2010, structural equation model, Ghent) show that the built environment shapes car ownership, which in turn mediates its effect on car use; Cullinane (2002, survey of 389 students in Hong Kong) reports good public transport as a stated reason not to buy a car (limited transferability). Transit access as the specific variable is this catalogue's reading of them. Car availability is a synthesised attribute, so in the model the relation is largely inherited from the population synthesis. Literature pass 2026-12-10 - in 44 German cities contextual factors explain 71.5% of the variance in car ownership (Wachter et al. 2024, Section 3.1.1, Table 2); no number was found for stop access and the car-free share."
+  sources: [VAN_ACKER_WITLOX_2010, CULLINANE_2002, WACHTER_2024]
 - id: H08
   explanatory: US12
   outcome: MB17
   mechanism: mechanistic
   expected_sign: "-"
-  statement: More jobs near home go with fewer car driver km. Destination accessibility is the D with the largest VMT elasticities in the meta-analysis (job accessibility by auto -0.20, 5 studies; distance to downtown -0.22, 3 studies). US12 is a straight-line proximity count, not the travel-time accessibility of those studies.
-  sources: [EWING_CERVERO_2010, STEVENS_2017]
+  statement: "More jobs near home go with fewer car driver km. Destination accessibility is the D with the largest VMT elasticities in the meta-analysis (job accessibility by auto -0.20, 5 studies; distance to downtown -0.22, 3 studies). US12 is a straight-line proximity count, not the travel-time accessibility of those studies. Literature pass 2026-12-10 - evidence moderate to strong. Residents and jobs within 10 km give a household-VKT elasticity between -7% and -10%, and nothing beyond 10 km has a measurable effect (Duranton & Turner, working paper 2017, Section 1). The 7.5 km radius is this catalogue's operational choice, not a literature value."
+  sources: [EWING_CERVERO_2010, STEVENS_2017, DURANTON_TURNER_2018]
 - id: H09
   explanatory: US01
   outcome: CI07
   mechanism: mechanistic
   expected_sign: "-"
-  statement: Higher density goes with a lower transport CO2 footprint per resident. Newman & Kenworthy (1989) find that per-capita gasoline use of cities differs mainly with land use and transport planning, not only with price and income (their statistical method is disputed). Holz-Rau, Scheiner & Sicks (2014) find that residents of large and dense places make more or longer long-distance journeys, which the model cannot see (confounder C03), so the model relation is biased toward this sign; Holz-Rau & Scheiner (2019) warn that the reduction potential of land-use planning is limited.
-  sources: [NEWMAN_KENWORTHY_1989, HOLZ_RAU_SCHEINER_SICKS_2014, HOLZ_RAU_SCHEINER_2019]
+  statement: "Higher density goes with a lower transport CO2 footprint per resident FROM EVERYDAY TRAVEL - the working-day travel the model simulates, not the total footprint. Newman & Kenworthy (1989) find that per-capita gasoline use of cities differs mainly with land use and transport planning, not only with price and income (their statistical method is disputed). Holz-Rau, Scheiner & Sicks (2014) find that residents of large and dense places make more or longer long-distance journeys, which the model cannot see (confounder C03), so the model relation is biased toward this sign; Holz-Rau & Scheiner (2019) warn that the reduction potential of land-use planning is limited. Literature pass 2026-12-10 - strong for daily travel, contested for the total including long-distance and air travel. Doubling population-weighted density reduces household travel CO2 by 48% across the 125 largest US urbanised areas (Lee & Lee 2014, abstract). In Germany urban residents emit less in daily but more in long-distance travel (Reichert et al. 2016, abstract); the effect attributable to urban-structure variables is between 400 and 1300 kg CO2eq per year (Czepkiewicz et al. 2018, Section 3.1, citing Reichert et al. 2016). Flying can offset the gain from reduced driving in dense areas (Ottelin et al. 2014, abstract)."
+  sources: [NEWMAN_KENWORTHY_1989, HOLZ_RAU_SCHEINER_SICKS_2014, HOLZ_RAU_SCHEINER_2019, LEE_LEE_2014, REICHERT_2016, CZEPKIEWICZ_2018, OTTELIN_2014]
 - id: H10
   explanatory: MB17
   outcome: CI07
   mechanism: definitional
   expected_sign: "+"
-  statement: More car driver km go with a larger CO2 footprint per resident. True by construction (activity times per-km emission factor, the activity-based accounting of BISKO with HBEFA factors); listed to close the chain from behaviour to climate impact. The informative part is the spread of CO2 per car-km between municipalities, which follows the fleet assignment (CI11, CI12).
-  sources: [BISKO, HBEFA]
+  statement: "More car driver km go with a larger CO2 footprint per resident. True by construction (activity times per-km emission factor, the activity-based accounting of BISKO with HBEFA factors); listed to close the chain from behaviour to climate impact. The informative part is the spread of CO2 per car-km between municipalities, which follows the fleet assignment (CI11, CI12). An accounting IDENTITY of the model, not an empirical hypothesis and not a test of the literature; it holds only while emission factors do not vary with place - the spatial distribution of fuel types contributes to lower urban emissions (Schubert et al. 2013, abstract; confounder C07)."
+  sources: [BISKO, HBEFA, SCHUBERT_2013]
 
 # --- Confounders of the MOB-06 relations (task step: influence and disturbance variables) ----
 # What else drives both sides of a hypothesis, and how the model treats it. The municipality-level
 # gradient check controls for none of them; the person-group breakdown of the long table (income
-# quintile, car availability, age band) is the model's means to compare within groups.
+# quintile, car availability, age band) is the model's means to compare within groups. Additions of
+# the literature pass 2026-12-10 cite their exact place; C05-C07 are the confounders that pass supports.
 confounders:
 - id: C01
   name_en: Residential self-selection
   name_de: Residentielle Selbstselektion
   hypotheses: [H01, H02, H03, H04, H05, H06, H08, H09]
-  statement: People choose where to live partly by their travel preferences, so an observed built-environment association mixes an effect of the place and one of the preference. A review of 38 studies found a significant built-environment influence remaining after controlling for self-selection in virtually all of them, its practical size seldom assessed (Cao, Mokhtarian & Handy 2009).
+  statement: "People choose where to live partly by their travel preferences, so an observed built-environment association mixes an effect of the place and one of the preference. A review of 38 studies found a significant built-environment influence remaining after controlling for self-selection in virtually all of them, its practical size seldom assessed (Cao, Mokhtarian & Handy 2009). The share of the observed effect attributable to the built environment itself ranges from about 34% to 98% in 10 analyses of 7 studies (Mokhtarian & van Herick 2016, abstract). Longitudinal Dutch data find reverse causality (the built environment shapes attitudes) stronger than self-selection (van de Coevering et al. 2021, abstract); after a move, mode use follows the change of built environment (Scheiner & Holz-Rau 2013, abstract)."
   model_treatment: The model has no travel attitudes and no residential choice; homes come from the population synthesis. A model relation therefore has no self-selection part. It shows the built-environment effect as the choice models encode it and is no estimate of the observed association.
-  sources: [CAO_MOKHTARIAN_HANDY_2009]
+  sources: [CAO_MOKHTARIAN_HANDY_2009, MOKHTARIAN_VAN_HERICK_2016, VAN_DE_COEVERING_2021, SCHEINER_HOLZ_RAU_2013]
 - id: C02
   name_en: Income and car ownership
   name_de: Einkommen und Pkw-Besitz
   hypotheses: [H01, H02, H05, H07, H08, H09]
-  statement: Car ownership is shaped by the built environment and by household characteristics and mediates their effect on car use (Van Acker & Witlox 2010); income drives car ownership and travel distance alike.
+  statement: "Car ownership is shaped by the built environment and by household characteristics and mediates their effect on car use (Van Acker & Witlox 2010); income drives car ownership and travel distance alike. The income elasticity of household VKT is around 26% (Duranton & Turner, working paper 2017, Section 6, text on Table 2), against density elasticities of -7% to -10% (same paper, Section 1)."
   model_treatment: Income and car availability are synthesised person attributes (input_inherited). The long table breaks every person-based indicator down by income quintile and car availability; a comparison within these groups is the model's control.
-  sources: [VAN_ACKER_WITLOX_2010]
+  sources: [VAN_ACKER_WITLOX_2010, DURANTON_TURNER_2018]
 - id: C03
   name_en: Long-distance and non-working-day travel (compensation)
   name_de: Fernreisen und Verkehr außerhalb des Werktags (Kompensation)
   hypotheses: [H01, H08, H09]
-  statement: Residents of large and dense places travel shorter distances in daily life but make more or longer long-distance journeys (Holz-Rau, Scheiner & Sicks 2014), so lower everyday emissions can be offset.
+  statement: "Residents of large and dense places travel shorter distances in daily life but make more or longer long-distance journeys (Holz-Rau, Scheiner & Sicks 2014), so lower everyday emissions can be offset. Supported by a review of mostly European studies (Czepkiewicz et al. 2018, abstract and Section 3.1.1), German survey data (Reichert et al. 2016, abstract) and Finnish data on flying (Ottelin et al. 2014, abstract); the review calls the evidence indicative and finds compact-city policies not strongly challenged."
   model_treatment: The model covers one average working day inside the model area; long-distance, weekend and air travel are absent. Relations to car km and to the CO2 footprint are therefore biased toward denser = less, and the model cannot test compensation.
-  sources: [HOLZ_RAU_SCHEINER_SICKS_2014, HOLZ_RAU_SCHEINER_2019]
+  sources: [HOLZ_RAU_SCHEINER_SICKS_2014, HOLZ_RAU_SCHEINER_2019, CZEPKIEWICZ_2018, REICHERT_2016, OTTELIN_2014]
 - id: C04
   name_en: Ecological correlation across municipalities
   name_de: Ökologische Korrelation über Gemeinden
   hypotheses: [H01, H02, H03, H04, H05, H06, H07, H08, H09, H10]
-  statement: A correlation across areal units need not hold for the individuals in them and can differ in size and sign (Robinson 1950).
+  statement: "A correlation across areal units need not hold for the individuals in them and can differ in size and sign (Robinson 1950). Density effects are sensitive to the scale at which density is measured (Duranton & Turner, working paper 2017, Section 1), and coefficients of density, network pattern and land-use balance change with the areal unit (Zhang & Kukadia 2005, abstract)."
   model_treatment: The check runs across municipalities that differ in size by orders of magnitude, unweighted and without p-values, so a sign is a statement about municipalities only. Grid-level and person-level analyses are possible from the long table and the archive.
-  sources: [ROBINSON_1950]
+  sources: [ROBINSON_1950, DURANTON_TURNER_2018, ZHANG_KUKADIA_2005]
+- id: C05
+  name_en: Public transport supply co-varies with density
+  name_de: ÖPNV-Angebot hängt mit der Dichte zusammen
+  hypotheses: [H01, H02, H05, H07]
+  statement: "At city level, density effects partly reflect the impact of public transport systems (Wachter et al. 2024, Discussion, 44 German cities), so density and public transport supply cannot be told apart across cities."
+  model_treatment: Public transport supply comes from the GTFS schedule and enters mode choice directly. The gradient check correlates one explanatory indicator at a time across municipalities and does not separate density (US01) from stop access (US07) or service frequency (TS05); a comparison within density classes is possible from the long table but not built.
+  sources: [WACHTER_2024]
+- id: C06
+  name_en: Household structure and city size
+  name_de: Haushaltsstruktur und Stadtgröße
+  hypotheses: [H01, H07, H08, H09]
+  statement: "In 44 German cities the maximal model of car distance as driver keeps only population, two sociodemographic factors and jobs-housing balance - population and jobs-housing balance negative, households with children positive (Wachter et al. 2024, Section 3.1.3)."
+  model_treatment: Household composition comes from the population synthesis (input_inherited). The long table breaks indicators down by age band, employment and income quintile but not by household type; municipality size is no control of the gradient check, which correlates municipalities of very different size unweighted (C04).
+  sources: [WACHTER_2024]
+- id: C07
+  name_en: Spatial variation of fleet and fuel type
+  name_de: Räumliche Unterschiede von Flotte und Kraftstoff
+  hypotheses: [H09, H10]
+  statement: "The spatial distribution of fuel types plays a large role in lower urban carbon emissions (Schubert et al. 2013, abstract, German Socio-Economic Panel), so CO2 per km differs by place and not only the km."
+  model_treatment: The synthetic fleet is assigned to persons (CI13); where its composition differs between municipalities, CO2 per car-km differs too and H10 is no longer a pure identity. CI11 and CI12 show the fleet link per zone; comparing CI13 with the vehicle register (KBA) per district checks whether the assigned fleet varies by place as observed.
+  sources: [SCHUBERT_2013]
 
 # --- Simulation-output gaps: what the archive does not hold, and how to get it -----------------
 output_gaps:
 - id: G01
-  missing: Emission factors (HBEFA 5.1 tables)
-  indicators: [CI01, CI03, CI04, CI05, CI06]
-  route: Licence; the post-run chain of issue 688 then runs without any simulation change.
+  missing: Prepared HBEFA 5.1 emission-factor tables (the licence exists)
+  indicators: [CI01, CI03, CI04, CI05, CI06, CI14, CI15, CI16]
+  route: Preparation of the HBEFA 5.1 tables (issue 688); the post-run chain then runs without any simulation change. CI15 by technology also needs them.
   needs_simulation_change: "no"
-  effort: none once licensed
+  effort: none once the tables are prepared
 - id: G02
   missing: Per-vehicle emission records
-  indicators: [CI07]
+  indicators: [CI07, CI16]
   route: Optional events output of the emission chain (issue 692), post-run.
   needs_simulation_change: "no"
   effort: days
@@ -1053,6 +1116,18 @@ settings:
   indicators_low_emission_technologies:
     default: [electricity, plug-in hybrid petrol/electricity]
     reason: Battery-electric and plug-in hybrid technologies present in the archived fleet; full hybrids without plug count as conventional.
+  indicators_settlement_units_path (zone system settlement_type):
+    default: none
+    reason: "Optional zone system settlement_type, the TOPOI settlement types as the project's spatial reference (Carlow et al. 2022; type list and indicators in Mühlbach et al. 2021, Tables A1-A3). Off by default - without a path every output has the same content as a run without the option (the gzip files carry their write time). NO layer is shipped or guessed - which layer and version the partner work package wants is open (ADR-0221 D14). Keys - indicators_settlement_units_path (a polygon layer geopandas reads - GeoPackage, shapefile, file geodatabase; default none), indicators_settlement_units_layer_name (default none - required when the source holds more than one layer), indicators_settlement_units_type_column (the column of the type id; no default, required with a path), indicators_settlement_units_version (free text, e.g. dataset DOI and version; required with a path, written to the report), indicators_settlement_units_max_home_outside_share and indicators_settlement_units_min_link_inside_share (own entries). The layer is validated (exists, has a CRS, the type column, polygonal non-empty geometries, no missing type id; invalid polygons repaired with make_valid and counted) and reprojected to EPSG:25832. A point inside a unit gets the unit's type id (on the boundary counts as inside); a point inside no unit gets the explicit class outside_settlement_units - never dropped, never moved to the nearest unit; a point outside the municipality union is unassigned, as in every zone system. The area of a type is the summed area of its units clipped to the municipality union; the outside class has no area, so it gets no row of an area-based indicator (US01, US02, US03, US06, CI14 per km2). The system applies to every indicator that has the municipality level (spatial_levels are not extended per entry). Link-based indicators by settlement type (TS01, CI14, US06, US10) describe only the traffic and roads on links whose first vertex lies inside a unit - units are merged building footprints and often hold no road space, so most links fall in outside_settlement_units; the report gives the inside share of links by count and by car vehicle-km. The report block settlement_units holds the layer path, sha256, version, unit and type counts and, for resident homes and links, the counts and shares inside a unit, outside every unit and unassigned. Types are clusters (affinity propagation over 11 indicators), not threshold rules, so a type cannot be re-derived here; a unit is merged building footprints, not an administrative area. Data - TOPOI v1.0 (CC BY 4.0, DOI 10.24355/dbbs.084-202003180800-0) covers two exemplary regions in Lower Saxony; whether they cover the model study area is unknown; a state-wide version (about 42,000 units, ICUC12 abstract) was not found as open data."
+  indicators_settlement_units_max_home_outside_share:
+    default: 0.1
+    reason: "ASSUMPTION - homes are buildings and settlement units are merged building footprints, so almost every resident home must lie in a unit; the stage raises above this share of homes outside every unit, because a high share means a wrong layer, a wrong CRS or a layer that covers only part of the study area. 10 % leaves room for home coordinates placed beside the footprint and for scattered buildings a unit may leave out (the delineation rule of a unit is unknown); not measured on a real layer yet. A layer that deliberately covers part of the study area needs a higher bound, stated with the run."
+  indicators_settlement_units_min_link_inside_share:
+    default: 0.1
+    reason: "ASSUMPTION - below this share of the territory's links, or of their car vehicle-km, starting inside a settlement unit the compute stage warns (it does not raise - the layer may be right and the roads simply lie between the footprints), because TS01, CI14, US06 and US10 by settlement type then describe only a small part of the traffic. 10 % is a judgement, not measured on a real layer."
+  indicators_ci14_max_relative_difference:
+    default: 0.01
+    reason: "ASSUMPTION - the per-link emission file and the summary's before-24:00 value come from one tool run and should agree up to rounding; above this relative difference the climate stage warns, since the per-link file may come from another run. The comparison is written to the report either way."
 
 # --- Crosswalk from the starting literature table (Uebersicht_KPIs.xlsx, 2025-12-05) -----------
 # One row per indicator of that table; maps_to names the catalogue id, reason says why not.
@@ -1128,7 +1203,7 @@ literature_crosswalk:
 - {source: SuM4All 2017 / UN, name: Number of deaths and injuries from road traffic accidents, maps_to: CI10}
 - {source: SuM4All 2017 / UN, name: GHG emissions from the transport sector, maps_to: CI02}
 - {source: SuM4All 2017 / UN, name: Annual premature deaths due to air pollution and physical inactivity, reason: Needs exposure and health models (WHO HEAT for the activity part, from MB07); not in phase I.}
-- {source: SuM4All 2017 / UN, name: Percentage of urban dwellers exposed to Lden/Lnight above 55/40 dB, maps_to: CI08}
+- {source: SuM4All 2017 / UN, name: Percentage of urban dwellers exposed to Lden/Lnight above 55/40 dB, maps_to: CI08, reason: "CI08 replaces Lnight 40 dB by the END thresholds 55/50 and the WHO 2018 road values 53/45; 40 dB is the 2009 WHO all-source night target (see CI08)."}
 - {source: SuM4All 2017 / UN, name: Low emission vehicle share, maps_to: CI11}
 - {source: SuM4All 2017 / UN, name: Share of alternative fuels in transport, maps_to: CI11, reason: Driver share by technology; fuel-energy shares follow from CI06 once tables exist.}
 - {source: SuM4All 2017 / UN, name: Modal share of passenger transport, maps_to: MB03}
@@ -1235,7 +1310,7 @@ sources:
     short: Kickhöfer & Kern 2015
     reference: Kickhöfer, B., Kern, J. (2015). Pricing local emission exposure of road traffic - An agent-based approach. Transportation Research Part D 37, 14-28.
     url: https://doi.org/10.1016/j.trd.2015.04.019
-    checked: metadata verified
+    checked: "metadata verified; research pass 2026-12-10: full text (keyword passages of the author copy); not re-read"
   CERVERO_KOCKELMAN_1997:
     short: Cervero & Kockelman 1997
     reference: Cervero, R., Kockelman, K. (1997). Travel demand and the 3Ds - Density, diversity, and design. Transportation Research Part D 2(3), 199-219.
@@ -1245,7 +1320,7 @@ sources:
     short: Ewing & Cervero 2010
     reference: Ewing, R., Cervero, R. (2010). Travel and the built environment - a meta-analysis. Journal of the American Planning Association 76(3), 265-294.
     url: https://doi.org/10.1080/01944361003766766
-    checked: metadata verified (research 2026-12-04)
+    checked: metadata verified (research 2026-12-04); the elasticities and study counts quoted in the hypotheses were read from the authorised reproduction of the paper's appendix (see the comment above hypotheses), not from the journal version
   GEURS_VAN_WEE_2004:
     short: Geurs & van Wee 2004
     reference: Geurs, K.T., van Wee, B. (2004). Accessibility evaluation of land-use and transport strategies - review and research directions. Journal of Transport Geography 12(2), 127-140.
@@ -1280,7 +1355,7 @@ sources:
     short: BISKO 2026 (ifeu/Difu)
     reference: Dünnebeil, F., Gugel, B., Rogge, N., Schreiner, L., Wachter, P. (2026). Methodenpapier BISKO Bilanzierungssystematik Kommunal (7th ed., balance year 2024). Difu / ifeu, Berlin.
     url: https://repository.difu.de/bitstreams/5251738c-9b90-43aa-9837-2ae26b774d82/download
-    checked: verified (research 2026-12-04) - territorial principle on final energy, TREMOD factors as CO2e incl. fuel and electricity upstream, federal grid mix
+    checked: verified (research 2026-12-04) - territorial principle on final energy, TREMOD factors as CO2e incl. fuel and electricity upstream, federal grid mix; Table 10 (p. 26, well-to-wheel factors of petrol and diesel) and Table 6 (p. 18, federal grid mix) read from this method paper 2026-12-10 (values in ADR-0221, open points)
   UBA_TREMOD:
     short: UBA 2025 (TREMOD 6.71B)
     reference: Umweltbundesamt (2025). Vergleich der durchschnittlichen Emissionen einzelner Verkehrsmittel im Personen- und Güterverkehr in Deutschland 2024 (TREMOD 6.71B, 10/2025); g CO2e per pkm/tkm well-to-wheel, AR5.
@@ -1295,7 +1370,421 @@ sources:
     short: MATSim noise contrib
     reference: Kaddoura, I., Kröger, L., Nagel, K. (2017). An activity-based and dynamic approach to calculate road traffic noise damages. Transportation Research Part D 54, 335-347.
     url: https://doi.org/10.1016/j.trd.2017.06.005
-    checked: metadata verified (research 2026-12-04)
+    checked: "metadata verified (research 2026-12-04); research pass 2026-12-10: abstract only (DepositOnce landing page); not re-read"
+  # --- Sources of the literature pass 2026-12-10 (research notes R1-R6 of the MS2.1 report). The checked
+  # field says what that pass read; nothing was re-read when the catalogue was extended.
+  DURANTON_TURNER_2018:
+    short: Duranton & Turner 2018
+    reference: Duranton, G., Turner, M.A. (2018). Urban form and driving - Evidence from US cities. Journal of Urban Economics 108, 170-191.
+    url: https://doi.org/10.1016/j.jue.2018.10.003
+    checked: "research pass 2026-12-10: full text (working paper version of 3 March 2017; the published version was not opened, its values may differ); not re-read"
+  AHLFELDT_PIETROSTEFANI_2019:
+    short: Ahlfeldt & Pietrostefani 2019
+    reference: Ahlfeldt, G.M., Pietrostefani, E. (2019). The economic effects of density - a synthesis. Journal of Urban Economics 111, 93-107.
+    url: https://doi.org/10.1016/j.jue.2019.04.006
+    checked: "research pass 2026-12-10: full text (LSE accepted version); not re-read"
+  ASTON_2021:
+    short: Aston et al. 2021
+    reference: Aston, L., Currie, G., Delbosc, A., Kamruzzaman, M., Teller, D. (2021). Exploring built environment impacts on transit use - an updated meta-analysis. Transport Reviews 41(1), 73-96.
+    url: https://doi.org/10.1080/01441647.2020.1806941
+    checked: "research pass 2026-12-10: abstract only; not re-read"
+  FARKAS_2019:
+    short: Farkas et al. 2019
+    reference: Farkas, B., Wagner, D.J., Nettel-Aguirre, A., Friedenreich, C., McCormack, G.R. (2019). Evidence synthesis - associations between neighbourhood built characteristics and walking among Canadian adults. Health Promotion and Chronic Disease Prevention in Canada 39(1).
+    url: https://doi.org/10.24095/hpcdp.39.1.01
+    checked: "research pass 2026-12-10: full text (HTML; counts extracted by a fetch tool, to be spot-checked before quoting); not re-read"
+  ZHANG_KUKADIA_2005:
+    short: Zhang & Kukadia 2005
+    reference: Zhang, M., Kukadia, N. (2005). Metrics of urban form and the modifiable areal unit problem. Transportation Research Record 1902, 71-79.
+    url: https://doi.org/10.1177/0361198105190200109
+    checked: "research pass 2026-12-10: abstract only; not re-read"
+  WACHTER_2024:
+    short: Wachter et al. 2024
+    reference: Wachter, I., Holz-Rau, C., Heinen, E. (2024). What can urban transport policy achieve? Cities 147, 104769.
+    url: https://doi.org/10.1016/j.cities.2023.104769
+    checked: "research pass 2026-12-10: full text (open access, TU Dortmund repository); not re-read"
+  LEE_LEE_2014:
+    short: Lee & Lee 2014
+    reference: Lee, S., Lee, B. (2014). The influence of urban form on GHG emissions in the U.S. household sector. Energy Policy 68, 534-549.
+    url: https://doi.org/10.1016/j.enpol.2014.01.024
+    checked: "research pass 2026-12-10: abstract only; not re-read"
+  CZEPKIEWICZ_2018:
+    short: Czepkiewicz et al. 2018
+    reference: Czepkiewicz, M., Heinonen, J., Ottelin, J. (2018). Why do urbanites travel more than do others? A review of associations between urban form and long-distance leisure travel. Environmental Research Letters 13, 073001.
+    url: https://doi.org/10.1088/1748-9326/aac9d2
+    checked: "research pass 2026-12-10: full text (Aalto repository, CC BY); not re-read"
+  REICHERT_2016:
+    short: Reichert et al. 2016
+    reference: Reichert, A., Holz-Rau, C., Scheiner, J. (2016). GHG emissions in daily travel and long-distance travel in Germany - Social and spatial correlates. Transportation Research Part D 49, 25-43.
+    url: https://doi.org/10.1016/j.trd.2016.08.029
+    checked: "research pass 2026-12-10: abstract only (search-index text of the abstract; magnitude only secondary via Czepkiewicz et al. 2018); not re-read"
+  OTTELIN_2014:
+    short: Ottelin et al. 2014
+    reference: Ottelin, J., Heinonen, J., Junnila, S. (2014). Greenhouse gas emissions from flying can offset the gain from reduced driving in dense urban areas. Journal of Transport Geography 41, 1-9.
+    url: https://doi.org/10.1016/j.jtrangeo.2014.08.004
+    checked: "research pass 2026-12-10: abstract only; not re-read"
+  SCHUBERT_2013:
+    short: Schubert et al. 2013
+    reference: Schubert, J., Wolbring, T., Gill, B. (2013). Settlement structures and carbon emissions in Germany. Environmental Policy and Governance 23, 13-29.
+    url: https://doi.org/10.1002/eet.1600
+    checked: "research pass 2026-12-10: abstract only; not re-read"
+  MOKHTARIAN_VAN_HERICK_2016:
+    short: Mokhtarian & van Herick 2016
+    reference: Mokhtarian, P.L., van Herick, D. (2016). Quantifying residential self-selection effects. Journal of Transport and Land Use 9.
+    url: https://doi.org/10.5198/jtlu.2016.788
+    checked: "research pass 2026-12-10: abstract only; not re-read"
+  VAN_DE_COEVERING_2021:
+    short: van de Coevering et al. 2021
+    reference: van de Coevering, P., Maat, K., van Wee, B. (2021). Causes and effects between attitudes, the built environment and car kilometres - A longitudinal analysis. Journal of Transport Geography 91, 102982.
+    url: https://doi.org/10.1016/j.jtrangeo.2021.102982
+    checked: "research pass 2026-12-10: abstract only; not re-read"
+  SCHEINER_HOLZ_RAU_2013:
+    short: Scheiner & Holz-Rau 2013
+    reference: Scheiner, J., Holz-Rau, C. (2013). Changes in travel mode use after residential relocation. Transportation 40(2), 431-458.
+    url: https://doi.org/10.1007/s11116-012-9417-6
+    checked: "research pass 2026-12-10: abstract only; not re-read"
+  MATSIM_ANALYSIS_CODE:
+    short: MATSim application analysis (source)
+    reference: MATSim community. matsim-libs, contribs/application analysis classes (AirPollutionAnalysis, ImpactAnalysis, TrafficAnalysis, TripAnalysis, NoiseAnalysis), contribs/simwrapper dashboards and contribs/accessibility; branch main as of 2026-12-10.
+    url: https://github.com/matsim-org/matsim-libs
+    checked: "research pass 2026-12-10: full text (source code listing and selected source files); not re-read"
+  MATSIM_EMISSIONS_CODE:
+    short: MATSim emissions contrib (source)
+    reference: MATSim community. matsim-libs, contribs/emissions (Pollutant, analysis/EmissionsOnLinkEventHandler, analysis/EmissionGridAnalyzer); branch main as of 2026-12-10.
+    url: https://github.com/matsim-org/matsim-libs/tree/main/contribs/emissions
+    checked: "research pass 2026-12-10: full text (class sources); not re-read"
+  EQASIM_EMISSIONS_CODE:
+    short: eqasim emissions grid tool (source)
+    reference: eqasim-java, core/components/emissions/RunComputeEmissionsGrid (grid size 25 m, smoothing radius 50 m and time bin 3600 s as defaults).
+    url: https://github.com/eqasim-org/eqasim-java
+    checked: "research pass 2026-12-10: full text (source file); not re-read"
+  MATSIM_NOISE_CODE:
+    short: MATSim noise contrib (source)
+    reference: MATSim community. matsim-libs, contribs/noise - README, NoiseConfigGroup, NoiseDamageCalculation, ProcessNoiseImmissions; branch main as of 2026-12-10.
+    url: https://github.com/matsim-org/matsim-libs/tree/main/contribs/noise
+    checked: "research pass 2026-12-10: full text (README and class sources); not re-read"
+  KICKHOEFER_NAGEL_2011:
+    short: Kickhöfer & Nagel 2011
+    reference: Kickhöfer, B., Nagel, K. (2011). Mapping emissions to individuals. CUPUM 2011 (VSP working paper 11-02).
+    url: https://svn.vsp.tu-berlin.de/repos/public-svn/publications/vspwp/2011/11-02/2011-03-01_mappingEmissions_submitted_cupum11.pdf
+    checked: "research pass 2026-12-10: full text; not re-read"
+  DADASHEV_2023:
+    short: Dadashev et al. 2023
+    reference: Dadashev, Levi, Nahmias-Biran (2023). Implications of de-carbonization policies using an innovative urban transport simulator. Transportation Research Part D 119, 103754.
+    url: https://doi.org/10.1016/j.trd.2023.103754
+    checked: "research pass 2026-12-10: full text (keyword passages of an open copy); not re-read"
+  LAUDAN_2024:
+    short: Laudan et al. 2024
+    reference: Laudan, Banzhaf, Khan, Nagel (2024). Traffic management based on large-scale traffic and high-resolution air pollution simulation. hEART 2024 short paper.
+    url: https://transp-or.epfl.ch/heart/2024/abstracts/hEART_2024_paper_1059.pdf
+    checked: "research pass 2026-12-10: full text (short paper); not re-read"
+  LENDOYE_2026:
+    short: Ngari Lendoye et al. 2026
+    reference: Ngari Lendoye, Fèvre, Graindorge, Bouju (2026). Integrating Synthetic Populations and Activity Chains for Individual Emission Assessment in SUMO. SUMO User Conference 2026, pre-print.
+    url: https://sumo.dlr.de/preprints/pre-print-3322.pdf
+    checked: "research pass 2026-12-10: full text (keyword passages of the pre-print); not re-read"
+  HORNI_2011:
+    short: Horni et al. 2011
+    reference: Horni, A., Charypar, D., Axhausen, K.W. (2011). Variability in Transport Microsimulations Investigated for MATSim - Preliminary Results. STRC 2011.
+    url: https://www.strc.ch/2011/Horni.pdf
+    checked: "research pass 2026-12-10: full text (keyword passages); not re-read"
+  ZHOU_2023:
+    short: Zhou et al. 2023
+    reference: Zhou, Dorsman, Mandjes, Snelder (2023). On the use of common random numbers in activity-based travel demand modeling for scenario comparison. TNO repository.
+    url: https://publications.tno.nl/publication/34640790/QBQ2S9/zhou-2023-on.pdf
+    checked: "research pass 2026-12-10: full text (abstract and results passages); not re-read"
+  AGARWAL_KADDOURA_2018:
+    short: Agarwal & Kaddoura 2018
+    reference: Agarwal, A., Kaddoura, I. (2018). On-road air pollution exposure to cyclists in an agent-based simulation framework (VSP working paper 17-22).
+    url: https://svn.vsp.tu-berlin.de/repos/public-svn/publications/vspwp/2017/17-22/onRoadExposure_submitted_NECTAR.pdf
+    checked: "research pass 2026-12-10: full text (keyword passages); not re-read"
+  POLARIS_2024:
+    short: Auld et al. 2024 (POLARIS)
+    reference: Auld, J. et al. Large-Scale Evaluation of Mobility, Technology and Demand Scenarios in the Chicago Region Using POLARIS. arXiv 2403.14669.
+    url: https://arxiv.org/abs/2403.14669
+    checked: "research pass 2026-12-10: full text; not re-read"
+  MEYER_DE_FREITAS_2017:
+    short: Meyer de Freitas et al. 2017
+    reference: Meyer de Freitas, L., Schuemperlin, O., Balac, M., Ciari, F. (2017). Equity effects of congestion charges - an exploratory analysis with MATSim. Transportation Research Record 2670.
+    url: https://doi.org/10.3929/ethz-b-000201884
+    checked: "research pass 2026-12-10: full text (keyword passages of the repository copy); not re-read"
+  BILLS_2024:
+    short: Bills 2024
+    reference: Bills (2024). Advancing the practice of regional transportation equity analysis - a San Francisco bay area case study. Transportation 51, 911-936.
+    url: https://doi.org/10.1007/s11116-022-10355-z
+    checked: "research pass 2026-12-10: full text (keyword passages); not re-read"
+  CAMS_TEMPO_2021:
+    short: Guevara et al. 2021 (CAMS-TEMPO)
+    reference: Guevara, M. et al. (2021). Copernicus Atmosphere Monitoring Service TEMPOral profiles (CAMS-TEMPO). Earth System Science Data 13, 367-404.
+    url: https://doi.org/10.5194/essd-13-367-2021
+    checked: "research pass 2026-12-10: full text (abstract and sections 2.5.3-2.5.4); not re-read"
+  EMEP_EEA_2023_A7:
+    short: EMEP/EEA guidebook 2023, A.7
+    reference: EMEP/EEA (2023). Air pollutant emission inventory guidebook 2023, Part A, chapter A.7 Spatial mapping of emissions. European Environment Agency.
+    url: https://www.eea.europa.eu/en/analysis/publications/emep-eea-guidebook-2023/part-a-general-guidance-chapters/a-7-spatial-mapping-of
+    checked: "research pass 2026-12-10: full text (sections 2.1 and 3.3.2); not re-read"
+  UBA_IIR_2026:
+    short: UBA IIR 2026, gridded data
+    reference: Umweltbundesamt (2026). Informative Inventory Report, chapter 10.2 Gridded data.
+    url: https://iir.umweltbundesamt.de/2026/general/gridded_data/start
+    checked: "research pass 2026-12-10: full text (web chapter); not re-read"
+  AGEB_2015:
+    short: AG Energiebilanzen, Vorwort
+    reference: Arbeitsgemeinschaft Energiebilanzen (2015). Vorwort zu den Energiebilanzen für die Bundesrepublik Deutschland (Stand November 2015).
+    url: https://ag-energiebilanzen.de/wp-content/uploads/2021/01/vorwort.pdf
+    checked: "research pass 2026-12-10: full text (pp. 7-9 in detail); not re-read"
+  REGIONALSTATISTIK_33111:
+    short: Regionaldatenbank 33111
+    reference: Statistische Ämter des Bundes und der Länder, Regionaldatenbank Deutschland, statistic 33111 Flächenerhebung nach Art der tatsächlichen Nutzung (table list).
+    url: https://www.regionalstatistik.de/genesis/online?operation=statistic&code=33111
+    checked: "research pass 2026-12-10: full text (table list); not re-read"
+  STATISTIKPORTAL_OPEN_DATA:
+    short: Statistikportal Open Data
+    reference: Statistische Ämter des Bundes und der Länder. Open Data (licence Datenlizenz Deutschland 2.0 for the GENESIS databases incl. the Regionaldatenbank).
+    url: https://www.statistikportal.de/index.php/de/open-data
+    checked: "research pass 2026-12-10: full text; not re-read"
+  DESTATIS_PD_416_2026:
+    short: Destatis PD 416/2026
+    reference: Statistisches Bundesamt (2026). Press release No. 416 of 30 November 2026 - Siedlungs- und Verkehrsfläche wächst jeden Tag um 48 Hektar.
+    url: https://www.destatis.de/DE/Presse/Pressemitteilungen/2026/11/PD26_416_41.html
+    checked: "research pass 2026-12-10: full text; not re-read"
+  STMWI_2022_FLAECHE:
+    short: StMWi 2022 (land use definitions)
+    reference: Bayerisches Staatsministerium für Wirtschaft, Landesentwicklung und Energie (2022). Flächennutzung - Methodische Hinweise, Definitionen.
+    url: https://www.stmwi.bayern.de
+    checked: "research pass 2026-12-10: full text (5 pages); not re-read"
+  EEA_NET_LAND_TAKE:
+    short: EEA net land take indicator
+    reference: European Environment Agency. Indicator - Net land take in cities and commuting zones (accessed 2026-12-10).
+    url: https://www.eea.europa.eu/en/analysis/indicators/net-land-take-in-cities/
+    checked: "research pass 2026-12-10: full text (web page); not re-read"
+  HABERL_2021:
+    short: Haberl et al. 2021
+    reference: Haberl, H., Wiedenhofer, D. et al. (2021). High-resolution maps of material stocks in buildings and infrastructures in Austria and Germany. Environmental Science & Technology 55(5), 3368-3379.
+    url: https://doi.org/10.1021/acs.est.0c05642
+    checked: "research pass 2026-12-10: full text (abstract and sections 2.1, 3, 4.1 of an open copy; the supporting information with material intensities not opened); not re-read"
+  JRC_RMIS_CRM:
+    short: JRC RMIS critical raw materials
+    reference: European Commission JRC, Raw Materials Information System - Critical and strategic raw materials (list of the Critical Raw Materials Act 2024).
+    url: https://rmis.jrc.ec.europa.eu/critical-and-strategic-materials
+    checked: "research pass 2026-12-10: full text (web page; the Act itself not opened); not re-read"
+  END_2002:
+    short: Directive 2002/49/EC (END)
+    reference: Directive 2002/49/EC of the European Parliament and of the Council of 25 June 2002 relating to the assessment and management of environmental noise. OJ L 189, 18.7.2002 (original text).
+    url: https://legislation.gov.uk/eudr/2002/49/pdfs/eudr_20020049_adopted_en.pdf
+    checked: "research pass 2026-12-10: full text (original 2002 text; Art. 3, 7, Annex I and VI; the amended consolidated text not opened); not re-read"
+  EEA_NOISE_2025:
+    short: EEA 2025 (environmental noise)
+    reference: European Environment Agency (2025). Environmental noise in Europe 2025 - figure on people exposed according to END thresholds and WHO recommended levels.
+    url: https://www.eea.europa.eu/en/analysis/publications/environmental-noise-in-europe-2025
+    checked: "research pass 2026-12-10: full text (figure page with units note); not re-read"
+  UBA_NOISE_INDICATOR_2025:
+    short: UBA noise indicator 2025
+    reference: Umweltbundesamt (updated 06.05.2025). Indikator - Belastung der Bevölkerung durch Verkehrslärm.
+    url: https://www.umweltbundesamt.de/daten/umweltindikatoren/indikator-belastung-der-bevoelkerung-durch
+    checked: "research pass 2026-12-10: full text (web page); not re-read"
+  WHO_NOISE_2018:
+    short: WHO 2018 noise guidelines
+    reference: WHO Regional Office for Europe (2018). Environmental noise guidelines for the European Region. ISBN 9789289053563.
+    url: https://www.who.int/europe/publications/i/item/9789289053563
+    checked: "research pass 2026-12-10: abstract only (landing page; the PDF was blocked; the road values 53/45 dB are taken from EEA 2025 and UBA 2025); not re-read"
+  WHO_NIGHT_NOISE_2009:
+    short: WHO 2009 night noise guidelines
+    reference: WHO Regional Office for Europe (2009). Night noise guidelines for Europe. ISBN 9789289041737.
+    url: https://www.who.int/europe/publications/i/item/9789289041737
+    checked: "research pass 2026-12-10: abstract only (landing page); not re-read"
+  BUB_2021:
+    short: BUB 2021
+    reference: Berechnungsmethode für den Umgebungslärm von bodennahen Quellen (BUB), BAnz AT 05.10.2021 B4.
+    url: https://umwelt-online.de/recht/laerm/bub.htm
+    checked: "research pass 2026-12-10: full text (section 1.3 scope only); not re-read"
+  LFU_LAERMKARTIERUNG:
+    short: LfU Bayern, Lärmkartierung
+    reference: Bayerisches Landesamt für Umwelt. Lärmkartierung nach der EG-Umgebungslärmrichtlinie.
+    url: https://www.lfu.bayern.de/laerm/eg_umgebungslaermrichtlinie/allgemeines/laermkartierung/index.htm
+    checked: "research pass 2026-12-10: full text (web page); not re-read"
+  GPC_2021:
+    short: GPC v1.1
+    reference: WRI, C40, ICLEI (2021 printing of the 2014 standard). Global Protocol for Community-Scale Greenhouse Gas Inventories (GPC), Version 1.1.
+    url: https://ghgprotocol.org/sites/default/files/standards/GPC_Full_MASTER_RW_v7.pdf
+    checked: "research pass 2026-12-10: full text (chapter 3 pp. 36-37, chapter 5 p. 54, chapter 7 pp. 76-82); not re-read"
+  MUEHLBACH_2021:
+    short: Mühlbach et al. 2021 (TOPOI types)
+    reference: Mühlbach, A.-K., Mumm, O., Zeringue, R., Redbergs, O., Endres, E., Carlow, V.M. (2021). Quantification and Assessment of Global Warming Potential and Land-Uptake of Residential Buildings in Settlement Types along the Urban-Rural Gradient. Sustainability 13(8), 4099.
+    url: https://doi.org/10.3390/su13084099
+    checked: "research pass 2026-12-10: full text; not re-read"
+  CARLOW_2022_TOPOI:
+    short: Carlow et al. 2022 (TOPOI method)
+    reference: Carlow, V.M., Mumm, O., Neumann, D., Schneider, A.-K., Schröder, B., Sedrez, M., Zeringue, R. (2022). TOPOI - A method for analysing settlement units and their linkages in an urban-rural fabric. Environment and Planning B 49(6), 1663-1681.
+    url: https://doi.org/10.1177/23998083211043882
+    checked: "research pass 2026-12-10: abstract only (the publisher full text was blocked); not re-read"
+  TOPOI_V1_DATASET:
+    short: TOPOI v1.0 dataset
+    reference: Carlow, V.M., Mumm, O., Neumann, D., Sedrez, M., Zeringue, R. (2021). TOPOI urban rural settlement types, version 1.0. Institute for Sustainable Urbanism, TU Braunschweig. File geodatabase, CC BY 4.0.
+    url: https://doi.org/10.24355/dbbs.084-202003180800-0
+    checked: "research pass 2026-12-10: secondary page (dataset record on a mirror; the repository page and the files were not opened); not re-read"
+  ZERINGUE_2025:
+    short: Zeringue et al. 2025 (ICUC12)
+    reference: Zeringue, R., Teichmann, C., Mumm, O., Muñoz, E., Carlow, V. (2025). Analyzing Climate Impact across the Urban-Rural system through the TOPOI Method in Lower Saxony, Germany. ICUC12, abstract ICUC12-773.
+    url: https://doi.org/10.5194/icuc12-773
+    checked: "research pass 2026-12-10: abstract only; not re-read"
+  W3C_QB:
+    short: W3C RDF Data Cube
+    reference: W3C (2014). The RDF Data Cube Vocabulary. W3C Recommendation 16 January 2014.
+    url: https://www.w3.org/TR/vocab-data-cube/
+    checked: "research pass 2026-12-10: full text (first part of the document); not re-read"
+  W3C_PROV_O:
+    short: W3C PROV-O
+    reference: W3C (2013). PROV-O - The PROV Ontology. W3C Recommendation 30 April 2013.
+    url: https://www.w3.org/TR/prov-o/
+    checked: "research pass 2026-12-10: full text (starting-point terms); not re-read"
+  W3C_DCAT3:
+    short: W3C DCAT 3
+    reference: W3C (2024). Data Catalog Vocabulary (DCAT) - Version 3. W3C Recommendation 22 August 2024.
+    url: https://www.w3.org/TR/vocab-dcat-3/
+    checked: "research pass 2026-12-10: full text (first part of the document); not re-read"
+  OGC_GEOSPARQL_11:
+    short: OGC GeoSPARQL 1.1
+    reference: Open Geospatial Consortium (2024). GeoSPARQL 1.1, OGC 22-047r1.
+    url: https://docs.ogc.org/is/22-047r1/
+    checked: "research pass 2026-12-10: full text (clauses on properties and literals); not re-read"
+  SDMX:
+    short: SDMX (ISO 17369)
+    reference: SDMX initiative. Statistical Data and Metadata eXchange, ISO 17369:2013; version 3.0; content-oriented guidelines.
+    url: https://sdmx.org
+    checked: "research pass 2026-12-10: secondary page (welcome and guidelines landing pages; concept ids not verified); not re-read"
+  BKG_GEOGITTER:
+    short: BKG GeoGitter documentation
+    reference: Bundesamt für Kartographie und Geodäsie (2020). GeoGitter documentation (geogitter.pdf).
+    checked: "research pass 2026-12-10: full text (the INSPIRE grid specification itself not opened); not re-read"
+  FOX_GCI:
+    short: Fox, GCI foundation ontology
+    reference: Fox. A Foundation Ontology for Global City Indicators. Semantic Web Journal submission swj1133 (2015).
+    checked: "research pass 2026-12-10: full text; not re-read"
+  ISO_IEC_21972:
+    short: ISO/IEC 21972:2020
+    reference: ISO/IEC 21972:2020 Information technology - Upper level ontology for smart city indicators.
+    url: https://www.iso.org/standard/72324.html
+    checked: "research pass 2026-12-10: abstract only (committee record; normative text not read); not re-read"
+  BISCHOF_2017:
+    short: Bischof et al. 2017
+    reference: Bischof, S., Harth, A., Kämpgen, B., Polleres, A., Schneider, P. (2017). City Data Pipeline (integrated open city statistics as Linked Data). Journal of Web Semantics; preprint PDF on aic.ai.wu.ac.at.
+    checked: "research pass 2026-12-10: full text (preprint, sections on modelling); not re-read"
+  UN_SDG_FRAMEWORK_2026:
+    short: UN SDG indicator framework 2026
+    reference: UN Statistics Division. Global indicator framework for the Sustainable Development Goals, after the 2026 refinement (A/RES/71/313 annex incl. E/CN.3/2026/12 Annex I).
+    url: https://unstats.un.org/sdgs/indicators/indicators-list/
+    checked: "research pass 2026-12-10: full text (Excel file; rows of targets 3.6, 3.9, 7.1-7.3, 9.1, 9.4, 11.1-11.7, 12.2, 12.c, 13.2); not re-read"
+  UN_SDG_METADATA:
+    short: UN SDG metadata
+    reference: UN SDG metadata repository, metadata files 3.6.1, 3.9.1, 7.1.2, 7.2.1, 7.3.1, 9.1.1, 9.1.2, 9.4.1, 11.2.1, 11.3.1, 11.6.2, 11.7.1, 12.c.1, 13.2.2 (last-updated dates as quoted where used).
+    url: https://unstats.un.org/sdgs/metadata/
+    checked: "research pass 2026-12-10: full text (sections 2.a and 2.b of every file; 4.c of 13.2.2); not re-read"
+  DESTATIS_DNS:
+    short: DNS indicators (Destatis)
+    reference: Statistisches Bundesamt. Indikatoren der Deutschen Nachhaltigkeitsstrategie (pages of goals 3, 7, 11, 13 and indicators 11.1.a, 11.1.c, 11.2.a-c, 3.2.a, 3.2.b, 13.1.a).
+    url: https://dns-indikatoren.de/
+    checked: "research pass 2026-12-10: secondary page (the official pages read through a summarising fetch tool; quotes not checked character by character); not re-read"
+  EUROSTAT_EU_SDG_2026:
+    short: EU SDG indicator set 2026
+    reference: Eurostat. EU SDG indicator set 2026 (Excel, sheet EU SDG indicators 2026).
+    url: https://ec.europa.eu/eurostat/documents/d/sdi/eu-sdg-indicator-set-2026
+    checked: "research pass 2026-12-10: full text (Excel rows of goals 3, 7, 9, 11, 12, 13; the indicator metadata pages not opened); not re-read"
+  IPCC_AR6_WG3_SPM:
+    short: IPCC AR6 WGIII SPM
+    reference: IPCC (2022). Climate Change 2022 - Mitigation of Climate Change. Working Group III contribution to AR6, Summary for Policymakers.
+    url: https://www.ipcc.ch/report/ar6/wg3/downloads/report/IPCC_AR6_WGIII_SummaryForPolicymakers.pdf
+    checked: "research pass 2026-12-10: full text (B.3.4, C.6, C.8, C.10 read); not re-read"
+  IPCC_AR6_WG3_CH10:
+    short: IPCC AR6 WGIII chapter 10
+    reference: IPCC (2022). AR6 WGIII, Chapter 10 Transport.
+    url: https://www.ipcc.ch/report/ar6/wg3/downloads/report/IPCC_AR6_WGIII_Chapter10.pdf
+    checked: "research pass 2026-12-10: full text (Executive Summary, 10.1, 10.2.1, 10.2.2, Table 10.3, 10.8, FAQ 10.3 read); not re-read"
+  IPCC_AR6_WG3_CH08:
+    short: IPCC AR6 WGIII chapter 8
+    reference: IPCC (2022). AR6 WGIII, Chapter 8 Urban systems and other settlements.
+    url: https://www.ipcc.ch/report/ar6/wg3/downloads/report/IPCC_AR6_WGIII_Chapter08.pdf
+    checked: "research pass 2026-12-10: full text (Executive Summary and 8.4.2.1 read); not re-read"
+  IPCC_AR5_WG1_CH8:
+    short: IPCC AR5 WGI chapter 8
+    reference: IPCC (2013). AR5 Working Group I, Chapter 8, Appendix Table 8.A.1 (GWP-100).
+    url: https://www.ipcc.ch/site/assets/uploads/2018/02/WG1AR5_Chapter08_FINAL.pdf
+    checked: "research pass 2026-12-10: full text (Table 8.A.1 rows CH4, fossil CH4, N2O, PDF p. 73); not re-read"
+  IPCC_AR6_WG1_CH7:
+    short: IPCC AR6 WGI chapter 7
+    reference: IPCC (2021). AR6 Working Group I, Chapter 7, Table 7.15 (GWP-100).
+    url: https://www.ipcc.ch/report/ar6/wg1/downloads/report/IPCC_AR6_WGI_Chapter07.pdf
+    checked: "research pass 2026-12-10: full text (Table 7.15 rows CH4-fossil, CH4-non fossil, N2O, PDF p. 95); not re-read"
+  UBA_NID_2025:
+    short: UBA NID 2025
+    reference: Umweltbundesamt (2025). Nationaler Inventarbericht Deutschland 2025 (Climate Change 39/2025).
+    url: https://www.umweltbundesamt.de/system/files/medien/11850/publikationen/39_2025_cc_nid_2025_deu.pdf
+    checked: "research pass 2026-12-10: full text (GWP statement p. 39, sections 3.2.8.2, 3.2.8.3, 17.1.4); not re-read"
+  BISKO_A6_2025:
+    short: BISKO method paper, 6th edition
+    reference: ifeu / Agentur für kommunalen Klimaschutz (2025). BISKO Methodenpapier, Auflage 6 (Neu mit Daten für das Bilanzjahr 2023), July 2025.
+    url: https://www.klimaschutz.de/sites/default/files/mediathek/dokumente/BISKO_Methodenpapier_Auflage_6.pdf
+    checked: "research pass 2026-12-10: full text (searched for GWP, AR5, AR6 and CO2 equivalents; section 3.3 read); not re-read"
+  UBA_GHG_VALUATION:
+    short: UBA valuation guidance (GHG)
+    reference: Umweltbundesamt (last update 24.02.2026). Greenhouse Gas Emissions - value factors of the Methodenkonvention.
+    url: https://www.umweltbundesamt.de/en/topics/economics-consumption/greenhouse-gas-emissions
+    checked: "research pass 2026-12-10: secondary page (read through a summarising fetch tool, not the raw page); not re-read"
+  BS_MEP_2035:
+    short: Braunschweig MEP 2035+
+    reference: Planersocietät, WVI (2025). Mobilitätsentwicklungsplan Braunschweig 2035+, final report incl. annex.
+    url: https://www.braunschweig.de/leben/stadtplan_verkehr/mobilitaetsentwicklung/mep_medien/MEP-inkl.Anhang.pdf
+    checked: "research pass 2026-12-10: full text (figures as images not readable); not re-read"
+  BS_GHG_BALANCE_2026:
+    short: Braunschweig energy and GHG balance 2020-2023
+    reference: IE Leipzig (14.04.2026). Energie- und Treibhausgasbilanz Stadt Braunschweig 2020-2023.
+    url: https://www.braunschweig.de/leben/umwelt/klimaschutz/klimaschutzprozess/pdfs-und-dokumente/THG_Bilanz_26-28801.pdf
+    checked: "research pass 2026-12-10: full text; not re-read"
+  WOLFSBURG_2020:
+    short: Wolfsburg mobility strategy 2020
+    reference: Stadt Wolfsburg (06.11.2020). Mobilitätsstrategie Grüner Faden, Langfassung (Table 3 Trendindikatoren).
+    url: https://www.wolfsburg.de/-/media/wolfsburg/statistik_daten_fakten/mobilitaet/20201106-wob_mobilittsstrategie_langfassung.pdf
+    checked: "research pass 2026-12-10: full text; not re-read"
+  HANNOVER_MASTERPLAN_2035:
+    short: Hannover Masterplan Mobilität 2035
+    reference: Landeshauptstadt Hannover. Masterplan Mobilität 2035 (Ch. 9 and annex Ch. 12 Indikatoren im Evaluationsprozess).
+    url: https://www.hannover.de/content/download/1081106/file/Masterplan_Mobilita%CC%88t_Web.pdf
+    checked: "research pass 2026-12-10: full text; not re-read"
+  MUNICH_STRATEGY_2035:
+    short: Munich Mobilitätsstrategie 2035
+    reference: Mobilitätsreferat München (23.11.2023). Die Münchner Gesamtstrategie für Mobilität und Verkehr, presentation.
+    url: https://stadt.muenchen.de/dam/jcr:41705a17-cede-408e-8f27-e6899f52306c/2_Mobilitaetsreferat_Mobilitaetsstrategie_2035.pdf
+    checked: "research pass 2026-12-10: full text (7 slides); not re-read"
+  CIVITAS_CAPITAL_2016:
+    short: CIVITAS CAPITAL 2016
+    reference: Rye, T., Stantchev, D. (2016). City level sustainable mobility indicator descriptions. CIVITAS CAPITAL.
+    url: https://civitas.eu/sites/default/files/civitas_capital_ag5_brochure_indicators_final.pdf
+    checked: "research pass 2026-12-10: full text (indicator list and top-priority table; individual sheets only for O1); not re-read"
+  ISO_37120_2018:
+    short: ISO 37120:2018
+    reference: ISO 37120:2018 (city indicators; transport clauses 19.1-19.8).
+    url: https://www.din.de/de/mitwirken/normenausschuesse/nagus/veroeffentlichungen/wdc-beuth:din21:293027446/toc-2872010/download
+    checked: "research pass 2026-12-10: abstract only (table of contents served by DIN; normative definitions not read); not re-read"
+  NETZEROCITIES_D24:
+    short: NetZeroCities D2.4
+    reference: NetZeroCities (2023). D2.4 Comprehensive indicator framework, version 3.
+    url: https://netzerocities.eu/wp-content/uploads/2023/11/D2.4-Comprehensive-indicator-framework_v3.pdf
+    checked: "research pass 2026-12-10: full text (section 3.1.2 Transport and Mobility, p. 16 only); not re-read"
+  COVENANT_GHG_2025:
+    short: Covenant of Mayors GHG guidebook 2025
+    reference: JRC / Covenant of Mayors (2025). How to prepare a greenhouse gas emission inventory, Guidebook complementary document 1.
+    url: https://eu-mayors.ec.europa.eu/sites/default/files/2025-09/Guidebook_How%20to%20prepare%20a%20greenhouse%20gas%20emission%20inventory.pdf
+    checked: "research pass 2026-12-10: full text (section 3.2 Transport and Table 5, pp. 28-29 only); not re-read"
+  UBA_ENV_FRIENDLY_PT:
+    short: UBA indicator environment-friendly passenger transport
+    reference: Umweltbundesamt (updated 28.04.2026). Indikator Umweltfreundlicher Personenverkehr.
+    url: https://www.umweltbundesamt.de/daten/umweltindikatoren/indikator-umweltfreundlicher-personenverkehr
+    checked: "research pass 2026-12-10: full text (web page); not re-read"
+  KSG_ANLAGE_2A:
+    short: KSG Anlage 2a
+    reference: Bundes-Klimaschutzgesetz, Anlage 2a (Jahresemissionsmengen für die Jahre 2020 bis 2030, by sector).
+    url: https://www.gesetze-im-internet.de/ksg/anlage_2a.html
+    checked: "research pass 2026-12-10: full text (official law portal); not re-read"
 
 # --- Crosswalk to the indicator frameworks (state of the art, research 2026-12-04) -----------
 # EU UMI = Implementing Regulation (EU) 2026/1554 (binding); SUMI = EC 2020 set; BMV = BMV/Difu 2025.
@@ -1354,3 +1843,274 @@ framework_crosswalk:
 - {framework: BMV, code: "22", name: Parking-regulated area share, reason: Parking zones exist as model input (issue 436), not yet linked.}
 - {framework: BMV, code: "23", name: Public charging points per inhabitant, reason: Not in the model.}
 - {framework: BMV, code: "24", name: SUMP self-assessment score, reason: Governance indicator.}
+# --- Rows of the literature pass 2026-12-10 (research notes R2, R3, R6). source_key names the source
+# of the row. Relation words as in note R6 - same = the official definition at city-region scale;
+# counterpart = same phenomenon, different definition, scope or unit (reported next to, never as,
+# the official value); related = thematic only. Values and targets of those sets are NOT entered:
+# a policy target is never a validation reference.
+- {framework: UN SDG, code: "3.6.1", name: "Death rate due to road traffic injuries", maps_to: CI10, source_key: UN_SDG_METADATA, reason: "counterpart - same unit per 100,000 population for the killed part; CI10 adds injured and the SDG counts ICD-10 health records."}
+- {framework: UN SDG, code: "3.9.1", name: "Mortality rate attributed to household and ambient air pollution", maps_to: CI05, source_key: UN_SDG_METADATA, reason: "related - the catalogue stops at emissions (CI05) and concentration (CI09, not in phase I); no health-impact step."}
+- {framework: UN SDG, code: "7.1.2", name: "Proportion of population with primary reliance on clean fuels and technology", source_key: UN_SDG_METADATA, reason: "Household energy for cooking, heating and lighting; not transport. Not used in the frame."}
+- {framework: UN SDG, code: "7.2.1", name: "Renewable energy share in the total final energy consumption", maps_to: CI15, source_key: UN_SDG_METADATA, reason: "related - the catalogue computes no renewable share; CI15 (final energy by vehicle technology, added after note R6) is the base such a share would need together with a fuel and electricity mix. R6 names CI11, CI13 and CI06 as related."}
+- {framework: UN SDG, code: "7.3.1", name: "Energy intensity measured in terms of primary energy and GDP", maps_to: CI06, source_key: UN_SDG_METADATA, reason: "related - efficiency theme; economy-wide with a GDP denominator."}
+- {framework: UN SDG, code: "9.1.1", name: "Proportion of the rural population who live within 2 km of an all-season road", source_key: UN_SDG_METADATA, reason: "Rural Access Index; not meaningful for a German city region."}
+- {framework: UN SDG, code: "9.1.2", name: "Passenger and freight volumes by mode of transport", maps_to: MB04, source_key: UN_SDG_METADATA, reason: "counterpart for the passenger part - MB04/MB05 give person-km by mode of the residents, not of the national territory; freight tonne-km are not in the catalogue."}
+- {framework: UN SDG, code: "9.4.1", name: "CO2 emission per unit of value added", maps_to: CI04, source_key: UN_SDG_METADATA, reason: "related - CO2 intensity theme; the denominator is value added, not vehicle-km."}
+- {framework: UN SDG, code: "11.2.1", name: "Proportion of population that has convenient access to public transport", maps_to: US07, source_key: UN_SDG_METADATA, reason: "counterpart - same only with street-network walking distance and the low/high-capacity split (see US07); TS05 covers the frequency criterion, MB15 and CI10 other parts of target 11.2."}
+- {framework: UN SDG, code: "11.3.1", name: "Ratio of land consumption rate to population growth rate", maps_to: US01, source_key: UN_SDG_METADATA, reason: "related - needs built-up area and population at two dates; the catalogue is a one-date snapshot."}
+- {framework: UN SDG, code: "11.6.2", name: "Annual mean levels of fine particulate matter in cities (population weighted)", maps_to: CI09, source_key: UN_SDG_METADATA, reason: "counterpart only if CI09 reports a population-weighted annual mean PM2.5, and then the traffic contribution, not the total ambient level; CI05 is related."}
+- {framework: UN SDG, code: "11.7.1", name: "Average share of the built-up area of cities that is open space for public use for all", maps_to: US10, source_key: UN_SDG_METADATA, reason: "related - whether streets count as open space for public use was not verified."}
+- {framework: UN SDG, code: "12.c.1", name: "Amount of fossil-fuel subsidies per unit of GDP", source_key: UN_SDG_METADATA, reason: "Public finance; MB15 affordability is a different concept. Not used in the frame."}
+- {framework: UN SDG, code: "13.2.2", name: "Total greenhouse gas emissions per year", maps_to: CI01, source_key: UN_SDG_METADATA, reason: "counterpart - CI01 is the inventory-consistent (tank-to-wheel) road share of a 13.2.2-type quantity on the city territory; CI02 is well-to-wheel and therefore not comparable; 13.2.2 uses the GWP-100 of IPCC AR5 Table 8.A.1."}
+- {framework: DNS (German SDG set), code: "11.1.a", name: "Anstieg der Siedlungs- und Verkehrsfläche", maps_to: US13, source_key: DESTATIS_DNS, reason: "related - DNS is the daily increase of settlement AND transport area (four-year mean); US13 is the transport-area stock of one date from the same statistic. R6 named US10."}
+- {framework: DNS (German SDG set), code: "11.1.c", name: "Siedlungsdichte", maps_to: US01, source_key: DESTATIS_DNS, reason: "counterpart - DNS divides residents by the settlement and transport area, US01 by the whole land area (VG250)."}
+- {framework: DNS (German SDG set), code: "11.2.a", name: "Endenergieverbrauch im Güterverkehr", maps_to: TS01, source_key: DESTATIS_DNS, reason: "related - the catalogue has truck vehicle-km and road final energy, not freight final energy by inland waterways, rail and road."}
+- {framework: DNS (German SDG set), code: "11.2.b", name: "Endenergieverbrauch im Personenverkehr", maps_to: CI15, source_key: DESTATIS_DNS, reason: "counterpart - final energy of road traffic in the region (CI15, all vehicles incl. trucks, one working day); DNS is national passenger transport incl. rail and domestic aviation. R6 named CI06 x MB05."}
+- {framework: DNS (German SDG set), code: "11.2.c", name: "Erreichbarkeit von Mittel- und Oberzentren mit öffentlichen Verkehrsmitteln", maps_to: US11, source_key: DESTATIS_DNS, reason: "counterpart - same accessibility family; the model could compute this indicator with its public transport router and a list of central places (not built)."}
+- {framework: DNS (German SDG set), code: "3.2.a", name: "Emissionen von Luftschadstoffen", maps_to: CI05, source_key: DESTATIS_DNS, reason: "related - national index of five pollutants; CI05 covers the road-traffic share of NOx and PM only."}
+- {framework: DNS (German SDG set), code: "3.2.b", name: "Anteil der Bevölkerung mit erhöhter PM2.5-Feinstaubexposition", maps_to: CI09, source_key: DESTATIS_DNS, reason: "counterpart for CI09 if expressed as a population share above a threshold; CI09 is not in phase I."}
+- {framework: DNS (German SDG set), code: "13.1.a", name: "Treibhausgasemissionen", maps_to: CI01, source_key: DESTATIS_DNS, reason: "counterpart - sectoral, regional share; the DNS page does not name its GWP set."}
+- {framework: EU SDG set 2026, code: "sdg_07_10, sdg_07_11", name: "Primary and final energy consumption", maps_to: CI15, source_key: EUROSTAT_EU_SDG_2026, reason: "related - economy-wide energy consumption; CI15 is road final energy in the region (R6 named CI06)."}
+- {framework: EU SDG set 2026, code: sdg_07_40, name: "Share of renewable energy in gross final energy consumption", maps_to: CI13, source_key: EUROSTAT_EU_SDG_2026, reason: "related - no renewable share in the catalogue."}
+- {framework: EU SDG set 2026, code: sdg_09_50, name: "Share of buses and trains in inland passenger transport", maps_to: MB04, source_key: EUROSTAT_EU_SDG_2026, reason: "counterpart - the public transport share of motorised person-km follows from MB04; the EU indicator excludes active modes and is national."}
+- {framework: EU SDG set 2026, code: sdg_09_60, name: "Share of rail and inland waterways in inland freight transport", source_key: EUROSTAT_EU_SDG_2026, reason: "Not covered; rail and water freight are not modelled."}
+- {framework: EU SDG set 2026, code: sdg_11_20, name: "Population living in households suffering from noise", maps_to: CI08, source_key: EUROSTAT_EU_SDG_2026, reason: "counterpart - self-reported (survey) vs modelled exposure; its income split matches the distributional view of CI08 and CI07."}
+- {framework: EU SDG set 2026, code: sdg_11_32, name: "Soil sealing", maps_to: US10, source_key: EUROSTAT_EU_SDG_2026, reason: "related - transport area (US13) is not sealed area."}
+- {framework: EU SDG set 2026, code: sdg_11_40, name: "Road traffic deaths", maps_to: CI10, source_key: EUROSTAT_EU_SDG_2026, reason: counterpart.}
+- {framework: EU SDG set 2026, code: sdg_11_52, name: "Premature deaths due to exposure to fine particulate matter (PM2.5)", maps_to: CI09, source_key: EUROSTAT_EU_SDG_2026, reason: "related - no health-impact step."}
+- {framework: EU SDG set 2026, code: sdg_13_10, name: "Net greenhouse gas emissions", maps_to: CI03, source_key: EUROSTAT_EU_SDG_2026, reason: "counterpart - per-capita unit mirrored by CI03 (a territorial ratio, not a footprint); the Excel maps sdg_13_10 to UN 13.2.1, reported as found."}
+- {framework: EU SDG set 2026, code: sdg_13_31, name: "Average CO2 emissions per km from new passenger cars", maps_to: CI04, source_key: EUROSTAT_EU_SDG_2026, reason: "counterpart - CI04 covers the whole fleet on the network with HBEFA real-world factors, not new registrations at type approval."}
+- {framework: Braunschweig MEP 2035+, code: "Sect. 3.1", name: "Verkehrsnachfrage und Modal-Split (trips per weekday by mode of the residents)", maps_to: MB03, source_key: BS_MEP_2035, reason: "same - the MEP reports weekday values from a macroscopic VISEM/VISUM model; its target-scenario shares are policy targets or scenario results, not validation references."}
+- {framework: Braunschweig MEP 2035+, code: "Sect. 3.1", name: "Fahrleistung im Kfz-Verkehr by vehicle class", maps_to: TS01, source_key: BS_MEP_2035, reason: same.}
+- {framework: Braunschweig MEP 2035+, code: "Sect. 3.1", name: "THG-Emissionen (CO2e incl. CH4 and N2O, HBEFA 4.2, annualised)", maps_to: CI01, source_key: BS_MEP_2035, reason: "counterpart - CI01 with the CO2e pollutant, one working day, no annual value; the MEP reduction target is a policy target, not a validation reference."}
+- {framework: Braunschweig energy and GHG balance 2020-2023, code: "Tabelle 2", name: "Pro-Kopf Endenergieverbrauch durch motorisierten Individualverkehr", maps_to: CI15, source_key: BS_GHG_BALANCE_2026, reason: "counterpart - BISKO territorial incl. motorways, annual; CI15 per resident needs the residents and an annualisation. The balance values are observed statistics, not model references until compared in a run manifest."}
+- {framework: Braunschweig energy and GHG balance 2020-2023, code: "Tabelle 2", name: "Modal Split der Verkehrsleistung - Umweltverbund", maps_to: MB04, source_key: BS_GHG_BALANCE_2026, reason: "same definition family (share of person-km); MB04 is residents' person-km of one working day."}
+- {framework: Wolfsburg mobility strategy 2020, code: Trendindikatoren, name: "Erreichbarkeit der Innenstadt (travel time by PT, bicycle, car)", maps_to: US11, source_key: WOLFSBURG_2020, reason: "counterpart - needs the travel-time matrices of US11 and a centre per municipality (not built)."}
+- {framework: Wolfsburg mobility strategy 2020, code: Trendindikatoren, name: "Flächenverbrauch für Siedlungs- und Verkehrsfläche", maps_to: US13, source_key: WOLFSBURG_2020, reason: "related - an annual increase of settlement and transport area; US13 is the transport-area stock."}
+- {framework: Wolfsburg mobility strategy 2020, code: Trendindikatoren, name: "Kfz-Bestand per 100,000 inhabitants", maps_to: CI13, source_key: WOLFSBURG_2020, reason: "counterpart - synthetic fleet over residents."}
+- {framework: Hannover Masterplan Mobilität 2035, code: "Ch. 12", name: "Abdeckung Nahversorgung, Kitas und Schulen (isochrones)", maps_to: US09, source_key: HANNOVER_MASTERPLAN_2035, reason: "counterpart - straight-line threshold instead of isochrones."}
+- {framework: Hannover Masterplan Mobilität 2035, code: "Ch. 12", name: "Lärmbelastung", maps_to: CI08, source_key: HANNOVER_MASTERPLAN_2035, reason: "counterpart - noise maps of the noise action plan vs the model's RLS-based estimate."}
+- {framework: Munich Mobilitätsstrategie 2035, code: slide 4, name: "Leitindikator Flächeneffizienz (space needed per person or good per trip)", source_key: MUNICH_STRATEGY_2035, reason: "Not adopted - needs space-per-vehicle factors times vehicle-km and occupancy, which neither the archive nor a cited source provides; US10 is the nearest proxy."}
+- {framework: CIVITAS CAPITAL 2016, code: "14", name: "Public transport service per head of population", maps_to: TS02, source_key: CIVITAS_CAPITAL_2016, reason: "counterpart - TS02 over residents (one-line extension)."}
+- {framework: CIVITAS CAPITAL 2016, code: "16", name: "Peak PT speed related to car speed at peak times", source_key: CIVITAS_CAPITAL_2016, reason: "Not in the catalogue; computable from the legs by time of day (MB14 is daily); work needed - a peak-window filter of the legs."}
+- {framework: CIVITAS CAPITAL 2016, code: "23", name: "Health (physical activity)", maps_to: MB07, source_key: CIVITAS_CAPITAL_2016, reason: counterpart (active-mode minutes).}
+- {framework: CIVITAS CAPITAL 2016, code: "25", name: "CO2 emissions from personal transport per capita", maps_to: CI07, source_key: CIVITAS_CAPITAL_2016, reason: "counterpart - CI07 is the residents' footprint of one working day."}
+- {framework: ISO 37120:2018, code: "19.6", name: "Population within 0.5 km of public transit running at least every 20 min during peak periods", maps_to: US07, source_key: ISO_37120_2018, reason: "counterpart - US07 has a departures-per-day variant, not a peak headway; the ISO definition was not read (table of contents only)."}
+- {framework: ISO 37120:2018, code: "19.7", name: "Average commute time", maps_to: MB08, source_key: ISO_37120_2018, reason: "counterpart - ISO definition not read."}
+- {framework: NetZeroCities D2.4, code: "3.1.2", name: "Well-to-wheel GHG emissions by all passenger and freight transport modes in the urban area", maps_to: CI02, source_key: NETZEROCITIES_D24, reason: "same family - boundary scope 1 plus grid electricity (scope 2), transboundary parts excluded; freight only partly in the model."}
+- {framework: Covenant of Mayors 2025, code: "Sect. 3.2", name: "Transport final energy and GHG by municipal fleet, public transport, private and commercial transport", maps_to: CI14, source_key: COVENANT_GHG_2025, reason: "counterpart - the model gives a public transport vs private road split; municipal fleet and off-road are outside; crossing trips may be excluded there, whereas CI14 counts territory."}
+- {framework: UBA indicator, code: Umweltfreundlicher Personenverkehr, name: "Share of walking, cycling, rail and public road transport in person-km", maps_to: MB04, source_key: UBA_ENV_FRIENDLY_PT, reason: "same definition family; national value vs residents of the region."}
+- {framework: KSG, code: Anlage 2a, name: "Annual emission budget of the transport sector", source_key: KSG_ANLAGE_2A, reason: "Policy target, not a validation reference. National source-principle inventory; the model gives only the territorial road share of the region (CI01)."}
+- {framework: Model-based practice, code: R2 rank 1, name: "Time-of-day profile of emissions", maps_to: CI16, source_key: MATSIM_ANALYSIS_CODE, reason: "Standard output of the tools the chain uses; adopted as CI16 (offline_possible)."}
+- {framework: Model-based practice, code: R2 rank 2, name: "Distribution of per-person emissions (percentiles, Gini)", maps_to: CI07, source_key: LENDOYE_2026, reason: "Adopted as planned qualifiers of CI07."}
+- {framework: Model-based practice, code: R2 rank 3, name: "Population exposure to PM2.5 or NO2 by group", source_key: AGARWAL_KADDOURA_2018, reason: "Not adopted in phase I - needs concentrations (dispersion model, CI09) and activity-time weighting per cell (Kickhöfer & Kern 2015; Agarwal & Kaddoura 2018); work needed - a dispersion step and an exposure aggregation by person group."}
+- {framework: Model-based practice, code: R2 rank 4, name: "Welfare or cost burden by income group", source_key: POLARIS_2024, reason: "Not adopted in phase I - needs the money cost per trip (output gap G03) and, for welfare, a reference-vs-scenario comparison (MATSim ImpactAnalysis exists; Meyer de Freitas et al. 2017 compare scores by income). A phase-II scenario indicator."}
+- {framework: Model-based practice, code: R2 rank 5, name: "Noise (link emission, immission grid, damages)", maps_to: CI08, source_key: MATSIM_NOISE_CODE}
+- {framework: Model-based practice, code: R2 rank 6, name: "Non-exhaust PM (tyre, brake, road wear)", maps_to: CI05, source_key: MATSIM_EMISSIONS_CODE, reason: "The MATSim pollutant list holds PM_non_exhaust and PM2_5_non_exhaust; whether the run's HBEFA tables deliver them is not verified. Selectable through indicators_air_pollutants once they do."}
+- {framework: Model-based practice, code: R2 rank 7, name: "Annualised totals with stated day factors", source_key: MATSIM_ANALYSIS_CODE, reason: "Method documented under settings (annualisation); no annual value is computed."}
+- {framework: Model-based practice, code: R2 rank 8, name: "Logsum (utility-based) accessibility on a grid", source_key: MATSIM_ANALYSIS_CODE, reason: "Not adopted - US11 (cumulative opportunities) is planned; a logsum needs the utilities of the eqasim choice model per zone pair; work needed - an accessibility run of the MATSim contrib with the model's utilities."}
+- {framework: Model-based practice, code: R2 rank 10, name: "Traffic safety (accident rates, costs)", maps_to: CI10, source_key: MATSIM_ANALYSIS_CODE}
+- {framework: Model-based practice, code: R2 rank 11, name: "Land and housing (rent-to-income, vacancy)", source_key: MATSIM_ANALYSIS_CODE, reason: "Needs a land-use model; outside a post-run catalogue."}
+- {framework: Model-based practice, code: R2 practice 1, name: "Seed variation of every headline indicator", source_key: HORNI_2011, reason: "Not an indicator but a reporting duty the catalogue header names as missing (one seed). Horni et al. 2011 call relying on a single run at least questionable; work needed - several seeds of the reference run (the number is a cost choice, ASSUMPTION) and mean with spread per indicator."}
+- {framework: Model-based practice, code: R2 practice 2, name: "Common random numbers for scenario comparisons", source_key: ZHOU_2023, reason: "Phase-II scenario practice; whether common random numbers hold through MATSim replanning is not established by the sources read."}
+- {framework: Model-based practice, code: R2 practice 3, name: "Average the last iterations for link and grid indicators", source_key: HORNI_2011, reason: "Not done - the archive holds the final iteration; needs link volumes of several iterations."}
+- {framework: UCFL proposal, code: "1a", name: "Spatial spread of emissions", maps_to: CI14, source_key: EMEP_EEA_2023_A7, reason: "CI14 per zone (municipality, district, RegioStaR, 1 km grid), territorial."}
+- {framework: UCFL proposal, code: "1b", name: "Temporal spread of emissions", maps_to: CI16, source_key: MATSIM_EMISSIONS_CODE, reason: "CI16 hourly profile; needs the time-stamped emission events of issue 692."}
+- {framework: UCFL proposal, code: "2", name: "Extended literature analysis", source_key: CZEPKIEWICZ_2018, reason: "Not one indicator - the literature pass 2026-12-10 is recorded in the hypotheses (evidence and effect sizes with their place), the confounders C01-C07, the framework rows and the sources with their read status."}
+- {framework: UCFL proposal, code: "3", name: "Settlement types of the TOPOI method as spatial reference", source_key: MUEHLBACH_2021, reason: "Optional zone system settlement_type (the TOPOI type of the unit a point lies in, or outside_settlement_units), described under settings (indicators_settlement_units_path); it needs a layer the stage does not ship, and the long table shape does not change."}
+- {framework: UCFL proposal, code: 4a, name: "Land use", maps_to: US13, source_key: REGIONALSTATISTIK_33111, reason: "US13 transport area from the official statistics (observed); US10 is the model proxy."}
+- {framework: UCFL proposal, code: 4b, name: "Energy use", maps_to: CI15, source_key: AGEB_2015, reason: "CI15 final energy of road traffic, total and by vehicle technology; CI06 per vehicle-km."}
+- {framework: UCFL proposal, code: 4c, name: "Resource use", source_key: HABERL_2021, reason: "Only operational resource use is a model quantity - fossil energy use is CI15 restricted to fossil technologies. Model quantities that serve as inputs to a material accounting - vehicle-km by vehicle type (TS01), the fleet by energy and Euro class (CI13), road lane-km (US10). Outside a traffic model - material stock of roads (needs material intensity per road type, e.g. the supporting information of Haberl et al. 2021, not opened), material stock of vehicles and critical raw materials in batteries (vehicle mass and battery chemistry from LCA or material-flow data; the critical and strategic raw materials are listed by the JRC RMIS), embodied GHG of vehicles and infrastructure (LCA). Reported as a documented gap, not computed."}
+- {framework: UCFL proposal, code: "5", name: "Noise", maps_to: CI08, source_key: END_2002, reason: "CI08 with END and WHO thresholds; MATSim noise contrib (offline_possible)."}
+- {framework: UCFL proposal, code: "6", name: "Data delivery to the project knowledge graph", source_key: W3C_QB, reason: "Block export_contract - a PROPOSAL of columns for the long table, not agreed with the partner work package."}
+- {framework: UCFL proposal, code: "7", name: "Overarching frame (UN SDGs, IPCC)", source_key: IPCC_AR6_WG3_CH10, reason: "Block overarching_frame (Avoid-Shift-Improve role and SDG anchor per group) plus the UN SDG, DNS and EU SDG rows above."}
+
+# --- Overarching frame: UN SDGs and IPCC AR6 (research note R6, section C) ---------------------------
+# One row per catalogue group and one each for the two headline climate indicators. asi_roles uses the
+# Avoid-Shift-Improve framing of IPCC AR6 WGIII (chapter 5, section 5.1; operational definitions in
+# chapter 10, section 10.1) plus outcome for the emission totals. Only statements note R6 marks as
+# verified, with their place. The IPCC percentages are global literature ranges and scenario results,
+# never targets or reference values for the region; SDG, DNS and EU values are official statistics,
+# the model gives counterparts (details in framework_crosswalk).
+overarching_frame:
+- id: F01
+  applies_to: urban_structure
+  asi_roles: [avoid]
+  sdg_targets: [SDG 11.2.1, SDG 11.3.1, DNS 11.1.c, DNS 11.2.c, EU sdg_11_32]
+  statement: "AR6 WGIII names four dimensions of urban form as especially important for urban energy use - 'density, land-use mix, connectivity, and accessibility' (chapter 8, section 8.4.2.1, printed p. 897) - which US01-US12 measure; cities 'can reduce their transport-related fuel consumption by around 25%' through combinations of more compact land use and less car-dependent transport infrastructure (chapter 10, Executive Summary, printed p. 1052; a global literature statement, not a target). Urban structure is the precondition of Avoid and also enables Shift. US07 is the counterpart of SDG 11.2.1 (same only with network walking distance)."
+  sources: [IPCC_AR6_WG3_CH08, IPCC_AR6_WG3_CH10, UN_SDG_FRAMEWORK_2026, UN_SDG_METADATA, DESTATIS_DNS, EUROSTAT_EU_SDG_2026]
+- id: F02
+  applies_to: travel_behaviour
+  asi_roles: [avoid, shift]
+  sdg_targets: [SDG 9.1.2, SDG 11.2, EU sdg_09_50, DNS 11.2.b]
+  statement: "'Avoid' strategies reduce total vehicle travel and 'Shift' strategies shift travel from higher-emitting to lower-emitting modes (AR6 WGIII chapter 10, section 10.1, printed p. 1056); demand-focused interventions 'support the shift to more energy efficient transport modes (medium confidence)' (SPM C.8, PDF p. 36). Avoid - MB01, MB05, MB13, MB17; Shift - MB03, MB04, MB07, MB09, MB12, MB16."
+  sources: [IPCC_AR6_WG3_CH10, IPCC_AR6_WG3_SPM, UN_SDG_FRAMEWORK_2026, EUROSTAT_EU_SDG_2026, DESTATIS_DNS]
+- id: F03
+  applies_to: transport_system
+  asi_roles: [avoid, shift]
+  sdg_targets: [SDG 9.1.2, SDG 11.2.1, DNS 11.2.a]
+  statement: "'Investments in public inter- and intra-city transport and active transport infrastructure (e.g., bicycle and pedestrian pathways) can further support the shift to less GHG-intensive transport modes (high confidence)' (AR6 WGIII SPM C.8.2, PDF p. 36). TS01 is the total vehicle travel of Avoid; TS02, TS04 and TS05 are the supply side of Shift; TS05 covers the frequency criterion of SDG 11.2.1."
+  sources: [IPCC_AR6_WG3_SPM, UN_SDG_METADATA, DESTATIS_DNS]
+- id: F04
+  applies_to: climate_impact
+  asi_roles: [improve, outcome]
+  sdg_targets: [SDG 13.2.2, DNS 13.1.a, EU sdg_13_10, EU sdg_13_31, SDG 3.6.1, EU sdg_11_40, SDG 11.6.2, DNS 3.2.a, DNS 3.2.b, EU sdg_11_20, SDG 7.2.1, EU sdg_07_40]
+  statement: "'Improve' strategies reduce per-kilometre emission rates (AR6 WGIII chapter 10, section 10.1, printed p. 1056), which CI04 and CI06 measure, with the fleet in CI11 and CI13; transport mitigation has co-benefits 'including air quality improvements, health benefits, equitable access to transportation services, reduced congestion' (high confidence; SPM C.8, PDF p. 36), which anchors CI05, CI08-CI10 and TS03. CI01-CI03 and CI14-CI16 are the outcome of all three levers."
+  sources: [IPCC_AR6_WG3_CH10, IPCC_AR6_WG3_SPM, UN_SDG_METADATA, DESTATIS_DNS, EUROSTAT_EU_SDG_2026]
+- id: F05
+  applies_to: CI02
+  asi_roles: [outcome]
+  sdg_targets: [SDG 13.2.2, DNS 13.1.a, EU sdg_13_10]
+  statement: "Headline climate indicator, but NOT comparable with SDG 13.2.2 'Total greenhouse gas emissions per year', which sums seven gases in CO2-equivalents with the 100-year GWP of IPCC AR5 Table 8.A.1 (UN SDG metadata 13.2.2, last updated 2025-12-12). CI02 is well-to-wheel, whereas the inventory counts only direct emissions in 1.A.3.b and electricity in 1.A.1.a (NID 2025, sections 3.2.8.2 and 3.2.8.3), so CI01 (tank-to-wheel), not CI02, is the comparable counterpart of the road-transport share of 13.2.2; CI02 follows the communal BISKO convention, which includes upstream chains and CH4 and N2O in CO2-equivalents (BISKO 6th edition, section 3.3)."
+  sources: [UN_SDG_METADATA, UBA_NID_2025, BISKO_A6_2025, IPCC_AR5_WG1_CH8]
+- id: F06
+  applies_to: CI07
+  asi_roles: [avoid, shift, improve]
+  sdg_targets: [SDG 11.2, EU sdg_11_20]
+  statement: "Globally, the 10% of households with the highest per capita emissions 'contribute 34–45% of global consumption-based household GHG emissions' (high confidence; AR6 WGIII SPM B.3.4, PDF p. 13), and 'the lowest population quartile by income worldwide faces shortfalls in shelter, mobility, and nutrition' (high confidence; SPM C.10.1, PDF p. 38). CI07 shows how the residents' transport CO2, the outcome of all three levers, is distributed over income groups; MB15 and MB10 are its companions. Target 11.2 asks for special attention to those in vulnerable situations."
+  sources: [IPCC_AR6_WG3_SPM, UN_SDG_FRAMEWORK_2026, EUROSTAT_EU_SDG_2026]
+
+# --- Export contract for the project knowledge graph (research note R5, section D) -----------------
+# A PROPOSAL, NOT agreed with the partner work package that runs the knowledge graph. One row of the
+# long table = one qb:Observation; a sidecar file (JSON-LD or Turtle) carries the dataset-level metadata
+# (DCAT 3, PROV-O) and the code lists. status says what the present output already holds - present (a
+# column of the long table), partial, dataset_level (in the stage report, not per row), missing.
+export_contract:
+  status: PROPOSAL - not agreed with the partner work package; columns, names and code lists may change with that agreement. Nothing is exported yet.
+  columns:
+  - column: observation_id
+    required: "yes"
+    content: Stable id, e.g. a hash of run_id, indicator_id, qualifier, zone_system, zone_id, person group and time_ref.
+    standard: RDF Data Cube (observation IRI); PROV-O (entity)
+    status: missing
+    sources: [W3C_QB, W3C_PROV_O]
+  - column: indicator_id
+    required: "yes"
+    content: Catalogue id (e.g. MB04), resolving to an indicator IRI.
+    standard: RDF Data Cube measure; GCI indicator definition
+    status: present
+    sources: [W3C_QB, FOX_GCI]
+  - column: indicator_definition_uri
+    required: "yes"
+    content: Link to the versioned catalogue entry (definition, unit, numerator and denominator population).
+    standard: GCI foundation ontology; ISO/IEC 21972 (indicator, population)
+    status: missing
+    sources: [FOX_GCI, ISO_IEC_21972]
+  - column: qualifier
+    required: yes (or none)
+    content: Sub-dimension (mode, purpose, pollutant ...) from a published code list.
+    standard: RDF Data Cube dimension with an SDMX-style code list
+    status: present
+    sources: [W3C_QB, SDMX]
+  - column: unit
+    required: "yes"
+    content: Unit as a QUDT or OM IRI plus the human label.
+    standard: sdmx-attribute unitMeasure; OM/QUDT as used by the GCI ontology
+    status: partial
+    note: The long table holds the human label only.
+    sources: [W3C_QB, FOX_GCI]
+  - column: zone_system
+    required: "yes"
+    content: Code of the zone system - study_area, kreis, gemeinde, regiostar7, grid_1km; settlement_type (TOPOI types) when a settlement unit layer is configured.
+    standard: RDF Data Cube dimension (refArea split into system and id)
+    status: present
+    note: settlement_type (TOPOI types) is optional and needs a layer the stage does not ship; a zone system per single settlement unit does not exist.
+    sources: [W3C_QB]
+  - column: zone_id
+    required: "yes"
+    content: AGS for Kreis and Gemeinde, RegioStaR code, INSPIRE long-form cell id CRS3035RES1000mN<y>E<x> with full metres, TOPOI type id (zone system settlement_type).
+    standard: sdmx-dimension refArea; INSPIRE grid convention
+    status: present
+    sources: [W3C_QB, BKG_GEOGITTER]
+  - column: zone_geometry_ref
+    required: "yes"
+    content: IRI of a geo Feature in a published zone layer (layer DOI or version plus id); the geometry itself is not repeated per row.
+    standard: GeoSPARQL 1.1 (hasGeometry, asWKT with CRS IRI)
+    status: missing
+    sources: [OGC_GEOSPARQL_11]
+  - column: zone_layer_version
+    required: "yes"
+    content: Version or DOI of the zone layer (TOPOI dataset DOI, VG250 vintage, RegioStaR reference file date).
+    standard: DCAT 3 (version); PROV-O (used)
+    status: missing
+    sources: [W3C_DCAT3, W3C_PROV_O]
+  - column: time_ref
+    required: "yes"
+    content: Modelled period (one average working day, base year) as ISO 8601 or a code.
+    standard: sdmx-dimension refPeriod
+    status: missing
+    note: Stated once in the catalogue header, not per row.
+    sources: [W3C_QB]
+  - column: person_group
+    required: yes (or all)
+    content: Person group from a published code list.
+    standard: RDF Data Cube dimension; GCI population definition
+    status: partial
+    note: The long table has two columns, group_dimension and group_value.
+    sources: [W3C_QB, FOX_GCI]
+  - column: value
+    required: "yes"
+    content: The indicator value.
+    standard: sdmx-measure obsValue
+    status: present
+    sources: [W3C_QB]
+  - column: numerator, denominator
+    required: yes where the indicator is a ratio
+    content: Raw components, so that a knowledge graph can re-aggregate across zones (e.g. TOPOI units into types).
+    standard: GCI ontology and ISO/IEC 21972 (numerator and denominator populations)
+    status: present
+    sources: [FOX_GCI, ISO_IEC_21972]
+  - column: sample_count
+    required: "yes"
+    content: Number of agents or trips behind the value.
+    standard: GovStat Sample (via the GCI ontology); RDF Data Cube attribute
+    status: partial
+    note: n_persons_sample for person-based rows only.
+    sources: [FOX_GCI, W3C_QB]
+  - column: scaling_factor
+    required: "yes"
+    content: Sample-to-population expansion (1.0 for a 100 % run).
+    standard: RDF Data Cube attribute; reproducibility
+    status: dataset_level
+    note: sample_size and scale_applied_to_totals of the stage report.
+    sources: [W3C_QB]
+  - column: quality_flag
+    required: "yes"
+    content: Code ok, low_sample, fallback_rate_high, suppressed; observed vs modelled vs imputed.
+    standard: SDMX observation status (exact concept id not verified); imputed values flagged as in Bischof et al. 2017
+    status: partial
+    note: Boolean low_sample only.
+    sources: [SDMX, BISCHOF_2017]
+  - column: run_id
+    required: "yes"
+    content: Run manifest id (docs/runs/<run_id>.yml).
+    standard: PROV-O wasGeneratedBy (activity)
+    status: missing
+    note: The stage report holds the archive path and identity, not the manifest id.
+    sources: [W3C_PROV_O]
+  - column: scenario_id
+    required: "yes"
+    content: Scenario or policy case code.
+    standard: RDF Data Cube dimension
+    status: missing
+    sources: [W3C_QB]
+  - column: software_version
+    required: "yes"
+    content: Git commit of the model and of the indicator code.
+    standard: PROV-O used / wasAssociatedWith (software agent)
+    status: partial
+    note: The stage report holds the catalogue sha256, no git commit.
+    sources: [W3C_PROV_O]
+  - column: source_data
+    required: yes (dataset level)
+    content: Input dataset ids with versions (synthetic population, network, GTFS, Zensus, TOPOI layer).
+    standard: PROV-O used; DCAT source links
+    status: dataset_level
+    note: The stage report names the archive and its identity only.
+    sources: [W3C_PROV_O, W3C_DCAT3]
+  - column: dataset metadata (sidecar, not per row)
+    required: "yes"
+    content: Title, description, licence, issued date, spatial and temporal coverage, conformsTo the data structure definition, distribution URL and media type.
+    standard: DCAT 3
+    status: missing
+    sources: [W3C_DCAT3]
