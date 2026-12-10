@@ -257,3 +257,49 @@ def test_build_outputs_splits_error_by_status():
     kreis_values = set(ekk["kreis"]) if "kreis" in ekk.columns else set(ekk.index)
     assert "03101" in kreis_values
     assert "03158" in kreis_values
+
+
+# ---------------------------------------------------------------------------
+# Simultaneous controlled rounding (the production mode; postmortem prod100_cold_20261205: its logs carry
+# no sequential zone line, so every zone status was "unknown" and the summary NaN)
+# ---------------------------------------------------------------------------
+
+_SIMUL = ("INFO - populationsim.integerizing.simul_integerizer - [simul controlled] {geo}: method search, "
+          "status {status}, x 10, swaps 0, sweeps 1, converged 1, distance 0 -> 0, flow 5 of 5, "
+          "zone shortfall {zone}, row shortfall {row}, hh_outside_lp 0, hh_excess 0\n")
+
+
+@pytest.mark.parametrize("with_shortfall", [True, False])
+def test_simultaneous_roundings_give_each_100m_zone_its_parent_outcome(tmp_path, with_shortfall):
+    log = (_SIMUL.format(geo="STAAT_1", status="FEASIBLE", zone=0, row=0)
+           + _SIMUL.format(geo="ZENSUS1km_CRS3035RES1000mN1000E1000", status="OPTIMAL", zone=0, row=0)
+           + _SIMUL.format(geo="ZENSUS1km_CRS3035RES1000mN2000E2000", status="FEASIBLE",
+                           zone=3 if with_shortfall else 0, row=1 if with_shortfall else 0)
+           + _SIMUL.format(geo="ZENSUS1km_CRS3035RES1000mN3000E3000", status="FEASIBLE", zone=0, row=0)
+           # The WARNING that repeats a shortfall is no second rounding call.
+           + "WARNING - populationsim.integerizing.simul_integerizer - [simul controlled] "
+             "ZENSUS1km_CRS3035RES1000mN2000E2000: zone shortfall 3 (round-ups smart_round adds outside "
+             "the search); row shortfall 1 (parent weight not placed)\n")
+    _write_log(str(tmp_path / "batch_000" / "output" / "populationsim.log"), log)
+    assert zf.classify_zones(str(tmp_path)).empty  # no sequential line: the old path saw nothing
+    roundings = zf.classify_simultaneous_roundings(str(tmp_path))
+    assert len(roundings) == 4
+    cells = ["CRS3035RES100mN1100E1200", "CRS3035RES100mN2500E2300",
+             "CRS3035RES100mN3100E3900", "CRS3035RES100mN9100E9100"]
+    error_long = pd.DataFrame({"zensus100m": cells, "control": ["c1"] * 4, "realised": [5, 2, 4, 1],
+                               "target": [5, 5, 5, 1], "abs_error": [0, 3, 1, 0], "batch": ["batch_000"] * 4})
+    out = rep.build_outputs(error_long, zf.classify_zones(str(tmp_path)), roundings=roundings)
+    statuses = dict(out["error_by_control"][["status", "n_cells"]].itertuples(index=False))
+    middle = "smart_rounded" if with_shortfall else "feasible"
+    assert set(statuses) == {"optimal", middle, "feasible", "not_logged"} and sum(statuses.values()) == 4
+    stratum = out["feasibility_by_batch"].set_index(["level", "status"])
+    assert stratum.loc[("ZENSUS1km", "FEASIBLE"), "n_roundings"] == 2
+    assert stratum.loc[("ZENSUS1km", "FEASIBLE"), "zone_shortfall"] == (3 if with_shortfall else 0)
+    rep.write_report(out, tmp_path)
+    summary = (tmp_path / "integerizer_quality" / "summary.md").read_text(encoding="utf-8")
+    assert "nan" not in summary
+    if with_shortfall:
+        # smart_rounded mean 3, exactly rounded (optimal 0, feasible 1) mean 0.5
+        assert "(smart_rounded minus exactly_rounded): 2.500" in summary
+    else:
+        assert "unavailable (no smart_rounded zones" in summary

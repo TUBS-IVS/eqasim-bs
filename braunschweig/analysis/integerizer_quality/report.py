@@ -13,7 +13,12 @@ from braunschweig.analysis.integerizer_quality import cell_geometry
 logger = logging.getLogger(__name__)
 
 
-def build_outputs(error_long: pd.DataFrame, zones: pd.DataFrame, *, regiostar=None) -> dict:
+#: Zone statuses whose rounding met every constraint (sequential OPTIMAL, simultaneous OPTIMAL or FEASIBLE).
+EXACT_STATUSES = ("optimal", "feasible")
+
+
+def build_outputs(error_long: pd.DataFrame, zones: pd.DataFrame, *, roundings: pd.DataFrame | None = None,
+                  regiostar=None) -> dict:
     """Build the analysis output dict from the long error frame.
 
     Parameters
@@ -23,7 +28,11 @@ def build_outputs(error_long: pd.DataFrame, zones: pd.DataFrame, *, regiostar=No
         ``[zensus100m, control, realised, target, abs_error, batch]`` and
         optionally ``KREIS``.
     zones:
-        Zone feasibility frame from ``zone_feasibility.classify_zones``.
+        Zone feasibility frame from ``zone_feasibility.classify_zones`` (sequential runs).
+    roundings:
+        Simultaneous rounding calls from ``zone_feasibility.classify_simultaneous_roundings``. Used when
+        ``zones`` is empty (the production runs log no per-100 m status): each 100 m zone then takes the
+        outcome of its ZENSUS1km parent's rounding, and the stratum table counts the rounding calls.
 
     Returns
     -------
@@ -31,7 +40,19 @@ def build_outputs(error_long: pd.DataFrame, zones: pd.DataFrame, *, regiostar=No
         ``error_by_control``, ``cell_summary``, ``feasibility_by_batch``,
         ``error_by_kreis`` (real per-Kreis aggregation when KREIS available).
     """
-    status = zones[["zensus100m", "status"]].drop_duplicates("zensus100m")
+    use_roundings = zones.empty and roundings is not None and not roundings.empty
+    if use_roundings:
+        from braunschweig.analysis.integerizer_quality.zone_feasibility import zone_status_from_roundings
+        status = zone_status_from_roundings(error_long["zensus100m"], roundings)[["zensus100m", "status"]]
+        status_source = "simultaneous ZENSUS1km roundings (parent outcome)"
+    elif not zones.empty:
+        status = zones[["zensus100m", "status"]].drop_duplicates("zensus100m")
+        status_source = "sequential per-zone lines"
+    else:
+        status = pd.DataFrame(columns=["zensus100m", "status"])
+        status_source = "none"
+        logger.warning("[integerizer_quality] the batch logs hold neither sequential zone lines nor "
+                       "simultaneous rounding summaries: every zone status is unknown")
     err = error_long.merge(status, on="zensus100m", how="left")
     err["status"] = err["status"].fillna("unknown")
 
@@ -66,8 +87,23 @@ def build_outputs(error_long: pd.DataFrame, zones: pd.DataFrame, *, regiostar=No
         cell_summary = cell_summary.copy()
         cell_summary["kreis"] = None
 
-    feasibility_by_batch = (zones.groupby("batch")["status"]
-                            .value_counts().unstack(fill_value=0).reset_index())
+    if use_roundings:
+        feasibility_by_batch = (roundings.groupby(["batch", "level", "status"])
+                                .agg(n_roundings=("geography", "size"),
+                                     zone_shortfall=("zone_shortfall", "sum"),
+                                     row_shortfall=("row_shortfall", "sum"))
+                                .reset_index())
+    else:
+        feasibility_by_batch = (zones.groupby("batch")["status"]
+                                .value_counts().unstack(fill_value=0).reset_index())
+
+    # Error per status group over all (cell, control) rows, and the exactly rounded group as a whole.
+    groups = {name: err[err["status"] == name] for name in sorted(err["status"].unique())}
+    groups["exactly_rounded"] = err[err["status"].isin(EXACT_STATUSES)]
+    status_summary = pd.DataFrame([
+        {"status": name, "n_cells": int(frame["zensus100m"].nunique()), "n_rows": int(len(frame)),
+         "mean_abs_error": float(frame["abs_error"].mean()) if len(frame) else np.nan}
+        for name, frame in groups.items()])
 
     # Real per-Kreis error aggregation from the cell_summary kreis column.
     if cell_summary["kreis"].notna().any():
@@ -92,6 +128,8 @@ def build_outputs(error_long: pd.DataFrame, zones: pd.DataFrame, *, regiostar=No
         "cell_summary": cell_summary,
         "feasibility_by_batch": feasibility_by_batch,
         "error_by_kreis": error_by_kreis,
+        "status_summary": status_summary,
+        "status_source": status_source,
     }
 
 
@@ -114,17 +152,27 @@ def write_report(outputs: dict, output_dir, *, regiostar=None) -> None:
 
 
 def _write_summary_md(outputs: dict, out: Path) -> None:
-    ebc = outputs["error_by_control"]
-    lines = ["# Integerizer / smart-rounding error analysis", ""]
-    opt = ebc[ebc["status"] == "optimal"]["mean_abs_error"].mean()
-    smr = ebc[ebc["status"] == "smart_rounded"]["mean_abs_error"].mean()
+    summary = outputs["status_summary"].set_index("status")
+
+    def _mean(name):
+        return summary.loc[name, "mean_abs_error"] if name in summary.index and summary.loc[name, "n_rows"] else None
+
+    smart, exact = _mean("smart_rounded"), _mean("exactly_rounded")
+    lines = ["# Integerizer / smart-rounding error analysis", "",
+             f"Zone status source: {outputs['status_source']}.", ""]
+    for name, row in summary.iterrows():
+        mean = "n/a" if not row["n_rows"] else f"{row['mean_abs_error']:.3f}"
+        lines.append(f"- mean abs error, {name} zones ({int(row['n_cells'])} cells): {mean}")
+    if smart is not None and exact is not None:
+        lines.append(f"- smart-rounding-attributable gap (smart_rounded minus exactly_rounded): {smart - exact:.3f}")
+    else:
+        missing = [n for n, v in (("smart_rounded", smart), ("exactly_rounded", exact)) if v is None]
+        lines.append("- smart-rounding-attributable gap: unavailable (no " + " and no ".join(missing)
+                     + " zones in this run; a missing group is not a zero gap)")
     lines += [
-        f"- mean abs error, OPTIMAL zones: {opt:.3f}",
-        f"- mean abs error, smart-rounded zones: {smr:.3f}",
-        f"- smart-rounding-attributable gap: {smr - opt:.3f}",
         "",
         "Error sources (only (a) is smart-rounding):",
-        "- (a) integerizer smart-rounding = the OPTIMAL vs smart_rounded gap above.",
+        "- (a) integerizer smart-rounding = the smart_rounded vs exactly_rounded gap above.",
         "- (b) irreducible MiD-margin inconsistency (margins rounded to integer percent).",
         "- (c) IPU non-convergence (zones logged 'converged False iter 1000').",
         "",

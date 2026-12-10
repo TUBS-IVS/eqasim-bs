@@ -1,30 +1,55 @@
-"""Classify each 100m PopulationSim sub-zone as OPTIMAL or smart-rounded from the
-batch logs. A zone is smart_rounded iff its ZENSUS100m id appears in an
-``Integerizer failed for ... status INFEASIBLE`` line; otherwise the zone (seen via
-``sequential_integerizing zone_id <id>``) is optimal. This extends the counting in
-``braunschweig.popsim.mid.summarize_integerizer_feasibility`` to a per-zone table.
+"""Classify each 100m PopulationSim sub-zone by how the integerizer rounded it, from the batch logs.
+
+Two log formats exist, one per integerizing mode:
+
+* **Sequential** (``sequential_integerizing zone_id <id>``): one rounding per 100 m zone. A zone is
+  ``smart_rounded`` iff its ZENSUS100m id appears in an ``Integerizer failed for ... status INFEASIBLE``
+  line, otherwise ``optimal`` (:func:`classify_zones`). This extends the counting in
+  ``braunschweig.popsim.mid.summarize_integerizer_feasibility`` to a per-zone table.
+* **Simultaneous controlled** (``[simul controlled] <geography>: method ..., status S, ..., zone shortfall
+  Z, row shortfall R``): one rounding per PARENT geography (STAAT, KREIS, ZENSUS1km) that places all its
+  sub-zones jointly (:func:`classify_simultaneous_roundings`). The production runs use this mode, and
+  their logs carry no per-100 m status line. A 100 m zone takes the outcome of its ZENSUS1km parent's
+  rounding (:func:`zone_status_from_roundings`): ``smart_rounded`` when that rounding left a zone or row
+  shortfall (the log says smart_round then adds round-ups outside the search, the counterpart of the
+  sequential smart-rounding fallback), else ``optimal`` (status OPTIMAL) or ``feasible`` (status
+  FEASIBLE: the search met every constraint, optimality not proven).
 """
 from __future__ import annotations
 
+import logging
 import re
 from pathlib import Path
 from typing import Union
 
 import pandas as pd
 
+logger = logging.getLogger(__name__)
+
 _ZONE_SEEN = re.compile(r"sequential_integerizing zone_id (CRS3035RES100m\S+)")
 _ZONE_FAILED = re.compile(r"Integerizer failed for \S*?(CRS3035RES100m\S+?) status INFEASIBLE")
 _CONVERGED_FALSE = re.compile(r"converged False iter")
+# The INFO summary of one simultaneous controlled rounding. The WARNING line that repeats the shortfall
+# carries no "method ..., status" part and is therefore not matched (one row per rounding call).
+_SIMUL_SUMMARY = re.compile(
+    r"\[simul controlled\] (?P<geography>\S+): method (?P<method>[^,]+), status (?P<status>\w+),"
+    r".*?zone shortfall (?P<zone_shortfall>\d+), row shortfall (?P<row_shortfall>\d+)")
+_CELL_100M = re.compile(r"CRS3035RES100mN(?P<north>\d+)E(?P<east>\d+)$")
+
+ROUNDING_COLUMNS = ["batch", "geography", "level", "status", "zone_shortfall", "row_shortfall"]
+
+
+def _batch_logs(work_dir: Path):
+    for batch_dir in sorted(work_dir.glob("batch_*")):
+        log = batch_dir / "output" / "populationsim.log"
+        if log.is_file():
+            yield batch_dir.name, log.read_text(encoding="utf-8", errors="replace")
 
 
 def classify_zones(work_dir: Union[str, Path]) -> pd.DataFrame:
-    work_dir = Path(work_dir)
+    """Per-100 m zone status from the SEQUENTIAL integerizing lines (empty for simultaneous runs)."""
     rows = []
-    for batch_dir in sorted(work_dir.glob("batch_*")):
-        log = batch_dir / "output" / "populationsim.log"
-        if not log.is_file():
-            continue
-        text = log.read_text(encoding="utf-8", errors="replace")
+    for batch, text in _batch_logs(Path(work_dir)):
         seen = set(_ZONE_SEEN.findall(text))
         failed = set(_ZONE_FAILED.findall(text))
         seen |= failed  # a failed zone is also a real zone even if its "seen" line was truncated
@@ -33,6 +58,64 @@ def classify_zones(work_dir: Union[str, Path]) -> pd.DataFrame:
                 "zensus100m": zid,
                 "status": "smart_rounded" if zid in failed else "optimal",
                 "converged_false": bool(_CONVERGED_FALSE.search(text)),
-                "batch": batch_dir.name,
+                "batch": batch,
             })
     return pd.DataFrame(rows, columns=["zensus100m", "status", "converged_false", "batch"])
+
+
+def classify_simultaneous_roundings(work_dir: Union[str, Path]) -> pd.DataFrame:
+    """One row per simultaneous controlled rounding call: batch, geography, level, status, shortfalls.
+
+    ``level`` is the geography prefix before the first underscore (``STAAT``, ``KREIS``, ``ZENSUS1km``).
+    Empty (with the columns) when the logs hold no such line, e.g. for sequential runs.
+    """
+    rows = []
+    for batch, text in _batch_logs(Path(work_dir)):
+        for match in _SIMUL_SUMMARY.finditer(text):
+            geography = match.group("geography")
+            rows.append({
+                "batch": batch,
+                "geography": geography,
+                "level": geography.split("_", 1)[0],
+                "status": match.group("status"),
+                "zone_shortfall": int(match.group("zone_shortfall")),
+                "row_shortfall": int(match.group("row_shortfall")),
+            })
+    return pd.DataFrame(rows, columns=ROUNDING_COLUMNS)
+
+
+def parent_1km_geography(zensus100m: str) -> str | None:
+    """The ZENSUS1km rounding geography that contains a ZENSUS100m cell id, or ``None`` for another form."""
+    match = _CELL_100M.match(str(zensus100m))
+    if match is None:
+        return None
+    north = int(match.group("north")) // 1000 * 1000
+    east = int(match.group("east")) // 1000 * 1000
+    return f"ZENSUS1km_CRS3035RES1000mN{north}E{east}"
+
+
+def zone_status_from_roundings(zensus100m_ids, roundings: pd.DataFrame) -> pd.DataFrame:
+    """Per-100 m zone status from the rounding of its ZENSUS1km parent (see the module docstring).
+
+    Zones whose parent has no rounding line get ``not_logged``; their count is logged at WARNING.
+    """
+    ids = pd.Series(sorted(set(zensus100m_ids)), dtype=object)
+    km = roundings[roundings["level"] == "ZENSUS1km"].drop_duplicates("geography", keep="last")
+    km = km.set_index("geography")
+    parents = ids.map(parent_1km_geography)
+    status = []
+    for parent in parents:
+        if parent is None or parent not in km.index:
+            status.append("not_logged")
+            continue
+        row = km.loc[parent]
+        if row["zone_shortfall"] > 0 or row["row_shortfall"] > 0:
+            status.append("smart_rounded")
+        else:
+            status.append("optimal" if row["status"] == "OPTIMAL" else "feasible")
+    frame = pd.DataFrame({"zensus100m": ids, "status": status, "parent_1km": parents})
+    n_missing = int((frame["status"] == "not_logged").sum())
+    level = logging.WARNING if n_missing else logging.INFO
+    logger.log(level, "[integerizer_quality] 100 m zone status from the ZENSUS1km rounding: primary %d/%d "
+               "zones, no parent rounding line %d", len(frame) - n_missing, len(frame), n_missing)
+    return frame
