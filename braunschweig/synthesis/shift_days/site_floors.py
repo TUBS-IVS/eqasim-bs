@@ -1,0 +1,560 @@
+"""Shift-work floor at the documented shift sites (issue #709).
+
+Pure rules, no file-system access beyond the two readers and no synpp dependency; the wiring into the workplace
+exchange belongs to :mod:`braunschweig.synthesis.shift_days.workplace_exchange_stage`, the draw of the reserved slots
+to :mod:`braunschweig.synthesis.shift_days.exchange`.
+
+A documented shift site (a large plant, a hospital) gets at least a minimum number, its FLOOR, of workers with each
+shift class of ``work_time_classes.SHIFT_CLASSES``. The committed table ``shift_site_sectors.csv``
+(:func:`read_site_sectors`) names the WZ 2008 division of each site; the committed table
+``mikrozensus_shift_work_by_division.csv`` (:func:`read_sector_shares`) gives the national shares of shift work and
+night work of the dependent employees of each division (Mikrozensus 2023; the source is in the table's header and in
+its data record).
+
+1. :func:`floor_shares` turns the shift share ``s`` and the night share ``n`` of the division (fractions of 1) into a
+   share per class: ``evening`` (the class of a night shift) ``n / 3``; ``late`` and ``early`` ``(s - n) / 2 + n / 3``
+   each.
+2. :func:`site_floors` applies the shares to the workers of the run at the site who take part in the exchange and
+   carry a class read from the trip table: ``floor_persons = floor(floor_share * base_persons + 0.5)``.
+3. :func:`allocate_site_floors` splits the floor of each site and class over the home cells of the exchange: it
+   reserves slots at the site for persons of the class living in a cell that holds slots of the site. Nobody's day
+   changes; the exchange later moves such persons onto the reserved slots.
+
+Assumptions (explicit, not measured here)
+-----------------------------------------
+* ASSUMPTION: the national shares of a division hold for a single site of that division in the region. The site's
+  own shift share is unknown, so every floor shown anywhere rests on this assumption.
+* ASSUMPTION: night workers are part of the shift workers (``n <= s``; a share pair with night above shift is
+  refused). Workers in night work rotate through three equally staffed shifts (early, late, night), the other shift
+  workers through two (early, late); shift workers are at work on a given day as often as the site's other workers.
+  This is what the two formulas of step 1 say.
+* A floor is a minimum, not a count: early and late days by the clock also come from staff outside shift systems,
+  and a site may hold more persons of a class than its floor.
+
+Fallback transparency: nothing here is replaced by a default. A site of the table without any worker in the run (a
+small sample) gets no floor and is counted and logged as a rate; a floor the slots or the persons of the cells cannot
+reach is kept and its shortfall is named per site with its cause (``binding``) and logged as a rate per class; the
+units the cell limit of the rounding takes back and the refill gives back are counted per class and logged as rates.
+"""
+from __future__ import annotations
+
+import logging
+import math
+
+import numpy as np
+import pandas as pd
+
+from braunschweig.calibration.work_time_classes import SHIFT_CLASSES
+
+logger = logging.getLogger(__name__)
+
+_LOG_TAG = "[site floors]"
+
+SECTOR_SHARE_COLUMNS = ["wz_division", "label", "survey_year", "employees_thousand", "share_shift_work_percent",
+                        "share_night_work_percent"]
+SITE_SECTOR_COLUMNS = ["site_id", "wz_division", "sector_source"]
+FLOOR_COLUMNS = ["site_id", "shift_class", "wz_division", "floor_share", "base_persons", "floor_persons"]
+RESERVATION_COLUMNS = ["cell", "shift_class", "site_id", "reserved"]
+SITE_RESULT_COLUMNS = ["site_id", "shift_class", "floor_persons", "slots", "reserved", "shortfall", "binding",
+                       "balanced_fill"]
+
+#: ``binding`` of a site and class: the floor is reached.
+BINDING_NONE = "none"
+#: The floor was above the slots of the site (cut to them, or the site has no slot) and every slot is reserved.
+BINDING_SLOTS = "slots"
+#: Every other shortfall: slots were left, but the cells holding them had too few persons of the class or gave them to
+#: other sites. A unit the cell limit of the rounding took back counts here only when the refill found no cell with
+#: both a person of the class and a slot of the site left (steps 4 and 5 of :func:`allocate_site_floors`).
+BINDING_SUPPLY = "supply"
+BINDINGS = (BINDING_NONE, BINDING_SUPPLY, BINDING_SLOTS)
+
+#: Added to the running sums before they are rounded down to whole persons, so that a running sum that should be an
+#: integer but lies a rounding error below it (the balancing stops within its tolerance) still counts in full.
+ROUNDING_OFFSET = 1e-6
+
+
+def _rate(count: float, total: float) -> str:
+    """``"x/N (p%)"`` for the fallback-transparency logs."""
+    return "%d/%d (%.1f%%)" % (count, total, 100.0 * count / total) if total else "%d/0 (n/a)" % count
+
+
+def _require_columns(frame: pd.DataFrame, columns, what: str) -> None:
+    missing = [column for column in columns if column not in frame.columns]
+    if missing:
+        raise ValueError("%s %s lacks the column(s) %s" % (_LOG_TAG, what, missing))
+
+
+def _missing_text(values: pd.Series) -> pd.Series:
+    """True where a text key is missing or blank (checked before any ``astype(str)``, which turns NaN into 'nan')."""
+    return values.isna() | (values.astype(str).str.strip() == "")
+
+
+def _read_table(path: str, columns: list, key: str, text_columns: list) -> pd.DataFrame:
+    """The table at ``path`` (``#`` lines are comments), its ``columns`` in that order; raises ``ValueError`` naming
+    the file on a missing column, a missing or blank key or text value and a duplicated ``key``."""
+    frame = pd.read_csv(path, comment="#", dtype={column: str for column in text_columns})
+    missing = [column for column in columns if column not in frame.columns]
+    if missing:
+        raise ValueError("%s %s lacks the column(s) %s" % (_LOG_TAG, path, missing))
+    frame = frame[columns].reset_index(drop=True)
+    for column in text_columns:
+        blank = _missing_text(frame[column])
+        if blank.any():
+            raise ValueError("%s %s: column %s is missing in %d row(s) (first data row %d)"
+                             % (_LOG_TAG, path, column, int(blank.sum()), int(np.flatnonzero(blank)[0]) + 1))
+        frame[column] = frame[column].str.strip()
+    duplicated = frame[key][frame[key].duplicated()]
+    if len(duplicated):
+        raise ValueError("%s %s: %s %s appear(s) more than once" % (_LOG_TAG, path, key, sorted(set(duplicated))))
+    return frame
+
+
+def read_sector_shares(path: str) -> pd.DataFrame:
+    """The national shift and night work shares by WZ 2008 division (``mikrozensus_shift_work_by_division.csv``).
+
+    Returns the columns :data:`SECTOR_SHARE_COLUMNS`, ``wz_division`` as text (``"29"``, ``"total"``). Raises
+    ``ValueError`` naming the file on a missing column, a missing division or label, a duplicated division, a share
+    that is missing or outside the open interval (0, 100) percent, and a night share above the shift share (the
+    floor rule reads night workers as part of the shift workers).
+    """
+    frame = _read_table(path, SECTOR_SHARE_COLUMNS, "wz_division", ["wz_division", "label"])
+    for column in ("share_shift_work_percent", "share_night_work_percent"):
+        share = pd.to_numeric(frame[column], errors="coerce")
+        outside = ~((share > 0) & (share < 100))
+        if outside.any():
+            raise ValueError("%s %s: %s must lie inside (0, 100) percent; division(s) %s do not"
+                             % (_LOG_TAG, path, column, frame.loc[outside, "wz_division"].tolist()))
+        frame[column] = share.astype(float)
+    above = frame["share_night_work_percent"] > frame["share_shift_work_percent"]
+    if above.any():
+        raise ValueError("%s %s: the night share is above the shift share for division(s) %s; the floor rule reads "
+                         "night workers as part of the shift workers" % (_LOG_TAG, path,
+                                                                         frame.loc[above, "wz_division"].tolist()))
+    return frame
+
+
+def read_site_sectors(path: str) -> pd.DataFrame:
+    """The WZ 2008 division of each documented shift site (``shift_site_sectors.csv``).
+
+    Returns the columns :data:`SITE_SECTOR_COLUMNS`, all as text. Raises ``ValueError`` naming the file on a missing
+    column, a missing site, division or source, and a duplicated site.
+    """
+    return _read_table(path, SITE_SECTOR_COLUMNS, "site_id", SITE_SECTOR_COLUMNS)
+
+
+def floor_shares(share_shift_work_percent: float, share_night_work_percent: float) -> dict:
+    """Floor share of each class of ``SHIFT_CLASSES`` (fractions of 1) from a division's shift and night share.
+
+    With ``s`` and ``n`` the shift and the night share as fractions: ``evening`` ``n / 3``, ``late`` and ``early``
+    ``(s - n) / 2 + n / 3`` each (the rotation assumption of the module docstring). Raises ``ValueError`` for a share
+    that is not finite or outside [0, 100] percent and for a night share above the shift share.
+    """
+    shift = float(share_shift_work_percent)
+    night = float(share_night_work_percent)
+    if not (math.isfinite(shift) and math.isfinite(night) and 0.0 <= shift <= 100.0 and 0.0 <= night <= 100.0):
+        raise ValueError("%s shares must be finite percentages in [0, 100], got shift %r and night %r"
+                         % (_LOG_TAG, share_shift_work_percent, share_night_work_percent))
+    if night > shift:
+        raise ValueError("%s the night share %r is above the shift share %r; night workers are read as part of the "
+                         "shift workers" % (_LOG_TAG, share_night_work_percent, share_shift_work_percent))
+    s, n = shift / 100.0, night / 100.0
+    day_shift = (s - n) / 2.0 + n / 3.0
+    return {"evening": n / 3.0, "late": day_shift, "early": day_shift}
+
+
+def site_floors(workers: pd.DataFrame, site_sectors: pd.DataFrame, sector_shares: pd.DataFrame) -> pd.DataFrame:
+    """Floor persons per site of ``site_sectors`` and class of ``SHIFT_CLASSES``.
+
+    Parameters
+    ----------
+    workers : pandas.DataFrame
+        The worker frame of the exchange stage, one row per person with a workplace: ``site_id`` (``places.NO_SITE``
+        at no site), ``has_place`` (the person takes part in the exchange) and ``class_from_trips`` (the person's
+        class is read from the trip table, not set to ``other`` for want of a classified stay).
+    site_sectors, sector_shares : pandas.DataFrame
+        :func:`read_site_sectors` and :func:`read_sector_shares` (or frames with the same columns).
+
+    Returns
+    -------
+    pandas.DataFrame
+        :data:`FLOOR_COLUMNS`, sorted by ``site_id`` and the order of ``SHIFT_CLASSES``. ``base_persons`` counts the
+        workers with ``has_place`` and ``class_from_trips`` at the site; ``floor_persons`` is
+        ``floor(floor_share * base_persons + 0.5)`` (:func:`floor_shares` of the site's division). A site of
+        ``site_sectors`` that no row of ``workers`` names (a small sample run) gets no rows; ``attrs`` carry
+        ``sites_without_workers`` (their number) and ``site_ids_without_workers`` (sorted).
+
+    Raises
+    ------
+    ValueError
+        A missing column or value, a duplicated site or division, or a site whose division has no row in
+        ``sector_shares`` (checked for every site of the table, with workers or not).
+    """
+    _require_columns(workers, ("site_id", "has_place", "class_from_trips"), "workers")
+    _require_columns(site_sectors, ("site_id", "wz_division"), "site sectors")
+    _require_columns(sector_shares, ("wz_division", "share_shift_work_percent", "share_night_work_percent"),
+                     "sector shares")
+    for column in ("site_id", "has_place", "class_from_trips"):
+        if workers[column].isna().any():
+            raise ValueError("%s workers: %s is missing for %d row(s)"
+                             % (_LOG_TAG, column, int(workers[column].isna().sum())))
+    for frame, what, columns in ((site_sectors, "site sectors", ("site_id", "wz_division")),
+                                 (sector_shares, "sector shares", ("wz_division",))):
+        for column in columns:
+            if _missing_text(frame[column]).any():
+                raise ValueError("%s %s: %s is missing in %d row(s)"
+                                 % (_LOG_TAG, what, column, int(_missing_text(frame[column]).sum())))
+    sectors = pd.DataFrame({"site_id": site_sectors["site_id"].astype(str).to_numpy(),
+                            "wz_division": site_sectors["wz_division"].astype(str).to_numpy()})
+    shares = sector_shares.assign(wz_division=sector_shares["wz_division"].astype(str))
+    for frame, key, what in ((sectors, "site_id", "site sectors"), (shares, "wz_division", "sector shares")):
+        if frame[key].duplicated().any():
+            raise ValueError("%s %s: %s %s appear(s) more than once"
+                             % (_LOG_TAG, what, key, sorted(set(frame[key][frame[key].duplicated()]))))
+    shares = shares.set_index("wz_division")
+    unknown = sectors[~sectors["wz_division"].isin(shares.index)]
+    if len(unknown):
+        raise ValueError("%s site(s) %s name division(s) %s without a row in the sector shares"
+                         % (_LOG_TAG, unknown["site_id"].tolist(), sorted(set(unknown["wz_division"]))))
+
+    site_of_worker = workers["site_id"].astype(str)
+    eligible = (workers["has_place"].astype(bool) & workers["class_from_trips"].astype(bool)).to_numpy()
+    with_place = workers["has_place"].astype(bool).to_numpy()
+    base_of = site_of_worker[eligible].value_counts()
+    placed_of = site_of_worker[with_place].value_counts()
+    present = set(site_of_worker)
+
+    rows = []
+    without_workers = []
+    for site_id, division in sorted(zip(sectors["site_id"], sectors["wz_division"])):
+        if site_id not in present:
+            without_workers.append(site_id)
+            continue
+        base = int(base_of.get(site_id, 0))
+        share_of = floor_shares(shares.at[division, "share_shift_work_percent"],
+                                shares.at[division, "share_night_work_percent"])
+        for name in SHIFT_CLASSES:
+            rows.append((site_id, name, division, share_of[name], base,
+                         int(math.floor(share_of[name] * base + 0.5))))
+    floors = pd.DataFrame(rows, columns=FLOOR_COLUMNS)
+    floors["base_persons"] = floors["base_persons"].astype(np.int64)
+    floors["floor_persons"] = floors["floor_persons"].astype(np.int64)
+    floors.attrs["sites_without_workers"] = len(without_workers)
+    floors.attrs["site_ids_without_workers"] = without_workers
+
+    n_sites = len(sectors)
+    log = logger.warning if n_sites and len(without_workers) == n_sites else logger.info
+    log("%s sites of the site table without any worker in this run (no floor): %s%s", _LOG_TAG,
+        _rate(len(without_workers), n_sites), (" %s" % without_workers) if without_workers else "")
+    with_floor = sorted(set(floors["site_id"]))
+    n_placed = int(sum(placed_of.get(site, 0) for site in with_floor))
+    n_base = int(sum(base_of.get(site, 0) for site in with_floor))
+    logger.info("%s workers in the exchange at the %d sites with workers that carry a class read from the trip "
+                "table (the base of the floors; the others count as other): %s", _LOG_TAG, len(with_floor),
+                _rate(n_base, n_placed))
+    for name in SHIFT_CLASSES:
+        logger.info("%s %s: floor persons %d over a base of %d (ASSUMPTION: national division shares applied to "
+                    "single sites)", _LOG_TAG, name, int(floors.loc[floors["shift_class"] == name,
+                                                                     "floor_persons"].sum()), n_base)
+    return floors
+
+
+def _whole_numbers(frame: pd.DataFrame, column: str, what: str) -> np.ndarray:
+    """``frame[column]`` as int64; raises unless every value is a finite, non-negative whole number."""
+    values = pd.to_numeric(frame[column], errors="coerce").to_numpy(dtype=float)
+    bad = ~np.isfinite(values) | (values < 0) | (values != np.floor(values))
+    if bad.any():
+        raise ValueError("%s %s: %s must be a non-negative whole number; %d row(s) are not (first: %r)"
+                         % (_LOG_TAG, what, column, int(bad.sum()), frame[column].iloc[int(np.flatnonzero(bad)[0])]))
+    return values.astype(np.int64)
+
+
+def _checked(frame: pd.DataFrame, keys: list, value: str, what: str) -> pd.DataFrame:
+    """``frame[keys + [value]]`` with ``value`` as int64, after the checks of the input contract."""
+    _require_columns(frame, keys + [value], what)
+    for key in keys:
+        if frame[key].isna().any():
+            raise ValueError("%s %s: %s is missing in %d row(s)" % (_LOG_TAG, what, key, int(frame[key].isna().sum())))
+    if "shift_class" in keys:
+        unknown = sorted(set(frame["shift_class"].astype(str)) - set(SHIFT_CLASSES))
+        if unknown:
+            raise ValueError("%s %s: class(es) %s are not in %s" % (_LOG_TAG, what, unknown, SHIFT_CLASSES))
+    duplicated = frame.duplicated(subset=keys, keep=False)
+    if duplicated.any():
+        raise ValueError("%s %s: the key %s appears more than once (first: %s)"
+                         % (_LOG_TAG, what, keys, frame.loc[duplicated, keys].iloc[0].tolist()))
+    out = frame[keys].reset_index(drop=True).copy()
+    out[value] = _whole_numbers(frame, value, what)
+    return out
+
+
+def _balance(slots: np.ndarray, floor_cut: np.ndarray, persons: np.ndarray, *, max_iterations: int,
+             tolerance: float, name: str, sites: list) -> tuple:
+    """Fractional reservations ``x[k, s]`` of one class (step 2 of :func:`allocate_site_floors`).
+
+    Returns ``(x, iterations, converged)``.
+    """
+    n_cells, n_sites = slots.shape
+    supply = slots.sum(axis=0).astype(float)
+    target = floor_cut.astype(float)
+    active = (supply > 0) & (target > 0)
+    x = np.zeros((n_cells, n_sites))
+    if not active.any() or not n_cells:
+        return x, 0, True
+    # Inactive sites ask for nothing: their target is 0 (the divisor 1 only avoids 0 / 0).
+    target = np.where(active, target, 0.0)
+    divisor = np.where(active, supply, 1.0)
+    cap = np.where(active, supply / np.where(active, target, 1.0), 1.0)
+    slots_float = slots.astype(float)
+    lam = np.ones(n_sites)
+    for iteration in range(1, max_iterations + 1):
+        ask = np.minimum(slots_float, (lam * target)[None, :] * slots_float / divisor[None, :])
+        asked = ask.sum(axis=1)
+        give = np.ones(n_cells)
+        positive = asked > 0
+        give[positive] = np.minimum(1.0, persons[positive] / asked[positive])
+        x = give[:, None] * ask
+        fill = x.sum(axis=0)
+        rising = active & (fill < target - tolerance) & (lam < cap)
+        new_lam = lam.copy()
+        empty = rising & (fill == 0)
+        new_lam[empty] = cap[empty]
+        partial = rising & (fill > 0)
+        new_lam[partial] = np.minimum(cap[partial], lam[partial] * target[partial] / fill[partial])
+        changed = np.abs(new_lam - lam) > tolerance * lam
+        lam = new_lam
+        if not changed.any():
+            return x, iteration, True
+    gap = np.where(changed, target - fill, -np.inf)
+    worst = int(np.argmax(gap))
+    logger.warning("%s %s: the balancing did not settle within %d iterations; %d site(s) still moving, the largest "
+                   "gap between the cut floor and the fill is %.6g persons at site %s; the fill of the last "
+                   "iteration is rounded", _LOG_TAG, name, max_iterations, int(changed.sum()), gap[worst],
+                   sites[worst])
+    return x, max_iterations, False
+
+
+def _whole_persons(x: np.ndarray, persons: np.ndarray, slots: np.ndarray, name: str, cells: list,
+                   sites: list) -> tuple:
+    """Whole persons from ``x`` (steps 3 to 5 of :func:`allocate_site_floors`): rounding, cell limit, refill.
+
+    Returns ``(reserved, rounded_total, taken_back, refilled)``: the int64 matrix, the sum of the rounded totals
+    ``T_s`` over the sites, and the units the cell limit took back and the refill gave back.
+    """
+    if not x.size:
+        return np.zeros(x.shape, dtype=np.int64), 0, 0, 0
+    whole = np.floor(np.cumsum(x, axis=0) + ROUNDING_OFFSET)
+    reserved = np.diff(whole, axis=0, prepend=np.zeros((1, x.shape[1]))).astype(np.int64)
+    # The rounded total of each site before the cell limit (the last running sum, so exactly the sum of the rows).
+    target = whole[-1].astype(np.int64)
+    taken_back = 0
+    for k in np.flatnonzero(reserved.sum(axis=1) > persons):
+        while reserved[k].sum() > persons[k]:
+            gain = np.where(reserved[k] > 0, reserved[k] - x[k], -np.inf)
+            reserved[k, int(np.argmax(gain))] -= 1  # first maximum: the smaller site id on a tie (sorted sites)
+            taken_back += 1
+    refilled = 0
+    if taken_back:
+        spare_persons = persons - reserved.sum(axis=1)
+        for s in range(x.shape[1]):
+            total = int(reserved[:, s].sum())
+            while total < target[s]:
+                open_cells = (spare_persons > 0) & (slots[:, s] - reserved[:, s] > 0)
+                if not open_cells.any():
+                    break  # no cell has both a person and a slot left: a real shortfall of persons
+                k = int(np.argmax(np.where(open_cells, x[:, s] - reserved[:, s], -np.inf)))  # tie: smaller cell
+                reserved[k, s] += 1
+                spare_persons[k] -= 1
+                total += 1
+                refilled += 1
+    over_slots = reserved > slots
+    if (reserved < 0).any() or over_slots.any():
+        k, s = (np.argwhere(over_slots)[0] if over_slots.any() else np.argwhere(reserved < 0)[0])
+        raise AssertionError("%s %s: rounding gave %d reserved slots for %d slots in cell %s at site %s; the rule "
+                             "cannot give that" % (_LOG_TAG, name, reserved[k, s], slots[k, s], cells[k], sites[s]))
+    return reserved, int(target.sum()), taken_back, refilled
+
+
+def allocate_site_floors(holders: pd.DataFrame, own_slots: pd.DataFrame, other_slots: pd.DataFrame,
+                         floors: pd.DataFrame, *, max_iterations: int = 200, tolerance: float = 1e-9) -> pd.DataFrame:
+    """Reserve slots at the floor sites for persons of each class, per home cell of the exchange.
+
+    Parameters
+    ----------
+    holders : pandas.DataFrame
+        ``cell, shift_class, persons``: persons of the class in the cell (a missing row is 0 persons).
+    own_slots : pandas.DataFrame
+        ``cell, shift_class, site_id, slots``: rows of the cell at the site whose occupant has the class (that slot
+        can serve the class only, its occupant stays).
+    other_slots : pandas.DataFrame
+        ``cell, site_id, slots``: rows of the cell at the site whose occupant has the class ``other`` (a free slot;
+        it can serve one class only).
+    floors : pandas.DataFrame
+        ``site_id, shift_class, floor_persons`` (for instance :func:`site_floors`; further columns are ignored).
+        A site and class without a row has no floor; slots at a site without any floor row take no part.
+    max_iterations, tolerance
+        Limit and relative tolerance of the balancing (step 2).
+
+    Rule (classes in the order of ``SHIFT_CLASSES``, cells and sites sorted)
+    -------------------------------------------------------------------------
+    1. Slots of the class: ``slots[k, s] = own_slots[k, s] + other_left[k, s]``. ``other_left`` starts as
+       ``other_slots`` and loses, after each class, ``max(0, reserved[k, s] - own_slots[k, s])``: a class fills its
+       own slots first and a free slot serves one class only. ``S_s`` = the slots of site ``s`` over all cells;
+       ``F_s = min(floor_persons_s, S_s)`` (a floor above the slots is cut). A site with ``S_s == 0`` or
+       ``F_s == 0`` asks for nothing.
+    2. Balancing with a factor ``lam_s`` per site, starting at 1. Repeat: every cell is asked
+       ``ask[k, s] = min(slots[k, s], lam_s * F_s * slots[k, s] / S_s)``; a cell with fewer persons than all sites
+       ask of it gives each site the same fraction ``g_k = min(1, persons_k / sum_s ask[k, s])`` (1 where nothing is
+       asked), so ``x[k, s] = g_k * ask[k, s]`` and ``fill_s = sum_k x[k, s]``. A site with ``fill_s`` more than
+       ``tolerance`` below ``F_s`` and ``lam_s < S_s / F_s`` raises its factor to ``S_s / F_s`` when its fill is 0,
+       else to ``min(S_s / F_s, lam_s * F_s / fill_s)``. Stop when no factor changed by more than ``tolerance``
+       (relative) or after ``max_iterations`` (then one warning naming the largest gap). The factors only grow, and
+       the fill of a site is a concave function of its own factor that only falls when other factors grow, so no
+       site passes its floor.
+    3. Whole persons, per site: with ``c_k`` the running sum of ``x[., s]`` over the sorted cells,
+       ``reserved[k, s] = floor(c_k + ROUNDING_OFFSET) - floor(c_(k-1) + ROUNDING_OFFSET)``; the rounded total of
+       the site is ``T_s = floor(c_last + ROUNDING_OFFSET)``, at most ``F_s``.
+    4. Cell limit: while a cell reserves more than its persons, one is taken back from the site with the largest
+       ``reserved[k, s] - x[k, s]`` (on a tie the smaller site id).
+    5. Refill, sites in sorted order: while a site reserves fewer than ``T_s``, one unit goes to the cell with the
+       largest ``x[k, s] - reserved[k, s]`` among the cells with a person of the class left
+       (``persons_k > sum_s reserved[k, s]``) and a slot of the site left (``slots[k, s] > reserved[k, s]``); on a
+       tie the smaller cell. Without such a cell the site stops: the rest is a shortfall of persons. So a unit is
+       lost to the rounding only where no cell can take it.
+
+    The result is checked against the slots of every cell and site, the persons of every cell and the cut floor of
+    every site (raises, never clips).
+
+    Returns
+    -------
+    pandas.DataFrame
+        :data:`RESERVATION_COLUMNS`, the rows with ``reserved > 0``, sorted by the order of ``SHIFT_CLASSES``, then
+        ``cell``, then ``site_id``. ``attrs``:
+
+        * ``sites``: :data:`SITE_RESULT_COLUMNS`, one row per row of ``floors``, sorted by the order of
+          ``SHIFT_CLASSES``, then ``site_id``. ``slots`` = ``S_s``; ``shortfall`` = ``floor_persons - reserved``;
+          ``binding`` :data:`BINDING_NONE` when ``reserved >= floor_persons``, :data:`BINDING_SLOTS` when the floor
+          was above the slots (a site without a slot included) and every slot is reserved, else
+          :data:`BINDING_SUPPLY`; ``balanced_fill`` = ``fill_s`` of step 2 (fractional persons, at most ``F_s``).
+        * ``taken_back_by_cell_limit`` and ``refilled_after_cell_limit``: units per class (steps 4 and 5).
+        * ``iterations`` and ``converged``: the balancing per class.
+
+    Raises
+    ------
+    ValueError
+        A missing column or key, an unknown class, a duplicated key, or a count that is not a non-negative whole
+        number.
+    """
+    holders = _checked(holders, ["cell", "shift_class"], "persons", "holders")
+    own_slots = _checked(own_slots, ["cell", "shift_class", "site_id"], "slots", "own slots")
+    other_slots = _checked(other_slots, ["cell", "site_id"], "slots", "other slots")
+    floors = _checked(floors, ["site_id", "shift_class"], "floor_persons", "floors")
+    if max_iterations < 1 or not tolerance > 0:
+        raise ValueError("%s max_iterations must be at least 1 and tolerance positive, got %r and %r"
+                         % (_LOG_TAG, max_iterations, tolerance))
+
+    sites = sorted(set(floors["site_id"]))
+    own_slots = own_slots[own_slots["site_id"].isin(sites)]
+    other_slots = other_slots[other_slots["site_id"].isin(sites)]
+    cells = sorted(set(own_slots["cell"]) | set(other_slots["cell"]))
+    cell_index = pd.Index(cells)
+    site_index = pd.Index(sites)
+    n_cells, n_sites = len(cells), len(sites)
+
+    def matrix(frame: pd.DataFrame, value: str) -> np.ndarray:
+        out = np.zeros((n_cells, n_sites), dtype=np.int64)
+        out[cell_index.get_indexer(frame["cell"]), site_index.get_indexer(frame["site_id"])] = frame[value].to_numpy()
+        return out
+
+    other_left = matrix(other_slots, "slots")
+    reservations = []
+    site_rows = {}
+    iterations, converged, taken_back, refilled = {}, {}, {}, {}
+    for name in SHIFT_CLASSES:
+        own = matrix(own_slots[own_slots["shift_class"] == name], "slots")
+        slots = own + other_left
+        in_class = holders[holders["shift_class"] == name]
+        persons = np.zeros(n_cells, dtype=np.int64)
+        known = cell_index.get_indexer(in_class["cell"])
+        persons[known[known >= 0]] = in_class["persons"].to_numpy()[known >= 0]
+        floor_rows = floors[floors["shift_class"] == name]
+        floor_persons = np.zeros(n_sites, dtype=np.int64)
+        floor_persons[site_index.get_indexer(floor_rows["site_id"])] = floor_rows["floor_persons"].to_numpy()
+        supply = slots.sum(axis=0)
+        floor_cut = np.minimum(floor_persons, supply)
+
+        x, iterations[name], converged[name] = _balance(slots, floor_cut, persons.astype(float),
+                                                        max_iterations=max_iterations, tolerance=tolerance,
+                                                        name=name, sites=sites)
+        reserved, rounded_total, taken_back[name], refilled[name] = _whole_persons(x, persons, slots, name, cells,
+                                                                                   sites)
+        per_site = reserved.sum(axis=0)
+        fill = x.sum(axis=0)
+        if (per_site > floor_cut).any() or (reserved.sum(axis=1) > persons).any():
+            raise AssertionError("%s %s: a site above its floor or a cell above its persons after the rounding; the "
+                                 "rule cannot give that" % (_LOG_TAG, name))
+        other_left = other_left - np.maximum(0, reserved - own)
+
+        for k, s in np.argwhere(reserved > 0):
+            reservations.append((name, cells[k], sites[s], int(reserved[k, s])))
+        for site_id in floor_rows["site_id"]:
+            s = site_index.get_loc(site_id)
+            site_rows[(site_id, name)] = (int(supply[s]), int(per_site[s]), float(fill[s]))
+        positions = site_index.get_indexer(floor_rows["site_id"])
+        _log_class(name, floor_persons[positions], floor_cut[positions], supply[positions], per_site[positions],
+                   rounded_total=rounded_total, taken_back=taken_back[name], refilled=refilled[name],
+                   iterations=iterations[name],
+                   converged=converged[name])
+
+    result = pd.DataFrame([(cell, name, site_id, value) for name, cell, site_id, value in reservations],
+                          columns=RESERVATION_COLUMNS)
+    result["reserved"] = result["reserved"].astype(np.int64)
+    result.attrs["sites"] = _site_table(floors, site_rows)
+    result.attrs["taken_back_by_cell_limit"] = taken_back
+    result.attrs["refilled_after_cell_limit"] = refilled
+    result.attrs["iterations"] = iterations
+    result.attrs["converged"] = converged
+    return result
+
+
+def _binding(floor_persons: int, supply: int, reserved: int) -> str:
+    if reserved >= floor_persons:
+        return BINDING_NONE
+    # The floor was cut to the slots (a site without a slot has floor > 0 = supply) and every slot is reserved.
+    if floor_persons > supply and reserved >= supply:
+        return BINDING_SLOTS
+    return BINDING_SUPPLY
+
+
+def _site_table(floors: pd.DataFrame, site_rows: dict) -> pd.DataFrame:
+    """:data:`SITE_RESULT_COLUMNS` in the order of the classes, then of the sites."""
+    rows = []
+    for name in SHIFT_CLASSES:
+        for row in floors[floors["shift_class"] == name].sort_values("site_id").itertuples(index=False):
+            supply, reserved, fill = site_rows[(row.site_id, name)]
+            floor_persons = int(row.floor_persons)
+            rows.append((row.site_id, name, floor_persons, supply, reserved, floor_persons - reserved,
+                         _binding(floor_persons, supply, reserved), fill))
+    table = pd.DataFrame(rows, columns=SITE_RESULT_COLUMNS)
+    for column in ("floor_persons", "slots", "reserved", "shortfall"):
+        table[column] = table[column].astype(np.int64)
+    return table
+
+
+def _log_class(name: str, floor_persons: np.ndarray, floor_cut: np.ndarray, supply: np.ndarray,
+               per_site: np.ndarray, *, rounded_total: int, taken_back: int, refilled: int, iterations: int,
+               converged: bool) -> None:
+    """One INFO line per class over the sites with a floor row of the class (the arrays are restricted to them):
+    floor persons, reserved, shortfall (rates of the floor persons), the units of the cell limit and the refill, the
+    balancing and the sites per binding."""
+    total_floor = int(floor_persons.sum())
+    total_reserved = int(per_site.sum())
+    counts = {binding: 0 for binding in BINDINGS}
+    for floor_s, supply_s, reserved_s in zip(floor_persons, supply, per_site):
+        counts[_binding(int(floor_s), int(supply_s), int(reserved_s))] += 1
+    logger.info("%s %s: floor persons %d at %d site(s); reserved %s; shortfall %s, of which above the slots of the "
+                "site %s; units taken back by the cell limit %s of the rounded totals, refilled %s of them; "
+                "balancing %d iteration(s), converged %s; sites by binding %s", _LOG_TAG, name, total_floor,
+                len(floor_persons), _rate(total_reserved, total_floor),
+                _rate(total_floor - total_reserved, total_floor),
+                _rate(int((floor_persons - floor_cut).sum()), total_floor), _rate(taken_back, rounded_total),
+                _rate(refilled, taken_back), iterations, converged, counts)
