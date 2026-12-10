@@ -115,7 +115,34 @@ def read_settings(context) -> dict:
             raise ValueError(f"{key} has no default; name the pollutant of the emission output, got {settings[name]!r}")
     if not isinstance(settings["air"], (list, tuple)) or not settings["air"]:
         raise ValueError(f"{KEY_AIR} has no default; list the air pollutants to report, got {settings['air']!r}")
+    if settings["energy"] in settings["air"]:
+        # CI05 and CI14 label an air pollutant in kg; the energy column is MJ (its summary total MJ / 1000).
+        raise ValueError(f"{KEY_AIR} lists the energy pollutant {settings['energy']!r} ({KEY_ENERGY}); an energy "
+                         "column is no air pollutant and would be labelled as kg")
     return settings
+
+
+def check_mass_units(pollutants: dict, settings: dict) -> dict:
+    """Refuse a CO2 quantity or air pollutant whose summary total is not in kg; return the report entry.
+
+    CI01, CI03, CI05 and CI14 label these values as masses. A summary entry that names its unit
+    (``unit_total``) must name ``kg``; a non-mass component (e.g. a particle number) raises. Entries
+    without ``unit_total`` (summaries that name no unit) cannot be checked and are listed as such.
+    """
+    names = [settings["co2"], *settings["air"]]
+    checked = [name for name in names if "unit_total" in pollutants.get(name, {})]
+    wrong = {name: pollutants[name]["unit_total"] for name in checked if pollutants[name]["unit_total"] != "kg"}
+    if wrong:
+        raise ValueError(f"the emission summary gives {wrong} as the unit of the total of these configured pollutants; "
+                         f"{KEY_CO2} and {KEY_AIR} must name mass components (unit kg)")
+    unchecked = [name for name in names if name not in checked]
+    if unchecked:
+        logger.warning("%s the emission summary names no unit for %s: their kg labels are not checked", _LOG_TAG,
+                       unchecked)
+    return {"checked_kg": checked, "not_checked": unchecked,
+            "note": "units of the CO2 quantity and the air pollutants checked against the summary's unit_total; "
+                    "pollutants listed under not_checked carry no unit_total in the summary, so their unit was "
+                    "not checked"}
 
 
 def climate_rows(pollutants: dict, residents: float, settings: dict) -> list:
@@ -308,6 +335,7 @@ def execute(context):
     emissions = context.stage(EMISSIONS_STAGE)
     pollutants = emissions["summary"]["pollutants"]
     rows = climate_rows(pollutants, float(computed["residents_scaled"]), settings)
+    unit_check = check_mass_units(pollutants, settings)
 
     compute_dir = Path(context.path(COMPUTE_STAGE))
     link_zones = pd.read_csv(compute_dir / computed["link_zones_path"], dtype=str, keep_default_na=False)
@@ -348,6 +376,7 @@ def execute(context):
                                    "per-link file); CI01/CI05/CI15 cover the whole network and the whole simulated "
                                    "time. Values in kg; for the energy column MJ / 1000, as in the summary."},
               "energy_by_technology": technology_report,
+              "units": unit_check,
               "relations": {"file": RELATIONS_FILE_NAME, "compute_long": str(compute_long_path),
                             "status": relation_status,
                             "note": "Hypotheses naming an indicator the compute stage does not produce, evaluated "

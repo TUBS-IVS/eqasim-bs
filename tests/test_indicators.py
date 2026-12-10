@@ -271,9 +271,26 @@ def _climate_context(tmp_path, per_link, link_zones, zone_areas, compute_long):
     return context, values, per_link_file
 
 
-def test_the_climate_stage_scales_per_resident_values_and_names_its_pollutants(tmp_path):
+# unit_case: None = a summary that names no unit (checked nowhere); "units_named" = a summary with
+# unit_total per pollutant; the other two must be refused instead of labelling a non-mass value kg.
+@pytest.mark.parametrize("unit_case", [None, "units_named", "energy_as_air", "non_mass_unit"])
+def test_the_climate_stage_scales_per_resident_values_and_names_its_pollutants(tmp_path, unit_case):
     context, values, per_link_file = _climate_context(tmp_path, _PER_LINK, _LINK_ZONES, _ZONE_AREAS,
                                                       _gemeinde_long([]))
+    summary = context.stages[climate_stage.EMISSIONS_STAGE]["summary"]["pollutants"]
+    if unit_case == "energy_as_air":
+        values[climate_stage.KEY_AIR] = ["NOx", "FC_MJ"]
+        with pytest.raises(ValueError, match="FC_MJ"):
+            climate_stage.execute(context)
+        return
+    if unit_case in ("units_named", "non_mass_unit"):
+        for name, unit in (("CO2_rep", "kg"), ("FC_MJ", "GJ"), ("NOx", "kg")):
+            summary[name]["unit_total"] = unit
+    if unit_case == "non_mass_unit":
+        summary["NOx"]["unit_total"] = "thousand particles"
+        with pytest.raises(ValueError, match="NOx"):
+            climate_stage.execute(context)
+        return
     climate_stage.execute(context)
     long = pd.read_csv(tmp_path / "stage" / climate_stage.LONG_FILE_NAME, keep_default_na=False,
                        dtype={"zone_id": str, "qualifier": str})
@@ -294,6 +311,9 @@ def test_the_climate_stage_scales_per_resident_values_and_names_its_pollutants(t
     assert by_technology["unknown_vehicle_types"] == ["mystery_type"]
     assert by_technology["unknown_energy_share"] == pytest.approx(0.04)
     assert by_technology["sum_over_technologies_mwh"] == pytest.approx(by_technology["summary_total_mwh"])
+    named = unit_case == "units_named"
+    assert report["units"]["checked_kg"] == (["CO2_rep", "NOx"] if named else [])
+    assert report["units"]["not_checked"] == ([] if named else ["CO2_rep", "NOx"])
     # CI14 (hand-computed from _PER_LINK): grams -> t (CO2), MJ -> MWh, grams -> kg (NOx); x is outside.
     expected = {
         ("CO2_rep", "gemeinde", "03101000"): 0.8, ("CO2_rep", "gemeinde", "03151001"): 0.4,
