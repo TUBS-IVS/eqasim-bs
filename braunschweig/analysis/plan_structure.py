@@ -45,14 +45,16 @@ Comparison scale
 ``dep_hour_share_*``) so the difference reads in percentage points, and the PLAIN difference
 ``model - srv`` for everything else (``trips_per_person*``, ``tours_per_mobile``,
 ``nonhome_acts_per_mobile``, ``mean_work_activity_h``). The column keeps the name
-``delta_pp`` for both, so the metric name is what tells a reader the unit;
-:func:`is_share_metric` is the single place that decides.
+``delta_pp`` for both; the column ``delta_unit`` next to it states the unit of every row
+(:func:`delta_unit`: ``pp``, ``abs`` = the metric's own unit, ``count``), so a reader of the
+table does not have to derive it from the metric name. :func:`is_share_metric` and
+:func:`is_count_metric` are the single places that decide.
 
 Count metrics (``n_persons_unweighted``, ``n_persons_weighted``,
-``n_work_activities_measured``) are carried through the comparison for completeness, but
-their delta is NOT a scientifically meaningful quantity: the SrV side is an expanded survey
-of 18,223 respondents and the model side is a (possibly sampled) synthetic population. Read
-them as the two sides' sample sizes, never as a gap.
+``n_work_activities_measured``; ``delta_unit`` = ``count``) are carried through the comparison
+for completeness, but their delta is NOT a scientifically meaningful quantity: the SrV side is
+an expanded survey of 18,223 respondents and the model side is a (possibly sampled) synthetic
+population. Read them as the two sides' sample sizes, never as a gap.
 """
 from __future__ import annotations
 
@@ -89,8 +91,12 @@ SECONDS_PER_MINUTE = 60.0
 #: A metric whose value is a share in [0, 1]; its delta is reported in percentage points.
 SHARE_METRIC_PREFIXES = ("share_", "participation_", "purpose_share_", "dep_hour_share_")
 SHARE_METRIC_NAMES = ("mobility_rate",)
+#: A metric that counts persons or activities (a sample size of its side, never a gap).
+COUNT_METRIC_PREFIX = "n_"
+#: Values of the ``delta_unit`` column: percentage points, the metric's own unit, a count.
+DELTA_UNIT_PP, DELTA_UNIT_ABS, DELTA_UNIT_COUNT = "pp", "abs", "count"
 
-COMPARISON_COLUMNS = ["segment", "metric", "model", "srv", "delta_pp", "n_srv"]
+COMPARISON_COLUMNS = ["segment", "metric", "model", "srv", "delta_pp", "delta_unit", "n_srv"]
 MODEL_STRUCTURE_COLUMNS = ["segment", "metric", "value", "n_unweighted"]
 REFERENCE_INPUT_COLUMNS = ("segment", "metric", "value", "n_unweighted")
 
@@ -175,6 +181,19 @@ def _require_columns(frame: pd.DataFrame, required, name: str) -> None:
 def is_share_metric(metric: str) -> bool:
     """Whether ``metric`` is a share in [0, 1] (its delta is percentage points)."""
     return metric in SHARE_METRIC_NAMES or metric.startswith(SHARE_METRIC_PREFIXES)
+
+
+def is_count_metric(metric: str) -> bool:
+    """Whether ``metric`` is a count of persons or activities (its delta is no gap, module docstring)."""
+    return metric.startswith(COUNT_METRIC_PREFIX)
+
+
+def delta_unit(metric: str) -> str:
+    """Unit of the ``delta_pp`` value of ``metric``: ``pp`` for a share, ``count`` for a count metric,
+    else ``abs`` (the plain difference in the metric's own unit, e.g. trips per person or hours)."""
+    if is_share_metric(metric):
+        return DELTA_UNIT_PP
+    return DELTA_UNIT_COUNT if is_count_metric(metric) else DELTA_UNIT_ABS
 
 
 # --------------------------------------------------------------------------- harmonisation
@@ -399,6 +418,7 @@ def compare(model_long: pd.DataFrame, reference_long: pd.DataFrame) -> pd.DataFr
     share = merged["metric"].map(is_share_metric)
     difference = merged["model"] - merged["srv"]
     merged["delta_pp"] = np.where(share, difference * 100.0, difference)
+    merged["delta_unit"] = merged["metric"].map(delta_unit)
     merged = merged.sort_values(["segment", "metric"]).reset_index(drop=True)
 
     # Row presence, not value presence: a NaN value also occurs for a segment that is EMPTY

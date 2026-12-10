@@ -82,7 +82,8 @@ view and which absence state the numbers describe.
 Outputs, under ``<output_path>/<plan_structure_output_subdir>/``:
 
 * ``comparison.csv`` -- the full long comparison (segment, metric, model, srv, delta_pp,
-  n_srv) over the head-to-head universe
+  delta_unit, n_srv) over the head-to-head universe; ``delta_unit`` states the unit of
+  ``delta_pp`` per row (``plan_structure.delta_unit``)
 * ``headline.csv`` -- the ``all`` segment of the same table
 * ``by_kreis.csv`` -- the ``kreis_*`` rows, head-to-head Kreise plus the model-only ones
 * ``closure.csv`` -- the synthesised home-closure rates (a modelling assumption, reported as
@@ -571,6 +572,7 @@ def execute(context):
     model_only = model_only_long.rename(columns={"value": "model"})
     model_only["srv"] = float("nan")
     model_only["delta_pp"] = float("nan")
+    model_only["delta_unit"] = model_only["metric"].map(P.delta_unit)
     model_only["n_srv"] = float("nan")
 
     headline = comparison[comparison["segment"] == "all"].reset_index(drop=True)
@@ -636,9 +638,8 @@ def execute(context):
         if metric not in indexed.index:
             continue
         row = indexed.loc[metric]
-        unit = "pp" if P.is_share_metric(metric) else "abs"
         LOGGER.info("%s headline %s: model=%s srv=%s delta=%s %s", _LOG_TAG, metric,
-                    _fmt(row["model"]), _fmt(row["srv"]), _fmt(row["delta_pp"], 2), unit)
+                    _fmt(row["model"]), _fmt(row["srv"]), _fmt(row["delta_pp"], 2), row["delta_unit"])
     for _, row in deviations.iterrows():
         LOGGER.info("%s accepted deviation %s: model=%s srv=%s (%s)", _LOG_TAG,
                     row["deviation"], _fmt(row["model"]), _fmt(row["srv"]), row["note"])

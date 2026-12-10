@@ -200,10 +200,10 @@ def test_harmonise_model_marks_absent_persons_away_from_home():
 
 def test_compare_scales_share_metrics_to_percentage_points_and_keeps_counts_plain():
     model_long = pd.DataFrame({
-        "segment": ["all", "all"],
-        "metric": ["mobility_rate", "trips_per_person"],
-        "value": [1.0, 2.0],
-        "n_unweighted": [3, 3],
+        "segment": ["all", "all", "all"],
+        "metric": ["mobility_rate", "trips_per_person", "n_persons_unweighted"],
+        "value": [1.0, 2.0, 3.0],
+        "n_unweighted": [3, 3, 3],
     })
     comparison = P.compare(model_long, _reference_two_rows())
 
@@ -215,6 +215,10 @@ def test_compare_scales_share_metrics_to_percentage_points_and_keeps_counts_plai
     assert mobility["n_srv"] == 100
     rate = comparison[comparison["metric"] == "trips_per_person"].iloc[0]
     assert rate["delta_pp"] == pytest.approx(-1.0)              # plain difference
+    # The unit of every row is stated in the table: a count difference under the name delta_pp
+    # was read as percentage points (postmortem prod100_cold_20261205).
+    assert dict(zip(comparison["metric"], comparison["delta_unit"])) == {
+        "mobility_rate": "pp", "trips_per_person": "abs", "n_persons_unweighted": "count"}
 
 
 def test_compare_keeps_model_only_and_reference_only_rows_without_a_delta():
@@ -639,6 +643,7 @@ def test_execute_writes_the_comparison_against_the_committed_reference(tmp_path,
                          & (by_kreis["metric"] == "mobility_rate")].iloc[0]
     assert wolfsburg["model"] == pytest.approx(0.0)      # the single Wolfsburg person is immobile
     assert np.isnan(wolfsburg["srv"]) and np.isnan(wolfsburg["delta_pp"])
+    assert wolfsburg["delta_unit"] == "pp"               # the model-only rows state their unit too
     assert "kreis_03101" in set(by_kreis["segment"])
 
     closure = pd.read_csv(out_dir / "closure.csv")
