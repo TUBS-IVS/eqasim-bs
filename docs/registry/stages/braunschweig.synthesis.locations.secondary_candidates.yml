@@ -47,9 +47,11 @@ notes: >-
   secondary_escort_education_source at facilities (meaning at its place in configs/base_bs.yml) the
   education escort candidates (sec_edu_<facility id>) are the facilities of braunschweig.data.schools.kita_facilities,
   braunschweig.data.schools.facilities and braunschweig.data.schools.university_facilities, requested only for
-  the education types the escort draw (escort_locations_activities / escort_locations_weights) can ask for;
-  the school weight reads the committed SrV split (data record srv2023_escort_school_level_shares, config key
+  the education types the escort draw (escort_locations_activities / escort_locations_weights) can ask for,
+  plus data.spatial.municipalities: each candidate gets the municipality it lies in as commune_id
+  (commune_of_points, the join of the landuse candidates), a facility outside every municipality is left out
+  and counted; the school weight reads the committed SrV split (data record srv2023_escort_school_level_shares, config key
   secondary_escort_school_level_shares_path, hashed in validate()). append_escort_candidates
-  (secondary_chainsolvers/candidates.py) logs per type the candidates, capacity and the facilities left out
-  without capacity, and raises when a requested type keeps no candidate. osm_area keeps the OSM features of
+  (secondary_chainsolvers/candidates.py) logs per type the candidates, capacity, the facilities merged at one point
+  and those left out outside the region or without capacity, and raises when a requested type keeps no candidate. osm_area keeps the OSM features of
   synthesis.locations.education and requests none of the facility stages.

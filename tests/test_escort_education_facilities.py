@@ -5,9 +5,11 @@ places / pupils / students a facility holds; the SrV split between primary and o
 being lost (a large secondary school outweighing the primary schools the SrV legs mostly go
 to); a facility without capacity still drawing escorts; a drawn type without any candidate
 passing silently; a school with several levels, or two university sites sharing one building,
-becoming several candidates at one point; a surrounding university outside the region becoming
-an escort destination; and the osm_area switch changing today's frame, its counters or its
-warnings, or still requesting the facility stages.
+becoming several candidates at one point (or the merge dropping a capacity); a facility outside
+every municipality (a surrounding university) becoming an escort destination, or a kept candidate
+without its municipality, which the comparison of legs leaving the home municipality needs; and the
+osm_area switch changing today's frame, its counters or its warnings, or still requesting the
+facility stages.
 
 Synthetic frames only; the real-data check is in the task report of #748 (Task 6d).
 """
@@ -32,6 +34,8 @@ KITA_STAGE = "braunschweig.data.schools.kita_facilities"
 SCHOOL_STAGE = "braunschweig.data.schools.facilities"
 UNIVERSITY_STAGE = "braunschweig.data.schools.university_facilities"
 EDUCATION_STAGE = "synthesis.locations.education"
+MUNICIPALITY_STAGE = "data.spatial.municipalities"
+COMMUNE_B = "031580037037"
 #: The primary / other school split of a hypothetical SrV table (the committed one is read only
 #: by tests/test_derive_escort_location_weights.py).
 SHARES = {("grundschule",): 0.6, ("sekundar_1", "oberstufe", "bbs"): 0.4}
@@ -79,6 +83,19 @@ def _universities():
         geometry=[Point(300, 300), Point(300, 300), Point(320, 300), Point(-60000, 0)], crs=CRS)
 
 
+def _municipalities(commune_ids=(COMMUNE, COMMUNE_B)):
+    """data.spatial.municipalities: commune A west of x = 205, commune B east of it; the point
+    (-60000, 0) lies outside both."""
+    return gpd.GeoDataFrame({"commune_id": list(commune_ids)},
+                            geometry=[box(-1000, -1000, 205, 1000), box(205, -1000, 5000, 1000)], crs=CRS)
+
+
+def _append(facilities, shares=None, municipalities=None):
+    return sc.append_escort_candidates(
+        _base_candidates(), facilities=facilities, school_level_shares=shares,
+        df_municipalities=_municipalities() if municipalities is None else municipalities)
+
+
 def _escort_weights(out, offer):
     rows = out[out[offer].astype(bool)]
     return dict(zip(rows["location_id"], rows["pot_escort_edu"].astype(float)))
@@ -92,9 +109,17 @@ def _facility_log(printed, education_type):
     return int(numbers.group(1)), float(numbers.group(2))
 
 
+def _facility_count(printed, education_type, label):
+    """The count before ``label`` in the stage's per-type line (0 when the line does not name it)."""
+    line = next(text for text in printed.splitlines()
+                if f"escort facilities {education_type}:" in text)
+    found = re.search(r"(\d+) " + label, line)
+    return int(found.group(1)) if found else 0
+
+
 def test_kindergarten_escort_weight_is_the_place_count(capsys):
     kitas = _kitas()
-    out = sc.append_escort_candidates(_base_candidates(), facilities={"kindergarten": kitas})
+    out = _append({"kindergarten": kitas})
     assert _escort_weights(out, "offers_escort_edu_kindergarten") == {
         "sec_edu_kita_0": 12.5, "sec_edu_kita_1": 40.0}
     edu = out[out["location_id"].str.startswith("sec_edu_")].set_index("location_id")
@@ -112,9 +137,9 @@ def test_school_escort_follows_the_srv_split_between_primary_and_other_schools(c
     capacity x share x 1,400 / group pupils: abs_1 100 x 0.6 x 3.5 = 210, abs_2 630,
     abs_3 (600 + 200) x 0.4 x 1.4 = 448 (one candidate for its two levels), bbs_4 112.
     The primary schools hold 840 / 1,400 = 0.6 of the weight although they hold 29 % of the
-    pupils; the total stays the 1,400 pupils."""
-    out = sc.append_escort_candidates(_base_candidates(), facilities={"school": _schools()},
-                                      school_level_shares=SHARES)
+    pupils; the total stays the 1,400 pupils. abs_3's two level rows merge: one merge, both
+    capacities summed."""
+    out = _append({"school": _schools()}, SHARES)
     weights = _escort_weights(out, "offers_escort_edu_school")
     assert weights == pytest.approx({"sec_edu_abs_1": 210.0, "sec_edu_abs_2": 630.0,
                                      "sec_edu_abs_3": 448.0, "sec_edu_bbs_4": 112.0})
@@ -122,30 +147,27 @@ def test_school_escort_follows_the_srv_split_between_primary_and_other_schools(c
     assert primary / sum(weights.values()) == pytest.approx(0.6)
     assert not out.loc[out["offers_escort_edu_school"].astype(bool),
                        ["offers_escort_edu_kindergarten", "offers_escort_edu_university"]].to_numpy().any()
-    assert _facility_log(capsys.readouterr().out, "school") == (4, 1400.0)
+    printed = capsys.readouterr().out
+    assert _facility_log(printed, "school") == (4, 1400.0)
+    assert _facility_count(printed, "school", "merged") == 1
 
 
 def test_university_escort_is_the_local_sites_one_candidate_per_building(capsys):
-    """Two local sites sharing a building are one candidate with both enrollments; the
-    surrounding institution outside the region is no escort candidate."""
-    out = sc.append_escort_candidates(_base_candidates(), facilities={"university": _universities()})
+    """Two local sites sharing a building are one candidate with both enrollments (one merge);
+    the surrounding institution lies outside every municipality and is no escort candidate."""
+    out = _append({"university": _universities()})
     assert _escort_weights(out, "offers_escort_edu_university") == {
         "sec_edu_uni_loc_hbk_0": 1000.0, "sec_edu_uni_loc_tu_1": 250.0}
-    assert _facility_log(capsys.readouterr().out, "university") == (2, 1250.0)
-
-    # The path without the student flows has no scope column; its surrounding ids say it.
-    unscoped = _universities().drop(columns=["destination_id", "scope", "site_ags8"])
-    out = sc.append_escort_candidates(_base_candidates(), facilities={"university": unscoped})
-    assert _escort_weights(out, "offers_escort_edu_university") == {
-        "sec_edu_uni_loc_hbk_0": 1000.0, "sec_edu_uni_loc_tu_1": 250.0}
+    printed = capsys.readouterr().out
+    assert _facility_log(printed, "university") == (2, 1250.0)
+    assert _facility_count(printed, "university", "merged") == 1
+    assert _facility_count(printed, "university", "outside every municipality") == 1
 
 
 def test_facility_without_capacity_is_no_candidate(capsys):
     universities = _universities()
     universities.loc[universities["location_id"] == "uni_loc_tu_1", "capacity"] = 0.0
-    out = sc.append_escort_candidates(
-        _base_candidates(),
-        facilities={"kindergarten": _kitas((12.5, 0.0, np.nan)), "university": universities})
+    out = _append({"kindergarten": _kitas((12.5, 0.0, np.nan)), "university": universities})
     assert _escort_weights(out, "offers_escort_edu_kindergarten") == {"sec_edu_kita_0": 12.5}
     assert _escort_weights(out, "offers_escort_edu_university") == {"sec_edu_uni_loc_hbk_0": 1000.0}
     assert not out["location_id"].isin(["sec_edu_kita_1", "sec_edu_kita_2", "sec_edu_uni_loc_tu_1"]).any()
@@ -155,7 +177,7 @@ def test_facility_without_capacity_is_no_candidate(capsys):
     assert re.search(r"\b2\b[^\d]*without capacity", kita_line)
 
     with pytest.raises(ValueError, match="negative capacity"):
-        sc.append_escort_candidates(_base_candidates(), facilities={"kindergarten": _kitas((5.0, -1.0))})
+        _append({"kindergarten": _kitas((5.0, -1.0))})
 
 
 @pytest.mark.parametrize("facilities, shares, message", [
@@ -172,8 +194,30 @@ def test_facility_without_capacity_is_no_candidate(capsys):
         "shares_not_finite", "school_without_shares"])
 def test_type_without_candidates_raises(facilities, shares, message):
     with pytest.raises(ValueError, match=message):
-        sc.append_escort_candidates(_base_candidates(), facilities=facilities,
-                                    school_level_shares=shares)
+        _append(facilities, shares)
+
+
+def test_escort_facility_gets_its_municipality(capsys):
+    """Every kept candidate carries the municipality its point lies in (commune and IRIS id, as the
+    landuse candidates get theirs); a Kita outside every municipality is no candidate, counted with
+    a warning; a municipality without an id, or no municipality frame at all, raises."""
+    kitas = _kitas((12.5, 40.0, 8.0))
+    kitas.loc[2, "geometry"] = Point(-60000, 0)
+    out = _append({"kindergarten": kitas, "school": _schools()}, SHARES)
+    edu = out[out["location_id"].str.startswith("sec_edu_")].set_index("location_id")
+    assert edu["commune_id"].to_dict() == {
+        "sec_edu_kita_0": COMMUNE, "sec_edu_kita_1": COMMUNE, "sec_edu_abs_1": COMMUNE,
+        "sec_edu_abs_2": COMMUNE_B, "sec_edu_abs_3": COMMUNE_B, "sec_edu_bbs_4": COMMUNE_B}
+    assert edu["iris_id"].equals(edu["commune_id"])
+    printed = capsys.readouterr().out
+    assert _facility_count(printed, "kindergarten", "outside every municipality") == 1
+    kita_line = next(t for t in printed.splitlines() if "escort facilities kindergarten:" in t)
+    assert kita_line.startswith("WARNING")
+
+    with pytest.raises(ValueError, match="municipality"):
+        _append({"kindergarten": _kitas()}, municipalities=_municipalities(("", COMMUNE_B)))
+    with pytest.raises(ValueError, match="df_municipalities"):
+        sc.append_escort_candidates(_base_candidates(), facilities={"kindergarten": _kitas()})
 
 
 # --------------------------------------------------------------------------- #
@@ -238,6 +282,7 @@ def _stage_context(source, **extra_config):
         "braunschweig.data.buildings": residential,
         EDUCATION_STAGE: _osm_education(),
         KITA_STAGE: _kitas(), SCHOOL_STAGE: _schools(), UNIVERSITY_STAGE: _universities(),
+        MUNICIPALITY_STAGE: _municipalities(),
     })
 
 
@@ -248,12 +293,12 @@ def test_osm_area_switch_is_todays_frame_without_counter_moves_or_warnings(caplo
     context = _stage_context("osm_area")
     secondary_candidates.configure(context)
     assert EDUCATION_STAGE in context.requested_stages
-    assert not {KITA_STAGE, SCHOOL_STAGE, UNIVERSITY_STAGE} & set(context.requested_stages)
+    assert not {KITA_STAGE, SCHOOL_STAGE, UNIVERSITY_STAGE, MUNICIPALITY_STAGE} & set(context.requested_stages)
     assert not {"escort_locations_activities", "escort_locations_weights",
                 "secondary_escort_school_level_shares_path"} & set(context.requested_config)
     with caplog.at_level(logging.INFO):
         out = secondary_candidates.execute(context)
-    assert not {KITA_STAGE, SCHOOL_STAGE, UNIVERSITY_STAGE} & set(context.requested_stages)
+    assert not {KITA_STAGE, SCHOOL_STAGE, UNIVERSITY_STAGE, MUNICIPALITY_STAGE} & set(context.requested_stages)
 
     edu = out[out["location_id"].str.startswith("sec_edu_")].set_index("location_id")
     assert edu["pot_escort_edu"].to_dict() == {"sec_edu_0": 100.0, "sec_edu_1": 400.0}
@@ -288,7 +333,7 @@ def test_facilities_source_is_the_default_and_follows_the_draw(tmp_path, capsys)
     context = _stage_context(None, **draw)
     del context._stages[UNIVERSITY_STAGE]  # not drawn, so never requested
     secondary_candidates.configure(context)
-    assert {KITA_STAGE, SCHOOL_STAGE} <= set(context.requested_stages)
+    assert {KITA_STAGE, SCHOOL_STAGE, MUNICIPALITY_STAGE} <= set(context.requested_stages)
     assert EDUCATION_STAGE not in context.requested_stages
     assert UNIVERSITY_STAGE not in context.requested_stages
     out = secondary_candidates.execute(context)
@@ -297,6 +342,8 @@ def test_facilities_source_is_the_default_and_follows_the_draw(tmp_path, capsys)
     assert _escort_weights(out, "offers_escort_edu_kindergarten") == {
         "sec_edu_kita_0": 12.5, "sec_edu_kita_1": 40.0}
     assert not out["offers_escort_edu_university"].any()
+    escort_communes = out.loc[out["location_id"].str.startswith("sec_edu_"), "commune_id"]
+    assert set(escort_communes) == {COMMUNE, COMMUNE_B}
     capsys.readouterr()
 
     token = secondary_candidates.validate(context)

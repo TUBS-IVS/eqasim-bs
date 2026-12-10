@@ -51,7 +51,8 @@ _DWELLING_SLOTS_STAGE = "braunschweig.synthesis.locations.dwelling_slots"
 
 #: Source of the education escort candidates (issue #748); meaning of the two values: the comment
 #: at the key in configs/base_bs.yml. Only ``facilities`` requests the facility stages below, the
-#: escort draw keys and the SrV school split; only ``osm_area`` requests synthesis.locations.education.
+#: municipalities (for the candidates' commune), the escort draw keys and the SrV school split; only
+#: ``osm_area`` requests synthesis.locations.education.
 KEY_ESCORT_EDUCATION_SOURCE = "secondary_escort_education_source"
 ESCORT_EDUCATION_SOURCE_FACILITIES = "facilities"
 ESCORT_EDUCATION_SOURCE_OSM_AREA = "osm_area"
@@ -205,6 +206,8 @@ def configure(context):
                     context.config("escort_locations_weights", DEFAULT_ESCORT_LOCATIONS_WEIGHTS))
                 for stage in drawn.values():
                     context.stage(stage)
+                # Every facility candidate gets the municipality it lies in (issue #748).
+                context.stage("data.spatial.municipalities")
                 if "school" in drawn:
                     context.config(KEY_ESCORT_SCHOOL_LEVEL_SHARES_PATH,
                                    DEFAULT_ESCORT_SCHOOL_LEVEL_SHARES_PATH)
@@ -384,7 +387,8 @@ def execute(context):
                 read_escort_school_level_shares(context.config(KEY_ESCORT_SCHOOL_LEVEL_SHARES_PATH))
                 if "school" in facilities else None)
             df_secondary = append_escort_candidates(
-                df_secondary, facilities=facilities, school_level_shares=school_level_shares)
+                df_secondary, facilities=facilities, school_level_shares=school_level_shares,
+                df_municipalities=context.stage("data.spatial.municipalities"))
 
     if srv_location_types:
         from braunschweig.data.bosserhof_location_category import BUILDING_CATEGORIES

@@ -103,20 +103,26 @@ a run and a comparison of the realised visit destinations with a committed refer
 - **D8.** An education escort that the escort draw places (not the one anchored at a child of the household,
   `escort_household_link`, which is unchanged) chooses among the facilities the primary education placement
   uses: Kitas of `braunschweig.data.schools.kita_facilities`, schools of `braunschweig.data.schools.facilities`
-  and the local university sites of `braunschweig.data.schools.university_facilities`. Their `pot_escort_edu`
-  is what they hold: places, pupils, students. A facility without capacity is no candidate; facilities at one
-  point (the levels of one school, two university sites sharing a building) are one candidate. The stage reads
-  the facility stages only of the education types the escort draw can ask for and raises when one of them has
-  no candidate. The config key `secondary_escort_education_source` (meaning at its place in
-  `configs/base_bs.yml`) switches back to the OSM features weighted by area x floors.
+  and the university sites of `braunschweig.data.schools.university_facilities`. Their `pot_escort_edu`
+  is what they hold: places, pupils, students. A facility outside every municipality of
+  `data.spatial.municipalities`, the region the in-area candidates cover (on the university stage's flows path
+  these are the surrounding institutions), is no candidate; every candidate carries the municipality it lies in
+  as its `commune_id`, by the point-in-municipality join the landuse candidates use, because the share of legs
+  that leave the home municipality is read from it. A facility without capacity is no candidate; facilities
+  at one point (the levels of one school, two university sites sharing a building) are one candidate with
+  their capacities summed. The stage log counts each of these. The stage reads the facility stages only of the
+  education types the escort draw can ask for and raises when one of them has no candidate. The config key
+  `secondary_escort_education_source` (meaning at its place in `configs/base_bs.yml`) switches back to the
+  OSM features weighted by area x floors.
 - **D9.** Schools: SrV separates an escort to a Grundschule from one to another school; the split is the
   committed table of the data record `srv2023_escort_school_level_shares`, which also states its assumption on
   vocational schools. A school's weight is its pupils x the share of its group x the pupils of all schools /
   the pupils of its group: inside a group the pupils decide, each group gets its SrV share of the school
-  escorts, and the weights sum to the pupils. The plan wrote capacity x share / group pupils; the factor of
-  all pupils is one constant for every school candidate, so it cancels under the `log` transform of D4, and it
-  keeps the three types of `pot_escort_edu` in persons under the production transform `linear`, where the
-  plan's form would make every school weight a fraction of one and leave the school escort almost to distance alone.
+  escorts, and the weights sum to the pupils (a pupil-equivalent scale). The plan wrote capacity x share /
+  group pupils; the factor of all pupils is one constant for every school candidate, so it cancels under the
+  `log` transform of D4, and it keeps the three types of `pot_escort_edu` in persons under the production
+  transform `linear`, where the plan's form would make every school weight a fraction of one and leave the
+  school escort almost to distance alone.
 - **Why.** By OSM area x floors with default floors, a nursery mapped as its grounds weighs many times one
   mapped as a building, whatever the children it holds (issue #748; the Codex review asked to align the
   primary and the escort facility identities and weights). The primary placement already gives every facility
