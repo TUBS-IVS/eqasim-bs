@@ -29,14 +29,15 @@ DEFAULT_HOUSEHOLD_SPEC = [
 ]
 # The names are those of the fleet vehicle table: euro_class from the fleet sampler
 # (braunschweig.synthesis.vehicles.fleet_sampling_de), engine_power_kw and displacement_ccm from the
-# HSN/TSN matcher (braunschweig.data.kba.hsn_tsn.HSN_TSN_COLUMNS); tests/test_fleet_consistency_e2e.py
-# ties every entry to the real fleet output. The fuel is the powertrain column (no separate entry).
+# HSN/TSN matcher (braunschweig.data.kba.hsn_tsn.attach_hsn_tsn); tests/test_fleet_consistency_e2e.py
+# ties every entry to the real fleet output (data-gated: it runs only where the fleet inputs exist).
+# The fuel is the powertrain column (no separate entry).
 DEFAULT_VEHICLE_SPEC = [
     ("brand", "categorical"), ("powertrain", "categorical"),
     ("euro_class", "categorical"),
     ("engine_power_kw", "numeric"), ("displacement_ccm", "numeric"),
     # Task 8 (Feature P): per-vehicle match provenance columns.
-    # Absent columns are silently skipped (INFO log) for runs without these cols.
+    # A run without these columns still exports; write_geo_package names them at WARNING.
     ("hsn_tsn_match_tier", "categorical"),
     ("brand_source", "categorical"),
     ("powertrain_feasibility", "categorical"),
@@ -145,7 +146,8 @@ def write_geo_package(out_dir, persons, households, vehicles,
         Polygon layer keyed on ``ars5``; attribute aggregates are joined here.
     person_spec / household_spec / vehicle_spec:
         List of ``(column, kind)`` pairs overriding the defaults. Absent columns
-        are silently skipped (INFO log).
+        are not aggregated; they are named once per table at WARNING
+        (:func:`_log_spec_coverage`).
     deviation_kreis / deviation_gemeinde:
         Optional wide DataFrames with columns ``ars5`` / ``commune_id`` plus
         ``'<control>__<category>_delta_pp'`` deviation columns. When provided
