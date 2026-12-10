@@ -12,9 +12,9 @@ code:
 - eqasim_common/locations/education.py
 - eqasim_common/data/osm/education_sites.py
 decisions:
-- ADR-0228
+- ADR-0229
 notes: Drops the education site polygons flagged by eqasim_common.data.osm.locations, so a site with its own
-  buildings is counted once (ADR-0228, switch education_sites_counted_once, default true), and writes the
+  buildings is counted once (ADR-0229, switch education_sites_counted_once, default true), and writes the
   dropped counts and weight shares per type to education_report.json in its cache folder.
 pipelines:
   popsim_mid: active

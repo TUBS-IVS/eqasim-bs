@@ -10,10 +10,13 @@ code:
 - eqasim_common/data/osm/locations.py
 - eqasim_common/data/osm/education_sites.py
 decisions:
-- ADR-0228
+- ADR-0229
 notes: Flags education site polygons that contain their own buildings (column education_site_with_buildings,
   computed per chunk on the polygons before the centroid replaces them; False for every other location
-  type). The rule is ADR-0228; the education stage drops the flagged rows.
+  type). The rule is ADR-0229; the education stage drops the flagged rows. With the switch
+  education_osm_read_all_sites (default true) a chunk whose pyrosm read raises is read again without
+  relations, education nodes and amenity=childcare are read, and the counts go to
+  osm_locations_report.json in its cache folder (ADR-0229, "Every education site is read").
 pipelines:
   popsim_mid: active
   popsim_open: active

@@ -1,4 +1,4 @@
-"""An OSM education site polygon is counted once when its own buildings are present (ADR-0228, #748).
+"""An OSM education site polygon is counted once when its own buildings are present (ADR-0229, #748).
 
 The synthetic tests run both stages end to end on one municipality: a fake ``pyrosm`` feeds
 ``eqasim_common.data.osm.locations.execute`` (which flags sites on the polygons, before the
@@ -80,6 +80,9 @@ def _load_osm_stage(monkeypatch, education_rows, work_rows=None):
                 return _features(work_rows)
             return None
 
+        def get_data_by_custom_criteria(self, custom_filter, **kwargs):
+            return None  # no ways-only retry result and no nodes: this file tests the site rule only
+
     monkeypatch.setitem(sys.modules, "pyrosm", types.SimpleNamespace(OSM=_FakeOSM))
     # setitem first so the undo also removes the module imported below when it was absent before
     monkeypatch.setitem(sys.modules, "eqasim_common.data.osm.locations", None)
@@ -92,10 +95,13 @@ def _zones():
                             geometry=[geo.box(-1000.0, -1000.0, 1000.0, 1000.0)], crs=CRS)
 
 
-def _run_osm_stage(monkeypatch, education_rows, work_rows=None):
+def _run_osm_stage(monkeypatch, tmp_path, education_rows, work_rows=None):
     module = _load_osm_stage(monkeypatch, education_rows, work_rows)
+    osm_path = tmp_path / "osm_stage"
+    osm_path.mkdir(parents=True, exist_ok=True)
     context = _Context({"data.spatial.iris": _zones(), "eqasim_common.data.osm.chunked": ["A"],
-                        "data.spatial.municipalities": _zones()})
+                        "data.spatial.municipalities": _zones()},
+                       config={"education_osm_read_all_sites": True}, path=str(osm_path))
     return module.execute(context)
 
 
@@ -118,7 +124,7 @@ def _real_rows(result):
 
 @pytest.mark.parametrize("education_type", ["kindergarten", "school", "university"])
 def test_site_with_same_type_buildings_is_dropped(monkeypatch, tmp_path, education_type):
-    df_osm = _run_osm_stage(monkeypatch, [(SITE, None, education_type), (OWN_BUILDING, education_type, None)])
+    df_osm = _run_osm_stage(monkeypatch, tmp_path, [(SITE, None, education_type), (OWN_BUILDING, education_type, None)])
 
     result, _ = _run_education_stage(df_osm, tmp_path)
 
@@ -128,7 +134,7 @@ def test_site_with_same_type_buildings_is_dropped(monkeypatch, tmp_path, educati
 
 def test_other_type_building_keeps_the_site(monkeypatch, tmp_path):
     # a kindergarten site containing a school building: the school is not the kindergarten's own building
-    df_osm = _run_osm_stage(monkeypatch, [(SITE, None, "kindergarten"), (OWN_BUILDING, "school", None)])
+    df_osm = _run_osm_stage(monkeypatch, tmp_path, [(SITE, None, "kindergarten"), (OWN_BUILDING, "school", None)])
 
     result, _ = _run_education_stage(df_osm, tmp_path)
 
@@ -138,7 +144,7 @@ def test_other_type_building_keeps_the_site(monkeypatch, tmp_path):
 def test_site_without_buildings_stays(monkeypatch, tmp_path):
     # an own building OUTSIDE the site (in OTHER_SITE's place) does not count for it
     outside_building = geo.box(200.0, 200.0, 220.0, 220.0)
-    df_osm = _run_osm_stage(monkeypatch, [(SITE, None, "school"), (outside_building, "school", None)])
+    df_osm = _run_osm_stage(monkeypatch, tmp_path, [(SITE, None, "school"), (outside_building, "school", None)])
 
     result, _ = _run_education_stage(df_osm, tmp_path)
 
@@ -147,16 +153,16 @@ def test_site_without_buildings_stays(monkeypatch, tmp_path):
 
 def test_generic_building_with_amenity_is_not_an_own_building(monkeypatch, tmp_path):
     # building=yes + amenity=kindergarten is itself a site, never the own building of another site
-    df_osm = _run_osm_stage(monkeypatch, [(SITE, None, "kindergarten"), (OWN_BUILDING, "yes", "kindergarten")])
+    df_osm = _run_osm_stage(monkeypatch, tmp_path, [(SITE, None, "kindergarten"), (OWN_BUILDING, "yes", "kindergarten")])
 
     result, _ = _run_education_stage(df_osm, tmp_path)
 
     assert _real_rows(result) == [("kindergarten", 800.0), ("kindergarten", 20000.0)]
 
 
-def test_flag_is_false_for_other_location_types(monkeypatch):
+def test_flag_is_false_for_other_location_types(monkeypatch, tmp_path):
     rows = [(SITE, None, "school"), (OWN_BUILDING, "school", None)]
-    df_osm = _run_osm_stage(monkeypatch, rows, work_rows=rows)
+    df_osm = _run_osm_stage(monkeypatch, tmp_path, rows, work_rows=rows)
 
     assert df_osm[FLAG].dtype == bool
     work = df_osm[df_osm["location_type"] == "work"]
@@ -167,7 +173,7 @@ def test_flag_is_false_for_other_location_types(monkeypatch):
 
 
 def test_dropped_count_and_weight_share_are_reported(monkeypatch, tmp_path, capsys):
-    df_osm = _run_osm_stage(monkeypatch, [
+    df_osm = _run_osm_stage(monkeypatch, tmp_path, [
         (SITE, None, "kindergarten"), (OWN_BUILDING, "kindergarten", None), (OTHER_SITE, None, "school")])
     capsys.readouterr()  # the OSM stage's own floors warning is not part of this contract
 
@@ -191,7 +197,7 @@ def test_dropped_count_and_weight_share_are_reported(monkeypatch, tmp_path, caps
 
 
 def test_switch_off_keeps_every_row_without_counter_moves_or_warnings(monkeypatch, tmp_path, capsys):
-    df_osm = _run_osm_stage(monkeypatch, [(SITE, None, "kindergarten"), (OWN_BUILDING, "kindergarten", None)])
+    df_osm = _run_osm_stage(monkeypatch, tmp_path, [(SITE, None, "kindergarten"), (OWN_BUILDING, "kindergarten", None)])
     capsys.readouterr()
 
     off_result, off_report = _run_education_stage(df_osm, tmp_path / "off", enabled=False)
