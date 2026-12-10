@@ -480,7 +480,7 @@ def _world(tmp_path, persons, workplaces, *, config=None, site_of=None):
               X.KEY_MAX_NO_PARTNER_SHARE: 1.0, X.KEY_MAX_UNCLASSIFIED_SHARE: 1.0,
               X.KEY_SITE_FLOORS_ENABLED: True, **_floor_tables(tmp_path, directory="default_floor_tables"),
               X.KEY_SITE_FLOORS_WARN_MIN_CLASS_READ_RATE: 0.5, X.KEY_SITE_FLOORS_WARN_SHORTFALL_RATE: 0.5,
-              X.KEY_SITE_FLOORS_WARN_UNPAIRED_RATE: 0.10, X.KEY_SITE_FLOORS_MAX_ITERATIONS: 200}
+              X.KEY_SITE_FLOORS_WARN_UNPAIRED_RATE: None, X.KEY_SITE_FLOORS_MAX_ITERATIONS: 1000}
     values.update(config or {})
     out_dir = tmp_path / "cache"
     out_dir.mkdir(exist_ok=True)
@@ -705,7 +705,8 @@ def test_the_stage_declares_its_keys_with_one_default_each():
     assert X.KEY_SITES_PATH == S.KEY_SITES_PATH and declared[X.KEY_SITES_PATH] == S.DEFAULT_SITES_PATH
     assert [declared[key] for key in (X.KEY_SITE_FLOORS_WARN_MIN_CLASS_READ_RATE, X.KEY_SITE_FLOORS_WARN_SHORTFALL_RATE,
                                       X.KEY_SITE_FLOORS_WARN_UNPAIRED_RATE, X.KEY_SITE_FLOORS_MAX_ITERATIONS)] == \
-        [0.5, 0.5, 0.10, 200]
+        [0.5, 0.5, None, F.DEFAULT_MAX_ITERATIONS]
+    assert F.DEFAULT_MAX_ITERATIONS == 1000
 
 
 # --------------------------------------------------------------------------- floors of the shift sites (#709 part 2)
@@ -831,6 +832,10 @@ def test_the_reserved_slots_of_every_class_are_drawn(floor, n_site):
     reservations = F.allocate_site_floors(*E.cell_supply(workers, **KW), floors)
     assert reservations.groupby("shift_class")["reserved"].sum().to_dict() == {"early": floor, "evening": floor,
                                                                                "late": floor}
+    # the diagnostic counts what evening can choose from: its 2 * floor own slots, the site and the 60 ordinary
+    # slots, without the 2 * floor site slots held back for late and early
+    cells = E.exchange_pairs(workers, random_seed=0, site_reservations=reservations, **KW).attrs["cells"]
+    assert cells.set_index("shift_class").loc["evening", "serviceable_positive_slots"] == n_site + 60
     for seed in range(20):
         result = E.exchange_pairs(workers, random_seed=seed, site_reservations=reservations, **KW).attrs["reserved"]
         assert (result["drawn"] == result["reserved"]).all() and (result["paired"] == result["reserved"]).all(), \
@@ -960,14 +965,28 @@ def test_unknown_floor_site_raises(tmp_path, tables, named):
 def test_reserved_slots_without_a_person_are_reported_and_warned(tmp_path, caplog):
     # The late persons live 40 km west of the plant (their own commute stays 12 to 13 km): every swap onto a reserved
     # slot leaves their band, so both reserved late slots end without a late person.
-    context, _, out_dir = _plant_world(tmp_path, late_home_x=-40000.0)
-    with caplog.at_level("WARNING", logger=X.__name__):
-        X.execute(context)
-    table = pd.read_csv(out_dir / X.SITE_FLOORS_NAME, dtype={"id": str})
-    late = table[(table["grouping"] == "site") & (table["shift_class"] == "late")].iloc[0]
-    assert late[["reserved", "drawn", "paired", "shortfall", "paired_shortfall"]].tolist() == [2, 2, 0, 0, 2]
-    assert any(X.KEY_SITE_FLOORS_WARN_UNPAIRED_RATE in record.getMessage() and "late" in record.getMessage()
-               for record in caplog.records)
+    # Unset, the threshold is a third of the configured no-partner limit (1.0 in the fixture); set explicitly, it
+    # wins. 2 of 2 reserved late slots stay empty: 1.0 >= both thresholds, also the explicit 1.0 (>=, like the
+    # stage's other warnings).
+    cases = (({}, 1.0 / 3.0), ({X.KEY_SITE_FLOORS_WARN_UNPAIRED_RATE: 1.0}, 1.0))
+    for config, expected_threshold in cases:
+        caplog.clear()
+        context, _, out_dir = _plant_world(tmp_path, late_home_x=-40000.0, config=config)
+        with caplog.at_level("WARNING", logger=X.__name__):
+            X.execute(context)
+        table = pd.read_csv(out_dir / X.SITE_FLOORS_NAME, dtype={"id": str})
+        late = table[(table["grouping"] == "site") & (table["shift_class"] == "late")].iloc[0]
+        assert late[["reserved", "drawn", "paired", "shortfall", "paired_shortfall"]].tolist() == [2, 2, 0, 0, 2]
+        thresholds = json.loads((out_dir / X.REPORT_NAME).read_text())["site_floors"]["thresholds"]
+        assert thresholds["warn_unpaired_rate"] == pytest.approx(expected_threshold)
+        assert any(X.KEY_SITE_FLOORS_WARN_UNPAIRED_RATE in record.getMessage() and "late" in record.getMessage()
+                   for record in caplog.records)
+    # the derived threshold follows the configured no-partner limit, not a fixed 0.10 (0.6 / 3 = 0.2); a stage run
+    # with a limit below 1 would stop on the persons without a partner of this fixture, so the rule is read directly
+    values = {X.KEY_SITE_FLOORS_WARN_MIN_CLASS_READ_RATE: 0.5, X.KEY_SITE_FLOORS_WARN_SHORTFALL_RATE: 0.5,
+              X.KEY_SITE_FLOORS_WARN_UNPAIRED_RATE: None, X.KEY_SITE_FLOORS_MAX_ITERATIONS: 1000}
+    assert X._floor_thresholds(SimpleNamespace(config=lambda key: values[key]), 0.6)["warn_unpaired_rate"] == \
+        pytest.approx(0.2)
 
 
 def test_a_site_with_own_shift_counts_takes_its_floor_from_them(tmp_path):

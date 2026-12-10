@@ -90,6 +90,11 @@ BINDINGS = (BINDING_NONE, BINDING_SUPPLY, BINDING_SLOTS)
 #: Added to the running sums before they are rounded down to whole persons, so that a running sum that should be an
 #: integer but lies a rounding error below it (the balancing stops within its tolerance) still counts in full.
 ROUNDING_OFFSET = 1e-6
+
+#: Passes of the balancing (:func:`allocate_site_floors`, step 2). Sites that share short cells couple their factors
+#: and can need somewhat more than 200 passes (seen in random cases of the branch review); 1000 leaves room for that.
+#: ASSUMPTION: a limit set here, not measured on a full run.
+DEFAULT_MAX_ITERATIONS = 1000
 #: Default of ``fill_tolerance`` of :func:`allocate_site_floors` (persons): the balancing has settled when every
 #: site that can still rise is at most this far below its cut floor. An order of magnitude below
 #: :data:`ROUNDING_OFFSET`, and far above the floating-point error of a sum of a few thousand fills of persons.
@@ -446,8 +451,9 @@ def _balance(slots: np.ndarray, floor_cut: np.ndarray, persons: np.ndarray, *, m
     worst = int(np.argmax(gap))
     logger.warning("%s %s: the balancing did not settle within %d of at most %d iterations; %d site(s) still more "
                    "than %.1g persons below their cut floor, the largest gap is %.6g persons at site %s; the last "
-                   "pass is rounded and the refill closes the gap where cells have persons and slots left, so the "
-                   "split over the cells can differ from the balanced one", _LOG_TAG, name, iteration,
+                   "pass is rounded; the refill still raises each site to its cut floor where cells have persons of the "
+                   "class and slots of the site left, so the floor is kept there and only the split over the cells "
+                   "can differ from the balanced one", _LOG_TAG, name, iteration,
                    max_iterations, int(open_gap.sum()), fill_tolerance, gap[worst], sites[worst])
     return x, iteration, False
 
@@ -538,7 +544,7 @@ def _whole_persons(x: np.ndarray, persons: np.ndarray, slots: np.ndarray, floor_
 
 
 def allocate_site_floors(holders: pd.DataFrame, own_slots: pd.DataFrame, other_slots: pd.DataFrame,
-                         floors: pd.DataFrame, *, max_iterations: int = 200, tolerance: float = 1e-9,
+                         floors: pd.DataFrame, *, max_iterations: int = DEFAULT_MAX_ITERATIONS, tolerance: float = 1e-9,
                          fill_tolerance: float = FILL_TOLERANCE_PERSONS,
                          warn_shortfall_rate: float = 0.5) -> pd.DataFrame:
     """Reserve slots at the floor sites for persons of each class, per home cell of the exchange.
@@ -557,7 +563,9 @@ def allocate_site_floors(holders: pd.DataFrame, own_slots: pd.DataFrame, other_s
         ``site_id, shift_class, floor_persons`` (for instance :func:`site_floors`; further columns are ignored).
         A site and class without a row has no floor; slots at a site without any floor row take no part.
     max_iterations : int
-        Limit of the passes of the balancing (step 2); reaching it warns once.
+        Limit of the passes of the balancing (step 2); reaching it warns once (the refill of step 5 still closes the
+        gap where cells have persons of the class and slots of the site left). Default
+        :data:`DEFAULT_MAX_ITERATIONS`.
     tolerance : float
         Persons: a site whose fill is at most this far below its cut floor no longer raises its factor (step 2).
     fill_tolerance : float

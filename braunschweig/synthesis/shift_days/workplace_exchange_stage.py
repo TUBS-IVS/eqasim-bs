@@ -62,7 +62,8 @@ Config keys (declared in :func:`configure`, read with one argument everywhere el
   the pinned-sites table (``braunschweig.shift_days.sites_path``, the key and default of the places stage) does not
   know raises, and so does a site in both.
 - ``braunschweig.shift_days.site_floors_warn_min_class_read_rate`` (0.5), ``..._warn_shortfall_rate`` (0.5),
-  ``..._warn_unpaired_rate`` (0.10) and ``..._max_iterations`` (200), each prefixed ``site_floors``: the warning
+  ``..._warn_unpaired_rate`` (null: derived from the no-partner limit) and ``..._max_iterations`` (1000), each
+  prefixed ``site_floors``: the warning
   thresholds and the balancing limit of the floors, read only with the floors on (ASSUMPTION each: set, not
   measured; the meaning of each is at its constant below).
 - Read from the assignment and the commute-day state with the same keys and defaults:
@@ -132,14 +133,15 @@ DEFAULT_SITE_FLOORS_WARN_MIN_CLASS_READ_RATE = 0.5
 #: ``site_floors.allocate_site_floors(warn_shortfall_rate=...)``: warn above this shortfall rate of a class.
 KEY_SITE_FLOORS_WARN_SHORTFALL_RATE = "braunschweig.shift_days.site_floors_warn_shortfall_rate"
 DEFAULT_SITE_FLOORS_WARN_SHORTFALL_RATE = 0.5
-#: Warn when, for a class, more than this share of the reserved slots ends without a person of the class (the
-#: distance rules rejected every pair, or the reservation was cut). 0.10 is the level from which the stage already
-#: warns on persons without a partner (a third of the default ``exchange_max_no_partner_share`` 0.30).
+#: Warn when, for a class, at least this share of the reserved slots ends without a person of the class (the distance
+#: rules rejected every pair, or the reservation was cut). ``None`` (the default): the level from which the stage
+#: warns on persons without a partner, ``WARN_FRACTION_OF_LIMIT`` times the configured
+#: ``exchange_max_no_partner_share``; an explicit value in [0, 1] overrides it.
 KEY_SITE_FLOORS_WARN_UNPAIRED_RATE = "braunschweig.shift_days.site_floors_warn_unpaired_rate"
-DEFAULT_SITE_FLOORS_WARN_UNPAIRED_RATE = 0.10
+DEFAULT_SITE_FLOORS_WARN_UNPAIRED_RATE = None
 #: ``site_floors.allocate_site_floors(max_iterations=...)``: passes of the balancing.
 KEY_SITE_FLOORS_MAX_ITERATIONS = "braunschweig.shift_days.site_floors_max_iterations"
-DEFAULT_SITE_FLOORS_MAX_ITERATIONS = 200
+DEFAULT_SITE_FLOORS_MAX_ITERATIONS = _site_floors.DEFAULT_MAX_ITERATIONS
 #: The floor tables digested by ``validate`` and named in the report (keys of :func:`_floor_paths`).
 FLOOR_TABLE_NAMES = ("site_sectors_table", "sector_shares_table", "site_shift_shares_table")
 #: ``binding`` in ``exchange_site_floors.csv`` of a class whose shift-place weight is 0: the stage reserves nothing
@@ -827,11 +829,16 @@ def _site_floor_table(workers, after_place, without_place, floors, reservations,
     return table.astype({**{column: "Int64" for column in SITE_FLOOR_INTEGER_COLUMNS}, "floor_cut": "boolean"})
 
 
-def _floor_thresholds(context) -> dict:
-    """The thresholds of the site floors from the config (read only with the floors on); raises outside their range."""
+def _floor_thresholds(context, max_no_partner_share: float) -> dict:
+    """The thresholds of the site floors from the config (read only with the floors on); raises outside their range.
+
+    ``warn_unpaired_rate`` unset (``None``): ``WARN_FRACTION_OF_LIMIT * max_no_partner_share``, the level from which
+    the stage warns on persons without a partner."""
+    unpaired = context.config(KEY_SITE_FLOORS_WARN_UNPAIRED_RATE)
     thresholds = {"warn_min_class_read_rate": float(context.config(KEY_SITE_FLOORS_WARN_MIN_CLASS_READ_RATE)),
                   "warn_shortfall_rate": float(context.config(KEY_SITE_FLOORS_WARN_SHORTFALL_RATE)),
-                  "warn_unpaired_rate": float(context.config(KEY_SITE_FLOORS_WARN_UNPAIRED_RATE)),
+                  "warn_unpaired_rate": (WARN_FRACTION_OF_LIMIT * float(max_no_partner_share) if unpaired is None
+                                         else float(unpaired)),
                   "max_iterations": int(context.config(KEY_SITE_FLOORS_MAX_ITERATIONS))}
     for name in ("warn_min_class_read_rate", "warn_shortfall_rate", "warn_unpaired_rate"):
         if not 0.0 <= thresholds[name] <= 1.0:
@@ -846,7 +853,8 @@ def _floor_thresholds(context) -> dict:
 def _log_site_floors(table: pd.DataFrame, warn_unpaired_rate: float) -> None:
     """One INFO line per class over the floor sites: floor persons, reserved, drawn and paired as rates of the floor,
     and the persons of the class at the floor sites before, without floors and after. A WARNING per class when more
-    than ``warn_unpaired_rate`` of its reserved slots end without a person of the class (``reserved - paired``)."""
+    ``warn_unpaired_rate`` or more of its reserved slots end without a person of the class (``reserved - paired``;
+    ``>=`` like the stage's other warnings, and only when there is such a slot)."""
     site = table[table["grouping"] == "site"]
     for name in _work_time_classes.SHIFT_CLASSES:
         rows = site[site["shift_class"] == name]
@@ -859,9 +867,9 @@ def _log_site_floors(table: pd.DataFrame, warn_unpaired_rate: float) -> None:
                     int(rows["persons_without_floors"].sum()), int(rows["persons_after"].sum()))
         n_reserved = int(rows["reserved"].sum())
         unpaired = n_reserved - int(rows["paired"].sum())
-        if n_reserved and unpaired / n_reserved > warn_unpaired_rate:
-            logger.warning("%s %s: reserved slots without a person of the class %s, above %s = %.2f (see %s, column "
-                           "paired_shortfall)", _LOG_TAG, name, _rate(unpaired, n_reserved),
+        if unpaired and unpaired / n_reserved >= warn_unpaired_rate:
+            logger.warning("%s %s: reserved slots without a person of the class %s, at or above %s = %.3f (see %s, "
+                           "column paired_shortfall)", _LOG_TAG, name, _rate(unpaired, n_reserved),
                            KEY_SITE_FLOORS_WARN_UNPAIRED_RATE, warn_unpaired_rate, SITE_FLOORS_NAME)
 
 
@@ -921,7 +929,7 @@ def execute(context):
     reservations = None
     if floors_enabled:
         floor_paths = _floor_paths(context)
-        thresholds = _floor_thresholds(context)
+        thresholds = _floor_thresholds(context, max_share)
         site_sectors, sector_shares, site_shift_shares = _read_floor_tables(floor_paths)
         floors, reservations, zero_classes = _site_reservations(workers, site_sectors, sector_shares,
                                                                 site_shift_shares, weights, kw, thresholds)

@@ -308,7 +308,9 @@ def _exchange_in_cell(cell: str, group: pd.DataFrame, rng: np.random.Generator, 
                 reason = REASON_PARTNER_TAKEN
             out["no_partner"].append((person[i], name, int(fit.sum()), reason, cell))
         out["drawn_stays"].extend((person[i], name) for i in stays)
-        out["cells"].append((cell, name, len(holders), len(candidates), len(drawn), len(stays), n_pairs,
+        # the slots the class can choose from: its candidates without those held back for a class still to come
+        n_candidates = int((~pending[candidates]).sum())
+        out["cells"].append((cell, name, len(holders), n_candidates, len(drawn), len(stays), n_pairs,
                              len(seekers) - n_pairs, max(len(holders) - len(drawn), 0)))
         if by_site:
             paired_partner = np.zeros(len(group), dtype=bool)
