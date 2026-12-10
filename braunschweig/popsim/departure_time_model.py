@@ -89,10 +89,18 @@ so a day on a window bound spreads below the bound instead of heaping on it; ``u
 last step, for a chain with no room on either side. For ``derounded`` the mapping is 0, so
 ``mapped`` equals ``derounded``. The guard draws no random number (the stream is consumed exactly
 as without it, the ranking context included). Each step is counted per class and logged as a
-rate, together with what the unguarded offset would have done to every person; after the offsets
-are applied the classes are read again and any difference raises (a chain beyond the plan bound
-can make even ``unshifted`` non-zero through the clip). The eqasim jitter is not drawn here; the
-guard does not apply to it.
+rate, together with what the unguarded offset would have done to every person and how many
+persons the mapping was applied to (the level split and the per-cell report describe the mapping
+as computed). After the offsets are applied the classes are read again and any difference raises.
+That raise is a guard, not an expected path: ``unshifted`` is exactly 0 for every chain whose
+times lie in ``[0, MAX_PLAN_TIME_SECONDS]``, and only a chain beyond the plan bound could be moved
+by the clip even there. Such a chain does not reach the model in a run:
+:class:`braunschweig.popsim.plan_validation.PlanValidator` flags a time beyond the bound (issue
+``time_exceeds_bound``, unfixable) and :func:`braunschweig.popsim.trips.build_validated_trip_table`
+replaces that person's chain by an attribute-matched donor chain (stage B) before the trip build
+calls this model; the reporting-day plan replacement splices donor chains built by the same
+function (:func:`braunschweig.synthesis.commute_day.donor_pool.donor_trips`). The eqasim jitter
+is not drawn here; the guard does not apply to it.
 
 Import direction (ruling A-R3): :data:`OFFSET_COLUMN` is declared HERE, and ``trips_stage``
 imports it at module level and re-exports it under its historical name. This module therefore
@@ -1004,18 +1012,19 @@ def _rows_to_classify(table: pd.DataFrame, persons: pd.Index) -> np.ndarray:
     row is kept).
     """
     person_ids = table["person_id"]
-    in_scope = person_ids.isin(persons).to_numpy()
+    in_scope = person_ids.isin(persons).to_numpy(dtype=bool, na_value=False)
     if _OWN_WORKPLACE_COLUMN not in table.columns:
         return in_scope
     # isin([False]) also matches 0 and isin([True, False]) also 0 and 1: the flag values the
     # reader accepts (bool or 0/1, see work_time_classes.prepare_trip_table); NaN and any other
-    # value match neither, which keeps that person in.
-    keep = ~table[_OWN_WORKPLACE_COLUMN].isin([False]).to_numpy()
+    # value match neither, which keeps that person in. On a pandas nullable "boolean" column isin
+    # answers in that dtype, so it is converted explicitly (pd.NA counts as no match: kept in).
+    keep = ~table[_OWN_WORKPLACE_COLUMN].isin([False]).to_numpy(dtype=bool, na_value=False)
     for column in _CLASS_MARKER_COLUMNS:
         if column in table.columns:
-            keep |= ~table[column].isin([True, False]).to_numpy()
+            keep |= ~table[column].isin([True, False]).to_numpy(dtype=bool, na_value=False)
     selected = pd.unique(person_ids.to_numpy()[keep & in_scope])
-    return person_ids.isin(selected).to_numpy()
+    return person_ids.isin(selected).to_numpy(dtype=bool, na_value=False)
 
 
 def classes_at_offset(table: pd.DataFrame, offset_seconds: pd.Series) -> pd.Series:
@@ -1100,9 +1109,15 @@ def _clip_offsets(offset: np.ndarray, lower_bound: np.ndarray, upper_bound: np.n
 
 
 def _class_guard_report(class0: np.ndarray, unguarded_class: np.ndarray,
-                        step_index: np.ndarray) -> dict:
+                        step_index: np.ndarray, mapped_at_a_rung) -> dict:
     """``diagnostics["class_guard"]``: per class of ``class0`` the persons, what the unguarded
-    offset would have made of them and the steps taken (indices into :data:`GUARD_STEPS`)."""
+    offset would have made of them and the steps taken (indices into :data:`GUARD_STEPS`), plus
+    ``n_persons_mapping_applied``: the persons mapped at a rung of the ladder whose applied offset
+    is the ``mapped`` one, i.e. carries their mapping (``None`` for a model that maps nothing,
+    signalled by ``mapped_at_a_rung=None``)."""
+    n_mapping_applied = (None if mapped_at_a_rung is None else
+                         int((mapped_at_a_rung & (step_index == GUARD_STEPS.index("mapped")))
+                             .sum()))
     by_class = {}
     for work_time_class in work_time_classes.CLASSES:
         members = class0 == work_time_class
@@ -1115,11 +1130,25 @@ def _class_guard_report(class0: np.ndarray, unguarded_class: np.ndarray,
             "steps": {step: int((members & (step_index == position)).sum())
                       for position, step in enumerate(GUARD_STEPS)},
         }
-    return {"by_class": by_class, "n_class_changed": 0}
+    return {"by_class": by_class, "n_class_changed": 0,
+            "n_persons_mapping_applied": n_mapping_applied}
+
+
+def _persons_mapped_at_a_rung(purposes: np.ndarray, groups: np.ndarray, cell_report: dict):
+    """Bool per person: their ``(purpose, group)`` cell was mapped at a rung of the ladder (not
+    ``unmapped``), read from the ``cell_report`` of :func:`quantile_map_first_departures`, whose
+    keys are the cells as strings. A merge over the cells, so no loop over the persons."""
+    levels = pd.DataFrame([(purpose, group, entry["level"])
+                           for (purpose, group), entry in cell_report.items()],
+                          columns=["purpose", "group", "level"])
+    persons = pd.DataFrame({"purpose": np.asarray(purposes, dtype=object).astype(str),
+                            "group": np.asarray(groups, dtype=object).astype(str)})
+    level = persons.merge(levels, on=["purpose", "group"], how="left")["level"]
+    return level.notna().to_numpy() & (level != LEVEL_UNMAPPED).to_numpy()
 
 
 def _class_keeping_offsets(table: pd.DataFrame, person_order: np.ndarray, class0: np.ndarray,
-                           candidates: dict):
+                           candidates: dict, mapped_at_a_rung):
     """Pick per person the first candidate offset that keeps ``class0`` (module docstring).
 
     ``candidates`` maps every step of :data:`GUARD_STEPS` to its ``(offset, above, below)`` from
@@ -1128,6 +1157,9 @@ def _class_keeping_offsets(table: pd.DataFrame, person_order: np.ndarray, class0
     persons still without a step, where a candidate equal to the person's ``mapped`` offset
     reuses the class already read for it. ``unshifted`` is not read: it is the last step, and the
     classes read again after the offsets are applied decide whether it kept the class.
+
+    ``mapped_at_a_rung``: :func:`_persons_mapped_at_a_rung` per person, ``None`` for a model that
+    maps nothing.
 
     Returns ``(offset, above, below, report)``: the chosen offsets with their clip marks and the
     :func:`_class_guard_report`.
@@ -1154,16 +1186,29 @@ def _class_keeping_offsets(table: pd.DataFrame, person_order: np.ndarray, class0
     chosen = [np.stack([candidates[step][part] for step in GUARD_STEPS])[step_index, persons]
               for part in range(3)]
     return chosen[0], chosen[1], chosen[2], _class_guard_report(class0, unguarded_class,
-                                                                step_index)
+                                                                step_index, mapped_at_a_rung)
 
 
-def _log_class_guard(report: dict) -> None:
-    """One INFO line per class with every count as ``x/N (p%)`` (CLAUDE.md fallback
-    transparency); a WARNING where the share on the last step exceeds
-    :data:`GUARD_UNSHIFTED_SHARE_WARN`."""
+def _log_class_guard(diagnostics: dict) -> None:
+    """Log the class guard of ``diagnostics`` with every count as ``x/N (p%)`` (CLAUDE.md fallback
+    transparency): for a mapping model how many persons the mapping was applied to, against the
+    persons it was computed for (the level split, the per-cell lines, the unmapped share and the
+    median-shift check describe the mapping AS COMPUTED, before the guard); then one INFO line
+    per class; and a WARNING where a class's share on the last step exceeds
+    :data:`GUARD_UNSHIFTED_SHARE_WARN`, worded for what that class tried (a shift class never
+    tries the mapping)."""
     def rate(count, total):
         return "%d/%d (%.1f%%)" % (count, total, 100.0 * count / total if total else 0.0)
 
+    report = diagnostics["class_guard"]
+    if report["n_persons_mapping_applied"] is not None:
+        n_persons = diagnostics["n_persons"]
+        n_computed = n_persons - diagnostics["n_persons_by_level"][LEVEL_UNMAPPED]
+        logger.info("%s class guard: mapping applied to %s person(s), computed for %s; the "
+                    "mapping level split, the per-cell lines, the unmapped share and the "
+                    "median-shift check describe the mapping as computed, before the guard",
+                    _LOG_TAG, rate(report["n_persons_mapping_applied"], n_persons),
+                    rate(n_computed, n_persons))
     for work_time_class, entry in report["by_class"].items():
         n_persons = entry["persons"]
         logger.info("%s class guard, class %s: %d person(s); would change under the unguarded "
@@ -1174,12 +1219,16 @@ def _log_class_guard(report: dict) -> None:
                               for step in GUARD_STEPS))
         n_unshifted = entry["steps"]["unshifted"]
         if n_persons and n_unshifted / n_persons > GUARD_UNSHIFTED_SHARE_WARN:
+            tried = ("none of the unguarded offset, the de-rounding draw and its mirror kept "
+                     "the class" if work_time_class == _CLASS_OTHER else
+                     "neither the de-rounding draw nor its mirror kept the class (a shift class "
+                     "never takes the mapping)")
             logger.warning(
                 "%s class guard, class %s: %s person(s) kept their reported time unshifted -- "
-                "above the %.0f%% threshold. Neither the mapping nor the de-rounding kept their "
-                "class, so their start time stays on the survey's reporting grid; check how many "
-                "chains sit on the class windows' bounds", _LOG_TAG, work_time_class,
-                rate(n_unshifted, n_persons), 100.0 * GUARD_UNSHIFTED_SHARE_WARN)
+                "above the %.0f%% threshold: %s, so their start time stays on the survey's "
+                "reporting grid; check how many chains sit on the class windows' bounds",
+                _LOG_TAG, work_time_class, rate(n_unshifted, entry["persons"]),
+                100.0 * GUARD_UNSHIFTED_SHARE_WARN, tried)
 
 
 # --------------------------------------------------------------------------- dispatch
@@ -1268,11 +1317,23 @@ def apply_departure_time_model(table: pd.DataFrame, persons: pd.DataFrame, *, mo
         persons the targets were ranked against, ``None`` when no context was given) and
         ``class_guard``: ``None`` without the guard, else ``{"by_class": {<class>: {"persons",
         "changed_by_unguarded_offset", "unguarded_class": {<class>: n}, "steps": {<step>: n}}},
-        "n_class_changed": 0}`` for every class of
+        "n_class_changed": 0, "n_persons_mapping_applied": n}`` for every class of
         :data:`braunschweig.calibration.work_time_classes.CLASSES` and step of
         :data:`GUARD_STEPS`; ``changed_by_unguarded_offset`` and ``unguarded_class`` say what the
-        unguarded offset (``mapped``) would have done to every person of the class.
+        unguarded offset (``mapped``) would have done to every person of the class, and
+        ``n_persons_mapping_applied`` counts the persons mapped at a rung whose applied offset is
+        that mapped one (``None`` for ``derounded``).
         Mapping-specific entries are empty/NaN for the models that do no mapping.
+
+        COMPUTED versus APPLIED with the guard on: ``cells``, ``n_persons_by_level``,
+        ``share_unmapped``, ``n_persons_unmapped`` and ``n_cells_over_median_shift_guard``
+        describe the mapping AS COMPUTED, before the guard picks an offset (a person with a shift
+        class, or an ``other`` person whose mapped offset would change the class, still counts as
+        mapped there although their applied offset carries no mapping);
+        ``n_persons_mapping_applied`` and the per-class ``steps`` say what was applied. The table,
+        :data:`OFFSET_COLUMN`, ``n_clipped_lower`` / ``n_clipped_upper`` and
+        ``n_clip_bound_conflicts`` describe the offset APPLIED. Without the guard the two are the
+        same.
 
     Raises
     ------
@@ -1328,8 +1389,9 @@ def apply_departure_time_model(table: pd.DataFrame, persons: pd.DataFrame, *, mo
             # Read even with no row, so a missing marker column fails here as it would on data.
             classes_at_offset(table, pd.Series(np.zeros(0, dtype=float), dtype=float))
             nothing = np.zeros(0, dtype=object)
-            diagnostics["class_guard"] = _class_guard_report(nothing, nothing,
-                                                             np.zeros(0, dtype=int))
+            diagnostics["class_guard"] = _class_guard_report(
+                nothing, nothing, np.zeros(0, dtype=int),
+                np.zeros(0, dtype=bool) if model == MODEL_SRV_MAPPED else None)
         table[OFFSET_COLUMN] = np.zeros(0, dtype=float)
         logger.info("%s model=%s: empty trip table, nothing to shift", _LOG_TAG, model)
         return table, diagnostics
@@ -1388,6 +1450,7 @@ def apply_departure_time_model(table: pd.DataFrame, persons: pd.DataFrame, *, mo
 
     # ---- (ii) quantile mapping onto the SrV first-departure distribution
     mapping = np.zeros(n_persons, dtype=float)
+    mapped_at_a_rung = None                 # per person, only for srv_mapped with the guard
     cell_report = {}
     n_persons_by_level = {}
     share_unmapped = float("nan")
@@ -1413,6 +1476,12 @@ def apply_departure_time_model(table: pd.DataFrame, persons: pd.DataFrame, *, mo
         n_persons_by_level[LEVEL_UNMAPPED] += n_without_first_departure
         n_unmapped = n_persons_by_level[LEVEL_UNMAPPED]
         share_unmapped = n_unmapped / n_persons
+        if keep_work_time_class:
+            # Who was mapped at a rung, so the guard can count whose APPLIED offset carries it.
+            mapped_at_a_rung = np.zeros(n_persons, dtype=bool)
+            mapped_at_a_rung[has_first_departure] = _persons_mapped_at_a_rung(
+                purposes[has_first_departure], groups.to_numpy()[has_first_departure],
+                cell_report)
     # The offset is rounded to whole seconds HERE, before it is applied, so that every trip of a
     # chain shifts by exactly the same integer amount: rounding each row's shifted time separately
     # would let two rows of one chain round in different directions (the mapping targets land on
@@ -1443,8 +1512,8 @@ def apply_departure_time_model(table: pd.DataFrame, persons: pd.DataFrame, *, mo
             "mirrored": _clip_offsets(np.round(0.0 - derounding), lower_bound, upper_bound),
             "unshifted": _clip_offsets(np.zeros(n_persons), lower_bound, upper_bound),
         }
-        offset, above, below, class_guard = _class_keeping_offsets(table, person_order, class0,
-                                                                   candidates)
+        offset, above, below, class_guard = _class_keeping_offsets(
+            table, person_order, class0, candidates, mapped_at_a_rung)
     n_clipped_upper, n_clipped_lower = int(above.sum()), int(below.sum())
     # Both bounds firing means the chain is longer than the plan bound allows even at departure 0:
     # non-negativity wins (it is asserted below), so those chains stay beyond the bound and are
@@ -1499,7 +1568,7 @@ def apply_departure_time_model(table: pd.DataFrame, persons: pd.DataFrame, *, mo
     diagnostics["n_cells_over_median_shift_guard"] = _log_diagnostics(
         diagnostics, max_median_shift_hours=max_median_shift_hours, n_finite=int(finite.sum()))
     if class_guard is not None:
-        _log_class_guard(class_guard)
+        _log_class_guard(diagnostics)
     return table, diagnostics
 
 
