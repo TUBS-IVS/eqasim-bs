@@ -81,6 +81,7 @@
 
 ## Open points (owner)
 
-- HBEFA licence; which CO2 quantity (CO2_rep vs CO2_TOTAL); the WTW factor table to commit (TREMOD/BISKO).
+- The HBEFA 5.1 tables (licence obtained 2026-12, preparation in issue 688); which CO2 quantity (CO2_rep vs
+  CO2_TOTAL); the WTW factor table to commit (TREMOD/BISKO).
 - Whether the catalogue's selection (47 entries, 34 computed now) is the MS2.1 selection or needs cutting.
 
