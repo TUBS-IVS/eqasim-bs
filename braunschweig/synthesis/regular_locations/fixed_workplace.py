@@ -386,6 +386,12 @@ def assign_fixed_workplace(
     n_imputed = n_imputed_fixed + n_imputed_none
     n_group = int((imputed & uses_group_share).sum())
     n_fallback = n_imputed - n_group
+    # The overall share is the designed value for codes without a group of their own (5, 7, 99, missing,
+    # non-employed codes, whose state matters only for an own-workplace trip). The failure signal is an
+    # EMPLOYED code that falls back: its group should normally carry its own share.
+    employed_code = pd.to_numeric(persons["P_TAET"], errors="coerce").isin(list(EMPLOYED_TAET)).to_numpy()
+    n_imputed_employed = int((imputed & employed_code).sum())
+    n_fallback_employed = int((imputed & employed_code & ~uses_group_share).sum())
     answering_donors = answers["answer"].isin(_REPORTED_STATES)
     n_answering = int(answering_donors.sum())
     n_disagree = int(answers["mode_item_disagrees"].sum())
@@ -399,10 +405,16 @@ def assign_fixed_workplace(
         n_group, _percent(n_group, n_imputed), n_fallback, _percent(n_fallback, n_imputed),
         n_disagree, n_answering, _percent(n_disagree, n_answering),
     )
-    if n_imputed and n_fallback > FALLBACK_WARN_SHARE * n_imputed:
+    logger.info(
+        "%s imputed residents with an employed P_TAET code %d: with the overall share (fallback) %d (%s)",
+        LOG_PREFIX, n_imputed_employed, n_fallback_employed, _percent(n_fallback_employed, n_imputed_employed),
+    )
+    if n_imputed_employed and n_fallback_employed > FALLBACK_WARN_SHARE * n_imputed_employed:
         logger.warning(
-            "%s %d of %d imputed residents (%s) used the overall share instead of their own P_TAET group "
-            "share (more than %.0f%%): check the P_TAET codes of the residents and the group sizes",
-            LOG_PREFIX, n_fallback, n_imputed, _percent(n_fallback, n_imputed), 100.0 * FALLBACK_WARN_SHARE,
+            "%s %d of %d imputed residents with an employed P_TAET code (%s) used the overall share instead "
+            "of their own group share (more than %.0f%%): check the P_TAET codes of the residents and the "
+            "group sizes",
+            LOG_PREFIX, n_fallback_employed, n_imputed_employed,
+            _percent(n_fallback_employed, n_imputed_employed), 100.0 * FALLBACK_WARN_SHARE,
         )
     return out

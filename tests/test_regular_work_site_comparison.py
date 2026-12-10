@@ -84,6 +84,8 @@ def _population(tmp_path, override=None):
         # persons outside the site's fixed set are never read into the result
         3: _person(3, _plan(_home(), _work("work_5"), _home(end=""))),
         8: _person(8, _plan(_home(), _work("work_6"))),
+        # regression: freight agents carry non-numeric ids and must be skipped, not crash the scan
+        "freight": _person("freight_incoming_0", _plan(_home(), _work("work_5"))),
     }
     persons.update(override or {})
     return _write_population(tmp_path / "population.xml.gz", *persons.values())
@@ -116,6 +118,7 @@ def test_fixed_set_arrivals_and_site_members(tmp_path):
     # Nothing of the new members leaks into the fixed-set blocks.
     assert not [b for b, _, c in rows if b.startswith("fixed_set_by") and "new" in c]
     assert provenance["fixed_set_persons"] == 4 and provenance["fixed_set_without_plan"] == 0
+    assert provenance["population_persons_read"] == 6
 
 
 def test_untimed_first_work_activity_is_not_an_arrival(tmp_path):

@@ -132,6 +132,11 @@ def _replace_atomically(path: str, write) -> None:
     os.close(handle)
     try:
         write(temporary)
+        # mkstemp creates the file with mode 0600; give the output the permissions a plain open() would
+        # (0666 minus the process umask) so other users of the run directory can read it.
+        umask = os.umask(0)
+        os.umask(umask)
+        os.chmod(temporary, 0o666 & ~umask)
         os.replace(temporary, path)
     except BaseException:
         if os.path.exists(temporary):

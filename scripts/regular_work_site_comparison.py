@@ -136,8 +136,11 @@ def scan_population(population_path: str, day_location_by_person: dict[int, str]
             if element.tag != "person":
                 continue
             n_persons += 1
-            person_id = int(element.get("id"))
-            if person_id in day_location_by_person:
+            raw_id = element.get("id")
+            # Freight and other non-synthetic agents carry non-numeric ids (e.g. freight_incoming_0);
+            # they can never be in the register, whose person ids are integers.
+            person_id = int(raw_id) if raw_id is not None and raw_id.isdigit() else None
+            if person_id is not None and person_id in day_location_by_person:
                 if person_id in facts:
                     raise ValueError(f"person {person_id} occurs twice in {population_path}")
                 facts[person_id] = _plan_facts(element, person_id, day_location_by_person[person_id])

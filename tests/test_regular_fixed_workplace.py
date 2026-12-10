@@ -204,3 +204,17 @@ def test_loader_reads_the_columns(tmp_path, separator):
         fw.load_mid_person_answers(str(tmp_path))
     with pytest.raises(FileNotFoundError):
         fw.load_mid_person_answers(str(tmp_path / "missing"))
+
+
+@pytest.mark.parametrize("taet, warns", [(11, False), (2, True)])
+def test_fallback_warning_counts_only_employed_codes(caplog, taet, warns):
+    # Regression (100 % production check, 10 December 2026): non-employed residents (P_TAET 11) take the
+    # overall share by design and must not trigger the fallback warning; an employed code (P_TAET 2) whose
+    # group is too small to carry its own share must.
+    donors = [(1, i, 1, 1.0, 996 if i % 2 else 5.0, 0) for i in range(1, 41)]
+    donors += [(9, 1, 2, 1.0, 5.0, 0)]  # one answering P_TAET 2 donor: below the minimum of 30
+    donors += [(9, 2, taet, 1.0, NOT_ASKED, 110)]
+    persons = _persons([(i, 9, 2, taet) for i in range(1, 11)])
+    with caplog.at_level("WARNING", logger=fw.logger.name):
+        _assign(persons, _answers(donors), min_group_respondents=30)
+    assert any("used the overall share" in r.getMessage() for r in caplog.records) is warns
