@@ -258,7 +258,9 @@ already carries the contrib's level-of-service suffixes (`Satur.`, `St+Go`, `St+
   tyre/brake/road/resuspension split of non-exhaust PM and PN, whose PM sums `PM10-nx`/`PM2.5-nx` are converted) and `incomplete_in_export` (`Pb`, `SO2`: no row for the CNG, LNG and LPG sub-segments, so a
   vehicle-category average would be wrong). Reverse a row by changing its status once the contrib or the export
   covers it. The tool writes `FC_MJ` in MJ and `PN` as a particle count, not in grams; the summary stage
-  states the unit per pollutant in its columns `unit_total` and `unit_per_vehicle_km` (`totals.COMPONENT_BASE_UNITS`).
+  states the unit per pollutant in its columns `unit_total` and `unit_per_vehicle_km` (`totals.COMPONENT_BASE_UNITS`;
+  the outputs are described in the stage record `braunschweig.emissions.summary` and in
+  `docs/features/post-run-emissions.md`, "Outputs and units").
 
 ## Amendment 2026-12-08: optional stage for the emission events (#692)
 
