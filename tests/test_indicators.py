@@ -227,6 +227,20 @@ _SUMMARY = {"pollutants": {
 }}
 
 
+# FC_MJ in MJ per vehicle type; 18000 + 7200 + 3600 + 1200 = 30000 MJ, the summary's 30 "kg".
+_PER_VEHICLE_TYPE = """vehicleType,pollutant,value
+car_petrol,FC_MJ,18000
+car_diesel,FC_MJ,7200
+car_petrol_small,FC_MJ,3600
+mystery_type,FC_MJ,1200
+car_petrol,CO2_rep,900000
+"""
+
+_LOOKUPS = {"types": [{"type_id": "car_petrol", "technology": "petrol (4S)"},
+                      {"type_id": "car_petrol_small", "technology": "petrol (4S)"},
+                      {"type_id": "car_diesel", "technology": "diesel"}]}
+
+
 def _gemeinde_long(rows):
     """A compute-stage long table of reliable municipality rows ``(indicator_id, zone_id, value)``."""
     frame = pd.DataFrame(rows, columns=["indicator_id", "zone_id", "value"])
@@ -243,7 +257,9 @@ def _climate_context(tmp_path, per_link, link_zones, zone_areas, compute_long):
     stages = {climate_stage.COMPUTE_STAGE: {"residents": 500, "residents_scaled": 1000.0,
                                             "long_path": "indicators_long.csv.gz",
                                             "link_zones_path": "link_zones.csv.gz", "zone_areas_path": "zone_areas.csv"},
-              climate_stage.EMISSIONS_STAGE: {"summary": copy.deepcopy(_SUMMARY)}}
+              climate_stage.EMISSIONS_STAGE: {"summary": copy.deepcopy(_SUMMARY)},
+              climate_stage.EVENTS_STAGE: {"files": {"per_vehicle_type": "emissions_per_vehicle_type.csv"}},
+              climate_stage.INPUTS_STAGE: {"lookups": copy.deepcopy(_LOOKUPS)}}
     context = _Context(tmp_path, values, stages)
     compute_dir = Path(context.path(climate_stage.COMPUTE_STAGE))
     pd.read_csv(io.StringIO(link_zones), dtype=str).to_csv(compute_dir / "link_zones.csv.gz", index=False)
@@ -251,6 +267,7 @@ def _climate_context(tmp_path, per_link, link_zones, zone_areas, compute_long):
     compute_long.to_csv(compute_dir / "indicators_long.csv.gz", index=False)
     per_link_file = Path(context.path(climate_stage.EVENTS_STAGE)) / climate_stage.PER_LINK_FILE_NAME
     per_link_file.write_text(per_link, encoding="utf-8")
+    (per_link_file.parent / "emissions_per_vehicle_type.csv").write_text(_PER_VEHICLE_TYPE, encoding="utf-8")
     return context, values, per_link_file
 
 
@@ -268,6 +285,15 @@ def test_the_climate_stage_scales_per_resident_values_and_names_its_pollutants(t
     assert _value(long, "CI06", "FC_MJ") == pytest.approx(2.5)
     # CI15: 30 "kg" of FC_MJ = 30000 MJ = 8.33 MWh, whole network.
     assert _value(long, "CI15", "FC_MJ") == pytest.approx(30000 / 3600)
+    # CI15 by technology: petrol 18000 + 3600 MJ = 6 MWh, diesel 7200 MJ = 2 MWh; the type the
+    # pre-check does not know (1200 MJ = 1/3 MWh, 4 % of the energy) is reported, never dropped.
+    assert _value(long, "CI15", "FC_MJ/petrol (4S)") == pytest.approx(6.0)
+    assert _value(long, "CI15", "FC_MJ/diesel") == pytest.approx(2.0)
+    assert _value(long, "CI15", "FC_MJ/unknown") == pytest.approx(1200 / 3600)
+    by_technology = report["energy_by_technology"]
+    assert by_technology["unknown_vehicle_types"] == ["mystery_type"]
+    assert by_technology["unknown_energy_share"] == pytest.approx(0.04)
+    assert by_technology["sum_over_technologies_mwh"] == pytest.approx(by_technology["summary_total_mwh"])
     # CI14 (hand-computed from _PER_LINK): grams -> t (CO2), MJ -> MWh, grams -> kg (NOx); x is outside.
     expected = {
         ("CO2_rep", "gemeinde", "03101000"): 0.8, ("CO2_rep", "gemeinde", "03151001"): 0.4,
@@ -288,6 +314,14 @@ def test_the_climate_stage_scales_per_resident_values_and_names_its_pollutants(t
     assert co2["study_area_kg"] == pytest.approx(1200.0) and co2["all_links_kg"] == pytest.approx(2000.0)
     assert co2["summary_before_24h_kg"] == pytest.approx(2000.0)
     # A link of the emission file that the network does not know is a broken join key, never dropped.
+    # Without a lookup pre-check CI15 is the total only, and the report says why.
+    context.stages[climate_stage.INPUTS_STAGE]["lookups"] = None
+    climate_stage.execute(context)
+    long = pd.read_csv(tmp_path / "stage" / climate_stage.LONG_FILE_NAME, keep_default_na=False,
+                       dtype={"zone_id": str, "qualifier": str})
+    assert set(long.loc[long["indicator_id"] == "CI15", "qualifier"]) == {"FC_MJ"}
+    report = json.loads((tmp_path / "stage" / climate_stage.REPORT_FILE_NAME).read_text(encoding="utf-8"))
+    assert report["energy_by_technology"]["split"].startswith("not computed")
     per_link_file.write_text(_PER_LINK + "zz,1,1,1,1\n", encoding="utf-8")
     with pytest.raises(ValueError, match="zz"):
         climate_stage.execute(context)

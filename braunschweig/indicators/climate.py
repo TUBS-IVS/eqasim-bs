@@ -1,7 +1,8 @@
 """synpp stage: climate indicators from the post-run emissions and the computed indicators.
 
-Reads the summary of ``braunschweig.emissions.summary`` (#688, ADR-0209), the per-link emission
-file of ``braunschweig.emissions.events`` and, from ``braunschweig.indicators.compute``, the
+Reads the summary of ``braunschweig.emissions.summary`` (#688, ADR-0209), the per-link and the
+per-vehicle-type emission files of ``braunschweig.emissions.events``, the vehicle-type lookups of
+``braunschweig.emissions.inputs`` and, from ``braunschweig.indicators.compute``, the
 resident count, the zone of every link, the zone areas and the long table; writes
 ``climate_indicators_long.csv`` (same columns as the long table),
 ``climate_indicator_relations_gemeinde.csv`` and ``climate_indicators_report.json`` into its own
@@ -28,6 +29,12 @@ Two coverages meet in this stage and are kept apart by name:
 
 * ``CI01``, ``CI05`` and ``CI15`` come from the summary: the WHOLE network and the whole simulated
   time (the per-vehicle-type output of the tool, which does not stop at 24:00);
+* ``CI15`` is also split by energy carrier: ``emissions_per_vehicle_type.csv`` of the tool (the
+  energy column in MJ, already scaled, no cut at 24:00, the file the summary totals come from)
+  summed per ``technology`` of the vehicle type in the pre-check of the inputs stage. A type the
+  pre-check does not know goes to the row ``<energy>/unknown``, its share is reported and warned
+  about; without a pre-check (no drivable road types tagged) only the total is written. The report
+  sets the sum over technologies against the summary total;
 * ``CI14`` comes from ``emissions_per_link.csv`` of the tool: grams per link (the energy column in
   MJ), already scaled by 1 / sample size, ending at 24:00. Only links inside the municipality union
   (the territory) reach a zone; a link belongs to the zone of its first vertex. The report sets the
@@ -49,6 +56,7 @@ from pathlib import Path
 import pandas as pd
 
 from braunschweig import synpp_tokens
+from braunschweig.emissions import totals as _emission_totals
 from braunschweig.indicators import aggregate as _aggregate
 from braunschweig.indicators import catalogue as _catalogue
 from braunschweig.indicators import relations as _relations
@@ -60,6 +68,9 @@ _LOG_TAG = "[indicators.climate]"
 COMPUTE_STAGE = "braunschweig.indicators.compute"
 EMISSIONS_STAGE = "braunschweig.emissions.summary"
 EVENTS_STAGE = "braunschweig.emissions.events"
+INPUTS_STAGE = "braunschweig.emissions.inputs"
+#: Technology row of the vehicle types in the per-vehicle-type file that the pre-check does not know.
+UNKNOWN_TECHNOLOGY = "unknown"
 #: Written by MATSim's AirPollutionAnalysis into the events stage directory under this fixed name;
 #: the events stage does not return it in its ``files`` dict.
 PER_LINK_FILE_NAME = "emissions_per_link.csv"
@@ -77,7 +88,7 @@ _GRAMS_PER_KILOGRAM = 1.0e3
 _MEGAJOULES_PER_MEGAWATT_HOUR = 3600.0
 _KILOGRAMS_PER_TONNE = 1000.0
 
-_HELPER_MODULES = (_aggregate, _catalogue, _relations, _zones)
+_HELPER_MODULES = (_aggregate, _catalogue, _relations, _zones, _emission_totals)
 #: Import closure of zones (ADR-0136): the ARS->AGS key of the RegioStaR stage module.
 _DEFERRED_HELPER_MODULE_NAMES = ("braunschweig.data.bbsr.regiostar",)
 
@@ -91,6 +102,7 @@ def configure(context):
     context.stage(COMPUTE_STAGE)
     context.stage(EMISSIONS_STAGE)
     context.stage(EVENTS_STAGE)
+    context.stage(INPUTS_STAGE)
     context.config(KEY_CO2)
     context.config(KEY_ENERGY)
     context.config(KEY_AIR)
@@ -144,6 +156,55 @@ def climate_rows(pollutants: dict, residents: float, settings: dict) -> list:
         rows.append({**base, "indicator_id": "CI05", "qualifier": f"{name}/per_resident",
                      "value": total * 1000.0 / residents, "unit": "g per resident and average working day"})
     return rows
+
+
+def energy_by_technology(grams: dict, lookups, energy: str, summary_total_kg: float) -> tuple:
+    """CI15 rows per technology (MWh per average working day) and the report entry.
+
+    ``grams``: ``{(vehicle type, pollutant): value}`` of the per-vehicle-type file (the energy
+    column in MJ); ``lookups``: the pre-check of ``braunschweig.emissions.inputs`` (``types``: each
+    ``type_id`` with its ``technology``) or None when it did not run. ``summary_total_kg`` is the
+    summary's total of the energy column (MJ / 1000), set against the sum over technologies.
+    """
+    megajoules_by_type = {vehicle_type: value for (vehicle_type, pollutant), value in grams.items()
+                          if pollutant == energy}
+    if not megajoules_by_type:
+        raise ValueError(f"the per-vehicle-type emission file holds no row of the energy pollutant {energy!r}")
+    summary_total_mwh = summary_total_kg * 1000.0 / _MEGAJOULES_PER_MEGAWATT_HOUR
+    if lookups is None:
+        logger.warning("%s the inputs stage ran no lookup pre-check (no drivable road type tagged): CI15 is written "
+                       "as a total only, not split by energy carrier", _LOG_TAG)
+        return [], {"split": "not computed: the inputs stage has no lookup pre-check (lookups is None)",
+                    "summary_total_mwh": summary_total_mwh}
+    technology_of = {entry["type_id"]: entry["technology"] for entry in lookups["types"]}
+    megajoules_by_technology, unknown_types = {}, []
+    for vehicle_type, megajoules in sorted(megajoules_by_type.items()):
+        technology = technology_of.get(vehicle_type)
+        if technology is None:
+            technology = UNKNOWN_TECHNOLOGY
+            unknown_types.append(vehicle_type)
+        megajoules_by_technology[technology] = megajoules_by_technology.get(technology, 0.0) + megajoules
+    total_megajoules = sum(megajoules_by_technology.values())
+    unknown_megajoules = megajoules_by_technology.get(UNKNOWN_TECHNOLOGY, 0.0) if unknown_types else 0.0
+    unknown_share = unknown_megajoules / total_megajoules if total_megajoules else 0.0
+    if unknown_megajoules > 0:
+        logger.warning("%s %d vehicle types (%.2f%% of the energy) are unknown to the lookup pre-check and form the "
+                       "CI15 row %s/%s, e.g. %s", _LOG_TAG, len(unknown_types), 100.0 * unknown_share, energy,
+                       UNKNOWN_TECHNOLOGY, unknown_types[:5])
+    rows = [{"zone_system": "study_area", "zone_id": "study_area", "indicator_id": "CI15",
+             "qualifier": f"{energy}/{technology}", "value": megajoules / _MEGAJOULES_PER_MEGAWATT_HOUR,
+             "unit": "MWh per average working day (whole network, whole simulated time, by technology)"}
+            for technology, megajoules in sorted(megajoules_by_technology.items())]
+    report = {"mwh_by_technology": {technology: megajoules / _MEGAJOULES_PER_MEGAWATT_HOUR
+                                    for technology, megajoules in sorted(megajoules_by_technology.items())},
+              "sum_over_technologies_mwh": total_megajoules / _MEGAJOULES_PER_MEGAWATT_HOUR,
+              "summary_total_mwh": summary_total_mwh,
+              "unknown_vehicle_types": unknown_types,
+              "unknown_energy_share": unknown_share}
+    logger.info("%s CI15 by technology: %.3f MWh over %d technologies against the summary total %.3f MWh; unknown "
+                "share %.2f%%", _LOG_TAG, report["sum_over_technologies_mwh"], len(rows), summary_total_mwh,
+                100.0 * unknown_share)
+    return rows, report
 
 
 def read_per_link(path: Path, pollutants: list) -> pd.DataFrame:
@@ -255,6 +316,13 @@ def execute(context):
     per_link = read_per_link(Path(context.path(EVENTS_STAGE)) / PER_LINK_FILE_NAME, names)
     zone_rows, link_counts, coverage = zone_emission_rows(per_link, link_zones, areas, settings)
     rows.extend(zone_rows)
+    events_dir = Path(context.path(EVENTS_STAGE))
+    per_vehicle_type_path = events_dir / context.stage(EVENTS_STAGE)["files"]["per_vehicle_type"]
+    technology_rows, technology_report = energy_by_technology(
+        _emission_totals.read_per_vehicle_type(per_vehicle_type_path), context.stage(INPUTS_STAGE)["lookups"],
+        settings["energy"], pollutants[settings["energy"]]["total_kg"])
+    technology_report["file"] = str(per_vehicle_type_path)
+    rows.extend(technology_rows)
     for name, entry in coverage.items():
         before = pollutants[name].get("before_24h_kg")
         entry["summary_before_24h_kg"] = before
@@ -279,6 +347,7 @@ def execute(context):
                            "note": "CI14 covers the links inside the municipality union up to 24:00 (the tool's "
                                    "per-link file); CI01/CI05/CI15 cover the whole network and the whole simulated "
                                    "time. Values in kg; for the energy column MJ / 1000, as in the summary."},
+              "energy_by_technology": technology_report,
               "relations": {"file": RELATIONS_FILE_NAME, "compute_long": str(compute_long_path),
                             "status": relation_status,
                             "note": "Hypotheses naming an indicator the compute stage does not produce, evaluated "
