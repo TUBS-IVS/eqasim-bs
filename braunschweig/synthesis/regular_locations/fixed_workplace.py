@@ -27,13 +27,33 @@ Imputation (ASSUMPTION)
 -----------------------
 A donor outside the module (``not_asked``) or without an answer (``no_answer``) has no reported
 state. Such a resident draws the state from a Bernoulli trial with the ``P_GEW``-weighted share of
-"no fixed workplace" among the ANSWERING donors of the resident's own ``P_TAET`` code. The
-assumption is that, within a ``P_TAET`` code, the donors not asked have the share of the answering
-ones. This deliberately transfers an answer of the home-office module population-wide; the owner
-decided it on 10 December 2026 (to be argued in the ADR of issue #203). A ``P_TAET`` code with fewer
-than ``min_group_respondents`` answering donors, a code outside ``EMPLOYED_TAET`` (5, 7, 99, ...)
-and a missing code take the overall share of all answering employed donors instead; that is the
-FALLBACK, and its rate is logged (CLAUDE.md "Fallback transparency").
+"no fixed workplace" among the ANSWERING donors of the resident's CELL: its own ``P_TAET`` code
+crossed with its own-workplace day (``own_workplace_day``: the day holds at least one trip to the own
+workplace). The assumption is that, within such a cell, the donors not asked have the share of the
+answering ones. This deliberately transfers an answer of the home-office module population-wide;
+the owner decided it on 10 December 2026 (to be argued in the ADR of issue #203).
+
+Why the own-workplace day: a person without a fixed workplace rarely reports a trip to "the" own
+workplace, so the share differs sharply between the two day classes (the owner's check of the 100 %
+production run on 10 December 2026). A share per
+``P_TAET`` alone gave the imputed persons without such a trip a share between the two.
+
+* Donor side: ``own_workplace_day`` is True for a MiD person with at least one leg ``W_ZWECK`` 1
+  (``braunschweig.popsim.trips.own_workplace_marker``) in the MiD trip table (:data:`MID_TRIPS_FILE`,
+  :func:`load_mid_own_workplace_days`); a person without legs has none. Only donors whose reporting
+  day is a weekday in the sense of the model's weekday diary universe count for the shares:
+  ``kernwo`` in ``braunschweig.popsim.trips.WEEKDAY_DIARY_KERNWO`` (the seed's day filter, Monday to
+  Friday), because the residents' trips come from weekday diaries. The rbW summary legs, which the
+  trip build drops, are not told apart here (``W_RBW`` is not read).
+* Resident side: ``own_workplace_day`` is True for a resident whose synthetic trips hold one with the
+  own-workplace marker (the register stage derives it as rule R1 of ``roles`` does).
+
+Fallback chain, each level counted and logged (CLAUDE.md "Fallback transparency"): a cell with fewer
+than ``min_group_respondents`` answering weekday donors takes the share of its ``P_TAET`` code over
+both day classes (``group``); a code with fewer than ``min_group_respondents`` such donors, a code
+outside ``EMPLOYED_TAET`` (5, 7, 99, ...) and a missing code take the overall share of all answering
+employed weekday donors (``overall``). ``imputation_share_source`` names the level per resident
+(:data:`IMPUTATION_SHARE_SOURCES`).
 
 Donor key
 ---------
@@ -72,6 +92,7 @@ import pandas as pd
 from braunschweig.popsim.attributes import EMPLOYED_TAET
 from braunschweig.popsim.passenger_availability import (ATTRIBUTE_SOURCE_HOUSEHOLD_COLUMN,
                                                         ATTRIBUTE_SOURCE_PERSON_COLUMN)
+from braunschweig.popsim.trips import WEEKDAY_DIARY_KERNWO, own_workplace_marker
 
 logger = logging.getLogger(__name__)
 
@@ -108,9 +129,20 @@ MID_MODE_ITEM_NO_FIXED_WORKPLACE = "P_ARB_VM2_G"
 #: The two substantive values of the mode item: not ticked / ticked.
 _MODE_ITEM_ANSWER_VALUES = (0, 1)
 
+#: MiD 2023 person column of the reporting day ("Kernwoche"); the weekday codes are
+#: ``braunschweig.popsim.trips.WEEKDAY_DIARY_KERNWO``.
+MID_REPORTING_DAY_COLUMN = "kernwo"
+
 #: The MiD person columns this module reads.
 MID_PERSON_COLUMNS = ("H_ID", "P_ID", "P_TAET", "P_GEW", MID_WORKPLACE_DISTANCE_COLUMN,
-                      MID_MODE_ITEM_NO_FIXED_WORKPLACE)
+                      MID_MODE_ITEM_NO_FIXED_WORKPLACE, MID_REPORTING_DAY_COLUMN)
+
+#: File name of the MiD 2023 trip table. The repository has no shared constant for it (the donor loader
+#: ``braunschweig.popsim.mid.donor.load_mid_wege`` spells it inline, behind the heavy ``popsim.mid``
+#: package); same spelling.
+MID_TRIPS_FILE = "MiD2023_Wege.csv"
+#: The MiD trip columns this module reads.
+MID_TRIP_COLUMNS = ("H_ID", "P_ID", "W_ZWECK")
 
 # ----------------------------------------------------------------------------- states and parameters
 
@@ -125,6 +157,10 @@ EVIDENCE = ("reported", "imputed")
 #: ``share_source`` values of :func:`no_fixed_workplace_shares`.
 SHARE_SOURCE_GROUP = "group"
 SHARE_SOURCE_FALLBACK = "all_employed_fallback"
+#: ``imputation_share_source`` of a resident and ``share_source`` of a cell of
+#: :func:`no_fixed_workplace_cell_shares`: the cell's own share, its ``P_TAET`` share, the overall share.
+IMPUTATION_SHARE_SOURCES = ("group_and_day", "group", "overall")
+SOURCE_GROUP_AND_DAY, SOURCE_GROUP, SOURCE_OVERALL = IMPUTATION_SHARE_SOURCES
 
 #: ASSUMPTION: minimum number of answering donors a ``P_TAET`` code needs for its own share. With 30
 #: respondents the standard error of a share around 0.1 is already about 0.055 (sqrt(0.1 * 0.9 / 30)),
@@ -136,13 +172,19 @@ DEFAULT_MIN_GROUP_RESPONDENTS = 30
 FALLBACK_WARN_SHARE = 0.5
 
 OUTPUT_COLUMNS = ("person_id", "no_fixed_workplace", "fixed_workplace_evidence")
+#: Extra columns of :func:`assign_fixed_workplace_detailed`: which share an imputed resident was drawn with
+#: (:data:`IMPUTATION_SHARE_SOURCES`, null for a reported state) and whether the resident's ``P_TAET`` is a
+#: code of ``EMPLOYED_TAET``.
+DETAIL_COLUMNS = ("imputation_share_source", "employed_code")
+#: Columns of the cell table of :func:`no_fixed_workplace_cell_shares`.
+CELL_COLUMNS = ("P_TAET", "own_workplace_day", "respondents", "share", "share_source")
 
 
 # ----------------------------------------------------------------------------- loading
 
 
 def load_mid_person_answers(mid_dir: str) -> pd.DataFrame:
-    """Read ``H_ID, P_ID, P_TAET, P_GEW, P_ARB_ENTF, P_ARB_VM2_G`` from the MiD 2023 person table.
+    """Read ``H_ID, P_ID, P_TAET, P_GEW, P_ARB_ENTF, P_ARB_VM2_G, kernwo`` from the MiD 2023 person table.
 
     ``mid_dir`` is the raw MiD directory (config key ``braunschweig.population.popsim.mid_raw_path``);
     the person file is ``mid_dir / MID_PERSONS_FILE`` and its separator is detected from the header, as
@@ -168,17 +210,56 @@ def load_mid_person_answers(mid_dir: str) -> pd.DataFrame:
     return persons[list(MID_PERSON_COLUMNS)]
 
 
+def mid_trips_path(mid_dir: str) -> Path:
+    """Path of the MiD 2023 trip table in the raw MiD directory."""
+    return Path(mid_dir) / MID_TRIPS_FILE
+
+
+def load_mid_own_workplace_days(mid_dir: str) -> pd.DataFrame:
+    """Per MiD person in the trip table: ``[H_ID, P_ID, own_workplace_day]`` (one row per person).
+
+    Reads ``H_ID, P_ID, W_ZWECK`` of :data:`MID_TRIPS_FILE` (separator detected from the header, as the
+    person loader does); ``own_workplace_day`` is True when at least one leg has ``W_ZWECK`` 1
+    (``braunschweig.popsim.trips.own_workplace_marker``). A person without a leg has no row (no
+    own-workplace day). Raises ``FileNotFoundError`` for a missing file, ``KeyError`` naming missing
+    columns and ``ValueError`` for a leg without a donor key or a readable ``W_ZWECK``.
+    """
+    from braunschweig.popsim.mid.csv_format import detect_csv_separator
+
+    trips_path = mid_trips_path(mid_dir)
+    if not trips_path.is_file():
+        raise FileNotFoundError(f"{LOG_PREFIX} MiD trip file not found: {trips_path}")
+    separator = detect_csv_separator(trips_path)
+    header = pd.read_csv(trips_path, sep=separator, nrows=0).columns
+    missing = [column for column in MID_TRIP_COLUMNS if column not in header]
+    if missing:
+        raise KeyError(f"{LOG_PREFIX} {trips_path.name} lacks required column(s) {missing}")
+    legs = pd.read_csv(trips_path, sep=separator, usecols=list(MID_TRIP_COLUMNS))
+    if legs[["H_ID", "P_ID"]].isna().any().any():
+        raise ValueError(f"{LOG_PREFIX} {trips_path.name} has legs without H_ID / P_ID")
+    legs = legs.assign(own_workplace_day=own_workplace_marker(legs).to_numpy(),
+                       H_ID=legs["H_ID"].astype("int64"), P_ID=legs["P_ID"].astype("int64"))
+    days = legs.groupby(["H_ID", "P_ID"], sort=True)["own_workplace_day"].any().reset_index()
+    logger.info("%s read %d MiD legs of %d persons from %s; persons with an own-workplace leg %d (%s)",
+                LOG_PREFIX, len(legs), len(days), trips_path, int(days["own_workplace_day"].sum()),
+                _percent(int(days["own_workplace_day"].sum()), len(days)))
+    return days
+
+
 # ----------------------------------------------------------------------------- classification
 
 
-def classify_mid_answers(mid_persons: pd.DataFrame) -> pd.DataFrame:
+def classify_mid_answers(mid_persons: pd.DataFrame, own_workplace_days: pd.DataFrame) -> pd.DataFrame:
     """Classify each MiD person's ``P_ARB_ENTF`` into one of :data:`ANSWER_STATES`.
 
-    Returns ``[H_ID, P_ID, P_TAET, P_GEW, answer, mode_item_disagrees]``: ``answer`` is ``fixed``
-    (0 to 200 km), ``no_fixed_workplace`` (996), ``not_asked`` (a design code) or ``no_answer`` (999);
-    ``mode_item_disagrees`` is True for an answering donor whose mode item ``P_ARB_VM2_G`` (0/1) says
-    the opposite. Any other ``P_ARB_ENTF`` value (also a missing one) raises ``ValueError`` naming it,
-    and so does a missing or duplicated donor key.
+    ``own_workplace_days`` is the frame of :func:`load_mid_own_workplace_days`. Returns ``[H_ID, P_ID,
+    P_TAET, P_GEW, answer, mode_item_disagrees, weekday_reporter, own_workplace_day]``: ``answer`` is
+    ``fixed`` (0 to 200 km), ``no_fixed_workplace`` (996), ``not_asked`` (a design code) or ``no_answer``
+    (999); ``mode_item_disagrees`` is True for an answering donor whose mode item ``P_ARB_VM2_G`` (0/1)
+    says the opposite; ``weekday_reporter`` is ``kernwo`` in ``WEEKDAY_DIARY_KERNWO``;
+    ``own_workplace_day`` is True for a person with an own-workplace leg (False without a row in
+    ``own_workplace_days``). Any other ``P_ARB_ENTF`` value (also a missing one) raises ``ValueError``
+    naming it, and so does a missing or duplicated donor key in either frame.
     """
     missing = [column for column in MID_PERSON_COLUMNS if column not in mid_persons.columns]
     if missing:
@@ -212,6 +293,23 @@ def classify_mid_answers(mid_persons: pd.DataFrame) -> pd.DataFrame:
     mode_item_answered = mode_item.isin(_MODE_ITEM_ANSWER_VALUES)
     mode_item_disagrees = (is_fixed | is_none) & mode_item_answered & ((mode_item == 1) != is_none)
 
+    for column in ("H_ID", "P_ID", "own_workplace_day"):
+        if column not in own_workplace_days.columns:
+            raise KeyError(f"{LOG_PREFIX} the own-workplace days lack the column {column!r}")
+    if own_workplace_days.duplicated(subset=["H_ID", "P_ID"]).any():
+        raise ValueError(f"{LOG_PREFIX} the own-workplace days hold a duplicated (H_ID, P_ID) key")
+    keys = pd.MultiIndex.from_arrays([mid_persons["H_ID"].astype("int64"), mid_persons["P_ID"].astype("int64")])
+    day_keys = pd.MultiIndex.from_arrays([own_workplace_days["H_ID"].astype("int64"),
+                                          own_workplace_days["P_ID"].astype("int64")])
+    position = day_keys.get_indexer(keys)
+    own_day = np.zeros(len(mid_persons), dtype=bool)
+    own_day[position >= 0] = own_workplace_days["own_workplace_day"].astype(bool).to_numpy()[position[position >= 0]]
+    n_unmatched = int((~day_keys.isin(keys)).sum())
+    if n_unmatched:
+        logger.warning("%s %d person(s) of the MiD trip table are not in the person table; their legs are ignored",
+                       LOG_PREFIX, n_unmatched)
+    weekday = pd.to_numeric(mid_persons[MID_REPORTING_DAY_COLUMN], errors="coerce").isin(WEEKDAY_DIARY_KERNWO)
+
     out = pd.DataFrame({
         "H_ID": mid_persons["H_ID"].astype("int64").to_numpy(),
         "P_ID": mid_persons["P_ID"].astype("int64").to_numpy(),
@@ -219,6 +317,8 @@ def classify_mid_answers(mid_persons: pd.DataFrame) -> pd.DataFrame:
         "P_GEW": mid_persons["P_GEW"].to_numpy(),
         "answer": answer,
         "mode_item_disagrees": mode_item_disagrees.to_numpy(dtype=bool),
+        "weekday_reporter": weekday.to_numpy(dtype=bool),
+        "own_workplace_day": own_day,
     })
     return out
 
@@ -226,31 +326,41 @@ def classify_mid_answers(mid_persons: pd.DataFrame) -> pd.DataFrame:
 # ----------------------------------------------------------------------------- shares
 
 
-def no_fixed_workplace_shares(answers: pd.DataFrame, *, min_group_respondents: int) -> tuple[pd.DataFrame, float]:
-    """Weighted share of "no fixed workplace" per employed ``P_TAET`` code, and over all employed donors.
+def _answering_weekday_donors(answers: pd.DataFrame) -> tuple[pd.DataFrame, pd.Series, pd.Series]:
+    """``(answering employed weekday donors, P_GEW, P_GEW of the "no fixed workplace" answers)``.
 
-    ``answers`` is the frame of :func:`classify_mid_answers`. Only ANSWERING donors (``fixed`` or
-    ``no_fixed_workplace``) of a ``P_TAET`` code in ``EMPLOYED_TAET`` count; each is weighted with
-    ``P_GEW``. Returns ``(shares, overall_share)``: ``shares`` has one row per code in ``EMPLOYED_TAET``
-    with ``P_TAET, respondents, share, share_source``; ``share_source`` is ``group`` (the code's own
-    share) or ``all_employed_fallback`` when fewer than ``min_group_respondents`` donors answered, in
-    which case ``share`` holds the overall share that is used instead.
-
-    Raises ``ValueError`` when no employed donor answered or an answering donor has a missing or
-    non-positive weight.
+    Raises ``ValueError`` when no such donor exists or one has a missing or non-positive weight.
     """
-    if int(min_group_respondents) < 1:
-        raise ValueError(f"{LOG_PREFIX} min_group_respondents must be >= 1, got {min_group_respondents}")
-    answering = answers[answers["answer"].isin(_REPORTED_STATES) & answers["P_TAET"].isin(EMPLOYED_TAET)]
+    answering = answers[answers["answer"].isin(_REPORTED_STATES) & answers["P_TAET"].isin(EMPLOYED_TAET)
+                        & answers["weekday_reporter"].astype(bool)]
     if answering.empty:
-        raise ValueError(f"{LOG_PREFIX} no employed MiD donor answered {MID_WORKPLACE_DISTANCE_COLUMN}; "
-                         "the no-fixed-workplace share is undefined")
+        raise ValueError(f"{LOG_PREFIX} no employed MiD donor with a weekday reporting day answered "
+                         f"{MID_WORKPLACE_DISTANCE_COLUMN}; the no-fixed-workplace share is undefined")
     weight = pd.to_numeric(answering["P_GEW"], errors="coerce")
     bad_weight = ~(weight > 0) | ~np.isfinite(weight)
     if bad_weight.any():
         raise ValueError(f"{LOG_PREFIX} {int(bad_weight.sum())} answering MiD donors have a missing or "
                          "non-positive P_GEW")
-    weight_none = weight.where(answering["answer"] == "no_fixed_workplace", 0.0)
+    return answering, weight, weight.where(answering["answer"] == "no_fixed_workplace", 0.0)
+
+
+def no_fixed_workplace_shares(answers: pd.DataFrame, *, min_group_respondents: int) -> tuple[pd.DataFrame, float]:
+    """Weighted share of "no fixed workplace" per employed ``P_TAET`` code, and over all employed donors.
+
+    ``answers`` is the frame of :func:`classify_mid_answers`. Only ANSWERING donors (``fixed`` or
+    ``no_fixed_workplace``) of a ``P_TAET`` code in ``EMPLOYED_TAET`` with a weekday reporting day
+    (``weekday_reporter``) count; each is weighted with ``P_GEW``. Returns ``(shares, overall_share)``:
+    ``shares`` has one row per code in ``EMPLOYED_TAET`` with ``P_TAET, respondents, share, share_source``;
+    ``share_source`` is ``group`` (the code's own share) or ``all_employed_fallback`` when fewer than
+    ``min_group_respondents`` donors answered, in which case ``share`` holds the overall share that is used
+    instead.
+
+    Raises ``ValueError`` when no such donor answered or an answering donor has a missing or
+    non-positive weight.
+    """
+    if int(min_group_respondents) < 1:
+        raise ValueError(f"{LOG_PREFIX} min_group_respondents must be >= 1, got {min_group_respondents}")
+    answering, weight, weight_none = _answering_weekday_donors(answers)
     overall_share = float(weight_none.sum() / weight.sum())
 
     taet = answering["P_TAET"].astype("int64")
@@ -271,15 +381,61 @@ def no_fixed_workplace_shares(answers: pd.DataFrame, *, min_group_respondents: i
     shares = pd.DataFrame(rows, columns=["P_TAET", "respondents", "share", "share_source"])
 
     n_fallback = int((shares["share_source"] == SHARE_SOURCE_FALLBACK).sum())
+    n_reported_employed = int((answers["answer"].isin(_REPORTED_STATES) & answers["P_TAET"].isin(EMPLOYED_TAET)).sum())
     logger.info(
-        "%s no-fixed-workplace share over %d answering employed donors %.1f%%; employed P_TAET codes with "
-        "their own share %d, with the overall share (fewer than %d respondents, fallback) %d: %s",
-        LOG_PREFIX, len(answering), 100.0 * overall_share, len(shares) - n_fallback, int(min_group_respondents),
-        n_fallback,
+        "%s no-fixed-workplace share over %d answering employed weekday donors %.1f%% (%d answering employed donors "
+        "outside the weekday universe left out); employed P_TAET codes with their own share %d, with the overall "
+        "share (fewer than %d respondents, fallback) %d: %s",
+        LOG_PREFIX, len(answering), 100.0 * overall_share, n_reported_employed - len(answering),
+        len(shares) - n_fallback, int(min_group_respondents), n_fallback,
         ", ".join(f"{r.P_TAET}: {100.0 * r.share:.1f}% (n={r.respondents}, {r.share_source})"
                   for r in shares.itertuples()),
     )
     return shares, overall_share
+
+
+def no_fixed_workplace_cell_shares(answers: pd.DataFrame, *, min_group_respondents: int) -> tuple[pd.DataFrame, float]:
+    """The share applied per (employed ``P_TAET`` code, own-workplace day) cell, and the overall share.
+
+    The donors are those of :func:`no_fixed_workplace_shares`. Returns ``(cells, overall_share)``:
+    ``cells`` has :data:`CELL_COLUMNS`, one row per code in ``EMPLOYED_TAET`` and ``own_workplace_day``
+    (False, True); ``respondents`` counts the answering donors of the cell; ``share`` is the share an
+    imputed resident of the cell draws with and ``share_source`` its level: ``group_and_day`` (the cell's
+    own share, at least ``min_group_respondents`` respondents), else ``group`` (the code's share over both
+    day classes, :func:`no_fixed_workplace_shares`), else ``overall``.
+    """
+    shares, overall_share = no_fixed_workplace_shares(answers, min_group_respondents=min_group_respondents)
+    answering, weight, weight_none = _answering_weekday_donors(answers)
+    key = [answering["P_TAET"].astype("int64").to_numpy(), answering["own_workplace_day"].astype(bool).to_numpy()]
+    respondents = answering.groupby(key).size()
+    weight_by_cell = weight.groupby(key).sum()
+    weight_none_by_cell = weight_none.groupby(key).sum()
+    by_code = shares.set_index("P_TAET")
+
+    rows = []
+    for code in sorted(EMPLOYED_TAET):
+        for own_day in (False, True):
+            n = int(respondents.get((code, own_day), 0))
+            if n >= int(min_group_respondents):
+                share = float(weight_none_by_cell[(code, own_day)] / weight_by_cell[(code, own_day)])
+                source = SOURCE_GROUP_AND_DAY
+            elif by_code.loc[code, "share_source"] == SHARE_SOURCE_GROUP:
+                share, source = float(by_code.loc[code, "share"]), SOURCE_GROUP
+            else:
+                share, source = overall_share, SOURCE_OVERALL
+            rows.append({"P_TAET": code, "own_workplace_day": own_day, "respondents": n, "share": share,
+                         "share_source": source})
+    cells = pd.DataFrame(rows, columns=list(CELL_COLUMNS))
+    counts = cells["share_source"].value_counts()
+    logger.info(
+        "%s cells (employed P_TAET x own-workplace day) %d: own share %d, P_TAET share (fewer than %d respondents, "
+        "first fallback) %d, overall share (second fallback) %d: %s",
+        LOG_PREFIX, len(cells), int(counts.get(SOURCE_GROUP_AND_DAY, 0)), int(min_group_respondents),
+        int(counts.get(SOURCE_GROUP, 0)), int(counts.get(SOURCE_OVERALL, 0)),
+        ", ".join(f"{r.P_TAET}/{'own day' if r.own_workplace_day else 'other day'}: {100.0 * r.share:.1f}% "
+                  f"(n={r.respondents}, {r.share_source})" for r in cells.itertuples()),
+    )
+    return cells, overall_share
 
 
 # ----------------------------------------------------------------------------- assignment
@@ -325,23 +481,56 @@ def assign_fixed_workplace(
 ) -> pd.DataFrame:
     """Assign each resident the fixed-workplace state of its MiD donor, imputed where not reported.
 
-    ``persons`` has ``person_id, H_ID, P_ID, P_TAET`` and optionally ``attribute_source_H_ID,
-    attribute_source_P_ID`` (the attribute donor; a filler's mirror donor); ``source_H_ID`` /
-    ``source_P_ID`` are ignored (the plan donor); ``answers`` is the frame of :func:`classify_mid_answers`.
-    Returns ``[person_id, no_fixed_workplace (bool), fixed_workplace_evidence]`` sorted by ``person_id``;
-    the evidence is ``reported`` for a donor answer and ``imputed`` for a Bernoulli draw with the share of
-    the resident's own ``P_TAET`` (group share) or the overall share (fallback; see the module docstring).
-
-    Raises ``ValueError`` on a duplicated ``person_id`` and when residents' donor keys are missing from
-    the MiD table (with their count).
+    The frame ``[person_id, no_fixed_workplace, fixed_workplace_evidence]`` of
+    :func:`assign_fixed_workplace_detailed` (see there for the inputs, the rule and the errors).
     """
-    required = ["person_id", "H_ID", "P_ID", "P_TAET"]
+    frame, _summary = assign_fixed_workplace_detailed(persons, answers, random_seed=random_seed,
+                                                      min_group_respondents=min_group_respondents)
+    return frame[list(OUTPUT_COLUMNS)]
+
+
+def assign_fixed_workplace_detailed(
+    persons: pd.DataFrame,
+    answers: pd.DataFrame,
+    *,
+    random_seed: int,
+    min_group_respondents: int,
+) -> tuple[pd.DataFrame, dict]:
+    """Assign each resident the fixed-workplace state of its MiD donor, imputed where not reported.
+
+    ``persons`` has ``person_id, H_ID, P_ID, P_TAET, own_workplace_day`` (bool: the resident's model day
+    holds a trip to the own workplace) and optionally ``attribute_source_H_ID, attribute_source_P_ID``
+    (the attribute donor; a filler's mirror donor); ``source_H_ID`` / ``source_P_ID`` are ignored (the
+    plan donor); ``answers`` is the frame of :func:`classify_mid_answers`.
+
+    Returns ``(frame, summary)``. ``frame`` is ``[person_id, no_fixed_workplace (bool),
+    fixed_workplace_evidence, imputation_share_source, employed_code (bool)]`` sorted by ``person_id``; the
+    evidence is ``reported`` for a donor answer and ``imputed`` for a Bernoulli draw with the share of the
+    resident's cell (``P_TAET`` x ``own_workplace_day``, :func:`no_fixed_workplace_cell_shares`; see the
+    module docstring), and ``imputation_share_source`` names the level of that share for an imputed
+    resident (:data:`IMPUTATION_SHARE_SOURCES`; null for a reported one). ``summary`` holds what the draw
+    applied: ``cells`` (the rows of the cell table as dicts), ``shares`` (the rows of
+    :func:`no_fixed_workplace_shares`), ``overall_share``, ``min_group_respondents``, ``answering_donors``
+    (MiD persons with a reported answer), ``answering_employed_weekday_donors`` (the ones the shares rest
+    on) and ``mode_item_disagreements`` (answering donors whose mode item says the opposite).
+
+    The counts logged here run over ALL residents given, role holders or not; the register stage counts
+    the role holders, whose state is the one it keeps.
+
+    Raises ``KeyError`` for a missing column and ``ValueError`` on a duplicated ``person_id``, an
+    ``own_workplace_day`` that is not a bool column without missing values, and when residents' donor
+    keys are missing from the MiD table (with their count).
+    """
+    required = ["person_id", "H_ID", "P_ID", "P_TAET", "own_workplace_day"]
     missing = [column for column in required if column not in persons.columns]
     if missing:
         raise KeyError(f"{LOG_PREFIX} persons frame lacks required column(s) {missing}")
     duplicated = persons["person_id"].duplicated(keep=False)
     if duplicated.any():
         raise ValueError(f"{LOG_PREFIX} {int(duplicated.sum())} persons rows share a duplicated person_id")
+    if not pd.api.types.is_bool_dtype(persons["own_workplace_day"].dtype) or persons["own_workplace_day"].isna().any():
+        raise ValueError(f"{LOG_PREFIX} persons['own_workplace_day'] must be a bool column without missing values, "
+                         f"got dtype {persons['own_workplace_day'].dtype}")
 
     persons = persons.sort_values("person_id", kind="mergesort").reset_index(drop=True)
     donor_h, donor_p = _donor_keys(persons)
@@ -358,13 +547,17 @@ def assign_fixed_workplace(
         )
     donor_answer = answer_by_key.to_numpy()[position]
 
-    shares, overall_share = no_fixed_workplace_shares(answers, min_group_respondents=min_group_respondents)
-    group_share_by_taet = dict(
-        shares.loc[shares["share_source"] == SHARE_SOURCE_GROUP, ["P_TAET", "share"]].itertuples(index=False)
-    )
-    person_group_share = pd.to_numeric(persons["P_TAET"], errors="coerce").map(group_share_by_taet)
-    uses_group_share = person_group_share.notna().to_numpy()
-    share = person_group_share.fillna(overall_share).to_numpy(dtype=float)
+    shares, _ = no_fixed_workplace_shares(answers, min_group_respondents=min_group_respondents)
+    cells, overall_share = no_fixed_workplace_cell_shares(answers, min_group_respondents=min_group_respondents)
+    cell_index = pd.MultiIndex.from_frame(cells[["P_TAET", "own_workplace_day"]].astype({"P_TAET": float}))
+    taet = pd.to_numeric(persons["P_TAET"], errors="coerce").astype(float)
+    own_day = persons["own_workplace_day"].astype(bool)
+    cell_position = cell_index.get_indexer(pd.MultiIndex.from_arrays([taet, own_day]))
+    in_cell = cell_position >= 0  # an employed code; every other code (and a missing one) takes the overall share
+    share = np.full(len(persons), overall_share, dtype=float)
+    share[in_cell] = cells["share"].to_numpy(dtype=float)[cell_position[in_cell]]
+    source = np.full(len(persons), SOURCE_OVERALL, dtype=object)
+    source[in_cell] = cells["share_source"].to_numpy(dtype=object)[cell_position[in_cell]]
 
     reported = np.isin(donor_answer, _REPORTED_STATES)
     imputed = ~reported
@@ -372,10 +565,16 @@ def assign_fixed_workplace(
     uniform = rng.random(len(persons))
     no_fixed = np.where(reported, donor_answer == "no_fixed_workplace", uniform < share)
 
+    # The overall share is the designed value for codes without a cell of their own (5, 7, 99, missing,
+    # non-employed codes, whose state matters only for an own-workplace trip). The failure signal is an
+    # EMPLOYED code that falls back to it: its code should normally carry its own share.
+    employed_code = in_cell
     out = pd.DataFrame({
         "person_id": persons["person_id"].to_numpy(),
         "no_fixed_workplace": no_fixed.astype(bool),
         "fixed_workplace_evidence": np.where(reported, EVIDENCE[0], EVIDENCE[1]),
+        "imputation_share_source": pd.Series(np.where(reported, None, source), dtype="string"),
+        "employed_code": employed_code.astype(bool),
     })
 
     n = len(out)
@@ -384,25 +583,23 @@ def assign_fixed_workplace(
     n_imputed_fixed = int((imputed & ~no_fixed).sum())
     n_imputed_none = int((imputed & no_fixed).sum())
     n_imputed = n_imputed_fixed + n_imputed_none
-    n_group = int((imputed & uses_group_share).sum())
-    n_fallback = n_imputed - n_group
-    # The overall share is the designed value for codes without a group of their own (5, 7, 99, missing,
-    # non-employed codes, whose state matters only for an own-workplace trip). The failure signal is an
-    # EMPLOYED code that falls back: its group should normally carry its own share.
-    employed_code = pd.to_numeric(persons["P_TAET"], errors="coerce").isin(list(EMPLOYED_TAET)).to_numpy()
+    n_by_source = {level: int((imputed & (source == level)).sum()) for level in IMPUTATION_SHARE_SOURCES}
     n_imputed_employed = int((imputed & employed_code).sum())
-    n_fallback_employed = int((imputed & employed_code & ~uses_group_share).sum())
-    answering_donors = answers["answer"].isin(_REPORTED_STATES)
-    n_answering = int(answering_donors.sum())
+    n_fallback_employed = int((imputed & employed_code & (source == SOURCE_OVERALL)).sum())
+    n_answering = int(answers["answer"].isin(_REPORTED_STATES).sum())
+    n_answering_weekday = int(sum(row["respondents"] for row in shares.to_dict("records")))
     n_disagree = int(answers["mode_item_disagrees"].sum())
     logger.info(
-        "%s residents %d: reported fixed %d (%s), reported none %d (%s); imputed fixed %d (%s), imputed none "
-        "%d (%s); imputed with the group share %d persons (%s), with the overall share %d persons (%s) "
-        "(fallback); answering donors whose mode item disagrees %d of %d (%s)",
+        "%s all residents (role or not) %d: reported fixed %d (%s), reported none %d (%s); imputed fixed %d (%s), "
+        "imputed none %d (%s); imputed with the cell share (P_TAET x own-workplace day) %d (%s), the P_TAET share "
+        "(first fallback) %d (%s), the overall share (second fallback) %d (%s); answering donors whose mode item "
+        "disagrees %d of %d (%s)",
         LOG_PREFIX, n,
         n_reported_fixed, _percent(n_reported_fixed, n), n_reported_none, _percent(n_reported_none, n),
         n_imputed_fixed, _percent(n_imputed_fixed, n), n_imputed_none, _percent(n_imputed_none, n),
-        n_group, _percent(n_group, n_imputed), n_fallback, _percent(n_fallback, n_imputed),
+        n_by_source[SOURCE_GROUP_AND_DAY], _percent(n_by_source[SOURCE_GROUP_AND_DAY], n_imputed),
+        n_by_source[SOURCE_GROUP], _percent(n_by_source[SOURCE_GROUP], n_imputed),
+        n_by_source[SOURCE_OVERALL], _percent(n_by_source[SOURCE_OVERALL], n_imputed),
         n_disagree, n_answering, _percent(n_disagree, n_answering),
     )
     logger.info(
@@ -417,4 +614,16 @@ def assign_fixed_workplace(
             LOG_PREFIX, n_fallback_employed, n_imputed_employed,
             _percent(n_fallback_employed, n_imputed_employed), 100.0 * FALLBACK_WARN_SHARE,
         )
-    return out
+    summary = {
+        "cells": [{"P_TAET": int(r.P_TAET), "own_workplace_day": bool(r.own_workplace_day),
+                   "respondents": int(r.respondents), "share": float(r.share), "share_source": str(r.share_source)}
+                  for r in cells.itertuples(index=False)],
+        "shares": [{"P_TAET": int(r.P_TAET), "respondents": int(r.respondents), "share": float(r.share),
+                    "share_source": str(r.share_source)} for r in shares.itertuples(index=False)],
+        "overall_share": float(overall_share),
+        "min_group_respondents": int(min_group_respondents),
+        "answering_donors": n_answering,
+        "answering_employed_weekday_donors": n_answering_weekday,
+        "mode_item_disagreements": n_disagree,
+    }
+    return out, summary

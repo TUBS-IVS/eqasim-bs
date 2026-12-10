@@ -22,6 +22,7 @@ REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
 
 from braunschweig.synthesis.commute_day import output_day as OUTPUT  # noqa: E402
+from braunschweig.synthesis.regular_locations import output as REGISTER  # noqa: E402
 from braunschweig.synthesis.regular_locations import stage as STAGE  # noqa: E402
 
 BS, WOB = "03101000", "03103000"
@@ -72,24 +73,38 @@ class _ExecuteContext:
 # --------------------------------------------------------------------------- frames
 
 
-def _mid_file(directory: Path) -> Path:
-    """MiD persons table: donors (10, 1..4); (10, 2) reports no fixed workplace (996), the others a distance."""
-    mid = pd.DataFrame({"H_ID": [10, 10, 10, 10], "P_ID": [1, 2, 3, 4], "P_TAET": [1, 1, 1, 1],
-                        "P_GEW": [1.0, 1.0, 1.0, 1.0], "P_ARB_ENTF": [12, 996, 25, 30],
-                        "P_ARB_VM2_G": [0, 1, 0, 0]})
+_MID_COLUMNS = ["H_ID", "P_ID", "P_TAET", "P_GEW", "P_ARB_ENTF", "P_ARB_VM2_G"]
+
+
+def _mid_file(directory: Path, rows=None, legs=()) -> Path:
+    """MiD persons and trip tables: donors (10, 1..4); (10, 2) reports no fixed workplace (996), the others a
+    distance; every donor reports a weekday (kernwo 2). ``legs``: (H_ID, P_ID, W_ZWECK) rows of the trip table."""
+    rows = rows if rows is not None else [(10, 1, 1, 1.0, 12, 0), (10, 2, 1, 1.0, 996, 1), (10, 3, 1, 1.0, 25, 0),
+                                          (10, 4, 1, 1.0, 30, 0)]
+    with_kernwo = bool(rows) and len(rows[0]) == len(_MID_COLUMNS) + 1
+    mid = pd.DataFrame(rows, columns=_MID_COLUMNS + (["kernwo"] if with_kernwo else []))
+    if not with_kernwo:
+        mid["kernwo"] = 2
     directory.mkdir(parents=True, exist_ok=True)
     mid.to_csv(directory / "MiD2023_Personen.csv", index=False)
+    pd.DataFrame(list(legs), columns=["H_ID", "P_ID", "W_ZWECK"]).to_csv(directory / "MiD2023_Wege.csv", sep=";",
+                                                                          index=False)
     return directory
 
 
 def _frames(*, incommuter_ids=(100,), incommuter_locations=("w_bs_2",), alias_location_1="w_bs_1",
-            households=(1, 1, 2, 2), od=None, places_missing=(), wob_employees=(10.0, 10.0)):
+            households=(1, 1, 2, 2), od=None, places_missing=(), wob_employees=(10.0, 10.0),
+            employed=(True, True, True, True), taet=(1.0, 1.0, 1.0, 1.0), extra_resident=None):
     """Residents 1 (own-workplace day at the alias location), 2 (donor without a fixed workplace), 3 (business
-    visit at the VW plant only) and 5 (employed, no work trip); in-commuters at their modelled workplace."""
+    visit at the VW plant only) and 5 (employed, no work trip); in-commuters at their modelled workplace.
+    ``extra_resident``: ``(employed, P_TAET)`` of a resident 6 in household 2 without trips (MiD donor (10, 5))."""
     persons = pd.DataFrame({
-        "person_id": [1, 2, 3, 5], "household_id": list(households), "employed": [True, True, True, True],
-        "P_TAET": [1.0, 1.0, 1.0, 1.0], "H_ID": [10, 10, 10, 10], "P_ID": [1, 2, 3, 4],
+        "person_id": [1, 2, 3, 5], "household_id": list(households), "employed": list(employed),
+        "P_TAET": list(taet), "H_ID": [10, 10, 10, 10], "P_ID": [1, 2, 3, 4],
     })
+    if extra_resident is not None:
+        persons.loc[len(persons)] = {"person_id": 6, "household_id": 2, "employed": extra_resident[0],
+                                     "P_TAET": extra_resident[1], "H_ID": 10, "P_ID": 5}
     trips = pd.DataFrame({
         "person_id": [1, 1, 3, 3], "preceding_purpose": ["home", "work", "home", "work"],
         "following_purpose": ["work", "home", "work", "home"], "to_own_workplace": [True, False, False, False],
@@ -124,14 +139,18 @@ def _frames(*, incommuter_ids=(100,), incommuter_locations=("w_bs_2",), alias_lo
     }
 
 
-def _run(tmp_path, *, config=None, **frame_options):
+def _run(tmp_path, *, config=None, mid_rows=None, mid_legs=(), mutate=None, **frame_options):
+    """Run configure + execute; ``mutate(frames)`` may edit the stage inputs in place before execute."""
     settings = {"random_seed": 1234, "cordon_enabled": True,
-                STAGE.KEY_MID: str(_mid_file(tmp_path / "mid")), **(config or {})}
+                STAGE.KEY_MID: str(_mid_file(tmp_path / "mid", mid_rows, mid_legs)), **(config or {})}
     recorder = _ConfigureRecorder(settings)
     STAGE.configure(recorder)
     out = tmp_path / "stage"
     out.mkdir(exist_ok=True)
-    return STAGE.execute(_ExecuteContext(recorder, _frames(**frame_options), out)), out
+    frames = _frames(**frame_options)
+    if mutate is not None:
+        mutate(frames)
+    return STAGE.execute(_ExecuteContext(recorder, frames, out)), out
 
 
 def _rows(register):
@@ -161,6 +180,7 @@ def test_register_has_one_row_per_resident_and_incommuter(tmp_path):
     # In-commuters: taken over as modelled, origin Kreis with its leading zero, state not observed.
     assert rows.loc[100, "work_regular_location_id"] == rows.loc[100, "work_day_location_id"] == "w_bs_2"
     assert rows.loc[100, "home_district"] == "03154" and rows.loc[100, "fixed_workplace_state"] == "not_observed"
+    assert rows.loc[100, "work_role_source"] == REGISTER.INCOMMUTER_ROLE_SOURCE == "incommuter"
     assert rows.loc[1, "home_district"] == "03101" and rows.loc[1, "commute_day_state"] == "at_workplace"
     assert rows.loc[1, "work_regular_zone_id"] == BS
     # The report holds the counts per residence group.
@@ -186,12 +206,16 @@ def test_fixed_rows_keep_the_final_alias_location(tmp_path):
 
 
 def test_location_without_place_row_leaves_site_null_and_warns(tmp_path, caplog):
-    with caplog.at_level(logging.WARNING):
+    with caplog.at_level(logging.WARNING, logger=STAGE.logger.name):
         result, _ = _run(tmp_path, places_missing=("w_wob_1",))
     rows = _rows(result["register"])
     assert pd.isna(rows.loc[3, "work_day_site_id"])
-    assert result["diagnostics"]["site_lookup_unavailable"]["day_locations"] == 1
-    assert any("site lookup unavailable" in record.getMessage() for record in caplog.records)
+    # Counted per residence group, never pooled: the resident business visitor's day location w_wob_1 has no places
+    # row; residents look up 3 regular (1, 3, 5) and 2 day locations (1, 3), the in-commuter one of each (w_bs_2).
+    lookup = result["diagnostics"]["site_lookup_unavailable"]
+    assert lookup["resident"]["day_locations"] == 1 and lookup["resident"]["looked_up"] == 5
+    assert lookup["incommuter"] == {"regular_locations": 0, "day_locations": 0, "looked_up": 2}
+    assert len([r for r in caplog.records if r.levelno == logging.WARNING]) >= 1
 
 
 def test_fixed_workplace_source_none_marks_not_observed(tmp_path):
@@ -222,6 +246,153 @@ def test_unresolved_above_the_bound_raises(tmp_path):
     with pytest.raises(ValueError, match="nothing is written"):
         _run(tmp_path, households=(1, 1, 2, 3))
     assert not (tmp_path / "stage" / STAGE.REPORT_NAME).exists()
+
+
+#: Weight of the one answering weekday donor without a fixed workplace: the overall share w / (4 + w) is ~2.5e-10, so
+#: a resident drawn with it gets "fixed" except with that probability, and the counts below are certain.
+_TINY_WEIGHT = 1e-9
+_ROLE_HOLDER_MID = [  # (H_ID, P_ID, P_TAET, P_GEW, P_ARB_ENTF, P_ARB_VM2_G, kernwo)
+    (10, 1, 1, 1.0, 1110, 110, 2),  # resident 1 (own-workplace trip): not asked -> cell P_TAET 1 x own day (0.0)
+    (10, 2, 1, _TINY_WEIGHT, 996, 1, 2),  # resident 2: reported no fixed workplace
+    (10, 3, 2, 1.0, 1110, 110, 2),  # resident 3 (P_TAET 2, business visit only): not asked -> cell 2 x other day
+    (10, 4, 11, 1.0, 4404, 404, 2),  # resident 5 (P_TAET 11, no role): not asked -> overall share, discarded
+    (10, 5, 3, 1.0, 1110, 110, 2),  # resident 6 (P_TAET 3, no answering donor): not asked -> overall share
+    (30, 1, 1, 1.0, 4, 0, 3), (30, 2, 1, 1.0, 6, 0, 1),  # P_TAET 1 with an own-workplace leg: both fixed
+    (20, 1, 2, 1.0, 5, 0, 2),  # P_TAET 2 without an own-workplace leg: both fixed, the second ticks "no fixed
+    (20, 2, 2, 1.0, 8, 1, 2),  # workplace" in the mode item (the one disagreement)
+    (40, 1, 2, 1.0, 996, 1, 6),  # a Saturday reporter: left out of every share (counted, cell 2 x other day: 1/3)
+]
+_ROLE_HOLDER_LEGS = [(30, 1, 1), (30, 1, 7), (30, 2, 1), (20, 1, 2)]  # (H_ID, P_ID, W_ZWECK)
+
+
+def test_report_and_sidecar_count_the_fixed_workplace_state_of_role_holders(tmp_path):
+    result, out = _run(tmp_path, mid_rows=_ROLE_HOLDER_MID, mid_legs=_ROLE_HOLDER_LEGS,
+                       config={STAGE.KEY_MIN_GROUP_RESPONDENTS: 2},
+                       employed=(True, True, True, False), taet=(1.0, 1.0, 2.0, 11.0), extra_resident=(True, 3.0))
+    report = json.loads((out / STAGE.REPORT_NAME).read_text(encoding="utf-8"))
+    sidecar_path = tmp_path / "sidecar"
+    sidecar_path.mkdir()
+    REGISTER.write_register(result["register"], result["diagnostics"], str(sidecar_path), "")
+    sidecar = json.loads((sidecar_path / "regular_locations.json").read_text(encoding="utf-8"))
+    overall = _TINY_WEIGHT / (4 + _TINY_WEIGHT)
+    code_1 = _TINY_WEIGHT / (2 + _TINY_WEIGHT)
+    for block in (report["fixed_workplace"], sidecar["diagnostics"]["fixed_workplace"]):
+        # Role holders 1, 2, 3, 6; resident 5 (no role, imputed with the overall share) is not counted. Resident 1
+        # takes its own-day cell because its model day holds the own-workplace trip.
+        counts = {k: v for k, v in block.items() if k not in ("cells", "shares", "overall_share")}
+        assert counts == {
+            "source": "mid", "role_holders": 4, "reported_fixed": 0, "reported_no_fixed_workplace": 1,
+            "imputed_fixed": 3, "imputed_no_fixed_workplace": 0, "imputed_with_group_and_day_share": 2,
+            "imputed_with_group_share": 0, "imputed_with_overall_share": 1, "employed_code_imputed": 3,
+            "employed_code_imputed_with_group_share": 0, "employed_code_imputed_with_overall_share": 1,
+            "min_group_respondents": 2, "answering_donors": 6, "answering_employed_weekday_donors": 5,
+            "mode_item_disagreements": 1,
+        }
+        assert block["overall_share"] == pytest.approx(overall)
+        cells = {(row["P_TAET"], row["own_workplace_day"]): row for row in block["cells"]}
+        assert len(cells) == 12
+        assert cells[(1, True)] == {"P_TAET": 1, "own_workplace_day": True, "respondents": 2, "share": 0.0,
+                                    "share_source": "group_and_day"}
+        assert cells[(1, False)]["respondents"] == 1 and cells[(1, False)]["share_source"] == "group"
+        assert cells[(1, False)]["share"] == pytest.approx(code_1)
+        assert cells[(2, False)] == {"P_TAET": 2, "own_workplace_day": False, "respondents": 2, "share": 0.0,
+                                     "share_source": "group_and_day"}
+        assert cells[(2, True)] == {"P_TAET": 2, "own_workplace_day": True, "respondents": 0, "share": 0.0,
+                                    "share_source": "group"}
+        for code in (3, 4, 6, 8):
+            for own_day in (False, True):
+                assert cells[(code, own_day)]["share_source"] == "overall"
+                assert cells[(code, own_day)]["share"] == pytest.approx(overall)
+        shares = {row["P_TAET"]: row for row in block["shares"]}
+        assert sorted(shares) == [1, 2, 3, 4, 6, 8]
+        assert shares[1]["respondents"] == 3 and shares[1]["share"] == pytest.approx(code_1)
+        assert shares[2] == {"P_TAET": 2, "respondents": 2, "share": 0.0, "share_source": "group"}
+        assert all(shares[code]["share_source"] == "all_employed_fallback" for code in (3, 4, 6, 8))
+    # The allocation: fixed resident 1 sits on the OD cell BS -> BS; no cell holds more fixed persons than expected.
+    for balance in (report["balance"], sidecar["diagnostics"]["balance"]):
+        assert (balance["fixed_on_od"], balance["fixed_off_od"]) == (1, 0)
+        assert (balance["overfilled_cells"], balance["fixed_above_expectation"]) == (0, 0.0)
+
+
+def test_fixed_workplace_block_without_the_mid(tmp_path):
+    result, _ = _run(tmp_path, config={STAGE.KEY_FIXED_WORKPLACE_SOURCE: "none"})
+    assert result["diagnostics"]["fixed_workplace"] == {"source": "none", "role_holders": 4, "not_observed": 4}
+
+
+def _duplicate(stage, part, key, column, value):
+    """``mutate`` hook: append a copy of the first row of a stage frame, ``column`` set to ``value`` (None: as is)."""
+    def mutate(frames):
+        container = frames[stage]
+        frame = container[part] if part is not None else container
+        extra = frame.iloc[[0]].copy()
+        if value is not None:
+            extra[column] = value
+        frame = pd.concat([frame, extra], ignore_index=True)
+        if part is not None:
+            container[part] = frame
+        else:
+            frames[stage] = frame
+    return mutate
+
+
+_DUPLICATED_INPUTS = [
+    # (stage, part of its output, key, value column, conflicting value, diagnostics key, name in the error)
+    (STAGE.STATE_STAGE, "states", "person_id", "commute_day_state", "home", "commute_day_states", "commute-day states"),
+    (STAGE.ABSENCE_STAGE, "absence", "person_id", "day_absence_state", "absent", "day_absence_states",
+     "day-absence states"),
+    (STAGE.HOME_ZONES_STAGE, None, "household_id", "commune_id", WOB, "home_zones", "home zones"),
+]
+
+
+@pytest.mark.parametrize("stage, part, key, column, conflict, counted, name", _DUPLICATED_INPUTS)
+def test_identical_duplicate_input_rows_are_dropped_and_counted(tmp_path, stage, part, key, column, conflict,
+                                                                 counted, name):
+    result, out = _run(tmp_path, mutate=_duplicate(stage, part, key, column, None))
+    assert result["diagnostics"]["identical_duplicates_dropped"][counted] == 1
+    report = json.loads((out / STAGE.REPORT_NAME).read_text(encoding="utf-8"))
+    assert report["identical_duplicates_dropped"][counted] == 1
+    assert list(result["register"]["person_id"]) == [1, 2, 3, 5, 100]
+
+
+@pytest.mark.parametrize("stage, part, key, column, conflict, counted, name", _DUPLICATED_INPUTS)
+def test_conflicting_duplicate_input_rows_raise(tmp_path, stage, part, key, column, conflict, counted, name):
+    with pytest.raises(ValueError, match=f"{name}.* 1 {key}"):
+        _run(tmp_path, mutate=_duplicate(stage, part, key, column, conflict))
+
+
+def test_taz_path_reads_the_home_taz_and_the_day_work_taz(tmp_path):
+    # Two TAZ in Braunschweig (T1, T2) and one in Wolfsburg (T3). Household 1 lies inside T1 (point in polygon);
+    # household 2 lies in no TAZ and takes the nearest TAZ of its Kreis, T2. The OD sends T2 only to T2, so residents
+    # 3 and 5 (household 2) are drawn to w_bs_2; resident 1 stays at its day location w_bs_1, whose zone is read from
+    # the alias column work_taz_id (T1). With commune_id read instead, resident 1 would sit off every OD cell and the
+    # allocation would raise.
+    gpd = pytest.importorskip("geopandas")
+    from shapely.geometry import Point, box
+
+    taz = gpd.GeoDataFrame({"taz_id": ["T1", "T2", "T3"], "commune_id": [BS, BS, WOB],
+                            "kreis": ["03101", "03101", "03103"]},
+                           geometry=[box(0, 0, 10, 10), box(10, 0, 20, 10), box(100, 0, 110, 10)], crs="EPSG:25832")
+    home_points = gpd.GeoDataFrame({"household_id": [1, 2]}, geometry=[Point(5, 5), Point(25, 5)], crs="EPSG:25832")
+
+    def mutate(frames):
+        df_work, df_education = frames[STAGE.PRIMARY_LOCATIONS_STAGE]
+        df_work = df_work.assign(work_taz_id=["T1", "T3"])
+        frames[STAGE.PRIMARY_LOCATIONS_STAGE] = (df_work, df_education)
+        frames[STAGE.WORK_LOCATIONS_STAGE] = frames[STAGE.WORK_LOCATIONS_STAGE].assign(taz_id=["T1", "T2", "T3", "T3"])
+        frames[STAGE.HOME_LOCATIONS_STAGE] = home_points
+        frames[STAGE.TAZ_STAGE] = taz
+
+    od = pd.DataFrame({"origin_id": ["T1", "T1", "T2"], "destination_id": ["T1", "T3", "T2"],
+                       "weight": [0.5, 0.5, 1.0]})
+    result, _ = _run(tmp_path, config={"taz_work_location_choice": True}, od=od, mutate=mutate)
+    rows = _rows(result["register"])
+    assert (rows.loc[1, "work_regular_location_id"], rows.loc[1, "work_regular_zone_id"]) == ("w_bs_1", "T1")
+    for person in (3, 5):
+        assert (rows.loc[person, "work_regular_location_id"], rows.loc[person, "work_regular_zone_id"]) == (
+            "w_bs_2", "T2")
+    diagnostics = result["diagnostics"]
+    assert (diagnostics["home_taz_primary"], diagnostics["home_taz_fallback"]) == (1, 1)
+    assert (diagnostics["balance"]["fixed_on_od"], diagnostics["balance"]["fixed_off_od"]) == (1, 0)
 
 
 @pytest.mark.parametrize("value, expected", [
@@ -273,13 +444,15 @@ def test_validate_hashes_the_helpers_and_the_mid_person_file(tmp_path):
     token = STAGE.validate(_ExecuteContext(recorder, {}, tmp_path))
     expected = hashlib.sha256((mid_dir / "MiD2023_Personen.csv").read_bytes()).hexdigest()
     assert token["mid_persons_file"] == expected
+    assert token["mid_trips_file"] == hashlib.sha256((mid_dir / "MiD2023_Wege.csv").read_bytes()).hexdigest()
     for name in ("roles", "fixed_workplace", "work_allocation", "output", "stage"):
         assert f"braunschweig.synthesis.regular_locations.{name}" in token["modules"]
 
     none = _ConfigureRecorder({"random_seed": 1, STAGE.KEY_FIXED_WORKPLACE_SOURCE: "none"})
     STAGE.configure(none)
     assert STAGE.KEY_MID not in none.config_keys
-    assert STAGE.validate(_ExecuteContext(none, {}, tmp_path))["mid_persons_file"] is None
+    token = STAGE.validate(_ExecuteContext(none, {}, tmp_path))
+    assert token["mid_persons_file"] is None and token["mid_trips_file"] is None
 
 
 # --------------------------------------------------------------------------- the production DAG

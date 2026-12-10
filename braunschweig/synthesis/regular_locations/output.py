@@ -14,6 +14,8 @@ Columns (:data:`REGISTER_COLUMNS`):
 * ``person_id`` (int64), ``residence_group`` (``resident`` / ``incommuter``), ``home_district`` (5-digit Kreis code
   with its leading zero, nullable string).
 * The role block of ``braunschweig.synthesis.regular_locations.roles`` (``work_role`` ... ``work_supplement_eligible``).
+  ``work_role_source`` holds the values of ``roles.ROLE_SOURCES`` for residents and :data:`INCOMMUTER_ROLE_SOURCE`
+  (``incommuter``) for every in-commuter, whose role is taken over from the in-commuter model.
 * ``work_regular_location_id``, ``work_site_id`` (pinned site of the regular location), ``work_day_site_id`` (pinned
   site of the model-day work location), ``work_regular_zone_id`` (zone of the regular location),
   ``work_resolution`` (:data:`WORK_RESOLUTIONS`), ``work_assignment_source`` (:data:`WORK_ASSIGNMENT_SOURCES`),
@@ -54,6 +56,8 @@ RESIDENCE_GROUPS = ("resident", "incommuter")
 #: or why there is none.
 WORK_RESOLUTIONS = ("building", "municipality", "district", "no_fixed_workplace", "unresolved")
 WORK_ASSIGNMENT_SOURCES = ("fixed_day_location", "supplementary_gravity", "incommuter", "none")
+#: ``work_role_source`` of an in-commuter (the residents' values are ``roles.ROLE_SOURCES``).
+INCOMMUTER_ROLE_SOURCE = "incommuter"
 
 #: Role block (``roles._OUTPUT_COLUMNS`` without ``person_id``).
 ROLE_COLUMNS = (

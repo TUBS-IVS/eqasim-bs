@@ -7,7 +7,9 @@ and only while ``braunschweig.regular_locations.enabled`` is true.
 Assembly, per residence group:
 
 * **Residents** (``synthesis.population.enriched``). The fixed-workplace state comes from the MiD
-  (``fixed_workplace.assign_fixed_workplace``, attribute donor) or, with ``fixed_workplace_source: none``, is
+  (``fixed_workplace.assign_fixed_workplace_detailed``, attribute donor; the imputation share per ``P_TAET`` x
+  own-workplace day, where a resident's own-workplace day is a trip of ``synthesis.population.trips`` with the
+  own-workplace marker, as rule R1 of ``roles`` reads it) or, with ``fixed_workplace_source: none``, is
   ``not_observed`` for every role holder (``roles``: one warning with the ASSUMPTION). ``roles.classify_work_roles``
   decides role, day evidence and who is ``work_fixed`` (own-workplace trip) or eligible for the supplement. A fixed
   resident keeps the FINAL day location of the alias ``synthesis.population.spatial.primary.locations`` as the
@@ -21,11 +23,17 @@ Assembly, per residence group:
   of the agent (``["validation"]["ars5"]``, row-aligned with the persons frame by construction of
   ``build_incommuter_frames``; the persons frame carries no origin column). Their ``fixed_workplace_state`` is
   ``not_observed``: no fixed-workplace answer exists for them, they are treated as having their modelled workplace.
+  Their ``work_role_source`` is ``output.INCOMMUTER_ROLE_SOURCE``.
 
 Columns and values: ``braunschweig.synthesis.regular_locations.output`` (the schema owner). ``work_site_id`` and
 ``work_day_site_id`` come from the places of ``braunschweig.synthesis.shift_days.workplace_places_stage``; a location
-without a places row (a mismatch between the two frames) keeps a null site and is counted and warned ("site lookup
-unavailable", a fallback in the sense of CLAUDE.md "Fallback transparency").
+without a places row (a mismatch between the two frames) keeps a null site and is counted per residence group and
+warned ("site lookup unavailable", a fallback in the sense of CLAUDE.md "Fallback transparency").
+
+Duplicate input rows: the home zones (per ``household_id``), the commute-day states and the day-absence states (per
+``person_id``) and, on the TAZ path, the home TAZ (per ``household_id``) are read one value per key. An identical
+duplicate row is dropped and counted (``identical_duplicates_dropped``, log and report); two rows of one key with
+different values raise ``ValueError`` naming the frame and the number of such keys.
 
 Fail-fast rules:
 
@@ -40,11 +48,19 @@ Fail-fast rules:
 * A person id that is both a resident and an in-commuter raises.
 
 Outputs: ``{"register", "balance", "diagnostics"}`` and ``regular_locations_report.json`` in ``context.path()`` (the
-counts per residence group and of every fallback).
+counts per residence group and of every fallback). ``diagnostics`` (also written into the register's JSON sidecar)
+holds, besides the counts of :func:`_check_and_log`, the block ``fixed_workplace``: the fixed-workplace state counted
+over the resident ROLE HOLDERS (the state of a resident without a role is discarded): reported fixed / none, imputed
+fixed / none, imputed per share level (``imputed_with_group_and_day_share``, ``imputed_with_group_share``,
+``imputed_with_overall_share``), among role holders with an employed ``P_TAET`` code the imputed and those on each
+fallback level, and the shares the draw applied (``cells``, ``shares``, ``overall_share``) with the donor counts
+(``answering_donors``, ``answering_employed_weekday_donors``, ``mode_item_disagreements``); with source ``none`` only
+``role_holders`` and ``not_observed``.
 
 Cache token (:func:`validate`): the semantic digests of the helper modules and of this module, plus the raw-byte
-sha256 of the MiD person file when the source is ``mid`` (the file lives outside the repository; its content decides
-every reported fixed-workplace answer).
+sha256 of the MiD person file and of the MiD trip file when the source is ``mid`` (the files live outside the
+repository; the person file decides every reported fixed-workplace answer, the trip file the own-workplace day of the
+donors and so the imputation shares).
 """
 from __future__ import annotations
 
@@ -57,10 +73,12 @@ import numpy as np
 import pandas as pd
 
 from braunschweig import synpp_tokens
+from braunschweig.popsim.trips import require_own_workplace_marker
 from braunschweig.synthesis.regular_locations import fixed_workplace as _fixed_workplace
 from braunschweig.synthesis.regular_locations import output as _output
 from braunschweig.synthesis.regular_locations import roles as _roles
 from braunschweig.synthesis.regular_locations import work_allocation as _allocation
+from braunschweig.synthesis.shift_days.places import NO_SITE
 
 logger = logging.getLogger(__name__)
 
@@ -103,6 +121,7 @@ TAZ_STAGE = "braunschweig.data.spatial.taz"
 REPORT_NAME = "regular_locations_report.json"
 
 RESIDENT, INCOMMUTER = _output.RESIDENCE_GROUPS
+INCOMMUTER_ROLE_SOURCE = _output.INCOMMUTER_ROLE_SOURCE
 
 #: Helper modules whose source shapes the register (hashed by :func:`validate`), this module included.
 _HELPER_MODULES = (_roles, _fixed_workplace, _allocation, _output)
@@ -219,14 +238,17 @@ def _mid_persons_path(mid_dir) -> str:
 
 def validate(context):
     """Token: semantic digests of the helper modules and this module; with source ``mid`` also the raw-byte sha256 of
-    the MiD person file (``None`` when it is missing: ``execute`` then raises naming the file)."""
+    the MiD person and trip files (``None`` for a missing file: ``execute`` then raises naming it)."""
     token = synpp_tokens.source_token(_HELPER_MODULES + (sys.modules[__name__],), _DEFERRED_HELPER_MODULE_NAMES,
                                       stage_label=__name__ + ".validate()")
-    mid_file = None
+    persons_file = trips_file = None
     if context.config(KEY_FIXED_WORKPLACE_SOURCE) == "mid":
-        path = _mid_persons_path(context.config(KEY_MID))
-        mid_file = synpp_tokens.file_sha256(path) if os.path.isfile(path) else None
-    token["mid_persons_file"] = mid_file
+        mid_dir = context.config(KEY_MID)
+        persons_path, trips_path = _mid_persons_path(mid_dir), str(_fixed_workplace.mid_trips_path(mid_dir))
+        persons_file = synpp_tokens.file_sha256(persons_path) if os.path.isfile(persons_path) else None
+        trips_file = synpp_tokens.file_sha256(trips_path) if os.path.isfile(trips_path) else None
+    token["mid_persons_file"] = persons_file
+    token["mid_trips_file"] = trips_file
     return token
 
 
@@ -262,20 +284,44 @@ def _share(part: int, whole: int) -> float:
     return part / whole if whole else 0.0
 
 
+def _unique_values(frame: pd.DataFrame, key: str, value: str, name: str, dropped: dict, counted: str) -> pd.Series:
+    """``frame[value]`` indexed by ``frame[key]``, one row per key.
+
+    An identical duplicate row (same key, same value) is dropped and counted in ``dropped[counted]`` and the log; two
+    rows of one key with different values raise ``ValueError`` naming the frame (``name``) and the number of such
+    keys, because which value is right cannot be told.
+    """
+    rows = frame[[key, value]]
+    identical = rows.duplicated()
+    rows = rows[~identical]
+    conflicting = rows[key].duplicated(keep=False)
+    if conflicting.any():
+        keys = rows.loc[conflicting, key]
+        raise ValueError(f"{_LOG_TAG} the {name} have {int(keys.nunique())} {key} value(s) with conflicting {value} "
+                         f"rows, e.g. {keys.drop_duplicates().head(3).tolist()}; one value per {key} is required")
+    dropped[counted] = int(identical.sum())
+    if dropped[counted]:
+        logger.info("%s %s: %d identical duplicate row(s) of %d dropped (one row per %s kept)", _LOG_TAG, name,
+                    dropped[counted], len(frame), key)
+    return rows.set_index(key)[value]
+
+
 def _home_zones(persons, homes, context, taz: bool) -> tuple[pd.Series, pd.Series, dict]:
-    """``(origin zone, home district)`` per resident (persons' order, nullable strings) and the TAZ counts."""
-    by_household = homes.drop_duplicates("household_id").set_index("household_id")["commune_id"]
+    """``(origin zone, home district)`` per resident (persons' order, nullable strings) and the counts (TAZ
+    assignment, identical duplicates dropped)."""
+    dropped = {}
+    by_household = _unique_values(homes, "household_id", "commune_id", "home zones", dropped, "home_zones")
     commune = persons["household_id"].map(by_household)
     district = district_codes(commune.to_numpy())
     if not taz:
-        return _id_strings(commune.to_numpy()), district, {}
+        return _id_strings(commune.to_numpy()), district, {"identical_duplicates_dropped": dropped}
 
     import geopandas as gpd
 
     from braunschweig.gravity.taz_margins import assign_taz
 
     home_points = context.stage(HOME_LOCATIONS_STAGE)
-    households = homes[["household_id", "commune_id"]].drop_duplicates("household_id").copy()
+    households = pd.DataFrame({"household_id": by_household.index.to_numpy(), "commune_id": by_household.to_numpy()})
     households["kreis"] = households["commune_id"].astype(str).str[:5]
     households = households.merge(home_points[["household_id", "geometry"]], on="household_id", how="left")
     households = gpd.GeoDataFrame(households, geometry="geometry", crs=home_points.crs)
@@ -285,13 +331,14 @@ def _home_zones(persons, homes, context, taz: bool) -> tuple[pd.Series, pd.Serie
     logger.info("%s home -> TAZ: %d/%d households point-in-polygon (%.1f%%), %d nearest TAZ in the Kreis (%.1f%%)",
                 _LOG_TAG, n_primary, total, 100.0 * _share(n_primary, total), n_fallback,
                 100.0 * _share(n_fallback, total))
-    taz_by_household = result.drop_duplicates("household_id").set_index("household_id")["taz_id"]
+    taz_by_household = _unique_values(result, "household_id", "taz_id", "home TAZ", dropped, "home_taz")
     origin = persons["household_id"].map(taz_by_household)
-    return _id_strings(origin.to_numpy()), district, {"home_taz_primary": n_primary, "home_taz_fallback": n_fallback}
+    return _id_strings(origin.to_numpy()), district, {"home_taz_primary": n_primary, "home_taz_fallback": n_fallback,
+                                                      "identical_duplicates_dropped": dropped}
 
 
 def _site_lookup(places: pd.DataFrame):
-    """``site_of(location ids) -> (nullable string sites, count of ids without a places row)``."""
+    """``site_of(location ids) -> (nullable string sites, bool mask of the ids without a places row)``."""
     site_by_location = pd.Series(places["site_id"].to_numpy(), index=_id_strings(places["location_id"]).to_numpy())
     if site_by_location.index.duplicated().any():
         raise ValueError(f"{_LOG_TAG} the places frame has duplicate location_id values")
@@ -301,14 +348,11 @@ def _site_lookup(places: pd.DataFrame):
         known = ids.notna()
         found = ids.astype(object).isin(site_by_location.index)
         site = ids.astype(object).map(site_by_location)
-        site = site.where(site.notna() & (site.astype(str) != _NO_SITE), None)
-        return _id_strings(site.to_numpy()), int((known & ~found).sum())
+        # NO_SITE marks a workplace outside every pinned site.
+        site = site.where(site.notna() & (site.astype(str) != NO_SITE), None)
+        return _id_strings(site.to_numpy()), (known & ~found).to_numpy()
 
     return site_of
-
-
-#: ``braunschweig.synthesis.shift_days.places.NO_SITE`` (a workplace outside every pinned site).
-_NO_SITE = ""
 
 
 # --------------------------------------------------------------------------- execute
@@ -332,7 +376,7 @@ def execute(context):
     places = context.stage(PLACES_STAGE)
 
     # Fixed-workplace state of the residents.
-    fixed_workplace = None
+    fixed_workplace = fixed_detail = fixed_summary = None
     if source == "mid":
         missing = [c for c in _PERSON_DONOR_COLUMNS if c not in persons.columns]
         if missing:
@@ -341,11 +385,15 @@ def execute(context):
         donor_columns = ["person_id", *_PERSON_DONOR_COLUMNS] + [
             c for c in (_fixed_workplace.ATTRIBUTE_SOURCE_HOUSEHOLD_COLUMN,
                         _fixed_workplace.ATTRIBUTE_SOURCE_PERSON_COLUMN) if c in persons.columns]
-        answers = _fixed_workplace.classify_mid_answers(_fixed_workplace.load_mid_person_answers(context.config(KEY_MID)))
-        fixed_workplace = _fixed_workplace.assign_fixed_workplace(
-            persons[donor_columns], answers, random_seed=random_seed, min_group_respondents=minimum)
+        mid_dir = context.config(KEY_MID)
+        answers = _fixed_workplace.classify_mid_answers(_fixed_workplace.load_mid_person_answers(mid_dir),
+                                                        _fixed_workplace.load_mid_own_workplace_days(mid_dir))
+        donors = persons[donor_columns].assign(own_workplace_day=own_workplace_day(persons, trips))
+        fixed_detail, fixed_summary = _fixed_workplace.assign_fixed_workplace_detailed(
+            donors, answers, random_seed=random_seed, min_group_respondents=minimum)
+        fixed_workplace = fixed_detail[list(_fixed_workplace.OUTPUT_COLUMNS)]
 
-    origin, district, taz_counts = _home_zones(persons, homes, context, taz)
+    origin, district, home_counts = _home_zones(persons, homes, context, taz)
 
     incommuters = None
     if bool(context.config("cordon_enabled")):
@@ -359,7 +407,10 @@ def execute(context):
         origin=origin, district=district, fixed_workplace=fixed_workplace, incommuters=incommuters,
         states=states, absence=absence, zone_key=zone_key, day_zone_column=day_zone_column,
         random_seed=random_seed, max_unresolved_share=bound)
-    diagnostics.update(taz_counts)
+    home_dropped = home_counts.pop("identical_duplicates_dropped")
+    diagnostics.update(home_counts)
+    diagnostics["identical_duplicates_dropped"] = {**home_dropped, **diagnostics["identical_duplicates_dropped"]}
+    diagnostics["fixed_workplace"] = fixed_workplace_counts(register, fixed_detail, fixed_summary)
     diagnostics["config"] = {
         KEY_FIXED_WORKPLACE_SOURCE: source, KEY_MIN_GROUP_RESPONDENTS: minimum, KEY_MAX_UNRESOLVED_SHARE: bound,
         "taz_work_location_choice": taz, "cordon_enabled": incommuters is not None,
@@ -462,16 +513,26 @@ def build_register(persons, trips, df_work, od_work, workplaces, places, *, orig
     site_of = _site_lookup(places)
     register["work_site_id"], missing_regular = site_of(register["work_regular_location_id"])
     register["work_day_site_id"], missing_day = site_of(register["work_day_location_id"])
-    for column, frame, key in (("commute_day_state", states, "states"), ("day_absence_state", absence, "absence")):
+    # Carried as columns so the per-group counts survive the sort below; dropped with the column selection.
+    register["_site_missing_regular"], register["_site_missing_day"] = missing_regular, missing_day
+    dropped = {}
+    for column, frame, name, counted in (("commute_day_state", states, "commute-day states", "commute_day_states"),
+                                         ("day_absence_state", absence, "day-absence states", "day_absence_states")):
         if frame is None:
             register[column] = pd.Series(pd.NA, index=register.index, dtype="string")
+            dropped[counted] = 0
         else:
-            by_id = frame.drop_duplicates("person_id").set_index("person_id")[column]
+            by_id = _unique_values(frame, "person_id", column, name, dropped, counted)
             register[column] = _id_strings(register["person_id"].map(by_id).to_numpy()).to_numpy()
     register = register.sort_values("person_id", kind="mergesort").reset_index(drop=True)
+    site_missing = register[["residence_group", "_site_missing_regular", "_site_missing_day"]]
     register = register[list(_output.REGISTER_COLUMNS)]
 
-    diagnostics = _check_and_log(register, balance, missing_regular, missing_day, max_unresolved_share)
+    # Fixed persons with a home zone on / off an OD cell with a positive weight, by the allocation's own rule.
+    fixed_on_od = _allocation._count_fixed_on_od(
+        cohort.loc[(cohort["status"] == _allocation.FIXED) & cohort["origin_id"].notna()], od)
+    diagnostics = _check_and_log(register, balance, site_missing, max_unresolved_share, fixed_on_od)
+    diagnostics["identical_duplicates_dropped"] = dropped
     return register, balance, diagnostics
 
 
@@ -496,7 +557,7 @@ def _incommuter_rows(incommuter_persons, validation, *, resident_ids) -> pd.Data
         "residence_group": INCOMMUTER,
         "home_district": district_codes(validation["ars5"].to_numpy()).to_numpy(),
         "work_role": _roles.ROLE_YES,
-        "work_role_source": "incommuter",
+        "work_role_source": INCOMMUTER_ROLE_SOURCE,
         "employment_status_conflict": False,
         "work_day_trip": "own_workplace",
         "work_day_location_id": location.to_numpy(),
@@ -510,8 +571,12 @@ def _incommuter_rows(incommuter_persons, validation, *, resident_ids) -> pd.Data
     })
 
 
-def _check_and_log(register, balance, missing_regular, missing_day, max_unresolved_share) -> dict:
-    """Log the counts per residence group and every fallback; enforce the unresolved bound."""
+def _check_and_log(register, balance, site_missing, max_unresolved_share, fixed_on_od) -> dict:
+    """Log the counts per residence group and every fallback; enforce the unresolved bound.
+
+    ``site_missing``: ``residence_group`` and the two masks of the ids without a places row, in register order;
+    ``fixed_on_od``: ``(on, off)`` the OD cells of the fixed residents with a home zone.
+    """
     residents = register[register["residence_group"] == RESIDENT]
     n = len(residents)
     n_fixed = int((residents["work_assignment_source"] == "fixed_day_location").sum())
@@ -530,12 +595,19 @@ def _check_and_log(register, balance, missing_regular, missing_day, max_unresolv
         _LOG_TAG, n, n_fixed, 100.0 * _share(n_fixed, cohort), cohort, n_supplement, n_assigned, n_unresolved,
         ", ".join(f"{k} {int(v)}" for k, v in sorted(by_reason.items())) or "none", n_no_fixed, n_no_role,
         n_incommuters)
-    n_ids = int(register["work_regular_location_id"].notna().sum()) + int(register["work_day_location_id"].notna().sum())
-    if missing_regular or missing_day:
-        logger.warning("%s site lookup unavailable for %d regular and %d day location(s) of %d looked up (%.2f%%): "
-                       "the places frame has no row for them, their site stays null; the places and the work "
-                       "candidates come from different runs", _LOG_TAG, missing_regular, missing_day, n_ids,
-                       100.0 * _share(missing_regular + missing_day, n_ids))
+    site_lookup = {}
+    for group in _output.RESIDENCE_GROUPS:
+        in_group = (register["residence_group"] == group).to_numpy()
+        missing_regular = int(site_missing["_site_missing_regular"].to_numpy()[in_group].sum())
+        missing_day = int(site_missing["_site_missing_day"].to_numpy()[in_group].sum())
+        n_ids = (int(register.loc[in_group, "work_regular_location_id"].notna().sum())
+                 + int(register.loc[in_group, "work_day_location_id"].notna().sum()))
+        site_lookup[group] = {"regular_locations": missing_regular, "day_locations": missing_day, "looked_up": n_ids}
+        if missing_regular or missing_day:
+            logger.warning("%s site lookup unavailable for %s: %d regular and %d day location(s) of %d looked up "
+                           "(%.2f%%): the places frame has no row for them, their site stays null; the places and "
+                           "the work candidates come from different runs", _LOG_TAG, group, missing_regular,
+                           missing_day, n_ids, 100.0 * _share(missing_regular + missing_day, n_ids))
     if unresolved_share > max_unresolved_share:
         raise ValueError(
             f"{_LOG_TAG} {n_unresolved} of {cohort} residents with a regular location due ({100.0 * unresolved_share:.2f}%)"
@@ -548,8 +620,64 @@ def _check_and_log(register, balance, missing_regular, missing_day, max_unresolv
     return {
         "residents_with_regular_location_due": cohort,
         "unresolved_share": unresolved_share,
-        "site_lookup_unavailable": {"regular_locations": missing_regular, "day_locations": missing_day,
-                                    "looked_up": n_ids},
+        "site_lookup_unavailable": site_lookup,
         "balance": {"cells": int(balance["destination_id"].notna().sum()), "overfilled_cells": int(len(overfilled)),
-                    "fixed_above_expectation": float((overfilled["fixed"] - overfilled["expected"]).sum())},
+                    "fixed_above_expectation": float((overfilled["fixed"] - overfilled["expected"]).sum()),
+                    "fixed_on_od": int(fixed_on_od[0]), "fixed_off_od": int(fixed_on_od[1])},
     }
+
+
+def own_workplace_day(persons: pd.DataFrame, trips: pd.DataFrame) -> np.ndarray:
+    """Per resident (persons' order): the model day holds a trip with the own-workplace marker (rule R1 of ``roles``).
+
+    Raises ``ValueError`` when the trip table lost the marker (``braunschweig.popsim.trips.require_own_workplace_marker``).
+    """
+    marker = require_own_workplace_marker(trips, where=f"{_LOG_TAG} own-workplace day")
+    return persons["person_id"].isin(trips.loc[marker.to_numpy(), "person_id"]).to_numpy(dtype=bool)
+
+
+def fixed_workplace_counts(register: pd.DataFrame, detail, summary) -> dict:
+    """The fixed-workplace state counted over the resident ROLE HOLDERS, and the shares the draw applied.
+
+    ``detail`` / ``summary``: the two results of ``fixed_workplace.assign_fixed_workplace_detailed``, or ``None``
+    for the source ``none``. Logs one info line; the keys are listed in the module docstring.
+    """
+    holders = register[(register["residence_group"] == RESIDENT) & (register["work_role"] == _roles.ROLE_YES)]
+    n = int(len(holders))
+    if detail is None:
+        n_not_observed = int((holders["fixed_workplace_state"] == "not_observed").sum())
+        logger.info("%s fixed workplace of the %d resident role holders: not observed %d (source none)", _LOG_TAG, n,
+                    n_not_observed)
+        return {"source": "none", "role_holders": n, "not_observed": n_not_observed}
+
+    by_person = detail.set_index("person_id")
+    # A reported state has no share source (null); "" keeps the comparisons below elementwise.
+    share_source = by_person["imputation_share_source"].reindex(holders["person_id"]).fillna("").to_numpy(dtype=object)
+    employed = by_person["employed_code"].reindex(holders["person_id"]).to_numpy(dtype=bool)
+    reported = (holders["fixed_workplace_evidence"] == "reported").to_numpy(dtype=bool)
+    imputed = (holders["fixed_workplace_evidence"] == "imputed").to_numpy(dtype=bool)
+    none = (holders["fixed_workplace_state"] == "no_fixed_workplace").to_numpy(dtype=bool)
+    level = {name: imputed & (share_source == name) for name in _fixed_workplace.IMPUTATION_SHARE_SOURCES}
+    counts = {
+        "source": "mid", "role_holders": n,
+        "reported_fixed": int((reported & ~none).sum()), "reported_no_fixed_workplace": int((reported & none).sum()),
+        "imputed_fixed": int((imputed & ~none).sum()), "imputed_no_fixed_workplace": int((imputed & none).sum()),
+        "imputed_with_group_and_day_share": int(level[_fixed_workplace.SOURCE_GROUP_AND_DAY].sum()),
+        "imputed_with_group_share": int(level[_fixed_workplace.SOURCE_GROUP].sum()),
+        "imputed_with_overall_share": int(level[_fixed_workplace.SOURCE_OVERALL].sum()),
+        "employed_code_imputed": int((imputed & employed).sum()),
+        "employed_code_imputed_with_group_share": int((level[_fixed_workplace.SOURCE_GROUP] & employed).sum()),
+        "employed_code_imputed_with_overall_share": int((level[_fixed_workplace.SOURCE_OVERALL] & employed).sum()),
+    }
+    n_imputed = counts["imputed_fixed"] + counts["imputed_no_fixed_workplace"]
+    logger.info(
+        "%s fixed workplace of the %d resident role holders: reported fixed %d, reported none %d; imputed fixed %d, "
+        "imputed none %d; imputed with the cell share %d, the P_TAET share (first fallback) %d, the overall share "
+        "(second fallback) %d of %d; with an employed P_TAET code imputed %d, on the first fallback %d, on the "
+        "second fallback %d (%.1f%%)", _LOG_TAG, n, counts["reported_fixed"], counts["reported_no_fixed_workplace"],
+        counts["imputed_fixed"], counts["imputed_no_fixed_workplace"], counts["imputed_with_group_and_day_share"],
+        counts["imputed_with_group_share"], counts["imputed_with_overall_share"], n_imputed,
+        counts["employed_code_imputed"], counts["employed_code_imputed_with_group_share"],
+        counts["employed_code_imputed_with_overall_share"],
+        100.0 * _share(counts["employed_code_imputed_with_overall_share"], counts["employed_code_imputed"]))
+    return {**counts, **summary}

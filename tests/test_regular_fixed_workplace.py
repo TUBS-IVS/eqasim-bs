@@ -2,6 +2,8 @@
 
 All MiD frames are hand-built: the raw MiD is scientific-use microdata and never enters a test.
 """
+import logging
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -11,15 +13,27 @@ from braunschweig.synthesis.regular_locations import fixed_workplace as fw
 
 NOT_ASKED = fw.MID_MODULE_NOT_RECEIVED_CODE
 MID_COLUMNS = ["H_ID", "P_ID", "P_TAET", "P_GEW", "P_ARB_ENTF", "P_ARB_VM2_G"]
+#: MiD kernwo of a weekday (Monday to Friday) and of a Saturday.
+WEEKDAY, SATURDAY = 2, 6
 
 
-def _answers(rows):
-    """rows: (H_ID, P_ID, P_TAET, P_GEW, P_ARB_ENTF, P_ARB_VM2_G) -> classified MiD answers."""
-    return fw.classify_mid_answers(pd.DataFrame(rows, columns=MID_COLUMNS))
+def _answers(rows, *, own_day=(), kernwo=None):
+    """rows: (H_ID, P_ID, P_TAET, P_GEW, P_ARB_ENTF, P_ARB_VM2_G) -> classified MiD answers.
+
+    ``own_day``: the (H_ID, P_ID) keys with an own-workplace leg; ``kernwo``: {key: code}, default a weekday.
+    """
+    persons = pd.DataFrame(rows, columns=MID_COLUMNS)
+    persons["kernwo"] = [(kernwo or {}).get((h, p), WEEKDAY) for h, p in zip(persons["H_ID"], persons["P_ID"])]
+    days = pd.DataFrame({"H_ID": [k[0] for k in own_day], "P_ID": [k[1] for k in own_day],
+                         "own_workplace_day": [True] * len(own_day)})
+    return fw.classify_mid_answers(persons, days)
 
 
-def _persons(rows, columns=("person_id", "H_ID", "P_ID", "P_TAET")):
-    return pd.DataFrame(rows, columns=list(columns))
+def _persons(rows, columns=("person_id", "H_ID", "P_ID", "P_TAET"), own_day=()):
+    """Residents; ``own_day``: the person ids whose model day holds a trip to the own workplace."""
+    frame = pd.DataFrame(rows, columns=list(columns))
+    frame["own_workplace_day"] = frame["person_id"].isin(list(own_day)).astype(bool)
+    return frame
 
 
 def _assign(persons, answers, *, random_seed=1, min_group_respondents=1):
@@ -191,12 +205,12 @@ def test_another_seed_changes_the_draw():
 @pytest.mark.parametrize("separator", [",", ";"])
 def test_loader_reads_the_columns(tmp_path, separator):
     table = pd.DataFrame(
-        [(1, 1, 1, 1.2, 996, 1, 40), (1, 2, 11, 0.8, NOT_ASKED, 404, 12)],
-        columns=MID_COLUMNS + ["HP_ALTER"],
+        [(1, 1, 1, 1.2, 996, 1, 2, 40), (1, 2, 11, 0.8, NOT_ASKED, 404, 5, 12)],
+        columns=MID_COLUMNS + ["kernwo", "HP_ALTER"],
     )
     table.to_csv(tmp_path / MID_PERSONS_FILE, sep=separator, index=False)
     loaded = fw.load_mid_person_answers(str(tmp_path))
-    assert list(loaded.columns) == MID_COLUMNS
+    assert list(loaded.columns) == MID_COLUMNS + ["kernwo"]
     assert loaded["P_ARB_ENTF"].tolist() == [996, NOT_ASKED]
 
     table.drop(columns=["P_GEW"]).to_csv(tmp_path / MID_PERSONS_FILE, sep=separator, index=False)
@@ -217,4 +231,80 @@ def test_fallback_warning_counts_only_employed_codes(caplog, taet, warns):
     persons = _persons([(i, 9, 2, taet) for i in range(1, 11)])
     with caplog.at_level("WARNING", logger=fw.logger.name):
         _assign(persons, _answers(donors), min_group_respondents=30)
-    assert any("used the overall share" in r.getMessage() for r in caplog.records) is warns
+    warnings = [r for r in caplog.records if r.name == fw.logger.name and r.levelno == logging.WARNING]
+    assert len(warnings) == (1 if warns else 0)
+
+
+# ----------------------------------------------------------------------------- P_TAET x own-workplace day
+
+
+def test_imputation_takes_the_share_of_its_own_workplace_day_cell():
+    # P_TAET 1, weekday donors: with an own-workplace leg all report a distance (share 0), without one all report
+    # "no fixed workplace" (share 1). The weekend donors with an own-workplace leg all report 996: counted, they
+    # would give the own-day cell a share of 3 / 5. Residents 1..200 have an own-workplace day, 201..400 none.
+    weekday = [(1, 1, 1, 1.0, 5.0, 0), (1, 2, 1, 1.0, 9.0, 0), (2, 1, 1, 1.0, 996, 1), (2, 2, 1, 1.0, 996, 1)]
+    weekend = [(3, p, 1, 1.0, 996, 1) for p in (1, 2, 3)]
+    answers = _answers(weekday + weekend + [(4, 1, 1, 1.0, NOT_ASKED, 110)],
+                       own_day=[(1, 1), (1, 2), (3, 1), (3, 2), (3, 3)],
+                       kernwo={(3, 1): SATURDAY, (3, 2): SATURDAY, (3, 3): SATURDAY})
+    persons = _persons([(i, 4, 1, 1) for i in range(1, 401)], own_day=range(1, 201))
+    frame, summary = fw.assign_fixed_workplace_detailed(persons, answers, random_seed=5, min_group_respondents=2)
+    frame = frame.set_index("person_id")
+    assert not frame.loc[1:200, "no_fixed_workplace"].any()
+    assert frame.loc[201:400, "no_fixed_workplace"].all()
+    assert set(frame["imputation_share_source"]) == {"group_and_day"}
+    cells = {(c["P_TAET"], c["own_workplace_day"]): c for c in summary["cells"]}
+    assert cells[(1, True)] == {"P_TAET": 1, "own_workplace_day": True, "respondents": 2, "share": 0.0,
+                                "share_source": "group_and_day"}
+    assert cells[(1, False)] == {"P_TAET": 1, "own_workplace_day": False, "respondents": 2, "share": 1.0,
+                                 "share_source": "group_and_day"}
+    # The weekend donors are left out of every share: the overall share is the weekday donors' 2 of 4.
+    assert summary["overall_share"] == pytest.approx(0.5)
+    assert summary["answering_employed_weekday_donors"] == 4 and summary["answering_donors"] == 7
+
+
+def test_fallback_chain_cell_then_code_then_overall():
+    # min 2 respondents. P_TAET 1: two own-day donors (distance, weight 1e-9 each) and ONE other-day donor (996,
+    # weight 1): the own-day cell keeps its share 0; the other-day cell (1 respondent) takes the P_TAET 1 share
+    # 1 / (1 + 2e-9). P_TAET 2 has one donor (distance, weight 1e-9): both its cells take the overall share, which is
+    # also ~1. Every draw below is certain up to ~2e-9.
+    tiny = 1e-9
+    answers = _answers([(1, 1, 1, tiny, 5.0, 0), (1, 2, 1, tiny, 7.0, 0), (1, 3, 1, 1.0, 996, 1),
+                        (2, 1, 2, tiny, 3.0, 0), (9, 1, 1, 1.0, NOT_ASKED, 110)],
+                       own_day=[(1, 1), (1, 2)])
+    persons = _persons([(1, 9, 1, 1), (2, 9, 1, 1), (3, 9, 1, 2), (4, 9, 1, 11)], own_day=[1])
+    frame, summary = fw.assign_fixed_workplace_detailed(persons, answers, random_seed=1, min_group_respondents=2)
+    frame = frame.set_index("person_id")
+    assert frame["imputation_share_source"].tolist() == ["group_and_day", "group", "overall", "overall"]
+    assert frame["no_fixed_workplace"].tolist() == [False, True, True, True]
+    assert frame["employed_code"].tolist() == [True, True, True, False]
+    cells = {(c["P_TAET"], c["own_workplace_day"]): (c["respondents"], c["share_source"]) for c in summary["cells"]}
+    assert cells[(1, True)] == (2, "group_and_day") and cells[(1, False)] == (1, "group")
+    assert cells[(2, True)] == (0, "overall") and cells[(2, False)] == (1, "overall")
+    assert len(cells) == 2 * len(fw.EMPLOYED_TAET)
+
+
+def test_resident_own_workplace_day_must_be_a_bool_column():
+    persons = _persons([(1, 1, 1, 1)]).astype({"own_workplace_day": object})
+    persons.loc[0, "own_workplace_day"] = None
+    with pytest.raises(ValueError, match="own_workplace_day"):
+        _assign(persons, _answers(BASE_DONORS))
+    with pytest.raises(KeyError, match="own_workplace_day"):
+        _assign(_persons([(1, 1, 1, 1)]).drop(columns="own_workplace_day"), _answers(BASE_DONORS))
+
+
+def test_trip_loader_marks_persons_with_an_own_workplace_leg(tmp_path):
+    # Semicolon-separated as the German-locale delivery; person (1, 1) has an own-workplace leg (W_ZWECK 1) among
+    # others, (1, 2) only a business trip (2) and a leg without answer (99), (2, 1) a leisure leg.
+    legs = pd.DataFrame({"H_ID": [1, 1, 1, 1, 2], "P_ID": [1, 1, 2, 2, 1], "W_ID": [1, 2, 1, 2, 1],
+                         "W_ZWECK": [3, 1, 2, 99, 7]})
+    legs.to_csv(tmp_path / fw.MID_TRIPS_FILE, sep=";", index=False)
+    days = fw.load_mid_own_workplace_days(str(tmp_path))
+    assert days.to_dict("records") == [{"H_ID": 1, "P_ID": 1, "own_workplace_day": True},
+                                       {"H_ID": 1, "P_ID": 2, "own_workplace_day": False},
+                                       {"H_ID": 2, "P_ID": 1, "own_workplace_day": False}]
+    legs.drop(columns="W_ZWECK").to_csv(tmp_path / fw.MID_TRIPS_FILE, sep=";", index=False)
+    with pytest.raises(KeyError, match="W_ZWECK"):
+        fw.load_mid_own_workplace_days(str(tmp_path))
+    with pytest.raises(FileNotFoundError):
+        fw.load_mid_own_workplace_days(str(tmp_path / "missing"))

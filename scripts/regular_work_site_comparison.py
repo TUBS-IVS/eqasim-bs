@@ -20,8 +20,14 @@ Definitions (the owner of each is this docstring):
   ``no_selected_plan_in_population``), and the model-day states ``commute_day_state`` and ``day_absence_state`` of the
   register are counted beside it.
 * **Regular members after the register**: the register rows whose ``work_site_id`` is the site. They are counted in the
-  block ``register_site_members`` BESIDE the fixed-set blocks and never added to them: ``fixed_set_kept``,
-  ``fixed_set_left_business_visitor`` (business visitors of the day who left through the supplement),
+  block ``register_site_members`` BESIDE the fixed-set blocks and never added to them. Fixed-set persons who are
+  members, by ``work_assignment_source``: ``fixed_set_kept_at_day_location`` (``fixed_day_location`` or
+  ``incommuter``: the day location is the regular one) and ``fixed_set_business_visitor_drawn_back`` (a business
+  visitor of the day whom the supplement drew to the site again, ``supplementary_gravity``). Fixed-set business
+  visitors who are not members, by the register's columns: ``fixed_set_left_business_visitor_supplement_elsewhere``
+  (drawn by the supplement to another location), ``fixed_set_left_business_visitor_no_role`` (``work_role`` no),
+  ``fixed_set_left_business_visitor_no_fixed_workplace`` (``fixed_workplace_state`` no_fixed_workplace) and
+  ``fixed_set_left_business_visitor_unresolved`` (eligible for the supplement but left without a location). Then
   ``fixed_set_left_other`` (any other fixed-set person without membership; expected 0), ``new_supplementary_members``
   (members outside the fixed set drawn by the supplement), ``new_members_other_source`` and
   ``regular_members_total``.
@@ -47,7 +53,18 @@ import pandas as pd
 RESIDENCE_GROUPS = ("resident", "incommuter")
 ALL_GROUPS = "all_groups"
 REGISTER_COLUMNS = ("person_id", "residence_group", "work_day_trip", "work_day_location_id", "work_day_site_id",
-                    "work_site_id", "work_assignment_source", "commute_day_state", "day_absence_state")
+                    "work_site_id", "work_assignment_source", "commute_day_state", "day_absence_state", "work_role",
+                    "fixed_workplace_state")
+#: Categories of the block ``register_site_members`` (definitions: module docstring), in output order.
+MEMBER_CATEGORIES = (
+    "fixed_set_kept_at_day_location", "fixed_set_business_visitor_drawn_back",
+    "fixed_set_left_business_visitor_supplement_elsewhere", "fixed_set_left_business_visitor_no_role",
+    "fixed_set_left_business_visitor_no_fixed_workplace", "fixed_set_left_business_visitor_unresolved",
+    "fixed_set_left_other", "new_supplementary_members", "new_members_other_source",
+)
+#: ``work_assignment_source`` of a member kept at the day location.
+_KEPT_SOURCES = ("fixed_day_location", "incommuter")
+_SUPPLEMENT_SOURCE = "supplementary_gravity"
 OUTPUT_COLUMNS = ["block", "residence_group", "category", "persons"]
 
 _ACCESS_SUFFIX = re.compile(r"__access_\d+$")
@@ -169,6 +186,38 @@ def _counts(block: str, frame: pd.DataFrame, column: str, categories=None) -> li
     return rows
 
 
+def _text(value) -> str:
+    """A register value as text; a null (``pd.NA`` of a string column) becomes ``""`` so comparisons stay bool."""
+    return "" if pd.isna(value) else str(value)
+
+
+def _member_category(row, *, in_fixed: bool) -> str:
+    """Category of a register member of the site (module docstring); raises for a fixed-set member whose
+    ``work_assignment_source`` gives it no regular location."""
+    source = _text(row.work_assignment_source)
+    if not in_fixed:
+        return "new_supplementary_members" if source == _SUPPLEMENT_SOURCE else "new_members_other_source"
+    if source in _KEPT_SOURCES:
+        return "fixed_set_kept_at_day_location"
+    if source == _SUPPLEMENT_SOURCE:
+        return "fixed_set_business_visitor_drawn_back"
+    raise ValueError(f"person {row.person_id} is a member of the site with work_assignment_source {source!r}, "
+                     "which gives no regular location")
+
+
+def _leaver_category(row) -> str:
+    """Category of a fixed-set person who is no register member of the site (module docstring)."""
+    if _text(row.work_day_trip) != "business_only":
+        return "fixed_set_left_other"
+    if _text(row.work_role) == "no":
+        return "fixed_set_left_business_visitor_no_role"
+    if _text(row.fixed_workplace_state) == "no_fixed_workplace":
+        return "fixed_set_left_business_visitor_no_fixed_workplace"
+    if _text(row.work_assignment_source) == _SUPPLEMENT_SOURCE:
+        return "fixed_set_left_business_visitor_supplement_elsewhere"
+    return "fixed_set_left_business_visitor_unresolved"
+
+
 def compare(register_path: str, population_path: str, site: str) -> tuple[pd.DataFrame, dict]:
     """The comparison table (columns :data:`OUTPUT_COLUMNS`) and its provenance dict (counts and inputs)."""
     register, fixed = read_fixed_set(register_path, site)
@@ -196,20 +245,13 @@ def compare(register_path: str, population_path: str, site: str) -> tuple[pd.Dat
     rows += _counts("with_arrival_by_commute_day_state", with_arrival, "commute_day_state")
 
     members = register[register["work_site_id"] == site]
-    fixed_ids = set(fixed["person_id"])
-    in_fixed = members["person_id"].isin(fixed_ids)
+    in_fixed = members["person_id"].isin(set(fixed["person_id"]))
     left = fixed[~fixed["person_id"].isin(set(members["person_id"]))]
-    category = pd.Series(index=members.index, dtype=object)
-    category[in_fixed] = "fixed_set_kept"
-    category[~in_fixed] = members.loc[~in_fixed, "work_assignment_source"].map(
-        lambda source: "new_supplementary_members" if source == "supplementary_gravity" else "new_members_other_source")
-    members = members.assign(category=category)
-    left = left.assign(category=left["work_day_trip"].map(
-        lambda trip: "fixed_set_left_business_visitor" if trip == "business_only" else "fixed_set_left_other"))
+    members = members.assign(category=[_member_category(row, in_fixed=flag)
+                                       for row, flag in zip(members.itertuples(index=False), in_fixed)])
+    left = left.assign(category=[_leaver_category(row) for row in left.itertuples(index=False)])
     both = pd.concat([members[["residence_group", "category"]], left[["residence_group", "category"]]])
-    rows += _counts("register_site_members", both, "category",
-                    ["fixed_set_kept", "fixed_set_left_business_visitor", "fixed_set_left_other",
-                     "new_supplementary_members", "new_members_other_source"])
+    rows += _counts("register_site_members", both, "category", list(MEMBER_CATEGORIES))
     rows += [("register_site_members", group, "regular_members_total",
               int(len(members) if group == ALL_GROUPS else (members["residence_group"] == group).sum()))
              for group in (*RESIDENCE_GROUPS, ALL_GROUPS)]

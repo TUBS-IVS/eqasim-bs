@@ -48,7 +48,8 @@ def _write_population(path, *persons):
 
 def _write_register(path, *rows):
     columns = ["person_id", "residence_group", "work_day_trip", "work_day_location_id", "work_day_site_id",
-               "work_site_id", "work_assignment_source", "commute_day_state", "day_absence_state"]
+               "work_site_id", "work_assignment_source", "commute_day_state", "day_absence_state", "work_role",
+               "fixed_workplace_state"]
     frame = pd.DataFrame(rows, columns=columns).astype({c: "string" for c in columns if c != "person_id"})
     frame.to_parquet(path, index=False)
     return str(path)
@@ -58,16 +59,28 @@ def _register(tmp_path):
     return _write_register(
         tmp_path / "register.parquet",
         # 1: timed arrival at an access sub-facility of the day location, kept at the site
-        (1, "resident", "own_workplace", "work_5", SITE, SITE, "fixed_day_location", "at_workplace", "present"),
+        (1, "resident", "own_workplace", "work_5", SITE, SITE, "fixed_day_location", "at_workplace", "present", "yes",
+         "fixed"),
         # 2: home-office day, no work activity in the selected plan, kept
-        (2, "resident", "own_workplace", "work_5", SITE, SITE, "fixed_day_location", "home", "present"),
+        (2, "resident", "own_workplace", "work_5", SITE, SITE, "fixed_day_location", "home", "present", "yes",
+         "fixed"),
         # 9: in-commuter whose facility is ic_work_9
-        (9, "incommuter", "own_workplace", "work_9", SITE, SITE, "incommuter", "at_workplace", None),
-        # 3: business visitor at the site who is drawn to another site; 4: new supplementary member
-        (3, "resident", "business_only", "work_5", SITE, "site_y", "supplementary_gravity", "absent", "present"),
-        (4, "resident", "none", None, None, SITE, "supplementary_gravity", None, "present"),
+        (9, "incommuter", "own_workplace", "work_9", SITE, SITE, "incommuter", "at_workplace", None, "yes",
+         "not_observed"),
+        # Business visitors at the site: 3 drawn by the supplement to another site, 5 drawn back to the site, 6 without
+        # a work role, 7 without a fixed workplace, 11 a supplement person left unresolved; 4: new supplementary member
+        (3, "resident", "business_only", "work_5", SITE, "site_y", "supplementary_gravity", "absent", "present", "yes",
+         "fixed"),
+        (5, "resident", "business_only", "work_5", SITE, SITE, "supplementary_gravity", "at_workplace", "present",
+         "yes", "fixed"),
+        (6, "resident", "business_only", "work_5", SITE, None, "none", "absent", "present", "no", None),
+        (7, "resident", "business_only", "work_5", SITE, None, "none", "absent", "present", "yes",
+         "no_fixed_workplace"),
+        (11, "resident", "business_only", "work_5", SITE, None, "none", "absent", "present", "yes", "fixed"),
+        (4, "resident", "none", None, None, SITE, "supplementary_gravity", None, "present", "yes", "fixed"),
         # 8: another site altogether
-        (8, "resident", "own_workplace", "work_6", "site_y", "site_y", "fixed_day_location", "at_workplace", "present"),
+        (8, "resident", "own_workplace", "work_6", "site_y", "site_y", "fixed_day_location", "at_workplace", "present",
+         "yes", "fixed"),
     )
 
 
@@ -82,7 +95,7 @@ def _population(tmp_path, override=None):
         2: _person(2, _plan(_home("")), _plan(_home(), _work("work_5"), selected="no")),
         9: _person(9, _plan(_home(), _work("ic_work_9"), _home(end=""))),
         # persons outside the site's fixed set are never read into the result
-        3: _person(3, _plan(_home(), _work("work_5"), _home(end=""))),
+        **{p: _person(p, _plan(_home(), _work("work_5"), _home(end=""))) for p in (3, 5, 6, 7, 11)},
         8: _person(8, _plan(_home(), _work("work_6"))),
         # regression: freight agents carry non-numeric ids and must be skipped, not crash the scan
         "freight": _person("freight_incoming_0", _plan(_home(), _work("work_5"))),
@@ -96,29 +109,40 @@ def test_fixed_set_arrivals_and_site_members(tmp_path):
     frame, provenance = COMPARE.compare(register, population, SITE)
     rows = _rows(frame)
 
-    # Fixed set: persons 1, 2 and 3 (residents) and 9 (in-commuter); person 4 has no day work location.
+    # Fixed set: residents 1, 2 (own workplace) and 3, 5, 6, 7, 11 (business visitors), in-commuter 9; person 4 has
+    # no day work location.
     assert rows[("fixed_set_by_work_day_trip", "resident", "own_workplace")] == 2
-    assert rows[("fixed_set_by_work_day_trip", "resident", "business_only")] == 1
+    assert rows[("fixed_set_by_work_day_trip", "resident", "business_only")] == 5
     assert rows[("fixed_set_by_work_day_trip", "incommuter", "own_workplace")] == 1
-    # Timed arrivals: person 1 at work_5__access_2 (-> work_5), person 3 at work_5, in-commuter 9 at ic_work_9;
-    # person 2 has a timed arrival only in the unselected plan.
-    assert rows[("fixed_set_by_arrival", "resident", "with_timed_arrival")] == 2
+    # Timed arrivals: person 1 at work_5__access_2 (-> work_5), persons 3, 5, 6, 7, 11 at work_5, in-commuter 9 at
+    # ic_work_9; person 2 has a timed arrival only in the unselected plan.
+    assert rows[("fixed_set_by_arrival", "resident", "with_timed_arrival")] == 6
     assert rows[("fixed_set_by_arrival", "resident", "without_timed_arrival")] == 1
     assert rows[("fixed_set_by_arrival", "incommuter", "with_timed_arrival")] == 1
     assert rows[("without_arrival_by_reason", "resident", "no_work_activity")] == 1
     assert rows[("without_arrival_by_commute_day_state", "resident", "home")] == 1
     assert rows[("without_arrival_by_day_absence_state", "resident", "present")] == 1
-    assert rows[("fixed_set_by_arrival", "all_groups", "with_timed_arrival")] == 3
-    # The register's members of the site: 1, 2 and 9 kept, 3 left through the supplement, 4 new.
-    assert rows[("register_site_members", "resident", "fixed_set_kept")] == 2
-    assert rows[("register_site_members", "incommuter", "fixed_set_kept")] == 1
-    assert rows[("register_site_members", "resident", "fixed_set_left_business_visitor")] == 1
-    assert rows[("register_site_members", "resident", "new_supplementary_members")] == 1
-    assert rows[("register_site_members", "resident", "regular_members_total")] == 3
+    assert rows[("fixed_set_by_arrival", "all_groups", "with_timed_arrival")] == 7
+    # The register's members of the site: 1, 2 and 9 kept at their day location, 5 drawn back by the supplement, 4 new;
+    # the leavers of the fixed set split by why they left.
+    members = {category: rows[("register_site_members", "resident", category)] for category in (
+        "fixed_set_kept_at_day_location", "fixed_set_business_visitor_drawn_back",
+        "fixed_set_left_business_visitor_supplement_elsewhere", "fixed_set_left_business_visitor_no_role",
+        "fixed_set_left_business_visitor_no_fixed_workplace", "fixed_set_left_business_visitor_unresolved",
+        "fixed_set_left_other", "new_supplementary_members", "new_members_other_source", "regular_members_total")}
+    assert members == {
+        "fixed_set_kept_at_day_location": 2, "fixed_set_business_visitor_drawn_back": 1,
+        "fixed_set_left_business_visitor_supplement_elsewhere": 1, "fixed_set_left_business_visitor_no_role": 1,
+        "fixed_set_left_business_visitor_no_fixed_workplace": 1, "fixed_set_left_business_visitor_unresolved": 1,
+        "fixed_set_left_other": 0, "new_supplementary_members": 1, "new_members_other_source": 0,
+        "regular_members_total": 4}
+    assert rows[("register_site_members", "incommuter", "fixed_set_kept_at_day_location")] == 1
+    assert rows[("register_site_members", "incommuter", "regular_members_total")] == 1
+    assert not [c for b, _, c in rows if b == "register_site_members" and c == "fixed_set_kept"]
     # Nothing of the new members leaks into the fixed-set blocks.
     assert not [b for b, _, c in rows if b.startswith("fixed_set_by") and "new" in c]
-    assert provenance["fixed_set_persons"] == 4 and provenance["fixed_set_without_plan"] == 0
-    assert provenance["population_persons_read"] == 6
+    assert provenance["fixed_set_persons"] == 8 and provenance["fixed_set_without_plan"] == 0
+    assert provenance["population_persons_read"] == 10
 
 
 def test_untimed_first_work_activity_is_not_an_arrival(tmp_path):
@@ -127,7 +151,7 @@ def test_untimed_first_work_activity_is_not_an_arrival(tmp_path):
     population = _population(tmp_path, {1: _person(1, _plan(_work("work_5", start=None), _home(end="")))})
     frame, _ = COMPARE.compare(_register(tmp_path), population, SITE)
     rows = _rows(frame)
-    assert rows[("fixed_set_by_arrival", "resident", "with_timed_arrival")] == 1
+    assert rows[("fixed_set_by_arrival", "resident", "with_timed_arrival")] == 5
     assert rows[("fixed_set_by_arrival", "resident", "without_timed_arrival")] == 2
     assert rows[("without_arrival_by_reason", "resident", "work_activity_without_start_time")] == 1
     assert rows[("without_arrival_by_reason", "resident", "no_work_activity")] == 1
@@ -146,8 +170,8 @@ def test_a_fixed_set_person_missing_from_the_population_is_counted_not_dropped(t
     population = _write_population(tmp_path / "population.xml.gz", _person(1, _plan(_home(), _work("work_5"))))
     frame, provenance = COMPARE.compare(_register(tmp_path), population, SITE)
     rows = _rows(frame)
-    assert provenance["fixed_set_without_plan"] == 3
-    assert rows[("without_arrival_by_reason", "resident", "no_selected_plan_in_population")] == 2
+    assert provenance["fixed_set_without_plan"] == 7
+    assert rows[("without_arrival_by_reason", "resident", "no_selected_plan_in_population")] == 6
     assert rows[("without_arrival_by_reason", "incommuter", "no_selected_plan_in_population")] == 1
 
 
