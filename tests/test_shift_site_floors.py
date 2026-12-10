@@ -116,6 +116,28 @@ def test_site_floors_rejects_a_division_without_shares():
         F.site_floors(workers, sectors, SECTOR_SHARES)
 
 
+@pytest.mark.parametrize("column", ["has_place", "class_from_trips"])
+def test_site_floors_requires_boolean_flags(column):
+    # 0/1 or text flags would pass astype(bool) silently ("False" reads as True)
+    workers = _workers([("plant", True, True, 10)])
+    workers[column] = workers[column].astype(int)
+    sectors = pd.DataFrame({"site_id": ["plant"], "wz_division": ["29"], "sector_source": ["a"]})
+    with pytest.raises(ValueError, match=column):
+        F.site_floors(workers, sectors, SECTOR_SHARES)
+
+
+@pytest.mark.parametrize("min_rate, n_warnings", [(0.5, 1), (0.25, 0)])
+def test_low_share_of_read_classes_at_a_site_warns(min_rate, n_warnings, caplog):
+    # 3 of the 10 placed workers at the plant carry a class read from the trip table (30 %); the clinic 10 of 10.
+    caplog.set_level(logging.INFO, logger=F.logger.name)
+    workers = _workers([("plant", True, True, 3), ("plant", True, False, 7), ("clinic", True, True, 10)])
+    sectors = pd.DataFrame({"site_id": ["plant", "clinic"], "wz_division": ["29", "86"], "sector_source": ["a", "b"]})
+    F.site_floors(workers, sectors, SECTOR_SHARES, warn_min_class_read_rate=min_rate)
+    warnings = [record.getMessage() for record in caplog.records if record.levelno >= logging.WARNING]
+    assert len(warnings) == n_warnings
+    assert all("plant" in message and "clinic" not in message for message in warnings)
+
+
 def test_enough_persons_spread_the_floor_by_slots():
     # x = (7.5, 2.5); cumulative rounding over the sorted cells: floor(7.5) = 7, floor(10) - 7 = 3.
     result = _allocate(holders=[("k1", "late", 20), ("k2", "late", 20)],
@@ -162,7 +184,31 @@ def test_site_without_slots_and_cell_without_persons(holders, caplog):
     assert _reserved(result) == {}
     assert _site(result, "A") == _site_row("A", 5, 0, 0, "slots")
     assert _site(result, "B") == _site_row("B", 5, 8, 0, "supply")
-    assert [record.getMessage() for record in caplog.records if record.levelno >= logging.WARNING] == []
+    # no error; one warning, because the class has a floor and nothing is reserved for it (whatever the threshold)
+    warnings = [record.getMessage() for record in caplog.records if record.levelno >= logging.WARNING]
+    assert len(warnings) == 1 and "late" in warnings[0]
+
+
+@pytest.mark.parametrize("warn_shortfall_rate, n_warnings", [(0.5, 1), (0.8, 0)])
+def test_high_shortfall_warns(warn_shortfall_rate, n_warnings, caplog):
+    # 3 persons for a floor of 10: shortfall 7/10 = 70 %
+    caplog.set_level(logging.INFO, logger=F.logger.name)
+    result = _allocate(holders=[("k", "late", 3)], other=[("k", "A", 40)], floors=[("A", "late", 10)],
+                       warn_shortfall_rate=warn_shortfall_rate)
+    assert _site(result, "A") == _site_row("A", 10, 40, 3, "supply")
+    warnings = [record.getMessage() for record in caplog.records if record.levelno >= logging.WARNING]
+    assert len(warnings) == n_warnings and all("late" in message for message in warnings)
+
+
+def test_large_floor_is_reached_after_many_iterations():
+    # A plant-sized floor with a short cell: k1 gives its 4800 persons, the factor rises towards 1.6 at the rate
+    # 4800 / 6000 per iteration until k2 gives 1200. A stop on a relative factor change of 1e-9 left the fill about
+    # 5e-6 below 6000, which the rounding turned into 5999.
+    result = _allocate(holders=[("k1", "late", 4800), ("k2", "late", 10000)],
+                       other=[("k1", "A", 21000), ("k2", "A", 3000)], floors=[("A", "late", 6000)])
+    assert _reserved(result) == {("k1", "late", "A"): 4800, ("k2", "late", "A"): 1200}
+    assert _site(result, "A") == _site_row("A", 6000, 24000, 6000, "none")
+    assert result.attrs["converged"]["late"]
 
 
 def test_an_other_slot_is_reserved_for_one_class_only():
@@ -217,7 +263,8 @@ def test_unit_without_a_spare_person_and_slot_is_not_refilled():
 def test_iteration_cap_warns_once_and_keeps_the_limits(caplog):
     caplog.set_level(logging.INFO, logger=F.logger.name)
     result = _allocate(holders=[("k1", "late", 2), ("k2", "late", 20)],
-                       other=[("k1", "A", 30), ("k2", "A", 10)], floors=[("A", "late", 10)], max_iterations=1)
+                       other=[("k1", "A", 30), ("k2", "A", 10)], floors=[("A", "late", 10)], max_iterations=1,
+                       warn_shortfall_rate=1.0)  # the shortfall of 6/10 would warn on its own
     warnings = [record for record in caplog.records if record.levelno >= logging.WARNING]
     assert len(warnings) == 1
     # one pass at lam = 1: x = (2, 2.5) -> (2, 2)

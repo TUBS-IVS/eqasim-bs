@@ -64,13 +64,19 @@ BINDING_NONE = "none"
 BINDING_SLOTS = "slots"
 #: Every other shortfall: slots were left, but the cells holding them had too few persons of the class or gave them to
 #: other sites. A unit the cell limit of the rounding took back counts here only when the refill found no cell with
-#: both a person of the class and a slot of the site left (steps 4 and 5 of :func:`allocate_site_floors`).
+#: both a person of the class and a slot of the site left (steps 4 and 5 of :func:`allocate_site_floors`). The refill
+#: is greedy (sites in sorted order, one unit at a time), so in rare cases ``supply`` also holds a unit that another
+#: allocation of the whole persons would have placed (a review search found 1 such unit in 3000 small random cases).
 BINDING_SUPPLY = "supply"
 BINDINGS = (BINDING_NONE, BINDING_SUPPLY, BINDING_SLOTS)
 
 #: Added to the running sums before they are rounded down to whole persons, so that a running sum that should be an
 #: integer but lies a rounding error below it (the balancing stops within its tolerance) still counts in full.
 ROUNDING_OFFSET = 1e-6
+#: Default of ``fill_tolerance`` of :func:`allocate_site_floors` (persons): the balancing has settled when every
+#: site that can still rise is at most this far below its cut floor. An order of magnitude below
+#: :data:`ROUNDING_OFFSET`, and far above the floating-point error of a sum of a few thousand fills of persons.
+FILL_TOLERANCE_PERSONS = 1e-7
 
 
 def _rate(count: float, total: float) -> str:
@@ -162,17 +168,23 @@ def floor_shares(share_shift_work_percent: float, share_night_work_percent: floa
     return {"evening": n / 3.0, "late": day_shift, "early": day_shift}
 
 
-def site_floors(workers: pd.DataFrame, site_sectors: pd.DataFrame, sector_shares: pd.DataFrame) -> pd.DataFrame:
+def site_floors(workers: pd.DataFrame, site_sectors: pd.DataFrame, sector_shares: pd.DataFrame, *,
+                warn_min_class_read_rate: float = 0.5) -> pd.DataFrame:
     """Floor persons per site of ``site_sectors`` and class of ``SHIFT_CLASSES``.
 
     Parameters
     ----------
     workers : pandas.DataFrame
         The worker frame of the exchange stage, one row per person with a workplace: ``site_id`` (``places.NO_SITE``
-        at no site), ``has_place`` (the person takes part in the exchange) and ``class_from_trips`` (the person's
-        class is read from the trip table, not set to ``other`` for want of a classified stay).
+        at no site), ``has_place`` (bool: the person takes part in the exchange) and ``class_from_trips`` (bool: the
+        person's class is read from the trip table, not set to ``other`` for want of a classified stay).
     site_sectors, sector_shares : pandas.DataFrame
         :func:`read_site_sectors` and :func:`read_sector_shares` (or frames with the same columns).
+    warn_min_class_read_rate : float
+        Per site, the share of the workers in the exchange (``has_place``) that carry a class read from the trip
+        table (the base) is logged; below this share the site is named in one warning. The others count as
+        ``other`` and are not in the base, so a low share shrinks the floor. ASSUMPTION: a parameter set here
+        (default 0.5), not a measured share; it flags a broken join of the trip table at the site.
 
     Returns
     -------
@@ -186,17 +198,24 @@ def site_floors(workers: pd.DataFrame, site_sectors: pd.DataFrame, sector_shares
     Raises
     ------
     ValueError
-        A missing column or value, a duplicated site or division, or a site whose division has no row in
-        ``sector_shares`` (checked for every site of the table, with workers or not).
+        A missing column or value, a flag column that is not boolean, a duplicated site or division, a site whose
+        division has no row in ``sector_shares`` (checked for every site of the table, with workers or not), or a
+        parameter outside [0, 1].
     """
     _require_columns(workers, ("site_id", "has_place", "class_from_trips"), "workers")
     _require_columns(site_sectors, ("site_id", "wz_division"), "site sectors")
     _require_columns(sector_shares, ("wz_division", "share_shift_work_percent", "share_night_work_percent"),
                      "sector shares")
+    if not 0.0 <= warn_min_class_read_rate <= 1.0:
+        raise ValueError("%s warn_min_class_read_rate must lie in [0, 1], got %r" % (_LOG_TAG, warn_min_class_read_rate))
     for column in ("site_id", "has_place", "class_from_trips"):
         if workers[column].isna().any():
             raise ValueError("%s workers: %s is missing for %d row(s)"
                              % (_LOG_TAG, column, int(workers[column].isna().sum())))
+    for column in ("has_place", "class_from_trips"):
+        # 0/1 or text would pass astype(bool) silently (the text "False" is True)
+        if not pd.api.types.is_bool_dtype(workers[column]):
+            raise ValueError("%s workers: %s must be boolean, got dtype %s" % (_LOG_TAG, column, workers[column].dtype))
     for frame, what, columns in ((site_sectors, "site sectors", ("site_id", "wz_division")),
                                  (sector_shares, "sector shares", ("wz_division",))):
         for column in columns:
@@ -248,9 +267,17 @@ def site_floors(workers: pd.DataFrame, site_sectors: pd.DataFrame, sector_shares
     with_floor = sorted(set(floors["site_id"]))
     n_placed = int(sum(placed_of.get(site, 0) for site in with_floor))
     n_base = int(sum(base_of.get(site, 0) for site in with_floor))
-    logger.info("%s workers in the exchange at the %d sites with workers that carry a class read from the trip "
-                "table (the base of the floors; the others count as other): %s", _LOG_TAG, len(with_floor),
-                _rate(n_base, n_placed))
+    per_site_rate = {site: _rate(int(base_of.get(site, 0)), int(placed_of.get(site, 0))) for site in with_floor}
+    logger.info("%s workers in the exchange that carry a class read from the trip table (the base of the floors; the "
+                "others count as other): %s at the %d sites with workers; per site %s", _LOG_TAG,
+                _rate(n_base, n_placed), len(with_floor), per_site_rate)
+    # A site without any worker in the exchange has no base at all: named as well (rate n/a).
+    low = [site for site in with_floor if int(base_of.get(site, 0)) < warn_min_class_read_rate
+           * int(placed_of.get(site, 0)) or not int(placed_of.get(site, 0))]
+    if low:
+        logger.warning("%s at %d site(s) fewer than %.0f%% of the workers in the exchange carry a class read from the "
+                       "trip table, so their floors rest on a small base: %s", _LOG_TAG, len(low),
+                       100.0 * warn_min_class_read_rate, {site: per_site_rate[site] for site in low})
     for name in SHIFT_CLASSES:
         logger.info("%s %s: floor persons %d over a base of %d (ASSUMPTION: national division shares applied to "
                     "single sites)", _LOG_TAG, name, int(floors.loc[floors["shift_class"] == name,
@@ -288,10 +315,11 @@ def _checked(frame: pd.DataFrame, keys: list, value: str, what: str) -> pd.DataF
 
 
 def _balance(slots: np.ndarray, floor_cut: np.ndarray, persons: np.ndarray, *, max_iterations: int,
-             tolerance: float, name: str, sites: list) -> tuple:
+             tolerance: float, fill_tolerance: float, name: str, sites: list) -> tuple:
     """Fractional reservations ``x[k, s]`` of one class (step 2 of :func:`allocate_site_floors`).
 
-    Returns ``(x, iterations, converged)``.
+    Returns ``(x, iterations, converged)``: ``x`` of the last pass, the passes run, and whether every site that can
+    still rise came within ``fill_tolerance`` persons of its cut floor.
     """
     n_cells, n_sites = slots.shape
     supply = slots.sum(axis=0).astype(float)
@@ -315,22 +343,26 @@ def _balance(slots: np.ndarray, floor_cut: np.ndarray, persons: np.ndarray, *, m
         x = give[:, None] * ask
         fill = x.sum(axis=0)
         rising = active & (fill < target - tolerance) & (lam < cap)
+        # Settled when every site that can still rise is within fill_tolerance persons of its cut floor (see the
+        # docstring of allocate_site_floors on why the gap is measured in persons, not as a factor change).
+        open_gap = rising & (target - fill > fill_tolerance)
+        if not open_gap.any():
+            return x, iteration, True
         new_lam = lam.copy()
         empty = rising & (fill == 0)
         new_lam[empty] = cap[empty]
         partial = rising & (fill > 0)
         new_lam[partial] = np.minimum(cap[partial], lam[partial] * target[partial] / fill[partial])
-        changed = np.abs(new_lam - lam) > tolerance * lam
+        if np.array_equal(new_lam, lam):
+            break  # no factor moves any more in floating point: further passes cannot close the gap
         lam = new_lam
-        if not changed.any():
-            return x, iteration, True
-    gap = np.where(changed, target - fill, -np.inf)
+    gap = np.where(open_gap, target - fill, -np.inf)
     worst = int(np.argmax(gap))
-    logger.warning("%s %s: the balancing did not settle within %d iterations; %d site(s) still moving, the largest "
-                   "gap between the cut floor and the fill is %.6g persons at site %s; the fill of the last "
-                   "iteration is rounded", _LOG_TAG, name, max_iterations, int(changed.sum()), gap[worst],
-                   sites[worst])
-    return x, max_iterations, False
+    logger.warning("%s %s: the balancing did not settle within %d of at most %d iterations; %d site(s) still more "
+                   "than %.1g persons below their cut floor, the largest gap is %.6g persons at site %s; the fill of "
+                   "the last pass is rounded, so such a site can end one person short", _LOG_TAG, name, iteration,
+                   max_iterations, int(open_gap.sum()), fill_tolerance, gap[worst], sites[worst])
+    return x, iteration, False
 
 
 def _whole_persons(x: np.ndarray, persons: np.ndarray, slots: np.ndarray, name: str, cells: list,
@@ -375,7 +407,9 @@ def _whole_persons(x: np.ndarray, persons: np.ndarray, slots: np.ndarray, name: 
 
 
 def allocate_site_floors(holders: pd.DataFrame, own_slots: pd.DataFrame, other_slots: pd.DataFrame,
-                         floors: pd.DataFrame, *, max_iterations: int = 200, tolerance: float = 1e-9) -> pd.DataFrame:
+                         floors: pd.DataFrame, *, max_iterations: int = 200, tolerance: float = 1e-9,
+                         fill_tolerance: float = FILL_TOLERANCE_PERSONS,
+                         warn_shortfall_rate: float = 0.5) -> pd.DataFrame:
     """Reserve slots at the floor sites for persons of each class, per home cell of the exchange.
 
     Parameters
@@ -391,8 +425,19 @@ def allocate_site_floors(holders: pd.DataFrame, own_slots: pd.DataFrame, other_s
     floors : pandas.DataFrame
         ``site_id, shift_class, floor_persons`` (for instance :func:`site_floors`; further columns are ignored).
         A site and class without a row has no floor; slots at a site without any floor row take no part.
-    max_iterations, tolerance
-        Limit and relative tolerance of the balancing (step 2).
+    max_iterations : int
+        Limit of the passes of the balancing (step 2); reaching it warns once.
+    tolerance : float
+        Persons: a site whose fill is at most this far below its cut floor no longer raises its factor (step 2).
+    fill_tolerance : float
+        Persons: the balancing has settled when every site that can still rise is at most this far below its cut
+        floor (step 2). Must be positive and below :data:`ROUNDING_OFFSET`, so that a settled site that reaches its
+        cut floor is rounded to it (step 3).
+    warn_shortfall_rate : float
+        A class whose shortfall (``floor_persons - reserved`` over its sites) exceeds this share of its floor persons
+        is logged as a warning; a class with floor persons but nothing reserved always is. ASSUMPTION: a parameter
+        set here (default 0.5), not a measured share; it flags a broken input (empty cells, slots at the wrong
+        sites) or floors far above what the home cells can give, which the per-site table then shows.
 
     Rule (classes in the order of ``SHIFT_CLASSES``, cells and sites sorted)
     -------------------------------------------------------------------------
@@ -406,10 +451,17 @@ def allocate_site_floors(holders: pd.DataFrame, own_slots: pd.DataFrame, other_s
        ask of it gives each site the same fraction ``g_k = min(1, persons_k / sum_s ask[k, s])`` (1 where nothing is
        asked), so ``x[k, s] = g_k * ask[k, s]`` and ``fill_s = sum_k x[k, s]``. A site with ``fill_s`` more than
        ``tolerance`` below ``F_s`` and ``lam_s < S_s / F_s`` raises its factor to ``S_s / F_s`` when its fill is 0,
-       else to ``min(S_s / F_s, lam_s * F_s / fill_s)``. Stop when no factor changed by more than ``tolerance``
-       (relative) or after ``max_iterations`` (then one warning naming the largest gap). The factors only grow, and
-       the fill of a site is a concave function of its own factor that only falls when other factors grow, so no
-       site passes its floor.
+       else to ``min(S_s / F_s, lam_s * F_s / fill_s)``. Stop when every site that can still rise (fill more than
+       ``tolerance`` below ``F_s`` and ``lam_s < S_s / F_s``) is at most ``fill_tolerance`` persons below ``F_s``;
+       else after ``max_iterations`` passes or when no factor moves any more in floating point (then one warning
+       naming the largest gap). The factors only grow, and the fill of a site is a concave function of its own
+       factor that only falls when other factors grow, so no site passes its floor.
+
+       Why the stop is a gap in persons: the factor converges linearly, at a rate near the share of the floor that
+       cells without persons left already give. A stop on a relative factor change of 1e-9 can leave a site with a
+       floor in the thousands several 1e-6 persons below it, and the rounding of step 3 (an offset of
+       :data:`ROUNDING_OFFSET`) then reserves one person less than the floor. A gap of at most ``fill_tolerance``
+       (below the offset) is rounded to the floor whatever its size.
     3. Whole persons, per site: with ``c_k`` the running sum of ``x[., s]`` over the sorted cells,
        ``reserved[k, s] = floor(c_k + ROUNDING_OFFSET) - floor(c_(k-1) + ROUNDING_OFFSET)``; the rounded total of
        the site is ``T_s = floor(c_last + ROUNDING_OFFSET)``, at most ``F_s``.
@@ -422,7 +474,14 @@ def allocate_site_floors(holders: pd.DataFrame, own_slots: pd.DataFrame, other_s
        lost to the rounding only where no cell can take it.
 
     The result is checked against the slots of every cell and site, the persons of every cell and the cut floor of
-    every site (raises, never clips).
+    every site; a breach raises ``AssertionError`` at run time and is never clipped. By the construction above it
+    cannot happen (``x <= slots`` per cell and site, the cumulative rounding of values at most an integer gives at
+    most that integer, the cell limit and the refill keep the persons); the check guards against floating-point
+    surprises in the running sums and against a later change of the rule.
+
+    Logged per class (INFO): the share of the persons of the class who live in a cell with a slot at a floor site
+    (only they can be reserved), floor persons, reserved, shortfall, the units of steps 4 and 5 and the balancing;
+    a warning per class as described for ``warn_shortfall_rate``.
 
     Returns
     -------
@@ -441,16 +500,20 @@ def allocate_site_floors(holders: pd.DataFrame, own_slots: pd.DataFrame, other_s
     Raises
     ------
     ValueError
-        A missing column or key, an unknown class, a duplicated key, or a count that is not a non-negative whole
-        number.
+        A missing column or key, an unknown class, a duplicated key, a count that is not a non-negative whole
+        number, or a parameter outside its range.
+    AssertionError
+        The run-time check of the whole persons above failed (cannot happen by construction).
     """
     holders = _checked(holders, ["cell", "shift_class"], "persons", "holders")
     own_slots = _checked(own_slots, ["cell", "shift_class", "site_id"], "slots", "own slots")
     other_slots = _checked(other_slots, ["cell", "site_id"], "slots", "other slots")
     floors = _checked(floors, ["site_id", "shift_class"], "floor_persons", "floors")
-    if max_iterations < 1 or not tolerance > 0:
-        raise ValueError("%s max_iterations must be at least 1 and tolerance positive, got %r and %r"
-                         % (_LOG_TAG, max_iterations, tolerance))
+    if max_iterations < 1 or not tolerance > 0 or not 0 < fill_tolerance < ROUNDING_OFFSET:
+        raise ValueError("%s max_iterations must be at least 1, tolerance positive and fill_tolerance in (0, %g), got "
+                         "%r, %r and %r" % (_LOG_TAG, ROUNDING_OFFSET, max_iterations, tolerance, fill_tolerance))
+    if not 0.0 <= warn_shortfall_rate <= 1.0:
+        raise ValueError("%s warn_shortfall_rate must lie in [0, 1], got %r" % (_LOG_TAG, warn_shortfall_rate))
 
     sites = sorted(set(floors["site_id"]))
     own_slots = own_slots[own_slots["site_id"].isin(sites)]
@@ -484,7 +547,7 @@ def allocate_site_floors(holders: pd.DataFrame, own_slots: pd.DataFrame, other_s
 
         x, iterations[name], converged[name] = _balance(slots, floor_cut, persons.astype(float),
                                                         max_iterations=max_iterations, tolerance=tolerance,
-                                                        name=name, sites=sites)
+                                                        fill_tolerance=fill_tolerance, name=name, sites=sites)
         reserved, rounded_total, taken_back[name], refilled[name] = _whole_persons(x, persons, slots, name, cells,
                                                                                    sites)
         per_site = reserved.sum(axis=0)
@@ -500,10 +563,11 @@ def allocate_site_floors(holders: pd.DataFrame, own_slots: pd.DataFrame, other_s
             s = site_index.get_loc(site_id)
             site_rows[(site_id, name)] = (int(supply[s]), int(per_site[s]), float(fill[s]))
         positions = site_index.get_indexer(floor_rows["site_id"])
+        holders_near = (int(persons[slots.sum(axis=1) > 0].sum()), int(in_class["persons"].sum()))
         _log_class(name, floor_persons[positions], floor_cut[positions], supply[positions], per_site[positions],
-                   rounded_total=rounded_total, taken_back=taken_back[name], refilled=refilled[name],
-                   iterations=iterations[name],
-                   converged=converged[name])
+                   holders_near=holders_near, rounded_total=rounded_total, taken_back=taken_back[name],
+                   refilled=refilled[name], iterations=iterations[name], converged=converged[name],
+                   warn_shortfall_rate=warn_shortfall_rate)
 
     result = pd.DataFrame([(cell, name, site_id, value) for name, cell, site_id, value in reservations],
                           columns=RESERVATION_COLUMNS)
@@ -541,20 +605,32 @@ def _site_table(floors: pd.DataFrame, site_rows: dict) -> pd.DataFrame:
 
 
 def _log_class(name: str, floor_persons: np.ndarray, floor_cut: np.ndarray, supply: np.ndarray,
-               per_site: np.ndarray, *, rounded_total: int, taken_back: int, refilled: int, iterations: int,
-               converged: bool) -> None:
-    """One INFO line per class over the sites with a floor row of the class (the arrays are restricted to them):
-    floor persons, reserved, shortfall (rates of the floor persons), the units of the cell limit and the refill, the
-    balancing and the sites per binding."""
+               per_site: np.ndarray, *, holders_near: tuple, rounded_total: int, taken_back: int, refilled: int,
+               iterations: int, converged: bool, warn_shortfall_rate: float) -> None:
+    """One INFO line per class over the sites with a floor row of the class (the arrays are restricted to them): the
+    persons of the class in cells with a slot of the class at a floor site (``holders_near``: that count and all
+    persons of the class), floor persons, reserved, shortfall (rates of the floor persons), the units of the cell
+    limit and the refill, the balancing and the sites per binding. Then at most one warning: nothing reserved for a
+    class with floor persons (always), else a shortfall rate above ``warn_shortfall_rate``."""
     total_floor = int(floor_persons.sum())
     total_reserved = int(per_site.sum())
+    shortfall = total_floor - total_reserved
     counts = {binding: 0 for binding in BINDINGS}
     for floor_s, supply_s, reserved_s in zip(floor_persons, supply, per_site):
         counts[_binding(int(floor_s), int(supply_s), int(reserved_s))] += 1
-    logger.info("%s %s: floor persons %d at %d site(s); reserved %s; shortfall %s, of which above the slots of the "
-                "site %s; units taken back by the cell limit %s of the rounded totals, refilled %s of them; "
-                "balancing %d iteration(s), converged %s; sites by binding %s", _LOG_TAG, name, total_floor,
-                len(floor_persons), _rate(total_reserved, total_floor),
-                _rate(total_floor - total_reserved, total_floor),
+    logger.info("%s %s: persons of the class in cells with a slot of the class at a floor site %s; floor persons %d at "
+                "%d site(s); reserved %s; shortfall %s, of which above the slots of the site %s; units taken back by "
+                "the cell limit %s of the rounded totals, refilled %s of them; balancing %d iteration(s), converged "
+                "%s; sites by binding %s", _LOG_TAG, name, _rate(*holders_near), total_floor, len(floor_persons),
+                _rate(total_reserved, total_floor), _rate(shortfall, total_floor),
                 _rate(int((floor_persons - floor_cut).sum()), total_floor), _rate(taken_back, rounded_total),
                 _rate(refilled, taken_back), iterations, converged, counts)
+    if total_floor > 0 and total_reserved == 0:
+        logger.warning("%s %s: floor persons %d at %d site(s) but nothing is reserved (slots of the class at the floor "
+                       "sites %d; persons of the class in cells with such a slot %s); check the slots and the cells "
+                       "of the floor sites", _LOG_TAG, name, total_floor, len(floor_persons), int(supply.sum()),
+                       _rate(*holders_near))
+    elif total_floor > 0 and shortfall > warn_shortfall_rate * total_floor:
+        logger.warning("%s %s: shortfall %s of the floor persons is above the warning share %.2f (above the slots of "
+                       "the site %s; sites by binding %s)", _LOG_TAG, name, _rate(shortfall, total_floor),
+                       warn_shortfall_rate, _rate(int((floor_persons - floor_cut).sum()), total_floor), counts)
