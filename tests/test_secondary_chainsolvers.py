@@ -1433,8 +1433,10 @@ def test_scorer_selection_accepts_allowed_and_rejects_unknown(selection):
         def __init__(self, value):
             self.value = value
 
-        def config(self, key):
-            return self.value if key == "secondary_scorer_selection" else key
+        def config(self, key, *args, **kwargs):
+            return {"secondary_scorer_selection": self.value,
+                    "secondary_scorer_attr_transform": "linear",
+                    "secondary_scorer_weights_by_potential": {}}.get(key, key)
 
     spec = sc._build_scorer_spec(_Ctx(selection), True)
     assert (spec["_cs_parameters"] is not None) == (selection == "mnl")

@@ -10,7 +10,7 @@ pyzmq @ https://files.pythonhosted.org/packages/30/76/8f099f9d6482450428b17c4d6b
 bhepop2 @ https://files.pythonhosted.org/packages/39/3a/7e2df61668f5c5d18b37ad7dd0d0b6864edc5c78f6586dab4ba09cf33428/bhepop2-2.0.0-py3-none-any.whl#sha256=195c60df2776da47ff81a342ada9a19ee43c97a87ffc90a54b32666bc41e013a
 pytest @ https://files.pythonhosted.org/packages/24/25/1de2678b631f5a49215c6c96fff41ba892b0a34df68d6d80292b1b48aa7f/pytest-9.1.1-py3-none-any.whl#sha256=37a86b45efb9a47a61a36449063e8e18d0cab3161329fc099eb21783169c4f0c
 synpp @ https://files.pythonhosted.org/packages/f4/b0/644e6517bd6adf61b65a7aecf472e7953bd2d1cbc149b1b4a027acf519bd/synpp-1.6.2-py3-none-any.whl#sha256=c6ad8408d9c3757e11f8a5b45d79e47d5d9d53029f915a32f2cee108361165f7
-chainsolvers @ git+https://github.com/TUBS-IVS/chainsolvers.git@d8d8ae7de5bf2504d44b8422abcfe827ed7d054b
+chainsolvers @ git+https://github.com/TUBS-IVS/chainsolvers.git@fb958bd81cb86a1d70bcf70c2fb7f29692ebaf5d
 Pygments @ https://files.pythonhosted.org/packages/f4/7e/a72dd26f3b0f4f2bf1dd8923c85f7ceb43172af56d63c7383eb62b332364/pygments-2.20.0-py3-none-any.whl#sha256=81a9e26dd42fd28a23a2d169d86d7ac03b46e2f8b59ed4698fb4785f946d0176
 pdfplumber @ https://files.pythonhosted.org/packages/8b/c8/cdbc975f5b634e249cfa6597e37c50f3078412474f21c015e508bfbfe3c3/pdfplumber-0.11.9-py3-none-any.whl#sha256=33ec5580959ba524e9100138746e090879504c42955df1b8a997604dd326c443
 pdfminer.six @ https://files.pythonhosted.org/packages/65/d7/b288ea32deb752a09aab73c75e1e7572ab2a2b56c3124a5d1eb24c62ceb3/pdfminer_six-20251230-py3-none-any.whl#sha256=9ff2e3466a7dfc6de6fd779478850b6b7c2d9e9405aa2a5869376a822771f485

@@ -561,6 +561,10 @@ def configure(context):
     # "linear" (default, byte-identical to before), "log1p" (log(1+P),
     # the calibrated-MNL form), or "log". Forwarded to chainsolvers Scorer.
     context.config("secondary_scorer_attr_transform", "linear")
+    # Own {pot_weight, dist_dev_weight} per potential column (ADR-0228, issue #748).
+    # Default {} = the single global pair above. A declared option, so it is part of the
+    # stage hash and a change devalidates the cached stage output.
+    context.config("secondary_scorer_weights_by_potential", {})
     # Carla candidate-selection strategy: "top_n" (default, byte-identical),
     # "top_n_spatial_downsample" (carla's complex-case native default — pass
     # None/omit to leave carla at its built-in defaults), or "mnl" (MNL
@@ -1003,6 +1007,84 @@ def _apply_portal_anchors(portal_anchor_rows, escort_activity_anchors):
     return activity_anchors, portal_location_rows
 
 
+#: Allowed values of ``secondary_scorer_attr_transform`` (chainsolvers ``Scorer``).
+ALLOWED_SCORER_ATTR_TRANSFORMS = ("linear", "log1p", "log")
+
+#: Potential columns ``secondary_scorer_weights_by_potential`` may name, and the keys of each entry.
+SCORER_WEIGHT_POTENTIAL_COLUMNS = (
+    "pot_shop", "pot_shop_daily", "pot_shop_non_daily", "pot_leisure", "pot_visit",
+    "pot_other", "pot_escort_edu",
+)
+SCORER_WEIGHT_KEYS = ("pot_weight", "dist_dev_weight")
+
+
+def _expand_weights_by_potential(weights_by_potential, *, shop_daily_split, leisure_subtype_split,
+                                 other_subtype_split, escort_purpose,
+                                 leisure_visit_building_potential):
+    """Expand ``{potential column: weight pair}`` to ``{activity type: weight pair}``.
+
+    An activity type is scored on the column ``_ACTIVITY_POTENTIAL_COLUMN`` names for it; with
+    ``leisure_visit_building_potential`` on, ``leisure_visit`` moves to ``pot_visit`` (the same
+    override as ``_build_locations_df``). Only activity types the current flags can produce get an
+    entry (the subtype names need their split, the escort names ``escort_purpose``); a known
+    column none of whose types is active is logged and contributes nothing. An unknown column or
+    a malformed pair raises: a typo would otherwise run the global pair without any trace.
+    """
+    if not isinstance(weights_by_potential, dict):
+        raise ValueError(
+            "secondary_scorer_weights_by_potential must be a mapping "
+            f"{{potential column: {{pot_weight, dist_dev_weight}}}}, got {weights_by_potential!r}.")
+    unknown = sorted(set(weights_by_potential) - set(SCORER_WEIGHT_POTENTIAL_COLUMNS))
+    if unknown:
+        raise ValueError(
+            f"secondary_scorer_weights_by_potential names unknown potential column(s) {unknown}; "
+            f"expected a subset of {list(SCORER_WEIGHT_POTENTIAL_COLUMNS)}.")
+    for column, entry in weights_by_potential.items():
+        if not isinstance(entry, dict) or set(entry) != set(SCORER_WEIGHT_KEYS):
+            raise ValueError(
+                f"secondary_scorer_weights_by_potential[{column!r}] must hold exactly the keys "
+                f"{list(SCORER_WEIGHT_KEYS)}, got {entry!r}.")
+        for key, value in entry.items():
+            if (isinstance(value, bool) or not isinstance(value, (int, float))
+                    or not np.isfinite(value) or value < 0):
+                raise ValueError(
+                    f"secondary_scorer_weights_by_potential[{column!r}][{key!r}] must be a finite "
+                    f"number >= 0, got {value!r}.")
+
+    column_by_activity = dict(_ACTIVITY_POTENTIAL_COLUMN)
+    if leisure_visit_building_potential:
+        column_by_activity["leisure_visit"] = VISIT_POTENTIAL_COLUMN
+
+    def _active(activity):
+        if activity in SHOP_SUBTYPE_ACTIVITIES:
+            return shop_daily_split
+        if activity in LEISURE_SUBTYPE_ACTIVITIES:
+            return leisure_subtype_split
+        if activity in OTHER_SUBTYPE_ACTIVITIES:
+            return other_subtype_split
+        if activity in ESCORT_LOCATION_ACTIVITIES:
+            return escort_purpose
+        return True
+
+    expanded = {}
+    for column in SCORER_WEIGHT_POTENTIAL_COLUMNS:
+        if column not in weights_by_potential:
+            continue
+        activities = sorted(a for a, c in column_by_activity.items()
+                            if c == column and _active(a))
+        if not activities:
+            logger.info(
+                "[secondary scorer] weights for %s configured, but no activity type scored on it "
+                "is active in this configuration: no entry added", column)
+            continue
+        entry = weights_by_potential[column]
+        logger.info("[secondary scorer] weights by potential: %s -> %s (pot %s, dist %s)",
+                    column, ", ".join(activities), entry["pot_weight"], entry["dist_dev_weight"])
+        for activity in activities:
+            expanded[activity] = dict(entry)
+    return expanded
+
+
 #: Allowed values of ``secondary_scorer_selection`` (see the config registration in
 #: ``configure``); anything else is rejected in :func:`_build_scorer_spec`.
 ALLOWED_SCORER_SELECTIONS = ("top_n", "top_n_spatial_downsample", "mnl")
@@ -1035,12 +1117,38 @@ def _build_scorer_spec(context, sec_enabled):
         }
         if selection == "mnl" else None
     )
+    attr_transform = str(context.config("secondary_scorer_attr_transform") or "linear")
+    if attr_transform not in ALLOWED_SCORER_ATTR_TRANSFORMS:
+        raise ValueError(
+            f"secondary_scorer_attr_transform={attr_transform!r} is not allowed; expected one of "
+            f"{list(ALLOWED_SCORER_ATTR_TRANSFORMS)}.")
+    weights_by_potential = context.config("secondary_scorer_weights_by_potential") or {}
+    if weights_by_potential:
+        # The flags decide which activity types exist; read them only when a map is configured,
+        # so the default path needs none of them.
+        activity_weights = _expand_weights_by_potential(
+            weights_by_potential,
+            shop_daily_split=bool(context.config("secondary_shop_daily_split")),
+            leisure_subtype_split=bool(context.config("secondary_leisure_subtype_split")),
+            other_subtype_split=bool(context.config("secondary_other_subtype_split")),
+            escort_purpose=bool(context.config("escort_purpose")),
+            leisure_visit_building_potential=bool(
+                context.config("leisure_visit_building_potential")),
+        )
+    else:
+        activity_weights = {}
+        logger.info(
+            "[secondary scorer] weights by potential: none configured, global pair (pot %s, "
+            "dist %s) for every activity type",
+            context.config("secondary_scorer_pot_weight"),
+            context.config("secondary_scorer_dist_dev_weight"))
     return {
         "enabled": True,
         "mode": context.config("secondary_scorer_mode"),
         "pot_weight": context.config("secondary_scorer_pot_weight"),
         "dist_dev_weight": context.config("secondary_scorer_dist_dev_weight"),
-        "attr_transform": str(context.config("secondary_scorer_attr_transform") or "linear"),
+        "attr_transform": attr_transform,
+        "activity_weights": activity_weights,
         "_cs_parameters": cs_parameters,
     }
 

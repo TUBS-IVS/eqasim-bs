@@ -273,7 +273,7 @@ def append_escort_candidates(candidates: gpd.GeoDataFrame,
 
 
 def build_scorer(enabled: bool, mode: str, pot_weight: float, dist_dev_weight: float,
-                 attr_transform: str = "linear"):
+                 attr_transform: str = "linear", activity_weights=None):
     """Construct the chainsolvers combined Scorer, or None when disabled (the
     legacy distance-only path). Import-lazy so the module loads without the dep.
     Raises if enabled but the Scorer is unavailable (no silent fallback).
@@ -282,6 +282,11 @@ def build_scorer(enabled: bool, mode: str, pot_weight: float, dist_dev_weight: f
     ``"linear"`` (default, byte-identical to before), ``"log1p"`` (log(1+P),
     the calibrated-MNL form), or ``"log"``. Forwarded directly to
     ``chainsolvers.Scorer(attr_transform=...)``.
+
+    ``activity_weights`` maps an internal activity type to its own
+    ``{"pot_weight", "dist_dev_weight"}`` pair (built by ``_build_scorer_spec`` from
+    ``secondary_scorer_weights_by_potential``); an empty or ``None`` map is not forwarded,
+    so the scorer is exactly the single global-pair scorer of before.
     """
     if not enabled:
         return None
@@ -290,8 +295,9 @@ def build_scorer(enabled: bool, mode: str, pot_weight: float, dist_dev_weight: f
         Scorer = getattr(cs, "Scorer", None)
         if Scorer is None:
             from chainsolvers.scoring_selection import Scorer
+        extra = {"activity_weights": activity_weights} if activity_weights else {}
         return Scorer(mode=mode, pot_weight=pot_weight, dist_dev_weight=dist_dev_weight,
-                      attr_transform=attr_transform)
+                      attr_transform=attr_transform, **extra)
     except Exception as exc:
         raise RuntimeError(
             "secondary_building_potentials is ON but the chainsolvers combined "
