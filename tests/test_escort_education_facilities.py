@@ -197,27 +197,45 @@ def test_type_without_candidates_raises(facilities, shares, message):
         _append(facilities, shares)
 
 
-def test_escort_facility_gets_its_municipality(capsys):
+def test_escort_facility_gets_its_municipality(capsys, caplog):
     """Every kept candidate carries the municipality its point lies in (commune and IRIS id, as the
-    landuse candidates get theirs); a Kita outside every municipality is no candidate, counted with
-    a warning; a municipality without an id, or no municipality frame at all, raises."""
+    landuse candidates get theirs); a Kita outside every municipality is no candidate, counted, with
+    a warning through the module logger; no municipality frame at all raises."""
     kitas = _kitas((12.5, 40.0, 8.0))
     kitas.loc[2, "geometry"] = Point(-60000, 0)
-    out = _append({"kindergarten": kitas, "school": _schools()}, SHARES)
+    with caplog.at_level(logging.INFO, logger=sc.__name__):
+        out = _append({"kindergarten": kitas, "school": _schools()}, SHARES)
     edu = out[out["location_id"].str.startswith("sec_edu_")].set_index("location_id")
     assert edu["commune_id"].to_dict() == {
         "sec_edu_kita_0": COMMUNE, "sec_edu_kita_1": COMMUNE, "sec_edu_abs_1": COMMUNE,
         "sec_edu_abs_2": COMMUNE_B, "sec_edu_abs_3": COMMUNE_B, "sec_edu_bbs_4": COMMUNE_B}
     assert edu["iris_id"].equals(edu["commune_id"])
-    printed = capsys.readouterr().out
-    assert _facility_count(printed, "kindergarten", "outside every municipality") == 1
-    kita_line = next(t for t in printed.splitlines() if "escort facilities kindergarten:" in t)
-    assert kita_line.startswith("WARNING")
+    assert _facility_count(capsys.readouterr().out, "kindergarten", "outside every municipality") == 1
+    warnings = [r for r in caplog.records if r.name == sc.__name__ and r.levelno == logging.WARNING]
+    assert len(warnings) == 1 and "kindergarten" in warnings[0].getMessage()
 
-    with pytest.raises(ValueError, match="municipality"):
-        _append({"kindergarten": _kitas()}, municipalities=_municipalities(("", COMMUNE_B)))
     with pytest.raises(ValueError, match="df_municipalities"):
         sc.append_escort_candidates(_base_candidates(), facilities={"kindergarten": _kitas()})
+
+
+@pytest.mark.parametrize("missing_id", ["", "  ", None, np.nan], ids=["empty", "blank", "none", "nan"])
+def test_facility_in_a_municipality_without_id_raises(missing_id):
+    """A Kita inside a municipality whose commune_id is missing is kept, so it must raise, not pass as
+    outside the region (a NaN id cast to text would read 'nan')."""
+    with pytest.raises(ValueError, match="municipality without a commune_id"):
+        _append({"kindergarten": _kitas()}, municipalities=_municipalities((missing_id, COMMUNE_B)))
+
+
+@pytest.mark.parametrize("drop_scope", [False, True], ids=["flows_scope", "id_prefix"])
+def test_surrounding_university_inside_the_region_raises(drop_scope):
+    """A surrounding institution (scope, or the uni_sur_ id of the path without the flows) lying inside
+    a municipality would enter as a site with the region's out-commuting students as weight."""
+    universities = _universities()
+    universities.loc[universities["location_id"] == "uni_sur_hannover", "geometry"] = Point(400, 300)
+    if drop_scope:
+        universities = universities.drop(columns=["destination_id", "scope", "site_ags8"])
+    with pytest.raises(ValueError, match="uni_sur_hannover"):
+        _append({"university": universities})
 
 
 # --------------------------------------------------------------------------- #

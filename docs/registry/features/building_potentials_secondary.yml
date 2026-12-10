@@ -72,3 +72,8 @@ notes: >-
   osm_area = the earlier OSM area x floors candidates). Stage record of
   braunschweig.synthesis.locations.secondary_candidates for the inputs. Tests:
   tests/test_escort_education_facilities.py. No run with it is recorded yet.
+
+  Units (issue #748): pot_visit (dwellings) and pot_escort_edu (persons) replace weights in m^2, so under the
+  linear production scorer with the global weights the distance term weighs far more for visits, residential
+  escorts and education escorts until the weights per potential are calibrated (issue #78; ADR-0230,
+  Consequences).

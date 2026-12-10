@@ -14,6 +14,8 @@ docstring for the stage-level context.
 
 from __future__ import annotations
 
+import logging
+
 import geopandas as gpd
 import numpy as np
 import pandas as pd
@@ -41,6 +43,9 @@ from .srv_location_types import (
     srv_category_offer_column,
     srv_category_potential_column,
 )
+
+
+logger = logging.getLogger(__name__)
 
 
 def external_candidates_cordon_warning(external_on, cordon_on):
@@ -265,17 +270,20 @@ ESCORT_FACILITY_ID_COLUMN = {
 }
 #: Absolute tolerance of the sum of the SrV school-group shares around 1.
 SCHOOL_SHARE_SUM_TOLERANCE = 1e-6
+#: Id prefix of a surrounding university institution on the university stage's path without the
+#: student flows, which has no ``scope`` column (the flows path states it in ``scope`` as well).
+SURROUNDING_UNIVERSITY_ID_PREFIX = "uni_sur_"
 
 
-def commune_of_points(geometry, df_municipalities: gpd.GeoDataFrame, crs) -> pd.Series:
-    """``commune_id`` of the municipality of ``data.spatial.municipalities`` each point lies within.
+def _municipality_of_points(geometry, df_municipalities: gpd.GeoDataFrame, crs):
+    """``(inside, commune_id)`` per point, positional and aligned with ``geometry``.
 
-    Positional (index 0..n-1, aligned with ``geometry``); NaN for a point outside every
-    municipality, which the caller counts and drops. A point exactly on a shared border can match
-    two polygons; the first match in the municipalities' row order is kept, so every point gets at
-    most one municipality. ``df_municipalities`` is reprojected to ``crs`` when it differs. Shared by
-    the landuse candidates (``srv_candidates.append_landuse_candidates``) and the education escort
-    facilities.
+    ``inside`` is True where the point lies within a municipality of ``data.spatial.municipalities``;
+    ``commune_id`` is that municipality's id as given (it may be missing even where ``inside`` is
+    True, which the education escort facilities reject) and NaN outside every municipality. A point
+    exactly on a shared border can match two polygons; the first match of the join is kept, so every
+    point gets at most one municipality. ``df_municipalities`` is reprojected to ``crs`` when it
+    differs.
     """
     if "commune_id" not in df_municipalities.columns:
         raise ValueError(
@@ -284,13 +292,30 @@ def commune_of_points(geometry, df_municipalities: gpd.GeoDataFrame, crs) -> pd.
     municipalities = df_municipalities
     if municipalities.crs is not None and crs is not None and municipalities.crs != crs:
         municipalities = municipalities.to_crs(crs)
+    polygons = gpd.GeoDataFrame({"_municipality": np.arange(len(municipalities))},
+                                geometry=municipalities.geometry.values, crs=municipalities.crs)
     n_total = len(geometry)
     points = gpd.GeoDataFrame({"_row": np.arange(n_total)}, geometry=geometry, crs=crs)
-    joined = gpd.sjoin(
-        points, municipalities[["commune_id", "geometry"]], how="left", predicate="within",
-    ).drop(columns=["index_right"])
+    joined = gpd.sjoin(points, polygons, how="left", predicate="within").drop(columns=["index_right"])
     joined = joined.drop_duplicates(subset="_row", keep="first").set_index("_row")
-    return joined["commune_id"].reindex(range(n_total))
+    position = joined["_municipality"].reindex(range(n_total))
+    inside = position.notna().to_numpy()
+    ids = municipalities["commune_id"].to_numpy(dtype=object)
+    commune = np.full(n_total, np.nan, dtype=object)
+    commune[inside] = ids[position[inside].astype(int).to_numpy()]
+    return inside, commune
+
+
+def commune_of_points(geometry, df_municipalities: gpd.GeoDataFrame, crs) -> pd.Series:
+    """``commune_id`` of the municipality of ``data.spatial.municipalities`` each point lies within.
+
+    Positional (index 0..n-1, aligned with ``geometry``); NaN for a point outside every municipality,
+    which the caller counts and drops (rules of ``_municipality_of_points``). Used by the landuse
+    candidates (``srv_candidates.append_landuse_candidates``); the education escort facilities use
+    the same join and also tell a municipality without an id from no municipality.
+    """
+    _, commune = _municipality_of_points(geometry, df_municipalities, crs)
+    return pd.Series(commune, index=range(len(commune)), dtype=object)
 
 
 def read_escort_school_level_shares(path) -> dict:
@@ -374,13 +399,16 @@ def _facility_escort_points(education_type: str, frame: gpd.GeoDataFrame, crs, s
     the surrounding institutions) is no candidate; a facility without capacity (missing or zero) is
     none either; the weight is the capacity (schools: ``_school_escort_weights``, over the schools
     kept so far); facilities at one point (the levels of one school, two university sites sharing a
-    building) are one candidate whose weight and capacity are the SUMS of theirs, named after the
-    smallest facility id there. Returns ``(ids, weights, commune ids, geometry)``. The per-type log
-    line counts candidates, capacity, facilities left out outside the region or without capacity,
-    and facilities merged into another at the same point; a Kita or school outside every
-    municipality makes it a WARNING (the primary placement uses it). Raises when no candidate is
-    left, on a negative capacity, on a non-point geometry, and when a kept candidate has no
-    municipality id.
+    building) are one candidate whose weight and capacity are the SUMS of theirs. A merged
+    candidate's id is the lexically smallest facility id there (string order), not the site with the
+    largest capacity. Returns ``(ids, weights, commune ids, geometry)``. The per-type log line counts
+    candidates, capacity, facilities left out outside the region or without capacity, and facilities
+    merged into another at the same point; a Kita or school outside every municipality is also
+    logged as a warning (the primary placement uses it). Raises when no candidate is left, on a
+    negative capacity, on a non-point geometry, when a kept facility lies in a municipality whose
+    ``commune_id`` is missing (None, NaN or blank), and when a surrounding university institution
+    (``scope`` surrounding, or the ``uni_sur_`` id of the path without the flows) lies inside a
+    municipality, where it would enter as a site weighted by the region's out-commuting students.
     """
     id_column = ESCORT_FACILITY_ID_COLUMN[education_type]
     required = [id_column, "capacity", "geometry"] + (["level"] if education_type == "school" else [])
@@ -393,8 +421,18 @@ def _facility_escort_points(education_type: str, frame: gpd.GeoDataFrame, crs, s
     if not (frame.geometry.geom_type == "Point").all():
         raise ValueError("[secondary candidates] escort facilities %s: the facility geometries must be "
                          "points." % education_type)
-    commune = commune_of_points(frame.geometry.values, df_municipalities, crs).to_numpy()
-    inside = pd.notna(commune)
+    inside, commune = _municipality_of_points(frame.geometry.values, df_municipalities, crs)
+    if education_type == "university":
+        if "scope" in frame.columns:
+            surrounding = (frame["scope"].astype(str) == "surrounding").to_numpy()
+        else:
+            surrounding = frame[id_column].astype(str).str.startswith(SURROUNDING_UNIVERSITY_ID_PREFIX).to_numpy()
+        if (surrounding & inside).any():
+            raise ValueError(
+                "[secondary candidates] escort facilities university: surrounding institution(s) %s lie "
+                "inside a municipality of the region; they would become escort sites weighted by the "
+                "region's out-commuting students. Check the destination points of the university stage."
+                % frame.loc[surrounding & inside, id_column].astype(str).tolist())
     n_outside = int((~inside).sum())
     frame, commune = frame[inside], commune[inside]
     capacity = frame["capacity"].astype(float).to_numpy()
@@ -417,9 +455,19 @@ def _facility_escort_points(education_type: str, frame: gpd.GeoDataFrame, crs, s
     points = pd.DataFrame({
         "facility_id": frame[id_column].astype(str).to_numpy(),
         "x": frame.geometry.x.to_numpy(), "y": frame.geometry.y.to_numpy(),
-        "weight": weights, "capacity": capacity, "commune_id": commune.astype(str),
+        "weight": weights, "capacity": capacity, "commune_id": commune,
     })
     points = points[points["weight"] > 0.0]  # a school of a group with SrV share 0
+    # A kept facility needs its municipality: a missing id (None, NaN, blank) raises before any cast
+    # to text could turn NaN into "nan".
+    without_id = points["commune_id"].isna().to_numpy() | (
+        points["commune_id"].fillna("").astype(str).str.strip() == "").to_numpy()
+    if without_id.any():
+        raise ValueError(
+            "[secondary candidates] escort facilities %s: %d kept facilit(ies) lie in a municipality "
+            "without a commune_id (%s); every candidate needs its municipality."
+            % (education_type, int(without_id.sum()), points.loc[without_id, "facility_id"].tolist()[:5]))
+    points["commune_id"] = points["commune_id"].astype(str)
     n_zero_weight = int(len(frame) - len(points))
     n_facilities = len(points)
     # One point lies in one municipality (first match), so "first" is that point's commune.
@@ -428,20 +476,17 @@ def _facility_escort_points(education_type: str, frame: gpd.GeoDataFrame, crs, s
                    capacity=("capacity", "sum"), commune_id=("commune_id", "first"))
               .reset_index())
     n_merged = n_facilities - len(points)
-    without_id = points["commune_id"].str.strip() == ""
-    if without_id.any():
-        raise ValueError(
-            "[secondary candidates] escort facilities %s: %d kept candidate(s) lie in a municipality "
-            "without a commune_id (%s); every candidate needs its municipality."
-            % (education_type, int(without_id.sum()), points.loc[without_id, "facility_id"].tolist()[:5]))
-    warn = n_outside > 0 and education_type != "university"
     print(
-        "%s[secondary candidates] escort facilities %s: %d candidates, capacity %.1f; %d facilities "
+        "[secondary candidates] escort facilities %s: %d candidates, capacity %.1f; %d facilities "
         "with a capacity, %d merged into a candidate at the same point, %d outside every municipality "
         "left out, %d without capacity left out%s"
-        % ("WARNING: " if warn else "", education_type, len(points), float(points["capacity"].sum()),
+        % (education_type, len(points), float(points["capacity"].sum()),
            n_facilities, n_merged, n_outside, n_without,
            (", %d in a school group of SrV share 0 left out" % n_zero_weight) if n_zero_weight else ""))
+    if n_outside and education_type != "university":
+        logger.warning(
+            "[secondary candidates] escort facilities %s: %d facilities of the primary education "
+            "placement lie outside every municipality and are no escort candidate", education_type, n_outside)
     if summary is not None:
         print("[secondary candidates] escort facilities school groups: " + "; ".join(
             "%s SrV share %.4f, capacity %.1f" % ("+".join(group), share, group_capacity)

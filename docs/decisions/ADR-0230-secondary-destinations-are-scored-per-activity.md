@@ -57,6 +57,11 @@ column.
 - The commit `fb958bd` was on a local branch of the chainsolvers clone only when this ADR was written; the pin is usable only
   once it is pushed to `TUBS-IVS/chainsolvers`.
 - The lock files carry the new commit, but their `content_hash` is the old one until `conda-lock` is re-run.
+- Units change with D6 to D9 (issue #748): `pot_visit` of the residential visit and residential escort candidates
+  goes from footprint m^2 to dwellings, and `pot_escort_edu` from OSM area x floors (m^2) to persons (places,
+  pupils, students); both are much smaller numbers than before. Under today's production scorer (`linear`, one
+  global pair of weights) the distance term therefore weighs far more for private visits, residential escorts
+  and education escorts than before, until the weights per potential of D1 are calibrated (issue #78).
 
 ## The visit potential is the dwelling count (issue #748, added by Task 6c)
 
