@@ -305,7 +305,9 @@ def execute(context):
         # fit although the student entries replaced it. Only PopulationSim runs have student entries.
         if is_popsim:
             student_targets, reason = None, "working_directory not set (analysis_working_directory)"
-            if working_directory and Path(working_directory).is_dir():
+            if working_directory and not Path(working_directory).is_dir():
+                reason = f"analysis_working_directory {working_directory} is not a directory"
+            elif working_directory:
                 student_targets, reason = R.student_targets_candidate(
                     R.popsim_stage_directories(working_directory, recursive=False))
                 if student_targets is None:
@@ -321,11 +323,13 @@ def execute(context):
                 LOGGER.warning("[analysis_suite] population_validation.student_fit: SKIPPED (%s)", reason)
                 summary["skipped"].append({"analysis": "population_validation.student_fit", "reason": reason})
         report = R.run(R._parse_args(argv))
-        # The validation catches a failing student fit itself (it logs the error and reports None), so
-        # the suite names it: the targets were given, yet the report carries no student fit.
-        if is_popsim and student_targets is not None and isinstance(report, dict)                 and report.get("student_participation_fit") is None:
-            error = ("the student targets were given but the fit was not computed; see the "
-                     "population_validation log (it needs the realised trips and P_TAET on the persons table)")
+        # The validation catches a failing student fit itself (it logs the error and reports None, or
+        # an empty list for a fit without cells), so the suite names it: the targets were given, yet
+        # the report carries no student fit.
+        if (is_popsim and student_targets is not None and isinstance(report, dict)
+                and not report.get("student_participation_fit")):
+            error = ("the student targets were given but the fit has no rows; see the population_validation "
+                     "log (it needs the realised trips and P_TAET on the persons table)")
             LOGGER.error("[analysis_suite] population_validation.student_fit: FAILED: %s", error)
             summary["failed"].append({"analysis": "population_validation.student_fit", "error": error})
     _run(summary, "population_validation",

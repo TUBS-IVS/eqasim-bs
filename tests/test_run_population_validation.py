@@ -423,11 +423,12 @@ def test_run_warns_not_info_when_universe_fit_is_entirely_empty(tmp_path, monkey
 # ---------------------------------------------------------------------------
 
 
-def _student_run(tmp_path, monkeypatch, name, extra_args):
+def _student_run(tmp_path, monkeypatch, name, extra_args, *, drop_person_columns=()):
     base = _e2e_frames()
     persons = base.persons.assign(
         employment_status=["nicht_erwerbstaetig"] * 4, age=[20, 25, 40, 50],
         P_TAET=[10, 2, 10, 2], has_pt_subscription=[True, False, False, False])
+    persons = persons.drop(columns=list(drop_person_columns))
     frames = PopulationFrames(persons, base.households, base.homes, None,
                               "run_output", "x", "e2e_", _participation_universe_trips())
     monkeypatch.setattr(R.spatial, "load_kreise", lambda crs: _e2e_kreise())
@@ -460,6 +461,16 @@ def test_run_lists_the_student_entries_in_place_of_education_18plus(tmp_path, mo
     assert student.set_index("category")["realised_share"].to_dict() == pytest.approx(
         {"student": 0.5, "other_edu": 0.0, "other_noedu": 0.5})
     assert report["student_participation_fit"] == student.to_dict(orient="records")
+
+    # The persons table of a run output carries no P_TAET (prod100_cold_20261205): the student fit
+    # cannot be computed, so the education_18plus rows it would replace stay, with a WARNING.
+    with caplog.at_level(logging.WARNING):
+        out, report = _student_run(tmp_path, monkeypatch, "no_taet", ["--student-targets", str(targets)],
+                                   drop_person_columns=["P_TAET"])
+    assert report["student_participation_fit"] is None
+    assert "education_18plus" in set(pd.read_csv(out / "participation_universe_fit.csv")["control"])
+    assert any("education_18plus" in r.getMessage() and r.levelno == logging.WARNING for r in caplog.records)
+    caplog.clear()
 
     # Work-leg entry only: no student education entry replaced education_18plus, so it stays.
     work_targets = tmp_path / "work_only.csv"

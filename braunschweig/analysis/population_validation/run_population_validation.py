@@ -534,14 +534,43 @@ def run(ns) -> dict:
     # 'employment_status' or 'age' (both required for these controls' universes
     # but not for the purpose-only participation_fit) fails only this block and
     # never discards the participation_fit evidence already produced.
-    # Student entries (A3, ADR-0211): the student fit below lists the entries of the stage's student
-    # targets; when they include a student education entry, that entry replaced education_18plus in
-    # the run, so its rows leave the universe fit.
+    # Student entries (A3, ADR-0211): the student fit lists the entries of the stage's student
+    # targets and is computed FIRST; when they include a student education entry, that entry
+    # replaced education_18plus in the run, so its rows leave the universe fit below, but only when
+    # the student fit that replaces them was computed.
     student_targets = None
     try:
         student_targets = _load_student_targets(ns)
     except Exception:
         LOGGER.exception("Reading the student targets failed; the student fit is skipped.")
+    # Student entries (A3, ADR-0211): their OWN try block, so a source without P_TAET or a broken
+    # targets file loses only this block's evidence.
+    student_json = None
+    if frames.trips is not None and student_targets is not None:
+        try:
+            student_fit = _student_participation_fit_report(
+                frames.persons, geo, frames.trips, student_targets)
+            student_fit.to_csv(out / "student_participation_fit.csv", index=False)
+            student_json = student_fit.to_dict(orient="records")
+            if student_fit.empty:
+                LOGGER.warning("Student participation fit produced NO (Kreis, control, category) "
+                               "cells; check the 'age' and 'P_TAET' columns and the targets' Kreise.")
+            else:
+                worst = student_fit.sort_values("abs_error", ascending=False).head(1)
+                LOGGER.info(
+                    "Student participation fit (FIT CHECK against the steering targets, not "
+                    "independent validation): %d (Kreis, control, category) cells, mean |error| "
+                    "%.2f pp, worst %s/%s in %s at %.2f pp over %d person(s).",
+                    len(student_fit), 100 * student_fit["abs_error"].mean(),
+                    worst["control"].iloc[0], worst["category"].iloc[0], worst["ars5"].iloc[0],
+                    100 * worst["abs_error"].iloc[0], int(worst["n_persons"].iloc[0]))
+        except Exception:
+            LOGGER.exception("Student participation fit failed; continuing without it.")
+            student_json = None
+    elif frames.trips is None:
+        LOGGER.info("No %strips.csv at the source; student participation fit skipped "
+                    "(it is derived from the realised trips).", frames.prefix)
+
     participation_universe_json = None
     if frames.trips is not None:
         try:
@@ -549,10 +578,19 @@ def run(ns) -> dict:
                 frames.persons, geo, frames.trips, DATA_PATH)
             if student_targets is not None and set(student_targets["control"]) & _STUDENT_EDUCATION_ENTRIES:
                 replaced = participation_universe["control"] == "education_18plus"
-                LOGGER.info("Universe participation fit: %d education_18plus row(s) left out, the "
-                            "student entries replace it (student_participation_fit.csv).",
-                            int(replaced.sum()))
-                participation_universe = participation_universe[~replaced].reset_index(drop=True)
+                if student_json:
+                    LOGGER.info("Universe participation fit: %d education_18plus row(s) left out, the "
+                                "student entries replace it (student_participation_fit.csv).",
+                                int(replaced.sum()))
+                    participation_universe = participation_universe[~replaced].reset_index(drop=True)
+                else:
+                    # The rows leave the report only for the fit that replaces them: without it the
+                    # adults' education participation would have no row at all.
+                    LOGGER.warning(
+                        "Universe participation fit: %d education_18plus row(s) KEPT although the student "
+                        "entries replaced that control in the run, because the student fit could not be "
+                        "computed (see above); these rows compare against a target that did not steer "
+                        "this run.", int(replaced.sum()))
             participation_universe.to_csv(out / "participation_universe_fit.csv", index=False)
             participation_universe_json = participation_universe.to_dict(orient="records")
             if participation_universe.empty:
@@ -584,34 +622,6 @@ def run(ns) -> dict:
         LOGGER.info(
             "No %strips.csv at the source; universe participation fit skipped "
             "(it is derived from the realised trips).", frames.prefix)
-
-    # Student entries (A3, ADR-0211): their OWN try block, so a source without P_TAET or a broken
-    # targets file loses only this block's evidence.
-    student_json = None
-    if frames.trips is not None and student_targets is not None:
-        try:
-            student_fit = _student_participation_fit_report(
-                frames.persons, geo, frames.trips, student_targets)
-            student_fit.to_csv(out / "student_participation_fit.csv", index=False)
-            student_json = student_fit.to_dict(orient="records")
-            if student_fit.empty:
-                LOGGER.warning("Student participation fit produced NO (Kreis, control, category) "
-                               "cells; check the 'age' and 'P_TAET' columns and the targets' Kreise.")
-            else:
-                worst = student_fit.sort_values("abs_error", ascending=False).head(1)
-                LOGGER.info(
-                    "Student participation fit (FIT CHECK against the steering targets, not "
-                    "independent validation): %d (Kreis, control, category) cells, mean |error| "
-                    "%.2f pp, worst %s/%s in %s at %.2f pp over %d person(s).",
-                    len(student_fit), 100 * student_fit["abs_error"].mean(),
-                    worst["control"].iloc[0], worst["category"].iloc[0], worst["ars5"].iloc[0],
-                    100 * worst["abs_error"].iloc[0], int(worst["n_persons"].iloc[0]))
-        except Exception:
-            LOGGER.exception("Student participation fit failed; continuing without it.")
-            student_json = None
-    elif frames.trips is None:
-        LOGGER.info("No %strips.csv at the source; student participation fit skipped "
-                    "(it is derived from the realised trips).", frames.prefix)
 
     # Feature B: vehicle age × economic-status validation panel.
     # Data-absent-safe: skips gracefully when vehicles is None or lacks columns.

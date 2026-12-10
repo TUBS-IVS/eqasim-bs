@@ -41,8 +41,8 @@ def _run_suite(tmp_path, monkeypatch, report=None, **overrides):
     return calls[0]["argv"], summary, {entry["analysis"]: entry["reason"] for entry in summary["skipped"]}
 
 
-@pytest.mark.parametrize("student_fit, fit_failed", [([{"ars5": "03101"}], False), (None, True)],
-                         ids=["fit-computed", "fit-not-computed"])
+@pytest.mark.parametrize("student_fit, fit_failed", [([{"ars5": "03101"}], False), (None, True), ([], True)],
+                         ids=["fit-computed", "fit-not-computed", "fit-without-rows"])
 def test_suite_passes_the_student_targets_of_the_one_popsim_stage_directory(
         tmp_path, monkeypatch, student_fit, fit_failed):
     """The file is passed (the primary path). When the validation then reports no student fit (it
