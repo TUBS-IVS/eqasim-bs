@@ -10,7 +10,8 @@ import pandas as pd
 LOGGER = logging.getLogger("braunschweig.analysis.geo_export")
 
 # Default aggregation spec. Extend by adding (column, kind) tuples; no code change
-# elsewhere is needed. Columns absent in a given run are skipped (logged).
+# elsewhere is needed. Columns absent in a given run are skipped; write_geo_package logs per table
+# how many spec columns it found and names the absent ones at WARNING (_log_spec_coverage).
 DEFAULT_PERSON_SPEC = [
     ("age", "numeric"), ("sex", "categorical"),
     ("economic_status", "categorical"), ("has_driving_license", "categorical"),
@@ -26,10 +27,14 @@ DEFAULT_HOUSEHOLD_SPEC = [
     # target).
     ("income", "categorical"),
 ]
+# The names are those of the fleet vehicle table: euro_class from the fleet sampler
+# (braunschweig.synthesis.vehicles.fleet_sampling_de), engine_power_kw and displacement_ccm from the
+# HSN/TSN matcher (braunschweig.data.kba.hsn_tsn.HSN_TSN_COLUMNS); tests/test_fleet_consistency_e2e.py
+# ties every entry to the real fleet output. The fuel is the powertrain column (no separate entry).
 DEFAULT_VEHICLE_SPEC = [
     ("brand", "categorical"), ("powertrain", "categorical"),
-    ("euro_norm", "categorical"), ("fuel", "categorical"),
-    ("power_kw", "numeric"), ("displacement_ccm", "numeric"),
+    ("euro_class", "categorical"),
+    ("engine_power_kw", "numeric"), ("displacement_ccm", "numeric"),
     # Task 8 (Feature P): per-vehicle match provenance columns.
     # Absent columns are silently skipped (INFO log) for runs without these cols.
     ("hsn_tsn_match_tier", "categorical"),
@@ -64,6 +69,21 @@ def aggregate(df: pd.DataFrame, group_col: str, spec, count_name: str) -> pd.Dat
             ct.columns = [f"{col}_share_{c}" for c in ct.columns]
             out = out.merge(ct.reset_index(), on=group_col, how="left")
     return out
+
+
+def _log_spec_coverage(table: str, frame, spec) -> None:
+    """Log how many spec columns ``frame`` carries; the absent ones (not aggregated) at WARNING.
+
+    A spec column the table does not have is skipped by :func:`aggregate`. That is intended for an
+    optional attribute, but it also hides a spec that names a column the writer never produces (the
+    vehicle spec did so for three columns until 2026-12), so the rate is stated once per table.
+    """
+    absent = [col for col, _kind in spec if col not in frame.columns]
+    if absent:
+        LOGGER.warning("geo_export: %s: %d/%d spec columns present; absent and NOT aggregated: %s",
+                       table, len(spec) - len(absent), len(spec), absent)
+    else:
+        LOGGER.info("geo_export: %s: %d/%d spec columns present", table, len(spec), len(spec))
 
 
 def _aggregate_level(persons, households, vehicles, geo_col,
@@ -149,6 +169,12 @@ def write_geo_package(out_dir, persons, households, vehicles,
         gpkg.unlink()
 
     paths = {"gpkg": gpkg}
+
+    _log_spec_coverage("persons", persons, person_spec)
+    if households is not None and len(households):
+        _log_spec_coverage("households", households, household_spec)
+    if vehicles is not None and len(vehicles):
+        _log_spec_coverage("vehicles", vehicles, vehicle_spec)
 
     # --- Point layers (one row per agent / vehicle) ---
     persons.to_file(str(gpkg), layer="persons", driver="GPKG")
