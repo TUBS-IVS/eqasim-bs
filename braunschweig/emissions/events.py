@@ -51,14 +51,19 @@ DEFAULT_GRID_SIZE_METERS = 1000.0
 #: (both are read from text; this only absorbs float formatting).
 _SAMPLE_SIZE_TOLERANCE = 1e-9
 
-#: Outputs the summary reads; the tool writes them (and its per-link files and grids) by these names.
+#: Outputs other stages read (the summary the first three, the indicators the per-link file); the
+#: tool writes them, its other per-link files and its grids by these names. The per-link file is
+#: the tool's own output (one row per link, ending at 24:00 like the total); it is named in the
+#: result so a reader takes the name from here instead of repeating it.
 TOTAL_FILE_NAME = "emissions_total.csv"
 PER_VEHICLE_TYPE_FILE_NAME = "emissions_per_vehicle_type.csv"
 PER_NETWORK_MODE_FILE_NAME = "emissions_per_network_mode.csv"
+PER_LINK_FILE_NAME = "emissions_per_link.csv"
 REQUIRED_OUTPUTS = {
     "total": TOTAL_FILE_NAME,
     "per_vehicle_type": PER_VEHICLE_TYPE_FILE_NAME,
     "per_network_mode": PER_NETWORK_MODE_FILE_NAME,
+    "per_link": PER_LINK_FILE_NAME,
 }
 
 #: ``eqasim`` and ``java`` are declared stages this stage runs as libraries (``eqasim.run``,

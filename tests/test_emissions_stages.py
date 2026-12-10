@@ -138,6 +138,7 @@ def fake_tool(monkeypatch, tmp_path):
         (out / "emissions_per_network_mode.csv").write_text(
             "vehicleType,pollutant,value\ncar,CO,4000.0\ntruck,CO,4000.0\n", encoding="utf-8")
         (out / "emissions_total.csv").write_text("Pollutant,kg\nCO,6.0\n", encoding="utf-8")
+        (out / "emissions_per_link.csv").write_text("linkId,CO\nab,6000.0\n", encoding="utf-8")
 
     monkeypatch.setattr(eqasim, "run", fake_run)
     return seen
@@ -168,6 +169,9 @@ def test_the_chain_builds_the_view_runs_the_tool_and_summarises(tmp_path, fake_t
     assert arguments == ["--input", str(view), "--config", str(view / "output_config.xml"),
                          "--sample-size", "0.1", "--grid-size", "1000.0", "--output", "emissions_total.csv"]
     assert events["sample_size"] == SAMPLE_SIZE
+    # Downstream lanes (indicators) read the per-link file by the name the result gives.
+    assert events["files"]["per_link"] == "emissions_per_link.csv"
+    assert (pipeline.root / STAGE_NAMES[events_stage] / events["files"]["per_link"]).is_file()
 
     summary = pipeline.run(summary_stage)["summary"]
     carbon_monoxide = summary["pollutants"]["CO"]
