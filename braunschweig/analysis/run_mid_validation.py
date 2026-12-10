@@ -433,9 +433,9 @@ def _find_sim_trips(sim_cache: Path | None) -> pd.DataFrame | None:
     ``matsim.output``) or at a synpp cache root containing
     ``matsim.simulation.run__*.cache/simulation_output/``.  The lookup mirrors
     ``braunschweig.analysis.dashboard.build_dashboard._find_sim_output`` so both
-    analysis entry points resolve the same file.  Returns None (and the modal-
-    split block is skipped with a WARNING) when no --sim-cache is given or the
-    table is absent.
+    analysis entry points resolve the same file.  Returns None when no
+    --sim-cache is given (the suite records that as a named skip) and, with a
+    WARNING, when the table is absent; the modal-split block is then skipped.
     """
     if sim_cache is None:
         return None

@@ -99,7 +99,10 @@ def emit_behaviour(
             )
         ]
     else:
-        LOGGER.warning("[behaviour] %s -- sankey skipped", eqasim_trips_missing_reason(sim_output_dir))
+        # No simulation output at all is the supported synthesis-only export (INFO); a simulation output
+        # without the trip table is a defect (WARNING).
+        LOGGER.log(logging.INFO if sim_output_dir is None else logging.WARNING, "[behaviour] %s -- sankey skipped",
+                   eqasim_trips_missing_reason(sim_output_dir))
 
     # --- Scatter: sim car-share vs MiD P12 car-share per Kreis ---
     per_kreis_sim = (record or {}).get("matsim", {}).get("per_kreis_sim") or {}

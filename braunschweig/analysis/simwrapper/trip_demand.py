@@ -130,8 +130,10 @@ def emit_spatial_demand(
     """
     trips_path = find_eqasim_trips_file(sim_output_dir)
     if trips_path is None:
-        LOGGER.warning("[spatial_demand] %s -- spatial demand tab skipped",
-                       eqasim_trips_missing_reason(sim_output_dir))
+        # No simulation output at all is the supported synthesis-only export (INFO); a simulation output
+        # without the trip table is a defect (WARNING).
+        LOGGER.log(logging.INFO if sim_output_dir is None else logging.WARNING,
+                   "[spatial_demand] %s -- spatial demand tab skipped", eqasim_trips_missing_reason(sim_output_dir))
         return None
 
     df = pd.read_csv(trips_path, sep=";")

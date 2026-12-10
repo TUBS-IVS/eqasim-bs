@@ -233,12 +233,15 @@ def metrics_matsim(sim_output: Path, stuck_summary_path: Path | None = None,
     et = None
     if trips_path is None:
         out["eqasim_trips_missing"] = eqasim_trips_missing_reason(sim_output)
-        logger.warning("[dashboard] %s -- distance, time-of-day, per-Kreis, OD and quality blocks skipped",
-                       out["eqasim_trips_missing"])
     else:
         et = pd.read_csv(trips_path, sep=";")
         out["eqasim_trips_source"] = trips_path.name
         logger.info("[dashboard] read %d trips from %s", len(et), trips_path)
+        if not len(et):
+            out["eqasim_trips_missing"] = f"eqasim trip table {trips_path} holds no trips"
+    if "eqasim_trips_missing" in out:
+        logger.warning("[dashboard] %s -- distance, time-of-day, per-Kreis, OD and quality blocks skipped",
+                       out["eqasim_trips_missing"])
     if et is not None and len(et):
         from braunschweig.analysis.freight_filter import drop_freight_agents
         et = drop_freight_agents(et, label="dashboard")
@@ -261,7 +264,7 @@ def metrics_matsim(sim_output: Path, stuck_summary_path: Path | None = None,
         missing_purpose_columns = [c for c in ("preceding_purpose", "following_purpose") if c not in et.columns]
         if missing_purpose_columns:
             logger.warning(
-                "[dashboard] eqasim_trips.csv lacks %s -- cross_boundary and in_region blocks skipped "
+                "[dashboard] the eqasim trip table lacks %s -- cross_boundary and in_region blocks skipped "
                 "(cross-boundary trips cannot be identified)", missing_purpose_columns)
         else:
             touches_outside = (et["preceding_purpose"] == "outside") | (et["following_purpose"] == "outside")

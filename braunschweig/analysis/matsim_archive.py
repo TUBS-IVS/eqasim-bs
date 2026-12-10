@@ -66,6 +66,8 @@ def find_eqasim_trips_file(sim_output_dir: "str | Path | None") -> Path | None:
 
 def eqasim_trips_missing_reason(sim_output_dir: "str | Path | None") -> str:
     """Named reason for a skipped trip-based block: which directory held none of the trip-table names."""
+    if sim_output_dir is None:
+        return "no MATSim simulation output in this run (synthesis-only export), so no eqasim trip table"
     return "no eqasim trip table (%s) in %s" % (" or ".join(EQASIM_TRIPS_FILE_NAMES), sim_output_dir)
 
 
