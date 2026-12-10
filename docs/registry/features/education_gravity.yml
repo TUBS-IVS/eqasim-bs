@@ -7,6 +7,7 @@ description: Assigns schools, kindergartens and universities by dedicated gravit
 stages:
 - braunschweig.synthesis.locations.education_gravity
 - braunschweig.data.schools.facilities
+- braunschweig.data.schools.adult_learning_venues
 - synthesis.population.spatial.primary.locations
 pipelines:
   popsim_mid: active
@@ -31,6 +32,12 @@ evidence:
   - tests/test_education_gravity_model.py
   - tests/test_education_gravity_edge.py
   - tests/test_education_validation.py
+  - tests/test_adult_education_venues.py
+  - tests/test_adult_learning_venues_stage.py
+  - tests/test_education_gravity_stage.py::test_with_venues_every_adult_sits_at_a_venue
+  - tests/test_education_gravity_stage.py::test_venue_switch_off_keeps_todays_assignments
+  - tests/test_education_gravity_stage.py::test_venue_switch_leaves_every_other_level_unchanged
+  - tests/test_education_gravity_stage.py::test_adult_beyond_the_radius_gets_the_nearest_venue_and_is_counted
   off_path_byte_identical:
     claimed: 'false'
     note: |
@@ -60,3 +67,9 @@ notes: |-
   with an education activity (by student status, education_adult_min_age no longer decides) and the
   assignment of the university level; see the feature record student_flows and ADR-0213. This record
   describes the model as ADR-0024 and ADR-0157 left it, which is what runs with the switch off.
+
+  ADULT VENUES (ADR-0227, issue #746, flag education_adult_venues_enabled, default on): the adult draw
+  chooses among the venues of the data record adult_education_venues instead of schools and universities;
+  the OFF path is pinned by test_venue_switch_off_keeps_todays_assignments, the other levels by
+  test_venue_switch_leaves_every_other_level_unchanged. The weights are a place proxy, uncalibrated
+  (ASSUMPTION); the effect is planned arrivals, with no MATSim run and no validation.

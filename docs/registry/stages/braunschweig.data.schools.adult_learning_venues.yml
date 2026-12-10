@@ -1,0 +1,33 @@
+stage: braunschweig.data.schools.adult_learning_venues
+title: Adult learning venues
+layer: education
+description: |-
+  Loads the committed adult learning venue table (data record adult_education_venues, ADR-0227, issue #746)
+  and returns the venues of the configured audiences as facilities for the adult education draw of
+  braunschweig.synthesis.locations.education_gravity. The facility id of a venue is adult_<site_id>, so a
+  venue at a school address is its own facility and the school id keeps only its pupils. The stage weight is
+  the configured weight column, a proxy for teaching places, not daily arrivals (ASSUMPTION, uncalibrated).
+  The table is validated first (column contract, row and weight sums); a venue outside every municipality
+  raises; kept and dropped venues are counted and logged. The content digest of the table enters the stage
+  token, so an edited table devalidates this stage and the education stage.
+lineage:
+  type: braunschweig_new
+  upstream: null
+  notes: null
+code:
+- braunschweig/data/schools/adult_learning_venues.py
+pipelines:
+  popsim_mid: active
+  popsim_open: active
+  simple_ipf_open: not_used
+production: true
+inputs:
+- adult_education_venues
+features:
+- education_gravity
+decisions:
+- ADR-0227
+notes: |-
+  Declared as an input of the education stage only with education_adult_venues_enabled on (default on);
+  off, the education stage keeps its inputs and its assignments. Config keys: the education section of
+  configs/base_bs.yml (venue switch, table path, audiences, weight column).

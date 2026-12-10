@@ -173,6 +173,10 @@
    "braunschweig.data.locations"
   ],
   [
+   "braunschweig.data.schools.adult_learning_venues",
+   "braunschweig.synthesis.locations.education_gravity"
+  ],
+  [
    "braunschweig.data.schools.facilities",
    "braunschweig.synthesis.locations.education_gravity"
   ],
@@ -575,6 +579,10 @@
   [
    "data.spatial.municipalities",
    "braunschweig.data.building_potentials"
+  ],
+  [
+   "data.spatial.municipalities",
+   "braunschweig.data.schools.adult_learning_venues"
   ],
   [
    "data.spatial.municipalities",
@@ -1417,6 +1425,7 @@
   "braunschweig.data.landuse",
   "braunschweig.data.locations",
   "braunschweig.data.osm",
+  "braunschweig.data.schools.adult_learning_venues",
   "braunschweig.data.schools.facilities",
   "braunschweig.data.schools.kita_facilities",
   "braunschweig.data.schools.university_facilities",

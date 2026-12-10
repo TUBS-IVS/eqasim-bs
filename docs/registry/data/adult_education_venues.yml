@@ -10,7 +10,8 @@ geography: |
 crs: EPSG:25832
 roles:
 - reference_table
-used_by: []
+used_by:
+- braunschweig.data.schools.adult_learning_venues
 acquisition:
   method: committed
   source: |

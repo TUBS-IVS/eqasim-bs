@@ -3,7 +3,7 @@ title: SrV 2023 university-student aggregates (share, presence, education status
   bands, behaviour cells, car, licence and season-ticket availability comparison, plus the
   Phase 1 parameter cells, young-adult status, post-MATSim values and education destinations,
   and the Phase 3 parameter cells by home area, education leg by student status and area rule;
-  twelve committed tables)
+  thirteen committed tables, the last one the education leg by role of ADR-0228)
 provider: derived in-repo from SrV 2023 Braunschweig + RGB scientific-use microdata
 vintage: 2023 survey year
 geography: |
@@ -24,14 +24,14 @@ acquisition:
     Regenerate with: python scripts/extract_srv_student_reference.py --raw <srv2023_raw dir>
     --sites <lsn_university_sites.csv, local-only> --out-dir eqasim-data/data/braunschweig/srv
     --source-commit <sha> (optional --n-bootstrap, --seed of the three bootstraps), which writes
-    all twelve tables in one run. Reads SrV2023_Personen.csv, SrV2023_Wege.csv and
+    all thirteen tables in one run. Reads SrV2023_Personen.csv, SrV2023_Wege.csv and
     SrV2023_Haushalte.csv; the required columns are the script's PERSON_READ_COLUMNS,
     LEG_READ_COLUMNS and HOUSEHOLD_READ_COLUMNS (checked first, the run fails early). The site
     table is the local-only R1 table (site_kreis_ars5 of the rows with scope local); its sha256 is
     in the header of each Phase 1 file. The raw microdata is local-only and never committed.
   script: scripts/extract_srv_student_reference.py
 storage:
-  expected_path: eqasim-data/data/braunschweig/srv/{srv2023_student_share_by_kreis,srv2023_education_status_by_age,srv2023_student_education_distance_by_kreis,srv2023_student_behaviour,srv2023_student_comparison,srv2023_student_parameters,srv2023_young_adult_status_by_kreis,srv2023_student_post_matsim_reference,srv2023_student_education_destination,srv2023_student_parameters_by_area,srv2023_education_leg_by_student_status,srv2023_student_area_rule}.csv
+  expected_path: eqasim-data/data/braunschweig/srv/{srv2023_student_share_by_kreis,srv2023_education_status_by_age,srv2023_student_education_distance_by_kreis,srv2023_student_behaviour,srv2023_student_comparison,srv2023_student_parameters,srv2023_young_adult_status_by_kreis,srv2023_student_post_matsim_reference,srv2023_student_education_destination,srv2023_student_parameters_by_area,srv2023_education_leg_by_student_status,srv2023_student_area_rule,srv2023_education_leg_by_role}.csv
   committed: true
   local_only: false
 verification:
@@ -101,6 +101,11 @@ limitations: |
   targets define them, the latter from the by-area exclusion keys). The
   education-leg table gives the share with an education leg for students and other adults;
   who those other adults are is srv2023_education_status_by_age.csv.
+
+  Education leg by role (ADR-0228, issue #746): srv2023_education_leg_by_role.csv gives the share with
+  an education leg of apprentices, pupils and other non-students, ages 18 to 29 and 30 and over (role
+  definition: srv_student_reference.build_education_leg_by_role). The PopulationSim stage reads it
+  through braunschweig.popsim.student_targets while the role entries are on.
 
   Measured values: see the committed headers and the run manifests of issue #140. A
   measurement, not a validation.
