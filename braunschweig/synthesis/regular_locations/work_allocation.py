@@ -15,8 +15,11 @@ weights would fill those cells a second time. So, per home zone ``o``:
 3. The ``M_o`` supplement persons of ``o`` draw their destinations ``multinomial(M_o, R_o / sum(R_o))``.
 
 No fixed person ever moves: a cell with more fixed members than expected is not corrected but stays visible in the
-balance (``overfilled``, ``signed_difference > 0``). Fixed members on a cell without an OD row, or of a home zone
-without OD rows, count in ``F`` and in the balance all the same. A business-only visitor (a work-related day location
+balance (``overfilled``, ``signed_difference > 0``). Fixed members on a cell without an OD row with a positive weight,
+or of a home zone without OD rows, count in ``F`` and in the balance all the same, but lower no residual. Their share
+among the fixed persons with a home zone is a fallback rate (CLAUDE.md "Fallback transparency"): logged always,
+warned above ``MAX_FIXED_OFF_OD_SHARE``, and from ``FIXED_OFF_OD_RAISE_SHARE`` on it raises, because so many fixed
+persons off the OD cells mean that the zone ids of the day locations and of the OD do not match. A business-only visitor (a work-related day location
 that is not their own workplace) is a ``supplement`` person: that day location never counts in ``F``.
 
 Why the persons already present count inside the destination. The location weights (``employees``) describe all
@@ -44,7 +47,8 @@ the caller enforces the bound.
 
 ``resolution`` names how precise the location is: ``building`` (a building of the building potentials),
 ``municipality`` (the synthetic centroid of a Gemeinde without buildings, ``fake``) or ``district`` (an external
-workplace, zone starting with ``EXTERNAL_PREFIX``); see ``braunschweig.locations.work``.
+workplace, ``commune_id`` starting with ``EXTERNAL_PREFIX`` in every zone system, as in
+``braunschweig.synthesis.shift_days.places``); see ``braunschweig.locations.work``.
 """
 from __future__ import annotations
 
@@ -76,10 +80,24 @@ NO_HOME_ZONE, NO_OD_SUPPORT, NO_CANDIDATE = UNRESOLVED_REASONS
 COHORT_COLUMNS = ("person_id", "origin_id", "status", "destination_id")
 OD_COLUMNS = ("origin_id", "destination_id", "weight")
 OCCUPIED_COLUMNS = ("location_id", "persons")
+#: Workplace column that marks an external workplace (value starting with ``EXTERNAL_PREFIX``), in every zone system.
+EXTERNAL_COLUMN = "commune_id"
 EXPECTED_COLUMNS = ["origin_id", "destination_id", "expected"]
 ASSIGNMENT_COLUMNS = ["person_id", "location_id", "destination_id", "resolution", "unresolved_reason"]
 BALANCE_COLUMNS = ["origin_id", "destination_id", "expected", "fixed", "added", "signed_difference", "overfilled",
                    "unresolved", "unresolved_reason"]
+
+#: Share of the fixed persons with a home zone whose (origin, destination) is NOT an OD cell with a positive weight,
+#: above which the allocation warns. ASSUMPTION (not measured): the gravity OD of ``data.od.weighted`` spans the
+#: workplace zones the residents of a home zone reach, so a fixed person off the OD cells is a rare day location
+#: outside the modelled relations; a few percent are plausible behaviour, more points to a zone-id or OD-coverage
+#: problem. Such persons stay in ``F`` and in the balance, but they lower the residual of no cell; where their zone id
+#: only fails to match an OD key, the supplement then over-fills the cell they really sit in.
+MAX_FIXED_OFF_OD_SHARE = 0.05
+#: Share of fixed persons off the OD cells at and above which the allocation raises: half or more of the fixed
+#: persons outside the OD is no behaviour but a mismatch between the zone ids of the day locations and of the OD
+#: (e.g. ``"03101"`` against ``"3101"``), which would silently stop the subtraction of the fixed persons.
+FIXED_OFF_OD_RAISE_SHARE = 0.5
 
 #: Relative slack of the two "residual covers the draw" invariants: the normalised weights sum to 1 only up to
 #: floating-point rounding, so ``sum(R_o)`` may fall short of ``M_o`` by a few ulps of ``N_o`` (likewise ``sum(r_d)``).
@@ -198,9 +216,12 @@ def _prepare_workplaces(workplaces: pd.DataFrame, occupied: pd.DataFrame, zone_k
     a negative or non-finite ``employees``, an ``occupied`` location that is repeated, unknown or has a negative or
     non-finite ``persons``, and on a workplace without any resolution (no building, not ``fake``, not external).
     """
-    _require_columns(workplaces, ("location_id", zone_key, "employees", "building_id", "fake"), "the workplaces")
+    # ``commune_id`` is required whatever the zone system: the external check reads it, as
+    # ``braunschweig.synthesis.shift_days.places`` does; ``zone_key`` only maps the workplaces to the OD zones.
+    columns = list(dict.fromkeys(["location_id", zone_key, EXTERNAL_COLUMN, "employees", "building_id", "fake"]))
+    _require_columns(workplaces, columns, "the workplaces")
     _require_columns(occupied, OCCUPIED_COLUMNS, "the occupied frame")
-    frame = workplaces[["location_id", zone_key, "employees", "building_id", "fake"]].copy()
+    frame = workplaces[columns].copy()
     if frame["location_id"].isna().any() or frame["location_id"].duplicated().any():
         raise ValueError("%s every workplace needs one unique, non-null location_id" % _LOG_TAG)
     if frame[zone_key].isna().any() or frame["fake"].isna().any():
@@ -228,7 +249,7 @@ def _prepare_workplaces(workplaces: pd.DataFrame, occupied: pd.DataFrame, zone_k
 
     building = frame["building_id"].notna().to_numpy()
     fake = frame["fake"].astype(bool).to_numpy() & ~building
-    external = frame[zone_key].astype(str).str.startswith(EXTERNAL_PREFIX).to_numpy() & ~building & ~fake
+    external = frame[EXTERNAL_COLUMN].astype(str).str.startswith(EXTERNAL_PREFIX).to_numpy() & ~building & ~fake
     undefined = ~(building | fake | external)
     if undefined.any():
         raise ValueError("%s %d workplace(s) have no building, are no synthetic centroid and lie in no external zone, "
@@ -241,6 +262,28 @@ def _prepare_workplaces(workplaces: pd.DataFrame, occupied: pd.DataFrame, zone_k
     resolution[external] = DISTRICT
     frame["resolution"] = resolution
     return frame
+
+
+def _count_fixed_on_od(fixed: pd.DataFrame, od: pd.DataFrame) -> tuple[int, int]:
+    """Fixed persons with a home zone on an OD cell with a positive weight (primary) and off the OD cells (fallback).
+
+    Only a fixed person on such a cell lowers the residual of their home zone; one off the OD cells (no OD row, a
+    zero weight, or a home zone without OD rows) stays in ``F`` and in the balance but leaves the residual untouched.
+    Logs nothing; raises when the off-OD share reaches ``FIXED_OFF_OD_RAISE_SHARE`` (a zone-id mismatch).
+    """
+    supported = od.loc[od["weight"].to_numpy(dtype=np.float64) > 0.0, ["origin_id", "destination_id"]]
+    on_od = pd.MultiIndex.from_frame(fixed[["origin_id", "destination_id"]]).isin(
+        pd.MultiIndex.from_frame(supported))
+    n_on, n_off = int(on_od.sum()), int((~on_od).sum())
+    if n_off and n_off / (n_on + n_off) >= FIXED_OFF_OD_RAISE_SHARE:
+        first = fixed.loc[~on_od, ["origin_id", "destination_id"]].drop_duplicates().head(3).values.tolist()
+        raise ValueError(
+            "%s %d of %d fixed person(s) with a home zone (%.1f%%) are off the OD cells (no OD row with a positive "
+            "weight for their home and workplace zone; first: %s, OD destinations e.g. %s): the zone ids of the day "
+            "locations and of the OD do not match, so the fixed persons would not lower the residual and the "
+            "supplement would over-fill their cells" % (_LOG_TAG, n_off, n_on + n_off, _percent(n_off, n_on + n_off),
+                                                        first, sorted(map(str, od["destination_id"].unique()))[:3]))
+    return n_on, n_off
 
 
 def _check_cover(residual_sum: float, n_drawn: int, n_scale: float, what: str) -> None:
@@ -263,7 +306,7 @@ def allocate_regular_work(cohort: pd.DataFrame, od: pd.DataFrame, workplaces: pd
     od : pandas.DataFrame
         ``origin_id, destination_id, weight``: the work frame of ``data.od.weighted``.
     workplaces : pandas.DataFrame
-        ``location_id, <zone_key>, employees, building_id, fake`` of ``synthesis.locations.work``
+        ``location_id, <zone_key>, commune_id, employees, building_id, fake`` of ``synthesis.locations.work``
         (``braunschweig.locations.work``): ``building_id`` nullable (set for a building of the building potentials),
         ``fake`` true for the synthetic centroid of a Gemeinde without buildings.
     occupied : pandas.DataFrame
@@ -290,7 +333,9 @@ def allocate_regular_work(cohort: pd.DataFrame, od: pd.DataFrame, workplaces: pd
     Raises
     ------
     ValueError
-        On invalid input (see the validation helpers); AssertionError if a residual cannot cover its draw, which the
+        On invalid input (see the validation helpers) and when at least ``FIXED_OFF_OD_RAISE_SHARE`` of the fixed
+        persons with a home zone are off the OD cells (a zone-id mismatch); AssertionError if a residual cannot cover
+        its draw, which the
         construction rules out.
     """
     _validate_cohort(cohort)
@@ -301,6 +346,7 @@ def allocate_regular_work(cohort: pd.DataFrame, od: pd.DataFrame, workplaces: pd
     is_fixed = (cohort["status"] == FIXED).to_numpy()
     has_origin = cohort["origin_id"].notna().to_numpy()
 
+    fixed_on_od = _count_fixed_on_od(cohort.loc[is_fixed & has_origin], od)
     n_by_origin = cohort.loc[has_origin].groupby("origin_id").size()
     expected = _expected_counts(n_by_origin, od)
     fixed_cells = (cohort.loc[is_fixed & has_origin].groupby(["origin_id", "destination_id"]).size()
@@ -376,7 +422,7 @@ def allocate_regular_work(cohort: pd.DataFrame, od: pd.DataFrame, workplaces: pd
     })
 
     balance = _balance(expected, fixed_cells, cohort.loc[is_fixed & ~has_origin], allocated)
-    _log_summary(allocated, balance)
+    _log_summary(allocated, balance, fixed_on_od)
     assignments = (allocated.sort_values("person_id", kind="mergesort").reset_index(drop=True)[ASSIGNMENT_COLUMNS])
     return assignments, balance
 
@@ -423,13 +469,14 @@ def _percent(part: int, whole: int) -> float:
     return 100.0 * part / whole if whole else 0.0
 
 
-def _log_summary(allocated: pd.DataFrame, balance: pd.DataFrame) -> None:
+def _log_summary(allocated: pd.DataFrame, balance: pd.DataFrame, fixed_on_od: tuple[int, int]) -> None:
     n_supplement = len(allocated)
     n_assigned = int(allocated["location_id"].notna().sum())
     n_unresolved = n_supplement - n_assigned
     by_reason = allocated["unresolved_reason"].value_counts()
     by_resolution = allocated["resolution"].value_counts()
-    overfilled = balance[balance["overfilled"]]
+    # Fixed persons without a home zone have no expectation; they get their own warning below, not an overfill.
+    overfilled = balance[balance["overfilled"] & balance["origin_id"].notna()]
     excess = float((overfilled["fixed"] - overfilled["expected"]).sum())
     logger.info(
         "%s supplement %d: assigned %d (%.1f%%), unresolved %d (%.1f%%: no home zone %d, no OD support %d, "
@@ -439,6 +486,16 @@ def _log_summary(allocated: pd.DataFrame, balance: pd.DataFrame) -> None:
         _percent(n_unresolved, n_supplement), int(by_reason.get(NO_HOME_ZONE, 0)), int(by_reason.get(NO_OD_SUPPORT, 0)),
         int(by_reason.get(NO_CANDIDATE, 0)), len(overfilled), excess, int(by_resolution.get(BUILDING, 0)),
         int(by_resolution.get(MUNICIPALITY, 0)), int(by_resolution.get(DISTRICT, 0)))
+    n_on, n_off = fixed_on_od
+    n_fixed = n_on + n_off
+    logger.info("%s fixed persons with a home zone %d: on an OD cell %d (%.1f%%), off the OD cells %d (%.1f%%)",
+                _LOG_TAG, n_fixed, n_on, _percent(n_on, n_fixed), n_off, _percent(n_off, n_fixed))
+    if n_off and n_off / n_fixed > MAX_FIXED_OFF_OD_SHARE:
+        logger.warning("%s %d of %d fixed person(s) (%.1f%%, above the bound of %.1f%%) are off the OD cells: they "
+                       "stay at their day location but lower the residual of no cell, so where their zone id only "
+                       "fails to match an OD key, the supplement over-fills the cell they really sit in; check the "
+                       "zone ids and the OD coverage",
+                       _LOG_TAG, n_off, n_fixed, _percent(n_off, n_fixed), 100.0 * MAX_FIXED_OFF_OD_SHARE)
     n_fixed_homeless = int(balance.loc[balance["origin_id"].isna(), "fixed"].sum())
     if n_fixed_homeless:
         logger.warning("%s %d fixed person(s) have no home zone: kept at their day location, counted under a null "

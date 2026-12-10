@@ -40,9 +40,13 @@ def _occupied(rows=()):
 TWO_BUILDINGS = _workplaces([("wA", "A", 1.0, 1, False), ("wB", "B", 1.0, 2, False)])
 
 
-def _run(cohort, od, workplaces=TWO_BUILDINGS, occupied=None, seed=SEED):
+def _run(cohort, od, workplaces=TWO_BUILDINGS, occupied=None, seed=SEED, zone_key=ZONE):
     return W.allocate_regular_work(cohort, od, workplaces, _occupied() if occupied is None else occupied,
-                                   zone_key=ZONE, random_seed=seed)
+                                   zone_key=zone_key, random_seed=seed)
+
+
+def _messages(caplog, level=logging.INFO):
+    return " ".join(r.getMessage() for r in caplog.records if r.name == W.__name__ and r.levelno == level)
 
 
 def _cell(balance, origin, destination):
@@ -121,8 +125,9 @@ def test_overfilled_cell_stays_visible():
 @pytest.mark.parametrize("od", [_od([("o1", "A", 1.0)]), _od([("o1", "A", 1.0), ("o2", "A", 0.0)])],
                          ids=["no OD row", "all weights zero"])
 def test_origin_without_od_support_is_unresolved(od):
+    # f1a and f1b sit on an OD cell, so the one fixed member off the OD cells (f2) stays below the raise share.
     cohort = _cohort([("s1", "o1", "supplement", None), ("s2", "o2", "supplement", None),
-                      ("f2", "o2", "fixed", "A")])
+                      ("f2", "o2", "fixed", "A"), ("f1a", "o1", "fixed", "A"), ("f1b", "o1", "fixed", "A")])
     assignments, balance = _run(cohort, od)
 
     s2 = assignments.set_index("person_id").loc["s2"]
@@ -138,15 +143,22 @@ def test_origin_without_od_support_is_unresolved(od):
     assert (unresolved["unresolved"], unresolved["unresolved_reason"]) == (1, "no_od_support")
 
 
-def test_person_without_home_zone_is_unresolved():
-    cohort = _cohort([("s1", "o1", "supplement", None), ("s9", None, "supplement", None)])
-    assignments, balance = _run(cohort, _od([("o1", "A", 1.0)]))
+def test_person_without_home_zone_is_unresolved(caplog):
+    # f9 is a fixed person without a home zone: kept at A under a null origin, warned about, and NOT counted as an
+    # overfilled cell (no OD cell of any origin is above its expectation here).
+    cohort = _cohort([("s1", "o1", "supplement", None), ("f1", "o1", "fixed", "A"), ("s9", None, "supplement", None),
+                      ("f9", None, "fixed", "A")])
+    with caplog.at_level(logging.INFO, logger=W.__name__):
+        assignments, balance = _run(cohort, _od([("o1", "A", 1.0)]))
 
     s9 = assignments.set_index("person_id").loc["s9"]
     assert s9["unresolved_reason"] == "no_home_zone" and pd.isna(s9["location_id"])
     assert assignments.set_index("person_id").loc["s1", "location_id"] == "wA"
     row = _cell(balance, None, None)
     assert (row["unresolved"], row["unresolved_reason"]) == (1, "no_home_zone")
+    assert _cell(balance, None, "A")["fixed"] == 1
+    assert "1 fixed person(s) have no home zone" in _messages(caplog, logging.WARNING)
+    assert "overfilled cells 0 (fixed above expectation by 0.0 persons" in _messages(caplog)
 
 
 @pytest.mark.parametrize("workplaces", [
@@ -174,20 +186,34 @@ def test_buildings_fill_towards_their_weight():
     assert assignments["location_id"].tolist() == ["w2"] * 4
 
 
-def test_resolution_levels():
+@pytest.mark.parametrize("zone_key", ["commune_id", "taz_id"])
+def test_resolution_levels(zone_key):
+    # An external workplace is recognised by its commune_id (as braunschweig.synthesis.shift_days.places does), not
+    # by the zone column: in the TAZ case the zone of the external workplace ("T9") does not start with EXT.
     cohort = _cohort([("s1", "o1", "supplement", None), ("s2", "o2", "supplement", None),
                       ("s3", "o3", "supplement", None)])
-    od = _od([("o1", "A", 1.0), ("o2", "M", 1.0), ("o3", "EXT03101", 1.0)])
+    external_zone = "EXT03101" if zone_key == "commune_id" else "T9"
+    od = _od([("o1", "A", 1.0), ("o2", "M", 1.0), ("o3", external_zone, 1.0)])
     workplaces = _workplaces([("wA", "A", 3.0, 7, False), ("wM", "M", 1.0, None, True),
                               ("wE", "EXT03101", 500.0, None, False)])
-    assignments, _ = _run(cohort, od, workplaces)
+    if zone_key == "taz_id":
+        workplaces[zone_key] = ["A", "M", external_zone]
+        workplaces[ZONE] = ["03101001", "03101002", "EXT03101"]
+    assignments, _ = _run(cohort, od, workplaces, zone_key=zone_key)
     assert assignments.set_index("person_id")["resolution"].to_dict() == {
         "s1": "building", "s2": "municipality", "s3": "district"}
 
     # A workplace with no building that is neither a synthetic centroid nor external has no defined resolution.
-    broken = pd.concat([workplaces, _workplaces([("wX", "A", 1.0, None, False)])], ignore_index=True)
+    extra = _workplaces([("wX", "A", 1.0, None, False)])
+    if zone_key == "taz_id":
+        extra[zone_key] = ["A"]
+        extra[ZONE] = ["03101001"]
+    broken = pd.concat([workplaces, extra], ignore_index=True)
     with pytest.raises(ValueError, match="wX"):
-        _run(cohort, od, broken)
+        _run(cohort, od, broken, zone_key=zone_key)
+    # The external check needs commune_id even when the zones are TAZ.
+    with pytest.raises(ValueError, match="commune_id"):
+        _run(cohort, od, workplaces.drop(columns=ZONE), zone_key=zone_key)
 
 
 def test_draw_follows_the_residual_weights():
@@ -265,6 +291,33 @@ def test_balance_counts_add_up(caplog):
     assert "supplement %d: assigned %d" % (len(supplement), len(resolved)) in message
 
 
+def test_fixed_persons_off_the_od_cells(caplog):
+    # Primary path: every fixed person with a home zone sits on an OD cell with a positive weight.
+    od = _od([("o1", "A", 1.0), ("o1", "B", 1.0), ("o1", "C", 0.0)])
+    on_od = [("f%02d" % i, "o1", "fixed", "A") for i in range(20)] + [("s1", "o1", "supplement", None)]
+    with caplog.at_level(logging.INFO, logger=W.__name__):
+        _run(_cohort(on_od), od)
+    assert "on an OD cell 20 (100.0%), off the OD cells 0 (0.0%)" in _messages(caplog)
+    assert _messages(caplog, logging.WARNING) == ""
+
+    # A few fixed persons off the OD cells (no OD row o1 -> Z; zero weight o1 -> C): 2 of 22 = 9.1% > 5%, warned.
+    caplog.clear()
+    few_off = on_od + [("fz", "o1", "fixed", "Z"), ("fc", "o1", "fixed", "C")]
+    with caplog.at_level(logging.INFO, logger=W.__name__):
+        _run(_cohort(few_off), od)
+    assert "on an OD cell 20 (90.9%), off the OD cells 2 (9.1%)" in _messages(caplog)
+    assert "off the OD cells" in _messages(caplog, logging.WARNING)
+
+    # A zone-id format mismatch ("03101" against OD keys "3101") puts every fixed person off the OD cells; the
+    # supplement would then over-fill their cells, so this raises instead of drawing.
+    od_keys = _od([("o1", "3101", 1.0), ("o1", "3102", 1.0)])
+    workplaces = _workplaces([("w1", "3101", 1.0, 1, False), ("w2", "3102", 1.0, 2, False)])
+    mismatch = _cohort([("f%02d" % i, "o1", "fixed", "03101") for i in range(5)]
+                       + [("s%02d" % i, "o1", "supplement", None) for i in range(5)])
+    with pytest.raises(ValueError, match="off the OD cells"):
+        _run(mismatch, od_keys, workplaces)
+
+
 def _shuffled(frame, rng):
     out = frame.iloc[rng.permutation(len(frame))].copy()
     out.index = rng.permutation(len(out)) + 100
@@ -297,6 +350,21 @@ def test_origin_draw_does_not_depend_on_other_origins():
     more = _run(pd.concat([cohort, _cohort([("z%03d" % i, "o0", "supplement", None) for i in range(25)])]),
                 pd.concat([od, _od([("o0", "A", 1.0), ("o0", "B", 1.0)])]), workplaces, occupied)[0]
     more = more.set_index("person_id")["destination_id"]
+    pd.testing.assert_series_equal(more.loc[base.index], base)
+
+
+def test_destination_draw_does_not_depend_on_other_destinations():
+    # Each destination draws its buildings from its own generator: a destination added in front ("0A" sorts first,
+    # reached only by the new origin o0) must not shift the locations drawn in A, B and EXT1, as one shared stream
+    # would.
+    cohort, od, workplaces, occupied = _scenario()
+    base = _run(cohort, od, workplaces, occupied)[0].set_index("person_id")["location_id"]
+    more = _run(pd.concat([cohort, _cohort([("z%03d" % i, "o0", "supplement", None) for i in range(25)])]),
+                pd.concat([od, _od([("o0", "0A", 1.0)])]),
+                pd.concat([workplaces, _workplaces([("w0a", "0A", 1.0, 8, False), ("w0b", "0A", 1.0, 9, False)])],
+                          ignore_index=True), occupied)[0]
+    more = more.set_index("person_id")["location_id"]
+    assert set(more.drop(base.index)) == {"w0a", "w0b"}
     pd.testing.assert_series_equal(more.loc[base.index], base)
 
 
