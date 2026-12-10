@@ -1,7 +1,7 @@
 # ADR-0114 · 2026-09-10 · SrV-mapped first departures replace the inherited eqasim +/-30 min jitter
 - **Status:** active
 - **Amended by [ADR-0219](ADR-0219-shift-days-come-from-a-work-time-class-control-and-a-workplace-exchange.md) (2026-12-03, issue #709):** decision 12 there: the SrV first-departure reference is rebuilt with the school-corrected SrV person weight, built as described in the section "Amendment of ADR-0114" of ADR-0219; the mapping itself is unchanged.
-- **Amended by [ADR-0224](ADR-0224-the-first-departure-model-keeps-the-work-time-class.md) (2026-12-10, issue #709):** the srv_mapped model keeps the work-time class of every person (class guard, switch `departure_time_keep_work_time_class`); the mapping of persons without a shift class is unchanged.
+- **Amended by [ADR-0224](ADR-0224-the-first-departure-model-keeps-the-work-time-class.md) (2026-12-10, issue #709):** the first-departure models `derounded` and `srv_mapped` keep the work-time class of every person (class guard, switch `departure_time_keep_work_time_class`; inert for `eqasim_uniform`); the mapping of persons without a shift class is unchanged.
 - **Numbering:** ADR-0114 is the next free id after ADR-0113 (which this branch's sibling package,
   issues #373/#372/#242, allocated together with 0111 and 0112). Allocated 2026-09-09 and
   RE-VERIFIED on 2026-09-10 before this record was written, by the check ADR-0110's and ADR-0112's
