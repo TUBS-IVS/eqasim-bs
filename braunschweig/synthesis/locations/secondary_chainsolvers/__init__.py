@@ -561,7 +561,7 @@ def configure(context):
     # "linear" (default, byte-identical to before), "log1p" (log(1+P),
     # the calibrated-MNL form), or "log". Forwarded to chainsolvers Scorer.
     context.config("secondary_scorer_attr_transform", "linear")
-    # Own {pot_weight, dist_dev_weight} per potential column (ADR-0228, issue #748).
+    # Own {pot_weight, dist_dev_weight} per potential column (ADR-0230, issue #748).
     # Default {} = the single global pair above. A declared option, so it is part of the
     # stage hash and a change devalidates the cached stage output.
     context.config("secondary_scorer_weights_by_potential", {})

@@ -70,7 +70,7 @@ VISIT_CANDIDATE_WARN_FACTOR = 3.0
 # ``braunschweig.synthesis.locations.dwelling_slots``) that weights the residential visit
 # candidates when ``secondary_visit_weight`` is ``dwellings`` (issue #748): the census-calibrated
 # slots of the home placement's typing, or the footprint-area estimate for a populated cell whose
-# census row gives no dwelling count. Kept here, in the dependency-free leaf, so the candidate
+# census row gives no whole dwelling. Kept here, in the dependency-free leaf, so the candidate
 # assembly reads them without importing that stage.
 DWELLING_SLOT_BASIS_CENSUS = "census_signal"
 DWELLING_SLOT_BASIS_AREA_FALLBACK = "area_fallback"

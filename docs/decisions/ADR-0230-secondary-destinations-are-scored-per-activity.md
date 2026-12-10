@@ -1,4 +1,4 @@
-# ADR-0228 · 2026-12-10 · Secondary destinations are scored per activity, with a size term and their own distance sensitivity
+# ADR-0230 · 2026-12-10 · Secondary destinations are scored per activity, with a size term and their own distance sensitivity
 
 - **Status:** active (mechanism only; the weight values are not decided here)
 - **Who decided what:** the mechanism was designed in the umbrella issue #748 and implemented by the session that
@@ -75,8 +75,9 @@ column.
   cells and the population is drawn in them, so the home placement never seats a household of its own in a cell
   without a row; its buildings get dwellings only from a populated neighbouring cell their footprint reaches into,
   as in the home placement. The area estimate (footprint area times the regional dwellings per footprint m^2) is
-  kept for a populated cell whose census row gives no dwelling count, where the home placement takes the slot total
-  from the households instead of the census. Its share of the dwellings is logged and warns above
+  kept for a populated cell whose census row gives no whole dwelling (the slot apportionment rounds its total to
+  0), where the home placement takes the slot total from the households instead of the census. Its share of the
+  dwellings is logged and warns above
   `VISIT_DWELLING_AREA_FALLBACK_WARN_SHARE` (`secondary_chainsolvers/candidate_columns.py`).
 
 Rejected for D6 and D7:

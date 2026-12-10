@@ -40,8 +40,9 @@ grid. Its slots are the census-calibrated slots above, zero where the census rep
 A cell without a row is a cell the census reports no resident for (the prepared grid lists the
 populated cells only), so the home placement never seats a household of its own there: zero
 slots from it, also ``census_signal``. FALLBACK (``slot_basis`` ``area_fallback``): a populated
-cell whose census row gives no dwelling count at all (occupied and dwelling counts all zero); the
-home placement seats its households without a census dwelling total there. Its buildings get
+cell whose census row gives no whole dwelling (``slot_apportionment`` rounds its total to 0: all
+counts zero, a float-noise count, or an occupancy below one half); the home placement seats its
+households without a census dwelling total there. Its buildings get
 footprint area x the regional dwellings per footprint m^2 of the buildings with a census dwelling
 count. Counts and the fallback share of all dwellings are logged; a share above
 ``VISIT_DWELLING_AREA_FALLBACK_WARN_SHARE`` warns, and a table without a single census dwelling
@@ -193,7 +194,13 @@ def _orphan_cell_buildings(prepared, footprints, orphan_cells) -> dict:
 
 
 def _cell_slots(footprints: pd.DataFrame, signal: pd.Series) -> pd.Series:
-    """Dwelling slots per ``building_id`` of one cell from its census row (no random draw)."""
+    """Dwelling slots per ``building_id`` of one cell from its census row (no random draw).
+
+    Empty when the census row gives no whole dwelling: ``slot_apportionment`` rounds the cell
+    total (occupied, else the dwelling count) to an integer, so a zero, a float-noise count or
+    an occupancy below one half yields no slot. With at least one footprint the slots sum to
+    that total, so "no slot" is exactly "no census dwelling count" for the caller.
+    """
     geb = {c: float(signal.get(f"geb_{c}", 0)) for c in cbs.THREE_CLASSES}
     whg = {c: float(signal.get(f"whg_{c}", 0)) for c in cbs.THREE_CLASSES}
     occupied = float(signal["occupied"])
@@ -202,12 +209,6 @@ def _cell_slots(footprints: pd.DataFrame, signal: pd.Series) -> pd.Series:
     # The size histogram only sizes the dwellings, never their building, so none is passed.
     slots = bt.build_slots_arrays(typed, whg, occupied, [], None, apportionment=apportionment)
     return slots["building_id"].value_counts()
-
-
-def _has_dwelling_count(signal: pd.Series) -> bool:
-    """True when the census row gives the cell a positive occupied or dwelling count."""
-    whg_total = sum(max(0.0, float(signal.get(f"whg_{c}", 0))) for c in cbs.THREE_CLASSES)
-    return float(signal["occupied"]) > 0 or whg_total > 0
 
 
 def dwelling_slots_by_building(
@@ -253,11 +254,10 @@ def dwelling_slots_by_building(
         positions = group.index.to_numpy()
         if cell_id not in signals.index:
             continue
-        signal = signals.loc[cell_id]
-        has_count = _has_dwelling_count(signal)
+        counts = _cell_slots(group, signals.loc[cell_id])
+        has_count = len(counts) > 0
         row_state[positions] = "dwellings" if has_count else "no_dwellings"
         if has_count:
-            counts = _cell_slots(group, signal)
             census_slots[position_by_id.loc[counts.index].to_numpy()] += counts.to_numpy(dtype=float)
 
     centroid_cells = set(prepared["_cell_id"])
@@ -265,12 +265,10 @@ def dwelling_slots_by_building(
     orphan_buildings = _orphan_cell_buildings(prepared, _footprints_3035(prepared), orphan_candidates)
     n_orphan_cells = 0
     for cell_id, group in orphan_buildings.items():
-        signal = signals.loc[cell_id]
-        if not _has_dwelling_count(signal):
+        counts = _cell_slots(group, signals.loc[cell_id])
+        if len(counts) == 0:
             continue
-        counts = _cell_slots(group, signal)
-        if counts.sum() > 0:
-            n_orphan_cells += 1
+        n_orphan_cells += 1
         orphan_slots[position_by_id.loc[counts.index].to_numpy()] += counts.to_numpy(dtype=float)
 
     area = prepared["area_m2"].astype(float).fillna(0.0).to_numpy()

@@ -62,7 +62,7 @@ decisions:
 - ADR-0127
 - ADR-0141
 - ADR-0207
-- ADR-0228
+- ADR-0230
 notes: >-
   RESOURCE-ADAPTIVE CONFIGURATION (ADR-0126, feature record resource_adaptive_config):
   the chainsolver's person-shard count now has its OWN hashed config key,
@@ -320,7 +320,7 @@ notes: >-
   trip into the loop and of the trip out of it (loops.loop_diary_distances, _attach_loop_diary_distances; report
   key diary_lengths of the loops block); what they are for: the note, section "Loop lengths for analyses".
 
-  SCORER WEIGHTS PER POTENTIAL (issue #748, ADR-0228): the declared option
+  SCORER WEIGHTS PER POTENTIAL (issue #748, ADR-0230): the declared option
   secondary_scorer_weights_by_potential (default {}, comment at its place in configs/base_bs.yml)
   gives each potential column its own scorer weights; _build_scorer_spec expands it to activity types
   and build_scorer forwards it to chainsolvers. Mechanism, rejected options and consequences: the ADR.

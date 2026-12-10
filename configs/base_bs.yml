@@ -84,7 +84,7 @@ config:
   secondary_scorer_dist_dev_weight: 1.0
   # Own {pot_weight, dist_dev_weight} per potential column (pot_shop, pot_shop_daily,
   # pot_shop_non_daily, pot_leisure, pot_visit, pot_other, pot_escort_edu); {} = every
-  # activity type uses the global pair above (ADR-0228, issue #748).
+  # activity type uses the global pair above (ADR-0230, issue #748).
   secondary_scorer_weights_by_potential: {}
   # Purpose-resolved secondary distances (MiD, popsim_mid). Tier 1: distance
   # distributions per (purpose x mode); Tier 2: shop daily/non-daily split

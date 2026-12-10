@@ -11,6 +11,7 @@ Synthetic frames only; the real-data check is in the task report of #748 (Task 6
 from __future__ import annotations
 
 import logging
+import re
 
 import geopandas as gpd
 import pandas as pd
@@ -79,6 +80,14 @@ def _weights_from_census(buildings, cells):
     return _visit_weights(sc.append_residential_visit_candidates(_base_candidates(), buildings, table))
 
 
+def _visit_log(printed):
+    """(kept, dropped, absent, area-fallback %) and whether it warns, from the join's log line."""
+    line = next(text for text in printed.splitlines() if "visit weight from dwellings" in text)
+    numbers = re.search(r"(\d+) buildings\D+(\d+) dropped\D+(\d+) absent\D+([\d.]+)%", line)
+    kept, dropped, absent, share = numbers.groups()
+    return (int(kept), int(dropped), int(absent), float(share)), line.startswith("WARNING")
+
+
 def test_visit_weight_is_the_dwelling_count(capsys):
     residential = _buildings([(1, 120.0, (4337010, 2689110)), (2, 900.0, (4337050, 2689150))])
     table = pd.DataFrame({"building_id": [1, 2], "dwelling_slots": [4.0, 1.0],
@@ -86,23 +95,41 @@ def test_visit_weight_is_the_dwelling_count(capsys):
     out = sc.append_residential_visit_candidates(_base_candidates(), residential, table)
     assert _visit_weights(out) == {"sec_res_1": 4.0, "sec_res_2": 1.0}
     assert out.loc[out["location_id"] == "sec_b_1", "pot_visit"].tolist() == [0.0]
-    log = capsys.readouterr().out
-    assert "visit weight from dwellings: 2 buildings, 0 dropped without dwellings" in log
-    assert "WARNING" not in log
+    assert _visit_log(capsys.readouterr().out) == ((2, 0, 0, 0.0), False)
 
 
-def test_building_without_dwellings_is_no_visit_candidate(capsys):
-    """Zero slots and a building missing from the table: neither is a visit candidate, and so
-    neither becomes a residential escort candidate (append_escort_candidates marks visit rows)."""
+def _table_without_dwellings_for_building_2_and_3():
+    """Buildings 1-3; the table gives 2 no slot and does not know 3."""
     residential = _buildings([(1, 120.0, (4337010, 2689110)), (2, 900.0, (4337050, 2689150)),
                               (3, 300.0, (4337070, 2689170))])
     table = pd.DataFrame({"building_id": [1, 2], "dwelling_slots": [3.0, 0.0],
                           "slot_basis": ["census_signal", "census_signal"]})
+    return residential, table
+
+
+def test_building_without_dwellings_is_no_visit_candidate(capsys):
+    """Zero slots and a building missing from the table: neither is a visit candidate."""
+    residential, table = _table_without_dwellings_for_building_2_and_3()
     out = sc.append_residential_visit_candidates(_base_candidates(), residential, table)
     assert _visit_weights(out) == {"sec_res_1": 3.0}
-    log = capsys.readouterr().out
-    assert "1 buildings, 2 dropped without dwellings (1 absent from the dwelling table)" in log
-    assert "WARNING" in log  # an absent building means the table and the buildings disagree
+    # An absent building means the table and the buildings disagree: it warns.
+    assert _visit_log(capsys.readouterr().out) == ((1, 2, 1, 0.0), True)
+
+
+def test_building_without_dwellings_is_no_residential_escort_candidate():
+    """The residential escort offer is set on the visit rows, so a building dropped for lack of
+    dwellings is no escort candidate either; the kept building and the school still are."""
+    residential, table = _table_without_dwellings_for_building_2_and_3()
+    visits = sc.append_residential_visit_candidates(_base_candidates(), residential, table)
+    education = gpd.GeoDataFrame(
+        {"fake": [False], "education_type": ["school"], "weight": [500.0], "location_id": ["edu_1"],
+         "commune_id": [COMMUNE]},
+        geometry=[Point(4337050, 2689150)], crs="EPSG:3035").to_crs(CRS)
+    out = sc.append_escort_candidates(visits, education)
+    residential_escort = set(out.loc[out["offers_escort_residential"].astype(bool), "location_id"])
+    assert residential_escort == {"sec_res_1"}
+    assert not out["location_id"].isin(["sec_res_2", "sec_res_3"]).any()
+    assert out.loc[out["location_id"] == "sec_edu_1", "offers_escort_edu_school"].tolist() == [True]
 
 
 def test_dwelling_table_that_matches_no_building_raises():
@@ -184,22 +211,33 @@ def test_slots_are_counted_before_the_sample_thinning(tmp_path):
     homes_100, _ = home_cell.assign_homes_typed(full, buildings, cells, random_seed=3)
     assert homes_100["home_location_id"].value_counts().to_dict() == slots
 
-    # A half sample: the home placement thins its slots to the 6 sampled households; the
-    # dwelling table above is untouched by construction (it never sees a household).
+    # A half sample: the home placement seats the 6 sampled households in a thinned subset of
+    # those slots (never more per building than the table), while the table keeps the
+    # full-scale count; a rerun of the stage gives the same table (no draw, no sample).
     sample = full.iloc[[0, 1, 2, 3, 8, 10]]
     homes_50, _ = home_cell.assign_homes_typed(
         sample, buildings, cells, random_seed=3, sampling_rate=0.5,
         full_households_by_cell_type=home_cell.full_households_per_cell_type(full))
-    assert len(homes_50) == 6 and homes_50["home_location_id"].notna().all()
+    used = homes_50["home_location_id"].value_counts().to_dict()
+    assert sum(used.values()) == len(sample)
+    assert all(used[building] <= slots[building] for building in used)
+    assert sum(used.values()) < sum(slots.values())
+    pd.testing.assert_frame_equal(ds.execute(context), table)
 
 
-def test_area_fallback_is_marked_and_logged(caplog, capsys):
-    """Cell A: census dwellings (4 on 200 m^2 -> 0.02 per m^2). Cell B: a census row without any
-    dwelling count -> area fallback 50 m^2 x 0.02 = 1.0. Cell C: no census row, the census
-    reports no resident -> zero dwellings on the census basis, not an area estimate."""
+@pytest.mark.parametrize("cell_b", [
+    {},  # every count zero
+    {"mfh_buildings": 1, "mfh_dwellings": 4e-11},  # float noise of the grid preparation, no occupancy
+    {"mfh_buildings": 1, "mfh_dwellings": 3, "occupied": 0.4},  # occupancy rounds to no dwelling
+], ids=["all_zero", "float_noise_dwellings", "occupancy_below_one_half"])
+def test_area_fallback_is_marked_and_logged(cell_b, caplog, capsys):
+    """Cell A: census dwellings (4 on 200 m^2 -> 0.02 per m^2). Cell B: a census row that gives
+    no whole dwelling (the slot apportionment rounds its total to 0) -> area fallback
+    50 m^2 x 0.02 = 1.0. Cell C: no census row, the census reports no resident -> zero
+    dwellings on the census basis, not an area estimate."""
     buildings = _buildings([(1, 200.0, (4337050, 2689150)), (2, 50.0, (4337150, 2689150)),
                             (3, 1000.0, (4337450, 2689350))])
-    cells = [_census(CELL_A, efh_buildings=1, efh_dwellings=4, occupied=4), _census(CELL_B)]
+    cells = [_census(CELL_A, efh_buildings=1, efh_dwellings=4, occupied=4), _census(CELL_B, **cell_b)]
     with caplog.at_level(logging.INFO, logger=ds.__name__):
         table, report = ds.dwelling_slots_by_building(buildings, pd.DataFrame(cells))
     by_id = table.set_index("building_id")
@@ -213,8 +251,9 @@ def test_area_fallback_is_marked_and_logged(caplog, capsys):
 
     out = sc.append_residential_visit_candidates(_base_candidates(), buildings, table)
     assert _visit_weights(out) == pytest.approx({"sec_res_1": 4.0, "sec_res_2": 1.0})
-    log = capsys.readouterr().out
-    assert "area fallback 20.0% of dwellings" in log and "WARNING" in log
+    (kept, dropped, absent, share), warns = _visit_log(capsys.readouterr().out)
+    assert (kept, dropped, absent, warns) == (2, 1, 0, True)
+    assert share == pytest.approx(20.0, abs=0.05)
 
 
 def _stage_context(visit_weight, residential):
