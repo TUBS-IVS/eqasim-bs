@@ -43,6 +43,7 @@ decisions:
 - ADR-0111
 - ADR-0112
 - ADR-0114
+- ADR-0224
 - ADR-0117
 - ADR-0138
 - ADR-0146
@@ -123,6 +124,12 @@ notes: >-
   carry no wegkm_imp. Byte-identical on the 2026-09 delivery, which carries no impossible value
   in 1,087,393 rows. This stage does NOT change how a W_ZWECK 99 leg is mapped -- it keeps the
   purpose "other", because the trip is real; only the ESTIMATIONS exclude it (ADR-0117 Decision 2).
+  CLASS GUARD (issue #709, ADR-0224): the flat key departure_time_keep_work_time_class (declared default
+  true, production true, from braunschweig.popsim.stage.config_keys) is read here and passed to the
+  departure-time model; work_time_classes was already part of this stage's token. PopulationSim solves again because the same
+  change edits braunschweig/popsim/stage/config_keys.py and braunschweig/popsim/sources/{base,mid,entd}.py,
+  which the PopulationSim stage hashes (its token stops at this stage, _TOKEN_CLOSURE_BOUNDARIES).
+  The guard diagnostics are persisted as stage info trips_departure_time_diagnostics.
   DEPARTURE-TIME MODEL (issues #123 / #384, ADR-0114, feature record departure_time_model): four
   further flat keys are declared and read here, again from the shared constant pair in
   braunschweig.popsim.stage.config_keys. departure_time_model itself IS MiD-only (rejected by
