@@ -60,7 +60,23 @@ Added with Task 6a (owner decision of 2026-12-10).
 
 ## Kindergarten units without any site
 
-Added by the follow-up commit of Task 6b on this branch.
+Added with Task 6b (owner rulings of 2026-12-10).
+
+**Cause.** Three LSN units (Liebenburg, Hohenhameln, Schladen-Werla) had no kindergarten site in the model, so `braunschweig.data.schools.kita_facilities` could not place their register places: the OSM stage had lost their sites (see "Every education site is read": an aborted chunk read and points). That fix brings OSM sites back. The supplement table below additionally makes these units independent of how well OSM maps their Kitas: it carries one row per establishment, with the places a municipal or operator page publishes.
+
+**Decision.**
+
+9. **Supplement table.** `eqasim-data/data/braunschweig/schools/kita_site_supplements.csv` (record `docs/registry/data/kita_site_supplements.yml`, sources in the sibling `kita_site_supplements_sources.csv`) lists the establishments of the three units. Config key `kita_site_supplements_path`, declared in the stage's `configure()`; the stage's `validate()` fails early when the file is missing and folds its SHA-256 into the stage token. `build_kita_facilities(..., supplements=None)` (the default) reproduces the earlier output exactly.
+10. **Per unit with supplement rows**, in this order:
+    - A row with `places` gets exactly that capacity.
+    - An OSM kindergarten site of the same unit within 100 m of a row (EPSG:25832, `SUPPLEMENT_ABSORB_DISTANCE_METERS`) is the same establishment and is absorbed, not placed as a second point. No name match is required. ASSUMPTION: OSM names are outdated or missing (a site named "Kindergarten Pusteblume" sits at another establishment's address); not a sourced value.
+    - rest = register places of the unit minus the published places. rest < 0 raises.
+    - The rest goes to the unit's remaining OSM sites by the weights of the unit (building potential or area times floors, as for every other unit). Without such a site it goes equally to the rows without places (ASSUMPTION: only the unit total is known for them), and if every row has places, proportionally to them (ASSUMPTION: the gap between the register and the published places is spread by size).
+11. **No site at all raises.** A unit with register places and neither an OSM site nor a supplement row raises `ValueError` in `build_kita_facilities`; the earlier warning in `execute` (children silently redistributed to other units' Kitas) is gone. The stage logs `[kita] units with OSM sites <n>/<total>, supplemented <k> (<places> places)` (the places on supplement establishments), the OSM sites absorbed, which of the three rest routes each supplemented unit took, and the supplement rows left without capacity (a WARNING).
+
+**Known limitation.** When a supplemented unit still has OSM sites after absorption, they take the whole rest first (ruling above); a row without places then keeps capacity 0. The stage warns when that happens.
+
+**Records.** The rows are not copied here; the CSV and its sources table own them. Tests: `tests/test_kita_facilities.py` (the rulings; data-gated `test_every_unit_places_its_register_total`).
 
 ## Evidence
 
