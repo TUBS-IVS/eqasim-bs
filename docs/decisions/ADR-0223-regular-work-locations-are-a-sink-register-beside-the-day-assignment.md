@@ -79,7 +79,7 @@ person, kept apart from the day.
   `FIXED_OFF_OD_RAISE_SHARE` in `braunschweig.synthesis.regular_locations.work_allocation`) are parameters set here.
 - No distance ranking in the supplement: the model day holds no commute trip for these persons, so destinations
   and buildings go to them in random order.
-- `fixed_workplace_source: none` (non-MiD producers, fixtures) assumes every employed person has a fixed workplace.
+- `fixed_workplace_source: none` (a MiD-producer run without the P_ARB_ENTF answer) assumes every employed person has a fixed workplace. It does not serve non-MiD producers: the role classification needs `P_TAET` and the own-workplace marker, so those set `braunschweig.regular_locations.enabled: false`, as the ENTD fixture configs do.
 
 ## Rejected
 

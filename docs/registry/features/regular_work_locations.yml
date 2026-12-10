@@ -78,4 +78,4 @@ assessment:
   source: null
 notes: |-
   Limitations: the fixed-workplace state is imputed for most role holders (the MiD asks it only inside the home-office module; ADR-0223 decision 8, assumption stated there; share in the run manifest); the supplement has no commute distance (random order within a destination); building weights are modelled potentials, not observed employees; "works only at home" is not derived; education (pupils, students, apprentices' schools) is not covered yet, the register is built from per-purpose column blocks so it can be added.
-  Switch: braunschweig.regular_locations.enabled, default true; off = byte-identical, and it needs work_building_potentials true. Outputs: <prefix>regular_locations.parquet and .json, analysis/regular_locations/*.csv under the output path, and regular_locations_report.json in the stage path.
+  Switch, outputs and preconditions: see the stage record braunschweig.synthesis.regular_locations.stage (it owns them).
