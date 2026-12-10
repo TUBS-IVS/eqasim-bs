@@ -15,8 +15,8 @@ and the confounders that bound them (ADR-0221 D13), and two stages that compute 
 
 | Stage | Reads | Writes (own stage directory) |
 |---|---|---|
-| `braunschweig.indicators.compute` | run archive, `data.spatial.municipalities`, `braunschweig.data.bbsr.regiostar` | `indicators_long.csv.gz`, `indicator_relations_gemeinde.csv`, `indicators_report.json` |
-| `braunschweig.indicators.climate` | `braunschweig.indicators.compute`, `braunschweig.emissions.summary` | `climate_indicators_long.csv`, `climate_indicators_report.json` |
+| `braunschweig.indicators.compute` | run archive, `data.spatial.municipalities`, `braunschweig.data.bbsr.regiostar` | `indicators_long.csv.gz`, `indicator_relations_gemeinde.csv`, `indicators_report.json`, `link_zones.csv.gz` (zone of every link per zone system), `zone_areas.csv` |
+| `braunschweig.indicators.climate` | `braunschweig.indicators.compute` (incl. `link_zones.csv.gz`, `zone_areas.csv`), `braunschweig.emissions.summary`, `emissions_per_link.csv` of `braunschweig.emissions.events` | `climate_indicators_long.csv`, `climate_indicators_report.json` |
 
 Model status per indicator: `computed`, `pending_emission_factors` (implemented, needs the HBEFA
 5.1 tables of issue 688), `offline_possible` (post-run computable, not implemented), `needs_external_data`,

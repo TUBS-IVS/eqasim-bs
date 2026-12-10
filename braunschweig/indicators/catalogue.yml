@@ -794,6 +794,42 @@ indicators:
   assumptions: [Euro 6d-TEMP and pre-Euro are reported as own classes, not folded into a class of the regulation.]
   limitations: The regulation's SU.2 comes from the vehicle register and splits by ownership; the model value is a counterpart for checking, not a reportable SU.2.
 
+- id: CI14
+  group: climate_impact
+  plan_task: MOB-05
+  name_en: Road traffic emissions and energy by zone (territorial)
+  name_de: Emissionen und Endenergie des Straßenverkehrs nach Raumeinheit (territorial)
+  definition: CO2, final energy and air pollutants emitted by every road vehicle on the links of the zone on the simulated day (territorial principle, resident or not); for the CO2 quantity also per km2 of zone area.
+  unit: t (CO2 quantity), MWh (energy column), kg (air pollutants) per average working day; t CO2 per km2 and average working day
+  qualifiers: "<pollutant> for each of indicators_co2_pollutant, indicators_energy_pollutant, indicators_air_pollutants; <CO2 pollutant>/per_km2 for the density"
+  spatial_levels: [study_area, kreis, gemeinde, regiostar7, grid_1km]
+  person_groups: false
+  sources: [BISKO, HBEFA, HBEFA_51_QUICKREF]
+  rationale: The spatial spread of emissions promised by the work package; territorial like BISKO, so it adds up over zones of one system.
+  model:
+    status: pending_emission_factors
+    method: emissions_per_link.csv of braunschweig.emissions.events (MATSim AirPollutionAnalysis; grams per link, the energy column in MJ, already scaled by 1/sample size) joined to link_zones.csv.gz of braunschweig.indicators.compute and summed per zone -> stage braunschweig.indicators.climate. MWh = MJ / 3600. Density over the VG250 land area of the zone from zone_areas.csv (1 km2 for grid cells). A link id of the emission file unknown to the network raises.
+    inputs: [emissions_per_link.csv, link_zones.csv.gz, zone_areas.csv]
+  limitations: Territory only - links outside the municipality union reach no zone (counted in the stage report). Ends at 24:00 (the tool's per-link file drops later emissions), so the study-area value is below CI01, which covers the whole network and the whole simulated time; the report sets the study-area sum against the sum over all links and the summary's before-24:00 value. A link belongs to the zone of its first vertex. One simulated working day; no annual value.
+
+- id: CI15
+  group: climate_impact
+  plan_task: MOB-05
+  name_en: Final energy of road traffic
+  name_de: Endenergieverbrauch des Straßenverkehrs
+  definition: Final energy (HBEFA fuel consumption in MJ, all energy carriers together) of road vehicles on the simulated day, whole network.
+  unit: MWh per average working day
+  qualifiers: the pollutant named by indicators_energy_pollutant
+  spatial_levels: [study_area]
+  person_groups: false
+  sources: [BISKO, HBEFA, HBEFA_51_QUICKREF]
+  rationale: Energy use promised by the work package; BISKO balances start from final energy per carrier.
+  model:
+    status: pending_emission_factors
+    method: total_kg of the energy pollutant (indicators_energy_pollutant) in braunschweig.emissions.summary, which is MJ / 1000 for the energy column; MWh = total_kg x 1000 / 3600.
+    inputs: [emissions_by_pollutant.csv]
+  limitations: Whole network and whole simulated time, as CI01 - not territorial; the territorial split by zone is CI14. No split by energy carrier yet. One simulated working day; no annual value.
+
 - id: TS05
   group: transport_system
   plan_task: MOB-03

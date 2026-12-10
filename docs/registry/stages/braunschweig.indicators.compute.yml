@@ -6,8 +6,10 @@ description: >-
   facilities, vehicles, analysis/traffic) read-only, plus the municipality polygons and RegioStaR-7 types, and writes
   into its own stage directory indicators_long.csv.gz (one row per indicator x qualifier x zone x person group with
   value, unit, numerator, denominator, sampled residents and a low_sample flag), indicator_relations_gemeinde.csv (the
-  MOB-06 gradient check) and indicators_report.json (archive provenance, sample size, settings, every count of records
-  left out or unassigned, catalogue digest, coverage). Raises when an id the catalogue marks computed is not produced
+  MOB-06 gradient check), indicators_report.json (archive provenance, sample size, settings, every count of records
+  left out or unassigned, catalogue digest, coverage), link_zones.csv.gz (the zone of every network link in every zone
+  system, by its first vertex; unassigned outside the municipality union) and zone_areas.csv (area_km2 per zone of the
+  polygon-based systems); the last two are the spatial key of CI14 in braunschweig.indicators.climate. Raises when an id the catalogue marks computed is not produced
   or an uncatalogued id is, when the archive names no sample size, and when more resident homes than allowed lie in no
   municipality. All values are model output; the stage compares them to nothing.
 lineage:

@@ -1,12 +1,14 @@
 """synpp stage: climate indicators from the post-run emissions and the computed indicators.
 
-Reads the summary of ``braunschweig.emissions.summary`` (#688, ADR-0209) and the resident count of
-``braunschweig.indicators.compute``; writes ``climate_indicators_long.csv`` (same columns as the
-long table) and ``climate_indicators_report.json`` into its own stage directory. Produces every
-catalogue id with status ``pending_emission_factors`` and refuses to finish otherwise.
+Reads the summary of ``braunschweig.emissions.summary`` (#688, ADR-0209), the per-link emission
+file of ``braunschweig.emissions.events`` and, from ``braunschweig.indicators.compute``, the
+resident count, the zone of every link and the zone areas; writes ``climate_indicators_long.csv``
+(same columns as the long table) and ``climate_indicators_report.json`` into its own stage
+directory. Produces every catalogue id with status ``pending_emission_factors`` and refuses to
+finish otherwise.
 
 Until licensed HBEFA tables exist the emission chain cannot run, so this stage cannot either; it is
-tested on a hand-made emission summary.
+tested on a hand-made emission summary and per-link file.
 
 The pollutant names are those of MATSim's emission output for the configured HBEFA tables. They
 have NO default: which CO2 quantity (e.g. total CO2 or the 'reported' CO2 of HBEFA), which energy
@@ -20,6 +22,16 @@ Annualisation is a documented post-processing step (catalogue, setting notes), n
 ``CI03`` is the TERRITORIAL emission divided by the residents (scaled to the full population): a
 comparison ratio in the sense of BISKO, not a per-capita footprint (through traffic counts,
 residents' driving beyond the network does not). The residents' footprint is ``CI07``.
+
+Two coverages meet in this stage and are kept apart by name:
+
+* ``CI01``, ``CI05`` and ``CI15`` come from the summary: the WHOLE network and the whole simulated
+  time (the per-vehicle-type output of the tool, which does not stop at 24:00);
+* ``CI14`` comes from ``emissions_per_link.csv`` of the tool: grams per link (the energy column in
+  MJ), already scaled by 1 / sample size, ending at 24:00. Only links inside the municipality union
+  (the territory) reach a zone; a link belongs to the zone of its first vertex. The report sets the
+  study-area sum against the sum over all links of the file and the summary's ``before_24h_kg``,
+  so the reader sees what the zone values cover.
 """
 from __future__ import annotations
 
@@ -32,12 +44,18 @@ import pandas as pd
 from braunschweig import synpp_tokens
 from braunschweig.indicators import aggregate as _aggregate
 from braunschweig.indicators import catalogue as _catalogue
+from braunschweig.indicators import zones as _zones
 
 logger = logging.getLogger(__name__)
 _LOG_TAG = "[indicators.climate]"
 
 COMPUTE_STAGE = "braunschweig.indicators.compute"
 EMISSIONS_STAGE = "braunschweig.emissions.summary"
+EVENTS_STAGE = "braunschweig.emissions.events"
+#: Written by MATSim's AirPollutionAnalysis into the events stage directory under this fixed name;
+#: the events stage does not return it in its ``files`` dict.
+PER_LINK_FILE_NAME = "emissions_per_link.csv"
+PER_LINK_ID_COLUMN = "linkId"
 LONG_FILE_NAME = "climate_indicators_long.csv"
 REPORT_FILE_NAME = "climate_indicators_report.json"
 
@@ -45,8 +63,14 @@ KEY_CO2 = "indicators_co2_pollutant"
 KEY_ENERGY = "indicators_energy_pollutant"
 KEY_AIR = "indicators_air_pollutants"
 
-_HELPER_MODULES = (_aggregate, _catalogue)
-_DEFERRED_HELPER_MODULE_NAMES = ()
+_GRAMS_PER_TONNE = 1.0e6
+_GRAMS_PER_KILOGRAM = 1.0e3
+_MEGAJOULES_PER_MEGAWATT_HOUR = 3600.0
+_KILOGRAMS_PER_TONNE = 1000.0
+
+_HELPER_MODULES = (_aggregate, _catalogue, _zones)
+#: Import closure of zones (ADR-0136): the ARS->AGS key of the RegioStaR stage module.
+_DEFERRED_HELPER_MODULE_NAMES = ("braunschweig.data.bbsr.regiostar",)
 
 
 def validate(context):
@@ -57,6 +81,7 @@ def validate(context):
 def configure(context):
     context.stage(COMPUTE_STAGE)
     context.stage(EMISSIONS_STAGE)
+    context.stage(EVENTS_STAGE)
     context.config(KEY_CO2)
     context.config(KEY_ENERGY)
     context.config(KEY_AIR)
@@ -73,8 +98,10 @@ def read_settings(context) -> dict:
 
 
 def climate_rows(pollutants: dict, residents: float, settings: dict) -> list:
-    """``residents`` is the full-population count (sample count / sample size), like the totals."""
-    """Long-table rows from the emission summary's per-pollutant entries (kg, g/vehicle-km)."""
+    """Long-table rows from the emission summary's per-pollutant entries (kg, g/vehicle-km).
+
+    ``residents`` is the full-population count (sample count / sample size), like the totals.
+    """
     needed = [settings["co2"], settings["energy"], *settings["air"]]
     missing = [name for name in needed if name not in pollutants]
     if missing:
@@ -83,6 +110,7 @@ def climate_rows(pollutants: dict, residents: float, settings: dict) -> list:
         raise ValueError("no residents: per-resident climate indicators cannot be computed")
     base = {"zone_system": "study_area", "zone_id": "study_area"}
     co2 = pollutants[settings["co2"]]
+    energy = pollutants[settings["energy"]]
     rows = [
         {**base, "indicator_id": "CI01", "qualifier": settings["co2"], "value": co2["total_kg"] / 1000.0,
          "unit": "t per average working day"},
@@ -92,8 +120,13 @@ def climate_rows(pollutants: dict, residents: float, settings: dict) -> list:
         {**base, "indicator_id": "CI04", "qualifier": settings["co2"], "value": co2["gram_per_vehicle_km"],
          "unit": "g per vehicle-km"},
         {**base, "indicator_id": "CI06", "qualifier": settings["energy"],
-         "value": pollutants[settings["energy"]]["gram_per_vehicle_km"],
+         "value": energy["gram_per_vehicle_km"],
          "unit": "MJ per vehicle-km (emission output's per-vehicle-km value of the energy column)"},
+        # The summary's "kg" of the energy column is MJ / 1000 (the tool writes FC_MJ in MJ where the
+        # other columns are grams): total_kg * 1000 is MJ, / 3600 gives MWh.
+        {**base, "indicator_id": "CI15", "qualifier": settings["energy"],
+         "value": energy["total_kg"] * 1000.0 / _MEGAJOULES_PER_MEGAWATT_HOUR,
+         "unit": "MWh per average working day (whole network, whole simulated time, as CI01)"},
     ]
     for name in settings["air"]:
         total = pollutants[name]["total_kg"]
@@ -104,20 +137,116 @@ def climate_rows(pollutants: dict, residents: float, settings: dict) -> list:
     return rows
 
 
+def read_per_link(path: Path, pollutants: list) -> pd.DataFrame:
+    """The tool's per-link emissions (grams; the energy column in MJ) for the configured pollutants."""
+    if not path.exists():
+        raise FileNotFoundError(f"{path} is missing: braunschweig.emissions.events writes it (MATSim "
+                                "AirPollutionAnalysis); re-run the emission chain")
+    frame = pd.read_csv(path, dtype={PER_LINK_ID_COLUMN: str})
+    missing = [name for name in [PER_LINK_ID_COLUMN, *pollutants] if name not in frame.columns]
+    if missing:
+        raise ValueError(f"{path} lacks the columns {missing} (present: {list(frame.columns)})")
+    if frame[PER_LINK_ID_COLUMN].duplicated().any():
+        raise ValueError(f"{path} names a link more than once, e.g. "
+                         f"{frame.loc[frame[PER_LINK_ID_COLUMN].duplicated(), PER_LINK_ID_COLUMN].iloc[0]!r}")
+    return frame[[PER_LINK_ID_COLUMN, *pollutants]].rename(columns={PER_LINK_ID_COLUMN: "link"})
+
+
+def read_zone_areas(path: Path) -> dict:
+    areas = pd.read_csv(path, dtype={"zone_system": str, "zone_id": str}, keep_default_na=False)
+    return {(row.zone_system, row.zone_id): float(row.area_km2) for row in areas.itertuples(index=False)}
+
+
+def zone_emission_rows(per_link: pd.DataFrame, link_zones: pd.DataFrame, areas: dict, settings: dict) -> tuple:
+    """CI14 rows per zone system, zone and configured pollutant, plus the coverage counts.
+
+    ``per_link``: column ``link`` and one column per pollutant (grams; the energy column in MJ);
+    ``link_zones``: column ``link`` and one column per ``zones.ZONE_SYSTEMS``. A link of the emission
+    file that the network does not know is a broken join key and raises; a link outside the
+    municipality union is outside the territory and reaches no row (it is counted).
+    """
+    co2, energy, air = settings["co2"], settings["energy"], list(settings["air"])
+    units = {co2: (_GRAMS_PER_TONNE, "t per average working day (territory, up to 24:00)"),
+             energy: (_MEGAJOULES_PER_MEGAWATT_HOUR, "MWh per average working day (territory, up to 24:00)")}
+    for name in air:
+        units[name] = (_GRAMS_PER_KILOGRAM, "kg per average working day (territory, up to 24:00)")
+    pollutants = list(units)
+    joined = per_link.merge(link_zones, on="link", how="left", indicator=True)
+    unknown = joined.loc[joined["_merge"] == "left_only", "link"]
+    if len(unknown):
+        raise ValueError(f"{len(unknown)} links of {PER_LINK_FILE_NAME} are not in the network of the compute stage, "
+                         f"e.g. {sorted(unknown)[:5]}: the emission output and the indicator archive disagree")
+    inside_study_area = joined["study_area"] != _zones.UNASSIGNED
+    counts = {"links_in_emission_file": int(len(per_link)), "links_matched": int(len(joined)),
+              "links_outside_territory": int((~inside_study_area).sum())}
+    rows = []
+    for system in _zones.ZONE_SYSTEMS:
+        inside = joined[joined[system] != _zones.UNASSIGNED]
+        sums = inside.groupby(system)[pollutants].sum()
+        for zone_id, values in sums.iterrows():
+            zone_id = str(zone_id)
+            for name in pollutants:
+                divisor, unit = units[name]
+                rows.append({"indicator_id": "CI14", "qualifier": name, "zone_system": system, "zone_id": zone_id,
+                             "value": float(values[name]) / divisor, "unit": unit})
+            area = _zones.area_km2(system, zone_id, areas)
+            if not area > 0:
+                raise ValueError(f"zone {system}/{zone_id} has links but no positive area ({area!r}) in the compute "
+                                 "stage's zone areas")
+            rows.append({"indicator_id": "CI14", "qualifier": f"{co2}/per_km2", "zone_system": system,
+                         "zone_id": zone_id, "value": float(values[co2]) / _GRAMS_PER_TONNE / area,
+                         "unit": "t per km2 and average working day (territory, up to 24:00)",
+                         "numerator": float(values[co2]) / _GRAMS_PER_TONNE, "denominator": area})
+    # Coverage in the summary's units (kg; for the energy column MJ / 1000, as the summary has it).
+    coverage = {}
+    for name in pollutants:
+        coverage[name] = {"study_area_kg": float(joined.loc[inside_study_area, name].sum()) / _GRAMS_PER_KILOGRAM,
+                          "all_links_kg": float(joined[name].sum()) / _GRAMS_PER_KILOGRAM}
+    return rows, counts, coverage
+
+
 def execute(context):
     settings = read_settings(context)
     computed = context.stage(COMPUTE_STAGE)
     emissions = context.stage(EMISSIONS_STAGE)
-    rows = climate_rows(emissions["summary"]["pollutants"], float(computed["residents_scaled"]), settings)
+    pollutants = emissions["summary"]["pollutants"]
+    rows = climate_rows(pollutants, float(computed["residents_scaled"]), settings)
+
+    compute_dir = Path(context.path(COMPUTE_STAGE))
+    link_zones = pd.read_csv(compute_dir / computed["link_zones_path"], dtype=str, keep_default_na=False)
+    areas = read_zone_areas(compute_dir / computed["zone_areas_path"])
+    names = [settings["co2"], settings["energy"], *settings["air"]]
+    per_link = read_per_link(Path(context.path(EVENTS_STAGE)) / PER_LINK_FILE_NAME, names)
+    zone_rows, link_counts, coverage = zone_emission_rows(per_link, link_zones, areas, settings)
+    rows.extend(zone_rows)
+    for name, entry in coverage.items():
+        before = pollutants[name].get("before_24h_kg")
+        entry["summary_before_24h_kg"] = before
+        entry["summary_total_kg"] = pollutants[name]["total_kg"]
+        entry["all_links_vs_before_24h_relative_difference"] = (
+            entry["all_links_kg"] / before - 1.0 if before else None)
+
     long = _aggregate.totals_to_long(rows)
     catalogue = _catalogue.load()
-    coverage = _catalogue.check_coverage(catalogue, set(long["indicator_id"]), status="pending_emission_factors")
+    coverage_check = _catalogue.check_coverage(catalogue, set(long["indicator_id"]), status="pending_emission_factors")
     stage_dir = Path(context.path())
     long.to_csv(stage_dir / LONG_FILE_NAME, index=False)
     report = {"stage": __name__, "classification": "model output; compared to no reference value",
-              "settings": settings, "residents_scaled": float(computed["residents_scaled"]), "coverage": coverage,
+              "settings": settings, "residents_scaled": float(computed["residents_scaled"]),
+              "coverage": coverage_check,
+              "per_link": {"file": str(Path(context.path(EVENTS_STAGE)) / PER_LINK_FILE_NAME), "counts": link_counts,
+                           "pollutants": coverage,
+                           "note": "CI14 covers the links inside the municipality union up to 24:00 (the tool's "
+                                   "per-link file); CI01/CI05/CI15 cover the whole network and the whole simulated "
+                                   "time. Values in kg; for the energy column MJ / 1000, as in the summary."},
               "annual_values": "not computed (class-specific factors; see catalogue settings)"}
     with open(stage_dir / REPORT_FILE_NAME, "w", encoding="utf-8") as handle:
         json.dump(report, handle, indent=2, sort_keys=True)
+    co2_cover = coverage[settings["co2"]]
+    logger.info("%s per-link emissions: %d links in the file, %d matched, %d outside the territory; %s study area "
+                "%.1f kg of %.1f kg on all links (summary before 24:00: %s kg)", _LOG_TAG,
+                link_counts["links_in_emission_file"], link_counts["links_matched"],
+                link_counts["links_outside_territory"], settings["co2"], co2_cover["study_area_kg"],
+                co2_cover["all_links_kg"], co2_cover["summary_before_24h_kg"])
     logger.info("%s %d climate rows for %.0f residents (scaled)", _LOG_TAG, len(long), computed["residents_scaled"])
     return {"long_path": LONG_FILE_NAME, "report_path": REPORT_FILE_NAME}

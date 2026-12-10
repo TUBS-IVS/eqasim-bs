@@ -2,12 +2,17 @@ stage: braunschweig.indicators.climate
 title: Climate indicators from the post-run emissions
 layer: analysis
 description: >-
-  Reads the summary of braunschweig.emissions.summary and the scaled resident count of braunschweig.indicators.compute
-  and writes climate_indicators_long.csv (CI01, CI03, CI04, CI05, CI06; same columns as the compute stage's long
-  table) and climate_indicators_report.json into its own stage directory. The pollutant names
-  (indicators_co2_pollutant, indicators_energy_pollutant, indicators_air_pollutants) have no default; a configured
-  pollutant missing from the emission output raises. Per-resident values divide by residents scaled to the full
-  population. No annual value. Cannot run before licensed HBEFA tables exist.
+  Reads the summary of braunschweig.emissions.summary, emissions_per_link.csv in the stage directory of
+  braunschweig.emissions.events (written there by MATSim's AirPollutionAnalysis; a missing file raises) and, from
+  braunschweig.indicators.compute, the scaled resident count, link_zones.csv.gz and zone_areas.csv; writes
+  climate_indicators_long.csv (CI01, CI03, CI04, CI05, CI06, CI15 whole network; CI14 per zone of study_area, kreis,
+  gemeinde, regiostar7 and grid_1km for each configured pollutant plus the CO2 density per km2, territory only and up to
+  24:00; same columns as the compute stage's long table) and climate_indicators_report.json (incl. links in the
+  per-link file, matched, outside the territory, and per pollutant the study-area sum, the all-links sum and the
+  summary's before_24h_kg) into its own stage directory. A link id of the per-link file unknown to the network raises.
+  The pollutant names (indicators_co2_pollutant, indicators_energy_pollutant, indicators_air_pollutants) have no
+  default; a configured pollutant missing from the emission output raises. Per-resident values divide by residents
+  scaled to the full population. No annual value. Cannot run before licensed HBEFA tables exist.
 lineage:
   type: braunschweig_new
   upstream: null
@@ -16,6 +21,7 @@ code:
 - braunschweig/indicators/climate.py
 - braunschweig/indicators/aggregate.py
 - braunschweig/indicators/catalogue.py
+- braunschweig/indicators/zones.py
 pipelines:
   popsim_mid: not_used
   popsim_open: not_used

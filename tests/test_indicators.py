@@ -6,7 +6,9 @@ Expected values are hand-computed from the synthetic archive described in
 from __future__ import annotations
 
 import copy
+import io
 import json
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -31,7 +33,8 @@ class _Context:
         return self.stages[name]
 
     def path(self, name=None):
-        folder = self.tmp_path / "stage"
+        # One folder per stage, as in synpp: the own stage directory is "stage".
+        folder = self.tmp_path / ("stage" if name is None else name)
         folder.mkdir(exist_ok=True)
         return str(folder)
 
@@ -50,7 +53,9 @@ def computed(tmp_path_factory):
                        dtype={"zone_id": str, "qualifier": str})
     long["value"] = pd.to_numeric(long["value"], errors="coerce")
     report = json.loads((stage_dir / compute_stage.REPORT_FILE_NAME).read_text(encoding="utf-8"))
-    return result, long, report
+    link_zones = pd.read_csv(stage_dir / result["link_zones_path"], dtype=str, keep_default_na=False)
+    zone_areas = pd.read_csv(stage_dir / result["zone_areas_path"], dtype={"zone_id": str})
+    return result, long, report, link_zones, zone_areas
 
 
 def _value(long, indicator, qualifier="", system="study_area", zone="study_area", dimension="all", group="all"):
@@ -62,7 +67,7 @@ def _value(long, indicator, qualifier="", system="study_area", zone="study_area"
 
 
 def test_the_compute_stage_reproduces_the_hand_computed_indicators(computed):
-    result, long, report = computed
+    result, long, report, link_zones, zone_areas = computed
     expected = {
         ("MB01", ""): 4 / 3, ("MB02", ""): 200 / 3, ("MB03", "car"): 50.0, ("MB03", "walk"): 50.0,
         ("MB04", "car"): 2000 / 22, ("MB05", ""): 22 / 3, ("MB06", ""): 70 / 3, ("MB07", ""): 10.0,
@@ -104,6 +109,16 @@ def test_the_compute_stage_reproduces_the_hand_computed_indicators(computed):
     assert report["counts"]["workplaces_outside_municipalities"] == 0
     assert result["residents_scaled"] == pytest.approx(6.0)
     assert report["coverage"]["produced"] == sorted(set(long["indicator_id"]))
+    # The spatial key of CI14: links 1-3 start in A, the motorway link 4 lies outside the territory.
+    by_link = link_zones.set_index("link")
+    assert list(by_link.index) == ["1", "2", "3", "4"]
+    assert list(by_link["gemeinde"]) == ["03101000"] * 3 + ["unassigned"]
+    assert list(by_link["kreis"]) == ["03101"] * 3 + ["unassigned"]
+    assert by_link.loc["4", "study_area"] == "unassigned" and by_link.loc["4", "grid_1km"] == "unassigned"
+    areas = zone_areas.set_index(["zone_system", "zone_id"])["area_km2"]
+    assert areas[("study_area", "study_area")] == pytest.approx(2.0)
+    assert areas[("gemeinde", "03151001")] == pytest.approx(1.0)
+    assert areas[("regiostar7", "72")] == pytest.approx(1.0)
 
 
 def test_income_quintiles_keep_households_together_and_never_rank_an_unknown_income():
@@ -177,23 +192,83 @@ def test_code_and_catalogue_cannot_drift():
         catalogue_module.check_coverage(catalogue, computed_ids | {"CI01"})
 
 
+_PER_LINK = """linkId,CO2_rep,FC_MJ,NOx,PM2_5
+a1,200000,3600,1000,1
+a2,600000,3600,2000,1
+b1,400000,7200,3000,1
+x,800000,14400,4000,1
+"""
+
+# a1, a2 and n start in municipality A (2 km2), b1 in B (0.5 km2); x lies outside the territory.
+_LINK_ZONES = """link,study_area,kreis,gemeinde,grid_1km,regiostar7
+a1,study_area,03101,03101000,gA,72
+a2,study_area,03101,03101000,gA,72
+n,study_area,03101,03101000,gA2,72
+b1,study_area,03151,03151001,gB,77
+x,unassigned,unassigned,unassigned,unassigned,unassigned
+"""
+
+_ZONE_AREAS = """zone_system,zone_id,area_km2
+study_area,study_area,2.5
+gemeinde,03101000,2.0
+gemeinde,03151001,0.5
+kreis,03101,2.0
+kreis,03151,0.5
+regiostar7,72,2.0
+regiostar7,77,0.5
+"""
+
+
 def test_the_climate_stage_scales_per_resident_values_and_names_its_pollutants(tmp_path):
     summary = {"pollutants": {
-        "CO2_rep": {"total_kg": 2000.0, "gram_per_vehicle_km": 150.0},
-        "FC_MJ": {"total_kg": 30.0, "gram_per_vehicle_km": 2.5},
-        "NOx": {"total_kg": 10.0, "gram_per_vehicle_km": 0.3},
+        "CO2_rep": {"total_kg": 2000.0, "before_24h_kg": 2000.0, "gram_per_vehicle_km": 150.0},
+        "FC_MJ": {"total_kg": 30.0, "before_24h_kg": 28.8, "gram_per_vehicle_km": 2.5},
+        "NOx": {"total_kg": 10.0, "before_24h_kg": 10.0, "gram_per_vehicle_km": 0.3},
     }}
     values = {climate_stage.KEY_CO2: "CO2_rep", climate_stage.KEY_ENERGY: "FC_MJ", climate_stage.KEY_AIR: ["NOx"]}
-    stages = {climate_stage.COMPUTE_STAGE: {"residents": 500, "residents_scaled": 1000.0},
+    stages = {climate_stage.COMPUTE_STAGE: {"residents": 500, "residents_scaled": 1000.0,
+                                            "link_zones_path": "link_zones.csv.gz", "zone_areas_path": "zone_areas.csv"},
               climate_stage.EMISSIONS_STAGE: {"summary": summary}}
-    climate_stage.execute(_Context(tmp_path, values, stages))
+    context = _Context(tmp_path, values, stages)
+    compute_dir = Path(context.path(climate_stage.COMPUTE_STAGE))
+    pd.read_csv(io.StringIO(_LINK_ZONES), dtype=str).to_csv(compute_dir / "link_zones.csv.gz", index=False)
+    (compute_dir / "zone_areas.csv").write_text(_ZONE_AREAS, encoding="utf-8")
+    per_link_file = Path(context.path(climate_stage.EVENTS_STAGE)) / climate_stage.PER_LINK_FILE_NAME
+    per_link_file.write_text(_PER_LINK, encoding="utf-8")
+    climate_stage.execute(context)
     long = pd.read_csv(tmp_path / "stage" / climate_stage.LONG_FILE_NAME, keep_default_na=False,
                        dtype={"zone_id": str, "qualifier": str})
+    report = json.loads((tmp_path / "stage" / climate_stage.REPORT_FILE_NAME).read_text(encoding="utf-8"))
     assert _value(long, "CI01", "CO2_rep") == pytest.approx(2.0)
     # The sample count (500) must not be used: per resident divides by the scaled 1000.
     assert _value(long, "CI03", "territorial_per_resident") == pytest.approx(2.0)
     assert _value(long, "CI05", "NOx/per_resident") == pytest.approx(10.0)
     assert _value(long, "CI06", "FC_MJ") == pytest.approx(2.5)
+    # CI15: 30 "kg" of FC_MJ = 30000 MJ = 8.33 MWh, whole network.
+    assert _value(long, "CI15", "FC_MJ") == pytest.approx(30000 / 3600)
+    # CI14 (hand-computed from _PER_LINK): grams -> t (CO2), MJ -> MWh, grams -> kg (NOx); x is outside.
+    expected = {
+        ("CO2_rep", "gemeinde", "03101000"): 0.8, ("CO2_rep", "gemeinde", "03151001"): 0.4,
+        ("CO2_rep", "study_area", "study_area"): 1.2, ("CO2_rep", "kreis", "03151"): 0.4,
+        ("FC_MJ", "gemeinde", "03101000"): 2.0, ("FC_MJ", "study_area", "study_area"): 4.0,
+        ("NOx", "gemeinde", "03151001"): 3.0, ("NOx", "study_area", "study_area"): 6.0,
+        # Density in t per km2: 0.8 / 2.0, 0.4 / 0.5, 1.2 / 2.5, and 0.8 on the 1 km2 grid cell gA.
+        ("CO2_rep/per_km2", "gemeinde", "03101000"): 0.4, ("CO2_rep/per_km2", "gemeinde", "03151001"): 0.8,
+        ("CO2_rep/per_km2", "study_area", "study_area"): 0.48, ("CO2_rep/per_km2", "grid_1km", "gA"): 0.8,
+    }
+    for (qualifier, system, zone), value in expected.items():
+        assert _value(long, "CI14", qualifier, system=system, zone=zone) == pytest.approx(value), (qualifier, zone)
+    ci14 = long[long["indicator_id"] == "CI14"]
+    assert "unassigned" not in set(ci14["zone_id"]) and not ci14["qualifier"].str.startswith("PM2_5").any()
+    per_link = report["per_link"]
+    assert per_link["counts"] == {"links_in_emission_file": 4, "links_matched": 4, "links_outside_territory": 1}
+    co2 = per_link["pollutants"]["CO2_rep"]
+    assert co2["study_area_kg"] == pytest.approx(1200.0) and co2["all_links_kg"] == pytest.approx(2000.0)
+    assert co2["summary_before_24h_kg"] == pytest.approx(2000.0)
+    # A link of the emission file that the network does not know is a broken join key, never dropped.
+    per_link_file.write_text(_PER_LINK + "zz,1,1,1,1\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="zz"):
+        climate_stage.execute(context)
     values[climate_stage.KEY_AIR] = ["PM2_5"]
     with pytest.raises(ValueError, match="PM2_5"):
-        climate_stage.execute(_Context(tmp_path, values, stages))
+        climate_stage.execute(context)

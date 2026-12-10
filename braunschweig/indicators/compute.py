@@ -11,7 +11,12 @@ into its own stage directory:
   never causal);
 * ``indicators_report.json``: archive provenance, sample size, settings, every count of records
   that were dropped or could not be assigned, the catalogue digest and which catalogue ids were
-  computed.
+  computed;
+* ``link_zones.csv.gz``: the zone of every network link in every zone system (column ``link`` plus
+  one column per ``zones.ZONE_SYSTEMS``; a link belongs to the zone of its first vertex, links
+  outside the municipality union are ``zones.UNASSIGNED``) and ``zone_areas.csv`` (``zone_system``,
+  ``zone_id``, ``area_km2`` of the polygon-based systems; a grid cell is 1 km2): the spatial key
+  the climate stage joins the per-link emissions to (CI14).
 
 The stage refuses to finish when an indicator the catalogue marks ``computed`` was not produced,
 or when it produced an id the catalogue does not hold: the catalogue and the code cannot drift.
@@ -54,6 +59,8 @@ REGIOSTAR_STAGE = "braunschweig.data.bbsr.regiostar"
 LONG_FILE_NAME = "indicators_long.csv.gz"
 RELATIONS_FILE_NAME = "indicator_relations_gemeinde.csv"
 REPORT_FILE_NAME = "indicators_report.json"
+LINK_ZONES_FILE_NAME = "link_zones.csv.gz"
+ZONE_AREAS_FILE_NAME = "zone_areas.csv"
 
 #: Config keys and defaults. Every default that is a modelling choice is an ASSUMPTION recorded
 #: with its reason in ``catalogue.yml`` (section ``settings``).
@@ -269,6 +276,12 @@ def execute(context):
     stage_dir = Path(context.path())
     long.to_csv(stage_dir / LONG_FILE_NAME, index=False)
     relations.to_csv(stage_dir / RELATIONS_FILE_NAME, index=False)
+    link_zone_table = pd.concat([links[["link"]].reset_index(drop=True),
+                                 link_zones[list(_zones.ZONE_SYSTEMS)].reset_index(drop=True)], axis=1)
+    link_zone_table.to_csv(stage_dir / LINK_ZONES_FILE_NAME, index=False)
+    pd.DataFrame([{"zone_system": system, "zone_id": zone_id, "area_km2": area}
+                  for (system, zone_id), area in sorted(areas.items())],
+                 columns=["zone_system", "zone_id", "area_km2"]).to_csv(stage_dir / ZONE_AREAS_FILE_NAME, index=False)
     report = {
         "stage": __name__,
         "classification": "model output; compared to no reference value",
@@ -289,6 +302,7 @@ def execute(context):
     logger.info("%s %d rows, %d indicators, %d residents in %.0f s; report %s", _LOG_TAG, len(long), len(produced),
                 counts["residents"], time.monotonic() - started, stage_dir / REPORT_FILE_NAME)
     return {"long_path": LONG_FILE_NAME, "relations_path": RELATIONS_FILE_NAME, "report_path": REPORT_FILE_NAME,
+            "link_zones_path": LINK_ZONES_FILE_NAME, "zone_areas_path": ZONE_AREAS_FILE_NAME,
             "sample_size": sample_size, "residents": counts["residents"],
             "residents_scaled": counts["residents"] * scale}
 
