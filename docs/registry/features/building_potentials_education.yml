@@ -32,11 +32,23 @@ evidence:
   - tests/test_education_sites_counted_once.py
   - tests/test_osm_locations_read_all_sites.py
   off_path_byte_identical:
-    claimed: not_applicable
-    note: No dedicated byte-identity test name found.
+    claimed: false
+    note: |
+      No test proves education_building_distribution=false byte-identical to the area weighting.
+      The pool this feature reads has tested off paths for its two ADR-0229 switches:
+      tests/test_education_sites_counted_once.py::test_switch_off_keeps_every_row_without_counter_moves_or_warnings
+      and tests/test_osm_locations_read_all_sites.py::test_switch_off_reproduces_old_behaviour_without_counter_moves_or_warnings;
+      tests/test_kita_facilities.py::test_no_or_empty_supplements_reproduce_the_unsupplemented_output
+      covers the Kita builder without supplements.
   fallback_rate:
-    instrumented: false
-    note: No fallback logging found in either file (grep for "fallback" returned no matches).
+    instrumented: true
+    log_marker: '[building-potential-units:'
+    note: |
+      The unit-basis line of braunschweig.data.building_potential_attach.log_unit_basis gives per
+      builder the units on potentials vs on area x floors weights (the fallback) and warns above its
+      limit. The Kita builder adds the zero-weight units skipped ("[kita_facilities]") and the OSM
+      sites dropped in supplemented units ("[kita]"); the pool's own rates are in the stage records of
+      eqasim_common.data.osm.locations and synthesis.locations.education.
   reference:
     kind: none
     note: |
@@ -46,6 +58,10 @@ validation:
   runs: []
   metric: null
   note: No scalar KPI currently attributed to a recorded run.
+notes: |
+  The two switches of the pool this feature reads, education_sites_counted_once and
+  education_osm_read_all_sites (both default true, ADR-0229), are not in production.flags: the
+  feature is on whatever they are set to, and a flag there would mark it off when a switch is off.
 assessment:
   status: pending
   by: null
