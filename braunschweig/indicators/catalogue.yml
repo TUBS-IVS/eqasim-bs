@@ -858,7 +858,9 @@ indicators:
 # destination choice uses the explanatory variable, partly calibrated by region type), emergent,
 # definitional (the outcome is computed from the explanatory; listed to close the chain urban
 # structure -> travel behaviour -> climate impact, not as a test). Every hypothesis names at least
-# one source; what else drives both sides is listed under confounders.
+# one source; what else drives both sides is listed under confounders. H09 and H10 name CI07, which the
+# compute stage never holds: the gradient check cannot evaluate them until it also runs on the climate
+# indicators (ADR-0221 D13).
 # The hypotheses are collinear along the urban-rural axis and form ONE check. A sign check across municipalities
 # is a plausibility check of the model, not a test of the literature: mode and destination choice
 # are model mechanisms, so the model can reproduce a relation by construction.

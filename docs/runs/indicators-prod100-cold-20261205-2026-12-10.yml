@@ -39,7 +39,9 @@ validation:
 - metric: scope of the archive as status quo
   reference: 'Combined car share (car driver + car passenger) of the residents of the 44 SrV 2023 survey
     municipalities, five modes, from the production postmortem of prod100_cold_20261205 (2026-12-09, local
-    document of the owner, not committed).'
+    document of the owner, not committed). UNVERIFIED from the repository: nothing committed shows how the
+    44-municipality, five-mode figures were derived from the SrV tables, so they are quoted here, not a
+    reproducible reference.'
   result: 'Archive 62.80 % against SrV 2023 51.69 % (+11.11 percentage points; car driver +10.29 pp, walk
     -6.39 pp, bicycle -5.28 pp). The archive is NOT accepted as the status quo; every value below is
     model output of a run that overstates car use.'
@@ -82,7 +84,8 @@ validation:
     H03 land-use mix vs walk share -0.06 (expected +, sign differs); H04 node density vs walk share +0.41
     (+); H05 transit access vs pt share +0.10 (+); H06 shop within 1 km vs walk share +0.25 (+); H07 transit
     access vs residents without car +0.22 (+); H08 jobs within 7.5 km vs car driver km -0.52 (-); all over
-    116 municipalities. H09 and H10 indicator_missing (CI07 not computed, issue 692). Seven of eight
+    116 municipalities. H09 and H10 indicator_missing: CI07 is not computed (issue 692), and the check runs
+    only on the table of this stage, which will never hold CI07 (ADR-0221 D13). Seven of eight
     computable signs as expected; the hypotheses are collinear along the urban-rural axis and count as one
     check.'
   artifact: 'felix:~/felix_emissions/indicators_run_prod100_cold/stage/indicator_relations_gemeinde.csv
