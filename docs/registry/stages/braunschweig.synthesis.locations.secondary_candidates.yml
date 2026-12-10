@@ -22,6 +22,7 @@ features:
 decisions:
 - ADR-0027
 - ADR-0141
+- ADR-0228
 notes: >-
   PORTAL GUARD RAIL (ADR-0141, issue #442, feature record portal_trips): with braunschweig.portal.enabled
   true and secondary_external_candidates on, the external Gemeinde centroids are restricted to the supply
@@ -32,3 +33,12 @@ notes: >-
   logs kept/dropped as a rate and raises when a non-empty input keeps nothing (CRS mismatch or broken
   ring) or when the external points and the municipalities are in different CRS. With the flag off every
   centroid is kept. The flag, the ring buffer and the municipalities stage are declared in configure.
+
+  VISIT WEIGHT (issue #748, ADR-0228): the weight pot_visit of the residential visit and residential escort
+  candidates (sec_res_*) is the building's dwelling count from braunschweig.synthesis.locations.dwelling_slots
+  (stage record of that name), joined by building_id in _dwelling_visit_weights
+  (secondary_chainsolvers/candidates.py); a building without a dwelling is no candidate. The declared option
+  secondary_visit_weight (meaning at its place in configs/base_bs.yml) switches back to the footprint area;
+  then the dwelling stage is not requested. The join logs kept, dropped and absent buildings and the
+  area-fallback share, warns on an absent building or a share above VISIT_DWELLING_AREA_FALLBACK_WARN_SHARE,
+  and raises when no building has a dwelling.

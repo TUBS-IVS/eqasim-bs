@@ -112,6 +112,11 @@ config:
   # Places leisure_visit legs on residential building potential (pot_visit)
   # instead of the generic leisure potential; requires the leisure split above.
   leisure_visit_building_potential: true
+  # Unit of pot_visit, the weight of the residential visit and residential escort candidates
+  # (issue #748): dwellings = the building's dwelling count at full census scale (stage
+  # braunschweig.synthesis.locations.dwelling_slots; a building without a dwelling is no
+  # candidate); footprint_area = the footprint area (the behaviour before #748). Code default dwellings.
+  secondary_visit_weight: dwellings
   secondary_distance_min_obs: 30
   # Escort as dedicated activity purpose (issue #201, analog eqasim-france #495).
   # Location-type draw weights derived from SrV 2023 BS+RGB V_ZWECK_BHOL

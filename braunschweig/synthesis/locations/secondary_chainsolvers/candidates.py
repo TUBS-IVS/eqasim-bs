@@ -24,10 +24,12 @@ from .activity_types import (
     SHOP_SUBTYPE_ACTIVITIES,
 )
 from .candidate_columns import (
+    DWELLING_SLOT_BASIS_AREA_FALLBACK,
     ESCORT_EDU_OFFER_BY_TYPE,
     ESCORT_EDU_POTENTIAL_COLUMN,
     ESCORT_RESIDENTIAL_OFFER_COLUMN,
     VISIT_CANDIDATE_WARN_FACTOR,
+    VISIT_DWELLING_AREA_FALLBACK_WARN_SHARE,
     VISIT_OFFER_COLUMN,
     VISIT_POTENTIAL_COLUMN,
     _ACTIVITY_POTENTIAL_COLUMN,
@@ -88,22 +90,78 @@ def restrict_external_to_supply_ring(df_external: gpd.GeoDataFrame, ring):
     return kept, n_dropped
 
 
+def _dwelling_visit_weights(df_residential_buildings: gpd.GeoDataFrame,
+                            dwelling_slots: pd.DataFrame):
+    """Join the dwelling-slot table to the residential buildings by ``building_id``.
+
+    Returns ``(kept buildings, their dwelling slots)``: a building with zero slots, or absent
+    from the table, is no visit candidate. Logs kept / dropped / absent buildings and the share
+    of the kept dwellings that comes from the area fallback; an absent building or a fallback
+    share above ``VISIT_DWELLING_AREA_FALLBACK_WARN_SHARE`` warns. The ids are joined as they
+    are (no type cast), so a table of another id type matches nothing and raises.
+    """
+    required = ["building_id", "dwelling_slots", "slot_basis"]
+    missing = [c for c in required if c not in dwelling_slots.columns]
+    if missing:
+        raise ValueError(
+            "[secondary candidates] the dwelling-slot table "
+            "(braunschweig.synthesis.locations.dwelling_slots) is missing column(s) %s; "
+            "available: %s." % (missing, list(dwelling_slots.columns)))
+    if dwelling_slots["building_id"].duplicated().any():
+        raise ValueError("[secondary candidates] the dwelling-slot table has duplicate building_id values.")
+    table = dwelling_slots.set_index("building_id")
+    slots = df_residential_buildings["building_id"].map(table["dwelling_slots"])
+    basis = df_residential_buildings["building_id"].map(table["slot_basis"])
+    n_absent = int(slots.isna().sum())
+    slots = slots.fillna(0.0).astype(float)
+    keep = (slots > 0.0).to_numpy()
+    n_total = len(df_residential_buildings)
+    n_kept = int(keep.sum())
+    if n_total and n_kept == 0:
+        raise ValueError(
+            "[secondary candidates] no residential building has a dwelling slot (%d buildings, "
+            "%d absent from the dwelling-slot table): the building ids of the table and of "
+            "braunschweig.data.buildings do not match, or the table is empty. Set "
+            "secondary_visit_weight: footprint_area only to fall back deliberately." % (n_total, n_absent))
+    kept_slots = slots.to_numpy()[keep]
+    fallback = (basis.to_numpy()[keep] == DWELLING_SLOT_BASIS_AREA_FALLBACK)
+    total = float(kept_slots.sum())
+    share = float(kept_slots[fallback].sum()) / total if total > 0 else 0.0
+    high_share = share > VISIT_DWELLING_AREA_FALLBACK_WARN_SHARE
+    print(
+        "%s[secondary candidates] visit weight from dwellings: %d buildings, %d dropped without "
+        "dwellings (%d absent from the dwelling table), area fallback %.1f%% of dwellings%s%s"
+        % ("WARNING: " if (n_absent or high_share) else "", n_kept, n_total - n_kept, n_absent,
+           100.0 * share,
+           (" -- the area fallback exceeds %.0f%% of the dwellings"
+            % (100.0 * VISIT_DWELLING_AREA_FALLBACK_WARN_SHARE)) if high_share else "",
+           " -- buildings absent from the dwelling table: the table and braunschweig.data.buildings "
+           "disagree" if n_absent else "")
+    )
+    return df_residential_buildings[keep], kept_slots
+
+
 def append_residential_visit_candidates(candidates: gpd.GeoDataFrame,
-                                        df_residential_buildings: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
+                                        df_residential_buildings: gpd.GeoDataFrame,
+                                        dwelling_slots: pd.DataFrame | None = None) -> gpd.GeoDataFrame:
     """Append one residential-building candidate row per building for the
     "leisure_visit" placement (Task 5, issue #127).
 
     "leisure_visit" legs (MiD W_ZWD 701, "visiting someone") are destined for a
     private household, not a leisure-activity building, so their candidate set
     is the residential building stock reused verbatim from the home-assignment
-    path -- ``braunschweig.data.buildings`` (the SAME ALKIS/GFK-filtered,
-    area-weighted frame ``synthesis/locations/home_cell.py`` consumes for home
-    placement; no new data source). Each residential building becomes one
-    candidate row carrying ``offers_visit=True`` / ``pot_visit=weight`` (the
-    footprint-area dwelling-capacity proxy already used by the legacy
-    area-weighted home sampler) and ``False`` / ``0.0`` for every other
-    purpose's offer/potential column, so it is NEVER a candidate for
-    shop / leisure (non-visit) / other.
+    path -- ``braunschweig.data.buildings`` (the SAME ALKIS/GFK-filtered frame
+    ``synthesis/locations/home_cell.py`` consumes for home placement). Each
+    residential building becomes one candidate row carrying ``offers_visit=True``
+    and ``False`` / ``0.0`` for every other purpose's offer/potential column, so
+    it is NEVER a candidate for shop / leisure (non-visit) / other. The residential
+    escort candidates are these rows too (``append_escort_candidates``).
+
+    The weight ``pot_visit`` (issue #748, config ``secondary_visit_weight``):
+    with ``dwelling_slots`` (the table of ``braunschweig.synthesis.locations.dwelling_slots``)
+    it is the building's dwelling count, and a building without a dwelling is
+    dropped; without it, it is ``weight``, the footprint area (the behaviour
+    before #748, kept for the ``footprint_area`` switch).
 
     Parameters
     ----------
@@ -116,20 +174,24 @@ def append_residential_visit_candidates(candidates: gpd.GeoDataFrame,
         ``braunschweig.data.buildings`` output: ``building_id``, ``weight``,
         ``commune_id`` (and, if present, ``iris_id``), ``geometry`` (point,
         same CRS as ``candidates`` or reprojectable to it).
+    dwelling_slots:
+        ``building_id``, ``dwelling_slots``, ``slot_basis``; None keeps the
+        footprint weight.
 
     Returns
     -------
     geopandas.GeoDataFrame
         ``candidates`` with ``offers_visit`` / ``pot_visit`` columns added,
-        concatenated with one residential-candidate row per building.
+        concatenated with one residential-candidate row per (kept) building.
 
     Raises
     ------
     ValueError
-        If ``df_residential_buildings`` is missing a required column
-        (fail-fast; no silent fallback to an empty/degenerate residential
-        candidate set -- see the ``leisure_visit_building_potential`` caller
-        in ``secondary_candidates.execute``).
+        If ``df_residential_buildings`` or ``dwelling_slots`` is missing a
+        required column, or no building matches a dwelling slot (fail-fast;
+        no silent fallback to an empty/degenerate residential candidate set --
+        see the ``leisure_visit_building_potential`` caller in
+        ``secondary_candidates.execute``).
     """
     required = ["building_id", "weight", "commune_id", "geometry"]
     missing = [c for c in required if c not in df_residential_buildings.columns]
@@ -147,6 +209,10 @@ def append_residential_visit_candidates(candidates: gpd.GeoDataFrame,
     base[VISIT_POTENTIAL_COLUMN] = 0.0
 
     res = df_residential_buildings
+    if dwelling_slots is None:
+        visit_weights = res["weight"].astype(float).values
+    else:
+        res, visit_weights = _dwelling_visit_weights(res, dwelling_slots)
     if res.crs is not None and candidates.crs is not None and res.crs != candidates.crs:
         res = res.to_crs(candidates.crs)
     iris_col = "iris_id" if "iris_id" in res.columns else "commune_id"
@@ -163,7 +229,7 @@ def append_residential_visit_candidates(candidates: gpd.GeoDataFrame,
         "pot_shop_non_daily": 0.0,
         "pot_leisure": 0.0,
         "pot_other": 0.0,
-        VISIT_POTENTIAL_COLUMN: res["weight"].astype(float).values,
+        VISIT_POTENTIAL_COLUMN: visit_weights,
         "geometry": res.geometry.values,
     }, crs=candidates.crs)
 

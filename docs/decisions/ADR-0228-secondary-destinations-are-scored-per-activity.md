@@ -57,3 +57,42 @@ column.
 - The commit `fb958bd` was on a local branch of the chainsolvers clone only when this ADR was written; the pin is usable only
   once it is pushed to `TUBS-IVS/chainsolvers`.
 - The lock files carry the new commit, but their `content_hash` is the old one until `conda-lock` is re-run.
+
+## The visit potential is the dwelling count (issue #748, added by Task 6c)
+
+- **D6.** `pot_visit`, the potential of the residential visit and residential escort candidates, is the building's
+  number of dwellings at full census scale, not its footprint area. The new stage
+  `braunschweig.synthesis.locations.dwelling_slots` counts them with the home placement's own building typing and slot
+  building, over every cell and without the thinning to the sample. A building without a dwelling is no candidate; no
+  building class is excluded. The config key `secondary_visit_weight` switches back to the footprint area (its meaning
+  at its place in `configs/base_bs.yml`); the counting rule, and where it differs from the home placement, is in the
+  module docstring of `dwelling_slots.py`.
+- **Why.** A private visit and a residential escort go to people's homes. By footprint area the large single-storey
+  retail boxes with a few flats above (issue #748: Berliner Straße 53, Dieselstraße 13) were among the strongest
+  visit destinations of their area. The `log` transform of D4 cancels a constant rescaling of a potential, but area
+  and dwellings are not proportional, so the unit changes the choice.
+- **D7. Cells without a census row get no dwellings, not an area estimate.** The prepared grid lists the populated
+  cells and the population is drawn in them, so the home placement never seats a household of its own in a cell
+  without a row; its buildings get dwellings only from a populated neighbouring cell their footprint reaches into,
+  as in the home placement. The area estimate (footprint area times the regional dwellings per footprint m^2) is
+  kept for a populated cell whose census row gives no dwelling count, where the home placement takes the slot total
+  from the households instead of the census. Its share of the dwellings is logged and warns above
+  `VISIT_DWELLING_AREA_FALLBACK_WARN_SHARE` (`secondary_chainsolvers/candidate_columns.py`).
+
+Rejected for D6 and D7:
+
+- **Excluding buildings by the class the potentials delivery gives them**: a shop with flats above is real; the
+  dwelling count already gives a retail box with three flats the weight of three flats.
+- **The home placement's own slots**: it builds them only for the cells of sampled households and keeps only the
+  thinned subset, so the weight would change with the sampling rate.
+- **The area estimate for every building cell without a census row** (the first reading of the plan): it gives
+  exactly the retail boxes in non-residential cells a large weight again.
+- **Zero instead of the area estimate in a populated cell without a dwelling count**: it follows the households the
+  home placement seats there more closely, but the data record `zensus2022_grid_cells` states that the household
+  counts of populated cells can be suppressed and read as 0; whether the dwelling counts share this is not recorded,
+  so a zero there is not necessarily an observed zero. The switch between the two is one condition in
+  `dwelling_slots_by_building` if a run shows otherwise.
+
+Consequences of D6 and D7: the stages `dwelling_slots` (new), `secondary_candidates` and the secondary-location stage
+recompute; the residential candidate set shrinks by the buildings without a dwelling. Nothing is validated by this:
+a run and a comparison of the realised visit destinations with a committed reference are the later calibration task.

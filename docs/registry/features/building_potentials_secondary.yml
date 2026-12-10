@@ -6,6 +6,7 @@ description: Secondary (shop/leisure/other) destinations draw on building-level 
   catalog (ADR-0025, REPLACE strategy); the other potential is the delivered errand value (ADR-0190).
 stages:
 - braunschweig.data.building_potentials
+- braunschweig.synthesis.locations.dwelling_slots
 - braunschweig.synthesis.locations.secondary_candidates
 - synthesis.population.spatial.secondary.locations
 pipelines:
@@ -29,6 +30,7 @@ evidence:
   tests:
   - tests/test_secondary_building_potentials.py
   - tests/test_secondary_scorer_activity_weights.py
+  - tests/test_residential_visit_weight_is_dwellings.py
   off_path_byte_identical:
     claimed: not_applicable
     note: |
@@ -57,3 +59,8 @@ notes: >-
   pot_weight and dist_dev_weight through the config key secondary_scorer_weights_by_potential
   (default {} = the global pair). Tests: tests/test_secondary_scorer_activity_weights.py. The values
   are not recorded here yet.
+
+  Visit weight (issue #748, ADR-0228): pot_visit of the residential visit and escort candidates is the
+  building's dwelling count (stage braunschweig.synthesis.locations.dwelling_slots), not its footprint area;
+  config key secondary_visit_weight (default dwellings, footprint_area = the earlier behaviour). Tests:
+  tests/test_residential_visit_weight_is_dwellings.py. No run with it is recorded yet.

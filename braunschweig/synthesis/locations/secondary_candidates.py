@@ -8,7 +8,8 @@ when building potentials are ON:
   ``sec_<n>`` 'other' catalog rows),
 - ``<commune_id>``          external Gemeinde centroids (``secondary_external_candidates``),
 - ``sec_res_<building_id>`` residential leisure_visit / escort_residential candidates
-  (``leisure_visit_building_potential`` and/or ``escort_purpose``, issues #127/#201),
+  (``leisure_visit_building_potential`` and/or ``escort_purpose``, issues #127/#201), weighted
+  by the building's dwellings (``secondary_visit_weight``, issue #748),
 - ``sec_edu_<n>``           education escort candidates (``escort_purpose``, issue #201).
 
 Both consumers depend on THIS stage so they can never diverge again:
@@ -31,6 +32,18 @@ import logging
 from braunschweig import synpp_tokens
 
 logger = logging.getLogger(__name__)
+
+#: Unit of the residential visit / escort weight ``pot_visit`` (issue #748); meaning of the two
+#: values: the comment at the key in configs/base_bs.yml. Only ``dwellings`` requests the stage
+#: ``braunschweig.synthesis.locations.dwelling_slots``.
+KEY_VISIT_WEIGHT = "secondary_visit_weight"
+VISIT_WEIGHT_DWELLINGS = "dwellings"
+VISIT_WEIGHT_FOOTPRINT_AREA = "footprint_area"
+DEFAULT_VISIT_WEIGHT = VISIT_WEIGHT_DWELLINGS
+_VISIT_WEIGHTS = (VISIT_WEIGHT_DWELLINGS, VISIT_WEIGHT_FOOTPRINT_AREA)
+
+#: The stage that counts the dwellings per building.
+_DWELLING_SLOTS_STAGE = "braunschweig.synthesis.locations.dwelling_slots"
 
 
 #: Modules hashed by dotted NAME because this stage imports them inside a function body.
@@ -125,8 +138,17 @@ def configure(context):
     # config() read with synpp's PipelineError instead of reaching the
     # intended ValueError guard below.
     context.config("escort_purpose", False)
+    # Declared unconditionally for the same reason as escort_purpose: execute() reads it with the
+    # one-argument config() whenever the residential candidates are appended.
+    visit_weight = context.config(KEY_VISIT_WEIGHT, DEFAULT_VISIT_WEIGHT)
+    if visit_weight not in _VISIT_WEIGHTS:
+        raise ValueError(
+            "[braunschweig.secondary_candidates] %s must be one of %s, got %r."
+            % (KEY_VISIT_WEIGHT, list(_VISIT_WEIGHTS), visit_weight))
     if context.config("leisure_visit_building_potential") or context.config("escort_purpose"):
         context.stage("braunschweig.data.buildings")
+        if visit_weight == VISIT_WEIGHT_DWELLINGS:
+            context.stage(_DWELLING_SLOTS_STAGE)
 
     # SrV-grounded location-category candidates (issue #262): declare
     # UNCONDITIONALLY, exactly like escort_purpose above -- never move this
@@ -241,8 +263,16 @@ def execute(context):
                 "(braunschweig.data.buildings) could not be resolved (%s); no silent "
                 "fallback to pot_leisure is performed." % exc
             ) from exc
+        if context.config(KEY_VISIT_WEIGHT) == VISIT_WEIGHT_DWELLINGS:
+            dwelling_slots = context.stage(_DWELLING_SLOTS_STAGE)
+        else:
+            # The deliberate switch, not a fallback: named once so the run log shows the unit.
+            dwelling_slots = None
+            logger.info(
+                "[secondary candidates] visit weight from footprint area (%s=%s): the dwelling "
+                "slots are not used", KEY_VISIT_WEIGHT, VISIT_WEIGHT_FOOTPRINT_AREA)
         df_secondary = append_residential_visit_candidates(
-            df_secondary, df_residential_buildings)
+            df_secondary, df_residential_buildings, dwelling_slots)
 
     if escort_on:
         from braunschweig.synthesis.locations.secondary_chainsolvers.candidates import (

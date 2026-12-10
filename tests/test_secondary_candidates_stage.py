@@ -100,6 +100,12 @@ def _residential_frame():
     )
 
 
+def _dwelling_slots_frame():
+    # braunschweig.synthesis.locations.dwelling_slots output for _residential_frame (issue #748):
+    # the default secondary_visit_weight "dwellings" reads it.
+    return pd.DataFrame({"building_id": [77], "dwelling_slots": [3.0], "slot_basis": ["census_signal"]})
+
+
 def _stage_context(sec_enabled=True, external=True, visit=False):
     config = {
         "secondary_building_potentials": sec_enabled,
@@ -113,6 +119,7 @@ def _stage_context(sec_enabled=True, external=True, visit=False):
         "braunschweig.data.building_potentials": _buildings_potentials_frame(),
         "braunschweig.data.external_secondary_points": _external_frame(),
         "braunschweig.data.buildings": _residential_frame(),
+        "braunschweig.synthesis.locations.dwelling_slots": _dwelling_slots_frame(),
     }
     return StubContext(config, stages)
 
@@ -252,6 +259,9 @@ def test_configure_declares_escort_purpose_even_when_short_circuited():
             # (skips the whole `if sec_enabled:` block), so the OR-condition's
             # left operand alone triggers this dependency.
             "braunschweig.data.buildings": _residential_frame(),
+            # ... and, with the default secondary_visit_weight "dwellings" (issue #748),
+            # the dwelling count per building that weights those candidates.
+            "braunschweig.synthesis.locations.dwelling_slots": _dwelling_slots_frame(),
         },
     )
     secondary_candidates.configure(context)
@@ -385,6 +395,9 @@ def test_srv_visit_pool_supply_guard_fires_on_a_zero_weight_residential_frame():
     HERE, in the candidate assembly, rather than later inside the measure-only
     excursion boundary-clip diagnostic."""
     context = _srv_stage_context()
+    # pot_visit = weight only under the footprint switch (issue #748); with the default
+    # dwelling weight an empty visit pool already fails in append_residential_visit_candidates.
+    context._config["secondary_visit_weight"] = "footprint_area"
     zero_weight = _residential_frame()
     zero_weight["weight"] = 0.0  # pot_visit = weight -> no positive row
     context._stages["braunschweig.data.buildings"] = zero_weight
