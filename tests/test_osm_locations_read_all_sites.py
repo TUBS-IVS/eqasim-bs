@@ -367,6 +367,7 @@ def test_liebenburg_and_schladen_werla_chunks_have_kindergartens(commune_id):
     frame, chunk_report, education_type = _read_real_chunk(commune_id)
 
     assert chunk_report["outcome"] == "retried"  # the relation read fails in both chunks
+    assert not chunk_report["retry_error"] and not chunk_report["node_read_error"]
     assert (education_type == "kindergarten").sum() > 0
 
 
@@ -375,5 +376,27 @@ def test_hohenhameln_kindergarten_nodes_are_read():
     frame, chunk_report, education_type = _read_real_chunk(HOHENHAMELN)
 
     assert chunk_report["outcome"] == "primary"
+    assert not chunk_report["node_read_error"]
     kindergarten_points = (education_type == "kindergarten") & (frame.geometry.geom_type == "Point")
     assert kindergarten_points.sum() > 0
+
+
+@_needs_chunks(HOHENHAMELN)
+@pytest.mark.parametrize("keep_nodes, keep_ways", [(False, True), (True, False)], ids=["ways_retry", "nodes"])
+def test_no_match_on_the_retry_and_node_reads_is_not_an_error(keep_nodes, keep_ways):
+    """Real pyrosm: the two reads behind the retry and node error counters return nothing on a no-match.
+
+    Guards the premise of ``retry_error`` / ``node_read_error`` in ``read_chunk_features``: if
+    ``get_data_by_custom_criteria`` raised on a plain no-match (as ``get_buildings`` can), every chunk
+    without features of a type would be counted as a lost read and warned about in a normal run.
+    """
+    import pyrosm
+
+    no_match = ["eqasim_test_value_that_no_feature_carries"]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        frame = pyrosm.OSM(str(_chunk_file(HOHENHAMELN))).get_data_by_custom_criteria(
+            custom_filter={"building": no_match, "amenity": no_match},
+            keep_nodes=keep_nodes, keep_ways=keep_ways, keep_relations=False)
+
+    assert frame is None or len(frame) == 0
