@@ -140,3 +140,17 @@ def test_extraction_reproduces_the_committed_tables(tmp_path):
         def body(path):
             return [l for l in path.read_text(encoding="utf-8").splitlines() if not l.startswith("# code_commit=")]
         assert body(tmp_path / name) == body(DATA / name)
+
+
+def test_no_school_register_id_in_the_committed_files_and_extraction_drops_it():
+    script = _script()
+    sources = pd.DataFrame({"source_key": ["k1", "k2"], "url": ["u", "u"],
+                            "scope": ["Weekly course. School register abs_38313. No dated evidence.", "Plain."]})
+    inventory = _inventory()
+    inventory["source_keys"] = "k1 k2"
+    _, kept = script.reduce_inventory(inventory, sources)
+    assert not kept["scope"].str.contains(r"\babs_\d+").any()
+    assert kept.loc[0, "scope"] == "Weekly course. No dated evidence."
+    for name in ("adult_education_venues.csv", "adult_education_venue_sources.csv"):
+        frame = V.read_venue_table(DATA / name)
+        assert not frame.apply(lambda col: col.str.contains(r"\babs_\d+")).any().any(), name

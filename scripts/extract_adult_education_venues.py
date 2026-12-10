@@ -19,6 +19,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import logging
+import re
 import sys
 from pathlib import Path
 
@@ -38,6 +39,8 @@ SOURCES_FILE = "adult_education_venue_sources.csv"
 AS_OF = "31 December 2025 (building baseline)"
 ATTRIBUTION = "Map data (c) OpenStreetMap contributors, ODbL 1.0 (applies to OSM-based points)"
 CODE_COMMIT_KEY = "code_commit="
+# A sentence naming a school-register id ("School register abs_38313.") must not reach the public repository.
+REGISTER_SENTENCE = re.compile(r"\s*[^.]*\babs_\d+\b[^.]*\.?")
 
 
 def sha256_of(path) -> str:
@@ -61,7 +64,10 @@ def reduce_inventory(inventory: pd.DataFrame, sources: pd.DataFrame):
     unresolved = [key for key in used if key not in known]
     if unresolved:
         raise ValueError("source keys without an entry in the source list: %s" % unresolved)
-    kept_sources = sources[sources["source_key"].isin(used)][list(V.SOURCE_COLUMNS)]
+    kept_sources = sources[sources["source_key"].isin(used)][list(V.SOURCE_COLUMNS)].copy()
+    has_id = kept_sources["scope"].str.contains(REGISTER_SENTENCE)
+    kept_sources["scope"] = kept_sources["scope"].str.replace(REGISTER_SENTENCE, "", regex=True).str.strip()
+    logger.info("[adult venues] dropped the school-register sentence from %d source descriptions", int(has_id.sum()))
     kept_sources = kept_sources.sort_values("source_key", kind="stable").reset_index(drop=True)
     logger.info("[adult venues] %d of %d sources used by kept rows", len(kept_sources), len(sources))
     return kept, kept_sources
