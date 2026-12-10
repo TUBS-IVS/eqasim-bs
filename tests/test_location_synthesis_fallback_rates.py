@@ -70,7 +70,8 @@ def test_osm_locations_count_dropped_municipality_chunks_and_default_floors(monk
         geometry=[_square(0.0), _square(1000.0), _square(2000.0), _square(3000.0)], crs=CRS)
     context = _Context({"data.spatial.iris": zones, "eqasim_common.data.osm.chunked": ["A", "B", "C", "D"],
                         "data.spatial.municipalities": zones},
-                       config={"education_osm_read_all_sites": True}, path=str(tmp_path))
+                       config={"education_osm_read_all_sites": True,
+                               "education_node_duplicate_distance_meters": 50.0}, path=str(tmp_path))
 
     result = module.execute(context)
     output = capsys.readouterr().out
@@ -92,10 +93,12 @@ def test_education_reports_centroid_fallback_rate(capsys, tmp_path):
         {"commune_id": ["A", "B"]}, geometry=[_square(0.0), _square(1000.0)], crs=CRS)
     osm = gpd.GeoDataFrame({
         "commune_id": ["A"], "iris_id": ["A0"], "location_type": ["education"], "area": [500.0], "floors": [2],
-        "building": ["school"], "amenity": [None], "education_site_with_buildings": [False]},
+        "building": ["school"], "amenity": [None], "education_site_with_buildings": [False],
+        "education_site_own_building_typed_otherwise": [False]},
         geometry=[geo.Point(50.0, 50.0)], crs=CRS)
     context = _Context({"eqasim_common.data.osm.locations": osm, "data.spatial.municipalities": municipalities},
-                       config={"education_sites_counted_once": True}, path=str(tmp_path))
+                       config={"education_sites_counted_once": True, "education_osm_read_all_sites": True},
+                       path=str(tmp_path))
 
     result = education.execute(context)
     output = capsys.readouterr().out

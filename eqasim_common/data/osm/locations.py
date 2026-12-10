@@ -49,14 +49,16 @@ DEFAULT_FLOORS = 2
 # Share of fallback items above which a warning is printed
 FALLBACK_WARN_RATE = 0.05
 
-#: Config switch (default true): retry a chunk whose read fails without relations, read education
-#: nodes and read amenity=childcare as kindergarten (ADR-0229 "Every education site is read").
-#: False reproduces the reading before ADR-0229 exactly.
-READ_ALL_SITES_SWITCH = "education_osm_read_all_sites"
+#: Config switch (default true), owned by ``education_sites.READ_ALL_SITES_SWITCH``.
+READ_ALL_SITES_SWITCH = _education_sites.READ_ALL_SITES_SWITCH
+
+#: Config key (metres, default ``education_sites.NODE_DUPLICATE_DISTANCE_METERS``): an education node
+#: within this distance of a read way or relation of the same education type is not read (ADR-0229).
+NODE_DUPLICATE_DISTANCE_KEY = "education_node_duplicate_distance_meters"
 
 #: Amenity values the education filter reads in addition when READ_ALL_SITES_SWITCH is on;
-#: their education type is set by ``education_sites.AMENITY_EDUCATION_TYPES``.
-EDUCATION_EXTRA_AMENITIES = ["childcare"]
+#: their education type is set by ``education_sites.READ_ALL_SITES_AMENITY_EDUCATION_TYPES``.
+EDUCATION_EXTRA_AMENITIES = sorted(_education_sites.READ_ALL_SITES_AMENITY_EDUCATION_TYPES)
 
 #: Tag columns kept from pyrosm's output.
 TAG_COLUMNS = ["building", "amenity", "building:levels"]
@@ -86,25 +88,39 @@ def report_fallback_rates(chunk_attempts, chunks_dropped, poi_total, floors_defa
         print("[osm.locations] WARNING: {:.1f}% of POIs use the default floors (> {:.0f}%)".format(
             100 * floors_rate, 100 * FALLBACK_WARN_RATE))
 
-def new_read_report(read_all_sites):
+#: Outcomes of ``read_chunk_features``; each has a ``chunks_<outcome>`` counter per location type.
+CHUNK_OUTCOMES = ("primary", "retried", "nodes_only", "empty")
+
+def new_read_report(read_all_sites, node_duplicate_distance_meters):
     """Counters of ``read_chunk_features`` for ``osm_locations_report.json``; all zero when off."""
     return {
         "switch": READ_ALL_SITES_SWITCH, "enabled": bool(read_all_sites), "adr": "ADR-0229",
         "by_location_type": {
-            osm_filter["location_type"]: {"chunks_primary": 0, "chunks_retried": 0, "chunks_empty": 0,
-                                          "retry_errors": 0}
+            osm_filter["location_type"]: dict({"chunks_" + outcome: 0 for outcome in CHUNK_OUTCOMES},
+                                              retry_errors = 0)
             for osm_filter in OSM_FILTERS},
         "education_nodes": {"read": 0, "dropped_as_duplicates": 0, "kept": 0},
         "education_node_read_errors": 0,
         "childcare_rows": 0,
-        "node_duplicate_distance_meters": _education_sites.NODE_DUPLICATE_DISTANCE_METERS,
+        "node_duplicate_distance_meters": float(node_duplicate_distance_meters),
     }
+
+def _warn_read_errors(label, errors, attempts):
+    """A read that raises loses that chunk's features silently: any error is a WARNING with its rate."""
+    if errors > 0:
+        print("[osm.locations] WARNING: {} in {}/{} chunks ({:.1f}%); their features are lost".format(
+            label, errors, attempts, 100 * errors / max(attempts, 1)))
 
 def report_read_all_sites(read_report):
     """Print the chunk read outcomes, the education nodes and the childcare rows (ADR-0229).
 
-    A chunk read again without relations is a fallback (its relations are lost); its share of the
-    chunks with POIs warns above FALLBACK_WARN_RATE. Off prints one DISABLED line and no counts.
+    Outcomes per (location type, chunk): ``primary`` (``get_buildings`` found features), ``retried``
+    (it raised and the read without relations found features), ``nodes_only`` (no way or relation,
+    education nodes only) and ``empty`` (no feature at all; ``report_fallback_rates`` counts the
+    same chunks as without POIs). A chunk read again without relations is a fallback (its relations
+    are lost); its share of the chunks with ways or relations warns above FALLBACK_WARN_RATE. A
+    read without relations that raises as well, and a node read that raises, warn whenever they
+    occur, with their share of the chunks of the type. Off prints one DISABLED line and no counts.
     """
     if not read_report["enabled"]:
         print("[osm.locations] read all education sites: DISABLED ({}=false); no retry without relations, "
@@ -112,15 +128,24 @@ def report_read_all_sites(read_report):
         return
 
     for location_type, counts in read_report["by_location_type"].items():
-        with_pois = counts["chunks_primary"] + counts["chunks_retried"]
-        retry_rate = counts["chunks_retried"] / max(with_pois, 1)
+        attempts = sum(counts["chunks_" + outcome] for outcome in CHUNK_OUTCOMES)
+        with_ways = counts["chunks_primary"] + counts["chunks_retried"]
+        retry_rate = counts["chunks_retried"] / max(with_ways, 1)
         print("[osm.locations] {} chunks read primary {}/{} ({:.1f}%), read without relations after a pyrosm "
-              "error {} ({:.1f}%), empty {} (retry errors {})".format(
-            location_type, counts["chunks_primary"], with_pois, 100 * (1 - retry_rate) if with_pois else 0.0,
-            counts["chunks_retried"], 100 * retry_rate, counts["chunks_empty"], counts["retry_errors"]))
+              "error {} ({:.1f}%), education nodes only {}, empty {} (retry errors {})".format(
+            location_type, counts["chunks_primary"], with_ways, 100 * (1 - retry_rate) if with_ways else 0.0,
+            counts["chunks_retried"], 100 * retry_rate, counts["chunks_nodes_only"], counts["chunks_empty"],
+            counts["retry_errors"]))
         if retry_rate > FALLBACK_WARN_RATE:
             print("[osm.locations] WARNING: {} {:.1f}% of the chunks with POIs were read without relations "
                   "(> {:.0f}%)".format(location_type, 100 * retry_rate, 100 * FALLBACK_WARN_RATE))
+        _warn_read_errors("{} read without relations raised an error (retry error)".format(location_type),
+                          counts["retry_errors"], attempts)
+
+    education_counts = read_report["by_location_type"]["education"]
+    _warn_read_errors("education node read raised an error",
+                      read_report["education_node_read_errors"],
+                      sum(education_counts["chunks_" + outcome] for outcome in CHUNK_OUTCOMES))
 
     nodes = read_report["education_nodes"]
     print("[osm.locations] education nodes read {}, dropped as duplicates {} (a same-type feature within {:.0f} m), "
@@ -150,15 +175,15 @@ def _select(df, crs):
     columns = ["geometry"] + [optional for optional in TAG_COLUMNS if optional in df]
     return df[columns].to_crs(crs)
 
-def read_chunk_features(osm, osm_filter, read_all_sites, crs):
+def read_chunk_features(osm, osm_filter, read_all_sites, crs,
+                        node_duplicate_distance_meters = _education_sites.NODE_DUPLICATE_DISTANCE_METERS):
     """Read the features of one location type from one chunk; returns ``(frame or None, chunk_report)``.
 
     The frame holds the tag columns of ``TAG_COLUMNS`` that pyrosm returned and the original
-    geometries in ``crs``. ``chunk_report["outcome"]`` is ``primary`` (``get_buildings`` found
-    features), ``retried`` (it raised and the read without relations found features) or ``empty``.
-    With ``read_all_sites`` on (ADR-0229): a raising read is retried on ways only, and for education
-    the chunk's nodes are added unless a read way or relation of the same type lies within
-    ``education_sites.NODE_DUPLICATE_DISTANCE_METERS``.
+    geometries in ``crs``. ``chunk_report["outcome"]`` is one of ``CHUNK_OUTCOMES`` (see
+    ``report_read_all_sites``). With ``read_all_sites`` on (ADR-0229): a raising read is retried on
+    ways only, and for education the chunk's nodes are added unless a read way or relation of the
+    same type lies within ``node_duplicate_distance_meters``.
     """
     custom_filter = location_filter(osm_filter, read_all_sites)
     chunk_report = {"outcome": "empty", "retry_error": False, "node_read_error": False,
@@ -200,13 +225,17 @@ def read_chunk_features(osm, osm_filter, read_all_sites, crs):
 
         if _has_rows(df_nodes):
             df_nodes = _select(df_nodes[df_nodes.geometry.geom_type == "Point"], crs)
-            duplicate = _education_sites.duplicate_education_nodes(df_nodes, df_selection)
+            duplicate = _education_sites.duplicate_education_nodes(
+                df_nodes, df_selection, node_duplicate_distance_meters)
             chunk_report["nodes_read"] = len(df_nodes)
             chunk_report["nodes_dropped_as_duplicates"] = int(duplicate.sum())
             df_nodes = df_nodes[~duplicate.to_numpy()]
             if len(df_nodes) > 0:
-                df_selection = df_nodes if df_selection is None else \
-                    pd.concat([df_selection, df_nodes], ignore_index = True)
+                if df_selection is None:
+                    df_selection = df_nodes
+                    chunk_report["outcome"] = "nodes_only"
+                else:
+                    df_selection = pd.concat([df_selection, df_nodes], ignore_index = True)
 
     return df_selection, chunk_report
 
@@ -217,11 +246,17 @@ def configure(context):
 
     # Retry broken chunks without relations, read education nodes and childcare (ADR-0229)
     context.config(READ_ALL_SITES_SWITCH, True)
+    # Metres; a node this close to a read same-type way or relation is not read (ADR-0229 decision 6)
+    context.config(NODE_DUPLICATE_DISTANCE_KEY, _education_sites.NODE_DUPLICATE_DISTANCE_METERS)
 
 def execute(context):
     df_zones = context.stage("data.spatial.iris")[["geometry", "commune_id", "iris_id"]]
     chunk_ids = context.stage("eqasim_common.data.osm.chunked")
     read_all_sites = context.config(READ_ALL_SITES_SWITCH)
+    node_duplicate_distance_meters = float(context.config(NODE_DUPLICATE_DISTANCE_KEY))
+    if not node_duplicate_distance_meters >= 0.0:
+        raise ValueError("{} must be a distance >= 0 metres, got {!r}".format(
+            NODE_DUPLICATE_DISTANCE_KEY, context.config(NODE_DUPLICATE_DISTANCE_KEY)))
 
     df_locations = []
     # Fallback counters (CLAUDE.md "Fallback transparency")
@@ -229,7 +264,7 @@ def execute(context):
     chunks_dropped = 0
     poi_total = 0
     floors_defaulted = 0
-    read_report = new_read_report(read_all_sites)
+    read_report = new_read_report(read_all_sites, node_duplicate_distance_meters)
 
     for osm_filter in OSM_FILTERS:
         print("Processing {} ...".format(osm_filter["location_type"]))
@@ -237,7 +272,8 @@ def execute(context):
 
         for chunk in context.progress(chunk_ids, total = len(chunk_ids)):
             osm = pyrosm.OSM("{}/{}.osm.pbf".format(context.path("eqasim_common.data.osm.chunked"), chunk))
-            df_selection, chunk_report = read_chunk_features(osm, osm_filter, read_all_sites, df_zones.crs)
+            df_selection, chunk_report = read_chunk_features(
+                osm, osm_filter, read_all_sites, df_zones.crs, node_duplicate_distance_meters)
 
             chunk_attempts += 1
             # No POIs of this type: pyrosm raised (and the retry found none), or returned None or an empty frame
@@ -259,10 +295,12 @@ def execute(context):
                 # Education sites that contain their own buildings are flagged on the polygons of this
                 # chunk, before the centroid replaces them (ADR-0229); every other location type is False.
                 if osm_filter["location_type"] == "education":
-                    df_selection[_education_sites.FLAG_COLUMN] = \
-                        _education_sites.flag_education_sites_with_buildings(df_selection)
+                    site_columns = _education_sites.classify_education_sites(df_selection, read_all_sites)
+                    for column in site_columns.columns:
+                        df_selection[column] = site_columns[column]
                 else:
                     df_selection[_education_sites.FLAG_COLUMN] = False
+                    df_selection[_education_sites.KEPT_TYPED_OTHERWISE_COLUMN] = False
 
                 df_selection["area"] = df_selection["geometry"].area
                 df_selection["geometry"] = df_selection["geometry"].centroid

@@ -78,10 +78,11 @@ def _is_education_filter(custom_filter):
 
 
 class _Chunk:
-    def __init__(self, ways=(), nodes=(), broken_relation=False):
+    def __init__(self, ways=(), nodes=(), broken_relation=False, failing_read=None):
         self.ways = list(ways)
         self.nodes = list(nodes)
         self.broken_relation = broken_relation
+        self.failing_read = failing_read  # "ways" or "nodes": that get_data_by_custom_criteria read raises
 
 
 def _fake_pyrosm(chunks, calls):
@@ -104,11 +105,13 @@ def _fake_pyrosm(chunks, calls):
             if not _is_education_filter(custom_filter):
                 return None
             if keep_nodes and not keep_ways and not keep_relations:
-                rows = self.chunk.nodes
+                rows, read = self.chunk.nodes, "nodes"
             elif keep_ways and not keep_nodes and not keep_relations:
-                rows = self.chunk.ways
+                rows, read = self.chunk.ways, "ways"
             else:
                 raise AssertionError("unexpected element selection")
+            if self.chunk.failing_read == read:
+                raise KeyError("tags")  # pyrosm raises KeyError/AttributeError on a failing read
             return _matches(_frame(rows), custom_filter) if rows else None
 
     return types.SimpleNamespace(OSM=_FakeOSM)
@@ -120,7 +123,7 @@ def _zones(n):
         geometry=[geo.box(-1000.0 + 3000.0 * i, -1000.0, 1000.0 + 3000.0 * i, 1000.0) for i in range(n)], crs=CRS)
 
 
-def _run(monkeypatch, tmp_path, chunks, enabled=True):
+def _run(monkeypatch, tmp_path, chunks, enabled=True, node_duplicate_distance_meters=50.0):
     calls = []
     monkeypatch.setitem(sys.modules, "pyrosm", _fake_pyrosm(chunks, calls))
     # setitem first so the undo also removes the module imported below when it was absent before
@@ -131,7 +134,9 @@ def _run(monkeypatch, tmp_path, chunks, enabled=True):
     zones = _zones(len(chunks))
     tmp_path.mkdir(parents=True, exist_ok=True)
     context = _Context({"data.spatial.iris": zones, "eqasim_common.data.osm.chunked": list(chunks),
-                        "data.spatial.municipalities": zones}, {SWITCH: enabled}, str(tmp_path))
+                        "data.spatial.municipalities": zones},
+                       {SWITCH: enabled, "education_node_duplicate_distance_meters": node_duplicate_distance_meters},
+                       str(tmp_path))
     result = module.execute(context)
     with open(os.path.join(str(tmp_path), "osm_locations_report.json"), encoding="utf-8") as handle:
         report = json.load(handle)
@@ -188,22 +193,49 @@ def test_education_nodes_are_read(monkeypatch, tmp_path):
     assert education["floors"].tolist() == [2, 3]  # default floors, building:levels
     assert report["education_nodes"]["read"] == 2
     assert report["education_nodes"]["dropped_as_duplicates"] == 0
+    # a chunk with education nodes and no way or relation has POIs: it is not reported empty
+    counts = report["by_location_type"]["education"]
+    assert (counts["chunks_nodes_only"], counts["chunks_empty"]) == (1, 0)
     # nodes are read for the education filter only
     node_reads = [call[1] for call in calls if call[0] == "custom" and call[2]]
     assert len(node_reads) == 1 and _is_education_filter(node_reads[0])
 
 
-def test_node_within_50m_of_same_type_feature_is_a_duplicate(monkeypatch, tmp_path):
+@pytest.mark.parametrize("distance, kept_x, dropped", [
+    (50.0, [10.0, 80.0], 1),  # the default: the 40 m node is a duplicate, the 60 m node is kept
+    (70.0, [10.0], 2),        # education_node_duplicate_distance_meters reaches the rule: both are duplicates
+])
+def test_node_within_the_duplicate_distance_of_same_type_feature_is_a_duplicate(
+        monkeypatch, tmp_path, distance, kept_x, dropped):
     chunks = {"A": _Chunk(ways=[(KINDERGARTEN_WAY, "kindergarten", None)],
                           nodes=[(NODE_40M_EAST, None, "kindergarten"),
-                                 (geo.Point(80.0, 10.0), None, "kindergarten")])}  # 60 m away: kept
+                                 (geo.Point(80.0, 10.0), None, "kindergarten")])}  # 60 m away
 
-    _, result, report, _ = _run(monkeypatch, tmp_path, chunks)
+    _, result, report, _ = _run(monkeypatch, tmp_path, chunks, node_duplicate_distance_meters=distance)
 
     education = _education(result)
-    assert sorted(education.geometry.geom_type) == ["Point", "Point"]  # the way's centroid and the 60 m node
-    assert sorted(education.geometry.x) == [10.0, 80.0]
-    assert report["education_nodes"] == {"read": 2, "dropped_as_duplicates": 1, "kept": 1}
+    assert sorted(education.geometry.x) == kept_x  # the way's centroid (x 10) and the kept nodes
+    assert report["education_nodes"] == {"read": 2, "dropped_as_duplicates": dropped, "kept": 2 - dropped}
+    assert report["node_duplicate_distance_meters"] == distance
+
+
+@pytest.mark.parametrize("failing_read, counter", [
+    ("ways", "retry_errors"),               # the read without relations raises as well
+    ("nodes", "education_node_read_errors"),
+])
+def test_read_errors_are_counted_and_warned_with_their_rate(monkeypatch, tmp_path, capsys, failing_read, counter):
+    chunks = {"A": _Chunk(ways=[(KINDERGARTEN_WAY, None, "kindergarten")], nodes=[(NODE_FAR, None, "school")],
+                          broken_relation=failing_read == "ways", failing_read=failing_read),
+              "B": _Chunk(ways=[(_shift(KINDERGARTEN_WAY, 3000.0), "school", None)])}
+
+    _, _, report, _ = _run(monkeypatch, tmp_path, chunks)
+    output = capsys.readouterr().out
+
+    errors = report["by_location_type"]["education"][counter] if counter == "retry_errors" else report[counter]
+    assert errors == 1
+    # 1 of the 2 education chunks hit the error: a WARNING with that rate
+    warning_lines = [line for line in output.splitlines() if "WARNING" in line and "error" in line]
+    assert len(warning_lines) == 1 and "50.0%" in warning_lines[0]
 
 
 def test_node_near_other_type_feature_is_kept(monkeypatch, tmp_path):
@@ -229,7 +261,7 @@ def test_childcare_counts_as_kindergarten(monkeypatch, tmp_path):
     out = tmp_path / "education"
     out.mkdir()
     context = _Context({"eqasim_common.data.osm.locations": result, "data.spatial.municipalities": _zones(1)},
-                       {"education_sites_counted_once": True}, str(out))
+                       {"education_sites_counted_once": True, SWITCH: True}, str(out))
     pool = education.execute(context)
     real = pool[~pool["fake"]]
 
@@ -263,13 +295,16 @@ def test_switch_off_reproduces_old_behaviour_without_counter_moves_or_warnings(m
                                 (_shift(NODE_FAR.buffer(10.0), 3000.0), None, "childcare")],
                           nodes=[(_shift(NODE_FAR, 3000.0), None, "kindergarten")])}
 
-    module, result, report, calls = _run(monkeypatch, tmp_path, chunks, enabled=False)
+    school_with_childcare = (_shift(geo.box(200.0, 0.0, 240.0, 40.0), 3000.0), "school", "childcare")  # 1,600 m2
+    chunks["B"].ways.append(school_with_childcare)
+
+    module, result, report, calls = _run(monkeypatch, tmp_path / "osm", chunks, enabled=False)
     output = capsys.readouterr().out
 
-    # old behaviour: broken chunk A lost, no nodes, no childcare -> only B's school way
+    # old behaviour: broken chunk A lost, no nodes, no childcare read -> only B's two school ways
     education = _education(result)
-    assert education["commune_id"].tolist() == ["B"] and education["building"].tolist() == ["school"]
-    assert education["area"].tolist() == [400.0]
+    assert education["commune_id"].tolist() == ["B", "B"] and education["building"].tolist() == ["school", "school"]
+    assert sorted(education["area"]) == [400.0, 1600.0]
     assert [call for call in calls if call[0] == "custom"] == []
     assert [call[1] for call in calls if call[0] == "get_buildings"][:2] == [
         module.OSM_FILTERS[0]["filter"], module.OSM_FILTERS[0]["filter"]]
@@ -282,6 +317,16 @@ def test_switch_off_reproduces_old_behaviour_without_counter_moves_or_warnings(m
     # no warning names the feature (the existing default-floors warning is not part of it)
     assert not [line for line in output.splitlines()
                 if "WARNING" in line and any(word in line for word in ("relation", "node", "childcare"))]
+
+    # education stage with both switches off: building=school + amenity=childcare stays a school
+    from eqasim_common.locations import education as education_stage
+    out = tmp_path / "education"
+    out.mkdir()
+    context = _Context({"eqasim_common.data.osm.locations": result, "data.spatial.municipalities": _zones(2)},
+                       {"education_sites_counted_once": False, SWITCH: False}, str(out))
+    pool = education_stage.execute(context)
+    real = pool[~pool["fake"]]
+    assert sorted(zip(real["education_type"].astype(str), real["weight"])) == [("school", 800.0), ("school", 3200.0)]
 
 
 # --------------------------------------------------------------------------- #
@@ -327,7 +372,8 @@ def test_liebenburg_and_schladen_werla_chunks_have_kindergartens(commune_id):
 
 @_needs_chunks(HOHENHAMELN)
 def test_hohenhameln_kindergarten_nodes_are_read():
-    frame, _, education_type = _read_real_chunk(HOHENHAMELN)
+    frame, chunk_report, education_type = _read_real_chunk(HOHENHAMELN)
 
+    assert chunk_report["outcome"] == "primary"
     kindergarten_points = (education_type == "kindergarten") & (frame.geometry.geom_type == "Point")
     assert kindergarten_points.sum() > 0

@@ -101,16 +101,18 @@ def _run_osm_stage(monkeypatch, tmp_path, education_rows, work_rows=None):
     osm_path.mkdir(parents=True, exist_ok=True)
     context = _Context({"data.spatial.iris": _zones(), "eqasim_common.data.osm.chunked": ["A"],
                         "data.spatial.municipalities": _zones()},
-                       config={"education_osm_read_all_sites": True}, path=str(osm_path))
+                       config={"education_osm_read_all_sites": True,
+                               "education_node_duplicate_distance_meters": 50.0}, path=str(osm_path))
     return module.execute(context)
 
 
-def _run_education_stage(df_osm, tmp_path, enabled=True):
+def _run_education_stage(df_osm, tmp_path, enabled=True, read_all_sites=True):
     from eqasim_common.locations import education
 
     tmp_path.mkdir(parents=True, exist_ok=True)  # synpp creates the stage cache folder
     context = _Context({"eqasim_common.data.osm.locations": df_osm, "data.spatial.municipalities": _zones()},
-                       config={SWITCH: enabled}, path=str(tmp_path))
+                       config={SWITCH: enabled, "education_osm_read_all_sites": read_all_sites},
+                       path=str(tmp_path))
     result = education.execute(context)
     with open(os.path.join(str(tmp_path), "education_report.json"), encoding="utf-8") as handle:
         report = json.load(handle)
@@ -158,6 +160,23 @@ def test_generic_building_with_amenity_is_not_an_own_building(monkeypatch, tmp_p
     result, _ = _run_education_stage(df_osm, tmp_path)
 
     assert _real_rows(result) == [("kindergarten", 800.0), ("kindergarten", 20000.0)]
+
+
+def test_own_building_typed_otherwise_keeps_the_site(monkeypatch, tmp_path, capsys):
+    # school grounds whose only building=school also carries amenity=kindergarten: the amenity types
+    # that building a kindergarten, so it is not the school's own building and the grounds stay
+    # (owner decision of 2026-12-10, ADR-0229)
+    df_osm = _run_osm_stage(monkeypatch, tmp_path, [(SITE, None, "school"), (OWN_BUILDING, "school", "kindergarten")])
+    capsys.readouterr()
+
+    result, report = _run_education_stage(df_osm, tmp_path)
+    output = capsys.readouterr().out
+
+    assert _real_rows(result) == [("kindergarten", 800.0), ("school", 20000.0)]
+    school = report["by_education_type"]["school"]
+    assert (school["dropped_site_polygons"], school["kept_sites_own_building_typed_otherwise"]) == (0, 1)
+    assert report["total"]["kept_sites_own_building_typed_otherwise"] == 1
+    assert "typed otherwise" in output
 
 
 def test_flag_is_false_for_other_location_types(monkeypatch, tmp_path):
@@ -212,6 +231,7 @@ def test_switch_off_keeps_every_row_without_counter_moves_or_warnings(monkeypatc
     assert off_report["enabled"] is False
     assert off_report["total"]["dropped_site_polygons"] == 0
     assert off_report["total"]["dropped_weight"] == 0.0
+    assert off_report["total"]["kept_sites_own_building_typed_otherwise"] == 0
     assert all(entry["dropped_site_polygons"] == 0 for entry in off_report["by_education_type"].values())
     assert "WARNING" not in off_output
     assert "dropped" not in off_output

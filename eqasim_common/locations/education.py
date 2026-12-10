@@ -8,7 +8,8 @@ stage).
 
 An education site polygon that contains its own buildings is dropped, so the facility is counted
 once (ADR-0229, switch ``education_sites_counted_once``, default true); the counts go to
-``education_report.json`` in this stage's cache folder.
+``education_report.json`` in this stage's cache folder. ``amenity=childcare`` is typed kindergarten
+only when ``education_osm_read_all_sites`` is on, the switch the OSM stage reads too (ADR-0229).
 """
 
 import json
@@ -31,6 +32,9 @@ def configure(context):
 
     # Drop an education site polygon that contains its own buildings (ADR-0229); false keeps every row.
     context.config(_education_sites.SWITCH, True)
+    # Same key and default as eqasim_common.data.osm.locations: amenity=childcare is a kindergarten
+    # only when on, so the off path types every row as before ADR-0229.
+    context.config(_education_sites.READ_ALL_SITES_SWITCH, True)
 
 MINIMUM_AREA = 20
 
@@ -47,8 +51,9 @@ def execute(context):
     df["weight"] = np.maximum(df["area"], MINIMUM_AREA) * df["floors"]
 
     # Handle types: the building tag first, the amenity tag overrides; amenity=childcare is a
-    # kindergarten (ADR-0229)
-    df["education_type"] = _education_sites.education_types(df)
+    # kindergarten when education_osm_read_all_sites is on (ADR-0229)
+    df["education_type"] = _education_sites.education_types(
+        df, context.config(_education_sites.READ_ALL_SITES_SWITCH))
 
     df = df[~df["education_type"].isna()].copy()
 
@@ -107,12 +112,15 @@ def report_sites_counted_once(site_report):
         return
 
     total = site_report["total"]
-    print("[education] sites counted once: dropped {} site polygons ({:.1f}% of the education weight)".format(
-        total["dropped_site_polygons"], 100 * total["dropped_weight_share"]))
+    print("[education] sites counted once: dropped {} site polygons ({:.1f}% of the education weight); "
+          "kept {} sites whose own building is typed otherwise".format(
+        total["dropped_site_polygons"], 100 * total["dropped_weight_share"],
+        total["kept_sites_own_building_typed_otherwise"]))
     for education_type, counts in site_report["by_education_type"].items():
-        print("[education]   {}: dropped {}/{} rows ({:.1f}% of its weight)".format(
+        print("[education]   {}: dropped {}/{} rows ({:.1f}% of its weight), kept {} sites whose own building "
+              "is typed otherwise".format(
             education_type, counts["dropped_site_polygons"], counts["rows_before"],
-            100 * counts["dropped_weight_share"]))
+            100 * counts["dropped_weight_share"], counts["kept_sites_own_building_typed_otherwise"]))
 
 def validate(context):
     return {
