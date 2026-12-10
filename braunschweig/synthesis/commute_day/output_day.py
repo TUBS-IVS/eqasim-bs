@@ -39,8 +39,9 @@ Aliased to ``synthesis.output``. Two things distinguish it from the vendored
 6. **The register of regular work locations** (issue #203). With ``braunschweig.regular_locations.enabled`` true the
    stage requests ``braunschweig.synthesis.regular_locations.stage`` and, after every writer above, writes
    ``<prefix>regular_locations.parquet`` and its JSON sidecar through
-   ``braunschweig.synthesis.regular_locations.output.write_register``. No other file changes. With the flag false
-   the stage is not requested and nothing of the register is written.
+   ``braunschweig.synthesis.regular_locations.output.write_register``, then its three report CSVs under
+   ``<output_path>/analysis/regular_locations/`` through ``...output.write_reports``. No other file changes. With the
+   flag false the stage is not requested and nothing of the register is written.
 
 The eqasim writer itself is NOT re-implemented: ``configure`` and ``execute`` are the vendored
 ones, run through the proxies of :mod:`braunschweig.synthesis.commute_day.day_view`.
@@ -53,6 +54,7 @@ every output file is byte-identical to the vendored stage's.
 from __future__ import annotations
 
 import logging
+import os
 from pathlib import Path
 
 import geopandas as gpd
@@ -119,6 +121,13 @@ _HELPER_MODULES = (_day_view, base, _portal_config_keys, _regular_output)
 KEY_REGULAR_LOCATIONS_ENABLED = "braunschweig.regular_locations.enabled"
 DEFAULT_REGULAR_LOCATIONS_ENABLED = True
 REGULAR_LOCATIONS_STAGE = "braunschweig.synthesis.regular_locations.stage"
+#: Directory of the register reports below ``output_path`` (the ``analysis/verbindungen`` convention) and the
+#: population they count, as written into every report header.
+REGULAR_LOCATIONS_REPORT_DIRECTORY = ("analysis", "regular_locations")
+REGULAR_LOCATIONS_REPORT_POPULATION = (
+    "residents of synthesis.population.enriched and, with cordon_enabled, the modelled in-commuters of "
+    "braunschweig.synthesis.incommuters; one register row per person, all of them"
+)
 
 #: Stages the pre-portal commutes read (declared only while the portal layer is on): the assigned work/education
 #: locations (a pair of frames) and the household home locations. Both are upstream of ``trips.final``.
@@ -435,6 +444,12 @@ def execute(context):
         regular = context.stage(REGULAR_LOCATIONS_STAGE)
         _regular_output.write_register(regular["register"], regular["diagnostics"], context.config("output_path"),
                                        context.config("output_prefix"))
+        _regular_output.write_reports(
+            regular["register"], regular["balance"],
+            os.path.join(context.config("output_path"), *REGULAR_LOCATIONS_REPORT_DIRECTORY),
+            provenance={"output_prefix": context.config("output_prefix"),
+                        "random_seed": regular["diagnostics"].get("random_seed"),
+                        "population": REGULAR_LOCATIONS_REPORT_POPULATION})
     else:
         logger.info("%s %s is false -- no register of regular work locations is written.", _LOG_TAG,
                     KEY_REGULAR_LOCATIONS_ENABLED)

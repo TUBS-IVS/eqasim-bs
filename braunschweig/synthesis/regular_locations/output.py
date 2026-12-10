@@ -26,6 +26,11 @@ Files (:func:`write_register`): ``<prefix>regular_locations.parquet`` and the JS
 ``<prefix>regular_locations.json`` (schema version, purposes, seed, configuration and the counts of
 :func:`register_counts`), each written through a temporary file in the target directory and ``os.replace``, so a
 crash never leaves a half-written file under the final name.
+
+Reports (:func:`write_reports`): three CSVs for ``<output_path>/analysis/regular_locations/``, each with a ``#``
+provenance header (:data:`REPORT_FILES`). Rates are only ever taken inside ONE residence group and Kreis (residents
+are synthesised and drawn, in-commuters are taken over as modelled: their shares are not comparable); the site report
+holds counts only.
 """
 from __future__ import annotations
 
@@ -67,6 +72,23 @@ REGISTER_COLUMNS = (
 )
 _BOOL_COLUMNS = ("employment_status_conflict", "work_fixed", "work_supplement_eligible")
 _STRING_COLUMNS = tuple(c for c in REGISTER_COLUMNS if c != "person_id" and c not in _BOOL_COLUMNS)
+
+#: Report files written by :func:`write_reports`, in this order (the keys of its return value's file names).
+REPORT_FILES = ("work_coverage.csv", "work_allocation_balance.csv", "work_by_site.csv")
+#: Keys the caller of :func:`write_reports` must give as ``provenance``.
+PROVENANCE_KEYS = ("output_prefix", "random_seed", "population")
+#: Values of ``commute_day_state`` the report counts (``braunschweig.synthesis.commute_day.state_stage``); a null is
+#: counted as ``none``, any other value raises.
+COMMUTE_DAY_STATES = ("at_workplace", "home", "absent")
+#: Label of a null in the coverage report (the same label as :func:`register_counts`).
+_NULL_LABEL = "null"
+#: ``residence_group`` value of the summed row of the site report.
+MODELLED_TOTAL = "modelled_total"
+#: The coverage breakdown: one row per combination of these columns inside a residence group and Kreis.
+COVERAGE_BREAKDOWN = (
+    "work_role", "work_role_source", "fixed_workplace_state", "fixed_workplace_evidence", "work_assignment_source",
+    "work_resolution", "work_unresolved_reason",
+)
 
 
 def register_counts(register: pd.DataFrame) -> dict:
@@ -153,3 +175,133 @@ def write_register(register: pd.DataFrame, diagnostics: dict, output_path: str, 
     logger.info("%s wrote %s (%d rows: %s) and %s", _LOG_TAG, parquet_path, len(frame),
                 ", ".join(f"{g} {sidecar['counts'][g]['rows']}" for g in RESIDENCE_GROUPS), sidecar_path)
     return [parquet_path, sidecar_path]
+
+
+# --------------------------------------------------------------------------- reports
+
+
+def _provenance_header(file_name: str, what: str, register: pd.DataFrame, provenance: dict) -> str:
+    missing = [k for k in PROVENANCE_KEYS if k not in provenance]
+    if missing:
+        raise ValueError(f"{_LOG_TAG} the report provenance lacks the key(s) {missing}")
+    counts = register["residence_group"].value_counts()
+    lines = [
+        f"# {file_name}: {what}",
+        "# Regular work locations (issue #203); source: the register of braunschweig.synthesis.regular_locations.stage.",
+        f"# Output prefix: {provenance['output_prefix']}",
+        f"# Register schema version {REGISTER_SCHEMA_VERSION}; random seed {provenance['random_seed']}",
+        f"# Population counted: {provenance['population']}",
+        "# Persons in the register: " + ", ".join(
+            f"{'residents' if g == RESIDENCE_GROUPS[0] else 'incommuters'} {int(counts.get(g, 0))}"
+            for g in RESIDENCE_GROUPS),
+    ]
+    return "\n".join(lines) + "\n"
+
+
+def _write_csv(path: str, header: str, frame: pd.DataFrame) -> None:
+    def _write(temporary):
+        with open(temporary, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(header)
+            frame.to_csv(handle, index=False, lineterminator="\n")
+
+    _replace_atomically(path, _write)
+
+
+def _coverage(register: pd.DataFrame) -> pd.DataFrame:
+    """Persons per residence group, Kreis and breakdown cell, with the share of the group's persons in the Kreis."""
+    keys = ["residence_group", "home_district", *COVERAGE_BREAKDOWN]
+    labelled = register[keys].astype(object).where(register[keys].notna(), _NULL_LABEL)
+    counts = labelled.groupby(keys, sort=True).size().rename("persons").reset_index()
+    # The denominator is the same residence group AND Kreis as the row; groups are never pooled.
+    counts["group_persons"] = counts.groupby(["residence_group", "home_district"])["persons"].transform("sum")
+    counts["share_of_group"] = counts["persons"] / counts["group_persons"]
+    return counts[["residence_group", "home_district", *COVERAGE_BREAKDOWN, "persons", "group_persons",
+                   "share_of_group"]]
+
+
+_SITE_COUNT_COLUMNS = (
+    "regular_members", "fixed_day_location", "supplementary_gravity", "incommuter_modelled",
+    "business_visitors_without_membership", "state_at_workplace", "state_home", "state_absent", "state_none",
+)
+
+
+def _by_site(register: pd.DataFrame) -> pd.DataFrame:
+    """Counts per ``work_site_id`` and residence group, plus the :data:`MODELLED_TOTAL` row (no rates).
+
+    ``regular_members``: persons whose regular location is on the site (``fixed_day_location``,
+    ``supplementary_gravity`` and ``incommuter_modelled`` split them by assignment source);
+    ``business_visitors_without_membership``: persons whose model-day work location is on the site with day evidence
+    ``business_only`` and whose regular site is another one or none; ``state_*``: the members by commute-day state.
+    """
+    states = register["commute_day_state"].astype(object)
+    bad = sorted(set(states.dropna()) - set(COMMUTE_DAY_STATES))
+    if bad:
+        raise ValueError(f"{_LOG_TAG} commute_day_state value(s) {bad} are outside {COMMUTE_DAY_STATES}")
+    members = register[register["work_site_id"].notna()]
+    member_states = members["commute_day_state"].astype(object)
+    indicators = pd.DataFrame({
+        "work_site_id": members["work_site_id"].astype(object).to_numpy(),
+        "residence_group": members["residence_group"].astype(object).to_numpy(),
+        "regular_members": 1,
+        "fixed_day_location": (members["work_assignment_source"] == "fixed_day_location").to_numpy(dtype=int),
+        "supplementary_gravity": (members["work_assignment_source"] == "supplementary_gravity").to_numpy(dtype=int),
+        "incommuter_modelled": (members["work_assignment_source"] == "incommuter").to_numpy(dtype=int),
+        **{f"state_{s}": (member_states == s).to_numpy(dtype=int) for s in COMMUTE_DAY_STATES},
+        "state_none": member_states.isna().to_numpy(dtype=int),
+    })
+    per_member = indicators.groupby(["work_site_id", "residence_group"]).sum()
+
+    visitors = register[(register["work_day_trip"] == "business_only") & register["work_day_site_id"].notna()
+                        & (register["work_day_site_id"] != register["work_site_id"]).fillna(True).astype(bool)]
+    per_visitor = visitors.groupby([visitors["work_day_site_id"].astype(object), visitors["residence_group"].astype(object)]
+                                   ).size().rename("business_visitors_without_membership")
+    per_visitor.index = per_visitor.index.set_names(["work_site_id", "residence_group"])
+
+    sites = sorted(set(per_member.index.get_level_values(0)) | set(per_visitor.index.get_level_values(0)))
+    full = pd.MultiIndex.from_product([sites, RESIDENCE_GROUPS], names=["work_site_id", "residence_group"])
+    table = per_member.reindex(full).join(per_visitor.reindex(full)).fillna(0).astype("int64")
+    table = table[list(_SITE_COUNT_COLUMNS)]
+    total = table.groupby(level="work_site_id").sum()
+    total["residence_group"] = MODELLED_TOTAL
+    total = total.reset_index().set_index(["work_site_id", "residence_group"])
+    out = pd.concat([table, total]).sort_index(level=0, sort_remaining=False)
+    out = out.reset_index()
+    order = {g: i for i, g in enumerate((*RESIDENCE_GROUPS, MODELLED_TOTAL))}
+    out = out.assign(_o=out["residence_group"].map(order)).sort_values(["work_site_id", "_o"], kind="mergesort")
+    return out.drop(columns="_o").reset_index(drop=True)
+
+
+def write_reports(register: pd.DataFrame, balance: pd.DataFrame, directory: str, *, provenance: dict) -> list[str]:
+    """Write the three report CSVs (:data:`REPORT_FILES`) into ``directory`` and return their paths.
+
+    ``directory`` is ``<output_path>/analysis/regular_locations`` (created); every file starts with ``#`` lines naming
+    the file, the output prefix, the schema version, the seed and the population counted, so ``pandas.read_csv(...,
+    comment="#")`` reads it. ``provenance`` must hold :data:`PROVENANCE_KEYS`.
+
+    * ``work_coverage.csv``: persons per residence group, Kreis and (role, role source, fixed-workplace state and
+      evidence, assignment source, resolution, unresolved reason); ``share_of_group`` is ``persons / group_persons``
+      with the persons of the same residence group and Kreis as denominator, never a pooled one.
+    * ``work_allocation_balance.csv``: the balance of ``work_allocation.allocate_regular_work`` as given.
+    * ``work_by_site.csv``: counts only per site (:func:`_by_site`).
+
+    Raises ``ValueError`` for a register that fails :func:`_check_register`, a missing provenance key or a
+    ``commute_day_state`` outside :data:`COMMUTE_DAY_STATES`.
+    """
+    _check_register(register)
+    os.makedirs(directory, exist_ok=True)
+    coverage, by_site = _coverage(register), _by_site(register)
+    content = (
+        ("work_coverage.csv", "persons per residence group, Kreis and role / source / assignment cell, with the share "
+                              "of the same residence group and Kreis (never pooled)", coverage),
+        ("work_allocation_balance.csv", "expected, fixed and added residents per origin zone and destination zone of "
+                                        "the gravity residual (residents only)", balance),
+        ("work_by_site.csv", "counts only per work site and residence group, plus modelled_total", by_site),
+    )
+    paths = []
+    for name, what, frame in content:
+        path = os.path.join(directory, name)
+        _write_csv(path, _provenance_header(name, what, register, provenance), frame)
+        paths.append(path)
+    logger.info("%s wrote %s (coverage %d rows, balance %d rows, sites %d rows)", _LOG_TAG, ", ".join(paths),
+                len(coverage), len(balance), len(by_site))
+    return paths

@@ -430,7 +430,9 @@ def _writer_context(tmp_path, regular_enabled, extra_stages=None):
 def _written_digests(directory):
     import hashlib
 
-    return {path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in sorted(directory.iterdir())}
+    # A directory is listed by name only: OFF must not create one, ON may add the report directory.
+    return {path.name: "directory" if path.is_dir() else hashlib.sha256(path.read_bytes()).hexdigest()
+            for path in sorted(directory.iterdir())}
 
 
 def test_off_writes_exactly_todays_files(tmp_path):
@@ -449,15 +451,24 @@ def _register_stub():
                                   work_resolution="building", work_assignment_source="fixed_day_location"),
                              dict(row, person_id=900, residence_group="incommuter", home_district="03154",
                                   work_resolution="building", work_assignment_source="incommuter")])
-    return {"register": register, "balance": pd.DataFrame(), "diagnostics": {"random_seed": 1234, "config": {}}}
+    balance = pd.DataFrame({"origin_id": ["03101000"], "destination_id": ["03103000"], "expected": [1.0], "fixed": [1],
+                            "added": [0], "signed_difference": [0], "overfilled": [False], "unresolved": [0],
+                            "unresolved_reason": [None]})
+    return {"register": register, "balance": balance, "diagnostics": {"random_seed": 1234, "config": {}}}
 
 
 def test_on_adds_only_the_register_files(tmp_path):
     OUTPUT.execute(_writer_context(tmp_path, regular_enabled=True, extra_stages={_REGULAR_STAGE: _register_stub()}))
     digests = _written_digests(tmp_path)
     register_files = {f"{_PREFIX}regular_locations.parquet", f"{_PREFIX}regular_locations.json"}
-    assert set(digests) == set(_FROZEN_OUTPUT_SHA256) | register_files
+    report_directory = tmp_path / "analysis" / "regular_locations"
+    # The reports live in their own directory (the analysis/verbindungen convention), so the files beside the
+    # writer's own stay today's set plus the register pair.
+    assert set(digests) == set(_FROZEN_OUTPUT_SHA256) | register_files | {"analysis"}
     assert {name: digests[name] for name in _FROZEN_OUTPUT_SHA256} == _FROZEN_OUTPUT_SHA256
+    assert sorted(path.name for path in report_directory.iterdir()) == [
+        "work_allocation_balance.csv", "work_by_site.csv", "work_coverage.csv"]
+    assert f"Output prefix: {_PREFIX}" in (report_directory / "work_coverage.csv").read_text(encoding="utf-8")
 
 
 def test_off_declares_no_stage():
