@@ -65,7 +65,7 @@ validation:
     2.29 million truck vehicle-km on the links of the study area; TS02 bus 204,200, rail 62,040, tram 9,723
     vehicle-km offered; TS03 congestion index 0.851, mean speed 43.9 km/h (one road class only, gap G04);
     TS05 7,250 access nodes, AC.1 1,175 (any peak window) / 701 (both windows). US01 205 residents per km2;
-    US04 land-use mix 0.300; US05 79.2 %; US07 97.5 % within 500 m/1 km straight line, 92.8 % with detour
+    US04 land-use mix 0.300; US05 79.1 %; US07 97.5 % within 500 m/1 km straight line, 92.8 % with detour
     factor 1.3; US08 mean straight-line distance to the nearest shop 367 m, education 575 m; US09 93.1 %
     with a shop and 87.0 % with an education facility within 1000 m; US12 41,570 workers within 7.5 km.
     CI11 5.9 % of car-driving residents drive a BEV or PHEV (BEV 4.3 %, PHEV 1.6 %); CI12 17.9 % drive
