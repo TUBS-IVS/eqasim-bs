@@ -131,33 +131,54 @@ def _parse_args(argv):
     return ns
 
 
-def _student_targets_path(ns) -> Path | None:
-    """The student targets file of the run: ``--student-targets`` when given, else the
-    :data:`STUDENT_TARGETS_FILE` of the ONE popsim stage directory under ``--sim-cache``, else
-    ``None``.
+def popsim_stage_directories(cache_root, *, recursive: bool) -> list:
+    """The popsim stage directories (:data:`POPSIM_STAGE_CACHE_GLOB`) under ``cache_root``, sorted.
 
-    The default must belong to the run whose persons are validated. The cache holds one directory
-    per popsim configuration (:data:`POPSIM_STAGE_CACHE_GLOB`), so with exactly one of them the
-    persons can only come from that stage. With several, the file of any of them may be stale (an
-    earlier configuration with student entries next to a newer one without): the default is
-    refused with a WARNING asking for ``--student-targets``. A modification-time rule is not used:
-    the stage writes the file BEFORE the later stages write the persons, and copying a cache
-    without preserving times reorders the files.
+    ``recursive``: search at any depth (a ``--sim-cache`` may be a parent of the cache), or only the
+    direct children (the synpp working directory itself, whose stage directories are its children;
+    a copied cache below it belongs to another run).
+    """
+    root = Path(cache_root)
+    found = root.rglob(POPSIM_STAGE_CACHE_GLOB) if recursive else root.glob(POPSIM_STAGE_CACHE_GLOB)
+    return sorted(p for p in found if p.is_dir())
+
+
+def student_targets_candidate(stage_dirs) -> tuple[Path | None, str]:
+    """The :data:`STUDENT_TARGETS_FILE` path of the ONE popsim stage directory of a cache.
+
+    Returns ``(path, "")``, or ``(None, reason)`` when ``stage_dirs`` does not hold exactly one
+    directory. The path is not checked for existence: the stage directory of a run without a
+    student entry holds no such file.
+
+    The file must belong to the run whose persons are validated. The cache holds one directory
+    per popsim configuration, so with exactly one of them the persons can only come from that
+    stage. With several, the file of any of them may be stale (an earlier configuration with
+    student entries next to a newer one without), so none is chosen. A modification-time rule is
+    not used: the stage writes the file BEFORE the later stages write the persons, and copying a
+    cache without preserving times reorders the files.
+    """
+    stage_dirs = list(stage_dirs)
+    if len(stage_dirs) != 1:
+        return None, "%d popsim stage directories (%s): their %s cannot be matched to the validated persons" % (
+            len(stage_dirs), [p.name for p in stage_dirs], STUDENT_TARGETS_FILE)
+    return stage_dirs[0] / STUDENT_TARGETS_FILE, ""
+
+
+def _student_targets_path(ns) -> Path | None:
+    """The student targets file of the run: ``--student-targets`` when given, else the file of the
+    ONE popsim stage directory under ``--sim-cache`` (:func:`student_targets_candidate`), else
+    ``None``. Several stage directories are refused with a WARNING asking for ``--student-targets``.
     """
     if ns.student_targets is not None:
         return Path(ns.student_targets)
     if ns.sim_cache is None:
         return None
-    stage_dirs = sorted(p for p in Path(ns.sim_cache).rglob(POPSIM_STAGE_CACHE_GLOB) if p.is_dir())
+    stage_dirs = popsim_stage_directories(ns.sim_cache, recursive=True)
+    path, reason = student_targets_candidate(stage_dirs)
     if len(stage_dirs) > 1:
-        LOGGER.warning(
-            "%d popsim stage directories under %s (%s): their %s cannot be matched to the validated "
-            "persons, so none is used; pass --student-targets <the stage file of this run>.",
-            len(stage_dirs), ns.sim_cache, [p.name for p in stage_dirs], STUDENT_TARGETS_FILE)
-        return None
-    if not stage_dirs:
-        return None
-    return stage_dirs[0] / STUDENT_TARGETS_FILE
+        LOGGER.warning("%s under %s, so none is used; pass --student-targets <the stage file of this run>.",
+                       reason, ns.sim_cache)
+    return path
 
 
 def _load_student_targets(ns) -> pd.DataFrame | None:
@@ -294,6 +315,10 @@ def _student_participation_fit_report(persons: pd.DataFrame, geo: pd.DataFrame,
     """
     columns = [c for c in ("person_id", "household_id", "age", "P_TAET", "has_pt_subscription")
                if c != "has_pt_subscription" or c in persons.columns]
+    missing = [c for c in columns if c not in persons.columns]
+    if missing:
+        raise KeyError(f"student participation fit: the persons table lacks column(s) {missing} "
+                       f"(has {list(persons.columns)}); the source must export them")
     persons_kreis = persons[columns].merge(geo[["household_id", "ars5"]], on="household_id", how="left")
     persons_kreis = persons_kreis.dropna(subset=["ars5"]).drop(columns="household_id")
     return PF.student_participation_fit(trips, persons_kreis, student_targets)

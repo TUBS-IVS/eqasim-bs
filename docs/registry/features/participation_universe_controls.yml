@@ -284,7 +284,10 @@ notes: >-
   derived in mid.participation.derive_student_status_seed_columns. Consistency: the two age-range pairs
   replace the 18-plus pair, the two at-most pairs follow (rules: docs/codebase/notes/popsim-input-consistency.md).
   The realised fit is reported by participation_fit.student_participation_fit
-  (run_population_validation --student-targets), a fit to the targets, not a validation. The smoke key
+  (run_population_validation --student-targets), a fit to the targets, not a validation. The analysis
+  suite passes the file of the ONE popsim stage directory in analysis_working_directory; when it cannot
+  (key unset, several stage directories, no file) it records population_validation.student_fit as
+  skipped in analysis_suite_summary.json, and education_18plus then stays in the universe fit. The smoke key
   braunschweig.population.popsim.assemble_batches_only (volatile; writes the batch folders and reports,
   then stops before PopulationSim) serves the one-batch smoke of ADR-0211. Refusals, defaults and the
   home areas: popsim/stage/config_keys.py.
