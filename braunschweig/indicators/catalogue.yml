@@ -819,7 +819,10 @@ indicators:
 # reproduction of the paper's appendix; the authors state they carry unknown error. Stevens (2017)
 # is the main methodological critique and is cited with them. mechanism tags how the model can
 # produce the relation: input_inherited (from synthesised attributes), mechanistic (mode or
-# destination choice uses the explanatory variable, partly calibrated by region type), emergent.
+# destination choice uses the explanatory variable, partly calibrated by region type), emergent,
+# definitional (the outcome is computed from the explanatory; listed to close the chain urban
+# structure -> travel behaviour -> climate impact, not as a test). Every hypothesis names at least
+# one source; what else drives both sides is listed under confounders.
 # The hypotheses are collinear along the urban-rural axis and form ONE check. A sign check across municipalities
 # is a plausibility check of the model, not a test of the literature: mode and destination choice
 # are model mechanisms, so the model can reproduce a relation by construction.
@@ -871,8 +874,63 @@ hypotheses:
   outcome: MB10
   mechanism: input_inherited
   expected_sign: "+"
-  statement: Better transit access goes with more residents without a car (own hypothesis; car availability is a synthesised attribute, so the relation is largely inherited from the population synthesis).
-  sources: []
+  statement: Better transit access goes with more residents without a car. Van Acker & Witlox (2010, structural equation model, Ghent) show that the built environment shapes car ownership, which in turn mediates its effect on car use; Cullinane (2002, survey of 389 students in Hong Kong) reports good public transport as a stated reason not to buy a car (limited transferability). Transit access as the specific variable is this catalogue's reading of them. Car availability is a synthesised attribute, so in the model the relation is largely inherited from the population synthesis.
+  sources: [VAN_ACKER_WITLOX_2010, CULLINANE_2002]
+- id: H08
+  explanatory: US12
+  outcome: MB17
+  mechanism: mechanistic
+  expected_sign: "-"
+  statement: More jobs near home go with fewer car driver km. Destination accessibility is the D with the largest VMT elasticities in the meta-analysis (job accessibility by auto -0.20, 5 studies; distance to downtown -0.22, 3 studies). US12 is a straight-line proximity count, not the travel-time accessibility of those studies.
+  sources: [EWING_CERVERO_2010, STEVENS_2017]
+- id: H09
+  explanatory: US01
+  outcome: CI07
+  mechanism: mechanistic
+  expected_sign: "-"
+  statement: Higher density goes with a lower transport CO2 footprint per resident. Newman & Kenworthy (1989) find that per-capita gasoline use of cities differs mainly with land use and transport planning, not only with price and income (their statistical method is disputed). Holz-Rau, Scheiner & Sicks (2014) find that residents of large and dense places make more or longer long-distance journeys, which the model cannot see (confounder C03), so the model relation is biased toward this sign; Holz-Rau & Scheiner (2019) warn that the reduction potential of land-use planning is limited.
+  sources: [NEWMAN_KENWORTHY_1989, HOLZ_RAU_SCHEINER_SICKS_2014, HOLZ_RAU_SCHEINER_2019]
+- id: H10
+  explanatory: MB17
+  outcome: CI07
+  mechanism: definitional
+  expected_sign: "+"
+  statement: More car driver km go with a larger CO2 footprint per resident. True by construction (activity times per-km emission factor, the activity-based accounting of BISKO with HBEFA factors); listed to close the chain from behaviour to climate impact. The informative part is the spread of CO2 per car-km between municipalities, which follows the fleet assignment (CI11, CI12).
+  sources: [BISKO, HBEFA]
+
+# --- Confounders of the MOB-06 relations (task step: influence and disturbance variables) ----
+# What else drives both sides of a hypothesis, and how the model treats it. The municipality-level
+# gradient check controls for none of them; the person-group breakdown of the long table (income
+# quintile, car availability, age band) is the model's means to compare within groups.
+confounders:
+- id: C01
+  name_en: Residential self-selection
+  name_de: Residentielle Selbstselektion
+  hypotheses: [H01, H02, H03, H04, H05, H06, H08, H09]
+  statement: People choose where to live partly by their travel preferences, so an observed built-environment association mixes an effect of the place and one of the preference. A review of 38 studies found a significant built-environment influence remaining after controlling for self-selection in virtually all of them, its practical size seldom assessed (Cao, Mokhtarian & Handy 2009).
+  model_treatment: The model has no travel attitudes and no residential choice; homes come from the population synthesis. A model relation therefore has no self-selection part. It shows the built-environment effect as the choice models encode it and is no estimate of the observed association.
+  sources: [CAO_MOKHTARIAN_HANDY_2009]
+- id: C02
+  name_en: Income and car ownership
+  name_de: Einkommen und Pkw-Besitz
+  hypotheses: [H01, H02, H05, H07, H08, H09]
+  statement: Car ownership is shaped by the built environment and by household characteristics and mediates their effect on car use (Van Acker & Witlox 2010); income drives car ownership and travel distance alike.
+  model_treatment: Income and car availability are synthesised person attributes (input_inherited). The long table breaks every person-based indicator down by income quintile and car availability; a comparison within these groups is the model's control.
+  sources: [VAN_ACKER_WITLOX_2010]
+- id: C03
+  name_en: Long-distance and non-working-day travel (compensation)
+  name_de: Fernreisen und Verkehr außerhalb des Werktags (Kompensation)
+  hypotheses: [H01, H08, H09]
+  statement: Residents of large and dense places travel shorter distances in daily life but make more or longer long-distance journeys (Holz-Rau, Scheiner & Sicks 2014), so lower everyday emissions can be offset.
+  model_treatment: The model covers one average working day inside the model area; long-distance, weekend and air travel are absent. Relations to car km and to the CO2 footprint are therefore biased toward denser = less, and the model cannot test compensation.
+  sources: [HOLZ_RAU_SCHEINER_SICKS_2014, HOLZ_RAU_SCHEINER_2019]
+- id: C04
+  name_en: Ecological correlation across municipalities
+  name_de: Ökologische Korrelation über Gemeinden
+  hypotheses: [H01, H02, H03, H04, H05, H06, H07, H08, H09, H10]
+  statement: A correlation across areal units need not hold for the individuals in them and can differ in size and sign (Robinson 1950).
+  model_treatment: The check runs across municipalities that differ in size by orders of magnitude, unweighted and without p-values, so a sign is a statement about municipalities only. Grid-level and person-level analyses are possible from the long table and the archive.
+  sources: [ROBINSON_1950]
 
 # --- Simulation-output gaps: what the archive does not hold, and how to get it -----------------
 output_gaps:
@@ -1095,6 +1153,41 @@ sources:
     reference: Stevens, M.R. (2017). Does compact development make people drive less? Journal of the American Planning Association 83(1), 7-18.
     url: https://doi.org/10.1080/01944363.2016.1240044
     checked: metadata verified; content not read
+  NEWMAN_KENWORTHY_1989:
+    short: Newman & Kenworthy 1989
+    reference: Newman, P.W.G., Kenworthy, J.R. (1989). Gasoline consumption and cities - a comparison of U.S. cities with a global survey. Journal of the American Planning Association 55(1), 24-37.
+    url: https://doi.org/10.1080/01944368908975398
+    checked: metadata verified (Crossref 2026-12-10); finding from the TRID abstract (trid.trb.org/view/1182601); full text not read
+  CAO_MOKHTARIAN_HANDY_2009:
+    short: Cao, Mokhtarian & Handy 2009
+    reference: Cao, X., Mokhtarian, P.L., Handy, S.L. (2009). Examining the impacts of residential self-selection on travel behaviour - a focus on empirical findings. Transport Reviews 29(3), 359-395.
+    url: https://doi.org/10.1080/01441640802539195
+    checked: metadata verified (Crossref 2026-12-10); finding from the abstract; full text not read
+  VAN_ACKER_WITLOX_2010:
+    short: Van Acker & Witlox 2010
+    reference: Van Acker, V., Witlox, F. (2010). Car ownership as a mediating variable in car travel behaviour research using a structural equation modelling approach to identify its dual relationship. Journal of Transport Geography 18(1), 65-74.
+    url: https://doi.org/10.1016/j.jtrangeo.2009.05.006
+    checked: metadata verified (Crossref 2026-12-10); finding from the abstract; full text not read
+  CULLINANE_2002:
+    short: Cullinane 2002
+    reference: Cullinane, S. (2002). The relationship between car ownership and public transport provision - a case study of Hong Kong. Transport Policy 9(1), 29-39.
+    url: https://doi.org/10.1016/S0967-070X(01)00028-2
+    checked: metadata verified (Crossref 2026-12-10); finding from the abstract (EconPapers); full text not read
+  HOLZ_RAU_SCHEINER_SICKS_2014:
+    short: Holz-Rau, Scheiner & Sicks 2014
+    reference: Holz-Rau, C., Scheiner, J., Sicks, K. (2014). Travel distances in daily travel and long-distance travel - what role is played by urban form? Environment and Planning A 46(2), 488-507.
+    url: https://doi.org/10.1068/a4640
+    checked: metadata and abstract verified (Crossref 2026-12-10); full text not read
+  HOLZ_RAU_SCHEINER_2019:
+    short: Holz-Rau & Scheiner 2019
+    reference: Holz-Rau, C., Scheiner, J. (2019). Land-use and transport planning - a field of complex cause-impact relationships. Thoughts on transport growth, greenhouse gas emissions and the built environment. Transport Policy 74, 127-137.
+    url: https://doi.org/10.1016/j.tranpol.2018.12.004
+    checked: metadata verified (Crossref 2026-12-10); abstract read (Semantic Scholar); full text not read
+  ROBINSON_1950:
+    short: Robinson 1950
+    reference: Robinson, W.S. (1950). Ecological correlations and the behavior of individuals. American Sociological Review 15(3), 351-357.
+    url: https://doi.org/10.2307/2087176
+    checked: metadata verified (Crossref 2026-12-10); content not re-read
   TIRICO_2026:
     short: Tirico et al. 2026
     reference: Tirico, M., Le Bescond, V., Sengelin, D., Gastineau, P., Charvolin-Volta, P., Soulhac, L. (2026). Characterizing human exposure to traffic-related air pollution through daily activities using an agent-based framework. Environment International.

@@ -10,8 +10,8 @@ explains how to read and run it and does not repeat it. Maintainer rules:
 ## What it is
 
 A literature-based catalogue of indicators of urban structure (MOB-03), travel behaviour (MOB-04),
-transport climate impact (MOB-05) and transport-system performance, with the hypotheses of MOB-06,
-and two stages that compute every computable indicator after a run:
+transport climate impact (MOB-05) and transport-system performance, with the hypotheses of MOB-06
+and the confounders that bound them (ADR-0221 D13), and two stages that compute every computable indicator after a run:
 
 | Stage | Reads | Writes (own stage directory) |
 |---|---|---|

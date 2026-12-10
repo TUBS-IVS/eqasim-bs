@@ -57,6 +57,17 @@
 - **D12. MOB-06 hypotheses are a model-internal gradient check:** Spearman across municipalities, at least 20
   usable municipalities, no p-values, each hypothesis tagged `input_inherited`, `mechanistic` or `emergent`; never
   reported as confirmation of the literature.
+- **D13 (added 2026-12-10, MS2.1 report). The MOB-06 matrix covers all three groups and its confounders.** Set by the
+  session preparing the MS2.1 report (Claude), not yet seen by the owner. The task plan asks for hypotheses between
+  urban structure, behaviour AND climate impact, with influence and disturbance variables; H01-H07 covered structure
+  -> behaviour only and H07 had no source. Added: a source for H07 (Van Acker & Witlox 2010; Cullinane 2002);
+  H08 job proximity -> car driver km (the D with the largest VMT elasticities); H09 density -> CO2 footprint
+  (CI07) and H10 car driver km -> CI07, tagged with the new mechanism `definitional`; a `confounders` block
+  (self-selection, income and car ownership, long-distance compensation, ecological correlation), each with its
+  model treatment. The catalogue now refuses a hypothesis without a source, an unknown mechanism and a confounder
+  that names an unknown hypothesis. Every new source is metadata-verified via Crossref; its finding comes from the
+  abstract, as its `checked` field says. H09 and H10 stay `indicator_missing` until CI07 exists (issue 692).
+  Reverse: delete the entries; nothing else reads them.
 
 ## Rejected
 
