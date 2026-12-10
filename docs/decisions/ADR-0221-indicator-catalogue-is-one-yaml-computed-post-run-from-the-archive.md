@@ -66,8 +66,11 @@
   (self-selection, income and car ownership, long-distance compensation, ecological correlation), each with its
   model treatment. The catalogue now refuses a hypothesis without a source, an unknown mechanism and a confounder
   that names an unknown hypothesis. Every new source is metadata-verified via Crossref; its finding comes from the
-  abstract, as its `checked` field says. H09 and H10 stay `indicator_missing` until CI07 exists (issue 692).
-  Reverse: delete the entries; nothing else reads them.
+  abstract, as its `checked` field says. H09 and H10 are `indicator_missing` and the present wiring cannot
+  evaluate them even once CI07 exists (issue 692): the gradient check runs only in the compute stage, on that
+  stage's own table, and CI07 comes from the emission chain, which the compute stage must not depend on (D2).
+  Evaluating them needs the check to run on a table that also holds the climate-stage rows; that step is not
+  built and belongs to the CI07 work. Reverse: delete the entries; nothing else reads them.
 
 ## Rejected
 
