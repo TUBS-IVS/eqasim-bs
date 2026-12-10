@@ -854,6 +854,36 @@ config:
   # 0.5, a parameter set here, not a measured share: a broken join of the trip table must stop the stage, days with
   # business trips only are legitimately other.
   braunschweig.shift_days.exchange_max_unclassified_share: 0.5
+  # Floors of the documented shift sites in the workplace exchange (issue #709 part 2; rules in
+  # braunschweig.synthesis.shift_days.site_floors): each site of the site table gets a minimum number of persons per
+  # shift class, whose slots are reserved per cell and drawn and paired first. Nobody's day changes, flows and
+  # facility loads stay as assigned. false = the three tables below are not read and the exchange is byte-identical
+  # to the one without floors.
+  braunschweig.shift_days.site_floors_enabled: true
+  # The WZ 2008 division of each documented shift site (relative to data_path; data record shift_site_sectors). A
+  # site that the pinned-sites table above does not list raises.
+  braunschweig.shift_days.site_sectors_path: braunschweig/svb/shift_site_sectors.csv
+  # National shares of shift and night work by WZ division, Mikrozensus 2023 (relative to data_path; data record
+  # mikrozensus_shift_work_by_division). ASSUMPTION: the national division shares are applied to single sites;
+  # the site's own shift share is unknown, so every floor rests on this assumption.
+  braunschweig.shift_days.sector_shift_shares_path: braunschweig/svb/mikrozensus_shift_work_by_division.csv
+  # Own shares of shift and night work of documented sites whose division has no statistics row, from documented
+  # counts of persons in shift systems (relative to data_path; the source is offline, see the data record
+  # shift_site_shift_shares). A site is in this table or in the site table above, never in both. ASSUMPTION: the
+  # counts of their year are applied to the site's workers in the model.
+  braunschweig.shift_days.site_shift_shares_path: braunschweig/svb/shift_site_shift_shares.csv
+  # Warn when fewer than this share of a floor site's workers carry a class read from the trip table (ASSUMPTION:
+  # set, not measured).
+  braunschweig.shift_days.site_floors_warn_min_class_read_rate: 0.5
+  # Warn when a class misses more than this share of its floor persons in the reservation (ASSUMPTION: set, not
+  # measured).
+  braunschweig.shift_days.site_floors_warn_shortfall_rate: 0.5
+  # Warn when at least this share of a class's reserved slots ends without a person of the class; null = the level
+  # from which the exchange warns on persons without a partner (a third of exchange_max_no_partner_share above).
+  # ASSUMPTION: set, not measured.
+  braunschweig.shift_days.site_floors_warn_unpaired_rate: null
+  # Passes of the balancing that splits a floor over the home cells (site_floors). ASSUMPTION: set, not measured.
+  braunschweig.shift_days.site_floors_max_iterations: 1000
   # The night shift day (issue #709, ADR-0219 decision 13; rule in
   # braunschweig.synthesis.shift_days.night_return, applied by the reporting-day stage
   # braunschweig.synthesis.commute_day.trips_day_stage): for a person with an evening day that ends open at the
