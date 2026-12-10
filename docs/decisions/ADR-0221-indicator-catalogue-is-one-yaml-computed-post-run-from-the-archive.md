@@ -82,6 +82,9 @@
 ## Open points (owner)
 
 - The HBEFA 5.1 tables (licence obtained 2026-12, preparation in issue 688); which CO2 quantity (CO2_rep vs
-  CO2_TOTAL); the WTW factor table to commit (TREMOD/BISKO).
+  CO2_TOTAL); the WTW factor table to commit (TREMOD/BISKO). Read 2026-12-10: the BISKO method paper (catalogue
+  source BISKO, 7th edition, balance year 2024) tabulates well-to-wheel factors itself: petrol 0.336 and diesel
+  0.339 t CO2e/MWh for 2024 including the biofuel blend (Table 10, p. 26; gas vehicles are counted with petrol or
+  diesel), federal grid mix 0.420 t CO2e/MWh (Table 6, p. 18). Committing them is still the owner's decision.
 - Whether the catalogue's selection (47 entries, 34 computed now) is the MS2.1 selection or needs cutting.
 
