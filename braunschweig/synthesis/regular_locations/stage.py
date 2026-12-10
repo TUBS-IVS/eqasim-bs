@@ -381,7 +381,8 @@ def execute(context):
         missing = [c for c in _PERSON_DONOR_COLUMNS if c not in persons.columns]
         if missing:
             raise KeyError(f"{_LOG_TAG} the residents lack the MiD donor column(s) {missing}; {KEY_FIXED_WORKPLACE_SOURCE}"
-                           f" 'mid' needs the MiD producer (set it to 'none' or {KEY_ENABLED}: false otherwise)")
+                           f" 'mid' needs the MiD producer; a non-MiD producer (no P_TAET, no own-workplace marker) must set"
+                           f" {KEY_ENABLED}: false, 'none' only drops the P_ARB_ENTF answer within a MiD-producer run")
         donor_columns = ["person_id", *_PERSON_DONOR_COLUMNS] + [
             c for c in (_fixed_workplace.ATTRIBUTE_SOURCE_HOUSEHOLD_COLUMN,
                         _fixed_workplace.ATTRIBUTE_SOURCE_PERSON_COLUMN) if c in persons.columns]
