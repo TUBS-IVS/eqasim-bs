@@ -12,8 +12,14 @@ Two log formats exist, one per integerizing mode:
   their logs carry no per-100 m status line. A 100 m zone takes the outcome of its ZENSUS1km parent's
   rounding (:func:`zone_status_from_roundings`): ``smart_rounded`` when that rounding left a zone or row
   shortfall (the log says smart_round then adds round-ups outside the search, the counterpart of the
-  sequential smart-rounding fallback), else ``optimal`` (status OPTIMAL) or ``feasible`` (status
-  FEASIBLE: the search met every constraint, optimality not proven).
+  sequential smart-rounding fallback), else ``optimal`` (status OPTIMAL), ``feasible`` (status
+  FEASIBLE: the search met every constraint, optimality not proven) or ``unsolved`` (any other status).
+  ``smart_rounded`` is here an UPPER BOUND: every zone of such a parent carries it, although the
+  round-ups touch only some of them, and a row shortfall (parent weight not placed) is no round-up.
+
+One log may hold both formats: a simultaneous call that does not succeed is integerized by the sequential
+path (``braunschweig.popsim.stage.solver_path_gate``), which then logs its sub-zones one by one. The
+report therefore takes the sequential status where a zone has one and the parent outcome otherwise.
 """
 from __future__ import annotations
 
@@ -23,6 +29,8 @@ from pathlib import Path
 from typing import Union
 
 import pandas as pd
+
+from braunschweig.popsim import cells
 
 logger = logging.getLogger(__name__)
 
@@ -34,7 +42,10 @@ _CONVERGED_FALSE = re.compile(r"converged False iter")
 _SIMUL_SUMMARY = re.compile(
     r"\[simul controlled\] (?P<geography>\S+): method (?P<method>[^,]+), status (?P<status>\w+),"
     r".*?zone shortfall (?P<zone_shortfall>\d+), row shortfall (?P<row_shortfall>\d+)")
-_CELL_100M = re.compile(r"CRS3035RES100mN(?P<north>\d+)E(?P<east>\d+)$")
+#: Zone status per status word of a simultaneous rounding without a shortfall; any other word is
+#: :data:`STATUS_UNSOLVED` (never counted as exactly rounded).
+_ROUNDING_STATUS = {"OPTIMAL": "optimal", "FEASIBLE": "feasible"}
+STATUS_UNSOLVED = "unsolved"
 
 ROUNDING_COLUMNS = ["batch", "geography", "level", "status", "zone_shortfall", "row_shortfall"]
 
@@ -86,12 +97,10 @@ def classify_simultaneous_roundings(work_dir: Union[str, Path]) -> pd.DataFrame:
 
 def parent_1km_geography(zensus100m: str) -> str | None:
     """The ZENSUS1km rounding geography that contains a ZENSUS100m cell id, or ``None`` for another form."""
-    match = _CELL_100M.match(str(zensus100m))
-    if match is None:
+    try:
+        return "ZENSUS1km_" + cells.derive_1km_parent_id(str(zensus100m))
+    except ValueError:  # not a 100 m INSPIRE id
         return None
-    north = int(match.group("north")) // 1000 * 1000
-    east = int(match.group("east")) // 1000 * 1000
-    return f"ZENSUS1km_CRS3035RES1000mN{north}E{east}"
 
 
 def zone_status_from_roundings(zensus100m_ids, roundings: pd.DataFrame) -> pd.DataFrame:
@@ -112,7 +121,7 @@ def zone_status_from_roundings(zensus100m_ids, roundings: pd.DataFrame) -> pd.Da
         if row["zone_shortfall"] > 0 or row["row_shortfall"] > 0:
             status.append("smart_rounded")
         else:
-            status.append("optimal" if row["status"] == "OPTIMAL" else "feasible")
+            status.append(_ROUNDING_STATUS.get(row["status"], STATUS_UNSOLVED))
     frame = pd.DataFrame({"zensus100m": ids, "status": status, "parent_1km": parents})
     n_missing = int((frame["status"] == "not_logged").sum())
     level = logging.WARNING if n_missing else logging.INFO

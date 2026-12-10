@@ -303,3 +303,32 @@ def test_simultaneous_roundings_give_each_100m_zone_its_parent_outcome(tmp_path,
         assert "(smart_rounded minus exactly_rounded): 2.500" in summary
     else:
         assert "unavailable (no smart_rounded zones" in summary
+
+
+def test_a_log_with_both_formats_keeps_the_sequential_status_and_fills_the_rest_from_the_parent(tmp_path):
+    """A simultaneous call that does not succeed is integerized sequentially, so one log holds both
+    formats. The sequential lines must not switch the report back to "all other zones unknown", and a
+    status word other than OPTIMAL / FEASIBLE is never counted as exactly rounded."""
+    failed_zone, sequential_zone = "CRS3035RES100mN4100E4100", "CRS3035RES100mN4200E4200"
+    log = (_SIMUL.format(geo="ZENSUS1km_CRS3035RES1000mN1000E1000", status="OPTIMAL", zone=0, row=0)
+           + _SIMUL.format(geo="ZENSUS1km_CRS3035RES1000mN4000E4000", status="INFEASIBLE", zone=0, row=0)
+           + _SIMUL.format(geo="ZENSUS1km_CRS3035RES1000mN5000E5000", status="NOT_SOLVED", zone=0, row=0)
+           + f"INFO - sequential_integerizing zone_id {failed_zone}\n"
+           + f"INFO - sequential_integerizing zone_id {sequential_zone}\n"
+           + f"ERROR - Integerizer failed for ZENSUS1km_X_ZENSUS100m_{failed_zone} status INFEASIBLE\n")
+    _write_log(str(tmp_path / "batch_000" / "output" / "populationsim.log"), log)
+    cells = ["CRS3035RES100mN1100E1200", failed_zone, sequential_zone, "CRS3035RES100mN5100E5100"]
+    error_long = pd.DataFrame({"zensus100m": cells, "control": ["c1"] * 4, "realised": [5, 2, 4, 1],
+                               "target": [5, 5, 4, 1], "abs_error": [0, 3, 0, 0], "batch": ["batch_000"] * 4})
+    out = rep.build_outputs(error_long, zf.classify_zones(str(tmp_path)),
+                            roundings=zf.classify_simultaneous_roundings(str(tmp_path)))
+    status_of = out["error_by_control"].set_index("status")["n_cells"].to_dict()
+    # parent OPTIMAL -> optimal; the two sequential zones keep their own status (not the parent's
+    # INFEASIBLE); the zone of the NOT_SOLVED parent without a sequential line is unsolved; none unknown.
+    assert status_of == {"optimal": 2, "smart_rounded": 1, "unsolved": 1}
+    stratum = out["feasibility_by_batch"]
+    sequential_rows = stratum[stratum["level"] == rep.SEQUENTIAL_LEVEL]
+    assert sequential_rows["n_roundings"].sum() == 2 and sequential_rows["zone_shortfall"].isna().all()
+    rep.write_report(out, tmp_path)
+    summary = (tmp_path / "integerizer_quality" / "summary.md").read_text(encoding="utf-8")
+    assert "upper bound" in summary and "nan" not in summary

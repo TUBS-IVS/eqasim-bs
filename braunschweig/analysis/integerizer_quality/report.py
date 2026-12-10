@@ -15,6 +15,10 @@ logger = logging.getLogger(__name__)
 
 #: Zone statuses whose rounding met every constraint (sequential OPTIMAL, simultaneous OPTIMAL or FEASIBLE).
 EXACT_STATUSES = ("optimal", "feasible")
+#: Status source text of zones that take their ZENSUS1km parent's simultaneous rounding outcome.
+PARENT_OUTCOME_SOURCE = "simultaneous ZENSUS1km roundings (parent outcome)"
+#: ``level`` of the stratum rows that count sequentially integerized 100 m zones in a log with both formats.
+SEQUENTIAL_LEVEL = "ZENSUS100m_sequential"
 
 
 def build_outputs(error_long: pd.DataFrame, zones: pd.DataFrame, *, roundings: pd.DataFrame | None = None,
@@ -30,9 +34,10 @@ def build_outputs(error_long: pd.DataFrame, zones: pd.DataFrame, *, roundings: p
     zones:
         Zone feasibility frame from ``zone_feasibility.classify_zones`` (sequential runs).
     roundings:
-        Simultaneous rounding calls from ``zone_feasibility.classify_simultaneous_roundings``. Used when
-        ``zones`` is empty (the production runs log no per-100 m status): each 100 m zone then takes the
-        outcome of its ZENSUS1km parent's rounding, and the stratum table counts the rounding calls.
+        Simultaneous rounding calls from ``zone_feasibility.classify_simultaneous_roundings`` (the
+        production runs log no per-100 m status): a 100 m zone without a sequential status in ``zones``
+        takes the outcome of its ZENSUS1km parent's rounding, and the stratum table counts the rounding
+        calls (plus, in a log with both formats, the sequential zones as level ``SEQUENTIAL_LEVEL``).
 
     Returns
     -------
@@ -40,21 +45,34 @@ def build_outputs(error_long: pd.DataFrame, zones: pd.DataFrame, *, roundings: p
         ``error_by_control``, ``cell_summary``, ``feasibility_by_batch``,
         ``error_by_kreis`` (real per-Kreis aggregation when KREIS available).
     """
-    use_roundings = zones.empty and roundings is not None and not roundings.empty
+    has_zones = not zones.empty
+    use_roundings = roundings is not None and not roundings.empty
+    # A zone's own sequential line wins; the parent outcome fills the zones without one (a log holds
+    # both formats when a simultaneous call fell back to the sequential path).
+    status = (zones[["zensus100m", "status"]].drop_duplicates("zensus100m") if has_zones
+              else pd.DataFrame(columns=["zensus100m", "status"]))
     if use_roundings:
         from braunschweig.analysis.integerizer_quality.zone_feasibility import zone_status_from_roundings
-        status = zone_status_from_roundings(error_long["zensus100m"], roundings)[["zensus100m", "status"]]
-        status_source = "simultaneous ZENSUS1km roundings (parent outcome)"
-    elif not zones.empty:
-        status = zones[["zensus100m", "status"]].drop_duplicates("zensus100m")
-        status_source = "sequential per-zone lines"
-    else:
-        status = pd.DataFrame(columns=["zensus100m", "status"])
-        status_source = "none"
-        logger.warning("[integerizer_quality] the batch logs hold neither sequential zone lines nor "
-                       "simultaneous rounding summaries: every zone status is unknown")
+        without_line = error_long.loc[~error_long["zensus100m"].isin(status["zensus100m"]), "zensus100m"]
+        if len(without_line):
+            status = pd.concat(
+                [status, zone_status_from_roundings(without_line, roundings)[["zensus100m", "status"]]],
+                ignore_index=True)
+    status_source = {(True, False): "sequential per-zone lines",
+                     (False, True): PARENT_OUTCOME_SOURCE,
+                     (True, True): "sequential per-zone lines where a zone has one, else " + PARENT_OUTCOME_SOURCE,
+                     (False, False): "none"}[(has_zones, use_roundings)]
     err = error_long.merge(status, on="zensus100m", how="left")
     err["status"] = err["status"].fillna("unknown")
+    n_zones = int(err["zensus100m"].nunique())
+    n_unknown = int(err.loc[err["status"] == "unknown", "zensus100m"].nunique())
+    if status_source == "none":
+        logger.warning("[integerizer_quality] the batch logs hold neither sequential zone lines nor "
+                       "simultaneous rounding summaries: every zone status is unknown")
+    else:
+        (logger.warning if n_unknown else logger.info)(
+            "[integerizer_quality] zone status (%s): known %d/%d zones, unknown %d",
+            status_source, n_zones - n_unknown, n_zones, n_unknown)
 
     def _stats(group):
         a = group["abs_error"].to_numpy(dtype=float)
@@ -93,6 +111,13 @@ def build_outputs(error_long: pd.DataFrame, zones: pd.DataFrame, *, roundings: p
                                      zone_shortfall=("zone_shortfall", "sum"),
                                      row_shortfall=("row_shortfall", "sum"))
                                 .reset_index())
+        if has_zones:
+            # The sequential lines carry no shortfall figure: those cells stay empty, never zero.
+            sequential = (zones.groupby(["batch", "status"]).size().rename("n_roundings").reset_index()
+                          .assign(level=SEQUENTIAL_LEVEL))
+            feasibility_by_batch = pd.concat([feasibility_by_batch, sequential], ignore_index=True)
+            for column in ("zone_shortfall", "row_shortfall"):
+                feasibility_by_batch[column] = feasibility_by_batch[column].astype("Int64")
     else:
         feasibility_by_batch = (zones.groupby("batch")["status"]
                                 .value_counts().unstack(fill_value=0).reset_index())
@@ -169,6 +194,10 @@ def _write_summary_md(outputs: dict, out: Path) -> None:
         missing = [n for n, v in (("smart_rounded", smart), ("exactly_rounded", exact)) if v is None]
         lines.append("- smart-rounding-attributable gap: unavailable (no " + " and no ".join(missing)
                      + " zones in this run; a missing group is not a zero gap)")
+    if PARENT_OUTCOME_SOURCE in outputs["status_source"]:
+        lines.append("- Under the parent outcome, smart_rounded names EVERY 100 m zone of a 1 km parent whose "
+                     "rounding left a zone or row shortfall: an upper bound on the zones the round-ups "
+                     "changed, so the gap above is a property of those parents, not of single zones.")
     lines += [
         "",
         "Error sources (only (a) is smart-rounding):",
