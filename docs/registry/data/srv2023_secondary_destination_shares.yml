@@ -1,0 +1,67 @@
+dataset: srv2023_secondary_destination_shares
+title: SrV 2023 destination shares of secondary activities per activity group and home Kreis (committed aggregate)
+provider: derived in-repo from the SrV 2023 Braunschweig + RGB scientific-use file (TU Dresden)
+vintage: 2023 survey year
+geography: |
+  Homes in the 44 SrV sample municipalities (seven of the eight ZGB Kreise, srv2023_covered_municipalities.csv),
+  one row per home Kreis and one for all; destinations anywhere. Wolfsburg (03103) has no sample households, so it
+  is a destination column only.
+crs: null
+roles:
+- calibration_target
+acquisition:
+  method: committed
+  source: |
+    Regenerate with: python scripts/extract_srv_secondary_destinations.py --raw-dir <srv2023_raw dir>
+    --out eqasim-data/data/braunschweig/srv/srv2023_secondary_destination_shares.csv --source-commit <sha>
+    (options --seed, --replicates, --min-cell-trips, --school-weight-factors). Reads SrV2023_Personen.csv,
+    SrV2023_Wege.csv and SrV2023_Haushalte.csv; the same run writes the district block
+    srv2023_secondary_district_shares_braunschweig (own record). The raw microdata is local-only (data record
+    srv2023_raw) and never committed.
+  script: scripts/extract_srv_secondary_destinations.py
+storage:
+  expected_path: eqasim-data/data/braunschweig/srv/srv2023_secondary_destination_shares.csv
+  committed: true
+  local_only: false
+verification:
+  verifier_entry: B17
+  notes: |
+    Committed with the checkout (git add -f past the eqasim-data/* rule, under the SrV aggregate entry of the
+    .gitignore comment). tests/test_srv_secondary_destinations.py checks the purpose mapping against the codebook
+    code list, the SrV harmonisation, the drops and their counts, the pooling, hand-computed shares and the seeded
+    household bootstrap on tiny frames; its data-gated test regenerates both tables from the raw files and compares
+    every value with the committed ones (skips without the raw files; EQASIM_BS_SHIFT_DAYS_DATA_DIR may name a data
+    folder that holds them).
+requirements:
+  synthesis: not_needed
+  matsim: not_needed
+  production: not_needed
+licensing:
+  license: derived aggregate of a scientific-use file; no microdata
+  restricted: false
+  redistribution: allowed
+limitations: |
+  Definitions (purpose mapping, destination categories, home area, pooling, bootstrap, the shared trip contract for
+  model legs) live in the docstring of braunschweig/calibration/srv_secondary_destinations.py; the run's universe,
+  drop counts, seed and replicate count are in the header of the committed file.
+
+  Construct: weighted shares of trips, not of persons or tours; one trip of the SrV is one leg on the model side.
+  The home area is the home Kreis, not the SrV design stratum (ST_CODE) or evaluation area (TEILRAUM_AUSWERTUNG_PROP);
+  the module docstring gives the reasons.
+
+  A share that nobody reported is 0 with a standard error of 0: the bootstrap cannot draw an unobserved trip, so such a
+  row says nothing about how small the true share is. The braunschweig share of residents of Braunschweig is 0 by
+  construction (their trips inside the city are own_municipality).
+
+  ASSUMPTION: the bootstrap draws households within the home Kreis; the SrV design fixes the sample per municipality
+  inside the strata ST_CODE, so the errors describe the sampling noise, not a design-exact variance.
+
+  The destination municipality is the SrV's coding of the reported destination (V_ZIEL_AGS); trips without one
+  (code -8 "Nicht erhoben") are dropped and counted. A place abroad has no German AGS, so trips abroad fall into that
+  drop and outside_region holds German municipalities outside the eight ZGB Kreise only.
+notes: |
+  Issue #748 (destination scorer per activity group): the observed share of each group's trips that leave the home
+  municipality is the target the per-group distance weight of the secondary destination scorer is to be set against;
+  the scorer calibration is to run the same functions on model legs of synthetic residents of the SrV sample
+  municipalities.
+  Sibling: srv2023_secondary_district_shares_braunschweig (same run, residents of Braunschweig by Oberbezirk).

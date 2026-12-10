@@ -150,7 +150,11 @@ zensus_hh_inspect.txt
 # srv2023_morning_departure_from_workplace.yml; the SrV aggregate rule above covers them), the SrV escort split
 # between primary and other schools of scripts/derive_escort_location_weights.py
 # (eqasim-data/data/braunschweig/srv/srv2023_escort_school_level_shares.csv; record
-# docs/registry/data/srv2023_escort_school_level_shares.yml; the SrV aggregate rule above covers it), the shift-place tables
+# docs/registry/data/srv2023_escort_school_level_shares.yml; the SrV aggregate rule above covers it), the SrV destination
+# shares of secondary activities of scripts/extract_srv_secondary_destinations.py
+# (eqasim-data/data/braunschweig/srv/srv2023_secondary_destination_shares.csv and
+# srv2023_secondary_district_shares_braunschweig.csv; records docs/registry/data/srv2023_secondary_destination_shares.yml
+# and srv2023_secondary_district_shares_braunschweig.yml; the SrV aggregate rule above covers them), the shift-place tables
 # of scripts/estimate_shift_place_weight.py (eqasim-data/data/braunschweig/svb/shift_place_types.csv,
 # shift_place_weights.csv, shift_place_weights_without_wolfsburg_salzgitter.csv and
 # shift_place_weights_leave_one_out.csv; records docs/registry/data/shift_place_types.yml,

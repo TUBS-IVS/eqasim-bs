@@ -249,6 +249,21 @@ INPUTS: List[Input] = [
             "escort comes from the facilities and a school escort can be drawn (issue #748)."
         ),
     ),
+    Input(
+        name="B17 SrV 2023 destination shares of secondary activities (committed)",
+        rel_path="braunschweig/srv/srv2023_secondary_destination_shares.csv",
+        source=(
+            "Committed with the repository (docs/registry/data/srv2023_secondary_destination_shares.yml); "
+            "regenerate with python scripts/extract_srv_secondary_destinations.py from the local SrV raw files."
+        ),
+        notes=(
+            "Observed target of the per-group distance weights of the secondary destination scorer (issue #748); "
+            "read by the scorer calibration, not by a pipeline stage. The district block of residents of "
+            "Braunschweig is written beside it by the same run."
+        ),
+        optional=True,
+        companion_files=["srv2023_secondary_district_shares_braunschweig.csv"],
+    ),
 
     # --- C: Preprocessed ALKIS / ATKIS / OSM parquets ---------------------
     Input(

@@ -1,0 +1,46 @@
+dataset: srv2023_secondary_district_shares_braunschweig
+title: SrV 2023 destination Oberbezirk of secondary activities of residents of Braunschweig (committed aggregate)
+provider: derived in-repo from the SrV 2023 Braunschweig + RGB scientific-use file (TU Dresden)
+vintage: 2023 survey year
+geography: |
+  Residents of Braunschweig (03101000) by home Oberbezirk 1 to 6 of the SrV (SrV2023_Teilraumkodierung) and all;
+  destinations by Oberbezirk 1 to 6 or outside Braunschweig.
+crs: null
+roles:
+- calibration_target
+acquisition:
+  method: committed
+  source: |
+    Written by the run of scripts/extract_srv_secondary_destinations.py that writes
+    srv2023_secondary_destination_shares (record srv2023_secondary_destination_shares, regeneration command
+    there), beside its --out file. The raw microdata is local-only (data record srv2023_raw) and never committed.
+  script: scripts/extract_srv_secondary_destinations.py
+storage:
+  expected_path: eqasim-data/data/braunschweig/srv/srv2023_secondary_district_shares_braunschweig.csv
+  committed: true
+  local_only: false
+verification:
+  verifier_entry: B17
+  notes: |
+    A companion file of verifier entry B17 (srv2023_secondary_destination_shares). Covered by
+    tests/test_srv_secondary_destinations.py: hand-computed shares that only residents of Braunschweig enter, and the
+    data-gated regeneration of both tables.
+requirements:
+  synthesis: not_needed
+  matsim: not_needed
+  production: not_needed
+licensing:
+  license: derived aggregate of a scientific-use file; no microdata
+  restricted: false
+  redistribution: allowed
+limitations: |
+  Method, weight, pooling and bootstrap as in srv2023_secondary_destination_shares; the district rules are in the
+  docstring of braunschweig.calibration.srv_secondary_destinations.braunschweig_district_shares, the drop counts in
+  the header of the committed file. A trip to Braunschweig whose Oberbezirk the SrV could not compute (-7) is left
+  out of this table only.
+
+  The model side needs the SrV Oberbezirk boundaries of Braunschweig to place homes and destinations in a district;
+  the repository does not hold them, so this table has no model counterpart yet.
+notes: |
+  Issue #748: the within-city pattern of the secondary destinations of residents of Braunschweig, a second observed
+  target beside the leave-home-municipality shares of srv2023_secondary_destination_shares.
