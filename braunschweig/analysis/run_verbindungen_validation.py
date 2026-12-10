@@ -24,31 +24,19 @@ Usage::
 from __future__ import annotations
 
 import argparse
-import glob
-import os
-import pickle
 
+from braunschweig.analysis.synpp_cache import find_cached_stage, load_cached_stage
 from braunschweig.analysis.verbindungen_validation import (
     build_validation_outputs, write_validation_outputs,
 )
 
 
 def _load_stage(working_directory: str, stage_name: str):
-    pattern = os.path.join(working_directory, f"{stage_name}__*.p")
-    hits = glob.glob(pattern)
-    if not hits:
-        direct = os.path.join(working_directory, f"{stage_name}.p")
-        if os.path.exists(direct):
-            hits = [direct]
-    if not hits:
-        raise RuntimeError(
-            f"[run_verbindungen_validation] no cached pickle for stage "
-            f"'{stage_name}' in '{working_directory}'; run the pipeline first."
-        )
-    path = max(hits, key=os.path.getmtime)
-    print(f"  LOAD {stage_name} <- {os.path.basename(path)}")
-    with open(path, "rb") as fh:
-        return pickle.load(fh)
+    # The home and primary-location stages are aliased in the PopulationSim configs
+    # (configs/base_bs.yml): synpp_cache resolves the requested name to the cached implementing stage.
+    path, reason = find_cached_stage(working_directory, stage_name)
+    print(f"  LOAD {reason} <- {path.name if path is not None else 'none'}")
+    return load_cached_stage(working_directory, stage_name)
 
 
 def main(argv=None) -> int:

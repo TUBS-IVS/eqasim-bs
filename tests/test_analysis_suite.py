@@ -334,15 +334,26 @@ def test_matsim_panels_skip_loudly_when_archive_missing(tmp_path, monkeypatch):
     assert "no MATSim output archive" in reasons["mid_validation.modal_split"]
 
 
-def test_education_runs_when_working_dir_set(tmp_path, monkeypatch):
+def _home_stage_alias():
+    """The stage the production config aliases the home stage to (the PopulationSim home_cell stage)."""
+    from braunschweig.analysis.synpp_cache import production_aliases
+    return production_aliases()["synthesis.population.spatial.home.locations"]
+
+
+@pytest.mark.parametrize("home_pickle_stage", ["synthesis.population.spatial.home.locations", "alias"])
+def test_education_runs_when_working_dir_set(tmp_path, monkeypatch, home_pickle_stage):
+    # Regression (postmortem prod100_cold_20261205): a PopulationSim run caches the home stage under its
+    # alias braunschweig.synthesis.locations.home_cell, and the gate looked for the eqasim name only, so the
+    # education validation was skipped on every such run.
     EDU = pytest.importorskip("braunschweig.analysis.run_education_validation")
     _write_min_output(tmp_path)
     _install_pop_spy(monkeypatch, [])
     wd = tmp_path / "cache"; wd.mkdir()
+    home_stage = _home_stage_alias() if home_pickle_stage == "alias" else home_pickle_stage
     # education loads these cached synpp stage pickles; stage them so it is "ready".
     for _s in ("braunschweig.synthesis.locations.education_gravity",
                "braunschweig.data.schools.facilities",
-               "synthesis.population.spatial.home.locations"):
+               home_stage):
         (wd / f"{_s}__deadbeef.p").write_bytes(b"")
     edu_calls = []
     monkeypatch.setattr(EDU, "main", lambda argv: edu_calls.append(argv))
@@ -354,12 +365,24 @@ def test_education_runs_when_working_dir_set(tmp_path, monkeypatch):
     assert "education_validation" in summary["ran"]
 
 
-def test_education_skips_when_cache_incomplete(tmp_path, monkeypatch):
+@pytest.mark.parametrize("home_pickles, expected_reason", [
+    ((), "no cached pickle"),  # exists but carries no stage pickles
+    # Pickles under both the eqasim name and its alias: runs of different configs share the cache, and
+    # which home table belongs to the education assignment cannot be decided, so it skips, never guesses.
+    (("synthesis.population.spatial.home.locations", "alias"), "holds pickles for both"),
+])
+def test_education_skips_when_cache_incomplete(tmp_path, monkeypatch, home_pickles, expected_reason):
     pytest.importorskip("braunschweig.analysis.run_education_validation")
     import braunschweig.analysis.run_education_validation as EDU
     _write_min_output(tmp_path)
     _install_pop_spy(monkeypatch, [])
-    wd = tmp_path / "cache"; wd.mkdir()  # exists but carries no stage pickles
+    wd = tmp_path / "cache"; wd.mkdir()
+    if home_pickles:
+        for _s in ("braunschweig.synthesis.locations.education_gravity",
+                   "braunschweig.data.schools.facilities"):
+            (wd / f"{_s}__deadbeef.p").write_bytes(b"")
+        for _s in home_pickles:
+            (wd / f"{_home_stage_alias() if _s == 'alias' else _s}__deadbeef.p").write_bytes(b"")
     edu_calls = []
     monkeypatch.setattr(EDU, "main", lambda argv: edu_calls.append(argv))
     ctx = _execute_context(tmp_path, analysis_working_directory=str(wd))
@@ -369,3 +392,4 @@ def test_education_skips_when_cache_incomplete(tmp_path, monkeypatch):
     assert not any(f["analysis"] == "education_validation" for f in summary["failed"])
     reasons = {s["analysis"]: s["reason"] for s in summary["skipped"]}
     assert "cache incomplete" in reasons["education_validation"]
+    assert expected_reason in reasons["education_validation"]
