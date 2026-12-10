@@ -30,7 +30,7 @@ description: >-
   braunschweig.synthesis.shift_days.workplace_places_stage gives each workplace its place: the type from
   the building's use class through the place-type table, the shift-place flag, the town and the site of the
   pinned-sites table (braunschweig.synthesis.shift_days.places; it holds no weights, the exchange applies them).
-  The workplace exchange (braunschweig.synthesis.shift_days.workplace_exchange_stage, behind the alias
+  Documented shift sites get a floor of persons per shift class that the exchange reserves before its weighted draw (switch braunschweig.shift_days.site_floors_enabled, ADR-0225, rules in braunschweig.synthesis.shift_days.site_floors). The workplace exchange (braunschweig.synthesis.shift_days.workplace_exchange_stage, behind the alias
   synthesis.population.spatial.primary.locations, switch braunschweig.shift_days.exchange_enabled) swaps the
   workplaces of persons with an early, late or evening day and persons of class other inside origin zone,
   commute-distance band and far side, towards shift places drawn by the confirmed place weights; nobody's day
@@ -66,6 +66,7 @@ production:
   flags:
   - braunschweig.population.popsim.work_time_class_kreis_control
   - braunschweig.shift_days.exchange_enabled
+  - braunschweig.shift_days.site_floors_enabled
   - braunschweig.shift_days.morning_return_enabled
   - braunschweig.incommuters.shift_days_enabled
 introduced:
@@ -83,6 +84,7 @@ code_paths:
 - braunschweig/synthesis/shift_days/places.py
 - braunschweig/synthesis/shift_days/workplace_places_stage.py
 - braunschweig/synthesis/shift_days/exchange.py
+- braunschweig/synthesis/shift_days/site_floors.py
 - braunschweig/synthesis/shift_days/workplace_exchange_stage.py
 - braunschweig/synthesis/shift_days/night_return.py
 - braunschweig/synthesis/shift_days/incommuter_classes.py
@@ -100,13 +102,15 @@ evidence:
   - tests/test_popsim_employment_level.py
   - tests/test_shift_places.py
   - tests/test_shift_workplace_exchange.py
+  - tests/test_shift_site_floors.py
+  - tests/test_shift_site_floor_tables.py
   - tests/test_shift_night_return.py
   - tests/test_shift_incommuter_classes.py
   off_path_byte_identical:
     claimed: 'true'
     test: tests/test_work_time_class_control.py
     note: |
-      test_toggle_off_leaves_the_seed_and_the_control_spec_byte_identical: with the toggle off the seed equals the ON seed without the work_time_class column and the control spec equals the ON spec without its four rows; test_toggle_off_leaves_the_completed_donor_seed_identical does the same for the production seed path (project_completed_seed). The own-workplace marker is written regardless of the toggle (an added column; no existing column changes). The three later switches have their own off-path tests: braunschweig.shift_days.exchange_enabled (stage synthesis.population.spatial.primary.locations, tests/test_shift_workplace_exchange.py::test_switch_off_returns_the_wrapped_output_unchanged), braunschweig.shift_days.morning_return_enabled (stage braunschweig.synthesis.commute_day.trips_day_stage, tests/test_shift_night_return.py::test_switch_off_is_byte_identical) and braunschweig.incommuters.shift_days_enabled (stage braunschweig.synthesis.incommuters, tests/test_shift_incommuter_classes.py::test_switch_off_leaves_every_existing_column_identical; the persons frame gains the column work_location_id, every existing column is identical).
+      test_toggle_off_leaves_the_seed_and_the_control_spec_byte_identical: with the toggle off the seed equals the ON seed without the work_time_class column and the control spec equals the ON spec without its four rows; test_toggle_off_leaves_the_completed_donor_seed_identical does the same for the production seed path (project_completed_seed). The own-workplace marker is written regardless of the toggle (an added column; no existing column changes). The three later switches have their own off-path tests: braunschweig.shift_days.exchange_enabled (stage synthesis.population.spatial.primary.locations, tests/test_shift_workplace_exchange.py::test_switch_off_returns_the_wrapped_output_unchanged), braunschweig.shift_days.morning_return_enabled (stage braunschweig.synthesis.commute_day.trips_day_stage, tests/test_shift_night_return.py::test_switch_off_is_byte_identical) and braunschweig.incommuters.shift_days_enabled (stage braunschweig.synthesis.incommuters, tests/test_shift_incommuter_classes.py::test_switch_off_leaves_every_existing_column_identical; the persons frame gains the column work_location_id, every existing column is identical). The floors at the documented shift sites (braunschweig.shift_days.site_floors_enabled, default true, ADR-0225) have their own off-path test: tests/test_shift_workplace_exchange.py::test_floors_off_is_byte_identical (stage synthesis.population.spatial.primary.locations; with the switch off the exchange outputs equal the frozen golden of tests/fixtures/shift_exchange_off_golden).
   fallback_rate:
     instrumented: true
     log_marker: '[popsim.mid] work_time_class seed: stays at the own workplace without a class'
@@ -130,6 +134,8 @@ assessment:
     The control's fit, the diary numbers behind the early and late persons per district and the effect on the existing hard controls are measured by the two PopulationSim runs of the plan; the owner chooses the Wolfsburg rule (ADR-0219 decision 6).
   source: null
 notes: |-
+  Floors at the documented shift sites (ADR-0225): they rest on national, partly 2020 statistics applied to single sites (ASSUMPTION; the data records mikrozensus_shift_work_by_division, shift_site_sectors and shift_site_shift_shares name the limits), and a floor is a minimum, not a count. No run has measured their effect yet (run manifest of the full run of round two, pending).
   Open: the analysis stage on the plans (ADR-0219 decision 11, part 5 of #709) is not built; the acceptance bounds are decided, but no stage checks them on the plans yet.
   Evening class amended 2026-12-05 (owner's decision, ADR-0219 "Amendment 2026-12-05"): a night shift closed by a readable departure after midnight is an evening day, and the evening arrival window runs to the end of the day; the rule is the braunschweig.calibration.work_time_classes module docstring. The SrV class tables and the target were rebuilt; the night shift day leaves such a day as it is (outcome returned_after_midnight), and the commuters from outside do not draw such a donor.
   Known limit of the classes (ADR-0219 decision 1): twelve-hour duties, evening duties that start after 15:00 and day duties that end after 15:00 are 'other'; MiD cannot show the 'morning' flag (no start place of the day, and the trip build drops a leading arrival at home).
+  The first-departure model keeps the work-time class of every person (class guard, switch departure_time_keep_work_time_class, feature record departure_time_model): ADR-0224, which amends ADR-0219 decision 12.

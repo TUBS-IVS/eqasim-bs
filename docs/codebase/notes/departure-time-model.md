@@ -200,6 +200,23 @@ A context handed to `derounded` or `eqasim_uniform` RAISES: those models rank
 nothing, and a caller believing a base is in effect when it is not is the hidden
 defect the fallback-transparency rule exists to stop.
 
+## The work-time class guard (`departure_time_keep_work_time_class`)
+
+The class of a day (ADR-0219) is a PopulationSim control, so the model must not
+move a person across a class window. With the key on (declared default and
+production `true`, one value at both call sites, inert for `eqasim_uniform`
+only), persons with a shift class skip the mapping and are only de-rounded;
+persons of class `other` take the mapping unless it would make them a shift
+person. The fixed candidate order, the rounding and clipping, and the final
+re-read that raises on any class change are in the module docstring of
+`braunschweig.popsim.departure_time_model` (`GUARD_STEPS`); the reasons and
+rejected options are ADR-0224. `false` is byte-identical to the build before the
+guard. The per-step rates and what the unguarded offset would have changed are
+logged under `[departure time]` and persisted by the trip stage as stage info
+`trips_departure_time_diagnostics` (`braunschweig.popsim.trips_stage.DEPARTURE_TIME_INFO_KEY`);
+`changed_by_unguarded_offset` there is the committed measurement of how many
+persons the guard kept in their class.
+
 ## The coarsening ladder
 
 `(purpose, group)` -> `(purpose, "all")` -> `("all", "all")` -> `unmapped`
@@ -238,6 +255,8 @@ Guards, all under the log tag `[departure time]` and all rendered as
 |---|---|---|
 | unmapped share | `UNMAPPED_SHARE_WARN_THRESHOLD` = 0.05 | WARN naming what those persons kept |
 | share mapped below `purpose_group` | `COARSENED_SHARE_WARN` = 0.25 | WARN with the full level split -- an observability ASSUMPTION, not a scientific bound |
+| class guard: share ending on the last step (`unshifted`) | `GUARD_UNSHIFTED_SHARE_WARN` = 0.05 | WARN naming what that class tried; an observability ASSUMPTION |
+| class guard: share of `other` persons who lose the unguarded offset | `GUARD_MAPPING_NOT_APPLIED_SHARE_WARN` = 0.05 | WARN; an observability ASSUMPTION |
 | median absolute shift of a cell | `departure_time_mapping_max_median_shift_hours` (2.0 h) | WARN naming the cell, both medians, `n_model`, `n_reference` and the level; offsets are NOT clipped |
 | persons without a first departure | any | counted, warned, offset 0, counted as unmapped |
 | lower / upper clip, clip conflict | see above | counted, conflict warned |
@@ -302,7 +321,7 @@ module, not in either stage, so both stages fail with the same message.
 
 ## Configuration
 
-Four flat keys, declared by both stages from the single constant pair in
+Five flat keys, declared by both stages from the single constant pair in
 `braunschweig.popsim.stage.config_keys` so the two stages cannot disagree about
 a name or a default. Only `departure_time_model` itself is MiD-only (rejected
 by `EntdSource`, see below); the three numeric keys are MODEL PARAMETERS that
@@ -316,6 +335,7 @@ there rather than rejected (final fix wave item 3).
 | `departure_time_mapping_min_reference_n` | 200 | 200 |
 | `departure_time_mapping_min_model_n` (sizes a rung's RANKING BASE) | 50 | 50 |
 | `departure_time_mapping_max_median_shift_hours` | 2.0 | 2.0 |
+| `departure_time_keep_work_time_class` (class guard, below) | `true` | `true` |
 
 `EntdSource.build_trips` REJECTS a non-default `departure_time_model`
 (`config_keys.ENTD_REJECTED_KEYS`) because the ENTD path has no SrV cell

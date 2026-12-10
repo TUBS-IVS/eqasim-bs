@@ -153,7 +153,12 @@ zensus_hh_inspect.txt
 # shift_place_weights_leave_one_out.csv; records docs/registry/data/shift_place_types.yml,
 # shift_place_weights.yml and shift_place_weights_leave_one_out.yml), the BASt count extract of issue #693
 # (eqasim-data/data/braunschweig/counts/bast_dz_2024_study_area.csv, CC BY 4.0; record
-# docs/registry/data/bast_permanent_counts_2024.yml), plus the
+# docs/registry/data/bast_permanent_counts_2024.yml), the three hand-read shift-work floor tables of issue #709
+# (eqasim-data/data/braunschweig/svb/mikrozensus_shift_work_by_division.csv, Mikrozensus 2023 as printed in
+# Bundestag Drucksache 20/14004, and shift_site_sectors.csv, the division of 15 pinned sites from public
+# statements; records docs/registry/data/mikrozensus_shift_work_by_division.yml and
+# shift_site_sectors.yml; shift_site_shift_shares.csv, the own shares of three steel sites from documented
+# shift-system counts, record shift_site_shift_shares.yml), plus the
 # documentation markdown.
 # NOT committed (restricted source licences, issue #436, ADR-0140): the three geometry files
 # parking_zones_2026.geojson, parking_resident_districts_2026.geojson and parking_garages_2026.geojson
