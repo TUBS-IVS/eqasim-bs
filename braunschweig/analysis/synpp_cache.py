@@ -12,13 +12,17 @@ name finds nothing: the education validation was skipped on every PopulationSim 
 :func:`find_cached_stage` therefore resolves a requested name in this order:
 
 1. a pickle under the requested name itself (a run whose config does not alias it);
-2. a pickle under the stage the canonical production config ``configs/base_bs.yml`` aliases the name
-   to (the alias is read from that file, so the mapping is maintained in one place only).
+2. a pickle under the stage the config aliases the name to. The alias is read from the config file
+   (default: the canonical production config ``configs/base_bs.yml``; a CLI can pass the config its
+   run used), so the mapping is maintained in one place only. Aliases change over time (e.g. the
+   primary-location alias moved to the workplace-exchange stage on 2026-12-04): a cache built with an
+   older config needs that config.
 
 A cache holding pickles under BOTH names mixes runs of different configs; which of them a caller
 wants cannot be decided from the cache, so the lookup fails with both names instead of guessing.
-Within one name, the most recently written pickle is taken, as the CLIs did before (a cache that
-holds several hashes of one stage is a shared cache; point the CLI at one run's cache).
+Several hashes of one name are the same situation within one config (a shared working directory):
+the most recently written pickle is taken, as the CLIs always did, and the choice is logged at
+WARNING with every candidate, never silently.
 """
 from __future__ import annotations
 
@@ -32,16 +36,21 @@ import yaml
 
 LOGGER = logging.getLogger("braunschweig.analysis.synpp_cache")
 
-#: The canonical production config whose ``aliases:`` block resolves a requested stage name.
+#: The canonical production config whose ``aliases:`` block resolves a requested stage name by default.
 PRODUCTION_CONFIG_PATH = Path(__file__).resolve().parents[2] / "configs" / "base_bs.yml"
 
 
-@lru_cache(maxsize=4)
-def production_aliases(config_path: "str | Path" = PRODUCTION_CONFIG_PATH) -> dict[str, str]:
-    """The ``aliases:`` block of ``config_path`` (requested stage name -> implementing stage name)."""
-    with open(config_path, encoding="utf-8") as handle:
+@lru_cache(maxsize=8)
+def _aliases_of(resolved_config_path: str) -> tuple[tuple[str, str], ...]:
+    with open(resolved_config_path, encoding="utf-8") as handle:
         document = yaml.safe_load(handle) or {}
-    return dict(document.get("aliases") or {})
+    return tuple((document.get("aliases") or {}).items())
+
+
+def production_aliases(config_path: "str | Path | None" = None) -> dict[str, str]:
+    """The ``aliases:`` block of ``config_path`` (default :data:`PRODUCTION_CONFIG_PATH`) as a fresh dict."""
+    path = Path(config_path if config_path is not None else PRODUCTION_CONFIG_PATH).resolve()
+    return dict(_aliases_of(str(path)))
 
 
 def _pickles(working_directory: Path, stage_name: str) -> list[Path]:
@@ -52,8 +61,17 @@ def _pickles(working_directory: Path, stage_name: str) -> list[Path]:
     return hits
 
 
+def _newest(hits: list[Path], stage_name: str) -> Path:
+    chosen = max(hits, key=lambda p: p.stat().st_mtime)
+    if len(hits) > 1:
+        LOGGER.warning("[synpp_cache] %d cached pickles of '%s' (%s); taking the newest %s. A shared "
+                       "working directory can mix runs: point the CLI at the cache of one run",
+                       len(hits), stage_name, [p.name for p in hits], chosen.name)
+    return chosen
+
+
 def find_cached_stage(working_directory: "str | Path", stage_name: str,
-                      config_path: "str | Path" = PRODUCTION_CONFIG_PATH) -> tuple[Path | None, str]:
+                      config_path: "str | Path | None" = None) -> tuple[Path | None, str]:
     """Return ``(pickle path, reason)`` for ``stage_name`` in ``working_directory``.
 
     The path is ``None`` when no pickle is found or the cache is ambiguous; ``reason`` then names what
@@ -61,28 +79,29 @@ def find_cached_stage(working_directory: "str | Path", stage_name: str,
     request, so a caller can log it.
     """
     working_directory = Path(working_directory)
+    config_name = Path(config_path if config_path is not None else PRODUCTION_CONFIG_PATH).name
     implementing = production_aliases(config_path).get(stage_name)
     own_hits = _pickles(working_directory, stage_name)
     alias_hits = _pickles(working_directory, implementing) if implementing else []
     if own_hits and alias_hits:
-        return None, (f"cache {working_directory} holds pickles for both '{stage_name}' and its alias "
-                      f"'{implementing}' (runs of different configs); point the working directory at the "
-                      "cache of one run")
+        return None, (f"ambiguous cache {working_directory}: it holds pickles for both '{stage_name}' and "
+                      f"its alias '{implementing}' (runs of different configs); point the working directory "
+                      "at the cache of one run")
     if own_hits:
-        return max(own_hits, key=lambda p: p.stat().st_mtime), f"stage '{stage_name}'"
+        return _newest(own_hits, stage_name), f"stage '{stage_name}'"
     if alias_hits:
-        return (max(alias_hits, key=lambda p: p.stat().st_mtime),
-                f"stage '{stage_name}' via its alias '{implementing}' ({Path(config_path).name})")
-    looked_for = f"'{stage_name}'" + (f" or its alias '{implementing}'" if implementing else "")
-    return None, f"no cached pickle for {looked_for} in {working_directory}"
+        return (_newest(alias_hits, implementing),
+                f"stage '{stage_name}' via its alias '{implementing}' ({config_name})")
+    looked_for = f"'{stage_name}'" + (f" or its alias '{implementing}' ({config_name})" if implementing else "")
+    return None, f"no cached pickle for {looked_for} in {working_directory}; run the synpp pipeline first"
 
 
 def load_cached_stage(working_directory: "str | Path", stage_name: str,
-                      config_path: "str | Path" = PRODUCTION_CONFIG_PATH) -> Any:
+                      config_path: "str | Path | None" = None) -> Any:
     """Load the pickle :func:`find_cached_stage` resolves; ``RuntimeError`` with the reason otherwise."""
     path, reason = find_cached_stage(working_directory, stage_name, config_path)
     if path is None:
-        raise RuntimeError(f"[synpp_cache] {reason}; run the synpp pipeline first (stage must be complete).")
+        raise RuntimeError(f"[synpp_cache] {reason}")
     LOGGER.info("[synpp_cache] loading %s from %s", reason, path)
     with open(path, "rb") as handle:
         return pickle.load(handle)

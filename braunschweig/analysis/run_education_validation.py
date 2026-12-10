@@ -103,7 +103,9 @@ def level_summary(assignments):
 # ---------------------------------------------------------------------------
 
 
-#: The cached stages the report reads. The home stage is requested by its eqasim name; the PopulationSim
+#: The cached stages the report requires (the suite gate checks them). synthesis.population.sampled is read too
+#: but optional: without it no home-to-school distance is measured, which the report logs at WARNING. The home
+#: stage is requested by its eqasim name; the PopulationSim
 #: configs alias it to ``braunschweig.synthesis.locations.home_cell`` (same schema: household_id,
 #: commune_id, home_location_id, geometry), which :mod:`braunschweig.analysis.synpp_cache` resolves.
 EDUCATION_ASSIGNMENT_STAGE = "braunschweig.synthesis.locations.education_gravity"
@@ -223,7 +225,8 @@ def _build(working_directory, sampling_rate, output_dir):
     measured_share = n_measured / max(len(asgn_df), 1)
     LOGGER.log(logging.INFO if n_measured == len(asgn_df) else logging.WARNING,
                "[education_validation] home-to-school distance: measured %d/%d assigned persons (%.1f%%), "
-               "missing %d (no household, no home point or no school point)",
+               "missing %d (no person-household mapping from synthesis.population.sampled, no home point or no "
+               "school point)",
                n_measured, len(asgn_df), 100.0 * measured_share, len(asgn_df) - n_measured)
 
     # Attach education level from facilities (location_id == school_id for NDS
