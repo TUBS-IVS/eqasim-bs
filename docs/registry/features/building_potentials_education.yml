@@ -3,7 +3,8 @@ title: Building potentials — education
 area: education
 description: Distributes education-facility capacity onto the facility's own buildings via the
   building-activity-potential weights, so within-facility placement follows real building mass
-  (ADR-0025).
+  (ADR-0025). The education pool it reads counts an OSM site with its own buildings once
+  (ADR-0228).
 stages:
 - braunschweig.data.schools.kita_facilities
 - braunschweig.data.schools.university_facilities
@@ -28,6 +29,7 @@ code_paths:
 evidence:
   tests:
   - tests/test_education_building_distribution.py
+  - tests/test_education_sites_counted_once.py
   off_path_byte_identical:
     claimed: not_applicable
     note: No dedicated byte-identity test name found.

@@ -8,6 +8,12 @@ lineage:
   notes: Region-neutral code relocated from the inherited Bavaria tree into eqasim_common/ (ADR-0001).
 code:
 - eqasim_common/data/osm/locations.py
+- eqasim_common/data/osm/education_sites.py
+decisions:
+- ADR-0228
+notes: Flags education site polygons that contain their own buildings (column education_site_with_buildings,
+  computed per chunk on the polygons before the centroid replaces them; False for every other location
+  type). The rule is ADR-0228; the education stage drops the flagged rows.
 pipelines:
   popsim_mid: active
   popsim_open: active

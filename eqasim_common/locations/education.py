@@ -2,18 +2,35 @@
 
 Origin: eqasim-bavaria @ b20fbe6, file ``bavaria/locations/education.py``.
 Moved to ``eqasim_common.locations`` in Phase 2.5 of the eqasim-bs refactor;
-inherited unchanged.  It reads the OSM POIs staged by
+inherited unchanged apart from the site rule below.  It reads the OSM POIs staged by
 ``eqasim_common.data.osm.locations`` (the BS configs define no alias for that
 stage).
+
+An education site polygon that contains its own buildings is dropped, so the facility is counted
+once (ADR-0228, switch ``education_sites_counted_once``, default true); the counts go to
+``education_report.json`` in this stage's cache folder.
 """
+
+import json
+import os
 
 import numpy as np
 import pandas as pd
+
+from braunschweig import synpp_tokens
+from eqasim_common.data.osm import education_sites as _education_sites
+
+# Helpers whose code this stage runs (ADR-0194): the education site rule of ADR-0228.
+_HELPER_MODULES = (_education_sites,)
+_DEFERRED_HELPER_MODULE_NAMES = ()
 
 
 def configure(context):
     context.stage("eqasim_common.data.osm.locations")
     context.stage("data.spatial.municipalities")
+
+    # Drop an education site polygon that contains its own buildings (ADR-0228); false keeps every row.
+    context.config(_education_sites.SWITCH, True)
 
 MINIMUM_AREA = 20
 
@@ -39,6 +56,12 @@ def execute(context):
         df.loc[f, "education_type"] = education_type
 
     df = df[~df["education_type"].isna()].copy()
+
+    # Count a site with its own buildings once (ADR-0228)
+    df, site_report = _education_sites.drop_sites_counted_once(df, context.config(_education_sites.SWITCH))
+    report_sites_counted_once(site_report)
+    with open(os.path.join(context.path(), "education_report.json"), "w", encoding="utf-8") as handle:
+        json.dump(site_report, handle, indent=2, sort_keys=True)
 
     # Need this for the IDF logic, not for the Germany logic
     df_fake = context.stage("data.spatial.municipalities")
@@ -80,3 +103,25 @@ def execute(context):
     df["location_id"] = "edu_" + df["location_id"].astype(str)
 
     return df
+
+def report_sites_counted_once(site_report):
+    """Print the dropped site polygons and their share of the education weight (ADR-0228)."""
+    if not site_report["enabled"]:
+        print("[education] sites counted once: DISABLED ({}=false); every site polygon keeps its weight".format(
+            site_report["switch"]))
+        return
+
+    total = site_report["total"]
+    print("[education] sites counted once: dropped {} site polygons ({:.1f}% of the education weight)".format(
+        total["dropped_site_polygons"], 100 * total["dropped_weight_share"]))
+    for education_type, counts in site_report["by_education_type"].items():
+        print("[education]   {}: dropped {}/{} rows ({:.1f}% of its weight)".format(
+            education_type, counts["dropped_site_polygons"], counts["rows_before"],
+            100 * counts["dropped_weight_share"]))
+
+def validate(context):
+    return {
+        "helpers": synpp_tokens.source_token(
+            _HELPER_MODULES, _DEFERRED_HELPER_MODULE_NAMES,
+            stage_label=__name__ + ".validate()"),
+    }

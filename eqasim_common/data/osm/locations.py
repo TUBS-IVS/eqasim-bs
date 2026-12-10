@@ -4,6 +4,13 @@ import numpy as np
 import geopandas as gpd
 import warnings
 
+from braunschweig import synpp_tokens
+from eqasim_common.data.osm import education_sites as _education_sites
+
+# Helpers whose code this stage runs (ADR-0194): the education site rule of ADR-0228.
+_HELPER_MODULES = (_education_sites,)
+_DEFERRED_HELPER_MODULE_NAMES = ()
+
 OSM_FILTERS = [
     { 
         "location_type": "education", 
@@ -106,6 +113,15 @@ def execute(context):
                 ]
 
                 df_selection = df_selection[columns].to_crs(df_zones.crs)
+
+                # Education sites that contain their own buildings are flagged on the polygons of this
+                # chunk, before the centroid replaces them (ADR-0228); every other location type is False.
+                if osm_filter["location_type"] == "education":
+                    df_selection[_education_sites.FLAG_COLUMN] = \
+                        _education_sites.flag_education_sites_with_buildings(df_selection)
+                else:
+                    df_selection[_education_sites.FLAG_COLUMN] = False
+
                 df_selection["area"] = df_selection["geometry"].area
                 df_selection["geometry"] = df_selection["geometry"].centroid
 
@@ -139,3 +155,10 @@ def execute(context):
     df_locations["floors"] = df_locations["floors"].fillna(DEFAULT_FLOORS).astype(int)
 
     return df_locations
+
+def validate(context):
+    return {
+        "helpers": synpp_tokens.source_token(
+            _HELPER_MODULES, _DEFERRED_HELPER_MODULE_NAMES,
+            stage_label=__name__ + ".validate()"),
+    }
