@@ -27,17 +27,21 @@ Per cell and per class in the order of ``work_time_classes.SHIFT_CLASSES`` (even
 Reserved slots at the shift sites (issue #709 part 2; the reservations come from
 ``site_floors.allocate_site_floors`` on :func:`cell_supply`). In a cell and class with reservations, step 3 changes:
 
-3a. Before the weighted draw, for each site of the cell's reservations in sorted order, among the serviceable slots
-    with a positive class weight at the site: first the slots whose occupant has the class (by ``person_id``), then
-    the rest of the reservation by the weighted draw of step 3 among the site's slots held by ``other``. A
-    reservation is cut to the slots present.
-3b. The remaining ``n`` minus the reserved slots are drawn as in step 3 among all candidates not yet reserved, the
-    site's other slots included.
+3a. Before any weighted draw of the cell, the reserved slots of ALL classes are picked, classes in the order above
+    and, per class, sites in sorted order: among the slots at the site whose occupant has the class or the class
+    ``other``, with a positive class weight and not reserved for an earlier class, first the slots whose occupant
+    has the class (by ``person_id``), then the rest of the reservation by the weighted draw of step 3 among the
+    site's slots held by ``other``. A reservation is cut to the slots present. So a free slot serves one class only,
+    as in the allocation, and a later class's reservation is drawn whenever its slots exist.
+3b. In the pass of each class, the remaining ``n`` minus its reserved slots are drawn as in step 3 among the
+    candidates reserved for no class still to come (the site's other slots included).
 5'. In the pairing, the persons of class ``other`` on reserved slots are offered before those on the other drawn
     slots (each group by ``person_id``), so that a pair the distance rules reject costs an ordinary slot first.
 
-A cell (and class) without a reservation draws exactly as before: not one additional random number, the same order
-of partners, the same pairs. Nobody's day changes for a floor; the floor only decides which workplaces are swapped.
+A cell without any reservation draws exactly as before: not one additional random number, the same order of
+partners, the same pairs. In a cell with a reservation for some class, every class draws differently from before
+(the reserved slots are picked first and kept out of the other draws), also a class without a reservation of its
+own. Nobody's day changes for a floor; the floor only decides which workplaces are swapped.
 
 The draw of a cell uses its own generator, seeded with ``random_seed + SEED_OFFSET`` and the SHA-256 digest of the
 cell key, and works on the cell's rows sorted by ``person_id``: the result does not depend on the row order of the
@@ -198,6 +202,36 @@ def _draw_reserved(name: str, candidates: np.ndarray, weight: np.ndarray, work_c
     return out
 
 
+def _reserve_all_classes(cell: str, group: pd.DataFrame, work_class: np.ndarray, reservations: dict,
+                         rng: np.random.Generator) -> dict:
+    """Step 3a for every class of the cell before any weighted draw: ``{shift_class: [(site_id, reserved, rows)]}``.
+
+    Classes in the order of ``SHIFT_CLASSES``; the candidates of a class are the rows whose occupant has the class or
+    the class ``other``, with a positive class weight, not yet reserved for an earlier class. A class without persons
+    in the cell reserves nothing (its reservation is reported with ``drawn`` 0). Raises when the reservations of a
+    class exceed its persons in the cell.
+    """
+    site_id = group["site_id"].astype(str).to_numpy()
+    taken = np.zeros(len(group), dtype=bool)
+    out = {}
+    for name in SHIFT_CLASSES:
+        class_reservations = reservations.get(name)
+        n_holders = int((work_class == name).sum())
+        if not class_reservations or not n_holders:
+            continue
+        total = sum(class_reservations.values())
+        if total > n_holders:
+            raise ValueError("%s cell %s reserves %d slots for class %s, which has only %d persons there"
+                             % (_LOG_TAG, cell, total, name, n_holders))
+        weight = group[WEIGHT_COLUMN[name]].to_numpy(float)
+        candidates = np.flatnonzero(((work_class == name) | (work_class == OTHER)) & (weight > 0) & ~taken)
+        by_site = _draw_reserved(name, candidates, weight, work_class, site_id, class_reservations, rng)
+        for _, _, rows in by_site:
+            taken[rows] = True
+        out[name] = by_site
+    return out
+
+
 def _exchange_in_cell(cell: str, group: pd.DataFrame, rng: np.random.Generator, edges: np.ndarray,
                       far_threshold_km: float, detour_factor: float, out: dict,
                       reservations: dict | None = None) -> None:
@@ -212,6 +246,12 @@ def _exchange_in_cell(cell: str, group: pd.DataFrame, rng: np.random.Generator, 
     far_threshold_side = group["far_threshold_side"].to_numpy(bool)
     band = int(group["band"].iloc[0])
     free = np.ones(len(group), dtype=bool)  # in no pair and not holding a person served by an earlier class
+    reserved_by_class = _reserve_all_classes(cell, group, work_class, reservations, rng) if reservations else {}
+    # rows reserved for a class whose pass has not run yet: out of every weighted draw before that pass
+    pending = np.zeros(len(group), dtype=bool)
+    for by_site in reserved_by_class.values():
+        for _, _, rows in by_site:
+            pending[rows] = True
 
     for name in SHIFT_CLASSES:
         holders = np.flatnonzero(work_class == name)
@@ -220,19 +260,14 @@ def _exchange_in_cell(cell: str, group: pd.DataFrame, rng: np.random.Generator, 
         weight = group[WEIGHT_COLUMN[name]].to_numpy(float)
         serviceable = free & ((work_class == name) | (work_class == OTHER))
         candidates = np.flatnonzero(serviceable & (weight > 0))
-        class_reservations = (reservations or {}).get(name)
-        if class_reservations:
-            total = sum(class_reservations.values())
-            if total > len(holders):
-                raise ValueError("%s cell %s reserves %d slots for class %s, which has only %d persons there"
-                                 % (_LOG_TAG, cell, total, name, len(holders)))
-            by_site = _draw_reserved(name, candidates, weight, work_class, group["site_id"].astype(str).to_numpy(),
-                                     class_reservations, rng)
+        if name in reserved_by_class:
+            by_site = reserved_by_class[name]
             reserved_rows = np.sort(np.concatenate([rows for _, _, rows in by_site])).astype(int)
+            pending[reserved_rows] = False
             on_reserved = np.zeros(len(group), dtype=bool)
             on_reserved[reserved_rows] = True
             remaining = len(holders) - len(reserved_rows)
-            rest = candidates[~on_reserved[candidates]]
+            rest = candidates[~on_reserved[candidates] & ~pending[candidates]]
             drawn_rest = _draw(rest, weight, remaining, rng) if remaining > 0 else rest[:0]
             drawn = np.sort(np.concatenate([reserved_rows, drawn_rest]))
             # step 5': partners on reserved slots first, then the other drawn partners (each by person_id)
@@ -240,7 +275,8 @@ def _exchange_in_cell(cell: str, group: pd.DataFrame, rng: np.random.Generator, 
                                        drawn_rest[work_class[drawn_rest] == OTHER]])
         else:
             by_site = []
-            drawn = _draw(candidates, weight, len(holders), rng)
+            # a cell without any reservation has no pending row: exactly today's draw
+            drawn = _draw(candidates[~pending[candidates]], weight, len(holders), rng)
             partners = drawn[work_class[drawn] == OTHER]
         on_drawn = np.zeros(len(group), dtype=bool)
         on_drawn[drawn] = True

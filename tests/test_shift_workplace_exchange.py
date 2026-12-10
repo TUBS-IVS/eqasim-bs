@@ -28,6 +28,7 @@ from braunschweig.synthesis.commute_day import state
 from braunschweig.synthesis.commute_day import state_stage
 from braunschweig.synthesis.shift_days import exchange as E
 from braunschweig.synthesis.shift_days import places as P
+from braunschweig.synthesis.shift_days import site_floors as F
 from braunschweig.synthesis.shift_days import workplace_exchange_stage as X
 from braunschweig.synthesis.shift_days import workplace_places_stage as S
 
@@ -477,7 +478,9 @@ def _world(tmp_path, persons, workplaces, *, config=None, site_of=None):
               X.KEY_WEIGHT_OVERRIDE: None, X.KEY_SENSITIVITY_WEIGHTS: [1, 10],
               # the fixtures of the flows, guards and states are not tuned to the limit; its own test sets it
               X.KEY_MAX_NO_PARTNER_SHARE: 1.0, X.KEY_MAX_UNCLASSIFIED_SHARE: 1.0,
-              X.KEY_SITE_FLOORS_ENABLED: True, **_floor_tables(tmp_path, directory="default_floor_tables")}
+              X.KEY_SITE_FLOORS_ENABLED: True, **_floor_tables(tmp_path, directory="default_floor_tables"),
+              X.KEY_SITE_FLOORS_WARN_MIN_CLASS_READ_RATE: 0.5, X.KEY_SITE_FLOORS_WARN_SHORTFALL_RATE: 0.5,
+              X.KEY_SITE_FLOORS_WARN_UNPAIRED_RATE: 0.10, X.KEY_SITE_FLOORS_MAX_ITERATIONS: 200}
     values.update(config or {})
     out_dir = tmp_path / "cache"
     out_dir.mkdir(exist_ok=True)
@@ -700,6 +703,9 @@ def test_the_stage_declares_its_keys_with_one_default_each():
     assert declared[X.KEY_SITE_SHIFT_SHARES_PATH] == os.path.join("braunschweig", "svb", "shift_site_shift_shares.csv")
     # the pinned-sites table of the unknown-site check: the same key and default as the places stage
     assert X.KEY_SITES_PATH == S.KEY_SITES_PATH and declared[X.KEY_SITES_PATH] == S.DEFAULT_SITES_PATH
+    assert [declared[key] for key in (X.KEY_SITE_FLOORS_WARN_MIN_CLASS_READ_RATE, X.KEY_SITE_FLOORS_WARN_SHORTFALL_RATE,
+                                      X.KEY_SITE_FLOORS_WARN_UNPAIRED_RATE, X.KEY_SITE_FLOORS_MAX_ITERATIONS)] == \
+        [0.5, 0.5, 0.10, 200]
 
 
 # --------------------------------------------------------------------------- floors of the shift sites (#709 part 2)
@@ -804,15 +810,43 @@ def test_cell_supply_counts_holders_and_the_slots_at_sites():
     assert other.values.tolist() == [[cell, "plant", 3]]
 
 
-def _plant_world(tmp_path, *, config=None, site_divisions=None, pinned=None, site_counts=None):
+@pytest.mark.parametrize("floor, n_site", [(10, 30), (5, 20)], ids=["floors_10_of_30_slots", "floors_5_of_20_slots"])
+def test_the_reserved_slots_of_every_class_are_drawn(floor, n_site):
+    # One cell, twice `floor` persons of each shift class at ordinary places and `n_site` free slots of the site held
+    # by class other, weights of the committed pilot fit at shift places (evening and late 50, early 5.4; 1 elsewhere).
+    # The allocation gives every class its floor. The weighted draw of the persons beyond the floor of an earlier
+    # class must not take the free site slots that a later class's reservation needs (early comes last): every
+    # reserved slot is drawn and paired.
+    weight = {"evening": 50.0, "late": 50.0, "early": 5.4}
+    rows = []
+    for c, name in enumerate(("evening", "late", "early")):
+        rows += [("%s%02d" % (name[:2], i), "z", "%s_place%d" % (name, i), name, 100.0 * c + 10.0 * i,
+                  12000.0 + 100.0 * c + 10.0 * i, 1.0, 1.0, 1.0) for i in range(2 * floor)]
+    rows += [("s%02d" % i, "z", "pl%d" % i, "other", 400.0 + 10.0 * i, 15000.0 + 10.0 * i, weight["late"],
+              weight["early"], weight["evening"]) for i in range(n_site)]
+    rows += [("o%02d" % i, "z", "q%d" % i, "other", 700.0 + 10.0 * i, 13000.0 + 50.0 * i, 1.0, 1.0, 1.0)
+             for i in range(60)]
+    workers = _with_site(_rows(rows), {"pl%d" % i: "plant" for i in range(n_site)})
+    floors = pd.DataFrame({"site_id": "plant", "shift_class": ["evening", "late", "early"], "floor_persons": floor})
+    reservations = F.allocate_site_floors(*E.cell_supply(workers, **KW), floors)
+    assert reservations.groupby("shift_class")["reserved"].sum().to_dict() == {"early": floor, "evening": floor,
+                                                                               "late": floor}
+    for seed in range(20):
+        result = E.exchange_pairs(workers, random_seed=seed, site_reservations=reservations, **KW).attrs["reserved"]
+        assert (result["drawn"] == result["reserved"]).all() and (result["paired"] == result["reserved"]).all(), \
+            (seed, result.to_dict("records"))
+
+
+def _plant_world(tmp_path, *, config=None, site_divisions=None, pinned=None, site_counts=None, late_home_x=0.0):
     """One origin zone: four late persons at ordinary places, ten other persons at the site ``plant`` (shift places
     pl0..pl9) and ten at shift places outside any site (q0..q9); homes 0 to 1 km from the origin, workplaces 12 to
     20 km. With the shares of :data:`SHARES_TEXT` the base of 10 gives the floors late 2, early 2, evening 1.
-    ``site_counts``: the site shift shares of :func:`_floor_tables`."""
-    workplaces = {"a%d" % i: (12000.0 + 300.0 * i, 0.0, False, True, "03101000") for i in range(4)}
+    ``site_counts``: the site shift shares of :func:`_floor_tables`. ``late_home_x``: shifts the homes and the
+    workplaces of the late persons together (their own commute stays 12 to 13 km)."""
+    workplaces = {"a%d" % i: (late_home_x + 12000.0 + 300.0 * i, 0.0, False, True, "03101000") for i in range(4)}
     workplaces.update({"pl%d" % i: (15000.0 + 200.0 * i, 500.0, True, True, "03101000") for i in range(10)})
     workplaces.update({"q%d" % i: (13000.0 + 400.0 * i, -500.0, True, True, "03103000") for i in range(10)})
-    persons = [("l%d" % i, "03101000", 100.0 * i, 0.0, "a%d" % i, "late") for i in range(4)]
+    persons = [("l%d" % i, "03101000", late_home_x + 100.0 * i, 0.0, "a%d" % i, "late") for i in range(4)]
     persons += [("s%d" % i, "03101000", 50.0 * i, 200.0, "pl%d" % i, "other") for i in range(10)]
     persons += [("q%d" % i, "03101000", 60.0 * i, 400.0, "q%d" % i, "other") for i in range(10)]
     tables = _floor_tables(tmp_path, site_divisions, pinned, site_counts=site_counts)
@@ -887,12 +921,13 @@ def test_floor_report_names_floor_reserved_and_shortfall(tmp_path):
     site = table[table["grouping"] == "site"].set_index("shift_class")
     assert set(site["id"]) == {"plant"}
     assert set(site["share_source"]) == {"division"} and set(site["wz_division"]) == {"29"}
-    assert site.loc["late", ["floor_persons", "reserved", "drawn", "paired", "shortfall", "binding"]].tolist() == \
-        [2, 2, 2, 2, 0, "none"]
+    assert site.loc["late", ["floor_persons", "reserved", "drawn", "paired", "shortfall", "paired_shortfall",
+                             "binding", "floor_cut"]].tolist() == [2, 2, 2, 2, 0, 0, "none", False]
     assert site.loc["late", "floor_share"] == pytest.approx(0.175) and site.loc["late", "base_persons"] == 10
     assert site.loc["late", "persons_before"] == 0 and site.loc["late", "persons_after"] >= 2
     # no early or evening person lives in the cell: the floor stays open and is named
-    assert site.loc["early", ["floor_persons", "reserved", "shortfall", "binding"]].tolist() == [2, 0, 2, "supply"]
+    assert site.loc["early", ["floor_persons", "reserved", "shortfall", "paired_shortfall", "binding"]].tolist() == \
+        [2, 0, 2, 2, "supply"]
     assert site.loc["evening", ["floor_persons", "shortfall"]].tolist() == [1, 1]
     town = table[table["grouping"] == "town"]
     late_town = town[town["shift_class"] == "late"]
@@ -916,10 +951,23 @@ def test_floor_report_names_floor_reserved_and_shortfall(tmp_path):
     (dict(site_counts={"ghost": (10, 5, 20)}, pinned=["plant"]), "ghost"),            # unknown, site shift shares
     (dict(site_counts={"plant": (10, 5, 20)}, pinned=["plant"]), "plant"),            # in both share tables
 ], ids=["site_table", "site_shift_shares", "both_tables"])
-def test_unknown_or_doubled_floor_site_raises(tmp_path, tables, named):
+def test_unknown_floor_site_raises(tmp_path, tables, named):
     context, _, _ = _plant_world(tmp_path, **tables)
     with pytest.raises(ValueError, match=named):
         X.execute(context)
+
+
+def test_reserved_slots_without_a_person_are_reported_and_warned(tmp_path, caplog):
+    # The late persons live 40 km west of the plant (their own commute stays 12 to 13 km): every swap onto a reserved
+    # slot leaves their band, so both reserved late slots end without a late person.
+    context, _, out_dir = _plant_world(tmp_path, late_home_x=-40000.0)
+    with caplog.at_level("WARNING", logger=X.__name__):
+        X.execute(context)
+    table = pd.read_csv(out_dir / X.SITE_FLOORS_NAME, dtype={"id": str})
+    late = table[(table["grouping"] == "site") & (table["shift_class"] == "late")].iloc[0]
+    assert late[["reserved", "drawn", "paired", "shortfall", "paired_shortfall"]].tolist() == [2, 2, 0, 0, 2]
+    assert any(X.KEY_SITE_FLOORS_WARN_UNPAIRED_RATE in record.getMessage() and "late" in record.getMessage()
+               for record in caplog.records)
 
 
 def test_a_site_with_own_shift_counts_takes_its_floor_from_them(tmp_path):
@@ -932,8 +980,8 @@ def test_a_site_with_own_shift_counts_takes_its_floor_from_them(tmp_path):
     assert set(site["share_source"]) == {"site"} and set(site["wz_division"]) == {""}
     assert site["floor_share"].astype(float).to_dict() == pytest.approx(
         {"evening": 0.25 / 3, "late": 0.125 + 0.25 / 3, "early": 0.125 + 0.25 / 3})
-    # written as 1.0 etc.: the town rows leave the column empty
-    assert site["floor_persons"].astype(float).to_dict() == {"evening": 1.0, "late": 2.0, "early": 2.0}
+    # whole numbers are written as such although the town rows leave the column empty
+    assert site["floor_persons"].to_dict() == {"evening": "1", "late": "2", "early": "2"}
 
 
 def test_validate_digests_the_three_floor_tables_only_with_the_floors_on(tmp_path):
