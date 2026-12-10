@@ -290,6 +290,32 @@ INPUTS: List[Input] = [
               "workplace exchange refuses it without its release.json and building_changes.csv beside it.",
         companion_files=["release.json", "building_changes.csv"],
     ),
+    # F6, F7 and F8: the three committed tables of the shift-work floor at documented sites (issue #709); force-added
+    # past the eqasim-data/* rule like the other committed svb tables.
+    Input(
+        name="F6  Mikrozensus 2023 shift and night work by WZ 2008 division (committed)",
+        rel_path="braunschweig/svb/mikrozensus_shift_work_by_division.csv",
+        source="Committed with the repository (docs/registry/data/mikrozensus_shift_work_by_division.yml); "
+               "hand-read from Bundestag Drucksache 20/14004, annex tables 52 and 53; nothing to download.",
+        notes="Read by the shift-work floor at documented sites (braunschweig.synthesis.shift_days.site_floors, "
+              "issue #709).",
+    ),
+    Input(
+        name="F7  Shift site sectors (committed)",
+        rel_path="braunschweig/svb/shift_site_sectors.csv",
+        source="Committed with the repository (docs/registry/data/shift_site_sectors.yml); one public source per "
+               "row; nothing to download.",
+        notes="Division of 15 applied pinned sites; read by the shift-work floor at documented sites "
+              "(braunschweig.synthesis.shift_days.site_floors, issue #709).",
+    ),
+    Input(
+        name="F8  Shift site shift shares (committed)",
+        rel_path="braunschweig/svb/shift_site_shift_shares.csv",
+        source="Committed with the repository (docs/registry/data/shift_site_shift_shares.yml); counts of persons "
+               "in shift systems of three Salzgitter steel sites, source offline; nothing to download.",
+        notes="Own shift and night shares of sites whose division has no statistics row; read by the shift-work "
+              "floor at documented sites (braunschweig.synthesis.shift_days.site_floors, issue #709).",
+    ),
 
     # --- D: MATSim-only inputs --------------------------------------------
     Input(
