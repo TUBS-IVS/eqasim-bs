@@ -67,14 +67,17 @@ Added with Task 6b (owner rulings of 2026-12-10).
 **Decision.**
 
 9. **Supplement table.** `eqasim-data/data/braunschweig/schools/kita_site_supplements.csv` (record `docs/registry/data/kita_site_supplements.yml`, sources in the sibling `kita_site_supplements_sources.csv`) lists the establishments of the three units. Config key `kita_site_supplements_path`, declared in the stage's `configure()`; the stage's `validate()` fails early when the file is missing and folds its SHA-256 into the stage token. `build_kita_facilities(..., supplements=None)` (the default) reproduces the earlier output exactly.
-10. **Per unit with supplement rows**, in this order:
+10. **Per unit with supplement rows** (the researched list is the unit's complete establishment list), in this order:
+    - The number of rows must equal the register's `einrichtungen` of the unit; otherwise `build_kita_facilities` raises.
     - A row with `places` gets exactly that capacity.
     - An OSM kindergarten site of the same unit within 100 m of a row (EPSG:25832, `SUPPLEMENT_ABSORB_DISTANCE_METERS`) is the same establishment and is absorbed, not placed as a second point. No name match is required. ASSUMPTION: OSM names are outdated or missing (a site named "Kindergarten Pusteblume" sits at another establishment's address); not a sourced value.
-    - rest = register places of the unit minus the published places. rest < 0 raises.
-    - The rest goes to the unit's remaining OSM sites by the weights of the unit (building potential or area times floors, as for every other unit). Without such a site it goes equally to the rows without places (ASSUMPTION: only the unit total is known for them), and if every row has places, proportionally to them (ASSUMPTION: the gap between the register and the published places is spread by size).
-11. **No site at all raises.** A unit with register places and neither an OSM site nor a supplement row raises `ValueError` in `build_kita_facilities`; the earlier warning in `execute` (children silently redistributed to other units' Kitas) is gone. The stage logs `[kita] units with OSM sites <n>/<total>, supplemented <k> (<places> places)` (the places on supplement establishments), the OSM sites absorbed, which of the three rest routes each supplemented unit took, and the supplement rows left without capacity (a WARNING).
+    - Every other OSM site of a supplemented unit gets no capacity: with a complete list it is a duplicate farther than 100 m, an outdated feature or childminding. They are counted and logged, never placed.
+    - rest = register places of the unit minus the published places. rest < 0 raises, and so does rest = 0 while a row has no places.
+    - The rest goes equally to the rows without places (ASSUMPTION: only the unit total is known for them). If every row has places, it goes proportionally to them (ASSUMPTION: the gap between the register and the published places is spread by size). The OSM weights play no part in a supplemented unit, so a researched establishment never ends with 0.
+11. **No site at all raises.** A unit with register places and neither an OSM site nor a supplement row raises `ValueError` in `build_kita_facilities`; the earlier warning in `execute` (children silently redistributed to other units' Kitas) is gone. The stage logs `[kita] units with OSM sites <n>/<total>, supplemented <k> (<places> places)` (the places on supplement establishments), the OSM sites absorbed, the OSM sites dropped in supplemented units, and which of the rest routes the supplemented units took.
+12. **Legacy calibration.** `braunschweig/calibration/_legacy_education_slopes.py` reads the same table from its default path and fails loudly if it is missing, because without it the units without an OSM site raise.
 
-**Known limitation.** When a supplemented unit still has OSM sites after absorption, they take the whole rest first (ruling above); a row without places then keeps capacity 0. The stage warns when that happens.
+**Known limitation.** An establishment that OSM maps farther than 100 m from the researched coordinate is dropped as an OSM site and placed at the researched coordinate; the 100 m radius is an ASSUMPTION, not a sourced value.
 
 **Records.** The rows are not copied here; the CSV and its sources table own them. Tests: `tests/test_kita_facilities.py` (the rulings; data-gated `test_every_unit_places_its_register_total`).
 

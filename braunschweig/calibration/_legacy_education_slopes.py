@@ -48,7 +48,10 @@ from braunschweig.data.bbsr.regiostar import ars_to_ags8  # noqa: E402
 from braunschweig.data.schools.university_facilities import (  # noqa: E402
     build_university_facilities,
 )
-from braunschweig.data.schools.kita_facilities import build_kita_facilities  # noqa: E402
+from braunschweig.data.schools.kita_facilities import (  # noqa: E402
+    SUPPLEMENTS_DEFAULT_PATH as KITA_SUPPLEMENTS_DEFAULT_PATH,
+    build_kita_facilities,
+)
 
 # Maximum search radius per level (km). oberstufe and bbs share the 16-19 age
 # band; bbs gets the wider radius to reflect its regional catchment.
@@ -505,7 +508,17 @@ def main():
         osm_kita = _load_stage(wd, "eqasim_common.locations.education")
         osm_kita = osm_kita[osm_kita["education_type"] == "kindergarten"].copy()
         df_k = pd.read_csv(kita_csv_path, dtype={"lsn_code": str})
-        kita = build_kita_facilities(df_k, osm_kita)
+        # The units without any OSM Kita site are placed from the committed supplement
+        # table (same default path as the kita_site_supplements_path stage key); without
+        # it build_kita_facilities raises for such a unit, so a missing file is an error.
+        kita_supplements_path = os.path.join(
+            repo_root, "eqasim-data/data/braunschweig", KITA_SUPPLEMENTS_DEFAULT_PATH)
+        if not os.path.isfile(kita_supplements_path):
+            raise FileNotFoundError(
+                "kita_site_supplements.csv not found at '%s' (committed with the checkout; "
+                "restore it with git checkout)" % kita_supplements_path)
+        kita = build_kita_facilities(
+            df_k, osm_kita, supplements=pd.read_csv(kita_supplements_path, dtype={"lsn_code": str}))
         kita = kita.to_crs(persons_gdf.crs)
         logger.info("Kita facilities: %d points, capacity sum %.0f",
                     len(kita), kita["capacity"].sum())

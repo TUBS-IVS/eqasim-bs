@@ -61,12 +61,14 @@ UNIT_COMMUNE = "031530008008"
 X0, Y0 = 595000.0, 5763000.0
 
 
-def _unit_register(places=300.0, other=True):
-    codes, rows = [UNIT], [places]
+def _unit_register(places=300.0, other=True, establishments=3):
+    codes, rows, counts = [UNIT], [places], [float(establishments)]
     if other:
         codes.append("101")
         rows.append(1000.0)
-    return pd.DataFrame({"lsn_code": codes, "name": codes, "plaetze": rows})
+        counts.append(5.0)
+    return pd.DataFrame({"lsn_code": codes, "name": codes, "einrichtungen": counts,
+                         "plaetze": rows})
 
 
 def _bs_site():
@@ -102,43 +104,59 @@ def _capacity_at(gdf, dx, dy):
     return float(near["capacity"].iloc[0])
 
 
+def _no_osm():
+    return gpd.GeoDataFrame({"commune_id": [], "weight": []}, geometry=[], crs="EPSG:25832")
+
+
 def test_supplement_places_are_used_as_given():
-    sup = _supplements(("A", 0, 0, 100), ("B", 2000, 0, 80))
-    gdf = build_kita_facilities(_unit_register(300.0, other=False),
-                                _osm([((9000, 0), 1.0)]), supplements=sup)
+    # A and B publish their places; C is the only row without places and takes the rest
+    sup = _supplements(("A", 0, 0, 100), ("B", 2000, 0, 80), ("C", 4000, 0, None))
+    gdf = build_kita_facilities(_unit_register(300.0, other=False), _no_osm(),
+                                supplements=sup)
     assert _capacity_at(gdf, 0, 0) == 100.0
     assert _capacity_at(gdf, 2000, 0) == 80.0
-    assert gdf["capacity"].sum() == pytest.approx(300.0)
+    assert _capacity_at(gdf, 4000, 0) == pytest.approx(120.0)
 
 
-def test_unit_remainder_goes_to_its_osm_sites():
-    # published 100 + 80, register 300: the 120 left go to the two unmatched sites 1:3
-    sup = _supplements(("A", 0, 0, 100), ("B", 2000, 0, 80))
-    gdf = build_kita_facilities(_unit_register(300.0, other=False),
-                                _osm([((9000, 0), 1.0), ((9000, 3000), 3.0)]),
-                                supplements=sup)
-    assert _capacity_at(gdf, 9000, 0) == pytest.approx(30.0)
-    assert _capacity_at(gdf, 9000, 3000) == pytest.approx(90.0)
-    assert gdf["capacity"].sum() == pytest.approx(300.0)
+def test_unsupplemented_unit_keeps_its_osm_distribution():
+    # unit 101 has no supplement rows: its places go to its OSM sites by weight, 1:3,
+    # whatever a supplemented unit does
+    sup = _supplements(("A", 0, 0, 100), ("B", 2000, 0, 80), ("C", 4000, 0, None))
+    osm = pd.concat([_osm([]), gpd.GeoDataFrame(
+        {"commune_id": ["031010000000"], "weight": [3.0]},
+        geometry=[Point(606000, 5790000)], crs="EPSG:25832")], ignore_index=True)
+    gdf = build_kita_facilities(_unit_register(300.0), osm, supplements=sup)
+    bs = gdf[gdf.geometry.y == 5790000].sort_values("capacity")
+    assert list(bs["capacity"]) == pytest.approx([250.0, 750.0])
+
+
+def test_unmatched_osm_sites_in_a_supplemented_unit_get_no_places(capsys):
+    # the researched list is complete: an OSM site 500 m from every row is a duplicate,
+    # an outdated feature or childminding, and gets nothing
+    sup = _supplements(("A", 0, 0, 100), ("B", 2000, 0, None))
+    gdf = build_kita_facilities(_unit_register(300.0, establishments=2),
+                                _osm([((500, 0), 5.0)]), supplements=sup)
+    unit_points = gdf[gdf.geometry.x < 600000]
+    assert len(unit_points) == 2
+    assert unit_points["capacity"].sum() == pytest.approx(300.0)
+    assert "dropped 1 unmatched OSM sites in supplemented units" in capsys.readouterr().out
 
 
 def test_unit_without_osm_site_splits_its_rest_equally_over_supplements():
-    # ASSUMPTION route: no OSM site, two establishments without places share the rest
+    # ASSUMPTION route: two establishments without places share the rest equally
     sup = _supplements(("A", 0, 0, 100), ("B", 2000, 0, None), ("C", 4000, 0, None))
-    gdf = build_kita_facilities(_unit_register(300.0, other=False), pd.DataFrame(
-        {"commune_id": [], "weight": []}).pipe(
-            lambda d: gpd.GeoDataFrame(d, geometry=[], crs="EPSG:25832")),
-        supplements=sup)
+    gdf = build_kita_facilities(_unit_register(300.0, other=False), _no_osm(),
+                                supplements=sup)
     assert _capacity_at(gdf, 0, 0) == 100.0
     assert _capacity_at(gdf, 2000, 0) == pytest.approx(100.0)
     assert _capacity_at(gdf, 4000, 0) == pytest.approx(100.0)
 
 
 def test_remainder_goes_proportionally_when_every_supplement_has_places():
-    # ASSUMPTION route: register 300 vs published 100 + 50, no OSM site
+    # ASSUMPTION route: register 300 vs published 100 + 50
     sup = _supplements(("A", 0, 0, 100), ("B", 2000, 0, 50))
-    empty = gpd.GeoDataFrame({"commune_id": [], "weight": []}, geometry=[], crs="EPSG:25832")
-    gdf = build_kita_facilities(_unit_register(300.0, other=False), empty, supplements=sup)
+    gdf = build_kita_facilities(_unit_register(300.0, other=False, establishments=2),
+                                _no_osm(), supplements=sup)
     assert _capacity_at(gdf, 0, 0) == pytest.approx(200.0)
     assert _capacity_at(gdf, 2000, 0) == pytest.approx(100.0)
 
@@ -154,28 +172,38 @@ def test_unit_with_places_and_no_site_raises():
 def test_supplements_exceeding_the_register_raise():
     sup = _supplements(("A", 0, 0, 200), ("B", 2000, 0, 150))
     with pytest.raises(ValueError, match=UNIT):
-        build_kita_facilities(_unit_register(300.0), _osm([((9000, 0), 1.0)]),
+        build_kita_facilities(_unit_register(300.0, establishments=2), _no_osm(),
+                              supplements=sup)
+
+
+def test_supplement_count_must_equal_the_register_count():
+    # the researched list is the unit's complete list: 2 rows against 3 establishments
+    sup = _supplements(("A", 0, 0, 100), ("B", 2000, 0, None))
+    with pytest.raises(ValueError, match=UNIT):
+        build_kita_facilities(_unit_register(300.0, establishments=3), _no_osm(),
                               supplements=sup)
 
 
 def test_osm_site_within_100m_is_absorbed_not_doubled():
-    # 60 m from A: the same establishment (no name needed); 140 m: another site
-    sup = _supplements(("A", 0, 0, 100))
+    # 60 m from A: the same establishment (no name needed), so no second point; the
+    # 140 m site matches no row and is dropped (complete list)
+    sup = _supplements(("A", 0, 0, 100), ("B", 2000, 0, None))
     osm = _osm([((60, 0), 5.0), ((140, 0), 1.0)])
-    gdf = build_kita_facilities(_unit_register(300.0), osm, supplements=sup)
+    gdf = build_kita_facilities(_unit_register(300.0, establishments=2), osm, supplements=sup)
     unit_points = gdf[gdf.geometry.x < 600000]
-    assert len(unit_points) == 2            # A and the 140 m site, not three
+    assert len(unit_points) == 2
     assert _capacity_at(gdf, 0, 0) == 100.0
-    assert _capacity_at(gdf, 140, 0) == pytest.approx(200.0)   # the whole rest
+    assert _capacity_at(gdf, 2000, 0) == pytest.approx(200.0)
 
 
 def test_supplemented_units_and_places_are_logged(capsys):
     sup = _supplements(("A", 0, 0, 100), ("B", 2000, 0, 80))
-    build_kita_facilities(_unit_register(300.0), _osm([((9000, 0), 1.0)]), supplements=sup)
+    build_kita_facilities(_unit_register(300.0, establishments=2), _osm([((9000, 0), 1.0)]),
+                          supplements=sup)
     out = capsys.readouterr().out
-    # both units have an OSM site (UNIT's at 9 km from its establishments); one unit is
-    # supplemented, with its two establishments' published places
-    assert "[kita] units with OSM sites 2/2, supplemented 1 (180 places)" in out
+    # both units have an OSM site; one unit is supplemented and places its whole total
+    # on its two establishments (300 = 100 + 80 + the proportional rest)
+    assert "[kita] units with OSM sites 2/2, supplemented 1 (300 places)" in out
 
 
 def test_no_or_empty_supplements_reproduce_the_unsupplemented_output():

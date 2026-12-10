@@ -52,8 +52,12 @@ SUPPLEMENT_COLUMNS = ("lsn_code", "establishment", "x_25832", "y_25832", "places
 SUPPLEMENT_ABSORB_DISTANCE_METERS = 100.0
 
 
-def _check_supplements(supplements, plaetze):
-    """Fail early on a malformed supplement table; return it with float coordinates."""
+def _check_supplements(supplements, df_kitas, plaetze):
+    """Fail early on a malformed supplement table; return it with float coordinates.
+
+    The rows of a unit are its COMPLETE establishment list, so their number must equal
+    the register's ``einrichtungen`` of the unit.
+    """
     missing = [c for c in SUPPLEMENT_COLUMNS if c not in supplements.columns]
     if missing:
         raise ValueError("kita site supplements lack the columns %s" % ", ".join(missing))
@@ -71,6 +75,16 @@ def _check_supplements(supplements, plaetze):
     sup["places"] = sup["places"].astype(float)
     if (sup["places"] < 0).any():
         raise ValueError("kita site supplements: negative places")
+    if "einrichtungen" not in df_kitas.columns:
+        raise ValueError("the LSN Kita table lacks the column einrichtungen, needed to check "
+                         "the supplement rows against the register")
+    register_count = dict(zip(df_kitas["lsn_code"].astype(str), df_kitas["einrichtungen"]))
+    for unit, rows in sup.groupby("lsn_code"):
+        if len(rows) != register_count[unit]:
+            raise ValueError(
+                "kita site supplements of unit %s list %d establishments but the register "
+                "counts %s: the supplement list of a unit must be complete (fix "
+                "kita_site_supplements.csv)" % (unit, len(rows), register_count[unit]))
     return sup
 
 
@@ -102,15 +116,19 @@ def build_kita_facilities(df_kitas, df_osm_kg, weight_column="weight",
         None (default) or an empty frame: the unit totals are distributed over the
         OSM POIs only, as before. Per unit with supplement rows:
 
+        0. The rows are the unit's COMPLETE establishment list: their number must
+           equal the register's ``einrichtungen`` of the unit, else ``ValueError``.
         1. A row with ``places`` gets exactly that capacity.
         2. An OSM POI of the unit within ``absorb_distance_meters`` of a row is the
-           same establishment and is absorbed (ASSUMPTION, no name match).
+           same establishment and is absorbed (ASSUMPTION, no name match). Every
+           other OSM POI of the unit gets no capacity (a duplicate farther away, an
+           outdated feature or childminding); they are counted and logged.
         3. rest = register places of the unit minus the published places;
            rest < 0 raises.
-        4. rest goes to the unit's unmatched OSM POIs by the weights above; else
-           equally over the rows without places (ASSUMPTION: only the unit total is
-           known); else proportionally over the rows with places (ASSUMPTION: the gap
-           between the register and the published places is spread by size).
+        4. rest goes equally over the rows without places (ASSUMPTION: only the unit
+           total is known for them); if every row has places, proportionally over
+           them (ASSUMPTION: the gap between the register and the published places
+           is spread by size). The OSM weights play no part in a supplemented unit.
 
     A unit with register places and no site at all (no OSM POI, no supplement row)
     raises ``ValueError``: its children would be silently sent to other units.
@@ -128,7 +146,7 @@ def build_kita_facilities(df_kitas, df_osm_kg, weight_column="weight",
     if supplements is None or len(supplements) == 0:
         sup_by_unit = {}
     else:
-        sup_all = _check_supplements(supplements, plaetze)
+        sup_all = _check_supplements(supplements, df_kitas, plaetze)
         sup_by_unit = {u: g.reset_index(drop=True) for u, g in sup_all.groupby("lsn_code")}
 
     osm_by_unit = {u: g for u, g in osm.groupby("unit")} if len(osm) else {}
@@ -139,9 +157,9 @@ def build_kita_facilities(df_kitas, df_osm_kg, weight_column="weight",
     n_osm_units = 0
     n_absorbed = 0
     sup_places_placed = 0.0
-    route_counts = {"osm sites": 0, "equal over rows without places": 0,
+    n_dropped_osm = 0
+    route_counts = {"equal over rows without places": 0,
                     "proportional over rows with places": 0, "nothing left": 0}
-    n_rows_without_capacity = 0
     no_site_units = []
     for unit in sorted(set(osm_by_unit) | set(sup_by_unit)):
         if unit not in plaetze:
@@ -176,7 +194,7 @@ def build_kita_facilities(df_kitas, df_osm_kg, weight_column="weight",
                 bool((sup_points.distance(geom) <= absorb_distance_meters).any())
                 for geom in sub["geometry"]])
             n_absorbed += int(near.sum())
-            sub = sub[~near]
+            n_dropped_osm += int((~near).sum())
         published = float(sup["places"].fillna(0.0).sum())
         rest = float(plaetze[unit]) - published
         if rest < -1e-6:
@@ -187,35 +205,27 @@ def build_kita_facilities(df_kitas, df_osm_kg, weight_column="weight",
         sup_cap = sup["places"].to_numpy(float).copy()
         no_places = np.isnan(sup_cap)
         sup_cap[no_places] = 0.0
-        osm_cap = np.zeros(0)
-        weights = np.zeros(0)
-        if sub is not None and len(sub):
-            weights, used_potential = _unit_weights(sub, weight_column, area_weight_column)
+        if no_places.any() and rest <= 1e-9:
+            raise ValueError(
+                "kita site supplements of unit %s: %d establishment(s) without published places "
+                "but the register leaves no places beyond the published ones" % (
+                    unit, int(no_places.sum())))
+        if rest > 1e-9 and not no_places.any() and sup_cap.sum() <= 0:
+            raise ValueError("kita site supplements of unit %s: every establishment publishes "
+                             "0 places, the rest cannot be split proportionally" % unit)
         if rest <= 1e-9:
             route_counts["nothing left"] += 1
-        elif weights.sum() > 0:
-            osm_cap = rest * weights / weights.sum()
-            route_counts["osm sites"] += 1
-            if area_weight_column is not None:
-                n_potential_units += int(used_potential)
-                n_area_units += int(not used_potential)
         elif no_places.any():
             sup_cap[no_places] = rest / no_places.sum()
             route_counts["equal over rows without places"] += 1
         else:
             sup_cap = sup_cap + rest * sup_cap / sup_cap.sum()
             route_counts["proportional over rows with places"] += 1
-        n_rows_without_capacity += int((sup_cap <= 0).sum())
         sup_places_placed += float(sup_cap.sum())
         for cap, geom in zip(sup_cap, sup_points):
             rows_id.append("kita_%d" % len(rows_id))
             rows_cap.append(float(cap))
             rows_geom.append(geom)
-        if len(osm_cap):
-            for cap, geom in zip(osm_cap, sub["geometry"]):
-                rows_id.append("kita_%d" % len(rows_id))
-                rows_cap.append(float(cap))
-                rows_geom.append(geom)
 
     # A unit with places but no site would lose its children silently: raise.
     covered = set(osm_by_unit) | set(sup_by_unit)
@@ -239,14 +249,10 @@ def build_kita_facilities(df_kitas, df_osm_kg, weight_column="weight",
           % (n_osm_units, len(plaetze), len(sup_by_unit), sup_places_placed))
     if sup_by_unit:
         print("[kita] supplements: OSM sites absorbed into an establishment (within %.0f m) %d; "
-              "rest of the unit total (register minus published places) placed by: %s; "
-              "establishments left without capacity %d"
-              % (absorb_distance_meters, n_absorbed,
-                 ", ".join("%s %d" % (k, v) for k, v in route_counts.items()),
-                 n_rows_without_capacity))
-        if n_rows_without_capacity:
-            print("[kita] WARNING %d supplement establishment(s) got no capacity: their unit "
-                  "has OSM sites left, which take the rest first" % n_rows_without_capacity)
+              "dropped %d unmatched OSM sites in supplemented units; rest of the unit total "
+              "(register minus published places) placed: %s"
+              % (absorb_distance_meters, n_absorbed, n_dropped_osm,
+                 ", ".join("%s %d" % (k, v) for k, v in route_counts.items())))
 
     gdf = gpd.GeoDataFrame({"location_id": rows_id, "capacity": rows_cap},
                            geometry=rows_geom, crs=CRS_METRIC)

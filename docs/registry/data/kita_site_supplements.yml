@@ -29,7 +29,8 @@ verification:
   notes: |
     Pinned by the data-gated test_every_unit_places_its_register_total of tests/test_kita_facilities.py
     (with the register and an education stage output) and by the stage's own checks (columns, units
-    present in the register, finite coordinates, published places not above the register). The path
+    present in the register, the row count of a unit equal to the register's establishment count,
+    finite coordinates, published places not above the register). The path
     is ignored by the catch-all eqasim-data/* rule, so the file is committed with git add -f; the
     .gitignore comment next to the student tables lists it.
 requirements:
@@ -45,8 +46,8 @@ licensing:
     children, see the places_basis column of each row); an empty places cell means only the unit total
     is known.
 limitations: |
-  The establishment lists were cross-checked only against the establishment counts of the LSN
-  statistic of the three units. The places of a page may count groups or children of another age
+  The stage treats each unit's list as complete (the row count must equal the establishment count of
+  the LSN statistic); an establishment missing from the pages is not detected beyond that count. The places of a page may count groups or children of another age
   mix than the register; the stage reconciles the difference per unit (rest of the unit total, see the
   ADR section). The Waldkindergarten and the Stettiner Strasse rows carry an approximate coordinate
   (places_basis says which).
