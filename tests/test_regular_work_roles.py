@@ -101,6 +101,30 @@ def test_student_with_own_workplace_trip_has_a_work_role_and_a_conflict_flag():
     assert bool(row.employment_status_conflict) and bool(row.work_fixed)
 
 
+def test_employed_flag_against_activity_code_with_own_workplace_trip_is_a_conflict(caplog):
+    persons = _persons([("a", True, 11), ("b", True, 1), ("c", False, 10)])
+    trips = _trips([_own_trip("a"), _own_trip("b"), _own_trip("c")])
+    day_work = _day_work([("a", "work_1"), ("b", "work_2"), ("c", "work_3")])
+    with caplog.at_level(logging.INFO, logger=_LOGGER):
+        result = _classify(persons, trips, day_work)
+    assert bool(_row(result, "a").employment_status_conflict)
+    assert not bool(_row(result, "b").employment_status_conflict)
+    assert bool(_row(result, "c").employment_status_conflict)
+    assert "not employed with own-workplace trip 1" in caplog.text
+    assert "(without own-workplace trip 0, with own-workplace trip 1)" in caplog.text
+
+
+def test_trips_of_unknown_persons_are_counted_and_ignored(caplog):
+    persons = _persons([("a", True, 1)])
+    trips = _trips([("ghost", "home", "work", True), ("ghost", "work", "home", False), ("other", "home", "work", False)])
+    reference = _classify(persons)
+    with caplog.at_level(logging.WARNING, logger=_LOGGER):
+        result = _classify(persons, trips)
+    pd.testing.assert_frame_equal(result, reference)
+    warnings = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
+    assert len(warnings) == 1 and "3 trip row(s) of 2 distinct person(s)" in warnings[0]
+
+
 def test_not_employed_business_trip_has_no_role():
     result = _classify(
         _persons([("a", False, 11)]), _trips([("a", "work", "home", False)]), _day_work([("a", "work_7")])
@@ -206,6 +230,11 @@ def _bad_evidence_label():
     return _persons([("a", True, 1)]), _trips([]), _day_work(), _fixed([("a", False, "guessed")])
 
 
+def _bad_fixed_person_unknown():
+    fixed = _fixed([("a", False, "reported"), ("ghost", False, "reported")])
+    return _persons([("a", True, 1)]), _trips([]), _day_work(), fixed
+
+
 def _bad_duplicate_fixed():
     fixed = _fixed([("a", False, "reported"), ("a", True, "reported")])
     return _persons([("a", True, 1)]), _trips([]), _day_work(), fixed
@@ -223,6 +252,7 @@ def _bad_duplicate_fixed():
         (_bad_role_yes_missing_from_fixed, ValueError, "fixed_workplace"),
         (_bad_evidence_label, ValueError, "guessed"),
         (_bad_duplicate_fixed, ValueError, "duplicate"),
+        (_bad_fixed_person_unknown, ValueError, "1 fixed_workplace row"),
     ],
 )
 def test_bad_inputs_raise(build, exception, match):

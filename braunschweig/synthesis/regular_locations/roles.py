@@ -11,7 +11,8 @@ Rules, applied in this order (the first match decides the role and its source):
   gives the role ``yes``. This is the strongest evidence, stronger than the ``employed`` flag: the
   survey activity code and the day diary disagree for some respondents (a student with a part-time
   job), and the diary trip is an observed event. A person who is not ``employed`` is flagged in
-  ``employment_status_conflict`` so the disagreement stays visible and counted.
+  ``employment_status_conflict``; so is an ``employed`` person whose readable ``P_TAET`` is outside
+  ``EMPLOYED_TAET`` and outside 5/7 (the contradiction R2c flags). Both kinds are counted separately.
 * R2 -- ``employed`` and ``P_TAET`` in ``EMPLOYED_TAET`` (apprentices, ``P_TAET`` 8, included).
 * R2b -- ``P_TAET`` 5 (employed, currently on parental or care leave) and 7 (voluntary military or
   federal volunteer service) give the role ``yes`` whatever ``employed`` says. The MiD ``erwerb``
@@ -122,6 +123,11 @@ def _day_evidence(persons: pd.DataFrame, trips: pd.DataFrame) -> tuple[pd.Series
     _require_columns(trips, ("person_id", "preceding_purpose", "following_purpose", OWN_WORKPLACE_COLUMN), "trips")
     own_marker = _require_bool(trips[OWN_WORKPLACE_COLUMN], f"trips['{OWN_WORKPLACE_COLUMN}']")
     work_purpose = (trips["preceding_purpose"] == _WORK_PURPOSE) | (trips["following_purpose"] == _WORK_PURPOSE)
+    unmatched = ~trips["person_id"].isin(persons["person_id"])
+    if bool(unmatched.any()):
+        logger.warning(
+            "%s %d trip row(s) of %d distinct person(s) are not residents in persons; they are ignored and "
+            "affect no classification", _LOG_TAG, int(unmatched.sum()), int(trips.loc[unmatched, "person_id"].nunique()))
     own_ids = trips.loc[own_marker, "person_id"]
     work_ids = trips.loc[work_purpose.to_numpy(), "person_id"]
     return persons["person_id"].isin(own_ids), persons["person_id"].isin(work_ids)
@@ -148,7 +154,8 @@ def classify_work_roles(
     Raises ``KeyError`` for a missing column and ``ValueError`` for a duplicate ``person_id`` (persons,
     day_work, fixed_workplace), a ``P_TAET`` outside the documented codes and 99, a non-bool flag column,
     an own-workplace trip of a person without a ``day_work`` row, a ``day_work`` person not in
-    ``persons``, a role holder missing from a given ``fixed_workplace`` frame or an evidence label
+    ``persons``, a role holder missing from a given ``fixed_workplace`` frame, a ``fixed_workplace`` row of a person not in
+    ``persons`` or an evidence label
     outside :data:`FIXED_WORKPLACE_EVIDENCE`.
     """
     _require_columns(persons, ("person_id", "employed", "P_TAET"), "persons")
@@ -176,10 +183,12 @@ def classify_work_roles(
     in_employed = taet.isin(EMPLOYED_TAET)
     on_leave = taet == ON_LEAVE_TAET
     voluntary = taet == VOLUNTARY_SERVICE_TAET
+    # The employed flag contradicts the activity code: a readable code outside EMPLOYED_TAET and outside 5/7.
+    contradiction = employed & readable & ~in_employed & ~on_leave & ~voluntary
     r1 = has_own_trip
     r2 = ~r1 & employed & in_employed
     r2b = ~r1 & ~r2 & (on_leave | voluntary)
-    r2c = ~r1 & ~r2 & ~r2b & employed & readable
+    r2c = ~r1 & contradiction
     r3 = ~r1 & ~r2 & ~r2b & ~r2c & employed
     role_yes = r1 | r2 | r2b | r2c | r3
     source = np.select(
@@ -188,7 +197,7 @@ def classify_work_roles(
          "employment_imputed"],
         default=np.where(readable, "employment_status", "employment_imputed"),
     )
-    conflict = (r1 & ~employed) | r2c
+    conflict = (r1 & ~employed) | contradiction
 
     work_day_trip = np.select([has_own_trip, has_work_trip], ["own_workplace", "business_only"], default="none")
     location_by_person = day_work.set_index("person_id")["location_id"]
@@ -214,7 +223,8 @@ def classify_work_roles(
                             "fixed_workplace_evidence": "string"})
     _log_summary(result, own_trip=int(r1.sum()), status=int((r2 | r2c).sum()), imputed=int(r3.sum()),
                  on_leave=int((r2b & on_leave).sum()), voluntary=int((r2b & voluntary).sum()),
-                 not_employed_own=int((r1 & ~employed).sum()), status_conflict=int(r2c.sum()))
+                 not_employed_own=int((r1 & ~employed).sum()), status_conflict=int(r2c.sum()),
+                 status_conflict_own_trip=int((r1 & contradiction).sum()))
     return result[list(_OUTPUT_COLUMNS)].reset_index(drop=True)
 
 
@@ -239,6 +249,11 @@ def _fixed_workplace_columns(
         raise ValueError(
             f"{_LOG_TAG} fixed_workplace evidence label(s) {sorted(bad_labels.astype(str).unique())} are outside "
             f"{FIXED_WORKPLACE_EVIDENCE}")
+    unknown = fixed_workplace.loc[~fixed_workplace["person_id"].isin(persons["person_id"]), "person_id"]
+    if len(unknown):
+        raise ValueError(
+            f"{_LOG_TAG} {len(unknown)} fixed_workplace row(s) belong to persons not in persons, "
+            f"e.g. {unknown.iloc[0]!r}; the frame is derived from the same residents, so this is a bug")
     missing = persons.loc[role_yes & ~persons["person_id"].isin(fixed_workplace["person_id"]), "person_id"]
     if len(missing):
         raise ValueError(
@@ -254,7 +269,7 @@ def _fixed_workplace_columns(
 
 
 def _log_summary(result: pd.DataFrame, *, own_trip: int, status: int, imputed: int, on_leave: int, voluntary: int,
-                 not_employed_own: int, status_conflict: int) -> None:
+                 not_employed_own: int, status_conflict: int, status_conflict_own_trip: int) -> None:
     """One info line with the role sources and every counted conflict (no silent reclassification)."""
     n = len(result)
     n_yes = int((result["work_role"] == ROLE_YES).sum())
@@ -263,9 +278,10 @@ def _log_summary(result: pd.DataFrame, *, own_trip: int, status: int, imputed: i
     logger.info(
         "%s residents %d: role yes %d (%s; own-workplace trip %d, status %d, imputed %d, on leave %d, "
         "voluntary service %d), no %d; business trips only %d; not employed with own-workplace trip %d; "
-        "employed flag contradicts activity code %d; own-workplace trip despite no fixed workplace %d; "
-        "supplement eligible %d",
+        "employed flag contradicts activity code %d (without own-workplace trip %d, with own-workplace trip %d); "
+        "own-workplace trip despite no fixed workplace %d; supplement eligible %d",
         _LOG_TAG, n, n_yes, share, own_trip, status, imputed, on_leave, voluntary, n - n_yes,
-        int((result["work_day_trip"] == "business_only").sum()), not_employed_own, status_conflict,
+        int((result["work_day_trip"] == "business_only").sum()), not_employed_own,
+        status_conflict + status_conflict_own_trip, status_conflict, status_conflict_own_trip,
         own_despite_flag, int(result["work_supplement_eligible"].sum()),
     )
