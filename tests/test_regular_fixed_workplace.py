@@ -308,3 +308,18 @@ def test_trip_loader_marks_persons_with_an_own_workplace_leg(tmp_path):
         fw.load_mid_own_workplace_days(str(tmp_path))
     with pytest.raises(FileNotFoundError):
         fw.load_mid_own_workplace_days(str(tmp_path / "missing"))
+
+
+@pytest.mark.parametrize("donors_with_own_day, warns", [(40, False), (0, True)])
+def test_lost_day_stratification_warns(caplog, donors_with_own_day, warns):
+    # Review finding: if no donor has an own-workplace leg (e.g. a recoded W_ZWECK in the trip table), every
+    # own-day cell is empty and the residents fall to their P_TAET share; the stratification is gone, which
+    # must warn. 80 answering P_TAET 1 donors, half of them with own-workplace legs in the normal case.
+    donors = [(1, i, 1, 1.0, 996 if i % 4 == 0 else 5.0, 0) for i in range(1, 81)]
+    donors += [(9, 1, 1, 1.0, NOT_ASKED, 110)]
+    own_day = [(1, i) for i in range(1, donors_with_own_day + 1)]
+    persons = _persons([(i, 9, 1, 1) for i in range(1, 11)], own_day=range(1, 11))
+    with caplog.at_level("WARNING", logger=fw.logger.name):
+        _assign(persons, _answers(donors, own_day=own_day), min_group_respondents=30)
+    warnings = [r for r in caplog.records if r.name == fw.logger.name and r.levelno == logging.WARNING]
+    assert len(warnings) == (1 if warns else 0)

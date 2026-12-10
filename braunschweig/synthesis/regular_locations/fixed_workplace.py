@@ -31,7 +31,7 @@ state. Such a resident draws the state from a Bernoulli trial with the ``P_GEW``
 crossed with its own-workplace day (``own_workplace_day``: the day holds at least one trip to the own
 workplace). The assumption is that, within such a cell, the donors not asked have the share of the
 answering ones. This deliberately transfers an answer of the home-office module population-wide;
-the owner decided it on 10 December 2026 (to be argued in the ADR of issue #203).
+the owner decided it on 10 December 2026 (argued in ADR-0223).
 
 Why the own-workplace day: a person without a fixed workplace rarely reports a trip to "the" own
 workplace, so the share differs sharply between the two day classes (the owner's check of the 100 %
@@ -162,9 +162,10 @@ SHARE_SOURCE_FALLBACK = "all_employed_fallback"
 IMPUTATION_SHARE_SOURCES = ("group_and_day", "group", "overall")
 SOURCE_GROUP_AND_DAY, SOURCE_GROUP, SOURCE_OVERALL = IMPUTATION_SHARE_SOURCES
 
-#: ASSUMPTION: minimum number of answering donors a ``P_TAET`` code needs for its own share. With 30
+#: ASSUMPTION: minimum number of answering donors a cell (``P_TAET`` x own-workplace day), and then a
+#: ``P_TAET`` code, needs for its own share. With 30
 #: respondents the standard error of a share around 0.1 is already about 0.055 (sqrt(0.1 * 0.9 / 30)),
-#: i.e. half the share itself; a smaller group's share is mostly noise, so it takes the overall share.
+#: i.e. half the share itself; a smaller cell or group's share is mostly noise, so it falls back one level.
 DEFAULT_MIN_GROUP_RESPONDENTS = 30
 
 #: Above this share of imputed residents drawn with the overall (fallback) share, a warning is logged:
@@ -613,6 +614,18 @@ def assign_fixed_workplace_detailed(
             "group sizes",
             LOG_PREFIX, n_fallback_employed, n_imputed_employed,
             _percent(n_fallback_employed, n_imputed_employed), 100.0 * FALLBACK_WARN_SHARE,
+        )
+    # First fallback: a cell without enough donors takes its P_TAET share and so loses the own-workplace-day
+    # stratification. Many employed residents on it means the donors' own-workplace day is broken (for example a
+    # recoded W_ZWECK in the trip table): warn, since the counts alone would stay silent.
+    n_first_fallback_employed = int((imputed & employed_code & (source == SOURCE_GROUP)).sum())
+    if n_imputed_employed and n_first_fallback_employed > FALLBACK_WARN_SHARE * n_imputed_employed:
+        logger.warning(
+            "%s %d of %d imputed residents with an employed P_TAET code (%s) used their P_TAET share instead of "
+            "their cell share (P_TAET x own-workplace day, more than %.0f%%): check the donors' own-workplace "
+            "legs in the MiD trip table",
+            LOG_PREFIX, n_first_fallback_employed, n_imputed_employed,
+            _percent(n_first_fallback_employed, n_imputed_employed), 100.0 * FALLBACK_WARN_SHARE,
         )
     summary = {
         "cells": [{"P_TAET": int(r.P_TAET), "own_workplace_day": bool(r.own_workplace_day),
