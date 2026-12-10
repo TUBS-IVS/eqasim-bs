@@ -1,0 +1,73 @@
+# Sources used by adult_education_venues.csv, issue #746
+# inventory_input=venues.csv sha256=bc988f755dc39a9585ca6fe97b3122098cafacefd5cca5f5af918e01bc43a18d (local review file, not committed)
+# sources_input=sources.csv sha256=d4f519c5bc8ade374bfad0320f93d53b7f0417bca8ff0cb87c105173db17cf62 (local review file, not committed)
+# code_commit=68a38cfa
+# as_of=31 December 2025 (building baseline)
+# attribution: Map data (c) OpenStreetMap contributors, ODbL 1.0 (applies to OSM-based points)
+source_key,url,scope
+akademie_rooms,https://www.bundesakademie.de/fileadmin/Download/PDF/preisliste_gastbelegung.pdf,"2025 published seminar-room areas by address, including a separate studio in the castle."
+akademie_seats,https://www.bundesakademie.de/tagungshaus/seminarraeume,Maximum occupancy of individual rooms; furniture layout unspecified.
+arkanum,https://www.arkanumyoga.de/angebot/yogalehrer-ausbildung/,Modular teacher qualification at the Braunschweig centre.
+asklepios,https://archiv.einbeck-news.de/index.php/wirtschaft/18408-asklepios-bildungszentrum-harz-erfolgreiches-lehrprojekt-zusatzqualifikation-von-praxisanleitenden-nimmt-weiter-fahrt-auf,"October 2025 additional qualification for practising nurses, held alongside initial training."
+bamf24,https://dalilk-europe.com/wp-content/uploads/2024/03/liste-der-zugelassenen-kurstraeger-xls.pdf,"Copy of the 8 March 2024 BAMF list, PDF pages 30 and 41–43. Only course addresses were transcribed. Approval does not establish classes at year end 2025."
+basic_bdy,https://yogaschulebraunschweig.de/wp-content/uploads/2020/02/Ausbildungsbroschuere-Basic-BDY.pdf#page=6,"2023–25 two-year part-time 500-unit training programme. Teaching venue in Wierthe, maximum cohort 18."
+bdy_start,https://www.parinama.de/ausbildung/,Provider confirms a cohort started in November 2023.
+beb,https://www.bebelhof.com/kontakt/,Grundschule Bebelhof – VHS-Grundbildung im Sprachcafé – Weekly reading and writing practice for parents and local residents. School register abs_38313. No dated evidence of this offer in 2025.
+bg,https://www.bgetem.de/die-bgetem/standorte-der-bg-etem/anfahrtbeschreibungen/braunschweig,"Training centre at Lessingplatz 14, administration at 13."
+brunsviga,https://www.brunsviga-kulturzentrum.de/kulturzentrum/kurse-und-workshops/details/sprachkurse-deutsch-als-fremdsprache-bildungsvereinigung-arbeit-und-leben/,Host advertises adult German teaching in the cultural centre.
+bs_rooms,https://www.buergerkolleg-braunschweig.de/locations/,Named seminar rooms at Alte Waage and Heydenstrasse.
+bs_technical,https://www.braunschweig.de/leben/schule_bildung/einschulung-und-schulwechsel/schulen/schulen/technikerschule.php,Advanced vocational qualifications after initial training.
+bs_vhs,https://www.braunschweig.de/politik_verwaltung/fb_institutionen/fachbereiche_referate/fb20/fb20_1/Beteiligungsbericht-2025.pdf#page=102,City holdings report with main teaching properties.
+bsclinic,https://klinikum-braunschweig.de/ueber-uns/kontakt?id_object=895&object=contact,Klinikum Braunschweig – Bildungs- und Veranstaltungszentrum – Continuing professional education for clinical staff and external participants.
+btz,https://www.btz-braunschweig-wolfsburg.de/ueber-uns/wo-sie-uns-finden,Dedicated specialised vocational rehabilitation site in Lehre since 2021.
+bx_ihk,https://www.ihk.de/blueprint/servlet/resource/blob/6344526/2719aa94a5196c62b29d0ef8eedf3aef/seminarprogramm-2025-data.pdf#page=22,Health Campus – IHK-Prüferseminare – 2025 IHK examiner seminars temporarily held here during construction. Webinars excluded.
+caritas,https://www.caritaspeine.de/bildung-und-qualifizierung/integration-durch-bildung-und-sprache/,Active local language teaching provider.
+drk_seesen,https://www.drk-seesen.de/kurs-termine,18 to 20 participants in the 2026 first-aid course at Sack 2.
+drkwob,https://www.drk-wob.de/erste-hilfe/,Adult first aid for children at the Wolfsburg Red Cross.
+fabi25,https://www.kathfabisalzgitter.de/fileadmin/dokumente/Programmheft_FABI/241218_fabi_programm_2025.pdf,2025 course programme at family-education venues.
+fabiroom,https://www.fabi-wolfsburg.de/kurssuche/kurs/EEB-OK-Fabi-Mix-Mittwoch-spaet/W5A260-226,"Family education centre, room Fabi 21 at An der Christuskirche 3a."
+faculty,https://magazin.tu-braunschweig.de/event/motiviert-und-motivierend-lehren-lehr-und-lernmotivation-foerdern/,TU Braunschweig – Hochschuldidaktik – January 2025 teaching-development workshop for university instructors in room PK 4.111.
+forest,https://landeszentrumwald.sachsen-anhalt.de/ueber-uns/forstliches-bildungszentrum/fort-und-weiterbildung,Joint advanced forestry qualification plus ordinary vocational training at Münchehof.
+ftz,https://www.landkreis-gifhorn.de/Service/Feuerwehrtechnische-Zentrale.php?object=tx%2C4083.4789.1,Feuerwehrtechnische Zentrale Gifhorn – Technical training for responders. Only the course group uses this destination.
+ftzaddr,https://www.gifhorn.de/fileadmin/user_upload/Gebaeudeuebersicht_Abt._8.1.pdf,Feuerwehrtechnische Zentrale Gifhorn – Technical training for responders. Only the course group uses this destination.
+gf_language,https://www.landkreis-gifhorn.de/PDF/Flyer_Offene_Deutschkurse_im_Landkreis_Gifhorn.PDF?Ext=PDF&ObjID=6057&ObjLa=1&ObjSvrID=4083&WTR=1,Four teaching addresses. Fifteen is the maximum for one open German class.
+gs_vhs,https://www.vhs-goslar.de/kurssuche/liste?clearallkatfilter=true&orderby=nr&orderbyasc=0,Classroom listings at Kreishaus and BBS Am Stadtgarten.
+hdf,https://www.hdf-braunschweig.de/kh,Craft and sewing courses at the Haus der Familie and host sites.
+he25,https://www.kvhs-helmstedt.de/fileadmin/redaktion/Heft/Magazin_2_25_web.pdf,Autumn 2025 course locations and formats.
+he_main,https://www.kvhs-helmstedt.de/unsere-vhs/raeume,Teaching rooms and address in Helmstedt.
+he_vhs,https://www.kvhs-helmstedt.de/uebersicht/schoeningen,Schöningen local programme; building identified by inventory only.
+helm_rooms,https://pbh-hvhs.de/haus/,Four lecture rooms with and without tables. Group rooms and beds reported separately.
+hwk,https://weiterbildung.hwk-bls.de/artikel/hier-finden-sie-unsere-technologiezentren-22%2C0%2C245.html,HWK training campus address.
+isen25,https://www.isenbuettel.de/PDF/Samtgemeindekurier_August_2025.PDF?Ext=PDF&ObjID=658&ObjLa=1&ObjSvrID=4131&WTR=1#page=8,"Local autumn courses including photography, cooking and herbs."
+kloster,https://5441467a-006a-45cd-9586-adfcd56b2c7e.filesusr.com/ugd/7b3f4a_0f8951957df743bca2e96c1246bcc786.pdf,Kloster St. Ludgerus – Integrative Methodik – Accredited psychotherapy continuing education. November block here. First July block in Duderstadt outside the model area.
+kvhs_gf,https://bk-gifhorn.de/service/vermietung,Teaching rooms in Gifhorn and Wittingen.
+lehndorf,https://www.iml-gifhorn.de/Fortbildungen.html,Teacher training at the primary school in May 2026.
+lma,https://lma-nds.de/raeume/,"Teaching, rehearsal and performance rooms. Concert seating omitted from adult weight."
+lma_use,https://www.bundesakademie.de/kompetenz/kooperationen/landesmusikakademie,Local adult professional development in music.
+mehrum,https://www.landkreis-peine.de/Aktuelles/Mitteilungen/Kreisvolkshochschule-Peine-baut-Angebot-in-Hohenhameln-aus.php?FID=3583.28532.1&ModID=255,County confirms repeated KVHS aqua classes at two named pools in 2024.
+oks,https://www.oks.de/unternehmen/standorte/,Provider has adult and initial training routes. On-site mix unresolved.
+osm,https://download.geofabrik.de/europe/germany/niedersachsen-260101.osm.pbf,Regional OSM snapshot 2026-01-01. Object identifiers accompany the named features.
+otter,https://www.otterspotter.de/documents/20628/140588/Flyer.OtterSpotter.Basisschulung.2025_Version.13.02.2025.pdf/5a59d705-1797-4f13-8d7e-7a44d695fb13#page=1,OTTER-ZENTRUM Hankensbüttel – Otter Spotter – Announced volunteer field-survey training on this campus. Point is for arrival at the centre.
+peine_forum,https://www.landkreis-peine.de/Kurzmen%C3%BC/Fachtag-Sprache-2026-Wenn-Sprache-Br%C3%BCcken-baut-Mehrsprachigkeit-und-Bindung-f%C3%BCr-gelingende-%C3%9Cberg%C3%A4nge-.php?FID=3583.670.1&La=1&ModID=11&NavID=3583.7&object=tx%2C3583.44756.1,2026 in-person course at Forum Peine.
+peine_training,https://www.landkreis-peine.de/Aktuelles/Mitteilungen/Auftakt-der-neuen-Qualifizierung-Stand-up-Mitarbeitende-in-der-Pflege-st%C3%A4rken.php?FID=3583.43506.1&ModID=255,County confirms employers sharing training rooms for a 2025 nursing staff course.
+pels,https://pels.de/,"Adult English tuition, including on-site and off-site provision."
+pflege,https://karriere.fontheim.de/wp-content/uploads/2025/01/F-W-Katalog-2025.pdf,Pflegeschulzentrum Goslar – Fortbildung Praxisanleitung – 2025 refresher course for practising clinical instructors at a nursing school.
+rgz,https://www.vhs-braunschweig.de/rgz,Grundschule Bebelhof – VHS-Grundbildung im Sprachcafé – Weekly reading and writing practice for parents and local residents. School register abs_38313. No dated evidence of this offer in 2025.
+roof,https://ausbildungszentrum-dachdecker.de/seminar-detail/?id=891,One advanced course lists 28 places in 2026/27 at the teaching address.
+ruede,https://www.ruedebusch-fahrschule.de/leistungen/berufskraftfahrerweiterbildung/,Bildungsakademie Rüdebusch – Berufskraftfahrerweiterbildung – Professional driver continuing education offered. Published academy address is also the registration address. Classroom attribution inferred.
+sassenburg25,https://epaper.wittich.de/frontend/catalogs/520945/1/pdf/complete.pdf#page=18,Autumn 2025 KVHS workshops and exercise at the IGS. See pages 17-18.
+sassenburg26,https://epaper.wittich.de/frontend/catalogs/533805/1/pdf/complete.pdf#page=22,2026 in-person KVHS classes at the IGS and community house.
+sel,https://sprachschule-sel.de/kontakt/,English lessons at Ludwigstrasse 5b.
+steinberg,https://bhz-steinberg.de/das-bildungshaus/tagungsmoeglichkeiten/,Eight seminar rooms and seating configurations for the two-house site.
+stone,https://www.magnus-kleine-tebbe.de/unterricht/ergebnisse/meisterschule,Instructor confirms advanced master crafts courses.
+sz25,https://app-14.salzgitter.de/kuferweb/fileadmin/redaktion/VHS_Programm_SZ_022025_web.pdf#page=4,"2025 directory of teaching sites, with several shared sites."
+sz_vhs,https://salzgitter.de/bildung/vhs/VHS.php,Both VHS buildings and addresses.
+tww,https://www.tww.de/de/startseite/seminare/seminaranmeldung/?tx_tww_seminar%5Baction%5D=showForm&tx_tww_seminar%5Bevent%5D=9&tx_tww_seminar%5Bseminar%5D=6&tx_tww_seminar%5Bcontroller%5D=Seminarregister&tx_tww_seminar%5Bbranch%5D=2&cHash=c65ad8ff8b93b1567558fe5b17db7231,Provider specifies seminar rooms at TWW or Ostfalia.
+verdi,https://www.bw-verdi.de/persoenlich-fuer-euch-da/braunschweig/,Bildungswerk ver.di Braunschweig – Provider describes local courses for staff representatives and educators. In-house courses are excluded here.
+wahrenholz,https://www.wesendorf.de/PDF/Juli_2025.PDF?Ext=PDF&ObjID=2305&ObjLa=1&ObjSvrID=4096&WTR=1#page=14,2025 programme specifying the school gym.
+warb,https://burg-warberg.de/wordpress/wp-content/uploads/2025/06/Akademie-Burg-Warberg_Seminarprogramm_2526.pdf,2025/26 agribusiness professional training programme.
+wf_vhs,https://www.bildungszentrum-wolfenbuettel.de/fileadmin/user_upload/Flyer_Modul_I_Arbeit_4.0.pdf,Training module at Harzstrasse 2-5.
+wo_pha,https://www.bildungshaus-wolfsburg.de/wp-content/uploads/2024/09/WB-Prg.-f.-paed.-Kraefte-in-Wolfsburg-2024-25-digital.pdf#page=39,Professional learning and science workshops for educational staff at phaeno.
+wob25,https://www.bildungshaus-wolfsburg.de/wp-content/uploads/2025/01/ANS_Bro_25_1_alleAltersgr_RZ2_2025_0106.pdf#page=9,2025 programme including Porschestrasse 72 and Hugo-Junkers-Weg 5.
+wob_sites,https://www.bildungshaus-wolfsburg.de/info/aussenstellenuebersicht/,"VHS teaching venue directory, including hosted venues. Some course audiences unspecified."
+wobedu,https://www.bildungshaus-wolfsburg.de/wp-content/uploads/2025/09/VHS-Wolfsburg-WB-Programm-f.PK-2025-26.pdf,"2025/26 programme for early-years professionals. On-site entries for phaeno, Fabi, DRK, Burg Warberg and Praxis Derzapf. Distinguishes online formats."

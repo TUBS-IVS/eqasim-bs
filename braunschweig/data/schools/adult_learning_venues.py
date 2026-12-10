@@ -59,7 +59,7 @@ def read_venue_table(path) -> pd.DataFrame:
 
 
 def _ids(frame: pd.DataFrame, mask) -> str:
-    return ", ".join(sorted(frame.loc[mask, "site_id"].astype(str)))
+    return ", ".join(sorted(set(frame.loc[mask, "site_id"].astype(str))))
 
 
 def validate_venue_table(frame: pd.DataFrame) -> None:

@@ -42,7 +42,7 @@ def test_venue_location_id_is_prefixed_and_safe():
 
 
 @pytest.mark.parametrize("change, offender", [
-    ({"site_id": "a", "location_id": "adult_a"}, "a, b"),
+    ({"location_id": "adult_a", "venue_name": "dup-site"}, "a"),
     ({"location_id": "adult_a"}, "a, b"),
     ({"x_25832": "nan"}, "b"),
     ({"choice_weight": "0", "weight_low": "0"}, "b"),
@@ -52,8 +52,11 @@ def test_venue_location_id_is_prefixed_and_safe():
     ({"source_keys": ""}, "b"),
 ])
 def test_validation_refuses_duplicates_bad_weights_and_unknown_audiences(change, offender):
+    frame = _frame(**change)
+    if change.get("venue_name") == "dup-site":  # the same site_id twice (and the same location_id)
+        frame.loc[1, "site_id"] = "a"
     with pytest.raises(ValueError) as error:
-        V.validate_venue_table(_frame(**change))
+        V.validate_venue_table(frame)
     assert offender in str(error.value)
 
 
