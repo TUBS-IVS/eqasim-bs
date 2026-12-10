@@ -200,6 +200,7 @@ class MidSource:
         departure_time_min_reference_n: int = 200,
         departure_time_min_model_n: int = 50,
         departure_time_max_median_shift_hours: float = 2.0,
+        departure_time_keep_work_time_class: bool = False,
         vectorized_validation: bool = True,
         keep_overnight_open_ends: bool = False,
         overnight_answers: pd.DataFrame | None = None,
@@ -268,6 +269,8 @@ class MidSource:
             thresholds of the ``"srv_mapped"`` coarsening ladder.
         departure_time_max_median_shift_hours:
             median-|shift| warning threshold per mapping cell, in HOURS.
+        departure_time_keep_work_time_class:
+            class guard of the ``"srv_mapped"`` model (issue #709), forwarded to ``run``.
         keep_overnight_open_ends / overnight_answers:
             keep the day open for donors with an overnight trip (issue #694); see
             :func:`braunschweig.popsim.trips_stage.run`.
@@ -303,6 +306,7 @@ class MidSource:
             departure_time_min_reference_n=departure_time_min_reference_n,
             departure_time_min_model_n=departure_time_min_model_n,
             departure_time_max_median_shift_hours=departure_time_max_median_shift_hours,
+            departure_time_keep_work_time_class=departure_time_keep_work_time_class,
             vectorized_validation=vectorized_validation,
             keep_overnight_open_ends=keep_overnight_open_ends,
             overnight_answers=overnight_answers,

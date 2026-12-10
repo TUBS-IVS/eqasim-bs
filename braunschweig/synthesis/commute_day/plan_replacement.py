@@ -168,6 +168,11 @@ class DepartureTimeSettings:
         of persons in the same cell. ``None`` with ``"srv_mapped"`` is still accepted and means
         "rank the replaced persons among themselves" -- the pre-A-R18 behaviour, and the reason
         the realised ranking base is logged rather than assumed.
+    keep_work_time_class:
+        The class guard of the ``"srv_mapped"`` model (issue #709, config key
+        ``departure_time_keep_work_time_class``): the model keeps the work-time class of each
+        replaced day. The replaced rows carry the markers the class reader needs, complete, from
+        the donor frame (``donor_trips`` / ``_DONOR_EXTRA_COLUMNS``). Default False.
     """
 
     model: str = MODEL_EQASIM_UNIFORM
@@ -177,6 +182,7 @@ class DepartureTimeSettings:
     max_median_shift_hours: float = _departure_time_model.DEFAULT_MAX_MEDIAN_SHIFT_HOURS
     persons: pd.DataFrame = None
     ranking_context: pd.DataFrame = None
+    keep_work_time_class: bool = False
 
 
 def _require_columns(frame: pd.DataFrame, columns, what: str) -> None:
@@ -262,7 +268,8 @@ def _apply_departure_time(replaced: pd.DataFrame, *, random_seed: int,
         min_reference_n=int(settings.min_reference_n),
         min_model_n=int(settings.min_model_n),
         max_median_shift_hours=float(settings.max_median_shift_hours),
-        ranking_context=settings.ranking_context)
+        ranking_context=settings.ranking_context,
+        keep_work_time_class=bool(settings.keep_work_time_class))
     # format_level_split already carries the `unmapped n/total (rate)` term, so it is not
     # repeated here (same wording as trips_stage._log_departure_time_model's line); the ranking
     # base is named next to it (ruling A-R18) because the level split alone no longer says what a

@@ -15,7 +15,7 @@ Two independent flags gate what is composed into the reporting day:
   (issue #370), read from :data:`ABSENCE_STAGE`.
 
 Since issue #123 Task 4 (ADR-0114) the stage also selects the START-TIME model applied to the
-SPLICED rows, from the same four ``departure_time_*`` config keys the pre-assignment trip build
+SPLICED rows, from the same five ``departure_time_*`` config keys the pre-assignment trip build
 (``braunschweig.popsim.trips_stage``) reads -- both must resolve the same model, or a home-office
 person's day would follow a different start-time distribution than everybody else's. The receiving
 persons' attributes come from the ALREADY declared ``synthesis.population.enriched`` frame (ruling
@@ -255,7 +255,7 @@ def configure(context):
     context.config(KEY_ENABLED, DEFAULT_ENABLED)
     context.config(KEY_DAY_ABSENCE_ENABLED, DEFAULT_DAY_ABSENCE_ENABLED)
     # Departure-time model of the SPLICED rows (issue #123 Task 4, ADR-0114). Declared with the
-    # SAME four shared constants braunschweig.popsim.trips_stage declares, so the reporting day
+    # SAME five shared constants braunschweig.popsim.trips_stage declares, so the reporting day
     # and the pre-assignment day it is built from always resolve the same start-time model --
     # two different models would give a home-office person a day drawn from a different
     # start-time distribution than everybody else's.
@@ -266,8 +266,9 @@ def configure(context):
     # SYNTHETIC-schema adapter needs, so declaring a second population stage would only widen
     # this stage's DAG for data it already has.
     from braunschweig.popsim.stage.config_keys import (
-        DEFAULT_DEPARTURE_TIME_MAX_MEDIAN_SHIFT_HOURS, DEFAULT_DEPARTURE_TIME_MIN_MODEL_N,
-        DEFAULT_DEPARTURE_TIME_MIN_REFERENCE_N, DEFAULT_DEPARTURE_TIME_MODEL,
+        DEFAULT_DEPARTURE_TIME_KEEP_WORK_TIME_CLASS, DEFAULT_DEPARTURE_TIME_MAX_MEDIAN_SHIFT_HOURS,
+        DEFAULT_DEPARTURE_TIME_MIN_MODEL_N, DEFAULT_DEPARTURE_TIME_MIN_REFERENCE_N,
+        DEFAULT_DEPARTURE_TIME_MODEL, KEY_DEPARTURE_TIME_KEEP_WORK_TIME_CLASS,
         KEY_DEPARTURE_TIME_MAX_MEDIAN_SHIFT_HOURS, KEY_DEPARTURE_TIME_MIN_MODEL_N,
         KEY_DEPARTURE_TIME_MIN_REFERENCE_N, KEY_DEPARTURE_TIME_MODEL,
     )
@@ -276,6 +277,9 @@ def configure(context):
     context.config(KEY_DEPARTURE_TIME_MIN_MODEL_N, DEFAULT_DEPARTURE_TIME_MIN_MODEL_N)
     context.config(KEY_DEPARTURE_TIME_MAX_MEDIAN_SHIFT_HOURS,
                    DEFAULT_DEPARTURE_TIME_MAX_MEDIAN_SHIFT_HOURS)
+    # Class guard (issue #709): the trip build declares the same key with the same default.
+    context.config(KEY_DEPARTURE_TIME_KEEP_WORK_TIME_CLASS,
+                   DEFAULT_DEPARTURE_TIME_KEEP_WORK_TIME_CLASS)
     # Root of the committed reference data; the SrV departure-time reference the "srv_mapped"
     # model maps onto is read from <data_path>/braunschweig/srv in execute().
     context.config("data_path")
@@ -401,8 +405,9 @@ def _departure_time_settings(context, persons: pd.DataFrame, trips: pd.DataFrame
     all, not only when the state draw happens to produce a replaced person.
     """
     from braunschweig.popsim.stage.config_keys import (
-        KEY_DEPARTURE_TIME_MAX_MEDIAN_SHIFT_HOURS, KEY_DEPARTURE_TIME_MIN_MODEL_N,
-        KEY_DEPARTURE_TIME_MIN_REFERENCE_N, KEY_DEPARTURE_TIME_MODEL,
+        KEY_DEPARTURE_TIME_KEEP_WORK_TIME_CLASS, KEY_DEPARTURE_TIME_MAX_MEDIAN_SHIFT_HOURS,
+        KEY_DEPARTURE_TIME_MIN_MODEL_N, KEY_DEPARTURE_TIME_MIN_REFERENCE_N,
+        KEY_DEPARTURE_TIME_MODEL,
     )
     model = str(context.config(KEY_DEPARTURE_TIME_MODEL))
     if model not in _departure_time_model.MODELS:
@@ -427,11 +432,13 @@ def _departure_time_settings(context, persons: pd.DataFrame, trips: pd.DataFrame
         min_model_n=int(context.config(KEY_DEPARTURE_TIME_MIN_MODEL_N)),
         max_median_shift_hours=float(context.config(KEY_DEPARTURE_TIME_MAX_MEDIAN_SHIFT_HOURS)),
         persons=persons,
-        ranking_context=ranking_context)
+        ranking_context=ranking_context,
+        keep_work_time_class=bool(context.config(KEY_DEPARTURE_TIME_KEEP_WORK_TIME_CLASS)))
     logger.info("%s departure-time model for the spliced rows: %s (min_reference_n=%d, "
-                "min_model_n=%d, max_median_shift_hours=%.2f); ranking context: %s", _LOG_TAG,
+                "min_model_n=%d, max_median_shift_hours=%.2f, keep_work_time_class=%s); "
+                "ranking context: %s", _LOG_TAG,
                 settings.model, settings.min_reference_n, settings.min_model_n,
-                settings.max_median_shift_hours,
+                settings.max_median_shift_hours, settings.keep_work_time_class,
                 "not built (%s)" % base_reason if ranking_context is None
                 else "%d population person(s), for %d person(s) to be spliced"
                      % (len(ranking_context), n_replaced))

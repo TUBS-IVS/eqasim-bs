@@ -45,6 +45,7 @@ from braunschweig import synpp_tokens
 from braunschweig.calibration import reported_time_precision as _reported_time_precision
 from braunschweig.calibration import srv_departure_times as _srv_departure_times
 from braunschweig.calibration import srv_plan_structure as _srv_plan_structure
+from braunschweig.calibration import work_time_classes as _work_time_classes
 from braunschweig.popsim import attributes as _attributes
 from braunschweig.popsim import closure_dwell as _closure_dwell
 from braunschweig.popsim import departure_time_model as _departure_time_model
@@ -125,7 +126,8 @@ _HELPER_MODULES = (
     # for every trip table, so it decides every realised departure and arrival time. A rename or
     # a changed model rule there must devalidate this stage's cached trips.
     _departure_time_model,
-    # The four modules departure_time_model itself imports at module level. validate() hashes
+    # The modules departure_time_model itself imports at module level (the first four below, and
+    # work_time_classes, which the class guard of issue #709 reads through it). validate() hashes
     # _HELPER_MODULES NON-transitively (inspect.getsource of each named module only), so hashing
     # departure_time_model does NOT cover them: an edit to the reporting-precision half widths,
     # to the reference table's bin geometry, to the harmonised group rule the mapping cell is
@@ -135,6 +137,7 @@ _HELPER_MODULES = (
     _reported_time_precision,
     _srv_departure_times,
     _srv_plan_structure,
+    _work_time_classes,
     _attributes,
     # unused_mid_wege_columns decides which MiD Wege columns execute() drops before the trip
     # build (ADR-0138), i.e. which extras this stage's output carries; a change to the list must
@@ -167,9 +170,10 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.popsim.chain_matching",
     "braunschweig.popsim.missing",
     "braunschweig.popsim.seed",
+    # time_imputation reads the MiD next-day rule (mid_next_day_offsets) from work_time_classes
+    # (issue #709); work_time_classes is hashed as a module object in _HELPER_MODULES above, since
+    # departure_time_model imports it at module level.
     "braunschweig.popsim.time_imputation",
-    # time_imputation reads the MiD next-day rule (mid_next_day_offsets) from work_time_classes (issue #709).
-    "braunschweig.calibration.work_time_classes",
     "braunschweig.population.methods",
     "braunschweig.population.socioprofessional_class",
     "braunschweig.resources",
@@ -673,6 +677,7 @@ def run(
     departure_time_min_reference_n: int = DEFAULT_DEPARTURE_TIME_MIN_REFERENCE_N,
     departure_time_min_model_n: int = DEFAULT_DEPARTURE_TIME_MIN_MODEL_N,
     departure_time_max_median_shift_hours: float = DEFAULT_DEPARTURE_TIME_MAX_MEDIAN_SHIFT_HOURS,
+    departure_time_keep_work_time_class: bool = False,
     vectorized_validation: bool = True,
     keep_overnight_open_ends: bool = False,
     overnight_answers: pd.DataFrame | None = None,
@@ -784,6 +789,14 @@ def run(
         the cell (config key
         ``departure_time_mapping_max_median_shift_hours``). Unit: hours. The
         offsets are never clipped to it.
+    departure_time_keep_work_time_class:
+        class guard of the ``srv_mapped`` model (issue #709; config key
+        ``departure_time_keep_work_time_class``): the model keeps each person's work-time class
+        (early / late / evening / other) when it moves the chain. Inert for ``eqasim_uniform``
+        (the model logs that it ignores it for the other models, see
+        :func:`braunschweig.popsim.departure_time_model.apply_departure_time_model`). Default
+        False keeps the call byte-identical to the one without the keyword; the production value
+        is set in configs/base_bs.yml.
 
     keep_overnight_open_ends:
         keep the day OPEN (no invented return-home trip) for donors who report an overnight
@@ -956,6 +969,7 @@ def run(
         min_reference_n=int(departure_time_min_reference_n),
         min_model_n=int(departure_time_min_model_n),
         max_median_shift_hours=float(departure_time_max_median_shift_hours),
+        keep_work_time_class=bool(departure_time_keep_work_time_class),
     )
     _log_departure_time_model(departure_time_diagnostics)
 
@@ -1002,7 +1016,8 @@ def configure(context):
     # The shared key/default constants every stage that reads these flags declares them
     # with (braunschweig.popsim.stage.config_keys is the single home for both halves).
     from braunschweig.popsim.stage.config_keys import (
-        DEFAULT_CLOSURE_DWELL_MODEL, DEFAULT_DEPARTURE_TIME_MAX_MEDIAN_SHIFT_HOURS,
+        DEFAULT_CLOSURE_DWELL_MODEL, DEFAULT_DEPARTURE_TIME_KEEP_WORK_TIME_CLASS,
+        DEFAULT_DEPARTURE_TIME_MAX_MEDIAN_SHIFT_HOURS,
         DEFAULT_DEPARTURE_TIME_MIN_MODEL_N, DEFAULT_DEPARTURE_TIME_MIN_REFERENCE_N,
         DEFAULT_DEPARTURE_TIME_MODEL, DEFAULT_DROP_LEADING_ARRIVE_HOME_LEG,
         DEFAULT_ESCORT_PASSIVE_EDUCATION, DEFAULT_ESCORT_PASSIVE_FROM_ADULT,
@@ -1010,7 +1025,8 @@ def configure(context):
         DEFAULT_OVERNIGHT_OPEN_END_MAX_NO_ANSWER_SHARE, DEFAULT_PASSIVE_PAIR_ADULT_MIN_AGE_YEARS,
         DEFAULT_PASSIVE_PAIR_MAX_GAP_MINUTES,
         DEFAULT_W_ZWECK_10_AS_LEISURE, KEY_CLOSURE_DWELL_MIN_OBS,
-        KEY_CLOSURE_DWELL_MODEL, KEY_DEPARTURE_TIME_MAX_MEDIAN_SHIFT_HOURS,
+        KEY_CLOSURE_DWELL_MODEL, KEY_DEPARTURE_TIME_KEEP_WORK_TIME_CLASS,
+        KEY_DEPARTURE_TIME_MAX_MEDIAN_SHIFT_HOURS,
         KEY_DEPARTURE_TIME_MIN_MODEL_N, KEY_DEPARTURE_TIME_MIN_REFERENCE_N,
         KEY_DEPARTURE_TIME_MODEL, KEY_DROP_LEADING_ARRIVE_HOME_LEG,
         KEY_ESCORT_PASSIVE_EDUCATION, KEY_ESCORT_PASSIVE_FROM_ADULT,
@@ -1139,7 +1155,7 @@ def configure(context):
         )
     # Departure-time model (issue #123, ADR-0114): declared with the SHARED key/default
     # constants for the same reason the flags above are -- the reporting-day plan replacement
-    # (braunschweig.synthesis.commute_day.trips_day_stage) reads the SAME four keys, and the
+    # (braunschweig.synthesis.commute_day.trips_day_stage) reads the SAME five keys, and the
     # pre-assignment day and the reporting day must be built with the SAME start-time model or
     # a spliced home-office chain would follow a different start-time distribution than the day
     # it replaces. Declared default "eqasim_uniform" (byte-identical); the production value is
@@ -1150,6 +1166,9 @@ def configure(context):
     context.config(KEY_DEPARTURE_TIME_MIN_MODEL_N, DEFAULT_DEPARTURE_TIME_MIN_MODEL_N)
     context.config(KEY_DEPARTURE_TIME_MAX_MEDIAN_SHIFT_HOURS,
                    DEFAULT_DEPARTURE_TIME_MAX_MEDIAN_SHIFT_HOURS)
+    # Class guard (issue #709): the day stage declares the same key with the same default.
+    context.config(KEY_DEPARTURE_TIME_KEEP_WORK_TIME_CLASS,
+                   DEFAULT_DEPARTURE_TIME_KEEP_WORK_TIME_CLASS)
     # Root of the committed reference data; the SrV departure-time reference the "srv_mapped"
     # model maps onto is read from <data_path>/braunschweig/srv in execute().
     context.config("data_path")
@@ -1170,8 +1189,9 @@ def configure(context):
 def execute(context):
     from braunschweig.popsim import sources
     from braunschweig.popsim.stage.config_keys import (
-        KEY_DEPARTURE_TIME_MAX_MEDIAN_SHIFT_HOURS, KEY_DEPARTURE_TIME_MIN_MODEL_N,
-        KEY_DEPARTURE_TIME_MIN_REFERENCE_N, KEY_DEPARTURE_TIME_MODEL,
+        KEY_DEPARTURE_TIME_KEEP_WORK_TIME_CLASS, KEY_DEPARTURE_TIME_MAX_MEDIAN_SHIFT_HOURS,
+        KEY_DEPARTURE_TIME_MIN_MODEL_N, KEY_DEPARTURE_TIME_MIN_REFERENCE_N,
+        KEY_DEPARTURE_TIME_MODEL,
     )
 
     # Resolved FIRST, before any upstream stage output is pulled in: a misconfigured
@@ -1189,6 +1209,8 @@ def execute(context):
     departure_time_min_model_n = int(context.config(KEY_DEPARTURE_TIME_MIN_MODEL_N))
     departure_time_max_median_shift_hours = float(
         context.config(KEY_DEPARTURE_TIME_MAX_MEDIAN_SHIFT_HOURS))
+    departure_time_keep_work_time_class = bool(
+        context.config(KEY_DEPARTURE_TIME_KEEP_WORK_TIME_CLASS))
 
     persons = context.stage("persons")
     mid_dir = context.config("braunschweig.population.popsim.mid_dir")
@@ -1289,6 +1311,7 @@ def execute(context):
         departure_time_min_reference_n=departure_time_min_reference_n,
         departure_time_min_model_n=departure_time_min_model_n,
         departure_time_max_median_shift_hours=departure_time_max_median_shift_hours,
+        departure_time_keep_work_time_class=departure_time_keep_work_time_class,
         vectorized_validation=vectorized_validation,
         keep_overnight_open_ends=keep_overnight_open_ends,
         overnight_answers=overnight_answers,

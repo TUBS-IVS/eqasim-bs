@@ -275,6 +275,8 @@ config:
   # WARN threshold on a mapping cell's median |shift|, in hours; offsets are never
   # clipped to it.
   departure_time_mapping_max_median_shift_hours: 2.0
+  # Class guard (issue #709): the srv_mapped model keeps each worker's work-time class (early / late / evening / other); false = without the guard.
+  departure_time_keep_work_time_class: true
   education_building_distribution: true
   # SrV-grounded location types for leisure/other secondary activities (issue
   # #262). Every leisure/other leg draws an OBSERVED SrV 2023 BS+RGB location
