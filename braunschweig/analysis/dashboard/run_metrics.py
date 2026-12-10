@@ -43,6 +43,9 @@ from braunschweig.analysis.dashboard.spatial_metrics import metrics_od_matrix
 from braunschweig.analysis.dashboard.spatial_metrics import metrics_per_kreis
 from braunschweig.analysis.dashboard.spatial_metrics import metrics_time_of_day
 from braunschweig.analysis.loop_trip_distances import apply_loop_trip_distances
+from braunschweig.analysis.matsim_archive import EQASIM_TRIPS_FILE_NAMES
+from braunschweig.analysis.matsim_archive import eqasim_trips_missing_reason
+from braunschweig.analysis.matsim_archive import find_eqasim_trips_file
 
 logger = logging.getLogger(__name__)
 
@@ -61,11 +64,11 @@ def _find_sim_output(cache_root: Path) -> Path | None:
 
     Accepts two layouts (#354): a directory that itself IS a simulation output
     -- e.g. the ``<output_path>/matsim_output`` archive written by
-    ``matsim.output``, recognised by ``output_events.xml.gz`` or
-    ``eqasim_trips.csv`` -- or the historical synpp cache root containing
-    ``matsim.simulation.run__*.cache/simulation_output/``.
+    ``matsim.output``, recognised by ``output_events.xml.gz`` or an eqasim trip
+    table (``EQASIM_TRIPS_FILE_NAMES``) -- or the historical synpp cache root
+    containing ``matsim.simulation.run__*.cache/simulation_output/``.
     """
-    for sentinel in ("output_events.xml.gz", "eqasim_trips.csv"):
+    for sentinel in ("output_events.xml.gz",) + EQASIM_TRIPS_FILE_NAMES:
         if (cache_root / sentinel).exists():
             return cache_root
     for d in cache_root.glob("matsim.simulation.run__*.cache"):
@@ -223,8 +226,19 @@ def metrics_matsim(sim_output: Path, stuck_summary_path: Path | None = None,
         out["avg_trip_km_final"] = float(round(tds.iloc[-1][trip_col] / 1000, 2))
         out["avg_leg_km_final"] = float(round(tds.iloc[-1][leg_col] / 1000, 2))
 
-    # eqasim_trips — distance distribution + per-mode mean km, per-purpose mean km
-    et = _safe_read_csv(sim_output / "eqasim_trips.csv", sep=";")
+    # eqasim_trips — distance distribution + per-mode mean km, per-purpose mean km. The table feeds the
+    # distance, time-of-day, per-Kreis, OD and quality blocks (and the SimWrapper tabs built on them):
+    # its absence is named at WARNING and recorded, never an empty block that reads like a zero.
+    trips_path = find_eqasim_trips_file(sim_output)
+    et = None
+    if trips_path is None:
+        out["eqasim_trips_missing"] = eqasim_trips_missing_reason(sim_output)
+        logger.warning("[dashboard] %s -- distance, time-of-day, per-Kreis, OD and quality blocks skipped",
+                       out["eqasim_trips_missing"])
+    else:
+        et = pd.read_csv(trips_path, sep=";")
+        out["eqasim_trips_source"] = trips_path.name
+        logger.info("[dashboard] read %d trips from %s", len(et), trips_path)
     if et is not None and len(et):
         from braunschweig.analysis.freight_filter import drop_freight_agents
         et = drop_freight_agents(et, label="dashboard")

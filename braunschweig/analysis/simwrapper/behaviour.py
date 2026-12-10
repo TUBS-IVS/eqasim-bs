@@ -24,6 +24,8 @@ from typing import Any
 import pandas as pd
 
 from braunschweig.analysis.freight_filter import drop_freight_agents
+from braunschweig.analysis.matsim_archive import eqasim_trips_missing_reason
+from braunschweig.analysis.matsim_archive import find_eqasim_trips_file
 from braunschweig.analysis.simwrapper import writers as w
 from braunschweig.analysis.simwrapper.trip_demand import _purpose_to_mode
 
@@ -42,7 +44,8 @@ def emit_behaviour(
     """Write purpose-to-mode sankey and per-Kreis car-share scatter.
 
     Sankey:
-        Reads ``eqasim_trips.csv`` from ``sim_output_dir``; aggregates
+        Reads the eqasim trip table (``matsim_archive.find_eqasim_trips_file``:
+        ``eqasim_trips.csv.gz`` or ``.csv``) from ``sim_output_dir``; aggregates
         trip counts by (following_purpose, mode); writes
         ``purpose_to_mode.csv`` (SEMICOLON-delimited).  Skipped when
         trips file is absent.
@@ -69,14 +72,10 @@ def emit_behaviour(
     rows: dict[str, list[dict[str, Any]]] = {}
 
     # --- Sankey: purpose -> mode ---
-    trips_path: Path | None = None
-    if sim_output_dir is not None:
-        trips_path = Path(sim_output_dir) / "eqasim_trips.csv"
-        if not trips_path.exists():
-            trips_path = None
-
+    trips_path = find_eqasim_trips_file(sim_output_dir)
     if trips_path is not None:
         df = pd.read_csv(trips_path, sep=";")
+        LOGGER.info("[behaviour] read %d trips from %s", len(df), trips_path)
         df = drop_freight_agents(df, label="behaviour")
         ptm = _purpose_to_mode(df)
         LOGGER.info(
@@ -100,10 +99,7 @@ def emit_behaviour(
             )
         ]
     else:
-        LOGGER.info(
-            "[behaviour] eqasim_trips.csv not found in %s -- sankey skipped",
-            sim_output_dir,
-        )
+        LOGGER.warning("[behaviour] %s -- sankey skipped", eqasim_trips_missing_reason(sim_output_dir))
 
     # --- Scatter: sim car-share vs MiD P12 car-share per Kreis ---
     per_kreis_sim = (record or {}).get("matsim", {}).get("per_kreis_sim") or {}

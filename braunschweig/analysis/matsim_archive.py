@@ -12,6 +12,10 @@ only to compute a directory path, but it forced an analysis-only invocation to
 recompute the entire simulation chain (issue #354). ``simwrapper_include_matsim``
 therefore stays a pure signal ("this run has MATSim outputs"), and absence of
 the archive is handled by the callers' loud-skip contracts.
+
+It also names the files inside a simulation output that readers must not
+hard-code because their name depends on the run configuration (the eqasim trip
+table: :func:`find_eqasim_trips_file`).
 """
 from __future__ import annotations
 
@@ -31,6 +35,38 @@ ARCHIVE_PRODUCER_STAGE = "matsim.output"
 # without it is a half-written archive and must never be consumed.
 ARCHIVE_SENTINEL = "output_events.xml.gz"
 ARCHIVE_INFO_NAME = "ARCHIVE_INFO.json"
+# The eqasim trip table of a simulation output. eqasim names it after the controler's compression
+# type, and matsim.simulation.run pins ``controler.compressionType`` to gzip, so every run since that
+# pin writes ``eqasim_trips.csv.gz``; outputs written before it carry the plain ``eqasim_trips.csv``.
+# Every reader resolves the file through :func:`find_eqasim_trips_file`, never by a literal name: four
+# readers that asked for the plain name read nothing on every gzip run (postmortem prod100_cold_20261205).
+EQASIM_TRIPS_FILE_NAMES = ("eqasim_trips.csv.gz", "eqasim_trips.csv")
+
+
+def find_eqasim_trips_file(sim_output_dir: "str | Path | None") -> Path | None:
+    """Return the eqasim trip table in ``sim_output_dir`` (gzip or plain), or ``None``.
+
+    ``None`` when ``sim_output_dir`` is ``None`` or holds neither name; the caller then skips its
+    trip-based part LOUDLY (a missing table is not a measured zero). When both names exist, one of
+    them was left by an earlier run in the same directory: the newer file (modification time) is
+    returned and the choice is logged at WARNING with both paths, never silently.
+    """
+    if sim_output_dir is None:
+        return None
+    present = [Path(sim_output_dir) / name for name in EQASIM_TRIPS_FILE_NAMES
+               if (Path(sim_output_dir) / name).is_file()]
+    if not present:
+        return None
+    chosen = max(present, key=lambda path: path.stat().st_mtime)
+    if len(present) > 1:
+        LOGGER.warning("[matsim_archive] %s holds both %s; reading the newer %s, the other is left "
+                       "from an earlier run", sim_output_dir, [p.name for p in present], chosen.name)
+    return chosen
+
+
+def eqasim_trips_missing_reason(sim_output_dir: "str | Path | None") -> str:
+    """Named reason for a skipped trip-based block: which directory held none of the trip-table names."""
+    return "no eqasim trip table (%s) in %s" % (" or ".join(EQASIM_TRIPS_FILE_NAMES), sim_output_dir)
 
 
 def resolve_matsim_archive(output_path: "str | Path") -> Path | None:
