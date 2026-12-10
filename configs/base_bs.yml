@@ -852,6 +852,22 @@ config:
   # 0.5, a parameter set here, not a measured share: a broken join of the trip table must stop the stage, days with
   # business trips only are legitimately other.
   braunschweig.shift_days.exchange_max_unclassified_share: 0.5
+  # Register of regular work locations (issue #203; stage braunschweig.synthesis.regular_locations.stage, written by
+  # synthesis.output as <prefix>regular_locations.parquet and .json): every employed resident with a fixed workplace
+  # and every modelled in-commuter gets one regular work location, kept apart from the model day. A sink: false = the
+  # stage is not requested and every other output is byte-identical. Needs work_building_potentials: true.
+  braunschweig.regular_locations.enabled: true
+  # Source of the residents' fixed-workplace state: mid = the MiD 2023 answer P_ARB_ENTF of the attribute donor (the
+  # person table under braunschweig.population.popsim.mid_raw_path), imputed per P_TAET code where the donor was not
+  # asked; none = every role holder not_observed (ASSUMPTION: every employed person has a fixed workplace).
+  braunschweig.regular_locations.fixed_workplace_source: mid
+  # Answering MiD donors a P_TAET code needs for its own no-fixed-workplace share; a smaller code takes the share of
+  # all answering employed donors. ASSUMPTION: 30, a parameter set here, not calibrated.
+  braunschweig.regular_locations.min_group_respondents: 30
+  # Share (0..1) of the residents with a regular location due that stay unresolved (no home zone, no OD support, no
+  # candidate in the drawn zone) above which the stage stops before anything is written; it warns from a third of it.
+  # ASSUMPTION: 0.01, a bound set here, not a measured share.
+  braunschweig.regular_locations.max_unresolved_share: 0.01
   # The night shift day (issue #709, ADR-0219 decision 13; rule in
   # braunschweig.synthesis.shift_days.night_return, applied by the reporting-day stage
   # braunschweig.synthesis.commute_day.trips_day_stage): for a person with an evening day that ends open at the
