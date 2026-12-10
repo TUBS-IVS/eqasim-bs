@@ -10,6 +10,7 @@ from __future__ import annotations
 import gzip
 import hashlib
 import json
+import os
 import zipfile
 from pathlib import Path
 
@@ -20,6 +21,7 @@ from braunschweig.emissions import events as events_stage
 from braunschweig.emissions import inputs as inputs_stage
 from braunschweig.emissions import road_type_proof
 from braunschweig.emissions import summary as summary_stage
+from braunschweig.emissions import vehicle_link_events as vehicle_link_events_stage
 from matsim.runtime import eqasim
 from tests.emissions_archive import write_archive
 from tests.emissions_tables import write_tables
@@ -29,6 +31,7 @@ STAGE_NAMES = {
     inputs_stage: "braunschweig.emissions.inputs",
     events_stage: "braunschweig.emissions.events",
     summary_stage: "braunschweig.emissions.summary",
+    vehicle_link_events_stage: "braunschweig.emissions.vehicle_link_events",
 }
 SAMPLE_SIZE = 0.1
 EQASIM_STAGE = "matsim.runtime.eqasim"
@@ -201,7 +204,7 @@ def test_a_fleet_type_below_the_detailed_table_stops_the_chain_before_the_tool(t
     # the diesel car does not drive, so 0 of 2.5 fleet vehicle-km.
     accepted = _Pipeline(tmp_path / "accepted", with_diesel=True,
                          **{inputs_stage.KEY_MAX_TYPE_FALLBACK: 0.5})
-    for stage in STAGE_NAMES:
+    for stage in (hbefa_stage, inputs_stage, events_stage, summary_stage):
         result = accepted.run(stage)
     assert result["summary"]["fallback_vehicle_km_share"] == 0.0
     assert result["summary"]["fleet_vehicle_km_sample"] == pytest.approx(2.5)
@@ -321,3 +324,90 @@ def test_a_setting_of_the_wrong_type_is_refused_by_its_key(tmp_path, key, value)
 
     with pytest.raises(ValueError, match=key):
         inputs_stage.read_settings(pipeline)
+
+
+# --- braunschweig.emissions.vehicle_link_events (#692): optional, off by default ---------------------
+
+
+@pytest.fixture
+def fake_events_tool(monkeypatch, fake_tool):
+    """Fake RunComputeEmissionsEvents: it reads the run's events from its output directory and
+    writes the emission events file there, as the measured tool does."""
+    seen = {"calls": [], "write": True}
+
+    def fake_run(context, command, arguments):
+        out = Path(context.path())
+        seen["calls"].append((command, list(arguments), (out / "output_events.xml.gz").read_bytes()))
+        if seen["write"]:
+            (out / "output_emissions_events.xml.gz").write_bytes(gzip.compress(b"<events/>"))
+
+    monkeypatch.setattr(eqasim, "run", fake_run)
+    return seen
+
+
+def test_the_vehicle_link_events_stage_runs_the_tool_on_the_view_into_its_own_folder(tmp_path, fake_events_tool):
+    """Defects: the tool reading the archived run's inputs (plans, original network) instead of the
+    view, writing into the read-only archive, a relative path resolved below the Java working
+    directory, or a silent run that wrote nothing."""
+    pipeline = _Pipeline(tmp_path)
+    pipeline.run(hbefa_stage)
+    inputs = pipeline.run(inputs_stage)
+    view = pipeline.root / STAGE_NAMES[inputs_stage] / inputs["view_path"]
+    stage_dir = pipeline.root / STAGE_NAMES[vehicle_link_events_stage]
+    # A jar without the tool stops before Java runs (it would fail only inside the JVM).
+    with pytest.raises(RuntimeError, match=r"does not hold org\.eqasim\.core\.components\.emissions\.RunComputeEmissionsEvents"):
+        pipeline.run(vehicle_link_events_stage)
+    assert fake_events_tool["calls"] == []
+    with zipfile.ZipFile(pipeline.jar, "a") as jar:
+        jar.writestr(vehicle_link_events_stage.TOOL_CLASS_FILE, b"tool")
+
+    result = pipeline.run(vehicle_link_events_stage)
+
+    (command, arguments, events_seen), = fake_events_tool["calls"]
+    assert command == "org.eqasim.core.components.emissions.RunComputeEmissionsEvents"
+    assert events_seen == (pipeline.archive / "output_events.xml.gz").read_bytes()
+    expected = ["--config-path", str(view / "output_config.xml")]
+    for kind, option in vehicle_link_events_stage.TABLE_ARGUMENTS.items():
+        if kind in inputs["tables"]:
+            expected += [option, os.path.abspath(inputs["tables"][kind]["path"])]
+    expected += [
+        f"--config:controller.outputDirectory={stage_dir}",
+        f"--config:network.inputNetworkFile={view / 'output_network.xml.gz'}",
+        f"--config:vehicles.vehiclesFile={view / 'output_vehicles.xml.gz'}",
+        f"--config:transit.transitScheduleFile={view / 'output_transitSchedule.xml.gz'}",
+        f"--config:transit.vehiclesFile={view / 'output_transitVehicles.xml.gz'}",
+        "--config:plans.inputPlansFile=null",
+        "--config:facilities.inputFacilitiesFile=null",
+    ]
+    assert arguments == expected
+    assert {"cold_average", "warm_average"} <= set(inputs["tables"])
+    assert result == {"events_path": "output_emissions_events.xml.gz",
+                      "report_path": "vehicle_link_events_report.json", "archive_sample_size": SAMPLE_SIZE}
+    report = pipeline.report(vehicle_link_events_stage, result["report_path"])
+    assert report["archive_sample_size"] == SAMPLE_SIZE and report["port_road_type_fallback_links"] == 0
+    # Traceability: the settings that decide every value, and the identity of the tool that wrote the file.
+    assert report["settings"]["computation_method"] == "StopAndGoFraction"
+    assert report["tool_identity"]["tool_class_sha256"] == {
+        vehicle_link_events_stage.TOOL_CLASS_FILE: hashlib.sha256(b"tool").hexdigest()}
+    assert report["tool_identity"]["jar_sha256"] == hashlib.sha256(pipeline.jar.read_bytes()).hexdigest()
+    assert report["output_size_bytes"] > 0 and report["road_type_proof"]["run_manifest"] == "test-proof"
+    assert "output_emissions_events.xml.gz" not in {path.name for path in pipeline.archive.iterdir()}
+
+    # A rerun replaces the files of the earlier execution; a tool that writes nothing is refused.
+    fake_events_tool["write"] = False
+    with pytest.raises(RuntimeError, match="without writing output_emissions_events.xml.gz"):
+        pipeline.run(vehicle_link_events_stage)
+    assert len(fake_events_tool["calls"]) == 2
+
+
+def test_the_vehicle_link_events_stage_is_off_unless_named():
+    """OFF path: no production config runs the stage and no other stage depends on it, so leaving it
+    out changes no stage hash and no output (ADR-0209). A structural lint, because the OFF path of
+    an optional stage is exactly 'nothing references it'."""
+    root = Path(__file__).resolve().parents[1]
+    name = "braunschweig.emissions.vehicle_link_events"
+    for config in [root / "configs" / "base_bs.yml", *sorted((root / "configs" / "overlays").glob("*.yml"))]:
+        assert name not in config.read_text(encoding="utf-8"), config
+    dependants = [path for path in (root / "braunschweig").rglob("*.py")
+                  if path.name != "vehicle_link_events.py" and name in path.read_text(encoding="utf-8")]
+    assert dependants == []

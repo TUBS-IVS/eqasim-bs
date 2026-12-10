@@ -1,0 +1,56 @@
+id: emissions-hbefa51-warm-conversion-2026-12-08
+date: '2026-12-08'
+repository:
+  commit: 930c14db
+  branch: feature/i688-hbefa51-conversion
+  notes: 'python -m braunschweig.emissions.hbefa51 run on the owner''s laptop from the working copy of
+    the branch; its code equals commit 930c14db (Windows line endings in the working copy only). The
+    converted tables were written to a session scratch folder on the laptop, never into the repository
+    and never to the run server: they are licensed (redistribution forbidden).'
+configuration:
+  notes: 'No pipeline config. Input: the owner''s HBEFA 5.1 export "HBEFA emission factor result urban.csv"
+    of 2026-12-08 (274,064,037 bytes, sha256 5685344c0b3fa48a87f7c5f1081c71d3e0cddf84d480d94c93e6899b83805842;
+    application HBEFA 5.1.010): hot, weighted, fleet aggregation sub-segment, all 6 vehicle categories,
+    all 175 urban traffic situations, gradient 0 %, reference year 2024, country D, traffic scenario
+    REF D HB51_v3, ambient pattern "germany, 2019-2023" (its leading average sign arrives broken in the
+    export). Crosswalk and pollutant tables as committed in 930c14db. max_unweighted_share 0.05 (default).'
+sampling:
+  rate: not applicable (an emission-factor table, no demand)
+  scope: 'The whole export: 886,440 data rows.'
+  notes: 'No simulation output and no emission of any run is involved.'
+pipeline:
+  targets: []
+  notes: 'No stage was executed. The converted warm tables were afterwards read by
+    braunschweig.emissions.table_keys (the key replay of stage braunschweig.data.hbefa) on the laptop.'
+classification:
+- wiring_proof
+status:
+  execution: completed
+  notes: 'A format proof of the converter on a real export, not a validation: no emission factor is
+    compared with anything, and no emission was computed. Cold-start tables were not part of the run.'
+source: 'python -m braunschweig.emissions.hbefa51 --hot-export <5.1 export> --out-dir <scratch folder>'
+environment: 'laptop (Windows 11), CPython 3.10.19, standard library only; about 2 minutes wall (not
+  measured)'
+validation:
+- metric: rows and fallbacks of the conversion
+  reference: 'none -- counts of the converter report hbefa51_warm_conversion_2024_report.json (local)'
+  result: 'warm average 12,600 rows (6 vehicle categories x 12 components x 175 situations); warm
+    detailed 207,900 rows (33 crosswalk keys with 5.1 data x 12 components x 175 situations x 3 size
+    classes). Groups without weight (plain-mean fallback): 0 of 69,300. Weights sum to 1 (tolerance
+    1e-4) in every vehicle category, pollutant and traffic situation. Key without 5.1 data: FuelCell |
+    PC Fuel Cell (no detailed row). Passenger-car sub-segments used by no fleet key: the 10 LPG bifuel
+    and the 6 diesel plug-in hybrid sub-segments (the fleet has neither).'
+  artifact: none (the report names licensed table files; kept locally)
+  notes: 'Components written: CH4, CO, CO2(rep), CO2e, FC, FC_MJ (from EC, MJ/vehkm), HC, N2O, NMHC, NOx,
+    PM (from PM10-ex), PM (non-exhaust) (from PM10-nx, name pair ASSUMPTION_unverified). Missing in the
+    export: CO2(total), NO2, PM2.5.'
+- metric: the converted tables read as the contrib reads them
+  reference: 'braunschweig.emissions.table_keys, the replay of the contrib parser used by stage
+    braunschweig.data.hbefa'
+  result: 'Both warm tables parsed without error: every component maps to a contrib pollutant, every
+    traffic situation to a level of service; duplicate keys 0, undecodable lines 0; ignored columns
+    constant (one Case, Gradient 0%). Key index: 1,050 average and 17,325 detailed lookups.'
+  artifact: none
+  notes: 'Found by this run and fixed before the commit: the Traffic situation text of a 5.1 export
+    already carries the contrib suffixes (Satur., St+Go, St+Go2); the session finding of 2026-12-08 had
+    read the spelled-out column Level of service instead. The converter now checks the two per row.'

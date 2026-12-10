@@ -1,0 +1,30 @@
+stage: braunschweig.indicators.climate
+title: Climate indicators from the post-run emissions
+layer: analysis
+description: >-
+  Reads the summary of braunschweig.emissions.summary and the scaled resident count of braunschweig.indicators.compute
+  and writes climate_indicators_long.csv (CI01, CI03, CI04, CI05, CI06; same columns as the compute stage's long
+  table) and climate_indicators_report.json into its own stage directory. The pollutant names
+  (indicators_co2_pollutant, indicators_energy_pollutant, indicators_air_pollutants) have no default; a configured
+  pollutant missing from the emission output raises. Per-resident values divide by residents scaled to the full
+  population. No annual value. Cannot run before licensed HBEFA tables exist.
+lineage:
+  type: braunschweig_new
+  upstream: null
+  notes: null
+code:
+- braunschweig/indicators/climate.py
+- braunschweig/indicators/aggregate.py
+- braunschweig/indicators/catalogue.py
+pipelines:
+  popsim_mid: not_used
+  popsim_open: not_used
+  simple_ipf_open: not_used
+production: false
+inputs: []
+features:
+- indicator_catalogue
+decisions:
+- ADR-0221
+notes: >-
+  Not in any run list; depends on the emission chain of ADR-0209.

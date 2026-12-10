@@ -11,7 +11,7 @@ A=active, s=supported, i=inactive (wired, off), -=not used.
 
 - Production population method (resolved config): `popsim_mid`
 - `mode_choice` in the resolved production config: `False` -- no calibrated modal split exists; run mode shares are not behaviourally validated, and mode-share convergence is stability, not validation.
-- Features: 125 | stages: 143 | datasets: 132 | ADRs: 215 | run manifests: 135
+- Features: 126 | stages: 146 | datasets: 133 | ADRs: 217 | run manifests: 139
 
 ## Population synthesis
 
@@ -173,7 +173,7 @@ A=active, s=supported, i=inactive (wired, off), -=not used.
 | [Freight analysis exclusion](../registry/features/freight_analysis_exclusion.yml) | active | ON | A/-/- | unvalidated |  |
 | [Assumptions (truck PCE / max velocity)](../registry/features/freight_assumptions.yml) | active | ON | A/i/i | unvalidated |  |
 | [Freight boundary endpoints linked by capacity and trip direction](../registry/features/freight_boundary_links.yml) | active | ON | A/i/i | unvalidated (`freight-boundary-links-prod100-2026-10-15`, `freight-boundary-links-ab-1pct-2026-10-16`, `freight-junction-west-a2-prod100-2026-10-16`, `freight-a2-east-turnaround-prod100-2026-10-23`) | [#444](https://github.com/TUBS-IVS/eqasim-bs/issues/444) |
-| [Long-haul freight injection (v3)](../registry/features/freight_longhaul_v3.yml) | active | ON | A/-/- | unvalidated (`freight-tool-jar-1pct-2026-10-21`) |  |
+| [Long-haul freight injection (v3)](../registry/features/freight_longhaul_v3.yml) | active | ON | A/-/- | unvalidated (`freight-tool-jar-1pct-2026-10-21`, `bast-count-comparison-prod100-2026-12-08`) |  |
 
 ## MATSim
 
@@ -196,13 +196,14 @@ A=active, s=supported, i=inactive (wired, off), -=not used.
 
 ## Analysis
 
-11 stage(s), 7 in the production DAG. Datasets: `hbefa_emission_factors`, `mid2023_student_reference`, `regiostar`, `srv2023_activity_duration_reference`, `srv2023_departure_time_reference`, `srv2023_plan_structure_reference`, `srv2023_student_reference`, `student_level_table`, `student_od_balance`, `vg250_ew`, `zensus2022_employed_by_age_kreis`
+14 stage(s), 7 in the production DAG. Datasets: `hbefa_emission_factors`, `mid2023_student_reference`, `regiostar`, `srv2023_activity_duration_reference`, `srv2023_departure_time_reference`, `srv2023_plan_structure_reference`, `srv2023_student_reference`, `student_level_table`, `student_od_balance`, `vg250_ew`, `zensus2022_employed_by_age_kreis`
 
 | Feature | Lifecycle | Prod | Pipelines | Validation | Issue |
 |---|---|---|---|---|---|
 | [Full analysis (dashboard+MiD)](../registry/features/full_analysis.yml) | active | ON | A/s/s | unvalidated |  |
+| [Indicator catalogue of urban structure, travel behaviour and climate impact (UCFL MOB-03..07)](../registry/features/indicator_catalogue.yml) | EXPERIMENTAL | off | s/-/- | unvalidated (`indicators-prod100-20260925-2026-12-04`) | [#728](https://github.com/TUBS-IVS/eqasim-bs/issues/728) |
 | [Integerizer quality (per-cell error map)](../registry/features/integerizer_quality.yml) | active | ON | A/s/- | unvalidated |  |
-| [Post-run road-traffic emissions (HBEFA)](../registry/features/post_run_emissions.yml) | EXPERIMENTAL | off | s/-/- | unvalidated (`emissions-wiring-1pct-2026-11-26`, `emissions-road-type-parity-2026-11-26`, `emissions-events-tool-wiring-1pct-2026-11-27`) | [#688](https://github.com/TUBS-IVS/eqasim-bs/issues/688) |
+| [Post-run road-traffic emissions (HBEFA)](../registry/features/post_run_emissions.yml) | EXPERIMENTAL | off | s/-/- | unvalidated (`emissions-wiring-1pct-2026-11-26`, `emissions-road-type-parity-2026-11-26`, `emissions-events-tool-wiring-1pct-2026-11-27`, `emissions-events-named-pipe-1pct-2026-12-04`, `bast-count-comparison-prod100-2026-12-08`) | [#688](https://github.com/TUBS-IVS/eqasim-bs/issues/688) |
 | [SimWrapper export (8 chart + 4 map + commuter tabs)](../registry/features/simwrapper_export.yml) | active | ON | A/-/- | unvalidated |  |
 | [SimWrapper Layer-1 (MATSim Java contrib)](../registry/features/simwrapper_layer1.yml) | supported | ON | A/A/A | unvalidated |  |
 

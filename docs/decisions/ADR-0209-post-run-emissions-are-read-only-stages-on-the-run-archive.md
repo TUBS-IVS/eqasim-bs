@@ -90,8 +90,8 @@
   and no table, does not scale by the sample size, counts no fallback (an unknown road class gets
   `URB/Access/30` with a log line per link) and uses the average tables alone when no detailed table is named;
   `RunExportEmissionsNetwork` writes a shapefile with the coordinate system `epsg:2154` hard-coded. What they
-  offer and this chain does not is listed under "Consequences"; the events tool stays an option for a later
-  per-vehicle output.
+  offer and this chain does not is listed under "Consequences"; the events tool became the optional
+  per-vehicle stage of amendment C1.
 - **Downloading tables like `eqasim-org/eqasim-france` (`data/hbefa/raw.py`):** that stage fetches the sample
   tables (read on 2026-11-26, not pinned to a commit).
 - **Editing `braunschweig/synthesis/vehicles/hbefa.py`** to rename the three technology names: it would change the
@@ -130,7 +130,7 @@
 
 ## Open points (owner)
 
-1. DECIDED (owner, 2026-11-26): HBEFA 5.1; the licence is pending. See "Amendment 2026-11-26".
+1. DECIDED (owner, 2026-11-26): HBEFA 5.1. Licence acquired 2026-12-07 (data record `hbefa_emission_factors`). See "Amendment 2026-11-26".
 2. `heavy_truck` without cold start: the tool looks up cold factors for every non-excluded vehicle category and
    stops when none is found. If the real cold tables hold no heavy-goods-vehicle rows, the assumption needs a
    mechanism; the pre-check stops before the Java run and names the type. UNVERIFIED on real tables. New with
@@ -202,6 +202,79 @@ No code changed. No emission value exists; nothing below is a validation.
   any other jar, without a switch (`braunschweig/emissions/road_type_proof.py`); the proven cases are a test
   of the port. A second network with other OSM classes or speeds would extend the cases, not replace the
   check.
+
+## Amendment 2026-12-08: converting HBEFA 5.1 exports (warm tables)
+
+Measured on two licensed 5.1 exports by the owner (application "HBEFA 5.1.010"; local, never committed): a
+comma-separated table with "speaking" column titles, one row per pollutant x traffic situation x sub-segment,
+`Weight` = share of the sub-segment in the vehicle-km of its vehicle category in that traffic situation (sums to 1
+per category, pollutant and situation on all 6 categories x 175 urban situations). The `Traffic situation` text
+already carries the contrib's level-of-service suffixes (`Satur.`, `St+Go`, `St+Go2`); only the extra column
+`Level of service` spells them out. Pollutants renamed against 4.x: `EC` (MJ/vehkm) = `FC_MJ`, `PM10-ex` = `PM`.
+
+- **B1. Reference year 2024 (owner, 2026-12-08).** Reverse by exporting another year; the converter takes any one
+  year per file and refuses a mixed file.
+- **B2. Conversion in Python, `braunschweig/emissions/hbefa51.py` (implementing session).** It writes the warm
+  average and warm detailed tables in the contrib layout from one weighted 5.1 export at sub-segment level. The
+  average table is the `Weight`-weighted mean of the sub-segments; ASSUMPTION, to check against a 5.1 export at
+  vehicle-category level: HBEFA weights the same way. A1 placed the conversion in `braunschweig.data.hbefa`; it
+  sits next to the other emissions modules instead, because it is a one-off tool run by the licence holder, not a
+  stage, and the stage keeps reading finished tables.
+- **B3. Plug-in hybrids and bifuel cars: both energies weighted by their share of the vehicle-km (owner,
+  2026-12-08).** 5.1 writes one sub-segment per energy (`_(El)`, `_(P)`, `_(CNG)`); a contrib vehicle type has
+  one key. The `Weight`-weighted mean keeps the vehicle-km totals exact. Alternative rejected by the owner: the
+  combustion row only (would overstate the emissions of plug-in hybrids).
+- **B4. A committed crosswalk from the fleet's concepts to 5.1 sub-segments (owner chose a crosswalk table,
+  2026-12-08; its rows were set by the implementing session).** `braunschweig/emissions/hbefa51_crosswalk.csv`:
+  each fleet (technology, concept) gets the weighted mean of the 5.1 sub-segments it names, with a status per row.
+  Rows marked `ASSUMPTION_unverified`: Euro-6c is put with Euro-6ab (the fleet has no 6c); the fleet's petrol full
+  hybrid (`PC P-Hybrid`, 5.1 has no petrol full-hybrid car) gets the petrol Euro-6 mean; diesel Euro-0 gets diesel
+  Euro-1 and CNG Euro-0 to 3 get CNG Euro-4 (5.1 has no older concepts); `PC Fuel Cell` has no 5.1 data and gets
+  no detailed row: an archive with a fuel-cell car is refused by the pre-check of `braunschweig.emissions.inputs`
+  (default `emissions_max_detailed_fallback_type_share` 0) unless that share is raised deliberately, and the
+  type then gets the average table. The 100 % archive `prod100_20260925` has no fuel-cell type. 5.1 has no size class for
+  passenger cars: small, medium and large get the same factors. A test keeps the crosswalk complete for every
+  (powertrain, Euro class) the vehicle stage can write. Reverse a row by editing the table.
+- **B5. Extending the contrib for 5.1 (owner question, 2026-12-08), assessment of the implementing session.** The
+  warm conversion loses nothing that changes a result: the energy weighting is exact for totals, the gradient is
+  0 % in 4.x tables as well (the converter refuses any other gradient), and Braunschweig is flat. Where a contrib change could matter is the cold start (A1:
+  5.1 describes a continuous grid of parking time, temperature and trip distance; the contrib reads 13 parking
+  classes x 2 distances at one temperature). It is assessed once a 5.1 cold export exists. Per A6 and A7(b), any
+  Java goes upstream to matsim-libs (issue matsim-org/matsim-libs#4115 asks for HBEFA version handling) or into
+  a separate jar, never into the fork that decides the pipeline jar.
+- **Still open:** cold-start conversion (needs a 5.1 cold export and the list of ambient condition patterns);
+  `CO2(total)`, `NO2` and PM2.5 (missing in the first exports; the `AirPollutionAnalysis` raster needs
+  `CO2_TOTAL`); the 5.1 name pair `PM10-nx` = `PM (non-exhaust)` is unverified until the list "Pollutant
+  definitions" is read; the export header showed the user role "(public)", to be checked against the licence
+  account.
+
+## Amendment 2026-12-08: optional stage for the emission events (#692)
+
+- **C1. eqasim's events tool becomes an optional stage, off by default (owner, issue #692).**
+  `braunschweig.emissions.vehicle_link_events` runs `org.eqasim.core.components.emissions.RunComputeEmissionsEvents`
+  from the pipeline jar on the view of `braunschweig.emissions.inputs`, with the input overrides of run manifest
+  `emissions-events-tool-wiring-1pct-2026-11-27`, and writes into its own stage directory (the run's events are
+  linked there because the tool reads them from its output directory). No run list names it and no stage
+  depends on it, so the OFF path changes nothing (a test pins it). It complements, not replaces,
+  `braunschweig.emissions.events`: the primary path stays the MATSim tool and the summary.
+- **C2. The file is kept as the tool writes it, no filter (owner, 2026-12-04, issue #692).** A filter that keeps
+  only the emission events saved about 11 % on the 1 % archive (run manifest
+  `emissions-events-named-pipe-1pct-2026-12-04`) and would add a reader that can block.
+- **C3. The road-type difference is accepted and stated, not corrected (owner, 2026-12-04, issue #692).** The
+  tool applies the contrib's `OsmHbefaMapping` after sending every `*_link` class to `unclassified`, so it types
+  most ramp links differently from `braunschweig.emissions.events` (counts and vehicle-km: run manifest
+  `emissions-events-tool-wiring-1pct-2026-11-27`); links on the port's fallback road type differ too (no class:
+  `unclassified` by speed; unknown class: `URB/Access/30`). The contrib part is pinned: the stage runs only on
+  the jar whose `OsmHbefaMapping` is the proven one (A7). The eqasim part (`*_link` pre-rule,
+  `SafeOsmHbefaMapping`) is recorded, not pinned (implementing session): no proof record of those class files
+  exists, so the report holds the sha256 of the jar and of every class file of
+  `org.eqasim.core.components.emissions`. Reverse by adding such a proof record and refusing other digests.
+- **C4. How the events differ from the existing totals, stated in the stage report:** SAMPLE counts, not scaled
+  by 1 / sample size; not cut at 24:00; the road types above; the pre-check of `braunschweig.emissions.inputs`
+  covers the view's road types, not the tool's `unclassified` ramps, so a missing key on a ramp ends the tool
+  inside the events. The size of the file on a 100 % archive and with 5.1 tables is not measured.
+- **C5. Stage name `braunschweig.emissions.vehicle_link_events` (implementing session):**
+  `braunschweig.emissions.events` is taken by the MATSim tool. Reverse by renaming the module and its record.
 
 ## Evidence
 

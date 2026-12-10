@@ -1,0 +1,213 @@
+"""Readers for the files of a MATSim run archive that the indicator stages use.
+
+Every reader checks that the columns it needs are present and raises ``ValueError`` naming the
+file and the missing columns: an archive written by another MATSim or eqasim version must fail
+loudly, never yield an indicator computed from a silently empty column.
+
+The XML readers (transit schedule, facilities, vehicles) stream with ``iterparse`` and keep only
+what the indicators need, so a 100 % archive fits in memory.
+"""
+from __future__ import annotations
+
+import gzip
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+import pandas as pd
+
+PERSONS_FILE = "output_persons.csv.gz"
+TRIPS_FILE = "output_trips.csv.gz"
+LEGS_FILE = "output_legs.csv.gz"
+ACTIVITIES_FILE = "output_activities.csv.gz"
+LINKS_FILE = "output_links.csv.gz"
+SCHEDULE_FILE = "output_transitSchedule.xml.gz"
+FACILITIES_FILE = "output_facilities.xml.gz"
+VEHICLES_FILE = "output_vehicles.xml.gz"
+TRAFFIC_BY_ROAD_TYPE_FILE = "analysis/traffic/traffic_stats_by_road_type_daily.csv"
+
+PERSON_COLUMNS = [
+    "person", "age", "sex", "employed", "carAvailability", "hasPtSubscription", "ptSubscriptionType",
+    "householdId", "householdIncomeEur", "isOutside", "subpopulation",
+    "first_act_type", "first_act_x", "first_act_y",
+]
+TRIP_COLUMNS = [
+    "person", "trip_id", "dep_time", "trav_time", "traveled_distance", "main_mode",
+    "start_activity_type", "end_activity_type",
+]
+LEG_COLUMNS = ["person", "trip_id", "trav_time", "distance", "mode", "transit_route"]
+ACTIVITY_COLUMNS = ["person", "activity_type", "facility_id", "coord_x", "coord_y"]
+LINK_COLUMNS = ["link", "from_node", "to_node", "length", "lanes", "modes", "vol_car", "vol_truck",
+                "osm:way:highway", "geometry"]
+
+
+def _read_csv(archive: Path, name: str, columns: list) -> pd.DataFrame:
+    path = Path(archive) / name
+    if not path.exists():
+        raise ValueError(f"{path} is missing from the run archive")
+    header = pd.read_csv(path, sep=";", nrows=0).columns
+    missing = [column for column in columns if column not in header]
+    if missing:
+        raise ValueError(f"{path} lacks the columns {missing}; the indicators need them")
+    return pd.read_csv(path, sep=";", usecols=columns, low_memory=False)
+
+
+def read_persons(archive) -> pd.DataFrame:
+    persons = _read_csv(archive, PERSONS_FILE, PERSON_COLUMNS)
+    persons["person"] = persons["person"].astype(str)
+    persons["householdId"] = persons["householdId"].astype(str)
+    return persons
+
+
+def read_trips(archive) -> pd.DataFrame:
+    trips = _read_csv(archive, TRIPS_FILE, TRIP_COLUMNS)
+    trips["person"] = trips["person"].astype(str)
+    trips["trav_time_s"] = pd.to_timedelta(trips["trav_time"]).dt.total_seconds()
+    return trips
+
+
+def read_legs(archive) -> pd.DataFrame:
+    legs = _read_csv(archive, LEGS_FILE, LEG_COLUMNS)
+    legs["person"] = legs["person"].astype(str)
+    legs["trav_time_s"] = pd.to_timedelta(legs["trav_time"]).dt.total_seconds()
+    return legs
+
+
+def read_activities(archive) -> pd.DataFrame:
+    activities = _read_csv(archive, ACTIVITIES_FILE, ACTIVITY_COLUMNS)
+    activities["person"] = activities["person"].astype(str)
+    return activities
+
+
+def read_links(archive) -> pd.DataFrame:
+    links = _read_csv(archive, LINKS_FILE, LINK_COLUMNS)
+    links["link"] = links["link"].astype(str)
+    return links
+
+
+def _iterparse(path: Path):
+    opener = gzip.open if path.suffix == ".gz" else open
+    with opener(path, "rb") as handle:
+        yield from ET.iterparse(handle, events=("start", "end"))
+
+
+def _seconds(clock: str) -> float:
+    """``HH:MM:SS`` (hours may exceed 24) to seconds."""
+    hours, minutes, seconds = clock.split(":")
+    return int(hours) * 3600 + int(minutes) * 60 + float(seconds)
+
+
+def _local(tag: str) -> str:
+    return tag.rsplit("}", 1)[-1]
+
+
+def read_transit_schedule(archive) -> dict:
+    """Stops and per-route service of the archived schedule.
+
+    Returns ``{"stops": DataFrame[stop_id, x, y], "routes": DataFrame[route_id, line_id,
+    transport_mode, n_departures, stop_ids, link_ids, stop_offsets_s, departure_times_s]}``. The
+    tuples are in route order; ``stop_offsets_s`` is the departure (else arrival) offset of each stop
+    from the route start, ``departure_times_s`` the start time of every departure.
+    """
+    path = Path(archive) / SCHEDULE_FILE
+    if not path.exists():
+        raise ValueError(f"{path} is missing from the run archive")
+    stops, routes = [], []
+    line_id = route = None
+    for event, element in _iterparse(path):
+        tag = _local(element.tag)
+        if event == "start":
+            if tag == "transitLine":
+                line_id = element.get("id")
+            elif tag == "transitRoute":
+                route = {"route_id": element.get("id"), "line_id": line_id, "transport_mode": None,
+                         "n_departures": 0, "stop_ids": [], "link_ids": [], "stop_offsets_s": [],
+                         "departure_times_s": []}
+            continue
+        if tag == "stopFacility":
+            stops.append((element.get("id"), float(element.get("x")), float(element.get("y"))))
+            element.clear()
+        elif route is not None and tag == "transportMode":
+            route["transport_mode"] = (element.text or "").strip()
+        elif route is not None and tag == "stop":
+            route["stop_ids"].append(element.get("refId"))
+            offset = element.get("departureOffset") or element.get("arrivalOffset")
+            route["stop_offsets_s"].append(_seconds(offset) if offset else None)
+        elif route is not None and tag == "link":
+            route["link_ids"].append(element.get("refId"))
+        elif route is not None and tag == "departure":
+            route["n_departures"] += 1
+            route["departure_times_s"].append(_seconds(element.get("departureTime")))
+        elif tag == "transitRoute":
+            for key in ("stop_ids", "link_ids", "stop_offsets_s", "departure_times_s"):
+                route[key] = tuple(route[key])
+            routes.append(route)
+            route = None
+            element.clear()
+    if not stops or not routes:
+        raise ValueError(f"{path} holds {len(stops)} stops and {len(routes)} routes; the indicators need both")
+    return {
+        "stops": pd.DataFrame(stops, columns=["stop_id", "x", "y"]),
+        "routes": pd.DataFrame(routes),
+    }
+
+
+def read_facilities(archive) -> pd.DataFrame:
+    """One row per (facility, activity type): ``facility_id, x, y, activity_type``."""
+    path = Path(archive) / FACILITIES_FILE
+    if not path.exists():
+        raise ValueError(f"{path} is missing from the run archive")
+    rows, current = [], None
+    for event, element in _iterparse(path):
+        tag = _local(element.tag)
+        if event == "start":
+            if tag == "facility":
+                current = (element.get("id"), float(element.get("x")), float(element.get("y")))
+            elif tag == "activity" and current is not None:
+                rows.append((*current, element.get("type")))
+            continue
+        if tag == "facility":
+            current = None
+            element.clear()
+    if not rows:
+        raise ValueError(f"{path} holds no facility with an activity type")
+    return pd.DataFrame(rows, columns=["facility_id", "x", "y", "activity_type"])
+
+
+def read_vehicle_fleet(archive) -> pd.DataFrame:
+    """One row per vehicle: ``vehicle_id, type_id, network_mode, hbefa_technology,
+    hbefa_concept`` (the last two empty for a type without HBEFA engine information)."""
+    path = Path(archive) / VEHICLES_FILE
+    if not path.exists():
+        raise ValueError(f"{path} is missing from the run archive")
+    types, vehicles = {}, []
+    current_type, attribute_name = None, None
+    for event, element in _iterparse(path):
+        tag = _local(element.tag)
+        if event == "start":
+            if tag == "vehicleType":
+                current_type = {"type_id": element.get("id"), "network_mode": "",
+                                "hbefa_technology": "", "hbefa_concept": ""}
+            elif tag == "attribute":
+                attribute_name = element.get("name")
+            continue
+        if tag == "attribute" and current_type is not None:
+            if attribute_name == "HbefaTechnology":
+                current_type["hbefa_technology"] = (element.text or "").strip()
+            elif attribute_name == "HbefaEmissionsConcept":
+                current_type["hbefa_concept"] = (element.text or "").strip()
+        elif tag == "networkMode" and current_type is not None:
+            current_type["network_mode"] = element.get("networkMode") or ""
+        elif tag == "vehicleType":
+            types[current_type["type_id"]] = current_type
+            current_type = None
+        elif tag == "vehicle":
+            vehicles.append((element.get("id"), element.get("type")))
+            element.clear()
+    if not vehicles:
+        raise ValueError(f"{path} holds no vehicle")
+    frame = pd.DataFrame(vehicles, columns=["vehicle_id", "type_id"])
+    unknown = sorted(set(frame["type_id"]) - set(types))
+    if unknown:
+        raise ValueError(f"{path}: vehicles of undeclared types {unknown[:5]}")
+    type_frame = pd.DataFrame(types.values())
+    return frame.merge(type_frame, on="type_id", how="left")

@@ -66,10 +66,13 @@ the DAG node names; aliased seams list their per-workflow resolution).
 | [braunschweig.emissions.events](../registry/stages/braunschweig.emissions.events.yml) | analysis | braunschweig_new | -- | -/-/- | -- | post_run_emissions |
 | [braunschweig.emissions.inputs](../registry/stages/braunschweig.emissions.inputs.yml) | analysis | braunschweig_new | -- | -/-/- | -- | post_run_emissions |
 | [braunschweig.emissions.summary](../registry/stages/braunschweig.emissions.summary.yml) | analysis | braunschweig_new | -- | -/-/- | -- | post_run_emissions |
+| [braunschweig.emissions.vehicle_link_events](../registry/stages/braunschweig.emissions.vehicle_link_events.yml) | analysis | braunschweig_new | -- | -/-/- | -- | post_run_emissions |
 | [braunschweig.freight.extraction](../registry/stages/braunschweig.freight.extraction.yml) | freight | braunschweig_new | x | A/-/- | -- | freight_longhaul_v3 |
 | [braunschweig.freight.extraction_tool](../registry/stages/braunschweig.freight.extraction_tool.yml) | freight | braunschweig_new | x | A/-/- | -- | freight_longhaul_v3 |
 | [braunschweig.freight.trips](../registry/stages/braunschweig.freight.trips.yml) | freight | braunschweig_new | x | A/-/- | -- | freight_longhaul_v3 |
 | [braunschweig.gravity.distance_matrix_taz](../registry/stages/braunschweig.gravity.distance_matrix_taz.yml) | work | braunschweig_new | -- | -/-/- | -- | taz_work_location_choice |
+| [braunschweig.indicators.climate](../registry/stages/braunschweig.indicators.climate.yml) | analysis | braunschweig_new | -- | -/-/- | -- | indicator_catalogue |
+| [braunschweig.indicators.compute](../registry/stages/braunschweig.indicators.compute.yml) | analysis | braunschweig_new | -- | -/-/- | -- | indicator_catalogue |
 | [braunschweig.ipf.model](../registry/stages/braunschweig.ipf.model.yml) | population | braunschweig_new | -- | -/-/A | -- | employment_margin, household_size_margin, ipf_synthesis_legacy |
 | [braunschweig.ipf.prepare](../registry/stages/braunschweig.ipf.prepare.yml) | population | braunschweig_new | -- | -/-/A | -- | household_size_margin, ipf_synthesis_legacy, joint_age_size_margin |
 | [braunschweig.locations.synthesis.replacement_education_gravity](../registry/stages/braunschweig.locations.synthesis.replacement_education_gravity.yml) | education | braunschweig_new | x | A/-/- | -- | education_gravity, primary_location_far_class_rank |

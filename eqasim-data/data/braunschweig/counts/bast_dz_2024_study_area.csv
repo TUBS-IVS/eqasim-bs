@@ -1,0 +1,45 @@
+Jahr,DZ_Nr,DZ_Name,Land_Code,Str_Kl,Str_Nr,Str_Zus,Erf_Art,Fernziel_Ri1,Nahziel_Ri1,Hi_Ri1,Fernziel_Ri2,Nahziel_Ri2,Hi_Ri2,Anz_Fs_Q,Koor_UTM32_E,Koor_UTM32_N,DTV_Kfz_W_MobisFr_Q,DTV_Kfz_W_MobisFr_Ri1,DTV_Kfz_W_MobisFr_Ri2,DTV_SV_W_MobisFr_Q,pSV_W_MobisFr_Q
+2024,3306,Peine,NI,A,2,,8+1,Braunschweig,AS Peine,O,Hannover,AS Hämelerwald,W,6,582738,5799988,95955,48144,47812,29730,31.0
+2024,3335,Braunschweig-Rüningen,NI,A,39,,8+1,Braunschweig,AS Braunschweig-Rüningen-Nord,N,Salzgitter,AS Braunschweig-Rüningen-Süd,S,4,602203,5786284,59147,29946,29201,5773,9.8
+2024,3337,Buntenbock,NI,B,241,,8+1,Goslar,Clausthal-Zellerfeld,O,Osterode,Osterode,W,2,591211,5736633,5483,2673,2810,323,5.9
+2024,3338,Königskrug,NI,B,4,,8+1,Bad Harzburg,Abzweig B242,N,Braunlage,Braunlage,S,2,608622,5734049,4903,2342,2561,467,9.5
+2024,3340,Posthof,NI,B,6,,8+1,Goslar,"Goslar, Abzweig B82",O,Hildesheim,"Salzgitter-Bad, Abzweig B248",W,2,594356,5762789,9767,5139,4629,1065,10.9
+2024,3341,Weyhausen (W),NI,B,188,,8+1,Wolfsburg,"Weyhausen, Abzweig B248",O,Celle,Gifhorn,W,2,617860,5813822,,,,,
+2024,3345,Sonnenberg,NI,B,242,,8+1,Braunlage,Abzweig B4,O,Clausthal-Zellerfeld,Sonnenberg,W,2,604627,5735559,1944,943,1001,170,8.7
+2024,3355,Goslar,NI,B,6,,8+1,Bad Harzburg,"Goslar, Abzweig B241",O,Goslar,"Goslar, Abzweig B82",W,4,599749,5752876,21754,10865,10890,2214,10.2
+2024,3366,Wolfenbüttel,NI,B,79,,8+1,Wolfenbüttel,Wolfenbüttel,N,Halberstadt,Groß Denkte,S,2,608447,5779585,,,,,
+2024,3396,Groß Lafferde,NI,B,1,,8+1,Braunschweig,Groß Lafferde,O,Hildesheim,Hoheneggelsen,W,2,583855,5786600,5707,2862,2845,497,8.7
+2024,3397,Edemissen,NI,B,214,,8+1,Braunschweig,Kreuzung L320,O,Celle,"Kreuzung B444, B188",W,2,588797,5812393,4388,2197,2191,535,12.2
+2024,3398,Didderse,NI,B,214,,8+1,Braunschweig,AS BS-Watenbüttel (A2),O,Celle,Kreuzung L320,W,2,594163,5803631,10470,5198,5272,797,7.6
+2024,3399,Stederdorf,NI,B,444,,8+1,Celle,Edemissen,N,Peine,AS Peine (A2),S,2,585037,5801962,10886,5462,5424,555,5.1
+2024,3407,Hoiersdorf,NI,B,244,,8+1,Helmstedt,Schöningen (B82),N,Wernigerode,Jerxheim,S,2,632916,5776698,,,,,
+2024,3408,Jerxheim,NI,B,244,,8+1,Helmstedt,Söllingen (L624),N,Wernigerode,Dardesheim (B79),S,2,630777,5772238,,,,,
+2024,3409,Seesen,NI,B,243,,8+1,"A7, Seesen",Abzweig B248,N,Osterode,Münchehof (B242),S,4,580380,5745360,10486,5654,4832,1925,18.4
+2024,3415,Wagenhoff,NI,B,4,,8+1,Lüneburg,Gr. Oesingen,N,Braunschweig,Gifhorn (B188),S,2,602292,5824438,,,,,
+2024,3419,Bergmühle,NI,B,6,,8+1,Goslar,AS Baddeckenstedt (A39),O,Hildesheim,Abzweig B444,W,4,580840,5773638,16007,6651,9356,2285,14.3
+2024,3420,Braunschweig-Wilhelmitor,NI,A,391,,8+1,AK BS-Nord (A2),AS Braunschweig-Lehndorf,N,AD BS-Südwest (A39),AS Braunschweig-Weststadt,S,4,601416,5791307,86567,43358,43209,7360,8.5
+2024,3421,Beienrode,NI,A,2,,8+1,Magdeburg,AS Rennau,O,Braunschweig,AS Königslutter,W,6,627866,5795444,80813,40598,40215,27885,34.5
+2024,3422,Wolfsburg,NI,A,39,,8+1,Lüneburg,AS Sandkamp,N,Braunschweig,AS Wolfsburg-West,S,4,618180,5810191,38145,19171,18975,4130,10.8
+2024,3423,Scheppau,NI,A,39,,8+1,Wolfsburg,AK Wolfsburg/Königslutter (A2),N,Braunschweig,AS Scheppau,S,6,617574,5796135,38061,19202,18860,4195,11.0
+2024,3424,Braunschweig-Hansestraße,NI,A,391,,8+1,AK BS-Nord (A2),AS Braunschweig-Hansestraße,N,AD BS-Südwest (A39),AK Kreuz Ölper (A392),S,4,602689,5795530,,,,,
+2024,3425,Braunschweig-Weststadt,NI,A,391,,8+1,AK BS-Nord (A2),AS Braunschweig-Weststadt,N,AD BS-Südwest (A39),AS Braunschweig-Gartenstadt,S,5,602648,5789743,78505,39637,38869,7291,9.3
+2024,3426,Braunschweig-Ölper,NI,A,392,,8+1,Braunschweig,AS Braunschweig-Hamburger Straße,O,AK Kreuz Ölper (A39),AS Braunschweig-Celler Straße,W,4,603376,5793450,29726,14735,14991,772,2.6
+2024,3427,Flöthe,NI,A,36,,8+1,"A14, Bernburg",AS Schladen-Nord,O,Braunschweig,AS Flöthe,W,4,603274,5768172,29316,15154,14162,4693,16.0
+2024,3428,Braunschweig-Südwest,NI,A,39,,8+1,Wolfsburg,AK Braunschweig-Süd (A36/B4),N,Salzgitter,AD Braunschweig-Südwest (A391),S,7,603691,5788377,85342,41419,43923,8218,9.6
+2024,3429,Braunschweig-Flughafen,NI,A,2,,8+1,Magdeburg,AS Braunschweig-Ost,O,Hannover,AS Braunschweig-Flughafen,W,8,608088,5796897,85424,43036,42388,26475,31.0
+2024,3466,Schandelah,NI,A,39,,8+1,Wolfsburg,AS Scheppau,N,Braunschweig,AS Cremlingen,S,4,615924,5792329,33753,16764,16989,3941,11.7
+2024,3467,Cremlingen,NI,A,39,,8+1,Wolfsburg,AS Cremlingen,N,Braunschweig,AS Sickte,S,4,611999,5790424,40152,19931,20221,4084,10.2
+2024,3468,Braunschweig-Rautheim,NI,A,39,,8+1,Wolfsburg,AS Sickte,N,Braunschweig,AS Braunschweig-Rautheim,S,4,608475,5789926,47602,23905,23697,4310,9.1
+2024,3469,Braunschweig-Südstadt,NI,A,39,,8+1,Wolfsburg,AS Braunschweig-Rautheim,N,Salzgitter,AS Braunschweig-Südstadt,S,4,606076,5789325,52493,26108,26385,4810,9.2
+2024,3470,Salzgitter-Thiede,NI,A,39,,8+1,Braunschweig,AS Braunschweig-Rüningen-Süd,N,Salzgitter,AS Salzgitter-Thiede,S,4,600826,5784538,51119,25495,25624,5449,10.7
+2024,3471,Salzgitter-Üfingen,NI,A,39,,8+1,Braunschweig,AS Salzgitter-Thiede,N,Salzgitter,AS Salzgitter-Lebenstedt-Nord,S,4,596559,5783723,42654,21044,21610,4319,10.1
+2024,3472,Salzgitter-Lebenstedt,NI,A,39,,8+1,Salzgitter,AS Salzgitter-Watenstedt,N,AD Salzgitter (A7),AS Salzgitter-Lebenstedt-Süd,S,4,592236,5777958,34960,18596,16365,5176,14.8
+2024,3473,Salzgitter-Lichtenberg,NI,A,39,,8+1,Salzgitter,AS Salzgitter-Lebenstedt-Süd,N,AD Salzgitter (A7),AS Salzgitter-Lichtenberg,S,4,589960,5776871,36663,18623,18040,5374,14.7
+2024,3474,Salzgitter-Osterlinde,NI,A,39,,8+1,Salzgitter,AS Salzgitter-Lichtenberg,N,AD Salzgitter (A7),AS Westerlinde,S,4,585383,5776787,31249,15651,15598,5231,16.7
+2024,3475,Baddeckenstedt,NI,A,39,,8+1,Salzgitter,AS Westerlinde,N,AD Salzgitter (A7),AS Baddeckenstedt,S,4,582608,5774826,30968,15721,15247,5122,16.5
+2024,3476,Binder,NI,A,39,,8+1,Salzgitter,AS Baddeckenstedt,N,AD Salzgitter (A7),AD Dreieck Salzgitter (A7),S,4,580988,5772147,20623,11490,9133,4263,20.7
+2024,3484,Watenbüttel,NI,A,2,,8+1,Braunschweig,AK Braunschweig-Nord,O,Hannover,AS Braunschweig-Hafen,W,6,601079,5797960,100678,50497,50181,29688,29.5
+2024,3485,Schwülper,NI,A,2,,8+1,Braunschweig,AS Braunschweig-Hafen,O,Hannover,AS Braunschweig-Watenbüttel,W,6,599524,5798534,98952,49743,49210,29942,30.3
+2024,3486,Meerdorf,NI,A,2,,8+1,Braunschweig,AS Braunschweig-Watenbüttel,O,Hannover,AS Peine-Ost,W,6,590198,5799487,94982,47891,47090,29224,30.8
+2024,3487,Peine-Ost,NI,A,2,,8+1,Braunschweig,AS Peine-Ost,O,Hannover,AS Peine,W,6,585000,5799201,83035,41716,41319,27468,33.1
+2024,4702,Sprakensehl,NI,B,4,,8+1,Lüneburg,Sprakensehl,N,Braunschweig,Abzweig B244,S,2,600678,5846116,5623,2739,2884,1336,23.8

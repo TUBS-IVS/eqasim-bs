@@ -15,6 +15,7 @@ Restricted datasets are never committed or redistributed.
 | [ba_gemband](../registry/data/ba_gemband.yml) | control, reference_table | manual_download | `data/braunschweig/gemband-dlk-0-202506-xlsx.xlsx` | o/-/o | no |
 | [ba_pendler_detailed](../registry/data/ba_pendler_detailed.yml) | calibration_target | auto_script (`scripts/download_ba_pendler_detailed.py`) | `data/braunschweig/ (per-export file name)` | -/-/- | no |
 | [ba_pendleratlas](../registry/data/ba_pendleratlas.yml) | calibration_target, control | manual_download | `data/braunschweig/statistik_pendler_2026042493412.csv (+ ...93430.csv)` | r/-/r | no |
+| [bast_permanent_counts_2024](../registry/data/bast_permanent_counts_2024.yml) | validation_reference | manual_download | `data/braunschweig/counts/bast_dz_2024_study_area.csv` | -/-/- | no |
 | [blended_kreis_targets](../registry/data/blended_kreis_targets.yml) | control, calibration_target | derived | `data/braunschweig/targets/target2026_*.csv` | o/-/o | no |
 | [bosserhof_mappings](../registry/data/bosserhof_mappings.yml) | reference_table | committed | `data/braunschweig/buildings/bosserhof_class_to_{purpose,location_category}.csv` | o/-/r | no |
 | [building_activity_potentials](../registry/data/building_activity_potentials.yml) | derived_input | derived | `data/braunschweig/buildings/building_activity_potentials.parquet` | o/-/- | no |
