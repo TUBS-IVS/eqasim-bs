@@ -64,8 +64,9 @@ def test_implementation_exposes_the_expected_trip_building_keywords():
         "departure_time_model", "departure_time_reference",
         "departure_time_min_reference_n", "departure_time_min_model_n",
         "departure_time_max_median_shift_hours",
-        # The class guard of the srv_mapped model (issue #709): execute reads the key and hands it
-        # to source.build_trips; the ENTD adapter accepts and ignores it.
+        # The class guard of the derounded and srv_mapped models (issue #709, ADR-0224): execute
+        # reads the key and hands it to source.build_trips; the ENTD adapter (eqasim_uniform
+        # only) accepts and ignores it.
         "departure_time_keep_work_time_class",
         # ADR-0122 makes vectorized plan validation the default performance path while
         # retaining an explicit OFF switch; the implementation and every adapter must

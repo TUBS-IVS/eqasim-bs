@@ -169,7 +169,8 @@ class DepartureTimeSettings:
         "rank the replaced persons among themselves" -- the pre-A-R18 behaviour, and the reason
         the realised ranking base is logged rather than assumed.
     keep_work_time_class:
-        The class guard of the ``"srv_mapped"`` model (issue #709, config key
+        The class guard of the ``"derounded"`` and ``"srv_mapped"`` models, inert for
+        ``"eqasim_uniform"`` (issue #709, ADR-0224, config key
         ``departure_time_keep_work_time_class``): the model keeps the work-time class of each
         replaced day. The replaced rows carry the markers the class reader needs, complete, from
         the donor frame (``donor_trips`` / ``_DONOR_EXTRA_COLUMNS``). Default False.

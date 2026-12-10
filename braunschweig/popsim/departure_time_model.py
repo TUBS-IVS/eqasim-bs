@@ -91,7 +91,9 @@ last step, for a chain with no room on either side. For ``derounded`` the mappin
 as without it, the ranking context included). Each step is counted per class and logged as a
 rate, together with what the unguarded offset would have done to every person and how many
 persons the mapping was applied to (the level split and the per-cell report describe the mapping
-as computed). After the offsets are applied the classes are read again and any difference raises.
+as computed); a high share on the last step (:data:`GUARD_UNSHIFTED_SHARE_WARN`) and a high share
+of ``other`` persons who lose the unguarded offset (:data:`GUARD_MAPPING_NOT_APPLIED_SHARE_WARN`)
+are warned about. After the offsets are applied the classes are read again and any difference raises.
 That raise is a guard, not an expected path: ``unshifted`` is exactly 0 for every chain whose
 times lie in ``[0, MAX_PLAN_TIME_SECONDS]``, and only a chain beyond the plan bound could be moved
 by the clip even there. Such a chain does not reach the model in a run:
@@ -221,6 +223,14 @@ GUARD_STEPS = ("mapped", "derounded", "mirrored", "unshifted")
 #: scientific bound; only a chain with no room on either side of its class windows should land
 #: there.
 GUARD_UNSHIFTED_SHARE_WARN = 0.05
+
+#: Above this share of the class-``other`` persons who do NOT take the unguarded offset (step
+#: ``mapped``: under ``srv_mapped`` the SrV mapping was not applied to them, under ``derounded``
+#: their de-rounding draw was not kept), the class guard logs a WARNING: the guard then replaces
+#: the calibration it exists to protect for a noticeable part of the persons it should leave
+#: alone. ASSUMPTION: an observability threshold chosen like :data:`GUARD_UNSHIFTED_SHARE_WARN`,
+#: not a scientific bound.
+GUARD_MAPPING_NOT_APPLIED_SHARE_WARN = 0.05
 
 #: The class of :data:`braunschweig.calibration.work_time_classes.CLASSES` that is no shift class;
 #: also the class of a person without a stay at the own workplace.
@@ -1194,9 +1204,10 @@ def _log_class_guard(diagnostics: dict) -> None:
     transparency): for a mapping model how many persons the mapping was applied to, against the
     persons it was computed for (the level split, the per-cell lines, the unmapped share and the
     median-shift check describe the mapping AS COMPUTED, before the guard); then one INFO line
-    per class; and a WARNING where a class's share on the last step exceeds
+    per class; a WARNING where a class's share on the last step exceeds
     :data:`GUARD_UNSHIFTED_SHARE_WARN`, worded for what that class tried (a shift class never
-    tries the mapping)."""
+    tries the mapping); and a WARNING where the share of class-``other`` persons who do not take
+    the unguarded offset exceeds :data:`GUARD_MAPPING_NOT_APPLIED_SHARE_WARN`."""
     def rate(count, total):
         return "%d/%d (%.1f%%)" % (count, total, 100.0 * count / total if total else 0.0)
 
@@ -1229,6 +1240,20 @@ def _log_class_guard(diagnostics: dict) -> None:
                 "reporting grid; check how many chains sit on the class windows' bounds",
                 _LOG_TAG, work_time_class, rate(n_unshifted, entry["persons"]),
                 100.0 * GUARD_UNSHIFTED_SHARE_WARN, tried)
+
+    # The other side of the guard's cost: class-other persons whose unguarded offset (the SrV
+    # mapping, or the de-rounding draw under derounded) the guard replaced to keep them other.
+    other = report["by_class"][_CLASS_OTHER]
+    n_not_applied = other["persons"] - other["steps"]["mapped"]
+    if other["persons"] and n_not_applied / other["persons"] > GUARD_MAPPING_NOT_APPLIED_SHARE_WARN:
+        what = ("the SrV mapping was not applied to them" if diagnostics["model"] == MODEL_SRV_MAPPED
+                else "their de-rounding draw was not kept")
+        logger.warning(
+            "%s class guard, class %s: %s person(s) did not take the unguarded offset -- above the "
+            "%.0f%% threshold: %s, because it would have given them a shift class; check the "
+            "per-class lines above for where the unguarded offset sends them", _LOG_TAG,
+            _CLASS_OTHER, rate(n_not_applied, other["persons"]),
+            100.0 * GUARD_MAPPING_NOT_APPLIED_SHARE_WARN, what)
 
 
 # --------------------------------------------------------------------------- dispatch

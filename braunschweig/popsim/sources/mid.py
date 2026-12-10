@@ -270,7 +270,8 @@ class MidSource:
         departure_time_max_median_shift_hours:
             median-|shift| warning threshold per mapping cell, in HOURS.
         departure_time_keep_work_time_class:
-            class guard of the ``"srv_mapped"`` model (issue #709), forwarded to ``run``.
+            class guard of the ``"derounded"`` and ``"srv_mapped"`` models (issue #709,
+            ADR-0224), forwarded to ``run``.
         keep_overnight_open_ends / overnight_answers:
             keep the day open for donors with an overnight trip (issue #694); see
             :func:`braunschweig.popsim.trips_stage.run`.

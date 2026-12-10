@@ -727,7 +727,8 @@ def test_replaced_rows_use_the_departure_time_model_when_settings_are_given():
 
 
 def _class_of_the_replaced_day(keep_work_time_class):
-    """``(class before the model, class after it)`` of p2, whose day is replaced by an early shift.
+    """``(class before the model, class after it, offset)`` of p2, whose day is replaced by an
+    early shift.
 
     The donor chain arrives at the own workplace at 06:00 and leaves at 14:00 (class ``early``).
     The model's offset is read back from ``OFFSET_COLUMN``, so the class before is the one of the
@@ -749,7 +750,8 @@ def _class_of_the_replaced_day(keep_work_time_class):
         departure_time=_departure_time_settings(keep_work_time_class=keep_work_time_class))
     p2 = day_trips[day_trips["person_id"] == "p2"]
     offset = pd.Series([float(p2[OFFSET_COLUMN].iloc[0])], index=["p2"])
-    return classes_at_offset(p2, -offset)["p2"], classes_at_offset(p2, 0.0 * offset)["p2"]
+    return (classes_at_offset(p2, -offset)["p2"], classes_at_offset(p2, 0.0 * offset)["p2"],
+            offset["p2"])
 
 
 def test_replaced_chains_keep_their_class():
@@ -757,9 +759,11 @@ def test_replaced_chains_keep_their_class():
     keeps the class of the donor chain, and the replaced rows carry complete markers (the guard
     raises on a missing one). Without it the same day is moved out of its class, which is what
     makes the guarded result a property of the guard and not of the fixture."""
-    before, after = _class_of_the_replaced_day(keep_work_time_class=True)
+    before, after, offset = _class_of_the_replaced_day(keep_work_time_class=True)
     assert before == after == "early"
-    before_unguarded, after_unguarded = _class_of_the_replaced_day(keep_work_time_class=False)
+    # The early shift was moved (de-rounded), not left on the last step "unshifted".
+    assert offset != 0.0
+    before_unguarded, after_unguarded, _ = _class_of_the_replaced_day(keep_work_time_class=False)
     assert before_unguarded == "early" and after_unguarded != "early"
 
 

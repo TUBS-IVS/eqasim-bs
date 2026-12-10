@@ -328,10 +328,11 @@ class PopsimSource(Protocol):
             HOURS; a cell whose median |shift| exceeds it is warned about. Inert
             for the same reason.
         departure_time_keep_work_time_class:
-            class guard of the ``srv_mapped`` model (issue #709): keep each
-            person's work-time class (early / late / evening / other) when the
-            model moves the chain. Inert for an adapter that only supports
-            ``"eqasim_uniform"``.
+            class guard of the ``derounded`` and ``srv_mapped`` models (issue
+            #709, ADR-0224): keep each person's work-time class (early / late /
+            evening / other) when the model moves the chain. Inert for
+            ``"eqasim_uniform"`` only, so for an adapter that supports nothing
+            else.
         keep_overnight_open_ends:
             keep the day open (no invented return-home trip) for donors who
             report an overnight trip on the reporting day (issue #694). Needs the

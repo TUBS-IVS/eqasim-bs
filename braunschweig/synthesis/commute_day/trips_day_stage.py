@@ -68,12 +68,14 @@ _LOG_TAG = "[commute day trips]"
 #: Pure modules whose source this stage's cache token must cover (see :func:`validate`): every
 #: plan-replacement rule lives in ``plan_replacement``, not here, and since issue #123 Task 4 the
 #: replaced rows' start times come from ``departure_time_model``. ``validate()`` hashes these
-#: NON-transitively, so the four CROSS-PACKAGE modules ``departure_time_model`` itself imports at
+#: NON-transitively, so the five CROSS-PACKAGE modules ``departure_time_model`` itself imports at
 #: module level, and whose content decides the realised times, are named here too: the
 #: reporting-precision half widths, the reference table's bin geometry, the harmonised group rule
-#: the mapping cell is keyed on, and ``plan_validation`` -- whose ``MAX_PLAN_TIME_SECONDS`` is the
+#: the mapping cell is keyed on, ``plan_validation`` -- whose ``MAX_PLAN_TIME_SECONDS`` is the
 #: upper bound the spliced offsets are CLIPPED to on the derounded/srv_mapped branch, so moving it
-#: moves this stage's times. None of the four is an own-package sibling, so
+#: moves this stage's times -- and ``work_time_classes``, the class rules the model's class guard
+#: keeps (issue #709, ADR-0224), so a changed class window changes which offset is applied. None of
+#: the five is an own-package sibling, so
 #: ``tests/test_synpp_helper_hash_invariant.py`` (scoped to own-package siblings) cannot catch a
 #: missing one -- this comment is the guard. (``braunschweig.popsim.attributes`` is deliberately
 #: absent: only ``persons_from_mid_schema`` reads it, and this stage uses the SYNTHETIC-schema
@@ -87,9 +89,11 @@ _LOG_TAG = "[commute day trips]"
 # diagnostic (#425); hashing _plan_replacement alone would not cover an edit to that rule.
 # _trips_stage is the declared stage ``braunschweig.popsim.trips_stage`` imported as a library
 # (``CONTRACT``): the DAG edge covers its output, not this code (ADR-0194).
-# _night_return owns the morning-return rule of the night shift day (issue #709, ADR-0219) and
-# _work_time_classes the class definition it selects the night days by (cross-package, so the
-# own-package sibling gate cannot catch a missing entry).
+# _night_return owns the morning-return rule of the night shift day (issue #709, ADR-0219).
+# _work_time_classes is read twice: as the class definition _night_return selects the night days
+# by, and as the class rules the departure-time model's class guard keeps (ADR-0224; one of the
+# five modules above). Both are cross-package, so the own-package sibling gate cannot catch a
+# missing entry.
 _HELPER_MODULES = (_plan_replacement, _departure_time_model, _reported_time_precision,
                    _srv_departure_times, _srv_plan_structure, _plan_validation, _escort_duty,
                    _trips_stage, _overnight_open_end, _mid_csv_format, _night_return, _work_time_classes)

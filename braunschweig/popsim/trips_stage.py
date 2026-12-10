@@ -550,6 +550,48 @@ def _log_closure_share(table: pd.DataFrame, open_end_summary: dict | None = None
             )
 
 
+#: Key of what the departure-time model did to this trip table: :func:`run` stores it in the
+#: returned frame's ``DataFrame.attrs`` (``run`` has no synpp context) and :func:`execute` pops it
+#: from there and reports it with ``context.set_info`` under the same key, so it never travels on
+#: with the cached frame. synpp persists a stage's info into the working directory's
+#: ``pipeline.json`` (as for ``braunschweig.synthesis.commute_day.trips_day_stage.INFO_KEY``), so a
+#: run manifest can cite the class guard's counts (issue #709, ADR-0224) without quoting the log.
+#: The value is :func:`_departure_time_info`, or ``None`` when no departure-time model of
+#: ``braunschweig.popsim.departure_time_model`` ran (an adapter that applies the eqasim jitter
+#: itself, such as ENTD, never reaches :func:`run`).
+DEPARTURE_TIME_INFO_KEY = "trips_departure_time_diagnostics"
+
+
+def _departure_time_info(diagnostics: dict) -> dict:
+    """The part of the departure-time model's diagnostics the stage reports as info: the model,
+    the persons, the mapping levels as computed and the class guard (``None`` without it).
+
+    Every value is a Python ``str``, ``int``, ``dict`` of those or ``None`` by construction (the
+    model casts its counts with ``int``), so synpp's plain ``json.dump`` of the stage meta writes
+    strict JSON; ``share_unmapped`` (NaN for a model that maps nothing) is left out for that
+    reason -- it follows from ``n_persons_by_level``.
+    """
+    return {"model": diagnostics["model"], "n_persons": int(diagnostics["n_persons"]),
+            "n_persons_by_level": dict(diagnostics["n_persons_by_level"]),
+            "class_guard": diagnostics["class_guard"]}
+
+
+def _report_departure_time_info(context, trips: pd.DataFrame, departure_time_model: str) -> None:
+    """Pop :data:`DEPARTURE_TIME_INFO_KEY` from ``trips.attrs`` and report it as stage info.
+
+    Missing is legitimate only for ``eqasim_uniform`` (an adapter that applies the jitter itself
+    reports ``None``); for a model of this module it means the adapter dropped what :func:`run`
+    returned, which raises rather than leaving the run without its class-guard record.
+    """
+    info = trips.attrs.pop(DEPARTURE_TIME_INFO_KEY, None)
+    if info is None and departure_time_model != MODEL_EQASIM_UNIFORM:
+        raise RuntimeError(
+            f"[trips_stage] departure_time_model={departure_time_model!r} ran, but the trip table "
+            f"returned by the source adapter carries no attrs[{DEPARTURE_TIME_INFO_KEY!r}]; the "
+            "adapter must return the frame trips_stage.run built")
+    context.set_info(DEPARTURE_TIME_INFO_KEY, info)
+
+
 def _log_departure_time_model(diagnostics: dict) -> None:
     """Log WHICH start-time model produced this trip table and, for ``srv_mapped``, at which
     level of the coarsening ladder each person was calibrated.
@@ -790,10 +832,10 @@ def run(
         ``departure_time_mapping_max_median_shift_hours``). Unit: hours. The
         offsets are never clipped to it.
     departure_time_keep_work_time_class:
-        class guard of the ``srv_mapped`` model (issue #709; config key
-        ``departure_time_keep_work_time_class``): the model keeps each person's work-time class
-        (early / late / evening / other) when it moves the chain. Inert for ``eqasim_uniform``
-        (the model logs that it ignores it for the other models, see
+        class guard of the ``derounded`` and ``srv_mapped`` models (issue #709, ADR-0224; config
+        key ``departure_time_keep_work_time_class``): the model keeps each person's work-time
+        class (early / late / evening / other) when it moves the chain. Inert for
+        ``eqasim_uniform`` only, which logs that it ignores it (see
         :func:`braunschweig.popsim.departure_time_model.apply_departure_time_model`). Default
         False keeps the call byte-identical to the one without the keyword; the production value
         is set in configs/base_bs.yml.
@@ -1009,7 +1051,9 @@ def run(
         if c not in CONTRACT and c not in extras_ordered
         and c != _overnight_open_end.KEEPS_OPEN_END_COLUMN
     ]
-    return table[CONTRACT + extras_ordered + remaining]
+    result = table[CONTRACT + extras_ordered + remaining]
+    result.attrs[DEPARTURE_TIME_INFO_KEY] = _departure_time_info(departure_time_diagnostics)
+    return result
 
 
 def configure(context):
@@ -1292,7 +1336,7 @@ def execute(context):
         context.config(KEY_PASSIVE_PAIR_ADULT_MIN_AGE_YEARS))
     vectorized_validation = bool(
         context.config(_plan_validation.KEY_VECTORIZED_PLAN_VALIDATION))
-    return source.build_trips(
+    trips = source.build_trips(
         persons, donor_trips,
         random_seed=int(context.config("random_seed")),
         escort_purpose=escort_purpose,
@@ -1320,3 +1364,5 @@ def execute(context):
         mid_day_placement=mid_day_placement,
         mid_day_placement_inconsistent_warn_share=mid_day_placement_inconsistent_warn_share,
     )
+    _report_departure_time_info(context, trips, departure_time_model_name)
+    return trips

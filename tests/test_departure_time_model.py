@@ -1155,12 +1155,16 @@ def test_shift_persons_are_derounded_not_mapped(caplog):
     assert diagnostics["class_guard"]["n_persons_mapping_applied"] == 50     # as applied
     assert any("mapping applied" in message and "50/60" in message
                for message in _guard_records(caplog.records, logging.INFO))
+    # Every other person took the mapping and every late person a de-rounding draw: no warning.
+    assert _guard_records(caplog.records, logging.WARNING) == []
 
 
-def test_other_person_does_not_enter_a_class():
+def test_other_person_does_not_enter_a_class(caplog):
     """Arrival 07:12 and departure 15:12 are just outside the early window; the mapping onto a
     reference in 06:15 to 06:30 moves the day 19.5 min earlier, into it. The guard keeps the
-    to-the-minute report (de-rounding 0) and counts the person."""
+    to-the-minute report (de-rounding 0), counts the person and, since that is every ``other``
+    person of the run (above :data:`GUARD_MAPPING_NOT_APPLIED_SHARE_WARN`), warns that the
+    mapping was not applied."""
     table = _day_table([[("06:42", "07:12", "work"), ("15:12", "15:42", "home")]])
     arguments = dict(model=M.MODEL_SRV_MAPPED, reference=_work_reference(peak_bin=25),
                      min_reference_n=1, min_model_n=1)
@@ -1169,12 +1173,17 @@ def test_other_person_does_not_enter_a_class():
     unguarded, _ = _run(table, _employed(1), guard=False, **arguments)
     assert _classes(unguarded).tolist() == ["early"]
 
-    guarded, diagnostics = _run(table, _employed(1), guard=True, **arguments)
+    with caplog.at_level(logging.INFO, logger=M.__name__):
+        guarded, diagnostics = _run(table, _employed(1), guard=True, **arguments)
     assert _classes(guarded).tolist() == ["other"]
     assert _offsets(guarded).tolist() == [0.0]
     other = diagnostics["class_guard"]["by_class"]["other"]
     assert other["changed_by_unguarded_offset"] == 1
     assert other["unguarded_class"]["early"] == 1
+    assert other["steps"]["mapped"] == 0 and 1 > M.GUARD_MAPPING_NOT_APPLIED_SHARE_WARN
+    warnings = _guard_records(caplog.records, logging.WARNING)
+    assert len(warnings) == 1
+    assert "class other" in warnings[0] and "SrV mapping" in warnings[0]
 
 
 def test_evening_day_keeps_its_arrival_before_midnight():
@@ -1217,8 +1226,11 @@ def test_no_room_on_either_side_keeps_the_reported_time(caplog):
     info = _guard_records(caplog.records, logging.INFO)
     for work_time_class in W.CLASSES:
         assert sum("class %s:" % work_time_class in message for message in info) == 1
+    # Both fallback warnings fire for class other: most persons end unshifted, and so most did
+    # not take the unguarded offset either.
     warnings = _guard_records(caplog.records, logging.WARNING)
-    assert len(warnings) == 1 and "class other" in warnings[0]
+    assert len(warnings) == 2 and all("class other" in message for message in warnings)
+    assert sum("unshifted" in message for message in warnings) == 1
     assert n_unshifted / 200 > M.GUARD_UNSHIFTED_SHARE_WARN
 
 

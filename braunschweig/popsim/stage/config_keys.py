@@ -966,15 +966,15 @@ DEFAULT_DEPARTURE_TIME_MIN_MODEL_N = 50
 # never clipped to it -- a large shift is a finding about the donor, not something to hide.
 KEY_DEPARTURE_TIME_MAX_MEDIAN_SHIFT_HOURS = "departure_time_mapping_max_median_shift_hours"
 DEFAULT_DEPARTURE_TIME_MAX_MEDIAN_SHIFT_HOURS = 2.0
-# Class guard of the first-departure model (issue #709): with true the srv_mapped model keeps the
-# work_time_class (early / late / evening / other) of a person's day at the own workplace, so the
-# mapping onto the SrV distribution cannot move a worker from one class to another
+# Class guard of the first-departure model (issue #709, ADR-0224): with true the derounded and the
+# srv_mapped model keep the work_time_class (early / late / evening / other) of a person's day at
+# the own workplace, so neither the de-rounding draw nor the mapping onto the SrV distribution can
+# move a worker from one class to another
 # (braunschweig.popsim.departure_time_model.apply_departure_time_model, keep_work_time_class). It
-# is a switch of the srv_mapped model and inert for eqasim_uniform. Both stages that apply the
+# is inert for eqasim_uniform only (that model logs that it ignores it). Both stages that apply the
 # model must resolve the SAME value (the whole-population trip build and the reporting-day
 # splice). The code / declared default is true; false is the model without the guard, byte-identical
-# to the build before the guard. Why it is on, and what it costs: decision record of issue #709
-# (class guard).
+# to the build before the guard. Why it is on, and what it costs: ADR-0224.
 KEY_DEPARTURE_TIME_KEEP_WORK_TIME_CLASS = "departure_time_keep_work_time_class"
 DEFAULT_DEPARTURE_TIME_KEEP_WORK_TIME_CLASS = True
 

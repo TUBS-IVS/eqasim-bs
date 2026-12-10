@@ -446,6 +446,9 @@ def test_mid_source_and_trips_execute_forward_off_switch(monkeypatch):
             assert name == "persons"
             return persons
 
+        def set_info(self, name, value):
+            pass
+
         def config(self, key):
             values = {
                 "random_seed": 1,
