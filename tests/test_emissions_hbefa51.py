@@ -17,6 +17,7 @@ from pathlib import Path
 import pytest
 
 from braunschweig.emissions import hbefa51
+from braunschweig.emissions import table_keys
 from braunschweig.emissions.hbefa_tables import REQUIRED_COLUMNS
 from braunschweig.emissions.vehicle_types import resolve_vehicle_type
 from braunschweig.synthesis.vehicles import hbefa as fleet
@@ -147,6 +148,9 @@ def test_the_committed_tables_name_only_known_pollutants_and_statuses():
     pollutants = hbefa51.load_pollutants()
     assert pollutants["EC"] == "FC_MJ" and pollutants["PM10-ex"] == "PM"
     assert "Zn-ex" not in pollutants and hbefa51.load_dropped_pollutants()["Zn-ex"] == "not_in_contrib"
+    # Every committed contrib spelling is one the contrib parser accepts (replay of EmissionUtils.getPollutant).
+    for component in pollutants.values():
+        table_keys._component(component)
     assert {entry.status for entry in hbefa51.load_crosswalk()} <= {
         "identity", "renamed", "merged", "ASSUMPTION_unverified", "no_hbefa51_data"}
 

@@ -52,8 +52,9 @@ validation:
   result: 'All 12,600 average and 207,900 detailed rows of the earlier conversion are present; largest
     relative EFA difference 6.3e-07, largest speed difference 1.1e-09 km/h: equal up to the rounding of the
     export.'
-  artifact: none
-  notes: 'Consistency of two exports of the same application and settings, not a validation.'
+  artifact: docs/runs/artifacts/emissions-hbefa51-all-pollutants-2026-12-10/compare_conversions.py
+  notes: 'Join on every column except Case and the values; relative EFA difference |a - b| / max(|a|, 1e-30).
+    Consistency of two exports of the same application and settings, not a validation.'
 - metric: own vehicle-category averages against HBEFA's own vehicle-category export
   reference: 'eqasim-data/hbefa51/exports/hbefa51_2024_hot_vehcat_urban.csv of 2026-12-10 (main checkout,
     gitignored; 11,155,865 bytes): the same query at fleet aggregation vehcat, 49,350 rows'
@@ -61,5 +62,6 @@ validation:
     none missing. Largest relative EFA difference 1.65e-08 (in every component, on coach rows), largest
     speed difference 6.1e-06 km/h. The Weight-weighted mean of the sub-segments is what HBEFA computes; the
     assumption of ADR-0209 B2 holds.'
-  artifact: none
-  notes: 'The residual is the rounding of the exported weights (they sum to 1 within about 1e-08).'
+  artifact: docs/runs/artifacts/emissions-hbefa51-all-pollutants-2026-12-10/compare_vehcat.py
+  notes: 'Join key (vehicle category, contrib component, traffic situation); relative difference
+    |own - hbefa| / |hbefa|, the absolute own value where the HBEFA factor is 0. The residual is the rounding of the exported weights (they sum to 1 within about 1e-08).'

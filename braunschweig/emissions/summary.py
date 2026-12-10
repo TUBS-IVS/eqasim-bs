@@ -96,14 +96,16 @@ def execute(context):
     stage_dir = context.path()
     _write_csv(
         os.path.join(stage_dir, BY_POLLUTANT_FILE_NAME),
-        ["pollutant", "total_kg", "before_24h_kg", "after_24h_share", "gram_per_vehicle_km"],
-        [[pollutant, entry["total_kg"], entry["before_24h_kg"], entry["after_24h_share"], entry["gram_per_vehicle_km"]]
+        ["pollutant", "total_kg", "before_24h_kg", "after_24h_share", "gram_per_vehicle_km", "unit_total",
+         "unit_per_vehicle_km"],
+        [[pollutant, entry["total_kg"], entry["before_24h_kg"], entry["after_24h_share"], entry["gram_per_vehicle_km"],
+          entry["unit_total"], entry["unit_per_vehicle_km"]]
          for pollutant, entry in summary["pollutants"].items()],
     )
     _write_csv(
         os.path.join(stage_dir, BY_GROUP_FILE_NAME),
-        ["vehicle_group", "pollutant", "total_kg", "vehicle_km_scaled"],
-        [[group, pollutant, kilograms, entry["vehicle_km_scaled"]]
+        ["vehicle_group", "pollutant", "total_kg", "unit_total", "vehicle_km_scaled"],
+        [[group, pollutant, kilograms, _totals.component_units(pollutant)["unit_total"], entry["vehicle_km_scaled"]]
          for group, entry in groups.items() for pollutant, kilograms in sorted(entry["kilograms"].items())],
     )
     report = {
@@ -116,11 +118,13 @@ def execute(context):
         "excluded_types": sorted(e["type_id"] for e in inputs["lookups"]["types"] if e["excluded"]),
         "fallback_types": inputs["lookups"]["fallback_types"],
         "units": {
-            "total_kg": "kg, whole simulated time, already scaled by 1 / sample size by the tool",
+            "total_kg": "tool value / 1000, whole simulated time, already scaled by 1 / sample size by the tool; kg "
+                        "for mass components, the unit per pollutant is in column unit_total",
             "before_24h_kg": "kg before 24:00 (emissions_total.csv of the tool)",
             "vehicle_km_sample": "vehicle-km of the sample, full link length per 'entered link' event",
             "vehicle_km_scaled": "vehicle_km_sample / sample size",
-            "gram_per_vehicle_km": "derived: total over the scaled vehicle-km of all emitting types",
+            "gram_per_vehicle_km": "derived: total over the scaled vehicle-km of all emitting types; g per "
+                                   "vehicle-km for mass components, the unit is in column unit_per_vehicle_km",
         },
         "summary": summary,
     }

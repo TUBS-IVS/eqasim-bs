@@ -249,16 +249,18 @@ already carries the contrib's level-of-service suffixes (`Satur.`, `St+Go`, `St+
   definitions" is read; the export header showed the user role "(public)", to be checked against the licence
   account.
 - **B6. Which pollutants are converted (implementing session, 2026-12-10).** An export with every 5.1 pollutant
-  (47) holds 21 the contrib has a component for; `hbefa51_pollutants.csv` lists all 47 with a status. Converted:
+  (47) holds 23 the contrib has a component for; 21 of them are converted, `Pb` and `SO2` are left out (below).
+  `hbefa51_pollutants.csv` lists all 47 with a status. Converted:
   the 12 of B2 plus `CO2(total)`, `NO2`, `NH3`, `Benzene`, PM2.5 exhaust and non-exhaust, black carbon exhaust and
   non-exhaust, and exhaust particle number (`PN23-ex` -> `PN`, ASSUMPTION_unverified like the PM2.5 pair). Left
-  out and counted in the report: `not_in_contrib` (heavy metals, aldehydes, toluene, xylene, positive wheel
-  energy, and the tyre/brake/road/resuspension split of non-exhaust PM and PN, whose sums `PM10-nx`/`PM2.5-nx`
-  are converted) and `incomplete_in_export` (`Pb`, `SO2`: no row for the CNG, LNG and LPG sub-segments, so a
+  out and counted in the report: `not_in_contrib` (cadmium and zinc, the aldehydes `HCHO` and `CH3CHO`, `HNCO`,
+  `HNO2`, toluene, xylene, positive wheel energy, non-exhaust particle number `PN23-nx`, and the
+  tyre/brake/road/resuspension split of non-exhaust PM and PN, whose PM sums `PM10-nx`/`PM2.5-nx` are converted) and `incomplete_in_export` (`Pb`, `SO2`: no row for the CNG, LNG and LPG sub-segments, so a
   vehicle-category average would be wrong). Reverse a row by changing its status once the contrib or the export
-  covers it.
+  covers it. The tool writes `FC_MJ` in MJ and `PN` as a particle count, not in grams; the summary stage
+  states the unit per pollutant in its columns `unit_total` and `unit_per_vehicle_km` (`totals.COMPONENT_BASE_UNITS`).
 
-## Evidence for the emission events (#692)
+## Amendment 2026-12-08: optional stage for the emission events (#692)
 
 - **C1. eqasim's events tool becomes an optional stage, off by default (owner, issue #692).**
   `braunschweig.emissions.vehicle_link_events` runs `org.eqasim.core.components.emissions.RunComputeEmissionsEvents`
