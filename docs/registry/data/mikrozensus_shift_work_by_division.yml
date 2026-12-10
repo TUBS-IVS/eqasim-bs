@@ -6,7 +6,8 @@ geography: Germany (national shares; no regional split)
 crs: null
 roles:
 - assumption_basis
-used_by: []
+used_by:
+- synthesis.population.spatial.primary.locations
 acquisition:
   method: committed
   source: |
@@ -26,7 +27,8 @@ verification:
   notes: |
     Committed with the checkout (git add -f past the eqasim-data/* rule, see the .gitignore comment). Pinned by
     tests/test_shift_site_floor_tables.py (columns, one row per division, the night share not above the shift
-    share, every site division of shift_site_sectors.csv has a row here). No stage reads it yet.
+    share, every site division of shift_site_sectors.csv has a row here). Read by the shift-work floor
+    (braunschweig.synthesis.shift_days.site_floors).
 requirements:
   synthesis: optional
   matsim: not_needed
@@ -55,6 +57,5 @@ limitations: |
   Drucksache 20/9905 are named only as the range of year-to-year variation; they are not used here.
 notes: |
   Part of the shift-days feature (issue TUBS-IVS/eqasim-bs#709, part 2, floors at the documented shift sites).
-  The planned reader is braunschweig/synthesis/shift_days/site_floors.py, which feeds the workplace exchange stage
-  braunschweig.synthesis.shift_days.workplace_exchange_stage; that reader comes with the same branch, which is why
-  used_by is still empty. The sites and their divisions are in the record shift_site_sectors.
+  The reader is braunschweig/synthesis/shift_days/site_floors.py, which feeds the workplace exchange stage
+  braunschweig.synthesis.shift_days.workplace_exchange_stage (config key braunschweig.shift_days.sector_shift_shares_path). The sites and their divisions are in the record shift_site_sectors.

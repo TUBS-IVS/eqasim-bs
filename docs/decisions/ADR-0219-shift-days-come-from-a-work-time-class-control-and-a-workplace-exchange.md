@@ -1,6 +1,7 @@
 # ADR-0219 · 2026-12-03 · Shift days come from a PopulationSim control on the work-time class and reach shift places by a workplace exchange
 
 - **Status:** active (merged in PR #716, shift places in PR #720; the control defaults ON). Owner's decisions of 2026-12-02 and 2026-12-03 (design version 4.3 of issue #709, three external reviews worked in).
+- **Amended by [ADR-0225](ADR-0225-documented-shift-sites-get-a-floor-per-class-from-public-sector-statistics.md) (2026-12-10, issue #709):** decisions 9 and 10: the documented shift sites get a floor per class that the exchange reserves before its weighted draw; the rest of both decisions stands.
 - **Numbering:** ADR-0219 is the id assigned to this feature by the shift-days plan of issue #709 (checked free across all branches).
 - **Issue:** #709 (umbrella: workplaces 2025 and shift days).
 - **Amends:** [ADR-0205](ADR-0205-one-wolfsburg-rule-for-the-srv-anchored-kreis-targets.md) for this control only (decision 6); [ADR-0114](ADR-0114-srv-mapped-first-departures-replace-the-eqasim-jitter.md) by decision 12 (the reference moves to the corrected weight; built by its own task of the plan); [ADR-0108](ADR-0108-plans-start-and-end-at-home-with-an-observed-closure-dwell.md) for the night shift day by decision 13 (section "The night shift day as built"). The sections "... as built" below record how decisions 10, 13 and 14 were built.

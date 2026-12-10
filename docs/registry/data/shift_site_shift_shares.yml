@@ -1,0 +1,58 @@
+dataset: shift_site_shift_shares
+title: Own shares of shift work and night work of three Salzgitter steel sites, from documented counts of persons in shift systems
+provider: NLWKN (Niedersaechsischer Landesbetrieb fuer Wasserwirtschaft, Kuesten- und Naturschutz), application document of Salzgitter Flachstahl GmbH, Anlage 2.1 of 7 January 2020; denominator of the Flachstahl site from a company presentation of Salzgitter AG of 2 November 2026
+vintage: shift systems of 2020; Flachstahl denominator of 31 December 2025; table read on 2026-12-10
+geography: 3 sites of the model region (Salzgitter), keyed by site_id of workplace_pinned_sites.csv
+crs: null
+roles:
+- assumption_basis
+used_by:
+- synthesis.population.spatial.primary.locations
+acquisition:
+  method: committed
+  source: |
+    Hand-assembled on 2026-12-10 (owner decision of 10 December 2026) for the sites whose WZ 2008 division has no
+    row in mikrozensus_shift_work_by_division.csv. Reading rule: persons in 3-, 4- and 5-shift systems count as
+    shift work with night work, persons in 2-shift systems as shift work without night work, day shift as no shift
+    work. Columns: site_id, persons_in_shift_systems, persons_in_night_shift_systems, denominator_persons,
+    share_shift_work_percent, share_night_work_percent, reference_year_shift_systems, reference_year_denominator,
+    source. The CSV header holds the counts per plant part, the denominators and the full source references. The
+    document is offline since December 2026 (HTTP 404); the figures are as read in two independent extracts of it,
+    which agree figure for figure.
+  script: null
+storage:
+  expected_path: eqasim-data/data/braunschweig/svb/shift_site_shift_shares.csv
+  committed: true
+  local_only: false
+verification:
+  verifier_entry: F8
+  notes: |
+    Committed with the checkout (git add -f past the eqasim-data/* rule, see the .gitignore comment). Pinned by
+    tests/test_shift_site_floor_tables.py. Read by the shift-work floor
+    (braunschweig.synthesis.shift_days.site_floors, config key braunschweig.shift_days.site_shift_shares_path). A
+    site is in this table or in shift_site_sectors.csv, never in both.
+requirements:
+  synthesis: optional
+  matsim: not_needed
+  production: optional
+licensing:
+  license: facts from a public application document of a state authority, cited per row
+  restricted: false
+  redistribution: allowed
+limitations: |
+  - The source document is offline since December 2026, so the figures cannot be re-read from the original; two
+    independent extracts agree.
+  - The shift systems are of 2020, the Flachstahl denominator of 2025 and the site of the model is of the run year:
+    ASSUMPTION: the counts of 2020 hold for the workers of the site in the model.
+  - Flachstahl: the Kokerei (coking plant) is left out because its split by shift system is not resolvable in the
+    document, not every plant part is listed in the 2020 document, and the denominator is the whole company
+    workforce of 2025. The two Flachstahl shares are therefore lower bounds.
+  - europlatinen_salzgitter and deumu_salzgitter: the document counts all persons of the site as in shift systems
+    with night work; the denominator is that same count, so both shares are 100 percent by construction.
+  - Reading 3-, 4- and 5-shift as with night work and 2-shift as without is a reading rule (owner decision), not a
+    statement of the document.
+  - Only these three sites have their own shares; the other left-out sites of shift_site_sectors stay without a
+    floor.
+notes: |
+  Part of the shift-days feature (issue TUBS-IVS/eqasim-bs#709, part 2, floors at the documented shift sites,
+  ADR-0225). The sites without a division row are listed in the record shift_site_sectors.
