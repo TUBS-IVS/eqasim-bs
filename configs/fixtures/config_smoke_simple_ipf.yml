@@ -35,6 +35,8 @@ config:
   # Building-level activity potentials OFF (no local-only parquet required);
   # see the real-data run configs for the ON path.
   work_building_potentials: false
+  # Register of regular work locations (issue #203) off: it needs the MiD producer and work_building_potentials true.
+  braunschweig.regular_locations.enabled: false
   secondary_building_potentials: false
   education_building_distribution: false
 

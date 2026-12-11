@@ -130,6 +130,7 @@ def _student_flows_inputs(data_path):
 
 
 _CORDON_ON = {"cordon_enabled": True}
+_INCOMMUTER_FLOOR_SHARES_KEY = "braunschweig.incommuters.site_floor_shares_enabled"
 READERS = (
     Reader("braunschweig.data.bbsr.regiostar", path_keys=("regiostar.path",)),
     Reader("braunschweig.data.external_workplaces", hashes_source=True),
@@ -142,11 +143,14 @@ READERS = (
            hashes_source=True),
     Reader("braunschweig.data.cordon_pt_gates", _CORDON_ON, off=({"cordon_enabled": False},),
            hashes_source=True),
-    # The real-origin override is the only incommuters path that loads the archive.
+    # The real-origin override is the only incommuters path that loads the archive. The floor
+    # shares at the shift sites are switched off: with them on, validate parses three committed
+    # floor tables (ADR-0225) that placeholders cannot stand in for, and they are not VG250 reads.
     Reader("braunschweig.synthesis.incommuters",
-           {**_CORDON_ON, "cordon_incommuter_real_origin": True},
-           off=({"cordon_enabled": False},
-                {"cordon_enabled": True, "cordon_incommuter_real_origin": False}),
+           {**_CORDON_ON, "cordon_incommuter_real_origin": True, _INCOMMUTER_FLOOR_SHARES_KEY: False},
+           off=({"cordon_enabled": False, _INCOMMUTER_FLOOR_SHARES_KEY: False},
+                {"cordon_enabled": True, "cordon_incommuter_real_origin": False,
+                 _INCOMMUTER_FLOOR_SHARES_KEY: False}),
            hashes_source=True),
     # With the parent feature on, so the injection is active and validate digests the flows tables too.
     Reader("braunschweig.synthesis.student_incommuters", {**_CORDON_ON, "education_gravity_enabled": True},

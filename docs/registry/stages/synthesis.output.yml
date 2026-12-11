@@ -29,7 +29,7 @@ description: 'Writes the unified population/trips/locations output (CSV/parquet 
   columns is_loop_stroll and loop_trip_diary_distance_km, and the writer appends both to trips.csv, per trip the
   values of its destination activity (synthesis.output.attach_trip_loop_columns); the analyses of trip distances
   read them. Without the columns trips.csv keeps its bytes. Meaning and users: docs/codebase/notes/leisure-loops.md,
-  section "Loop lengths for analyses".'
+  section "Loop lengths for analyses". While braunschweig.regular_locations.enabled is true (issue #203, ADR-0223) it additionally requests braunschweig.synthesis.regular_locations.stage and, after every other writer, writes the register files and report CSVs; with the flag false the stage is not requested and nothing changes (feature record regular_work_locations).'
 lineage:
   type: overridden
   upstream: synthesis.output
@@ -55,9 +55,11 @@ features:
 - general_day_absence
 - portal_trips
 - outside_tour_modes
+- regular_work_locations
 decisions:
 - ADR-0121
 - ADR-0104
 - ADR-0110
 - ADR-0141
 - ADR-0145
+- ADR-0223
