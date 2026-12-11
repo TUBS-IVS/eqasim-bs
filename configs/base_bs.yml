@@ -85,6 +85,13 @@ config:
   secondary_scorer_mode: combined
   secondary_scorer_pot_weight: 1.0
   secondary_scorer_dist_dev_weight: 1.0
+  # Own {pot_weight, dist_dev_weight} per potential column (pot_shop, pot_shop_daily,
+  # pot_shop_non_daily, pot_leisure, pot_visit, pot_other, pot_escort_edu, and the SrV category
+  # columns pot_<category> while secondary_srv_location_types is on); null = no map, every
+  # activity type uses the global pair above (ADR-0230, issue #748). pot_weight per transformed
+  # potential unit, dist_dev_weight per metre of deviation. Never write {}: synpp drops an empty
+  # map from the stage's config and the stage then stops.
+  secondary_scorer_weights_by_potential: null
   # Purpose-resolved secondary distances (MiD, popsim_mid). Tier 1: distance
   # distributions per (purpose x mode); Tier 2: shop daily/non-daily split
   # (distance + retail_daily/non_daily placement). Defaults False elsewhere ->
@@ -111,6 +118,11 @@ config:
   # Places leisure_visit legs on residential building potential (pot_visit)
   # instead of the generic leisure potential; requires the leisure split above.
   leisure_visit_building_potential: true
+  # Unit of pot_visit, the weight of the residential visit and residential escort candidates
+  # (issue #748): dwellings = the building's dwelling count at full census scale (stage
+  # braunschweig.synthesis.locations.dwelling_slots; a building without a dwelling is no
+  # candidate); footprint_area = the footprint area (the behaviour before #748). Code default dwellings.
+  secondary_visit_weight: dwellings
   secondary_distance_min_obs: 30
   # Escort as dedicated activity purpose (issue #201, analog eqasim-france #495).
   # Location-type draw weights derived from SrV 2023 BS+RGB V_ZWECK_BHOL
@@ -120,6 +132,12 @@ config:
   escort_purpose: true
   escort_locations_activities: [edu_kindergarten, edu_school, edu_university, other, leisure, residential, shop]
   escort_locations_weights: [0.4305, 0.2032, 0.003, 0.145, 0.1105, 0.1023, 0.0055]
+  # Candidates of a drawn education escort (issue #748, ADR-0230): facilities = the facilities of
+  # the primary education placement, weighted by places (Kita), by pupils re-weighted to the SrV
+  # split between primary and other schools (srv2023_escort_school_level_shares.csv) and by the
+  # students of the local university sites; osm_area = the OSM education features weighted by
+  # area x floors (the behaviour before #748). Code default facilities.
+  secondary_escort_education_source: facilities
   # Phase 2: anchor escort activities at the education location of the youngest
   # child (<= max age) in the same household; unlinked escorters use the draw.
   escort_household_link: true

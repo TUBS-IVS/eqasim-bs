@@ -1,0 +1,55 @@
+dataset: srv2023_escort_school_level_shares
+title: SrV 2023 split of the escort legs to a school between primary and other schools (committed aggregate)
+inventory_id: null
+provider: derived in-repo from the SrV 2023 Braunschweig + RGB scientific-use file (TU Dresden), trip table
+vintage: 2023 survey year
+geography: SrV survey area (Braunschweig and the surveyed RGB Kreise), pooled; no spatial breakdown
+crs: null
+roles:
+- reference_table
+used_by:
+- braunschweig.synthesis.locations.secondary_candidates
+acquisition:
+  method: committed
+  source: |
+    Regenerate with: python scripts/derive_escort_location_weights.py --wege <srv2023_raw>/SrV2023_Wege.csv
+    --mid-wege-path <MiD2023_Wege.csv> --out <dir>/srv2023_escort_destination_types.csv
+    --distance-factors-output <dir>/srv2023_escort_distance_factors.csv; the run writes this table beside
+    --out (option --school-level-shares-output to place it elsewhere). The raw microdata is local-only
+    (srv2023_raw) and never committed.
+  script: scripts/derive_escort_location_weights.py
+storage:
+  expected_path: eqasim-data/data/braunschweig/srv/srv2023_escort_school_level_shares.csv
+  committed: true
+  local_only: false
+verification:
+  verifier_entry: B17
+  notes: |
+    Committed with the checkout (git add -f past the eqasim-data/* rule, under the SrV aggregate entry of the
+    .gitignore comment). tests/test_derive_escort_location_weights.py builds the table from synthetic raw rows
+    (hand-computed shares, default output beside --out) and checks the committed file: its legs are exactly the
+    edu_school legs of srv2023_escort_destination_types.csv, the shares sum to 1, and its groups partition
+    the school levels of braunschweig/data/schools/typing.py. The first build (2026-12-10) left the two
+    committed escort tables of the same script byte-identical (compared as git stores them, LF line endings).
+requirements:
+  synthesis: required
+  matsim: not_needed
+  production: required
+licensing:
+  license: derived aggregate of a scientific-use file; no microdata
+  restricted: false
+  redistribution: allowed
+limitations: |
+  Construct: GEWICHT_W_ZENSUS-weighted share (ADR-0055) of the escort legs (V_ZWECK 12) whose
+  V_ZWECK_BHOL is 4 (Grundschule) versus 5 (weiterfuehrende Schule) or 7 (andere Bildung), over all legs
+  with one of these three codes, which are exactly the edu_school legs of the escort destination table. The
+  header states the number of legs; the rows give the unweighted legs per group.
+  ASSUMPTION: code 7 (andere Bildung) and the vocational schools (level bbs) count as other schools, while
+  code 6 (Berufs-/Fach-/Hochschule) stays the university type of the destination table; SrV does not
+  separate a Berufsschule from a Hochschule inside code 6.
+  The split is pooled over the survey area and all ages of the escorted person; it is not conditioned on
+  the household or on the distance.
+notes: |
+  Issue #748 (ADR-0230, section on the education escort). The secondary candidate stage gives each group
+  of schools this share of the school escort weight; inside a group the weight follows the pupils
+  (rule in _school_escort_weights, braunschweig/synthesis/locations/secondary_chainsolvers/candidates.py).

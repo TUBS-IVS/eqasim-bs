@@ -55,6 +55,7 @@ change devalidates the cached stage output exactly like an edit here.
 
 from __future__ import annotations
 
+import importlib.metadata as _installed_metadata
 import json
 import logging
 import time
@@ -197,6 +198,8 @@ from .candidates import (  # noqa: F401  (re-exports)
     build_scorer,
     build_secondary_candidates,
     external_candidates_cordon_warning,
+    placement_activity_types,
+    potential_column_by_activity,
 )
 from .srv_candidates import (  # noqa: F401  (re-exports)
     SRV_BUILDING_CATEGORY_BASE_POTENTIAL,
@@ -454,14 +457,45 @@ def validate(context):
     ``secondary_srv_location_types`` is ON the token also carries ``srv_location_type_files``,
     the content digest of the two pinned SrV tables the stage reads (LF-normalised, so a
     Windows and a Linux checkout of one commit give one token); with the flag OFF the token is
-    exactly the source token, so an edit to the tables never re-executes an OFF run.
+    the source token plus the solver identity below, so an edit to the tables never
+    re-executes an OFF run.
+
+    ``chainsolvers`` (issue #748): the installed chainsolvers version and VCS commit
+    (:func:`_chainsolvers_identity`), so moving its pin in ``environment.yml`` recomputes the
+    stage; the solver is an installed package, not part of this stage's source.
     """
     token = synpp_tokens.source_token(
         _HELPER_MODULES, _DEFERRED_HELPER_MODULE_NAMES,
         stage_label=__name__ + ".validate()")
+    token["chainsolvers"] = _chainsolvers_identity()
     if context.config("secondary_srv_location_types"):
         token["srv_location_type_files"] = _srv_location_type_file_digests(context)
     return token
+
+
+def _chainsolvers_identity():
+    """``{"version", "commit"}`` of the installed chainsolvers distribution, for the cache token.
+
+    The commit is the ``vcs_info.commit_id`` of its ``direct_url.json`` (PEP 610), which pip writes
+    for an install from a VCS URL such as the pin in ``environment.yml``. Without it (a release
+    install, an editable or local checkout) the token carries the version alone, and that is
+    logged: a new commit under the same version would then not recompute the stage. Not installed:
+    both are None (the stage's execute() fails on the missing import anyway).
+    """
+    try:
+        distribution = _installed_metadata.distribution("chainsolvers")
+    except _installed_metadata.PackageNotFoundError:
+        logger.warning("[braunschweig.secondary_chainsolvers] chainsolvers is not installed; the cache token "
+                       "carries no solver version")
+        return {"version": None, "commit": None}
+    commit = None
+    direct_url = distribution.read_text("direct_url.json")
+    if direct_url:
+        commit = (json.loads(direct_url).get("vcs_info") or {}).get("commit_id")
+    if commit is None:
+        logger.info("[braunschweig.secondary_chainsolvers] chainsolvers %s has no VCS commit in its install record "
+                    "(direct_url.json); the cache token carries the version only", distribution.version)
+    return {"version": distribution.version, "commit": commit}
 
 
 #: Stage delivering the gate anchors of the portal stays (eqasim-bs#442); a dependency of this stage
@@ -564,6 +598,13 @@ def configure(context):
     # "linear" (default, byte-identical to before), "log1p" (log(1+P),
     # the calibrated-MNL form), or "log". Forwarded to chainsolvers Scorer.
     context.config("secondary_scorer_attr_transform", "linear")
+    # Own {pot_weight, dist_dev_weight} per potential column (ADR-0230, issue #748).
+    # Default None (no map) = the single global pair above; read as `or {}`. Never an empty
+    # dict: synpp's flatten() drops an empty dict from the required config, and execute() then
+    # fails with "Config option ... is not requested" (tests/test_secondary_stage_options_
+    # survive_flatten.py). A declared option, so it is part of the stage hash and a change
+    # devalidates the cached stage output.
+    context.config("secondary_scorer_weights_by_potential", None)
     # Carla candidate-selection strategy: "top_n" (default, byte-identical),
     # "top_n_spatial_downsample" (carla's complex-case native default — pass
     # None/omit to leave carla at its built-in defaults), or "mnl" (MNL
@@ -1006,6 +1047,117 @@ def _apply_portal_anchors(portal_anchor_rows, escort_activity_anchors):
     return activity_anchors, portal_location_rows
 
 
+#: Allowed values of ``secondary_scorer_attr_transform`` (chainsolvers ``Scorer``).
+ALLOWED_SCORER_ATTR_TRANSFORMS = ("linear", "log1p", "log")
+
+#: Potential columns ``secondary_scorer_weights_by_potential`` may name, and the keys of each entry:
+#: the columns of ``_ACTIVITY_POTENTIAL_COLUMN`` plus the own column of every SrV placement category
+#: (``pot_<category>``; ``leisure_visit`` uses ``pot_visit``), which score the leisure and errand
+#: legs while ``secondary_srv_location_types`` is on.
+SCORER_WEIGHT_POTENTIAL_COLUMNS = tuple(dict.fromkeys((
+    "pot_shop", "pot_shop_daily", "pot_shop_non_daily", "pot_leisure", "pot_visit",
+    "pot_other", "pot_escort_edu",
+    *(srv_category_potential_column(category) for category in SRV_PLACEMENT_CATEGORIES),
+)))
+SCORER_WEIGHT_KEYS = ("pot_weight", "dist_dev_weight")
+
+
+def _expand_weights_by_potential(weights_by_potential, *, shop_daily_split, leisure_subtype_split,
+                                 other_subtype_split, escort_purpose,
+                                 leisure_visit_building_potential, srv_location_types=False):
+    """Expand ``{potential column: weight pair}`` to ``{activity type: weight pair}``.
+
+    An activity type is scored on the column ``potential_column_by_activity`` names for it (the
+    mapping ``_build_locations_df`` places with): ``leisure_visit`` moves to ``pot_visit`` with
+    ``leisure_visit_building_potential`` on, and with ``srv_location_types`` on every SrV placement
+    category has its own column. Only the activity types ``_build_locations_df`` offers under the
+    current flags get an entry (``placement_activity_types``): chainsolvers' ``setup`` rejects a
+    weight for a type no candidate offers, e.g. the aggregate ``leisure`` under the leisure split
+    or the MiD subtypes while the SrV categories place. A known column none of whose types is
+    offered is logged and contributes nothing. An unknown column or a malformed pair raises: a
+    typo would otherwise run the global pair without any trace.
+    """
+    if not isinstance(weights_by_potential, dict):
+        raise ValueError(
+            "secondary_scorer_weights_by_potential must be a mapping "
+            f"{{potential column: {{pot_weight, dist_dev_weight}}}}, got {weights_by_potential!r}.")
+    unknown = sorted(set(weights_by_potential) - set(SCORER_WEIGHT_POTENTIAL_COLUMNS))
+    if unknown:
+        raise ValueError(
+            f"secondary_scorer_weights_by_potential names unknown potential column(s) {unknown}; "
+            f"expected a subset of {list(SCORER_WEIGHT_POTENTIAL_COLUMNS)}.")
+    for column, entry in weights_by_potential.items():
+        if not isinstance(entry, dict) or set(entry) != set(SCORER_WEIGHT_KEYS):
+            raise ValueError(
+                f"secondary_scorer_weights_by_potential[{column!r}] must hold exactly the keys "
+                f"{list(SCORER_WEIGHT_KEYS)}, got {entry!r}.")
+        for key, value in entry.items():
+            if (isinstance(value, bool) or not isinstance(value, (int, float))
+                    or not np.isfinite(value) or value < 0):
+                raise ValueError(
+                    f"secondary_scorer_weights_by_potential[{column!r}][{key!r}] must be a finite "
+                    f"number >= 0, got {value!r}.")
+
+    column_by_activity = potential_column_by_activity(
+        leisure_visit_building_potential=leisure_visit_building_potential,
+        srv_location_types=srv_location_types)
+    offered = set(placement_activity_types(
+        shop_daily_split=shop_daily_split, leisure_subtype_split=leisure_subtype_split,
+        other_subtype_split=other_subtype_split, escort_purpose=escort_purpose,
+        srv_location_types=srv_location_types))
+
+    expanded = {}
+    for column in SCORER_WEIGHT_POTENTIAL_COLUMNS:
+        if column not in weights_by_potential:
+            continue
+        activities = sorted(a for a, c in column_by_activity.items()
+                            if c == column and a in offered)
+        if not activities:
+            logger.info(
+                "[secondary scorer] weights for %s configured, but no activity type scored on it "
+                "is active in this configuration: no entry added", column)
+            continue
+        entry = weights_by_potential[column]
+        logger.info("[secondary scorer] weights by potential: %s -> %s (pot %s, dist %s)",
+                    column, ", ".join(activities), entry["pot_weight"], entry["dist_dev_weight"])
+        for activity in activities:
+            expanded[activity] = dict(entry)
+    return expanded
+
+
+def offered_activity_types(locations_df) -> set:
+    """The activity types at least one candidate of a chainsolvers ``locations_df`` offers.
+
+    ``activities`` holds each candidate's types joined by ``"; "`` (``_build_locations_df``).
+    """
+    offered = set()
+    for activities in locations_df["activities"]:
+        offered.update(a for a in str(activities).split("; ") if a)
+    return offered
+
+
+def restrict_activity_weights_to_candidates(scorer_spec, offered):
+    """Drop the per-activity weights of types no candidate offers, with a warning naming them.
+
+    ``placement_activity_types`` follows the flags; a small region (a test or Kreis run) may still
+    have no candidate of a type, e.g. no university for ``escort_edu_university``, and chainsolvers'
+    ``setup`` rejects a weight for a type that is not a location type. Such a type has no leg the
+    solver could place there either. ``None`` or a spec without per-activity weights (no map
+    configured, the default) is returned as it is, so the default scorer is unchanged.
+    """
+    if not scorer_spec or not scorer_spec.get("activity_weights"):
+        return scorer_spec
+    weights = scorer_spec["activity_weights"]
+    missing = sorted(a for a in weights if a not in offered)
+    if not missing:
+        return scorer_spec
+    logger.warning(
+        "[secondary scorer] WARNING: no candidate offers %s; their per-activity weights are dropped (%d of %d "
+        "entries), the solver has no location of these types to score", ", ".join(missing), len(missing),
+        len(weights))
+    return {**scorer_spec, "activity_weights": {a: w for a, w in weights.items() if a in offered}}
+
+
 #: Allowed values of ``secondary_scorer_selection`` (see the config registration in
 #: ``configure``); anything else is rejected in :func:`_build_scorer_spec`.
 ALLOWED_SCORER_SELECTIONS = ("top_n", "top_n_spatial_downsample", "mnl")
@@ -1038,12 +1190,39 @@ def _build_scorer_spec(context, sec_enabled):
         }
         if selection == "mnl" else None
     )
+    attr_transform = str(context.config("secondary_scorer_attr_transform") or "linear")
+    if attr_transform not in ALLOWED_SCORER_ATTR_TRANSFORMS:
+        raise ValueError(
+            f"secondary_scorer_attr_transform={attr_transform!r} is not allowed; expected one of "
+            f"{list(ALLOWED_SCORER_ATTR_TRANSFORMS)}.")
+    weights_by_potential = context.config("secondary_scorer_weights_by_potential") or {}
+    if weights_by_potential:
+        # The flags decide which activity types exist; read them only when a map is configured,
+        # so the default path needs none of them.
+        activity_weights = _expand_weights_by_potential(
+            weights_by_potential,
+            shop_daily_split=bool(context.config("secondary_shop_daily_split")),
+            leisure_subtype_split=bool(context.config("secondary_leisure_subtype_split")),
+            other_subtype_split=bool(context.config("secondary_other_subtype_split")),
+            escort_purpose=bool(context.config("escort_purpose")),
+            leisure_visit_building_potential=bool(
+                context.config("leisure_visit_building_potential")),
+            srv_location_types=bool(context.config("secondary_srv_location_types")),
+        )
+    else:
+        activity_weights = {}
+        logger.info(
+            "[secondary scorer] weights by potential: none configured, global pair (pot %s, "
+            "dist %s) for every activity type",
+            context.config("secondary_scorer_pot_weight"),
+            context.config("secondary_scorer_dist_dev_weight"))
     return {
         "enabled": True,
         "mode": context.config("secondary_scorer_mode"),
         "pot_weight": context.config("secondary_scorer_pot_weight"),
         "dist_dev_weight": context.config("secondary_scorer_dist_dev_weight"),
-        "attr_transform": str(context.config("secondary_scorer_attr_transform") or "linear"),
+        "attr_transform": attr_transform,
+        "activity_weights": activity_weights,
         "_cs_parameters": cs_parameters,
     }
 
@@ -1667,6 +1846,10 @@ def _build_shared_solve_state(context, crs, mid_wege_loader=None):
         escort_purpose=escort_purpose_on,
         srv_location_types=srv_location_types_on,
     )
+    # Per-activity weights only for types a candidate offers (no map, the default, skips this).
+    if scorer_spec is not None and scorer_spec["activity_weights"]:
+        scorer_spec = restrict_activity_weights_to_candidates(
+            scorer_spec, offered_activity_types(locations_df))
 
     solver_name = context.config("braunschweig.chainsolvers.solver") or DEFAULT_CHAIN_SOLVER
 

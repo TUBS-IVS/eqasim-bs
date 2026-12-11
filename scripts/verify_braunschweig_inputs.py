@@ -246,6 +246,19 @@ INPUTS: List[Input] = [
               "stage raises if it is missing.",
     ),
     Input(
+        name="B17 SrV 2023 escort split between primary and other schools (committed)",
+        rel_path="braunschweig/srv/srv2023_escort_school_level_shares.csv",
+        source=(
+            "Committed with the repository (docs/registry/data/srv2023_escort_school_level_shares.yml); "
+            "regenerate with python scripts/derive_escort_location_weights.py from the local SrV Wege file."
+        ),
+        notes=(
+            "Config key secondary_escort_school_level_shares_path. Read by "
+            "braunschweig.synthesis.locations.secondary_candidates while escort_purpose is on, the education "
+            "escort comes from the facilities and a school escort can be drawn (issue #748)."
+        ),
+    ),
+    Input(
         name="B18 Adult learning venues (reduced table of adult education teaching places)",
         rel_path="braunschweig/adult_education/adult_education_venues.csv",
         source="Committed with the repository (docs/registry/data/adult_education_venues.yml); nothing to "
@@ -253,6 +266,21 @@ INPUTS: List[Input] = [
         notes="ODbL 1.0 for OSM-based points; other rows are facts from cited operator pages. Read by "
               "braunschweig.data.schools.adult_learning_venues (config key education_adult_venues_path); the "
               "stage raises if it is missing while education_adult_venues_enabled is true.",
+    ),
+    Input(
+        name="B19 SrV 2023 destination shares of secondary activities (committed)",
+        rel_path="braunschweig/srv/srv2023_secondary_destination_shares.csv",
+        source=(
+            "Committed with the repository (docs/registry/data/srv2023_secondary_destination_shares.yml); "
+            "regenerate with python scripts/extract_srv_secondary_destinations.py from the local SrV raw files."
+        ),
+        notes=(
+            "Observed target of the per-group distance weights of the secondary destination scorer (issue #748); "
+            "read by the scorer calibration, not by a pipeline stage. The district block of residents of "
+            "Braunschweig is written beside it by the same run."
+        ),
+        optional=True,
+        companion_files=["srv2023_secondary_district_shares_braunschweig.csv"],
     ),
 
     # --- C: Preprocessed ALKIS / ATKIS / OSM parquets ---------------------

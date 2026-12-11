@@ -21,7 +21,7 @@ ported from another eqasim project), `retired`.
 | configured | 5 |
 | extended | 7 |
 | overridden | 25 |
-| braunschweig_new | 91 |
+| braunschweig_new | 92 |
 | upstream_port | 0 |
 | retired | 0 |
 
@@ -67,7 +67,7 @@ ported from another eqasim project), `retired`.
 - **Home locations**: `braunschweig.data.buildings`, `braunschweig.data.zensus_grid.population`
 - **MATSim**: `braunschweig.data.vrb.zone_polygons`, `braunschweig.data.vrb.zones`, `braunschweig.parking.zones_stage`
 - **Population synthesis**: `braunschweig.data.census.household_size`, `braunschweig.data.census.households_size_age`, `braunschweig.data.census.households_type`, `braunschweig.data.census.population`, `braunschweig.data.hts.mid_donor`, `braunschweig.ipf.model`, `braunschweig.ipf.prepare`, `braunschweig.popsim.completed_donor`
-- **Secondary locations**: `braunschweig.data.bosserhof_location_category`, `braunschweig.data.bosserhof_purpose`, `braunschweig.data.external_secondary_points`, `braunschweig.data.locations`, `braunschweig.synthesis.locations.secondary_candidates`
+- **Secondary locations**: `braunschweig.data.bosserhof_location_category`, `braunschweig.data.bosserhof_purpose`, `braunschweig.data.external_secondary_points`, `braunschweig.data.locations`, `braunschweig.synthesis.locations.dwelling_slots`, `braunschweig.synthesis.locations.secondary_candidates`
 - **Spatial base data**: `braunschweig.data.alkis`, `braunschweig.data.bbsr.regiostar`, `braunschweig.data.landuse`, `braunschweig.data.osm`, `braunschweig.data.spatial.taz`, `braunschweig.data.verbindungen.zones`
 - **Validation**: `braunschweig.analysis.cordon_validation`, `braunschweig.analysis.reference.srv.commute_distance`, `braunschweig.analysis.synthesis.commute_distance_by_kreis`, `braunschweig.analysis.synthesis.work_participation_by_kreis`, `braunschweig.analysis.verbindungen_validation`, `braunschweig.data.mid.references`, `braunschweig.data.verbindungen.margins`
 - **Work locations**: `braunschweig.data.building_potentials`, `braunschweig.data.census.employees`, `braunschweig.data.external_workplaces`, `braunschweig.data.verbindungen.work_od`, `braunschweig.gravity.distance_matrix_taz`, `braunschweig.locations.work`

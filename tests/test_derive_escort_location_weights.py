@@ -1,4 +1,6 @@
 """Unit tests for the SrV escort-destination-weights derivation (issue #201)."""
+import pathlib
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -267,6 +269,53 @@ def test_main_weights_by_zensus_expansion_weight(tmp_path):
     assert weights.loc["edu_kindergarten", "weight_share"] == pytest.approx(0.25)
     factors = pd.read_csv(factors_path, comment="#").set_index("category")
     assert factors.loc["edu_kindergarten", "factor"] == pytest.approx(0.25)
+
+
+def test_main_writes_the_school_split_beside_the_weights(tmp_path):
+    # Issue #748: the edu_school legs (BHOL 4, 5, 7) split into primary (4) and other (5, 7)
+    # schools, GEWICHT_W_ZENSUS-weighted. Hand-computed: school weight 1 + 2 + 3 + 4 = 10,
+    # primary 3 / 10 = 0.3, other 7 / 10 = 0.7; the kindergarten (3) and university (6) legs and
+    # the non-escort leg to a school do not count. Default output: beside --out, never the repo.
+    from scripts.derive_escort_location_weights import main
+    header = "V_ZWECK;V_ZWECK_BHOL;E_ZWECK_OBHOL;GEWICHT_W_ZENSUS;GIS_LAENGE_GUELTIG"
+    rows = ["12;4;4;1,0;1,0", "12;4;4;2,0;1,0", "12;5;5;3,0;2,0", "12;7;7;4,0;2,0",
+            "12;3;3;10,0;1,0", "12;6;6;5,0;3,0", "19;4;19;8,0;1,0"]
+    wege, mid = tmp_path / "wege.csv", tmp_path / "mid.csv"
+    wege.write_text("\n".join([header, *rows]), encoding="cp1252")
+    _write_mid_wege(mid)
+    main(["--wege", str(wege), "--mid-wege-path", str(mid), "--out", str(tmp_path / "weights.csv"),
+          "--distance-factors-output", str(tmp_path / "factors.csv")])
+
+    split = pd.read_csv(tmp_path / "srv2023_escort_school_level_shares.csv", comment="#",
+                        dtype={"srv_bhol_codes": str})
+    assert split["school_group"].tolist() == ["primary", "other"]
+    assert split["weight_share"].tolist() == pytest.approx([0.3, 0.7])
+    assert split["n_legs_unweighted"].tolist() == [2, 2]
+    assert split["srv_bhol_codes"].tolist() == ["4", "5;7"]
+    assert split["school_levels"].tolist() == ["grundschule", "sekundar_1;oberstufe;bbs"]
+
+
+def test_committed_school_split_matches_the_destination_table_and_the_school_levels():
+    """The committed split covers exactly the edu_school legs of the committed destination table,
+    its groups partition the school levels of the facilities, and the stage reads it."""
+    from braunschweig.data.schools.typing import SCHOOL_LEVELS
+    from braunschweig.synthesis.locations.secondary_chainsolvers.candidates import (
+        read_escort_school_level_shares,
+    )
+    from scripts.derive_escort_location_weights import SCHOOL_GROUP_BY_BHOL, SCHOOL_GROUP_LEVELS
+    srv = pathlib.Path(__file__).resolve().parents[1] / "eqasim-data" / "data" / "braunschweig" / "srv"
+    destinations = pd.read_csv(srv / "srv2023_escort_destination_types.csv", comment="#")
+    split = pd.read_csv(srv / "srv2023_escort_school_level_shares.csv", comment="#")
+    school_legs = int(destinations.set_index("category").loc["edu_school", "n_legs_unweighted"])
+    assert int(split["n_legs_unweighted"].sum()) == school_legs
+    assert split["weight_share"].sum() == pytest.approx(1.0, abs=1e-12)
+    assert (split["weight_share"] > 0).all()
+
+    assert set(SCHOOL_GROUP_BY_BHOL) == {c for c, cat in BHOL_CATEGORY.items() if cat == "edu_school"}
+    shares = read_escort_school_level_shares(srv / "srv2023_escort_school_level_shares.csv")
+    levels = [level for group in shares for level in group]
+    assert sorted(levels) == sorted(SCHOOL_LEVELS)
+    assert set(shares) == {tuple(levels) for levels in SCHOOL_GROUP_LEVELS.values()}
 
 
 @pytest.mark.parametrize("bad_weight", ["0,0", ""])
