@@ -1229,6 +1229,14 @@ config:
   # sector_shift_shares_path and site_shift_shares_path above. ASSUMPTION: national sector shares, or the
   # site-specific Salzgitter counts, used as a minimum for a single site. false = the residents' mix alone.
   braunschweig.incommuters.site_floor_shares_enabled: true
+  # Night days for these in-commuters (issue #709, owner's decision of 10 December 2026; rules in
+  # braunschweig.synthesis.shift_days.incommuter_classes and braunschweig.synthesis.incommuters): the class evening by the
+  # residents' share at the same kind of place (at a shift site at least its night floor share), the donor from the
+  # evening pool, the day work -> home -> work of ADR-0219 decision 13 with the morning departure drawn from
+  # braunschweig.shift_days.morning_departure_reference_path under morning_return_min_home_stay_s, limited by
+  # morning_return_max_unplaced_share (the residents' keys above). ASSUMPTION: commuters from outside work nights as
+  # often as these residents. false = no night days (the frames as before).
+  braunschweig.incommuters.night_days_enabled: true
   # Smallest effective donor pool (Kish size) of the commute window of the early and the late donor pool; the
   # ordinary pool keeps donor_min_effective_pool. ASSUMPTION: 100, a parameter set by ADR-0219 decision 14 (MiD holds
   # far fewer early and late diaries than ordinary ones), not calibrated.

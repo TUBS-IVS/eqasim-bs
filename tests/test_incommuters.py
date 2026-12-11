@@ -2199,3 +2199,134 @@ def test_too_many_gates_the_selection_cannot_resolve_raise_with_the_counts(monke
     from braunschweig.synthesis.incommuters import KEY_GATE_TIME_MAX_UNRESOLVED_GATE_SHARE  # noqa: PLC0415
     with pytest.raises(RuntimeError, match=r"resolved for 1 of 2 gates, unresolved .* 1 \(50\.0 %\)"):
         _execute_with_the_network(monkeypatch, tmp_path, **{KEY_GATE_TIME_MAX_UNRESOLVED_GATE_SHARE: 0.25})
+
+
+# -- night days of the commuters from outside (issue #709, owner's decision of 10 December 2026) ----------------------
+
+H = 3600.0
+#: The gate and the workplace of the night-day fixtures (tests.test_shift_incommuter_classes._night_cases).
+_NIGHT_GATE = Point(605000, 5840000)
+_NIGHT_WORK = Point(606000, 5805000)
+
+
+def _night_frames(**kwargs):
+    """``_night_cases`` with the night days on: the committed SrV morning-departure table, 300 s minimum home stay
+    and the residents' limit of 0.10 for the night days without a fitting departure (unless overridden)."""
+    from braunschweig.synthesis.shift_days import night_return  # noqa: PLC0415
+    from tests.test_shift_incommuter_classes import MORNING_REFERENCE, _night_cases  # noqa: PLC0415
+    options = dict(night_days_enabled=True,
+                   morning_departure_reference=night_return.load_reference(str(MORNING_REFERENCE)),
+                   night_min_home_stay_s=300.0, night_max_unplaced_share=0.10)
+    options.update(kwargs)
+    return _night_cases(**options)
+
+
+@pytest.fixture(scope="module")
+def night_frames():
+    return _night_frames()
+
+
+def _night_days(frames):
+    """Per night agent (``validation.day_kind``): its activities, trips and locations in day order."""
+    night_ids = frames["persons"]["person_id"].to_numpy()[frames["validation"]["day_kind"].to_numpy() == "night"]
+    for pid in night_ids:
+        yield (pid, frames["activities"][frames["activities"]["person_id"] == pid].sort_values("activity_index"),
+               frames["trips"][frames["trips"]["person_id"] == pid].sort_values("trip_index"),
+               frames["locations"][frames["locations"]["person_id"] == pid].sort_values("activity_index"))
+
+
+def test_night_day_starts_and_ends_at_the_workplace(night_frames):
+    # floors: 10 driving agents at S1, evening share 0.2 above the night floor 0.05: 2 night days. pt: 20 agents by
+    # car or pt, a timetable that serves odd person ids only (night pt days switched to car are re-timed).
+    for name, frames in night_frames.items():
+        n_night = 0
+        for pid, acts, trips, locs in _night_days(frames):
+            n_night += 1
+            assert acts["purpose"].tolist() == ["work", "home", "work"], (name, pid)
+            assert trips[["preceding_purpose", "following_purpose"]].values.tolist() == [["work", "home"],
+                                                                                        ["home", "work"]]
+            (d_m, a_m), (d_e, a_e) = trips[["departure_time", "arrival_time"]].to_numpy()
+            assert a_e in (21 * H, 22 * H)                    # the evening arrival of the donor (13 or 14)
+            assert a_m + 300.0 <= d_e                         # home in the morning, at least the minimum stay
+            assert a_m - d_m == pytest.approx(a_e - d_e)      # the same travel time both ways
+            assert np.isnan(acts["start_time"].iloc[0]) and acts["end_time"].iloc[0] == d_m
+            assert (acts["start_time"].iloc[1], acts["end_time"].iloc[1]) == (a_m, d_e)
+            assert acts["start_time"].iloc[2] == a_e and np.isnan(acts["end_time"].iloc[2])
+            assert locs["location_id"].tolist() == [f"ic_work_{pid}", -1, f"ic_work_{pid}"]
+            assert locs.geometry.iloc[0].equals(_NIGHT_WORK) and locs.geometry.iloc[2].equals(_NIGHT_WORK)
+            if name == "floors":
+                # drawn from the SrV morning departures (05:00 to 07:30); both trips at the agent's gate
+                assert 5 * H <= d_m <= 7.5 * H
+                assert locs.geometry.iloc[1].equals(_NIGHT_GATE)
+        report = frames["shift_classes"]
+        evening = {r["district"]: r for r in report["by_district_and_class"] if r["class"] == "evening"}["03101"]
+        assert evening["allocated"] == evening["emitted"] == evening["final"] == n_night, name
+        assert report["night_days"]["n_night_agents"] == n_night and report["night_days"]["n_no_departure_fits"] == 0
+    floors = night_frames["floors"]["shift_classes"]
+    assert {r["class"]: r["expected"] for r in floors["by_district_and_class"]}["evening"] == pytest.approx(2.0)
+    site = {r["class"]: r for r in floors["floor_sites"]}["evening"]
+    assert (site["expected_residents_mix"], site["expected_with_floor"]) == (pytest.approx(2.0), pytest.approx(2.0))
+    assert site["allocated"] == site["final"] == 2
+    assert floors["site_floor_raise"]["evening"]["cells_raised"] == 0
+    assert floors["donor_pools"]["evening"] == 2
+
+
+def test_a_night_day_without_a_fitting_morning_departure_is_counted_and_stops_above_the_limit(caplog):
+    # A minimum home stay of 16 h leaves no second of the SrV bins (05:00 to 07:30) before the evening departure
+    # (about 19:30 for an arrival at 21:00, 35 km at the gate speed): the fallback departs at the latest second that
+    # keeps the stay, every night day is counted, and a limit below the share stops the stage.
+    with caplog.at_level("WARNING"):
+        frames = _night_frames(night_min_home_stay_s=16 * H, night_max_unplaced_share=1.0)["floors"]
+    night = frames["shift_classes"]["night_days"]
+    assert night["n_night_agents"] == night["n_no_departure_fits"] == 2
+    assert night["no_departure_fits_share"] == 1.0
+    for _pid, _acts, trips, _locs in _night_days(frames):
+        (d_m, a_m), (d_e, _a_e) = trips[["departure_time", "arrival_time"]].to_numpy()
+        assert d_m < 5 * H and d_e - 1.0 < a_m + 16 * H <= d_e
+    assert any(r.levelname == "WARNING" and "morning departure" in r.getMessage() for r in caplog.records)
+    with pytest.raises(ValueError, match="morning_return_max_unplaced_share"):
+        _night_frames(night_min_home_stay_s=16 * H, night_max_unplaced_share=0.5)
+
+
+def test_readers_take_home_and_work_by_purpose(night_frames, monkeypatch):
+    # The facilities writer registers home_<household> and ic_work_<person> of every in-commuter at the coordinates of
+    # its home and work ACTIVITIES; for a night day those are the second and the first activity.
+    import braunschweig.matsim.scenario.facilities as fac_mod  # noqa: PLC0415
+    frames = night_frames["floors"]
+    empty = gpd.GeoDataFrame({"location_id": [], "is_work": []}, geometry=[], crs="EPSG:25832")
+
+    class _FacilitiesContext:
+        def config(self, key, default=None):
+            return {"cordon_enabled": True, "secondary_building_potentials": False}.get(key, default)
+
+        def stage(self, name):
+            return {
+                "synthesis.population.spatial.home.locations": gpd.GeoDataFrame(
+                    {"household_id": []}, geometry=[], crs="EPSG:25832"),
+                "synthesis.population.spatial.primary.locations": (empty, empty),
+                "synthesis.locations.secondary": gpd.GeoDataFrame(
+                    {"location_id": [], "offers_leisure": [], "offers_shop": [], "offers_other": [],
+                     "offers_escort": []}, geometry=[], crs="EPSG:25832"),
+                "synthesis.population.spatial.secondary.locations": (pd.DataFrame({"location_id": []}),),
+                "braunschweig.synthesis.incommuters": frames,
+                "braunschweig.synthesis.student_incommuters": {
+                    "locations": gpd.GeoDataFrame({"person_id": []}, geometry=[], crs="EPSG:25832")},
+            }[name]
+
+        def path(self):
+            return "."
+
+    written = {}
+    monkeypatch.setattr(fac_mod.base, "write_facilities",
+                        lambda output_path, homes, primary, secondary, context, df_portal=None: written.update(
+                            homes=homes, primary=primary) or "facilities.xml.gz")
+    fac_mod.execute(_FacilitiesContext())
+    homes = written["homes"].set_index("household_id")
+    work = written["primary"].set_index("location_id")
+    persons = frames["persons"].set_index("person_id")
+    assert len(homes) == len(work) == len(persons) == 10
+    night_ids = persons.index[frames["validation"]["day_kind"].to_numpy() == "night"]
+    assert len(night_ids) == 2
+    for pid in persons.index:
+        assert homes.loc[persons.loc[pid, "household_id"]].geometry.equals(_NIGHT_GATE), pid
+        assert work.loc[f"ic_work_{pid}"].geometry.equals(_NIGHT_WORK) and bool(work.loc[f"ic_work_{pid}", "is_work"])
