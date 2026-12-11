@@ -46,8 +46,9 @@ description: >-
   braunschweig.synthesis.shift_days.incommuter_classes).
   With the switch braunschweig.incommuters.night_days_enabled (default on) they also get night days that start at the
   workplace (work, home, work): the evening share of the residents, the evening donor pool and the morning departure
-  from the SrV table of the residents' night shift day (ADR-0232; the rules are the module docstrings of
-  braunschweig.synthesis.incommuters and braunschweig.synthesis.shift_days.incommuter_classes).
+  from the SrV table of the residents' night shift day (ADR-0232; the rules are the docstring of
+  braunschweig.synthesis.incommuters.build_incommuter_frames and the module docstring of
+  braunschweig.synthesis.shift_days.incommuter_classes).
 stages:
 - data.census.filtered
 - braunschweig.popsim.completed_donor
@@ -136,7 +137,7 @@ validation:
   runs:
   - incommuter-night-days-1pct-2026-12-11
   metric: null
-  note: No PopulationSim run has executed the control yet; the two runs of the plan (control off and on) measure the fit against the pre-registered bound of ADR-0219 decision 11.
+  note: No run has measured the fit yet; the two runs of the plan (control off and on) measure the fit against the pre-registered bound of ADR-0219 decision 11.
 assessment:
   status: pending
   by: null
@@ -146,9 +147,9 @@ assessment:
   source: null
 notes: |-
   Night days of commuters from outside (switch braunschweig.incommuters.night_days_enabled, ADR-0232, amends ADR-0219 decision 14): built, unit-tested and run once at 1 % through the scenario preparation (run manifest incommuter-night-days-1pct-2026-12-11, a wiring check, not a validation). ASSUMPTION: they have night days as often as the residents at the same kind of place, their morning departure follows the residents' SrV table.
-  Floor share of commuters from outside (switch braunschweig.incommuters.site_floor_shares_enabled, ADR-0219 decision 14 as built, ADR-0225): the same national and site-specific shares as the floors of the residents, applied as a minimum share of early and late days per site.
+  Floor share of commuters from outside (switch braunschweig.incommuters.site_floor_shares_enabled, ADR-0219 decision 14 as built, ADR-0225): the same national and site-specific shares as the floors of the residents, applied as a minimum share of early and late days per site, and with the night days on also of evening days (the night floor of the site, ADR-0232).
   Floors at the documented shift sites (ADR-0225): they rest on national, partly 2020 statistics applied to single sites (ASSUMPTION; the data records mikrozensus_shift_work_by_division, shift_site_sectors and shift_site_shift_shares name the limits), and a floor is a minimum, not a count. No run has measured their effect yet (run manifest of the full run of round two, pending).
   The acceptance points on the plans (ADR-0219 decision 11) are evaluated by the stage braunschweig.analysis.synthesis.work_time_classes_vs_srv (stage record); no run has produced its tables yet.
-  Evening class amended 2026-12-05 (owner's decision, ADR-0219 "Amendment 2026-12-05"): a night shift closed by a readable departure after midnight is an evening day, and the evening arrival window runs to the end of the day; the rule is the braunschweig.calibration.work_time_classes module docstring. The SrV class tables and the target were rebuilt; the night shift day leaves such a day as it is (outcome returned_after_midnight), and the commuters from outside do not draw such a donor.
+  Evening class amended 2026-12-05 (owner's decision, ADR-0219 "Amendment 2026-12-05"): a night shift closed by a readable departure after midnight is an evening day, and the evening arrival window runs to the end of the day; the rule is the braunschweig.calibration.work_time_classes module docstring. The SrV class tables and the target were rebuilt; the night shift day leaves such a day as it is (outcome returned_after_midnight). For the commuters from outside such a donor entered from home forms, with the night days on, the evening donor pool (ADR-0232); with them off it is in no pool.
   Known limit of the classes (ADR-0219 decision 1): twelve-hour duties, evening duties that start after 15:00 and day duties that end after 15:00 are 'other'; MiD cannot show the 'morning' flag (no start place of the day, and the trip build drops a leading arrival at home).
   The first-departure model keeps the work-time class of every person (class guard, switch departure_time_keep_work_time_class, feature record departure_time_model): ADR-0224, which amends ADR-0219 decision 12.

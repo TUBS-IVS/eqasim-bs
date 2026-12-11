@@ -49,7 +49,7 @@ classification:
 status:
   execution: completed
   notes: >-
-    Plan check (Task 9 Step 5 of the round-two plan): with the switch on, every night agent's plan starts and ends at
+    Plan check of this run: with the switch on, every night agent's plan starts and ends at
     the workplace and passes the MATSim scenario preparation; with the switch off, the exported files equal the run
     before the task. Both hold (validation below). This is a wiring and identity check on a 1 % sample, NOT a
     validation of night-shift behaviour of commuters from outside: no simulation ran and no observed reference is

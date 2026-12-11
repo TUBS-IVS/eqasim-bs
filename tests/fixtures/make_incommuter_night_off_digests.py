@@ -1,8 +1,10 @@
 """Regenerate ``tests/fixtures/incommuter_night_switch_off_digests.json``: the digests of the in-commuter frames of the
-two night-day fixtures (``tests.test_shift_incommuter_classes._night_cases``), written at commit 64f4d2be, BEFORE the
-night days of the commuters from outside existed (issue #709). ``test_night_switch_off_gives_todays_frames`` compares
-the frames with ``braunschweig.incommuters.night_days_enabled`` off against these digests, so the history shows the
-expectation was frozen first.
+two night-day fixtures (``tests.test_shift_incommuter_classes._night_cases``), produced from the production code of
+the base commit 64f4d2be, before the night days of the commuters from outside existed (issue #709); only the test
+helpers of the fixtures were new at that point. ``test_night_switch_off_gives_todays_frames`` compares the frames with
+``braunschweig.incommuters.night_days_enabled`` off against these digests. That the switch off reproduces the base
+commit is also confirmed by the 1 % server run of the run manifest ``docs/runs/incommuter-night-days-1pct-2026-12-11.yml``
+(switch off against the base commit).
 
 Digest per frame key: ``tests.test_incommuters._frames_digest`` (CSV text with LF line ends and floats at 6
 decimals, report dicts as sorted JSON with rounded floats), portable between the CI platforms. Run from the repository

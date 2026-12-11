@@ -2908,6 +2908,10 @@ def configure(context):
     # Early and late days like the residents at the same kind of place (ADR-0219, decision 14): the resident shares
     # and the places of the workplaces. Both stages lie downstream of the reporting-day trips, which request no
     # in-commuter stage (checked with `python -m braunschweig.documentation dag`).
+    # The switch of the night days is declared whatever the classes say, so execute can log that it does not apply
+    # without them (no silent ignore); its keys below are declared only with the classes on.
+    night_days_on = context.config(_incommuter_classes.KEY_NIGHT_DAYS_ENABLED,
+                                   _incommuter_classes.DEFAULT_NIGHT_DAYS_ENABLED)
     if context.config(_incommuter_classes.KEY_ENABLED, _incommuter_classes.DEFAULT_ENABLED):
         validate_donor_min_effective_pool(context.config(
             _incommuter_classes.KEY_SHIFT_DONOR_MIN_EFFECTIVE_POOL,
@@ -2927,7 +2931,7 @@ def configure(context):
         # The night days (issue #709): the minimum home stay, the limit on the night days without a fitting morning
         # departure and the SrV morning-departure table of the residents' night shift day (same keys and defaults,
         # owned by night_return).
-        if context.config(_incommuter_classes.KEY_NIGHT_DAYS_ENABLED, _incommuter_classes.DEFAULT_NIGHT_DAYS_ENABLED):
+        if night_days_on:
             validate_night_limits(
                 context.config(_night_return.KEY_MIN_HOME_STAY_S, _night_return.DEFAULT_MIN_HOME_STAY_S),
                 context.config(_night_return.KEY_MAX_UNPLACED_SHARE, _night_return.DEFAULT_MAX_UNPLACED_SHARE))
@@ -3193,6 +3197,10 @@ def execute(context):
     site_floor_shares = (_read_site_floor_shares(_floor_table_paths(context))
                          if _site_floor_shares_on(context) else None)
     night_days_enabled = shift_days_enabled and _night_days_on(context)
+    if not shift_days_enabled and bool(context.config(_incommuter_classes.KEY_NIGHT_DAYS_ENABLED)):
+        logger.warning("[incommuters] %s is on but %s is off: the night days need the classes of the commuters from "
+                       "outside, so no in-commuter gets a night day in this run",
+                       _incommuter_classes.KEY_NIGHT_DAYS_ENABLED, _incommuter_classes.KEY_ENABLED)
     night_limits = (validate_night_limits(context.config(_night_return.KEY_MIN_HOME_STAY_S),
                                           context.config(_night_return.KEY_MAX_UNPLACED_SHARE))
                     if night_days_enabled else (_night_return.DEFAULT_MIN_HOME_STAY_S,

@@ -1229,6 +1229,15 @@ def test_the_incommuter_stage_runs_the_night_days_on_the_residents_keys(monkeypa
     assert report["donor_pools"]["evening"] == 2 and report["donors_not_representable"]["unclosed_stay"] == 2
 
 
+def test_night_days_without_the_classes_are_reported_as_not_applying(monkeypatch, tmp_path, caplog):
+    # The night switch on (default) and the classes off: no night day, and the log says why instead of ignoring it.
+    with caplog.at_level("WARNING"):
+        frames = _run_stage(monkeypatch, _incommuter_context(tmp_path, False, night=True))
+    assert "day_kind" not in frames["validation"] and "shift_classes" not in frames
+    assert any(ic.KEY_NIGHT_DAYS_ENABLED in r.getMessage() and ic.KEY_ENABLED in r.getMessage()
+               for r in caplog.records if r.levelname == "WARNING")
+
+
 def _committed_site_floor_shares():
     svb = REPO / "eqasim-data" / "data" / "braunschweig" / "svb"
     return site_floors.site_floor_shares(
