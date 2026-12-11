@@ -39,7 +39,7 @@ SOURCES_FILE = "adult_education_venue_sources.csv"
 AS_OF = "31 December 2025 (building baseline)"
 ATTRIBUTION = "Map data (c) OpenStreetMap contributors, ODbL 1.0 (applies to OSM-based points)"
 CODE_COMMIT_KEY = "code_commit="
-# A sentence naming a school-register id ("School register abs_38313.") must not reach the public repository.
+# A sentence naming a school-register id ("School register abs_00000.") must not reach the public repository.
 REGISTER_SENTENCE = re.compile(r"\s*[^.]*\babs_\d+\b[^.]*\.?")
 
 

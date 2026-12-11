@@ -44,6 +44,7 @@ inputs:
 - zensus2022_employed_by_age_kreis
 - student_level_table
 - srv2023_student_reference
+- education_role_mix
 features:
 - mid_passenger_availability
 - age_aware_composition

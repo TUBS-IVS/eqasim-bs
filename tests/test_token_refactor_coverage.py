@@ -71,6 +71,8 @@ _COMPOSITE_STAGES = {
     "braunschweig.data.schools.facilities",
     "braunschweig.data.schools.kita_facilities",
     "braunschweig.data.schools.university_facilities",
+    # Holds the content digest of the committed adult learning venue table next to the module digest (#746, ADR-0227).
+    "braunschweig.data.schools.adult_learning_venues",
     "data.gtfs.cleaned",
     "data.osm.cleaned",
     # Holds the SrV location-type table digests next to the module digests while

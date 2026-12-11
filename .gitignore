@@ -163,7 +163,9 @@ zensus_hh_inspect.txt
 # shift-system counts, record shift_site_shift_shares.yml), the reduced adult learning venue table and its source list of
 # scripts/extract_adult_education_venues.py (eqasim-data/data/braunschweig/adult_education/adult_education_venues.csv and
 # adult_education_venue_sources.csv, issue #746, ODbL for OSM-based points; record
-# docs/registry/data/adult_education_venues.yml), plus the
+# docs/registry/data/adult_education_venues.yml) and, for the same issue, the role mix table
+# eqasim-data/data/braunschweig/calibration/education_role_mix_2026-12-07/role_mix_18_29_by_kreis.csv (a calibration
+# bundle of the generic rule above, force-added; record docs/registry/data/education_role_mix.yml), plus the
 # documentation markdown.
 # NOT committed (restricted source licences, issue #436, ADR-0140): the three geometry files
 # parking_zones_2026.geojson, parking_resident_districts_2026.geojson and parking_garages_2026.geojson

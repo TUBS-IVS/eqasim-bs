@@ -7,7 +7,9 @@ description: |-
   braunschweig.synthesis.locations.education_gravity. The facility id of a venue is adult_<site_id>, so a
   venue at a school address is its own facility and the school id keeps only its pupils. The stage weight is
   the configured weight column, a proxy for teaching places, not daily arrivals (ASSUMPTION, uncalibrated).
-  The table is validated first (column contract, row and weight sums); a venue outside every municipality
+  The table is validated first (the column contract: unique ids, finite coordinates and weights, weight_low <=
+  choice_weight <= weight_high, known audiences, a source key for every documented row; the row and weight sums
+  are pinned by tests/test_adult_education_venues.py, not checked at run time); a venue outside every municipality
   raises; kept and dropped venues are counted and logged. The content digest of the table enters the stage
   token, so an edited table devalidates this stage and the education stage.
 lineage:

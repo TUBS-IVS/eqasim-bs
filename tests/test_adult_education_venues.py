@@ -145,7 +145,7 @@ def test_extraction_reproduces_the_committed_tables(tmp_path):
 def test_no_school_register_id_in_the_committed_files_and_extraction_drops_it():
     script = _script()
     sources = pd.DataFrame({"source_key": ["k1", "k2"], "url": ["u", "u"],
-                            "scope": ["Weekly course. School register abs_38313. No dated evidence.", "Plain."]})
+                            "scope": ["Weekly course. School register abs_00000. No dated evidence.", "Plain."]})
     inventory = _inventory()
     inventory["source_keys"] = "k1 k2"
     _, kept = script.reduce_inventory(inventory, sources)

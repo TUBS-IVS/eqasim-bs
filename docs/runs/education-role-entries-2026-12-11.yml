@@ -73,8 +73,12 @@ validation:
     Apprentices / pupils in C versus table: 03101 3,930/2,945 vs 3,990/2,928; 03102 1,404/1,828 vs
     1,408/1,831; 03103 1,157/1,936 vs 1,153/1,945; 03151 3,378/2,457 vs 3,394/2,464; 03153 1,308/1,477 vs
     1,320/1,477; 03154 1,683/848 vs 1,695/864; 03157 2,426/1,733 vs 2,425/1,731; 03158 1,153/1,336 vs
-    1,147/1,331. Largest deviation 03101 apprentices, -1.5 %.
-  notes: The role mix is held from the earlier run, not a control and not validated against school statistics.
+    1,147/1,331. Largest relative deviation 03154 pupils, 848 vs 864 (-1.9 %); largest absolute deviation
+    03101 apprentices, -60 (-1.5 %).
+  notes: >-
+    The role mix is held from the earlier run and not validated against school statistics. The two cells of a
+    role are hard targets that sum to the role count of the table, so agreement here is convergence of the fit,
+    not validation.
 - metric: education routes of adults, B to C
   reference: arm B
   result: >-
