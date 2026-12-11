@@ -51,10 +51,11 @@ DEFAULT_GRID_SIZE_METERS = 1000.0
 #: (both are read from text; this only absorbs float formatting).
 _SAMPLE_SIZE_TOLERANCE = 1e-9
 
-#: Outputs other stages read (the summary the first three, the indicators the per-link file); the
-#: tool writes them, its other per-link files and its grids by these names. The per-link file is
-#: the tool's own output (one row per link, ending at 24:00 like the total); it is named in the
-#: result so a reader takes the name from here instead of repeating it.
+#: Outputs the stage requires and names in its result; the tool writes them, its other per-link
+#: files and its grids by these names. Readers: the summary reads the total and the per-vehicle-type
+#: file, the indicators lane the per-link file (one row per link, ending at 24:00 like the total),
+#: and no stage reads the per-network-mode file yet: it is required only as a sign that the tool
+#: ran to its end. A reader takes the names from the result instead of repeating them.
 TOTAL_FILE_NAME = "emissions_total.csv"
 PER_VEHICLE_TYPE_FILE_NAME = "emissions_per_vehicle_type.csv"
 PER_NETWORK_MODE_FILE_NAME = "emissions_per_network_mode.csv"
