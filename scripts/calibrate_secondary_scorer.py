@@ -119,6 +119,9 @@ DEFAULT_SRV_DESTINATION_SHARES = Path("eqasim-data", "data", "braunschweig", "sr
 #: The SrV sample municipalities: the model side keeps legs of their residents only.
 DEFAULT_SRV_COVERED_MUNICIPALITIES = Path("eqasim-data", "data", "braunschweig", "srv",
                                           "srv2023_covered_municipalities.csv")
+#: MiD 2023 table W12 (trip length bands per purpose), the reference of the acceptance check; it lives
+#: under the MiD folder, not under the PopulationSim MiD input folder of the run config.
+DEFAULT_W12_TABLE = Path("eqasim-data", "data", "braunschweig", "mid", "mid2023_W12_triplength_by_purpose.csv")
 
 OUTPUT_FILE_NAMES = {
     "report_json": "secondary_scorer_calibration_report.json",
@@ -1283,10 +1286,12 @@ def write_outputs(report: Mapping, output_dir, *, overwrite: bool = False) -> Di
 
 def calibrate(working_directory: str, config_path: str, output_dir: str, *, options: CalibrationOptions,
               sample_share: float, sample_seed: Optional[int], srv_destination_shares, srv_covered_municipalities,
-              overwrite: bool = False) -> dict:
+              w12_table=None, overwrite: bool = False) -> dict:
     """Read the cached run, build its plans once, run the calibration and write the outputs."""
     import yaml
 
+    if w12_table is None:
+        w12_table = str(REPOSITORY_ROOT / DEFAULT_W12_TABLE)
     with open(config_path, "r", encoding="utf-8") as fh:
         run_config = yaml.safe_load(fh)
     if not isinstance(run_config, dict) or not isinstance(run_config.get("config"), dict):
@@ -1294,22 +1299,24 @@ def calibrate(working_directory: str, config_path: str, output_dir: str, *, opti
                          % (_LOG_TAG, _portable_path(config_path)))
     context = CachedStageContext(working_directory, run_config, sc.configure)
     seed = int(context.config("random_seed")) if sample_seed is None else int(sample_seed)
-    mid_dir = run_config["config"].get("braunschweig.population.popsim.mid_dir")
-    if not mid_dir:
-        raise ValueError("%s the run config sets no braunschweig.population.popsim.mid_dir (the W12 table)" % _LOG_TAG)
+    # The W12 table is read before the (long) preparation, so a missing table fails at once.
+    if os.path.basename(w12_table) != DEFAULT_W12_TABLE.name:
+        raise ValueError("%s --w12-table must name %s (the loader reads that file name), got %s"
+                         % (_LOG_TAG, DEFAULT_W12_TABLE.name, _portable_path(w12_table)))
+    w12_targets = load_w12_band_shares(os.path.dirname(os.path.abspath(w12_table)))
     t0 = time.perf_counter()
     inputs = prepare_inputs(context, sample_share=sample_share, sample_seed=seed)
     preparation_seconds = time.perf_counter() - t0
     report = run_calibration(
         inputs, srv_shares=load_srv_destination_shares(srv_destination_shares),
         covered_municipalities=load_covered_municipalities(srv_covered_municipalities),
-        w12_targets=load_w12_band_shares(mid_dir), options=options)
+        w12_targets=w12_targets, options=options)
     report["inputs"].update({
         "working_directory": _portable_path(working_directory), "config": _portable_path(config_path),
         "loaded_stage_files": dict(context.loaded_files), "sample_share": sample_share, "sample_seed": seed,
         "srv_destination_shares": _portable_path(srv_destination_shares),
         "srv_covered_municipalities": _portable_path(srv_covered_municipalities),
-        "w12_table": _portable_path(os.path.join(mid_dir, "mid2023_W12_triplength_by_purpose.csv")),
+        "w12_table": _portable_path(w12_table),
         "preparation_seconds": preparation_seconds,
     })
     write_outputs(report, output_dir, overwrite=overwrite)
@@ -1347,6 +1354,9 @@ def _parse_args(argv=None):
                         help="The committed SrV destination share table.")
     parser.add_argument("--srv-covered-municipalities", default=str(REPOSITORY_ROOT / DEFAULT_SRV_COVERED_MUNICIPALITIES),
                         help="The committed list of SrV sample municipalities.")
+    parser.add_argument("--w12-table", default=str(REPOSITORY_ROOT / DEFAULT_W12_TABLE),
+                        help="MiD 2023 table W12 (trip length bands per purpose) for the acceptance check; "
+                             "read before the input preparation so a missing table fails at once.")
     parser.add_argument("--overwrite", action="store_true", help="Replace existing outputs in --output-dir.")
     return parser.parse_args(argv)
 
@@ -1361,7 +1371,8 @@ def main(argv=None):
     report = calibrate(args.working_directory, args.config, args.output_dir, options=options,
                        sample_share=args.sample_share, sample_seed=args.sample_seed,
                        srv_destination_shares=args.srv_destination_shares,
-                       srv_covered_municipalities=args.srv_covered_municipalities, overwrite=args.overwrite)
+                       srv_covered_municipalities=args.srv_covered_municipalities, w12_table=args.w12_table,
+                       overwrite=args.overwrite)
     print("\n" + "=" * 72)
     print("SECONDARY SCORER CALIBRATION (per activity group, log size term)")
     print("Verdict against today's scorer on the same inputs: %s" % report["acceptance"]["verdict"])

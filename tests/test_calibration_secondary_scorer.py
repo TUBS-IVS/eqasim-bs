@@ -623,3 +623,30 @@ def test_cached_stage_context_reads_aliases_and_configure_defaults(tmp_path):
     assert tool.placement_activity_types(scorer_config)
     for key in ("secondary_building_potentials", sc.loops.KEY_ENABLED, "escort_passive_joint_location", "random_seed"):
         production.config(key)
+
+
+def test_the_w12_table_is_read_before_the_input_preparation(tmp_path, monkeypatch):
+    """A missing W12 table stops the tool before the long cache preparation (server rehearsal, 2026-12-11)."""
+    tool = _tool()
+    config = tmp_path / "merged.yml"
+    config.write_text(yaml.safe_dump({"config": {"random_seed": 1}}), encoding="utf-8")
+
+    def must_not_run(*args, **kwargs):
+        raise AssertionError("the input preparation ran before the W12 table was checked")
+
+    monkeypatch.setattr(tool, "prepare_inputs", must_not_run)
+    monkeypatch.setattr(tool, "CachedStageContext", lambda *args, **kwargs: SimpleNamespace(config=lambda key: 1))
+    missing = tmp_path / "mid" / "mid2023_W12_triplength_by_purpose.csv"
+    with pytest.raises(FileNotFoundError):
+        tool.calibrate(str(tmp_path), str(config), str(tmp_path / "out"), options=None, sample_share=1.0, sample_seed=1,
+                       srv_destination_shares="unused", srv_covered_municipalities="unused", w12_table=str(missing))
+    with pytest.raises(ValueError, match="must name"):
+        tool.calibrate(str(tmp_path), str(config), str(tmp_path / "out"), options=None, sample_share=1.0, sample_seed=1,
+                       srv_destination_shares="unused", srv_covered_municipalities="unused",
+                       w12_table=str(tmp_path / "other.csv"))
+
+
+def test_the_default_w12_table_is_the_committed_mid_table():
+    tool = _tool()
+    assert tool.DEFAULT_W12_TABLE.parts[-2:] == ("mid", "mid2023_W12_triplength_by_purpose.csv")
+    assert (tool.REPOSITORY_ROOT / tool.DEFAULT_W12_TABLE).is_file()
