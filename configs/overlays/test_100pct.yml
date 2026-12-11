@@ -32,6 +32,7 @@ run:
   - braunschweig.analysis.verbindungen_validation
   - braunschweig.analysis.synthesis.commute_distance_by_kreis
   - braunschweig.analysis.synthesis.work_participation_by_kreis
+  - braunschweig.analysis.synthesis.work_time_classes_vs_srv
 
 config:
   sampling_rate: 1.0
