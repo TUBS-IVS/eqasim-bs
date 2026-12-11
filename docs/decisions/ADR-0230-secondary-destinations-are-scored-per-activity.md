@@ -4,7 +4,7 @@
 - **Who decided what:** the mechanism was designed in the umbrella issue #748 and implemented by the session that
   wrote this ADR (Claude, Task 8 of the plan for #748). The owner has not yet decided any weight value; those come from
   the calibration task of the same plan and are linked from the feature record once recorded. To reverse it, drop the
-  config key `secondary_scorer_weights_by_potential` (default `{}`) and the chainsolvers pin to the commit before it.
+  config key `secondary_scorer_weights_by_potential` (default `null`, no map) and the chainsolvers pin to the commit before it.
 
 ## Context
 
@@ -31,7 +31,9 @@
   malformed pair raises; a known column with no offered type is logged and adds nothing. The resolved weights are
   logged once at stage start.
 - **D3.** `build_scorer` forwards the expanded map as `activity_weights`; an empty map is not forwarded, so the default
-  scorer and its output are unchanged. The default is `{}`; no existing value is changed by this ADR.
+  scorer and its output are unchanged. The default is `null` (no map), never `{}`: synpp's config flattening drops an
+  empty map from the stage's required config and the stage then stops at execute
+  (`tests/test_secondary_stage_options_survive_flatten.py`). No existing value is changed by this ADR.
 - **D4.** `secondary_scorer_attr_transform` accepts `linear`, `log1p`, `log`; anything else raises instead of reaching
   the workers.
 - **D5.** The config key is a declared stage option, so it is part of the stage's cache hash; the chainsolvers commit is
@@ -56,7 +58,7 @@ column.
 
 ## Consequences
 
-- With the default `{}` the stage's output is unchanged, but the chainsolvers pin moves, so the stage's source changes, so it recomputes once.
+- With no map (the default) the stage's output is unchanged, but the chainsolvers pin moves, so the stage's source changes, so it recomputes once.
   Nothing is validated by this change: values, a run and a comparison with a committed reference are the later task.
 - The pinned commit `0f4ee96` is on a local branch of the chainsolvers clone only when this is written; the pin is usable
   only once it is pushed to `TUBS-IVS/chainsolvers`.
@@ -174,5 +176,5 @@ are the later calibration task.
   tool's differences to a stage run in the tool's docstring. Escort to a shop stays on the summed retail potential
   `pot_shop`, which no group calibrates (no SrV group of its own); it keeps the global pair.
 
-Consequences of D10 and D11: the stage's output with the default `{}` is unchanged; the stage source changes, so it
+Consequences of D10 and D11: the stage's output with no map (the default) is unchanged; the stage source changes, so it
 recomputes once. Nothing is validated by the tool itself: its run, the values and the comparison are Part 4 of #748.

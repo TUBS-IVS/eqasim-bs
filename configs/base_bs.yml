@@ -84,10 +84,11 @@ config:
   secondary_scorer_dist_dev_weight: 1.0
   # Own {pot_weight, dist_dev_weight} per potential column (pot_shop, pot_shop_daily,
   # pot_shop_non_daily, pot_leisure, pot_visit, pot_other, pot_escort_edu, and the SrV category
-  # columns pot_<category> while secondary_srv_location_types is on); {} = every activity type
-  # uses the global pair above (ADR-0230, issue #748). pot_weight per transformed potential
-  # unit, dist_dev_weight per metre of deviation.
-  secondary_scorer_weights_by_potential: {}
+  # columns pot_<category> while secondary_srv_location_types is on); null = no map, every
+  # activity type uses the global pair above (ADR-0230, issue #748). pot_weight per transformed
+  # potential unit, dist_dev_weight per metre of deviation. Never write {}: synpp drops an empty
+  # map from the stage's config and the stage then stops.
+  secondary_scorer_weights_by_potential: null
   # Purpose-resolved secondary distances (MiD, popsim_mid). Tier 1: distance
   # distributions per (purpose x mode); Tier 2: shop daily/non-daily split
   # (distance + retail_daily/non_daily placement). Defaults False elsewhere ->

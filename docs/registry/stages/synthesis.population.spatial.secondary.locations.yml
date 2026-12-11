@@ -321,6 +321,6 @@ notes: >-
   key diary_lengths of the loops block); what they are for: the note, section "Loop lengths for analyses".
 
   SCORER WEIGHTS PER POTENTIAL (issue #748, ADR-0230): the declared option
-  secondary_scorer_weights_by_potential (default {}, comment at its place in configs/base_bs.yml)
+  secondary_scorer_weights_by_potential (default null, no map; comment at its place in configs/base_bs.yml)
   gives each potential column its own scorer weights; _build_scorer_spec expands it to activity types
   and build_scorer forwards it to chainsolvers. Mechanism, rejected options and consequences: the ADR.

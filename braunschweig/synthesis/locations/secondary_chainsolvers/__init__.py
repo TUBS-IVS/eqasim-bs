@@ -564,9 +564,12 @@ def configure(context):
     # the calibrated-MNL form), or "log". Forwarded to chainsolvers Scorer.
     context.config("secondary_scorer_attr_transform", "linear")
     # Own {pot_weight, dist_dev_weight} per potential column (ADR-0230, issue #748).
-    # Default {} = the single global pair above. A declared option, so it is part of the
-    # stage hash and a change devalidates the cached stage output.
-    context.config("secondary_scorer_weights_by_potential", {})
+    # Default None (no map) = the single global pair above; read as `or {}`. Never an empty
+    # dict: synpp's flatten() drops an empty dict from the required config, and execute() then
+    # fails with "Config option ... is not requested" (tests/test_secondary_stage_options_
+    # survive_flatten.py). A declared option, so it is part of the stage hash and a change
+    # devalidates the cached stage output.
+    context.config("secondary_scorer_weights_by_potential", None)
     # Carla candidate-selection strategy: "top_n" (default, byte-identical),
     # "top_n_spatial_downsample" (carla's complex-case native default — pass
     # None/omit to leave carla at its built-in defaults), or "mnl" (MNL
@@ -1104,8 +1107,8 @@ def restrict_activity_weights_to_candidates(scorer_spec, offered):
     ``placement_activity_types`` follows the flags; a small region (a test or Kreis run) may still
     have no candidate of a type, e.g. no university for ``escort_edu_university``, and chainsolvers'
     ``setup`` rejects a weight for a type that is not a location type. Such a type has no leg the
-    solver could place there either. ``None`` or a spec without per-activity weights (the default
-    ``{}``) is returned as it is, so the default scorer is unchanged.
+    solver could place there either. ``None`` or a spec without per-activity weights (no map
+    configured, the default) is returned as it is, so the default scorer is unchanged.
     """
     if not scorer_spec or not scorer_spec.get("activity_weights"):
         return scorer_spec
@@ -1808,7 +1811,7 @@ def _build_shared_solve_state(context, crs, mid_wege_loader=None):
         escort_purpose=escort_purpose_on,
         srv_location_types=srv_location_types_on,
     )
-    # Per-activity weights only for types a candidate offers (the default {} skips this entirely).
+    # Per-activity weights only for types a candidate offers (no map, the default, skips this).
     if scorer_spec is not None and scorer_spec["activity_weights"]:
         scorer_spec = restrict_activity_weights_to_candidates(
             scorer_spec, offered_activity_types(locations_df))

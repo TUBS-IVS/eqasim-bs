@@ -58,7 +58,7 @@ assessment:
 notes: >-
   Weights per potential column (issue #748, ADR-0230): the scorer can give each potential its own
   pot_weight and dist_dev_weight through the config key secondary_scorer_weights_by_potential
-  (default {} = the global pair). Tests: tests/test_secondary_scorer_activity_weights.py. The values
+  (default null, no map = the global pair). Tests: tests/test_secondary_scorer_activity_weights.py. The values
   are not recorded here yet.
 
   Visit weight (issue #748, ADR-0230): pot_visit of the residential visit and escort candidates is the
