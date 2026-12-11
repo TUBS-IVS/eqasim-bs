@@ -1,0 +1,64 @@
+dataset: kita_site_supplements
+title: Researched nursery establishments of three LSN units (Liebenburg, Hohenhameln, Schladen-Werla)
+provider: hand-researched from public municipal, operator and district web pages (one source row per page in kita_site_supplements_sources.csv)
+vintage: |
+  Establishments operating at the end of 2025 as listed on the pages, retrieved 2026-12-10 (the
+  observed_on column of each row); the LSN statistic of 1 March 2025 is the register the places are
+  reconciled with. A page without a date may describe another state.
+geography: |
+  The establishments of three LSN units, one row each: 153008 Liebenburg, 157002 Hohenhameln, 158039
+  Schladen-Werla. Each row carries the published address and an EPSG:25832 coordinate geocoded from it.
+crs: EPSG:25832
+roles:
+- supply_input
+used_by:
+- braunschweig.data.schools.kita_facilities
+acquisition:
+  method: committed
+  source: |
+    Names, addresses and places typed in by hand from the web pages named in the sources table next
+    to the file (kita_site_supplements_sources.csv: publisher, title, url, retrieved_on, note); the
+    source_id column of each row joins to it. Coordinates: geocoded with OSM Nominatim from the
+    published addresses on 2026-12-10 (sources row nominatim_geocoding) and cross-checked against the
+    mapped OSM kindergarten features. The geocoding was an interactive lookup, no committed script.
+  script: null
+storage:
+  expected_path: eqasim-data/data/braunschweig/schools/kita_site_supplements.csv
+  committed: true
+  local_only: false
+verification:
+  verifier_entry: B16
+  notes: |
+    Pinned by the data-gated test_every_unit_places_its_register_total of tests/test_kita_facilities.py
+    (with the register and an education stage output) and by the stage's own checks (columns, units
+    present in the register, the row count of a unit equal to the register's establishment count,
+    finite coordinates, published places not above the register). The path
+    is ignored by the catch-all eqasim-data/* rule, so the file is committed with git add -f; the
+    .gitignore comment next to the student tables lists it.
+requirements:
+  synthesis: not_needed
+  matsim: not_needed
+  production: required
+licensing:
+  license: facts (names, addresses, group sizes) read from public web pages; no page text or table is copied. ASSUMPTION - no licence text of the pages was checked. The coordinates are geocoded with OSM Nominatim from OpenStreetMap data, (c) OpenStreetMap contributors, ODbL 1.0.
+  restricted: false
+  redistribution: allowed
+  notes: |
+    The sources table lists the page of each row. Places are what the page publishes (groups or
+    children, see the places_basis column of each row); an empty places cell means only the unit total
+    is known.
+limitations: |
+  The stage treats each unit's list as complete (the row count must equal the establishment count of
+  the LSN statistic); an establishment missing from the pages is not detected beyond that count. The
+  places of a page may count groups or children of another age mix than the register; the stage
+  reconciles the difference per unit (rest of the unit total, see the ADR section). Three row-level
+  choices (the places_basis column of each row gives the detail):
+  - ASSUMPTION: Waldkindergarten Waldwichtel is placed at the Ostharingen locality; the operator
+    publishes no street address for the forest site.
+  - ASSUMPTION: Kita Stettiner Strasse Schladen is placed at street level; the house number did not
+    resolve.
+  - ASSUMPTION: Ev. Kita Klein Lummerland Hohenhameln carries the itemised 116 places rather than the
+    126 children the same page states.
+notes: |
+  Task 6b of issue #748. Rules and cause: docs/decisions/ADR-0229-education-sites-with-own-buildings-are-counted-once.md,
+  section "Kindergarten units without any site".

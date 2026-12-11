@@ -115,16 +115,16 @@ KEY_MAX_NO_PARTNER_SHARE = "braunschweig.shift_days.exchange_max_no_partner_shar
 KEY_SENSITIVITY_WEIGHTS = "braunschweig.shift_days.exchange_sensitivity_weights"
 KEY_MAX_UNCLASSIFIED_SHARE = "braunschweig.shift_days.exchange_max_unclassified_share"
 KEY_SITE_FLOORS_ENABLED = "braunschweig.shift_days.site_floors_enabled"
-KEY_SITE_SECTORS_PATH = "braunschweig.shift_days.site_sectors_path"
-KEY_SECTOR_SHARES_PATH = "braunschweig.shift_days.sector_shift_shares_path"
-KEY_SITE_SHIFT_SHARES_PATH = "braunschweig.shift_days.site_shift_shares_path"
+KEY_SITE_SECTORS_PATH = _site_floors.KEY_SITE_SECTORS_PATH
+KEY_SECTOR_SHARES_PATH = _site_floors.KEY_SECTOR_SHARES_PATH
+KEY_SITE_SHIFT_SHARES_PATH = _site_floors.KEY_SITE_SHIFT_SHARES_PATH
 #: Same key and default as ``braunschweig.synthesis.shift_days.workplace_places_stage`` (tested): the pinned-sites
 #: table, read here only to refuse a site of the site table that it does not know.
 KEY_SITES_PATH = "braunschweig.shift_days.sites_path"
 DEFAULT_SITES_PATH = os.path.join("braunschweig", "svb", "workplace_pinned_sites.csv")
-DEFAULT_SITE_SECTORS_PATH = os.path.join("braunschweig", "svb", "shift_site_sectors.csv")
-DEFAULT_SECTOR_SHARES_PATH = os.path.join("braunschweig", "svb", "mikrozensus_shift_work_by_division.csv")
-DEFAULT_SITE_SHIFT_SHARES_PATH = os.path.join("braunschweig", "svb", "shift_site_shift_shares.csv")
+DEFAULT_SITE_SECTORS_PATH = _site_floors.DEFAULT_SITE_SECTORS_PATH
+DEFAULT_SECTOR_SHARES_PATH = _site_floors.DEFAULT_SECTOR_SHARES_PATH
+DEFAULT_SITE_SHIFT_SHARES_PATH = _site_floors.DEFAULT_SITE_SHIFT_SHARES_PATH
 #: Thresholds of the site floors, read only with the floors on (ASSUMPTION each: a parameter set, not measured).
 #: ``site_floors.site_floors(warn_min_class_read_rate=...)``: warn when fewer workers of a floor site carry a class read
 #: from the trip table.

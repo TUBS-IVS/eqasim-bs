@@ -129,7 +129,9 @@ zensus_hh_inspect.txt
 # eqasim-data/data/braunschweig/popsim/student_level_table.csv -- derived from CHE and LSN; records
 # docs/registry/data/student_od_balance.yml and student_level_table.yml), the destination points of T
 # eqasim-data/data/braunschweig/schools/student_destination_points.csv (record
-# docs/registry/data/student_destination_points.yml), the hand-read LSN population table
+# docs/registry/data/student_destination_points.yml), the researched nursery establishments of three LSN units
+# eqasim-data/data/braunschweig/schools/kita_site_supplements.csv and its sources table kita_site_supplements_sources.csv
+# (public web pages; record docs/registry/data/kita_site_supplements.yml), the hand-read LSN population table
 # eqasim-data/data/braunschweig/popsim/lsn_population_20_29_by_kreis.csv (A100001K, dl-de/by-2-0; record
 # docs/registry/data/lsn_population_20_29_by_kreis.yml), the hand-assembled priors table of the
 # suppressed municipal workplace cells (eqasim-data/data/braunschweig/svb/svb_workplace_suppressed_cell_priors.csv,

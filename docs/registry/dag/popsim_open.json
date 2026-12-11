@@ -318,6 +318,10 @@
   ],
   [
    "data.spatial.municipalities",
+   "braunschweig.data.schools.kita_facilities"
+  ],
+  [
+   "data.spatial.municipalities",
    "braunschweig.data.schools.university_facilities"
   ],
   [
