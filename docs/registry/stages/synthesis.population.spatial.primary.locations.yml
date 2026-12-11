@@ -17,6 +17,7 @@ code:
 - synthesis/population/spatial/primary/locations.py
 - braunschweig/synthesis/shift_days/workplace_exchange_stage.py
 - braunschweig/synthesis/shift_days/exchange.py
+- braunschweig/synthesis/shift_days/site_floors.py
 - braunschweig/locations/synthesis/replacement_education_gravity.py
 - eqasim_common/locations/synthesis/replacement.py
 pipelines:
@@ -26,6 +27,9 @@ pipelines:
 production: true
 inputs:
 - shift_place_weights
+- mikrozensus_shift_work_by_division
+- shift_site_sectors
+- shift_site_shift_shares
 resolves_to:
   popsim_mid: braunschweig.synthesis.shift_days.workplace_exchange_stage
   popsim_open: braunschweig.locations.synthesis.replacement_education_gravity
@@ -37,6 +41,7 @@ features:
 decisions:
 - ADR-0164
 - ADR-0219
+- ADR-0225
 notes: >-
   Work locations (and education on the base path) are handed to the persons of an origin zone in two classes since
   ADR-0164 (#465): the locations beyond primary_location_far_class_min_distance_m (30 km from the zone mean home) by
@@ -52,4 +57,4 @@ notes: >-
   ASSUMPTION set by ADR-0219, not a measured share; default in configs/base_bs.yml) the stage stops, so a broken join of the trip table cannot
   pass as a population of other days. Config keys braunschweig.shift_days.* in configs/base_bs.yml; report
   workplace_exchange_stage_report.json with exchange_diagnostics.csv, exchange_by_site.csv and
-  exchange_sensitivity.csv.
+  exchange_sensitivity.csv. Floors at the documented shift sites (ADR-0225; rules in braunschweig.synthesis.shift_days.site_floors): switch braunschweig.shift_days.site_floors_enabled (default true; false reads none of the three floor tables and the outputs are byte-identical to those without floors); config keys braunschweig.shift_days.site_sectors_path, sector_shift_shares_path, site_shift_shares_path and sites_path (the pinned-sites table), all relative to data_path, and the thresholds site_floors_warn_min_class_read_rate, site_floors_warn_shortfall_rate, site_floors_warn_unpaired_rate and site_floors_max_iterations (read only with the floors on); the reserved slots of every class in a cell are drawn before any weighted draw; new report exchange_site_floors.csv (with the realised shortfall paired_shortfall). A second run without floors is computed but not applied, for comparison.

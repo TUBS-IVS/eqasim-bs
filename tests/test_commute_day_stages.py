@@ -435,12 +435,16 @@ def test_configure_declares_the_documented_stages_and_defaults():
     assert trips.config_keys[TRIPS.KEY_ENABLED] is TRIPS.DEFAULT_ENABLED
     assert trips.config_keys[TRIPS.KEY_DAY_ABSENCE_ENABLED] is TRIPS.DEFAULT_DAY_ABSENCE_ENABLED
     from braunschweig.popsim.stage.config_keys import (
-        DEFAULT_DEPARTURE_TIME_MAX_MEDIAN_SHIFT_HOURS, DEFAULT_DEPARTURE_TIME_MIN_MODEL_N,
-        DEFAULT_DEPARTURE_TIME_MIN_REFERENCE_N, DEFAULT_DEPARTURE_TIME_MODEL,
+        DEFAULT_DEPARTURE_TIME_KEEP_WORK_TIME_CLASS, DEFAULT_DEPARTURE_TIME_MAX_MEDIAN_SHIFT_HOURS,
+        DEFAULT_DEPARTURE_TIME_MIN_MODEL_N, DEFAULT_DEPARTURE_TIME_MIN_REFERENCE_N,
+        DEFAULT_DEPARTURE_TIME_MODEL, KEY_DEPARTURE_TIME_KEEP_WORK_TIME_CLASS,
         KEY_DEPARTURE_TIME_MAX_MEDIAN_SHIFT_HOURS, KEY_DEPARTURE_TIME_MIN_MODEL_N,
         KEY_DEPARTURE_TIME_MIN_REFERENCE_N, KEY_DEPARTURE_TIME_MODEL,
     )
     assert trips.config_keys[KEY_DEPARTURE_TIME_MODEL] == DEFAULT_DEPARTURE_TIME_MODEL
+    # The class guard is declared on (issue #709) with the same default as the trip build.
+    assert DEFAULT_DEPARTURE_TIME_KEEP_WORK_TIME_CLASS is True
+    assert trips.config_keys[KEY_DEPARTURE_TIME_KEEP_WORK_TIME_CLASS] is True
     assert (trips.config_keys[KEY_DEPARTURE_TIME_MIN_REFERENCE_N]
             == DEFAULT_DEPARTURE_TIME_MIN_REFERENCE_N)
     assert trips.config_keys[KEY_DEPARTURE_TIME_MIN_MODEL_N] == DEFAULT_DEPARTURE_TIME_MIN_MODEL_N
@@ -966,12 +970,14 @@ def _trips_day_config(**overrides):
     the full surface.
     """
     from braunschweig.popsim.stage.config_keys import (
-        DEFAULT_DEPARTURE_TIME_MAX_MEDIAN_SHIFT_HOURS, DEFAULT_DEPARTURE_TIME_MIN_MODEL_N,
-        DEFAULT_DEPARTURE_TIME_MIN_REFERENCE_N, DEFAULT_DEPARTURE_TIME_MODEL,
+        DEFAULT_DEPARTURE_TIME_KEEP_WORK_TIME_CLASS, DEFAULT_DEPARTURE_TIME_MAX_MEDIAN_SHIFT_HOURS,
+        DEFAULT_DEPARTURE_TIME_MIN_MODEL_N, DEFAULT_DEPARTURE_TIME_MIN_REFERENCE_N,
+        DEFAULT_DEPARTURE_TIME_MODEL, KEY_DEPARTURE_TIME_KEEP_WORK_TIME_CLASS,
         KEY_DEPARTURE_TIME_MAX_MEDIAN_SHIFT_HOURS, KEY_DEPARTURE_TIME_MIN_MODEL_N,
         KEY_DEPARTURE_TIME_MIN_REFERENCE_N, KEY_DEPARTURE_TIME_MODEL,
     )
     config = {
+        KEY_DEPARTURE_TIME_KEEP_WORK_TIME_CLASS: DEFAULT_DEPARTURE_TIME_KEEP_WORK_TIME_CLASS,
         "random_seed": RANDOM_SEED,
         "data_path": DATA_PATH,
         TRIPS.KEY_ENABLED: True,
@@ -1206,6 +1212,24 @@ def test_trips_day_stage_builds_the_ranking_context_from_the_pre_assignment_trip
         _context(TRIPS, stages=stages,
                  config=_trips_day_config(**{KEY_DEPARTURE_TIME_MODEL: "srv_mapped"})),
         _persons(), trips, n_replaced=0).ranking_context is None
+
+
+@pytest.mark.parametrize("configured", [True, False])
+def test_trips_day_stage_reads_the_class_guard_into_the_settings(configured):
+    """Issue #709: the reporting-day splice must use the SAME class guard value as the trip build,
+    read from the one shared key (a settings object left at its False default would splice days
+    without the guard while the pre-assignment day has it)."""
+    from braunschweig.popsim.departure_time_model import OFFSET_COLUMN
+    from braunschweig.popsim.stage.config_keys import (KEY_DEPARTURE_TIME_KEEP_WORK_TIME_CLASS,
+                                                       KEY_DEPARTURE_TIME_MODEL)
+
+    trips = _trips().assign(**{OFFSET_COLUMN: 0.0})
+    context = _context(TRIPS, stages=_trips_day_stages(_home_person_states(), trips=trips),
+                       config=_trips_day_config(**{
+                           KEY_DEPARTURE_TIME_MODEL: "srv_mapped",
+                           KEY_DEPARTURE_TIME_KEEP_WORK_TIME_CLASS: configured}))
+    settings = TRIPS._departure_time_settings(context, _persons(), trips, n_replaced=1)
+    assert settings.keep_work_time_class is configured
 
 
 def test_trips_day_stage_srv_mapped_raises_naming_the_key_when_the_reference_is_missing(tmp_path):

@@ -12,7 +12,7 @@ may only name run manifests (no run, no claim).
 |---|---|---|---|---|---|---|---|---|---|---|
 | [age_aware_composition](../registry/features/age_aware_composition.yml) | population | supported | off | -/-/A | 2 | -- | marker | assumption | unvalidated | pending |
 | [alkis_home_matching](../registry/features/alkis_home_matching.yml) | home | active | ON | A/A/- | 2 | -- | marker | none | unvalidated | pending |
-| [building_potentials_education](../registry/features/building_potentials_education.yml) | education | active | ON | A/A/- | 1 | -- | none | none | unvalidated | pending |
+| [building_potentials_education](../registry/features/building_potentials_education.yml) | education | active | ON | A/A/- | 3 | not claimed | marker | none | unvalidated | pending |
 | [building_potentials_secondary](../registry/features/building_potentials_secondary.yml) | secondary | active | ON | A/i/i | 1 | -- | none | committed | unvalidated | pending |
 | [building_potentials_work](../registry/features/building_potentials_work.yml) | work | active | ON | A/i/i | 2 | not claimed | none | none | unvalidated | pending |
 | [car_free_speed_cap](../registry/features/car_free_speed_cap.yml) | matsim | active | ON | A/A/A | 1 | proven | none | none | unvalidated | pending |
@@ -108,6 +108,7 @@ may only name run manifests (no run, no claim).
 | [qsim_departures_yield](../registry/features/qsim_departures_yield.yml) | matsim | active | ON | A/A/A | 2 | not claimed | none | none | unvalidated (`i465-large-facility-access-1pct-2026-10-23`) | pending |
 | [rbw_leg_convention](../registry/features/rbw_leg_convention.yml) | behavior | active | ON | A/i/- | 4 | proven | marker | committed | measured_vs_reference (`plan-structure-fix-arm3-100pct-2026-09-07`) | pending |
 | [reactivated_person_attributes](../registry/features/reactivated_person_attributes.yml) | attributes | active | off | -/-/A | 3 | proven | marker | committed | unvalidated | pending |
+| [regular_work_locations](../registry/features/regular_work_locations.yml) | attributes | active | ON | A/-/- | 7 | proven | marker | none | unvalidated (`regular-work-locations-prod100-20261210`) | pending |
 | [resource_adaptive_config](../registry/features/resource_adaptive_config.yml) | infrastructure | active | ON | A/A/A | 22 | not claimed | marker | none | unvalidated (`chainsolver-worker-private-memory-2026-09-17`, `chainsolver-pool-memory-2026-09-28`, `prod100-java-heap-driver-rss-2026-11-04`) | pending |
 | [run_config_composition](../registry/features/run_config_composition.yml) | infrastructure | active | ON | A/s/s | 2 | -- | none | none | unvalidated | pending |
 | [run_resource_recorder](../registry/features/run_resource_recorder.yml) | infrastructure | active | ON | A/A/A | 7 | proven | marker | none | unvalidated | pending |
@@ -118,7 +119,7 @@ may only name run manifests (no run, no claim).
 | [sector_aware_attraction_tilt](../registry/features/sector_aware_attraction_tilt.yml) | work | parked | off | i/i/i | 1 | -- | none | none | measured_vs_reference (`sector-aware-ab-2026-07-15`) | pending |
 | [sex_aware_couples](../registry/features/sex_aware_couples.yml) | population | supported | off | -/-/A | 1 | proven | none | assumption | unvalidated | pending |
 | [shared_stage_cache](../registry/features/shared_stage_cache.yml) | infrastructure | active | ON | A/s/s | 5 | -- | marker | none | unvalidated (`cache-migration-100pct-2026-10-22`, `content-addressed-cache-acceptance-100pct-2026-10-22`) | pending |
-| [shift_days](../registry/features/shift_days.yml) | attributes | active | ON | A/i/- | 9 | proven | marker | committed | unvalidated | pending |
+| [shift_days](../registry/features/shift_days.yml) | attributes | active | ON | A/i/- | 11 | proven | marker | committed | unvalidated | pending |
 | [simwrapper_export](../registry/features/simwrapper_export.yml) | analysis | active | ON | A/-/- | 5 | not claimed | marker | none | unvalidated | pending |
 | [simwrapper_layer1](../registry/features/simwrapper_layer1.yml) | analysis | supported | ON | A/A/A | 1 | not claimed | none | none | unvalidated | pending |
 | [srv_participation_controls](../registry/features/srv_participation_controls.yml) | attributes | active | ON | A/i/- | 7 | proven | none | committed | unvalidated | pending |

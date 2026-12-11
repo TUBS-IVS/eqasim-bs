@@ -1,0 +1,92 @@
+{
+  "by_class": {
+    "early": {
+      "at_shift_places_after": 1,
+      "at_shift_places_before": 0,
+      "drawn_stays": 2,
+      "expected_share_free_draw": 0.6580792234532797,
+      "no_partner": 2,
+      "no_partner_distance_rules": 2,
+      "no_partner_partner_taken": 0,
+      "no_partner_share": 0.3333333333333333,
+      "no_partner_too_few_slots": 0,
+      "pairs": 2,
+      "persons_with_place": 6,
+      "share_at_shift_places_after": 0.16666666666666666,
+      "share_at_shift_places_before": 0.0
+    },
+    "evening": {
+      "at_shift_places_after": 2,
+      "at_shift_places_before": 0,
+      "drawn_stays": 0,
+      "expected_share_free_draw": 0.9346610761705101,
+      "no_partner": 0,
+      "no_partner_distance_rules": 0,
+      "no_partner_partner_taken": 0,
+      "no_partner_share": 0.0,
+      "no_partner_too_few_slots": 0,
+      "pairs": 2,
+      "persons_with_place": 2,
+      "share_at_shift_places_after": 1.0,
+      "share_at_shift_places_before": 0.0
+    },
+    "late": {
+      "at_shift_places_after": 6,
+      "at_shift_places_before": 0,
+      "drawn_stays": 0,
+      "expected_share_free_draw": 0.9749806714914004,
+      "no_partner": 2,
+      "no_partner_distance_rules": 0,
+      "no_partner_partner_taken": 2,
+      "no_partner_share": 0.25,
+      "no_partner_too_few_slots": 0,
+      "pairs": 6,
+      "persons_with_place": 8,
+      "share_at_shift_places_after": 0.75,
+      "share_at_shift_places_before": 0.0
+    }
+  },
+  "cells": 4,
+  "exchange_enabled": true,
+  "guards": {
+    "exchanged_persons_checked": 20
+  },
+  "parameters": {
+    "detour_factor": 1.0,
+    "far_class_min_distance_m": 30000.0,
+    "far_threshold_km": 200.0,
+    "max_no_partner_share": 1.0,
+    "origin_zone_column": "commune_id",
+    "override": null,
+    "random_seed": 1234,
+    "seed_offset": 90421,
+    "sensitivity_weights": [
+      1,
+      10
+    ],
+    "weights": {
+      "early": 5.4,
+      "evening": 50.0,
+      "late": 50.0
+    }
+  },
+  "provenance": {
+    "building_changes_sha256": "2abe3f178537c37fa8188523ebf8e3788b0c1bb9f36ab222a1168e57015026e2",
+    "place_weights_table": "96360c511a8d5a3320d12664063243106faab44bce49415950541e7de6ccfaaf",
+    "release_id": "2025b"
+  },
+  "unclassified": {
+    "limit": 1.0,
+    "share": 0.0,
+    "with_censored_stay": 0,
+    "with_unreadable_time": 0,
+    "without_any_trip": 0,
+    "without_stay_at_own_workplace": 0,
+    "without_trip_to_own_workplace": 0,
+    "workers_with_place": 40
+  },
+  "workers": 41,
+  "workers_at_a_place": 40,
+  "workers_in_the_exchange": 40,
+  "workers_without_home_geometry_at_a_place": 0
+}

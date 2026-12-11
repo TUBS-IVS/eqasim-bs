@@ -7,7 +7,7 @@
 Extracted from the ACTUAL synpp dependency graph (`docs/registry/dag/production.json`,
 `synpp.run(dryrun=True)` over `configs/base_bs.yml` + `configs/overlays/test_100pct.yml`).
 
-Run targets: `braunschweig.analysis.analysis_suite`, `braunschweig.analysis.cordon_validation`, `braunschweig.analysis.simwrapper_export`, `braunschweig.analysis.synthesis.commute_distance_by_kreis`, `braunschweig.analysis.synthesis.departure_time_vs_srv`, `braunschweig.analysis.synthesis.plan_structure_vs_srv`, `braunschweig.analysis.synthesis.student_flows`, `braunschweig.analysis.synthesis.student_out_commuters`, `braunschweig.analysis.synthesis.students_vs_srv`, `braunschweig.analysis.synthesis.work_participation_by_kreis`, `braunschweig.analysis.verbindungen_validation`, `matsim.output`, `synthesis.output`; 110 stages, 345 dependencies.
+Run targets: `braunschweig.analysis.analysis_suite`, `braunschweig.analysis.cordon_validation`, `braunschweig.analysis.simwrapper_export`, `braunschweig.analysis.synthesis.commute_distance_by_kreis`, `braunschweig.analysis.synthesis.departure_time_vs_srv`, `braunschweig.analysis.synthesis.plan_structure_vs_srv`, `braunschweig.analysis.synthesis.student_flows`, `braunschweig.analysis.synthesis.student_out_commuters`, `braunschweig.analysis.synthesis.students_vs_srv`, `braunschweig.analysis.synthesis.work_participation_by_kreis`, `braunschweig.analysis.verbindungen_validation`, `matsim.output`, `synthesis.output`; 111 stages, 357 dependencies.
 
 ## Model-area flow (condensed)
 
@@ -185,6 +185,7 @@ flowchart LR
 | `braunschweig.synthesis.locations.secondary_candidates` | secondary | x | -- | -- |
 | `braunschweig.synthesis.portal_trips.anchors` | cordon | x | -- | -- |
 | `braunschweig.synthesis.portal_trips.stage` | cordon | x | -- | -- |
+| `braunschweig.synthesis.regular_locations.stage` | behavior | x | -- | -- |
 | `braunschweig.synthesis.shift_days.resident_class_shares_stage` | behavior | x | -- | -- |
 | `braunschweig.synthesis.shift_days.workplace_places_stage` | behavior | x | -- | -- |
 | `braunschweig.synthesis.student_incommuters` | cordon | x | x | -- |
