@@ -15,7 +15,7 @@
   nothing says one pair fits them all; none of the pairs per purpose has been measured yet.
 - chainsolvers now accepts weights per activity type (`Scorer(activity_weights=...)`): both keys per type, no other keys,
   no negative values; only the CARLA family (the production solver `carla_sample` included) supports them, the
-  dynamic-programming solvers refuse a non-empty map. The upstream change is pinned at chainsolvers commit `74bdd2b`,
+  dynamic-programming solvers refuse a non-empty map. The upstream change is pinned at chainsolvers commit `7c9006e`,
   whose `setup` also rejects a weight for a type that is not a location type and a non-string key.
 - The distance weight belongs to a leg, independent of the order in which CARLA places a chain (chainsolvers
   README "Scoring"): a leg is charged with the weight of its destination activity when the solver places that
@@ -68,7 +68,7 @@ column.
   from the install record `direct_url.json`; the version alone, logged, where there is none), so this and every later
   pin move recompute it. synpp does not hash an installed package by itself.
   Nothing is validated by this change: values, a run and a comparison with a committed reference are the later task.
-- Merge precondition: the pinned chainsolvers commit `74bdd2b` must be pushed to `TUBS-IVS/chainsolvers` before this
+- Merge precondition: the pinned chainsolvers commit `7c9006e` must be pushed to `TUBS-IVS/chainsolvers` before this
   branch merges; until then CI cannot install the pin. The lock files carry the commit and are consistent
   (`tests/test_environment_lock_consistency.py`).
 - Units change with D6 to D9 (issue #748): `pot_visit` of the residential visit and residential escort candidates
