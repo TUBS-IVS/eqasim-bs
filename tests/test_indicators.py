@@ -191,11 +191,12 @@ def test_the_setting_defaults_of_the_catalogue_are_those_of_the_stage():
     # Every config key of both stages has a catalogue entry under its exact name, with the code's default
     # (None = no default); a renamed key or a changed default cannot leave the partners' Excel view stale.
     settings = catalogue_module.load()["settings"]
-    code = {**compute_stage.DEFAULTS,
-            climate_stage.KEY_CO2: climate_stage.DEFAULT_CO2_POLLUTANT,
-            climate_stage.KEY_ENERGY: climate_stage.DEFAULT_ENERGY_POLLUTANT,
-            climate_stage.KEY_AIR: None,
-            climate_stage.KEY_MAX_RELATIVE_DIFFERENCE: climate_stage.DEFAULT_MAX_RELATIVE_DIFFERENCE}
+    code = {}
+    for stage in (compute_stage, climate_stage):
+        context = _ConfigureContext()
+        stage.configure(context)
+        code.update({key: default[0] if default else None for key, default in context.options.items()
+                     if key.startswith("indicators_")})
     keys = {key for key in settings if key.startswith("indicators_")}
     assert keys == set(code)
     for key in keys:

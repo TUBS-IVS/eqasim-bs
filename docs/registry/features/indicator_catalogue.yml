@@ -15,8 +15,8 @@ description: >-
   technology), refuses a configured CO2 or air pollutant whose summary unit is not kg (a guard that checks nothing until the
   emission summary writes unit_total, open emissions PR 744; its tests use a hand-made summary with that key), and runs the MOB-06 gradient
   check for the hypotheses naming an indicator the compute stage does not produce, on both long tables. The
-  catalogue also holds an overarching frame (Avoid-Shift-Improve role and SDG targets per group) and a PROPOSED,
-  not agreed, export contract for the project knowledge graph (ADR-0221 D14).
+  catalogue also holds an overarching frame (Avoid-Shift-Improve role and SDG targets per group) and the delivery
+  format (export contract) for the project knowledge graph (owner decision of 2026-12-11, ADR-0221); nothing is exported yet.
 stages: []
 pipelines:
   popsim_mid: supported

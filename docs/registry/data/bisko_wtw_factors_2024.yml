@@ -39,7 +39,7 @@ verification:
     Not listed in scripts/verify_braunschweig_inputs.py: no pipeline stage reads it yet (it is the factor table of
     catalogue indicator CI02, owner decision E3 of 2026-12-11 in ADR-0221; CI02 is not computed). The path is
     ignored by the catch-all eqasim-data/* rule, so the file is committed with git add -f; the .gitignore comment
-    lists it. SHA-256 of the committed file: 2ab48c09cbe3804d2ce91902591f3659fc026d5ef80381ca4d373d96c2fe146c.
+    lists it. SHA-256 of the committed file: 298233ae265cca4e98dcc796dff6d904b27f48731ac9542181025a15a310b340.
 requirements:
   synthesis: not_needed
   matsim: not_needed

@@ -47,7 +47,8 @@
 - **D7. GHG hierarchy (provisional until the HBEFA licence):** headline = territorial well-to-wheel CO2e from HBEFA
   final energy x TREMOD/BISKO factors, public transport supply-based (CI02, `needs_external_data`); secondary =
   HBEFA tank-to-wheel CO2 (CI01; CO2_rep recommended). HBEFA CO2e is not used until its boundary is documented.
-  The pollutant keys of the climate stage have no default.
+  The pollutant keys of the climate stage have no default. (Superseded in part 2026-12-11 by owner decision E2: the
+  CO2 quantity defaults to CO2_rep and the energy column to FC_MJ; the air pollutants keep no default.)
 - **D8. Two per-capita principles, never one bare "CO2 per resident":** CI03 = territorial emissions over residents
   (a BISKO comparison ratio); CI07 = the residents' own footprint (headline per capita, needs per-vehicle events).
 - **D9. No annual values in the stages.** Annualisation is class-specific (cars vs trucks) and documented in the
@@ -128,7 +129,9 @@
     waits for the layer and its version (open point).
   - *Knowledge-graph delivery*: block `export_contract`, a PROPOSAL of columns (RDF Data Cube, PROV-O, DCAT 3,
     GeoSPARQL as motivating standards), each with what the present long table already holds (`present`,
-    `partial`, `dataset_level`, `missing`). Not agreed with the partner work package; nothing is exported.
+    `partial`, `dataset_level`, `missing`). Not agreed with the partner work package; nothing is exported. (Superseded
+    2026-12-11 by the owner decision on the partner work packages: the block is the delivery format of this work
+    package, no agreement is awaited; nothing is exported yet.)
   - *Overarching frame*: block `overarching_frame` (F01-F06), the Avoid / Shift / Improve role (IPCC AR6 WGIII) and
     the SDG, German-SDG and EU-SDG targets per catalogue group and for the headline indicators CI02 and CI07; and 76
     new `framework_crosswalk` rows (UN SDG, German and EU SDG sets, city and programme sets, model-based practice,
@@ -182,17 +185,20 @@
   and Lnight must be derived from hourly bins; whether noise is computed at all is an open owner point.
 - **Implementing the knowledge-graph export before the partner agrees on the contract (D14):** column names,
   code lists and identifiers would be fixed one-sidedly and probably rebuilt; the contract stays a proposal that
-  records what the long table already holds.
+  records what the long table already holds. (Superseded 2026-12-11: the owner made the contract the delivery format
+  of this work package, so it no longer waits for the partner; what stays rejected is exporting before the stage
+  writes the missing columns.)
 
 ## Owner decisions of 2026-12-11
 
-Taken by the owner on the recommendations of the implementing session. Each is recorded here before it is carried
-out; nothing in the code depends on them yet, and the owner changes them.
+Taken by the owner on the recommendations of the implementing session. Each was recorded here before it was carried
+out; each bullet says what is carried out (from 2026-12-11 the climate stage default CO2_rep depends on E2), and
+the owner changes them.
 
 - **Selection (E1).** The catalogue keeps all 51 entries. A core set is marked for reporting: US01, US07, US12,
   MB03, MB04, MB05, MB16, MB17, TS01, CI02, CI07, CI11. Carried out 2026-12-11: entry key `core: true`
   (`catalogue.core_ids`; the validator refuses a non-boolean), Excel column `Kernset`.
-- **CO2 quantity (E2).** CO2_rep (fossil CO2) for the CO2 rows, CO2e for the greenhouse-gas row. Not yet carried
+- **CO2 quantity (E2).** CO2_rep (fossil CO2) for the CO2 rows, CO2e for the greenhouse-gas row. Carried
   out 2026-12-11: `indicators_co2_pollutant` defaults to `CO2_rep`; `indicators_energy_pollutant` defaults to
   `FC_MJ` (the contrib's only energy column; set by the implementing session, reverse by removing the default);
   `indicators_air_pollutants` keeps no default (not decided). CI02 is CO2e from final energy and the BISKO factors,
