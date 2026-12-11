@@ -285,7 +285,8 @@ INPUTS: List[Input] = [
         generated=True,
         rel_path="braunschweig/buildings/releases/2025c/workplace/workplace_potentials.gpkg",
         source="Run python scripts/prepare_building_potentials_2025.py --as-of 2025-12-31 --release-id 2025c "
-               "--manifest <local manifest localized from corrections_2025/manifest.portable.json> --out-dir <dir> "
+               "--manifest <local manifest localized from corrections_2025/manifest.portable.json> "
+               "--out-dir eqasim-data/data/braunschweig/buildings/releases/2025c "
                "(ADR-0231, procedure in docs/codebase/notes/building-potential-corrections.md); hashes in the "
                "release's release.json. The previous release 2025b (ADR-0216) is no longer read by production.",
         notes="Read by braunschweig.data.building_potentials (config building_potentials_path). The shift-days "

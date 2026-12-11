@@ -47,18 +47,19 @@ storage:
     release.json (the hash of the pinned-sites input, which gained a column, and the script commit, besides the
     added entries). The earlier files are kept outside the repository as a local backup.
 verification:
-  verifier_entry: F5
+  verifier_entry: null
   notes: |
-    Entry F5 reports the release MISSING when release.json or building_changes.csv is absent beside
+    Input check F5 now checks release 2025c (record building_potentials_2025c); 2025b is only an input of that build.
+    Earlier behaviour of F5 for 2025b: it reported the release MISSING when release.json or building_changes.csv is absent beside
     workplace_potentials.gpkg, also with the shift-days workplace exchange switched off (the input check reads no
     config).
     The script re-opens the written file with braunschweig.data.building_potentials.load_potentials, compares every
     column except assigned_Workers with the delivered layer and checks every municipal target within 1e-6 relative
     before the directory appears. Pinned by tests/test_prepare_workplace_potentials.py.
 requirements:
-  synthesis: required
+  synthesis: not_needed
   matsim: not_needed
-  production: required
+  production: not_needed
 licensing:
   license: derived from the delivered potentials (dl-de/zero-2-0 ALKIS, LGLN, and ODbL OpenStreetMap)
   restricted: false

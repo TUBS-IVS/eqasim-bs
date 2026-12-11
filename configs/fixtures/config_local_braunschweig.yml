@@ -51,8 +51,8 @@ config:
   # (Census SvB, NDS) stay authoritative; the gpkg supplies the within-zone
   # building weight. Production reads release 2025c (owner's decision of 2026-12-11, issue #748; ADR-0231,
   # data record building_potentials_2025c): release 2025b plus the dated site corrections, the uniform retail
-  # plausibility rule and the removal of zone components the supplier moved between zones; the work weights
-  # are those of 2025b (ADR-0216). The release folder holds release.json and building_changes.csv beside the file
+  # plausibility rule and the removal of zone components the supplier moved between zones; the municipal work
+  # totals are those of 2025b (ADR-0216); per-building work weights change at the reviewed pins (record building_potentials_2025c). The release folder holds release.json and building_changes.csv beside the file
   # (the workplace exchange needs both). To switch back set the previous release
   # braunschweig/buildings/releases/2025b/workplace_potentials.gpkg (with the shift place weights of its fit) or
   # the delivered file braunschweig/buildings/08_redistribution.gpkg. Local-only GeoPackage (layer `buildings`,

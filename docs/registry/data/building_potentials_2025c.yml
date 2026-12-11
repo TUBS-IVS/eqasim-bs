@@ -14,7 +14,7 @@ acquisition:
   script: scripts/prepare_building_potentials_2025.py
   source: |
     python scripts/prepare_building_potentials_2025.py --as-of 2025-12-31 --release-id 2025c --manifest <local manifest
-    localized from corrections_2025/manifest.portable.json> --out-dir <dir>, then python scripts/estimate_shift_place_weight.py
+    localized from corrections_2025/manifest.portable.json> --out-dir <dir> (production path: eqasim-data/data/braunschweig/buildings/releases/2025c), then python scripts/estimate_shift_place_weight.py
     --buildings <dir>/workplace/workplace_potentials.gpkg --building-municipalities <dir>/workplace/building_changes.csv
     --building-release-label "buildings release 2025c" --out-dir <dir>/shift-fit. Inputs, parameters and their digests:
     the evidence set and the rule in record building_potential_corrections_2025; the delivery in record
@@ -31,7 +31,7 @@ storage:
   committed: false
   local_only: true
 verification:
-  verifier_entry: null
+  verifier_entry: F5
   notes: |
     Production default since the switch of issue #748 (owner's decision of 11 December 2026, issue #748; ADR-0231 "Production switch"):
     configs/base_bs.yml and the local fixture config set building_potentials_path to
@@ -65,8 +65,10 @@ verification:
     workplace release.json and the shift-fit header name other file digests). Data-gated test:
     test_release_2025c_loads_with_matching_shift_weights in tests/test_candidate_building_release.py (finds the release in
     EQASIM_BS_BUILDINGS_CHECKOUT, this checkout or the main checkout).
-    What changed against 2025b, by field (sum over buildings, 2025b to 2025c): potential_work unchanged (595,400);
-    potential_university, potential_business and potential_lessons unchanged; potential_school 149,999 to 150,984.2;
+    What changed against 2025b, by field (sum over buildings, 2025b to 2025c): potential_work sum unchanged (595,400: municipal and regional totals are controls), but per-building work weights change
+    at the reviewed pinned sites, because the 2025c build reruns the workplace calibration with the merged pin table
+    (corrections_2025/workplace-evidence/pin_updates.csv: MAN Salzgitter, St. Elisabeth Salzgitter, Chemetall Langelsheim,
+    Galeria Bohlweg residual); potential_university, potential_business and potential_lessons unchanged; potential_school 149,999 to 150,984.2;
     potential_kindergarten 37,323 to 37,461; potential_retail_daily 908,859 to 747,829.84 (-17.7 %);
     potential_retail_non_daily 777,989 to 704,650 (-9.4 %); potential_leisure 222,936 to 222,825.06; potential_errands
     241,927.63 to 241,960.63; potential_sports 109,186.82 to 108,571.70; potential_meetup 35,905.89 to 35,904.60. The

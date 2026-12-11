@@ -151,8 +151,8 @@ where a ring removal changes the judged value (`tests/test_year_end_2025_release
 
 On 2026-12-11 the owner decided in chat to make release 2025c the production default (issue #748).
 Reason: 2025c corrects implausible retail and site values of 2025b (dated site corrections, the uniform
-retail plausibility rule of this ADR, removal of the zone components the supplier moved between zones) and leaves the
-work weights unchanged; the destination-scoring change of #748 part 3 and the calibration of part 4 run on it.
+retail plausibility rule of this ADR, removal of the zone components the supplier moved between zones) and keeps the
+municipal work totals (per-building work weights change only at the reviewed pinned sites, see the data record `building_potentials_2025c`); the destination-scoring change of #748 part 3 and the calibration of part 4 run on it.
 `configs/base_bs.yml` and the local fixture config read
 `braunschweig/buildings/releases/2025c/workplace/workplace_potentials.gpkg`; the stage and CLI defaults and the input
 check F5 of `scripts/verify_braunschweig_inputs.py` follow. The shift place weights were refitted on the 2025c building

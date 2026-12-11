@@ -30,7 +30,7 @@ evidence:
     note: |
       No flag and no stage change: production read release 2025b through building_potentials_path from the owner
       decision of 3 December 2026 and reads release 2025c since the owner's decision of 11 December 2026 (issue #748;
-      record building_potentials_2025c); the work weights are the same in both. Switching back means setting the key to
+      record building_potentials_2025c); the municipal work totals are the same in both, per-building weights differ at the reviewed pins (record building_potentials_2025c). Switching back means setting the key to
       the delivered file (braunschweig/buildings/08_redistribution.gpkg), which gives the earlier output.
   fallback_rate:
     instrumented: true
