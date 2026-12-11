@@ -52,7 +52,10 @@ decisions:
 - ADR-0174
 - ADR-0183
 - ADR-0219
-notes: 'The replacement logic itself lives entirely in plan_replacement.build_day_trips (a pure
+- ADR-0224
+notes: 'Class guard (issue #709, ADR-0224): the key departure_time_keep_work_time_class (declared default true, production true) is
+  resolved here through plan_replacement.DepartureTimeSettings, the same value as in the trip stage, so a replaced chain keeps its work-time class.
+  The replacement logic itself lives entirely in plan_replacement.build_day_trips (a pure
   module, no synpp/no I/O): per person, by commute_day_state -- absent gets NO rows at all; home
   WITH a donor match gets every original row dropped and replaced by the donor''s own trip chain
   (person_id rewritten to the RECEIVING person, trip_index renumbered 0..n-1 in the donor''s own
