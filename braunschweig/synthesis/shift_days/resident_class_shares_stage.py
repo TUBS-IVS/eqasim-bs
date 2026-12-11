@@ -1,4 +1,5 @@
-"""synpp stage: the residents' shares of early and late days per town and place type (issue #709, ADR-0219 decision 14).
+"""synpp stage: the residents' shares of early, late and evening days per town and place type (issue #709, ADR-0219
+decision 14; the evening share feeds the night days of the commuters from outside).
 
 Reads the reporting-day trips (``braunschweig.synthesis.commute_day.trips_day_stage``; the class of a resident's day
 through ``work_time_classes.stays_from_trip_table`` and ``classify_persons``), the workplaces after the exchange
@@ -148,8 +149,9 @@ def execute(context):
         "pairs": int(len(pairs)),
         "pairs_below_prior_strength": int((pairs["n_residents"] < strength).sum()),
         "place_types_without_residents": sorted(set(place_fit.PLACE_TYPES) - set(region["place_type"])),
-        "region_shares": {str(t): {"share_early": float(e), "share_late": float(l)}
-                          for t, e, l in zip(region["place_type"], region["share_early"], region["share_late"])},
+        "region_shares": {str(t): {"share_early": float(e), "share_late": float(l), "share_evening": float(v)}
+                          for t, e, l, v in zip(region["place_type"], region["share_early"], region["share_late"],
+                                                region[_classes.NIGHT_SHARE_COLUMN])},
     }
     with open(os.path.join(context.path(), REPORT_NAME), "w", encoding="utf-8") as handle:
         json.dump(report, handle, indent=2, sort_keys=True)

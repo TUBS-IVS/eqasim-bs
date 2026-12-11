@@ -1,25 +1,37 @@
-"""Early and late days for commuters from outside (issue #709, ADR-0219 decision 14).
+"""Early, late and night days for commuters from outside (issue #709, ADR-0219 decision 14).
 
 SrV does not survey people who live outside the region. ASSUMPTION (ADR-0219 decision 14): a commuter from outside has
-an early or a late day as often as the residents who work at the same kind of place in the same town. This module
-holds the pure rules; ``resident_class_shares_stage`` counts the residents and ``braunschweig.synthesis.incommuters``
-applies the classes. No file-system access, no synpp dependency.
+an early or a late day as often as the residents who work at the same kind of place in the same town; with the night
+days on (:data:`KEY_NIGHT_DAYS_ENABLED`, owner's decision of 10 December 2026, issue #709) the same holds for a night
+day (the class ``evening`` of ``work_time_classes``). This module holds the pure rules; ``resident_class_shares_stage``
+counts the residents and ``braunschweig.synthesis.incommuters`` applies the classes. No file-system access, no synpp
+dependency.
 
-1. :func:`resident_class_shares`: the share with an early and with a late day per town and place type, pulled towards
-   the share of the place type in the region, ``(n x raw + k x region) / (n + k)`` with ``k`` = prior strength.
+1. :func:`resident_class_shares`: the share with an early, a late and an evening day per town and place type, each
+   pulled towards the share of the place type in the region, ``(n x raw + k x region) / (n + k)`` with ``k`` = prior
+   strength (one ``k`` and one region fallback for the three classes).
 2. :func:`expected_class_counts` and :func:`allocate_incommuter_classes`: the shares of the cell of an agent's
    workplace are its probabilities; the classes are allocated as ONE whole-number table of early, late and other per
-   workplace district (every count its expectation rounded down or up, the three counts of a cell add up to its
-   agents, the district totals as close to the sums of the probabilities as a table allows), chosen by a seeded
-   minimum-cost flow in which an entry with a larger fractional part is rounded up more often. ``evening`` is never
-   allocated: commuters from outside get no night shift (ADR-0219 decision 14); its share stays in ``other``. With
-   ``site_floor_shares`` the cell also holds the site of the workplace, and at a documented shift site the share of
-   ``early`` and of ``late`` is at least the floor share of the site (ADR-0225; ``site_floors.site_floor_shares``).
+   workplace district (every count its expectation rounded down or up, the counts of a cell add up to its agents, the
+   district totals as close to the sums of the probabilities as a table allows), chosen by a seeded minimum-cost flow
+   in which an entry with a larger fractional part is rounded up more often. With the night days off, ``evening`` is
+   never allocated (ADR-0219 decision 14 as first built); its share stays in ``other``. With them on (``night=True``)
+   the table has four columns, ``evening, early, late, other``, built by the same machinery; the probability of an
+   evening day is the residents' evening share. With ``site_floor_shares`` the cell also holds the site of the
+   workplace, and at a documented shift site the share of ``early`` and of ``late`` (and with the night days of
+   ``evening``, from the site's night floor) is at least the floor share of the site (ADR-0225;
+   ``site_floors.site_floor_shares``). The shares of a cell may not sum above 1 (raises).
 3. :func:`donor_work_stays` and :func:`donor_pools`: a donor belongs to the pool of the class the times it gives the
    plan will have. An early or late donor gives the times of ONE stay entered from home (for the diary's first leg:
    as recorded by MiD ``W_SO1``) and left for home; an ordinary donor gives the four commute times of
    ``plans.extract_commute_times`` only if their work arrival and departure are both observed and classify as
-   ``other``. Every other donor is in no pool (:data:`NOT_REPRESENTABLE`), counted by reason.
+   ``other``. With the night days on, an evening donor is a donor without an admissible early or late stay whose
+   LAST stay at the own workplace (``work_time_classes.last_stays``) makes the person rule call the day ``evening``
+   (an arrival in the evening window, open at the end of the diary or closed by a readable departure after
+   midnight) and was entered from home; it gives the times of that stay, of which the plan uses the arrival only
+   (the night day itself is built in ``braunschweig.synthesis.incommuters``). Such donors are no longer left out as
+   ``unclosed_stay`` or ``evening_stay_closed_after_midnight``. Every other donor is in no pool
+   (:data:`NOT_REPRESENTABLE`), counted by reason.
 
 Fallback transparency: region fallbacks, cells without a prior, agents without a place and the donors that are not
 representable are counted and returned (``attrs``) for the stage report; nothing is filled silently. The cells and
@@ -40,6 +52,10 @@ from braunschweig.data.cordon.plans import extract_commute_times
 logger = logging.getLogger(__name__)
 
 INCOMMUTER_CLASSES = ("early", "late", "other")
+#: The class of a night day (``work_time_classes``), allocated only with the night days on.
+NIGHT_CLASS = "evening"
+#: The columns of the whole-number table with the night days on, in this order.
+INCOMMUTER_CLASSES_WITH_NIGHT = (NIGHT_CLASS,) + INCOMMUTER_CLASSES
 NOT_REPRESENTABLE = "not_representable"
 
 #: Switch of the classes of the commuters from outside (default on; off: one donor pool, no allocation, today's frames
@@ -52,6 +68,13 @@ DEFAULT_ENABLED = True
 #: single site, here for the commuters from outside as for the residents.
 KEY_SITE_FLOOR_SHARES_ENABLED = "braunschweig.incommuters.site_floor_shares_enabled"
 DEFAULT_SITE_FLOOR_SHARES_ENABLED = True
+#: Switch of the night days of the commuters from outside (default on; only read with the classes on; off: no
+#: ``evening`` class, the night donors stay out of every pool, and the frames are those without the switch).
+#: ASSUMPTION (owner's decision of 10 December 2026, issue #709): a commuter from outside has a night day as often as
+#: the residents at the same kind of place in the same town, at a documented shift site at least the site's night
+#: floor share.
+KEY_NIGHT_DAYS_ENABLED = "braunschweig.incommuters.night_days_enabled"
+DEFAULT_NIGHT_DAYS_ENABLED = True
 #: ``k`` of the pull of a town's share towards its place type in the region (persons). ASSUMPTION: a parameter set by
 #: ADR-0219 decision 14, not calibrated; default in configs/base_bs.yml.
 KEY_SHARE_PRIOR_STRENGTH = "braunschweig.shift_days.resident_share_prior_strength"
@@ -71,8 +94,10 @@ NO_PLACE = ""
 #: ``site_id`` of an agent whose workplace is at no documented site (``places.NO_SITE``, repeated here so the pure
 #: rules need no import of the places module).
 NO_SITE = ""
-#: The classes the floor share applies to; the night class is not allocated to commuters from outside.
+#: The classes the floor share applies to with the night days off (the night class is then not allocated).
 FLOOR_CLASSES = ("early", "late")
+#: The classes the floor share applies to with the night days on (``evening`` takes the night floor of the site).
+FLOOR_CLASSES_WITH_NIGHT = FLOOR_CLASSES + (NIGHT_CLASS,)
 
 PRIOR_CELL = "cell"
 PRIOR_REGION = "region_fallback"
@@ -114,8 +139,11 @@ DEFAULT_FALLBACK_WARN_SHARE = 0.25
 #: The four times a donor gives the agent's plan (s after midnight), in the order of ``extract_commute_times``.
 PLAN_TIME_COLUMNS = ("plan_depart_home_s", "plan_arrive_work_s", "plan_depart_work_s", "plan_arrive_home_s")
 
+#: The columns of the shares frame :func:`expected_class_counts` reads without the night days; with them it also reads
+#: :data:`NIGHT_SHARE_COLUMN`. :func:`resident_class_shares` returns both (:data:`RESIDENT_SHARE_COLUMNS`).
 SHARE_COLUMNS = ["town", "place_type", "n_residents", "share_early", "share_late"]
-_EXPECTED = ["expected_early", "expected_late", "expected_other"]
+NIGHT_SHARE_COLUMN = "share_evening"
+RESIDENT_SHARE_COLUMNS = SHARE_COLUMNS + [NIGHT_SHARE_COLUMN]
 #: Expectations closer than this to a whole number are that number (n x share in floating point).
 _INTEGER_TOLERANCE = 1e-9
 _INTEGRALITY_TOLERANCE = 1e-7
@@ -127,11 +155,22 @@ def _require(frame: pd.DataFrame, columns, where: str) -> None:
         raise KeyError(f"{where}: the frame lacks the column(s) {missing}")
 
 
+def incommuter_classes(night: bool) -> tuple:
+    """The columns of the whole-number table: :data:`INCOMMUTER_CLASSES_WITH_NIGHT` with the night days on, else
+    :data:`INCOMMUTER_CLASSES`."""
+    return INCOMMUTER_CLASSES_WITH_NIGHT if night else INCOMMUTER_CLASSES
+
+
+def _share_classes(night: bool) -> tuple:
+    """The classes whose share the expectation reads from the shares frame (``other`` is the rest of the cell)."""
+    return ("early", "late", NIGHT_CLASS) if night else ("early", "late")
+
+
 # -- 1. resident shares ----------------------------------------------------------------------------------------
 
 
 def resident_class_shares(residents: pd.DataFrame, *, prior_strength: float) -> pd.DataFrame:
-    """Share with an early and with a late day per town and place type, and per place type in the region.
+    """Share with an early, a late and an evening day per town and place type, and per place type in the region.
 
     Parameters
     ----------
@@ -144,9 +183,9 @@ def resident_class_shares(residents: pd.DataFrame, *, prior_strength: float) -> 
     Returns
     -------
     pd.DataFrame
-        ``town, place_type, n_residents, share_early, share_late``: one row per pair that occurs, with
-        ``(n x raw + k x region) / (n + k)``, and one raw row per place type with ``town == REGION_TOWN``. A place
-        type without a resident at work in the whole region has no row.
+        :data:`RESIDENT_SHARE_COLUMNS` (``town, place_type, n_residents, share_early, share_late, share_evening``): one row per
+        pair that occurs, each share ``(n x raw + k x region) / (n + k)``, and one raw row per place type with
+        ``town == REGION_TOWN``. A place type without a resident at work in the whole region has no row.
     """
     _require(residents, ("town", "place_type", "work_time_class"), "resident_class_shares")
     k = float(prior_strength)
@@ -160,21 +199,23 @@ def resident_class_shares(residents: pd.DataFrame, *, prior_strength: float) -> 
     frame = pd.DataFrame({"town": residents["town"].astype(str).to_numpy(),
                           "place_type": residents["place_type"].astype(str).to_numpy(),
                           "early": (residents["work_time_class"] == "early").to_numpy(dtype=float),
-                          "late": (residents["work_time_class"] == "late").to_numpy(dtype=float)})
+                          "late": (residents["work_time_class"] == "late").to_numpy(dtype=float),
+                          NIGHT_CLASS: (residents["work_time_class"] == NIGHT_CLASS).to_numpy(dtype=float)})
 
     def summary(keys):
         grouped = frame.groupby(keys, sort=True)
         return pd.DataFrame({"n_residents": grouped.size(), "share_early": grouped["early"].mean(),
-                             "share_late": grouped["late"].mean()}).reset_index()
+                             "share_late": grouped["late"].mean(),
+                             "share_evening": grouped[NIGHT_CLASS].mean()}).reset_index()
 
     region = summary(["place_type"])
     pairs = summary(["town", "place_type"]).merge(region, on="place_type", suffixes=("", "_region"))
     n = pairs["n_residents"].to_numpy(dtype=float)
-    for cls in ("early", "late"):
+    for cls in ("early", "late", NIGHT_CLASS):
         raw, prior = pairs[f"share_{cls}"].to_numpy(), pairs[f"share_{cls}_region"].to_numpy()
         pairs[f"share_{cls}"] = (n * raw + k * prior) / (n + k)
     region.insert(0, "town", REGION_TOWN)
-    out = pd.concat([pairs[SHARE_COLUMNS], region[SHARE_COLUMNS]], ignore_index=True)
+    out = pd.concat([pairs[RESIDENT_SHARE_COLUMNS], region[RESIDENT_SHARE_COLUMNS]], ignore_index=True)
     out["n_residents"] = out["n_residents"].astype("int64")
     return out
 
@@ -201,14 +242,15 @@ def _agent_keys(agents: pd.DataFrame, *, with_site: bool = False) -> pd.DataFram
     return keys
 
 
-def _floor_by_site(site_floor_shares: pd.DataFrame) -> pd.DataFrame:
-    """``early`` and ``late`` floor share (fractions of 1) per site, from ``site_id, shift_class, floor_share``.
+def _floor_by_site(site_floor_shares: pd.DataFrame, floor_classes=FLOOR_CLASSES) -> pd.DataFrame:
+    """The floor share (fractions of 1) of every class of ``floor_classes`` per site, from ``site_id, shift_class,
+    floor_share``.
 
     Raises ``ValueError`` for a site listed twice per class, a share outside [0, 1] or not finite, a site without a
-    row for both classes, and the site id :data:`NO_SITE`.
+    row for every class, and the site id :data:`NO_SITE`.
     """
     _require(site_floor_shares, ("site_id", "shift_class", "floor_share"), "expected_class_counts (site_floor_shares)")
-    table = site_floor_shares[site_floor_shares["shift_class"].isin(FLOOR_CLASSES)]
+    table = site_floor_shares[site_floor_shares["shift_class"].isin(floor_classes)]
     table = table.assign(site_id=table["site_id"].astype(str), floor_share=table["floor_share"].astype(float))
     if table.duplicated(["site_id", "shift_class"]).any():
         raise ValueError("expected_class_counts: site_floor_shares repeats a site and class")
@@ -217,15 +259,15 @@ def _floor_by_site(site_floor_shares: pd.DataFrame) -> pd.DataFrame:
     share = table["floor_share"].to_numpy()
     if not (np.isfinite(share).all() and ((share >= 0) & (share <= 1)).all()):
         raise ValueError("expected_class_counts: a floor share is not a finite fraction in [0, 1]")
-    by_site = table.pivot(index="site_id", columns="shift_class", values="floor_share").reindex(columns=list(FLOOR_CLASSES))
+    by_site = table.pivot(index="site_id", columns="shift_class", values="floor_share").reindex(columns=list(floor_classes))
     if by_site.isna().any().any():
-        raise ValueError("expected_class_counts: site_floor_shares lacks a floor share for early or late at site(s) "
-                         f"{sorted(by_site.index[by_site.isna().any(axis=1)])}")
+        raise ValueError(f"expected_class_counts: site_floor_shares lacks a floor share for {' or '.join(floor_classes)} "
+                         f"at site(s) {sorted(by_site.index[by_site.isna().any(axis=1)])}")
     return by_site
 
 
 def expected_class_counts(agents: pd.DataFrame, shares: pd.DataFrame, *,
-                          site_floor_shares: pd.DataFrame | None = None) -> pd.DataFrame:
+                          site_floor_shares: pd.DataFrame | None = None, night: bool = False) -> pd.DataFrame:
     """Per district (the workplace district) and cell (``town``, ``place_type``): agents, shares and expectations.
 
     ``agents``: ``agent_id, district, town, place_type`` (``place_type`` missing or :data:`NO_PLACE` for a workplace
@@ -249,21 +291,31 @@ def expected_class_counts(agents: pd.DataFrame, shares: pd.DataFrame, *,
     ``attrs["site_floor_coverage"]``: ``n_agents``, ``agents_at_floor_sites``, ``listed_sites``,
     ``listed_sites_with_agent`` and ``sites_without_agent`` (the listed sites no agent works at; a warning when
     the table is not empty and matches no agent).
+
+    ``night`` (default ``False``: the frame above, the shares frame needs no ``share_evening``): the night days of
+    the module docstring. The shares frame then needs ``share_evening`` (with the same region fallback), the frame
+    gains ``share_evening`` and ``expected_evening`` (``expected_other`` is the rest after the three classes), with
+    floor shares also ``residents_expected_evening`` and ``floor_share_evening`` (the night floor of the site from
+    the ``evening`` rows of ``site_floor_shares``, which then must list it), and ``attrs["site_floor"]`` covers the
+    classes of :data:`FLOOR_CLASSES_WITH_NIGHT`.
     """
-    _require(shares, SHARE_COLUMNS, "expected_class_counts (shares)")
+    share_classes = _share_classes(night)
+    share_columns = [f"share_{cls}" for cls in share_classes]
+    floor_classes = FLOOR_CLASSES_WITH_NIGHT if night else FLOOR_CLASSES
+    _require(shares, ["town", "place_type", "n_residents"] + share_columns, "expected_class_counts (shares)")
     with_site = site_floor_shares is not None
     keys = _agent_keys(agents, with_site=with_site)
     cell_keys = ["district", "town", "place_type"] + (["site_id"] if with_site else [])
     shares = shares.assign(town=shares["town"].astype(str), place_type=shares["place_type"].astype(str))
     is_region = shares["town"] == REGION_TOWN
-    by_cell = shares[~is_region].set_index(["town", "place_type"])[["share_early", "share_late"]]
-    by_region = shares[is_region].set_index("place_type")[["share_early", "share_late"]]
+    by_cell = shares[~is_region].set_index(["town", "place_type"])[share_columns]
+    by_region = shares[is_region].set_index("place_type")[share_columns]
     if by_cell.index.duplicated().any() or by_region.index.duplicated().any():
         raise ValueError("expected_class_counts: the shares frame repeats a cell or a region row")
     cells = keys.groupby(cell_keys, sort=True).size().rename("n_agents").reset_index()
-    cell_rows = dict(zip(by_cell.index, zip(by_cell["share_early"], by_cell["share_late"])))
-    region_rows = dict(zip(by_region.index, zip(by_region["share_early"], by_region["share_late"])))
-    priors, early, late = [], [], []
+    cell_rows = dict(zip(by_cell.index, zip(*[by_cell[column] for column in share_columns])))
+    region_rows = dict(zip(by_region.index, zip(*[by_region[column] for column in share_columns])))
+    priors, values = [], {cls: [] for cls in share_classes}
     for town, place_type in zip(cells["town"], cells["place_type"]):
         if place_type == NO_PLACE:
             prior, row = PRIOR_NO_PLACE, None
@@ -274,25 +326,35 @@ def expected_class_counts(agents: pd.DataFrame, shares: pd.DataFrame, *,
         else:
             prior, row = PRIOR_NONE, None
         priors.append(prior)
-        early.append(0.0 if row is None else float(row[0]))
-        late.append(0.0 if row is None else float(row[1]))
+        for k, cls in enumerate(share_classes):
+            values[cls].append(0.0 if row is None else float(row[k]))
     cells.insert(len(cell_keys), "prior", priors)
-    cells["share_early"], cells["share_late"] = early, late
+    for cls in share_classes:
+        cells[f"share_{cls}"] = values[cls]
     n = cells["n_agents"].to_numpy(dtype=float)
     if with_site:
-        cells["residents_expected_early"] = n * cells["share_early"].to_numpy()
-        cells["residents_expected_late"] = n * cells["share_late"].to_numpy()
-        floor_stats, floor_coverage = _lift_to_floor_shares(cells, _floor_by_site(site_floor_shares))
-    bad = (cells["share_early"] < 0) | (cells["share_late"] < 0) | (cells["share_early"] + cells["share_late"] > 1 + 1e-12)
+        for cls in share_classes:
+            cells[f"residents_expected_{cls}"] = n * cells[f"share_{cls}"].to_numpy()
+        floor_stats, floor_coverage = _lift_to_floor_shares(cells, _floor_by_site(site_floor_shares, floor_classes),
+                                                            floor_classes)
+    bad = cells[share_columns[0]] < 0
+    total = cells[share_columns[0]]
+    for column in share_columns[1:]:
+        bad = bad | (cells[column] < 0)
+        total = total + cells[column]
+    bad = bad | (total > 1 + 1e-12)
     if bad.any():
-        named = [tuple(row[:-2]) + (f"early {row[-2]:.4f}", f"late {row[-1]:.4f}")
-                 for row in cells.loc[bad, cell_keys + ["share_early", "share_late"]].itertuples(index=False)][:5]
+        width = len(cell_keys)
+        named = [tuple(row[:width]) + tuple(f"{cls} {value:.4f}" for cls, value in zip(share_classes, row[width:]))
+                 for row in cells.loc[bad, cell_keys + share_columns].itertuples(index=False)][:5]
         raise ValueError(f"expected_class_counts: shares outside [0, 1] or summing above 1 in {int(bad.sum())} cell(s)"
                          + (" (after the floor shares)" if with_site else "")
                          + f"; first cells ({', '.join(cell_keys)}, shares): {named}")
-    cells["expected_early"] = n * cells["share_early"].to_numpy()
-    cells["expected_late"] = n * cells["share_late"].to_numpy()
-    cells["expected_other"] = np.clip(n - cells["expected_early"] - cells["expected_late"], 0.0, None)
+    rest = n
+    for cls in share_classes:
+        cells[f"expected_{cls}"] = n * cells[f"share_{cls}"].to_numpy()
+        rest = rest - cells[f"expected_{cls}"]
+    cells["expected_other"] = np.clip(rest, 0.0, None)
     by_prior = cells.groupby("prior")["n_agents"].sum()
     cells.attrs.update({"n_agents": int(n.sum()), **{
         f"n_{name}": int(by_prior.get(name, 0)) for name in (PRIOR_CELL, PRIOR_REGION, PRIOR_NONE, PRIOR_NO_PLACE)}})
@@ -302,9 +364,9 @@ def expected_class_counts(agents: pd.DataFrame, shares: pd.DataFrame, *,
     return cells
 
 
-def _lift_to_floor_shares(cells: pd.DataFrame, floor: pd.DataFrame) -> tuple:
-    """Raise ``share_early`` and ``share_late`` of ``cells`` (in place) at the sites of ``floor`` to the floor share
-    where the residents' share is lower; adds ``floor_share_early`` and ``floor_share_late``. Returns ``(stats,
+def _lift_to_floor_shares(cells: pd.DataFrame, floor: pd.DataFrame, floor_classes=FLOOR_CLASSES) -> tuple:
+    """Raise ``share_<class>`` of ``cells`` (in place) for every class of ``floor_classes`` at the sites of ``floor``
+    to the floor share where the residents' share is lower; adds ``floor_share_<class>``. Returns ``(stats,
     coverage)``, the two ``attrs`` of :func:`expected_class_counts` (``site_floor``, ``site_floor_coverage``), and logs
     both with their denominators; warns when the table lists sites and no agent works at one of them."""
     at_floor = cells["site_id"].isin(floor.index).to_numpy()
@@ -315,7 +377,7 @@ def _lift_to_floor_shares(cells: pd.DataFrame, floor: pd.DataFrame) -> tuple:
     coverage = {"n_agents": int(n.sum()), "agents_at_floor_sites": int(n[at_floor].sum()),
                 "listed_sites": int(len(floor)), "listed_sites_with_agent": len(with_agent),
                 "sites_without_agent": without_agent}
-    for cls in FLOOR_CLASSES:
+    for cls in floor_classes:
         floor_share = cells["site_id"].map(floor[cls]).to_numpy(dtype=float)
         residents = cells[f"share_{cls}"].to_numpy()
         raised = at_floor & (floor_share > residents)
@@ -386,12 +448,13 @@ def _solve_table(cost, low, high, rows, totals):
 
 
 def _allocate_table(expected: np.ndarray, n_agents: np.ndarray, rng: np.random.Generator) -> np.ndarray:
-    """Whole-number table cells x (early, late, other) of one district (see :func:`allocate_incommuter_classes`)."""
+    """Whole-number table cells x classes (early, late, other; with the night days evening, early, late, other) of
+    one district (see :func:`allocate_incommuter_classes`)."""
     expected = _snap(np.asarray(expected, dtype=float))
     low, high = np.floor(expected), np.ceil(expected)
     sums = _snap(expected.sum(axis=0))
     total = int(n_agents.sum())
-    # Drawn first, three per cell, so the stream does not depend on which totals turn out feasible.
+    # Drawn first, one per cell and class, so the stream does not depend on which totals turn out feasible.
     draws = rng.exponential(size=expected.shape)
     fraction = expected - low
     cost = np.where(high > low, draws / np.where(fraction > 0, fraction, 1.0), 0.0)
@@ -408,7 +471,7 @@ def _allocate_table(expected: np.ndarray, n_agents: np.ndarray, rng: np.random.G
 
 
 def allocate_incommuter_classes(agents: pd.DataFrame, shares: pd.DataFrame, *, random_seed: int,
-                                site_floor_shares: pd.DataFrame | None = None) -> pd.Series:
+                                site_floor_shares: pd.DataFrame | None = None, night: bool = False) -> pd.Series:
     """Early, late or other per agent: one whole-number table per district (the caller passes the workplace district), not draws.
 
     1. Per cell the three expectations ``n x share_early``, ``n x share_late`` and the rest (:func:`expected_class_counts`).
@@ -430,35 +493,42 @@ def allocate_incommuter_classes(agents: pd.DataFrame, shares: pd.DataFrame, *, r
     ``site_floor_shares`` (default ``None``) is passed to :func:`expected_class_counts`: the cells then also hold the
     site, and the table of a district is built on these cells; without it everything above is as before.
 
-    Returns a Series indexed by ``agent_id`` (input order) with values in :data:`INCOMMUTER_CLASSES`;
-    ``attrs["district_report"]`` (district, class, expected, allocated), ``attrs["cells"]`` (the expectation frame
-    with the allocated counts) and ``attrs["counts"]`` (the prior counts of :func:`expected_class_counts`); with floor shares also
-    ``attrs["site_floor"]`` and ``attrs["site_floor_coverage"]`` (the counts of that function).
+    ``night`` (default ``False``) is passed to :func:`expected_class_counts`: the table then has the four columns of
+    :data:`INCOMMUTER_CLASSES_WITH_NIGHT` (one exponential draw per cell and class), and everything above holds for
+    them.
+
+    Returns a Series indexed by ``agent_id`` (input order) with values in :data:`INCOMMUTER_CLASSES` (with the night
+    days :data:`INCOMMUTER_CLASSES_WITH_NIGHT`); ``attrs["district_report"]`` (district, class, expected,
+    allocated), ``attrs["cells"]`` (the expectation frame with the allocated counts) and ``attrs["counts"]`` (the
+    prior counts of :func:`expected_class_counts`); with floor shares also ``attrs["site_floor"]`` and
+    ``attrs["site_floor_coverage"]`` (the counts of that function).
     """
-    cells = expected_class_counts(agents, shares, site_floor_shares=site_floor_shares)
+    classes_of_table = incommuter_classes(night)
+    expected_columns = [f"expected_{cls}" for cls in classes_of_table]
+    cells = expected_class_counts(agents, shares, site_floor_shares=site_floor_shares, night=night)
     cell_keys = ["district", "town", "place_type"] + (["site_id"] if site_floor_shares is not None else [])
     keys = _agent_keys(agents, with_site=site_floor_shares is not None).sort_values(cell_keys + ["agent_id"],
                                                                                    kind="stable")
     members = {key: group["agent_id"].to_numpy() for key, group in keys.groupby(cell_keys)}
     classes = {}
-    allocated = np.zeros((len(cells), 3), dtype=int)
+    allocated = np.zeros((len(cells), len(classes_of_table)), dtype=int)
     report = []
     for district, frame in cells.groupby("district", sort=True):
         rng = _district_rng(random_seed, district)
-        table = _allocate_table(frame[_EXPECTED].to_numpy(), frame["n_agents"].to_numpy(), rng)
+        table = _allocate_table(frame[expected_columns].to_numpy(), frame["n_agents"].to_numpy(), rng)
         allocated[frame.index.to_numpy()] = table
         for counts, *cell in zip(table, *[frame[column] for column in cell_keys[1:]]):
             ids = members[(district, *cell)]
             shuffled = ids[rng.permutation(len(ids))]
-            labels = np.repeat(np.array(INCOMMUTER_CLASSES, dtype=object), counts)
+            labels = np.repeat(np.array(classes_of_table, dtype=object), counts)
             classes.update(zip(shuffled, labels))
-        for k, cls in enumerate(INCOMMUTER_CLASSES):
-            report.append({"district": district, "class": cls, "expected": float(frame[_EXPECTED[k]].sum()),
+        for k, cls in enumerate(classes_of_table):
+            report.append({"district": district, "class": cls, "expected": float(frame[expected_columns[k]].sum()),
                            "allocated": int(table[:, k].sum())})
     out = pd.Series([classes[a] for a in agents["agent_id"]], index=pd.Index(agents["agent_id"], name="agent_id"),
                     name="incommuter_class", dtype=object)
     cells = cells.copy()
-    for k, cls in enumerate(INCOMMUTER_CLASSES):
+    for k, cls in enumerate(classes_of_table):
         cells[f"allocated_{cls}"] = allocated[:, k]
     out.attrs["district_report"] = pd.DataFrame(report, columns=["district", "class", "expected", "allocated"])
     out.attrs["cells"] = cells
@@ -475,11 +545,13 @@ def allocate_incommuter_classes(agents: pd.DataFrame, shares: pd.DataFrame, *, r
 
 
 def fairness_by_cell_size(cells: pd.DataFrame) -> list:
-    """Expected against allocated per class, summed over the cells of each size (the measured fairness)."""
+    """Expected against allocated per class, summed over the cells of each size (the measured fairness); the classes
+    are those the cells were allocated (``allocated_<class>`` columns)."""
+    allocated_classes = [cls for cls in INCOMMUTER_CLASSES_WITH_NIGHT if f"allocated_{cls}" in cells.columns]
     rows = []
     for size, frame in cells.groupby("n_agents", sort=True):
         row = {"cell_size": int(size), "n_cells": int(len(frame))}
-        for cls in INCOMMUTER_CLASSES:
+        for cls in allocated_classes:
             row[f"expected_{cls}"] = float(frame[f"expected_{cls}"].sum())
             row[f"allocated_{cls}"] = int(frame[f"allocated_{cls}"].sum())
         rows.append(row)
@@ -524,10 +596,12 @@ def donor_work_stays(hts_trips: pd.DataFrame, person_col: str) -> pd.DataFrame:
     :data:`START_SITUATION_ELSEWHERE`) or ``first_leg_start_unknown`` (any other value, missing included).
 
     Returns ``person, arrival_s, departure_s, trip_in_departure_s, trip_out_arrival_s, entered_from_home,
-    left_for_home, left_by_untimed_leg, first_leg_not_from_home, first_leg_start_unknown`` (seconds after midnight;
-    NaN where a stay is not
+    left_for_home, left_by_untimed_leg, first_leg_not_from_home, first_leg_start_unknown, ends_day_open`` (seconds
+    after midnight; NaN where a stay is not
     closed or is left by a leg without departure time; ``left_by_untimed_leg`` marks the second case, e.g. the MiD
-    summary leg of regular business trips that follows the arrival at work).
+    summary leg of regular business trips that follows the arrival at work). ``ends_day_open``: no trip follows the
+    stay, or only a synthetic return (no observation): the ``terminal`` of ``work_time_classes``, read by the night
+    pool of :func:`donor_pools`.
 
     The trips must carry ``followed_by_dropped_leg`` and ``time_imputed`` complete and False everywhere; else it
     raises (:func:`_require_no_dropped_successor_nor_imputed_time` says why this rule does not read them).
@@ -565,6 +639,8 @@ def donor_work_stays(hts_trips: pd.DataFrame, person_col: str) -> pd.DataFrame:
         "left_by_untimed_leg": (closes & next_departure.isna()).to_numpy(dtype=bool),
         "first_leg_not_from_home": first_not_home,
         "first_leg_start_unknown": first_unknown,
+        "ends_day_open": (~own["_has_next"].astype(bool)
+                          | own["_next__closure"].fillna(False).astype(bool)).to_numpy(dtype=bool),
     })
 
 
@@ -597,6 +673,34 @@ def _last_stay_class(own: pd.DataFrame) -> str:
     ``stay_class``), chosen by ``work_time_classes.last_stays``, the choice of the person rule."""
     last = _wtc.last_stays(own.assign(arrival_min=own["arrival_s"].astype(float) / 60.0), ["person"])
     return str(last["stay_class"].iloc[0])
+
+
+def _night_pool_or(own: pd.DataFrame, reason: str, nan4: tuple) -> tuple:
+    """The pool result of a donor that today is left out under ``reason`` (``unclosed_stay`` or
+    ``evening_stay_closed_after_midnight``), with the night days on.
+
+    The person rule (``work_time_classes.classify_persons`` on the donor's stays, ``terminal`` = ``ends_day_open``)
+    decides whether the day is ``evening``; the stay that makes it so is the donor's LAST stay
+    (``work_time_classes.last_stays``, the rule's choice). Entered from home: the evening pool with the four times of
+    that stay (departure and return NaN for an open stay). Entered by the diary's first leg whose start MiD records
+    elsewhere or not at all: the first-leg reasons, as for the shift stays. Otherwise (not an evening day, or entered
+    from another place): ``reason``.
+    """
+    frame = own.assign(arrival_min=own["arrival_s"].astype(float) / 60.0,
+                       departure_min=own["departure_s"].astype(float) / 60.0,
+                       terminal=own["ends_day_open"].astype(bool))
+    person_class = _wtc.classify_persons(frame, ["person"], log=False)
+    if person_class.empty or person_class["work_time_class"].iloc[0] != NIGHT_CLASS:
+        return NOT_REPRESENTABLE, reason, nan4
+    stay = _wtc.last_stays(frame, ["person"]).iloc[0]
+    if bool(stay["entered_from_home"]):
+        times = (stay["trip_in_departure_s"], stay["arrival_s"], stay["departure_s"], stay["trip_out_arrival_s"])
+        return NIGHT_CLASS, "", tuple(float(v) for v in times)
+    if bool(stay["first_leg_not_from_home"]):
+        return NOT_REPRESENTABLE, REASON_FIRST_LEG_NOT_FROM_HOME, nan4
+    if bool(stay["first_leg_start_unknown"]):
+        return NOT_REPRESENTABLE, REASON_FIRST_LEG_START_UNKNOWN, nan4
+    return NOT_REPRESENTABLE, reason, nan4
 
 
 def _picked_commute_trips(ordered: pd.DataFrame) -> tuple:
@@ -671,7 +775,7 @@ def _check_admitted_times(pools: pd.DataFrame, person_col: str) -> None:
             f"work arrival (e.g. {list(pools.loc[reversed_days, person_col][:5])}); the pool rules must leave them out")
 
 
-def donor_pools(donors: pd.DataFrame, hts_trips: pd.DataFrame, person_col: str) -> pd.DataFrame:
+def donor_pools(donors: pd.DataFrame, hts_trips: pd.DataFrame, person_col: str, *, night: bool = False) -> pd.DataFrame:
     """The pool of every donor and the four times it gives the agent's plan.
 
     * ``early`` / ``late``: the donor has a stay of that class (``classify_stay``) entered from home and left for
@@ -686,7 +790,8 @@ def donor_pools(donors: pd.DataFrame, hts_trips: pd.DataFrame, person_col: str) 
       ``evening_stay_closed_after_midnight`` (no shift stay from home to home, and the donor's LAST stay at the own
       workplace, chosen as the person rule chooses it (``work_time_classes.last_stays``), is one ``classify_stay``
       calls ``evening``: an arrival in the evening window closed by a readable departure after midnight, a night
-      shift; commuters from outside get no night shift, ADR-0219 decision 14; an earlier such stay decides nothing,
+      shift; without the night days commuters from outside get no night shift, ADR-0219 decision 14, with them see
+      ``night`` below; an earlier such stay decides nothing,
       as in the person rule, and such a donor is left out by the later rules),
       ``untimed_leg_after_arrival`` (no shift stay from home to home and a stay at the own workplace left by a leg
       without departure time, e.g. the MiD summary leg of regular business trips: the stay has no end to classify),
@@ -706,11 +811,20 @@ def donor_pools(donors: pd.DataFrame, hts_trips: pd.DataFrame, person_col: str) 
     Final invariant: an admitted donor whose emitted work departure is not after its work arrival raises (both
     finite); the rules above leave no such donor.
 
+    ``night`` (default ``False``: everything above): the night days of the module docstring. A donor the rules above
+    leave out as ``unclosed_stay`` or ``evening_stay_closed_after_midnight`` enters the pool ``evening`` when the
+    person rule calls its day ``evening`` and its last stay at the own workplace was entered from home
+    (:func:`_night_pool_or`); its times are those of that stay (``plan_depart_work_s`` and ``plan_arrive_home_s`` NaN
+    for an open stay). A last evening stay entered by a first leg that MiD records as not from home, or without a
+    start, takes the first-leg reasons; any other such donor keeps its reason. The early, late and ordinary pools
+    are the same as without the switch.
+
     The commute length a donor is matched on stays its person-level value (``mid_donor``: the first way from home to
     work), also when the shift is a later stay: a proxy at the level of the person (ADR-0219, decision 14).
 
     Returns ``donors`` (same rows and order) plus ``pool``, ``reason`` (empty for an admitted donor) and
-    :data:`PLAN_TIME_COLUMNS`; ``attrs``: ``pools`` (donors per pool) and ``not_representable`` (per reason).
+    :data:`PLAN_TIME_COLUMNS`; ``attrs``: ``pools`` (donors per pool of :func:`incommuter_classes`) and
+    ``not_representable`` (per reason).
     """
     _require(donors, (person_col,), "donor_pools")
     ids = set(donors[person_col])
@@ -746,13 +860,17 @@ def donor_pools(donors: pd.DataFrame, hts_trips: pd.DataFrame, person_col: str) 
         elif (own["departure_s"].isna() & ~own["left_by_untimed_leg"]).any():
             # A stay that is never closed (typically a night duty: an evening arrival that ends the diary, or a stay
             # closed only by a synthetic return): the commute times would return the outbound trip twice or a
-            # departure nobody reported, and commuters from outside get no night shift (ADR-0219, decision 14).
-            result[pid] = (NOT_REPRESENTABLE, REASON_UNCLOSED, nan4)
+            # departure nobody reported. Without the night days commuters from outside get no night shift (ADR-0219,
+            # decision 14); with them an evening day entered from home is a night donor (_night_pool_or).
+            result[pid] = (_night_pool_or(own, REASON_UNCLOSED, nan4) if night
+                           else (NOT_REPRESENTABLE, REASON_UNCLOSED, nan4))
         elif _last_stay_class(own) == "evening":
             # The last stay is a night shift closed by a readable departure after midnight (the evening class of
-            # work_time_classes): no night shift for commuters from outside (ADR-0219, decision 14), so the donor
-            # is in no pool. Counted apart from unclosed_stay: here the end of the night is observed.
-            result[pid] = (NOT_REPRESENTABLE, REASON_EVENING_CLOSED_AFTER_MIDNIGHT, nan4)
+            # work_time_classes). Without the night days: no night shift for commuters from outside (ADR-0219,
+            # decision 14), so the donor is in no pool, counted apart from unclosed_stay (here the end of the night
+            # is observed); with them a night donor when entered from home.
+            result[pid] = (_night_pool_or(own, REASON_EVENING_CLOSED_AFTER_MIDNIGHT, nan4) if night
+                           else (NOT_REPRESENTABLE, REASON_EVENING_CLOSED_AFTER_MIDNIGHT, nan4))
         elif own["departure_s"].isna().any():
             # A stay left by a leg without departure time (the MiD summary leg of regular business trips): the stay
             # has no end, so its class is unknown. Not a night duty; counted apart so the two causes stay readable.
@@ -792,7 +910,7 @@ def donor_pools(donors: pd.DataFrame, hts_trips: pd.DataFrame, person_col: str) 
         out[column] = np.array([r[2][k] for r in rows], dtype=float)
     _check_admitted_times(out, person_col)
     unique = out.drop_duplicates(person_col)
-    out.attrs["pools"] = {cls: int((unique["pool"] == cls).sum()) for cls in INCOMMUTER_CLASSES}
+    out.attrs["pools"] = {cls: int((unique["pool"] == cls).sum()) for cls in incommuter_classes(night)}
     out.attrs["not_representable"] = {reason: int((unique["reason"] == reason).sum()) for reason in REASONS}
     n = len(unique)
     n_out = sum(out.attrs["not_representable"].values())
