@@ -338,3 +338,111 @@ def test_invalid_adult_education_settings_are_refused(min_age, slope, radius, ke
     from braunschweig.synthesis.locations.education_gravity import check_adult_education_settings
     with pytest.raises(ValueError, match=key):
         check_adult_education_settings(min_age, slope, radius)
+
+
+# #746 (ADR-0227): with the venue switch ON the adults choose among the committed adult learning venues, weighted by
+# teaching places, with the same distance decay; with the switch OFF (no venue frame) the code is today's.
+
+def _venues(rows):
+    """Adult learning venues as the stage ``adult_learning_venues`` returns them: ``[(id, x, y, capacity), ...]``."""
+    return gpd.GeoDataFrame({
+        "location_id": [r[0] for r in rows], "commune_id": ["031010000000"] * len(rows),
+        "capacity": [float(r[3]) for r in rows], "audience": "general", "venue_type": "language",
+        "venue_evidence": "documented", "geometry": [Point(r[1], r[2]) for r in rows]}, crs="EPSG:25832")
+
+
+def _mixed_persons():
+    ages = [4, 7, 12, 17, 30, 43, 55] * 6
+    points = np.random.RandomState(5).uniform(-3000, 3000, (len(ages), 2))
+    return gpd.GeoDataFrame({"person_id": range(1, len(ages) + 1), "age": ages, "home_rs7": [72] * len(ages),
+                             "geometry": [Point(x, y) for x, y in points]}, crs="EPSG:25832")
+
+
+# The location ids of the code BEFORE the venue switch existed (commit 0560c337), seed 1234 on _mixed_persons:
+# schools and universities with uniform weights for the adults. Captured by running that code, not re-implemented.
+_LOCATIONS_BEFORE_THE_VENUE_SWITCH = [
+    "g1", "g1", "g1", "g1", "g1", "g1", "s1", "s1", "s1", "s1", "s1", "s1", "o1", "o1", "b1", "b1", "b1", "b1",
+    "kita_b", "kita_b", "kita_a", "kita_b", "kita_a", "kita_b", "uni_a", "o1", "b1", "g1", "b1", "b1", "g1",
+    "uni_a", "o1", "uni_a", "g1", "g1", "g1", "b1", "o1", "o1", "g1", "o1"]
+
+
+def test_adults_choose_among_venues_by_places_and_distance():
+    # Two venues 3 km from the adults, 1 and 3 teaching places: the same distance decay for both, so the share at
+    # the larger one is 3/4 (binomial standard error 0.007 at 4000 adults; a correct draw misses [0.72, 0.78] with
+    # probability below 1e-4). The venue frame carries the places as ``capacity``.
+    out = assign_education_locations(
+        _adults(4000, 43), _nds_schools(), _universities(), _kita(), _adult_cfg(), rng=np.random.RandomState(7),
+        df_adult_venues=_venues([("adult_small", 3000.0, 0.0, 1), ("adult_large", 0.0, 3000.0, 3)]))
+    share_large = (out["location_id"] == "adult_large").mean()
+    assert 0.72 <= share_large <= 0.78
+    assert set(out["location_id"]) == {"adult_small", "adult_large"}
+
+
+def test_with_venues_every_adult_sits_at_a_venue():
+    out = assign_education_locations(
+        _mixed_persons(), _nds_schools(), _universities(), _kita(), _adult_cfg(), rng=np.random.RandomState(1234),
+        df_adult_venues=_venues([("adult_v1", 1500.0, 0.0, 4), ("adult_v2", -2500.0, 1000.0, 2)]))
+    ages = _mixed_persons().set_index("person_id")["age"]
+    out_ages = out["person_id"].map(ages)
+    at_venue = out["location_id"].str.startswith("adult_")
+    assert at_venue[out_ages >= 30].all()                       # no school or university id among the adults
+    assert not at_venue[out_ages < 30].any()                    # the venues belong to the adult draw only
+    assert out.loc[at_venue, "commune_id"].eq("031010000000").all()
+    assert out.loc[at_venue, "geometry"].map(lambda p: (p.x, p.y)).isin([(1500.0, 0.0), (-2500.0, 1000.0)]).all()
+
+
+def test_venue_switch_off_keeps_todays_assignments():
+    for kwargs in ({}, {"df_adult_venues": None}):
+        out = assign_education_locations(_mixed_persons(), _nds_schools(), _universities(), _kita(), _adult_cfg(),
+                                         rng=np.random.RandomState(1234), **kwargs)
+        assert out["location_id"].tolist() == _LOCATIONS_BEFORE_THE_VENUE_SWITCH
+
+
+def _routed_persons():
+    """Under the student-status routing: pupils and a Kita child, non-student adults (adult education) and adult
+    apprentices and pupils (``bbs_adult``, drawn after the adults); nobody studies, so the university step is empty."""
+    ages = [4, 7, 12, 17, 43, 52, 24, 33, 22, 61, 38] * 5
+    taet = [3, 9, 9, 9, 3, 7, 8, 9, 9, 3, 3] * 5
+    points = np.random.RandomState(11).uniform(-3000, 3000, (len(ages), 2))
+    return gpd.GeoDataFrame({"person_id": range(1, len(ages) + 1), "age": ages, "P_TAET": taet,
+                             "home_rs7": [72] * len(ages), "geometry": [Point(x, y) for x, y in points]},
+                            crs="EPSG:25832")
+
+
+def _flow_inputs():
+    from braunschweig.synthesis.locations.education_gravity import UniversityFlowInputs
+    return UniversityFlowInputs(seed=None, shares=None, dropped_destinations=[], home_kreis=None, leg_km=None,
+                                day_state=None, rule="home_distance", fit_tolerance=1e-6, fit_max_iterations=10,
+                                fallback_warn_share=0.25, rng=np.random.default_rng(3))
+
+
+def test_venue_switch_leaves_every_other_level_unchanged():
+    cfg = dict(_adult_cfg(), student_flows_enabled=True)
+
+    def run(venues):
+        return assign_education_locations(_routed_persons(), _nds_schools(), _universities(), _kita(), cfg,
+                                          rng=np.random.RandomState(1234), university_flows=_flow_inputs(),
+                                          university_report={}, df_adult_venues=venues)
+    off = run(None).set_index("person_id")
+    on = run(_venues([("adult_v1", 1500.0, 0.0, 4), ("adult_v2", -2500.0, 1000.0, 2)])).set_index("person_id")
+    assert set(off.index) == set(on.index)
+    on = on.loc[off.index]
+    levels = off["routed_level"]
+    assert set(levels) >= {"kindergarten", "grundschule", "sekundar_1", "oberstufe", "bbs", "bbs_adult",
+                           "adult_education"}
+    other = levels != "adult_education"
+    assert (off.loc[other, "location_id"] == on.loc[other, "location_id"]).all()    # bbs_adult included
+    assert (levels == "bbs_adult").sum() > 0
+    assert not off.loc[~other, "location_id"].str.startswith("adult_").any()
+    assert on.loc[~other, "location_id"].str.startswith("adult_").all()
+
+
+def test_adult_beyond_the_radius_gets_the_nearest_venue_and_is_counted(capsys):
+    # Both venues lie beyond the 30 km radius (upper-Harz case): every adult takes the NEAREST venue, whatever the
+    # places, and the line of ``_log_fallback`` counts all of them as fallback.
+    out = assign_education_locations(
+        _adults(50, 43), _nds_schools(), _universities(), _kita(), _adult_cfg(), rng=np.random.RandomState(1),
+        df_adult_venues=_venues([("adult_far", 40000.0, 0.0, 1), ("adult_farther", 0.0, 55000.0, 100)]))
+    assert set(out["location_id"]) == {"adult_far"}
+    line = next(l for l in capsys.readouterr().out.splitlines() if "[education:adult_education] primary" in l)
+    assert "primary 0/50" in line and "fallback 50 (100.0%)" in line

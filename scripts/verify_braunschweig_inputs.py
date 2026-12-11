@@ -245,6 +245,15 @@ INPUTS: List[Input] = [
               "braunschweig.data.schools.kita_facilities (config key kita_site_supplements_path); the "
               "stage raises if it is missing.",
     ),
+    Input(
+        name="B18 Adult learning venues (reduced table of adult education teaching places)",
+        rel_path="braunschweig/adult_education/adult_education_venues.csv",
+        source="Committed with the repository (docs/registry/data/adult_education_venues.yml); nothing to "
+               "download. Sources per row: adult_education_venue_sources.csv in the same folder.",
+        notes="ODbL 1.0 for OSM-based points; other rows are facts from cited operator pages. Read by "
+              "braunschweig.data.schools.adult_learning_venues (config key education_adult_venues_path); the "
+              "stage raises if it is missing while education_adult_venues_enabled is true.",
+    ),
 
     # --- C: Preprocessed ALKIS / ATKIS / OSM parquets ---------------------
     Input(

@@ -21,7 +21,7 @@ and in a WARNING, never silently dropped.
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 import pandas as pd
@@ -172,18 +172,33 @@ def _build_student_pairs() -> dict:
 STUDENT_PAIRS: dict = _build_student_pairs()
 
 
-def kreis_pairs(active_entry_names) -> tuple:
-    """The pairs to measure for a run whose active KREIS entries are ``active_entry_names``.
+def _student_education_pair(item) -> KreisFinePair:
+    """The age-range pair of a student education entry given by REGISTRY name or as the active entry.
 
-    Exactly :data:`KREIS_FINE_PAIRS` when no student entry is active, so the table of such a run
+    An active entry sums ITS control columns, so the role variant of the 18-to-29 entry (ADR-0228)
+    compares all eight cells with the persons aged 18 to 29, not the four registered ones."""
+    if isinstance(item, str):
+        return STUDENT_PAIRS[item]
+    return replace(STUDENT_PAIRS[item.name],
+                   kreis_controls=tuple(column + SUFFIX_KREIS for column in kac.control_columns(item)))
+
+
+def kreis_pairs(active_entries) -> tuple:
+    """The pairs to measure for a run whose active KREIS entries are ``active_entries``.
+
+    ``active_entries`` holds the active entries or their REGISTRY names. Exactly
+    :data:`KREIS_FINE_PAIRS` when no student entry is active, so the table of such a run
     gains no row (not even a ``skipped`` one). With a student education entry the 18-plus pair
     (``education_18plus``, which that entry replaces) gives way to the age-range pair of each
-    active education entry, in its place; the pair of each active soft student entry is appended.
+    active education entry, in its place (over the columns of the active entry); the pair of each
+    active soft student entry is appended.
     """
-    names = set(active_entry_names)
+    by_name = {getattr(item, "name", item): item for item in active_entries}
+    names = set(by_name)
     if not names & kac.STUDENT_ENTRY_NAMES:
         return KREIS_FINE_PAIRS
-    education = [STUDENT_PAIRS[name] for name in _STUDENT_EDUCATION_ENTRIES if name in names]
+    education = [_student_education_pair(by_name[name]) for name in _STUDENT_EDUCATION_ENTRIES
+                 if name in names]
     pairs = []
     for pair in KREIS_FINE_PAIRS:
         if pair.label == "persons_18plus" and education:

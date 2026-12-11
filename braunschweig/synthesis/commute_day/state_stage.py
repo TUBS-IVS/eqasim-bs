@@ -82,6 +82,9 @@ _HELPER_MODULES = (_state, _matching, _state_reference, _constants, _chain_match
 #: import, whose code this stage runs without importing it itself. The gate in
 #: tests/test_audit_synpp_helper_hash.py keeps this list complete (ADR-0136).
 _DEFERRED_HELPER_MODULE_NAMES = (
+    # Weekend diary matching reuses the RegioStaR-2 mapping.
+    "braunschweig.data.bbsr.regiostar",
+    "braunschweig.popsim.stratum",
     # plan_validation and trips read the MiD day placement (issue #709 cleanup, ADR-0220).
     "braunschweig.popsim.mid_day_placement",
     "braunschweig.data.mid.reference_tables",

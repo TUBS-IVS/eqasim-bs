@@ -204,6 +204,10 @@ def _stages(people, row_order):
         "data.spatial.municipalities": gpd.GeoDataFrame(
             {"commune_id": ["031010000000"]}, geometry=[box(500000.0, 5600000.0, 700000.0, 5900000.0)], crs=CRS),
         "braunschweig.data.bbsr.regiostar": pd.DataFrame({"commune_id": ["03101000"], "regiostar7": [71]}),
+        # The venue switch is ON by default (ADR-0227); every toy person is a student, so no adult draws a venue.
+        stage.ADULT_VENUES_STAGE: gpd.GeoDataFrame(
+            {"location_id": ["adult_v1"], "commune_id": ["031010000000"], "capacity": [10.0]},
+            geometry=[Point(605000.0, 5790000.0)], crs=CRS),
         stage.HOME_ZONES_STAGE: pd.DataFrame({"household_id": people["person_id"] + 10000,
                                               "departement_id": people["kreis"]}),
         stage.TRIPS_STAGE: trips,

@@ -973,6 +973,7 @@ def test_execute_and_the_mid_adapter_hand_the_class_guard_to_run(monkeypatch, co
     (issue #709); a link that dropped it would leave the production switch without effect."""
     from braunschweig.popsim import sources
     from braunschweig.popsim.stage.config_keys import (KEY_DEPARTURE_TIME_KEEP_WORK_TIME_CLASS,
+                                                       KEY_DONOR_MATCH_EDUCATION_ROLE,
                                                        KEY_KEEP_OVERNIGHT_OPEN_ENDS)
 
     persons, wege = _persons_and_wege()
@@ -1003,8 +1004,9 @@ def test_execute_and_the_mid_adapter_hand_the_class_guard_to_run(monkeypatch, co
     values = dict(ctx.calls)
     values.update({"random_seed": 1, "data_path": "unused", "braunschweig.population.popsim.mid_dir": "unused",
                    KEY_DEPARTURE_TIME_KEEP_WORK_TIME_CLASS: configured,
-                   # the overnight answers file is not part of this plumbing test
-                   KEY_KEEP_OVERNIGHT_OPEN_ENDS: False})
+                   # the overnight answers file and the diary-compatibility evidence (it needs
+                   # the raw Wege column pkw_fmf) are not part of this plumbing test
+                   KEY_KEEP_OVERNIGHT_OPEN_ENDS: False, KEY_DONOR_MATCH_EDUCATION_ROLE: False})
 
     class _ExecuteContext:
         def config(self, key):
@@ -1030,6 +1032,7 @@ def test_execute_reports_the_departure_time_diagnostics_as_stage_info(monkeypatc
     applies it itself); for a model of this module a missing record raises."""
     from braunschweig.popsim import sources
     from braunschweig.popsim.stage.config_keys import (KEY_DEPARTURE_TIME_MODEL,
+                                                       KEY_DONOR_MATCH_EDUCATION_ROLE,
                                                        KEY_KEEP_OVERNIGHT_OPEN_ENDS)
 
     persons, wege = _persons_and_wege()
@@ -1055,7 +1058,9 @@ def test_execute_reports_the_departure_time_diagnostics_as_stage_info(monkeypatc
     values = dict(ctx.calls)
     values.update({"random_seed": 1, "data_path": "unused",
                    "braunschweig.population.popsim.mid_dir": "unused",
-                   KEY_DEPARTURE_TIME_MODEL: model, KEY_KEEP_OVERNIGHT_OPEN_ENDS: False})
+                   KEY_DEPARTURE_TIME_MODEL: model, KEY_KEEP_OVERNIGHT_OPEN_ENDS: False,
+                   # the diary-compatibility evidence needs the raw Wege column pkw_fmf
+                   KEY_DONOR_MATCH_EDUCATION_ROLE: False})
     info = {}
 
     class _ExecuteContext:
@@ -1143,6 +1148,7 @@ def test_execute_hands_the_mid_trip_build_the_wege_without_the_unused_columns(tm
     from braunschweig.popsim.unused_mid_wege_columns import UNUSED_MID_WEGE_COLUMNS
     persons, wege = _persons_and_wege_with_person_attributes()
     delivered = _with_unused_mid_wege_columns(wege)
+    delivered["pkw_fmf"] = np.resize([3, 2], len(delivered))
     handed = {}
     built = pd.DataFrame({"built": ["trip table"]})
 
@@ -1158,6 +1164,7 @@ def test_execute_hands_the_mid_trip_build_the_wege_without_the_unused_columns(tm
     configure_context = _RecordingConfigureContext()
     trips_stage.configure(configure_context)
     values = dict(configure_context.calls)
+    values["braunschweig.population.popsim.donor_match_education_role"] = False
     values.update({"random_seed": 1, "data_path": str(tmp_path),
                    "braunschweig.population.popsim.mid_dir": str(tmp_path),
                    # The column drop is independent of the overnight open-day-end flag.
@@ -1473,7 +1480,8 @@ def test_execute_reads_the_answers_only_when_the_flag_is_on(tmp_path, monkeypatc
         values = dict(configure_context.calls)
         values.update({"random_seed": 1, "data_path": str(tmp_path),
                        "braunschweig.population.popsim.mid_dir": str(tmp_path),
-                       KEY_KEEP_OVERNIGHT_OPEN_ENDS: flag})
+                       KEY_KEEP_OVERNIGHT_OPEN_ENDS: flag,
+                       "braunschweig.population.popsim.donor_match_education_role": False})
 
         class _Ctx:
             def config(self, key):
