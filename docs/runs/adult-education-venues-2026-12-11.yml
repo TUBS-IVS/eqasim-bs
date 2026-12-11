@@ -69,7 +69,7 @@ validation:
     fits by input fingerprint (PopulationSim phase 41 min).
   notes: >-
     Justified deviation from the criterion "byte for byte": the checkpoints are content-equal, and the
-    residual differences are presumed (inferred from their size, 1e-16 relative, not tested) to be floating-point
+    residual differences are presumed (inferred from their size, 1e-16 to 1e-14 relative, not tested) to be floating-point
     noise between the locked server environment and the laptop WSL2 environment of the earlier run; the
     cause was not isolated. The content of every checkpoint compared is equal, see the exact frame equality above.
 - metric: venues ON versus OFF, persons and routing (B versus A)

@@ -6,7 +6,7 @@ vintage: |
   (documented use, dated 2025 use, or undated).
 geography: |
   Points in EPSG:25832 inside the study area and its surroundings. One row per venue (site_id); district_code is
-  the municipal key of the teaching address.
+  the Kreis key (5-digit ARS) of the teaching address.
 crs: EPSG:25832
 roles:
 - reference_table
@@ -28,9 +28,9 @@ storage:
   committed: true
   local_only: false
 verification:
-  verifier_entry: B17
+  verifier_entry: B18
   notes: |
-    Not listed in scripts/verify_braunschweig_inputs.py: committed with the checkout. Pinned by
+    Listed in scripts/verify_braunschweig_inputs.py as B18 (committed with the checkout). Pinned by
     tests/test_adult_education_venues.py (contract validation, row and weight sums per audience, coordinate
     bounds, and, when the local review table is present, a byte-level reproduction of both files). Both paths are
     ignored by the catch-all eqasim-data/* rule, so they are committed with git add -f; the .gitignore comment lists
@@ -59,7 +59,7 @@ notes: |
     the building id of that footprint; for an address-only or named-site point it is a prefixed OSM object id.
     location_id: the facility id adult_<site_id> (see below).
   - venue_name, venue_type (what is taught, for example language, vhs, hosted_course, advanced_vocational),
-    teaching_address (published address, may be empty), district_code (municipal key of the address).
+    teaching_address (published address, may be empty), district_code (Kreis key, 5-digit ARS, of the address).
   - audience: general (adult-education centres, language and family courses, hosted courses), professional
     (vocational upgrading and professional development), restricted (staff-only, sector-specific or special-access
     training). Interest courses, second-chance schools and event-only sites are not in the committed table.
@@ -71,7 +71,7 @@ notes: |
   - location_basis: how the point was placed. "r06 building" is a point inside the footprint of the building of the
     local building candidate r06 (the sixth local revision of the building potentials after the production
     release 2025b; the candidate and its footprints are not committed). "inside r06 footprint" means an address
-    or OSM object matched to that footprint. Rows without r06 in this text carry a published address point or a
+    or OSM object matched to that footprint; "reviewed r06 campus or building" is a point placed on an r06 campus or building chosen in the local venue review. Rows without r06 in this text carry a published address point or a
     named OSM object and are less precise than a building point.
   - x_25832, y_25832: the point in EPSG:25832.
   - weight_low, choice_weight, weight_high: teaching places of the venue under a low, a central and a high

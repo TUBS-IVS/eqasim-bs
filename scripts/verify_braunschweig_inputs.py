@@ -246,7 +246,7 @@ INPUTS: List[Input] = [
               "stage raises if it is missing.",
     ),
     Input(
-        name="B17 Adult learning venues (reduced table of adult education teaching places)",
+        name="B18 Adult learning venues (reduced table of adult education teaching places)",
         rel_path="braunschweig/adult_education/adult_education_venues.csv",
         source="Committed with the repository (docs/registry/data/adult_education_venues.yml); nothing to "
                "download. Sources per row: adult_education_venue_sources.csv in the same folder.",
