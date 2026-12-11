@@ -9,6 +9,8 @@
 # come from one simulation seed; seed variance and sampling error are not yet reported (planned:
 # repeated runs or a bootstrap over persons for small cells).
 # Model output is model output: no indicator value is validated by being listed here.
+# core: true marks the core set for reporting (owner decision E1 of 2026-12-11, ADR-0221): the
+# catalogue keeps every entry, the core set is what the MS2.1 report leads with.
 format: 1
 
 indicators:
@@ -16,6 +18,7 @@ indicators:
 # --- Urban structure (MOB-03): the 5D/7D built-environment dimensions ------------------------
 - id: US01
   group: urban_structure
+  core: true
   plan_task: MOB-03
   name_en: Residential density
   name_de: Einwohnerdichte
@@ -123,6 +126,7 @@ indicators:
 
 - id: US07
   group: urban_structure
+  core: true
   plan_task: MOB-03
   name_en: Residents within 500 m / 1 km straight line of a stop (SDG 11.2.1 distances, not its network method)
   name_de: Einwohner im Luftlinienradius 500 m / 1 km einer Haltestelle (Distanzen nach SDG 11.2.1)
@@ -212,6 +216,7 @@ indicators:
 
 - id: US12
   group: urban_structure
+  core: true
   plan_task: MOB-03
   name_en: Jobs within 7.5 km of home (proximity)
   name_de: Arbeitsplätze im Umkreis von 7,5 km um die Wohnung
@@ -281,6 +286,7 @@ indicators:
 
 - id: MB03
   group: travel_behaviour
+  core: true
   plan_task: MOB-04
   name_en: Modal split by trips
   name_de: Modal Split (Wege)
@@ -299,6 +305,7 @@ indicators:
 
 - id: MB04
   group: travel_behaviour
+  core: true
   plan_task: MOB-04
   name_en: Modal split by person-km
   name_de: Modal Split (Personenkilometer)
@@ -317,6 +324,7 @@ indicators:
 
 - id: MB05
   group: travel_behaviour
+  core: true
   plan_task: MOB-04
   name_en: Person-km per resident
   name_de: Personenkilometer je Person und Tag
@@ -492,6 +500,7 @@ indicators:
 
 - id: MB17
   group: travel_behaviour
+  core: true
   plan_task: MOB-04
   name_en: Car driver km per resident
   name_de: Pkw-Fahrerkilometer je Einwohner
@@ -510,6 +519,7 @@ indicators:
 # --- Transport system (supports MOB-04/05) ------------------------------------------------------
 - id: TS01
   group: transport_system
+  core: true
   plan_task: MOB-05
   name_en: Road vehicle-km
   name_de: Fahrzeugkilometer Straße
@@ -596,6 +606,7 @@ indicators:
 
 - id: CI02
   group: climate_impact
+  core: true
   plan_task: MOB-05
   name_en: Greenhouse gas emissions well-to-wheel (CO2e)
   name_de: Treibhausgasemissionen inkl. Vorkette (CO2e, Well-to-Wheel)
@@ -607,8 +618,8 @@ indicators:
   rationale: WBCSD and BISKO account greenhouse gases with upstream chains; tank-to-wheel alone understates electric and public transport.
   model:
     status: needs_external_data
-    method: "HEADLINE climate indicator. Territorial, BISKO-consistent: HBEFA final energy (FC_MJ) per energy carrier x TREMOD CO2e factors incl. upstream; electricity at the federal grid mix (BISKO 2024: 0.420 kg CO2e/kWh). Public transport supply-based: TS02 vehicle-km x energy per vehicle-km (bus from HBEFA urban bus, tram/rail from a committed operator or TREMOD value). UBA g CO2e/pkm (national occupancy) is NOT used for territorial totals, only for person attribution (CI07, labelled ASSUMPTION). HBEFA 5.1 delivers tank-to-wheel only (its well-to-tank CO2e was discontinued with 5.1, quick reference section 2.1), so the upstream part must come from an external factor set."
-    inputs: [FC_MJ per energy carrier (emission chain), TS02, TREMOD/BISKO factor table (to be committed)]
+    method: "HEADLINE climate indicator. Territorial, BISKO-consistent: HBEFA final energy (FC_MJ) per energy carrier x the BISKO well-to-wheel factors of balance year 2024 (owner decision E3 of 2026-12-11, ADR-0221; petrol 0.336, diesel 0.339 t CO2e/MWh incl. biofuel blend, BISKO Tabelle 10; gas vehicles counted with petrol for cars and with diesel otherwise, as BISKO allows); electricity at the federal grid mix (0.420 t CO2e/MWh, BISKO Tabelle 6). Not computed yet - the factors are committed, the stage step is not built. Public transport supply-based: TS02 vehicle-km x energy per vehicle-km (bus from HBEFA urban bus, tram/rail from a committed operator or TREMOD value). UBA g CO2e/pkm (national occupancy) is NOT used for territorial totals, only for person attribution (CI07, labelled ASSUMPTION). HBEFA 5.1 delivers tank-to-wheel only (its well-to-tank CO2e was discontinued with 5.1, quick reference section 2.1), so the upstream part must come from an external factor set."
+    inputs: [FC_MJ per energy carrier (emission chain), TS02, BISKO 2024 factor table (eqasim-data/data/braunschweig/climate/bisko_wtw_factors_2024.csv; data record bisko_wtw_factors_2024)]
   limitations: "Not comparable with the national inventory or with SDG 13.2.2 - inventories count direct (tank-to-wheel) emissions in 1.A.3.b and electricity in the energy sector 1.A.1.a (NID 2025, sections 3.2.8.2 and 3.2.8.3), CI02 adds upstream chains and electricity (BISKO convention); the GPC places upstream fuel emissions in Other Scope 3 (version 1.1, p. 76). CI01 is the inventory-comparable quantity. Accounting boundary - territorial (GPC geographic method); the residents' footprint is CI07. The CO2e must name its GWP set (100-year horizon). AR5 (IPCC AR5 WGI chapter 8, Table 8.A.1, PDF p. 73) - CH4 28 (fossil methane 30), N2O 265. AR6 (IPCC AR6 WGI chapter 7, Table 7.15, PDF p. 95) - CH4-fossil 29.8 +/- 11, CH4-non fossil 27.0 +/- 11, N2O 273 +/- 130. SDG 13.2.2 (UN SDG metadata 13.2.2, section 4.c) and the German inventory (NID 2025, p. 39) use AR5; the UBA valuation guidance recommends AR6 GWP100. Unknown - the GWP set of BISKO (edition 6 searched, none named; the 7th edition cited here was not searched for it) and of the HBEFA CO2e; therefore also of a factor set taken from them."  # secret-scan: allow
 
 - id: CI03
@@ -679,6 +690,7 @@ indicators:
 
 - id: CI07
   group: climate_impact
+  core: true
   plan_task: MOB-05
   name_en: Residents' transport CO2 footprint (by income group)
   name_de: CO2-Fußabdruck der Einwohner im Verkehr (nach Einkommensgruppe)
@@ -721,11 +733,12 @@ indicators:
   unit: µg/m3
   spatial_levels: [grid_1km]
   person_groups: false
-  sources: [KRAUS_PROFF_2021]
+  sources: [KRAUS_PROFF_2021, TIRICO_2026]
   model:
     status: not_in_phase_1
-    method: Needs a dispersion model fed with CI05 per link and hour.
-    inputs: []
+    method: "Needs a dispersion model fed with the emissions per link and hour. Planned in issue 760 (opened 2026-12-11) as its own post-run chain braunschweig.immission.* (line sources, dispersion with an external model behind one interface - GRAL proposed, not decided -, traffic increment plus background, NOx to NO2, exposure per person at home and along the day) ending in a stage braunschweig.indicators.air_quality that reports by person group. Status stays not_in_phase_1 until that issue's ADR fixes the model; the entry is then split into concentration and exposure indicators."
+    inputs: [time-stamped emission events (issue 692), dispersion model (issue 760), weather, background concentration]
+  limitations: "Emissions (CI05, CI14) are no concentrations - wind, weather, street canyons and background decide what is breathed. NOx first (road traffic dominates it and both Braunschweig stations measure it); PM2.5 is dominated by the background. The two monitoring stations are context for issue 760, never a calibration target of this catalogue."
 
 - id: CI10
   group: climate_impact
@@ -744,6 +757,7 @@ indicators:
 
 - id: CI11
   group: climate_impact
+  core: true
   plan_task: MOB-05
   name_en: Car drivers using a low-emission car
   name_de: Anteil Pkw-Fahrende mit E-/Plug-in-Pkw
@@ -778,6 +792,7 @@ indicators:
 
 - id: MB16
   group: travel_behaviour
+  core: true
   plan_task: MOB-04
   name_en: Trips per day by EU mode class (EU UMI SU.1)
   name_de: Wege pro Tag nach EU-Verkehrsmittelklasse (EU-Indikator SU.1)
@@ -1922,7 +1937,7 @@ framework_crosswalk:
 - {framework: UCFL proposal, code: 4b, name: "Energy use", maps_to: CI15, source_key: AGEB_2015, reason: "CI15 final energy of road traffic, total and by vehicle technology; CI06 per vehicle-km."}
 - {framework: UCFL proposal, code: 4c, name: "Resource use", source_key: HABERL_2021, reason: "Only operational resource use is a model quantity - fossil energy use is CI15 restricted to fossil technologies. Model quantities that serve as inputs to a material accounting - vehicle-km by vehicle type (TS01), the fleet by energy and Euro class (CI13), road lane-km (US10). Outside a traffic model - material stock of roads (needs material intensity per road type, e.g. the supporting information of Haberl et al. 2021, not opened), material stock of vehicles and critical raw materials in batteries (vehicle mass and battery chemistry from LCA or material-flow data; the critical and strategic raw materials are listed by the JRC RMIS), embodied GHG of vehicles and infrastructure (LCA). Reported as a documented gap, not computed."}
 - {framework: UCFL proposal, code: "5", name: "Noise", maps_to: CI08, source_key: END_2002, reason: "CI08 with END and WHO thresholds; MATSim noise contrib (offline_possible)."}
-- {framework: UCFL proposal, code: "6", name: "Data delivery to the project knowledge graph", source_key: W3C_QB, reason: "Block export_contract - a PROPOSAL of columns for the long table, not agreed with the partner work package."}
+- {framework: UCFL proposal, code: "6", name: "Data delivery to the project knowledge graph", source_key: W3C_QB, reason: "Block export_contract - the delivery format of the long table (owner decision 2026-12-11; the partners work with these data, no agreement awaited); nothing is exported yet."}
 - {framework: UCFL proposal, code: "7", name: "Overarching frame (UN SDGs, IPCC)", source_key: IPCC_AR6_WG3_CH10, reason: "Block overarching_frame (Avoid-Shift-Improve role and SDG anchor per group) plus the UN SDG, DNS and EU SDG rows above."}
 
 # --- Overarching frame: UN SDGs and IPCC AR6 (research note R6, section C) ---------------------------
@@ -1971,12 +1986,13 @@ overarching_frame:
   sources: [IPCC_AR6_WG3_SPM, UN_SDG_FRAMEWORK_2026, EUROSTAT_EU_SDG_2026]
 
 # --- Export contract for the project knowledge graph (research note R5, section D) -----------------
-# A PROPOSAL, NOT agreed with the partner work package that runs the knowledge graph. One row of the
-# long table = one qb:Observation; a sidecar file (JSON-LD or Turtle) carries the dataset-level metadata
+# The DELIVERY FORMAT of the transport work package (owner decision of 2026-12-11, ADR-0221): the partner
+# work packages work with these data; no agreement is awaited and the format does not adapt to a partner
+# schema. Columns marked partial or missing are not written yet. One row of the long table = one qb:Observation; a sidecar file (JSON-LD or Turtle) carries the dataset-level metadata
 # (DCAT 3, PROV-O) and the code lists. status says what the present output already holds - present (a
 # column of the long table), partial, dataset_level (in the stage report, not per row), missing.
 export_contract:
-  status: PROPOSAL - not agreed with the partner work package; columns, names and code lists may change with that agreement. Nothing is exported yet.
+  status: "DELIVERY FORMAT of the transport work package (owner decision of 2026-12-11, ADR-0221) - the partner work packages work with these data; no agreement is awaited. Columns marked partial or missing are not written yet, and nothing is exported yet."
   columns:
   - column: observation_id
     required: "yes"

@@ -1,0 +1,59 @@
+dataset: bisko_wtw_factors_2024
+title: BISKO well-to-wheel CO2e factors of petrol, diesel and the federal grid mix, balance year 2024
+provider: Agentur fuer kommunalen Klimaschutz am Difu and ifeu (BISKO method paper, values from ifeu/TREMOD and ifeu ELMO)
+vintage: |
+  Balance year 2024, as tabulated in the 7th edition of the BISKO method paper (June 2026). Earlier balance years
+  of the same tables are not extracted.
+geography: Germany (federal averages; no regional factor)
+crs: null
+roles:
+- reference_table
+used_by: []
+acquisition:
+  method: committed
+  source: |
+    Duennebeil, F., Gugel, B., Rogge, N., Schreiner, L., Wachter, P. (2026). Methodenpapier BISKO
+    Bilanzierungssystematik Kommunal (7th ed., June 2026). Difu / ifeu, Berlin. Catalogue source key BISKO.
+    https://repository.difu.de/bitstreams/5251738c-9b90-43aa-9837-2ae26b774d82/download
+    downloaded on 11 December 2026 (550,816 bytes, 38 pages, SHA-256
+    6ab9b2b9d4469f349436c11a84a290049e72b7392c745d53ea837f6e5cd595df; not committed).
+    Values read by hand from the text layer (pdftotext -layout) and checked against the values first read on
+    10 December 2026 (ADR-0221, open points): Tabelle 10 (printed page 26) petrol 0.336 and diesel 0.339 t CO2e/MWh
+    for 2024; Tabelle 16 (printed page 37) their scope split for 2024 (scope 1 0.251 / 0.255, scope 3 0.084 each,
+    scope 2 printed as a dash); Tabelle 6 (printed page 18) federal grid mix 0.420 t CO2e/MWh for 2024.
+  script: null
+  notes: |
+    Paper notes taken over into the file: the petrol and diesel factors include the biofuel blend; gas vehicles
+    (CNG, LNG, LPG) are not shown separately and may be counted with petrol (cars) or diesel (all other vehicle
+    categories); from balance year 2022 the factors carry the higher upstream emissions TREMOD applies from 2019.
+    The scope split of Tabelle 16 adds up to the total only within rounding (petrol 0.251 + 0.084 = 0.335 against
+    0.336). The paper counts CO2, CH4 and N2O as CO2 equivalents (section 3.3) but names no GWP set (AR4, AR5 or
+    AR6); the GWP set behind these factors is therefore UNKNOWN, an open point of ADR-0221.
+storage:
+  expected_path: eqasim-data/data/braunschweig/climate/bisko_wtw_factors_2024.csv
+  committed: true
+  local_only: false
+verification:
+  verifier_entry: null
+  notes: |
+    Not listed in scripts/verify_braunschweig_inputs.py: no pipeline stage reads it yet (it is the factor table of
+    catalogue indicator CI02, owner decision E3 of 2026-12-11 in ADR-0221; CI02 is not computed). The path is
+    ignored by the catch-all eqasim-data/* rule, so the file is committed with git add -f; the .gitignore comment
+    lists it. SHA-256 of the committed file: 2ab48c09cbe3804d2ce91902591f3659fc026d5ef80381ca4d373d96c2fe146c.
+requirements:
+  synthesis: not_needed
+  matsim: not_needed
+  production: not_needed
+licensing:
+  license: CC BY 4.0
+  restricted: false
+  redistribution: allowed
+  notes: |
+    The method paper states that it, including its tables, is published under Creative Commons Attribution 4.0
+    International (imprint, page 2). Attribution: Agentur fuer kommunalen Klimaschutz am Difu / ifeu, BISKO method
+    paper, 7th edition 2026.
+limitations: |
+  Federal averages: no regional fuel mix, no regional grid factor (BISKO prescribes the federal grid mix on purpose).
+  Well-to-wheel factors in CO2e, so they do not combine with the tank-to-wheel CO2_rep of HBEFA (CI01) into one sum.
+  Only balance year 2024; a run for another year needs that year's row.
+notes: Owner decision E3 of 2026-12-11 (ADR-0221) - the BISKO factor set of balance year 2024 is the upstream chain of CI02.

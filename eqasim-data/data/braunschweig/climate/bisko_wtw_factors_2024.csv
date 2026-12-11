@@ -1,0 +1,4 @@
+energy_carrier,balance_year,factor_t_co2e_per_mwh,scope_1_t_co2e_per_mwh,scope_3_t_co2e_per_mwh,source_table,source_page,note
+petrol,2024,0.336,0.251,0.084,Tabelle 10 (total); Tabelle 16 (scopes),26; 37,well-to-wheel incl. biofuel blend; gas vehicles counted with petrol for cars
+diesel,2024,0.339,0.255,0.084,Tabelle 10 (total); Tabelle 16 (scopes),26; 37,well-to-wheel incl. biofuel blend; gas vehicles counted with diesel for all other vehicle categories
+electricity_federal_grid_mix,2024,0.420,,,Tabelle 6,18,federal grid mix (ifeu ELMO); no scope split printed

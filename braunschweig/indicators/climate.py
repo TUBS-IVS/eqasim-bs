@@ -12,10 +12,11 @@ finish otherwise.
 Until the HBEFA 5.1 tables are prepared for the emission chain (issue 688) it cannot run, so this
 stage cannot either; its tests use a hand-made emission summary and per-link file.
 
-The pollutant names are those of MATSim's emission output for the configured HBEFA tables. They
-have NO default: which CO2 quantity (e.g. total CO2 or the 'reported' CO2 of HBEFA), which energy
-column and which air pollutants are reported is an owner decision taken on the licensed tables.
-A configured pollutant missing from the emission output raises.
+The pollutant names are those of MATSim's emission output for the configured HBEFA tables. The CO2
+quantity defaults to ``CO2_rep`` (HBEFA's reported, fossil CO2; owner decision E2 of 2026-12-11,
+ADR-0221) and the energy column to ``FC_MJ`` (final energy in MJ, the only energy column of the
+contrib). The air pollutants have NO default: which of them are reported is not decided. A
+configured pollutant missing from the emission output raises.
 
 No annual value is written: the model simulates one average working day, the factor to a year
 differs by vehicle class (cars against trucks) and the emission summary does not split by class.
@@ -88,6 +89,11 @@ REPORT_FILE_NAME = "climate_indicators_report.json"
 KEY_CO2 = "indicators_co2_pollutant"
 KEY_ENERGY = "indicators_energy_pollutant"
 KEY_AIR = "indicators_air_pollutants"
+#: Owner decision E2 of 2026-12-11 (ADR-0221): the CO2 rows report HBEFA's CO2_rep (fossil CO2, tank-to-wheel);
+#: the greenhouse-gas row CI02 is CO2e from final energy and the BISKO factors, not an HBEFA pollutant.
+DEFAULT_CO2_POLLUTANT = "CO2_rep"
+#: The contrib's final-energy column (MJ); CI06, CI15 and the CI02 input read it.
+DEFAULT_ENERGY_POLLUTANT = "FC_MJ"
 #: Relative difference between the per-link file's sum and the summary's before-24:00 value above
 #: which the stage warns (both come from one tool run and should agree; see catalogue settings).
 KEY_MAX_RELATIVE_DIFFERENCE = "indicators_ci14_max_relative_difference"
@@ -113,8 +119,8 @@ def configure(context):
     context.stage(EMISSIONS_STAGE)
     context.stage(EVENTS_STAGE)
     context.stage(INPUTS_STAGE)
-    context.config(KEY_CO2)
-    context.config(KEY_ENERGY)
+    context.config(KEY_CO2, DEFAULT_CO2_POLLUTANT)
+    context.config(KEY_ENERGY, DEFAULT_ENERGY_POLLUTANT)
     context.config(KEY_AIR)
     context.config(KEY_MAX_RELATIVE_DIFFERENCE, DEFAULT_MAX_RELATIVE_DIFFERENCE)
 
@@ -124,7 +130,7 @@ def read_settings(context) -> dict:
                 "max_relative_difference": context.config(KEY_MAX_RELATIVE_DIFFERENCE)}
     for key, name in ((KEY_CO2, "co2"), (KEY_ENERGY, "energy")):
         if not isinstance(settings[name], str) or not settings[name]:
-            raise ValueError(f"{key} has no default; name the pollutant of the emission output, got {settings[name]!r}")
+            raise ValueError(f"{key} must name a pollutant of the emission output, got {settings[name]!r}")
     if not isinstance(settings["air"], (list, tuple)) or not settings["air"]:
         raise ValueError(f"{KEY_AIR} has no default; list the air pollutants to report, got {settings['air']!r}")
     if settings["energy"] in settings["air"]:

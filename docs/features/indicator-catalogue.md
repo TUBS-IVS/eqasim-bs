@@ -18,6 +18,11 @@ and the confounders that bound them (ADR-0221 D13), and two stages that compute 
 | `braunschweig.indicators.compute` | run archive, `data.spatial.municipalities`, `braunschweig.data.bbsr.regiostar` | `indicators_long.csv.gz`, `indicator_relations_gemeinde.csv`, `indicators_report.json`, `link_zones.csv.gz` (zone of every link per zone system), `zone_areas.csv` |
 | `braunschweig.indicators.climate` | `braunschweig.indicators.compute` (incl. `indicators_long.csv.gz`, `link_zones.csv.gz`, `zone_areas.csv`), `braunschweig.emissions.summary`, `emissions_per_link.csv` and `emissions_per_vehicle_type.csv` of `braunschweig.emissions.events`, the vehicle-type lookups of `braunschweig.emissions.inputs` | `climate_indicators_long.csv`, `climate_indicator_relations_gemeinde.csv` (gradient check of the hypotheses with a climate indicator), `climate_indicators_report.json` |
 
+**Core set** (owner decision E1 of 2026-12-11, ADR-0221): the catalogue keeps all entries and marks
+twelve with `core: true` (US01, US07, US12, MB03, MB04, MB05, MB16, MB17, TS01, CI02, CI07, CI11);
+the MS2.1 report leads with them and the Excel view has a column `Kernset`. Two of them, the climate
+headlines CI02 and CI07, have no value yet.
+
 Model status per indicator: `computed`, `pending_emission_factors` (implemented, needs the HBEFA
 5.1 tables of issue 688), `offline_possible` (post-run computable, not implemented), `needs_external_data`,
 `not_in_phase_1`, `not_modellable`.
@@ -104,12 +109,13 @@ the Excel view:
   scope or unit; reported next to, never as, the official value) or `related` (thematic only). IPCC
   percentages are global literature statements; neither they nor any SDG or policy value is a
   target or reference for the region.
-- **`export_contract`**: the columns proposed for delivering the long table to the project
-  knowledge graph (one row = one observation; dataset metadata in a sidecar), each with the
-  standard that motivates it and what the present output holds (`present`, `partial`,
-  `dataset_level`, `missing`). Its `status` says PROPOSAL: it is not agreed with the partner work
-  package, names and code lists may change, and nothing is exported. "Proposal" means no stage
-  writes or checks these columns.
+- **`export_contract`**: the format in which this work package delivers the long table to the
+  project knowledge graph (one row = one observation; dataset metadata in a sidecar), each column
+  with the standard that motivates it and what the present output holds (`present`, `partial`,
+  `dataset_level`, `missing`). Owner decision of 2026-12-11 (ADR-0221): it is OUR delivery format;
+  the partner work packages work with these data, and the format neither waits for an agreement
+  nor adapts to a partner schema. Nothing is exported yet: no stage writes the `partial` and
+  `missing` columns or checks the contract.
 
 ## Read status of the sources
 
@@ -125,8 +131,9 @@ research notes; the notes themselves are per-feature working material outside th
 Request the stage explicitly (it is in no run list), with `output_path` pointing to the run:
 `braunschweig.indicators.compute`. Settings and their reasons: section `settings` of the
 catalogue; keys `indicators_*` with defaults in `braunschweig/indicators/compute.py` (`DEFAULTS`).
-The climate stage needs `indicators_co2_pollutant`, `indicators_energy_pollutant` and
-`indicators_air_pollutants` (no defaults) and the emission chain of ADR-0209.
+The climate stage needs `indicators_air_pollutants` (no default) and the emission chain of ADR-0209;
+`indicators_co2_pollutant` defaults to `CO2_rep` (owner decision E2, ADR-0221) and
+`indicators_energy_pollutant` to `FC_MJ`.
 
 The optional zone system `settlement_type` aggregates by the settlement types of the TOPOI method.
 It is off by default and needs a polygon layer of settlement units that the stage does not ship:

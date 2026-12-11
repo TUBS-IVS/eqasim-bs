@@ -16,8 +16,9 @@ description: >-
   MOB-06 gradient check, same function and rules as the compute stage, for the hypotheses naming an indicator the
   compute stage does not produce, on the municipality rows of both long tables; H09 and H10 stay indicator_missing
   until CI07 exists) into its own stage directory. A link id of the per-link file unknown to the network raises.
-  The pollutant names (indicators_co2_pollutant, indicators_energy_pollutant, indicators_air_pollutants) have no
-  default; a configured pollutant missing from the emission output raises. Per-resident values divide by residents
+  The pollutant names: indicators_co2_pollutant defaults to CO2_rep (owner decision E2 of 2026-12-11, ADR-0221),
+  indicators_energy_pollutant to FC_MJ, indicators_air_pollutants has no default; a configured pollutant missing
+  from the emission output raises. Per-resident values divide by residents
   scaled to the full population; CI03 divides the territorial CI14 study-area CO2 (up to 24:00), and the report
   writes it beside the whole-network total. Pollutant columns of the per-link file must be numeric and
   non-negative; a link id twice in link_zones raises; the per-link sum is warned about when it differs from the

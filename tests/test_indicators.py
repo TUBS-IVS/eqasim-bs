@@ -195,6 +195,46 @@ def test_the_setting_defaults_of_the_catalogue_are_those_of_the_stage():
         assert settings[key]["default"] == compute_stage.DEFAULTS[key], key
 
 
+def test_the_core_set_is_the_owner_selection_and_reaches_the_excel_view(tmp_path):
+    # Owner decision E1 of 2026-12-11 (ADR-0221): all entries stay, these twelve lead the report.
+    catalogue = catalogue_module.load()
+    assert catalogue_module.core_ids(catalogue) == {"US01", "US07", "US12", "MB03", "MB04", "MB05", "MB16",
+                                                     "MB17", "TS01", "CI02", "CI07", "CI11"}
+    assert len(catalogue["indicators"]) == 51
+    rows = {row["ID"]: row["Kernset"] for row in catalogue_module.indicator_rows(catalogue)}
+    assert rows["CI02"] == "ja" and rows["CI01"] == "nein"
+
+
+class _ConfigureContext:
+    """Records the options a stage declares in configure() with their defaults."""
+
+    def __init__(self):
+        self.options = {}
+
+    def stage(self, name):
+        return None
+
+    def config(self, key, *default):
+        self.options[key] = default
+
+
+def test_the_climate_stage_defaults_to_the_owner_chosen_co2_quantity():
+    # Owner decision E2 of 2026-12-11 (ADR-0221): CO2_rep for the CO2 rows; FC_MJ is the energy column.
+    context = _ConfigureContext()
+    climate_stage.configure(context)
+    assert context.options[climate_stage.KEY_CO2] == ("CO2_rep",)
+    assert context.options[climate_stage.KEY_ENERGY] == ("FC_MJ",)
+    # Which air pollutants are reported is not decided: no default, so a run must name them.
+    assert context.options[climate_stage.KEY_AIR] == ()
+
+
+def test_the_bisko_factor_table_holds_the_owner_chosen_2024_factors():
+    # Owner decision E3 of 2026-12-11 (ADR-0221); values of the BISKO method paper, 7th ed. (Tabellen 6 and 10).
+    path = Path(__file__).resolve().parents[1] / "eqasim-data/data/braunschweig/climate/bisko_wtw_factors_2024.csv"
+    factors = pd.read_csv(path).set_index("energy_carrier")["factor_t_co2e_per_mwh"]
+    assert factors.to_dict() == {"petrol": 0.336, "diesel": 0.339, "electricity_federal_grid_mix": 0.420}
+
+
 def test_the_gradient_check_uses_only_reliable_municipality_rows():
     rows = []
     for index in range(25):
@@ -221,7 +261,7 @@ def test_the_gradient_check_uses_only_reliable_municipality_rows():
 @pytest.mark.parametrize("defect", ["status", "source", "hypothesis", "unsourced_hypothesis",
                                     "mechanism", "confounder", "crosswalk", "crosswalk_source",
                                     "frame_target", "frame_role", "frame_source", "contract_status",
-                                    "contract_column"])
+                                    "contract_column", "core_flag"])
 def test_a_defective_catalogue_is_refused(defect):
     catalogue = copy.deepcopy(catalogue_module.load())
     if defect == "status":
@@ -251,6 +291,9 @@ def test_a_defective_catalogue_is_refused(defect):
         catalogue["export_contract"]["columns"][0]["status"] = "done"
     elif defect == "contract_column":
         del catalogue["export_contract"]["columns"][0]["standard"]
+    elif defect == "core_flag":
+        # A quoted "yes" would read as true in a careless check and mark an entry by accident.
+        catalogue["indicators"][0]["core"] = "yes"
     else:
         catalogue["literature_crosswalk"].append({"source": "x", "name": "y"})
     with pytest.raises(ValueError, match="catalogue.yml is invalid"):
