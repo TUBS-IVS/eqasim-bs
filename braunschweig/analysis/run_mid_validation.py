@@ -43,6 +43,7 @@ import pandas as pd
 
 from braunschweig.analysis import noise_bands, spatial
 from braunschweig.analysis.freight_filter import drop_freight_agents
+from braunschweig.analysis.matsim_archive import EQASIM_TRIPS_FILE_NAMES, find_eqasim_trips_file
 from braunschweig.analysis.pipeline_trips_file import (
     is_pre_portal_trips_path, pre_portal_commutes_work_layer, resolve_pipeline_trips_path,
     resolve_pre_portal_commutes_path)
@@ -142,7 +143,7 @@ def _parse_args(argv: list[str] | None) -> _Args:
         required=False,
         default=None,
         help="MATSim simulation output location: either a directory holding "
-        "eqasim_trips.csv directly (e.g. <output_path>/matsim_output written "
+        "eqasim_trips.csv.gz (or the older plain .csv) directly (e.g. <output_path>/matsim_output written "
         "by matsim.output) or a synpp cache directory containing "
         "matsim.simulation.run__*.cache/simulation_output/. When given, the "
         "all-trip modal split is read from the MATSim simulation output (the "
@@ -424,31 +425,34 @@ def _find_sim_trips(sim_cache: Path | None) -> pd.DataFrame | None:
     """Load the MATSim simulation-output trips (mode + purpose), or None.
 
     The eqasim pipeline trips.csv has no realised mode; the mode is written by
-    the MATSim mobility simulation to ``eqasim_trips.csv``.  Two layouts are
-    accepted (#354): ``--sim-cache`` may point at a directory holding
-    ``eqasim_trips.csv`` directly (e.g. the ``<output_path>/matsim_output``
-    archive written by ``matsim.output``) or at a synpp cache root containing
+    the MATSim mobility simulation to the eqasim trip table
+    (``eqasim_trips.csv.gz``, or ``eqasim_trips.csv`` in outputs older than the
+    gzip pin; resolved by ``matsim_archive.find_eqasim_trips_file``).  Two layouts
+    are accepted (#354): ``--sim-cache`` may point at a directory holding the
+    table directly (e.g. the ``<output_path>/matsim_output`` archive written by
+    ``matsim.output``) or at a synpp cache root containing
     ``matsim.simulation.run__*.cache/simulation_output/``.  The lookup mirrors
     ``braunschweig.analysis.dashboard.build_dashboard._find_sim_output`` so both
-    analysis entry points resolve the same file.  Returns None (and the modal-
-    split block is skipped) when no --sim-cache is given or the file is absent.
+    analysis entry points resolve the same file.  Returns None when no
+    --sim-cache is given (the suite records that as a named skip) and, with a
+    WARNING, when the table is absent; the modal-split block is then skipped.
     """
     if sim_cache is None:
         return None
-    candidates = [sim_cache / "eqasim_trips.csv"]
-    candidates += [cache_dir / "simulation_output" / "eqasim_trips.csv"
-                   for cache_dir in sim_cache.glob("matsim.simulation.run__*.cache")]
-    for trips_path in candidates:
-        if trips_path.exists():
-            LOGGER.info("Reading realised trip modes from %s", trips_path)
+    directories = [sim_cache] + [cache_dir / "simulation_output"
+                                 for cache_dir in sim_cache.glob("matsim.simulation.run__*.cache")]
+    for directory in directories:
+        trips_path = find_eqasim_trips_file(directory)
+        if trips_path is not None:
             df_trips = pd.read_csv(trips_path, sep=";")
+            LOGGER.info("Read %d realised trips (mode + purpose) from %s", len(df_trips), trips_path)
             df_trips = drop_freight_agents(df_trips, label="mid_validation")
             return df_trips
     LOGGER.warning(
-        "No eqasim_trips.csv under %s (neither directly nor via "
+        "No eqasim trip table (%s) under %s (neither directly nor via "
         "matsim.simulation.run__*.cache/simulation_output/); "
-        "modal-split block skipped.",
-        sim_cache,
+        "modal-split and long-distance blocks skipped.",
+        " or ".join(EQASIM_TRIPS_FILE_NAMES), sim_cache,
     )
     return None
 

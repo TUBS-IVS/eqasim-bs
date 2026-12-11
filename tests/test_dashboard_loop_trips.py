@@ -41,6 +41,22 @@ def test_mean_km_by_mode_and_loop_block_reflect_the_diary_length(tmp_path, monke
     assert uncorrected["loop_trips"]["available"] is False
 
 
+def test_a_misaligned_loop_table_is_reported_not_applied_and_the_record_survives(tmp_path, monkeypatch, caplog):
+    # First production read (prod100_cold_20261205): some loop keys pointed at non-zero simulated trips; the
+    # guard refuses the correction, and the dashboard must still report its km metrics, flagged uncorrected.
+    monkeypatch.setattr(run_metrics, "_load_zgb_kreise", lambda: None)
+    _write_eqasim_trips(tmp_path)
+    misaligned = pd.DataFrame(
+        [(1, 0, True, 3.0), (3, 0, False, 0.8)],  # person 3's trip 0 is a real 1.0 km walk, not a loop
+        columns=["person_id", "trip_index", ltd.LOOP_FLAG_COLUMN, ltd.LOOP_DIARY_DISTANCE_COLUMN])
+    with caplog.at_level("WARNING", logger=run_metrics.logger.name):
+        out = run_metrics.metrics_matsim(tmp_path, loop_trips=misaligned)
+    assert out["loop_trips"]["available"] is False and out["loop_trips"]["applied"] is False
+    assert "do not line up" in out["loop_trips"]["reason"]
+    assert out["mean_km_by_mode"]["walk"] == pytest.approx(1.0 / 3.0, abs=0.01)
+    assert "NOT applied" in caplog.text
+
+
 @pytest.mark.parametrize("with_companion, expected_trip_km, expected_source", [
     (True, [2.0, 2.5], run_metrics.LOOP_COUNTED_TRAVEL_DISTANCE_FILE),
     (False, [1.0, 1.5], "traveldistancestats.csv"),

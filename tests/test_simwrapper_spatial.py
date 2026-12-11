@@ -5,6 +5,7 @@ All tests use tiny synthetic data -- no external files are required.
 """
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 
 import geopandas as gpd
@@ -454,7 +455,12 @@ class TestEmitSpatialDemand:
     and calls _trips_xy / _purpose_to_mode via emit_spatial_demand."""
 
     def _write_fake_trips(self, sim_output_dir: Path) -> None:
-        """Write a minimal eqasim_trips.csv into sim_output_dir."""
+        """Write a minimal eqasim trip table into sim_output_dir in the production format.
+
+        Production runs write ``eqasim_trips.csv.gz`` (gzip pin in matsim.simulation.run); the
+        readers once asked for the plain name and read nothing on every such run (postmortem
+        prod100_cold_20261205), so the fixture must be the gzip file.
+        """
         sim_output_dir.mkdir(parents=True, exist_ok=True)
         df = pd.DataFrame({
             "origin_x": [600000.0, 601000.0, 602000.0],
@@ -465,7 +471,7 @@ class TestEmitSpatialDemand:
             "following_purpose": ["work", "home", "leisure"],
             "routed_distance": [12.0, 5.0, 8.0],
         })
-        df.to_csv(sim_output_dir / "eqasim_trips.csv", sep=";", index=False)
+        df.to_csv(sim_output_dir / "eqasim_trips.csv.gz", sep=";", index=False)
 
     def test_returns_dashboard_dict(self, tmp_path: Path):
         from braunschweig.analysis.simwrapper.spatial_export import emit_spatial_demand
@@ -490,12 +496,30 @@ class TestEmitSpatialDemand:
         assert trips_xy.exists(), "trips_xy.csv must be written"
         df = pd.read_csv(trips_xy)
         assert set(df.columns) == {"origin_x", "origin_y", "destination_x", "destination_y"}
+        assert len(df) == 3, "every trip of the gzip table must reach the hexagon layer"
 
-    def test_returns_none_when_no_trips(self, tmp_path: Path):
+    def test_behaviour_sankey_counts_every_trip_of_the_gzip_table(self, tmp_path: Path):
+        from braunschweig.analysis.simwrapper.behaviour import emit_behaviour
+
+        sim_output = tmp_path / "simulation_output"
+        self._write_fake_trips(sim_output)
+        out_folder = tmp_path / "out"
+        board = emit_behaviour(sim_output_dir=sim_output, record={}, folder=out_folder)
+        assert board is not None
+        flows = pd.read_csv(out_folder / "purpose_to_mode.csv", sep=";")
+        assert flows["value"].sum() == 3
+
+    def test_trip_tabs_warn_and_skip_when_the_table_is_missing(self, tmp_path: Path, caplog):
+        from braunschweig.analysis.simwrapper.behaviour import emit_behaviour
         from braunschweig.analysis.simwrapper.spatial_export import emit_spatial_demand
 
-        board = emit_spatial_demand(sim_output_dir=tmp_path / "nonexistent", folder=tmp_path / "out")
-        assert board is None
+        missing = tmp_path / "nonexistent"
+        with caplog.at_level(logging.WARNING):
+            assert emit_spatial_demand(sim_output_dir=missing, folder=tmp_path / "out") is None
+            assert emit_behaviour(sim_output_dir=missing, record={}, folder=tmp_path / "out") is None
+        # A missing input is named loudly with the directory it was looked for in, never a silent empty tab.
+        warned = [r for r in caplog.records if r.levelno >= logging.WARNING and str(missing) in r.getMessage()]
+        assert len(warned) >= 2
 
 
 # ---------------------------------------------------------------------------

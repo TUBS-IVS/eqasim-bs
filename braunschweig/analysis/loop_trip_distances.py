@@ -71,6 +71,14 @@ _UNIT_TO_KILOMETERS = {"km": 1.0, "m": 0.001}
 _MAX_KEYS_IN_ERROR = 5
 
 
+class LoopTripAlignmentError(ValueError):
+    """The loop table's trip keys do not point at zero-length trips of the analysed table (misaligned indices).
+
+    A ``ValueError`` subclass, so existing callers keep their contract; a caller that can report its metrics
+    without the loop correction catches exactly this, never the input-contract errors.
+    """
+
+
 def read_loop_trips(trips_csv_path: str | Path) -> pd.DataFrame | None:
     """Read the loop table of a synthesis ``<prefix>trips.csv``.
 
@@ -195,7 +203,7 @@ def apply_loop_trip_distances(
     if not_zero_length.any():
         examples = [(matched.iloc[i][_KEY_COLUMNS[0]], matched.iloc[i][_KEY_COLUMNS[1]])
                     for i in np.flatnonzero(not_zero_length)[:_MAX_KEYS_IN_ERROR]]
-        raise ValueError(
+        raise LoopTripAlignmentError(
             f"{int(not_zero_length.sum())} of {len(matched)} loop-table trips have a model crow-fly distance above "
             f"{ZERO_LENGTH_TOLERANCE_METERS} m (or none) in column {crow_fly_column!r}; first keys {examples}. "
             f"The trip indices of the synthesis trips file and the analysed trips do not line up; the loop "

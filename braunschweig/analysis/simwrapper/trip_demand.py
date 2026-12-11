@@ -22,6 +22,8 @@ from typing import Any
 import pandas as pd
 
 from braunschweig.analysis.freight_filter import drop_freight_agents
+from braunschweig.analysis.matsim_archive import eqasim_trips_missing_reason
+from braunschweig.analysis.matsim_archive import find_eqasim_trips_file
 from braunschweig.analysis.simwrapper import writers as w
 
 LOGGER = logging.getLogger("braunschweig.analysis.simwrapper.spatial")
@@ -108,7 +110,8 @@ def emit_spatial_demand(
 ) -> "dict[str, Any] | None":
     """Write ``trips_xy.csv`` and return the Spatial demand dashboard tab.
 
-    Reads ``eqasim_trips.csv`` from ``sim_output_dir`` (the resolved
+    Reads the eqasim trip table (``matsim_archive.find_eqasim_trips_file``:
+    ``eqasim_trips.csv.gz`` or ``.csv``) from ``sim_output_dir`` (the resolved
     ``simulation_output/`` directory, e.g. as returned by
     ``build_dashboard._find_sim_output``).  Keeps origin/destination x/y for
     all trips except cordon ``outside`` trips.  Returns ``None`` with a
@@ -125,21 +128,16 @@ def emit_spatial_demand(
     Returns:
         Dashboard dict or ``None``.
     """
-    trips_path: Path | None = None
-    if sim_output_dir is not None:
-        trips_path = Path(sim_output_dir) / "eqasim_trips.csv"
-        if not trips_path.exists():
-            trips_path = None
-
+    trips_path = find_eqasim_trips_file(sim_output_dir)
     if trips_path is None:
-        LOGGER.warning(
-            "[spatial_demand] eqasim_trips.csv not found in %s -- "
-            "spatial demand tab skipped",
-            sim_output_dir,
-        )
+        # No simulation output at all is the supported synthesis-only export (INFO); a simulation output
+        # without the trip table is a defect (WARNING).
+        LOGGER.log(logging.INFO if sim_output_dir is None else logging.WARNING,
+                   "[spatial_demand] %s -- spatial demand tab skipped", eqasim_trips_missing_reason(sim_output_dir))
         return None
 
     df = pd.read_csv(trips_path, sep=";")
+    LOGGER.info("[spatial_demand] read %d trips from %s", len(df), trips_path)
     df = drop_freight_agents(df, label="spatial_demand")
     xy = _trips_xy(df)
     LOGGER.info("[spatial_demand] %d trips after filtering (mode!=outside, origin_x notna)", len(xy))

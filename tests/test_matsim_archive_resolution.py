@@ -8,11 +8,13 @@ Covers three layers:
   * ``run_metrics._find_sim_output`` -- must accept BOTH the historical synpp
     cache-root layout (``matsim.simulation.run__*.cache/simulation_output/``)
     and a directory that itself IS a simulation output (the archive).
-  * ``run_mid_validation._find_sim_trips`` -- same dual layout for
-    ``eqasim_trips.csv``.
+  * ``run_mid_validation._find_sim_trips`` -- same dual layout for the
+    eqasim trip table, under both of its names (``eqasim_trips.csv.gz`` since
+    the gzip pin, ``eqasim_trips.csv`` before; ``find_eqasim_trips_file``).
 """
 from __future__ import annotations
 
+import gzip
 import json
 import sys
 from pathlib import Path
@@ -103,20 +105,44 @@ def test_find_sim_output_none_when_neither_layout(tmp_path):
 _TRIPS_CSV = "person_id;mode\n1;car\n2;pt\n"
 
 
-def test_find_sim_trips_cache_root_layout(tmp_path):
+def _write_trips(directory, file_name, text=_TRIPS_CSV):
+    """Write the trip table as eqasim does: gzip for ``*.gz`` (every run since the gzip pin), else plain."""
+    path = directory / file_name
+    if file_name.endswith(".gz"):
+        with gzip.open(path, "wt", encoding="utf-8") as handle:
+            handle.write(text)
+    else:
+        path.write_text(text)
+    return path
+
+
+@pytest.mark.parametrize("file_name", ["eqasim_trips.csv.gz", "eqasim_trips.csv"])
+@pytest.mark.parametrize("layout", ["cache_root", "direct_archive"])
+def test_find_sim_trips_reads_both_layouts_and_both_file_names(tmp_path, layout, file_name):
+    # Regression (postmortem prod100_cold_20261205): the reader asked for the plain name only, so the
+    # MiD modal split stayed empty on every gzip run although the table held 3,834,850 trips.
     MID = pytest.importorskip("braunschweig.analysis.run_mid_validation")
-    sim_out = tmp_path / "matsim.simulation.run__abc.cache" / "simulation_output"
-    sim_out.mkdir(parents=True)
-    (sim_out / "eqasim_trips.csv").write_text(_TRIPS_CSV)
+    sim_out = (tmp_path / "matsim.simulation.run__abc.cache" / "simulation_output"
+               if layout == "cache_root" else tmp_path)
+    sim_out.mkdir(parents=True, exist_ok=True)
+    _write_trips(sim_out, file_name)
     df = MID._find_sim_trips(tmp_path)
     assert df is not None and len(df) == 2
 
 
-def test_find_sim_trips_direct_archive_layout(tmp_path):
-    MID = pytest.importorskip("braunschweig.analysis.run_mid_validation")
-    (tmp_path / "eqasim_trips.csv").write_text(_TRIPS_CSV)
-    df = MID._find_sim_trips(tmp_path)
-    assert df is not None and len(df) == 2
+def test_find_eqasim_trips_file_takes_the_newer_of_two_names_and_warns(tmp_path, caplog):
+    import logging
+    import os
+    from braunschweig.analysis.matsim_archive import find_eqasim_trips_file
+    stale = _write_trips(tmp_path, "eqasim_trips.csv")
+    fresh = _write_trips(tmp_path, "eqasim_trips.csv.gz")
+    os.utime(stale, (1_000_000, 1_000_000))
+    os.utime(fresh, (2_000_000, 2_000_000))
+    with caplog.at_level(logging.WARNING):
+        assert find_eqasim_trips_file(tmp_path) == fresh
+    assert any(r.levelno == logging.WARNING for r in caplog.records)
+    os.utime(stale, (3_000_000, 3_000_000))
+    assert find_eqasim_trips_file(tmp_path) == stale
 
 
 def test_find_sim_trips_none_when_absent(tmp_path):
