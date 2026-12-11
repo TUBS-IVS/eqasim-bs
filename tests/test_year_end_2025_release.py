@@ -145,6 +145,17 @@ def test_release_json_names_no_absolute_local_path(release):
     assert all(set(work[key]) == {"file", "sha256"} for key in cli.WORK_FILES)
 
 
+def test_workplace_release_json_names_no_staging_directory(release):
+    """The merged pin table is staged and renamed with the release: the workplace release records its final
+    path (a staging path would no longer exist), never a '.<release id>.<random>' temporary directory."""
+    text = (release / "workplace" / "release.json").read_text(encoding="utf-8")
+    inputs = json.loads(text)["inputs"]
+    assert "/.test-year-end." not in text and "\\.test-year-end." not in text
+    assert inputs["pinned_sites"]["path"] == "pinned_sites_reviewed.csv"
+    assert inputs["potentials"]["path"] == "workplace_input.gpkg"
+
+
+
 def test_committed_evidence_reproduces_r06_outside_the_rule_rows_and_later_decisions(checkout, release_without_rule):
     """Without the rule, the build equals r06 in every cell except the 296 cells of the dropped r05 rule rows,
     the cells of the decisions added after r06 and the one added footprint."""

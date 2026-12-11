@@ -816,3 +816,29 @@ def test_workplace_release_once(script, monkeypatch, tmp_path):
     assert bool(ledger.loc["03151002", "is_estimated"])
     assert ledger.loc["03151001", "weight_after"] == pytest.approx(744.75)
     assert set(pyogrio.list_layers(reviewed / "workplace_input.gpkg")[:, 0]) == {"buildings", "zones", "pois"}
+
+
+def test_release_records_the_published_path_of_staged_inputs_not_the_staging_one(script, monkeypatch, tmp_path):
+    # An enclosing release stages the potentials and a merged pinned-sites table and renames the staging
+    # directory afterwards: the workplace release must name the final paths (#748 review finding).
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    inputs = _write_inputs(repo)
+    monkeypatch.setattr(script, "REPO_ROOT", repo)
+    monkeypatch.setattr(script, "read_municipal_employees", _stub_reader(script, _employees))
+    staging = repo / "releases" / ".enclosing.tmp123" / "candidate"
+    staging.mkdir(parents=True)
+    staged_pins = staging / "pinned_sites_reviewed.csv"
+    shutil.copy(inputs["pinned"], staged_pins)
+    published = repo / "releases" / "enclosing"
+    args = script.build_parser().parse_args([
+        "--release-id", "t1", "--potentials", str(inputs["potentials"]),
+        "--employees-workbook", str(inputs["workbook"]), "--suppressed-priors", str(inputs["priors"]),
+        "--pinned-sites", str(staged_pins), "--municipalities-zip", str(inputs["archive"]),
+        "--municipalities-member", MEMBER, "--kreise", "03151",
+        "--kreis-totals-table", str(inputs["table"]), "--out-dir", str(staging / "workplace")])
+    script.run_release(args, published_dir=published / "workplace", published_pinned_sites=published / staged_pins.name)
+    manifest = json.loads((staging / "workplace" / "release.json").read_text(encoding="utf-8"))
+    assert manifest["inputs"]["pinned_sites"]["path"] == "releases/enclosing/pinned_sites_reviewed.csv"
+    assert manifest["inputs"]["pinned_sites"]["sha256"] == synpp_tokens.text_file_sha256(staged_pins)
+    assert "tmp123" not in (staging / "workplace" / "release.json").read_text(encoding="utf-8")

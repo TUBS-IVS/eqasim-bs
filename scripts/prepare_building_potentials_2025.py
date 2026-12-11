@@ -68,6 +68,9 @@ RETAIL_RULE = "retail_rule"
 RETAIL_RULE_FILES = ("formats", "parameters")
 RETAIL_REVIEW = "retail_rule_review.csv"
 RETAIL_LARGE_CHANGES = "retail_rule_large_changes.csv"
+# Column of the format table that the rule does not need but the review table does (the OSM shop types of
+# the matched map features); required up front so that a table without it fails before the build starts.
+REVIEW_FORMAT_COLUMN = "map_shop_types"
 
 
 def _read_csv(path, columns):
@@ -253,6 +256,9 @@ def _derive_retail_rule(paths, inventory, pois, sources, uses, links, as_of):
     if uses["decision_id"].str.startswith(retail_rule.DECISION_PREFIX).any():
         raise ValueError(f"evidence decision IDs must not start with {retail_rule.DECISION_PREFIX!r}")
     formats = retail_rule.read_retail_formats(paths[f"{RETAIL_RULE}.formats"])
+    if REVIEW_FORMAT_COLUMN not in formats.columns:
+        raise ValueError(f"{RETAIL_RULE}: {paths[f'{RETAIL_RULE}.formats'].name} lacks the column "
+                         f"{REVIEW_FORMAT_COLUMN!r} that the review table needs; found {list(formats.columns)}")
     composition = retail_rule.compose_retail_rule(
         inventory, pois, formats, uses, links, parameters, date.fromisoformat(as_of))
     return composition, formats
@@ -338,8 +344,12 @@ def _collect_workplace(staging, out_dir, manifest, paths, baseline, edited, rele
         result[WORK] = effective[WORK].reindex(edited.index, fill_value=0)
         return result, "carried effective workplaces"
     reviewed_pins = paths.get(f"workplace.{REVIEWED_PINS}")
+    published_pins = None
     if PIN_UPDATES_PATH in paths:
+        # The merged table is written into the staging directory, which is renamed to out_dir; the workplace
+        # release records its final path, never the staging one (no longer there after the rename).
         reviewed_pins = _merged_pins(paths["workplace.pinned_sites"], paths[PIN_UPDATES_PATH], staging)
+        published_pins = out_dir / reviewed_pins.name
     if reviewed_pins is not None and work_changed:
         raise ValueError("reviewed pins require raw work weights; record numerical workplace corrections in the pin table")
 
@@ -357,7 +367,7 @@ def _collect_workplace(staging, out_dir, manifest, paths, baseline, edited, rele
     if reviewed_pins is not None:
         args.pinned_sites = reviewed_pins
     workplace.run_release(args, published_dir=out_dir / release_path.name,
-                          published_potentials=out_dir / upstream.name)
+                          published_potentials=out_dir / upstream.name, published_pinned_sites=published_pins)
     built = gpd.read_file(release_path / "workplace_potentials.gpkg", layer="buildings").set_index("building_id")
     result = edited.copy()
     result[WORK] = built[WORK].reindex(result.index)

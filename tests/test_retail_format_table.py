@@ -52,6 +52,25 @@ def test_kiosk_bakery_and_fuel_shop_are_recognised():
     assert _classify("Small office building")["retail_format"] == "none"
 
 
+def test_flag_patterns_match_whole_words_only():
+    """r05 matched substrings: 'former ' hit 'transformer station', 'closed' hit 'enclosed', 'nursery' hit a day
+    nursery and 'store' hit 'storey' (ADR-0231, "Differences to the r05 review")."""
+    for text in ("Electrical transformer station", "Enclosed market hall", "Disclosed storage building"):
+        assert not _classify(text)["vacant_or_former"], text
+    for text in ("Day nursery with a kiosk", "Nursery school", "Kindergarten and nursery", "Childcare nursery"):
+        assert not _classify(text)["outdoor_sales"], text
+    for text in ("Three-storey building", "Small industrial workshop", "Car repair workshop"):
+        assert not _classify(text)["named_retail_use"], text
+    for text in ("Vacant shop", "Former bank building", "Abandoned warehouse", "Closed supermarket"):
+        assert _classify(text)["vacant_or_former"], text
+    for text in ("Plant nursery", "Garden nursery with shop", "Tree nursery", "Nursery"):
+        assert _classify(text)["outdoor_sales"], text
+    for text in ("Shop", "Clothing store", "Pet shops", "Shopping centre", "Bookshop", "Pharmacy"):
+        assert _classify(text)["named_retail_use"], text
+    # a childcare nursery that also sells plants stays outdoor sales through the explicit plant nursery wording
+    assert _classify("Day nursery next to a plant nursery")["outdoor_sales"]
+
+
 def test_bakery_factory_is_no_bakery_counter():
     for text in ("Bakery factory", "Bakery wholesale", "Industrial bakery", "Bakery production facility"):
         assert _classify(text, map_shop_types={"bakery"})["retail_format"] == "none", text

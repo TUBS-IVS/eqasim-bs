@@ -3,9 +3,10 @@
 The table classifies every building of the supplier's retail inventory into a small-retail format
 (kiosk, bakery counter, fuel shop, or none) and a retail size class, and flags buildings with outdoor
 sales, vacancy or former use, a large grocery format, or a named retail use. The conditions are a
-verbatim port of the reviewed regional retail scenario r05 (``regional.py``): they are the rule that
-decided which buildings carry a small-format estimate, so that this rule can be committed and reviewed
-without the local research folder.
+port of the reviewed regional retail scenario r05 (``regional.py``): they are the rule that decided which
+buildings carry a small-format estimate, so that this rule can be committed and reviewed without the local
+research folder. The format and size-class conditions are unchanged; the vacancy, outdoor-sales (nursery)
+and named-retail patterns match whole words, which is a deliberate difference (ADR-0231).
 
 Inputs (all local, none committed):
 
@@ -58,8 +59,10 @@ SIZE_CLASSES = ("shopping_centre", "department_store", "grocery_large", "furnitu
 MAX_DAILY_POIS_SMALL_FORMAT = 1
 MAX_DAILY_MAP_SHOP_TYPES_SMALL_FORMAT = 1
 
-# Conditions ported unchanged from the r05 regional retail scenario. Descriptions and classes are
-# compared in lower case.
+# Conditions ported from the r05 regional retail scenario, unchanged except for the three flag patterns marked
+# below (word boundaries, deliberate difference to r05, ADR-0231 "Differences to the r05 review"): r05
+# matched plain substrings, so "former " matched "transformer station", "nursery" a day nursery and
+# "shop" a workshop. Descriptions and classes are compared in lower case.
 LARGE_FOOD_TEXT = re.compile(
     r"supermarket|hypermarket|discount (store|market)|grocery store|shopping cent|drugstore|department store")
 LARGE_FOOD_CLASSES = ("discount stores", "hypermarkets / superstores", "shopping centers", "department stores")
@@ -73,12 +76,22 @@ BAKERY_TEXT = re.compile(r"bakery|baker.s shop")
 BAKERY_MAP_SHOP_TYPES = frozenset({"bakery"})
 BAKERY_EXCLUDED_TEXT = re.compile(r"factory|wholesale|industrial|production facility")
 OUTDOOR_TEXT = re.compile(
-    r"garden cent|nursery|car dealer|used car|car sales|car lot|vehicle dealer|building materials|timber yard"
+    r"garden cent|car dealer|used car|car sales|car lot|vehicle dealer|building materials|timber yard"
     r"|hardware|diy|outdoor sales")
+# A nursery is outdoor sales (a plant nursery) unless the description names childcare. Differs from r05, which
+# matched the substring "nursery" and so exempted day nurseries from the rule.
+PLANT_NURSERY_TEXT = re.compile(r"\b(?:plant|garden|tree) nurser(?:y|ies)\b")
+NURSERY_TEXT = re.compile(r"\bnurser(?:y|ies)\b")
+CHILDCARE_TEXT = re.compile(
+    r"\bday nurser|\bnurser(?:y|ies) (?:school|class|centre|center)|kindergarten|child ?care|day ?care|pre-?school"
+    r"|cr[eè]che")
 OUTDOOR_CLASSES = ("car dealerships", "diy stores")
-VACANT_TEXT = re.compile(r"vacant|former |abandoned|closed")
+# Whole words (differs from r05: "former " matched "transformer station", "closed" matched "enclosed").
+VACANT_TEXT = re.compile(r"\bvacant\b|\bformer\b|\babandoned\b|\bclosed\b")
+# Whole words for shop and store (differs from r05: "shop" matched "workshop", "store" matched "storey").
 NAMED_RETAIL_TEXT = re.compile(
-    r"shop|store|supermarket|retail|chemist|pharmacy|florist|optician|butcher|bookshop|furniture|boutique")
+    r"\bshop(?:s|ping)?\b|\bstores?\b|supermarket|retail|chemist|pharmacy|florist|optician|butcher|bookshop"
+    r"|furniture|boutique")
 GROCERY_SIZE_TEXT = re.compile(r"supermarket|hypermarket|discount (store|market)|grocery store")
 GROCERY_SIZE_CLASSES = ("discount stores", "hypermarkets / superstores")
 
@@ -86,6 +99,13 @@ GROCERY_SIZE_CLASSES = ("discount stores", "hypermarkets / superstores")
 def as_text(value) -> str:
     """The text r05 compared: ``str(value)``, so a missing description becomes the string ``nan``."""
     return str(value)
+
+
+def _outdoor_text(text: str) -> bool:
+    """Outdoor sales named in the description; a nursery counts unless the description names childcare."""
+    if OUTDOOR_TEXT.search(text) or PLANT_NURSERY_TEXT.search(text):
+        return True
+    return bool(NURSERY_TEXT.search(text)) and not CHILDCARE_TEXT.search(text)
 
 
 def classify_retail_building(description: str, building_class: str, n_daily_pois: int,
@@ -128,7 +148,7 @@ def classify_retail_building(description: str, building_class: str, n_daily_pois
     return {
         "retail_format": retail_format,
         "size_class": size_class,
-        "outdoor_sales": bool(OUTDOOR_TEXT.search(text)) or category in OUTDOOR_CLASSES,
+        "outdoor_sales": _outdoor_text(text) or category in OUTDOOR_CLASSES,
         "vacant_or_former": bool(VACANT_TEXT.search(text)),
         "large_grocery_format": large_food,
         "named_retail_use": bool(NAMED_RETAIL_TEXT.search(text)),
@@ -191,7 +211,8 @@ def build_table(inventory_path, map_uses_path, delivery_path, out_path) -> pd.Da
     table.to_csv(out_path, index=False)
     record = {
         "task": "retail format table of the 2025 building evidence (issue #748)",
-        "rule": "scripts/build_retail_format_table.py, function classify_retail_building (port of r05 regional.py)",
+        "rule": ("scripts/build_retail_format_table.py, function classify_retail_building "
+                 "(port of r05 regional.py, whole-word flag patterns)"),
         "inventory_sha256": file_sha256(inventory_path),
         "map_uses_sha256": file_sha256(map_uses_path),
         "delivery_sha256": file_sha256(delivery_path),

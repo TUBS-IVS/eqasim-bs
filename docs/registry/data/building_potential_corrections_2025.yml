@@ -7,8 +7,7 @@ crs: EPSG:25832
 roles:
 - derived_input
 - spatial_input
-used_by:
-- braunschweig.data.building_potentials
+used_by: []
 acquisition:
   method: committed
   script: scripts/prepare_building_potentials_2025.py
@@ -21,6 +20,10 @@ acquisition:
     the retail format table retail_formats.csv (with retail_formats.json) and the rule parameters
     retail_rule_parameters.json (format values, sales fractions, bounds: values and their sources live there only).
   notes: |
+    used_by lists synpp stages and stays empty: no stage reads these tables. Their readers are the build script
+    scripts/prepare_building_potentials_2025.py and the two modules it calls, braunschweig.data.building_potential_corrections
+    and braunschweig.data.retail_plausibility. The model loader braunschweig.data.building_potentials reads only the built
+    release (record building_potentials_2025c), never these tables.
     This record replaces the four earlier records building_potentials_retail_2025, building_potentials_retail_work_2025,
     building_potentials_education_2025 and building_potentials_other_2025 (staged candidates of the same script and the
     same evidence set; retired, history in git). Their purpose-specific limitations are kept below.

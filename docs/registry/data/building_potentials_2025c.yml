@@ -38,19 +38,23 @@ verification:
     action counts per building and area, estimate basis, ring removals applied and superseded; row_counts;
     unresolved_totals), its input_sha256 with input_sha256_basis owns the input digests, workplace/release.json owns the
     workplace calibration (parameters, fill-factor bounds, nearest-polygon fallback, per-file digests).
-    Digests (SHA-256) of the build of 2026-12-11 (state after the final review; GeoPackage digests differ per build by their timestamps, the logical digest does not):
-    workplace/workplace_potentials.gpkg 7df17eb55a15d626fb4061e0bdb20ddcfd9ac1ecaacfbde5ed70b773aafc64aa;
-    building_potentials.gpkg e3f43ea9340d51b7154243296cdedbbd8f10f63de1add4e26208b5956932280c; release.json
-    2a2f7b647b9e636e27e7445f8a8b0073eba4756f12807828d1e147c9800e081d; workplace/release.json
-    ae17fef1024b248f9203b3d2263d4554f2653cf9b0fcda63519886fc0a0822f0; logical (release.json logical_sha256)
-    eed9cd85371e79b075cc449d36f7085422eb7d76d3519b04b7593b244f0ca7b2; shift-fit/shift_place_weights.csv
-    e526f5a9b695cd3ffccddde3f0a3b54fe133025c016926e009892a7674d7208a. Input digests: release.json input_sha256, with the basis
+    Digests (SHA-256) of the build of 2026-12-11 (state after the PR review fixes; GeoPackage digests differ per build by their timestamps, the logical digest does not):
+    workplace/workplace_potentials.gpkg dab1485cc423ee47ea438236b2f9f27f18693f45895f315329855d0a5fbc090e;
+    building_potentials.gpkg f3ce05bfee7c46cf531c73c1bfea6a99c973c41288afba97f0b34735dc39674e; release.json
+    ccc3c973d0df019bd6caf6df54eab1e293a555608fc60be3f8fa60baa7f38b01; workplace/release.json
+    b8468948292f797e6a4e34ccc43fd6aa679f523bde7c823bdbe942292c6e9e54; logical (release.json logical_sha256)
+    f4426e7b61209042e1db6a6ade5a1b334a52a4f631df0325bae692106c9aa332; shift-fit/shift_place_weights.csv
+    94ebab168f23693e1a229ce249da280c89577e7e67de4850c70bbade5687328b. Input digests: release.json input_sha256, with the basis
     per input in input_sha256_basis (CSV and JSON inputs as committed text with CRLF read as LF, so a Windows and a Linux
     checkout of one commit give the same digest; GeoPackages, workbooks and archives as raw bytes). Its entry manifest is the
     digest of the untracked local manifest (it holds local absolute paths); the committed manifest.portable.json has the
     text digest f4211e5068c7ba06efd8d7b553ce45a47f37d3c7786d5001f2017f2c962cd33a. Earlier local builds were renamed next to it and are not to be used: 2025c.superseded-2026-12-10
     (digests taken from raw bytes, ring removals only where the rule carried the delivered value) and
-    2025c.superseded-2026-12-11 (same content, before the wording of the sales-fraction notes was corrected). Data-gated test:
+    2025c.superseded-2026-12-11 (same content, before the wording of the sales-fraction notes was corrected) and
+    2025c.superseded-2026-12-11b (before the whole-word flag patterns of the retail format table, ADR-0231 "Differences to
+    the r05 review", and before workplace/release.json recorded the final path of the merged pin table; building weights
+    and rule action counts are identical, the retail rule review differs in the unnamed_retail_use column and the digests
+    follow). Data-gated test:
     test_release_2025c_loads_with_matching_shift_weights in tests/test_candidate_building_release.py (finds the release in
     EQASIM_BS_BUILDINGS_CHECKOUT, this checkout or the main checkout).
     What changed against 2025b, by field (sum over buildings, 2025b to 2025c): potential_work unchanged (595,400);

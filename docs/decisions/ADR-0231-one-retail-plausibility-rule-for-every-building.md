@@ -96,6 +96,11 @@ is the area after the rule but before the evidence values are applied). The smal
   department stores and shopping centres; r05 additionally required "supermarket" or "discount" in the description.
   A few department stores and shopping centres on small footprints are therefore reported as open small groceries
   instead of carried; no value differs.
+- **Whole-word flag patterns:** the vacancy, nursery and named-shop conditions of the format table match whole words
+  and a nursery counts as outdoor sales only when the description names no childcare. r05 matched substrings, so
+  "former " flagged every transformer station as vacant, "nursery" exempted day nurseries as outdoor sales and "shop"
+  named every workshop a shop. Against the r05 patterns 16 buildings lose the vacancy flag, 8 the outdoor-sales flag
+  and 1,854 the named-retail flag (`unnamed_retail_use` in the review only); no format or size class changes.
 - **Envelope guard only against increases:** r05 withdrew a format estimate whenever the building's total stayed
   above its floor area, also when the estimate lowered it; here only a raise is withdrawn (decision 5). The first
   wording of this rule in the work plan withdrew every such change; it was narrowed in review.

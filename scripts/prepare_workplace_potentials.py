@@ -670,8 +670,9 @@ tables are the reproducible part (identical inputs give identical bytes).
 
 
 def run_release(args: argparse.Namespace, *, published_dir: Path = None,
-                published_potentials: Path = None) -> Path:
-    """Build a release. A caller staging an enclosing release can supply its final paths."""
+                published_potentials: Path = None, published_pinned_sites: Path = None) -> Path:
+    """Build a release. A caller staging an enclosing release can supply the final paths of the inputs it
+    staged (the potentials and a merged pinned-sites table), which the release records instead of the staging ones."""
     out_dir = Path(args.out_dir)
     if out_dir.exists():
         raise FileExistsError(f"output directory exists: {out_dir}; a release is never overwritten "
@@ -825,6 +826,7 @@ def run_release(args: argparse.Namespace, *, published_dir: Path = None,
     try:
         _write_release(ReleaseContext(
             args=args, out_dir=published_dir or out_dir, published_potentials=published_potentials,
+            published_pinned_sites=published_pinned_sites,
             delivered=delivered, release=release, controlled=controlled,
             ledger=ledger, targets=targets, pinned=pinned, kreis_totals=kreis_totals,
             no_total_by_kreis=no_total_by_kreis, delivered_by_kreis=delivered_by_kreis, unplaced=unplaced,
@@ -870,6 +872,13 @@ class ReleaseContext:
     municipality_names: pd.Series
     employees: MunicipalEmployees
     bounds_source: dict
+    published_pinned_sites: Path | None = None
+
+
+def _published_input_path(ctx: ReleaseContext, name: str):
+    """Final path of an input an enclosing release staged (None: the input's own path is recorded)."""
+    published = {"potentials": ctx.published_potentials, "pinned_sites": ctx.published_pinned_sites}.get(name)
+    return None if published is None else portable_path(published)
 
 
 def _write_release(ctx: ReleaseContext, staging: Path):
@@ -969,8 +978,7 @@ def _write_release(ctx: ReleaseContext, staging: Path):
         "municipalities_layer": args.municipalities_layer,
         "inputs": {name: file_record(
             Path(path),
-            recorded_path=(portable_path(ctx.published_potentials)
-                           if name == "potentials" and ctx.published_potentials is not None else None),
+            recorded_path=_published_input_path(ctx, name),
             as_text=Path(path).suffix.lower() in TEXT_INPUT_SUFFIXES,
         ) for name, path in inputs.items()},
         "bounds_source": ctx.bounds_source,

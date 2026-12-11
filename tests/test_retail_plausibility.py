@@ -342,3 +342,19 @@ def test_committed_parameters_cite_committed_sources(parameters):
     sources = set(pd.read_csv(EVIDENCE / "sources.csv", dtype=str, keep_default_na=False)["source_id"])
     assert set(parameters.source_ids.values()) <= sources
     assert set(parameters.format_sales_m2) == {"kiosk", "bakery_counter", "fuel_shop"}
+
+
+def test_build_requires_the_map_shop_types_column_before_the_build_starts(tmp_path):
+    """The review table needs map_shop_types; a format table without it must fail at once, not after the build."""
+    from braunschweig.data import building_potential_corrections as corrections
+    from scripts import prepare_building_potentials_2025 as cli
+    from tests.test_year_end_2025_release import EVIDENCE
+
+    formats = pd.read_csv(EVIDENCE / "retail_formats.csv", dtype=str, keep_default_na=False)
+    formats.drop(columns=["map_shop_types"]).to_csv(tmp_path / "formats.csv", index=False)
+    paths = {f"{cli.RETAIL_RULE}.formats": tmp_path / "formats.csv",
+             f"{cli.RETAIL_RULE}.parameters": EVIDENCE / "retail_rule_parameters.json"}
+    sources = cli._read_csv(EVIDENCE / "sources.csv", corrections.SOURCE_COLUMNS)
+    uses = cli._read_csv(EVIDENCE / "site_uses.csv", corrections.USE_COLUMNS)
+    with pytest.raises(ValueError, match="map_shop_types"):
+        cli._derive_retail_rule(paths, None, None, sources, uses, None, "2025-12-31")
