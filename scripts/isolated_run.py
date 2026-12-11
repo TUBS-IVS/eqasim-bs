@@ -26,8 +26,9 @@ Every subcommand works on one run directory:
 
 Exit codes: 0 done; 1 refused or failed, the message says why and what to do; 2 the gate refused
 a PopulationSim recompute. Run the tool with the eqasim conda env's interpreter: `gate` runs the
-run's own scripts/explain_stale_stages.py and scripts/verify_braunschweig_inputs.py with it. The
-shared checkouts are only fetched, never switched, reset or pulled. Why each rule exists:
+run's own scripts/explain_stale_stages.py and scripts/verify_braunschweig_inputs.py with it, and
+`gate --write` runs `uv sync --frozen` in the run's PopulationSim project when PopulationSim may
+run and its environment differs from uv.lock. The shared checkouts are only fetched, never switched, reset or pulled. Why each rule exists:
 docs/codebase/notes/isolated-server-runs.md.
 """
 from __future__ import annotations
@@ -77,6 +78,18 @@ LAUNCHER_SCRIPT = "scripts/run_synpp.py"
 GATE_KEY = "synpp_expected_stale_stages"
 POPSIM_STAGE = "braunschweig.popsim.stage"
 POPSIM_WORK_DIR_KEY = "braunschweig.population.popsim.work_dir"
+# The PopulationSim uv project and the uv executable the popsim stage launches
+# (braunschweig.popsim.stage config keys; tool_version.resolve_project_dir resolves a relative
+# project dir against the repository root, here the run's eqasim-bs worktree).
+POPSIM_PROJECT_DIR_KEY = "braunschweig.population.popsim.popsimprep_dir"
+POPSIM_UV_KEY = "braunschweig.population.popsim.uv_path"
+# Where uv is looked for when the config names no uv_path: PATH, then uv's default install directory.
+DEFAULT_UV_CANDIDATES = ("~/.local/bin/uv",)
+# The stage's whole-environment check (braunschweig.popsim.tool_version.SYNC_CHECK_ARGS): exit 0 = the
+# installed .venv equals uv.lock, exit 1 = a sync would change it (a fresh worktree has no .venv at all).
+UV_SYNC_CHECK_ARGS = ("sync", "--frozen", "--check", "--offline")
+UV_SYNC_OUTDATED_EXIT = 1
+UV_SYNC_ARGS = ("sync", "--frozen")
 
 # run.yml paths, relative to RUN_DIR/eqasim-bs, so every isolated run carries the same strings and a
 # cache copied from one isolated run into the next stays valid. output_path enters the synthesis stage
@@ -150,6 +163,7 @@ class Host:
     disk_free: Callable = lambda path: shutil.disk_usage(path).free
     now: Callable = lambda: datetime.datetime.now().astimezone()
     sleep: Callable = time.sleep
+    which: Callable = shutil.which
 
 
 # ---------------------------------------------------------------------------------------------
@@ -711,6 +725,93 @@ def _environment_gate(args, host: Host, bs_dir: Path, env: dict) -> dict:
     return entry
 
 
+def _find_uv(run_dir: Path, doc: dict, host: Host) -> Tuple[Optional[Path], str]:
+    """The uv the popsim stage will launch, and where it came from.
+
+    A configured uv_path is taken as it is (the stage uses exactly that one); only without one is
+    uv looked for on PATH and in DEFAULT_UV_CANDIDATES. Returns (None, reason) when none is found.
+    """
+    configured = _effective_config_value(run_dir, doc, POPSIM_UV_KEY)
+    if configured:
+        path = Path(str(configured)).expanduser()
+        if path.is_file():
+            return path, f"config.{POPSIM_UV_KEY}"
+        return None, f"config.{POPSIM_UV_KEY} = {str(configured)!r} is no file (the popsim stage would fail on it too)"
+    found = host.which("uv")
+    if found:
+        return Path(found), "PATH"
+    for candidate in DEFAULT_UV_CANDIDATES:
+        path = Path(candidate).expanduser()
+        if path.is_file():
+            return path, candidate
+    return None, f"no config.{POPSIM_UV_KEY}, no uv on PATH and none at {', '.join(DEFAULT_UV_CANDIDATES)}"
+
+
+def _popsim_environment_gate(args, host: Host, run_dir: Path, doc: dict, popsim_status: Optional[str],
+                             stamp: str, env: dict) -> dict:
+    """Make sure the PopulationSim uv environment of the run's worktree matches its uv.lock.
+
+    `setup` makes a fresh worktree, whose environments/populationsim has no .venv. A popsim stage that
+    runs on it fails at its version check (PackageNotFoundError: populationsim), half an hour into the
+    run (hit on 2026-12-05 and 2026-12-11). Whenever the stage may run (any explain status but HIT or
+    absent), this asks the same question the stage asks first (`uv sync --frozen --check --offline` in
+    the project dir); if the environment is outdated, `gate --write` runs `uv sync --frozen` there and
+    checks again, a check-only gate says that it would. Raises when uv is missing, the check cannot
+    run, the sync fails, or the project dir lies outside the run (a sync would change a shared env).
+    """
+    if popsim_status in (None, "HIT"):
+        return {"checked": False, "reason": f"{POPSIM_STAGE} is {popsim_status or 'not in the stage graph'}"}
+    configured_dir = _effective_config_value(run_dir, doc, POPSIM_PROJECT_DIR_KEY)
+    if not configured_dir:
+        raise IsolatedRunError(f"no config.{POPSIM_PROJECT_DIR_KEY} in run.yml or the base config, but "
+                               f"{POPSIM_STAGE} is {popsim_status}: the PopulationSim environment cannot be checked")
+    project_dir = Path(str(configured_dir))
+    if not project_dir.is_absolute():
+        project_dir = run_dir / BS_DIR / project_dir
+    project_dir = Path(os.path.realpath(project_dir))
+    sync_command = f"cd {shlex.quote(str(project_dir))} && uv sync --frozen"
+    if not project_dir.is_dir():
+        raise IsolatedRunError(f"config.{POPSIM_PROJECT_DIR_KEY} resolves to {project_dir}, which is no directory")
+    uv, uv_source = _find_uv(run_dir, doc, host)
+    if uv is None:
+        raise IsolatedRunError(f"{POPSIM_STAGE} is {popsim_status}, so the run needs the PopulationSim uv "
+                               f"environment in {project_dir}, but uv was not found: {uv_source}. Install uv or "
+                               f"set config.{POPSIM_UV_KEY}, then gate again")
+    entry = {"checked": True, "project_dir": str(project_dir), "uv": str(uv), "uv_source": uv_source,
+             "synced": False, "sync_log": None}
+
+    def in_sync() -> bool:
+        result = host.run([uv, *UV_SYNC_CHECK_ARGS], cwd=project_dir, env=env)
+        if result.returncode == 0:
+            return True
+        if result.returncode != UV_SYNC_OUTDATED_EXIT:
+            raise IsolatedRunError(f"`uv {' '.join(UV_SYNC_CHECK_ARGS)}` could not run in {project_dir} "
+                                   f"(exit {result.returncode}): {_tail((result.stdout or '') + (result.stderr or ''))}")
+        return False
+
+    if in_sync():
+        print(f"popsim environment: {project_dir} matches its uv.lock ({uv})")
+        return entry
+    if not _inside(project_dir, run_dir):
+        raise IsolatedRunError(f"the PopulationSim environment {project_dir} differs from its uv.lock and lies outside "
+                               f"{run_dir}, so other runs share it; sync it knowingly ({sync_command}) and gate again")
+    if not args.write:
+        print(f"popsim environment: {project_dir} differs from its uv.lock (a fresh worktree has no .venv); "
+              f"`gate --write` runs `{uv} sync --frozen` there")
+        return entry
+    sync_log = run_dir / LOGS_DIR / f"popsim_uv_sync_{stamp}.log"
+    result = host.run([uv, *UV_SYNC_ARGS], cwd=project_dir, env=env)
+    sync_log.write_text((result.stdout or "") + (result.stderr or ""), encoding="utf-8")
+    entry.update(synced=True, sync_log=str(sync_log))
+    if result.returncode != 0:
+        raise IsolatedRunError(f"`{uv} sync --frozen` failed in {project_dir} (exit {result.returncode}), log "
+                               f"{sync_log}:\n{_tail((result.stdout or '') + (result.stderr or ''))}")
+    if not in_sync():
+        raise IsolatedRunError(f"{project_dir} still differs from its uv.lock after `uv sync --frozen` (log {sync_log})")
+    print(f"popsim environment: ran `{uv} sync --frozen` in {project_dir}; it now matches its uv.lock ({sync_log})")
+    return entry
+
+
 def cmd_gate(args, host: Host) -> int:
     run_dir = _expand(args.run_dir)
     record = _load_record(run_dir)
@@ -763,6 +864,7 @@ def cmd_gate(args, host: Host) -> int:
         return EXIT_GATE
     if not inputs_ok:
         return EXIT_REFUSED
+    popsim_environment = _popsim_environment_gate(args, host, run_dir, doc, verdict.status, stamp, utf8)
     if not args.write:
         print("check only: run.yml unchanged (pass --write to store the gate list)")
         return EXIT_OK
@@ -780,6 +882,7 @@ def cmd_gate(args, host: Host) -> int:
         "stale_stages": report.stale, "summary": report.summary, "popsim_status": verdict.status,
         "allow_popsim": args.allow_popsim, "commits": _worktree_commits(host, run_dir),
         "run_yml_sha256": digest, "tool_blob": _tool_blob(), "environment": environment,
+        "popsim_environment": popsim_environment,
     }
     _save_record(run_dir, record)
     print(f"gate list of {len(report.stale)} stages written to {run_yml}")
