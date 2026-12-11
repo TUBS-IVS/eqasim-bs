@@ -1,0 +1,63 @@
+stage: braunschweig.analysis.synthesis.work_time_classes_vs_srv
+title: Work-time classes on the plans vs SrV 2023 and the control target (by step, home district, destination, place, site)
+layer: analysis
+description: 'Measures on the cached synthesis what the shift-days feature delivers on the plans and evaluates the
+  pre-registered acceptance points 5 to 8 and the cross-check by destination of ADR-0219 decision 11, plus the
+  run-time condition of ADR-0224 that the first-departure model changes no class. Per person it writes the
+  work-time class as PopulationSim counted it, in the trip table before the first-departure model, as built and on
+  the reporting day; a day that is gone carries its reason (home-office day, commute-day absence, general absence,
+  no trips) and is outside numerator and denominator of every reporting-day share. From that: the retention per
+  class and step, the comparison by home district (target, counted share, meets_target, reporting-day share, SrV
+  share with its interval), by destination group (residents of the surveyed districts against SrV, with the
+  exchange''s person counts per group in their own columns), the place table (towns, place types, sites; floor
+  sites with their floors from exchange_site_floors.csv, residents and commuters from outside apart), the diaries
+  behind each class per home district and floor site, the night days by outcome and the commuters from outside
+  against the expectation their allocation used. Writes
+  <output_path>/<work_time_classes_output_subdir>/ (default analysis/work_time_classes_vs_srv). The bases, the
+  steps, the precedence of the reasons and the outputs are owned by the module docstring.'
+lineage:
+  type: braunschweig_new
+  upstream: null
+  notes: eqasim precedent analysis/synthesis/* (a comparison stage writing a report next to the population); the
+    structure follows braunschweig.analysis.synthesis.departure_time_vs_srv. The measurement is Braunschweig-specific
+    (issue #709).
+code:
+- braunschweig/analysis/synthesis/work_time_classes_vs_srv.py
+pipelines:
+  popsim_mid: active
+  popsim_open: not_used
+  simple_ipf_open: not_used
+production: true
+inputs:
+- target2026_work_time_class_by_kreis
+- srv2023_work_time_class_by_home_kreis
+- srv2023_work_time_class_by_destination
+features:
+- shift_days
+decisions:
+- ADR-0219
+- ADR-0224
+- ADR-0225
+notes: 'Reads the class rules of braunschweig.calibration.work_time_classes and the class before the first-departure
+  model with departure_time_model.classes_at_offset; the destination groups and the Wilson interval are imported
+  from scripts/extract_srv_work_time_classes.py (the builder of the committed SrV tables), the target path and the
+  control''s universe from braunschweig.popsim.kreis_attribute_control, the acceptance rule and the effective number
+  of diaries from braunschweig.analysis.population_validation.control_acceptance. Stage names, report file names,
+  switch keys and state values of the reporting-day stage, the exchange stage and the in-commuter stage are pinned
+  as literals against their owners by tests/test_work_time_classes_vs_srv.py, so their closures stay out of the
+  token.
+
+  Switches: every switch of the shift-days plan is read with its owner''s key and default and named with its state
+  in summary.md; a switch that a later part of #709 adds and that this code state does not declare is reported as
+  "not available". A feature that is off gives an empty table and a note; a feature that is on but whose report is
+  missing raises (night_day_outcomes.csv of the reporting-day stage, exchange_by_site.csv and
+  exchange_site_floors.csv of the exchange, shift_classes in incommuters_report.json).
+
+  Fallback transparency: persons without a home district, residents at work whose workplace has no place,
+  destinations outside the region and commuters from outside without a readable work stay are logged as rates and
+  written to work_time_classes_vs_srv_report.json.
+
+  validate() hashes the helper modules and their import closure and holds the CRLF-neutral content hash of the
+  three committed tables it reads (a missing table raises). Tests: tests/test_work_time_classes_vs_srv.py (a
+  30-person fixture through execute(), against the committed tables). The floors shown in places.csv are an
+  ASSUMPTION (ADR-0225); nothing this stage writes is an independent validation (summary.md states the limits).'
