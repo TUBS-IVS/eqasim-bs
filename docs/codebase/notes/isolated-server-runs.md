@@ -171,7 +171,8 @@ run whose popsim recomputes failed at that check about 30 minutes in, after the 
 `braunschweig.popsim.stage` is anything but `HIT` or absent, `gate` therefore asks the stage's
 own question first (`uv sync --frozen --check --offline` in that directory), with the uv the stage
 starts: `braunschweig.population.popsim.uv_path` exactly as configured (no `~` expansion; a bare
-name is looked up on `PATH`, as the OS does for the stage), so an unset or unstartable value is
+name is looked up on the gate's own `PATH`, which lacks what the launch script adds, the conda
+env and `~/.local/bin`, so keep `uv_path` absolute as the base config does), so an unset or unstartable value is
 refused here instead of half an hour into the run. If the environment differs, `gate --write` runs `uv sync --frozen` there, logs it to
 `RUN_DIR/logs/popsim_uv_sync_<timestamp>.log`, checks again and records the result in `run.json`
 under `gate.popsim_environment`; a check-only `gate` only says that it would. The gate refuses

@@ -728,7 +728,10 @@ def _find_uv(run_dir: Path, doc: dict, host: Host) -> Tuple[Optional[str], str]:
 
     The stage hands ``str(config uv_path)`` to subprocess as it is (braunschweig.popsim.tool_version,
     installed_tool_report): no ``~`` expansion, no search beyond what the OS does, which for a bare name
-    is a PATH lookup. The gate takes exactly that value, so it passes only a uv the stage can start too.
+    is a PATH lookup. The gate takes exactly that value. A bare name is looked up on the GATE's PATH,
+    not on the launch script's (build_launch_script activates the conda env and prepends
+    $JAVA_HOME/bin and $HOME/.local/bin), so it may resolve differently in the stage; this errs toward
+    refusing, and an absolute uv_path (the base config's) avoids the difference.
     """
     configured = _effective_config_value(run_dir, doc, POPSIM_UV_KEY)
     if not configured:
