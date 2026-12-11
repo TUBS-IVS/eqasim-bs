@@ -58,6 +58,10 @@
   ],
   [
    "braunschweig.data.buildings",
+   "braunschweig.synthesis.locations.dwelling_slots"
+  ],
+  [
+   "braunschweig.data.buildings",
    "braunschweig.synthesis.locations.secondary_candidates"
   ],
   [
@@ -181,8 +185,16 @@
    "braunschweig.synthesis.locations.education_gravity"
   ],
   [
+   "braunschweig.data.schools.facilities",
+   "braunschweig.synthesis.locations.secondary_candidates"
+  ],
+  [
    "braunschweig.data.schools.kita_facilities",
    "braunschweig.synthesis.locations.education_gravity"
+  ],
+  [
+   "braunschweig.data.schools.kita_facilities",
+   "braunschweig.synthesis.locations.secondary_candidates"
   ],
   [
    "braunschweig.data.schools.university_facilities",
@@ -195,6 +207,10 @@
   [
    "braunschweig.data.schools.university_facilities",
    "braunschweig.synthesis.locations.education_gravity"
+  ],
+  [
+   "braunschweig.data.schools.university_facilities",
+   "braunschweig.synthesis.locations.secondary_candidates"
   ],
   [
    "braunschweig.data.schools.university_facilities",
@@ -459,6 +475,10 @@
   [
    "braunschweig.synthesis.incommuters",
    "matsim.scenario.vehicles"
+  ],
+  [
+   "braunschweig.synthesis.locations.dwelling_slots",
+   "braunschweig.synthesis.locations.secondary_candidates"
   ],
   [
    "braunschweig.synthesis.locations.education_gravity",
@@ -1006,10 +1026,6 @@
   ],
   [
    "synthesis.locations.education",
-   "braunschweig.synthesis.locations.secondary_candidates"
-  ],
-  [
-   "synthesis.locations.education",
    "synthesis.population.spatial.primary.candidates"
   ],
   [
@@ -1536,6 +1552,7 @@
   "braunschweig.synthesis.cordon_gates",
   "braunschweig.synthesis.day_absence.absence_stage",
   "braunschweig.synthesis.incommuters",
+  "braunschweig.synthesis.locations.dwelling_slots",
   "braunschweig.synthesis.locations.education_gravity",
   "braunschweig.synthesis.locations.secondary_candidates",
   "braunschweig.synthesis.portal_trips.anchors",

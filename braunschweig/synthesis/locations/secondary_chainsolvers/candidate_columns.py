@@ -66,6 +66,20 @@ VISIT_POTENTIAL_COLUMN = "pot_visit"
 # be surfaced, not hidden).
 VISIT_CANDIDATE_WARN_FACTOR = 3.0
 
+# ``slot_basis`` labels of the dwelling-slot table (stage
+# ``braunschweig.synthesis.locations.dwelling_slots``) that weights the residential visit
+# candidates when ``secondary_visit_weight`` is ``dwellings`` (issue #748): the census-calibrated
+# slots of the home placement's typing, or the footprint-area estimate for a populated cell whose
+# census row gives no whole dwelling. Kept here, in the dependency-free leaf, so the candidate
+# assembly reads them without importing that stage.
+DWELLING_SLOT_BASIS_CENSUS = "census_signal"
+DWELLING_SLOT_BASIS_AREA_FALLBACK = "area_fallback"
+
+# Warn when more than this share of the residential visit weight (dwelling slots) comes from the
+# area fallback: the census signal is then not carrying the visit weight. ASSUMPTION: 10 %
+# mirrors home_cell.FALLBACK_WARN_RATE; a monitoring threshold, not a validated limit.
+VISIT_DWELLING_AREA_FALLBACK_WARN_SHARE = 0.10
+
 
 # Offer / potential columns for the escort education candidates (issue #201).
 ESCORT_EDU_OFFER_BY_TYPE = {

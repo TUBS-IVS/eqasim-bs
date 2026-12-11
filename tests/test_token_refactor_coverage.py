@@ -52,7 +52,8 @@ REPO = pathlib.Path(__file__).resolve().parents[1]
 #: 2026-12-11 on branch feature/i709-work-time-classes-on-the-plans: 87 (+1
 #: braunschweig.analysis.synthesis.work_time_classes_vs_srv, #709).
 #: 2026-12-11 on branch feature/i746-adult-education: 88 (+1 braunschweig.data.schools.adult_learning_venues, ADR-0227).
-EXPECTED_SOURCE_HASHING_STAGES = 88
+#: 2026-12-11 on branch feature/i748-per-activity-scoring: 89 (+1 braunschweig.synthesis.locations.dwelling_slots, #748).
+EXPECTED_SOURCE_HASHING_STAGES = 89
 
 #: Stages whose token holds a non-source part (data files, sizes) next to the module digests.
 _COMPOSITE_STAGES = {
@@ -79,6 +80,9 @@ _COMPOSITE_STAGES = {
     # Holds the SrV location-type table digests next to the module digests while
     # secondary_srv_location_types is ON (repository audit C3).
     "braunschweig.synthesis.locations.secondary_chainsolvers",
+    # Holds the digest of the SrV school split while the education escort candidates come from the
+    # facilities and a school escort can be drawn (issue #748).
+    "braunschweig.synthesis.locations.secondary_candidates",
     # Holds the digests of the committed Kreis target CSVs and MiD / Zensus tables next to the module
     # digests, the PopulationSim commit and the lock hash.
     "braunschweig.popsim.stage",
