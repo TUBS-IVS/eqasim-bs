@@ -365,10 +365,13 @@ def execute(context):
     # resolves each required stage as the loader does (synpp_cache: the requested name
     # or its configs/base_bs.yml alias; the PopulationSim configs alias the home stage
     # to braunschweig.synthesis.locations.home_cell, which a name-only glob missed).
-    # It runs only when the analysis is on, and an error while resolving (e.g. an
-    # unreadable config) becomes the named skip reason: like a failing sub-analysis,
-    # the gate must never abort the suite before the stuck analysis and the dashboard.
-    edu_ready, edu_reason = False, ""
+    # It runs only when the analysis is on. A cache without a usable home stage is a
+    # named skip (education validation not applicable). An unexpected error while
+    # resolving (an unreadable config, a bug in synpp_cache) is a code or config error,
+    # not a missing input: it is re-raised inside the sub-analysis so that _run logs it
+    # at ERROR with its traceback and records it in summary["failed"], and the suite
+    # still runs on to the stuck analysis and the dashboard.
+    edu_ready, edu_reason, edu_gate_error = False, "", None
     if not context.config(KEY_EDUCATION_VALIDATION):
         pass  # _run records the flag-off skip
     elif not (bool(working_directory) and Path(working_directory).is_dir()):
@@ -382,9 +385,12 @@ def execute(context):
                               if path is None]
             edu_ready = not edu_unresolved
             edu_reason = "" if edu_ready else f"education cache not usable ({edu_unresolved[0]})"
-        except Exception as exc:  # noqa: BLE001 - a gate error is a named skip, never an aborted suite
-            edu_reason = f"education cache lookup failed: {type(exc).__name__}: {exc}"
+        except Exception as exc:  # noqa: BLE001 - re-raised in _edu so _run records it as FAILED
+            edu_gate_error = exc
+            edu_ready = True
     def _edu():
+        if edu_gate_error is not None:
+            raise edu_gate_error
         from braunschweig.analysis import run_education_validation as R
         R.main(["--working-directory", str(working_directory),
                 "--sampling-rate", str(sampling_rate),
