@@ -299,7 +299,39 @@ def execute(context):
                 str(context.config(KEY_MINOR_EMP_MAX_RATE))]
         if context.config(KEY_MINOR_EMP_RAISE):
             argv.append("--minor-employment-raise")
-        R.run(R._parse_args(argv))
+        # Student entries (ADR-0211): the popsim stage writes their targets into its stage directory
+        # in the synpp working directory, which --run-output-dir does not cover, so the suite names
+        # the file. Without it the student fit is skipped and education_18plus stays in the universe
+        # fit although the student entries replaced it. Only PopulationSim runs have student entries.
+        if is_popsim:
+            student_targets, reason = None, "working_directory not set (analysis_working_directory)"
+            if working_directory and not Path(working_directory).is_dir():
+                reason = f"analysis_working_directory {working_directory} is not a directory"
+            elif working_directory:
+                student_targets, reason = R.student_targets_candidate(
+                    R.popsim_stage_directories(working_directory, recursive=False))
+                if student_targets is None:
+                    reason += f" in {working_directory}"
+                elif not student_targets.is_file():
+                    student_targets, reason = None, (
+                        f"no {R.STUDENT_TARGETS_FILE} in {student_targets.parent} "
+                        "(expected when the run has no student entry)")
+            if student_targets is not None:
+                LOGGER.info("[analysis_suite] population_validation: student targets %s", student_targets)
+                argv += ["--student-targets", str(student_targets)]
+            else:
+                LOGGER.warning("[analysis_suite] population_validation.student_fit: SKIPPED (%s)", reason)
+                summary["skipped"].append({"analysis": "population_validation.student_fit", "reason": reason})
+        report = R.run(R._parse_args(argv))
+        # The validation catches a failing student fit itself (it logs the error and reports None, or
+        # an empty list for a fit without cells), so the suite names it: the targets were given, yet
+        # the report carries no student fit.
+        if (is_popsim and student_targets is not None and isinstance(report, dict)
+                and not report.get("student_participation_fit")):
+            error = ("the student targets were given but the fit has no rows; see the population_validation "
+                     "log (it needs the realised trips and P_TAET on the persons table)")
+            LOGGER.error("[analysis_suite] population_validation.student_fit: FAILED: %s", error)
+            summary["failed"].append({"analysis": "population_validation.student_fit", "error": error})
     _run(summary, "population_validation",
          context.config(KEY_POPULATION_VALIDATION), True, "", _pop)
 
