@@ -1,8 +1,8 @@
 # ADR-0231 · 2026-12-10 · One retail plausibility rule for every retail building
 
-- **Status:** active (branch `feature/i748-building-inputs-2025`). A rule of the offline correction build
-  `scripts/prepare_building_potentials_2025.py`, not a model stage: model results change only when the owner points
-  `building_potentials_path` at a release built with it.
+- **Status:** active (merged in PR #757; production reads the release built with it since the switch of issue #748, see "Production
+  switch"). A rule of the offline correction build `scripts/prepare_building_potentials_2025.py`, not a model stage:
+  model results change only when `building_potentials_path` points at a release built with it.
 - **Numbering:** ADR-0231 was reserved for issue #748 on 2026-12-10; ADR-0223 to ADR-0230 are taken on other branches.
 - **Issue:** #748. Replaces the rule rows of the r05 regional retail review, which the cumulative evidence set no longer
   carries (`docs/codebase/notes/building-potential-corrections.md`, "Cumulative evidence set").
@@ -144,4 +144,19 @@ where a ring removal changes the judged value (`tests/test_year_end_2025_release
   fails until the review is accepted or rejected.
 - An accepted decision whose effective day within its month is unknown still protects on dates inside that month,
   as the build leaves its status unresolved there; the rule does not judge such a field until the day is known.
-- The model reads the result only after the owner switches `building_potentials_path` to a release built with the rule.
+- The model reads the result only through a release built with the rule (`building_potentials_path`); production does
+  since the switch below.
+
+## Production switch
+
+On 2026-12-11 the owner decided in chat to make release 2025c the production default (issue #748).
+Reason: 2025c corrects implausible retail and site values of 2025b (dated site corrections, the uniform
+retail plausibility rule of this ADR, removal of the zone components the supplier moved between zones) and keeps the
+municipal work totals (per-building work weights change only at the reviewed pinned sites, see the data record `building_potentials_2025c`); the destination-scoring change of #748 part 3 and the calibration of part 4 run on it.
+`configs/base_bs.yml` and the local fixture config read
+`braunschweig/buildings/releases/2025c/workplace/workplace_potentials.gpkg`; the stage and CLI defaults and the input
+check F5 of `scripts/verify_braunschweig_inputs.py` follow. The shift place weights were refitted on the 2025c building
+file with the same method (record `shift_place_weights`); the model stages that read the building file or the weights
+compute again. Release 2025b stays as the previous release (setting `building_potentials_path` back to it also needs its
+fit of the shift place weights, kept in git history). No new ADR: ADR-0216 handled the switch to 2025b inside its own
+record the same way, and the switch fact itself is owned by the data record `building_potentials_2025c`.

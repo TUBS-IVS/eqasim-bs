@@ -280,12 +280,15 @@ INPUTS: List[Input] = [
         notes="Input of the release script scripts/prepare_workplace_potentials.py (ADR-0216); layer buildings (ADR-0190).",
     ),
     Input(
-        name="F5  Building work potentials, release 2025b",
+        name="F5  Building work potentials, release 2025c",
         restricted=True,
         generated=True,
-        rel_path="braunschweig/buildings/releases/2025b/workplace_potentials.gpkg",
-        source="Run python scripts/prepare_workplace_potentials.py --release-id 2025b ... (ADR-0216); hashes in the "
-               "release's release.json.",
+        rel_path="braunschweig/buildings/releases/2025c/workplace/workplace_potentials.gpkg",
+        source="Run python scripts/prepare_building_potentials_2025.py --as-of 2025-12-31 --release-id 2025c "
+               "--manifest <local manifest localized from corrections_2025/manifest.portable.json> "
+               "--out-dir eqasim-data/data/braunschweig/buildings/releases/2025c "
+               "(ADR-0231, procedure in docs/codebase/notes/building-potential-corrections.md); hashes in the "
+               "release's release.json. The previous release 2025b (ADR-0216) is no longer read by production.",
         notes="Read by braunschweig.data.building_potentials (config building_potentials_path). The shift-days "
               "workplace exchange refuses it without its release.json and building_changes.csv beside it.",
         companion_files=["release.json", "building_changes.csv"],
@@ -321,7 +324,7 @@ INPUTS: List[Input] = [
         rel_path="braunschweig/buildings/corrections_2025/manifest.portable.json",
         source="Committed with the checkout (data record building_potential_corrections_2025); nothing to download.",
         notes="Input of scripts/prepare_building_potentials_2025.py (ADR-0231): evidence tables, retail format table "
-              "and retail rule parameters. The release built from it (2025c) is not a required input.",
+              "and retail rule parameters. The release built from it (2025c) is input F5.",
         companion_files=["sources.csv", "site_uses.csv", "site_buildings.csv", "zone_references.csv",
                          "transfers.csv", "footprints.gpkg", "retail_formats.csv", "retail_formats.json",
                          "retail_rule_parameters.json", "ring_components_open.csv",

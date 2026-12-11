@@ -34,7 +34,7 @@ method is **not** a simple floor-area heuristic; it is a four-stage pipeline:
    concentrations**. This already concentrates worker potential around the real
    employment hubs (Volkswagen, Siemens, TU Braunschweig, municipal hospital).
 
-**Release in use (ADR-0190).** Production now reads release 2025b of the work weights (`braunschweig/buildings/releases/2025b/workplace_potentials.gpkg`, ADR-0216); the delivered file below is its input. The model reads the delivered GeoPackage
+**Release in use (ADR-0190).** Production reads release 2025c (`braunschweig/buildings/releases/2025c/workplace/workplace_potentials.gpkg`, ADR-0231, data record `building_potentials_2025c`), built from release 2025b of the work weights (ADR-0216), which is built from the delivered file below. The model reads the delivered GeoPackage
 `eqasim-data/data/braunschweig/buildings/08_redistribution.gpkg` (layer
 `buildings`, one row per activity building) directly; no conversion step.
 Its layers, columns, counts, hash and open questions are in the data record
