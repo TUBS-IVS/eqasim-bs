@@ -665,7 +665,22 @@ def test_execute_writes_the_comparison_against_the_committed_reference(tmp_path,
     assert provenance["parameters"]["day_absence_enabled"] is True
     assert provenance["model"]["n_persons_away_from_home"] == 0
     assert provenance["model"]["n_persons_excluded_away"] == 0
-    assert S.DEFAULT_TRIPS_VIEW in (out_dir / "summary.md").read_text(encoding="utf-8")
+    summary = (out_dir / "summary.md").read_text(encoding="utf-8")
+    assert S.DEFAULT_TRIPS_VIEW in summary
+    # No delta is printed without its unit: per row in the headline table (it mixes shares with
+    # rates and hours), in the column head of the per-Kreis tables (one metric each). A bare
+    # "delta" column let a plain difference read as percentage points.
+    headline_section = summary.split("## Headline")[1].split("## Accepted deviations")[0]
+    table = [[cell.strip() for cell in line.strip().strip("|").split("|")]
+             for line in headline_section.splitlines() if line.startswith("|")]
+    unit_column = table[0].index("delta_unit")
+    units = {cells[0]: cells[unit_column] for cells in table[2:]}
+    assert units["mobility_rate"] == "pp" and units["trips_per_person"] == "abs"
+    kreis_section = summary.split("## By home Kreis")[1]
+    assert "| segment | model | srv | delta (pp) | n_srv |" in kreis_section.split(
+        "### trips_per_person")[0]
+    assert "| segment | model | srv | delta (abs) | n_srv |" in kreis_section.split(
+        "### trips_per_person")[1].split("###")[0]
 
     assert set(result) == {"comparison", "headline", "by_kreis", "closure",
                            "accepted_deviations"}
