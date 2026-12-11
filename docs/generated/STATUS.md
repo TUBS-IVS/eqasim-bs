@@ -11,7 +11,7 @@ A=active, s=supported, i=inactive (wired, off), -=not used.
 
 - Production population method (resolved config): `popsim_mid`
 - `mode_choice` in the resolved production config: `False` -- no calibrated modal split exists; run mode shares are not behaviourally validated, and mode-share convergence is stability, not validation.
-- Features: 127 | stages: 150 | datasets: 144 | ADRs: 226 | run manifests: 145
+- Features: 127 | stages: 150 | datasets: 144 | ADRs: 227 | run manifests: 146
 
 ## Population synthesis
 
@@ -54,7 +54,7 @@ A=active, s=supported, i=inactive (wired, off), -=not used.
 | [PT-subscription per-Kreis control (four groups by default, three under the flag; MiD x SrV blend)](../registry/features/pt_ticket_group_kreis_control.yml) | active | ON | A/-/- | unvalidated (`smoke-control-fit-03101-2026-08-19`, `smoke-control-fit-03101-v2-2026-08-19`, `smoke-pt-never-group-03101-off-2026-08-21`, `smoke-pt-never-group-03101-on-2026-08-21`) | [#321](https://github.com/TUBS-IVS/eqasim-bs/issues/321) |
 | [Reactivated attrs (couple/studies/SPC)](../registry/features/reactivated_person_attributes.yml) | active | off | -/-/A | unvalidated |  |
 | [Regular work locations of residents and in-commuters (#203, work half)](../registry/features/regular_work_locations.yml) | active | ON | A/-/- | unvalidated (`regular-work-locations-prod100-20261210`) | [#203](https://github.com/TUBS-IVS/eqasim-bs/issues/203) |
-| [Shift days at the region's shift workplaces (#709)](../registry/features/shift_days.yml) | active | ON | A/i/- | unvalidated | [#709](https://github.com/TUBS-IVS/eqasim-bs/issues/709) |
+| [Shift days at the region's shift workplaces (#709)](../registry/features/shift_days.yml) | active | ON | A/i/- | unvalidated (`incommuter-night-days-1pct-2026-12-11`) | [#709](https://github.com/TUBS-IVS/eqasim-bs/issues/709) |
 | [SrV participation controls (#224)](../registry/features/srv_participation_controls.yml) | active | ON | A/i/- | unvalidated | [#224](https://github.com/TUBS-IVS/eqasim-bs/issues/224) |
 | [Tier-3 Kreis controls](../registry/features/tier3_kreis_controls.yml) | active | ON | A/i/- | unvalidated (`popsim-input-consistency-2026-11-18`, `popsim-ladder-inputs-a-2026-11-18`) |  |
 
@@ -149,7 +149,7 @@ A=active, s=supported, i=inactive (wired, off), -=not used.
 
 ## Cordon / external demand
 
-12 stage(s), 12 in the production DAG. Datasets: `ba_pendleratlas`, `destatis_population_kreis`, `gtfs_feed`, `lsn_universities`, `mid2023_student_reference`, `mikrozensus_pendler_modes`, `mikrozensus_shift_work_by_division`, `osm_cordon_ring`, `shift_site_sectors`, `shift_site_shift_shares`, `srv2023_mode_by_distance_band`, `srv2023_student_reference`, `student_destination_points`, `student_level_table`, `student_od_balance`, `vg250_ew`
+12 stage(s), 12 in the production DAG. Datasets: `ba_pendleratlas`, `destatis_population_kreis`, `gtfs_feed`, `lsn_universities`, `mid2023_student_reference`, `mikrozensus_pendler_modes`, `mikrozensus_shift_work_by_division`, `osm_cordon_ring`, `shift_site_sectors`, `shift_site_shift_shares`, `srv2023_mode_by_distance_band`, `srv2023_morning_departure_from_workplace`, `srv2023_student_reference`, `student_destination_points`, `student_level_table`, `student_od_balance`, `vg250_ew`
 
 | Feature | Lifecycle | Prod | Pipelines | Validation | Issue |
 |---|---|---|---|---|---|
