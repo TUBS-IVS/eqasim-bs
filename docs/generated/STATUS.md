@@ -11,7 +11,7 @@ A=active, s=supported, i=inactive (wired, off), -=not used.
 
 - Production population method (resolved config): `popsim_mid`
 - `mode_choice` in the resolved production config: `False` -- no calibrated modal split exists; run mode shares are not behaviourally validated, and mode-share convergence is stability, not validation.
-- Features: 127 | stages: 147 | datasets: 136 | ADRs: 220 | run manifests: 140
+- Features: 127 | stages: 147 | datasets: 137 | ADRs: 221 | run manifests: 140
 
 ## Population synthesis
 
@@ -123,7 +123,7 @@ A=active, s=supported, i=inactive (wired, off), -=not used.
 
 ## Education
 
-9 stage(s), 7 in the production DAG. Datasets: `lsn_bbs_share_by_age`, `lsn_kitas`, `lsn_schools`, `lsn_universities`, `mikrozensus_shift_work_by_division`, `shift_place_weights`, `shift_site_sectors`, `shift_site_shift_shares`, `student_destination_points`, `student_od_balance`
+9 stage(s), 7 in the production DAG. Datasets: `kita_site_supplements`, `lsn_bbs_share_by_age`, `lsn_kitas`, `lsn_schools`, `lsn_universities`, `mikrozensus_shift_work_by_division`, `shift_place_weights`, `shift_site_sectors`, `shift_site_shift_shares`, `student_destination_points`, `student_od_balance`
 
 | Feature | Lifecycle | Prod | Pipelines | Validation | Issue |
 |---|---|---|---|---|---|
