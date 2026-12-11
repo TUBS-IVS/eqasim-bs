@@ -317,6 +317,9 @@ def test_mixed_diary_repair_reaches_normal_mid_adapter(diary_repair_inputs, monk
         def config(self, key):
             return configured.required_config[key]
 
+        def set_info(self, name, value):
+            pass
+
     # Observe the actual merge boundary while running both production repair stages.
     original_build = popsim_trips.build_trip_table
 

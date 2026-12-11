@@ -263,6 +263,9 @@ def test_trip_stage_entd_default_does_not_require_mid_evidence():
         def config(self, key):
             return configured.required_config[key]
 
+        def set_info(self, name, value):
+            pass
+
     actual = trips_stage.execute(ExecuteContext())
     expected = EntdSource().build_trips(persons, donor_trips, random_seed=0)
     pd.testing.assert_frame_equal(actual, expected)

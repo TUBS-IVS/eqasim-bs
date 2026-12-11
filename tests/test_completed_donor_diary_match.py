@@ -439,6 +439,7 @@ def test_diary_lineage_survives_projection_sampling_and_trip_repair(tmp_path):
         return trips_stage.execute(SimpleNamespace(
             stage=lambda alias: {"persons": residents}[alias],
             config=config.required_config.__getitem__,
+            set_info=lambda name, value: None,
         ))
 
     off, on = run_trips(False), run_trips(True)

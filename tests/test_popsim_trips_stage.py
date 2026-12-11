@@ -973,6 +973,7 @@ def test_execute_and_the_mid_adapter_hand_the_class_guard_to_run(monkeypatch, co
     (issue #709); a link that dropped it would leave the production switch without effect."""
     from braunschweig.popsim import sources
     from braunschweig.popsim.stage.config_keys import (KEY_DEPARTURE_TIME_KEEP_WORK_TIME_CLASS,
+                                                       KEY_DONOR_MATCH_EDUCATION_ROLE,
                                                        KEY_KEEP_OVERNIGHT_OPEN_ENDS)
 
     persons, wege = _persons_and_wege()
@@ -1003,8 +1004,9 @@ def test_execute_and_the_mid_adapter_hand_the_class_guard_to_run(monkeypatch, co
     values = dict(ctx.calls)
     values.update({"random_seed": 1, "data_path": "unused", "braunschweig.population.popsim.mid_dir": "unused",
                    KEY_DEPARTURE_TIME_KEEP_WORK_TIME_CLASS: configured,
-                   # the overnight answers file is not part of this plumbing test
-                   KEY_KEEP_OVERNIGHT_OPEN_ENDS: False})
+                   # the overnight answers file and the diary-compatibility evidence (it needs
+                   # the raw Wege column pkw_fmf) are not part of this plumbing test
+                   KEY_KEEP_OVERNIGHT_OPEN_ENDS: False, KEY_DONOR_MATCH_EDUCATION_ROLE: False})
 
     class _ExecuteContext:
         def config(self, key):
@@ -1030,6 +1032,7 @@ def test_execute_reports_the_departure_time_diagnostics_as_stage_info(monkeypatc
     applies it itself); for a model of this module a missing record raises."""
     from braunschweig.popsim import sources
     from braunschweig.popsim.stage.config_keys import (KEY_DEPARTURE_TIME_MODEL,
+                                                       KEY_DONOR_MATCH_EDUCATION_ROLE,
                                                        KEY_KEEP_OVERNIGHT_OPEN_ENDS)
 
     persons, wege = _persons_and_wege()
@@ -1055,7 +1058,9 @@ def test_execute_reports_the_departure_time_diagnostics_as_stage_info(monkeypatc
     values = dict(ctx.calls)
     values.update({"random_seed": 1, "data_path": "unused",
                    "braunschweig.population.popsim.mid_dir": "unused",
-                   KEY_DEPARTURE_TIME_MODEL: model, KEY_KEEP_OVERNIGHT_OPEN_ENDS: False})
+                   KEY_DEPARTURE_TIME_MODEL: model, KEY_KEEP_OVERNIGHT_OPEN_ENDS: False,
+                   # the diary-compatibility evidence needs the raw Wege column pkw_fmf
+                   KEY_DONOR_MATCH_EDUCATION_ROLE: False})
     info = {}
 
     class _ExecuteContext:
