@@ -1,0 +1,19 @@
+# Sites of workplace_pinned_sites.csv with status apply whose WZ 2008 division has a row in mikrozensus_shift_work_by_division.csv; read by the shift-work floor at documented sites (issue #709).
+# Rule of admission: status apply in the pinned-sites table AND the site's activity, as stated in a public source (column sector_source), belongs plainly to one division with a statistics row. No size threshold (owner decision of 10 December 2026). Applied sites whose division has no row, and sites whose division is not plain from the public statement, are not listed; the data record shift_site_sectors names them.
+# Applying the national division shares to a single site is an ASSUMPTION (the site's own shift share is unknown). Written 2026-12-10.
+site_id,wz_division,sector_source
+amazon_helmstedt_barmke,52,"Samtgemeinde Grasleben news item naming the Amazon logistics centre (Logistikzentrum): https://www.samtgemeinde-grasleben.de/news/1/1143691/nachrichten/amazon-ansiedlung-entwickelt-sich-weiter-positiv-fuer-den-landkreis.html"
+asklepios_harzklinik_goslar,86,"Operator site of the Asklepios Harzkliniken (hospital): https://www.asklepios.com/harzkliniken/"
+asklepios_schildautal_seesen,86,"Operator career page of the Asklepios Klinik Schildautal Seesen (hospital): https://www.asklepios.com/karriere/standorte/seesen"
+bosch_salzgitter,29,"Operator site profile: lead plant for engine control units (Motorsteuergeraete) of Bosch: https://www.bosch.de/unternehmen/bosch-in-deutschland/salzgitter/"
+brose_sitech_wolfsburg,29,"Company news of 4 August 2024: supplier of vehicle seats: https://www.brose-sitech.com/de/Medien/News/2024-08-04-Fahren-fangt-beim-Sitzen-an--Brose-Sitech-Standort-in-Wolfsburg-feiert-20-jahriges-Jubilaum~n96"
+heh_braunschweig,86,"Operator site of the Herzogin Elisabeth Hospital (clinics, operating theatres, radiology): https://www.heh-bs.de/ueber-uns"
+helios_gifhorn,86,"Operator career page of the Helios hospital Gifhorn (the page answers HTTP 403 to automated clients; it was read by hand on 2 December 2026 for the headcount): https://www.helios-gesundheit.de/karriere/standorte/gifhorn/das-sind-wir/"
+helios_helmstedt,86,"Operator career page of the Helios hospital Helmstedt (the page answers HTTP 403 to automated clients; it was read by hand on 2 December 2026 for the headcount): https://www.helios-gesundheit.de/karriere/standorte/helmstedt/teams/"
+klinikum_braunschweig,86,"City profile: Staedtisches Klinikum Braunschweig, maximum-care hospital with three hospital sites: https://www.braunschweig.de/politik_verwaltung/fb_institutionen/staedtische_gesellschaften/staedtisches_klinikum_bs_gmbh.php"
+klinikum_peine,86,"Operator site of the Klinikum Peine (hospital with emergency admission): https://www.klinikum-peine.de/"
+klinikum_wolfsburg,86,"Operator site of the Klinikum Wolfsburg (hospital): https://www.klinikum.wolfsburg.de/"
+man_salzgitter,29,"MAN environmental statement 2025 of the Salzgitter production sites, page 3: non-driven axles for MAN and Scania, crankshafts, CKD: https://www.man.eu/content/dam/man/corporate/doc/about-man-1/production-1/man-produktionsstandorte-salzgitter-umwelterklaerung-2025.pdf"
+vw_braunschweig,29,"Volkswagen newsroom, site page Braunschweig: steering systems, battery systems and axles are developed and made: https://www.volkswagen-newsroom.com/de/braunschweig-3754"
+vw_salzgitter,29,"Volkswagen newsroom, plant profile Salzgitter: engines, vehicle components and E-components: https://www.volkswagen-newsroom.com/de/volkswagen-ag-werk-salzgitter-6592"
+vw_wolfsburg_stammwerk,29,"Volkswagen newsroom, site page Wolfsburg: Golf, Tiguan, Touran and further models are built, plus components: https://www.volkswagen-newsroom.com/de/wolfsburg-3732"

@@ -1,0 +1,18 @@
+# Shift work and night work among dependent employees by WZ 2008 division, Germany, Mikrozensus 2023 (first results).
+# Source: Deutscher Bundestag, Drucksache 20/14004 (2 December 2024), Antwort der Bundesregierung auf die Kleine Anfrage 20/13520, annex tables 52 (Nachtarbeit, PDF page 198) and 53 (Schichtarbeit, PDF page 199); https://dserver.bundestag.de/btd/20/140/2014004.pdf
+# Population: dependent employees (abhaengig Beschaeftigte), Germany, both sexes. Survey year 2023. Shares are percent of the dependent employees of the division; employees_thousand is the paper's count in thousands (identical in both tables).
+# Definition of shift work: the paper gives none beyond the table title; the question the tables answer (question 16 e) reads "im Schichtmodell arbeiten" (table 53, "dar. mit Schichtarbeit").
+# Definition of night work: the paper gives none beyond the table title; the question the tables answer (question 16 d) reads "regelmaessig am Abend (18.00 bis 23.00 Uhr) oder in der Nacht (23.00 bis 6.00 Uhr) arbeiten"; table 52 is headed "dar. mit Nachtarbeit" (night: 23.00 to 6.00 Uhr in the question).
+# Selection: the paper prints only selected divisions (ten per table). A division is a row here only if BOTH tables print its share for both sexes together without a suppression mark and the night share is not above the shift share. Division 10 (only in table 52) and division 25 (only in table 53) have no row. Nothing is estimated.
+# Extraction date: 2026-12-10. Each figure was read from the paper's text and checked a second time against the page text of the PDF.
+wz_division,label,survey_year,employees_thousand,share_shift_work_percent,share_night_work_percent
+total,Insgesamt (all divisions),2023,39321,13.2,4.6
+29,Herstellung von Kraftwagen und Kraftwagenteilen,2023,1074,27.6,7.4
+47,Einzelhandel (ohne Handel mit Kraftfahrzeugen),2023,3264,20.7,3.5
+49,Landverkehr und Transport in Rohrfernleitungen,2023,615,28.6,15.0
+52,Lagerei sowie Erbringung von sonstigen Dienstleistungen fuer den Verkehr,2023,948,20.9,11.0
+56,Gastronomie,2023,972,17.8,8.0
+84,"Oeffentliche Verwaltung, Verteidigung; Sozialversicherung",2023,3135,8.2,4.0
+86,Gesundheitswesen,2023,2924,23.6,6.3
+87,Heime (ohne Erholungs- und Ferienheime),2023,1049,42.2,8.8
+88,Sozialwesen (ohne Heime),2023,1580,15.0,4.6

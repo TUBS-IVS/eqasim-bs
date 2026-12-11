@@ -726,6 +726,47 @@ def test_replaced_rows_use_the_departure_time_model_when_settings_are_given():
         .sort_values(["person_id", "trip_index"]).reset_index(drop=True))
 
 
+def _class_of_the_replaced_day(keep_work_time_class):
+    """``(class before the model, class after it, offset)`` of p2, whose day is replaced by an
+    early shift.
+
+    The donor chain arrives at the own workplace at 06:00 and leaves at 14:00 (class ``early``).
+    The model's offset is read back from ``OFFSET_COLUMN``, so the class before is the one of the
+    donor chain itself.
+    """
+    from braunschweig.popsim.departure_time_model import classes_at_offset
+
+    trips = _trips_fixture()
+    trips[OFFSET_COLUMN] = 0.0
+    trips["is_synthetic_closure"] = False
+    donor = _donor_trips_fixture().iloc[:2].copy()
+    donor["departure_time"] = [5 * 3600.0 + 3000, 14 * 3600.0]
+    donor["arrival_time"] = [6 * 3600.0, 14 * 3600.0 + 1200]
+    donor["preceding_purpose"] = ["home", "work"]
+    donor["following_purpose"] = ["work", "home"]
+    donor["is_last_trip"] = [False, True]
+    day_trips, _ = plan_replacement.build_day_trips(
+        trips, _states_fixture(), _matches_fixture(), donor, random_seed=RANDOM_SEED,
+        departure_time=_departure_time_settings(keep_work_time_class=keep_work_time_class))
+    p2 = day_trips[day_trips["person_id"] == "p2"]
+    offset = pd.Series([float(p2[OFFSET_COLUMN].iloc[0])], index=["p2"])
+    return (classes_at_offset(p2, -offset)["p2"], classes_at_offset(p2, 0.0 * offset)["p2"],
+            offset["p2"])
+
+
+def test_replaced_chains_keep_their_class():
+    """The reporting-day splice honours the class guard (issue #709): with it on, the replaced day
+    keeps the class of the donor chain, and the replaced rows carry complete markers (the guard
+    raises on a missing one). Without it the same day is moved out of its class, which is what
+    makes the guarded result a property of the guard and not of the fixture."""
+    before, after, offset = _class_of_the_replaced_day(keep_work_time_class=True)
+    assert before == after == "early"
+    # The early shift was moved (de-rounded), not left on the last step "unshifted".
+    assert offset != 0.0
+    before_unguarded, after_unguarded, _ = _class_of_the_replaced_day(keep_work_time_class=False)
+    assert before_unguarded == "early" and after_unguarded != "early"
+
+
 def test_departure_time_none_keeps_the_eqasim_jitter_byte_identically():
     """The default (``departure_time=None``) must reproduce the pre-Task-4 output exactly, so
     turning the model off is a genuine no-op rather than "close enough"."""

@@ -55,6 +55,7 @@ production:
   - departure_time_mapping_min_reference_n
   - departure_time_mapping_min_model_n
   - departure_time_mapping_max_median_shift_hours
+  - departure_time_keep_work_time_class
 introduced:
   issue: 123
   pr: null
@@ -120,7 +121,11 @@ evidence:
       per-cell level / n_model / n_model_pooled / n_reference and both medians, the
       median-absolute-shift guard (WARN above departure_time_mapping_max_median_shift_hours), the
       lower/upper clip counts and clip-bound conflicts, persons without a first departure, and the
-      sub-minute-residue count of the de-rounding. The unknown-P_TAET rate (WARN above 10 %,
+      sub-minute-residue count of the de-rounding. The class guard (ADR-0224) logs the same way
+      per class and step (mapped / derounded / mirrored / unshifted), what the unguarded offset would
+      have changed, WARN above GUARD_UNSHIFTED_SHARE_WARN and GUARD_MAPPING_NOT_APPLIED_SHARE_WARN
+      (0.05 each, observability assumptions), and persists them as trip-stage info
+      trips_departure_time_diagnostics. The unknown-P_TAET rate (WARN above 10 %,
       treated as not employed -- a documented ASSUMPTION, not an imputation) is logged by
       persons_from_mid_schema, which is no longer a production call site (ruling A-R17, final fix
       wave item 1: every production call site now uses persons_from_synthetic_schema on the
@@ -224,4 +229,14 @@ notes: 'Pipelines. popsim_open is inactive, not not_used: its trip build DOES re
   every cell reports n_context / n_context_pooled next to n_model / n_model_pooled.
 
   The SrV first-departure reference is rebuilt with the school-corrected person weight (issue #709;
-  ADR-0219 decision 12, which amends ADR-0114; run manifest srv-first-departure-school-weight-2026-12-03).'
+  ADR-0219 decision 12, which amends ADR-0114; run manifest srv-first-departure-school-weight-2026-12-03).
+
+  CLASS GUARD (issue #709, ADR-0224): config key departure_time_keep_work_time_class (declared
+  default true, configs/base_bs.yml true, read at both call sites) makes the first-departure model keep
+  the work-time class of every person (acts for derounded and srv_mapped); the rule is in the module docstring of
+  braunschweig.popsim.departure_time_model, the reasons in ADR-0224. It is inert for eqasim_uniform only.
+  OFF path: false is byte-identical to the build before the guard
+  (tests/test_departure_time_model.py::test_guard_off_is_byte_identical). Evidence: the class-guard
+  tests of tests/test_departure_time_model.py, tests/test_popsim_trips_stage.py::test_run_keeps_every_work_time_class
+  and tests/test_commute_day_plan_replacement.py::test_replaced_chains_keep_their_class; production
+  evidence (run manifest of the second-round full run) is pending.'
