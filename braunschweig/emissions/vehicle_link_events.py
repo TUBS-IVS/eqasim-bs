@@ -68,9 +68,17 @@ TABLE_ARGUMENTS = {
     "cold_detailed": "--hbefa-cold-detailed",
     "warm_detailed": "--hbefa-hot-detailed",
 }
-#: The tool falls back to the average tables alone when no detailed table is named; the averages
-#: are always required.
+#: The averages are always required; the tool uses the detailed tables only when BOTH are named.
 REQUIRED_TABLE_KINDS = ("cold_average", "warm_average")
+DETAILED_TABLE_KINDS = ("cold_detailed", "warm_detailed")
+
+#: Settings the tool fixes in code after reading the config (RunComputeEmissionsEvents, read in
+#: eqasim-java-bs at ae6a10a): consistency level always ``consistent``; lookup
+#: ``tryDetailedThenTechnologyAverageThenAverageTable`` with both detailed tables, else
+#: ``directlyTryAverageTable``. The view's config cannot change them.
+TOOL_CONSISTENCY_CHECK = "consistent"
+TOOL_LOOKUP_WITH_DETAILED = "tryDetailedThenTechnologyAverageThenAverageTable"
+TOOL_LOOKUP_AVERAGE_ONLY = "directlyTryAverageTable"
 
 #: Files of the view the tool loads instead of the run's inputs named in the archived config.
 _VIEW_INPUTS = {
@@ -117,6 +125,11 @@ def tool_arguments(view_dir, config_path, tables, output_dir):
     if missing:
         raise ValueError(f"{_LOG_TAG} braunschweig.data.hbefa names no {', '.join(missing)} table; the tool "
                          "needs both average tables")
+    detailed = [kind for kind in DETAILED_TABLE_KINDS if kind in tables]
+    if len(detailed) == 1:
+        # The tool would ignore a lone detailed table without a word and answer from the averages.
+        raise ValueError(f"{_LOG_TAG} braunschweig.data.hbefa names only the {detailed[0]} table; the tool uses "
+                         "detailed tables only when both are named")
     unknown = sorted(set(tables) - set(TABLE_ARGUMENTS))
     if unknown:
         raise ValueError(f"{_LOG_TAG} unknown table kinds {unknown}; known: {sorted(TABLE_ARGUMENTS)}")
@@ -148,6 +161,22 @@ def tool_identity(jar_path):
     return {"jar_sha256": digest.hexdigest(), "tool_class_sha256": classes}
 
 
+def require_tool_settings(settings, tables):
+    """The lookup and consistency level the tool will use; raise if the configured ones differ.
+
+    The pre-check of ``braunschweig.emissions.inputs`` predicted the lookups for the configured
+    behaviour; a file written with another one would not match its report.
+    """
+    lookup = TOOL_LOOKUP_WITH_DETAILED if all(kind in tables for kind in DETAILED_TABLE_KINDS) \
+        else TOOL_LOOKUP_AVERAGE_ONLY
+    for key, configured, used in (("lookup_behavior", settings["lookup_behavior"], lookup),
+                                  ("consistency_check", settings["consistency_check"], TOOL_CONSISTENCY_CHECK)):
+        if configured != used:
+            raise ValueError(f"{_LOG_TAG} {key}={configured!r} is configured, but {TOOL_CLASS} fixes it to "
+                             f"{used!r} with these tables; run this stage with {used!r} or leave it out")
+    return {"lookup_behavior": lookup, "consistency_check": TOOL_CONSISTENCY_CHECK}
+
+
 def require_tool_class(jar_path):
     """Raise unless the jar holds the tool; a jar without it would fail only inside Java."""
     with zipfile.ZipFile(jar_path) as jar:
@@ -163,6 +192,7 @@ def execute(context):
         inputs_report = json.load(handle)
     tables = {kind: entry["path"] for kind, entry in inputs["tables"].items()}
 
+    tool_settings = require_tool_settings(inputs["settings"], tables)
     jar_path = os.path.join(context.path("matsim.runtime.eqasim"), context.stage("matsim.runtime.eqasim"))
     require_tool_class(jar_path)
     # The tool applies the contrib's OsmHbefaMapping itself; the road-type difference stated in the
@@ -195,9 +225,10 @@ def execute(context):
         "tool": TOOL_CLASS,
         "tool_identity": tool,
         "arguments": arguments,
-        # The tool reads method, lookup behaviour, high-speed handling and consistency level from the
-        # view's config; they decide every value in the file.
+        # The configured settings (method and high-speed handling reach the tool through the view's
+        # config) and the two the tool fixes in code, checked equal before the call.
         "settings": inputs["settings"],
+        "tool_fixed_settings": tool_settings,
         "archive": inputs["archive"],
         "archive_sample_size": inputs["archive_sample_size"],
         "tables": inputs["tables"],

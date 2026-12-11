@@ -69,7 +69,7 @@ may only name run manifests (no run, no claim).
 | [incommuter_donor_demographics](../registry/features/incommuter_donor_demographics.yml) | cordon | active | ON | A/A/- | 2 | not claimed | marker | none | unvalidated (`incommuter-donor-smoke-2026-09-14`, `incommuter-donor-pr-integration-2026-09-15`) | pending |
 | [incommuter_gate_time_network](../registry/features/incommuter_gate_time_network.yml) | cordon | active | ON | A/i/- | 3 | proven | marker | none | unvalidated | pending |
 | [incommuter_time_chronology](../registry/features/incommuter_time_chronology.yml) | cordon | active | ON | A/A/- | 3 | proven | marker | none | unvalidated (`incommuter-donor-smoke-2026-09-14`, `incommuter-donor-pr-integration-2026-09-15`) | pending |
-| [indicator_catalogue](../registry/features/indicator_catalogue.yml) | analysis | experimental | off | s/-/- | 4 | -- | marker | none | unvalidated (`indicators-prod100-20260925-2026-12-04`) | pending |
+| [indicator_catalogue](../registry/features/indicator_catalogue.yml) | analysis | experimental | off | s/-/- | 4 | -- | marker | none | unvalidated (`indicators-prod100-20260925-2026-12-04`, `indicators-prod100-cold-20261205-2026-12-10`) | pending |
 | [initial_mode_choice](../registry/features/initial_mode_choice.yml) | matsim | active | ON | A/A/A | 2 | -- | marker | none | unvalidated | pending |
 | [integerizer_quality](../registry/features/integerizer_quality.yml) | analysis | active | ON | A/s/- | 1 | -- | marker | none | unvalidated | pending |
 | [ipf_synthesis_legacy](../registry/features/ipf_synthesis_legacy.yml) | population | supported | off | -/-/A | 4 | -- | marker | none | unvalidated | pending |
@@ -119,7 +119,7 @@ may only name run manifests (no run, no claim).
 | [sector_aware_attraction_tilt](../registry/features/sector_aware_attraction_tilt.yml) | work | parked | off | i/i/i | 1 | -- | none | none | measured_vs_reference (`sector-aware-ab-2026-07-15`) | pending |
 | [sex_aware_couples](../registry/features/sex_aware_couples.yml) | population | supported | off | -/-/A | 1 | proven | none | assumption | unvalidated | pending |
 | [shared_stage_cache](../registry/features/shared_stage_cache.yml) | infrastructure | active | ON | A/s/s | 5 | -- | marker | none | unvalidated (`cache-migration-100pct-2026-10-22`, `content-addressed-cache-acceptance-100pct-2026-10-22`) | pending |
-| [shift_days](../registry/features/shift_days.yml) | attributes | active | ON | A/i/- | 11 | proven | marker | committed | unvalidated | pending |
+| [shift_days](../registry/features/shift_days.yml) | attributes | active | ON | A/i/- | 12 | proven | marker | committed | unvalidated | pending |
 | [simwrapper_export](../registry/features/simwrapper_export.yml) | analysis | active | ON | A/-/- | 5 | not claimed | marker | none | unvalidated | pending |
 | [simwrapper_layer1](../registry/features/simwrapper_layer1.yml) | analysis | supported | ON | A/A/A | 1 | not claimed | none | none | unvalidated | pending |
 | [srv_participation_controls](../registry/features/srv_participation_controls.yml) | attributes | active | ON | A/i/- | 7 | proven | none | committed | unvalidated | pending |

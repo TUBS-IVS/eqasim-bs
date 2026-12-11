@@ -20,6 +20,7 @@ the DAG node names; aliased seams list their per-workflow resolution).
 | [braunschweig.analysis.synthesis.student_out_commuters](../registry/stages/braunschweig.analysis.synthesis.student_out_commuters.yml) | analysis | braunschweig_new | x | A/-/- | -- | student_flows |
 | [braunschweig.analysis.synthesis.students_vs_srv](../registry/stages/braunschweig.analysis.synthesis.students_vs_srv.yml) | analysis | braunschweig_new | x | A/-/- | -- | diary_plan_match, general_day_absence, portal_trips |
 | [braunschweig.analysis.synthesis.work_participation_by_kreis](../registry/stages/braunschweig.analysis.synthesis.work_participation_by_kreis.yml) | validation | braunschweig_new | x | A/s/s | -- | commute_day_state_measurement, general_day_absence, portal_trips |
+| [braunschweig.analysis.synthesis.work_time_classes_vs_srv](../registry/stages/braunschweig.analysis.synthesis.work_time_classes_vs_srv.yml) | analysis | braunschweig_new | x | A/-/- | -- | shift_days |
 | [braunschweig.analysis.verbindungen_validation](../registry/stages/braunschweig.analysis.verbindungen_validation.yml) | validation | braunschweig_new | x | A/-/- | -- | verbindungen_od_validation |
 | [braunschweig.data.alkis](../registry/stages/braunschweig.data.alkis.yml) | spatial | braunschweig_new | x | A/A/A | -- | -- |
 | [braunschweig.data.bbsr.regiostar](../registry/stages/braunschweig.data.bbsr.regiostar.yml) | spatial | braunschweig_new | x | A/A/A | -- | -- |
