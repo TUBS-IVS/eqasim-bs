@@ -28,9 +28,10 @@ evidence:
   off_path_byte_identical:
     claimed: not_applicable
     note: |
-      No flag and no stage change: production reads release 2025b through building_potentials_path since the owner
-      decision of 3 December 2026. Switching back means setting the key to the delivered file
-      (braunschweig/buildings/08_redistribution.gpkg), which gives the earlier output.
+      No flag and no stage change: production read release 2025b through building_potentials_path from the owner
+      decision of 3 December 2026 and reads release 2025c since the owner's decision of 11 December 2026 (issue #748;
+      record building_potentials_2025c); the work weights are the same in both. Switching back means setting the key to
+      the delivered file (braunschweig/buildings/08_redistribution.gpkg), which gives the earlier output.
   fallback_rate:
     instrumented: true
     log_marker: '[building -> municipality]'
@@ -59,8 +60,9 @@ assessment:
   by: null
   date: null
   pending_reason: |
-    Release 2025b is enabled in production by the owner's decision of 3 December 2026; the first full rerun (issue
-    #709, the server run) is its first use.
+    Release 2025b was enabled in production by the owner's decision of 3 December 2026 and replaced by release 2025c on
+    11 December 2026 (record building_potentials_2025c); the first full rerun (issue #709, the server run) is the first
+    use of the 2025 work weights.
   source: ADR-0216
 notes: |
   The release script of umbrella issue #709. Records: workplace_pinned_sites, etr2025_employed_by_kreis,

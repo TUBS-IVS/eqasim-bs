@@ -24,7 +24,7 @@ acquisition:
     written by the evidence rules, release.json, decisions.csv, retail_rule_review.csv, ...), workplace/ (the model-readable
     workplace_potentials.gpkg with building_changes.csv, release.json and the 2025 ledgers; building_potentials_path would point
     here) and shift-fit/ (shift_place_weights.csv and its two variants, fitted on this building file). The weights table in
-    the checkout (svb/shift_place_weights.csv) is the 2025b fit and stays until the owner switches the default.
+    the checkout (svb/shift_place_weights.csv and its two variants) is a copy of this fit since the switch below (record shift_place_weights).
     release.json names its inputs without local paths (rule: note building-potential-corrections, "Release 2025c").
 storage:
   expected_path: eqasim-data/data/braunschweig/buildings/releases/2025c/workplace/workplace_potentials.gpkg
@@ -33,8 +33,14 @@ storage:
 verification:
   verifier_entry: null
   notes: |
-    NOT the default: configs/base_bs.yml keeps building_potentials_path on release 2025b until the owner approves the
-    switch (plan Task 10). One fact, one owner: release.json of the folder owns the counts of the build (key retail_rule:
+    Production default since the switch of issue #748 (owner's decision of 11 December 2026, issue #748; ADR-0231 "Production switch"):
+    configs/base_bs.yml and the local fixture config set building_potentials_path to
+    braunschweig/buildings/releases/2025c/workplace/workplace_potentials.gpkg, the defaults of the stages
+    braunschweig.data.building_potentials, braunschweig.synthesis.shift_days.workplace_exchange_stage and
+    braunschweig.synthesis.shift_days.workplace_places_stage and input F5 of scripts/verify_braunschweig_inputs.py follow.
+    Release 2025b stays as the previous release (record building_potentials_workplaces_2025); the committed shift place
+    weights are the fit of this release (record shift_place_weights). This section owns the switch fact; the other records
+    link here. One fact, one owner: release.json of the folder owns the counts of the build (key retail_rule:
     action counts per building and area, estimate basis, ring removals applied and superseded; row_counts;
     unresolved_totals), its input_sha256 with input_sha256_basis owns the input digests, workplace/release.json owns the
     workplace calibration (parameters, fill-factor bounds, nearest-polygon fallback, per-file digests).
@@ -76,7 +82,7 @@ verification:
     flags of the workplace calibration: workplace/municipality_ledger.csv, column fill_factor_flag. Work weights: the 226
     buildings joined to a municipality by the nearest-polygon fallback (0.6 % of the buildings) hold no work weight
     (workplace/release.json nearest_fallback).
-    Shift weights: early 5.39 (fit on 18 units); late and evening at the cap of 50 because the fitted rate at ordinary places
+    Shift weights (committed copy in the checkout since the switch): early 5.39 (fit on 18 units); late and evening at the cap of 50 because the fitted rate at ordinary places
     is not positive (ASSUMPTION at the bound).
     Research archive (corrections_2025/research-archive/building-potentials-2025-research-2026-12-11.zip, not committed;
     copies exist in the server data folder under the same relative path and on the institute share): 71 files plus MANIFEST.txt, 2,462,660 bytes, zip SHA-256
@@ -88,9 +94,9 @@ verification:
     the zip of 2026-12-10 (70 files, SHA-256 d4ad4afe823cf24d5c9586f5490460a9c5e3b8a90dc5c8b87d087253247725b0), which held
     the user name in three reports.
 requirements:
-  synthesis: optional
+  synthesis: required
   matsim: not_needed
-  production: not_needed
+  production: required
 licensing:
   license: Derived from supplier release 08 (ALKIS and OpenStreetMap), subject to supplier redistribution terms.
   restricted: true

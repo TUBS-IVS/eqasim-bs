@@ -346,7 +346,7 @@ Built with the command above (`--release-id 2025c`, the local manifest localized
 shift-place fit on `workplace/workplace_potentials.gpkg`; both go into `releases/2025c/` (the fit in `shift-fit/`). The
 record `docs/registry/data/building_potentials_2025c.yml` owns the digests, the changes against 2025b by field and the open
 counts; the evidence set and the rule parameters are owned by `docs/registry/data/building_potential_corrections_2025.yml`.
-2025c is not the default (`configs/base_bs.yml` keeps 2025b until the switch is approved). `release.json` names its workplace
+Production reads 2025c since the owner's decision of 11 December 2026 (issue #748; the switch fact is in the record above); 2025b stays as the previous release. `release.json` names its workplace
 inputs by file name and SHA-256, never by local path (`test_release_json_names_no_absolute_local_path`). The input
 digests of `release.json` (`input_sha256`) hash every CSV and JSON input as committed text, CRLF read as LF, so a Windows and
 a Linux checkout of one commit record one digest; GeoPackages, workbooks and archives are hashed as raw bytes;
