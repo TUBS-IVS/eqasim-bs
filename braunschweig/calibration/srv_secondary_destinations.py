@@ -53,7 +53,18 @@ it appears only as a destination.
 Small cells: a (group, home area) cell with fewer than ``min_cell_trips`` (default
 :data:`DEFAULT_MIN_CELL_TRIPS`) unweighted trips keeps its row and its own ``n_trips`` but carries the
 shares and standard errors of the group's ``all`` row, marked ``pooled``; a group whose ``all`` row
-itself is below the floor raises (no target can be stated for it).
+itself is below the floor raises (no target can be stated for it). A pooled row is NOT a share of its
+Kreis: a consumer that compares the model with the SrV must leave out every row that is pooled on
+either side, or pool the model side by the SrV flag; it must never read a pooled row as a Kreis share.
+:func:`comparable_rows` does the first.
+
+Zero shares: a named city's share is 0 by construction for the residents of that city, because
+Braunschweig (03101), Salzgitter (03102) and Wolfsburg (03103) are Kreise of one municipality each,
+so every trip of their residents that stays in the city is ``own_municipality``. Column
+``structural_zero`` names that category on the city's own rows (``none`` elsewhere). Every other share
+of 0 is a sampling zero: nobody in the sample reported such a trip, and its bootstrap standard error
+is 0 because no replicate can draw an unreported trip, which says nothing about how small the true
+share is; a comparison that uses the standard error must floor it for sampling zeros.
 
 Standard errors: cluster bootstrap with the household as the cluster; households are drawn with
 replacement within their home Kreis (each Kreis keeps its number of households), ``n_replicates``
@@ -182,7 +193,12 @@ SRV_TRIP_COLUMNS = ["HHNR", "PNR", "WNR", "V_ZWECK", "V_ZIEL_AGS", "V_ZIEL_OBERB
 SRV_HOUSEHOLD_COLUMNS = ["HHNR", "AGS", "OBERBEZIRK"]
 AVERAGE_WEEKDAY = 1  # MITTL_WERKTAG
 
-DESTINATION_SHARE_COLUMNS = ([GROUP_COLUMN, "home_area", "n_trips", "n_households", "pooled"]
+#: Value of ``structural_zero`` on a row without a share that is 0 by construction.
+NO_STRUCTURAL_ZERO = "none"
+#: Home Kreis -> the destination category that is 0 by construction for its residents (module docstring).
+STRUCTURAL_ZERO_BY_HOME_AREA = {ags[:5]: name for ags, name in _NAMED_CITIES.items()}
+
+DESTINATION_SHARE_COLUMNS = ([GROUP_COLUMN, "home_area", "n_trips", "n_households", "pooled", "structural_zero"]
                              + ["share_%s" % c for c in DESTINATION_CATEGORIES]
                              + ["share_%s_se" % c for c in DESTINATION_CATEGORIES])
 DISTRICT_SHARE_COLUMNS = [GROUP_COLUMN, "home_district", "destination_district", "n_trips", "n_households", "pooled",
@@ -451,9 +467,12 @@ def destination_shares(trips: pd.DataFrame, weight: str, *, min_cell_trips: int 
     ``trips`` follows the shared trip contract (module docstring), ``weight`` names its weight column.
     One row per activity group present and home area (each home Kreis and ``all``) with
     :data:`DESTINATION_SHARE_COLUMNS`: ``n_trips`` and ``n_households`` (unweighted, after the drops),
-    ``pooled``, the six shares (summing to one) and a bootstrap standard error per share. Trips without
-    a valid weight or destination are dropped; the counts are in ``.attrs["diagnostics"]`` (with
-    ``n_cells_pooled``) and logged.
+    ``pooled`` (the row carries the shares of ``all``; never compare it as a Kreis share, see
+    :func:`comparable_rows`), ``structural_zero`` (the category that is 0 by construction for the
+    row's home area, else :data:`NO_STRUCTURAL_ZERO`; every other 0 is a sampling zero), the six shares
+    (summing to one) and a bootstrap standard error per share. Trips without a valid weight or
+    destination are dropped; the counts are in ``.attrs["diagnostics"]`` (with ``n_cells_pooled``) and
+    logged.
     """
     _validate_contract(trips, weight, [HOUSEHOLD_COLUMN, GROUP_COLUMN, HOME_MUNICIPALITY_COLUMN,
                                        DESTINATION_MUNICIPALITY_COLUMN])
@@ -473,6 +492,7 @@ def destination_shares(trips: pd.DataFrame, weight: str, *, min_cell_trips: int 
     order = {g: i for i, g in enumerate(ACTIVITY_GROUPS)}
     table = (table.assign(_g=table[GROUP_COLUMN].map(order), _a=table["home_area"] != ALL_AREAS)
              .sort_values(["_g", "_a", "home_area"]).drop(columns=["_g", "_a"]).reset_index(drop=True))
+    table["structural_zero"] = table["home_area"].map(STRUCTURAL_ZERO_BY_HOME_AREA).fillna(NO_STRUCTURAL_ZERO)
     table = table[DESTINATION_SHARE_COLUMNS]
     table["pooled"] = table["pooled"].astype(bool)
     diagnostics["n_cells_pooled"] = n_pooled
@@ -480,6 +500,38 @@ def destination_shares(trips: pd.DataFrame, weight: str, *, min_cell_trips: int 
     logger.info("%s destination shares: %d rows, %d of them pooled into their group's all row (fewer than %d trips)",
                 _LOG_TAG, len(table), n_pooled, min_cell_trips)
     return table
+
+
+def comparable_rows(srv: pd.DataFrame, model: pd.DataFrame,
+                    keys=(GROUP_COLUMN, "home_area")) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """The rows of an SrV table and a model table of the same kind that may be compared, aligned.
+
+    Keeps a key (by default (group, home area) of :func:`destination_shares`; pass the three keys of
+    :func:`braunschweig_district_shares` for that table) only when both tables hold it and neither
+    marks it ``pooled``, because a pooled row carries the shares of ``all``, not of its own cell.
+    Returns both tables restricted to those keys, in the SrV table's row order; the left-out keys are
+    counted by reason and logged.
+    """
+    keys = list(keys)
+    for name, table in (("srv", srv), ("model", model)):
+        _require_columns(table, keys + ["pooled"], "%s table" % name)
+        if table.duplicated(keys).any():
+            raise ValueError("%s table: %d repeated keys %s" % (name, int(table.duplicated(keys).sum()), keys))
+    srv_key = pd.MultiIndex.from_frame(srv[keys])
+    model_key = pd.MultiIndex.from_frame(model[keys])
+    srv_pooled = srv["pooled"].astype(bool).to_numpy()
+    model_pooled = pd.Series(model["pooled"].astype(bool).to_numpy(), index=model_key)
+    in_model = srv_key.isin(model_key)
+    pooled_in_model = np.zeros(len(srv), dtype=bool)
+    pooled_in_model[in_model] = model_pooled.reindex(srv_key[in_model]).to_numpy()
+    keep = in_model & ~srv_pooled & ~pooled_in_model
+    logger.info("%s comparable rows: %d of %d SrV rows; left out %d pooled in the SrV, %d pooled in the model, %d "
+                "without a model row; %d model rows without an SrV row", _LOG_TAG, int(keep.sum()), len(srv),
+                int(srv_pooled.sum()), int((in_model & ~srv_pooled & pooled_in_model).sum()),
+                int((~in_model & ~srv_pooled).sum()), int((~model_key.isin(srv_key)).sum()))
+    srv_rows = srv.loc[keep].reset_index(drop=True)
+    positions = model_key.get_indexer(srv_key[keep])
+    return srv_rows, model.iloc[positions].reset_index(drop=True)
 
 
 def braunschweig_district_shares(trips: pd.DataFrame, weight: str, *, min_cell_trips: int = DEFAULT_MIN_CELL_TRIPS,

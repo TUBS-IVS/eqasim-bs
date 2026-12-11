@@ -75,6 +75,11 @@ def check_invariants(shares: pd.DataFrame, districts: pd.DataFrame) -> None:
         problems.append("destination shares: a standard error is not finite")
     if shares.loc[shares["home_area"] == D.ALL_AREAS, "pooled"].any():
         problems.append("destination shares: an all row is marked pooled")
+    for _, row in shares[(shares["structural_zero"] != D.NO_STRUCTURAL_ZERO) & ~shares["pooled"]].iterrows():
+        category = row["structural_zero"]
+        if row["share_%s" % category] != 0 or row["share_%s_se" % category] != 0:
+            problems.append("destination shares: the structural zero %s of %s %s is not 0"
+                            % (category, row[D.GROUP_COLUMN], row["home_area"]))
     sums = districts.groupby([D.GROUP_COLUMN, "home_district"])["share"].sum()
     if not np.allclose(sums, 1.0, atol=1e-9):
         problems.append("district shares: a (group, home district) does not sum to 1")
@@ -120,7 +125,35 @@ def _exclusions(diagnostics: dict) -> str:
     return "# Exclusions: " + ", ".join("%s=%s" % (key, value) for key, value in diagnostics.items())
 
 
-def _destination_header(table: pd.DataFrame, harmonised: dict, args, factors_name: str) -> list:
+def school_weight_effect(corrected: pd.DataFrame, plain: pd.DataFrame) -> dict:
+    """Largest change of a share between the school-corrected and the plain-weight table, in pp.
+
+    Compares the rows that are pooled in neither table (``comparable_rows``), separately for the
+    home-Kreis rows and the ``all`` rows; returns the size, the cell and its unweighted trips for each.
+    """
+    corrected_rows, plain_rows = D.comparable_rows(corrected, plain)
+    effect = {}
+    for level, rows in (("kreis", corrected_rows["home_area"] != D.ALL_AREAS),
+                        ("all", corrected_rows["home_area"] == D.ALL_AREAS)):
+        change = pd.DataFrame({c: (corrected_rows.loc[rows, "share_%s" % c] - plain_rows.loc[rows, "share_%s" % c]).abs()
+                               for c in D.DESTINATION_CATEGORIES})
+        position, category = np.unravel_index(int(np.argmax(change.to_numpy())), change.shape)
+        row = corrected_rows.loc[rows].iloc[position]
+        effect[level] = dict(change_pp=100.0 * float(change.to_numpy()[position, category]),
+                             group=row[D.GROUP_COLUMN], home_area=row["home_area"],
+                             category=D.DESTINATION_CATEGORIES[category], n_trips=int(row["n_trips"]))
+    return effect
+
+
+def _school_weight_line(effect: dict) -> str:
+    kreis, overall = effect["kreis"], effect["all"]
+    return ("# School-weight correction: against GEWICHT_W_ZENSUS alone the largest change of a share is %.2f pp on a "
+            "home-Kreis row (%s, %s, %s, %d trips) and %.2f pp on an all row (%s, %s); rows pooled in either table "
+            "left out." % (kreis["change_pp"], kreis["group"], kreis["home_area"], kreis["category"], kreis["n_trips"],
+                           overall["change_pp"], overall["group"], overall["category"]))
+
+
+def _destination_header(table: pd.DataFrame, harmonised: dict, effect: dict, args, factors_name: str) -> list:
     lines = _common_header(D.DESTINATION_SHARES_TABLE, args, factors_name) + [
         "# Destination categories (exclusive, in this order, so a row's six shares sum to 1): own_municipality",
         "#   (destination AGS == home AGS); braunschweig 03101000, wolfsburg 03103000, salzgitter 03102000 (when",
@@ -129,8 +162,12 @@ def _destination_header(table: pd.DataFrame, harmonised: dict, args, factors_nam
         "#   the SrV sample, so Wolfsburg is a destination only.",
         "# SrV harmonisation: " + ", ".join("%s=%s" % (k, v) for k, v in harmonised.items()),
         _exclusions(table.attrs["diagnostics"]),
-        "# Columns: activity_group, home_area, n_trips and n_households (unweighted, after the drops), pooled,",
-        "#   share_<category> (weighted share), share_<category>_se (bootstrap standard error).",
+        _school_weight_line(effect),
+        "# Columns: activity_group, home_area, n_trips and n_households (unweighted, after the drops), pooled",
+        "#   (the row carries the all shares: compare it with nothing, see comparable_rows), structural_zero (the",
+        "#   category that is 0 by construction for the home area, a city for its own residents; none elsewhere;",
+        "#   every other 0 is a sampling zero), share_<category> (weighted share), share_<category>_se (bootstrap",
+        "#   standard error).",
         "# Rows: %d (%d activity groups x home areas)." % (len(table), table[D.GROUP_COLUMN].nunique()),
     ]
     return lines
@@ -210,8 +247,17 @@ def main(argv=None) -> int:
     check_invariants(shares, districts)
     _log_headline(shares)
 
+    # The same table with GEWICHT_W_ZENSUS alone, only to state in the header how far the school-degree
+    # correction moves the shares; it is not written.
+    _, plain_weighted_trips = SRV.harmonise_srv(raw_persons[SRV.PERSON_COLUMNS], raw_trips[SRV.TRIP_COLUMNS],
+                                                households[SRV.HOUSEHOLD_COLUMNS])
+    plain = D.destination_shares(D.harmonise_srv_trips(raw_trips, households, plain_weighted_trips), "weight",
+                                 **options)
+    effect = school_weight_effect(shares, plain)
+    logger.info("school-weight effect: %s", effect)
+
     factors_name = args.school_weight_factors.name
-    _write(shares, args.out, _destination_header(shares, trips.attrs["diagnostics"], args, factors_name))
+    _write(shares, args.out, _destination_header(shares, trips.attrs["diagnostics"], effect, args, factors_name))
     _write(districts, args.out.parent / D.DISTRICT_SHARES_TABLE, _district_header(districts, args, factors_name))
     return 0
 

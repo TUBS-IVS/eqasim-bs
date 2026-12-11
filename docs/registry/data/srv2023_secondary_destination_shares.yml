@@ -28,10 +28,11 @@ verification:
   notes: |
     Committed with the checkout (git add -f past the eqasim-data/* rule, under the SrV aggregate entry of the
     .gitignore comment). tests/test_srv_secondary_destinations.py checks the purpose mapping against the codebook
-    code list, the SrV harmonisation, the drops and their counts, the pooling, hand-computed shares and the seeded
-    household bootstrap on tiny frames; its data-gated test regenerates both tables from the raw files and compares
-    every value with the committed ones (skips without the raw files; EQASIM_BS_SHIFT_DAYS_DATA_DIR may name a data
-    folder that holds them).
+    code list, the SrV harmonisation, the drops and their counts, the pooling, the selection of comparable rows,
+    hand-computed shares with their structural zeros and the seeded household bootstrap on tiny frames; its data-gated
+    test regenerates both tables from the raw files and compares every value and the counts in the header with the
+    committed ones (skips without the raw files; EQASIM_BS_SHIFT_DAYS_DATA_DIR may name a data folder that holds
+    them).
 requirements:
   synthesis: not_needed
   matsim: not_needed
@@ -49,9 +50,18 @@ limitations: |
   The home area is the home Kreis, not the SrV design stratum (ST_CODE) or evaluation area (TEILRAUM_AUSWERTUNG_PROP);
   the module docstring gives the reasons.
 
-  A share that nobody reported is 0 with a standard error of 0: the bootstrap cannot draw an unobserved trip, so such a
-  row says nothing about how small the true share is. The braunschweig share of residents of Braunschweig is 0 by
-  construction (their trips inside the city are own_municipality).
+  A row marked pooled carries the shares of its group's all row, not of its Kreis: a comparison with the model leaves
+  out every row pooled on either side (comparable_rows in the module does this) or pools the model side by the SrV
+  flag; it never reads a pooled row as a Kreis share.
+
+  Two kinds of zero: column structural_zero names the city share that is 0 by construction for that city's own
+  residents (braunschweig for 03101, salzgitter for 03102; their trips inside the city are own_municipality). Every
+  other 0 is a sampling zero: nobody in the sample reported such a trip, and its bootstrap standard error is 0 too,
+  which says nothing about how small the true share is, so a comparison that uses the error must floor it there.
+
+  The school-degree correction of the weight moves single home-Kreis cells by several percentage points against
+  GEWICHT_W_ZENSUS alone, much more than the all rows (the header line "School-weight correction" of the committed
+  file names the largest move); read the per-Kreis targets with that in mind.
 
   ASSUMPTION: the bootstrap draws households within the home Kreis; the SrV design fixes the sample per municipality
   inside the strata ST_CODE, so the errors describe the sampling noise, not a design-exact variance.

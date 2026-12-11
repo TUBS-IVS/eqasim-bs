@@ -52,6 +52,15 @@ def _trips(rows, group="leisure"):
     return pd.DataFrame(records)
 
 
+def _counted_header_lines(path):
+    """The header lines that carry measured counts (the rest is fixed text, the date or the code state)."""
+    lines = Path(path).read_text(encoding="utf-8").splitlines()
+    counted = [line for line in lines if line.startswith(("# SrV harmonisation:", "# Exclusions:",
+                                                          "# School-weight correction:"))]
+    assert counted, path
+    return counted
+
+
 def _row(table, group, area):
     selected = table[(table["activity_group"] == group) & (table["home_area"] == area)]
     assert len(selected) == 1
@@ -158,6 +167,26 @@ def test_shares_sum_to_one_per_row():
         assert {key: row["share_" + key] for key in shares} == pytest.approx(shares)
     share_columns = ["share_" + key for key in D.DESTINATION_CATEGORIES]
     assert np.allclose(table[share_columns].sum(axis=1), 1.0)
+    # Braunschweig's 0 for its own residents is structural; Gifhorn's 0 for Salzgitter is a sampling zero.
+    assert table.set_index("home_area")["structural_zero"].to_dict() == {"03101": "braunschweig", "03151": "none",
+                                                                         "all": "none"}
+
+
+def test_comparable_rows_leave_out_pooled_and_unmatched_cells():
+    def table(rows):
+        return pd.DataFrame(rows, columns=["activity_group", "home_area", "pooled", "share_own_municipality"])
+
+    srv = table([("leisure", "all", False, 0.8), ("leisure", "03158", True, 0.8), ("leisure", "03151", False, 0.7),
+                 ("visit", "03151", False, 0.6)])
+    model = table([("leisure", "03151", False, 0.75), ("leisure", "all", False, 0.85), ("leisure", "03158", False, 0.9),
+                   ("leisure", "03157", False, 0.5), ("visit", "03151", True, 0.65)])
+    srv_rows, model_rows = D.comparable_rows(srv, model)
+
+    # 03158 is pooled in the SrV, visit 03151 on the model side, 03157 has no SrV row: none of them is compared
+    expected = [("leisure", "all"), ("leisure", "03151")]
+    assert list(zip(srv_rows["activity_group"], srv_rows["home_area"])) == expected
+    assert list(zip(model_rows["activity_group"], model_rows["home_area"])) == expected
+    assert model_rows["share_own_municipality"].tolist() == [0.85, 0.75]
 
 
 def test_district_block_only_for_braunschweig_residents():
@@ -206,6 +235,8 @@ def test_committed_table_matches_a_fresh_extraction(tmp_path):
     out = tmp_path / D.DESTINATION_SHARES_TABLE
     assert extract.main(["--raw-dir", str(RAW_SRV), "--out", str(out)]) == 0
     for name in (D.DESTINATION_SHARES_TABLE, D.DISTRICT_SHARES_TABLE):
+        # the counts in the header (harmonisation, drops, the school-weight effect) are measured data too
+        assert _counted_header_lines(tmp_path / name) == _counted_header_lines(COMMITTED / name), name
         fresh = pd.read_csv(tmp_path / name, comment="#")
         committed = pd.read_csv(COMMITTED / name, comment="#")
         assert list(fresh.columns) == list(committed.columns) and len(fresh) == len(committed), name
