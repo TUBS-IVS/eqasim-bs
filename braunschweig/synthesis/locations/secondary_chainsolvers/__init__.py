@@ -454,7 +454,8 @@ def validate(context):
     ``secondary_srv_location_types`` is ON the token also carries ``srv_location_type_files``,
     the content digest of the two pinned SrV tables the stage reads (LF-normalised, so a
     Windows and a Linux checkout of one commit give one token); with the flag OFF the token is
-    exactly the source token, so an edit to the tables never re-executes an OFF run.
+    the source token plus the solver identity below, so an edit to the tables never
+    re-executes an OFF run.
 
     ``chainsolvers`` (issue #748): the installed chainsolvers version and VCS commit
     (:func:`_chainsolvers_identity`), so moving its pin in ``environment.yml`` recomputes the
