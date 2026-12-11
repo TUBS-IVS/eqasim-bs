@@ -47,6 +47,7 @@ hbefa_warm_average_path, hbefa_cold_detailed_path and hbefa_warm_detailed_path, 
 | [kba_fleet_derived](../registry/data/kba_fleet_derived.yml) | reference_table, calibration_target | committed (`scripts/extract_kba_fleet.py`) | `data/braunschweig/kba/derived/*.csv` | o/-/r | no |
 | [kba_fz_registrations](../registry/data/kba_fz_registrations.yml) | reference_table | manual_download (`scripts/extract_kba_fleet.py`) | `data/braunschweig/kba/{fz27_202501.xlsx,fz12_2025.xlsx,raw/}` | o/-/o | no |
 | [kba_wohnmobile_holder_age](../registry/data/kba_wohnmobile_holder_age.yml) | reference_table | committed (`scripts/extract_kba_fleet.py`) | `data/braunschweig/kba/derived/kba_wohnmobile_holder_age.csv` | o/-/r | no |
+| [kita_site_supplements](../registry/data/kita_site_supplements.yml) | supply_input | committed | `data/braunschweig/schools/kita_site_supplements.csv` | -/-/r | no |
 | [lod2_heights](../registry/data/lod2_heights.yml) | spatial_input | manual_download (`scripts/preprocess_lod2_heights.py`) | `data/braunschweig/ (preprocessed into the buildings parquet)` | o/-/r | no |
 | [lsn_bbs_share_by_age](../registry/data/lsn_bbs_share_by_age.yml) | reference_table | committed | `data/braunschweig/nds_bbs_share_by_age.csv` | o/-/o | no |
 | [lsn_income_tax](../registry/data/lsn_income_tax.yml) | reference_table | auto_script (`scripts/extract_lsn_income_tax_kreis.py`) | `data/braunschweig/lsn/lsn2022_income_tax_by_kreis.csv` | -/-/- | no |
@@ -87,6 +88,7 @@ variables.
 | [mid2023_workday_location](../registry/data/mid2023_workday_location.yml) | validation_reference, reference_table | committed (`scripts/extract_mid_workday_location.py`) | `data/braunschweig/mid/mid2023_workday_location_by_commute_distance.csv` | r/-/r | no |
 | [mikrozensus_pendler_modes](../registry/data/mikrozensus_pendler_modes.yml) | validation_reference, calibration_target | auto_script (`scripts/download_mikrozensus_pendler.py`) | `data/braunschweig/mikrozensus/mikrozensus2024_*.csv` | o/-/r | no |
 | [mikrozensus_school_distance](../registry/data/mikrozensus_school_distance.yml) | calibration_target | auto_script (`scripts/seed_mikrozensus_school_distance.py`) | `data/braunschweig/mikrozensus/mikrozensus2024_school*.csv` | o/-/o | no |
+| [mikrozensus_shift_work_by_division](../registry/data/mikrozensus_shift_work_by_division.yml) | assumption_basis | committed | `data/braunschweig/svb/mikrozensus_shift_work_by_division.csv` | o/-/o | no |
 | [osm_cordon_ring](../registry/data/osm_cordon_ring.yml) | network | derived (`scripts/clip_osm_to_cordon_ring.py`) | `data/osm/germany-latest.zgb_ring.osm.pbf (+ osm/cordon/)` | -/r/r | no |
 | [osm_niedersachsen](../registry/data/osm_niedersachsen.yml) | spatial_input, network | manual_download (`scripts/preprocess_osm_pois.py`) | `data/osm/niedersachsen-latest.osm.pbf -> braunschweig/preprocessed/osm_pois.parquet` | r/r/r | no |
 | [parking_coverage_register_2026](../registry/data/parking_coverage_register_2026.yml) | assumption_basis, reference_table | committed | `data/braunschweig/parking/parking_coverage_register_2026.csv` | -/r/r | no |
@@ -110,6 +112,8 @@ variables.
 | [shift_place_types](../registry/data/shift_place_types.yml) | reference_table | committed | `data/braunschweig/svb/shift_place_types.csv` | r/-/r | no |
 | [shift_place_weights](../registry/data/shift_place_weights.yml) | reference_table | committed (`scripts/estimate_shift_place_weight.py`) | `data/braunschweig/svb/shift_place_weights.csv` | r/-/r | no |
 | [shift_place_weights_leave_one_out](../registry/data/shift_place_weights_leave_one_out.yml) | reference_table | committed (`scripts/estimate_shift_place_weight.py`) | `data/braunschweig/svb/shift_place_weights_leave_one_out.csv` | -/-/- | no |
+| [shift_site_sectors](../registry/data/shift_site_sectors.yml) | assumption_basis | committed | `data/braunschweig/svb/shift_site_sectors.csv` | o/-/o | no |
+| [shift_site_shift_shares](../registry/data/shift_site_shift_shares.yml) | assumption_basis | committed | `data/braunschweig/svb/shift_site_shift_shares.csv` | o/-/o | no |
 | [srv2023_absence_by_age_band](../registry/data/srv2023_absence_by_age_band.yml) | validation_reference, reference_table | committed (`scripts/extract_srv_absence.py`) | `data/braunschweig/srv/srv2023_absence_by_age_band.csv` | r/-/r | no |
 | [srv2023_absence_composition_by_age_band](../registry/data/srv2023_absence_composition_by_age_band.yml) | validation_reference, reference_table | committed (`scripts/extract_srv_absence.py`) | `data/braunschweig/srv/srv2023_absence_composition_by_age_band.csv` | -/-/o | no |
 | [srv2023_absence_household_by_size](../registry/data/srv2023_absence_household_by_size.yml) | validation_reference, reference_table | committed (`scripts/extract_srv_absence.py`) | `data/braunschweig/srv/srv2023_absence_household_by_size.csv` | r/-/r | no |

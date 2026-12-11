@@ -168,6 +168,7 @@ class _ExecuteContext:
             self.declared_stages.update(extra)
         self._config = {
             OUTPUT.KEY_ENABLED: False, OUTPUT.KEY_DAY_ABSENCE_ENABLED: False, PORTAL.KEY_ENABLED: portal_enabled,
+            OUTPUT.KEY_REGULAR_LOCATIONS_ENABLED: False,
             "output_path": str(tmp_path), "output_prefix": prefix, "output_formats": list(output_formats),
         }
 
