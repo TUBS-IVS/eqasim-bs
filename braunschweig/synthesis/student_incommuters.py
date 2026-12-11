@@ -223,6 +223,7 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     # Imported by incommuters for the classes of the worker in-commuters (ADR-0219, decision 14); no student path
     # runs them, but they are in the import closure of the hashed incommuters module.
     "braunschweig.synthesis.shift_days.incommuter_classes",
+    "braunschweig.synthesis.shift_days.site_floors",     # the floor shares of the shift sites (ADR-0225)
     "braunschweig.calibration.work_time_classes",
     "braunschweig.constants",
     "braunschweig.data.cordon.demand",

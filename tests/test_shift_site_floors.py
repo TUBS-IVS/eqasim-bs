@@ -156,6 +156,25 @@ def test_a_site_in_both_share_tables_raises():
         F.site_floors(workers, sectors, SECTOR_SHARES, site_shift_shares=shift_shares)
 
 
+def test_site_floor_shares_are_the_shares_of_site_floors_for_every_listed_site():
+    sectors = pd.DataFrame({"site_id": ["plant", "unused_site"], "wz_division": ["29", "86"],
+                            "sector_source": ["a", "b"]})
+    shift_shares = _site_shift_shares([("mill", 1898, 1799, 6002, 31.6228, 29.9733)])
+    shares = F.site_floor_shares(sectors, SECTOR_SHARES, shift_shares)
+    assert list(shares.columns) == ["site_id", "shift_class", "floor_share"]
+    # sorted by site and the order of SHIFT_CLASSES; a site without workers in any run is listed as well
+    assert shares["site_id"].tolist() == ["mill"] * 3 + ["plant"] * 3 + ["unused_site"] * 3
+    assert shares["shift_class"].tolist() == list(SHIFT_CLASSES) * 3
+    # the floors of a run take exactly these shares (one rule, one owner)
+    workers = _workers([("plant", True, True, 20), ("mill", True, True, 60)])
+    floors = F.site_floors(workers, sectors, SECTOR_SHARES, site_shift_shares=shift_shares)
+    pd.testing.assert_frame_equal(
+        shares[shares["site_id"].isin(["mill", "plant"])].reset_index(drop=True),
+        floors[["site_id", "shift_class", "floor_share"]].reset_index(drop=True))
+    with pytest.raises(ValueError, match="plant"):
+        F.site_floor_shares(sectors, SECTOR_SHARES, _site_shift_shares([("plant", 10, 5, 20, 50.0, 25.0)]))
+
+
 @pytest.mark.parametrize("column", ["has_place", "class_from_trips"])
 def test_site_floors_requires_boolean_flags(column):
     # 0/1 or text flags would pass astype(bool) silently ("False" reads as True)
