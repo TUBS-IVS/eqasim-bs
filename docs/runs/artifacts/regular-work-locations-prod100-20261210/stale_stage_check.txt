@@ -1,0 +1,7 @@
+# Excerpt of scripts/explain_stale_stages.py on the config and cache of prod100_cold_20261205; summary lines only (full per-stage lists stay in the run folder).
+# baseline: commit 7ce106ac alone
+# 110 stages: 13 stale for own reasons, 0 will recompute (stale ancestor, no recorded output hash cuts it off), 0 may recompute (stale ancestor, early cutoff decides), 97 hits
+# with the branch code files (copied from 40ea82de)
+# 111 stages: 14 stale for own reasons, 0 will recompute (stale ancestor, no recorded output hash cuts it off), 0 may recompute (stale ancestor, early cutoff decides), 97 hits
+# stale stages only in the second list:
+> STALE    braunschweig.synthesis.regular_locations.stage

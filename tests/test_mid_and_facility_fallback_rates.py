@@ -249,7 +249,8 @@ def test_kita_zero_weight_unit_is_counted_in_print(capsys):
     assert len(gdf) == 2  # unchanged: the zero-weight unit is skipped
     assert gdf["capacity"].sum() == pytest.approx(100.0)
     out = capsys.readouterr().out
-    assert "[kita_facilities] WARNING units with OSM POIs: placed 1/2 (50.0%)" in out
+    assert "[kita_facilities] WARNING" in out
+    assert "placed 1/2 (50.0%)" in out
     assert "zero-weight units skipped (Plaetze not placed) 1 (50.0%)" in out
 
 

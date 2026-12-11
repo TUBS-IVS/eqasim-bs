@@ -5,7 +5,7 @@ Covers the three models of :mod:`braunschweig.popsim.departure_time_model`
 committed-reference loader and its validation, the quantile mapping (rank preservation,
 within-bin interpolation, the coarsening ladder) and the model's guards (clipping to a
 non-negative departure and to ``MAX_PLAN_TIME_SECONDS``, the median-shift warning, the
-unmapped-share warning).
+unmapped-share warning) and the work-time class guard of issue #709 (``keep_work_time_class``).
 
 The synthetic fixtures below are deliberately degenerate (all reference mass in ONE 15-minute
 bin) so that a mapped first departure can be asserted to land inside a known quarter hour; the
@@ -16,12 +16,16 @@ distribution against the reference's own cumulative shape.
 
 from __future__ import annotations
 
+import hashlib
+import logging
 import os
 
 import numpy as np
 import pandas as pd
 import pytest
 
+from braunschweig.calibration import reported_time_precision
+from braunschweig.calibration import work_time_classes as W
 from braunschweig.popsim import departure_time_model as M
 from braunschweig.popsim.plan_validation import MAX_PLAN_TIME_SECONDS
 
@@ -1007,3 +1011,365 @@ def test_a_ranking_context_with_a_duplicate_person_is_rejected():
         M.apply_departure_time_model(_table(4), _persons(4), model=M.MODEL_SRV_MAPPED,
                                      random_seed=1, reference=_reference(), min_reference_n=100,
                                      min_model_n=1, ranking_context=duplicated)
+
+
+# ---------------------------------------------------------------------------
+# The work-time class guard (issue #709, shift days round two): with keep_work_time_class the
+# model never moves a person's day into or out of an early, late or evening class. The chains
+# below are built by hand so each one sits exactly where a class window starts or ends.
+# ---------------------------------------------------------------------------
+
+def _clock(value):
+    """Seconds after midnight of ``"HH:MM"`` / ``"HH:MM:SS"`` (hours may pass 24) or a number."""
+    if not isinstance(value, str):
+        return float(value)
+    parts = [int(part) for part in value.split(":")]
+    return float(parts[0] * 3600 + parts[1] * 60 + (parts[2] if len(parts) == 3 else 0))
+
+
+def _day_table(days):
+    """A trip table carrying the four marker columns the work-time classes read.
+
+    ``days`` holds one list per person of ``(departure, arrival, following_purpose)`` or
+    ``(departure, arrival, following_purpose, is_synthetic_closure)`` tuples; a trip to ``work``
+    is a trip to the own workplace. The person ids are the list positions.
+    """
+    rows = []
+    for person_id, trips in enumerate(days):
+        preceding = "home"
+        for trip_index, trip in enumerate(trips):
+            departure, arrival, purpose = trip[:3]
+            rows.append({"person_id": person_id, "trip_index": trip_index,
+                         "departure_time": _clock(departure), "arrival_time": _clock(arrival),
+                         "preceding_purpose": preceding, "following_purpose": purpose,
+                         "to_own_workplace": purpose == "work",
+                         "is_synthetic_closure": bool(trip[3]) if len(trip) > 3 else False,
+                         W.FOLLOWED_BY_DROPPED_LEG: False, W.TIME_IMPUTED: False})
+            preceding = purpose
+    return pd.DataFrame(rows)
+
+
+def _employed(n):
+    """Employed 40-year-olds: every person falls into the (work, employed) mapping cell."""
+    return pd.DataFrame({"person_id": range(n), "age": [40] * n, "employed": [True] * n})
+
+
+def _classes(table):
+    """Work-time class per person of a trip table by the shared rules (no stay = ``other``)."""
+    classes = W.classify_persons(W.stays_from_trip_table(table, log=False), ["person_id"],
+                                 log=False)
+    return (classes.set_index("person_id")["work_time_class"]
+            .reindex(sorted(table["person_id"].unique())).fillna("other"))
+
+
+def _offsets(table):
+    """The offset applied to each person (one per chain)."""
+    return table.groupby("person_id", sort=True)[M.OFFSET_COLUMN].first()
+
+
+def _shifted(table, seconds):
+    """``table`` with every time moved by ``seconds``."""
+    return table.assign(departure_time=table["departure_time"] + seconds,
+                        arrival_time=table["arrival_time"] + seconds)
+
+
+def _run(table, persons, *, guard, model=M.MODEL_DEROUNDED, random_seed=1234, **kwargs):
+    return M.apply_departure_time_model(table.copy(), persons, model=model,
+                                        random_seed=random_seed, keep_work_time_class=guard,
+                                        **kwargs)
+
+
+def _guard_records(records, level):
+    """The class guard's log records of ``level``."""
+    return [record.getMessage() for record in records
+            if record.levelno == level and "class guard" in record.getMessage()]
+
+
+def _assert_draw_or_its_mirror(unguarded, guarded, diagnostics, work_time_class):
+    """Under ``derounded`` the unguarded offset IS the person's de-rounding draw. The guard's
+    step order (``derounded`` before ``mirrored``) means: a person whose draw keeps the class
+    keeps that draw, every other person takes its mirror, nobody falls back to ``unshifted``, and
+    no offset value is heaped."""
+    kept = _classes(unguarded) == work_time_class
+    draw, offsets = _offsets(unguarded), _offsets(guarded)
+    assert kept.any() and (~kept).any()
+    pd.testing.assert_series_equal(offsets[kept], draw[kept])
+    pd.testing.assert_series_equal(offsets[~kept], -draw[~kept])
+    steps = diagnostics["class_guard"]["by_class"][work_time_class]["steps"]
+    assert steps == {"mapped": 0, "derounded": int(kept.sum()), "mirrored": int((~kept).sum()),
+                     "unshifted": 0}
+    assert offsets.value_counts().max() <= 10        # no heap at 0 (or on any other second)
+
+
+def test_guard_keeps_early_days_at_the_window_bounds(caplog):
+    """Arrival 07:00 and departure 15:00 are the inclusive upper bounds of the early window, so
+    any de-rounding draw past the minute (+60 s) ends the early day. The guard takes the
+    mirrored draw instead: the class stays, the offsets keep their spread below the bound, and
+    nobody is heaped on one minute."""
+    table = _day_table([[("06:30", "07:00", "work"), ("15:00", "15:30", "home")]] * 400)
+    assert (_classes(table) == "early").all()
+
+    unguarded, _ = _run(table, _employed(400), guard=False)
+    assert (_classes(unguarded) != "early").sum() >= 100           # the test bites
+
+    with caplog.at_level(logging.INFO, logger=M.__name__):
+        guarded, diagnostics = _run(table, _employed(400), guard=True)
+    assert (_classes(guarded) == "early").all()
+    offsets = _offsets(guarded)
+    assert offsets.between(-450, 59).all()
+    assert offsets.between(0, 59).any()              # draws that keep the class are kept as drawn
+    assert offsets.nunique() >= 100
+    assert diagnostics["class_guard"]["by_class"]["early"]["steps"]["derounded"] > 0
+    _assert_draw_or_its_mirror(unguarded, guarded, diagnostics, "early")
+    assert diagnostics["class_guard"]["n_persons_mapping_applied"] is None   # derounded maps nothing
+    assert _guard_records(caplog.records, logging.WARNING) == []   # no class on the last step
+
+
+def test_shift_persons_are_derounded_not_mapped(caplog):
+    """The SrV mapping would pull a late day (14:00 to 22:00) into the reference's early morning;
+    under the guard a person with a shift class is only de-rounded, while the mapping of the
+    other persons of the same cell (four-hour stays, never a shift day) stays today's. The
+    mapping diagnostics describe the mapping as computed (all 60 mapped in their own cell); the
+    guard's count says it was applied to the 50 others only."""
+    others = []
+    for minute in range(50):
+        departure = _clock("07:00") + 60 * minute
+        others.append([(departure, departure + 1800, "work"),
+                       (departure + 1800 + 4 * 3600, departure + 3600 + 4 * 3600, "home")])
+    late = [[("13:30", "14:00", "work"), ("22:00", "22:30", "home")]] * 10
+    table = _day_table(others + late)
+    late_ids = list(range(50, 60))
+    assert (_classes(table).loc[late_ids] == "late").all()
+    arguments = dict(model=M.MODEL_SRV_MAPPED, reference=_work_reference(peak_bin=26),
+                     min_reference_n=1, min_model_n=1)
+
+    unguarded, _ = _run(table, _employed(60), guard=False, **arguments)
+    assert not (_classes(unguarded).loc[late_ids] == "late").any()
+
+    with caplog.at_level(logging.INFO, logger=M.__name__):
+        guarded, diagnostics = _run(table, _employed(60), guard=True, **arguments)
+    assert (_classes(guarded).loc[late_ids] == "late").all()
+    assert (_offsets(guarded).loc[late_ids].abs() <= 450).all()
+    pd.testing.assert_series_equal(_offsets(guarded).loc[:49], _offsets(unguarded).loc[:49])
+    assert diagnostics["n_persons_by_level"]["purpose_group"] == 60          # as computed
+    assert diagnostics["class_guard"]["n_persons_mapping_applied"] == 50     # as applied
+    assert any("mapping applied" in message and "50/60" in message
+               for message in _guard_records(caplog.records, logging.INFO))
+    # Every other person took the mapping and every late person a de-rounding draw: no warning.
+    assert _guard_records(caplog.records, logging.WARNING) == []
+
+
+def test_other_person_does_not_enter_a_class(caplog):
+    """Arrival 07:12 and departure 15:12 are just outside the early window; the mapping onto a
+    reference in 06:15 to 06:30 moves the day 19.5 min earlier, into it. The guard keeps the
+    to-the-minute report (de-rounding 0), counts the person and, since that is every ``other``
+    person of the run (above :data:`GUARD_MAPPING_NOT_APPLIED_SHARE_WARN`), warns that the
+    mapping was not applied."""
+    table = _day_table([[("06:42", "07:12", "work"), ("15:12", "15:42", "home")]])
+    arguments = dict(model=M.MODEL_SRV_MAPPED, reference=_work_reference(peak_bin=25),
+                     min_reference_n=1, min_model_n=1)
+    assert _classes(table).tolist() == ["other"]
+
+    unguarded, _ = _run(table, _employed(1), guard=False, **arguments)
+    assert _classes(unguarded).tolist() == ["early"]
+
+    with caplog.at_level(logging.INFO, logger=M.__name__):
+        guarded, diagnostics = _run(table, _employed(1), guard=True, **arguments)
+    assert _classes(guarded).tolist() == ["other"]
+    assert _offsets(guarded).tolist() == [0.0]
+    other = diagnostics["class_guard"]["by_class"]["other"]
+    assert other["changed_by_unguarded_offset"] == 1
+    assert other["unguarded_class"]["early"] == 1
+    assert other["steps"]["mapped"] == 0 and 1 > M.GUARD_MAPPING_NOT_APPLIED_SHARE_WARN
+    warnings = _guard_records(caplog.records, logging.WARNING)
+    assert len(warnings) == 1
+    assert "class other" in warnings[0] and "SrV mapping" in warnings[0]
+
+
+def test_evening_day_keeps_its_arrival_before_midnight():
+    """An arrival at 23:55 with the stay open (a synthetic closure follows) is an evening day
+    only while the arrival stays before midnight; a draw past 4:59 min moves it to 00:00."""
+    table = _day_table([[("23:30", "23:55", "work"), ("24:30", "24:50", "home", True)]] * 200)
+    assert (_classes(table) == "evening").all()
+
+    unguarded, _ = _run(table, _employed(200), guard=False)
+    assert (_classes(unguarded) != "evening").sum() >= 20          # the test bites
+
+    guarded, diagnostics = _run(table, _employed(200), guard=True)
+    assert (_classes(guarded) == "evening").all()
+    assert _offsets(guarded).between(-450, 299).all()
+    _assert_draw_or_its_mirror(unguarded, guarded, diagnostics, "evening")
+
+
+def test_no_room_on_either_side_keeps_the_reported_time(caplog):
+    """Two stays at the own workplace: the first becomes early as soon as the chain moves one
+    second earlier, the second late as soon as it moves 30 s later. Only offsets of 0 to 29 s
+    keep the day ``other``; every other draw falls back to the reported time, counted, logged
+    per class and warned about for ``other`` (its share on the last step is far above the
+    threshold)."""
+    day = [("06:30", "07:01", "work"), ("14:01", "14:08", "home"),
+           ("14:12", "14:20", "work"), ("20:29:30", "20:50", "home")]
+    table = _day_table([day] * 200)
+    assert (_classes(table) == "other").all()
+    assert (_classes(_shifted(table, -1)) == "early").all()       # no room earlier
+    assert (_classes(_shifted(table, 30)) == "late").all()        # no room later
+
+    with caplog.at_level(logging.INFO, logger=M.__name__):
+        guarded, diagnostics = _run(table, _employed(200), guard=True)
+    assert (_classes(guarded) == "other").all()
+    offsets = _offsets(guarded)
+    n_unshifted = diagnostics["class_guard"]["by_class"]["other"]["steps"]["unshifted"]
+    assert n_unshifted >= 150
+    assert (offsets == 0).sum() >= n_unshifted
+    assert (offsets.abs() < 30).all()
+
+    info = _guard_records(caplog.records, logging.INFO)
+    for work_time_class in W.CLASSES:
+        assert sum("class %s:" % work_time_class in message for message in info) == 1
+    # Both fallback warnings fire for class other: most persons end unshifted, and so most did
+    # not take the unguarded offset either.
+    warnings = _guard_records(caplog.records, logging.WARNING)
+    assert len(warnings) == 2 and all("class other" in message for message in warnings)
+    assert sum("unshifted" in message for message in warnings) == 1
+    assert n_unshifted / 200 > M.GUARD_UNSHIFTED_SHARE_WARN
+
+
+# Digest of departure_time, arrival_time and the offset column (little-endian float64) that the
+# model wrote on `_table()` with random_seed=7 BEFORE the guard existed (origin/main d8462a1c):
+# the OFF path must reproduce it byte for byte.
+_PRE_GUARD_DIGEST = {
+    M.MODEL_DEROUNDED: "149e3225ab9de444890f97cd1f7f7b8718789c8b7779562700c78eeb00a7d893",
+    M.MODEL_SRV_MAPPED: "642a2f01156191da22058f261587d4a6783bc735f97c3f7243f0dfed2c5720cd",
+}
+
+
+@pytest.mark.parametrize("model", [M.MODEL_DEROUNDED, M.MODEL_SRV_MAPPED])
+def test_guard_off_is_byte_identical(model):
+    arguments = dict(model=model, random_seed=7)
+    if model == M.MODEL_SRV_MAPPED:
+        arguments.update(reference=_reference(), min_reference_n=100, min_model_n=10)
+    default, default_diagnostics = M.apply_departure_time_model(_table(), _persons(), **arguments)
+    off, off_diagnostics = M.apply_departure_time_model(_table(), _persons(),
+                                                        keep_work_time_class=False, **arguments)
+    pd.testing.assert_frame_equal(default, off, check_exact=True)
+    assert off_diagnostics["class_guard"] is None and default_diagnostics["class_guard"] is None
+    values = np.ascontiguousarray(
+        off[["departure_time", "arrival_time", M.OFFSET_COLUMN]].to_numpy(dtype="<f8"))
+    assert hashlib.sha256(values.tobytes()).hexdigest() == _PRE_GUARD_DIGEST[model]
+
+
+@pytest.fixture(scope="module")
+def mixed_class_run():
+    """40 early days near the window's end, 10 late days and 60 ``other`` days that the mapping
+    can pull into the early window, mapped with a population ranking context; run once with and
+    once without the guard. Returns ``(table, guarded, guarded_diagnostics, unguarded)``."""
+    days = []
+    for i in range(40):                                  # early: arrival 05:50 to 06:29, 8 h stay
+        departure = _clock("05:30") + 60 * i
+        days.append([(departure, departure + 1200, "work"),
+                     (departure + 1200 + 8 * 3600, departure + 2400 + 8 * 3600, "home")])
+    days += [[("13:00", "13:30", "work"), ("21:30", "22:00", "home")]] * 10      # late
+    for i in range(60):                                  # other: arrival 07:50 to 08:49, 7.5 h
+        departure = _clock("07:30") + 60 * i
+        days.append([(departure, departure + 1200, "work"),
+                     (departure + 1200 + 27000, departure + 2400 + 27000, "home")])
+    table = _day_table(days)
+    arguments = dict(model=M.MODEL_SRV_MAPPED, reference=_work_reference(peak_bin=26),
+                     min_reference_n=1, min_model_n=1,
+                     ranking_context=_ranking_context(n=500, purpose="work", group="employed"))
+    guarded, diagnostics = _run(table, _employed(110), guard=True, **arguments)
+    unguarded, _ = _run(table, _employed(110), guard=False, **arguments)
+    return table, guarded, diagnostics, unguarded
+
+
+def test_guard_leaves_the_other_persons_offsets_alone(mixed_class_run):
+    table, guarded, _diagnostics, unguarded = mixed_class_run
+    before = _classes(table)
+    assert before.value_counts().to_dict() == {"other": 60, "early": 40, "late": 10}
+    kept = (before == "other") & (_classes(unguarded) == "other")
+    assert kept.sum() > 0 and ((before == "other") & ~kept).sum() > 0   # both cases occur
+    pd.testing.assert_series_equal(_offsets(guarded)[kept], _offsets(unguarded)[kept])
+
+    shift_persons = before.index[before != "other"]
+    first_departure = table.groupby("person_id", sort=True)["departure_time"].first()
+    half_width_seconds = 60.0 * reported_time_precision.half_width_minutes(
+        np.floor(first_departure.to_numpy() / 60.0) % 60.0)
+    half_width_seconds = pd.Series(half_width_seconds, index=first_departure.index)
+    assert (_offsets(guarded)[shift_persons].abs()
+            <= half_width_seconds[shift_persons]).all()
+
+
+def test_chain_still_moves_as_one(mixed_class_run):
+    table, guarded, _diagnostics, _unguarded = mixed_class_run
+    np.testing.assert_array_equal(guarded["departure_time"] - guarded[M.OFFSET_COLUMN],
+                                  table["departure_time"])
+    np.testing.assert_array_equal(guarded["arrival_time"] - guarded[M.OFFSET_COLUMN],
+                                  table["arrival_time"])
+
+
+def test_class_guard_diagnostics_add_up(mixed_class_run):
+    _table_, _guarded, diagnostics, _unguarded = mixed_class_run
+    guard = diagnostics["class_guard"]
+    assert guard["n_class_changed"] == 0
+    assert set(guard["by_class"]) == set(W.CLASSES)
+    assert sum(entry["persons"] for entry in guard["by_class"].values()) == 110
+    for work_time_class, entry in guard["by_class"].items():
+        assert set(entry["steps"]) == set(M.GUARD_STEPS)
+        assert sum(entry["steps"].values()) == entry["persons"]
+        assert sum(entry["unguarded_class"].values()) == entry["persons"]
+        assert entry["changed_by_unguarded_offset"] == (
+            entry["persons"] - entry["unguarded_class"][work_time_class])
+    assert guard["by_class"]["late"]["changed_by_unguarded_offset"] == 10
+
+
+def test_a_class_the_plan_bound_clip_still_moves_raises():
+    """A chain ending beyond the plan bound is clipped on every step, ``unshifted`` included:
+    the 10 min the clip pulls it earlier move the arrival 04:35 out of the early window, and the
+    model raises instead of writing a changed class."""
+    table = _day_table([[("04:05", "04:35", "work"), ("13:05", "13:25", "home"),
+                         ("29:30", "29:50", "leisure"), ("29:55", "30:10", "home")]])
+    assert _classes(table).tolist() == ["early"]
+    with pytest.raises(ValueError, match="another class"):
+        _run(table, _employed(1), guard=True)
+
+
+def test_missing_marker_raises():
+    days = [[("06:30", "07:00", "work"), ("15:00", "15:30", "home")],
+            [("09:00", "09:20", "shop"), ("10:00", "10:20", "home")]]
+    table = _day_table(days)
+    with pytest.raises(KeyError, match="to_own_workplace"):
+        _run(table.drop(columns="to_own_workplace"), _employed(2), guard=True)
+    broken = table.astype({W.TIME_IMPUTED: object})
+    broken.loc[broken["person_id"] == 1, W.TIME_IMPUTED] = np.nan   # a person without work trips
+    with pytest.raises(ValueError, match=W.TIME_IMPUTED):
+        _run(broken, _employed(2), guard=True)
+
+
+def test_nullable_boolean_markers_are_read_like_bool():
+    """Markers in pandas' nullable ``boolean`` dtype (a concat of donor rows can produce it) give
+    the same offsets as plain bool, and a ``pd.NA`` in one of them raises like a NaN does."""
+    days = ([[("06:30", "07:00", "work"), ("15:00", "15:30", "home")]] * 50
+            + [[("09:00", "09:20", "shop"), ("10:00", "10:20", "home")]])
+    table = _day_table(days)
+    markers = ["to_own_workplace", "is_synthetic_closure", W.FOLLOWED_BY_DROPPED_LEG,
+               W.TIME_IMPUTED]
+    nullable = table.astype({column: "boolean" for column in markers})
+    plain, _ = _run(table, _employed(51), guard=True)
+    read, _ = _run(nullable, _employed(51), guard=True)
+    pd.testing.assert_series_equal(_offsets(read), _offsets(plain))
+    nullable.loc[nullable["person_id"] == 50, W.TIME_IMPUTED] = pd.NA
+    with pytest.raises(ValueError, match=W.TIME_IMPUTED):
+        _run(nullable, _employed(51), guard=True)
+
+
+def test_eqasim_uniform_ignores_the_guard(caplog):
+    from braunschweig.popsim.trips_stage import apply_per_person_jitter
+    expected = apply_per_person_jitter(_table(), random_seed=5)
+    with caplog.at_level(logging.INFO, logger=M.__name__):
+        out, diagnostics = M.apply_departure_time_model(
+            _table(), _persons(), model=M.MODEL_EQASIM_UNIFORM, random_seed=5,
+            keep_work_time_class=True)
+    pd.testing.assert_frame_equal(expected, out, check_exact=True)
+    assert diagnostics["class_guard"] is None
+    assert any(record.levelno == logging.INFO and "guard" in record.getMessage()
+               and "jitter" in record.getMessage() for record in caplog.records)
