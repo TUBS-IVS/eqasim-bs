@@ -2254,14 +2254,21 @@ def test_night_day_starts_and_ends_at_the_workplace(night_frames):
             assert acts["start_time"].iloc[2] == a_e and np.isnan(acts["end_time"].iloc[2])
             assert locs["location_id"].tolist() == [f"ic_work_{pid}", -1, f"ic_work_{pid}"]
             assert locs.geometry.iloc[0].equals(_NIGHT_WORK) and locs.geometry.iloc[2].equals(_NIGHT_WORK)
+            # drawn from the SrV morning departures (05:00 to 07:30); no day of these fixtures is moved by a shift
+            assert 5 * H <= d_m <= 7.5 * H
             if name == "floors":
-                # drawn from the SrV morning departures (05:00 to 07:30); both trips at the agent's gate
-                assert 5 * H <= d_m <= 7.5 * H
-                assert locs.geometry.iloc[1].equals(_NIGHT_GATE)
+                assert locs.geometry.iloc[1].equals(_NIGHT_GATE)          # both trips at the agent's gate
+                car_travel_s = a_e - d_e
+            elif frames["validation"].set_index(frames["persons"]["person_id"]).loc[pid, "mode"] == "car":
+                # a driver at its gate, also the pt night day switched to car: re-timed with the car's travel time
+                assert locs.geometry.iloc[1].equals(_NIGHT_GATE) and a_e - d_e == pytest.approx(car_travel_s)
         report = frames["shift_classes"]
         evening = {r["district"]: r for r in report["by_district_and_class"] if r["class"] == "evening"}["03101"]
         assert evening["allocated"] == evening["emitted"] == evening["final"] == n_night, name
         assert report["night_days"]["n_night_agents"] == n_night and report["night_days"]["n_no_departure_fits"] == 0
+        # the even-numbered pt night day of `pt` finds no connection and drives: its morning is drawn again
+        assert report["night_days"]["n_mornings_retimed_after_switch_to_car"] == (1 if name == "pt" else 0)
+        assert report["night_days"]["n_moved_by_timetable_check"] == 0
     floors = night_frames["floors"]["shift_classes"]
     assert {r["class"]: r["expected"] for r in floors["by_district_and_class"]}["evening"] == pytest.approx(2.0)
     site = {r["class"]: r for r in floors["floor_sites"]}["evening"]
@@ -2286,6 +2293,35 @@ def test_a_night_day_without_a_fitting_morning_departure_is_counted_and_stops_ab
     assert any(r.levelname == "WARNING" and "morning departure" in r.getMessage() for r in caplog.records)
     with pytest.raises(ValueError, match="morning_return_max_unplaced_share"):
         _night_frames(night_min_home_stay_s=16 * H, night_max_unplaced_share=0.5)
+    # no stay at home: the fallback would arrive exactly at the evening departure, so a stay of 0 s is refused
+    with pytest.raises(ValueError, match="morning_return_min_home_stay_s must be a finite number of seconds > 0"):
+        _night_frames(night_min_home_stay_s=0.0)
+
+
+def test_night_days_moved_out_of_their_windows_by_the_timetable_check_are_counted(caplog):
+    # The timetable serves no trip work -> home that departs in the SrV morning range (05:00 to 07:30): every pt night
+    # day of `pt` moves as a whole until its morning trip leaves the range (and its evening arrival 21:00 or 22:00
+    # moves with it); counted over the night agents and warned about.
+    def probe(tasks):
+        identifiers = tasks["identifier"].astype(str)
+        refused = identifiers.str.endswith(":ret") & tasks["departure_time"].between(5 * H, 7.5 * H)
+        return pd.Series((~refused).to_numpy(), index=identifiers.to_numpy())
+
+    with caplog.at_level("INFO"):
+        frames = _night_frames(pt_probe=probe)["pt"]
+    night = frames["shift_classes"]["night_days"]
+    pt_night = [pid for pid, _a, trips, _l in _night_days(frames) if (trips["mode"] == "pt").all()]
+    assert pt_night and night["n_moved_by_timetable_check"] == len(pt_night)
+    assert night["n_moved_out_of_morning_departure_range"] == len(pt_night)
+    for pid, _acts, trips, _locs in _night_days(frames):
+        (d_m, a_m), (d_e, _a_e) = trips[["departure_time", "arrival_time"]].to_numpy()
+        assert a_m + 300.0 <= d_e
+        assert (pid in pt_night) == (not 5 * H <= d_m <= 7.5 * H)
+    out_of_evening = sum(1 for pid, _a, trips, _l in _night_days(frames)
+                         if pid in pt_night and not 20 * H <= trips["arrival_time"].iloc[1] < 24 * H)
+    assert night["n_moved_out_of_evening_window"] == out_of_evening
+    assert any(r.levelname == "WARNING" and "timetable check" in r.getMessage() and "night" in r.getMessage()
+               for r in caplog.records)
 
 
 def test_readers_take_home_and_work_by_purpose(night_frames, monkeypatch):

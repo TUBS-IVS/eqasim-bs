@@ -161,13 +161,17 @@ def night_day_persons(trips: pd.DataFrame) -> pd.Index:
     return evening_open[evening_open.isin(closes)]
 
 
-def _person_generator(person_id, random_seed: int) -> np.random.Generator:
+def person_generator(person_id, random_seed: int) -> np.random.Generator:
+    """The generator of one person's draw: seeded with ``random_seed + SEED_OFFSET`` and the SHA-256 digest of the
+    person id, so it depends neither on the row order nor on the other persons (also used by the night days of the
+    commuters from outside, with their own offset added to ``random_seed``)."""
     words = np.frombuffer(hashlib.sha256(str(person_id).encode("utf-8")).digest()[:16], dtype="<u4")
     return np.random.default_rng([int(random_seed) + SEED_OFFSET] + [int(word) for word in words])
 
 
-def _bin_seconds(reference: pd.DataFrame):
-    """First and last whole second of every bin (the last bin includes its right end)."""
+def bin_seconds(reference: pd.DataFrame):
+    """First and last whole second of every bin of a checked reference (:func:`check_reference`); the last bin
+    includes its right end."""
     start = (reference["bin_start_min"].to_numpy() * 60.0).astype(np.int64)
     end = (reference["bin_end_min"].to_numpy() * 60.0).astype(np.int64) - 1
     end[-1] += 1
@@ -227,7 +231,7 @@ def place_closures_in_the_morning(trips: pd.DataFrame, persons_with_place: pd.In
     if min_home_stay_s < 0:
         raise ValueError(f"{_LOG_TAG} {KEY_MIN_HOME_STAY_S} must be >= 0, got {min_home_stay_s!r}")
     reference = check_reference(reference)
-    start_s, end_s = _bin_seconds(reference)
+    start_s, end_s = bin_seconds(reference)
     share = reference["share"].to_numpy(dtype=float)
 
     evening, returned, closes = _evening_persons_and_closure(trips)
@@ -260,7 +264,7 @@ def place_closures_in_the_morning(trips: pd.DataFrame, persons_with_place: pd.In
         if not (pd.notna(travel_s) and travel_s >= 0):
             raise ValueError(f"{_LOG_TAG} the closure of person {person_id!r} has no valid travel time ({travel_s!r})")
         limit_s = float(departure_time[first]) - float(travel_s) - float(min_home_stay_s)
-        departure = draw_departure(limit_s, start_s, end_s, share, _person_generator(person_id, random_seed))
+        departure = draw_departure(limit_s, start_s, end_s, share, person_generator(person_id, random_seed))
         if departure is None:
             outcome[person_id] = NO_DEPARTURE_FITS
             continue

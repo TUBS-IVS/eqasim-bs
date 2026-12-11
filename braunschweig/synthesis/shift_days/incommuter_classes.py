@@ -25,12 +25,13 @@ dependency.
    plan will have. An early or late donor gives the times of ONE stay entered from home (for the diary's first leg:
    as recorded by MiD ``W_SO1``) and left for home; an ordinary donor gives the four commute times of
    ``plans.extract_commute_times`` only if their work arrival and departure are both observed and classify as
-   ``other``. With the night days on, an evening donor is a donor without an admissible early or late stay whose
-   LAST stay at the own workplace (``work_time_classes.last_stays``) makes the person rule call the day ``evening``
-   (an arrival in the evening window, open at the end of the diary or closed by a readable departure after
-   midnight) and was entered from home; it gives the times of that stay, of which the plan uses the arrival only
-   (the night day itself is built in ``braunschweig.synthesis.incommuters``). Such donors are no longer left out as
-   ``unclosed_stay`` or ``evening_stay_closed_after_midnight``. Every other donor is in no pool
+   ``other``. With the night days on, an evening donor is a donor without ANY stay of class early or late (such a
+   stay decides the donor first, admissible or not: its pool, a first-leg reason or
+   ``shift_stay_not_from_home_to_home``) that today is left out as ``unclosed_stay`` or
+   ``evening_stay_closed_after_midnight``, whose LAST stay at the own workplace (``work_time_classes.last_stays``)
+   makes the person rule call the day ``evening`` (an arrival in the evening window, open at the end of the diary or
+   closed by a readable departure after midnight) and was entered from home; it gives the times of that stay, of
+   which the plan uses the arrival only (the night day itself is built in ``braunschweig.synthesis.incommuters``). Every other donor is in no pool
    (:data:`NOT_REPRESENTABLE`), counted by reason.
 
 Fallback transparency: region fallbacks, cells without a prior, agents without a place and the donors that are not
@@ -814,7 +815,9 @@ def donor_pools(donors: pd.DataFrame, hts_trips: pd.DataFrame, person_col: str, 
     ``night`` (default ``False``: everything above): the night days of the module docstring. A donor the rules above
     leave out as ``unclosed_stay`` or ``evening_stay_closed_after_midnight`` enters the pool ``evening`` when the
     person rule calls its day ``evening`` and its last stay at the own workplace was entered from home
-    (:func:`_night_pool_or`); its times are those of that stay (``plan_depart_work_s`` and ``plan_arrive_home_s`` NaN
+    (:func:`_night_pool_or`). Those two reasons are reached only by a donor without any early or late stay: a donor
+    with one (for example an early stay left for a shop, then an open evening stay entered from home) is decided by
+    the earlier rules (here ``shift_stay_not_from_home_to_home``) and never enters the evening pool; its times are those of that stay (``plan_depart_work_s`` and ``plan_arrive_home_s`` NaN
     for an open stay). A last evening stay entered by a first leg that MiD records as not from home, or without a
     start, takes the first-leg reasons; any other such donor keeps its reason. The early, late and ordinary pools
     are the same as without the switch.

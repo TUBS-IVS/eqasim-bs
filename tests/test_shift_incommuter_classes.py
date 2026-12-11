@@ -482,14 +482,19 @@ def test_every_admitted_donor_emits_times_of_its_own_pool():
 
 def test_evening_donor_pool_holds_the_night_donors_entered_from_home():
     # 13: open evening stay entered from home (arrival 21:00, the diary ends at work); 14: evening stay entered from
-    # home and closed by a readable return at 06:00 the next day; 15: open evening stay entered from a shop.
-    trips = pd.DataFrame(_night_donor_trips())
-    donors = with_donor_household(pd.DataFrame({"person_id": range(1, 16), "employed": True}))
+    # home and closed by a readable return at 06:00 the next day; 15: open evening stay entered from a shop; 16: an
+    # early stay 06:00 to 14:00 left for a shop, then an open evening stay entered from home: the early stay decides.
+    trips = pd.DataFrame(_night_donor_trips() + [
+        dict(leg, is_synthetic_closure=False) for leg in _day(16, ("home", "work", 5.5, 6), ("work", "shop", 14, 14.2),
+                                                              ("shop", "home", 14.5, 15), ("home", "work", 20.5, 21),
+                                                              start=150)])
+    donors = with_donor_household(pd.DataFrame({"person_id": range(1, 17), "employed": True}))
     on = ic.donor_pools(donors, trips, "person_id", night=True).set_index("person_id")
     assert on.loc[13, "pool"] == on.loc[14, "pool"] == "evening"
     assert on.loc[13, "plan_arrive_work_s"] == 21 * H and np.isnan(on.loc[13, "plan_depart_work_s"])
     assert (on.loc[14, "plan_arrive_work_s"], on.loc[14, "plan_depart_work_s"]) == (22 * H, 30 * H)
     assert (on.loc[15, "pool"], on.loc[15, "reason"]) == (ic.NOT_REPRESENTABLE, "unclosed_stay")
+    assert (on.loc[16, "pool"], on.loc[16, "reason"]) == (ic.NOT_REPRESENTABLE, "shift_stay_not_from_home_to_home")
     # the early stay closed only by a synthetic return (12) is no evening stay: it stays out
     assert (on.loc[12, "pool"], on.loc[12, "reason"]) == (ic.NOT_REPRESENTABLE, "unclosed_stay")
     pools_on = ic.donor_pools(donors, trips, "person_id", night=True).attrs
@@ -784,11 +789,11 @@ def _night_donor_trips():
     return trips
 
 
-def _night_cases(**extra):
+def _night_cases(pt_probe=None, **extra):
     """The two fixtures of the night days (issue #709), shares 0.3 early, 0.1 late and 0.2 evening at work_1 (care):
     ``floors``, 10 driving agents at the floor site S1 (floor 0.6 early, 0.2 late, 0.05 evening); ``pt``, 20 agents
     by car or pt from one station, with the mode balancer and a timetable check that serves the agents with an odd
-    person id only (switches to car and promotions). ``extra`` goes to both calls."""
+    person id only (switches to car and promotions), or ``pt_probe``. ``extra`` goes to both calls."""
     from braunschweig.synthesis.incommuter_pt_connections import PtCheck   # noqa: PLC0415
     from tests.test_incommuters import _pt_entry_stops_new_schema   # noqa: PLC0415
     inputs = list(_stage_inputs(_night_donor_trips(), 0.3, 0.1, list(range(1, 16))))
@@ -808,7 +813,8 @@ def _night_cases(**extra):
             flows, {"03101"}, 0.02, gates, assignment, work, {">=10": {"pt": 0.5, "car": 0.5}}, persons, trips,
             "person_id", 100, 40, np.random.default_rng(11), band_edges=(10,),
             pt_entry_stops=_pt_entry_stops_new_schema(), mode_balance=True,
-            pt_check=PtCheck(probe=probe, bound_s=29 * H), time_bound_s=29 * H, shift_days_enabled=True,
+            pt_check=PtCheck(probe=probe if pt_probe is None else pt_probe, bound_s=29 * H), time_bound_s=29 * H,
+            shift_days_enabled=True,
             resident_class_shares=shares, workplace_places=places, class_random_seed=9, **extra),
     }
 
