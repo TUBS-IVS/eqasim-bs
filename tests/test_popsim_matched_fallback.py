@@ -228,7 +228,7 @@ def diary_repair_inputs():
 
 
 @pytest.mark.parametrize("eligible", [True, False])
-def test_stage_b_checks_observed_diary_before_copying_full_chain(diary_repair_inputs, eligible):
+def test_stage_b_checks_observed_diary_before_copying_full_chain(diary_repair_inputs, eligible, caplog):
     from braunschweig.popsim.unused_mid_wege_columns import drop_unused_mid_wege_columns
 
     persons, wege = diary_repair_inputs
@@ -245,7 +245,10 @@ def test_stage_b_checks_observed_diary_before_copying_full_chain(diary_repair_in
         return popsim_trips.build_validated_trip_table(
             persons, wege, donor_match_education_role=True, **flags)
 
-    checked, report = build()
+    with caplog.at_level("INFO"):
+        checked, report = build()
+    # The per-class first-key minimum is reported as a rate next to the eligible pool's minimum (ADR-0226).
+    assert any("lower per-class minimum" in r.getMessage() for r in caplog.records)
     pd.testing.assert_frame_equal(checked, build()[0])
     assert report.is_valid
     assert "diary_private_car_driver_leg" not in checked

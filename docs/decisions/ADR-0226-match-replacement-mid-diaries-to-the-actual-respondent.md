@@ -14,7 +14,7 @@ Require compatible educational role, age band and MiD employment class between t
 
 Apply the rule before the existing weighted draws. A weekend household needs distinct slots compatible with all members. Pair members who require driver-free diaries first within their compatibility class. If there is no feasible matched household, widen the individual search through the RegioStaR-7 settlement levels at the first nonempty step, within the broad region before crossing into the other broad region. Use the existing mobile or any-day pool for ordinary correction as its reason dictates. Stop donor preparation if a required compatible pool is exhausted.
 
-Late repair takes eligible valid chains from actual observed MiD legs and retains the complete matched chain. Keep the existing first-key minimum. Log unmatched recipients by empty eligible pool, first-key shortfall or matcher failure. A recipient left unmatched has no trip rows.
+Late repair takes eligible valid chains from actual observed MiD legs and retains the complete matched chain. Keep the existing first-key minimum, applied per class pool; a class pool smaller than twice the legacy minimum gets the pool-capped lower minimum, and the number of class pools and recipients this affects is logged as a rate. Log unmatched recipients by empty eligible pool, first-key shortfall or matcher failure. A recipient left unmatched has no trip rows.
 
 The MiD production switch is `braunschweig.population.popsim.donor_match_education_role`, which controls all three paths. Explicit OFF restores legacy eligibility. The switch is cache-relevant in both executing stages. The education facility model continues to use the recipient's profile and can assign a genuine adult education day.
 

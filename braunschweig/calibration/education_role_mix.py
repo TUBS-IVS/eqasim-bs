@@ -11,13 +11,17 @@ from __future__ import annotations
 
 import pandas as pd
 
+from braunschweig.popsim import kreis_attribute_control as kac
+from braunschweig.popsim.attributes import APPRENTICE_TAET, PUPIL_TAET, STUDENT_TAET
+
 AGE_COLUMN = "HP_ALTER"
 STATUS_COLUMN = "P_TAET"
-AGE_MIN = 18
-AGE_MAX = 29
-STATUS_STUDENT = 10
-STATUS_APPRENTICE = 8
-STATUS_PUPIL = 9
+# The role codes and the age range are the seed's (``kac.student_education_18_29_labels``, the 18-to-29 entry of
+# ``kac.STUDENT_AGE_BOUNDS``), so the measured mix partitions exactly the persons the seed labels by role.
+AGE_MIN, AGE_MAX = kac.STUDENT_AGE_BOUNDS[kac.STUDENT_EDUCATION_18_29]
+STATUS_STUDENT = STUDENT_TAET
+STATUS_APPRENTICE = APPRENTICE_TAET
+STATUS_PUPIL = PUPIL_TAET
 KREIS_CODE_LENGTH = 5
 
 ROLE_MIX_COLUMNS = ("ars5", "non_students", "apprentices", "pupils",

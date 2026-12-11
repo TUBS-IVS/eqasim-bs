@@ -2440,6 +2440,7 @@ def _match_valid_chain_pool(targets, pool, columns, *, random_seed):
 def _match_compatible_diaries(targets, pool, valid_table, columns, *, diary_source_keys, random_seed):
     """Use only the observed respondent's class and retained legs for eligibility."""
     from braunschweig.popsim.attributes import diary_match_classes, requires_driver_free_diary
+    from braunschweig.popsim.chain_matching import effective_minimum_observations
 
     # These are the join keys on both sides, already set to the current diary
     # source by build_trip_table. Attributes on the Wege side have the _weg suffix.
@@ -2480,7 +2481,10 @@ def _match_compatible_diaries(targets, pool, valid_table, columns, *, diary_sour
     rng = np.random.RandomState(random_seed)
     assignments = []
     unmatched = Counter(no_eligible_pool=0, below_first_key_minimum=0, matcher_failure=0)
+    full_pool_minimum = effective_minimum_observations(len(eligible))
+    relaxed_classes = relaxed_persons = n_classes = 0
     for (*diary_class, driver_free), group in groups.groupby(class_columns + ["driver_free"], sort=True):
+        n_classes += 1
         child_seed = int(rng.randint(0, 2**32, dtype=np.uint32))
         candidates = eligible.iloc[donors_by_class.get(tuple(diary_class), [])]
         if driver_free:
@@ -2493,12 +2497,23 @@ def _match_compatible_diaries(targets, pool, valid_table, columns, *, diary_sour
                 len(group), tuple(diary_class), driver_free,
             )
             continue
+        # The first-key minimum is applied per class pool (ADR-0226); a class pool smaller than twice the
+        # legacy minimum gets a lower floor. Counted here so the relaxation is visible next to the OFF path.
+        if effective_minimum_observations(len(candidates)) < full_pool_minimum:
+            relaxed_classes += 1
+            relaxed_persons += len(group)
         assignment, group_unmatched = _match_valid_chain_pool(
             targets.loc[group.index], candidates, columns, random_seed=child_seed,
         )
         unmatched.update(group_unmatched)
         if not assignment.empty:
             assignments.append(assignment)
+    (logger.warning if relaxed_persons else logger.info)(
+        "[popsim.trips] stage B compatibility: first-key minimum %d of the eligible pool; %d/%d class pools "
+        "below it apply a lower per-class minimum to %d/%d unfixable persons (%.1f%%).",
+        full_pool_minimum, relaxed_classes, n_classes, relaxed_persons, len(targets),
+        100.0 * relaxed_persons / max(len(targets), 1),
+    )
     if assignments:
         return pd.concat(assignments, ignore_index=True), unmatched
     return pd.DataFrame(columns=["person_id", "hts_id"]), unmatched
