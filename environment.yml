@@ -73,8 +73,8 @@ dependencies:
     # feature (Task 2+). The combined Scorer (mode="geometric"/"potential"/"combined",
     # pot_weight/dist_dev_weight) is still present and the default attr_transform
     # "linear" is byte-identical to the previous pin, so existing runs are unaffected.
-    # 7c9006e adds Scorer(activity_weights=...), weights per activity type (ADR-0230, #748);
+    # f330192 adds Scorer(activity_weights=...), weights per activity type (ADR-0230, #748);
     # distance weights are charged per leg (ADR-0230); without them the scorer is the same as at the previous pin.
     # The PyPI 0.1.0 release has a stubbed scorer; no newer PyPI release exists yet.
     # Swap to chainsolvers==0.2.0 once that release is published.
-    - git+https://github.com/TUBS-IVS/chainsolvers.git@7c9006e09fc6edad7242ea5837bdbd8cd44cc442
+    - git+https://github.com/TUBS-IVS/chainsolvers.git@f3301926c5f6980489d4f5691035f6d09b58bb7b
