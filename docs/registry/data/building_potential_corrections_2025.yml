@@ -26,7 +26,7 @@ acquisition:
     release (record building_potentials_2025c), never these tables.
     This record replaces the four earlier records building_potentials_retail_2025, building_potentials_retail_work_2025,
     building_potentials_education_2025 and building_potentials_other_2025 (staged candidates of the same script and the
-    same evidence set; retired, history in git). Their purpose-specific limitations are kept below.
+    same evidence set; retired; git holds neither the records nor the wave folders, the archived research material is listed in record building_potentials_2025c). Their purpose-specific limitations are kept below.
 storage:
   expected_path: eqasim-data/data/braunschweig/buildings/corrections_2025/
   committed: true

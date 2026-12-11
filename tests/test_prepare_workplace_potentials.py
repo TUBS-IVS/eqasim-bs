@@ -817,6 +817,24 @@ def test_workplace_release_once(script, monkeypatch, tmp_path):
     assert ledger.loc["03151001", "weight_after"] == pytest.approx(744.75)
     assert set(pyogrio.list_layers(reviewed / "workplace_input.gpkg")[:, 0]) == {"buildings", "zones", "pois"}
 
+    # The production path: the manifest gives reviewed updates, the build merges them into the pinned sites.
+    updates = pins.iloc[[0, 1]].copy()
+    updates["site_id"] = ["site_x", "site_r"]
+    updates.loc[1, ["ags", "building_ids", "headcount", "status", "reference_year", "headcount_unit", "bound"]] = [
+        "03151002", "hospital", "80", "apply", "2025", "persons", "reported"]
+    updates.to_csv(tmp_path / "pin_updates.csv", index=False)
+    del manifest["workplace"]["reviewed_pins"]
+    manifest["workplace"]["pin_updates"] = "pin_updates.csv"
+    updated = build("updated")
+    merged = pd.read_csv(updated / "pinned_sites_reviewed.csv", dtype=str, keep_default_na=False)
+    # Both original sites are replaced by their update; headcounts are whole numbers as the pin reader expects.
+    assert merged["site_id"].tolist() == ["site_x", "site_r"]
+    assert merged["headcount"].tolist() == ["150", "80"]
+    assert merged["building_ids"].tolist() == ["way/123|DENI02", "hospital"]
+    work = json.loads((updated / "workplace" / "release.json").read_text(encoding="utf-8"))
+    # Outside the repository root the release records the file name only: no staging directory in it.
+    assert work["inputs"]["pinned_sites"]["path"] == "pinned_sites_reviewed.csv"
+
 
 def test_release_records_the_published_path_of_staged_inputs_not_the_staging_one(script, monkeypatch, tmp_path):
     # An enclosing release stages the potentials and a merged pinned-sites table and renames the staging

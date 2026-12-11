@@ -25,7 +25,7 @@ acquisition:
     workplace_potentials.gpkg with building_changes.csv, release.json and the 2025 ledgers; building_potentials_path would point
     here) and shift-fit/ (shift_place_weights.csv and its two variants, fitted on this building file). The weights table in
     the checkout (svb/shift_place_weights.csv) is the 2025b fit and stays until the owner switches the default.
-    release.json records the workplace inputs by file name and SHA-256, not by local path.
+    release.json names its inputs without local paths (rule: note building-potential-corrections, "Release 2025c").
 storage:
   expected_path: eqasim-data/data/braunschweig/buildings/releases/2025c/workplace/workplace_potentials.gpkg
   committed: false
@@ -44,9 +44,8 @@ verification:
     ccc3c973d0df019bd6caf6df54eab1e293a555608fc60be3f8fa60baa7f38b01; workplace/release.json
     b8468948292f797e6a4e34ccc43fd6aa679f523bde7c823bdbe942292c6e9e54; logical (release.json logical_sha256)
     f4426e7b61209042e1db6a6ade5a1b334a52a4f631df0325bae692106c9aa332; shift-fit/shift_place_weights.csv
-    94ebab168f23693e1a229ce249da280c89577e7e67de4850c70bbade5687328b. Input digests: release.json input_sha256, with the basis
-    per input in input_sha256_basis (CSV and JSON inputs as committed text with CRLF read as LF, so a Windows and a Linux
-    checkout of one commit give the same digest; GeoPackages, workbooks and archives as raw bytes). Its entry manifest is the
+    94ebab168f23693e1a229ce249da280c89577e7e67de4850c70bbade5687328b. Input digests: release.json input_sha256 (hash basis:
+    note building-potential-corrections, "Release 2025c"). Its entry manifest is the
     digest of the untracked local manifest (it holds local absolute paths); the committed manifest.portable.json has the
     text digest f4211e5068c7ba06efd8d7b553ce45a47f37d3c7786d5001f2017f2c962cd33a. Earlier local builds were renamed next to it and are not to be used: 2025c.superseded-2026-12-10
     (digests taken from raw bytes, ring removals only where the rule carried the delivered value) and
@@ -76,8 +75,8 @@ verification:
     (workplace/release.json nearest_fallback).
     Shift weights: early 5.39 (fit on 18 units); late and evening at the cap of 50 because the fitted rate at ordinary places
     is not positive (ASSUMPTION at the bound).
-    Research archive (corrections_2025/research-archive/building-potentials-2025-research-2026-12-11.zip, local, not
-    committed): 71 files plus MANIFEST.txt, 2,462,660 bytes, zip SHA-256
+    Research archive (corrections_2025/research-archive/building-potentials-2025-research-2026-12-11.zip, not committed;
+    copies exist in the server data folder under the same relative path and on the institute share): 71 files plus MANIFEST.txt, 2,462,660 bytes, zip SHA-256
     e68951a71b427f3d3db6fd4d1d738f461d6d5ea7b758ca149badeb37ad1d5a5d. The file list with origin, size and SHA-256 per
     file is MANIFEST.txt inside the zip (one owner). Text copies in the archive have the user name replaced by <user> and
     home paths by <home> (column scrubbed of MANIFEST.txt, with the hash of the unchanged source file); the source files are

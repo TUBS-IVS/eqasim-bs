@@ -280,6 +280,21 @@ def _check_retail_rule(result, decisions, edited):
                              f"rule (first 5: {differs.index[differs][:5].tolist()})")
 
 
+def _check_ring_removals(decisions):
+    """Fail when a ring removal active on the candidate date was not applied.
+
+    A removal that shares a (building, purpose) group with another accepted decision ends ``unresolved`` and the
+    building would silently keep the delivered value including the received component.
+    """
+    removals = decisions[decisions["decision_id"].str.startswith(retail_rule.RING_REMOVAL_PREFIX)
+                         & ~decisions["status"].isin(["inactive", "rejected"])]
+    failed = removals[removals["status"].ne("estimated")]
+    if len(failed):
+        raise ValueError(f"{len(failed)} of {len(removals)} ring removals not applied; buildings "
+                         f"{sorted(set(failed['building_id']))[:10]} also carry another decision for the same "
+                         f"purpose (first 5: {failed.head()[['decision_id', 'outcome_reason']].to_dict('records')})")
+
+
 def _ring_columns(ring):
     """Per building and retail field: the ring component removed before the rule judged the building and the
     removal's outcome (``applied`` or ``superseded by the retail rule``)."""
@@ -500,6 +515,7 @@ def build_release(manifest_path, as_of, release_id, out_dir):
     edited, decisions = rules.apply_site_decisions(raw, uses, links, as_of)
     if rule is not None:
         _check_retail_rule(rule, decisions, edited)
+    _check_ring_removals(decisions)
     added = edited.index.difference(baseline.effective_buildings.index)
     supported = decisions.loc[decisions.status.isin(["measured", "estimated", "confirmed_zero"]), "building_id"]
     if not added.isin(supported).all():

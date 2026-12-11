@@ -116,7 +116,8 @@ Use dated site decisions for supported changes at each endpoint.
 
 `corrections_2025/` holds one cumulative set that rebuilds the reviewed release r06 of 2026-12-07
 (the earlier local, regional, other, education and workplace waves, one folder each, are merged into
-it; their history is in git):
+it; the branch history was squashed, so git holds neither the wave folders nor the four retired Codex records: their
+material is in the research archive `building-potentials-2025-research-2026-12-11.zip`, see "Release 2025c"):
 
 - `sources.csv`, `site_uses.csv` (one row per decision) and `site_buildings.csv` (their links).
   They hold every decision as assembled for r06: the old components filled in, the closed period of
@@ -351,5 +352,5 @@ digests of `release.json` (`input_sha256`) hash every CSV and JSON input as comm
 a Linux checkout of one commit record one digest; GeoPackages, workbooks and archives are hashed as raw bytes;
 `input_sha256_basis` names the basis per input. The research material behind the reviews (reports, decision tables, build
 scripts of r04 to r06, the ring-removal generator) is one local archive under `corrections_2025/research-archive/`
-(gitignored; the file list is its `MANIFEST.txt`, the zip's name and SHA-256 are in the 2025c record). Its text copies have the user name and home paths replaced by `<user>` and
+(gitignored; copies also sit in the server data folder under the same relative path and on the institute share; the file list is its `MANIFEST.txt`, the zip's name and SHA-256 are in the 2025c record). Its text copies have the user name and home paths replaced by `<user>` and
 `<home>` (column `scrubbed` of its `MANIFEST.txt`; the source files are unchanged).

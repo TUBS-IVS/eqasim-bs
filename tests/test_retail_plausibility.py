@@ -309,6 +309,25 @@ def test_format_value_keys_on_the_delivered_daily_value(parameters):
     assert edited.loc["label_only", [D, N]].tolist() == [0.0, 50.0]
 
 
+def test_build_fails_when_a_ring_removal_shares_its_pair_with_a_whole_building_decision():
+    from scripts import prepare_building_potentials_2025 as cli
+
+    buildings, _, _ = _frames({"id": "shop", "daily": 500.0, "occupied": 100.0},
+                              {"id": "other", "daily": 500.0, "occupied": 100.0})
+    uses, links = _tenant_rows((("ring-removal-shop-Daily", "shop", D, "0", "30"),
+                                ("ring-removal-other-Daily", "other", D, "0", "30")))
+    # An accepted whole-building zero on one building lands in the same (building, purpose) group as its removal.
+    whole = uses.iloc[[0]].assign(decision_id="shop-zero-Daily", site_id="shop-zero-Daily", scope="building",
+                                  method="confirmed_zero", coverage="complete", quantity="0", old_component="")
+    uses = pd.concat([uses, whole], ignore_index=True)
+    links = pd.concat([links, links.iloc[[0]].assign(decision_id="shop-zero-Daily")], ignore_index=True)
+    _, decisions = apply_site_decisions(buildings, uses, links, AS_OF)
+    assert decisions.set_index("decision_id").at["ring-removal-shop-Daily", "status"] == "unresolved"
+    with pytest.raises(ValueError, match=r"ring removals not applied.*shop"):
+        cli._check_ring_removals(decisions)
+    cli._check_ring_removals(decisions[~decisions["building_id"].eq("shop")])
+
+
 @pytest.mark.parametrize("rows, message", [
     # A row with the removal marker that adds sales area is not a pure removal.
     ((("ring-removal-shop-Daily", "shop", D, "5", "30"),), "ring removal"),
