@@ -1,0 +1,74 @@
+{
+  "version": 1,
+  "description": "Parameters of the retail plausibility rule of the 2025 building evidence (braunschweig/data/retail_plausibility.py, derive_retail_rule_decisions; ADR-0231). Each value cites a source_id of sources.csv in this folder; a value that no source states, or that a source named here could not be checked against, is labelled ASSUMPTION.",
+  "format_sales_m2": {
+    "kiosk": {
+      "value": 35.0,
+      "unit": "sales area m2",
+      "source_id": "r04-kiosk-format",
+      "note": "ASSUMPTION within the published scale: the source gives a typical kiosk sales area of up to 50 m2; 35 m2 is the estimate of the Altewiek review (r04) for a single kiosk."
+    },
+    "bakery_counter": {
+      "value": 30.0,
+      "unit": "sales area m2",
+      "source_id": "r04-backshop-example",
+      "note": "ASSUMPTION within the published scale: the source compares a sales counter of 23.83 m2; 30 m2 is the estimate of the Altewiek review (r04) for a bakery counter without the seating area."
+    },
+    "fuel_shop": {
+      "value": 77.0,
+      "unit": "sales area m2",
+      "source_id": "petrol-format",
+      "note": "Average shop sales floor of a fuel station, as stated by the source."
+    }
+  },
+  "format_area_share_bound": {
+    "value": 0.75,
+    "unit": "share of the building's occupied area",
+    "source_id": "regional-method",
+    "note": "ASSUMPTION of the r05 regional review: a small-format shop's sales area is at most three quarters of the area its building's uses occupy (counter, storage and staff rooms take the rest). No source states this share."
+  },
+  "sales_fraction_by_class": {
+    "shopping_centre": {
+      "value": 0.54,
+      "unit": "sales area per estimate-basis area",
+      "source_id": "zia-retail",
+      "note": "Sales share of a shopping centre. ASSUMPTION: value of the r05 review (2026-12-08), which states it as derived from the VK/NUF and NUF/BGF ratios of the ZIA/HypZert taxonomy (source zia-retail). The table could not be retrieved on 2026-12-10 (HTTP 404 for the German and the English document), so the two table values and their product are not confirmed here; a plausible decomposition (for example 0.6 x 0.9 = 0.54) is not verified. The share is also an ASSUMPTION in its use: a floor-area based share is applied to the occupied or retail-POI area of the building. The owner may confirm the five fractions."
+    },
+    "department_store": {
+      "value": 0.5625,
+      "unit": "sales area per estimate-basis area",
+      "source_id": "zia-retail",
+      "note": "Sales share of a department store. ASSUMPTION: value of the r05 review (2026-12-08), which states it as derived from the VK/NUF and NUF/BGF ratios of the ZIA/HypZert taxonomy (source zia-retail). The table could not be retrieved on 2026-12-10 (HTTP 404 for the German and the English document), so the two table values and their product are not confirmed here; a plausible decomposition is not verified. The share is also an ASSUMPTION in its use: a floor-area based share is applied to the occupied or retail-POI area of the building. The owner may confirm the five fractions."
+    },
+    "grocery_large": {
+      "value": 0.675,
+      "unit": "sales area per estimate-basis area",
+      "source_id": "zia-retail",
+      "note": "Sales share of a supermarket, hypermarket or discount store. ASSUMPTION: value of the r05 review (2026-12-08), which states it as derived from the VK/NUF and NUF/BGF ratios of the ZIA/HypZert taxonomy (source zia-retail). The table could not be retrieved on 2026-12-10 (HTTP 404 for the German and the English document), so the two table values and their product are not confirmed here; a plausible decomposition is not verified. The share is also an ASSUMPTION in its use: a floor-area based share is applied to the occupied or retail-POI area of the building. The owner may confirm the five fractions."
+    },
+    "furniture": {
+      "value": 0.81,
+      "unit": "sales area per estimate-basis area",
+      "source_id": "zia-retail",
+      "note": "Sales share of a furniture store. ASSUMPTION: value of the r05 review (2026-12-08), which states it as derived from the VK/NUF and NUF/BGF ratios of the ZIA/HypZert taxonomy (source zia-retail). The table could not be retrieved on 2026-12-10 (HTTP 404 for the German and the English document), so the two table values and their product are not confirmed here; a plausible decomposition is not verified. The share is also an ASSUMPTION in its use: a floor-area based share is applied to the occupied or retail-POI area of the building. The owner may confirm the five fractions."
+    }
+  },
+  "default_sales_fraction": {
+    "value": 0.65,
+    "unit": "sales area per estimate-basis area",
+    "source_id": "zia-retail",
+    "note": "Sales share of every other retail building. ASSUMPTION: value of the r05 review (2026-12-08), which states it as derived from the VK/NUF and NUF/BGF ratios of the ZIA/HypZert taxonomy (source zia-retail). The table could not be retrieved on 2026-12-10 (HTTP 404 for the German and the English document), so the two table values and their product are not confirmed here; a plausible decomposition is not verified. The share is also an ASSUMPTION in its use: a floor-area based share is applied to the occupied or retail-POI area of the building. The owner may confirm the five fractions."
+  },
+  "small_grocery_floor_m2": {
+    "value": 400.0,
+    "unit": "floor area m2",
+    "source_id": "regional-method",
+    "note": "ASSUMPTION of the r05 regional review: a large grocery format on less floor than this is more likely a mismatched footprint than the store itself, so its value stays open until a dated site decision exists."
+  },
+  "estimate_basis_min_primary_share": {
+    "value": 0.9,
+    "unit": "share of the replaced buildings that have retail points of interest",
+    "source_id": "retail-rule-checks",
+    "note": "ASSUMPTION: reporting bound, changes no value. Among the replaced buildings that have retail points of interest, the share whose points of interest carry the building's values (the primary estimate basis) should be at least this; below it the build logs a warning, because a broken join of the points of interest to the buildings would push the rule onto its fallback basis. No source states this share."
+  }
+}

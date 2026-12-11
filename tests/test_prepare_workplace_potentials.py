@@ -416,6 +416,57 @@ def test_ledger_and_pinned_table_name_the_municipalities(script, monkeypatch, tm
     assert "Gamma" in handover and "Beta" in handover  # no_total area and the review site's municipality
 
 
+def test_every_municipal_total_is_met_and_extreme_factors_are_listed(script, monkeypatch, tmp_path):
+    out = _run(script, monkeypatch, tmp_path, _write_inputs(tmp_path))
+    ledger = pd.read_csv(out / "municipality_ledger.csv", dtype={"ags": str, "fill_factor_flag": str},
+                         keep_default_na=False, na_values=[""]).fillna({"fill_factor_flag": ""})
+    ok = ledger[ledger["status"] == "ok"]
+    assert len(ok) == 2 and ((ok["weight_after"] - ok["target"]).abs() <= 1e-6 * ok["target"]).all()
+    # Alpha: 644.75 on a free weight of 10 (factor about 64); Beta about 12; Gamma has no factor.
+    assert ledger.set_index("ags")["fill_factor_flag"].to_dict() == {
+        "03151001": "above_2", "03151002": "above_2", "03151501": ""}
+    handover = (out / "HANDOVER.md").read_text(encoding="utf-8")
+    section = handover.split("## Fill factors for review")[1].split("## Files")[0]
+    assert "03151001" in section and "03151501" in section and "2 flagged" in section
+
+
+def test_fill_factor_flags_cover_below_inside_edges_above_and_missing(script):
+    factors = pd.Series([0.3, 0.5, 1.0, 2.0, 2.5, np.nan])
+    assert script.fill_factor_flags(factors, 0.5, 2.0).tolist() == [
+        "below_0.5", "", "", "", "above_2", ""]
+
+
+def test_fill_factor_review_bounds_are_a_cli_option(script, monkeypatch, tmp_path):
+    out = _run(script, monkeypatch, tmp_path, _write_inputs(tmp_path),
+               extra=("--fill-factor-review-bounds", "0.5", "100"))
+    ledger = pd.read_csv(out / "municipality_ledger.csv", dtype={"ags": str}, keep_default_na=False)
+    assert (ledger["fill_factor_flag"] == "").all()
+    assert tuple(script.build_parser().parse_args([]).fill_factor_review_bounds) == (0.5, 2.0)
+    # The bounds that flagged the ledger are part of the release's recorded parameters.
+    manifest = json.loads((out / "release.json").read_text(encoding="utf-8"))
+    assert manifest["parameters"]["fill_factor_review_bounds"] == [0.5, 100.0]
+
+
+def test_a_municipal_total_that_is_not_met_raises_and_names_the_municipality(script, monkeypatch, tmp_path):
+    real = script.rules.apply_controls
+
+    def broken(*args, **kwargs):
+        controlled, ledger = real(*args, **kwargs)
+        ledger.loc[ledger["ags"] == "03151001", "weight_after"] *= 1.5
+        return controlled, ledger
+
+    monkeypatch.setattr(script.rules, "apply_controls", broken)
+    inputs = _write_inputs(tmp_path)
+    monkeypatch.setattr(script, "read_municipal_employees", _stub_reader(script, _employees))
+    with pytest.raises(RuntimeError, match="03151001"):
+        script.main([
+            "--release-id", "t1", "--potentials", str(inputs["potentials"]),
+            "--employees-workbook", str(inputs["workbook"]), "--suppressed-priors", str(inputs["priors"]),
+            "--pinned-sites", str(inputs["pinned"]), "--municipalities-zip", str(inputs["archive"]),
+            "--municipalities-member", MEMBER, "--kreise", "03151",
+            "--kreis-totals-table", str(inputs["table"]), "--out-dir", str(tmp_path / "releases" / "t1")])
+
+
 def test_a_polygon_layer_without_municipality_names_raises_and_names_the_layer(
         script, monkeypatch, tmp_path):
     inputs = _write_inputs(tmp_path, with_gen=False)
@@ -668,3 +719,149 @@ def test_a_bound_set_by_a_run_overlay_raises_unless_the_flag_overrides_it(script
         "--production-config", str(config), "--max-estimated-share", "0.05", "--max-unexplained-residual-share", "0.01"))
     handover = " ".join((out / "HANDOVER.md").read_text(encoding="utf-8").split())
     assert "bound 0.05, from a command-line override" in handover
+
+def test_workplace_release_once(script, monkeypatch, tmp_path):
+    from scripts import prepare_building_potentials_2025 as candidate
+
+    inputs = _write_inputs(tmp_path, weights=(10.0, 30.0, 20.0, 7.0),
+                           free_building_in_first_municipality=True)
+    raw = gpd.read_file(inputs["potentials"], layer="buildings")
+    raw["building_id"] = raw["building_id"].replace({"DENI01": "way/123"})
+    hospital = raw.loc[raw.building_id.eq("DENI03")].copy()
+    hospital["building_id"] = "hospital"
+    hospital[WORK] = 0.0
+    hospital["bosserhof_class"] = "hospitals"
+    hospital.geometry = [_square(1300, 100, 100)]
+    raw = pd.concat([raw, hospital], ignore_index=True)
+    raw.to_file(inputs["potentials"], layer="buildings", index=False)
+    gpd.GeoDataFrame({"poi_id": ["node/1"]}, geometry=[_square(50, 50, 10).centroid],
+                     crs=raw.crs).to_file(inputs["potentials"], layer="pois", index=False)
+    frozen = _run(script, monkeypatch, tmp_path, inputs)
+    monkeypatch.setattr(candidate.workplace, "read_municipal_employees", _stub_reader(
+        candidate.workplace, _employees))
+    monkeypatch.setattr(candidate.workplace, "REGION_KREISE", ("03151",))
+
+    pd.DataFrame([{
+        "source_id": "doc", "publisher": "Fixture", "document": "Site records", "record": "page 1",
+        "locator": SOURCE_URL, "retrieved_on": "2025-12-31", "sha256": "",
+    }]).to_csv(tmp_path / "sources.csv", index=False)
+    daily = "assigned_Retail_Daily"
+    uses = pd.DataFrame([
+        {"decision_id": decision, "site_id": decision, "branch_id": decision, "purpose": purpose,
+         "valid_from": "2025-01-01", "valid_until": "", "observed_on": "2025-12-31",
+         "quantity": quantity, "unit": unit, "scope": "building", "method": method,
+         "disposition": disposition, "source_ids": "doc", "coverage": coverage,
+         "old_component": "", "reason": "Fixture site record"}
+        for decision, purpose, quantity, unit, method, disposition, coverage in [
+            ("shop", daily, "100", "sales_m2", "measured", "accepted", "complete"),
+            ("hospital", WORK, "", "jobs", "presence", "review", "partial"),
+        ]
+    ])
+    uses.to_csv(tmp_path / "uses.csv", index=False)
+    pd.DataFrame([
+        ("shop", "way/123", "1", "same premises"),
+        ("hospital", "hospital", "1", "same premises"),
+    ], columns=["decision_id", "building_id", "share", "match_basis"]).to_csv(tmp_path / "links.csv", index=False)
+
+    manifest = {
+        "version": 1, "delivery": {"path": str(inputs["potentials"]), "vintage": "fixture raw"},
+        "effective": {"path": str(frozen / "workplace_potentials.gpkg"), "vintage": "fixture calibration"},
+        "sources": "sources.csv", "site_uses": "uses.csv", "site_buildings": "links.csv",
+        "statistical_references": {"work": "SvB and ETR fixture", "school": "fixture", "childcare": "fixture"},
+        "workplace": {
+            "employees_workbook": str(inputs["workbook"]), "suppressed_priors": str(inputs["priors"]),
+            "pinned_sites": str(inputs["pinned"]), "municipalities_zip": str(inputs["archive"]),
+            "municipalities_member": MEMBER, "kreis_totals_table": str(inputs["table"]),
+        },
+    }
+    manifest_path = tmp_path / "manifest.json"
+
+    def build(release_id):
+        out = tmp_path / release_id
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+        assert candidate.main(["--as-of", "2025-12-31", "--manifest", str(manifest_path),
+                               "--release-id", release_id, "--out-dir", str(out)]) == 0
+        return out
+
+    def weights(path):
+        return gpd.read_file(path, layer="buildings").set_index("building_id")[WORK].sort_index()
+
+    replay = build("replay")
+    pd.testing.assert_series_equal(weights(replay / candidate.GPKG),
+                                   weights(frozen / "workplace_potentials.gpkg"), check_exact=True)
+
+    pins = pd.read_csv(inputs["pinned"], dtype=str, keep_default_na=False)
+    pins.loc[0, ["building_ids", "headcount", "bound"]] = ["way/123|DENI02", "150", "lower bound"]
+    pins.loc[1, ["site_id", "building_ids", "bound"]] = ["hospital", "hospital", "presence only"]
+    pins.to_csv(tmp_path / "reviewed_pins.csv", index=False)
+    manifest["workplace"]["reviewed_pins"] = "reviewed_pins.csv"
+    reviewed = build("reviewed")
+
+    workplace = reviewed / "workplace"
+    result = gpd.read_file(workplace / "workplace_potentials.gpkg", layer="buildings").set_index("building_id")
+    pd.testing.assert_series_equal(result[WORK].sort_index(), weights(reviewed / candidate.GPKG), check_exact=True)
+    assert result.loc["way/123", daily] == 100
+    assert result.loc[["way/123", "DENI02"], WORK].sum() == pytest.approx(150)
+    assert result.loc["DENI07", WORK] == pytest.approx(594.75)
+    assert result.loc["DENI03", WORK] == pytest.approx(248.25)
+    assert result.loc["hospital", WORK] == 0
+
+    applied = pd.read_csv(workplace / "pinned_sites_applied.csv").set_index("site_id")
+    assert applied.index.tolist() == ["site_x"]
+    assert applied.loc["site_x", "n_buildings"] == 2
+    assert applied.loc["site_x", "weight_before"] == 40
+    assert applied.loc["site_x", "bound"] == "lower bound"
+    ledger = pd.read_csv(workplace / "municipality_ledger.csv", dtype={"ags": str}).set_index("ags")
+    assert ledger.loc["03151002", "employees"] == 100
+    assert bool(ledger.loc["03151002", "is_estimated"])
+    assert ledger.loc["03151001", "weight_after"] == pytest.approx(744.75)
+    assert set(pyogrio.list_layers(reviewed / "workplace_input.gpkg")[:, 0]) == {"buildings", "zones", "pois"}
+
+    # The production path: the manifest gives reviewed updates, the build merges them into the pinned sites.
+    updates = pins.iloc[[0, 1]].copy()
+    updates["site_id"] = ["site_x", "site_r"]
+    updates.loc[1, ["ags", "building_ids", "headcount", "status", "reference_year", "headcount_unit", "bound"]] = [
+        "03151002", "hospital", "", "review", "2025", "none (presence only)", "presence only"]
+    updates.to_csv(tmp_path / "pin_updates.csv", index=False)
+    del manifest["workplace"]["reviewed_pins"]
+    manifest["workplace"]["pin_updates"] = "pin_updates.csv"
+    updated = build("updated")
+    merged = pd.read_csv(updated / "pinned_sites_reviewed.csv", dtype=str, keep_default_na=False)
+    # Both original sites are replaced by their update. One review row is presence-only without a headcount
+    # (as in the committed pin updates): the present headcounts are still written as whole numbers ("150",
+    # never "150.0") and the missing one as an empty cell.
+    assert merged["site_id"].tolist() == ["site_x", "site_r"]
+    assert merged["headcount"].tolist() == ["150", ""]
+    assert "150.0" not in (updated / "pinned_sites_reviewed.csv").read_text(encoding="utf-8")
+    reread = candidate.workplace.read_pinned_sites(updated / "pinned_sites_reviewed.csv")
+    assert reread["headcount"].isna().tolist() == [False, True]
+    assert merged["building_ids"].tolist() == ["way/123|DENI02", "hospital"]
+    work = json.loads((updated / "workplace" / "release.json").read_text(encoding="utf-8"))
+    # Outside the repository root the release records the file name only: no staging directory in it.
+    assert work["inputs"]["pinned_sites"]["path"] == "pinned_sites_reviewed.csv"
+
+
+def test_release_records_the_published_path_of_staged_inputs_not_the_staging_one(script, monkeypatch, tmp_path):
+    # An enclosing release stages the potentials and a merged pinned-sites table and renames the staging
+    # directory afterwards: the workplace release must name the final paths (#748 review finding).
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    inputs = _write_inputs(repo)
+    monkeypatch.setattr(script, "REPO_ROOT", repo)
+    monkeypatch.setattr(script, "read_municipal_employees", _stub_reader(script, _employees))
+    staging = repo / "releases" / ".enclosing.tmp123" / "candidate"
+    staging.mkdir(parents=True)
+    staged_pins = staging / "pinned_sites_reviewed.csv"
+    shutil.copy(inputs["pinned"], staged_pins)
+    published = repo / "releases" / "enclosing"
+    args = script.build_parser().parse_args([
+        "--release-id", "t1", "--potentials", str(inputs["potentials"]),
+        "--employees-workbook", str(inputs["workbook"]), "--suppressed-priors", str(inputs["priors"]),
+        "--pinned-sites", str(staged_pins), "--municipalities-zip", str(inputs["archive"]),
+        "--municipalities-member", MEMBER, "--kreise", "03151",
+        "--kreis-totals-table", str(inputs["table"]), "--out-dir", str(staging / "workplace")])
+    script.run_release(args, published_dir=published / "workplace", published_pinned_sites=published / staged_pins.name)
+    manifest = json.loads((staging / "workplace" / "release.json").read_text(encoding="utf-8"))
+    assert manifest["inputs"]["pinned_sites"]["path"] == "releases/enclosing/pinned_sites_reviewed.csv"
+    assert manifest["inputs"]["pinned_sites"]["sha256"] == synpp_tokens.text_file_sha256(staged_pins)
+    assert "tmp123" not in (staging / "workplace" / "release.json").read_text(encoding="utf-8")

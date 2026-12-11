@@ -162,6 +162,12 @@ zensus_hh_inspect.txt
 # shift_site_sectors.yml; shift_site_shift_shares.csv, the own shares of three steel sites from documented
 # shift-system counts, record shift_site_shift_shares.yml), plus the
 # documentation markdown.
+# The cumulative 2025 building-evidence set (eqasim-data/data/braunschweig/buildings/corrections_2025/: sources.csv,
+# site_uses.csv, site_buildings.csv, zone_references.csv, transfers.csv, retail_formats.csv, retail_formats.json,
+# retail_rule_parameters.json, ring_components_open.csv, footprints.gpkg, manifest.portable.json and
+# workplace-evidence/pin_updates.csv; own-work decisions with cited public sources, issue #748; note
+# docs/codebase/notes/building-potential-corrections.md) is force-added likewise. Its local manifest.json holds absolute
+# paths and is never committed (eqasim-data/* ignores it).
 # NOT committed (restricted source licences, issue #436, ADR-0140): the three geometry files
 # parking_zones_2026.geojson, parking_resident_districts_2026.geojson and parking_garages_2026.geojson
 # stay on disk like the other raw data (eqasim-data/* ignores them) and are available on request
