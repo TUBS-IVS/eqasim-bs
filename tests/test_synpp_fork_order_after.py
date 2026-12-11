@@ -166,17 +166,7 @@ def test_every_stage_that_touches_the_archive_declares_the_producer():
     assert missing == []
 
 
-@pytest.fixture(scope="module")
-def production_registry():
-    # About 20 s: configure() of all 108 stages of the committed 100 % configuration. Only the real
-    # registry shows the real layer depth of the stages and the production names (aliases) the
-    # constraint has to match, which is where the bug lived; built once for this module.
-    from braunschweig.synpp_fork import registry
-    return registry.build_registry(str(registry.REPO / "configs" / "base_bs.yml"),
-                                   str(registry.REPO / "configs" / "overlays" / "test_100pct.yml"))
-
-
-def test_production_run_list_executes_every_archive_reader_after_the_archive_producer(production_registry):
+def test_production_run_list_executes_every_archive_reader_after_the_archive_producer(production_stage_registry):
     """The committed 100 % run list is the run list of prod100_20261031 launch 1 (synthesis, simulation
     and analysis in one invocation). On the real registry, with its production names and aliases, the
     fork must order every stage that declares the producer after it."""
@@ -185,6 +175,9 @@ def test_production_run_list_executes_every_archive_reader_after_the_archive_pro
     from braunschweig.analysis.matsim_archive import ARCHIVE_PRODUCER_STAGE
     from braunschweig.synpp_fork.pipeline import execution_order
 
+    # Only the real registry shows the real layer depth of the stages and the production names (aliases)
+    # the constraint has to match, which is where the bug lived (built once per session, tests/conftest.py).
+    production_registry = production_stage_registry
     readers = [h for h, stage in production_registry.items()
                if ARCHIVE_PRODUCER_STAGE in getattr(stage["wrapper"].instance, "_ORDER_AFTER_STAGES", ())]
     assert {production_registry[h]["wrapper"].name for h in readers} >= {
