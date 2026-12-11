@@ -197,7 +197,7 @@ SWITCHES_ON = {
     W.KEY_COMMUTE_DAY_STATE_ENABLED: True, W.KEY_DAY_ABSENCE_ENABLED: True, W.KEY_MORNING_RETURN_ENABLED: True,
     W.KEY_EXCHANGE_ENABLED: True, W.KEY_SITE_FLOORS_ENABLED: True, W.KEY_INCOMMUTER_CLASSES_ENABLED: True,
     W.KEY_CORDON_ENABLED: True, W.KEY_KEEP_WORK_TIME_CLASS: True, W.KEY_WORK_TIME_CLASS_CONTROL: "on",
-    W.KEY_INCOMMUTER_SITE_FLOOR_SHARES_ENABLED: None, W.KEY_INCOMMUTER_NIGHT_DAYS_ENABLED: None,
+    W.KEY_INCOMMUTER_SITE_FLOOR_SHARES_ENABLED: True, W.KEY_INCOMMUTER_NIGHT_DAYS_ENABLED: None,
 }
 
 
@@ -454,6 +454,7 @@ def test_the_stage_runs_with_every_switch_off(tmp_path):
     assert _person(steps, 9)[W.COLUMN_DAY] == "late"  # nobody is removed with the day switches off
     summary = open(os.path.join(out_dir, "summary.md"), encoding="utf-8").read()
     assert W.KEY_KEEP_WORK_TIME_CLASS in summary and W.KEY_SITE_FLOORS_ENABLED in summary
+    assert W.KEY_INCOMMUTER_SITE_FLOOR_SHARES_ENABLED + ": False" in summary
     assert W.KEY_INCOMMUTER_NIGHT_DAYS_ENABLED + ": not available" in summary
 
 
@@ -485,6 +486,8 @@ def test_the_pinned_literals_are_their_owners_own():
         trips_day_stage.DEFAULT_DAY_ABSENCE_ENABLED, trips_day_stage.ABSENCE_STAGE)
     assert (W.KEY_INCOMMUTER_CLASSES_ENABLED, W.DEFAULT_INCOMMUTER_CLASSES_ENABLED) == (
         incommuter_classes.KEY_ENABLED, incommuter_classes.DEFAULT_ENABLED)
+    assert (W.KEY_INCOMMUTER_SITE_FLOOR_SHARES_ENABLED, W.DEFAULT_INCOMMUTER_SITE_FLOOR_SHARES_ENABLED) == (
+        incommuter_classes.KEY_SITE_FLOOR_SHARES_ENABLED, incommuter_classes.DEFAULT_SITE_FLOOR_SHARES_ENABLED)
     assert (W.STATE_ABSENT, W.STATE_HOME, W.STATE_PRESENT_GENERAL) == (
         plan_replacement.STATE_ABSENT, plan_replacement.STATE_HOME, plan_replacement.STATE_PRESENT_GENERAL)
 

@@ -106,9 +106,13 @@ KEY_CORDON_ENABLED = "cordon_enabled"
 DEFAULT_CORDON_ENABLED = False  # the in-commuter stage's own default (braunschweig.synthesis.incommuters.configure)
 KEY_KEEP_WORK_TIME_CLASS = _config_keys.KEY_DEPARTURE_TIME_KEEP_WORK_TIME_CLASS
 KEY_WORK_TIME_CLASS_CONTROL = _config_keys.KEY_WORK_TIME_CLASS_CONTROL
-#: Two switches of the commuters from outside that a later part of issue #709 adds; they may be undeclared on this
-#: code state, so they are read with the default None and reported as "not available" then.
+#: ``incommuter_classes.KEY_SITE_FLOOR_SHARES_ENABLED`` / ``DEFAULT_SITE_FLOOR_SHARES_ENABLED``: the commuters from
+#: outside take the floor share at the floor sites. Recorded in the summary only: the in-commuter report's expectation
+#: already holds the floor share where the switch is on.
 KEY_INCOMMUTER_SITE_FLOOR_SHARES_ENABLED = "braunschweig.incommuters.site_floor_shares_enabled"
+DEFAULT_INCOMMUTER_SITE_FLOOR_SHARES_ENABLED = True
+#: The night days of the commuters from outside, a later part of issue #709 that this code state does not declare:
+#: read with the default None and reported as "not available" then.
 KEY_INCOMMUTER_NIGHT_DAYS_ENABLED = "braunschweig.incommuters.night_days_enabled"
 SWITCH_KEYS = (KEY_KEEP_WORK_TIME_CLASS, KEY_WORK_TIME_CLASS_CONTROL, KEY_EXCHANGE_ENABLED, KEY_SITE_FLOORS_ENABLED,
                KEY_MORNING_RETURN_ENABLED, KEY_INCOMMUTER_CLASSES_ENABLED, KEY_INCOMMUTER_SITE_FLOOR_SHARES_ENABLED,
@@ -260,7 +264,7 @@ def configure(context):
     # declares the key with it); read from there so the two can never disagree.
     context.config(KEY_WORK_TIME_CLASS_CONTROL,
                    _config_keys._KREIS_CONTROL_DEFAULT[_control_acceptance.WORK_TIME_CLASS_CONTROL])
-    context.config(KEY_INCOMMUTER_SITE_FLOOR_SHARES_ENABLED, None)
+    context.config(KEY_INCOMMUTER_SITE_FLOOR_SHARES_ENABLED, DEFAULT_INCOMMUTER_SITE_FLOOR_SHARES_ENABLED)
     context.config(KEY_INCOMMUTER_NIGHT_DAYS_ENABLED, None)
 
 
@@ -769,7 +773,9 @@ OUTSIDE_COLUMNS = ["district", "work_time_class", "n_agents", "expected", "alloc
                    "expected_share", "allocated_share", "emitted_share", "final_share", "difference_final_minus_expected",
                    "bound", "judged", "expectation_source"]
 EXPECTATION_SOURCE = ("expected per workplace district and class of the in-commuter report (shift_classes), the "
-                      "expectation the allocation itself used; denominator: the agents of the district (sum of "
+                      "expectation the allocation itself used (at a floor site the higher of the residents' share and "
+                      "the floor share while braunschweig.incommuters.site_floor_shares_enabled is on, "
+                      "incommuter_classes.expected_class_counts); denominator: the agents of the district (sum of "
                       "allocated)")
 
 
