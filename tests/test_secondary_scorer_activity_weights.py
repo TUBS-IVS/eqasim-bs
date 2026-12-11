@@ -164,7 +164,8 @@ def test_weights_for_activity_types_without_a_candidate_are_dropped_with_a_warni
     with caplog.at_level(logging.WARNING):
         assert sc.restrict_activity_weights_to_candidates(default, set()) is default
         assert sc.restrict_activity_weights_to_candidates(None, set()) is None
-    assert not caplog.text
+    # only warnings count: the scorer-spec info line may be captured depending on the platform's log level
+    assert not [r for r in caplog.records if r.levelno >= logging.WARNING]
 
 
 def test_known_column_whose_activities_are_all_off_adds_no_entry():

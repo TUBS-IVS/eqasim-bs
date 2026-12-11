@@ -11,7 +11,7 @@ A=active, s=supported, i=inactive (wired, off), -=not used.
 
 - Production population method (resolved config): `popsim_mid`
 - `mode_choice` in the resolved production config: `False` -- no calibrated modal split exists; run mode shares are not behaviourally validated, and mode-share convergence is stability, not validation.
-- Features: 127 | stages: 147 | datasets: 137 | ADRs: 221 | run manifests: 140
+- Features: 127 | stages: 148 | datasets: 139 | ADRs: 222 | run manifests: 140
 
 ## Population synthesis
 
@@ -197,7 +197,7 @@ A=active, s=supported, i=inactive (wired, off), -=not used.
 
 ## Analysis
 
-14 stage(s), 7 in the production DAG. Datasets: `hbefa_emission_factors`, `mid2023_student_reference`, `regiostar`, `srv2023_activity_duration_reference`, `srv2023_departure_time_reference`, `srv2023_plan_structure_reference`, `srv2023_student_reference`, `student_level_table`, `student_od_balance`, `vg250_ew`, `zensus2022_employed_by_age_kreis`
+15 stage(s), 8 in the production DAG. Datasets: `hbefa_emission_factors`, `mid2023_student_reference`, `regiostar`, `srv2023_activity_duration_reference`, `srv2023_departure_time_reference`, `srv2023_plan_structure_reference`, `srv2023_student_reference`, `srv2023_work_time_class_by_destination`, `srv2023_work_time_class_by_home_kreis`, `student_level_table`, `student_od_balance`, `target2026_work_time_class_by_kreis`, `vg250_ew`, `zensus2022_employed_by_age_kreis`
 
 | Feature | Lifecycle | Prod | Pipelines | Validation | Issue |
 |---|---|---|---|---|---|
