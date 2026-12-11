@@ -380,7 +380,10 @@ def test_absent_persons_leave_the_model_denominator(run):
     # (03101: 1-7 and 11; 03102: 13-19, 21, 22), and it has no target.
     region = home[home["ars5"] == W.REGION_CODE].set_index("work_time_class")
     assert int(region.loc["early", "n_base_reporting_day"]) == 17
-    assert pd.isna(region.loc["early", "target_share"]) and pd.isna(region.loc["early", "meets_target"])
+    assert pd.isna(region.loc["early", "file_target_share"])
+    # No control fit on the file-level target: the solve rescales it (judged by evaluate_work_time_class_runs.py).
+    assert "meets_target" not in home.columns
+    assert home.loc[(home["ars5"] == "03101") & (home["work_time_class"] == "early"), "file_target_share"].iloc[0] > 0
     assert "surveyed" in region.loc["early", "model_universe"]
 
 
@@ -561,6 +564,28 @@ def test_the_pinned_literals_are_their_owners_own():
                  W.ABSENCE_STAGE):
         module = importlib.import_module(name)
         assert callable(getattr(module, "execute", None)), name
+
+
+def test_a_day_without_trips_keeps_the_class_other():
+    # 10 persons counted other, 3 of them without trip rows: a day without trips IS class other, so nothing is lost;
+    # the three are still counted apart.
+    steps = pd.DataFrame({"person_id": range(10), "in_control_universe": True, "home_ars5": "03101",
+                          W.COLUMN_COUNTED: "other", W.COLUMN_BEFORE: ["other"] * 7 + [W.NO_TRIPS] * 3,
+                          W.COLUMN_BUILT: ["other"] * 7 + [W.NO_TRIPS] * 3,
+                          W.COLUMN_DAY: ["other"] * 7 + [W.NO_TRIPS] * 3})
+    table = W.retention(steps).set_index(["work_time_class", "step"])
+    for step in ("trip_build", "first_departure_model", "reporting_day"):
+        assert table.loc[("other", step), "share_kept_from_start"] == pytest.approx(1.0)
+        assert table.loc[("other", step), "share_kept_through_step"] == pytest.approx(1.0)
+    assert int(table.loc[("other", "trip_build"), "n_lost_no_trips"]) == 3
+
+
+def test_the_json_reports_are_strict(tmp_path):
+    # A share of an empty base is NaN; written as null, never as a bare NaN a strict reader rejects.
+    path = W.write_json_report(str(tmp_path / "report.json"), {"empty": W.log_fallback("nothing", 0, 0)})
+    with open(path, encoding="utf-8") as handle:
+        parsed = json.loads(handle.read(), parse_constant=lambda name: pytest.fail("bare %s in the JSON" % name))
+    assert parsed["empty"]["share"] is None
 
 
 def test_persons_without_trip_rows_are_a_loss_of_the_trip_build():

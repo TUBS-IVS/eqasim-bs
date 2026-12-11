@@ -65,6 +65,7 @@ import pandas as pd
 
 from braunschweig import provenance as run_provenance
 from braunschweig import synpp_tokens
+from braunschweig.analysis import json_output as _json_output
 from braunschweig.analysis.population_validation import control_acceptance as _control_acceptance
 from braunschweig.calibration import srv_absence as _srv_absence
 from braunschweig.calibration import srv_distance_targets as _srv_distance_targets
@@ -198,7 +199,8 @@ DESTINATION_GROUPS = _srv_tables.GROUPS
 #: Groups the cross-check judges (ADR-0219 decision 11); the others are only flagged.
 CROSS_CHECK_JUDGED_GROUPS = ("wolfsburg", "salzgitter")
 
-# Pre-registered bounds (ADR-0219 decision 11 and the round-two design, section 7.5).
+# The registered acceptance bounds: their one record is the as-built paragraph of ADR-0219 decision 11 (registered
+# on 3 December 2026, unchanged; the zero bound of the time model added on 10 December 2026).
 POINT_RETENTION, POINT_PLACES, POINT_NIGHT, POINT_OUTSIDE = "5", "6", "7", "8"
 POINT_CROSS_CHECK = "cross_check_destination"
 POINT_TIME_MODEL = "time_model_keeps_class"
@@ -239,7 +241,7 @@ _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.
 #: ``_places`` the columns of the places frame.
 _HELPER_MODULES = (_wtc, _departure_time_model, _control_acceptance, _kac, _config_keys, _mid_donor, _participation,
                    _night_return, _place_fit, _places, _srv_tables, _srv_absence, _srv_distance_targets,
-                   run_provenance)
+                   run_provenance, _json_output)
 
 #: Hashed by dotted NAME: the rest of this stage's import closure, the modules its helpers import (the
 #: first-departure model's and the seed derivation's trip-build helpers, the district-control registry behind
@@ -604,8 +606,10 @@ def retention(steps: pd.DataFrame) -> pd.DataFrame:
     (the base of acceptance point 5). ``share_kept_through_step``: of the persons in the class right before the step,
     the share still in it after the step, so a loss is charged to the step that caused it. Only a removed reporting
     day (:data:`REMOVED_DAY_REASONS`) leaves both denominators; it is counted by reason (``n_day_removed_*``). A person
-    without a row in the table after the step (``no_trips``) stays in both denominators: a loss of that step,
-    counted in ``n_lost_no_trips``. ``n_gained`` counts persons entering the class in the step."""
+    without a row in the table after the step (``no_trips``) stays in both denominators and is counted in
+    ``n_lost_no_trips``: for a shift class a loss of that step; for ``other`` it is kept, because a day without trips
+    IS class ``other`` (an immobile donor diary is ``other`` as PopulationSim counts it). ``n_gained`` counts persons
+    entering the class in the step."""
     universe = steps[steps["in_control_universe"].astype(bool)]
     rows = []
     for cls in CLASSES:
@@ -617,8 +621,10 @@ def retention(steps: pd.DataFrame) -> pd.DataFrame:
             in_class = universe[universe[before_column] == cls]
             step_base = in_class[kept_after.loc[in_class.index]]
             before_known = universe[before_column].isin(CLASSES)
-            n_kept_start = int((counted_base[after_column] == cls).sum())
-            n_kept_step = int((step_base[after_column] == cls).sum())
+            # A day without trips is class other: kept for other, a loss for a shift class.
+            keeps = (cls, NO_TRIPS) if cls == OTHER else (cls,)
+            n_kept_start = int(counted_base[after_column].isin(keeps).sum())
+            n_kept_step = int(step_base[after_column].isin(keeps).sum())
             row = {"work_time_class": cls, "step": step, "column_before": before_column,
                    "column_after": after_column, "n_counted": len(counted), "n_counted_base": len(counted_base),
                    "n_kept_from_start": n_kept_start, "share_kept_from_start": _share(n_kept_start, len(counted_base)),
@@ -642,12 +648,19 @@ def _srv_row(table: pd.DataFrame, key_column: str, key) -> pd.Series | None:
 
 def compare_by_home(steps: pd.DataFrame, target: pd.DataFrame, srv_home: pd.DataFrame, *,
                     surveyed: list) -> pd.DataFrame:
-    """Per home district and class, and the region row: the target and the share as PopulationSim counted it (shares of
-    the control's universe, ``meets_target`` by ``control_acceptance.meets_target``); the share on the reporting day
+    """Per home district and class, and the region row: the FILE-level target (``file_target_share``, the committed
+    table) and the share as PopulationSim counted it (shares of the control's universe on the HOME district); the share
+    on the reporting day
     and the SrV share with its interval (shares of the persons with a work-purpose trip that day); the persons whose
     day is gone, by reason. A ``morning`` row gives the days that start at the own workplace. The region row
     (``03ZGB``) is SrV's region, the SURVEYED districts: its model side is built from their residents, and it has no
-    target (the target is set per district). The two levels stay in separate columns, never subtracted."""
+    target (the target is set per district). The two levels stay in separate columns, never subtracted.
+
+    No ``meets_target`` here: the solve does not use the file-level target as it stands (with the census employment
+    level it multiplies early, late and evening per district part by the change of the work persons,
+    ``employment_level.follow_work_level_with_work_time_classes``) and counts on the solve's district geography, not
+    the home district. The control fit is judged on the PopulationSim run against the solve's own targets by
+    ``scripts/evaluate_work_time_class_runs.py`` (registered point 1)."""
     universe = steps[steps["in_control_universe"].astype(bool)]
     target = target.assign(ars5=target["ars5"].astype(str)).set_index("ars5")
     rows = []
@@ -662,8 +675,8 @@ def compare_by_home(steps: pd.DataFrame, target: pd.DataFrame, srv_home: pd.Data
         counted_known = people[people[COLUMN_COUNTED].notna()]
         for cls in CLASSES + (_wtc.MORNING,):
             is_morning = cls == _wtc.MORNING
-            target_share = (np.nan if is_morning or is_region or code not in target.index
-                            else float(target.loc[code, cls]))
+            file_target_share = (np.nan if is_morning or is_region or code not in target.index
+                                 else float(target.loc[code, cls]))
             n_class_counted = int((counted_known[COLUMN_COUNTED] == cls).sum())
             share_counted = np.nan if is_morning else _share(n_class_counted, len(counted_known))
             in_class = base["morning_reporting_day"].astype(bool) if is_morning else base[COLUMN_DAY] == cls
@@ -674,11 +687,9 @@ def compare_by_home(steps: pd.DataFrame, target: pd.DataFrame, srv_home: pd.Data
             high = np.nan if srv is None or is_morning else float(srv["ci95_high_" + cls])
             judged_interval = not np.isnan(low) and not np.isnan(share_day)
             rows.append({
-                "ars5": code, "work_time_class": cls, "model_universe": model_universe, "target_share": target_share,
+                "ars5": code, "work_time_class": cls, "model_universe": model_universe, "file_target_share": file_target_share,
                 "n_universe_popsim": len(counted_known), "n_class_popsim": np.nan if is_morning else n_class_counted,
                 "share_popsim": share_counted,
-                "meets_target": (np.nan if np.isnan(target_share) or np.isnan(share_counted)
-                                 else _control_acceptance.meets_target(share_counted, target_share)),
                 "n_base_reporting_day": len(base), "n_class_reporting_day": n_class_day,
                 "share_reporting_day": share_day, "share_srv": srv_share, "ci95_low_srv": low, "ci95_high_srv": high,
                 "n_persons_srv": np.nan if srv is None else int(srv["n_persons"]),
@@ -1180,9 +1191,11 @@ TABLE_BASES = (
     ("retention.csv", "share_kept_from_start = persons counted in the class by PopulationSim and still in it after "
      "the step / those of them whose reporting day is not removed; share_kept_through_step = persons in the class "
      "right before the step and still in it after / those of them whose reporting day is not removed (a person "
-     "without trip rows is a loss, n_lost_no_trips)"),
-    ("by_home.csv", "share_popsim = persons of the class as counted / persons of the control's universe (named in "
-     "model_universe); share_reporting_day and share_srv = persons of the class / persons of the universe with a "
+     "without trip rows, n_lost_no_trips, is a loss for a shift class and kept for other)"),
+    ("by_home.csv", "share_popsim = persons of the class as counted / persons of the control's universe on the home "
+     "district (named in model_universe), beside the file-level target file_target_share (no meets_target: the "
+     "control fit is judged against the solve's targets by scripts/evaluate_work_time_class_runs.py); "
+     "share_reporting_day and share_srv = persons of the class / persons of the universe with a "
      "work-purpose trip on the reporting day (removed days are outside both, counted in n_day_gone_*); the region row "
      "is the surveyed districts on both sides"),
     ("by_destination.csv", "share_model = persons of the class / residents of the surveyed districts with a trip to "
@@ -1210,6 +1223,10 @@ LIMITS = (
     "derivation; with the control off it is the class the control would have counted.",
     "Left out against the December plan: the school mix (judged on the PopulationSim runs by "
     "scripts/evaluate_work_time_class_runs.py).",
+    "No control fit here (registered point 1): the solve rescales the file-level target per district part with the "
+    "census employment level and counts on its own district geography, not the home district; "
+    "scripts/evaluate_work_time_class_runs.py judges the fit on the PopulationSim run against the solve's targets. "
+    "by_home.csv shows the file-level target beside the counted share for reading only.",
 )
 
 
@@ -1251,6 +1268,12 @@ PLACES_HEADER = ("# places.csv: floor_* columns are the floors of exchange_site_
                  "describes the sampling of synthetic persons only; *_scaled = raw count / sampling rate")
 
 
+def write_json_report(path: str, payload: dict) -> str:
+    """Write ``payload`` as strict JSON: a non-finite number (a share of an empty base) becomes null
+    (``json_output.write_json``, ``allow_nan=False``), never a bare NaN another reader would reject."""
+    return _json_output.write_json(path, payload)
+
+
 def write_outputs(directory: str, tables: dict, summary: str, provenance: dict) -> None:
     os.makedirs(directory, exist_ok=True)
     for name, table in tables.items():
@@ -1258,8 +1281,7 @@ def write_outputs(directory: str, tables: dict, summary: str, provenance: dict) 
             if name == "places.csv":
                 handle.write(PLACES_HEADER + "\n")
             table.to_csv(handle, index=False)
-    with open(os.path.join(directory, "provenance.json"), "w", encoding="utf-8") as handle:
-        json.dump(provenance, handle, indent=2, default=str)
+    write_json_report(os.path.join(directory, "provenance.json"), provenance)
     with open(os.path.join(directory, "summary.md"), "w", encoding="utf-8") as handle:
         handle.write(summary)
 
@@ -1359,8 +1381,7 @@ def execute(context):
 
     report = {"n_persons": len(steps), "n_residents_at_work": len(at_work), "fallbacks": fallbacks,
               "warn_fallback_share": WARN_FALLBACK_SHARE}
-    with open(os.path.join(str(context.path()), REPORT_NAME), "w", encoding="utf-8") as handle:
-        json.dump(report, handle, indent=2)
+    write_json_report(os.path.join(str(context.path()), REPORT_NAME), report)
 
     provenance = {"generated_at": dt.datetime.now(dt.timezone.utc).isoformat(),
                   "pipeline_commit": run_provenance.git_commit(_REPO_ROOT),
