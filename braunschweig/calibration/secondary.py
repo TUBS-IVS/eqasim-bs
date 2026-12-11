@@ -32,7 +32,8 @@ Selection rule of one group (owner decisions 1 and 2 of the plan of issue #748):
 
 1. A grid point is inside the bound when its size-induced deviation is at most
    ``size_deviation_share`` (default :data:`DEFAULT_SIZE_DEVIATION_SHARE`, an ASSUMPTION the
-   owner may change) times the group's mean desired distance.
+   owner may change) times the mean desired distance of the group's legs the deviation is measured
+   on (the solved legs of that grid point).
 2. Among the points inside the bound, the one whose leave-home share is closest to the SrV
    share wins. Points whose difference to the SrV share lies within
    :data:`EQUALITY_STANDARD_ERRORS` standard errors of that difference count as equal, and among
@@ -286,39 +287,45 @@ def leave_home_comparison(srv: pd.DataFrame, model: pd.DataFrame) -> pd.DataFram
 
 
 def select_dist_dev_weight(points: pd.DataFrame, *, srv: Optional[Mapping], size_deviation_share: float,
-                           mean_desired_km: float, se_floor: Optional[float] = None,
+                           mean_desired_km: Optional[float] = None, se_floor: Optional[float] = None,
                            equality_standard_errors: float = EQUALITY_STANDARD_ERRORS) -> dict:
     """Select one group's distance weight from its sweep (rule in the module docstring).
 
     ``points`` has one row per grid value with ``dist_dev_weight``, ``size_induced_deviation_km``,
     ``model_leave_share``, ``model_leave_se`` and ``model_n_trips`` (the model's ``all`` row of the
-    group's SrV activity group). ``srv`` is ``{"leave_share", "se", "n_trips"}`` of the comparable
-    SrV ``all`` row, or ``None`` when there is none. Returns ``dist_dev_weight``, ``assumption``
-    (True when no SrV row decided), ``reason`` and ``table`` (the points with ``bound_km``,
-    ``in_bound`` and, with an SrV row, ``difference_to_srv``, ``standard_error_of_difference`` and
+    group's SrV activity group). The bound is ``size_deviation_share`` times the mean desired
+    distance of the legs the deviation is measured on: ``mean_desired_km`` when given, else each
+    point's own ``mean_desired_km`` column (the measured legs of that grid point). ``srv`` is
+    ``{"leave_share", "se", "n_trips"}`` of the comparable SrV ``all`` row, or ``None`` when there
+    is none. Returns ``dist_dev_weight``, ``assumption`` (True when no SrV row decided), ``reason``,
+    ``bound_km`` (of the chosen point) and ``table`` (the points with ``bound_km``, ``in_bound``
+    and, with an SrV row, ``difference_to_srv``, ``standard_error_of_difference`` and
     ``equal_to_srv``). Raises when no grid point lies inside the bound.
     """
     required = ["dist_dev_weight", "size_induced_deviation_km", "model_leave_share", "model_leave_se",
-                "model_n_trips"]
+                "model_n_trips"] + ([] if mean_desired_km is not None else ["mean_desired_km"])
     missing = [c for c in required if c not in points.columns]
     if missing:
         raise ValueError("%s grid points: missing column(s) %s" % (_LOG_TAG, missing))
     if points.empty:
         raise ValueError("%s no grid point to select from" % _LOG_TAG)
-    if not size_deviation_share >= 0 or not mean_desired_km > 0:
-        raise ValueError("%s size_deviation_share must be >= 0 and mean_desired_km > 0, got %r and %r"
-                         % (_LOG_TAG, size_deviation_share, mean_desired_km))
     table = points.reset_index(drop=True).copy()
-    bound_km = float(size_deviation_share) * float(mean_desired_km)
-    table["bound_km"] = bound_km
-    table["in_bound"] = table["size_induced_deviation_km"] <= bound_km + _EPSILON
+    if mean_desired_km is not None:
+        table["mean_desired_km"] = float(mean_desired_km)
+    if not size_deviation_share >= 0 or not (table["mean_desired_km"] > 0).all():
+        raise ValueError("%s size_deviation_share must be >= 0 and every mean desired distance > 0, got %r and %s"
+                         % (_LOG_TAG, size_deviation_share, table["mean_desired_km"].tolist()))
+    table["bound_km"] = float(size_deviation_share) * table["mean_desired_km"]
+    table["in_bound"] = table["size_induced_deviation_km"] <= table["bound_km"] + _EPSILON
     inside = table.loc[table["in_bound"]]
     if inside.empty:
-        raise ValueError("%s no grid point keeps its size-induced deviation inside the bound of %.4f km; the grid "
-                         "must contain the strictest point, whose size-induced deviation is 0" % (_LOG_TAG, bound_km))
+        raise ValueError("%s no grid point keeps its size-induced deviation inside its bound (%s km); the grid must "
+                         "contain the strictest point, whose size-induced deviation is 0"
+                         % (_LOG_TAG, table["bound_km"].round(4).tolist()))
     if srv is None:
-        weight = float(inside["dist_dev_weight"].min())
-        return {"dist_dev_weight": weight, "assumption": True, "bound_km": bound_km, "table": table,
+        chosen = inside.sort_values("dist_dev_weight").iloc[0]
+        return {"dist_dev_weight": float(chosen["dist_dev_weight"]), "assumption": True,
+                "bound_km": float(chosen["bound_km"]), "table": table,
                 "reason": "ASSUMPTION: no comparable SrV row (pooled or missing on either side); the smallest "
                           "distance weight inside the size bound is taken"}
 
@@ -343,8 +350,8 @@ def select_dist_dev_weight(points: pd.DataFrame, *, srv: Optional[Mapping], size
                                     ascending=[True, True, False]).iloc[0]
         reason = ("no grid point inside the bound lies within %.0f standard errors of the SrV share; the closest "
                   "one is taken" % equality_standard_errors)
-    return {"dist_dev_weight": float(chosen["dist_dev_weight"]), "assumption": False, "bound_km": bound_km,
-            "table": table, "reason": reason}
+    return {"dist_dev_weight": float(chosen["dist_dev_weight"]), "assumption": False,
+            "bound_km": float(chosen["bound_km"]), "table": table, "reason": reason}
 
 
 def select_by_coordinate_descent(evaluate: Callable[[dict], object], init: Mapping[str, float],

@@ -143,6 +143,30 @@ def test_weighted_activity_types_are_those_the_candidates_offer(flags):
     assert set(_build_scorer_spec(_Ctx(every_column, **flags), True)["activity_weights"]) <= set(emitted)
 
 
+def test_weights_for_activity_types_without_a_candidate_are_dropped_with_a_warning(caplog):
+    import logging
+    import pandas as pd
+    from braunschweig.synthesis.locations import secondary_chainsolvers as sc
+
+    # a small region: no kindergarten and no university candidate, so no location offers them
+    locations_df = pd.DataFrame({"activities": ["leisure; escort_leisure", "escort_edu_school", ""]})
+    offered = sc.offered_activity_types(locations_df)
+    assert offered == {"leisure", "escort_leisure", "escort_edu_school"}
+    spec = _build_scorer_spec(_Ctx({"pot_escort_edu": _pair(1.0, 0.01), "pot_leisure": _pair(1.0, 0.02)}), True)
+    with caplog.at_level(logging.WARNING):
+        restricted = sc.restrict_activity_weights_to_candidates(spec, offered)
+    assert restricted["activity_weights"] == {"leisure": _pair(1.0, 0.02), "escort_leisure": _pair(1.0, 0.02),
+                                              "escort_edu_school": _pair(1.0, 0.01)}
+    assert "escort_edu_kindergarten" in caplog.text and "escort_edu_university" in caplog.text
+    # the default empty map comes back as it is, with no warning
+    caplog.clear()
+    default = _build_scorer_spec(_Ctx(), True)
+    with caplog.at_level(logging.WARNING):
+        assert sc.restrict_activity_weights_to_candidates(default, set()) is default
+        assert sc.restrict_activity_weights_to_candidates(None, set()) is None
+    assert not caplog.text
+
+
 def test_known_column_whose_activities_are_all_off_adds_no_entry():
     weights = {"pot_shop_daily": _pair(1.0, 0.001), "pot_shop": _pair(1.0, 0.001)}
     spec = _build_scorer_spec(

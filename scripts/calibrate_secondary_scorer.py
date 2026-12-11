@@ -169,22 +169,32 @@ UNCALIBRATED_POTENTIAL_COLUMNS = {
 # Small helpers
 # ---------------------------------------------------------------------------------------------
 
-def ags_from_ars(values: pd.Series) -> pd.Series:
-    """8-digit AGS of 12-digit ARS municipality ids (``commune_id``): the first five plus the last three digits.
+#: Prefix of the external Gemeinde candidates' ``commune_id`` (``braunschweig.data.external_secondary_points``:
+#: "EXT" + the 8-digit AGS of a Gemeinde outside the region).
+EXTERNAL_COMMUNE_PREFIX = "EXT"
 
-    The model keys municipalities by the ARS (Land, Regierungsbezirk, Kreis, Verband, Gemeinde),
-    the SrV table by the AGS, which drops the four-digit Verband block. Missing values stay NaN
-    (an unknown destination); anything that is not a 12-digit string raises, because a silently
-    mangled key would move a trip to another municipality.
+
+def ags_from_ars(values: pd.Series) -> pd.Series:
+    """8-digit AGS of the model's municipality ids (``commune_id``).
+
+    The model keys its municipalities by the 12-digit ARS (Land, Regierungsbezirk, Kreis, Verband,
+    Gemeinde), the SrV table by the AGS, which drops the four-digit Verband block: the AGS is the
+    first five plus the last three digits. The external Gemeinde candidates outside the region carry
+    ``EXT`` + their 8-digit AGS, which is kept as it is: these are the long legs that leave the
+    region. Missing values stay NaN (an unknown destination); any other value raises, because a
+    silently mangled key would move a trip to another municipality.
     """
     present = values.notna()
     text = values[present].astype(str)
-    malformed = ~text.str.fullmatch(r"\d{12}")
+    ars = text.str.fullmatch(r"\d{12}")
+    external = text.str.fullmatch(EXTERNAL_COMMUNE_PREFIX + r"\d{8}")
+    malformed = ~(ars | external)
     if malformed.any():
-        raise ValueError("%s municipality ids must be 12-digit ARS strings (commune_id); found %d other values such "
-                         "as %s" % (_LOG_TAG, int(malformed.sum()), sorted(set(text[malformed]))[:3]))
+        raise ValueError("%s municipality ids must be 12-digit ARS strings or %s + an 8-digit AGS (commune_id); found "
+                         "%d other values such as %s" % (_LOG_TAG, EXTERNAL_COMMUNE_PREFIX, int(malformed.sum()),
+                                                         sorted(set(text[malformed]))[:3]))
     out = pd.Series(np.nan, index=values.index, dtype=object)
-    out[present] = (text.str[:5] + text.str[9:]).to_numpy()
+    out[present] = np.where(ars, text.str[:5] + text.str[9:], text.str[len(EXTERNAL_COMMUNE_PREFIX):])
     return out
 
 
@@ -431,6 +441,10 @@ class CalibrationInputs:
     solver_settings: SolverSettings
     base_seed: int
     diagnostics: Dict[str, object]
+    #: Secondary legs of the unbounded problems per eqasim purpose: the stage's fallback places them.
+    unbounded_legs_by_purpose: Dict[str, int] = dataclasses.field(default_factory=dict)
+    #: Activity types at least one candidate offers (``offered_activity_types`` of ``locations_df``).
+    offered_types: frozenset = frozenset()
 
 
 def assemble_inputs(problems: Sequence[Mapping], plans_df: pd.DataFrame, *, locations_df: pd.DataFrame,
@@ -484,12 +498,21 @@ def assemble_inputs(problems: Sequence[Mapping], plans_df: pd.DataFrame, *, loca
     candidate_municipality = pd.Series(ags_from_ars(candidates["commune_id"]).to_numpy(), index=location_ids.to_numpy())
     secondary = legs.loc[legs["is_secondary"]]
     counts = secondary["calibration_group"].fillna("uncalibrated (" + secondary["potential_column"] + ")").value_counts()
-    logger.info("%s plans: %d legs, %d secondary; per calibration group: %s", _LOG_TAG, len(legs), len(secondary),
-                counts.to_dict())
+    # Unbounded problems (no fixed origin or destination) never reach the plans: the stage's
+    # fallback places them, so they carry no subtype and no group, only their eqasim purpose.
+    unbounded = {}
+    for problem in problems:
+        if problem["origin"] is None or problem["destination"] is None:
+            for purpose in problem["purposes"]:
+                unbounded[purpose] = unbounded.get(purpose, 0) + 1
+    logger.info("%s plans: %d legs, %d secondary; per calibration group: %s; secondary legs of unbounded problems "
+                "(fallback, not measured) per purpose: %s", _LOG_TAG, len(legs), len(secondary), counts.to_dict(),
+                unbounded)
     return CalibrationInputs(plans_df=plans_df, legs=legs, locations_df=locations_df,
                              candidate_municipality=candidate_municipality, scorer_config=dict(scorer_config),
                              solver_settings=solver_settings, base_seed=int(base_seed),
-                             diagnostics=dict(diagnostics or {}))
+                             diagnostics=dict(diagnostics or {}), unbounded_legs_by_purpose=unbounded,
+                             offered_types=frozenset(sc.offered_activity_types(locations_df)))
 
 
 def prepare_inputs(context, *, sample_share: float = 1.0, sample_seed: int = 0) -> CalibrationInputs:
@@ -585,11 +608,15 @@ def prepare_inputs(context, *, sample_share: float = 1.0, sample_seed: int = 0) 
 # ---------------------------------------------------------------------------------------------
 
 def scorer_spec_for(inputs: CalibrationInputs, overrides: Mapping) -> dict:
-    """The stage's scorer spec for the run config with ``overrides`` (``_build_scorer_spec``)."""
+    """The stage's scorer spec for the run config with ``overrides``.
+
+    ``_build_scorer_spec`` restricted to the activity types the candidates offer, as the stage's
+    ``_build_shared_solve_state`` does.
+    """
     spec = sc._build_scorer_spec(ConfigView({**inputs.scorer_config, **overrides}), True)
     if spec is None:
         raise RuntimeError("%s the stage built no scorer spec" % _LOG_TAG)
-    return spec
+    return sc.restrict_activity_weights_to_candidates(spec, inputs.offered_types)
 
 
 def solve_plans(inputs: CalibrationInputs, scorer_spec: Mapping):
@@ -649,26 +676,72 @@ def measure_legs(inputs: CalibrationInputs, result_df: pd.DataFrame, failed_prob
     out["destination_municipality"] = out["location_id"].map(inputs.candidate_municipality)
     unknown_id = ~out["location_id"].isin(inputs.candidate_municipality.index)
     n_secondary = int(secondary.sum())
+    failed_legs = secondary & in_failed
+    unplaced_legs = secondary & ~in_failed & ~placed
     diagnostics = {"n_secondary_legs": n_secondary, "n_measured": int(keep.sum()),
-                   "n_in_failed_problems": int((secondary & in_failed).sum()),
-                   "n_unplaced": int((secondary & ~in_failed & ~placed).sum()),
+                   "n_in_failed_problems": int(failed_legs.sum()),
+                   "n_unplaced": int(unplaced_legs.sum()),
                    "n_destination_not_a_candidate": int(unknown_id.sum())}
+    for key, column in (("by_purpose", "main_purpose"), ("by_group", "calibration_group")):
+        diagnostics[key] = {name: legs.loc[mask].groupby(column).size().astype(int).to_dict()
+                            for name, mask in (("n_measured", keep), ("n_in_failed_problems", failed_legs),
+                                               ("n_unplaced", unplaced_legs))}
     rate = (lambda n: 100.0 * n / n_secondary if n_secondary else float("nan"))
     logger.info("%s legs measured %d/%d (%.2f%%); in failed problems (fallback) %d (%.2f%%); unplaced %d (%.2f%%); "
                 "destination id not a candidate %d", _LOG_TAG, diagnostics["n_measured"], n_secondary,
                 rate(diagnostics["n_measured"]), diagnostics["n_in_failed_problems"],
                 rate(diagnostics["n_in_failed_problems"]), diagnostics["n_unplaced"], rate(diagnostics["n_unplaced"]),
                 diagnostics["n_destination_not_a_candidate"])
-    left_out = n_secondary - diagnostics["n_measured"]
-    if n_secondary and left_out / n_secondary >= DEFAULT_FALLBACK_WARNING_SHARE:
-        logger.warning("%s WARNING: %.1f%% of the secondary legs are not placed by the scorer (failed problems or "
-                       "unplaced legs), at or above the stage's fallback warning share %.0f%%: the measures describe "
-                       "a minority of the legs", _LOG_TAG, rate(left_out), 100.0 * DEFAULT_FALLBACK_WARNING_SHARE)
     if unknown_id.any():
         logger.warning("%s WARNING: %d solved legs end at a location id that is not a candidate; their destination "
                        "municipality is unknown", _LOG_TAG, int(unknown_id.sum()))
     out.attrs["diagnostics"] = diagnostics
     return out
+
+
+#: The eqasim purposes of secondary legs, in report order.
+SECONDARY_PURPOSES_REPORTED = ("shop", "leisure", "other", "escort")
+
+#: The eqasim purpose each calibration group's SrV group belongs to: an unbounded leg carries only
+#: its purpose (no subtype is drawn for it), so a group shows its purpose's fallback share.
+PURPOSE_OF_CALIBRATION_GROUP = {"pot_shop_daily": "shop", "pot_shop_non_daily": "shop", "pot_leisure": "leisure",
+                                "pot_visit": "leisure", "pot_other": "other", "pot_escort_edu": "escort"}
+
+
+def fallback_accounting(measured: Mapping[str, int], failed: Mapping[str, int], unplaced: Mapping[str, int],
+                        unbounded: Mapping[str, int], *,
+                        warning_share: float = DEFAULT_FALLBACK_WARNING_SHARE) -> pd.DataFrame:
+    """Secondary legs per eqasim purpose: placed by the scorer, or not (and so not measured).
+
+    The four mappings count legs per purpose: measured (placed by the scorer), in failed problems
+    and unbounded problems (both placed by the stage's fallback in a stage run), and unplaced.
+    Returns one row per purpose plus ``all`` with the counts, ``n_secondary_legs`` (their sum) and
+    ``fallback_share`` = (failed + unplaced + unbounded) / all secondary legs. Logs the shares;
+    a share at or above ``warning_share`` (the stage's fallback warning share) is a WARNING: the
+    measures then describe a minority of that purpose's legs.
+    """
+    names = list(SECONDARY_PURPOSES_REPORTED) + sorted(
+        set().union(measured, failed, unplaced, unbounded) - set(SECONDARY_PURPOSES_REPORTED))
+    table = pd.DataFrame({
+        "n_measured": [int(measured.get(p, 0)) for p in names],
+        "n_in_failed_problems": [int(failed.get(p, 0)) for p in names],
+        "n_unplaced": [int(unplaced.get(p, 0)) for p in names],
+        "n_unbounded": [int(unbounded.get(p, 0)) for p in names],
+    }, index=pd.Index(names, name="purpose"))
+    table.loc["all"] = table.sum()
+    table["n_secondary_legs"] = table.sum(axis=1)
+    left_out = table["n_in_failed_problems"] + table["n_unplaced"] + table["n_unbounded"]
+    table["fallback_share"] = (left_out / table["n_secondary_legs"].where(table["n_secondary_legs"] > 0)).astype(float)
+    logger.info("%s secondary legs not placed by the scorer (fallback or unplaced), share per purpose: %s", _LOG_TAG,
+                table["fallback_share"].round(4).to_dict())
+    for purpose, row in table.iterrows():
+        if row["fallback_share"] >= warning_share:
+            logger.warning("%s WARNING: %s: %.1f%% of %d secondary legs are not placed by the scorer (unbounded %d, "
+                           "failed problems %d, unplaced %d), at or above the stage's fallback warning share %.0f%%; "
+                           "the measures describe only the rest", _LOG_TAG, purpose, 100.0 * row["fallback_share"],
+                           row["n_secondary_legs"], row["n_unbounded"], row["n_in_failed_problems"], row["n_unplaced"],
+                           100.0 * warning_share)
+    return table
 
 
 def model_trips(legs: pd.DataFrame, covered_municipalities: frozenset) -> pd.DataFrame:
@@ -714,6 +787,7 @@ class Measurement:
     comparison: pd.DataFrame
     emd_by_purpose: Dict[str, float]
     leg_diagnostics: Dict[str, int]
+    fallback: pd.DataFrame
 
 
 @dataclasses.dataclass
@@ -744,7 +818,6 @@ def run_calibration(inputs: CalibrationInputs, *, srv_shares: pd.DataFrame, cove
     grid = tuple(float(w) for w in options.grid)
     strictest = max(grid)
     secondary_legs = inputs.legs.loc[inputs.legs["is_secondary"]]
-    mean_desired_km = secondary_legs.groupby("calibration_group")["desired_km"].mean()
     control_share = {}
     for group in CALIBRATION_GROUPS:
         srv_group_legs = secondary_legs.loc[secondary_legs["srv_activity_group"] == SRV_ACTIVITY_GROUP_BY_CALIBRATION_GROUP[group]]
@@ -766,9 +839,13 @@ def run_calibration(inputs: CalibrationInputs, *, srv_shares: pd.DataFrame, cove
                                           n_replicates=options.model_bootstrap_replicates, seed=options.bootstrap_seed)
         comparison = leave_home_comparison(srv_shares, model_shares)
         emd = w12_emd_by_purpose(legs, w12_targets)
+        by_purpose = legs.attrs["diagnostics"]["by_purpose"]
+        fallback = fallback_accounting(by_purpose["n_measured"], by_purpose["n_in_failed_problems"],
+                                       by_purpose["n_unplaced"], inputs.unbounded_legs_by_purpose)
         measurement = Measurement(label=label, scorer_spec=dict(scorer_spec), solve_seconds=t1 - t0,
                                   measure_seconds=time.perf_counter() - t1, groups=groups, comparison=comparison,
-                                  emd_by_purpose=emd, leg_diagnostics=dict(legs.attrs["diagnostics"]))
+                                  emd_by_purpose=emd, leg_diagnostics=dict(legs.attrs["diagnostics"]),
+                                  fallback=fallback)
         measurements[label] = measurement
         logger.info("%s grid point %d (%s): solve %.1f s, measures %.1f s", _LOG_TAG, len(measurements), label,
                     measurement.solve_seconds, measurement.measure_seconds)
@@ -793,6 +870,8 @@ def run_calibration(inputs: CalibrationInputs, *, srv_shares: pd.DataFrame, cove
                 "model_leave_se": float(all_row["model_leave_se"].iloc[0]) if len(all_row) else np.nan,
                 "model_n_trips": float(all_row["model_n_trips"].iloc[0]) if len(all_row) else np.nan,
                 "n_legs": int(m.groups.loc[group, "n_legs"]),
+                "mean_desired_km": float(m.groups.loc[group, "mean_desired_km"]),
+                "purpose_fallback_share": float(m.fallback.loc[PURPOSE_OF_CALIBRATION_GROUP[group], "fallback_share"]),
                 "mean_abs_deviation_km": float(m.groups.loc[group, "mean_abs_deviation_km"]),
                 "concentration": float(m.groups.loc[group, "concentration"]),
                 "solve_seconds": m.solve_seconds, "measure_seconds": m.measure_seconds, "state": m.label,
@@ -801,7 +880,7 @@ def run_calibration(inputs: CalibrationInputs, *, srv_shares: pd.DataFrame, cove
         references = [all_area_reference(m.comparison, srv_group) for m in measured.values()]
         srv = references[0] if all(r is not None for r in references) else None
         decision = select_dist_dev_weight(points, srv=srv, size_deviation_share=options.size_deviation_share,
-                                          mean_desired_km=float(mean_desired_km[group]), se_floor=options.se_floor)
+                                          se_floor=options.se_floor)
         decision["srv_activity_group"] = srv_group
         if srv is not None:
             decision["srv_leave_share"], decision["srv_leave_se"] = srv["leave_share"], srv["se"]
@@ -857,7 +936,6 @@ def run_calibration(inputs: CalibrationInputs, *, srv_shares: pd.DataFrame, cove
         "notes": _notes(),
         "inputs": {**inputs.diagnostics, "scorer_config": inputs.scorer_config, "base_seed": inputs.base_seed,
                    "solver": dataclasses.asdict(inputs.solver_settings),
-                   "mean_desired_km_by_group": {g: float(mean_desired_km[g]) for g in CALIBRATION_GROUPS},
                    "control_share_by_group": control_share},
         "baseline": {**baseline_summary, "scorer_spec": baseline.scorer_spec},
         "descent": {"converged": descent["converged"], "rounds": descent["rounds"],
@@ -885,6 +963,15 @@ def _summary(measurement: Measurement) -> dict:
         "concentration_by_group": {g: float(measurement.groups.loc[g, "concentration"]) for g in CALIBRATION_GROUPS},
         "groups": measurement.groups.reset_index().rename(columns={"index": "calibration_group"}).to_dict("records"),
         "leg_diagnostics": measurement.leg_diagnostics,
+        "fallback_by_purpose": {purpose: {k: (float(v) if k == "fallback_share" else int(v)) for k, v in row.items()}
+                                for purpose, row in measurement.fallback.to_dict("index").items()},
+        "fallback_by_group": {group: {
+            "purpose": PURPOSE_OF_CALIBRATION_GROUP[group],
+            **{name: int(measurement.leg_diagnostics["by_group"][name].get(group, 0))
+               for name in ("n_measured", "n_in_failed_problems", "n_unplaced")},
+            "purpose_fallback_share": float(measurement.fallback.loc[PURPOSE_OF_CALIBRATION_GROUP[group],
+                                                                     "fallback_share"]),
+        } for group in CALIBRATION_GROUPS},
         "solve_seconds": measurement.solve_seconds,
     }
 
@@ -923,7 +1010,9 @@ def _notes() -> List[str]:
         "One solver pass: the passive joint links of the stage's two-pass mode are not applied; a linked child's "
         "joint activities are placed like any other leg.",
         "Legs the fallback places (unbounded chains, failed problems) are not measured: the scorer does not place "
-        "them.",
+        "them. Their share of all secondary legs is in fallback_by_purpose (baseline and selected); an unbounded leg "
+        "carries only its eqasim purpose (no subtype is drawn for it), so fallback_by_group gives each group's exact "
+        "failed and unplaced legs and the share of its purpose.",
         "The solver seed is drawn after the plans without the unbounded fallback: the realisation is not the "
         "production run's, but it is the same for every scorer compared here.",
     ]

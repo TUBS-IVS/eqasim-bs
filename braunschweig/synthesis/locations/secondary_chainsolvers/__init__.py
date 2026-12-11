@@ -1087,6 +1087,39 @@ def _expand_weights_by_potential(weights_by_potential, *, shop_daily_split, leis
     return expanded
 
 
+def offered_activity_types(locations_df) -> set:
+    """The activity types at least one candidate of a chainsolvers ``locations_df`` offers.
+
+    ``activities`` holds each candidate's types joined by ``"; "`` (``_build_locations_df``).
+    """
+    offered = set()
+    for activities in locations_df["activities"]:
+        offered.update(a for a in str(activities).split("; ") if a)
+    return offered
+
+
+def restrict_activity_weights_to_candidates(scorer_spec, offered):
+    """Drop the per-activity weights of types no candidate offers, with a warning naming them.
+
+    ``placement_activity_types`` follows the flags; a small region (a test or Kreis run) may still
+    have no candidate of a type, e.g. no university for ``escort_edu_university``, and chainsolvers'
+    ``setup`` rejects a weight for a type that is not a location type. Such a type has no leg the
+    solver could place there either. ``None`` or a spec without per-activity weights (the default
+    ``{}``) is returned as it is, so the default scorer is unchanged.
+    """
+    if not scorer_spec or not scorer_spec.get("activity_weights"):
+        return scorer_spec
+    weights = scorer_spec["activity_weights"]
+    missing = sorted(a for a in weights if a not in offered)
+    if not missing:
+        return scorer_spec
+    logger.warning(
+        "[secondary scorer] WARNING: no candidate offers %s; their per-activity weights are dropped (%d of %d "
+        "entries), the solver has no location of these types to score", ", ".join(missing), len(missing),
+        len(weights))
+    return {**scorer_spec, "activity_weights": {a: w for a, w in weights.items() if a in offered}}
+
+
 #: Allowed values of ``secondary_scorer_selection`` (see the config registration in
 #: ``configure``); anything else is rejected in :func:`_build_scorer_spec`.
 ALLOWED_SCORER_SELECTIONS = ("top_n", "top_n_spatial_downsample", "mnl")
@@ -1775,6 +1808,10 @@ def _build_shared_solve_state(context, crs, mid_wege_loader=None):
         escort_purpose=escort_purpose_on,
         srv_location_types=srv_location_types_on,
     )
+    # Per-activity weights only for types a candidate offers (the default {} skips this entirely).
+    if scorer_spec is not None and scorer_spec["activity_weights"]:
+        scorer_spec = restrict_activity_weights_to_candidates(
+            scorer_spec, offered_activity_types(locations_df))
 
     solver_name = context.config("braunschweig.chainsolvers.solver") or DEFAULT_CHAIN_SOLVER
 

@@ -161,7 +161,9 @@ are the later calibration task.
 - **D11.** Only the activity types the candidates offer get an entry. Before, D2 also expanded to types the flags name
   but `_build_locations_df` does not emit (the MiD subtypes while the SrV categories place, the aggregate `leisure` under
   the leisure split), and chainsolvers' `setup` rejects a weight for a type no candidate offers: any non-empty map would
-  have stopped the production stage. The calibration's smoke test found it.
+  have stopped the production stage. The calibration's smoke test found it. A type the flags allow but no candidate of
+  the run's candidate set offers (a small region without a university, for example) is dropped as well, with a warning
+  naming it (`restrict_activity_weights_to_candidates`); it has no location the solver could score.
 - **D12.** `scripts/calibrate_secondary_scorer.py` sets the values (owner decisions 1 and 2 of the plan of #748): a log
   size term with `pot_weight` 1.0 for every purpose, and one distance weight per group, the group's potential columns
   together (the SrV category columns with their purpose), chosen against the SrV 2023 share of trips that leave the home

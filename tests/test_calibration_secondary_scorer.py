@@ -264,6 +264,11 @@ def test_size_induced_deviation_subtracts_the_strictest_grid_point():
 
 #: Homes and destinations in two SrV sample municipalities 10 km apart (ARS -> AGS 03101000, 03151009).
 _MUNICIPALITIES = {"031010000000": 0.0, "031515401009": 10_000.0}
+#: An external candidate outside the region (Hannover, AGS 03241001).
+_EXTERNAL_ID = "EXT03241001"
+#: Problems the fixture shapes: person 0's problem fails in every solve, person 3's single
+#: escort leg desires 60 km (only the external candidate is that far), person 84 is unbounded.
+_FAILED_PROBLEM, _LONG_LEG_PROBLEM, _UNBOUNDED_PERSON = 0, 3, 84
 
 #: Config values the stage's scorer spec reads, as in the production configuration.
 _SCORER_CONFIG = {
@@ -305,7 +310,12 @@ def _candidates(sc):
             row.update({column: float(rng.uniform(1.0, 500.0)) for column in potentials})
             row["geometry"] = geo.Point(x0 + rng.uniform(0, 3000), rng.uniform(0, 3000))
             rows.append(row)
-    frame = pd.DataFrame(rows)
+    # an external Gemeinde centroid (braunschweig.data.external_secondary_points: commune_id and
+    # location_id "EXT" + AGS), 60 km east of the region, where the forced long leg must end
+    external = {"location_id": _EXTERNAL_ID, "commune_id": _EXTERNAL_ID, "geometry": geo.Point(72_000.0, 1500.0)}
+    external.update({column: True for column in offers})
+    external.update({column: 250.0 for column in potentials})
+    frame = pd.DataFrame(rows + [external])
     frame["pot_shop"] = frame["pot_shop_daily"] + frame["pot_shop_non_daily"]
     return gpd.GeoDataFrame(frame, geometry="geometry", crs="EPSG:25832")
 
@@ -327,6 +337,11 @@ def _problems():
         problems.append({"person_id": person_id, "activity_index": 1, "size": len(purposes), "purposes": purposes,
                          "modes": ["car"] * n_legs, "travel_times": np.full(n_legs, 900.0),
                          "origin": homes[household_id][1], "destination": homes[household_id][1]})
+    # a chain without a fixed origin: the stage's fallback places it, the scorer never does
+    households[_UNBOUNDED_PERSON] = 0
+    problems.append({"person_id": _UNBOUNDED_PERSON, "activity_index": 0, "size": 2, "purposes": ["shop", "leisure"],
+                     "modes": ["car"] * 2, "travel_times": np.full(2, 900.0), "origin": None,
+                     "destination": homes[0][1]})
     return problems, pd.Series(households), pd.Series({h: ars for h, (ars, _) in homes.items()})
 
 
@@ -360,7 +375,8 @@ def smoke_run(tmp_path_factory):
         shop_subtype_decider=lambda mode, travel_time: next(cycles["shop"]),
         escort_location_decider=lambda: next(cycles["escort"]),
         srv_location_decider=lambda purpose, mode, distance: (next(cycles[purpose]), False))
-    assert not unbounded
+    assert unbounded == [_UNBOUNDED_PERSON]
+    plans_df.loc[plans_df["_problem_idx"] == _LONG_LEG_PROBLEM, "distance_meters"] = 60_000.0
     inputs = tool.assemble_inputs(
         problems, plans_df, locations_df=locations_df, candidates=candidates,
         person_households=person_households, household_homes=household_homes,
@@ -375,7 +391,10 @@ def smoke_run(tmp_path_factory):
     def recording_solve(solve_inputs, scorer_spec):
         calls.append(SimpleNamespace(plans_df=solve_inputs.plans_df, base_seed=solve_inputs.base_seed,
                                      scorer_spec=dict(scorer_spec)))
-        return tool.solve_plans(solve_inputs, scorer_spec)
+        result_df, failed = tool.solve_plans(solve_inputs, scorer_spec)
+        # one problem fails in every solve, as a problem carla raises on goes to the fallback
+        in_failed = result_df["unique_person_id"].str.endswith("#%d" % _FAILED_PROBLEM)
+        return result_df.loc[~in_failed], failed + [_FAILED_PROBLEM]
 
     report = tool.run_calibration(
         inputs,
@@ -462,11 +481,57 @@ def test_smoke_run_writes_the_report_per_group_and_grid_point(smoke_run):
 
 def test_model_municipality_ids_are_cut_from_ars_to_ags():
     tool = _tool()
-    out = tool.ags_from_ars(pd.Series(["031010000000", "031535401009", None]))
-    assert out.iloc[:2].tolist() == ["03101000", "03153009"]
-    assert pd.isna(out.iloc[2])
-    with pytest.raises(ValueError, match="12-digit"):
-        tool.ags_from_ars(pd.Series(["03101000"]))
+    out = tool.ags_from_ars(pd.Series(["031010000000", "031535401009", "EXT03241001", None]))
+    assert out.iloc[:3].tolist() == ["03101000", "03153009", "03241001"]
+    assert pd.isna(out.iloc[3])
+    for malformed in ("03101000", "EXT3241001", "EXT"):
+        with pytest.raises(ValueError, match="12-digit"):
+            tool.ags_from_ars(pd.Series([malformed]))
+
+
+def test_a_leg_to_an_external_candidate_leaves_for_its_municipality(smoke_run):
+    tool = _tool()
+    spec = tool.scorer_spec_for(smoke_run.inputs, tool.selected_scorer_config(smoke_run.report["selected_group_weights"]))
+    legs = tool.measure_legs(smoke_run.inputs, *tool.solve_plans(smoke_run.inputs, spec))
+    external = legs.loc[legs["location_id"] == _EXTERNAL_ID]
+    assert len(external) and (external["problem_idx"] == _LONG_LEG_PROBLEM).all()
+    assert (external["destination_municipality"] == "03241001").all()
+
+
+def test_fallback_legs_are_counted_by_purpose_and_reported_per_group(smoke_run, caplog):
+    import logging
+    tool = _tool()
+    secondary = smoke_run.inputs.legs.loc[smoke_run.inputs.legs["is_secondary"]]
+    failed = secondary.loc[secondary["problem_idx"] == _FAILED_PROBLEM]
+    for summary in (smoke_run.report["baseline"], smoke_run.report["selected"]):
+        by_purpose = summary["fallback_by_purpose"]
+        # the unbounded chain's shop and leisure legs and the failed problem's legs are counted
+        assert by_purpose["shop"]["n_unbounded"] == 1 and by_purpose["leisure"]["n_unbounded"] == 1
+        assert by_purpose["all"]["n_in_failed_problems"] == len(failed)
+        assert by_purpose["all"]["n_secondary_legs"] == len(secondary) + 2
+        assert by_purpose["all"]["fallback_share"] == pytest.approx((len(failed) + 2) / (len(secondary) + 2))
+        by_group = summary["fallback_by_group"]
+        for group, row in failed.groupby("calibration_group").size().items():
+            assert by_group[group]["n_in_failed_problems"] == row
+        assert by_group["pot_shop_daily"]["purpose_fallback_share"] == by_purpose["shop"]["fallback_share"]
+    with caplog.at_level(logging.WARNING):
+        table = tool.fallback_accounting({"shop": 7, "leisure": 50}, {"shop": 3}, {}, {"shop": 1})
+    assert table.loc["shop", "fallback_share"] == pytest.approx(4 / 11)
+    assert "WARNING" in caplog.text and "shop" in caplog.text and "leisure" not in caplog.text
+
+
+def test_bound_uses_the_desired_distance_of_the_measured_legs(smoke_run):
+    legs = smoke_run.inputs.legs
+    secondary = legs.loc[legs["is_secondary"]]
+    measured = secondary.loc[secondary["problem_idx"] != _FAILED_PROBLEM]
+    expected = measured.groupby("calibration_group")["desired_km"].mean()
+    grid_points = pd.read_csv(smoke_run.paths["grid_points_csv"])
+    for _, row in grid_points.iterrows():
+        assert row["mean_desired_km"] == pytest.approx(expected[row["calibration_group"]])
+        assert row["bound_km"] == pytest.approx(smoke_run.options.size_deviation_share * row["mean_desired_km"])
+    # the failed problem's leg would have changed the denominator
+    group = secondary.loc[secondary["problem_idx"] == _FAILED_PROBLEM, "calibration_group"].iloc[0]
+    assert expected[group] != pytest.approx(secondary.groupby("calibration_group")["desired_km"].mean()[group])
 
 
 def test_cached_stage_context_reads_aliases_and_configure_defaults(tmp_path):
