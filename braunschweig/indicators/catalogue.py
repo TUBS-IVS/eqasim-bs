@@ -18,7 +18,7 @@ CATALOGUE_FILE = Path(__file__).with_name("catalogue.yml")
 GROUPS = ("urban_structure", "travel_behaviour", "transport_system", "climate_impact")
 STATUSES = (
     "computed",                   # computed by a stage of this package from every archive
-    "pending_emission_factors",   # implemented; needs licensed HBEFA tables (#688) to produce values
+    "pending_emission_factors",   # implemented; needs the HBEFA 5.1 tables (#688) to produce values
     "offline_possible",           # computable after the run from the archive, not implemented yet
     "needs_external_data",        # needs data the model does not hold (named in the entry)
     "not_in_phase_1",             # needs a further model (dispersion, health, accidents)
@@ -26,6 +26,9 @@ STATUSES = (
 )
 _REQUIRED = ("id", "group", "plan_task", "name_en", "name_de", "definition", "unit", "sources", "model")
 _REQUIRED_MODEL = ("status", "method")
+# How the model can produce a MOB-06 relation (see the comment above ``hypotheses`` in catalogue.yml).
+MECHANISMS = ("input_inherited", "mechanistic", "emergent", "definitional")
+_REQUIRED_CONFOUNDER = ("id", "name_de", "hypotheses", "statement", "model_treatment", "sources")
 
 
 def load(path: Path = CATALOGUE_FILE) -> dict:
@@ -63,6 +66,18 @@ def validate_catalogue(catalogue: dict) -> None:
             errors.append(f"hypothesis {hypothesis.get('id')}: expected_sign must be + or -")
         errors += [f"hypothesis {hypothesis.get('id')}: unknown source {key!r}"
                    for key in hypothesis.get("sources") or [] if key not in sources]
+        if hypothesis.get("mechanism") not in MECHANISMS:
+            errors.append(f"hypothesis {hypothesis.get('id')}: mechanism {hypothesis.get('mechanism')!r} not in {MECHANISMS}")
+        if not hypothesis.get("sources"):
+            # MOB-06 asks for a literature basis per hypothesis; an unsourced one is an opinion.
+            errors.append(f"hypothesis {hypothesis.get('id')}: no source")
+    hypothesis_ids = {hypothesis.get("id") for hypothesis in catalogue.get("hypotheses") or []}
+    for confounder in catalogue.get("confounders") or []:
+        label = f"confounder {confounder.get('id', '<no id>')}"
+        errors += [f"{label}: missing {key}" for key in _REQUIRED_CONFOUNDER if not confounder.get(key)]
+        errors += [f"{label}: unknown hypothesis {key!r}" for key in confounder.get("hypotheses") or []
+                   if key not in hypothesis_ids]
+        errors += [f"{label}: unknown source {key!r}" for key in confounder.get("sources") or [] if key not in sources]
     for row in [*(catalogue.get("literature_crosswalk") or []), *(catalogue.get("framework_crosswalk") or [])]:
         target = row.get("maps_to")
         if target and target not in indicator_ids:
@@ -100,7 +115,7 @@ def check_coverage(catalogue: dict, produced: set, *, optional: set = frozenset(
 
 _STATUS_LABEL_DE = {
     "computed": "berechnet",
-    "pending_emission_factors": "implementiert, wartet auf HBEFA-Lizenz",
+    "pending_emission_factors": "implementiert, wartet auf die HBEFA-5.1-Tabellen",
     "offline_possible": "nachträglich berechenbar (noch nicht implementiert)",
     "needs_external_data": "braucht externe Daten",
     "not_in_phase_1": "braucht weiteres Modell (nicht Phase I)",
@@ -146,9 +161,14 @@ def write_xlsx(catalogue: dict, path: Path) -> None:
         "Katalog": pd.DataFrame(indicator_rows(catalogue)),
         "Hypothesen (MOB-06)": pd.DataFrame([{
             "ID": h["id"], "Erklärend": h["explanatory"], "Wirkung auf": h["outcome"],
-            "Erwartete Richtung": h["expected_sign"], "Begründung": h["statement"],
-            "Quellen": _source_label(catalogue, h.get("sources")),
+            "Erwartete Richtung": h["expected_sign"], "Wie das Modell sie erzeugt": h["mechanism"],
+            "Begründung": h["statement"], "Quellen": _source_label(catalogue, h.get("sources")),
         } for h in catalogue.get("hypotheses", [])]),
+        "Störgrößen (MOB-06)": pd.DataFrame([{
+            "ID": c["id"], "Störgröße": c["name_de"], "Betrifft Hypothesen": ", ".join(c["hypotheses"]),
+            "Befund": c["statement"], "Behandlung im Modell": c["model_treatment"],
+            "Quellen": _source_label(catalogue, c.get("sources")),
+        } for c in catalogue.get("confounders", [])]),
         "Literaturabgleich": pd.DataFrame([{
             "Quelle (Ausgangstabelle)": row["source"], "Indikator (Ausgangstabelle)": row["name"],
             "Katalog-ID": row.get("maps_to") or "", "Begründung / Anmerkung": row.get("reason", ""),

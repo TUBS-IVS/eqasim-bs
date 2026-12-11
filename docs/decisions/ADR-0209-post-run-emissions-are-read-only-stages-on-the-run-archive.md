@@ -216,8 +216,9 @@ already carries the contrib's level-of-service suffixes (`Satur.`, `St+Go`, `St+
   year per file and refuses a mixed file.
 - **B2. Conversion in Python, `braunschweig/emissions/hbefa51.py` (implementing session).** It writes the warm
   average and warm detailed tables in the contrib layout from one weighted 5.1 export at sub-segment level. The
-  average table is the `Weight`-weighted mean of the sub-segments; ASSUMPTION, to check against a 5.1 export at
-  vehicle-category level: HBEFA weights the same way. A1 placed the conversion in `braunschweig.data.hbefa`; it
+  average table is the `Weight`-weighted mean of the sub-segments; checked 2026-12-10 against HBEFA's own export at
+  vehicle-category level: equal on all 22,050 values up to a relative 1.7e-08 (run manifest
+  emissions-hbefa51-all-pollutants-2026-12-10). A1 placed the conversion in `braunschweig.data.hbefa`; it
   sits next to the other emissions modules instead, because it is a one-off tool run by the licence holder, not a
   stage, and the stage keeps reading finished tables.
 - **B3. Plug-in hybrids and bifuel cars: both energies weighted by their share of the vehicle-km (owner,
@@ -244,9 +245,22 @@ already carries the contrib's level-of-service suffixes (`Satur.`, `St+Go`, `St+
   a separate jar, never into the fork that decides the pipeline jar.
 - **Still open:** cold-start conversion (needs a 5.1 cold export and the list of ambient condition patterns);
   `CO2(total)`, `NO2` and PM2.5 (missing in the first exports; the `AirPollutionAnalysis` raster needs
-  `CO2_TOTAL`); the 5.1 name pair `PM10-nx` = `PM (non-exhaust)` is unverified until the list "Pollutant
+  `CO2_TOTAL`; done 2026-12-10, see B6); the 5.1 name pair `PM10-nx` = `PM (non-exhaust)` is unverified until the list "Pollutant
   definitions" is read; the export header showed the user role "(public)", to be checked against the licence
   account.
+- **B6. Which pollutants are converted (implementing session, 2026-12-10).** An export with every 5.1 pollutant
+  (47) holds 23 the contrib has a component for; 21 of them are converted, `Pb` and `SO2` are left out (below).
+  `hbefa51_pollutants.csv` lists all 47 with a status. Converted:
+  the 12 of B2 plus `CO2(total)`, `NO2`, `NH3`, `Benzene`, PM2.5 exhaust and non-exhaust, black carbon exhaust and
+  non-exhaust, and exhaust particle number (`PN23-ex` -> `PN`, ASSUMPTION_unverified like the PM2.5 pair). Left
+  out and counted in the report: `not_in_contrib` (cadmium and zinc, the aldehydes `HCHO` and `CH3CHO`, `HNCO`,
+  `HNO2`, toluene, xylene, positive wheel energy, non-exhaust particle number `PN23-nx`, and the
+  tyre/brake/road/resuspension split of non-exhaust PM and PN, whose PM sums `PM10-nx`/`PM2.5-nx` are converted) and `incomplete_in_export` (`Pb`, `SO2`: no row for the CNG, LNG and LPG sub-segments, so a
+  vehicle-category average would be wrong). Reverse a row by changing its status once the contrib or the export
+  covers it. The tool writes `FC_MJ` in MJ and `PN` as a particle count, not in grams; the summary stage
+  states the unit per pollutant in its columns `unit_total` and `unit_per_vehicle_km` (`totals.COMPONENT_BASE_UNITS`;
+  the outputs are described in the stage record `braunschweig.emissions.summary` and in
+  `docs/features/post-run-emissions.md`, "Outputs and units").
 
 ## Amendment 2026-12-08: optional stage for the emission events (#692)
 

@@ -40,7 +40,8 @@ Restricted datasets are never committed or redistributed.
 | [hbefa_emission_factors](../registry/data/hbefa_emission_factors.yml) | reference_table | restricted_delivery | `No fixed path. The four files are named by the config keys hbefa_cold_average_path,
 hbefa_warm_average_path, hbefa_cold_detailed_path and hbefa_warm_detailed_path, which have no default
 (stage braunschweig.data.hbefa). Keep the files outside the repository or under the gitignored
-; never commit them.
+; never commit them. Convention since 2026-12-10: the HBEFA 5.1 client in
+hbefa51/client/, raw exports in hbefa51/exports/ (gitignored by *).
 ` | -/-/o | YES |
 | [hsn_tsn_lookup](../registry/data/hsn_tsn_lookup.yml) | derived_input | scrape (`scripts/scrape_hsn_tsn.py`) | `data/braunschweig/kba/hsn_tsn_lookup.csv` | o/-/r | no |
 | [inkar_household_income](../registry/data/inkar_household_income.yml) | control, reference_table | manual_download | `data/braunschweig/E_Haushaltseinkommen.xls` | r/-/r | no |

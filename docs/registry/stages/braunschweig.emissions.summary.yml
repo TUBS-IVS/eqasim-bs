@@ -4,8 +4,9 @@ layer: analysis
 description: >-
   Reads the outputs of braunschweig.emissions.events and the view and pre-check of
   braunschweig.emissions.inputs and writes into its own stage directory: emissions_by_pollutant.csv (total
-  in kg over the whole simulated time, the part before 24:00, the after-24:00 share, grams per vehicle-km),
-  emissions_by_vehicle_group.csv (kg per pollutant and vehicle group with the group's vehicle-km) and
+  over the whole simulated time, the part before 24:00, the after-24:00 share, value per vehicle-km, and the
+  columns unit_total and unit_per_vehicle_km), emissions_by_vehicle_group.csv (total per pollutant and
+  vehicle group with unit_total and the group's vehicle-km) and
   emissions_summary_report.json (both tables plus archive, sha256 and Case of each HBEFA table, settings,
   sample size, fallback share by vehicle-km, excluded types). Totals come from the tool's per-vehicle-type
   file, which has no cut at 24:00; nothing is scaled again. Vehicle-km per vehicle type are measured from
@@ -14,7 +15,10 @@ description: >-
   heavy_truck), excluded (public transport, car passengers), unknown. Logs primary against fallback
   vehicle-km as a rate and warns above zero. Raises on a positive emission of an excluded type or of a type
   the pre-check did not see. All values are model output computed with the configured tables; the stage
-  compares them to nothing.
+  compares them to nothing. Units: the columns keep their names total_kg, before_24h_kg and
+  gram_per_vehicle_km, but hold kg and g per vehicle-km only for mass pollutants; FC_MJ is in GJ and MJ per
+  vehicle-km, PN in thousand particles and particles per vehicle-km, as unit_total and unit_per_vehicle_km
+  state per row (totals.COMPONENT_BASE_UNITS, ADR-0209 B6).
 lineage:
   type: braunschweig_new
   upstream: null
