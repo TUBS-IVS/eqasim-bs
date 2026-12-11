@@ -183,7 +183,31 @@
   code lists and identifiers would be fixed one-sidedly and probably rebuilt; the contract stays a proposal that
   records what the long table already holds.
 
+## Owner decisions of 2026-12-11
+
+Taken by the owner on the recommendations of the implementing session. Each is recorded here before it is carried
+out; nothing in the code depends on them yet, and the owner changes them.
+
+- **Selection (E1).** The catalogue keeps all 51 entries. A core set is marked for reporting: US01, US07, US12,
+  MB03, MB04, MB05, MB16, MB17, TS01, CI02, CI07, CI11. Not yet carried out: the catalogue has no core flag.
+- **CO2 quantity (E2).** CO2_rep (fossil CO2) for the CO2 rows, CO2e for the greenhouse-gas row. Not yet carried
+  out: the pollutant keys of the climate stage still have no default. The GWP set behind the CO2e stays open; it is
+  a fact to establish (what HBEFA and the BISKO factors use), not a choice.
+- **Upstream chain (E3).** The BISKO factor set of balance year 2024 (the values read on 2026-12-10, listed under
+  the open points). Not yet carried out: the factors are not committed as a reference table and CI02 is not computed.
+- **Partner work packages (settlement types, knowledge graph).** The transport work package does not wait for and
+  does not adapt to the layers or schemas of the partner work packages: it delivers its own outputs in its own zone
+  systems and its own long-table format, and the partners work with these data. Consequences: `export_contract` is
+  the format this work package delivers, no longer a proposal that waits for an agreement; the zone system
+  `settlement_type` stays an optional input, used once a layer is supplied, and no run depends on it. Not yet
+  carried out: the catalogue block and the report still call the contract a proposal, and nothing is exported.
+- Not decided: whether noise (CI08) is computed (no recommendation was made).
+
 ## Open points (owner)
+
+- (2026-12-11.) The selection, the CO2 quantity, the upstream factor table and the stance towards the partner work
+  packages are decided, see "Owner decisions of 2026-12-11"; the bullets below keep their wording as the record of
+  what was open. Still open: the GWP set, noise, the HBEFA 5.1 tables, and carrying the decisions out.
 
 - The HBEFA 5.1 tables (licence obtained 2026-12, preparation in issue 688); which CO2 quantity (CO2_rep vs
   CO2_TOTAL); the WTW factor table to commit (TREMOD/BISKO). Read 2026-12-10: the BISKO method paper (catalogue
