@@ -11,7 +11,10 @@ description: >-
   tool's outputs into its own stage directory (emissions_total.csv in kg; emissions_per_vehicle_type.csv and
   emissions_per_network_mode.csv in g; per-link files and grids) and emissions_events_report.json (tool
   class, arguments, sample size, grid size, runtime, output sizes). Raises when the tool finishes without
-  one of the three files the summary reads.
+  one of the four files it names in its result: emissions_total.csv and emissions_per_vehicle_type.csv
+  (read by braunschweig.emissions.summary), emissions_per_link.csv (files["per_link"], read by the
+  indicators lane) and emissions_per_network_mode.csv (read by no stage yet; required as a sign that the
+  tool ran to its end).
 lineage:
   type: braunschweig_new
   upstream: null
