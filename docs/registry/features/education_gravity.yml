@@ -46,7 +46,7 @@ evidence:
     instrumented: true
     log_marker: "primary %d/%d (%.1f%%), %s fallback %d (%.1f%%)"
     note: |
-      The adult draw logs the primary versus nearest-campus fallback rate (the shared fallback line of the gravity model, label education:adult_education); the venue stage logs kept and dropped venues. Measured rate in run adult-education-venues-2026-12-11: 100.0 % primary.
+      The adult draw logs the primary versus nearest-campus fallback rate (the shared fallback line of the gravity model, label education:adult_education); the venue stage logs kept and dropped venues. Measured rate: run manifest adult-education-venues-2026-12-11.
   reference:
     kind: committed
     path: eqasim-data/data/braunschweig/mid/mid2023_T43_school_distance_by_rs7.csv
