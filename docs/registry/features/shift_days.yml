@@ -131,7 +131,8 @@ evidence:
       SrV 2023 work-time class shares by home district and the Wolfsburg inputs (data records srv2023_work_time_class_by_home_kreis, srv2023_work_time_class_wolfsburg_inputs); the target built from them: target2026_work_time_class_by_kreis. Hitting the target is control fit, not validation.
 validation:
   state: unvalidated
-  runs: []
+  runs:
+  - incommuter-night-days-1pct-2026-12-11
   metric: null
   note: No PopulationSim run has executed the control yet; the two runs of the plan (control off and on) measure the fit against the pre-registered bound of ADR-0219 decision 11.
 assessment:
@@ -142,7 +143,7 @@ assessment:
     The control's fit, the diary numbers behind the early and late persons per district and the effect on the existing hard controls are measured by the two PopulationSim runs of the plan; the owner chooses the Wolfsburg rule (ADR-0219 decision 6).
   source: null
 notes: |-
-  Night days of commuters from outside (switch braunschweig.incommuters.night_days_enabled, ADR-0232, amends ADR-0219 decision 14): built and unit-tested; no run has measured them yet (a 1 % run through the scenario preparation is open, to be recorded in a run manifest). ASSUMPTION: they have night days as often as the residents at the same kind of place, their morning departure follows the residents' SrV table.
+  Night days of commuters from outside (switch braunschweig.incommuters.night_days_enabled, ADR-0232, amends ADR-0219 decision 14): built, unit-tested and run once at 1 % through the scenario preparation (run manifest incommuter-night-days-1pct-2026-12-11, a wiring check, not a validation). ASSUMPTION: they have night days as often as the residents at the same kind of place, their morning departure follows the residents' SrV table.
   Floor share of commuters from outside (switch braunschweig.incommuters.site_floor_shares_enabled, ADR-0219 decision 14 as built, ADR-0225): the same national and site-specific shares as the floors of the residents, applied as a minimum share of early and late days per site.
   Floors at the documented shift sites (ADR-0225): they rest on national, partly 2020 statistics applied to single sites (ASSUMPTION; the data records mikrozensus_shift_work_by_division, shift_site_sectors and shift_site_shift_shares name the limits), and a floor is a minimum, not a count. No run has measured their effect yet (run manifest of the full run of round two, pending).
   Open: the analysis stage on the plans (ADR-0219 decision 11, part 5 of #709) is not built; the acceptance bounds are decided, but no stage checks them on the plans yet.

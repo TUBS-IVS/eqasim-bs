@@ -4,7 +4,7 @@
 - **Numbering:** ADR-0232 is the id reserved for this part (checked free across all branches).
 - **Issue:** #709 (umbrella: workplaces 2025 and shift days).
 - **Amends:** [ADR-0219](ADR-0219-shift-days-come-from-a-work-time-class-control-and-a-workplace-exchange.md) decision 14 ("no night shift for them") and the amendment 2026-12-05 for the donors closed after midnight; builds on decision 13 (the residents' night shift day) and on [ADR-0225](ADR-0225-documented-shift-sites-get-a-floor-per-class-from-public-sector-statistics.md) (the night floor of a site).
-- **Numbers:** none. Values named here are keys and parameters set by this decision or reused from the residents' rule. The evidence is a 1 % run through the MATSim scenario preparation (open, see "Evidence").
+- **Numbers:** none. Values named here are keys and parameters set by this decision or reused from the residents' rule. The evidence is a 1 % run through the MATSim scenario preparation (see "Evidence").
 
 ## Context
 
@@ -44,4 +44,4 @@ ADR-0219 decision 14 gave the commuters from outside (in-commuters) early and la
 
 ## Evidence
 
-Tests: `tests/test_shift_incommuter_classes.py` (`test_evening_share_enters_the_whole_number_table`, `test_evening_donor_pool_holds_the_night_donors_entered_from_home`, `test_night_switch_off_gives_todays_frames`, `test_the_incommuter_stage_runs_the_night_days_on_the_residents_keys`), `tests/test_incommuters.py` (`test_night_day_starts_and_ends_at_the_workplace`, `test_a_night_day_without_a_fitting_morning_departure_is_counted_and_stops_above_the_limit`, `test_night_days_moved_out_of_their_windows_by_the_timetable_check_are_counted`, `test_readers_take_home_and_work_by_purpose`), `tests/test_incommuter_pt_connections.py` (`test_a_night_day_is_probed_trip_by_trip_and_shifted_within_its_own_first_departure`) and `tests/test_cordon_gate_facility_links.py`. The 1 % run through the MATSim scenario preparation is open; it is recorded in a run manifest when done, and no figures are stated here.
+Tests: `tests/test_shift_incommuter_classes.py` (`test_evening_share_enters_the_whole_number_table`, `test_evening_donor_pool_holds_the_night_donors_entered_from_home`, `test_night_switch_off_gives_todays_frames`, `test_the_incommuter_stage_runs_the_night_days_on_the_residents_keys`), `tests/test_incommuters.py` (`test_night_day_starts_and_ends_at_the_workplace`, `test_a_night_day_without_a_fitting_morning_departure_is_counted_and_stops_above_the_limit`, `test_night_days_moved_out_of_their_windows_by_the_timetable_check_are_counted`, `test_readers_take_home_and_work_by_purpose`), `tests/test_incommuter_pt_connections.py` (`test_a_night_day_is_probed_trip_by_trip_and_shifted_within_its_own_first_departure`) and `tests/test_cordon_gate_facility_links.py`. The 1 % run through the MATSim scenario preparation (switch on, off and the base commit) is recorded in the [run manifest](../runs/incommuter-night-days-1pct-2026-12-11.yml); its figures live there.
