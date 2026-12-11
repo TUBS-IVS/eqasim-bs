@@ -12,7 +12,7 @@ may only name run manifests (no run, no claim).
 |---|---|---|---|---|---|---|---|---|---|---|
 | [age_aware_composition](../registry/features/age_aware_composition.yml) | population | supported | off | -/-/A | 2 | -- | marker | assumption | unvalidated | pending |
 | [alkis_home_matching](../registry/features/alkis_home_matching.yml) | home | active | ON | A/A/- | 2 | -- | marker | none | unvalidated | pending |
-| [building_potentials_education](../registry/features/building_potentials_education.yml) | education | active | ON | A/A/- | 1 | -- | none | none | unvalidated | pending |
+| [building_potentials_education](../registry/features/building_potentials_education.yml) | education | active | ON | A/A/- | 3 | not claimed | marker | none | unvalidated | pending |
 | [building_potentials_secondary](../registry/features/building_potentials_secondary.yml) | secondary | active | ON | A/i/i | 1 | -- | none | committed | unvalidated | pending |
 | [building_potentials_work](../registry/features/building_potentials_work.yml) | work | active | ON | A/i/i | 2 | not claimed | none | none | unvalidated | pending |
 | [car_free_speed_cap](../registry/features/car_free_speed_cap.yml) | matsim | active | ON | A/A/A | 1 | proven | none | none | unvalidated | pending |

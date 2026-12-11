@@ -48,7 +48,9 @@ REPO = pathlib.Path(__file__).resolve().parents[1]
 #: braunschweig.indicators.climate, ADR-0221).
 #: 2026-12-08 on branch feature/i692-emission-events-stage: 83 (+1 braunschweig.emissions.vehicle_link_events, #692).
 #: 2026-12-10 on branch feature/i203-regular-work-locations: 84 (+1 braunschweig.synthesis.regular_locations.stage, #203).
-EXPECTED_SOURCE_HASHING_STAGES = 84
+#: 2026-12-10 on branch fix/i748-education-sites-once: 86 (+2 eqasim_common.data.osm.locations,
+#: eqasim_common.locations.education; both hash the education site rule module, ADR-0229).
+EXPECTED_SOURCE_HASHING_STAGES = 86
 
 #: Stages whose token holds a non-source part (data files, sizes) next to the module digests.
 _COMPOSITE_STAGES = {

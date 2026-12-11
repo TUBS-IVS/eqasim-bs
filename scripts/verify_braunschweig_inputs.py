@@ -236,6 +236,15 @@ INPUTS: List[Input] = [
               "not a level); not read by a stage yet.",
         optional=True,
     ),
+    Input(
+        name="B16 Kita site supplements (researched nursery establishments of three LSN units)",
+        rel_path="braunschweig/schools/kita_site_supplements.csv",
+        source="Committed with the repository (docs/registry/data/kita_site_supplements.yml); nothing to "
+               "download. Sources per row: kita_site_supplements_sources.csv in the same folder.",
+        notes="Facts from public municipal and operator web pages (retrieved 2026-12-10). Read by "
+              "braunschweig.data.schools.kita_facilities (config key kita_site_supplements_path); the "
+              "stage raises if it is missing.",
+    ),
 
     # --- C: Preprocessed ALKIS / ATKIS / OSM parquets ---------------------
     Input(
