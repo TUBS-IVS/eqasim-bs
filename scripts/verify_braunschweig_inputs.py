@@ -307,6 +307,17 @@ INPUTS: List[Input] = [
         notes="Own shift and night shares of sites whose division has no statistics row; read by the shift-work "
               "floor at documented sites (braunschweig.synthesis.shift_days.site_floors, issue #709).",
     ),
+    Input(
+        name="F9  Building-potential corrections, cumulative evidence set 2025",
+        rel_path="braunschweig/buildings/corrections_2025/manifest.portable.json",
+        source="Committed with the checkout (data record building_potential_corrections_2025); nothing to download.",
+        notes="Input of scripts/prepare_building_potentials_2025.py (ADR-0231): evidence tables, retail format table "
+              "and retail rule parameters. The release built from it (2025c) is not a required input.",
+        companion_files=["sources.csv", "site_uses.csv", "site_buildings.csv", "zone_references.csv",
+                         "transfers.csv", "footprints.gpkg", "retail_formats.csv", "retail_formats.json",
+                         "retail_rule_parameters.json", "ring_components_open.csv",
+                         "workplace-evidence/pin_updates.csv"],
+    ),
 
     # --- D: MATSim-only inputs --------------------------------------------
     Input(

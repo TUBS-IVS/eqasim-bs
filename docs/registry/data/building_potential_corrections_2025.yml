@@ -1,0 +1,63 @@
+dataset: building_potential_corrections_2025
+title: Cumulative evidence set, retail format table and retail rule parameters for the 2025 building-potential corrections
+provider: Derived in-repository from dated public sources (each row names its source in sources.csv), the 2025b workplace release and the review branches of issue #748.
+vintage: Year end 2025 (decisions are filtered by --as-of). Reference dates per row in site_uses.csv, sources.csv and zone_references.csv.
+geography: Eight districts of Grossraum Braunschweig, 880 traffic zones plus unzoned buildings.
+crs: EPSG:25832
+roles:
+- derived_input
+- spatial_input
+used_by:
+- braunschweig.data.building_potentials
+acquisition:
+  method: committed
+  script: scripts/prepare_building_potentials_2025.py
+  source: |
+    Folder eqasim-data/data/braunschweig/buildings/corrections_2025/ with manifest.portable.json (manifest-relative
+    paths; localize_manifest turns it into the untracked local manifest.json). One fact, one owner: the layout, the
+    columns and the open lists are in docs/codebase/notes/building-potential-corrections.md; the retail rule is
+    ADR-0231 (braunschweig/data/retail_plausibility.py). Tables: sources.csv, site_uses.csv, site_buildings.csv,
+    zone_references.csv, transfers.csv, footprints.gpkg, ring_components_open.csv, workplace-evidence/pin_updates.csv;
+    the retail format table retail_formats.csv (with retail_formats.json) and the rule parameters
+    retail_rule_parameters.json (format values, sales fractions, bounds: values and their sources live there only).
+  notes: |
+    This record replaces the four earlier records building_potentials_retail_2025, building_potentials_retail_work_2025,
+    building_potentials_education_2025 and building_potentials_other_2025 (staged candidates of the same script and the
+    same evidence set; retired, history in git). Their purpose-specific limitations are kept below.
+storage:
+  expected_path: eqasim-data/data/braunschweig/buildings/corrections_2025/
+  committed: true
+  local_only: false
+verification:
+  verifier_entry: F9
+  notes: |
+    Committed with git add -f past the eqasim-data/* rule (allowlist in .gitignore). The SHA-256 of every table of a
+    build is in that release's release.json (input_sha256), reproduced for 2025c in record building_potentials_2025c.
+    tests/test_year_end_2025_release.py rebuilds the cumulative release from these tables (data-gated).
+requirements:
+  synthesis: optional
+  matsim: not_needed
+  production: not_needed
+licensing:
+  license: Per file below; no supplier text and no supplier building layer is committed.
+  restricted: false
+  redistribution: allowed
+  notes: |
+    Attribution: "© OpenStreetMap contributors" (ODbL 1.0) for the OSM-derived columns and footprints.gpkg.
+    sources.csv, site_uses.csv, site_buildings.csv, zone_references.csv, transfers.csv, ring_components_open.csv and
+    workplace-evidence/pin_updates.csv: derived quantities and public evidence locators written for this repository;
+    each row names its source, none copies a supplier layer.
+    retail_formats.csv: derived classification only (retail format, size class and four flags per building id; the
+    supplier's building description and class text are NOT committed, the delivery record restricts their
+    redistribution), plus the map_shop_types column, OSM shop values under ODbL 1.0 (© OpenStreetMap contributors).
+    retail_formats.json: row counts and SHA-256 digests of the local inputs; no supplier content.
+    footprints.gpkg: building outlines from OpenStreetMap under ODbL 1.0 (© OpenStreetMap contributors).
+    retail_rule_parameters.json and manifest.portable.json: parameters and file names written for this repository.
+limitations: |
+  Tenant sales floors allocated by main store format are estimates, and every format value and sales fraction is an
+  ASSUMPTION or a sourced estimate named in its row. Full 2025 assortment inventories and zone totals are unavailable.
+  School footprint coverage is partial. Childcare reporting units, vocational programme enrolments and
+  institution-by-municipality university enrolments have different geographic and statistical scope. Public access and
+  dated closures establish only the stated uses; comparable building-level weekday attendance is unresolved at
+  operating venues. Site headcounts and observed FTE keep their original units; distributed workplace weights are
+  modelled and the institutional, municipal and district reference definitions differ.

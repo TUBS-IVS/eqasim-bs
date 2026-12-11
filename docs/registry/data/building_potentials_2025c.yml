@@ -1,0 +1,96 @@
+dataset: building_potentials_2025c
+title: Building potentials, release 2025c (retail rule, corrected evidence set, refitted shift-place weights)
+provider: Derived in-repository by scripts/prepare_building_potentials_2025.py from the 2025b release and the cumulative evidence set (record building_potential_corrections_2025); shift weights by scripts/estimate_shift_place_weight.py.
+vintage: Candidate dated 2025-12-31; municipal employees 30 June 2025, district ETR 2025 (as in 2025b); written 2026-12-10.
+geography: "The Braunschweig model area (ZGB); 39,787 buildings (2025b: 39,786; one OSM outline added, way/302287448)."
+crs: EPSG:25832
+roles:
+- derived_input
+- spatial_input
+used_by:
+- braunschweig.data.building_potentials
+acquisition:
+  method: derived
+  script: scripts/prepare_building_potentials_2025.py
+  source: |
+    python scripts/prepare_building_potentials_2025.py --as-of 2025-12-31 --release-id 2025c --manifest <local manifest
+    localized from corrections_2025/manifest.portable.json> --out-dir <dir>, then python scripts/estimate_shift_place_weight.py
+    --buildings <dir>/workplace/workplace_potentials.gpkg --building-municipalities <dir>/workplace/building_changes.csv
+    --building-release-label "buildings release 2025c" --out-dir <dir>/shift-fit. Inputs, parameters and their digests:
+    the evidence set and the rule in record building_potential_corrections_2025; the delivery in record
+    building_potentials_redistribution; the workplace controls as for 2025b (record building_potentials_workplaces_2025).
+  notes: |
+    Folder releases/2025c/ holds the release files of the build (building_potentials.gpkg with the twelve weights as
+    written by the evidence rules, release.json, decisions.csv, retail_rule_review.csv, ...), workplace/ (the model-readable
+    workplace_potentials.gpkg with building_changes.csv, release.json and the 2025 ledgers; building_potentials_path would point
+    here) and shift-fit/ (shift_place_weights.csv and its two variants, fitted on this building file). The weights table in
+    the checkout (svb/shift_place_weights.csv) is the 2025b fit and stays until the owner switches the default.
+    release.json records the workplace inputs by file name and SHA-256, not by local path.
+storage:
+  expected_path: eqasim-data/data/braunschweig/buildings/releases/2025c/workplace/workplace_potentials.gpkg
+  committed: false
+  local_only: true
+verification:
+  verifier_entry: null
+  notes: |
+    NOT the default: configs/base_bs.yml keeps building_potentials_path on release 2025b until the owner approves the
+    switch (plan Task 10). One fact, one owner: release.json of the folder owns the counts of the build (key retail_rule:
+    action counts per building and area, estimate basis, ring removals applied and superseded; row_counts;
+    unresolved_totals), its input_sha256 with input_sha256_basis owns the input digests, workplace/release.json owns the
+    workplace calibration (parameters, fill-factor bounds, nearest-polygon fallback, per-file digests).
+    Digests (SHA-256) of the build of 2026-12-11 (state after the final review; GeoPackage digests differ per build by their timestamps, the logical digest does not):
+    workplace/workplace_potentials.gpkg 7df17eb55a15d626fb4061e0bdb20ddcfd9ac1ecaacfbde5ed70b773aafc64aa;
+    building_potentials.gpkg e3f43ea9340d51b7154243296cdedbbd8f10f63de1add4e26208b5956932280c; release.json
+    2a2f7b647b9e636e27e7445f8a8b0073eba4756f12807828d1e147c9800e081d; workplace/release.json
+    ae17fef1024b248f9203b3d2263d4554f2653cf9b0fcda63519886fc0a0822f0; logical (release.json logical_sha256)
+    eed9cd85371e79b075cc449d36f7085422eb7d76d3519b04b7593b244f0ca7b2; shift-fit/shift_place_weights.csv
+    e526f5a9b695cd3ffccddde3f0a3b54fe133025c016926e009892a7674d7208a. Input digests: release.json input_sha256, with the basis
+    per input in input_sha256_basis (CSV and JSON inputs as committed text with CRLF read as LF, so a Windows and a Linux
+    checkout of one commit give the same digest; GeoPackages, workbooks and archives as raw bytes). Its entry manifest is the
+    digest of the untracked local manifest (it holds local absolute paths); the committed manifest.portable.json has the
+    text digest f4211e5068c7ba06efd8d7b553ce45a47f37d3c7786d5001f2017f2c962cd33a. Earlier local builds were renamed next to it and are not to be used: 2025c.superseded-2026-12-10
+    (digests taken from raw bytes, ring removals only where the rule carried the delivered value) and
+    2025c.superseded-2026-12-11 (same content, before the wording of the sales-fraction notes was corrected). Data-gated test:
+    test_release_2025c_loads_with_matching_shift_weights in tests/test_candidate_building_release.py (finds the release in
+    EQASIM_BS_BUILDINGS_CHECKOUT, this checkout or the main checkout).
+    What changed against 2025b, by field (sum over buildings, 2025b to 2025c): potential_work unchanged (595,400);
+    potential_university, potential_business and potential_lessons unchanged; potential_school 149,999 to 150,984.2;
+    potential_kindergarten 37,323 to 37,461; potential_retail_daily 908,859 to 747,829.84 (-17.7 %);
+    potential_retail_non_daily 777,989 to 704,650 (-9.4 %); potential_leisure 222,936 to 222,825.06; potential_errands
+    241,927.63 to 241,960.63; potential_sports 109,186.82 to 108,571.70; potential_meetup 35,905.89 to 35,904.60. The
+    delivery holds 39,786 buildings, 2025c 39,787 (one OSM outline added, way/302287448).
+    Open counts, by their owner: release.json unresolved_totals and unresolved_allocations (10,572 each) are ALL
+    zone-purpose cells (one row per zone and purpose in zone_purpose_review.csv, verdict unresolved). The reason: a zone total
+    can only be confirmed against an independent reference of kind complete, and zone_references.csv holds 13 rows, all of
+    kind partial; the build compares only the references dated like the as-of date (3 of 13, all retail daily), and
+    drops the 10 of another date (the school references of 2025-08-28) with the log line "[building corrections] zone
+    references: 3 of 13 dated 2025-12-31 are compared, 10 of other dates are not". Even the 3 compared cells stay
+    unresolved (partial reference). The cells are not a defect of one input: no cell has a complete independent total.
+    Ring components without a removal are listed in corrections_2025/ring_components_open.csv (none at present). Fill-factor
+    flags of the workplace calibration: workplace/municipality_ledger.csv, column fill_factor_flag. Work weights: the 226
+    buildings joined to a municipality by the nearest-polygon fallback (0.6 % of the buildings) hold no work weight
+    (workplace/release.json nearest_fallback).
+    Shift weights: early 5.39 (fit on 18 units); late and evening at the cap of 50 because the fitted rate at ordinary places
+    is not positive (ASSUMPTION at the bound).
+    Research archive (corrections_2025/research-archive/building-potentials-2025-research-2026-12-11.zip, local, not
+    committed): 71 files plus MANIFEST.txt, 2,462,660 bytes, zip SHA-256
+    e68951a71b427f3d3db6fd4d1d738f461d6d5ea7b758ca149badeb37ad1d5a5d. The file list with origin, size and SHA-256 per
+    file is MANIFEST.txt inside the zip (one owner). Text copies in the archive have the user name replaced by <user> and
+    home paths by <home> (column scrubbed of MANIFEST.txt, with the hash of the unchanged source file); the source files are
+    unchanged. It holds the review reports, the Codex task reviews, the decision tables, the build scripts of r04 to r06 and
+    the generator of the ring-removal rows (build-scripts/ring-removals-2026-12-10/regenerate_ring_removals.py). It replaces
+    the zip of 2026-12-10 (70 files, SHA-256 d4ad4afe823cf24d5c9586f5490460a9c5e3b8a90dc5c8b87d087253247725b0), which held
+    the user name in three reports.
+requirements:
+  synthesis: optional
+  matsim: not_needed
+  production: not_needed
+licensing:
+  license: Derived from supplier release 08 (ALKIS and OpenStreetMap), subject to supplier redistribution terms.
+  restricted: true
+  redistribution: restricted
+limitations: |
+  Candidate, not validated against observed building-level quantities (no reference run). The 2025 municipal
+  work totals are controls, not validation; retail values rest on the format table and its assumptions (record
+  building_potential_corrections_2025). Shift-place weights are a pilot fit (record shift_place_weights): the late and
+  evening weights sit at the cap, so they are an ASSUMPTION at the bound, not an estimate.

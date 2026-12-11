@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "delivery": {
+    "vintage": "Delivery 2026-10-20; historical control years differ or are unknown",
+    "sha256": "84af5b19bb36646923c08d4fc98b92215cc189b920874c182e3cbcbfdbc0e67f",
+    "path": "../08_redistribution.gpkg"
+  },
+  "effective": {
+    "vintage": "Effective 2025b, released 2026-12-03",
+    "sha256": "a794a0ce229b0b3fd5f6143809b24d64d9bd947b7ef9606e20869aa290bb9ddf",
+    "path": "../releases/2025b/workplace_potentials.gpkg"
+  },
+  "sources": "sources.csv",
+  "site_uses": "site_uses.csv",
+  "site_buildings": "site_buildings.csv",
+  "zone_references": "zone_references.csv",
+  "transfers": "transfers.csv",
+  "footprints": "footprints.gpkg",
+  "retail_rule": {
+    "formats": "retail_formats.csv",
+    "parameters": "retail_rule_parameters.json"
+  },
+  "statistical_references": {
+    "childcare": "LSN K2300112, licensed places and establishments 2025-03-01",
+    "work": "GENESIS municipal SvB 2025-06-30, ETR 2025 district totals, ADR-0216 site pins; reviewed 2025 site updates",
+    "school": "LSN school register: ABS 2025-08-28, BBS 2025-11-15; counts stay separate"
+  },
+  "workplace": {
+    "employees_workbook": "../../13111-01-03-5.xlsx",
+    "suppressed_priors": "../../svb/svb_workplace_suppressed_cell_priors.csv",
+    "pinned_sites": "../../svb/workplace_pinned_sites.csv",
+    "municipalities_zip": "../../../germany/vg250-ew_12-31.utm32s.gpkg.ebenen.zip",
+    "kreis_totals_table": "../../svb/etr2025_employed_by_kreis.csv",
+    "pin_updates": "workplace-evidence/pin_updates.csv"
+  }
+}
