@@ -4,17 +4,20 @@ layer: analysis
 description: 'Measures on the cached synthesis what the shift-days feature delivers on the plans and evaluates the
   pre-registered acceptance points 5 to 8 and the cross-check by destination of ADR-0219 decision 11, plus the
   run-time condition of ADR-0224 that the first-departure model changes no class. Per person it writes the
-  work-time class as PopulationSim counted it, in the trip table before the first-departure model, as built and on
-  the reporting day; a day that is gone carries its reason (home-office day, commute-day absence, general absence,
-  no trips) and is outside numerator and denominator of every reporting-day share. From that: the retention per
-  class and step, the comparison by home district (target, counted share, meets_target, reporting-day share, SrV
-  share with its interval), by destination group (residents of the surveyed districts against SrV, with the
-  exchange''s person counts per group in their own columns), the place table (towns, place types, sites; floor
-  sites with their floors from exchange_site_floors.csv, residents and commuters from outside apart), the diaries
-  behind each class per home district and floor site, the night days by outcome and the commuters from outside
-  against the expectation their allocation used. Writes
-  <output_path>/<work_time_classes_output_subdir>/ (default analysis/work_time_classes_vs_srv). The bases, the
-  steps, the precedence of the reasons and the outputs are owned by the module docstring.'
+  work-time class as PopulationSim counted it (re-derived from the executed donor diary with the seed''s own
+  derivation, because the population carries no seed column), in the trip table before the first-departure model,
+  as built and on the reporting day; a removed day carries its reason (home-office day, commute-day absence,
+  general absence) and is outside numerator and denominator of every reporting-day share, while a person without
+  trip rows is a loss of the step. From that: the retention per class and step, the comparison by home district
+  (target, counted share, meets_target, reporting-day share, SrV share with its interval; the region row on the
+  surveyed districts), by destination group (residents of the surveyed districts against SrV, with the exchange''s
+  person counts per group in their own columns), the place table (towns and place types, sites, the shift-type
+  buildings of mixed sites, the distribution over the place types; floor sites with their floors from
+  exchange_site_floors.csv; residents and commuters from outside apart, raw and scaled), the diaries behind each
+  class per home district and floor site, the night days by outcome and the commuters from outside against the
+  expectation their allocation used. Writes <output_path>/<work_time_classes_output_subdir>/ (default
+  analysis/work_time_classes_vs_srv). The bases, the steps, the reasons, the place comparisons and the outputs are
+  owned by the module docstring.'
 lineage:
   type: braunschweig_new
   upstream: null
@@ -38,26 +41,42 @@ decisions:
 - ADR-0219
 - ADR-0224
 - ADR-0225
-notes: 'Reads the class rules of braunschweig.calibration.work_time_classes and the class before the first-departure
-  model with departure_time_model.classes_at_offset; the destination groups and the Wilson interval are imported
-  from scripts/extract_srv_work_time_classes.py (the builder of the committed SrV tables), the target path and the
-  control''s universe from braunschweig.popsim.kreis_attribute_control, the acceptance rule and the effective number
-  of diaries from braunschweig.analysis.population_validation.control_acceptance. Stage names, report file names,
-  switch keys and state values of the reporting-day stage, the exchange stage and the in-commuter stage are pinned
-  as literals against their owners by tests/test_work_time_classes_vs_srv.py, so their closures stay out of the
-  token.
+notes: 'The class as PopulationSim counted it: mid.participation.derive_work_time_class_seed over the MiD Wege
+  (mid.donor.load_mid_wege from braunschweig.population.popsim.mid_dir; the donor source must be mid) with the trip
+  build''s four flags read under the shared config_keys keys and defaults, mapped onto every person by
+  mid.participation.map_category_from_plan_source through the diary key of control_acceptance.diary_keys on
+  synthesis.population.sampled (the frame the trip build reads). With the control off it is the class the control
+  would have counted. The class before the first-departure model comes from departure_time_model.classes_at_offset.
+
+  Imports: the destination groups and the SrV table names come from scripts/extract_srv_work_time_classes.py (the
+  builder of the committed tables, which stays byte-identical because its code digest is in their headers;
+  importing it runs its module level, which puts the repository root on sys.path when missing); the binomial
+  interval from braunschweig.calibration.srv_absence.wilson_interval; the target path and the control''s universe
+  from braunschweig.popsim.kreis_attribute_control; the acceptance rule and the effective number of diaries from
+  braunschweig.analysis.population_validation.control_acceptance. Stage names, report file names, the columns and
+  grouping values read from the exchange reports, switch keys and state values of the reporting-day stage, the
+  exchange stage and the in-commuter stage are pinned as literals against their owners by
+  tests/test_work_time_classes_vs_srv.py, so the closures of those stages stay out of the token.
 
   Switches: every switch of the shift-days plan is read with its owner''s key and default and named with its state
-  in summary.md; a switch that a later part of #709 adds and that this code state does not declare is reported as
-  "not available". A feature that is off gives an empty table and a note; a feature that is on but whose report is
-  missing raises (night_day_outcomes.csv of the reporting-day stage, exchange_by_site.csv and
-  exchange_site_floors.csv of the exchange, shift_classes in incommuters_report.json).
+  in summary.md; a switch this code state does not declare is reported as "not available". A feature that is off
+  gives an empty table and a note; a feature that is on but whose report is missing raises (night_day_outcomes.csv
+  of the reporting-day stage, exchange_by_site.csv and exchange_site_floors.csv of the exchange, shift_classes in
+  incommuters_report.json). Points 5 to 8 always write a row; where nothing can be judged, passed is empty and the
+  note says why.
 
-  Fallback transparency: persons without a home district, residents at work whose workplace has no place,
-  destinations outside the region and commuters from outside without a readable work stay are logged as rates and
-  written to work_time_classes_vs_srv_report.json.
+  Fallback transparency: persons without a home district or a diary key, residents with a trip to the own workplace
+  but no assigned workplace, residents at work whose workplace has no place, destinations outside the region,
+  commuters from outside whose workplace has no row in the places frame and those without a readable work stay are
+  logged as rates (a warning above WARN_FALLBACK_SHARE) and written to work_time_classes_vs_srv_report.json.
 
-  validate() hashes the helper modules and their import closure and holds the CRLF-neutral content hash of the
-  three committed tables it reads (a missing table raises). Tests: tests/test_work_time_classes_vs_srv.py (a
-  30-person fixture through execute(), against the committed tables). The floors shown in places.csv are an
-  ASSUMPTION (ADR-0225); nothing this stage writes is an independent validation (summary.md states the limits).'
+  Left out against the December plan (Task 12): the school mix (judged on the PopulationSim runs by
+  scripts/evaluate_work_time_class_runs.py); summary.md names this limit.
+
+  validate() hashes the helper modules and their import closure (the seed derivation''s and the first-departure
+  model''s trip-build helpers, the district-control registry, the helpers of the SrV table builder) and holds the
+  CRLF-neutral content hash of the three committed tables it reads (a missing table raises); provenance.json repeats
+  those digests. The MiD Wege file is not in the token, as in the trip build (braunschweig.popsim.trips_stage) that reads the same file: a changed delivery does not devalidate a cached result by itself. Tests:
+  tests/test_work_time_classes_vs_srv.py (a 30-person fixture with a MiD Wege file through execute(), against the
+  committed tables). The floors shown in places.csv are an ASSUMPTION (ADR-0225); nothing this stage writes is an
+  independent validation (summary.md states the limits).'

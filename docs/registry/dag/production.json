@@ -1146,6 +1146,10 @@
   ],
   [
    "synthesis.population.sampled",
+   "braunschweig.analysis.synthesis.work_time_classes_vs_srv"
+  ],
+  [
+   "synthesis.population.sampled",
    "synthesis.population.enriched"
   ],
   [
