@@ -11,7 +11,7 @@ A=active, s=supported, i=inactive (wired, off), -=not used.
 
 - Production population method (resolved config): `popsim_mid`
 - `mode_choice` in the resolved production config: `False` -- no calibrated modal split exists; run mode shares are not behaviourally validated, and mode-share convergence is stability, not validation.
-- Features: 127 | stages: 149 | datasets: 141 | ADRs: 225 | run manifests: 145
+- Features: 127 | stages: 150 | datasets: 144 | ADRs: 226 | run manifests: 145
 
 ## Population synthesis
 
@@ -133,7 +133,7 @@ A=active, s=supported, i=inactive (wired, off), -=not used.
 
 ## Secondary locations
 
-10 stage(s), 9 in the production DAG. Datasets: `bosserhof_mappings`, `vg250_ew`
+11 stage(s), 10 in the production DAG. Datasets: `bosserhof_mappings`, `vg250_ew`, `zensus2022_grid_cells`
 
 | Feature | Lifecycle | Prod | Pipelines | Validation | Issue |
 |---|---|---|---|---|---|
