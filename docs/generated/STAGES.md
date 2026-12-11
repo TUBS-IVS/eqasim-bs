@@ -53,6 +53,7 @@ the DAG node names; aliased seams list their per-workflow resolution).
 | [braunschweig.data.mid.references](../registry/stages/braunschweig.data.mid.references.yml) | validation | braunschweig_new | -- | -/-/A | -- | -- |
 | [braunschweig.data.mid.zones](../registry/stages/braunschweig.data.mid.zones.yml) | behavior | braunschweig_new | -- | -/-/A | -- | -- |
 | [braunschweig.data.osm](../registry/stages/braunschweig.data.osm.yml) | spatial | braunschweig_new | x | A/A/A | -- | -- |
+| [braunschweig.data.schools.adult_learning_venues](../registry/stages/braunschweig.data.schools.adult_learning_venues.yml) | education | braunschweig_new | x | A/A/- | -- | education_gravity |
 | [braunschweig.data.schools.facilities](../registry/stages/braunschweig.data.schools.facilities.yml) | education | braunschweig_new | x | A/A/- | -- | education_gravity |
 | [braunschweig.data.schools.kita_facilities](../registry/stages/braunschweig.data.schools.kita_facilities.yml) | education | braunschweig_new | x | A/A/- | -- | building_potentials_education |
 | [braunschweig.data.schools.university_facilities](../registry/stages/braunschweig.data.schools.university_facilities.yml) | education | braunschweig_new | x | A/A/- | -- | building_potentials_education, student_flows |
