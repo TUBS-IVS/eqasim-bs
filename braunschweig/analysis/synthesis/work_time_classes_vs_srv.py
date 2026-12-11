@@ -6,27 +6,46 @@ first-departure model (ADR-0224), moves the persons with a shift day towards shi
 (ADR-0219 decision 10, ADR-0225), moves the closure of night days to the morning (decision 13) and gives the commuters
 from outside early and late days (decision 14). This stage measures on the plans what arrives, per person and step,
 and evaluates the pre-registered acceptance points 5 to 8 and the cross-check by destination of ADR-0219 decision 11.
-It reads cached synthesis stages and stage reports only (no simulation) and writes report files only.
+It reads cached synthesis stages, stage reports and the MiD Wege file only (no simulation) and writes report files.
 
-Steps per person (:func:`class_by_step`): the class as PopulationSim counted it (the seed column ``work_time_class``
-of the population); in the trip table BEFORE the first-departure model (every trip moved back by the person's
-:data:`~braunschweig.popsim.departure_time_model.OFFSET_COLUMN`, read with
-:func:`~braunschweig.popsim.departure_time_model.classes_at_offset`); in the trip table as built; on the reporting day.
-Where the day is gone the value is the reason (:data:`DAY_GONE_REASONS`), never a gap: ``commute_day_absence``,
-``general_absence`` and ``home_office_day`` in the precedence of
-:func:`braunschweig.synthesis.commute_day.plan_replacement.build_day_trips`, and ``no_trips`` for a person without a
-row in the table. A person whose day is gone is outside the numerator AND the denominator of every share on the
-reporting day (and of the retention step that removed the day); the reason is counted beside the share.
+Steps per person (:func:`class_by_step`):
+
+1. the class as PopulationSim counted it (:func:`counted_classes`): the population carries no seed column, so the
+   class is derived from the donor diary every person executes, exactly as the PopulationSim seed derives it
+   (``mid.participation.derive_work_time_class_seed`` over the MiD Wege with the trip build's flags, mapped through
+   the plan source by ``mid.participation.map_category_from_plan_source``; the diary key is
+   ``control_acceptance.diary_keys`` of ``synthesis.population.sampled``, the frame the trip build reads). With the
+   control off it is the class the control would have counted (the summary says so);
+2. in the trip table BEFORE the first-departure model (every trip moved back by the person's
+   :data:`~braunschweig.popsim.departure_time_model.OFFSET_COLUMN`, read with
+   :func:`~braunschweig.popsim.departure_time_model.classes_at_offset`);
+3. in the trip table as built;
+4. on the reporting day.
+
+Where a trip table holds no row of the person the value is ``no_trips``. On the reporting day the reasons
+``commute_day_absence``, ``general_absence`` and ``home_office_day`` (:data:`REMOVED_DAY_REASONS`, in the precedence
+of :func:`braunschweig.synthesis.commute_day.plan_replacement.build_day_trips`) name a REMOVED day: such a person is
+outside the numerator AND the denominator of every share on the reporting day and of the retention of the step that
+removed the day, and is counted by reason beside the share. ``no_trips`` is no removal: in retention it is a loss
+charged to the step whose table holds no row (:func:`retention`).
 
 Bases (the SrV bases of ``scripts/extract_srv_work_time_classes.py``): the comparison by home district counts the
 persons of the control's universe with a WORK-PURPOSE trip on the reporting day (business-only days included, class
 ``other``); the comparison by destination, the place table and the diaries count the persons with a trip to the OWN
-workplace that day. An assigned workplace alone is neither.
+workplace that day. An assigned workplace alone is neither. The SrV region row (``03ZGB``) covers the surveyed
+districts only, so the region row of the model is built from the residents of those districts too.
 
-Fallback transparency: persons without a home district, residents at work whose workplace has no place, destinations
-outside the region and commuters from outside without a readable work stay are counted, logged as rates and written to
-:data:`REPORT_NAME`. A report of a feature that is ON but missing raises (FileNotFoundError / KeyError naming it); a
-feature that is OFF gives an empty table and a note, never an error.
+The place table (:func:`place_table`) follows the rule of the December plan: a town and place type is compared with
+the town's ordinary places; a site whose buildings are all shift places is compared with the ordinary places of its
+town WITHOUT the site's own buildings; at a site with both kinds of buildings a row of its shift-type buildings is
+compared with the site's own ordinary buildings, and the whole site is shown beside, not judged.
+
+Fallback transparency: persons without a home district, persons without a diary key, residents with a trip to the
+own workplace but no assigned workplace, residents at work whose workplace has no place, destinations outside the
+region, commuters from outside whose workplace the places frame does not know and those without a readable work stay
+are counted, logged as rates (a warning above :data:`WARN_FALLBACK_SHARE`) and written to :data:`REPORT_NAME`;
+nothing is dropped by a silent inner join. A report of a feature that is ON but missing raises (FileNotFoundError /
+KeyError naming it); a feature that is OFF gives an empty table and a note, never an error.
 
 Outputs under ``<output_path>/<work_time_classes_output_subdir>/``: ``class_by_step.csv``, ``retention.csv``,
 ``by_home.csv``, ``by_destination.csv``, ``places.csv`` (with a ``#`` header line: the floors are an ASSUMPTION),
@@ -47,14 +66,21 @@ import pandas as pd
 from braunschweig import provenance as run_provenance
 from braunschweig import synpp_tokens
 from braunschweig.analysis.population_validation import control_acceptance as _control_acceptance
+from braunschweig.calibration import srv_absence as _srv_absence
 from braunschweig.calibration import srv_distance_targets as _srv_distance_targets
 from braunschweig.calibration import work_time_classes as _wtc
 from braunschweig.popsim import departure_time_model as _departure_time_model
 from braunschweig.popsim import kreis_attribute_control as _kac
+from braunschweig.popsim.mid import donor as _mid_donor
+from braunschweig.popsim.mid import participation as _participation
 from braunschweig.popsim.stage import config_keys as _config_keys
 from braunschweig.synthesis.shift_days import night_return as _night_return
 from braunschweig.synthesis.shift_days import place_fit as _place_fit
 from braunschweig.synthesis.shift_days import places as _places
+# Read for GROUPS, TABLE_HOME and TABLE_DESTINATION only: the builder of the committed SrV tables owns the destination
+# groups and the table names, and must stay byte-identical (its code digest is in the tables' headers), so they cannot
+# move into a package module. Importing it runs its module level, which puts the repository root on sys.path when it
+# is missing (a no-op in a pipeline run from the repository root) and imports its helpers (hashed below).
 from scripts import extract_srv_work_time_classes as _srv_tables
 
 LOGGER = logging.getLogger("braunschweig.analysis.synthesis.work_time_classes_vs_srv")
@@ -63,9 +89,14 @@ _LOG_TAG = "[work_time_classes_vs_srv]"
 KEY_SUBDIR = "work_time_classes_output_subdir"
 DEFAULT_SUBDIR = "analysis/work_time_classes_vs_srv"
 REPORT_NAME = "work_time_classes_vs_srv_report.json"
+#: Share of a fallback (module docstring) above which its rate is logged as a warning. ASSUMPTION: a parameter set
+#: here, not a measured share; each rate is in the report whatever its size.
+WARN_FALLBACK_SHARE = 0.01
 
-# Stages read.
+# Stages read. The four module paths below are pinned by tests/test_work_time_classes_vs_srv.py
+# (test_the_pinned_literals_are_their_owners_own: each is an importable stage module).
 ENRICHED_STAGE = "synthesis.population.enriched"
+SAMPLED_STAGE = "synthesis.population.sampled"
 TRIPS_STAGE = "synthesis.population.trips"
 DAY_TRIPS_STAGE = "braunschweig.synthesis.commute_day.trips_day_stage"
 HOME_ZONES_STAGE = "synthesis.population.spatial.home.zones"
@@ -84,9 +115,17 @@ PLACES_STAGE = "braunschweig.synthesis.shift_days.workplace_places_stage"
 ABSENCE_STAGE = "braunschweig.synthesis.day_absence.absence_stage"
 #: ``braunschweig.synthesis.incommuters.REPORT_FILE``
 INCOMMUTER_REPORT_FILE = "incommuters_report.json"
-#: ``workplaceEXCHANGE_BY_SITE_NAME`` and ``.SITE_FLOORS_NAME``
+#: ``workplace_exchange_stage.BY_SITE_NAME`` and ``.SITE_FLOORS_NAME``
 EXCHANGE_BY_SITE_NAME = "exchange_by_site.csv"
 EXCHANGE_SITE_FLOORS_NAME = "exchange_site_floors.csv"
+#: The ``grouping`` values and columns read from the two exchange reports (``workplace_exchange_stage._by_site`` and
+#: ``_site_floor_table``).
+FLOOR_GROUPING_SITE, FLOOR_GROUPING_TOWN, BY_SITE_GROUPING_TOWN_PLACE_TYPE = "site", "town", "town_place_type"
+FLOOR_COLUMNS = ("share_source", "floor_share", "base_persons", "floor_persons", "slots", "reserved", "paired",
+                 "shortfall", "paired_shortfall", "binding", "persons_before", "persons_without_floors",
+                 "persons_after")
+FLOOR_KEY_COLUMNS = ("grouping", "id", "shift_class")
+BY_SITE_COLUMNS = ("grouping", "town", "work_time_class", "persons_before", "persons_after")
 #: ``plan_replacement.STATE_ABSENT``, ``.STATE_HOME`` and ``.STATE_PRESENT_GENERAL``
 STATE_ABSENT, STATE_HOME, STATE_PRESENT_GENERAL = "absent", "home", "present"
 
@@ -102,8 +141,8 @@ KEY_SITE_FLOORS_ENABLED, DEFAULT_SITE_FLOORS_ENABLED = "braunschweig.shift_days.
 #: ``incommuter_classes.KEY_ENABLED`` / ``DEFAULT_ENABLED``
 KEY_INCOMMUTER_CLASSES_ENABLED = "braunschweig.incommuters.shift_days_enabled"
 DEFAULT_INCOMMUTER_CLASSES_ENABLED = True
-KEY_CORDON_ENABLED = "cordon_enabled"
-DEFAULT_CORDON_ENABLED = False  # the in-commuter stage's own default (braunschweig.synthesis.incommuters.configure)
+#: The in-commuter stage's key and default (``braunschweig.synthesis.incommuters.configure``).
+KEY_CORDON_ENABLED, DEFAULT_CORDON_ENABLED = "cordon_enabled", False
 KEY_KEEP_WORK_TIME_CLASS = _config_keys.KEY_DEPARTURE_TIME_KEEP_WORK_TIME_CLASS
 KEY_WORK_TIME_CLASS_CONTROL = _config_keys.KEY_WORK_TIME_CLASS_CONTROL
 #: ``incommuter_classes.KEY_SITE_FLOOR_SHARES_ENABLED`` / ``DEFAULT_SITE_FLOOR_SHARES_ENABLED``: the commuters from
@@ -118,6 +157,16 @@ SWITCH_KEYS = (KEY_KEEP_WORK_TIME_CLASS, KEY_WORK_TIME_CLASS_CONTROL, KEY_EXCHAN
                KEY_MORNING_RETURN_ENABLED, KEY_INCOMMUTER_CLASSES_ENABLED, KEY_INCOMMUTER_SITE_FLOOR_SHARES_ENABLED,
                KEY_INCOMMUTER_NIGHT_DAYS_ENABLED, KEY_COMMUTE_DAY_STATE_ENABLED, KEY_DAY_ABSENCE_ENABLED,
                KEY_CORDON_ENABLED)
+#: The MiD donor directory and source, read with the trip build's keys (``braunschweig.popsim.trips_stage.configure``
+#: declares the directory without a default and the source with ``"mid"``).
+KEY_MID_DIR = "braunschweig.population.popsim.mid_dir"
+KEY_SOURCE, DEFAULT_SOURCE = _config_keys.KEY_SOURCE, "mid"
+#: The trip-build flags the seed derivation needs, read with the shared keys and defaults of ``config_keys`` (the
+#: trip build and the PopulationSim stage read the same).
+SEED_FLAG_KEYS = ((_config_keys.KEY_EXCLUDE_RBW_LEGS, _config_keys.DEFAULT_EXCLUDE_RBW_LEGS),
+                  (_config_keys.KEY_DROP_LEADING_ARRIVE_HOME_LEG, _config_keys.DEFAULT_DROP_LEADING_ARRIVE_HOME_LEG),
+                  (_config_keys.KEY_TIME_IMPUTATION_MODE, _config_keys.DEFAULT_TIME_IMPUTATION_MODE),
+                  (_config_keys.KEY_MID_DAY_PLACEMENT, _config_keys.DEFAULT_MID_DAY_PLACEMENT))
 
 # Vocabulary.
 CLASSES = _wtc.CLASSES
@@ -127,7 +176,9 @@ HOME_OFFICE_DAY = "home_office_day"
 COMMUTE_DAY_ABSENCE = "commute_day_absence"
 GENERAL_ABSENCE = "general_absence"
 NO_TRIPS = "no_trips"
-DAY_GONE_REASONS = (COMMUTE_DAY_ABSENCE, GENERAL_ABSENCE, HOME_OFFICE_DAY, NO_TRIPS)
+#: Reasons of a removed reporting day: outside numerator and denominator (module docstring).
+REMOVED_DAY_REASONS = (COMMUTE_DAY_ABSENCE, GENERAL_ABSENCE, HOME_OFFICE_DAY)
+DAY_GONE_REASONS = REMOVED_DAY_REASONS + (NO_TRIPS,)
 COLUMN_COUNTED = "class_popsim"
 COLUMN_BEFORE = "class_trips_before_time_model"
 COLUMN_BUILT = "class_trips_built"
@@ -137,7 +188,6 @@ STEPS = (("trip_build", COLUMN_COUNTED, COLUMN_BEFORE),
          ("first_departure_model", COLUMN_BEFORE, COLUMN_BUILT),
          ("reporting_day", COLUMN_BUILT, COLUMN_DAY))
 REGION_CODE = "03ZGB"
-TARGET_REGION_CODE = "Gesamt"
 #: Destination groups of the SrV destination table, owned by its builder (``GROUPS``); never re-typed here.
 DESTINATION_GROUPS = _srv_tables.GROUPS
 #: Groups the cross-check judges (ADR-0219 decision 11); the others are only flagged.
@@ -157,6 +207,17 @@ OUTSIDE_BOUND_RELATIVE = 0.20    # 20 % of the expected share
 MAX_CLASS_CHANGES_BY_TIME_MODEL = 0
 _BOUND_SLACK = 1e-12
 ACCEPTANCE_COLUMNS = ("point", "scope", "value", "bound", "unit", "passed", "note")
+NOT_ASSESSABLE = "not assessable: "
+
+# Place-table comparisons (``comparison`` column of places.csv).
+COMPARE_TOWN = "town_ordinary_places"
+COMPARE_TOWN_WITHOUT_SITE = "town_ordinary_places_without_the_site"
+COMPARE_SITE_ORDINARY = "the_site_s_ordinary_buildings"
+COMPARE_NONE_MIXED = "not_judged: whole site beside its shift-type buildings"
+COMPARE_NONE_ORDINARY = "not_judged: no shift-type building"
+COMPARE_NONE_EMPTY = "not_judged: nobody at work"
+COMPARE_NONE_DISTRIBUTION = "not_judged: distribution over the place types"
+COMPARE_NONE_ORDINARY_TYPE = "not_judged: the ordinary places themselves"
 
 _SRV_DIRECTORY = ("braunschweig", "srv")
 SRV_HOME_TABLE = _srv_tables.TABLE_HOME
@@ -167,33 +228,42 @@ MIN_AGE_YEARS = _kac.WORK_BY_EMPLOYMENT_MIN_AGE_YEARS
 _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 #: synpp hashes only this module's source: every module whose code shapes a number written here is folded in.
-#: ``_srv_tables`` (the builder of the committed SrV tables) owns the destination groups and the Wilson interval;
+#: ``_participation`` and ``_mid_donor`` derive the class as PopulationSim counted it from the MiD Wege; ``_srv_tables``
+#: (the builder of the committed SrV tables) owns the destination groups; ``_srv_absence`` the binomial interval;
 #: ``_kac`` the target path and the control's universe; ``_night_return`` the outcome file and the outcomes;
 #: ``_places`` the columns of the places frame.
-_HELPER_MODULES = (_wtc, _departure_time_model, _control_acceptance, _kac, _config_keys, _night_return, _place_fit,
-                   _places, _srv_tables, _srv_distance_targets, run_provenance)
+_HELPER_MODULES = (_wtc, _departure_time_model, _control_acceptance, _kac, _config_keys, _mid_donor, _participation,
+                   _night_return, _place_fit, _places, _srv_tables, _srv_absence, _srv_distance_targets,
+                   run_provenance)
 
 #: Hashed by dotted NAME: the rest of this stage's import closure, the modules its helpers import (the
-#: first-departure model's trip-build helpers, the district-control registry behind ``control_acceptance``), whose
-#: code this stage runs without importing it itself (tests/test_audit_synpp_helper_hash.py, ADR-0136).
-#: ``braunschweig.popsim.trips_stage`` is a declared stage reached through ``departure_time_model`` (ADR-0194).
+#: first-departure model's and the seed derivation's trip-build helpers, the district-control registry behind
+#: ``control_acceptance``, the helpers of the SrV table builder), whose code this stage runs without importing it
+#: itself (tests/test_audit_synpp_helper_hash.py, ADR-0136). ``braunschweig.popsim.trips_stage`` is a declared stage
+#: reached through ``departure_time_model`` (ADR-0194).
 _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.calibration.reported_time_precision",
     "braunschweig.calibration.srv_departure_times",
+    "braunschweig.calibration.srv_participation_universe",
     "braunschweig.calibration.srv_plan_structure",
+    "braunschweig.calibration.srv_school_weight",
     "braunschweig.constants",
     "braunschweig.data.building_potentials_release",
     "braunschweig.data.mid.reference_tables",
     "braunschweig.data.mid.status_by_hhtype",
     "braunschweig.data.mid.status_by_kreis",
+    "braunschweig.generated_table_digest",
     "braunschweig.gravity.friction",
     "braunschweig.popsim.attributes",
     "braunschweig.popsim.cells",
     "braunschweig.popsim.chain_matching",
     "braunschweig.popsim.closure_dwell",
     "braunschweig.popsim.control_spec",
+    "braunschweig.popsim.day_type",
     "braunschweig.popsim.diary_facts",
+    "braunschweig.popsim.diary_plan_match",
     "braunschweig.popsim.escort_pairing",
+    "braunschweig.popsim.member_completion",
     "braunschweig.popsim.merge",
     "braunschweig.popsim.mid.csv_format",
     "braunschweig.popsim.mid_day_placement",
@@ -201,7 +271,9 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.popsim.missing",
     "braunschweig.popsim.overnight_open_end",
     "braunschweig.popsim.ownership_grid",
+    "braunschweig.popsim.passenger_availability",
     "braunschweig.popsim.plan_validation",
+    "braunschweig.popsim.sampling",
     "braunschweig.popsim.seed",
     "braunschweig.popsim.sources",
     "braunschweig.popsim.sources.base",
@@ -209,6 +281,7 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.popsim.trips",
     "braunschweig.popsim.trips_stage",
     "braunschweig.popsim.unused_mid_wege_columns",
+    "braunschweig.popsim.weekend_plan_match",
     "braunschweig.population.methods",
     "braunschweig.population.socioprofessional_class",
     "braunschweig.resources",
@@ -228,25 +301,27 @@ _TOKEN_CLOSURE_BOUNDARIES = {
 
 def validate(context):
     """Structured token over the helper modules plus the CRLF-neutral content hash of the three committed tables
-    ``execute`` reads (target, SrV by home district, SrV by destination); a missing table raises at DAG time."""
+    ``execute`` reads (target, SrV by home district, SrV by destination); a missing table raises at DAG time. The MiD
+    Wege file is no part of the token, as in the trip build that reads the same file: a changed delivery does not
+    devalidate a cached result by itself."""
     token = synpp_tokens.source_token(_HELPER_MODULES, _DEFERRED_HELPER_MODULE_NAMES,
                                       stage_label=__name__ + ".validate()")
-    files = {}
-    for path in reference_paths(context.config("data_path")).values():
-        if not os.path.isfile(path):
-            raise RuntimeError("%s validate(): the committed table %s was not found" % (_LOG_TAG, path))
-        files[os.path.basename(path)] = synpp_tokens.text_file_sha256(path)
-    token["files"] = files
+    token["files"] = reference_digests(context.config("data_path"))
     return token
 
 
 def configure(context):
-    for stage in (ENRICHED_STAGE, TRIPS_STAGE, DAY_TRIPS_STAGE, HOME_ZONES_STAGE, WORKPLACES_STAGE, PLACES_STAGE):
+    for stage in (ENRICHED_STAGE, SAMPLED_STAGE, TRIPS_STAGE, DAY_TRIPS_STAGE, HOME_ZONES_STAGE, WORKPLACES_STAGE,
+                  PLACES_STAGE):
         context.stage(stage)
     context.config("output_path")
     context.config("data_path")
     context.config("sampling_rate")
     context.config(KEY_SUBDIR, DEFAULT_SUBDIR)
+    context.config(KEY_MID_DIR)
+    context.config(KEY_SOURCE, DEFAULT_SOURCE)
+    for key, default in SEED_FLAG_KEYS:
+        context.config(key, default)
     # The removed days are read from the stages the reporting-day stage reads, only while their switch is on.
     if context.config(KEY_COMMUTE_DAY_STATE_ENABLED, DEFAULT_COMMUTE_DAY_STATE_ENABLED):
         context.stage(STATE_STAGE)
@@ -276,6 +351,16 @@ def reference_paths(data_path) -> dict:
     return {"target": os.path.join(str(data_path), _TARGET_ENTRY.target_csv_relpath),
             "srv_home": os.path.join(srv, SRV_HOME_TABLE),
             "srv_destination": os.path.join(srv, SRV_DESTINATION_TABLE)}
+
+
+def reference_digests(data_path) -> dict:
+    """``{file name: CRLF-neutral content sha256}`` of the three committed tables; a missing table raises."""
+    digests = {}
+    for path in reference_paths(data_path).values():
+        if not os.path.isfile(path):
+            raise RuntimeError("%s the committed table %s was not found" % (_LOG_TAG, path))
+        digests[os.path.basename(path)] = synpp_tokens.text_file_sha256(path)
+    return digests
 
 
 def _read_committed(path: str, columns, key: str) -> pd.DataFrame:
@@ -322,6 +407,19 @@ def _rate(count, total) -> str:
     return "%d/%d (%.1f%%)" % (count, total, 100.0 * count / total if total else 0.0)
 
 
+def _share(numerator, denominator) -> float:
+    return numerator / denominator if denominator else np.nan
+
+
+def log_fallback(label: str, count: int, total: int) -> dict:
+    """Log a fallback as a rate (a warning above :data:`WARN_FALLBACK_SHARE`) and return it for the report."""
+    share = _share(count, total)
+    warn = count > 0 and share > WARN_FALLBACK_SHARE
+    (LOGGER.warning if warn else LOGGER.info)("%s %s: %s%s", _LOG_TAG, label, _rate(count, total),
+                                              " (above %.1f%%)" % (100 * WARN_FALLBACK_SHARE) if warn else "")
+    return {"count": int(count), "total": int(total), "share": share, "above_warn_share": bool(warn)}
+
+
 def home_districts(home_zones: pd.DataFrame) -> pd.Series:
     """``household_id -> 5-digit district`` from ``departement_id`` of the home zones; a malformed or missing code is
     left out (the caller counts the persons without a district)."""
@@ -343,8 +441,8 @@ def workplaces_with_places(work: pd.DataFrame, places: pd.DataFrame) -> pd.DataF
     _require(work, ("person_id", "location_id"), "the workplaces")
     _require(places, _places.PLACE_COLUMNS, "the places")
     frame = pd.DataFrame({"person_id": work["person_id"].to_numpy(), "location_id": work["location_id"].to_numpy()})
-    frame = frame.merge(places[list(_places.PLACE_COLUMNS)].drop_duplicates("location_id"),
-                        on="location_id", how="left")
+    frame = frame.merge(places[list(_places.PLACE_COLUMNS)].drop_duplicates("location_id"), on="location_id",
+                        how="left")
     unknown = frame["has_place"].isna()
     if unknown.any():
         raise ValueError("%s %d workplace(s) are not in the places frame (first: %s); the places and the workplaces "
@@ -352,11 +450,58 @@ def workplaces_with_places(work: pd.DataFrame, places: pd.DataFrame) -> pd.DataF
                                                        frame.loc[unknown, "location_id"].iloc[0]))
     frame["site_id"] = frame["site_id"].fillna("").astype(str)
     frame["town"] = frame["town"].astype(str)
+    frame["place_type"] = frame["place_type"].astype(str)
+    frame["has_place"] = frame["has_place"].astype(bool)
+    frame["is_shift_place"] = frame["is_shift_place"].astype(bool)
     return frame
 
 
 def _in_region(towns: pd.Series) -> pd.Series:
     return towns.astype(str).str[:5].isin(_srv_distance_targets.ZGB_KREISE)
+
+
+# --------------------------------------------------------------------------- the class as PopulationSim counted it
+
+def counted_classes(persons: pd.DataFrame, wege: pd.DataFrame, *, exclude_rbw_legs: bool,
+                    drop_leading_arrive_home_leg: bool, time_imputation_mode: str, mid_day_placement: str
+                    ) -> tuple[pd.Series, dict]:
+    """``(class per person_id, counts)``: the class of the donor diary each person executes, derived as the
+    PopulationSim seed derives it.
+
+    ``persons``: ``synthesis.population.sampled`` (``person_id`` and the diary keys of
+    ``control_acceptance.diary_keys``: ``source_H_ID, source_P_ID`` where present, else ``H_ID, P_ID``). The distinct
+    diaries form the donor frame of ``mid.participation.derive_work_time_class_seed`` (age ``HP_ALTER`` from the Wege,
+    a required column of ``mid.donor.load_mid_wege``); its class is mapped onto every person by
+    ``mid.participation.map_category_from_plan_source``, which raises on an unresolved plan source. A person without
+    a diary key gets NaN and is counted; a diary without any Wege row is ``other`` (the classifier's rule).
+    """
+    _require(persons, ("person_id",), "the sampled persons")
+    household_key, person_key, used = _control_acceptance.diary_keys(persons.reset_index(drop=True))
+    keyed = (household_key.notna() & person_key.notna()).to_numpy()
+    counts = {"without_diary_key": log_fallback("persons without a diary key (no class as counted)",
+                                                int((~keyed).sum()), len(persons))}
+    donors = pd.DataFrame({"H_ID": household_key[keyed].to_numpy(), "P_ID": person_key[keyed].to_numpy()}
+                          ).drop_duplicates().reset_index(drop=True)
+    donor_index = pd.MultiIndex.from_arrays([donors["H_ID"], donors["P_ID"]])
+    legs = wege.drop_duplicates(["H_ID", "P_ID"]).set_index(["H_ID", "P_ID"])
+    with_legs = donor_index.isin(legs.index)
+    LOGGER.info("%s class as counted: %d distinct diaries keyed by %s, %s with a Wege row (the others are 'other')",
+                _LOG_TAG, len(donors), used, _rate(int(with_legs.sum()), len(donors)))
+    counts["diaries"] = int(len(donors))
+    counts["diaries_without_wege_row"] = int((~with_legs).sum())
+    donors["HP_ALTER"] = legs["HP_ALTER"].reindex(donor_index).to_numpy()
+    derived = _participation.derive_work_time_class_seed(
+        donors, wege, exclude_rbw_legs=bool(exclude_rbw_legs),
+        drop_leading_arrive_home_leg=bool(drop_leading_arrive_home_leg),
+        time_imputation_mode=time_imputation_mode, mid_day_placement=mid_day_placement)
+    by_diary = pd.Series(derived["work_time_class"].to_numpy(),
+                         index=pd.MultiIndex.from_arrays([derived["H_ID"], derived["P_ID"]]))
+    mapped = _participation.map_category_from_plan_source(
+        persons.reset_index(drop=True)[keyed], by_diary, household_id="H_ID", person_id="P_ID",
+        name="work_time_class (as counted, analysis)")
+    classes = pd.Series(np.nan, index=persons["person_id"].to_numpy(), dtype=object)
+    classes[keyed] = mapped.to_numpy(dtype=object)
+    return classes, counts
 
 
 # --------------------------------------------------------------------------- class per person and step
@@ -373,16 +518,16 @@ def _offsets(trips: pd.DataFrame) -> pd.Series:
     return grouped.first().astype(float)
 
 
-def class_by_step(persons: pd.DataFrame, trips: pd.DataFrame, day_trips: pd.DataFrame, *, districts: pd.Series,
-                  states: pd.DataFrame | None = None, absence: pd.DataFrame | None = None,
-                  counted_available: bool = True) -> pd.DataFrame:
+def class_by_step(persons: pd.DataFrame, counted: pd.Series, trips: pd.DataFrame, day_trips: pd.DataFrame, *,
+                  districts: pd.Series, states: pd.DataFrame | None = None,
+                  absence: pd.DataFrame | None = None) -> pd.DataFrame:
     """One row per person: the class at the four steps (module docstring) and the reporting-day bases.
 
-    ``persons``: ``person_id, household_id, age`` and, with ``counted_available``, the seed column ``work_time_class``.
-    ``states``: the commute-day states (``person_id, commute_day_state, donor_id``) or None when that switch is off;
-    ``absence``: the general day absence (``person_id, day_absence_state``) or None. Returns ``person_id,
-    household_id, home_ars5, in_control_universe`` (age at least the control's minimum age), the four class columns
-    (:data:`COLUMN_COUNTED` ... :data:`COLUMN_DAY`; NaN in :data:`COLUMN_COUNTED` when the control is off),
+    ``persons``: ``person_id, household_id, age`` (``synthesis.population.enriched``); ``counted``: the class as
+    PopulationSim counted it per ``person_id`` (:func:`counted_classes`). ``states``: the commute-day states
+    (``person_id, commute_day_state, donor_id``) or None when that switch is off; ``absence``: the general day absence
+    (``person_id, day_absence_state``) or None. Returns ``person_id, household_id, home_ars5, in_control_universe``
+    (age at least the control's minimum age), the four class columns (:data:`COLUMN_COUNTED` ... :data:`COLUMN_DAY`),
     ``morning_reporting_day``, ``work_purpose_trip_reporting_day`` and ``own_workplace_trip_reporting_day``.
     """
     _require(persons, ("person_id", "household_id", "age"), "the persons")
@@ -392,16 +537,11 @@ def class_by_step(persons: pd.DataFrame, trips: pd.DataFrame, day_trips: pd.Data
     out = pd.DataFrame({"person_id": ids.to_numpy(), "household_id": persons["household_id"].to_numpy()})
     out["home_ars5"] = out["household_id"].map(districts)
     out["in_control_universe"] = pd.to_numeric(persons["age"], errors="coerce").to_numpy() >= MIN_AGE_YEARS
-    if counted_available:
-        _require(persons, ("work_time_class",), "the persons (the control is on)")
-        counted = persons["work_time_class"]
-        bad = counted.isna() | ~counted.isin(CLASSES)
-        if bad.any():
-            raise ValueError("%s %d person(s) carry no work-time class of %s as PopulationSim counted it"
-                             % (_LOG_TAG, int(bad.sum()), CLASSES))
-        out[COLUMN_COUNTED] = counted.to_numpy(dtype=object)
-    else:
-        out[COLUMN_COUNTED] = np.nan
+    values = out["person_id"].map(counted)
+    unknown = values.notna() & ~values.isin(CLASSES)
+    if unknown.any():
+        raise ValueError("%s %d person(s) carry a class as counted outside %s" % (_LOG_TAG, int(unknown.sum()), CLASSES))
+    out[COLUMN_COUNTED] = values.to_numpy(dtype=object)
 
     offsets = _offsets(trips)
     before = _departure_time_model.classes_at_offset(trips, -offsets)
@@ -425,107 +565,109 @@ def class_by_step(persons: pd.DataFrame, trips: pd.DataFrame, day_trips: pd.Data
         _require(states, ("person_id", "commute_day_state", "donor_id"), "the commute-day states")
         state = states["commute_day_state"]
         commute_absent = set(states.loc[state == STATE_ABSENT, "person_id"])
-        home_office = set(states.loc[(state == STATE_HOME) & states["donor_id"].notna(),
-                                     "person_id"])
+        home_office = set(states.loc[(state == STATE_HOME) & states["donor_id"].notna(), "person_id"])
     if absence is not None:
         _require(absence, ("person_id", "day_absence_state"), "the general day absence")
-        general_absent = set(absence.loc[absence["day_absence_state"] != STATE_PRESENT_GENERAL,
-                                         "person_id"])
+        general_absent = set(absence.loc[absence["day_absence_state"] != STATE_PRESENT_GENERAL, "person_id"])
     still_present = (commute_absent | general_absent) & present
     if still_present:
         raise ValueError("%s %d absent person(s) still have trips on the reporting day (first: %s); the reporting-day "
                          "trips and the absence frames belong to different runs"
                          % (_LOG_TAG, len(still_present), sorted(still_present)[0]))
     # The precedence of plan_replacement.build_day_trips: commute-day absence, then general absence, then the
-    # home-office replacement (a generally absent person gets no donor day).
-    for name, members in ((NO_TRIPS, out["person_id"][~out["person_id"].isin(present)]),
+    # home-office replacement (a generally absent person gets no donor day); the later assignment wins.
+    for name, members in ((NO_TRIPS, set(out["person_id"][~out["person_id"].isin(present)])),
                           (HOME_OFFICE_DAY, home_office), (GENERAL_ABSENCE, general_absent),
                           (COMMUTE_DAY_ABSENCE, commute_absent)):
-        reason[out["person_id"].isin(set(members))] = name
+        reason[out["person_id"].isin(members)] = name
     gone = reason.notna()
     out[COLUMN_DAY] = np.where(gone, reason, day_class).astype(object)
     out["morning_reporting_day"] = morning.to_numpy() & ~gone.to_numpy()
     out["work_purpose_trip_reporting_day"] = out["person_id"].isin(work_trip).to_numpy() & ~gone.to_numpy()
     out["own_workplace_trip_reporting_day"] = out["person_id"].isin(own_trip).to_numpy() & ~gone.to_numpy()
-    counts = out[COLUMN_DAY].value_counts().to_dict()
-    LOGGER.info("%s %d persons; reporting day: %s", _LOG_TAG, len(out), counts)
+    LOGGER.info("%s %d persons; reporting day: %s", _LOG_TAG, len(out), out[COLUMN_DAY].value_counts().to_dict())
     return out
 
 
 def retention(steps: pd.DataFrame) -> pd.DataFrame:
-    """Per class and step, over the control's universe: of the persons PopulationSim counted in the class, how many
-    keep it after the step (``share_kept_from_start``; the base of acceptance point 5), and of the persons in the class
-    right before the step, how many keep it through the step (``share_kept_through_step``). A person whose day is gone
-    after the step is outside both shares and counted in ``n_day_gone``; ``n_gained`` counts persons entering the
-    class in the step."""
+    """Per class and step, over the control's universe.
+
+    ``share_kept_from_start``: of the persons PopulationSim counted in the class, the share still in it after the step
+    (the base of acceptance point 5). ``share_kept_through_step``: of the persons in the class right before the step,
+    the share still in it after the step, so a loss is charged to the step that caused it. Only a removed reporting
+    day (:data:`REMOVED_DAY_REASONS`) leaves both denominators; it is counted by reason (``n_day_removed_*``). A person
+    without a row in the table after the step (``no_trips``) stays in both denominators: a loss of that step,
+    counted in ``n_lost_no_trips``. ``n_gained`` counts persons entering the class in the step."""
     universe = steps[steps["in_control_universe"].astype(bool)]
     rows = []
     for cls in CLASSES:
         counted = universe[universe[COLUMN_COUNTED] == cls]
         for step, before_column, after_column in STEPS:
-            after_present = ~universe[after_column].isin(DAY_GONE_REASONS)
-            counted_present = counted[~counted[after_column].isin(DAY_GONE_REASONS)]
+            after = universe[after_column]
+            kept_after = ~after.isin(REMOVED_DAY_REASONS)
+            counted_base = counted[kept_after.loc[counted.index]]
             in_class = universe[universe[before_column] == cls]
-            kept_base = in_class[after_present.loc[in_class.index]]
-            before_present = ~universe[before_column].isin(DAY_GONE_REASONS) & universe[before_column].notna()
-            n_kept_start = int((counted_present[after_column] == cls).sum())
-            n_kept_step = int((kept_base[after_column] == cls).sum())
-            rows.append({
-                "work_time_class": cls, "step": step, "column_before": before_column, "column_after": after_column,
-                "n_counted": len(counted), "n_counted_present": len(counted_present),
-                "n_kept_from_start": n_kept_start,
-                "share_kept_from_start": n_kept_start / len(counted_present) if len(counted_present) else np.nan,
-                "n_in_class_before_present": len(kept_base), "n_kept_through_step": n_kept_step,
-                "share_kept_through_step": n_kept_step / len(kept_base) if len(kept_base) else np.nan,
-                "n_day_gone": int(len(in_class) - len(kept_base)),
-                "n_gained": int((before_present & (universe[before_column] != cls) & after_present
-                                 & (universe[after_column] == cls)).sum())})
+            step_base = in_class[kept_after.loc[in_class.index]]
+            before_known = universe[before_column].isin(CLASSES)
+            n_kept_start = int((counted_base[after_column] == cls).sum())
+            n_kept_step = int((step_base[after_column] == cls).sum())
+            row = {"work_time_class": cls, "step": step, "column_before": before_column,
+                   "column_after": after_column, "n_counted": len(counted), "n_counted_base": len(counted_base),
+                   "n_kept_from_start": n_kept_start, "share_kept_from_start": _share(n_kept_start, len(counted_base)),
+                   "n_in_class_before": len(in_class), "n_in_class_before_base": len(step_base),
+                   "n_kept_through_step": n_kept_step,
+                   "share_kept_through_step": _share(n_kept_step, len(step_base)),
+                   "n_lost_no_trips": int((step_base[after_column] == NO_TRIPS).sum()),
+                   "n_gained": int((before_known & (universe[before_column] != cls) & (after == cls)).sum())}
+            for reason in REMOVED_DAY_REASONS:
+                row["n_day_removed_" + reason] = int((in_class[after_column] == reason).sum())
+            rows.append(row)
     return pd.DataFrame(rows)
 
 
 # --------------------------------------------------------------------------- comparisons
-
-def _share(numerator: int, denominator: int) -> float:
-    return numerator / denominator if denominator else np.nan
-
 
 def _srv_row(table: pd.DataFrame, key_column: str, key) -> pd.Series | None:
     rows = table[table[key_column].astype(str) == str(key)]
     return rows.iloc[0] if len(rows) else None
 
 
-def compare_by_home(steps: pd.DataFrame, target: pd.DataFrame, srv_home: pd.DataFrame) -> pd.DataFrame:
-    """Per home district (and the region) and class: the target and the share as PopulationSim counted it (shares of
+def compare_by_home(steps: pd.DataFrame, target: pd.DataFrame, srv_home: pd.DataFrame, *,
+                    surveyed: list) -> pd.DataFrame:
+    """Per home district and class, and the region row: the target and the share as PopulationSim counted it (shares of
     the control's universe, ``meets_target`` by ``control_acceptance.meets_target``); the share on the reporting day
     and the SrV share with its interval (shares of the persons with a work-purpose trip that day); the persons whose
-    day is gone, by reason. A ``morning`` row per district gives the days that start at the own workplace. The two
-    levels stay in separate columns and are never subtracted from each other."""
+    day is gone, by reason. A ``morning`` row gives the days that start at the own workplace. The region row
+    (``03ZGB``) is SrV's region, the SURVEYED districts: its model side is built from their residents, and it has no
+    target (the target is set per district). The two levels stay in separate columns, never subtracted."""
     universe = steps[steps["in_control_universe"].astype(bool)]
     target = target.assign(ars5=target["ars5"].astype(str)).set_index("ars5")
     rows = []
     for code in list(_srv_distance_targets.ZGB_KREISE) + [REGION_CODE]:
-        people = universe if code == REGION_CODE else universe[universe["home_ars5"] == code]
+        is_region = code == REGION_CODE
+        people = universe[universe["home_ars5"].isin(surveyed)] if is_region else universe[universe["home_ars5"] == code]
+        model_universe = ("residents of the surveyed districts %s" % "|".join(surveyed) if is_region
+                          else "residents of the district")
         base = people[people["work_purpose_trip_reporting_day"].astype(bool)]
         srv = _srv_row(srv_home, "code", code)
-        target_code = TARGET_REGION_CODE if code == REGION_CODE else code
         gone = {"n_day_gone_" + reason: int((people[COLUMN_DAY] == reason).sum()) for reason in DAY_GONE_REASONS}
+        counted_known = people[people[COLUMN_COUNTED].notna()]
         for cls in CLASSES + (_wtc.MORNING,):
             is_morning = cls == _wtc.MORNING
-            target_share = np.nan if is_morning or target_code not in target.index else float(
-                target.loc[target_code, cls])
-            n_class_counted = int((people[COLUMN_COUNTED] == cls).sum())
-            share_counted = np.nan if is_morning else _share(n_class_counted, len(people))
-            if people[COLUMN_COUNTED].isna().all():
-                share_counted = np.nan
+            target_share = (np.nan if is_morning or is_region or code not in target.index
+                            else float(target.loc[code, cls]))
+            n_class_counted = int((counted_known[COLUMN_COUNTED] == cls).sum())
+            share_counted = np.nan if is_morning else _share(n_class_counted, len(counted_known))
             in_class = base["morning_reporting_day"].astype(bool) if is_morning else base[COLUMN_DAY] == cls
             n_class_day = int(in_class.sum())
             share_day = _share(n_class_day, len(base))
             srv_share = np.nan if srv is None else float(srv["share_" + cls])
             low = np.nan if srv is None or is_morning else float(srv["ci95_low_" + cls])
             high = np.nan if srv is None or is_morning else float(srv["ci95_high_" + cls])
+            judged_interval = not np.isnan(low) and not np.isnan(share_day)
             rows.append({
-                "ars5": code, "work_time_class": cls, "target_share": target_share,
-                "n_universe_popsim": len(people), "n_class_popsim": np.nan if is_morning else n_class_counted,
+                "ars5": code, "work_time_class": cls, "model_universe": model_universe, "target_share": target_share,
+                "n_universe_popsim": len(counted_known), "n_class_popsim": np.nan if is_morning else n_class_counted,
                 "share_popsim": share_counted,
                 "meets_target": (np.nan if np.isnan(target_share) or np.isnan(share_counted)
                                  else _control_acceptance.meets_target(share_counted, target_share)),
@@ -534,8 +676,8 @@ def compare_by_home(steps: pd.DataFrame, target: pd.DataFrame, srv_home: pd.Data
                 "n_persons_srv": np.nan if srv is None else int(srv["n_persons"]),
                 "n_effective_srv": np.nan if srv is None else float(srv["n_effective"]),
                 "difference_reporting_day_minus_srv": share_day - srv_share,
-                "below_interval": bool(share_day < low) if not np.isnan(low) and not np.isnan(share_day) else np.nan,
-                "above_interval": bool(share_day > high) if not np.isnan(high) and not np.isnan(share_day) else np.nan,
+                "below_interval": bool(share_day < low) if judged_interval else np.nan,
+                "above_interval": bool(share_day > high) if judged_interval else np.nan,
                 **gone})
     return pd.DataFrame(rows)
 
@@ -545,12 +687,13 @@ def exchange_towns(site_floors: pd.DataFrame | None, by_site: pd.DataFrame | Non
     ``exchange_site_floors.csv`` with the floors on, else the town and place-type rows of ``exchange_by_site.csv``
     summed over the place types (no ``persons_without_floors``); None without the exchange."""
     if site_floors is not None:
-        rows = site_floors[site_floors["grouping"] == "town"]
+        rows = site_floors[site_floors["grouping"] == FLOOR_GROUPING_TOWN]
         return pd.DataFrame({"town": rows["id"].astype(str).to_numpy(), "shift_class": rows["shift_class"].to_numpy(),
                              **{name: pd.to_numeric(rows[name]).to_numpy() for name in
                                 ("persons_before", "persons_without_floors", "persons_after")}})
     if by_site is not None:
-        rows = by_site[by_site["grouping"] == "town_place_type"]
+        _require(by_site, BY_SITE_COLUMNS, EXCHANGE_BY_SITE_NAME)
+        rows = by_site[by_site["grouping"] == BY_SITE_GROUPING_TOWN_PLACE_TYPE]
         summed = rows.groupby(["town", "work_time_class"])[["persons_before", "persons_after"]].sum().reset_index()
         return pd.DataFrame({"town": summed["town"].astype(str), "shift_class": summed["work_time_class"],
                              "persons_before": summed["persons_before"], "persons_without_floors": np.nan,
@@ -569,7 +712,8 @@ def compare_by_destination(steps: pd.DataFrame, workplaces: pd.DataFrame, srv_de
     """Per destination group of the SrV table and class: model residents of the surveyed districts with a trip to the
     own workplace on the reporting day, located by the town of their assigned workplace, against the SrV share with
     its interval (signed difference, ``below_interval``, ``above_interval``). The exchange's person counts per group
-    stand beside it in their own columns (``exchange_*``, base in ``exchange_base``)."""
+    stand beside it in their own columns (``exchange_*``, base in ``exchange_base``). A resident without an assigned
+    workplace is in no group (counted in the stage report)."""
     universe = steps[steps["in_control_universe"].astype(bool) & steps["home_ars5"].isin(surveyed)
                      & steps["own_workplace_trip_reporting_day"].astype(bool)]
     located = universe.merge(workplaces[["person_id", "town"]], on="person_id", how="left")
@@ -604,140 +748,214 @@ def compare_by_destination(steps: pd.DataFrame, workplaces: pd.DataFrame, srv_de
 
 # --------------------------------------------------------------------------- places, diaries
 
-def residents_at_work(steps: pd.DataFrame, workplaces: pd.DataFrame) -> pd.DataFrame:
-    """Residents with a trip to the own workplace on the reporting day, with their workplace and class."""
+def residents_at_work(steps: pd.DataFrame, workplaces: pd.DataFrame) -> tuple[pd.DataFrame, int]:
+    """``(residents at work, n without an assigned workplace)``: residents with a trip to the own workplace on the
+    reporting day, with their workplace and class. A resident with that trip but no assigned workplace has no place in
+    any table; they are counted, never dropped silently."""
     at_work = steps[steps["own_workplace_trip_reporting_day"].astype(bool)][["person_id", COLUMN_DAY]]
-    return at_work.merge(workplaces, on="person_id", how="inner").rename(columns={COLUMN_DAY: "work_time_class"})
+    frame = at_work.merge(workplaces, on="person_id", how="left", indicator=True)
+    without = frame["_merge"] == "left_only"
+    frame = frame[~without].drop(columns="_merge").rename(columns={COLUMN_DAY: "work_time_class"})
+    return frame.reset_index(drop=True), int(without.sum())
 
 
-def incommuters_at_work(frames: dict | None, places: pd.DataFrame) -> pd.DataFrame | None:
-    """``person_id, work_time_class`` and the place columns of every commuter from outside, the class read from the
-    work activity of the FINAL plan (``work_time_classes.classify_stay``; ``unreadable`` without both times)."""
+def incommuters_at_work(frames: dict | None, places: pd.DataFrame) -> tuple[pd.DataFrame | None, dict]:
+    """``(frame, counts)``: ``person_id, work_time_class`` and the place columns of every commuter from outside, the
+    class read from the work activity of the FINAL plan (``work_time_classes.classify_persons`` on one closed stay per
+    agent, the rule of ``classify_stay``; ``unreadable`` without both times). An agent whose workplace the places frame
+    does not know is kept without a place and counted."""
     if frames is None:
-        return None
+        return None, {}
+    columns = ["person_id", "work_time_class"] + list(_places.PLACE_COLUMNS)
     persons, activities = frames["persons"], frames["activities"]
     if not len(persons):
-        return pd.DataFrame(columns=["person_id", "work_time_class"] + list(_places.PLACE_COLUMNS))
+        return pd.DataFrame(columns=columns), {"without_place_row": log_fallback(
+            "commuters from outside whose workplace the places frame does not know", 0, 0)}
     _require(persons, ("person_id", "work_location_id"), "the persons of the commuters from outside")
     _require(activities, ("person_id", "purpose", "start_time", "end_time"),
              "the activities of the commuters from outside")
     work = activities[activities["purpose"] == "work"].drop_duplicates("person_id").set_index("person_id")
-    start = persons["person_id"].map(work["start_time"]).astype(float).to_numpy()
-    end = persons["person_id"].map(work["end_time"]).astype(float).to_numpy()
-    classes = [_wtc.classify_stay(a / 60.0, d / 60.0) if np.isfinite(a) and np.isfinite(d) else "unreadable"
-               for a, d in zip(start, end)]
-    frame = pd.DataFrame({"person_id": persons["person_id"].to_numpy(), "work_time_class": classes,
+    stays = pd.DataFrame({"person_id": persons["person_id"].to_numpy(),
+                          "arrival_min": persons["person_id"].map(work["start_time"]).astype(float).to_numpy() / 60.0,
+                          "departure_min": persons["person_id"].map(work["end_time"]).astype(float).to_numpy() / 60.0,
+                          "terminal": False})
+    readable = np.isfinite(stays["arrival_min"]) & np.isfinite(stays["departure_min"])
+    classes = _wtc.classify_persons(stays[readable], ["person_id"], log=False).set_index("person_id")
+    frame = pd.DataFrame({"person_id": persons["person_id"].to_numpy(),
+                          "work_time_class": persons["person_id"].map(classes["work_time_class"]).fillna(
+                              "unreadable").to_numpy(),
                           "location_id": persons["work_location_id"].to_numpy()})
-    frame = frame.merge(places[list(_places.PLACE_COLUMNS)].drop_duplicates("location_id"),
-                        on="location_id", how="left")
-    frame["site_id"] = frame["site_id"].fillna("").astype(str)
-    return frame
-
-
-FLOOR_COLUMNS = ("share_source", "floor_share", "base_persons", "floor_persons", "slots", "reserved", "paired",
-                 "shortfall", "paired_shortfall", "binding", "persons_before", "persons_without_floors",
-                 "persons_after")
+    frame = frame.merge(places[list(_places.PLACE_COLUMNS)].drop_duplicates("location_id"), on="location_id",
+                        how="left", indicator=True)
+    unknown = frame["_merge"] == "left_only"
+    counts = {"without_place_row": log_fallback("commuters from outside whose workplace the places frame does not "
+                                                "know", int(unknown.sum()), len(frame)),
+              "unreadable_work_stay": log_fallback("commuters from outside without a readable work stay",
+                                                   int((~readable).sum()), len(frame))}
+    frame = frame.drop(columns="_merge")
+    frame["has_place"] = frame["has_place"].fillna(False).astype(bool)
+    frame["is_shift_place"] = frame["is_shift_place"].fillna(False).astype(bool)
+    for column in ("town", "site_id", "place_type"):
+        frame[column] = frame[column].fillna("").astype(str)
+    return frame, counts
 
 
 def _floor_name(column: str) -> str:
     return column if column.startswith("floor_") else "floor_" + column
 
 
+def _class_counts(frame: pd.DataFrame | None) -> tuple[int, dict]:
+    if frame is None or not len(frame):
+        return 0, {}
+    return len(frame), frame["work_time_class"].value_counts().to_dict()
+
+
 def place_table(at_work: pd.DataFrame, assigned: pd.DataFrame, *, incommuters: pd.DataFrame | None = None,
-                site_floors: pd.DataFrame | None = None) -> pd.DataFrame:
-    """Per town and place type, and per site (every site with persons and every floor site), and shift class: the
-    residents at work on the reporting day and their class share with a 95 % Wilson interval (describes the sampling
-    of synthetic persons only), the residents assigned there whether or not they attend, the commuters from outside at
-    work there (apart), the expected persons of the class at the town's rate, the town's background share (residents
-    at work at ordinary places), ``judged`` (from :data:`MIN_EXPECTED_PERSONS_PLACE` expected persons for a shift-place
-    type, :data:`MIN_EXPECTED_PERSONS_SITE` for a site) and ``not_assessable`` (no ordinary place in the town). A floor
-    site carries its floor per class (``floor_*``, from ``exchange_site_floors.csv``; an ASSUMPTION)."""
-    placed = at_work[at_work["has_place"].astype(bool)]
-    assigned = assigned[assigned["has_place"].astype(bool)]
+                site_floors: pd.DataFrame | None = None, sampling_rate: float = 1.0) -> pd.DataFrame:
+    """Per shift class and grouping (the rule of the module docstring):
+
+    * ``town_place_type``: residents at work at a place type of a town against the town's ordinary places (judged for
+      the shift-place types from :data:`MIN_EXPECTED_PERSONS_PLACE` expected persons of the class);
+    * ``site``: the whole site; judged against the ordinary places of its town(s) without the site's own buildings
+      when all its buildings with persons at work are shift places, otherwise shown, not judged;
+    * ``site_shift_buildings``: at a site with both kinds of buildings, its shift-type buildings against the site's own
+      ordinary buildings (judged); sites are judged from :data:`MIN_EXPECTED_PERSONS_SITE` expected persons;
+    * ``place_type``: the region's residents at work of the class by place type (``share_of_class``), not judged.
+
+    Columns: the residents at work (raw and scaled by the sampling rate) and of the class, the class share with a 95 %
+    Wilson interval on the raw counts (``srv_absence.wilson_interval``; it describes the sampling of synthetic persons
+    only), the residents assigned there whether or not they attend, the commuters from outside at work there (apart),
+    the expected persons of the class at the rate of the row's town(s), ``comparison`` with the background's persons
+    and class share, ``judged`` and ``not_assessable`` (no background persons). Site rows of a floor site carry its
+    floor per class (``floor_*``, from ``exchange_site_floors.csv``; an ASSUMPTION)."""
+    placed = at_work[at_work["has_place"]]
+    assigned = assigned[assigned["has_place"]]
+    outside = None if incommuters is None else incommuters[incommuters["has_place"]]
     floors = None
     if site_floors is not None:
-        floors = site_floors[site_floors["grouping"] == "site"].set_index(["id", "shift_class"])
-    town_people = {town: group for town, group in placed.groupby("town")}
-    groupings = [("town_place_type", ["town", "place_type"])]
-    keys = {"town_place_type": sorted(set(map(tuple, pd.concat([placed, assigned])[["town", "place_type"]]
-                                                .drop_duplicates().to_numpy())))}
-    sites = set(placed.loc[placed["site_id"] != "", "site_id"]) | set(assigned.loc[assigned["site_id"] != "",
-                                                                                   "site_id"])
+        floors = site_floors[site_floors["grouping"] == FLOOR_GROUPING_SITE].set_index(["id", "shift_class"])
+    scale = 1.0 / float(sampling_rate) if sampling_rate else np.nan
+    by_town = dict(tuple(placed.groupby("town")))
+    rows = []
+
+    def add(grouping, key, here, here_assigned, here_outside, towns, background, comparison, minimum, judge):
+        town_frame = pd.concat([by_town[t] for t in towns if t in by_town]) if towns else placed.iloc[0:0]
+        n_here, here_classes = _class_counts(here)
+        n_town, town_classes = _class_counts(town_frame)
+        n_background, background_classes = _class_counts(background)
+        n_outside, outside_classes = _class_counts(here_outside)
+        for cls in SHIFT_CLASSES:
+            n_class = int(here_classes.get(cls, 0))
+            low, high = _srv_absence.wilson_interval(n_class, n_here)
+            town_share = _share(int(town_classes.get(cls, 0)), n_town)
+            expected = n_here * town_share if n_town else np.nan
+            not_assessable = n_background == 0
+            judged = bool(judge and not not_assessable and not np.isnan(expected) and expected >= minimum)
+            row = {"grouping": grouping, "town": key.get("town", "|".join(towns)),
+                   "place_type": key.get("place_type", ""), "site_id": key.get("site_id", ""),
+                   "work_time_class": cls, "n_residents_assigned": 0 if here_assigned is None else len(here_assigned),
+                   "n_residents_at_work": n_here, "n_residents_at_work_scaled": n_here * scale,
+                   "n_residents_at_work_class": n_class, "n_residents_at_work_class_scaled": n_class * scale,
+                   "share_class": _share(n_class, n_here), "ci95_low": low, "ci95_high": high,
+                   "n_incommuters_at_work": n_outside, "n_incommuters_at_work_class": int(outside_classes.get(cls, 0)),
+                   "n_incommuters_at_work_scaled": n_outside * scale,
+                   "town_share_class": town_share, "expected_persons_class": expected,
+                   "comparison": comparison, "n_background_at_work": n_background,
+                   "background_share_class": _share(int(background_classes.get(cls, 0)), n_background),
+                   "not_assessable": not_assessable, "judged": judged}
+            for column in FLOOR_COLUMNS:
+                value = np.nan
+                if grouping == "site" and floors is not None and (key["site_id"], cls) in floors.index:
+                    value = floors.loc[(key["site_id"], cls), column]
+                row[_floor_name(column)] = value
+            rows.append(row)
+
+    # Towns and place types: against the town's ordinary places.
+    assigned_groups = dict(tuple(assigned.groupby(["town", "place_type"])))
+    here_groups = dict(tuple(placed.groupby(["town", "place_type"])))
+    outside_groups = {} if outside is None else dict(tuple(outside.groupby(["town", "place_type"])))
+    for town, place_type in sorted(set(assigned_groups) | set(here_groups)):
+        here = here_groups.get((town, place_type), placed.iloc[0:0])
+        town_frame = by_town.get(town, placed.iloc[0:0])
+        is_shift_type = place_type in _place_fit.SHIFT_PLACE_TYPES
+        add("town_place_type", {"town": town, "place_type": place_type}, here,
+            assigned_groups.get((town, place_type)), outside_groups.get((town, place_type)), [town],
+            town_frame[~town_frame["is_shift_place"]],
+            COMPARE_TOWN if is_shift_type else COMPARE_NONE_ORDINARY_TYPE, MIN_EXPECTED_PERSONS_PLACE, is_shift_type)
+    # Sites.
+    site_here = dict(tuple(placed[placed["site_id"] != ""].groupby("site_id")))
+    site_assigned = dict(tuple(assigned[assigned["site_id"] != ""].groupby("site_id")))
+    site_outside = {} if outside is None else dict(tuple(outside[outside["site_id"] != ""].groupby("site_id")))
+    sites = set(site_here) | set(site_assigned)
     if floors is not None:
         sites |= set(floors.index.get_level_values(0))
-    keys["site"] = sorted((site,) for site in sites)
-    groupings.append(("site", ["site_id"]))
-    rows = []
-    for grouping, columns in groupings:
-        for key in keys[grouping]:
-            def select(frame, key=key, columns=columns):
-                if frame is None or not len(frame):
-                    return frame.iloc[0:0] if frame is not None else None
-                mask = np.ones(len(frame), dtype=bool)
-                for column, value in zip(columns, key):
-                    mask &= (frame[column].astype(str) == str(value)).to_numpy()
-                return frame[mask]
-            here, here_assigned = select(placed), select(assigned)
-            here_outside = select(incommuters)
-            towns = sorted(set(here["town"]) | set(here_assigned["town"]))
-            town_frame = pd.concat([town_people[t] for t in towns if t in town_people]) if towns else placed.iloc[0:0]
-            background = town_frame[~town_frame["is_shift_place"].astype(bool)]
-            place_type = key[1] if grouping == "town_place_type" else ""
-            for cls in SHIFT_CLASSES:
-                n_class = int((here["work_time_class"] == cls).sum())
-                share = _share(n_class, len(here))
-                low, high = _srv_tables.wilson_interval(share, len(here)) if len(here) else (np.nan, np.nan)
-                town_share = _share(int((town_frame["work_time_class"] == cls).sum()), len(town_frame))
-                expected = len(here) * town_share if len(town_frame) else np.nan
-                not_assessable = len(background) == 0
-                minimum = MIN_EXPECTED_PERSONS_SITE if grouping == "site" else MIN_EXPECTED_PERSONS_PLACE
-                judged = bool(not not_assessable and not np.isnan(expected) and expected >= minimum
-                              and (grouping == "site" or place_type in _place_fit.SHIFT_PLACE_TYPES))
-                row = {"grouping": grouping, "town": key[0] if grouping == "town_place_type" else "|".join(towns),
-                       "place_type": place_type, "site_id": key[0] if grouping == "site" else "",
-                       "work_time_class": cls, "n_residents_assigned": len(here_assigned),
-                       "n_residents_at_work": len(here), "n_residents_at_work_class": n_class,
-                       "share_class": share, "ci95_low": low, "ci95_high": high,
-                       "n_incommuters_at_work": 0 if here_outside is None else len(here_outside),
-                       "n_incommuters_at_work_class": 0 if here_outside is None else int(
-                           (here_outside["work_time_class"] == cls).sum()),
-                       "town_share_class": town_share, "expected_persons_class": expected,
-                       "n_background_at_work": len(background),
-                       "background_share_class": _share(int((background["work_time_class"] == cls).sum()),
-                                                        len(background)),
-                       "not_assessable": not_assessable, "judged": judged}
-                for column in FLOOR_COLUMNS:
-                    value = np.nan
-                    if grouping == "site" and floors is not None and (key[0], cls) in floors.index:
-                        value = floors.loc[(key[0], cls), column]
-                    row[_floor_name(column)] = value
-                rows.append(row)
-    return pd.DataFrame(rows)
+    for site in sorted(sites):
+        here = site_here.get(site, placed.iloc[0:0])
+        here_assigned = site_assigned.get(site)
+        towns = sorted(set(here["town"]) | set(here_assigned["town"] if here_assigned is not None else []))
+        shift = here[here["is_shift_place"]]
+        ordinary = here[~here["is_shift_place"]]
+        if not len(here):
+            add("site", {"site_id": site}, here, here_assigned, site_outside.get(site), towns, placed.iloc[0:0],
+                COMPARE_NONE_EMPTY, MIN_EXPECTED_PERSONS_SITE, False)
+        elif len(shift) and len(ordinary):
+            add("site", {"site_id": site}, here, here_assigned, site_outside.get(site), towns, ordinary,
+                COMPARE_NONE_MIXED, MIN_EXPECTED_PERSONS_SITE, False)
+            outside_site = site_outside.get(site)
+            add("site_shift_buildings", {"site_id": site}, shift,
+                None if here_assigned is None else here_assigned[here_assigned["is_shift_place"]],
+                None if outside_site is None else outside_site[outside_site["is_shift_place"]], towns, ordinary,
+                COMPARE_SITE_ORDINARY, MIN_EXPECTED_PERSONS_SITE, True)
+        elif len(shift):
+            town_frame = pd.concat([by_town[t] for t in towns if t in by_town])
+            background = town_frame[~town_frame["is_shift_place"] & (town_frame["site_id"] != site)]
+            add("site", {"site_id": site}, here, here_assigned, site_outside.get(site), towns, background,
+                COMPARE_TOWN_WITHOUT_SITE, MIN_EXPECTED_PERSONS_SITE, True)
+        else:
+            add("site", {"site_id": site}, here, here_assigned, site_outside.get(site), towns, placed.iloc[0:0],
+                COMPARE_NONE_ORDINARY, MIN_EXPECTED_PERSONS_SITE, False)
+    table = pd.DataFrame(rows)
+    # The region's residents at work of each class by place type (where the shift days sit).
+    distribution = []
+    for place_type, group in sorted(placed.groupby("place_type")):
+        for cls in SHIFT_CLASSES:
+            n_class = int((group["work_time_class"] == cls).sum())
+            distribution.append({"grouping": "place_type", "town": "", "place_type": place_type, "site_id": "",
+                                 "work_time_class": cls, "n_residents_at_work": len(group),
+                                 "n_residents_at_work_scaled": len(group) * scale,
+                                 "n_residents_at_work_class": n_class, "n_residents_at_work_class_scaled": n_class * scale,
+                                 "share_class": _share(n_class, len(group)),
+                                 "share_of_class": _share(n_class, int((placed["work_time_class"] == cls).sum())),
+                                 "comparison": COMPARE_NONE_DISTRIBUTION, "judged": False, "not_assessable": False})
+    return pd.concat([table, pd.DataFrame(distribution)], ignore_index=True)
 
 
 def diaries(steps: pd.DataFrame, persons: pd.DataFrame, at_work: pd.DataFrame, floor_sites) -> pd.DataFrame:
     """Per home district and class (reporting-day class, control's universe, day present) and per floor site and class
-    (residents at work there): the persons, their distinct diaries (``control_acceptance.diary_keys``) and the
-    effective number of diaries (``control_acceptance.effective_number`` over the persons per diary). Persons with a
-    shift class keep the diary's times, so few diaries mean repeated arrival times."""
+    (residents at work there): the persons, their distinct diaries (``control_acceptance.diary_keys`` of the sampled
+    persons) and the effective number of diaries (``control_acceptance.effective_number`` over the persons per diary).
+    Persons with a shift class keep the diary's times, so few diaries mean repeated arrival times. Persons without a
+    diary key are left out (counted by :func:`counted_classes`)."""
     household, person, _ = _control_acceptance.diary_keys(persons.reset_index(drop=True))
     keys = pd.DataFrame({"person_id": persons["person_id"].to_numpy(), "h": household.to_numpy(),
-                         "p": person.to_numpy()})
+                         "p": person.to_numpy()}).dropna()
     rows = []
 
-    def summarise(grouping, ident, members):
-        per_diary = members.merge(keys, on="person_id").groupby(["h", "p"]).size()
-        rows.append({"grouping": grouping, "id": ident, "work_time_class": cls, "n_persons": int(per_diary.sum()),
-                     "n_diaries": int(len(per_diary)),
+    def summarise(grouping, ident, work_class, members):
+        per_diary = members[["person_id"]].merge(keys, on="person_id").groupby(["h", "p"]).size()
+        rows.append({"grouping": grouping, "id": ident, "work_time_class": work_class,
+                     "n_persons": int(per_diary.sum()), "n_diaries": int(len(per_diary)),
                      "n_effective_diaries": _control_acceptance.effective_number(per_diary.to_numpy())})
 
     universe = steps[steps["in_control_universe"].astype(bool) & steps[COLUMN_DAY].isin(CLASSES)]
     for code in _srv_distance_targets.ZGB_KREISE:
-        for cls in CLASSES:
-            summarise("home_district", code, universe[(universe["home_ars5"] == code) & (universe[COLUMN_DAY] == cls)])
+        for work_class in CLASSES:
+            summarise("home_district", code, work_class,
+                      universe[(universe["home_ars5"] == code) & (universe[COLUMN_DAY] == work_class)])
     for site in sorted(floor_sites):
-        for cls in SHIFT_CLASSES:
-            summarise("floor_site", site, at_work[(at_work["site_id"] == site) & (at_work["work_time_class"] == cls)])
+        for work_class in SHIFT_CLASSES:
+            summarise("floor_site", site, work_class,
+                      at_work[(at_work["site_id"] == site) & (at_work["work_time_class"] == work_class)])
     return pd.DataFrame(rows)
 
 
@@ -817,51 +1035,71 @@ def evaluate_acceptance(*, retention: pd.DataFrame, places: pd.DataFrame, night_
                         class_by_step: pd.DataFrame) -> pd.DataFrame:
     """The pre-registered points 5 to 8 of ADR-0219 decision 11, the cross-check by destination and the run-time
     condition that the first-departure model changes no class (round-two design, section 7.5); one row per judged
-    scope with ``point, scope, value, bound, unit, passed, note``. ``passed`` is empty where nothing is judged (an
-    unjudged destination group, a switched-off feature), with the reason in ``note``."""
+    scope with ``point, scope, value, bound, unit, passed, note``. Points 5 to 8 always write at least one row; where
+    nothing can be judged ``passed`` is empty and ``note`` starts with "not assessable: " and names why."""
     rows = []
+    unit_retention = "share of persons counted in the class"
     if len(retention):
         mapping = retention[retention["step"] == "first_departure_model"].set_index("work_time_class")
         for cls in SHIFT_CLASSES:
             value = float(mapping.loc[cls, "share_kept_from_start"]) if cls in mapping.index else np.nan
-            rows.append(_row(POINT_RETENTION, cls, value, MIN_RETENTION_SHARE, "share of persons counted in the class",
-                             None if np.isnan(value) else bool(value >= MIN_RETENTION_SHARE - _BOUND_SLACK),
-                             "" if not np.isnan(value) else "class as PopulationSim counted it not available"))
-    if len(places):
-        judged = places[places["judged"].astype(bool)]
-        for _, place in judged.iterrows():
-            scope = ("site:%s:%s" % (place["site_id"], place["work_time_class"]) if place["grouping"] == "site" else
-                     "town:%s/%s:%s" % (place["town"], place["place_type"], place["work_time_class"]))
-            rows.append(_row(POINT_PLACES, scope, float(place["share_class"]), float(place["background_share_class"]),
-                             "class share at the place against the town's background share",
-                             bool(place["share_class"] > place["background_share_class"])))
-    if len(night_days):
-        region = night_days[night_days["grouping"] == "region"].iloc[0]
-        moved, unplaced = int(region["n_" + _night_return.MOVED]), int(region["n_" + _night_return.NO_DEPARTURE_FITS])
-        value = _share(moved, moved + unplaced)
-        rows.append(_row(POINT_NIGHT, "region", value, MIN_MORNING_RETURN_SHARE,
-                         "share of night days with a place that start with the morning return",
-                         None if np.isnan(value) else bool(value >= MIN_MORNING_RETURN_SHARE - _BOUND_SLACK)))
+            if np.isnan(value):
+                rows.append(_row(POINT_RETENTION, cls, value, MIN_RETENTION_SHARE, unit_retention, None,
+                                 NOT_ASSESSABLE + "nobody counted in the class"))
+            else:
+                rows.append(_row(POINT_RETENTION, cls, value, MIN_RETENTION_SHARE, unit_retention,
+                                 bool(value >= MIN_RETENTION_SHARE - _BOUND_SLACK)))
     else:
-        rows.append(_row(POINT_NIGHT, "region", np.nan, MIN_MORNING_RETURN_SHARE, "", None, "morning return off"))
-    if len(from_outside):
-        judged = from_outside[from_outside["judged"].astype(bool) & from_outside["work_time_class"].isin(
-            ("early", "late"))]
-        for _, row in judged.iterrows():
-            value, bound = float(row["difference_final_minus_expected"]), float(row["bound"])
-            rows.append(_row(POINT_OUTSIDE, "%s:%s" % (row["district"], row["work_time_class"]), value, bound,
-                             "final share minus expected share (fraction); passed when |value| <= bound",
-                             bool(abs(value) <= bound + _BOUND_SLACK)))
+        rows.append(_row(POINT_RETENTION, "all", np.nan, MIN_RETENTION_SHARE, unit_retention, None,
+                         NOT_ASSESSABLE + "no retention table"))
+    unit_places = "class share at the place against the share of its comparison (column comparison of places.csv)"
+    judged = places[places["judged"].astype(bool)] if len(places) else places
+    for _, place in judged.iterrows():
+        scope = ("town:%s/%s:%s" % (place["town"], place["place_type"], place["work_time_class"])
+                 if place["grouping"] == "town_place_type" else
+                 "%s:%s:%s" % (place["grouping"], place["site_id"], place["work_time_class"]))
+        rows.append(_row(POINT_PLACES, scope, float(place["share_class"]), float(place["background_share_class"]),
+                         unit_places, bool(place["share_class"] > place["background_share_class"]),
+                         place["comparison"]))
+    if not len(judged):
+        rows.append(_row(POINT_PLACES, "all", np.nan, np.nan, unit_places, None,
+                         NOT_ASSESSABLE + "no place or site reaches its expected-persons threshold with a comparison"))
+    unit_night = "share of night days with a place that start with the morning return"
+    region = night_days[night_days["grouping"] == "region"] if len(night_days) else night_days
+    if len(region):
+        moved = int(region.iloc[0]["n_" + _night_return.MOVED])
+        unplaced = int(region.iloc[0]["n_" + _night_return.NO_DEPARTURE_FITS])
+        value = _share(moved, moved + unplaced)
+        rows.append(_row(POINT_NIGHT, "region", value, MIN_MORNING_RETURN_SHARE, unit_night,
+                         None if np.isnan(value) else bool(value >= MIN_MORNING_RETURN_SHARE - _BOUND_SLACK),
+                         NOT_ASSESSABLE + "no night day with a place" if np.isnan(value) else ""))
+    else:
+        rows.append(_row(POINT_NIGHT, "region", np.nan, MIN_MORNING_RETURN_SHARE, unit_night, None,
+                         NOT_ASSESSABLE + "the morning return is off"))
+    unit_outside = "final share minus expected share (fraction); passed when |value| <= bound"
+    outside = (from_outside[from_outside["judged"].astype(bool) & from_outside["work_time_class"].isin(
+        ("early", "late"))] if len(from_outside) else from_outside)
+    for _, row in outside.iterrows():
+        value, bound = float(row["difference_final_minus_expected"]), float(row["bound"])
+        rows.append(_row(POINT_OUTSIDE, "%s:%s" % (row["district"], row["work_time_class"]), value, bound,
+                         unit_outside, bool(abs(value) <= bound + _BOUND_SLACK)))
+    if not len(outside):
+        why = ("no destination district with at least %d commuters from outside" % MIN_OUTSIDE_AGENTS
+               if len(from_outside) else "the classes of the commuters from outside are off")
+        rows.append(_row(POINT_OUTSIDE, "all", np.nan, np.nan, unit_outside, None, NOT_ASSESSABLE + why))
     if len(by_destination):
         for _, row in by_destination[by_destination["work_time_class"].isin(("early", "late"))].iterrows():
             share, low = float(row["share_model"]), float(row["ci95_low_srv"])
-            flag = ("no model persons" if np.isnan(share) else "below_interval" if share < low else
-                    "above_interval" if share > float(row["ci95_high_srv"]) else "inside_interval")
-            passed = None
-            if row["group"] in CROSS_CHECK_JUDGED_GROUPS:
-                passed = False if np.isnan(share) else bool(share >= low - _BOUND_SLACK)
-            rows.append(_row(POINT_CROSS_CHECK, "%s:%s" % (row["group"], row["work_time_class"]), share, low,
-                             "model share against the lower end of the SrV interval", passed, flag))
+            scope = "%s:%s" % (row["group"], row["work_time_class"])
+            unit = "model share against the lower end of the SrV interval"
+            if np.isnan(share):
+                rows.append(_row(POINT_CROSS_CHECK, scope, share, low, unit, None, NOT_ASSESSABLE +
+                                 "no model resident of the surveyed districts works in the group"))
+                continue
+            flag = ("below_interval" if share < low else "above_interval" if share > float(row["ci95_high_srv"])
+                    else "inside_interval")
+            passed = bool(share >= low - _BOUND_SLACK) if row["group"] in CROSS_CHECK_JUDGED_GROUPS else None
+            rows.append(_row(POINT_CROSS_CHECK, scope, share, low, unit, passed, flag))
     if len(class_by_step):
         both = class_by_step[class_by_step[COLUMN_BEFORE].isin(CLASSES) & class_by_step[COLUMN_BUILT].isin(CLASSES)]
         changed = int((both[COLUMN_BEFORE] != both[COLUMN_BUILT]).sum())
@@ -880,6 +1118,12 @@ def _read_stage_csv(directory: str, name: str, feature: str) -> pd.DataFrame:
     return pd.read_csv(path, dtype={"id": str, "town": str, "site_id": str})
 
 
+def read_site_floors(directory: str) -> pd.DataFrame:
+    table = _read_stage_csv(directory, EXCHANGE_SITE_FLOORS_NAME, KEY_SITE_FLOORS_ENABLED)
+    _require(table, FLOOR_KEY_COLUMNS + FLOOR_COLUMNS, EXCHANGE_SITE_FLOORS_NAME)
+    return table
+
+
 def read_incommuter_shift_report(directory: str) -> dict:
     path = os.path.join(str(directory), INCOMMUTER_REPORT_FILE)
     if not os.path.isfile(path):
@@ -893,6 +1137,15 @@ def read_incommuter_shift_report(directory: str) -> dict:
     return report["shift_classes"]
 
 
+def read_mid_wege(mid_dir, source: str) -> pd.DataFrame:
+    """The MiD Wege the trip build reads (``mid.donor.load_mid_wege``); another donor source is refused, because the
+    class as counted is defined on MiD legs only."""
+    if source != DEFAULT_SOURCE:
+        raise ValueError("%s %s=%r: the class as PopulationSim counted it is derived from the MiD Wege only"
+                         % (_LOG_TAG, KEY_SOURCE, source))
+    return _mid_donor.load_mid_wege(mid_dir)
+
+
 # --------------------------------------------------------------------------- report
 
 def _state(value) -> str:
@@ -902,17 +1155,20 @@ def _state(value) -> str:
 TABLE_BASES = (
     ("class_by_step.csv", "one row per person; the class at each step, or the reason the day is gone"),
     ("retention.csv", "share_kept_from_start = persons counted in the class by PopulationSim and still in it after "
-     "the step / those of them whose day is present after the step; share_kept_through_step = persons in the class "
-     "right before the step and still in it after / those of them whose day is present after the step"),
-    ("by_home.csv", "share_popsim = persons of the class as counted / persons of the control's universe in the "
-     "district; share_reporting_day and share_srv = persons of the class / persons of the universe with a "
-     "work-purpose trip on the reporting day (days gone are outside both, counted in n_day_gone_*)"),
+     "the step / those of them whose reporting day is not removed; share_kept_through_step = persons in the class "
+     "right before the step and still in it after / those of them whose reporting day is not removed (a person "
+     "without trip rows is a loss, n_lost_no_trips)"),
+    ("by_home.csv", "share_popsim = persons of the class as counted / persons of the control's universe (named in "
+     "model_universe); share_reporting_day and share_srv = persons of the class / persons of the universe with a "
+     "work-purpose trip on the reporting day (removed days are outside both, counted in n_day_gone_*); the region row "
+     "is the surveyed districts on both sides"),
     ("by_destination.csv", "share_model = persons of the class / residents of the surveyed districts with a trip to "
      "the own workplace on the reporting day and a workplace in the group's districts; share_srv = the same base of "
      "SrV (corrected weight); exchange_* are counts with their own base (exchange_base)"),
-    ("places.csv", "share_class = residents at work of the class / residents at work at the place; town_share_class "
-     "and background_share_class over the residents at work in the town (all places / ordinary places); "
-     "commuters from outside and assigned residents are separate counts"),
+    ("places.csv", "share_class = residents at work of the class / residents at work at the place; "
+     "background_share_class over the persons of the comparison named in comparison; town_share_class over the "
+     "residents at work in the town; share_of_class (place_type rows) = residents at work of the class at the place "
+     "type / all residents at work of the class; commuters from outside and assigned residents are separate counts"),
     ("diaries.csv", "n_effective_diaries = (sum of persons per diary)^2 / sum of squares"),
     ("night_days.csv", "outcome counts / persons with an evening day of the night-day rule"),
     ("from_outside.csv", "*_share = persons / agents of the destination district (sum of allocated)"),
@@ -927,11 +1183,15 @@ LIMITS = (
     "The classes of the commuters from outside follow the residents at the same kind of place (ASSUMPTION).",
     "No simulation is read: every number describes the plans, not simulated arrivals.",
     "SrV year 2023; Wolfsburg residents are not surveyed (their target is an assumption).",
+    "The class as PopulationSim counted it is re-derived here from the executed donor diaries with the seed's own "
+    "derivation; with the control off it is the class the control would have counted.",
+    "Left out against the December plan: the school mix (judged on the PopulationSim runs by "
+    "scripts/evaluate_work_time_class_runs.py).",
 )
 
 
 def summary_markdown(*, provenance: dict, retention_table: pd.DataFrame, acceptance: pd.DataFrame,
-                     notes: list) -> str:
+                     places: pd.DataFrame, notes: list) -> str:
     """The human-readable report; every number in it is also in a CSV beside it."""
     lines = ["# Work-time classes on the plans against SrV 2023 and the control target", "",
              "Measured on the cached synthesis (no simulation). Nothing here is an independent validation.", "",
@@ -942,12 +1202,18 @@ def summary_markdown(*, provenance: dict, retention_table: pd.DataFrame, accepta
     if notes:
         lines += ["", "## Notes", ""] + ["- " + text for text in notes]
     lines += ["", "## Retention after the first-departure model (acceptance point 5)", "",
-              "| class | counted | present | kept from start | share | kept through the model | share |",
+              "| class | counted | base | kept from start | share | kept through the model | share |",
               "| --- | ---: | ---: | ---: | ---: | ---: | ---: |"]
     for _, row in retention_table[retention_table["step"] == "first_departure_model"].iterrows():
         lines.append("| %s | %d | %d | %d | %.4f | %d | %.4f |" % (
-            row["work_time_class"], row["n_counted"], row["n_counted_present"], row["n_kept_from_start"],
+            row["work_time_class"], row["n_counted"], row["n_counted_base"], row["n_kept_from_start"],
             row["share_kept_from_start"], row["n_kept_through_step"], row["share_kept_through_step"]))
+    lines += ["", "## Where the shift days sit (residents at work, places.csv rows place_type)", "",
+              "| class | place type | persons of the class | share of the class |", "| --- | --- | ---: | ---: |"]
+    if len(places):
+        for _, row in places[places["grouping"] == "place_type"].iterrows():
+            lines.append("| %s | %s | %d | %.4f |" % (row["work_time_class"], row["place_type"],
+                                                    row["n_residents_at_work_class"], row["share_of_class"]))
     lines += ["", "## Acceptance", "", "| point | scope | value | bound | passed | note |",
               "| --- | --- | ---: | ---: | --- | --- |"]
     for _, row in acceptance.iterrows():
@@ -959,14 +1225,13 @@ def summary_markdown(*, provenance: dict, retention_table: pd.DataFrame, accepta
 
 PLACES_HEADER = ("# places.csv: floor_* columns are the floors of exchange_site_floors.csv, an ASSUMPTION (national "
                  "sector shares applied to single sites; a floor is a minimum, not a count); the binomial interval "
-                 "describes the sampling of synthetic persons only")
+                 "describes the sampling of synthetic persons only; *_scaled = raw count / sampling rate")
 
 
 def write_outputs(directory: str, tables: dict, summary: str, provenance: dict) -> None:
     os.makedirs(directory, exist_ok=True)
     for name, table in tables.items():
-        path = os.path.join(directory, name)
-        with open(path, "w", encoding="utf-8", newline="") as handle:
+        with open(os.path.join(directory, name), "w", encoding="utf-8", newline="") as handle:
             if name == "places.csv":
                 handle.write(PLACES_HEADER + "\n")
             table.to_csv(handle, index=False)
@@ -981,11 +1246,15 @@ def write_outputs(directory: str, tables: dict, summary: str, provenance: dict) 
 def execute(context):
     data_path, output_path = context.config("data_path"), context.config("output_path")
     out_dir = os.path.join(output_path, context.config(KEY_SUBDIR))
+    sampling_rate = float(context.config("sampling_rate"))
     switches = {key: context.config(key) for key in SWITCH_KEYS}
+    flags = {key: context.config(key) for key, _ in SEED_FLAG_KEYS}
     references = load_references(data_path)
     notes = []
+    fallbacks = {}
 
     persons = context.stage(ENRICHED_STAGE)
+    sampled = context.stage(SAMPLED_STAGE)
     trips = context.stage(TRIPS_STAGE)
     day_trips = context.stage(DAY_TRIPS_STAGE)
     districts = home_districts(context.stage(HOME_ZONES_STAGE))
@@ -994,26 +1263,38 @@ def execute(context):
     states = context.stage(STATE_STAGE)["states"] if switches[KEY_COMMUTE_DAY_STATE_ENABLED] else None
     absence = context.stage(ABSENCE_STAGE)["absence"] if switches[KEY_DAY_ABSENCE_ENABLED] else None
 
-    control_on = str(switches[KEY_WORK_TIME_CLASS_CONTROL]).lower() == "on"
-    counted_available = "work_time_class" in persons.columns
-    if control_on and not counted_available:
-        raise KeyError("%s %s is on but the population has no work_time_class column (the class as PopulationSim "
-                       "counted it)" % (_LOG_TAG, KEY_WORK_TIME_CLASS_CONTROL))
-    if not counted_available:
-        notes.append("The population carries no work_time_class column (control off): the class as PopulationSim "
-                     "counted it, the end-to-end retention and acceptance point 5 are not available.")
+    wege = read_mid_wege(context.config(KEY_MID_DIR), context.config(KEY_SOURCE))
+    counted, counted_counts = counted_classes(
+        sampled, wege, exclude_rbw_legs=flags[_config_keys.KEY_EXCLUDE_RBW_LEGS],
+        drop_leading_arrive_home_leg=flags[_config_keys.KEY_DROP_LEADING_ARRIVE_HOME_LEG],
+        time_imputation_mode=flags[_config_keys.KEY_TIME_IMPUTATION_MODE],
+        mid_day_placement=flags[_config_keys.KEY_MID_DAY_PLACEMENT])
+    del wege
+    fallbacks.update(counted_counts)
+    if str(switches[KEY_WORK_TIME_CLASS_CONTROL]).lower() != "on":
+        notes.append("The work-time class control is off: class_popsim is the class the control would have counted "
+                     "(the class of the executed donor diary), not a steered one.")
 
-    steps = class_by_step(persons, trips, day_trips, districts=districts, states=states, absence=absence,
-                          counted_available=counted_available)
+    steps = class_by_step(persons, counted, trips, day_trips, districts=districts, states=states, absence=absence)
+    fallbacks["without_home_district"] = log_fallback("persons without a home district",
+                                                      int(steps["home_ars5"].isna().sum()), len(steps))
     workplaces = workplaces_with_places(work, places)
-    at_work = residents_at_work(steps, workplaces)
+    at_work, n_without_workplace = residents_at_work(steps, workplaces)
+    n_own_trip = int(steps["own_workplace_trip_reporting_day"].sum())
+    fallbacks["own_workplace_trip_without_workplace"] = log_fallback(
+        "residents with a trip to the own workplace but no assigned workplace", n_without_workplace, n_own_trip)
+    fallbacks["workplace_without_place"] = log_fallback("residents at work whose workplace has no place",
+                                                        int((~at_work["has_place"]).sum()), len(at_work))
+    fallbacks["destination_outside_region"] = log_fallback(
+        "residents at work whose destination lies outside the region", int((~_in_region(at_work["town"])).sum()),
+        len(at_work))
 
     site_floors = by_site = None
     if switches[KEY_EXCHANGE_ENABLED]:
         directory = context.path(EXCHANGE_STAGE)
         by_site = _read_stage_csv(directory, EXCHANGE_BY_SITE_NAME, KEY_EXCHANGE_ENABLED)
         if switches[KEY_SITE_FLOORS_ENABLED]:
-            site_floors = _read_stage_csv(directory, EXCHANGE_SITE_FLOORS_NAME, KEY_SITE_FLOORS_ENABLED)
+            site_floors = read_site_floors(directory)
     else:
         notes.append("The workplace exchange is off: no exchange counts per town group.")
     if site_floors is None:
@@ -1031,18 +1312,21 @@ def execute(context):
     else:
         notes.append("The classes of the commuters from outside are off (or the cordon is): from_outside.csv is "
                      "empty and acceptance point 8 is not judged.")
+    outside_at_work, outside_counts = incommuters_at_work(frames, places)
+    fallbacks.update({"incommuters_" + key: value for key, value in outside_counts.items()})
 
-    outside_at_work = incommuters_at_work(frames, places)
-    floor_sites = set() if site_floors is None else set(site_floors.loc[site_floors["grouping"] == "site", "id"])
+    floor_sites = (set() if site_floors is None else
+                   set(site_floors.loc[site_floors["grouping"] == FLOOR_GROUPING_SITE, "id"]))
     surveyed = surveyed_districts(references["srv_home"])
     tables = {
         "class_by_step.csv": steps,
         "retention.csv": retention(steps),
-        "by_home.csv": compare_by_home(steps, references["target"], references["srv_home"]),
+        "by_home.csv": compare_by_home(steps, references["target"], references["srv_home"], surveyed=surveyed),
         "by_destination.csv": compare_by_destination(steps, workplaces, references["srv_destination"],
                                                      surveyed=surveyed, towns=exchange_towns(site_floors, by_site)),
-        "places.csv": place_table(at_work, workplaces, incommuters=outside_at_work, site_floors=site_floors),
-        "diaries.csv": diaries(steps, persons, at_work, floor_sites),
+        "places.csv": place_table(at_work, workplaces, incommuters=outside_at_work, site_floors=site_floors,
+                                  sampling_rate=sampling_rate),
+        "diaries.csv": diaries(steps, sampled, at_work, floor_sites),
         "night_days.csv": night_days(outcomes, steps, workplaces),
         "from_outside.csv": from_outside(shift_report),
     }
@@ -1050,44 +1334,27 @@ def execute(context):
         retention=tables["retention.csv"], places=tables["places.csv"], night_days=tables["night_days.csv"],
         from_outside=tables["from_outside.csv"], by_destination=tables["by_destination.csv"], class_by_step=steps)
 
-    # Fallback transparency: the persons and workplaces the tables cannot place, as rates.
-    n_persons = len(steps)
-    n_without_home = int(steps["home_ars5"].isna().sum())
-    n_at_work = len(at_work)
-    n_without_place = int((~at_work["has_place"].astype(bool)).sum())
-    n_outside_region = int((~_in_region(at_work["town"])).sum())
-    n_outside_unreadable = 0 if outside_at_work is None else int(
-        (outside_at_work["work_time_class"] == "unreadable").sum())
-    n_outside = 0 if outside_at_work is None else len(outside_at_work)
-    for label, count, total in (("persons without a home district", n_without_home, n_persons),
-                                ("residents at work whose workplace has no place", n_without_place, n_at_work),
-                                ("residents at work whose destination lies outside the region", n_outside_region,
-                                 n_at_work),
-                                ("commuters from outside without a readable work stay", n_outside_unreadable,
-                                 n_outside)):
-        (LOGGER.warning if count else LOGGER.info)("%s %s: %s", _LOG_TAG, label, _rate(count, total))
-    report = {"n_persons": n_persons, "n_persons_without_home_district": n_without_home,
-              "n_residents_at_work": n_at_work, "n_workplaces_without_place": n_without_place,
-              "n_destinations_outside_region": n_outside_region, "n_incommuters": n_outside,
-              "n_incommuters_without_readable_work_stay": n_outside_unreadable,
-              "share_persons_without_home_district": _share(n_without_home, n_persons),
-              "share_workplaces_without_place": _share(n_without_place, n_at_work),
-              "share_destinations_outside_region": _share(n_outside_region, n_at_work)}
+    report = {"n_persons": len(steps), "n_residents_at_work": len(at_work), "fallbacks": fallbacks,
+              "warn_fallback_share": WARN_FALLBACK_SHARE}
     with open(os.path.join(str(context.path()), REPORT_NAME), "w", encoding="utf-8") as handle:
         json.dump(report, handle, indent=2)
 
     provenance = {"generated_at": dt.datetime.now(dt.timezone.utc).isoformat(),
                   "pipeline_commit": run_provenance.git_commit(_REPO_ROOT),
                   "switches": switches,
-                  "parameters": {"output_subdir": context.config(KEY_SUBDIR),
-                                 "sampling_rate": float(context.config("sampling_rate")),
-                                 "min_age_years": MIN_AGE_YEARS, "surveyed_districts": surveyed},
-                  "inputs": {name: path for name, path in references["paths"].items()},
+                  "parameters": {"output_subdir": context.config(KEY_SUBDIR), "sampling_rate": sampling_rate,
+                                 "min_age_years": MIN_AGE_YEARS, "surveyed_districts": surveyed,
+                                 "seed_flags": flags},
+                  # Relative to data_path: no local path in anything the stage writes.
+                  "inputs": {name: os.path.relpath(path, str(data_path)).replace(os.sep, "/")
+                             for name, path in references["paths"].items()},
+                  "input_digests": reference_digests(data_path),
                   "counts": report}
     summary = summary_markdown(provenance=provenance, retention_table=tables["retention.csv"],
-                               acceptance=tables["acceptance.csv"], notes=notes)
+                               acceptance=tables["acceptance.csv"], places=tables["places.csv"], notes=notes)
     write_outputs(out_dir, tables, summary, provenance)
-    failed = tables["acceptance.csv"][tables["acceptance.csv"]["passed"].map(lambda v: v is False)]
+    passed = tables["acceptance.csv"]["passed"]
+    n_failed = int(sum(1 for value in passed if value is not None and not pd.isna(value) and not bool(value)))
     LOGGER.info("%s wrote %d tables to %s; acceptance rows %d, failed %d", _LOG_TAG, len(tables), out_dir,
-                len(tables["acceptance.csv"]), len(failed))
+                len(passed), n_failed)
     return {name.replace(".csv", ""): table for name, table in tables.items()}

@@ -24,6 +24,8 @@ The fixture, by person (home district; class PopulationSim counted; what happens
 """
 from __future__ import annotations
 
+import importlib
+import inspect
 import json
 import os
 
@@ -79,7 +81,29 @@ PERSONS = {
     28: ("03103", "other", "other", 0.0, WOB_ORD), 29: ("03103", "other", "other", 0.0, WOB_ORD),
     30: ("03101", "other", "education", 0.0, None),
 }
-DIARY = {1: "h1", 2: "h1", 3: "h2", 4: "h2"}
+#: The donor diary (source_H_ID) each person executes; source_P_ID is 1 everywhere. Its MiD legs give the class
+#: PopulationSim counted: 101-103 early, 201 late, 301 evening, 401 ordinary, 501 no leg, 601 a pupil's school day.
+DIARY = {1: 101, 2: 101, 3: 102, 4: 102, 5: 103, 6: 103, 23: 103, 24: 103, 25: 103, 8: 201, 9: 201, 13: 201,
+         14: 201, 15: 201, 16: 201, 17: 301, 18: 301, 19: 301, 20: 501, 30: 601}
+OTHER_DIARY = 401
+#: MiD legs per diary kind: (W_ZWECK, departure hour, departure minute, arrival hour, arrival minute); 1 = own
+#: workplace, 8 = home, 3 = education.
+WEGE = {"early": [(1, 5, 30, 6, 0), (8, 14, 0, 14, 30)], "late": [(1, 13, 30, 14, 0), (8, 22, 0, 22, 30)],
+        "evening": [(1, 20, 30, 21, 0)], "other": [(1, 7, 30, 8, 0), (8, 16, 30, 17, 0)],
+        "pupil": [(3, 7, 30, 7, 48), (8, 13, 0, 13, 18)]}
+DIARY_KIND = {101: "early", 102: "early", 103: "early", 201: "late", 301: "evening", 401: "other", 601: "pupil"}
+
+
+def _write_wege(directory):
+    rows = []
+    for diary, kind in DIARY_KIND.items():
+        for index, (purpose, dep_h, dep_m, arr_h, arr_m) in enumerate(WEGE[kind], start=1):
+            rows.append({"H_ID": diary, "P_ID": 1, "W_ID": index, "W_ZWECK": purpose, "hvm_imp": 4,
+                         "W_SZS": dep_h, "W_SZM": dep_m, "W_AZS": arr_h, "W_AZM": arr_m, "wegkm_imp": 5.0,
+                         "wegmin_imp1": 30, "W_RBW": 0, "W_SO1": 1, "HP_ALTER": 10 if kind == "pupil" else 40,
+                         "W_FOLGETAG": 0})
+    os.makedirs(directory, exist_ok=True)
+    pd.DataFrame(rows).to_csv(os.path.join(directory, "MiD2023_Wege.csv"), index=False)
 
 
 def _rows(pid, legs, offset=0.0, morning_column=False):
@@ -125,12 +149,17 @@ def _day_trips(built):
 
 
 def _persons():
-    return pd.DataFrame({
-        "person_id": list(PERSONS), "household_id": [100 + pid for pid in PERSONS],
-        "age": [10 if pid == 30 else 40 for pid in PERSONS],
-        "work_time_class": [value[1] for value in PERSONS.values()],
-        "source_H_ID": [DIARY.get(pid, "d%d" % pid) for pid in PERSONS],
-        "source_P_ID": [1 for _ in PERSONS]})
+    """The enriched persons as the real population carries them: no seed-only work_time_class column."""
+    return pd.DataFrame({"person_id": list(PERSONS), "household_id": [100 + pid for pid in PERSONS],
+                         "age": [10 if pid == 30 else 40 for pid in PERSONS]})
+
+
+def _sampled():
+    """synthesis.population.sampled: the person's own donor key and the plan source it executes."""
+    return pd.DataFrame({"person_id": list(PERSONS), "household_id": [100 + pid for pid in PERSONS],
+                         "H_ID": [9000 + pid for pid in PERSONS], "P_ID": [1 for _ in PERSONS],
+                         "source_H_ID": [DIARY.get(pid, OTHER_DIARY) for pid in PERSONS],
+                         "source_P_ID": [1 for _ in PERSONS]})
 
 
 def _places():
@@ -235,7 +264,9 @@ class _ExecuteContext:
 def _build(tmp_path, switches=None, *, drop=()):
     """Write the stage inputs under ``tmp_path`` and return (configure context, execute context, output dir)."""
     config = {"output_path": str(tmp_path / "out"), "data_path": DATA_PATH, "sampling_rate": 1.0,
-              W.KEY_SUBDIR: W.DEFAULT_SUBDIR, **SWITCHES_ON, **(switches or {})}
+              W.KEY_SUBDIR: W.DEFAULT_SUBDIR, W.KEY_MID_DIR: str(tmp_path / "mid"), **SWITCHES_ON,
+              **(switches or {})}
+    _write_wege(config[W.KEY_MID_DIR])
     configure = _ConfigureContext(config)
     W.configure(configure)
     config = {**configure.keys, **config}
@@ -262,7 +293,7 @@ def _build(tmp_path, switches=None, *, drop=()):
     with open(os.path.join(paths[W.INCOMMUTERS_STAGE], W.INCOMMUTER_REPORT_FILE), "w", encoding="utf-8") as handle:
         json.dump(incommuter_report, handle)
     stages = {
-        W.ENRICHED_STAGE: _persons(), W.TRIPS_STAGE: built, W.DAY_TRIPS_STAGE: day,
+        W.ENRICHED_STAGE: _persons(), W.SAMPLED_STAGE: _sampled(), W.TRIPS_STAGE: built, W.DAY_TRIPS_STAGE: day,
         W.HOME_ZONES_STAGE: pd.DataFrame({"household_id": [100 + pid for pid in PERSONS],
                                           "departement_id": [value[0] for value in PERSONS.values()]}),
         W.WORKPLACES_STAGE: (_work(), pd.DataFrame({"person_id": []})), W.PLACES_STAGE: _places(),
@@ -301,8 +332,12 @@ def _person(frame, pid):
 # --------------------------------------------------------------------------- class per person and step
 
 def test_the_class_as_counted_and_the_class_on_the_reporting_day_are_both_written(run):
+    # The population carries no work_time_class column (it is seed-only): the class as counted is derived from the
+    # MiD legs of the diary each person executes. Every counted class of the fixture equals PERSONS[...][1].
+    assert "work_time_class" not in _persons().columns
     steps = run["class_by_step.csv"]
     assert len(steps) == len(PERSONS)
+    assert steps.set_index("person_id")[W.COLUMN_COUNTED].to_dict() == {pid: value[1] for pid, value in PERSONS.items()}
     first = _person(steps, 1)
     assert (first[W.COLUMN_COUNTED], first[W.COLUMN_BEFORE], first[W.COLUMN_BUILT], first[W.COLUMN_DAY]) == (
         "early", "early", "early", "early")
@@ -338,8 +373,15 @@ def test_absent_persons_leave_the_model_denominator(run):
     assert braunschweig.loc["late", "share_popsim"] == pytest.approx(2 / 12)
     late = run["retention.csv"].set_index(["work_time_class", "step"]).loc[("late", "reporting_day")]
     # 8 and 9 left the day: the four other late persons all keep the class, so nothing is charged as a loss.
-    assert int(late["n_counted_present"]) == 4 and late["share_kept_from_start"] == pytest.approx(1.0)
-    assert int(late["n_day_gone"]) == 2
+    assert int(late["n_counted_base"]) == 4 and late["share_kept_from_start"] == pytest.approx(1.0)
+    assert (int(late["n_day_removed_" + W.HOME_OFFICE_DAY]), int(late["n_day_removed_" + W.COMMUTE_DAY_ABSENCE]),
+            int(late["n_day_removed_" + W.GENERAL_ABSENCE])) == (1, 1, 0)
+    # The region row is SrV's region, the surveyed districts: the Wolfsburg residents 23-29 are not in its base
+    # (03101: 1-7 and 11; 03102: 13-19, 21, 22), and it has no target.
+    region = home[home["ars5"] == W.REGION_CODE].set_index("work_time_class")
+    assert int(region.loc["early", "n_base_reporting_day"]) == 17
+    assert pd.isna(region.loc["early", "target_share"]) and pd.isna(region.loc["early", "meets_target"])
+    assert "surveyed" in region.loc["early", "model_universe"]
 
 
 def test_a_loss_is_charged_to_the_step_that_caused_it(run):
@@ -371,7 +413,9 @@ def test_destination_comparison_keeps_only_residents_of_the_surveyed_districts(r
     assert int(salzgitter["exchange_persons_after"]) == 4
     assert "persons of the class with a place" in salzgitter["exchange_base"]
     # Person 19 goes to an external workplace: no place, outside the region; both written to the stage report.
-    assert (run["report"]["n_workplaces_without_place"], run["report"]["n_destinations_outside_region"]) == (1, 1)
+    fallbacks = run["report"]["fallbacks"]
+    assert (fallbacks["workplace_without_place"]["count"], fallbacks["destination_outside_region"]["count"]) == (1, 1)
+    assert fallbacks["own_workplace_trip_without_workplace"]["count"] == 0
 
 
 def _site_row(places, site, cls):
@@ -490,6 +534,93 @@ def test_the_pinned_literals_are_their_owners_own():
         incommuter_classes.KEY_SITE_FLOOR_SHARES_ENABLED, incommuter_classes.DEFAULT_SITE_FLOOR_SHARES_ENABLED)
     assert (W.STATE_ABSENT, W.STATE_HOME, W.STATE_PRESENT_GENERAL) == (
         plan_replacement.STATE_ABSENT, plan_replacement.STATE_HOME, plan_replacement.STATE_PRESENT_GENERAL)
+    # The columns and grouping values read from the two exchange reports.
+    assert set(W.FLOOR_KEY_COLUMNS + W.FLOOR_COLUMNS) <= set(exchange_stage.SITE_FLOOR_COLUMNS)
+    floor_source, by_site_source = (inspect.getsource(exchange_stage._site_floor_table),
+                                    inspect.getsource(exchange_stage._by_site))
+    assert '"grouping": "%s"' % W.FLOOR_GROUPING_SITE in floor_source
+    assert '"grouping": "%s"' % W.FLOOR_GROUPING_TOWN in floor_source
+    assert '("%s", ["town", "place_type"]' % W.BY_SITE_GROUPING_TOWN_PLACE_TYPE in by_site_source
+    assert all('"%s"' % column in by_site_source for column in W.BY_SITE_COLUMNS)
+    # The cordon switch with the in-commuter stage's own default.
+    recorded = {}
+
+    class _Recorder:
+        def config(self, key, *args, **kwargs):
+            if args:  # the declaration with its default; a later one-argument read must not overwrite it
+                recorded[key] = args[0]
+            return recorded.get(key)
+
+        def stage(self, *args, **kwargs):
+            pass
+
+    incommuters.configure(_Recorder())
+    assert recorded[W.KEY_CORDON_ENABLED] is W.DEFAULT_CORDON_ENABLED
+    # The stages read by module path are stage modules.
+    for name in (W.DAY_TRIPS_STAGE, W.STATE_STAGE, W.EXCHANGE_STAGE, W.INCOMMUTERS_STAGE, W.PLACES_STAGE,
+                 W.ABSENCE_STAGE):
+        module = importlib.import_module(name)
+        assert callable(getattr(module, "execute", None)), name
+
+
+def test_persons_without_trip_rows_are_a_loss_of_the_trip_build():
+    # 100 persons counted early; 15 have no row in either trip table. They are no removed day: a loss of the trip
+    # build, so retention after the first-departure model is 0.85 and acceptance point 5 fails.
+    steps = pd.DataFrame({"person_id": range(100), "in_control_universe": True, "home_ars5": "03101",
+                          W.COLUMN_COUNTED: "early",
+                          W.COLUMN_BEFORE: ["early"] * 85 + [W.NO_TRIPS] * 15,
+                          W.COLUMN_BUILT: ["early"] * 85 + [W.NO_TRIPS] * 15,
+                          W.COLUMN_DAY: ["early"] * 85 + [W.NO_TRIPS] * 15})
+    table = W.retention(steps).set_index(["work_time_class", "step"])
+    assert table.loc[("early", "first_departure_model"), "share_kept_from_start"] == pytest.approx(0.85)
+    assert int(table.loc[("early", "trip_build"), "n_lost_no_trips"]) == 15
+    acceptance = W.evaluate_acceptance(retention=table.reset_index(), places=pd.DataFrame(),
+                                       night_days=pd.DataFrame(), from_outside=pd.DataFrame(),
+                                       by_destination=pd.DataFrame(), class_by_step=pd.DataFrame())
+    assert _point(acceptance, "5", "early")["passed"] is False
+    # Points 6 to 8 still write a row each, not assessable.
+    for point in ("6", "7", "8"):
+        row = _point(acceptance, point)
+        assert row["passed"] is None and row["note"].startswith(W.NOT_ASSESSABLE)
+
+
+def _place_people(rows):
+    """Residents at work: (town, place_type, site_id, n persons, n early)."""
+    records, pid = [], 0
+    for town, place_type, site, n, n_early in rows:
+        for index in range(n):
+            records.append({"person_id": pid, "work_time_class": "early" if index < n_early else "other",
+                            "location_id": "%s/%s/%s" % (town, place_type, site), "has_place": True,
+                            "place_type": place_type, "is_shift_place": place_type != "other", "town": town,
+                            "site_id": site})
+            pid += 1
+    at_work = pd.DataFrame(records)
+    return at_work, at_work.drop(columns="work_time_class")
+
+
+@pytest.mark.parametrize("town_ordinary_early, site_ordinary_early, passed", [(12, 2, True), (36, 16, False)])
+def test_places_are_judged_against_their_comparison(town_ordinary_early, site_ordinary_early, passed):
+    # Town T1: production 120 at work, 36 early (if 36 + 12 early: town share 0.2, 24 expected >= 20); ordinary 120.
+    # Site S in town T2 has both kinds: 40 at shift buildings (12 early) against its own 40 ordinary ones; T2 has 40
+    # more ordinary persons (4 early), which the site row is NOT compared with.
+    at_work, assigned = _place_people([
+        ("T1", "production", "", 120, 36 if passed else 24), ("T1", "other", "", 120, town_ordinary_early),
+        ("T2", "production", "S", 40, 12), ("T2", "other", "S", 40, site_ordinary_early), ("T2", "other", "", 40, 4)])
+    places = W.place_table(at_work, assigned)
+    early = places[places["work_time_class"] == "early"]
+    town = early[(early["grouping"] == "town_place_type") & (early["town"] == "T1")
+                 & (early["place_type"] == "production")].iloc[0]
+    assert bool(town["judged"]) and town["expected_persons_class"] >= W.MIN_EXPECTED_PERSONS_PLACE
+    shift = early[early["grouping"] == "site_shift_buildings"].iloc[0]
+    assert bool(shift["judged"]) and shift["comparison"] == W.COMPARE_SITE_ORDINARY
+    assert shift["background_share_class"] == pytest.approx(site_ordinary_early / 40)
+    whole = early[(early["grouping"] == "site") & (early["site_id"] == "S")].iloc[0]
+    assert not bool(whole["judged"])
+    acceptance = W.evaluate_acceptance(retention=pd.DataFrame(), places=places, night_days=pd.DataFrame(),
+                                       from_outside=pd.DataFrame(), by_destination=pd.DataFrame(),
+                                       class_by_step=pd.DataFrame())
+    assert _point(acceptance, "6", "town:T1/production:early")["passed"] is passed
+    assert _point(acceptance, "6", "site_shift_buildings:S:early")["passed"] is passed
 
 
 # --------------------------------------------------------------------------- acceptance
@@ -545,4 +676,7 @@ def test_a_class_changed_by_the_time_model_fails_the_zero_bound(run):
     assert set(destination["scope"].str.split(":").str[0]) == {"wolfsburg", "salzgitter", "braunschweig",
                                                                "other_zgb"}
     judged = destination[destination["passed"].notna()]
-    assert set(judged["scope"].str.split(":").str[0]) == {"wolfsburg", "salzgitter"}
+    assert set(judged["scope"].str.split(":").str[0]) == {"salzgitter"}
+    # Wolfsburg is judged but holds no model resident of the surveyed districts: not assessable, never failed.
+    wolfsburg = destination[destination["scope"].str.startswith("wolfsburg")]
+    assert wolfsburg["passed"].isna().all() and wolfsburg["note"].str.startswith(W.NOT_ASSESSABLE).all()
