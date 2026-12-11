@@ -2022,8 +2022,9 @@ def _plan_times(donors, dist_km, home_to_gate_km, speed_kmh, detour_factor, nigh
 
 #: The class :func:`_classes_of` gives a day without a finite work arrival or departure. ``classify_stay`` calls such
 #: a day ``other``; counting it so would report an observed ordinary day where the class is unknown, and the pool
-#: invariant in :func:`build_incommuter_frames` would not catch it.
-UNREADABLE_CLASS = "unreadable"
+#: invariant in :func:`build_incommuter_frames` would not catch it. One owner with the class of the finished plans
+#: (``incommuter_classes.plan_work_time_classes``).
+UNREADABLE_CLASS = _incommuter_classes.UNREADABLE_CLASS
 
 
 def _classes_of(arrive_s, depart_s):
@@ -2078,30 +2079,6 @@ def _night_day_classes(arrive_work_s):
         raise RuntimeError(f"[incommuters] the person rule classified {len(found)} of {len(arrive)} night days; every "
                            "one has a work stay")
     return np.array([found[k] for k in range(len(arrive))], dtype=object)
-
-
-def _final_classes(activities, person_ids, is_night=None):
-    """The class of every finished plan: ``classify_stay`` of the work activity of a day (:func:`_classes_of`); for a
-    night day (``is_night``) the person rule over its work stays (the last one open to the end of the day)."""
-    from braunschweig.calibration import work_time_classes as _work_time_classes  # noqa: PLC0415
-    work = activities[activities["purpose"] == "work"]
-    first = work.drop_duplicates("person_id").set_index("person_id").loc[list(person_ids)]
-    final = _classes_of(first["start_time"], first["end_time"])
-    if is_night is not None and np.asarray(is_night).any():
-        night_ids = np.asarray(person_ids)[np.asarray(is_night, dtype=bool)]
-        stays = work[work["person_id"].isin(set(night_ids))]
-        frame = pd.DataFrame({"person_id": stays["person_id"].to_numpy(),
-                              "arrival_min": stays["start_time"].to_numpy(dtype=float) / 60.0,
-                              "departure_min": stays["end_time"].to_numpy(dtype=float) / 60.0,
-                              "terminal": stays["is_last"].to_numpy(dtype=bool)})
-        by_rule = _work_time_classes.classify_persons(frame, ["person_id"], log=False)
-        found = dict(zip(by_rule["person_id"], by_rule["work_time_class"]))
-        missing = [pid for pid in night_ids if pid not in found]
-        if missing:
-            raise RuntimeError(f"[incommuters] {len(missing)} night day(s) without a work stay in the finished plans "
-                               f"(first: {missing[0]!r}); a night day has two")
-        final[np.asarray(is_night, dtype=bool)] = [found[pid] for pid in night_ids]
-    return final
 
 
 def _place_night_mornings(positions, person_ids, depart_home, arrive_work, depart_work, arrive_home, fits, *,
@@ -2292,10 +2269,11 @@ def _shift_class_report(agent_classes, emitted_class, activities, person_ids, re
     ``agent_site`` (the site of every agent, floor shares on) also ``floor_sites``, ``site_floor_coverage`` and
     ``site_floor_raise``
     (:func:`_floor_site_rows`, ``incommuter_classes.expected_class_counts``). ``is_night`` (the night agents, night
-    days on; ``None`` off): the class ``evening`` in every table, and the final class of a night day read from its
-    work stays by the person rule (:func:`_final_classes`)."""
+    days on; ``None`` off): the class ``evening`` in every table. The final class of every plan is read from its work
+    activities by ``incommuter_classes.plan_work_time_classes`` (a night day's last work stay is open to the end of
+    the day)."""
     classes = _incommuter_classes.incommuter_classes(is_night is not None)
-    final_class = _final_classes(activities, person_ids, is_night)
+    final_class = _incommuter_classes.plan_work_time_classes(activities, person_ids)
     allocated = agent_classes.to_numpy(dtype=object)
     district = np.asarray(realised_district).astype(str)
     expected = agent_classes.attrs["district_report"].set_index(["district", "class"])["expected"]

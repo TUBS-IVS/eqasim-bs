@@ -42,6 +42,7 @@ decisions:
 - ADR-0219
 - ADR-0224
 - ADR-0225
+- ADR-0232
 notes: 'The class as PopulationSim counted it: mid.participation.derive_work_time_class_seed over the MiD Wege
   (mid.donor.load_mid_wege from braunschweig.population.popsim.mid_dir; the donor source must be mid) with the trip
   build''s four flags read under the shared config_keys keys and defaults, mapped onto every person by
@@ -57,7 +58,11 @@ notes: 'The class as PopulationSim counted it: mid.participation.derive_work_tim
   braunschweig.analysis.population_validation.control_acceptance. Stage names, report file names, the columns and
   grouping values read from the exchange reports, switch keys and state values of the reporting-day stage, the
   exchange stage and the in-commuter stage are pinned as literals against their owners by
-  tests/test_work_time_classes_vs_srv.py, so the closures of those stages stay out of the token.
+  tests/test_work_time_classes_vs_srv.py, so the closures of those stages stay out of the token. The class of a
+  commuter from outside on its final plan comes from
+  braunschweig.synthesis.shift_days.incommuter_classes.plan_work_time_classes, the rule the in-commuter stage reports
+  with (all work stays, the last one of a night day open to the end of the day, ADR-0232); the night-day switch is
+  read with the key and default of that module. That module and its import closure are hashed.
 
   Switches: every switch of the shift-days plan is read with its owner''s key and default and named with its state
   in summary.md; a switch this code state does not declare is reported as "not available". A feature that is off

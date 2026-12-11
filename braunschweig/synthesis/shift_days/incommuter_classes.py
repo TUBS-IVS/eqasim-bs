@@ -545,6 +545,42 @@ def allocate_incommuter_classes(agents: pd.DataFrame, shares: pd.DataFrame, *, r
     return out
 
 
+#: The class of a finished plan whose work activities lack a time the classification needs (:func:`plan_work_time_classes`).
+UNREADABLE_CLASS = "unreadable"
+
+
+def plan_work_time_classes(activities: pd.DataFrame, person_ids) -> np.ndarray:
+    """The work-time class of the FINISHED plan of every person of ``person_ids`` (that order), one rule for the
+    in-commuter stage and the analyses that read its plans.
+
+    The person rule (``work_time_classes.classify_persons``) over all work activities of the plan: arrival
+    ``start_time``, departure ``end_time`` (s, read as minutes), ``terminal`` = ``is_last``. A work activity needs both
+    times, except that the day's first activity may lack its start and the last its end: a night day of a commuter
+    from outside (work, home, work) starts and ends at the workplace, so its last work stay is open to the end of the
+    day and makes the day ``evening`` when it starts in the evening window. A day with one work activity between two
+    home activities gets the class ``classify_stay`` gives that stay. A person with a work activity that lacks
+    another time, or without a work activity, is :data:`UNREADABLE_CLASS`.
+
+    ``activities`` needs ``person_id, purpose, start_time, end_time, is_first, is_last`` (the plan schema of
+    ``braunschweig.data.cordon.plans``).
+    """
+    _require(activities, ("person_id", "purpose", "start_time", "end_time", "is_first", "is_last"),
+             "plan_work_time_classes")
+    work = activities[activities["purpose"] == "work"]
+    arrival = work["start_time"].to_numpy(dtype=float)
+    departure = work["end_time"].to_numpy(dtype=float)
+    is_first = work["is_first"].to_numpy(dtype=bool)
+    is_last = work["is_last"].to_numpy(dtype=bool)
+    readable = (np.isfinite(arrival) | is_first) & (np.isfinite(departure) | is_last)
+    unreadable = set(work["person_id"].to_numpy()[~readable])
+    stays = pd.DataFrame({"person_id": work["person_id"].to_numpy(), "arrival_min": arrival / 60.0,
+                          "departure_min": departure / 60.0, "terminal": is_last})
+    by_rule = _wtc.classify_persons(stays[readable], ["person_id"], log=False)
+    found = dict(zip(by_rule["person_id"], by_rule["work_time_class"]))
+    return np.array([UNREADABLE_CLASS if pid in unreadable or pid not in found else found[pid]
+                     for pid in person_ids], dtype=object)
+
+
 def fairness_by_cell_size(cells: pd.DataFrame) -> list:
     """Expected against allocated per class, summed over the cells of each size (the measured fairness); the classes
     are those the cells were allocated (``allocated_<class>`` columns)."""
