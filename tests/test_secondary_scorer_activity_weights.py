@@ -18,6 +18,7 @@ _ALL_ON = {
     "secondary_other_subtype_split": True,
     "escort_purpose": True,
     "leisure_visit_building_potential": True,
+    "secondary_srv_location_types": True,
 }
 
 
@@ -65,17 +66,19 @@ def test_weights_by_potential_expand_to_every_activity_of_that_column():
     spec = _build_scorer_spec(_Ctx(weights), True)
     expanded = spec["activity_weights"]
     assert expanded["shop_daily"] == _pair(1.0, 0.001)
-    assert expanded["leisure"] == expanded["leisure_local"] == _pair(0.5, 0.002)
-    assert expanded["leisure_activity"] == expanded["leisure_excursion"] == _pair(0.5, 0.002)
-    assert expanded["escort_leisure"] == _pair(0.5, 0.002)
+    # the SrV placement categories place leisure and errands: the aggregate leisure (for
+    # leisure_misc) is offered, the MiD leisure subtypes only pick distance layers and get no entry
+    assert expanded["leisure"] == expanded["escort_leisure"] == _pair(0.5, 0.002)
+    assert not {"leisure_local", "leisure_activity", "leisure_excursion"} & set(expanded)
     # visit potential is on: leisure_visit is scored on pot_visit, not pot_leisure
     assert expanded["leisure_visit"] == expanded["escort_residential"] == _pair(0.7, 0.003)
-    assert expanded["other"] == expanded["other_errand_short"] == _pair(0.9, 0.004)
-    assert expanded["other_errand_long"] == expanded["escort_other"] == _pair(0.9, 0.004)
+    assert expanded["other"] == expanded["escort_other"] == _pair(0.9, 0.004)
+    assert not {"other_errand_short", "other_errand_long", "other_escort"} & set(expanded)
     assert {k for k in expanded if k.startswith("escort_edu")} == {
         "escort_edu_kindergarten", "escort_edu_school", "escort_edu_university"}
-    # a column without a configured pair contributes nothing
+    # a column without a configured pair contributes nothing, the SrV category columns included
     assert "shop" not in expanded and "shop_non_daily" not in expanded
+    assert "leisure_culture" not in expanded and "errand_service" not in expanded
     # and the real Scorer carries exactly this map
     scorer = build_scorer(**{k: v for k, v in spec.items() if k != "_cs_parameters"})
     assert scorer.activity_weights == expanded
@@ -83,11 +86,61 @@ def test_weights_by_potential_expand_to_every_activity_of_that_column():
 
 def test_visit_flag_off_keeps_leisure_visit_on_the_leisure_potential():
     weights = {"pot_leisure": _pair(0.5, 0.002), "pot_visit": _pair(0.7, 0.003)}
+    # (the SrV placement categories require the visit potential, so they are off here too)
     spec = _build_scorer_spec(
-        _Ctx(weights, leisure_visit_building_potential=False), True)
+        _Ctx(weights, leisure_visit_building_potential=False, secondary_srv_location_types=False), True)
     assert spec["activity_weights"]["leisure_visit"] == _pair(0.5, 0.002)
     # residential escort stays on pot_visit whatever the visit flag says
     assert spec["activity_weights"]["escort_residential"] == _pair(0.7, 0.003)
+
+
+def test_srv_category_columns_weight_their_categories_and_mid_subtypes_their_splits():
+    weights = {"pot_leisure": _pair(0.5, 0.002), "pot_leisure_culture": _pair(0.4, 0.006),
+               "pot_errand_service": _pair(0.3, 0.007), "pot_other": _pair(0.9, 0.004)}
+    expanded = _build_scorer_spec(_Ctx(weights), True)["activity_weights"]
+    assert expanded["leisure_culture"] == _pair(0.4, 0.006)
+    assert expanded["errand_service"] == _pair(0.3, 0.007)
+    # without the SrV placement the MiD subtypes place, the replaced aggregate leisure does not
+    expanded = _build_scorer_spec(_Ctx(weights, secondary_srv_location_types=False), True)["activity_weights"]
+    assert expanded["leisure_local"] == expanded["leisure_excursion"] == _pair(0.5, 0.002)
+    assert expanded["other_errand_short"] == expanded["other"] == _pair(0.9, 0.004)
+    assert "leisure" not in expanded and "leisure_culture" not in expanded
+
+
+@pytest.mark.parametrize("flags", [
+    dict(_ALL_ON),
+    {**_ALL_ON, "secondary_srv_location_types": False},
+    {**_ALL_ON, "secondary_srv_location_types": False, "secondary_leisure_subtype_split": False,
+     "secondary_other_subtype_split": False, "secondary_shop_daily_split": False, "escort_purpose": False,
+     "leisure_visit_building_potential": False},
+])
+def test_weighted_activity_types_are_those_the_candidates_offer(flags):
+    """chainsolvers' setup rejects a weight for an activity type no candidate offers: the
+    expansion's activity set must be the one ``_build_locations_df`` emits for these flags."""
+    import geopandas as gpd
+    import shapely.geometry as geo
+    from braunschweig.synthesis.locations import secondary_chainsolvers as sc
+
+    offers = ["offers_shop", "offers_leisure", "offers_other", "offers_visit", "offers_escort_residential",
+              *sc.ESCORT_EDU_OFFER_BY_TYPE.values(), *(sc.srv_category_offer_column(c) for c in sc.SRV_PLACEMENT_CATEGORIES)]
+    potentials = ["pot_shop", "pot_shop_daily", "pot_shop_non_daily", "pot_leisure", "pot_other", "pot_visit",
+                  "pot_escort_edu", *(sc.srv_category_potential_column(c) for c in sc.SRV_PLACEMENT_CATEGORIES)]
+    candidate = gpd.GeoDataFrame({"location_id": ["b0"], **{c: [True] for c in offers}, **{c: [5.0] for c in potentials}},
+                                 geometry=[geo.Point(0, 0)], crs="EPSG:25832")
+    emitted = sc._build_locations_df(
+        candidate, with_potentials=True, shop_daily_split=flags["secondary_shop_daily_split"],
+        leisure_subtype_split=flags["secondary_leisure_subtype_split"],
+        other_subtype_split=flags["secondary_other_subtype_split"],
+        leisure_visit_building_potential=flags["leisure_visit_building_potential"],
+        escort_purpose=flags["escort_purpose"], srv_location_types=flags["secondary_srv_location_types"],
+    )["activities"].iloc[0].split("; ")
+    offered = sc.placement_activity_types(
+        shop_daily_split=flags["secondary_shop_daily_split"], leisure_subtype_split=flags["secondary_leisure_subtype_split"],
+        other_subtype_split=flags["secondary_other_subtype_split"], escort_purpose=flags["escort_purpose"],
+        srv_location_types=flags["secondary_srv_location_types"])
+    assert sorted(emitted) == sorted(offered)
+    every_column = {c: _pair(1.0, 0.01) for c in sc.SCORER_WEIGHT_POTENTIAL_COLUMNS}
+    assert set(_build_scorer_spec(_Ctx(every_column, **flags), True)["activity_weights"]) <= set(emitted)
 
 
 def test_known_column_whose_activities_are_all_off_adds_no_entry():

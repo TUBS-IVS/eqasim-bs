@@ -1,723 +1,1084 @@
-"""Calibrate the secondary chainsolvers scorer scale-alignment against MiD W12.
+"""Calibrate the secondary-location scorer per activity group against SrV 2023 (issues #78, #748).
 
-Coordinate-descent over {attr_transform, pot_weight, dist_dev_weight} on a cached
-synpp working directory: per trial it re-solves secondary locations with the trial
-Scorer, measures per-purpose (shop/leisure/other) realised band shares
-(detour-adjusted), and computes the per-purpose W12 EMD (+ optional concentration
-penalty).
+What it sets: the scorer of the secondary-location stage
+(``braunschweig.synthesis.locations.secondary_chainsolvers``) with a log size term
+(``secondary_scorer_attr_transform: log``, ``secondary_scorer_pot_weight: 1.0`` for every purpose,
+owner decision 1 of the plan of #748) and one distance-deviation weight per calibration group
+(``secondary_scorer_weights_by_potential``, owner decision 2), chosen from
+``braunschweig.calibration.secondary.DIST_DEV_WEIGHT_GRID_PER_METRE``.
 
-Prints the winning YAML block to paste into the real configs. Does NOT modify any
-config -- pinning is a manual, reviewed step after inspecting the report.
+How: on a cached synpp working directory the tool builds the assignment problems and the plans
+exactly as the stage's ``execute()`` does (the same helpers in the same order: loop flags and
+collapse, household escort link, portal anchors, primary anchors, the shared solve state with the
+subtype, escort and SrV location deciders, ``_build_plans_df``), ONCE, and then re-solves those
+plans with the stage's own solver path for every grid point, changing only the scorer. The trial
+scorer is built by the stage's ``_build_scorer_spec`` from the config the YAML output would set,
+so the stage builds exactly the measured scorer from that YAML. Per grid point it measures every
+solved secondary leg (the measures, the selection rule and the acceptance rule are documented in
+``braunschweig.calibration.secondary``) and compares the share of trips that leave the home
+municipality with the SrV 2023 table of ``braunschweig.calibration.srv_secondary_destinations``
+(the same ``destination_shares`` function on both sides; model legs of residents of the SrV sample
+municipalities). The selection uses the ``all`` row; the per-Kreis rows are reported next to it.
+Today's scorer (the run config's values) is re-measured on the same plans and solver seed, and the
+selection is accepted only if it keeps today's W12 distance fit per main purpose (#78 tolerance)
+and no group becomes more concentrated.
 
-This script is intended to be run on the server where cache_bs_25pct_allfeat lives.
-It is measure-first infrastructure: a winner is pinned ONLY if it beats the
-byte-identical baseline (linear/1.0/1.0) on the summed per-purpose W12 EMD without
-worsening any single purpose beyond its OFF baseline (shop 0.053, leisure 0.064,
-other 0.018). If none beats the baseline, record the negative result and keep
-current defaults.
+Differences to a stage run, all reported in the output's notes: one solver pass (the passive joint
+links of the two-pass mode are not applied, a linked child's joint activities are placed like any
+other leg); legs the fallback places (unbounded chains, failed problems) are left out, because the
+scorer does not place them; the solver seed is drawn after the plans without the unbounded fallback,
+so the realisation is not the production run's; ``--sample-share`` solves a household sample.
 
-Usage::
+Outputs (``--output-dir``; existing files are only replaced with ``--overwrite``):
+``secondary_scorer_calibration_report.json`` (method, assumptions, inputs, baseline, selection,
+verdict, timing), ``secondary_scorer_calibration_grid_points.csv`` (one row per group, round and
+grid point), ``secondary_scorer_calibration_leave_home_by_kreis.csv`` (model and SrV leave-home
+shares per evaluated scorer, activity group and home area) and
+``secondary_scorer_calibration_selected.yml`` (the three config keys of the selection). Nothing is
+pinned here: the owner decides from the report.
+
+Usage (server, from the repository root, in an isolated worktree)::
 
     python scripts/calibrate_secondary_scorer.py \\
-        --working-directory eqasim-data/cache_bs_25pct_allfeat \\
-        --config eqasim-data/cache_bs_25pct_allfeat_popsim/.merged_config.yml \\
-        --conc-weight 1.0 \\
-        --output-dir eqasim-data/data/braunschweig/calibration/secondary
-    # (the composed run writes its exact resolved config there; see configs/base_bs.yml)
-
-Step 7 of feature/smart-other-potential (server-side only; no pinning here).
+        --working-directory <synpp cache of the run> \\
+        --config <that cache>/.merged_config.yml \\
+        --sample-share 0.1 \\
+        --output-dir <scratch directory>
 """
 from __future__ import annotations
 
 import argparse
+import dataclasses
+import datetime
 import glob
 import json
 import logging
 import os
 import pickle
+import subprocess
 import sys
 import time
 from pathlib import Path
+from typing import Callable, Dict, List, Mapping, Optional, Sequence
 
 import numpy as np
+import pandas as pd
 
 # Add project root so braunschweig.* imports work when run directly.
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
+if str(REPOSITORY_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPOSITORY_ROOT))
 
+from braunschweig import resources  # noqa: E402
 from braunschweig.calibration import circuity  # noqa: E402
-from braunschweig.calibration.secondary import build_secondary_loss, coordinate_descent  # noqa: E402
-from braunschweig.calibration.secondary_measurement import (  # noqa: E402
-    mode_to_network,
-    w12_band_shares as _w12_band_shares,
+from braunschweig.calibration.metrics import emd_on_bands  # noqa: E402
+from braunschweig.calibration.secondary import (  # noqa: E402
+    CALIBRATION_GROUPS,
+    DEFAULT_CONCENTRATION_CELL_M,
+    DEFAULT_SIZE_DEVIATION_SHARE,
+    DIST_DEV_WEIGHT_GRID_PER_METRE,
+    EMD_REGRESSION_TOLERANCE,
+    EQUALITY_STANDARD_ERRORS,
+    SECONDARY_MAIN_PURPOSES,
+    SRV_ACTIVITY_GROUP_BY_CALIBRATION_GROUP,
+    acceptance_verdict,
+    all_area_reference,
+    group_measures,
+    leave_home_comparison,
+    select_by_coordinate_descent,
+    select_dist_dev_weight,
+    size_induced_deviation,
 )
-from braunschweig.calibration.targets import W12_BAND_EDGES_KM, load_w12_band_shares  # noqa: E402
+from braunschweig.calibration.secondary_measurement import mode_to_network, w12_band_shares  # noqa: E402
+from braunschweig.calibration.srv_secondary_destinations import (  # noqa: E402
+    DEFAULT_BOOTSTRAP_REPLICATES,
+    DEFAULT_BOOTSTRAP_SEED,
+    DEFAULT_MIN_CELL_TRIPS,
+    DESTINATION_SHARES_TABLE,
+    destination_shares,
+)
+from braunschweig.calibration.targets import load_w12_band_shares  # noqa: E402
+from braunschweig.synthesis.locations import secondary_chainsolvers as sc  # noqa: E402
+from braunschweig.synthesis.locations.secondary_chainsolvers import activity_types  # noqa: E402
+from braunschweig.synthesis.locations.secondary_chainsolvers.reporting import (  # noqa: E402
+    DEFAULT_FALLBACK_WARNING_SHARE,
+)
+from braunschweig.synthesis.locations.secondary_chainsolvers import srv_location_types as srv_types  # noqa: E402
 
 logger = logging.getLogger(__name__)
 
-# ---------------------------------------------------------------------------
-# Grid definition (per brief)
-# ---------------------------------------------------------------------------
+_LOG_TAG = "[calibrate-scorer]"
 
-_GRID = {
-    "attr_transform":   ["linear", "log1p"],
-    "pot_weight":       [0.5, 1.0, 2.0, 4.0],
-    "dist_dev_weight":  [1.0, 1.0 / 100, 1.0 / 300, 1.0 / 1000],
+# ---------------------------------------------------------------------------------------------
+# Committed inputs and output names
+# ---------------------------------------------------------------------------------------------
+
+#: SrV 2023 destination shares (Task 9b of #748), repository-relative.
+DEFAULT_SRV_DESTINATION_SHARES = Path("eqasim-data", "data", "braunschweig", "srv", DESTINATION_SHARES_TABLE)
+#: The SrV sample municipalities: the model side keeps legs of their residents only.
+DEFAULT_SRV_COVERED_MUNICIPALITIES = Path("eqasim-data", "data", "braunschweig", "srv",
+                                          "srv2023_covered_municipalities.csv")
+
+OUTPUT_FILE_NAMES = {
+    "report_json": "secondary_scorer_calibration_report.json",
+    "grid_points_csv": "secondary_scorer_calibration_grid_points.csv",
+    "leave_home_by_kreis_csv": "secondary_scorer_calibration_leave_home_by_kreis.csv",
+    "selected_yaml": "secondary_scorer_calibration_selected.yml",
 }
 
-_INIT = {
-    "attr_transform":  "linear",
-    "pot_weight":      1.0,
-    "dist_dev_weight": 1.0,
+#: The scorer the calibration selects from (owner decision 1): log size term, size weight 1.
+SELECTED_ATTR_TRANSFORM = "log"
+SELECTED_POT_WEIGHT = 1.0
+
+#: Config keys ``_build_scorer_spec`` reads (and the flags that decide which activity types exist).
+SCORER_CONFIG_KEYS = (
+    "secondary_scorer_selection", "secondary_scorer_mode", "secondary_scorer_pot_weight",
+    "secondary_scorer_dist_dev_weight", "secondary_scorer_attr_transform",
+    "secondary_scorer_weights_by_potential", "secondary_shop_daily_split", "secondary_leisure_subtype_split",
+    "secondary_other_subtype_split", "escort_purpose", "leisure_visit_building_potential",
+    "secondary_srv_location_types",
+)
+
+#: ``to_act_type`` of a plans leg that ends at the fixed destination anchor (``_build_plans_df``).
+FIXED_DESTINATION_ACTIVITY = "home"
+
+
+def _calibration_group_by_potential_column() -> Dict[str, str]:
+    mapping = {group: group for group in CALIBRATION_GROUPS}
+    for category in srv_types.SRV_PLACEMENT_CATEGORIES:
+        column = srv_types.srv_category_potential_column(category)
+        if column not in mapping:  # leisure_visit is placed on pot_visit, a group of its own
+            mapping[column] = "pot_leisure" if category in srv_types.SRV_LEISURE_CATEGORIES else "pot_other"
+    return mapping
+
+
+#: Potential column -> calibration group. The SrV leisure categories join ``pot_leisure`` and the
+#: SrV errand categories ``pot_other``: the SrV leisure and errand purposes they are compared with
+#: cover them, and the owner set one distance sensitivity per purpose.
+CALIBRATION_GROUP_BY_POTENTIAL_COLUMN = _calibration_group_by_potential_column()
+
+#: Potential columns whose legs no group calibrates; they keep the global pair. Explicit so a leg
+#: on such a column is counted and reported, never merged into a group silently.
+UNCALIBRATED_POTENTIAL_COLUMNS = {
+    "pot_shop": "escort to a shop (escort_shop) is scored on the summed retail potential; the SrV has no "
+                "group for it, so it keeps the global pair",
 }
 
-# Secondary purposes reported.
-_SECONDARY_PURPOSES = ("shop", "leisure", "other")
 
-# OFF-path W12 EMD baselines (per-purpose; from OFF run on 25 % cache).
-# These are the COMMITTED reference values to compare against.
-# Source: CLAUDE.md section "Purpose-resolved secondary activity distances".
-_OFF_BASELINE_EMD = {
-    "shop":    0.053,
-    "leisure": 0.064,
-    "other":   0.018,
-}
+# ---------------------------------------------------------------------------------------------
+# Small helpers
+# ---------------------------------------------------------------------------------------------
 
-# ---------------------------------------------------------------------------
-# Stage-cache loading
-# ---------------------------------------------------------------------------
+def ags_from_ars(values: pd.Series) -> pd.Series:
+    """8-digit AGS of 12-digit ARS municipality ids (``commune_id``): the first five plus the last three digits.
 
-def _load_stage(working_directory: str, stage: str, aliases=()):
-    """Load the most-recently-modified pickle for a synpp stage (or any alias).
-
-    Tries ``stage`` then each alias in order; returns the first match.
-    Raises RuntimeError when no name matches (fail-fast, no silent fallback).
+    The model keys municipalities by the ARS (Land, Regierungsbezirk, Kreis, Verband, Gemeinde),
+    the SrV table by the AGS, which drops the four-digit Verband block. Missing values stay NaN
+    (an unknown destination); anything that is not a 12-digit string raises, because a silently
+    mangled key would move a trip to another municipality.
     """
-    for name in (stage, *aliases):
-        matches = glob.glob(os.path.join(working_directory, name + "__*.p"))
-        if matches:
-            latest = max(matches, key=os.path.getmtime)
-            logger.info("Loading stage '%s' from '%s'", name, latest)
-            with open(latest, "rb") as fh:
-                return pickle.load(fh)
-    tried = ", ".join((stage, *aliases))
-    raise RuntimeError(
-        f"No cached pickle found for stage '{stage}' (names tried: {tried}) "
-        f"in '{working_directory}'."
-    )
+    present = values.notna()
+    text = values[present].astype(str)
+    malformed = ~text.str.fullmatch(r"\d{12}")
+    if malformed.any():
+        raise ValueError("%s municipality ids must be 12-digit ARS strings (commune_id); found %d other values such "
+                         "as %s" % (_LOG_TAG, int(malformed.sum()), sorted(set(text[malformed]))[:3]))
+    out = pd.Series(np.nan, index=values.index, dtype=object)
+    out[present] = (text.str[:5] + text.str[9:]).to_numpy()
+    return out
 
 
-# ---------------------------------------------------------------------------
-# Realised band shares from a solve result
-# ---------------------------------------------------------------------------
+def _srv_group_and_main_purpose(activity: str):
+    """(SrV activity group, eqasim main purpose) of an internal activity type, or None if unknown."""
+    if activity in activity_types.SHOP_SUBTYPE_ACTIVITIES:
+        return activity, "shop"
+    if activity == "leisure_visit":
+        return "visit", "leisure"
+    if (activity == "leisure" or activity in activity_types.LEISURE_SUBTYPE_ACTIVITIES
+            or activity in srv_types.SRV_LEISURE_CATEGORIES):
+        return "leisure", "leisure"
+    if activity == "other_escort":
+        # The MiD escort outcome inside the purpose "other" (escort_purpose off): an escort in SrV terms.
+        return "escort", "other"
+    if (activity == "other" or activity in activity_types.OTHER_SUBTYPE_ACTIVITIES
+            or activity in srv_types.SRV_OTHER_CATEGORIES):
+        return "errand", "other"
+    if activity in activity_types.ESCORT_LOCATION_ACTIVITIES:
+        return "escort", "escort"
+    return None
 
-def compute_realised_band_shares(df_locs, df_acts, df_trips):
-    """Compute per-purpose (shop/leisure/other) detour-adjusted band shares.
 
-    Mirrors the measurement logic in ``scripts/validate_secondary_distances.py``
-    (``measure_secondary_distances`` + the per-leg circuity scaling in
-    ``build_report``). Returns {purpose: length-9 ndarray}.
+def classify_activity_types(activity_type: pd.Series, *, leisure_visit_building_potential: bool,
+                            srv_location_types: bool) -> pd.DataFrame:
+    """Potential column, calibration group, SrV activity group and main purpose of each leg's activity type.
 
-    Parameters
-    ----------
-    df_locs : GeoDataFrame
-        Output of the secondary chainsolvers solve: columns person_id,
-        activity_index, location_id, geometry (EPSG:25832 points).
-    df_acts : DataFrame
-        synthesis.population.activities: person_id, activity_index, purpose.
-    df_trips : DataFrame
-        synthesis.population.trips: person_id, trip_index, mode.
+    The potential column is the stage's own mapping (``potential_column_by_activity`` for these
+    flags); the calibration group follows :data:`CALIBRATION_GROUP_BY_POTENTIAL_COLUMN` (NaN for a
+    column of :data:`UNCALIBRATED_POTENTIAL_COLUMNS`). Raises on the unsplit ``shop`` activity
+    (``secondary_shop_daily_split`` off: the two shop groups would be empty and their legs would sit
+    on ``pot_shop``) and on an activity type or potential column the calibration does not know.
+    Returns a frame aligned with ``activity_type``.
     """
-    import pandas as pd
-    import geopandas as gpd
-
-    df_acts = df_acts.reset_index(drop=True)
-    df_locs = df_locs.reset_index(drop=True)
-
-    # Extract x/y from geometry.
-    df_xy = df_locs[["person_id", "activity_index"]].copy()
-    df_xy["x_m"] = df_locs["geometry"].x
-    df_xy["y_m"] = df_locs["geometry"].y
-
-    df_merged = df_xy.merge(
-        df_acts[["person_id", "activity_index", "purpose"]],
-        on=["person_id", "activity_index"],
-        how="inner",
-    )
-    df_merged = df_merged.sort_values(["person_id", "activity_index"]).reset_index(drop=True)
-
-    df_prev = df_merged[["person_id", "x_m", "y_m"]].shift(1).rename(
-        columns={"person_id": "prev_person_id", "x_m": "prev_x", "y_m": "prev_y"}
-    )
-    df_legs = pd.concat([df_merged, df_prev], axis=1)
-    same_person_mask = df_legs["person_id"] == df_legs["prev_person_id"]
-    df_legs = df_legs[same_person_mask].copy()
-
-    secondary_mask = df_legs["purpose"].isin(_SECONDARY_PURPOSES)
-    df_secondary = df_legs[secondary_mask].copy()
-
-    dx = df_secondary["x_m"].values - df_secondary["prev_x"].values
-    dy = df_secondary["y_m"].values - df_secondary["prev_y"].values
-    df_secondary = df_secondary.copy()
-    df_secondary["euclidean_km"] = np.sqrt(dx * dx + dy * dy) / 1000.0
-
-    df_mode = df_trips[["person_id", "trip_index", "mode"]].rename(
-        columns={"trip_index": "activity_index"}
-    )
-    df_secondary = df_secondary.merge(
-        df_mode, on=["person_id", "activity_index"], how="left"
-    )
-    n_missing_mode = df_secondary["mode"].isna().sum()
-    if n_missing_mode > 0:
-        logger.warning(
-            "[calibrate-scorer] mode join: %d/%d legs missing mode; defaulting to 'car'.",
-            n_missing_mode, len(df_secondary),
-        )
-        df_secondary["mode"] = df_secondary["mode"].fillna("car")
-
-    result = {}
-    for purpose in _SECONDARY_PURPOSES:
-        mask = df_secondary["purpose"] == purpose
-        df_p = df_secondary.loc[mask].copy()
-        n = len(df_p)
-        if n == 0:
-            logger.warning("[calibrate-scorer] no %s legs; returning uniform shares.", purpose)
-            result[purpose] = np.ones(len(W12_BAND_EDGES_KM) - 1) / (len(W12_BAND_EDGES_KM) - 1)
-            continue
-
-        # Per-leg routed-equivalent via mode circuity network (constant mode).
-        routed_km = np.empty(n, dtype=float)
-        for network, grp_idx in df_p.groupby(df_p["mode"].map(mode_to_network)).groups.items():
-            sl = df_p.index.get_indexer(list(grp_idx))
-            routed_km[sl] = circuity.euclidean_to_routed(
-                df_p.loc[grp_idx, "euclidean_km"].to_numpy(),
-                network, mode="constant",
-            )
-
-        result[purpose] = _w12_band_shares(routed_km)
-        logger.info(
-            "[calibrate-scorer] %s: %d legs, mean routed %.2f km.",
-            purpose, n, float(np.mean(routed_km)),
-        )
-    return result
-
-
-# ---------------------------------------------------------------------------
-# Concentration helper (excess top-1 share as a proxy for over-concentration)
-# ---------------------------------------------------------------------------
-
-def compute_concentration(df_locs) -> float:
-    """Return the top-1 building share (max fraction to a single location_id).
-
-    A high top-1 share means the solver is over-concentrating trips at a few
-    buildings. This is the main sign that pot_weight is too large.
-    Returns 0.0 on empty input.
-    """
-    if df_locs is None or len(df_locs) == 0:
-        return 0.0
-    counts = df_locs["location_id"].value_counts(normalize=True)
-    return float(counts.iloc[0]) if len(counts) > 0 else 0.0
-
-
-# ---------------------------------------------------------------------------
-# Solve wrapper: re-run carla with trial scorer weights
-# ---------------------------------------------------------------------------
-
-def solve_with_weights(
-    weights: dict,
-    plans_df,
-    problem_meta,
-    unbounded_idx,
-    problems,
-    df_secondary,
-    distributions,
-    leisure_corr: float,
-    random_seed: int,
-    crs,
-    fallback_strategy: str = "rda",
-):
-    """Re-solve secondary locations with trial scorer weights.
-
-    Rebuilds the scorer from ``weights["attr_transform"]``,
-    ``weights["pot_weight"]``, ``weights["dist_dev_weight"]`` and passes it to
-    the carla solver, using the pre-built ``plans_df`` (distances already sampled
-    from ``distributions``; only the candidate scoring changes). The plans_df is
-    used AS-IS so the distance samples are identical across trials; only the
-    scorer changes.
-
-    Returns a GeoDataFrame with columns [person_id, activity_index, location_id,
-    geometry] -- the same schema as the chainsolvers stage output.
-
-    Raises RuntimeError when chainsolvers is unavailable.
-    """
-    import chainsolvers as cs
-    from braunschweig.synthesis.locations.secondary_chainsolvers import (
-        build_scorer,
-        _build_locations_df,
-        _rda_fallback_place,
-        _fallback_place,
-        _build_rda_candidate_index,
-        SECONDARY_PURPOSES,
-    )
-
-    scorer = build_scorer(
-        enabled=True,
-        mode="combined",
-        pot_weight=float(weights["pot_weight"]),
-        dist_dev_weight=float(weights["dist_dev_weight"]),
-        attr_transform=str(weights["attr_transform"]),
-    )
-
-    locations_df = _build_locations_df(df_secondary, with_potentials=True)
-
-    # Run carla with the trial scorer.
-    t0 = time.time()
-    result_df = cs.solve(
-        plans_df,
-        locations_df,
-        scorer=scorer,
-        n_jobs=1,
-    )
-    logger.info(
-        "[calibrate-scorer] carla solve (attr_transform=%s, pot_weight=%.2f, "
-        "dist_dev_weight=%.4f): %d result rows in %.1fs.",
-        weights["attr_transform"], weights["pot_weight"], weights["dist_dev_weight"],
-        len(result_df), time.time() - t0,
-    )
-
-    # Extract locations from result_df.
-    import geopandas as gpd
-    import pandas as pd
-    import shapely.geometry as geo
-
-    rows = []
-    for _, row in result_df.iterrows():
-        try:
-            pid, prob_idx_s, leg_idx_s = str(row["unique_leg_id"]).rsplit("#", 2)
-            prob_idx = int(prob_idx_s)
-            leg_idx = int(leg_idx_s)
-        except (ValueError, AttributeError):
-            continue
-        if str(row.get("to_act_type", "")) not in SECONDARY_PURPOSES:
-            continue
-        try:
-            tx = float(row["to_x"])
-            ty = float(row["to_y"])
-        except (ValueError, TypeError):
-            continue
-        if np.isnan(tx) or np.isnan(ty):
-            continue
-        meta = next(
-            (m for m in problem_meta if m["problem_idx"] == prob_idx), None
-        )
-        if meta is None:
-            continue
-        act_idx = meta["activity_index"] + leg_idx
-        rows.append((pid, act_idx, str(row.get("to_act_identifier", "")),
-                     geo.Point(tx, ty)))
-
-    if rows:
-        df_out = gpd.GeoDataFrame(
-            pd.DataFrame(rows, columns=["person_id", "activity_index",
-                                         "location_id", "geometry"]),
-            crs=crs,
-        )
-    else:
-        df_out = gpd.GeoDataFrame(
-            pd.DataFrame(columns=["person_id", "activity_index",
-                                   "location_id", "geometry"]),
-            crs=crs,
-        )
-
-    # Fallback for unbounded problems (same random seed as the production run;
-    # the fallback result does not depend on scorer weights so it is identical
-    # across trials -- run it once if needed).
-    if unbounded_idx:
-        random = np.random.RandomState(random_seed + 99999)
-        if fallback_strategy == "rda":
-            rda_index = _build_rda_candidate_index(df_secondary)
-            fb_rows, _ = _rda_fallback_place(
-                problems, unbounded_idx, rda_index,
-                distributions, leisure_corr, random, crs,
-            )
+    column_by_activity = sc.potential_column_by_activity(
+        leisure_visit_building_potential=leisure_visit_building_potential, srv_location_types=srv_location_types)
+    rows = {}
+    for activity in pd.unique(activity_type):
+        if activity == "shop":
+            raise ValueError("%s legs of the unsplit activity 'shop' (scored on pot_shop): secondary_shop_daily_split "
+                             "is off in the run config, but the calibration measures the daily and the non-daily "
+                             "shop groups separately; switch the split on" % _LOG_TAG)
+        purpose = _srv_group_and_main_purpose(activity)
+        if activity not in column_by_activity or purpose is None:
+            raise ValueError("%s unknown activity type %r: it has no potential column or no SrV activity group; "
+                             "extend the calibration's classification first" % (_LOG_TAG, activity))
+        column = column_by_activity[activity]
+        if column in CALIBRATION_GROUP_BY_POTENTIAL_COLUMN:
+            group = CALIBRATION_GROUP_BY_POTENTIAL_COLUMN[column]
+        elif column in UNCALIBRATED_POTENTIAL_COLUMNS:
+            group = np.nan
         else:
-            fb_rows, _ = _fallback_place(
-                problems, unbounded_idx, df_secondary, random, crs,
-            )
-        if fb_rows:
-            import shapely.geometry as _geo
-            fb_df = gpd.GeoDataFrame(
-                pd.DataFrame(
-                    [(pid, ai, lid, pt) for pid, ai, lid, pt in fb_rows],
-                    columns=["person_id", "activity_index", "location_id", "geometry"],
-                ),
-                crs=crs,
-            )
-            df_out = gpd.GeoDataFrame(
-                pd.concat([df_out, fb_df], ignore_index=True), crs=crs
-            )
-
-    return df_out
+            raise ValueError("%s potential column %r of activity %r belongs to no calibration group"
+                             % (_LOG_TAG, column, activity))
+        rows[activity] = (column, group, purpose[0], purpose[1])
+    table = pd.DataFrame.from_dict(rows, orient="index", columns=["potential_column", "calibration_group",
+                                                                  "srv_activity_group", "main_purpose"])
+    out = table.reindex(activity_type.to_numpy())
+    out.index = activity_type.index
+    return out
 
 
-# ---------------------------------------------------------------------------
-# Main calibration loop
-# ---------------------------------------------------------------------------
+def placement_activity_types(scorer_config: Mapping) -> List[str]:
+    """Every internal activity type the stage offers candidates for under the flags of ``scorer_config``."""
+    return list(sc.placement_activity_types(
+        shop_daily_split=bool(scorer_config["secondary_shop_daily_split"]),
+        leisure_subtype_split=bool(scorer_config["secondary_leisure_subtype_split"]),
+        other_subtype_split=bool(scorer_config["secondary_other_subtype_split"]),
+        escort_purpose=bool(scorer_config["escort_purpose"]),
+        srv_location_types=bool(scorer_config["secondary_srv_location_types"])))
 
-def calibrate(
-    working_directory: str,
-    mid_dir: str,
-    conc_weight: float,
-    output_dir: str,
-    random_seed: int = 0,
-    leisure_corr: float = 2.0,
-):
-    """Run coordinate-descent calibration of the secondary scorer.
 
-    Loads the cached synpp stages, builds the plans_df once (distances are
-    fixed across trials; only the scorer changes), then runs coordinate_descent
-    over the grid. Returns the best weights dict and a report dict.
+def weights_by_potential_for(group_weights: Mapping[str, float]) -> Dict[str, Dict[str, float]]:
+    """``secondary_scorer_weights_by_potential`` of one state: every column of a group gets its pair."""
+    return {column: {"pot_weight": SELECTED_POT_WEIGHT, "dist_dev_weight": float(group_weights[group])}
+            for column, group in CALIBRATION_GROUP_BY_POTENTIAL_COLUMN.items()}
 
-    NOTE: This function requires a live synpp working directory with cached
-    stage pickles for the secondary solve. It is intended to be called on the
-    server, not locally.
+
+def selected_scorer_config(group_weights: Mapping[str, float]) -> Dict[str, object]:
+    """The three config keys of a state, exactly as the YAML output writes them."""
+    return {
+        "secondary_scorer_attr_transform": SELECTED_ATTR_TRANSFORM,
+        "secondary_scorer_pot_weight": SELECTED_POT_WEIGHT,
+        "secondary_scorer_weights_by_potential": weights_by_potential_for(group_weights),
+    }
+
+
+class ConfigView:
+    """``config(name)`` over a mapping, as the stage's ``_build_scorer_spec`` reads a synpp context."""
+
+    def __init__(self, values: Mapping):
+        self._values = dict(values)
+
+    def config(self, name):
+        if name not in self._values:
+            raise KeyError("%s config key %r is not available to the scorer spec" % (_LOG_TAG, name))
+        return self._values[name]
+
+
+def _portable_path(path) -> str:
+    """A path for the outputs without machine-specific parts: repository-relative, else the file name."""
+    resolved = Path(path).resolve()
+    try:
+        return resolved.relative_to(REPOSITORY_ROOT).as_posix()
+    except ValueError:
+        return "<outside the repository>/" + resolved.name
+
+
+def _git_commit() -> str:
+    try:
+        return subprocess.run(["git", "rev-parse", "HEAD"], cwd=str(REPOSITORY_ROOT), capture_output=True,
+                              text=True, check=True).stdout.strip()
+    except (OSError, subprocess.CalledProcessError) as exc:
+        logger.warning("%s git commit unknown (%s); recorded as 'unknown'", _LOG_TAG, exc)
+        return "unknown"
+
+
+def load_srv_destination_shares(path) -> pd.DataFrame:
+    """The committed SrV destination share table (``#`` header lines skipped, home area kept as text)."""
+    if not os.path.isfile(path):
+        raise FileNotFoundError("%s SrV destination share table not found: %s" % (_LOG_TAG, _portable_path(path)))
+    table = pd.read_csv(path, comment="#", dtype={"home_area": str, "structural_zero": str})
+    table["pooled"] = table["pooled"].astype(str).str.lower().map({"true": True, "false": False})
+    if table["pooled"].isna().any():
+        raise ValueError("%s SrV table: column pooled holds values other than True/False" % _LOG_TAG)
+    return table
+
+
+def load_covered_municipalities(path) -> frozenset:
+    """AGS of the SrV sample municipalities (column ``ags`` of the committed list)."""
+    if not os.path.isfile(path):
+        raise FileNotFoundError("%s SrV sample municipality list not found: %s" % (_LOG_TAG, _portable_path(path)))
+    table = pd.read_csv(path, comment="#", dtype={"ags": str})
+    ags = table["ags"].str.zfill(8)
+    if not ags.str.fullmatch(r"\d{8}").all():
+        raise ValueError("%s SrV sample municipality list: column ags must hold 8-digit AGS" % _LOG_TAG)
+    return frozenset(ags)
+
+
+# ---------------------------------------------------------------------------------------------
+# Inputs: a cached working directory read like the stage reads its context
+# ---------------------------------------------------------------------------------------------
+
+_NO_DEFAULT = object()
+
+
+class _ConfigureRecorder:
+    """Records the options a stage's ``configure()`` declares, with the run config's value or the default."""
+
+    def __init__(self, values: Mapping):
+        self._values = values
+        self.declared: Dict[str, object] = {}
+
+    def config(self, name, default=_NO_DEFAULT, **_kwargs):
+        if name in self._values:
+            value = self._values[name]
+        else:
+            value = default
+        self.declared[name] = value
+        return None if value is _NO_DEFAULT else value
+
+    def stage(self, *_args, **_kwargs):
+        return None
+
+
+class CachedStageContext:
+    """A read-only synpp execute context over a cached working directory.
+
+    ``config(name)`` answers the options the stage's ``configure`` (passed as ``configure``)
+    declares: the value of the run config's ``config`` section, else the declared default; an
+    undeclared or valueless option raises ``KeyError``, as synpp does. ``stage(name)`` resolves the
+    run config's ``aliases`` and loads the newest ``<stage>.p`` / ``<stage>__<hash>.p`` pickle of
+    the working directory (a warning names the count when there are several: the cache then holds
+    outputs of several configurations). ``loaded_files`` records which file each stage came from.
     """
-    import pandas as pd
-    import geopandas as gpd
-    from braunschweig.calibration.metrics import emd_on_bands
-    from braunschweig.synthesis.locations.secondary_chainsolvers import (
-        _build_plans_df,
-        _resample_distributions,
-    )
-    from synthesis.population.spatial.secondary.problems import find_assignment_problems
 
-    logger.info("[calibrate-scorer] loading stage pickles from '%s'.", working_directory)
+    def __init__(self, working_directory: str, run_config: Mapping, configure: Callable):
+        if not os.path.isdir(working_directory):
+            raise FileNotFoundError("%s working directory not found: %s" % (_LOG_TAG, _portable_path(working_directory)))
+        self.working_directory = working_directory
+        self._aliases = dict(run_config.get("aliases") or {})
+        recorder = _ConfigureRecorder(dict(run_config.get("config") or {}))
+        configure(recorder)
+        self._declared = recorder.declared
+        self._stages: Dict[str, object] = {}
+        self.loaded_files: Dict[str, str] = {}
 
-    df_trips_raw = _load_stage(working_directory, "synthesis.population.trips",
-                               aliases=("braunschweig.popsim.trips_stage",))
-    df_trips = df_trips_raw.sort_values(by=["person_id", "trip_index"]).copy()
+    def config(self, name):
+        value = self._declared.get(name, _NO_DEFAULT)
+        if value is _NO_DEFAULT:
+            raise KeyError("%s config option %r is undeclared by the stage or has neither a value nor a default"
+                           % (_LOG_TAG, name))
+        return value
+
+    def stage(self, name, *args, **kwargs):
+        if args or kwargs:
+            raise NotImplementedError("%s parameterised stages are not supported (%s)" % (_LOG_TAG, name))
+        resolved = self._aliases.get(name, name)
+        if resolved not in self._stages:
+            self._stages[resolved] = self._load(resolved)
+        return self._stages[resolved]
+
+    def _load(self, stage_name: str):
+        exact = os.path.join(self.working_directory, stage_name + ".p")
+        matches = ([exact] if os.path.isfile(exact) else []) + glob.glob(
+            os.path.join(glob.escape(self.working_directory), glob.escape(stage_name) + "__*.p"))
+        if not matches:
+            raise FileNotFoundError("%s no cached pickle of stage %r in the working directory" % (_LOG_TAG, stage_name))
+        latest = max(matches, key=os.path.getmtime)
+        if len(matches) > 1:
+            logger.warning("%s WARNING: %d cached pickles of stage %r; using the newest, %s", _LOG_TAG, len(matches),
+                           stage_name, os.path.basename(latest))
+        logger.info("%s loading stage %r from %s", _LOG_TAG, stage_name, os.path.basename(latest))
+        self.loaded_files[stage_name] = os.path.basename(latest)
+        with open(latest, "rb") as fh:
+            return pickle.load(fh)
+
+
+@dataclasses.dataclass(frozen=True)
+class SolverSettings:
+    """The stage's solver settings (shared solve state): solver name and the serial/parallel gate."""
+    solver_name: str
+    parallel: bool
+    n_shards: int
+    configured_procs: object
+    worker_memory_gb: float
+    shard_attempts: int
+
+
+@dataclasses.dataclass
+class CalibrationInputs:
+    """Everything the grid points share: the plans (built once), the legs' attributes, the solver.
+
+    ``legs`` has one row per plans leg (anchor legs included, they locate the next leg's origin)
+    with the plans keys, the activity type, the desired distance (km), the leg's mode, person,
+    household, home AGS and, for secondary legs (``is_secondary``), the classification of
+    :func:`classify_activity_types`.
+    """
+    plans_df: pd.DataFrame
+    legs: pd.DataFrame
+    locations_df: pd.DataFrame
+    candidate_municipality: pd.Series
+    scorer_config: Dict[str, object]
+    solver_settings: SolverSettings
+    base_seed: int
+    diagnostics: Dict[str, object]
+
+
+def assemble_inputs(problems: Sequence[Mapping], plans_df: pd.DataFrame, *, locations_df: pd.DataFrame,
+                    candidates: pd.DataFrame, person_households: pd.Series, household_homes: pd.Series,
+                    scorer_config: Mapping, solver_settings: SolverSettings, base_seed: int,
+                    diagnostics: Optional[Mapping] = None) -> CalibrationInputs:
+    """Attach mode, household, home and classification to every plans leg (see :class:`CalibrationInputs`).
+
+    ``problems`` are the assignment problems ``plans_df`` was built from (the mode of a leg is
+    ``problems[_problem_idx]["modes"][_leg_index]``); ``candidates`` holds ``location_id`` and
+    ``commune_id`` (12-digit ARS) of every candidate; ``person_households`` maps person to
+    household, ``household_homes`` household to its home ``commune_id``. Raises on an empty plans
+    frame, a missing config key, a leg without household or home, or duplicated candidate ids.
+    """
+    missing_keys = [k for k in SCORER_CONFIG_KEYS if k not in scorer_config]
+    if missing_keys:
+        raise ValueError("%s scorer config lacks %s" % (_LOG_TAG, missing_keys))
+    if plans_df is None or plans_df.empty:
+        raise ValueError("%s the plans frame is empty: no bounded problem to place" % _LOG_TAG)
+    problem_idx = plans_df["_problem_idx"].to_numpy()
+    leg_index = plans_df["_leg_index"].to_numpy()
+    legs = pd.DataFrame({
+        "unique_leg_id": plans_df["unique_leg_id"].to_numpy(),
+        "problem_idx": problem_idx,
+        "leg_index": leg_index,
+        "activity_type": plans_df["to_act_type"].to_numpy(),
+        "desired_km": plans_df["distance_meters"].to_numpy(dtype=float) / 1000.0,
+        "origin_x": plans_df["from_x"].to_numpy(dtype=float),
+        "origin_y": plans_df["from_y"].to_numpy(dtype=float),
+        "person_id": [problems[p]["person_id"] for p in problem_idx],
+        "mode": [problems[p]["modes"][i] for p, i in zip(problem_idx, leg_index)],
+    })
+    legs["household_id"] = legs["person_id"].map(person_households)
+    if legs["household_id"].isna().any():
+        raise ValueError("%s %d legs of persons without a household" % (_LOG_TAG, int(legs["household_id"].isna().sum())))
+    homes = household_homes.loc[~household_homes.index.duplicated()]
+    home_ags = pd.Series(ags_from_ars(homes).to_numpy(), index=homes.index)
+    legs["home_municipality"] = legs["household_id"].map(home_ags)
+    if legs["home_municipality"].isna().any():
+        raise ValueError("%s %d legs of households without a home municipality"
+                         % (_LOG_TAG, int(legs["home_municipality"].isna().sum())))
+    legs["is_secondary"] = legs["activity_type"] != FIXED_DESTINATION_ACTIVITY
+    classes = classify_activity_types(
+        legs.loc[legs["is_secondary"], "activity_type"],
+        leisure_visit_building_potential=bool(scorer_config["leisure_visit_building_potential"]),
+        srv_location_types=bool(scorer_config["secondary_srv_location_types"]))
+    legs = legs.join(classes)
+    location_ids = candidates["location_id"].astype(str)
+    if location_ids.duplicated().any():
+        raise ValueError("%s %d duplicated candidate location ids" % (_LOG_TAG, int(location_ids.duplicated().sum())))
+    candidate_municipality = pd.Series(ags_from_ars(candidates["commune_id"]).to_numpy(), index=location_ids.to_numpy())
+    secondary = legs.loc[legs["is_secondary"]]
+    counts = secondary["calibration_group"].fillna("uncalibrated (" + secondary["potential_column"] + ")").value_counts()
+    logger.info("%s plans: %d legs, %d secondary; per calibration group: %s", _LOG_TAG, len(legs), len(secondary),
+                counts.to_dict())
+    return CalibrationInputs(plans_df=plans_df, legs=legs, locations_df=locations_df,
+                             candidate_municipality=candidate_municipality, scorer_config=dict(scorer_config),
+                             solver_settings=solver_settings, base_seed=int(base_seed),
+                             diagnostics=dict(diagnostics or {}))
+
+
+def prepare_inputs(context, *, sample_share: float = 1.0, sample_seed: int = 0) -> CalibrationInputs:
+    """Build the problems and plans of a cached run as the stage's ``execute()`` does, once.
+
+    Mirrors ``secondary_chainsolvers.execute`` up to the solve with the same helpers in the same
+    order; differences (one pass, no fallback, the household sample) are in the module docstring.
+    ``sample_share`` keeps a seeded household sample (households whole, as the bootstrap clusters)
+    before the problems are enumerated: the loop flags and the escort links are drawn on the full
+    population first, as in a stage run, while the desired distances and the subtype draws follow
+    in leg order over the sampled legs only, so a kept leg's draws differ from a full run's.
+    """
+    import chainsolvers  # noqa: F401  (fail fast, as the stage does)
+
+    if not 0.0 < sample_share <= 1.0:
+        raise ValueError("%s sample_share must lie in (0, 1], got %r" % (_LOG_TAG, sample_share))
+    if not bool(context.config("secondary_building_potentials")):
+        raise ValueError("%s secondary_building_potentials is off in the run config: there is no scorer to calibrate"
+                         % _LOG_TAG)
+    df_trips = context.stage("synthesis.population.trips.final").sort_values(by=["person_id", "trip_index"])
     df_trips["travel_time"] = df_trips["arrival_time"] - df_trips["departure_time"]
+    df_trips_original = df_trips
+    loop_enabled = bool(context.config(sc.loops.KEY_ENABLED))
+    mid_wege_loader = sc._shared_mid_wege_loader()
+    if loop_enabled:
+        _is_stroll, is_loop, _loop_flag_stats = sc._flag_loop_trips(context, df_trips_original, mid_wege_loader)
+    df_trips, linked_location_rows, activity_anchors = sc._apply_escort_household_link(context, df_trips)
+    from braunschweig.synthesis.portal_trips.config_keys import KEY_ENABLED as PORTAL_KEY_ENABLED
+    portal_anchor_rows = (context.stage(sc.PORTAL_ANCHORS_STAGE) if bool(context.config(PORTAL_KEY_ENABLED))
+                          else None)
+    if portal_anchor_rows is not None:
+        sc._require_anchors_for_outside_trips(portal_anchor_rows, df_trips)
+    activity_anchors, portal_location_rows = sc._apply_portal_anchors(portal_anchor_rows, activity_anchors)
+    df_primary, crs = sc._prepare_primary(context)
+    shared = sc._build_shared_solve_state(context, crs, mid_wege_loader=mid_wege_loader)
+    del mid_wege_loader
+    if loop_enabled:
+        collapse = sc._collapse_loops_and_move_anchors(
+            df_trips, is_loop, activity_anchors=activity_anchors, linked_location_rows=linked_location_rows,
+            portal_location_rows=portal_location_rows, links=None)
+        df_trips = collapse.trips
+        activity_anchors = collapse.activity_anchors
 
-    df_acts = _load_stage(working_directory, "synthesis.population.activities")
-
-    df_home = _load_stage(working_directory, "synthesis.population.spatial.home.locations")
-    df_work_raw, df_education_raw = _load_stage(
-        working_directory, "synthesis.population.spatial.primary.locations"
-    )
-    df_sampled = _load_stage(working_directory, "synthesis.population.sampled")
-
-    # Build the df_primary frame (mirrors _prepare_primary).
-    crs = df_home.crs
-    df_locations = df_sampled[["person_id", "household_id"]].copy()
-    df_locations = df_locations.merge(
-        df_home.rename(columns={"geometry": "home"})[["household_id", "home"]],
-        on="household_id", how="left",
-    )
-    df_locations = df_locations.merge(
-        df_work_raw.rename(columns={"geometry": "work"})[["person_id", "work"]],
-        on="person_id", how="left",
-    )
-    df_locations = df_locations.merge(
-        df_education_raw.rename(columns={"geometry": "education"})[["person_id", "education"]],
-        on="person_id", how="left",
-    )
-    df_primary = df_locations[["person_id", "home", "work", "education"]].sort_values("person_id")
-
-    distance_distributions = _load_stage(
-        working_directory,
-        "synthesis.population.spatial.secondary.distance_distributions",
-    )
-    df_secondary = _load_stage(working_directory, "synthesis.locations.secondary")
-
-    # Resample distributions (matches production execute).
-    distance_distributions = _resample_distributions(distance_distributions, dict(
-        car=0.0, car_passenger=0.1, pt=0.5, bicycle=0.0, walk=-0.5,
-    ))
-
-    # leisure_corr passed in from main() (config key leisure_correction_factor, default 2.0).
-
-    logger.info("[calibrate-scorer] enumerating assignment problems...")
-    t0 = time.time()
-    problems = list(find_assignment_problems(df_trips, df_primary))
-    logger.info("[calibrate-scorer] %d problems in %.1fs.", len(problems), time.time() - t0)
-
-    random = np.random.RandomState(random_seed)
-    plans_df, problem_meta, unbounded_idx, _, _ = _build_plans_df(
-        problems, distance_distributions, leisure_corr, random,
-    )
-    logger.info(
-        "[calibrate-scorer] plans_df: %d bounded problems, %d unbounded.",
-        len(problem_meta), len(unbounded_idx),
-    )
-
-    # Load W12 targets.
-    w12 = load_w12_band_shares(mid_dir)
-    w12_targets = {p: w12[p] for p in _SECONDARY_PURPOSES}
-    logger.info(
-        "[calibrate-scorer] W12 targets loaded: shop %.1f km, leisure %.1f km, other %.1f km.",
-        w12["shop_mean_km"], w12["leisure_mean_km"], w12["other_mean_km"],
-    )
-
-    # Cache for per-trial concentration values (top-1 share).
-    _concentration_cache: dict = {}
-
-    def per_purpose_realised(weights):
-        """Re-solve with trial weights and return per-purpose band shares."""
-        key = (
-            str(weights.get("attr_transform")),
-            float(weights.get("pot_weight", 1.0)),
-            float(weights.get("dist_dev_weight", 1.0)),
-        )
-        if key in _concentration_cache:
-            return _concentration_cache[key]["band_shares"]
-
-        df_locs = solve_with_weights(
-            weights=weights,
-            plans_df=plans_df,
-            problem_meta=problem_meta,
-            unbounded_idx=unbounded_idx,
-            problems=problems,
-            df_secondary=df_secondary,
-            distributions=distance_distributions,
-            leisure_corr=leisure_corr,
-            random_seed=random_seed,
-            crs=crs,
-        )
-        shares = compute_realised_band_shares(df_locs, df_acts, df_trips_raw)
-        conc = compute_concentration(df_locs)
-        _concentration_cache[key] = {"band_shares": shares, "concentration": conc}
-        return shares
-
-    def concentration_fn(weights):
-        key = (
-            str(weights.get("attr_transform")),
-            float(weights.get("pot_weight", 1.0)),
-            float(weights.get("dist_dev_weight", 1.0)),
-        )
-        if key in _concentration_cache:
-            return _concentration_cache[key]["concentration"]
-        per_purpose_realised(weights)  # populates cache
-        return _concentration_cache[key]["concentration"]
-
-    loss_fn = build_secondary_loss(
-        per_purpose_realised, w12_targets,
-        concentration_fn=(concentration_fn if conc_weight > 0.0 else None),
-        conc_weight=conc_weight,
-    )
-
-    logger.info("[calibrate-scorer] starting coordinate descent (grid: %s).", _GRID)
-    result = coordinate_descent(loss_fn, init=_INIT, grid=_GRID, max_rounds=10)
-    best_weights = result["weights"]
-    best_loss = result["loss"]
-
-    logger.info(
-        "[calibrate-scorer] best weights: %s (loss=%.6f).",
-        best_weights, best_loss,
-    )
-
-    # Evaluate the baseline (linear/1.0/1.0) explicitly for comparison.
-    baseline_shares = per_purpose_realised(_INIT)
-    baseline_per_purpose_emd = {
-        p: float(emd_on_bands(baseline_shares[p], w12_targets[p]))
-        for p in _SECONDARY_PURPOSES
-    }
-    baseline_total_emd = sum(baseline_per_purpose_emd.values())
-
-    best_shares = per_purpose_realised(best_weights)
-    best_per_purpose_emd = {
-        p: float(emd_on_bands(best_shares[p], w12_targets[p]))
-        for p in _SECONDARY_PURPOSES
-    }
-    best_total_emd = sum(best_per_purpose_emd.values())
-
-    # Verdict: accept only if total EMD improves AND no purpose regresses past OFF baseline.
-    improves_total = best_total_emd < baseline_total_emd - 1e-6
-    no_purpose_regression = all(
-        best_per_purpose_emd[p] <= _OFF_BASELINE_EMD[p] + 1e-4
-        for p in _SECONDARY_PURPOSES
-    )
-    verdict = "ACCEPT" if (improves_total and no_purpose_regression) else "REJECT"
-
-    report = {
-        "working_directory": working_directory,
-        "mid_dir": mid_dir,
-        "conc_weight": conc_weight,
-        "random_seed": random_seed,
-        "grid": _GRID,
-        "init": _INIT,
-        "baseline_init": _INIT,
-        "baseline_total_emd": baseline_total_emd,
-        "baseline_per_purpose_emd": baseline_per_purpose_emd,
-        "off_baseline_emd": _OFF_BASELINE_EMD,
-        "best_weights": best_weights,
-        "best_loss": best_loss,
-        "best_total_emd": best_total_emd,
-        "best_per_purpose_emd": best_per_purpose_emd,
-        "verdict": verdict,
-        "history": result["history"],
-    }
-
-    if verdict == "ACCEPT":
-        logger.info(
-            "[calibrate-scorer] ACCEPT: best total EMD %.4f < baseline %.4f; "
-            "no purpose regression past OFF baseline.",
-            best_total_emd, baseline_total_emd,
-        )
+    persons = context.stage("synthesis.population.sampled")[["person_id", "household_id"]]
+    person_households = persons.set_index("person_id")["household_id"]
+    trip_households = df_trips["person_id"].map(person_households)
+    if trip_households.isna().any():
+        raise ValueError("%s %d trips of persons without a household" % (_LOG_TAG, int(trip_households.isna().sum())))
+    households = np.sort(persons["household_id"].unique())
+    if sample_share < 1.0:
+        kept = households[np.random.default_rng(sample_seed).random(len(households)) < sample_share]
+        df_trips = df_trips.loc[trip_households.isin(set(kept)).to_numpy()]
     else:
-        logger.warning(
-            "[calibrate-scorer] REJECT: best total EMD %.4f (baseline %.4f); "
-            "improves_total=%s, no_purpose_regression=%s. "
-            "Keep current defaults; record negative result.",
-            best_total_emd, baseline_total_emd,
-            improves_total, no_purpose_regression,
-        )
+        kept = households
+    logger.info("%s household sample: %d of %d households (share %.3f, seed %d), %d trips", _LOG_TAG, len(kept),
+                len(households), sample_share, sample_seed, len(df_trips))
 
-    return best_weights, report
-
-
-# ---------------------------------------------------------------------------
-# main()
-# ---------------------------------------------------------------------------
-
-def main():
-    logging.basicConfig(
-        level=logging.INFO,
-        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+    t0 = time.perf_counter()
+    problems = list(sc.find_assignment_problems(df_trips, df_primary, activity_anchors=activity_anchors))
+    plans_df, problem_meta, unbounded_idx, subtype_stats, _desired = sc._build_plans_df(
+        problems, shared["distance_distributions"], shared["leisure_corr"], shared["random"],
+        shop_subtype_decider=shared["shop_subtype_decider"],
+        leisure_subtype_decider=shared["leisure_subtype_decider"],
+        other_subtype_decider=shared["other_subtype_decider"],
+        escort_location_decider=shared["escort_location_decider"],
+        escort_distance_by_type=shared["escort_distance_factor_map"] is not None,
+        srv_location_decider=shared["srv_location_decider"],
     )
+    base_seed = int(shared["random"].randint(0, 2**31 - 1))
+    logger.info("%s %d problems, %d bounded (plans), %d unbounded (fallback, not measured) in %.1f s", _LOG_TAG,
+                len(problems), len(problem_meta), len(unbounded_idx), time.perf_counter() - t0)
+    home = context.stage("synthesis.population.spatial.home.locations")
+    diagnostics = {
+        "n_households_total": int(len(households)), "n_households_sampled": int(len(kept)),
+        "n_problems": len(problems), "n_bounded_problems": len(problem_meta), "n_unbounded_problems": len(unbounded_idx),
+        "subtype_draws": {k: int(v) for k, v in subtype_stats.items()},
+        "escort_passive_joint_location": bool(context.config("escort_passive_joint_location")),
+        "loop_placement": loop_enabled,
+    }
+    return assemble_inputs(
+        problems, plans_df, locations_df=shared["locations_df"], candidates=shared["df_secondary"],
+        person_households=person_households, household_homes=home.set_index("household_id")["commune_id"],
+        scorer_config={key: context.config(key) for key in SCORER_CONFIG_KEYS},
+        solver_settings=SolverSettings(
+            solver_name=shared["solver_name"], parallel=bool(shared["parallel_enabled"]), n_shards=int(shared["n_shards"]),
+            configured_procs=shared["configured_procs"], worker_memory_gb=float(shared["worker_memory_gb"]),
+            shard_attempts=int(shared["shard_attempts"])),
+        base_seed=base_seed, diagnostics=diagnostics)
 
+
+# ---------------------------------------------------------------------------------------------
+# Solve and measure one scorer
+# ---------------------------------------------------------------------------------------------
+
+def scorer_spec_for(inputs: CalibrationInputs, overrides: Mapping) -> dict:
+    """The stage's scorer spec for the run config with ``overrides`` (``_build_scorer_spec``)."""
+    spec = sc._build_scorer_spec(ConfigView({**inputs.scorer_config, **overrides}), True)
+    if spec is None:
+        raise RuntimeError("%s the stage built no scorer spec" % _LOG_TAG)
+    return spec
+
+
+def solve_plans(inputs: CalibrationInputs, scorer_spec: Mapping):
+    """Solve the plans with ``scorer_spec`` on the stage's own solver path; returns ``(result_df, failed)``.
+
+    The stage's gate: the sharded parallel path when ``parallel`` is on and more than one shard is
+    configured, else the serial single-shard path, both seeded with ``inputs.base_seed``.
+    """
+    settings = inputs.solver_settings
+    plans_for_cs = sc._plans_frame_for_solver(inputs.plans_df)
+    unique_persons = plans_for_cs["unique_person_id"].drop_duplicates().to_list()
+    n_total = len(unique_persons)
+    if settings.parallel and settings.n_shards > 1 and n_total > 0:
+        n_workers = resources.effective_chainsolver_workers(settings.configured_procs, settings.worker_memory_gb)
+        n_workers = max(1, min(n_workers, n_total))
+        result_df, failed = sc._solve_chains_parallel(
+            plans_for_cs, unique_persons, inputs.locations_df, settings.solver_name, inputs.base_seed, n_workers,
+            time.time(), dict(scorer_spec), shard_attempts=settings.shard_attempts, n_shards=settings.n_shards)
+    else:
+        sc._init_chain_worker(inputs.locations_df, settings.solver_name, dict(scorer_spec))
+        _shard, result_df, failed = sc._solve_person_shard((0, unique_persons, plans_for_cs, inputs.base_seed))
+        if result_df is None:
+            result_df = sc._empty_chain_result_df()
+    return result_df, list(failed)
+
+
+def measure_legs(inputs: CalibrationInputs, result_df: pd.DataFrame, failed_problem_idx) -> pd.DataFrame:
+    """The solved secondary legs of one solve with their realised straight-line distance and destination.
+
+    A leg's origin is the previous leg's placed location (the fixed origin for the first leg of a
+    problem); the realised distance is the straight line in km (EPSG:25832). Legs of failed
+    problems (they go to the fallback in a stage run) and legs without a placed origin or
+    destination are left out and counted (``.attrs["diagnostics"]``, logged as rates).
+    """
+    needed = ["unique_leg_id", "to_x", "to_y", "to_act_identifier"]
+    missing = [c for c in needed if c not in result_df.columns]
+    if missing:
+        raise ValueError("%s solver result lacks %s" % (_LOG_TAG, missing))
+    result = result_df[needed]
+    if result["unique_leg_id"].duplicated().any():
+        raise ValueError("%s solver result repeats %d leg ids" % (_LOG_TAG, int(result["unique_leg_id"].duplicated().sum())))
+    legs = inputs.legs.merge(result, on="unique_leg_id", how="left", validate="one_to_one")
+    to_x = pd.to_numeric(legs["to_x"], errors="coerce")
+    to_y = pd.to_numeric(legs["to_y"], errors="coerce")
+    first = legs["leg_index"].to_numpy() == 0
+    by_problem = legs["problem_idx"]
+    from_x = np.where(first, legs["origin_x"], to_x.groupby(by_problem).shift(1))
+    from_y = np.where(first, legs["origin_y"], to_y.groupby(by_problem).shift(1))
+    legs["realised_km"] = np.hypot(to_x.to_numpy() - from_x, to_y.to_numpy() - from_y) / 1000.0
+    legs["x_m"], legs["y_m"] = to_x.to_numpy(), to_y.to_numpy()
+    secondary = legs["is_secondary"].to_numpy()
+    in_failed = legs["problem_idx"].isin(set(failed_problem_idx)).to_numpy()
+    placed = ~np.isnan(legs["realised_km"].to_numpy())
+    keep = secondary & ~in_failed & placed
+    out = legs.loc[keep].copy()
+    out["location_id"] = out["to_act_identifier"].astype(str)
+    out["destination_municipality"] = out["location_id"].map(inputs.candidate_municipality)
+    unknown_id = ~out["location_id"].isin(inputs.candidate_municipality.index)
+    n_secondary = int(secondary.sum())
+    diagnostics = {"n_secondary_legs": n_secondary, "n_measured": int(keep.sum()),
+                   "n_in_failed_problems": int((secondary & in_failed).sum()),
+                   "n_unplaced": int((secondary & ~in_failed & ~placed).sum()),
+                   "n_destination_not_a_candidate": int(unknown_id.sum())}
+    rate = (lambda n: 100.0 * n / n_secondary if n_secondary else float("nan"))
+    logger.info("%s legs measured %d/%d (%.2f%%); in failed problems (fallback) %d (%.2f%%); unplaced %d (%.2f%%); "
+                "destination id not a candidate %d", _LOG_TAG, diagnostics["n_measured"], n_secondary,
+                rate(diagnostics["n_measured"]), diagnostics["n_in_failed_problems"],
+                rate(diagnostics["n_in_failed_problems"]), diagnostics["n_unplaced"], rate(diagnostics["n_unplaced"]),
+                diagnostics["n_destination_not_a_candidate"])
+    left_out = n_secondary - diagnostics["n_measured"]
+    if n_secondary and left_out / n_secondary >= DEFAULT_FALLBACK_WARNING_SHARE:
+        logger.warning("%s WARNING: %.1f%% of the secondary legs are not placed by the scorer (failed problems or "
+                       "unplaced legs), at or above the stage's fallback warning share %.0f%%: the measures describe "
+                       "a minority of the legs", _LOG_TAG, rate(left_out), 100.0 * DEFAULT_FALLBACK_WARNING_SHARE)
+    if unknown_id.any():
+        logger.warning("%s WARNING: %d solved legs end at a location id that is not a candidate; their destination "
+                       "municipality is unknown", _LOG_TAG, int(unknown_id.sum()))
+    out.attrs["diagnostics"] = diagnostics
+    return out
+
+
+def model_trips(legs: pd.DataFrame, covered_municipalities: frozenset) -> pd.DataFrame:
+    """The measured legs of residents of the SrV sample municipalities in the shared trip contract."""
+    keep = legs["srv_activity_group"].notna() & legs["home_municipality"].isin(covered_municipalities)
+    selected = legs.loc[keep]
+    return pd.DataFrame({
+        "household_id": selected["household_id"].to_numpy(),
+        "activity_group": selected["srv_activity_group"].to_numpy(),
+        "home_municipality": selected["home_municipality"].to_numpy(),
+        "destination_municipality": selected["destination_municipality"].to_numpy(),
+        "home_district": np.nan,
+        "destination_district": np.nan,
+        "weight": 1.0,
+    })
+
+
+def w12_emd_by_purpose(legs: pd.DataFrame, w12_targets: Mapping) -> Dict[str, float]:
+    """MiD W12 distance-band EMD per main purpose (routed-equivalent km, the #78 measure)."""
+    out = {}
+    for purpose in SECONDARY_MAIN_PURPOSES:
+        selected = legs.loc[legs["main_purpose"] == purpose]
+        if selected.empty:
+            raise ValueError("%s no measured %s legs for the W12 comparison" % (_LOG_TAG, purpose))
+        euclidean = selected["realised_km"].to_numpy(dtype=float)
+        routed = np.empty(len(selected))
+        networks = selected["mode"].map(mode_to_network).to_numpy()
+        for network in np.unique(networks):
+            mask = networks == network
+            routed[mask] = circuity.euclidean_to_routed(euclidean[mask], network, mode="constant")
+        out[purpose] = float(emd_on_bands(w12_band_shares(routed), w12_targets[purpose]))
+    return out
+
+
+@dataclasses.dataclass
+class Measurement:
+    """What one solved scorer gives the selection and the report."""
+    label: str
+    scorer_spec: dict
+    solve_seconds: float
+    measure_seconds: float
+    groups: pd.DataFrame
+    comparison: pd.DataFrame
+    emd_by_purpose: Dict[str, float]
+    leg_diagnostics: Dict[str, int]
+
+
+@dataclasses.dataclass
+class CalibrationOptions:
+    """Search and measurement parameters (defaults: the plan of #748 and the SrV table's own settings)."""
+    grid: Sequence[float] = DIST_DEV_WEIGHT_GRID_PER_METRE
+    size_deviation_share: float = DEFAULT_SIZE_DEVIATION_SHARE
+    se_floor: Optional[float] = None
+    max_rounds: int = 10
+    concentration_cell_m: float = DEFAULT_CONCENTRATION_CELL_M
+    model_bootstrap_replicates: int = DEFAULT_BOOTSTRAP_REPLICATES
+    bootstrap_seed: int = DEFAULT_BOOTSTRAP_SEED
+    min_cell_trips: int = DEFAULT_MIN_CELL_TRIPS
+
+
+# ---------------------------------------------------------------------------------------------
+# The calibration
+# ---------------------------------------------------------------------------------------------
+
+def _state_label(state: Mapping[str, float]) -> str:
+    return json.dumps({g: state[g] for g in CALIBRATION_GROUPS}, sort_keys=False)
+
+
+def run_calibration(inputs: CalibrationInputs, *, srv_shares: pd.DataFrame, covered_municipalities: frozenset,
+                    w12_targets: Mapping, options: CalibrationOptions = CalibrationOptions(),
+                    solve: Callable = solve_plans) -> dict:
+    """Re-measure today's scorer, select one distance weight per group, judge the selection; return the report."""
+    grid = tuple(float(w) for w in options.grid)
+    strictest = max(grid)
+    secondary_legs = inputs.legs.loc[inputs.legs["is_secondary"]]
+    mean_desired_km = secondary_legs.groupby("calibration_group")["desired_km"].mean()
+    control_share = {}
+    for group in CALIBRATION_GROUPS:
+        srv_group_legs = secondary_legs.loc[secondary_legs["srv_activity_group"] == SRV_ACTIVITY_GROUP_BY_CALIBRATION_GROUP[group]]
+        control_share[group] = (float((srv_group_legs["calibration_group"] == group).mean())
+                                if len(srv_group_legs) else float("nan"))
+    logger.info("%s share of each SrV group's legs that its calibration group's weight places: %s", _LOG_TAG,
+                {g: round(v, 4) for g, v in control_share.items()})
+
+    measurements: Dict[str, Measurement] = {}
+
+    def measure(label: str, scorer_spec: dict) -> Measurement:
+        t0 = time.perf_counter()
+        result_df, failed = solve(inputs, scorer_spec)
+        t1 = time.perf_counter()
+        legs = measure_legs(inputs, result_df, failed)
+        groups = group_measures(legs, concentration_cell_m=options.concentration_cell_m)
+        model_shares = destination_shares(model_trips(legs, covered_municipalities), "weight",
+                                          min_cell_trips=options.min_cell_trips,
+                                          n_replicates=options.model_bootstrap_replicates, seed=options.bootstrap_seed)
+        comparison = leave_home_comparison(srv_shares, model_shares)
+        emd = w12_emd_by_purpose(legs, w12_targets)
+        measurement = Measurement(label=label, scorer_spec=dict(scorer_spec), solve_seconds=t1 - t0,
+                                  measure_seconds=time.perf_counter() - t1, groups=groups, comparison=comparison,
+                                  emd_by_purpose=emd, leg_diagnostics=dict(legs.attrs["diagnostics"]))
+        measurements[label] = measurement
+        logger.info("%s grid point %d (%s): solve %.1f s, measures %.1f s", _LOG_TAG, len(measurements), label,
+                    measurement.solve_seconds, measurement.measure_seconds)
+        return measurement
+
+    baseline = measure("baseline", scorer_spec_for(inputs, {}))
+
+    def evaluate(state):
+        return measure(_state_label(state), scorer_spec_for(inputs, selected_scorer_config(state)))
+
+    def select(group, measured: Dict[float, Measurement]) -> dict:
+        srv_group = SRV_ACTIVITY_GROUP_BY_CALIBRATION_GROUP[group]
+        size = size_induced_deviation({w: m.groups.loc[group, "mean_abs_deviation_km"] for w, m in measured.items()},
+                                      strictest_weight=strictest)
+        rows = []
+        for weight, m in measured.items():
+            comparison = m.comparison
+            all_row = comparison.loc[(comparison["activity_group"] == srv_group) & (comparison["home_area"] == "all")]
+            rows.append({
+                "dist_dev_weight": weight, "size_induced_deviation_km": size[weight],
+                "model_leave_share": float(all_row["model_leave_share"].iloc[0]) if len(all_row) else np.nan,
+                "model_leave_se": float(all_row["model_leave_se"].iloc[0]) if len(all_row) else np.nan,
+                "model_n_trips": float(all_row["model_n_trips"].iloc[0]) if len(all_row) else np.nan,
+                "n_legs": int(m.groups.loc[group, "n_legs"]),
+                "mean_abs_deviation_km": float(m.groups.loc[group, "mean_abs_deviation_km"]),
+                "concentration": float(m.groups.loc[group, "concentration"]),
+                "solve_seconds": m.solve_seconds, "measure_seconds": m.measure_seconds, "state": m.label,
+            })
+        points = pd.DataFrame(rows)
+        references = [all_area_reference(m.comparison, srv_group) for m in measured.values()]
+        srv = references[0] if all(r is not None for r in references) else None
+        decision = select_dist_dev_weight(points, srv=srv, size_deviation_share=options.size_deviation_share,
+                                          mean_desired_km=float(mean_desired_km[group]), se_floor=options.se_floor)
+        decision["srv_activity_group"] = srv_group
+        if srv is not None:
+            decision["srv_leave_share"], decision["srv_leave_se"] = srv["leave_share"], srv["se"]
+        logger.info("%s %s: dist_dev_weight %g (%s)", _LOG_TAG, group, decision["dist_dev_weight"], decision["reason"])
+        return decision
+
+    descent = select_by_coordinate_descent(evaluate, init={g: strictest for g in CALIBRATION_GROUPS}, grid=grid,
+                                           select=select, max_rounds=options.max_rounds)
+    chosen = {g: float(w) for g, w in descent["weights"].items()}
+    final_label = _state_label(chosen)
+    selected = measurements[final_label] if final_label in measurements else evaluate(chosen)
+    last_decision = {}
+    for sweep in descent["sweeps"]:
+        last_decision[sweep["group"]] = sweep["decision"]
+    baseline_summary = _summary(baseline)
+    selected_summary = _summary(selected)
+    acceptance = acceptance_verdict(baseline_summary, selected_summary)
+    acceptance["baseline_emd"] = baseline_summary["emd_by_purpose"]
+    acceptance["baseline_concentration"] = baseline_summary["concentration_by_group"]
+    logger.info("%s verdict %s; selection %s", _LOG_TAG, acceptance["verdict"], chosen)
+
+    grid_rows = []
+    for sweep in descent["sweeps"]:
+        table = sweep["decision"]["table"]
+        for _, row in table.iterrows():
+            record = {"round": sweep["round"], "calibration_group": sweep["group"],
+                      "srv_activity_group": sweep["decision"]["srv_activity_group"], **row.to_dict()}
+            record["selected"] = float(row["dist_dev_weight"]) == float(sweep["decision"]["dist_dev_weight"])
+            record["assumption"] = bool(sweep["decision"]["assumption"])
+            record["control_share"] = control_share[sweep["group"]]
+            grid_rows.append(record)
+    kreis_rows = []
+    for label, m in measurements.items():
+        frame = m.comparison.assign(evaluation=label)
+        kreis_rows.extend(frame.to_dict("records"))
+    seconds = [m.solve_seconds + m.measure_seconds for m in measurements.values()]
+    return {
+        "generated": datetime.datetime.now().isoformat(timespec="seconds"),
+        "git_commit": _git_commit(),
+        "method": {
+            "selected_attr_transform": SELECTED_ATTR_TRANSFORM, "selected_pot_weight": SELECTED_POT_WEIGHT,
+            "grid_dist_dev_weight_per_metre": list(grid), "strictest_grid_point": strictest,
+            "calibration_groups": {g: {"srv_activity_group": SRV_ACTIVITY_GROUP_BY_CALIBRATION_GROUP[g],
+                                       "potential_columns": sorted(c for c, k in CALIBRATION_GROUP_BY_POTENTIAL_COLUMN.items()
+                                                                   if k == g)}
+                                   for g in CALIBRATION_GROUPS},
+            "uncalibrated_potential_columns": UNCALIBRATED_POTENTIAL_COLUMNS,
+            "selection_area": "all (the SrV sample municipalities together); the per-Kreis rows are reported, not selected on",
+            "equality_standard_errors": EQUALITY_STANDARD_ERRORS, "emd_regression_tolerance": EMD_REGRESSION_TOLERANCE,
+        },
+        "options": {k: (list(v) if isinstance(v, (tuple, list)) else v) for k, v in dataclasses.asdict(options).items()},
+        "assumptions": _assumptions(options),
+        "notes": _notes(),
+        "inputs": {**inputs.diagnostics, "scorer_config": inputs.scorer_config, "base_seed": inputs.base_seed,
+                   "solver": dataclasses.asdict(inputs.solver_settings),
+                   "mean_desired_km_by_group": {g: float(mean_desired_km[g]) for g in CALIBRATION_GROUPS},
+                   "control_share_by_group": control_share},
+        "baseline": {**baseline_summary, "scorer_spec": baseline.scorer_spec},
+        "descent": {"converged": descent["converged"], "rounds": descent["rounds"],
+                    "n_evaluations": descent["n_evaluations"],
+                    "sweeps": [{"round": s["round"], "group": s["group"], "start_state": s["start_state"],
+                                "dist_dev_weight": s["decision"]["dist_dev_weight"],
+                                "assumption": s["decision"]["assumption"], "reason": s["decision"]["reason"]}
+                               for s in descent["sweeps"]]},
+        "selected_group_weights": chosen,
+        "selection_by_group": {g: {k: v for k, v in last_decision[g].items() if k != "table"} for g in CALIBRATION_GROUPS},
+        "selected": {**selected_summary, "scorer_spec": selected.scorer_spec, "config": selected_scorer_config(chosen)},
+        "acceptance": acceptance,
+        "timing": {"n_grid_points": len(seconds), "mean_seconds_per_grid_point": float(np.mean(seconds)),
+                   "total_seconds": float(np.sum(seconds)),
+                   "seconds_per_grid_point": {label: {"solve": m.solve_seconds, "measures": m.measure_seconds}
+                                              for label, m in measurements.items()}},
+        "grid_points": grid_rows,
+        "leave_home_by_kreis": kreis_rows,
+    }
+
+
+def _summary(measurement: Measurement) -> dict:
+    return {
+        "emd_by_purpose": dict(measurement.emd_by_purpose),
+        "concentration_by_group": {g: float(measurement.groups.loc[g, "concentration"]) for g in CALIBRATION_GROUPS},
+        "groups": measurement.groups.reset_index().rename(columns={"index": "calibration_group"}).to_dict("records"),
+        "leg_diagnostics": measurement.leg_diagnostics,
+        "solve_seconds": measurement.solve_seconds,
+    }
+
+
+def _assumptions(options: CalibrationOptions) -> List[str]:
+    floor = ("1 / n_trips of the cell (the binomial standard error of one trip)" if options.se_floor is None
+             else "%g (absolute)" % options.se_floor)
+    return [
+        "ASSUMPTION (owner decision 2 of the plan of #748): size may move a leg on average at most %g x the group's "
+        "mean desired distance further from its desired distance than the strictest grid point does."
+        % options.size_deviation_share,
+        "ASSUMPTION: every standard error of the two-SE rule is floored at %s; a sampling zero has a bootstrap error "
+        "of 0." % floor,
+        "ASSUMPTION: the SrV sample and the synthetic sample are independent, so the standard error of the difference "
+        "is sqrt(se_srv^2 + se_model^2).",
+        "ASSUMPTION: the concentration takes the most-visited location per square cell of %g m (the candidates carry "
+        "no traffic zone)." % options.concentration_cell_m,
+        "ASSUMPTION: a group without a comparable SrV row (pooled or missing) takes the smallest distance weight inside "
+        "the size bound (marked per group in selection_by_group).",
+    ]
+
+
+def _notes() -> List[str]:
+    return [
+        "Consistency measures, not a validation: the deviation from the desired distance shows how far the size "
+        "term moves legs; the SrV leave-home share is the only observed reference.",
+        "The selection compares the share of trips that leave the home municipality on the 'all' row; the per-Kreis "
+        "rows are reported next to it (leave_home_by_kreis).",
+        "The SrV district table (Braunschweig Oberbezirke) has no model counterpart: the model carries no Oberbezirk "
+        "boundaries, so the selection uses municipality shares only.",
+        "The comparison reads share_own_municipality only (leave-home share = 1 - it), so the structural zeros of the "
+        "SrV table (a named city's share for its own residents) do not enter it.",
+        "SrV escort (V_ZWECK 12) covers every escort, so it is compared with all model escort legs; the pot_escort_edu "
+        "weight places only the education escorts (control_share_by_group), the others follow their own column's "
+        "weight.",
+        "One solver pass: the passive joint links of the stage's two-pass mode are not applied; a linked child's "
+        "joint activities are placed like any other leg.",
+        "Legs the fallback places (unbounded chains, failed problems) are not measured: the scorer does not place "
+        "them.",
+        "The solver seed is drawn after the plans without the unbounded fallback: the realisation is not the "
+        "production run's, but it is the same for every scorer compared here.",
+    ]
+
+
+# ---------------------------------------------------------------------------------------------
+# Outputs
+# ---------------------------------------------------------------------------------------------
+
+def _json_default(value):
+    if isinstance(value, (np.integer,)):
+        return int(value)
+    if isinstance(value, (np.floating,)):
+        return float(value)
+    if isinstance(value, (np.bool_,)):
+        return bool(value)
+    if isinstance(value, (frozenset, set, tuple)):
+        return sorted(value) if isinstance(value, (frozenset, set)) else list(value)
+    return str(value)
+
+
+def write_outputs(report: Mapping, output_dir, *, overwrite: bool = False) -> Dict[str, Path]:
+    """Write the report, the two tables and the selected YAML; return their paths.
+
+    Refuses to replace an existing output unless ``overwrite`` (then the replacement is logged).
+    """
+    import yaml
+
+    output_dir = Path(output_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    paths = {key: output_dir / name for key, name in OUTPUT_FILE_NAMES.items()}
+    existing = [p.name for p in paths.values() if p.exists()]
+    if existing and not overwrite:
+        raise FileExistsError("%s outputs exist already (%s); pass --overwrite to replace them" % (_LOG_TAG, existing))
+    if existing:
+        logger.warning("%s replacing existing outputs %s (--overwrite)", _LOG_TAG, existing)
+    report_body = {k: v for k, v in report.items() if k not in ("grid_points", "leave_home_by_kreis")}
+    report_body["tables"] = {"grid_points": OUTPUT_FILE_NAMES["grid_points_csv"],
+                             "leave_home_by_kreis": OUTPUT_FILE_NAMES["leave_home_by_kreis_csv"],
+                             "selected_yaml": OUTPUT_FILE_NAMES["selected_yaml"]}
+    with open(paths["report_json"], "w", encoding="utf-8") as fh:
+        json.dump(report_body, fh, indent=2, default=_json_default)
+    pd.DataFrame(report["grid_points"]).to_csv(paths["grid_points_csv"], index=False)
+    pd.DataFrame(report["leave_home_by_kreis"]).to_csv(paths["leave_home_by_kreis_csv"], index=False)
+    header = [
+        "# Secondary scorer selected by scripts/calibrate_secondary_scorer.py (issue #748) on %s, commit %s."
+        % (report["generated"], report["git_commit"]),
+        "# Verdict against today's scorer re-measured on the same inputs: %s (rule and numbers in %s)."
+        % (report["acceptance"]["verdict"], OUTPUT_FILE_NAMES["report_json"]),
+        "# Not pinned: the owner decides from the report. REJECT means keep today's values.",
+    ]
+    with open(paths["selected_yaml"], "w", encoding="utf-8") as fh:
+        fh.write("\n".join(header) + "\n")
+        yaml.safe_dump(report["selected"]["config"], fh, sort_keys=False)
+    logger.info("%s outputs written: %s", _LOG_TAG, ", ".join(p.name for p in paths.values()))
+    return paths
+
+
+# ---------------------------------------------------------------------------------------------
+# Command line
+# ---------------------------------------------------------------------------------------------
+
+def calibrate(working_directory: str, config_path: str, output_dir: str, *, options: CalibrationOptions,
+              sample_share: float, sample_seed: Optional[int], srv_destination_shares, srv_covered_municipalities,
+              overwrite: bool = False) -> dict:
+    """Read the cached run, build its plans once, run the calibration and write the outputs."""
+    import yaml
+
+    with open(config_path, "r", encoding="utf-8") as fh:
+        run_config = yaml.safe_load(fh)
+    if not isinstance(run_config, dict) or not isinstance(run_config.get("config"), dict):
+        raise ValueError("%s %s has no 'config' section; pass the run's merged synpp config"
+                         % (_LOG_TAG, _portable_path(config_path)))
+    context = CachedStageContext(working_directory, run_config, sc.configure)
+    seed = int(context.config("random_seed")) if sample_seed is None else int(sample_seed)
+    mid_dir = run_config["config"].get("braunschweig.population.popsim.mid_dir")
+    if not mid_dir:
+        raise ValueError("%s the run config sets no braunschweig.population.popsim.mid_dir (the W12 table)" % _LOG_TAG)
+    t0 = time.perf_counter()
+    inputs = prepare_inputs(context, sample_share=sample_share, sample_seed=seed)
+    preparation_seconds = time.perf_counter() - t0
+    report = run_calibration(
+        inputs, srv_shares=load_srv_destination_shares(srv_destination_shares),
+        covered_municipalities=load_covered_municipalities(srv_covered_municipalities),
+        w12_targets=load_w12_band_shares(mid_dir), options=options)
+    report["inputs"].update({
+        "working_directory": _portable_path(working_directory), "config": _portable_path(config_path),
+        "loaded_stage_files": dict(context.loaded_files), "sample_share": sample_share, "sample_seed": seed,
+        "srv_destination_shares": _portable_path(srv_destination_shares),
+        "srv_covered_municipalities": _portable_path(srv_covered_municipalities),
+        "w12_table": _portable_path(os.path.join(mid_dir, "mid2023_W12_triplength_by_purpose.csv")),
+        "preparation_seconds": preparation_seconds,
+    })
+    write_outputs(report, output_dir, overwrite=overwrite)
+    return report
+
+
+def _parse_args(argv=None):
     parser = argparse.ArgumentParser(
-        description=(
-            "Calibrate the secondary chainsolvers scorer scale-alignment against "
-            "MiD W12 via coordinate descent. Measure-first: prints the winning "
-            "YAML block but does NOT pin anything. Run on the server."
-        )
-    )
-    parser.add_argument(
-        "--working-directory", required=True,
-        help="synpp working directory containing cached stage pickles.",
-    )
-    parser.add_argument(
-        "--config", required=True,
-        help=(
-            "Run config YAML (used to derive mid_dir from "
-            "braunschweig.population.popsim.mid_dir; also logged for traceability)."
-        ),
-    )
-    parser.add_argument(
-        "--conc-weight", type=float, default=0.0,
-        help=(
-            "Weight on the concentration penalty (top-1 building share). "
-            "Default 0.0 (pure W12 EMD, no penalty). Use 1.0 for a mild penalty."
-        ),
-    )
-    parser.add_argument(
-        "--output-dir",
-        default="eqasim-data/data/braunschweig/calibration/secondary",
-        help="Directory for the JSON report and any CSVs.",
-    )
-    args = parser.parse_args()
+        description="Calibrate the secondary scorer per activity group (log size term, one distance weight per "
+                    "group) against the SrV 2023 leave-home shares on a cached run. Writes a report and the "
+                    "selected YAML; pins nothing.")
+    parser.add_argument("--working-directory", required=True, help="synpp working directory with the cached stages.")
+    parser.add_argument("--config", required=True, help="The run's merged synpp config (.merged_config.yml).")
+    parser.add_argument("--output-dir", required=True, help="Directory for the report, the tables and the YAML.")
+    parser.add_argument("--sample-share", type=float, default=1.0,
+                        help="Share of households whose chains are solved, in (0, 1] (default 1.0).")
+    parser.add_argument("--sample-seed", type=int, default=None,
+                        help="Seed of the household sample (default: the run config's random_seed).")
+    parser.add_argument("--size-deviation-share", type=float, default=DEFAULT_SIZE_DEVIATION_SHARE,
+                        help="ASSUMPTION, owner decision 2: the bound on the size-induced deviation as a share of the "
+                             "group's mean desired distance (default %(default)s).")
+    parser.add_argument("--se-floor", type=float, default=None,
+                        help="Absolute floor of every standard error of the two-SE rule (default: 1/n_trips of the "
+                             "cell, the binomial standard error of one trip).")
+    parser.add_argument("--max-rounds", type=int, default=10, help="Rounds of the per-group descent (default 10).")
+    parser.add_argument("--concentration-cell-m", type=float, default=DEFAULT_CONCENTRATION_CELL_M,
+                        help="ASSUMPTION: square cell (m) of the concentration measure (default %(default)s).")
+    parser.add_argument("--model-bootstrap-replicates", type=int, default=DEFAULT_BOOTSTRAP_REPLICATES,
+                        help="Bootstrap replicates of the model's destination shares (default %(default)s, as the "
+                             "SrV table).")
+    parser.add_argument("--min-cell-trips", type=int, default=DEFAULT_MIN_CELL_TRIPS,
+                        help="Trips a model (group, Kreis) cell needs before it is pooled (default %(default)s, as "
+                             "the SrV table).")
+    parser.add_argument("--srv-destination-shares", default=str(REPOSITORY_ROOT / DEFAULT_SRV_DESTINATION_SHARES),
+                        help="The committed SrV destination share table.")
+    parser.add_argument("--srv-covered-municipalities", default=str(REPOSITORY_ROOT / DEFAULT_SRV_COVERED_MUNICIPALITIES),
+                        help="The committed list of SrV sample municipalities.")
+    parser.add_argument("--overwrite", action="store_true", help="Replace existing outputs in --output-dir.")
+    return parser.parse_args(argv)
 
-    # Derive mid_dir from the config YAML (key braunschweig.population.popsim.mid_dir).
-    import yaml  # safe-load; pyyaml is a transitive eqasim dep
-    with open(args.config, "r", encoding="utf-8") as fh:
-        cfg = yaml.safe_load(fh)
-    mid_dir = None
-    for section in cfg.values() if isinstance(cfg, dict) else []:
-        if isinstance(section, dict):
-            mid_dir = section.get("braunschweig.population.popsim.mid_dir")
-            if mid_dir:
-                break
-    if not mid_dir:
-        # Fallback: try top-level or a common default.
-        mid_dir = cfg.get("braunschweig.population.popsim.mid_dir")
-    if not mid_dir:
-        raise RuntimeError(
-            "Could not find 'braunschweig.population.popsim.mid_dir' in config "
-            f"'{args.config}'. Provide a config that sets this key."
-        )
-    logger.info("[calibrate-scorer] mid_dir resolved to '%s'.", mid_dir)
 
-    # Derive random_seed from config.
-    random_seed = 0
-    if isinstance(cfg, dict):
-        rs = cfg.get("random_seed")
-        if rs is None:
-            for section in cfg.values():
-                if isinstance(section, dict) and "random_seed" in section:
-                    rs = section["random_seed"]
-                    break
-        if rs is not None:
-            random_seed = int(rs)
-    logger.info("[calibrate-scorer] random_seed=%d.", random_seed)
-
-    # Derive leisure_correction_factor from config (mirrors configure() default 2.0).
-    leisure_corr = 2.0
-    if isinstance(cfg, dict):
-        lc = cfg.get("leisure_correction_factor")
-        if lc is None:
-            for section in cfg.values():
-                if isinstance(section, dict) and "leisure_correction_factor" in section:
-                    lc = section["leisure_correction_factor"]
-                    break
-        if lc is not None:
-            leisure_corr = float(lc)
-    logger.info("[calibrate-scorer] leisure_correction_factor=%.2f.", leisure_corr)
-
-    # Validate paths.
-    if not os.path.isdir(args.working_directory):
-        raise RuntimeError(
-            f"Working directory not found: '{args.working_directory}'. "
-            "Ensure --working-directory points to a valid synpp cache."
-        )
-    if not os.path.isdir(mid_dir):
-        raise RuntimeError(
-            f"MiD directory not found: '{mid_dir}'. "
-            "Ensure the config's mid_dir points to the committed MiD data."
-        )
-    os.makedirs(args.output_dir, exist_ok=True)
-
-    # Run calibration.
-    best_weights, report = calibrate(
-        working_directory=args.working_directory,
-        mid_dir=mid_dir,
-        conc_weight=args.conc_weight,
-        output_dir=args.output_dir,
-        random_seed=random_seed,
-        leisure_corr=leisure_corr,
-    )
-
-    # Write report JSON.
-    report_path = os.path.join(args.output_dir, "scorer_calibration_report.json")
-    with open(report_path, "w", encoding="utf-8") as fh:
-        json.dump(report, fh, indent=2, default=str)
-    logger.info("[calibrate-scorer] report written to '%s'.", report_path)
-
-    # Print the winning YAML block for manual pinning.
-    verdict = report["verdict"]
+def main(argv=None):
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    args = _parse_args(argv)
+    options = CalibrationOptions(size_deviation_share=args.size_deviation_share, se_floor=args.se_floor,
+                                 max_rounds=args.max_rounds, concentration_cell_m=args.concentration_cell_m,
+                                 model_bootstrap_replicates=args.model_bootstrap_replicates,
+                                 min_cell_trips=args.min_cell_trips)
+    report = calibrate(args.working_directory, args.config, args.output_dir, options=options,
+                       sample_share=args.sample_share, sample_seed=args.sample_seed,
+                       srv_destination_shares=args.srv_destination_shares,
+                       srv_covered_municipalities=args.srv_covered_municipalities, overwrite=args.overwrite)
     print("\n" + "=" * 72)
-    print("SECONDARY SCORER CALIBRATION RESULT")
-    print(f"Verdict: {verdict}")
-    print(f"  Baseline total EMD (linear/1.0/1.0): {report['baseline_total_emd']:.4f}")
-    print(f"  Best total EMD:                       {report['best_total_emd']:.4f}")
-    print("  Per-purpose EMD:")
-    for p in _SECONDARY_PURPOSES:
-        print(
-            f"    {p:<10}: OFF={_OFF_BASELINE_EMD[p]:.3f}  "
-            f"baseline={report['baseline_per_purpose_emd'][p]:.4f}  "
-            f"best={report['best_per_purpose_emd'][p]:.4f}"
-        )
+    print("SECONDARY SCORER CALIBRATION (per activity group, log size term)")
+    print("Verdict against today's scorer on the same inputs: %s" % report["acceptance"]["verdict"])
+    for group in CALIBRATION_GROUPS:
+        decision = report["selection_by_group"][group]
+        print("  %-20s dist_dev_weight %-10g %s" % (group, decision["dist_dev_weight"],
+                                                     "ASSUMPTION (no SrV row)" if decision["assumption"] else ""))
+    timing = report["timing"]
+    print("Grid points solved and measured: %d, mean %.1f s each, total %.1f s (preparation %.1f s)"
+          % (timing["n_grid_points"], timing["mean_seconds_per_grid_point"], timing["total_seconds"],
+             report["inputs"]["preparation_seconds"]))
     print("=" * 72)
-    if verdict == "ACCEPT":
-        print("\nPinned YAML (paste into real configs if accepted after review):\n")
-        print(f"  secondary_scorer_attr_transform: {best_weights['attr_transform']!r}")
-        print(f"  secondary_scorer_pot_weight: {best_weights['pot_weight']}")
-        print(f"  secondary_scorer_dist_dev_weight: {best_weights['dist_dev_weight']}")
-    else:
-        print(
-            "\nNo improvement over baseline: keep current defaults "
-            "(secondary_scorer_attr_transform: linear, secondary_scorer_pot_weight: 1.0, "
-            "secondary_scorer_dist_dev_weight: 1.0). Negative result recorded in report."
-        )
-    print()
 
 
 if __name__ == "__main__":

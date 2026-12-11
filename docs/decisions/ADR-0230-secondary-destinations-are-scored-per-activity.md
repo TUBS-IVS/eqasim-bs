@@ -21,11 +21,13 @@
 
 - **D1.** A new config key `secondary_scorer_weights_by_potential` maps a potential column to its own
   `{pot_weight, dist_dev_weight}`. The accepted columns are the seven potential columns that
-  `candidate_columns._ACTIVITY_POTENTIAL_COLUMN` assigns to the activity types; the key's meaning, units and default are in the comment at its place in `configs/base_bs.yml`.
-- **D2.** `_build_scorer_spec` expands each column to every internal activity type scored on it (`leisure_visit` moves
-  to `pot_visit` when `leisure_visit_building_potential` is on, exactly as in `_build_locations_df`), and only to types
-  the current flags can produce. An unknown column or a malformed pair raises; a known column with no active type is
-  logged and adds nothing. The resolved weights are logged once at stage start.
+  `candidate_columns._ACTIVITY_POTENTIAL_COLUMN` assigns to the activity types and, since D10, the own columns of the
+  SrV placement categories (`SCORER_WEIGHT_POTENTIAL_COLUMNS`); the key's meaning, units and default are in the comment at its place in `configs/base_bs.yml`.
+- **D2.** `_build_scorer_spec` expands each column to every internal activity type scored on it
+  (`candidates.potential_column_by_activity`, the mapping `_build_locations_df` places with), and only to the types the
+  candidates offer under the current flags (`candidates.placement_activity_types`, D11). An unknown column or a
+  malformed pair raises; a known column with no offered type is logged and adds nothing. The resolved weights are
+  logged once at stage start.
 - **D3.** `build_scorer` forwards the expanded map as `activity_weights`; an empty map is not forwarded, so the default
   scorer and its output are unchanged. The default is `{}`; no existing value is changed by this ADR.
 - **D4.** `secondary_scorer_attr_transform` accepts `linear`, `log1p`, `log`; anything else raises instead of reaching
@@ -149,3 +151,24 @@ facility stages, which the primary placement computes anyway, become inputs of t
 escort candidate ids change from `sec_edu_<n>` of the OSM features to `sec_edu_<facility id>`. Nothing is
 validated by this: a run and a comparison of the realised escort destinations with a committed reference
 are the later calibration task.
+
+## Weights for the SrV categories, and the calibration (issue #748, added by Task 9)
+
+- **D10.** With `secondary_srv_location_types` on (production), leisure and errand legs are placed as SrV categories,
+  each on its own column (`pot_leisure_culture`, `pot_errand_service`, ...); only the drawn `leisure_misc` and
+  `other_misc` stay on `pot_leisure` and `pot_other`. A weight on `pot_leisure` alone would therefore leave most leisure
+  legs on the global pair, so the map also accepts the category columns.
+- **D11.** Only the activity types the candidates offer get an entry. Before, D2 also expanded to types the flags name
+  but `_build_locations_df` does not emit (the MiD subtypes while the SrV categories place, the aggregate `leisure` under
+  the leisure split), and chainsolvers' `setup` rejects a weight for a type no candidate offers: any non-empty map would
+  have stopped the production stage. The calibration's smoke test found it.
+- **D12.** `scripts/calibrate_secondary_scorer.py` sets the values (owner decisions 1 and 2 of the plan of #748): a log
+  size term with `pot_weight` 1.0 for every purpose, and one distance weight per group, the group's potential columns
+  together (the SrV category columns with their purpose), chosen against the SrV 2023 share of trips that leave the home
+  municipality inside a bound on how far size may move legs (an ASSUMPTION the owner may change). The groups, the
+  measures, the selection and the acceptance rule are in the docstring of `braunschweig.calibration.secondary`; the
+  tool's differences to a stage run in the tool's docstring. Escort to a shop stays on the summed retail potential
+  `pot_shop`, which no group calibrates (no SrV group of its own); it keeps the global pair.
+
+Consequences of D10 and D11: the stage's output with the default `{}` is unchanged; the stage source changes, so it
+recomputes once. Nothing is validated by the tool itself: its run, the values and the comparison are Part 4 of #748.

@@ -21,6 +21,7 @@ import numpy as np
 import pandas as pd
 
 from .activity_types import (
+    ESCORT_LOCATION_ACTIVITIES,
     LEISURE_SUBTYPE_ACTIVITIES,
     OTHER_SUBTYPE_ACTIVITIES,
     SHOP_SUBTYPE_ACTIVITIES,
@@ -642,6 +643,50 @@ def append_escort_candidates(candidates: gpd.GeoDataFrame,
     return out
 
 
+def potential_column_by_activity(*, leisure_visit_building_potential: bool = False,
+                                 srv_location_types: bool = False) -> dict:
+    """The candidate potential column each internal activity type is scored on.
+
+    The single statement of the mapping ``_build_locations_df`` places with and
+    ``_build_scorer_spec`` expands the per-potential weights with: the default
+    ``_ACTIVITY_POTENTIAL_COLUMN``; ``leisure_visit`` moved to ``pot_visit`` when
+    ``leisure_visit_building_potential`` is ON; and, when ``srv_location_types`` is ON,
+    every drawable SrV placement category on its own column (``pot_<category>``, or
+    ``pot_visit`` for ``leisure_visit``). Pure; returns a new dict.
+    """
+    mapping = dict(_ACTIVITY_POTENTIAL_COLUMN)
+    if leisure_visit_building_potential:
+        mapping["leisure_visit"] = VISIT_POTENTIAL_COLUMN
+    if srv_location_types:
+        mapping.update({category: srv_category_potential_column(category)
+                        for category in SRV_PLACEMENT_CATEGORIES})
+    return mapping
+
+
+def placement_activity_types(*, shop_daily_split: bool = False, leisure_subtype_split: bool = False,
+                             other_subtype_split: bool = False, escort_purpose: bool = False,
+                             srv_location_types: bool = False) -> tuple:
+    """The internal activity types ``_build_locations_df`` offers candidates for under these flags.
+
+    The activity half of its offer specs, in its order: shop (the aggregate, or the two subtypes
+    with ``shop_daily_split``); leisure (the aggregate plus the SrV leisure categories with
+    ``srv_location_types``, else the MiD subtypes with ``leisure_subtype_split``, else the
+    aggregate); other (the aggregate plus the SrV other categories, else the MiD subtypes plus the
+    aggregate, else the aggregate); the escort types with ``escort_purpose``. A leg can only carry
+    one of these, and chainsolvers accepts per-activity weights only for them.
+    ``tests/test_secondary_scorer_activity_weights.py`` pins it against ``_build_locations_df``.
+    """
+    shop = SHOP_SUBTYPE_ACTIVITIES if shop_daily_split else ("shop",)
+    if srv_location_types:
+        leisure = ("leisure",) + tuple(c for c in SRV_PLACEMENT_CATEGORIES if c in SRV_LEISURE_CATEGORIES)
+        other = ("other",) + tuple(c for c in SRV_PLACEMENT_CATEGORIES if c in SRV_OTHER_CATEGORIES)
+    else:
+        leisure = LEISURE_SUBTYPE_ACTIVITIES if leisure_subtype_split else ("leisure",)
+        other = (OTHER_SUBTYPE_ACTIVITIES if other_subtype_split else ()) + ("other",)
+    escort = ESCORT_LOCATION_ACTIVITIES if escort_purpose else ()
+    return tuple(shop) + tuple(leisure) + tuple(other) + tuple(escort)
+
+
 def build_scorer(enabled: bool, mode: str, pot_weight: float, dist_dev_weight: float,
                  attr_transform: str = "linear", activity_weights=None):
     """Construct the chainsolvers combined Scorer, or None when disabled (the
@@ -1037,21 +1082,16 @@ def _build_locations_df(df_secondary, with_potentials: bool = False,
         if escort_purpose else ()
     )
     offer_specs = shop_offer_specs + leisure_offer_specs + other_offer_specs + escort_offer_specs
-    # Per-activity potential column, overriding "leisure_visit" -> pot_visit
-    # ONLY when leisure_visit_building_potential is ON (the OFF-path/default
-    # mapping in _ACTIVITY_POTENTIAL_COLUMN stays leisure_visit -> pot_leisure,
-    # see test_activity_potential_column_covers_all_subtype_activities).
-    potential_column_by_activity = dict(_ACTIVITY_POTENTIAL_COLUMN)
-    if leisure_visit_building_potential:
-        potential_column_by_activity["leisure_visit"] = VISIT_POTENTIAL_COLUMN
-    # Issue #262: every drawable SrV category is placed on its OWN potential
-    # (pot_<category>, or pot_visit for "leisure_visit"), never on the shared
-    # aggregate the MiD subtypes use.
-    if srv_location_types:
-        potential_column_by_activity.update({
-            category: srv_category_potential_column(category)
-            for category in SRV_PLACEMENT_CATEGORIES
-        })
+    # Per-activity potential column (potential_column_by_activity, shared with the
+    # scorer spec): "leisure_visit" -> pot_visit ONLY when
+    # leisure_visit_building_potential is ON (the OFF-path/default mapping in
+    # _ACTIVITY_POTENTIAL_COLUMN stays leisure_visit -> pot_leisure, see
+    # test_activity_potential_column_covers_all_subtype_activities); issue #262:
+    # every drawable SrV category on its OWN potential (pot_<category>, or pot_visit
+    # for "leisure_visit"), never on the shared aggregate the MiD subtypes use.
+    column_by_activity = potential_column_by_activity(
+        leisure_visit_building_potential=leisure_visit_building_potential,
+        srv_location_types=srv_location_types)
     cols = ["offers_shop", "offers_leisure", "offers_other"]
     if escort_purpose:
         cols = cols + list(ESCORT_EDU_OFFER_BY_TYPE.values()) + [ESCORT_RESIDENTIAL_OFFER_COLUMN]
@@ -1066,7 +1106,7 @@ def _build_locations_df(df_secondary, with_potentials: bool = False,
         # SHARE one potential column across several offer_specs entries --
         # selecting a duplicated column name from df_secondary would otherwise
         # yield a multi-column slice instead of a per-row scalar below.
-        potential_cols = [potential_column_by_activity[act] for act, _ in offer_specs]
+        potential_cols = [column_by_activity[act] for act, _ in offer_specs]
         # "escort_residential" always maps to pot_visit (VISIT_POTENTIAL_COLUMN,
         # see the fixed _ACTIVITY_POTENTIAL_COLUMN entry above), but pot_visit is
         # only appended once append_residential_visit_candidates has actually run
@@ -1087,7 +1127,7 @@ def _build_locations_df(df_secondary, with_potentials: bool = False,
             if not bool(row[offer]):
                 continue
             if with_potentials:
-                pot = float(row[potential_column_by_activity[act]])
+                pot = float(row[column_by_activity[act]])
                 # A shop subtype with a zero potential is not a candidate for
                 # that subtype (the building has no daily / no non-daily retail
                 # floor area); the same zero-skip applies to "leisure_visit"

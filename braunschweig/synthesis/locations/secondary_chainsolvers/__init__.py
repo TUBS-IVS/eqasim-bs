@@ -197,6 +197,8 @@ from .candidates import (  # noqa: F401  (re-exports)
     build_scorer,
     build_secondary_candidates,
     external_candidates_cordon_warning,
+    placement_activity_types,
+    potential_column_by_activity,
 )
 from .srv_candidates import (  # noqa: F401  (re-exports)
     SRV_BUILDING_CATEGORY_BASE_POTENTIAL,
@@ -1010,25 +1012,32 @@ def _apply_portal_anchors(portal_anchor_rows, escort_activity_anchors):
 #: Allowed values of ``secondary_scorer_attr_transform`` (chainsolvers ``Scorer``).
 ALLOWED_SCORER_ATTR_TRANSFORMS = ("linear", "log1p", "log")
 
-#: Potential columns ``secondary_scorer_weights_by_potential`` may name, and the keys of each entry.
-SCORER_WEIGHT_POTENTIAL_COLUMNS = (
+#: Potential columns ``secondary_scorer_weights_by_potential`` may name, and the keys of each entry:
+#: the columns of ``_ACTIVITY_POTENTIAL_COLUMN`` plus the own column of every SrV placement category
+#: (``pot_<category>``; ``leisure_visit`` uses ``pot_visit``), which score the leisure and errand
+#: legs while ``secondary_srv_location_types`` is on.
+SCORER_WEIGHT_POTENTIAL_COLUMNS = tuple(dict.fromkeys((
     "pot_shop", "pot_shop_daily", "pot_shop_non_daily", "pot_leisure", "pot_visit",
     "pot_other", "pot_escort_edu",
-)
+    *(srv_category_potential_column(category) for category in SRV_PLACEMENT_CATEGORIES),
+)))
 SCORER_WEIGHT_KEYS = ("pot_weight", "dist_dev_weight")
 
 
 def _expand_weights_by_potential(weights_by_potential, *, shop_daily_split, leisure_subtype_split,
                                  other_subtype_split, escort_purpose,
-                                 leisure_visit_building_potential):
+                                 leisure_visit_building_potential, srv_location_types=False):
     """Expand ``{potential column: weight pair}`` to ``{activity type: weight pair}``.
 
-    An activity type is scored on the column ``_ACTIVITY_POTENTIAL_COLUMN`` names for it; with
-    ``leisure_visit_building_potential`` on, ``leisure_visit`` moves to ``pot_visit`` (the same
-    override as ``_build_locations_df``). Only activity types the current flags can produce get an
-    entry (the subtype names need their split, the escort names ``escort_purpose``); a known
-    column none of whose types is active is logged and contributes nothing. An unknown column or
-    a malformed pair raises: a typo would otherwise run the global pair without any trace.
+    An activity type is scored on the column ``potential_column_by_activity`` names for it (the
+    mapping ``_build_locations_df`` places with): ``leisure_visit`` moves to ``pot_visit`` with
+    ``leisure_visit_building_potential`` on, and with ``srv_location_types`` on every SrV placement
+    category has its own column. Only the activity types ``_build_locations_df`` offers under the
+    current flags get an entry (``placement_activity_types``): chainsolvers' ``setup`` rejects a
+    weight for a type no candidate offers, e.g. the aggregate ``leisure`` under the leisure split
+    or the MiD subtypes while the SrV categories place. A known column none of whose types is
+    offered is logged and contributes nothing. An unknown column or a malformed pair raises: a
+    typo would otherwise run the global pair without any trace.
     """
     if not isinstance(weights_by_potential, dict):
         raise ValueError(
@@ -1051,27 +1060,20 @@ def _expand_weights_by_potential(weights_by_potential, *, shop_daily_split, leis
                     f"secondary_scorer_weights_by_potential[{column!r}][{key!r}] must be a finite "
                     f"number >= 0, got {value!r}.")
 
-    column_by_activity = dict(_ACTIVITY_POTENTIAL_COLUMN)
-    if leisure_visit_building_potential:
-        column_by_activity["leisure_visit"] = VISIT_POTENTIAL_COLUMN
-
-    def _active(activity):
-        if activity in SHOP_SUBTYPE_ACTIVITIES:
-            return shop_daily_split
-        if activity in LEISURE_SUBTYPE_ACTIVITIES:
-            return leisure_subtype_split
-        if activity in OTHER_SUBTYPE_ACTIVITIES:
-            return other_subtype_split
-        if activity in ESCORT_LOCATION_ACTIVITIES:
-            return escort_purpose
-        return True
+    column_by_activity = potential_column_by_activity(
+        leisure_visit_building_potential=leisure_visit_building_potential,
+        srv_location_types=srv_location_types)
+    offered = set(placement_activity_types(
+        shop_daily_split=shop_daily_split, leisure_subtype_split=leisure_subtype_split,
+        other_subtype_split=other_subtype_split, escort_purpose=escort_purpose,
+        srv_location_types=srv_location_types))
 
     expanded = {}
     for column in SCORER_WEIGHT_POTENTIAL_COLUMNS:
         if column not in weights_by_potential:
             continue
         activities = sorted(a for a, c in column_by_activity.items()
-                            if c == column and _active(a))
+                            if c == column and a in offered)
         if not activities:
             logger.info(
                 "[secondary scorer] weights for %s configured, but no activity type scored on it "
@@ -1134,6 +1136,7 @@ def _build_scorer_spec(context, sec_enabled):
             escort_purpose=bool(context.config("escort_purpose")),
             leisure_visit_building_potential=bool(
                 context.config("leisure_visit_building_potential")),
+            srv_location_types=bool(context.config("secondary_srv_location_types")),
         )
     else:
         activity_weights = {}
