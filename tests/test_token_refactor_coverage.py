@@ -12,7 +12,6 @@ import ast
 import importlib
 import importlib.util
 import pathlib
-import subprocess
 import sys
 
 import pytest
@@ -113,9 +112,9 @@ def _load_audit():
 
 
 @pytest.fixture(scope="module")
-def source_hashing_stages():
-    audit = _load_audit()
-    report = audit.build_report(REPO)
+def source_hashing_stages(real_repository_audit_report):
+    # The audit report of the repository is built once per session (tests/conftest.py).
+    report = real_repository_audit_report
     names = sorted(name for name, entry in report.items() if entry["hashes_source"])
     paths = {}
     for name in names:
@@ -190,10 +189,25 @@ def test_every_validate_reads_every_helper_tuple_its_module_defines(source_hashi
     assert offenders == {}
 
 
-def test_the_audit_still_recognises_the_structured_form(source_hashing_stages):
-    out = subprocess.run([sys.executable, str(REPO / "scripts" / "audit_synpp_helper_hash.py"), str(REPO)],
-                         cwd=REPO, capture_output=True, text=True, check=True)
-    line = next(l for l in out.stdout.splitlines() if l.startswith("stages whose validate() hashes source:"))
+def test_the_audit_still_recognises_the_structured_form(source_hashing_stages, real_repository_audit_report,
+                                                        monkeypatch, capsys):
+    # The command line entry point (``main``) still prints the count of source-hashing stages it
+    # derives from the report; the report itself is the one built once per session, so the audit
+    # is not walked a third time (about 30 s). ``main`` is called in process, ``build_report`` is
+    # pinned to that shared report of this repository.
+    audit = _load_audit()
+    seen_roots = []
+
+    def shared_report(repo):
+        # main must hand the repository it was given to the audit, not another root
+        seen_roots.append(pathlib.Path(repo).resolve())
+        return real_repository_audit_report
+
+    monkeypatch.setattr(audit, "build_report", shared_report)
+    assert audit.main([str(REPO)]) == 0
+    assert seen_roots == [REPO.resolve()]
+    stdout = capsys.readouterr().out
+    line = next(l for l in stdout.splitlines() if l.startswith("stages whose validate() hashes source:"))
     assert int(line.rsplit(":", 1)[1]) == EXPECTED_SOURCE_HASHING_STAGES
 
 
