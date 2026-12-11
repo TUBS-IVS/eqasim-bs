@@ -12,7 +12,6 @@ import ast
 import importlib
 import importlib.util
 import pathlib
-import subprocess
 import sys
 
 import pytest
@@ -48,7 +47,12 @@ REPO = pathlib.Path(__file__).resolve().parents[1]
 #: braunschweig.indicators.climate, ADR-0221).
 #: 2026-12-08 on branch feature/i692-emission-events-stage: 83 (+1 braunschweig.emissions.vehicle_link_events, #692).
 #: 2026-12-10 on branch feature/i203-regular-work-locations: 84 (+1 braunschweig.synthesis.regular_locations.stage, #203).
-EXPECTED_SOURCE_HASHING_STAGES = 84
+#: 2026-12-10 on branch fix/i748-education-sites-once: 86 (+2 eqasim_common.data.osm.locations,
+#: eqasim_common.locations.education; both hash the education site rule module, ADR-0229).
+#: 2026-12-11 on branch feature/i709-work-time-classes-on-the-plans: 87 (+1
+#: braunschweig.analysis.synthesis.work_time_classes_vs_srv, #709).
+#: 2026-12-11 on branch feature/i746-adult-education: 88 (+1 braunschweig.data.schools.adult_learning_venues, ADR-0227).
+EXPECTED_SOURCE_HASHING_STAGES = 88
 
 #: Stages whose token holds a non-source part (data files, sizes) next to the module digests.
 _COMPOSITE_STAGES = {
@@ -68,6 +72,8 @@ _COMPOSITE_STAGES = {
     "braunschweig.data.schools.facilities",
     "braunschweig.data.schools.kita_facilities",
     "braunschweig.data.schools.university_facilities",
+    # Holds the content digest of the committed adult learning venue table next to the module digest (#746, ADR-0227).
+    "braunschweig.data.schools.adult_learning_venues",
     "data.gtfs.cleaned",
     "data.osm.cleaned",
     # Holds the SrV location-type table digests next to the module digests while
@@ -106,9 +112,9 @@ def _load_audit():
 
 
 @pytest.fixture(scope="module")
-def source_hashing_stages():
-    audit = _load_audit()
-    report = audit.build_report(REPO)
+def source_hashing_stages(real_repository_audit_report):
+    # The audit report of the repository is built once per session (tests/conftest.py).
+    report = real_repository_audit_report
     names = sorted(name for name, entry in report.items() if entry["hashes_source"])
     paths = {}
     for name in names:
@@ -183,10 +189,25 @@ def test_every_validate_reads_every_helper_tuple_its_module_defines(source_hashi
     assert offenders == {}
 
 
-def test_the_audit_still_recognises_the_structured_form(source_hashing_stages):
-    out = subprocess.run([sys.executable, str(REPO / "scripts" / "audit_synpp_helper_hash.py"), str(REPO)],
-                         cwd=REPO, capture_output=True, text=True, check=True)
-    line = next(l for l in out.stdout.splitlines() if l.startswith("stages whose validate() hashes source:"))
+def test_the_audit_still_recognises_the_structured_form(source_hashing_stages, real_repository_audit_report,
+                                                        monkeypatch, capsys):
+    # The command line entry point (``main``) still prints the count of source-hashing stages it
+    # derives from the report; the report itself is the one built once per session, so the audit
+    # is not walked a third time (about 30 s). ``main`` is called in process, ``build_report`` is
+    # pinned to that shared report of this repository.
+    audit = _load_audit()
+    seen_roots = []
+
+    def shared_report(repo):
+        # main must hand the repository it was given to the audit, not another root
+        seen_roots.append(pathlib.Path(repo).resolve())
+        return real_repository_audit_report
+
+    monkeypatch.setattr(audit, "build_report", shared_report)
+    assert audit.main([str(REPO)]) == 0
+    assert seen_roots == [REPO.resolve()]
+    stdout = capsys.readouterr().out
+    line = next(l for l in stdout.splitlines() if l.startswith("stages whose validate() hashes source:"))
     assert int(line.rsplit(":", 1)[1]) == EXPECTED_SOURCE_HASHING_STAGES
 
 

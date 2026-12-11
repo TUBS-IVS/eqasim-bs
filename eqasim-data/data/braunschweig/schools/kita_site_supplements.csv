@@ -1,0 +1,20 @@
+lsn_code,establishment,street,house_number,x_25832,y_25832,places,places_basis,source_id,observed_on
+153008,Ev. Kindertagesstaette Regenbogen Othfresen,Graseweg,4,595300.2,5763094.7,79,operator page: 64 Kindergarten + 15 Krippe,kita_verband_goslar_liebenburg,2026-12-10
+153008,Ev. Kindertagesstaette Schwalbennest Doernten,Ringstrasse,22,596135.4,5759266.3,40,operator page: 15 Krippe + 25 Regelgruppe,kita_verband_goslar_liebenburg,2026-12-10
+153008,Ev. Kindertagesstaette Wirbelwind Doernten,Ringstrasse,30A,596179.3,5759027.6,,unit total split,liebenburg_kitas,2026-12-10
+153008,Ev. Kindertagesstaette St. Trinitatis Liebenburg,Schaeferwiese,15A,597906.8,5764424.7,83,operator page: 2 x 25 Regelgruppe + 18 Integrationsgruppe + 15 Krippe,kita_verband_goslar_liebenburg,2026-12-10
+153008,Johanniter-Kita Grubenfroesche Doehren,Durnidistrasse,29c,599267.3,5761701.9,40,operator page: two groups with 40 children,johanniter_kita_doehren,2026-12-10
+153008,Waldkindergarten Waldwichtel,,,593537.4,5761668.0,15,operator page: one group of at most 15 children; coordinate is the Ostharingen locality (no street address published),waldkindergarten_lutter,2026-12-10
+157002,AWO Kita Schatzkiste Bierbergen,Schulstrasse,14b,576311.9,5788461.1,40,operator page: up to 15 Krippe + up to 25 Kindergarten,awo_peine_schatzkiste,2026-12-10
+157002,AWO Kita Klein Panama Clauen,Gallekampsweg,6,569647.7,5789344.7,65,operator page: up to 65 children,awo_peine_klein_panama,2026-12-10
+157002,Ev. Kindergarten Equord,Haemelerwalder Strasse,14,576161.7,5794405.0,64,operator page: 31 + 18 Kindergarten + 15 Krippe,kirche_peine_equord,2026-12-10
+157002,AWO Kita Zauberwald Hohenhameln,Am Schulzentrum,1A,572171.0,5790173.9,80,operator page: 80 children,awo_peine_zauberwald,2026-12-10
+157002,Ev. Kita Klein Lummerland Hohenhameln,Am Pfannteich,19,572429.6,5790717.9,116,operator page: itemised 15 Krippe + 93 Kindergarten + 8 Integration (the same page also states 126 children),kirche_peine_hohenhameln,2026-12-10
+157002,AWO Kita Farbenzauber Mehrum,An der Sporthalle,8a,574719.2,5795628.8,,unit total split,hohenhameln_kitas,2026-12-10
+157002,Kinderkrippe Flohkiste Sossmar,Claustal,1,572271.7,5788436.9,,unit total split,hohenhameln_kitas,2026-12-10
+158039,Kita Montelabbateplatz Hornburg,Montelabbateplatz,2,610033.4,5765404.6,115,municipal page: 30 Krippe + 85 Kindergarten,schladen_werla_kitas,2026-12-10
+158039,Kita Inselweg Schladen,Inselweg,4,606238.1,5763927.6,45,municipal page: 25 Kindergarten + 20 Hort,schladen_werla_kitas,2026-12-10
+158039,Kita Im Winkel Schladen,Im Winkel,2,605499.2,5764574.9,90,municipal page: 15 Krippe + 75 age-mixed,schladen_werla_kitas,2026-12-10
+158039,Kita Stettiner Strasse Schladen,Stettiner Strasse,5,606017.6,5764070.5,80,municipal page: 30 Krippe + 50 Kindergarten; coordinate is the street (house number not resolved),schladen_werla_kitas,2026-12-10
+158039,Kita Werla-Zwerge Schladen,An der Kirche,3,605497.0,5764631.1,54,municipal page: 15 Krippe + 21 Kindergarten + 18 integrative,schladen_werla_kitas,2026-12-10
+158039,Hort Oker-Kids Schladen,Franz-Kaufmann-Strasse,33,606042.3,5764156.9,40,district list: two groups for up to 40 children,lk_wolfenbuettel_kinderbetreuung_2023,2026-12-10

@@ -51,7 +51,10 @@ logger = logging.getLogger(__name__)
 #  99  keine Angabe (item non-response)                              -> imputed
 # MiD official `erwerb` = Erwerbstätigkeit ja/nein (inkl. Auszubildende). P_TAET 1,2,3,4,6,8.
 # (5 Elternzeit and 7 FSJ/Wehrdienst are NOT erwerbstätig per the MiD `erwerb` variable.)
-EMPLOYED_TAET = frozenset({1, 2, 3, 4, 6, 8})
+APPRENTICE_TAET = 8
+PUPIL_TAET = 9
+TAET_NO_ANSWER = 99
+EMPLOYED_TAET = frozenset({1, 2, 3, 4, 6, APPRENTICE_TAET})
 
 # MiD P_TAET 10 = Student/in (see the code list above): the status class the donor matches key on for
 # student targets (A1 of the student design, ADR-0211). Owned here, next to EMPLOYED_TAET, so the
@@ -105,7 +108,7 @@ if not set(EMPLOYED_EMPLOYMENT_STATUS_CLASSES) <= set(EMPLOYMENT_STATUS_CATEGORI
 # These map to studies=True; all other codes (employment 1-7, Rentner/arbeitslos/
 # Hausfrau 11-16, 17 sonstiges, 99 k.A.) map to studies=False (conservative: unknown
 # treated as not in education). Source: MiD 2023 Codeplan B1 (Personen, P_TAET).
-STUDIES_TAET = frozenset({8, 9, 10})
+STUDIES_TAET = frozenset({APPRENTICE_TAET, PUPIL_TAET, STUDENT_TAET})
 
 # MiD P_FSCHEIN (Fuehrerscheinbesitz ja/nein): 1 = ja, 2 = nein, 9 = keine Angabe.
 LICENSE_YES = 1
@@ -376,6 +379,54 @@ def map_studies(
 # every population since the #131 fix). A person under 16 cannot hold a Pkw licence
 # regardless of WHY the item was not collected.
 LICENSE_UNDER_AGE_YEARS: int = 16
+
+
+# Right-closed bins shared with member completion and the legacy diary match (issue #386).
+# The fine child bands distinguish primary school (6-9) from lower secondary (10-13).
+FINE_CHILD_AGE_BAND_EDGES = (-1, 5, 9, 13, 17, 200)
+_DIARY_AGE_BAND_EDGES = (*FINE_CHILD_AGE_BAND_EDGES[:-1], 19, FINE_CHILD_AGE_BAND_EDGES[-1])
+_DIARY_AGE_BAND_LABELS = ("0-5", "6-9", "10-13", "14-17", "18-19", "20+")
+_DIARY_ROLE_BY_STATUS = {
+    APPRENTICE_TAET: "apprentice",
+    PUPIL_TAET: "pupil",
+    STUDENT_TAET: "student",
+}
+
+
+def _diary_match_age(age: pd.Series, *, allow_invalid: bool = False) -> pd.Series:
+    years = pd.to_numeric(age, errors="coerce")
+    valid = years.between(0, FINE_CHILD_AGE_BAND_EDGES[-1]) & years.mod(1).eq(0)
+    if allow_invalid:
+        return years.where(valid)
+    n_invalid = int((~valid.fillna(False)).sum())
+    if n_invalid:
+        raise ValueError(f"Diary matching needs HP_ALTER in whole years: {n_invalid} invalid age(s)")
+    return years
+
+
+def diary_match_classes(
+    main_status: pd.Series, age: pd.Series, *, allow_invalid_age: bool = False,
+) -> pd.DataFrame:
+    """Return MiD role, age band and employment, with an absent band for tolerated invalid ages."""
+    status = pd.to_numeric(main_status, errors="coerce")
+    # Keep the student layer's status_unknown semantics without pulling its input
+    # readers into the PopulationSim stages' source hashes.
+    unknown = status.isna() | status.eq(TAET_NO_ANSWER)
+    role = status.map(_DIARY_ROLE_BY_STATUS).fillna("other").mask(unknown, "unknown")
+    band = pd.cut(
+        _diary_match_age(age, allow_invalid=allow_invalid_age), bins=_DIARY_AGE_BAND_EDGES, labels=_DIARY_AGE_BAND_LABELS,
+    ).astype(object)
+    return pd.DataFrame({
+        "education_role": role,
+        "education_age_band": band,
+        "employed": status.isin(EMPLOYED_TAET),
+    })
+
+
+def requires_driver_free_diary(licence: pd.Series, age: pd.Series) -> pd.Series:
+    """Identify recipients restricted by a raw negative licence answer or the age floor."""
+    licence_code = pd.to_numeric(licence, errors="coerce")
+    return (licence_code.isin({2, 403}) | _diary_match_age(age).lt(LICENSE_UNDER_AGE_YEARS)).astype(bool)
 
 
 def map_has_license(

@@ -1,6 +1,6 @@
 """The committed shift-days reference tables regenerate from the raw data (issue #709, part 1).
 
-Data-gated: the SrV scientific-use files, the census JSON and the building release 2025b are
+Data-gated: the SrV scientific-use files, the census JSON and the building release 2025c are
 local-only and gitignored, so this test skips with a reason in a checkout without them (CI and a
 fresh worktree). Where they are present it runs the three builders' ``main()`` into ``tmp_path`` and
 asserts that every data row equals the committed table. The ``#`` header lines may differ in their
@@ -32,7 +32,7 @@ COMMITTED = REPO / "eqasim-data" / "data" / "braunschweig"
 DATA = Path(os.environ.get("EQASIM_BS_SHIFT_DAYS_DATA_DIR", str(COMMITTED)))
 RAW_SRV = DATA / "srv" / "srv2023_raw"
 CENSUS = DATA / "popsim" / "raw_zensus2022_2000S-2038" / "2000S-2038_ALTGR2_GEOLK4.json"
-RELEASE = DATA / "buildings" / "releases" / "2025b"
+RELEASE = DATA / "buildings" / "releases" / "2025c" / "workplace"
 RAW_INPUTS = [RAW_SRV / name for name in ("SrV2023_Personen.csv", "SrV2023_Haushalte.csv", "SrV2023_Wege.csv")] + [
     CENSUS, RELEASE / "workplace_potentials.gpkg", RELEASE / "building_changes.csv"]
 
@@ -117,7 +117,7 @@ def test_the_table_comparison_allows_a_last_digit_but_nothing_else(tmp_path):
 
 @pytest.mark.skipif(not all(p.is_file() for p in RAW_INPUTS),
                     reason="local-only raw inputs (SrV 2023 raw files, census 2000S-2038 JSON, building release "
-                           "2025b) are not in this checkout")
+                           "2025c) are not in this checkout")
 def test_the_committed_tables_regenerate_from_the_raw_data(tmp_path):
     # Runs the full builders on the real SrV and building data (tens of seconds): the contract is that
     # the committed tables are what the committed code makes of the raw data, which no fixture can show.
@@ -130,7 +130,7 @@ def test_the_committed_tables_regenerate_from_the_raw_data(tmp_path):
     estimate = _load("estimate_shift_place_weight")
     assert estimate.main(["--buildings", str(RELEASE / "workplace_potentials.gpkg"),
                           "--building-municipalities", str(RELEASE / "building_changes.csv"),
-                          "--building-release-label", "buildings release 2025b", "--out-dir", str(built["svb"]),
+                          "--building-release-label", "buildings release 2025c", "--out-dir", str(built["svb"]),
                           "--destination-table", str(built["srv"] / extract.TABLE_DESTINATION)]) == 0
     pairs = [(built["srv"] / school.CENSUS_TABLE, COMMITTED / "popsim" / school.CENSUS_TABLE)]
     tables = {"srv": [school.FACTOR_TABLE, extract.TABLE_HOME, extract.TABLE_DESTINATION, extract.TABLE_WOLFSBURG,

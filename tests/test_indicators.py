@@ -144,7 +144,8 @@ def test_the_gradient_check_uses_only_reliable_municipality_rows():
     assert result.loc["C", "status"] == "indicator_missing"
 
 
-@pytest.mark.parametrize("defect", ["status", "source", "hypothesis", "crosswalk"])
+@pytest.mark.parametrize("defect", ["status", "source", "hypothesis", "unsourced_hypothesis",
+                                    "mechanism", "confounder", "crosswalk"])
 def test_a_defective_catalogue_is_refused(defect):
     catalogue = copy.deepcopy(catalogue_module.load())
     if defect == "status":
@@ -153,6 +154,14 @@ def test_a_defective_catalogue_is_refused(defect):
         catalogue["indicators"][0]["sources"] = ["NO_SUCH_SOURCE"]
     elif defect == "hypothesis":
         catalogue["hypotheses"][0]["outcome"] = "XX99"
+    elif defect == "unsourced_hypothesis":
+        catalogue["hypotheses"][0]["sources"] = []
+    elif defect == "mechanism":
+        # A tag outside catalogue_module.MECHANISMS (ADR-0221 D13).
+        catalogue["hypotheses"][0]["mechanism"] = "causal"
+    elif defect == "confounder":
+        # A confounder pointing at a hypothesis that was renumbered or removed.
+        catalogue["confounders"][0]["hypotheses"] = ["H99"]
     else:
         catalogue["literature_crosswalk"].append({"source": "x", "name": "y"})
     with pytest.raises(ValueError, match="catalogue.yml is invalid"):

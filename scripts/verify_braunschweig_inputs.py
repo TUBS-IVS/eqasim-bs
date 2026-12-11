@@ -236,6 +236,24 @@ INPUTS: List[Input] = [
               "not a level); not read by a stage yet.",
         optional=True,
     ),
+    Input(
+        name="B16 Kita site supplements (researched nursery establishments of three LSN units)",
+        rel_path="braunschweig/schools/kita_site_supplements.csv",
+        source="Committed with the repository (docs/registry/data/kita_site_supplements.yml); nothing to "
+               "download. Sources per row: kita_site_supplements_sources.csv in the same folder.",
+        notes="Facts from public municipal and operator web pages (retrieved 2026-12-10). Read by "
+              "braunschweig.data.schools.kita_facilities (config key kita_site_supplements_path); the "
+              "stage raises if it is missing.",
+    ),
+    Input(
+        name="B18 Adult learning venues (reduced table of adult education teaching places)",
+        rel_path="braunschweig/adult_education/adult_education_venues.csv",
+        source="Committed with the repository (docs/registry/data/adult_education_venues.yml); nothing to "
+               "download. Sources per row: adult_education_venue_sources.csv in the same folder.",
+        notes="ODbL 1.0 for OSM-based points; other rows are facts from cited operator pages. Read by "
+              "braunschweig.data.schools.adult_learning_venues (config key education_adult_venues_path); the "
+              "stage raises if it is missing while education_adult_venues_enabled is true.",
+    ),
 
     # --- C: Preprocessed ALKIS / ATKIS / OSM parquets ---------------------
     Input(
@@ -271,12 +289,15 @@ INPUTS: List[Input] = [
         notes="Input of the release script scripts/prepare_workplace_potentials.py (ADR-0216); layer buildings (ADR-0190).",
     ),
     Input(
-        name="F5  Building work potentials, release 2025b",
+        name="F5  Building work potentials, release 2025c",
         restricted=True,
         generated=True,
-        rel_path="braunschweig/buildings/releases/2025b/workplace_potentials.gpkg",
-        source="Run python scripts/prepare_workplace_potentials.py --release-id 2025b ... (ADR-0216); hashes in the "
-               "release's release.json.",
+        rel_path="braunschweig/buildings/releases/2025c/workplace/workplace_potentials.gpkg",
+        source="Run python scripts/prepare_building_potentials_2025.py --as-of 2025-12-31 --release-id 2025c "
+               "--manifest <local manifest localized from corrections_2025/manifest.portable.json> "
+               "--out-dir eqasim-data/data/braunschweig/buildings/releases/2025c "
+               "(ADR-0231, procedure in docs/codebase/notes/building-potential-corrections.md); hashes in the "
+               "release's release.json. The previous release 2025b (ADR-0216) is no longer read by production.",
         notes="Read by braunschweig.data.building_potentials (config building_potentials_path). The shift-days "
               "workplace exchange refuses it without its release.json and building_changes.csv beside it.",
         companion_files=["release.json", "building_changes.csv"],
@@ -306,6 +327,17 @@ INPUTS: List[Input] = [
                "in shift systems of three Salzgitter steel sites, source offline; nothing to download.",
         notes="Own shift and night shares of sites whose division has no statistics row; read by the shift-work "
               "floor at documented sites (braunschweig.synthesis.shift_days.site_floors, issue #709).",
+    ),
+    Input(
+        name="F9  Building-potential corrections, cumulative evidence set 2025",
+        rel_path="braunschweig/buildings/corrections_2025/manifest.portable.json",
+        source="Committed with the checkout (data record building_potential_corrections_2025); nothing to download.",
+        notes="Input of scripts/prepare_building_potentials_2025.py (ADR-0231): evidence tables, retail format table "
+              "and retail rule parameters. The release built from it (2025c) is input F5.",
+        companion_files=["sources.csv", "site_uses.csv", "site_buildings.csv", "zone_references.csv",
+                         "transfers.csv", "footprints.gpkg", "retail_formats.csv", "retail_formats.json",
+                         "retail_rule_parameters.json", "ring_components_open.csv",
+                         "workplace-evidence/pin_updates.csv"],
     ),
 
     # --- D: MATSim-only inputs --------------------------------------------

@@ -11,11 +11,11 @@ A=active, s=supported, i=inactive (wired, off), -=not used.
 
 - Production population method (resolved config): `popsim_mid`
 - `mode_choice` in the resolved production config: `False` -- no calibrated modal split exists; run mode shares are not behaviourally validated, and mode-share convergence is stability, not validation.
-- Features: 127 | stages: 147 | datasets: 136 | ADRs: 220 | run manifests: 140
+- Features: 127 | stages: 149 | datasets: 141 | ADRs: 225 | run manifests: 145
 
 ## Population synthesis
 
-11 stage(s), 5 in the production DAG. Datasets: `cleancensus_kreis_controls`, `destatis_population_kreis`, `mid2023_b1`, `mid2023_bikes_by_rs7_haustyp`, `mid2023_cars_by_rs7_haustyp`, `srv2023_reference_tables`, `srv2023_student_reference`, `student_level_table`, `urbistat_gemeinde_age`, `vg250_ew`, `zensus2022_age_sex_size`, `zensus2022_employed_by_age_kreis`, `zensus2022_grid_cells`, `zensus2022_households_size`, `zensus2022_households_type`
+11 stage(s), 5 in the production DAG. Datasets: `cleancensus_kreis_controls`, `destatis_population_kreis`, `education_role_mix`, `mid2023_b1`, `mid2023_bikes_by_rs7_haustyp`, `mid2023_cars_by_rs7_haustyp`, `srv2023_reference_tables`, `srv2023_student_reference`, `student_level_table`, `urbistat_gemeinde_age`, `vg250_ew`, `zensus2022_age_sex_size`, `zensus2022_employed_by_age_kreis`, `zensus2022_grid_cells`, `zensus2022_households_size`, `zensus2022_households_type`
 
 | Feature | Lifecycle | Prod | Pipelines | Validation | Issue |
 |---|---|---|---|---|---|
@@ -123,7 +123,7 @@ A=active, s=supported, i=inactive (wired, off), -=not used.
 
 ## Education
 
-9 stage(s), 7 in the production DAG. Datasets: `lsn_bbs_share_by_age`, `lsn_kitas`, `lsn_schools`, `lsn_universities`, `mikrozensus_shift_work_by_division`, `shift_place_weights`, `shift_site_sectors`, `shift_site_shift_shares`, `student_destination_points`, `student_od_balance`
+10 stage(s), 8 in the production DAG. Datasets: `adult_education_venues`, `kita_site_supplements`, `lsn_bbs_share_by_age`, `lsn_kitas`, `lsn_schools`, `lsn_universities`, `mikrozensus_shift_work_by_division`, `shift_place_weights`, `shift_site_sectors`, `shift_site_shift_shares`, `student_destination_points`, `student_od_balance`
 
 | Feature | Lifecycle | Prod | Pipelines | Validation | Issue |
 |---|---|---|---|---|---|
@@ -197,12 +197,12 @@ A=active, s=supported, i=inactive (wired, off), -=not used.
 
 ## Analysis
 
-14 stage(s), 7 in the production DAG. Datasets: `hbefa_emission_factors`, `mid2023_student_reference`, `regiostar`, `srv2023_activity_duration_reference`, `srv2023_departure_time_reference`, `srv2023_plan_structure_reference`, `srv2023_student_reference`, `student_level_table`, `student_od_balance`, `vg250_ew`, `zensus2022_employed_by_age_kreis`
+15 stage(s), 8 in the production DAG. Datasets: `hbefa_emission_factors`, `mid2023_student_reference`, `regiostar`, `srv2023_activity_duration_reference`, `srv2023_departure_time_reference`, `srv2023_plan_structure_reference`, `srv2023_student_reference`, `srv2023_work_time_class_by_destination`, `srv2023_work_time_class_by_home_kreis`, `student_level_table`, `student_od_balance`, `target2026_work_time_class_by_kreis`, `vg250_ew`, `zensus2022_employed_by_age_kreis`
 
 | Feature | Lifecycle | Prod | Pipelines | Validation | Issue |
 |---|---|---|---|---|---|
 | [Full analysis (dashboard+MiD)](../registry/features/full_analysis.yml) | active | ON | A/s/s | unvalidated |  |
-| [Indicator catalogue of urban structure, travel behaviour and climate impact (UCFL MOB-03..07)](../registry/features/indicator_catalogue.yml) | EXPERIMENTAL | off | s/-/- | unvalidated (`indicators-prod100-20260925-2026-12-04`) | [#728](https://github.com/TUBS-IVS/eqasim-bs/issues/728) |
+| [Indicator catalogue of urban structure, travel behaviour and climate impact (UCFL MOB-03..07)](../registry/features/indicator_catalogue.yml) | EXPERIMENTAL | off | s/-/- | unvalidated (`indicators-prod100-20260925-2026-12-04`, `indicators-prod100-cold-20261205-2026-12-10`) | [#728](https://github.com/TUBS-IVS/eqasim-bs/issues/728) |
 | [Integerizer quality (per-cell error map)](../registry/features/integerizer_quality.yml) | active | ON | A/s/- | unvalidated |  |
 | [Post-run road-traffic emissions (HBEFA)](../registry/features/post_run_emissions.yml) | EXPERIMENTAL | off | s/-/- | unvalidated (`emissions-wiring-1pct-2026-11-26`, `emissions-road-type-parity-2026-11-26`, `emissions-events-tool-wiring-1pct-2026-11-27`, `emissions-events-named-pipe-1pct-2026-12-04`, `bast-count-comparison-prod100-2026-12-08`) | [#688](https://github.com/TUBS-IVS/eqasim-bs/issues/688) |
 | [SimWrapper export (8 chart + 4 map + commuter tabs)](../registry/features/simwrapper_export.yml) | active | ON | A/-/- | unvalidated |  |

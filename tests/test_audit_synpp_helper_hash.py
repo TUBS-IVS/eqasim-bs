@@ -114,10 +114,10 @@ def test_a_function_body_import_is_classified_lazy():
 
 
 @pytest.fixture(scope="module")
-def real_repository_report():
-    """The audit report of the actual tree, built once: it walks every stage module
-    (about 14 s), and the tests below only read it."""
-    return audit.build_report(Path(__file__).resolve().parents[1])
+def real_repository_report(real_repository_audit_report):
+    """The audit report of the actual tree: it walks every stage module (about 14 s), so it is
+    built once per session (tests/conftest.py) and the tests below only read it."""
+    return real_repository_audit_report
 
 
 def test_the_real_repository_reports_popsim_stage_as_fully_covered(real_repository_report):

@@ -180,3 +180,48 @@ def _clean_root_logger_eqasim_handlers():
     _drop_eqasim()   # clean up from any previous test
     yield
     _drop_eqasim()   # clean up after this test
+
+
+@pytest.fixture(scope="session")
+def production_stage_registry():
+    """The synpp stage registry of the committed 100 % production configuration, built once per session.
+
+    About 20 to 40 s: ``configure()`` of every stage of ``configs/base_bs.yml`` composed with
+    ``configs/overlays/test_100pct.yml``, with the project's synpp patches installed (the production
+    path, ``braunschweig.synpp_fork.registry``). Only the real registry shows the real layer depth of
+    the stages and the production names (aliases). READ-ONLY: the dict is shared by every test of the
+    session (the wrappers hold stage instances), so a test must not mutate it.
+    """
+    pytest.importorskip("synpp", reason="the production registry needs synpp (eqasim env)")
+    from braunschweig.synpp_fork import registry
+
+    return registry.build_registry(str(registry.REPO / "configs" / "base_bs.yml"),
+                                   str(registry.REPO / "configs" / "overlays" / "test_100pct.yml"))
+
+
+@pytest.fixture(scope="session")
+def production_stage_graph(production_stage_registry):
+    """Name-level graph of the production run (``nodes``, ``edges`` as ``[dependency, dependent]``).
+
+    Derived from the shared registry exactly as ``synpp.run(dryrun=True)`` derives its flowchart
+    (one node per stage descriptor, one edge per dependency), which is what
+    the ``extract`` function of the documentation DAG module returns, without configuring all stages a second time.
+    READ-ONLY, like the registry.
+    """
+    nodes, edges = set(), set()
+    for stage in production_stage_registry.values():
+        nodes.add(str(stage["descriptor"]))
+        for dependency_hash in stage["dependencies"]:
+            edges.add((str(production_stage_registry[dependency_hash]["descriptor"]), str(stage["descriptor"])))
+    return {"nodes": sorted(nodes), "edges": sorted([source, target] for source, target in edges)}
+
+
+@pytest.fixture(scope="session")
+def real_repository_audit_report():
+    """The helper-hash audit report of this repository (``scripts/audit_synpp_helper_hash.py``), built once.
+
+    The audit walks every stage module (14 to 30 s). READ-ONLY: shared by every test of the session.
+    """
+    from scripts import audit_synpp_helper_hash as audit
+
+    return audit.build_report(Path(__file__).resolve().parents[1])

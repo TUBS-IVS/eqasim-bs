@@ -1,0 +1,14 @@
+zone_no,purpose,source_ids,reference_date,unit,reference_kind,quantity,allocation_coverage,scope,note
+310160902,assigned_Retail_Daily,evidence-6,2025-12-31,sales_m2,partial,1150,partial,traffic zone,Operating food store disproves zero daily supply. Main-format estimate; complete assortment-specific cell total unknown.
+310361901,assigned_Retail_Daily,evidence-11,2025-12-31,sales_m2,partial,750,partial,traffic zone,Operating food store disproves zero daily supply. Main-format estimate; complete assortment-specific cell total unknown.
+315101702,assigned_Retail_Daily,evidence-3,2025-12-31,sales_m2,partial,900,partial,traffic zone,Operating food store disproves zero daily supply. Main-format estimate; complete assortment-specific cell total unknown.
+315102504,assigned_School,lsn-abs-20250828,2025-08-28,pupils,partial,140,partial,registered primary school,Dated institution subtotal; all other educational uses in zone unverified
+315102501,assigned_School,lsn-abs-20250828,2025-08-28,pupils,partial,218,partial,registered primary school,Dated institution subtotal; all other educational uses in zone unverified
+315102503,assigned_School,lsn-abs-20250828,2025-08-28,pupils,partial,218,partial,registered primary school,Dated institution subtotal; all other educational uses in zone unverified
+310212901,assigned_School,lsn-abs-20250828,2025-08-28,pupils,partial,66,partial,registered primary school,Dated institution subtotal; all other educational uses in zone unverified
+315301204,assigned_School,lsn-abs-20250828,2025-08-28,pupils,partial,221,partial,registered primary school,Dated institution subtotal; all other educational uses in zone unverified
+310127904,assigned_School,lsn-abs-20250828,2025-08-28,pupils,partial,310,partial,registered primary school,Dated institution subtotal; all other educational uses in zone unverified
+310145902,assigned_School,lsn-abs-20250828,2025-08-28,pupils,partial,112,partial,registered primary school,Dated institution subtotal; all other educational uses in zone unverified
+315402820,assigned_School,lsn-abs-20250828,2025-08-28,pupils,partial,247,partial,registered primary school,Dated institution subtotal; all other educational uses in zone unverified
+315800602,assigned_School,lsn-abs-20250828,2025-08-28,pupils,partial,208,partial,registered primary school,Dated institution subtotal; all other educational uses in zone unverified
+315700717,assigned_School,lsn-abs-20250828,2025-08-28,pupils,partial,177,partial,registered primary school,Dated institution subtotal; all other educational uses in zone unverified

@@ -57,6 +57,20 @@
 - **D12. MOB-06 hypotheses are a model-internal gradient check:** Spearman across municipalities, at least 20
   usable municipalities, no p-values, each hypothesis tagged `input_inherited`, `mechanistic` or `emergent`; never
   reported as confirmation of the literature.
+- **D13 (added 2026-12-10, MS2.1 report). The MOB-06 matrix covers all three groups and its confounders.** Set by the
+  session preparing the MS2.1 report (Claude), not yet seen by the owner. The task plan asks for hypotheses between
+  urban structure, behaviour AND climate impact, with influence and disturbance variables; H01-H07 covered structure
+  -> behaviour only and H07 had no source. Added: a source for H07 (Van Acker & Witlox 2010; Cullinane 2002);
+  H08 job proximity -> car driver km (the D with the largest VMT elasticities); H09 density -> CO2 footprint
+  (CI07) and H10 car driver km -> CI07, tagged with the new mechanism `definitional`; a `confounders` block
+  (self-selection, income and car ownership, long-distance compensation, ecological correlation), each with its
+  model treatment. The catalogue now refuses a hypothesis without a source, an unknown mechanism and a confounder
+  that names an unknown hypothesis. Every new source is metadata-verified via Crossref; its finding comes from the
+  abstract, as its `checked` field says. H09 and H10 are `indicator_missing` and the present wiring cannot
+  evaluate them even once CI07 exists (issue 692): the gradient check runs only in the compute stage, on that
+  stage's own table, and CI07 comes from the emission chain, which the compute stage must not depend on (D2).
+  Evaluating them needs the check to run on a table that also holds the climate-stage rows; that step is not
+  built and belongs to the CI07 work. Reverse: delete the entries; nothing else reads them.
 
 ## Rejected
 
@@ -70,6 +84,10 @@
 
 ## Open points (owner)
 
-- HBEFA licence; which CO2 quantity (CO2_rep vs CO2_TOTAL); the WTW factor table to commit (TREMOD/BISKO).
+- The HBEFA 5.1 tables (licence obtained 2026-12, preparation in issue 688); which CO2 quantity (CO2_rep vs
+  CO2_TOTAL); the WTW factor table to commit (TREMOD/BISKO). Read 2026-12-10: the BISKO method paper (catalogue
+  source BISKO, 7th edition, balance year 2024) tabulates well-to-wheel factors itself: petrol 0.336 and diesel
+  0.339 t CO2e/MWh for 2024 including the biofuel blend (Table 10, p. 26; gas vehicles are counted with petrol or
+  diesel), federal grid mix 0.420 t CO2e/MWh (Table 6, p. 18). Committing them is still the owner's decision.
 - Whether the catalogue's selection (47 entries, 34 computed now) is the MS2.1 selection or needs cutting.
 

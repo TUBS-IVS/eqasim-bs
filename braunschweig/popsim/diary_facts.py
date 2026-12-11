@@ -16,7 +16,7 @@ import pandas as pd
 # compute_diary_facts, so the two can never silently disagree on which legs are rbW.
 # Safe at module level -- trips.py (and its own top-level import, data.hts.hts) does not
 # import diary_facts, directly or transitively, so there is no import cycle.
-from braunschweig.popsim.trips import rbw_leg_mask
+from braunschweig.popsim.trips import legs_kept_by_the_trip_build, private_car_driver_leg, rbw_leg_mask
 
 logger = logging.getLogger(__name__)
 
@@ -87,6 +87,24 @@ FACT_COLUMNS = ("n_direct_legs", "n_rbw_legs", "rbw_distance_km", "first_so1",
 _FILL = {"n_direct_legs": 0, "n_rbw_legs": 0, "rbw_distance_km": 0.0, "first_so1": -1,
          "first_direct_zweck": -1, "last_direct_zweck": -1, "ends_at_home": False,
          "starts_arriving_home": False}
+
+
+def private_car_driver_diary_keys(
+    wege: pd.DataFrame, *, exclude_rbw_legs: bool, drop_leading_arrive_home_leg: bool,
+) -> pd.MultiIndex:
+    """Return the real respondents with any retained private-car driver leg."""
+    keys = ["H_ID", "P_ID"]
+    columns = keys + ["hvm_imp", "pkw_fmf"]
+    if exclude_rbw_legs:
+        columns.append("W_RBW")
+    if drop_leading_arrive_home_leg:
+        columns.extend(["W_ID", "W_SO1", "W_ZWECK"])
+    kept = legs_kept_by_the_trip_build(
+        wege[columns], exclude_rbw_legs=exclude_rbw_legs,
+        drop_leading_arrive_home_leg=drop_leading_arrive_home_leg,
+    )
+    drivers = kept.loc[private_car_driver_leg(kept), keys].drop_duplicates()
+    return pd.MultiIndex.from_frame(drivers)
 
 
 def compute_diary_facts(wege, *, household_id="H_ID", person_id="P_ID", trip_id="W_ID"):

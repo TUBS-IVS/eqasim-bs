@@ -173,6 +173,10 @@
    "braunschweig.data.locations"
   ],
   [
+   "braunschweig.data.schools.adult_learning_venues",
+   "braunschweig.synthesis.locations.education_gravity"
+  ],
+  [
    "braunschweig.data.schools.facilities",
    "braunschweig.synthesis.locations.education_gravity"
   ],
@@ -318,6 +322,10 @@
   ],
   [
    "braunschweig.synthesis.commute_day.state_stage",
+   "braunschweig.analysis.synthesis.work_time_classes_vs_srv"
+  ],
+  [
+   "braunschweig.synthesis.commute_day.state_stage",
    "braunschweig.synthesis.commute_day.trips_day_stage"
   ],
   [
@@ -347,6 +355,10 @@
   [
    "braunschweig.synthesis.commute_day.trips_day_stage",
    "braunschweig.analysis.synthesis.work_participation_by_kreis"
+  ],
+  [
+   "braunschweig.synthesis.commute_day.trips_day_stage",
+   "braunschweig.analysis.synthesis.work_time_classes_vs_srv"
   ],
   [
    "braunschweig.synthesis.commute_day.trips_day_stage",
@@ -398,6 +410,10 @@
   ],
   [
    "braunschweig.synthesis.day_absence.absence_stage",
+   "braunschweig.analysis.synthesis.work_time_classes_vs_srv"
+  ],
+  [
+   "braunschweig.synthesis.day_absence.absence_stage",
    "braunschweig.synthesis.commute_day.trips_day_stage"
   ],
   [
@@ -419,6 +435,10 @@
   [
    "braunschweig.synthesis.incommuters",
    "braunschweig.analysis.cordon_validation"
+  ],
+  [
+   "braunschweig.synthesis.incommuters",
+   "braunschweig.analysis.synthesis.work_time_classes_vs_srv"
   ],
   [
    "braunschweig.synthesis.incommuters",
@@ -479,6 +499,10 @@
   [
    "braunschweig.synthesis.shift_days.resident_class_shares_stage",
    "braunschweig.synthesis.incommuters"
+  ],
+  [
+   "braunschweig.synthesis.shift_days.workplace_places_stage",
+   "braunschweig.analysis.synthesis.work_time_classes_vs_srv"
   ],
   [
    "braunschweig.synthesis.shift_days.workplace_places_stage",
@@ -603,6 +627,14 @@
   [
    "data.spatial.municipalities",
    "braunschweig.data.building_potentials"
+  ],
+  [
+   "data.spatial.municipalities",
+   "braunschweig.data.schools.adult_learning_venues"
+  ],
+  [
+   "data.spatial.municipalities",
+   "braunschweig.data.schools.kita_facilities"
   ],
   [
    "data.spatial.municipalities",
@@ -1050,6 +1082,10 @@
   ],
   [
    "synthesis.population.enriched",
+   "braunschweig.analysis.synthesis.work_time_classes_vs_srv"
+  ],
+  [
+   "synthesis.population.enriched",
    "braunschweig.synthesis.commute_day.state_stage"
   ],
   [
@@ -1119,6 +1155,10 @@
   [
    "synthesis.population.enriched",
    "synthesis.vehicles.passengers.default"
+  ],
+  [
+   "synthesis.population.sampled",
+   "braunschweig.analysis.synthesis.work_time_classes_vs_srv"
   ],
   [
    "synthesis.population.sampled",
@@ -1230,6 +1270,10 @@
   ],
   [
    "synthesis.population.spatial.home.zones",
+   "braunschweig.analysis.synthesis.work_time_classes_vs_srv"
+  ],
+  [
+   "synthesis.population.spatial.home.zones",
    "braunschweig.synthesis.day_absence.absence_stage"
   ],
   [
@@ -1290,6 +1334,10 @@
   ],
   [
    "synthesis.population.spatial.primary.locations",
+   "braunschweig.analysis.synthesis.work_time_classes_vs_srv"
+  ],
+  [
+   "synthesis.population.spatial.primary.locations",
    "braunschweig.analysis.verbindungen_validation"
   ],
   [
@@ -1343,6 +1391,10 @@
   [
    "synthesis.population.trips",
    "braunschweig.analysis.synthesis.student_flows"
+  ],
+  [
+   "synthesis.population.trips",
+   "braunschweig.analysis.synthesis.work_time_classes_vs_srv"
   ],
   [
    "synthesis.population.trips",
@@ -1441,6 +1493,7 @@
   "braunschweig.analysis.synthesis.student_out_commuters",
   "braunschweig.analysis.synthesis.students_vs_srv",
   "braunschweig.analysis.synthesis.work_participation_by_kreis",
+  "braunschweig.analysis.synthesis.work_time_classes_vs_srv",
   "braunschweig.analysis.verbindungen_validation",
   "braunschweig.data.alkis",
   "braunschweig.data.bbsr.regiostar",
@@ -1461,6 +1514,7 @@
   "braunschweig.data.landuse",
   "braunschweig.data.locations",
   "braunschweig.data.osm",
+  "braunschweig.data.schools.adult_learning_venues",
   "braunschweig.data.schools.facilities",
   "braunschweig.data.schools.kita_facilities",
   "braunschweig.data.schools.university_facilities",
@@ -1553,6 +1607,7 @@
   "braunschweig.analysis.synthesis.student_out_commuters",
   "braunschweig.analysis.synthesis.students_vs_srv",
   "braunschweig.analysis.synthesis.work_participation_by_kreis",
+  "braunschweig.analysis.synthesis.work_time_classes_vs_srv",
   "braunschweig.analysis.verbindungen_validation",
   "matsim.output",
   "synthesis.output"

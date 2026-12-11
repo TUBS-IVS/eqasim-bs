@@ -1,0 +1,16 @@
+# Role mix of non-students aged 18 to 29 per Kreis (issue #746)
+# run id: mid-diary-compatibility-2026-12-07
+# code commit of the run: d252c69c0316586f8bf46908f5ada99f98b3e746
+# sha256 of the sampled pickle: 5e661c96cab6b4bfc42d3efeba59308b30bbc61fab7ddd09dc385b9257ab6bb1
+# universe: 18 <= HP_ALTER <= 29 and own P_TAET != 10 (student)
+# apprentices: P_TAET == 8; pupils: P_TAET == 9; shares = count / non_students
+# ASSUMPTION when used as a control: role mix held at the level of this run (a model output, not an official school membership)
+ars5,non_students,apprentices,pupils,apprentice_share,pupil_share
+03101,30471,3990,2928,0.130944,0.096091
+03102,11762,1408,1831,0.119708,0.155671
+03103,13951,1153,1945,0.082646,0.139417
+03151,17384,3394,2464,0.195237,0.141740
+03153,12198,1320,1477,0.108214,0.121085
+03154,8262,1695,864,0.205156,0.104575
+03157,13625,2425,1731,0.177982,0.127046
+03158,10924,1147,1331,0.104998,0.121842

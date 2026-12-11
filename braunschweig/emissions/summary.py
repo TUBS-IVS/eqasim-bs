@@ -3,10 +3,16 @@
 Reads the outputs of ``braunschweig.emissions.events`` and the view and pre-check of
 ``braunschweig.emissions.inputs``; writes into its own stage directory:
 
-* ``emissions_by_pollutant.csv``: per pollutant the total in kg (whole simulated time), the part
-  before 24:00, the after-24:00 share and the derived grams per vehicle-km;
-* ``emissions_by_vehicle_group.csv``: kg per pollutant and vehicle group, with the vehicle-km of
-  the group (groups: ``braunschweig.emissions.totals``);
+* ``emissions_by_pollutant.csv``: per pollutant the total (whole simulated time), the part
+  before 24:00, the after-24:00 share, the derived value per vehicle-km and the units of the
+  total and of the per-vehicle-km value;
+* ``emissions_by_vehicle_group.csv``: the total per pollutant and vehicle group with its unit,
+  and the vehicle-km of the group (groups: ``braunschweig.emissions.totals``);
+
+The columns are named after mass pollutants (``total_kg``, ``before_24h_kg``,
+``gram_per_vehicle_km``) and keep those names for their readers; for ``FC_MJ`` (GJ, MJ per
+vehicle-km) and ``PN`` (thousand particles, particles per vehicle-km) the columns ``unit_total``
+and ``unit_per_vehicle_km`` give the unit (``totals.COMPONENT_BASE_UNITS``).
 * ``emissions_summary_report.json``: both tables plus what is needed to reproduce and to judge
   the result: archive, the sha256 and ``Case`` of each HBEFA table, the settings, the sample
   size, the fallback share by vehicle-km and the excluded groups.
@@ -96,14 +102,16 @@ def execute(context):
     stage_dir = context.path()
     _write_csv(
         os.path.join(stage_dir, BY_POLLUTANT_FILE_NAME),
-        ["pollutant", "total_kg", "before_24h_kg", "after_24h_share", "gram_per_vehicle_km"],
-        [[pollutant, entry["total_kg"], entry["before_24h_kg"], entry["after_24h_share"], entry["gram_per_vehicle_km"]]
+        ["pollutant", "total_kg", "before_24h_kg", "after_24h_share", "gram_per_vehicle_km", "unit_total",
+         "unit_per_vehicle_km"],
+        [[pollutant, entry["total_kg"], entry["before_24h_kg"], entry["after_24h_share"], entry["gram_per_vehicle_km"],
+          entry["unit_total"], entry["unit_per_vehicle_km"]]
          for pollutant, entry in summary["pollutants"].items()],
     )
     _write_csv(
         os.path.join(stage_dir, BY_GROUP_FILE_NAME),
-        ["vehicle_group", "pollutant", "total_kg", "vehicle_km_scaled"],
-        [[group, pollutant, kilograms, entry["vehicle_km_scaled"]]
+        ["vehicle_group", "pollutant", "total_kg", "unit_total", "vehicle_km_scaled"],
+        [[group, pollutant, kilograms, _totals.component_units(pollutant)["unit_total"], entry["vehicle_km_scaled"]]
          for group, entry in groups.items() for pollutant, kilograms in sorted(entry["kilograms"].items())],
     )
     report = {
@@ -116,11 +124,14 @@ def execute(context):
         "excluded_types": sorted(e["type_id"] for e in inputs["lookups"]["types"] if e["excluded"]),
         "fallback_types": inputs["lookups"]["fallback_types"],
         "units": {
-            "total_kg": "kg, whole simulated time, already scaled by 1 / sample size by the tool",
-            "before_24h_kg": "kg before 24:00 (emissions_total.csv of the tool)",
+            "total_kg": "tool value / 1000, whole simulated time, already scaled by 1 / sample size by the tool; kg "
+                        "for mass components, the unit per pollutant is in column unit_total",
+            "before_24h_kg": "before 24:00 (emissions_total.csv of the tool, tool value / 1000); kg for mass "
+                             "components, the unit per pollutant is in column unit_total",
             "vehicle_km_sample": "vehicle-km of the sample, full link length per 'entered link' event",
             "vehicle_km_scaled": "vehicle_km_sample / sample size",
-            "gram_per_vehicle_km": "derived: total over the scaled vehicle-km of all emitting types",
+            "gram_per_vehicle_km": "derived: total over the scaled vehicle-km of all emitting types; g per "
+                                   "vehicle-km for mass components, the unit is in column unit_per_vehicle_km",
         },
         "summary": summary,
     }
