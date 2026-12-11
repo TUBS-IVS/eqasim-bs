@@ -262,7 +262,7 @@ def write_xlsx(catalogue: dict, path: Path) -> None:
             "Aufwand": gap["effort"],
         } for gap in catalogue.get("output_gaps", [])]),
         "Einstellungen": pd.DataFrame([{
-            "Schlüssel": key, "Standardwert": str(value["default"]), "Begründung": value["reason"],
+            "Schlüssel": key, "Standardwert": "kein Standardwert" if value["default"] is None else str(value["default"]), "Begründung": value["reason"],
         } for key, value in catalogue.get("settings", {}).items()]),
         "Quellen": pd.DataFrame([{
             "Kürzel": key, "Kurz": value["short"], "Vollständige Angabe": value["reference"],

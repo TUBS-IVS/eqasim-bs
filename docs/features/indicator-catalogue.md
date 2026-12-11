@@ -63,10 +63,10 @@ and in `climate_indicators_report.json`:
 - **The density** (qualifier `<CO2 pollutant>/per_km2`) divides by the VG250 land area of the zone
   (`zone_areas.csv`; a grid cell is 1 km2). Emission per area is not concentration or exposure.
 - **CI15 by technology** is the HBEFA technology of the vehicle type from the lookup pre-check of
-  `braunschweig.emissions.inputs`, not the delivered energy carrier of an energy balance. Types the
-  pre-check does not know form the row `<energy pollutant>/unknown`, whose energy share is reported
-  and warned; without a pre-check only the total is written. The report sets the sum over
-  technologies against the summary total.
+  `braunschweig.emissions.inputs`, not the delivered energy carrier of an energy balance. A missing
+  pre-check or a vehicle type with energy that the pre-check does not know raises; the emission
+  summary refuses both already, so these are guards, not reachable outcomes. The report sets the
+  sum over technologies against the summary total.
 - **CI03** is territorial: the CI14 study-area sum of the CO2 quantity (links inside the municipality
   union, up to 24:00) over the residents of the same municipalities. The report (block `ci03`) writes the
   whole-network total of CI01 beside it. CI01, CI05 and CI15 cover the whole network; their zone id

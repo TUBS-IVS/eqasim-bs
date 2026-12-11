@@ -188,11 +188,18 @@ def test_income_quintiles_keep_households_together_and_never_rank_an_unknown_inc
 
 
 def test_the_setting_defaults_of_the_catalogue_are_those_of_the_stage():
+    # Every config key of both stages has a catalogue entry under its exact name, with the code's default
+    # (None = no default); a renamed key or a changed default cannot leave the partners' Excel view stale.
     settings = catalogue_module.load()["settings"]
-    shared = [key for key in settings if key in compute_stage.DEFAULTS]
-    assert len(shared) >= 8
-    for key in shared:
-        assert settings[key]["default"] == compute_stage.DEFAULTS[key], key
+    code = {**compute_stage.DEFAULTS,
+            climate_stage.KEY_CO2: climate_stage.DEFAULT_CO2_POLLUTANT,
+            climate_stage.KEY_ENERGY: climate_stage.DEFAULT_ENERGY_POLLUTANT,
+            climate_stage.KEY_AIR: None,
+            climate_stage.KEY_MAX_RELATIVE_DIFFERENCE: climate_stage.DEFAULT_MAX_RELATIVE_DIFFERENCE}
+    keys = {key for key in settings if key.startswith("indicators_")}
+    assert keys == set(code)
+    for key in keys:
+        assert settings[key]["default"] == code[key], key
 
 
 def test_the_core_set_is_the_owner_selection_and_reaches_the_excel_view(tmp_path):
@@ -348,13 +355,15 @@ _PER_VEHICLE_TYPE = """vehicleType,pollutant,value
 car_petrol,FC_MJ,18000
 car_diesel,FC_MJ,7200
 car_petrol_small,FC_MJ,3600
-mystery_type,FC_MJ,1200
+car_bev,FC_MJ,1200
+mystery_type,FC_MJ,0
 car_petrol,CO2_rep,900000
 """
 
 _LOOKUPS = {"types": [{"type_id": "car_petrol", "technology": "petrol (4S)"},
                       {"type_id": "car_petrol_small", "technology": "petrol (4S)"},
-                      {"type_id": "car_diesel", "technology": "diesel"}]}
+                      {"type_id": "car_diesel", "technology": "diesel"},
+                      {"type_id": "car_bev", "technology": "electricity"}]}
 
 
 def _gemeinde_long(rows):
@@ -420,14 +429,15 @@ def test_the_climate_stage_scales_per_resident_values_and_names_its_pollutants(t
     assert _value(long, "CI06", "FC_MJ") == pytest.approx(2.5)
     # CI15: 30 "kg" of FC_MJ = 30000 MJ = 8.33 MWh, whole network.
     assert _value(long, "CI15", "FC_MJ") == pytest.approx(30000 / 3600)
-    # CI15 by technology: petrol 18000 + 3600 MJ = 6 MWh, diesel 7200 MJ = 2 MWh; the type the
-    # pre-check does not know (1200 MJ = 1/3 MWh, 4 % of the energy) is reported, never dropped.
+    # CI15 by technology: petrol 18000 + 3600 MJ = 6 MWh, diesel 7200 MJ = 2 MWh, electricity 1200 MJ;
+    # a type unknown to the pre-check carries no energy here (the summary refuses one with energy) and is
+    # only counted.
     assert _value(long, "CI15", "FC_MJ/petrol (4S)") == pytest.approx(6.0)
     assert _value(long, "CI15", "FC_MJ/diesel") == pytest.approx(2.0)
-    assert _value(long, "CI15", "FC_MJ/unknown") == pytest.approx(1200 / 3600)
+    assert _value(long, "CI15", "FC_MJ/electricity") == pytest.approx(1200 / 3600)
+    assert not long["qualifier"].str.endswith("/unknown").any()
     by_technology = report["energy_by_technology"]
-    assert by_technology["unknown_vehicle_types"] == ["mystery_type"]
-    assert by_technology["unknown_energy_share"] == pytest.approx(0.04)
+    assert by_technology["unknown_vehicle_types_without_energy"] == ["mystery_type"]
     assert by_technology["sum_over_technologies_mwh"] == pytest.approx(by_technology["summary_total_mwh"])
     named = unit_case == "units_named"
     assert report["units"]["checked_kg"] == (["CO2_rep", "NOx"] if named else [])
@@ -454,14 +464,19 @@ def test_the_climate_stage_scales_per_resident_values_and_names_its_pollutants(t
     assert report["ci03"]["territorial_up_to_24h_kg"] == pytest.approx(1200.0)
     assert report["ci03"]["whole_network_total_kg"] == pytest.approx(2000.0)
     # A link of the emission file that the network does not know is a broken join key, never dropped.
-    # Without a lookup pre-check CI15 is the total only, and the report says why.
+    # Guards the emission chain makes unreachable: a type with energy unknown to the pre-check, or no
+    # pre-check at all, stops the stage instead of writing an unknown row or a total only.
+    vehicle_type_file = Path(context.path(climate_stage.EVENTS_STAGE)) / "emissions_per_vehicle_type.csv"
+    vehicle_type_file.write_text(_PER_VEHICLE_TYPE.replace("mystery_type,FC_MJ,0", "mystery_type,FC_MJ,1200"),
+                                 encoding="utf-8")
+    with pytest.raises(ValueError, match="mystery_type"):
+        climate_stage.execute(context)
+    vehicle_type_file.write_text(_PER_VEHICLE_TYPE, encoding="utf-8")
+    lookups = context.stages[climate_stage.INPUTS_STAGE]["lookups"]
     context.stages[climate_stage.INPUTS_STAGE]["lookups"] = None
-    climate_stage.execute(context)
-    long = pd.read_csv(tmp_path / "stage" / climate_stage.LONG_FILE_NAME, keep_default_na=False,
-                       dtype={"zone_id": str, "qualifier": str})
-    assert set(long.loc[long["indicator_id"] == "CI15", "qualifier"]) == {"FC_MJ"}
-    report = json.loads((tmp_path / "stage" / climate_stage.REPORT_FILE_NAME).read_text(encoding="utf-8"))
-    assert report["energy_by_technology"]["split"].startswith("not computed")
+    with pytest.raises(ValueError, match="no lookup pre-check"):
+        climate_stage.execute(context)
+    context.stages[climate_stage.INPUTS_STAGE]["lookups"] = lookups
     per_link_file.write_text(_PER_LINK + "zz,1,1,1,1\n", encoding="utf-8")
     with pytest.raises(ValueError, match="zz"):
         climate_stage.execute(context)

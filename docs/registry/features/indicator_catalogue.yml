@@ -51,10 +51,16 @@ evidence:
   - tests/test_indicators.py::test_code_and_catalogue_cannot_drift
   - tests/test_indicators.py::test_the_climate_stage_scales_per_resident_values_and_names_its_pollutants
   - tests/test_indicators.py::test_the_climate_stage_checks_the_hypotheses_the_compute_stage_cannot
+  - tests/test_indicators.py::test_the_settlement_type_zone_system_classifies_homes_and_measures_type_areas
   off_path_byte_identical:
-    claimed: not_applicable
+    claimed: "false"
     note: |
-      No flag and no OFF path: the two stages are additional, run only when requested and change no existing stage.
+      The two stages are additional, run only when requested and change no existing stage. Their one flag is
+      indicators_settlement_units_path (zone system settlement_type, off by default). Its OFF path is tested as
+      CONTENT-identical, not byte-identical: with the flag on, the long table minus the settlement_type rows equals
+      the table of a run without it
+      (tests/test_indicators.py::test_the_settlement_type_zone_system_classifies_homes_and_measures_type_areas).
+      Byte identity is not claimed because the gzip files carry their write time.
   fallback_rate:
     instrumented: true
     log_marker: 'primary %d/%d inside a municipality'
@@ -65,7 +71,12 @@ evidence:
       indicators_max_unassigned_share (default 1 %). (2) The income group "unknown" for a resident without
       household income (count residents_with_unknown_income, warned; never put into a quintile). (3) CI13 becomes
       optional, with a warning, when the archive has no fleet car of a resident (fleet model off); every other
-      missing indicator still stops the stage.
+      missing indicator still stops the stage. With the optional zone system settlement_type, three more, counted
+      in the report block settlement_units: (4) the class outside_settlement_units for a point inside the
+      territory but in no settlement unit, never moved to the nearest unit (resident homes bounded by
+      indicators_settlement_units_max_home_outside_share; the stage raises above it); (5) a point in several
+      overlapping units takes the first unit of the layer (points_in_several_units); (6) invalid unit geometries
+      are repaired with make_valid (invalid_geometries_repaired).
   reference:
     kind: none
     note: |

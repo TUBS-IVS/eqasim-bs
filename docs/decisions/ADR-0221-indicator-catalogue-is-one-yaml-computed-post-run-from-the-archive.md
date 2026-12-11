@@ -98,8 +98,9 @@
     Rejected). Cost: no temporal value until issue 692.
   - *Energy use* = **CI15**, road final energy (`pending_emission_factors`): the summary total in MWh (whole network,
     as CI01) and a split by HBEFA technology of the vehicle type from `emissions_per_vehicle_type.csv` and the lookup
-    pre-check of `braunschweig.emissions.inputs`; a type the pre-check does not know goes to the row
-    `<energy>/unknown` with its share reported and warned; without a pre-check only the total is written. Cost: a
+    pre-check of `braunschweig.emissions.inputs`; a missing pre-check or a type with energy the pre-check does not
+    know raises (corrected 2026-12-11 on the PR review: the earlier `<energy>/unknown` row and total-only output
+    were unreachable, because the emission summary refuses both cases first). Cost: a
     technology split, not the delivered energy carrier of an energy balance (CI15 limitations).
   - *Land use* = **US13**, transport area per resident from the official land-use statistics (Regionalstatistik
     33111), `needs_external_data`: observed data, not model output; US10 (lane-km) stays the model proxy. Cost: one

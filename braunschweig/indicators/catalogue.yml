@@ -634,7 +634,7 @@ indicators:
   sources: [WBCSD_2015, BISKO]
   model:
     status: pending_emission_factors
-    method: "CI14 study-area sum of the CO2 quantity (indicators_co2_pollutant) / residents scaled to the full population (stage braunschweig.indicators.climate); the stage report (block ci03) writes the whole-network total of CI01 beside the territorial sum. Definition corrected on branch feature/indicators-proposal-coverage (review 2026-12-11) - it divided the whole-network total (CI01, incl. links outside the municipality union and emissions after 24:00) by the residents of the union, mixing two territories; no value had been published, since no emission run exists. No annual value in the stage (see settings note annualisation)."
+    method: "CI14 study-area sum of the CO2 quantity (indicators_co2_pollutant) / residents scaled to the full population (stage braunschweig.indicators.climate); the stage report (block ci03) writes the whole-network total of CI01 beside the territorial sum. The earlier definition (whole-network total over the residents of the union) and when it changed are recorded in ADR-0221 D14 (2b). No annual value in the stage (see settings note annualisation)."
     inputs: [CI14, residents]
   assumptions: [Territorial emissions per resident mix the principles - through traffic on the motorways counts, residents' driving outside does not - so it measures location on the network as much as behaviour.]
   limitations: Ends at 24:00 (the tool's per-link file drops later emissions), so it is below the share of CI01 that falls on the territory; a link belongs to the territory by its first vertex.
@@ -865,7 +865,7 @@ indicators:
     status: pending_emission_factors
     method: total_kg of the energy pollutant (indicators_energy_pollutant) in braunschweig.emissions.summary, which is MJ / 1000 for the energy column; MWh = total_kg x 1000 / 3600. Split by technology (qualifier <energy pollutant>/<technology>) from emissions_per_vehicle_type.csv of braunschweig.emissions.events (MJ, already scaled), each vehicle type taking the technology of the lookup pre-check of braunschweig.emissions.inputs; the report sets the sum over technologies against the total.
     inputs: [emissions_by_pollutant.csv, emissions_per_vehicle_type.csv, emissions_inputs_report.json]
-  limitations: Whole network and whole simulated time, as CI01 - not territorial, its zone id study_area names the model network; the territorial split by zone is CI14. The split is by HBEFA technology of the vehicle type (an average type counts as average), not by delivered energy carrier of a balance; types the pre-check does not know form the row <energy pollutant>/unknown, their energy share is reported; without a pre-check only the total is written. One simulated working day; no annual value. Consumption-based (vehicle-km x factor), so not comparable 1:1 with the energy balances, which are based on deliveries to transport and count only the energy for the immediate production of transport services (AG Energiebilanzen, Vorwort, pp. 7-8).
+  limitations: Whole network and whole simulated time, as CI01 - not territorial, its zone id study_area names the model network; the territorial split by zone is CI14. The split is by HBEFA technology of the vehicle type (an average type counts as average), not by delivered energy carrier of a balance; a missing pre-check or a type with energy the pre-check does not know stops the stage (the emission summary refuses both already). One simulated working day; no annual value. Consumption-based (vehicle-km x factor), so not comparable 1:1 with the energy balances, which are based on deliveries to transport and count only the energy for the immediate production of transport services (AG Energiebilanzen, Vorwort, pp. 7-8).
 
 - id: CI16
   group: climate_impact
@@ -1131,8 +1131,8 @@ settings:
   indicators_low_emission_technologies:
     default: [electricity, plug-in hybrid petrol/electricity]
     reason: Battery-electric and plug-in hybrid technologies present in the archived fleet; full hybrids without plug count as conventional.
-  indicators_settlement_units_path (zone system settlement_type):
-    default: none
+  indicators_settlement_units_path:
+    default: null
     reason: "Optional zone system settlement_type, the TOPOI settlement types as the project's spatial reference (Carlow et al. 2022; type list and indicators in Mühlbach et al. 2021, Tables A1-A3). Off by default - without a path every output has the same content as a run without the option (the gzip files carry their write time). NO layer is shipped or guessed - which layer and version the partner work package wants is open (ADR-0221 D14). Keys - indicators_settlement_units_path (a polygon layer geopandas reads - GeoPackage, shapefile, file geodatabase; default none), indicators_settlement_units_layer_name (default none - required when the source holds more than one layer), indicators_settlement_units_type_column (the column of the type id; no default, required with a path), indicators_settlement_units_version (free text, e.g. dataset DOI and version; required with a path, written to the report), indicators_settlement_units_max_home_outside_share and indicators_settlement_units_min_link_inside_share (own entries). The layer is validated (exists, has a CRS, the type column, polygonal non-empty geometries, no missing type id; invalid polygons repaired with make_valid and counted) and reprojected to EPSG:25832. A point inside a unit gets the unit's type id (on the boundary counts as inside); a point inside no unit gets the explicit class outside_settlement_units - never dropped, never moved to the nearest unit; a point outside the municipality union is unassigned, as in every zone system. The area of a type is the summed area of its units clipped to the municipality union; the outside class has no area, so it gets no row of an area-based indicator (US01, US02, US03, US06, CI14 per km2). The system applies to every indicator that has the municipality level (spatial_levels are not extended per entry). Link-based indicators by settlement type (TS01, CI14, US06, US10) describe only the traffic and roads on links whose first vertex lies inside a unit - units are merged building footprints and often hold no road space, so most links fall in outside_settlement_units; the report gives the inside share of links by count and by car vehicle-km. The report block settlement_units holds the layer path, sha256, version, unit and type counts and, for resident homes and links, the counts and shares inside a unit, outside every unit and unassigned. Types are clusters (affinity propagation over 11 indicators), not threshold rules, so a type cannot be re-derived here; a unit is merged building footprints, not an administrative area. Data - TOPOI v1.0 (CC BY 4.0, DOI 10.24355/dbbs.084-202003180800-0) covers two exemplary regions in Lower Saxony; whether they cover the model study area is unknown; a state-wide version (about 42,000 units, ICUC12 abstract) was not found as open data."
   indicators_settlement_units_max_home_outside_share:
     default: 0.1
@@ -1140,6 +1140,42 @@ settings:
   indicators_settlement_units_min_link_inside_share:
     default: 0.1
     reason: "ASSUMPTION - below this share of the territory's links, or of their car vehicle-km, starting inside a settlement unit the compute stage warns (it does not raise - the layer may be right and the roads simply lie between the footprints), because TS01, CI14, US06 and US10 by settlement type then describe only a small part of the traffic. 10 % is a judgement, not measured on a real layer."
+  indicators_settlement_units_layer_name:
+    default: null
+    reason: Zone system settlement_type - the layer to read when the source holds several; unset for a single-layer file.
+  indicators_settlement_units_type_column:
+    default: null
+    reason: Zone system settlement_type - the column of the layer that holds the TOPOI type id; required with a path, never guessed.
+  indicators_settlement_units_version:
+    default: null
+    reason: Zone system settlement_type - version text of the layer (dataset DOI and version), written to the report; required with a path.
+  indicators_modes:
+    default: [car, car_passenger, pt, bicycle, walk, outside, truck]
+    reason: The main modes of the eqasim archive; a mode outside this list stops the stage instead of being dropped.
+  indicators_age_band_limits_years:
+    default: [18, 30, 65]
+    reason: ASSUMPTION - lower limits of the age bands of the person groups (ADR-0221 D6); minors, young adults, working age, retirement age.
+  indicators_grid_group_dimensions:
+    default: [all]
+    reason: ASSUMPTION - on the 1 km grid only the whole population is reported; person groups per cell would fall below indicators_min_persons_per_cell almost everywhere.
+  indicators_max_unassigned_share:
+    default: 0.01
+    reason: ASSUMPTION - resident homes in no municipality polygon are counted as unassigned; above this share the stage raises, because it means a wrong polygon set or CRS (ADR-0221 D5).
+  indicators_eu_su1_mode_classes:
+    default: {walk: walking, bicycle: cycling, car: individual_motorised, car_passenger: individual_motorised, pt: public_transport, outside: unknown_leaves_model, truck: other, other: other}
+    reason: Model modes to the classes of EU indicator SU.1 (Implementing Regulation 2026/1554); outside trips leave the modelled network with unknown mode and form their own class (MB16).
+  indicators_eu_ac1_peak_windows_seconds:
+    default: [[25200, 28800], [57600, 61200]]
+    reason: ASSUMPTION - peak windows 07-08 and 16-17 h for EU indicator AC.1; the Member State fixes them (ADR-0221 D11).
+  indicators_co2_pollutant:
+    default: CO2_rep
+    reason: Owner decision E2 of 2026-12-11 (ADR-0221) - HBEFA reported (fossil) CO2 for the CO2 rows; the greenhouse-gas row CI02 is CO2e from final energy and the BISKO factors.
+  indicators_energy_pollutant:
+    default: FC_MJ
+    reason: The final-energy column of the MATSim emission output (MJ), the only energy column of the contrib; CI06, CI15 and the CI02 input read it.
+  indicators_air_pollutants:
+    default: null
+    reason: Not decided which air pollutants are reported (CI05, CI14); a run must name them, the climate stage refuses an empty list.
   indicators_ci14_max_relative_difference:
     default: 0.01
     reason: "ASSUMPTION - the per-link emission file and the summary's before-24:00 value come from one tool run and should agree up to rounding; above this relative difference the climate stage warns, since the per-link file may come from another run. The comparison is written to the report either way."

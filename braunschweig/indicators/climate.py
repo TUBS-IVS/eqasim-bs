@@ -26,8 +26,9 @@ Annualisation is a documented post-processing step (catalogue, setting notes), n
 study-area sum of ``CI14`` for the CO2 quantity (links inside the municipality union, up to 24:00)
 over the residents of the same municipalities, so numerator and denominator share one territory. A
 comparison ratio in the sense of BISKO, not a per-capita footprint (through traffic counts,
-residents' driving beyond the network does not). The residents' footprint is ``CI07``. Until
-2026-12-10 the numerator was the whole-network total (``CI01``); the report writes both.
+residents' driving beyond the network does not). The residents' footprint is ``CI07``. The
+report writes the whole-network total (``CI01``) beside it; the earlier definition is recorded in
+ADR-0221 D14 (2b).
 
 Two coverages meet in this stage and are kept apart by name:
 
@@ -37,10 +38,9 @@ Two coverages meet in this stage and are kept apart by name:
 * ``CI15`` is also split by HBEFA technology of the vehicle type (not by delivered energy carrier):
   ``emissions_per_vehicle_type.csv`` of the tool (the energy column in MJ, already scaled, no cut
   at 24:00, the file the summary totals come from) summed per ``technology`` of the vehicle type
-  in the pre-check of the inputs stage. A type the pre-check does not know goes to the row
-  ``<energy>/unknown``, its share is reported and warned about; without a pre-check (no drivable
-  road types tagged) only the total is written. The report sets the sum over technologies against
-  the summary total;
+  in the pre-check of the inputs stage. A missing pre-check or a type with energy that the pre-check
+  does not know raises (the emission summary refuses both already, so neither is reachable from a
+  run). The report sets the sum over technologies against the summary total;
 * ``CI14`` comes from ``emissions_per_link.csv`` of the tool: grams per link (the energy column in
   MJ), already scaled by 1 / sample size, ending at 24:00. Only links inside the municipality union
   (the territory) reach a zone; a link belongs to the zone of its first vertex. The report sets the
@@ -76,8 +76,6 @@ COMPUTE_STAGE = "braunschweig.indicators.compute"
 EMISSIONS_STAGE = "braunschweig.emissions.summary"
 EVENTS_STAGE = "braunschweig.emissions.events"
 INPUTS_STAGE = "braunschweig.emissions.inputs"
-#: Technology row of the vehicle types in the per-vehicle-type file that the pre-check does not know.
-UNKNOWN_TECHNOLOGY = "unknown"
 #: Written by MATSim's AirPollutionAnalysis into the events stage directory under this fixed name;
 #: the events stage does not return it in its ``files`` dict.
 PER_LINK_FILE_NAME = "emissions_per_link.csv"
@@ -225,34 +223,37 @@ def energy_by_technology(grams: dict, lookups, energy: str, summary_total_kg: fl
 
     ``grams``: ``{(vehicle type, pollutant): value}`` of the per-vehicle-type file (the energy
     column in MJ); ``lookups``: the pre-check of ``braunschweig.emissions.inputs`` (``types``: each
-    ``type_id`` with its ``technology``) or None when it did not run. ``summary_total_kg`` is the
-    summary's total of the energy column (MJ / 1000), set against the sum over technologies.
+    ``type_id`` with its ``technology``). ``summary_total_kg`` is the summary's total of the energy
+    column (MJ / 1000), set against the sum over technologies.
+
+    Guards, not behaviour: the emission chain cannot hand over a missing pre-check (the summary
+    stage reads its ``types``) nor a type with positive energy the pre-check does not know (the
+    summary raises on it, ``braunschweig.emissions.totals``), so both raise here as well instead of
+    writing a total-only or an ``unknown`` row. A type the pre-check does not know with zero energy
+    is counted in the report and adds nothing.
     """
     megajoules_by_type = {vehicle_type: value for (vehicle_type, pollutant), value in grams.items()
                           if pollutant == energy}
     if not megajoules_by_type:
         raise ValueError(f"the per-vehicle-type emission file holds no row of the energy pollutant {energy!r}")
-    summary_total_mwh = summary_total_kg * 1000.0 / _MEGAJOULES_PER_MEGAWATT_HOUR
     if lookups is None:
-        logger.warning("%s the inputs stage ran no lookup pre-check (no drivable road type tagged): CI15 is written "
-                       "as a total only, not split by technology", _LOG_TAG)
-        return [], {"split": "not computed: the inputs stage has no lookup pre-check (lookups is None)",
-                    "summary_total_mwh": summary_total_mwh}
+        raise ValueError("the inputs stage handed over no lookup pre-check; the emission summary cannot have run "
+                         "without one, so the emission outputs and the inputs stage disagree")
+    summary_total_mwh = summary_total_kg * 1000.0 / _MEGAJOULES_PER_MEGAWATT_HOUR
     technology_of = {entry["type_id"]: entry["technology"] for entry in lookups["types"]}
-    megajoules_by_technology, unknown_types = {}, []
+    unknown = {vehicle_type: megajoules for vehicle_type, megajoules in megajoules_by_type.items()
+               if vehicle_type not in technology_of}
+    with_energy = sorted(vehicle_type for vehicle_type, megajoules in unknown.items() if megajoules > 0)
+    if with_energy:
+        raise ValueError(f"{len(with_energy)} vehicle types with energy are unknown to the lookup pre-check, e.g. "
+                         f"{with_energy[:5]}; the emission summary refuses them too, so the inputs differ")
+    megajoules_by_technology = {}
     for vehicle_type, megajoules in sorted(megajoules_by_type.items()):
-        technology = technology_of.get(vehicle_type)
-        if technology is None:
-            technology = UNKNOWN_TECHNOLOGY
-            unknown_types.append(vehicle_type)
+        if vehicle_type in unknown:
+            continue
+        technology = technology_of[vehicle_type]
         megajoules_by_technology[technology] = megajoules_by_technology.get(technology, 0.0) + megajoules
     total_megajoules = sum(megajoules_by_technology.values())
-    unknown_megajoules = megajoules_by_technology.get(UNKNOWN_TECHNOLOGY, 0.0) if unknown_types else 0.0
-    unknown_share = unknown_megajoules / total_megajoules if total_megajoules else 0.0
-    if unknown_megajoules > 0:
-        logger.warning("%s %d vehicle types (%.2f%% of the energy) are unknown to the lookup pre-check and form the "
-                       "CI15 row %s/%s, e.g. %s", _LOG_TAG, len(unknown_types), 100.0 * unknown_share, energy,
-                       UNKNOWN_TECHNOLOGY, unknown_types[:5])
     rows = [{"zone_system": "study_area", "zone_id": "study_area", "indicator_id": "CI15",
              "qualifier": f"{energy}/{technology}", "value": megajoules / _MEGAJOULES_PER_MEGAWATT_HOUR,
              "unit": "MWh per average working day (whole network, whole simulated time, by technology)"}
@@ -261,11 +262,10 @@ def energy_by_technology(grams: dict, lookups, energy: str, summary_total_kg: fl
                                     for technology, megajoules in sorted(megajoules_by_technology.items())},
               "sum_over_technologies_mwh": total_megajoules / _MEGAJOULES_PER_MEGAWATT_HOUR,
               "summary_total_mwh": summary_total_mwh,
-              "unknown_vehicle_types": unknown_types,
-              "unknown_energy_share": unknown_share}
-    logger.info("%s CI15 by technology: %.3f MWh over %d technologies against the summary total %.3f MWh; unknown "
-                "share %.2f%%", _LOG_TAG, report["sum_over_technologies_mwh"], len(rows), summary_total_mwh,
-                100.0 * unknown_share)
+              "unknown_vehicle_types_without_energy": sorted(unknown)}
+    logger.info("%s CI15 by technology: %.3f MWh over %d technologies against the summary total %.3f MWh; %d "
+                "types unknown to the pre-check, all without energy", _LOG_TAG, report["sum_over_technologies_mwh"],
+                len(rows), summary_total_mwh, len(unknown))
     return rows, report
 
 
