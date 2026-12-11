@@ -1,7 +1,7 @@
 dataset: shift_place_weights
 title: Pilot fit of the weight of shift places per work-time class (early, late, evening), with and without Wolfsburg and Salzgitter
-provider: derived in-repo from the SrV 2023 destination shares and the building potentials of release 2025b, the release production reads (since #720)
-vintage: SrV 2023 survey year; building release 2025b (reference date 30 June 2025 for the municipal employees)
+provider: derived in-repo from the SrV 2023 destination shares and the building potentials of release 2025c, the release production reads (since #748; the fit of release 2025b read since #720 was replaced)
+vintage: SrV 2023 survey year; building release 2025c (build of 2026-12-11; reference date 30 June 2025 for the municipal employees)
 geography: work-destination units of the SrV destination table (municipality and district_rest rows, 18 units in
   the fit, 16 without the two plant cities)
 crs: null
@@ -13,8 +13,8 @@ acquisition:
   method: committed
   source: |
     Regenerate with: python scripts/estimate_shift_place_weight.py --buildings <workplace_potentials.gpkg of
-    release 2025b> --building-municipalities <building_changes.csv of that release> --building-release-label
-    "buildings release 2025b" --out-dir <dir>. Reads the committed destination table
+    release 2025c> --building-municipalities <building_changes.csv of that release> --building-release-label
+    "buildings release 2025c" --out-dir <dir>. Reads the committed destination table
     srv2023_work_time_class_by_destination.csv, the place types shift_place_types.csv and the two local release
     files. The CSV header names the sha256 of the destination table with its build date blanked
     (braunschweig.generated_table_digest), the sha256 of the building file (raw
@@ -52,14 +52,23 @@ limitations: |
 
   The five cases of the rule, in this order: module docstring of braunschweig/synthesis/shift_days/place_fit.py
   (function fit_place_rates). The raw fit stays readable in the columns.
-  At the build of 2026-12-03 on release 2025b: with all units early met case 4 and late met case 5
-  (evening with it); without Wolfsburg and Salzgitter early met case 4 and late met case 2. The numbers are in
-  the committed tables, not here.
+  At the build of 2026-12-11 on release 2025c (and at that of 2026-12-03 on release 2025b): with all units early met
+  case 4 and late met case 5 (evening with it); without Wolfsburg and Salzgitter early met case 4 and late met
+  case 2. The numbers are in the committed tables, not here.
 
-  Owner's gate (#709, before part 4): the owner confirmed the three weights of shift_place_weights.csv
-  (early from the fit, late at the bound, evening copying late) unchanged on 2026-12-03, after seeing
-  both fit tables and the leave-one-out table. The `source` column keeps the rule case; the weights stay
-  tied to the building release they were fitted on.
+  Owner's gate (#709, before part 4): the owner confirmed the METHOD and the three weights of the 2025b fit of
+  2026-12-03 (early from the fit, late at the bound, evening copying late), after seeing both fit tables and the
+  leave-one-out table. The committed tables are the refit of the same method on release 2025c (build of 2026-12-11),
+  which production reads by the owner's decision of 2026-12-11 (record building_potentials_2025c); the owner has
+  not separately confirmed the 2025c values. The `source` column keeps the rule case; the weights stay tied to
+  the building release they were fitted on.
+
+  What changed against the 2025b fit (same method, script and module digests): early weight 5.4009 to 5.3875;
+  late and evening stay at the cap of 50 (case 5, ASSUMPTION at the bound); in the sensitivity table without
+  Wolfsburg and Salzgitter early 32.62 to 26.17 (late has no evidence in both); one building more read (39,787
+  against 39,786, one OSM outline added in 2025c) and 36,034 against 36,033 with positive work weight. The
+  differences come from the reviewed work pins merged into 2025c. The 2025b values stay in git history
+  (the commit before the switch of #748).
 
   Sample limits: the constant SAMPLE_LIMITS of braunschweig/synthesis/shift_days/place_fit.py. Which units
   carry the fit is in the leave-one-out table (record shift_place_weights_leave_one_out).
@@ -78,3 +87,5 @@ notes: |
   is accepted), its first line points to this record for the owner's confirmation, and the "Built by" line names
   the script and module that wrote the tables. Every data row is byte-identical to the previously committed tables; only
   header lines changed (tests/test_shift_days_table_regeneration.py checks the rows and the named digests).
+  On 11 December 2026 (issue #748) the three tables were replaced by the fit on release 2025c (see limitations
+  for what changed in the values); the release switch itself is recorded in building_potentials_2025c.

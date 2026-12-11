@@ -167,7 +167,12 @@ zensus_hh_inspect.txt
 # Bundestag Drucksache 20/14004, and shift_site_sectors.csv, the division of 15 pinned sites from public
 # statements; records docs/registry/data/mikrozensus_shift_work_by_division.yml and
 # shift_site_sectors.yml; shift_site_shift_shares.csv, the own shares of three steel sites from documented
-# shift-system counts, record shift_site_shift_shares.yml), plus the
+# shift-system counts, record shift_site_shift_shares.yml), the reduced adult learning venue table and its source list of
+# scripts/extract_adult_education_venues.py (eqasim-data/data/braunschweig/adult_education/adult_education_venues.csv and
+# adult_education_venue_sources.csv, issue #746, ODbL for OSM-based points; record
+# docs/registry/data/adult_education_venues.yml) and, for the same issue, the role mix table
+# eqasim-data/data/braunschweig/calibration/education_role_mix_2026-12-07/role_mix_18_29_by_kreis.csv (a calibration
+# bundle of the generic rule above, force-added; record docs/registry/data/education_role_mix.yml), plus the
 # documentation markdown.
 # The cumulative 2025 building-evidence set (eqasim-data/data/braunschweig/buildings/corrections_2025/: sources.csv,
 # site_uses.csv, site_buildings.csv, zone_references.csv, transfers.csv, retail_formats.csv, retail_formats.json,

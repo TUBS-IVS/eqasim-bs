@@ -48,6 +48,10 @@ from braunschweig.popsim.kreis_attribute_control import (
     STUDENT_WORK_LEG)
 from braunschweig.popsim.kreis_attribute_control import KreisAttributeControl
 from braunschweig.popsim.kreis_attribute_control import REGISTRY as KREIS_CONTROL_REGISTRY
+# Whether the active entries carry the role variant of the 18-to-29 student education entry
+# (ADR-0228): the seed labels its non-students by role exactly when the controls do.
+from braunschweig.popsim.kreis_attribute_control import (
+    student_education_role_split as _role_split_of_entries)
 
 from .csv_format import detect_csv_separator
 from .donor import load_mid_wege
@@ -636,6 +640,7 @@ def _derive_participation_seed_columns(
     education_flag_drop_leading_arrive_home_leg: bool = False,
     time_imputation_mode: str | None = None,
     mid_day_placement: str | None = None,
+    student_education_role_split: bool = False,
 ) -> pd.DataFrame:
     """Derive the participation seed columns for ``load_mid_seed``.
 
@@ -664,7 +669,9 @@ def _derive_participation_seed_columns(
     W_ZWECK codes as leisure that the trip build does; keyword-only WITH a False default
     here, unlike the two above, because it was added after them (default False keeps
     every existing caller of this private step byte-identical; the public callers below
-    always state it explicitly).
+    always state it explicitly). ``student_education_role_split`` (ADR-0228, default False)
+    is forwarded to ``derive_student_status_seed_columns``; both public callers derive it from
+    their effective entries (``kreis_attribute_control.student_education_role_split``).
 
     ``escort_passive_from_adult`` / ``escort_passive_pair_max_gap_minutes`` /
     ``escort_passive_pair_adult_min_age_years`` (issue #372, ADR-0112; the age floor by the
@@ -735,7 +742,8 @@ def _derive_participation_seed_columns(
     # The student status columns (A3 of the student design, issue #140) cross the student
     # status with the seed columns derived above; a no-op without an active student entry.
     persons = derive_student_status_seed_columns(
-        persons, active_entry_names=active_kreis_entry_names)
+        persons, active_entry_names=active_kreis_entry_names,
+        role_split=student_education_role_split)
     return _carry_work_time_class_seed_counts(work_time_class_seeded, persons)
 
 
@@ -832,6 +840,7 @@ def _derive_projected_participation_seed_columns(
     education_flag_drop_leading_arrive_home_leg: bool = False,
     time_imputation_mode: str | None = None,
     mid_day_placement: str | None = None,
+    student_education_role_split: bool = False,
 ) -> pd.DataFrame:
     """Derive the participation seed columns for ``project_completed_seed``.
 
@@ -935,7 +944,8 @@ def _derive_projected_participation_seed_columns(
                 household_id=columns.person_household_id, person_id=columns.person_id)
     # Twin of the load_mid_seed step: the student status columns (A3, issue #140).
     persons = derive_student_status_seed_columns(
-        persons, active_entry_names=active_kreis_entry_names)
+        persons, active_entry_names=active_kreis_entry_names,
+        role_split=student_education_role_split)
     return _carry_work_time_class_seed_counts(work_time_class_seeded, persons)
 
 
@@ -1146,6 +1156,7 @@ def load_mid_seed(
         education_flag_drop_leading_arrive_home_leg=education_flag_drop_leading_arrive_home_leg,
         time_imputation_mode=time_imputation_mode,
         mid_day_placement=mid_day_placement,
+        student_education_role_split=_role_split_of_entries(effective_kreis_entries),
     )
     households = _join_hh_type5_column(households, persons, columns)
     _hh_extra, _person_extra = _split_kreis_entries_by_level(effective_kreis_entries)
@@ -1340,6 +1351,7 @@ def project_completed_seed(
         education_flag_drop_leading_arrive_home_leg=education_flag_drop_leading_arrive_home_leg,
         time_imputation_mode=time_imputation_mode,
         mid_day_placement=mid_day_placement,
+        student_education_role_split=_role_split_of_entries(effective_kreis_entries),
     )
 
     households = _join_hh_type5_column(households, persons, columns)

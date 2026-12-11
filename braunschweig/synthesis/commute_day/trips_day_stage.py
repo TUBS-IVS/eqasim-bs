@@ -104,6 +104,9 @@ _HELPER_MODULES = (_plan_replacement, _departure_time_model, _reported_time_prec
 #: reads: a changed DEFAULT_ there changes the parameters this stage's trips were built
 #: under while leaving every module the tuple above covers untouched (#327 gate).
 _DEFERRED_HELPER_MODULE_NAMES = (
+    # Weekend diary matching reuses the RegioStaR-2 mapping.
+    "braunschweig.data.bbsr.regiostar",
+    "braunschweig.popsim.stratum",
     # plan_validation and trips read the MiD day placement (issue #709 cleanup, ADR-0220).
     "braunschweig.popsim.mid_day_placement",
     "braunschweig.popsim.stage.config_keys",

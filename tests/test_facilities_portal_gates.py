@@ -99,14 +99,14 @@ class _Progress:
 class _FacilitiesContext:
     """Fake synpp context for ``facilities.execute``: config values and the staged frames."""
 
-    def __init__(self, tmp_path, realised):
+    def __init__(self, tmp_path, realised, education_id="edu_1"):
         self._path = tmp_path
         self._stages = {
             "synthesis.population.spatial.home.locations": gpd.GeoDataFrame(
                 {"household_id": [1]}, geometry=[Point(0.0, 0.0)], crs=CRS),
             "synthesis.population.spatial.primary.locations": (
                 gpd.GeoDataFrame({"location_id": ["work_1"]}, geometry=[Point(100.0, 0.0)], crs=CRS),
-                gpd.GeoDataFrame({"location_id": ["edu_1"]}, geometry=[Point(200.0, 0.0)], crs=CRS)),
+                gpd.GeoDataFrame({"location_id": [education_id]}, geometry=[Point(200.0, 0.0)], crs=CRS)),
             "synthesis.locations.secondary": gpd.GeoDataFrame({
                 "location_id": ["sec_b_1"], "offers_leisure": [False], "offers_shop": [True],
                 "offers_other": [False], "offers_escort": [False]},
@@ -171,10 +171,10 @@ def _activity_facility_ids(path):
     return [a.get("facility") for a in root.findall("person/plan/activity")]
 
 
-def _write_both(tmp_path, realised, purposes, location_ids, geometries):
+def _write_both(tmp_path, realised, purposes, location_ids, geometries, education_id="edu_1"):
     facilities_dir = tmp_path / "facilities"
     facilities_dir.mkdir()
-    bs_facilities.execute(_FacilitiesContext(facilities_dir, realised))
+    bs_facilities.execute(_FacilitiesContext(facilities_dir, realised, education_id))
     population_path = tmp_path / "population.xml.gz"
     frames = pop.prepare_frames(*_plan_frames(purposes, location_ids, geometries))
     pop.write_population(str(population_path), *frames, enable_urban_parking=False, context=_PopulationContext())
@@ -226,3 +226,16 @@ def test_without_portal_stays_no_portal_facility_is_written_and_the_file_is_unch
     base.write_facilities(str(reference_path), df_homes, df_primary, df_secondary, context)
     with gzip.open(reference_path, "rb") as reference, gzip.open(facilities_path, "rb") as written:
         assert reference.read() == written.read()
+
+
+def test_adult_venue_ids_become_facilities(tmp_path):
+    # #746 (ADR-0227): an adult education location is a venue id ``adult_<site>``, a new value of ``location_id`` in
+    # the education frame; the written facilities must hold it with the education option, or the plan dangles.
+    venue = "adult_DENIAL0100001ei3"
+    purposes = ["home", "education", "home"]
+    geometries = [Point(0.0, 0.0), Point(200.0, 0.0), Point(0.0, 0.0)]
+    facilities_path, population_path = _write_both(
+        tmp_path, _realised([], []), purposes, ["h1", venue, "h1"], geometries, education_id=venue)
+    facilities = _facility_ids_and_options(facilities_path)
+    assert venue in _activity_facility_ids(population_path)
+    assert facilities[venue] == ["education"]

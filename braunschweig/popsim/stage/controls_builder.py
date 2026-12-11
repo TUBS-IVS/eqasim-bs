@@ -64,7 +64,8 @@ def build_controls_df(*, controls_source="csv", controls_path=None, seed="mid", 
     fail-fast error (a silently inert flag would ship a grid nobody constrains).
 
     kreis_control_names: names of the active KREIS attribute-control REGISTRY entries
-    (kreis_attribute_control.REGISTRY) to render as GEO_KREIS household controls (catalog
+    (kreis_attribute_control.REGISTRY), or the active entries themselves (a substituted variant
+    keeps its own categories, ADR-0228), to render as GEO_KREIS controls (catalog
     source only), e.g. ("economic_status", "number_of_cars"). Default () = none appended
     (byte-identical). The hand-edited CSV source cannot express these controls, so a
     non-empty kreis_control_names with controls_source="csv" is a fail-fast error (no
@@ -90,13 +91,13 @@ def build_controls_df(*, controls_source="csv", controls_path=None, seed="mid", 
     from braunschweig.popsim import control_spec as cs
     # status_kreis is the historical alias for the economic_status entry.
     effective_kreis_names = list(kreis_control_names)
-    if status_kreis and "economic_status" not in effective_kreis_names:
+    if status_kreis and "economic_status" not in {getattr(n, "name", n) for n in effective_kreis_names}:
         effective_kreis_names.append("economic_status")
     if controls_source == "csv":
         if effective_kreis_names:
             raise ValueError(
                 "KREIS attribute controls require controls_source='catalog'; the hand-edited "
-                f"controls.csv cannot express {effective_kreis_names}.")
+                f"controls.csv cannot express {[getattr(n, 'name', n) for n in effective_kreis_names]}.")
         if ownership_grid:
             raise ValueError(
                 "ownership_grid_1km requires controls_source='catalog'; the hand-edited "

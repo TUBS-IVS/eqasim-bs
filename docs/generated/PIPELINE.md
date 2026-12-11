@@ -7,7 +7,7 @@
 Extracted from the ACTUAL synpp dependency graph (`docs/registry/dag/production.json`,
 `synpp.run(dryrun=True)` over `configs/base_bs.yml` + `configs/overlays/test_100pct.yml`).
 
-Run targets: `braunschweig.analysis.analysis_suite`, `braunschweig.analysis.cordon_validation`, `braunschweig.analysis.simwrapper_export`, `braunschweig.analysis.synthesis.commute_distance_by_kreis`, `braunschweig.analysis.synthesis.departure_time_vs_srv`, `braunschweig.analysis.synthesis.plan_structure_vs_srv`, `braunschweig.analysis.synthesis.student_flows`, `braunschweig.analysis.synthesis.student_out_commuters`, `braunschweig.analysis.synthesis.students_vs_srv`, `braunschweig.analysis.synthesis.work_participation_by_kreis`, `braunschweig.analysis.synthesis.work_time_classes_vs_srv`, `braunschweig.analysis.verbindungen_validation`, `matsim.output`, `synthesis.output`; 112 stages, 367 dependencies.
+Run targets: `braunschweig.analysis.analysis_suite`, `braunschweig.analysis.cordon_validation`, `braunschweig.analysis.simwrapper_export`, `braunschweig.analysis.synthesis.commute_distance_by_kreis`, `braunschweig.analysis.synthesis.departure_time_vs_srv`, `braunschweig.analysis.synthesis.plan_structure_vs_srv`, `braunschweig.analysis.synthesis.student_flows`, `braunschweig.analysis.synthesis.student_out_commuters`, `braunschweig.analysis.synthesis.students_vs_srv`, `braunschweig.analysis.synthesis.work_participation_by_kreis`, `braunschweig.analysis.synthesis.work_time_classes_vs_srv`, `braunschweig.analysis.verbindungen_validation`, `matsim.output`, `synthesis.output`; 113 stages, 369 dependencies.
 
 ## Model-area flow (condensed)
 
@@ -157,6 +157,7 @@ flowchart LR
 | `braunschweig.data.mid.references` | validation | -- | -- | x |
 | `braunschweig.data.mid.zones` | behavior | -- | -- | x |
 | `braunschweig.data.osm` | spatial | x | x | x |
+| `braunschweig.data.schools.adult_learning_venues` | education | x | x | -- |
 | `braunschweig.data.schools.facilities` | education | x | x | -- |
 | `braunschweig.data.schools.kita_facilities` | education | x | x | -- |
 | `braunschweig.data.schools.university_facilities` | education | x | x | -- |

@@ -1,7 +1,7 @@
-"""Extract the twelve committed SrV 2023 university-student aggregates (issue #140, Phases 0, 1, 3).
+"""Extract the committed SrV 2023 university-student aggregates (issue #140, Phases 0, 1, 3; #746).
 
 Reads the LOCAL-ONLY SrV 2023 "Braunschweig und RGB" scientific-use microdata (persons, legs,
-households; cp1252, semicolon, decimal comma) and writes twelve small aggregate tables to
+households; cp1252, semicolon, decimal comma) and writes the small aggregate tables to
 ``--out-dir`` (default ``eqasim-data/data/braunschweig/srv``). Phase 0:
 
     srv2023_student_share_by_kreis.csv               student share of adults / 20-29, presence
@@ -18,6 +18,10 @@ goes into the header of every new file):
     srv2023_young_adult_status_by_kreis.csv          status of the young adults by Kreis
     srv2023_student_post_matsim_reference.csv        modes, daily distance and travel time
     srv2023_student_education_destination.csv        destination Kreis of the first education leg
+
+Issue #746 adds a table of the Phase 3 kind (the non-students' education-leg share by role):
+
+    srv2023_education_leg_by_role.csv                apprentice / pupil / other, 18-29 and 30plus
 
 All definitions live in ``braunschweig.calibration.srv_student_reference`` (and the shared
 label vocabulary in ``braunschweig.calibration.student_behaviour_labels``); this script owns
@@ -409,6 +413,42 @@ def _education_leg_by_status_header(diagnostics: dict, universe_diagnostics: dic
     ]
 
 
+def _education_leg_by_role_header(diagnostics: dict, universe_diagnostics: dict,
+                                  source_commit: str, sites: list) -> list:
+    return _phase1_header(R.EDUCATION_LEG_BY_ROLE_TABLE, source_commit, sites,
+                          PHASE3_TABLE_LABEL) + [
+        "# Base of THIS table: non-student adults (V_ALTER >= %d) of the universe above with a"
+        " readable V_ERW and a valid age,"
+        % L.MIN_ADULT_AGE,
+        "#   at home at some point on the reporting day. Role of a person = its own V_ERW:"
+        " apprentice = 8, pupil = 6,",
+        "#   other = every other non-student (employed, at home, retired, on leave, other);"
+        " students (V_ERW %d) are in no row." % R.STUDENT_V_ERW,
+        "# Education leg = the education_leg_share_control_definition of %s: E_ZWECK_9 in %s,"
+        % (R.PARAMETER_TABLE, sorted(R.EDUCATION_E_ZWECK_9)),
+        "#   the definition of %s (srv_participation_universe.persons_with_purpose)."
+        % R.EDUCATION_LEG_BY_STATUS_TABLE,
+        "# share_formal_destination = weighted share of the row's base with an education leg whose"
+        " V_ZWECK is in %s" % sorted(R.FORMAL_DESTINATION_V_ZWECK),
+        "#   (Kita, Grundschule, weiterfuehrende Schule, Berufs-/Fach-/Hochschule);"
+        " share_other_institution = the same with",
+        "#   V_ZWECK in %s (Andere Bildungseinrichtung). A person with both is in both."
+        % sorted(R.OTHER_INSTITUTION_V_ZWECK),
+        "# Rows: region %s age_range x role for every age_range of %s and role of %s; for"
+        % (R.REGION_CODE, [name for name, _, _ in R.ROLE_AGE_RANGES], list(R.ROLES)),
+        "#   age_range %s the role %s (the three roles together) per ZGB Kreis (Wolfsburg a zero"
+        " row with NaN shares) and for the region."
+        % (R.ROLE_AGE_RANGES[-1][0], R.ROLE_NON_STUDENT),
+        "# Columns: %s; share = weighted share of the base with an education leg,"
+        % ", ".join(R.EDUCATION_LEG_BY_ROLE_COLUMNS),
+        "#   weight_sum the weight of the base, weight_with_leg the weight of the persons WITH a"
+        " leg (expanded persons),",
+        "#   n_effective the Kish size of the whole base of the row. A share is NaN, never 0.0,"
+        " for an empty base (pupil 30plus).",
+        _exclusions(universe_diagnostics, diagnostics) + " " + _UNIVERSE_UNITS_NOTE,
+    ]
+
+
 def _area_rule_header(source_commit: str) -> list:
     control_parameters = [parameter for parameter, _ in CE.AREA_RULE_CONTROL_DEFINITION_CELLS]
     return [
@@ -501,7 +541,7 @@ def main(argv=None) -> int:
                         help="local-only site table R1 (lsn_university_sites.csv; columns "
                              "site_kreis_ars5, scope); never a default path")
     parser.add_argument("--out-dir", default=str(OUT_DEFAULT),
-                        help="Directory to write the twelve tables into")
+                        help="Directory to write the tables into")
     parser.add_argument("--source-commit", required=True,
                         help="git commit of the code state, recorded in every header")
     parser.add_argument("--n-bootstrap", type=int, default=500,
@@ -557,6 +597,8 @@ def main(argv=None) -> int:
     education_by_status, education_by_status_diagnostics = \
         R.build_education_leg_by_student_status(universe, legs)
     area_rule = CE.area_rule_table(by_area, control_diagnostics=by_area_diagnostics)
+    education_by_role, education_by_role_diagnostics = R.build_education_leg_by_role(
+        universe, legs, R.education_status_labels(universe))
 
     out = Path(args.out_dir)
     commit = args.source_commit
@@ -590,6 +632,9 @@ def main(argv=None) -> int:
                                            universe_diagnostics, commit, sites_lines))
     _write(area_rule, out / CE.AREA_RULE_TABLE,
            _area_rule_header(commit))
+    _write(education_by_role, out / R.EDUCATION_LEG_BY_ROLE_TABLE,
+           _education_leg_by_role_header(education_by_role_diagnostics, universe_diagnostics,
+                                         commit, sites_lines))
     return 0
 
 

@@ -11,11 +11,11 @@ A=active, s=supported, i=inactive (wired, off), -=not used.
 
 - Production population method (resolved config): `popsim_mid`
 - `mode_choice` in the resolved production config: `False` -- no calibrated modal split exists; run mode shares are not behaviourally validated, and mode-share convergence is stability, not validation.
-- Features: 127 | stages: 148 | datasets: 139 | ADRs: 222 | run manifests: 142
+- Features: 127 | stages: 149 | datasets: 141 | ADRs: 225 | run manifests: 145
 
 ## Population synthesis
 
-11 stage(s), 5 in the production DAG. Datasets: `cleancensus_kreis_controls`, `destatis_population_kreis`, `mid2023_b1`, `mid2023_bikes_by_rs7_haustyp`, `mid2023_cars_by_rs7_haustyp`, `srv2023_reference_tables`, `srv2023_student_reference`, `student_level_table`, `urbistat_gemeinde_age`, `vg250_ew`, `zensus2022_age_sex_size`, `zensus2022_employed_by_age_kreis`, `zensus2022_grid_cells`, `zensus2022_households_size`, `zensus2022_households_type`
+11 stage(s), 5 in the production DAG. Datasets: `cleancensus_kreis_controls`, `destatis_population_kreis`, `education_role_mix`, `mid2023_b1`, `mid2023_bikes_by_rs7_haustyp`, `mid2023_cars_by_rs7_haustyp`, `srv2023_reference_tables`, `srv2023_student_reference`, `student_level_table`, `urbistat_gemeinde_age`, `vg250_ew`, `zensus2022_age_sex_size`, `zensus2022_employed_by_age_kreis`, `zensus2022_grid_cells`, `zensus2022_households_size`, `zensus2022_households_type`
 
 | Feature | Lifecycle | Prod | Pipelines | Validation | Issue |
 |---|---|---|---|---|---|
@@ -123,7 +123,7 @@ A=active, s=supported, i=inactive (wired, off), -=not used.
 
 ## Education
 
-9 stage(s), 7 in the production DAG. Datasets: `kita_site_supplements`, `lsn_bbs_share_by_age`, `lsn_kitas`, `lsn_schools`, `lsn_universities`, `mikrozensus_shift_work_by_division`, `shift_place_weights`, `shift_site_sectors`, `shift_site_shift_shares`, `student_destination_points`, `student_od_balance`
+10 stage(s), 8 in the production DAG. Datasets: `adult_education_venues`, `kita_site_supplements`, `lsn_bbs_share_by_age`, `lsn_kitas`, `lsn_schools`, `lsn_universities`, `mikrozensus_shift_work_by_division`, `shift_place_weights`, `shift_site_sectors`, `shift_site_shift_shares`, `student_destination_points`, `student_od_balance`
 
 | Feature | Lifecycle | Prod | Pipelines | Validation | Issue |
 |---|---|---|---|---|---|

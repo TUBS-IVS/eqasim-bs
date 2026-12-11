@@ -50,15 +50,14 @@ from braunschweig.popsim import trips
 from braunschweig.popsim.kreis_attribute_control import (
     EDUCATION_AGE_BOUNDS, EDUCATION_FLAG_CATEGORIES, EDUCATION_FLAG_EDU,
     EDUCATION_FLAG_NOEDU, STUDENT_AGE_BOUNDS, STUDENT_EDUCATION_18_29,
-    STUDENT_EDUCATION_18_29_CATEGORIES, STUDENT_EDUCATION_30PLUS,
-    STUDENT_EDUCATION_30PLUS_CATEGORIES, STUDENT_LABEL_NOT_STUDENT,
+    STUDENT_EDUCATION_18_29_CATEGORIES, STUDENT_EDUCATION_18_29_ROLE_CATEGORIES,
+    STUDENT_EDUCATION_30PLUS, STUDENT_EDUCATION_30PLUS_CATEGORIES, STUDENT_LABEL_NOT_STUDENT,
     STUDENT_LABEL_OTHER_EDU, STUDENT_LABEL_OTHER_NOEDU, STUDENT_LABEL_STUDENT,
-    STUDENT_LABEL_STUDENT_EDU, STUDENT_LABEL_STUDENT_FLATRATE,
-    STUDENT_LABEL_STUDENT_NO_FLATRATE, STUDENT_LABEL_STUDENT_NOEDU,
+    STUDENT_LABEL_STUDENT_FLATRATE, STUDENT_LABEL_STUDENT_NO_FLATRATE,
     STUDENT_LABEL_STUDENT_NOWORK, STUDENT_LABEL_STUDENT_WORK, STUDENT_SEASON_TICKET,
     STUDENT_SEASON_TICKET_CATEGORIES, STUDENT_WORK_LEG, STUDENT_WORK_LEG_CATEGORIES,
     WORK_BY_EMPLOYMENT_CATEGORIES, WORK_BY_EMPLOYMENT_MIN_AGE_YEARS,
-    WORK_TIME_CLASS_CATEGORIES)
+    WORK_TIME_CLASS_CATEGORIES, student_education_18_29_labels)
 # The 803/804 diary non-response codes are DECLARED by the diary plan match (the module
 # that decides which of them are remapped and which are kept); the seed guard below must
 # use that single declaration rather than repeating the literals here.
@@ -1242,7 +1241,8 @@ _EMPLOYED_STUDENT_EXAMPLES = 5
 
 
 def derive_student_status_seed_columns(persons: pd.DataFrame, *,
-                                       active_entry_names: set) -> pd.DataFrame:
+                                       active_entry_names: set,
+                                       role_split: bool = False) -> pd.DataFrame:
     """Add one string seed column per ACTIVE student entry (design A3, issue #140).
 
     A student is a person with ``P_TAET == attributes.STUDENT_TAET``. The label sets are
@@ -1250,7 +1250,11 @@ def derive_student_status_seed_columns(persons: pd.DataFrame, *,
     label, the entry's age universe (``STUDENT_AGE_BOUNDS``) restricts who it constrains:
 
     - ``student_education_18_29`` / ``student_education_30plus``: the student status crossed
-      with ``education_flag`` (the realised plan source has an education leg);
+      with ``education_flag`` (the realised plan source has an education leg). With
+      ``role_split`` (ADR-0228; the role variant of the 18-to-29 entry is active) a non-student
+      of the 18-to-29 column is ``apprentice_*`` for own ``P_TAET`` 8, ``pupil_*`` for 9 and
+      ``other_*`` otherwise (99 and missing included), by
+      ``kreis_attribute_control.student_education_18_29_labels``; the 30+ column is unchanged;
     - ``student_work_leg``: a student with / without a direct work leg (the work flag of
       ``work_by_employment``, labels ending in ``_work``), every other person ``not_student``;
     - ``student_season_ticket``: a student with / without a flat-rate ticket
@@ -1328,11 +1332,8 @@ def derive_student_status_seed_columns(persons: pd.DataFrame, *,
         if name in (STUDENT_EDUCATION_18_29, STUDENT_EDUCATION_30PLUS):
             edu = (source == EDUCATION_FLAG_EDU).to_numpy()
             if name == STUDENT_EDUCATION_18_29:
-                out[name] = np.select(
-                    [student & edu, student, edu],
-                    [STUDENT_LABEL_STUDENT_EDU, STUDENT_LABEL_STUDENT_NOEDU,
-                     STUDENT_LABEL_OTHER_EDU],
-                    default=STUDENT_LABEL_OTHER_NOEDU)
+                out[name] = student_education_18_29_labels(
+                    taet.to_numpy(dtype=float), edu, role_split=role_split)
             else:
                 out[name] = np.select(
                     [student, edu], [STUDENT_LABEL_STUDENT, STUDENT_LABEL_OTHER_EDU],
@@ -1360,11 +1361,14 @@ def derive_student_status_seed_columns(persons: pd.DataFrame, *,
             universe = universe & (age <= max_age)
         n = int(universe.sum())
         counts = out.loc[universe, name].value_counts()
+        labels = (STUDENT_EDUCATION_18_29_ROLE_CATEGORIES if role_split and name == STUDENT_EDUCATION_18_29
+                  else _STUDENT_CATEGORIES_BY_ENTRY[name])
         logger.info(
             "[popsim.mid] %s seed over %d persons aged %s (students = P_TAET %d; %d persons with no "
-            "readable P_TAET count as no student): %s", name, n,
+            "readable P_TAET count as no student%s): %s", name, n,
             f"{min_age}-{max_age}" if max_age is not None else f"{min_age}+",
             attributes.STUDENT_TAET, n_unreadable_taet,
-            {k: f"{int(counts.get(k, 0))} ({counts.get(k, 0) / max(n, 1):.1%})"
-             for k in _STUDENT_CATEGORIES_BY_ENTRY[name]})
+            (f"; roles: apprentice P_TAET {attributes.APPRENTICE_TAET}, pupil {attributes.PUPIL_TAET}, "
+             "other otherwise" if role_split and name == STUDENT_EDUCATION_18_29 else ""),
+            {k: f"{int(counts.get(k, 0))} ({counts.get(k, 0) / max(n, 1):.1%})" for k in labels})
     return out

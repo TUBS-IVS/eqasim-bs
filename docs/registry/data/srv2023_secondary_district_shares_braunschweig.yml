@@ -20,9 +20,9 @@ storage:
   committed: true
   local_only: false
 verification:
-  verifier_entry: B18
+  verifier_entry: B19
   notes: |
-    A companion file of verifier entry B18 (srv2023_secondary_destination_shares). Covered by
+    A companion file of verifier entry B19 (srv2023_secondary_destination_shares). Covered by
     tests/test_srv_secondary_destinations.py: hand-computed shares that only residents of Braunschweig enter, and the
     data-gated regeneration of both tables.
 requirements:

@@ -18,6 +18,7 @@ import logging
 
 import numpy as np
 import pandas as pd
+import pytest
 
 from braunschweig.popsim import weekend_plan_match as wpm
 from braunschweig.popsim import trips as trips_mod
@@ -268,3 +269,209 @@ def test_student_household_levels_are_reported_apart_from_the_other_households_l
     assert off_report.student_hh_match_level_counts is None
     assert "hh_student_ladder" not in off_trace.columns
     assert sum(off_report.hh_match_level_counts.values()) == 2
+
+
+def _compatibility_fixture():
+    households, persons = _student_pass_frames()
+    households = households[households["H_ID"] != 4].copy()
+    persons = persons[persons["H_ID"] != 4].copy()
+    persons["P_TAET"] = 10
+    # The unrestricted student is first and would consume the sole driver-free slot.
+    persons.loc[(persons["H_ID"] == 3) & (persons["P_ID"] == 2), "P_FSCHEIN"] = 2
+    persons.loc[(persons["H_ID"] == 3) & (persons["P_ID"] == 1), "HP_SEX"] = 1
+    households.loc[households["H_ID"] == 2, "oek_status"] = 1
+    return households, persons
+
+
+def _compatibility_lookup(households, persons, drivers):
+    from braunschweig.popsim.attributes import diary_match_classes
+
+    real = persons.loc[~persons["member_imputed"]]
+    classes = diary_match_classes(real["P_TAET"], real["HP_ALTER"])
+    lookup = classes.assign(
+        kernwo=real["kernwo"],
+        RegioStaR7=real["H_ID"].map(households.set_index("H_ID")["RegioStaR7"]),
+        diary_reason="realisable",
+    )
+    lookup.index = pd.MultiIndex.from_frame(real[["H_ID", "P_ID"]])
+    return lookup.assign(drives_private_car=lookup.index.isin(drivers), eligible_weekday=lookup["kernwo"].eq(2))
+
+
+def test_weekend_pairs_restricted_members_before_using_spare_diaries():
+    households, persons = _compatibility_fixture()
+    # Slot (1, 1) has its own attributes but supplies respondent (2, 1)'s diary.
+    # Its soft attributes would give it to the unrestricted student first.
+    slot = (persons["H_ID"] == 1) & (persons["P_ID"] == 1)
+    persons.loc[slot, ["member_imputed", "source_H_ID"]] = [True, 2]
+    lookup = _compatibility_lookup(households, persons, [(1, 2)])
+    for order, precompute in [([0, 1, 2, 3, 4, 5], True), ([4, 0, 3, 5, 1, 2], False)]:
+        frame = persons.iloc[order].set_axis([31, 74, 16, 88, 59, 12])
+        rng = np.random.RandomState(1234)
+        out, trace, report = wpm.reassign_weekend_plan_sources(
+            households, frame, rng=rng, student_key=True, precompute_matching=precompute,
+            diary_compatibility=lookup,
+        )
+        sources = out.loc[out["H_ID"] == 3].set_index("P_ID")[["source_H_ID", "source_P_ID"]]
+        assert list(sources.sort_index().itertuples(index=False, name=None)) == [(1, 2), (2, 1)]
+        assert report.n_hh_matched == 1
+        assert report.student_counts["household_pairs"] == wpm.StudentMatchCounts(2, 2, 0)
+        assert not trace.loc[trace["H_ID"] == 3, "hh_jointly_observed"].any()
+        expected_rng = np.random.RandomState(1234)
+        expected_rng.random_sample()
+        assert rng.random_sample() == expected_rng.random_sample()
+
+
+def test_weekend_filters_households_before_the_weighted_draw():
+    households, persons = _compatibility_fixture()
+    # Two equal-class targets need driver-free diaries. HH 2 has both and worse
+    # soft keys. HH 1 is alternately short a driver-free slot, off-class, or a
+    # mirror host with a diary from another spatial type.
+    persons.loc[persons["H_ID"] == 3, "P_FSCHEIN"] = 2
+    for defect in ("driver", "role", "mirror_geography", "holiday", "weekend", "missing_slot"):
+        frame = persons.copy()
+        hh = households.copy()
+        slot = (frame["H_ID"] == 1) & (frame["P_ID"] == 1)
+        if defect == "role":
+            frame.loc[slot, "P_TAET"] = 1
+        if defect == "mirror_geography":
+            hh.loc[hh["H_ID"] == 2, "RegioStaR7"] = 72
+            frame.loc[slot, ["member_imputed", "source_H_ID"]] = [True, 2]
+        if defect == "missing_slot":
+            frame = frame.loc[~slot]
+        lookup = _compatibility_lookup(hh, frame, [(1, 1)] if defect == "driver" else [])
+        if defect == "holiday":
+            lookup.loc[(1, 1), ["diary_reason", "eligible_weekday"]] = ["holiday", False]
+        if defect == "weekend":
+            lookup.loc[(1, 1), ["kernwo", "eligible_weekday"]] = [6, False]
+
+        results = []
+        for prepared in (True, False):
+            rng = np.random.RandomState(1234)
+            out, trace, report = wpm.reassign_weekend_plan_sources(
+                hh, frame, rng=rng, precompute_matching=prepared, diary_compatibility=lookup,
+            )
+            results.append((out, trace, report, rng.random_sample()))
+        for prepared_frame, plain_frame in zip(results[0][:2], results[1][:2]):
+            pd.testing.assert_frame_equal(prepared_frame, plain_frame)
+        assert results[0][2:] == results[1][2:]
+        out, trace, report, _ = results[0]
+        if defect == "mirror_geography":
+            assert report.n_person_fallback_households == 1
+            assert set(trace.loc[trace["H_ID"] == 3, "resolution"]) == {"person_fallback"}
+        else:
+            assert report.n_hh_matched == 1
+            assert out.loc[out["H_ID"] == 3, "source_H_ID"].tolist() == [2, 2]
+            assert trace.loc[trace["H_ID"] == 3, "hh_jointly_observed"].all()
+
+
+def test_weekend_compatibility_off_preserves_trace_report_and_rng():
+    households, persons = _student_pass_frames()
+    for student_key in (False, True):
+        rng_default = np.random.RandomState(1234)
+        rng_off = np.random.RandomState(1234)
+        default = wpm.reassign_weekend_plan_sources(
+            households, persons, rng=rng_default, student_key=student_key,
+        )
+        off = wpm.reassign_weekend_plan_sources(
+            households, persons, rng=rng_off, student_key=student_key, diary_compatibility=None,
+        )
+        pd.testing.assert_frame_equal(default[0], off[0])
+        pd.testing.assert_frame_equal(default[1], off[1])
+        assert default[2] == off[2]
+        assert rng_default.random_sample() == rng_off.random_sample()
+
+
+def _individual_weekend_fixture(origin, donor_regions):
+    households, persons = _student_pass_frames()
+    ids = [100, *donor_regions]
+    households = pd.concat([households.iloc[[0]]] * len(ids), ignore_index=True)
+    households = households.assign(H_ID=ids, H_GR=[2] + [1] * len(donor_regions),
+                                   RegioStaR7=[origin, *donor_regions])
+    persons = pd.concat([persons.iloc[[0]]] * len(ids), ignore_index=True)
+    persons = persons.assign(H_ID=ids, source_H_ID=ids, kernwo=[6] + [2] * len(donor_regions))
+    return households, persons
+
+
+@pytest.mark.parametrize("origin,regions,drivers,expected,tier", [
+    (72, [71, 73, 74], [], 71, 1),
+    (72, [71, 73, 74], [], 73, 1),
+    (73, [71, 74], [], 74, 1),
+    (73, [73, 74, 71], [(73, 1)], 74, 1),
+    *[(77, [77, 76, 75, 74, 73, 72, 71][i:], [], code, i)
+      for i, code in enumerate([77, 76, 75, 74, 73, 72, 71])],
+])
+def test_weekend_draw_uses_first_eligible_tier(origin, regions, drivers, expected, tier):
+    households, persons = _individual_weekend_fixture(origin, regions)
+    persons.loc[0, "P_FSCHEIN"] = 2 if drivers else 1
+    # Draw once from the pooled tier. At seed 0 the first 0.5488 draw picks the
+    # member whose weight is 3 against the other's 1. Type 74 is farther from 72.
+    if origin == 72:
+        persons.loc[persons["H_ID"] == expected, "P_GEW"] = 3.0
+        persons.loc[persons["H_ID"] == 74, "P_GEW"] = 100.0
+    lookup = _compatibility_lookup(households, persons, drivers)
+    results = []
+    for prepared in (True, False):
+        rng = np.random.RandomState(0)
+        results.append((*wpm.reassign_weekend_plan_sources(
+            households, persons, rng=rng, precompute_matching=prepared, diary_compatibility=lookup,
+        ), rng.random_sample()))
+    pd.testing.assert_frame_equal(results[0][0], results[1][0])
+    pd.testing.assert_frame_equal(results[0][1], results[1][1])
+    assert results[0][2:] == results[1][2:]
+    out, trace, _report, next_random = results[0]
+    assert out.loc[0, "source_H_ID"] == expected
+    assert trace.loc[0, ["source_regiostar7", "target_regiostar7", "geography_tier"]].tolist() == [expected, origin, tier]
+    assert trace.loc[1:, "geography_tier"].isna().all()
+    assert next_random == np.random.RandomState(0).random_sample(2)[1]
+
+
+def test_weekend_compatibility_also_applies_to_mixed_source_sweep():
+    households, persons = _student_pass_frames()
+    households = households[households["H_ID"] != 4]
+    persons = persons[persons["H_ID"] != 4].copy()
+    # Make the weekend student a member of a predominantly weekday household.
+    mixed = (persons["H_ID"] == 3) & (persons["P_ID"] != 1)
+    persons.loc[mixed, ["kernwo", "P_TAET"]] = [2, 8]
+    persons = pd.concat([persons, persons.loc[mixed].assign(P_ID=3, source_P_ID=3)], ignore_index=True)
+    households.loc[households["H_ID"] == 3, "H_GR"] = 3
+    persons.loc[persons["H_ID"] == 2, ["HP_ALTER", "HP_SEX"]] = [22, 2]
+    persons.loc[(persons["H_ID"] == 1) & (persons["P_ID"] == 2), "HP_SEX"] = 1
+    lookup = _compatibility_lookup(households, persons, [])
+    out, trace, report = wpm.reassign_weekend_plan_sources(
+        households, persons, rng=np.random.RandomState(0), diary_compatibility=lookup,
+    )
+    row = trace.set_index(["H_ID", "P_ID"]).loc[(3, 1)]
+    assert row["resolution"] == "mixed_person_sweep"
+    assert (row["plan_source_H_ID"], row["plan_source_P_ID"]) == (1, 2)
+    assert report.n_swept == 1
+
+
+@pytest.mark.parametrize("origin,message", [(72, "person_fallback.*unknown.*eligible=0"), (78, "outside 71-77")])
+def test_weekend_compatibility_rejects_exhaustion_or_invalid_geography(origin, message):
+    households, persons = _individual_weekend_fixture(origin, [71])
+    persons.loc[0, "P_TAET"] = 99
+    lookup = _compatibility_lookup(households, persons, [])
+    with pytest.raises(ValueError, match=message):
+        wpm.reassign_weekend_plan_sources(
+            households, persons, rng=np.random.RandomState(0), diary_compatibility=lookup,
+        )
+
+
+def test_weekend_compatibility_routes_all_members_of_an_undersized_match_to_individual_draws():
+    households, persons = _student_pass_frames()
+    households = households.loc[households["H_ID"].isin([1, 2, 3])].copy()
+    persons = persons.loc[persons["H_ID"].isin([1, 2, 3])].copy()
+    # The local donor household declares two members but has only one worker.
+    # An apprentice in a different household is an otherwise attractive donor.
+    persons = persons.loc[~((persons["H_ID"] == 1) & (persons["P_ID"] == 2))]
+    households.loc[households["H_ID"] == 2, "RegioStaR7"] = 72
+    persons.loc[persons["H_ID"] == 2, "P_TAET"] = [8, 10]
+    persons.loc[persons["H_ID"] == 3, "P_TAET"] = 1
+    lookup = _compatibility_lookup(households, persons, [])
+    out, trace, report = wpm.reassign_weekend_plan_sources(
+        households, persons, rng=np.random.RandomState(0), diary_compatibility=lookup,
+    )
+    assert out.loc[out["H_ID"] == 3, "source_H_ID"].tolist() == [1, 1]
+    assert trace.loc[trace["H_ID"] == 3, "resolution"].tolist() == ["person_fallback"] * 2
+    assert report.n_hh_matched == 0
+    assert report.compatibility_draw_counts["person_fallback"] == wpm.IndividualDiaryDrawCounts(2, 2, 0)

@@ -1,0 +1,336 @@
+id: mid-diary-compatibility-2026-12-07
+date: '2026-12-07'
+repository:
+  commit: d252c69c0316586f8bf46908f5ada99f98b3e746
+  branch: codex/education-role-diary-matching
+  notes: >-
+    The two donor launches used 7c6471be90059c58e4698308b0797ba7bdbdc8ed. The subsequent
+    integration commit adds a test and an aggregate late-repair diagnostic. Donor selection is
+    unchanged. The transitive trip-helper validation token changes, so both donor caches were
+    refreshed and verified at the final revision. The frozen production comparator is
+    7ce106acf29176eccb5bae1c5bb55dbec03fc54b. From frozen production to the unmodified integrated
+    parent 11ef658be0eb24ba0673af370654bfc4368f7ee9, only emissions documentation and its
+    artifacts changed. The new comparison uses the production code path and locked Linux environment.
+configuration:
+  base: configs/base_bs.yml
+  overlays:
+  - archived production overlay from attempt_01_oom_20261206
+  - donor-off.yml and donor-on.yml
+  - resident-off.yml and resident-on.yml
+  - staged donor, PopulationSim, sampled and resident target overlays
+  notes: >-
+    Seed 1234, sample 1.0, population method popsim_mid, MiD 2023 B1 donor and trip adapter.
+    The general hts configuration value remains entd, as in production. The active population trip alias
+    resolves to braunschweig.popsim.trips_stage and the PopulationSim source resolves to mid.
+    The scientific setting that varies is braunschweig.population.popsim.donor_match_education_role.
+    Working, output, PopulationSim and analysis directories are separate per arm; shared cache publication
+    is disabled. Resolved YAML SHA-256 digests, in donor OFF, donor ON, resident OFF, resident ON order:
+    d278e189626f1af8a7683a86c51794406fca103691e671ec37cb63d7d6c2f5c9,
+    0bc36e0318b27a8fa8645b60753567daf9f57fbb3a423636e915e11b93d513f1,
+    515b75e3ea811c314fbd09df1c8b77ad9bfe1e1432dea4601c7036388f8d183b,
+    fdb5465696b9ccd8ec18d4df7f8a8988c2d34fd1ee1b567191b441ecc3e2b974.
+    Base SHA-256 372843fcf07901109bf1c133e7e0c52395fed852cfdd84fba4294eecea299dde.
+    Archived overlay SHA-256 322615e22630d3836cc21b0c0cfad53905435b49dcb6b7927502f2156ba6cb50.
+    Raw MiD SHA-256 for Haushalte, Personen, Wege respectively:
+    a40b41b26654831b4296d8f34c709bda40f8a7d323fcf4e25106be6acde0f3c3,
+    fcb458bf720a0686aa63a5a00e36f489e23b42b6c4b02a7210636da58dc4a0cb,
+    78be5d58354cb88b04906a03856a7c1df9745fd67036abb3c4f5e83e4e5fa0b6.
+sampling:
+  rate: 1.0
+  scope: full MiD seed and full resident sample
+  notes: >-
+    Donor-preparation denominators count unweighted survey rows including mirror members.
+    Resident denominators start at the full sampled population in each arm. Education assignments
+    and observed legs have separate denominators.
+pipeline:
+  targets:
+  - braunschweig.popsim.completed_donor
+  - braunschweig.synthesis.locations.education_gravity
+  notes: >-
+    Launch each resolved config via the production scripts/run_synpp.py runner, starting with
+    donor OFF and donor ON in the incoming checkout. For resident targets use the integration
+    checkout and keep each arm's own donor cache. Comparison data and per-person traces stay in the
+    restricted run directory; relative paths below refer to that directory. The private handoff in
+    the original plan records its exact location and the locked interpreter. Outputs and cache metadata
+    are under off/cache and on/cache. The log names are logs/donor-off.launch.log,
+    logs/donor-on.launch.log, logs/audit-donor-off-expanded.log, logs/audit-donor-on.log,
+    logs/audit-availability-on.log, logs/donor-source-change.json and logs/audit-resident-frozen.log.
+    The follow-up retained both arm caches and runs one target at a time with two PopulationSim
+    workers in both arms. The worker setting changed before either fit started. The same keys
+    for the PopulationSim and sampled checkpoints are used by the final target and all applicable
+    predecessor targets. Staged config digests and stage keys are in logs/resident-staged-config.sha256
+    and logs/resident-staged-keys.json. Target-specific server logs use logs/staged-<phase>-<arm>.*.
+    In private laptop WSL2 the config hashes and cache verifications are in logs/local-config.sha256,
+    logs/local-checkpoint-hashes.json and logs/local-cache-{off,on}.log. Run outputs are isolated
+    under local-runs/{off,on}/cache and local-runs/{off,on}/popsim_work. See
+    logs/local-population.launch.log, logs/local-resident.launch.log and logs/local-<phase>-<arm>.*
+    for phase timestamps, resource samples and exit codes. The four phases are PopulationSim,
+    sampling, trips and education. Their config paths and the private root are in the local handoff. The final target SHA-256 digests are
+    1714238cb3d5c19e92de7d6a6936c6932f4d5125f51ae7584c18bfa8ebd22950 (OFF) and
+    7aa85bc97d3ec6f3e91b15956c33dad12e844ae6fe5f70933a51c2a57a26dbb6 (ON).
+classification:
+- ab_test
+status:
+  execution: completed
+  notes: >-
+    The two final-code donor refreshes exited 0 on the comparison host with their original digests.
+    The host coordinator stopped before PopulationSim. Both full resident arms then completed
+    on the laptop in private WSL2. All eight phase exit codes are 0. OFF ran from 20:36:50 to
+    20:44:20 CET through sampling. ON ran from 20:44:20 to 21:54:57 CET through sampling.
+    The separate OFF and ON trips and education targets ran from 21:54:57 to 22:26:38 CET.
+    The new ON fit completed 60 of 60 batches in 1h03m24s. OFF reused all 60 by input fingerprint.
+validation:
+- metric: donor preparation OFF parity
+  reference: frozen production completed donor stage and both original Parquet traces
+  result: >-
+    On locked Linux, donor OFF completed in 19m 42s with peak RSS 7,521,500 KiB. Household and person
+    frames matched exactly in schema, row order and values. The binary stage pickle and both Parquet
+    traces matched. Weekday trace SHA-256 8e155be737e07363b1fcf3f5513c24d2fe0fdffc6d08678e751b4dc4927ef184;
+    ordinary trace SHA-256 c5ea2a9137b6d1e402a2024f2832218e7f149aeccf8e235660d8bcb24ecf49cf.
+- metric: frozen donor lineage and conservative household availability
+  reference: frozen production completed donor cache and raw MiD 2023 B1
+  result: >-
+    No unresolved profiles among 485,709 rows. There were 193,289 foreign days and 292,420 original
+    days. The foreign days included 2,200 transfers of a confirmed driving day to a restricted person
+    and 1,032 transfers from ages 14+ to ages 6–9. The 2,200 transfers include 1,054 whose pair
+    satisfies the earlier broad role, age and employment classes. There were 76 reported driving contradictions
+    on original days. Among 62,572 weekend households, 60,683 had a whole-household option in the
+    conservative pool of 105,760 all-original usable weekday households with the final constraints.
+    Under the earlier broad rule, 61,391 weekend households had a complete option.
+    Across regions, all 138,777 weekend members and all 74,662 ordinary remaps had a compatible
+    mobile respondent. The minimum mobile counts were three and two respectively.
+- metric: frozen source-day and education assignment reconciliation
+  reference: frozen resident trip and education assignment caches and raw MiD 2023 B1
+  result: >-
+    1,129,483 sampled residents, 999,956 with trips, 129,527 without trips. There were 3,633,204 trip
+    rows, of which 3,431,229 were observed. Every observed key matched raw Wege and the original
+    supplier pair, with zero unresolved supplier profiles. There were 576,177 work or education
+    candidates and 196,891 education assignments. Of 14,468 adult assignments, 5,821 used an observed
+    education arrival from a pupil, apprentice or student. The final donating paths contributed
+    4,106 weekend, 1,697 ordinary and 18 late. Westerbeck had 19 of 44 adult assignments with
+    this transfer and 173 separate primary school assignments. Observed source-day education arrivals
+    numbered 17,964 regionally and 53 in Westerbeck, all with arrival times. In frozen resident
+    stage B, all 3,489 unfixable cases received a chain and zero became trip-less. No experienced
+    iteration-20 counts are inferred from the source-day arrivals.
+- metric: donor comparison ON versus OFF
+  reference: same-tree donor OFF with the same production inputs
+  result: >-
+    ON finished in 20m 02s with peak RSS 7,693,700 KiB. Both arms include 218,097 households and
+    485,709 prepared rows, including 65,042 mirror members. Each arm reconciles 292,420 original
+    and 193,289 foreign days with zero unresolved profiles. In OFF, the foreign days include
+    20,612 role, 19,391 age-band and 34,418 employment mismatches, and 2,200 restricted driver
+    transfers. The ON count is 0 of 193,289 for each rule. Separately, ON has 0 violations and
+    0 unresolved cases in 138,777 weekend and 54,512 ordinary draws. Both arms retain 76 survey
+    contradictions on original days. Among 98,524 known non-employed recipients with foreign
+    days in each arm, recipients with a retained own-workplace leg fell from 12,446 to 3,092
+    and those legs fell from 13,550 to 3,344. Original days retained 4,902 such legs among 4,511
+    recipients in both arms. The built-in lift diagnostic
+    reports 1,206 versus 1,204 out of 14,548 respondents declaring they never travel as passengers.
+    In OFF, all 62,572 weekend households drew a whole household (51,914 jointly observed,
+    10,658 assembled). In ON, 60,976 drew a whole household (54,713 jointly observed,
+    6,263 assembled). The other 1,596 produced 7,288 individual draws with no exhaustion.
+    The geography audit checked all 7,288 draws against the first nonempty tier with no mismatches.
+    There were 7,286 exact-type draws and two at the first wider tier, 72 to 73 and 73 to 74.
+    The 20,150 repeated weekend-to-ordinary substitutions in OFF fell to zero in ON. The ON
+    ordinary pass completed 44,476 mobile-pool and 10,036 any-pool draws with no exhaustion.
+    Unique diaries across weekend draws changed from 86,345 to 82,545, and across ordinary draws
+    from 47,354 to 37,581. The final source pair changed for 190,454 of 485,709 host rows.
+- metric: integration, fixture OFF equivalence and cache prerequisites
+  reference: frozen production revision and shared synthetic inputs
+  result: >-
+    Fixture OFF traces and complete donor and trip frames match the frozen revision at the two
+    stage entry points with shared inputs, including both trip-validation modes. The trip output
+    has 833 rows, 54 columns, 50 replaced legs, 49 closures and one imputed leg, SHA-256
+    bf49e6436f3464d7d76e39c0d436048458c342a2dfe28243de47eb7a8a02c6cb.
+    A first comparison sourced separately generated fixtures, whose demographic draws differed
+    because the sets of raw extra columns consumed different amounts of the fixture RNG.
+    Verified next-RNG evidence from the earlier donor tests still applies to the unchanged donor
+    implementation. With other settings and paths fixed, the switch changes the cache keys of
+    completed donor, PopulationSim, sampled, trips, enriched and education assignment. The helper
+    and trip reference-file tokens are present and identical across arms. Actual donor content
+    digests differ (OFF e02f9c3bb69cc856b35b03e5b70d21159abdca5e5dba1c3c62ff03c5cd8aa031,
+    ON 4493a72f51ef6ae682bc05470ab9d00ff34e11a408546ea61823e185100c6636).
+    The integration regression exercises the PopulationSim signature and per-batch invalidation
+    on a changed projected participation seed and validates both resident branches with the
+    current donor lineage. Each resident cache contains its own donor output plus 24 valid
+    physically copied static prerequisites (343,472,661 bytes per arm verified against stored
+    content digests). At this preparatory checkpoint downstream outputs were still pending. Final parent hashes are reconciled below.
+    WSL2 regression at the clean executable-code commit passed 14,146 tests, skipped 354 and
+    deselected four pipeline cases. The previous session had the same skipped cases, primarily
+    dependent on local or restricted data. Focused Windows verification passed 232 with zero skipped.
+    The documentation build and check reported 0 FAIL. PR CI remains pending.
+    Two real-data in-commuter smoke tests skipped in WSL2 were run on the locked host and failed
+    identically at the integration revision and the frozen production revision. The full-donor test
+    context omits the day-placement warning setting; the 1,000-household smoke expects every
+    sampled person to remain, but the donor builder filters three inconsistent day placements
+    (1,969 retained of 1,972). Both logs and JUnit results are retained under logs/real-mid-smokes*
+    in the comparison directory.
+- metric: minimum resident computation and frozen fit reuse
+  reference: frozen stage metadata, measured memory and the archived PopulationSim education seed
+  result: >-
+    The verified 35-stage resident graph has 24 valid unchanged cache entries in each arm.
+    The two earlier donor entries devalidate at the final executable revision through the trips
+    helper token. Donor-only refreshes use the exact same arm keys and compare the refreshed
+    outputs with the previously measured digests. The archival outputs remain available for
+    comparison. The production PopSim education flag was reproduced for all 485,709 host rows
+    of archived batch_000 in OFF. ON changes that flag for 21,941 host rows, with 11,436 losing
+    participation and 10,505 gaining it. These include 4,903 aged 0–5, 8,333 aged 6–17 and
+    2,337 students aged 18 or older. All 60 unstratified batches receive the complete seed,
+    so the frozen fit cannot be reused for ON. The 60 OFF final outputs and archived input
+    fingerprints were physically copied. The production runner checks their configuration and
+    full input fingerprints before reuse. The local OFF run accepted all 60 fingerprints at 20:41:48
+    CET, ran no new OFF solver jobs and merged all 60 completed batches without skips in the merge.
+    No frozen sampled or location table was assigned to
+    a new stage key. The historical trip stage log contains 33 single-process observations,
+    with peak sampled RSS 24.92 GiB and high-water RSS 27.84 GiB. For PopulationSim, the
+    main process reached 17.14 GiB high-water RSS before workers started. During the solver
+    phase it reached 2.00 GiB sampled RSS. At most 14 solver workers ran within the 29-process
+    tree, and the highest single-solver high-water RSS was 3.40 GiB. The driver peaks describe
+    separate phases. Lower batch concurrency reduces the parallel solver footprint, while the
+    trip stage has its separate single-process peak. See logs/resident-stage-resource-concurrency.json.
+    Sources are logs/resident-education-seed-parity-verified.log, logs/resident-minimum-dag.log,
+    logs/resident-stage-resource-baseline.json and logs/resident-staged.launch.log.
+- metric: full resident OFF parity and cache lineage
+  reference: frozen production stage output hashes, local phase logs and within-arm dependency metadata
+  result: >-
+    The seven local OFF stage pickles for completed donors, fitted population, sampled population,
+    trips, enriched persons, primary candidates and education assignments are byte-identical.
+    The only output directory digest differences among those checkpoints are the PopulationSim report
+    (three output paths) and the education report (distance aggregates differ by at most 1.03e-12 km).
+    The PopulationSim student Kreis target CSV and donor traces are byte-identical. Both arms have
+    35 output records whose parent digests match the actual caches. Local evidence is
+    logs/local-off-frozen-digests.json, logs/local-off-frozen-{popsim,education}-sidecars.log
+    and logs/local-final-stage-lineage.json. OFF and ON PopulationSim took 7m19s and 1h10m26s
+    including population expansion. OFF and ON trips took 9m04s and 9m27s with 27.24 and
+    27.11 GiB maximum RSS; the final education targets took 6m34s and 6m37s.
+- metric: full resident coverage and observed supplier provenance
+  reference: same-tree OFF, with all OFF audit inputs identical to the already audited frozen outputs
+  result: >-
+    OFF and ON sampled residents number 1,129,483 and 1,129,477; 999,956 and 999,916 have trips;
+    129,527 and 129,561 have none. Trips including generated rows number 3,633,204 and 3,632,872.
+    All 3,431,229 OFF and 3,430,566 ON observed legs resolve exactly to survey keys and agree with
+    the audited supplier pair. There are zero unresolved people in both arms. Among 387,522 OFF and
+    416,804 ON residents with foreign observed days, role violations are 40,198 and 0, age-band
+    violations 34,489 and 0, employment violations 43,649 and 0 and restricted-driving violations
+    6,155 and 0. Original-day restricted-driving observations are 214 and 215. The independent
+    passenger-access class difference is 25,827 and 30,256. Non-employed residents with a foreign
+    day containing a recorded own-workplace leg number 11,319 and 5,783. Stage B matched 3,489 of
+    3,489 OFF cases and 3,907 of 3,907 ON cases, with zero empty pools, first-key shortfalls,
+    unexpected matching failures or newly trip-less residents. Arm aggregates are in
+    local-runs/{off,on}/analysis/resident-provenance.json and the trips logs.
+- metric: assigned education places and planned education arrivals
+  reference: same-tree OFF and frozen adult education location inventory
+  result: >-
+    OFF and ON have 576,177 and 574,725 people with work or education candidates, and 196,891
+    and 197,108 education assignments. Adult assignments decrease from 14,468 to 11,567.
+    Of these, 5,821 OFF and zero ON use an observed education diary from a different role,
+    with zero unresolved in either arm. The corresponding foreign-observed adult denominators
+    are 8,790 and 4,155. The OFF violations split into 4,106 weekend, 1,697 ordinary and 18 late
+    replacements. ON records 7,412 original adult assignments and 2,485 weekend, 1,617 ordinary
+    and 53 late foreign assignments. Westerbeck assigns 44 and 24 adults, with 19 and zero
+    cross-role cases and 27 and 8 foreign observed cases. The observed education-bound arrivals
+    number 17,964 and 14,283 regionally, and 53 and 33 at Westerbeck, with no missing arrival
+    times. All 403 adult sites have assigned people in both arms. The existing site inventory
+    labels the assignments and independently confirms every OFF site count.
+    Source-day arrival-hour bins are in each arm's resident-provenance.json. The aggregate
+    location and school-type table is logs/local-adult-education-by-site.csv.
+- metric: donor reuse and fitted participation controls
+  reference: local trace aggregates and the existing PopulationSim batch diagnostics
+  result: >-
+    Joint observed weekend household days increase from 51,914 of 62,572 household-route matches
+    to 54,713 of 60,976. Assembled days decrease from 10,658 to 6,263. The 7,286 same-type ON weekend
+    individual draws use 6,481 actual respondents with at most eight draws per respondent.
+    The two wider-tier draws use two distinct respondents. The ordinary pass uses 47,354 actual
+    respondents in 74,662 OFF draws and 37,581 in 54,512 ON draws. See logs/local-donor-reuse.json
+    and the archived donor-workplace-household.json. The two fits have identical targets for all
+    123 controls across the 60 batches. Weighted absolute percentage error across controls rises
+    from 0.221% to 0.225% at Kreis, 0.561% to 0.562% at 1 km and 12.199% to 12.220% at 100 m.
+    The Kreis measure sums the absolute errors of apportioned batch targets. The student 30+
+    category (target 1,975, synthetic 1,971 and 1,979) changes from 3.716% to 4.699%.
+    The working-student 18–29 category (target 4,748, synthetic 4,743 and 4,744) changes from 2.926%
+    to 3.534%. Both diagnostics report the same two seed coverage warnings for school and vocational
+    qualifications. Their optional persons_18plus input consistency comparison is skipped in all
+    60 batches in each arm because the column is absent. Diagnostics used the final integer
+    expansions without archived solver checkpoint stores. Tables are under
+    local-runs/{off,on}/analysis/popsim_fit. Paired residuals are in logs/local-control-fit-off-on.csv.
+- metric: independent branch review and source lineage
+  reference: integrated parent 11ef658b through 81300535, raw MiD respondents and legs, both final resident caches
+  result: >-
+    Implementation verdict: accept the three MiD replacement paths. Household selection tests the
+    actual sources of every member slot for type, class and driver-free capacity before the H_GEW
+    draw. The individual paths retain P_GEW and the applicable weekday or mobile/any pool.
+    All 7,288 chosen source types agree with the original respondents. Late repair compares the
+    sampled target to the observed supplier after time repair, preserves the other valid chains
+    and copies the full selected chain. Of 996,009 valid ON donor residents, zero were excluded for
+    incomplete or conflicting evidence. The source-dependent defaults, OFF RNG/trace fixtures,
+    adapter schema and cache invalidation agree with the design. Reused the final-code Linux
+    regression and Windows checks recorded above. The review found no release-blocking code defect.
+    Independent joins using the raw person pair matched sampled age, main status, licence and
+    passenger access in every resident. Raw person age and main status also agreed with the Wege
+    fields on every observed leg. For copied days the leg keys agreed with the sampled chain donor's
+    source pair. Including trip-less residents, 421,309 OFF and 457,599 ON had a foreign final day.
+    OFF role, age, employment and driving contradictions on that denominator numbered 42,405,
+    36,641, 51,681 and 6,155. ON had zero in all four, with all profiles resolved. Every arm's
+    education-person set from either purpose column equalled the set of assigned resident IDs.
+    Of 3,218 OFF adult assignments finally supplied by ordinary replacement, 595 had previously
+    drawn a weekend replacement. Of the 1,697 cross-role cases within those 3,218, 334 had both
+    draws. Each counts once at the last supplier.
+- metric: selection effects and residuals under the new constraints
+  reference: both completed-donor reports, weekday and ordinary traces, raw respondent and resident-trip joins
+  result: >-
+    Joint household days were checked for distinct people from one survey household sharing the
+    reporting year, week and weekday. After the ordinary pass, 45,630 OFF versus 54,713 ON
+    household-route selections still met that definition. The 51,914 OFF count above is immediately
+    after the weekend draw. Student targets received student days on 4,011/4,416 OFF household
+    pairs versus 3,892/3,892 ON, on 558/558 ON individual weekend draws and on all ordinary draws
+    (2,341 OFF, 1,709 ON). Among foreign observed resident days the passenger-access difference
+    rose from 6.66% to 7.26%. The composition shifted toward the household path, where the count
+    rose from 24,375/199,262 to 28,928/257,321 even as the within-path rate fell. Ordinary draws
+    had 1,124/184,771 and 718/133,941, late replacements 328/3,489 and 398/3,907, and the new
+    weekend individual path 212/21,635 ON. The separate never-passenger lift counts are above.
+    The 5,783 ON non-employed residents with a foreign own-workplace leg received 6,219 such legs
+    from people in non-employed main-status classes themselves, including students and retirees.
+    OFF had 12,486 such legs in 11,319 recipients. Main-status class and observed workplace
+    purpose measure different attributes. The 215 restricted ON original drivers are retained
+    survey reports. The small increase in spatial fitting error and the increased passenger-class
+    mismatch are tradeoffs for the maintainer's activation decision.
+- metric: adult education participation and limits on school attendance inference
+  reference: paired source trips and assignment registers, SrV 2023 persons and trips, frozen iteration-20 site and hour tables
+  result: >-
+    Scientific verdict: accept elimination of the specified foreign-day incompatibilities and
+    the measured change in planned destinations for this production configuration and seed.
+    Compatible adult assignments increased from 8,647 to 11,567 while the 5,821 cross-role
+    assignments disappeared. The two populations were fitted separately. All 14,283 ON observed
+    education-bound legs of those adults carried MiD W_ZWECK 3 (training establishment/school),
+    including all 33 at Westerbeck. A total of 2,471 ON adult assignments still had a supplier
+    with a different detailed main status inside the permitted classes. Among the 403 sites,
+    primary-only register institutions received 6,078 OFF and 4,765 ON adult assignments.
+    At the Westerbeck primary school the primary cohort was 173/183 and the adult cohort 44/24 (OFF/ON).
+    Source-day adult legs arriving at 06:00 through 08:59 numbered 32/20 at the site, within
+    totals of 53/33. Historical iteration 20 recorded 40 adult visitors and 49 starts there,
+    and 13,705 visitors and 17,044 starts regionally. ON ends at synthesis. School-register
+    membership and distance cannot establish a course, provider or attendance at the chosen site.
+    The municipal directory locates the primary school at Am Felde 2. Die Sassenburg 01/2026,
+    page 22, advertises evening courses at the IGS, Hauptstrasse 110, a different institution.
+    For the archived SrV plausibility comparison, select present residents aged 20 or older
+    with known main status outside 8/9/10 in the same 44 municipalities (residential ARS to AGS).
+    Adult assignments changed from 9,480/576,602 (1.64%) to 7,587/576,615 (1.32%). The independent
+    SrV query selected MITTL_WERKTAG=1, E_ANZ_WEGE>=0, GEWICHT_P_ZENSUS>=0, V_ALTER>=20 and
+    positive V_ERW outside 6/7/8. An E_ZWECK_9 education destination of 3 or 4 was reported by
+    191/13,355, or 1.47% person-weighted. This is a related regional participation reference.
+    Validation of attendance at individual facilities requires provider evidence. The
+    diary_plan_match feature assessment points to this completed resident comparison and
+    records the remaining external validation question.
+issues: []
+decisions:
+- ADR-0211
+- ADR-0157
+- ADR-0226
+notes: >-
+  This run measures the change in sampled residents, recorded diary provenance, fits and planned
+  education destinations. The historical iteration-20 experienced starts are a separate measurement.
+  The change in attendance and the suitability of individual facilities are outside the paired run.
+  Session 5b recommends enabling the rule for MiD synthesis. Production activation remains a maintainer decision.
+source: >-
+  Production overlay and locked environment, the repository launcher, the saved frozen stage outputs
+  and the parameterized audit scripts in the restricted comparison run directory.

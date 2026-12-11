@@ -361,6 +361,9 @@ _HELPER_MODULES: Tuple[Any, ...] = (
 #: function-level import of that audit, is hashed as a module object in _HELPER_MODULES,
 #: through the module-level import added for exactly that.
 _DEFERRED_HELPER_MODULE_NAMES = (
+    # Weekend diary matching reuses the RegioStaR-2 mapping.
+    "braunschweig.data.bbsr.regiostar",
+    "braunschweig.popsim.stratum",
     # plan_validation and trips read the MiD day placement (issue #709 cleanup, ADR-0220).
     "braunschweig.popsim.mid_day_placement",
     "braunschweig.parallelism",

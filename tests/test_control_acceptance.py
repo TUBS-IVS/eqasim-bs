@@ -650,6 +650,7 @@ def test_the_evaluation_view_defaults_equal_the_stage_defaults():
     view = _script()._ConfigView({}, {})
     assert view.config(ck.KEY_CONTROL_TIERS) == ck.DEFAULT_CONTROL_TIERS
     assert view.config(ck.KEY_CONTROLS_SOURCE) == ck.DEFAULT_CONTROLS_SOURCE
+    assert view.config(ck.KEY_STUDENT_EDUCATION_ROLE_SPLIT) == ck.DEFAULT_STUDENT_EDUCATION_ROLE_SPLIT
 
 
 def test_a_group_with_nan_age_bounds_is_computed_once_for_repeated_margins(monkeypatch):

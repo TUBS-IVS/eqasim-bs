@@ -138,7 +138,7 @@ def base_columns(**family_kwargs: Any) -> list[str]:
     """
     _, base_cols = stage._build_control_frame(
         controls_source=CONTROL_SOURCE, controls_path=None, source_name=SEED_NAME,
-        control_tiers=CONTROL_TIERS, employment_grid_on=False, active_entry_names=[],
+        control_tiers=CONTROL_TIERS, employment_grid_on=False, active_entries=[],
         importance_profile=IMPORTANCE_PROFILE, fine_teen_age_bands=FINE_TEEN_AGE_BANDS,
         ownership_grid_on=False, **family_kwargs)
     return base_cols

@@ -173,6 +173,9 @@ _HELPER_MODULES = (
 # and hashing trips' own source cannot see a change on the other side of that import, the
 # same one-edge-further-out reason the chainsolver stage hashes trips itself.
 _DEFERRED_HELPER_MODULE_NAMES = (
+    # Weekend diary matching reuses the RegioStaR-2 mapping.
+    "braunschweig.data.bbsr.regiostar",
+    "braunschweig.popsim.stratum",
     # plan_validation and trips read the MiD day placement (issue #709 cleanup, ADR-0220).
     "braunschweig.popsim.mid_day_placement",
     # time_imputation reads the MiD next-day rule (mid_next_day_offsets) from work_time_classes (issue #709).

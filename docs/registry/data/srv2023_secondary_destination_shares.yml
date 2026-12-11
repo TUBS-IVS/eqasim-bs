@@ -24,7 +24,7 @@ storage:
   committed: true
   local_only: false
 verification:
-  verifier_entry: B18
+  verifier_entry: B19
   notes: |
     Committed with the checkout (git add -f past the eqasim-data/* rule, under the SrV aggregate entry of the
     .gitignore comment). tests/test_srv_secondary_destinations.py checks the purpose mapping against the codebook

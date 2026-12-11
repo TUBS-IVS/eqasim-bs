@@ -86,6 +86,11 @@ function), the control definition (``E_ZWECK_9`` in :data:`EDUCATION_E_ZWECK_9`,
 table uses it) drives the day factor and every control target.
 :func:`build_parameter_table` returns the SrV share of adult students with an education leg under
 both in its diagnostics, so a difference is visible and nobody mixes the two.
+
+Issue #746 adds :func:`education_status_labels` (the status label per person, the one source of
+the education status table) and :func:`build_education_leg_by_role`: the education-leg share of the
+non-students split into apprentices, pupils and the other non-students (ages 18 to 29 and 30 and
+over, plus the 30plus non-students per Kreis), for the role controls of the population synthesis.
 """
 from __future__ import annotations
 
@@ -94,7 +99,9 @@ import logging
 import numpy as np
 import pandas as pd
 
-from braunschweig.calibration.srv_distance_targets import (WOLFSBURG_KREIS, ZGB_KREISE,
+from braunschweig.calibration.srv_distance_targets import (EDUCATION_PURPOSES,
+                                                            PURPOSE_OTHER_EDUCATION,
+                                                            WOLFSBURG_KREIS, ZGB_KREISE,
                                                             bootstrap_emd_noise_floor,
                                                             kreis_from_ags,
                                                             weighted_band_shares)
@@ -283,6 +290,25 @@ EDUCATION_LEG_BY_STATUS_COLUMNS = ["code", "level", "group", "age_range", "n_unw
                                    "n_with_leg_unweighted", "weight_sum", "share",
                                    "n_effective", "se_share"]
 
+# Education leg by role (issue #746): the non-students of the by-status table split by their own
+# activity status, the roles the adult-education entries of the population synthesis use.
+EDUCATION_LEG_BY_ROLE_TABLE = "srv2023_education_leg_by_role.csv"
+ROLES = ("apprentice", "pupil", "other")          # V_ERW 8, 6, every other non-student
+ROLE_NON_STUDENT = "non_student"                  # the three roles together
+# Status label (:data:`STATUSES`) -> role; "student" has no role (V_ERW 7 is the student layer).
+ROLE_BY_STATUS = {"apprentice": "apprentice", "pupil": "pupil", "employed": "other",
+                  "other": "other"}
+# The two age ranges of the table: the 18_29 and the 30plus range of EDUCATION_AGE_RANGES.
+ROLE_AGE_RANGES = EDUCATION_AGE_RANGES[1:]
+# Destination of the education leg: V_ZWECK 3 to 6 = Kita, Grundschule, weiterfuehrende Schule,
+# Berufs-/Fach-/Hochschule (EDUCATION_PURPOSES); 7 = "Andere Bildungseinrichtung".
+FORMAL_DESTINATION_V_ZWECK = frozenset(EDUCATION_PURPOSES)
+OTHER_INSTITUTION_V_ZWECK = frozenset({PURPOSE_OTHER_EDUCATION})
+EDUCATION_LEG_BY_ROLE_COLUMNS = ["code", "level", "age_range", "role", "n_unweighted",
+                                 "n_with_leg_unweighted", "weight_sum", "weight_with_leg",
+                                 "share", "n_effective", "se_share",
+                                 "share_formal_destination", "share_other_institution"]
+
 
 # --------------------------------------------------------------------------- helpers
 def _require_columns(frame: pd.DataFrame, required, name: str) -> None:
@@ -470,6 +496,24 @@ def _share_row(level: str, code: str, adults: pd.DataFrame) -> dict:
 
 
 # --------------------------------------------------------------------------- education status
+def education_status_labels(universe: pd.DataFrame) -> pd.Series:
+    """Activity status label of every person of ``universe``, on its index.
+
+    Precedence: ``student`` (V_ERW 7), ``pupil`` (6), ``apprentice`` (8, although 8 is in
+    :data:`srv_plan_structure.EMPLOYED_V_ERW`), ``employed`` (the rest of that set), ``other``
+    (:data:`STATUSES`). A person whose ``V_ERW`` is missing or negative has no status (NaN), never
+    ``other``. The one source of the labels of :func:`build_education_status_table` and the
+    ``status`` argument of :func:`build_education_leg_by_role`.
+    """
+    code = universe["V_ERW"]
+    labels = pd.Series(np.select(
+        [code == STUDENT_V_ERW, code == PUPIL_V_ERW, code == APPRENTICE_V_ERW,
+         code.isin(EMPLOYED_V_ERW)], list(STATUSES[:4]), default=STATUSES[4]),
+        index=universe.index, dtype=object)
+    labels[~(code.notna() & (code >= 0)).to_numpy()] = np.nan
+    return labels
+
+
 def build_education_status_table(universe: pd.DataFrame,
                                  legs: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
     """Activity status of the adults with an education leg, per age band, region level.
@@ -482,10 +526,7 @@ def build_education_status_table(universe: pd.DataFrame,
     readable, diagnostics = _drop_unreadable_employment(universe)
     education_pids, leg_diagnostics = persons_with_purpose(legs, EDUCATION_E_ZWECK_9)
     with_education = readable[readable["pid"].isin(education_pids)].copy()
-    code = with_education["V_ERW"]
-    with_education["status"] = np.select(
-        [code == STUDENT_V_ERW, code == PUPIL_V_ERW, code == APPRENTICE_V_ERW,
-         code.isin(EMPLOYED_V_ERW)], list(STATUSES[:4]), default=STATUSES[4])
+    with_education["status"] = education_status_labels(with_education)
     rows = []
     n_in_bands = 0
     for band, minimum, maximum in STATUS_AGE_BANDS:
@@ -1265,6 +1306,89 @@ def build_education_leg_by_student_status(universe: pd.DataFrame,
                 "%s", _LOG_TAG, len(adults),
                 ", ".join("%s %.4f (n %d)" % (row["group"], row["share"], row["n_unweighted"])
                           for _, row in region.iterrows()))
+    return table, diagnostics
+
+
+def build_education_leg_by_role(universe: pd.DataFrame, legs: pd.DataFrame,
+                                status: pd.Series) -> tuple[pd.DataFrame, dict]:
+    """Share of the non-students with an education leg by role, ages 18 to 29 and 30 and over.
+
+    ``status`` is :func:`education_status_labels` of ``universe`` (same index). The role of a
+    person follows its own status: ``apprentice`` (V_ERW 8), ``pupil`` (6), ``other`` (every other
+    non-student, :data:`ROLE_BY_STATUS`); students (V_ERW 7) are in no row, persons with an
+    unreadable ``V_ERW`` are excluded and counted like everywhere here. Education leg: ``E_ZWECK_9``
+    in :data:`srv_participation_universe.EDUCATION_E_ZWECK_9`, the control definition of
+    :func:`build_education_leg_by_student_status`; ``legs`` also needs ``V_ZWECK``.
+    ``share_formal_destination`` is the weighted share of the base with an education leg whose
+    ``V_ZWECK`` is in :data:`FORMAL_DESTINATION_V_ZWECK` (Kita to Hochschule),
+    ``share_other_institution`` the share with one in :data:`OTHER_INSTITUTION_V_ZWECK`; a person
+    with both is in both, so the two need not add up to ``share``.
+
+    Rows (:data:`EDUCATION_LEG_BY_ROLE_COLUMNS`): for :data:`REGION_CODE` every age range of
+    :data:`ROLE_AGE_RANGES` times every role of :data:`ROLES`; for the age range ``30plus`` the
+    role :data:`ROLE_NON_STUDENT` (the three roles together) per ZGB Kreis (Wolfsburg, not
+    surveyed, a zero row with NaN shares) and for the region. ``weight_sum`` is the weight of the
+    base, ``weight_with_leg`` the weight of the persons with a leg (expanded persons),
+    ``n_effective`` the Kish size of the base. A share is NaN, never 0.0, for an empty base.
+    """
+    _require_columns(legs, ["V_ZWECK"], "legs")
+    if not status.index.equals(universe.index):
+        raise ValueError("status must carry the index of the universe (education_status_labels)")
+    readable, diagnostics = _drop_unreadable_employment(universe)
+    n_missing_age = int(readable["age"].isna().sum())
+    _log_exclusion("education leg by role: valid age (no age, no adult)", n_missing_age,
+                   len(readable))
+    diagnostics["n_adults_missing_age"] = n_missing_age
+    adults = _adults(readable)
+    adults["status"] = status.loc[adults.index]
+    adults["role"] = adults["status"].map(ROLE_BY_STATUS)
+    adults = adults[adults["role"].notna()].copy()    # drops the students
+    education_pids, leg_diagnostics = persons_with_purpose(legs, EDUCATION_E_ZWECK_9)
+    diagnostics.update(leg_diagnostics)
+    education_legs = legs[pd.to_numeric(legs["E_ZWECK_9"], errors="coerce").isin(
+        sorted(EDUCATION_E_ZWECK_9))]
+    destination = pd.to_numeric(education_legs["V_ZWECK"], errors="coerce")
+    adults["has_leg"] = adults["pid"].isin(education_pids)
+    adults["has_formal"] = adults["pid"].isin(
+        set(_person_ids(education_legs[destination.isin(sorted(FORMAL_DESTINATION_V_ZWECK))])))
+    adults["has_other_institution"] = adults["pid"].isin(
+        set(_person_ids(education_legs[destination.isin(sorted(OTHER_INSTITUTION_V_ZWECK))])))
+    by_kreis = _groups_by_kreis(adults, ZGB_KREISE, "education leg by role")
+
+    def row_of(level, code, members, age_range, role):
+        weight = members["weight"].astype(float)
+        mask = members["has_leg"].to_numpy()
+        share, n_effective, se = _share_with_error(weight, mask)
+        return {"code": code, "level": level, "age_range": age_range, "role": role,
+                "n_unweighted": int(len(members)), "n_with_leg_unweighted": int(mask.sum()),
+                "weight_sum": float(weight.sum()), "weight_with_leg": float(weight[mask].sum()),
+                "share": share, "n_effective": n_effective, "se_share": se,
+                "share_formal_destination": _weighted_share(weight, members["has_formal"]),
+                "share_other_institution": _weighted_share(weight,
+                                                           members["has_other_institution"])}
+
+    def in_range(frame, minimum, maximum):
+        return frame[(frame["age"] >= minimum) & (frame["age"] <= maximum)]
+
+    rows = []
+    for age_range, minimum, maximum in ROLE_AGE_RANGES:
+        region = in_range(adults, minimum, maximum)
+        for role in ROLES:
+            rows.append(row_of(LEVEL_TOTAL, REGION_CODE, region[region["role"] == role],
+                               age_range, role))
+    age_range, minimum, maximum = ROLE_AGE_RANGES[-1]
+    for code in ZGB_KREISE:
+        rows.append(row_of(LEVEL_KREIS, code, in_range(by_kreis[code], minimum, maximum),
+                           age_range, ROLE_NON_STUDENT))
+    rows.append(row_of(LEVEL_TOTAL, REGION_CODE, in_range(adults, minimum, maximum), age_range,
+                       ROLE_NON_STUDENT))
+    table = pd.DataFrame(rows, columns=EDUCATION_LEG_BY_ROLE_COLUMNS)
+    diagnostics["n_non_students_adult"] = int(len(adults))
+    region_rows = table[(table["code"] == REGION_CODE) & (table["age_range"] == "30plus")]
+    logger.info("%s education leg by role: %d adult non-students; region 30plus education-leg "
+                "share %s", _LOG_TAG, len(adults),
+                ", ".join("%s %.4f (n %d)" % (row["role"], row["share"], row["n_unweighted"])
+                          for _, row in region_rows.iterrows()))
     return table, diagnostics
 
 

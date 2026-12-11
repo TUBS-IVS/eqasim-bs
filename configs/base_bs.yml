@@ -67,12 +67,15 @@ config:
   # Building-level activity potentials (OSM/ALKIS redistribution, TUBS-IVS
   # Activities-and-Potentials-Calculation-Pipeline). Aggregate references
   # (Census SvB, NDS) stay authoritative; the gpkg supplies the within-zone
-  # building weight. Production reads release 2025b: the work weights of the 2025
-  # release (ADR-0216, data record building_potentials_workplaces_2025); every other
-  # potential is identical with the delivered file (braunschweig/buildings/08_redistribution.gpkg,
-  # set it here to switch back). Local-only GeoPackage (layer `buildings`, read directly
-  # by the building_potentials stage).
-  building_potentials_path: braunschweig/buildings/releases/2025b/workplace_potentials.gpkg
+  # building weight. Production reads release 2025c (owner's decision of 2026-12-11, issue #748; ADR-0231,
+  # data record building_potentials_2025c): release 2025b plus the dated site corrections, the uniform retail
+  # plausibility rule and the removal of zone components the supplier moved between zones; the municipal work
+  # totals are those of 2025b (ADR-0216); per-building work weights change at the reviewed pins (record building_potentials_2025c). The release folder holds release.json and building_changes.csv beside the file
+  # (the workplace exchange needs both). To switch back set the previous release
+  # braunschweig/buildings/releases/2025b/workplace_potentials.gpkg (with the shift place weights of its fit) or
+  # the delivered file braunschweig/buildings/08_redistribution.gpkg. Local-only GeoPackage (layer `buildings`,
+  # read directly by the building_potentials stage).
+  building_potentials_path: braunschweig/buildings/releases/2025c/workplace/workplace_potentials.gpkg
   work_building_potentials: true
   secondary_building_potentials: true
   # Part B scorer scale-alignment -- byte-identical defaults until calibrated:
@@ -429,6 +432,10 @@ config:
   braunschweig.population.popsim.student_education_kreis_control: "on"
   braunschweig.population.popsim.student_work_leg_kreis_control: "on"
   braunschweig.population.popsim.student_season_ticket_kreis_control: "on"
+  # ADR-0228 (#746): apprentices, pupils and the other non-students aged 18-29 get their own education
+  # cells, the 30+ cells each Kreis's own 30+ SrV share; the role mix is a held ASSUMPTION (meaning: config_keys.py).
+  braunschweig.population.popsim.student_education_role_split: true
+  braunschweig.population.popsim.student_education_role_mix_path: braunschweig/calibration/education_role_mix_2026-12-07/role_mix_18_29_by_kreis.csv
 
   # --- Plan structure: realisable plan sources, rbW legs, home closure -------
   # Six MiD-ONLY keys (issues #365 / #366 / #367; ADR-0106 / ADR-0107 / ADR-0108).
@@ -485,6 +492,8 @@ config:
   # docs/runs/student-synthesis-smoke-20261127.yml. Volatile (a log threshold only): changing it
   # rebuilds neither completed_donor nor PopulationSim.
   braunschweig.population.popsim.donor_match_student_status: true
+  # donor_match_education_role defaults to true for MiD and false for ENTD.
+  # Set braunschweig.population.popsim.donor_match_education_role: false to reproduce legacy MiD draws.
   braunschweig.population.popsim.donor_match_student_fallback_warn_share: 0.2
   # Exclude MiD reporting days that fell on a public holiday at the residence
   # (feiertag == 1, 5.2 % of weekday diary persons) from plan sources AND from the
@@ -961,6 +970,15 @@ config:
   education_adult_min_age: 30
   education_adult_slope: -0.15
   education_adult_max_radius_km: 30.0
+  # Adult learning venues (#746, ADR-0227): ON, the adult education draw chooses among the committed venues (adult
+  # education centres, professional academies, training sites), weighted by teaching places, with the slope and radius
+  # above; the school buildings are no candidates. OFF is the draw above, byte for byte. ASSUMPTION: taught interest
+  # courses follow the MiD leisure coding and second-chance schools belong to the pupil route, so only the audiences
+  # general and professional count. The weight column is one of weight_low, choice_weight, weight_high (uncalibrated).
+  education_adult_venues_enabled: true
+  education_adult_venues_path: braunschweig/adult_education/adult_education_venues.csv
+  education_adult_venue_audiences: [general, professional]
+  education_adult_venue_weight: choice_weight
 
   # --- Vehicle fleet (all features ON) ---
   vehicles_method: household
