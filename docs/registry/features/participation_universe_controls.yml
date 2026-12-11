@@ -289,7 +289,10 @@ notes: >-
   (key unset, several stage directories, no file) it records population_validation.student_fit as
   skipped in analysis_suite_summary.json, and education_18plus then stays in the universe fit. The
   education_18plus rows leave the universe fit only when the student fit was computed; a run output whose
-  persons table lacks P_TAET keeps them (WARNING) and the suite lists the student fit as failed. The smoke key
+  persons table lacks P_TAET keeps them (WARNING), report.json counts them in
+  education_18plus_kept_without_steering (rows that did not steer the run), and the suite lists the
+  student fit as failed, naming that count. A student targets file lacking one of the columns the fit
+  reads (ars5, control, category, target_share) loses only the student block. The smoke key
   braunschweig.population.popsim.assemble_batches_only (volatile; writes the batch folders and reports,
   then stops before PopulationSim) serves the one-batch smoke of ADR-0211. Refusals, defaults and the
   home areas: popsim/stage/config_keys.py.

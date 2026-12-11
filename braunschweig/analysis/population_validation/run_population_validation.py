@@ -193,7 +193,14 @@ def _load_student_targets(ns) -> pd.DataFrame | None:
             path if path is not None else "none given", STUDENT_TARGETS_FILE)
         return None
     LOGGER.info("Student targets: %s", path)
-    return pd.read_csv(path, dtype={"ars5": str})
+    targets = pd.read_csv(path, dtype={"ars5": str})
+    # Checked once here, so a wrong or hand-made file loses only the student block (the caller logs
+    # this error and drops the targets) and never reaches the universe block's ``control`` lookup.
+    missing = [c for c in PF.STUDENT_TARGET_COLUMNS if c not in targets.columns]
+    if missing:
+        raise ValueError(f"student targets {path} lack column(s) {missing} (has {list(targets.columns)}); "
+                         "the student fit and the education_18plus replacement are skipped")
+    return targets
 
 
 def _git_commit() -> str:
@@ -572,6 +579,10 @@ def run(ns) -> dict:
                     "(it is derived from the realised trips).", frames.prefix)
 
     participation_universe_json = None
+    # Rows of education_18plus left in the universe fit although the student entries replaced that
+    # control in the run (the student fit could not be computed): they compare against a target that
+    # did not steer this run. 0 when none (also when the run's student entries are unknown).
+    education_18plus_kept_without_steering = 0
     if frames.trips is not None:
         try:
             participation_universe = _participation_universe_fit_report(
@@ -591,6 +602,7 @@ def run(ns) -> dict:
                         "entries replaced that control in the run, because the student fit could not be "
                         "computed (see above); these rows compare against a target that did not steer "
                         "this run.", int(replaced.sum()))
+                    education_18plus_kept_without_steering = int(replaced.sum())
             participation_universe.to_csv(out / "participation_universe_fit.csv", index=False)
             participation_universe_json = participation_universe.to_dict(orient="records")
             if participation_universe.empty:
@@ -618,6 +630,7 @@ def run(ns) -> dict:
             LOGGER.exception(
                 "Universe participation fit failed; continuing without it.")
             participation_universe_json = None
+            education_18plus_kept_without_steering = 0
     else:
         LOGGER.info(
             "No %strips.csv at the source; universe participation fit skipped "
@@ -703,6 +716,10 @@ def run(ns) -> dict:
         # A3 of the student design (ADR-0211): FIT CHECK of the student entries, which replace
         # education_18plus; None when the run has no student targets (logged as a WARNING).
         "student_participation_fit": student_json,
+        # Count of education_18plus rows KEPT in participation_universe_fit although the student
+        # entries replaced that control in the run (student fit not computed): those rows are not a
+        # fit to a steering target. Exclude them from any mean over steered controls.
+        "education_18plus_kept_without_steering": education_18plus_kept_without_steering,
         "geo_outputs": {k: str(v) for k, v in geo_paths.items()},
         "fleet_evaluation": _fe_paths,
         "minor_employment": minor_emp,

@@ -461,6 +461,7 @@ def test_run_lists_the_student_entries_in_place_of_education_18plus(tmp_path, mo
     assert student.set_index("category")["realised_share"].to_dict() == pytest.approx(
         {"student": 0.5, "other_edu": 0.0, "other_noedu": 0.5})
     assert report["student_participation_fit"] == student.to_dict(orient="records")
+    assert report["education_18plus_kept_without_steering"] == 0
 
     # The persons table of a run output carries no P_TAET (prod100_cold_20261205): the student fit
     # cannot be computed, so the education_18plus rows it would replace stay, with a WARNING.
@@ -468,9 +469,21 @@ def test_run_lists_the_student_entries_in_place_of_education_18plus(tmp_path, mo
         out, report = _student_run(tmp_path, monkeypatch, "no_taet", ["--student-targets", str(targets)],
                                    drop_person_columns=["P_TAET"])
     assert report["student_participation_fit"] is None
-    assert "education_18plus" in set(pd.read_csv(out / "participation_universe_fit.csv")["control"])
+    kept = pd.read_csv(out / "participation_universe_fit.csv")
+    assert (kept["control"] == "education_18plus").sum() > 0
+    # The kept rows are counted in the report, not only logged (they did not steer this run).
+    assert report["education_18plus_kept_without_steering"] == (kept["control"] == "education_18plus").sum()
     assert any("education_18plus" in r.getMessage() and r.levelno == logging.WARNING for r in caplog.records)
     caplog.clear()
+
+    # A targets file without the 'control' column loses only the student block: the universe fit is
+    # still written (education_18plus kept, nothing known to have replaced it).
+    broken = tmp_path / "broken_targets.csv"
+    pd.DataFrame({"ars5": ["03101"], "category": ["student"], "target_share": [0.5]}).to_csv(broken, index=False)
+    out, report = _student_run(tmp_path, monkeypatch, "broken", ["--student-targets", str(broken)])
+    assert report["student_participation_fit"] is None
+    assert report["participation_universe_fit"]
+    assert "education_18plus" in set(pd.read_csv(out / "participation_universe_fit.csv")["control"])
 
     # Work-leg entry only: no student education entry replaced education_18plus, so it stays.
     work_targets = tmp_path / "work_only.csv"

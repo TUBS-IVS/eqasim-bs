@@ -328,8 +328,13 @@ def execute(context):
         # the report carries no student fit.
         if (is_popsim and student_targets is not None and isinstance(report, dict)
                 and not report.get("student_participation_fit")):
+            kept = report.get("education_18plus_kept_without_steering") or 0
             error = ("the student targets were given but the fit has no rows; see the population_validation "
                      "log (it needs the realised trips and P_TAET on the persons table)")
+            if kept:
+                error += (f"; {kept} education_18plus row(s) stay in participation_universe_fit.csv "
+                          "although that control did not steer the run (report.json: "
+                          "education_18plus_kept_without_steering)")
             LOGGER.error("[analysis_suite] population_validation.student_fit: FAILED: %s", error)
             summary["failed"].append({"analysis": "population_validation.student_fit", "error": error})
     _run(summary, "population_validation",

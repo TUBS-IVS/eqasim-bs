@@ -52,13 +52,17 @@ def test_suite_passes_the_student_targets_of_the_one_popsim_stage_directory(
     targets = _stage_dir(cache, with_targets=True) / R.STUDENT_TARGETS_FILE
 
     argv, summary, skipped = _run_suite(
-        tmp_path, monkeypatch, report={"student_participation_fit": student_fit},
+        tmp_path, monkeypatch,
+        report={"student_participation_fit": student_fit, "education_18plus_kept_without_steering": 16},
         analysis_working_directory=str(cache), **_POPSIM)
 
     assert argv[argv.index("--student-targets") + 1] == str(targets)
     assert "population_validation" in summary["ran"]
     assert _STUDENT_FIT not in skipped
-    assert (_STUDENT_FIT in {entry["analysis"] for entry in summary["failed"]}) is fit_failed
+    failed = {entry["analysis"]: entry["error"] for entry in summary["failed"]}
+    assert (_STUDENT_FIT in failed) is fit_failed
+    if fit_failed:
+        assert "16 education_18plus row(s)" in failed[_STUDENT_FIT]
 
 
 def _stage_without_file(cache):
