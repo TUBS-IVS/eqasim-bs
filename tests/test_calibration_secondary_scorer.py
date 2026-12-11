@@ -277,7 +277,7 @@ _SCORER_CONFIG = {
     "secondary_scorer_pot_weight": 1.0,
     "secondary_scorer_dist_dev_weight": 1.0,
     "secondary_scorer_attr_transform": "linear",
-    "secondary_scorer_weights_by_potential": {},
+    "secondary_scorer_weights_by_potential": None,  # no map, as configs/base_bs.yml
     "secondary_shop_daily_split": True,
     "secondary_leisure_subtype_split": True,
     "secondary_other_subtype_split": True,
@@ -345,6 +345,22 @@ def _problems():
     return problems, pd.Series(households), pd.Series({h: ars for h, (ars, _) in homes.items()})
 
 
+def _fixed_legs(plans_df, person_households):
+    """Legs the solver never places: two collapsed strolls (one from home, one copying a solved
+    leg's place) and one household-linked escort at a school in Gifhorn."""
+    copied_leg = plans_df.loc[plans_df["_problem_idx"] == 1, "unique_leg_id"].iloc[0]
+    return pd.DataFrame({
+        "person_id": [1, 2, 5],
+        "household_id": [person_households[p] for p in (1, 2, 5)],
+        "kind": ["loop", "loop", "linked_escort"],
+        "srv_activity_group": ["leisure", "leisure", "escort"],
+        "reported_group": ["pot_leisure", "pot_leisure", "pot_escort_edu"],
+        "destination_municipality": [np.nan, np.nan, "03151009"],
+        "origin_leg_id": [None, copied_leg, None],
+    }).assign(destination_municipality=lambda f: f["destination_municipality"].where(
+        f.index != 0, "03101000"))
+
+
 @pytest.fixture(scope="module")
 def smoke_run(tmp_path_factory):
     """One calibration over the synthetic region with the real solver; shared by the tests below.
@@ -383,7 +399,7 @@ def smoke_run(tmp_path_factory):
         scorer_config=dict(_SCORER_CONFIG),
         solver_settings=tool.SolverSettings(solver_name="carla_sample", parallel=False, n_shards=1,
                                             configured_procs=1, worker_memory_gb=1.0, shard_attempts=1),
-        base_seed=12345)
+        base_seed=12345, fixed_legs=_fixed_legs(plans_df, person_households))
     options = tool.CalibrationOptions(grid=(1.0, 0.01, 0.001), max_rounds=3, min_cell_trips=2,
                                       model_bootstrap_replicates=20)
     calls = []
@@ -479,6 +495,42 @@ def test_smoke_run_writes_the_report_per_group_and_grid_point(smoke_run):
     assert "ASSUMPTION" in text and "district" in text
 
 
+def test_fixed_loops_and_linked_escorts_join_the_model_trips():
+    """Collapsed strolls and household-linked escorts are fixed legs: the solver never places them,
+    but SrV leisure (V_ZWECK 16) and escort (12) include them, so the model trips must too. A loop
+    is where its origin activity is: home, the workplace, a solved leg's place or a linked escort's
+    place; an origin without a known place stays unresolved (NaN, dropped and counted later)."""
+    tool = _tool()
+    loop_table = pd.DataFrame({"person_id": [1, 1, 2, 3, 4], "activity_index": [2, 5, 1, 3, 2],
+                               "origin_purpose": ["home", "secondary", "work", "secondary", "secondary"],
+                               "origin_activity_index": [1, 4, 0, 2, 1]})
+    index_map = pd.DataFrame({"person_id": [1, 1, 3, 4], "local_activity_index": [3, 2, 1, 1],
+                              "activity_index": [4, 3, 2, 1]})
+    linked = pd.DataFrame({"person_id": [3], "activity_index": [1], "destination_municipality": ["03151009"]})
+    fixed = tool.build_fixed_legs(
+        loop_table, index_map, linked, person_households=pd.Series({1: 10, 2: 20, 3: 30, 4: 40}),
+        home_ags_by_household=pd.Series({10: "03101000", 20: "03101000", 30: "03151009", 40: "03158037"}),
+        primary_ags_by_person={"work": pd.Series({2: "03103000"}), "education": pd.Series(dtype=object)},
+        leg_id_by_activity={(1, 3): "1#0#2"})
+    rows = {(r.kind, r.person_id, r.destination_municipality if isinstance(r.destination_municipality, str) else None,
+             r.origin_leg_id) for r in fixed.itertuples()}
+    assert rows == {("loop", 1, "03101000", None), ("loop", 1, None, "1#0#2"), ("loop", 2, "03103000", None),
+                    ("loop", 3, "03151009", None), ("loop", 4, None, None), ("linked_escort", 3, "03151009", None)}
+    assert set(fixed.loc[fixed["kind"] == "loop", "reported_group"]) == {"pot_leisure"}
+    assert fixed.loc[fixed["kind"] == "linked_escort", "srv_activity_group"].tolist() == ["escort"]
+
+    legs = pd.DataFrame({"unique_leg_id": ["1#0#2"], "household_id": [10], "srv_activity_group": ["shop_daily"],
+                         "home_municipality": ["03101000"], "destination_municipality": ["03241001"]})
+    trips = tool.model_trips(legs, frozenset({"03101000", "03151009", "03103000"}), fixed,
+                             home_ags_by_household=pd.Series({10: "03101000", 20: "03101000", 30: "03151009",
+                                                              40: "03158037"}))
+    loops = trips.loc[trips["activity_group"] == "leisure"]
+    # the loop copying the solved leg goes where that leg went; household 40 lives outside the sample area
+    assert sorted(loops["destination_municipality"]) == sorted(["03101000", "03241001", "03103000", "03151009"])
+    assert trips.loc[trips["activity_group"] == "escort", "destination_municipality"].tolist() == ["03151009"]
+    assert len(trips) == 6
+
+
 def test_model_municipality_ids_are_cut_from_ars_to_ags():
     tool = _tool()
     out = tool.ags_from_ars(pd.Series(["031010000000", "031535401009", "EXT03241001", None]))
@@ -514,6 +566,10 @@ def test_fallback_legs_are_counted_by_purpose_and_reported_per_group(smoke_run, 
         for group, row in failed.groupby("calibration_group").size().items():
             assert by_group[group]["n_in_failed_problems"] == row
         assert by_group["pot_shop_daily"]["purpose_fallback_share"] == by_purpose["shop"]["fallback_share"]
+        # the fixed legs enter the comparison every time, and none is unresolved here
+        assert summary["fixed_legs"] == {"n_fixed_legs": 3, "n_unresolved": 0}
+    assert smoke_run.report["inputs"]["fixed_legs_by_group"] == {"pot_leisure": {"loop": 2},
+                                                                 "pot_escort_edu": {"linked_escort": 1}}
     with caplog.at_level(logging.WARNING):
         table = tool.fallback_accounting({"shop": 7, "leisure": 50}, {"shop": 3}, {}, {"shop": 1})
     assert table.loc["shop", "fallback_share"] == pytest.approx(4 / 11)
@@ -543,14 +599,14 @@ def test_cached_stage_context_reads_aliases_and_configure_defaults(tmp_path):
     def configure(context):
         context.config("random_seed")
         context.config("leisure_correction_factor", 2.0)
-        context.config("secondary_scorer_weights_by_potential", {}, volatile=False)
+        context.config("secondary_scorer_weights_by_potential", None, volatile=False)
         context.stage("alias.stage")
 
     context = tool.CachedStageContext(
         str(tmp_path), {"config": {"random_seed": 7}, "aliases": {"alias.stage": "real.stage"}}, configure)
     assert context.config("random_seed") == 7
     assert context.config("leisure_correction_factor") == 2.0
-    assert context.config("secondary_scorer_weights_by_potential") == {}
+    assert context.config("secondary_scorer_weights_by_potential") is None
     assert context.stage("alias.stage").equals(frame)
     with pytest.raises(KeyError, match="undeclared"):
         context.config("undeclared")

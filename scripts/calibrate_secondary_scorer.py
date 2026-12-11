@@ -18,7 +18,8 @@ solved secondary leg (the measures, the selection rule and the acceptance rule a
 ``braunschweig.calibration.secondary``) and compares the share of trips that leave the home
 municipality with the SrV 2023 table of ``braunschweig.calibration.srv_secondary_destinations``
 (the same ``destination_shares`` function on both sides; model legs of residents of the SrV sample
-municipalities). The selection uses the ``all`` row; the per-Kreis rows are reported next to it.
+municipalities, the solved legs plus the fixed legs the stage places without the scorer: collapsed
+strolls and household-linked escorts, ``build_fixed_legs``). The selection uses the ``all`` row; the per-Kreis rows are reported next to it.
 Today's scorer (the run config's values) is re-measured on the same plans and solver seed, and the
 selection is accepted only if it keeps today's W12 distance fit per main purpose (#78 tolerance)
 and no group becomes more concentrated.
@@ -267,6 +268,94 @@ def placement_activity_types(scorer_config: Mapping) -> List[str]:
         srv_location_types=bool(scorer_config["secondary_srv_location_types"])))
 
 
+#: Columns of the fixed legs (:func:`build_fixed_legs`): ``kind`` is ``loop`` (a collapsed stroll or
+#: dog walk, SrV leisure, V_ZWECK 16) or ``linked_escort`` (anchored at a household child's education
+#: place, SrV escort, V_ZWECK 12); ``reported_group`` is the calibration group they are counted
+#: under; the destination is ``destination_municipality`` (8-digit AGS) or, for a loop that starts at
+#: a solved leg's place, that leg's destination in each solve (``origin_leg_id``).
+FIXED_LEG_COLUMNS = ("person_id", "household_id", "kind", "srv_activity_group", "reported_group",
+                     "destination_municipality", "origin_leg_id")
+
+
+def build_fixed_legs(loop_table: Optional[pd.DataFrame], index_map: Optional[pd.DataFrame],
+                     linked_escorts: Optional[pd.DataFrame], *, person_households: pd.Series,
+                     home_ags_by_household: pd.Series, primary_ags_by_person: Mapping[str, pd.Series],
+                     leg_id_by_activity: Mapping) -> pd.DataFrame:
+    """The legs the stage places without the scorer that the SrV purposes include.
+
+    * ``linked_escorts`` (``person_id``, ``activity_index``, ``destination_municipality``): the
+      escort activities ``_apply_escort_household_link`` anchors at a household child's education
+      place (``escort_linked``); SrV escort covers them.
+    * ``loop_table`` (``loops.LOOP_TABLE_COLUMNS``, from ``_collapse_loops_and_move_anchors``): the
+      collapsed strolls and dog walks; ``loops.restore_loops`` puts each at the place of its origin
+      activity (no displacement), so its destination is the home municipality (origin ``home``),
+      the person's work or education place (``primary_ags_by_person``), or, for a ``secondary``
+      origin, the linked escort's place or the solved leg that ends there (``leg_id_by_activity``,
+      keyed by person and activity index of the collapsed chain, the origin moved to it through
+      ``index_map``). An origin without a known place stays unresolved (NaN).
+
+    Returns one row per fixed leg with :data:`FIXED_LEG_COLUMNS`.
+    """
+    frames = []
+    linked_ags = {}
+    if linked_escorts is not None and len(linked_escorts):
+        linked_ags = dict(zip(zip(linked_escorts["person_id"], linked_escorts["activity_index"]),
+                              linked_escorts["destination_municipality"]))
+        frames.append(pd.DataFrame({
+            "person_id": linked_escorts["person_id"].to_numpy(),
+            "kind": "linked_escort", "srv_activity_group": "escort", "reported_group": "pot_escort_edu",
+            "destination_municipality": linked_escorts["destination_municipality"].to_numpy(dtype=object),
+            "origin_leg_id": None,
+        }))
+    if loop_table is not None and len(loop_table):
+        unknown = sorted(set(loop_table["origin_purpose"]) - {"home", "work", "education", "secondary"})
+        if unknown:
+            raise ValueError("%s loop origins %s are not home, work, education or secondary" % (_LOG_TAG, unknown))
+        local = {}
+        if index_map is not None and len(index_map):
+            local = dict(zip(zip(index_map["person_id"], index_map["activity_index"]), index_map["local_activity_index"]))
+        destinations, origin_legs = [], []
+        for row in loop_table.itertuples(index=False):
+            destination, origin_leg = np.nan, None
+            if row.origin_purpose == "home":
+                destination = home_ags_by_household.get(person_households.get(row.person_id), np.nan)
+            elif row.origin_purpose in ("work", "education"):
+                destination = primary_ags_by_person[row.origin_purpose].get(row.person_id, np.nan)
+            else:
+                key = (row.person_id, local.get((row.person_id, row.origin_activity_index)))
+                if key in linked_ags:
+                    destination = linked_ags[key]
+                else:
+                    origin_leg = leg_id_by_activity.get(key)
+            destinations.append(destination)
+            origin_legs.append(origin_leg)
+        frames.append(pd.DataFrame({
+            "person_id": loop_table["person_id"].to_numpy(), "kind": "loop", "srv_activity_group": "leisure",
+            "reported_group": "pot_leisure", "destination_municipality": pd.Series(destinations, dtype=object).to_numpy(),
+            "origin_leg_id": origin_legs,
+        }))
+    if not frames:
+        return pd.DataFrame(columns=list(FIXED_LEG_COLUMNS))
+    fixed = pd.concat(frames, ignore_index=True)
+    fixed["household_id"] = fixed["person_id"].map(person_households)
+    if fixed["household_id"].isna().any():
+        raise ValueError("%s %d fixed legs of persons without a household" % (_LOG_TAG, int(fixed["household_id"].isna().sum())))
+    return fixed[list(FIXED_LEG_COLUMNS)]
+
+
+def leg_id_by_activity(problems: Sequence[Mapping], plans_df: pd.DataFrame) -> Dict[tuple, str]:
+    """``(person_id, activity index)`` -> ``unique_leg_id`` of the solver leg that ends at that activity.
+
+    The leg ``i`` of a problem ends at activity ``problem["activity_index"] + i`` (the index
+    ``results._extract_locations`` gives the placed row), in the numbering of the chains the
+    problems were built from.
+    """
+    problem_idx = plans_df["_problem_idx"].to_numpy()
+    leg_index = plans_df["_leg_index"].to_numpy()
+    return {(problems[p]["person_id"], problems[p]["activity_index"] + int(i)): leg_id
+            for p, i, leg_id in zip(problem_idx, leg_index, plans_df["unique_leg_id"].to_numpy())}
+
+
 def weights_by_potential_for(group_weights: Mapping[str, float]) -> Dict[str, Dict[str, float]]:
     """``secondary_scorer_weights_by_potential`` of one state: every column of a group gets its pair."""
     return {column: {"pot_weight": SELECTED_POT_WEIGHT, "dist_dev_weight": float(group_weights[group])}
@@ -445,13 +534,22 @@ class CalibrationInputs:
     unbounded_legs_by_purpose: Dict[str, int] = dataclasses.field(default_factory=dict)
     #: Activity types at least one candidate offers (``offered_activity_types`` of ``locations_df``).
     offered_types: frozenset = frozenset()
+    #: Legs the solver never places but the SrV purposes include (:func:`build_fixed_legs`), or None.
+    fixed_legs: Optional[pd.DataFrame] = None
+    #: Household -> 8-digit AGS of its home.
+    home_ags_by_household: pd.Series = dataclasses.field(default_factory=lambda: pd.Series(dtype=object))
 
 
 def assemble_inputs(problems: Sequence[Mapping], plans_df: pd.DataFrame, *, locations_df: pd.DataFrame,
                     candidates: pd.DataFrame, person_households: pd.Series, household_homes: pd.Series,
                     scorer_config: Mapping, solver_settings: SolverSettings, base_seed: int,
-                    diagnostics: Optional[Mapping] = None) -> CalibrationInputs:
+                    diagnostics: Optional[Mapping] = None,
+                    fixed_legs: Optional[pd.DataFrame] = None) -> CalibrationInputs:
     """Attach mode, household, home and classification to every plans leg (see :class:`CalibrationInputs`).
+
+    ``fixed_legs`` (:data:`FIXED_LEG_COLUMNS`, from :func:`build_fixed_legs`) are the legs the
+    solver never places (collapsed strolls, household-linked escorts); they are counted per group
+    and join the model trips of every grid point.
 
     ``problems`` are the assignment problems ``plans_df`` was built from (the mode of a leg is
     ``problems[_problem_idx]["modes"][_leg_index]``); ``candidates`` holds ``location_id`` and
@@ -498,6 +596,15 @@ def assemble_inputs(problems: Sequence[Mapping], plans_df: pd.DataFrame, *, loca
     candidate_municipality = pd.Series(ags_from_ars(candidates["commune_id"]).to_numpy(), index=location_ids.to_numpy())
     secondary = legs.loc[legs["is_secondary"]]
     counts = secondary["calibration_group"].fillna("uncalibrated (" + secondary["potential_column"] + ")").value_counts()
+    fixed_by_group: Dict[str, Dict[str, int]] = {}
+    if fixed_legs is not None:
+        missing_fixed = [c for c in FIXED_LEG_COLUMNS if c not in fixed_legs.columns]
+        if missing_fixed:
+            raise ValueError("%s fixed legs lack %s" % (_LOG_TAG, missing_fixed))
+        for (group, kind), n in fixed_legs.groupby(["reported_group", "kind"]).size().items():
+            fixed_by_group.setdefault(group, {})[kind] = int(n)
+        logger.info("%s fixed legs (never placed by the solver, part of the SrV purposes): %s", _LOG_TAG,
+                    fixed_by_group)
     # Unbounded problems (no fixed origin or destination) never reach the plans: the stage's
     # fallback places them, so they carry no subtype and no group, only their eqasim purpose.
     unbounded = {}
@@ -511,15 +618,28 @@ def assemble_inputs(problems: Sequence[Mapping], plans_df: pd.DataFrame, *, loca
     return CalibrationInputs(plans_df=plans_df, legs=legs, locations_df=locations_df,
                              candidate_municipality=candidate_municipality, scorer_config=dict(scorer_config),
                              solver_settings=solver_settings, base_seed=int(base_seed),
-                             diagnostics=dict(diagnostics or {}), unbounded_legs_by_purpose=unbounded,
-                             offered_types=frozenset(sc.offered_activity_types(locations_df)))
+                             diagnostics={**dict(diagnostics or {}), "fixed_legs_by_group": fixed_by_group},
+                             unbounded_legs_by_purpose=unbounded,
+                             offered_types=frozenset(sc.offered_activity_types(locations_df)),
+                             fixed_legs=fixed_legs, home_ags_by_household=home_ags)
 
 
 def prepare_inputs(context, *, sample_share: float = 1.0, sample_seed: int = 0) -> CalibrationInputs:
     """Build the problems and plans of a cached run as the stage's ``execute()`` does, once.
 
-    Mirrors ``secondary_chainsolvers.execute`` up to the solve with the same helpers in the same
-    order; differences (one pass, no fallback, the household sample) are in the module docstring.
+    Mirrors ``secondary_chainsolvers.execute`` up to the solve by calling the stage's own helpers
+    in its order: ``_flag_loop_trips`` (with ``_shared_mid_wege_loader``),
+    ``_apply_escort_household_link``, the portal anchors (``PORTAL_ANCHORS_STAGE``,
+    ``_require_anchors_for_outside_trips``, ``_apply_portal_anchors``), ``_prepare_primary``,
+    ``_build_shared_solve_state`` (deciders, distributions, candidates, scorer spec, solver
+    settings), ``_collapse_loops_and_move_anchors``, then ``find_assignment_problems`` and
+    ``_build_plans_df`` as ``_solve_problem_set`` calls them. Nothing of that logic is repeated
+    here; a change to a helper reaches the tool. Not mirrored (module docstring): the two-pass
+    composition (``_compose_two_pass``), the fallback placements and the solver seed's position in
+    the stream. No test runs this against the stage on a fake cache: the stage's inputs need the MiD
+    tables behind the subtype deciders; the plumbing below the plans is covered by the smoke test.
+    The legs the stage places without the scorer (household-linked escorts, collapsed loops) become
+    the fixed legs (:func:`build_fixed_legs`), their places by ``data.spatial.municipalities``.
     ``sample_share`` keeps a seeded household sample (households whole, as the bootstrap clusters)
     before the problems are enumerated: the loop flags and the escort links are drawn on the full
     population first, as in a stage run, while the desired distances and the subtype draws follow
@@ -549,12 +669,15 @@ def prepare_inputs(context, *, sample_share: float = 1.0, sample_seed: int = 0) 
     df_primary, crs = sc._prepare_primary(context)
     shared = sc._build_shared_solve_state(context, crs, mid_wege_loader=mid_wege_loader)
     del mid_wege_loader
+    loop_table = index_map = None
     if loop_enabled:
         collapse = sc._collapse_loops_and_move_anchors(
             df_trips, is_loop, activity_anchors=activity_anchors, linked_location_rows=linked_location_rows,
             portal_location_rows=portal_location_rows, links=None)
         df_trips = collapse.trips
         activity_anchors = collapse.activity_anchors
+        linked_location_rows = collapse.linked_location_rows
+        loop_table, index_map = collapse.loop_table, collapse.index_map
 
     persons = context.stage("synthesis.population.sampled")[["person_id", "household_id"]]
     person_households = persons.set_index("person_id")["household_id"]
@@ -585,6 +708,12 @@ def prepare_inputs(context, *, sample_share: float = 1.0, sample_seed: int = 0) 
     logger.info("%s %d problems, %d bounded (plans), %d unbounded (fallback, not measured) in %.1f s", _LOG_TAG,
                 len(problems), len(problem_meta), len(unbounded_idx), time.perf_counter() - t0)
     home = context.stage("synthesis.population.spatial.home.locations")
+    household_homes = home.set_index("household_id")["commune_id"]
+    fixed_legs = _fixed_legs_of_run(
+        context, crs, loop_table, index_map, linked_location_rows, kept_persons=set(
+            persons.loc[persons["household_id"].isin(set(kept)), "person_id"]),
+        person_households=person_households, household_homes=household_homes,
+        leg_ids=leg_id_by_activity(problems, plans_df))
     diagnostics = {
         "n_households_total": int(len(households)), "n_households_sampled": int(len(kept)),
         "n_problems": len(problems), "n_bounded_problems": len(problem_meta), "n_unbounded_problems": len(unbounded_idx),
@@ -594,13 +723,43 @@ def prepare_inputs(context, *, sample_share: float = 1.0, sample_seed: int = 0) 
     }
     return assemble_inputs(
         problems, plans_df, locations_df=shared["locations_df"], candidates=shared["df_secondary"],
-        person_households=person_households, household_homes=home.set_index("household_id")["commune_id"],
+        person_households=person_households, household_homes=household_homes,
         scorer_config={key: context.config(key) for key in SCORER_CONFIG_KEYS},
         solver_settings=SolverSettings(
             solver_name=shared["solver_name"], parallel=bool(shared["parallel_enabled"]), n_shards=int(shared["n_shards"]),
             configured_procs=shared["configured_procs"], worker_memory_gb=float(shared["worker_memory_gb"]),
             shard_attempts=int(shared["shard_attempts"])),
-        base_seed=base_seed, diagnostics=diagnostics)
+        base_seed=base_seed, diagnostics=diagnostics, fixed_legs=fixed_legs)
+
+
+def _fixed_legs_of_run(context, crs, loop_table, index_map, linked_location_rows, *, kept_persons,
+                       person_households, household_homes, leg_ids) -> pd.DataFrame:
+    """The fixed legs of the sampled persons, their places located in ``data.spatial.municipalities``."""
+    from braunschweig.synthesis.locations.secondary_chainsolvers.candidates import commune_of_points
+    import geopandas as gpd
+
+    municipalities = context.stage("data.spatial.municipalities")
+
+    def ags_of(geometry):
+        return ags_from_ars(commune_of_points(gpd.GeoSeries(geometry, crs=crs).values, municipalities, crs))
+
+    linked = None
+    if linked_location_rows is not None and len(linked_location_rows):
+        rows = linked_location_rows.loc[linked_location_rows["person_id"].isin(kept_persons)]
+        linked = pd.DataFrame({"person_id": rows["person_id"].to_numpy(),
+                               "activity_index": rows["activity_index"].to_numpy(),
+                               "destination_municipality": ags_of(rows["geometry"].to_numpy()).to_numpy()})
+    loops = None if loop_table is None else loop_table.loc[loop_table["person_id"].isin(kept_persons)]
+    primary = {"work": pd.Series(dtype=object), "education": pd.Series(dtype=object)}
+    if loops is not None and loops["origin_purpose"].isin(["work", "education"]).any():
+        df_work, df_education = context.stage("synthesis.population.spatial.primary.locations")
+        for purpose, frame in (("work", df_work), ("education", df_education)):
+            needed = frame.loc[frame["person_id"].isin(set(loops.loc[loops["origin_purpose"] == purpose, "person_id"]))]
+            primary[purpose] = pd.Series(ags_of(needed.geometry.values).to_numpy(), index=needed["person_id"].to_numpy())
+    homes = household_homes.loc[~household_homes.index.duplicated()]
+    return build_fixed_legs(loops, index_map, linked, person_households=person_households,
+                            home_ags_by_household=pd.Series(ags_from_ars(homes).to_numpy(), index=homes.index),
+                            primary_ags_by_person=primary, leg_id_by_activity=leg_ids)
 
 
 # ---------------------------------------------------------------------------------------------
@@ -744,19 +903,43 @@ def fallback_accounting(measured: Mapping[str, int], failed: Mapping[str, int], 
     return table
 
 
-def model_trips(legs: pd.DataFrame, covered_municipalities: frozenset) -> pd.DataFrame:
-    """The measured legs of residents of the SrV sample municipalities in the shared trip contract."""
-    keep = legs["srv_activity_group"].notna() & legs["home_municipality"].isin(covered_municipalities)
-    selected = legs.loc[keep]
-    return pd.DataFrame({
-        "household_id": selected["household_id"].to_numpy(),
-        "activity_group": selected["srv_activity_group"].to_numpy(),
-        "home_municipality": selected["home_municipality"].to_numpy(),
-        "destination_municipality": selected["destination_municipality"].to_numpy(),
-        "home_district": np.nan,
-        "destination_district": np.nan,
-        "weight": 1.0,
-    })
+def resolve_fixed_legs(fixed_legs: pd.DataFrame, legs: pd.DataFrame) -> pd.Series:
+    """Destination AGS of every fixed leg: its own, or the destination of the solved leg it copies.
+
+    A loop whose origin is a solved secondary activity is where that leg ended in THIS solve
+    (``origin_leg_id``); a leg that was not measured leaves it NaN (unresolved, then dropped and
+    counted by ``destination_shares``).
+    """
+    copied = fixed_legs["origin_leg_id"].map(legs.set_index("unique_leg_id")["destination_municipality"])
+    return fixed_legs["destination_municipality"].where(fixed_legs["destination_municipality"].notna(), copied)
+
+
+def model_trips(legs: pd.DataFrame, covered_municipalities: frozenset, fixed_legs: Optional[pd.DataFrame] = None,
+                *, home_ags_by_household: Optional[pd.Series] = None) -> pd.DataFrame:
+    """The model trips of residents of the SrV sample municipalities in the shared trip contract.
+
+    The measured legs, and the fixed legs (:func:`build_fixed_legs`) with their destinations
+    resolved for this solve (:func:`resolve_fixed_legs`); their home is the household's
+    (``home_ags_by_household``).
+    """
+    frames = [pd.DataFrame({
+        "household_id": legs["household_id"].to_numpy(),
+        "activity_group": legs["srv_activity_group"].to_numpy(),
+        "home_municipality": legs["home_municipality"].to_numpy(),
+        "destination_municipality": legs["destination_municipality"].to_numpy(),
+    })]
+    if fixed_legs is not None and len(fixed_legs):
+        if home_ags_by_household is None:
+            raise ValueError("%s fixed legs need the home municipality of their households" % _LOG_TAG)
+        frames.append(pd.DataFrame({
+            "household_id": fixed_legs["household_id"].to_numpy(),
+            "activity_group": fixed_legs["srv_activity_group"].to_numpy(),
+            "home_municipality": fixed_legs["household_id"].map(home_ags_by_household).to_numpy(),
+            "destination_municipality": resolve_fixed_legs(fixed_legs, legs).to_numpy(),
+        }))
+    trips = pd.concat(frames, ignore_index=True)
+    trips = trips.loc[trips["activity_group"].notna() & trips["home_municipality"].isin(covered_municipalities)]
+    return trips.assign(home_district=np.nan, destination_district=np.nan, weight=1.0).reset_index(drop=True)
 
 
 def w12_emd_by_purpose(legs: pd.DataFrame, w12_targets: Mapping) -> Dict[str, float]:
@@ -788,6 +971,7 @@ class Measurement:
     emd_by_purpose: Dict[str, float]
     leg_diagnostics: Dict[str, int]
     fallback: pd.DataFrame
+    fixed_legs: Dict[str, int]
 
 
 @dataclasses.dataclass
@@ -812,9 +996,10 @@ def _state_label(state: Mapping[str, float]) -> str:
 
 
 def run_calibration(inputs: CalibrationInputs, *, srv_shares: pd.DataFrame, covered_municipalities: frozenset,
-                    w12_targets: Mapping, options: CalibrationOptions = CalibrationOptions(),
+                    w12_targets: Mapping, options: Optional[CalibrationOptions] = None,
                     solve: Callable = solve_plans) -> dict:
     """Re-measure today's scorer, select one distance weight per group, judge the selection; return the report."""
+    options = CalibrationOptions() if options is None else options
     grid = tuple(float(w) for w in options.grid)
     strictest = max(grid)
     secondary_legs = inputs.legs.loc[inputs.legs["is_secondary"]]
@@ -834,7 +1019,12 @@ def run_calibration(inputs: CalibrationInputs, *, srv_shares: pd.DataFrame, cove
         t1 = time.perf_counter()
         legs = measure_legs(inputs, result_df, failed)
         groups = group_measures(legs, concentration_cell_m=options.concentration_cell_m)
-        model_shares = destination_shares(model_trips(legs, covered_municipalities), "weight",
+        trips = model_trips(legs, covered_municipalities, inputs.fixed_legs,
+                            home_ags_by_household=inputs.home_ags_by_household)
+        n_fixed = 0 if inputs.fixed_legs is None else len(inputs.fixed_legs)
+        fixed_summary = {"n_fixed_legs": n_fixed, "n_unresolved": 0 if not n_fixed else int(
+            resolve_fixed_legs(inputs.fixed_legs, legs).isna().sum())}
+        model_shares = destination_shares(trips, "weight",
                                           min_cell_trips=options.min_cell_trips,
                                           n_replicates=options.model_bootstrap_replicates, seed=options.bootstrap_seed)
         comparison = leave_home_comparison(srv_shares, model_shares)
@@ -845,7 +1035,7 @@ def run_calibration(inputs: CalibrationInputs, *, srv_shares: pd.DataFrame, cove
         measurement = Measurement(label=label, scorer_spec=dict(scorer_spec), solve_seconds=t1 - t0,
                                   measure_seconds=time.perf_counter() - t1, groups=groups, comparison=comparison,
                                   emd_by_purpose=emd, leg_diagnostics=dict(legs.attrs["diagnostics"]),
-                                  fallback=fallback)
+                                  fallback=fallback, fixed_legs=fixed_summary)
         measurements[label] = measurement
         logger.info("%s grid point %d (%s): solve %.1f s, measures %.1f s", _LOG_TAG, len(measurements), label,
                     measurement.solve_seconds, measurement.measure_seconds)
@@ -963,6 +1153,7 @@ def _summary(measurement: Measurement) -> dict:
         "concentration_by_group": {g: float(measurement.groups.loc[g, "concentration"]) for g in CALIBRATION_GROUPS},
         "groups": measurement.groups.reset_index().rename(columns={"index": "calibration_group"}).to_dict("records"),
         "leg_diagnostics": measurement.leg_diagnostics,
+        "fixed_legs": dict(measurement.fixed_legs),
         "fallback_by_purpose": {purpose: {k: (float(v) if k == "fallback_share" else int(v)) for k, v in row.items()}
                                 for purpose, row in measurement.fallback.to_dict("index").items()},
         "fallback_by_group": {group: {
@@ -1004,9 +1195,12 @@ def _notes() -> List[str]:
         "boundaries, so the selection uses municipality shares only.",
         "The comparison reads share_own_municipality only (leave-home share = 1 - it), so the structural zeros of the "
         "SrV table (a named city's share for its own residents) do not enter it.",
-        "SrV escort (V_ZWECK 12) covers every escort, so it is compared with all model escort legs; the pot_escort_edu "
-        "weight places only the education escorts (control_share_by_group), the others follow their own column's "
-        "weight.",
+        "SrV escort (V_ZWECK 12) covers every escort, so it is compared with every model escort leg: those the "
+        "scorer places (the pot_escort_edu weight places only the education escorts, control_share_by_group; the "
+        "others follow their own column's weight) and the household-linked escorts anchored at a child's education "
+        "place. SrV leisure includes strolls (V_ZWECK 16), so the collapsed loops join the leisure trips at the place "
+        "they start from. Both are fixed legs (fixed_legs_by_group, fixed_legs per evaluation): the same at every grid "
+        "point, except a loop that starts at a solved leg's place.",
         "One solver pass: the passive joint links of the stage's two-pass mode are not applied; a linked child's "
         "joint activities are placed like any other leg.",
         "Legs the fallback places (unbounded chains, failed problems) are not measured: the scorer does not place "

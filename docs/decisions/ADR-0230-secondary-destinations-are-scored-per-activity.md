@@ -60,9 +60,9 @@ column.
 
 - With no map (the default) the stage's output is unchanged, but the chainsolvers pin moves, so the stage's source changes, so it recomputes once.
   Nothing is validated by this change: values, a run and a comparison with a committed reference are the later task.
-- The pinned commit `0f4ee96` is on a local branch of the chainsolvers clone only when this is written; the pin is usable
-  only once it is pushed to `TUBS-IVS/chainsolvers`.
-- The lock files carry the new commit, but their `content_hash` is the old one until `conda-lock` is re-run.
+- Merge precondition: the pinned chainsolvers commit `0f4ee96` must be pushed to `TUBS-IVS/chainsolvers` before this
+  branch merges; until then CI cannot install the pin. The lock files carry the commit and are consistent
+  (`tests/test_environment_lock_consistency.py`).
 - Units change with D6 to D9 (issue #748): `pot_visit` of the residential visit and residential escort candidates
   goes from footprint m^2 to dwellings, and `pot_escort_edu` from OSM area x floors (m^2) to persons (places,
   pupils, students); both are much smaller numbers than before. Under today's production scorer (`linear`, one
