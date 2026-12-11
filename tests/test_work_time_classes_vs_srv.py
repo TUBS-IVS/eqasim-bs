@@ -210,23 +210,33 @@ SHIFT_REPORT = {"district_basis": "realised_workplace_district", "by_district_an
     {"district": "03102", "class": "other", "expected": 2.8, "allocated": 3, "emitted": 3, "final": 3}]}
 
 
-def _incommuters():
-    persons = pd.DataFrame({"person_id": [1001, 1002, 1003, 1004],
-                            "work_location_id": [SZ_SITE, SZ_SITE, SZ_ORD, SZ_ORD]})
+def _incommuters(night=False):
+    """The in-commuter frames (persons and activities in the plan schema of the stage): 1001 early at the site, 1002 to
+    1004 ordinary days; with ``night`` also 1005 at the site with a night day (work until 06:00, home, work from
+    21:00; ADR-0232)."""
+    persons = pd.DataFrame({"person_id": [1001, 1002, 1003, 1004] + ([1005] if night else []),
+                            "work_location_id": [SZ_SITE, SZ_SITE, SZ_ORD, SZ_ORD] + ([SZ_SITE] if night else [])})
     starts = {1001: (6.0, 14.0), 1002: (8.0, 16.5), 1003: (8.0, 16.5), 1004: (8.0, 16.5)}
+    nan = float("nan")
     rows = []
     for pid, (start, end) in starts.items():
-        rows += [{"person_id": pid, "purpose": "home", "start_time": float("nan"), "end_time": (start - 0.5) * H},
-                 {"person_id": pid, "purpose": "work", "start_time": start * H, "end_time": end * H},
-                 {"person_id": pid, "purpose": "home", "start_time": (end + 0.5) * H, "end_time": float("nan")}]
-    return {"persons": persons, "activities": pd.DataFrame(rows)}
+        rows += [("home", nan, (start - 0.5) * H), ("work", start * H, end * H), ("home", (end + 0.5) * H, nan)]
+    if night:
+        rows += [("work", nan, 6.0 * H), ("home", 6.5 * H, 20.5 * H), ("work", 21.0 * H, nan)]
+    ids = [pid for pid in persons["person_id"] for _ in range(3)]
+    frame = pd.DataFrame(rows, columns=["purpose", "start_time", "end_time"])
+    frame.insert(0, "person_id", ids)
+    frame.insert(1, "activity_index", [0, 1, 2] * len(persons))
+    frame["is_first"] = frame["activity_index"] == 0
+    frame["is_last"] = frame["activity_index"] == 2
+    return {"persons": persons, "activities": frame}
 
 
 SWITCHES_ON = {
     W.KEY_COMMUTE_DAY_STATE_ENABLED: True, W.KEY_DAY_ABSENCE_ENABLED: True, W.KEY_MORNING_RETURN_ENABLED: True,
     W.KEY_EXCHANGE_ENABLED: True, W.KEY_SITE_FLOORS_ENABLED: True, W.KEY_INCOMMUTER_CLASSES_ENABLED: True,
     W.KEY_CORDON_ENABLED: True, W.KEY_KEEP_WORK_TIME_CLASS: True, W.KEY_WORK_TIME_CLASS_CONTROL: "on",
-    W.KEY_INCOMMUTER_SITE_FLOOR_SHARES_ENABLED: True, W.KEY_INCOMMUTER_NIGHT_DAYS_ENABLED: None,
+    W.KEY_INCOMMUTER_SITE_FLOOR_SHARES_ENABLED: True, W.KEY_INCOMMUTER_NIGHT_DAYS_ENABLED: True,
 }
 
 
@@ -261,8 +271,9 @@ class _ExecuteContext:
         return self._paths[name]
 
 
-def _build(tmp_path, switches=None, *, drop=()):
-    """Write the stage inputs under ``tmp_path`` and return (configure context, execute context, output dir)."""
+def _build(tmp_path, switches=None, *, drop=(), incommuters=None):
+    """Write the stage inputs under ``tmp_path`` and return (configure context, execute context, output dir);
+    ``incommuters`` replaces the frames of ``_incommuters()``."""
     config = {"output_path": str(tmp_path / "out"), "data_path": DATA_PATH, "sampling_rate": 1.0,
               W.KEY_SUBDIR: W.DEFAULT_SUBDIR, W.KEY_MID_DIR: str(tmp_path / "mid"), **SWITCHES_ON,
               **(switches or {})}
@@ -302,7 +313,7 @@ def _build(tmp_path, switches=None, *, drop=()):
                                                 "donor_id": ["d1", None, None]})},
         W.ABSENCE_STAGE: {"absence": pd.DataFrame({"person_id": list(PERSONS), "day_absence_state": [
             "absent_individual" if pid == 10 else "present" for pid in PERSONS]})},
-        W.INCOMMUTERS_STAGE: _incommuters(),
+        W.INCOMMUTERS_STAGE: _incommuters() if incommuters is None else incommuters,
     }
     return configure, _ExecuteContext(stages, config, paths), os.path.join(config["output_path"], W.DEFAULT_SUBDIR)
 
@@ -445,6 +456,25 @@ def test_persons_at_work_and_persons_assigned_are_counted_apart(run):
     assert int(_site_row(run["places.csv"], "vw_sz", "early")["n_incommuters_at_work_class"]) == 1
 
 
+def test_a_night_day_of_a_commuter_from_outside_counts_as_evening_without_a_fallback(tmp_path, caplog):
+    # 1005 has the night day of a commuter from outside (ADR-0232): its first work activity has no start, its last no
+    # end. Read by the in-commuter stage's rule it is an evening day, not an unreadable one; the day agents keep their
+    # classes (1001 early, 1002 ordinary at the site).
+    _, context, out_dir = _build(tmp_path, incommuters=_incommuters(night=True))
+    with caplog.at_level("INFO"):
+        W.execute(context)
+    places = pd.read_csv(os.path.join(out_dir, "places.csv"), comment="#", dtype={"town": str, "id": str})
+    counts = {cls: (int(_site_row(places, "vw_sz", cls)["n_incommuters_at_work"]),
+                    int(_site_row(places, "vw_sz", cls)["n_incommuters_at_work_class"]))
+              for cls in ("evening", "late", "early")}
+    assert counts == {"evening": (3, 1), "late": (3, 0), "early": (3, 1)}
+    assert not [r for r in caplog.records if r.levelname == "WARNING" and "readable work stay" in r.getMessage()]
+    frame, fallbacks = W.incommuters_at_work(_incommuters(night=True), _places())
+    assert dict(zip(frame["person_id"], frame["work_time_class"])) == {
+        1001: "early", 1002: "other", 1003: "other", 1004: "other", 1005: "evening"}
+    assert fallbacks["unreadable_work_stay"]["count"] == 0
+
+
 def test_a_floor_site_shows_floor_and_shortfall_beside_the_persons_at_work(run):
     early = _site_row(run["places.csv"], "vw_sz", "early")
     assert early["floor_share"] == pytest.approx(0.126) and int(early["floor_persons"]) == 2
@@ -502,7 +532,7 @@ def test_the_stage_runs_with_every_switch_off(tmp_path):
     summary = open(os.path.join(out_dir, "summary.md"), encoding="utf-8").read()
     assert W.KEY_KEEP_WORK_TIME_CLASS in summary and W.KEY_SITE_FLOORS_ENABLED in summary
     assert W.KEY_INCOMMUTER_SITE_FLOOR_SHARES_ENABLED + ": False" in summary
-    assert W.KEY_INCOMMUTER_NIGHT_DAYS_ENABLED + ": not available" in summary
+    assert W.KEY_INCOMMUTER_NIGHT_DAYS_ENABLED + ": False" in summary
 
 
 @pytest.mark.parametrize("missing, switches, named", [

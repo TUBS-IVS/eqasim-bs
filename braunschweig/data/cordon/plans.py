@@ -311,6 +311,83 @@ def build_incommuter_activities(person_ids, depart_home_s, arrive_work_s,
     return acts.sort_values(["person_id", "activity_index"]).reset_index(drop=True)
 
 
+def build_incommuter_night_frames(person_ids, home_x, home_y, work_x, work_y, work_location_id,
+                                  depart_work_morning_s, arrive_home_morning_s, depart_home_evening_s,
+                                  arrive_work_evening_s, modes, crs):
+    """Trips, activities and locations of a NIGHT day of in-commuters (issue #709): Work -> Home -> Work.
+
+    The residents' form of the night shift day (ADR-0219 decision 13): the day starts at the workplace (the end of
+    the previous night), brings the worker home in the morning and ends at the workplace again (the coming night).
+    Activities ``work`` (start NaN, end = morning departure), ``home`` (morning arrival to evening departure),
+    ``work`` (from the evening arrival, end NaN); trips work -> home (``trip_index`` 0) and home -> work (1), each
+    with the agent's mode. Locations: the work point with ``work_location_id`` at the first and the last activity, the
+    home point with the home placeholder ``-1`` in between. Same columns and dtypes as the Home -> Work -> Home
+    builders (:func:`build_incommuter_trips`, :func:`build_incommuter_activities`,
+    :func:`build_incommuter_locations`); times in seconds after midnight, validated chronological (raises otherwise).
+    The four time arrays are taken as given: no imputation (the caller builds complete night days).
+
+    Returns dict[trips, activities, locations], each sorted by person and index.
+    """
+    person_ids = np.asarray(person_ids)
+    n = len(person_ids)
+    d_m = np.asarray(depart_work_morning_s, dtype=float)
+    a_m = np.asarray(arrive_home_morning_s, dtype=float)
+    d_e = np.asarray(depart_home_evening_s, dtype=float)
+    a_e = np.asarray(arrive_work_evening_s, dtype=float)
+    times = np.stack((d_m, a_m, d_e, a_e)) if n else np.zeros((4, 0))
+    if not (np.isfinite(times).all() and ((0 <= d_m) & (d_m <= a_m) & (a_m < d_e) & (d_e <= a_e)).all()):
+        raise ValueError("[incommuters] a night day needs finite, chronological times: morning departure <= morning "
+                         "arrival < evening departure <= evening arrival, from 0 s")
+    morning = pd.DataFrame({
+        "person_id": person_ids, "trip_index": 0,
+        "departure_time": d_m, "arrival_time": a_m,
+        "preceding_purpose": "work", "following_purpose": "home",
+        "is_first_trip": True, "is_last_trip": False,
+        "trip_duration": a_m - d_m,
+        "activity_duration": d_e - a_m,
+    })
+    evening = pd.DataFrame({
+        "person_id": person_ids, "trip_index": 1,
+        "departure_time": d_e, "arrival_time": a_e,
+        "preceding_purpose": "home", "following_purpose": "work",
+        "is_first_trip": False, "is_last_trip": True,
+        "trip_duration": a_e - d_e,
+        "activity_duration": np.full(n, np.nan),
+    })
+    trips = pd.concat([morning, evening], ignore_index=True)
+    trips = trips.sort_values(["person_id", "trip_index"]).reset_index(drop=True)
+    trips["mode"] = np.repeat(np.asarray(modes), 2)
+    work_start = pd.DataFrame({
+        "person_id": person_ids, "activity_index": 0, "trip_index": 0,
+        "purpose": "work", "start_time": np.full(n, np.nan), "end_time": d_m,
+        "is_first": True, "is_last": False, "duration": np.full(n, np.nan),
+    })
+    home = pd.DataFrame({
+        "person_id": person_ids, "activity_index": 1, "trip_index": 1,
+        "purpose": "home", "start_time": a_m, "end_time": d_e,
+        "is_first": False, "is_last": False, "duration": d_e - a_m,
+    })
+    work_end = pd.DataFrame({
+        "person_id": person_ids, "activity_index": 2, "trip_index": -1,
+        "purpose": "work", "start_time": a_e, "end_time": np.full(n, np.nan),
+        "is_first": False, "is_last": True, "duration": np.full(n, np.nan),
+    })
+    activities = pd.concat([work_start, home, work_end], ignore_index=True)
+    activities = activities.sort_values(["person_id", "activity_index"]).reset_index(drop=True)
+    home_x, home_y = np.asarray(home_x, dtype=float), np.asarray(home_y, dtype=float)
+    work_x, work_y = np.asarray(work_x, dtype=float), np.asarray(work_y, dtype=float)
+    work_location_id = list(work_location_id)
+    rows = []
+    for i, pid in enumerate(person_ids):
+        rows.append((pid, 0, work_location_id[i], Point(work_x[i], work_y[i])))
+        rows.append((pid, 1, -1, Point(home_x[i], home_y[i])))
+        rows.append((pid, 2, work_location_id[i], Point(work_x[i], work_y[i])))
+    locations = pd.DataFrame(rows, columns=["person_id", "activity_index", "location_id", "geometry"])
+    locations = locations.sort_values(["person_id", "activity_index"]).reset_index(drop=True)
+    return {"trips": trips, "activities": activities,
+            "locations": gpd.GeoDataFrame(locations, geometry="geometry", crs=crs)}
+
+
 def straight_line_distance_km(x1, y1, x2, y2):
     """Euclidean distance (metric CRS, metres) in KILOMETRES. Scalars or arrays."""
     dx = np.asarray(x2, dtype=float) - np.asarray(x1, dtype=float)

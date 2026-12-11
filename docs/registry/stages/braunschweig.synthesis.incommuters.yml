@@ -39,7 +39,7 @@ description: 'Generates the cordon-crossing worker agents from BA Pendleratlas f
   braunschweig.locations.work); report key shift_classes in incommuters_report.json (also with zero counts when the sample holds no in-commuter). ASSUMPTION: the region
   fallbacks, the agents without a prior or a place and the donors not representable warn above
   braunschweig.incommuters.shift_class_fallback_warn_share (a parameter set by ADR-0219, not measured; default in configs/base_bs.yml;
-  rates under shift_classes.fallback_rates); every agent without a prior or a place stops the stage. Since ADR-0225 (issue #709) agents at a documented shift site take at least the floor share of the site as the share of early and late days (switch braunschweig.incommuters.site_floor_shares_enabled, default on; the three tables and their config keys are those of synthesis.population.spatial.primary.locations, read through braunschweig.synthesis.shift_days.site_floors and digested in validate() only with the switch on; report keys shift_classes.floor_sites and shift_classes.site_floor_raise).'
+  rates under shift_classes.fallback_rates); every agent without a prior or a place stops the stage. Since ADR-0225 (issue #709) agents at a documented shift site take at least the floor share of the site as the share of early and late days (switch braunschweig.incommuters.site_floor_shares_enabled, default on; the three tables and their config keys are those of synthesis.population.spatial.primary.locations, read through braunschweig.synthesis.shift_days.site_floors and digested in validate() only with the switch on; report keys shift_classes.floor_sites and shift_classes.site_floor_raise). Since ADR-0232 (issue #709) agents get night days that start at the workplace (work, home, work) behind braunschweig.incommuters.night_days_enabled (default on, needs shift_days_enabled; off gives the frames of before): class evening from the residents'' share_evening (at a documented shift site at least the night floor share), donor from the evening pool, the morning departure drawn from the SrV table srv2023_morning_departure_from_workplace under the residents'' keys braunschweig.shift_days.morning_return_min_home_stay_s and morning_return_max_unplaced_share and braunschweig.shift_days.morning_departure_reference_path (rules: the docstring of braunschweig.synthesis.incommuters.build_incommuter_frames, the module docstring of braunschweig.synthesis.shift_days.incommuter_classes, and ADR-0232). The cache token (validate) digests the reference table only with the night switch on. Report key shift_classes.night_days (night agents, drawn and fallback morning departures, mornings re-timed after a switch to car, days moved by the timetable check); the validation frame carries day_kind.'
 lineage:
   type: braunschweig_new
   upstream: null
@@ -53,6 +53,7 @@ code:
 - braunschweig/data/cordon/gate_facility_links.py
 - braunschweig/synthesis/shift_days/incommuter_classes.py
 - braunschweig/synthesis/shift_days/site_floors.py
+- braunschweig/synthesis/shift_days/night_return.py
 pipelines:
   popsim_mid: active
   popsim_open: active
@@ -60,6 +61,7 @@ pipelines:
 production: true
 inputs:
 - ba_pendleratlas
+- srv2023_morning_departure_from_workplace
 - mikrozensus_pendler_modes
 - vg250_ew
 - mikrozensus_shift_work_by_division
@@ -87,3 +89,4 @@ decisions:
 - ADR-0217
 - ADR-0219
 - ADR-0225
+- ADR-0232

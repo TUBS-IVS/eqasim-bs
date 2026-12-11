@@ -28,6 +28,13 @@ resolved by a counted chain, in this order (owner decision for #488: the departu
 
 ``connection_found`` days are untouched. All actions are counted and logged as rates over the pt days.
 
+The four time arrays are TRIP-WISE: ``depart_home_s`` / ``arrive_work_s`` belong to the trip home -> work (task
+``:out``), ``depart_work_s`` / ``arrive_home_s`` to the trip work -> home (task ``:ret``). For an ordinary day the
+first is the morning trip; for a NIGHT day of a commuter from outside (issue #709: work -> home in the morning, home
+-> work in the evening) it is the evening trip, so the tasks route the right trips at their own departures. Only the
+bounds of a shift depend on the order: ``night`` marks the days whose first departure is ``depart_work_s`` and whose
+last arrival is ``arrive_work_s``.
+
 :func:`check_pt_days` is the entry point of the stages: the employee in-commuters of
 ``braunschweig.synthesis.incommuters`` (#488, with the station re-draw) and the student in-commuters of
 ``braunschweig.synthesis.student_incommuters`` (#528; they board at no drawn station, so steps 1, 3 and 4 apply).
@@ -213,8 +220,13 @@ def _redraw_stations(probe: Probe, person_ids, positions, work_xy, depart_work_s
 def resolve_pt_days(*, person_ids, is_pt, home_xy, work_xy, depart_home_s, arrive_work_s, depart_work_s,
                     arrive_home_s, probe: Probe, shift_window_s: float, shift_step_s: float, bound_s: float,
                     car_allowed: bool = True, station_candidates: dict | None = None,
-                    prefetch: Prefetch | None = None) -> Resolution:
+                    prefetch: Prefetch | None = None, night=None) -> Resolution:
     """Check and resolve the pt days; see the module docstring. Pure apart from the probe calls.
+
+    ``night`` (per agent bool; ``None``: no night day): a night day's shift keeps its own first departure
+    (``depart_work_s``) at or after 0 s and its own last arrival (``arrive_work_s``) at or before ``bound_s``; an
+    ordinary day keeps ``depart_home_s`` and ``arrive_home_s`` within them. A caller with night days passes no
+    station candidates for them (a station changes both trips of a night day and its home stay).
 
     ``station_candidates`` maps an agent position to its alternative stations (:class:`StationCandidate`, in
     descending selection weight); a position without an entry (an in-ring origin, a Kreis without another station,
@@ -232,6 +244,14 @@ def resolve_pt_days(*, person_ids, is_pt, home_xy, work_xy, depart_home_s, arriv
     arrive_home_s = np.asarray(arrive_home_s, dtype=float)
     offsets = shift_offsets_s(shift_window_s, shift_step_s)
     n = len(person_ids)
+    # The first departure and the last arrival of each day: the trip-wise arrays put the morning trip of a night day
+    # into depart_work_s / arrive_home_s (module docstring).
+    if night is None:
+        first_departure_s, last_arrival_s = depart_home_s, arrive_home_s
+    else:
+        night = np.asarray(night, dtype=bool)
+        first_departure_s = np.where(night, depart_work_s, depart_home_s)
+        last_arrival_s = np.where(night, np.asarray(arrive_work_s, dtype=float), arrive_home_s)
     actions = np.full(n, None, dtype=object)
     applied = np.zeros(n, dtype=float)
 
@@ -243,7 +263,7 @@ def resolve_pt_days(*, person_ids, is_pt, home_xy, work_xy, depart_home_s, arriv
     unresolved = [int(i) for i in pt_positions if actions[i] is None]
 
     def offset_candidates(positions, offset):
-        return [i for i in positions if depart_home_s[i] + offset >= 0.0 and arrive_home_s[i] + offset <= bound_s]
+        return [i for i in positions if first_departure_s[i] + offset >= 0.0 and last_arrival_s[i] + offset <= bound_s]
 
     superset = [_tasks(person_ids, offset_candidates(unresolved, offset), home_xy, work_xy, depart_home_s,
                        depart_work_s, offset) for offset in offsets]
@@ -300,7 +320,7 @@ class CheckedDays:
 def check_pt_days(pt_check: PtCheck, *, person_ids, modes, home_xy, mid_xy, depart_home_s, arrive_mid_s,
                   depart_mid_s, arrive_home_s, car_allowed: bool, probe: Probe | None = None,
                   station_candidates: dict | None = None, report_extra: dict | None = None,
-                  subject: str = "in-commuter") -> CheckedDays:
+                  subject: str = "in-commuter", night=None) -> CheckedDays:
     """Check the pt days of one in-commuter stage, apply the day shifts and the switch to car, and log the rates.
 
     The common part of every in-commuter stage (employees #488, students #528): :func:`resolve_pt_days` on the days
@@ -308,7 +328,8 @@ def check_pt_days(pt_check: PtCheck, *, person_ids, modes, home_xy, mid_xy, depa
     every ``to_car`` day's mode set to ``"car"``, and :func:`log_report` over the report (``report_extra`` merged in
     first; ``subject`` names the stage's agents in the log line). What a switch or a station re-draw means for the
     home point stays with the caller (the employee stage boards a car at its road gate or the pt agent at the chosen
-    station). ``probe`` defaults to ``pt_check.probe``.
+    station). ``probe`` defaults to ``pt_check.probe``. ``night`` marks the night days of the employee stage
+    (:func:`resolve_pt_days`); the four arrays are trip-wise (module docstring).
     """
     modes = np.asarray(modes)
     resolution = resolve_pt_days(
@@ -316,7 +337,7 @@ def check_pt_days(pt_check: PtCheck, *, person_ids, modes, home_xy, mid_xy, depa
         arrive_work_s=arrive_mid_s, depart_work_s=depart_mid_s, arrive_home_s=arrive_home_s,
         probe=pt_check.probe if probe is None else probe, shift_window_s=pt_check.shift_window_s,
         shift_step_s=pt_check.shift_step_s, bound_s=pt_check.bound_s, car_allowed=car_allowed,
-        station_candidates=station_candidates, prefetch=pt_check.prefetch)
+        station_candidates=station_candidates, prefetch=pt_check.prefetch, night=night)
     offset = resolution.offsets_s
     report = dict(resolution.report, **(report_extra or {}))
     log_report(report, warn_share=pt_check.warn_share, subject=subject)

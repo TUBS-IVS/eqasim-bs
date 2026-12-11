@@ -76,6 +76,7 @@ from braunschweig.popsim import kreis_attribute_control as _kac
 from braunschweig.popsim.mid import donor as _mid_donor
 from braunschweig.popsim.mid import participation as _participation
 from braunschweig.popsim.stage import config_keys as _config_keys
+from braunschweig.synthesis.shift_days import incommuter_classes as _incommuter_classes
 from braunschweig.synthesis.shift_days import night_return as _night_return
 from braunschweig.synthesis.shift_days import place_fit as _place_fit
 from braunschweig.synthesis.shift_days import places as _places
@@ -157,9 +158,10 @@ KEY_WORK_TIME_CLASS_CONTROL = _config_keys.KEY_WORK_TIME_CLASS_CONTROL
 #: already holds the floor share where the switch is on.
 KEY_INCOMMUTER_SITE_FLOOR_SHARES_ENABLED = "braunschweig.incommuters.site_floor_shares_enabled"
 DEFAULT_INCOMMUTER_SITE_FLOOR_SHARES_ENABLED = True
-#: The night days of the commuters from outside, a later part of issue #709 that this code state does not declare:
-#: read with the default None and reported as "not available" then.
-KEY_INCOMMUTER_NIGHT_DAYS_ENABLED = "braunschweig.incommuters.night_days_enabled"
+#: The night days of the commuters from outside (ADR-0232): the key and default of their owner
+#: (``incommuter_classes.KEY_NIGHT_DAYS_ENABLED`` / ``DEFAULT_NIGHT_DAYS_ENABLED``). Recorded in the summary.
+KEY_INCOMMUTER_NIGHT_DAYS_ENABLED = _incommuter_classes.KEY_NIGHT_DAYS_ENABLED
+DEFAULT_INCOMMUTER_NIGHT_DAYS_ENABLED = _incommuter_classes.DEFAULT_NIGHT_DAYS_ENABLED
 SWITCH_KEYS = (KEY_KEEP_WORK_TIME_CLASS, KEY_WORK_TIME_CLASS_CONTROL, KEY_EXCHANGE_ENABLED, KEY_SITE_FLOORS_ENABLED,
                KEY_MORNING_RETURN_ENABLED, KEY_INCOMMUTER_CLASSES_ENABLED, KEY_INCOMMUTER_SITE_FLOOR_SHARES_ENABLED,
                KEY_INCOMMUTER_NIGHT_DAYS_ENABLED, KEY_COMMUTE_DAY_STATE_ENABLED, KEY_DAY_ABSENCE_ENABLED,
@@ -242,7 +244,7 @@ _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.
 #: ``_places`` the columns of the places frame.
 _HELPER_MODULES = (_wtc, _departure_time_model, _control_acceptance, _kac, _config_keys, _mid_donor, _participation,
                    _night_return, _place_fit, _places, _srv_tables, _srv_absence, _srv_distance_targets,
-                   run_provenance, _json_output)
+                   run_provenance, _json_output, _incommuter_classes)
 
 #: Hashed by dotted NAME: the rest of this stage's import closure, the modules its helpers import (the
 #: first-departure model's and the seed derivation's trip-build helpers, the district-control registry behind
@@ -258,6 +260,9 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.constants",
     "braunschweig.data.bbsr.regiostar",
     "braunschweig.data.building_potentials_release",
+    # imported by incommuter_classes (the commute times of its donor pools); the plan-class rule this stage calls
+    # does not run it
+    "braunschweig.data.cordon.plans",
     "braunschweig.data.mid.reference_tables",
     "braunschweig.data.mid.status_by_hhtype",
     "braunschweig.data.mid.status_by_kreis",
@@ -350,7 +355,7 @@ def configure(context):
     context.config(KEY_WORK_TIME_CLASS_CONTROL,
                    _config_keys._KREIS_CONTROL_DEFAULT[_control_acceptance.WORK_TIME_CLASS_CONTROL])
     context.config(KEY_INCOMMUTER_SITE_FLOOR_SHARES_ENABLED, DEFAULT_INCOMMUTER_SITE_FLOOR_SHARES_ENABLED)
-    context.config(KEY_INCOMMUTER_NIGHT_DAYS_ENABLED, None)
+    context.config(KEY_INCOMMUTER_NIGHT_DAYS_ENABLED, DEFAULT_INCOMMUTER_NIGHT_DAYS_ENABLED)
 
 
 # --------------------------------------------------------------------------- inputs
@@ -783,9 +788,10 @@ def residents_at_work(steps: pd.DataFrame, workplaces: pd.DataFrame) -> tuple[pd
 
 def incommuters_at_work(frames: dict | None, places: pd.DataFrame) -> tuple[pd.DataFrame | None, dict]:
     """``(frame, counts)``: ``person_id, work_time_class`` and the place columns of every commuter from outside, the
-    class read from the work activity of the FINAL plan (``work_time_classes.classify_persons`` on one closed stay per
-    agent, the rule of ``classify_stay``; ``unreadable`` without both times). An agent whose workplace the places frame
-    does not know is kept without a place and counted."""
+    class read from the work activities of the FINAL plan by the rule of the in-commuter stage
+    (``incommuter_classes.plan_work_time_classes``: the person rule over all work stays, the last one open to the end
+    of a night day; ``unreadable`` where a work activity lacks a time the rule needs). An agent whose workplace the
+    places frame does not know is kept without a place and counted."""
     if frames is None:
         return None, {}
     columns = ["person_id", "work_time_class"] + list(_places.PLACE_COLUMNS)
@@ -794,18 +800,11 @@ def incommuters_at_work(frames: dict | None, places: pd.DataFrame) -> tuple[pd.D
         return pd.DataFrame(columns=columns), {"without_place_row": log_fallback(
             "commuters from outside whose workplace the places frame does not know", 0, 0)}
     _require(persons, ("person_id", "work_location_id"), "the persons of the commuters from outside")
-    _require(activities, ("person_id", "purpose", "start_time", "end_time"),
+    _require(activities, ("person_id", "purpose", "start_time", "end_time", "is_first", "is_last"),
              "the activities of the commuters from outside")
-    work = activities[activities["purpose"] == "work"].drop_duplicates("person_id").set_index("person_id")
-    stays = pd.DataFrame({"person_id": persons["person_id"].to_numpy(),
-                          "arrival_min": persons["person_id"].map(work["start_time"]).astype(float).to_numpy() / 60.0,
-                          "departure_min": persons["person_id"].map(work["end_time"]).astype(float).to_numpy() / 60.0,
-                          "terminal": False})
-    readable = np.isfinite(stays["arrival_min"]) & np.isfinite(stays["departure_min"])
-    classes = _wtc.classify_persons(stays[readable], ["person_id"], log=False).set_index("person_id")
-    frame = pd.DataFrame({"person_id": persons["person_id"].to_numpy(),
-                          "work_time_class": persons["person_id"].map(classes["work_time_class"]).fillna(
-                              "unreadable").to_numpy(),
+    plan_class = _incommuter_classes.plan_work_time_classes(activities, persons["person_id"].to_numpy())
+    readable = plan_class != _incommuter_classes.UNREADABLE_CLASS
+    frame = pd.DataFrame({"person_id": persons["person_id"].to_numpy(), "work_time_class": plan_class,
                           "location_id": persons["work_location_id"].to_numpy()})
     frame = frame.merge(places[list(_places.PLACE_COLUMNS)].drop_duplicates("location_id"), on="location_id",
                         how="left", indicator=True)

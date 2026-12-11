@@ -23,7 +23,9 @@ Overrides matsim.scenario.facilities twice over the base behaviour:
 
 2. **In-commuter facilities (terminal).** Registers a home facility
    (``home_<household_id>``) and a work facility (``ic_work_<person_id>``)
-   for each injected SvB in-commuter, and -- mirroring the same pattern --
+   for each injected SvB in-commuter, at the coordinates of its home and work
+   activities taken by purpose (``incommuter_facility_rows``: a night day starts
+   at work, issue #709), and -- mirroring the same pattern --
    a home facility (``home_<household_id>``) and an education facility
    (``ic_edu_<person_id>``) for each injected student in-commuter
    (``braunschweig.synthesis.student_incommuters``, #140 Task 5 review fix:
@@ -413,15 +415,16 @@ def execute(context):
         # student block below (#140 review fix).
         if len(loc) > 0:
             persons = inc["persons"][["person_id", "household_id"]]
+            inc_home_rows, inc_work_rows = incommuter_facility_rows(inc, "work")
 
-            # Home facilities: home_<household_id> at the home (activity 0) coordinate.
-            home_rows = loc[loc["activity_index"] == 0].merge(persons, on="person_id")
+            # Home facilities: home_<household_id> at the coordinate of the home activity.
+            home_rows = inc_home_rows.merge(persons, on="person_id")
             inc_homes = gpd.GeoDataFrame(home_rows[["household_id", "geometry"]],
                                          geometry="geometry", crs=df_homes.crs)
             df_homes = pd.concat([df_homes, inc_homes[base.HOME_FIELDS]], ignore_index=True)
 
-            # Work facilities: the unique ic_work_<person_id> at the work (activity 1) coord.
-            work_rows = loc[loc["activity_index"] == 1][["location_id", "geometry"]].copy()
+            # Work facilities: the unique ic_work_<person_id> at the coordinate of the work activity.
+            work_rows = inc_work_rows[["location_id", "geometry"]].copy()
             work_rows["is_work"] = True
             inc_work = gpd.GeoDataFrame(work_rows, geometry="geometry", crs=df_primary.crs)
             df_primary = pd.concat([df_primary, inc_work[base.PRIMARY_FIELDS]], ignore_index=True)
@@ -436,20 +439,19 @@ def execute(context):
         student_loc = student_inc["locations"]
         if len(student_loc) > 0:
             student_persons = student_inc["persons"][["person_id", "household_id"]]
+            student_home_only, student_edu_only = incommuter_facility_rows(student_inc, "education")
 
-            # Home facilities: home_<household_id> at the home (activity 0) coordinate.
-            student_home_rows = (student_loc[student_loc["activity_index"] == 0]
-                                 .merge(student_persons, on="person_id"))
+            # Home facilities: home_<household_id> at the coordinate of the home activity.
+            student_home_rows = student_home_only.merge(student_persons, on="person_id")
             student_homes = gpd.GeoDataFrame(
                 student_home_rows[["household_id", "geometry"]],
                 geometry="geometry", crs=df_homes.crs)
             df_homes = pd.concat([df_homes, student_homes[base.HOME_FIELDS]],
                                  ignore_index=True)
 
-            # Education facilities: the unique ic_edu_<person_id> at the education
-            # (activity 1) coordinate.
-            student_edu_rows = (student_loc[student_loc["activity_index"] == 1]
-                                [["location_id", "geometry"]].copy())
+            # Education facilities: the unique ic_edu_<person_id> at the coordinate of
+            # the education activity.
+            student_edu_rows = student_edu_only[["location_id", "geometry"]].copy()
             student_edu_rows["is_work"] = False
             student_edu = gpd.GeoDataFrame(student_edu_rows, geometry="geometry",
                                            crs=df_primary.crs)
@@ -461,6 +463,32 @@ def execute(context):
 
     return base.write_facilities(output_path, df_homes, df_primary, df_secondary, context,
                                  df_portal=df_portal)
+
+
+def incommuter_facility_rows(frames: dict, middle_purpose: str) -> tuple:
+    """``(home_rows, middle_rows)``: one location row per in-commuter for its home and for its middle activity.
+
+    The rows of ``frames["locations"]`` are tagged with the ``purpose`` of their activity (``frames["activities"]``,
+    joined on ``person_id`` and ``activity_index``) and taken by PURPOSE, never by position: a Home -> Work -> Home
+    day has its home at activity 0, a night day of a commuter from outside (Work -> Home -> Work, issue #709) at
+    activity 1. Per person the first row of each purpose in day order is kept (a day visits its home, and its one
+    workplace or education site, at one point). ``middle_purpose`` is ``work`` for the worker in-commuters and
+    ``education`` for the students. Raises ``ValueError`` for a location without an activity or a person without a
+    home or a middle row.
+    """
+    locations = frames["locations"]
+    purposes = frames["activities"][["person_id", "activity_index", "purpose"]]
+    tagged = locations.merge(purposes, on=["person_id", "activity_index"], how="left", validate="one_to_one")
+    if tagged["purpose"].isna().any():
+        raise ValueError("[facilities] %d in-commuter location(s) have no activity with the same person and index"
+                         % int(tagged["purpose"].isna().sum()))
+    home = tagged[tagged["purpose"] == "home"].drop_duplicates("person_id", keep="first")
+    middle = tagged[tagged["purpose"] == middle_purpose].drop_duplicates("person_id", keep="first")
+    n_persons = tagged["person_id"].nunique()
+    if len(home) != n_persons or len(middle) != n_persons:
+        raise ValueError("[facilities] of %d in-commuters, %d have a home and %d a %s activity; every in-commuter "
+                         "needs both" % (n_persons, len(home), len(middle), middle_purpose))
+    return home, middle
 
 
 def _attach_gate_facility_links(context, df_homes, df_portal):

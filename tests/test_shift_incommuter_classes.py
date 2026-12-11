@@ -257,6 +257,37 @@ def test_evening_is_never_allocated():
         assert "evening" not in set(classes)
 
 
+def test_evening_share_enters_the_whole_number_table():
+    # The residents' evening share is pooled like early and late: care in T1 has 2 evening days among 4 residents,
+    # T2 none among 6; region 2/10; k = 10 gives T1 (4 x 0.5 + 10 x 0.2) / 14 and T2 (10 x 0.2) / 16.
+    residents = pd.DataFrame({"town": ["T1"] * 4 + ["T2"] * 6, "place_type": "care",
+                              "work_time_class": ["evening", "evening", "early", "other"] + ["other"] * 6})
+    pooled = ic.resident_class_shares(residents, prior_strength=10.0).set_index(["town", "place_type"])
+    assert pooled.loc[(ic.REGION_TOWN, "care"), "share_evening"] == pytest.approx(0.2)
+    assert pooled.loc[("T1", "care"), "share_evening"] == pytest.approx(4.0 / 14.0)
+    assert pooled.loc[("T2", "care"), "share_evening"] == pytest.approx(2.0 / 16.0)
+    # Ten agents at the floor site S1 (night floor 0.4 above the residents' 0.2) and ten at no site: every
+    # expectation is whole, so the four-column table is fixed: S1 4 evening, 3 early, 1 late, 2 other; the other
+    # cell 2, 3, 1, 4.
+    shares = _shares([("T1", "care", 0.3, 0.1)]).assign(share_evening=0.2)
+    agents = _site_agents([("T1", "care", "S1", 10), ("T1", "care", "", 10)])
+    floors = pd.DataFrame([("S1", "evening", 0.4), ("S1", "late", 0.0), ("S1", "early", 0.0)],
+                          columns=["site_id", "shift_class", "floor_share"])
+    classes = ic.allocate_incommuter_classes(agents, shares, random_seed=3, site_floor_shares=floors, night=True)
+    at_site = agents["site_id"].to_numpy() == "S1"
+    assert classes[at_site].value_counts().to_dict() == {"evening": 4, "early": 3, "other": 2, "late": 1}
+    assert classes[~at_site].value_counts().to_dict() == {"other": 4, "early": 3, "evening": 2, "late": 1}
+    report = classes.attrs["district_report"].set_index("class")
+    assert list(report.index) == ["evening", "early", "late", "other"]
+    assert report.loc["evening", "expected"] == pytest.approx(6.0) and report.loc["evening", "allocated"] == 6
+    assert classes.attrs["site_floor"]["evening"] == {"cells_raised": 1, "cells_at_floor_sites": 1,
+                                                      "agents_raised": 10, "agents_at_floor_sites": 10}
+    # The four shares of a cell may not sum above 1 (as for early and late alone).
+    with pytest.raises(ValueError, match="summing above 1"):
+        ic.allocate_incommuter_classes(agents, shares.assign(share_evening=0.7), random_seed=3,
+                                       site_floor_shares=floors, night=True)
+
+
 def test_districts_are_allocated_apart_with_their_own_totals():
     agents, shares = _twenty_towns()
     other = _agents([("T00", "care", 10)], district="03103", start=1000)
@@ -447,6 +478,35 @@ def test_every_admitted_donor_emits_times_of_its_own_pool():
                                                  "unordered_commute_times": 0, "trip_order_disagrees": 0,
                                                  "first_leg_not_from_home": 0, "first_leg_start_unknown": 0,
                                                  "unreadable_work_times": 0}
+
+
+def test_evening_donor_pool_holds_the_night_donors_entered_from_home():
+    # 13: open evening stay entered from home (arrival 21:00, the diary ends at work); 14: evening stay entered from
+    # home and closed by a readable return at 06:00 the next day; 15: open evening stay entered from a shop; 16: an
+    # early stay 06:00 to 14:00 left for a shop, then an open evening stay entered from home: the early stay decides.
+    trips = pd.DataFrame(_night_donor_trips() + [
+        dict(leg, is_synthetic_closure=False) for leg in _day(16, ("home", "work", 5.5, 6), ("work", "shop", 14, 14.2),
+                                                              ("shop", "home", 14.5, 15), ("home", "work", 20.5, 21),
+                                                              start=150)])
+    donors = with_donor_household(pd.DataFrame({"person_id": range(1, 17), "employed": True}))
+    on = ic.donor_pools(donors, trips, "person_id", night=True).set_index("person_id")
+    assert on.loc[13, "pool"] == on.loc[14, "pool"] == "evening"
+    assert on.loc[13, "plan_arrive_work_s"] == 21 * H and np.isnan(on.loc[13, "plan_depart_work_s"])
+    assert (on.loc[14, "plan_arrive_work_s"], on.loc[14, "plan_depart_work_s"]) == (22 * H, 30 * H)
+    assert (on.loc[15, "pool"], on.loc[15, "reason"]) == (ic.NOT_REPRESENTABLE, "unclosed_stay")
+    assert (on.loc[16, "pool"], on.loc[16, "reason"]) == (ic.NOT_REPRESENTABLE, "shift_stay_not_from_home_to_home")
+    # the early stay closed only by a synthetic return (12) is no evening stay: it stays out
+    assert (on.loc[12, "pool"], on.loc[12, "reason"]) == (ic.NOT_REPRESENTABLE, "unclosed_stay")
+    pools_on = ic.donor_pools(donors, trips, "person_id", night=True).attrs
+    assert pools_on["pools"] == {"evening": 2, "early": 1, "late": 3, "other": 3}
+    assert pools_on["not_representable"]["unclosed_stay"] == 2
+    assert pools_on["not_representable"]["evening_stay_closed_after_midnight"] == 0
+    # With the switch off nothing changes: both night donors are left out under their reasons, no evening pool.
+    off = ic.donor_pools(donors, trips, "person_id")
+    assert off.attrs["pools"] == {"early": 1, "late": 3, "other": 3}
+    reasons = off.set_index("person_id")["reason"]
+    assert (reasons.loc[13], reasons.loc[14], reasons.loc[15]) == (
+        "unclosed_stay", "evening_stay_closed_after_midnight", "unclosed_stay")
 
 
 def test_two_short_stays_are_not_representable():
@@ -713,6 +773,52 @@ def _mixed_donor_trips():
     return trips.to_dict("records")
 
 
+#: The committed SrV table of the morning departures from the own workplace (data record
+#: srv2023_morning_departure_from_workplace), read by the night days of the commuters from outside.
+MORNING_REFERENCE = REPO / "eqasim-data" / "data" / "braunschweig" / "srv" / "srv2023_morning_departure_from_workplace.csv"
+
+
+def _night_donor_trips():
+    """The donors of ``_twelve_donors`` (13: an open evening stay entered from home) plus 14, an evening stay entered
+    from home and closed by a readable return after midnight (06:00 the next day), and 15, an open evening stay
+    entered from a shop."""
+    trips = _mixed_donor_trips()
+    for leg in (_day(14, ("home", "work", 21.5, 22), ("work", "home", 30, 30.5), start=130)
+                + _day(15, ("home", "shop", 19, 19.5), ("shop", "work", 20.5, 21), start=140)):
+        trips.append(dict(leg, is_synthetic_closure=False))
+    return trips
+
+
+def _night_cases(pt_probe=None, **extra):
+    """The two fixtures of the night days (issue #709), shares 0.3 early, 0.1 late and 0.2 evening at work_1 (care):
+    ``floors``, 10 driving agents at the floor site S1 (floor 0.6 early, 0.2 late, 0.05 evening); ``pt``, 20 agents
+    by car or pt from one station, with the mode balancer and a timetable check that serves the agents with an odd
+    person id only (switches to car and promotions), or ``pt_probe``. ``extra`` goes to both calls."""
+    from braunschweig.synthesis.incommuter_pt_connections import PtCheck   # noqa: PLC0415
+    from tests.test_incommuters import _pt_entry_stops_new_schema   # noqa: PLC0415
+    inputs = list(_stage_inputs(_night_donor_trips(), 0.3, 0.1, list(range(1, 16))))
+    inputs[7] = inputs[7].assign(share_evening=0.2)
+    floor_inputs = list(inputs)
+    floor_inputs[6] = floor_inputs[6].assign(site_id="S1")
+
+    def probe(tasks):
+        identifiers = tasks["identifier"].astype(str)
+        person = identifiers.str.split(":").str[0].astype(int)
+        return pd.Series((person % 2 == 1).to_numpy(), index=identifiers.to_numpy())
+
+    gates, assignment, flows, work, persons, trips, places, shares = inputs
+    return {
+        "floors": _frames(tuple(floor_inputs), site_floor_shares=_floors([("S1", 0.6, 0.2)]), **extra),
+        "pt": incommuters.build_incommuter_frames(
+            flows, {"03101"}, 0.02, gates, assignment, work, {">=10": {"pt": 0.5, "car": 0.5}}, persons, trips,
+            "person_id", 100, 40, np.random.default_rng(11), band_edges=(10,),
+            pt_entry_stops=_pt_entry_stops_new_schema(), mode_balance=True,
+            pt_check=PtCheck(probe=probe if pt_probe is None else pt_probe, bound_s=29 * H), time_bound_s=29 * H,
+            shift_days_enabled=True,
+            resident_class_shares=shares, workplace_places=places, class_random_seed=9, **extra),
+    }
+
+
 def test_an_early_agent_gets_an_early_donor():
     inputs = _stage_inputs(_mixed_donor_trips(), 1.0, 0.0, list(range(1, 13)))
     frames = _frames(inputs)
@@ -890,6 +996,17 @@ def test_site_floor_switch_off_gives_todays_frames():
     assert _frames_digest(frames) == DIGESTS_WITHOUT_FLOOR_SHARES
 
 
+def test_night_switch_off_gives_todays_frames():
+    # The digests were taken on commit 64f4d2be, before the night days existed
+    # (tests/fixtures/make_incommuter_night_off_digests.py); the shares frame carries share_evening, the donors carry
+    # night stays, the floor table a night floor: with the switch off none of them may change a frame.
+    from tests.test_incommuters import _frames_digest   # noqa: PLC0415
+    frozen = json.loads((REPO / "tests" / "fixtures" / "incommuter_night_switch_off_digests.json").read_text())
+    for name, frames in _night_cases(night_days_enabled=False).items():
+        assert "day_kind" not in frames["validation"] and "night_days" not in frames["shift_classes"], name
+        assert _frames_digest(frames) == frozen["cases"][name], name
+
+
 def test_floor_shares_lift_the_class_of_commuters_at_a_floor_site_and_the_report_names_the_site():
     # S1: the residents' mix (0.3 early, 0.1 late) is below a floor of 0.6 and 0.2 for the 10 agents.
     frames = _frames(_floor_site_inputs(), site_floor_shares=_floors([("S1", 0.6, 0.2)]))
@@ -1014,6 +1131,7 @@ def test_the_resident_share_stage_counts_the_residents_and_writes_its_report(tmp
     assert region.loc["care", "share_late"] == pytest.approx(1 / 12)
     report = json.loads((tmp_path / shares_stage.REPORT_NAME).read_text(encoding="utf-8"))
     assert report["residents_by_place_type"] == {"care": 12} and report["sampling_rate"] == 0.5
+    assert report["region_shares"]["care"]["share_evening"] == 0.0 and (shares["share_evening"] == 0.0).all()
     assert report["residents_without_place"] == 1
     assert report["residents_at_work_without_classified_stay"] == {"censored_stay": 1, "unreadable_time": 1}
     assert report["pairs"] == 1 and report["pairs_below_prior_strength"] == 1
@@ -1028,11 +1146,12 @@ def test_the_resident_share_stage_refuses_a_cause_count_that_disagrees_with_the_
         shares_stage.residents_at_work(trips, work, places)
 
 
-def _incommuter_context(tmp_path, enabled, floors=False, site_id=""):
+def _incommuter_context(tmp_path, enabled, floors=False, site_id="", night=False):
     from tests.test_incommuter_assembly import _inputs   # noqa: PLC0415
     gates, assignment, flows, work, _persons, _trips = _inputs()
-    donor_trips = pd.DataFrame(_mixed_donor_trips())
-    persons = with_donor_household(pd.DataFrame({"person_id": list(range(1, 13)), "employed": True}))
+    # with the night days the donors of _night_donor_trips (13 and 14 are night donors), else those of _twelve_donors
+    donor_trips = pd.DataFrame(_night_donor_trips() if night else _mixed_donor_trips())
+    persons = with_donor_household(pd.DataFrame({"person_id": list(range(1, 16 if night else 13)), "employed": True}))
     places = pd.DataFrame({"location_id": ["work_1"], "has_place": [True], "place_type": ["care"],
                            "is_shift_place": [True], "town": ["03101000"], "site_id": [site_id]})
     stages = {
@@ -1044,14 +1163,14 @@ def _incommuter_context(tmp_path, enabled, floors=False, site_id=""):
         "braunschweig.data.cordon_gemeinden": gpd.GeoDataFrame(
             {"ars5": ["03241"], "ewz": [1000.0]}, geometry=[Point(604000, 5841000)], crs="EPSG:25832"),
         "braunschweig.data.inkar.household_income": None,
-        incommuters.RESIDENT_SHARES_STAGE: _shares([("03101000", "care", 0.3, 0.1)]),
+        incommuters.RESIDENT_SHARES_STAGE: _shares([("03101000", "care", 0.3, 0.1)]).assign(share_evening=0.2),
         incommuters.WORKPLACE_PLACES_STAGE: places,
     }
     ctx = _Context({
         "cordon_enabled": True, "random_seed": 1234, "sampling_rate": 0.01,
-        # the committed tables of the floor shares; "unused" where the switch is off and no table is read
-        "data_path": str(REPO / "eqasim-data" / "data") if floors else "unused",
-        ic.KEY_SITE_FLOOR_SHARES_ENABLED: floors,
+        # the committed tables of the floor shares and the morning departures; "unused" where no table is read
+        "data_path": str(REPO / "eqasim-data" / "data") if floors or night else "unused",
+        ic.KEY_SITE_FLOOR_SHARES_ENABLED: floors, ic.KEY_NIGHT_DAYS_ENABLED: night,
         "braunschweig.political_prefix": ["03101"], "cordon_incommuter_real_origin": False,
         "cordon_incommuter_mode_balance": False, "cordon_incommuter_mode_reference_by_bundesland": False,
         incommuters._pt_connections.KEY_ENABLED: False,
@@ -1092,6 +1211,31 @@ def test_the_incommuter_stage_runs_with_the_switch_on_and_off(monkeypatch, tmp_p
         assert shift["fallback_rates"]["n_region_fallback"] == 0.0
         assert set(shift["donor_draw_by_class"]) == {"early", "late", "other"}
         assert shift["counts"]["n_region_fallback"] == 0 and shift["counts"]["n_no_place"] == 0
+
+
+def test_the_incommuter_stage_runs_the_night_days_on_the_residents_keys(monkeypatch, tmp_path):
+    # The night days read the residents' keys of the morning return with their defaults, the committed SrV table, and
+    # digest it into the stage token only while they are on (residents' evening share 0.2 of 10 agents: 2 night days).
+    from braunschweig.synthesis.shift_days import night_return   # noqa: PLC0415
+    ctx = _incommuter_context(tmp_path, True, night=True)
+    assert (ctx.cfg[night_return.KEY_MIN_HOME_STAY_S], ctx.cfg[night_return.KEY_MAX_UNPLACED_SHARE],
+            ctx.cfg[night_return.KEY_REFERENCE_PATH]) == (300.0, 0.10, night_return.DEFAULT_REFERENCE_PATH)
+    assert incommuters.validate(ctx)["files"]["morning_departure_reference"]
+    assert "morning_departure_reference" not in incommuters.validate(_incommuter_context(tmp_path, True))["files"]
+    frames = _run_stage(monkeypatch, ctx)
+    assert (frames["validation"]["day_kind"] == "night").sum() == 2
+    report = json.loads((tmp_path / incommuters.REPORT_FILE).read_text(encoding="utf-8"))["shift_classes"]
+    assert report["night_days"]["n_night_agents"] == 2 and report["night_days"]["n_no_departure_fits"] == 0
+    assert report["donor_pools"]["evening"] == 2 and report["donors_not_representable"]["unclosed_stay"] == 2
+
+
+def test_night_days_without_the_classes_are_reported_as_not_applying(monkeypatch, tmp_path, caplog):
+    # The night switch on (default) and the classes off: no night day, and the log says why instead of ignoring it.
+    with caplog.at_level("WARNING"):
+        frames = _run_stage(monkeypatch, _incommuter_context(tmp_path, False, night=True))
+    assert "day_kind" not in frames["validation"] and "shift_classes" not in frames
+    assert any(ic.KEY_NIGHT_DAYS_ENABLED in r.getMessage() and ic.KEY_ENABLED in r.getMessage()
+               for r in caplog.records if r.levelname == "WARNING")
 
 
 def _committed_site_floor_shares():

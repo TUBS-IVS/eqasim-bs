@@ -17,11 +17,18 @@ agents continue to board at their assigned road gate (unchanged).
 The household of a worker in-commuter is its MiD donor's household, drawn by commute length and by
 the income level of the origin Kreis (ADR-0191).
 
+With the classes of ADR-0219 decision 14 a worker in-commuter has an early, late or ordinary day, and with the night
+days (issue #709) also a night day that starts and ends at the workplace (Work -> Home -> Work); the rules of the
+night day are in the docstring of :func:`build_incommuter_frames`, those of the classes and pools in
+``braunschweig.synthesis.shift_days.incommuter_classes``. Readers of these frames take home and work by the activity
+purpose, never by the position (``braunschweig.matsim.scenario.facilities.incommuter_facility_rows``).
+
 Region-neutral; the synpp stage wires the data sources.
 """
 from __future__ import annotations
 
 import logging
+import math
 import os
 
 import geopandas as gpd
@@ -65,6 +72,9 @@ from braunschweig.data.cordon import pt_reachability as _pt_reachability
 # decision 14): the resident shares, the joint allocation per workplace district and the donor pools by class.
 from braunschweig.synthesis.shift_days import incommuter_classes as _incommuter_classes
 from braunschweig.synthesis.shift_days import site_floors as _site_floors
+# The night days of the commuters from outside (issue #709): the SrV morning-departure table and its draw, owned by the
+# residents' night shift day (ADR-0219 decision 13).
+from braunschweig.synthesis.shift_days import night_return as _night_return
 
 logger = logging.getLogger(__name__)
 
@@ -604,7 +614,9 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
                             class_random_seed=None,
                             shift_donor_min_effective_pool=_incommuter_classes.DEFAULT_SHIFT_DONOR_MIN_EFFECTIVE_POOL,
                             shift_class_fallback_warn_share=_incommuter_classes.DEFAULT_FALLBACK_WARN_SHARE,
-                            site_floor_shares=None):
+                            site_floor_shares=None, night_days_enabled=False, morning_departure_reference=None,
+                            night_min_home_stay_s=_night_return.DEFAULT_MIN_HOME_STAY_S,
+                            night_max_unplaced_share=_night_return.DEFAULT_MAX_UNPLACED_SHARE):
     """Assemble every in-commuter frame.
 
     Returns a dict with keys persons, trips, activities, locations, vehicles,
@@ -757,10 +769,45 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
     site and class: agents, expected by the residents' mix, expected with the floor, allocated, final) and
     ``site_floor_raise`` (the cells and agents the floor raises, per class) and ``site_floor_coverage`` (the agents at
     floor sites and the listed sites without an agent). Without it the frames are those of the residents' mix alone.
+
+    ``night_days_enabled`` (default ``False``: the frames above, byte-identical to the frames before the switch; needs
+    ``shift_days_enabled``): night days for commuters from outside (issue #709, owner's decision of 10 December 2026).
+    The allocation and the donor pools take the class ``evening`` (``incommuter_classes``, whose module docstring
+    owns the share and pool rules; the evening pool uses ``shift_donor_min_effective_pool``). A night agent's day has
+    the residents' form of ADR-0219 decision 13 (``plans.build_incommuter_night_frames``): work until the morning
+    departure, home, work from the evening arrival. The evening arrival is the donor's; the evening departure from home
+    is that arrival minus the travel time of the four-time days (:func:`home_departure_s`: the network time for a
+    driver where the lookup has one, the rule of thumb otherwise). The morning departure is drawn from
+    ``morning_departure_reference`` (``night_return.load_reference``) by ``night_return.draw_departure``, cut so that
+    the morning arrival (departure + the same travel time) plus ``night_min_home_stay_s`` lies at or before the
+    evening departure; one generator per agent (``random_seed`` = ``class_random_seed`` +
+    :data:`NIGHT_MORNING_SEED_OFFSET`, keyed by the person id). Both trips run between the same home point (the gate,
+    station or real origin of the agent) and the workplace. FALLBACK: where no second of the table fits, the morning
+    departure is the latest second that keeps the minimum stay (earlier than every SrV departure); counted, logged as a
+    rate over the night agents (a warning from the first one) and above ``night_max_unplaced_share`` (the residents'
+    ``morning_return_max_unplaced_share``) the stage stops; an evening departure before the minimum stay can be met at
+    all raises. The four time arrays are trip-wise for a night day (home -> work in ``depart_home``/``arrive_work``),
+    so the day-end shift and the timetable check read its first departure and last arrival from the morning and the
+    evening trip; a night day takes no part in the station re-draw nor in the pt promotions of the re-balancing, and
+    one switched to car is timed again (evening departure, then the morning draw). A night day the timetable check
+    moves as a whole keeps its durations; the days it moves out of the evening window or out of the SrV departure
+    range are counted (``night_days``) and logged as rates over the night agents. The time imputation runs on the
+    other days only. The validation frame gains ``day_kind`` (``day``/``night``) and the report ``night_days``.
     """
     if shift_days_enabled and (resident_class_shares is None or workplace_places is None or class_random_seed is None):
         raise ValueError("build_incommuter_frames: shift_days_enabled needs resident_class_shares, workplace_places "
                          "and class_random_seed")
+    night = bool(night_days_enabled)
+    if night:
+        if not shift_days_enabled:
+            raise ValueError("build_incommuter_frames: night_days_enabled needs shift_days_enabled (the night class is "
+                             "one of the classes of the commuters from outside)")
+        if morning_departure_reference is None:
+            raise ValueError("build_incommuter_frames: night_days_enabled needs morning_departure_reference "
+                             "(night_return.load_reference)")
+        morning_departure_reference = _night_return.check_reference(morning_departure_reference)
+        night_min_home_stay_s, night_max_unplaced_share = validate_night_limits(night_min_home_stay_s,
+                                                                                night_max_unplaced_share)
     if gate_time_lookup is not None:
         gate_time_factor = validate_gate_time_factor(gate_time_factor)
         if not (work_gap_speed_kmh is not None and work_gap_speed_kmh > 0):
@@ -804,8 +851,11 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
             # report, so selecting the column works and the saved report tells an enabled empty run from a disabled
             # one.
             frames["persons"] = frames["persons"].assign(work_location_id=pd.Series(dtype=object))
-            frames["shift_classes"] = _empty_shift_class_report(shift_class_fallback_warn_share,
-                                                                  site_floor_shares=site_floor_shares)
+            frames["shift_classes"] = _empty_shift_class_report(
+                shift_class_fallback_warn_share, site_floor_shares=site_floor_shares,
+                night_limits=(night_min_home_stay_s, night_max_unplaced_share) if night else None)
+        if night:
+            frames["validation"] = frames["validation"].assign(day_kind=pd.Series(dtype=object))
         return frames
 
     ids = make_incommuter_ids(n, n_residents, n_resident_households)
@@ -1127,20 +1177,24 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
     scale_by_kreis = (None if inkar_income is None else
                       dict(zip(inkar_income["ars5"].astype(str), inkar_income["scale"].astype(float))))
     drawn_rounds = []
+    # The night agents (class evening, night days on); all False otherwise, which leaves every step below as before.
+    is_night = np.zeros(n, dtype=bool)
     if shift_days_enabled:
         # One class per agent (ADR-0219, decision 14), allocated once; the donor comes from the pool of that class,
         # also in every re-draw round.
         class_agents = _class_agents(person_ids, realised_district, work_location_ids, workplace_places)
         agent_classes = _incommuter_classes.allocate_incommuter_classes(
             class_agents, resident_class_shares, random_seed=int(class_random_seed),
-            site_floor_shares=site_floor_shares)
+            site_floor_shares=site_floor_shares, night=night)
         agent_class = agent_classes.to_numpy(dtype=object)
-        pool = _incommuter_classes.donor_pools(pool, hts_trips, person_col)
+        is_night = agent_class == _incommuter_classes.NIGHT_CLASS
+        pool = _incommuter_classes.donor_pools(pool, hts_trips, person_col, night=night)
         fallback_rates = _incommuter_classes.check_fallback_rates(
             agent_classes.attrs["counts"], pool.attrs["not_representable"], int(pool[person_col].nunique()),
             warn_share=shift_class_fallback_warn_share)
         sampler = _ClassDonorDraw(pool, agent_class, scale_by_kreis, donor_min_effective_pool,
-                                  None if donor_min_effective_pool is None else shift_donor_min_effective_pool)
+                                  None if donor_min_effective_pool is None else shift_donor_min_effective_pool,
+                                  classes=_incommuter_classes.incommuter_classes(night))
 
         def draw_donors(positions):
             rows = sampler.draw(positions, kreis[positions], commute_km[positions], rng, log=not drawn_rounds)
@@ -1148,7 +1202,8 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
             return pool.iloc[rows].reset_index(drop=True)
 
         def times_of(d, pos):
-            return _plan_times(d, dist_km_all[pos], home_to_gate_km_all[pos], gate_speed_kmh, detour_factor)
+            return _plan_times(d, dist_km_all[pos], home_to_gate_km_all[pos], gate_speed_kmh, detour_factor,
+                               night=is_night[pos] if night else None)
     else:
         sampler = _donor_draw.KreisDonorSampler(pool, scale_by_kreis, min_effective_pool=donor_min_effective_pool)
 
@@ -1177,6 +1232,9 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
         # The pool invariant: the work arrival and departure the drawn donors emit, before any imputation or repair,
         # have the class of the agent's pool.
         emitted_class = _classes_of(arrive_work, depart_work)
+        if is_night.any():
+            # A night agent's plan carries the donor's evening arrival as an open stay at the end of the day.
+            emitted_class[is_night] = _night_day_classes(np.asarray(arrive_work, dtype=float)[is_night])
         broken = emitted_class != agent_class
         if broken.any():
             raise RuntimeError(f"[incommuters] {int(broken.sum())} drawn donors emit a work day outside the class of "
@@ -1192,9 +1250,21 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
     # the population writer would move it (always, not only with a timetable check): the last resort for days no
     # re-draw fitted. The timetable is then asked at the times that are finally written. Never drops an agent.
     donor_arrive_work = np.asarray(arrive_work, dtype=float)
-    depart_home, arrive_work, depart_work, arrive_home = impute_incommuter_times(
-        depart_home, arrive_work, depart_work, arrive_home, middle_purpose="work",
-        repair_chronology=repair_chronology)
+    if is_night.any():
+        # The night days carry their evening arrival only (the morning trip is built below): the imputation, which
+        # pools durations over the days it gets, runs on the other days.
+        day = ~is_night
+        imputed = impute_incommuter_times(
+            depart_home[day], arrive_work[day], depart_work[day], arrive_home[day], middle_purpose="work",
+            repair_chronology=repair_chronology)
+        depart_home, arrive_work, depart_work, arrive_home = (
+            np.array(values, dtype=float) for values in (depart_home, arrive_work, depart_work, arrive_home))
+        for full, part in zip((depart_home, arrive_work, depart_work, arrive_home), imputed):
+            full[day] = part
+    else:
+        depart_home, arrive_work, depart_work, arrive_home = impute_incommuter_times(
+            depart_home, arrive_work, depart_work, arrive_home, middle_purpose="work",
+            repair_chronology=repair_chronology)
     # 4a') The network time (ADR-0217) of the agents who drive at this point, with a network time in at least one part:
     # their home departure is their own route before the (completed) work arrival, surcharged by the hour of that
     # arrival; a later switch to car recomputes it below. Every other departure stays as imputed above, which is the
@@ -1215,8 +1285,18 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
     # below re-times with the hour of its arrival (ADR-0217). 1.0 without a surcharge table.
     timed_hourly_factor = (np.ones(n) if gate_time_hourly_factors is None
                            else hourly_factor_at(arrive_work, gate_time_hourly_factors))
+    # 4a'') The morning trip of the night days (issue #709), from the final evening departure of 4a'.
+    morning_fits = np.ones(n, dtype=bool)
+    n_mornings_retimed = 0
+    timetable_moves = None
+    if night:
+        depart_work, arrive_home, morning_fits = _place_night_mornings(
+            np.flatnonzero(is_night), person_ids, depart_home, arrive_work, depart_work, arrive_home, morning_fits,
+            reference=morning_departure_reference, min_home_stay_s=night_min_home_stay_s,
+            random_seed=int(class_random_seed))
+    # The trip-wise arrays put a night day's first departure into depart_work and its last arrival into arrive_work.
     move_s, _late, _unresolved = _day_end_margin.late_day_shift_s(
-        depart_home, arrive_home, target_s=bound_s)
+        np.where(is_night, depart_work, depart_home), np.where(is_night, arrive_work, arrive_home), target_s=bound_s)
     depart_home, arrive_work, depart_work, arrive_home = (
         depart_home - move_s, arrive_work - move_s, depart_work - move_s, arrive_home - move_s)
     n_days_moved = int((move_s > 0).sum())
@@ -1247,7 +1327,8 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
         # or no station table exists; in-ring origins get none (their home is a Gemeinde point, not a station).
         station_candidates = None
         if weighted is not None and int(pt_check.station_candidates) > 1:
-            pt_positions = np.flatnonzero(modes == "pt")
+            # A night day tries no other station: a station changes both of its trips and its stay at home.
+            pt_positions = np.flatnonzero((modes == "pt") & ~is_night)
             station_candidates = _station_candidates(
                 positions=pt_positions, orig_ars=orig_ars, drawn_stop_ids=pt_station_ids, weighted=weighted,
                 gate_xy=np.column_stack([gate_x, gate_y]), arrive_work_s=arrive_work, dist_km=dist_km,
@@ -1258,10 +1339,15 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
             mid_xy=np.column_stack([work_x, work_y]), depart_home_s=depart_home, arrive_mid_s=arrive_work,
             depart_mid_s=depart_work, arrive_home_s=arrive_home, probe=counting_probe,
             car_allowed=pt_check.car_allowed and "car" in commute_modes, station_candidates=station_candidates,
-            report_extra={"n_days_moved_before_bound": n_days_moved})
+            report_extra={"n_days_moved_before_bound": n_days_moved}, night=is_night if night else None)
         resolution, modes, pt_report = checked.resolution, checked.modes, checked.report
         depart_home, arrive_work, depart_work, arrive_home = (
             checked.depart_home_s, checked.arrive_mid_s, checked.depart_mid_s, checked.arrive_home_s)
+        if night:
+            # A whole-day shift can move a night day's evening arrival out of the evening window or its morning
+            # departure out of the SrV range: counted, not undone.
+            timetable_moves = _night_days_moved_by_timetable(is_night, resolution.offsets_s, arrive_work, depart_work,
+                                                             morning_departure_reference)
         to_car = resolution.actions == _pt_connections.ACTION_TO_CAR
         if to_car.any():
             # Board at the road gate like the pt in-commuters without a station; a real in-ring origin stays.
@@ -1280,6 +1366,15 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
             if gate_time_hourly_factors is not None:
                 timed_hourly_factor = np.where(to_car, hourly_factor_at(arrive_work, gate_time_hourly_factors),
                                                timed_hourly_factor)
+            if night and (to_car & is_night).any():
+                # A night day now drives: its evening departure follows the car time, so its morning trip is timed
+                # again (same generator, new limit).
+                retimed = np.flatnonzero(to_car & is_night)
+                depart_work, arrive_home, morning_fits = _place_night_mornings(
+                    retimed, person_ids, depart_home, arrive_work, depart_work, arrive_home, morning_fits,
+                    reference=morning_departure_reference, min_home_stay_s=night_min_home_stay_s,
+                    random_seed=int(class_random_seed))
+                n_mornings_retimed = int(len(retimed))
         redrawn = resolution.actions == _pt_connections.ACTION_STATION_REDRAWN
         if redrawn.any():
             # Board at the chosen station: home = station, home departure recomputed for its access distance (the
@@ -1370,7 +1465,8 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
 
         modes, rebalance_stats = rebalance_with_timetable(
             modes, _bal_stats["n_pt_target"], can_board_pt, pt_propensity, connect, rng,
-            excluded=resolution.actions == _pt_connections.ACTION_TO_CAR,
+            # A night day takes no part in the promotions (a new station would change both trips and the home stay).
+            excluded=(resolution.actions == _pt_connections.ACTION_TO_CAR) | is_night,
             tolerance=float(pt_share_tolerance), max_iterations=int(rebalance_max_iterations))
         rebalance_report = dict(rebalance_stats, promotion_actions=promotion_actions,
                                 n_promotion_without_station=n_promotion_without_station,
@@ -1405,11 +1501,22 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
     # resident work facility; the facilities-writer override registers it. Home keeps
     # the placeholder id (-1); the population writer references home_<household_id>,
     # which the facilities override also registers.
-    core = assemble_incommuter_core_frames(
-        person_ids, home_x, home_y, work_x, work_y,
-        [f"ic_work_{int(pid)}" for pid in person_ids],
-        depart_home, arrive_work, depart_work, arrive_home, modes,
-        zgb_work.crs, middle_purpose="work", repair_chronology=repair_chronology)
+    night_report = None
+    if night:
+        night_report = _check_night_mornings(is_night, morning_fits, n_mornings_retimed,
+                                             timetable_moves=timetable_moves,
+                                             min_home_stay_s=night_min_home_stay_s,
+                                             max_unplaced_share=night_max_unplaced_share)
+    if is_night.any():
+        core = _assemble_day_and_night_frames(
+            person_ids, is_night, home_x, home_y, work_x, work_y, [f"ic_work_{int(pid)}" for pid in person_ids],
+            depart_home, arrive_work, depart_work, arrive_home, modes, zgb_work.crs, repair_chronology)
+    else:
+        core = assemble_incommuter_core_frames(
+            person_ids, home_x, home_y, work_x, work_y,
+            [f"ic_work_{int(pid)}" for pid in person_ids],
+            depart_home, arrive_work, depart_work, arrive_home, modes,
+            zgb_work.crs, middle_purpose="work", repair_chronology=repair_chronology)
     trips, activities, locations = core["trips"], core["activities"], core["locations"]
 
     # The household income (EUR per month) of an agent is its donor household's, unscaled: the origin-Kreis
@@ -1478,6 +1585,8 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
         "entry_kind": entry_kind, "entry_x": entry_x, "entry_y": entry_y,
         "gate_id": gate_ids,
     })
+    if night:
+        validation["day_kind"] = np.where(is_night, "night", "day")
 
     # MiD/Mikrozensus target modal split for the "ein" direction:
     # aggregate P(pt) over the actual agent distance distribution from the
@@ -1509,8 +1618,11 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
         frames["shift_classes"] = _shift_class_report(
             agent_classes, emitted_class, activities, person_ids, realised_district, requested_district, pool, sampler,
             kreis, commute_km, donors,
-            agent_site=class_agents["site_id"].to_numpy() if site_floor_shares is not None else None)
+            agent_site=class_agents["site_id"].to_numpy() if site_floor_shares is not None else None,
+            is_night=is_night if night else None)
         frames["shift_classes"]["fallback_rates"] = fallback_rates
+        if night_report is not None:
+            frames["shift_classes"]["night_days"] = night_report
     if pt_report is not None:
         frames["pt_connection"] = pt_report
     if rebalance_report is not None:
@@ -1826,18 +1938,21 @@ def _class_agents(person_ids, district, work_location_ids, workplace_places):
 
 
 class _ClassDonorDraw:
-    """Three donor samplers, one ``KreisDonorSampler`` per class pool (ADR-0219, decision 14).
+    """One donor sampler per class pool, a ``KreisDonorSampler`` each (ADR-0219, decision 14).
 
     ``donors`` carries ``pool`` (``incommuter_classes.donor_pools``); ``agent_class`` is the allocated class per agent
-    position. ``other`` uses ``min_pool_other``, ``early`` and ``late`` use ``min_pool_shift``. A pool without donors
-    raises when at least one agent is allocated its class (without such agents nothing is drawn from it).
+    position; ``classes`` the classes of the allocation (with the night days ``evening`` too). ``other`` uses
+    ``min_pool_other``, every shift class (``early``, ``late``, ``evening``) uses ``min_pool_shift``. A pool without
+    donors raises when at least one agent is allocated its class (without such agents nothing is drawn from it).
     """
 
-    def __init__(self, donors, agent_class, scale_by_kreis, min_pool_other, min_pool_shift):
+    def __init__(self, donors, agent_class, scale_by_kreis, min_pool_other, min_pool_shift,
+                 classes=_incommuter_classes.INCOMMUTER_CLASSES):
         self.agent_class = np.asarray(agent_class, dtype=object)
+        self.classes = tuple(classes)
         self.rows, self.samplers = {}, {}
         pools = donors["pool"].to_numpy(dtype=object)
-        for cls in _incommuter_classes.INCOMMUTER_CLASSES:
+        for cls in self.classes:
             rows = np.flatnonzero(pools == cls)
             n_agents = int((self.agent_class == cls).sum())
             if not len(rows):
@@ -1856,7 +1971,7 @@ class _ClassDonorDraw:
         positions = np.asarray(positions, dtype=int)
         classes = self.agent_class[positions]
         out = np.empty(len(positions), dtype=int)
-        for cls in _incommuter_classes.INCOMMUTER_CLASSES:
+        for cls in self.classes:
             mask = classes == cls
             if mask.any():
                 drawn = self.samplers[cls].draw(np.asarray(kreis)[mask], np.asarray(commute_km)[mask], rng, log=log)
@@ -1886,22 +2001,30 @@ class _ClassDonorDraw:
         return merged
 
 
-def _plan_times(donors, dist_km, home_to_gate_km, speed_kmh, detour_factor):
+def _plan_times(donors, dist_km, home_to_gate_km, speed_kmh, detour_factor, night=None):
     """Per-agent (arrive_work, depart_work, depart_home, arrive_home) seconds from the plan times of the donor pools
-    (``incommuter_classes.PLAN_TIME_COLUMNS``); the home departure follows the rule of :func:`_agent_times`."""
+    (``incommuter_classes.PLAN_TIME_COLUMNS``); the home departure follows the rule of :func:`_agent_times`.
+
+    ``night`` (per agent bool, ``None``: none): a night agent takes the evening arrival of its donor only; its work
+    departure and return are NaN here (the morning trip is built later), so the day bound reads no return of it."""
     if speed_kmh <= 0:
         raise ValueError("_plan_times: speed_kmh must be > 0")
     arrive_work = donors["plan_arrive_work_s"].to_numpy(dtype=float)
     depart_work = donors["plan_depart_work_s"].to_numpy(dtype=float)
     arrive_home = donors["plan_arrive_home_s"].to_numpy(dtype=float)
+    if night is not None:
+        night = np.asarray(night, dtype=bool)
+        depart_work = np.where(night, np.nan, depart_work)
+        arrive_home = np.where(night, np.nan, arrive_home)
     depart_home = home_departure_s(arrive_work, dist_km, home_to_gate_km, speed_kmh, detour_factor)
     return arrive_work, depart_work, depart_home, arrive_home
 
 
 #: The class :func:`_classes_of` gives a day without a finite work arrival or departure. ``classify_stay`` calls such
 #: a day ``other``; counting it so would report an observed ordinary day where the class is unknown, and the pool
-#: invariant in :func:`build_incommuter_frames` would not catch it.
-UNREADABLE_CLASS = "unreadable"
+#: invariant in :func:`build_incommuter_frames` would not catch it. One owner with the class of the finished plans
+#: (``incommuter_classes.plan_work_time_classes``).
+UNREADABLE_CLASS = _incommuter_classes.UNREADABLE_CLASS
 
 
 def _classes_of(arrive_s, depart_s):
@@ -1911,6 +2034,194 @@ def _classes_of(arrive_s, depart_s):
     return np.array([classify_stay(a / 60.0, d / 60.0) if np.isfinite(a) and np.isfinite(d) else UNREADABLE_CLASS
                      for a, d in zip(np.asarray(arrive_s, dtype=float), np.asarray(depart_s, dtype=float))],
                     dtype=object)
+
+
+#: Added to the stage's random seed (``class_random_seed``) for the per-agent generators of the morning departures of
+#: the night days (issue #709); its own stream beside the residents' ``night_return.SEED_OFFSET``.
+NIGHT_MORNING_SEED_OFFSET = 91807
+
+
+#: The least stay at home (s) a night day of a commuter from outside keeps between its morning arrival and its
+#: evening departure, whatever ``morning_return_min_home_stay_s`` says: the night day needs the arrival strictly before
+#: the departure, and the residents' key also accepts 0. Any configured stay of at least this value is used as given.
+NIGHT_MIN_EFFECTIVE_HOME_STAY_S = 1.0
+
+
+def validate_night_limits(min_home_stay_s, max_unplaced_share) -> tuple:
+    """``(min_home_stay_s, max_unplaced_share)`` as floats: a finite stay >= 0 s and a finite share in [0, 1], else
+    ``ValueError`` naming the residents' keys the stage reads them from (``night_return``). The same range as the
+    residents' rule, which owns the keys. A night day of a commuter from outside needs its morning arrival strictly
+    before its evening departure (``plans.build_incommuter_night_frames``), so :func:`_draw_night_mornings` keeps at
+    least :data:`NIGHT_MIN_EFFECTIVE_HOME_STAY_S` at home; a stay of 1 s or more is used as given."""
+    values = []
+    for key, raw, upper in ((_night_return.KEY_MIN_HOME_STAY_S, min_home_stay_s, math.inf),
+                            (_night_return.KEY_MAX_UNPLACED_SHARE, max_unplaced_share, 1.0)):
+        try:
+            value = float(raw)
+        except (TypeError, ValueError):
+            value = math.nan
+        is_stay = upper != 1.0
+        if not (math.isfinite(value) and 0.0 <= value <= upper):
+            raise ValueError(f"[incommuters] {key} must be "
+                             + ("a finite number of seconds >= 0" if is_stay else "a finite share in [0, 1]")
+                             + f", got {raw!r}")
+        values.append(value)
+    return tuple(values)
+
+
+def _night_day_classes(arrive_work_s):
+    """The class the person rule (``work_time_classes.classify_persons``) gives a day whose last work stay starts at
+    each of ``arrive_work_s`` and stays open to the end of the day: ``evening`` for an arrival in the evening window,
+    ``other`` otherwise."""
+    from braunschweig.calibration import work_time_classes as _work_time_classes  # noqa: PLC0415
+    arrive = np.asarray(arrive_work_s, dtype=float)
+    stays = pd.DataFrame({"agent": np.arange(len(arrive)), "arrival_min": arrive / 60.0,
+                          "departure_min": np.nan, "terminal": True})
+    by_rule = _work_time_classes.classify_persons(stays, ["agent"], log=False)
+    found = dict(zip(by_rule["agent"], by_rule["work_time_class"]))
+    if len(found) != len(arrive):
+        raise RuntimeError(f"[incommuters] the person rule classified {len(found)} of {len(arrive)} night days; every "
+                           "one has a work stay")
+    return np.array([found[k] for k in range(len(arrive))], dtype=object)
+
+
+def _place_night_mornings(positions, person_ids, depart_home, arrive_work, depart_work, arrive_home, fits, *,
+                          reference, min_home_stay_s, random_seed):
+    """The morning trip of the night days at ``positions``: ``(depart_work, arrive_home, fits)`` as new arrays.
+
+    The travel time is the one of the evening trip (``arrive_work - depart_home``, trip-wise arrays). The departure
+    is ``night_return.draw_departure`` from the SrV table ``reference`` under the limit ``depart_home - travel -
+    min_home_stay_s`` (the residents' rule of ADR-0219 decision 13), with one generator per agent
+    (``night_return.person_generator``, seeded by ``random_seed + NIGHT_MORNING_SEED_OFFSET`` and the person id);
+    the arrival is departure + travel. FALLBACK (``fits`` False): no second of the table lies at or before the
+    limit, so the departure is the latest whole second that keeps the minimum stay. Raises where even that second
+    lies before 0 s (no night day fits the simulated day) or a travel time is not a finite number >= 0.
+    """
+    start_s, end_s = _night_return.bin_seconds(reference)
+    share = reference["share"].to_numpy(dtype=float)
+    depart_work, arrive_home, fits = (np.array(depart_work, dtype=float), np.array(arrive_home, dtype=float),
+                                      np.array(fits, dtype=bool))
+    for i in positions:
+        travel_s = float(arrive_work[i]) - float(depart_home[i])
+        if not (math.isfinite(travel_s) and travel_s >= 0.0):
+            raise ValueError(f"[incommuters] the night day of in-commuter {person_ids[i]!r} has no valid evening travel "
+                             f"time ({travel_s!r})")
+        limit_s = float(depart_home[i]) - travel_s - max(float(min_home_stay_s), NIGHT_MIN_EFFECTIVE_HOME_STAY_S)
+        departure = _night_return.draw_departure(
+            limit_s, start_s, end_s, share,
+            _night_return.person_generator(person_ids[i], int(random_seed) + NIGHT_MORNING_SEED_OFFSET))
+        fits[i] = departure is not None
+        if departure is None:
+            departure = math.floor(limit_s)
+            if departure < 0:
+                raise ValueError(f"[incommuters] the night day of in-commuter {person_ids[i]!r} cannot fit the "
+                                 f"simulated day: evening departure {depart_home[i]:.0f} s, travel {travel_s:.0f} s "
+                                 f"each way and the minimum home stay {min_home_stay_s:.0f} s leave no morning "
+                                 "departure at or after 0 s")
+        depart_work[i] = float(departure)
+        arrive_home[i] = float(departure) + travel_s
+    return depart_work, arrive_home, fits
+
+
+#: The counts of :func:`_night_days_moved_by_timetable` (zero without a timetable check).
+_TIMETABLE_MOVE_KEYS = ("n_moved_by_timetable_check", "n_moved_out_of_evening_window",
+                        "n_moved_out_of_morning_departure_range")
+
+
+def _night_day_counts(n_night, n_no_fit, n_retimed, *, min_home_stay_s, max_unplaced_share,
+                      timetable_moves=None) -> dict:
+    """The ``night_days`` report: night agents, morning departures drawn from the table (primary) and fallbacks, the
+    mornings re-timed after a switch to car, and the night days the timetable check moved
+    (:func:`_night_days_moved_by_timetable`; zeros without a check)."""
+    moves = dict.fromkeys(_TIMETABLE_MOVE_KEYS, 0) if timetable_moves is None else timetable_moves
+    return {"n_night_agents": int(n_night), "n_morning_departure_drawn": int(n_night - n_no_fit),
+            "n_no_departure_fits": int(n_no_fit),
+            "no_departure_fits_share": (n_no_fit / n_night) if n_night else None,
+            "n_mornings_retimed_after_switch_to_car": int(n_retimed),
+            **{key: int(moves[key]) for key in _TIMETABLE_MOVE_KEYS},
+            "min_home_stay_s": float(min_home_stay_s), "max_unplaced_share": float(max_unplaced_share)}
+
+
+def _night_days_moved_by_timetable(is_night, offsets_s, arrive_work, depart_work, reference) -> dict:
+    """The night days the timetable check moved as a whole (a ``day_shifted`` offset), and of them those whose evening
+    arrival (``arrive_work``, trip-wise arrays) left the evening window (the person rule no longer calls the day
+    ``evening``) and those whose morning departure (``depart_work``) left the range of the SrV morning-departure table
+    ``reference``. Logged as rates over the night agents, a warning when a day left either; the class of the final
+    plan is counted in the report as usual."""
+    is_night = np.asarray(is_night, dtype=bool)
+    moved = is_night & (np.asarray(offsets_s, dtype=float) != 0.0)
+    positions = np.flatnonzero(moved)
+    start_s, end_s = _night_return.bin_seconds(reference)
+    depart = np.asarray(depart_work, dtype=float)[positions]
+    out_evening = (_night_day_classes(np.asarray(arrive_work, dtype=float)[positions]) != _incommuter_classes.NIGHT_CLASS
+                   if len(positions) else np.zeros(0, dtype=bool))
+    out_morning = (depart < start_s[0]) | (depart > end_s[-1])
+    counts = dict(zip(_TIMETABLE_MOVE_KEYS, (int(moved.sum()), int(out_evening.sum()), int(out_morning.sum()))))
+    n_night = int(is_night.sum())
+
+    def rate(count):
+        return "%d (%.1f%%)" % (count, 100.0 * count / n_night if n_night else 0.0)
+
+    message = ("[braunschweig.incommuters] night days moved as a whole by the timetable check: %s of %d night agents; "
+               "of them out of the evening window %s, out of the SrV morning-departure range %s"
+               % (rate(counts["n_moved_by_timetable_check"]), n_night, rate(counts["n_moved_out_of_evening_window"]),
+                  rate(counts["n_moved_out_of_morning_departure_range"])))
+    (logger.warning if counts["n_moved_out_of_evening_window"] or counts["n_moved_out_of_morning_departure_range"]
+     else logger.info)(message)
+    return counts
+
+
+def _check_night_mornings(is_night, fits, n_retimed, *, min_home_stay_s, max_unplaced_share,
+                          timetable_moves=None) -> dict:
+    """The fallback rate of the morning departures over the night agents, logged (a warning from the first fallback)
+    and raising above ``max_unplaced_share``; returns the ``night_days`` report (:func:`_night_day_counts`, with the
+    counts of the timetable check ``timetable_moves``)."""
+    n_night = int(np.asarray(is_night).sum())
+    n_no_fit = int((np.asarray(is_night) & ~np.asarray(fits)).sum())
+    counts = _night_day_counts(n_night, n_no_fit, n_retimed, min_home_stay_s=min_home_stay_s,
+                               max_unplaced_share=max_unplaced_share, timetable_moves=timetable_moves)
+    share = counts["no_departure_fits_share"] or 0.0
+    message = ("[braunschweig.incommuters] night days: morning departure drawn from the SrV table for %d of %d night "
+               "agents (%.1f%%), no fitting morning departure %d (%.1f%%; they depart at the latest second that keeps "
+               "the minimum home stay of %.0f s); %d night days re-timed after a switch to car (%s=%.2f)"
+               % (n_night - n_no_fit, n_night, 100.0 * (1.0 - share) if n_night else 0.0, n_no_fit, 100.0 * share,
+                  min_home_stay_s, n_retimed, _night_return.KEY_MAX_UNPLACED_SHARE, max_unplaced_share))
+    if share > max_unplaced_share:
+        raise ValueError(message + ": above the limit; the evening departures leave too little time for the "
+                         "morning-departure table, or the minimum home stay is too long")
+    (logger.warning if n_no_fit else logger.info)(message)
+    return counts
+
+
+def _assemble_day_and_night_frames(person_ids, is_night, home_x, home_y, work_x, work_y, work_facility_ids,
+                                   depart_home, arrive_work, depart_work, arrive_home, modes, crs, repair_chronology):
+    """Trips, activities and locations of the day agents (:func:`assemble_incommuter_core_frames`, unchanged) and the
+    night agents (``plans.build_incommuter_night_frames``; trip-wise arrays: the evening trip in ``depart_home`` /
+    ``arrive_work``, the morning trip in ``depart_work`` / ``arrive_home``), concatenated and sorted by person and
+    index."""
+    person_ids, is_night, modes = np.asarray(person_ids), np.asarray(is_night, dtype=bool), np.asarray(modes)
+    columns = [np.asarray(values) for values in (home_x, home_y, work_x, work_y, depart_home, arrive_work,
+                                                 depart_work, arrive_home)]
+    facility_ids = np.asarray(work_facility_ids, dtype=object)
+    parts = []
+    day = ~is_night
+    if day.any():
+        hx, hy, wx, wy, dh, aw, dw, ah = (values[day] for values in columns)
+        parts.append(assemble_incommuter_core_frames(
+            person_ids[day], hx, hy, wx, wy, list(facility_ids[day]), dh, aw, dw, ah, modes[day], crs,
+            middle_purpose="work", repair_chronology=repair_chronology))
+    hx, hy, wx, wy, dh, aw, dw, ah = (values[is_night] for values in columns)
+    parts.append(_plans.build_incommuter_night_frames(
+        person_ids[is_night], hx, hy, wx, wy, list(facility_ids[is_night]), depart_work_morning_s=dw,
+        arrive_home_morning_s=ah, depart_home_evening_s=dh, arrive_work_evening_s=aw, modes=modes[is_night], crs=crs))
+    trips = (pd.concat([part["trips"] for part in parts], ignore_index=True)
+             .sort_values(["person_id", "trip_index"]).reset_index(drop=True))
+    activities = (pd.concat([part["activities"] for part in parts], ignore_index=True)
+                  .sort_values(["person_id", "activity_index"]).reset_index(drop=True))
+    locations = (pd.concat([part["locations"] for part in parts], ignore_index=True)
+                 .sort_values(["person_id", "activity_index"]).reset_index(drop=True))
+    return {"trips": trips, "activities": activities,
+            "locations": gpd.GeoDataFrame(locations, geometry="geometry", crs=crs)}
 
 
 def _mean_or_none(values):
@@ -1929,21 +2240,24 @@ def _requested_and_realised(requested_district, realised_district) -> list:
             for (req, real), count in counts.items()]
 
 
-def _floor_site_rows(agent_classes, final_class, agent_site) -> list:
-    """Per documented shift site (a site of the floor table with an agent) and class: ``n_agents``,
+def _floor_site_rows(agent_classes, final_class, agent_site, classes=_incommuter_classes.INCOMMUTER_CLASSES) -> list:
+    """Per documented shift site (a site of the floor table with an agent) and class of ``classes``: ``n_agents``,
     ``expected_residents_mix`` (the residents' share alone), ``expected_with_floor`` (the expectation the allocation
     used), ``allocated`` and ``final`` (the class of the finished plan). A site without an agent has no row."""
     cells = agent_classes.attrs["cells"]
     at_site = cells[cells["floor_share_early"].notna()]
     allocated = agent_classes.to_numpy(dtype=object)
+    shift_classes = [cls for cls in ("early", "late", _incommuter_classes.NIGHT_CLASS) if cls in classes]
     rows = []
     for site_id, frame in at_site.groupby("site_id", sort=True):
         at = np.asarray(agent_site) == site_id
         n = float(frame["n_agents"].sum())
-        mix = {"early": float(frame["residents_expected_early"].sum()),
-               "late": float(frame["residents_expected_late"].sum())}
-        mix["other"] = max(n - mix["early"] - mix["late"], 0.0)
-        for cls in _incommuter_classes.INCOMMUTER_CLASSES:
+        mix = {cls: float(frame[f"residents_expected_{cls}"].sum()) for cls in shift_classes}
+        rest = n
+        for cls in shift_classes:
+            rest = rest - mix[cls]
+        mix["other"] = max(rest, 0.0)
+        for cls in classes:
             rows.append({"site_id": site_id, "class": cls, "n_agents": int(n),
                          "expected_residents_mix": mix[cls], "expected_with_floor": float(frame[f"expected_{cls}"].sum()),
                          "allocated": int((at & (allocated == cls)).sum()), "final": int((at & (final_class == cls)).sum())})
@@ -1951,18 +2265,19 @@ def _floor_site_rows(agent_classes, final_class, agent_site) -> list:
 
 
 def _shift_class_report(agent_classes, emitted_class, activities, person_ids, realised_district, requested_district,
-                        pool, sampler, kreis, commute_km, donors, agent_site=None) -> dict:
+                        pool, sampler, kreis, commute_km, donors, agent_site=None, is_night=None) -> dict:
     """The ``shift_classes`` report (ADR-0219, decision 14): four numbers per realised workplace district
     (:data:`DISTRICT_BASIS`) and class (expected, allocated, emitted by the drawn donors before any imputation, in the
     final plans), the transitions from the emitted to the final class, the priors, the fairness per cell size, the
     donor pools, the draws per district and class, and the agents per requested and realised district. With
     ``agent_site`` (the site of every agent, floor shares on) also ``floor_sites``, ``site_floor_coverage`` and
     ``site_floor_raise``
-    (:func:`_floor_site_rows`, ``incommuter_classes.expected_class_counts``)."""
-    classes = _incommuter_classes.INCOMMUTER_CLASSES
-    work = activities[activities["purpose"] == "work"].drop_duplicates("person_id").set_index("person_id")
-    work = work.loc[list(person_ids)]
-    final_class = _classes_of(work["start_time"], work["end_time"])
+    (:func:`_floor_site_rows`, ``incommuter_classes.expected_class_counts``). ``is_night`` (the night agents, night
+    days on; ``None`` off): the class ``evening`` in every table. The final class of every plan is read from its work
+    activities by ``incommuter_classes.plan_work_time_classes`` (a night day's last work stay is open to the end of
+    the day)."""
+    classes = _incommuter_classes.incommuter_classes(is_night is not None)
+    final_class = _incommuter_classes.plan_work_time_classes(activities, person_ids)
     allocated = agent_classes.to_numpy(dtype=object)
     district = np.asarray(realised_district).astype(str)
     expected = agent_classes.attrs["district_report"].set_index(["district", "class"])["expected"]
@@ -2020,19 +2335,21 @@ def _shift_class_report(agent_classes, emitted_class, activities, person_ids, re
         "donor_draw_by_class": by_class,
     }
     if agent_site is not None:
-        report["floor_sites"] = _floor_site_rows(agent_classes, final_class, agent_site)
+        report["floor_sites"] = _floor_site_rows(agent_classes, final_class, agent_site, classes)
         report["site_floor_raise"] = agent_classes.attrs["site_floor"]
         report["site_floor_coverage"] = agent_classes.attrs["site_floor_coverage"]
     return report
 
 
-def _empty_shift_class_report(warn_share, site_floor_shares=None) -> dict:
+def _empty_shift_class_report(warn_share, site_floor_shares=None, night_limits=None) -> dict:
     """The ``shift_classes`` report of a run with the classes on and no in-commuter in the sample (an empty inbound
     selection, or positive flows rounded to zero at the sampling rate): the keys of :func:`_shift_class_report` with
     zero counts, so an enabled empty run is told apart from a disabled one. No donor pool is built (nothing is
     drawn), so the pools and reasons are 0. ``site_floor_shares`` (the floor table, when the floor shares are on) adds the empty
     ``floor_sites``, the zero counts of ``site_floor_raise`` and ``site_floor_coverage`` with every listed site
-    without an agent."""
+    without an agent. ``night_limits`` (``(min_home_stay_s, max_unplaced_share)`` with the night days on) adds the
+    class ``evening`` and the zero ``night_days``."""
+    night = night_limits is not None
     counts = {"n_agents": 0, **{f"n_{prior}": 0 for prior in (
         _incommuter_classes.PRIOR_CELL, _incommuter_classes.PRIOR_REGION, _incommuter_classes.PRIOR_NONE,
         _incommuter_classes.PRIOR_NO_PLACE)}}
@@ -2046,7 +2363,7 @@ def _empty_shift_class_report(warn_share, site_floor_shares=None) -> dict:
         "by_district": {},
         "agents_by_requested_and_realised_district": [],
         "fairness_by_cell_size": [],
-        "donor_pools": {cls: 0 for cls in _incommuter_classes.INCOMMUTER_CLASSES},
+        "donor_pools": {cls: 0 for cls in _incommuter_classes.incommuter_classes(night)},
         "donors_not_representable": not_representable,
         "donor_draw_by_class": {},
         "fallback_rates": _incommuter_classes.check_fallback_rates(counts, not_representable, 0,
@@ -2057,8 +2374,12 @@ def _empty_shift_class_report(warn_share, site_floor_shares=None) -> dict:
         report["site_floor_coverage"] = {"n_agents": 0, "agents_at_floor_sites": 0, "listed_sites": len(listed),
                                          "listed_sites_with_agent": 0, "sites_without_agent": listed}
         report["floor_sites"] = []
+        floor_classes = (_incommuter_classes.FLOOR_CLASSES_WITH_NIGHT if night else _incommuter_classes.FLOOR_CLASSES)
         report["site_floor_raise"] = {cls: {"cells_raised": 0, "cells_at_floor_sites": 0, "agents_raised": 0,
-                                            "agents_at_floor_sites": 0} for cls in _incommuter_classes.FLOOR_CLASSES}
+                                            "agents_at_floor_sites": 0} for cls in floor_classes}
+    if night:
+        report["night_days"] = _night_day_counts(0, 0, 0, min_home_stay_s=night_limits[0],
+                                                 max_unplaced_share=night_limits[1])
     return report
 
 
@@ -2343,7 +2664,8 @@ def _empty_frames(crs, bound_s=None):
 #: every straight-line distance here is converted.
 _HELPER_MODULES = (_plans, _constants, _demand, _donor_draw, _gate_assignment, _mode_balancer,
                    _mode_reference, _mikrozensus_reference, _pt_connections, _day_end_margin,
-                   _pt_reachability, _network_times, _gate_facility_links, _incommuter_classes, _site_floors)
+                   _pt_reachability, _network_times, _gate_facility_links, _incommuter_classes, _site_floors,
+                   _night_return)
 
 #: The same requirement for the four helpers reached through FUNCTION-LEVEL imports, hashed by
 #: dotted NAME because no module object exists at this file's top level (``pt_reachability``,
@@ -2414,6 +2736,19 @@ def _site_floor_shares_on(context) -> bool:
         context.config(_incommuter_classes.KEY_SITE_FLOOR_SHARES_ENABLED))
 
 
+def _night_days_on(context) -> bool:
+    """Whether the night days apply: the classes of commuters from outside and the night switch are both on (the
+    night key is declared by :func:`configure` only while the classes are on)."""
+    return bool(context.config(_incommuter_classes.KEY_ENABLED)) and bool(
+        context.config(_incommuter_classes.KEY_NIGHT_DAYS_ENABLED))
+
+
+def _morning_reference_path(context) -> str:
+    """The SrV morning-departure table of the night days: relative to ``data_path`` (an absolute path is kept), the
+    key and default of the residents' night shift day (``night_return``)."""
+    return os.path.join(str(context.config("data_path")), str(context.config(_night_return.KEY_REFERENCE_PATH)))
+
+
 def _floor_table_paths(context) -> dict:
     """The three committed tables of the floor shares (an absolute path is kept by ``os.path.join``)."""
     data_path = str(context.config("data_path"))
@@ -2457,6 +2792,11 @@ def validate(context):
     shift shares enter ``files`` as text digests (the names of :data:`_FLOOR_TABLE_KEYS`) and are checked here
     (:func:`_read_site_floor_shares`: a missing or refused table stops the DAG build). With the floor shares off
     they are neither read nor digested.
+
+    While the cordon, the classes and the night days are on, the SrV morning-departure table of the night days
+    (``braunschweig.shift_days.morning_departure_reference_path``) enters ``files`` as the text digest
+    ``morning_departure_reference``; a missing table stops the DAG build. With the night days off it is neither
+    read nor digested.
     """
     reads_vg250 = bool(context.config("cordon_enabled")) and bool(
         context.config("cordon_incommuter_real_origin"))
@@ -2470,6 +2810,14 @@ def validate(context):
         floor_paths = _floor_table_paths(context)
         _read_site_floor_shares(floor_paths)
         token["files"].update({name: synpp_tokens.text_file_sha256(path) for name, path in floor_paths.items()})
+    if bool(context.config("cordon_enabled")) and _night_days_on(context):
+        # The SrV morning-departure table of the night days, hashed by content as git stores it; missing: DAG error.
+        path = _morning_reference_path(context)
+        if not os.path.isfile(path):
+            raise RuntimeError(f"[incommuters] morning-departure reference of the night days not found: {path} (set "
+                               f"{_night_return.KEY_REFERENCE_PATH}, or switch the night days off with "
+                               f"{_incommuter_classes.KEY_NIGHT_DAYS_ENABLED} false)")
+        token["files"]["morning_departure_reference"] = synpp_tokens.text_file_sha256(path)
     return token
 
 
@@ -2542,6 +2890,10 @@ def configure(context):
     # Early and late days like the residents at the same kind of place (ADR-0219, decision 14): the resident shares
     # and the places of the workplaces. Both stages lie downstream of the reporting-day trips, which request no
     # in-commuter stage (checked with `python -m braunschweig.documentation dag`).
+    # The switch of the night days is declared whatever the classes say, so execute can log that it does not apply
+    # without them (no silent ignore); its keys below are declared only with the classes on.
+    night_days_on = context.config(_incommuter_classes.KEY_NIGHT_DAYS_ENABLED,
+                                   _incommuter_classes.DEFAULT_NIGHT_DAYS_ENABLED)
     if context.config(_incommuter_classes.KEY_ENABLED, _incommuter_classes.DEFAULT_ENABLED):
         validate_donor_min_effective_pool(context.config(
             _incommuter_classes.KEY_SHIFT_DONOR_MIN_EFFECTIVE_POOL,
@@ -2558,6 +2910,14 @@ def configure(context):
         context.config(_site_floors.KEY_SITE_SECTORS_PATH, _site_floors.DEFAULT_SITE_SECTORS_PATH)
         context.config(_site_floors.KEY_SECTOR_SHARES_PATH, _site_floors.DEFAULT_SECTOR_SHARES_PATH)
         context.config(_site_floors.KEY_SITE_SHIFT_SHARES_PATH, _site_floors.DEFAULT_SITE_SHIFT_SHARES_PATH)
+        # The night days (issue #709): the minimum home stay, the limit on the night days without a fitting morning
+        # departure and the SrV morning-departure table of the residents' night shift day (same keys and defaults,
+        # owned by night_return).
+        if night_days_on:
+            validate_night_limits(
+                context.config(_night_return.KEY_MIN_HOME_STAY_S, _night_return.DEFAULT_MIN_HOME_STAY_S),
+                context.config(_night_return.KEY_MAX_UNPLACED_SHARE, _night_return.DEFAULT_MAX_UNPLACED_SHARE))
+            context.config(_night_return.KEY_REFERENCE_PATH, _night_return.DEFAULT_REFERENCE_PATH)
     configure_gate_time(context)
     context.config(_day_end_margin.KEY_ENABLED, _day_end_margin.DEFAULT_ENABLED)
     context.config(_day_end_margin.KEY_LAST_ARRIVAL_MARGIN_S, _day_end_margin.DEFAULT_LAST_ARRIVAL_MARGIN_S)
@@ -2818,6 +3178,15 @@ def execute(context):
     shift_days_enabled = bool(context.config(_incommuter_classes.KEY_ENABLED))
     site_floor_shares = (_read_site_floor_shares(_floor_table_paths(context))
                          if _site_floor_shares_on(context) else None)
+    night_days_enabled = shift_days_enabled and _night_days_on(context)
+    if not shift_days_enabled and bool(context.config(_incommuter_classes.KEY_NIGHT_DAYS_ENABLED)):
+        logger.warning("[incommuters] %s is on but %s is off: the night days need the classes of the commuters from "
+                       "outside, so no in-commuter gets a night day in this run",
+                       _incommuter_classes.KEY_NIGHT_DAYS_ENABLED, _incommuter_classes.KEY_ENABLED)
+    night_limits = (validate_night_limits(context.config(_night_return.KEY_MIN_HOME_STAY_S),
+                                          context.config(_night_return.KEY_MAX_UNPLACED_SHARE))
+                    if night_days_enabled else (_night_return.DEFAULT_MIN_HOME_STAY_S,
+                                                _night_return.DEFAULT_MAX_UNPLACED_SHARE))
     frames = build_incommuter_frames(
         flows=flows,
         zgb_kreise={str(p) for p in context.config("braunschweig.political_prefix")},
@@ -2877,6 +3246,10 @@ def execute(context):
         shift_class_fallback_warn_share=(float(context.config(_incommuter_classes.KEY_FALLBACK_WARN_SHARE))
                                          if shift_days_enabled else _incommuter_classes.DEFAULT_FALLBACK_WARN_SHARE),
         site_floor_shares=site_floor_shares,
+        night_days_enabled=night_days_enabled,
+        morning_departure_reference=(_night_return.load_reference(_morning_reference_path(context))
+                                     if night_days_enabled else None),
+        night_min_home_stay_s=night_limits[0], night_max_unplaced_share=night_limits[1],
     )
     _write_gate_time_outputs(context, frames, gate_time_source)
     print(f"[braunschweig.synthesis.incommuters] {len(frames['persons'])} in-commuters "
