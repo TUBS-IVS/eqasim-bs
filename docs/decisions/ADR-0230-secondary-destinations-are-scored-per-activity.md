@@ -15,7 +15,9 @@
   nothing says one pair fits them all; none of the pairs per purpose has been measured yet.
 - chainsolvers now accepts weights per activity type (`Scorer(activity_weights=...)`): both keys per type, no other keys,
   no negative values; only the CARLA family (the production solver `carla_sample` included) supports them, the
-  dynamic-programming solvers refuse a non-empty map. The upstream change is chainsolvers commit `fb958bd`.
+  dynamic-programming solvers refuse a non-empty map. The upstream change is pinned at chainsolvers commit `0f4ee96`,
+  the head of its final review, whose `setup` also rejects a weight for a type that is not a location type and a
+  non-string key.
 
 ## Decision
 
@@ -56,8 +58,8 @@ column.
 
 - With the default `{}` the stage's output is unchanged, but the chainsolvers pin moves, so the stage's source changes, so it recomputes once.
   Nothing is validated by this change: values, a run and a comparison with a committed reference are the later task.
-- The commit `fb958bd` was on a local branch of the chainsolvers clone only when this ADR was written; the pin is usable only
-  once it is pushed to `TUBS-IVS/chainsolvers`.
+- The pinned commit `0f4ee96` is on a local branch of the chainsolvers clone only when this is written; the pin is usable
+  only once it is pushed to `TUBS-IVS/chainsolvers`.
 - The lock files carry the new commit, but their `content_hash` is the old one until `conda-lock` is re-run.
 - Units change with D6 to D9 (issue #748): `pot_visit` of the residential visit and residential escort candidates
   goes from footprint m^2 to dwellings, and `pot_escort_edu` from OSM area x floors (m^2) to persons (places,
