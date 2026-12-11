@@ -1,0 +1,66 @@
+dataset: shift_site_sectors
+title: WZ 2008 division of the pinned workplace sites whose activity is plain from a public statement and whose division has a Mikrozensus shift-work row
+provider: hand-assembled in-repo from public operator, municipal and company pages (one cited source per row, column sector_source)
+vintage: read and assembled on 2026-12-10
+geography: 15 sites of the model region, keyed by site_id of workplace_pinned_sites.csv
+crs: null
+roles:
+- assumption_basis
+used_by:
+- synthesis.population.spatial.primary.locations
+acquisition:
+  method: committed
+  source: |
+    Hand-assembled on 2026-12-10. Admission rule (owner decision of 10 December 2026): a site of
+    workplace_pinned_sites.csv with status apply is a row if the activity stated in a public source (column
+    sector_source) belongs plainly to one WZ 2008 division that has a row in mikrozensus_shift_work_by_division.csv.
+    No size threshold. Columns: site_id, wz_division, sector_source. Two Helios pages (helios_gifhorn,
+    helios_helmstedt) answer HTTP 403 to automated clients; the rows state that they were read by hand on
+    2 December 2026 for the headcount.
+  script: null
+storage:
+  expected_path: eqasim-data/data/braunschweig/svb/shift_site_sectors.csv
+  committed: true
+  local_only: false
+verification:
+  verifier_entry: F7
+  notes: |
+    Committed with the checkout (git add -f past the eqasim-data/* rule, see the .gitignore comment). Pinned by
+    tests/test_shift_site_floor_tables.py (unique site ids, every site is an applied site of the pinned-sites table,
+    every division has a row in the Mikrozensus table, every row cites a source). Read by the shift-work floor
+    (braunschweig.synthesis.shift_days.site_floors).
+requirements:
+  synthesis: optional
+  matsim: not_needed
+  production: optional
+licensing:
+  license: facts from public sources, cited per row
+  restricted: false
+  redistribution: allowed
+limitations: |
+  The table holds 15 of the 29 applied sites of workplace_pinned_sites.csv; the other 14 are left out on purpose,
+  by reason:
+  - Steel and metal products, WZ 24 or 25 (no usable Mikrozensus row): flachstahl_huettenwerk_salzgitter,
+    peiner_traeger_perimeter, deumu_salzgitter, europlatinen_salzgitter, butting_knesebeck, eviosys_seesen,
+    trivium_packaging_seesen (7 sites). Three of them, the steel sites flachstahl_huettenwerk_salzgitter,
+    europlatinen_salzgitter and deumu_salzgitter, now get a floor from their own documented shift systems
+    (record shift_site_shift_shares, owner decision of 10 December 2026); the other four stay without a floor.
+  - Rail vehicles, WZ 30 (not printed): alstom_salzgitter (1 site).
+  - Division not printed in the paper: nordzucker_clauen, nordzucker_schladen, egger_gifhorn, ks_grasleben,
+    oeding_print_braunschweig (5 sites).
+  - Ambiguous activity: roechling_peine (WZ 22 plastics or WZ 29 vehicles from the public statement) (1 site).
+  Apart from those three steel sites, the left-out sites stay without a floor.
+  The 15 rows plus these 14 cover the 29 applied sites exactly (checked on 2026-12-10 against
+  workplace_pinned_sites.csv); the 7 sites with status review are not part of either group.
+
+  Division of a site is its main activity as stated publicly, not a classification by the statistical office.
+  ASSUMPTION: applying the national shares of a division to a single site (see the record
+  mikrozensus_shift_work_by_division). ASSUMPTION: amazon_helmstedt_barmke is classed as warehousing (WZ 52), though
+  a logistics centre that ships to consumers could be classed as retail (WZ 47); bosch_salzgitter is classed as
+  vehicles (WZ 29, engine control units), though electronic components could be classed as electronics (WZ 26,
+  which has no row).
+notes: |
+  Part of the shift-days feature (issue TUBS-IVS/eqasim-bs#709, part 2, floors at the documented shift sites).
+  Shares per division: record mikrozensus_shift_work_by_division. The reader is
+  braunschweig/synthesis/shift_days/site_floors.py, which feeds the workplace exchange stage
+  braunschweig.synthesis.shift_days.workplace_exchange_stage (config key braunschweig.shift_days.site_sectors_path).

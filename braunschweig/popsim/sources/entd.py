@@ -423,6 +423,9 @@ class EntdSource:
         departure_time_min_reference_n: int = 200,
         departure_time_min_model_n: int = 50,
         departure_time_max_median_shift_hours: float = 2.0,
+        # Accepted and ignored: this path runs eqasim_uniform only (any other model is rejected
+        # above), and the class guard is inert for that model.
+        departure_time_keep_work_time_class: bool = False,
         vectorized_validation: bool = True,
         keep_overnight_open_ends: bool = False,
         overnight_answers: pd.DataFrame | None = None,

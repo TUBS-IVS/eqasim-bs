@@ -55,6 +55,7 @@ build_trips(persons, donor_trips, *, random_seed, escort_purpose=False,
             departure_time_min_reference_n=200,
             departure_time_min_model_n=50,
             departure_time_max_median_shift_hours=2.0,
+            departure_time_keep_work_time_class=False,
             vectorized_validation=True, keep_overnight_open_ends=False,
             overnight_answers=None,
             time_imputation_whole_chain_fallback_warn_share=None,
@@ -231,6 +232,7 @@ class PopsimSource(Protocol):
         departure_time_min_reference_n: int = 200,
         departure_time_min_model_n: int = 50,
         departure_time_max_median_shift_hours: float = 2.0,
+        departure_time_keep_work_time_class: bool = False,
         vectorized_validation: bool = True,
         keep_overnight_open_ends: bool = False,
         overnight_answers: pd.DataFrame | None = None,
@@ -327,6 +329,12 @@ class PopsimSource(Protocol):
             cell-level observability guard of the ``srv_mapped`` mapping, in
             HOURS; a cell whose median |shift| exceeds it is warned about. Inert
             for the same reason.
+        departure_time_keep_work_time_class:
+            class guard of the ``derounded`` and ``srv_mapped`` models (issue
+            #709, ADR-0224): keep each person's work-time class (early / late /
+            evening / other) when the model moves the chain. Inert for
+            ``"eqasim_uniform"`` only, so for an adapter that supports nothing
+            else.
         keep_overnight_open_ends:
             keep the day open (no invented return-home trip) for donors who
             report an overnight trip on the reporting day (issue #694). Needs the

@@ -1,0 +1,61 @@
+dataset: mikrozensus_shift_work_by_division
+title: Shift work and night work among dependent employees by WZ 2008 division, Germany, Mikrozensus 2023 (first results, selected divisions)
+provider: Statistisches Bundesamt (Mikrozensus 2023), as printed in the annex of Deutscher Bundestag Drucksache 20/14004 (2 December 2024), Antwort der Bundesregierung auf die Kleine Anfrage 20/13520
+vintage: Mikrozensus survey year 2023 (first results); table values read on 2026-12-10
+geography: Germany (national shares; no regional split)
+crs: null
+roles:
+- assumption_basis
+used_by:
+- synthesis.population.spatial.primary.locations
+acquisition:
+  method: committed
+  source: |
+    Hand-read from the annex tables 52 (Nachtarbeit, PDF page 198) and 53 (Schichtarbeit, PDF page 199) of
+    https://dserver.bundestag.de/btd/20/140/2014004.pdf on 2026-12-10; each figure was read from the paper's text
+    and checked a second time against the page text of the PDF. Columns: wz_division (a WZ 2008 two-digit division or
+    the row "total"), label, survey_year, employees_thousand (the paper's count of dependent employees in
+    thousands, identical in both tables), share_shift_work_percent and share_night_work_percent (percent of the
+    dependent employees of the division). The CSV header states the population and the selection rule.
+  script: null
+storage:
+  expected_path: eqasim-data/data/braunschweig/svb/mikrozensus_shift_work_by_division.csv
+  committed: true
+  local_only: false
+verification:
+  verifier_entry: F6
+  notes: |
+    Committed with the checkout (git add -f past the eqasim-data/* rule, see the .gitignore comment). Pinned by
+    tests/test_shift_site_floor_tables.py (columns, one row per division, the night share not above the shift
+    share, every site division of shift_site_sectors.csv has a row here). Read by the shift-work floor
+    (braunschweig.synthesis.shift_days.site_floors).
+requirements:
+  synthesis: optional
+  matsim: not_needed
+  production: optional
+licensing:
+  license: published official statistics (answer of the Federal Government to a parliamentary question, a printed document of the German Bundestag); figures cited with their source
+  restricted: false
+  redistribution: allowed
+limitations: |
+  Population: dependent employees (abhaengig Beschaeftigte), Germany, both sexes, survey year 2023. Shares are
+  percent of the dependent employees of the division.
+
+  Definitions: the paper gives none beyond the table titles. The question behind table 53 ("dar. mit Schichtarbeit")
+  reads "im Schichtmodell arbeiten" (question 16 e); the question behind table 52 ("dar. mit Nachtarbeit") reads
+  "regelmaessig am Abend (18.00 bis 23.00 Uhr) oder in der Nacht (23.00 bis 6.00 Uhr) arbeiten" (question 16 d), with
+  night 23.00 to 6.00 Uhr. The two definitions are the paper's, not a model definition.
+
+  Selection: the paper prints only ten selected divisions per table. A division is a row only if BOTH tables print
+  its share for both sexes together without a suppression mark and the night share is not above the shift share.
+  Division 10 (food products) has a night share only (17.8 %, table 52) and division 25 (metal products) a shift
+  share only (20.4 %, table 53), so neither has a row; nothing is estimated. The divisions 24, 30, 22, 16, 18
+  and 08 are not printed at all.
+
+  ASSUMPTION: the national division shares apply to a single site of that division (the site's own shift share is
+  unknown); sites differ from the national mean in their staffing model. The figures of the 2022 survey year in
+  Drucksache 20/9905 are named only as the range of year-to-year variation; they are not used here.
+notes: |
+  Part of the shift-days feature (issue TUBS-IVS/eqasim-bs#709, part 2, floors at the documented shift sites).
+  The reader is braunschweig/synthesis/shift_days/site_floors.py, which feeds the workplace exchange stage
+  braunschweig.synthesis.shift_days.workplace_exchange_stage (config key braunschweig.shift_days.sector_shift_shares_path). The sites and their divisions are in the record shift_site_sectors.

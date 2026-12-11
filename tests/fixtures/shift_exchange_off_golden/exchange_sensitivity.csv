@@ -1,0 +1,17 @@
+scenario,weight_late,weight_evening,work_time_class,persons_with_place,share_at_shift_places,pairs,no_partner
+no_exchange,,,evening,2,0.0,0,0
+no_exchange,,,late,8,0.0,0,0
+no_exchange,,,early,6,0.0,0,0
+no_exchange,,,other,24,0.5416666666666666,0,0
+weights_in_use,50.0,50.0,evening,2,1.0,2,0
+weights_in_use,50.0,50.0,late,8,0.75,6,2
+weights_in_use,50.0,50.0,early,6,0.16666666666666666,2,2
+weights_in_use,50.0,50.0,other,24,0.16666666666666666,0,0
+late_evening_weight_1,1.0,1.0,evening,2,0.0,1,0
+late_evening_weight_1,1.0,1.0,late,8,0.25,4,0
+late_evening_weight_1,1.0,1.0,early,6,0.16666666666666666,2,3
+late_evening_weight_1,1.0,1.0,other,24,0.4166666666666667,0,0
+late_evening_weight_10,10.0,10.0,evening,2,1.0,2,0
+late_evening_weight_10,10.0,10.0,late,8,0.75,6,1
+late_evening_weight_10,10.0,10.0,early,6,0.16666666666666666,2,2
+late_evening_weight_10,10.0,10.0,other,24,0.16666666666666666,0,0

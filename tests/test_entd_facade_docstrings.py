@@ -109,6 +109,8 @@ _EXPECTED_SIGNATURES = {
     # entd_trips.build_trips, which applies the eqasim jitter itself and never reaches the model
     # -- while the loaded reference and the three thresholds are accepted and ignored, the
     # closure_dwell_min_obs treatment (they only size a mapping the model rejection forbids).
+    # departure_time_keep_work_time_class (class guard, issue #709, ADR-0224) is accepted and
+    # ignored for the same reason: the guard is inert for the eqasim jitter ENTD runs.
     # vectorized_validation was added in ADR-0122 as the default-on performance path; every
     # source adapter accepts it so trips_stage.execute can retain the tested rollback switch.
     "build_trips": (
@@ -129,6 +131,7 @@ _EXPECTED_SIGNATURES = {
         "departure_time_min_reference_n: 'int' = 200, "
         "departure_time_min_model_n: 'int' = 50, "
         "departure_time_max_median_shift_hours: 'float' = 2.0, "
+        "departure_time_keep_work_time_class: 'bool' = False, "
         "vectorized_validation: 'bool' = True, "
         "keep_overnight_open_ends: 'bool' = False, "
         "overnight_answers: 'pd.DataFrame | None' = None, "
