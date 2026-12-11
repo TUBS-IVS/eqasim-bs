@@ -28,7 +28,7 @@ storage:
   committed: true
   local_only: false
 verification:
-  verifier_entry: null
+  verifier_entry: B17
   notes: |
     Not listed in scripts/verify_braunschweig_inputs.py: committed with the checkout. Pinned by
     tests/test_adult_education_venues.py (contract validation, row and weight sums per audience, coordinate
