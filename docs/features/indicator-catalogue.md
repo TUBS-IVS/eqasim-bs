@@ -10,8 +10,8 @@ explains how to read and run it and does not repeat it. Maintainer rules:
 ## What it is
 
 A literature-based catalogue of indicators of urban structure (MOB-03), travel behaviour (MOB-04),
-transport climate impact (MOB-05) and transport-system performance, with the hypotheses of MOB-06,
-and two stages that compute every computable indicator after a run:
+transport climate impact (MOB-05) and transport-system performance, with the hypotheses of MOB-06
+and the confounders that bound them (ADR-0221 D13), and two stages that compute every computable indicator after a run:
 
 | Stage | Reads | Writes (own stage directory) |
 |---|---|---|
@@ -19,7 +19,7 @@ and two stages that compute every computable indicator after a run:
 | `braunschweig.indicators.climate` | `braunschweig.indicators.compute`, `braunschweig.emissions.summary` | `climate_indicators_long.csv`, `climate_indicators_report.json` |
 
 Model status per indicator: `computed`, `pending_emission_factors` (implemented, needs the HBEFA
-licence), `offline_possible` (post-run computable, not implemented), `needs_external_data`,
+5.1 tables of issue 688), `offline_possible` (post-run computable, not implemented), `needs_external_data`,
 `not_in_phase_1`, `not_modellable`.
 
 ## How to read a value

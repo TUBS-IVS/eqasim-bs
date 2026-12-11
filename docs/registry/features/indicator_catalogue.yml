@@ -66,15 +66,19 @@ validation:
   state: unvalidated
   runs:
   - indicators-prod100-20260925-2026-12-04
+  - indicators-prod100-cold-20261205-2026-12-10
   metric: null
   note: |
-    The listed run shows that the stage runs on a 100 % archive and what it produces; model output, not validation.
+    The listed runs show that the stage runs on two 100 % archives and what it produces; model output, not validation.
+    The archive of the second run is not accepted as the status quo (see that manifest for the reason and its
+    source).
 assessment:
   status: pending
   by: null
   date: null
   pending_reason: |
-    Owner decisions open (ADR-0221): selection for MS2.1, CO2 quantity and WTW factor table, HBEFA licence, issue.
+    Owner decisions open (ADR-0221): selection for MS2.1, CO2 quantity and WTW factor table. HBEFA 5.1 tables are
+    being prepared (issue 688); no climate value exists before them.
   source: ADR-0221
 notes: |
   The stages are in no run list and therefore in no DAG snapshot; their records carry

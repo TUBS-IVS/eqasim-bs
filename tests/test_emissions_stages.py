@@ -186,7 +186,8 @@ def test_the_chain_builds_the_view_runs_the_tool_and_summarises(tmp_path, fake_t
     final = pipeline.report(summary_stage, "emissions_summary_report.json")
     assert final["hbefa_tables"].keys() == report["tables"].keys() and final["archive"] == str(pipeline.archive)
     by_pollutant = (pipeline.root / STAGE_NAMES[summary_stage] / "emissions_by_pollutant.csv").read_text()
-    assert by_pollutant.splitlines()[0] == "pollutant,total_kg,before_24h_kg,after_24h_share,gram_per_vehicle_km"
+    assert by_pollutant.splitlines()[0] == ("pollutant,total_kg,before_24h_kg,after_24h_share,gram_per_vehicle_km,"
+                                            "unit_total,unit_per_vehicle_km")
 
 
 def test_a_fleet_type_below_the_detailed_table_stops_the_chain_before_the_tool(tmp_path, fake_tool):
@@ -387,6 +388,8 @@ def test_the_vehicle_link_events_stage_runs_the_tool_on_the_view_into_its_own_fo
     assert report["archive_sample_size"] == SAMPLE_SIZE and report["port_road_type_fallback_links"] == 0
     # Traceability: the settings that decide every value, and the identity of the tool that wrote the file.
     assert report["settings"]["computation_method"] == "StopAndGoFraction"
+    assert report["tool_fixed_settings"] == {
+        "lookup_behavior": "tryDetailedThenTechnologyAverageThenAverageTable", "consistency_check": "consistent"}
     assert report["tool_identity"]["tool_class_sha256"] == {
         vehicle_link_events_stage.TOOL_CLASS_FILE: hashlib.sha256(b"tool").hexdigest()}
     assert report["tool_identity"]["jar_sha256"] == hashlib.sha256(pipeline.jar.read_bytes()).hexdigest()
@@ -396,6 +399,11 @@ def test_the_vehicle_link_events_stage_runs_the_tool_on_the_view_into_its_own_fo
     # A rerun replaces the files of the earlier execution; a tool that writes nothing is refused.
     fake_events_tool["write"] = False
     with pytest.raises(RuntimeError, match="without writing output_emissions_events.xml.gz"):
+        pipeline.run(vehicle_link_events_stage)
+    assert len(fake_events_tool["calls"]) == 2
+    # The tool fixes the lookup in code: a configured average-only lookup would be overridden silently.
+    pipeline.results[STAGE_NAMES[inputs_stage]]["settings"]["lookup_behavior"] = "directlyTryAverageTable"
+    with pytest.raises(ValueError, match="lookup_behavior='directlyTryAverageTable' is configured"):
         pipeline.run(vehicle_link_events_stage)
     assert len(fake_events_tool["calls"]) == 2
 
