@@ -15,6 +15,7 @@ Synthetic frames only; the real-data check is in the task report of #748 (Task 6
 """
 from __future__ import annotations
 
+import json
 import logging
 import re
 
@@ -90,10 +91,10 @@ def _municipalities(commune_ids=(COMMUNE, COMMUNE_B)):
                             geometry=[box(-1000, -1000, 205, 1000), box(205, -1000, 5000, 1000)], crs=CRS)
 
 
-def _append(facilities, shares=None, municipalities=None):
+def _append(facilities, shares=None, municipalities=None, report=None):
     return sc.append_escort_candidates(
         _base_candidates(), facilities=facilities, school_level_shares=shares,
-        df_municipalities=_municipalities() if municipalities is None else municipalities)
+        df_municipalities=_municipalities() if municipalities is None else municipalities, report=report)
 
 
 def _escort_weights(out, offer):
@@ -101,25 +102,16 @@ def _escort_weights(out, offer):
     return dict(zip(rows["location_id"], rows["pot_escort_edu"].astype(float)))
 
 
-def _facility_log(printed, education_type):
-    """(candidates, capacity) of the stage's per-type line."""
-    line = next(text for text in printed.splitlines()
-                if f"escort facilities {education_type}:" in text)
-    numbers = re.search(r":\s*(\d+) candidates, capacity ([\d.]+)", line)
-    return int(numbers.group(1)), float(numbers.group(2))
+def _facility_counts(report, education_type):
+    """(candidates, capacity) of one type's block of the stage report."""
+    block = report["escort_facilities"][education_type]
+    return block["n_candidates"], block["capacity_sum"]
 
 
-def _facility_count(printed, education_type, label):
-    """The count before ``label`` in the stage's per-type line (0 when the line does not name it)."""
-    line = next(text for text in printed.splitlines()
-                if f"escort facilities {education_type}:" in text)
-    found = re.search(r"(\d+) " + label, line)
-    return int(found.group(1)) if found else 0
-
-
-def test_kindergarten_escort_weight_is_the_place_count(capsys):
+def test_kindergarten_escort_weight_is_the_place_count():
     kitas = _kitas()
-    out = _append({"kindergarten": kitas})
+    report = {}
+    out = _append({"kindergarten": kitas}, report=report)
     assert _escort_weights(out, "offers_escort_edu_kindergarten") == {
         "sec_edu_kita_0": 12.5, "sec_edu_kita_1": 40.0}
     edu = out[out["location_id"].str.startswith("sec_edu_")].set_index("location_id")
@@ -129,17 +121,18 @@ def test_kindergarten_escort_weight_is_the_place_count(capsys):
                     "offers_shop", "offers_leisure", "offers_other",
                     "offers_escort_residential"]].to_numpy().any()
     assert out.loc[out["location_id"] == "sec_b_1", "pot_escort_edu"].tolist() == [0.0]
-    assert _facility_log(capsys.readouterr().out, "kindergarten") == (2, 52.5)
+    assert _facility_counts(report, "kindergarten") == (2, 52.5)
 
 
-def test_school_escort_follows_the_srv_split_between_primary_and_other_schools(capsys):
+def test_school_escort_follows_the_srv_split_between_primary_and_other_schools():
     """Primary 400 pupils, other 1,000, SrV split 0.6 / 0.4. Hand-computed weight
     capacity x share x 1,400 / group pupils: abs_1 100 x 0.6 x 3.5 = 210, abs_2 630,
     abs_3 (600 + 200) x 0.4 x 1.4 = 448 (one candidate for its two levels), bbs_4 112.
     The primary schools hold 840 / 1,400 = 0.6 of the weight although they hold 29 % of the
     pupils; the total stays the 1,400 pupils. abs_3's two level rows merge: one merge, both
     capacities summed."""
-    out = _append({"school": _schools()}, SHARES)
+    report = {}
+    out = _append({"school": _schools()}, SHARES, report=report)
     weights = _escort_weights(out, "offers_escort_edu_school")
     assert weights == pytest.approx({"sec_edu_abs_1": 210.0, "sec_edu_abs_2": 630.0,
                                      "sec_edu_abs_3": 448.0, "sec_edu_bbs_4": 112.0})
@@ -147,34 +140,32 @@ def test_school_escort_follows_the_srv_split_between_primary_and_other_schools(c
     assert primary / sum(weights.values()) == pytest.approx(0.6)
     assert not out.loc[out["offers_escort_edu_school"].astype(bool),
                        ["offers_escort_edu_kindergarten", "offers_escort_edu_university"]].to_numpy().any()
-    printed = capsys.readouterr().out
-    assert _facility_log(printed, "school") == (4, 1400.0)
-    assert _facility_count(printed, "school", "merged") == 1
+    assert _facility_counts(report, "school") == (4, 1400.0)
+    assert report["escort_facilities"]["school"]["n_merged"] == 1
 
 
-def test_university_escort_is_the_local_sites_one_candidate_per_building(capsys):
+def test_university_escort_is_the_local_sites_one_candidate_per_building():
     """Two local sites sharing a building are one candidate with both enrollments (one merge);
     the surrounding institution lies outside every municipality and is no escort candidate."""
-    out = _append({"university": _universities()})
+    report = {}
+    out = _append({"university": _universities()}, report=report)
     assert _escort_weights(out, "offers_escort_edu_university") == {
         "sec_edu_uni_loc_hbk_0": 1000.0, "sec_edu_uni_loc_tu_1": 250.0}
-    printed = capsys.readouterr().out
-    assert _facility_log(printed, "university") == (2, 1250.0)
-    assert _facility_count(printed, "university", "merged") == 1
-    assert _facility_count(printed, "university", "outside every municipality") == 1
+    assert _facility_counts(report, "university") == (2, 1250.0)
+    assert report["escort_facilities"]["university"]["n_merged"] == 1
+    assert report["escort_facilities"]["university"]["n_outside_municipality"] == 1
 
 
-def test_facility_without_capacity_is_no_candidate(capsys):
+def test_facility_without_capacity_is_no_candidate():
     universities = _universities()
     universities.loc[universities["location_id"] == "uni_loc_tu_1", "capacity"] = 0.0
-    out = _append({"kindergarten": _kitas((12.5, 0.0, np.nan)), "university": universities})
+    report = {}
+    out = _append({"kindergarten": _kitas((12.5, 0.0, np.nan)), "university": universities}, report=report)
     assert _escort_weights(out, "offers_escort_edu_kindergarten") == {"sec_edu_kita_0": 12.5}
     assert _escort_weights(out, "offers_escort_edu_university") == {"sec_edu_uni_loc_hbk_0": 1000.0}
     assert not out["location_id"].isin(["sec_edu_kita_1", "sec_edu_kita_2", "sec_edu_uni_loc_tu_1"]).any()
-    printed = capsys.readouterr().out
-    assert _facility_log(printed, "kindergarten") == (1, 12.5)
-    kita_line = next(t for t in printed.splitlines() if "escort facilities kindergarten:" in t)
-    assert re.search(r"\b2\b[^\d]*without capacity", kita_line)
+    assert _facility_counts(report, "kindergarten") == (1, 12.5)
+    assert report["escort_facilities"]["kindergarten"]["n_without_capacity"] == 2
 
     with pytest.raises(ValueError, match="negative capacity"):
         _append({"kindergarten": _kitas((5.0, -1.0))})
@@ -197,20 +188,21 @@ def test_type_without_candidates_raises(facilities, shares, message):
         _append(facilities, shares)
 
 
-def test_escort_facility_gets_its_municipality(capsys, caplog):
+def test_escort_facility_gets_its_municipality(caplog):
     """Every kept candidate carries the municipality its point lies in (commune and IRIS id, as the
     landuse candidates get theirs); a Kita outside every municipality is no candidate, counted, with
     a warning through the module logger; no municipality frame at all raises."""
     kitas = _kitas((12.5, 40.0, 8.0))
     kitas.loc[2, "geometry"] = Point(-60000, 0)
+    report = {}
     with caplog.at_level(logging.INFO, logger=sc.__name__):
-        out = _append({"kindergarten": kitas, "school": _schools()}, SHARES)
+        out = _append({"kindergarten": kitas, "school": _schools()}, SHARES, report=report)
     edu = out[out["location_id"].str.startswith("sec_edu_")].set_index("location_id")
     assert edu["commune_id"].to_dict() == {
         "sec_edu_kita_0": COMMUNE, "sec_edu_kita_1": COMMUNE, "sec_edu_abs_1": COMMUNE,
         "sec_edu_abs_2": COMMUNE_B, "sec_edu_abs_3": COMMUNE_B, "sec_edu_bbs_4": COMMUNE_B}
     assert edu["iris_id"].equals(edu["commune_id"])
-    assert _facility_count(capsys.readouterr().out, "kindergarten", "outside every municipality") == 1
+    assert report["escort_facilities"]["kindergarten"]["n_outside_municipality"] == 1
     warnings = [r for r in caplog.records if r.name == sc.__name__ and r.levelno == logging.WARNING]
     assert len(warnings) == 1 and "kindergarten" in warnings[0].getMessage()
 
@@ -242,10 +234,18 @@ def test_surrounding_university_inside_the_region_raises(drop_scope):
 # The stage: which source, which stages, which draw types, which token.
 # --------------------------------------------------------------------------- #
 class _RecordingContext:
-    def __init__(self, config=None, stages=None):
+    def __init__(self, config=None, stages=None, path=None):
         self._config = dict(config or {})
         self._stages = dict(stages or {})
+        self._path = path
         self.requested_stages, self.requested_config = [], []
+
+    def path(self):
+        return str(self._path)
+
+    def stage_report(self):
+        with open(self._path / secondary_candidates.STAGE_REPORT_FILENAME, encoding="utf-8") as fh:
+            return json.load(fh)
 
     def config(self, key, *args, **kwargs):
         # configure() declares a key with its default (synpp stores it); validate() and execute()
@@ -274,7 +274,7 @@ def _osm_education():
     }, geometry=[Point(2, 2), Point(3, 3), Point(4, 4), Point(5, 5)], crs=CRS)
 
 
-def _stage_context(source, **extra_config):
+def _stage_context(source, path, **extra_config):
     config = {
         "secondary_building_potentials": True, "secondary_external_candidates": False,
         "cordon_enabled": True, "secondary_leisure_subtype_split": True,
@@ -301,14 +301,14 @@ def _stage_context(source, **extra_config):
         EDUCATION_STAGE: _osm_education(),
         KITA_STAGE: _kitas(), SCHOOL_STAGE: _schools(), UNIVERSITY_STAGE: _universities(),
         MUNICIPALITY_STAGE: _municipalities(),
-    })
+    }, path=path)
 
 
-def test_osm_area_switch_is_todays_frame_without_counter_moves_or_warnings(caplog, capsys):
+def test_osm_area_switch_is_todays_frame_without_counter_moves_or_warnings(caplog, capsys, tmp_path):
     """osm_area: the facility stages, the draw and the SrV school table are not read; the
     education escort rows are today's (the OSM features minus fake and unknown rows, weight =
     area x floors), with today's counters, no warning, and the token of the code alone."""
-    context = _stage_context("osm_area")
+    context = _stage_context("osm_area", tmp_path)
     secondary_candidates.configure(context)
     assert EDUCATION_STAGE in context.requested_stages
     assert not {KITA_STAGE, SCHOOL_STAGE, UNIVERSITY_STAGE, MUNICIPALITY_STAGE} & set(context.requested_stages)
@@ -330,6 +330,7 @@ def test_osm_area_switch_is_todays_frame_without_counter_moves_or_warnings(caplo
     assert counters == (2, 1, 1, 0, 1, 1)  # rows, kindergarten, school, university, fake, unknown
     assert "escort facilities" not in printed and "WARNING" not in printed
     assert not [r for r in caplog.records if r.levelno >= logging.WARNING]
+    assert context.stage_report()["escort_facilities"] == {}  # the facility counters do not move
 
     token = secondary_candidates.validate(context)
     assert token == synpp_tokens.source_token(
@@ -348,7 +349,7 @@ def test_facilities_source_is_the_default_and_follows_the_draw(tmp_path, capsys)
     draw = {"escort_locations_activities": ["edu_kindergarten", "edu_school", "edu_university", "other"],
             "escort_locations_weights": [0.5, 0.3, 0.0, 0.2],
             "secondary_escort_school_level_shares_path": str(table)}
-    context = _stage_context(None, **draw)
+    context = _stage_context(None, tmp_path, **draw)
     del context._stages[UNIVERSITY_STAGE]  # not drawn, so never requested
     secondary_candidates.configure(context)
     assert {KITA_STAGE, SCHOOL_STAGE, MUNICIPALITY_STAGE} <= set(context.requested_stages)
@@ -363,9 +364,15 @@ def test_facilities_source_is_the_default_and_follows_the_draw(tmp_path, capsys)
     escort_communes = out.loc[out["location_id"].str.startswith("sec_edu_"), "commune_id"]
     assert set(escort_communes) == {COMMUNE, COMMUNE_B}
     capsys.readouterr()
+    # The stage writes the counts per drawn type (and the visit weight) to its report.
+    report = context.stage_report()
+    assert set(report["escort_facilities"]) == {"kindergarten", "school"}
+    assert _facility_counts(report, "kindergarten") == (2, 52.5)
+    assert report["escort_facilities"]["kindergarten"]["n_without_capacity"] == 0
+    assert report["visit_weight"]["basis"] == "footprint_area"
 
     token = secondary_candidates.validate(context)
     assert token["escort_school_level_shares"] == synpp_tokens.text_file_sha256(table)
 
     with pytest.raises(ValueError, match="secondary_escort_education_source"):
-        secondary_candidates.configure(_stage_context("osm"))
+        secondary_candidates.configure(_stage_context("osm", None))

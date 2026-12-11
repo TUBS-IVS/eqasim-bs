@@ -44,15 +44,18 @@ cell whose census row gives no whole dwelling (``slot_apportionment`` rounds its
 counts zero, a float-noise count, or an occupancy below one half); the home placement seats its
 households without a census dwelling total there. Its buildings get
 footprint area x the regional dwellings per footprint m^2 of the buildings with a census dwelling
-count. Counts and the fallback share of all dwellings are logged; a share above
+count. Counts and the fallback share of all dwellings are logged and written to
+``dwelling_slots_report.json`` in the stage directory (:data:`STAGE_REPORT_FILENAME`); a share above
 ``VISIT_DWELLING_AREA_FALLBACK_WARN_SHARE`` warns, and a table without a single census dwelling
 raises (the census grid or the cell join is broken).
 """
 from __future__ import annotations
 
+import json
 import logging
 import math
-from dataclasses import dataclass
+import os
+from dataclasses import asdict, dataclass
 
 import geopandas as gpd
 import numpy as np
@@ -74,6 +77,9 @@ logger = logging.getLogger(__name__)
 
 #: Columns of the stage result, one row per building of ``braunschweig.data.buildings``.
 OUTPUT_COLUMNS = ("building_id", "dwelling_slots", "slot_basis")
+
+#: The stage report in ``context.path()``: the fields of :class:`DwellingSlotsReport`.
+STAGE_REPORT_FILENAME = "dwelling_slots_report.json"
 
 
 @dataclass(frozen=True)
@@ -363,5 +369,14 @@ def configure(context):
 def execute(context):
     buildings = context.stage("braunschweig.data.buildings")
     cells = hc.load_home_signal_cells(context.config(hc.KEY_CELLS_100M), candidate_cell_ids(buildings))
-    table, _ = dwelling_slots_by_building(buildings, cells)
+    table, report = dwelling_slots_by_building(buildings, cells)
+    with open(os.path.join(context.path(), STAGE_REPORT_FILENAME), "w", encoding="utf-8") as fh:
+        json.dump(asdict(report), fh, indent=2, sort_keys=True, default=_json_scalar)
     return table
+
+
+def _json_scalar(value):
+    """numpy scalars (counts and sums of the report) as plain JSON numbers."""
+    if hasattr(value, "item"):
+        return value.item()
+    raise TypeError("report value %r is not JSON serialisable" % (value,))

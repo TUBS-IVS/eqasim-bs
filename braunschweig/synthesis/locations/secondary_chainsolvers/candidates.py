@@ -100,8 +100,9 @@ def _dwelling_visit_weights(df_residential_buildings: gpd.GeoDataFrame,
                             dwelling_slots: pd.DataFrame):
     """Join the dwelling-slot table to the residential buildings by ``building_id``.
 
-    Returns ``(kept buildings, their dwelling slots)``: a building with zero slots, or absent
-    from the table, is no visit candidate. Logs kept / dropped / absent buildings and the share
+    Returns ``(kept buildings, their dwelling slots, counts)``: a building with zero slots, or
+    absent from the table, is no visit candidate; ``counts`` holds the numbers of the log line
+    (see :data:`VISIT_WEIGHT_REPORT_KEYS`). Logs kept / dropped / absent buildings and the share
     of the kept dwellings that comes from the area fallback; an absent building or a fallback
     share above ``VISIT_DWELLING_AREA_FALLBACK_WARN_SHARE`` warns. The ids are joined as they
     are (no type cast), so a table of another id type matches nothing and raises.
@@ -144,12 +145,21 @@ def _dwelling_visit_weights(df_residential_buildings: gpd.GeoDataFrame,
            " -- buildings absent from the dwelling table: the table and braunschweig.data.buildings "
            "disagree" if n_absent else "")
     )
-    return df_residential_buildings[keep], kept_slots
+    counts = {"basis": "dwellings", "n_buildings_input": n_total, "n_candidates": n_kept,
+              "n_dropped_without_dwellings": n_total - n_kept, "n_absent_from_dwelling_table": n_absent,
+              "area_fallback_share_of_dwellings": share}
+    return df_residential_buildings[keep], kept_slots, counts
+
+
+#: Keys of the visit-weight block of the candidate stage's report (``secondary_candidates_report.json``).
+VISIT_WEIGHT_REPORT_KEYS = ("basis", "n_buildings_input", "n_candidates", "n_dropped_without_dwellings",
+                            "n_absent_from_dwelling_table", "area_fallback_share_of_dwellings")
 
 
 def append_residential_visit_candidates(candidates: gpd.GeoDataFrame,
                                         df_residential_buildings: gpd.GeoDataFrame,
-                                        dwelling_slots: pd.DataFrame | None = None) -> gpd.GeoDataFrame:
+                                        dwelling_slots: pd.DataFrame | None = None,
+                                        report: dict | None = None) -> gpd.GeoDataFrame:
     """Append one residential-building candidate row per building for the
     "leisure_visit" placement (Task 5, issue #127).
 
@@ -183,6 +193,10 @@ def append_residential_visit_candidates(candidates: gpd.GeoDataFrame,
     dwelling_slots:
         ``building_id``, ``dwelling_slots``, ``slot_basis``; None keeps the
         footprint weight.
+    report:
+        When given, receives the counts of the visit weight under ``"visit_weight"``
+        (:data:`VISIT_WEIGHT_REPORT_KEYS`; with the footprint weight every building is a
+        candidate and the dwelling counters are 0).
 
     Returns
     -------
@@ -217,8 +231,13 @@ def append_residential_visit_candidates(candidates: gpd.GeoDataFrame,
     res = df_residential_buildings
     if dwelling_slots is None:
         visit_weights = res["weight"].astype(float).values
+        counts = {"basis": "footprint_area", "n_buildings_input": len(res), "n_candidates": len(res),
+                  "n_dropped_without_dwellings": 0, "n_absent_from_dwelling_table": 0,
+                  "area_fallback_share_of_dwellings": 0.0}
     else:
-        res, visit_weights = _dwelling_visit_weights(res, dwelling_slots)
+        res, visit_weights, counts = _dwelling_visit_weights(res, dwelling_slots)
+    if report is not None:
+        report["visit_weight"] = counts
     if res.crs is not None and candidates.crs is not None and res.crs != candidates.crs:
         res = res.to_crs(candidates.crs)
     iris_col = "iris_id" if "iris_id" in res.columns else "commune_id"
@@ -391,8 +410,13 @@ def _school_escort_weights(schools: gpd.GeoDataFrame, capacity: np.ndarray, scho
     return weights, summary
 
 
+#: Keys of one education type's block under ``escort_facilities`` in the candidate stage's report.
+ESCORT_FACILITY_REPORT_KEYS = ("n_candidates", "capacity_sum", "n_facilities_with_capacity", "n_merged",
+                               "n_outside_municipality", "n_without_capacity", "n_in_zero_share_group")
+
+
 def _facility_escort_points(education_type: str, frame: gpd.GeoDataFrame, crs, school_level_shares,
-                            df_municipalities: gpd.GeoDataFrame):
+                            df_municipalities: gpd.GeoDataFrame, report: dict | None = None):
     """One escort candidate per facility point of one type (issue #748), with its municipality.
 
     In this order: a facility outside every municipality of ``data.spatial.municipalities`` (the
@@ -402,7 +426,8 @@ def _facility_escort_points(education_type: str, frame: gpd.GeoDataFrame, crs, s
     kept so far); facilities at one point (the levels of one school, two university sites sharing a
     building) are one candidate whose weight and capacity are the SUMS of theirs. A merged
     candidate's id is the lexically smallest facility id there (string order), not the site with the
-    largest capacity. Returns ``(ids, weights, commune ids, geometry)``. The per-type log line counts
+    largest capacity. Returns ``(ids, weights, commune ids, geometry)``; ``report``, when given,
+    receives the counts (:data:`ESCORT_FACILITY_REPORT_KEYS`). The per-type log line counts
     candidates, capacity, facilities left out outside the region or without capacity, and facilities
     merged into another at the same point; a Kita or school outside every municipality is also
     logged as a warning (the primary placement uses it). Raises when no candidate is left, on a
@@ -484,6 +509,10 @@ def _facility_escort_points(education_type: str, frame: gpd.GeoDataFrame, crs, s
         % (education_type, len(points), float(points["capacity"].sum()),
            n_facilities, n_merged, n_outside, n_without,
            (", %d in a school group of SrV share 0 left out" % n_zero_weight) if n_zero_weight else ""))
+    if report is not None:
+        report.update(n_candidates=len(points), capacity_sum=float(points["capacity"].sum()),
+                      n_facilities_with_capacity=n_facilities, n_merged=n_merged, n_outside_municipality=n_outside,
+                      n_without_capacity=n_without, n_in_zero_share_group=n_zero_weight)
     if n_outside and education_type != "university":
         logger.warning(
             "[secondary candidates] escort facilities %s: %d facilities of the primary education "
@@ -531,7 +560,8 @@ def append_escort_candidates(candidates: gpd.GeoDataFrame,
                              df_education: gpd.GeoDataFrame | None = None,
                              facilities=None,
                              school_level_shares=None,
-                             df_municipalities: gpd.GeoDataFrame | None = None) -> gpd.GeoDataFrame:
+                             df_municipalities: gpd.GeoDataFrame | None = None,
+                             report: dict | None = None) -> gpd.GeoDataFrame:
     """Append education escort candidates + escort offer columns (issues #201, #748).
 
     Adds, on EVERY row: the three education offer columns
@@ -553,7 +583,8 @@ def append_escort_candidates(candidates: gpd.GeoDataFrame,
     required with ``facilities``) the facility lies in (``commune_of_points``); a facility outside
     every municipality is no candidate (rule and log in ``_facility_escort_points``). Every type in
     the mapping must keep a candidate (the stage passes the types the SrV escort draw can ask for);
-    a candidate id already in ``candidates`` raises.
+    a candidate id already in ``candidates`` raises. ``report``, when given, receives the counts
+    per education type under ``"escort_facilities"`` (:data:`ESCORT_FACILITY_REPORT_KEYS`).
 
     ``df_education`` (``osm_area``, the behaviour before #748): one ``sec_<location_id>`` row
     per NON-fake education feature of ``synthesis.locations.education`` (fake rows are
@@ -594,8 +625,11 @@ def append_escort_candidates(candidates: gpd.GeoDataFrame,
                              % (unknown, list(ESCORT_FACILITY_ID_COLUMN)))
         ids, potentials, communes, types, geometries = [], [], [], [], []
         for education_type, frame in facilities.items():
+            type_counts = {}
             type_ids, type_weights, type_communes, type_geometry = _facility_escort_points(
-                education_type, frame, candidates.crs, school_level_shares, df_municipalities)
+                education_type, frame, candidates.crs, school_level_shares, df_municipalities, type_counts)
+            if report is not None:
+                report.setdefault("escort_facilities", {})[education_type] = type_counts
             ids.append(np.array(["sec_edu_" + i for i in type_ids], dtype=object))
             potentials.append(type_weights)
             communes.append(type_communes)

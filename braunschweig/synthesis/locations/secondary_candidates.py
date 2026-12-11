@@ -30,6 +30,7 @@ unchanged (byte-identical OFF path).
 """
 from __future__ import annotations
 
+import json
 import logging
 import os
 
@@ -48,6 +49,13 @@ _VISIT_WEIGHTS = (VISIT_WEIGHT_DWELLINGS, VISIT_WEIGHT_FOOTPRINT_AREA)
 
 #: The stage that counts the dwellings per building.
 _DWELLING_SLOTS_STAGE = "braunschweig.synthesis.locations.dwelling_slots"
+
+#: Counts of the records this stage drops or replaces, written to ``context.path()`` on the
+#: building-potential path: ``external_supply_ring`` (external centroids kept / dropped by the
+#: supply ring, null when not applied), ``visit_weight`` (``candidates.VISIT_WEIGHT_REPORT_KEYS``,
+#: null without residential candidates) and ``escort_facilities`` (per education type,
+#: ``candidates.ESCORT_FACILITY_REPORT_KEYS``; empty for the OSM source or without escorts).
+STAGE_REPORT_FILENAME = "secondary_candidates_report.json"
 
 #: Source of the education escort candidates (issue #748); meaning of the two values: the comment
 #: at the key in configs/base_bs.yml. Only ``facilities`` requests the facility stages below, the
@@ -303,6 +311,7 @@ def execute(context):
         # OFF path: legacy candidates pass through unchanged (byte-identical).
         return df_secondary
 
+    report = {"external_supply_ring": None, "visit_weight": None, "escort_facilities": {}}
     external_on = context.config("secondary_external_candidates")
     df_external = (context.stage("braunschweig.data.external_secondary_points")
                    if external_on else None)
@@ -324,6 +333,8 @@ def execute(context):
                 municipalities, float(context.config("cordon_network_source_buffer_m")))
             n_before = len(df_external)
             df_external, n_dropped = restrict_external_to_supply_ring(df_external, ring)
+            report["external_supply_ring"] = {"n_before": n_before, "n_kept": len(df_external),
+                                              "n_dropped": int(n_dropped)}
             logger.info(
                 "[braunschweig.secondary_candidates] external centroids inside the supply ring: "
                 "%d/%d kept (%.1f%%), %d dropped (portal trips cover the rest, eqasim-bs#442)",
@@ -361,7 +372,7 @@ def execute(context):
                 "[secondary candidates] visit weight from footprint area (%s=%s): the dwelling "
                 "slots are not used", KEY_VISIT_WEIGHT, VISIT_WEIGHT_FOOTPRINT_AREA)
         df_secondary = append_residential_visit_candidates(
-            df_secondary, df_residential_buildings, dwelling_slots)
+            df_secondary, df_residential_buildings, dwelling_slots, report=report)
 
     if escort_on:
         from braunschweig.synthesis.locations.secondary_chainsolvers.candidates import (
@@ -388,7 +399,7 @@ def execute(context):
                 if "school" in facilities else None)
             df_secondary = append_escort_candidates(
                 df_secondary, facilities=facilities, school_level_shares=school_level_shares,
-                df_municipalities=context.stage("data.spatial.municipalities"))
+                df_municipalities=context.stage("data.spatial.municipalities"), report=report)
 
     if srv_location_types:
         from braunschweig.data.bosserhof_location_category import BUILDING_CATEGORIES
@@ -462,4 +473,20 @@ def execute(context):
         # after the supply check above (so it cannot mask missing in-area supply).
         df_secondary = append_external_category_escapes(df_secondary)
 
+    _write_stage_report(context, report)
     return df_secondary
+
+
+def _write_stage_report(context, report) -> None:
+    """Write the stage's drop and replace counts (:data:`STAGE_REPORT_FILENAME`) to ``context.path()``."""
+    path = os.path.join(context.path(), STAGE_REPORT_FILENAME)
+    with open(path, "w", encoding="utf-8") as fh:
+        json.dump(report, fh, indent=2, sort_keys=True, default=_json_scalar)
+    logger.info("[secondary candidates] stage report written: %s", STAGE_REPORT_FILENAME)
+
+
+def _json_scalar(value):
+    """numpy scalars (counts and sums of the report) as plain JSON numbers."""
+    if hasattr(value, "item"):
+        return value.item()
+    raise TypeError("report value %r is not JSON serialisable" % (value,))

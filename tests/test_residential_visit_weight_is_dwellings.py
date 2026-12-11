@@ -10,8 +10,8 @@ Synthetic frames only; the real-data check is in the task report of #748 (Task 6
 """
 from __future__ import annotations
 
+import json
 import logging
-import re
 
 import geopandas as gpd
 import pandas as pd
@@ -80,22 +80,28 @@ def _weights_from_census(buildings, cells):
     return _visit_weights(sc.append_residential_visit_candidates(_base_candidates(), buildings, table))
 
 
-def _visit_log(printed):
-    """(kept, dropped, absent, area-fallback %) and whether it warns, from the join's log line."""
+def _visit_counts(report):
+    """(kept, dropped, absent, area-fallback share) of the visit-weight block of a stage report."""
+    block = report["visit_weight"]
+    return (block["n_candidates"], block["n_dropped_without_dwellings"], block["n_absent_from_dwelling_table"],
+            block["area_fallback_share_of_dwellings"])
+
+
+def _visit_line_warns(printed):
     line = next(text for text in printed.splitlines() if "visit weight from dwellings" in text)
-    numbers = re.search(r"(\d+) buildings\D+(\d+) dropped\D+(\d+) absent\D+([\d.]+)%", line)
-    kept, dropped, absent, share = numbers.groups()
-    return (int(kept), int(dropped), int(absent), float(share)), line.startswith("WARNING")
+    return line.startswith("WARNING")
 
 
 def test_visit_weight_is_the_dwelling_count(capsys):
     residential = _buildings([(1, 120.0, (4337010, 2689110)), (2, 900.0, (4337050, 2689150))])
     table = pd.DataFrame({"building_id": [1, 2], "dwelling_slots": [4.0, 1.0],
                           "slot_basis": ["census_signal", "census_signal"]})
-    out = sc.append_residential_visit_candidates(_base_candidates(), residential, table)
+    report = {}
+    out = sc.append_residential_visit_candidates(_base_candidates(), residential, table, report=report)
     assert _visit_weights(out) == {"sec_res_1": 4.0, "sec_res_2": 1.0}
     assert out.loc[out["location_id"] == "sec_b_1", "pot_visit"].tolist() == [0.0]
-    assert _visit_log(capsys.readouterr().out) == ((2, 0, 0, 0.0), False)
+    assert _visit_counts(report) == (2, 0, 0, 0.0)
+    assert not _visit_line_warns(capsys.readouterr().out)
 
 
 def _table_without_dwellings_for_building_2_and_3():
@@ -110,10 +116,12 @@ def _table_without_dwellings_for_building_2_and_3():
 def test_building_without_dwellings_is_no_visit_candidate(capsys):
     """Zero slots and a building missing from the table: neither is a visit candidate."""
     residential, table = _table_without_dwellings_for_building_2_and_3()
-    out = sc.append_residential_visit_candidates(_base_candidates(), residential, table)
+    report = {}
+    out = sc.append_residential_visit_candidates(_base_candidates(), residential, table, report=report)
     assert _visit_weights(out) == {"sec_res_1": 3.0}
     # An absent building means the table and the buildings disagree: it warns.
-    assert _visit_log(capsys.readouterr().out) == ((1, 2, 1, 0.0), True)
+    assert _visit_counts(report) == (1, 2, 1, 0.0)
+    assert _visit_line_warns(capsys.readouterr().out)
 
 
 def test_building_without_dwellings_is_no_residential_escort_candidate():
@@ -157,18 +165,33 @@ def test_retail_box_with_few_slots_gets_a_small_weight():
 
 
 class _RecordingContext:
-    def __init__(self, config=None, stages=None):
+    """synpp double: configure() declares a key with its default, execute() reads a declared key by
+    name alone and fails on an undeclared one, as synpp does; ``path()`` is the stage directory."""
+
+    def __init__(self, config=None, stages=None, path=None):
         self._config = dict(config or {})
         self._stages = dict(stages or {})
+        self._path = path
         self.requested_stages, self.requested_config = [], []
 
-    def config(self, key, default=None, volatile=False):
+    def config(self, key, *args, **kwargs):
         self.requested_config.append(key)
-        return self._config.get(key, default)
+        if args or "default" in kwargs:
+            self._config.setdefault(key, args[0] if args else kwargs["default"])
+        if key not in self._config:
+            raise KeyError(f"config key {key!r} was not declared")
+        return self._config[key]
 
     def stage(self, name, **kwargs):
         self.requested_stages.append(name)
         return self._stages.get(name)
+
+    def path(self):
+        return str(self._path)
+
+    def stage_report(self, filename):
+        with open(self._path / filename, encoding="utf-8") as fh:
+            return json.load(fh)
 
 
 def test_slots_are_counted_before_the_sample_thinning(tmp_path):
@@ -191,7 +214,7 @@ def test_slots_are_counted_before_the_sample_thinning(tmp_path):
 
     # The stage reads only the buildings and the census grid: no population, no sampling rate.
     context = _RecordingContext(config={home_cell.KEY_CELLS_100M: str(cells_path)},
-                                stages={"braunschweig.data.buildings": buildings})
+                                stages={"braunschweig.data.buildings": buildings}, path=tmp_path)
     ds.configure(context)
     assert context.requested_stages == ["braunschweig.data.buildings"]
     assert context.requested_config == [home_cell.KEY_CELLS_100M]
@@ -230,33 +253,47 @@ def test_slots_are_counted_before_the_sample_thinning(tmp_path):
     {"mfh_buildings": 1, "mfh_dwellings": 4e-11},  # float noise of the grid preparation, no occupancy
     {"mfh_buildings": 1, "mfh_dwellings": 3, "occupied": 0.4},  # occupancy rounds to no dwelling
 ], ids=["all_zero", "float_noise_dwellings", "occupancy_below_one_half"])
-def test_area_fallback_is_marked_and_logged(cell_b, caplog, capsys):
+def test_area_fallback_is_marked_and_logged(cell_b, caplog, capsys, tmp_path):
     """Cell A: census dwellings (4 on 200 m^2 -> 0.02 per m^2). Cell B: a census row that gives
     no whole dwelling (the slot apportionment rounds its total to 0) -> area fallback
     50 m^2 x 0.02 = 1.0. Cell C: no census row, the census reports no resident -> zero
-    dwellings on the census basis, not an area estimate."""
+    dwellings on the census basis, not an area estimate. The stage writes the counts to its
+    report: buildings per basis, dwellings per basis and the fallback share, the cell without a row."""
     buildings = _buildings([(1, 200.0, (4337050, 2689150)), (2, 50.0, (4337150, 2689150)),
                             (3, 1000.0, (4337450, 2689350))])
-    cells = [_census(CELL_A, efh_buildings=1, efh_dwellings=4, occupied=4), _census(CELL_B, **cell_b)]
+    cells_path = tmp_path / "cells.parquet"
+    pd.DataFrame([_census(CELL_A, efh_buildings=1, efh_dwellings=4, occupied=4),
+                  _census(CELL_B, **cell_b)]).to_parquet(cells_path)
+    context = _RecordingContext(config={home_cell.KEY_CELLS_100M: str(cells_path)},
+                                stages={"braunschweig.data.buildings": buildings}, path=tmp_path)
+    ds.configure(context)
     with caplog.at_level(logging.INFO, logger=ds.__name__):
-        table, report = ds.dwelling_slots_by_building(buildings, pd.DataFrame(cells))
+        table = ds.execute(context)
     by_id = table.set_index("building_id")
     assert by_id["dwelling_slots"].to_dict() == pytest.approx({1: 4.0, 2: 1.0, 3: 0.0})
     assert by_id["slot_basis"].to_dict() == {1: "census_signal", 2: "area_fallback", 3: "census_signal"}
-    assert (report.n_census_signal, report.n_area_fallback, report.n_cells_without_row) == (2, 1, 1)
-    assert report.area_fallback_share == pytest.approx(0.2)
+    report = context.stage_report(ds.STAGE_REPORT_FILENAME)
+    assert {k: report[k] for k in ("n_buildings", "n_census_signal", "n_area_fallback", "n_without_dwellings",
+                                   "n_cells_without_row")} == {"n_buildings": 3, "n_census_signal": 2,
+                                                               "n_area_fallback": 1, "n_without_dwellings": 1,
+                                                               "n_cells_without_row": 1}
+    assert report["census_dwellings"] == pytest.approx(4.0)
+    assert report["area_fallback_dwellings"] == pytest.approx(1.0)
+    assert report["area_fallback_share"] == pytest.approx(0.2)
     stage_log = [r for r in caplog.records if r.name == ds.__name__]
     assert len(stage_log) == 1 and stage_log[0].levelno == logging.WARNING  # 20 % > 10 %
     assert "area fallback" in stage_log[0].getMessage()
 
-    out = sc.append_residential_visit_candidates(_base_candidates(), buildings, table)
+    visit_report = {}
+    out = sc.append_residential_visit_candidates(_base_candidates(), buildings, table, report=visit_report)
     assert _visit_weights(out) == pytest.approx({"sec_res_1": 4.0, "sec_res_2": 1.0})
-    (kept, dropped, absent, share), warns = _visit_log(capsys.readouterr().out)
-    assert (kept, dropped, absent, warns) == (2, 1, 0, True)
-    assert share == pytest.approx(20.0, abs=0.05)
+    kept, dropped, absent, share = _visit_counts(visit_report)
+    assert (kept, dropped, absent) == (2, 1, 0)
+    assert share == pytest.approx(0.2)
+    assert _visit_line_warns(capsys.readouterr().out)
 
 
-def _stage_context(visit_weight, residential):
+def _stage_context(visit_weight, residential, path):
     config = {
         "secondary_building_potentials": True, "secondary_external_candidates": False,
         "cordon_enabled": True, "secondary_leisure_subtype_split": True,
@@ -276,14 +313,15 @@ def _stage_context(visit_weight, residential):
         "synthesis.locations.secondary": legacy,
         "braunschweig.data.building_potentials": potentials,
         "braunschweig.data.buildings": residential,
-    })
+    }, path=path)
 
 
-def test_footprint_switch_is_todays_behaviour(caplog, capsys):
+def test_footprint_switch_is_todays_behaviour(caplog, capsys, tmp_path):
     """footprint_area: the dwelling stage is not requested, every residential building keeps its
-    footprint weight (zero included, as before), and nothing warns about dwellings."""
+    footprint weight (zero included, as before), the dwelling counters stay 0, and nothing warns
+    about dwellings."""
     residential = _buildings([(77, 2.5, (4337050, 2689150)), (78, 0.0, (4337150, 2689150))])
-    context = _stage_context("footprint_area", residential)
+    context = _stage_context("footprint_area", residential, tmp_path)
     secondary_candidates.configure(context)
     assert DWELLING_STAGE not in context.requested_stages
     with caplog.at_level(logging.INFO):
@@ -294,14 +332,18 @@ def test_footprint_switch_is_todays_behaviour(caplog, capsys):
     assert "visit weight from dwellings" not in printed and "WARNING" not in printed
     assert not [r for r in caplog.records if r.levelno >= logging.WARNING]
     assert any("footprint area" in r.getMessage() for r in caplog.records)
+    # The counters of the dwelling weight do not move: every building is a candidate, none dropped.
+    assert context.stage_report(secondary_candidates.STAGE_REPORT_FILENAME)["visit_weight"] == {
+        "basis": "footprint_area", "n_buildings_input": 2, "n_candidates": 2, "n_dropped_without_dwellings": 0,
+        "n_absent_from_dwelling_table": 0, "area_fallback_share_of_dwellings": 0.0}
 
     # The default is dwellings, and only then is the dwelling stage requested.
-    default_context = _stage_context(None, residential)
+    default_context = _stage_context(None, residential, tmp_path)
     secondary_candidates.configure(default_context)
     assert DWELLING_STAGE in default_context.requested_stages
 
 
 def test_unknown_visit_weight_is_rejected():
-    context = _stage_context("households", _buildings([(77, 2.5, (4337050, 2689150))]))
+    context = _stage_context("households", _buildings([(77, 2.5, (4337050, 2689150))]), None)
     with pytest.raises(ValueError, match="secondary_visit_weight"):
         secondary_candidates.configure(context)

@@ -13,6 +13,8 @@ Synthetic frames only; no real data.
 
 from __future__ import annotations
 
+import tempfile
+
 import geopandas as gpd
 import numpy as np
 import pandas as pd
@@ -25,6 +27,10 @@ from braunschweig.matsim.scenario.facilities import (
 )
 from braunschweig.synthesis.locations import secondary_candidates
 from braunschweig.synthesis.locations import secondary_chainsolvers
+
+
+#: Stage directory of the doubles below (removed at interpreter exit).
+_STAGE_DIRECTORY = tempfile.TemporaryDirectory(prefix="secondary_candidates_stage_")
 
 
 class StubContext:
@@ -42,6 +48,10 @@ class StubContext:
             return self._config[key]
         self._config[key] = default
         return default
+
+    def path(self):
+        # The stage writes its report (secondary_candidates_report.json) to the stage directory.
+        return _STAGE_DIRECTORY.name
 
     def stage(self, name):
         if name not in self._stages:
