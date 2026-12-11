@@ -2041,12 +2041,18 @@ def _classes_of(arrive_s, depart_s):
 NIGHT_MORNING_SEED_OFFSET = 91807
 
 
+#: The least stay at home (s) a night day of a commuter from outside keeps between its morning arrival and its
+#: evening departure, whatever ``morning_return_min_home_stay_s`` says: the night day needs the arrival strictly before
+#: the departure, and the residents' key also accepts 0. Any configured stay of at least this value is used as given.
+NIGHT_MIN_EFFECTIVE_HOME_STAY_S = 1.0
+
+
 def validate_night_limits(min_home_stay_s, max_unplaced_share) -> tuple:
-    """``(min_home_stay_s, max_unplaced_share)`` as floats: a finite stay > 0 s and a finite share in [0, 1], else
-    ``ValueError`` naming the residents' keys the stage reads them from (``night_return``). The stay must be positive
-    here although the residents' rule accepts 0: a night day of a commuter from outside needs its morning arrival
-    strictly before its evening departure (``plans.build_incommuter_night_frames``), and with 0 the fallback departure
-    would arrive exactly at the evening departure."""
+    """``(min_home_stay_s, max_unplaced_share)`` as floats: a finite stay >= 0 s and a finite share in [0, 1], else
+    ``ValueError`` naming the residents' keys the stage reads them from (``night_return``). The same range as the
+    residents' rule, which owns the keys. A night day of a commuter from outside needs its morning arrival strictly
+    before its evening departure (``plans.build_incommuter_night_frames``), so :func:`_draw_night_mornings` keeps at
+    least :data:`NIGHT_MIN_EFFECTIVE_HOME_STAY_S` at home; a stay of 1 s or more is used as given."""
     values = []
     for key, raw, upper in ((_night_return.KEY_MIN_HOME_STAY_S, min_home_stay_s, math.inf),
                             (_night_return.KEY_MAX_UNPLACED_SHARE, max_unplaced_share, 1.0)):
@@ -2055,11 +2061,9 @@ def validate_night_limits(min_home_stay_s, max_unplaced_share) -> tuple:
         except (TypeError, ValueError):
             value = math.nan
         is_stay = upper != 1.0
-        if not (math.isfinite(value) and (0.0 < value if is_stay else 0.0 <= value) and value <= upper):
+        if not (math.isfinite(value) and 0.0 <= value <= upper):
             raise ValueError(f"[incommuters] {key} must be "
-                             + ("a finite number of seconds > 0 for the night days of the commuters from outside "
-                                "(their morning arrival must lie strictly before the evening departure)" if is_stay
-                                else "a finite share in [0, 1]")
+                             + ("a finite number of seconds >= 0" if is_stay else "a finite share in [0, 1]")
                              + f", got {raw!r}")
         values.append(value)
     return tuple(values)
@@ -2102,7 +2106,7 @@ def _place_night_mornings(positions, person_ids, depart_home, arrive_work, depar
         if not (math.isfinite(travel_s) and travel_s >= 0.0):
             raise ValueError(f"[incommuters] the night day of in-commuter {person_ids[i]!r} has no valid evening travel "
                              f"time ({travel_s!r})")
-        limit_s = float(depart_home[i]) - travel_s - float(min_home_stay_s)
+        limit_s = float(depart_home[i]) - travel_s - max(float(min_home_stay_s), NIGHT_MIN_EFFECTIVE_HOME_STAY_S)
         departure = _night_return.draw_departure(
             limit_s, start_s, end_s, share,
             _night_return.person_generator(person_ids[i], int(random_seed) + NIGHT_MORNING_SEED_OFFSET))

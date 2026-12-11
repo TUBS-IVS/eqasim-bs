@@ -16,6 +16,7 @@ import geopandas as gpd  # noqa: E402
 from shapely.geometry import Point, box  # noqa: E402
 
 from braunschweig.synthesis.incommuters import (  # noqa: E402
+    NIGHT_MIN_EFFECTIVE_HOME_STAY_S,
     RAIL_LIKE_MODES,
     _sample_workplaces,
     build_pt_entry_stops,
@@ -2293,9 +2294,13 @@ def test_a_night_day_without_a_fitting_morning_departure_is_counted_and_stops_ab
     assert any(r.levelname == "WARNING" and "morning departure" in r.getMessage() for r in caplog.records)
     with pytest.raises(ValueError, match="morning_return_max_unplaced_share"):
         _night_frames(night_min_home_stay_s=16 * H, night_max_unplaced_share=0.5)
-    # no stay at home: the fallback would arrive exactly at the evening departure, so a stay of 0 s is refused
-    with pytest.raises(ValueError, match="morning_return_min_home_stay_s must be a finite number of seconds > 0"):
-        _night_frames(night_min_home_stay_s=0.0)
+    # a stay of 0 s (valid for the residents' rule that owns the key) is accepted: the night day keeps at least
+    # NIGHT_MIN_EFFECTIVE_HOME_STAY_S at home, so its morning arrival lies strictly before the evening departure
+    for _pid, _acts, trips, _locs in _night_days(_night_frames(night_min_home_stay_s=0.0)["floors"]):
+        (_d_m, a_m), (d_e, _a_e) = trips[["departure_time", "arrival_time"]].to_numpy()
+        assert a_m + NIGHT_MIN_EFFECTIVE_HOME_STAY_S <= d_e
+    with pytest.raises(ValueError, match="morning_return_min_home_stay_s must be a finite number of seconds >= 0"):
+        _night_frames(night_min_home_stay_s=-1.0)
 
 
 def test_night_days_moved_out_of_their_windows_by_the_timetable_check_are_counted(caplog):
