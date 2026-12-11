@@ -8,6 +8,7 @@ roles:
 - assumption_basis
 used_by:
 - synthesis.population.spatial.primary.locations
+- braunschweig.synthesis.incommuters
 acquisition:
   method: committed
   source: |

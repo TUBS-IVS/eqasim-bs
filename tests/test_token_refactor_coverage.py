@@ -47,9 +47,10 @@ REPO = pathlib.Path(__file__).resolve().parents[1]
 #: 2026-12-08 on branch feature/i728-indicator-catalogue: 82 (+2 braunschweig.indicators.compute,
 #: braunschweig.indicators.climate, ADR-0221).
 #: 2026-12-08 on branch feature/i692-emission-events-stage: 83 (+1 braunschweig.emissions.vehicle_link_events, #692).
-#: 2026-12-10 on branch fix/i748-education-sites-once: 85 (+2 eqasim_common.data.osm.locations,
+#: 2026-12-10 on branch feature/i203-regular-work-locations: 84 (+1 braunschweig.synthesis.regular_locations.stage, #203).
+#: 2026-12-10 on branch fix/i748-education-sites-once: 86 (+2 eqasim_common.data.osm.locations,
 #: eqasim_common.locations.education; both hash the education site rule module, ADR-0229).
-EXPECTED_SOURCE_HASHING_STAGES = 85
+EXPECTED_SOURCE_HASHING_STAGES = 86
 
 #: Stages whose token holds a non-source part (data files, sizes) next to the module digests.
 _COMPOSITE_STAGES = {
@@ -91,6 +92,9 @@ _COMPOSITE_STAGES = {
     # Holds the content digest of the GENESIS workbook and, in mode district_residual only, of the
     # suppressed-cell priors table next to the module digest (ADR-0215).
     "braunschweig.data.census.employees",
+    # Holds the raw-byte digest of the MiD person file next to the module digests while the fixed-workplace source
+    # is the MiD (#203).
+    "braunschweig.synthesis.regular_locations.stage",
 }
 
 

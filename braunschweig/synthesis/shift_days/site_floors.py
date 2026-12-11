@@ -46,6 +46,7 @@ from __future__ import annotations
 
 import logging
 import math
+import os
 
 import numpy as np
 import pandas as pd
@@ -55,6 +56,15 @@ from braunschweig.calibration.work_time_classes import SHIFT_CLASSES
 logger = logging.getLogger(__name__)
 
 _LOG_TAG = "[site floors]"
+
+#: Config keys and defaults of the three committed tables (paths below ``data_path``), declared by every stage that
+#: reads them (the workplace exchange and the in-commuter stage), so the names and defaults have one owner.
+KEY_SITE_SECTORS_PATH = "braunschweig.shift_days.site_sectors_path"
+KEY_SECTOR_SHARES_PATH = "braunschweig.shift_days.sector_shift_shares_path"
+KEY_SITE_SHIFT_SHARES_PATH = "braunschweig.shift_days.site_shift_shares_path"
+DEFAULT_SITE_SECTORS_PATH = os.path.join("braunschweig", "svb", "shift_site_sectors.csv")
+DEFAULT_SECTOR_SHARES_PATH = os.path.join("braunschweig", "svb", "mikrozensus_shift_work_by_division.csv")
+DEFAULT_SITE_SHIFT_SHARES_PATH = os.path.join("braunschweig", "svb", "shift_site_shift_shares.csv")
 
 SECTOR_SHARE_COLUMNS = ["wz_division", "label", "survey_year", "employees_thousand", "share_shift_work_percent",
                         "share_night_work_percent"]
@@ -233,6 +243,77 @@ def floor_shares(share_shift_work_percent: float, share_night_work_percent: floa
     return {"evening": n / 3.0, "late": day_shift, "early": day_shift}
 
 
+def _share_of_site(site_sectors: pd.DataFrame, sector_shares: pd.DataFrame,
+                   site_shift_shares: pd.DataFrame | None) -> dict:
+    """``{site_id: (share_source, wz_division, shift share, night share)}`` (percent) from exactly one of the two
+    tables per site, after the checks of :func:`site_floors` on the three tables (the one place of this rule, also
+    behind :func:`site_floor_shares`)."""
+    _require_columns(site_sectors, ("site_id", "wz_division"), "site sectors")
+    _require_columns(sector_shares, ("wz_division", "share_shift_work_percent", "share_night_work_percent"),
+                     "sector shares")
+    for frame, what, columns in ((site_sectors, "site sectors", ("site_id", "wz_division")),
+                                 (sector_shares, "sector shares", ("wz_division",))):
+        for column in columns:
+            if _missing_text(frame[column]).any():
+                raise ValueError("%s %s: %s is missing in %d row(s)"
+                                 % (_LOG_TAG, what, column, int(_missing_text(frame[column]).sum())))
+    sectors = pd.DataFrame({"site_id": site_sectors["site_id"].astype(str).to_numpy(),
+                            "wz_division": site_sectors["wz_division"].astype(str).to_numpy()})
+    shares = sector_shares.assign(wz_division=sector_shares["wz_division"].astype(str))
+    for frame, key, what in ((sectors, "site_id", "site sectors"), (shares, "wz_division", "sector shares")):
+        if frame[key].duplicated().any():
+            raise ValueError("%s %s: %s %s appear(s) more than once"
+                             % (_LOG_TAG, what, key, sorted(set(frame[key][frame[key].duplicated()]))))
+    shares = shares.set_index("wz_division")
+    unknown = sectors[~sectors["wz_division"].isin(shares.index)]
+    if len(unknown):
+        raise ValueError("%s site(s) %s name division(s) %s without a row in the sector shares"
+                         % (_LOG_TAG, unknown["site_id"].tolist(), sorted(set(unknown["wz_division"]))))
+    # site -> (share_source, wz_division, shift share, night share), from exactly one of the two tables
+    share_of_site = {site_id: (SHARE_SOURCE_DIVISION, division, float(shares.at[division, "share_shift_work_percent"]),
+                               float(shares.at[division, "share_night_work_percent"]))
+                     for site_id, division in zip(sectors["site_id"], sectors["wz_division"])}
+    if site_shift_shares is not None:
+        _require_columns(site_shift_shares, ("site_id", "share_shift_work_percent", "share_night_work_percent"),
+                         "site shift shares")
+        if _missing_text(site_shift_shares["site_id"]).any():
+            raise ValueError("%s site shift shares: site_id is missing in %d row(s)"
+                             % (_LOG_TAG, int(_missing_text(site_shift_shares["site_id"]).sum())))
+        own = site_shift_shares["site_id"].astype(str)
+        if own.duplicated().any():
+            raise ValueError("%s site shift shares: site_id %s appear(s) more than once"
+                             % (_LOG_TAG, sorted(set(own[own.duplicated()]))))
+        both = sorted(set(own) & set(share_of_site))
+        if both:
+            raise ValueError("%s site(s) %s are in the site table of divisions and in the table of site shift shares; "
+                             "a site takes its shares from one of them only" % (_LOG_TAG, both))
+        for site_id, shift, night in zip(own, site_shift_shares["share_shift_work_percent"],
+                                         site_shift_shares["share_night_work_percent"]):
+            share_of_site[site_id] = (SHARE_SOURCE_SITE, "", float(shift), float(night))
+    return share_of_site
+
+
+def site_floor_shares(site_sectors: pd.DataFrame, sector_shares: pd.DataFrame,
+                      site_shift_shares: pd.DataFrame | None = None) -> pd.DataFrame:
+    """The floor share of every site of the two site tables and every class of ``SHIFT_CLASSES``.
+
+    The shares are those of :func:`site_floors` (:func:`floor_shares` of the shift and night share of the site, taken
+    from the site's own counts where ``site_shift_shares`` lists it, else from its division), for every site of the
+    tables, with or without workers in a run. The same checks raise as in :func:`site_floors` (a missing column or
+    value, a duplicated site or division, a division without a row in ``sector_shares``, a site in both share
+    tables).
+
+    Returns ``site_id, shift_class, floor_share`` (a fraction of 1), sorted by ``site_id`` and the order of
+    ``SHIFT_CLASSES``; no rows when no site is listed.
+    """
+    rows = []
+    for site_id, (_source, _division, shift, night) in sorted(
+            _share_of_site(site_sectors, sector_shares, site_shift_shares).items()):
+        share_of = floor_shares(shift, night)
+        rows += [(site_id, name, share_of[name]) for name in SHIFT_CLASSES]
+    return pd.DataFrame(rows, columns=["site_id", "shift_class", "floor_share"])
+
+
 def site_floors(workers: pd.DataFrame, site_sectors: pd.DataFrame, sector_shares: pd.DataFrame,
                 site_shift_shares: pd.DataFrame | None = None, *,
                 warn_min_class_read_rate: float = 0.5) -> pd.DataFrame:
@@ -289,45 +370,7 @@ def site_floors(workers: pd.DataFrame, site_sectors: pd.DataFrame, sector_shares
         # 0/1 or text would pass astype(bool) silently (the text "False" is True)
         if not pd.api.types.is_bool_dtype(workers[column]):
             raise ValueError("%s workers: %s must be boolean, got dtype %s" % (_LOG_TAG, column, workers[column].dtype))
-    for frame, what, columns in ((site_sectors, "site sectors", ("site_id", "wz_division")),
-                                 (sector_shares, "sector shares", ("wz_division",))):
-        for column in columns:
-            if _missing_text(frame[column]).any():
-                raise ValueError("%s %s: %s is missing in %d row(s)"
-                                 % (_LOG_TAG, what, column, int(_missing_text(frame[column]).sum())))
-    sectors = pd.DataFrame({"site_id": site_sectors["site_id"].astype(str).to_numpy(),
-                            "wz_division": site_sectors["wz_division"].astype(str).to_numpy()})
-    shares = sector_shares.assign(wz_division=sector_shares["wz_division"].astype(str))
-    for frame, key, what in ((sectors, "site_id", "site sectors"), (shares, "wz_division", "sector shares")):
-        if frame[key].duplicated().any():
-            raise ValueError("%s %s: %s %s appear(s) more than once"
-                             % (_LOG_TAG, what, key, sorted(set(frame[key][frame[key].duplicated()]))))
-    shares = shares.set_index("wz_division")
-    unknown = sectors[~sectors["wz_division"].isin(shares.index)]
-    if len(unknown):
-        raise ValueError("%s site(s) %s name division(s) %s without a row in the sector shares"
-                         % (_LOG_TAG, unknown["site_id"].tolist(), sorted(set(unknown["wz_division"]))))
-    # site -> (share_source, wz_division, shift share, night share), from exactly one of the two tables
-    share_of_site = {site_id: (SHARE_SOURCE_DIVISION, division, float(shares.at[division, "share_shift_work_percent"]),
-                               float(shares.at[division, "share_night_work_percent"]))
-                     for site_id, division in zip(sectors["site_id"], sectors["wz_division"])}
-    if site_shift_shares is not None:
-        _require_columns(site_shift_shares, ("site_id", "share_shift_work_percent", "share_night_work_percent"),
-                         "site shift shares")
-        if _missing_text(site_shift_shares["site_id"]).any():
-            raise ValueError("%s site shift shares: site_id is missing in %d row(s)"
-                             % (_LOG_TAG, int(_missing_text(site_shift_shares["site_id"]).sum())))
-        own = site_shift_shares["site_id"].astype(str)
-        if own.duplicated().any():
-            raise ValueError("%s site shift shares: site_id %s appear(s) more than once"
-                             % (_LOG_TAG, sorted(set(own[own.duplicated()]))))
-        both = sorted(set(own) & set(share_of_site))
-        if both:
-            raise ValueError("%s site(s) %s are in the site table of divisions and in the table of site shift shares; "
-                             "a site takes its shares from one of them only" % (_LOG_TAG, both))
-        for site_id, shift, night in zip(own, site_shift_shares["share_shift_work_percent"],
-                                         site_shift_shares["share_night_work_percent"]):
-            share_of_site[site_id] = (SHARE_SOURCE_SITE, "", float(shift), float(night))
+    share_of_site = _share_of_site(site_sectors, sector_shares, site_shift_shares)
 
     site_of_worker = workers["site_id"].astype(str)
     eligible = (workers["has_place"].astype(bool) & workers["class_from_trips"].astype(bool)).to_numpy()

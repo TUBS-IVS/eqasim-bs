@@ -56,6 +56,8 @@ config:
   # by the building_potentials stage).
   building_potentials_path: braunschweig/buildings/releases/2025b/workplace_potentials.gpkg
   work_building_potentials: true
+  # Register of regular work locations (issue #203) off: it needs the MiD producer and work_building_potentials true.
+  braunschweig.regular_locations.enabled: false
   secondary_building_potentials: true
   # Part B scorer scale-alignment -- byte-identical defaults until calibrated:
   secondary_scorer_attr_transform: linear
