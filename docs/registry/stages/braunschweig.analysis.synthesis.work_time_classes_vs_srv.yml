@@ -68,7 +68,10 @@ notes: 'The class as PopulationSim counted it: mid.participation.derive_work_tim
   Fallback transparency: persons without a home district or a diary key, residents with a trip to the own workplace
   but no assigned workplace, residents at work whose workplace has no place, destinations outside the region,
   commuters from outside whose workplace has no row in the places frame and those without a readable work stay are
-  logged as rates (a warning above WARN_FALLBACK_SHARE) and written to work_time_classes_vs_srv_report.json.
+  logged as rates (a warning above WARN_FALLBACK_SHARE) and written to work_time_classes_vs_srv_report.json; so are
+  the executed diaries without a MiD Wege row (class other), with their own warning bound
+  WARN_DIARIES_WITHOUT_WEGE_SHARE, because a partial key mismatch between plan source and Wege would otherwise turn
+  diaries silently into other.
 
   Left out against the December plan (Task 12): the school mix (judged on the PopulationSim runs by
   scripts/evaluate_work_time_class_runs.py); summary.md names this limit.

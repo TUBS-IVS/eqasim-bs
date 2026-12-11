@@ -584,6 +584,29 @@ def test_persons_without_trip_rows_are_a_loss_of_the_trip_build():
         assert row["passed"] is None and row["note"].startswith(W.NOT_ASSESSABLE)
 
 
+def test_a_plan_source_mismatch_with_the_wege_warns(caplog):
+    # Nine of ten executed diaries have no MiD Wege row (their keys match no Wege key): each becomes 'other', and the
+    # rate must warn, not pass silently. The fixture run (one of eight diaries without a row) stays below the bound.
+    wege = pd.DataFrame([{"H_ID": 101, "P_ID": 1, "W_ID": index, "W_ZWECK": purpose, "W_SZS": dep_h, "W_SZM": dep_m,
+                          "W_AZS": arr_h, "W_AZM": arr_m, "W_RBW": 0, "W_SO1": 1, "HP_ALTER": 40, "W_FOLGETAG": 0,
+                          "wegmin_imp1": 30}
+                         for index, (purpose, dep_h, dep_m, arr_h, arr_m) in enumerate(WEGE["early"], start=1)])
+    persons = pd.DataFrame({"person_id": range(10), "H_ID": range(10), "P_ID": 1,
+                            "source_H_ID": [101] + [900 + i for i in range(9)], "source_P_ID": 1})
+    with caplog.at_level("WARNING", logger=W.LOGGER.name):
+        classes, counts = W.counted_classes(persons, wege, exclude_rbw_legs=True, drop_leading_arrive_home_leg=True,
+                                            time_imputation_mode=None, mid_day_placement=None)
+    assert counts["diaries_without_wege_row"]["count"] == 9 and counts["diaries_without_wege_row"]["above_warn_share"]
+    assert any("without a MiD Wege row" in record.getMessage() for record in caplog.records
+               if record.levelname == "WARNING")
+    assert classes.tolist() == ["early"] + ["other"] * 9
+
+
+def test_the_fixture_join_stays_below_the_wege_warning(run):
+    entry = run["report"]["fallbacks"]["diaries_without_wege_row"]
+    assert (entry["count"], entry["total"], entry["above_warn_share"]) == (1, 8, False)
+
+
 def _place_people(rows):
     """Residents at work: (town, place_type, site_id, n persons, n early)."""
     records, pid = [], 0
@@ -598,14 +621,15 @@ def _place_people(rows):
     return at_work, at_work.drop(columns="work_time_class")
 
 
-@pytest.mark.parametrize("town_ordinary_early, site_ordinary_early, passed", [(12, 2, True), (36, 16, False)])
+@pytest.mark.parametrize("town_ordinary_early, site_ordinary_early, passed", [(12, 8, True), (36, 20, False)])
 def test_places_are_judged_against_their_comparison(town_ordinary_early, site_ordinary_early, passed):
     # Town T1: production 120 at work, 36 early (if 36 + 12 early: town share 0.2, 24 expected >= 20); ordinary 120.
-    # Site S in town T2 has both kinds: 40 at shift buildings (12 early) against its own 40 ordinary ones; T2 has 40
-    # more ordinary persons (4 early), which the site row is NOT compared with.
+    # Site S in town T2 has both kinds: 40 at shift buildings (16 early) against its own 40 ordinary ones (8 or 20
+    # early: 8 or 20 expected at their rate, >= 5); T2 has 40 more ordinary persons (4 early), which the site row is
+    # NOT compared with.
     at_work, assigned = _place_people([
         ("T1", "production", "", 120, 36 if passed else 24), ("T1", "other", "", 120, town_ordinary_early),
-        ("T2", "production", "S", 40, 12), ("T2", "other", "S", 40, site_ordinary_early), ("T2", "other", "", 40, 4)])
+        ("T2", "production", "S", 40, 16), ("T2", "other", "S", 40, site_ordinary_early), ("T2", "other", "", 40, 4)])
     places = W.place_table(at_work, assigned)
     early = places[places["work_time_class"] == "early"]
     town = early[(early["grouping"] == "town_place_type") & (early["town"] == "T1")
@@ -614,6 +638,7 @@ def test_places_are_judged_against_their_comparison(town_ordinary_early, site_or
     shift = early[early["grouping"] == "site_shift_buildings"].iloc[0]
     assert bool(shift["judged"]) and shift["comparison"] == W.COMPARE_SITE_ORDINARY
     assert shift["background_share_class"] == pytest.approx(site_ordinary_early / 40)
+    assert shift["expected_persons_class"] == pytest.approx(site_ordinary_early)  # 40 at the comparison's rate
     whole = early[(early["grouping"] == "site") & (early["site_id"] == "S")].iloc[0]
     assert not bool(whole["judged"])
     acceptance = W.evaluate_acceptance(retention=pd.DataFrame(), places=places, night_days=pd.DataFrame(),

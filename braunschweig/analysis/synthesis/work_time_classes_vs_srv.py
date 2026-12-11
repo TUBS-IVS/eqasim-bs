@@ -92,6 +92,11 @@ REPORT_NAME = "work_time_classes_vs_srv_report.json"
 #: Share of a fallback (module docstring) above which its rate is logged as a warning. ASSUMPTION: a parameter set
 #: here, not a measured share; each rate is in the report whatever its size.
 WARN_FALLBACK_SHARE = 0.01
+#: Share of the distinct executed diaries without any MiD Wege row above which the stage warns. Such a diary is
+#: legitimately ``other`` (a donor without a trip on the survey day), so the bound sits above the share a correct join
+#: gives, while a partial id mismatch between the plan source and the Wege keys pushes it up. ASSUMPTION: a parameter
+#: set here, not a measured share.
+WARN_DIARIES_WITHOUT_WEGE_SHARE = 0.4
 
 # Stages read. The four module paths below are pinned by tests/test_work_time_classes_vs_srv.py
 # (test_the_pinned_literals_are_their_owners_own: each is an importable stage module).
@@ -411,13 +416,15 @@ def _share(numerator, denominator) -> float:
     return numerator / denominator if denominator else np.nan
 
 
-def log_fallback(label: str, count: int, total: int) -> dict:
-    """Log a fallback as a rate (a warning above :data:`WARN_FALLBACK_SHARE`) and return it for the report."""
+def log_fallback(label: str, count: int, total: int, warn_share: float = WARN_FALLBACK_SHARE) -> dict:
+    """Log a fallback as a rate (a warning above ``warn_share``, default :data:`WARN_FALLBACK_SHARE`) and return it
+    for the report."""
     share = _share(count, total)
-    warn = count > 0 and share > WARN_FALLBACK_SHARE
+    warn = count > 0 and share > warn_share
     (LOGGER.warning if warn else LOGGER.info)("%s %s: %s%s", _LOG_TAG, label, _rate(count, total),
-                                              " (above %.1f%%)" % (100 * WARN_FALLBACK_SHARE) if warn else "")
-    return {"count": int(count), "total": int(total), "share": share, "above_warn_share": bool(warn)}
+                                              " (above %.1f%%)" % (100 * warn_share) if warn else "")
+    return {"count": int(count), "total": int(total), "share": share, "warn_share": float(warn_share),
+            "above_warn_share": bool(warn)}
 
 
 def home_districts(home_zones: pd.DataFrame) -> pd.Series:
@@ -473,7 +480,8 @@ def counted_classes(persons: pd.DataFrame, wege: pd.DataFrame, *, exclude_rbw_le
     diaries form the donor frame of ``mid.participation.derive_work_time_class_seed`` (age ``HP_ALTER`` from the Wege,
     a required column of ``mid.donor.load_mid_wege``); its class is mapped onto every person by
     ``mid.participation.map_category_from_plan_source``, which raises on an unresolved plan source. A person without
-    a diary key gets NaN and is counted; a diary without any Wege row is ``other`` (the classifier's rule).
+    a diary key gets NaN and is counted; a diary without any Wege row is ``other`` (the classifier's rule), counted
+    as a rate with a warning above :data:`WARN_DIARIES_WITHOUT_WEGE_SHARE`.
     """
     _require(persons, ("person_id",), "the sampled persons")
     household_key, person_key, used = _control_acceptance.diary_keys(persons.reset_index(drop=True))
@@ -485,10 +493,10 @@ def counted_classes(persons: pd.DataFrame, wege: pd.DataFrame, *, exclude_rbw_le
     donor_index = pd.MultiIndex.from_arrays([donors["H_ID"], donors["P_ID"]])
     legs = wege.drop_duplicates(["H_ID", "P_ID"]).set_index(["H_ID", "P_ID"])
     with_legs = donor_index.isin(legs.index)
-    LOGGER.info("%s class as counted: %d distinct diaries keyed by %s, %s with a Wege row (the others are 'other')",
-                _LOG_TAG, len(donors), used, _rate(int(with_legs.sum()), len(donors)))
-    counts["diaries"] = int(len(donors))
-    counts["diaries_without_wege_row"] = int((~with_legs).sum())
+    LOGGER.info("%s class as counted: %d distinct diaries keyed by %s", _LOG_TAG, len(donors), used)
+    counts["diaries_without_wege_row"] = log_fallback(
+        "executed diaries without a MiD Wege row (class 'other'; a high rate means the plan-source keys and the Wege "
+        "keys do not match)", int((~with_legs).sum()), len(donors), WARN_DIARIES_WITHOUT_WEGE_SHARE)
     donors["HP_ALTER"] = legs["HP_ALTER"].reindex(donor_index).to_numpy()
     derived = _participation.derive_work_time_class_seed(
         donors, wege, exclude_rbw_legs=bool(exclude_rbw_legs),
@@ -825,8 +833,10 @@ def place_table(at_work: pd.DataFrame, assigned: pd.DataFrame, *, incommuters: p
     Columns: the residents at work (raw and scaled by the sampling rate) and of the class, the class share with a 95 %
     Wilson interval on the raw counts (``srv_absence.wilson_interval``; it describes the sampling of synthetic persons
     only), the residents assigned there whether or not they attend, the commuters from outside at work there (apart),
-    the expected persons of the class at the rate of the row's town(s), ``comparison`` with the background's persons
-    and class share, ``judged`` and ``not_assessable`` (no background persons). Site rows of a floor site carry its
+    the expected persons of the class (``expected_rate``: at the rate of the row's town(s), the December rule; for the
+    shift-type buildings of a mixed site at the rate of their comparison, the site's own ordinary buildings, so the
+    threshold and the comparison rest on one base), ``comparison`` with the background's persons and class share,
+    ``judged`` and ``not_assessable`` (no background persons). Site rows of a floor site carry its
     floor per class (``floor_*``, from ``exchange_site_floors.csv``; an ASSUMPTION)."""
     placed = at_work[at_work["has_place"]]
     assigned = assigned[assigned["has_place"]]
@@ -836,10 +846,20 @@ def place_table(at_work: pd.DataFrame, assigned: pd.DataFrame, *, incommuters: p
         floors = site_floors[site_floors["grouping"] == FLOOR_GROUPING_SITE].set_index(["id", "shift_class"])
     scale = 1.0 / float(sampling_rate) if sampling_rate else np.nan
     by_town = dict(tuple(placed.groupby("town")))
+    town_frames = {}
     rows = []
 
-    def add(grouping, key, here, here_assigned, here_outside, towns, background, comparison, minimum, judge):
-        town_frame = pd.concat([by_town[t] for t in towns if t in by_town]) if towns else placed.iloc[0:0]
+    def towns_frame(towns):
+        """The residents at work in ``towns``, built once per tuple of towns."""
+        key = tuple(towns)
+        if key not in town_frames:
+            parts = [by_town[t] for t in key if t in by_town]
+            town_frames[key] = pd.concat(parts) if parts else placed.iloc[0:0]
+        return town_frames[key]
+
+    def add(grouping, key, here, here_assigned, here_outside, towns, background, comparison, minimum, judge,
+            expected_at_comparison_rate=False):
+        town_frame = towns_frame(towns)
         n_here, here_classes = _class_counts(here)
         n_town, town_classes = _class_counts(town_frame)
         n_background, background_classes = _class_counts(background)
@@ -848,7 +868,9 @@ def place_table(at_work: pd.DataFrame, assigned: pd.DataFrame, *, incommuters: p
             n_class = int(here_classes.get(cls, 0))
             low, high = _srv_absence.wilson_interval(n_class, n_here)
             town_share = _share(int(town_classes.get(cls, 0)), n_town)
-            expected = n_here * town_share if n_town else np.nan
+            background_share = _share(int(background_classes.get(cls, 0)), n_background)
+            rate = background_share if expected_at_comparison_rate else town_share
+            expected = n_here * rate if not np.isnan(rate) else np.nan
             not_assessable = n_background == 0
             judged = bool(judge and not not_assessable and not np.isnan(expected) and expected >= minimum)
             row = {"grouping": grouping, "town": key.get("town", "|".join(towns)),
@@ -860,8 +882,9 @@ def place_table(at_work: pd.DataFrame, assigned: pd.DataFrame, *, incommuters: p
                    "n_incommuters_at_work": n_outside, "n_incommuters_at_work_class": int(outside_classes.get(cls, 0)),
                    "n_incommuters_at_work_scaled": n_outside * scale,
                    "town_share_class": town_share, "expected_persons_class": expected,
+                   "expected_rate": "comparison" if expected_at_comparison_rate else "town",
                    "comparison": comparison, "n_background_at_work": n_background,
-                   "background_share_class": _share(int(background_classes.get(cls, 0)), n_background),
+                   "background_share_class": background_share,
                    "not_assessable": not_assessable, "judged": judged}
             for column in FLOOR_COLUMNS:
                 value = np.nan
@@ -905,9 +928,9 @@ def place_table(at_work: pd.DataFrame, assigned: pd.DataFrame, *, incommuters: p
             add("site_shift_buildings", {"site_id": site}, shift,
                 None if here_assigned is None else here_assigned[here_assigned["is_shift_place"]],
                 None if outside_site is None else outside_site[outside_site["is_shift_place"]], towns, ordinary,
-                COMPARE_SITE_ORDINARY, MIN_EXPECTED_PERSONS_SITE, True)
+                COMPARE_SITE_ORDINARY, MIN_EXPECTED_PERSONS_SITE, True, expected_at_comparison_rate=True)
         elif len(shift):
-            town_frame = pd.concat([by_town[t] for t in towns if t in by_town])
+            town_frame = towns_frame(towns)
             background = town_frame[~town_frame["is_shift_place"] & (town_frame["site_id"] != site)]
             add("site", {"site_id": site}, here, here_assigned, site_outside.get(site), towns, background,
                 COMPARE_TOWN_WITHOUT_SITE, MIN_EXPECTED_PERSONS_SITE, True)
