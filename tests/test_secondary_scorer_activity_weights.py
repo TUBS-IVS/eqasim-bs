@@ -168,6 +168,41 @@ def test_weights_for_activity_types_without_a_candidate_are_dropped_with_a_warni
     assert not [r for r in caplog.records if r.levelno >= logging.WARNING]
 
 
+class _Distribution:
+    """An installed distribution as importlib.metadata returns it: a version and direct_url.json."""
+
+    def __init__(self, version, direct_url):
+        self.version, self._direct_url = version, direct_url
+
+    def read_text(self, name):
+        return self._direct_url if name == "direct_url.json" else None
+
+
+def test_a_chainsolvers_pin_bump_changes_the_stage_token(monkeypatch, caplog):
+    """The stage's cache token carries the installed chainsolvers version and VCS commit, so moving
+    the pin recomputes the stage; without a direct_url.json the version alone is used, logged."""
+    import logging
+    from braunschweig.synthesis.locations import secondary_chainsolvers as sc
+
+    def installed(version, commit=None):
+        direct_url = None if commit is None else (
+            '{"url": "https://github.com/TUBS-IVS/chainsolvers.git", "vcs_info": {"vcs": "git", "commit_id": "%s"}}'
+            % commit)
+        monkeypatch.setattr(sc._installed_metadata, "distribution", lambda name: _Distribution(version, direct_url))
+
+    context = _Ctx(secondary_srv_location_types=False)
+    installed("0.1.0", "fb958bd81cb86a1d70bcf70c2fb7f29692ebaf5d")
+    before = sc.validate(context)
+    installed("0.1.0", "0f4ee96ae4c780658ef38bf91e05c59ed331763e")
+    after = sc.validate(context)
+    assert before != after
+    assert after["chainsolvers"] == {"version": "0.1.0", "commit": "0f4ee96ae4c780658ef38bf91e05c59ed331763e"}
+    installed("0.2.0")
+    with caplog.at_level(logging.INFO):
+        assert sc.validate(context)["chainsolvers"] == {"version": "0.2.0", "commit": None}
+    assert "chainsolvers" in caplog.text and "commit" in caplog.text
+
+
 def test_known_column_whose_activities_are_all_off_adds_no_entry():
     weights = {"pot_shop_daily": _pair(1.0, 0.001), "pot_shop": _pair(1.0, 0.001)}
     spec = _build_scorer_spec(

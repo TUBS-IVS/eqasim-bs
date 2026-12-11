@@ -147,6 +147,17 @@ def test_small_cells_are_pooled_and_marked():
     assert table.attrs["diagnostics"]["n_cells_pooled"] == 1
 
 
+def test_cells_without_trips_are_not_counted_as_pooled():
+    """Two groups in disjoint Kreise: the (group, Kreis) cells without a trip are no table row and
+    were never pooled, so the pooled count stays 0."""
+    leisure = _trips([(h, GIFHORN, GIFHORN, 1.0) for h in range(40)], group="leisure")
+    visit = _trips([(100 + h, WOLFENBUETTEL, BRAUNSCHWEIG, 1.0) for h in range(40)], group="visit")
+    table = D.destination_shares(pd.concat([leisure, visit], ignore_index=True), "weight", n_replicates=20,
+                                 min_cell_trips=5)
+    assert len(table) == 4 and not table["pooled"].any()
+    assert table.attrs["diagnostics"]["n_cells_pooled"] == 0
+
+
 def test_shares_sum_to_one_per_row():
     rows = [(1, BRAUNSCHWEIG, BRAUNSCHWEIG, 2.0), (1, BRAUNSCHWEIG, WOLFSBURG, 1.0), (1, BRAUNSCHWEIG, SALZGITTER, 1.0),
             (2, GIFHORN, GIFHORN, 1.0), (2, GIFHORN, BRAUNSCHWEIG, 1.0), (2, GIFHORN, "03151002", 1.0),

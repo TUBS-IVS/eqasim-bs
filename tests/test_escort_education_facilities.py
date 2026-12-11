@@ -330,7 +330,10 @@ def test_osm_area_switch_is_todays_frame_without_counter_moves_or_warnings(caplo
     assert counters == (2, 1, 1, 0, 1, 1)  # rows, kindergarten, school, university, fake, unknown
     assert "escort facilities" not in printed and "WARNING" not in printed
     assert not [r for r in caplog.records if r.levelno >= logging.WARNING]
-    assert context.stage_report()["escort_facilities"] == {}  # the facility counters do not move
+    report = context.stage_report()
+    assert report["escort_facilities"] == {}  # the facility counters do not move
+    assert report["escort_osm_area"] == {"n_rows_appended": 2, "n_kindergarten": 1, "n_school": 1, "n_university": 0,
+                                         "n_excluded_fake": 1, "n_excluded_unknown_type": 1}
 
     token = secondary_candidates.validate(context)
     assert token == synpp_tokens.source_token(

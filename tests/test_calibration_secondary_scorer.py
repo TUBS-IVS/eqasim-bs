@@ -477,7 +477,12 @@ def test_output_yaml_round_trips_into_the_stage_config(smoke_run):
         if pd.notna(group):
             assert spec["activity_weights"][activity] == {"pot_weight": 1.0, "dist_dev_weight": chosen[group]}
         else:
-            assert activity not in spec["activity_weights"]
+            # escort to a shop (pot_shop, no group of its own) takes the non-daily shop group's pair,
+            # an ASSUMPTION named in the report, instead of the distance-only global pair
+            assert activity == "escort_shop"
+            assert spec["activity_weights"][activity] == {"pot_weight": 1.0,
+                                                          "dist_dev_weight": chosen["pot_shop_non_daily"]}
+    assert any("pot_shop" in line and "ASSUMPTION" in line for line in smoke_run.report["assumptions"])
 
 
 def test_smoke_run_writes_the_report_per_group_and_grid_point(smoke_run):

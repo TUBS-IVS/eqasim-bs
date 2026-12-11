@@ -434,7 +434,8 @@ def _cell_shares(trips: pd.DataFrame, weight: str, area_column: str, category_co
                              "no share can be stated for it" % (group, n_trips[all_cell], min_cell_trips))
         for a_index in range(1, len(areas)):
             cell = all_cell + a_index
-            if n_trips[cell] < min_cell_trips:
+            # A cell without a trip is no table row (``keep`` below), so it is neither pooled nor counted.
+            if 0 < n_trips[cell] < min_cell_trips:
                 pooled[cell] = True
                 share[cell], se[cell] = share[all_cell], se[all_cell]
     unpooled_with_empty = int(((empty_replicates > 0) & ~pooled & (n_trips > 0)).sum())

@@ -55,6 +55,7 @@ change devalidates the cached stage output exactly like an edit here.
 
 from __future__ import annotations
 
+import importlib.metadata as _installed_metadata
 import json
 import logging
 import time
@@ -454,13 +455,43 @@ def validate(context):
     the content digest of the two pinned SrV tables the stage reads (LF-normalised, so a
     Windows and a Linux checkout of one commit give one token); with the flag OFF the token is
     exactly the source token, so an edit to the tables never re-executes an OFF run.
+
+    ``chainsolvers`` (issue #748): the installed chainsolvers version and VCS commit
+    (:func:`_chainsolvers_identity`), so moving its pin in ``environment.yml`` recomputes the
+    stage; the solver is an installed package, not part of this stage's source.
     """
     token = synpp_tokens.source_token(
         _HELPER_MODULES, _DEFERRED_HELPER_MODULE_NAMES,
         stage_label=__name__ + ".validate()")
+    token["chainsolvers"] = _chainsolvers_identity()
     if context.config("secondary_srv_location_types"):
         token["srv_location_type_files"] = _srv_location_type_file_digests(context)
     return token
+
+
+def _chainsolvers_identity():
+    """``{"version", "commit"}`` of the installed chainsolvers distribution, for the cache token.
+
+    The commit is the ``vcs_info.commit_id`` of its ``direct_url.json`` (PEP 610), which pip writes
+    for an install from a VCS URL such as the pin in ``environment.yml``. Without it (a release
+    install, an editable or local checkout) the token carries the version alone, and that is
+    logged: a new commit under the same version would then not recompute the stage. Not installed:
+    both are None (the stage's execute() fails on the missing import anyway).
+    """
+    try:
+        distribution = _installed_metadata.distribution("chainsolvers")
+    except _installed_metadata.PackageNotFoundError:
+        logger.warning("[braunschweig.secondary_chainsolvers] chainsolvers is not installed; the cache token "
+                       "carries no solver version")
+        return {"version": None, "commit": None}
+    commit = None
+    direct_url = distribution.read_text("direct_url.json")
+    if direct_url:
+        commit = (json.loads(direct_url).get("vcs_info") or {}).get("commit_id")
+    if commit is None:
+        logger.info("[braunschweig.secondary_chainsolvers] chainsolvers %s has no VCS commit in its install record "
+                    "(direct_url.json); the cache token carries the version only", distribution.version)
+    return {"version": distribution.version, "commit": commit}
 
 
 #: Stage delivering the gate anchors of the portal stays (eqasim-bs#442); a dependency of this stage

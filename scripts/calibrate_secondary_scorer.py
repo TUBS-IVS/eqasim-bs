@@ -158,12 +158,18 @@ def _calibration_group_by_potential_column() -> Dict[str, str]:
 #: cover them, and the owner set one distance sensitivity per purpose.
 CALIBRATION_GROUP_BY_POTENTIAL_COLUMN = _calibration_group_by_potential_column()
 
-#: Potential columns whose legs no group calibrates; they keep the global pair. Explicit so a leg
-#: on such a column is counted and reported, never merged into a group silently.
+#: Potential columns whose legs no group calibrates (not measured as a group). Explicit so a leg on
+#: such a column is counted and reported, never merged into a group silently.
 UNCALIBRATED_POTENTIAL_COLUMNS = {
     "pot_shop": "escort to a shop (escort_shop) is scored on the summed retail potential; the SrV has no "
-                "group for it, so it keeps the global pair",
+                "group for it. It takes the pair of BORROWED_PAIR_OF_UNCALIBRATED_COLUMN (ASSUMPTION)",
 }
+
+#: ASSUMPTION (review ruling of #748): the calibration group whose selected pair an uncalibrated
+#: column takes in the output. Under the log size term the global pair (dist_dev_weight 1 per metre)
+#: would place escort-to-shop legs by distance alone; no SrV group measures escorts to shops on their
+#: own, so they borrow a shopping group's pair, the non-daily one.
+BORROWED_PAIR_OF_UNCALIBRATED_COLUMN = {"pot_shop": "pot_shop_non_daily"}
 
 
 # ---------------------------------------------------------------------------------------------
@@ -357,9 +363,13 @@ def leg_id_by_activity(problems: Sequence[Mapping], plans_df: pd.DataFrame) -> D
 
 
 def weights_by_potential_for(group_weights: Mapping[str, float]) -> Dict[str, Dict[str, float]]:
-    """``secondary_scorer_weights_by_potential`` of one state: every column of a group gets its pair."""
-    return {column: {"pot_weight": SELECTED_POT_WEIGHT, "dist_dev_weight": float(group_weights[group])}
-            for column, group in CALIBRATION_GROUP_BY_POTENTIAL_COLUMN.items()}
+    """``secondary_scorer_weights_by_potential`` of one state: every column of a group gets its pair,
+    and each uncalibrated column the pair of :data:`BORROWED_PAIR_OF_UNCALIBRATED_COLUMN`."""
+    weights = {column: {"pot_weight": SELECTED_POT_WEIGHT, "dist_dev_weight": float(group_weights[group])}
+               for column, group in CALIBRATION_GROUP_BY_POTENTIAL_COLUMN.items()}
+    for column, group in BORROWED_PAIR_OF_UNCALIBRATED_COLUMN.items():
+        weights[column] = {"pot_weight": SELECTED_POT_WEIGHT, "dist_dev_weight": float(group_weights[group])}
+    return weights
 
 
 def selected_scorer_config(group_weights: Mapping[str, float]) -> Dict[str, object]:
@@ -1182,7 +1192,9 @@ def _assumptions(options: CalibrationOptions) -> List[str]:
         "no traffic zone)." % options.concentration_cell_m,
         "ASSUMPTION: a group without a comparable SrV row (pooled or missing) takes the smallest distance weight inside "
         "the size bound (marked per group in selection_by_group).",
-    ]
+    ] + ["ASSUMPTION: %s (escort to a shop, no calibration group of its own) takes the selected pair of %s in the "
+         "output instead of the global pair, which under the log size term would place it by distance alone."
+         % (column, group) for column, group in BORROWED_PAIR_OF_UNCALIBRATED_COLUMN.items()]
 
 
 def _notes() -> List[str]:

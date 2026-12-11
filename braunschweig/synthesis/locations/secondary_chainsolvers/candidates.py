@@ -584,7 +584,9 @@ def append_escort_candidates(candidates: gpd.GeoDataFrame,
     every municipality is no candidate (rule and log in ``_facility_escort_points``). Every type in
     the mapping must keep a candidate (the stage passes the types the SrV escort draw can ask for);
     a candidate id already in ``candidates`` raises. ``report``, when given, receives the counts
-    per education type under ``"escort_facilities"`` (:data:`ESCORT_FACILITY_REPORT_KEYS`).
+    per education type under ``"escort_facilities"`` (:data:`ESCORT_FACILITY_REPORT_KEYS`), or, for
+    ``df_education``, the appended rows per type and the fake and unknown-type rows left out under
+    ``"escort_osm_area"``.
 
     ``df_education`` (``osm_area``, the behaviour before #748): one ``sec_<location_id>`` row
     per NON-fake education feature of ``synthesis.locations.education`` (fake rows are
@@ -664,6 +666,11 @@ def append_escort_candidates(candidates: gpd.GeoDataFrame,
             edu["weight"].astype(float).values, education_types, edu.geometry.values, candidates.crs)
     out = gpd.GeoDataFrame(
         pd.concat([base, edu_rows], ignore_index=True), crs=candidates.crs)
+    if facilities is None and report is not None:
+        report["escort_osm_area"] = {
+            "n_rows_appended": len(edu_rows),
+            **{"n_%s" % t: int((education_types == t).sum()) for t in ESCORT_EDU_OFFER_BY_TYPE},
+            "n_excluded_fake": n_excluded_fake, "n_excluded_unknown_type": n_unknown}
     if facilities is None:
         print(
             "[braunschweig.secondary_chainsolvers] escort candidates: appended "

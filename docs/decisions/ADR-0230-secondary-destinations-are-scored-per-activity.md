@@ -58,7 +58,10 @@ column.
 
 ## Consequences
 
-- With no map (the default) the stage's output is unchanged, but the chainsolvers pin moves, so the stage's source changes, so it recomputes once.
+- With no map (the default) the stage's output is unchanged. The stage recomputes once all the same: its source changes,
+  and its `validate()` token now carries the installed chainsolvers version and VCS commit (`_chainsolvers_identity`,
+  from the install record `direct_url.json`; the version alone, logged, where there is none), so this and every later
+  pin move recompute it. synpp does not hash an installed package by itself.
   Nothing is validated by this change: values, a run and a comparison with a committed reference are the later task.
 - Merge precondition: the pinned chainsolvers commit `0f4ee96` must be pushed to `TUBS-IVS/chainsolvers` before this
   branch merges; until then CI cannot install the pin. The lock files carry the commit and are consistent
@@ -174,7 +177,9 @@ are the later calibration task.
   municipality inside a bound on how far size may move legs (an ASSUMPTION the owner may change). The groups, the
   measures, the selection and the acceptance rule are in the docstring of `braunschweig.calibration.secondary`; the
   tool's differences to a stage run in the tool's docstring. Escort to a shop stays on the summed retail potential
-  `pot_shop`, which no group calibrates (no SrV group of its own); it keeps the global pair.
+  `pot_shop`, which no group calibrates (no SrV group of its own). ASSUMPTION (review ruling): the output gives
+  `pot_shop` the selected pair of the non-daily shop group; the global pair would place these legs by distance
+  alone under the log size term. The tool's report names it.
 
 Consequences of D10 and D11: the stage's output with no map (the default) is unchanged; the stage source changes, so it
 recomputes once. Nothing is validated by the tool itself: its run, the values and the comparison are Part 4 of #748.

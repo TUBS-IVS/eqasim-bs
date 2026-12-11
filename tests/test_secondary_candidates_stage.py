@@ -422,6 +422,13 @@ def test_srv_visit_pool_supply_guard_passes_with_residential_candidates_present(
     out = secondary_candidates.execute(_srv_stage_context())
     assert any(str(location_id).startswith("sec_res_") for location_id in out["location_id"])
     assert (out["pot_visit"] > 0.0).any()
+    # the stage report carries the landuse points dropped outside every municipality
+    import json
+    import os
+    with open(os.path.join(_STAGE_DIRECTORY.name, secondary_candidates.STAGE_REPORT_FILENAME), encoding="utf-8") as fh:
+        landuse = json.load(fh)["landuse_points"]
+    assert landuse["n_kept"] == int(out["location_id"].astype(str).str.startswith("sec_lu_").sum())
+    assert landuse["n_points"] == landuse["n_kept"] + landuse["n_dropped_outside_municipality"]
 
 
 def test_configure_declares_srv_keys_even_when_flag_is_off():

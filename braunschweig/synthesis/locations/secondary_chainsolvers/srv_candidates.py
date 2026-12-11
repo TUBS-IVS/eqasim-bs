@@ -405,7 +405,8 @@ def check_visit_pool_supply(candidates: gpd.GeoDataFrame) -> None:
 def append_landuse_candidates(candidates: gpd.GeoDataFrame,
                               df_landuse_points: gpd.GeoDataFrame,
                               layer_to_category: Dict[str, str],
-                              df_municipalities: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
+                              df_municipalities: gpd.GeoDataFrame,
+                              report: dict | None = None) -> gpd.GeoDataFrame:
     """Append one landuse grid-point candidate row per seeded point (issue #262).
 
     ``df_landuse_points`` is the output of
@@ -536,6 +537,9 @@ def append_landuse_candidates(candidates: gpd.GeoDataFrame,
     kept_mask = commune_by_row.notna().to_numpy()
     n_kept = int(kept_mask.sum())
     n_dropped = n_total - n_kept
+    if report is not None:
+        # The stage report of braunschweig.synthesis.locations.secondary_candidates.
+        report["landuse_points"] = {"n_points": n_total, "n_kept": n_kept, "n_dropped_outside_municipality": n_dropped}
 
     kept_n = np.arange(n_total)[kept_mask]
     layer_kept = df_landuse_points["layer"].to_numpy()[kept_mask]

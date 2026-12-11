@@ -53,8 +53,11 @@ _DWELLING_SLOTS_STAGE = "braunschweig.synthesis.locations.dwelling_slots"
 #: Counts of the records this stage drops or replaces, written to ``context.path()`` on the
 #: building-potential path: ``external_supply_ring`` (external centroids kept / dropped by the
 #: supply ring, null when not applied), ``visit_weight`` (``candidates.VISIT_WEIGHT_REPORT_KEYS``,
-#: null without residential candidates) and ``escort_facilities`` (per education type,
-#: ``candidates.ESCORT_FACILITY_REPORT_KEYS``; empty for the OSM source or without escorts).
+#: null without residential candidates), ``escort_facilities`` (per education type,
+#: ``candidates.ESCORT_FACILITY_REPORT_KEYS``; empty for the OSM source or without escorts),
+#: ``escort_osm_area`` (the OSM source's appended rows per type and its fake and unknown-type rows
+#: left out; null otherwise) and ``landuse_points`` (the SrV landuse grid points kept and dropped
+#: outside every municipality; null without the SrV location types).
 STAGE_REPORT_FILENAME = "secondary_candidates_report.json"
 
 #: Source of the education escort candidates (issue #748); meaning of the two values: the comment
@@ -311,7 +314,8 @@ def execute(context):
         # OFF path: legacy candidates pass through unchanged (byte-identical).
         return df_secondary
 
-    report = {"external_supply_ring": None, "visit_weight": None, "escort_facilities": {}}
+    report = {"external_supply_ring": None, "visit_weight": None, "escort_facilities": {}, "escort_osm_area": None,
+              "landuse_points": None}
     external_on = context.config("secondary_external_candidates")
     df_external = (context.stage("braunschweig.data.external_secondary_points")
                    if external_on else None)
@@ -386,7 +390,7 @@ def execute(context):
                 "area x floors (%s=%s): the facility stages are not used",
                 KEY_ESCORT_EDUCATION_SOURCE, ESCORT_EDUCATION_SOURCE_OSM_AREA)
             df_secondary = append_escort_candidates(
-                df_secondary, context.stage("synthesis.locations.education"))
+                df_secondary, context.stage("synthesis.locations.education"), report=report)
         else:
             drawn = _drawn_escort_facility_stages(context.config("escort_locations_activities"),
                                                   context.config("escort_locations_weights"))
@@ -428,7 +432,7 @@ def execute(context):
 
         df_secondary = append_landuse_candidates(
             df_secondary, df_landuse_points, LANDUSE_LAYER_TO_CATEGORY,
-            context.stage("data.spatial.municipalities"),
+            context.stage("data.spatial.municipalities"), report=report,
         )
 
         # Non-empty check (CLAUDE.md fallback transparency): every SrV
