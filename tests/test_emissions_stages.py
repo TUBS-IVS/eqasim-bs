@@ -186,7 +186,8 @@ def test_the_chain_builds_the_view_runs_the_tool_and_summarises(tmp_path, fake_t
     final = pipeline.report(summary_stage, "emissions_summary_report.json")
     assert final["hbefa_tables"].keys() == report["tables"].keys() and final["archive"] == str(pipeline.archive)
     by_pollutant = (pipeline.root / STAGE_NAMES[summary_stage] / "emissions_by_pollutant.csv").read_text()
-    assert by_pollutant.splitlines()[0] == "pollutant,total_kg,before_24h_kg,after_24h_share,gram_per_vehicle_km"
+    assert by_pollutant.splitlines()[0] == ("pollutant,total_kg,before_24h_kg,after_24h_share,gram_per_vehicle_km,"
+                                            "unit_total,unit_per_vehicle_km")
 
 
 def test_a_fleet_type_below_the_detailed_table_stops_the_chain_before_the_tool(tmp_path, fake_tool):

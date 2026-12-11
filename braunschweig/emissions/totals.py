@@ -19,6 +19,12 @@ Every vehicle type belongs to one group, from the pre-check of
 * ``excluded``: a type that emits nothing by assumption (public transport, car passengers);
 * ``unknown``: a type in the tool's output that the pre-check did not see.
 
+Units. The tool writes every component in the unit of its HBEFA factor times km: grams for the
+mass components, but MJ for ``FC_MJ`` and a particle count for ``PN``. The columns keep their
+historical names (``total_kg`` = tool value / 1000, ``gram_per_vehicle_km`` = tool value per
+vehicle-km); ``unit_total`` and ``unit_per_vehicle_km`` state per component what they hold
+(``COMPONENT_BASE_UNITS``). A reader must take the unit from those, never from the column name.
+
 A positive emission of an ``excluded`` or ``unknown`` type raises: it contradicts the view the
 tool ran on, and the fallback share would be computed without it. Pollutants that only one of
 the two files names are listed in the summary and warned about.
@@ -35,6 +41,17 @@ logger = logging.getLogger("braunschweig.emissions.totals")
 GROUPS = ("primary", "fallback", "average_table_by_choice", "excluded", "unknown")
 _EMITTING_GROUPS = ("primary", "fallback", "average_table_by_choice")
 _GRAMS_PER_KILOGRAM = 1000.0
+#: Base unit of the tool's value per component when it is not grams (HBEFA 5.1 EF units MJ/vehkm and
+#: #/vehkm, braunschweig/emissions/hbefa51_pollutants.csv). Every other component is in grams.
+COMPONENT_BASE_UNITS = {"FC_MJ": "MJ", "PN": "particles"}
+#: Unit of ``total_kg`` (= tool value / 1000) per base unit.
+_THOUSAND_OF = {"g": "kg", "MJ": "GJ", "particles": "thousand particles"}
+
+
+def component_units(pollutant: str) -> dict[str, str]:
+    """``unit_total`` and ``unit_per_vehicle_km`` of one pollutant's summary columns."""
+    base = COMPONENT_BASE_UNITS.get(pollutant, "g")
+    return {"unit_total": _THOUSAND_OF[base], "unit_per_vehicle_km": f"{base} per vehicle-km"}
 _METERS_PER_KILOMETER = 1000.0
 #: An after-24:00 share below minus this counts as "more before 24:00 than in total" (the tool
 #: writes its total file in kg with fewer digits than the per-type file in g).
@@ -148,6 +165,7 @@ def summarize(
             "gram_per_vehicle_km": (
                 kilograms * _GRAMS_PER_KILOGRAM / emitting_km_scaled if emitting_km_scaled > 0 else None
             ),
+            **component_units(pollutant),
         }
     for group in groups.values():
         group["vehicle_km_scaled"] = group["vehicle_km_sample"] / sample_size
