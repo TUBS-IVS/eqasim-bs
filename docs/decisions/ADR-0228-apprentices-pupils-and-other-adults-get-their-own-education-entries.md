@@ -1,6 +1,6 @@
 # ADR-0228 · 2026-12-10 · Apprentices, pupils and other adults get their own education entries
 
-- **Status:** implemented on branch `feature/i746-adult-education`; evidence: pending run manifest (Task 7 of the plan), to be named `education-role-entries-<date>`.
+- **Status:** implemented on branch `feature/i746-adult-education`; evidence: run manifest `education-role-entries-2026-12-11`.
 - **Amends:** [ADR-0211](ADR-0211-students-lower-the-employed-target-and-get-their-own-education-entries.md) Decision 2 (A3: the "other adults" of the two hard student education entries) and the Wolfsburg rule A21 for the education share of the non-students aged 30 or older (the region's 30+ share instead of the region's 18+ share). The student cells, the soft student entries and the refusals of ADR-0211 are unchanged.
 - **Issue:** #746. **Inputs:** the SrV table [`srv2023_education_leg_by_role.csv`](../../eqasim-data/data/braunschweig/srv/srv2023_education_leg_by_role.csv) (written by `braunschweig.calibration.srv_student_reference.build_education_leg_by_role`; definitions in its header) and the role mix of the data record [`education_role_mix`](../registry/data/education_role_mix.yml). No value of either is copied here.
 - **Owner decisions:** the model shall meet the SrV shares per role, by controls if needed (9 December 2026); the numbers of apprentices and pupils among the non-students aged 18 to 29 stay at each Kreis's current model level (10 December 2026); a new PopulationSim solve is no reason to bend a design (10 December 2026).
@@ -34,7 +34,7 @@ ASSUMPTIONS:
 ## Consequences
 
 - **PopulationSim solves again** with the new cells and targets (controls file, seed labels and Kreis targets change, and with them the work-dir signature), as it already does for the diary rule of [ADR-0226](ADR-0226-match-replacement-mid-diaries-to-the-actual-respondent.md).
-- **Output change by design:** the shares with an education day per role aged 18 to 29 are steered to the regional SrV shares, the 30+ cells to each Kreis's own 30+ share. Whether the fitted population meets them is measured in the pending run manifest; a converged fit is not a validation.
+- **Output change by design:** the shares with an education day per role aged 18 to 29 are steered to the regional SrV shares, the 30+ cells to each Kreis's own 30+ share. Whether the fitted population meets them is measured in the run manifest `education-role-entries-2026-12-11`; a converged fit is not a validation.
 - **Cache:** the stage token changes for every run (new code, a new committed file and the configured role mix), so OFF runs recompute the stage once; their result is unchanged.
 - **Not covered:** Kreis differences inside a role, and the 30+ roles. The role mix stays held until the school-commuting plan replaces it.
-- **Evidence:** pending run manifest (Task 7 of the plan), to be named `education-role-entries-<date>`.
+- **Evidence:** run manifest `education-role-entries-2026-12-11`.

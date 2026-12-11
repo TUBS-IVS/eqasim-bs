@@ -1,0 +1,125 @@
+id: adult-education-venues-2026-12-11
+date: '2026-12-11'
+repository:
+  commit: eb6aa6aca14770ce586ad4e71b7d84d5c213a4b8
+  branch: feature/i746-adult-education
+  notes: >-
+    All three arms of the session (A, B, C) ran from this one checkout. This manifest covers A and B;
+    the B versus C comparison is the run manifest education-role-entries-2026-12-11.
+configuration:
+  base: configs/base_bs.yml
+  overlays:
+  - the popsim, sampled, trips and resident configs of the new-rule arm of mid-diary-compatibility-2026-12-07
+  - two scientific keys on top (see notes)
+  notes: >-
+    Base SHA-256 (git blob at the run commit) fe1d4953c52fa612b9631557df497cc2f97f2c1f6ba5a2157d22e8e0a21d897a.
+    Seed 1234, sample 1.0, population method popsim_mid. The comparison server ran the locked Linux
+    environment of the production run manifest prod100_cold_20261205. The three arms ran one after
+    the other in place under the same absolute paths, so stage hashes match; caches were snapshotted
+    after each arm. Arm A: education_adult_venues_enabled false and
+    braunschweig.population.popsim.student_education_role_split false, 2 PopulationSim workers.
+    Arm B: venues true, role split false, 2 workers. Resolved config SHA-256 digests in the order
+    popsim, sampled, trips, resident.
+    A: edfd90cfe88f6477c9179298fe05850470c6d2e757f8ea13b3f4141fa74cec91,
+    4b05a4580c69d7f4c9531ef85c312bcf9e149258e89583af6258c237d16b3ef1,
+    ca86ec97c755f323f51d8ab6e009ad58ff0ca270ed69f885c507f48a484844ad,
+    098e29bbce68b9f22b71584ef3d9c9937cde4367da561bed76dd9930ca6effa4.
+    B: 14e09e68aa8c0319bc6813887c829d1694d679aea1ea431feb0d00af2589f2ec,
+    c7836bb713ff7c4b8fd4f743734bb771d761f1dd3ab01e61f83116b4b900ca29,
+    e66166bb8363217c2ffada384faeb915e2c5a06df9d1308c97d3b888f732a8cf,
+    fc652cb1c7532f87a2ac041e863462ae6fcd7b35184e6909934f445165626ab9.
+    Input table committed with the run (SHA-256 of the git blob at the run commit):
+    eqasim-data/data/braunschweig/adult_education/adult_education_venues.csv
+    ccd827572030f9e10f820653794b23926f6c07bf1b48ad5e1143d6aa03dbe359.
+    Venue audiences used: general and professional; venue weight column choice_weight.
+sampling:
+  rate: 1.0
+  scope: full MiD seed and full resident sample
+  notes: >-
+    Denominators: all adults routed to adult education (11,567 in A and in B), 185,541 non-adult
+    education assignments, 477 schools and universities (arm A draw), 125 venues used of 134 rows.
+pipeline:
+  targets:
+  - braunschweig.popsim.completed_donor
+  - braunschweig.synthesis.locations.education_gravity
+  notes: >-
+    Phases PopulationSim, sampling, trips and education, run on the comparison server; the logs and
+    per-person traces stay in the private run directory. Timeline (CET): arm A ended 2026-12-10 21:47:50;
+    arm B ran 21:47:51 to 22:32:27 (PopulationSim 18:40 min with all fits reused; trips 22:06:56 to
+    22:30:31). All phase exit codes are 0.
+classification:
+- ab_test
+status:
+  execution: completed
+  notes: >-
+    Arms A, B and C completed, all 12 phase exit codes 0. The B versus C comparison is in
+    education-role-entries-2026-12-11.
+validation:
+- metric: arm A reproduces the new-rule arm of mid-diary-compatibility-2026-12-07
+  reference: the local ON arm of mid-diary-compatibility-2026-12-07 (the earlier laptop WSL2 run)
+  result: >-
+    35 stages compared (newest checkpoint per stage); 32 are equal. Byte-identical are the completed
+    donor, trips, primary candidates and education assignments, and every static stage. Content-equal
+    (exact frame equality) but not byte-identical are the PopulationSim stage, sampled, the enriched
+    adapter and home zones; the only byte difference is the frame attribute
+    placement_income_diag.kreis_lambda of Kreise 03101 and 03158, in the 16th significant digit.
+    Three non-checkpoint stages recomputed only because their config hash now contains the two new
+    keys: home cell (geometry maximum difference 1.2e-8 m), gravity model (weights relative difference
+    1.9e-16) and day absence (frame equal; the diagnostic dict differs). PopulationSim reused 60 of 60
+    fits by input fingerprint (PopulationSim phase 41 min).
+  notes: >-
+    Justified deviation from the criterion "byte for byte": the checkpoints are content-equal, and the
+    residual differences are floating-point noise between the locked server environment and the laptop
+    WSL2 environment of the earlier run. The scientific content of every checkpoint is identical.
+- metric: venues ON versus OFF, persons and routing (B versus A)
+  reference: arm A, same population and same trips
+  result: >-
+    Same person set and same routed level for every person. Of 185,541 non-adult education
+    assignments, 0 changed location. Adults on the adult-education route: 11,567 in both arms.
+- metric: venue table use and draw fallback
+  reference: the committed venue table (ADR-0227) and the draw log of each arm
+  result: >-
+    The table has 134 rows (general 98, professional 27, restricted 9). The stage log reads "[adult
+    venues] kept 125/134 venues (general, professional), 3142 places (choice_weight); dropped by audience
+    9"; the 9 restricted rows are removed by the configured audience filter. No row lacks coordinates and
+    none has weight 0. Draw log B: primary 11567/11567 (100.0%), nearest-campus fallback 0 (0.0%).
+    Arm A has the same log over 477 schools and universities.
+- metric: home-to-destination straight-line distance of adults on the adult route
+  reference: arm A, same persons
+  result: >-
+    A median 7.20 km, p90 19.67 km, mean 9.05 km; B median 7.61 km, p90 20.79 km, mean 9.41 km.
+  notes: >-
+    No committed observed reference of adult education trip distances exists in the repository; the
+    distances describe the model assumption, not a validation.
+- metric: where adults go in arm B
+  reference: arm B draw by venue attributes
+  result: >-
+    By audience: general 8,737, professional 2,830. By evidence: documented 7,884, plausible 3,683.
+    By venue type: language 3,043; vhs 2,945; hosted_course 1,889; advanced_vocational 1,562;
+    cultural_education 775; residential_education 532; educator_training 145; family_education 140;
+    yoga_teacher_training 134; first_aid 123; clinical_continuing_education 89; adult_literacy 65;
+    employee_representation 60; professional_driver_training 53; psychotherapy_training 12.
+    All 125 venues receive persons. The ten largest venues hold 31.7 % (0.3168) of the adults in B,
+    against 7.5 % (0.0752) for the ten largest schools in A. The largest venue, Kreisvolkshochschule
+    Gifhorn, receives 633 persons.
+- metric: Westerbeck check
+  reference: arm A
+  result: >-
+    In A, 24 adults were assigned to the Westerbeck primary school; in B, 0. The venue "IGS Sassenburg
+    - KVHS Westerbeck" receives 84.
+- metric: diary sharing among adults on the adult route
+  reference: arm A (identical trips)
+  result: >-
+    In B at most 424 of the 11,567 residents share one diary, over 860 distinct diaries.
+issues: []
+decisions:
+- ADR-0227
+notes: >-
+  Limits. These are planned arrivals of the synthesis; no MATSim run was made, so experienced
+  attendance is not measured. Venue weights are teaching-place proxies (capacity method in the venue
+  table), not observed attendance. The distance statistics are straight-line. The within-run
+  comparison validates nothing against observed adult education behaviour. Continues in
+  education-role-entries-2026-12-11 (arm B versus arm C).
+source: >-
+  Comparison server run directory (private); committed tables listed under configuration; the stage log
+  and draw log lines quoted above.

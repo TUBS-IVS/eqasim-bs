@@ -1,6 +1,6 @@
 # ADR-0227 · 2026-12-10 · Adults travel to adult learning venues, weighted by teaching places
 
-- **Status:** implemented on branch `feature/i746-adult-education`; evidence: pending run manifest (Task 7 of the plan), to be named `adult-education-venues-<date>`.
+- **Status:** implemented on branch `feature/i746-adult-education`; evidence: run manifest `adult-education-venues-2026-12-11`.
 - **Amends:** [ADR-0157](ADR-0157-adults-choose-their-education-location-among-all-education-facilities-by-distance.md) Decision 1 (the candidates and their weights of the adult draw). Slope, radius and the nearest-facility fallback of ADR-0157 are unchanged.
 - **Issue:** #746. **Data record:** [`adult_education_venues`](../registry/data/adult_education_venues.yml) (provenance, columns, audiences, the meaning of the three weight columns).
 - **Owner decisions:** commit the reduced venue table (10 December 2026); time of day stays out of scope (9 December 2026).
@@ -34,4 +34,4 @@ ASSUMPTIONS (uncalibrated, not from a table):
 - The venue table enters the stage token as a content digest, so an edited table devalidates the venue stage and the education stage. The education stage declares the new venue stage only with the switch ON; OFF keeps its inputs.
 - `commune_id` of a venue row is the layer's value (the 12-digit ARS) while school rows carry the 8-digit AGS; the stage's existing comment states that `commune_id` is not consumed downstream (the location geometry is re-attributed to a Gemeinde), so the two forms are not compared.
 - PopulationSim is not affected by this ADR; the role-specific entries solve again under their own ADR.
-- Evidence: pending run manifest (Task 7); the log lines of the stage and of the adult draw are its source.
+- Evidence: run manifest `adult-education-venues-2026-12-11`.

@@ -1,0 +1,97 @@
+id: education-role-entries-2026-12-11
+date: '2026-12-11'
+repository:
+  commit: eb6aa6aca14770ce586ad4e71b7d84d5c213a4b8
+  branch: feature/i746-adult-education
+  notes: >-
+    Same checkout and same session as adult-education-venues-2026-12-11, which holds arms A and B
+    and the run setup. This manifest compares arm B with arm C.
+configuration:
+  base: configs/base_bs.yml
+  overlays:
+  - as in adult-education-venues-2026-12-11
+  notes: >-
+    Seed 1234, sample 1.0, popsim_mid, locked Linux environment on the comparison server. B: venues
+    true, braunschweig.population.popsim.student_education_role_split false, 2 PopulationSim workers.
+    C: venues true, role split true, 12 workers (the worker count changes speed, not the fit
+    inputs). Resolved config SHA-256 digests (popsim, sampled, trips, resident). B is listed in
+    adult-education-venues-2026-12-11. C:
+    7f7351fe7fc56d2d1dd7a1e9981e6c9dc7be100d40a2f8d08b2cea883129f734,
+    5a09dad88bfca976e95b602c5e435bc8375979acd2334dca30f5c4d802e738f6,
+    a8243bc7af712b34a738c914d62ba39b62367b8513c24a4da668dc4c49b7e502,
+    89aab9d9eebdd122a8a9f150d044b970b631a811afd376614c0444e1375af6d9.
+    Input tables (SHA-256 of the git blob at the run commit):
+    eqasim-data/data/braunschweig/srv/srv2023_education_leg_by_role.csv
+    87e8ebb56e3fa3352edaf866df5101d82478f51b0e0ffefafab7bd6a273146f0;
+    eqasim-data/data/braunschweig/calibration/education_role_mix_2026-12-07/role_mix_18_29_by_kreis.csv
+    317cec0d042781383391e5a665cfeea536dd1f442d567f1949decc96dd2743b4.
+sampling:
+  rate: 1.0
+  scope: full MiD seed and full resident sample
+  notes: >-
+    Denominators: all residents aged 18 to 29 by own role (P_TAET 8 apprentice, 9 pupil, 10 student,
+    else other) and all residents aged 30 or older who are not students. Counts are in the validation
+    entries. Per-Kreis role counts are 18 to 29 year old non-students.
+pipeline:
+  targets:
+  - braunschweig.popsim.completed_donor
+  - braunschweig.synthesis.locations.education_gravity
+  notes: >-
+    Arm C ran 2026-12-10 22:32:27 to 2026-12-11 00:04:50 CET. PopulationSim took 54:30 min wall
+    clock with a new fit (peak RSS 12,923,280 KiB). All phase exit codes are 0.
+classification:
+- ab_test
+status:
+  execution: completed
+validation:
+- metric: share with an education day by own role (any trip with following purpose education)
+  reference: SrV 2023 regional shares, committed table srv2023_education_leg_by_role.csv, region 03ZGB (standard error in brackets)
+  result: >-
+    Aged 18 to 29, B to C (n and share): apprentice 16,532 / 0.4499 to 16,439 / 0.3160 (target 0.3160, se 0.0458);
+    pupil 14,571 / 0.7012 to 14,560 / 0.8685 (target 0.8677, se 0.0346); other 87,474 / 0.0388 to
+    87,513 / 0.0326 (target 0.0328, se 0.0093); student 26,683 / 0.3705 to 26,708 / 0.3705 (student
+    entries unchanged, no role target). Aged 30 or older, non-students (apprentice, pupil and other
+    together): 795,753 / 0.01113 to 795,801 / 0.01407 (target 0.01408, se 0.0016). All three hard
+    18 to 29 cells are within 0.1 percentage points of the regional target.
+  notes: >-
+    The SrV shares are the targets the controls steer to, so this is convergence of the fit, not
+    independent validation (CLAUDE.md "convergence is not validation").
+- metric: per-Kreis student participation fit
+  reference: the run's own student_kreis_targets.csv
+  result: Maximum absolute error 0.0030 (student_participation_fit).
+- metric: PopulationSim fit B versus C (batch scope, WAPE)
+  reference: the targets of each fit
+  result: >-
+    Kreis 0.00225 to 0.00236; 1 km 0.00562 to 0.00562; 100 m 0.1222 to 0.1224. Age and employment
+    controls: Kreis 0.0030 to 0.0031; 100 m 0.2792 to 0.2799. New cells (WAPE): apprentice_edu 0.041,
+    apprentice_noedu 0.026, pupil_edu 0.017, pupil_noedu 0.069, other_edu 0.041, other_noedu 0.004,
+    with small target sums of 1,927 to 12,650 persons. The pupil cell without education day is the
+    weakest (0.069); the other fit measures rise slightly.
+- metric: role counts 18 to 29 non-students per Kreis, C versus the role mix table
+  reference: role_mix_18_29_by_kreis.csv (a held assumption, not a measured reference)
+  result: >-
+    Apprentices / pupils in C versus table: 03101 3,930/2,945 vs 3,990/2,928; 03102 1,404/1,828 vs
+    1,408/1,831; 03103 1,157/1,936 vs 1,153/1,945; 03151 3,378/2,457 vs 3,394/2,464; 03153 1,308/1,477 vs
+    1,320/1,477; 03154 1,683/848 vs 1,695/864; 03157 2,426/1,733 vs 2,425/1,731; 03158 1,153/1,336 vs
+    1,147/1,331. Largest deviation 03101 apprentices, -1.5 %.
+  notes: The role mix is held from the earlier run, not a control and not validated against school statistics.
+- metric: education routes of adults, B to C
+  reference: arm B
+  result: >-
+    adult_education 11,567 to 12,667; bbs_adult 8,594 to 7,687; bbs 8,113 to 8,471; oberstufe 16,141
+    to 16,903; university 10,487 to 10,496; school levels change by at most about 60. C draw: primary
+    12667/12667, fallback 0; distance median 7.3 km, p90 20.5 km.
+- metric: diary sharing among adults on the adult route
+  reference: arm B (424 residents on one diary, 860 distinct diaries)
+  result: In C at most 459 residents share one diary, over 870 distinct diaries.
+issues: []
+decisions:
+- ADR-0228
+- ADR-0227
+notes: >-
+  Limits. Planned arrivals of the synthesis only; no MATSim run. The comparison with the SrV target
+  is a check of the fit that steers to it. Role mix is held, not validated. Venue weights are
+  place proxies (see adult-education-venues-2026-12-11 for arms A and B, venues and the reproduction of
+  the earlier run).
+source: >-
+  Comparison server run directory (private); committed tables listed under configuration.
