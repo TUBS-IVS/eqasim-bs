@@ -128,7 +128,9 @@ _HELPER_MODULES = (_roles, _fixed_workplace, _allocation, _output)
 #: Hashed by dotted name (ADR-0136): imported inside functions (the MiD file layout of
 #: ``fixed_workplace.load_mid_person_answers`` and of :func:`validate`; the home TAZ of the TAZ path), and the import
 #: closure of the helpers: ``roles`` reaches the MiD trip build through ``braunschweig.popsim.trips`` (the own-workplace
-#: marker), ``work_allocation`` the shift places through ``braunschweig.synthesis.shift_days.places``.
+#: marker), ``work_allocation`` the shift places through ``braunschweig.synthesis.shift_days.places``;
+#: ``diary_plan_match`` (behind ``mid_student_reference``) reaches the regional stratum and the RegioStaR table through
+#: ``weekend_plan_match`` (ADR-0226).
 _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.popsim.mid.csv_format",
     "braunschweig.gravity.taz_margins",
@@ -136,6 +138,7 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.calibration.mid_student_reference",
     "braunschweig.calibration.student_behaviour_labels",
     "braunschweig.calibration.work_time_classes",
+    "braunschweig.data.bbsr.regiostar",
     "braunschweig.data.building_potentials_release",
     "braunschweig.data.mid.reference_tables",
     "braunschweig.data.mid.status_by_hhtype",
@@ -154,6 +157,7 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.popsim.plan_validation",
     "braunschweig.popsim.sampling",
     "braunschweig.popsim.seed",
+    "braunschweig.popsim.stratum",
     "braunschweig.popsim.time_imputation",
     "braunschweig.popsim.trips",
     "braunschweig.popsim.weekend_plan_match",
