@@ -27,7 +27,8 @@ Where a trip table holds no row of the person the value is ``no_trips``. On the 
 of :func:`braunschweig.synthesis.commute_day.plan_replacement.build_day_trips`) name a REMOVED day: such a person is
 outside the numerator AND the denominator of every share on the reporting day and of the retention of the step that
 removed the day, and is counted by reason beside the share. ``no_trips`` is no removal: in retention it is a loss
-charged to the step whose table holds no row (:func:`retention`).
+charged to the step whose table holds no row for the shift classes; a day without trips is class ``other``, so for
+``other`` it counts as kept and only appears in ``n_lost_no_trips`` (:func:`retention`).
 
 Bases (the SrV bases of ``scripts/extract_srv_work_time_classes.py``): the comparison by home district counts the
 persons of the control's universe with a WORK-PURPOSE trip on the reporting day (business-only days included, class
@@ -1068,7 +1069,8 @@ def evaluate_acceptance(*, retention: pd.DataFrame, places: pd.DataFrame, night_
                         from_outside: pd.DataFrame, by_destination: pd.DataFrame,
                         class_by_step: pd.DataFrame) -> pd.DataFrame:
     """The pre-registered points 5 to 8 of ADR-0219 decision 11, the cross-check by destination and the run-time
-    condition that the first-departure model changes no class (round-two design, section 7.5); one row per judged
+    condition that the first-departure model changes no class (all bounds recorded in the as-built paragraph of
+    ADR-0219 decision 11); one row per judged
     scope with ``point, scope, value, bound, unit, passed, note``. Points 5 to 8 always write at least one row; where
     nothing can be judged ``passed`` is empty and ``note`` starts with "not assessable: " and names why."""
     rows = []
