@@ -50,7 +50,9 @@ REPO = pathlib.Path(__file__).resolve().parents[1]
 #: 2026-12-10 on branch feature/i203-regular-work-locations: 84 (+1 braunschweig.synthesis.regular_locations.stage, #203).
 #: 2026-12-10 on branch fix/i748-education-sites-once: 86 (+2 eqasim_common.data.osm.locations,
 #: eqasim_common.locations.education; both hash the education site rule module, ADR-0229).
-EXPECTED_SOURCE_HASHING_STAGES = 86
+#: 2026-12-11 on branch feature/i709-work-time-classes-on-the-plans: 87 (+1
+#: braunschweig.analysis.synthesis.work_time_classes_vs_srv, #709).
+EXPECTED_SOURCE_HASHING_STAGES = 87
 
 #: Stages whose token holds a non-source part (data files, sizes) next to the module digests.
 _COMPOSITE_STAGES = {
