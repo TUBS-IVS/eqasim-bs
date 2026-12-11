@@ -328,6 +328,31 @@ def test_build_fails_when_a_ring_removal_shares_its_pair_with_a_whole_building_d
     cli._check_ring_removals(decisions[~decisions["building_id"].eq("shop")])
 
 
+def test_build_fails_when_a_protected_pair_gets_no_applied_evidence(parameters):
+    from scripts import prepare_building_potentials_2025 as cli
+
+    cases = ({"id": "partial", "daily": 900.0, "occupied": 100.0}, {"id": "whole", "daily": 900.0, "occupied": 100.0})
+    # An accepted tenant-partial decision without old_component protects its building, but it cannot be applied.
+    rows = (("shop-partial-Daily", "partial", D, "120", ""), ("shop-whole-Daily", "whole", D, "120", "100"))
+    buildings, composed = _compose(parameters, cases, rows)
+    assert composed.protected == {("partial", D), ("whole", D)}
+    assert composed.rule.audit.set_index("building_id").action.to_dict() == {"partial": "protected",
+                                                                           "whole": "protected"}
+    edited, decisions = apply_site_decisions(buildings, composed.site_uses, composed.site_buildings, AS_OF)
+    statuses = decisions.set_index("decision_id").status
+    assert statuses.to_dict() == {"shop-partial-Daily": "unresolved", "shop-whole-Daily": "estimated"}
+    assert edited.loc["partial", D] == 900.0  # the delivered value stays unchecked
+    assert rule.unapplied_protected_pairs(composed.protected, decisions) == [("partial", D)]
+    with pytest.raises(ValueError, match=r"1 protected building fields have no applied evidence.*partial"):
+        cli._check_protected_applied(composed, decisions)
+    # The same evidence with an old_component applies, so the check passes.
+    rows = (("shop-partial-Daily", "partial", D, "120", "100"), rows[1])
+    buildings, composed = _compose(parameters, cases, rows)
+    _, decisions = apply_site_decisions(buildings, composed.site_uses, composed.site_buildings, AS_OF)
+    assert rule.unapplied_protected_pairs(composed.protected, decisions) == []
+    cli._check_protected_applied(composed, decisions)
+
+
 @pytest.mark.parametrize("rows, message", [
     # A row with the removal marker that adds sales area is not a pure removal.
     ((("ring-removal-shop-Daily", "shop", D, "5", "30"),), "ring removal"),

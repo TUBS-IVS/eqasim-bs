@@ -821,15 +821,20 @@ def test_workplace_release_once(script, monkeypatch, tmp_path):
     updates = pins.iloc[[0, 1]].copy()
     updates["site_id"] = ["site_x", "site_r"]
     updates.loc[1, ["ags", "building_ids", "headcount", "status", "reference_year", "headcount_unit", "bound"]] = [
-        "03151002", "hospital", "80", "apply", "2025", "persons", "reported"]
+        "03151002", "hospital", "", "review", "2025", "none (presence only)", "presence only"]
     updates.to_csv(tmp_path / "pin_updates.csv", index=False)
     del manifest["workplace"]["reviewed_pins"]
     manifest["workplace"]["pin_updates"] = "pin_updates.csv"
     updated = build("updated")
     merged = pd.read_csv(updated / "pinned_sites_reviewed.csv", dtype=str, keep_default_na=False)
-    # Both original sites are replaced by their update; headcounts are whole numbers as the pin reader expects.
+    # Both original sites are replaced by their update. One review row is presence-only without a headcount
+    # (as in the committed pin updates): the present headcounts are still written as whole numbers ("150",
+    # never "150.0") and the missing one as an empty cell.
     assert merged["site_id"].tolist() == ["site_x", "site_r"]
-    assert merged["headcount"].tolist() == ["150", "80"]
+    assert merged["headcount"].tolist() == ["150", ""]
+    assert "150.0" not in (updated / "pinned_sites_reviewed.csv").read_text(encoding="utf-8")
+    reread = candidate.workplace.read_pinned_sites(updated / "pinned_sites_reviewed.csv")
+    assert reread["headcount"].isna().tolist() == [False, True]
     assert merged["building_ids"].tolist() == ["way/123|DENI02", "hospital"]
     work = json.loads((updated / "workplace" / "release.json").read_text(encoding="utf-8"))
     # Outside the repository root the release records the file name only: no staging directory in it.

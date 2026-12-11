@@ -214,8 +214,9 @@ def _merged_pins(pinned_sites, pin_updates, staging):
         workplace.read_pinned_sites(pinned_sites), workplace.read_pinned_sites(pin_updates),
     )
     headcount = merged["headcount"]
-    if headcount.notna().all() and (headcount % 1 == 0).all():
-        merged["headcount"] = headcount.astype("int64")
+    if (headcount.dropna() % 1 == 0).all():
+        # Whole-number headcounts are written as such ("2000", not "2000.0"); a presence-only row stays empty.
+        merged["headcount"] = headcount.astype("Int64")
     path = staging / "pinned_sites_reviewed.csv"
     _write_csv(merged, path)
     return path
@@ -293,6 +294,20 @@ def _check_ring_removals(decisions):
         raise ValueError(f"{len(failed)} of {len(removals)} ring removals not applied; buildings "
                          f"{sorted(set(failed['building_id']))[:10]} also carry another decision for the same "
                          f"purpose (first 5: {failed.head()[['decision_id', 'outcome_reason']].to_dict('records')})")
+
+
+def _check_protected_applied(composition, decisions):
+    """Fail when a building the retail rule left to accepted evidence got no applied evidence value.
+
+    The rule skips a protected (building, field) pair; if ``apply_site_decisions`` then leaves its decision
+    ``unresolved``, the delivered value would stay unchecked while the review says "protected".
+    """
+    failed = retail_rule.unapplied_protected_pairs(composition.protected, decisions)
+    if failed:
+        reasons = decisions[decisions[["building_id", "purpose"]].apply(tuple, axis=1).isin(failed)]
+        raise ValueError(f"{RETAIL_RULE}: {len(failed)} protected building fields have no applied evidence "
+                         f"decision; buildings {sorted({building for building, _ in failed})[:10]} (first 5: "
+                         f"{reasons.head()[['decision_id', 'purpose', 'status', 'outcome_reason']].to_dict('records')})")
 
 
 def _ring_columns(ring):
@@ -515,6 +530,7 @@ def build_release(manifest_path, as_of, release_id, out_dir):
     edited, decisions = rules.apply_site_decisions(raw, uses, links, as_of)
     if rule is not None:
         _check_retail_rule(rule, decisions, edited)
+        _check_protected_applied(composition, decisions)
     _check_ring_removals(decisions)
     added = edited.index.difference(baseline.effective_buildings.index)
     supported = decisions.loc[decisions.status.isin(["measured", "estimated", "confirmed_zero"]), "building_id"]

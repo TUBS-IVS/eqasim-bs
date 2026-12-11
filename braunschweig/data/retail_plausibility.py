@@ -100,6 +100,7 @@ BASIS_KINDS = ("retail_poi", "occupied_area")
 DECISION_PREFIX = "retail-rule-"
 # Marker of a pure ring removal (see the module docstring); checked by ``compose_retail_rule``.
 RING_REMOVAL_PREFIX = "ring-removal-"
+APPLIED_STATUSES = ("measured", "estimated", "confirmed_zero")
 RING_APPLIED = "applied"
 RING_SUPERSEDED = "superseded by the retail rule"
 RING_COLUMNS = ("decision_id", "building_id", "purpose", "component_m2", "delivered_m2", "after_removal_m2",
@@ -507,12 +508,15 @@ class RetailRuleComposition:
     is the rule's result on the after-removal values. ``ring_removals`` has one row per ring removal active
     on the build date (``RING_COLUMNS``): its component, the delivered and the after-removal value, its
     ``outcome`` (``RING_APPLIED`` or ``RING_SUPERSEDED``) and the rule's action on its building (empty when
-    the rule did not judge the building, because no retail is left after the removal)."""
+    the rule did not judge the building, because no retail is left after the removal). ``protected`` holds
+    the (building_id, field) pairs the rule left to the real evidence (``protected_retail_pairs``); protection
+    holds only if that evidence applies, which ``unapplied_protected_pairs`` checks after the final apply."""
 
     site_uses: pd.DataFrame
     site_buildings: pd.DataFrame
     rule: RetailRuleResult
     ring_removals: pd.DataFrame
+    protected: frozenset
 
 
 def _ring_removal_mask(site_uses, site_buildings):
@@ -593,8 +597,24 @@ def compose_retail_rule(buildings: pd.DataFrame, pois: pd.DataFrame, formats: pd
     return RetailRuleComposition(
         site_uses=pd.concat([kept_uses, result.site_uses], ignore_index=True).fillna(""),
         site_buildings=pd.concat([kept_links, result.site_buildings], ignore_index=True).fillna(""),
-        rule=result, ring_removals=ring,
+        rule=result, ring_removals=ring, protected=frozenset(protected),
     )
+
+
+def unapplied_protected_pairs(protected, decisions: pd.DataFrame) -> list[tuple[str, str]]:
+    """The protected (building_id, field) pairs without an applied evidence decision in ``decisions``.
+
+    ``decisions`` is the second result of ``apply_site_decisions`` on the composed evidence. A pair is protected
+    because an accepted decision sits on it (``protected_retail_pairs``), but ``apply_site_decisions`` can still
+    leave that decision ``unresolved`` (for example a tenant-partial decision without ``old_component``); the
+    rule skipped the building, so the delivered value would stay unchecked. A pair counts as applied when a
+    decision of the real evidence (neither a ring removal nor a rule decision) on it ended ``measured``,
+    ``estimated`` or ``confirmed_zero``.
+    """
+    own = decisions["decision_id"].str.startswith((RING_REMOVAL_PREFIX, DECISION_PREFIX))
+    applied = decisions[~own & decisions["status"].isin(APPLIED_STATUSES)]
+    done = set(applied[["building_id", "purpose"]].itertuples(index=False, name=None))
+    return sorted(pair for pair in protected if pair not in done)
 
 
 def ring_removal_counts(ring: pd.DataFrame) -> dict:

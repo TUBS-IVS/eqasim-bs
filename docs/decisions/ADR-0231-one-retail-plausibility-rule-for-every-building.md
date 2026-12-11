@@ -68,7 +68,7 @@ disposition `accepted`, valid on the release's `--as-of` date, the parameters' s
 evidence before `apply_site_decisions`, so `decisions.csv` and `building_purpose_review.csv` show them as reviewed
 replacements. The build is switched on by the manifest entry `retail_rule` (formats table and parameter file; on in
 the committed `manifest.portable.json`); without it the build is unchanged. The build fails if a rule decision is not
-applied or a judged building ends with other values than the rule set (`_check_retail_rule`). It logs one line with
+applied, a judged building ends with other values than the rule set (`_check_retail_rule`), or a protected building and field ends without an applied evidence decision (`_check_protected_applied`; protection requires the evidence to apply, so a decision that stays `unresolved` cannot shield a delivered value from the rule). It logs one line with
 the count and rate per case, one with the ring removals applied and superseded, and one with the primary and fallback
 estimate basis of the replaced buildings, both as a share of all replaced buildings and as the primary-method rate
 among the replaced buildings that have retail points of interest; that rate below the reporting bound
