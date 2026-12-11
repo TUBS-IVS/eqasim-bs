@@ -44,6 +44,10 @@ description: >-
   residents' shares per town and place type, and braunschweig.synthesis.incommuters allocates one class per agent
   and draws the donor from the pool of that class (ADR-0219 decision 14, rules in
   braunschweig.synthesis.shift_days.incommuter_classes).
+  With the switch braunschweig.incommuters.night_days_enabled (default on) they also get night days that start at the
+  workplace (work, home, work): the evening share of the residents, the evening donor pool and the morning departure
+  from the SrV table of the residents' night shift day (ADR-0232; the rules are the module docstrings of
+  braunschweig.synthesis.incommuters and braunschweig.synthesis.shift_days.incommuter_classes).
 stages:
 - data.census.filtered
 - braunschweig.popsim.completed_donor
@@ -70,6 +74,7 @@ production:
   - braunschweig.shift_days.morning_return_enabled
   - braunschweig.incommuters.shift_days_enabled
   - braunschweig.incommuters.site_floor_shares_enabled
+  - braunschweig.incommuters.night_days_enabled
 introduced:
   issue: '#709'
   pr: '#716'
@@ -107,11 +112,13 @@ evidence:
   - tests/test_shift_site_floor_tables.py
   - tests/test_shift_night_return.py
   - tests/test_shift_incommuter_classes.py
+  - tests/test_incommuters.py
+  - tests/test_incommuter_pt_connections.py
   off_path_byte_identical:
     claimed: 'true'
     test: tests/test_work_time_class_control.py
     note: |
-      test_toggle_off_leaves_the_seed_and_the_control_spec_byte_identical: with the toggle off the seed equals the ON seed without the work_time_class column and the control spec equals the ON spec without its four rows; test_toggle_off_leaves_the_completed_donor_seed_identical does the same for the production seed path (project_completed_seed). The own-workplace marker is written regardless of the toggle (an added column; no existing column changes). The three later switches have their own off-path tests: braunschweig.shift_days.exchange_enabled (stage synthesis.population.spatial.primary.locations, tests/test_shift_workplace_exchange.py::test_switch_off_returns_the_wrapped_output_unchanged), braunschweig.shift_days.morning_return_enabled (stage braunschweig.synthesis.commute_day.trips_day_stage, tests/test_shift_night_return.py::test_switch_off_is_byte_identical) and braunschweig.incommuters.shift_days_enabled (stage braunschweig.synthesis.incommuters, tests/test_shift_incommuter_classes.py::test_switch_off_leaves_every_existing_column_identical; the persons frame gains the column work_location_id, every existing column is identical). The floors at the documented shift sites (braunschweig.shift_days.site_floors_enabled, default true, ADR-0225) have their own off-path test: tests/test_shift_workplace_exchange.py::test_floors_off_is_byte_identical (stage synthesis.population.spatial.primary.locations; with the switch off the exchange outputs equal the frozen golden of tests/fixtures/shift_exchange_off_golden). The floor share of the commuters from outside (braunschweig.incommuters.site_floor_shares_enabled, default true, ADR-0219 decision 14 as built) has its own off-path test: tests/test_shift_incommuter_classes.py::test_site_floor_switch_off_gives_todays_frames (stage braunschweig.synthesis.incommuters; with the switch off the persons, trips and activities frames equal a digest taken on the code before the switch existed).
+      test_toggle_off_leaves_the_seed_and_the_control_spec_byte_identical: with the toggle off the seed equals the ON seed without the work_time_class column and the control spec equals the ON spec without its four rows; test_toggle_off_leaves_the_completed_donor_seed_identical does the same for the production seed path (project_completed_seed). The own-workplace marker is written regardless of the toggle (an added column; no existing column changes). The three later switches have their own off-path tests: braunschweig.shift_days.exchange_enabled (stage synthesis.population.spatial.primary.locations, tests/test_shift_workplace_exchange.py::test_switch_off_returns_the_wrapped_output_unchanged), braunschweig.shift_days.morning_return_enabled (stage braunschweig.synthesis.commute_day.trips_day_stage, tests/test_shift_night_return.py::test_switch_off_is_byte_identical) and braunschweig.incommuters.shift_days_enabled (stage braunschweig.synthesis.incommuters, tests/test_shift_incommuter_classes.py::test_switch_off_leaves_every_existing_column_identical; the persons frame gains the column work_location_id, every existing column is identical). The floors at the documented shift sites (braunschweig.shift_days.site_floors_enabled, default true, ADR-0225) have their own off-path test: tests/test_shift_workplace_exchange.py::test_floors_off_is_byte_identical (stage synthesis.population.spatial.primary.locations; with the switch off the exchange outputs equal the frozen golden of tests/fixtures/shift_exchange_off_golden). The floor share of the commuters from outside (braunschweig.incommuters.site_floor_shares_enabled, default true, ADR-0219 decision 14 as built) has its own off-path test: tests/test_shift_incommuter_classes.py::test_site_floor_switch_off_gives_todays_frames (stage braunschweig.synthesis.incommuters; with the switch off the persons, trips and activities frames equal a digest taken on the code before the switch existed). The night days of the commuters from outside (braunschweig.incommuters.night_days_enabled, default true, ADR-0232) have their own off-path test: tests/test_shift_incommuter_classes.py::test_night_switch_off_gives_todays_frames (stage braunschweig.synthesis.incommuters; with the switch off the frames equal the frozen digests of tests/fixtures/incommuter_night_switch_off_digests.json).
   fallback_rate:
     instrumented: true
     log_marker: '[popsim.mid] work_time_class seed: stays at the own workplace without a class'
@@ -135,6 +142,7 @@ assessment:
     The control's fit, the diary numbers behind the early and late persons per district and the effect on the existing hard controls are measured by the two PopulationSim runs of the plan; the owner chooses the Wolfsburg rule (ADR-0219 decision 6).
   source: null
 notes: |-
+  Night days of commuters from outside (switch braunschweig.incommuters.night_days_enabled, ADR-0232, amends ADR-0219 decision 14): built and unit-tested; no run has measured them yet (a 1 % run through the scenario preparation is open, to be recorded in a run manifest). ASSUMPTION: they have night days as often as the residents at the same kind of place, their morning departure follows the residents' SrV table.
   Floor share of commuters from outside (switch braunschweig.incommuters.site_floor_shares_enabled, ADR-0219 decision 14 as built, ADR-0225): the same national and site-specific shares as the floors of the residents, applied as a minimum share of early and late days per site.
   Floors at the documented shift sites (ADR-0225): they rest on national, partly 2020 statistics applied to single sites (ASSUMPTION; the data records mikrozensus_shift_work_by_division, shift_site_sectors and shift_site_shift_shares name the limits), and a floor is a minimum, not a count. No run has measured their effect yet (run manifest of the full run of round two, pending).
   Open: the analysis stage on the plans (ADR-0219 decision 11, part 5 of #709) is not built; the acceptance bounds are decided, but no stage checks them on the plans yet.
