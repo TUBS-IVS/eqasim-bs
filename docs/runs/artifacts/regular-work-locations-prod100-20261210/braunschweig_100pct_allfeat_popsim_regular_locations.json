@@ -1,0 +1,242 @@
+{
+ "config": {
+  "braunschweig.regular_locations.fixed_workplace_source": "mid",
+  "braunschweig.regular_locations.max_unresolved_share": 0.01,
+  "braunschweig.regular_locations.min_group_respondents": 30,
+  "cordon_enabled": true,
+  "taz_work_location_choice": false
+ },
+ "counts": {
+  "incommuter": {
+   "fixed_workplace_state": {
+    "not_observed": 68630
+   },
+   "rows": 68630,
+   "work_assignment_source": {
+    "incommuter": 68630
+   },
+   "work_resolution": {
+    "building": 68629,
+    "municipality": 1
+   },
+   "work_role": {
+    "yes": 68630
+   },
+   "work_role_source": {
+    "incommuter": 68630
+   },
+   "work_unresolved_reason": {
+    "null": 68630
+   }
+  },
+  "resident": {
+   "fixed_workplace_state": {
+    "fixed": 525360,
+    "no_fixed_workplace": 31917,
+    "null": 572206
+   },
+   "rows": 1129483,
+   "work_assignment_source": {
+    "fixed_day_location": 362046,
+    "none": 592623,
+    "supplementary_gravity": 174814
+   },
+   "work_resolution": {
+    "building": 464419,
+    "district": 72441,
+    "no_fixed_workplace": 20417,
+    "null": 572206
+   },
+   "work_role": {
+    "no": 572206,
+    "yes": 557277
+   },
+   "work_role_source": {
+    "employment_imputed": 1471,
+    "employment_on_leave": 10545,
+    "employment_status": 754700,
+    "own_workplace_trip": 362046,
+    "voluntary_service": 721
+   },
+   "work_unresolved_reason": {
+    "null": 1129483
+   }
+  }
+ },
+ "diagnostics": {
+  "balance": {
+   "cells": 159119,
+   "fixed_above_expectation": 5748.791203939731,
+   "fixed_off_od": 0,
+   "fixed_on_od": 362046,
+   "overfilled_cells": 7123
+  },
+  "fixed_workplace": {
+   "answering_donors": 69296,
+   "answering_employed_weekday_donors": 49280,
+   "cells": [
+    {
+     "P_TAET": 1,
+     "own_workplace_day": false,
+     "respondents": 21927,
+     "share": 0.07136946932253663,
+     "share_source": "group_and_day"
+    },
+    {
+     "P_TAET": 1,
+     "own_workplace_day": true,
+     "respondents": 16236,
+     "share": 0.02207174969367307,
+     "share_source": "group_and_day"
+    },
+    {
+     "P_TAET": 2,
+     "own_workplace_day": false,
+     "respondents": 2689,
+     "share": 0.02539207099768678,
+     "share_source": "group_and_day"
+    },
+    {
+     "P_TAET": 2,
+     "own_workplace_day": true,
+     "respondents": 2224,
+     "share": 0.006505030823196141,
+     "share_source": "group_and_day"
+    },
+    {
+     "P_TAET": 3,
+     "own_workplace_day": false,
+     "respondents": 2876,
+     "share": 0.3309219564981694,
+     "share_source": "group_and_day"
+    },
+    {
+     "P_TAET": 3,
+     "own_workplace_day": true,
+     "respondents": 1241,
+     "share": 0.07789578814028134,
+     "share_source": "group_and_day"
+    },
+    {
+     "P_TAET": 4,
+     "own_workplace_day": false,
+     "respondents": 718,
+     "share": 0.10557948154967736,
+     "share_source": "group_and_day"
+    },
+    {
+     "P_TAET": 4,
+     "own_workplace_day": true,
+     "respondents": 280,
+     "share": 0.031453013229879055,
+     "share_source": "group_and_day"
+    },
+    {
+     "P_TAET": 6,
+     "own_workplace_day": false,
+     "respondents": 22,
+     "share": 0.07053861034095885,
+     "share_source": "overall"
+    },
+    {
+     "P_TAET": 6,
+     "own_workplace_day": true,
+     "respondents": 7,
+     "share": 0.07053861034095885,
+     "share_source": "overall"
+    },
+    {
+     "P_TAET": 8,
+     "own_workplace_day": false,
+     "respondents": 667,
+     "share": 0.11437444536075178,
+     "share_source": "group_and_day"
+    },
+    {
+     "P_TAET": 8,
+     "own_workplace_day": true,
+     "respondents": 393,
+     "share": 0.018201231898288667,
+     "share_source": "group_and_day"
+    }
+   ],
+   "employed_code_imputed": 358428,
+   "employed_code_imputed_with_group_share": 0,
+   "employed_code_imputed_with_overall_share": 649,
+   "imputed_fixed": 367671,
+   "imputed_no_fixed_workplace": 20377,
+   "imputed_with_group_and_day_share": 357779,
+   "imputed_with_group_share": 0,
+   "imputed_with_overall_share": 30269,
+   "min_group_respondents": 30,
+   "mode_item_disagreements": 2970,
+   "overall_share": 0.07053861034095885,
+   "reported_fixed": 157689,
+   "reported_no_fixed_workplace": 11540,
+   "role_holders": 557277,
+   "shares": [
+    {
+     "P_TAET": 1,
+     "respondents": 38163,
+     "share": 0.05139571906311053,
+     "share_source": "group"
+    },
+    {
+     "P_TAET": 2,
+     "respondents": 4913,
+     "share": 0.01778661393681635,
+     "share_source": "group"
+    },
+    {
+     "P_TAET": 3,
+     "respondents": 4117,
+     "share": 0.2604319933069766,
+     "share_source": "group"
+    },
+    {
+     "P_TAET": 4,
+     "respondents": 998,
+     "share": 0.09001398669072953,
+     "share_source": "group"
+    },
+    {
+     "P_TAET": 6,
+     "respondents": 29,
+     "share": 0.07053861034095885,
+     "share_source": "all_employed_fallback"
+    },
+    {
+     "P_TAET": 8,
+     "respondents": 1060,
+     "share": 0.08792281030284291,
+     "share_source": "group"
+    }
+   ],
+   "source": "mid"
+  },
+  "identical_duplicates_dropped": {
+   "commute_day_states": 0,
+   "day_absence_states": 0,
+   "home_zones": 0
+  },
+  "residents_with_regular_location_due": 536860,
+  "site_lookup_unavailable": {
+   "incommuter": {
+    "day_locations": 0,
+    "looked_up": 137260,
+    "regular_locations": 0
+   },
+   "resident": {
+    "day_locations": 0,
+    "looked_up": 921235,
+    "regular_locations": 0
+   }
+  },
+  "unresolved_share": 0.0
+ },
+ "purposes": [
+  "work"
+ ],
+ "random_seed": 1234,
+ "schema_version": 1
+}

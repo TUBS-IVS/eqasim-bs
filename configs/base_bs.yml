@@ -884,6 +884,23 @@ config:
   braunschweig.shift_days.site_floors_warn_unpaired_rate: null
   # Passes of the balancing that splits a floor over the home cells (site_floors). ASSUMPTION: set, not measured.
   braunschweig.shift_days.site_floors_max_iterations: 1000
+  # Register of regular work locations (issue #203; stage braunschweig.synthesis.regular_locations.stage, written by
+  # synthesis.output as <prefix>regular_locations.parquet and .json): every employed resident with a fixed workplace
+  # and every modelled in-commuter gets one regular work location, kept apart from the model day. A sink: false = the
+  # stage is not requested and every other output is byte-identical. Needs work_building_potentials: true.
+  braunschweig.regular_locations.enabled: true
+  # Source of the residents' fixed-workplace state: mid = the MiD 2023 answer P_ARB_ENTF of the attribute donor (the
+  # person table under braunschweig.population.popsim.mid_raw_path), imputed per P_TAET code where the donor was not
+  # asked (share per P_TAET x own-workplace day of weekday donors, falling back to the P_TAET share,
+  # then to the overall share); none = every role holder not_observed (ASSUMPTION: every employed person has a fixed workplace).
+  braunschweig.regular_locations.fixed_workplace_source: mid
+  # Answering MiD donors an imputation cell (P_TAET x own-workplace day), then a P_TAET code, needs for its own
+  # no-fixed-workplace share; a smaller one falls back one level. ASSUMPTION: 30, a parameter set here, not calibrated.
+  braunschweig.regular_locations.min_group_respondents: 30
+  # Share (0..1) of the residents with a regular location due that stay unresolved (no home zone, no OD support, no
+  # candidate in the drawn zone) above which the stage stops before anything is written; it warns from a third of it.
+  # ASSUMPTION: 0.01, a bound set here, not a measured share.
+  braunschweig.regular_locations.max_unresolved_share: 0.01
   # The night shift day (issue #709, ADR-0219 decision 13; rule in
   # braunschweig.synthesis.shift_days.night_return, applied by the reporting-day stage
   # braunschweig.synthesis.commute_day.trips_day_stage): for a person with an evening day that ends open at the
