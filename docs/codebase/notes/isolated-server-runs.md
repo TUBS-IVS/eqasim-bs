@@ -169,12 +169,13 @@ resolved inside the run's worktree), and first checks that environment against i
 run whose popsim recomputes failed at that check about 30 minutes in, after the stages before it
 (`PackageNotFoundError: ... populationsim`; hit on 2026-12-05 and 2026-12-11). Whenever
 `braunschweig.popsim.stage` is anything but `HIT` or absent, `gate` therefore asks the stage's
-own question first (`uv sync --frozen --check --offline` in that directory, with the configured
-`braunschweig.population.popsim.uv_path`, or uv from `PATH` or `~/.local/bin/uv` when none is
-configured). If the environment differs, `gate --write` runs `uv sync --frozen` there, logs it to
+own question first (`uv sync --frozen --check --offline` in that directory), with the uv the stage
+starts: `braunschweig.population.popsim.uv_path` exactly as configured (no `~` expansion; a bare
+name is looked up on `PATH`, as the OS does for the stage), so an unset or unstartable value is
+refused here instead of half an hour into the run. If the environment differs, `gate --write` runs `uv sync --frozen` there, logs it to
 `RUN_DIR/logs/popsim_uv_sync_<timestamp>.log`, checks again and records the result in `run.json`
 under `gate.popsim_environment`; a check-only `gate` only says that it would. The gate refuses
-(exit 1) when uv is missing, the check cannot run, the sync fails, or the project directory
+(exit 1) when uv cannot be started, the check cannot run, the sync fails, or the project directory
 lies outside the run (a shared environment is synced only by hand).
 
 **Inputs are checked before launch.** `gate` runs `scripts/verify_braunschweig_inputs.py` in

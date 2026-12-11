@@ -137,11 +137,13 @@ class FakeMachine:
 
     def __init__(self, explain_text=None, inputs_returncode=0, launch_log=None, launch_returncode=None,
                  bundle_verify_returncode=0, dirty_after_worktree_add=False, env_facts=None,
-                 launch_prefix="/env", popsim_env_in_sync=True, uv_sync_returncode=0, uv_on_path=None):
+                 launch_prefix="/env", popsim_env_in_sync=True, uv_sync_returncode=0, uv_on_path=None,
+                 uv_check_returncode=None):
         # the PopulationSim uv environment of the run worktree: in sync unless a test makes it fresh
         self.popsim_env_in_sync = popsim_env_in_sync
         self.uv_sync_returncode = uv_sync_returncode
         self.uv_on_path = uv_on_path  # what shutil.which("uv") answers
+        self.uv_check_returncode = uv_check_returncode  # forces the check's exit (an old uv without --check)
         self.uv_calls = []  # (argv, cwd) of every uv call
         self.launch_prefix = launch_prefix  # sys.prefix the launch script's conda env resolves to
         self.env_facts = matching_facts() if env_facts is None else env_facts
@@ -174,6 +176,8 @@ class FakeMachine:
             return subprocess.CompletedProcess(argv, 0, "", "")
         if Path(argv[0]).name == "uv":
             self.uv_calls.append((argv[1:], str(cwd)))
+            if argv[1:] == list(tool.UV_SYNC_CHECK_ARGS) and self.uv_check_returncode is not None:
+                return subprocess.CompletedProcess(argv, self.uv_check_returncode, "", "error: unexpected argument")
             if argv[1:] == list(tool.UV_SYNC_CHECK_ARGS):
                 return subprocess.CompletedProcess(argv, 0 if self.popsim_env_in_sync else 1, "",
                                                    "" if self.popsim_env_in_sync else "The environment is outdated")
@@ -439,37 +443,48 @@ def test_gate_refuses_a_run_that_would_fail_or_go_ungated(root, problem):
 # A fresh run worktree has no PopulationSim .venv; a popsim stage on it failed ~30 min into the run at its
 # version check (2026-12-05, 2026-12-11). The gate must sync it, or refuse, before the launch.
 @pytest.mark.parametrize("situation, expected_exit", [
-    ("fresh-env-synced-by-write", 0), ("fresh-env-uv-from-path", 0), ("fresh-env-check-only", 0),
-    ("env-in-sync", 0), ("popsim-cached", 0), ("uv-missing", 1), ("sync-fails", 1),
+    ("fresh-env-synced-by-write", 0), ("fresh-env-uv-bare-name-on-path", 0), ("fresh-env-check-only", 0),
+    ("env-in-sync", 0), ("popsim-cached", 0), ("uv-missing", 1), ("uv-unset", 1), ("uv-bare-name-not-on-path", 1),
+    ("sync-fails", 1), ("check-cannot-run", 1), ("shared-env-outside-the-run", 1),
 ])
-def test_gate_syncs_the_popsim_uv_environment_when_popsim_may_run(root, monkeypatch, capsys, situation,
-                                                                     expected_exit):
-    monkeypatch.setattr(tool, "DEFAULT_UV_CANDIDATES", ())
+def test_gate_syncs_the_popsim_uv_environment_when_popsim_may_run(root, capsys, situation, expected_exit):
+    # the gate starts uv exactly as the popsim stage does (the configured value, a bare name via PATH, nothing
+    # else), so it never passes a run whose stage cannot start uv; it never syncs an environment outside the run
     run_dir, source = make_run_dir(root)
+    shared_env = root / "shared-populationsim"
+    shared_env.mkdir()
     machine = FakeMachine(explain_text=explain_report("HIT" if situation == "popsim-cached" else "STALE"),
                           popsim_env_in_sync=situation == "env-in-sync",
                           uv_sync_returncode=1 if situation == "sync-fails" else 0,
-                          uv_on_path=str(root / "bin" / "uv") if situation == "fresh-env-uv-from-path" else None)
+                          uv_check_returncode=2 if situation == "check-cannot-run" else None,
+                          uv_on_path=str(root / "bin" / "uv") if situation == "fresh-env-uv-bare-name-on-path" else None)
     host = machine.host(root)
     assert tool.main(["overlay", str(run_dir), "--from", str(source)], host=host) == 0
     edit_run_yml(run_dir, lambda doc: doc["config"].update({tool.POPSIM_WORK_DIR_KEY: "../popsim_work"}))
-    if situation in ("uv-missing", "fresh-env-uv-from-path"):
-        edit_run_yml(run_dir, lambda doc: doc["config"].update(
-            {tool.POPSIM_UV_KEY: str(root / "nowhere" / "uv") if situation == "uv-missing" else None}))
+    changes = {"uv-missing": {tool.POPSIM_UV_KEY: str(root / "nowhere" / "uv")}, "uv-unset": {tool.POPSIM_UV_KEY: None},
+               "uv-bare-name-not-on-path": {tool.POPSIM_UV_KEY: "uv"},
+               "fresh-env-uv-bare-name-on-path": {tool.POPSIM_UV_KEY: "uv"},
+               "shared-env-outside-the-run": {tool.POPSIM_PROJECT_DIR_KEY: str(shared_env)}}.get(situation, {})
+    edit_run_yml(run_dir, lambda doc: doc["config"].update(changes))
     write = [] if situation == "fresh-env-check-only" else ["--write"]
 
     exit_code = tool.main(["gate", str(run_dir), "--allow-popsim"] + write, host=host)
 
     assert exit_code == expected_exit
-    project_dir = str(run_dir / tool.BS_DIR / "environments" / "populationsim")
+    project_dir = str(shared_env if situation == "shared-env-outside-the-run"
+                      else run_dir / tool.BS_DIR / "environments" / "populationsim")
     assert all(cwd == project_dir for _, cwd in machine.uv_calls), "uv runs in the run's own project, never elsewhere"
     commands = [argv for argv, _ in machine.uv_calls]
     syncs = commands.count(list(tool.UV_SYNC_ARGS))
     if situation == "popsim-cached":
         assert commands == [] and load_record(run_dir)["gate"]["popsim_environment"]["checked"] is False
-    elif situation in ("uv-missing", "sync-fails"):
+    elif expected_exit:
         assert "gate" not in load_record(run_dir) and tool.GATE_KEY not in load_yaml(run_dir / tool.RUN_YML)["config"]
-        assert ("uv was not found" if situation == "uv-missing" else "sync --frozen` failed") in capsys.readouterr().err
+        if situation != "sync-fails":
+            assert syncs == 0, "nothing is synced when uv cannot start, the check fails, or the env is shared"
+        expected_error = {"sync-fails": "sync --frozen` failed", "check-cannot-run": "could not run",
+                          "shared-env-outside-the-run": "lies outside"}.get(situation, "uv cannot be started")
+        assert expected_error in capsys.readouterr().err
     elif situation == "fresh-env-check-only":
         assert syncs == 0 and "gate --write" in capsys.readouterr().out
     else:
@@ -479,7 +494,7 @@ def test_gate_syncs_the_popsim_uv_environment_when_popsim_may_run(root, monkeypa
         if entry["synced"]:
             assert commands[-1] == list(tool.UV_SYNC_CHECK_ARGS), "the sync is checked again afterwards"
             assert Path(entry["sync_log"]).is_file()
-        assert entry["uv_source"] == ("PATH" if situation == "fresh-env-uv-from-path" else f"config.{tool.POPSIM_UV_KEY}")
+        assert entry["uv"] == ("uv" if situation == "fresh-env-uv-bare-name-on-path" else str(root / "bin" / "uv"))
 
 
 def test_gate_passes_a_matching_environment_and_prints_the_rate(root, capsys):

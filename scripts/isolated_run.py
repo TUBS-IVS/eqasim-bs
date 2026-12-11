@@ -83,8 +83,6 @@ POPSIM_WORK_DIR_KEY = "braunschweig.population.popsim.work_dir"
 # project dir against the repository root, here the run's eqasim-bs worktree).
 POPSIM_PROJECT_DIR_KEY = "braunschweig.population.popsim.popsimprep_dir"
 POPSIM_UV_KEY = "braunschweig.population.popsim.uv_path"
-# Where uv is looked for when the config names no uv_path: PATH, then uv's default install directory.
-DEFAULT_UV_CANDIDATES = ("~/.local/bin/uv",)
 # The stage's whole-environment check (braunschweig.popsim.tool_version.SYNC_CHECK_ARGS): exit 0 = the
 # installed .venv equals uv.lock, exit 1 = a sync would change it (a fresh worktree has no .venv at all).
 UV_SYNC_CHECK_ARGS = ("sync", "--frozen", "--check", "--offline")
@@ -725,26 +723,26 @@ def _environment_gate(args, host: Host, bs_dir: Path, env: dict) -> dict:
     return entry
 
 
-def _find_uv(run_dir: Path, doc: dict, host: Host) -> Tuple[Optional[Path], str]:
-    """The uv the popsim stage will launch, and where it came from.
+def _find_uv(run_dir: Path, doc: dict, host: Host) -> Tuple[Optional[str], str]:
+    """The uv command the popsim stage will start, or (None, reason) when that start would fail.
 
-    A configured uv_path is taken as it is (the stage uses exactly that one); only without one is
-    uv looked for on PATH and in DEFAULT_UV_CANDIDATES. Returns (None, reason) when none is found.
+    The stage hands ``str(config uv_path)`` to subprocess as it is (braunschweig.popsim.tool_version,
+    installed_tool_report): no ``~`` expansion, no search beyond what the OS does, which for a bare name
+    is a PATH lookup. The gate takes exactly that value, so it passes only a uv the stage can start too.
     """
     configured = _effective_config_value(run_dir, doc, POPSIM_UV_KEY)
-    if configured:
-        path = Path(str(configured)).expanduser()
-        if path.is_file():
-            return path, f"config.{POPSIM_UV_KEY}"
-        return None, f"config.{POPSIM_UV_KEY} = {str(configured)!r} is no file (the popsim stage would fail on it too)"
-    found = host.which("uv")
-    if found:
-        return Path(found), "PATH"
-    for candidate in DEFAULT_UV_CANDIDATES:
-        path = Path(candidate).expanduser()
-        if path.is_file():
-            return path, candidate
-    return None, f"no config.{POPSIM_UV_KEY}, no uv on PATH and none at {', '.join(DEFAULT_UV_CANDIDATES)}"
+    if not configured:
+        return None, (f"config.{POPSIM_UV_KEY} is {configured!r} in run.yml or the base config, so the popsim "
+                      "stage has no uv to start")
+    command = str(configured)
+    if os.sep in command or (os.altsep and os.altsep in command):
+        if Path(command).is_file():
+            return command, f"config.{POPSIM_UV_KEY}"
+        return None, (f"config.{POPSIM_UV_KEY} = {command!r} is no file (the popsim stage would fail on it too; "
+                      "it does not expand ~)")
+    if host.which(command):
+        return command, f"config.{POPSIM_UV_KEY} (found on PATH)"
+    return None, f"config.{POPSIM_UV_KEY} = {command!r} is not on PATH (the popsim stage would fail on it too)"
 
 
 def _popsim_environment_gate(args, host: Host, run_dir: Path, doc: dict, popsim_status: Optional[str],
@@ -755,7 +753,7 @@ def _popsim_environment_gate(args, host: Host, run_dir: Path, doc: dict, popsim_
     runs on it fails at its version check (PackageNotFoundError: populationsim), half an hour into the
     run (hit on 2026-12-05 and 2026-12-11). Whenever the stage may run (any explain status but HIT or
     absent), this asks the same question the stage asks first (`uv sync --frozen --check --offline` in
-    the project dir); if the environment is outdated, `gate --write` runs `uv sync --frozen` there and
+    the project dir, with the uv the stage starts); if the environment is outdated, `gate --write` runs `uv sync --frozen` there and
     checks again, a check-only gate says that it would. Raises when uv is missing, the check cannot
     run, the sync fails, or the project dir lies outside the run (a sync would change a shared env).
     """
@@ -775,8 +773,8 @@ def _popsim_environment_gate(args, host: Host, run_dir: Path, doc: dict, popsim_
     uv, uv_source = _find_uv(run_dir, doc, host)
     if uv is None:
         raise IsolatedRunError(f"{POPSIM_STAGE} is {popsim_status}, so the run needs the PopulationSim uv "
-                               f"environment in {project_dir}, but uv was not found: {uv_source}. Install uv or "
-                               f"set config.{POPSIM_UV_KEY}, then gate again")
+                               f"environment in {project_dir}, but uv cannot be started: {uv_source}. Set "
+                               f"config.{POPSIM_UV_KEY} to the uv executable, then gate again")
     entry = {"checked": True, "project_dir": str(project_dir), "uv": str(uv), "uv_source": uv_source,
              "synced": False, "sync_log": None}
 
