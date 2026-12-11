@@ -11,7 +11,21 @@ into its own stage directory:
   never causal);
 * ``indicators_report.json``: archive provenance, sample size, settings, every count of records
   that were dropped or could not be assigned, the catalogue digest and which catalogue ids were
-  computed.
+  computed;
+* ``link_zones.csv.gz``: the zone of every network link in every zone system (column ``link`` plus
+  one column per ``zones.ZONE_SYSTEMS``; a link belongs to the zone of its first vertex, links
+  outside the municipality union are ``zones.UNASSIGNED``) and ``zone_areas.csv`` (``zone_system``,
+  ``zone_id``, ``area_km2`` of the polygon-based systems; a grid cell is 1 km2): the spatial key
+  the climate stage joins the per-link emissions to (CI14).
+
+Optional zone system ``settlement_type`` (TOPOI settlement types; ``zones`` module docstring): off
+by default. With ``indicators_settlement_units_path`` set, every point assignment gains the column
+``settlement_type``, the long table gains rows with ``zone_system = settlement_type``,
+``link_zones.csv.gz`` the column ``settlement_type`` and ``zone_areas.csv`` the type areas; the
+report gains the block ``settlement_units`` (layer path, sha256, version, unit and type counts, and
+for resident homes and links the counts inside a unit, outside every unit and unassigned; for links
+also the share of car vehicle-km on links starting inside a unit). Off, every output has the same
+content as a run without the option (the gzip files carry their write time, so bytes differ).
 
 The stage refuses to finish when an indicator the catalogue marks ``computed`` was not produced,
 or when it produced an id the catalogue does not hold: the catalogue and the code cannot drift.
@@ -21,6 +35,7 @@ on top of this stage and ``braunschweig.emissions.summary``.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import os
@@ -54,6 +69,8 @@ REGIOSTAR_STAGE = "braunschweig.data.bbsr.regiostar"
 LONG_FILE_NAME = "indicators_long.csv.gz"
 RELATIONS_FILE_NAME = "indicator_relations_gemeinde.csv"
 REPORT_FILE_NAME = "indicators_report.json"
+LINK_ZONES_FILE_NAME = "link_zones.csv.gz"
+ZONE_AREAS_FILE_NAME = "zone_areas.csv"
 
 #: Config keys and defaults. Every default that is a modelling choice is an ASSUMPTION recorded
 #: with its reason in ``catalogue.yml`` (section ``settings``).
@@ -81,7 +98,27 @@ DEFAULTS = {
         "outside": "unknown_leaves_model", "truck": "other", "other": "other",
     },
     "indicators_eu_ac1_peak_windows_seconds": [[25200, 28800], [57600, 61200]],
+    **{  # the optional settlement_type zone system; SETTLEMENT_UNIT_KEYS
+        "indicators_settlement_units_path": None,
+        "indicators_settlement_units_layer_name": None,
+        "indicators_settlement_units_type_column": None,
+        "indicators_settlement_units_version": None,
+        "indicators_settlement_units_max_home_outside_share": 0.1,
+        "indicators_settlement_units_min_link_inside_share": 0.1,
+    },
 }
+
+#: Keys of the optional settlement_type zone system. They are read by read_settlement_unit_settings
+#: and reported in the report block ``settlement_units`` only when the system is on, so that the
+#: outputs of a run without it keep their content (``settings`` of the report included).
+SETTLEMENT_UNIT_KEYS = (
+    "indicators_settlement_units_path",
+    "indicators_settlement_units_layer_name",
+    "indicators_settlement_units_type_column",
+    "indicators_settlement_units_version",
+    "indicators_settlement_units_max_home_outside_share",
+    "indicators_settlement_units_min_link_inside_share",
+)
 
 #: Own and imported helpers whose source shapes this stage's output (hashed by validate()).
 #: matsim_archive and emissions.inputs give the archive path, sample size and identity.
@@ -104,6 +141,10 @@ def validate(context):
         _HELPER_MODULES, _DEFERRED_HELPER_MODULE_NAMES, stage_label=__name__ + ".validate()")
     token["files"] = {_catalogue.CATALOGUE_FILE.name: synpp_tokens.text_file_sha256(_catalogue.CATALOGUE_FILE)}
     token["archive"] = _emissions_inputs.archive_identity(context.config("output_path"))
+    layer_path = context.config("indicators_settlement_units_path")
+    if layer_path:
+        # The layer is a read input: a changed file must re-run the stage.
+        token["files"]["settlement_units"] = layer_sha256(layer_path)
     return token
 
 
@@ -116,7 +157,7 @@ def configure(context):
 
 
 def read_settings(context) -> dict:
-    settings = {key[len("indicators_"):]: context.config(key) for key in DEFAULTS}
+    settings = {key[len("indicators_"):]: context.config(key) for key in DEFAULTS if key not in SETTLEMENT_UNIT_KEYS}
     for key in ("pt_bus_access_meters", "pt_rail_access_meters", "proximity_threshold_meters",
                 "jobs_radius_meters", "pt_detour_factor"):
         if not isinstance(settings[key], (int, float)) or settings[key] <= 0:
@@ -131,6 +172,112 @@ def read_settings(context) -> dict:
     if unknown:
         raise ValueError(f"indicators_grid_group_dimensions holds unknown dimensions {sorted(unknown)}")
     return settings
+
+
+def read_settlement_unit_settings(context):
+    """Settings of the optional settlement_type zone system, or ``None`` when no layer is configured.
+
+    With a layer, the type column and the version text are required (the version is the layer's
+    provenance in the report; ADR-0221 D14 leaves the layer and its version to the partner work
+    package) and the bound on resident homes outside every unit must lie in [0, 1].
+    """
+    settings = {key[len("indicators_settlement_units_"):]: context.config(key) for key in SETTLEMENT_UNIT_KEYS}
+    if not settings["path"]:
+        return None
+    for key in ("type_column", "version"):
+        if not isinstance(settings[key], str) or not settings[key].strip():
+            raise ValueError(f"indicators_settlement_units_{key} must be a non-empty text when "
+                             f"indicators_settlement_units_path is set, got {settings[key]!r}")
+    for key in ("max_home_outside_share", "min_link_inside_share"):
+        share = settings[key]
+        if isinstance(share, bool) or not isinstance(share, (int, float)) or not 0.0 <= share <= 1.0:
+            raise ValueError(f"indicators_settlement_units_{key} must lie in [0, 1], got {share!r}")
+    return settings
+
+
+def layer_sha256(path) -> str:
+    """sha256 of a settlement unit layer: one file (e.g. GeoPackage), a shapefile with its sibling
+    files of the same stem (.dbf holds the type ids), or every file of a layer directory (e.g. an
+    Esri file geodatabase).
+
+    Several files are hashed over their names and raw bytes in sorted order, so a renamed or
+    changed member changes the digest.
+    """
+    path = Path(path)
+    if path.is_file() and path.suffix.lower() != ".shp":
+        return synpp_tokens.file_sha256(path)
+    if path.is_file():
+        root, members = path.parent, [p for p in path.parent.iterdir() if p.is_file() and p.stem == path.stem]
+    elif path.is_dir():
+        root, members = path, [p for p in path.rglob("*") if p.is_file()]
+    else:
+        raise FileNotFoundError(f"indicators_settlement_units_path: {path} does not exist")
+    digest = hashlib.sha256()
+    for member in sorted(members):
+        digest.update(member.relative_to(root).as_posix().encode("utf-8"))
+        digest.update(synpp_tokens.file_sha256(member).encode("ascii"))
+    return digest.hexdigest()
+
+
+def check_home_outside_share(home_counts: dict, limit: float, layer_path) -> None:
+    """Raise when more resident homes than ``limit`` lie in no settlement unit.
+
+    Homes are buildings and settlement units are merged building footprints: almost every home
+    must lie in a unit. A high share means a wrong layer, a wrong CRS or a layer that covers only
+    part of the study area.
+    """
+    share = home_counts["outside_settlement_units_share"]
+    if share > limit:
+        raise ValueError(
+            f"settlement_type: {100.0 * share:.2f}% of the resident homes lie in no settlement unit of {layer_path} "
+            f"(bound indicators_settlement_units_max_home_outside_share={limit}); check the layer, its CRS and its "
+            "coverage of the study area")
+
+
+def link_inside_shares(link_zones: pd.DataFrame, links: pd.DataFrame, limit: float) -> dict:
+    """Share of the territory's links that start inside a settlement unit, by count and by car vehicle-km.
+
+    A link is placed by its first vertex; a unit is merged building footprints, which often hold no
+    road space. Below ``limit`` the link-based values by settlement type (TS01, CI14, US06, US10)
+    describe only a small part of the traffic, so the stage warns (it does not raise: the layer may be
+    right and the roads simply lie between the footprints).
+    """
+    column = link_zones[_zones.SETTLEMENT_TYPE_SYSTEM].to_numpy()
+    territory = column != _zones.UNASSIGNED
+    inside = territory & (column != _zones.OUTSIDE_SETTLEMENT_UNITS)
+    vehicle_km = (links["vol_car"].astype(float) * links["length"].astype(float) / 1000.0).to_numpy()
+    territory_km = float(vehicle_km[territory].sum())
+    shares = {
+        "inside_share_of_territory_links": float(inside.sum()) / territory.sum() if territory.sum() else 0.0,
+        "inside_share_of_territory_car_vehicle_km": float(vehicle_km[inside].sum()) / territory_km if territory_km else 0.0,
+        "min_link_inside_share": limit,
+    }
+    logger.info("%s settlement_type, links in the territory: %.2f%% start inside a unit, carrying %.2f%% of the car "
+                "vehicle-km", _LOG_TAG, 100.0 * shares["inside_share_of_territory_links"],
+                100.0 * shares["inside_share_of_territory_car_vehicle_km"])
+    if min(shares["inside_share_of_territory_links"], shares["inside_share_of_territory_car_vehicle_km"]) < limit:
+        logger.warning("%s settlement_type: below %.0f%% of the territory's links or car vehicle-km start inside a "
+                       "settlement unit (indicators_settlement_units_min_link_inside_share); TS01, CI14, US06 and "
+                       "US10 by settlement type describe only the traffic on links starting inside a unit",
+                       _LOG_TAG, 100.0 * limit)
+    return shares
+
+
+def _settlement_type_counts(label: str, zones: pd.DataFrame) -> dict:
+    """Counts and shares of points inside a settlement unit, outside every unit and unassigned."""
+    column = zones[_zones.SETTLEMENT_TYPE_SYSTEM]
+    total = int(len(column))
+    unassigned = int((column == _zones.UNASSIGNED).sum())
+    outside = int((column == _zones.OUTSIDE_SETTLEMENT_UNITS).sum())
+    inside = total - unassigned - outside
+    counts = {"total": total, "inside_settlement_unit": inside, "outside_settlement_units": outside,
+              "unassigned": unassigned}
+    for key in ("inside_settlement_unit", "outside_settlement_units", "unassigned"):
+        counts[f"{key}_share"] = counts[key] / total if total else 0.0
+    logger.info("%s settlement_type, %s: inside a unit %d/%d (%.2f%%), outside every unit %d (%.2f%%), "
+                "unassigned %d (%.2f%%)", _LOG_TAG, label, inside, total, 100.0 * counts["inside_settlement_unit_share"],
+                outside, 100.0 * counts["outside_settlement_units_share"], unassigned, 100.0 * counts["unassigned_share"])
+    return counts
 
 
 def _check_unassigned(label: str, zones: pd.DataFrame, limit: float, counts: dict) -> None:
@@ -162,8 +309,39 @@ def execute(context):
     municipalities = _zones.build_municipalities(context.stage(MUNICIPALITIES_STAGE), context.stage(REGIOSTAR_STAGE))
     areas = _zones.zone_areas_km2(municipalities)
 
+    settlement = read_settlement_unit_settings(context)
+    zone_systems = _zones.active_zone_systems(settlement is not None)
+    units, settlement_report = None, None
+    if settlement is not None:
+        units, unit_counts = _zones.read_settlement_units(settlement["path"], settlement["type_column"],
+                                                          settlement["layer_name"])
+        type_areas, unit_counts["units_outside_municipalities"] = _zones.settlement_type_areas_km2(units, municipalities)
+        areas.update(type_areas)
+        settlement_report = {
+            "path": str(settlement["path"]), "layer_name": settlement["layer_name"],
+            "sha256": layer_sha256(settlement["path"]), "version": settlement["version"],
+            "type_column": settlement["type_column"],
+            "max_home_outside_share": settlement["max_home_outside_share"],
+            "min_link_inside_share": settlement["min_link_inside_share"],
+            **unit_counts, "points_in_several_units": 0,
+            "type_area_km2": {zone_id: area for (_system, zone_id), area in sorted(type_areas.items())},
+        }
+        logger.info("%s settlement_type zone system on: %s (version %s), %d units of %d types, %d invalid geometries "
+                    "repaired, %d units wholly outside the municipalities", _LOG_TAG, settlement["path"],
+                    settlement["version"], unit_counts["units"], unit_counts["types"],
+                    unit_counts["invalid_geometries_repaired"], unit_counts["units_outside_municipalities"])
+        if unit_counts["invalid_geometries_repaired"]:
+            logger.warning("%s %d settlement units had an invalid geometry and were repaired with make_valid",
+                           _LOG_TAG, unit_counts["invalid_geometries_repaired"])
+
     def assign(x, y):
-        return _zones.assign_points(x, y, municipalities)
+        zones = _zones.assign_points(x, y, municipalities)
+        if units is not None:
+            types, in_several = _zones.settlement_types_of_points(
+                x, y, units, zones["study_area"].to_numpy() != _zones.UNASSIGNED)
+            zones[_zones.SETTLEMENT_TYPE_SYSTEM] = types
+            settlement_report["points_in_several_units"] += in_several
+        return zones
 
     persons = _tables.read_persons(archive)
     residents = persons[_groups.resident_mask(persons)].reset_index(drop=True)
@@ -182,6 +360,10 @@ def execute(context):
     home = home.set_index("person").loc[residents["person"]].reset_index()
     home_zones = assign(home["home_x"].to_numpy(), home["home_y"].to_numpy())
     _check_unassigned("resident homes", home_zones, settings["max_unassigned_share"], counts)
+    if settlement_report is not None:
+        settlement_report["resident_homes"] = _settlement_type_counts("resident homes", home_zones)
+        check_home_outside_share(settlement_report["resident_homes"], settlement["max_home_outside_share"],
+                                 settlement["path"])
 
     trips, legs = _tables.read_trips(archive), _tables.read_legs(archive)
     metrics = _behaviour.person_metrics(residents, trips, legs, settings["modes"])
@@ -211,7 +393,7 @@ def execute(context):
     ], axis=1)
     ratios = [*_behaviour.ratios(settings["modes"]), *_structure.ratios(settings), *_traffic.fleet_ratios()]
     metric_columns = sorted({column for ratio in ratios for column in (ratio.numerator, ratio.denominator)})
-    sums = _aggregate.cell_sums(person_frame, metric_columns, list(_zones.ZONE_SYSTEMS),
+    sums = _aggregate.cell_sums(person_frame, metric_columns, zone_systems,
                                 list(_groups.GROUP_DIMENSIONS), list(settings["grid_group_dimensions"]))
     person_rows = _aggregate.ratios_to_long(sums, ratios, settings["min_persons_per_cell"])
 
@@ -220,6 +402,10 @@ def execute(context):
     link_zones = assign(link_coordinates["x"].to_numpy(), link_coordinates["y"].to_numpy())
     counts["links_outside_municipalities"] = int((link_zones["gemeinde"] == _zones.UNASSIGNED).sum())
     counts["links_total"] = int(len(links))
+    if settlement_report is not None:
+        settlement_report["links"] = _settlement_type_counts("links", link_zones)
+        settlement_report["links"].update(
+            link_inside_shares(link_zones, links, settlement["min_link_inside_share"]))
     workplace_zones = assign(workplaces["coord_x"].to_numpy(), workplaces["coord_y"].to_numpy())
     facility_zones = assign(facilities["x"].to_numpy(), facilities["y"].to_numpy())
     for label, frame in (("workplaces", workplace_zones), ("facility_types", facility_zones)):
@@ -234,14 +420,14 @@ def execute(context):
         *_structure.zone_totals(residents_zones=home_zones, workplaces_zones=workplace_zones,
                                 facility_zones=facility_zones, node_zones=node_zones, lane_km_zones=lane_frame,
                                 areas=areas, scale=scale, mix_types=list(settings["mix_activity_types"]),
-                                zone_systems=list(_zones.ZONE_SYSTEMS)),
-        *_traffic.road_vehicle_km(links, link_zones, scale, list(_zones.ZONE_SYSTEMS)),
+                                zone_systems=zone_systems),
+        *_traffic.road_vehicle_km(links, link_zones, scale, zone_systems),
         *_traffic.transit_vehicle_km(schedule, links),
         *_eu_umi.su1_rows(person_frame, settings["eu_su1_mode_classes"], [*settings["modes"], "other"], scale,
-                          list(_zones.ZONE_SYSTEMS)),
+                          zone_systems),
     ]
     fleet_rows, fleet_counts = _eu_umi.su2_rows(
-        fleet, pd.concat([residents[["person"]], home_zones], axis=1), scale, list(_zones.ZONE_SYSTEMS))
+        fleet, pd.concat([residents[["person"]], home_zones], axis=1), scale, zone_systems)
     access_rows, access_counts = _eu_umi.ac1_rows(schedule, settings["eu_ac1_peak_windows_seconds"])
     total_rows.extend(fleet_rows)
     total_rows.extend(access_rows)
@@ -269,6 +455,12 @@ def execute(context):
     stage_dir = Path(context.path())
     long.to_csv(stage_dir / LONG_FILE_NAME, index=False)
     relations.to_csv(stage_dir / RELATIONS_FILE_NAME, index=False)
+    link_zone_table = pd.concat([links[["link"]].reset_index(drop=True),
+                                 link_zones[zone_systems].reset_index(drop=True)], axis=1)
+    link_zone_table.to_csv(stage_dir / LINK_ZONES_FILE_NAME, index=False)
+    pd.DataFrame([{"zone_system": system, "zone_id": zone_id, "area_km2": area}
+                  for (system, zone_id), area in sorted(areas.items())],
+                 columns=["zone_system", "zone_id", "area_km2"]).to_csv(stage_dir / ZONE_AREAS_FILE_NAME, index=False)
     report = {
         "stage": __name__,
         "classification": "model output; compared to no reference value",
@@ -284,11 +476,18 @@ def execute(context):
         "low_sample_rows": int(long["low_sample"].sum()),
         "crs": {"model": _zones.MODEL_CRS, "grid": _zones.GRID_CRS},
     }
+    if settlement_report is not None:
+        # Only when on: a run without the zone system keeps the report content unchanged.
+        if settlement_report["points_in_several_units"]:
+            logger.warning("%s %d assigned points lie in more than one settlement unit (overlapping units); each took "
+                           "the first unit of the layer", _LOG_TAG, settlement_report["points_in_several_units"])
+        report["settlement_units"] = settlement_report
     with open(stage_dir / REPORT_FILE_NAME, "w", encoding="utf-8") as handle:
         json.dump(report, handle, indent=2, sort_keys=True, default=_json_default)
     logger.info("%s %d rows, %d indicators, %d residents in %.0f s; report %s", _LOG_TAG, len(long), len(produced),
                 counts["residents"], time.monotonic() - started, stage_dir / REPORT_FILE_NAME)
     return {"long_path": LONG_FILE_NAME, "relations_path": RELATIONS_FILE_NAME, "report_path": REPORT_FILE_NAME,
+            "link_zones_path": LINK_ZONES_FILE_NAME, "zone_areas_path": ZONE_AREAS_FILE_NAME,
             "sample_size": sample_size, "residents": counts["residents"],
             "residents_scaled": counts["residents"] * scale}
 
