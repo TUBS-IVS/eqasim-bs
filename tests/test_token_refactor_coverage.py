@@ -196,8 +196,16 @@ def test_the_audit_still_recognises_the_structured_form(source_hashing_stages, r
     # is not walked a third time (about 30 s). ``main`` is called in process, ``build_report`` is
     # pinned to that shared report of this repository.
     audit = _load_audit()
-    monkeypatch.setattr(audit, "build_report", lambda repo: real_repository_audit_report)
+    seen_roots = []
+
+    def shared_report(repo):
+        # main must hand the repository it was given to the audit, not another root
+        seen_roots.append(pathlib.Path(repo).resolve())
+        return real_repository_audit_report
+
+    monkeypatch.setattr(audit, "build_report", shared_report)
     assert audit.main([str(REPO)]) == 0
+    assert seen_roots == [REPO.resolve()]
     stdout = capsys.readouterr().out
     line = next(l for l in stdout.splitlines() if l.startswith("stages whose validate() hashes source:"))
     assert int(line.rsplit(":", 1)[1]) == EXPECTED_SOURCE_HASHING_STAGES
