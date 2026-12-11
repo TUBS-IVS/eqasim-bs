@@ -3866,12 +3866,12 @@ package:
     pandas: '*'
     pytest: '>=8.4.2'
     scipy: '*'
-  url: git+https://github.com/TUBS-IVS/chainsolvers.git@0f4ee96ae4c780658ef38bf91e05c59ed331763e
+  url: git+https://github.com/TUBS-IVS/chainsolvers.git@74bdd2b0c57d4956cf6a315f087321e8805eb3b5
   hash:
-    sha256: 0f4ee96ae4c780658ef38bf91e05c59ed331763e
+    sha256: 74bdd2b0c57d4956cf6a315f087321e8805eb3b5
   source:
     type: url
-    url: git+https://github.com/TUBS-IVS/chainsolvers.git@0f4ee96ae4c780658ef38bf91e05c59ed331763e
+    url: git+https://github.com/TUBS-IVS/chainsolvers.git@74bdd2b0c57d4956cf6a315f087321e8805eb3b5
   category: main
   optional: false
 - name: cryptography

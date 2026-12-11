@@ -26,7 +26,7 @@ The `--no-deps` flag is required: the conda lock already provides the complete
 base graph and the requirements file captures only packages that the production
 server installed through pip. For an offline WSL host, prefetch or mirror the
 artifact URLs in the two files. The `chainsolvers` entry is the exact VCS commit
-`0f4ee96ae4c780658ef38bf91e05c59ed331763e`; stage that checkout or an equivalent
+`74bdd2b0c57d4956cf6a315f087321e8805eb3b5`; stage that checkout or an equivalent
 archive before the pip step.
 
 The pip layer intentionally overrides some conda-installed packages. In
