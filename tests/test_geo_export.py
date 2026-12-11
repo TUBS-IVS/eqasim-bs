@@ -1,3 +1,5 @@
+import logging
+
 import fiona
 import geopandas as gpd
 import pandas as pd
@@ -50,6 +52,27 @@ def test_write_geo_package_returns_agg_path_keys(tmp_path):
         person_spec=[("age", "numeric")], household_spec=[], vehicle_spec=[])
     assert "agg_gemeinde" in paths
     assert "agg_kreis" in paths
+
+
+def test_write_geo_package_warns_about_spec_columns_the_table_lacks(tmp_path, caplog):
+    """A spec column the table does not carry is not aggregated; the export says so at WARNING
+    (the vehicle spec named three columns the fleet never wrote, unnoticed at INFO)."""
+    persons = gpd.GeoDataFrame(
+        {"person_id": [1], "ars5": ["03101"], "commune_id": ["03101000"], "age": [30]},
+        geometry=[Point(605000, 5790000)], crs="EPSG:25832")
+    kreis_poly = gpd.GeoDataFrame(
+        {"ars5": ["03101"]},
+        geometry=[Polygon([(604000, 5789000), (606000, 5789000),
+                           (606000, 5791000), (604000, 5791000)])], crs="EPSG:25832")
+    with caplog.at_level(logging.INFO, logger=GE.LOGGER.name):
+        GE.write_geo_package(
+            out_dir=tmp_path, persons=persons, households=persons.iloc[:0],
+            vehicles=None, gemeinde_poly=kreis_poly.rename(columns={"ars5": "commune_id"}),
+            kreis_poly=kreis_poly,
+            person_spec=[("age", "numeric"), ("not_a_column", "categorical")],
+            household_spec=[], vehicle_spec=[])
+    warnings = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
+    assert any("persons" in m and "not_a_column" in m and "1/2" in m for m in warnings)
 
 
 def test_write_layers_creates_gpkg_and_csv(tmp_path):

@@ -184,6 +184,19 @@ def test_v2_per_kreis_bev_share_within_abs_001(v2_output_with_hsn):
         )
 
 
+def test_geo_export_vehicle_spec_names_only_columns_of_the_fleet(v2_output_with_hsn):
+    """Every column of the explorer's default vehicle spec exists in the fleet output.
+
+    The spec named ``euro_norm``, ``fuel`` and ``power_kw`` while the fleet writes ``euro_class``,
+    ``powertrain`` and ``engine_power_kw``: the three aggregates were skipped in every run
+    (postmortem prod100_cold_20261205).
+    """
+    from braunschweig.analysis.population_validation import geo_export
+
+    absent = [col for col, _kind in geo_export.DEFAULT_VEHICLE_SPEC if col not in v2_output_with_hsn.columns]
+    assert not absent, f"geo_export.DEFAULT_VEHICLE_SPEC names columns the fleet does not write: {absent}"
+
+
 def test_v2_provenance_columns_present(v2_output_with_hsn):
     """All three provenance columns must be present in the full v2 pipeline output.
 
