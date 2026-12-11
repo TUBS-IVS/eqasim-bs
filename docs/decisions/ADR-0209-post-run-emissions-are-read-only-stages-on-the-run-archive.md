@@ -273,6 +273,13 @@ already carries the contrib's level-of-service suffixes (`Satur.`, `St+Go`, `St+
   by 1 / sample size; not cut at 24:00; the road types above; the pre-check of `braunschweig.emissions.inputs`
   covers the view's road types, not the tool's `unclassified` ramps, so a missing key on a ramp ends the tool
   inside the events. The size of the file on a 100 % archive and with 5.1 tables is not measured.
+- **C4a. Settings the tool fixes in code (implementing session, review of #738).** `RunComputeEmissionsEvents`
+  (eqasim-java-bs ae6a10a) sets the consistency level to `consistent` and the lookup to
+  `tryDetailedThenTechnologyAverageThenAverageTable` (both detailed tables named) or `directlyTryAverageTable`,
+  after reading the config. The stage refuses a configured `emissions_lookup_behavior` or
+  `emissions_table_consistency_check` that differs, and a single detailed table, because the pre-check of
+  `braunschweig.emissions.inputs` and the report would otherwise describe another lookup than the file holds.
+  Reverse by recording the tool's values in the report instead of refusing.
 - **C5. Stage name `braunschweig.emissions.vehicle_link_events` (implementing session):**
   `braunschweig.emissions.events` is taken by the MATSim tool. Reverse by renaming the module and its record.
 
