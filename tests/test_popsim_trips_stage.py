@@ -7,6 +7,7 @@ jitter preserves within-person trip ordering.
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 
@@ -857,6 +858,88 @@ def test_run_with_srv_mapped_uses_the_model():
     assert (out[OFFSET_COLUMN].abs() > 450.0).any()
 
 
+def _persons_and_wege_with_early_and_late_workers():
+    """The six workers of ``_persons_and_wege_with_person_attributes`` plus an early and a late one.
+
+    Person 7 works an early shift (arrives 06:00, leaves 14:00) and person 8 a late shift (arrives
+    14:00, leaves 22:00); both fit the ``early`` / ``late`` stay windows of
+    ``braunschweig.calibration.work_time_classes`` (arrival, departure and stay length), and every
+    other worker is ``other``.
+    """
+    persons, wege = _persons_and_wege_with_person_attributes()
+    extra_persons = pd.DataFrame({
+        "person_id": [7, 8], "H_ID": [70, 80], "P_ID": [1, 1], "HP_ALTER": [46, 47],
+        "P_TAET": [1, 1], "age": [46, 47], "employed": [True, True], "ZENSUS100m": ["c1"] * 2})
+    rows = []
+    # (household, leaves home at, arrives at work at, leaves work at), clock times as (hour, minute)
+    for household_id, (out_hour, out_minute), (in_hour, in_minute), back_hour in (
+            (70, (5, 50), (6, 0), 14), (80, (13, 50), (14, 0), 22)):
+        rows += [
+            {"H_ID": household_id, "P_ID": 1, "W_ID": 1, "W_ZWECK": 1, "hvm_imp": 4,
+             "W_FOLGETAG": 0, "W_SZS": out_hour, "W_SZM": out_minute, "W_AZS": in_hour,
+             "W_AZM": in_minute, "wegkm_imp": 12.0, "wegmin_imp1": 10.0, "W_GEW": 1.0},
+            {"H_ID": household_id, "P_ID": 1, "W_ID": 2, "W_ZWECK": 8, "hvm_imp": 4,
+             "W_FOLGETAG": 0, "W_SZS": back_hour, "W_SZM": 0, "W_AZS": back_hour, "W_AZM": 20,
+             "wegkm_imp": 12.0, "wegmin_imp1": 20.0, "W_GEW": 1.0},
+        ]
+    return (pd.concat([persons, extra_persons], ignore_index=True),
+            pd.concat([wege, pd.DataFrame(rows)], ignore_index=True))
+
+
+def _run_srv_mapped_with_early_and_late_workers(**keyword):
+    from braunschweig.popsim.departure_time_model import load_departure_time_reference
+
+    persons, wege = _persons_and_wege_with_early_and_late_workers()
+    # min_model_n=1: the eight-person fixture is far below the production ranking-base size (see
+    # test_run_with_srv_mapped_uses_the_model).
+    return trips_stage.run(
+        persons, wege, random_seed=20260910, departure_time_model="srv_mapped",
+        departure_time_reference=load_departure_time_reference(SRV_REFERENCE_DIR),
+        departure_time_min_model_n=1, **keyword)
+
+
+def test_run_keeps_every_work_time_class():
+    """With the class guard on, the model moves no worker into another work-time class, early and
+    late shift workers included (issue #709). The class is read at the recorded offset (the
+    written table) and at offset 0 (the table as built, before the model)."""
+    from braunschweig.popsim.departure_time_model import OFFSET_COLUMN, classes_at_offset
+
+    table = _run_srv_mapped_with_early_and_late_workers(departure_time_keep_work_time_class=True)
+    offset = table.groupby("person_id")[OFFSET_COLUMN].first()
+    before = classes_at_offset(table, -offset)
+    after = classes_at_offset(table, 0.0 * offset)
+    assert before.loc[[7, 8]].tolist() == ["early", "late"]      # the fixture does carry shifts
+    assert (before == after).all()
+    # The shift workers were moved (de-rounded), not all left on the last step "unshifted".
+    assert (offset.loc[[7, 8]] != 0).any()
+
+    # What run() hands execute() for the stage info: strict JSON, with the guard's counts.
+    info = table.attrs[trips_stage.DEPARTURE_TIME_INFO_KEY]
+    json.dumps(info, allow_nan=False)
+    assert info["model"] == "srv_mapped" and info["n_persons"] == len(offset)
+    by_class = info["class_guard"]["by_class"]
+    assert by_class["early"]["persons"] == by_class["late"]["persons"] == 1
+    assert sum(entry["persons"] for entry in by_class.values()) == len(offset)
+
+
+def test_run_without_the_guard_is_todays_table():
+    """The OFF path: keyword False is byte-identical to the call without the keyword."""
+    default = _run_srv_mapped_with_early_and_late_workers()
+    explicit = _run_srv_mapped_with_early_and_late_workers(
+        departure_time_keep_work_time_class=False)
+    pd.testing.assert_frame_equal(default, explicit)
+
+
+def test_run_without_the_guard_moves_a_shift_worker_out_of_the_class():
+    """Positive control of the test above: on this fixture the unguarded model DOES move a shift
+    worker out of the class, so the guarded run keeps the class by the guard and not by luck."""
+    from braunschweig.popsim.departure_time_model import OFFSET_COLUMN, classes_at_offset
+
+    table = _run_srv_mapped_with_early_and_late_workers()
+    offset = table.groupby("person_id")[OFFSET_COLUMN].first()
+    assert not (classes_at_offset(table, -offset) == classes_at_offset(table, 0.0 * offset)).all()
+
+
 def test_run_rejects_an_unknown_departure_time_model():
     persons, wege = _persons_and_wege_with_person_attributes()
     with pytest.raises(ValueError, match="unknown model"):
@@ -877,8 +960,121 @@ def test_trips_stage_configure_registers_the_departure_time_keys():
     assert ctx.calls[KEY_DEPARTURE_TIME_MIN_MODEL_N] == DEFAULT_DEPARTURE_TIME_MIN_MODEL_N
     assert (ctx.calls[KEY_DEPARTURE_TIME_MAX_MEDIAN_SHIFT_HOURS]
             == DEFAULT_DEPARTURE_TIME_MAX_MEDIAN_SHIFT_HOURS)
+    # The class guard (issue #709) is declared on; execute hands it to build_trips.
+    from braunschweig.popsim.stage.config_keys import KEY_DEPARTURE_TIME_KEEP_WORK_TIME_CLASS
+    assert ctx.calls[KEY_DEPARTURE_TIME_KEEP_WORK_TIME_CLASS] is True
     # The reference lives under data_path; the stage must declare that key to read it.
     assert "data_path" in ctx.calls
+
+
+@pytest.mark.parametrize("configured", [True, False])
+def test_execute_and_the_mid_adapter_hand_the_class_guard_to_run(monkeypatch, configured):
+    """The class guard travels config -> ``execute`` -> ``build_trips`` of the active source -> ``run``
+    (issue #709); a link that dropped it would leave the production switch without effect."""
+    from braunschweig.popsim import sources
+    from braunschweig.popsim.stage.config_keys import (KEY_DEPARTURE_TIME_KEEP_WORK_TIME_CLASS,
+                                                       KEY_KEEP_OVERNIGHT_OPEN_ENDS)
+
+    persons, wege = _persons_and_wege()
+    seen = {}
+
+    def fake_run(*_args, **kwargs):
+        seen["run"] = kwargs["departure_time_keep_work_time_class"]
+        return pd.DataFrame()
+
+    monkeypatch.setattr(trips_stage, "run", fake_run)
+    sources.get_source("mid").build_trips(
+        persons, wege, random_seed=1, departure_time_keep_work_time_class=configured)
+    assert seen.pop("run") is configured
+
+    class _Source:
+        name = "recording"
+
+        def load_donor(self, _mid_dir):
+            return None, None, wege
+
+        def build_trips(self, *_args, **kwargs):
+            seen["build_trips"] = kwargs["departure_time_keep_work_time_class"]
+            return pd.DataFrame()
+
+    monkeypatch.setattr(sources, "get_source", lambda _name: _Source())
+    ctx = _RecordingConfigureContext()
+    trips_stage.configure(ctx)
+    values = dict(ctx.calls)
+    values.update({"random_seed": 1, "data_path": "unused", "braunschweig.population.popsim.mid_dir": "unused",
+                   KEY_DEPARTURE_TIME_KEEP_WORK_TIME_CLASS: configured,
+                   # the overnight answers file is not part of this plumbing test
+                   KEY_KEEP_OVERNIGHT_OPEN_ENDS: False})
+
+    class _ExecuteContext:
+        def config(self, key):
+            return values[key]
+
+        def stage(self, name):
+            assert name == "persons"
+            return persons
+
+        def set_info(self, name, value):
+            pass
+
+    trips_stage.execute(_ExecuteContext())
+    assert seen["build_trips"] is configured
+
+
+@pytest.mark.parametrize("model, carried", [("derounded", True), ("eqasim_uniform", False),
+                                             ("derounded", False)])
+def test_execute_reports_the_departure_time_diagnostics_as_stage_info(monkeypatch, model, carried):
+    """``execute`` moves what ``run`` attached to the trip table into the stage info (persisted by
+    synpp in pipeline.json, so a run manifest can cite the class guard), and takes it off the
+    returned frame. ``None`` is legitimate only for the eqasim jitter (an adapter such as ENTD
+    applies it itself); for a model of this module a missing record raises."""
+    from braunschweig.popsim import sources
+    from braunschweig.popsim.stage.config_keys import (KEY_DEPARTURE_TIME_MODEL,
+                                                       KEY_KEEP_OVERNIGHT_OPEN_ENDS)
+
+    persons, wege = _persons_and_wege()
+    record = {"model": model, "n_persons": 2, "n_persons_by_level": {},
+              "class_guard": {"by_class": {}, "n_class_changed": 0,
+                              "n_persons_mapping_applied": None}}
+    built = pd.DataFrame({"person_id": [1, 2]})
+    if carried:
+        built.attrs[trips_stage.DEPARTURE_TIME_INFO_KEY] = record
+
+    class _Source:
+        name = "recording"
+
+        def load_donor(self, _mid_dir):
+            return None, None, wege
+
+        def build_trips(self, *_args, **_kwargs):
+            return built
+
+    monkeypatch.setattr(sources, "get_source", lambda _name: _Source())
+    ctx = _RecordingConfigureContext()
+    trips_stage.configure(ctx)
+    values = dict(ctx.calls)
+    values.update({"random_seed": 1, "data_path": "unused",
+                   "braunschweig.population.popsim.mid_dir": "unused",
+                   KEY_DEPARTURE_TIME_MODEL: model, KEY_KEEP_OVERNIGHT_OPEN_ENDS: False})
+    info = {}
+
+    class _ExecuteContext:
+        def config(self, key):
+            return values[key]
+
+        def stage(self, name):
+            return persons
+
+        def set_info(self, name, value):
+            info[name] = value
+
+    if model != "eqasim_uniform" and not carried:
+        with pytest.raises(RuntimeError, match=trips_stage.DEPARTURE_TIME_INFO_KEY):
+            trips_stage.execute(_ExecuteContext())
+        return
+    assert trips_stage.execute(_ExecuteContext()) is built
+    assert info == {trips_stage.DEPARTURE_TIME_INFO_KEY: record if carried else None}
+    assert trips_stage.DEPARTURE_TIME_INFO_KEY not in built.attrs
 
 
 def test_departure_time_model_default_agrees_with_the_model_module():
@@ -948,13 +1144,14 @@ def test_execute_hands_the_mid_trip_build_the_wege_without_the_unused_columns(tm
     persons, wege = _persons_and_wege_with_person_attributes()
     delivered = _with_unused_mid_wege_columns(wege)
     handed = {}
+    built = pd.DataFrame({"built": ["trip table"]})
 
     def load_donor(self, data_dir, **kwargs):
         return pd.DataFrame({"H_ID": [10]}), pd.DataFrame({"P_ID": [1]}), delivered
 
     def build_trips(self, persons_frame, donor_trips, **kwargs):
         handed["donor_trips"] = donor_trips
-        return "built trip table"
+        return built
 
     monkeypatch.setattr(MidSource, "load_donor", load_donor)
     monkeypatch.setattr(MidSource, "build_trips", build_trips)
@@ -974,7 +1171,10 @@ def test_execute_hands_the_mid_trip_build_the_wege_without_the_unused_columns(tm
             assert name == "persons", name
             return persons
 
-    assert trips_stage.execute(_ExecuteContext()) == "built trip table"
+        def set_info(self, name, value):
+            pass
+
+    assert trips_stage.execute(_ExecuteContext()) is built
     assert not set(UNUSED_MID_WEGE_COLUMNS) & set(handed["donor_trips"].columns)
     pd.testing.assert_frame_equal(handed["donor_trips"], wege)
 
@@ -1252,6 +1452,7 @@ def test_execute_reads_the_answers_only_when_the_flag_is_on(tmp_path, monkeypatc
     persons, wege, answers = _overnight_fixture(2)
     loaded = []
     handed = {}
+    built = pd.DataFrame({"built": [True]})
 
     def load_answers(mid_dir, *, max_no_answer_share):
         loaded.append((mid_dir, max_no_answer_share))
@@ -1259,7 +1460,7 @@ def test_execute_reads_the_answers_only_when_the_flag_is_on(tmp_path, monkeypatc
 
     def build_trips(self, persons_frame, donor_trips, **kwargs):
         handed.update(kwargs)
-        return "built"
+        return built
 
     monkeypatch.setattr(overnight_open_end, "load_overnight_answers", load_answers)
     monkeypatch.setattr(MidSource, "load_donor",
@@ -1280,13 +1481,16 @@ def test_execute_reads_the_answers_only_when_the_flag_is_on(tmp_path, monkeypatc
 
             def stage(self, name):
                 return persons
+
+            def set_info(self, name, value):
+                pass
         return trips_stage.execute(_Ctx())
 
     loaded.clear()
-    assert execute_with(False) == "built"
+    assert execute_with(False) is built
     assert loaded == [] and handed["keep_overnight_open_ends"] is False
     assert handed["overnight_answers"] is None
-    assert execute_with(True) == "built"
+    assert execute_with(True) is built
     # the warn threshold reaches the loader from the declared (default) config value
     assert loaded == [(str(tmp_path), 0.20)] and handed["keep_overnight_open_ends"] is True
     assert handed["overnight_answers"] is answers

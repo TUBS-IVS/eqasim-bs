@@ -16,5 +16,14 @@ pipelines:
 production: true
 inputs:
 - lsn_kitas
+- kita_site_supplements
 features:
 - building_potentials_education
+notes: |-
+  Besides the OSM kindergarten POIs the stage reads the researched establishments of
+  kita_site_supplements (config key kita_site_supplements_path), so that every LSN unit places its
+  register total: the researched list of a supplemented unit is complete (its OSM sites get no
+  places), each researched point must lie inside a municipality of its unit (data.spatial.municipalities),
+  and a unit with places and no site at all raises. Rules, cause and the ASSUMPTIONs:
+  docs/decisions/ADR-0229-education-sites-with-own-buildings-are-counted-once.md, section
+  "Kindergarten units without any site". The log lines start with "[kita]" and "[kita_facilities]".
