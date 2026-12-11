@@ -178,6 +178,10 @@ DEFAULT_MIN_CELL_TRIPS = 30
 DEFAULT_BOOTSTRAP_REPLICATES = 200
 #: Seed of the bootstrap draws; any fixed value (the issue number), recorded in the table header.
 DEFAULT_BOOTSTRAP_SEED = 748
+#: Largest temporary array (elements, float64) of the replicate sums: the rows times the replicates
+#: of one chunk. Bounds the memory of a large (model) trip table; chunking does not change a value,
+#: because every replicate column sums the same rows in the same order.
+BOOTSTRAP_CHUNK_ELEMENTS = 25_000_000
 
 # --------------------------------------------------------------------------- columns
 HOUSEHOLD_COLUMN = "household_id"
@@ -405,7 +409,14 @@ def _cell_shares(trips: pd.DataFrame, weight: str, area_column: str, category_co
     point = np.zeros((len(cells), len(categories)))
     np.add.at(point, (cell_id, category_id), weights)
     replicate = np.zeros((len(cells), len(categories), n_replicates))
-    np.add.at(replicate, (cell_id, category_id), weights[:, None] * counts[rows["household"].to_numpy(), :])
+    household = rows["household"].to_numpy()
+    chunk = max(1, min(n_replicates, BOOTSTRAP_CHUNK_ELEMENTS // max(len(rows), 1)))
+    logger.info("%s bootstrap: %d replicates over %d households and %d rows; household draws %.1f MB, replicate "
+                "sums in chunks of %d replicates (%.1f MB each)", _LOG_TAG, n_replicates, counts.shape[0], len(rows),
+                counts.nbytes / 1e6, chunk, 8.0 * len(rows) * chunk / 1e6)
+    for start in range(0, n_replicates, chunk):
+        stop = min(start + chunk, n_replicates)
+        np.add.at(replicate[:, :, start:stop], (cell_id, category_id), weights[:, None] * counts[household, start:stop])
     with np.errstate(invalid="ignore", divide="ignore"):
         share = point / point.sum(axis=1, keepdims=True)
         replicate_share = replicate / replicate.sum(axis=1, keepdims=True)

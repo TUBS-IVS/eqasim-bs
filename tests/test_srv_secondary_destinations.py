@@ -226,6 +226,18 @@ def test_standard_error_is_seeded_and_reproducible():
     assert 0.065 < se < 0.093
 
 
+def test_bootstrap_in_replicate_chunks_gives_the_same_table(monkeypatch):
+    """The replicate sums are built in chunks to bound the memory of large model tables; a chunk
+    boundary must not change a single value (each replicate column sums the same rows in order)."""
+    rows = ([(h, GIFHORN, GIFHORN if h % 3 else BRAUNSCHWEIG, 1.0 + h % 4) for h in range(60) for _ in range(2)]
+            + [(100 + h, WOLFENBUETTEL, WOLFSBURG if h % 2 else WOLFENBUETTEL, 2.0) for h in range(40)])
+    trips = _trips(rows)
+    whole = D.destination_shares(trips, "weight", min_cell_trips=5, n_replicates=23, seed=7)
+    monkeypatch.setattr(D, "BOOTSTRAP_CHUNK_ELEMENTS", 50)  # a few replicates per chunk, chunks of uneven size
+    chunked = D.destination_shares(trips, "weight", min_cell_trips=5, n_replicates=23, seed=7)
+    pd.testing.assert_frame_equal(chunked, whole, check_exact=True)
+
+
 @pytest.mark.skipif(not all((RAW_SRV / name).is_file() for name in RAW_FILES),
                     reason="the SrV raw microdata is local-only (set EQASIM_BS_SHIFT_DAYS_DATA_DIR)")
 def test_committed_table_matches_a_fresh_extraction(tmp_path):
