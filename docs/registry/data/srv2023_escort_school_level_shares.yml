@@ -23,7 +23,7 @@ storage:
   committed: true
   local_only: false
 verification:
-  verifier_entry: B16
+  verifier_entry: B17
   notes: |
     Committed with the checkout (git add -f past the eqasim-data/* rule, under the SrV aggregate entry of the
     .gitignore comment). tests/test_derive_escort_location_weights.py builds the table from synthetic raw rows
