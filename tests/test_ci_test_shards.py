@@ -62,11 +62,15 @@ def test_plan_reports_missing_and_stale_file_weights_without_polluting_json(monk
     weights = {paths[0]: 0, "tests/test_deleted.py": 30}
     monkeypatch.setattr(shards, "discover_test_files", lambda root: paths)
     monkeypatch.setattr(shards, "load_weights", lambda os: weights)
-    assert shards.main(["plan", "--os", "linux", "--count", "1"]) == 0
-    captured = capsys.readouterr()
-    assert json.loads(captured.out)["shards"] == [paths]
-    assert "50.0%" in captured.err
-    assert paths[1] in captured.err and "tests/test_deleted.py" in captured.err
+    for count in (1, 2):
+        assert shards.main(["plan", "--os", "linux", "--count", str(count)]) == 0
+        captured = capsys.readouterr()
+        groups = json.loads(captured.out)["shards"]
+        assert sorted(chain.from_iterable(groups)) == paths
+        assert "50.0%" in captured.err
+        assert paths[1] in captured.err and "tests/test_deleted.py" in captured.err
+        # Warn at one average worker's share, keeping all files in the plan.
+        assert ("::warning::" in captured.err) == (count == 2)
 
 
 def test_zero_duration_files_can_fill_every_shard():
@@ -94,9 +98,6 @@ def test_pilot_layout_is_a_complete_partition(platform, count):
     weights = shards.load_weights(platform)
     groups = shards.assign_shards(paths, weights, count)
 
-    # Refresh the baseline before a whole average worker's worth of files lacks timings.
-    unmeasured = set(paths) - weights.keys()
-    assert len(unmeasured) * count < len(paths), sorted(unmeasured)
     assert len(groups) == count
     assert all(groups)
     assert sorted(chain.from_iterable(groups)) == paths

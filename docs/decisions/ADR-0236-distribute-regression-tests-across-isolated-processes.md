@@ -54,11 +54,16 @@ The platform jobs verify the expected file partition, run, attempt, commit,
 exit codes, report digests and case counts. A missing, cancelled or failed group
 cannot supply a green result. After a partial rerun, reports from an earlier
 attempt cannot satisfy this check. Rerun all jobs to regenerate the complete set.
-File timings can drift. The planner reports files assigned the median and
-obsolete rows. As a maintenance threshold, refresh the timings before unmeasured
-files reach one average worker's share of the suite. An individual slow file can
-still cause imbalance.
-Use a forced serial run and compare the platform reports
+The planner reports files assigned the median and obsolete rows. When unmeasured
+files reach one average worker's share, Actions warns once per platform. This
+threshold only concerns load balance. Every discovered test file still runs.
+
+To refresh `scripts/ci_test_weights.csv`, force a serial run and download both
+platform JUnit reports from that run. For each test file, sum its testcase
+`time` values including fixture setup. Convert seconds to integer milliseconds
+after summing and write the `windows_ms` and `linux_ms` columns in path order.
+Keep measured zeroes. Leave unmeasured files out and update the source run link
+in `scripts/ci_test_shards.py`. Compare serial and parallel reports per platform
 with `scripts/compare_pytest_junit.py` when changing the layout.
 
 ## Evidence

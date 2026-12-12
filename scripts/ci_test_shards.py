@@ -204,6 +204,10 @@ def main(argv: list[str] | None = None) -> int:
     print(f"{args.os} timings: {len(files) - len(missing)}/{len(files)} measured, "
           f"{len(missing)} unmeasured ({len(missing) / len(files):.1%}) using the median, "
           f"{len(stale)} stale rows", file=sys.stderr)
+    # Timing drift affects load balance only. Report it once per platform.
+    if len(missing) * len(groups) >= len(files) and (args.command == "plan" or args.index == 0):
+        print(f"::warning::{args.os}: {len(missing)}/{len(files)} files have no measured timings. "
+              "Refresh scripts/ci_test_weights.csv from a forced serial run (ADR-0236).", file=sys.stderr)
     if missing:
         print(f"Unmeasured: {missing}", file=sys.stderr)
     if stale:
