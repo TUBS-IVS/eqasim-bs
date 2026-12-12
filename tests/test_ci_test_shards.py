@@ -1,8 +1,33 @@
 from itertools import chain
 
 import pytest
+import yaml
 
 from scripts import ci_test_shards as shards
+
+
+def test_platform_checks_require_their_own_matrix_and_green_result():
+    """Both checks can run on Linux. A Windows result must never authorize Linux or vice versa."""
+    workflow = yaml.safe_load((shards.REPO_ROOT / ".github/workflows/tests.yml").read_text(encoding="utf-8"))
+    jobs = workflow["jobs"]
+    plan = jobs["plan"]
+    lookups = {step["id"]: step["with"] for step in plan["steps"]
+               if step.get("uses", "").startswith("actions/cache/restore@")}
+    for platform, label in (("windows", "windows-latest"), ("linux", "ubuntu-24.04")):
+        matrix = jobs[f"{platform}-shards"]
+        check = jobs[f"regression-{platform}"]
+        assert check["name"] == f"regression ({label})"
+        assert check["if"] == "always()"
+        assert set(check["needs"]) == {"plan", f"{platform}-shards"}
+        assert matrix["runs-on"] == label
+        assert matrix["strategy"]["matrix"]["index"] == list(range(check["env"]["SHARD_COUNT"]))
+        assert f"needs.plan.outputs.{platform}_mode" in matrix["if"]
+        assert f"needs.plan.outputs.{platform}_mode" in check["env"]["MODE"]
+        assert f"steps.{platform}.outputs.cache-hit" in plan["outputs"][f"{platform}_mode"]
+        assert f"needs.plan.outputs.{platform}_key" in check["env"]["RESULT_KEY"]
+        assert plan["outputs"][f"{platform}_key"] == lookups[platform]["key"]
+        assert lookups[platform]["lookup-only"] is True
+    assert lookups["linux"]["key"] != lookups["windows"]["key"]
 
 
 def test_discovery_uses_pytest_file_patterns_and_excludes_ignored_directories(tmp_path):
