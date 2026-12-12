@@ -11,8 +11,8 @@ Education eligibility, actual day/course visits, facility quotas and resident un
 are reported separately. External university counts describe modelled memberships.
 
 The columns come in per-purpose blocks (:data:`REGISTER_PURPOSES`; every purpose column is prefixed with the
-purpose), so an education block is an addition of columns, not a redesign; :data:`REGISTER_SCHEMA_VERSION` changes
-with any change of a column's meaning or type.
+purpose). REGISTER_SCHEMA_VERSION identifies the original work-only layout. EDUCATION_SCHEMA_VERSION
+identifies the extended layout in the sidecar and in the provenance of its reports.
 
 Columns (:data:`REGISTER_COLUMNS`):
 
@@ -34,8 +34,8 @@ Files (:func:`write_register`): ``<prefix>regular_locations.parquet`` and the JS
 :func:`register_counts`), each written through a temporary file in the target directory and ``os.replace``, so a
 crash never leaves a half-written file under the final name.
 
-Reports (:func:`write_reports`): three CSVs for ``<output_path>/analysis/regular_locations/``, each with a ``#``
-provenance header (:data:`REPORT_FILES`). Rates are only ever taken inside ONE residence group and Kreis (residents
+Reports (:func:`write_reports`): three work CSVs and, for schema 2, five education CSVs in
+``<output_path>/analysis/regular_locations/``, each with a ``#`` provenance header. Rates are only ever taken inside ONE residence group and Kreis (residents
 are synthesised and drawn, in-commuters are taken over as modelled: their shares are not comparable); the site report
 holds counts only.
 """
@@ -45,6 +45,7 @@ import json
 import logging
 import os
 import tempfile
+from pathlib import Path
 
 import pandas as pd
 
@@ -53,6 +54,7 @@ logger = logging.getLogger(__name__)
 _LOG_TAG = "[regular locations output]"
 
 REGISTER_SCHEMA_VERSION = 1
+EDUCATION_SCHEMA_VERSION = 2
 REGISTER_PURPOSES = ("work",)
 REGISTER_FILE_STEM = "regular_locations"
 
@@ -108,6 +110,19 @@ EDUCATION_COLUMNS = (
 EDUCATION_BOOL = ("education_day_level_conflict", "education_supplement_eligible")
 
 
+_EDUCATION_COVERAGE = "education_coverage.csv"
+_ADULT_COURSE_VISITS = "education_adult_course_visits.csv"
+_FACILITY_BALANCE = "education_facility_balance.csv"
+_UNIVERSITY_BY_ORIGIN_SITE = "education_university_by_origin_site.csv"
+_UNIVERSITY_BY_SITE = "education_university_by_site.csv"
+EDUCATION_REPORT_FILES = (_EDUCATION_COVERAGE, _ADULT_COURSE_VISITS, _FACILITY_BALANCE,
+                          _UNIVERSITY_BY_ORIGIN_SITE, _UNIVERSITY_BY_SITE)
+
+
+def _schema_version(register):
+    return EDUCATION_SCHEMA_VERSION if "education_role" in register else REGISTER_SCHEMA_VERSION
+
+
 def _work_population(register):
     if "education_role_source" in register:
         return register.loc[~register.education_role_source.eq("modelled_incommuter").fillna(False)]
@@ -131,9 +146,8 @@ def education_reports(register, facilities, sites):
     external.index.names = ["home_ars5", "destination_id"]
     sites = sites.set_index(["home_ars5", "destination_id"]).join(external, how="outer").fillna(0).reset_index()
     totals = sites.groupby("destination_id", dropna=False).sum(numeric_only=True).reset_index()
-    return {"education_coverage.csv": coverage.reset_index(), "education_adult_course_visits.csv": visits.reset_index(),
-            "education_facility_balance.csv": facilities, "education_university_by_origin_site.csv": sites,
-            "education_university_by_site.csv": totals}
+    return {_EDUCATION_COVERAGE: coverage.reset_index(), _ADULT_COURSE_VISITS: visits.reset_index(),
+            _FACILITY_BALANCE: facilities, _UNIVERSITY_BY_ORIGIN_SITE: sites, _UNIVERSITY_BY_SITE: totals}
 
 
 def register_counts(register: pd.DataFrame) -> dict:
@@ -215,7 +229,7 @@ def write_register(register: pd.DataFrame, diagnostics: dict, output_path: str, 
     _replace_atomically(parquet_path, lambda path: frame.to_parquet(path, index=False, engine="pyarrow"))
 
     sidecar = {
-        "schema_version": 2 if education else REGISTER_SCHEMA_VERSION,
+        "schema_version": _schema_version(register),
         "purposes": ["work", "education"] if education else list(REGISTER_PURPOSES),
         "random_seed": diagnostics.get("random_seed"),
         "config": diagnostics.get("config", {}),
@@ -248,7 +262,7 @@ def _provenance_header(file_name: str, what: str, register: pd.DataFrame, proven
         f"# {file_name}: {what}",
         "# Regular work locations (issue #203); source: the register of braunschweig.synthesis.regular_locations.stage.",
         f"# Output prefix: {provenance['output_prefix']}",
-        f"# Register schema version {REGISTER_SCHEMA_VERSION}; random seed {provenance['random_seed']}",
+        f"# Register schema version {_schema_version(register)}; random seed {provenance['random_seed']}",
         f"# Population counted: {provenance['population']}",
         "# Persons in the register: " + ", ".join(
             f"{'residents' if g == RESIDENCE_GROUPS[0] else 'incommuters'} {int(counts.get(g, 0))}"
@@ -331,7 +345,9 @@ def _by_site(register: pd.DataFrame) -> pd.DataFrame:
 
 
 def write_reports(register: pd.DataFrame, balance: pd.DataFrame, directory: str, *, provenance: dict, education_reports=None) -> list[str]:
-    """Write the three report CSVs (:data:`REPORT_FILES`) into ``directory`` and return their paths.
+    """Write the work and active education reports and return their paths.
+
+    A work-only re-export removes the five education reports from a previous schema-2 export.
 
     ``directory`` is ``<output_path>/analysis/regular_locations`` (created); every file starts with ``#`` lines naming
     the file, the output prefix, the schema version, the seed and the population counted, so ``pandas.read_csv(...,
@@ -362,9 +378,12 @@ def write_reports(register: pd.DataFrame, balance: pd.DataFrame, directory: str,
         path = os.path.join(directory, name)
         _write_csv(path, _provenance_header(name, what, register, provenance), frame)
         paths.append(path)
+    if education_reports is None:
+        for name in EDUCATION_REPORT_FILES:
+            (Path(directory) / name).unlink(missing_ok=True)
     for name, frame in (education_reports or {}).items():
-        header = (f"# {name}; regular education locations schema 2; output prefix {provenance['output_prefix']}; "
-                  f"seed {provenance['random_seed']}\n"
+        header = (f"# {name}; regular education locations schema {EDUCATION_SCHEMA_VERSION}; "
+                  f"output prefix {provenance['output_prefix']}; seed {provenance['random_seed']}\n"
                   "# Modelled memberships; university targets use the resident allocation stock table.\n")
         path = os.path.join(directory, name)
         _write_csv(path, header, frame)

@@ -246,7 +246,18 @@ def configure(context):
             context.stage(HOME_LOCATIONS_STAGE)
         if cordon:
             context.stage(STUDENTS)
-        gravity.configure_school_allocation(context)
+        # Mirror the day stage's school settings here: the register is a separate cache consumer.
+        context.config("education_gravity_slope_by_level",
+                       {"kindergarten": -0.5, "grundschule": -0.3, "sekundar_1": -0.15,
+                        "oberstufe": -0.08, "bbs": -0.05})
+        context.config("education_gravity_max_radius_km_by_level",
+                       {"kindergarten": 8.0, "grundschule": 15.0, "sekundar_1": 30.0,
+                        "oberstufe": 60.0, "bbs": 100.0})
+        context.config("education_gravity_slope_by_level_rs7", None)
+        context.config("education_bbs_share", 0.681)
+        context.config("education_bbs_share_by_age", None)
+        context.config("education_bbs_share_by_age_path", "braunschweig/schools/nds_bbs_share_by_age.csv")
+        context.config("data_path")
         context.config(gravity.KEY_OD_TABLE_PATH, gravity.DEFAULT_OD_TABLE_PATH)
         context.config(gravity.KEY_FIT_TOLERANCE, gravity.DEFAULT_FIT_TOLERANCE)
         context.config(gravity.KEY_FIT_MAX_ITERATIONS, gravity.DEFAULT_FIT_MAX_ITERATIONS)

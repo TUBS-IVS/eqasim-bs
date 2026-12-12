@@ -484,6 +484,18 @@ def test_legacy_day_without_routed_levels_preserves_work_only_register(tmp_path)
     assert "education_reports" not in result and tuple(result["register"].columns) == REGISTER.REGISTER_COLUMNS
 
 
+def test_register_uses_day_allocation_defaults():
+    day = _ConfigureRecorder({})
+    STAGE.gravity.configure(day)
+    register = _ConfigureRecorder({"education_gravity_enabled": True})
+    STAGE.configure(register)
+    for key in ("education_gravity_slope_by_level", "education_gravity_max_radius_km_by_level",
+                "education_gravity_slope_by_level_rs7", "education_bbs_share", "education_bbs_share_by_age",
+                "education_bbs_share_by_age_path", "data_path", STAGE.gravity.KEY_OD_TABLE_PATH,
+                STAGE.gravity.KEY_FIT_TOLERANCE, STAGE.gravity.KEY_FIT_MAX_ITERATIONS):
+        assert register.config_keys[key] == day.config_keys[key], key
+
+
 def test_education_token_tracks_external_tables(tmp_path):
     settings = {STAGE.KEY_FIXED_WORKPLACE_SOURCE: "none", "education_gravity_enabled": True,
                 "data_path": str(tmp_path), STAGE.gravity.KEY_OD_TABLE_PATH: "stock.csv",
@@ -511,8 +523,8 @@ def test_education_switch_through_register_output_and_population_xml(tmp_path):
     from tests.test_commute_day_consumers import _writer_context, _writer_frames
     from tests.test_population_writer_portal_gate import _Context
 
-    def export(directory, enabled):
-        directory.mkdir()
+    def export(directory, enabled, flows_enabled=True):
+        directory.mkdir(exist_ok=True)
         frames = _frames()
         day = _writer_frames()
         persons = day[OUTPUT.ENRICHED_STAGE].assign(
@@ -549,10 +561,11 @@ def test_education_switch_through_register_output_and_population_xml(tmp_path):
                                                                    "location_id": ["ic_200"]})}})
         settings = {"random_seed": 1234, "cordon_enabled": True, "education_gravity_enabled": True,
                     "data_path": str(REPO / "eqasim-data/data"), STAGE.KEY_EDUCATION: enabled,
+                    STAGE.flows.KEY_FLOWS_ENABLED: flows_enabled,
                     STAGE.KEY_FIXED_WORKPLACE_SOURCE: "none"}
         recorder = _ConfigureRecorder(settings)
         STAGE.configure(recorder)
-        assert (STAGE.SCHOOLS in recorder.stages) == enabled
+        assert (STAGE.SCHOOLS in recorder.stages) == (enabled and flows_enabled)
         result = STAGE.execute(_ExecuteContext(recorder, frames, directory))
         output = _writer_context(directory, True, {**day, OUTPUT.REGULAR_LOCATIONS_STAGE: result})
         OUTPUT.execute(output)
@@ -585,10 +598,26 @@ def test_education_switch_through_register_output_and_population_xml(tmp_path):
     assert on.loc[200, "education_regular_location_id"] == "uni" and 200 not in off.index
     pd.testing.assert_frame_equal(off, on.loc[off.index, off.columns], check_dtype=False)
     for path in (off_dir / "analysis/regular_locations").glob("work*.csv"):
-        assert path.read_bytes() == (on_dir / path.relative_to(off_dir)).read_bytes()
+        previous = path.read_bytes()
+        current = (on_dir / path.relative_to(off_dir)).read_bytes()
+        assert b"# Register schema version 1;" in previous
+        assert current == previous.replace(b"# Register schema version 1;", b"# Register schema version 2;")
     reports = on_dir / "analysis/regular_locations"
     coverage = pd.read_csv(reports / "education_coverage.csv", comment="#").set_index("residence_group")
     assert coverage.loc["resident", ["eligible", "supplemented", "retained"]].tolist() == [2, 1, 1]
     assert coverage.loc["incommuter", "modelled_incommuter"] == 1
     sites = pd.read_csv(reports / "education_university_by_site.csv", comment="#").set_index("destination_id")
     assert sites.loc["campus", "modelled_incommuter"] == 1
+
+    # Each schema-1 re-export must reproduce the clean work-only register at the same path.
+    foreign = reports / "education_notes.csv"
+    foreign.write_bytes(b"analyst notes")
+    for enabled, flows_enabled in ((False, True), (True, False)):
+        if enabled:
+            export(on_dir, True)
+        assert {p.name for p in reports.glob("education_*.csv")} == {*REGISTER.EDUCATION_REPORT_FILES, foreign.name}
+        export(on_dir, enabled, flows_enabled)
+        assert foreign.read_bytes() == b"analyst notes"
+        assert {p.name for p in reports.iterdir()} == {*REGISTER.REPORT_FILES, foreign.name}
+        for path in [*off_dir.glob("*regular_locations*"), *(off_dir / "analysis/regular_locations").iterdir()]:
+            assert (on_dir / path.relative_to(off_dir)).read_bytes() == path.read_bytes()
