@@ -21,7 +21,6 @@ _PT2MATSIM_NETWORK_FILE = "network_pt2matsim.xml.gz"
 _STATIC_NETWORK_FILE = "network_static.xml.gz"
 _NETWORK_FILE = "network.xml.gz"
 _REPORT_FILE = "supply_osm_report.json"
-_AUDIT_FILE = "supply_osm_links.jsonl.gz"
 
 # Helpers whose code this stage runs (ADR-0194): ``pt2matsim`` is a declared stage it runs as a library
 # (``pt2matsim.run``), so the DAG edge covers its output, not this code. The rest is what ``pt2matsim``
@@ -142,7 +141,7 @@ def execute(context):
     cap_input = pt2matsim_path
     if enrichment:
         cap_input = os.path.join(context.path(), _STATIC_NETWORK_FILE)
-        audit_path = os.path.join(context.path(), _AUDIT_FILE)
+        audit_path = os.path.join(context.path(), osm_road_attributes.STATIC_AUDIT_FILENAME)
         static_report = osm_road_attributes.enrich_network(
             osm_path, config_path, pt2matsim_path, cap_input, audit_path, cap_kmh)
         report[OSM_ROAD_ENRICHMENT_KEY] = static_report

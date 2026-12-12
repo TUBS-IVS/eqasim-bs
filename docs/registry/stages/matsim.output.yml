@@ -7,6 +7,8 @@ description: Runs the MATSim simulation chain to its output; extended with the r
   JSON and the report itself) under their prefixed names next to the exported config when
   parking_zones_enabled, because the braunschweigParking module names the tariff model relative to the
   config (matsim.output.copy_parking_inputs; a listed file that is missing raises; ADR-0139).
+  With osm_road_enrichment, exports the native lane and network change files referenced by the config
+  under the same relative names (ADR-0235).
 lineage:
   type: extended
   upstream: null
@@ -22,8 +24,10 @@ features:
 - matsim_output_archive
 - vrb_zone_fare_model
 - parking_cost_zones
+- osm_road_enrichment
 decisions:
 - ADR-0064
 - ADR-0071
 - ADR-0133
 - ADR-0139
+- ADR-0235

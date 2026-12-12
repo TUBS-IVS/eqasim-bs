@@ -9,9 +9,14 @@ description: >-
   tools/pt2matsim/DirectedOsmNetworkConverter.java in the eqasim-java-bs checkout at eqasim_source_path.
   The import stage uses the recorded direction to derive static free speed, lane count, access and nominal
   capacity before applying the existing free-speed cap. The audit includes the raw conditional tags for
-  subsequent time-dependent processing.
+  time-dependent processing. The mapper routes buses on links permitting bus travel. Preparation uses
+  OSM movements and timed speeds on the surviving directed links, preserves scheduled movements and
+  exports the native MATSim inputs referenced by the scenario.
 stages:
 - matsim.scenario.supply.osm
+- matsim.scenario.supply.processed
+- matsim.simulation.prepare
+- matsim.output
 pipelines:
   popsim_mid: active
   popsim_open: active
@@ -25,17 +30,25 @@ introduced:
   issue: null
   pr: null
   adr: ADR-0234
-detail_doc: null
+detail_doc: docs/decisions/ADR-0235-bind-osm-road-rules-to-the-prepared-scenario.md
 code_paths:
 - braunschweig/matsim/scenario/osm_road_source.py
 - braunschweig/matsim/scenario/osm_road_attributes.py
 - matsim/scenario/supply/osm.py
+- braunschweig/matsim/scenario/osm_lane_movements.py
+- braunschweig/matsim/scenario/osm_road_conditions.py
+- braunschweig/matsim/scenario/osm_road_runtime.py
+- braunschweig/matsim/simulation/prepare.py
+- matsim/output.py
 evidence:
   tests:
   - tests/test_osm_road_source.py
   - tests/test_osm_road_attributes.py
   - tests/test_network_speed_cap.py
   - tests/fixtures/osm_road_network/check_directed_source.py
+  - tests/test_osm_lane_movements.py
+  - tests/test_osm_road_conditions.py
+  - tests/test_osm_road_prepare.py
   off_path_byte_identical:
     claimed: 'true'
     test: tests/test_network_speed_cap.py::test_stage_legacy_cap_preserves_network_bytes
@@ -47,6 +60,9 @@ evidence:
       The stage reports the share of road links using the converter fallback and those with unresolved values.
       The source reader requires the converter positions by default. An explicit archive option infers an
       association from unique ordered topology and reports ambiguous matches.
+      The prepared-scenario report records movement derivation, unsupported timing rules and the number
+      of lane proposals and speed changes bound to the final network. The Java log records changes to
+      routable mode connectivity.
   reference:
     kind: assumption
     note: Directional splits without detailed tags and nominal road-class capacity are model assumptions.

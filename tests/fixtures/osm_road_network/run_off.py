@@ -115,13 +115,13 @@ def describe_run(paths):
     return {**hashes, "relative_config_references": references}
 
 
-def run(root, pt2matsim_jar, eqasim_jar, java):
+def materialize_inputs(root, pt2matsim_jar, eqasim_jar, fixture=FIXTURE):
     root.mkdir()
     osm_input = root / "osm-input"
     osm_input.mkdir()
-    (osm_input / "output.osm.gz").write_bytes(gzip.compress((FIXTURE / "roads.osm").read_bytes(), mtime=0))
+    (osm_input / "output.osm.gz").write_bytes(gzip.compress((fixture / "roads.osm").read_bytes(), mtime=0))
     gtfs_input = root / "gtfs-input"
-    shutil.copytree(FIXTURE / "gtfs", gtfs_input / "output")
+    shutil.copytree(fixture / "gtfs", gtfs_input / "output")
     # The runtime expects the pt2matsim jar at this location below its stage directory.
     pt_target = root / "runtime" / "pt2matsim" / "target"
     pt_target.mkdir(parents=True)
@@ -140,8 +140,13 @@ def run(root, pt2matsim_jar, eqasim_jar, java):
     }
     for name in ("population", "households", "vehicles", "facilities"):
         filename = f"{name}.xml.gz"
-        (root / filename).write_bytes(gzip.compress((FIXTURE / f"{name}.xml").read_bytes(), mtime=0))
+        (root / filename).write_bytes(gzip.compress((fixture / f"{name}.xml").read_bytes(), mtime=0))
         inputs[f"matsim.scenario.{name}"] = (root, filename)
+    return inputs
+
+
+def run(root, pt2matsim_jar, eqasim_jar, java):
+    inputs = materialize_inputs(root, pt2matsim_jar, eqasim_jar)
     for stage, module, directory in (
         ("matsim.scenario.supply.osm", osm, "converted"),
         (GTFS_STAGE, supply_gtfs, "timetable"),

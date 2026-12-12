@@ -31,6 +31,7 @@ _MODE_ACCESS = {
     "bus": ("bus", "psv", *_GENERAL_ACCESS),
 }
 _BUSWAY_CLASSES = {"busway", "bus_guideway"}
+STATIC_AUDIT_FILENAME = "supply_osm_links.jsonl.gz"
 
 
 @dataclass(frozen=True)

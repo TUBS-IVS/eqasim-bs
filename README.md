@@ -106,6 +106,10 @@ and Bavaria lineage live in the Stage Registry
 | [eqasim-org/eqasim-bavaria](https://github.com/eqasim-org/eqasim-bavaria) | upstream baseline (remote `upstream`) — read-only reference | — |
 | [eqasim-org/eqasim-france](https://github.com/eqasim-org/eqasim-france) | active upstream development; fix sweeps are ported periodically (`docs/UPSTREAM_FIX_SWEEP.md`) | — |
 
+The default OSM enrichment requires the directed pt2matsim converter and native scenario writers
+from the configured `eqasim-java-bs` checkout. Keep any lane and network change files next to the
+exported MATSim config when moving a scenario. [OSM road integration](docs/decisions/ADR-0235-bind-osm-road-rules-to-the-prepared-scenario.md)
+
 ## Requirements
 
 - **Python 3.10** via miniforge/conda. Linux/WSL uses the captured
