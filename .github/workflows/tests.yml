@@ -123,6 +123,7 @@ jobs:
           key: regression-green-${{ runner.os }}-${{ steps.key.outputs.key }}
           lookup-only: true
       - name: Reuse the green regression result
+        id: reuse
         if: steps.green.outputs.cache-hit == 'true'
         env:
           INPUT_KEY: ${{ steps.key.outputs.key }}
@@ -133,6 +134,7 @@ jobs:
         if: env.PILOT_SPLIT != 'true' && steps.green.outputs.cache-hit != 'true'
         uses: ./.github/actions/regression-environment
       - name: Regression tests with duration report
+        id: serial
         if: env.PILOT_SPLIT != 'true' && steps.green.outputs.cache-hit != 'true'
         run: conda run --no-capture-output -n eqasim python scripts/run_tests.py -q --durations=30 --junitxml=test-results.xml
       - name: Download this platform's shard evidence
@@ -143,7 +145,8 @@ jobs:
           path: shard-reports
           merge-multiple: false
       - name: Verify complete platform results and combine JUnit
-        if: ${{ !cancelled() && env.PILOT_SPLIT == 'true' }}
+        id: verify
+        if: ${{ always() && env.PILOT_SPLIT == 'true' }}
         run: >
           python scripts/verify_ci_test_shards.py --os "$PLATFORM" --count "$SHARD_COUNT"
           --artifacts shard-reports --junit test-results.xml --jobs-result "$SHARD_JOBS_RESULT"
@@ -155,11 +158,22 @@ jobs:
           path: test-results.xml
           if-no-files-found: ignore
           retention-days: 14
+      # An always-running job can survive workflow cancellation. Require a completed
+      # test or verified reuse even if cancellation caused earlier steps to be skipped.
+      - name: Reject a cancelled or incomplete platform check
+        if: >-
+          ${{ always() && (cancelled()
+              || (env.PILOT_SPLIT == 'true' && steps.verify.outcome != 'success')
+              || (env.PILOT_SPLIT != 'true' && steps.serial.outcome != 'success'
+                  && steps.reuse.outcome != 'success')) }}
+        run: |
+          echo "::error::Platform regression check was cancelled or did not complete successfully."
+          exit 1
       - name: Record the green regression result
-        if: success() && steps.key.outcome == 'success' && steps.green.outputs.cache-hit != 'true'
+        if: success() && !cancelled() && steps.key.outcome == 'success' && steps.green.outputs.cache-hit != 'true'
         run: mkdir -p .regression-green && echo "$GITHUB_RUN_ID $GITHUB_SHA" > .regression-green/marker
       - name: Store the green regression result
-        if: success() && steps.key.outcome == 'success' && steps.green.outputs.cache-hit != 'true'
+        if: success() && !cancelled() && steps.key.outcome == 'success' && steps.green.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
           path: .regression-green
