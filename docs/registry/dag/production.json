@@ -22,6 +22,10 @@
   ],
   [
    "braunschweig.data.bbsr.regiostar",
+   "braunschweig.synthesis.regular_locations.stage"
+  ],
+  [
+   "braunschweig.data.bbsr.regiostar",
    "braunschweig.synthesis.vehicles.cars.household"
   ],
   [
@@ -189,12 +193,20 @@
    "braunschweig.synthesis.locations.secondary_candidates"
   ],
   [
+   "braunschweig.data.schools.facilities",
+   "braunschweig.synthesis.regular_locations.stage"
+  ],
+  [
    "braunschweig.data.schools.kita_facilities",
    "braunschweig.synthesis.locations.education_gravity"
   ],
   [
    "braunschweig.data.schools.kita_facilities",
    "braunschweig.synthesis.locations.secondary_candidates"
+  ],
+  [
+   "braunschweig.data.schools.kita_facilities",
+   "braunschweig.synthesis.regular_locations.stage"
   ],
   [
    "braunschweig.data.schools.university_facilities",
@@ -211,6 +223,10 @@
   [
    "braunschweig.data.schools.university_facilities",
    "braunschweig.synthesis.locations.secondary_candidates"
+  ],
+  [
+   "braunschweig.data.schools.university_facilities",
+   "braunschweig.synthesis.regular_locations.stage"
   ],
   [
    "braunschweig.data.schools.university_facilities",
@@ -551,6 +567,10 @@
   [
    "braunschweig.synthesis.student_incommuters",
    "braunschweig.analysis.synthesis.student_flows"
+  ],
+  [
+   "braunschweig.synthesis.student_incommuters",
+   "braunschweig.synthesis.regular_locations.stage"
   ],
   [
    "braunschweig.synthesis.student_incommuters",
@@ -1251,6 +1271,10 @@
   [
    "synthesis.population.spatial.home.locations",
    "braunschweig.synthesis.portal_trips.stage"
+  ],
+  [
+   "synthesis.population.spatial.home.locations",
+   "braunschweig.synthesis.regular_locations.stage"
   ],
   [
    "synthesis.population.spatial.home.locations",

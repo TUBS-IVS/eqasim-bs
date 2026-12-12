@@ -69,10 +69,14 @@ import logging
 import os
 import sys
 
+import geopandas as gpd
 import numpy as np
 import pandas as pd
 
 from braunschweig import synpp_tokens
+from braunschweig.data.education import student_flows_inputs as flows
+from braunschweig.synthesis.locations import education_gravity as gravity
+from braunschweig.synthesis.regular_locations import education_roles, school_allocation, university_allocation
 from braunschweig.popsim.trips import require_own_workplace_marker
 from braunschweig.synthesis.regular_locations import fixed_workplace as _fixed_workplace
 from braunschweig.synthesis.regular_locations import output as _output
@@ -86,6 +90,13 @@ _LOG_TAG = "[regular locations]"
 
 KEY_ENABLED = "braunschweig.regular_locations.enabled"
 DEFAULT_ENABLED = True
+KEY_EDUCATION = "braunschweig.regular_locations.education_enabled"
+KEY_EDUCATION_WARN_SHARE = "braunschweig.regular_locations.education_fallback_warn_share"
+SCHOOLS = "braunschweig.data.schools.facilities"
+KITA = "braunschweig.data.schools.kita_facilities"
+UNIVERSITIES = "braunschweig.data.schools.university_facilities"
+REGIOSTAR = "braunschweig.data.bbsr.regiostar"
+STUDENTS = "braunschweig.synthesis.student_incommuters"
 KEY_FIXED_WORKPLACE_SOURCE = "braunschweig.regular_locations.fixed_workplace_source"
 DEFAULT_FIXED_WORKPLACE_SOURCE = "mid"
 FIXED_WORKPLACE_SOURCES = ("mid", "none")
@@ -124,7 +135,7 @@ RESIDENT, INCOMMUTER = _output.RESIDENCE_GROUPS
 INCOMMUTER_ROLE_SOURCE = _output.INCOMMUTER_ROLE_SOURCE
 
 #: Helper modules whose source shapes the register (hashed by :func:`validate`), this module included.
-_HELPER_MODULES = (_roles, _fixed_workplace, _allocation, _output)
+_HELPER_MODULES = (_roles, _fixed_workplace, _allocation, _output, education_roles, school_allocation, university_allocation, gravity, flows)
 #: Hashed by dotted name (ADR-0136): imported inside functions (the MiD file layout of
 #: ``fixed_workplace.load_mid_person_answers`` and of :func:`validate`; the home TAZ of the TAZ path), and the import
 #: closure of the helpers: ``roles`` reaches the MiD trip build through ``braunschweig.popsim.trips`` (the own-workplace
@@ -132,6 +143,12 @@ _HELPER_MODULES = (_roles, _fixed_workplace, _allocation, _output)
 #: ``diary_plan_match`` (behind ``mid_student_reference``) reaches the regional stratum and the RegioStaR table through
 #: ``weekend_plan_match`` (ADR-0226).
 _DEFERRED_HELPER_MODULE_NAMES = (
+    "braunschweig.data.csv_header",
+    "braunschweig.data.schools.bbs_share",
+    "braunschweig.data.schools.typing",
+    "braunschweig.synthesis.locations.education_gravity_model",
+    "braunschweig.synthesis.locations.education_routing",
+    "braunschweig.synthesis.locations.university_assignment",
     "braunschweig.popsim.mid.csv_format",
     "braunschweig.gravity.taz_margins",
     "braunschweig.calibration.commute_day_state_reference",
@@ -205,6 +222,11 @@ def _validated_settings(source, min_group_respondents, max_unresolved_share) -> 
     return source, minimum, bound
 
 
+def _education_active(context):
+    return (context.config(KEY_EDUCATION) and context.config("education_gravity_enabled")
+            and context.config(flows.KEY_FLOWS_ENABLED))
+
+
 def configure(context):
     context.config("random_seed")
     taz = context.config("taz_work_location_choice", False)
@@ -217,6 +239,32 @@ def configure(context):
     bound = context.config(KEY_MAX_UNRESOLVED_SHARE, DEFAULT_MAX_UNRESOLVED_SHARE)
     _validated_settings(source, minimum, bound)
     _require_building_potentials(building_potentials)
+    if context.config(KEY_EDUCATION, True) and context.config("education_gravity_enabled", False) and context.config(
+            flows.KEY_FLOWS_ENABLED, True):
+        warn_share = float(context.config(KEY_EDUCATION_WARN_SHARE, school_allocation.FALLBACK_WARN_SHARE))
+        if not 0 <= warn_share <= 1:
+            raise ValueError(f"{KEY_EDUCATION_WARN_SHARE} must lie in [0, 1]")
+        for dependency in (SCHOOLS, KITA, UNIVERSITIES, REGIOSTAR):
+            context.stage(dependency)
+        if not taz:
+            context.stage(HOME_LOCATIONS_STAGE)
+        if cordon:
+            context.stage(STUDENTS)
+        # Mirror the day stage's school settings here: the register is a separate cache consumer.
+        context.config("education_gravity_slope_by_level",
+                       {"kindergarten": -0.5, "grundschule": -0.3, "sekundar_1": -0.15,
+                        "oberstufe": -0.08, "bbs": -0.05})
+        context.config("education_gravity_max_radius_km_by_level",
+                       {"kindergarten": 8.0, "grundschule": 15.0, "sekundar_1": 30.0,
+                        "oberstufe": 60.0, "bbs": 100.0})
+        context.config("education_gravity_slope_by_level_rs7", None)
+        context.config("education_bbs_share", 0.681)
+        context.config("education_bbs_share_by_age", None)
+        context.config("education_bbs_share_by_age_path", "braunschweig/schools/nds_bbs_share_by_age.csv")
+        context.config("data_path")
+        context.config(gravity.KEY_OD_TABLE_PATH, gravity.DEFAULT_OD_TABLE_PATH)
+        context.config(gravity.KEY_FIT_TOLERANCE, gravity.DEFAULT_FIT_TOLERANCE)
+        context.config(gravity.KEY_FIT_MAX_ITERATIONS, gravity.DEFAULT_FIT_MAX_ITERATIONS)
     if source == "mid":
         context.config(KEY_MID, DEFAULT_MID_RAW_PATH)
 
@@ -253,6 +301,11 @@ def validate(context):
         trips_file = synpp_tokens.file_sha256(trips_path) if os.path.isfile(trips_path) else None
     token["mid_persons_file"] = persons_file
     token["mid_trips_file"] = trips_file
+    if _education_active(context):
+        token["university_stock"] = synpp_tokens.text_file_sha256(gravity._od_table_path(context))
+        if not context.config("education_bbs_share_by_age"):
+            path = os.path.join(context.config("data_path"), context.config("education_bbs_share_by_age_path"))
+            token["bbs_shares"] = synpp_tokens.text_file_sha256(path) if os.path.isfile(path) else None
     return token
 
 
@@ -373,7 +426,7 @@ def execute(context):
 
     persons = context.stage(ENRICHED_STAGE)
     trips = context.stage(TRIPS_STAGE)
-    df_work, _df_education = context.stage(PRIMARY_LOCATIONS_STAGE)
+    df_work, df_education = context.stage(PRIMARY_LOCATIONS_STAGE)
     homes = context.stage(HOME_ZONES_STAGE)
     od_work, _od_education = context.stage(OD_STAGE)
     workplaces = context.stage(WORK_LOCATIONS_STAGE)
@@ -422,12 +475,90 @@ def execute(context):
     }
     diagnostics["random_seed"] = random_seed
 
+    extra = {}
+    if _education_active(context):
+        register, reports, education_diagnostics = _add_education(context, register, persons, homes,
+                                                                  df_education, random_seed)
+        extra["education_reports"] = reports
+        diagnostics["education_allocation"] = education_diagnostics
+        diagnostics["config"][KEY_EDUCATION] = True
+        diagnostics["config"][KEY_EDUCATION_WARN_SHARE] = float(context.config(KEY_EDUCATION_WARN_SHARE))
+        diagnostics["education_assignment_counts"] = {
+            str(k): int(v) for k, v in register.education_assignment_source.value_counts().items()}
+    elif context.config(KEY_EDUCATION):
+        logger.info("Using work-only register: education day routing metadata unavailable in legacy configuration")
     report = {"counts": _output.register_counts(register),
               **{k: v for k, v in diagnostics.items() if k != "counts"}}
     with open(os.path.join(context.path(), REPORT_NAME), "w", encoding="utf-8", newline="\n") as handle:
         json.dump(report, handle, indent=1, sort_keys=True, allow_nan=False)
         handle.write("\n")
-    return {"register": register, "balance": balance, "diagnostics": diagnostics}
+    return {"register": register, "balance": balance, "diagnostics": diagnostics, **extra}
+
+
+def _add_education(context, work, persons, zones, day, seed):
+    if "P_TAET" not in persons:
+        persons = persons.assign(P_TAET=pd.NA)
+    roles = education_roles.classify_education_roles(persons, day)
+    selected = roles.education_supplement_eligible | roles.education_regular_level.eq("university").fillna(False)
+    people = persons.loc[persons.person_id.isin(roles.loc[selected, "person_id"]), ["person_id", "age", "household_id"]]
+    points = context.stage(HOME_LOCATIONS_STAGE)
+    homes = people.merge(points[["household_id", "geometry"]], on="household_id", how="left", validate="many_to_one")
+    homes = gpd.GeoDataFrame(homes, geometry="geometry", crs=points.crs)
+    zones = zones[["household_id", "departement_id", "commune_id"]].drop_duplicates()
+    municipalities = zones.set_index("household_id").commune_id
+    rs7 = context.stage(REGIOSTAR).set_index("commune_id").regiostar7
+    homes["home_rs7"] = homes.household_id.map(municipalities).map(gravity.ars_to_ags8).map(rs7).fillna(-1).astype(int)
+    missing = int(homes.home_rs7.eq(-1).sum())
+    if missing:
+        logger.warning("Regular education: %d/%d home lookups without RegioStaR code",
+                       missing, len(homes))
+    warn_share = float(context.config(KEY_EDUCATION_WARN_SHARE))
+    cfg = {"slope_by_level": context.config("education_gravity_slope_by_level"),
+           "fallback_warn_share": warn_share,
+           "max_radius_km_by_level": context.config("education_gravity_max_radius_km_by_level"),
+           "slope_by_level_rs7": context.config("education_gravity_slope_by_level_rs7"),
+           "bbs_share": context.config("education_bbs_share"),
+           "bbs_share_by_age": gravity._resolve_bbs_share_by_age(context)}
+    school_counts = {}
+    schools, facilities = school_allocation.allocate_regular_schools(
+        roles, homes, context.stage(SCHOOLS), context.stage(KITA), cfg, seed, diagnostics=school_counts)
+    university, sites = university_allocation.allocate_regular_universities(
+        roles, homes, zones, day, context.stage(UNIVERSITIES), flows.load_od_table(gravity._od_table_path(context)),
+        seed, fit_tolerance=context.config(gravity.KEY_FIT_TOLERANCE),
+        fit_max_iterations=context.config(gravity.KEY_FIT_MAX_ITERATIONS))
+    roles = roles.set_index("person_id")
+    roles["education_assignment_source"] = np.where(roles.education_regular_location_id.notna(), "retained", "none")
+    for assignments in (schools, university):
+        additions = assignments.set_index("person_id")
+        columns = ["education_regular_level", "education_regular_location_id"]
+        roles.loc[additions.index, columns] = additions[columns]
+    supplemented = roles.education_supplement_eligible & roles.education_regular_location_id.notna()
+    roles.loc[supplemented, "education_assignment_source"] = "supplemented"
+    detail = university.set_index("person_id")
+    roles["education_site_id"] = detail.destination_id
+    roles["education_unresolved_reason"] = detail.unresolved_reason
+    roles.loc[roles.education_unresolved_reason.notna(), "education_assignment_source"] = "unresolved"
+    register = work.merge(roles, on="person_id", how="left", validate="one_to_one")
+    if context.config("cordon_enabled"):
+        external = university_allocation.modelled_student_incommuters(context.stage(STUDENTS)).rename(
+            columns={"home_ars5": "home_district", "destination_id": "education_site_id"})
+        external = external.assign(residence_group="incommuter", education_role="student",
+                                   education_role_source="modelled_incommuter", education_day_level="university",
+                                   education_assignment_source="modelled_incommuter", education_supplement_eligible=False,
+                                   education_day_level_conflict=False)
+        register = pd.concat([register, external], ignore_index=True)
+    if register.person_id.duplicated().any():
+        raise ValueError("Duplicate person ID across resident and in-commuter populations")
+    reasons = {str(k): int(v) for k, v in university.unresolved_reason.value_counts().items()}
+    unresolved = sum(reasons.values())
+    share = _share(unresolved, len(university))
+    log = logger.warning if share > warn_share else logger.info
+    log("Regular university stock: %d/%d residents unresolved (%.1f%%), by reason %s",
+        unresolved, len(university), 100 * share, reasons)
+    diagnostics = {"home_regiostar_lookups": len(homes), "home_regiostar_missing": missing,
+                   "schools": school_counts, "university": {"residents": len(university), "unresolved": unresolved,
+                                                           "unresolved_share": share, "by_reason": reasons}}
+    return register, _output.education_reports(register, facilities, sites), diagnostics
 
 
 def build_register(persons, trips, df_work, od_work, workplaces, places, *, origin, district, fixed_workplace,

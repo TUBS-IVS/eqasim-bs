@@ -1,5 +1,5 @@
 stage: braunschweig.synthesis.regular_locations.stage
-title: Register of regular work locations
+title: Register of regular work and education locations
 layer: behavior
 description: 'A sink stage with one register row per resident (role holder or not) and per modelled in-commuter; every
   resident with a work role and a fixed workplace and every modelled in-commuter gets ONE regular work location,
@@ -19,7 +19,10 @@ description: 'A sink stage with one register row per resident (role holder or no
   fixed_workplace counted on the role holders). Requested only
   by synthesis.output while braunschweig.regular_locations.enabled is true; it needs work_building_potentials true
   and raises in configure otherwise. The script scripts/regular_work_site_comparison.py compares the written register
-  with the plans of one site.'
+  with the plans of one site. With education_enabled and the routed student-flows day configuration the stage adds
+  education membership columns and education_reports (coverage, facility and university balances). The output stage counts resident adult course
+  visits from finished education activities and the routed level in the register.
+  ADR-0233 defines scope and legacy behaviour.'
 lineage:
   type: braunschweig_new
   upstream: null
@@ -37,6 +40,9 @@ code:
 - braunschweig/synthesis/regular_locations/fixed_workplace.py
 - braunschweig/synthesis/regular_locations/work_allocation.py
 - braunschweig/synthesis/regular_locations/output.py
+- braunschweig/synthesis/regular_locations/education_roles.py
+- braunschweig/synthesis/regular_locations/school_allocation.py
+- braunschweig/synthesis/regular_locations/university_allocation.py
 - scripts/regular_work_site_comparison.py
 pipelines:
   popsim_mid: active
@@ -45,10 +51,12 @@ pipelines:
 production: true
 inputs:
 - mid2023_b1
+- student_od_balance
 features:
 - regular_work_locations
 decisions:
 - ADR-0223
+- ADR-0233
 notes: 'Outputs: <prefix>regular_locations.parquet and <prefix>regular_locations.json (written by synthesis.output), the
   CSVs work_coverage.csv, work_allocation_balance.csv and work_by_site.csv under analysis/regular_locations/ of the
   output path, and regular_locations_report.json in the stage path. Config keys (defaults in configs/base_bs.yml, each
@@ -69,4 +77,20 @@ notes: 'Outputs: <prefix>regular_locations.parquet and <prefix>regular_locations
   and a person id that is both resident and in-commuter raise. Tests: tests/test_regular_locations_stage.py, including a TAZ-path
   fixture (test_taz_path_reads_the_home_taz_and_the_day_work_taz: home TAZ by point in polygon with the nearest
   fallback, the alias column work_taz_id). Randomness: own generators (REGULAR_WORK_SEED_OFFSET, FIXED_WORKPLACE_SEED_OFFSET), no existing stream
-  moves.'
+  moves.
+
+  With .education_enabled, education gravity and student flows active, the writer also exports
+  education_coverage.csv, education_adult_course_visits.csv, education_facility_balance.csv,
+  education_university_by_origin_site.csv and education_university_by_site.csv. The register reads
+  education_gravity_slope_by_level, education_gravity_slope_by_level_rs7, education_gravity_max_radius_km_by_level,
+  education_bbs_share, education_bbs_share_by_age and education_bbs_share_by_age_path.
+  University allocation uses braunschweig.students.od_table_path, .fit_tolerance and .fit_max_iterations.
+  The cache token includes university_stock and, when there are no inline age shares, bbs_shares for the optional CSV.
+  The register seeds its school and university draws separately (_SCHOOL_STREAM and _REGISTER_STREAM).
+
+  In the stage report and JSON sidecar, education_allocation records missing RegioStaR codes among home lookups.
+  Each supplemented school route reports its cohort size, nearest-school and scalar-slope fallbacks, people blocked
+  in the draw, previously assigned people moved to make room, and the share affected by quota repair.
+  University counts cover resident memberships, including unresolved cases by reason (no_supported_site or no_building).
+  The stage warns when the repair share of a school route or the unresolved resident university share exceeds
+  braunschweig.regular_locations.education_fallback_warn_share.'

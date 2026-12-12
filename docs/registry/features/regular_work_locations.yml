@@ -1,5 +1,5 @@
 feature: regular_work_locations
-title: Regular work locations of residents and in-commuters (#203, work half)
+title: Regular work locations of residents and in-commuters and regular education memberships (#203)
 area: attributes
 description: >-
   A person-level register has one row per resident (role holder or not) and per modelled in-commuter and gives
@@ -13,7 +13,8 @@ description: >-
   braunschweig.synthesis.regular_locations (roles, fixed_workplace, work_allocation; schema and files in output);
   the stage braunschweig.synthesis.regular_locations.stage assembles it. Written by synthesis.output as a sink: the
   trips, plans, shift classes and the simulation are untouched. scripts/regular_work_site_comparison.py compares the
-  register with the plans of one site.
+  register with the plans of one site. ADR-0233 extends the register with an independent education membership
+  for residents and modelled student in-commuters.
 stages:
 - braunschweig.synthesis.regular_locations.stage
 - synthesis.output
@@ -26,6 +27,7 @@ production:
   enabled: true
   flags:
   - braunschweig.regular_locations.enabled
+  - braunschweig.regular_locations.education_enabled
 introduced:
   issue: '#203'
   pr: null
@@ -35,12 +37,18 @@ code_paths:
 - braunschweig/synthesis/regular_locations/roles.py
 - braunschweig/synthesis/regular_locations/fixed_workplace.py
 - braunschweig/synthesis/regular_locations/work_allocation.py
+- braunschweig/synthesis/regular_locations/education_roles.py
+- braunschweig/synthesis/regular_locations/school_allocation.py
+- braunschweig/synthesis/regular_locations/university_allocation.py
 - braunschweig/synthesis/regular_locations/stage.py
 - braunschweig/synthesis/regular_locations/output.py
 - braunschweig/synthesis/commute_day/output_day.py
 - scripts/regular_work_site_comparison.py
 evidence:
   tests:
+  - tests/test_regular_education_roles.py
+  - tests/test_regular_school_allocation.py
+  - tests/test_regular_university_allocation.py
   - tests/test_regular_work_roles.py
   - tests/test_regular_fixed_workplace.py
   - tests/test_regular_work_allocation.py
@@ -77,5 +85,5 @@ assessment:
     Awaiting the owner's reading of the coverage by residence group, the unresolved reasons and the over-filled cells.
   source: null
 notes: |-
-  Limitations: the fixed-workplace state is imputed for most role holders (the MiD asks it only inside the home-office module; ADR-0223 decision 8, assumption stated there; share in the run manifest); the supplement has no commute distance (random order within a destination); building weights are modelled potentials, not observed employees; "works only at home" is not derived; education (pupils, students, apprentices' schools) is not covered yet, the register is built from per-purpose column blocks so it can be added.
+  Limitations: the fixed-workplace state is imputed for most role holders (the MiD asks it only inside the home-office module; ADR-0223 decision 8, assumption stated there; share in the run manifest); the supplement has no commute distance (random order within a destination); building weights are modelled potentials, not observed employees; "works only at home" is not derived. The production evidence covers work only.
   Switch, outputs and preconditions: see the stage record braunschweig.synthesis.regular_locations.stage (it owns them).
