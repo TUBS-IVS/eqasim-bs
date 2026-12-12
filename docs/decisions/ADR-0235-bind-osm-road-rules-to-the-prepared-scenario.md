@@ -28,6 +28,15 @@ If a branch becomes empty or the lane union would omit a scheduled PT or routabl
 approach keeps its original queue. The road router does not infer a turn restriction from a QSim lane.
 The prepared-scenario report records each lane decision and the surviving speed changes.
 
+On a one-way motorway fork, repeated lane-specific destination signs can identify the continuing
+lanes even when their turn arrows are unmarked. Use the motorway reference on the through lanes,
+the destinations on the exit lanes and ramp, the outward arrows, the geometry of the two branches
+and their directional lane counts. The model assumes separate queues only over the final signed
+segment when the immediately preceding way carries the same signs and cross-section. Bound their
+length by both the mapped geometry and the model link. Group adjacent lanes serving the same branch
+and allocate the approach capacity in proportion to the represented lanes. Conflicting evidence,
+restrictions or unconfirmed storage leave the queue unresolved.
+
 The export carries MATSim's native lane and change-event files next to the scenario config under local
 relative paths. Each runtime switch is enabled when its corresponding artifact exists. The production
 eqasim transit engine represents passenger travel from the timetable. The physical bus test exercises

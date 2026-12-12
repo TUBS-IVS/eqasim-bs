@@ -31,11 +31,12 @@ def test_insufficient_evidence_retains_the_approach(markings, angles, reason):
 
 
 def pocket_files(tmp_path, *, renumber=False, upstream_lanes="1", ambiguous=False,
-                 restriction=None, prohibit_bus=False, exit_tags=None, extra_exit_tags=None):
+                 restriction=None, prohibit_bus=False, exit_tags=None, extra_exit_tags=None, root=None):
     """Use a west-to-east pocket recorded backwards, with a northbound bus exit."""
     # The source line widens roughly 14 m before the node. Network lengths
     # are deliberately longer, so using the entire model link would fail.
-    root = ET.parse(Path(__file__).parent / "fixtures/osm_road_network/marked_pocket.osm.xml").getroot()
+    if root is None:
+        root = ET.parse(Path(__file__).parent / "fixtures/osm_road_network/marked_pocket.osm.xml").getroot()
     root.find("way[@id='10']/tag[@k='lanes']").set("v", upstream_lanes)
     for key, value in (exit_tags or {}).items():
         ET.SubElement(root.find("way[@id='13']"), "tag", k=key, v=value)
@@ -82,15 +83,78 @@ def pocket_files(tmp_path, *, renumber=False, upstream_lanes="1", ambiguous=Fals
         ET.ElementTree(network).write(stream)
     config = ET.Element("config")
     module = ET.SubElement(config, "module", name="OsmConverter")
-    row = ET.SubElement(module, "parameterset", type="wayDefaultParams")
-    for key, value in {"osmKey": "highway", "osmValue": "primary", "lanes": "1", "freespeed": "10",
-                       "laneCapacity": "900", "oneway": "false"}.items():
-        ET.SubElement(row, "param", name=key, value=value)
+    for highway in sorted({tag.get("v") for tag in root.findall("way/tag[@k='highway']")}):
+        row = ET.SubElement(module, "parameterset", type="wayDefaultParams")
+        for key, value in {"osmKey": "highway", "osmValue": highway, "lanes": "1", "freespeed": "10",
+                           "laneCapacity": "900", "oneway": "false"}.items():
+            ET.SubElement(row, "param", name=key, value=value)
     config_path = tmp_path / "config.xml"
     ET.ElementTree(config).write(config_path)
     audit = tmp_path / "audit.jsonl.gz"
     enrich_network(osm, config_path, raw_net, net, audit, None)
     return read_osm_source(osm), net, audit
+
+
+def signed_motorway(tmp_path, *, left=False, conflict=None):
+    root = ET.parse(Path(__file__).parent / "fixtures/osm_road_network/marked_pocket.osm.xml").getroot()
+    root.remove(root.find("way[@id='14']"))
+    ramp_node = root.find("node[@id='5']")
+    ramp_node.attrib.update(lon="10.5012", lat="52.3001" if left else "52.2999")
+    markings = "slight_left|slight_left|none" if left else "none|none|slight_right"
+    refs = "||M 7" if left else "M 7|M 7|"
+    labels = "Harbour|Airport|North" if left else "North|Centre|Airport"
+    for way_id in (10, 11, 12, 13):
+        way = root.find(f"way[@id='{way_id}']")
+        tags = {t.get("k"): t.get("v") for t in way.findall("tag")}
+        tags.update(highway="motorway_link" if way_id == 13 else "motorway")
+        if way_id != 13:
+            tags["ref"] = "M 7"
+        if way_id in (10, 11):
+            suffix = ":backward" if way_id == 11 else ""
+            tags.update(lanes="3")
+            for key, value in (("turn:lanes", markings), ("destination:lanes", labels), ("destination:ref:lanes", refs)):
+                tags[key + suffix] = value
+        elif way_id == 13:
+            tags.update(lanes="2" if left else "1", destination="Airport;Harbour")
+        else:
+            tags["lanes"] = "1" if left else "2"
+        if conflict and way_id == conflict[0]:
+            tags.update(conflict[1])
+        for tag in way.findall("tag"):
+            way.remove(tag)
+        for k, v in tags.items():
+            ET.SubElement(way, "tag", k=k, v=v)
+    inputs = pocket_files(tmp_path, root=root, upstream_lanes="3", renumber=True)
+    report = movements.derive_lane_movements(*inputs)
+    return next(r for r in report["approaches"] if r["osm_way_id"] == 11)
+
+
+@pytest.mark.parametrize("left", [False, True])
+def test_signed_motorway_keeps_lane_order_and_capacity_on_reverse_digitization(tmp_path, left):
+    record = signed_motorway(tmp_path, left=left)
+    assert record["status"] == "generated"
+    assert record["method"] == "signed_motorway_exit"
+    assert record["starts_at_meter_from_link_end"] == pytest.approx(13.64, abs=0.1)
+    assert record["upstream_source"]["osm_way_id"] == 10
+    lanes = record["lanes"]
+    assert [l["represented_lanes"] for l in lanes] == [2, 1]
+    assert [l["capacity_veh_per_hour"] for l in lanes] == [1800, 900]
+    assert [l["successors"][0]["osm_way_id"] for l in lanes] == ([13, 12] if left else [12, 13])
+
+
+@pytest.mark.parametrize(("way", "tags", "reason"), [
+    (11, {"destination:ref:lanes:backward": "M 7||"}, "conflicting_lane_signage"),
+    (13, {"destination": "North;Airport"}, "conflicting_lane_signage"),
+    (11, {"turn:lanes:backward": "none|none|through;slight_right"}, "conflicting_lane_signage"),
+    (10, {"destination:lanes": "North|Centre|Harbour"}, "unconfirmed_signed_length"),
+    (13, {"lanes": "2"}, "signed_exit_lane_count_mismatch"),
+    (13, {"hgv:conditional": "no @ (22:00-05:00)"}, "conditional_or_lane_specific_access"),
+])
+def test_signed_motorway_requires_consistent_evidence(tmp_path, way, tags, reason):
+    record = signed_motorway(tmp_path, conflict=(way, tags))
+    assert record["status"] == "unresolved"
+    assert record["reason"] == reason
+    assert "lanes" not in record
 
 
 @pytest.mark.parametrize("renumber", [False, True])

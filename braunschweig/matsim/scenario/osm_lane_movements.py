@@ -345,6 +345,86 @@ def _access_varies(tags):
     return False
 
 
+def _oneway_in_travel_direction(segment):
+    value = segment.way.tags.get("oneway")
+    if value == "-1":
+        return segment.direction == "backward"
+    return segment.direction == "forward" and _oneway(segment)
+
+
+def _sign_tokens(value):
+    return {token.strip() for token in (value or "").split(";") if token.strip()}
+
+
+def _conditional_signage(segment):
+    return any("conditional" in k.split(":") and k.split(":")[0] in {"ref", "destination"}
+               for k in segment.way.tags)
+
+
+def _signed_storage(link, network, xy):
+    """Bound the signed queue by the final segment with a corroborating upstream way."""
+    incoming = [p for p in network.incoming[link.source.from_node] if p.modes & link.modes]
+    outgoing = [s for s in network.outgoing[link.source.from_node] if s.modes & link.modes]
+    if len(incoming) != 1 or len(outgoing) != 1 or link.source.from_node in network.conditional_exits:
+        raise UnresolvedMovement("unconfirmed_signed_length")
+    previous = incoming[0]
+    prior, seg = previous.segment, link.segment
+    sign_keys = ("ref", "lanes", "turn:lanes", "destination:ref:lanes", "destination:lanes")
+    if (not prior or previous.source.link_id in network.static_issues or _access_varies(prior.way.tags)
+            or _conditional_signage(prior) or not _oneway_in_travel_direction(prior) or "car" not in previous.modes
+            or prior.way.way_id == seg.way.way_id or prior.way.tags.get("highway") != "motorway"
+            or previous.lanes != link.lanes or any(_directional(prior, k) != _directional(seg, k) for k in sign_keys)):
+        raise UnresolvedMovement("unconfirmed_signed_length")
+    distance = min(link.length_m, sum(math.dist(xy(a), xy(b)) for a, b in pairwise(seg.node_ids)))
+    return distance, prior
+
+
+def _signed_motorway_groups(link, allowed, angles, tolerance, record):
+    """Match disjoint lane signs and arrows to the motorway and its connected exit."""
+    seg = link.segment
+    by_class = {s.segment.way.tags.get("highway"): s for s in allowed}
+    if (len(allowed) != 2 or set(by_class) != {"motorway", "motorway_link"} or record["restriction_ids"]
+            or any("car" not in s.modes or not _oneway_in_travel_direction(s.segment) for s in (link, *allowed))):
+        raise UnresolvedMovement("unsupported_signed_junction")
+    main, ramp = by_class["motorway"], by_class["motorway_link"]
+    segments = (seg, main.segment, ramp.segment)
+    if any(_conditional_signage(segment) for segment in segments):
+        raise UnresolvedMovement("conditional_signage")
+    counts = [_explicit_count(s.segment) for s in (main, ramp)]
+    if any(not count or count != s.lanes for s, count in zip((main, ramp), counts)) or sum(counts) != link.lanes:
+        raise UnresolvedMovement("signed_exit_lane_count_mismatch")
+    main_angle, ramp_angle = (angles[s.source.link_id] for s in (main, ramp))
+    if abs(main_angle) >= tolerance or not abs(main_angle) < abs(ramp_angle) <= _ARROW_ANGLES["slight_left"]:
+        raise UnresolvedMovement("ambiguous_signed_exit_geometry")
+    left = ramp_angle > 0
+    branches = [(ramp, counts[1]), (main, counts[0])] if left else [(main, counts[0]), (ramp, counts[1])]
+    refs = (_directional(seg, "destination:ref:lanes") or "").split("|")
+    names = (_directional(seg, "destination:lanes") or "").split("|")
+    if len(refs) != link.lanes or len(names) != link.lanes:
+        raise UnresolvedMovement("incomplete_lane_signage")
+    main_refs = _sign_tokens(_directional(seg, "ref")) & _sign_tokens(_directional(main.segment, "ref"))
+    ramp_names = _sign_tokens(_directional(ramp.segment, "destination"))
+    ramp_refs = _sign_tokens(_directional(ramp.segment, "destination:ref")) | _sign_tokens(_directional(ramp.segment, "ref"))
+    record["signage"] = {"destination:ref:lanes": "|".join(refs), "destination:lanes": "|".join(names),
+                         "mainline_refs": sorted(main_refs), "ramp_destinations": sorted(ramp_names),
+                         "ramp_refs": sorted(ramp_refs)}
+    if not main_refs or not ramp_names or main_refs & ramp_refs:
+        raise UnresolvedMovement("ambiguous_branch_signage")
+    lane_branches = [s for s, count in branches for _ in range(count)]
+    for s, arrow, ref, name in zip(lane_branches, record["markings"].split("|"), refs, names):
+        labels, routes = _sign_tokens(name), _sign_tokens(ref)
+        if s is ramp:
+            matches = (arrow.strip() == ("slight_left" if left else "slight_right")
+                       and labels <= ramp_names and routes <= ramp_refs)
+        else:
+            matches = (arrow.strip() in {"", "none", "through"} and bool(routes)
+                       and routes <= main_refs and labels.isdisjoint(ramp_names))
+        if not labels or not matches:
+            raise UnresolvedMovement("conflicting_lane_signage")
+
+    return [((s.source.link_id,), count) for s, count in branches]
+
+
 def _derive(link, network, restrictions, markings, xy, tolerance, record):
     if _access_varies(link.segment.way.tags):
         raise UnresolvedMovement("conditional_or_lane_specific_access")
@@ -380,24 +460,36 @@ def _derive(link, network, restrictions, markings, xy, tolerance, record):
         {**_identity(s.segment), "angle_deg": angles[s.source.link_id], "modes": sorted(s.modes & link.modes)}
         for s in allowed
     ]
-    assignments = match_lane_arrows(markings, angles, tolerance)
-    if len({frozenset(ids) for ids in assignments}) == 1:
-        raise UnresolvedMovement("no_lane_specific_split")
-    distance, widening_node, previous = _storage(link, network, xy)
+    if (link.segment.way.tags.get("highway") == "motorway"
+            and any(arrow.strip() in {"", "none"} for arrow in markings.split("|"))
+            and any(_directional(link.segment, k) for k in ("destination:lanes", "destination:ref:lanes"))):
+        groups = _signed_motorway_groups(link, allowed, angles, tolerance, record)
+        distance, previous = _signed_storage(link, network, xy)
+        method = "signed_motorway_exit"
+    else:
+        assignments = match_lane_arrows(markings, angles, tolerance)
+        if len({frozenset(ids) for ids in assignments}) == 1:
+            raise UnresolvedMovement("no_lane_specific_split")
+        distance, widening_node, previous = _storage(link, network, xy)
+        record["widening_node"] = widening_node
+        groups = [(ids, 1) for ids in assignments]
+        method = "turn_arrows"
     if not math.isfinite(distance) or distance <= 0:
         raise UnresolvedMovement("unknown_separation_length")
     lanes = []
-    for pos, ids in enumerate(assignments):
+    position = 1
+    for ids, count in groups:
         successors = []
         for link_id in ids:
             successor = network.links[link_id]
             successors.append({**_identity(successor.segment), "modes": sorted(successor.modes & link.modes)})
-        lanes.append({"position_from_left": pos + 1, "represented_lanes": 1,
-                      "capacity_veh_per_hour": link.capacity_per_hour / link.lanes,
+        lanes.append({"position_from_left": position, "represented_lanes": count,
+                      "capacity_veh_per_hour": link.capacity_per_hour * count / link.lanes,
                       "successors": successors})
-    record.update(status="generated", lanes=lanes, starts_at_meter_from_link_end=distance,
+        position += count
+    record.update(status="generated", method=method, lanes=lanes, starts_at_meter_from_link_end=distance,
                   approach_length_m=link.length_m, approach_capacity_veh_per_hour=link.capacity_per_hour,
-                  widening_node=widening_node, upstream_source=_identity(previous))
+                  upstream_source=_identity(previous))
 
 
 def derive_lane_movements(source, network_path, audit_path, *, angle_tolerance_deg=22.5,
@@ -445,7 +537,8 @@ def derive_lane_movements(source, network_path, audit_path, *, angle_tolerance_d
         records.append(record)
     total = len(records)
     unresolved = sum(reasons.values())
-    summary = {"evaluated": total, "generated": total - unresolved, "unresolved": unresolved,
+    methods = Counter(r["method"] for r in records if r["status"] == "generated")
+    summary = {"evaluated": total, "generated": total - unresolved, "generated_by_method": dict(methods), "unresolved": unresolved,
                "unresolved_share": unresolved / total if total else None, "reasons": dict(reasons)}
     logger = logging.getLogger(__name__)
     log = logger.warning if unresolved and unresolved / total >= unresolved_warning_share else logger.info
