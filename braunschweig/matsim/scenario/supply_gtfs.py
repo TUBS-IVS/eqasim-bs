@@ -24,6 +24,8 @@ SERVICE_DAY_SCHEDULE_FILE = "transit_schedule_service_day.xml.gz"
 SERVICE_DAY_VEHICLES_FILE = "transit_vehicles_service_day.xml.gz"
 #: Default of the declared key ``gtfs_date`` (matsim.scenario.supply.gtfs): pt2matsim picks the busiest day.
 GTFS_DATE_AUTO = "dayWithMostServices"
+# The selected date is part of the stage result. Only the diagnostic log contains wall-clock times.
+_OUTPUT_HASH_EXCLUDE = ("gtfs_conversion.log",)
 
 #: ``delegate`` runs pt2matsim; ``transit_next_day`` rewrites its output. Both change the result
 #: without touching this file (closure-hash rule, ADR-0136).
@@ -84,7 +86,10 @@ def execute(context):
     hours = float(context.config(KEY_NEXT_DAY_HOURS))
     if hours < 0:
         raise ValueError(f"{KEY_NEXT_DAY_HOURS} must be >= 0, got {hours}")
-    result = delegate.execute(context)
+    if context.config("gtfs_date") in (GTFS_DATE_AUTO, "dayWithMostTrips"):
+        result = delegate.execute(context, capture_service_date=True)
+    else:
+        result = delegate.execute(context)
     root = context.path()
 
     service_day_schedule = os.path.join(root, SERVICE_DAY_SCHEDULE_FILE)
@@ -110,4 +115,5 @@ def execute(context):
         "service_day_vehicles_path": SERVICE_DAY_VEHICLES_FILE,
         "next_day": next_day,
         "estimated_service_day": estimate,
+        **({"selected_service_date": result["selected_service_date"]} if "selected_service_date" in result else {}),
     }

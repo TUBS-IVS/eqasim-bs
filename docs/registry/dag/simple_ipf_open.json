@@ -229,6 +229,10 @@
    "matsim.scenario.supply.osm"
   ],
   [
+   "data.osm.cleaned",
+   "matsim.simulation.prepare"
+  ],
+  [
    "data.osm.osmosis",
    "data.osm.cleaned"
   ],
@@ -471,6 +475,10 @@
   [
    "matsim.scenario.supply.osm",
    "matsim.scenario.supply.processed"
+  ],
+  [
+   "matsim.scenario.supply.osm",
+   "matsim.simulation.prepare"
   ],
   [
    "matsim.scenario.supply.processed",

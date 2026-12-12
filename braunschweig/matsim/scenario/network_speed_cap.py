@@ -46,7 +46,9 @@ def _parse_link_line(line: str, line_number: int) -> dict:
     return attributes
 
 
-def cap_car_freespeed(input_path: str, output_path: str, max_freespeed_kmh: float) -> dict:
+def cap_car_freespeed(
+    input_path: str, output_path: str, max_freespeed_kmh: float, *, allow_no_road_modes: bool = False
+) -> dict:
     """Write ``input_path`` (gzip MATSim network XML) to ``output_path`` with road-link free speeds capped.
 
     Every link whose ``modes`` contain one of :data:`ROAD_MODES` gets ``freespeed = min(freespeed,
@@ -58,6 +60,7 @@ def cap_car_freespeed(input_path: str, output_path: str, max_freespeed_kmh: floa
     ``capped_length_km`` (sum of the capped links' lengths), ``max_freespeed_before_kmh`` and
     ``max_freespeed_after_kmh`` over the road links. Raises ``ValueError`` for a cap that is not > 0, for a
     ``<link`` line it cannot read and for a network without any road link (a format the parse does not match).
+    Pass ``allow_no_road_modes`` for a nonempty enriched network that can contain transit links only.
     Switching the cap off (``None``) is the caller's job.
     """
     if max_freespeed_kmh is None or not max_freespeed_kmh > 0:
@@ -99,7 +102,7 @@ def cap_car_freespeed(input_path: str, output_path: str, max_freespeed_kmh: floa
                     max_after_ms = max(max_after_ms, link["freespeed_ms"])
             target.write(line)
 
-    if car_links_seen == 0:
+    if car_links_seen == 0 and not (allow_no_road_modes and links_seen):
         raise ValueError("network speed cap: %s has %d links but none with a road mode %s; the network or its "
                          "modes attribute is not what the cap expects" % (input_path, links_seen, sorted(ROAD_MODES)))
     return {

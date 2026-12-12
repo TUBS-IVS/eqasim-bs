@@ -1,0 +1,87 @@
+id: osm-road-review-verification-2026-12-12
+date: '2026-12-12'
+repository:
+  commit: 4778cffb4f0f9c5bf0d2877d589346333bfabd7d
+  branch: codex/osm-road-08-validation
+  notes: >-
+    Paired with TUBS-IVS/eqasim-java-bs PR 68, commit 3f41812fad7833bef61dfd53e026754944063447.
+    The Windows preparation fixture ran on the same Python changes just before commit.
+configuration:
+  base: configs/base_bs.yml
+  notes: >-
+    The native preparation fixture selects dayWithMostServices, uses a 30-hour QSim
+    horizon and 900-second routing bins. The OFF fixture uses its pinned service date.
+    The regional road-only corridor and fixed-trip A39 stress replay reuse the prior inputs.
+sampling:
+  rate: All links of the corridor extract and all 23,875 local boundary trips
+  scope: Synthetic preparation, January OSM motorway corridors and the Wolfsburg-West crop
+pipeline:
+  targets:
+    - matsim.scenario.supply.gtfs
+    - matsim.scenario.supply.osm
+    - matsim.simulation.prepare
+    - matsim.output
+    - matsim.simulation.run
+classification:
+  - wiring_proof
+status:
+  execution: completed
+  notes: Regional production effects and field agreement remain open.
+environment: Windows laptop and WSL2, locked eqasim Python 3.10, JDK 25, Maven 3.9.9 on Windows.
+validation:
+  - metric: Native writer, freight access, timed speeds and activity output
+    reference: Five Java test classes from the prepared-scenario run, with the PR regressions
+    result: >-
+      Maven passed 29 tests with zero skips, eight in core and 21 in braunschweig.
+      The native writer rejects a missing truck continuation. A full-length pocket has
+      a unique entry lane after XML round-trip. Empty travel-time bins on the 100 m
+      fixture link use 50 seconds during the speed reduction and ten after restoration.
+    artifact: docs/runs/osm-road-prepared-scenario-2026-12-12.yml
+  - metric: Preparation through the cut, freight injection and portable export
+    reference: Synthetic OSM and GTFS from tests/fixtures/osm_road_network
+    result: >-
+      The 80 focused tests passed on Windows and WSL Linux with the opt-in native
+      integration enabled and zero skips. The converter reported 2026-12-08. Preparation
+      used that day for the Tuesday condition and bound two speed changes. The truck arrived.
+      Two Windows OFF preparations matched all frozen reference checks.
+    artifact: tests/test_osm_road_prepare.py
+  - metric: Coverage of the complete road-only corridor
+    reference: Native export recorded in osm-motorway-exit-review-2026-12-12
+    result: >-
+      The updated writer accepted all 69 assignments, including the 28 signed motorway exits.
+      The lane-row TSV and signed-exit CSV matched the earlier files byte for byte.
+      Across all XML assignments the only attribute changes were 159 branch starts moved
+      one representable double below the link length (maximum shift 5.69e-14 m).
+      All 69 assignments now have exactly one lane starting at the link origin.
+    artifact: docs/runs/osm-motorway-exit-review-2026-12-12.yml
+  - metric: Fixed-demand stress replay on the new standalone JAR
+    reference: Signed Wolfsburg-West stress arm of osm-signed-motorway-exits-2026-12-12
+    result: >-
+      At the same assumed ramp capacity of 100 veh/h, the decompressed event stream matched
+      byte for byte. Of 23,875 trips, 23,072 completed and 803 remained unfinished.
+      The 19 lane assignments each had a unique upstream entry lane.
+    artifact: docs/runs/osm-signed-motorway-exits-2026-12-12.yml
+source: |
+  Updated standalone braunschweig-2.3.1.jar SHA-256 7b70b00b6e12090936762a93dcf6a544914993039a0d1eb162852d66ed3d1010.
+  The pt2matsim 22.3 JAR and fixture inputs are pinned by osm-road-prepared-scenario-2026-12-12.
+  Java fork commands on JDK 25:
+    mvn -B -pl braunschweig -am test -Dtest=OsmRoadInputsIntegrationTest,RunInjectFreightBoundaryLinkTest,FreightBoundaryLinkSelectorTest,FacilityPlacementPresetLinkTest,TestOutsideActivityAdapterStopAnchor -Dsurefire.failIfNoSpecifiedTests=false -Dmatsim.preferLocalDtds=true
+    mvn -B -pl braunschweig -am -Pstandalone package -DskipTests -Dproject.build.outputTimestamp=2026-01-01T00:00:00Z
+  Set OSM_ROAD_TEST_EQASIM_JAR, OSM_ROAD_TEST_EQASIM_SOURCE and OSM_ROAD_TEST_PT2MATSIM_JAR as in the prepared-scenario run.
+    python scripts/run_tests.py -q tests/test_osm_road_prepare.py tests/test_supply_gtfs_stage.py tests/test_transit_next_day.py tests/test_execute_context_config_contract.py tests/test_runtime_config_declares.py tests/test_audit_synpp_helper_hash.py
+    python -m tests.fixtures.osm_road_network.run_off --pt2matsim-jar PT_JAR --eqasim-jar JAR --out NEW_DIRECTORY
+  Reuse the corridor check-export.py command in osm-motorway-exit-review-2026-12-12 and the signed stress replay.py
+  command in osm-signed-motorway-exits-2026-12-12 with the updated JAR and fresh output directories.
+  Local outputs under logs/task08_reference/osm-signed-regional include review-paired, review-off,
+  corridor-review-native and review-a39-standalone. Decompressed XML SHA-256:
+    corridor-review-native/road_lanes.xml.gz 49b6fcda05b7eb49afdccb9243727a41ad7843765b6e42f269d92d9363f57d6f
+    review-a39-standalone/road_lanes.xml.gz a6f14f335dcdcbd3c476efc669fa0f9d25e622c0bd8ce75ce18df03bed8808b2
+    review-a39-standalone/control/output_events.xml.gz b9e9448e8e0baaccc83a1c39fbda39173cbe1d46b673e703fbb7d73bc949e638
+features:
+  - osm_road_enrichment
+artifacts:
+  - tests/test_osm_road_prepare.py
+  - tests/fixtures/osm_road_network/off_reference.json
+  - docs/runs/osm-road-prepared-scenario-2026-12-12.yml
+  - docs/runs/osm-motorway-exit-review-2026-12-12.yml
+  - docs/runs/osm-signed-motorway-exits-2026-12-12.yml

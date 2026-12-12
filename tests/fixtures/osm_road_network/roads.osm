@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<osm version="0.6" generator="eqasim-bs synthetic test fixture">
+  <node id="101" lat="52.2500" lon="10.5000"/>
+  <node id="102" lat="52.2501" lon="10.5020"/>
+  <node id="103" lat="52.2500" lon="10.5040"/>
+  <node id="104" lat="52.2500" lon="10.5080"/>
+  <node id="105" lat="52.2489" lon="10.5050"/>
+  <node id="106" lat="52.2511" lon="10.5050"/>
+  <way id="201">
+    <nd ref="101"/>
+    <nd ref="102"/>
+    <nd ref="103"/>
+    <tag k="highway" v="primary"/>
+    <tag k="lanes" v="3"/>
+    <tag k="lanes:forward" v="2"/>
+    <tag k="lanes:backward" v="1"/>
+    <tag k="turn:lanes:forward" v="through|through;right"/>
+    <tag k="maxspeed:forward" v="150"/>
+    <tag k="maxspeed:backward" v="50"/>
+    <tag k="maxspeed" v="150"/>
+  </way>
+  <way id="202">
+    <nd ref="103"/>
+    <nd ref="104"/>
+    <tag k="highway" v="primary"/>
+    <tag k="maxspeed" v="50"/>
+  </way>
+  <way id="203">
+    <nd ref="103"/>
+    <nd ref="105"/>
+    <nd ref="104"/>
+    <tag k="highway" v="primary_link"/>
+    <tag k="oneway" v="yes"/>
+  </way>
+  <way id="204">
+    <nd ref="103"/>
+    <nd ref="106"/>
+    <nd ref="104"/>
+    <tag k="highway" v="service"/>
+    <tag k="oneway" v="yes"/>
+    <tag k="access" v="no"/>
+    <tag k="bus" v="yes"/>
+    <tag k="psv" v="yes"/>
+  </way>
+</osm>

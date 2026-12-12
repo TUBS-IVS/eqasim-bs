@@ -1,0 +1,88 @@
+id: osm-road-condition-runtime-2026-12-12
+date: '2026-12-12'
+repository:
+  commit: 1c45aa5f3fec5287f99587b39ba1ca5a80a3e693
+  branch: codex/osm-road-05-conditions
+  notes: Incoming static attribute revision. The condition compiler and tests travel with this record.
+configuration:
+  notes: >-
+    ConfigUtils.createConfig(), network.timeVariantNetwork=true. One 300 m link,
+    free speed 15 m/s, capacity 800 veh/h, one lane. Two absolute SI free-speed
+    changes added with NetworkUtils.addNetworkChangeEvent. TravelTimeCalculator.create
+    with the default average getter, optimistic aggregator and 900 s bins.
+sampling:
+  scope: Synthetic single-link probe without demand, dated fixtures and central Braunschweig OSM extract
+pipeline:
+  targets: []
+  notes: No synpp stage or production QSim run.
+classification: [smoke]
+status:
+  execution: completed
+  notes: >-
+    All 52 focused source, attribute and condition tests passed on Windows and WSL2 Linux.
+    The condition module contributes 21 tests. Preparation, event binding and the QSim
+    vehicle comparison are downstream of this derivation.
+environment: Windows, JDK 25, org.matsim:matsim:2026.0-2026w12
+source: >-
+  MATSim jar SHA256 8238f3ce83f90145998436836fea558f4027970cbd966c3c9bea0bfc02cd34b9.
+  The local Maven jar was first on the classpath, followed by the eqasim Braunschweig 2.3.1 shaded jar.
+validation:
+- metric: Free-flow router cost at aligned time boundaries
+  reference: Synthetic 300 m link at 15, 10 and 15 m/s
+  result: >-
+    With changes at 3600 and 7200 s, getLinkTravelTimes().getLinkTravelTime at
+    3599, 3600, 7199 and 7200 s returned 20, 30, 30 and 20 s respectively.
+    Link.getAllowedModes() contained only car throughout.
+- metric: Free-flow router cost within a cached time bin
+  reference: Same input with both changes shifted by one minute
+  result: >-
+    Querying 3659, 3660, 7259, 7260 and 9000 s in that order returned 20, 20, 30,
+    30 and 20 s. Link.getFreespeed(t) returned 15, 10, 10, 15 and 15 m/s.
+    Time bins spanning a change cannot reproduce its exact time for routing.
+- metric: Queue and lane API inspection
+  reference: Bytecode of the pinned MATSim jar and DefaultEqasimLinkSpeedCalculator in the sibling fork
+  result: >-
+    QueueWithBuffer uses its lane length and getMaximumVelocityFromLinkSpeedCalculator(vehicle,time)
+    for vehicle entry. The eqasim calculator reads link.getFreespeed(time) before applying the
+    vehicle speed bound and crossing penalty. QLinkImpl refreshes aggregate flow capacity from
+    getFlowCapacityPerSec(time). QLinkLanesImpl instead calls recalcTimeVariantAttributes on
+    each queue. Neither path interprets a capacity change as mode-specific access to a lane
+    or successor. Native movement and vehicle tests belong to prepared-scenario integration.
+- metric: SpeedyALT lower bound
+  reference: >-
+    GenerateConfig selects SpeedyALT. EqasimTravelDisutility delegates minimum link cost to
+    OnlyTimeDependentTravelDisutility. Its pinned getLinkMinimumTravelDisutility divides link
+    length by the unconditional free speed. SpeedyALTData uses that cost in landmark preparation.
+  result: >-
+    A speed above the static speed can invalidate the lower bound. Such windows are reported
+    and keep the static speed. A restoration after a timed reduction still uses the post-cap
+    static free speed from the audit.
+- metric: Dated condition derivation on the task 3 Braunschweig extract
+  reference: docs/runs/osm-static-attributes-2026-12-12.yml
+  result: >-
+    Of 92 links with conditional tags, 14 links on six ways yield 48 changes, all reductions
+    from 50 to 30 km/h and restorations. Ten links switch at midnight, 05:00, 24:00 and 29:00.
+    Four switch at 07:00 and 17:00. The other 78 links (84.8 percent) have unresolved conditions.
+    The per-clause/interval audit contains 63 records on unresolved static links, 51 unsupported
+    tag records and 14 above-bound speed intervals. These counts describe the OSM crop and
+    runtime coverage. They measure neither traffic flow nor travel-time accuracy.
+  notes: >-
+    Run tests/fixtures/osm_road_network/check_conditions.py with the task 3 inputs
+    .cache/task03/braunschweig-smoke.osm.gz and .cache/task03/braunschweig-on,
+    output .cache/task05/braunschweig.json, --date 2026-06-12 --end-time-s 108000 --router-bin-s 900.
+    Output SHA256 1a508aa046cd5ebae07da696d74c24bf900c89eef828480b104a0f0bbca07648.
+    The date is the GTFS converter's selected date in the baseline manifest. Unresolved dates
+    and service clocks spanning a UTC offset change are reported for each affected clause.
+- metric: Archived OSM bus reservation
+  reference: >-
+    Way 315588877 in felix:~/osm-road-02-source.D8gEUr/real-wolfsburg/output.osm.gz,
+    also recorded in logs/prod100_cold_20261205_network/lane_checks.csv.
+  result: >-
+    The one-way road has two lanes, one unconditional bus lane and one conditional bus lane
+    from 11:00 to 17:00 Monday to Friday. Replaying these source tags through the static writer
+    and condition compiler retains one general lane and emits zero changes.
+features: [osm_road_enrichment]
+artifacts:
+- tests/test_osm_road_conditions.py
+- tests/fixtures/osm_road_network/check_conditions.py
+- docs/runs/osm-road-baseline-prod100-it57-2026-12-12.yml

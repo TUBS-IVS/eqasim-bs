@@ -36,6 +36,8 @@ from braunschweig import synpp_tokens
 from braunschweig.data.transit import cut_schedule, schedule as transit_schedule
 from braunschweig.data.vrb import fare_config_xml, fare_model_export, line_scopes
 from braunschweig.matsim import config_modules, initial_mode_choice
+from braunschweig.matsim.scenario import (osm_lane_movements, osm_road_attributes, osm_road_conditions,
+                                         osm_road_runtime, osm_road_source)
 from braunschweig.matsim.simulation import (cordon_subpopulation, frozen_pt_walk_lift, loop_mode_rule,
                                            mode_choice_reach, plan_check)
 from braunschweig.parking import tariff_export
@@ -60,7 +62,8 @@ GTFS_STAGE = "matsim.scenario.supply.gtfs"
 #: (#679).
 _HELPER_MODULES = (delegate, eqasim, fare_config_xml, fare_model_export, line_scopes, tariff_export,
                    config_modules, plan_check, frozen_pt_walk_lift, initial_mode_choice, cordon_subpopulation,
-                   cut_schedule, transit_schedule, loop_mode_rule)
+                   cut_schedule, transit_schedule, loop_mode_rule, osm_lane_movements, osm_road_attributes,
+                   osm_road_conditions, osm_road_runtime, osm_road_source)
 
 #: A collapsed pt trip (its pt leg shortened by the cut) is walked when the kept stop sequence cannot serve it (eqasim
 #: cutter, #574, ADR-0186). ASSUMPTION: a walked share above 5 % of one collapsed case is worth a warning; it is a
@@ -170,6 +173,8 @@ PARKING_MODULE = "braunschweigParking"
 #: token must not depend on a flag: hashing them unconditionally is what makes the cached
 #: scenario of a cordon RUN trustworthy, and it costs nothing when the flag is off.
 _DEFERRED_HELPER_MODULE_NAMES = (
+    # Cap rules and road mode names also shape the conditional speeds.
+    "braunschweig.matsim.scenario.network_speed_cap",
     # plan_validation and trips read the MiD day placement (issue #709 cleanup, ADR-0220).
     "braunschweig.popsim.mid_day_placement",
     # ``tariff_export`` turns every tariff row into a ``cost.ZoneTariff`` and writes its fields as the zone
@@ -242,6 +247,11 @@ FREIGHT_SUBPOPULATION = "freight"
 
 def configure(context):
     delegate.configure(context)
+    context.config("osm_road_enrichment", True)
+    if context.config("osm_road_enrichment"):
+        context.stage("matsim.scenario.supply.osm")
+        context.stage("data.osm.cleaned")
+        context.config("gtfs_date", "dayWithMostServices")
     # Read by _summarise_final_schedule for the next-day extension check (result only, no config key).
     context.stage(GTFS_STAGE)
     # VRB zone fare model (ADR-0133): official zone polygons instead of the legacy concentric rings.
@@ -407,7 +417,12 @@ def _check_parking_parameters(snapshot_date, terminal_stay_rule, minimum_stay_mi
 
 
 def execute(context):
-    result = delegate.execute(context)
+    roads = _OsmRoadPreparation(context) if context.config("osm_road_enrichment") else None
+    if roads is None:
+        result = delegate.execute(context)
+    else:
+        result = delegate.execute(context, prepare_routing_config=roads.prepare_routing_config,
+                                  clean_enriched_road_modes=True)
 
     # The facilities stage pins the cordon gate facilities to a link (#465, ADR-0167); fail when the eqasim jar's
     # FacilityPlacement replaced those links (an older jar does so silently). Before the cut: the cutter rewrites
@@ -431,7 +446,7 @@ def execute(context):
     # the cut transit schedule keeps them). Must be the last step: it rewrites the
     # prefixed scenario files in place with their cut versions.
     if context.config("cordon_enabled"):
-        result = _cut_to_cordon(context)
+        result = _cut_to_cordon(context, roads.routing_config) if roads else _cut_to_cordon(context)
 
     # Inject sampled freight agents LAST: after the cordon cut, so the eqasim
     # cutter never rewrites freight agents (they have no households/facilities and
@@ -439,6 +454,9 @@ def execute(context):
     injected_freight_trips = 0
     if context.config("freight_enabled"):
         injected_freight_trips = _inject_freight(context, result)
+
+    if roads is not None:
+        roads.write_final_inputs(result)
 
     # The in-commuters' fixed-mode strategy blocks (eqasim-bs#566) go into the FINAL config, after the cut and the
     # freight injection rewrote it and before the standalone mode choice and the plan check read it.
@@ -497,6 +515,103 @@ def execute(context):
             plan_check.run(context, result, lift_report=lift_report)
 
     return result
+
+
+class _OsmRoadPreparation:
+    """Use the same OSM proposals before routing and on the cut, freight-ready network."""
+
+    def __init__(self, context):
+        self.context = context
+        self.directory = Path(context.path())
+        self.prefix = context.config("output_prefix")
+        osm_stage = "matsim.scenario.supply.osm"
+        self.supply = Path(context.path(osm_stage))
+        self.converted_path = self.supply / context.stage(osm_stage)
+        self.static_audit = self.supply / osm_road_attributes.STATIC_AUDIT_FILENAME
+        self.osm_path = Path(context.path("data.osm.cleaned")) / "output.osm.gz"
+        self.day = osm_road_runtime.service_date(context.config("gtfs_date"), context.stage(GTFS_STAGE))
+        self.network = self.directory / f"{self.prefix}network.xml.gz"
+        self.routing_config = None
+
+    def _derive_conditions(self, source, config_path):
+        end_time = plan_check.parse_time_s(config_modules.read_param(config_path, "qsim", "endTime"))
+        if not math.isfinite(end_time) or end_time <= 0 or end_time != int(end_time):
+            raise ValueError(f"{config_path}: expected a positive whole-second QSim end time, got {end_time}")
+        bin_size = float(config_modules.read_param(config_path, "travelTimeCalculator", "travelTimeBinSize"))
+        cap = json.loads((self.supply / "supply_osm_report.json").read_text(encoding="utf-8"))["car_max_freespeed_kmh"]
+        with gzip.open(self.static_audit, "rt", encoding="utf-8") as audit:
+            rows = map(json.loads, audit)
+            if self.day is None:
+                unresolved = []
+                for row in rows:
+                    way = source.ways.get(row["source"]["osm_way_id"])
+                    if way is None:
+                        continue
+                    for key, raw in way.tags.items():
+                        if "conditional" in key.split(":"):
+                            unresolved.append({"source": row["source"], "key": key, "clause": raw,
+                                               "status": "unresolved_service_date"})
+                log.warning("[osm road preparation] no resolved GTFS day for %d conditional tags", len(unresolved))
+                return {"changes": [], "audit": unresolved,
+                        "status_counts": {"unresolved_service_date": len(unresolved)}}
+            conditions = osm_road_conditions.derive_road_conditions(
+                source, rows, osm_road_attributes.read_class_defaults(self.supply / "config.xml"),
+                service_date=self.day, end_time_s=int(end_time), router_bin_s=bin_size, cap_kmh=cap)
+        return {**conditions, "service_date": self.day.isoformat(), "end_time_s": int(end_time),
+                "router_bin_s": bin_size, "cap_kmh": cap}
+
+    def _write_native(self, config_name, prefix, *, lanes=(), changes=()):
+        arguments = osm_road_runtime.native_writer_arguments(self.directory, config_name, prefix,
+                                                             lanes=lanes, changes=changes)
+        if arguments:
+            eqasim.run(self.context, "org.eqasim.braunschweig.scenario.RunWriteOsmRoadInputs", arguments)
+
+    def _derive_proposals(self, config_name):
+        source = osm_road_source.read_osm_source(self.osm_path)
+        self.conditions = self._derive_conditions(source, self.directory / config_name)
+        self.movements = osm_lane_movements.derive_lane_movements(source, self.converted_path, self.static_audit)
+
+    def _bind(self, final):
+        converted = osm_road_runtime.read_network_links(self.converted_path)
+        index = osm_road_runtime.index_source_links(converted)
+        ids, unbound = osm_road_runtime.rebind_links(converted, final)
+        changes = osm_road_runtime.bind_speed_changes(self.conditions["changes"], index, ids)
+        return index, ids, unbound, changes
+
+    def prepare_routing_config(self, config_name):
+        self._derive_proposals(config_name)
+        if not self.conditions["changes"]:
+            return config_name
+        rows = self._bind(osm_road_runtime.read_network_links(self.network))[-1]
+        if not rows:
+            return config_name
+        self.routing_config = f"{self.prefix}road_routing_config.xml"
+        shutil.copyfile(self.directory / config_name, self.directory / self.routing_config)
+        self._write_native(self.routing_config, f"{self.prefix}uncut_", changes=rows)
+        return self.routing_config
+
+    def write_final_inputs(self, config_name):
+        final = osm_road_runtime.read_network_links(self.network)
+        index, ids, unbound, changes = self._bind(final)
+        ambiguous = {link_id for link_id, reason in unbound.items() if reason == "ambiguous"}
+        assignments = osm_road_runtime.lane_assignments(self.movements, index)
+        schedule = self.directory / f"{self.prefix}transit_schedule.xml.gz"
+        transit_successors = osm_road_runtime.read_transit_successors(schedule)
+        modes = config_modules.read_param(self.directory / config_name, "qsim", "mainMode")
+        lanes, binding = osm_road_runtime.bind_lane_rows(assignments, ids, final, transit_successors,
+                                                       routed_modes=set(modes.split(",")), ambiguous=ambiguous)
+        counts = Counter(binding.values())
+        report_path = self.directory / f"{self.prefix}osm_road_runtime_report.json"
+        report = {"movement_derivation": self.movements, "lane_binding": binding, "lane_binding_counts": dict(counts),
+                  "source_binding_counts": {"bound": len(ids), **Counter(unbound.values())},
+                  "condition_derivation": self.conditions, "bound_speed_changes": len(changes)}
+        del final, index, ids, unbound, assignments
+        self._write_native(config_name, self.prefix, lanes=lanes, changes=changes)
+        report_path.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        applied = counts["applied"] + counts["applied_after_pruning"]
+        log.log(logging.WARNING if applied < len(binding) or self.conditions.get("unresolved_link_share") else logging.INFO,
+                "[osm road preparation] applied %d/%d lane proposals and %d/%d speed changes (see %s)",
+                applied, len(binding), len(changes), len(self.conditions["changes"]), report_path.name)
 
 
 def _initial_mode_choice_excluded_subpopulations(context, injected_freight_trips: int) -> tuple[str, ...]:
@@ -761,7 +876,7 @@ def _write_parking_inputs(context, config_name):
               model["garage_max_distance_m"], tariffs_name, PARKING_MODULE, config_name, report_name))
 
 
-def _cut_to_cordon(context):
+def _cut_to_cordon(context, routing_config=None):
     """Cut the prepared scenario to the cordon extent with RunScenarioCutter.
 
     Builds the cordon polygon (dissolved in-scope municipalities + a fractional
@@ -791,13 +906,15 @@ def _cut_to_cordon(context):
     # the cutter falls back to the eqasim jar's default configurator (the cutter's
     # option is "eqasim-configurator", not "...-class", and is unnecessary here).
     arguments = [
-        "--config-path", "%sconfig.xml" % prefix,
+        "--config-path", routing_config or "%sconfig.xml" % prefix,
         "--output-path", context.path(),
         "--extent-path", "cordon_extent.gpkg",
         "--threads", threads,
         "--prefix", prefix,
         "--transit-cut-mode", mode,
     ]
+    if context.config("osm_road_enrichment"):
+        arguments += ["--clean-enriched-road-modes", "true"]
     if mode == "kept-stops":
         cut_schedule.write_hub_names("%s/%s" % (context.path(), cut_schedule.HUB_NAMES_FILE_NAME), hub_names)
         arguments += ["--transit-hub-stop-names-path", cut_schedule.HUB_NAMES_FILE_NAME]
@@ -805,6 +922,12 @@ def _cut_to_cordon(context):
 
     cut_config = "%sconfig.xml" % prefix
     assert os.path.exists("%s/%s" % (context.path(), cut_config)), "cutter did not write the cut config"
+    if routing_config is not None:
+        # The cutter reroutes on the in-memory time-variant network. Its config writer carries
+        # the uncut change-file reference forward, so clear it before freight reloads the files.
+        cut_path = Path(context.path()) / cut_config
+        config_modules.set_param(cut_path, "network", "timeVariantNetwork", "false")
+        config_modules.set_param(cut_path, "network", "inputChangeEventsFile", "null")
     _verify_cut_timetable_matches_stage(context, prefix)
     if mode == "kept-stops":
         _read_transit_cut_summary(Path(context.path()) / ("%stransit_cut_summary.csv" % prefix))
@@ -932,7 +1055,7 @@ def _inject_freight(context, config_name):
 
     summary_name = "freight_injection_summary.csv"
     boundary_summary_name = "freight_boundary_link_summary.csv"
-    eqasim.run(context, "org.eqasim.braunschweig.scenario.RunInjectFreight", [
+    arguments = [
         "--config-path", config_name,
         "--freight-csv-path", csv_name,
         "--truck-pce", context.config("freight_truck_pce"),
@@ -943,7 +1066,10 @@ def _inject_freight(context, config_name):
         "--boundary-link-maximum-fallback-share", context.config("freight_boundary_link_maximum_fallback_share"),
         "--boundary-link-summary-path", boundary_summary_name,
         "--summary-path", summary_name,
-    ])
+    ]
+    if context.config("osm_road_enrichment"):
+        arguments += ["--respect-truck-access", "true"]
+    eqasim.run(context, "org.eqasim.braunschweig.scenario.RunInjectFreight", arguments)
 
     for name, label in ((summary_name, "summary"), (boundary_summary_name, "boundary-link summary")):
         path = "%s/%s" % (context.path(), name)

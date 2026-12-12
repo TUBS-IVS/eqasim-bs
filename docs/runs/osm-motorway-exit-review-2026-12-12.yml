@@ -1,0 +1,69 @@
+id: osm-motorway-exit-review-2026-12-12
+date: '2026-12-12'
+repository:
+  commit: 31383338d6d3316929cfaf3a0d2d2e12f719a792
+  branch: codex/osm-road-08-validation
+configuration:
+  base: configs/base_bs.yml
+  notes: >-
+    Road-only preparation with osm_road_enrichment enabled, the existing January Lower
+    Saxony OSM corridor extract and the same converted inputs as the preceding run.
+sampling:
+  rate: All 93 previously unresolved approaches evaluated by the signed motorway rule
+  scope: Directed approaches within the archived regional motorway corridors
+pipeline:
+  targets:
+    - matsim.scenario.supply.osm
+    - matsim.simulation.prepare
+classification:
+  - wiring_proof
+  - ab_test
+status:
+  execution: completed
+  notes: This comparison measures network representation. Regional traffic effects remain open.
+environment: Local Windows laptop and WSL2, locked eqasim Python 3.10, JDK 25
+validation:
+  - metric: Additional signed motorway approaches bound in the native MATSim lane export
+    reference: osm-signed-motorway-exits-2026-12-12, ten signed assignments and 93 abstentions
+    result: >-
+      All 93 were reconciled by directed OSM identity. Eighteen additional assignments bound,
+      13 on the A2, four on the A7 and one on the A392. At 13 sites with signed route numbers,
+      a directly mapped widening supplied the missing queue-length evidence. At five sites with
+      absent per-lane route numbers, exclusive destination names matched both outgoing branches.
+      Four of those also had an explicit widening and one had repeated signs. All 18 exports
+      preserved total capacity and matched the proposed directed successors, individual branch
+      capacities, represented lane counts and storage lengths. Both successors permitted cars.
+      For example, on the A2 at the Braunschweig-Ost exit the final 142.05 m represent three through
+      lanes and one exit lane. These lengths are model assumptions from mapped geometry.
+    artifact: docs/runs/artifacts/osm-motorway-exit-review-2026-12-12/review.csv
+  - metric: Coverage of the complete extract and remaining abstentions
+    reference: Same converted supply and all 2,157 marked approaches in both derivations
+    result: >-
+      Signed assignments increased from ten to 28. Both runs proposed 44 arrow-based assignments.
+      The native export increased from 51 to 69 approaches. The XML definitions of all 51 prior
+      exports, including Wolfsburg-West, matched. The remaining 75 reviewed approaches had conflicting
+      lane signs (26), incomplete lane signs (19), inconsistent lane counts (14), an unsupported
+      junction (8), unconfirmed storage (4), ambiguous branch signs (2) or ambiguous geometry (2).
+      All 26 reviewed approaches on the A39 remained unresolved. No travel-time comparison was run.
+    artifact: docs/runs/artifacts/osm-motorway-exit-review-2026-12-12/compare.py
+  - metric: Regressions for signed movements, native preparation and the OFF path
+    reference: tests/test_osm_lane_movements.py, tests/test_osm_road_prepare.py, tests/test_network_speed_cap.py
+    result: >-
+      All 50 affected tests passed on Windows and WSL Linux, including reverse digitization,
+      a left exit with two lanes, a preceding width change inconsistent with the exit lane
+      count, a changed motorway reference, shared destination names and malformed sign lists.
+    artifact: tests/test_osm_lane_movements.py
+source: |
+  Input hashes, corridor definition and Java build are pinned by osm-signed-motorway-exits-2026-12-12.
+  The parent worktree directory is logs/task08_reference/osm-signed-regional.
+  Baseline exports are in corridor-verified and treatment exports in corridor-93-reviewed.
+  Both use corridor/osm-input/output.osm.gz and corridor/converted, with check-export.py
+  from the preceding local run. Begin with PYTHONPATH set to the repository root.
+  python ROOT/check-export.py ROOT/corridor ROOT/corridor-93-reviewed EQASIM_JAR JAVA
+  python docs/runs/artifacts/osm-motorway-exit-review-2026-12-12/compare.py ROOT/corridor/osm-input/output.osm.gz ROOT/corridor-verified ROOT/corridor-93-reviewed REVIEW_CSV
+  The comparison file is an evaluation output. Site identities and archive outcomes have no input path into the rule.
+features:
+  - osm_road_enrichment
+artifacts:
+  - docs/runs/artifacts/osm-motorway-exit-review-2026-12-12/review.csv
+  - docs/runs/artifacts/osm-motorway-exit-review-2026-12-12/compare.py

@@ -1,0 +1,88 @@
+feature: osm_road_enrichment
+title: Directed OSM road enrichment
+area: matsim
+description: >-
+  The pinned pt2matsim 22.3 converter records zero-based start and end positions in the ordered OSM way
+  for surviving links. The reader joins those positions and osm:way:id to the exact clipped OSM XML.
+  The ordered positions preserve digitization direction even when a link starts and ends at the same node.
+  OSM restrictions with missing source members are excluded from movement checks. The converter source is
+  tools/pt2matsim/DirectedOsmNetworkConverter.java in the eqasim-java-bs checkout at eqasim_source_path.
+  The import stage uses the recorded direction to derive static free speed, lane count, access and nominal
+  capacity before applying the existing free-speed cap. The audit includes the raw conditional tags for
+  time-dependent processing. The mapper routes buses on links permitting bus travel. Preparation uses
+  OSM movements and timed speeds on the surviving directed links, preserves scheduled movements and
+  exports the native MATSim inputs referenced by the scenario. On motorway exits it can also
+  resolve unmarked through lanes using corroborated lane signs and repeated signs or a mapped
+  widening for storage. Distinct signed destinations on both branches can resolve a fork without
+  per-lane route numbers. The audit records signs, storage evidence and unresolved cases.
+  For automatic GTFS dates, preparation uses the service day selected by pt2matsim.
+  Both road settings share the same GTFS conversion and service-day metadata.
+stages:
+- matsim.scenario.supply.gtfs
+- matsim.scenario.supply.osm
+- matsim.scenario.supply.processed
+- matsim.simulation.prepare
+- matsim.output
+pipelines:
+  popsim_mid: active
+  popsim_open: active
+  simple_ipf_open: active
+lifecycle: active
+production:
+  enabled: true
+  flags:
+  - osm_road_enrichment
+introduced:
+  issue: null
+  pr: null
+  adr: ADR-0234
+detail_doc: docs/decisions/ADR-0235-bind-osm-road-rules-to-the-prepared-scenario.md
+code_paths:
+- matsim/scenario/supply/gtfs.py
+- braunschweig/matsim/scenario/supply_gtfs.py
+- braunschweig/matsim/scenario/osm_road_source.py
+- braunschweig/matsim/scenario/osm_road_attributes.py
+- matsim/scenario/supply/osm.py
+- braunschweig/matsim/scenario/osm_lane_movements.py
+- braunschweig/matsim/scenario/osm_road_conditions.py
+- braunschweig/matsim/scenario/osm_road_runtime.py
+- braunschweig/matsim/simulation/prepare.py
+- matsim/output.py
+evidence:
+  tests:
+  - tests/test_supply_gtfs_stage.py
+  - tests/test_osm_road_source.py
+  - tests/test_osm_road_attributes.py
+  - tests/test_network_speed_cap.py
+  - tests/fixtures/osm_road_network/check_directed_source.py
+  - tests/test_osm_lane_movements.py
+  - tests/test_osm_road_conditions.py
+  - tests/test_osm_road_prepare.py
+  off_path_byte_identical:
+    claimed: 'true'
+    test: tests/test_network_speed_cap.py::test_stage_legacy_cap_preserves_network_bytes
+    note: Disabling enrichment keeps the existing converter and cap output for the same upstream artifact.
+  fallback_rate:
+    instrumented: true
+    log_marker: '[supply.osm] static OSM road attributes'
+    note: >-
+      The stage reports the share of road links using the converter fallback and those with unresolved values.
+      The source reader requires the converter positions by default. An explicit archive option infers an
+      association from unique ordered topology and reports ambiguous matches.
+      The prepared-scenario report records movement derivation, unsupported timing rules and the number
+      of lane proposals and speed changes bound to the final network. The Java log records changes to
+      routable mode connectivity.
+  reference:
+    kind: assumption
+    note: Directional splits without detailed tags and nominal road-class capacity are model assumptions.
+validation:
+  state: unvalidated
+  runs: []
+  metric: null
+  note: The checks establish converter provenance and output compatibility.
+assessment:
+  status: pending
+  by: null
+  date: null
+  pending_reason: Regional traffic effects require prepared-scenario replay and independent references.
+  source: ADR-0234
