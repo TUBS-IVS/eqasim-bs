@@ -1,5 +1,5 @@
 stage: braunschweig.synthesis.regular_locations.stage
-title: Register of regular work locations
+title: Register of regular work and education locations
 layer: behavior
 description: 'A sink stage with one register row per resident (role holder or not) and per modelled in-commuter; every
   resident with a work role and a fixed workplace and every modelled in-commuter gets ONE regular work location,
@@ -19,7 +19,9 @@ description: 'A sink stage with one register row per resident (role holder or no
   fixed_workplace counted on the role holders). Requested only
   by synthesis.output while braunschweig.regular_locations.enabled is true; it needs work_building_potentials true
   and raises in configure otherwise. The script scripts/regular_work_site_comparison.py compares the written register
-  with the plans of one site.'
+  with the plans of one site. With education_enabled and the routed student-flows day configuration the stage adds
+  education membership columns and education_reports (coverage, course visits, facility and university balances).
+  ADR-0233 defines scope and legacy behaviour.'
 lineage:
   type: braunschweig_new
   upstream: null
@@ -37,6 +39,9 @@ code:
 - braunschweig/synthesis/regular_locations/fixed_workplace.py
 - braunschweig/synthesis/regular_locations/work_allocation.py
 - braunschweig/synthesis/regular_locations/output.py
+- braunschweig/synthesis/regular_locations/education_roles.py
+- braunschweig/synthesis/regular_locations/school_allocation.py
+- braunschweig/synthesis/regular_locations/university_allocation.py
 - scripts/regular_work_site_comparison.py
 pipelines:
   popsim_mid: active
@@ -49,6 +54,7 @@ features:
 - regular_work_locations
 decisions:
 - ADR-0223
+- ADR-0233
 notes: 'Outputs: <prefix>regular_locations.parquet and <prefix>regular_locations.json (written by synthesis.output), the
   CSVs work_coverage.csv, work_allocation_balance.csv and work_by_site.csv under analysis/regular_locations/ of the
   output path, and regular_locations_report.json in the stage path. Config keys (defaults in configs/base_bs.yml, each

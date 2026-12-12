@@ -449,7 +449,8 @@ def execute(context):
             os.path.join(context.config("output_path"), *REGULAR_LOCATIONS_REPORT_DIRECTORY),
             provenance={"output_prefix": context.config("output_prefix"),
                         "random_seed": regular["diagnostics"].get("random_seed"),
-                        "population": REGULAR_LOCATIONS_REPORT_POPULATION})
+                        "population": REGULAR_LOCATIONS_REPORT_POPULATION},
+            education_reports=regular.get("education_reports"))
     else:
         logger.info("%s %s is false -- no register of regular work locations is written.", _LOG_TAG,
                     KEY_REGULAR_LOCATIONS_ENABLED)

@@ -834,14 +834,8 @@ def merge_person_attributes(df_persons, df_enriched, flows_enabled):
     return merged
 
 
-def configure(context):
-    context.stage("synthesis.population.spatial.primary.candidates")
-    context.stage("synthesis.population.enriched")
-    context.stage("synthesis.population.spatial.home.locations")
-    context.stage("braunschweig.data.schools.facilities")
-    context.stage("data.spatial.municipalities")
-    context.stage("braunschweig.data.bbsr.regiostar")
-    context.config("random_seed")
+def configure_school_allocation(context):
+    """Declare the shared school distance and upper-secondary routing settings."""
     context.config("education_gravity_slope_by_level",
                    {"kindergarten": -0.5,
                     "grundschule": -0.3, "sekundar_1": -0.15,
@@ -874,6 +868,18 @@ def configure(context):
     context.config("data_path")
     context.config("education_bbs_share_by_age_path",
                    "braunschweig/schools/nds_bbs_share_by_age.csv")
+    context.config("education_gravity_slope_by_level_rs7", None)
+
+
+def configure(context):
+    context.stage("synthesis.population.spatial.primary.candidates")
+    context.stage("synthesis.population.enriched")
+    context.stage("synthesis.population.spatial.home.locations")
+    context.stage("braunschweig.data.schools.facilities")
+    context.stage("data.spatial.municipalities")
+    context.stage("braunschweig.data.bbsr.regiostar")
+    context.config("random_seed")
+    configure_school_allocation(context)
     context.stage("braunschweig.data.schools.university_facilities")
     context.stage("braunschweig.data.schools.kita_facilities")
     # Default mirrors the pinned calibration (Destatis MZ 2024 Hochschule mean,
@@ -896,9 +902,6 @@ def configure(context):
         context.stage(ADULT_VENUES_STAGE)
     context.config("education_gravity_max_iterations", 50)
     context.config("education_gravity_tolerance", 1e-3)
-    # None (not {}) so synpp flatten() does not drop this key; per-RS7 dict is
-    # set by the calibration script and mirrors gravity_slope_by_regiostar7.
-    context.config("education_gravity_slope_by_level_rs7", None)
     # Student status routing (issue #140, Phase 4, design B1); ON by default. The warn share is read on the ON path
     # only and declared only then. ASSUMPTION: any use of the student-status fallback (no P_TAET) in the popsim_mid
     # pipeline is a defect, so every fallback share above 0.0 logs a WARNING.

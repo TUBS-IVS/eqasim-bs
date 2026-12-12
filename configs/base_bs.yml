@@ -916,6 +916,8 @@ config:
   # and every modelled in-commuter gets one regular work location, kept apart from the model day. A sink: false = the
   # stage is not requested and every other output is byte-identical. Needs work_building_potentials: true.
   braunschweig.regular_locations.enabled: true
+  # Include regular education memberships when the routed day and student flow inputs are active.
+  braunschweig.regular_locations.education_enabled: true
   # Source of the residents' fixed-workplace state: mid = the MiD 2023 answer P_ARB_ENTF of the attribute donor (the
   # person table under braunschweig.population.popsim.mid_raw_path), imputed per P_TAET code where the donor was not
   # asked (share per P_TAET x own-workplace day of weekday donors, falling back to the P_TAET share,
