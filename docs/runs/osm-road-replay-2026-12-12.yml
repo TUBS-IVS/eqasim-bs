@@ -4,9 +4,13 @@ repository:
   commit: unknown
   branch: codex/osm-road-07-replay
   notes: >-
-    Built on the Task 1 baseline a8d094d281739947516a2a05622a7e4331db52c8.
-    The Java experiment branch codex/osm-road-07-replay contains fix
-    66617a9f4e708808f119183b4c9cd517221f27a5 on archive revision 8f0d5d75.
+    Built on the Task 1 baseline a8d094d281739947516a2a05622a7e4331db52c8 and the verified
+    prepared scenario 1b3a2fc0f3fc093fa81b1199d420e8c0cc8e8b70. The Java experiment
+    first reproduced the timed startup failure at 8f0d5d75 and exercised the fix at
+    66617a9f4e708808f119183b4c9cd517221f27a5. In the cumulative Java branch
+    codex/osm-road-07-replay (bb8d4bf1f85ac94971a7bbc4425e7d46ec6a7463), the
+    matching Task 6 configuration-based filter supersedes the experimental fix.
+    The committed Java tree matches Task 6 revision 6fd4c30131b693063466583d6c3636041ce7e799.
 configuration:
   base: configs/base_bs.yml
   notes: >-
@@ -18,7 +22,7 @@ configuration:
     of 1 in the archived regional scenario. The synthetic runtime test uses one thread.
 sampling:
   rate: 1.0
-  scope: Entire production selected population for the route audit. Five synthetic drivers for QSim.
+  scope: Entire production selected population for the route audit; five synthetic drivers and a separate prepared scenario for QSim.
 pipeline:
   targets:
     - matsim.simulation.run
@@ -32,10 +36,13 @@ status:
     Regional fixed-plan arms are pending. On felix a concurrent prod100_i748_joint_20261211b JVM
     had a 79 GiB heap limit, 18 GiB RAM was available, swap was full and the archive filesystem
     had 8.2 GiB free. The earlier production recovery used a 72 GiB process budget.
-    One archived iteration-57 directory already occupies 6.3 GiB. No regional replay was launched.
+    One archived iteration-57 directory already occupies 6.3 GiB. After integration, the regular
+    SSH connection to felix timed out. No regional replay was launched.
 environment: >-
-  Python 3.10.10, JDK 25.0.3+9 and MATSim 2026.0-2026w12. The shaded Java fixture build has
-  SHA-256 9681f22ea16455941854489e60876723af67abb3372e234061cefa2b48f6e74c.
+  Python 3.10.10, JDK 25.0.3+9 and MATSim 2026.0-2026w12. The initial shaded Java fixture build has
+  SHA-256 9681f22ea16455941854489e60876723af67abb3372e234061cefa2b48f6e74c. The integrated
+  Task 6 jar 38d913ab2049848be37388b135d38b7b7eb6fa0ba0c98e824d2f30336a7a2791
+  reproduced every field in fixture.json.
 source: |
   Production input files, their SHA-256 and server locations are in osm-road-baseline-prod100-it57-2026-12-12.
   The archive argument is the export root on felix, ~/prod100_cold_20261205/eqasim-bs/eqasim-data/output_bs_100pct_allfeat_popsim.
@@ -71,6 +78,22 @@ source: |
   Check unpaired trips and departures for delayed chains before interpreting paired arrival changes.
   Fixed plans preserve scheduled times. Delays from earlier legs can affect realized departures.
 validation:
+  - metric: Fixed inputs and selected route preservation through the integrated export
+    reference: >-
+      Task 6 cut/export fixture with one resident, one freight driver and a physical bus.
+      A static run on the prepared network supplied the frozen selected plans and transit service.
+      Run the normal replay overlay for control, wait, static, lanes and timed, then check
+      each pair of input manifests and the selected routes and scheduled times in the output plans.
+    result: >-
+      All five arms ran through matsim.simulation.run. Each preserved both selected plans,
+      completed three trips, and retained one transit route with two stop facilities. All three road
+      legs were legal in every arm. None of the five runs had an abort or forced transfer in this
+      uncongested fixture. The hashes of demand and service matched across all arms. The static network
+      bytes matched within each contrast. Frozen plans SHA-256
+      6f89e0f867f298264c0f293a1eeffe7f416a9b09c21ec6493d842a32d98955b7, frozen schedule
+      092ad6e24853f8cd52647db321a60e23318196a5fc3838be53e7664a17a60c4d, candidate network
+      3371e3642e702991784ed0685487712750cdeb3ff3f384bcfb629b985115d402.
+    artifact: configs/overlays/osm_road_replay.yml
   - metric: Archived selected road route compatibility
     reference: Frozen output_plans.xml.gz and output_network.xml.gz from the December archive.
     result: >-
@@ -89,6 +112,10 @@ validation:
       The pilot reader resolved all 38 monitored links including branch successors and immediate feeders.
       notifyAboutStuckVehicles was false, so individual forced transfers are unobservable in that archive.
     artifact: docs/runs/artifacts/osm-road-replay-2026-12-12/archive_pilots.csv
+    notes: >-
+      Task 4 recorded both held-out approaches as unresolved in osm-lane-movements-2026-12-12.
+      The source did not support queue separation at either pilot. Any future regional change
+      in their flows also requires checking upstream and downstream changes.
   - metric: Blocked and free movements on a fixed synthetic two-lane approach
     reference: >-
       All dimensions, demand and timings of the small network are experimental assumptions.

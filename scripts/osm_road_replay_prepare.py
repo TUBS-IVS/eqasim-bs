@@ -48,7 +48,8 @@ def bind(context):
     files = {key: output / name for key, name in FILES.items()}
     for group, key in [("braunschweigParking", "tariffsPath"), ("vrbFare", "fareModelPath"),
                        ("vrbFare", "lineScopesPath")]:
-        if parameter(config, group, "enabled").get("value") == "true":
+        if (config.find(f"module[@name='{group}']") is not None
+                and parameter(config, group, "enabled").get("value") == "true"):
             files[group, key] = archive / parameter(config, group, key).attrib["value"]
     expected = {
         ("eqasim", "sampleSize"): "1.0", ("global", "randomSeed"): "1234",
