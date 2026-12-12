@@ -163,3 +163,14 @@ def test_stage_default_caps_and_writes_the_report(tmp_path, stub_pt2matsim):
     assert report["capped_length_km"] == pytest.approx(2.0)
     assert report["max_freespeed_before_kmh"] == pytest.approx(200.0)
     assert report["max_freespeed_after_kmh"] == pytest.approx(130.0)
+
+
+def test_stage_legacy_cap_preserves_network_bytes(tmp_path, stub_pt2matsim):
+    legacy_input = tmp_path / "legacy_input.xml.gz"
+    legacy_output = tmp_path / "legacy_output.xml.gz"
+    legacy_input.write_bytes(stub_pt2matsim)
+    cap_car_freespeed(legacy_input, legacy_output, 130.0)
+
+    assert osm_stage.execute(_OsmStageContext(tmp_path, 130.0)) == "network.xml.gz"
+    assert (tmp_path / "network.xml.gz").read_bytes() == legacy_output.read_bytes()
+    assert not (tmp_path / "supply_osm_links.jsonl.gz").exists()

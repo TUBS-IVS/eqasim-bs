@@ -1443,11 +1443,11 @@ config:
   cordon_gate_facility_link_maximum_distance_m: 300.0
   cordon_gate_facility_link_maximum_fallback_share: 0.05
   osm_path: osm/cordon
-  # Capture link direction and ordered OSM way positions in the pt2matsim converter.
+  # Capture ordered OSM way positions and derive static road attributes before transit mapping (ADR-0234).
   osm_road_enrichment: true
   osm_network_path: osm/germany-latest.zgb_ring.osm.pbf
   # Cap of the car free speed of the road network built by matsim.scenario.supply.osm, in km/h: road links
-  # (car, car_passenger, truck) above it are lowered to it; null = off (pt2matsim's network unchanged). ASSUMPTION,
+  # (car, car_passenger, truck) above it are lowered to it; null disables only the cap. ASSUMPTION,
   # the German advisory motorway speed (ADR-0218).
   car_max_freespeed_kmh: 130.0
   eqasim_source_path: ../eqasim-java-bs

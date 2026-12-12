@@ -1,5 +1,5 @@
 feature: osm_road_enrichment
-title: Directed OSM source records for road links
+title: Directed OSM road enrichment
 area: matsim
 description: >-
   The pinned pt2matsim 22.3 converter records zero-based start and end positions in the ordered OSM way
@@ -7,6 +7,9 @@ description: >-
   The ordered positions preserve digitization direction even when a link starts and ends at the same node.
   OSM restrictions with missing source members are excluded from movement checks. The converter source is
   tools/pt2matsim/DirectedOsmNetworkConverter.java in the eqasim-java-bs checkout at eqasim_source_path.
+  The import stage uses the recorded direction to derive static free speed, lane count, access and nominal
+  capacity before applying the existing free-speed cap. The audit includes the raw conditional tags for
+  subsequent time-dependent processing.
 stages:
 - matsim.scenario.supply.osm
 pipelines:
@@ -21,28 +24,32 @@ production:
 introduced:
   issue: null
   pr: null
-  adr: null
+  adr: ADR-0234
 detail_doc: null
 code_paths:
 - braunschweig/matsim/scenario/osm_road_source.py
+- braunschweig/matsim/scenario/osm_road_attributes.py
 - matsim/scenario/supply/osm.py
 evidence:
   tests:
   - tests/test_osm_road_source.py
+  - tests/test_osm_road_attributes.py
+  - tests/test_network_speed_cap.py
   - tests/fixtures/osm_road_network/check_directed_source.py
   off_path_byte_identical:
     claimed: 'true'
-    test: tests/test_network_speed_cap.py::test_stage_off_leaves_the_pt2matsim_network_unchanged
-    note: Disabling enrichment invokes the original converter and does not read the extra Java source.
+    test: tests/test_network_speed_cap.py::test_stage_legacy_cap_preserves_network_bytes
+    note: Disabling enrichment keeps the existing converter and cap output for the same upstream artifact.
   fallback_rate:
-    instrumented: false
-    log_marker: null
+    instrumented: true
+    log_marker: '[supply.osm] static OSM road attributes'
     note: >-
-      The source reader requires the converter positions by default and reports missing or invalid provenance.
-      An explicit archive option infers an association from unique ordered topology and reports ambiguous matches.
+      The stage reports the share of road links using the converter fallback and those with unresolved values.
+      The source reader requires the converter positions by default. An explicit archive option infers an
+      association from unique ordered topology and reports ambiguous matches.
   reference:
-    kind: none
-    note: The source records describe OSM and the converter's topology.
+    kind: assumption
+    note: Directional splits without detailed tags and nominal road-class capacity are model assumptions.
 validation:
   state: unvalidated
   runs: []
@@ -52,5 +59,5 @@ assessment:
   status: pending
   by: null
   date: null
-  pending_reason: Subsequent tasks use these records for road attributes and lane movements.
-  source: null
+  pending_reason: Regional traffic effects require prepared-scenario replay and independent references.
+  source: ADR-0234
