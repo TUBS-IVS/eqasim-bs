@@ -14,8 +14,11 @@ from collections.abc import Iterable, Mapping
 from configparser import ConfigParser
 import csv
 from fnmatch import fnmatch
+import hashlib
 import json
+import os
 from pathlib import Path
+import platform
 import shlex
 from statistics import median
 import subprocess
@@ -28,6 +31,18 @@ WEIGHTS_PATH = REPO_ROOT / "scripts" / "ci_test_weights.csv"
 # pytest.ini inherits these defaults from pytest's Python collection and recursion rules.
 PYTHON_FILES = ("test_*.py", "*_test.py")
 NORECURSEDIRS = ("*.egg", ".*", "_darcs", "build", "CVS", "dist", "node_modules", "venv", "{arch}")
+
+
+def github_run() -> dict[str, str]:
+    """Bind both producer and verifier to the checked-out Actions commit and attempt."""
+    identity = {key: os.environ.get(f"GITHUB_{key.upper()}", "")
+                for key in ("sha", "run_id", "run_attempt")}
+    if not all(identity.values()):
+        raise ValueError("GITHUB_SHA, GITHUB_RUN_ID and GITHUB_RUN_ATTEMPT are required")
+    head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=REPO_ROOT, text=True).strip()
+    if identity["sha"] != head:
+        raise ValueError(f"GITHUB_SHA does not match checked-out HEAD {head}")
+    return identity
 
 
 def discover_test_files(root: Path) -> list[str]:
@@ -127,7 +142,11 @@ def main(argv: list[str] | None = None) -> int:
     junit.unlink(missing_ok=True)
     manifest = {"os": args.os, "count": args.count, "index": args.index, "files": selected}
     manifest_path = junit.with_name(junit.name + ".shard.json")
-    manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    manifest_path.unlink(missing_ok=True)
+    if os.environ.get("GITHUB_ACTIONS") or os.environ.get("GITHUB_SHA"):
+        manifest.update(github_run())
+        if args.os != platform.system().lower():
+            parser.error(f"--os {args.os} does not match this {platform.system()} runner")
     print(f"{args.os} shard {args.index}/{args.count} (zero-based): {len(selected)} files, "
           f"{sum(path not in weights for path in selected)} with median weight; {manifest_path}",
           flush=True)
@@ -137,11 +156,16 @@ def main(argv: list[str] | None = None) -> int:
     with TemporaryDirectory(prefix="eqasim-ci-shard-") as directory:
         arguments = Path(directory) / "tests.txt"
         arguments.write_text("\n".join(selected) + "\n", encoding="utf-8")
-        return subprocess.call(
+        exit_code = subprocess.call(
             [sys.executable, str(REPO_ROOT / "scripts" / "run_tests.py"),
              f"--junitxml={junit}", f"@{arguments}"],
             cwd=REPO_ROOT,
         )
+    # A cancelled invocation cannot leave a previous manifest or attest completion.
+    manifest.update(exit_code=exit_code,
+                    junit_sha256=hashlib.sha256(junit.read_bytes()).hexdigest() if junit.is_file() else None)
+    manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    return exit_code
 
 
 if __name__ == "__main__":
