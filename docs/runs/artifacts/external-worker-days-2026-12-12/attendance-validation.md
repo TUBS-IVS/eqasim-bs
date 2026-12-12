@@ -1,0 +1,21 @@
+# External employee attendance in the Braunschweig region
+
+## What the two surveys can establish
+
+The archived model has a 47.31% usual-workplace visit share. The regional SrV survey yields 65.11% among resident employees on Tuesday to Thursday. The 17.80 percentage point difference compares populations with different residence and weekday coverage. The regional delivery contains no usual commute distance or regular workplace location measured independently of the diary day. A worker who travels 60 km on ordinary office days and works at home on the survey day supplies no trip length for that commute. Sorting on observed trips would omit precisely those home days whose rate is being estimated. Standardization of the SrV shares to the external workers' distances is consequently unavailable. Re-extraction from the original files reproduced the archived regional comparison. [SrV data audit and instructions](../srv-usual-commute-distance-2026-12-12/README.md)
+
+| Population or benchmark | Usual workplace visit | Full home office | Neither |
+| --- | ---: | ---: | ---: |
+| SrV 2023 eligible residents, observed weighted shares (8,016) | 65.11% | 14.18% | 20.71% |
+| National MiD 2023 rates applied to the external workers' distances | 45.99% | 24.42% | 29.59% |
+| Regional model, archived 100% external stock (68,630) | 47.31% | 23.63% | 29.06% |
+
+For the middle row, the full stock counts in the five bands are 49, 1,093, 11,083, 35,278 and 21,127. For each band take the national (DE) row, sum onsite, home_visit and elsewhere_visit for visits, take home for full home office, and sum free and elsewhere for neither. Average each rate with the stock counts as weights. This reproduces the distance mix while applying national rates uniformly. It uses the same survey that supplied the day allocation. The resulting 1.32 percentage point model excess in visits against this benchmark measures agreement with the MiD input. Its comparison to SrV cannot isolate a causal distance effect. [Weighted MiD rates](../../../../eqasim-data/data/braunschweig/mid/mid2023_external_worker_days.csv) · [Stock counts](external_worker_quota_check.csv) · [Model audit](distance-band-audit.md)
+
+All ten whole-person home-office and free-day quota targets match. The replay recorded zero home days for protected shifts, including mixed home days. The local archive contains totals across all distances and both quota reconciliations for each band. During this check the server holding the detailed per-band breakdown was unreachable. The model audit distinguishes verified counts from input estimates. [Replay results](../../external-worker-days-2026-12-12.yml)
+
+## Volkswagen Wolfsburg
+
+Of 9,365 registered external employees assigned to the plant in the archive, 4,682 visit their usual workplace on the model day, including 2,208 assigned to a shift in the final plan (1,206 early, 783 late, 219 evening/night). Across the whole modelled site, with residents held at the archived baseline, the counts are 38,231 visitors and 13,601 shift visitors. These are counts of distinct people in day plans. [Site counts](vw_attendance.csv)
+
+Volkswagen reports 62,204 employees assigned to Wolfsburg on average in 2025 and 65,178 in 2024. The year-average personnel stock gives no daily attendance by residence or shift. VW also reported around 8,000 production employees returning on the April 2020 restart day, when production resumed with the early shift. That exceptional day lacked a residence split. We found no published count for a regular weekday covering the plant boundary, attendance and residence outside the eight model districts jointly. An independent test needs distinct attending employees for the same site, workday and night-shift convention, broken down by shift and residence within or outside the model region. [Volkswagen AG, financial statements 2025, p. 68](https://www.volkswagen-group.com/de/publikationen/weitere/jahresabschluss-volkswagen-aktiengesellschaft-zum-31-dezember-2025-3214/download?disposition=attachment#page=68) · [VW production restart, 27 April 2020](https://www.porscheholding-newsroom.at/pressemeldungen/detail/2020-04-27-produktion-bei-volkswagen-in-wolfsburg-laeuft-heute-wieder-an)
