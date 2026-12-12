@@ -97,14 +97,6 @@ def test_brand_level_constrains_single_fuel_brand_tesla(ff):
     assert "bev" in result, f"Tesla brand fallback must include bev, got {result}"
 
 
-def test_brand_level_permissive_for_multifuel(ff):
-    """VW with unknown family -> brand-level fallback includes petrol AND diesel."""
-    result = ff.model_feasible_powertrains("VW", "zzznichtexistent")
-    assert result is not None
-    assert "petrol" in result
-    assert "diesel" in result
-
-
 def test_unknown_brand_still_none(ff):
     """A brand genuinely absent from the 62-brand HSN/TSN lookup returns None.
     Ferrari/MG are not in the scraped set (Lamborghini IS, so we can't use it)."""

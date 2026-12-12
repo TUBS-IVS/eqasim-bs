@@ -15,6 +15,7 @@ import importlib.util
 import json
 import math
 import re
+import shutil
 import sys
 from pathlib import Path
 
@@ -126,10 +127,10 @@ ZONES_TRIPS = _trips({IA: {"car": 3, "pt": 1}, IB: {"car": 1, "walk": 1}, SZ: {"
 OFF_TRIPS = _trips({IA: {"car": 4}, IB: {"car": 1, "walk": 1}, SZ: {"car": 3, "pt": 1}, OUT: {"car": 6, "walk": 2, "bike": 2}})
 
 
-@pytest.fixture
-def data(tmp_path):
+@pytest.fixture(scope="module")
+def reference_data(tmp_path_factory):
     """A data directory with the synthetic SrV tables, the fixture tariffs (zones renamed to the calibration zones) and zones."""
-    root = tmp_path / "data"
+    root = tmp_path_factory.mktemp("parking_reference")
     srv = root / "braunschweig" / "srv"
     srv.mkdir(parents=True)
     (srv / "srv2023_city_center_parking.csv").write_text(
@@ -157,6 +158,12 @@ def data(tmp_path):
                   box(610000, 5790000, 610200, 5790200)])
     zones.to_crs("EPSG:4326").to_file(parking / "parking_zones_2026.geojson", driver="GeoJSON")
     return root
+
+
+@pytest.fixture
+def data(reference_data, tmp_path):
+    """Private input files for comparisons that can edit or remove a reference."""
+    return shutil.copytree(reference_data, tmp_path / "data")
 
 
 def row(table: pd.DataFrame, arm: str, metric: str) -> pd.Series:
@@ -284,22 +291,24 @@ def test_compare_uses_only_committed_inputs():
 # ------------------------------------------------------------------------------------------------------------- metrics
 
 
-@pytest.fixture
-def two_arms(tmp_path):
+@pytest.fixture(scope="module")
+def two_arms(tmp_path_factory):
     """The run directories of an arm without a report (off) and of the zones arm."""
-    runs = tmp_path / "runs"
+    runs = tmp_path_factory.mktemp("parking_runs")
     return write_run(runs, "off", OFF_TRIPS), write_run(runs, "zones", ZONES_TRIPS, ROWS)
 
 
-def compare_two(cmp, data, off, zones, **kwargs):
+@pytest.fixture(scope="module")
+def comparison_table(cmp, reference_data, two_arms):
+    """Metrics for the unmodified off and zones arms, read by several independent assertions."""
+    off, zones = two_arms
     arms = [cmp.ArmSpec("off", off, False), cmp.ArmSpec("zones_v2", zones, True)]
-    return cmp.compare(arms, data_path=data, zones_geojson=data / "braunschweig" / "parking" / "parking_zones_2026.geojson",
-                       **kwargs)
+    zones_geojson = reference_data / "braunschweig" / "parking" / "parking_zones_2026.geojson"
+    return cmp.compare(arms, data_path=reference_data, zones_geojson=zones_geojson).table
 
 
-def test_paid_share_in_the_city_centre_zones_is_counted_over_pricing_calls(cmp, data, two_arms):
-    result = compare_two(cmp, data, *two_arms)
-    table = result.table
+def test_paid_share_in_the_city_centre_zones_is_counted_over_pricing_calls(comparison_table):
+    table = comparison_table
     # Ia and Ib hold 165 + 50 = 215 calls; the paid ones (PAID_*): Ia 40 + 10 + 20 + 10 = 80, Ib 30 + 10 = 40
     paid = row(table, "zones_v2", "paid_share_ia_ib_all_purposes")
     assert paid["model"] == pytest.approx(120 / 215, abs=1e-6) and paid["reference"] == 0.8
@@ -323,8 +332,8 @@ def test_paid_share_in_the_city_centre_zones_is_counted_over_pricing_calls(cmp, 
     assert row(table, "off", "car_trip_share_all_trips")["universe_size"] == 20
 
 
-def test_garage_share_is_the_target_row_and_labelled_a_calibration_target(cmp, data, two_arms):
-    table = compare_two(cmp, data, *two_arms).table
+def test_garage_share_is_the_target_row_and_labelled_a_calibration_target(comparison_table):
+    table = comparison_table
     # other purposes in Ia and Ib: 110 calls, garage probability 12 (Ia shop) + 9 (Ib other) = 21; 90 of them have a garage in
     # range (the 20 OUTSIDE_FEE_HOURS calls have none); 70 are priced as an expectation
     garage = row(table, "zones_v2", "garage_share_ia_ib_other_purposes")
@@ -338,8 +347,8 @@ def test_garage_share_is_the_target_row_and_labelled_a_calibration_target(cmp, d
     assert math.isnan(row(table, "zones_v2", "paid_expected_share_ia_ib_other_purposes")["reference"])   # no reference: model only
 
 
-def test_the_bs_zentrum_commuter_garage_share_is_a_calibration_target_since_amendment_h(cmp, data, two_arms):
-    table = compare_two(cmp, data, *two_arms).table
+def test_the_bs_zentrum_commuter_garage_share_is_a_calibration_target_since_amendment_h(comparison_table):
+    table = comparison_table
     # work and education in Ia and Ib: Ia work 30 + 20 + 10 + 5 = 65, Ib education 10 + 10 = 20 -> 85 calls, garage probability 4;
     # the employer-free calls (30 + 10 = 40) leave the second denominator: 45
     everything = row(table, "zones_v2", "garage_share_ia_ib_work_education_all_calls")
@@ -432,14 +441,14 @@ COMMUTER_AND_WOLFSBURG_GARAGE_ROWS = (
 
 
 def test_the_commuter_and_wolfsburg_rows_label_that_the_run_counts_free_options_the_paid_only_reference_leaves_out(
-        cmp, data, two_arms):
+        cmp, comparison_table):
+    table = comparison_table
     # Spec Amendment I6: the calibration of lambda_c and the Wolfsburg check count PAID options only (a free option is a free
     # parker and leaves numerator and denominator), exactly. The outcome report v3 has ONE garage_probability_sum over all
     # options and no paid/free split, so the run comparison cannot separate them: its commuter and Wolfsburg rows are
     # labelled "all off-street options; free options included" and the limitation is stated; the Java side and the report
     # are unchanged.
     assert cmp.FREE_OPTIONS_INCLUDED_LABEL == "all off-street options; free options included"
-    table = compare_two(cmp, data, *two_arms).table
     for name in COMMUTER_AND_WOLFSBURG_GARAGE_ROWS:
         note = row(table, "zones_v2", name)["universe_note"]
         assert cmp.FREE_OPTIONS_INCLUDED_LABEL in note, name
@@ -462,8 +471,8 @@ def test_the_commuter_and_wolfsburg_rows_label_that_the_run_counts_free_options_
     assert cmp.FREE_OPTIONS_INCLUDED_LABEL in documentation and "no paid/free split" in documentation
 
 
-def test_free_shares_per_workplace_class_use_the_zones_of_the_class(cmp, data, two_arms):
-    table = compare_two(cmp, data, *two_arms).table
+def test_free_shares_per_workplace_class_use_the_zones_of_the_class(comparison_table):
+    table = comparison_table
     # class bs_zentrum (zones Ia and Ib), work and education: 85 calls; no-charge outcomes EMPLOYER_FREE 30 + 10 and
     # RESIDENT_FREE 5 = 45; employer-free alone 40
     zentrum = row(table, "zones_v2", "free_share_work_education_class_bs_zentrum")
@@ -484,8 +493,8 @@ def test_free_shares_per_workplace_class_use_the_zones_of_the_class(cmp, data, t
     assert {metric.removeprefix("free_share_work_education_class_") for metric in classes} == set(COMMUTE_CLASSES)
 
 
-def test_counts_and_the_share_of_calls_outside_every_zone_are_reported(cmp, data, two_arms):
-    table = compare_two(cmp, data, *two_arms).table
+def test_counts_and_the_share_of_calls_outside_every_zone_are_reported(comparison_table):
+    table = comparison_table
     assert row(table, "zones_v2", "pricing_calls_total")["model"] == TOTAL_CALLS
     assert row(table, "zones_v2", "pricing_calls_total")["unit"] == "count"
     assert row(table, "zones_v2", "pricing_calls_ia_ib")["model"] == 215
@@ -501,8 +510,8 @@ def test_a_v2_report_gives_no_garage_figure_instead_of_a_zero(cmp, data, tmp_pat
     assert row(table, "old", "paid_share_ia_ib_all_purposes")["model"] == pytest.approx(120 / 215, abs=1e-6)
 
 
-def test_car_mode_shares_in_and_out_of_the_zones_are_model_only(cmp, data, two_arms):
-    table = compare_two(cmp, data, *two_arms).table
+def test_car_mode_shares_in_and_out_of_the_zones_are_model_only(comparison_table):
+    table = comparison_table
     # zones arm: 20 trips; Ia and Ib hold 4 + 2 = 6 trips of which 3 + 1 = 4 by car; with fx_sz (4 trips, 2 car) 10 and 6; outside
     # 10 trips, 4 car; overall 10 car of 20
     expected = {"car_trip_share_ending_in_ia_ib": 4 / 6, "car_trip_share_ending_in_zones": 6 / 10,
@@ -519,8 +528,8 @@ def test_car_mode_shares_in_and_out_of_the_zones_are_model_only(cmp, data, two_a
     assert row(table, "off", "car_trip_share_ending_outside_zones")["model"] == pytest.approx(6 / 10, abs=1e-6)
 
 
-def test_an_arm_without_a_report_has_the_outcome_rows_empty_and_the_trip_rows_filled(cmp, data, two_arms):
-    table = compare_two(cmp, data, *two_arms).table
+def test_an_arm_without_a_report_has_the_outcome_rows_empty_and_the_trip_rows_filled(comparison_table):
+    table = comparison_table
     off_paid = row(table, "off", "paid_share_ia_ib_all_purposes")
     assert math.isnan(off_paid["model"]) and math.isnan(off_paid["delta_pp"]) and off_paid["reference"] == 0.8
     assert "no parking outcome report" in off_paid["universe_note"]
@@ -727,9 +736,9 @@ def test_a_report_without_any_garage_figure_is_flagged_on_the_garage_rows_only(c
     assert expected not in row(table, "garage", "garage_share_ia_ib_other_purposes")["universe_note"]
 
 
-def test_the_free_share_notes_name_why_the_model_share_is_lower_by_construction(cmp, data, two_arms):
+def test_the_free_share_notes_name_why_the_model_share_is_lower_by_construction(comparison_table):
+    table = comparison_table
     # L4
-    table = compare_two(cmp, data, *two_arms).table
     note = row(table, "zones_v2", "free_share_work_education_class_bs_zentrum")["universe_note"]
     for needle in ("zero cents", "outside every zone", "free by assumption Z1", "whole Oberbezirk",
                    "wider than the zones Ia and Ib", "negative difference is expected by construction"):

@@ -1,0 +1,187 @@
+"""Plan or run duration-weighted groups of regression test files.
+
+The baseline CSV sums JUnit case times per file in milliseconds from serial Actions
+run 48982412761 (https://github.com/TUBS-IVS/eqasim-bs/actions/runs/48982412761).
+The weights include pytest fixture setup and exclude runner setup and collection.
+"""
+from __future__ import annotations
+
+import argparse
+from collections.abc import Iterable, Mapping
+from configparser import ConfigParser
+import csv
+from fnmatch import fnmatch
+import hashlib
+import json
+import os
+from pathlib import Path
+import platform
+import shlex
+from statistics import median
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+WEIGHTS_PATH = REPO_ROOT / "scripts" / "ci_test_weights.csv"
+# Serial timings charge each expensive session fixture only to its first consumer.
+# Keep the production registry, full fleet draws and repository audit on one worker each.
+SHARED_FIXTURE_PAIRS = (
+    ("tests/test_regular_locations_stage.py", "tests/test_synpp_fork_order_after.py"),
+    ("tests/test_fleet_consistency_e2e.py", "tests/test_fleet_sampling_de.py"),
+    ("tests/test_audit_synpp_helper_hash.py", "tests/test_token_refactor_coverage.py"),
+)
+# pytest.ini inherits these defaults from pytest's Python collection and recursion rules.
+PYTHON_FILES = ("test_*.py", "*_test.py")
+NORECURSEDIRS = ("*.egg", ".*", "_darcs", "build", "CVS", "dist", "node_modules", "venv", "{arch}")
+
+
+def github_run() -> dict[str, str]:
+    """Bind both producer and verifier to the checked-out Actions commit and attempt."""
+    identity = {key: os.environ.get(f"GITHUB_{key.upper()}", "")
+                for key in ("sha", "run_id", "run_attempt")}
+    if not all(identity.values()):
+        raise ValueError("GITHUB_SHA, GITHUB_RUN_ID and GITHUB_RUN_ATTEMPT are required")
+    head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=REPO_ROOT, text=True).strip()
+    if identity["sha"] != head:
+        raise ValueError(f"GITHUB_SHA does not match checked-out HEAD {head}")
+    return identity
+
+
+def discover_test_files(root: Path) -> list[str]:
+    """Discover Python test files using the repository pytest.ini patterns."""
+    config = ConfigParser(interpolation=None)
+    with (root / "pytest.ini").open(encoding="utf-8") as source:
+        config.read_file(source)
+    settings = config["pytest"]
+    patterns = shlex.split(settings["python_files"]) if "python_files" in settings else PYTHON_FILES
+    ignored = shlex.split(settings["norecursedirs"]) if "norecursedirs" in settings else NORECURSEDIRS
+    tests = root / "tests"
+
+    def matches(path, patterns):
+        return any(fnmatch(path.as_posix() if "/" in pattern else path.name, pattern)
+                   for pattern in patterns)
+
+    pending = [tests]
+    files = []
+    while pending:
+        for path in pending.pop().iterdir():
+            if path.is_dir() and not path.is_symlink() and not matches(path, ignored):
+                pending.append(path)
+            elif path.suffix == ".py" and path.is_file() and matches(path, patterns):
+                files.append(path.relative_to(root).as_posix())
+    return sorted(files)
+
+
+def load_weights(target_os: str) -> dict[str, int]:
+    """Read the selected platform's duration per file in integer milliseconds."""
+    column = f"{target_os}_ms"
+    weights = {}
+    with WEIGHTS_PATH.open(encoding="utf-8", newline="") as source:
+        for row in csv.DictReader(source):
+            path = row["path"]
+            duration = int(row[column])
+            if not path or path in weights or duration < 0:
+                raise ValueError(f"{WEIGHTS_PATH}: invalid or duplicate weight for {path!r}")
+            weights[path] = duration
+    return weights
+
+
+def assign_shards(
+    files: Iterable[str], weights: Mapping[str, int], count: int
+) -> list[list[str]]:
+    """Partition distinct paths by longest processing time first, using current measured files.
+
+    Equal-duration files are ordered by path. Equal shard loads are resolved by file
+    count, then by zero-based shard index. Files within each group run in path order.
+    """
+    paths = set(files)
+    if not 1 <= count <= len(paths):
+        raise ValueError(f"shard count must be between 1 and {len(paths)}, got {count}")
+    durations: dict[str, int | float] = {path: weights[path] for path in paths if path in weights}
+    if not durations:
+        raise ValueError("no measured weights for the discovered tests")
+    typical = median(durations.values())
+    for path in paths - durations.keys():
+        durations[path] = typical
+
+    units = []
+    for pair in SHARED_FIXTURE_PAIRS:
+        # Keep enough independent units to fill even one-shard-per-file diagnostics.
+        if len(paths) + len(units) == count:
+            break
+        if paths.issuperset(pair):
+            units.append(pair)
+            paths.difference_update(pair)
+    units.extend((path,) for path in paths)
+
+    groups = [[] for _ in range(count)]
+    loads = [0] * count
+    weighted_units = [(sum(durations[path] for path in unit), unit) for unit in units]
+    for duration, unit in sorted(weighted_units, key=lambda item: (-item[0], item[1])):
+        index = min(range(count), key=lambda index: (loads[index], len(groups[index]), index))
+        groups[index].extend(unit)
+        loads[index] += duration
+    return [sorted(group) for group in groups]
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument("--os", required=True, choices=["windows", "linux"])
+    common.add_argument("--count", required=True, type=int)
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("plan", parents=[common], help="Print all file groups as JSON.")
+    run = commands.add_parser("run", parents=[common], help="Run one group and write JUnit.")
+    run.add_argument("--index", required=True, type=int, help="Zero-based shard index.")
+    run.add_argument("--junit", required=True, type=Path)
+    args = parser.parse_args(argv)
+
+    try:
+        files = discover_test_files(REPO_ROOT)
+        weights = load_weights(args.os)
+        groups = assign_shards(files, weights, args.count)
+    except (OSError, ValueError, KeyError) as error:
+        parser.error(str(error))
+
+    if args.command == "plan":
+        print(json.dumps({"os": args.os, "count": args.count, "shards": groups}))
+        return 0
+    if not 0 <= args.index < args.count:
+        parser.error(f"shard index must be between 0 and {args.count - 1}, got {args.index}")
+
+    selected = groups[args.index]
+    junit = args.junit.resolve()
+    junit.parent.mkdir(parents=True, exist_ok=True)
+    junit.unlink(missing_ok=True)
+    manifest = {"os": args.os, "count": args.count, "index": args.index, "files": selected}
+    manifest_path = junit.with_name(junit.name + ".shard.json")
+    manifest_path.unlink(missing_ok=True)
+    if os.environ.get("GITHUB_ACTIONS") or os.environ.get("GITHUB_SHA"):
+        manifest.update(github_run())
+        if args.os != platform.system().lower():
+            parser.error(f"--os {args.os} does not match this {platform.system()} runner")
+    print(f"{args.os} shard {args.index}/{args.count} (zero-based): {len(selected)} files, "
+          f"{sum(path not in weights for path in selected)} with median weight; {manifest_path}",
+          flush=True)
+
+    # Only paths go in the pytest 8.2+ argument file. Keep JUnit on the command
+    # line so the shared runner can find it and record focused evidence.
+    with TemporaryDirectory(prefix="eqasim-ci-shard-") as directory:
+        arguments = Path(directory) / "tests.txt"
+        arguments.write_text("\n".join(selected) + "\n", encoding="utf-8")
+        exit_code = subprocess.call(
+            [sys.executable, str(REPO_ROOT / "scripts" / "run_tests.py"),
+             f"--junitxml={junit}", f"@{arguments}"],
+            cwd=REPO_ROOT,
+        )
+    # A cancelled invocation cannot leave a previous manifest or attest completion.
+    manifest.update(exit_code=exit_code,
+                    junit_sha256=hashlib.sha256(junit.read_bytes()).hexdigest() if junit.is_file() else None)
+    manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    return exit_code
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

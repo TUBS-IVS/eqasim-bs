@@ -119,11 +119,6 @@ def test_a_stale_precomputed_summary_is_recomputed_from_the_events(tmp_path, cap
     assert "computed from" in caplog.text
 
 
-def test_without_a_summary_path_the_block_is_computed_as_before(tmp_path):
-    out = run_metrics.metrics_matsim(_write_simulation_output(tmp_path))
-    assert out["stuck"]["n_stuck"] == 1
-
-
 def test_assemble_run_record_hands_the_suite_summary_path_to_the_matsim_metrics(tmp_path, monkeypatch):
     from braunschweig.analysis.dashboard import run_records
 

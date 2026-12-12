@@ -5,8 +5,14 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+    types: [opened, reopened, synchronize]
   workflow_dispatch:
     inputs:
+      regression_mode:
+        description: "Regression layout for this run"
+        type: choice
+        options: [serial, split]
+        default: serial
       full_run:
         description: "Run the suite even if these regression inputs already passed (ADR-0165)"
         type: boolean
@@ -15,109 +21,175 @@ on:
 permissions:
   contents: read
 
+defaults:
+  run:
+    shell: bash -el {0}
+
+env:
+  PYTHONUTF8: "1"
+  # A fork can use the same branch name. Only the same-repository PR enters the pilot.
+  PILOT_SPLIT: &split-mode >-
+    ${{ (github.event_name == 'pull_request'
+         && github.event.pull_request.head.repo.full_name == github.repository
+         && github.head_ref == 'test/i786-reuse-test-inputs'
+         && contains(github.event.pull_request.labels.*.name, 'ci-parallel-pilot'))
+        || (github.event_name == 'workflow_dispatch' && inputs.regression_mode == 'split') }}
+  PILOT_BENCHMARK: >-
+    ${{ (github.event_name == 'pull_request'
+         && github.event.pull_request.head.repo.full_name == github.repository
+         && github.head_ref == 'test/i786-reuse-test-inputs')
+        || (github.event_name == 'workflow_dispatch'
+            && github.ref == 'refs/heads/test/i786-reuse-test-inputs') }}
+
 jobs:
-  regression:
-    runs-on: ${{ matrix.os }}
-    # The Windows job took about 27 minutes on 2026-12-11 and once hit the former 30-minute limit; 45 leaves room.
+  linux-shards:
+    if: *split-mode
+    name: Linux regression shard ${{ matrix.index }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-latest]
-    defaults:
-      run:
-        shell: bash -el {0}
+        index: [0, 1]
     env:
-      PYTHONUTF8: "1"
-    steps:
+      PLATFORM: linux
+      SHARD_COUNT: 2
+      EQASIM_SNAPSHOT_ENV: "1"
+    steps: &shard-steps
       - uses: actions/checkout@v4
-      - uses: conda-incubator/setup-miniconda@v3
+      - uses: ./.github/actions/regression-environment
+      - name: Run regression shard
+        env:
+          SHARD_INDEX: ${{ matrix.index }}
+        run: >
+          conda run --no-capture-output -p "$RUNNER_TEMP/eqasim" python scripts/ci_test_shards.py run
+          --os "$PLATFORM" --count "$SHARD_COUNT" --index "$SHARD_INDEX" --junit shard/test-results.xml
+      - name: Upload shard evidence
+        if: always()
+        uses: actions/upload-artifact@v4
         with:
-          # Pinned, not "latest": Miniforge3 26.9.4-0 (released 2026-10-22) fails on the Windows
-          # runner in setup-miniconda's conda init ("needs sudo ... conda.exe", exit 1) before any
-          # test runs (run 39978419378 on main); 26.7.2-1 was the last version green on both
-          # platforms (run 39966999531). Bump deliberately and watch the Windows job.
-          miniforge-version: 26.7.2-1
-          activate-environment: lock-tools
-          python-version: "3.11"
-      # ADR-0165: the key hashes every tracked file except docs/generated/ and docs/decisions/, which no
-      # regression-only test reads. A commit whose key already passed on this OS (e.g. a docs-only follow-up
-      # or a merge of main that brought only ADRs and generated views) reuses that green result. The
-      # documentation workflow (docs.yml) still runs on every push and covers the documentation tests.
+          name: shard-${{ env.PLATFORM }}-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}-${{ matrix.index }}
+          path: |
+            shard/test-results.xml
+            shard/test-results.xml.shard.json
+          if-no-files-found: error
+          retention-days: 14
+
+  windows-shards:
+    if: *split-mode
+    name: Windows regression shard ${{ matrix.index }}
+    runs-on: windows-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        index: [0, 1, 2]
+    env:
+      PLATFORM: windows
+      SHARD_COUNT: 3
+      EQASIM_SNAPSHOT_ENV: "0"
+    steps: *shard-steps
+
+  regression-linux:
+    name: regression (ubuntu-24.04)
+    needs: linux-shards
+    # In serial mode the matrix is skipped. In split mode the verifier needs its
+    # actual conclusion even when setup, a shard or artifact upload failed.
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      PLATFORM: linux
+      REPORT_PLATFORM: ubuntu-24.04
+      SHARD_COUNT: 2
+      SHARD_JOBS_RESULT: ${{ needs.linux-shards.result }}
+      EQASIM_SNAPSHOT_ENV: "1"
+    steps: &platform-steps
+      - uses: actions/checkout@v4
+      # ADR-0165: reuse a green result only for identical regression inputs on this OS.
+      # The separate documentation workflow still runs the documentation guard tests.
       - name: Regression input key
         id: key
-        run: echo "key=$(python scripts/regression_input_key.py --verbose)" >> "$GITHUB_OUTPUT"
+        if: env.PILOT_SPLIT != 'true' && env.PILOT_BENCHMARK != 'true'
+        run: |
+          key=$(python scripts/regression_input_key.py --verbose)
+          echo "key=$key" >> "$GITHUB_OUTPUT"
       - name: Look up a green regression result for these inputs
         id: green
-        if: ${{ !inputs.full_run }}
+        if: steps.key.outcome == 'success' && !inputs.full_run
         uses: actions/cache/restore@v4
         with:
           path: .regression-green
           key: regression-green-${{ runner.os }}-${{ steps.key.outputs.key }}
           lookup-only: true
       - name: Reuse the green regression result
+        id: reuse
         if: steps.green.outputs.cache-hit == 'true'
-        run: >
-          echo "::notice::Regression inputs ${{ steps.key.outputs.key }} already passed on ${{ runner.os }};
-          only docs/generated/ or docs/decisions/ differ (ADR-0165). The suite is not re-run."
-      # The installed environment is a pure function of the lock files of this platform, so it is cached
-      # under their hash (plus the Miniforge version above, whose install path the environment embeds).
-      # A hit skips the download and install of every package; the two verification steps below still run
-      # against the restored environment. actions/cache stores a new entry only when the whole job passed,
-      # so a broken environment is never cached. Bump "v1" to discard all cached environments.
-      # Ask conda itself where environments live: the runner image presets its own CONDA variable, so the
-      # path is not taken from the job environment.
-      - name: Locate the environment directory
-        id: envdir
-        if: steps.green.outputs.cache-hit != 'true'
-        run: echo "path=$(conda info --base)/envs/eqasim" >> "$GITHUB_OUTPUT"
-      - name: Restore the locked environment
-        id: envcache
-        if: steps.green.outputs.cache-hit != 'true'
-        uses: actions/cache@v4
-        with:
-          path: ${{ steps.envdir.outputs.path }}
-          key: >-
-            eqasim-env-v1-${{ runner.os }}-miniforge-26.7.2-1-${{
-            runner.os == 'Linux'
-            && hashFiles('environments/server-linux-64.lock', 'environments/requirements-server-linux-64.txt')
-            || hashFiles('environments/conda-lock.yml') }}
-      - name: Install production Linux snapshot
-        if: runner.os == 'Linux' && steps.green.outputs.cache-hit != 'true' && steps.envcache.outputs.cache-hit != 'true'
-        run: |
-          conda create --yes --name eqasim --file environments/server-linux-64.lock
-          conda run --no-capture-output -n eqasim python -m pip install --no-deps -r environments/requirements-server-linux-64.txt
-      - name: Install locked Windows environment
-        if: runner.os == 'Windows' && steps.green.outputs.cache-hit != 'true' && steps.envcache.outputs.cache-hit != 'true'
-        run: |
-          python -m pip install conda-lock==4.0.2
-          conda-lock install --name eqasim environments/conda-lock.yml
-      - name: Verify dependency consistency
-        if: steps.green.outputs.cache-hit != 'true'
-        run: conda run --no-capture-output -n eqasim python -m pip check
-      - name: Report actual environment
-        if: steps.green.outputs.cache-hit != 'true'
-        run: conda run --no-capture-output -n eqasim python scripts/run_tests.py --check
-      - name: Regression tests with duration report
-        if: steps.green.outputs.cache-hit != 'true'
         env:
-          # Opt-in for the real-snapshot environment test (a developer env may drift from the snapshot).
-          EQASIM_SNAPSHOT_ENV: ${{ runner.os == 'Linux' && '1' || '0' }}
-        run: conda run --no-capture-output -n eqasim python scripts/run_tests.py -q --durations=30 --junitxml=test-results.xml
+          INPUT_KEY: ${{ steps.key.outputs.key }}
+        run: >
+          echo "::notice::Regression inputs $INPUT_KEY already passed on $RUNNER_OS;
+          only docs/generated/ or docs/decisions/ differ (ADR-0165). The suite is not re-run."
+      - name: Set up the locked regression environment
+        if: env.PILOT_SPLIT != 'true' && steps.green.outputs.cache-hit != 'true'
+        uses: ./.github/actions/regression-environment
+      - name: Regression tests with duration report
+        id: serial
+        if: env.PILOT_SPLIT != 'true' && steps.green.outputs.cache-hit != 'true'
+        run: conda run --no-capture-output -p "$RUNNER_TEMP/eqasim" python scripts/run_tests.py -q --durations=30 --junitxml=test-results.xml
+      - name: Download this platform's shard evidence
+        if: env.PILOT_SPLIT == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          pattern: shard-${{ env.PLATFORM }}-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}-*
+          path: shard-reports
+          merge-multiple: false
+      - name: Verify complete platform results and combine JUnit
+        id: verify
+        if: ${{ always() && env.PILOT_SPLIT == 'true' }}
+        run: >
+          python scripts/verify_ci_test_shards.py --os "$PLATFORM" --count "$SHARD_COUNT"
+          --artifacts shard-reports --junit test-results.xml --jobs-result "$SHARD_JOBS_RESULT"
       - name: Upload test report
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: tests-${{ matrix.os }}
+          name: tests-${{ env.REPORT_PLATFORM }}
           path: test-results.xml
           if-no-files-found: ignore
           retention-days: 14
+      # An always-running job can survive workflow cancellation. Require a completed
+      # test or verified reuse even if cancellation caused earlier steps to be skipped.
+      - name: Reject a cancelled or incomplete platform check
+        if: >-
+          ${{ always() && (cancelled()
+              || (env.PILOT_SPLIT == 'true' && steps.verify.outcome != 'success')
+              || (env.PILOT_SPLIT != 'true' && steps.serial.outcome != 'success'
+                  && steps.reuse.outcome != 'success')) }}
+        run: |
+          echo "::error::Platform regression check was cancelled or did not complete successfully."
+          exit 1
       - name: Record the green regression result
-        if: success() && steps.green.outputs.cache-hit != 'true'
-        run: mkdir -p .regression-green && echo "${{ github.run_id }} ${{ github.sha }}" > .regression-green/marker
+        if: success() && !cancelled() && steps.key.outcome == 'success' && steps.green.outputs.cache-hit != 'true'
+        run: mkdir -p .regression-green && echo "$GITHUB_RUN_ID $GITHUB_SHA" > .regression-green/marker
       - name: Store the green regression result
-        if: success() && steps.green.outputs.cache-hit != 'true'
+        if: success() && !cancelled() && steps.key.outcome == 'success' && steps.green.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
           path: .regression-green
           key: regression-green-${{ runner.os }}-${{ steps.key.outputs.key }}
+
+  regression-windows:
+    name: regression (windows-latest)
+    needs: windows-shards
+    if: always()
+    # Split results only need the standard library, so aggregate on a Linux runner.
+    runs-on: ${{ needs.windows-shards.result == 'skipped' && 'windows-latest' || 'ubuntu-24.04' }}
+    timeout-minutes: 45
+    env:
+      PLATFORM: windows
+      REPORT_PLATFORM: windows-latest
+      SHARD_COUNT: 3
+      SHARD_JOBS_RESULT: ${{ needs.windows-shards.result }}
+      EQASIM_SNAPSHOT_ENV: "0"
+    steps: *platform-steps

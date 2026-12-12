@@ -84,29 +84,22 @@ def top_level_funcs(tree: ast.Module) -> set[str]:
             if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))}
 
 
-def in_type_checking(node, tree) -> bool:
-    """True when the node sits inside an `if TYPE_CHECKING:` block."""
-    for parent in ast.walk(tree):
-        if isinstance(parent, ast.If):
-            test = parent.test
-            name = (test.id if isinstance(test, ast.Name)
-                    else test.attr if isinstance(test, ast.Attribute) else None)
-            if name == "TYPE_CHECKING":
-                for child in ast.walk(parent):
-                    if child is node:
-                        return True
-    return False
+def runtime_imports(node, lazy=False):
+    """Yield each runtime import and whether it is nested inside a function."""
+    if isinstance(node, (ast.Import, ast.ImportFrom)):
+        yield node, lazy
+        return
+    if isinstance(node, ast.If):
+        test = node.test
+        if ((isinstance(test, ast.Name) and test.id == "TYPE_CHECKING")
+                or (isinstance(test, ast.Attribute) and test.attr == "TYPE_CHECKING")):
+            return
 
-
-def lazy_nodes(tree) -> set[int]:
-    """ids of import nodes nested inside a function body (executed on call, not import)."""
-    lazy = set()
-    for node in ast.walk(tree):
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            for child in ast.walk(node):
-                if isinstance(child, (ast.Import, ast.ImportFrom)):
-                    lazy.add(id(child))
-    return lazy
+    lazy = lazy or isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+    for child in ast.iter_child_nodes(node):
+        # Expressions cannot contain import statements.
+        if not isinstance(child, ast.expr):
+            yield from runtime_imports(child, lazy)
 
 
 def _top_level_value(tree: ast.Module, name: str):
@@ -175,14 +168,9 @@ def collect_imports(tree, own_module: str, on_disk: set[str], is_package: bool =
     ``is_package`` says whether ``own_module`` is a package ``__init__``; relative imports are
     resolved against :func:`relative_anchor`.
     """
-    lazy_ids = lazy_nodes(tree)
     module_level, lazy = set(), set()
     package = relative_anchor(own_module, is_package)
-    for node in ast.walk(tree):
-        if not isinstance(node, (ast.Import, ast.ImportFrom)):
-            continue
-        if in_type_checking(node, tree):
-            continue
+    for node, in_function in runtime_imports(tree):
         targets = set()
         if isinstance(node, ast.Import):
             for alias in node.names:
@@ -210,7 +198,7 @@ def collect_imports(tree, own_module: str, on_disk: set[str], is_package: bool =
                 continue
             if target not in on_disk:
                 continue
-            (lazy if id(node) in lazy_ids else module_level).add(target)
+            (lazy if in_function else module_level).add(target)
     return module_level, lazy
 
 
@@ -455,11 +443,14 @@ def build_report(repo: Path) -> dict:
 
     # Step 5 needs the first-party imports of every module, not only of the stages.
     imports = {}
+    stage_imports = {}
     exempt = set()
     for module, module_tree in trees.items():
         module_level_imports, lazy_imports = collect_imports(
             module_tree, module, on_disk, is_package=module in packages)
         imports[module] = module_level_imports | lazy_imports
+        if module in stages:
+            stage_imports[module] = module_level_imports, lazy_imports
         if exemption_reason(module_tree, module) is not None:
             exempt.add(module)
     # Which stages hash Python source at all: a top-level validate() that CALLS inspect.getsource
@@ -471,7 +462,7 @@ def build_report(repo: Path) -> dict:
     report = {}
     for name, path in sorted(stages.items()):
         tree = trees[name]
-        module_level, lazy = collect_imports(tree, name, on_disk, is_package=name in packages)
+        module_level, lazy = stage_imports[name]
         first_party = module_level | lazy
         declared = declared_stages(tree)
         # Every first-party import is required, a declared stage module included: the DAG edge

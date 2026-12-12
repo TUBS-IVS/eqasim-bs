@@ -234,10 +234,6 @@ def test_leisure_spec_selector_off_path_is_identity():
     assert ps.leisure_spec(False) is ps.LEISURE_SPEC
 
 
-def test_leisure_spec_selector_on_path_returns_codeplan_variant():
-    assert ps.leisure_spec(True) is ps.LEISURE_SPEC_CODEPLAN
-
-
 def test_other_errand_spec_selector_off_path_is_identity():
     assert ps.other_errand_spec(False) is ps.OTHER_ERRAND_SPEC
 
@@ -381,7 +377,6 @@ def test_zweck_group_validation():
 
 
 def test_leisure_spec_selector_returns_the_four_constants_by_identity():
-    assert ps.leisure_spec(False) is ps.LEISURE_SPEC
     assert ps.leisure_spec(False, False) is ps.LEISURE_SPEC
     assert ps.leisure_spec(True) is ps.LEISURE_SPEC_CODEPLAN
     assert ps.leisure_spec(False, True) is ps.LEISURE_SPEC_UNSPECIFIED

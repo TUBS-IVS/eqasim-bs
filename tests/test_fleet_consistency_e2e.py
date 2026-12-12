@@ -43,12 +43,13 @@ def _load_golden(name: str) -> pd.DataFrame:
 # The two 32,000-car samples come from the session fixtures in conftest.py, which
 # test_fleet_sampling_de draws from as well: same frame, same seed, one draw each.
 @pytest.fixture(scope="module")
-def v2_output_with_hsn(_default_fleet_sample_once, committed_hsn_tsn_lookup):
+def v2_output_with_hsn(committed_hsn_tsn_lookup, request):
     """Full v2 pipeline: sample_fleet (v2) + attach_hsn_tsn on real data.
 
     The lookup is the session's build of the same data path; the fixture skips when the
     local-only lookup table is absent."""
-    spec = _default_fleet_sample_once[0].copy()
+    # Resolve the shared 32,000-car draw only after the required lookup is available.
+    spec = request.getfixturevalue("_default_fleet_sample_once")[0].copy()
     return hsn_tsn.attach_hsn_tsn(spec, lookup=committed_hsn_tsn_lookup(), random_seed=42)
 
 

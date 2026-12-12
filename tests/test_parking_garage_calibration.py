@@ -13,6 +13,7 @@ import dataclasses
 import importlib.util
 import math
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -500,10 +501,10 @@ def _write_tariffs(path, *, ia=None, ib=None, wob=None) -> Path:
     return Path(path)
 
 
-@pytest.fixture
-def inputs(tmp_path):
-    """The synthetic universe of tests/fixtures/parking/calibration_plans_fixture.xml: zones, garages, SrV tables."""
-    plans = FIXTURES / "calibration_plans_fixture.xml"
+@pytest.fixture(scope="module")
+def calibration_template(tmp_path_factory):
+    """Write the common zone and garage geometries, tariffs and SrV tables once."""
+    tmp_path = tmp_path_factory.mktemp("garage_calibration")
     zones = gpd.GeoDataFrame(
         {"zone_id": ["bs_zone_ia", "bs_zone_ib", "wob_tarifzone_1"], "geometry_source": "centre_approximation",
          "source_url": "https://example.org/zones", "source_date": "2026-10-07", "digitised_on": "2026-10-07",
@@ -538,8 +539,24 @@ def inputs(tmp_path):
     config = tmp_path / "config_beta_zero.yml"
     config.write_text("config:\n  parking_garage_max_distance_m: 1000.0\n  parking_option_price_beta_u_per_eur: 0.0\n",
                       encoding="utf-8")
-    return {"plans": plans, "zones_path": zones_path, "garages_path": garages_path,
+    return {"zones_path": zones_path, "garages_path": garages_path,
             "city_center_path": city_center, "commute_path": commute, "config_path": config}
+
+
+@pytest.fixture(scope="module")
+def calibration_revision(cal):
+    # The calibration inputs change, the checkout stays fixed. The git_state
+    # tests use their own repository and exercise the real calls independently.
+    return cal.git_state()
+
+
+@pytest.fixture
+def inputs(cal, calibration_template, calibration_revision, tmp_path, monkeypatch):
+    """Each sensitivity can rewrite its own files, including the tariff table next to the zones."""
+    shutil.copytree(calibration_template["zones_path"].parent, tmp_path, dirs_exist_ok=True)
+    monkeypatch.setattr(cal, "git_state", lambda: calibration_revision)
+    return {"plans": FIXTURES / "calibration_plans_fixture.xml",
+            **{key: tmp_path / path.name for key, path in calibration_template.items()}}
 
 
 def test_the_check_universe_of_h3b_counts_an_area_zone_and_logs_zones_and_activities_per_universe(cal, inputs, tmp_path, caplog):

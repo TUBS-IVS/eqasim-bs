@@ -1,0 +1,65 @@
+from itertools import chain
+
+import pytest
+
+from scripts import ci_test_shards as shards
+
+
+def test_discovery_uses_pytest_file_patterns_and_excludes_ignored_directories(tmp_path):
+    config = tmp_path / "pytest.ini"
+    config.write_text("[pytest]\ntestpaths = tests\n", encoding="utf-8")
+    expected = ["tests/nested/check_test.py", "tests/test_both_test.py", "tests/test_front.py"]
+    for name in [
+        *expected, "tests/helper.py", "tests/.hidden/test_hidden.py",
+        "tests/build/test_build.py", "other/test_outside.py",
+    ]:
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.touch()
+
+    assert shards.discover_test_files(tmp_path) == expected
+    config.write_text("[pytest]\ntestpaths = tests\npython_files = check_*.py\n", encoding="utf-8")
+    assert shards.discover_test_files(tmp_path) == ["tests/nested/check_test.py"]
+
+
+def test_lpt_uses_current_median_and_breaks_equal_weights_by_path():
+    a, b, c, d, e = (f"tests/test_{letter}.py" for letter in "abcde")
+    weights = {a: 10, b: 2, c: 6, "tests/test_removed.py": 100}
+    expected = [[a, e], [b, c, d]]
+
+    assert shards.assign_shards([a, b, c, d, e], weights, 2) == expected
+    assert shards.assign_shards([e, c, b, a, d, a], weights, 2) == expected
+
+
+def test_zero_duration_files_can_fill_every_shard():
+    paths = ["tests/test_a.py", "tests/test_b.py"]
+    assert shards.assign_shards(paths, dict.fromkeys(paths, 0), 2) == [[paths[0]], [paths[1]]]
+    with pytest.raises(ValueError, match="shard count"):
+        shards.assign_shards(paths, dict.fromkeys(paths, 0), 3)
+
+
+def test_shared_fixtures_never_leave_a_diagnostic_shard_empty():
+    paths = sorted(["tests/test_regular_locations_stage.py", "tests/test_synpp_fork_order_after.py",
+                    "tests/test_fleet_sampling_de.py", "tests/test_fleet_consistency_e2e.py"])
+    weights = dict.fromkeys(paths, 1)
+    assert shards.assign_shards(paths, weights, len(paths)) == [[path] for path in paths]
+    groups = shards.assign_shards(paths, weights, len(paths) - 1)
+    assert sorted(map(len, groups)) == [1, 1, 2]
+    assert sorted(chain.from_iterable(groups)) == paths
+
+
+@pytest.mark.parametrize(("platform", "count"), [("windows", 3), ("linux", 2)])
+def test_pilot_layout_is_a_complete_partition(platform, count):
+    paths = shards.discover_test_files(shards.REPO_ROOT)
+    weights = shards.load_weights(platform)
+    groups = shards.assign_shards(paths, weights, count)
+
+    assert len(groups) == count
+    assert all(groups)
+    assert sorted(chain.from_iterable(groups)) == paths
+    for consumers in (
+        {"tests/test_regular_locations_stage.py", "tests/test_synpp_fork_order_after.py"},
+        {"tests/test_fleet_sampling_de.py", "tests/test_fleet_consistency_e2e.py"},
+        {"tests/test_audit_synpp_helper_hash.py", "tests/test_token_refactor_coverage.py"},
+    ):
+        assert any(consumers.issubset(group) for group in groups), consumers
