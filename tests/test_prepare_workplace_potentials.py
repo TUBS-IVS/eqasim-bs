@@ -16,6 +16,7 @@ import re
 import shutil
 import sys
 import zipfile
+from functools import cache
 from pathlib import Path
 
 import geopandas as gpd
@@ -42,6 +43,9 @@ def script():
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module  # a dataclass of the script looks its module up by name
     spec.loader.exec_module(module)
+    # The committed base and overlays are fixed for the module. Each test of
+    # alternate bounds supplies its own config path under a private tmp_path.
+    module.production_config_value = cache(module.production_config_value)
     return module
 
 
@@ -260,18 +264,24 @@ def test_release_reopens_with_the_model_loader(release_dir):
     assert len(loaded) == len(ID) and loaded["potential_work"].sum() == pytest.approx(1000.0)
 
 
-def test_two_runs_give_identical_weights(script, monkeypatch, tmp_path, inputs):
-    first = _run(script, monkeypatch, tmp_path, inputs, "t1")
-    second = _run(script, monkeypatch, tmp_path, inputs, "t2")
+def test_two_runs_give_identical_weights(script, monkeypatch, tmp_path, standard_inputs, release_dir):
+    first = release_dir
+    second = _run(script, monkeypatch, tmp_path, standard_inputs, "t2")
     weights = [gpd.read_file(o / "workplace_potentials.gpkg", layer="buildings")[WORK].to_numpy()
                for o in (first, second)]
     assert np.array_equal(*weights)
     assert (first / "building_changes.csv").read_bytes() == (second / "building_changes.csv").read_bytes()
 
 
-def test_delivered_totals_keep_every_district_sum(script, monkeypatch, tmp_path, inputs):
-    out = _run(script, monkeypatch, tmp_path, inputs, extra=("--kreis-totals", "delivered"))
-    totals = json.loads((out / "release.json").read_text(encoding="utf-8"))["totals"]
+@pytest.fixture(scope="module")
+def delivered_release(script, tmp_path_factory, standard_inputs):
+    with pytest.MonkeyPatch.context() as patch:
+        return _run(script, patch, tmp_path_factory.mktemp("delivered"), standard_inputs,
+                    extra=("--kreis-totals", "delivered"))
+
+
+def test_delivered_totals_keep_every_district_sum(delivered_release):
+    totals = json.loads((delivered_release / "release.json").read_text(encoding="utf-8"))["totals"]
     assert totals["work_weight_after"] == pytest.approx(totals["work_weight_before"])
 
 
@@ -478,10 +488,9 @@ def test_a_polygon_layer_without_municipality_names_raises_and_names_the_layer(
 
 
 def test_the_handover_states_that_the_no_total_weight_mixes_two_universes_with_etr_totals(
-        script, monkeypatch, tmp_path, inputs, release_dir):
+        release_dir, delivered_release):
     etr = " ".join((release_dir / "HANDOVER.md").read_text(encoding="utf-8").split())
-    delivered = " ".join((_run(script, monkeypatch, tmp_path, inputs, "t2", ("--kreis-totals", "delivered"))
-                          / "HANDOVER.md").read_text(encoding="utf-8").split())
+    delivered = " ".join((delivered_release / "HANDOVER.md").read_text(encoding="utf-8").split())
     assert "mixes the two universes" in etr and "no_total_weight_kept" in etr
     assert "mixes the two universes" not in delivered
 

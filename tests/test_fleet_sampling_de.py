@@ -199,7 +199,8 @@ def test_brand_model_populated_for_most_cars(sampled):
 # Fallback observability + determinism.
 # --------------------------------------------------------------------------- #
 def test_fallback_rate_logged(caplog, sampler):
-    df_cars = _make_cars(n_per_kreis=200)
+    # The log distinguishes primary and fallback paths even on a small draw.
+    df_cars = _make_cars(n_per_kreis=50)
     with caplog.at_level(logging.INFO):
         fs.sample_fleet(df_cars, DATA_PATH, random_seed=7, sampler=sampler)
     text = " ".join(r.message for r in caplog.records).lower()
@@ -222,7 +223,9 @@ def test_the_draw_is_fixed_by_its_seed(sampler):
     """Same seed -> identical raked output (the Task 7 rake uses no fresh rng);
     another seed -> another draw. consistency_v2=True is the default, so this is
     the recalibrated path; it replaces three tests that each drew twice."""
-    df_cars = _make_cars(n_per_kreis=300)
+    # This compares rows exactly, not shares. Keep all eight Kreis rakes and
+    # vary the seed on the same 400 cars. The share tests use the full fleet.
+    df_cars = _make_cars(n_per_kreis=50)
     first, _, _ = fs.sample_fleet(df_cars, DATA_PATH, random_seed=123, sampler=sampler)
     again, _, _ = fs.sample_fleet(df_cars, DATA_PATH, random_seed=123, sampler=sampler)
     other, _, _ = fs.sample_fleet(df_cars, DATA_PATH, random_seed=124, sampler=sampler)
@@ -953,18 +956,7 @@ def test_sample_fleet_validation_not_flagged(caplog, sampler):
     Uses a moderately-sized seeded fleet (2 Kreise, 1000 cars per Kreis) so
     Monte-Carlo noise is small enough for the 4-sigma band not to fire.
     """
-    rng_input = np.random.default_rng(77)
-    statuses = list(ft.STATUS_LABELS)
-    rows = []
-    for kreis in ft.ZGB_KREISE_AGS5[:2]:
-        for _ in range(1000):
-            rows.append({
-                "economic_status": str(rng_input.choice(statuses)),
-                "kreis_ags5": kreis,
-                "gemeinde": np.nan,
-                "raumtyp": int(rng_input.choice([71, 72, 73, 74, 75, 76, 77])),
-            })
-    df_cars = pd.DataFrame(rows)
+    df_cars = _make_cars(n_per_kreis=1000, seed=77, kreise=ft.ZGB_KREISE_AGS5[:2])
 
     with caplog.at_level(logging.INFO):
         result = fs.sample_fleet(
@@ -1024,20 +1016,8 @@ def test_expected_segment_is_effective_pmf_not_raw_kba(sampler):
     (status, raumtyp), so the "effective" target can be recomputed exactly
     regardless of sample size or seed.
     """
-    rng_input = np.random.default_rng(11)
-    statuses = list(ft.STATUS_LABELS)
-    kreis = ft.ZGB_KREISE_AGS5[0]
-    rows = []
-    # The comparison is exact, so the frame only needs a mix of cells; 500 cars cover
-    # the 5 x 7 status x raumtyp cells, and 5000 only lengthened both loops.
-    for _ in range(500):
-        rows.append({
-            "economic_status": str(rng_input.choice(statuses)),
-            "kreis_ags5": kreis,
-            "gemeinde": np.nan,
-            "raumtyp": int(rng_input.choice([71, 72, 73, 74, 75, 76, 77])),
-        })
-    df_cars = pd.DataFrame(rows)
+    # These 500 cars cover all 35 status/area pairs with unequal frequencies.
+    df_cars = _make_cars(n_per_kreis=500, seed=11, kreise=ft.ZGB_KREISE_AGS5[:1])
 
     _, _, summary = fs.sample_fleet(
         df_cars, DATA_PATH, random_seed=13, sampler=sampler, consistency_v2=True)
@@ -1056,9 +1036,8 @@ def test_expected_segment_is_effective_pmf_not_raw_kba(sampler):
     modelled_seg_pmf = raw / raw.sum()
 
     exp_manual = np.zeros(len(segments))
-    for _, car in df_cars.iterrows():
-        seg_pmf = sampler.segment_model.segment_probabilities(
-            car["economic_status"], int(car["raumtyp"]))
+    for car in df_cars.itertuples(index=False):
+        seg_pmf = sampler.segment_model.segment_probabilities(car.economic_status, car.raumtyp)
         eff = np.asarray(seg_pmf, dtype=float).copy()
         s_idx = segments.index("sonstige")
         mass = eff[s_idx]

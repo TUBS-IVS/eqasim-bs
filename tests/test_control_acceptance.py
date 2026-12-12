@@ -1,6 +1,7 @@
 """Acceptance rule for district controls and the evaluation of two PopulationSim runs (#709)."""
 import os
 import shutil
+from functools import cache
 from pathlib import Path
 
 import numpy as np
@@ -520,12 +521,21 @@ def cli_template(tmp_path_factory):
         pd.DataFrame({"ZENSUS100m": ["c1", "c2", "c3"], "ZENSUS1km": ["p1", "p2", "p3"], "STAAT": 1, "WELT": 1,
                       "KREIS": [D1, D2, D2]}).to_csv(data / "geo_cross_walk.csv", index=False)
         _write_batch_output(tmp_path / f"{run}_work", _stage_frame())
-    return tmp_path
+    # Only the checkout and its committed config are fixed. Every call still
+    # reads both stage files, the batch folders, controls and CLI overrides.
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(script, "read_popsim_config", cache(script.read_popsim_config))
+        patch.setattr(script, "evaluation_commit", cache(script.evaluation_commit))
+        yield tmp_path
 
 
 @pytest.fixture
 def cli_inputs(cli_template, tmp_path):
     shutil.copytree(cli_template, tmp_path, dirs_exist_ok=True)
+    return _cli_paths(tmp_path)
+
+
+def _cli_paths(tmp_path):
     data_root = Path(__file__).resolve().parents[1] / "eqasim-data" / "data"
     common = ["--data", str(data_root), "--kreis-controls", str(tmp_path / "census"),
               "--out-dir", str(tmp_path / "out"), "--mid-wege", str(tmp_path / "wege.csv")]
@@ -545,10 +555,13 @@ def _pair_args(stages, work_dirs, off="off", on="on"):
     return ["--off", stages[off], "--off-work-dir", work_dirs[off], "--on", stages[on], "--on-work-dir", work_dirs[on]]
 
 
-def test_the_script_evaluates_two_stage_outputs_end_to_end(tmp_path, cli_inputs):
-    common, stages, work_dirs = cli_inputs
+@pytest.fixture(scope="module")
+def evaluated_pair(cli_template, tmp_path_factory):
+    """Run the default evaluation once, including the files a later call must replace."""
+    tmp_path = tmp_path_factory.mktemp("evaluated_pair")
+    shutil.copytree(cli_template, tmp_path, dirs_exist_ok=True)
+    common, stages, work_dirs = _cli_paths(tmp_path)
     out = tmp_path / "out"
-    districts = [D1, D2]
     out.mkdir()
     notes = out / "notes.md"
     notes.write_text("notes of another tool", encoding="utf-8")
@@ -559,6 +572,24 @@ def test_the_script_evaluates_two_stage_outputs_end_to_end(tmp_path, cli_inputs)
     assert (~failed_default["passed"]).any()
     assert (out / script.OWNERSHIP_MARKER).is_file()
     assert notes.read_text(encoding="utf-8") == "notes of another tool"
+    assert "Verdict: FAILED" in (out / "summary.md").read_text(encoding="utf-8")
+    assert len(script.POINT_OUTPUTS) == 5 and all((out / name).is_file() for name in script.POINT_OUTPUTS)
+    return tmp_path
+
+
+@pytest.fixture
+def previous_evaluation(evaluated_pair, tmp_path):
+    """Each second call starts with an untouched copy of the complete first run."""
+    shutil.copytree(evaluated_pair, tmp_path, dirs_exist_ok=True)
+    return _cli_paths(tmp_path)
+
+
+def test_the_script_evaluates_two_stage_outputs_end_to_end(tmp_path, previous_evaluation):
+    common, stages, work_dirs = previous_evaluation
+    out = tmp_path / "out"
+    districts = [D1, D2]
+    notes = out / "notes.md"
+    failed_default = pd.read_csv(out / "acceptance_populationsim.csv", dtype={"ars5": str})
     (out / "control_fit_on.csv").write_text("stale", encoding="utf-8")
     status = script.main(_pair_args(stages, work_dirs) + common + ["--diagnostics-only"])
     assert status == 0
@@ -1025,15 +1056,13 @@ def test_a_populated_cell_without_a_district_of_the_solve_fails_point_zero(tmp_p
 
 
 @pytest.mark.parametrize("damage", ["donor_absent_from_the_seed", "unmapped_cell", "crash"])
-def test_a_second_call_leaves_no_report_of_the_first_call_in_the_output_directory(tmp_path, cli_inputs, damage):
+def test_a_second_call_leaves_no_report_of_the_first_call_in_the_output_directory(
+        tmp_path, previous_evaluation, damage):
     """A failed stage identity, an invalid geography or a crash in a reused --out-dir: the verdict and the reports
     of the earlier call are gone, so the directory holds only evidence of the latest call."""
-    common, stages, work_dirs = cli_inputs
+    common, stages, work_dirs = previous_evaluation
     out = tmp_path / "out"
     args = _pair_args(stages, work_dirs) + common
-    assert script.main(args) == script.EXIT_ACCEPTANCE_FAILED
-    assert "Verdict: FAILED" in (out / "summary.md").read_text(encoding="utf-8")
-    assert all((out / name).is_file() for name in script.POINT_OUTPUTS) and len(script.POINT_OUTPUTS) == 5
     if damage == "donor_absent_from_the_seed":
         frame = _stage_frame()
         frame.loc[frame["household_id"] == f"{D2}_2_0", "H_ID"] = 99  # the cell ids stay valid
