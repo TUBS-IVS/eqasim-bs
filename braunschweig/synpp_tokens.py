@@ -12,6 +12,7 @@ one-time recompute. Spec: docs/superpowers/specs/2026-10-16-content-addressed-st
 from __future__ import annotations
 
 import ast
+import functools
 import hashlib
 import importlib
 import inspect
@@ -43,6 +44,9 @@ def _strip_docstrings(tree: ast.AST) -> ast.AST:
     return tree
 
 
+# Many stages share helpers. Always retrieve their current source, then reuse the
+# digest only for exactly equal text. Bound the retained strings in long-lived runs.
+@functools.lru_cache(maxsize=256)
 def semantic_module_digest(source: str) -> str:
     """SHA-256 of the docstring-free AST dump of ``source`` (a module or a dedentable block)."""
     try:
@@ -56,10 +60,10 @@ def semantic_module_digest(source: str) -> str:
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
-def _deferred_module(module_name: str, stage_label: str):
+def _deferred_source(module_name: str, stage_label: str) -> tuple[str, str]:
     try:
         module = importlib.import_module(module_name)
-        inspect.getsource(module)
+        return module.__name__, inspect.getsource(module)
     except Exception as error:
         raise RuntimeError(
             f"{stage_label}: cannot hash the deferred helper module {module_name!r} "
@@ -67,7 +71,6 @@ def _deferred_module(module_name: str, stage_label: str):
             "so it must be importable with a retrievable source; fix the module (or remove it from "
             "_DEFERRED_HELPER_MODULE_NAMES if the dependency is genuinely gone) -- it must not be "
             "skipped, because skipping it would silently reuse stale cached output.") from error
-    return module
 
 
 def source_token(helper_modules, deferred_module_names, *, stage_label: str = "validate()") -> dict:
@@ -83,8 +86,8 @@ def source_token(helper_modules, deferred_module_names, *, stage_label: str = "v
                 "a helper module without source must not be skipped.") from error
         modules[module.__name__] = semantic_module_digest(source)
     for module_name in deferred_module_names:
-        module = _deferred_module(module_name, stage_label)
-        modules[module.__name__] = semantic_module_digest(inspect.getsource(module))
+        name, source = _deferred_source(module_name, stage_label)
+        modules[name] = semantic_module_digest(source)
     return {"format": TOKEN_FORMAT, "python": python_tag(), "modules": modules}
 
 
