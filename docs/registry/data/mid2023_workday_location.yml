@@ -84,7 +84,9 @@ limitations: |
   100_200 as a narrow band should be aware of this composition.
 
   National (not regional) sample -- there is no ZGB- or Kreis-level breakdown; the table is used
-  as a national reference for the commute-day-state model, not a regional calibration target.
+  as a national reference. The production commute-day home-office rule uses its distance-band
+  shares as calibration targets for comparable reporting days. A fit to these shares is not
+  independent evidence about regional home-office behaviour.
   Weekday-only universe (arbwo == 1): weekend reporting days are out of scope by construction.
   200 km top-code: distances at or above 200 km are indistinguishable in MiD and are pooled into
   the 100_200 class.

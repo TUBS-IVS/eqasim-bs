@@ -272,6 +272,7 @@ def _state_stage_config(enabled=True, max_not_replaceable_share=0.5):
     return {
         "random_seed": STATE_DRAW_SEED,
         STATE.KEY_ENABLED: enabled,
+        STATE.KEY_HOME_TARGETS: False,
         STATE.KEY_FAR_THRESHOLD_KM: STATE.DEFAULT_FAR_THRESHOLD_KM,
         STATE.KEY_ABSENT_SHARE_FAR: STATE.DEFAULT_ABSENT_SHARE_FAR,
         STATE.KEY_MAX_NOT_REPLACEABLE_SHARE: max_not_replaceable_share,

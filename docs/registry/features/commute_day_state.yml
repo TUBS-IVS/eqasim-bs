@@ -13,7 +13,9 @@ description: 'Splits the model''s WORK plan (the BA Pendleratlas register OD, wh
   lives), or absent (no trips at all that day -- a weekly/far commuter who is simply not in the
   region on the simulated weekday).
 
-  The state is RE-DRAWN ONLY WHEN the person''s ASSIGNED commute-distance class (from the
+  With the production shift/home-office option, ADR-0233 sets the final replacement count per
+  distance band after the initial draw and excludes planned shifts at shift workplaces.
+  The initial state is RE-DRAWN ONLY WHEN the person''s ASSIGNED commute-distance class (from the
   synthesised home/workplace geometry) is STRICTLY HIGHER than their MiD DONOR''s own class (from
   the donor''s first valid work-trip length): otherwise the donor''s own day already encodes that
   class''s not-working and home-office behaviour and is passed through unchanged, which avoids
@@ -60,6 +62,7 @@ production:
   enabled: true
   flags:
   - commute_day_state_enabled
+  - commute_day_shift_home_targets_enabled
 introduced:
   issue: 244
   pr: null
