@@ -353,6 +353,8 @@ def _oneway_in_travel_direction(segment):
 
 
 def _sign_tokens(value):
+    if value and value.strip() == "none":
+        return set()
     return {token.strip() for token in (value or "").split(";") if token.strip()}
 
 
@@ -460,13 +462,7 @@ def _derive(link, network, restrictions, markings, xy, tolerance, record):
         {**_identity(s.segment), "angle_deg": angles[s.source.link_id], "modes": sorted(s.modes & link.modes)}
         for s in allowed
     ]
-    if (link.segment.way.tags.get("highway") == "motorway"
-            and any(arrow.strip() in {"", "none"} for arrow in markings.split("|"))
-            and any(_directional(link.segment, k) for k in ("destination:lanes", "destination:ref:lanes"))):
-        groups = _signed_motorway_groups(link, allowed, angles, tolerance, record)
-        distance, previous = _signed_storage(link, network, xy)
-        method = "signed_motorway_exit"
-    else:
+    try:
         assignments = match_lane_arrows(markings, angles, tolerance)
         if len({frozenset(ids) for ids in assignments}) == 1:
             raise UnresolvedMovement("no_lane_specific_split")
@@ -474,6 +470,16 @@ def _derive(link, network, restrictions, markings, xy, tolerance, record):
         record["widening_node"] = widening_node
         groups = [(ids, 1) for ids in assignments]
         method = "turn_arrows"
+    except UnresolvedMovement as error:
+        # A shallow fork can put both successors in the through arrow's angular sector.
+        if (str(error) not in {"unmarked_lane", "ambiguous_successor", "missing_successor", "unknown_separation_length"}
+                or link.segment.way.tags.get("highway") != "motorway"
+                or not any(_directional(link.segment, k) for k in ("destination:lanes", "destination:ref:lanes"))):
+            raise
+        record["arrow_rule_reason"] = str(error)
+        groups = _signed_motorway_groups(link, allowed, angles, tolerance, record)
+        distance, previous = _signed_storage(link, network, xy)
+        method = "signed_motorway_exit"
     if not math.isfinite(distance) or distance <= 0:
         raise UnresolvedMovement("unknown_separation_length")
     lanes = []

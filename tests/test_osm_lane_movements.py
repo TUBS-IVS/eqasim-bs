@@ -95,13 +95,15 @@ def pocket_files(tmp_path, *, renumber=False, upstream_lanes="1", ambiguous=Fals
     return read_osm_source(osm), net, audit
 
 
-def signed_motorway(tmp_path, *, left=False, conflict=None):
+def signed_motorway(tmp_path, *, left=False, explicit_through=False, exit_ref="", conflict=None):
     root = ET.parse(Path(__file__).parent / "fixtures/osm_road_network/marked_pocket.osm.xml").getroot()
     root.remove(root.find("way[@id='14']"))
     ramp_node = root.find("node[@id='5']")
     ramp_node.attrib.update(lon="10.5012", lat="52.3001" if left else "52.2999")
     markings = "slight_left|slight_left|none" if left else "none|none|slight_right"
-    refs = "||M 7" if left else "M 7|M 7|"
+    if explicit_through:
+        markings = markings.replace("none", "through")
+    refs = f"{exit_ref}|{exit_ref}|M 7" if left else f"M 7|M 7|{exit_ref}"
     labels = "Harbour|Airport|North" if left else "North|Centre|Airport"
     for way_id in (10, 11, 12, 13):
         way = root.find(f"way[@id='{way_id}']")
@@ -129,9 +131,11 @@ def signed_motorway(tmp_path, *, left=False, conflict=None):
     return next(r for r in report["approaches"] if r["osm_way_id"] == 11)
 
 
-@pytest.mark.parametrize("left", [False, True])
-def test_signed_motorway_keeps_lane_order_and_capacity_on_reverse_digitization(tmp_path, left):
-    record = signed_motorway(tmp_path, left=left)
+@pytest.mark.parametrize(("left", "explicit_through", "exit_ref"), [
+    (False, False, ""), (True, False, ""), (False, True, ""), (False, False, "none"),
+])
+def test_signed_motorway_keeps_lane_order_and_capacity_on_reverse_digitization(tmp_path, left, explicit_through, exit_ref):
+    record = signed_motorway(tmp_path, left=left, explicit_through=explicit_through, exit_ref=exit_ref)
     assert record["status"] == "generated"
     assert record["method"] == "signed_motorway_exit"
     assert record["starts_at_meter_from_link_end"] == pytest.approx(13.64, abs=0.1)
