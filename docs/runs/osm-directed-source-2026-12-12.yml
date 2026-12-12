@@ -31,8 +31,16 @@ classification:
 - wiring_proof
 status:
   execution: completed
-  notes: Source identity and supply compatibility checks completed.
+  notes: >-
+    The focused project gate passed 59 tests on each platform (Linux and Windows) on Python
+    tree c22b94d0dc947197b9efe4e28847a03917c6cd8d. Both platforms reproduced off_reference.json
+    through scenario preparation. JDK source launch on Windows also resolved all nine links
+    from the Linux-clipped synthetic fixture.
 environment: Linux on felix, locked eqasim Python 3.10.10, Osmosis 0.47 and JDK 25.
+source: >-
+  The archived input files and their checksums are listed in the comparisons below.
+  The synthetic inputs and runner are committed under tests/fixtures/osm_road_network.
+  The non-versioned audit scripts, network files and logs are under felix:~/osm-road-02-source.D8gEUr.
 validation:
 - metric: Directed provenance and restriction member retention in the synthetic fixture
   reference: tests/fixtures/osm_road_network/ordered_source.osm.xml
