@@ -403,7 +403,11 @@ def execute(context):
     incommuters = None
     if bool(context.config("cordon_enabled")):
         frames = context.stage(INCOMMUTERS_STAGE)
-        incommuters = (frames["persons"], frames["validation"])
+        if "employment_days" in frames:
+            days = frames["employment_days"]
+            incommuters = (days, days)
+        else:
+            incommuters = (frames["persons"], frames["validation"])
     states = context.stage(STATE_STAGE)["states"] if bool(context.config(KEY_COMMUTE_DAY_STATE_ENABLED)) else None
     absence = context.stage(ABSENCE_STAGE)["absence"] if bool(context.config(KEY_DAY_ABSENCE_ENABLED)) else None
 
@@ -557,6 +561,8 @@ def _incommuter_rows(incommuter_persons, validation, *, resident_ids) -> pd.Data
     location = _id_strings(incommuter_persons["work_location_id"].to_numpy() if n else [])
     if location.isna().any():
         raise ValueError(f"{_LOG_TAG} {int(location.isna().sum())} in-commuter(s) have no work_location_id")
+    visits = (incommuter_persons["workplace_visit"].to_numpy(dtype=bool)
+              if "workplace_visit" in incommuter_persons else np.ones(n, dtype=bool))
     return pd.DataFrame({
         "person_id": ids,
         "residence_group": INCOMMUTER,
@@ -564,8 +570,8 @@ def _incommuter_rows(incommuter_persons, validation, *, resident_ids) -> pd.Data
         "work_role": _roles.ROLE_YES,
         "work_role_source": INCOMMUTER_ROLE_SOURCE,
         "employment_status_conflict": False,
-        "work_day_trip": "own_workplace",
-        "work_day_location_id": location.to_numpy(),
+        "work_day_trip": np.where(visits, "own_workplace", "none"),
+        "work_day_location_id": location.where(visits).to_numpy(),
         "work_fixed": True,
         "fixed_workplace_state": "not_observed",
         "fixed_workplace_evidence": pd.Series(pd.NA, index=range(n), dtype="string"),

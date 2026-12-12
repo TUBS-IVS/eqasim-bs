@@ -67,6 +67,7 @@ from braunschweig.data.mikrozensus.reference import bundesland_of_ars
 from braunschweig.matsim.scenario import day_end_margin as _day_end_margin
 from braunschweig.popsim.plan_validation import MAX_PLAN_TIME_SECONDS
 from braunschweig.synthesis import incommuter_pt_connections as _pt_connections
+from braunschweig.synthesis import external_worker_days as worker_days
 from braunschweig.data.cordon import pt_reachability as _pt_reachability
 # Early and late days of the commuters from outside like the residents at the same kind of place (issue #709, ADR-0219,
 # decision 14): the resident shares, the joint allocation per workplace district and the donor pools by class.
@@ -616,7 +617,8 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
                             shift_class_fallback_warn_share=_incommuter_classes.DEFAULT_FALLBACK_WARN_SHARE,
                             site_floor_shares=None, night_days_enabled=False, morning_departure_reference=None,
                             night_min_home_stay_s=_night_return.DEFAULT_MIN_HOME_STAY_S,
-                            night_max_unplaced_share=_night_return.DEFAULT_MAX_UNPLACED_SHARE):
+                            night_max_unplaced_share=_night_return.DEFAULT_MAX_UNPLACED_SHARE,
+                            day_reference=None, day_seed=None):
     """Assemble every in-commuter frame.
 
     Returns a dict with keys persons, trips, activities, locations, vehicles,
@@ -856,6 +858,8 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
                 night_limits=(night_min_home_stay_s, night_max_unplaced_share) if night else None)
         if night:
             frames["validation"] = frames["validation"].assign(day_kind=pd.Series(dtype=object))
+        if day_reference is not None:
+            worker_days.apply(frames, [], [], day_reference, day_seed)
         return frames
 
     ids = make_incommuter_ids(n, n_residents, n_resident_households)
@@ -1157,7 +1161,7 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
     # by the MiD person weight and tilted to the Kreis's INKAR income level (ADR-0191, decisions 3 to 5). The sampler
     # logs its own primary/fallback rates; only the agent commute fallback is logged here.
     kreis = _incommuter_kreis_ags5(orig_ars)
-    if donor_min_effective_pool is None:
+    if donor_min_effective_pool is None and day_reference is None:
         commute_km = np.full(n, np.nan)    # no distance matching: the sampler does not read the commute
     else:
         commute_km, n_commute_fallback = _agent_commute_km(
@@ -1661,6 +1665,12 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
                                    gate_time_max_fallback_share=gate_time_max_fallback_share)
         frames["gate_times"] = gate_times
         frames["gate_time"] = counts
+    if day_reference is not None:
+        worker_days.apply(frames, commute_km, agent_class if shift_days_enabled else np.full(n, "other"),
+                          day_reference, day_seed)
+        visits = np.isin(person_ids, frames["persons"].person_id)
+        pt_pct = float(100 * _pt_target_shares[visits].mean()) if visits.any() else np.nan
+        frames["mode_target"]["share_pct_target"] = [pt_pct, 100 - pt_pct]
     return frames
 
 
@@ -2662,7 +2672,7 @@ def _empty_frames(crs, bound_s=None):
 #: shared plan repairs, ``mikrozensus.reference`` maps an origin ARS to the Bundesland whose
 #: mode reference is applied, and ``constants`` carries ``ROUTED_DETOUR_FACTOR``, with which
 #: every straight-line distance here is converted.
-_HELPER_MODULES = (_plans, _constants, _demand, _donor_draw, _gate_assignment, _mode_balancer,
+_HELPER_MODULES = (worker_days, _plans, _constants, _demand, _donor_draw, _gate_assignment, _mode_balancer,
                    _mode_reference, _mikrozensus_reference, _pt_connections, _day_end_margin,
                    _pt_reachability, _network_times, _gate_facility_links, _incommuter_classes, _site_floors,
                    _night_return)
@@ -2818,6 +2828,11 @@ def validate(context):
                                f"{_night_return.KEY_REFERENCE_PATH}, or switch the night days off with "
                                f"{_incommuter_classes.KEY_NIGHT_DAYS_ENABLED} false)")
         token["files"]["morning_departure_reference"] = synpp_tokens.text_file_sha256(path)
+    if context.config("cordon_enabled") and context.config(worker_days.KEY_ENABLED):
+        token["files"]["external_worker_days"] = synpp_tokens.text_file_sha256(
+            os.path.join(context.config("data_path"), worker_days.REFERENCE))
+        token["files"]["external_worker_days_srv"] = synpp_tokens.text_file_sha256(
+            os.path.join(context.config("data_path"), worker_days.SRV_REFERENCE))
     return token
 
 
@@ -2827,6 +2842,7 @@ def configure(context):
     if not context.config("cordon_enabled"):
         return
     context.config("cordon_incommuter_time_chronology", True)
+    context.config(worker_days.KEY_ENABLED, False)
     context.config("data_path")
     context.config("sampling_rate")
     context.config("braunschweig.political_prefix")
@@ -3095,6 +3111,19 @@ def _write_gate_time_outputs(context, frames, source):
     import json  # noqa: PLC0415
 
     report = {"gate_time": dict(source, **frames.get("gate_time", {}))}
+    if "employment_days" in frames:
+        days = frames["employment_days"]
+        counts = days.groupby(["land", "distance_class", "reference_land", "regional_weight", "day_state",
+                               "protected_shift", "workplace_visit"]).size().rename("persons")
+        counts.to_csv(os.path.join(context.path(), "external_worker_days.csv"))
+        frames["day_quota_audit"].to_csv(os.path.join(context.path(), "external_worker_quota_check.csv"), index=False)
+        survey = pd.read_csv(os.path.join(context.config("data_path"), worker_days.SRV_REFERENCE), comment="#")
+        worker_days.compare_to_srv(days, survey).to_csv(
+            os.path.join(context.path(), "external_worker_days_vs_srv.csv"), index=False)
+        report["reporting_days"] = {"registered": len(days), "visiting": int(days.workplace_visit.sum()),
+                                    "national_reference": int(days.reference_land.eq("DE").sum()),
+                                    "shift_home_days": int((days.protected_shift & days.day_state.isin(worker_days.HOME)).sum()),
+                                    "shift_and_routing_diagnostics_scope": "employment stock before day selection"}
     if "shift_classes" in frames:
         report["shift_classes"] = frames["shift_classes"]
     if "gate_times" in frames:
@@ -3176,6 +3205,7 @@ def execute(context):
 
     gate_time_lookup, gate_time_source = _gate_time_lookup(context, gate_volume["gates"])
     shift_days_enabled = bool(context.config(_incommuter_classes.KEY_ENABLED))
+    reporting_days = bool(context.config(worker_days.KEY_ENABLED))
     site_floor_shares = (_read_site_floor_shares(_floor_table_paths(context))
                          if _site_floor_shares_on(context) else None)
     night_days_enabled = shift_days_enabled and _night_days_on(context)
@@ -3238,6 +3268,9 @@ def execute(context):
         shift_days_enabled=shift_days_enabled,
         resident_class_shares=context.stage(RESIDENT_SHARES_STAGE) if shift_days_enabled else None,
         workplace_places=context.stage(WORKPLACE_PLACES_STAGE) if shift_days_enabled else None,
+        day_reference=(pd.read_csv(os.path.join(context.config("data_path"), worker_days.REFERENCE),
+                                   dtype={"land": str}) if reporting_days else None),
+        day_seed=int(context.config("random_seed")) if reporting_days else None,
         class_random_seed=int(context.config("random_seed")) if shift_days_enabled else None,
         shift_donor_min_effective_pool=(validate_donor_min_effective_pool(
             context.config(_incommuter_classes.KEY_SHIFT_DONOR_MIN_EFFECTIVE_POOL),

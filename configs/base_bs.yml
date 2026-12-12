@@ -232,6 +232,7 @@ config:
   # view is served by the .final aliases below. false -> every worker stays
   # at_workplace and .final is a pass-through (byte-identical A/B).
   commute_day_state_enabled: true
+  commute_day_shift_home_targets_enabled: true
   # Assigned commute distance (km, routed = euclidean * cds_detour_factor) above
   # which a not-kept worker may be 'absent' (a weekly/far commuter who is not in
   # the region at all that day) instead of 'home'. ASSUMPTION: 200 km is the MiD
@@ -1169,6 +1170,8 @@ config:
 
   # --- Cross-cordon external demand (einpendler injection), whole-region gates ---
   cordon_enabled: true
+  # Survey weekday attendance of external employees, by residence Land and usual commute length.
+  braunschweig.incommuters.reporting_days_enabled: true
   # Preserve raw MiD age/sex and repair chronologically inconsistent return legs (#397).
   # Set either flag to false to reproduce its legacy output; see ADR-0120.
   cordon_incommuter_donor_demographics: true

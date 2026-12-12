@@ -37,7 +37,7 @@ from braunschweig.data.cordon.validation import (
 
 def write_cordon_validation(out_dir: str, agents: pd.DataFrame, od_target=None,
                             mode_target=None, sampling_rate: float = 1.0,
-                            crs: str = "EPSG:25832") -> dict:
+                            crs: str = "EPSG:25832", employment_stock=None) -> dict:
     """Write the commuter + per-entry-point validation outputs; return the file paths.
 
     ``agents`` must have the B5 schema: columns ``[ars5, direction, mode,
@@ -50,8 +50,13 @@ def write_cordon_validation(out_dir: str, agents: pd.DataFrame, od_target=None,
 
     counts = counts_by_kreis_direction_mode(agents)
     # od_target (BA Pendler, no mode) drives the mode-agnostic per-Kreis OD deviation.
-    commuter = (od_deviation_vs_target(counts, od_target, sampling_rate)
+    stock_counts = counts if employment_stock is None else counts_by_kreis_direction_mode(employment_stock)
+    commuter = (od_deviation_vs_target(stock_counts, od_target, sampling_rate)
                 if od_target is not None else counts)
+    if employment_stock is not None and od_target is not None:
+        visits = counts.groupby(["ars5", "direction"]).n.sum().rename("workplace_visitors")
+        commuter = commuter.join(visits, on=["ars5", "direction"])
+        commuter["workplace_visitors"] = commuter.workplace_visitors.fillna(0).astype(int)
     commuter_path = os.path.join(out_dir, "commuter_validation.csv")
     commuter.to_csv(commuter_path, index=False)
 

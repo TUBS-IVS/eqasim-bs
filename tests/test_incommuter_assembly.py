@@ -83,6 +83,30 @@ def test_build_incommuter_frames_schema_and_counts():
     assert (persons["subpopulation"] == "incommuter").all()
 
 
+def test_reporting_days_keep_every_job_but_only_build_traffic_for_visitors():
+    from braunschweig.synthesis.regular_locations.stage import _incommuter_rows
+
+    gates, assignment, flows, work, persons, trips = _inputs()
+    ref = pd.DataFrame([{"land": "03", "distance_class": "25_50", "onsite": .5, "home": .2,
+                         "home_visit": .1, "free": .2, "elsewhere": 0., "elsewhere_visit": 0.,
+                         "regional_weight": 1.}])
+    frames = build_incommuter_frames(
+        flows=flows, zgb_kreise={"03101"}, sampling_rate=.01, gates=gates, assignment=assignment,
+        zgb_work=work, mode_reference={">=10": {"car": 1., "pt": 0.}}, band_edges=(10,),
+        hts_persons=persons, hts_trips=trips, person_col="person_id", n_residents=100,
+        n_resident_households=40, rng=np.random.default_rng(7), day_seed=7, day_reference=ref)
+    days = frames["employment_days"]
+    register = _incommuter_rows(days, days, resident_ids=[])
+    assert register.work_regular_location_id.notna().sum() == 10
+    assert register.work_day_location_id.notna().sum() == 6
+    visits = set(days.loc[days.workplace_visit, "person_id"])
+    for frame in ("persons", "trips", "activities", "households", "locations"):
+        assert set(frames[frame].person_id) == visits
+    assert set(frames["vehicles"].owner_id) == visits
+    assert len(frames["validation"]) == 6 and len(frames["stock_validation"]) == 10
+    assert frames["day_quota_audit"].target.equals(frames["day_quota_audit"].assigned)
+
+
 def test_incommuter_persons_log_cites_never_pt_constant_and_adr(caplog):
     """Drift pin for issue #329's controller ruling: braunschweig.synthesis must not
     import from braunschweig.popsim (the one-way layering

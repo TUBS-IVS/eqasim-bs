@@ -1,0 +1,27 @@
+dataset: mid2023_external_worker_days
+title: External employee reporting-day reference by residence Land and commute length
+provider: Derived from MiD 2023 SUF B1
+vintage: '2023'
+geography: German residence Länder and national aggregate
+crs: null
+roles: [reference_table]
+used_by: [braunschweig.synthesis.incommuters]
+acquisition:
+  method: committed
+  source: Weighted reporting-day module and workplace visits in the licensed MiD person and trip files.
+  script: scripts/extract_external_worker_days.py
+storage:
+  expected_path: eqasim-data/data/braunschweig/mid/mid2023_external_worker_days.csv
+  committed: true
+  local_only: false
+verification:
+  verifier_entry: B10w
+requirements:
+  synthesis: required
+  matsim: not_needed
+  production: required
+licensing:
+  license: Aggregate model inputs derived from the restricted scientific-use data
+  restricted: false
+  redistribution: allowed
+limitations: Residence-based estimates. Rules for sparse cells, mixed days and transfer to external workers are in ADR-0234.

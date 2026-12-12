@@ -1,0 +1,42 @@
+id: shift-home-office-2026-12-12
+date: '2026-12-12'
+repository:
+  branch: feature/shift-home-office
+  commit: 65653c0acad22fa21c258140e285946bd2c9dc5d
+configuration:
+  config: configs/base_bs.yml with the archived prod100_i748_joint_20261211b overlay and commute_day_shift_home_targets_enabled enabled
+sampling:
+  rate: 1.0
+  scope: All resident workers in the archived state stage. Downstream trip construction checked in 3365 persons in selected households.
+pipeline:
+  targets:
+    - braunschweig.synthesis.commute_day.state_stage
+    - braunschweig.synthesis.commute_day.trips_day_stage
+  notes: >-
+    Called the stage execute functions with the archived production inputs and original seed in
+    an isolated checkout. The baseline uses archived outputs at ba218477. The state-stage replay
+    covers all workers. The trip-stage replay includes all 519 previous protected home assignments
+    and 125 present replacement days per assigned band (750 total), plus their household members.
+    This check ends at trip construction, before MATSim.
+classification: [smoke]
+status:
+  execution: completed
+  notes: >-
+    All 519 original shift conflicts now produce a trip to the worker's own workplace, including
+    211 at Volkswagen Wolfsburg. No replacement diary introduces a classified shift at a shift
+    workplace in the entire pool of recipients. The 2707 original commute-day absences are
+    identical person by person. Among workers present after general absence, replacement diaries
+    increase from 9060 to 20733. Of those new diaries, 334 include a workplace visit, consistent
+    with the survey classification of the main place of work on a mixed day.
+source: >-
+  Archived 100% run prod100_i748_joint_20261211b (population, trips, workplace exchange,
+  workplace classification, general absence, donor pool, previous state and class_by_step.csv)
+  and the weighted national MiD 2023 reporting-day work-location reference.
+decisions: [ADR-0233, ADR-0104]
+notes: >-
+  151011 of 528659 employed residents have a survey-comparable diary. The largest absolute
+  deviation across the five fitted distance bands is 0.005621 percentage points from rounding
+  to whole residents. For other eligible workers only the replacement probability transfers.
+  The downstream check is a household sample and does not establish traffic or modal effects.
+  In that sample 206 of 623 departure times used a coarser reference cell. Details per distance
+  band are in docs/runs/artifacts/shift-home-office-2026-12-12/home_office_by_distance.csv.

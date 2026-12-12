@@ -63,6 +63,11 @@ RESTRICTED_PARKING_SOURCE = (
 
 
 INPUTS: List[Input] = [
+    Input(
+        name="B10w MiD external employee reporting-day reference",
+        rel_path="braunschweig/mid/mid2023_external_worker_days.csv",
+        source="Versioned aggregate derived with scripts/extract_external_worker_days.py.",
+    ),
     # --- A: Federal / shared datasets -------------------------------------
     Input(
         name="A1  VG250-EW administrative boundaries",
