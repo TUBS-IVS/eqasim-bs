@@ -74,6 +74,39 @@ validation:
     measured VW-gate discharge or gate travel time has been established from
     the available archive.
   artifact: docs/runs/bast-count-comparison-prod100-2026-12-08.yml
+- metric: local Wolfsburg network comparison with enrichment enabled and disabled
+  reference: >-
+    Same clipped production OSM snapshot in both runs, SHA-256
+    6cb896e6178c63f55feb1b2066a4af278d2dc7ce58697272c29fdd836c16d61f.
+    Python integration through 4ccc8611 and local Java branch
+    codex/osm-road-07-replay at bb8d4bf1f85ac94971a7bbc4425e7d46ec6a7463.
+    These are the converter-stage outputs before PT mapping.
+  result: >-
+    Both converters supplied 10,447 links before enrichment. With enrichment,
+    672 links lost all represented modes and 1,016 links lost car permission,
+    including 995 with explicit access=private and eight motorway links with
+    access=no. The main strongly connected car component had 4,470 of 4,470
+    car nodes without enrichment and 3,932 of 4,019 car nodes with enrichment.
+    Both archived Tor Sandkamp link directions match by way and ordered
+    endpoints, retain car access and lie inside the main car component.
+    Connectivity to local destinations and the effects with routed regional
+    demand remain open. Of 514 marked approaches, 18 produced lane movements.
+    Wolfsburg-West and Heinrich-Nordhoff-Straße remained unresolved because of
+    unmarked lanes and a missing matching successor, respectively. On the
+    archived service date 2026-06-12, 20 links had conditional tags and zero
+    supported time changes were emitted for this crop. This tests the modeled
+    implications of the source tags. Current real-world access and local
+    congestion remain unverified.
+  artifact: tests/fixtures/osm_road_network/audit_lane_movements.py
+- metric: Windows scenario preparation and QSim on the integrated branch
+  reference: Native preparation fixture and focused project runner
+  result: >-
+    All 86 selected tests passed, including a native run with PT mapping,
+    a connected stop-to-stop network route, an HGV prohibition, a completed
+    truck leg, a physical bus departure, and bound lane and speed-change
+    files after cutting and exporting the scenario. The local GTFS fixture
+    supplies synthetic service with a controlled timetable.
+  artifact: tests/test_osm_road_prepare.py
 artifacts:
 - docs/runs/osm-road-baseline-prod100-it57-2026-12-12.yml
 - scripts/compare_osm_road_screens.py
