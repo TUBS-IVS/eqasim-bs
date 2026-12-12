@@ -1,0 +1,123 @@
+id: osm-road-replay-2026-12-12
+date: '2026-12-12'
+repository:
+  commit: unknown
+  branch: codex/osm-road-07-replay
+  notes: >-
+    Built on the Task 1 baseline a8d094d281739947516a2a05622a7e4331db52c8.
+    The Java experiment branch codex/osm-road-07-replay contains fix
+    66617a9f4e708808f119183b4c9cd517221f27a5 on archive revision 8f0d5d75.
+configuration:
+  base: configs/base_bs.yml
+  notes: >-
+    The evaluation overlay selects matsim.simulation.run and substitutes the archived
+    scenario inputs at the preparation stage. The first and last iteration are both zero,
+    which executes a single mobsim without a replanning step. The production eqasim
+    single-plan checker requires the DMC strategy to remain configured.
+    Seed 1234, 56 global and 16 QSim threads, 30-hour end time and both capacity factors
+    of 1 in the archived regional scenario. The synthetic runtime test uses one thread.
+sampling:
+  rate: 1.0
+  scope: Entire production selected population for the route audit. Five synthetic drivers for QSim.
+pipeline:
+  targets:
+    - matsim.simulation.run
+  notes: The production RunSimulation entry point was also exercised directly on the four-arm fixture.
+classification:
+  - wiring_proof
+  - ab_test
+status:
+  execution: partial
+  notes: >-
+    Regional fixed-plan arms are pending. On felix a concurrent prod100_i748_joint_20261211b JVM
+    had a 79 GiB heap limit, 18 GiB RAM was available, swap was full and the archive filesystem
+    had 8.2 GiB free. The earlier production recovery used a 72 GiB process budget.
+    One archived iteration-57 directory already occupies 6.3 GiB. No regional replay was launched.
+environment: >-
+  Python 3.10.10, JDK 25.0.3+9 and MATSim 2026.0-2026w12. The shaded Java fixture build has
+  SHA-256 9681f22ea16455941854489e60876723af67abb3372e234061cefa2b48f6e74c.
+source: |
+  Production input files, their SHA-256 and server locations are in osm-road-baseline-prod100-it57-2026-12-12.
+  The archive argument is the export root on felix, ~/prod100_cold_20261205/eqasim-bs/eqasim-data/output_bs_100pct_allfeat_popsim.
+  The local analysis inputs are under logs/prod100_cold_20261205_network_final in the main Windows checkout.
+  archive_pilots.csv joins register rows by archived directed link and example_hour_it57 to the corresponding rows in
+  it57/split_hours.csv (SHA-256 af2712aac0036c62faf7a03bd1a396b0e945cb6794e27b3fdbafe2fb6caac9fa),
+  it57/storage_checked.csv (ec29f2a91cc739553045dfcd14eb8c5439f132be484f50ba778c18698ab418c8) and
+  review_data/hotspot_hours.csv.gz (db5375b1283272f7630bd02ef1cf55e888c205a81ba0276f282d56ebbc3e7a6a).
+  Count completed entries by entry hour, exits and turns by exit hour, and occupancy by seconds spent within each hour.
+  Geometric spaces use length times nominal lanes divided by 7.5 m. Through-only occupancy excludes trip starts.
+
+  Fixture command from the repo root:
+  python -m scripts.check_osm_road_replay_qsim PREPARED_CONFIG JAR NEW_DIRECTORY --java JDK25_JAVA
+  Use the prepared *_popsim_config.xml from cache/braunschweig.matsim.simulation.prepare*.cache under the archive run.
+  Synthetic fixed plans SHA-256 e9dbb02f872840c0f54a2c3909c36a0963274edc0b24f86e6d5c114c9d270813,
+  network c2bfc122a9901fb7b1abedf9b9bda359f1955a5ee970ebc4917eb287bd4c5f85.
+
+  Regional procedure: copy configs/overlays/osm_road_replay.yml. Bind osm_replay_archive, eqasim_path and a dedicated
+  working_directory, then run python scripts/run_synpp.py configs/base_bs.yml LOCAL_OVERLAY. Use the same jar for
+  both sides of each contrast. Use control and wait on the archive network. Use static, lanes and timed on the
+  same Task 6 candidate config (osm_replay_candidate_config); compare the latter two separately to static.
+  Take frozen plans, schedules, vehicles, facilities, households and tariff inputs from the same archive for every arm.
+  Compare the preparation stage input_sha256.json files before interpretation. Each must have identical frozen input
+  hashes, with identical network bytes within each contrast. The prepared config and effective output_config.xml
+  record the mechanism and notification switch. Inspect incompatible_routes.csv.gz and route_audit.json when a route
+  is invalid. Evaluating a changed route belongs in the routed regional run.
+
+  For each resulting simulation_output:
+  python scripts/audit_osm_road_replay_routes.py NETWORK FROZEN_PLANS --replayed-plans OUTPUT/output_plans.xml.gz
+  python scripts/osm_road_replay_events.py OUTPUT NEW_TRANSFERS.csv.gz NEW_TRIPS.csv.gz
+  python -m scripts.osm_road_replay_pilots REGISTER ARCHIVED_NETWORK OUTPUT NEW_RESULTS_DIRECTORY --end-s 108000
+  Compare movements and link_hours at identical directed links and clock hours, and arrivals on (person, trip_number).
+  Check unpaired trips and departures for delayed chains before interpreting paired arrival changes.
+  Fixed plans preserve scheduled times. Delays from earlier legs can affect realized departures.
+validation:
+  - metric: Archived selected road route compatibility
+    reference: Frozen output_plans.xml.gz and output_network.xml.gz from the December archive.
+    result: >-
+      1,255,304 persons had exactly one selected plan each. All 2,015,835 car or truck legs
+      had an explicit network route with matching endpoints, connected successive links and
+      permission for the mode. All 4,667 frozen transit route sequences connected and all 10,436
+      stop facilities referenced existing links. These counts describe planned service and demand.
+    artifact: scripts/audit_osm_road_replay_routes.py
+  - metric: Archived comparison hours
+    reference: Archived model event reductions for two held-out pilot approaches and eight storage cases.
+    result: >-
+      For Wolfsburg-West at 08:00, all 259 gaps of at least ten seconds preceded the ramp
+      among 397 ramp and 479 continuing movements. At Heinrich-Nordhoff-Strasse at 10:00 all 272
+      long gaps preceded the slower movement (276 vs 541 turns). Across the eight storage cases the
+      through-only occupancy at the selected hour ranged from 4.54 to 24.08 times geometric spaces.
+      The pilot reader resolved all 38 monitored links including branch successors and immediate feeders.
+      notifyAboutStuckVehicles was false, so individual forced transfers are unobservable in that archive.
+    artifact: docs/runs/artifacts/osm-road-replay-2026-12-12/archive_pilots.csv
+  - metric: Blocked and free movements on a fixed synthetic two-lane approach
+    reference: >-
+      All dimensions, demand and timings of the small network are experimental assumptions.
+      Three vehicles take a one-space slow link and two take a free branch. The per-lane
+      discharge capacities sum to the original 3,600 vehicles per hour.
+    result: >-
+      Five completed trips, zero unfinished trips and zero aborts in all four arms.
+      With stuckTime=10 s two same-second driver notifications matched a departure from the approach and
+      entry on the blocked link, among 15 link entries. Moving the stuck threshold beyond the horizon
+      eliminated both forced transfers and reduced peak occupancy there from 3 vehicles to 1.
+      Mean approach delay rose from 11.8 s to 118.6 s. Separating the two queues at unchanged stuckTime and capacity
+      let the free movements enter 8 and 16 seconds earlier. The two forced transfers and the blocked-link
+      peak of 3 persisted. The timed change on the free link delayed the first free arrival by 99 s.
+      Each arm retained 3 blocked and 2 free turns. Windows and Linux fixture results matched.
+    artifact: docs/runs/artifacts/osm-road-replay-2026-12-12/fixture.json
+    notes: >-
+      QNodeImpl emits stuckAndContinue for driver and passengers before advancing the vehicle.
+      Match only the driver's vehicle to the actual same-time exit and downstream entry. Count abort
+      events and main-activity arrivals separately. The production analysis initialized a static
+      RoadNetwork in its travel time recorder, so the archived jar failed during controller startup
+      with a network change event. The Java fix preserves time-dependent links in that filtered copy.
+      No regional queue-policy inference is supported by this synthetic test.
+artifacts:
+  - docs/runs/osm-road-baseline-prod100-it57-2026-12-12.yml
+  - docs/runs/artifacts/osm-road-replay-2026-12-12/fixture.json
+  - docs/runs/artifacts/osm-road-replay-2026-12-12/archive_pilots.csv
+  - configs/overlays/osm_road_replay.yml
+  - scripts/osm_road_replay_prepare.py
+  - scripts/check_osm_road_replay_qsim.py
+  - scripts/osm_road_replay_events.py
+  - scripts/osm_road_replay_pilots.py
+  - scripts/audit_osm_road_replay_routes.py
