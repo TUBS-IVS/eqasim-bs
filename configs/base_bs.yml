@@ -1170,6 +1170,8 @@ config:
 
   # --- Cross-cordon external demand (einpendler injection), whole-region gates ---
   cordon_enabled: true
+  # Survey weekday attendance of external employees, by residence Land and usual commute length.
+  braunschweig.incommuters.reporting_days_enabled: true
   # Preserve raw MiD age/sex and repair chronologically inconsistent return legs (#397).
   # Set either flag to false to reproduce its legacy output; see ADR-0120.
   cordon_incommuter_donor_demographics: true

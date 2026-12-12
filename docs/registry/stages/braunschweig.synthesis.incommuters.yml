@@ -45,6 +45,7 @@ lineage:
   upstream: null
   notes: null
 code:
+- braunschweig/synthesis/external_worker_days.py
 - braunschweig/synthesis/incommuters.py
 - braunschweig/synthesis/incommuter_pt_connections.py
 - braunschweig/data/transit/router_cache.py
@@ -60,6 +61,8 @@ pipelines:
   simple_ipf_open: not_used
 production: true
 inputs:
+- mid2023_external_worker_days
+- srv2023_work_participation
 - ba_pendleratlas
 - srv2023_morning_departure_from_workplace
 - mikrozensus_pendler_modes
@@ -90,3 +93,4 @@ decisions:
 - ADR-0219
 - ADR-0225
 - ADR-0232
+- ADR-0234
