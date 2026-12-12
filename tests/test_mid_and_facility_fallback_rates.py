@@ -35,7 +35,7 @@ def _income_df(key, key_col, regions):
 def test_income_by_size_primary_path_reports_no_fallback(caplog):
     from braunschweig.data.mid import income_by_size as mod
 
-    mod.report_fallback_rates()  # drop counts of earlier tests
+    mod.reset_fallback_rates()
     df_bl = _income_df("1", "hh_size", ["niedersachsen"])
     df_rt = _income_df("1", "hh_size", ["r1", "r2"])
     with caplog.at_level(logging.INFO, logger=mod.logger.name):
@@ -51,7 +51,7 @@ def test_income_by_size_primary_path_reports_no_fallback(caplog):
 def test_income_by_size_untilted_base_is_counted_and_warned(caplog):
     from braunschweig.data.mid import income_by_size as mod
 
-    mod.report_fallback_rates()
+    mod.reset_fallback_rates()
     df_bl = _income_df("1", "hh_size", ["niedersachsen"])
     df_rt = _income_df("1", "hh_size", ["r1"])
     with caplog.at_level(logging.INFO, logger=mod.logger.name):
@@ -66,7 +66,7 @@ def test_income_by_size_untilted_base_is_counted_and_warned(caplog):
 def test_income_by_status_primary_path_reports_no_fallback(caplog):
     from braunschweig.data.mid import income_by_status as mod
 
-    mod.report_fallback_rates()
+    mod.reset_fallback_rates()
     status = mod.STATUS_CATEGORIES[0]
     df_bl = _income_df(status, "status", ["niedersachsen"])
     df_rt = _income_df(status, "status", ["r1", "r2"])
@@ -89,7 +89,7 @@ def test_cars_by_status_table_build_reports_no_fallback(caplog):
         for c in cars
     ])
     df_rt = pd.DataFrame([{"num_cars": c, "region": "r1", "base_weighted": 100.0} for c in cars])
-    mod.report_fallback_rates()
+    mod.reset_fallback_rates()
     with caplog.at_level(logging.INFO, logger=mod.logger.name):
         base_map, _by_region, national = mod.cars_probabilities_table(df_hh, df_rt)
     assert base_map[("h1", "s1")].tolist() == pytest.approx([0.25] * 4)
@@ -107,7 +107,7 @@ def test_status_by_hhtype_primary_path_reports_no_fallback(caplog):
          "base_weighted": 100.0}
         for reg in ("niedersachsen", "r1", "r2") for s in mod.STATUS_CATEGORIES
     ])
-    mod.report_fallback_rates()
+    mod.reset_fallback_rates()
     with caplog.at_level(logging.INFO, logger=mod.logger.name):
         out = mod.region_status_probabilities(df, df, "niedersachsen", "r1")  # real region
         mod.report_fallback_rates()
@@ -178,7 +178,7 @@ def test_tenure_by_income_primary_path_reports_no_fallback(caplog):
             for r in regions for t in mod.TENURE_CATEGORIES for b in INCOME_BRACKET_CATEGORIES
         ])
 
-    mod.report_fallback_rates()
+    mod.reset_fallback_rates()
     with caplog.at_level(logging.INFO, logger=mod.logger.name):
         mat = mod.tenure_probabilities_given_income(
             make(["niedersachsen"]), make(["r1", "r2"]), "r1")
