@@ -153,6 +153,14 @@ def _run(script, monkeypatch, root, inputs, release_id="t1", extra=(), employees
     return out
 
 
+@pytest.fixture(scope="module")
+def release_dir(script, tmp_path_factory):
+    """Default release for tests that only read its generated files."""
+    root = tmp_path_factory.mktemp("workplace_release")
+    with pytest.MonkeyPatch.context() as patch:
+        return _run(script, patch, root, _write_inputs(root))
+
+
 def test_release_holds_every_delivered_row_and_column_and_changes_only_the_work_weight(
         script, monkeypatch, tmp_path):
     inputs = _write_inputs(tmp_path)
@@ -240,9 +248,8 @@ def test_handover_and_release_json_carry_no_absolute_paths(script, monkeypatch, 
     assert manifest["outputs"]["HANDOVER.md"]["path"] == "releases/t1/HANDOVER.md"
 
 
-def test_release_reopens_with_the_model_loader(script, monkeypatch, tmp_path):
-    out = _run(script, monkeypatch, tmp_path, _write_inputs(tmp_path))
-    loaded = stage.load_potentials(str(out / "workplace_potentials.gpkg"))
+def test_release_reopens_with_the_model_loader(release_dir):
+    loaded = stage.load_potentials(str(release_dir / "workplace_potentials.gpkg"))
     assert len(loaded) == len(ID) and loaded["potential_work"].sum() == pytest.approx(1000.0)
 
 
@@ -270,10 +277,9 @@ def test_unplaced_share_above_one_percent_raises(script, monkeypatch, tmp_path):
     assert not (tmp_path / "releases").exists() or not any((tmp_path / "releases").iterdir())
 
 
-def test_handover_names_the_pinned_and_the_review_sites(script, monkeypatch, tmp_path):
-    out = _run(script, monkeypatch, tmp_path, _write_inputs(tmp_path))
-    text = " ".join((out / "HANDOVER.md").read_text(encoding="utf-8").split())
-    applied = pd.read_csv(out / "pinned_sites_applied.csv")
+def test_handover_names_the_pinned_and_the_review_sites(release_dir):
+    text = " ".join((release_dir / "HANDOVER.md").read_text(encoding="utf-8").split())
+    applied = pd.read_csv(release_dir / "pinned_sites_applied.csv")
     assert applied["site_id"].tolist() == ["site_x"] and applied["weight_after"].tolist() == [100.0]
     assert "site_x" in text and "site_r" in text and "https://example.org/review-source" in text
     assert "zone two" in text  # a delivered work target of zero in a municipality with employees
@@ -301,15 +307,13 @@ def test_list_buildings_prints_the_positive_buildings_inside_an_outline(script, 
     assert "building_ids: DENI01|DENI02" in capsys.readouterr().out
 
 
-def test_join_counts_are_recorded_and_every_fixture_building_is_on_the_primary_path(
-        script, monkeypatch, tmp_path):
-    out = _run(script, monkeypatch, tmp_path, _write_inputs(tmp_path))
-    manifest = json.loads((out / "release.json").read_text(encoding="utf-8"))
+def test_join_counts_are_recorded_and_every_fixture_building_is_on_the_primary_path(release_dir):
+    manifest = json.loads((release_dir / "release.json").read_text(encoding="utf-8"))
     assert manifest["row_counts"]["n_buildings_primary"] == 4
     assert manifest["row_counts"]["n_buildings_nearest_fallback"] == 0
     assert manifest["parameters"]["max_nearest_municipality_share"] == 0.02
     assert "4 of 4 buildings lay inside a polygon and 0 (0.00%)" in " ".join(
-        (out / "HANDOVER.md").read_text(encoding="utf-8").split())
+        (release_dir / "HANDOVER.md").read_text(encoding="utf-8").split())
 
 
 def test_a_building_outside_every_polygon_is_counted_as_nearest_fallback(script, monkeypatch, tmp_path):
@@ -398,34 +402,32 @@ def test_a_reference_year_that_is_not_a_year_raises_and_names_the_site(script, m
         _run(script, monkeypatch, tmp_path, inputs)
 
 
-def test_ledger_and_pinned_table_name_the_municipalities(script, monkeypatch, tmp_path):
-    out = _run(script, monkeypatch, tmp_path, _write_inputs(tmp_path))
-    ledger = pd.read_csv(out / "municipality_ledger.csv", dtype={"ags": str})
+def test_ledger_and_pinned_table_name_the_municipalities(release_dir):
+    ledger = pd.read_csv(release_dir / "municipality_ledger.csv", dtype={"ags": str})
     assert list(ledger.columns[:2]) == ["ags", "municipality_name"]
     assert ledger.set_index("ags")["municipality_name"].to_dict() == {
         "03151001": "Alpha", "03151002": "Beta", "03151501": "Gamma"}
     # the employee count behind every target and the estimate flag; the unincorporated area has no row
     assert ledger["employees"].tolist()[:2] == [300, 100] and pd.isna(ledger["employees"].iloc[2])
     assert ledger["is_estimated"].tolist() == [False, True, False]
-    estimator = pd.read_csv(out / "suppressed_cells_ledger.csv", dtype={"ags": str, "kreis": str})
+    estimator = pd.read_csv(release_dir / "suppressed_cells_ledger.csv", dtype={"ags": str, "kreis": str})
     assert estimator["ags"].tolist() == ["03151002"] and estimator["estimate"].tolist() == [100]
-    applied = pd.read_csv(out / "pinned_sites_applied.csv", dtype={"ags": str})
+    applied = pd.read_csv(release_dir / "pinned_sites_applied.csv", dtype={"ags": str})
     assert list(applied.columns[:3]) == ["site_id", "ags", "municipality_name"]
     assert applied["municipality_name"].tolist() == ["Alpha"]
-    handover = (out / "HANDOVER.md").read_text(encoding="utf-8")
+    handover = (release_dir / "HANDOVER.md").read_text(encoding="utf-8")
     assert "Gamma" in handover and "Beta" in handover  # no_total area and the review site's municipality
 
 
-def test_every_municipal_total_is_met_and_extreme_factors_are_listed(script, monkeypatch, tmp_path):
-    out = _run(script, monkeypatch, tmp_path, _write_inputs(tmp_path))
-    ledger = pd.read_csv(out / "municipality_ledger.csv", dtype={"ags": str, "fill_factor_flag": str},
+def test_every_municipal_total_is_met_and_extreme_factors_are_listed(release_dir):
+    ledger = pd.read_csv(release_dir / "municipality_ledger.csv", dtype={"ags": str, "fill_factor_flag": str},
                          keep_default_na=False, na_values=[""]).fillna({"fill_factor_flag": ""})
     ok = ledger[ledger["status"] == "ok"]
     assert len(ok) == 2 and ((ok["weight_after"] - ok["target"]).abs() <= 1e-6 * ok["target"]).all()
     # Alpha: 644.75 on a free weight of 10 (factor about 64); Beta about 12; Gamma has no factor.
     assert ledger.set_index("ags")["fill_factor_flag"].to_dict() == {
         "03151001": "above_2", "03151002": "above_2", "03151501": ""}
-    handover = (out / "HANDOVER.md").read_text(encoding="utf-8")
+    handover = (release_dir / "HANDOVER.md").read_text(encoding="utf-8")
     section = handover.split("## Fill factors for review")[1].split("## Files")[0]
     assert "03151001" in section and "03151501" in section and "2 flagged" in section
 
