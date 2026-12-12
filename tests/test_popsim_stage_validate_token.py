@@ -258,42 +258,31 @@ def test_validate_covers_exactly_the_listed_modules(baseline_token):
 # the token must react to a helper source change
 # ---------------------------------------------------------------------------
 
-@pytest.mark.parametrize("target_module_name", (
-    "braunschweig.popsim.stage.controls_builder",  # this package's submodule
-    "braunschweig.popsim.mid.donor",               # a mid helper module
-    "braunschweig.popsim.mid.seed_loading",        # the biggest mid helper
-    "braunschweig.popsim.mid",                     # the mid package __init__
-))
-def test_validate_token_changes_when_a_listed_helper_source_changes(
-        monkeypatch, target_module_name, baseline_token):
-    """A changed helper source must change the token (the helper trap).
+def _assert_isolated_source_changes(monkeypatch, baseline_token, targets):
+    """Edit each helper alone. The next probe also checks that the previous digest recovered."""
+    original_source = inspect.getsource
+    baseline = baseline_token["modules"]
+    for target in targets:
+        def edited_source(module):
+            source = original_source(module)
+            return source + "\nZ_PROBE = 1\n" if module is target else source
 
-    ``inspect.getsource`` is monkeypatched for exactly ONE listed module and
-    delegates to the real implementation for all others, so this simulates an
-    edit to that helper without touching any file on disk.
-    """
-    target_module = next(
-        module for module in stage._HELPER_MODULES
-        if module.__name__ == target_module_name
-    )
+        with monkeypatch.context() as patch:
+            patch.setattr(inspect, "getsource", edited_source)
+            changed = stage.validate(_CONTEXT)
+        digests = changed["modules"]
+        assert changed == {**baseline_token, "modules": digests}
+        assert digests.keys() == baseline.keys()
+        assert {name for name in baseline if digests[name] != baseline[name]} == {target.__name__}
 
-    real_getsource = inspect.getsource
-
-    def fake_getsource(object_):
-        if object_ is target_module:
-            return real_getsource(object_) + "\nZ_PROBE = 1\n"
-        return real_getsource(object_)
-
-    monkeypatch.setattr(inspect, "getsource", fake_getsource)
-    changed_token = stage.validate(_CONTEXT)
-
-    assert changed_token != baseline_token
-    differing = {name for name in baseline_token["modules"]
-                 if changed_token["modules"][name] != baseline_token["modules"][name]}
-    assert differing == {target_module_name}
-
-    monkeypatch.undo()
     assert stage.validate(_CONTEXT) == baseline_token
+
+
+def test_validate_token_changes_when_a_listed_helper_source_changes(monkeypatch, baseline_token):
+    by_name = {module.__name__: module for module in stage._HELPER_MODULES}
+    names = ("braunschweig.popsim.stage.controls_builder", "braunschweig.popsim.mid.donor",
+             "braunschweig.popsim.mid.seed_loading", "braunschweig.popsim.mid")
+    _assert_isolated_source_changes(monkeypatch, baseline_token, [by_name[name] for name in names])
 
 
 def _project_with_locked_commit(tmp_path, commit):
@@ -362,35 +351,10 @@ def test_deferred_helper_modules_are_all_importable():
         assert inspect.getsource(module).strip(), f"no source for {module_name}"
 
 
-@pytest.mark.parametrize("target_module_name", REPRESENTATIVE_DEFERRED_MODULE_NAMES)
-def test_validate_token_changes_when_a_deferred_helper_source_changes(
-        monkeypatch, target_module_name, baseline_token):
-    """A changed DEFERRED dependency's source must change the token too.
-
-    These modules are not imported at module level by this package -- ``control_spec``
-    in particular owns the control catalog, so an edit there changes the stage's
-    controls without changing this file. One name per kind of entry; that no name
-    falls out of the hashed loop is pinned by the order test above.
-    """
-    target_module = importlib.import_module(target_module_name)
-
-    real_getsource = inspect.getsource
-
-    def fake_getsource(object_):
-        if object_ is target_module:
-            return real_getsource(object_) + "\nZ_PROBE = 1\n"
-        return real_getsource(object_)
-
-    monkeypatch.setattr(inspect, "getsource", fake_getsource)
-    changed_token = stage.validate(_CONTEXT)
-
-    assert changed_token != baseline_token
-    differing = {name for name in baseline_token["modules"]
-                 if changed_token["modules"][name] != baseline_token["modules"][name]}
-    assert differing == {target_module_name}
-
-    monkeypatch.undo()
-    assert stage.validate(_CONTEXT) == baseline_token
+def test_validate_token_changes_when_a_deferred_helper_source_changes(monkeypatch, baseline_token):
+    names = REPRESENTATIVE_DEFERRED_MODULE_NAMES
+    assert set(names) <= set(stage._DEFERRED_HELPER_MODULE_NAMES)
+    _assert_isolated_source_changes(monkeypatch, baseline_token, [importlib.import_module(name) for name in names])
 
 
 def test_deferred_names_do_not_duplicate_the_module_level_helpers():

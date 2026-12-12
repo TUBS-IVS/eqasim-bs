@@ -112,15 +112,8 @@ def test_nds_petrol_diesel_ratio_matches_fz_27_4(sampled):
 
 
 # --------------------------------------------------------------------------- #
-# Euro conditional on powertrain valid: no combustion Euro on a BEV.
+# Euro distribution of petrol cars.
 # --------------------------------------------------------------------------- #
-def test_bev_never_has_combustion_euro(sampled):
-    df_spec, _ = sampled
-    bev = df_spec[df_spec["powertrain"] == "bev"]
-    # BEV's emission concept must be the fixed PC BEV concept regardless of euro.
-    assert (bev["hbefa_emission"] == "PC BEV").all()
-
-
 def test_euro_distribution_for_petrol_matches_fz_27_4(sampled, sampler):
     df_spec, _ = sampled
     petrol = df_spec[df_spec["powertrain"] == "petrol"]
@@ -134,14 +127,6 @@ def test_euro_distribution_for_petrol_matches_fz_27_4(sampled, sampler):
 # --------------------------------------------------------------------------- #
 # Age <-> Euro consistency.
 # --------------------------------------------------------------------------- #
-def test_age_consistent_with_euro(sampled):
-    df_spec, _ = sampled
-    combustion = df_spec[df_spec["powertrain"].isin(["petrol", "diesel", "gas"])]
-    for _, car in combustion.iterrows():
-        assert fs._age_consistent_with_euro(
-            car["age_band"], car["euro_class"], car["powertrain"]), car.to_dict()
-
-
 def test_no_euro6_on_old_combustion_car(sampled):
     df_spec, _ = sampled
     old = df_spec[
@@ -162,18 +147,14 @@ def test_every_spec_is_valid_hbefa_type(sampled):
         assert row["hbefa_cat"] == "PASSENGER_CAR"
         assert row["hbefa_tech"] in allowed_tech
         assert row["hbefa_size"] in hbefa.HBEFA_SIZE_CLASSES
-    # And reconstruct a VehicleType from each spec row to validate the triple.
-    # ADR-0084: the HBEFA emission concept is refined by the Euro-6 substage where
-    # one was drawn, so the reconstruction must use the same effective euro label
-    # the sampler used -- euro_class alone would rebuild a coarser type_id.
-    for _, car in df_spec.sample(500, random_state=1).iterrows():
-        substage = car.get("euro6_substage", ft.EURO6_SUBSTAGE_NOT_APPLICABLE)
-        euro_for_hbefa = (substage if substage in ft.EURO6_SUBSTAGE_LABELS
-                          else car["euro_class"])
-        vt = hbefa.vehicle_type_for(
-            car["powertrain"], euro_for_hbefa, car["segment"])
+    # Check every distinct mapping, including an isolated wrong type_id on an otherwise valid car.
+    substage = df_spec.get("euro6_substage", df_spec["euro_class"])
+    euro = substage.where(substage.isin(ft.EURO6_SUBSTAGE_LABELS), df_spec["euro_class"])
+    mappings = df_spec[["powertrain", "segment", "type_id"]].assign(euro=euro).drop_duplicates()
+    for car in mappings.itertuples(index=False):
+        vt = hbefa.vehicle_type_for(car.powertrain, car.euro, car.segment)
         assert hbefa.is_valid_vehicle_type(vt)
-        assert vt.type_id == car["type_id"]
+        assert vt.type_id == car.type_id
 
 
 def test_vehicle_types_are_distinct(sampled):
@@ -378,12 +359,11 @@ def test_every_electric_car_is_electric_capable(sampled, sampler):
     if ff is None:
         pytest.skip("HSN/TSN lookup absent; feasibility mask disabled.")
     df_spec, _ = sampled
-    electric = df_spec[df_spec["powertrain"].isin(["bev", "phev"])]
-    violations = 0
+    electric = df_spec["powertrain"].isin(["bev", "phev"])
+    models = df_spec.loc[electric, ["brand", "model", "powertrain"]].drop_duplicates()
     checked = 0
-    for _, car in electric.iterrows():
-        brand = str(car["brand"])
-        model = str(car["model"])
+    for brand, model, powertrain in models.itertuples(index=False, name=None):
+        brand, model = str(brand), str(model)
         if not brand or not model:
             continue
         feasible = ff.model_feasible_powertrains(
@@ -392,10 +372,8 @@ def test_every_electric_car_is_electric_capable(sampled, sampler):
             # Unknown model -> unmasked pmf was kept; no feasibility claim.
             continue
         checked += 1
-        if car["powertrain"] not in feasible:
-            violations += 1
+        assert powertrain in feasible, (brand, model, powertrain)
     assert checked > 0, "no model-constrained electric cars to verify"
-    assert violations == 0, f"{violations}/{checked} electric cars not capable"
 
 
 def test_euro_age_consistent_after_recalibration(sampled):
@@ -404,12 +382,13 @@ def test_euro_age_consistent_after_recalibration(sampled):
     age<->euro rule and no BEV carries a combustion Euro concept.
     """
     df_spec, _ = sampled
-    combustion = df_spec[df_spec["powertrain"].isin(["petrol", "diesel", "gas"])]
-    for _, car in combustion.iterrows():
-        assert fs._age_consistent_with_euro(
-            car["age_band"], car["euro_class"], car["powertrain"]), car.to_dict()
-    bev = df_spec[df_spec["powertrain"] == "bev"]
-    assert (bev["hbefa_emission"] == "PC BEV").all()
+    combustion = df_spec["powertrain"].isin(["petrol", "diesel", "gas"])
+    triples = df_spec.loc[combustion, ["age_band", "euro_class", "powertrain"]].drop_duplicates()
+    assert not triples.empty
+    for car in triples.itertuples(index=False):
+        assert fs._age_consistent_with_euro(car.age_band, car.euro_class, car.powertrain), car
+    bev = df_spec.loc[df_spec["powertrain"] == "bev", "hbefa_emission"]
+    assert not bev.empty and bev.eq("PC BEV").all()
 
 
 def test_electric_rake_warns_on_overshoot(caplog):
@@ -663,18 +642,13 @@ def _make_cars_multi_status(n_per_status: int = 3000, seed: int = 99) -> pd.Data
     balanced frame large enough for a stable income-age gradient.
     """
     rng = np.random.default_rng(seed)
-    statuses = list(ft.STATUS_LABELS)
-    rows = []
-    kreis = ft.ZGB_KREISE_AGS5[0]   # Braunschweig Kreis
-    for status in statuses:
-        for _ in range(n_per_status):
-            rows.append({
-                "economic_status": status,
-                "kreis_ags5": kreis,
-                "gemeinde": np.nan,
-                "raumtyp": int(rng.choice([71, 72, 73, 74, 75, 76, 77])),
-            })
-    return pd.DataFrame(rows)
+    statuses = np.repeat(ft.STATUS_LABELS, n_per_status)
+    return pd.DataFrame({
+        "economic_status": statuses,
+        "kreis_ags5": ft.ZGB_KREISE_AGS5[0],
+        "gemeinde": np.nan,
+        "raumtyp": rng.integers(71, 78, size=len(statuses)),
+    })
 
 
 @pytest.fixture(scope="module")
@@ -764,20 +738,7 @@ def test_age_income_off_unchanged(sampler):
     """
     golden = _load_golden("feature_b_age_off_golden.parquet")
 
-    # Reproduce exactly the same input as used during golden generation.
-    rng_input = np.random.default_rng(99)
-    statuses = list(ft.STATUS_LABELS)
-    kreis = ft.ZGB_KREISE_AGS5[0]
-    rows = []
-    for status in statuses:
-        for _ in range(500):
-            rows.append({
-                "economic_status": status,
-                "kreis_ags5": kreis,
-                "gemeinde": float("nan"),
-                "raumtyp": int(rng_input.choice([71, 72, 73, 74, 75, 76, 77])),
-            })
-    df_cars = pd.DataFrame(rows)
+    df_cars = _make_cars_multi_status(n_per_status=500, seed=99)
 
     df_spec, _, _ = fs.sample_fleet(
         df_cars, DATA_PATH, random_seed=42,

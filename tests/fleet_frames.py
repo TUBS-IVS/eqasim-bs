@@ -16,14 +16,13 @@ def make_fleet_cars(n_per_kreis: int = 4000, seed: int = 0) -> pd.DataFrame:
     """``n_per_kreis`` cars per ZGB Kreis at Kreis level (no Gemeinde tilt), with the
     economic status and RegioStaR type drawn uniformly from ``seed``."""
     rng = np.random.default_rng(seed)
-    statuses = list(ft.STATUS_LABELS)
-    rows = []
-    for kreis in ft.ZGB_KREISE_AGS5:
-        for _ in range(n_per_kreis):
-            rows.append({
-                "economic_status": rng.choice(statuses),
-                "kreis_ags5": kreis,
-                "gemeinde": np.nan,           # Kreis-level (no Gemeinde tilt)
-                "raumtyp": int(rng.choice([71, 72, 73, 74, 75, 76, 77])),
-            })
-    return pd.DataFrame(rows)
+    kreise = np.repeat(ft.ZGB_KREISE_AGS5, n_per_kreis)
+    statuses = np.asarray(ft.STATUS_LABELS)
+    # One row per car preserves the original alternating status and RegioStaR draws.
+    draws = rng.integers([0, 71], [len(statuses), 78], size=(len(kreise), 2))
+    return pd.DataFrame({
+        "economic_status": statuses[draws[:, 0]],
+        "kreis_ags5": kreise,
+        "gemeinde": np.nan,
+        "raumtyp": draws[:, 1],
+    })
