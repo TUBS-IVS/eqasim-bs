@@ -1443,6 +1443,8 @@ config:
   cordon_gate_facility_link_maximum_distance_m: 300.0
   cordon_gate_facility_link_maximum_fallback_share: 0.05
   osm_path: osm/cordon
+  # Capture link direction and ordered OSM way positions in the pt2matsim converter.
+  osm_road_enrichment: true
   osm_network_path: osm/germany-latest.zgb_ring.osm.pbf
   # Cap of the car free speed of the road network built by matsim.scenario.supply.osm, in km/h: road links
   # (car, car_passenger, truck) above it are lowered to it; null = off (pt2matsim's network unchanged). ASSUMPTION,

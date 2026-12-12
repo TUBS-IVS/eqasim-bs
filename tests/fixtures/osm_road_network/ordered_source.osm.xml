@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<osm version="0.6" generator="eqasim-bs test fixture">
+  <node id="11" version="1" timestamp="2026-01-01T00:00:00Z" lat="52.3000" lon="10.5000"/>
+  <node id="12" version="1" timestamp="2026-01-01T00:00:00Z" lat="52.3001" lon="10.5003"/>
+  <node id="13" version="1" timestamp="2026-01-01T00:00:00Z" lat="52.3000" lon="10.5006">
+    <tag k="highway" v="traffic_signals"/>
+    <tag k="traffic_signals:direction" v="backward"/>
+  </node>
+  <node id="14" version="1" timestamp="2026-01-01T00:00:00Z" lat="52.3000" lon="10.5010"/>
+  <node id="15" version="1" timestamp="2026-01-01T00:00:00Z" lat="52.3003" lon="10.5009"/>
+  <node id="16" version="1" timestamp="2026-01-01T00:00:00Z" lat="52.3003" lon="10.5013"/>
+  <node id="17" version="1" timestamp="2026-01-01T00:00:00Z" lat="52.3007" lon="10.5009"/>
+  <node id="18" version="1" timestamp="2026-01-01T00:00:00Z" lat="52.3007" lon="10.5013"/>
+  <node id="19" version="1" timestamp="2026-01-01T00:00:00Z" lat="52.2998" lon="10.5011"/>
+  <node id="20" version="1" timestamp="2026-01-01T00:00:00Z" lat="52.2999" lon="10.5014"/>
+  <way id="101" version="1" timestamp="2026-01-01T00:00:00Z">
+    <nd ref="11"/><nd ref="12"/><nd ref="13"/><nd ref="14"/>
+    <tag k="highway" v="primary"/>
+    <tag k="maxspeed:forward" v="70"/>
+    <tag k="maxspeed:backward" v="50"/>
+  </way>
+  <way id="102" version="1" timestamp="2026-01-01T00:00:00Z">
+    <nd ref="15"/><nd ref="13"/>
+    <tag k="highway" v="primary_link"/>
+    <tag k="oneway" v="-1"/>
+  </way>
+  <way id="103" version="1" timestamp="2026-01-01T00:00:00Z">
+    <nd ref="15"/><nd ref="16"/>
+    <tag k="highway" v="service"/>
+    <tag k="access" v="no"/>
+    <tag k="bus" v="yes"/>
+  </way>
+  <way id="104" version="1" timestamp="2026-01-01T00:00:00Z">
+    <nd ref="17"/><nd ref="18"/>
+    <tag k="highway" v="secondary"/>
+  </way>
+  <way id="105" version="1" timestamp="2026-01-01T00:00:00Z">
+    <nd ref="15"/><nd ref="14"/>
+    <tag k="highway" v="residential"/>
+  </way>
+  <way id="106" version="1" timestamp="2026-01-01T00:00:00Z">
+    <nd ref="14"/><nd ref="19"/><nd ref="20"/><nd ref="14"/>
+    <tag k="highway" v="residential"/>
+    <tag k="maxspeed:forward" v="30"/>
+    <tag k="maxspeed:backward" v="20"/>
+  </way>
+  <relation id="201" version="1" timestamp="2026-01-01T00:00:00Z">
+    <member type="way" ref="101" role="from"/>
+    <member type="node" ref="13" role="via"/>
+    <member type="way" ref="102" role="to"/>
+    <tag k="type" v="restriction"/>
+    <tag k="restriction" v="only_right_turn"/>
+  </relation>
+  <relation id="202" version="1" timestamp="2026-01-01T00:00:00Z">
+    <member type="way" ref="101" role="from"/>
+    <member type="node" ref="13" role="via"/>
+    <member type="way" ref="104" role="to"/>
+    <tag k="type" v="restriction"/>
+    <tag k="restriction:bus:conditional" v="only_straight_on @ (Mo-Fr 07:00-09:00)"/>
+  </relation>
+</osm>

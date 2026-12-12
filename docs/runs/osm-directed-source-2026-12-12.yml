@@ -1,0 +1,82 @@
+id: osm-directed-source-2026-12-12
+date: '2026-12-12'
+repository:
+  commit: a8d094d281739947516a2a05622a7e4331db52c8
+  branch: codex/osm-road-02-source
+  notes: >-
+    The commit identifies the incoming baseline. The task 2 Python sources and fixture are in
+    the same tree as this record. The converter launcher is in eqasim-java-bs commit
+    d85d0517e4f13f2a90cc3af1b66061b73cea84b4 on branch codex/osm-road-02-source.
+configuration:
+  base: configs/base_bs.yml
+  notes: >-
+    pt2matsim v22.3 source revision 391075638b1abc7b746190b6b96b1d6dd2a94f69, used with
+    EPSG:25832. The source-record fixture and Wolfsburg comparison run the converter with and
+    without osm_road_enrichment, compare source identity and compare the underlying network.
+    The synthetic fixture disables the speed cap to compare raw converter output directly.
+    The archive census uses the archived supply stage network, which already carries the cap.
+sampling:
+  rate: not applicable (supply only)
+  scope: Directed-source fixture, Wolfsburg OSM extract and archived full-region supply.
+  notes: >-
+    The Wolfsburg extract uses the production PBF and bounding box (west, south, east, north)
+    10.72, 52.38, 10.87, 52.46 degrees. Extracted with osmconvert --complete-ways,
+    then the production Osmosis highway and railway filter and completeWays=yes.
+pipeline:
+  targets:
+  - data.osm.cleaned
+  - matsim.scenario.supply.osm
+  notes: No transit mapping or simulation is part of the ON checks.
+classification:
+- wiring_proof
+status:
+  execution: completed
+  notes: Source identity and supply compatibility checks completed.
+environment: Linux on felix, locked eqasim Python 3.10.10, Osmosis 0.47 and JDK 25.
+validation:
+- metric: Directed provenance and restriction member retention in the synthetic fixture
+  reference: tests/fixtures/osm_road_network/ordered_source.osm.xml
+  result: >-
+    All nine converter links were matched with captured positions. The two directions of one
+    same-endpoint loop were ambiguous in the legacy output; their backward and forward tags are
+    distinct with the positions. The complete relation survives. The relation with an out-of-clip
+    to-way retains its missing member reference and is excluded from complete restrictions.
+  artifact: tests/fixtures/osm_road_network/check_directed_source.py
+  notes: >-
+    The ON and OFF decompressed networks agree after removing the two new attributes and normalizing
+    the existing JVM mode set order. Common XML SHA-256
+    ec2e3a515335f1d300361ddb987e1d7c5120110a34d418a6515507d7f67133ad.
+- metric: Source identity on a real Wolfsburg OSM extract
+  reference: >-
+    felix:~/prod100_cold_20261205/eqasim-bs/eqasim-data/data/osm/cordon/germany-latest.zgb_ring.osm.pbf
+    (SHA-256 8ab89fd03e2b486fb4469eab09821b92f649b22dbb2f584132557a43220f4fd9).
+  result: >-
+    All 9,325 road links carry valid converter positions. The legacy output leaves 24 of those
+    links ambiguous. The 9,301 unique legacy matches agree with the captured positions.
+    There are also 1,122 links on non-road source ways, 355 complete restrictions and seven
+    incomplete restrictions. After removing the two attributes and sorting the mode lists,
+    both networks have SHA-256 a61dab7004b391e191cc10e245f5da95f8cc0eee1c9e2113d74d555a5afb4153.
+  artifact: felix:~/osm-road-02-source.D8gEUr/real-wolfsburg/comparison.json
+  notes: >-
+    Clipped XML.gz SHA-256 6cb896e6178c63f55feb1b2066a4af278d2dc7ce58697272c29fdd836c16d61f.
+    Converter JAR SHA-256 91dbadd18ff0dde2291cd62515da7f311c13d31eea14f127c76cc49bb813ff94.
+- metric: Missing directed provenance in archived regional supply
+  reference: >-
+    felix:~/prod100_cold_20261205/cache/data.osm.cleaned__a2200b6946907ac361542af3aa8ee9a0.cache/output.osm.gz
+    (SHA-256 3c29dfec05f716edcc2d71b7575497682a274969efaaf0adb4f4ddebf0bf51f6) and
+    felix:~/prod100_cold_20261205/cache/matsim.scenario.supply.osm__7fc60641e8effbf2948b257cc9cdb5a7.cache/network.xml.gz
+    (SHA-256 308d51f6c95a8916aa9d0ef0c183d06907d60c0bfd4a5c6f8c0e337e4d527df8).
+  result: >-
+    In the archive, 643,241 road links can be assigned from way ID and ordered endpoints.
+    Another 1,677 road links have multiple candidates and 63,974 links are on non-road ways.
+    The OSM file has 7,892 complete and 55 incomplete restriction records. The scan read
+    24,454,225 source nodes and peaked at 7.21 GiB resident memory in 6 min 50 s.
+  artifact: felix:~/osm-road-02-source.D8gEUr/region.json
+  notes: The regional census diagnoses legacy provenance. The converter with positions was tested on the smaller extract.
+features:
+- osm_road_enrichment
+artifacts:
+- tests/fixtures/osm_road_network/ordered_source.osm.xml
+- tests/fixtures/osm_road_network/check_directed_source.py
+- docs/runs/osm-road-baseline-prod100-it57-2026-12-12.yml
+issues: []

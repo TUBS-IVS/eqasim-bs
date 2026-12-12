@@ -1,0 +1,56 @@
+feature: osm_road_enrichment
+title: Directed OSM source records for road links
+area: matsim
+description: >-
+  The pinned pt2matsim 22.3 converter records zero-based start and end positions in the ordered OSM way
+  for surviving links. The reader joins those positions and osm:way:id to the exact clipped OSM XML.
+  The ordered positions preserve digitization direction even when a link starts and ends at the same node.
+  OSM restrictions with missing source members are excluded from movement checks. The converter source is
+  tools/pt2matsim/DirectedOsmNetworkConverter.java in the eqasim-java-bs checkout at eqasim_source_path.
+stages:
+- matsim.scenario.supply.osm
+pipelines:
+  popsim_mid: active
+  popsim_open: active
+  simple_ipf_open: active
+lifecycle: active
+production:
+  enabled: true
+  flags:
+  - osm_road_enrichment
+introduced:
+  issue: null
+  pr: null
+  adr: null
+detail_doc: null
+code_paths:
+- braunschweig/matsim/scenario/osm_road_source.py
+- matsim/scenario/supply/osm.py
+evidence:
+  tests:
+  - tests/test_osm_road_source.py
+  - tests/fixtures/osm_road_network/check_directed_source.py
+  off_path_byte_identical:
+    claimed: 'true'
+    test: tests/test_network_speed_cap.py::test_stage_off_leaves_the_pt2matsim_network_unchanged
+    note: Disabling enrichment invokes the original converter and does not read the extra Java source.
+  fallback_rate:
+    instrumented: false
+    log_marker: null
+    note: >-
+      The source reader requires the converter positions by default and reports missing or invalid provenance.
+      An explicit archive option infers an association from unique ordered topology and reports ambiguous matches.
+  reference:
+    kind: none
+    note: The source records describe OSM and the converter's topology.
+validation:
+  state: unvalidated
+  runs: []
+  metric: null
+  note: The checks establish converter provenance and output compatibility.
+assessment:
+  status: pending
+  by: null
+  date: null
+  pending_reason: Subsequent tasks use these records for road attributes and lane movements.
+  source: null
