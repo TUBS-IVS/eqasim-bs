@@ -1,0 +1,45 @@
+name: Locked regression environment
+description: Restore or install and verify the platform's scientific dependency snapshot
+runs:
+  using: composite
+  steps:
+    - uses: conda-incubator/setup-miniconda@v3
+      with:
+        # 26.9.4-0 failed during Windows conda init in run 39978419378.
+        # 26.7.2-1 was green on both platforms in run 39966999531.
+        miniforge-version: 26.7.2-1
+        activate-environment: lock-tools
+        python-version: "3.11"
+    # Ask conda where environments live. The runner image presets its own CONDA variable.
+    - name: Locate the environment directory
+      id: envdir
+      shell: bash -el {0}
+      run: echo "path=$(conda info --base)/envs/eqasim" >> "$GITHUB_OUTPUT"
+    - name: Restore the locked environment
+      id: envcache
+      uses: actions/cache@v4
+      with:
+        path: ${{ steps.envdir.outputs.path }}
+        key: >-
+          eqasim-env-v1-${{ runner.os }}-miniforge-26.7.2-1-${{
+          runner.os == 'Linux'
+          && hashFiles('environments/server-linux-64.lock', 'environments/requirements-server-linux-64.txt')
+          || hashFiles('environments/conda-lock.yml') }}
+    - name: Install production Linux snapshot
+      if: runner.os == 'Linux' && steps.envcache.outputs.cache-hit != 'true'
+      shell: bash -el {0}
+      run: |
+        conda create --yes --name eqasim --file environments/server-linux-64.lock
+        conda run --no-capture-output -n eqasim python -m pip install --no-deps -r environments/requirements-server-linux-64.txt
+    - name: Install locked Windows environment
+      if: runner.os == 'Windows' && steps.envcache.outputs.cache-hit != 'true'
+      shell: bash -el {0}
+      run: |
+        python -m pip install conda-lock==4.0.2
+        conda-lock install --name eqasim environments/conda-lock.yml
+    - name: Verify dependency consistency
+      shell: bash -el {0}
+      run: conda run --no-capture-output -n eqasim python -m pip check
+    - name: Report actual environment
+      shell: bash -el {0}
+      run: conda run --no-capture-output -n eqasim python scripts/run_tests.py --check
