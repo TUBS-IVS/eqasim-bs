@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE population SYSTEM "http://www.matsim.org/files/dtd/population_v6.dtd">
+<population>
+  <person id="resident">
+    <attributes>
+      <attribute name="vehicles" class="org.matsim.vehicles.PersonVehicles">{"car":"resident"}</attribute>
+    </attributes>
+    <plan selected="yes">
+      <activity type="home" facility="home" x="602419" y="5789905" end_time="08:00:00"/>
+      <leg mode="car"/>
+      <activity type="work" facility="work" x="602931" y="5789916" end_time="16:00:00"/>
+      <leg mode="car"/>
+      <activity type="home" facility="home" x="602419" y="5789905"/>
+    </plan>
+  </person>
+</population>
