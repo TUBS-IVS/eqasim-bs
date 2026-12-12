@@ -32,10 +32,15 @@ On a one-way motorway fork, repeated lane-specific destination signs can resolve
 lanes or distinguish a shallow ramp from the mainline when both point nearly straight ahead.
 Use the motorway reference on the through lanes, the destinations on the exit lanes and ramp,
 the outward arrows, the geometry of the two branches and their directional lane counts. An exit
-without a signed route number still needs a matching destination name and arrow. The model assumes
-separate queues over the final signed segment when the preceding way has the same signs and
-cross-section. Bound their
-length by both the mapped geometry and the model link. Group adjacent lanes serving the same branch
+without a signed route number still needs a matching destination name and arrow. If OSM omits the
+per-lane route-number tag entirely, each lane must carry destination names that match its outgoing
+branch and are absent from the other branch. A change of motorway reference remains ambiguous.
+
+The model assumes separate queues over the final signed segment when the preceding way has the
+same signs and cross-section. An explicitly mapped widening also supports this length when the
+preceding motorway has the continuing branch's lane count, the same reference and no lane signs.
+The preceding way must end exactly where the signed way begins with all the exit lanes added.
+Bound storage by both the mapped geometry and the model link. Group adjacent lanes serving the same branch
 and allocate the approach capacity in proportion to the represented lanes. Conflicting evidence,
 restrictions or unconfirmed storage leave the queue unresolved.
 

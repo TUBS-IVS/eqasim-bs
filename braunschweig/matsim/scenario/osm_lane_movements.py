@@ -363,22 +363,31 @@ def _conditional_signage(segment):
                for k in segment.way.tags)
 
 
-def _signed_storage(link, network, xy):
-    """Bound the signed queue by the final segment with a corroborating upstream way."""
+def _signed_storage(link, network, mainline_lanes, xy):
+    """Bound storage by the final signed segment and check its upstream cross-section."""
     incoming = [p for p in network.incoming[link.source.from_node] if p.modes & link.modes]
     outgoing = [s for s in network.outgoing[link.source.from_node] if s.modes & link.modes]
     if len(incoming) != 1 or len(outgoing) != 1 or link.source.from_node in network.conditional_exits:
         raise UnresolvedMovement("unconfirmed_signed_length")
     previous = incoming[0]
     prior, seg = previous.segment, link.segment
-    sign_keys = ("ref", "lanes", "turn:lanes", "destination:ref:lanes", "destination:lanes")
+    sign_keys = ("turn:lanes", "destination:ref:lanes", "destination:lanes")
     if (not prior or previous.source.link_id in network.static_issues or _access_varies(prior.way.tags)
             or _conditional_signage(prior) or not _oneway_in_travel_direction(prior) or "car" not in previous.modes
             or prior.way.way_id == seg.way.way_id or prior.way.tags.get("highway") != "motorway"
-            or previous.lanes != link.lanes or any(_directional(prior, k) != _directional(seg, k) for k in sign_keys)):
+            or _directional(prior, "ref") != _directional(seg, "ref")
+            or _explicit_count(prior) != previous.lanes):
+        raise UnresolvedMovement("unconfirmed_signed_length")
+    if previous.lanes == link.lanes and all(_directional(prior, k) == _directional(seg, k) for k in sign_keys):
+        evidence = "repeated_signs"
+    elif (previous.lanes == mainline_lanes and not any(_directional(prior, k) for k in sign_keys)
+          and prior.end_index == (len(prior.way.node_ids) - 1 if prior.direction == "forward" else 0)
+          and seg.start_index == (0 if seg.direction == "forward" else len(seg.way.node_ids) - 1)):
+        evidence = "mapped_widening"
+    else:
         raise UnresolvedMovement("unconfirmed_signed_length")
     distance = min(link.length_m, sum(math.dist(xy(a), xy(b)) for a, b in pairwise(seg.node_ids)))
-    return distance, prior
+    return distance, prior, evidence
 
 
 def _signed_motorway_groups(link, allowed, angles, tolerance, record):
@@ -400,16 +409,18 @@ def _signed_motorway_groups(link, allowed, angles, tolerance, record):
         raise UnresolvedMovement("ambiguous_signed_exit_geometry")
     left = ramp_angle > 0
     branches = [(ramp, counts[1]), (main, counts[0])] if left else [(main, counts[0]), (ramp, counts[1])]
-    refs = (_directional(seg, "destination:ref:lanes") or "").split("|")
     names = (_directional(seg, "destination:lanes") or "").split("|")
-    if len(refs) != link.lanes or len(names) != link.lanes:
+    ref_sign = _directional(seg, "destination:ref:lanes")
+    refs = ref_sign.split("|") if ref_sign is not None else [None] * len(names)
+    if len(refs) != link.lanes or len(names) != link.lanes or (ref_sign is None and not all(map(_sign_tokens, names))):
         raise UnresolvedMovement("incomplete_lane_signage")
     main_refs = _sign_tokens(_directional(seg, "ref")) & _sign_tokens(_directional(main.segment, "ref"))
+    main_names = _sign_tokens(_directional(main.segment, "destination"))
     ramp_names = _sign_tokens(_directional(ramp.segment, "destination"))
     ramp_refs = _sign_tokens(_directional(ramp.segment, "destination:ref")) | _sign_tokens(_directional(ramp.segment, "ref"))
-    record["signage"] = {"destination:ref:lanes": "|".join(refs), "destination:lanes": "|".join(names),
+    record["signage"] = {"destination:ref:lanes": ref_sign, "destination:lanes": "|".join(names),
                          "mainline_refs": sorted(main_refs), "ramp_destinations": sorted(ramp_names),
-                         "ramp_refs": sorted(ramp_refs)}
+                         "mainline_destinations": sorted(main_names), "ramp_refs": sorted(ramp_refs)}
     if not main_refs or not ramp_names or main_refs & ramp_refs:
         raise UnresolvedMovement("ambiguous_branch_signage")
     lane_branches = [s for s, count in branches for _ in range(count)]
@@ -418,13 +429,15 @@ def _signed_motorway_groups(link, allowed, angles, tolerance, record):
         if s is ramp:
             matches = (arrow.strip() == ("slight_left" if left else "slight_right")
                        and labels <= ramp_names and routes <= ramp_refs)
+            if ref_sign is None:
+                matches = matches and labels.isdisjoint(main_names)
         else:
-            matches = (arrow.strip() in {"", "none", "through"} and bool(routes)
-                       and routes <= main_refs and labels.isdisjoint(ramp_names))
+            signed_mainline = labels <= main_names if ref_sign is None else bool(routes) and routes <= main_refs
+            matches = arrow.strip() in {"", "none", "through"} and signed_mainline and labels.isdisjoint(ramp_names)
         if not labels or not matches:
             raise UnresolvedMovement("conflicting_lane_signage")
 
-    return [((s.source.link_id,), count) for s, count in branches]
+    return [((s.source.link_id,), count) for s, count in branches], counts[0]
 
 
 def _derive(link, network, restrictions, markings, xy, tolerance, record):
@@ -477,8 +490,8 @@ def _derive(link, network, restrictions, markings, xy, tolerance, record):
                 or not any(_directional(link.segment, k) for k in ("destination:lanes", "destination:ref:lanes"))):
             raise
         record["arrow_rule_reason"] = str(error)
-        groups = _signed_motorway_groups(link, allowed, angles, tolerance, record)
-        distance, previous = _signed_storage(link, network, xy)
+        groups, mainline_lanes = _signed_motorway_groups(link, allowed, angles, tolerance, record)
+        distance, previous, record["storage_evidence"] = _signed_storage(link, network, mainline_lanes, xy)
         method = "signed_motorway_exit"
     if not math.isfinite(distance) or distance <= 0:
         raise UnresolvedMovement("unknown_separation_length")

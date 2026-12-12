@@ -95,7 +95,8 @@ def pocket_files(tmp_path, *, renumber=False, upstream_lanes="1", ambiguous=Fals
     return read_osm_source(osm), net, audit
 
 
-def signed_motorway(tmp_path, *, left=False, explicit_through=False, exit_ref="", conflict=None):
+def signed_motorway(tmp_path, *, left=False, explicit_through=False, exit_ref="", conflict=None,
+                    upstream_lanes="3", name_signs_only=False):
     root = ET.parse(Path(__file__).parent / "fixtures/osm_road_network/marked_pocket.osm.xml").getroot()
     root.remove(root.find("way[@id='14']"))
     ramp_node = root.find("node[@id='5']")
@@ -114,19 +115,23 @@ def signed_motorway(tmp_path, *, left=False, explicit_through=False, exit_ref=""
         if way_id in (10, 11):
             suffix = ":backward" if way_id == 11 else ""
             tags.update(lanes="3")
-            for key, value in (("turn:lanes", markings), ("destination:lanes", labels), ("destination:ref:lanes", refs)):
-                tags[key + suffix] = value
+            if way_id == 11 or upstream_lanes == "3":
+                tags["turn:lanes" + suffix] = markings
+                tags["destination:lanes" + suffix] = labels
+                if not name_signs_only:
+                    tags["destination:ref:lanes" + suffix] = refs
         elif way_id == 13:
             tags.update(lanes="2" if left else "1", destination="Airport;Harbour")
         else:
             tags["lanes"] = "1" if left else "2"
+            tags["destination"] = "North;Centre"
         if conflict and way_id == conflict[0]:
             tags.update(conflict[1])
         for tag in way.findall("tag"):
             way.remove(tag)
         for k, v in tags.items():
             ET.SubElement(way, "tag", k=k, v=v)
-    inputs = pocket_files(tmp_path, root=root, upstream_lanes="3", renumber=True)
+    inputs = pocket_files(tmp_path, root=root, upstream_lanes=upstream_lanes, renumber=True)
     report = movements.derive_lane_movements(*inputs)
     return next(r for r in report["approaches"] if r["osm_way_id"] == 11)
 
@@ -159,6 +164,30 @@ def test_signed_motorway_requires_consistent_evidence(tmp_path, way, tags, reaso
     assert record["status"] == "unresolved"
     assert record["reason"] == reason
     assert "lanes" not in record
+
+
+@pytest.mark.parametrize(("left", "upstream_lanes", "name_signs_only", "conflict", "expected"), [
+    (False, "2", False, None, "mapped_widening"),
+    (True, "1", True, None, "mapped_widening"),
+    (False, "3", True, None, "repeated_signs"),
+    (False, "1", False, None, "unconfirmed_signed_length"),
+    (False, "2", False, (10, {"ref": "M 6"}), "unconfirmed_signed_length"),
+    (False, "2", True, (12, {"destination": "North;Centre;Airport"}), "conflicting_lane_signage"),
+    (False, "3", True, (11, {"destination:ref:lanes:backward": "M 7|"}), "incomplete_lane_signage"),
+])
+def test_signed_exit_storage_and_destination_evidence(tmp_path, left, upstream_lanes, name_signs_only,
+                                                     conflict, expected):
+    record = signed_motorway(tmp_path, left=left, upstream_lanes=upstream_lanes,
+                             name_signs_only=name_signs_only, conflict=conflict)
+    if expected in {"mapped_widening", "repeated_signs"}:
+        assert record["status"] == "generated"
+        assert record["storage_evidence"] == expected
+        assert record["starts_at_meter_from_link_end"] == pytest.approx(13.64, abs=0.1)
+        assert [l["successors"][0]["osm_way_id"] for l in record["lanes"]] == ([13, 12] if left else [12, 13])
+        assert sum(l["capacity_veh_per_hour"] for l in record["lanes"]) == 2700
+    else:
+        assert record["reason"] == expected
+        assert "lanes" not in record
 
 
 @pytest.mark.parametrize("renumber", [False, True])

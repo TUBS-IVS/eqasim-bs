@@ -12,8 +12,9 @@ description: >-
   time-dependent processing. The mapper routes buses on links permitting bus travel. Preparation uses
   OSM movements and timed speeds on the surviving directed links, preserves scheduled movements and
   exports the native MATSim inputs referenced by the scenario. On motorway exits it can also
-  resolve unmarked through lanes using repeated lane-specific signs and corroborating ramp data.
-  The movement audit records the derivation method, the signs used and unresolved cases.
+  resolve unmarked through lanes using corroborated lane signs and repeated signs or a mapped
+  widening for storage. Distinct signed destinations on both branches can resolve a fork without
+  per-lane route numbers. The audit records signs, storage evidence and unresolved cases.
 stages:
 - matsim.scenario.supply.osm
 - matsim.scenario.supply.processed
