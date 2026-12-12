@@ -46,4 +46,5 @@ runs:
         status=0
         conda run --no-capture-output -p "$RUNNER_TEMP/eqasim" python scripts/run_tests.py --check || status=$?
         wait "$deps" || status=$?
-        exit "$status"
+        # An explicit exit also runs Ubuntu's console logout hook under bash -el.
+        test "$status" -eq 0
