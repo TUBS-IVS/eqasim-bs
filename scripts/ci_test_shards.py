@@ -1,7 +1,7 @@
 """Plan or run duration-weighted groups of regression test files.
 
 The baseline CSV sums JUnit case times per file in milliseconds from serial Actions
-run 48958161746 (https://github.com/TUBS-IVS/eqasim-bs/actions/runs/48958161746).
+run 48982412761 (https://github.com/TUBS-IVS/eqasim-bs/actions/runs/48982412761).
 The weights include pytest fixture setup and exclude runner setup and collection.
 """
 from __future__ import annotations
