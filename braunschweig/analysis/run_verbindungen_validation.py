@@ -24,36 +24,32 @@ Usage::
 from __future__ import annotations
 
 import argparse
-import glob
-import os
-import pickle
 
+from braunschweig.analysis.synpp_cache import find_cached_stage, load_cached_stage
 from braunschweig.analysis.verbindungen_validation import (
     build_validation_outputs, write_validation_outputs,
 )
 
 
-def _load_stage(working_directory: str, stage_name: str):
-    pattern = os.path.join(working_directory, f"{stage_name}__*.p")
-    hits = glob.glob(pattern)
-    if not hits:
-        direct = os.path.join(working_directory, f"{stage_name}.p")
-        if os.path.exists(direct):
-            hits = [direct]
-    if not hits:
-        raise RuntimeError(
-            f"[run_verbindungen_validation] no cached pickle for stage "
-            f"'{stage_name}' in '{working_directory}'; run the pipeline first."
-        )
-    path = max(hits, key=os.path.getmtime)
-    print(f"  LOAD {stage_name} <- {os.path.basename(path)}")
-    with open(path, "rb") as fh:
-        return pickle.load(fh)
+def _load_stage(working_directory: str, stage_name: str, config_path: str | None = None):
+    # The home and primary-location stages are aliased in the PopulationSim configs, and synpp caches an
+    # aliased stage under the implementing name: synpp_cache resolves the requested name through the
+    # aliases of ``config_path`` (default configs/base_bs.yml). The primary-location alias changed on
+    # 2026-12-04, so a cache built before needs --config <the config of that run>.
+    path, reason = find_cached_stage(working_directory, stage_name, config_path)
+    if path is not None:
+        print(f"  LOAD {reason} <- {path.name}")
+    return load_cached_stage(working_directory, stage_name, config_path)
 
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--working-directory", required=True)
+    parser.add_argument(
+        "--config", default=None,
+        help="Config YAML whose aliases: block maps requested stage names to the cached implementing "
+             "stages (default configs/base_bs.yml). Pass the config the cached run used when its "
+             "aliases differ.")
     parser.add_argument("--output-dir", required=True)
     parser.add_argument(
         "--reference-role", choices=("independent", "fit"), required=True,
@@ -65,14 +61,17 @@ def main(argv=None) -> int:
     args = parser.parse_args(argv)
 
     wd = args.working_directory
-    df_home = _load_stage(wd, "synthesis.population.spatial.home.locations")
-    df_work, _ = _load_stage(wd, "synthesis.population.spatial.primary.locations")
-    df_persons = _load_stage(
-        wd, "synthesis.population.spatial.primary.candidates")["persons"]
-    df_cells, _ = _load_stage(wd, "braunschweig.data.verbindungen.zones")
-    df_ref_od = _load_stage(wd, "braunschweig.data.verbindungen.work_od")
-    df_margins = _load_stage(wd, "braunschweig.data.verbindungen.margins")
-    df_pendler = _load_stage(wd, "braunschweig.data.census.pendler")
+
+    def _load(name):
+        return _load_stage(wd, name, args.config)
+
+    df_home = _load("synthesis.population.spatial.home.locations")
+    df_work, _ = _load("synthesis.population.spatial.primary.locations")
+    df_persons = _load("synthesis.population.spatial.primary.candidates")["persons"]
+    df_cells, _ = _load("braunschweig.data.verbindungen.zones")
+    df_ref_od = _load("braunschweig.data.verbindungen.work_od")
+    df_margins = _load("braunschweig.data.verbindungen.margins")
+    df_pendler = _load("braunschweig.data.census.pendler")
 
     outputs = build_validation_outputs(
         df_home, df_work, df_persons, df_cells, df_ref_od, df_margins,
