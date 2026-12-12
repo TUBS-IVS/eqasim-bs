@@ -189,7 +189,12 @@ def _worker_gone_after_its_driver_is_killed(watch_parent, wait_seconds):
         worker_pid = receiver.recv()
         assert not _process_gone(worker_pid), "the worker must be alive while its driver is"
         os.kill(driver.pid, signal.SIGKILL)
-        driver.join(10)
+        # The forked worker inherits the driver's sentinel pipe. A timed join can wait
+        # on that pipe until the worker exits, even after the driver has died.
+        deadline = time.monotonic() + 10
+        while driver.is_alive() and time.monotonic() < deadline:
+            time.sleep(0.05)
+        assert driver.exitcode == -signal.SIGKILL, "the driver must be dead before checking its worker"
         deadline = time.monotonic() + wait_seconds
         while time.monotonic() < deadline and not _process_gone(worker_pid):
             time.sleep(0.05)

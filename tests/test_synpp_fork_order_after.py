@@ -85,70 +85,56 @@ def _archive_reading_stage_modules():
     imports (the analysis stages import lazily), relative ones included, within the first-party roots
     of tests/test_synpp_helper_hash_invariant.py. The producer itself is not a reader.
 
-    About 4.5 s: parsing the 694 first-party files (3 s) plus the closure walk; a scan of every stage
-    module is the point (a reader outside the committed run lists must be caught too), so it cannot
-    be narrowed to one registry.
+    Scan every module, including stages outside the committed run lists. Keep only the
+    reverse import edges and the direct readers so each syntax tree can be discarded.
     """
     import ast
+    import re
 
     from braunschweig.analysis.matsim_archive import ARCHIVE_DIR_NAME, ARCHIVE_PRODUCER_STAGE
     from tests.test_synpp_helper_hash_invariant import (
         _dotted_name_for, _is_stage_tree, _iter_first_party_python_files)
 
-    modules = {}
-    for path in _iter_first_party_python_files():
-        modules[_dotted_name_for(path)] = (ast.parse(path.read_text(encoding="utf-8")), path.name == "__init__.py")
+    # Match a whole path component in a string constant or f-string part.
+    component = re.compile(r"(^|[/\\])%s([/\\]|$)" % re.escape(ARCHIVE_DIR_NAME))
+    modules = {_dotted_name_for(path): path for path in _iter_first_party_python_files()}
+    importers = {name: set() for name in modules}
+    stages = set()
+    readers = {"braunschweig.analysis.matsim_archive"}
 
-    import functools
-
-    @functools.lru_cache(maxsize=None)
-    def imported(name):
-        tree, is_package = modules[name]
-        found = set()
+    for name, path in modules.items():
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        if _is_stage_tree(tree):
+            stages.add(name)
+        imports, literals, docstrings = set(), set(), set()
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):
-                found.update(alias.name for alias in node.names)
+                imports.update(alias.name for alias in node.names)
             elif isinstance(node, ast.ImportFrom):
                 base = node.module or ""
                 if node.level:
-                    package = name.split(".") if is_package else name.split(".")[:-1]
+                    package = name.split(".") if path.name == "__init__.py" else name.split(".")[:-1]
                     package = package[:len(package) - (node.level - 1)]
                     base = ".".join(package + ([node.module] if node.module else []))
-                found.add(base)
-                found.update("%s.%s" % (base, alias.name) for alias in node.names)
-        return frozenset(candidate for candidate in found if candidate in modules)
-
-    import re
-    # The directory name as a whole path component of any string constant or f-string part:
-    # "matsim_output", "%s/matsim_output" (the producer's idiom), f"{path}/matsim_output/x".
-    component = re.compile(r"(^|[/\\])%s([/\\]|$)" % re.escape(ARCHIVE_DIR_NAME))
-
-    @functools.lru_cache(maxsize=None)
-    def touches(name):
-        tree, _ = modules[name]
-        docstrings = set()
-        for node in ast.walk(tree):
-            if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)) and node.body \
-                    and isinstance(node.body[0], ast.Expr) and isinstance(node.body[0].value, ast.Constant):
-                docstrings.add(id(node.body[0].value))     # prose that mentions the path reads nothing
-        return any(isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in docstrings
-                   and component.search(node.value) for node in ast.walk(tree))
-
-    archive_module = "braunschweig.analysis.matsim_archive"
-    readers = set()
-    for name, (tree, _) in modules.items():
-        if not _is_stage_tree(tree) or name == ARCHIVE_PRODUCER_STAGE:
-            continue
-        seen, pending = set(), [name]
-        while pending:
-            current = pending.pop()
-            if current in seen:
-                continue
-            seen.add(current)
-            pending.extend(imported(current) - seen)
-        if archive_module in seen or any(touches(module) for module in seen):
+                imports.add(base)
+                imports.update(f"{base}.{alias.name}" for alias in node.names)
+            elif isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+                if node.body and isinstance(node.body[0], ast.Expr):
+                    docstrings.add(node.body[0].value)
+            elif isinstance(node, ast.Constant) and isinstance(node.value, str) and component.search(node.value):
+                literals.add(node)
+        if literals - docstrings:  # A mention in prose reads nothing.
             readers.add(name)
-    return readers
+        for dependency in imports & modules.keys():
+            importers[dependency].add(name)
+
+    # Follow the imports backwards once, even when stages share helpers or form cycles.
+    pending = list(readers)
+    while pending:
+        for importer in importers[pending.pop()] - readers:
+            readers.add(importer)
+            pending.append(importer)
+    return (stages & readers) - {ARCHIVE_PRODUCER_STAGE}
 
 
 def test_every_stage_that_touches_the_archive_declares_the_producer():
