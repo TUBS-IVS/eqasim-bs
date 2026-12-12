@@ -1,5 +1,6 @@
 """Acceptance rule for district controls and the evaluation of two PopulationSim runs (#709)."""
 import os
+import shutil
 from pathlib import Path
 
 import numpy as np
@@ -500,11 +501,12 @@ def test_the_pair_check_accepts_the_control_names_the_batch_writer_produces(tmp_
     assert rows["passed"].all(), rows["reason"].tolist()
 
 
-def _write_cli_inputs(tmp_path, script):
-    """Inputs of ``scripts/evaluate_work_time_class_runs.py`` for a consistent OFF/ON pair; returns the CLI
-    arguments (without ``--off`` / ``--on`` and their work dirs) and the per-run stage and work-dir paths."""
+@pytest.fixture(scope="module")
+def cli_template(tmp_path_factory):
+    """Build the consistent OFF/ON batch outputs once; each CLI test can corrupt its own copy."""
     import pickle
-    from pathlib import Path
+    tmp_path = tmp_path_factory.mktemp("control_acceptance")
+    script = _script()
     census = tmp_path / "census"
     census.mkdir()
     districts = [D1, D2]
@@ -517,13 +519,10 @@ def _write_cli_inputs(tmp_path, script):
     for run in ("off", "on"):
         with open(tmp_path / f"{run}.p", "wb") as handle:
             pickle.dump(_stage_frame(), handle)
-    out = tmp_path / "out"
-    data_root = Path(__file__).resolve().parents[1] / "eqasim-data" / "data"
     wege = tmp_path / "wege.csv"
     base = _wege()  # donors 1/1 (late) and 3/1; the stage fixture's donors 1/2 and 2/1 get a business-trip day
     pd.concat([base, base[base["H_ID"] == 3].assign(H_ID=2),
                base[base["H_ID"] == 3].assign(H_ID=1, P_ID=2)]).to_csv(wege, index=False)
-    work_dirs = {}
     for run in ("off", "on"):  # the stage's batch folders; the persons file carries the household id as float text
         data = tmp_path / f"{run}_work" / "batch_000" / "data"
         data.mkdir(parents=True)
@@ -539,8 +538,16 @@ def _write_cli_inputs(tmp_path, script):
         pd.DataFrame({"ZENSUS100m": ["c1", "c2", "c3"], "ZENSUS1km": ["p1", "p2", "p3"], "STAAT": 1, "WELT": 1,
                       "KREIS": [D1, D2, D2]}).to_csv(data / "geo_cross_walk.csv", index=False)
         _write_batch_output(tmp_path / f"{run}_work", _stage_frame())
-        work_dirs[run] = str(tmp_path / f"{run}_work")
-    common = ["--data", str(data_root), "--kreis-controls", str(census), "--out-dir", str(out), "--mid-wege", str(wege)]
+    return tmp_path
+
+
+@pytest.fixture
+def cli_inputs(cli_template, tmp_path):
+    shutil.copytree(cli_template, tmp_path, dirs_exist_ok=True)
+    data_root = Path(__file__).resolve().parents[1] / "eqasim-data" / "data"
+    common = ["--data", str(data_root), "--kreis-controls", str(tmp_path / "census"),
+              "--out-dir", str(tmp_path / "out"), "--mid-wege", str(tmp_path / "wege.csv")]
+    work_dirs = {run: str(tmp_path / f"{run}_work") for run in ("off", "on")}
     return common, {run: str(tmp_path / f"{run}.p") for run in ("off", "on")}, work_dirs
 
 
@@ -556,9 +563,9 @@ def _pair_args(stages, work_dirs, off="off", on="on"):
     return ["--off", stages[off], "--off-work-dir", work_dirs[off], "--on", stages[on], "--on-work-dir", work_dirs[on]]
 
 
-def test_the_script_evaluates_two_stage_outputs_end_to_end(tmp_path):
+def test_the_script_evaluates_two_stage_outputs_end_to_end(tmp_path, cli_inputs):
     script = _script()
-    common, stages, work_dirs = _write_cli_inputs(tmp_path, script)
+    common, stages, work_dirs = cli_inputs
     out = tmp_path / "out"
     districts = [D1, D2]
     # most districts of the committed targets hold no placed person here, so rows fail: the default exit
@@ -609,9 +616,9 @@ def test_the_script_evaluates_two_stage_outputs_end_to_end(tmp_path):
 
 
 @pytest.mark.parametrize("case", ["same_on_run_twice", "configured_controls_differ_from_solved"])
-def test_the_script_rejects_a_pair_that_is_no_off_on_pair(tmp_path, case):
+def test_the_script_rejects_a_pair_that_is_no_off_on_pair(tmp_path, cli_inputs, case):
     script = _script()
-    common, stages, work_dirs = _write_cli_inputs(tmp_path, script)
+    common, stages, work_dirs = cli_inputs
     if case == "same_on_run_twice":
         # the run WITH the control passed as both arms: no population without the control was evaluated
         args, expected = _pair_args(stages, work_dirs, off="on"), "work_time_class"
@@ -795,10 +802,10 @@ def test_point_two_judges_the_census_on_the_home_district_and_the_solve_columns_
 # --------------------------------------------------------------------------- #
 
 @pytest.mark.parametrize("alias", ["same_path", "other_spelling", "hard_link"])
-def test_the_script_refuses_one_stage_cache_file_as_both_runs(tmp_path, alias):
+def test_the_script_refuses_one_stage_cache_file_as_both_runs(tmp_path, cli_inputs, alias):
     """--off and --on name one file while the two work dirs are right."""
     script = _script()
-    common, stages, work_dirs = _write_cli_inputs(tmp_path, script)
+    common, stages, work_dirs = cli_inputs
     on = Path(stages["on"])
     if alias == "same_path":
         off = on
@@ -815,12 +822,12 @@ def test_the_script_refuses_one_stage_cache_file_as_both_runs(tmp_path, alias):
     assert "Verdict: INVALID PAIR" in (tmp_path / "out" / "summary.md").read_text(encoding="utf-8")
 
 
-def test_the_script_checks_each_stage_cache_file_against_its_own_work_directory(tmp_path):
+def test_the_script_checks_each_stage_cache_file_against_its_own_work_directory(tmp_path, cli_inputs):
     """A stage file of another run (here: one more household than the off solve placed) is no pair member, and no
     override flag accepts it: the households per cell and the clones per donor are compared in both directions."""
     import pickle
     script = _script()
-    common, stages, work_dirs = _write_cli_inputs(tmp_path, script)
+    common, stages, work_dirs = cli_inputs
     other = pd.concat([_stage_frame(), _stage_frame().iloc[[4]].assign(household_id=f"{D2}_2_1",
                                                                       person_id=f"{D2}_2_1_1")], ignore_index=True)
     with open(tmp_path / "other.p", "wb") as handle:
@@ -837,11 +844,11 @@ def test_the_script_checks_each_stage_cache_file_against_its_own_work_directory(
         assert "accepted by an override flag" not in (tmp_path / "out" / "summary.md").read_text(encoding="utf-8")
 
 
-def test_a_stage_cache_file_of_another_crosswalk_is_an_invalid_pair_not_a_crash(tmp_path):
+def test_a_stage_cache_file_of_another_crosswalk_is_an_invalid_pair_not_a_crash(tmp_path, cli_inputs):
     """A placed cell its own work directory's crosswalk lacks (the stage file of another solve) fails point 0 with
     exit 3 and the reports, instead of raising before point 0 is written."""
     script = _script()
-    common, stages, work_dirs = _write_cli_inputs(tmp_path, script)
+    common, stages, work_dirs = cli_inputs
     crosswalk = Path(work_dirs["off"]) / "batch_000" / "data" / "geo_cross_walk.csv"
     cells = pd.read_csv(crosswalk, dtype=str)
     cells.assign(ZENSUS100m=cells["ZENSUS100m"].replace({"c3": "c9"})).to_csv(crosswalk, index=False)
@@ -859,12 +866,11 @@ def test_a_stage_cache_file_of_another_crosswalk_is_an_invalid_pair_not_a_crash(
     assert not (out / "control_fit_off.csv").exists()
 
 
-def test_a_work_directory_without_batch_output_fails_point_zero_unless_accepted(tmp_path):
+def test_a_work_directory_without_batch_output_fails_point_zero_unless_accepted(tmp_path, cli_inputs):
     """Without batch output the stage file cannot be shown to belong to its run: an invalid pair by default; the
     explicit flag accepts it and names the gap in the reason."""
-    import shutil
     script = _script()
-    common, stages, work_dirs = _write_cli_inputs(tmp_path, script)
+    common, stages, work_dirs = cli_inputs
     shutil.rmtree(Path(work_dirs["off"]) / "batch_000" / "output")
     assert script.main(_pair_args(stages, work_dirs) + common + ["--diagnostics-only"]) == script.EXIT_INVALID_PAIR
     acceptance = pd.read_csv(tmp_path / "out" / "acceptance_populationsim.csv", dtype={"ars5": str})
@@ -879,10 +885,9 @@ def test_a_work_directory_without_batch_output_fails_point_zero_unless_accepted(
     assert identity["reason"].str.contains("accepted by --allow-missing-batch-output").all()
 
 
-def test_the_script_refuses_two_stage_cache_files_with_one_synpp_name(tmp_path):
-    import shutil
+def test_the_script_refuses_two_stage_cache_files_with_one_synpp_name(tmp_path, cli_inputs):
     script = _script()
-    common, stages, work_dirs = _write_cli_inputs(tmp_path, script)
+    common, stages, work_dirs = cli_inputs
     name = "braunschweig.popsim.stage__" + "0" * 32 + ".p"
     for run in ("off", "on"):
         (tmp_path / f"cache_{run}").mkdir()
@@ -893,9 +898,9 @@ def test_the_script_refuses_two_stage_cache_files_with_one_synpp_name(tmp_path):
     assert acceptance.query("point == 0 and not passed")["reason"].str.contains("synpp name").any()
 
 
-def test_the_script_needs_the_crosswalk_of_each_run(tmp_path):
+def test_the_script_needs_the_crosswalk_of_each_run(cli_inputs):
     script = _script()
-    common, stages, work_dirs = _write_cli_inputs(tmp_path, script)
+    common, stages, work_dirs = cli_inputs
     (Path(work_dirs["on"]) / "batch_000" / "data" / "geo_cross_walk.csv").unlink()
     with pytest.raises(FileNotFoundError, match="geo_cross_walk.csv"):
         script.main(_pair_args(stages, work_dirs) + common)
@@ -919,7 +924,7 @@ def _slot_stage(slots):
     return pd.DataFrame(rows)
 
 
-def _write_slot_pair(tmp_path, script):
+def _write_slot_pair(cli_inputs):
     """The CLI fixture with both runs rebuilt on the two-district slot fixture of tests/test_placement_income.py
     (``_two_kreis_slots``: donors 1 and 2 share a control signature, donor 3 has its own), placed in three cells.
 
@@ -928,7 +933,7 @@ def _write_slot_pair(tmp_path, script):
     assigned donors and the number of slots the allocator moved."""
     import pickle
     from braunschweig.popsim.placement_income import reallocate_slots
-    common, stages, work_dirs = _write_cli_inputs(tmp_path, script)
+    common, stages, work_dirs = cli_inputs
     slots = pd.DataFrame({"H_ID": [1, 2, 1, 2, 3, 3], "ars5": [D1, D1, D2, D2, D1, D2],
                           "cell": ["c1", "c1", "c2", "c2", "c1", "c3"]})
     assignment, diag = reallocate_slots(
@@ -958,13 +963,13 @@ def _replace_stage(path, frame):
         pickle.dump(frame, handle)
 
 
-def test_a_stage_the_income_placement_reassigned_is_the_population_of_its_own_solve(tmp_path):
+def test_a_stage_the_income_placement_reassigned_is_the_population_of_its_own_solve(tmp_path, cli_inputs):
     """The default income placement reassigns donors between cells of one control signature after the batch CSV
     was written: such a stage passes point 0 without any override, while a population of the same size from
     another solve fails with every override, and one that breaks the control composition of a cell fails by
     default."""
     script = _script()
-    common, stages, work_dirs, placed, n_moved = _write_slot_pair(tmp_path, script)
+    common, stages, work_dirs, placed, n_moved = _write_slot_pair(cli_inputs)
     args = _pair_args(stages, work_dirs) + common + ["--diagnostics-only"]
     # the fixture really exercises the allocator: donors moved, and one donor cloned twice into one cell
     assert n_moved > 0 and placed.duplicated(["cell", "H_ID"]).any()
@@ -1001,11 +1006,11 @@ def test_a_stage_the_income_placement_reassigned_is_the_population_of_its_own_so
 
 
 @pytest.mark.parametrize("missing", ["a_household", "one_of_two_clones_in_one_cell"])
-def test_a_stage_that_lacks_households_of_its_solve_fails_point_zero(tmp_path, missing):
+def test_a_stage_that_lacks_households_of_its_solve_fails_point_zero(tmp_path, cli_inputs, missing):
     """A truncated stage (every remaining household is a row of the batch outputs) is no pair member: the
     comparison runs in both directions with multiplicities, and no override accepts it."""
     script = _script()
-    common, stages, work_dirs, placed, _ = _write_slot_pair(tmp_path, script)
+    common, stages, work_dirs, placed, _ = _write_slot_pair(cli_inputs)
     if missing == "a_household":
         kept = placed.drop(index=5)
     else:
@@ -1019,11 +1024,11 @@ def test_a_stage_that_lacks_households_of_its_solve_fails_point_zero(tmp_path, m
 
 
 @pytest.mark.parametrize("kreis", ["", "99999"])
-def test_a_populated_cell_without_a_district_of_the_solve_fails_point_zero(tmp_path, kreis):
+def test_a_populated_cell_without_a_district_of_the_solve_fails_point_zero(tmp_path, cli_inputs, kreis):
     """A placed cell the crosswalk knows but gives no district, or a district outside the run's KREIS control
     totals, would drop its persons from every solve-based share: the pair is invalid before any share is counted."""
     script = _script()
-    common, stages, work_dirs = _write_cli_inputs(tmp_path, script)
+    common, stages, work_dirs = cli_inputs
     crosswalk = Path(work_dirs["on"]) / "batch_000" / "data" / "geo_cross_walk.csv"
     cells = pd.read_csv(crosswalk, dtype=str)
     cells.loc[cells["ZENSUS100m"] == "c1", "KREIS"] = kreis
@@ -1039,11 +1044,11 @@ def test_a_populated_cell_without_a_district_of_the_solve_fails_point_zero(tmp_p
 
 
 @pytest.mark.parametrize("damage", ["donor_absent_from_the_seed", "unmapped_cell", "crash"])
-def test_a_second_call_leaves_no_report_of_the_first_call_in_the_output_directory(tmp_path, damage):
+def test_a_second_call_leaves_no_report_of_the_first_call_in_the_output_directory(tmp_path, cli_inputs, damage):
     """A failed stage identity, an invalid geography or a crash in a reused --out-dir: the verdict and the reports
     of the earlier call are gone, so the directory holds only evidence of the latest call."""
     script = _script()
-    common, stages, work_dirs = _write_cli_inputs(tmp_path, script)
+    common, stages, work_dirs = cli_inputs
     out = tmp_path / "out"
     args = _pair_args(stages, work_dirs) + common
     assert script.main(args) == script.EXIT_ACCEPTANCE_FAILED
@@ -1106,12 +1111,12 @@ def test_the_signatures_read_from_a_batch_folder_split_the_donors_as_the_income_
         ca.solve_control_signatures(tmp_path, households, persons)
 
 
-def test_the_output_directory_is_cleared_only_when_the_script_owns_it(tmp_path, capsys):
+def test_the_output_directory_is_cleared_only_when_the_script_owns_it(tmp_path, cli_inputs, capsys):
     """The script removes its report names from --out-dir before a call, but only from a directory it marked as its
     own: a summary.md somebody else put there is refused (usage error) and left as it is; a file under another
     name is no conflict; a directory the script marked is reused."""
     script = _script()
-    common, stages, work_dirs = _write_cli_inputs(tmp_path, script)
+    common, stages, work_dirs = cli_inputs
     out = tmp_path / "out"
     out.mkdir()
     (out / "summary.md").write_text("notes of another tool", encoding="utf-8")
@@ -1135,12 +1140,12 @@ def test_the_output_directory_is_cleared_only_when_the_script_owns_it(tmp_path, 
 
 
 @pytest.mark.parametrize("damage", ["expression_fails", "donor_missing_from_the_seed"])
-def test_signatures_that_cannot_be_built_fail_point_zero_with_and_without_the_override(tmp_path, damage):
+def test_signatures_that_cannot_be_built_fail_point_zero_with_and_without_the_override(tmp_path, cli_inputs, damage):
     """The override covers a mismatch of the control signatures per cell, not signatures that cannot be built: a
     control expression that does not evaluate, or a placed donor without a row in the batch seed (which would
     crash later in the seed join), is an invalid pair with exit 3 either way."""
     script = _script()
-    common, stages, work_dirs = _write_cli_inputs(tmp_path, script)
+    common, stages, work_dirs = cli_inputs
     if damage == "expression_fails":
         path = Path(work_dirs["on"]) / "batch_000" / "configs" / "controls.csv"
         pd.read_csv(path).assign(expression="persons.no_such_column > 0").to_csv(path, index=False)
@@ -1160,11 +1165,11 @@ def test_signatures_that_cannot_be_built_fail_point_zero_with_and_without_the_ov
         assert "accepted by an override flag" not in (tmp_path / "out" / "summary.md").read_text(encoding="utf-8")
 
 
-def test_a_stage_person_without_a_home_district_fails_point_zero(tmp_path):
+def test_a_stage_person_without_a_home_district_fails_point_zero(tmp_path, cli_inputs):
     """A placed person without departement_id cannot be counted on the home district: an invalid pair with its
     point-0 row and exit 3, not a crash that leaves no verdict."""
     script = _script()
-    common, stages, work_dirs = _write_cli_inputs(tmp_path, script)
+    common, stages, work_dirs = cli_inputs
     frame = _stage_frame()
     frame["departement_id"] = frame["departement_id"].astype(object)
     frame.loc[0, "departement_id"] = None
@@ -1186,12 +1191,12 @@ def test_a_stage_person_without_a_home_district_fails_point_zero(tmp_path):
     # a member the donor household does not have (another donor's person)
     ("foreign", "not in the donor roster"),
 ])
-def test_a_stage_that_drops_or_repeats_household_members_fails_point_zero(tmp_path, damage, expected):
+def test_a_stage_that_drops_or_repeats_household_members_fails_point_zero(tmp_path, cli_inputs, damage, expected):
     """Point 0 compares the members of every placed household with its donor's roster in the batch seed (with
     multiplicity): a stage with intact households but missing, repeated or foreign members is an invalid pair
     before any share is computed. The unchanged stage is the positive control."""
     script = _script()
-    common, stages, work_dirs = _write_cli_inputs(tmp_path, script)
+    common, stages, work_dirs = cli_inputs
     args = _pair_args(stages, work_dirs) + common + ["--diagnostics-only"]
     assert script.main(args) == 0
     roster = _point_zero(tmp_path).query("scope == 'member roster'")
@@ -1220,12 +1225,12 @@ def test_a_stage_that_drops_or_repeats_household_members_fails_point_zero(tmp_pa
 
 
 @pytest.mark.parametrize("home", ["99999", "03241", "", "   "])
-def test_a_home_district_outside_the_census_evaluation_fails_point_zero(tmp_path, home):
+def test_a_home_district_outside_the_census_evaluation_fails_point_zero(tmp_path, cli_inputs, home):
     """A blank home district was padded to ``00000`` and a foreign one (``99999``, or a real district outside the
     evaluated region) passed: its persons silently left the census and diary denominators of their real district.
     Every placed person must be counted in a district of the evaluation, before point 2 is computed."""
     script = _script()
-    common, stages, work_dirs = _write_cli_inputs(tmp_path, script)
+    common, stages, work_dirs = cli_inputs
     frame = _stage_frame()
     frame["departement_id"] = frame["departement_id"].astype(object)
     frame.loc[frame["household_id"] == f"{D1}_1_0", "departement_id"] = home
@@ -1243,11 +1248,11 @@ def test_a_home_district_outside_the_census_evaluation_fails_point_zero(tmp_path
         assert reasons.str.contains("no home district").any() and not reasons.str.contains("00000").any()
 
 
-def test_a_border_cell_counted_in_another_solve_district_keeps_a_valid_home_district(tmp_path):
+def test_a_border_cell_counted_in_another_solve_district_keeps_a_valid_home_district(tmp_path, cli_inputs):
     """Positive control: a 100 m cell whose 1 km parent lies mostly in the neighbouring district is solved there
     (crosswalk KREIS) while its persons keep their own home district; both are districts of the evaluation."""
     script = _script()
-    common, stages, work_dirs = _write_cli_inputs(tmp_path, script)
+    common, stages, work_dirs = cli_inputs
     for run in ("off", "on"):
         crosswalk = Path(work_dirs[run]) / "batch_000" / "data" / "geo_cross_walk.csv"
         cells = pd.read_csv(crosswalk, dtype=str)
@@ -1261,11 +1266,11 @@ def test_a_border_cell_counted_in_another_solve_district_keeps_a_valid_home_dist
 
 
 @pytest.mark.parametrize("damage", ["no_P_ID_column", "missing_P_ID_value"])
-def test_a_stage_without_readable_member_keys_fails_point_zero(tmp_path, damage):
+def test_a_stage_without_readable_member_keys_fails_point_zero(tmp_path, cli_inputs, damage):
     """A stage whose members cannot be keyed (no P_ID column, a missing P_ID) cannot be compared with the donor
     rosters: a failed point-0 row and exit 3, not a crash without a verdict."""
     script = _script()
-    common, stages, work_dirs = _write_cli_inputs(tmp_path, script)
+    common, stages, work_dirs = cli_inputs
     frame = _stage_frame()
     if damage == "no_P_ID_column":
         frame = frame.drop(columns="P_ID")
@@ -1284,11 +1289,11 @@ def test_a_stage_without_readable_member_keys_fails_point_zero(tmp_path, damage)
 
 
 @pytest.mark.parametrize("damage", ["no_target_files", "unreadable_census_table"])
-def test_margins_that_cannot_be_built_fail_point_zero_instead_of_crashing(tmp_path, damage):
+def test_margins_that_cannot_be_built_fail_point_zero_instead_of_crashing(tmp_path, cli_inputs, damage):
     """Point 0 accounts for every home district against the districts of the margins; when the targets or the
     census Kreis table cannot be read, that check has no districts: a failed point-0 row with the cause, exit 3."""
     script = _script()
-    common, stages, work_dirs = _write_cli_inputs(tmp_path, script)
+    common, stages, work_dirs = cli_inputs
     if damage == "no_target_files":
         empty = tmp_path / "empty_data"
         empty.mkdir()
@@ -1334,12 +1339,12 @@ def test_the_derived_class_follows_the_runs_imputation_mode(mode, expected):
     assert derived["work_time_class"].tolist() == stored["work_time_class"].tolist() == [expected] + ["early"] * 4
 
 
-def test_the_script_records_the_imputation_mode_and_refuses_an_unknown_one(tmp_path):
+def test_the_script_records_the_imputation_mode_and_refuses_an_unknown_one(tmp_path, cli_inputs):
     """The evaluation resolves the stage-A mode like its other settings (--set over the yml over the stage
     default), writes it into summary.md, and raises on a value the stage does not know and on a pair the stages
     refuse: whole_chain with the default day placement next_day_flag (ADR-0220); whole_chain with clock_order runs."""
     script = _script()
-    common, stages, work_dirs = _write_cli_inputs(tmp_path, script)
+    common, stages, work_dirs = cli_inputs
     key = "braunschweig.population.popsim.time_imputation_mode"
     placement = "braunschweig.population.popsim.mid_day_placement"
     with pytest.raises(ValueError, match="whole_chain"):

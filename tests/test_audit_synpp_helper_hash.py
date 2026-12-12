@@ -113,6 +113,25 @@ def test_a_function_body_import_is_classified_lazy():
     assert lazy == {"braunschweig.popsim.cells"}
 
 
+def test_nested_type_checking_imports_do_not_enter_the_runtime_closure():
+    tree = ast.parse("""
+class Stage:
+    if typing.TYPE_CHECKING:
+        from braunschweig import annotations
+
+    async def execute(self):
+        if TYPE_CHECKING:
+            from braunschweig import signatures
+        try:
+            from braunschweig import solver
+        except ImportError:
+            from braunschweig import fallback
+""")
+    on_disk = {"braunschweig." + name for name in ("annotations", "signatures", "solver", "fallback")}
+    assert audit.collect_imports(tree, "braunschweig.stage", on_disk) == (
+        set(), {"braunschweig.solver", "braunschweig.fallback"})
+
+
 @pytest.fixture(scope="module")
 def real_repository_report(real_repository_audit_report):
     """The audit report of the actual tree: it walks every stage module (about 14 s), so it is
