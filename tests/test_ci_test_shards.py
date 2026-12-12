@@ -38,6 +38,11 @@ def test_zero_duration_files_can_fill_every_shard():
         shards.assign_shards(paths, dict.fromkeys(paths, 0), 3)
 
 
+def test_one_shard_per_file_can_separate_shared_fixture_consumers():
+    paths = ["tests/test_regular_locations_stage.py", "tests/test_synpp_fork_order_after.py"]
+    assert shards.assign_shards(paths, dict.fromkeys(paths, 1), len(paths)) == [[path] for path in paths]
+
+
 @pytest.mark.parametrize(("platform", "count"), [("windows", 3), ("linux", 2)])
 def test_pilot_layout_is_a_complete_partition(platform, count):
     paths = shards.discover_test_files(shards.REPO_ROOT)
@@ -47,3 +52,5 @@ def test_pilot_layout_is_a_complete_partition(platform, count):
     assert len(groups) == count
     assert all(groups)
     assert sorted(chain.from_iterable(groups)) == paths
+    registry_consumers = {"tests/test_regular_locations_stage.py", "tests/test_synpp_fork_order_after.py"}
+    assert any(registry_consumers.issubset(group) for group in groups)

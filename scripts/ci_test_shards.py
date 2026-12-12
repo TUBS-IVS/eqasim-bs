@@ -1,11 +1,8 @@
 """Plan or run duration-weighted groups of regression test files.
 
-The baseline CSV preserves all 801 rows from Actions run 48869809978
-(https://github.com/TUBS-IVS/eqasim-bs/actions/runs/48869809978), captured as
-.claude/gate/ci-48869809978-modules.csv. Dotted module names became repository-relative
-Python paths and the summed JUnit case times were converted from seconds to milliseconds
-without rounding. The Windows and Linux totals are 827547 ms and 622756 ms, respectively.
-These weights estimate test work and exclude runner setup and collection.
+The baseline CSV sums JUnit case times per file in milliseconds from serial Actions
+run 48958161746 (https://github.com/TUBS-IVS/eqasim-bs/actions/runs/48958161746).
+The weights include pytest fixture setup and exclude runner setup and collection.
 """
 from __future__ import annotations
 
@@ -28,6 +25,12 @@ from tempfile import TemporaryDirectory
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 WEIGHTS_PATH = REPO_ROOT / "scripts" / "ci_test_weights.csv"
+# A serial JUnit report charges the production stage registry build to its first
+# consumer. The pilot paid another 36 s on Linux and 50 s on Windows when split.
+PRODUCTION_REGISTRY_FILES = (
+    "tests/test_regular_locations_stage.py",
+    "tests/test_synpp_fork_order_after.py",
+)
 # pytest.ini inherits these defaults from pytest's Python collection and recursion rules.
 PYTHON_FILES = ("test_*.py", "*_test.py")
 NORECURSEDIRS = ("*.egg", ".*", "_darcs", "build", "CVS", "dist", "node_modules", "venv", "{arch}")
@@ -102,12 +105,20 @@ def assign_shards(
     for path in paths - durations.keys():
         durations[path] = typical
 
+    units = []
+    # A diagnostic run can request one shard per file. Always fill every shard.
+    if count < len(paths) and paths.issuperset(PRODUCTION_REGISTRY_FILES):
+        units.append(PRODUCTION_REGISTRY_FILES)
+        paths.difference_update(PRODUCTION_REGISTRY_FILES)
+    units.extend((path,) for path in paths)
+
     groups = [[] for _ in range(count)]
     loads = [0] * count
-    for path in sorted(paths, key=lambda path: (-durations[path], path)):
+    weighted_units = [(sum(durations[path] for path in unit), unit) for unit in units]
+    for duration, unit in sorted(weighted_units, key=lambda item: (-item[0], item[1])):
         index = min(range(count), key=lambda index: (loads[index], len(groups[index]), index))
-        groups[index].append(path)
-        loads[index] += durations[path]
+        groups[index].extend(unit)
+        loads[index] += duration
     return [sorted(group) for group in groups]
 
 
