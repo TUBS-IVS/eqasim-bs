@@ -62,7 +62,7 @@ jobs:
         env:
           SHARD_INDEX: ${{ matrix.index }}
         run: >
-          conda run --no-capture-output -n eqasim python scripts/ci_test_shards.py run
+          conda run --no-capture-output -p "$RUNNER_TEMP/eqasim" python scripts/ci_test_shards.py run
           --os "$PLATFORM" --count "$SHARD_COUNT" --index "$SHARD_INDEX" --junit shard/test-results.xml
       - name: Upload shard evidence
         if: always()
@@ -136,7 +136,7 @@ jobs:
       - name: Regression tests with duration report
         id: serial
         if: env.PILOT_SPLIT != 'true' && steps.green.outputs.cache-hit != 'true'
-        run: conda run --no-capture-output -n eqasim python scripts/run_tests.py -q --durations=30 --junitxml=test-results.xml
+        run: conda run --no-capture-output -p "$RUNNER_TEMP/eqasim" python scripts/run_tests.py -q --durations=30 --junitxml=test-results.xml
       - name: Download this platform's shard evidence
         if: env.PILOT_SPLIT == 'true'
         uses: actions/download-artifact@v4
