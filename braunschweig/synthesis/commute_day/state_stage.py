@@ -410,7 +410,7 @@ def execute(context):
     df_persons = context.stage("synthesis.population.enriched")
     df_home = context.stage("synthesis.population.spatial.home.locations")
     df_work, df_education = context.stage("synthesis.population.spatial.primary.locations")
-    donor_attributes, _donor_trips, _donor_diagnostics = context.stage(
+    donor_attributes, donor_trips, _donor_diagnostics = context.stage(
         "braunschweig.synthesis.commute_day.home_office_donors_stage")
 
     _require_columns(df_work, ("person_id",), "the primary work locations frame")
@@ -486,14 +486,21 @@ def execute(context):
                 "(%d workers in total)", _LOG_TAG, len(education_person_ids), len(worker_ids))
 
     quota_report = None
+    donor_restrictions = {}
     if context.config(KEY_HOME_TARGETS):
-        protected = _home_targets.shift_workers(df_trips, df_work, context.stage(PLACES_STAGE))
+        shift_sites = _home_targets.shift_sites(df_work, context.stage(PLACES_STAGE))
+        protected = _home_targets.shift_days(df_trips, shift_sites)
+        shift_diaries = _home_targets.shift_days(donor_trips.rename(columns={"donor_id": "person_id"}))
+        donor_restrictions = {"shift_site_workers": shift_sites, "shift_diaries": shift_diaries}
         absence = context.stage(ABSENCE_STAGE)["absence"]
         absent = absence.loc[absence["day_absence_state"].ne("present"), "person_id"]
         observed = _home_targets.diary_days(df_persons, context.config(MID_DIR))
         candidates = _persons_home_frame(states["person_id"], workers, df_persons,
                                          escort_persons, education_person_ids)
-        matchable = _home_targets.matchable_workers(candidates, donor_attributes)
+        on_site = candidates.person_id.isin(shift_sites)
+        non_shift_diaries = donor_attributes.loc[~donor_attributes.donor_id.isin(shift_diaries)]
+        matchable = pd.concat([_home_targets.matchable_workers(candidates[on_site], non_shift_diaries),
+                               _home_targets.matchable_workers(candidates[~on_site], donor_attributes)])
         own_work = df_trips.loc[df_trips["to_own_workplace"].eq(True), "person_id"]
         employed = df_persons.loc[df_persons["employed"], "person_id"]
         recipients = set(own_work).intersection(employed)
@@ -512,7 +519,8 @@ def execute(context):
         home_person_ids = states.loc[states["commute_day_state"] == "home", "person_id"]
         persons_home = _persons_home_frame(home_person_ids, workers, df_persons, escort_persons,
                                            education_person_ids)
-    matches, matching_diagnostics = match_home_office_donors(persons_home, donor_attributes, rng)
+    matches, matching_diagnostics = match_home_office_donors(
+        persons_home, donor_attributes, rng, **donor_restrictions)
 
     states = states.merge(matches, on="person_id", how="left")
     states = states.merge(workers[["person_id", "assigned_distance_class",
@@ -533,6 +541,9 @@ def execute(context):
         if final_home.isin(protected).any():
             raise RuntimeError("A protected shift received a home-office diary")
         diagnostics["protected_shift_home_after"] = 0
+        if (matches.person_id.isin(shift_sites) & matches.donor_id.isin(shift_diaries)).any():
+            raise RuntimeError("A home-office diary introduces a shift at a shift workplace")
+        diagnostics["home_diaries_introducing_shift_at_shift_site"] = 0
         report = _home_targets.check_result(quota_report, final_home, workers, observed)
         report.to_csv(os.path.join(context.path(), "home_office_by_distance.csv"), index=False)
         diagnostics["home_office_by_distance"] = report.astype(object).where(report.notna(), None).to_dict("records")

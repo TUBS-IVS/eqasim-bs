@@ -50,7 +50,7 @@ def test_original_early_shift_requires_the_final_assigned_shift_location():
                              time_imputed=False))
     work = pd.DataFrame({"person_id": [1, 2, 3], "location_id": ["plant", "office", "plant"]})
     places = pd.DataFrame({"location_id": ["plant", "office"], "is_shift_place": [True, False]})
-    assert home_targets.shift_workers(pd.DataFrame(rows), work, places).tolist() == [1]
+    assert home_targets.shift_days(pd.DataFrame(rows), home_targets.shift_sites(work, places)).tolist() == [1]
 
 
 def test_observed_days_follow_executed_diary_and_survey_response(tmp_path):

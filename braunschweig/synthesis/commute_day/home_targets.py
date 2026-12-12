@@ -23,20 +23,24 @@ def matchable_workers(persons_home, donors):
     return persons_home.loc[possible, "person_id"]
 
 
-def shift_workers(trips, workplaces, places):
-    """Use the original day's class and the location after workplace exchange."""
+def shift_sites(workplaces, places):
+    """Workers assigned to shift sites after workplace exchange."""
     assigned = workplaces[["person_id", "location_id"]].merge(
         places[["location_id", "is_shift_place"]], on="location_id", how="left", validate="many_to_one")
     if assigned.is_shift_place.isna().any():
         raise ValueError("A worker's assigned location is absent from the shift-place classification")
-    at_shift_location = assigned.loc[assigned.is_shift_place, "person_id"]
+    return assigned.loc[assigned.is_shift_place, "person_id"]
+
+
+def shift_days(trips, person_ids=None):
+    """Classify the full diary of each requested worker or donor with the production rules."""
     columns = ["person_id", "trip_index", "arrival_time", "departure_time", "to_own_workplace",
                "is_synthetic_closure", work_time_classes.FOLLOWED_BY_DROPPED_LEG, work_time_classes.TIME_IMPUTED]
     if "is_morning_return" in trips:
         columns.append("is_morning_return")
-    diaries = trips.loc[trips.person_id.isin(at_shift_location), columns]
+    diaries = trips[columns] if person_ids is None else trips.loc[trips.person_id.isin(person_ids), columns]
     if diaries.empty:
-        return at_shift_location.iloc[:0]
+        return diaries.person_id
     classes = work_time_classes.classify_persons(
         work_time_classes.stays_from_trip_table(diaries), ["person_id"])
     return classes.loc[classes.work_time_class.isin(work_time_classes.SHIFT_CLASSES), "person_id"]
