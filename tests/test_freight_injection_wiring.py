@@ -64,14 +64,15 @@ def test_boundary_link_defaults_are_declared_when_enabled():
 INJECTION_SUMMARY = "trip_type;injected_trips\ntransit;1\ninternal;2\n"
 
 
-def _inject(tmp_path, monkeypatch, summary=INJECTION_SUMMARY):
+def _inject(tmp_path, monkeypatch, summary=INJECTION_SUMMARY, *, enriched=False):
     """Run _inject_freight with a faked injector that writes ``summary``; return (result, calls)."""
     import pandas as pd
 
     from braunschweig.freight.trips import TRIP_COLUMNS
 
     trips = pd.DataFrame([["freight_transit_1", 0.0, 0.0, 1.0, 1.0, 3600.0, "transit"]], columns=list(TRIP_COLUMNS))
-    configs = {"freight_sampling_rate": 1.0, "random_seed": 1, "freight_truck_pce": 3.5,
+    configs = {"osm_road_enrichment": enriched, "freight_sampling_rate": 1.0,
+               "random_seed": 1, "freight_truck_pce": 3.5,
                "freight_truck_max_velocity_kmh": 80.0,
                "freight_boundary_link_minimum_capacity_veh_per_h": 1200.0,
                "freight_boundary_link_maximum_distance_m": 250.0,
@@ -115,6 +116,13 @@ def test_inject_freight_passes_the_boundary_link_options(tmp_path, monkeypatch):
     assert options["--boundary-link-maximum-distance-m"] == "250.0"
     assert options["--boundary-link-maximum-fallback-share"] == "0.02"
     assert options["--boundary-link-summary-path"] == "freight_boundary_link_summary.csv"
+    assert "--respect-truck-access" not in options
+
+
+def test_inject_freight_uses_the_prepared_access_modes_when_enriched(tmp_path, monkeypatch):
+    _, calls = _inject(tmp_path, monkeypatch, enriched=True)
+    arguments = calls[0][1]
+    assert dict(zip(arguments[::2], arguments[1::2]))["--respect-truck-access"] == "true"
 
 
 def test_inject_freight_logs_the_boundary_fallback_rate(tmp_path, monkeypatch, capsys):

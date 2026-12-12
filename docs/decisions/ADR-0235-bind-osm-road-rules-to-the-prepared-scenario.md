@@ -1,0 +1,35 @@
+# ADR-0235 · 2026-12-12 · Bind OSM road rules to the prepared scenario
+
+With `osm_road_enrichment` enabled, the pinned pt2matsim mapper uses bus access for bus routing
+and carries OSM provenance on the physical links. The mapper keeps its artificial PT links and
+the GTFS timetable. Ordered OSM way positions and directed endpoints identify physical links
+through the import, mapping and cutting steps.
+
+Apply the MATSim connectivity rule before facility assignment and again for the truck network
+after the cut.
+For each routed road mode, links outside the largest strongly connected component lose that mode.
+The MATSim router requires that links in a mode's network can reach one another in both directions.
+Other modes retain their access, and freight endpoint snapping and routing use the same truck
+network. The native tools log retained and excluded access by mode. A static HGV prohibition cannot
+be reversed by injecting demand.
+
+Derive timed speeds against the pinned GTFS day or the busiest-service day from the cleaned GTFS
+calendar. Use the QSim horizon and configured router time bin. A single day is required for dated
+conditions. The time-variant replay covers aligned speed reductions and restoration of the static
+speed. The static upper speed bound remains in force for routing. Timed access and lane reservations
+are audited because the native change events cannot alter mode-specific access. A temporary config
+for population routing and the cutter carries speed changes on the uncut graph. The final config
+uses the changes bound to the cut network.
+
+The final native lanes describe queue separation on supported approaches. They preserve total link
+discharge capacity and require a common split position with evidence for the storage length. Preparation
+drops removed successors from shared lane movements and validates outgoing links at the actual node.
+If a branch becomes empty or the lane union would omit a scheduled PT or routable road movement, the
+approach keeps its original queue. The road router does not infer a turn restriction from a QSim lane.
+The prepared-scenario report records each lane decision and the surviving speed changes.
+
+The export carries MATSim's native lane and change-event files next to the scenario config under local
+relative paths. Each runtime switch is enabled when its corresponding artifact exists. The production
+eqasim transit engine represents passenger travel from the timetable. The physical bus test exercises
+the same exported routes and stop links with the native MATSim transit engine. The legacy OFF fixture
+compares reconstructed network and timetable hashes and the relative scenario inputs.

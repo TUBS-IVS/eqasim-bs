@@ -5,7 +5,7 @@ import os
 import matsim.runtime.pt2matsim as pt2matsim
 
 from braunschweig import synpp_tokens
-from braunschweig.matsim.scenario import network_speed_cap
+from braunschweig.matsim.scenario import network_speed_cap, osm_road_attributes, osm_road_source
 
 logger = logging.getLogger(__name__)
 
@@ -13,9 +13,12 @@ logger = logging.getLogger(__name__)
 CAR_MAX_FREESPEED_KEY = "car_max_freespeed_kmh"
 #: Code default of the cap; the production value and its source are in ``configs/base_bs.yml`` and ADR-0218.
 DEFAULT_CAR_MAX_FREESPEED_KMH = 130.0
+OSM_ROAD_ENRICHMENT_KEY = "osm_road_enrichment"
+_DIRECTED_CONVERTER = os.path.join("tools", "pt2matsim", "DirectedOsmNetworkConverter.java")
 
 #: The file pt2matsim writes; the capped (or, with the cap off, renamed) network is ``network.xml.gz``.
 _PT2MATSIM_NETWORK_FILE = "network_pt2matsim.xml.gz"
+_STATIC_NETWORK_FILE = "network_static.xml.gz"
 _NETWORK_FILE = "network.xml.gz"
 _REPORT_FILE = "supply_osm_report.json"
 
@@ -23,7 +26,7 @@ _REPORT_FILE = "supply_osm_report.json"
 # (``pt2matsim.run``), so the DAG edge covers its output, not this code. The rest is what ``pt2matsim``
 # imports and runs (the Git, Java and Maven launchers and the JVM watchdog), hashed by name.
 # ``network_speed_cap`` rewrites pt2matsim's output (ADR-0218).
-_HELPER_MODULES = (pt2matsim, network_speed_cap)
+_HELPER_MODULES = (pt2matsim, network_speed_cap, osm_road_source, osm_road_attributes)
 _DEFERRED_HELPER_MODULE_NAMES = (
     "matsim.runtime.git",
     "matsim.runtime.java",
@@ -39,6 +42,8 @@ def configure(context):
 
     context.config("export_detailed_network", False)
     context.config(CAR_MAX_FREESPEED_KEY, DEFAULT_CAR_MAX_FREESPEED_KMH)
+    context.config(OSM_ROAD_ENRICHMENT_KEY, True)
+    context.config("eqasim_source_path", "")
 
     # synpp scopes config per stage (issue #229): this stage's execute() calls
     # pt2matsim.run(), which reads pt2matsim_version and the java.run options from
@@ -50,13 +55,30 @@ def configure(context):
 
 def validate(context):
     """Hash the helper modules this stage runs into the stage token (ADR-0194)."""
-    return synpp_tokens.source_token(
+    token = synpp_tokens.source_token(
         _HELPER_MODULES, _DEFERRED_HELPER_MODULE_NAMES,
         stage_label=__name__ + ".validate()")
+    if context.config(OSM_ROAD_ENRICHMENT_KEY):
+        source = _directed_converter(context)
+        if not os.path.isfile(source):
+            raise RuntimeError(f"[supply.osm] Directed pt2matsim converter source not found: {source}")
+        token["directed_converter"] = synpp_tokens.text_file_sha256(source)
+    return token
+
+
+def _directed_converter(context):
+    source_path = context.config("eqasim_source_path")
+    if not source_path:
+        raise RuntimeError("[supply.osm] osm_road_enrichment requires eqasim_source_path")
+    return os.path.abspath(os.path.join(source_path, _DIRECTED_CONVERTER))
 
 def execute(context):
     osm_path = "%s/output.osm.gz" % context.path("data.osm.cleaned")
     crs = context.stage("data.spatial.iris").crs
+    enrichment = context.config(OSM_ROAD_ENRICHMENT_KEY)
+    if not isinstance(enrichment, bool):
+        raise ValueError(f"[supply.osm] {OSM_ROAD_ENRICHMENT_KEY} must be a boolean")
+    config_path = os.path.join(context.path(), "config.xml")
 
     pt2matsim.run(context, "org.matsim.pt2matsim.run.CreateDefaultOsmConfig", 
         arguments=["config_template.xml"]
@@ -97,31 +119,50 @@ def execute(context):
             """
         )
 
-        with open("%s/config.xml" % context.path(), "w+") as f_write:
+        if enrichment:
+            content = osm_road_attributes.add_busway_defaults(content)
+
+        with open(config_path, "w+") as f_write:
             f_write.write(content)
 
-    pt2matsim.run(context, "org.matsim.pt2matsim.run.Osm2MultimodalNetwork", 
-        arguments=["config.xml"]
+    converter = (
+        _directed_converter(context) if enrichment
+        else "org.matsim.pt2matsim.run.Osm2MultimodalNetwork"
     )
+    pt2matsim.run(context, converter, arguments=["config.xml"])
 
     pt2matsim_path = os.path.join(context.path(), _PT2MATSIM_NETWORK_FILE)
     network_path = os.path.join(context.path(), _NETWORK_FILE)
     if not os.path.exists(pt2matsim_path):
         raise FileNotFoundError("[supply.osm] pt2matsim wrote no network at %s" % pt2matsim_path)
 
-    report = {CAR_MAX_FREESPEED_KEY: _car_max_freespeed_kmh(context)}
-    if report[CAR_MAX_FREESPEED_KEY] is None:
-        # Cap off: the network is pt2matsim's output byte for byte.
-        os.replace(pt2matsim_path, network_path)
-        logger.info("[supply.osm] car free speed cap off (%s: null): network as written by pt2matsim",
-                    CAR_MAX_FREESPEED_KEY)
+    cap_kmh = _car_max_freespeed_kmh(context)
+    report = {CAR_MAX_FREESPEED_KEY: cap_kmh}
+    cap_input = pt2matsim_path
+    if enrichment:
+        cap_input = os.path.join(context.path(), _STATIC_NETWORK_FILE)
+        audit_path = os.path.join(context.path(), osm_road_attributes.STATIC_AUDIT_FILENAME)
+        static_report = osm_road_attributes.enrich_network(
+            osm_path, config_path, pt2matsim_path, cap_input, audit_path, cap_kmh)
+        report[OSM_ROAD_ENRICHMENT_KEY] = static_report
+        counts = static_report["counts"]
+        log_level = logging.WARNING if counts["road_links_with_unresolved_values"] else logging.INFO
+        logger.log(log_level, "[supply.osm] static OSM road attributes: derived %d of %d road links, "
+                   "%d use the converter fallback, %d have unresolved values (see %s)",
+                   counts["derived_road_links"], counts["road_links_seen"], counts["legacy_road_links"],
+                   counts["road_links_with_unresolved_values"], audit_path)
+        os.remove(pt2matsim_path)
+
+    if cap_kmh is None:
+        os.replace(cap_input, network_path)
+        logger.info("[supply.osm] car free speed cap off (%s: null)", CAR_MAX_FREESPEED_KEY)
     else:
         report.update(network_speed_cap.cap_car_freespeed(
-            pt2matsim_path, network_path, report[CAR_MAX_FREESPEED_KEY]))
-        os.remove(pt2matsim_path)
+            cap_input, network_path, cap_kmh, allow_no_road_modes=enrichment))
+        os.remove(cap_input)
         logger.info("[supply.osm] car free speed cap %s km/h: capped %d of %d car links (%.1f %%), %.1f km",
                     report[CAR_MAX_FREESPEED_KEY], report["car_links_capped"], report["car_links_seen"],
-                    100.0 * report["car_links_capped"] / report["car_links_seen"], report["capped_length_km"])
+                    100.0 * report["car_links_capped"] / (report["car_links_seen"] or 1), report["capped_length_km"])
 
     with open(os.path.join(context.path(), _REPORT_FILE), "w") as handle:
         json.dump(report, handle, indent=2, sort_keys=True)

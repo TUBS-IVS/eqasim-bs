@@ -13,7 +13,7 @@ from braunschweig.matsim.simulation import prepare
 from tests.stage_context import prepare_reach_defaults
 
 #: The values of the keys ``execute`` reads for the reach settings (#678), for the contexts that do not test them.
-_REACH_VALUES = prepare_reach_defaults()
+_REACH_VALUES = {**prepare_reach_defaults(), "osm_road_enrichment": False}
 
 
 _REAL_APPLY = R.apply
