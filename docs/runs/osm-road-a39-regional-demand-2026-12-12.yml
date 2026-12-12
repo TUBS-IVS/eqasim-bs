@@ -84,7 +84,7 @@ validation:
     artifact: docs/runs/artifacts/osm-road-a39-regional-demand-2026-12-12/paired.csv
 source: |
   Archive directory on laptop: ~/Downloads/popsim_100pct_results/simulation_output.
-  SHA-256 output_network.xml.gz 9929cc986199d637c1b22c585322a95cdaa04dbdbe209cd28653510f9b59568
+  SHA-256 output_network.xml.gz 9929cc986199d637c1b22c585322a95cdaa04dbddbe209cd28653510f9b59568
   SHA-256 output_events.xml.gz c2bae3fe2ea84a11e98082267989290581615b97947e4620aa742acee9344811
   SHA-256 output_vehicles.xml.gz bf8152df2ad4637ba80e358aa1be25f4f96757be059def990f55f886d732ed56
   The integrated Braunschweig JAR is the same one as in osm-road-local-pilots-2026-12-12,

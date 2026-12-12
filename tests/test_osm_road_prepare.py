@@ -1,8 +1,10 @@
 """Exercise the OSM road inputs through mapping, preparation and export."""
 
 import gzip
+import json
 import os
 import shutil
+import weakref
 from datetime import date
 from pathlib import Path
 from xml.etree import ElementTree as ET
@@ -134,12 +136,66 @@ def test_cut_prunes_lane_successor_but_keeps_all_routable_movements():
 def test_road_conditions_use_the_same_calendar_as_gtfs():
     from braunschweig.matsim.scenario.osm_road_runtime import service_date
 
-    gtfs = {"estimated_service_day": ("2026-06-12", 2257)}
+    gtfs = {"estimated_service_day": ("2026-06-08", 2257), "selected_service_date": "2026-06-12"}
     assert service_date("dayWithMostServices", gtfs) == date(2026, 6, 12)
     assert service_date("20261208", gtfs) == date(2026, 12, 8)
     assert service_date("all", gtfs) is None
-    assert service_date("dayWithMostTrips", gtfs) is None
-    assert service_date("dayWithMostServices", {"estimated_service_day": None}) is None
+    assert service_date("dayWithMostTrips", gtfs) == date(2026, 6, 12)
+    with pytest.raises(ValueError, match="selected_service_date"):
+        service_date("dayWithMostServices", {"estimated_service_day": ("2026-06-08", 2257)})
+
+
+def test_enabled_preparation_binds_before_routing_and_after_cut(tmp_path, monkeypatch):
+    from braunschweig.matsim.simulation import prepare
+    from tests.fixtures.osm_road_network import run_off
+    from tests.test_osm_lane_movements import pocket_files
+
+    root = ET.parse(run_off.FIXTURE / "marked_pocket.osm.xml").getroot()
+    way = root.find("way[@id='11']")
+    for key, value in (("maxspeed", "60"), ("maxspeed:conditional", "25 @ (Tu 08:15-09:00)")):
+        ET.SubElement(way, "tag", k=key, v=value)
+    _, net, audit = pocket_files(tmp_path, root=root)
+    audit.rename(tmp_path / prepare.osm_road_attributes.STATIC_AUDIT_FILENAME)
+    (tmp_path / "output.osm.gz").write_bytes(gzip.compress((tmp_path / "pocket.osm").read_bytes()))
+    (tmp_path / "supply_osm_report.json").write_text('{"car_max_freespeed_kmh":130}')
+    inputs = {"matsim.scenario.supply.osm": (tmp_path, net.name), "data.osm.cleaned": (tmp_path, None),
+              prepare.GTFS_STAGE: (tmp_path, {})}
+    out = tmp_path / "prepare"
+    context = run_off.FixtureContext(out, inputs, "java")
+    shutil.copy(net, out / "fixture_network.xml.gz")
+    (out / "fixture_transit_schedule.xml.gz").write_bytes(gzip.compress(b"<transitSchedule/>"))
+    (out / "model.xml").write_text(
+        '<config><module name="qsim"><param name="endTime" value="30:00:00"/>'
+        '<param name="mainMode" value="car,truck"/></module><module name="travelTimeCalculator">'
+        '<param name="travelTimeBinSize" value="900"/></module></config>')
+    writer_calls = []
+    sources = []
+    read_source = prepare.osm_road_source.read_osm_source
+
+    class TrackedSource(prepare.osm_road_source.OsmSource):
+        pass
+
+    def track_source(path):
+        data = read_source(path)
+        tracked = TrackedSource(data.nodes, data.ways, data.restrictions)
+        sources.append(weakref.ref(tracked))
+        return tracked
+
+    def native_writer(ctx, command, args):
+        assert len(sources) == 1 and sources[0]() is None
+        writer_calls.append(args)
+
+    monkeypatch.setattr(prepare.osm_road_source, "read_osm_source", track_source)
+    monkeypatch.setattr(prepare.eqasim, "run", native_writer)
+    stage = prepare._OsmRoadPreparation(context)
+    assert not sources
+    assert stage.prepare_routing_config("model.xml") == "fixture_road_routing_config.xml"
+    stage.write_final_inputs("model.xml")
+    report = json.loads((out / "fixture_osm_road_runtime_report.json").read_text())
+    assert len(writer_calls) == 2 and "--lane-rows" not in writer_calls[0] and "--lane-rows" in writer_calls[1]
+    assert report["condition_derivation"]["service_date"] == "2026-12-08"
+    assert report["lane_binding"]["11"] == "applied"
+    assert report["bound_speed_changes"] == 2
 
 
 @pytest.mark.parametrize("enabled", [False, True])
@@ -238,6 +294,7 @@ def test_native_scenario_after_cut_freight_and_export(tmp_path):
     export = root / "export"
     export.mkdir()
     options = {
+        "gtfs_date": "dayWithMostServices",
         "osm_road_enrichment": True, "freight_enabled": True, "freight_boundary_link_maximum_fallback_share": 0.0,
         "eqasim_source_path": str(Path(eqasim_source).resolve()),
         "cordon_enabled": True, "cordon_network_buffer_fraction": 0.0,

@@ -9,11 +9,12 @@ from xml.etree import ElementTree as ET
 
 
 def service_date(gtfs_date, gtfs_result):
-    """Use a pinned date or the cleaned calendar's dayWithMostServices selection."""
-    if gtfs_date == "dayWithMostServices":
-        calendar = gtfs_result.get("estimated_service_day")
-        return date.fromisoformat(calendar[0]) if calendar else None
-    if gtfs_date in ("all", "dayWithMostTrips"):
+    """Use the exact service date of the converted transit schedule."""
+    if gtfs_date in ("dayWithMostServices", "dayWithMostTrips"):
+        if not gtfs_result.get("selected_service_date"):
+            raise ValueError(f"Missing pt2matsim selected_service_date for {gtfs_date}")
+        return date.fromisoformat(gtfs_result["selected_service_date"])
+    if gtfs_date == "all":
         return None
     return datetime.strptime(str(gtfs_date), "%Y%m%d").date()
 

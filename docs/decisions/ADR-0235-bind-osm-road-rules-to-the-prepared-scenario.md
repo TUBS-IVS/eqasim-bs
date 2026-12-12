@@ -13,8 +13,8 @@ Other modes retain their access, and freight endpoint snapping and routing use t
 network. The native tools log retained and excluded access by mode. A static HGV prohibition cannot
 be reversed by injecting demand.
 
-Derive timed speeds against the pinned GTFS day or the busiest-service day from the cleaned GTFS
-calendar. Use the QSim horizon and configured router time bin. A single day is required for dated
+Derive timed speeds against the pinned GTFS day or the exact date reported by pt2matsim when
+selecting the busiest service or trip day. Use the QSim horizon and configured router time bin. A single day is required for dated
 conditions. The time-variant replay covers aligned speed reductions and restoration of the static
 speed. The static upper speed bound remains in force for routing. Timed access and lane reservations
 are audited because the native change events cannot alter mode-specific access. A temporary config

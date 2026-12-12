@@ -52,6 +52,7 @@ _DEFERRED_HELPER_MODULE_NAMES = (
 
 def configure(context):
     delegate.configure(context)
+    context.config("osm_road_enrichment", True)
     context.config(KEY_NEXT_DAY_HOURS, DEFAULT_NEXT_DAY_HOURS)
 
 
@@ -84,7 +85,10 @@ def execute(context):
     hours = float(context.config(KEY_NEXT_DAY_HOURS))
     if hours < 0:
         raise ValueError(f"{KEY_NEXT_DAY_HOURS} must be >= 0, got {hours}")
-    result = delegate.execute(context)
+    if context.config("osm_road_enrichment") and context.config("gtfs_date") in (GTFS_DATE_AUTO, "dayWithMostTrips"):
+        result = delegate.execute(context, capture_service_date=True)
+    else:
+        result = delegate.execute(context)
     root = context.path()
 
     service_day_schedule = os.path.join(root, SERVICE_DAY_SCHEDULE_FILE)
@@ -110,4 +114,5 @@ def execute(context):
         "service_day_vehicles_path": SERVICE_DAY_VEHICLES_FILE,
         "next_day": next_day,
         "estimated_service_day": estimate,
+        **({"selected_service_date": result["selected_service_date"]} if "selected_service_date" in result else {}),
     }

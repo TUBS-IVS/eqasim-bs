@@ -48,4 +48,6 @@ notes: >-
   failure only warns. The stage validate token hashes transit_next_day and the delegate helpers; the
   cache_share_stages entry of configs/base_bs.yml names braunschweig.matsim.scenario.supply_gtfs, so older
   shared-store entries of the upstream module do not prime (one-time recompute). The cleaned feed's trips
-  beyond 24 h are not touched.
+  beyond 24 h are not touched. With road enrichment and an automatic single-day selection, the
+  converter output is retained in gtfs_conversion.log and selected_service_date records its exact
+  ISO date for time-dependent road conditions. An absent or ambiguous selection then fails the stage.

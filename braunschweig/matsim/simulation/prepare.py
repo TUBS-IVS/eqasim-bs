@@ -528,15 +528,12 @@ class _OsmRoadPreparation:
         self.supply = Path(context.path(osm_stage))
         self.converted_path = self.supply / context.stage(osm_stage)
         self.static_audit = self.supply / osm_road_attributes.STATIC_AUDIT_FILENAME
-        osm_path = Path(context.path("data.osm.cleaned")) / "output.osm.gz"
-        self.source = osm_road_source.read_osm_source(osm_path)
-        self.converted = osm_road_runtime.read_network_links(self.converted_path)
-        self.source_index = osm_road_runtime.index_source_links(self.converted)
+        self.osm_path = Path(context.path("data.osm.cleaned")) / "output.osm.gz"
         self.day = osm_road_runtime.service_date(context.config("gtfs_date"), context.stage(GTFS_STAGE))
         self.network = self.directory / f"{self.prefix}network.xml.gz"
         self.routing_config = None
 
-    def _derive_conditions(self, config_path):
+    def _derive_conditions(self, source, config_path):
         end_time = plan_check.parse_time_s(config_modules.read_param(config_path, "qsim", "endTime"))
         if not math.isfinite(end_time) or end_time <= 0 or end_time != int(end_time):
             raise ValueError(f"{config_path}: expected a positive whole-second QSim end time, got {end_time}")
@@ -547,7 +544,7 @@ class _OsmRoadPreparation:
             if self.day is None:
                 unresolved = []
                 for row in rows:
-                    way = self.source.ways.get(row["source"]["osm_way_id"])
+                    way = source.ways.get(row["source"]["osm_way_id"])
                     if way is None:
                         continue
                     for key, raw in way.tags.items():
@@ -558,7 +555,7 @@ class _OsmRoadPreparation:
                 return {"changes": [], "audit": unresolved,
                         "status_counts": {"unresolved_service_date": len(unresolved)}}
             conditions = osm_road_conditions.derive_road_conditions(
-                self.source, rows, osm_road_attributes.read_class_defaults(self.supply / "config.xml"),
+                source, rows, osm_road_attributes.read_class_defaults(self.supply / "config.xml"),
                 service_date=self.day, end_time_s=int(end_time), router_bin_s=bin_size, cap_kmh=cap)
         return {**conditions, "service_date": self.day.isoformat(), "end_time_s": int(end_time),
                 "router_bin_s": bin_size, "cap_kmh": cap}
@@ -569,12 +566,23 @@ class _OsmRoadPreparation:
         if arguments:
             eqasim.run(self.context, "org.eqasim.braunschweig.scenario.RunWriteOsmRoadInputs", arguments)
 
+    def _derive_proposals(self, config_name):
+        source = osm_road_source.read_osm_source(self.osm_path)
+        self.conditions = self._derive_conditions(source, self.directory / config_name)
+        self.movements = osm_lane_movements.derive_lane_movements(source, self.converted_path, self.static_audit)
+
+    def _bind(self, final):
+        converted = osm_road_runtime.read_network_links(self.converted_path)
+        index = osm_road_runtime.index_source_links(converted)
+        ids, unbound = osm_road_runtime.rebind_links(converted, final)
+        changes = osm_road_runtime.bind_speed_changes(self.conditions["changes"], index, ids)
+        return index, ids, unbound, changes
+
     def prepare_routing_config(self, config_name):
-        self.conditions = self._derive_conditions(self.directory / config_name)
+        self._derive_proposals(config_name)
         if not self.conditions["changes"]:
             return config_name
-        ids, _ = osm_road_runtime.rebind_links(self.converted, osm_road_runtime.read_network_links(self.network))
-        rows = osm_road_runtime.bind_speed_changes(self.conditions["changes"], self.source_index, ids)
+        rows = self._bind(osm_road_runtime.read_network_links(self.network))[-1]
         if not rows:
             return config_name
         self.routing_config = f"{self.prefix}road_routing_config.xml"
@@ -583,24 +591,22 @@ class _OsmRoadPreparation:
         return self.routing_config
 
     def write_final_inputs(self, config_name):
-        movements = osm_lane_movements.derive_lane_movements(self.source, self.converted_path, self.static_audit)
         final = osm_road_runtime.read_network_links(self.network)
-        ids, unbound = osm_road_runtime.rebind_links(self.converted, final)
+        index, ids, unbound, changes = self._bind(final)
         ambiguous = {link_id for link_id, reason in unbound.items() if reason == "ambiguous"}
-        assignments = osm_road_runtime.lane_assignments(movements, self.source_index)
+        assignments = osm_road_runtime.lane_assignments(self.movements, index)
         schedule = self.directory / f"{self.prefix}transit_schedule.xml.gz"
         transit_successors = osm_road_runtime.read_transit_successors(schedule)
         modes = config_modules.read_param(self.directory / config_name, "qsim", "mainMode")
         lanes, binding = osm_road_runtime.bind_lane_rows(assignments, ids, final, transit_successors,
                                                        routed_modes=set(modes.split(",")), ambiguous=ambiguous)
-        changes = osm_road_runtime.bind_speed_changes(self.conditions["changes"], self.source_index, ids)
-        self._write_native(config_name, self.prefix, lanes=lanes, changes=changes)
-
         counts = Counter(binding.values())
         report_path = self.directory / f"{self.prefix}osm_road_runtime_report.json"
-        report = {"movement_derivation": movements, "lane_binding": binding, "lane_binding_counts": dict(counts),
+        report = {"movement_derivation": self.movements, "lane_binding": binding, "lane_binding_counts": dict(counts),
                   "source_binding_counts": {"bound": len(ids), **Counter(unbound.values())},
                   "condition_derivation": self.conditions, "bound_speed_changes": len(changes)}
+        del final, index, ids, unbound, assignments
+        self._write_native(config_name, self.prefix, lanes=lanes, changes=changes)
         report_path.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         applied = counts["applied"] + counts["applied_after_pruning"]
         log.log(logging.WARNING if applied < len(binding) or self.conditions.get("unresolved_link_share") else logging.INFO,
