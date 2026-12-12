@@ -37,7 +37,7 @@ def allocate_regular_universities(roles, homes, home_zones, day, facilities, od,
         raise ValueError("University register resident without a home Kreis")
 
     fixed = people[_LOCATION].notna()
-    people["destination_id"] = pd.Series(index=people.index, dtype="object")
+    people["destination_id"] = pd.Series(index=people.index, dtype="string")
     if fixed.any():
         day_sites = day.set_index("person_id", verify_integrity=True)
         people.loc[fixed, "destination_id"] = day_sites.loc[people.index[fixed], "destination_id"]

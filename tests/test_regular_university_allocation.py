@@ -87,3 +87,19 @@ def test_unsupported_home_kreis_and_empty_stock():
     assert row.unresolved == 1 and row.achieved == 0
     empty, balance = allocate_regular_universities(roles.iloc[:0], homes, zones, day, facilities, od, 1234)
     assert empty.empty and balance.achieved.sum() == 0
+
+
+def test_only_student_has_no_supported_site():
+    roles, homes, zones, day, facilities, od = resident_inputs()
+    roles = roles.loc[roles.person_id.eq(8)]
+    zones.loc[zones.household_id.eq(8), "departement_id"] = "03103"
+
+    people, cells = allocate_regular_universities(roles, homes, zones, day, facilities, od, 1234)
+
+    assert people.person_id.tolist() == [8]
+    assert people.unresolved_reason.item() == "no_supported_site"
+    assert pd.isna(people.destination_id.item())
+    row = cells.loc[cells.home_ars5.eq("03103")]
+    assert pd.isna(row.destination_id.item())
+    assert row.unresolved.item() == 1
+    assert row.achieved.item() == 0
