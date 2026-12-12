@@ -4,16 +4,7 @@
 
 The Braunschweig and RGB SrV 2023 delivery supports a three-way split by reporting day for residents of surveyed municipalities. The delivery contains no person-level usual home-to-work distance or regular workplace location that can be joined independently of the reporting-day travel diary. The three-way split by usual distance and its standardization to the external worker stock are therefore unidentified.
 
-| Usual commute band (km) | External registered employees | SrV persons with identified band |
-| --- | ---: | ---: |
-| <10 | 49 | 0 |
-| 10–<25 | 1,093 | 0 |
-| 25–<50 | 11,083 | 0 |
-| 50–<100 | 35,278 | 0 |
-| 100+ | 21,127 | 0 |
-| Unassignable | | 8,016 |
-
-The zeros describe data availability. Band-specific work-trip, full-home-office and neither rates are undefined. The stock weights would give 82.19% of the standardized result to the two bands at or above 50 km, including 30.78% to the 100+ km band. The external stock is the full archived `prod100_i748_joint_20261211b` candidate population with estimated regular workplace distances. [Archived quota counts](../external-worker-days-2026-12-12/external_worker_quota_check.csv)
+Every eligible respondent lacks an independently measured usual distance. The model's two longest bands would carry 82.19% of the weight in a standardized result, including 30.78% in the longest band. The regional data cannot supply a survey rate for these bands. [Registered employees by band](../external-worker-days-2026-12-12/external_worker_quota_check.csv)
 
 ## Evidence from the regional delivery
 
@@ -28,16 +19,9 @@ The historical denominator takes `V_WOHNUNG_HO` in (1, 2), with 10,176 coded −
 
 The person expansion weight is `GEWICHT_P_ZENSUS`, designed for cross-area analysis. All complete-case weights are finite and nonnegative. Combined Kish effective sample size is 3,565 based on weight dispersion alone, before household clustering and other survey design effects. Full-day home office comes from `V_WOHNUNG_HO=1`. A recorded trip ending at one's own workplace gives the work-trip state after accounting for home office. No case meets both definitions. The remainder is classified as neither. Some people in that category may have worked somewhere else, including outside diary coverage.
 
-| Scope | Persons | Work trip | Full-day home office | Neither |
-| --- | ---: | ---: | ---: | ---: |
-| Average weekday | 8,016 | 65.11% | 14.18% | 20.71% |
-| Tuesday | 2,868 | 66.81% | 13.38% | 19.81% |
-| Wednesday | 2,221 | 65.90% | 12.98% | 21.11% |
-| Thursday | 2,927 | 62.79% | 15.90% | 21.31% |
-| Present in home municipality | 7,633 | 68.33% | 14.51% | 17.17% |
-| Full-time only | 5,667 | 65.15% | 15.67% | 19.18% |
+The [aggregate results](srv_workday.csv) give unweighted counts, weighted shares and effective sample sizes for all eligible respondents, individual weekdays, presence in the home municipality and full-time employment.
 
-There are 5,181 work-trip, 1,175 full-home-office and 1,660 neither records before weighting. Of 383 people absent from their home municipality all day, 356 are classified as neither and 27 as full-day home office. Sixteen of the 383 report weekly commuting as their reason for absence. A total of 936 complete cases have no diary leg, including 639 in neither and 297 in full-day home office. The municipality sensitivity shows the effect of this scope choice, with the work-trip share rising by 3.21 percentage points when restricted to those present in the municipality. [Aggregate counts and shares](srv_workday.csv)
+Of 383 people absent from their home municipality all day, 356 are classified as neither and 27 as full-day home office. Sixteen of the 383 report weekly commuting as their reason for absence. A total of 936 complete cases have no diary leg, including 639 in neither and 297 in full-day home office. The municipality sensitivity shows the effect of this scope choice, with the work-trip share rising by 3.21 percentage points when restricted to those present in the municipality. [Aggregate counts and shares](srv_workday.csv)
 
 ## Reproduction
 

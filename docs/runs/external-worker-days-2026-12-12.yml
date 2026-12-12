@@ -23,29 +23,21 @@ classification: [ab_test, smoke]
 status:
   execution: completed
   notes: >-
-    Region-wide 32469 of 68630 external employees visit their usual workplace. 16502 report home
-    office, of whom 284 have a workplace visit, and 16828 have a free day. Zero protected shifts
-    receive either kind of home day. All five distance bands meet both rounded integer targets exactly.
-    6620 workers use direct Land estimates, 22850 blended ones and 39160 national-only rates.
+    The rounded home and free targets reconcile in every band. Zero protected shifts were
+    assigned a pure or mixed home day. The origin-specific rate sources cover 6620 direct
+    Land estimates, 22850 blended estimates and 39160 national-only estimates.
+    [Quota audit](artifacts/external-worker-days-2026-12-12/external_worker_quota_check.csv)
+    and [regional results](artifacts/external-worker-days-2026-12-12/external_worker_days_vs_srv.csv).
 source: >-
   MiD 2023 SUF B1, SrV 2023 Braunschweig/RGB regional work participation, archived 100% external
   worker frames, workplace places, VG250-EW and resident class priors. For residents, the archived
   work_time_classes_vs_srv/places.csv whole-site rows. The comparison counts distinct plan visitors.
 decisions: [ADR-0234, ADR-0233]
 notes: >-
-  The Volkswagen Wolfsburg main plant has 9365 external candidate workers in the archive and
-  4682 new external workplace visitors, including 1206 early, 783 late and 219 evening/night shifts.
-  Baseline external shifts number 3249; the selected tours contain 2208. The 4683 external
-  non-visitors comprise 1858 home days without a workplace visit, 2298 free days and 527 working
-  elsewhere without a workplace visit. Another 12 external home days and 247 days worked mainly
-  elsewhere retain a visit to the usual workplace at VW. The common archived resident baseline
-  contributes 33549 visitors and 11393 shifts (6535 early, 3787 late, 1071 evening/night).
-  Total at VW falls from 42914 to 38231 and shift visitors from 14642 to 13601. These are a controlled
-  comparison of external attendance, not event arrivals, measured turnstile counts, or a full rebuild
-  including the separate resident-home-office change. Regional SrV compares inbound model work
-  trips 47.31% with surveyed residents 65.11%, full-home proxy 23.63% with 14.18%, and other
-  noncommuting days 29.06% with 20.71%. Of the 68630 external commuters 56405 have an estimated
-  usual distance of at least 50 km. SrV has a different residence base, covers no Wolfsburg resident
-  sample in this delivery and does not directly validate the plant. Of 9365 external VW workers,
-  6595 use national-only rates and 2760 blended rates. The daily selection does not model
-  the timing of the shorter stays on mixed days separately.
+  The [site counts](artifacts/external-worker-days-2026-12-12/vw_attendance.csv) give distinct
+  workplace visitors by residence and shift, with residents held at the archived baseline.
+  External non-visitors comprise 1858 home days, 2298 free days and 527 days working elsewhere.
+  Another 12 external home days and 247 days worked mainly elsewhere include a site visit.
+  Of the registered external VW workforce, 6595 use national-only rates and 2760 blended rates.
+  The daily selection retains the original tour times on mixed days.
+  [Survey coverage and independent plant evidence](artifacts/external-worker-days-2026-12-12/attendance-validation.md).

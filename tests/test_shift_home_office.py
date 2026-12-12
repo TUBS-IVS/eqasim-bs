@@ -30,6 +30,17 @@ def test_reporting_day_target_includes_protected_absent_and_inherited_days():
                               table, np.random.RandomState(12))
 
 
+def test_immutable_home_diary_above_rounded_band_target_is_infeasible():
+    # Both residents have a fixed diary and no day workplace. Only one home day is allowed.
+    workers = pd.DataFrame({"person_id": pd.Series(dtype=int), "assigned_distance_class": []})
+    states = workers[["person_id"]].assign(commute_day_state="", reason="")
+    observed = pd.DataFrame({"person_id": [1, 2], "distance_class": "lt10",
+                             "diary_state": "at_home"}).set_index("person_id")
+    table = pd.DataFrame({"distance_class": ["lt10"], "share_at_home": [0.5]})
+    with pytest.raises(ValueError, match="mid_comparable/lt10: target 1, observed home days 2"):
+        home_targets.allocate(states, workers, observed, [], [], [], table, np.random.RandomState(12))
+
+
 def test_donor_education_and_car_constraints_apply_before_redistribution():
     people = pd.DataFrame({"person_id": [1, 2, 3], "has_car": [True, True, None],
                            "has_children_u14": False, "has_active_escort": False,

@@ -70,6 +70,18 @@ def test_writes_csv_and_gpkg(tmp_path):
     assert {"n_scaled", "abs_dev", "pct_dev"}.issubset(cv.columns)
 
 
+def test_employment_stock_is_compared_to_ba_and_only_visitors_contribute_to_gate_counts(tmp_path):
+    stock = _agents()
+    visits = stock.iloc[:2]
+    target = pd.DataFrame([("03241", "ein", 4), ("03241", "aus", 2)],
+                          columns=["ars5", "direction", "n_target"])
+    paths = write_cordon_validation(str(tmp_path), visits, od_target=target, employment_stock=stock)
+    counts = pd.read_csv(paths["commuter_validation"]).set_index("direction")
+    assert counts.loc["ein", ["abs_dev", "workplace_visitors"]].tolist() == [0, 2]
+    assert counts.loc["aus", ["abs_dev", "workplace_visitors"]].tolist() == [0, 0]
+    assert pd.read_csv(paths["gates_csv"]).n.sum() == len(visits)
+
+
 def test_gates_csv_has_entry_kind(tmp_path):
     """gates.csv must include entry_kind for downstream use."""
     paths = write_cordon_validation(str(tmp_path), _agents())

@@ -73,6 +73,7 @@ code_paths:
 - braunschweig/synthesis/commute_day/state_stage.py
 - braunschweig/synthesis/commute_day/state.py
 - braunschweig/synthesis/commute_day/matching.py
+- braunschweig/synthesis/commute_day/home_targets.py
 - braunschweig/synthesis/commute_day/trips_day_stage.py
 - braunschweig/synthesis/commute_day/plan_replacement.py
 - braunschweig/synthesis/commute_day/activities_day_stage.py
@@ -93,6 +94,7 @@ evidence:
   - tests/test_commute_day_state_reference.py
   - tests/test_commute_day_state_reference_pins.py
   - tests/test_commute_day_stages.py
+  - tests/test_shift_home_office.py
   - tests/test_commute_day_consumers.py
   - tests/test_extract_commute_day_diagnostics.py
   off_path_byte_identical:
@@ -354,7 +356,8 @@ assessment:
     The status is "reviewed" and not "assessed" precisely because those remain open; validation
     stays measured_vs_reference and NOT behaviourally_validated.'
 notes: 'Depends on the raw MiD 2023 B1 delivery at run time (mid2023_b1, restricted, server-only)
-  via the home-office donor pool (data record mid2023_home_office_day_donors) and on the committed
+  via the home-office donor pool (data record mid2023_home_office_day_donors) and directly via the
+  persons file when the state stage fits home-office targets. The stage also uses the committed
   MiD reference table (data record mid2023_workday_location) for the keep-probability ratio.
   popsim_open and simple_ipf_open are not_used, not merely inactive-by-default: their committed
   fixtures (configs/fixtures/config_popsim_open_braunschweig.yml,

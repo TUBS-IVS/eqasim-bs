@@ -29,6 +29,7 @@ pipelines:
   simple_ipf_open: not_used
 production: true
 inputs:
+- mid2023_b1
 - mid2023_workday_location
 - mid2023_home_office_day_donors
 features:
@@ -57,7 +58,9 @@ notes: 'Config keys and defaults: commute_day_state_enabled (true), commute_day_
   at_workplace with reason no_home_geometry rather than dropped, so a consumer joining on
   person_id always finds a commute_day_state.
 
-  Production applies commute_day_shift_home_targets_enabled after the initial draw. See ADR-0233
+  With commute_day_shift_home_targets_enabled, the stage reads the MiD B1 persons file directly,
+  the final place classification from braunschweig.synthesis.shift_days.workplace_places_stage
+  and general absences from braunschweig.synthesis.day_absence.absence_stage. See ADR-0233
   for the protected shifts, eligible diary cohort, allocation and home_office_by_distance.csv.
   The base draw (state.draw_states) re-draws ONLY when CLASS_RANK[assigned] > CLASS_RANK[donor]
   (redraw_eligible); not eligible -> at_workplace, reason "donor_class_missing" (donor class
