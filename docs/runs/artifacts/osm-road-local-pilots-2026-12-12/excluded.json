@@ -1,0 +1,18 @@
+[
+  {
+    "source": "244746",
+    "target": "604187",
+    "hour": 8,
+    "vehicles": 302,
+    "feeder_count": 2,
+    "onward_count": 0
+  },
+  {
+    "source": "244739",
+    "target": "604187",
+    "hour": 8,
+    "vehicles": 303,
+    "feeder_count": 2,
+    "onward_count": 0
+  }
+]
