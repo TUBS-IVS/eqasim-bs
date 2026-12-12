@@ -4,12 +4,12 @@ import gzip
 import json
 import logging
 import math
+import xml.etree.ElementTree as ET
 from collections import Counter, defaultdict, deque
 from dataclasses import dataclass
 from functools import lru_cache
 from itertools import pairwise
 
-from lxml import etree
 from pyproj import Transformer
 
 from braunschweig.matsim.scenario.osm_road_source import LinkSource, iter_link_sources
@@ -99,10 +99,12 @@ class _Network:
         self.by_way = defaultdict(list)
         opener = gzip.open if str(path).endswith(".gz") else open
         with opener(path, "rb") as stream:
-            for event, elem in etree.iterparse(stream, events=("start", "end"), tag=("links", "link", "node")):
+            for event, elem in ET.iterparse(stream, events=("start", "end")):
+                if event == "start" and elem.tag in {"nodes", "links"}:
+                    section = elem
                 if event == "start" and elem.tag == "links":
                     period = _period_seconds(elem.get("capperiod", "01:00:00"))
-                if event != "end" or elem.tag == "links":
+                if event != "end" or elem.tag not in {"node", "link"}:
                     continue
                 if elem.tag == "link":
                     record = next(records)
@@ -115,7 +117,7 @@ class _Network:
                     self.incoming[record.to_node].append(link)
                     self.outgoing[record.from_node].append(link)
                     self.by_way[record.osm_way_id].append(link)
-                elem.getparent().remove(elem)
+                section.remove(elem)
         if next(records, None) is not None:
             raise ValueError("Unconsumed network source records")
         self.static_issues, self.conditional_exits = _static_issues(self, audit_path)
