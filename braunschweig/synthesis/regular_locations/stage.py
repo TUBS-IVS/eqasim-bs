@@ -91,6 +91,7 @@ _LOG_TAG = "[regular locations]"
 KEY_ENABLED = "braunschweig.regular_locations.enabled"
 DEFAULT_ENABLED = True
 KEY_EDUCATION = "braunschweig.regular_locations.education_enabled"
+KEY_EDUCATION_WARN_SHARE = "braunschweig.regular_locations.education_fallback_warn_share"
 SCHOOLS = "braunschweig.data.schools.facilities"
 KITA = "braunschweig.data.schools.kita_facilities"
 UNIVERSITIES = "braunschweig.data.schools.university_facilities"
@@ -240,6 +241,9 @@ def configure(context):
     _require_building_potentials(building_potentials)
     if context.config(KEY_EDUCATION, True) and context.config("education_gravity_enabled", False) and context.config(
             flows.KEY_FLOWS_ENABLED, True):
+        warn_share = float(context.config(KEY_EDUCATION_WARN_SHARE, school_allocation.FALLBACK_WARN_SHARE))
+        if not 0 <= warn_share <= 1:
+            raise ValueError(f"{KEY_EDUCATION_WARN_SHARE} must lie in [0, 1]")
         for dependency in (SCHOOLS, KITA, UNIVERSITIES, REGIOSTAR):
             context.stage(dependency)
         if not taz:
@@ -473,9 +477,12 @@ def execute(context):
 
     extra = {}
     if _education_active(context):
-        register, reports = _add_education(context, register, persons, homes, df_education, random_seed)
+        register, reports, education_diagnostics = _add_education(context, register, persons, homes,
+                                                                  df_education, random_seed)
         extra["education_reports"] = reports
+        diagnostics["education_allocation"] = education_diagnostics
         diagnostics["config"][KEY_EDUCATION] = True
+        diagnostics["config"][KEY_EDUCATION_WARN_SHARE] = float(context.config(KEY_EDUCATION_WARN_SHARE))
         diagnostics["education_assignment_counts"] = {
             str(k): int(v) for k, v in register.education_assignment_source.value_counts().items()}
     elif context.config(KEY_EDUCATION):
@@ -503,15 +510,18 @@ def _add_education(context, work, persons, zones, day, seed):
     homes["home_rs7"] = homes.household_id.map(municipalities).map(gravity.ars_to_ags8).map(rs7).fillna(-1).astype(int)
     missing = int(homes.home_rs7.eq(-1).sum())
     if missing:
-        logger.warning("Regular education: %d/%d home areas without RegioStaR code; using level slopes",
+        logger.warning("Regular education: %d/%d home lookups without RegioStaR code",
                        missing, len(homes))
+    warn_share = float(context.config(KEY_EDUCATION_WARN_SHARE))
     cfg = {"slope_by_level": context.config("education_gravity_slope_by_level"),
+           "fallback_warn_share": warn_share,
            "max_radius_km_by_level": context.config("education_gravity_max_radius_km_by_level"),
            "slope_by_level_rs7": context.config("education_gravity_slope_by_level_rs7"),
            "bbs_share": context.config("education_bbs_share"),
            "bbs_share_by_age": gravity._resolve_bbs_share_by_age(context)}
+    school_counts = {}
     schools, facilities = school_allocation.allocate_regular_schools(
-        roles, homes, context.stage(SCHOOLS), context.stage(KITA), cfg, seed)
+        roles, homes, context.stage(SCHOOLS), context.stage(KITA), cfg, seed, diagnostics=school_counts)
     university, sites = university_allocation.allocate_regular_universities(
         roles, homes, zones, day, context.stage(UNIVERSITIES), flows.load_od_table(gravity._od_table_path(context)),
         seed, fit_tolerance=context.config(gravity.KEY_FIT_TOLERANCE),
@@ -539,7 +549,16 @@ def _add_education(context, work, persons, zones, day, seed):
         register = pd.concat([register, external], ignore_index=True)
     if register.person_id.duplicated().any():
         raise ValueError("Duplicate person ID across resident and in-commuter populations")
-    return register, _output.education_reports(register, facilities, sites)
+    reasons = {str(k): int(v) for k, v in university.unresolved_reason.value_counts().items()}
+    unresolved = sum(reasons.values())
+    share = _share(unresolved, len(university))
+    log = logger.warning if share > warn_share else logger.info
+    log("Regular university stock: %d/%d residents unresolved (%.1f%%), by reason %s",
+        unresolved, len(university), 100 * share, reasons)
+    diagnostics = {"home_regiostar_lookups": len(homes), "home_regiostar_missing": missing,
+                   "schools": school_counts, "university": {"residents": len(university), "unresolved": unresolved,
+                                                           "unresolved_share": share, "by_reason": reasons}}
+    return register, _output.education_reports(register, facilities, sites), diagnostics
 
 
 def build_register(persons, trips, df_work, od_work, workplaces, places, *, origin, district, fixed_workplace,

@@ -12,7 +12,7 @@ def points(data, x):
     return gpd.GeoDataFrame(data, geometry=gpd.points_from_xy(x, np.zeros(len(x))), crs=25832)
 
 
-def allocate(status, ages, homes, day, sites, radius=5):
+def allocate(status, ages, homes, day, sites, radius=5, diagnostics=None):
     persons = points(dict(person_id=range(len(status)), P_TAET=status, age=ages, home_rs7=1), homes)
     day = pd.DataFrame(day, columns=["person_id", "location_id", "routed_level"])
     roles = classify_education_roles(persons, day)
@@ -22,7 +22,8 @@ def allocate(status, ages, homes, day, sites, radius=5):
     levels = set(schools.level)
     cfg = dict(slope_by_level=dict.fromkeys(levels, -0.5), max_radius_km_by_level=dict.fromkeys(levels, radius),
                bbs_share=0, bbs_share_by_age={17: 1})
-    return allocate_regular_schools(roles, persons, schools[schools.level != "kindergarten"], kita, cfg, 1234)
+    return allocate_regular_schools(roles, persons, schools[schools.level != "kindergarten"], kita, cfg, 1234,
+                                    diagnostics=diagnostics)
 
 
 @pytest.mark.parametrize("level,status,age", [("grundschule", 9, 8), ("kindergarten", 16, 4)])
@@ -78,13 +79,29 @@ def test_retained_membership_at_actual_level_when_no_supplement_is_needed():
     assert counts.at["oberstufe", "retained"] == counts.at["oberstufe", "target"] == 1
     assert counts.at["sekundar_1", "retained"] == counts.at["sekundar_1", "target"] == 0
 
-def test_bbs_moves_flexible_apprentice_to_leave_only_reachable_site_for_pupil():
-    supp, balance = allocate([8, 9], [18, 17], [0, -1000], [],
-                             [("A", "bbs", 1, 0), ("B", "bbs", 1, 5000)])
+def test_bbs_moves_flexible_apprentice_to_leave_only_reachable_site_for_pupil(caplog):
+    diagnostics = {}
+    supp, balance = allocate([8, 9], [18, 17], [0, -6000], [],
+                             [("A", "bbs", 1, 0), ("B", "bbs", 1, 5000)], diagnostics=diagnostics)
     assert supp.education_regular_location_id.tolist() == ["B", "A"]
     assert balance.distance_assigned.tolist() == [0, 1]
     assert balance.quota_assigned.tolist() == [1, 0]
     assert balance.target_minus_achieved.tolist() == [0, 0]
+    assert diagnostics["bbs"]["blocked"] == diagnostics["bbs_adult"]["reassigned"] == 1
+    assert diagnostics["bbs"]["nearest_school"] == 1
+    assert diagnostics["bbs"]["reassigned"] == diagnostics["bbs_adult"]["blocked"] == 0
+    assert diagnostics["bbs"]["repair_share"] == diagnostics["bbs_adult"]["repair_share"] == 1
+    assert any(r.levelname == "WARNING" and "repair" in r.message for r in caplog.records)
+
+
+def test_scarce_nearby_vocational_places_are_drawn_in_seeded_order():
+    # Within the large radius the distant site has negligible weight until the near site fills.
+    args = ([8] * 16, [18] * 16, [0] * 16, [], [("A", "bbs", 1, 0), ("B", "bbs", 1, 100000)])
+    first, _ = allocate(*args, radius=110)
+    near = first.loc[first.education_regular_location_id.eq("A"), "person_id"]
+    assert len(near) == 8 and near.max() >= 8
+    repeat, _ = allocate(*args, radius=110)
+    pd.testing.assert_frame_equal(first, repeat)
 
 
 @pytest.mark.parametrize("fixed", [2, 3])

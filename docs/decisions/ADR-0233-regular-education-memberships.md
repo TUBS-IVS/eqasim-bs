@@ -9,7 +9,11 @@ level, recording conflicts. Adult-learning visits supply no evidence of a regula
 
 Draw missing Kita and school places within the existing distance limits and residual facility quotas. The capacity
 weights are assumed to describe relative places for the whole cohort. Retained assignments can exceed a quota.
-Both vocational routes share one physical capacity. For universities fit the resident stock table to the sampled
+Both vocational routes share one physical capacity. A seeded permutation within each route sets the order
+in which people can claim scarce places. When the weighted draw blocks, maximum flow can move earlier
+assignments within their allowed destinations. This repair enforces feasibility without distance weights.
+Report separately who needed a first place through repair and who changed sites during repair.
+For universities fit the resident stock table to the sampled
 membership population, retain day buildings and assign the residual within the home Kreis using home distance.
 Count unsupported origins and unavailable buildings explicitly. These balances check allocation against its own
 input. They do not measure agreement with an independent survey. Report modelled external students separately.

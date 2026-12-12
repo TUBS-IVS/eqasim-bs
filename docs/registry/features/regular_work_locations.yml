@@ -37,6 +37,9 @@ code_paths:
 - braunschweig/synthesis/regular_locations/roles.py
 - braunschweig/synthesis/regular_locations/fixed_workplace.py
 - braunschweig/synthesis/regular_locations/work_allocation.py
+- braunschweig/synthesis/regular_locations/education_roles.py
+- braunschweig/synthesis/regular_locations/school_allocation.py
+- braunschweig/synthesis/regular_locations/university_allocation.py
 - braunschweig/synthesis/regular_locations/stage.py
 - braunschweig/synthesis/regular_locations/output.py
 - braunschweig/synthesis/commute_day/output_day.py

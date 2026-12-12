@@ -577,7 +577,7 @@ def education_export():
         school = gpd.GeoDataFrame({"school_id": ["school"], "level": ["grundschule"], "capacity": [10]},
                                   geometry=points, crs=points.crs)
         frames.update({STAGE.SCHOOLS: school, STAGE.KITA: school.rename(columns={"school_id": "location_id"}).iloc[:0],
-                       STAGE.REGIOSTAR: pd.DataFrame({"commune_id": [BS], "regiostar7": [71]}),
+                       STAGE.REGIOSTAR: pd.DataFrame({"commune_id": [WOB], "regiostar7": [71]}),
                        STAGE.UNIVERSITIES: school.rename(columns={"school_id": "location_id"}).assign(
                            destination_id="campus", scope="local"),
                        STAGE.STUDENTS: {"persons": pd.DataFrame({"person_id": [200], "orig_ars5": ["03154"],
@@ -590,6 +590,7 @@ def education_export():
         settings = {"random_seed": 1234, "cordon_enabled": True, "education_gravity_enabled": True,
                     "data_path": str(REPO / "eqasim-data/data"), STAGE.KEY_EDUCATION: enabled,
                     STAGE.flows.KEY_FLOWS_ENABLED: flows_enabled,
+                    "education_gravity_slope_by_level_rs7": {"grundschule": {71: -0.3}},
                     STAGE.KEY_FIXED_WORKPLACE_SOURCE: "none"}
         recorder = _ConfigureRecorder(settings)
         STAGE.configure(recorder)
@@ -623,6 +624,12 @@ def test_education_switch_through_register_output_and_population_xml(tmp_path, e
     off_dir, on_dir = tmp_path / "off", tmp_path / "on"
     off, off_xml = education_export(off_dir, False)
     on, on_xml = education_export(on_dir, True)
+    with (on_dir / STAGE.REPORT_NAME).open(encoding="utf-8") as handle:
+        education = json.load(handle)["education_allocation"]
+    assert education["home_regiostar_missing"] == 1
+    assert education["schools"]["grundschule"]["scalar_slope_fallback"] == 1
+    assert education["schools"]["grundschule"]["supplements"] == 1
+    assert education["university"]["unresolved"] == 0
     assert b"<plan" in off_xml and b"w_bs_1" in off_xml and b"school" in off_xml and on_xml == off_xml
     assert "education_role" not in off and on.loc[2, "education_regular_location_id"] == "school"
     assert on.loc[3, "education_assignment_source"] == "retained" and on.loc[3, "education_day_level_conflict"]

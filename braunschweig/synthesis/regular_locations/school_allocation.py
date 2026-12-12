@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
+import logging
 
 import numpy as np
 import pandas as pd
@@ -13,13 +14,14 @@ from braunschweig.data.schools.typing import SCHOOL_LEVELS
 from braunschweig.synthesis.locations.education_gravity import (
     _largest_remainder, _xy, bbs_share_vector, slope_vector_for_level,
 )
-from braunschweig.synthesis.locations.education_gravity_model import _log_fallback
+from braunschweig.synthesis.locations.education_gravity_model import FALLBACK_WARN_SHARE, _log_fallback
 from braunschweig.synthesis.locations.education_routing import ADULT_MIN_AGE, BBS_ADULT, age_to_level
 
 _LOCATION = "education_regular_location_id"
 _LEVEL = "education_regular_level"
 _KITA = "kindergarten"
 _BATCH = 256
+logger = logging.getLogger(__name__)
 # Separate the register draw from the day RNG and the university register stream.
 _SCHOOL_STREAM = 0x5343484C
 _BALANCE_COLUMNS = ["level", "location_id", "capacity", "target", "retained", "fixed_overage",
@@ -56,6 +58,7 @@ def _repair(groups, remaining, choice, level):
 def _draw_quotas(pupils, vocational, sites, quotas, cfg, level, rng):
     """Draw both routes against shared places and repair blocked assignments across routes."""
     pupils = pupils.iloc[rng.permutation(len(pupils))]
+    vocational = vocational.iloc[rng.permutation(len(vocational))]
     index = vocational.index.append(pupils.index)
     coords = _xy(sites)
     capacity = sites.capacity.to_numpy()
@@ -63,15 +66,21 @@ def _draw_quotas(pupils, vocational, sites, quotas, cfg, level, rng):
     remaining = quotas.copy()
     choice = np.full(len(index), -1)
     groups = defaultdict(list)
-    for route, people, offset in ((BBS_ADULT, vocational, 0), (level, pupils, len(vocational))):
+    routes = ((BBS_ADULT, vocational, 0), (level, pupils, len(vocational)))
+    counts = {}
+    for route, people, offset in routes:
         if people.empty:
             continue
         homes = _xy(people)
+        scalar_fallback = 0
         if route == BBS_ADULT:
             slopes = np.full(len(people), cfg["slope_by_level"][level])
         else:
             slopes = slope_vector_for_level(level, people.home_rs7, cfg.get("slope_by_level_rs7"),
                                             cfg["slope_by_level"])
+            overrides = (cfg.get("slope_by_level_rs7") or {}).get(level)
+            if overrides is not None:
+                scalar_fallback = int((~people.home_rs7.isin([int(code) for code in overrides])).sum())
         fallback = 0
         for start in range(0, len(people), _BATCH):
             distances = cdist(homes[start:start + _BATCH], coords) / 1000
@@ -92,12 +101,29 @@ def _draw_quotas(pupils, vocational, sites, quotas, cfg, level, rng):
                     remaining[j] -= 1
                 groups[(choice[i], options[k].tobytes())].append(i)
         _log_fallback(f"regular education:{route}", len(people), fallback, "nearest-school")
+        counts[route] = {"supplements": len(people), "nearest_school": fallback,
+                         "scalar_slope_fallback": scalar_fallback}
+    before_repair = choice.copy()
     if (choice < 0).any():
         _repair(groups, remaining, choice, level)
-    return pd.Series(sites.index.to_numpy()[choice], index=index)
+    for route, people, offset in routes:
+        if people.empty:
+            continue
+        rows = slice(offset, offset + len(people))
+        original = before_repair[rows]
+        blocked = int((original < 0).sum())
+        reassigned = int(((original >= 0) & (original != choice[rows])).sum())
+        touched = blocked + reassigned
+        share = touched / len(people)
+        counts[route].update(blocked=blocked, reassigned=reassigned, repair_share=share)
+        log = logger.warning if share > cfg.get("fallback_warn_share", FALLBACK_WARN_SHARE) else logger.info
+        log("Regular school %s: %d/%d kept their draw; quota repair placed %d blocked and moved %d "
+            "(%.1f%% of supplements affected)", route, len(people) - touched, len(people),
+            blocked, reassigned, 100 * share)
+    return pd.Series(sites.index.to_numpy()[choice], index=index), counts
 
 
-def allocate_regular_schools(roles, persons, schools, kita, cfg, random_seed):
+def allocate_regular_schools(roles, persons, schools, kita, cfg, random_seed, *, diagnostics=None):
     """Return (new memberships, facility balance), with no edits to the day or the role frame.
 
     roles is the output of classify_education_roles. persons supplies person_id, age, home_rs7 and
@@ -105,6 +131,7 @@ def allocate_regular_schools(roles, persons, schools, kita, cfg, random_seed):
     kita are the day-stage facility frames. cfg uses the resolved day-stage slope, radius and
     upper-secondary share keys. Balance is keyed by (level, location_id); both BBS routes use
     the same physical capacity. The balance counts final assignments separately for each route.
+    When supplied, diagnostics receives counts for each route with supplements.
     """
     for frame in (persons, schools, kita):
         if frame.crs is None or frame.crs.to_epsg() != 25832:
@@ -150,8 +177,10 @@ def allocate_regular_schools(roles, persons, schools, kita, cfg, random_seed):
         balance["distance_assigned"] = 0
         balance["quota_assigned"] = 0
         if len(quota_people) or len(vocational):
-            assigned = _draw_quotas(quota_people, vocational, sites, balance.residual_quota.to_numpy(dtype=np.int64),
-                                    cfg, level, rng)
+            assigned, counts = _draw_quotas(quota_people, vocational, sites,
+                                            balance.residual_quota.to_numpy(dtype=np.int64), cfg, level, rng)
+            if diagnostics is not None:
+                diagnostics.update(counts)
             location_ids.loc[assigned.index] = assigned
             for column, cohort in (("distance_assigned", vocational), ("quota_assigned", quota_people)):
                 balance[column] = assigned.loc[cohort.index].value_counts().reindex(sites.index, fill_value=0)
