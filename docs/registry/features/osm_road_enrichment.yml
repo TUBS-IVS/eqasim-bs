@@ -15,7 +15,10 @@ description: >-
   resolve unmarked through lanes using corroborated lane signs and repeated signs or a mapped
   widening for storage. Distinct signed destinations on both branches can resolve a fork without
   per-lane route numbers. The audit records signs, storage evidence and unresolved cases.
+  For automatic GTFS dates, preparation uses the service day selected by pt2matsim.
+  Both road settings share the same GTFS conversion and service-day metadata.
 stages:
+- matsim.scenario.supply.gtfs
 - matsim.scenario.supply.osm
 - matsim.scenario.supply.processed
 - matsim.simulation.prepare
@@ -35,6 +38,8 @@ introduced:
   adr: ADR-0234
 detail_doc: docs/decisions/ADR-0235-bind-osm-road-rules-to-the-prepared-scenario.md
 code_paths:
+- matsim/scenario/supply/gtfs.py
+- braunschweig/matsim/scenario/supply_gtfs.py
 - braunschweig/matsim/scenario/osm_road_source.py
 - braunschweig/matsim/scenario/osm_road_attributes.py
 - matsim/scenario/supply/osm.py
@@ -45,6 +50,7 @@ code_paths:
 - matsim/output.py
 evidence:
   tests:
+  - tests/test_supply_gtfs_stage.py
   - tests/test_osm_road_source.py
   - tests/test_osm_road_attributes.py
   - tests/test_network_speed_cap.py

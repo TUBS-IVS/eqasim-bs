@@ -65,7 +65,8 @@ def _launch_java(monkeypatch, tmp_path, *, java_memory, budget_gb, driver_rss_gb
     launched = []
 
     class _Popen:
-        def __init__(self, command_line, cwd=None):
+        def __init__(self, command_line, cwd=None, stdout=None):
+            assert stdout is None  # Ordinary JVM launches inherit the driver's stdout.
             launched.append(list(command_line))
 
     # java.py reaches subprocess and shutil through these two names only; replacing them in the module
