@@ -154,20 +154,29 @@ def _run(script, monkeypatch, root, inputs, release_id="t1", extra=(), employees
 
 
 @pytest.fixture(scope="module")
-def release_dir(script, tmp_path_factory):
+def standard_inputs(tmp_path_factory):
+    """Build the standard GeoPackages and reference tables once for this module."""
+    return _write_inputs(tmp_path_factory.mktemp("workplace_inputs"))
+
+
+@pytest.fixture
+def inputs(standard_inputs, tmp_path):
+    """Each test that edits a layer or a table gets private copies of the input files."""
+    return {key: Path(shutil.copyfile(path, tmp_path / path.name)) for key, path in standard_inputs.items()}
+
+
+@pytest.fixture(scope="module")
+def release_dir(script, tmp_path_factory, standard_inputs):
     """Default release for tests that only read its generated files."""
     root = tmp_path_factory.mktemp("workplace_release")
     with pytest.MonkeyPatch.context() as patch:
-        return _run(script, patch, root, _write_inputs(root))
+        return _run(script, patch, root, standard_inputs)
 
 
-def test_release_holds_every_delivered_row_and_column_and_changes_only_the_work_weight(
-        script, monkeypatch, tmp_path):
-    inputs = _write_inputs(tmp_path)
-    out = _run(script, monkeypatch, tmp_path, inputs)
-    release_path = out / "workplace_potentials.gpkg"
+def test_release_holds_every_delivered_row_and_column_and_changes_only_the_work_weight(standard_inputs, release_dir):
+    release_path = release_dir / "workplace_potentials.gpkg"
     assert [name for name, _ in pyogrio.list_layers(release_path)] == ["buildings"]
-    delivered = gpd.read_file(inputs["potentials"], layer="buildings")
+    delivered = gpd.read_file(standard_inputs["potentials"], layer="buildings")
     release = gpd.read_file(release_path, layer="buildings")
     assert release.crs == delivered.crs and list(release.columns) == list(delivered.columns)
     for column in delivered.columns.drop(WORK):
@@ -178,15 +187,13 @@ def test_release_holds_every_delivered_row_and_column_and_changes_only_the_work_
     assert not (release[WORK] == delivered[WORK]).all()
 
 
-def test_release_refuses_an_existing_directory(script, monkeypatch, tmp_path):
-    inputs = _write_inputs(tmp_path)
+def test_release_refuses_an_existing_directory(script, monkeypatch, tmp_path, inputs):
     (tmp_path / "releases" / "t1").mkdir(parents=True)
     with pytest.raises(FileExistsError):
         _run(script, monkeypatch, tmp_path, inputs)
 
 
-def test_release_json_lists_every_input_and_output_with_its_hash(script, monkeypatch, tmp_path):
-    inputs = _write_inputs(tmp_path)
+def test_release_json_lists_every_input_and_output_with_its_hash(script, monkeypatch, tmp_path, inputs):
     # A committed table in a Windows checkout has CRLF line endings: its recorded hash must be the one of the
     # committed (LF) text, as in the cache tokens of the stages.
     lf = inputs["pinned"].read_bytes().replace(b"\r\n", b"\n")
@@ -253,8 +260,7 @@ def test_release_reopens_with_the_model_loader(release_dir):
     assert len(loaded) == len(ID) and loaded["potential_work"].sum() == pytest.approx(1000.0)
 
 
-def test_two_runs_give_identical_weights(script, monkeypatch, tmp_path):
-    inputs = _write_inputs(tmp_path)
+def test_two_runs_give_identical_weights(script, monkeypatch, tmp_path, inputs):
     first = _run(script, monkeypatch, tmp_path, inputs, "t1")
     second = _run(script, monkeypatch, tmp_path, inputs, "t2")
     weights = [gpd.read_file(o / "workplace_potentials.gpkg", layer="buildings")[WORK].to_numpy()
@@ -263,8 +269,8 @@ def test_two_runs_give_identical_weights(script, monkeypatch, tmp_path):
     assert (first / "building_changes.csv").read_bytes() == (second / "building_changes.csv").read_bytes()
 
 
-def test_delivered_totals_keep_every_district_sum(script, monkeypatch, tmp_path):
-    out = _run(script, monkeypatch, tmp_path, _write_inputs(tmp_path), extra=("--kreis-totals", "delivered"))
+def test_delivered_totals_keep_every_district_sum(script, monkeypatch, tmp_path, inputs):
+    out = _run(script, monkeypatch, tmp_path, inputs, extra=("--kreis-totals", "delivered"))
     totals = json.loads((out / "release.json").read_text(encoding="utf-8"))["totals"]
     assert totals["work_weight_after"] == pytest.approx(totals["work_weight_before"])
 
@@ -294,8 +300,7 @@ def test_handover_names_the_pinned_and_the_review_sites(release_dir):
     assert "reference date 2025-06-30, read from the workbook" in text and "`is_estimated`" in text
 
 
-def test_list_buildings_prints_the_positive_buildings_inside_an_outline(script, tmp_path, capsys):
-    inputs = _write_inputs(tmp_path)
+def test_list_buildings_prints_the_positive_buildings_inside_an_outline(script, tmp_path, capsys, inputs):
     outline = gpd.GeoDataFrame({"Standort": ["Site A", "Site B"]},
                                geometry=[_square(50, 50, 400), _square(1050, 50, 400)],
                                crs="EPSG:25832").to_crs("EPSG:4326")
@@ -354,8 +359,7 @@ def test_a_heavy_building_on_the_fallback_raises_although_few_buildings_are_on_i
 
 
 def test_a_failure_while_the_release_is_written_leaves_no_directory_and_no_staging_folder(
-        script, monkeypatch, tmp_path):
-    inputs = _write_inputs(tmp_path)
+        script, monkeypatch, tmp_path, inputs):
 
     def broken_loader(path):
         raise RuntimeError("the model loader refuses the release")
@@ -368,8 +372,7 @@ def test_a_failure_while_the_release_is_written_leaves_no_directory_and_no_stagi
     assert list(releases.iterdir()) == []  # no .t1.partial-* staging folder either
 
 
-def test_a_directory_that_appears_before_the_final_rename_is_not_replaced(script, monkeypatch, tmp_path):
-    inputs = _write_inputs(tmp_path)
+def test_a_directory_that_appears_before_the_final_rename_is_not_replaced(script, monkeypatch, tmp_path, inputs):
     original = script._write_release
 
     def write_then_collide(ctx, staging):
@@ -393,8 +396,7 @@ def test_the_unplaced_bound_is_a_flag_and_is_kept_in_the_manifest(script, monkey
     assert manifest["no_building"]["ags"] == ["03151002"]
 
 
-def test_a_reference_year_that_is_not_a_year_raises_and_names_the_site(script, monkeypatch, tmp_path):
-    inputs = _write_inputs(tmp_path)
+def test_a_reference_year_that_is_not_a_year_raises_and_names_the_site(script, monkeypatch, tmp_path, inputs):
     table = pd.read_csv(inputs["pinned"], dtype=str, keep_default_na=False)
     table.loc[table["site_id"] == "site_x", "reference_year"] = "2025-12-31"
     table.to_csv(inputs["pinned"], index=False)
@@ -438,8 +440,8 @@ def test_fill_factor_flags_cover_below_inside_edges_above_and_missing(script):
         "below_0.5", "", "", "", "above_2", ""]
 
 
-def test_fill_factor_review_bounds_are_a_cli_option(script, monkeypatch, tmp_path):
-    out = _run(script, monkeypatch, tmp_path, _write_inputs(tmp_path),
+def test_fill_factor_review_bounds_are_a_cli_option(script, monkeypatch, tmp_path, inputs):
+    out = _run(script, monkeypatch, tmp_path, inputs,
                extra=("--fill-factor-review-bounds", "0.5", "100"))
     ledger = pd.read_csv(out / "municipality_ledger.csv", dtype={"ags": str}, keep_default_na=False)
     assert (ledger["fill_factor_flag"] == "").all()
@@ -449,7 +451,7 @@ def test_fill_factor_review_bounds_are_a_cli_option(script, monkeypatch, tmp_pat
     assert manifest["parameters"]["fill_factor_review_bounds"] == [0.5, 100.0]
 
 
-def test_a_municipal_total_that_is_not_met_raises_and_names_the_municipality(script, monkeypatch, tmp_path):
+def test_a_municipal_total_that_is_not_met_raises_and_names_the_municipality(script, monkeypatch, tmp_path, inputs):
     real = script.rules.apply_controls
 
     def broken(*args, **kwargs):
@@ -458,7 +460,6 @@ def test_a_municipal_total_that_is_not_met_raises_and_names_the_municipality(scr
         return controlled, ledger
 
     monkeypatch.setattr(script.rules, "apply_controls", broken)
-    inputs = _write_inputs(tmp_path)
     monkeypatch.setattr(script, "read_municipal_employees", _stub_reader(script, _employees))
     with pytest.raises(RuntimeError, match="03151001"):
         script.main([
@@ -477,10 +478,8 @@ def test_a_polygon_layer_without_municipality_names_raises_and_names_the_layer(
 
 
 def test_the_handover_states_that_the_no_total_weight_mixes_two_universes_with_etr_totals(
-        script, monkeypatch, tmp_path):
-    inputs = _write_inputs(tmp_path)
-    etr = " ".join((_run(script, monkeypatch, tmp_path, inputs, "t1") / "HANDOVER.md").read_text(
-        encoding="utf-8").split())
+        script, monkeypatch, tmp_path, inputs, release_dir):
+    etr = " ".join((release_dir / "HANDOVER.md").read_text(encoding="utf-8").split())
     delivered = " ".join((_run(script, monkeypatch, tmp_path, inputs, "t2", ("--kreis-totals", "delivered"))
                           / "HANDOVER.md").read_text(encoding="utf-8").split())
     assert "mixes the two universes" in etr and "no_total_weight_kept" in etr
@@ -568,8 +567,7 @@ def test_read_municipal_employees_honours_the_kreise_argument(script, tmp_path):
 
 
 def test_delivered_ids_polygon_keys_and_municipalities_are_named_when_they_are_wrong(
-        script, monkeypatch, tmp_path):
-    inputs = _write_inputs(tmp_path)
+        script, monkeypatch, tmp_path, inputs):
     duplicated = gpd.read_file(inputs["potentials"], layer="buildings")
     duplicated.loc[1, "building_id"] = "DENI01"
     duplicated.to_file(inputs["potentials"], layer="buildings", driver="GPKG")
@@ -601,10 +599,9 @@ def _set_site(inputs, **values):
 
 
 def test_a_district_whose_total_reaches_no_building_raises_before_anything_is_written(
-        script, monkeypatch, tmp_path):
+        script, monkeypatch, tmp_path, inputs):
     # No municipality has a positive value: every building keeps its weight (67 in all) and the district
     # total of 1000 would silently vanish from the release.
-    inputs = _write_inputs(tmp_path)
     _set_site(inputs, status="review")
     no_values = lambda *a, **k: _employees(None, None).assign(weight=0)  # noqa: E731
     with pytest.raises(RuntimeError, match=r"Kreis 03151: total 1,000.00, weight after 67.00"):
@@ -624,8 +621,7 @@ def test_the_unplaced_share_is_a_share_of_the_whole_district_total(script, monke
     assert district["weight_after"] + district["unplaced_target"] == pytest.approx(1000.0)
 
 
-def test_supplier_columns_named_like_the_join_keys_reach_the_release_unchanged(script, monkeypatch, tmp_path):
-    inputs = _write_inputs(tmp_path)
+def test_supplier_columns_named_like_the_join_keys_reach_the_release_unchanged(script, monkeypatch, tmp_path, inputs):
     delivered = gpd.read_file(inputs["potentials"], layer="buildings")
     delivered["ags"] = ["supplier-a", "supplier-b", "supplier-c", "supplier-d"]
     delivered["kreis"] = ["k1", "k2", "k3", "k4"]
@@ -646,8 +642,7 @@ def test_supplier_columns_named_like_the_join_keys_reach_the_release_unchanged(s
     ("20", "yes", (), None),                                          # the named exception
 ])
 def test_a_rule_that_would_lower_a_lower_bound_site_stops_for_review(
-        script, monkeypatch, tmp_path, headcount, accepted, extra, conflict):
-    inputs = _write_inputs(tmp_path)
+        script, monkeypatch, tmp_path, headcount, accepted, extra, conflict, inputs):
     _set_site(inputs, bound="lower bound", headcount=headcount, below_delivered_weight_accepted=accepted)
     if conflict:
         with pytest.raises(RuntimeError, match=rf"site_x.*{conflict}"):
@@ -658,8 +653,7 @@ def test_a_rule_that_would_lower_a_lower_bound_site_stops_for_review(
         assert pd.read_csv(out / "pinned_sites_applied.csv")["weight_after"].tolist() == [20.0]
 
 
-def test_the_lowering_mark_on_a_row_that_is_no_applied_lower_bound_raises(script, monkeypatch, tmp_path):
-    inputs = _write_inputs(tmp_path)
+def test_the_lowering_mark_on_a_row_that_is_no_applied_lower_bound_raises(script, monkeypatch, tmp_path, inputs):
     _set_site(inputs, below_delivered_weight_accepted="yes")  # bound "reported": the mark means nothing
     with pytest.raises(ValueError, match="site_x"):
         _run(script, monkeypatch, tmp_path, inputs)
@@ -683,14 +677,14 @@ def test_read_municipal_employees_refuses_what_it_cannot_read_safely(script, tmp
 
 
 def test_stage_bounds_missing_from_the_config_fall_back_to_the_stage_defaults(
-        script, monkeypatch, tmp_path, caplog):
+        script, monkeypatch, tmp_path, caplog, inputs):
     # The employees stage owns the defaults of its two bounds; a config without the keys gives those with a
     # warning, and the release says so.
     from braunschweig.data.census import employees
     config = tmp_path / "config_without_bounds.yml"
     config.write_text("config:\n  data_path: somewhere\n", encoding="utf-8")
     with caplog.at_level(logging.WARNING, logger="prepare_workplace_potentials"):
-        out = _run(script, monkeypatch, tmp_path, _write_inputs(tmp_path),
+        out = _run(script, monkeypatch, tmp_path, inputs,
                    extra=("--production-config", str(config)))
     warned = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
     for key in (script.MAX_ESTIMATED_SHARE_KEY, script.MAX_UNEXPLAINED_RESIDUAL_SHARE_KEY):
@@ -705,7 +699,7 @@ def test_stage_bounds_missing_from_the_config_fall_back_to_the_stage_defaults(
                for source in manifest["bounds_source"].values())
 
 
-def test_a_bound_set_by_a_run_overlay_raises_unless_the_flag_overrides_it(script, monkeypatch, tmp_path):
+def test_a_bound_set_by_a_run_overlay_raises_unless_the_flag_overrides_it(script, monkeypatch, tmp_path, inputs):
     # The script reads only the base config: a run overlay that sets a bound makes its value ambiguous.
     config_dir = tmp_path / "configs"
     (config_dir / "overlays").mkdir(parents=True)
@@ -714,7 +708,6 @@ def test_a_bound_set_by_a_run_overlay_raises_unless_the_flag_overrides_it(script
                       f"  {script.MAX_UNEXPLAINED_RESIDUAL_SHARE_KEY}: 0.01\n", encoding="utf-8")
     (config_dir / "overlays" / "run_a.yml").write_text(
         f"config:\n  {script.MAX_ESTIMATED_SHARE_KEY}: 0.05\n", encoding="utf-8")
-    inputs = _write_inputs(tmp_path)
     with pytest.raises(ValueError, match="run_a.yml"):
         _run(script, monkeypatch, tmp_path, inputs, extra=("--production-config", str(config)))
     out = _run(script, monkeypatch, tmp_path, inputs, extra=(
