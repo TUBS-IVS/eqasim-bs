@@ -130,7 +130,7 @@ def _work_population(register):
 
 
 def education_reports(register, facilities, sites):
-    """Count memberships by actual level and home district. Adult courses are day visits only."""
+    """Build the membership and allocation reports from the register stage."""
     group = ["residence_group", "home_district"]
     members = register.loc[register.education_role.notna() & register.education_role.ne("none")].copy()
     members["level"] = members.education_regular_level
@@ -140,14 +140,23 @@ def education_reports(register, facilities, sites):
     coverage = members.groupby([*group, "level", "education_assignment_source"], dropna=False).size().unstack(
         fill_value=0).reindex(columns=sources, fill_value=0)
     coverage["eligible"] = coverage.sum(axis=1)
-    visits = register.loc[register.education_day_level.eq("adult_education")].groupby(group).size().rename("visits")
     external = members.loc[members.education_role_source.eq("modelled_incommuter")]
     external = external.groupby(["home_district", "education_site_id"]).size().rename("modelled_incommuter")
     external.index.names = ["home_ars5", "destination_id"]
     sites = sites.set_index(["home_ars5", "destination_id"]).join(external, how="outer").fillna(0).reset_index()
     totals = sites.groupby("destination_id", dropna=False).sum(numeric_only=True).reset_index()
-    return {_EDUCATION_COVERAGE: coverage.reset_index(), _ADULT_COURSE_VISITS: visits.reset_index(),
+    return {_EDUCATION_COVERAGE: coverage.reset_index(),
             _FACILITY_BALANCE: facilities, _UNIVERSITY_BY_ORIGIN_SITE: sites, _UNIVERSITY_BY_SITE: totals}
+
+
+def _adult_course_visits(register, day_activities):
+    """Count finished education activities for residents routed to an adult course, by home district."""
+    group = ["residence_group", "home_district"]
+    routed = register.loc[register.residence_group.eq("resident") & register.education_day_level.eq("adult_education"),
+                          ["person_id", *group]]
+    activities = day_activities.loc[day_activities.purpose.eq("education"), ["person_id"]]
+    visits = activities.merge(routed, on="person_id", validate="many_to_one")
+    return visits.groupby(group, dropna=False).size().rename("visits").reset_index()
 
 
 def register_counts(register: pd.DataFrame) -> dict:
@@ -258,13 +267,15 @@ def _provenance_header(file_name: str, what: str, register: pd.DataFrame, proven
     if missing:
         raise ValueError(f"{_LOG_TAG} the report provenance lacks the key(s) {missing}")
     counts = register["residence_group"].value_counts()
+    version = _schema_version(register)
+    population_label = "Persons in the work population" if version == EDUCATION_SCHEMA_VERSION else "Persons in the register"
     lines = [
         f"# {file_name}: {what}",
         "# Regular work locations (issue #203); source: the register of braunschweig.synthesis.regular_locations.stage.",
         f"# Output prefix: {provenance['output_prefix']}",
-        f"# Register schema version {_schema_version(register)}; random seed {provenance['random_seed']}",
+        f"# Register schema version {version}; random seed {provenance['random_seed']}",
         f"# Population counted: {provenance['population']}",
-        "# Persons in the register: " + ", ".join(
+        f"# {population_label}: " + ", ".join(
             f"{'residents' if g == RESIDENCE_GROUPS[0] else 'incommuters'} {int(counts.get(g, 0))}"
             for g in RESIDENCE_GROUPS),
     ]
@@ -344,9 +355,11 @@ def _by_site(register: pd.DataFrame) -> pd.DataFrame:
     return out.drop(columns="_o").reset_index(drop=True)
 
 
-def write_reports(register: pd.DataFrame, balance: pd.DataFrame, directory: str, *, provenance: dict, education_reports=None) -> list[str]:
+def write_reports(register: pd.DataFrame, balance: pd.DataFrame, directory: str, *, provenance: dict,
+                  education_reports=None, day_activities=None) -> list[str]:
     """Write the work and active education reports and return their paths.
 
+    Active education reports take their course visits from the finished resident day in ``day_activities``.
     A work-only re-export removes the five education reports from a previous schema-2 export.
 
     ``directory`` is ``<output_path>/analysis/regular_locations`` (created); every file starts with ``#`` lines naming
@@ -363,6 +376,11 @@ def write_reports(register: pd.DataFrame, balance: pd.DataFrame, directory: str,
     ``commute_day_state`` outside :data:`COMMUTE_DAY_STATES`.
     """
     _check_register(register)
+    if education_reports is not None:
+        if day_activities is None:
+            raise ValueError("The adult course report requires the finished day activities")
+        visits = _adult_course_visits(register, day_activities)
+        education_reports = {**education_reports, _ADULT_COURSE_VISITS: visits}
     os.makedirs(directory, exist_ok=True)
     register = _work_population(register)
     coverage, by_site = _coverage(register), _by_site(register)
@@ -383,8 +401,14 @@ def write_reports(register: pd.DataFrame, balance: pd.DataFrame, directory: str,
             (Path(directory) / name).unlink(missing_ok=True)
     for name, frame in (education_reports or {}).items():
         header = (f"# {name}; regular education locations schema {EDUCATION_SCHEMA_VERSION}; "
-                  f"output prefix {provenance['output_prefix']}; seed {provenance['random_seed']}\n"
-                  "# Modelled memberships; university targets use the resident allocation stock table.\n")
+                  f"output prefix {provenance['output_prefix']}; seed {provenance['random_seed']}\n")
+        if name == _ADULT_COURSE_VISITS:
+            header += ("# Population: residents with education_day_level adult_education in the register, "
+                       "grouped by home district.\n"
+                       "# Source: synthesis.population.activities.simulated. Unit: one visit per education "
+                       "activity on the finished model day.\n")
+        else:
+            header += "# Modelled memberships; university targets use the resident allocation stock table.\n"
         path = os.path.join(directory, name)
         _write_csv(path, header, frame)
         paths.append(path)

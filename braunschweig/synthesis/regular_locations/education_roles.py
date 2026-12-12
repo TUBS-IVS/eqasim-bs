@@ -90,7 +90,7 @@ def classify_education_roles(persons: pd.DataFrame, day_education: pd.DataFrame)
     n_roles = int(has_role.sum())
     logger.info(
         "[regular education roles] %d residents, %d role holders: %d from status, %d from school age (%.1f%%); "
-        "%d retained, %d supplement eligible; %d role/day level conflicts, %d adult-education visits",
+        "%d retained, %d supplement eligible; %d role/day level conflicts, %d adult-education day assignments",
         len(residents), n_roles, n_roles - by_age.sum(), by_age.sum(),
         100.0 * by_age.sum() / n_roles if n_roles else 0.0, retained.sum(), eligible.sum(),
         conflict.sum(), level.eq(ADULT_EDUCATION).sum(),

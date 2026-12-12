@@ -39,8 +39,9 @@ Aliased to ``synthesis.output``. Two things distinguish it from the vendored
 6. **The register of regular work locations** (issue #203). With ``braunschweig.regular_locations.enabled`` true the
    stage requests ``braunschweig.synthesis.regular_locations.stage`` and, after every writer above, writes
    ``<prefix>regular_locations.parquet`` and its JSON sidecar through
-   ``braunschweig.synthesis.regular_locations.output.write_register``, then its three report CSVs under
-   ``<output_path>/analysis/regular_locations/`` through ``...output.write_reports``. No other file changes. With the
+   ``braunschweig.synthesis.regular_locations.output.write_register``, then its work and active education reports under
+   ``<output_path>/analysis/regular_locations/`` through ``...output.write_reports``. Adult course visits use the same finished
+   activities as the synthesis export. With the
    flag false the stage is not requested and nothing of the register is written.
 
 The eqasim writer itself is NOT re-implemented: ``configure`` and ``execute`` are the vendored
@@ -450,7 +451,7 @@ def execute(context):
             provenance={"output_prefix": context.config("output_prefix"),
                         "random_seed": regular["diagnostics"].get("random_seed"),
                         "population": REGULAR_LOCATIONS_REPORT_POPULATION},
-            education_reports=regular.get("education_reports"))
+            education_reports=regular.get("education_reports"), day_activities=day_activities)
     else:
         logger.info("%s %s is false -- no register of regular work locations is written.", _LOG_TAG,
                     KEY_REGULAR_LOCATIONS_ENABLED)

@@ -20,7 +20,8 @@ description: 'A sink stage with one register row per resident (role holder or no
   by synthesis.output while braunschweig.regular_locations.enabled is true; it needs work_building_potentials true
   and raises in configure otherwise. The script scripts/regular_work_site_comparison.py compares the written register
   with the plans of one site. With education_enabled and the routed student-flows day configuration the stage adds
-  education membership columns and education_reports (coverage, course visits, facility and university balances).
+  education membership columns and education_reports (coverage, facility and university balances). The output stage counts resident adult course
+  visits from finished education activities and the routed level in the register.
   ADR-0233 defines scope and legacy behaviour.'
 lineage:
   type: braunschweig_new
