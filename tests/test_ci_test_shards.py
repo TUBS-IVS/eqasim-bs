@@ -48,7 +48,9 @@ def test_shared_fixtures_never_leave_a_diagnostic_shard_empty():
     assert sorted(chain.from_iterable(groups)) == paths
 
 
-@pytest.mark.parametrize(("platform", "count"), [("windows", 3), ("windows", 4), ("linux", 2)])
+@pytest.mark.parametrize(("platform", "count"), [
+    ("windows", 3), ("windows", 4), ("linux", 2), ("windows", 16), ("linux", 8),
+])
 def test_pilot_layout_is_a_complete_partition(platform, count):
     paths = shards.discover_test_files(shards.REPO_ROOT)
     weights = shards.load_weights(platform)
@@ -59,7 +61,12 @@ def test_pilot_layout_is_a_complete_partition(platform, count):
     assert sorted(chain.from_iterable(groups)) == paths
     for consumers in (
         {"tests/test_regular_locations_stage.py", "tests/test_synpp_fork_order_after.py"},
-        {"tests/test_fleet_sampling_de.py", "tests/test_fleet_consistency_e2e.py"},
+        {"tests/test_fleet_sampling_de.py", "tests/test_fleet_consistency_e2e.py",
+         "tests/test_feasible_fuels.py", "tests/test_hsn_tsn_match.py", "tests/test_run_fleet_stage.py"},
+        {"tests/test_braunschweig_data.py", "tests/test_electric_euro.py", "tests/test_fleet_b1_euro_kreis.py",
+         "tests/test_fleet_b1_fuel_marginal.py", "tests/test_fleet_ev_income_tilt.py",
+         "tests/test_fleet_grid_tilt_wiring.py", "tests/test_fleet_model_fuel_weight.py",
+         "tests/test_vehicles_per_household.py", "tests/test_wohnmobile_age_tilt.py"},
         {"tests/test_audit_synpp_helper_hash.py", "tests/test_token_refactor_coverage.py"},
     ):
         assert any(consumers.issubset(group) for group in groups), consumers

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 from collections.abc import Iterable, Mapping
+from concurrent.futures import ThreadPoolExecutor
 from configparser import ConfigParser
 import csv
 from fnmatch import fnmatch
@@ -24,13 +25,26 @@ from tempfile import TemporaryDirectory
 
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO_ROOT))
+from braunschweig.parallelism import SINGLE_THREAD_BLAS_ENV  # noqa: E402
+
 WEIGHTS_PATH = REPO_ROOT / "scripts" / "ci_test_weights.csv"
-# Serial timings charge each expensive session fixture only to its first consumer.
-# Keep the production registry, full fleet draws and repository audit on one worker each.
-SHARED_FIXTURE_PAIRS = (
+# Serial timings charge expensive session fixtures to their first consumer.
+# Keep full fleet draws and the local HSN/TSN lookup together. A second group
+# shares just the committed sampler, to avoid one oversized fleet worker.
+SHARED_FIXTURE_GROUPS = (
     ("tests/test_regular_locations_stage.py", "tests/test_synpp_fork_order_after.py"),
-    ("tests/test_fleet_consistency_e2e.py", "tests/test_fleet_sampling_de.py"),
     ("tests/test_audit_synpp_helper_hash.py", "tests/test_token_refactor_coverage.py"),
+    (
+        "tests/test_feasible_fuels.py", "tests/test_fleet_consistency_e2e.py",
+        "tests/test_fleet_sampling_de.py", "tests/test_hsn_tsn_match.py", "tests/test_run_fleet_stage.py",
+    ),
+    (
+        "tests/test_braunschweig_data.py", "tests/test_electric_euro.py", "tests/test_fleet_b1_euro_kreis.py",
+        "tests/test_fleet_b1_fuel_marginal.py", "tests/test_fleet_ev_income_tilt.py",
+        "tests/test_fleet_grid_tilt_wiring.py", "tests/test_fleet_model_fuel_weight.py",
+        "tests/test_vehicles_per_household.py", "tests/test_wohnmobile_age_tilt.py",
+    ),
 )
 # pytest.ini inherits these defaults from pytest's Python collection and recursion rules.
 PYTHON_FILES = ("test_*.py", "*_test.py")
@@ -107,13 +121,12 @@ def assign_shards(
         durations[path] = typical
 
     units = []
-    for pair in SHARED_FIXTURE_PAIRS:
+    for consumers in SHARED_FIXTURE_GROUPS:
+        group = tuple(path for path in consumers if path in paths)
         # Keep enough independent units to fill even one-shard-per-file diagnostics.
-        if len(paths) + len(units) == count:
-            break
-        if paths.issuperset(pair):
-            units.append(pair)
-            paths.difference_update(pair)
+        if len(group) > 1 and len(paths) - len(group) + len(units) + 1 >= count:
+            units.append(group)
+            paths.difference_update(group)
     units.extend((path,) for path in paths)
 
     groups = [[] for _ in range(count)]
@@ -126,61 +139,90 @@ def assign_shards(
     return [sorted(group) for group in groups]
 
 
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    common = argparse.ArgumentParser(add_help=False)
-    common.add_argument("--os", required=True, choices=["windows", "linux"])
-    common.add_argument("--count", required=True, type=int)
-    commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("plan", parents=[common], help="Print all file groups as JSON.")
-    run = commands.add_parser("run", parents=[common], help="Run one group and write JUnit.")
-    run.add_argument("--index", required=True, type=int, help="Zero-based shard index.")
-    run.add_argument("--junit", required=True, type=Path)
-    args = parser.parse_args(argv)
-
-    try:
-        files = discover_test_files(REPO_ROOT)
-        weights = load_weights(args.os)
-        groups = assign_shards(files, weights, args.count)
-    except (OSError, ValueError, KeyError) as error:
-        parser.error(str(error))
-
-    if args.command == "plan":
-        print(json.dumps({"os": args.os, "count": args.count, "shards": groups}))
-        return 0
-    if not 0 <= args.index < args.count:
-        parser.error(f"shard index must be between 0 and {args.count - 1}, got {args.index}")
-
-    selected = groups[args.index]
-    junit = args.junit.resolve()
+def run_worker(
+    target_os: str, index: int, groups: list[list[str]], junit: Path,
+    identity: dict[str, str], parallel: bool,
+) -> int:
+    """Run one file group in its own pytest process and attest its result."""
+    selected = groups[index]
     junit.parent.mkdir(parents=True, exist_ok=True)
     junit.unlink(missing_ok=True)
-    manifest = {"os": args.os, "count": args.count, "index": args.index, "files": selected}
+    manifest = {**identity, "os": target_os, "count": len(groups), "index": index, "files": selected}
     manifest_path = junit.with_name(junit.name + ".shard.json")
     manifest_path.unlink(missing_ok=True)
-    if os.environ.get("GITHUB_ACTIONS") or os.environ.get("GITHUB_SHA"):
-        manifest.update(github_run())
-        if args.os != platform.system().lower():
-            parser.error(f"--os {args.os} does not match this {platform.system()} runner")
-    print(f"{args.os} shard {args.index}/{args.count} (zero-based): {len(selected)} files, "
-          f"{sum(path not in weights for path in selected)} with median weight; {manifest_path}",
-          flush=True)
+    print(f"{target_os} shard {index}/{len(groups)} (zero-based): {len(selected)} files, "
+          f"{manifest_path}", flush=True)
 
-    # Only paths go in the pytest 8.2+ argument file. Keep JUnit on the command
-    # line so the shared runner can find it and record focused evidence.
     with TemporaryDirectory(prefix="eqasim-ci-shard-") as directory:
         arguments = Path(directory) / "tests.txt"
         arguments.write_text("\n".join(selected) + "\n", encoding="utf-8")
-        exit_code = subprocess.call(
-            [sys.executable, str(REPO_ROOT / "scripts" / "run_tests.py"),
-             "--durations=30", f"--junitxml={junit}", f"@{arguments}"],
-            cwd=REPO_ROOT,
-        )
+        command = [sys.executable, str(REPO_ROOT / "scripts" / "run_tests.py"),
+                   "--durations=30", f"--junitxml={junit}", f"@{arguments}"]
+        if parallel:
+            # The checkout-wide local evidence and pytest cache are single-writer.
+            # CI verifies each worker's manifest and JUnit instead.
+            command.extend(["--no-evidence", "-o", f"cache_dir={directory}/cache"])
+            result = subprocess.run(command, cwd=REPO_ROOT, env={**os.environ, **SINGLE_THREAD_BLAS_ENV},
+                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            print(result.stdout.decode("utf-8", errors="replace"), end="", flush=True)
+            exit_code = result.returncode
+        else:
+            exit_code = subprocess.call(command, cwd=REPO_ROOT)
     # A cancelled invocation cannot leave a previous manifest or attest completion.
     manifest.update(exit_code=exit_code,
                     junit_sha256=hashlib.sha256(junit.read_bytes()).hexdigest() if junit.is_file() else None)
     manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     return exit_code
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument("--os", required=True, choices=["windows", "linux"])
+    common.add_argument("--count", required=True, type=int, help="Number of runners on this platform.")
+    common.add_argument("--workers", type=int, default=1, help="Concurrent test processes per runner.")
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("plan", parents=[common], help="Print all file groups as JSON.")
+    run = commands.add_parser("run", parents=[common], help="Run the groups assigned to one runner and write JUnit.")
+    run.add_argument("--index", required=True, type=int, help="Zero-based runner index.")
+    run.add_argument("--junit", required=True, type=Path,
+                     help="Report path. Parallel workers each use a numbered subdirectory.")
+    args = parser.parse_args(argv)
+    if args.workers < 1:
+        parser.error("--workers must be positive")
+
+    try:
+        files = discover_test_files(REPO_ROOT)
+        weights = load_weights(args.os)
+        groups = assign_shards(files, weights, args.count * args.workers)
+    except (OSError, ValueError, KeyError) as error:
+        parser.error(str(error))
+
+    if args.command == "plan":
+        print(json.dumps({"os": args.os, "count": len(groups), "shards": groups}))
+        return 0
+    if not 0 <= args.index < args.count:
+        parser.error(f"shard index must be between 0 and {args.count - 1}, got {args.index}")
+
+    identity = {}
+    if os.environ.get("GITHUB_ACTIONS") or os.environ.get("GITHUB_SHA"):
+        identity = github_run()
+        if args.os != platform.system().lower():
+            parser.error(f"--os {args.os} does not match this {platform.system()} runner")
+
+    junit = args.junit.resolve()
+    if args.workers == 1:
+        return run_worker(args.os, args.index, groups, junit, identity, False)
+
+    # Partition once across all workers. Each runner owns a contiguous range.
+    def launch(worker):
+        index = args.index * args.workers + worker
+        report = junit.parent / str(worker) / junit.name
+        return run_worker(args.os, index, groups, report, identity, True)
+
+    with ThreadPoolExecutor(max_workers=args.workers) as pool:
+        results = list(pool.map(launch, range(args.workers)))
+    return int(any(results))
 
 
 if __name__ == "__main__":

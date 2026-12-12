@@ -32,6 +32,8 @@ defaults:
 
 env:
   PYTHONUTF8: "1"
+  # Plan across all test processes, but restore the locked environment only once per runner.
+  WORKERS_PER_JOB: 4
   # A fork can use the same branch name. Only the same-repository PR enters the pilot.
   PILOT_SPLIT: &split-mode >-
     ${{ (github.event_name == 'pull_request'
@@ -68,15 +70,14 @@ jobs:
           SHARD_INDEX: ${{ matrix.index }}
         run: >
           conda run --no-capture-output -p "$RUNNER_TEMP/eqasim" python scripts/ci_test_shards.py run
-          --os "$PLATFORM" --count "$SHARD_COUNT" --index "$SHARD_INDEX" --junit shard/test-results.xml
+          --os "$PLATFORM" --count "$SHARD_COUNT" --index "$SHARD_INDEX"
+          --workers "$WORKERS_PER_JOB" --junit shard/test-results.xml
       - name: Upload shard evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: shard-${{ env.PLATFORM }}-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}-${{ matrix.index }}
-          path: |
-            shard/test-results.xml
-            shard/test-results.xml.shard.json
+          path: shard/
           if-no-files-found: error
           retention-days: 14
 
@@ -88,8 +89,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The extra label only affects the same-repository split pilot.
-        index: ${{ fromJSON(contains(github.event.pull_request.labels.*.name, 'ci-windows-4') && '[0,1,2,3]' || '[0,1,2]') }}
+        index: [0, 1, 2, 3]
     env:
       PLATFORM: windows
       SHARD_COUNT: ${{ strategy.job-total }}
@@ -155,6 +155,7 @@ jobs:
         if: ${{ always() && env.PILOT_SPLIT == 'true' }}
         run: >
           python scripts/verify_ci_test_shards.py --os "$PLATFORM" --count "$SHARD_COUNT"
+          --workers "$WORKERS_PER_JOB"
           --artifacts shard-reports --junit test-results.xml --jobs-result "$SHARD_JOBS_RESULT"
       - name: Upload test report
         if: always()
@@ -196,7 +197,7 @@ jobs:
       PLATFORM: windows
       REPORT_PLATFORM: windows-latest
       # Verify the requested layout independently, even if a matrix job failed.
-      SHARD_COUNT: ${{ contains(github.event.pull_request.labels.*.name, 'ci-windows-4') && '4' || '3' }}
+      SHARD_COUNT: 4
       SHARD_JOBS_RESULT: ${{ needs.windows-shards.result }}
       EQASIM_SNAPSHOT_ENV: "0"
     steps: *platform-steps

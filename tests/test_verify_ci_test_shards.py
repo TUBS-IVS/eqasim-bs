@@ -1,5 +1,6 @@
 import hashlib
 import json
+from pathlib import Path
 import subprocess
 from xml.etree import ElementTree as ET
 
@@ -43,6 +44,43 @@ def artifacts(tmp_path, monkeypatch, sha):
         reports.append((report, sidecar))
     args = ["--os", "linux", "--count", "2", "--artifacts", str(root), "--junit", str(output)]
     return args, output, reports
+
+
+@pytest.mark.parametrize("failed", [False, True])
+def test_each_worker_must_finish_and_supply_its_own_cases(tmp_path, monkeypatch, failed):
+    """Two workers sharing each checkout must not overwrite or hide a sibling's result."""
+    platform = shards.platform.system().lower()
+    identity = {"sha": "abc", "run_id": "91", "run_attempt": "2"}
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    monkeypatch.setattr(shards, "github_run", lambda: identity)
+    paths = [f"tests/test_{letter}.py" for letter in "abcd"]
+    monkeypatch.setattr(shards, "discover_test_files", lambda root: paths)
+    monkeypatch.setattr(shards, "load_weights", lambda os: dict.fromkeys(paths, 1))
+
+    def run_tests(command, **kwargs):
+        # Exercise the argument files and real report paths without starting eight interpreters.
+        report = Path(next(arg.split("=", 1)[1] for arg in command if arg.startswith("--junitxml=")))
+        case, = Path(next(arg[1:] for arg in command if arg.startswith("@"))).read_text().splitlines()
+        report.write_text('<testsuites><testsuite tests="1" failures="0" errors="0" skipped="0">'
+                          f'<testcase name="{case}"/></testsuite></testsuites>', encoding="utf-8")
+        status = 2 if failed and case == "tests/test_c.py" else 0
+        return subprocess.CompletedProcess(command, status, stdout=b"")
+
+    monkeypatch.setattr(subprocess, "run", run_tests)
+    root = tmp_path / "download"
+    output = tmp_path / "combined.xml"
+    common = ["--os", platform, "--count", "2", "--workers", "2"]
+    for index in range(2):
+        report = root / f"shard-{platform}-91-2-abc-{index}" / "test-results.xml"
+        status = shards.main(["run", *common, "--index", str(index), "--junit", str(report)])
+        assert (status != 0) == (failed and index == 1)
+
+    verify = [*common, "--jobs-result", "success", "--artifacts", str(root), "--junit", str(output)]
+    assert (verifier.main(verify) != 0) == failed
+    assert sorted(case.get("name") for case in ET.parse(output).iter("testcase")) == paths
+    next(root.rglob("*.shard.json")).unlink()
+    assert verifier.main(verify) != 0
+    assert not output.exists()
 
 
 def test_platform_report_preserves_every_case_and_suite(artifacts):

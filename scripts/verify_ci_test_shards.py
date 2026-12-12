@@ -37,13 +37,16 @@ def read_suite(data: bytes) -> ET.Element:
     return suite
 
 
-def combine(target_os: str, count: int, artifacts: Path, output: Path, jobs_result: str) -> bool:
+def combine(target_os: str, count: int, artifacts: Path, output: Path, jobs_result: str,
+            workers: int = 1) -> bool:
     output.unlink(missing_ok=True)
+    if workers < 1:
+        raise ValueError("--workers must be positive")
     if jobs_result not in {"success", "failure"}:
         raise ValueError(f"shard jobs were {jobs_result}")
     identity = shards.github_run()
     groups = shards.assign_shards(shards.discover_test_files(shards.REPO_ROOT),
-                                  shards.load_weights(target_os), count)
+                                  shards.load_weights(target_os), count * workers)
     prefix = "shard-{os}-{run_id}-{run_attempt}-{sha}-".format(os=target_os, **identity)
     expected = {prefix + str(index) for index in range(count)}
     actual = {entry.name for entry in artifacts.iterdir()}
@@ -54,15 +57,20 @@ def combine(target_os: str, count: int, artifacts: Path, output: Path, jobs_resu
     combined = ET.Element("testsuites", name="pytest tests")
     red = []
     for index, files in enumerate(groups):
-        directory = artifacts / f"{prefix}{index}"
+        job, worker = divmod(index, workers)
+        directory = artifacts / f"{prefix}{job}"
         try:
+            if workers > 1:
+                if worker == 0 and {p.name for p in directory.iterdir()} != {str(i) for i in range(workers)}:
+                    raise ValueError("unexpected or missing worker directories")
+                directory /= str(worker)
             report = directory / "test-results.xml"
             sidecar = directory / "test-results.xml.shard.json"
             if set(directory.iterdir()) != {report, sidecar}:
                 raise ValueError("expected the JUnit report and its manifest")
             manifest = json.loads(sidecar.read_text(encoding="utf-8"))
             data = report.read_bytes()
-            required = {**identity, "os": target_os, "index": index, "count": count, "files": files,
+            required = {**identity, "os": target_os, "index": index, "count": len(groups), "files": files,
                         "junit_sha256": hashlib.sha256(data).hexdigest()}
             if not isinstance(manifest, dict):
                 raise ValueError("invalid manifest")
@@ -74,7 +82,7 @@ def combine(target_os: str, count: int, artifacts: Path, output: Path, jobs_resu
                 raise ValueError("missing or invalid exit code")
             suite = read_suite(data)
         except (OSError, ValueError, KeyError, ET.ParseError) as error:
-            raise ValueError(f"{directory.name}: {error}") from error
+            raise ValueError(f"{directory.relative_to(artifacts)}: {error}") from error
         if (exit_code or int(suite.attrib["failures"]) or int(suite.attrib["errors"])
                 or not int(suite.attrib["tests"])):
             red.append(index)
@@ -92,13 +100,14 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--os", required=True, choices=["linux", "windows"])
     parser.add_argument("--count", type=int, required=True)
+    parser.add_argument("--workers", type=int, default=1, help="Expected test processes per runner.")
     parser.add_argument("--artifacts", type=Path, required=True, help="Platform download directory.")
     parser.add_argument("--junit", type=Path, required=True, help="Combined output report.")
     parser.add_argument("--jobs-result", required=True, choices=["success", "failure", "skipped", "cancelled"],
                         help="Actual Actions needs result for this platform's shard jobs.")
     args = parser.parse_args(argv)
     try:
-        return 0 if combine(args.os, args.count, args.artifacts, args.junit, args.jobs_result) else 1
+        return 0 if combine(args.os, args.count, args.artifacts, args.junit, args.jobs_result, args.workers) else 1
     except (ValueError, OSError, subprocess.CalledProcessError) as error:
         print(f"platform verification failed: {error}", file=sys.stderr)
         return 1
