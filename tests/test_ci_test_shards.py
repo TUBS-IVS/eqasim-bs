@@ -48,7 +48,7 @@ def test_shared_fixtures_never_leave_a_diagnostic_shard_empty():
     assert sorted(chain.from_iterable(groups)) == paths
 
 
-@pytest.mark.parametrize(("platform", "count"), [("windows", 3), ("linux", 2)])
+@pytest.mark.parametrize(("platform", "count"), [("windows", 3), ("windows", 4), ("linux", 2)])
 def test_pilot_layout_is_a_complete_partition(platform, count):
     paths = shards.discover_test_files(shards.REPO_ROOT)
     weights = shards.load_weights(platform)

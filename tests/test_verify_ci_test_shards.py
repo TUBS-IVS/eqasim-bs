@@ -55,7 +55,7 @@ def test_platform_report_preserves_every_case_and_suite(artifacts):
 
 
 @pytest.mark.parametrize("defect", ["missing", "wrong_files", "repeated_index", "stale_attempt",
-                                   "wrong_xml", "invalid_xml", "bad_total", "cancelled"])
+                                   "wrong_xml", "invalid_xml", "bad_total", "cancelled", "skipped"])
 def test_incomplete_platform_cannot_pass(artifacts, defect):
     args, output, reports = artifacts
     report, sidecar = reports[0]
@@ -66,8 +66,8 @@ def test_incomplete_platform_cannot_pass(artifacts, defect):
         report.unlink()
         sidecar.unlink()
         report.parent.rmdir()
-    elif defect == "cancelled":
-        result = "cancelled"  # The job can be cancelled even after pytest writes a passing XML.
+    elif defect in {"cancelled", "skipped"}:
+        result = defect  # A passing report cannot replace a completed job.
     elif defect == "wrong_xml":
         report.write_bytes(report.read_bytes() + b"\n")
     elif defect in {"invalid_xml", "bad_total"}:

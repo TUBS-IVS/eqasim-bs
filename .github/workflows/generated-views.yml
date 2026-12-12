@@ -4,10 +4,9 @@ name: Rebuild generated documentation views
 # them at main's state (docs.yml fails one that changes them), so sibling pull
 # requests never conflict there on GitHub. After every push to main this
 # workflow rebuilds the views from the merged registries and, when they
-# changed, lands them through a bot pull request that it merges at once: the
-# main ruleset requires a pull request (0 approvals), so a direct push is
-# refused. Pushes made with the workflow token start no workflow, so the bot
-# merge does not re-trigger this one.
+# changed, opens or updates the bot pull request. Checks triggered by the
+# workflow token can require maintainer approval. Leave the PR open until
+# the required Windows, Linux and documentation checks have passed.
 
 on:
   push:
@@ -56,7 +55,7 @@ jobs:
       - name: Strict documentation check of the rebuilt tree
         if: steps.changed.outputs.any == 'true'
         run: python -m braunschweig.documentation check --quiet --no-dag --strict-views
-      - name: Land the rebuilt views through a bot pull request
+      - name: Submit the rebuilt views for the required checks
         if: steps.changed.outputs.any == 'true'
         run: |
           set -euo pipefail
@@ -68,12 +67,11 @@ jobs:
           git commit -m "Rebuild the generated documentation views from main (ADR-0168)" \
                      -m "Built from main at ${base} by the generated-views workflow, run ${GITHUB_RUN_ID}."
           git push --force origin "HEAD:refs/heads/$BOT_BRANCH"
-          head="$(git rev-parse HEAD)"
-          pr="$(gh pr list --head "$BOT_BRANCH" --base main --state open --json number --jq '.[0].number // empty')"
+          pr="$(gh pr list --head "$BOT_BRANCH" --base main --state open --json url --jq '.[0].url // empty')"
           if [ -z "$pr" ]; then
-            gh pr create --base main --head "$BOT_BRANCH" \
+            pr="$(gh pr create --base main --head "$BOT_BRANCH" \
               --title "Rebuild the generated documentation views (ADR-0168)" \
-              --body "Automatic rebuild of \`docs/generated/\` after a merge to main (workflow run ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}). It changes only generated views; \`documentation check --strict-views\` passed on this tree."
+              --body "This PR tracks generated views from main (ADR-0168). Each rebuild runs the strict documentation check. Approve the Actions runs if prompted and merge only after the current Windows, Linux and documentation checks pass.")"
           fi
-          gh pr merge "$BOT_BRANCH" --squash --delete-branch --match-head-commit "$head"
-          echo "::notice::Landed the rebuilt generated views on main."
+          echo "::notice::Rebuilt from main at $base. Approve checks if prompted and merge after they pass: $pr"
+          echo "Review [the rebuild from $base]($pr) and merge after the three required checks pass." >> "$GITHUB_STEP_SUMMARY"

@@ -37,9 +37,13 @@ runs:
       run: |
         python -m pip install conda-lock==4.0.2
         conda-lock install --prefix "$RUNNER_TEMP/eqasim" environments/conda-lock.yml
-    - name: Verify dependency consistency
+    - name: Check dependencies and report the environment
       shell: bash -el {0}
-      run: conda run --no-capture-output -p "$RUNNER_TEMP/eqasim" python -m pip check
-    - name: Report actual environment
-      shell: bash -el {0}
-      run: conda run --no-capture-output -p "$RUNNER_TEMP/eqasim" python scripts/run_tests.py --check
+      # Both checks read the same installed prefix. Wait for both before running tests.
+      run: |
+        conda run --no-capture-output -p "$RUNNER_TEMP/eqasim" python -m pip check &
+        deps=$!
+        status=0
+        conda run --no-capture-output -p "$RUNNER_TEMP/eqasim" python scripts/run_tests.py --check || status=$?
+        wait "$deps" || status=$?
+        exit "$status"

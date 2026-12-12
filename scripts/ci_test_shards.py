@@ -173,7 +173,7 @@ def main(argv: list[str] | None = None) -> int:
         arguments.write_text("\n".join(selected) + "\n", encoding="utf-8")
         exit_code = subprocess.call(
             [sys.executable, str(REPO_ROOT / "scripts" / "run_tests.py"),
-             f"--junitxml={junit}", f"@{arguments}"],
+             "--durations=30", f"--junitxml={junit}", f"@{arguments}"],
             cwd=REPO_ROOT,
         )
     # A cancelled invocation cannot leave a previous manifest or attest completion.

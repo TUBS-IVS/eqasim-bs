@@ -18,6 +18,11 @@ on:
         type: boolean
         default: false
 
+# New commits supersede earlier PR checks. Main and manual runs keep separate groups.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
 
@@ -83,10 +88,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        index: [0, 1, 2]
+        # The extra label only affects the same-repository split pilot.
+        index: ${{ fromJSON(contains(github.event.pull_request.labels.*.name, 'ci-windows-4') && '[0,1,2,3]' || '[0,1,2]') }}
     env:
       PLATFORM: windows
-      SHARD_COUNT: 3
+      SHARD_COUNT: ${{ strategy.job-total }}
       EQASIM_SNAPSHOT_ENV: "0"
     steps: *shard-steps
 
@@ -189,7 +195,8 @@ jobs:
     env:
       PLATFORM: windows
       REPORT_PLATFORM: windows-latest
-      SHARD_COUNT: 3
+      # Verify the requested layout independently, even if a matrix job failed.
+      SHARD_COUNT: ${{ contains(github.event.pull_request.labels.*.name, 'ci-windows-4') && '4' || '3' }}
       SHARD_JOBS_RESULT: ${{ needs.windows-shards.result }}
       EQASIM_SNAPSHOT_ENV: "0"
     steps: *platform-steps
