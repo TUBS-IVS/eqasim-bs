@@ -82,7 +82,8 @@ view and which absence state the numbers describe.
 Outputs, under ``<output_path>/<plan_structure_output_subdir>/``:
 
 * ``comparison.csv`` -- the full long comparison (segment, metric, model, srv, delta_pp,
-  n_srv) over the head-to-head universe
+  delta_unit, n_srv) over the head-to-head universe; ``delta_unit`` states the unit of
+  ``delta_pp`` per row (``plan_structure.delta_unit``)
 * ``headline.csv`` -- the ``all`` segment of the same table
 * ``by_kreis.csv`` -- the ``kreis_*`` rows, head-to-head Kreise plus the model-only ones
 * ``closure.csv`` -- the synthesised home-closure rates (a modelling assumption, reported as
@@ -339,14 +340,19 @@ def _fmt(value, decimals=4) -> str:
     return f"{value:.{decimals}f}"
 
 
-def _metric_table(rows: pd.DataFrame, unit_column="delta") -> list:
-    """Markdown table body for a (segment-restricted) slice of the comparison."""
-    lines = [f"| metric | model | srv | {unit_column} | n_srv |",
-             "| --- | ---: | ---: | ---: | ---: |"]
+def _metric_table(rows: pd.DataFrame) -> list:
+    """Markdown table body for a (segment-restricted) slice of the comparison.
+
+    Such a slice mixes share metrics with rates, hours and counts, so every row states the unit
+    of its delta (``delta_unit`` of the comparison: ``pp``, ``abs`` or ``count``,
+    :func:`braunschweig.analysis.plan_structure.delta_unit`).
+    """
+    lines = ["| metric | model | srv | delta | delta_unit | n_srv |",
+             "| --- | ---: | ---: | ---: | --- | ---: |"]
     for _, row in rows.iterrows():
         n_srv = "n/a" if pd.isna(row["n_srv"]) else f"{int(row['n_srv'])}"
         lines.append(f"| {row['metric']} | {_fmt(row['model'])} | {_fmt(row['srv'])} | "
-                     f"{_fmt(row['delta_pp'], 2)} | {n_srv} |")
+                     f"{_fmt(row['delta_pp'], 2)} | {row['delta_unit']} | {n_srv} |")
     return lines
 
 
@@ -386,6 +392,8 @@ def summary_markdown(comparison, by_kreis, closure, deviations, provenance) -> s
         "",
         "Deltas: percentage points for share metrics (mobility_rate, share_*, "
         "participation_*, purpose_share_*, dep_hour_share_*), a plain difference otherwise. "
+        "Every table below states the unit of its deltas: pp, abs (the metric's own unit) or "
+        "count, per row in the headline table and in the column head of the per-Kreis tables. "
         "The n_persons_* and n_work_activities_measured rows are the two sides' sample "
         "sizes, not a gap: SrV is an expanded survey of 18,223 respondents, the model side a "
         "(possibly sampled) synthetic population.",
@@ -424,8 +432,9 @@ def summary_markdown(comparison, by_kreis, closure, deviations, provenance) -> s
     lines += ["", "## By home Kreis", "",
               "A model-only Kreis (not surveyed by SrV) carries n/a for srv and delta.", ""]
     for metric in kreis_metrics:
+        # One metric per table, so the unit of its deltas goes into the column head.
         lines += [f"### {metric}", "",
-                  "| segment | model | srv | delta | n_srv |",
+                  f"| segment | model | srv | delta ({P.delta_unit(metric)}) | n_srv |",
                   "| --- | ---: | ---: | ---: | ---: |"]
         rows = by_kreis[by_kreis["metric"] == metric].sort_values("segment")
         for _, row in rows.iterrows():
@@ -571,6 +580,7 @@ def execute(context):
     model_only = model_only_long.rename(columns={"value": "model"})
     model_only["srv"] = float("nan")
     model_only["delta_pp"] = float("nan")
+    model_only["delta_unit"] = model_only["metric"].map(P.delta_unit)
     model_only["n_srv"] = float("nan")
 
     headline = comparison[comparison["segment"] == "all"].reset_index(drop=True)
@@ -636,9 +646,8 @@ def execute(context):
         if metric not in indexed.index:
             continue
         row = indexed.loc[metric]
-        unit = "pp" if P.is_share_metric(metric) else "abs"
         LOGGER.info("%s headline %s: model=%s srv=%s delta=%s %s", _LOG_TAG, metric,
-                    _fmt(row["model"]), _fmt(row["srv"]), _fmt(row["delta_pp"], 2), unit)
+                    _fmt(row["model"]), _fmt(row["srv"]), _fmt(row["delta_pp"], 2), row["delta_unit"])
     for _, row in deviations.iterrows():
         LOGGER.info("%s accepted deviation %s: model=%s srv=%s (%s)", _LOG_TAG,
                     row["deviation"], _fmt(row["model"]), _fmt(row["srv"]), row["note"])
