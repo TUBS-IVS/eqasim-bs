@@ -71,7 +71,7 @@ jobs:
           if [ -z "$pr" ]; then
             pr="$(gh pr create --base main --head "$BOT_BRANCH" \
               --title "Rebuild the generated documentation views (ADR-0168)" \
-              --body "This PR tracks generated views from main (ADR-0168). Each rebuild runs the strict documentation check. Approve the Actions runs if prompted and merge only after the current Windows, Linux and documentation checks pass.")"
+              --body "Review the generated views, then select **Approve workflows to run** if prompted. Merge only after the latest Windows, Linux and documentation checks pass. See the [maintainer instructions](https://github.com/${GITHUB_REPOSITORY}/blob/main/docs/codebase/notes/merging-main.md#rules) for missing checks (ADR-0236).")"
           fi
           echo "::notice::Rebuilt from main at $base. Approve checks if prompted and merge after they pass: $pr"
-          echo "Review [the rebuild from $base]($pr) and merge after the three required checks pass." >> "$GITHUB_STEP_SUMMARY"
+          echo "Review [the rebuild from $base]($pr), approve workflows if prompted and merge after all three required checks pass." >> "$GITHUB_STEP_SUMMARY"

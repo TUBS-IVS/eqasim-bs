@@ -29,6 +29,16 @@ In **Actions**, select **Unit and integration tests**, then **Run workflow**.
 Select `serial` for one process per platform. Check `full_run` to force either
 layout to execute even for already verified inputs.
 
+### Generated views
+
+This amends the immediate bot merge in decision 2 of ADR-0168. The required
+checks on `main` also apply to `bot/generated-views`. The workflow still
+rebuilds and strictly checks the views. It leaves the bot PR open for a
+maintainer to approve its workflows and merge the verified head. GitHub
+[requires approval for PR runs created through the workflow token](https://docs.github.com/en/actions/concepts/security/github_token).
+This preserves the existing token permissions. The [merge instructions](../codebase/notes/merging-main.md)
+cover absent checks and updates to an open bot PR.
+
 ## Rationale
 
 Partition whole files using per-platform [serial timings](https://github.com/TUBS-IVS/eqasim-bs/actions/runs/48982412761).
@@ -44,7 +54,11 @@ The platform jobs verify the expected file partition, run, attempt, commit,
 exit codes, report digests and case counts. A missing, cancelled or failed group
 cannot supply a green result. After a partial rerun, reports from an earlier
 attempt cannot satisfy this check. Rerun all jobs to regenerate the complete set.
-File timings can drift. Use a forced serial run and compare the platform reports
+File timings can drift. The planner reports files assigned the median and
+obsolete rows. As a maintenance threshold, refresh the timings before unmeasured
+files reach one average worker's share of the suite. An individual slow file can
+still cause imbalance.
+Use a forced serial run and compare the platform reports
 with `scripts/compare_pytest_junit.py` when changing the layout.
 
 ## Evidence

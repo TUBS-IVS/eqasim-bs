@@ -1,4 +1,5 @@
 from itertools import chain
+import json
 
 import pytest
 import yaml
@@ -56,6 +57,18 @@ def test_lpt_uses_current_median_and_breaks_equal_weights_by_path():
     assert shards.assign_shards([e, c, b, a, d, a], weights, 2) == expected
 
 
+def test_plan_reports_missing_and_stale_file_weights_without_polluting_json(monkeypatch, capsys):
+    paths = ["tests/test_known.py", "tests/test_new.py"]
+    weights = {paths[0]: 0, "tests/test_deleted.py": 30}
+    monkeypatch.setattr(shards, "discover_test_files", lambda root: paths)
+    monkeypatch.setattr(shards, "load_weights", lambda os: weights)
+    assert shards.main(["plan", "--os", "linux", "--count", "1"]) == 0
+    captured = capsys.readouterr()
+    assert json.loads(captured.out)["shards"] == [paths]
+    assert "50.0%" in captured.err
+    assert paths[1] in captured.err and "tests/test_deleted.py" in captured.err
+
+
 def test_zero_duration_files_can_fill_every_shard():
     paths = ["tests/test_a.py", "tests/test_b.py"]
     assert shards.assign_shards(paths, dict.fromkeys(paths, 0), 2) == [[paths[0]], [paths[1]]]
@@ -81,6 +94,9 @@ def test_pilot_layout_is_a_complete_partition(platform, count):
     weights = shards.load_weights(platform)
     groups = shards.assign_shards(paths, weights, count)
 
+    # Refresh the baseline before a whole average worker's worth of files lacks timings.
+    unmeasured = set(paths) - weights.keys()
+    assert len(unmeasured) * count < len(paths), sorted(unmeasured)
     assert len(groups) == count
     assert all(groups)
     assert sorted(chain.from_iterable(groups)) == paths

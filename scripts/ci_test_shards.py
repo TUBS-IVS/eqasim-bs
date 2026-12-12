@@ -198,6 +198,17 @@ def main(argv: list[str] | None = None) -> int:
     except (OSError, ValueError, KeyError) as error:
         parser.error(str(error))
 
+    # Keep plan stdout machine-readable. Report drift on both plan and run.
+    missing = sorted(set(files) - weights.keys())
+    stale = sorted(weights.keys() - set(files))
+    print(f"{args.os} timings: {len(files) - len(missing)}/{len(files)} measured, "
+          f"{len(missing)} unmeasured ({len(missing) / len(files):.1%}) using the median, "
+          f"{len(stale)} stale rows", file=sys.stderr)
+    if missing:
+        print(f"Unmeasured: {missing}", file=sys.stderr)
+    if stale:
+        print(f"Stale: {stale}", file=sys.stderr)
+
     if args.command == "plan":
         print(json.dumps({"os": args.os, "count": len(groups), "shards": groups}))
         return 0
