@@ -36,8 +36,9 @@ decisions: [ADR-0234, ADR-0233]
 notes: >-
   The [site counts](artifacts/external-worker-days-2026-12-12/vw_attendance.csv) give distinct
   workplace visitors by residence and shift, with residents held at the archived baseline.
-  External non-visitors comprise 1858 home days, 2298 free days and 527 days working elsewhere.
-  Another 12 external home days and 247 days worked mainly elsewhere include a site visit.
+  At the Volkswagen Wolfsburg main plant, external non-visitors comprise 1858 home days,
+  2298 free days and 527 days working elsewhere. Among the plant's external employees,
+  another 12 home days and 247 days worked mainly elsewhere include a visit to the plant.
   Of the registered external VW workforce, 6595 use national-only rates and 2760 blended rates.
   The daily selection retains the original tour times on mixed days.
   [Survey coverage and independent plant evidence](artifacts/external-worker-days-2026-12-12/attendance-validation.md).
