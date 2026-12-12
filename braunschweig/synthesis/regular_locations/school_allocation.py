@@ -13,7 +13,7 @@ from braunschweig.data.schools.typing import SCHOOL_LEVELS
 from braunschweig.synthesis.locations.education_gravity import (
     _largest_remainder, _xy, bbs_share_vector, slope_vector_for_level,
 )
-from braunschweig.synthesis.locations.education_gravity_model import _log_fallback, assign_by_decay
+from braunschweig.synthesis.locations.education_gravity_model import _log_fallback
 from braunschweig.synthesis.locations.education_routing import ADULT_MIN_AGE, BBS_ADULT, age_to_level
 
 _LOCATION = "education_regular_location_id"
@@ -53,37 +53,48 @@ def _repair(groups, remaining, choice, level):
                 offset += count
 
 
-def _draw_quotas(people, sites, quotas, cfg, level, rng):
-    """Draw with distance decay times remaining places, then repair only blocked assignments."""
-    people = people.iloc[rng.permutation(len(people))]
-    homes, coords = _xy(people), _xy(sites)
-    slopes = slope_vector_for_level(level, people.home_rs7, cfg.get("slope_by_level_rs7"), cfg["slope_by_level"])
+def _draw_quotas(pupils, vocational, sites, quotas, cfg, level, rng):
+    """Draw both routes against shared places and repair blocked assignments across routes."""
+    pupils = pupils.iloc[rng.permutation(len(pupils))]
+    index = vocational.index.append(pupils.index)
+    coords = _xy(sites)
+    capacity = sites.capacity.to_numpy()
     radius = cfg["max_radius_km_by_level"][level]
     remaining = quotas.copy()
-    choice = np.full(len(people), -1)
+    choice = np.full(len(index), -1)
     groups = defaultdict(list)
-    fallback = 0
-    for start in range(0, len(people), _BATCH):
-        distances = cdist(homes[start:start + _BATCH], coords) / 1000
-        allowed = distances <= radius
-        outside = np.flatnonzero(~allowed.any(axis=1))
-        allowed[outside, distances[outside].argmin(axis=1)] = True
-        fallback += len(outside)
-        options = np.packbits(allowed & (quotas > 0), axis=1)
-        for k, distance in enumerate(distances):
-            i = start + k
-            candidates = np.flatnonzero(allowed[k] & (remaining > 0))
-            if len(candidates):
-                log_weights = slopes[i] * distance[candidates] + np.log(remaining[candidates])
-                cumulative = np.exp(log_weights - log_weights.max()).cumsum()
-                j = candidates[cumulative.searchsorted(rng.random() * cumulative[-1])]
-                choice[i] = j
-                remaining[j] -= 1
-            groups[(choice[i], options[k].tobytes())].append(i)
-    _log_fallback(f"regular education:{level}", len(people), fallback, "nearest-school")
+    for route, people, offset in ((BBS_ADULT, vocational, 0), (level, pupils, len(vocational))):
+        if people.empty:
+            continue
+        homes = _xy(people)
+        if route == BBS_ADULT:
+            slopes = np.full(len(people), cfg["slope_by_level"][level])
+        else:
+            slopes = slope_vector_for_level(level, people.home_rs7, cfg.get("slope_by_level_rs7"),
+                                            cfg["slope_by_level"])
+        fallback = 0
+        for start in range(0, len(people), _BATCH):
+            distances = cdist(homes[start:start + _BATCH], coords) / 1000
+            allowed = distances <= radius
+            outside = np.flatnonzero(~allowed.any(axis=1))
+            allowed[outside, distances[outside].argmin(axis=1)] = True
+            fallback += len(outside)
+            options = np.packbits(allowed & (quotas > 0), axis=1)
+            for k, distance in enumerate(distances):
+                i = offset + start + k
+                candidates = np.flatnonzero(allowed[k] & (remaining > 0))
+                if len(candidates):
+                    weights = capacity if route == BBS_ADULT else remaining
+                    log_weights = slopes[start + k] * distance[candidates] + np.log(weights[candidates])
+                    cumulative = np.exp(log_weights - log_weights.max()).cumsum()
+                    j = candidates[cumulative.searchsorted(rng.random() * cumulative[-1])]
+                    choice[i] = j
+                    remaining[j] -= 1
+                groups[(choice[i], options[k].tobytes())].append(i)
+        _log_fallback(f"regular education:{route}", len(people), fallback, "nearest-school")
     if (choice < 0).any():
         _repair(groups, remaining, choice, level)
-    return pd.Series(sites.index.to_numpy()[choice], index=people.index)
+    return pd.Series(sites.index.to_numpy()[choice], index=index)
 
 
 def allocate_regular_schools(roles, persons, schools, kita, cfg, random_seed):
@@ -93,7 +104,7 @@ def allocate_regular_schools(roles, persons, schools, kita, cfg, random_seed):
     home Point geometry for supplement candidates. All spatial frames use EPSG:25832. schools and
     kita are the day-stage facility frames. cfg uses the resolved day-stage slope, radius and
     upper-secondary share keys. Balance is keyed by (level, location_id); both BBS routes use
-    the same physical capacity. Distance-only draws precede the quota draw and remain visible.
+    the same physical capacity. The balance counts final assignments separately for each route.
     """
     for frame in (persons, schools, kita):
         if frame.crs is None or frame.crs.to_epsg() != 25832:
@@ -135,20 +146,15 @@ def allocate_regular_schools(roles, persons, schools, kita, cfg, random_seed):
         balance["target"] = _largest_remainder(total, sites.capacity, rng) if total else 0
         balance["retained"] = fixed.value_counts().reindex(sites.index, fill_value=0).astype(np.int64)
         balance["fixed_overage"] = (balance.retained - balance.target).clip(lower=0)
-        distance_draws = []
-        for start in range(0, len(vocational), _BATCH):
-            batch = vocational.iloc[start:start + _BATCH]
-            picked = assign_by_decay(_xy(batch), _xy(sites), sites.capacity.to_numpy(), cfg["slope_by_level"]["bbs"],
-                                     cfg["max_radius_km_by_level"]["bbs"], rng, label="regular education:bbs_adult")
-            location_ids.loc[batch.index] = sites.index.to_numpy()[picked]
-            distance_draws.extend(picked)
-        balance["distance_assigned"] = np.bincount(distance_draws, minlength=len(sites))
-        balance["residual_quota"] = (balance.target - balance.retained - balance.distance_assigned).clip(lower=0)
+        balance["residual_quota"] = (balance.target - balance.retained).clip(lower=0)
+        balance["distance_assigned"] = 0
         balance["quota_assigned"] = 0
-        if len(quota_people):
-            assigned = _draw_quotas(quota_people, sites, balance.residual_quota.to_numpy(dtype=np.int64), cfg, level, rng)
+        if len(quota_people) or len(vocational):
+            assigned = _draw_quotas(quota_people, vocational, sites, balance.residual_quota.to_numpy(dtype=np.int64),
+                                    cfg, level, rng)
             location_ids.loc[assigned.index] = assigned
-            balance["quota_assigned"] = assigned.value_counts().reindex(sites.index, fill_value=0)
+            for column, cohort in (("distance_assigned", vocational), ("quota_assigned", quota_people)):
+                balance[column] = assigned.loc[cohort.index].value_counts().reindex(sites.index, fill_value=0)
         balance["achieved"] = balance.retained + balance.distance_assigned + balance.quota_assigned
         balance["target_minus_achieved"] = balance.target - balance.achieved
         balances.append(balance.reset_index())

@@ -77,3 +77,26 @@ def test_retained_membership_at_actual_level_when_no_supplement_is_needed():
     counts = balance.set_index("level")
     assert counts.at["oberstufe", "retained"] == counts.at["oberstufe", "target"] == 1
     assert counts.at["sekundar_1", "retained"] == counts.at["sekundar_1", "target"] == 0
+
+def test_bbs_moves_flexible_apprentice_to_leave_only_reachable_site_for_pupil():
+    supp, balance = allocate([8, 9], [18, 17], [0, -1000], [],
+                             [("A", "bbs", 1, 0), ("B", "bbs", 1, 5000)])
+    assert supp.education_regular_location_id.tolist() == ["B", "A"]
+    assert balance.distance_assigned.tolist() == [0, 1]
+    assert balance.quota_assigned.tolist() == [1, 0]
+    assert balance.target_minus_achieved.tolist() == [0, 0]
+
+
+@pytest.mark.parametrize("fixed", [2, 3])
+def test_bbs_apprentices_respect_full_and_overfull_retained_site(fixed):
+    day = [(i, "A", "bbs") for i in range(fixed)]
+    supp, balance = allocate([9] * fixed + [8] * (4 - fixed), [17] * 4, [0] * 4, day,
+                             [("A", "bbs", 1, 0), ("B", "bbs", 1, 5000)])
+    assert supp.person_id.tolist() == list(range(fixed, 4))
+    assert supp.education_regular_location_id.tolist() == ["B"] * (4 - fixed)
+    assert balance.target.tolist() == [2, 2]
+    assert balance.retained.tolist() == [fixed, 0]
+    assert balance.fixed_overage.tolist() == [fixed - 2, 0]
+    assert balance.distance_assigned.tolist() == [0, 4 - fixed]
+    assert balance.residual_quota.tolist() == [0, 2]
+    assert balance.target_minus_achieved.tolist() == [2 - fixed, fixed - 2]
