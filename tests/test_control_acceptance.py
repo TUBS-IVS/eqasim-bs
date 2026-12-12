@@ -10,6 +10,7 @@ import pytest
 from braunschweig.analysis.population_validation import control_acceptance as ca
 from braunschweig.popsim import control_spec as cs
 from braunschweig.popsim.trips_stage import _donor_diary_frame
+from scripts import evaluate_work_time_class_runs as script
 
 D1, D2 = "03101", "03102"
 
@@ -67,13 +68,14 @@ def test_the_school_margins_are_evaluated_although_they_are_no_registry_entries(
     low = school[(school["control"] == "schulabschluss_low") & (school["ars5"] == D1)]
     assert low["target_share"].iloc[0] == pytest.approx(0.5)  # 50 of the 100 completed degrees
     assert (school["tier"] == ca.CENSUS_TIER).all() and school["active"].all()
+    assert (school["min_age"] == cs.TIER3_PERSON_MIN_AGE).all()
     off = ca.margins_for_entries([], "unused", kreis_table=census, census_controls_active=False)
     assert not off["active"].any()  # measured against the census, but no control of the solve
 
     households = pd.DataFrame({"H_ID": [1], "ars5": [D1]})
-    # four completed degrees aged 15+ (2, 2, 3, 4), one without a completed degree (1), one child (age 10)
+    # four completed degrees aged 15+ (2, 2, 3, 4), one without a completed degree (1), one 14-year-old below the cutoff
     persons = pd.DataFrame({"H_ID": [1] * 6, "P_ID": range(6), "ars5": [D1] * 6,
-                            "HP_ALTER": [30, 40, 50, 60, 70, 10], "bildung1": [2, 2, 3, 4, 1, 2]})
+                            "HP_ALTER": [15, 40, 50, 60, 70, 14], "bildung1": [2, 2, 3, 4, 1, 2]})
     fit = ca.control_fit(households, persons, school)
     by = fit.set_index(["ars5", "control"])
     assert by.loc[(D1, "schulabschluss_low"), "realised_share"] == pytest.approx(0.5)
@@ -185,15 +187,6 @@ def test_fewer_than_thirty_effective_diaries_fail_point_three():
     assert three.loc["early", "bound"] == ca.MIN_EFFECTIVE_DIARIES
 
 
-def test_school_control_is_point_two_and_judged_on_the_run_with_the_control():
-    off = _fit([_row("schulabschluss_low", "yes", "tier3", False)])
-    on = _fit([_row("schulabschluss_low", "yes", "tier3", False)])
-    result = ca.evaluate_control_runs(off, on, _diaries())
-    two = result[result["point"] == 2]
-    assert len(two) == 1 and not two["passed"].iloc[0]
-    assert cs.TIER3_PERSON_MIN_AGE == 15
-
-
 def _school_fields(low, mid, high):
     return {"schulabschluss_low_KREIS": low, "schulabschluss_mid_KREIS": mid, "schulabschluss_high_KREIS": high}
 
@@ -209,8 +202,12 @@ def test_point_two_judges_the_school_mix_on_the_census_share_not_on_the_solve_sh
     households = pd.DataFrame({"H_ID": [1], "ars5": [D1]})
     persons = pd.DataFrame({"H_ID": 1, "P_ID": range(10), "ars5": D1, "HP_ALTER": 40,
                             "bildung1": [2] * 3 + [3] * 3 + [4] * 4})
-    fit = ca.control_fit(households, persons, margins)
-    two = ca.evaluate_control_runs(fit, fit, _diaries()).query("point == 2").set_index("control")
+    fit_on = ca.control_fit(households, persons, margins)
+    # The OFF population matches the census. Swapping the two runs must change the verdict.
+    off_persons = persons.assign(bildung1=[2] * 2 + [3] * 3 + [4] * 5)
+    fit_off = ca.control_fit(households, off_persons, margins)
+    two = ca.evaluate_control_runs(fit_off, fit_on, _diaries()).query("point == 2").set_index("control")
+    assert two.index.is_unique and two["met_off"].all()
     assert dict(two["passed"]) == {"schulabschluss_high": False, "schulabschluss_low": False,
                                    "schulabschluss_mid": True}
     assert two.loc["schulabschluss_low", "value"] == pytest.approx(10.0)  # 30 % realised against 20 % census
@@ -409,16 +406,6 @@ def test_diary_keys_refuse_completed_members_without_their_plan_source():
 # The script: class derivation for the evaluation and the whole run
 # --------------------------------------------------------------------------- #
 
-def _script():
-    import importlib.util
-    from pathlib import Path
-    path = Path(__file__).resolve().parents[1] / "scripts" / "evaluate_work_time_class_runs.py"
-    spec = importlib.util.spec_from_file_location("evaluate_work_time_class_runs", path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
 def _wege():
     # donor 1/1 works a late duty (14:00 to 22:00); donor 3/1 only makes a business trip (purpose 2)
     return pd.DataFrame({
@@ -433,7 +420,6 @@ _DERIVE = dict(exclude_rbw_legs=True, drop_leading_arrive_home_leg=True, min_don
 
 
 def test_the_class_is_derived_through_the_own_key_and_through_the_plan_source():
-    script = _script()
     own = pd.DataFrame({"H_ID": [1, 3], "P_ID": [1, 1]})
     assert list(script.ensure_work_time_class(own, _wege(), **_DERIVE)["work_time_class"]) == ["late", "other"]
     # placed persons of other donor ids execute the diary of their plan source
@@ -442,7 +428,6 @@ def test_the_class_is_derived_through_the_own_key_and_through_the_plan_source():
 
 
 def test_a_present_class_column_is_not_derived_again_and_a_missing_wege_file_raises():
-    script = _script()
     persons = pd.DataFrame({"H_ID": [1], "P_ID": [1], "work_time_class": ["early"]})
     assert script.ensure_work_time_class(persons, None, **_DERIVE) is persons
     with pytest.raises(ValueError, match="mid-wege"):
@@ -450,13 +435,12 @@ def test_a_present_class_column_is_not_derived_again_and_a_missing_wege_file_rai
 
 
 def test_an_id_mismatch_with_the_wege_table_raises_instead_of_reading_everybody_as_other():
-    script = _script()
     persons = pd.DataFrame({"H_ID": [100, 101], "P_ID": [1, 1]})  # no donor occurs in the Wege table
     with pytest.raises(ValueError, match="id columns or their dtype"):
         script.ensure_work_time_class(persons, _wege(), **_DERIVE)
 
 
-def _configured_kreis_fields(script, work_time_class: str) -> list:
+def _configured_kreis_fields(work_time_class: str) -> list:
     """The KREIS control fields of the registry entries the default config resolves to (fixture only: a
     real batch solves exactly these, so the pair check of the script finds a consistent pair)."""
     from braunschweig.popsim.stage import config_keys as ck
@@ -465,7 +449,7 @@ def _configured_kreis_fields(script, work_time_class: str) -> list:
     return [f"{e.name}_{label}_KREIS" for e in script.active_kreis_entries(view, "mid") for label, _ in e.categories]
 
 
-def _writer_solve_dir(tmp_path, script, run: str):
+def _writer_solve_dir(tmp_path, run: str):
     """A batch dir whose control names come from the real producers: the registry entries' controls rendered
     by ``control_spec.render_catalog_csv`` (``controls.csv``) and the totals columns keyed by
     ``controls_builder._kreis_controls_map`` (what ``assemble_batch_folder`` writes), plus the tier-3 school
@@ -489,16 +473,15 @@ def _writer_solve_dir(tmp_path, script, run: str):
 
 def test_the_pair_check_accepts_the_control_names_the_batch_writer_produces(tmp_path):
     """Point 0 on batch dirs named by the real writer path, not by the registry the check itself reads."""
-    script = _script()
     solves, configured = {}, {}
     for run in ("off", "on"):
-        work_dir, configured[run] = _writer_solve_dir(tmp_path, script, run)
+        work_dir, configured[run] = _writer_solve_dir(tmp_path, run)
         solves[run] = ca.read_solve_kreis_targets(work_dir)
     assert not any(c.startswith("work_time_class_") for c in solves["off"].columns)
     assert any(c.startswith("work_time_class_") for c in solves["on"].columns)
     rows = ca.check_run_pair(solves["off"], solves["on"], configured_off=configured["off"],
                              configured_on=configured["on"])
-    assert rows["passed"].all(), rows["reason"].tolist()
+    assert not rows.empty and rows["passed"].all(), rows["reason"].tolist()
 
 
 @pytest.fixture(scope="module")
@@ -506,7 +489,6 @@ def cli_template(tmp_path_factory):
     """Build the consistent OFF/ON batch outputs once; each CLI test can corrupt its own copy."""
     import pickle
     tmp_path = tmp_path_factory.mktemp("control_acceptance")
-    script = _script()
     census = tmp_path / "census"
     census.mkdir()
     districts = [D1, D2]
@@ -531,7 +513,7 @@ def cli_template(tmp_path_factory):
             data / "seed_persons.csv", index=False)
         # what the batch solved: the configured registry controls and the school controls in both runs, the
         # work-time classes only with the control
-        solved = _configured_kreis_fields(script, run) + _SCHOOL
+        solved = _configured_kreis_fields(run) + _SCHOOL
         assert (set(_WTC) <= set(solved)) == (run == "on")
         _write_solve(tmp_path / f"{run}_work", 0, solved, {"KREIS": districts, **{f: [10, 20] for f in solved}})
         # the solve geography (no border cell here) and the households the batch placed
@@ -564,17 +546,23 @@ def _pair_args(stages, work_dirs, off="off", on="on"):
 
 
 def test_the_script_evaluates_two_stage_outputs_end_to_end(tmp_path, cli_inputs):
-    script = _script()
     common, stages, work_dirs = cli_inputs
     out = tmp_path / "out"
     districts = [D1, D2]
+    out.mkdir()
+    notes = out / "notes.md"
+    notes.write_text("notes of another tool", encoding="utf-8")
     # most districts of the committed targets hold no placed person here, so rows fail: the default exit
     # status says so, and --diagnostics-only writes the same reports with status 0
     assert script.main(_pair_args(stages, work_dirs) + common) == script.EXIT_ACCEPTANCE_FAILED == 4  # not 1: a crash
     failed_default = pd.read_csv(out / "acceptance_populationsim.csv", dtype={"ars5": str})
     assert (~failed_default["passed"]).any()
+    assert (out / script.OWNERSHIP_MARKER).is_file()
+    assert notes.read_text(encoding="utf-8") == "notes of another tool"
+    (out / "control_fit_on.csv").write_text("stale", encoding="utf-8")
     status = script.main(_pair_args(stages, work_dirs) + common + ["--diagnostics-only"])
     assert status == 0
+    assert notes.read_text(encoding="utf-8") == "notes of another tool"
     for name in ("margins_used_off.csv", "margins_used_on.csv", "control_fit_off.csv", "control_fit_on.csv", "diaries_on.csv",
                  "acceptance_populationsim.csv", "summary.md"):
         assert (out / name).is_file()
@@ -587,7 +575,8 @@ def test_the_script_evaluates_two_stage_outputs_end_to_end(tmp_path, cli_inputs)
     wtc = {run: pd.read_csv(out / f"margins_used_{run}.csv", dtype={"ars5": str}).query("control == 'work_time_class'")
            for run in ("off", "on")}
     assert wtc["on"]["active"].all() and not wtc["off"]["active"].any()  # the two runs' real control sets
-    fit_on = pd.read_csv(out / "control_fit_on.csv", dtype={"ars5": str}).set_index(["ars5", "control", "category"])
+    fit_csv = pd.read_csv(out / "control_fit_on.csv", dtype={"ars5": str})
+    fit_on = fit_csv.set_index(["ars5", "control", "category"])
     # the seed column bildung1 reached the placed persons through the batch seed (3 persons of donor 1/2, 1/1, ...)
     assert fit_on.loc[(D1, "schulabschluss_low", "yes"), "n_units"] > 0
     summary = (out / "summary.md").read_text(encoding="utf-8")
@@ -602,11 +591,13 @@ def test_the_script_evaluates_two_stage_outputs_end_to_end(tmp_path, cli_inputs)
     # independent runs with identical populations stay valid and are told apart by their provenance
     assert "byte-identical" in summary and "batch outputs of the work directory, run with the control: sha256" in summary
     assert "District geography: solve district" in summary
-    fit_csv = pd.read_csv(out / "control_fit_on.csv", dtype={"ars5": str})
     assert set(fit_csv["district_basis"]) == {ca.DISTRICT_BASIS_SOLVE} and "realised_share_home" in fit_csv
     assert "control_tiers: tier0,tier1,tier2,tier3" in summary and "exclude_rbw_legs (class derivation): True" in summary
     acceptance = pd.read_csv(out / "acceptance_populationsim.csv", dtype={"ars5": str})
+    pd.testing.assert_frame_equal(acceptance, failed_default)
     assert set(acceptance["point"]) == {0, 1, 2, 3, 4}
+    roster = acceptance.query("point == 0 and scope == 'member roster'")
+    assert roster["passed"].tolist() == [True] and "all 5 placed persons" in roster["reason"].iloc[0]
     assert acceptance.query("point == 0")["passed"].all()  # a real OFF/ON pair
     identity = acceptance.query("point == 0 and scope == 'run identity'")
     assert len(identity) == 1 and identity["reason"].str.contains("all 3 placed households").all()
@@ -617,7 +608,6 @@ def test_the_script_evaluates_two_stage_outputs_end_to_end(tmp_path, cli_inputs)
 
 @pytest.mark.parametrize("case", ["same_on_run_twice", "configured_controls_differ_from_solved"])
 def test_the_script_rejects_a_pair_that_is_no_off_on_pair(tmp_path, cli_inputs, case):
-    script = _script()
     common, stages, work_dirs = cli_inputs
     if case == "same_on_run_twice":
         # the run WITH the control passed as both arms: no population without the control was evaluated
@@ -635,7 +625,6 @@ def test_the_script_rejects_a_pair_that_is_no_off_on_pair(tmp_path, cli_inputs, 
 
 
 def test_the_summary_lists_beside_point_four_only_controls_that_already_miss_without_the_control(tmp_path):
-    script = _script()
 
     def full(rows):
         return _fit(rows).reindex(columns=list(ca.FIT_COLUMNS)).fillna("")
@@ -654,7 +643,7 @@ def test_the_summary_lists_beside_point_four_only_controls_that_already_miss_wit
 
 def test_the_evaluation_view_defaults_equal_the_stage_defaults():
     from braunschweig.popsim.stage import config_keys as ck
-    view = _script()._ConfigView({}, {})
+    view = script._ConfigView({}, {})
     assert view.config(ck.KEY_CONTROL_TIERS) == ck.DEFAULT_CONTROL_TIERS
     assert view.config(ck.KEY_CONTROLS_SOURCE) == ck.DEFAULT_CONTROLS_SOURCE
     assert view.config(ck.KEY_STUDENT_EDUCATION_ROLE_SPLIT) == ck.DEFAULT_STUDENT_EDUCATION_ROLE_SPLIT
@@ -767,6 +756,7 @@ def test_solve_margins_are_counted_on_the_district_geography_of_the_solve(tmp_pa
     assert early.loc[D1, "realised_share_home"] == 0.0
     assert early.loc[D2, "realised_share_home"] == pytest.approx(1 / 3)
     one = ca.evaluate_control_runs(fit, fit, _diaries()).query("point == 1")
+    assert len(one) == len(early) * 2  # both classes in each district
     assert one["passed"].all() and (one["district_basis"] == ca.DISTRICT_BASIS_SOLVE).all()
     # the counter-proof: counted by the home district, as before, both early targets fail
     home = ca.control_fit(households, persons, margins)
@@ -804,7 +794,6 @@ def test_point_two_judges_the_census_on_the_home_district_and_the_solve_columns_
 @pytest.mark.parametrize("alias", ["same_path", "other_spelling", "hard_link"])
 def test_the_script_refuses_one_stage_cache_file_as_both_runs(tmp_path, cli_inputs, alias):
     """--off and --on name one file while the two work dirs are right."""
-    script = _script()
     common, stages, work_dirs = cli_inputs
     on = Path(stages["on"])
     if alias == "same_path":
@@ -826,7 +815,6 @@ def test_the_script_checks_each_stage_cache_file_against_its_own_work_directory(
     """A stage file of another run (here: one more household than the off solve placed) is no pair member, and no
     override flag accepts it: the households per cell and the clones per donor are compared in both directions."""
     import pickle
-    script = _script()
     common, stages, work_dirs = cli_inputs
     other = pd.concat([_stage_frame(), _stage_frame().iloc[[4]].assign(household_id=f"{D2}_2_1",
                                                                       person_id=f"{D2}_2_1_1")], ignore_index=True)
@@ -847,7 +835,6 @@ def test_the_script_checks_each_stage_cache_file_against_its_own_work_directory(
 def test_a_stage_cache_file_of_another_crosswalk_is_an_invalid_pair_not_a_crash(tmp_path, cli_inputs):
     """A placed cell its own work directory's crosswalk lacks (the stage file of another solve) fails point 0 with
     exit 3 and the reports, instead of raising before point 0 is written."""
-    script = _script()
     common, stages, work_dirs = cli_inputs
     crosswalk = Path(work_dirs["off"]) / "batch_000" / "data" / "geo_cross_walk.csv"
     cells = pd.read_csv(crosswalk, dtype=str)
@@ -860,7 +847,7 @@ def test_a_stage_cache_file_of_another_crosswalk_is_an_invalid_pair_not_a_crash(
     assert len(geography) == 1 and not geography["passed"].any()
     reason = geography["reason"].iloc[0]
     assert "run without the control" in reason and "['c3']" in reason and "geo_cross_walk.csv" in reason
-    assert acceptance.query("scope == 'run identity'")["passed"].all()  # the households themselves do match
+    assert acceptance.query("scope == 'run identity'")["passed"].tolist() == [True]  # the households match
     summary = (out / "summary.md").read_text(encoding="utf-8")
     assert "Verdict: INVALID PAIR" in summary and "points 1 to 4 were not computed" in summary
     assert not (out / "control_fit_off.csv").exists()
@@ -869,7 +856,6 @@ def test_a_stage_cache_file_of_another_crosswalk_is_an_invalid_pair_not_a_crash(
 def test_a_work_directory_without_batch_output_fails_point_zero_unless_accepted(tmp_path, cli_inputs):
     """Without batch output the stage file cannot be shown to belong to its run: an invalid pair by default; the
     explicit flag accepts it and names the gap in the reason."""
-    script = _script()
     common, stages, work_dirs = cli_inputs
     shutil.rmtree(Path(work_dirs["off"]) / "batch_000" / "output")
     assert script.main(_pair_args(stages, work_dirs) + common + ["--diagnostics-only"]) == script.EXIT_INVALID_PAIR
@@ -878,15 +864,14 @@ def test_a_work_directory_without_batch_output_fails_point_zero_unless_accepted(
     assert not identity["passed"].any()
     assert identity["reason"].str.contains("run without the control holds no batch output").any()
     status = script.main(_pair_args(stages, work_dirs) + common + ["--diagnostics-only", "--allow-missing-batch-output"])
-    assert status != script.EXIT_INVALID_PAIR
+    assert status == 0
     acceptance = pd.read_csv(tmp_path / "out" / "acceptance_populationsim.csv", dtype={"ars5": str})
     identity = acceptance.query("point == 0 and scope == 'run identity'")
-    assert identity["passed"].all()
+    assert identity["passed"].tolist() == [True]
     assert identity["reason"].str.contains("accepted by --allow-missing-batch-output").all()
 
 
 def test_the_script_refuses_two_stage_cache_files_with_one_synpp_name(tmp_path, cli_inputs):
-    script = _script()
     common, stages, work_dirs = cli_inputs
     name = "braunschweig.popsim.stage__" + "0" * 32 + ".p"
     for run in ("off", "on"):
@@ -899,7 +884,6 @@ def test_the_script_refuses_two_stage_cache_files_with_one_synpp_name(tmp_path, 
 
 
 def test_the_script_needs_the_crosswalk_of_each_run(cli_inputs):
-    script = _script()
     common, stages, work_dirs = cli_inputs
     (Path(work_dirs["on"]) / "batch_000" / "data" / "geo_cross_walk.csv").unlink()
     with pytest.raises(FileNotFoundError, match="geo_cross_walk.csv"):
@@ -968,7 +952,6 @@ def test_a_stage_the_income_placement_reassigned_is_the_population_of_its_own_so
     was written: such a stage passes point 0 without any override, while a population of the same size from
     another solve fails with every override, and one that breaks the control composition of a cell fails by
     default."""
-    script = _script()
     common, stages, work_dirs, placed, n_moved = _write_slot_pair(cli_inputs)
     args = _pair_args(stages, work_dirs) + common + ["--diagnostics-only"]
     # the fixture really exercises the allocator: donors moved, and one donor cloned twice into one cell
@@ -1009,7 +992,6 @@ def test_a_stage_the_income_placement_reassigned_is_the_population_of_its_own_so
 def test_a_stage_that_lacks_households_of_its_solve_fails_point_zero(tmp_path, cli_inputs, missing):
     """A truncated stage (every remaining household is a row of the batch outputs) is no pair member: the
     comparison runs in both directions with multiplicities, and no override accepts it."""
-    script = _script()
     common, stages, work_dirs, placed, _ = _write_slot_pair(cli_inputs)
     if missing == "a_household":
         kept = placed.drop(index=5)
@@ -1027,7 +1009,6 @@ def test_a_stage_that_lacks_households_of_its_solve_fails_point_zero(tmp_path, c
 def test_a_populated_cell_without_a_district_of_the_solve_fails_point_zero(tmp_path, cli_inputs, kreis):
     """A placed cell the crosswalk knows but gives no district, or a district outside the run's KREIS control
     totals, would drop its persons from every solve-based share: the pair is invalid before any share is counted."""
-    script = _script()
     common, stages, work_dirs = cli_inputs
     crosswalk = Path(work_dirs["on"]) / "batch_000" / "data" / "geo_cross_walk.csv"
     cells = pd.read_csv(crosswalk, dtype=str)
@@ -1047,7 +1028,6 @@ def test_a_populated_cell_without_a_district_of_the_solve_fails_point_zero(tmp_p
 def test_a_second_call_leaves_no_report_of_the_first_call_in_the_output_directory(tmp_path, cli_inputs, damage):
     """A failed stage identity, an invalid geography or a crash in a reused --out-dir: the verdict and the reports
     of the earlier call are gone, so the directory holds only evidence of the latest call."""
-    script = _script()
     common, stages, work_dirs = cli_inputs
     out = tmp_path / "out"
     args = _pair_args(stages, work_dirs) + common
@@ -1111,11 +1091,7 @@ def test_the_signatures_read_from_a_batch_folder_split_the_donors_as_the_income_
         ca.solve_control_signatures(tmp_path, households, persons)
 
 
-def test_the_output_directory_is_cleared_only_when_the_script_owns_it(tmp_path, cli_inputs, capsys):
-    """The script removes its report names from --out-dir before a call, but only from a directory it marked as its
-    own: a summary.md somebody else put there is refused (usage error) and left as it is; a file under another
-    name is no conflict; a directory the script marked is reused."""
-    script = _script()
+def test_the_cli_refuses_to_overwrite_an_unowned_summary(tmp_path, cli_inputs, capsys):
     common, stages, work_dirs = cli_inputs
     out = tmp_path / "out"
     out.mkdir()
@@ -1128,23 +1104,12 @@ def test_the_output_directory_is_cleared_only_when_the_script_owns_it(tmp_path, 
     assert (out / "summary.md").read_text(encoding="utf-8") == "notes of another tool"
     assert [path.name for path in out.iterdir()] == ["summary.md"]  # nothing written, nothing claimed
 
-    (out / "summary.md").rename(out / "notes.md")
-    assert script.main(args) == script.EXIT_ACCEPTANCE_FAILED
-    assert (out / script.OWNERSHIP_MARKER).is_file()
-    assert (out / "notes.md").read_text(encoding="utf-8") == "notes of another tool"
-    # the marked directory is the script's own: the next call replaces its reports
-    (out / "control_fit_on.csv").write_text("stale", encoding="utf-8")
-    assert script.main(args + ["--diagnostics-only"]) == 0
-    assert (out / "control_fit_on.csv").read_text(encoding="utf-8") != "stale"
-    assert (out / "notes.md").is_file()
-
 
 @pytest.mark.parametrize("damage", ["expression_fails", "donor_missing_from_the_seed"])
 def test_signatures_that_cannot_be_built_fail_point_zero_with_and_without_the_override(tmp_path, cli_inputs, damage):
     """The override covers a mismatch of the control signatures per cell, not signatures that cannot be built: a
     control expression that does not evaluate, or a placed donor without a row in the batch seed (which would
     crash later in the seed join), is an invalid pair with exit 3 either way."""
-    script = _script()
     common, stages, work_dirs = cli_inputs
     if damage == "expression_fails":
         path = Path(work_dirs["on"]) / "batch_000" / "configs" / "controls.csv"
@@ -1168,7 +1133,6 @@ def test_signatures_that_cannot_be_built_fail_point_zero_with_and_without_the_ov
 def test_a_stage_person_without_a_home_district_fails_point_zero(tmp_path, cli_inputs):
     """A placed person without departement_id cannot be counted on the home district: an invalid pair with its
     point-0 row and exit 3, not a crash that leaves no verdict."""
-    script = _script()
     common, stages, work_dirs = cli_inputs
     frame = _stage_frame()
     frame["departement_id"] = frame["departement_id"].astype(object)
@@ -1194,15 +1158,9 @@ def test_a_stage_person_without_a_home_district_fails_point_zero(tmp_path, cli_i
 def test_a_stage_that_drops_or_repeats_household_members_fails_point_zero(tmp_path, cli_inputs, damage, expected):
     """Point 0 compares the members of every placed household with its donor's roster in the batch seed (with
     multiplicity): a stage with intact households but missing, repeated or foreign members is an invalid pair
-    before any share is computed. The unchanged stage is the positive control."""
-    script = _script()
+    before any share is computed. The end-to-end comparison checks the intact roster."""
     common, stages, work_dirs = cli_inputs
     args = _pair_args(stages, work_dirs) + common + ["--diagnostics-only"]
-    assert script.main(args) == 0
-    roster = _point_zero(tmp_path).query("scope == 'member roster'")
-    assert len(roster) == 1 and roster["passed"].all()
-    assert "all 5 placed persons" in roster["reason"].iloc[0]
-
     frame = _stage_frame()
     second = frame["P_ID"] == 2  # member 2 of the two clones of donor 1
     if damage == "truncated":
@@ -1229,7 +1187,6 @@ def test_a_home_district_outside_the_census_evaluation_fails_point_zero(tmp_path
     """A blank home district was padded to ``00000`` and a foreign one (``99999``, or a real district outside the
     evaluated region) passed: its persons silently left the census and diary denominators of their real district.
     Every placed person must be counted in a district of the evaluation, before point 2 is computed."""
-    script = _script()
     common, stages, work_dirs = cli_inputs
     frame = _stage_frame()
     frame["departement_id"] = frame["departement_id"].astype(object)
@@ -1251,7 +1208,6 @@ def test_a_home_district_outside_the_census_evaluation_fails_point_zero(tmp_path
 def test_a_border_cell_counted_in_another_solve_district_keeps_a_valid_home_district(tmp_path, cli_inputs):
     """Positive control: a 100 m cell whose 1 km parent lies mostly in the neighbouring district is solved there
     (crosswalk KREIS) while its persons keep their own home district; both are districts of the evaluation."""
-    script = _script()
     common, stages, work_dirs = cli_inputs
     for run in ("off", "on"):
         crosswalk = Path(work_dirs[run]) / "batch_000" / "data" / "geo_cross_walk.csv"
@@ -1269,7 +1225,6 @@ def test_a_border_cell_counted_in_another_solve_district_keeps_a_valid_home_dist
 def test_a_stage_without_readable_member_keys_fails_point_zero(tmp_path, cli_inputs, damage):
     """A stage whose members cannot be keyed (no P_ID column, a missing P_ID) cannot be compared with the donor
     rosters: a failed point-0 row and exit 3, not a crash without a verdict."""
-    script = _script()
     common, stages, work_dirs = cli_inputs
     frame = _stage_frame()
     if damage == "no_P_ID_column":
@@ -1292,7 +1247,6 @@ def test_a_stage_without_readable_member_keys_fails_point_zero(tmp_path, cli_inp
 def test_margins_that_cannot_be_built_fail_point_zero_instead_of_crashing(tmp_path, cli_inputs, damage):
     """Point 0 accounts for every home district against the districts of the margins; when the targets or the
     census Kreis table cannot be read, that check has no districts: a failed point-0 row with the cause, exit 3."""
-    script = _script()
     common, stages, work_dirs = cli_inputs
     if damage == "no_target_files":
         empty = tmp_path / "empty_data"
@@ -1329,7 +1283,6 @@ def test_the_derived_class_follows_the_runs_imputation_mode(mode, expected):
     the stage-A mode the runs used, as the stored class of the other run did; with whole_chain the same diary is
     other, with keep_readable early, so a defaulted mode would compare different classes for identical diaries."""
     from braunschweig.popsim.mid.participation import derive_work_time_class_seed
-    script = _script()
     wege = _mode_sensitive_wege()
     stored = derive_work_time_class_seed(
         pd.DataFrame({"H_ID": [7, 8, 9, 10, 11], "P_ID": 1, "HP_ALTER": 40}), wege, exclude_rbw_legs=True,
@@ -1343,7 +1296,6 @@ def test_the_script_records_the_imputation_mode_and_refuses_an_unknown_one(tmp_p
     """The evaluation resolves the stage-A mode like its other settings (--set over the yml over the stage
     default), writes it into summary.md, and raises on a value the stage does not know and on a pair the stages
     refuse: whole_chain with the default day placement next_day_flag (ADR-0220); whole_chain with clock_order runs."""
-    script = _script()
     common, stages, work_dirs = cli_inputs
     key = "braunschweig.population.popsim.time_imputation_mode"
     placement = "braunschweig.population.popsim.mid_day_placement"
