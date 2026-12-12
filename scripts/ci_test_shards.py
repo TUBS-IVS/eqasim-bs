@@ -25,11 +25,12 @@ from tempfile import TemporaryDirectory
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 WEIGHTS_PATH = REPO_ROOT / "scripts" / "ci_test_weights.csv"
-# A serial JUnit report charges the production stage registry build to its first
-# consumer. The pilot paid another 36 s on Linux and 50 s on Windows when split.
-PRODUCTION_REGISTRY_FILES = (
-    "tests/test_regular_locations_stage.py",
-    "tests/test_synpp_fork_order_after.py",
+# Serial timings charge each expensive session fixture only to its first consumer.
+# Keep the production registry, full fleet draws and repository audit on one worker each.
+SHARED_FIXTURE_PAIRS = (
+    ("tests/test_regular_locations_stage.py", "tests/test_synpp_fork_order_after.py"),
+    ("tests/test_fleet_consistency_e2e.py", "tests/test_fleet_sampling_de.py"),
+    ("tests/test_audit_synpp_helper_hash.py", "tests/test_token_refactor_coverage.py"),
 )
 # pytest.ini inherits these defaults from pytest's Python collection and recursion rules.
 PYTHON_FILES = ("test_*.py", "*_test.py")
@@ -106,10 +107,13 @@ def assign_shards(
         durations[path] = typical
 
     units = []
-    # A diagnostic run can request one shard per file. Always fill every shard.
-    if count < len(paths) and paths.issuperset(PRODUCTION_REGISTRY_FILES):
-        units.append(PRODUCTION_REGISTRY_FILES)
-        paths.difference_update(PRODUCTION_REGISTRY_FILES)
+    for pair in SHARED_FIXTURE_PAIRS:
+        # Keep enough independent units to fill even one-shard-per-file diagnostics.
+        if len(paths) + len(units) == count:
+            break
+        if paths.issuperset(pair):
+            units.append(pair)
+            paths.difference_update(pair)
     units.extend((path,) for path in paths)
 
     groups = [[] for _ in range(count)]

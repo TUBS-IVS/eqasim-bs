@@ -38,9 +38,14 @@ def test_zero_duration_files_can_fill_every_shard():
         shards.assign_shards(paths, dict.fromkeys(paths, 0), 3)
 
 
-def test_one_shard_per_file_can_separate_shared_fixture_consumers():
-    paths = ["tests/test_regular_locations_stage.py", "tests/test_synpp_fork_order_after.py"]
-    assert shards.assign_shards(paths, dict.fromkeys(paths, 1), len(paths)) == [[path] for path in paths]
+def test_shared_fixtures_never_leave_a_diagnostic_shard_empty():
+    paths = sorted(["tests/test_regular_locations_stage.py", "tests/test_synpp_fork_order_after.py",
+                    "tests/test_fleet_sampling_de.py", "tests/test_fleet_consistency_e2e.py"])
+    weights = dict.fromkeys(paths, 1)
+    assert shards.assign_shards(paths, weights, len(paths)) == [[path] for path in paths]
+    groups = shards.assign_shards(paths, weights, len(paths) - 1)
+    assert sorted(map(len, groups)) == [1, 1, 2]
+    assert sorted(chain.from_iterable(groups)) == paths
 
 
 @pytest.mark.parametrize(("platform", "count"), [("windows", 3), ("linux", 2)])
@@ -52,5 +57,9 @@ def test_pilot_layout_is_a_complete_partition(platform, count):
     assert len(groups) == count
     assert all(groups)
     assert sorted(chain.from_iterable(groups)) == paths
-    registry_consumers = {"tests/test_regular_locations_stage.py", "tests/test_synpp_fork_order_after.py"}
-    assert any(registry_consumers.issubset(group) for group in groups)
+    for consumers in (
+        {"tests/test_regular_locations_stage.py", "tests/test_synpp_fork_order_after.py"},
+        {"tests/test_fleet_sampling_de.py", "tests/test_fleet_consistency_e2e.py"},
+        {"tests/test_audit_synpp_helper_hash.py", "tests/test_token_refactor_coverage.py"},
+    ):
+        assert any(consumers.issubset(group) for group in groups), consumers
