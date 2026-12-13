@@ -2,7 +2,9 @@ feature: fleet_hsn_tsn_attributes
 title: HSN/TSN engine attrs (kW/ccm/fuel)
 area: fleet
 description: Attaches engine attributes (kW, ccm, fuel) to sampled vehicles via the scraped HSN/TSN
-  type-key lookup (ADR-0021).
+  type-key lookup (ADR-0021). Strict matching disambiguates model families
+  and checks fuel compatibility. Documented plug-in variants can also carry
+  separate maximum or system power and a source link (ADR-0239).
 stages:
 - braunschweig.synthesis.vehicles.cars.household
 pipelines:
@@ -14,6 +16,7 @@ production:
   enabled: true
   flags:
   - fleet_hsn_tsn_attributes
+  - fleet_strict_engine_matching_enabled
 introduced:
   issue: null
   pr: null
@@ -21,10 +24,15 @@ introduced:
 detail_doc: null
 code_paths:
 - braunschweig/data/kba/hsn_tsn.py
+- braunschweig/synthesis/vehicles/power.py
+- matsim/scenario/vehicles.py
 - braunschweig/synthesis/vehicles/hbefa.py
 evidence:
   tests:
   - tests/test_hsn_tsn_match.py
+  - tests/test_hsn_tsn_pools.py
+  - tests/test_fleet_power_conditioning.py
+  - tests/test_vehicle_writer_de.py
   off_path_byte_identical:
     claimed: not_applicable
     note: |

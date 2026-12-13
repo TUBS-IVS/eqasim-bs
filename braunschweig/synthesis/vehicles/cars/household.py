@@ -663,6 +663,7 @@ def configure(context):
     context.config("fleet_area_age_enabled", True)
     context.config("fleet_power_conditioning_enabled", True)
     context.config("fleet_regional_power_enabled", True)
+    context.config("fleet_strict_engine_matching_enabled", True)
     parking = context.config("fleet_home_parking_charging_enabled", True)
     context.config("fleet_regional_parking_charging_enabled", True)
     context.config("fleet_district_parking_enabled", True)
@@ -743,11 +744,13 @@ def validate(context):
             inputs.extend(holder.HOLDER_FILES)
         if context.config("fleet_area_age_enabled") and context.config("fleet_consistency_v2"):
             inputs.append(age_assignment.TABLE)
-        if (context.config("fleet_power_conditioning_enabled")
-                and context.config("fleet_hsn_tsn_attributes") and context.config("fleet_model_brands")):
-            inputs.append(power.POWER_TARGETS_RELATIVE_PATH.name)
-            if context.config("fleet_regional_power_enabled"):
-                inputs.append(power.REGIONAL_POWER_FILE)
+        if context.config("fleet_hsn_tsn_attributes") and context.config("fleet_model_brands"):
+            if context.config("fleet_strict_engine_matching_enabled"):
+                inputs.append(power.PLUG_IN_POWER_FILE)
+            if context.config("fleet_power_conditioning_enabled"):
+                inputs.append(power.POWER_TARGETS_RELATIVE_PATH.name)
+                if context.config("fleet_regional_power_enabled"):
+                    inputs.append(power.REGIONAL_POWER_FILE)
         if context.config("fleet_home_parking_charging_enabled"):
             inputs.extend(residential_parking.PARKING_FILES)
             if context.config("fleet_regional_parking_charging_enabled"):
@@ -764,6 +767,9 @@ def validate(context):
             name: synpp_tokens.input_file_sha256(root / fleet_tables.KBA_SUBDIR / name, name)
             for name in inputs
         }
+        if power.PLUG_IN_POWER_FILE in inputs:
+            catalogue = root / hsn_tsn.HSN_TSN_RELATIVE_PATH
+            token["fleet_inputs"][catalogue.name] = synpp_tokens.input_file_sha256(catalogue, catalogue.name)
     return token
 
 
@@ -963,13 +969,20 @@ def execute(context):
             # present on v2, absent on the OFF path so df_vehicles stays
             # byte-identical for existing columns when consistency_v2=False.
             keep_tier = "brand_source" in df_spec.columns
+            strict = context.config("fleet_strict_engine_matching_enabled")
             targets = None
             if context.config("fleet_power_conditioning_enabled"):
                 targets = power.PowerTargets.from_data_path(
-                    fleet_data_path, regional=context.config("fleet_regional_power_enabled"))
+                    fleet_data_path, regional=context.config("fleet_regional_power_enabled"),
+                    separate_plug_in_power=strict)
             df_spec = hsn_tsn.attach_hsn_tsn(
-                df_spec, data_path=fleet_data_path,
-                random_seed=random_seed, keep_tier=keep_tier, power_targets=targets)
+                df_spec, data_path=fleet_data_path, random_seed=random_seed,
+                keep_tier=keep_tier or strict, power_targets=targets, strict_matching=strict)
+            if strict:
+                df_spec = power.attach_plug_in_power(
+                    df_spec, Path(fleet_data_path) / fleet_tables.KBA_SUBDIR / power.PLUG_IN_POWER_FILE)
+                if not keep_tier:
+                    df_spec = df_spec.drop(columns="hsn_tsn_match_tier")
 
     # The current vehicles writer consumes critair/technology/age/euro per
     # vehicle (synthesis.vehicles.vehicles + matsim.scenario.vehicles). The
@@ -1047,7 +1060,7 @@ def _add_default_cars_for_non_owners(df_vehicle_types, df_vehicles, df_persons):
     # The routing default_cars carry only the legacy writer columns; the German-fleet
     # / engine columns (brand, model, powertrain, engine_power_kw, ...) would otherwise
     # be NaN after the concat. Fill every such column with an explicit, data-backed value
-    # so the vehicles frame has NO NaN gaps (CLAUDE.md no-silent-fallback): numeric engine
+    # except optional peak power, which stays missing without a source. Legacy numeric engine
     # attributes use the typed-fleet MEDIAN (data-derived, not an invented constant);
     # categorical fleet columns are left EMPTY ("") -- the same "no fleet identity"
     # convention used when fleet_model_brands is off -- rather than a fabricated brand, so
@@ -1058,7 +1071,10 @@ def _add_default_cars_for_non_owners(df_vehicle_types, df_vehicles, df_persons):
     extra_cols = [c for c in df_vehicles.columns if c not in default_vehicles.columns]
     for col in extra_cols:
         series = df_vehicles[col]
-        if pd.api.types.is_numeric_dtype(series):
+        if col == "peak_power_kw":
+            # Routing placeholders have no documented engine variant.
+            default_vehicles[col] = np.nan
+        elif pd.api.types.is_numeric_dtype(series):
             default_vehicles[col] = float(series.median()) if series.notna().any() else 0.0
         else:
             default_vehicles[col] = ""

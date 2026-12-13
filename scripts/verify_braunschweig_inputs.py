@@ -316,6 +316,14 @@ INPUTS: List[Input] = [
         optional=True,
     ),
 
+    Input(
+        name="B24 Plug-in catalogue power examples",
+        rel_path="braunschweig/kba/derived/plug_in_power_examples.csv",
+        source="Committed catalogue references with per-variant URLs (plug_in_power_examples.yml).",
+        notes="Required for strict HSN/TSN matching, independent of survey power conditioning.",
+        optional=True,
+    ),
+
     # --- C: Preprocessed ALKIS / ATKIS / OSM parquets ---------------------
     Input(
         name="C1  ALKIS buildings preprocessed parquet",

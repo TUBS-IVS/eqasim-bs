@@ -52,7 +52,8 @@ the existing frame schema and draw sequence.
 ### Regional contrast at 100 kW
 
 With `fleet_regional_power_enabled` under national power conditioning, use
-MiD 2023 A7.2 for petrol, diesel, BEV and PHEV. The
+MiD 2023 A7.2 for petrol and diesel. Retain the BEV and PHEV values for
+comparison only under strict matching. The
 [aggregate](../../eqasim-data/data/braunschweig/kba/derived/mid2023_regional_power.csv)
 records the regional V2 source (PDF p. 287) and the
 [Bund table](https://www.mobilitaet-in-deutschland.de/pdf/infas_Tabellen_MiD2023_7555_Bund.pdf#page=315).
@@ -73,6 +74,35 @@ percentage-point error falls. Otherwise keep the national draw. Log both shares,
 the target and the eligible and changed counts. Preserve each national
 `power_source` and match tier. The regional target can remain out of reach.
 Disabling the regional switch skips the aggregate and preserves national draws.
+
+### Plug-in power and matching
+
+The [MiD question](https://www.mobilitaet-in-deutschland.de/pdf/infas_Erg%C3%A4nzendeStudienunterlagen_MiD2023_7555.pdf#page=8)
+accepts PS or kW without asking which rating the respondent used. The same
+[ID.3 GTX](https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/vw/id3/1generation-facelift/335652/)
+can have 89 kW rated and 210 kW maximum. For an
+[E 300 e](https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/mercedes-benz/e-klasse/214/352376/)
+the combustion engine delivers 150 kW and the system 230 kW.
+
+With `fleet_strict_engine_matching_enabled` (default), refine the technical
+model-family key after the stock draw and require compatible catalogue fuels
+for classified drives. Keep broad matches identifiable by tier. Exclude BEV
+and PHEV from both MiD adjustments, including the pooled segment fallback.
+The survey comparison describes reported power only.
+
+Preserve `engine_power_kw` and PS. On exact family and fuel matches, join
+[documented examples](../registry/data/plug_in_power_examples.yml) by HSN,
+TSN, propulsion and catalogue kW. Attach `engine_power_basis` (rated for BEV,
+combustion for PHEV), `peak_power_kw` (BEV maximum or PHEV combined system
+power) and `peak_power_source` together. Never add the component peaks.
+Leave the three attributes out of XML for every unsupported vehicle, including
+routing placeholders. These descriptive fields leave MATSim vehicle types
+and HBEFA attributes unchanged. The switch is independent of survey fitting.
+Disabling it restores the prior matching, survey behaviour and output schema.
+
+Log coverage and unknown counts separately by drive. The 100 kW count among
+covered examples describes only those examples. The catalogue sample is
+selective, and a type key alone does not establish model year or trim.
 
 ## Evidence and limits
 

@@ -180,6 +180,7 @@ def _stub(config_overrides=None, path=None):
         "fleet_home_parking_charging_enabled": True,
         "fleet_regional_parking_charging_enabled": True,
         "fleet_regional_power_enabled": True,
+        "fleet_strict_engine_matching_enabled": True,
         "fleet_district_parking_enabled": True,
         "fleet_socket_location_unknown_enabled": True,
         # Issue #317 (per-Gemeinde BEV:PHEV composition tilt) is likewise read
@@ -266,6 +267,7 @@ def test_stage_configure_declares_dependencies():
     assert "data_path" in ctx.requested_configs
     assert "random_seed" in ctx.requested_configs
     assert "fleet_regional_power_enabled" in ctx.requested_configs
+    assert "fleet_strict_engine_matching_enabled" in ctx.requested_configs
     assert "fleet_district_parking_enabled" in ctx.requested_configs
     assert "fleet_socket_location_unknown_enabled" in ctx.requested_configs
     assert "synthesis.population.sampled" in ctx.requested_stages
@@ -294,6 +296,7 @@ def test_enrichment_uses_one_charging_answer_per_home(hsn_tsn_off_run):
     assert not set(vehicles) & {"building_type_3class", "car_slot", "ags8"}
     token = hh.validate(_stub({"fleet_hsn_tsn_attributes": False}))
     assert "mid2023_power.csv" not in token["fleet_inputs"]
+    assert "plug_in_power_examples.csv" not in token["fleet_inputs"]
     assert "mid2023_home_charging.csv" in token["fleet_inputs"]
     assert "mid2023_regional_parking_charging.csv" in token["fleet_inputs"]
     assert "mid2023_regional_power.csv" not in token["fleet_inputs"]
@@ -329,6 +332,13 @@ def test_stage_execute_produces_valid_fleet(default_run):
     # hsn_tsn_lookup.csv is absent.
     df_vehicle_types, df_vehicles = default_run
     assert "mid2023_regional_power.csv" in hh.validate(_stub())["fleet_inputs"]
+    engine_inputs = hh.validate(_stub({"fleet_power_conditioning_enabled": False}))["fleet_inputs"]
+    assert {"plug_in_power_examples.csv", "hsn_tsn_lookup.csv"} <= engine_inputs.keys()
+    assert "plug_in_power_examples.csv" not in hh.validate(
+        _stub({"fleet_strict_engine_matching_enabled": False}))["fleet_inputs"]
+    placeholders = df_vehicles.loc[df_vehicles.type_id.eq("default_car")]
+    assert len(placeholders) and placeholders.peak_power_kw.isna().all()
+    assert placeholders.peak_power_source.eq("").all()
     assert "mid2023_regional_power.csv" not in hh.validate(
         _stub({"fleet_regional_power_enabled": False}))["fleet_inputs"]
 
@@ -441,7 +451,7 @@ def test_fleet_model_brands_disabled_drops_brand_model():
 # --------------------------------------------------------------------------- #
 HSN_TSN_COLUMNS = [
     "engine_power_kw", "engine_power_ps", "displacement_ccm",
-    "fuel_detail", "hsn", "tsn",
+    "fuel_detail", "hsn", "tsn", "engine_power_basis", "peak_power_kw", "peak_power_source",
 ]
 
 

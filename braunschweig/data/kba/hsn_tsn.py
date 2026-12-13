@@ -384,10 +384,12 @@ class VariantPool:
     hsn: np.ndarray
     tsn: np.ndarray
     fuel_specific: bool = False
+    mixed_fuels: Optional[np.ndarray] = None
 
     @classmethod
     def from_group(cls, group: pd.DataFrame, fuel_detail: str) -> "VariantPool":
         """Build a pool from a subset of the HSN/TSN frame."""
+        fuel_specific = bool(group["fuel"].eq(fuel_detail).all())
         return cls(
             power_kw=group["power_kw"].to_numpy(dtype=float),
             power_ps=group["power_ps"].to_numpy(dtype=float),
@@ -395,18 +397,20 @@ class VariantPool:
             fuel_detail=fuel_detail,
             hsn=group["hsn"].to_numpy(dtype=str),
             tsn=group["tsn"].to_numpy(dtype=str),
-            fuel_specific=bool(group["fuel"].eq(fuel_detail).all()),
+            fuel_specific=fuel_specific,
+            mixed_fuels=None if fuel_specific else group["fuel"].to_numpy(),
         )
 
 
-def _draw_record(pool: VariantPool, rng: np.random.Generator) -> EngineRecord:
+def _draw_record(pool: VariantPool, rng: np.random.Generator, *, row_fuel: bool = False) -> EngineRecord:
     """Draw one variant uniformly from a pool (deterministic via rng)."""
-    return _record_at(pool, int(rng.integers(len(pool.power_kw))))
+    return _record_at(pool, int(rng.integers(len(pool.power_kw))), row_fuel=row_fuel)
 
 
-def _record_at(pool: VariantPool, i: int) -> EngineRecord:
+def _record_at(pool: VariantPool, i: int, *, row_fuel: bool = False) -> EngineRecord:
+    fuel = pool.mixed_fuels[i] if row_fuel and pool.mixed_fuels is not None else pool.fuel_detail
     return EngineRecord(pool.power_kw[i], pool.power_ps[i], pool.displacement[i],
-                        pool.fuel_detail, pool.hsn[i], pool.tsn[i])
+                        fuel, pool.hsn[i], pool.tsn[i])
 
 
 def _aggregate(group: pd.DataFrame) -> EngineRecord:
@@ -1042,7 +1046,7 @@ def attach_hsn_tsn(df_vehicles: pd.DataFrame,
                 else:
                     pool = lookup.get_pool(brand, powertrain)
                 if pool is not None and len(pool.power_kw) > 0:
-                    rec = _draw_record(pool, rng)
+                    rec = _draw_record(pool, rng, row_fuel=strict_matching)
                 else:
                     rec = rec_raw
                 # Do NOT add to cache — the next vehicle at this spec must draw again.
@@ -1183,13 +1187,14 @@ def _log_power_sources(sources: list[str], compared: int,
     fallback = sum(count for source, count in counts.items() if source.startswith("legacy_"))
     weak = conditioned + fallback
     if not weak:
-        logger.info("[fleet_power] no weak matches among %d vehicles", len(sources))
+        logger.info("[fleet_power] no weak matches eligible for survey weighting among %d vehicles "
+                    "(%d plug-in matches excluded)", len(sources), counts["catalogue_plug_in"])
         return
     uncovered = 1 - target_coverage / compared if compared else None
     uncovered_ranges = {f"{POWER_BIN_EDGES_KW[i]}-{POWER_BIN_EDGES_KW[i + 1]}": count
                         for i, count in sorted(uncovered_bins.items())}
     emit = logger.warning if fallback > conditioned or (uncovered is not None and uncovered > 0.5) else logger.info
-    emit("[fleet_power] conditioned %d/%d weak matches (%.1f%%), fallback %d (%.1f%%), "
+    emit("[fleet_power] conditioned %d/%d eligible weak matches (%.1f%%), fallback %d (%.1f%%), "
          "source counts %s; compared %d/%d, mean uncovered target mass %s, mean candidate coverage %s; "
          "uncovered target bins in kW (affected vehicles) %s",
          conditioned, weak, 100 * conditioned / weak, fallback, 100 * fallback / weak,

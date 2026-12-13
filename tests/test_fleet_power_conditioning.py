@@ -171,6 +171,81 @@ def test_regional_power_full_stock_guard(tmp_path):
     pd.testing.assert_frame_equal(attach(tie, regional), attach(tie, national))
 
 
+def test_plug_in_power_does_not_fit_reported_kw_even_via_segment_parent(tmp_path):
+    from braunschweig.synthesis.vehicles.power import POWER_TARGETS_RELATIVE_PATH, REGIONAL_POWER_FILE, PowerTargets
+
+    path = tmp_path / POWER_TARGETS_RELATIVE_PATH
+    path.parent.mkdir(parents=True)
+    path.write_text(
+        "# mid2023-power-v1\nsegment,powertrain,bin_lower_kw,bin_upper_kw,share\n"
+        "suv,all,15,65,0.2\nsuv,all,130,180,0.8\n"
+        "suv,bev,15,65,0.1\nsuv,bev,130,180,0.9\n", encoding="utf-8")
+    source = Path(__file__).resolve().parents[1] / "eqasim-data/data" / POWER_TARGETS_RELATIVE_PATH.parent
+    copyfile(source / REGIONAL_POWER_FILE, path.with_name(REGIONAL_POWER_FILE))
+    legacy = PowerTargets.from_data_path(tmp_path, regional=True)
+    strict = PowerTargets.from_data_path(tmp_path, regional=True, separate_plug_in_power=True)
+    assert set(strict.regional_rates) == {"petrol", "diesel"}
+    for drive in ("bev", "phev", "petrol"):
+        args = ("suv", drive, np.array([50, 150]), np.ones(2, dtype=bool))
+        prior = legacy.weights_for(*args)
+        assert prior.cumulative_weights is not None
+        new = strict.weights_for(*args)
+        if drive == "petrol":
+            np.testing.assert_array_equal(new.cumulative_weights, prior.cumulative_weights)
+            np.testing.assert_array_equal(new.regional_cdf, prior.regional_cdf)
+        else:
+            assert new.cumulative_weights is None and new.regional_cdf is None
+            assert new.source == "catalogue_plug_in"
+
+
+def test_plug_in_power_requires_exact_key_rating_and_drive(tmp_path, caplog):
+    import logging
+    from braunschweig.synthesis.vehicles.power import attach_plug_in_power
+
+    path = tmp_path / "examples.csv"
+    header = "hsn,tsn,powertrain,engine_power_kw,peak_power_kw,source_url\n"
+    rows = "0001,AAA,bev,70,150,https://example.org/a\n2222,AAB,phev,150,230,https://example.org/b\n"
+    path.write_text(header + rows, encoding="utf-8")
+    cars = pd.DataFrame({
+        "hsn": ["0001", "2222", "0001", "0001", "0001", "0001", "0001"],
+        "tsn": ["AAA", "AAB", "AAA", "AAA", "AAA", "AAA", "AAA"],
+        "powertrain": ["bev", "phev", "bev", "bev", "phev", "petrol", "bev"],
+        "engine_power_kw": [70., 150., 70., 71., 70., 70., 70.],
+        "hsn_tsn_match_tier": ["exact", "exact", "brand", "exact", "exact", "exact", "exact"],
+    }, index=[20, 7, 9, 12, 4, 17, 0])
+    before = cars.copy()
+    with caplog.at_level(logging.INFO):
+        result = attach_plug_in_power(cars, path)
+    pd.testing.assert_frame_equal(result[before.columns], before)
+    assert result.loc[[20, 7, 0], "peak_power_kw"].tolist() == [150., 230., 150.]
+    assert result.loc[[20, 7], "engine_power_basis"].tolist() == ["rated", "combustion"]
+    assert result.loc[7, "peak_power_source"] == "https://example.org/b"
+    assert result.loc[[9, 12, 4, 17], "peak_power_kw"].isna().all()
+    assert result.loc[[9, 12, 4, 17], "peak_power_source"].eq("").all()
+    assert "bev covered=2/4" in caplog.text and "phev covered=1/2" in caplog.text
+    for bad in (rows + rows, rows.replace("70,150", "70,40"), rows.replace("https://", "")):
+        path.write_text(header + bad, encoding="utf-8")
+        with pytest.raises(ValueError, match="plug-in"):
+            attach_plug_in_power(before, path)
+
+
+def test_committed_power_examples_cover_both_sides_of_threshold_and_omit_ambiguous_zoe():
+    from braunschweig.synthesis.vehicles.power import (
+        PLUG_IN_POWER_FILE, POWER_TARGETS_RELATIVE_PATH, attach_plug_in_power,
+    )
+
+    path = Path(__file__).resolve().parents[1] / "eqasim-data/data" / POWER_TARGETS_RELATIVE_PATH.parent
+    cars = pd.DataFrame([
+        ("0603", "CUA", "bev", 89, "exact"),     # ID.3 GTX
+        ("3333", "BNZ", "bev", 31, "exact"),     # Twingo
+        ("2222", "BQI", "phev", 150, "exact"),   # E 300 e
+        ("3333", "AZX", "bev", 43, "exact"),     # Zoe R240 and R90 have different maxima.
+        ("7593", "AUA", "phev", 110, "brand"),   # Leon key on a weak brand match
+    ], columns=["hsn", "tsn", "powertrain", "engine_power_kw", "hsn_tsn_match_tier"])
+    actual = attach_plug_in_power(cars, path / PLUG_IN_POWER_FILE)
+    np.testing.assert_equal(actual.peak_power_kw.to_numpy(), [210, 60, 230, np.nan, np.nan])
+
+
 def test_aggregate_uses_kw_ignores_sentinels_and_counts_independent_households(tmp_path):
     from scripts.build_mid_power import build
 

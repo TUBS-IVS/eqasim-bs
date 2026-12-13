@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass, field
 from hashlib import sha256
 from pathlib import Path
@@ -15,6 +16,44 @@ REGIONAL_THRESHOLD_KW = 100  # Published A7.2 boundary inside the national 95–
 POWER_BIN_EDGES_KW = (15, 65, 95, 130, 180, 600)
 POWER_TARGETS_SCHEMA = "mid2023-power-v1"
 KW_PER_METRIC_HP = 0.73549875
+PLUG_IN_POWER_FILE = "plug_in_power_examples.csv"
+PLUG_IN_BASIS = {"bev": "rated", "phev": "combustion"}
+logger = logging.getLogger(__name__)
+
+
+def attach_plug_in_power(cars: pd.DataFrame, path: Path) -> pd.DataFrame:
+    """Add documented BEV maximum or PHEV system power only to matching catalogue variants."""
+    keys = ["hsn", "tsn", "powertrain", "engine_power_kw"]
+    examples = pd.read_csv(path, comment="#", dtype={"hsn": str, "tsn": str},
+                           usecols=keys + ["peak_power_kw", "source_url"])
+    kw = examples[["engine_power_kw", "peak_power_kw"]].to_numpy(dtype=float)
+    if (examples.empty or examples.isna().any().any() or examples.duplicated(keys).any()
+            or not examples.hsn.str.fullmatch(r"[0-9]{4}").all()
+            or not examples.tsn.str.fullmatch(r"[A-Z0-9]{3}").all()
+            or not examples.powertrain.isin(PLUG_IN_BASIS).all()
+            or not examples.source_url.str.fullmatch(r"https://\S+").all()
+            or not np.isfinite(kw).all() or (kw[:, 0] <= 0).any() or (kw[:, 1] < kw[:, 0]).any()):
+        raise ValueError(f"Invalid or ambiguous plug-in power reference in {path}")
+
+    # Keep index, vehicle order and repeated occurrences of the same type key.
+    eligible = cars.powertrain.isin(PLUG_IN_BASIS) & cars.hsn_tsn_match_tier.eq("exact")
+    selected = cars.loc[eligible, keys]
+    matched = examples.set_index(keys).reindex(pd.MultiIndex.from_frame(selected))
+    result = cars.assign(peak_power_kw=np.nan, peak_power_source="", engine_power_basis="")
+    result.loc[eligible, "peak_power_kw"] = matched.peak_power_kw.to_numpy(dtype=float)
+    result.loc[eligible, "peak_power_source"] = matched.source_url.fillna("").to_numpy()
+    covered = result.peak_power_kw.notna()
+    result.loc[covered, "engine_power_basis"] = result.loc[covered, "powertrain"].map(PLUG_IN_BASIS)
+    for drive in PLUG_IN_BASIS:
+        mask = cars.powertrain.eq(drive)
+        n = int(mask.sum())
+        if n:
+            known = result.loc[mask & covered, "peak_power_kw"]
+            log = logger.warning if len(known) < n / 2 else logger.info
+            log("[fleet_power] %s covered=%d/%d exact=%d unknown=%d peak_ge100=%d/%d",
+                drive, len(known), n, (mask & eligible).sum(), n - len(known),
+                known.ge(REGIONAL_THRESHOLD_KW).sum(), len(known))
+    return result
 
 
 def power_bin(power_kw: np.ndarray) -> np.ndarray:
@@ -44,6 +83,7 @@ def _regional_rates(path: Path) -> dict[str, tuple[float, float]]:
 class PowerTargets:
     shares: dict[tuple[str, str], tuple[float, ...]]
     regional_rates: dict[str, tuple[float, float]] = field(default_factory=dict)
+    separate_plug_in_power: bool = False
 
     def __post_init__(self) -> None:
         for key, shares in self.shares.items():
@@ -55,7 +95,8 @@ class PowerTargets:
             raise ValueError("MiD power targets require a segment parent for each represented segment")
 
     @classmethod
-    def from_data_path(cls, data_path: str | Path, *, regional: bool = False) -> PowerTargets:
+    def from_data_path(cls, data_path: str | Path, *, regional: bool = False,
+                       separate_plug_in_power: bool = False) -> PowerTargets:
         path = Path(data_path) / POWER_TARGETS_RELATIVE_PATH
         if not path.is_file():
             raise FileNotFoundError(f"MiD power targets missing: {path}. Run scripts/build_mid_power.py.")
@@ -75,14 +116,22 @@ class PowerTargets:
             for key, group in table.groupby(["segment", "powertrain"])
         }
         rates = _regional_rates(path.with_name(REGIONAL_POWER_FILE)) if regional else {}
+        if separate_plug_in_power:
+            for drive in PLUG_IN_BASIS:
+                if drive in rates:
+                    logger.info("[fleet_power] %s regional MiD reported >=100 kW %.2f%% (comparison only)",
+                                drive, 100 * rates.pop(drive)[0])
         try:
-            return cls(shares, rates)
+            return cls(shares, rates, separate_plug_in_power)
         except ValueError as exc:
             raise ValueError(f"{path}: {exc}") from exc
 
     def weights_for(self, segment: str | None, powertrain: str, power_kw: np.ndarray,
                     viable: np.ndarray) -> VariantWeights:
         """Change the mix on shared support, keeping its total candidate mass."""
+        # MiD responses do not distinguish rated, combustion and maximum system power.
+        if self.separate_plug_in_power and powertrain in PLUG_IN_BASIS:
+            return VariantWeights("catalogue_plug_in")
         bins = power_bin(power_kw)
         in_range = viable & (power_kw >= POWER_BIN_EDGES_KW[0]) & (power_kw <= POWER_BIN_EDGES_KW[-1])
         count = np.bincount(bins[in_range], minlength=len(POWER_BIN_EDGES_KW) - 1)

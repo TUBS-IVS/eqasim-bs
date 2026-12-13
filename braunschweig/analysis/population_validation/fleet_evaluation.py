@@ -23,6 +23,8 @@ import matplotlib.pyplot as plt
 import matplotlib.gridspec as gridspec
 import pandas as pd
 
+from braunschweig.data.kba.feasible_fuels import FUEL_STRING_TO_POWERTRAIN
+
 log = logging.getLogger("braunschweig.analysis.population_validation.fleet_evaluation")
 
 #: Columns that must be present for any output to be produced.
@@ -31,42 +33,20 @@ REQUIRED_COLS = {"brand", "powertrain", "age", "economic_status", "segment", "fu
 #: Canonical status ordering, low -> high (mirrors fleet_age_status.STATUS_ORDER).
 _STATUS_ORDER = ("very_low", "low", "medium", "high", "very_high")
 
-#: powertrain (lowercase) -> substring(s) that must appear in fuel_detail (German) to
-#: be considered consistent.  All comparisons are done case-insensitively.
-_VALID_FUEL_SUBSTR: dict[str, tuple[str, ...]] = {
-    "petrol": ("benzin",),
-    "diesel": ("diesel",),
-    "gas": ("autogas", "benzin/autogas"),
-    "bev": ("elektro",),
-    "phev": ("plug-in", "elektro"),
-    "hybrid": ("elektro",),
-    "hydrogen": ("wasserstoff",),
-    "other": (),   # no check for "other"
-}
+_FUEL_TO_DRIVE = {fuel.lower(): drive for fuel, drive in FUEL_STRING_TO_POWERTRAIN.items()}
+
+
+def _contradictions_by_drive(df: pd.DataFrame) -> pd.Series:
+    """Compare complete catalogue labels using the same classification as the sampler."""
+    drive = df["powertrain"].astype(str).str.strip().str.lower()
+    fuel_drive = df["fuel_detail"].astype(str).str.strip().str.lower().map(_FUEL_TO_DRIVE)
+    classified = drive.isin(_FUEL_TO_DRIVE.values())
+    return fuel_drive.ne(drive)[classified].groupby(drive[classified]).sum()
 
 
 def _count_contradictions(df: pd.DataFrame) -> int:
-    """Count rows where fuel_detail is inconsistent with powertrain.
-
-    A contradiction is defined as: the fuel_detail string does NOT contain any of
-    the expected substrings for its powertrain (case-insensitive).  Powertrains not
-    in ``_VALID_FUEL_SUBSTR`` are skipped (treated as no contradiction).
-    """
-    total = 0
-    fd = df["fuel_detail"].astype(str).str.lower()
-    pt = df["powertrain"].astype(str).str.lower()
-
-    for powertrain, substrings in _VALID_FUEL_SUBSTR.items():
-        if not substrings:
-            continue
-        mask_pt = pt == powertrain
-        if not mask_pt.any():
-            continue
-        fuel_ok = fd[mask_pt].apply(
-            lambda f: any(s in f for s in substrings)
-        )
-        total += int((~fuel_ok).sum())
-    return total
+    """Count incompatible fuel labels among classified powertrains."""
+    return int(_contradictions_by_drive(df).sum())
 
 
 def build_fleet_evaluation(vehicles, out_dir: Path, data_path) -> dict:
@@ -146,7 +126,8 @@ def build_fleet_evaluation(vehicles, out_dir: Path, data_path) -> dict:
     pt_counts["share"] = pt_counts["count"] / len(df)
 
     # Contradiction count.
-    contradiction_count = _count_contradictions(df)
+    contradictions = _contradictions_by_drive(df)
+    contradiction_count = int(contradictions.sum())
 
     # Engine fingerprint share (top (engine_power_kw, displacement_ccm) pair).
     top_fingerprint_share = float("nan")
@@ -179,17 +160,7 @@ def build_fleet_evaluation(vehicles, out_dir: Path, data_path) -> dict:
     # Consistency bar data: count per contradiction type.
     consistency_labels = []
     consistency_values = []
-    fd_lower = df["fuel_detail"].astype(str).str.lower()
-    pt_lower = df["powertrain"].astype(str).str.lower()
-    for pt_name, substrings in _VALID_FUEL_SUBSTR.items():
-        if not substrings:
-            continue
-        mask_pt = pt_lower == pt_name
-        if not mask_pt.any():
-            continue
-        n_contradiction = int((~fd_lower[mask_pt].apply(
-            lambda f: any(s in f for s in substrings)
-        )).sum())
+    for pt_name, n_contradiction in contradictions.items():
         if n_contradiction > 0 or pt_name in ("bev", "petrol", "diesel"):
             consistency_labels.append(pt_name)
             consistency_values.append(n_contradiction)

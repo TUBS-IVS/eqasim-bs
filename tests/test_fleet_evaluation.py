@@ -190,6 +190,18 @@ class TestHappyPath:
         df = _make_fleet(n=200)
         assert FE._count_contradictions(df) == 0
 
+    def test_catalogue_fuel_distinguishes_plug_in_hybrid_and_electric_variants(self):
+        compatible = pd.DataFrame([
+            ("gas", "Benzin/Erdgas"), ("petrol", "Wankel"), ("hybrid", "Diesel/Elektro"),
+            ("phev", "Diesel/Elektro Plug-in"), ("other", "Diesel"),
+        ], columns=["powertrain", "fuel_detail"])
+        assert FE._count_contradictions(compatible) == 0
+        wrong = pd.DataFrame([
+            ("phev", "Elektro"), ("hybrid", "Benzin/Elektro Plug-in"),
+            ("bev", "Benzin/Elektro"), ("petrol", "Benzin/Erdgas"),
+        ], columns=compatible.columns)
+        assert FE._count_contradictions(wrong) == len(wrong)
+
     def test_contradictions_counter_detects_bad_rows(self, tmp_path):
         """A diesel car with 'Benzin' fuel_detail is a contradiction."""
         df = _make_fleet(n=100)

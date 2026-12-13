@@ -34,5 +34,7 @@ licensing:
   notes: The source PDF remains local and restricted.
 limitations: |
   Published rounded percentages, effective household sizes unavailable.
+  The survey does not distinguish rated and peak or system power. Under strict
+  matching BEV and PHEV figures are reported for context only.
   Reporting precision limits the size of the identifiable power contrast.
   The full-stock check measures fit to the same target, without independent validation.

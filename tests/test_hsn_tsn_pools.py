@@ -161,6 +161,20 @@ def test_unclassified_drive_does_not_acquire_a_compatible_power_pool():
     assert out.power_source.tolist() == ["legacy_no_compatible_pool"]
 
 
+def test_strict_mixed_fallback_reports_the_drawn_variants_fuel():
+    # The unclassified drive has no known fuel. Report the donor row's fuel
+    # instead of copying the most frequent label of the mixed pool.
+    lookup = _catalogue([
+        ("VW", "VW Golf", "Benzin", "PET"),
+        ("VW", "VW Passat", "Diesel", "DSL"),
+    ])
+    cars = pd.DataFrame([{"brand": "SONSTIGE", "model": "SONSTIGE", "powertrain": "other"}] * 8)
+    prior = H.attach_hsn_tsn(cars, lookup=lookup, random_seed=1234)
+    strict = H.attach_hsn_tsn(cars, lookup=lookup, random_seed=1234, strict_matching=True)
+    pd.testing.assert_series_equal(strict.tsn, prior.tsn)
+    assert set(zip(strict.tsn, strict.fuel_detail)) == {("PET", "Benzin"), ("DSL", "Diesel")}
+
+
 def test_strict_bmw_series_requires_three_digits_and_a_compatible_fuel():
     plug = "Benzin/Elektro Plug-in"
     lookup = _catalogue([
