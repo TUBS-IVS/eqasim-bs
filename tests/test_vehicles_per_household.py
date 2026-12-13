@@ -398,6 +398,7 @@ def test_sample_fleet_receives_age_income_coupling_kwarg(monkeypatch):
                 "fleet_power_conditioning_enabled": False,
                 "fleet_regional_power_enabled": False,
                 "fleet_strict_engine_matching_enabled": False,
+                "fleet_kba_bev_only_enabled": False,
                 "fleet_home_parking_charging_enabled": False,
                 "fleet_regional_parking_charging_enabled": False,
                 "fleet_district_parking_enabled": False,
@@ -421,6 +422,7 @@ def test_sample_fleet_receives_age_income_coupling_kwarg(monkeypatch):
         captured.clear()
         hh_mod.execute(_Ctx(age_income_coupling=flag))
         assert captured, "sample_fleet was not called"
+        assert captured[0]["kba_bev_only"] is False
         assert "age_income_coupling" in captured[0], (
             "execute() must pass age_income_coupling= to sample_fleet"
         )

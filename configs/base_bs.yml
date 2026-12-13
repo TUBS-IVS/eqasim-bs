@@ -984,6 +984,8 @@ config:
   vehicles_method: household
   fleet_model_enabled: true
   fleet_model_brands: true
+  # Only BEV if the KBA BEV count equals the complete model-series stock.
+  fleet_kba_bev_only_enabled: true
   fleet_hsn_tsn_attributes: true
   # Fleet realism upgrade (issue #277, ADR-0081..ADR-0086). Stated explicitly here
   # even though configure() registers the same defaults: the resolved canonical

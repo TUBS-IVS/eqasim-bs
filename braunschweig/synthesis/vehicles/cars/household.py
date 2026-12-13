@@ -686,6 +686,7 @@ def configure(context):
     # mask + per-Kreis electric rake). When False the legacy path is used, which
     # is byte-identical to the pre-plan output for every existing column.
     context.config("fleet_consistency_v2", True)
+    context.config("fleet_kba_bev_only_enabled", True)
     # Task 4 (Plan-2): income->age tilt flag. When True (default) the v2 path
     # applies the economic_status -> age gradient (Feature B); False -> no tilt,
     # byte-identical to pre-Feature-B. Only active when consistency_v2 is also
@@ -918,6 +919,7 @@ def execute(context):
     _fleet_result = fleet.sample_fleet(
         df_cars, fleet_data_path, random_seed=random_seed, size_map=size_map,
         model_brands=model_brands, consistency_v2=consistency_v2,
+        kba_bev_only=context.config("fleet_kba_bev_only_enabled"),
         age_income_coupling=age_income_coupling,
         ev_income_tilt=ev_income_tilt,
         wohnmobile_age_tilt=wohnmobile_age_tilt,

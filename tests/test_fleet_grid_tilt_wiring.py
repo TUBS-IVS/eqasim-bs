@@ -474,6 +474,7 @@ def test_missing_ev_grid_csv_logs_exactly_one_warning(monkeypatch, caplog):
               "fleet_power_conditioning_enabled": False,
               "fleet_regional_power_enabled": False,
               "fleet_strict_engine_matching_enabled": False,
+              "fleet_kba_bev_only_enabled": False,
               "fleet_home_parking_charging_enabled": False,
               "fleet_regional_parking_charging_enabled": False,
               "fleet_district_parking_enabled": False,
