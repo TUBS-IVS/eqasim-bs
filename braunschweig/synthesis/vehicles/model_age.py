@@ -13,33 +13,33 @@ from braunschweig.data.kba.hsn_tsn import canonical_brand
 logger = logging.getLogger(__name__)
 
 
-def _assign(age, masks):
-    """Minimise unsupported matches, then moves, with fixed age and model margins."""
-    if len(age) < 2 or np.all(masks & (1 << age)) or np.all(age == age[0]):
-        return age
-    bands = np.arange(len(AGE_BAND_LABELS))
-    # Aggregate interchangeable donors by current age and supported age bands.
+def _assign(current, masks, n_categories=len(AGE_BAND_LABELS)):
+    """Minimise unsupported matches, then moves, keeping category counts fixed."""
+    if len(current) < 2 or np.all(masks & (1 << current)) or np.all(current == current[0]):
+        return current
+    labels = np.arange(n_categories)
+    # Aggregate interchangeable donors by current and supported categories.
     groups, inverse, counts = np.unique(
-        np.column_stack((age, masks)), axis=0, return_inverse=True, return_counts=True)
-    valid = (groups[:, 1, None] & (1 << bands)) != 0
-    move = groups[:, 0, None] != bands
-    # A model without a feasible destination stays put. Never move a conflict.
+        np.column_stack((current, masks)), axis=0, return_inverse=True, return_counts=True)
+    valid = (groups[:, 1, None] & (1 << labels)) != 0
+    move = groups[:, 0, None] != labels
+    # Always allow identity. Never move a conflict to another unsupported label.
     capacity = np.where(valid | ~move, counts[:, None], 0)
-    cost = (~valid) * (len(age) + 1) + move
-    margins = np.r_[counts, np.bincount(age, minlength=len(bands))]
-    constraints = np.vstack((np.repeat(np.eye(len(groups)), len(bands), axis=1),
-                             np.tile(np.eye(len(bands)), len(groups))))
+    cost = (~valid) * (len(current) + 1) + move
+    margins = np.r_[counts, np.bincount(current, minlength=n_categories)]
+    constraints = np.vstack((np.repeat(np.eye(len(groups)), n_categories, axis=1),
+                             np.tile(np.eye(n_categories), len(groups))))
     result = linprog(cost.ravel(), A_eq=constraints, b_eq=margins,
                      bounds=np.column_stack((np.zeros(cost.size), capacity.ravel())), method="highs")
     if not result.success:
-        raise RuntimeError(f"Model/age transport failed: {result.message}")
+        raise RuntimeError(f"Fleet transport failed: {result.message}")
     # Transportation with integer margins has integral basic solutions.
     plan = np.rint(result.x).astype(int)
     if (np.any(plan < 0) or np.any(plan > capacity.ravel())
             or not np.array_equal(constraints @ plan, margins)):
-        raise RuntimeError("Model/age transport violated stock or age constraints")
-    destination = np.empty_like(age)
-    destination[np.argsort(inverse, kind="stable")] = np.repeat(np.tile(bands, len(groups)), plan)
+        raise RuntimeError("Fleet transport violated stock or category constraints")
+    destination = np.empty_like(current)
+    destination[np.argsort(inverse, kind="stable")] = np.repeat(np.tile(labels, len(groups)), plan)
     return destination
 
 
