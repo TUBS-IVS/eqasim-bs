@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from hashlib import sha256
 from pathlib import Path
 
@@ -10,6 +10,8 @@ import numpy as np
 import pandas as pd
 
 POWER_TARGETS_RELATIVE_PATH = Path("braunschweig/kba/derived/mid2023_power.csv")
+REGIONAL_POWER_FILE = "mid2023_regional_power.csv"
+REGIONAL_THRESHOLD_KW = 100  # Published A7.2 boundary inside the national 95–130 kW bin.
 POWER_BIN_EDGES_KW = (15, 65, 95, 130, 180, 600)
 POWER_TARGETS_SCHEMA = "mid2023-power-v1"
 KW_PER_METRIC_HP = 0.73549875
@@ -20,9 +22,28 @@ def power_bin(power_kw: np.ndarray) -> np.ndarray:
     return np.searchsorted(POWER_BIN_EDGES_KW[1:-1], power_kw, side="right")
 
 
+def _regional_rates(path: Path) -> dict[str, tuple[float, float]]:
+    """Return regional and national A7.2 shares among valid power responses."""
+    columns = ["powertrain", "regional_ge100_pct", "regional_valid_pct",
+               "national_ge100_pct", "national_valid_pct"]
+    table = pd.read_csv(path, comment="#", usecols=columns).set_index("powertrain", verify_integrity=True)
+    if set(table.index) != {"petrol", "diesel", "bev", "phev"}:
+        raise ValueError(f"{path}: expected A7.2 rows for petrol, diesel, bev and phev")
+    rates = {}
+    for drive, row in table.astype(float).iterrows():
+        if not (np.isfinite(row).all()
+                and 0 < row.regional_ge100_pct < row.regional_valid_pct
+                and 0 < row.national_ge100_pct < row.national_valid_pct):
+            raise ValueError(f"{path}: invalid A7.2 shares for {drive}")
+        rates[drive] = (row.regional_ge100_pct / row.regional_valid_pct,
+                        row.national_ge100_pct / row.national_valid_pct)
+    return rates
+
+
 @dataclass(frozen=True)
 class PowerTargets:
     shares: dict[tuple[str, str], tuple[float, ...]]
+    regional_rates: dict[str, tuple[float, float]] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         for key, shares in self.shares.items():
@@ -34,7 +55,7 @@ class PowerTargets:
             raise ValueError("MiD power targets require a segment parent for each represented segment")
 
     @classmethod
-    def from_data_path(cls, data_path: str | Path) -> PowerTargets:
+    def from_data_path(cls, data_path: str | Path, *, regional: bool = False) -> PowerTargets:
         path = Path(data_path) / POWER_TARGETS_RELATIVE_PATH
         if not path.is_file():
             raise FileNotFoundError(f"MiD power targets missing: {path}. Run scripts/build_mid_power.py.")
@@ -53,8 +74,9 @@ class PowerTargets:
             key: tuple(group.set_index("bin_lower_kw")["share"].reindex(valid_edges, fill_value=0))
             for key, group in table.groupby(["segment", "powertrain"])
         }
+        rates = _regional_rates(path.with_name(REGIONAL_POWER_FILE)) if regional else {}
         try:
-            return cls(shares)
+            return cls(shares, rates)
         except ValueError as exc:
             raise ValueError(f"{path}: {exc}") from exc
 
@@ -86,8 +108,23 @@ class PowerTargets:
             multipliers[common] = ratio
             weights = viable.astype(float)
             weights[in_range] *= multipliers[bins[in_range]]
+            regional_cdf = offsets = None
+            if powertrain in self.regional_rates:
+                supported = in_range & common[bins]
+                high = power_kw >= REGIONAL_THRESHOLD_KW
+                if (supported & high).any() and (supported & ~high).any():
+                    regional, national = self.regional_rates[powertrain]
+                    odds_ratio = (regional / (1 - regional)) / (national / (1 - national))
+                    # Keep unsupported draws fixed even when they interleave supported rows.
+                    # Subtract their preceding mass to reuse the draw on shared support.
+                    offsets = np.cumsum(weights * ~supported)
+                    offsets[~supported] = np.nan
+                    proposal = weights * supported
+                    proposal[high] *= odds_ratio
+                    proposal *= weights[supported].sum() / proposal.sum()
+                    regional_cdf = np.cumsum(proposal)
             return VariantWeights(source, target_coverage, candidate_coverage,
-                                  uncovered_bins, np.cumsum(weights))
+                                  uncovered_bins, np.cumsum(weights), regional_cdf, offsets)
         return fallback
 
 
@@ -98,6 +135,8 @@ class VariantWeights:
     candidate_coverage: float | None = None
     uncovered_bins: tuple[int, ...] = ()
     cumulative_weights: np.ndarray | None = None
+    regional_cdf: np.ndarray | None = None
+    regional_offsets: np.ndarray | None = None
 
 
 def vehicle_power_rng(random_seed: int, household_id: object, vehicle_id: object) -> np.random.Generator:

@@ -71,6 +71,7 @@ import pandas as pd
 
 from braunschweig.synthesis.vehicles.power import (
     POWER_BIN_EDGES_KW,
+    REGIONAL_THRESHOLD_KW,
     PowerTargets,
     VariantWeights,
     vehicle_power_rng,
@@ -872,9 +873,21 @@ def attach_hsn_tsn(df_vehicles: pd.DataFrame,
     tier = [""] * n
     power_sources: list[str] = []
     weights_cache: dict[tuple[int, str, str], VariantWeights] = {}
+    regional_rates = power_targets.regional_rates if power_targets is not None else {}
+    proposals: dict[str, dict[int, EngineRecord]] = {drive: {} for drive in regional_rates}
+    eligible: Counter = Counter()
     target_coverage = candidate_coverage = 0.0
     uncovered_bins: Counter = Counter()
     compared = 0
+
+    def store_record(i: int, rec: EngineRecord, drive: str) -> None:
+        power_kw[i] = rec.power_kw
+        power_ps[i] = rec.power_ps
+        displacement[i] = rec.displacement_ccm
+        # A mixed fallback pool's dominant fuel must not override the vehicle's drive.
+        fuel_detail[i] = POWERTRAIN_TO_FUEL_GROUP.get(str(drive).lower()) or rec.fuel_detail
+        hsn[i] = rec.hsn
+        tsn[i] = rec.tsn
 
     # Cache is ONLY for exact/model tiers (deterministic medians). Pooled tiers
     # (brand/global/segment) are drawn per-vehicle from the variant pool and must
@@ -949,18 +962,27 @@ def attach_hsn_tsn(df_vehicles: pd.DataFrame,
                 if weights.cumulative_weights is not None:
                     power_rng = vehicle_power_rng(random_seed, row["household_id"], row["vehicle_id"])
                     cdf = weights.cumulative_weights
-                    rec = _record_at(pool, int(np.searchsorted(cdf, power_rng.random() * cdf[-1], side="right")))
+                    draw = power_rng.random() * cdf[-1]
+                    index = int(np.searchsorted(cdf, draw, side="right"))
+                    rec = _record_at(pool, index)
+                    if weights.regional_cdf is not None and np.isfinite(weights.regional_offsets[index]):
+                        eligible[powertrain] += 1
+                        paired_draw = draw - weights.regional_offsets[index]
+                        alternative = _record_at(pool, int(np.searchsorted(
+                            weights.regional_cdf, paired_draw, side="right")))
+                        if alternative != rec:
+                            proposals[powertrain][i] = alternative
 
-        power_kw[i] = rec.power_kw
-        power_ps[i] = rec.power_ps
-        displacement[i] = rec.displacement_ccm
-        # fuel_detail is ALWAYS derived from the vehicle's own powertrain (Bug 1
-        # fix: a diesel car must never carry "Benzin" from a petrol-dominant median).
-        fuel_detail[i] = (POWERTRAIN_TO_FUEL_GROUP.get(str(powertrain).lower())
-                          or rec.fuel_detail)
-        hsn[i] = rec.hsn
-        tsn[i] = rec.tsn
+        store_record(i, rec, powertrain)
         tier[i] = vehicle_tier
+
+    if regional_rates:
+        baseline_kw = np.asarray(power_kw)
+        for drive, (target, _) in regional_rates.items():
+            mask = df_vehicles["powertrain"].eq(drive).to_numpy(dtype=bool, na_value=False)
+            if _accept_regional_power(drive, target, mask, baseline_kw, proposals[drive], eligible[drive]):
+                for i, alternative in proposals[drive].items():
+                    store_record(i, alternative, drive)
 
     out = df_vehicles.copy()
     out["engine_power_kw"] = power_kw
@@ -983,6 +1005,31 @@ def attach_hsn_tsn(df_vehicles: pd.DataFrame,
     if not keep_tier:
         out = out.drop(columns="hsn_tsn_match_tier")
     return out
+
+
+def _accept_regional_power(drive: str, target: float, mask: np.ndarray, power_kw: np.ndarray,
+                           proposals: dict[int, EngineRecord], eligible: int) -> bool:
+    """Compare one paired proposal against the full drive stock, including strong matches."""
+    valid = mask & np.isfinite(power_kw) & (power_kw > 0)
+    n = int(valid.sum())
+    if not n:
+        if mask.any():
+            logger.warning("[fleet_power] regional %s: no valid power records", drive)
+        return False
+    high = power_kw >= REGIONAL_THRESHOLD_KW
+    baseline = int(high[valid].sum())
+    proposed = baseline + sum(int(rec.power_kw >= REGIONAL_THRESHOLD_KW) - int(high[i])
+                              for i, rec in proposals.items())
+    # The target must lie strictly beyond the midpoint in the proposed direction.
+    # Compare shares directly so a half-car tie cannot round into an improvement.
+    midpoint = (baseline + proposed) / (2 * n)
+    accepted = ((proposed > baseline and target > midpoint)
+                or (proposed < baseline and target < midpoint))
+    logger.info("[fleet_power] regional %s: valid=%d baseline=%.3f%% proposal=%.3f%% target=%.3f%% "
+                "eligible=%d proposed_changes=%d accepted=%s changed=%d",
+                drive, n, 100 * baseline / n, 100 * proposed / n, 100 * target,
+                eligible, len(proposals), accepted, len(proposals) if accepted else 0)
+    return accepted
 
 
 def _power_weights(targets: PowerTargets, pool: Optional[VariantPool],

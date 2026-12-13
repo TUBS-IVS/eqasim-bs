@@ -49,6 +49,31 @@ fleet seed, schema version, module, household ID and the existing vehicle ID usi
 length-prefixed UTF-8 fields and SHA-256. With the option off, omit the input and keep
 the existing frame schema and draw sequence.
 
+### Regional contrast at 100 kW
+
+With `fleet_regional_power_enabled` under national power conditioning, use
+MiD 2023 A7.2 for petrol, diesel, BEV and PHEV. The
+[aggregate](../../eqasim-data/data/braunschweig/kba/derived/mid2023_regional_power.csv)
+records the regional V2 source (PDF p. 287) and the
+[Bund table](https://www.mobilitaet-in-deutschland.de/pdf/infas_Tabellen_MiD2023_7555_Bund.pdf#page=315).
+Divide the sum of the last four printed percentages by the sum of all ten valid
+classes. Rounding and nonresponse make the denominator vary by row. These M5
+CATI/CAWI aggregates cannot establish effective household counts.
+
+Use the ratio of regional to national odds of at least 100 kW once, on actual
+variant kW within the national common support. Require informative national
+weights and candidates on both sides. Preserve total supported mass. Keep
+unsupported draws fixed and reuse the vehicle's draw on the supported mass.
+This keeps the national bin spanning 100 kW intact as a source of weights.
+
+Compare the proposed share with the national draw across all cars of that
+drive with finite positive kW, including unchanged exact and model matches.
+Accept the complete set of proposed records for that drive only if its absolute
+percentage-point error falls. Otherwise keep the national draw. Log both shares,
+the target and the eligible and changed counts. Preserve each national
+`power_source` and match tier. The regional target can remain out of reach.
+Disabling the regional switch skips the aggregate and preserves national draws.
+
 ## Evidence and limits
 
 The aggregate audit records the source fingerprint, eligible response base, excluded
@@ -64,4 +89,4 @@ comparable target had 5.2% mean uncovered target mass and 99.7% mean candidate
 coverage. The 180–600 kW bin was the most frequently uncovered target bin
 (65 vehicles). Every changed row belonged to the compatible catalogue pool. With
 conditioning off, the complete vehicle CSV matched the baseline byte-for-byte.
-The check used district-level input. A regional comparison remains open.
+This check used district-level input and predates the regional contrast.

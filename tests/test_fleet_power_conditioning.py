@@ -1,3 +1,6 @@
+from pathlib import Path
+from shutil import copyfile
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -75,6 +78,97 @@ def test_power_weights_leave_unsupported_candidate_mass_intact():
     assert result.candidate_coverage == pytest.approx(2 / 3)
     assert result.uncovered_bins == (3,)
     assert np.diff(result.cumulative_weights, prepend=0) == pytest.approx([5 / 3, 1, 1 / 3])
+
+
+def test_regional_power_full_stock_guard(tmp_path):
+    from braunschweig.synthesis.vehicles.power import (
+        POWER_TARGETS_RELATIVE_PATH, REGIONAL_POWER_FILE, PowerTargets,
+    )
+
+    path = tmp_path / POWER_TARGETS_RELATIVE_PATH
+    path.parent.mkdir(parents=True)
+    path.write_text(
+        "# mid2023-power-v1\nsegment,powertrain,bin_lower_kw,bin_upper_kw,share\n"
+        "compact,all,95,130,0.8\ncompact,all,130,180,0.2\n"
+        "compact,diesel,15,65,0.2\ncompact,diesel,95,130,0.8\n", encoding="utf-8")
+    national = PowerTargets.from_data_path(tmp_path)
+    with pytest.raises(FileNotFoundError, match=REGIONAL_POWER_FILE):
+        PowerTargets.from_data_path(tmp_path, regional=True)
+    source = Path(__file__).resolve().parents[1] / "eqasim-data/data" / POWER_TARGETS_RELATIVE_PATH.parent
+    copyfile(source / REGIONAL_POWER_FILE, path.with_name(REGIONAL_POWER_FILE))
+    regional = PowerTargets.from_data_path(tmp_path, regional=True)
+
+    # 99 and 100 share a national bin. The 80 kW car has no national support.
+    viable = np.ones(4, dtype=bool)
+    kw = np.array([99, 100, 150, 80])
+    weights = regional.weights_for("compact", "petrol", kw, viable)
+    old = np.diff(weights.cumulative_weights, prepend=0)
+    new = np.diff(weights.regional_cdf, prepend=0)
+    assert new.sum() == pytest.approx(old[:3].sum())  # conditional on a supported draw
+    assert (new[1] / new[0]) / (old[1] / old[0]) == pytest.approx((26 / 71) / (28 / 68))
+    one_sided = regional.weights_for("compact", "petrol", np.array([100, 101, 150, 80]), viable)
+    assert one_sided.regional_cdf is None
+    assert regional.weights_for("absent", "petrol", kw, viable).regional_cdf is None
+
+    variants = pd.DataFrame([
+        ("VW", "0600", "P1", "VW POLO", 99, 135, 1200, "Benzin"),
+        ("VW", "0603", "P4", "VW UP", 80, 109, 1100, "Benzin"),
+        ("VW", "0603", "P2", "VW GOLF", 100, 136, 1400, "Benzin"),
+        ("VW", "0603", "P3", "VW PASSAT", 150, 204, 1800, "Benzin"),
+        ("VW", "0603", "D1", "VW TIGUAN", 150, 204, 2100, "Diesel"),
+        ("BMW", "0005", "D2", "BMW X1", 99, 135, 1600, "Diesel"),
+        ("BMW", "0005", "D3", "BMW X2", 100, 136, 1800, "Diesel"),
+        ("BMW", "0005", "D4", "BMW X3", 60, 82, 1400, "Diesel"),
+        ("Ford", "8566", "F1", "Ford FOCUS", 99, 135, 1600, "Diesel"),
+        ("Ford", "8566", "F2", "Ford FIESTA", 150, 204, 0, "Elektro"),
+    ], columns=["brand", "hsn", "tsn", "model", "power_kw", "power_ps", "displacement_ccm", "fuel"])
+    lookup = HsnTsnLookup.from_frame(variants)
+    fleet = pd.DataFrame([
+        ("VW", "VW UNKNOWN", "petrol"), ("BMW", "BMW UNKNOWN", "diesel"),
+        ("VW", "VW TIGUAN", "diesel"), ("VW", "VW PASSAT", "diesel"),
+        ("FORD", "FORD UNKNOWN", "petrol"),
+    ] * 200, columns=["brand", "model", "powertrain"])
+    fleet = fleet.assign(segment="compact", vehicle_id=fleet.index, household_id=fleet.index // 2)
+    fleet["powertrain"] = fleet["powertrain"].astype("string")
+    fleet.index += 10
+
+    def attach(cars, targets):
+        return attach_hsn_tsn(cars, lookup=lookup, random_seed=1234, power_targets=targets)
+
+    before = attach(fleet, national)
+    after = attach(fleet, regional)
+    strong = before.hsn_tsn_match_tier.isin(["exact", "model"])
+    diesel = fleet.powertrain.eq("diesel")
+    mixed = fleet.brand.eq("FORD")
+    assert before.loc[mixed, "power_source"].eq("legacy_no_compatible_pool").all()
+    # The unsupported 80 kW row lies between the two sides of the contrast in the catalogue.
+    assert before.tsn.eq("P4").equals(after.tsn.eq("P4"))
+    fixed = strong | diesel | mixed | before.tsn.eq("P4")
+    pd.testing.assert_frame_equal(after.loc[fixed], before.loc[fixed])
+    retained = [*fleet, "hsn_tsn_match_tier", "power_source"]
+    pd.testing.assert_frame_equal(after[retained], before[retained])
+
+    # The diesel proposal helps the weak subset, but the strong matches already overshoot.
+    weak = diesel & ~strong
+    assert (before.loc[weak, "engine_power_kw"].ge(100).mean()
+            < attach(fleet.loc[weak], regional).engine_power_kw.ge(100).mean()
+            < 62 / 96 < before.loc[diesel, "engine_power_kw"].ge(100).mean())
+    old_share = before.loc[~diesel, "engine_power_kw"].ge(100).mean()
+    new_share = after.loc[~diesel, "engine_power_kw"].ge(100).mean()
+    assert abs(new_share - 26 / 97) < abs(old_share - 26 / 97)
+    changed = after.tsn.ne(before.tsn)
+    assert not after.loc[changed, "hsn_tsn_match_tier"].isin(["exact", "model"]).any()
+    actual = after.loc[changed, ["hsn", "tsn", "engine_power_kw", "engine_power_ps",
+                                 "displacement_ccm", "fuel_detail"]]
+    source_fields = ["hsn", "tsn", "power_kw", "power_ps", "displacement_ccm", "fuel"]
+    expected = variants.set_index("tsn", drop=False).loc[actual.tsn, source_fields]
+    np.testing.assert_array_equal(actual.values, expected.values)
+
+    # 62/96 of 792 is exactly 511.5. Seed 1234 proposes 99 -> 100 kW for car 86.
+    tie = fleet.iloc[:792].assign(brand="BMW", model="BMW X2", powertrain="diesel")
+    tie.loc[tie.vehicle_id < 281, "model"] = "BMW X3"
+    tie.loc[tie.vehicle_id == 86, "model"] = "BMW UNKNOWN"
+    pd.testing.assert_frame_equal(attach(tie, regional), attach(tie, national))
 
 
 def test_aggregate_uses_kw_ignores_sentinels_and_counts_independent_households(tmp_path):
