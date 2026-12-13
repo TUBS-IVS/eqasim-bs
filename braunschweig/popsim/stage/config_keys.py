@@ -321,6 +321,8 @@ KEY_SEED_CONTRACT_MODE = "braunschweig.population.popsim.seed_contract_mode"
 # MiD P_VAUTO-based passenger availability. The intentionally short public key
 # is shared with the MATSim preparation gate; it is effective only for popsim_mid.
 KEY_MID_PASSENGER_AVAILABILITY = "mid_passenger_availability"
+# Restricted MiD usual-use comparison. No empirical effect has been approved.
+KEY_HOUSEHOLD_DRIVER_PREFERENCE = "household_driver_preference_enabled"
 # Controls source: "csv" (default, byte-identical, reads the external hand-edited
 # file at KEY_CONTROLS) or "catalog" (renders from the typed control catalog via
 # control_spec; Task 5 of the control-catalog plan).
