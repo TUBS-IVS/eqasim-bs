@@ -780,8 +780,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     command = commands.add_parser("evaluate", help="class a pull request and merge it when it is automatic and ready")
     command.add_argument("--repo", default=os.environ.get("GITHUB_REPOSITORY"), help="OWNER/NAME")
-    command.add_argument("--pr", type=int, default=_optional_int(os.environ.get("MERGE_GATE_PR")),
-                         help="pull request number (environment: MERGE_GATE_PR)")
+    command.add_argument("--pr", type=pull_request_number,
+                         default=(os.environ.get("MERGE_GATE_PR") or "").strip() or None,
+                         help="pull request number, '769' or '#769' (environment: MERGE_GATE_PR)")
     command.add_argument("--head-branch", default=os.environ.get("MERGE_GATE_HEAD_BRANCH") or None,
                          help="evaluate the open pull requests of this branch (environment: MERGE_GATE_HEAD_BRANCH)")
     command.add_argument("--head-repository", default=os.environ.get("MERGE_GATE_HEAD_REPOSITORY") or None,
@@ -805,8 +806,18 @@ def main(argv: Optional[List[str]] = None) -> int:
     return 0
 
 
-def _optional_int(text: Optional[str]) -> Optional[int]:
-    return int(text) if text and text.strip() else None
+def pull_request_number(text: str) -> int:
+    """Read a pull request number as a person types it: ``769`` or ``#769``.
+
+    A manual run of the workflow passes its input through unchanged, and ``#769`` is how GitHub
+    writes a number. Anything else fails with a message that names the input; argparse also
+    applies this to the environment default, so a bad ``MERGE_GATE_PR`` fails the same way.
+    """
+    cleaned = text.strip().removeprefix("#").strip()
+    if not cleaned.isdecimal() or int(cleaned) <= 0:
+        raise argparse.ArgumentTypeError(
+            f"{text!r} is not a pull request number; give it as 769 or #769.")
+    return int(cleaned)
 
 
 if __name__ == "__main__":

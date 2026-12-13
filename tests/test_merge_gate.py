@@ -600,3 +600,35 @@ def test_the_gate_wakes_for_the_workflows_that_exist_and_only_for_runs_of_a_pull
     assert job["if"] == ("github.event_name != 'workflow_run' || "
                          "github.event.workflow_run.head_branch != github.event.repository.default_branch")
     assert (REPO / gate.GATE_WORKFLOW_PATH).is_file(), "the gate would wait for its own runs under another name"
+
+
+@pytest.mark.parametrize("command_line, environment, expected", [
+    # a manual run passes its input unchanged, and GitHub writes a number as "#769" (run 49178474015)
+    ([], " #769 ", 769),
+    (["--pr", "#7"], None, 7),
+    (["--pr", "7"], "#769", 7),
+])
+def test_a_pull_request_number_is_read_with_or_without_its_hash(monkeypatch, command_line, environment, expected):
+    evaluated = []
+    if environment is None:
+        monkeypatch.delenv("MERGE_GATE_PR", raising=False)
+    else:
+        monkeypatch.setenv("MERGE_GATE_PR", environment)
+    monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
+    monkeypatch.setattr(gate, "load_config", lambda _path: CONFIG)
+    monkeypatch.setattr(gate, "evaluate", lambda _repo, number, *_: evaluated.append(number) or "report")
+    assert gate.main(["evaluate", "--repo", REPOSITORY, *command_line]) == 0
+    assert evaluated == [expected]
+
+
+@pytest.mark.parametrize("command_line, environment", [
+    (["--pr", "PR 769"], None), (["--pr", "#"], None), (["--pr", "0"], None), ([], "769x"),
+])
+def test_an_input_that_is_no_pull_request_number_fails_with_a_message_that_names_it(
+        monkeypatch, capsys, command_line, environment):
+    monkeypatch.setenv("MERGE_GATE_PR", environment or "")
+    monkeypatch.setattr(gate, "evaluate", lambda *_: pytest.fail("nothing may be evaluated"))
+    with pytest.raises(SystemExit) as failure:
+        gate.main(["evaluate", "--repo", REPOSITORY, *command_line])
+    assert failure.value.code == 2
+    assert "is not a pull request number" in capsys.readouterr().err
