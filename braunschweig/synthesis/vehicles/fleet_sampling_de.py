@@ -2196,6 +2196,12 @@ def _ipf_joint(allowed: np.ndarray, row_target: np.ndarray, col_target: np.ndarr
     M = allowed.astype(float).copy()
     if M.sum() <= 0:
         return np.outer(row_target, col_target)
+    return scale_joint(M, row_target, col_target, iterations, tol)
+
+
+def scale_joint(M: np.ndarray, row_target: np.ndarray, col_target: np.ndarray,
+                iterations: int, tol: float) -> np.ndarray:
+    """Scale a weighted seed, leaving support and residual checks to the caller."""
     for _ in range(iterations):
         rs = M.sum(axis=1)
         rs[rs == 0] = 1.0
