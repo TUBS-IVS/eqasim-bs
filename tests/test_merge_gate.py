@@ -466,11 +466,15 @@ def test_without_apply_or_without_the_token_nothing_is_written(github, monkeypat
     assert fake.writes == []
 
 
-def test_a_label_set_while_the_gate_was_reading_still_holds_the_pull_request(github):
-    fake = github(pull=_pull(), files=TEST_FILE, comments=[REVIEWED],
-                  changed_during_evaluation={"labels": [{"name": CONFIG["manual_label"]}]})
+@pytest.mark.parametrize("pull, change, expected", [
+    (_pull(), {"labels": [{"name": CONFIG["manual_label"]}]}, "label"),
+    # GitHub had not computed the conflict at the first read (found by the review of this pull request)
+    (_pull(mergeable=None), {"mergeable": False}, "conflicts"),
+])
+def test_what_changed_while_the_gate_was_reading_still_holds_the_pull_request(github, pull, change, expected):
+    fake = github(pull=pull, files=TEST_FILE, comments=[REVIEWED], changed_during_evaluation=change)
     report = gate.evaluate(REPOSITORY, 7, CONFIG, apply=True)
-    assert "Not done, because during the evaluation" in report and "label" in report and fake.writes == []
+    assert "Not done, because during the evaluation" in report and expected in report and fake.writes == []
 
 
 def test_review_threads_beyond_the_first_page_are_read(monkeypatch):

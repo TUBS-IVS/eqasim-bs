@@ -70,7 +70,8 @@
 5. **The gate cannot be widened from a pull request.** Workflow, script and rule are read from `main`; all three are
    manual paths, and critical paths of the Claude review.
 6. **The gate acts with a token of its own** (`MERGE_GATE_TOKEN`), never with the workflow token. The token lives in
-   the environment `merge-gate`, which only runs of `main` may use, and only the script step sees it. That job runs
+   a deployment environment that only runs of `main` may use, and only the script step sees it (what the token must
+   be: `docs/codebase/notes/merge-gate.md`, "The token"). That job runs
    no code but the checkout action, pinned to a commit, and the script, which uses the standard library only: the
    rule file is therefore restricted to a form the script reads without a YAML library. Without the token the gate
    only reports its decision.

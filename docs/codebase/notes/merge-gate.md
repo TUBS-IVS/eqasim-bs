@@ -49,12 +49,10 @@ The gate keeps nothing between runs. A later commit is simply evaluated again on
   `python scripts/merge_gate.py evaluate --repo TUBS-IVS/eqasim-bs --pr <number>` (report only; needs `gh`).
 - **To evaluate again** after resolving a review thread by hand or after a person's review (GitHub starts no workflow
   for either), dispatch the `Merge gate` workflow with the pull request number.
-- **Answer review findings as before** (`Fixed ...` / `Rejected: ...`, [claude-pr-review](claude-pr-review.md)). A
-  finding the review found fixed is settled by its record. A rejected finding stays open there: resolve its thread
-  by hand and dispatch the workflow, or merge by hand.
-- **Three states wait although nothing is wrong; merge by hand or clear them:** a head commit that is only a merge
-  of `main` has no review round (the review skips it as unchanged; its force label starts one), a failed or
-  cancelled review run for the head commit must be run again, and a rejected finding without a thread never settles.
+- **Answer review findings as before** (`Fixed ...` / `Rejected: ...`, [claude-pr-review](claude-pr-review.md)).
+  After rejecting a finding, resolve its thread by hand and dispatch the workflow, or merge by hand.
+- **A pull request can wait although nothing is wrong with it.** The ADR lists these states and what clears each
+  ("States that stay with a person although the change is automatic"); merging by hand is always possible.
 - **The workflow must never check out a pull request's code**, put an event value into a shell line, or gain a step
   that installs or runs anything but the script: it runs with a secret for untrusted content.
   `tests/test_merge_gate.py` pins this.

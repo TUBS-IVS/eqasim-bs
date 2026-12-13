@@ -16,10 +16,9 @@ name: Merge gate
 # and runs no code but the pinned checkout action and the script (no installed package).
 # tests/test_merge_gate.py pins all of this.
 #
-# Prerequisite: the secret MERGE_GATE_TOKEN in the environment `merge-gate`, which only runs of
-# main may use (contents: write, pull requests: write on this repository; not the workflow token,
-# whose merges start no workflow on main). Without it the job only reports its decision in the
-# job summary.
+# Prerequisite: the secret MERGE_GATE_TOKEN (what it must be and where it lives:
+# docs/codebase/notes/merge-gate.md, "The token"). Without it the job only reports its decision
+# in the job summary.
 
 on:
   # A finished check or review can make a waiting pull request ready.

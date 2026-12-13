@@ -740,7 +740,9 @@ def evaluate(repo: str, number: int, config: Dict[str, Any], apply: bool) -> str
     latest = fetch_pull(repo, number)
     changed_meanwhile = ([f"its head moved to `{latest['head']['sha'][:12]}`"] if latest["head"]["sha"] != head_sha
                          else [f"it is {latest['state']}"] if latest["state"] != "open"
-                         else manual_reasons(latest, changed, config, external))
+                         else manual_reasons(latest, changed, config, external)
+                         # GitHub may not have computed a conflict at the first read (`mergeable` null).
+                         + (["it conflicts with the base branch"] if latest.get("mergeable") is False else []))
     if changed_meanwhile:
         return "\n".join(lines + ["", "Not done, because during the evaluation: " + "; ".join(changed_meanwhile) + "."])
     try:
