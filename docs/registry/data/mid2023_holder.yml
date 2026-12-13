@@ -1,0 +1,47 @@
+dataset: mid2023_holder
+title: MiD household car holder probabilities
+provider: BMDV / infas, derived in-repo
+vintage: MiD 2023 B1 v1.1
+geography: Germany
+crs: null
+roles:
+- reference_table
+used_by:
+- braunschweig.synthesis.vehicles.cars.household
+acquisition:
+  method: committed
+  source: |
+    python scripts/build_mid_holder.py [--mid-path DIR] [--srv-path DIR] [--data-path DIR]
+    Supply the CSV directories registered under mid2023_b1 and srv2023_raw.
+    MiD2023_Autos.csv SHA-256
+    e36130ba56bc717e8d73aa7af23caef59cb4fc863fc4d8bd20d52a9dd4a257c4
+    MiD2023_Haushalte.csv SHA-256
+    a40b41b26654831b4296d8f34c709bda40f8a7d323fcf4e25106be6acde0f3c3
+  script: scripts/build_mid_holder.py
+storage:
+  expected_path: eqasim-data/data/braunschweig/kba/derived/mid2023_holder.csv
+  committed: true
+  local_only: false
+verification:
+  verifier_entry: null
+  notes: tests/test_fleet_holder.py checks release totals and the aggregate consumer.
+requirements:
+  synthesis: optional
+  matsim: not_needed
+  production: required
+licensing:
+  license: aggregate values derived from restricted scientific-use data
+  restricted: false
+  redistribution: allowed
+limitations: |
+  A_HALTER 1, 2 and 3 supply private, company and other respectively.
+  Code 9 is item nonresponse. Codes 101 and 202 are structural exclusions.
+  A_ANTRIEB, seg_kba 1 to 12, oek_status and RegioStaR7 condition the table.
+  Unknown predictors contribute only to coarser estimates. H_ANZAUTO 3
+  means three or more and only three car records are available.
+notes: |
+  A_GEW weights each car. H_GEW weights each household once for company
+  counts in households with complete holder responses up to the survey cap.
+  Read the first comment line as JSON for provenance, coverage, holdout
+  comparisons and household diagnostics. CSV shares are unconditional on
+  holder type within each supported cell. See ADR-0237 for selection.
