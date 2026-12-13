@@ -8,6 +8,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from braunschweig.synthesis.vehicles import residential_parking as parking
 from braunschweig.synthesis.vehicles.residential_parking import (
     ACCESS, ACCESS_KEYS, KBA_SUBDIR, PARKING_FILES, apply_home_parking, parking_joint,
 )
@@ -81,12 +82,115 @@ def test_regional_margins_distinguish_vehicle_and_household_weights():
     assert len(fitted) <= 3 * len(baseline)
 
 
+DISTRICTS = ["03101", "03102", "03103", "03151", "03153", "03154", "03157", "03158"]
+PRIVATE = [.53, .64, .65, .90, .76, .82, .85, .84]
+PLUG_RATE = (63*.92 + 23*.89)/86
+
+
+def test_district_parking_joint_margins(caplog):
+    rates = parking._district_controls(Path("eqasim-data/data") / KBA_SUBDIR / parking.DISTRICT_FILE)
+    probs = np.array([[.2, .1, 0, .7, 0], [.4, .2, .1, .3, 0]])
+    positions = np.arange(80) % 2
+    plug = np.arange(80) % 10 == 0
+    with caplog.at_level(logging.INFO):
+        fitted, slots = parking._district_parking(
+            probs, positions, plug, np.repeat(DISTRICTS, 10), rates, PLUG_RATE)
+    prior = probs[positions]
+    fitted = fitted[slots]
+    expected = fitted[:, 3]
+    by_district = expected.reshape(8, 10).mean(axis=1)
+    np.testing.assert_allclose(by_district, PRIVATE, atol=1e-8, rtol=0)
+    assert expected[plug].mean() == pytest.approx(PLUG_RATE, abs=1e-8)
+    np.testing.assert_array_equal(fitted[prior == 0], 0)
+    np.testing.assert_allclose(fitted.sum(axis=1), 1)
+    np.testing.assert_allclose(fitted[:, 0], 2 * fitted[:, 1])
+    assert "diagnostic" in caplog.text
+
+
+def test_district_parking_missing_keys(caplog):
+    probs = np.array([[.3, .1, 0, .6, 0]])
+    with caplog.at_level(logging.INFO):
+        fitted, slots = parking._district_parking(
+            probs, np.zeros(3, dtype=int), np.ones(3, dtype=bool),
+            ["03101", pd.NA, "09999"], dict(zip(DISTRICTS, PRIVATE)), PLUG_RATE)
+    assert fitted[slots[0], 3] == pytest.approx(.53)
+    np.testing.assert_array_equal(fitted[slots[1:]], probs[[0, 0]])
+    assert "fallback=2/3" in caplog.text
+
+
+def test_district_parking_one_district(caplog):
+    with caplog.at_level(logging.INFO):
+        fitted, slots = parking._district_parking(
+            np.array([[.4, 0, 0, .6, 0]]), np.zeros(10, dtype=int), np.arange(10) == 0,
+            ["03151"] * 10, dict(zip(DISTRICTS, PRIVATE)), PLUG_RATE)
+    np.testing.assert_allclose(fitted[slots, 3], .90)
+    assert "diagnostic" not in caplog.text
+
+
+def test_district_parking_all_plug_infeasible(caplog):
+    # One fixed private car and one fixed street car per district.
+    probs = np.array([[.4, 0, 0, .6, 0], [1., 0, 0, 0, 0], [0, 0, 0, 1., 0]])
+    positions = np.tile([1, 2] + [0] * 18, 8)
+    fitted, slots = parking._district_parking(
+        probs, positions, np.ones(160, dtype=bool), np.repeat(DISTRICTS, 20),
+        dict(zip(DISTRICTS, PRIVATE)), PLUG_RATE)
+    np.testing.assert_allclose(fitted[slots, 3].reshape(8, 20).mean(axis=1), PRIVATE, atol=1e-8)
+    np.testing.assert_array_equal(fitted[slots[positions != 0]], probs[positions[positions != 0]])
+    assert "district-only" in caplog.text and "residual" in caplog.text
+
+
+def test_district_parking_plug_ins_with_fixed_street_parking(caplog):
+    # Half of all plug-ins cannot park privately. Even 100% among the rest
+    # would miss the plug-in target, while every district remains feasible.
+    probs = np.array([[.4, 0, 0, .6, 0], [1., 0, 0, 0, 0]])
+    positions = np.tile([1] + [0] * 19, 8)
+    fitted, slots = parking._district_parking(
+        probs, positions, np.arange(160) % 20 < 2, np.repeat(DISTRICTS, 20),
+        dict(zip(DISTRICTS, PRIVATE)), PLUG_RATE)
+    expected = fitted[slots, 3].reshape(8, 20)
+    np.testing.assert_array_equal(expected[:, 0], 0)
+    np.testing.assert_allclose(expected[:, 1], expected[:, 2])
+    np.testing.assert_allclose(expected.mean(axis=1), PRIVATE)
+    assert "district-only" in caplog.text
+
+
+def test_district_parking_draw_order_and_switches():
+    cars = _fleet(800)
+    cars["kreis_ags5"] = np.repeat(DISTRICTS, 300)
+    cars.loc[cars.household_id.mod(10).ne(0), "powertrain"] = "petrol"
+
+    def draw(frame, regional=True, district=True):
+        return apply_home_parking(frame, "eqasim-data/data", 1234, regional_targets=regional,
+                                  district_targets=district, socket_unknown=True).sort_index()
+
+    result = draw(cars)
+    pd.testing.assert_frame_equal(result, draw(cars.iloc[::-1]))
+    pd.testing.assert_frame_equal(result, draw(cars.sample(frac=1, random_state=5)))
+    private = result.home_parking_type.eq("private")
+    assert private[cars.kreis_ags5.eq("03101")].mean() < .62
+    assert private[cars.kreis_ags5.eq("03151")].mean() > .83
+    pd.testing.assert_frame_equal(draw(cars, False), draw(cars, False, False))
+    missing = draw(cars.drop(columns="kreis_ags5"))
+    pd.testing.assert_series_equal(missing.home_parking_type, draw(cars, False).home_parking_type)
+
+
+def test_district_parking_invalid_controls(tmp_path):
+    source = Path("eqasim-data/data") / KBA_SUBDIR / parking.DISTRICT_FILE
+    data = pd.read_csv(source, comment="#", dtype={"kreis_ags5": str})
+    for bad in (data.iloc[:-1], pd.concat([data, data.iloc[:1]]),
+                data.assign(private_parking_pct=101), data.assign(company_holder_pct=-1)):
+        bad.to_csv(tmp_path / source.name, index=False)
+        with pytest.raises(ValueError):
+            parking._district_controls(tmp_path / source.name)
+
+
 def test_regional_parking_before_pair_draws_and_one_answer_per_home():
     # Same housing and area across both groups. Only the regional margins
     # distinguish their parking probabilities.
     cars = _fleet(6000)
     cars.loc[cars.household_id.ge(600), "powertrain"] = "petrol"
-    result = apply_home_parking(cars, "eqasim-data/data", 1234, regional_targets=True)
+    result = apply_home_parking(cars, "eqasim-data/data", 1234, regional_targets=True,
+                                district_targets=False)
     plug = result.powertrain.isin(["bev", "phev"])
     private = result.home_parking_type.eq("private")
     assert private[plug].mean() == pytest.approx((63*.92 + 23*.89)/86, abs=.03)

@@ -79,10 +79,11 @@ the existing draws. Preserve structural zeros. If a target is infeasible
 after earlier constraints, keep the remaining probabilities and log the
 target, support and expected share. Actual draws vary around the expectations.
 
-* Regional MiD A8 fixes private parking for plug-ins at about 91.2% using
+* Regional MiD A8 targets private parking for plug-ins at about 91.2% using
   the printed weights of 63 at 92% for BEVs and 23 at 89% for PHEVs.
-  Fit the 76% all-car margin on the remaining cars. Then apply the existing
-  SrV pair scaling to the adjusted probabilities. Among active SrV cars with
+  With district targets disabled, fit the 76% all-car margin on the remaining
+  cars. Apply the existing SrV pair scaling to the adjusted probabilities
+  in both cases. Among active SrV cars with
   private or street parking, the weighted private share is 89.0% for plug-ins
   and 78.1% otherwise. The two-group split improved held-out Brier loss
   both by household and by area. Further splitting by holder did not give a
@@ -105,6 +106,25 @@ target, support and expected share. Actual draws vary around the expectations.
   for all responding BEVs (5,756, 75%) and PHEVs (2,859, 46%). We interpret
   the regional rows as all responding vehicles of each drive. This remains
   an assumption. Do not equate agreement with these inputs to validation.
+
+### District parking within the regional calibration
+
+With `fleet_district_parking_enabled` (default true), use the eight published
+[MiD A8 district shares](../registry/data/mid2023_regional_district_cars.yml)
+for private parking. A6 in the same file serves only for holder comparisons.
+Group vehicles by national prior row, district and plug-in status, weighting
+each group by its vehicle count. Preserve structural zeros and the relative
+probabilities of the four other parking classes.
+
+Fit the represented districts first. Cars without a known ZGB district keep
+their national prior. Only when all cars are located and all eight districts
+are present, alternate the pooled plug-in and district odds shifts. Require
+both absolute share errors below 1e-8 within 100 passes. If the constraints
+conflict or the fit fails to converge, report the residuals and use the
+district-only fit. A district outside the feasible range uses its nearest
+attainable share, retaining fixed mass. Report 76% only as a full-area
+diagnostic because the synthetic district mix and rounding can change the
+aggregate. A9 and H10 retain their existing bases and fitting rules.
 
 ### Regional dependence and use
 

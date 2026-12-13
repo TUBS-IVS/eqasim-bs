@@ -10,12 +10,13 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from braunschweig.data.kba.fleet_tables import KBA_SUBDIR, POWERTRAIN_LABELS
+from braunschweig.data.kba.fleet_tables import KBA_SUBDIR, POWERTRAIN_LABELS, ZGB_KREISE_AGS5
 from braunschweig.synthesis.vehicles.age_income import MIN_CELL_WEIGHT
 from braunschweig.synthesis.vehicles.holder import fit_binary_share
 
 LOG = logging.getLogger(__name__)
 REGIONAL_FILE = "mid2023_regional_parking_charging.csv"
+DISTRICT_FILE = "mid2023_regional_district_cars.csv"
 PARKING_FILES = ("mid2023_residential_parking.csv", "mid2023_home_charging.csv",
                  "srv2023_residential_parking.json")
 PARKING = ("street", "permit_street", "garage_facility", "private", "other")
@@ -164,6 +165,97 @@ def _parking_probabilities(probs, positions, plug, targets):
     return fitted, slots
 
 
+def _district_controls(path):
+    """Read published A8 shares by AGS, keeping the A6 holder columns separate."""
+    table = pd.read_csv(path, comment="#", dtype={"kreis_ags5": str})
+    percentages = ["private_parking_pct", "private_holder_pct", "company_holder_pct"]
+    required = ["kreis_ags5", "weighted_n", "raw_n", *percentages]
+    if not set(required).issubset(table):
+        raise ValueError(f"Missing district car columns in {path}")
+    values = table[required[1:]].to_numpy(dtype=float)
+    if (len(table) != len(ZGB_KREISE_AGS5) or set(table.kreis_ags5) != set(ZGB_KREISE_AGS5)
+            or not np.isfinite(values).all() or (values[:, :2] <= 0).any()
+            or (values[:, 2:] < 0).any() or (values[:, 2:] > 100).any()):
+        raise ValueError(f"Invalid published district car controls in {path}")
+    return (table.set_index("kreis_ags5").private_parking_pct / 100).to_dict()
+
+
+def _district_parking(probs, positions, plug, kreis, rates, plug_rate) -> tuple[np.ndarray, np.ndarray]:
+    """Fit A8 on distinct (prior, district, plug-in) rows before the SrV pair draw."""
+    codes = pd.Index(ZGB_KREISE_AGS5).get_indexer(kreis)
+    size = len(probs)
+    keys = positions + size * (2 * (codes + 1) + np.asarray(plug, dtype=int))
+    cells, slots, weights = np.unique(keys, return_inverse=True, return_counts=True)
+    fitted = probs[cells % size].copy()
+    district = cells // size // 2 - 1
+    is_plug = cells // size % 2 == 1
+    private = PARKING.index("private")
+    p = fitted[:, private].copy()
+    groups = {code: (district == i, rates[code]) for i, code in enumerate(ZGB_KREISE_AGS5)
+              if (district == i).any()}
+    missing = (codes < 0).sum()
+    _rate("A8 district geography", missing, len(positions))
+    LOG.info("[home_parking] A8 districts=%d/%d", len(groups), len(ZGB_KREISE_AGS5))
+
+    def shift(mask, target):
+        # A prior or a preceding shift can put a cell exactly on a boundary.
+        adjustable = mask & (p > 0) & (p < 1)
+        w = weights[adjustable]
+        if not w.size:
+            return
+        required = target * weights[mask].sum() - weights[mask & (p == 1)].sum()
+        share = required / w.sum()
+        if 0 < share < 1:
+            p[adjustable] = fit_binary_share(p[adjustable], w, share)
+        else:
+            p[adjustable] = np.clip(share, 0, 1)
+
+    def residual(mask, target):
+        return abs(np.average(p[mask], weights=weights[mask]) - target)
+
+    tolerance = 1e-8
+    district_error = 0.
+    for code, (mask, target) in groups.items():
+        shift(mask, target)
+        error = residual(mask, target)
+        district_error = max(district_error, error)
+        log = LOG.warning if error >= tolerance else LOG.info
+        log("[home_parking] A8 district=%s n=%d target=%.5f residual=%.9g",
+            code, weights[mask].sum(), target, error)
+
+    full_area = not missing and len(groups) == len(ZGB_KREISE_AGS5)
+    if full_area and is_plug.any():
+        # Alternating common odds shifts preserve the conditional housing signal.
+        district_only = p.copy()
+        plug_error = residual(is_plug, plug_rate)
+        for _ in range(100):
+            if district_error >= tolerance or plug_error < tolerance or is_plug.all():
+                break
+            if not (is_plug & (p > 0) & (p < 1)).any():
+                break
+            shift(is_plug, plug_rate)
+            for mask, target in groups.values():
+                shift(mask, target)
+            district_error = max(residual(*group) for group in groups.values())
+            plug_error = residual(is_plug, plug_rate)
+        failed = max(district_error, plug_error) >= tolerance
+        if failed:
+            LOG.warning("[home_parking] A8 joint fit infeasible or unconverged, district-only fallback "
+                        "district residual=%.9g plug-in residual=%.9g", district_error, plug_error)
+            p = district_only
+        _rate("A8 joint fit", weights.sum() if failed else 0, weights.sum())
+        LOG.info("[home_parking] A8 plug-ins n=%d target=%.6f expected=%.6f",
+                 weights[is_plug].sum(), plug_rate, np.average(p[is_plug], weights=weights[is_plug]))
+    if full_area:
+        LOG.info("[home_parking] A8 full-area diagnostic expected=%.6f", np.average(p, weights=weights))
+
+    changed = p != fitted[:, private]
+    scale = (1 - p[changed]) / (1 - fitted[changed, private])
+    fitted[changed] *= scale[:, None]
+    fitted[:, private] = p
+    return fitted, slots
+
+
 def regional_probabilities(probs, positions, bev, phev, targets):
     """A9 counts every plug-in. H10 counts each car-owning household exactly once.
 
@@ -283,7 +375,8 @@ def _locations(frame, access, regional, seed, *, socket_unknown=False):
     return result
 
 
-def apply_home_parking(df_cars, data_path, random_seed, *, regional_targets=False, socket_unknown=False):
+def apply_home_parking(df_cars, data_path, random_seed, *, regional_targets=False, socket_unknown=False,
+                       district_targets=False):
     """Add three categorical columns to real household cars after fleet sampling."""
     result = df_cars.copy()
     if result.empty:
@@ -329,7 +422,15 @@ def apply_home_parking(df_cars, data_path, random_seed, *, regional_targets=Fals
     if regional_targets:
         parking_rates, access_rates = _regional_controls(Path(data_path) / KBA_SUBDIR / REGIONAL_FILE)
         plug = frame.drive.isin(["bev", "phev"]).to_numpy()
-        probs, positions = _parking_probabilities(probs, positions, plug, parking_rates)
+        if district_targets:
+            rates = _district_controls(Path(data_path) / KBA_SUBDIR / DISTRICT_FILE)
+            kreis = (df_cars.kreis_ags5.astype("string").str.zfill(5) if "kreis_ags5" in df_cars
+                     else pd.Series(pd.NA, index=frame.index, dtype="string"))
+            probs, positions = _district_parking(probs, positions, plug, kreis, rates, parking_rates[0])
+            if set(kreis) == set(rates):
+                LOG.info("[home_parking] A8 full-area diagnostic published=%.1f%%", 100 * parking_rates[1])
+        else:
+            probs, positions = _parking_probabilities(probs, positions, plug, parking_rates)
     drawn = _parking(frame, probs, positions, regional["pairs"], random_seed, household, counts)
     result["home_parking_type"] = np.array(PARKING)[drawn]
     frame["private_parking"] = drawn == PARKING.index("private")
