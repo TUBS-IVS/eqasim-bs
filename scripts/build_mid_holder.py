@@ -18,6 +18,7 @@ sys.path.insert(0, str(REPO))
 from braunschweig.data.kba.fleet_tables import KBA_SUBDIR
 from braunschweig.synthesis.vehicles.age_income import MIN_CELL_WEIGHT
 from braunschweig.synthesis.vehicles.holder import HOLDERS, LEVELS, MIN_EFFECTIVE_HH, holder_digest
+from braunschweig.synthesis.vehicles.residential_parking import DISTRICT_FILE
 from scripts.build_mid_age_by_segment_status import SEG_KBA_MAP
 from scripts.build_mid_antrieb_by_status import ANTRIEB_MAP, OEK_STATUS_MAP
 
@@ -97,6 +98,39 @@ def srv_cars(h):
         audit["_".join(drives) + "_mismatch"] = (
             count.reindex(complete.index, fill_value=0) != complete.V_ANZ_PKW_EANTRIEB).sum()
     return cars.loc[active].copy(), audit
+
+
+def district_company_comparison(active, households, districts) -> pd.DataFrame:
+    """Compare residence-district shares using the private-plus-company vehicle base."""
+    report = districts.set_index("kreis_ags5", verify_integrity=True)
+    holder_pct = report[["private_holder_pct", "company_holder_pct"]]
+    comparable_pct = holder_pct.sum(axis=1)
+    if (not np.isfinite(holder_pct.to_numpy()).all() or holder_pct.lt(0).any().any()
+            or holder_pct.gt(100).any().any() or comparable_pct.le(0).any()):
+        raise ValueError("Invalid MiD district holder percentages")
+
+    kreis = households.set_index("HHNR", verify_integrity=True).AGS.astype("string").str.zfill(8)
+    kreis = kreis.str.slice(stop=5).rename("kreis_ags5")
+    cars = active.join(kreis, on="hh", validate="many_to_one")
+    cars = cars.loc[cars.kreis_ags5.isin(report.index)]
+    cars = cars.assign(company_weight=cars.weight.where(cars.holder.eq("company"), 0))
+    by_hh = cars.groupby(["kreis_ags5", "hh"]).weight.sum()
+    stats = cars.groupby("kreis_ags5").agg(
+        srv_raw_n=("weight", "size"), srv_weighted_n=("weight", "sum"),
+        srv_company_weight=("company_weight", "sum"),
+    )
+    stats["srv_households"] = by_hh.groupby(level="kreis_ags5").size()
+    stats["effective_households"] = (
+        stats.srv_weighted_n.pow(2) / by_hh.pow(2).groupby(level="kreis_ags5").sum()
+    )
+    stats["srv_share"] = stats.pop("srv_company_weight") / stats.srv_weighted_n
+
+    # Published MiD counts describe all holders. Only the percentages can be rebased.
+    report = report[["raw_n", "weighted_n"]].add_prefix("mid_")
+    report["mid_share"] = holder_pct.company_holder_pct / comparable_pct
+    report = report.join(stats)
+    report["srv_minus_mid_pp"] = 100 * (report.srv_share - report.mid_share)
+    return report
 
 
 def _stats(frame, keys, outcomes, regional):
@@ -327,12 +361,22 @@ def build(mid_path, srv_path, data_path):
         raise ValueError("Inconsistent SrV AGS coverage, stratum or RegioStaR7")
     regional["coverage"] = coverage.rename(columns={"ST_CODE": "stratum", "REGIOSTAR7": "area"}).to_dict("index")
     active, audit = srv_cars(h)
+    out = data_path / KBA_SUBDIR
+    districts = pd.read_csv(out / DISTRICT_FILE, comment="#", dtype={"kreis_ags5": str})
+    comparison = district_company_comparison(active, h, districts)
+    LOG.info(
+        "Offline company share by residence district (MiD A6 bases include all holders)\n%s",
+        comparison.to_string(
+            na_rep="unavailable",
+            formatters={"mid_share": "{:.2%}".format, "srv_share": "{:.2%}".format},
+            float_format="{:.2f}".format,
+        ),
+    )
     regional["targets"] = _regional(active, audit)
     regional["registration"] = _registration(active, audit)
     regional["company_counts"] = _household_counts(active, h, "HHNR", "V_ANZ_PKW", "GEWICHT_HH_ZENSUS")
     regional["audit"] = audit
     LOG.info("SrV %s", _json(audit))
-    out = data_path / KBA_SUBDIR
     out.mkdir(parents=True, exist_ok=True)
     metadata = _json(mid_meta)
     regional_json = _json(regional, indent=2)

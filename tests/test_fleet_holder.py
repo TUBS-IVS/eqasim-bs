@@ -8,7 +8,7 @@ import pandas as pd
 import pytest
 
 from braunschweig.synthesis.vehicles.holder import adjust_company, apply_holder
-from scripts.build_mid_holder import mid_cars, regional_targets, srv_cars, _national
+from scripts.build_mid_holder import _national, district_company_comparison, mid_cars, regional_targets, srv_cars
 
 DATA = Path(__file__).resolve().parents[1] / "eqasim-data/data"
 DERIVED = DATA / "braunschweig/kba/derived"
@@ -63,6 +63,30 @@ def test_srv_reshaping_keeps_weights_and_excludes_inactive_and_unknown():
     assert audit["deregistered"] == audit["unknown_registration"] == 1
     assert cars.groupby("powertrain").weight.sum().to_dict() == {"petrol": 4, "bev": 7, "hybrid": 7}
     assert cars.loc[cars.elsewhere, "holder"].tolist() == ["company"]
+
+
+def test_company_comparison_common_base():
+    households = pd.DataFrame(dict(HHNR=[10, 11], AGS=["03102000", "3102000"], ST_CODE=173,
+                                   REGIOSTAR7=72, GEWICHT_HH_ZENSUS=[2., 1.],
+                                   V_ANZ_PKW=[2, 2], E_ANZ_PKW_DIENST=[1, 1],
+                                   E_ANZ_PKW_PRIV=1, V_ANZ_PKW_EANTRIEB=0,
+                                   V_PKWART1=1, V_PKWART2=2, V_PKWART3=-8,
+                                   V_ZUL1=1, V_ZUL2=[2, 3], V_ZUL3=-8,
+                                   V_ANTRIEB1=1, V_ANTRIEB2=1, V_ANTRIEB3=-8))
+    districts = pd.DataFrame(dict(kreis_ags5=["03102", "03103"], weighted_n=[66, 56],
+                                  raw_n=[371, 226], private_holder_pct=[84, 94],
+                                  company_holder_pct=[11, 5]))
+    active, _ = srv_cars(households)
+    report = district_company_comparison(active, households, districts)
+    row = report.loc["03102"]
+    assert row.srv_share == pytest.approx(2 / 5)
+    assert row.mid_share == pytest.approx(11 / 95)
+    assert row.effective_households == pytest.approx(25 / 17)
+    assert pd.isna(report.loc["03103", "srv_share"])
+    assert row.srv_raw_n == 3 and row.srv_weighted_n == 5
+    assert row.mid_raw_n == 371 and row.mid_weighted_n == 66
+    assert row.srv_minus_mid_pp == pytest.approx(100 * (2 / 5 - 11 / 95))
+    assert pd.isna(report.loc["03103", "srv_minus_mid_pp"])
 
 
 def test_regional_parent_only_uses_unassigned_observations():

@@ -66,6 +66,20 @@ and [SrV](../registry/data/srv2023_holder.yml) definitions for universes and wei
 
 ## Consequences and checks
 
+The offline builder logs a company-car comparison by five-digit residence AGS
+using the [published regional MiD A6 rows](../registry/data/mid2023_regional_district_cars.yml).
+Both shares use company divided by private plus company. SrV uses the first
+three detailed vehicles with registration codes 1 or 2 and a known holder.
+Each of these vehicles carries its household expansion weight. The Kish
+effective sample size uses the sum of those vehicle weights within each
+household. MiD reports rounded shares and all-holder vehicle bases, which are
+shown separately from the SrV two-holder bases. MiD effective household counts
+are unavailable. Each SrV row describes the surveyed municipalities in that
+district. A district without eligible SrV cars, such as Wolfsburg, has a
+missing SrV share and a missing gap. The comparison reports SrV minus MiD in
+percentage points and does not enter the runtime aggregates or trigger a
+second adjustment.
+
 The output reports source levels, expected and sampled shares, unsupported
 cells and company counts in one-car and multi-car households. Independent
 draws can miss dependence among cars. The household counts are diagnostics.
