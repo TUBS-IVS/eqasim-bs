@@ -95,7 +95,9 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.emissions.road_types",
     "braunschweig.emissions.table_keys",
     "braunschweig.emissions.vehicle_types",
+    "braunschweig.emissions.vehicle_km",
     "braunschweig.emissions.view",
+    "braunschweig.indicators.vehicle_events",
 )
 
 
@@ -191,9 +193,21 @@ def execute(context):
     workplaces = activities[activities["activity_type"] == "work"].drop_duplicates(["person", "facility_id"])
     structure_metrics = _structure.person_metrics(home, stops, facilities, settings, workplaces, scale)
     fleet = _tables.read_vehicle_fleet(archive)
-    fleet_metrics = _traffic.fleet_person_metrics(
-        metrics["person"], metrics.get("trips_car", pd.Series(0, index=metrics.index)), fleet,
-        settings["low_emission_technologies"])
+    execution = _traffic.reconcile_c1_events(archive, fleet=fleet, allow_legacy=True)
+    if execution is None:
+        fleet_metrics = _traffic.fleet_person_metrics(
+            metrics["person"], metrics.get("trips_car", pd.Series(0, index=metrics.index)), fleet,
+            settings["low_emission_technologies"])
+    else:
+        expected = legs.loc[legs["mode"] == "car", "person"].value_counts()
+        observed = execution.legs["person"].value_counts()
+        resident_ids = persons.loc[_groups.resident_mask(persons), "person"]
+        difference = expected.sub(observed, fill_value=0).reindex(resident_ids, fill_value=0)
+        if difference.ne(0).any():
+            raise ValueError(f"C1 car legs minus traffic entries per resident: {difference[difference != 0].head()}")
+        counts["c1"] = execution.summary
+        fleet_metrics = _traffic.realized_fleet_person_metrics(
+            metrics["person"], execution, settings["low_emission_technologies"])
 
     groups_frame = _groups.person_groups(residents, child_age_limit_years=settings["child_age_limit_years"],
                                          age_band_limits_years=settings["age_band_limits_years"])

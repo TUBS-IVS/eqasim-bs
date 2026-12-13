@@ -6,6 +6,7 @@ Expected values are hand-computed from the synthetic archive described in
 from __future__ import annotations
 
 import copy
+import gzip
 import json
 
 import numpy as np
@@ -17,7 +18,9 @@ from braunschweig.indicators import climate as climate_stage
 from braunschweig.indicators import compute as compute_stage
 from braunschweig.indicators import groups as groups_module
 from braunschweig.indicators import relations as relations_module
+from braunschweig.indicators import traffic
 from tests import indicators_archive
+from tests.emissions_archive import write_archive, write_car_events
 
 
 class _Context:
@@ -104,6 +107,89 @@ def test_the_compute_stage_reproduces_the_hand_computed_indicators(computed):
     assert report["counts"]["workplaces_outside_municipalities"] == 0
     assert result["residents_scaled"] == pytest.approx(6.0)
     assert report["coverage"]["produced"] == sorted(set(long["indicator_id"]))
+
+
+def test_c1_driver_share_uses_actual_drivers_and_all_their_cars(tmp_path):
+    archive = indicators_archive.write_archive(tmp_path / "output")
+    persons = pd.read_csv(archive / "output_persons.csv.gz", sep=";")
+    persons["hasLicense"] = "yes"
+    persons.to_csv(archive / "output_persons.csv.gz", sep=";", index=False)
+    with gzip.open(archive / "output_households.xml.gz", "wt") as file:
+        file.write("""<households>
+            <household id="h1"><members><personId refId="p1"/><personId refId="p2"/></members>
+              <vehicles><vehicleDefinitionId refId="p1:car:0"/><vehicleDefinitionId refId="p2:car:0"/></vehicles>
+              <attributes><attribute name="householdVehicleCountV1" class="java.lang.Integer">2</attribute></attributes>
+            </household>
+            <household id="h2"><members><personId refId="p3"/></members>
+              <attributes><attribute name="householdVehicleCountV1" class="java.lang.Integer">0</attribute></attributes>
+            </household>
+        </households>""")
+    with gzip.open(archive / "output_network.xml.gz", "wt") as file:
+        file.write('<network><links><link id="1" length="1000"/><link id="2" length="500"/></links></network>')
+    # The technical BEV owner drives petrol only. The other driver uses both cars.
+    legs = pd.read_csv(archive / "output_legs.csv.gz", sep=";")
+    legs.loc[legs.person == "p2", "mode"] = "car"
+    legs.to_csv(archive / "output_legs.csv.gz", sep=";", index=False)
+    write_car_events(archive, [
+        ("p1", "p2:car:0", 10, "2", ["1"], 20), ("p1", "p2:car:0", 30, "1", ["2"], 40),
+        ("p2", "p2:car:0", 40, "2", [], 41), ("p2", "p1:car:0", 45, "2", ["1"], 50),
+    ])
+    values = dict(compute_stage.DEFAULTS, output_path=str(tmp_path / "output"))
+    stages = {compute_stage.MUNICIPALITIES_STAGE: indicators_archive.municipalities(),
+              compute_stage.REGIOSTAR_STAGE: indicators_archive.regiostar()}
+    compute_stage.execute(_Context(tmp_path, values, stages))
+    stage = tmp_path / "stage"
+    long = pd.read_csv(stage / compute_stage.LONG_FILE_NAME, keep_default_na=False)
+    assert _value(long, "CI11", "bev") == 50
+    assert _value(long, "CI11", "bev", dimension="sex", group="m") == 0
+    assert _value(long, "CI12") == 0
+    report = json.loads((stage / compute_stage.REPORT_FILE_NAME).read_text())
+    assert report["counts"]["c1"]["resident_meters_by_type"] == {"car_petrol": 1500, "car_bev": 1000}
+    assert report["counts"]["c1"]["drivers_using_multiple_cars"] == 1
+
+
+@pytest.mark.parametrize("second,reason", [
+    (("B", "v_default", 21, "2", ["1"], 25), "default_car"),
+    (("B", "absent", 21, "2", ["1"], 25), "absent"),
+    (("X", "v_petrol", 21, "2", ["1"], 25), "household"),
+    (("B", "v_petrol", 15, "2", ["1"], 25), "overlap"),
+    (("B", "v_petrol", 21, "1", ["2"], 25), "link"),
+])
+def test_c1_refuses_invalid_handover(tmp_path, second, reason):
+    archive = write_archive(tmp_path, handover=True)
+    write_car_events(archive, [("A", "v_petrol", 10, "1", ["2"], 20), second])
+    with pytest.raises(ValueError, match=reason):
+        traffic.reconcile_c1_events(archive)
+
+
+@pytest.mark.parametrize("file,old,new,reason", [
+    ("households", ">1</attribute>", ">2</attribute>", "householdVehicleCountV1"),
+    ("persons", "B;17;35;yes", "B;17;35;no", "ineligible"),
+    ("persons", "B;17;35;yes;all", "B;17;35;yes;none", "ineligible"),
+    ("events", 'time="86701" type="entered link"', 'time="nan" type="entered link"', "time"),
+    ("events", 'type="arrival" link="1" person="B"', 'type="other" link="1" person="B"', "unfinished.*B"),
+    ("vehicles", ">petrol (4S)</attribute>", "></attribute>", "HBEFA"),
+])
+def test_c1_refuses_incomplete_stock_or_execution(tmp_path, file, old, new, reason):
+    archive = write_archive(tmp_path, handover=True)
+    path = archive / f"output_{file}.{'csv' if file == 'persons' else 'xml'}.gz"
+    with gzip.open(path, "rt") as source:
+        original = source.read()
+    assert old in original
+    with gzip.open(path, "wt") as target:
+        target.write(original.replace(old, new))
+    with pytest.raises(ValueError, match=reason):
+        traffic.reconcile_c1_events(archive)
+
+
+def test_c1_counts_idle_stock_without_inventing_a_driver(tmp_path):
+    archive = write_archive(tmp_path, handover=True)
+    write_car_events(archive, [])
+    execution = traffic.reconcile_c1_events(archive)
+    assert execution.legs.empty
+    assert execution.summary["unused_cars"] == 1
+    assert execution.summary["eligible_non_drivers"] == 2
+    assert execution.summary["default_car_distance_share"] is None
 
 
 def test_income_quintiles_keep_households_together_and_never_rank_an_unknown_income():

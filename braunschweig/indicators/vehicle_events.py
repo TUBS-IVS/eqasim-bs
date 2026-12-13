@@ -1,0 +1,239 @@
+"""Reconcile one iteration of MATSim car events with the C1 household inventory."""
+from __future__ import annotations
+
+import gzip
+import math
+import xml.etree.ElementTree as ET
+from dataclasses import dataclass, fields
+from operator import attrgetter
+from pathlib import Path
+from xml.parsers import expat
+
+import pandas as pd
+
+from braunschweig.emissions.vehicle_km import DAY_END_SECONDS
+from braunschweig.emissions.vehicle_types import FLEET_TYPE_PREFIX
+from braunschweig.indicators import archive_tables, groups
+
+
+@dataclass
+class CarExecution:
+    """One row per car traffic interval, in entry order. All distances are unscaled."""
+
+    legs: pd.DataFrame
+    summary: dict
+
+
+def _inventory(path):
+    members, cars, counts = {}, {}, {}
+    with gzip.open(path, "rb") as source:
+        for _, household in ET.iterparse(source):
+            if household.tag.split("}")[-1] != "household":
+                continue
+            hid = household.attrib["id"]
+            count = household.find("./{*}attributes/{*}attribute[@name='householdVehicleCountV1']")
+            refs = household.findall("./{*}vehicles/{*}vehicleDefinitionId")
+            if count is None and not refs:  # External households and legacy archives.
+                household.clear()
+                continue
+            if (count is None or count.get("class") != "java.lang.Integer"
+                    or not (count.text or "").strip().isdigit() or int(count.text) != len(refs)):
+                raise ValueError(f"household {hid}: householdVehicleCountV1 disagrees with {len(refs)} cars")
+            if hid in counts:
+                raise ValueError(f"duplicate household {hid}")
+            counts[hid] = len(refs)
+            for index, elements in ((members, household.findall("./{*}members/{*}personId")), (cars, refs)):
+                for element in elements:
+                    key = element.attrib["refId"]
+                    if key in index:
+                        raise ValueError(f"duplicate {key} in households {index[key]} and {hid}")
+                    index[key] = hid
+            household.clear()
+    return members, cars, counts
+
+
+def _drivers(archive, members):
+    columns = ["person", "householdId", "age", "hasLicense", "carAvailability", "isOutside", "subpopulation"]
+    persons = pd.read_csv(archive / archive_tables.PERSONS_FILE, sep=";", usecols=columns,
+                          dtype=str, keep_default_na=False).set_index("person", verify_integrity=True)
+    residents = persons[groups.resident_mask(persons)]
+    if residents["householdId"].to_dict() != members:
+        raise ValueError("C1 household membership disagrees with resident persons in output_persons")
+    eligible = (residents["hasLicense"].eq("yes") & residents["carAvailability"].isin(["some", "all"])
+                & (pd.to_numeric(residents["age"]) >= 18))
+    return set(persons.index), set(residents.index[eligible])
+
+
+def _link_lengths(archive):
+    lengths = {}
+    with gzip.open(archive / "output_network.xml.gz", "rb") as source:
+        for _, element in ET.iterparse(source):
+            if element.tag.split("}")[-1] == "link":
+                length = float(element.attrib["length"])
+                if not math.isfinite(length) or length < 0:
+                    raise ValueError(f"invalid length for link {element.attrib['id']}")
+                lengths[element.attrib["id"]] = length
+            element.clear()
+    return lengths
+
+
+@dataclass(slots=True)
+class _Leg:
+    entry_event: int
+    person: str
+    vehicle_id: str
+    type_id: str
+    resident: bool
+    start_link: str
+    end_link: str
+    enter_s: float
+    standstill_s: float | None
+    exit_s: float | None = None
+    meters: float = 0.0
+    meters_after_day_end: float = 0.0
+
+
+def _car_legs(archive, members, cars, persons, eligible, types):
+    lengths = _link_lengths(archive)
+
+    # Keep one mutable row per traffic interval, never the individual link events.
+    rows = []
+    active, parked, drivers = {}, {}, {}
+    departures, arrivals = {}, {}
+    order = 0
+
+    def event(tag, attrs):
+        nonlocal order
+        if tag != "event":
+            return
+        order += 1
+        kind = attrs["type"]
+        if kind == "entered link":
+            vehicle = attrs["vehicle"]
+            if vehicle not in types:
+                return  # Transit, freight and other network modes.
+            if vehicle not in active:
+                raise ValueError(f"event {order}: {vehicle} entered a link without a driver")
+            leg = active[vehicle]
+            link = attrs["link"]
+            if link not in lengths:
+                raise ValueError(f"event {order}: unknown link {link} for {vehicle}")
+            time = float(attrs["time"])
+            if not math.isfinite(time) or time < leg.enter_s:
+                raise ValueError(f"event {order}: invalid link entry time {time} for {vehicle}")
+            leg.end_link = link
+            leg.meters += lengths[link]
+            if time >= DAY_END_SECONDS:
+                leg.meters_after_day_end += lengths[link]
+            return
+        if kind not in ("departure", "arrival", "stuckAndAbort", "vehicle enters traffic", "vehicle leaves traffic"):
+            return
+        person = attrs["person"]
+        resident = person in members
+        if kind == "stuckAndAbort":
+            if resident and (attrs.get("legMode") == "car" or person in departures or person in drivers):
+                raise ValueError(f"event {order}: stuck resident driver {person}, car {drivers.get(person)}")
+            return
+        if kind in ("departure", "arrival"):
+            if not resident or attrs.get("legMode") != "car":
+                return
+            if kind == "departure":
+                if person in departures or person in drivers or person in arrivals:
+                    raise ValueError(f"event {order}: overlapping car departures for {person}")
+                departures[person] = attrs["link"]
+            elif arrivals.pop(person, None) != attrs["link"]:
+                raise ValueError(f"event {order}: {person} arrived without a matching car exit on {attrs['link']}")
+            return
+        vehicle = attrs["vehicle"]
+        if attrs["networkMode"] != "car" and vehicle not in types:
+            return
+        link, time = attrs["link"], float(attrs["time"])
+        where = f"event {order}: {person} / {vehicle} on link {link}"
+        if vehicle not in types or attrs["networkMode"] != "car" or person not in persons:
+            raise ValueError(f"{where}: unknown car or driver, or wrong network mode")
+        if link not in lengths or not math.isfinite(time):
+            raise ValueError(f"{where}: invalid link or traffic time")
+        if kind == "vehicle enters traffic":
+            if vehicle in active or person in drivers:
+                raise ValueError(f"{where}: overlapping use")
+            if resident and types[vehicle] == "default_car":
+                raise ValueError(f"{where}: resident using default_car")
+            if members.get(person) != cars.get(vehicle):
+                raise ValueError(f"{where}: unauthorized household loan")
+            if resident and person not in eligible:
+                raise ValueError(f"{where}: ineligible resident driver")
+            if resident and departures.pop(person, None) != link:
+                raise ValueError(f"{where}: missing or mismatched departure")
+            previous = parked.get(vehicle)
+            if previous and ((resident and previous.end_link != link) or previous.exit_s > time):
+                raise ValueError(f"{where}: last exit by {previous.person} on link {previous.end_link} at {previous.exit_s}")
+            leg = _Leg(order, person, vehicle, types[vehicle], resident, link, link, time,
+                       time - previous.exit_s if previous else None)
+            active[vehicle] = leg
+            drivers[person] = vehicle
+            rows.append(leg)
+        else:
+            leg = active.pop(vehicle, None)
+            if not leg or leg.person != person or leg.end_link != link or time < leg.enter_s:
+                raise ValueError(f"{where}: unmatched traffic exit")
+            leg.exit_s = time
+            parked[vehicle] = leg
+            del drivers[person]
+            if resident:
+                arrivals[person] = link
+
+    parser = expat.ParserCreate()
+    parser.StartElementHandler = event
+    with gzip.open(archive / "output_events.xml.gz", "rb") as source:
+        parser.ParseFile(source)
+    for label, pending in (("departure", departures), ("traffic", drivers), ("arrival", arrivals)):
+        if pending:
+            raise ValueError(f"unfinished {label} for {len(pending)} drivers, e.g. {next(iter(pending.items()))}")
+    columns = [field.name for field in fields(_Leg)]
+    return pd.DataFrame.from_records(map(attrgetter(*columns), rows), columns=columns).astype({"resident": bool})
+
+
+def reconcile_c1_events(archive: str | Path, *, fleet=None, allow_legacy=False) -> CarExecution | None:
+    """Audit the final iteration of a run archive, independently of emissions generation.
+
+    The indicator stage also accepts old archives without C1 household records. Direct
+    callers require C1 by default. Standstill runs from traffic exit to the next entry
+    of the same vehicle. It is missing for the first use and does not measure waiting.
+    """
+    archive = Path(archive)
+    path = archive / "output_households.xml.gz"
+    if allow_legacy and not path.exists():
+        return None
+    members, cars, counts = _inventory(path)
+    if not counts:
+        if allow_legacy:
+            return None
+        raise ValueError(f"{path} lacks householdVehicleCountV1")
+    persons, eligible = _drivers(archive, members)
+    if fleet is None:
+        fleet = archive_tables.read_vehicle_fleet(archive)
+    fleet = fleet.set_index("vehicle_id", verify_integrity=True)
+    types = fleet.loc[fleet.network_mode == "car", "type_id"].to_dict()
+    for vehicle in cars:
+        if vehicle not in types or not types[vehicle].startswith(FLEET_TYPE_PREFIX):
+            raise ValueError(f"household {cars[vehicle]}: unknown or placeholder car {vehicle}")
+    incomplete = fleet.index.isin(cars) & (fleet.hbefa_technology.eq("") | fleet.hbefa_concept.eq(""))
+    if incomplete.any():
+        raise ValueError(f"incomplete HBEFA technology or concept for {fleet.index[incomplete][:5].tolist()}")
+    legs = _car_legs(archive, members, cars, persons, eligible, types)
+    legs["hbefa_technology"] = legs.vehicle_id.map(fleet.hbefa_technology)
+    legs["hbefa_concept"] = legs.vehicle_id.map(fleet.hbefa_concept)
+    resident = legs.loc[legs.resident]
+    external = legs.loc[~legs.resident]
+    per_car = resident.groupby("vehicle_id").person.nunique()
+    total = legs.meters.sum()
+    return CarExecution(legs, {
+        "stock": len(cars), "cars_used": len(per_car), "unused_cars": len(cars) - len(per_car),
+        "eligible_non_drivers": len(eligible) - resident.person.nunique(),
+        "drivers_per_car": per_car.reindex(list(cars), fill_value=0).value_counts().to_dict(),
+        "one_car_households_multiple_drivers": sum(counts[cars[v]] == 1 for v in per_car[per_car > 1].index),
+        "drivers_using_multiple_cars": int((resident.groupby("person").vehicle_id.nunique() > 1).sum()),
+        "resident_meters_by_type": resident.groupby("type_id").meters.sum().to_dict(),
+        "external_meters_by_type": external.groupby("type_id").meters.sum().to_dict(),
+        "default_car_distance_share": legs.loc[legs.type_id == "default_car", "meters"].sum() / total if total else None,
+    })
