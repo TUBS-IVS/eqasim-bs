@@ -308,6 +308,14 @@ INPUTS: List[Input] = [
         optional=True,
     ),
 
+    Input(
+        name="B23 Regional and national MiD engine power contrast (A7.2)",
+        rel_path="braunschweig/kba/derived/mid2023_regional_power.csv",
+        source="Committed published MiD 2023 aggregate (mid2023_regional_power.yml).",
+        notes="Required when regional power conditioning and HSN/TSN matching are enabled.",
+        optional=True,
+    ),
+
     # --- C: Preprocessed ALKIS / ATKIS / OSM parquets ---------------------
     Input(
         name="C1  ALKIS buildings preprocessed parquet",

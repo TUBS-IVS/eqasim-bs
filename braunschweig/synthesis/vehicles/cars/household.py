@@ -662,6 +662,7 @@ def configure(context):
     context.config("fleet_holder_enabled", True)
     context.config("fleet_area_age_enabled", True)
     context.config("fleet_power_conditioning_enabled", True)
+    context.config("fleet_regional_power_enabled", True)
     parking = context.config("fleet_home_parking_charging_enabled", True)
     context.config("fleet_regional_parking_charging_enabled", True)
     context.config("fleet_district_parking_enabled", True)
@@ -745,6 +746,8 @@ def validate(context):
         if (context.config("fleet_power_conditioning_enabled")
                 and context.config("fleet_hsn_tsn_attributes") and context.config("fleet_model_brands")):
             inputs.append(power.POWER_TARGETS_RELATIVE_PATH.name)
+            if context.config("fleet_regional_power_enabled"):
+                inputs.append(power.REGIONAL_POWER_FILE)
         if context.config("fleet_home_parking_charging_enabled"):
             inputs.extend(residential_parking.PARKING_FILES)
             if context.config("fleet_regional_parking_charging_enabled"):
@@ -962,7 +965,8 @@ def execute(context):
             keep_tier = "brand_source" in df_spec.columns
             targets = None
             if context.config("fleet_power_conditioning_enabled"):
-                targets = power.PowerTargets.from_data_path(fleet_data_path)
+                targets = power.PowerTargets.from_data_path(
+                    fleet_data_path, regional=context.config("fleet_regional_power_enabled"))
             df_spec = hsn_tsn.attach_hsn_tsn(
                 df_spec, data_path=fleet_data_path,
                 random_seed=random_seed, keep_tier=keep_tier, power_targets=targets)

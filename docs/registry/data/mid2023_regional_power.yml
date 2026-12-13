@@ -1,0 +1,38 @@
+dataset: mid2023_regional_power
+title: Regional and national MiD engine power contrast (A7.2)
+provider: infas / BMDV, regional evaluation 7555
+vintage: MiD 2023 V2, September 2025
+geography: Grossraum Braunschweig including Wolfsburg and Germany
+crs: null
+roles:
+- calibration_target
+used_by:
+- braunschweig.synthesis.vehicles.cars.household
+acquisition:
+  method: committed
+  source: |
+    Published MiD 2023 A7.2, mid2023_regional_report page 287 and national
+    tables page 315 (infas_Tabellen_MiD2023_7555_Bund.pdf). Within each
+    powertrain sum the final four power bands and divide by the ten bands
+    with reported power. The threshold is inclusive at 100 kW.
+  script: null
+storage:
+  expected_path: eqasim-data/data/braunschweig/kba/derived/mid2023_regional_power.csv
+  committed: true
+  local_only: false
+verification:
+  verifier_entry: B23
+  notes: See ADR-0239 and tests/test_fleet_power_conditioning.py.
+requirements:
+  synthesis: optional
+  matsim: not_needed
+  production: required
+licensing:
+  license: Aggregate percentages and bases from restricted infas result tables
+  restricted: false
+  redistribution: allowed
+  notes: The source PDF remains local and restricted.
+limitations: |
+  Published rounded percentages, effective household sizes unavailable.
+  Reporting precision limits the size of the identifiable power contrast.
+  The full-stock check measures fit to the same target, without independent validation.

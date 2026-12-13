@@ -179,6 +179,7 @@ def _stub(config_overrides=None, path=None):
         "fleet_power_conditioning_enabled": True,
         "fleet_home_parking_charging_enabled": True,
         "fleet_regional_parking_charging_enabled": True,
+        "fleet_regional_power_enabled": True,
         "fleet_district_parking_enabled": True,
         "fleet_socket_location_unknown_enabled": True,
         # Issue #317 (per-Gemeinde BEV:PHEV composition tilt) is likewise read
@@ -264,6 +265,7 @@ def test_stage_configure_declares_dependencies():
     assert "synthesis.population.spatial.home.locations" in ctx.requested_stages
     assert "data_path" in ctx.requested_configs
     assert "random_seed" in ctx.requested_configs
+    assert "fleet_regional_power_enabled" in ctx.requested_configs
     assert "fleet_district_parking_enabled" in ctx.requested_configs
     assert "fleet_socket_location_unknown_enabled" in ctx.requested_configs
     assert "synthesis.population.sampled" in ctx.requested_stages
@@ -294,7 +296,10 @@ def test_enrichment_uses_one_charging_answer_per_home(hsn_tsn_off_run):
     assert "mid2023_power.csv" not in token["fleet_inputs"]
     assert "mid2023_home_charging.csv" in token["fleet_inputs"]
     assert "mid2023_regional_parking_charging.csv" in token["fleet_inputs"]
+    assert "mid2023_regional_power.csv" not in token["fleet_inputs"]
     assert "mid2023_regional_district_cars.csv" in token["fleet_inputs"]
+    region = hh.validate(_stub({"fleet_hsn_tsn_attributes": False, "fleet_district_parking_enabled": False}))
+    assert region["fleet_inputs"].keys() == token["fleet_inputs"].keys() - {"mid2023_regional_district_cars.csv"}
     prior = hh.validate(_stub({"fleet_hsn_tsn_attributes": False, "fleet_regional_parking_charging_enabled": False}))
     assert "mid2023_regional_parking_charging.csv" not in prior["fleet_inputs"]
     assert "mid2023_regional_district_cars.csv" not in prior["fleet_inputs"]
@@ -323,6 +328,9 @@ def test_stage_execute_produces_valid_fleet(default_run):
     # all-features path is what gets tested; skips only where the local-only
     # hsn_tsn_lookup.csv is absent.
     df_vehicle_types, df_vehicles = default_run
+    assert "mid2023_regional_power.csv" in hh.validate(_stub())["fleet_inputs"]
+    assert "mid2023_regional_power.csv" not in hh.validate(
+        _stub({"fleet_regional_power_enabled": False}))["fleet_inputs"]
 
     # 4 typed household cars (2 + 0 + 1 + 1) PLUS 1 routing default_car for the carless
     # non-owner member (hh2 person 201) added by _add_default_cars_for_non_owners = 5.

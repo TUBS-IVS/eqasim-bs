@@ -4,7 +4,8 @@ area: fleet
 description: >-
   Uses MiD 2023 engine-power distributions to reweight compatible HSN/TSN
   engine variants for weak resident fleet matches. Preserves exact and model
-  matches, fleet stock, propulsion and emissions attributes.
+  matches, fleet stock, propulsion and emissions attributes. The regional
+  A7.2 contrast applies only if the full-stock error decreases per drive.
 stages:
 - braunschweig.synthesis.vehicles.cars.household
 pipelines:
@@ -16,6 +17,7 @@ production:
   enabled: true
   flags:
   - fleet_power_conditioning_enabled
+  - fleet_regional_power_enabled
 introduced:
   issue: 316
   pr: null

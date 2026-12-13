@@ -997,6 +997,7 @@ config:
   fleet_holder_enabled: true
   fleet_area_age_enabled: true
   fleet_power_conditioning_enabled: true
+  fleet_regional_power_enabled: true
   fleet_home_parking_charging_enabled: true
   # Apply regional MiD V2 A8, A9 and H10 margins before the paired parking and access draws.
   fleet_regional_parking_charging_enabled: true

@@ -33,6 +33,7 @@ inputs:
 - srv2023_holder
 - mid2023_age_by_area_holder
 - mid2023_power
+- mid2023_regional_power
 - mid2023_residential_parking
 - mid2023_home_charging
 - mid2023_regional_parking_charging
