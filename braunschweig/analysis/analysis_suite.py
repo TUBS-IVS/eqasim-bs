@@ -77,6 +77,8 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.analysis.popsim_validation.run_popsim_control_validation",
     "braunschweig.analysis.run_integerizer_quality",
     "braunschweig.analysis.run_education_validation",
+    # The cache lookup of the education gate and loader (aliased stage names).
+    "braunschweig.analysis.synpp_cache",
     "braunschweig.analysis.dashboard.build_dashboard",
     "braunschweig.analysis.stuck_agents",
     # The rest of the import closure: modules the sub-analyses import, whose code this
@@ -355,21 +357,29 @@ def execute(context):
     # education_validation uniquely reads synpp CACHE stage pickles (named
     # "<stage>__<hash>.p"), not the output dir. Gate on the cache dir existing AND
     # carrying the stages education loads, so an unset/stale/incomplete cache SKIPS
-    # cleanly (loud, with the missing stage named) instead of failing red.
-    edu_required_stages = (
-        "braunschweig.synthesis.locations.education_gravity",
-        "braunschweig.data.schools.facilities",
-        "synthesis.population.spatial.home.locations",
-    )
-    if not (bool(working_directory) and Path(working_directory).is_dir()):
-        edu_ready = False
+    # cleanly (loud, with the missing stage named) instead of failing red. The gate
+    # resolves each required stage as the loader does (synpp_cache: the requested name
+    # or its configs/base_bs.yml alias; the PopulationSim configs alias the home stage
+    # to braunschweig.synthesis.locations.home_cell, which a name-only glob missed).
+    # It runs only when the analysis is on, and an error while resolving (e.g. an
+    # unreadable config) becomes the named skip reason: like a failing sub-analysis,
+    # the gate must never abort the suite before the stuck analysis and the dashboard.
+    edu_ready, edu_reason = False, ""
+    if not context.config(KEY_EDUCATION_VALIDATION):
+        pass  # _run records the flag-off skip
+    elif not (bool(working_directory) and Path(working_directory).is_dir()):
         edu_reason = "working_directory not set (analysis_working_directory)"
     else:
-        edu_missing = [s for s in edu_required_stages
-                       if not list(Path(working_directory).glob(f"{s}__*.p"))]
-        edu_ready = not edu_missing
-        edu_reason = ("" if edu_ready
-                      else f"education cache incomplete (missing {edu_missing[0]} pickle)")
+        try:
+            from braunschweig.analysis.run_education_validation import REQUIRED_STAGES as edu_required_stages
+            from braunschweig.analysis.synpp_cache import find_cached_stage
+            edu_unresolved = [reason for path, reason in (find_cached_stage(working_directory, s)
+                                                          for s in edu_required_stages)
+                              if path is None]
+            edu_ready = not edu_unresolved
+            edu_reason = "" if edu_ready else f"education cache not usable ({edu_unresolved[0]})"
+        except Exception as exc:  # noqa: BLE001 - a gate error is a named skip, never an aborted suite
+            edu_reason = f"education cache lookup failed: {type(exc).__name__}: {exc}"
     def _edu():
         from braunschweig.analysis import run_education_validation as R
         R.main(["--working-directory", str(working_directory),
