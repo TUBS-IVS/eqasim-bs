@@ -1,0 +1,237 @@
+"""Residential parking, household charging access and plug-in use (ADR-0240)."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import logging
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+from braunschweig.data.kba.fleet_tables import KBA_SUBDIR, POWERTRAIN_LABELS
+from braunschweig.synthesis.vehicles.age_income import MIN_CELL_WEIGHT
+
+LOG = logging.getLogger(__name__)
+PARKING_FILES = ("mid2023_residential_parking.csv", "mid2023_home_charging.csv",
+                 "srv2023_residential_parking.json")
+PARKING = ("street", "permit_street", "garage_facility", "private", "other")
+ACCESS = ("station", "socket", "none", "planned")
+HOUSING = ("ein_zweifamilienhaus", "mehrfamilienhaus")
+NON_HOME = ("public_near_home", "employer", "retail", "charging_park", "other_non_home")
+HOME_USE = ("home_station", "away")
+PARK_KEYS = ("area", "holder", "count")
+ACCESS_KEYS = ("drive", "parking", "area", "status")
+USE_KEYS = ("holder", "drive")
+MIN_EFFECTIVE_HH = 30
+WARN_SHARE = .5
+
+
+def uniform(seed, operation, household, slot=""):
+    """53-bit uniform from SHA-256, with unsigned big-endian UTF-8 byte lengths."""
+    digest = hashlib.sha256()
+    for field in (seed, "v1", "fleet_home_parking", operation, household, slot):
+        data = str(field).encode("utf-8")
+        digest.update(len(data).to_bytes(4, "big"))
+        digest.update(data)
+    return (int.from_bytes(digest.digest()[:8], "big") >> 11) / 2**53
+
+
+def parking_joint(a, b, association):
+    """Scale SrV dependence on overlapping categories to both MiD marginals."""
+    factors = np.ones((5, 5))
+    # SrV order: private, street. No distinction between street permits.
+    factors[np.ix_([3, 0, 1], [3, 0, 1])] = association[np.ix_([0, 1, 1], [0, 1, 1])]
+    joint = np.outer(a, b) * factors
+    for _ in range(500):
+        for target, axis in ((a, 1), (b, 0)):
+            total = joint.sum(axis=axis)
+            if ((total == 0) & (target > 0)).any():
+                raise ValueError("Infeasible residential parking margins")
+            scale = np.divide(target, total, out=np.zeros_like(total), where=total > 0)
+            joint *= np.expand_dims(scale, axis=axis)
+        if np.max(np.abs(joint.sum(axis=1) - a)) < 1e-12:
+            return joint
+    raise ValueError("Residential parking scaling did not converge")
+
+
+def _rate(name, count, total):
+    share = count / total if total else 0
+    log = LOG.warning if share > WARN_SHARE else LOG.info
+    log("[home_parking] %s primary=%d/%d (%.2f%%) fallback=%d/%d (%.2f%%)",
+        name, total - count, total, 100 * (1 - share) if total else 0,
+        count, total, 100 * share)
+
+
+def _lookup(inputs, table, keys, labels, name, regional=False):
+    """Match by explicit levels, never using a null or pooled key as an observation."""
+    if regional and table.empty:
+        _rate(name + " unknown", len(inputs), len(inputs))
+        return None
+    cols = list(labels)
+    probs = table[cols].to_numpy(dtype=float)
+    support = table.n_eff_hh.ge(MIN_EFFECTIVE_HH) if regional else table.sum_w.ge(MIN_CELL_WEIGHT)
+    if (not support.all() or not table.n_hh.ge(MIN_EFFECTIVE_HH).all()
+            or not np.isfinite(table[["sum_w", "n_eff_hh"]]).all().all()
+            or not np.isfinite(probs).all() or (probs < 0).any()
+            or not np.allclose(probs.sum(axis=1), 1., atol=1e-10, rtol=0)
+            or (table.level == "pool").sum() != 1):
+        raise ValueError(f"Invalid or missing supported distribution in {name}")
+    positions = np.full(len(inputs), -1)
+    levels = {}
+    for size in range(len(keys) + 1):
+        for housing in ([False] if regional else [False, True]):
+            group = list(keys[:size]) + (["housing"] if housing else [])
+            level = "_".join(group) or "pool"
+            rows = table.loc[table.level == level]
+            if rows.empty:
+                continue
+            levels[level] = group
+            if not group:
+                positions.fill(rows.index[0])
+                continue
+            if rows.duplicated(group).any() or rows[group].isna().any().any():
+                raise ValueError(f"Invalid or duplicate keys in {name} at {level}")
+            matched = inputs[group].merge(rows[group].assign(row=rows.index), how="left", on=group)
+            mask = matched.row.notna().to_numpy()
+            positions[mask] = matched.row[mask].to_numpy(dtype=int)
+    if not table.level.isin(levels).all() or (positions < 0).any():
+        raise ValueError(f"Unresolved support level in {name}")
+    used = table.level.iloc[positions].value_counts()
+    LOG.info("[home_parking] %s levels=%s", name, used.to_dict())
+    _rate(name, len(inputs) - used.get(next(reversed(levels)), 0), len(inputs))
+    return positions
+
+
+def _draw(probabilities, u):
+    return (u[:, None] >= probabilities.cumsum(axis=1)[:, :-1]).sum(axis=1)
+
+
+def _parking(frame, cells, positions, pairs, seed, household, counts):
+    """Draw a random first car, then a partner and optionally a third car."""
+    probs = cells[list(PARKING)].to_numpy()
+    hh, slots = frame.household_id.to_numpy(), frame.car_slot.to_numpy()
+    u = np.fromiter((uniform(seed, "parking", h, s) for h, s in zip(hh, slots)), float, len(hh))
+    result = _draw(probs[positions], u)
+    n_pairs = (counts - 1).sum()
+    if not pairs["selected"] or not n_pairs:
+        _rate("SrV coupling (fallback independent)", n_pairs, n_pairs)
+        return result
+    association = np.array(pairs["factors"], dtype=float)
+    if (pairs["n_eff_hh"] < MIN_EFFECTIVE_HH or association.shape != (2, 2)
+            or not np.isfinite(association).all() or (association <= 0).any()
+            or not np.allclose(association, association.T)):
+        raise ValueError("Invalid SrV residential parking association")
+    order = np.fromiter((uniform(seed, "order", h, s) for h, s in zip(hh, slots)), float, len(hh))
+    shuffled = np.lexsort((slots, order, household))
+    starts = counts.cumsum() - counts
+    for rank in (1, 2):
+        offsets = starts[counts > rank]
+        if not len(offsets):
+            continue
+        target = shuffled[offsets + rank]
+        if rank == 2:
+            offsets += [int(uniform(seed, "partner", h) >= .5) for h in hh[target]]
+        partner = shuffled[offsets]
+        # One IPF solve per distinct ordered pair of conditional distributions.
+        groups = pd.DataFrame(dict(a=positions[partner], b=positions[target])).groupby(["a", "b"])
+        for (i, j), ix in groups.indices.items():
+            joint = parking_joint(probs[i], probs[j], association)
+            rows = joint[result[partner[ix]]]
+            result[target[ix]] = _draw(rows / rows.sum(axis=1, keepdims=True), u[target[ix]])
+    _rate("SrV coupling (fallback independent)", 0, n_pairs)
+    return result
+
+
+def _locations(frame, access, regional, seed):
+    result = np.full(len(frame), "not_applicable", dtype=object)
+    plug = frame.drive.isin(["bev", "phev"]).to_numpy(dtype=bool)
+    if not plug.any():
+        return result
+    cars = frame.loc[plug]
+    result[plug] = "unknown"
+    use = pd.DataFrame(regional["use"])
+    groups = _lookup(cars, use, USE_KEYS, HOME_USE, "SrV home use", regional=True)
+    if groups is None:
+        return result
+    available = access[plug] == "station"
+    home = np.zeros(len(cars), dtype=bool)
+    hh, slot = cars.household_id.to_numpy(), cars.car_slot.to_numpy()
+    for pos in np.unique(groups):
+        mask = groups == pos
+        eligible = np.flatnonzero(mask & available)
+        s, h = len(eligible) / mask.sum(), use.at[pos, "home_station"]
+        if s:
+            home[eligible] = [uniform(seed, "home_use", hh[i], slot[i]) < min(1., h / s)
+                              for i in eligible]
+        LOG.info("[home_parking] use=%s/%s plugs=%d station=%.5f target=%.5f unmet=%.5f sampled=%d",
+                 use.at[pos, "holder"], use.at[pos, "drive"], mask.sum(), s, h, max(0., h - s),
+                 home[mask].sum())
+    indices = np.flatnonzero(plug)
+    result[indices[home]] = "home_station"
+    away = pd.DataFrame(regional["non_home"])
+    groups = _lookup(cars.loc[~home], away, USE_KEYS, NON_HOME, "SrV non-home", regional=True)
+    if groups is not None:
+        u = np.array([uniform(seed, "away", hh[i], slot[i]) for i in np.flatnonzero(~home)])
+        result[indices[~home]] = np.array(NON_HOME)[_draw(away[list(NON_HOME)].to_numpy()[groups], u)]
+    return result
+
+
+def apply_home_parking(df_cars, data_path, random_seed):
+    """Add three categorical columns to real household cars after fleet sampling."""
+    result = df_cars.copy()
+    if result.empty:
+        return result.assign(home_parking_type="", home_charging_access="", main_charging_location="")
+    required = ["household_id", "car_slot", "raumtyp", "economic_status", "powertrain"]
+    frame = df_cars[required].reset_index(drop=True).copy()
+    if frame.household_id.isna().any() or not frame.powertrain.isin(POWERTRAIN_LABELS).all():
+        raise ValueError("Missing household_id or invalid powertrain")
+    household, ids = pd.factorize(frame.household_id)
+    counts = np.bincount(household)
+    if (not frame.car_slot.isin([0, 1, 2]).all() or (frame.car_slot >= counts[household]).any()
+            or frame.duplicated(["household_id", "car_slot"]).any()):
+        raise ValueError("Expected unique zero-based car_slot values for one to three cars")
+    frame["car_slot"] = frame.car_slot.astype(int)
+    frame["count"] = counts[household].astype(str)
+    frame["area"] = frame.raumtyp.astype("Int64").astype("string")
+    frame["status"] = frame.economic_status.astype("string")
+    frame["drive"] = frame.powertrain
+    frame["holder"] = (df_cars.holder_type.astype("string").to_numpy()
+                       if "holder_type" in df_cars else None)
+    if not frame.holder.dropna().isin(["private", "company", "other"]).all():
+        raise ValueError("Unexpected holder_type")
+    frame["housing"] = None
+    if "building_type_3class" in df_cars:
+        building = df_cars.building_type_3class
+        frame["housing"] = building.where(building.isin(HOUSING)).astype("string").to_numpy()
+    common = ["area", "status", "housing"]
+    if (frame.groupby(household)[common].nunique(dropna=False) > 1).any().any():
+        raise ValueError("Conflicting area, status or housing within a household")
+    owners = frame.drop_duplicates("household_id")[common].reset_index(drop=True)
+    _rate("housing available", owners.housing.isna().sum(), len(owners))
+    _rate("holder available", frame.holder.isna().sum(), len(frame))
+    if "kreis_ags5" in df_cars:
+        LOG.info("[home_parking] pooled SrV transfer to Wolfsburg cars=%d/%d",
+                 df_cars.kreis_ags5.astype(str).str.zfill(5).eq("03103").sum(), len(frame))
+
+    parking_path, access_path, srv_path = [Path(data_path) / KBA_SUBDIR / name for name in PARKING_FILES]
+    parking = pd.read_csv(parking_path, comment="#", dtype={"area": str, "count": str})
+    access = pd.read_csv(access_path, comment="#", dtype={"area": str})
+    regional = json.loads(srv_path.read_text(encoding="utf-8"))
+    positions = _lookup(frame, parking, PARK_KEYS, PARKING, parking_path.name)
+    drawn = _parking(frame, parking, positions, regional["pairs"], random_seed, household, counts)
+    result["home_parking_type"] = np.array(PARKING)[drawn]
+
+    def any_car(mask):
+        return np.bincount(household[np.asarray(mask, dtype=bool)], minlength=len(ids)) > 0
+
+    owners["parking"] = np.where(any_car(drawn == PARKING.index("private")), "private", "no_private")
+    owners["drive"] = np.select([any_car(frame.drive.eq("bev")), any_car(frame.drive.eq("phev"))],
+                               ["bev", "phev"], default="neither")
+    positions = _lookup(owners, access, ACCESS_KEYS, ACCESS, access_path.name)
+    u = np.fromiter((uniform(random_seed, "access", h) for h in ids), float, len(ids))
+    answers = np.array(ACCESS)[_draw(access[list(ACCESS)].to_numpy()[positions], u)]
+    result["home_charging_access"] = answers[household]
+    result["main_charging_location"] = _locations(frame, answers[household], regional, random_seed)
+    return result

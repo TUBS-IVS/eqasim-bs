@@ -1,0 +1,44 @@
+dataset: mid2023_home_charging
+title: MiD household access to residential charging
+provider: BMDV / infas, derived from mid2023_b1
+vintage: MiD 2023 B1 v1.1
+geography: Germany, RegioStaR7 71 to 77
+crs: null
+roles:
+- reference_table
+used_by:
+- braunschweig.synthesis.vehicles.cars.household
+acquisition:
+  method: committed
+  source: |
+    python scripts/build_mid_residential_parking.py [--mid-path DIR] [--srv-path DIR] [--data-path DIR]
+    Use MiD2023_Haushalte.csv and MiD2023_Autos.csv from mid2023_b1.
+    Check repeated A_LADEN responses against the household. Join A_ANTRIEB
+    and private A_STELL 4 indicators aggregated by H_ID. Count H_GEW once
+    for each car-owning household. The header records both source hashes.
+  script: scripts/build_mid_residential_parking.py
+storage:
+  expected_path: eqasim-data/data/braunschweig/kba/derived/mid2023_home_charging.csv
+  committed: true
+  local_only: false
+verification:
+  verifier_entry: null
+  notes: tests/test_residential_parking.py exercises the aggregate consumer.
+requirements:
+  synthesis: optional
+  matsim: not_needed
+  production: required
+licensing:
+  license: Aggregate distributions derived from restricted scientific-use data
+  restricted: false
+  redistribution: allowed
+limitations: |
+  Of 189,562 households reporting cars, 59,433 have a valid response,
+  130,001 are outside the module and 128 lack the item. 219 households
+  have no car detail. Only complete records establish no private parking.
+  A_LADEN 1 to 4 means station, socket, none or planned. Planned access
+  is unavailable today. The observed station answer establishes neither
+  capacity nor use. See ADR-0240 for support and the block-type proxy.
+notes: |
+  Only aggregate frequencies, support and diagnostics are committed.
+  Keep survey files and all individual identifiers outside version control.

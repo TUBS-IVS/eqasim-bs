@@ -1,0 +1,46 @@
+dataset: mid2023_residential_parking
+title: MiD usual parking at home per household vehicle
+provider: BMDV / infas, derived from mid2023_b1
+vintage: MiD 2023 B1 v1.1
+geography: Germany, RegioStaR7 71 to 77
+crs: null
+roles:
+- reference_table
+used_by:
+- braunschweig.synthesis.vehicles.cars.household
+acquisition:
+  method: committed
+  source: |
+    python scripts/build_mid_residential_parking.py [--mid-path DIR] [--srv-path DIR] [--data-path DIR]
+    Use MiD2023_Autos.csv and MiD2023_Haushalte.csv from mid2023_b1.
+    Join H_ID once for RegioStaR7, H_ANZAUTO and haustyp. Weight A_STELL
+    responses by A_GEW at unique H_ID and A_ID. A_HALTER 1, 2 and 3
+    distinguish private, company and other. The header records both SHA-256
+    hashes and module response by area, status and propulsion.
+  script: scripts/build_mid_residential_parking.py
+storage:
+  expected_path: eqasim-data/data/braunschweig/kba/derived/mid2023_residential_parking.csv
+  committed: true
+  local_only: false
+verification:
+  verifier_entry: null
+  notes: tests/test_residential_parking.py exercises the aggregate consumer.
+requirements:
+  synthesis: optional
+  matsim: not_needed
+  production: required
+licensing:
+  license: Aggregate distributions derived from restricted scientific-use data
+  restricted: false
+  redistribution: allowed
+limitations: |
+  The B1 v1.1 Autos code plan distinguishes street, resident-permit street,
+  garage facility, private parking and other (1 to 5). Of 290,930 vehicles,
+  94,222 have valid parking, 196,656 were outside the module (101 or 202)
+  and 52 lack the item (9). The home-cell anzladen code 95 occurs on
+  287,860 cars. Report coverage only. Block type is a housing proxy.
+  The area and holder level alone did not improve on area without housing.
+  See ADR-0240 for support, holdouts and the housing mapping.
+notes: |
+  Only aggregate frequencies, support and diagnostics are committed.
+  Keep survey files and all individual identifiers outside version control.
