@@ -88,7 +88,7 @@ from braunschweig.data.bbsr.regiostar import ars_to_ags8
 from braunschweig.data.kba import fleet_tables, hsn_tsn
 from braunschweig.popsim.fallback_rates import FALLBACK_WARN_THRESHOLD, log_fallback_rate
 from braunschweig.synthesis.vehicles import age_assignment, holder, power, residential_parking
-from braunschweig.synthesis.vehicles import variant_power
+from braunschweig.synthesis.vehicles import model_age, variant_power
 from braunschweig.synthesis.vehicles import fleet_sampling_de as fleet
 
 # Helpers whose code this stage runs: synpp hashes only this module's source, so their
@@ -98,7 +98,7 @@ from braunschweig.synthesis.vehicles import fleet_sampling_de as fleet
 # ``braunschweig.data.bbsr.regiostar`` imported as a library (``ars_to_ags8``): the DAG edge
 # covers its output, not this code (ADR-0194).
 _HELPER_MODULES = (hsn_tsn, fleet, _regiostar, age_assignment, holder, power, residential_parking,
-                   variant_power)
+                   variant_power, model_age)
 _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.data.kba.feasible_fuels",
     "braunschweig.data.kba.fleet_tables",
@@ -665,6 +665,7 @@ def configure(context):
     context.config("fleet_area_age_enabled", True)
     context.config("fleet_power_conditioning_enabled", True)
     context.config("fleet_variant_age_power_enabled", True)
+    context.config("fleet_model_age_matching_enabled", True)
     context.config("fleet_regional_power_enabled", True)
     context.config("fleet_strict_engine_matching_enabled", True)
     parking = context.config("fleet_home_parking_charging_enabled", True)
@@ -755,7 +756,10 @@ def validate(context):
                 inputs.append(power.POWER_TARGETS_RELATIVE_PATH.name)
                 if (context.config("fleet_strict_engine_matching_enabled")
                         and context.config("fleet_variant_age_power_enabled")):
-                    inputs.append(variant_power.TABLE)
+                    if context.config("fleet_model_age_matching_enabled"):
+                        inputs.extend([variant_power.MODEL_TABLE, power.PLUG_IN_SUPPLEMENT])
+                    else:
+                        inputs.append(variant_power.TABLE)
                 if context.config("fleet_regional_power_enabled"):
                     inputs.append(power.REGIONAL_POWER_FILE)
         if context.config("fleet_home_parking_charging_enabled"):
@@ -980,20 +984,30 @@ def execute(context):
             strict = context.config("fleet_strict_engine_matching_enabled")
             targets = None
             variants = None
+            lookup = None
+            match_age = False
+            root = Path(fleet_data_path) / fleet_tables.KBA_SUBDIR
             if context.config("fleet_power_conditioning_enabled"):
+                use_variants = strict and context.config("fleet_variant_age_power_enabled")
+                match_age = use_variants and context.config("fleet_model_age_matching_enabled")
                 targets = power.PowerTargets.from_data_path(
                     fleet_data_path, regional=context.config("fleet_regional_power_enabled"),
-                    separate_plug_in_power=strict)
-                if strict and context.config("fleet_variant_age_power_enabled"):
-                    variants = variant_power.VariantTargets.read(
-                        Path(fleet_data_path) / fleet_tables.KBA_SUBDIR / variant_power.TABLE)
+                    separate_plug_in_power=strict, separate_hybrid_power=match_age)
+                if use_variants:
+                    table = variant_power.MODEL_TABLE if match_age else variant_power.TABLE
+                    variants = variant_power.VariantTargets.read(root / table, model_age=match_age)
+                if match_age:
+                    lookup = hsn_tsn.HsnTsnLookup.from_data_path(
+                        fleet_data_path, fuel_codes=variants.fuel_codes)
+                    df_spec = model_age.match_models(df_spec, variants, lookup, random_seed)
             df_spec = hsn_tsn.attach_hsn_tsn(
                 df_spec, data_path=fleet_data_path, random_seed=random_seed,
                 keep_tier=keep_tier or strict, power_targets=targets, strict_matching=strict,
-                variant_targets=variants)
+                variant_targets=variants, lookup=lookup)
             if strict:
                 df_spec = power.attach_plug_in_power(
-                    df_spec, Path(fleet_data_path) / fleet_tables.KBA_SUBDIR / power.PLUG_IN_POWER_FILE)
+                    df_spec, root / power.PLUG_IN_POWER_FILE, distinguish_hybrids=match_age,
+                    supplement=root / power.PLUG_IN_SUPPLEMENT if match_age else None)
                 if not keep_tier:
                     df_spec = df_spec.drop(columns="hsn_tsn_match_tier")
 

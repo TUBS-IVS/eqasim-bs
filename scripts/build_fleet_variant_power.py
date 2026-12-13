@@ -18,8 +18,8 @@ REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
 
 from braunschweig.data.kba.fleet_tables import AGE_BAND_LABELS, KBA_SUBDIR
-from braunschweig.data.kba.hsn_tsn import HSN_TSN_RELATIVE_PATH
-from braunschweig.synthesis.vehicles.variant_power import CUTS_KW, DRIVES, TABLE, VariantTargets
+from braunschweig.data.kba.hsn_tsn import ELECTRIFIED_FUELS, HSN_TSN_RELATIVE_PATH
+from braunschweig.synthesis.vehicles.variant_power import CUTS_KW, DRIVES, MODEL_TABLE, TABLE, VariantTargets
 from scripts.build_mid_age_by_segment_status import SURVEY_YEAR, _AGE_BINS, _BAUJ_MAX, _BAUJ_MIN
 from scripts.build_mid_power import SOURCE_NAME, _read_cars, _supported_histogram
 
@@ -42,7 +42,53 @@ ENGINES = {
 # Only the basic hatchback. Golf VI 1.4 production extended into 2013.
 GENERATIONS = {"I": (1974, 1983), "II": (1983, 1991), "III": (1991, 1997),
                "IV": (1997, 2003), "V": (2003, 2008), "VI": (2008, 2013), "VII": (2012, 2019)}
-SV_ROW = re.compile(r"^([A-Z0-9]{4}) ([A-Z0-9]{3}) .+? (\d{4})-\d\d-\d\d \S+ \S+ \d{4} (\d+) ")
+SV_ROW = re.compile(r"^([A-Z0-9]{4}) ([A-Z0-9]{3}) .+? (\d{4})-\d\d-\d\d \S+ \S+ (\d{4}) (\d+) ")
+
+# https://www.volkswagen-newsroom.com/en/vehicle-data-golf-7-profile-20039
+# The GTE key uses combustion power. The profile reports 150 kW combined.
+GOLF_VII = {
+    ("VW Golf VII 1.0 TSI", 85): (2017, 2019),
+    ("VW Golf VII 1.4 TSI", 90): (2013, 2014),
+    ("VW Golf VII 1.5 TSI", 96): (2017, 2019),
+    ("VW Golf VII 1.5 TSI", 110): (2017, 2019),
+    ("VW Golf VII 1.6 TDI", 77): (2013, 2014),
+    ("VW Golf VII 1.6 TDI", 81): (2015, 2016),
+    ("VW Golf VII 1.6 TDI", 85): (2017, 2019),
+    ("VW Golf VII 2.0 TDI", 110): (2013, 2019),
+    ("VW Golf VII GTD 2.0 TDI", 135): (2014, 2019),
+    ("VW Golf VII 1.4 GTE Hybrid", 110): (2014, 2018),
+    ("VW Golf VII Elektro", 85): (2014, 2016),
+    ("VW Golf VII Elektro", 100): (2017, 2020),
+}
+# Generation envelopes only. The first possible year is also bounded by
+# the TSN assignment. Exclude bodies with separate production histories.
+# https://www.volkswagen-newsroom.com/en/passat-19532
+# https://www.volkswagen-newsroom.com/en/polo-19061
+# https://www.media.stellantis.com/em-en/opel/press/40-years-of-opel-corsa-a-success-story-in-six-acts
+# https://www.media.stellantis.com/em-en/opel/press/opel-kadett-and-astra-90-years-as-defining-force-of-compact-class
+SERIES = {
+    "VW Passat": {"B1": (1973, 1980), "B2": (1980, 1988), "B3": (1988, 1993),
+                  "B4": (1993, 1997), "B5": (1996, 2005), "B6": (2005, 2010), "B7": (2010, 2014)},
+    "VW Polo": {"I": (1975, 1981), "II": (1981, 1994), "III": (1994, 2001),
+                "IV": (2001, 2009), "V": (2009, 2017)},
+    "Opel Corsa": {"A": (1982, 1993), "B": (1993, 2000), "C": (2000, 2006),
+                   "D": (2006, 2014), "E": (2014, 2019)},
+    "Opel Astra": {"F": (1991, 1997), "G": (1998, 2004), "H": (2004, 2009),
+                   "J": (2009, 2015), "K": (2015, 2021)},
+}
+
+
+def reviewed_period(model, kw, assigned):
+    """Return additional manufacturer evidence only for an identified generation."""
+    if (model, kw) in GOLF_VII:
+        return (*GOLF_VII[model, kw], "engine")
+    match = re.match(r"^(VW Passat|VW Polo|Opel Astra|Opel Corsa)[ -]([A-Z0-9]+)\+?(?: |$)", model)
+    if not match or re.search(r"Cabrio|GTC|Coupe|Classic|Caravan|STH|Alltrack|Country", model, re.I):
+        return None
+    bounds = SERIES[match[1]].get(match[2])
+    if bounds and (assigned is None or assigned <= bounds[1]):
+        return max(bounds[0], assigned or bounds[0]), bounds[1], "generation"
+    return None
 
 
 def period_for(model: str, kw: int, assigned: int | None):
@@ -61,15 +107,17 @@ def period_for(model: str, kw: int, assigned: int | None):
     return None
 
 
-def parse_dates(lines):
+def parse_dates(lines, fuel_codes=None):
     years = {}
     for line in lines:
         match = SV_ROW.match(line)
         if match:
-            hsn, tsn, year, kw = match.groups()
+            hsn, tsn, year, fuel, kw = match.groups()
             key = hsn, tsn, int(kw)
             if years.setdefault(key, int(year)) != int(year):
                 raise ValueError(f"Conflicting SV 4.2 assignment years for {key}")
+            if fuel_codes is not None and fuel_codes.setdefault(key, fuel) != fuel:
+                raise ValueError(f"Conflicting SV 4.2 fuel codes for {key}")
     return years
 
 
@@ -128,7 +176,7 @@ def survey_targets(path):
     return rows
 
 
-def build_periods(catalogue, stock, dates):
+def build_periods(catalogue, stock, dates, *, model_age=False):
     frame = pd.read_csv(catalogue, dtype={"hsn": str, "tsn": str})
     keys = ["hsn", "tsn"]
     frame = frame.drop_duplicates(keys + ["model", "power_kw", "fuel", "displacement_ccm"])
@@ -141,7 +189,9 @@ def build_periods(catalogue, stock, dates):
             audit["no_stock"] += 1
             continue
         kw = int(r.power_kw)
-        period = period_for(r.model, kw, dates.get((r.hsn, r.tsn, kw)))
+        assigned = dates.get((r.hsn, r.tsn, kw))
+        period = reviewed_period(r.model, kw, assigned) if model_age else None
+        period = period or period_for(r.model, kw, assigned)
         if not period or kw <= 0 or kw != r.power_kw:
             audit["no_period_or_rating"] += 1
             continue
@@ -161,20 +211,29 @@ def main():
     catalogue = args.data_path / HSN_TSN_RELATIVE_PATH
     targets = survey_targets(mid)
     stock = stock_counts(args.fz6)
-    dates = parse_dates(_lines(args.sv42))
+    codes = {}
+    dates = parse_dates(_lines(args.sv42), codes)
     if not dates or not stock:
         raise ValueError("No SV 4.2 assignment years or FZ 6 stock counts parsed")
-    periods, audit = build_periods(catalogue, stock, dates)
     digests = {p.name: sha256(p.read_bytes()).hexdigest() for p in (mid, catalogue, args.fz6, args.sv42)}
-    data = dict(schema=1, source_sha256=digests, audit=audit, periods=periods, targets=targets)
-    output = args.data_path / KBA_SUBDIR / TABLE
-    output.parent.mkdir(exist_ok=True, parents=True)
-    temp = output.with_suffix(".tmp")
-    temp.write_text(json.dumps(data, allow_nan=False) + "\n", encoding="utf-8")
-    VariantTargets.read(temp)
-    temp.replace(output)
-    print(f"{output.name}: FZ6={len(stock)}, SV4.2={len(dates)}, periods={len(periods)} "
-          f"{dict(audit)}, survey cells={len(targets)}, source SHA-256={digests}")
+    frame = pd.read_csv(catalogue, dtype={"hsn": str, "tsn": str})
+    keys = set(zip(frame.hsn, frame.tsn, frame.power_kw))
+    fuels = [(*key, code) for key, code in codes.items()
+             if code in ELECTRIFIED_FUELS and key in keys and key[2] > 0]
+    for version, name in [(1, TABLE), (2, MODEL_TABLE)]:
+        periods, audit = build_periods(catalogue, stock, dates, model_age=version == 2)
+        data = dict(schema=version, source_sha256=digests, audit=audit, periods=periods, targets=targets)
+        if version == 2:
+            data["fuel_codes"] = fuels
+        output = args.data_path / KBA_SUBDIR / name
+        output.parent.mkdir(exist_ok=True, parents=True)
+        temp = output.with_suffix(".tmp")
+        temp.write_text(json.dumps(data, allow_nan=False) + "\n", encoding="utf-8")
+        VariantTargets.read(temp, model_age=version == 2)
+        temp.replace(output)
+        print(f"{name}: FZ6={len(stock)}, SV4.2={len(dates)}, periods={len(periods)} "
+              f"{dict(audit)}, survey cells={len(targets)}, fuel codes={len(data.get('fuel_codes', []))}, "
+              f"source SHA-256={digests}")
 
 
 if __name__ == "__main__":

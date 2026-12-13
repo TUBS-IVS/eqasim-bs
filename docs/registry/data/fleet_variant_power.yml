@@ -32,12 +32,13 @@ verification:
 requirements:
   synthesis: optional
   matsim: not_needed
-  production: required
+  production: optional
 licensing:
   license: Restricted MiD scientific-use agreement and individual source terms
   restricted: true
   redistribution: restricted
 limitations: |
+  Legacy input for the model-age OFF path. B26 replaces it in production.
   FZ 6 counts surviving stock nationally. Most period estimates use the
   administrative type-code assignment year and an assumed window. No complete
   series of observed build periods or stock by age and variant is implied.

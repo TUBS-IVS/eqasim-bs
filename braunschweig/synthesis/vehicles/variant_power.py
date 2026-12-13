@@ -6,7 +6,7 @@ import json
 import logging
 import re
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import NamedTuple
 
@@ -17,6 +17,7 @@ from braunschweig.synthesis.vehicles.power import regional_proposal, vehicle_pow
 
 logger = logging.getLogger(__name__)
 TABLE = "fleet_variant_power.json"
+MODEL_TABLE = "fleet_model_age.json"
 # Retain the weak-match class boundaries except for the published A7.2 split.
 CUTS_KW = (65, 100, 130, 180)
 DRIVES = ("petrol", "diesel")
@@ -58,11 +59,12 @@ def fit_classes(weights: np.ndarray, counts: np.ndarray, target: np.ndarray) -> 
 class VariantTargets:
     periods: dict[tuple[str, str, int], Period]
     shares: dict[tuple[str, str, str], tuple[float, ...]]
+    fuel_codes: dict[tuple[str, str, int], str] = field(default_factory=dict)
 
     @classmethod
-    def read(cls, path: Path) -> VariantTargets:
+    def read(cls, path: Path, *, model_age=False) -> VariantTargets:
         raw = json.loads(path.read_text(encoding="utf-8"))
-        if raw["schema"] != 1:
+        if raw["schema"] != (2 if model_age else 1):
             raise ValueError(f"{path}: unsupported variant table version")
         periods = {}
         for hsn, tsn, kw, stock, start, end, source in raw["periods"]:
@@ -86,7 +88,20 @@ class VariantTargets:
             shares[key] = tuple(values)
         if not periods or not shares:
             raise ValueError(f"{path}: empty stock or survey targets")
-        return cls(periods, shares)
+        codes = {}
+        if model_age:
+            from braunschweig.data.kba.hsn_tsn import ELECTRIFIED_FUELS
+
+            for hsn, tsn, kw, code in raw["fuel_codes"]:
+                key = hsn, tsn, kw
+                if (key in codes or not re.fullmatch(r"[A-Z0-9]{4}", hsn)
+                        or not re.fullmatch(r"[A-Z0-9]{3}", tsn)
+                        or type(kw) is not int or kw <= 0 or code not in ELECTRIFIED_FUELS):
+                    raise ValueError(f"{path}: invalid or duplicate SV 4.2 fuel for {key}")
+                codes[key] = code
+            if not codes:
+                raise ValueError(f"{path}: missing SV 4.2 fuel codes")
+        return cls(periods, shares, codes)
 
     def prior(self, pool, band):
         """Return stock mass per unique code overlapping the registration band."""

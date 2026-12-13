@@ -88,6 +88,14 @@ logger = logging.getLogger(__name__)
 #: Relative path of the HSN/TSN lookup CSV inside the synpp ``data_path``.
 HSN_TSN_RELATIVE_PATH = os.path.join("braunschweig", "kba", "hsn_tsn_lookup.csv")
 
+# KBA SV 1, section A2, pp. 82-83. Only codes whose energy type can be
+# obscured by a generic catalogue description are used in strict matching.
+ELECTRIFIED_FUELS = {
+    "0008": "Benzin/Elektro", "0010": "Diesel/Elektro",
+    "0025": "Benzin/Elektro Plug-in", "0026": "Diesel/Elektro Plug-in",
+    "0015": "Wasserstoff/Elektro",
+}
+
 #: Required columns of the HSN/TSN lookup CSV (schema contract; a missing /
 #: renamed column must fail loudly rather than load silently).
 REQUIRED_COLUMNS = (
@@ -504,7 +512,7 @@ class HsnTsnLookup:
     _variants: Optional[pd.DataFrame] = field(default=None, repr=False, compare=False)
 
     @classmethod
-    def from_data_path(cls, data_path: str) -> "HsnTsnLookup":
+    def from_data_path(cls, data_path: str, *, fuel_codes=None) -> "HsnTsnLookup":
         """Build the lookup from ``<data_path>/braunschweig/kba/hsn_tsn_lookup.csv``.
 
         Also loads ``kba_segment_model.csv`` (when present) to build
@@ -529,6 +537,13 @@ class HsnTsnLookup:
                 f"{path}: missing columns {sorted(missing)} (have "
                 f"{sorted(df.columns)}) -- schema drift; re-run scrape_hsn_tsn.py."
             )
+
+        if fuel_codes is not None:
+            fuels = [ELECTRIFIED_FUELS.get(fuel_codes.get((r.hsn, r.tsn, r.power_kw)), r.fuel)
+                     for r in df.itertuples()]
+            logger.info("[fleet_fuels] SV 4.2 keys=%d corrected=%d of %d catalogue rows",
+                        len(fuel_codes), df.fuel.ne(fuels).sum(), len(df))
+            df["fuel"] = fuels
 
         # Task 3: build (canonical_brand, family) -> segment map from
         # kba_segment_model.csv so we can tag every HSN/TSN variant row with a

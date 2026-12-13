@@ -30,7 +30,6 @@ sys.path.insert(0, str(REPO))
 
 import matsim.scenario.vehicles as writer  # noqa: E402
 from braunschweig.data.kba import fleet_tables as ft  # noqa: E402
-from braunschweig.data.kba import hsn_tsn  # noqa: E402
 from braunschweig.synthesis.vehicles import fleet_sampling_de as fs  # noqa: E402
 from braunschweig.synthesis.vehicles import hbefa  # noqa: E402
 from braunschweig.synthesis.vehicles.cars import household as hh  # noqa: E402
@@ -177,6 +176,7 @@ def _stub(config_overrides=None, path=None):
         "fleet_holder_enabled": True,
         "fleet_area_age_enabled": True,
         "fleet_variant_age_power_enabled": True,
+        "fleet_model_age_matching_enabled": True,
         "fleet_power_conditioning_enabled": True,
         "fleet_home_parking_charging_enabled": True,
         "fleet_regional_parking_charging_enabled": True,
@@ -217,20 +217,10 @@ def _fresh_copies(frames):
 # One execute() per configuration: the stage run is dominated by loading the fleet
 # tables (the scenario has five persons), and the tests below only read its output.
 @pytest.fixture(scope="module")
-def _default_run(committed_hsn_tsn_lookup):
-    # The stage builds its HSN/TSN lookup from data_path (about 5 s). For the committed
-    # path it is handed the session's build of that path instead; any other path would
-    # still build its own, so the stage's data_path wiring stays under test.
-    build = hsn_tsn.HsnTsnLookup.from_data_path
-
-    def from_data_path(data_path):
-        if Path(data_path).resolve() == DATA.resolve():
-            return committed_hsn_tsn_lookup()
-        return build(data_path)
-
-    with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(hsn_tsn.HsnTsnLookup, "from_data_path", staticmethod(from_data_path))
-        return hh.execute(_stub())
+def _default_run():
+    # This lookup includes the KBA fuel correction. The shared uncorrected
+    # catalogue fixture would give a different set of eligible engines.
+    return hh.execute(_stub())
 
 
 @pytest.fixture
@@ -270,6 +260,7 @@ def test_stage_configure_declares_dependencies():
     assert "random_seed" in ctx.requested_configs
     assert "fleet_regional_power_enabled" in ctx.requested_configs
     assert "fleet_variant_age_power_enabled" in ctx.requested_configs
+    assert "fleet_model_age_matching_enabled" in ctx.requested_configs
     assert "fleet_strict_engine_matching_enabled" in ctx.requested_configs
     assert "fleet_kba_bev_only_enabled" in ctx.requested_configs
     assert "fleet_district_parking_enabled" in ctx.requested_configs
@@ -336,7 +327,11 @@ def test_stage_execute_produces_valid_fleet(default_run):
     # hsn_tsn_lookup.csv is absent.
     df_vehicle_types, df_vehicles = default_run
     assert "mid2023_regional_power.csv" in hh.validate(_stub())["fleet_inputs"]
-    assert "fleet_variant_power.json" in hh.validate(_stub())["fleet_inputs"]
+    active = hh.validate(_stub())["fleet_inputs"]
+    assert {"fleet_model_age.json", "plug_in_power_supplement.csv"} <= active.keys()
+    legacy = hh.validate(_stub({"fleet_model_age_matching_enabled": False}))["fleet_inputs"]
+    assert "fleet_variant_power.json" in legacy
+    assert "fleet_model_age.json" not in legacy and "plug_in_power_supplement.csv" not in legacy
     assert "fleet_variant_power.json" not in hh.validate(
         _stub({"fleet_variant_age_power_enabled": False}))["fleet_inputs"]
     engine_inputs = hh.validate(_stub({"fleet_power_conditioning_enabled": False}))["fleet_inputs"]

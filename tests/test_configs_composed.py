@@ -36,6 +36,7 @@ FEATURE_FLAGS_ON = [
     "fleet_holder_enabled",
     "fleet_area_age_enabled",
     "fleet_variant_age_power_enabled",
+    "fleet_model_age_matching_enabled",
     "fleet_power_conditioning_enabled",
     "fleet_home_parking_charging_enabled",
     "fleet_regional_parking_charging_enabled",

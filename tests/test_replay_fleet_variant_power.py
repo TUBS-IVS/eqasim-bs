@@ -3,7 +3,27 @@
 import pandas as pd
 import pytest
 
-from scripts.replay_fleet_variant_power import home_codes, resident_cars, compare_cells
+from scripts.replay_fleet_variant_power import home_codes, resident_cars, compare_cells, replay, validate_model_pair
+
+
+def test_model_replay_refuses_to_replace_its_own_baseline(tmp_path):
+    from types import SimpleNamespace
+
+    baseline = tmp_path / "on.parquet"
+    baseline.write_bytes(b"previous run")
+    with pytest.raises(ValueError, match="baseline"):
+        replay(SimpleNamespace(baseline=baseline, output=tmp_path))
+    assert baseline.read_bytes() == b"previous run"
+
+
+def test_model_replay_accepts_local_permutation_but_rejects_district_drift():
+    cars = pd.DataFrame(dict(vehicle_id=list("abc"), household_id=[1, 1, 2],
+                             kreis_ags5=["03101", "03101", "03102"], segment="small",
+                             powertrain="petrol", age_band=["under_5", "30_plus", "30_plus"],
+                             brand="VW", model=["Golf", "Polo", "Golf"]))
+    validate_model_pair(cars, cars.assign(model=["Polo", "Golf", "Golf"]))
+    with pytest.raises(AssertionError):
+        validate_model_pair(cars, cars.assign(model=["Golf", "Golf", "Polo"]))
 
 
 def test_restore_original_municipality_across_boundary_geocoding_differences():

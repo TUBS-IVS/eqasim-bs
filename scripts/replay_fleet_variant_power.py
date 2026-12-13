@@ -126,9 +126,17 @@ def population(export, config, reference):
 
 
 def replay(args):
+    if args.baseline is not None:
+        if args.baseline.resolve() in {(args.output / name).resolve() for name in ("on.parquet", "off.parquet")}:
+            raise ValueError("Choose a separate output directory to preserve the baseline")
+        if not args.baseline.is_file():
+            raise FileNotFoundError(args.baseline)
     config = compose(str(REPO / "configs/base_bs.yml"),
                      str(REPO / "configs/overlays/test_100pct.yml"))["config"]
     config.update(data_path=str(args.data_path), geo_root=str(args.geo_root))
+    # Without a saved baseline, reproduce the older paired engine-only diagnostic.
+    if args.baseline is None:
+        config["fleet_model_age_matching_enabled"] = False
     meta_file, = args.export.glob("*_meta.json")
     metadata = json.loads(meta_file.read_text(encoding="utf-8"))
     LOG.info("Population export: %s", metadata)
@@ -156,6 +164,14 @@ def replay(args):
     on.to_parquet(args.output / "on.parquet", index=False)
     del cars
     gc.collect()
+    if args.baseline is not None:
+        before = pd.read_parquet(args.baseline)
+        validate_model_pair(before, on)
+        before.to_parquet(args.output / "off.parquet", index=False)
+        LOG.info("Paired %d vehicles with %s. Changed %d models and %d type codes.", len(on),
+                 args.baseline, ((on.brand != before.brand) | (on.model != before.model)).sum(),
+                 ((on.hsn != before.hsn) | (on.tsn != before.tsn)).sum())
+        return
     # Hold the production draw fixed. Only replay the engine assignment that
     # preceded ADR-0242, retaining the existing regional weak-match correction.
     before = hsn_tsn.attach_hsn_tsn(
@@ -167,6 +183,15 @@ def replay(args):
     before[["vehicle_id", *cols]].to_parquet(args.output / "off.parquet", index=False)
     LOG.info("Paired %d vehicles. Changed %d HSN/TSN codes.", len(on),
              ((on.hsn != before.hsn) | (on.tsn != before.tsn)).sum())
+
+
+def validate_model_pair(before, after):
+    """Require the same vehicles and the same model stock in every allocation cell."""
+    fixed = ["vehicle_id", "household_id", "kreis_ags5", "segment", "powertrain", "age_band"]
+    pd.testing.assert_frame_equal(before[fixed], after[fixed])
+    keys = ["kreis_ags5", "segment", "powertrain", "brand", "model"]
+    pd.testing.assert_series_equal(before.groupby(keys, dropna=False).size(),
+                                   after.groupby(keys, dropna=False).size())
 
 
 def _distribution(kw, weights=None):
@@ -205,7 +230,7 @@ def compare_cells(paired, survey):
                 if drive in DRIVES and np.isfinite(row["de_kw"]):
                     diff = _distribution(kw) - _distribution(ref.A_KW, ref.A_GEW)
                     row[f"{arm}_tv_pct"] = 50 * np.abs(diff).sum()
-                if drive in power.PLUG_IN_BASIS:
+                if drive in power.ELECTRIFIED_BASIS:
                     peak = fleet[f"{arm}_peak_kw"].dropna()
                     row[f"{arm}_peak_n"] = len(peak)
                     row[f"{arm}_peak_kw"] = peak.mean()
@@ -254,6 +279,8 @@ if __name__ == "__main__":
     parser.add_argument("--output", type=Path, required=True, help="Local-only paired vehicle tables")
     parser.add_argument("--mid-path", type=Path, required=True, help="MiD B1 Autos CSV or directory")
     parser.add_argument("--report-only", action="store_true", help="Reuse a completed paired replay")
+    parser.add_argument("--baseline", type=Path, help="Prior on.parquet for the model-age comparison. "
+                        "Omit to reproduce the original ADR-0242 engine-only comparison.")
     args = parser.parse_args()
     if not args.report_only:
         if not (args.export and args.geo_root and args.regiostar):
