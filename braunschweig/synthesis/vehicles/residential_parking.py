@@ -165,8 +165,8 @@ def _parking_probabilities(probs, positions, plug, targets):
     return fitted, slots
 
 
-def _district_controls(path):
-    """Read published A8 shares by AGS, keeping the A6 holder columns separate."""
+def read_district_car_controls(path) -> pd.DataFrame:
+    """Read and validate the published A6 and A8 controls for all eight districts."""
     table = pd.read_csv(path, comment="#", dtype={"kreis_ags5": str})
     percentages = ["private_parking_pct", "private_holder_pct", "company_holder_pct"]
     required = ["kreis_ags5", "weighted_n", "raw_n", *percentages]
@@ -177,6 +177,12 @@ def _district_controls(path):
             or not np.isfinite(values).all() or (values[:, :2] <= 0).any()
             or (values[:, 2:] < 0).any() or (values[:, 2:] > 100).any()):
         raise ValueError(f"Invalid published district car controls in {path}")
+    return table
+
+
+def _district_controls(path):
+    """Return the published A8 parking shares as fractions by district AGS."""
+    table = read_district_car_controls(path)
     return (table.set_index("kreis_ags5").private_parking_pct / 100).to_dict()
 
 
@@ -315,14 +321,18 @@ def _log_socket_sensitivity(cars, home, socket):
     counts = (
         cars.assign(home=home, socket=socket, socket_private=socket & cars.private_parking)
         .groupby(["holder", "drive"], dropna=False)
-        .agg(n=("drive", "size"), h=("home", "sum"), s=("socket", "sum"),
+        .agg(n=("drive", "size"), h=("home", lambda values: values.sum(min_count=1)), s=("socket", "sum"),
              s_private=("socket_private", "sum"))
     )
     for (holder, drive), (n, h, s, s_private) in counts.iterrows():
+        home_count, scenario = "unknown", "unknown"
+        if pd.notna(h):
+            home_count = str(int(h))
+            scenario = f"{100 * h / n:.1f}%–{100 * (h + s) / n:.1f}%"
         LOG.info("[home_parking] socket sensitivity holder=%s drive=%s "
-                 "N=%d H=%d S=%d S_private=%d additional=0.0%%–%.1f%% scenario=%.1f%%–%.1f%%",
-                 "missing" if pd.isna(holder) else holder, drive, n, h, s, s_private,
-                 100 * s / n, 100 * h / n, 100 * (h + s) / n)
+                 "N=%d H=%s S=%d S_private=%d additional=0.0%%–%.1f%% scenario=%s",
+                 "missing" if pd.isna(holder) else holder, drive, n, home_count, s, s_private,
+                 100 * s / n, scenario)
 
 
 def _locations(frame, access, regional, seed, *, socket_unknown=False):
@@ -359,7 +369,7 @@ def _locations(frame, access, regional, seed, *, socket_unknown=False):
     away_eligible = ~home
     if socket_unknown:
         socket = access[plug] == "socket"
-        _log_socket_sensitivity(cars, home, socket)
+        _log_socket_sensitivity(cars, home if groups is not None else None, socket)
         away_eligible &= ~socket
     if groups is None:
         return result

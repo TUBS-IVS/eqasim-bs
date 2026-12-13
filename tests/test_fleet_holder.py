@@ -7,8 +7,12 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from braunschweig.data.kba.fleet_tables import KBA_SUBDIR, ZGB_KREISE_AGS5
 from braunschweig.synthesis.vehicles.holder import adjust_company, apply_holder
-from scripts.build_mid_holder import _national, district_company_comparison, mid_cars, regional_targets, srv_cars
+from braunschweig.synthesis.vehicles.residential_parking import DISTRICT_FILE
+from scripts.build_mid_holder import (
+    _national, build, district_company_comparison, mid_cars, regional_targets, srv_cars,
+)
 
 DATA = Path(__file__).resolve().parents[1] / "eqasim-data/data"
 DERIVED = DATA / "braunschweig/kba/derived"
@@ -87,6 +91,18 @@ def test_company_comparison_common_base():
     assert row.mid_raw_n == 371 and row.mid_weighted_n == 66
     assert row.srv_minus_mid_pp == pytest.approx(100 * (2 / 5 - 11 / 95))
     assert pd.isna(report.loc["03103", "srv_minus_mid_pp"])
+
+
+@pytest.mark.parametrize("duplicate", [False, True], ids=["missing", "duplicate"])
+def test_offline_builder_rejects_incomplete_district_controls(tmp_path, duplicate):
+    districts = pd.DataFrame(dict(kreis_ags5=ZGB_KREISE_AGS5, weighted_n=66, raw_n=371,
+                                  private_parking_pct=75, private_holder_pct=84, company_holder_pct=11))
+    districts = pd.concat([districts, districts.iloc[:1]]) if duplicate else districts.iloc[1:]
+    controls = tmp_path / KBA_SUBDIR / DISTRICT_FILE
+    controls.parent.mkdir(parents=True)
+    districts.to_csv(controls, index=False)
+    with pytest.raises(ValueError, match="Invalid published district car controls"):
+        build(tmp_path / "mid", tmp_path / "srv", tmp_path)
 
 
 def test_regional_parent_only_uses_unassigned_observations():

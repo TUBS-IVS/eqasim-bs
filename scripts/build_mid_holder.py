@@ -18,7 +18,7 @@ sys.path.insert(0, str(REPO))
 from braunschweig.data.kba.fleet_tables import KBA_SUBDIR
 from braunschweig.synthesis.vehicles.age_income import MIN_CELL_WEIGHT
 from braunschweig.synthesis.vehicles.holder import HOLDERS, LEVELS, MIN_EFFECTIVE_HH, holder_digest
-from braunschweig.synthesis.vehicles.residential_parking import DISTRICT_FILE
+from braunschweig.synthesis.vehicles.residential_parking import DISTRICT_FILE, read_district_car_controls
 from scripts.build_mid_age_by_segment_status import SEG_KBA_MAP
 from scripts.build_mid_antrieb_by_status import ANTRIEB_MAP, OEK_STATUS_MAP
 
@@ -332,6 +332,8 @@ def _json(data, **options):
 
 def build(mid_path, srv_path, data_path):
     """Write supported aggregates only. Source paths and source IDs stay local."""
+    out = data_path / KBA_SUBDIR
+    districts = read_district_car_controls(out / DISTRICT_FILE)
     auto = mid_path / "MiD2023_Autos.csv"
     hh = mid_path / "MiD2023_Haushalte.csv"
     srv = srv_path / "SrV2023_Haushalte.csv"
@@ -361,8 +363,6 @@ def build(mid_path, srv_path, data_path):
         raise ValueError("Inconsistent SrV AGS coverage, stratum or RegioStaR7")
     regional["coverage"] = coverage.rename(columns={"ST_CODE": "stratum", "REGIOSTAR7": "area"}).to_dict("index")
     active, audit = srv_cars(h)
-    out = data_path / KBA_SUBDIR
-    districts = pd.read_csv(out / DISTRICT_FILE, comment="#", dtype={"kreis_ags5": str})
     comparison = district_company_comparison(active, h, districts)
     LOG.info(
         "Offline company share by residence district (MiD A6 bases include all holders)\n%s",

@@ -268,6 +268,23 @@ def test_socket_only_location_by_drive_and_holder(caplog):
     assert "SrV non-home" not in caplog.text
 
 
+def test_socket_sensitivity_when_srv_home_use_is_unsupported(caplog):
+    cars = pd.DataFrame(dict(holder="private", drive=["bev", "bev", "bev", "petrol"],
+                             private_parking=[True, False, True, True], household_id=range(4), car_slot=1))
+    access = np.array(["socket", "socket", "station", "socket"])
+    regional = {"use": []}
+    with caplog.at_level(logging.INFO):
+        result = parking._locations(cars, access, regional, 1234, socket_unknown=True)
+    assert result.tolist() == ["unknown", "unknown", "unknown", "not_applicable"]
+    assert ("socket sensitivity holder=private drive=bev N=3 H=unknown S=2 S_private=1 "
+            "additional=0.0%–66.7% scenario=unknown") in caplog.text
+    caplog.clear()
+    with caplog.at_level(logging.INFO):
+        off = parking._locations(cars, access, regional, 1234, socket_unknown=False)
+    np.testing.assert_array_equal(off, result)
+    assert "socket sensitivity" not in caplog.text
+
+
 def test_committed_housing_signal_and_missing_holder_parents():
     cars = _fleet(3000).iloc[::3].drop(columns="holder_type")
 
