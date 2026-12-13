@@ -698,9 +698,11 @@ def test_age_income_off_unchanged(sampler):
     """age_income_coupling=False must produce age columns byte-identical to the
     committed golden fixture (``tests/fixtures/feature_b_age_off_golden.parquet``).
 
+    The golden predates the BEV-only model rule. Disable that independent
+    change for both age draws so both use the same historic powertrain stream.
     The golden was generated on this feature branch by running
     ``sample_fleet(_make_cars_multi_status(n_per_status=500), ...,
-    random_seed=42, consistency_v2=True, age_income_coupling=False)``
+    random_seed=42, consistency_v2=True, age_income_coupling=False, kba_bev_only=False)``
     and taking the [\"age\", \"age_band\"] columns. Analytically, coupling=False is
     byte-identical to pre-Feature-B because the tilt block is guarded by
     ``if age_model is not None`` and the model is only built when
@@ -724,7 +726,7 @@ def test_age_income_off_unchanged(sampler):
         df_cars = pd.DataFrame(rows)
         df_spec, _, _ = fs.sample_fleet(df_cars, 'eqasim-data/data',
                                         random_seed=42, consistency_v2=True,
-                                        age_income_coupling=False)
+                                        age_income_coupling=False, kba_bev_only=False)
         df_spec[['age', 'age_band']].to_parquet(
             'tests/fixtures/feature_b_age_off_golden.parquet', index=False)
         "
@@ -748,7 +750,7 @@ def test_age_income_off_unchanged(sampler):
 
     df_spec, _, _ = fs.sample_fleet(
         df_cars, DATA_PATH, random_seed=42,
-        consistency_v2=True, age_income_coupling=False, sampler=sampler)
+        consistency_v2=True, age_income_coupling=False, kba_bev_only=False, sampler=sampler)
 
     # Byte-identical assertion against the frozen baseline.
     pd.testing.assert_frame_equal(
@@ -761,7 +763,7 @@ def test_age_income_off_unchanged(sampler):
     # Also verify the coupling=True run produces DIFFERENT ages (tilt is active).
     df_spec_on, _, _ = fs.sample_fleet(
         df_cars, DATA_PATH, random_seed=42,
-        consistency_v2=True, age_income_coupling=True, sampler=sampler)
+        consistency_v2=True, age_income_coupling=True, kba_bev_only=False, sampler=sampler)
     # With n=2500 cars the age distribution must differ somewhere.
     assert not df_spec["age"].equals(df_spec_on["age"]), (
         "coupling=True and coupling=False produced identical age columns; "
