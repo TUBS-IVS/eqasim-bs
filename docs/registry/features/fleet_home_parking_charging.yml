@@ -5,7 +5,8 @@ description: |
   Enrich existing household cars with MiD parking and charging access,
   using the settlement-block housing proxy where supported. Fit regional
   A8, A9 and H10 margins before drawing one shared household answer. Apply SrV
-  pair dependence and feasible predominant charging locations. No effect
+  pair dependence and feasible predominant charging locations. Socket-only
+  access leaves the main location unknown with a separate sensitivity range. No effect
   on fleet composition, destination prices or QSim.
 stages:
 - braunschweig.synthesis.vehicles.cars.household
@@ -19,6 +20,7 @@ production:
   flags:
   - fleet_home_parking_charging_enabled
   - fleet_regional_parking_charging_enabled
+  - fleet_socket_location_unknown_enabled
 introduced:
   issue: 316
   pr: null

@@ -179,6 +179,7 @@ def _stub(config_overrides=None, path=None):
         "fleet_power_conditioning_enabled": True,
         "fleet_home_parking_charging_enabled": True,
         "fleet_regional_parking_charging_enabled": True,
+        "fleet_socket_location_unknown_enabled": True,
         # Issue #317 (per-Gemeinde BEV:PHEV composition tilt) is likewise read
         # without a default in execute(). tests/test_execute_context_config_contract.py
         # ::test_every_fleet_stage_stub_covers_every_execute_config_key now derives this
@@ -262,6 +263,7 @@ def test_stage_configure_declares_dependencies():
     assert "synthesis.population.spatial.home.locations" in ctx.requested_stages
     assert "data_path" in ctx.requested_configs
     assert "random_seed" in ctx.requested_configs
+    assert "fleet_socket_location_unknown_enabled" in ctx.requested_configs
     assert "synthesis.population.sampled" in ctx.requested_stages
 
 

@@ -664,6 +664,7 @@ def configure(context):
     context.config("fleet_power_conditioning_enabled", True)
     parking = context.config("fleet_home_parking_charging_enabled", True)
     context.config("fleet_regional_parking_charging_enabled", True)
+    context.config("fleet_socket_location_unknown_enabled", True)
     if model_enabled and parking:
         context.stage("synthesis.population.sampled")
     context.config("fleet_model_brands", True)
@@ -930,7 +931,8 @@ def execute(context):
             df_spec, context.stage("synthesis.population.sampled"))
         df_spec = residential_parking.apply_home_parking(
             df_spec, fleet_data_path, random_seed,
-            regional_targets=context.config("fleet_regional_parking_charging_enabled"))
+            regional_targets=context.config("fleet_regional_parking_charging_enabled"),
+            socket_unknown=context.config("fleet_socket_location_unknown_enabled"))
     if draw_holder or draw_parking:
         df_spec = df_spec.drop(columns=["car_slot", "ags8", "building_type_3class"], errors="ignore")
 

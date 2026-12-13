@@ -1000,6 +1000,7 @@ config:
   fleet_home_parking_charging_enabled: true
   # Apply regional MiD V2 A8, A9 and H10 margins before the paired parking and access draws.
   fleet_regional_parking_charging_enabled: true
+  fleet_socket_location_unknown_enabled: true
   # Experimental C1 needs the paired Java release. A restricted comparison
   # of usual-use bands is opt-in and carries no approved positive coefficient.
   household_vehicle_sharing_enabled: false
