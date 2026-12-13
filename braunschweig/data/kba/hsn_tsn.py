@@ -62,7 +62,7 @@ import re
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from functools import cached_property
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING, Callable, Optional
 
 import numpy as np
 import pandas as pd
@@ -88,13 +88,20 @@ logger = logging.getLogger(__name__)
 #: Relative path of the HSN/TSN lookup CSV inside the synpp ``data_path``.
 HSN_TSN_RELATIVE_PATH = os.path.join("braunschweig", "kba", "hsn_tsn_lookup.csv")
 
-# KBA SV 1, section A2, pp. 82-83. Only codes whose energy type can be
-# obscured by a generic catalogue description are used in strict matching.
+# KBA SV 1, part A 3, pp. 82-83 (see fleet_model_age). B26 contains
+# only electrified types. Do not broaden its input contract for B29.
 ELECTRIFIED_FUELS = {
     "0008": "Benzin/Elektro", "0010": "Diesel/Elektro",
     "0025": "Benzin/Elektro Plug-in", "0026": "Diesel/Elektro Plug-in",
     "0015": "Wasserstoff/Elektro",
 }
+OFFICIAL_FUELS = {
+    **ELECTRIFIED_FUELS,
+    "0001": "Benzin", "0002": "Diesel", "0004": "Elektro",
+    "0005": "Autogas", "0006": "Benzin/Autogas",
+    "0007": "Benzin/Erdgas", "0009": "Erdgas", "0023": "Benzin/Alkohol",
+}
+VariantKey = tuple[str, str, int]
 
 #: Required columns of the HSN/TSN lookup CSV (schema contract; a missing /
 #: renamed column must fail loudly rather than load silently).
@@ -404,6 +411,7 @@ class VariantPool:
     fuel_specific: bool = False
     mixed_fuels: Optional[np.ndarray] = None
     non_plug_in: Optional[np.ndarray] = None
+    undated_pool: Optional["VariantPool"] = None
 
     @classmethod
     def from_group(cls, group: pd.DataFrame, fuel_detail: str) -> "VariantPool":
@@ -413,6 +421,8 @@ class VariantPool:
         keep = None
         if fuel_specific and fuel_detail in ("Benzin/Elektro", "Diesel/Elektro"):
             plug = group["model"].str.contains(r"\b(?:phev|plug[ -]?in)\b", case=False, na=False)
+            if "_official_fuel" in group:
+                plug &= ~group["_official_fuel"]
             if plug.any():
                 keep = ~plug.to_numpy(dtype=bool)
         return cls(
@@ -437,6 +447,22 @@ class VariantPool:
             return None
         return VariantPool(self.power_kw[keep], self.power_ps[keep], self.displacement[keep],
                            self.fuel_detail, self.hsn[keep], self.tsn[keep], fuel_specific=True)
+
+    @classmethod
+    def combine(cls, pools: list["VariantPool"]) -> "VariantPool":
+        """Pool compatible fuels of one family for a single dated stock draw."""
+        if len(pools) == 1:
+            return pools[0]
+        return cls(
+            power_kw=np.concatenate([p.power_kw for p in pools]),
+            power_ps=np.concatenate([p.power_ps for p in pools]),
+            displacement=np.concatenate([p.displacement for p in pools]),
+            fuel_detail=pools[0].fuel_detail,
+            hsn=np.concatenate([p.hsn for p in pools]),
+            tsn=np.concatenate([p.tsn for p in pools]),
+            mixed_fuels=np.concatenate([np.repeat(p.fuel_detail, len(p.hsn)) for p in pools]),
+            undated_pool=pools[0],
+        )
 
 
 def _draw_record(pool: VariantPool, rng: np.random.Generator, *, row_fuel: bool = False) -> EngineRecord:
@@ -464,6 +490,49 @@ def _aggregate(group: pd.DataFrame) -> EngineRecord:
     hsn_tsn_pairs = list(zip(group["hsn"].astype(str), group["tsn"].astype(str)))
     hsn, tsn = Counter(hsn_tsn_pairs).most_common(1)[0][0] if hsn_tsn_pairs else ("", "")
     return EngineRecord(power_kw, power_ps, displacement, fuel_detail, hsn, tsn)
+
+
+def _official_catalogue(df, fuel_codes, emissions):
+    """Resolve SV 4.2 and SV 2.2.1 once, before any family or fallback pools."""
+    original = {}
+    conflicts = {}
+    counts = Counter()
+    fuels = []
+    official = []
+    for row in df.itertuples():
+        if not (row.power_kw > 0 and float(row.power_kw).is_integer()):
+            raise ValueError(f"Invalid catalogue kW for {row.hsn}/{row.tsn}: {row.power_kw}")
+        key = row.hsn, row.tsn, int(row.power_kw)
+        original[key] = row.fuel
+        codes = set(emissions.get(key, ()))
+        if key in fuel_codes:
+            codes.add(fuel_codes[key])
+        official.append(bool(codes))
+        if len(codes) > 1:
+            conflicts[key] = tuple(sorted(codes))
+            counts["conflicting"] += 1
+            fuels.append(None)
+        elif codes:
+            code = codes.pop()
+            if code not in OFFICIAL_FUELS:
+                raise ValueError(f"Unsupported KBA fuel {code} for {key}")
+            fuel = OFFICIAL_FUELS[code]
+            counts["corrected" if fuel != row.fuel else "confirmed"] += 1
+            fuels.append(fuel)
+        else:
+            counts["catalogue"] += 1
+            fuels.append(row.fuel)
+
+    fallback = counts["catalogue"]
+    emit = logger.warning if conflicts or fallback > len(df) / 2 else logger.info
+    emit("[fleet_fuels] rows=%d confirmed=%d corrected=%d catalogue=%d (%.1f%%) "
+         "excluded=%d conflicting_keys=%d examples=%s", len(df), counts["confirmed"],
+         counts["corrected"], fallback, 100 * fallback / max(1, len(df)),
+         counts["conflicting"], len(conflicts), list(conflicts.items())[:5])
+    df = df.assign(fuel=fuels, _official_fuel=official).dropna(subset=["fuel"])
+    if df.empty:
+        raise ValueError("No compatible HSN/TSN variants after KBA fuel screening")
+    return df, original, conflicts
 
 
 @dataclass
@@ -510,9 +579,11 @@ class HsnTsnLookup:
     _tier_counts: Counter = field(default_factory=Counter)
     _unmapped_brands: Counter = field(default_factory=Counter)
     _variants: Optional[pd.DataFrame] = field(default=None, repr=False, compare=False)
+    original_fuels: dict[VariantKey, str] = field(default_factory=dict, repr=False)
+    fuel_conflicts: dict[VariantKey, tuple[str, ...]] = field(default_factory=dict)
 
     @classmethod
-    def from_data_path(cls, data_path: str, *, fuel_codes=None) -> "HsnTsnLookup":
+    def from_data_path(cls, data_path: str, *, fuel_codes=None, emissions=None) -> "HsnTsnLookup":
         """Build the lookup from ``<data_path>/braunschweig/kba/hsn_tsn_lookup.csv``.
 
         Also loads ``kba_segment_model.csv`` (when present) to build
@@ -538,7 +609,9 @@ class HsnTsnLookup:
                 f"{sorted(df.columns)}) -- schema drift; re-run scrape_hsn_tsn.py."
             )
 
-        if fuel_codes is not None:
+        if emissions is not None:
+            df, original, conflicts = _official_catalogue(df, fuel_codes or {}, emissions)
+        elif fuel_codes is not None:
             fuels = [ELECTRIFIED_FUELS.get(fuel_codes.get((r.hsn, r.tsn, r.power_kw)), r.fuel)
                      for r in df.itertuples()]
             logger.info("[fleet_fuels] SV 4.2 keys=%d corrected=%d of %d catalogue rows",
@@ -578,7 +651,11 @@ class HsnTsnLookup:
                 "segment tier disabled.", seg_model_path,
             )
 
-        return cls.from_frame(df, family_to_segment=family_to_segment)
+        lookup = cls.from_frame(df, family_to_segment=family_to_segment)
+        if emissions is not None:
+            lookup.original_fuels = original
+            lookup.fuel_conflicts = conflicts
+        return lookup
 
     @classmethod
     def from_frame(
@@ -724,11 +801,23 @@ class HsnTsnLookup:
     def _strict_pool(self, brand: Optional[str], model: str, drive: str,
                      fuels: list[str], segment: Optional[str]) -> tuple[VariantPool, str]:
         """Prefer the most specific pool with a compatible catalogue fuel."""
+        if self.original_fuels and drive == "gas":
+            # The scraped catalogue only has bifuel labels. SV 2.2.1 also
+            # distinguishes vehicles running on LPG or natural gas alone.
+            fuels = [*fuels, "Autogas", "Erdgas"]
+
         def candidates():
             if brand:
                 family = _technical_family(brand, model)
                 # KBA groups Cupra under SEAT. Cross marques only for a matching family.
                 for marque in (("Seat", "Cupra") if brand == "Seat" else (brand,)):
+                    if self.original_fuels and drive in ("hybrid", "phev", "gas"):
+                        pools = [p.compatible for fuel in fuels
+                                 if (p := self._technical_pools.get((marque, family, fuel))) is not None
+                                 and p.compatible is not None]
+                        if pools:
+                            yield VariantPool.combine(pools), "exact"
+                        continue
                     for fuel in fuels:
                         yield self._technical_pools.get((marque, family, fuel)), "exact"
                 for fuel in fuels:
@@ -934,7 +1023,9 @@ def attach_hsn_tsn(df_vehicles: pd.DataFrame,
                    keep_tier: bool = True,
                    *, power_targets: Optional[PowerTargets] = None,
                    strict_matching: bool = False,
-                   variant_targets: Optional[VariantTargets] = None) -> pd.DataFrame:
+                   variant_targets: Optional[VariantTargets] = None,
+                   supported_groups: Optional[Callable[[VariantKey, str], tuple[str, ...]]] = None,
+                   ) -> pd.DataFrame:
     """Attach the five HSN/TSN engine columns to every fleet vehicle.
 
     For each vehicle the matcher looks up (brand, model family, powertrain) and,
@@ -980,6 +1071,8 @@ def attach_hsn_tsn(df_vehicles: pd.DataFrame,
         For a missing family, try brand, segment and global in that order.
     variant_targets : optionally replace strict exact draws with stock- and
         age-conditioned draws after advancing the original random streams.
+    supported_groups : optionally resolve a dated conventional engine's Euro
+        conflict within its exact fuel, family and final catalogue rating.
     """
     record_columns = ["brand", "model", "powertrain"]
     required = set(record_columns)
@@ -988,6 +1081,12 @@ def attach_hsn_tsn(df_vehicles: pd.DataFrame,
             raise ValueError("Variant calibration requires strict matching and power targets")
         record_columns.append("age_band")
         required.add("age_band")
+    if supported_groups is not None:
+        if variant_targets is None:
+            raise ValueError("Euro preferences require dated variant targets")
+        record_columns.append("euro_class")
+        if "euro6_substage" in df_vehicles:
+            record_columns.append("euro6_substage")
     if power_targets is not None:
         record_columns.extend(["household_id", "vehicle_id"])
         required.update((*record_columns, "segment"))
@@ -1118,9 +1217,12 @@ def attach_hsn_tsn(df_vehicles: pd.DataFrame,
                 strict_pools[strict_key] = lookup._strict_pool(
                     canonical_brand(brand), model, powertrain, fuels, seg_str)
             strict_pool, strict_tier = strict_pools[strict_key]
-            if pool is not strict_pool:
-                pool = strict_pool
-                rec = _draw_record(pool, correction_rng)
+            # Only a dated stock draw may combine fuels. If that draw has no
+            # support, retain the first compatible pool and its original stream.
+            provisional = strict_pool.undated_pool or strict_pool
+            if pool is not provisional:
+                rec = _draw_record(provisional, correction_rng)
+            pool = strict_pool
             if vehicle_tier != strict_tier:
                 lookup._tier_counts[vehicle_tier] -= 1
                 lookup._tier_counts[strict_tier] += 1
@@ -1136,7 +1238,7 @@ def attach_hsn_tsn(df_vehicles: pd.DataFrame,
                 weights_key = (id(pool), str(seg_str), str(powertrain))
                 if weights_key not in weights_cache:
                     weights_cache[weights_key] = _power_weights(
-                        power_targets, pool, seg_str, powertrain, fuels)
+                        power_targets, pool, seg_str, powertrain, strict_pool=bool(fuels))
                 weights = weights_cache[weights_key]
                 power_sources.append(weights.source)
                 if weights.target_coverage is not None:
@@ -1172,11 +1274,11 @@ def attach_hsn_tsn(df_vehicles: pd.DataFrame,
                                      regional_rates, regional_kw=regional_kw)
         for i, pool, j, alternative in draws:
             drive = records[i]["powertrain"]
-            store_record(i, _record_at(pool, j), drive)
+            store_record(i, _record_at(pool, j, row_fuel=True), drive)
             if alternative is not None:
                 eligible[drive] += 1
                 if alternative != j:
-                    proposals[drive][i] = _record_at(pool, alternative)
+                    proposals[drive][i] = _record_at(pool, alternative, row_fuel=True)
 
     if regional_rates:
         baseline_kw = np.asarray(power_kw)
@@ -1187,6 +1289,10 @@ def attach_hsn_tsn(df_vehicles: pd.DataFrame,
                     store_record(i, alternative, drive)
 
     if variant_targets is not None:
+        if supported_groups is not None:
+            for i, pool, j in variant_targets.replacements(
+                    variant_groups, records, random_seed, hsn, tsn, power_kw, supported_groups):
+                store_record(i, _record_at(pool, j), records[i]["powertrain"])
         variant_targets.label_periods(power_sources, tier, hsn, tsn, power_kw, records)
 
     out = df_vehicles.copy()
@@ -1239,10 +1345,11 @@ def _accept_regional_power(drive: str, target: float, mask: np.ndarray, power_kw
 
 def _power_weights(targets: PowerTargets, pool: Optional[VariantPool],
                    segment: Optional[str], powertrain: str,
-                   fuels: Optional[list[str]] = None) -> VariantWeights:
+                   *, strict_pool: bool = False) -> VariantWeights:
+    # Strict pools already passed the drive check, including SV-only fuels.
     # A legacy mixed pool also has a fuel label (its mode).
-    allowed = fuels or [powertrain_to_fuel_group(powertrain)]
-    if pool is None or not pool.fuel_specific or pool.fuel_detail not in allowed:
+    if (pool is None or not pool.fuel_specific
+            or (not strict_pool and pool.fuel_detail != powertrain_to_fuel_group(powertrain))):
         return VariantWeights("legacy_no_compatible_pool")
     viable = (np.isfinite(pool.power_kw) & (pool.power_kw > 0)
               & np.isfinite(pool.power_ps) & (pool.power_ps > 0)

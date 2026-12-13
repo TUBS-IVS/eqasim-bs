@@ -7,12 +7,13 @@ import logging
 import re
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
+from functools import cache
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
 
 import numpy as np
 
-from braunschweig.data.kba.fleet_tables import AGE_BAND_LABELS
+from braunschweig.data.kba.fleet_tables import AGE_BAND_LABELS, EURO6_SUBSTAGE_LABELS
 from braunschweig.synthesis.vehicles.power import (
     POWER_BIN_EDGES_KW, REGIONAL_THRESHOLD_KW, regional_proposal, vehicle_power_rng,
 )
@@ -26,6 +27,11 @@ MODEL_TABLE = "fleet_model_age.json"
 # Retain the weak-match class boundaries except for the published A7.2 split.
 CUTS_KW = (65, 100, 130, 180)
 DRIVES = ("petrol", "diesel")
+
+
+def _supports(groups, label):
+    """Without a drawn substage any Euro 6 group supports the headline."""
+    return label in groups or (label == "euro6" and any(g in EURO6_SUBSTAGE_LABELS for g in groups))
 
 
 def registration_window(band):
@@ -269,11 +275,15 @@ class VariantTargets:
     def draws(self, groups, records, seed, sources, regional_rates, *, regional_kw=None):
         """Yield complete catalogue row indices for groups of exact matches."""
         counts = Counter()
+        mixed = defaultdict(Counter)
         rows = []
         for (segment, drive, band), families in groups.items():
             supported = []
             for pool, indices in families.values():
                 prior, reason = self.prior(pool, band)
+                if getattr(pool, "mixed_fuels", None) is not None:
+                    n_fuels = len(set(pool.mixed_fuels[prior > 0])) if prior is not None else 0
+                    mixed[drive][n_fuels] += len(indices)
                 if prior is None:
                     counts[reason] += len(indices)
                     for i in indices:
@@ -336,6 +346,62 @@ class VariantTargets:
              "sources=%s age-specific=%d/%d adjustable (%.1f%%)", total, total - fallback,
              100 * (total - fallback) / max(total, 1), fallback, 100 * fallback / max(total, 1),
              dict(counts), age_specific, survey, 100 * age_specific / max(survey, 1))
+        for drive, support in mixed.items():
+            n = sum(support.values())
+            emit = logger.warning if support[0] > n / 2 else logger.info
+            emit("[fleet_variants] %s mixed fuels=%d multiple dated=%d one dated=%d "
+                 "undated=%d (%.1f%%)", drive, n, n - support[0] - support[1], support[1],
+                 support[0], 100 * support[0] / n)
+
+    def replacements(self, groups, records, seed, hsn, tsn, kw, supported_groups):
+        """Resolve Euro conflicts after the regional decision, at fixed catalogue kW."""
+        allowed = cache(supported_groups)
+        counts = Counter()
+        for (_, drive, band), families in groups.items():
+            if drive not in DRIVES:
+                continue
+            for pool, indices in families.values():
+                prior, _ = self.prior(pool, band)
+                if prior is None:
+                    continue
+                # All fitted and regional factors are constant at a given kW.
+                # The conditional probabilities are therefore the dated stock ratios.
+                alternatives = {}
+                for i in indices:
+                    record = records[i]
+                    group = record["euro_class"]
+                    if group == "euro6" and record.get("euro6_substage") in EURO6_SUBSTAGE_LABELS:
+                        group = record["euro6_substage"]
+                    rating = int(kw[i])
+                    supported = allowed((hsn[i], tsn[i], rating), band)
+                    if not supported or group == "other":
+                        counts["unresolved"] += 1
+                        continue
+                    if _supports(supported, group):
+                        counts["compatible"] += 1
+                        continue
+                    if (rating, group) not in alternatives:
+                        candidates = [j for j in np.flatnonzero((prior > 0) & (pool.power_kw == rating))
+                                      if _supports(allowed((pool.hsn[j], pool.tsn[j], rating), band), group)]
+                        alternatives[rating, group] = candidates, np.cumsum(prior[candidates])
+                    candidates, cdf = alternatives[rating, group]
+                    if not candidates:
+                        counts["no_alternative"] += 1
+                        continue
+                    counts["replaced"] += 1
+                    j = candidates[0]
+                    if len(candidates) > 1:
+                        rng = vehicle_power_rng(seed, record["household_id"], record["vehicle_id"])
+                        # The first variate selected the conflicting row and is
+                        # no longer uniform conditional on that selection.
+                        draw = rng.random(2)[1] * cdf[-1]
+                        j = candidates[np.searchsorted(cdf, draw, side="right")]
+                    yield i, pool, j
+        n = sum(counts.values())
+        fallback = counts["unresolved"] + counts["no_alternative"]
+        emit = logger.warning if fallback > n / 2 else logger.info
+        emit("[fleet_variants] dated conventional=%d Euro choices=%s retained without "
+             "support=%d (%.1f%%)", n, dict(counts), fallback, 100 * fallback / max(n, 1))
 
     def label_periods(self, sources, tier, hsn, tsn, kw, records):
         """Report the selected dates after the full-stock regional decision."""
