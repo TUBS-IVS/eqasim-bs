@@ -6,6 +6,12 @@ on:
   pull_request:
     branches: [main]
     types: [opened, reopened, synchronize]
+  # A merge queue tests the queued merge commit and waits for every required check to report on
+  # it; a workflow without this trigger would leave the queue waiting forever (issue #797). The
+  # trigger does nothing while no merge queue is configured. Such a run has no pull request, so
+  # the concurrency group below gives it a group of its own and never cancels it.
+  merge_group:
+    types: [checks_requested]
   workflow_dispatch:
     inputs:
       regression_mode:
