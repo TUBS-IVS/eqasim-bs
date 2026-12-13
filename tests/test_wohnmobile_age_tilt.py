@@ -349,7 +349,8 @@ def test_incommuter_fleet_passes_owner_age(monkeypatch):
 
     captured = {}
 
-    def _fake_sample_fleet(df_cars, data_path, random_seed, population_label=""):
+    def _fake_sample_fleet(df_cars, data_path, random_seed, population_label="", *, kba_bev_only):
+        captured["kba_bev_only"] = kba_bev_only
         captured["df_cars"] = df_cars.copy()
         n = len(df_cars)
         df_spec = df_cars.copy()
@@ -372,7 +373,8 @@ def test_incommuter_fleet_passes_owner_age(monkeypatch):
     ages = np.array([62.0, 30.0, 41.0])
     rng = np.random.default_rng(0)
     _, vehicles = incommuters.build_incommuter_fleet(
-        person_ids, modes, orig_ars, economic_status, ages, DATA_PATH, rng)
+        person_ids, modes, orig_ars, economic_status, ages, DATA_PATH, rng, kba_bev_only=False)
+    assert captured["kba_bev_only"] is False
     assert "owner_age" in captured["df_cars"].columns
     # Only the car-mode agents (indices 0 and 2), in order.
     np.testing.assert_array_equal(

@@ -181,6 +181,7 @@ def _stub(config_overrides=None, path=None):
         "fleet_regional_parking_charging_enabled": True,
         "fleet_regional_power_enabled": True,
         "fleet_strict_engine_matching_enabled": True,
+        "fleet_kba_bev_only_enabled": True,
         "fleet_district_parking_enabled": True,
         "fleet_socket_location_unknown_enabled": True,
         # Issue #317 (per-Gemeinde BEV:PHEV composition tilt) is likewise read
@@ -268,6 +269,7 @@ def test_stage_configure_declares_dependencies():
     assert "random_seed" in ctx.requested_configs
     assert "fleet_regional_power_enabled" in ctx.requested_configs
     assert "fleet_strict_engine_matching_enabled" in ctx.requested_configs
+    assert "fleet_kba_bev_only_enabled" in ctx.requested_configs
     assert "fleet_district_parking_enabled" in ctx.requested_configs
     assert "fleet_socket_location_unknown_enabled" in ctx.requested_configs
     assert "synthesis.population.sampled" in ctx.requested_stages

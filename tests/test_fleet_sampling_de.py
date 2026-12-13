@@ -351,11 +351,7 @@ def test_sonstige_off_keeps_old_behaviour(sampled_v2_off):
 # Task 7 — per-Kreis BEV/PHEV recalibration on the feasible support (Bug 2).
 # --------------------------------------------------------------------------- #
 def test_every_electric_car_is_electric_capable(sampled, sampler):
-    """Feasibility preserved post-recalibration: every BEV/PHEV the v2 chain
-    emits must be assigned to an electric-CAPABLE model (its HSN/TSN feasible set
-    includes that powertrain). The Task 7 rake only RE-WEIGHTS feasible electric
-    mass, so it can never create a petrol-only BEV.
-    """
+    """Check all BEV-only model rows against stock and other plug-ins against HSN/TSN."""
     from braunschweig.data.kba.hsn_tsn import canonical_brand, model_family
 
     ff = sampler.feasible_fuels
@@ -363,6 +359,13 @@ def test_every_electric_car_is_electric_capable(sampled, sampler):
         pytest.skip("HSN/TSN lookup absent; feasibility mask disabled.")
     df_spec, _ = sampled
     electric = df_spec["powertrain"].isin(["bev", "phev"])
+    if sampler.model_fuel is not None:
+        # A family token can denote another generation (R4 CV vs Renault 4 E-Tech).
+        stock = ft.load_model_fuel(DATA_PATH)
+        pure = stock.groupby("model")["bev_share"].min().eq(1.0)
+        fixed = df_spec["model"].isin(pure.index[pure])
+        assert fixed.any() and df_spec.loc[fixed, "powertrain"].eq("bev").all()
+        electric &= ~fixed
     models = df_spec.loc[electric, ["brand", "model", "powertrain"]].drop_duplicates()
     checked = 0
     for brand, model, powertrain in models.itertuples(index=False, name=None):
