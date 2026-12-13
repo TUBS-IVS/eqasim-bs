@@ -473,6 +473,7 @@ def test_missing_ev_grid_csv_logs_exactly_one_warning(monkeypatch, caplog):
               "fleet_power_conditioning_enabled": False,
               "fleet_home_parking_charging_enabled": False,
               "fleet_regional_parking_charging_enabled": False,
+              "fleet_district_parking_enabled": False,
               "fleet_socket_location_unknown_enabled": False,
               "fleet_electric_calibration": "kreis_mix_gemeinde_grid_bev_tilt",
               "kba_fleet_paths": None}

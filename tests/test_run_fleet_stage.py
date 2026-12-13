@@ -179,6 +179,7 @@ def _stub(config_overrides=None, path=None):
         "fleet_power_conditioning_enabled": True,
         "fleet_home_parking_charging_enabled": True,
         "fleet_regional_parking_charging_enabled": True,
+        "fleet_district_parking_enabled": True,
         "fleet_socket_location_unknown_enabled": True,
         # Issue #317 (per-Gemeinde BEV:PHEV composition tilt) is likewise read
         # without a default in execute(). tests/test_execute_context_config_contract.py
@@ -263,6 +264,7 @@ def test_stage_configure_declares_dependencies():
     assert "synthesis.population.spatial.home.locations" in ctx.requested_stages
     assert "data_path" in ctx.requested_configs
     assert "random_seed" in ctx.requested_configs
+    assert "fleet_district_parking_enabled" in ctx.requested_configs
     assert "fleet_socket_location_unknown_enabled" in ctx.requested_configs
     assert "synthesis.population.sampled" in ctx.requested_stages
 
@@ -292,8 +294,10 @@ def test_enrichment_uses_one_charging_answer_per_home(hsn_tsn_off_run):
     assert "mid2023_power.csv" not in token["fleet_inputs"]
     assert "mid2023_home_charging.csv" in token["fleet_inputs"]
     assert "mid2023_regional_parking_charging.csv" in token["fleet_inputs"]
+    assert "mid2023_regional_district_cars.csv" in token["fleet_inputs"]
     prior = hh.validate(_stub({"fleet_hsn_tsn_attributes": False, "fleet_regional_parking_charging_enabled": False}))
     assert "mid2023_regional_parking_charging.csv" not in prior["fleet_inputs"]
+    assert "mid2023_regional_district_cars.csv" not in prior["fleet_inputs"]
     assert "mid2023_home_charging.csv" in prior["fleet_inputs"]
 
 

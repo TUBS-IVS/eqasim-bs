@@ -36,6 +36,7 @@ inputs:
 - mid2023_residential_parking
 - mid2023_home_charging
 - mid2023_regional_parking_charging
+- mid2023_regional_district_cars
 - srv2023_residential_parking
 features:
 - performance_equivalence

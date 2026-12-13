@@ -1,0 +1,38 @@
+dataset: mid2023_regional_district_cars
+title: Regional MiD district parking and vehicle holders (A8 and A6)
+provider: infas / BMDV, regional evaluation 7555
+vintage: MiD 2023 V2, September 2025
+geography: Grossraum Braunschweig including Wolfsburg
+crs: null
+roles:
+- calibration_target
+used_by:
+- braunschweig.synthesis.vehicles.cars.household
+acquisition:
+  method: committed
+  source: |
+    Eight published district rows of mid2023_regional_report, private parking
+    from A8 (PDF page 288) and private/company holders from A6 (page 285).
+    A6 is used only for offline comparison in scripts/build_mid_holder.py.
+    Both tables report all cars with the same published bases by district.
+  script: null
+storage:
+  expected_path: eqasim-data/data/braunschweig/kba/derived/mid2023_regional_district_cars.csv
+  committed: true
+  local_only: false
+verification:
+  verifier_entry: B22
+  notes: See ADR-0240 and ADR-0237 for denominators and survey coverage.
+requirements:
+  synthesis: optional
+  matsim: not_needed
+  production: required
+licensing:
+  license: Aggregate percentages and bases from restricted infas result tables
+  restricted: false
+  redistribution: allowed
+  notes: The source PDF remains local and restricted.
+limitations: |
+  Published rounded percentages, effective household sizes unavailable.
+  The district rows describe households by residence. No SrV coverage for
+  Wolfsburg. Adjust parking only, leaving the SrV holder fit unchanged.

@@ -290,6 +290,7 @@ tables keep all reference comparisons working.
 | HSN/TSN engine lookup | `python scripts/scrape_hsn_tsn.py` | `braunschweig/kba/hsn_tsn_lookup.csv` |
 | MiD engine power for weak household car matches (#316) | `python scripts/build_mid_power.py --mid-path <MiD-2023-B1-CSV-directory>` | `braunschweig/kba/derived/mid2023_power.csv` (local) |
 | Regional MiD parking and charging controls (#316) | Committed [A8, A9 and H10 aggregate](docs/registry/data/mid2023_regional_parking_charging.yml) | `braunschweig/kba/derived/mid2023_regional_parking_charging.csv` |
+| District parking and offline holder comparison (#316) | Committed [A8 and A6 rows](docs/registry/data/mid2023_regional_district_cars.yml) | `braunschweig/kba/derived/mid2023_regional_district_cars.csv` |
 | KBA derived fleet tables (committed) | `python scripts/extract_kba_fleet.py` | `braunschweig/kba/derived/*.csv` |
 | MiD fleet cross tables (committed) | `python scripts/build_mid_age_by_segment_status.py` and `python scripts/build_mid_antrieb_by_status.py` (both accept `--mid-path`) | `braunschweig/kba/derived/mid2023_{age_by_segment_status,antrieb_by_status}.csv` |
 | MiD ownership cross tables (committed) | `python scripts/extract_mid_ownership_by_rs7_haustyp.py` (accepts `--raw` / `--out-dir`) | `braunschweig/mid/mid2023_cars_by_rs7_haustyp.csv`, `braunschweig/mid/mid2023_bikes_by_rs7_haustyp.csv` |

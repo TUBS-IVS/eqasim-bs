@@ -300,6 +300,14 @@ INPUTS: List[Input] = [
         optional=True,
     ),
 
+    Input(
+        name="B22 Regional MiD district parking and vehicle holders (A8 and A6)",
+        rel_path="braunschweig/kba/derived/mid2023_regional_district_cars.csv",
+        source="Committed published MiD 2023 aggregate (mid2023_regional_district_cars.yml).",
+        notes="Required when regional district parking and household parking are enabled.",
+        optional=True,
+    ),
+
     # --- C: Preprocessed ALKIS / ATKIS / OSM parquets ---------------------
     Input(
         name="C1  ALKIS buildings preprocessed parquet",

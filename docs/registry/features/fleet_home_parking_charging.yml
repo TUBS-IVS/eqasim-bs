@@ -4,10 +4,11 @@ area: fleet
 description: |
   Enrich existing household cars with MiD parking and charging access,
   using the settlement-block housing proxy where supported. Fit regional
-  A8, A9 and H10 margins before drawing one shared household answer. Apply SrV
-  pair dependence and feasible predominant charging locations. Socket-only
-  access leaves the main location unknown with a separate sensitivity range. No effect
-  on fleet composition, destination prices or QSim.
+  A8 by district and plug-in status, then A9 and H10 before drawing one shared
+  household answer. Use SrV to couple parking for cars in the same home and
+  to model predominant charging locations. Socket-only access leaves the main
+  location unknown with a separate sensitivity range. Fleet composition,
+  destination prices and QSim remain unchanged.
 stages:
 - braunschweig.synthesis.vehicles.cars.household
 pipelines:
@@ -20,6 +21,7 @@ production:
   flags:
   - fleet_home_parking_charging_enabled
   - fleet_regional_parking_charging_enabled
+  - fleet_district_parking_enabled
   - fleet_socket_location_unknown_enabled
 introduced:
   issue: 316

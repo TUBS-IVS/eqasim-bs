@@ -664,6 +664,7 @@ def configure(context):
     context.config("fleet_power_conditioning_enabled", True)
     parking = context.config("fleet_home_parking_charging_enabled", True)
     context.config("fleet_regional_parking_charging_enabled", True)
+    context.config("fleet_district_parking_enabled", True)
     context.config("fleet_socket_location_unknown_enabled", True)
     if model_enabled and parking:
         context.stage("synthesis.population.sampled")
@@ -748,6 +749,8 @@ def validate(context):
             inputs.extend(residential_parking.PARKING_FILES)
             if context.config("fleet_regional_parking_charging_enabled"):
                 inputs.append(residential_parking.REGIONAL_FILE)
+                if context.config("fleet_district_parking_enabled"):
+                    inputs.append(residential_parking.DISTRICT_FILE)
     token = synpp_tokens.source_token(
         _HELPER_MODULES, _DEFERRED_HELPER_MODULE_NAMES,
         stage_label=__name__ + ".validate()")
@@ -932,6 +935,7 @@ def execute(context):
         df_spec = residential_parking.apply_home_parking(
             df_spec, fleet_data_path, random_seed,
             regional_targets=context.config("fleet_regional_parking_charging_enabled"),
+            district_targets=context.config("fleet_district_parking_enabled"),
             socket_unknown=context.config("fleet_socket_location_unknown_enabled"))
     if draw_holder or draw_parking:
         df_spec = df_spec.drop(columns=["car_slot", "ags8", "building_type_3class"], errors="ignore")
