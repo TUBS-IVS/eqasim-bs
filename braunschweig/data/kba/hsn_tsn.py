@@ -1162,7 +1162,14 @@ def attach_hsn_tsn(df_vehicles: pd.DataFrame,
         tier[i] = vehicle_tier
 
     if variant_targets is not None:
-        draws = variant_targets.draws(variant_groups, records, random_seed, power_sources, regional_rates)
+        regional_kw = None
+        if variant_targets.age_margins and regional_rates:
+            regional_kw = np.asarray(power_kw)
+            for changes in proposals.values():
+                for i, record in changes.items():
+                    regional_kw[i] = record.power_kw
+        draws = variant_targets.draws(variant_groups, records, random_seed, power_sources,
+                                     regional_rates, regional_kw=regional_kw)
         for i, pool, j, alternative in draws:
             drive = records[i]["powertrain"]
             store_record(i, _record_at(pool, j), drive)

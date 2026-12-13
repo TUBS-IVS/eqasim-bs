@@ -138,6 +138,8 @@ def replay(args):
     if args.baseline is None:
         config["fleet_model_age_matching_enabled"] = False
     config["fleet_adac_catalogue_enabled"] = not args.no_adac
+    if args.no_power_age_margins:
+        config["fleet_power_age_margins_enabled"] = False
     meta_file, = args.export.glob("*_meta.json")
     metadata = json.loads(meta_file.read_text(encoding="utf-8"))
     LOG.info("Population export: %s", metadata)
@@ -282,7 +284,9 @@ if __name__ == "__main__":
     parser.add_argument("--report-only", action="store_true", help="Reuse a completed paired replay")
     parser.add_argument("--baseline", type=Path, help="Prior on.parquet for the model-age comparison. "
                         "Omit to reproduce the original ADR-0242 engine-only comparison.")
-    parser.add_argument("--no-adac", action="store_true", help="Reproduce the ADR-0243 pre-ADAC baseline.")
+    parser.add_argument("--no-adac", action="store_true", help="Disable the ADAC input (ADR-0244).")
+    parser.add_argument("--no-power-age-margins", action="store_true",
+                        help="Reproduce ADR-0244, or ADR-0243 with --no-adac.")
     args = parser.parse_args()
     if not args.report_only:
         if not (args.export and args.geo_root and args.regiostar):

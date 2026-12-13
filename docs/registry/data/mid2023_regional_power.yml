@@ -22,7 +22,7 @@ storage:
   local_only: false
 verification:
   verifier_entry: B23
-  notes: See ADR-0239 and tests/test_fleet_power_conditioning.py.
+  notes: See ADR-0239 and ADR-0245 for the regional odds contrast and full-stock margin.
 requirements:
   synthesis: optional
   matsim: not_needed

@@ -336,7 +336,8 @@ INPUTS: List[Input] = [
         name="B26 Age-compatible model choice with KBA fuel codes and reviewed periods",
         rel_path="braunschweig/kba/derived/fleet_model_age.json",
         source="Run python scripts/build_fleet_variant_power.py --mid-path PATH --fz6 XLSX --sv42 PDF.",
-        notes="Replaces B25 when fleet_model_age_matching_enabled is on.",
+        notes="Replaces B25 when fleet_model_age_matching_enabled is on. "
+              "Rebuild older files to include the drive and age margins.",
         optional=True,
     ),
 

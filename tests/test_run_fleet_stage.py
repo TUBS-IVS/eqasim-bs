@@ -178,6 +178,7 @@ def _stub(config_overrides=None, path=None):
         "fleet_variant_age_power_enabled": True,
         "fleet_model_age_matching_enabled": True,
         "fleet_adac_catalogue_enabled": True,
+        "fleet_power_age_margins_enabled": True,
         "fleet_power_conditioning_enabled": True,
         "fleet_home_parking_charging_enabled": True,
         "fleet_regional_parking_charging_enabled": True,
@@ -263,6 +264,7 @@ def test_stage_configure_declares_dependencies():
     assert "fleet_variant_age_power_enabled" in ctx.requested_configs
     assert "fleet_model_age_matching_enabled" in ctx.requested_configs
     assert "fleet_adac_catalogue_enabled" in ctx.requested_configs
+    assert "fleet_power_age_margins_enabled" in ctx.requested_configs
     assert "fleet_strict_engine_matching_enabled" in ctx.requested_configs
     assert "fleet_kba_bev_only_enabled" in ctx.requested_configs
     assert "fleet_district_parking_enabled" in ctx.requested_configs

@@ -668,6 +668,7 @@ def configure(context):
     context.config("fleet_variant_age_power_enabled", True)
     context.config("fleet_model_age_matching_enabled", True)
     context.config("fleet_adac_catalogue_enabled", True)
+    context.config("fleet_power_age_margins_enabled", True)
     context.config("fleet_regional_power_enabled", True)
     context.config("fleet_strict_engine_matching_enabled", True)
     parking = context.config("fleet_home_parking_charging_enabled", True)
@@ -1000,7 +1001,9 @@ def execute(context):
                     separate_plug_in_power=strict, separate_hybrid_power=match_age)
                 if use_variants:
                     table = variant_power.MODEL_TABLE if match_age else variant_power.TABLE
-                    variants = variant_power.VariantTargets.read(root / table, model_age=match_age)
+                    variants = variant_power.VariantTargets.read(
+                        root / table, model_age=match_age,
+                        age_margins=match_age and context.config("fleet_power_age_margins_enabled"))
                 if match_age:
                     lookup = hsn_tsn.HsnTsnLookup.from_data_path(
                         fleet_data_path, fuel_codes=variants.fuel_codes)

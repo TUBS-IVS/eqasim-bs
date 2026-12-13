@@ -181,20 +181,24 @@ class PowerTargets:
         return fallback
 
 
-def regional_proposal(rates, weights, power_kw, supported):
+def regional_proposal(rates, weights, power_kw, supported, *, factors=None):
     """Construct a paired A7.2 proposal restricted to the common support."""
     if rates is None:
         return None, None
     high = power_kw >= REGIONAL_THRESHOLD_KW
     if not ((supported & high).any() and (supported & ~high).any()):
         return None, None
-    regional, national = rates
-    odds_ratio = (regional / (1 - regional)) / (national / (1 - national))
     # Subtract preceding unsupported mass to reuse the original draw.
     offsets = np.cumsum(weights * ~supported)
     offsets[~supported] = np.nan
     proposal = weights * supported
-    proposal[high] *= odds_ratio
+    if factors is None:
+        regional, national = rates
+        proposal[high] *= (regional / (1 - regional)) / (national / (1 - national))
+    else:
+        # A family with a fitted regional margin already includes the shift.
+        proposal[~high] *= factors[0]
+        proposal[high] *= factors[1]
     proposal *= weights[supported].sum() / proposal.sum()
     return np.cumsum(proposal), offsets
 

@@ -17,7 +17,12 @@ acquisition:
     its directory. The JSON includes SHA-256 digests of the four local inputs,
     coverage counts, HSN, TSN, kW, stock, interval and evidence type, plus
     household-supported survey shares and SV 4.2 fuel codes by type and kW.
-    See ADR-0242 and ADR-0243 for assumptions.
+    Rows with segment "all" contain petrol and diesel power classes by age
+    pooled across segments before applying the same household screens.
+    Supported segment, drive and age rows include the weighted mean in kW
+    of all valid responses in the cell, including thin power classes.
+    Rebuild older B26 files for fleet_power_age_margins_enabled.
+    See ADR-0242, ADR-0243 and ADR-0245 for assumptions.
     KBA FZ 6.1, worksheet FZ 6.1, columns B, D and F
     https://www.govdata.de/suche/daten/fz-6-2026-bestand-an-kraftfahrzeugen-und-kraftfahrzeuganhangern-nach-hersteller-und-typen-am-1-
     KBA SV 4.2, German passenger cars, archived copy

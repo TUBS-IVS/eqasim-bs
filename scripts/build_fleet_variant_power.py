@@ -164,13 +164,26 @@ def survey_cars(path):
 def survey_targets(path):
     cars = survey_cars(path)
     rows = []
+
+    def add(segment, drive, band, subset):
+        hist, kept, effective = _supported_histogram(subset)
+        if hist.any():
+            rows.append(dict(segment=segment, powertrain=drive, age_band=band,
+                             shares=hist.tolist(), households=kept.H_ID.nunique(),
+                             effective_households=effective, weight=kept.A_GEW.sum()))
+            if segment != "all" and band != "all":
+                # The overall cell mean includes valid cars from thin bins.
+                # Their individual class shares remain suppressed.
+                rows[-1]["mean_kw"] = float(np.average(subset.A_KW, weights=subset.A_GEW))
+
     for (segment, drive), group in cars.groupby(["segment", "powertrain"]):
-        for band, subset in [("all", group), *group.groupby("age_band", observed=True)]:
-            hist, kept, effective = _supported_histogram(subset)
-            if hist.any():
-                rows.append(dict(segment=segment, powertrain=drive, age_band=band,
-                                 shares=hist.tolist(), households=kept.H_ID.nunique(),
-                                 effective_households=effective, weight=kept.A_GEW.sum()))
+        add(segment, drive, "all", group)
+        for band, subset in group.groupby("age_band", observed=True):
+            add(segment, drive, band, subset)
+    # Pool survey cars before the household screen. Averaging released
+    # segment shares would omit the sparse classes that need this margin.
+    for (drive, band), group in cars.groupby(["powertrain", "age_band"], observed=True):
+        add("all", drive, band, group)
     if not rows:
         raise ValueError(f"{path}: no supported MiD power cells")
     return rows
@@ -222,17 +235,19 @@ def main():
              if code in ELECTRIFIED_FUELS and key in keys and key[2] > 0]
     for version, name in [(1, TABLE), (2, MODEL_TABLE)]:
         periods, audit = build_periods(catalogue, stock, dates, model_age=version == 2)
-        data = dict(schema=version, source_sha256=digests, audit=audit, periods=periods, targets=targets)
+        cells = targets if version == 2 else [
+            {k: v for k, v in r.items() if k != "mean_kw"} for r in targets if r["segment"] != "all"]
+        data = dict(schema=version, source_sha256=digests, audit=audit, periods=periods, targets=cells)
         if version == 2:
             data["fuel_codes"] = fuels
         output = args.data_path / KBA_SUBDIR / name
         output.parent.mkdir(exist_ok=True, parents=True)
         temp = output.with_suffix(".tmp")
         temp.write_text(json.dumps(data, allow_nan=False) + "\n", encoding="utf-8")
-        VariantTargets.read(temp, model_age=version == 2)
+        VariantTargets.read(temp, model_age=version == 2, age_margins=version == 2)
         temp.replace(output)
         print(f"{name}: FZ6={len(stock)}, SV4.2={len(dates)}, periods={len(periods)} "
-              f"{dict(audit)}, survey cells={len(targets)}, fuel codes={len(data.get('fuel_codes', []))}, "
+              f"{dict(audit)}, survey cells={len(cells)}, fuel codes={len(data.get('fuel_codes', []))}, "
               f"source SHA-256={digests}")
 
 

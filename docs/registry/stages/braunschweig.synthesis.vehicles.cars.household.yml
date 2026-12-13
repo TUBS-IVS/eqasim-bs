@@ -9,6 +9,8 @@ description: 'Instantiates per-household vehicle fleets: KBA segment/brand mix, 
   packets, compatible engines, residential parking and household charging access.
   Match sampled models to final ages within each district, segment and drive.
   Exact engine variants use stock counts and age overlap where available.
+  Petrol and diesel class probabilities also reflect age-specific MiD
+  shares across segments and the regional share at or above 100 kW.
   Selected ADAC records add offering years and documented maximum power.'
 lineage:
   type: braunschweig_new
@@ -66,6 +68,7 @@ features:
 - fleet_variant_age_power
 - fleet_model_age_matching
 - fleet_adac_catalogue
+- fleet_power_age_margins
 - fleet_home_parking_charging
 decisions:
 - ADR-0122
@@ -87,3 +90,4 @@ decisions:
 - ADR-0242
 - ADR-0243
 - ADR-0244
+- ADR-0245

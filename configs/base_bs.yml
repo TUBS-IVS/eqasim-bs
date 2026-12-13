@@ -1008,6 +1008,8 @@ config:
   # Match sampled models to final ages within district, segment and drive
   # with reviewed periods and electrified KBA fuel codes.
   fleet_model_age_matching_enabled: true
+  # Balance power classes across segments within each petrol/diesel age band.
+  fleet_power_age_margins_enabled: true
   # Join locally prepared ADAC offering dates and unambiguous system ratings.
   fleet_adac_catalogue_enabled: true
   fleet_home_parking_charging_enabled: true

@@ -5,15 +5,20 @@ from __future__ import annotations
 import json
 import logging
 import re
-from collections import Counter
+from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import NamedTuple
+from typing import TYPE_CHECKING, NamedTuple
 
 import numpy as np
 
 from braunschweig.data.kba.fleet_tables import AGE_BAND_LABELS
-from braunschweig.synthesis.vehicles.power import regional_proposal, vehicle_power_rng
+from braunschweig.synthesis.vehicles.power import (
+    POWER_BIN_EDGES_KW, REGIONAL_THRESHOLD_KW, regional_proposal, vehicle_power_rng,
+)
+
+if TYPE_CHECKING:
+    from braunschweig.data.kba.hsn_tsn import VariantPool
 
 logger = logging.getLogger(__name__)
 TABLE = "fleet_variant_power.json"
@@ -45,7 +50,7 @@ def fit_classes(weights: np.ndarray, counts: np.ndarray, target: np.ndarray) -> 
     zeros and fixed families may prevent convergence to the requested shares.
     Bound work per cell and diagnose residuals on the resulting fleet.
     """
-    supported = (target > 0) & (weights.sum(axis=0) > 0)
+    supported = (target > 0) & (counts @ weights > 0)
     if supported.sum() < 2:
         return weights
     result = weights.copy()
@@ -63,15 +68,38 @@ def fit_classes(weights: np.ndarray, counts: np.ndarray, target: np.ndarray) -> 
     return result
 
 
+@dataclass
+class _FamilyFit:
+    pool: VariantPool
+    indices: list[int]
+    prior: np.ndarray
+    bins: np.ndarray
+    base: np.ndarray
+    fitted: np.ndarray
+    segment: str
+    drive: str
+    band: str
+    source: str
+    target: tuple[float, ...] | np.ndarray | None
+    regional_factors: np.ndarray | None = None
+
+    def probabilities(self, shares):
+        """Retain the age-compatible stock ratios within each power class."""
+        factors = np.divide(shares, self.base, out=np.zeros_like(self.base), where=self.base > 0)
+        return self.prior * factors[self.bins]
+
+
 @dataclass(frozen=True)
 class VariantTargets:
     periods: dict[tuple[str, str, int], Period]
     shares: dict[tuple[str, str, str], tuple[float, ...]]
     fuel_codes: dict[tuple[str, str, int], str] = field(default_factory=dict)
     adac_years: dict[tuple[str, str, int], set[int]] = field(default_factory=dict)
+    age_margins: dict[tuple[str, str], tuple[float, ...]] = field(default_factory=dict)
+    segment_means: dict[tuple[str, str, str], float] = field(default_factory=dict)
 
     @classmethod
-    def read(cls, path: Path, *, model_age=False) -> VariantTargets:
+    def read(cls, path: Path, *, model_age=False, age_margins=False) -> VariantTargets:
         raw = json.loads(path.read_text(encoding="utf-8"))
         if raw["schema"] != (2 if model_age else 1):
             raise ValueError(f"{path}: unsupported variant table version")
@@ -85,7 +113,7 @@ class VariantTargets:
                     or source not in ("engine", "generation", "assignment")):
                 raise ValueError(f"{path}: duplicate or invalid period for {key}")
             periods[key] = Period(stock, start, end, source)
-        shares = {}
+        shares, margins, means = {}, {}, {}
         for row in raw["targets"]:
             key = row["segment"], row["powertrain"], row["age_band"]
             values = np.asarray(row["shares"], dtype=float)
@@ -94,7 +122,23 @@ class VariantTargets:
                     or values.shape != (len(CUTS_KW) + 1,) or not np.isfinite(values).all()
                     or (values < 0).any() or not np.isclose(values.sum(), 1, atol=1e-8, rtol=0)):
                 raise ValueError(f"{path}: duplicate or invalid shares for {key}")
+            segment, drive, band = key
+            if segment == "all":
+                if (drive, band) in margins or band == "all" or np.count_nonzero(values) < 2:
+                    raise ValueError(f"{path}: invalid drive and age margin for {drive}, {band}")
+                margins[drive, band] = tuple(values)
+                continue
             shares[key] = tuple(values)
+            if age_margins and band != "all":
+                mean = row.get("mean_kw")
+                if (not isinstance(mean, (float, int))
+                        or not POWER_BIN_EDGES_KW[0] <= mean <= POWER_BIN_EDGES_KW[-1]):
+                    raise ValueError(f"{path}: missing or invalid mean for {key}. "
+                                     "Rebuild with scripts/build_fleet_variant_power.py")
+                means[key] = mean
+        if age_margins and not margins:
+            raise ValueError(f"{path}: missing drive and age margins. "
+                             "Rebuild with scripts/build_fleet_variant_power.py")
         if not periods or not shares:
             raise ValueError(f"{path}: empty stock or survey targets")
         codes = {}
@@ -110,7 +154,7 @@ class VariantTargets:
                 codes[key] = code
             if not codes:
                 raise ValueError(f"{path}: missing SV 4.2 fuel codes")
-        return cls(periods, shares, codes)
+        return cls(periods, shares, codes, age_margins=margins if age_margins else {}, segment_means=means)
 
     def prior(self, pool, band):
         """Return stock mass per unique code overlapping the registration band."""
@@ -141,9 +185,91 @@ class VariantTargets:
             return None, "no_overlap" if seen else "no_stock_period"
         return weights / weights.sum(), "stock"
 
-    def draws(self, groups, records, seed, sources, regional_rates):
+    def _balance(self, families, records, regional_rates, regional_kw):
+        """Reconcile the segment fits with the survey margins at fixed family sizes."""
+        by_age = defaultdict(list)
+        by_drive = defaultdict(list)
+        eligible = covered = limited = checked = 0
+        for row in families:
+            if row.drive in regional_rates:
+                by_drive[row.drive].append(row)
+            if row.target is None:
+                continue
+            eligible += len(row.indices)
+            if (row.drive, row.band) in self.age_margins:
+                by_age[row.drive, row.band].append(row)
+                covered += len(row.indices)
+
+        for key, group in by_age.items():
+            target = np.asarray(self.age_margins[key])
+            sizes = np.array([len(row.indices) for row in group])
+            fitted = fit_classes(np.array([row.fitted for row in group]), sizes, target)
+            # Only move towards the pooled margin as far as the segment's
+            # observed mean allows. Calculate this before the regional step.
+            segments = defaultdict(list)
+            for i, row in enumerate(group):
+                segments[row.segment].append(i)
+            for segment, indices in segments.items():
+                mean = self.segment_means.get((segment, *key))
+                if mean is None:
+                    continue
+                checked += sizes[indices].sum()
+                before = after = 0.0
+                for i in indices:
+                    row = group[i]
+                    kw = row.pool.power_kw
+                    before += sizes[i] * (row.probabilities(row.fitted) @ kw)
+                    after += sizes[i] * (row.probabilities(fitted[i]) @ kw)
+                if after != before:
+                    fraction = np.clip((mean * sizes[indices].sum() - before) / (after - before), 0, 1)
+                    if fraction < 1:
+                        limited += sizes[indices].sum()
+                        for i in indices:
+                            fitted[i] = (1 - fraction) * group[i].fitted + fraction * fitted[i]
+            for row, weights in zip(group, fitted):
+                row.fitted = weights
+                row.target = target
+                row.source = "mid_drive_age"
+
+        emit = logger.warning if covered < eligible / 2 else logger.info
+        emit("[fleet_power_margins] covered=%d/%d (%.1f%%) segment fallback=%d cells=%d "
+             "segment mean available=%d limited=%d no mean=%d",
+             covered, eligible, 100 * covered / max(1, eligible), eligible - covered, len(by_age),
+             checked, limited, covered - checked)
+
+        # Build a paired proposal. The existing full-stock check still decides
+        # whether to accept it. Count the weak matches under their proposal.
+        high = np.r_[False, np.asarray(CUTS_KW) >= REGIONAL_THRESHOLD_KW]
+        split = np.column_stack((~high, high)).astype(float)
+        for drive, group in by_drive.items():
+            target, _ = regional_rates[drive]
+            outside = np.fromiter((r["powertrain"] == drive for r in records), dtype=bool)
+            for row in group:
+                outside[row.indices] = False
+            locked = np.bincount((regional_kw[outside] >= REGIONAL_THRESHOLD_KW).astype(int),
+                                 minlength=2).astype(float)
+            # Unsupported age classes keep their probability. Include their
+            # expected counts as fixed contributions to the regional margin.
+            sizes = np.array([len(row.indices) for row in group])
+            weights = np.array([row.fitted for row in group])
+            # Stock-only families will still replace their provisional draws.
+            # All of their expected mass belongs to the fixed contribution.
+            supported = np.zeros_like(weights, dtype=bool)
+            for i, row in enumerate(group):
+                if row.target is not None:
+                    supported[i] = np.asarray(row.target) > 0
+            locked += sizes @ ((weights * ~supported) @ split)
+            active = (weights * supported) @ split
+            adjusted = fit_classes(np.vstack([active, np.eye(2)]), np.r_[sizes, locked],
+                                   np.array([1 - target, target]))[:-2]
+            for row, baseline, proposal in zip(group, active, adjusted):
+                if (baseline > 0).all():
+                    row.regional_factors = proposal / baseline
+
+    def draws(self, groups, records, seed, sources, regional_rates, *, regional_kw=None):
         """Yield complete catalogue row indices for groups of exact matches."""
         counts = Counter()
+        rows = []
         for (segment, drive, band), families in groups.items():
             supported = []
             for pool, indices in families.values():
@@ -171,37 +297,45 @@ class VariantTargets:
                 sizes = np.array([len(indices) for _, indices, _, _ in supported])
                 fitted = fit_classes(weights, sizes, np.asarray(target))
             for (pool, indices, prior, bins), base, adjusted in zip(supported, weights, fitted):
-                factors = np.divide(adjusted, base, out=np.zeros_like(base), where=base > 0)
-                probabilities = prior * factors[bins]
-                cdf = np.cumsum(probabilities)
-                mode = source
-                proposal = offsets = None
-                if target is not None and np.count_nonzero((base > 0) & (np.asarray(target) > 0)) < 2:
+                rows.append(_FamilyFit(pool, indices, prior, bins, base, adjusted, segment, drive, band,
+                                       source, target))
+        if self.age_margins:
+            self._balance(rows, records, regional_rates, regional_kw)
+        for row in rows:
+            probabilities = row.probabilities(row.fitted)
+            cdf = np.cumsum(probabilities)
+            mode = row.source
+            proposal = offsets = None
+            if row.target is not None:
+                supported = np.asarray(row.target) > 0
+                if np.count_nonzero((row.base > 0) & supported) < 2:
                     mode = "fixed_class"
-                elif target is not None and drive in regional_rates:
-                    common = (probabilities > 0) & (np.asarray(target)[bins] > 0)
+                elif row.drive in regional_rates:
+                    common = (probabilities > 0) & supported[row.bins]
                     proposal, offsets = regional_proposal(
-                        regional_rates[drive], probabilities, pool.power_kw, common)
-                counts[mode] += len(indices)
-                for i in indices:
-                    row = records[i]
-                    rng = vehicle_power_rng(seed, row["household_id"], row["vehicle_id"])
-                    draw = rng.random() * cdf[-1]
-                    j = int(np.searchsorted(cdf, draw, side="right"))
-                    alternative = None
-                    if proposal is not None and np.isfinite(offsets[j]):
-                        paired = min(draw - offsets[j], np.nextafter(proposal[-1], 0))
-                        alternative = int(np.searchsorted(proposal, max(0, paired), side="right"))
-                    sources[i] = mode
-                    yield i, pool, j, alternative
+                        regional_rates[row.drive], probabilities, row.pool.power_kw, common,
+                        factors=row.regional_factors)
+            counts[mode] += len(row.indices)
+            for i in row.indices:
+                record = records[i]
+                rng = vehicle_power_rng(seed, record["household_id"], record["vehicle_id"])
+                draw = rng.random() * cdf[-1]
+                j = int(np.searchsorted(cdf, draw, side="right"))
+                alternative = None
+                if proposal is not None and np.isfinite(offsets[j]):
+                    paired = min(draw - offsets[j], np.nextafter(proposal[-1], 0))
+                    alternative = int(np.searchsorted(proposal, max(0, paired), side="right"))
+                sources[i] = mode
+                yield i, row.pool, j, alternative
         total = sum(counts.values())
         fallback = counts["no_overlap"] + counts["no_stock_period"]
-        survey = counts["mid_age"] + counts["mid_pooled"]
+        age_specific = counts["mid_age"] + counts["mid_drive_age"]
+        survey = age_specific + counts["mid_pooled"]
         emit = logger.warning if fallback > total / 2 or counts["mid_pooled"] > survey / 2 else logger.info
         emit("[fleet_variants] exact=%d stock=%d (%.1f%%) fallback=%d (%.1f%%) "
              "sources=%s age-specific=%d/%d adjustable (%.1f%%)", total, total - fallback,
              100 * (total - fallback) / max(total, 1), fallback, 100 * fallback / max(total, 1),
-             dict(counts), counts["mid_age"], survey, 100 * counts["mid_age"] / max(survey, 1))
+             dict(counts), age_specific, survey, 100 * age_specific / max(survey, 1))
 
     def label_periods(self, sources, tier, hsn, tsn, kw, records):
         """Report the selected dates after the full-stock regional decision."""
