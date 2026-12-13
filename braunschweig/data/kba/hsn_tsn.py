@@ -1180,7 +1180,7 @@ def attach_hsn_tsn(df_vehicles: pd.DataFrame,
                     store_record(i, alternative, drive)
 
     if variant_targets is not None:
-        variant_targets.label_periods(power_sources, tier, hsn, tsn, power_kw)
+        variant_targets.label_periods(power_sources, tier, hsn, tsn, power_kw, records)
 
     out = df_vehicles.copy()
     out["engine_power_kw"] = power_kw

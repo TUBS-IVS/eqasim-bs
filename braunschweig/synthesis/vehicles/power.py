@@ -24,7 +24,7 @@ logger = logging.getLogger(__name__)
 
 
 def attach_plug_in_power(cars: pd.DataFrame, path: Path, *, distinguish_hybrids=False,
-                         supplement: Path | None = None) -> pd.DataFrame:
+                         supplement: Path | None = None, adac=None) -> pd.DataFrame:
     """Add documented BEV maximum or hybrid system power only to matching catalogue variants."""
     basis = ELECTRIFIED_BASIS if distinguish_hybrids else PLUG_IN_BASIS
     keys = ["hsn", "tsn", "powertrain", "engine_power_kw"]
@@ -45,6 +45,8 @@ def attach_plug_in_power(cars: pd.DataFrame, path: Path, *, distinguish_hybrids=
     eligible = cars.powertrain.isin(basis) & cars.hsn_tsn_match_tier.eq("exact")
     selected = cars.loc[eligible, keys]
     matched = examples.set_index(keys).reindex(pd.MultiIndex.from_frame(selected))
+    if adac is not None:
+        adac.apply_maxima(matched, cars.loc[eligible, keys + ["age_band"]])
     result = cars.assign(peak_power_kw=np.nan, peak_power_source="", engine_power_basis="")
     result.loc[eligible, "peak_power_kw"] = matched.peak_power_kw.to_numpy(dtype=float)
     result.loc[eligible, "peak_power_source"] = matched.source_url.fillna("").to_numpy()

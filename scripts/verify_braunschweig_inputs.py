@@ -348,6 +348,14 @@ INPUTS: List[Input] = [
         optional=True,
     ),
 
+    Input(
+        name="B28 Local ADAC offering dates and system power by rated type key",
+        rel_path="braunschweig/kba/derived/adac_catalogue.json",
+        source="Run python scripts/build_adac_catalogue.py using the public source list.",
+        notes="Required when fleet_adac_catalogue_enabled and age-aware model matching are active.",
+        optional=True,
+    ),
+
     # --- C: Preprocessed ALKIS / ATKIS / OSM parquets ---------------------
     Input(
         name="C1  ALKIS buildings preprocessed parquet",

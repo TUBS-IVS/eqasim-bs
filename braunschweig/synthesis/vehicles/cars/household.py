@@ -76,6 +76,7 @@ OFF-equivalence test only.
 
 from __future__ import annotations
 
+from dataclasses import replace
 import logging
 from pathlib import Path
 
@@ -88,7 +89,7 @@ from braunschweig.data.bbsr.regiostar import ars_to_ags8
 from braunschweig.data.kba import fleet_tables, hsn_tsn
 from braunschweig.popsim.fallback_rates import FALLBACK_WARN_THRESHOLD, log_fallback_rate
 from braunschweig.synthesis.vehicles import age_assignment, holder, power, residential_parking
-from braunschweig.synthesis.vehicles import model_age, variant_power
+from braunschweig.synthesis.vehicles import adac, model_age, variant_power
 from braunschweig.synthesis.vehicles import fleet_sampling_de as fleet
 
 # Helpers whose code this stage runs: synpp hashes only this module's source, so their
@@ -98,7 +99,7 @@ from braunschweig.synthesis.vehicles import fleet_sampling_de as fleet
 # ``braunschweig.data.bbsr.regiostar`` imported as a library (``ars_to_ags8``): the DAG edge
 # covers its output, not this code (ADR-0194).
 _HELPER_MODULES = (hsn_tsn, fleet, _regiostar, age_assignment, holder, power, residential_parking,
-                   variant_power, model_age)
+                   variant_power, model_age, adac)
 _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.data.kba.feasible_fuels",
     "braunschweig.data.kba.fleet_tables",
@@ -666,6 +667,7 @@ def configure(context):
     context.config("fleet_power_conditioning_enabled", True)
     context.config("fleet_variant_age_power_enabled", True)
     context.config("fleet_model_age_matching_enabled", True)
+    context.config("fleet_adac_catalogue_enabled", True)
     context.config("fleet_regional_power_enabled", True)
     context.config("fleet_strict_engine_matching_enabled", True)
     parking = context.config("fleet_home_parking_charging_enabled", True)
@@ -758,6 +760,8 @@ def validate(context):
                         and context.config("fleet_variant_age_power_enabled")):
                     if context.config("fleet_model_age_matching_enabled"):
                         inputs.extend([variant_power.MODEL_TABLE, power.PLUG_IN_SUPPLEMENT])
+                        if context.config("fleet_adac_catalogue_enabled"):
+                            inputs.append(adac.TABLE)
                     else:
                         inputs.append(variant_power.TABLE)
                 if context.config("fleet_regional_power_enabled"):
@@ -986,6 +990,7 @@ def execute(context):
             variants = None
             lookup = None
             match_age = False
+            catalogue = None
             root = Path(fleet_data_path) / fleet_tables.KBA_SUBDIR
             if context.config("fleet_power_conditioning_enabled"):
                 use_variants = strict and context.config("fleet_variant_age_power_enabled")
@@ -999,6 +1004,9 @@ def execute(context):
                 if match_age:
                     lookup = hsn_tsn.HsnTsnLookup.from_data_path(
                         fleet_data_path, fuel_codes=variants.fuel_codes)
+                    if context.config("fleet_adac_catalogue_enabled"):
+                        catalogue = adac.read(root / adac.TABLE, lookup._variants, variants.periods)
+                        variants = replace(variants, adac_years=catalogue.years)
                     df_spec = model_age.match_models(df_spec, variants, lookup, random_seed)
             df_spec = hsn_tsn.attach_hsn_tsn(
                 df_spec, data_path=fleet_data_path, random_seed=random_seed,
@@ -1007,7 +1015,8 @@ def execute(context):
             if strict:
                 df_spec = power.attach_plug_in_power(
                     df_spec, root / power.PLUG_IN_POWER_FILE, distinguish_hybrids=match_age,
-                    supplement=root / power.PLUG_IN_SUPPLEMENT if match_age else None)
+                    supplement=root / power.PLUG_IN_SUPPLEMENT if match_age else None,
+                    adac=catalogue)
                 if not keep_tier:
                     df_spec = df_spec.drop(columns="hsn_tsn_match_tier")
 

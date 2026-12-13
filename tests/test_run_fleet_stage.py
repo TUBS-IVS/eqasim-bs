@@ -177,6 +177,7 @@ def _stub(config_overrides=None, path=None):
         "fleet_area_age_enabled": True,
         "fleet_variant_age_power_enabled": True,
         "fleet_model_age_matching_enabled": True,
+        "fleet_adac_catalogue_enabled": True,
         "fleet_power_conditioning_enabled": True,
         "fleet_home_parking_charging_enabled": True,
         "fleet_regional_parking_charging_enabled": True,
@@ -261,6 +262,7 @@ def test_stage_configure_declares_dependencies():
     assert "fleet_regional_power_enabled" in ctx.requested_configs
     assert "fleet_variant_age_power_enabled" in ctx.requested_configs
     assert "fleet_model_age_matching_enabled" in ctx.requested_configs
+    assert "fleet_adac_catalogue_enabled" in ctx.requested_configs
     assert "fleet_strict_engine_matching_enabled" in ctx.requested_configs
     assert "fleet_kba_bev_only_enabled" in ctx.requested_configs
     assert "fleet_district_parking_enabled" in ctx.requested_configs
@@ -329,9 +331,13 @@ def test_stage_execute_produces_valid_fleet(default_run):
     assert "mid2023_regional_power.csv" in hh.validate(_stub())["fleet_inputs"]
     active = hh.validate(_stub())["fleet_inputs"]
     assert {"fleet_model_age.json", "plug_in_power_supplement.csv"} <= active.keys()
+    assert "adac_catalogue.json" in active
+    prior = hh.validate(_stub({"fleet_adac_catalogue_enabled": False}))["fleet_inputs"]
+    assert prior.keys() == active.keys() - {"adac_catalogue.json"}
     legacy = hh.validate(_stub({"fleet_model_age_matching_enabled": False}))["fleet_inputs"]
     assert "fleet_variant_power.json" in legacy
     assert "fleet_model_age.json" not in legacy and "plug_in_power_supplement.csv" not in legacy
+    assert "adac_catalogue.json" not in legacy
     assert "fleet_variant_power.json" not in hh.validate(
         _stub({"fleet_variant_age_power_enabled": False}))["fleet_inputs"]
     engine_inputs = hh.validate(_stub({"fleet_power_conditioning_enabled": False}))["fleet_inputs"]

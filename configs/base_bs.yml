@@ -1008,6 +1008,8 @@ config:
   # Match sampled models to final ages within district, segment and drive
   # with reviewed periods and electrified KBA fuel codes.
   fleet_model_age_matching_enabled: true
+  # Join locally prepared ADAC offering dates and unambiguous system ratings.
+  fleet_adac_catalogue_enabled: true
   fleet_home_parking_charging_enabled: true
   # Apply regional MiD V2 A8, A9 and H10 margins before the paired parking and access draws.
   fleet_regional_parking_charging_enabled: true

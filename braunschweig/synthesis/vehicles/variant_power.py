@@ -23,6 +23,14 @@ CUTS_KW = (65, 100, 130, 180)
 DRIVES = ("petrol", "diesel")
 
 
+def registration_window(band):
+    """Return inclusive registration years for one five-year household band."""
+    from braunschweig.synthesis.vehicles.fleet_sampling_de import REGISTER_YEAR
+
+    upper = REGISTER_YEAR - 5 * AGE_BAND_LABELS.index(band)
+    return (0 if band == "30_plus" else upper - 4), upper
+
+
 class Period(NamedTuple):
     stock: int
     start: int
@@ -60,6 +68,7 @@ class VariantTargets:
     periods: dict[tuple[str, str, int], Period]
     shares: dict[tuple[str, str, str], tuple[float, ...]]
     fuel_codes: dict[tuple[str, str, int], str] = field(default_factory=dict)
+    adac_years: dict[tuple[str, str, int], set[int]] = field(default_factory=dict)
 
     @classmethod
     def read(cls, path: Path, *, model_age=False) -> VariantTargets:
@@ -108,8 +117,7 @@ class VariantTargets:
         # Defer the import because fleet_sampling_de imports the HSN/TSN matcher.
         from braunschweig.synthesis.vehicles.fleet_sampling_de import REGISTER_YEAR
 
-        upper = REGISTER_YEAR - 5 * AGE_BAND_LABELS.index(band)
-        lower = 0 if band == "30_plus" else upper - 4
+        lower, upper = registration_window(band)
         weights = np.zeros(len(pool.hsn))
         seen = set()
         for i, key in enumerate(zip(pool.hsn, pool.tsn, pool.power_kw)):
@@ -117,11 +125,17 @@ class VariantTargets:
             if period is None or key in seen:
                 continue
             seen.add(key)
-            overlap = min(upper, period.end) - max(lower, period.start) + 1
+            overlap = max(0, min(upper, period.end) - max(lower, period.start) + 1)
+            extra = ()
+            if period.source == "assignment" and key in self.adac_years:
+                # The public catalogue lists individual trims. A missing trim
+                # cannot establish that the engine was unavailable that year.
+                extra = [y for y in self.adac_years[key] if period.end < y <= REGISTER_YEAR]
+                overlap += sum(lower <= y <= upper for y in extra)
             if overlap > 0:
                 # Uniform exposure over the observed or proxy interval up to
                 # the fleet reference year. Never count future exposure.
-                years = min(REGISTER_YEAR, period.end) - period.start + 1
+                years = min(REGISTER_YEAR, period.end) - period.start + 1 + len(extra)
                 weights[i] = period.stock * overlap / years
         if not weights.any():
             return None, "no_overlap" if seen else "no_stock_period"
@@ -189,14 +203,19 @@ class VariantTargets:
              100 * (total - fallback) / max(total, 1), fallback, 100 * fallback / max(total, 1),
              dict(counts), counts["mid_age"], survey, 100 * counts["mid_age"] / max(survey, 1))
 
-    def label_periods(self, sources, tier, hsn, tsn, kw):
+    def label_periods(self, sources, tier, hsn, tsn, kw, records):
         """Report the selected dates after the full-stock regional decision."""
         dates = Counter()
         for i, mode in enumerate(sources):
             if tier[i] == "exact" and not mode.startswith("hsn_tsn_"):
-                period = self.periods[hsn[i], tsn[i], kw[i]]
-                sources[i] = f"{mode}_{period.source}"
-                dates[period.source] += 1
+                key = hsn[i], tsn[i], kw[i]
+                source = self.periods[key].source
+                if source == "assignment" and key in self.adac_years:
+                    lower, upper = registration_window(records[i]["age_band"])
+                    if any(lower <= y <= upper for y in self.adac_years[key]):
+                        source = "adac"
+                sources[i] = f"{mode}_{source}"
+                dates[source] += 1
         n = sum(dates.values())
         emit = logger.warning if dates["assignment"] > n / 2 else logger.info
         emit("[fleet_variants] period sources=%s assignment proxy=%d/%d (%.1f%%)",

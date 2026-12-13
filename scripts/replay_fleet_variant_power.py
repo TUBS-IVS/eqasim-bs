@@ -137,6 +137,7 @@ def replay(args):
     # Without a saved baseline, reproduce the older paired engine-only diagnostic.
     if args.baseline is None:
         config["fleet_model_age_matching_enabled"] = False
+    config["fleet_adac_catalogue_enabled"] = not args.no_adac
     meta_file, = args.export.glob("*_meta.json")
     metadata = json.loads(meta_file.read_text(encoding="utf-8"))
     LOG.info("Population export: %s", metadata)
@@ -281,6 +282,7 @@ if __name__ == "__main__":
     parser.add_argument("--report-only", action="store_true", help="Reuse a completed paired replay")
     parser.add_argument("--baseline", type=Path, help="Prior on.parquet for the model-age comparison. "
                         "Omit to reproduce the original ADR-0242 engine-only comparison.")
+    parser.add_argument("--no-adac", action="store_true", help="Reproduce the ADR-0243 pre-ADAC baseline.")
     args = parser.parse_args()
     if not args.report_only:
         if not (args.export and args.geo_root and args.regiostar):

@@ -1,0 +1,51 @@
+dataset: adac_catalogue
+title: ADAC model offering intervals and documented system ratings by type code
+provider: ADAC Autokatalog
+vintage: "2026-12-13"
+geography: Germany
+crs: null
+roles:
+- derived_input
+used_by:
+- braunschweig.synthesis.vehicles.cars.household
+acquisition:
+  method: derived
+  script: scripts/build_adac_catalogue.py
+  source: |
+    https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/
+    Run python scripts/build_adac_catalogue.py with the committed source list
+    scripts/adac_sources.txt and the ADAC links from B24 and B27. Supply
+    --sources FILE to replace the list with one public ADAC vehicle or
+    generation URL per line. A generation URL discovers representative
+    variants through the visible model table. The tool writes extracted
+    facts and individual source URLs, dates and response text SHA-256 digests.
+    Use the same snapshot for all runs in a comparison. The adjacent local
+    adac_pages.jsonl cache permits resuming without refetching completed
+    records. Use --refresh to create a new sample. A change to a page or
+    the generation listing can change the sample. Preserve previous
+    snapshots separately for reproduction.
+storage:
+  expected_path: eqasim-data/data/braunschweig/kba/derived/adac_catalogue.json
+  committed: false
+  local_only: true
+verification:
+  verifier_entry: B28
+  notes: See ADR-0244 and tests/test_fleet_adac.py. Requires the B26 engine and fuel tables.
+requirements:
+  synthesis: optional
+  matsim: not_needed
+  production: required
+licensing:
+  license: ADAC website terms and database rights
+  restricted: true
+  redistribution: restricted
+  notes: |
+    Keep the cache and snapshot local to authorised research use. No website
+    content or vehicle data export is bundled. See https://www.adac.de/impressum/
+    and https://www.adac.de/robots.txt. Check the applicable permissions
+    before expanding collection or sharing data.
+limitations: |
+  Selective public pages, no complete inventory. Model start and end refer
+  to a listed trim and can differ from production dates and registration.
+  Multiple trim levels can carry the same HSN and TSN with different maxima.
+  No inference from summed component power, model title or list price.
