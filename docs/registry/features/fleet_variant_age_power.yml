@@ -27,10 +27,12 @@ code_paths:
 - braunschweig/synthesis/vehicles/variant_power.py
 - scripts/build_fleet_variant_power.py
 - scripts/compare_fleet_variant_power.py
+- scripts/replay_fleet_variant_power.py
 evidence:
   tests:
   - tests/test_fleet_variant_power.py
   - tests/test_run_fleet_stage.py
+  - tests/test_replay_fleet_variant_power.py
   off_path_byte_identical:
     claimed: true
     test: tests/test_fleet_variant_power.py::test_age_and_stock_reweight_whole_records_without_changing_off_path
@@ -46,10 +48,13 @@ validation:
   state: unvalidated
   runs: []
   metric: null
-  note: Synthetic-household calibration evidence is recorded in fleet-variant-power-2026-12-13.
+  note: |
+    Calibration evidence is recorded in fleet-variant-power-2026-12-13
+    for repeated test homes and fleet-variant-power-residents-2026-12-13
+    for the full archived regional population.
 assessment:
   status: pending
   by: null
   date: null
-  pending_reason: Population-level validation requires a representative scenario and independent evidence.
+  pending_reason: The complete resident comparison uses the calibration survey. Independent validation remains open.
   source: ADR-0242

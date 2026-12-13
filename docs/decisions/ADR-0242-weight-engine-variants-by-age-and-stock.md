@@ -57,9 +57,10 @@ rows. Switching it off skips the extra input, grouping and replacement draws.
 
 ## Consequences
 
-The [paired diagnostic](../runs/fleet-variant-power-2026-12-13.yml) uses synthetic
-households. It measures calibration fit, including the remaining diesel mean
-error, and cannot validate the regional population. FZ counts describe stocks
+The [paired diagnostic](../runs/fleet-variant-power-2026-12-13.yml) uses repeated
+test households. The [full regional replay](../runs/fleet-variant-power-residents-2026-12-13.yml)
+uses an archived PopulationSim export. Both measure calibration fit, including
+the remaining diesel mean error. FZ counts describe stocks
 of survivors. The heuristic window can exclude long-running engines. A high
 proxy rate warns about limited period evidence. No model-year precision is
 claimed for the selected catalogue examples. The procedure changes descriptive
