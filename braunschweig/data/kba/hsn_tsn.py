@@ -62,8 +62,10 @@ from __future__ import annotations
 
 import logging
 import os
-from collections import Counter
+import re
+from collections import Counter, defaultdict
 from dataclasses import dataclass, field
+from functools import cached_property
 from typing import Optional
 
 import numpy as np
@@ -213,6 +215,12 @@ def model_family(brand: str, model: str) -> str:
     string. Returns the lower-cased first remaining token, or ``""`` when the
     model is only the brand name.
     """
+    text = _model_tail(brand, model)
+    return _strip_generation_suffix(text.split(" ", 1)[0])
+
+
+def _model_tail(brand: str, model: str) -> str:
+    """Keep the text after the marque, including model codes split across tokens."""
     if model is None:
         return ""
     text = str(model).strip().lower()
@@ -241,9 +249,44 @@ def model_family(brand: str, model: str) -> str:
     if rest and brand and first == str(brand).strip().lower().split(" ")[0]:
         text = rest.strip()
 
-    # 4. First remaining whitespace token.
-    token = text.split(" ", 1)[0] if text else ""
-    return _strip_generation_suffix(token)
+    return text
+
+
+def _technical_family(brand: str, model: str) -> str:
+    """Resolve catalogue spelling and family collisions only for engine matching."""
+    text = _model_tail(brand, model)
+    if brand == "Lynk-Co":
+        text = text.removeprefix("& co ")
+    if brand == "BMW" and text.startswith("i x"):
+        text = "ix" + text[3:]
+    if brand == "VW":
+        text = text.replace("id. ", "id.")
+    if brand == "Seat" and text.startswith("m ii"):
+        text = "mii" + text[4:]
+    first, _, rest = text.partition(" ")
+    family = _strip_generation_suffix(first)
+    second = rest.partition(" ")[0].rstrip(",")
+    if brand == "BMW" and re.fullmatch(r"[1-8][0-9]{2}", first):
+        return first[0] + "er"
+    if brand == "Smart":
+        return family.removeprefix("#")
+    if brand == "Renault" and family in {"r4", "r5"}:
+        return family[1:]
+    # Only join model codes, never ratings such as Enyaq 80 or C 200.
+    if second.isdigit() and (
+        family in {"i", "ix", "ev", "ioniq", "ex", "xc", "bz", "atto", "sealion"}
+        or (brand == "BMW" and family == "x")
+        or (brand == "Audi" and family == "q")
+        or (brand == "Volvo" and family == "c")
+    ):
+        return family + second
+    if family in {"model", "amg"} or (brand == "BYD" and second in {"surf", "u"}):
+        return f"{family} {second}".strip()
+    if brand == "Ford" and family == "transit":
+        submodel = re.search(r"\b(connect|courier|custom)\b", rest)
+        if submodel:
+            return f"{family} {submodel[1]}"
+    return family
 
 
 def _strip_generation_suffix(token: str) -> str:
@@ -425,6 +468,7 @@ class HsnTsnLookup:
     # Diagnostic counters (no-silent-fallback rule).
     _tier_counts: Counter = field(default_factory=Counter)
     _unmapped_brands: Counter = field(default_factory=Counter)
+    _variants: Optional[pd.DataFrame] = field(default=None, repr=False, compare=False)
 
     @classmethod
     def from_data_path(cls, data_path: str) -> "HsnTsnLookup":
@@ -602,7 +646,57 @@ class HsnTsnLookup:
             segment_fuel_pools=segment_fuel_pools,
             brand_model_fuel_pools=brand_model_fuel_pools,
             brand_model_pools=brand_model_pools,
+            _variants=df,
         )
+
+    @cached_property
+    def _technical_pools(self) -> dict[tuple[str, str, str], VariantPool]:
+        """Split ambiguous pools once. Preserve unambiguous direct matches and their draws."""
+        pools = self.brand_model_fuel_pools.copy()
+        if self._variants is None:
+            raise ValueError("Strict matching requires a lookup built from variant rows")
+        rows = defaultdict(list)
+        columns = ["brand", "model", "_family", "fuel"]
+        for i, (brand, model, old, fuel) in enumerate(
+            self._variants[columns].itertuples(index=False, name=None)
+        ):
+            family = _technical_family(brand, model)
+            if old != family:
+                pools.pop((brand, old, fuel), None)
+            if family:
+                rows[brand, family, fuel].append(i)
+        for key, positions in rows.items():
+            if key not in pools:
+                pools[key] = VariantPool.from_group(self._variants.iloc[positions], key[2])
+        return pools
+
+    def _strict_pool(self, brand: Optional[str], model: str, drive: str,
+                     fuels: list[str], segment: Optional[str]) -> tuple[VariantPool, str]:
+        """Prefer the most specific pool with a compatible catalogue fuel."""
+        if brand:
+            family = _technical_family(brand, model)
+            # KBA reports Cupra model lines under SEAT. Cross marques only
+            # for a matching family and fuel, after checking Seat itself.
+            marques = ("Seat", "Cupra") if brand == "Seat" else (brand,)
+            for marque in marques:
+                for fuel in fuels:
+                    pool = self._technical_pools.get((marque, family, fuel))
+                    if pool is not None:
+                        return pool, "exact"
+            for fuel in fuels:
+                pool = self.brand_fuel_pools.get((brand, fuel))
+                if pool is not None:
+                    return pool, "brand"
+        if segment:
+            for fuel in fuels:
+                pool = self.segment_fuel_pools.get((segment, fuel))
+                if pool is not None:
+                    return pool, "segment"
+        for fuel in fuels:
+            pool = self.global_fuel_pools.get(fuel)
+            if pool is not None:
+                return pool, "global"
+        raise ValueError(f"No compatible HSN/TSN variants for {model!r} ({drive}, {fuels})")
 
     def lookup(self, fleet_brand: str, family: str,
                powertrain: Optional[str] = None,
@@ -774,8 +868,8 @@ class HsnTsnLookup:
             top = ", ".join(
                 f"{b}={c}" for b, c in self._unmapped_brands.most_common(10))
             logger.warning(
-                "[hsn_tsn] %d unmapped fleet brand(s) fell back to global "
-                "median (top: %s); add them to FLEET_BRAND_TO_HSN_TSN if a "
+                "[hsn_tsn] %d unmapped fleet brand(s) used segment or global "
+                "fallback (top: %s); add them to FLEET_BRAND_TO_HSN_TSN if a "
                 "HSN/TSN counterpart exists.",
                 len(self._unmapped_brands), top,
             )
@@ -792,7 +886,8 @@ def attach_hsn_tsn(df_vehicles: pd.DataFrame,
                    lookup: Optional[HsnTsnLookup] = None,
                    random_seed: int = 0,
                    keep_tier: bool = True,
-                   *, power_targets: Optional[PowerTargets] = None) -> pd.DataFrame:
+                   *, power_targets: Optional[PowerTargets] = None,
+                   strict_matching: bool = False) -> pd.DataFrame:
     """Attach the five HSN/TSN engine columns to every fleet vehicle.
 
     For each vehicle the matcher looks up (brand, model family, powertrain) and,
@@ -801,7 +896,7 @@ def attach_hsn_tsn(df_vehicles: pd.DataFrame,
     ``displacement_ccm``, ``fuel_detail``, ``hsn``, ``tsn``. Match-tier rates are
     logged (no-silent-fallback rule).
 
-    ``fuel_detail`` is always derived from the vehicle's own ``powertrain`` via
+    By default, ``fuel_detail`` is derived from the vehicle's own ``powertrain`` via
     :data:`POWERTRAIN_TO_FUEL_GROUP`; it is never copied verbatim from the lookup
     record (which may reflect a different fuel for the same model family). This
     ensures a diesel car never carries "Benzin" in ``fuel_detail``.
@@ -832,6 +927,10 @@ def attach_hsn_tsn(df_vehicles: pd.DataFrame,
         variant pools with MiD power targets. Requires ``household_id``, a unique
         ``vehicle_id`` and ``segment``. Adds ``power_source`` independently of
         ``keep_tier``. The original pool draw still advances the legacy stream.
+    strict_matching : distinguish multi-token model codes and require actual
+        catalogue fuel compatibility for known drives. Use the catalogue fuel
+        in ``fuel_detail``. Only ``exact`` indicates a compatible family match.
+        For a missing family, try brand, segment and global in that order.
     """
     record_columns = ["brand", "model", "powertrain"]
     required = set(record_columns)
@@ -862,6 +961,15 @@ def attach_hsn_tsn(df_vehicles: pd.DataFrame,
     )
 
     rng = np.random.default_rng(random_seed)
+    fuels_by_drive = defaultdict(list)
+    if strict_matching:
+        # Import here because feasibility itself uses the upstream family keys.
+        from braunschweig.data.kba.feasible_fuels import FUEL_STRING_TO_POWERTRAIN
+
+        for fuel, drive in FUEL_STRING_TO_POWERTRAIN.items():
+            fuels_by_drive[drive].append(fuel)
+        strict_pools = {}
+        correction_rng = np.random.default_rng(np.random.SeedSequence(random_seed, spawn_key=(1,)))
 
     n = len(df_vehicles)
     power_kw = [0.0] * n
@@ -885,7 +993,8 @@ def attach_hsn_tsn(df_vehicles: pd.DataFrame,
         power_ps[i] = rec.power_ps
         displacement[i] = rec.displacement_ccm
         # A mixed fallback pool's dominant fuel must not override the vehicle's drive.
-        fuel_detail[i] = POWERTRAIN_TO_FUEL_GROUP.get(str(drive).lower()) or rec.fuel_detail
+        fuel_detail[i] = (rec.fuel_detail if strict_matching else
+                          POWERTRAIN_TO_FUEL_GROUP.get(str(drive).lower()) or rec.fuel_detail)
         hsn[i] = rec.hsn
         tsn[i] = rec.tsn
 
@@ -945,13 +1054,31 @@ def attach_hsn_tsn(df_vehicles: pd.DataFrame,
         else:
             rec, vehicle_tier = cached
 
+        # Draw corrections separately after advancing the original stream:
+        # changing to a singleton pool would otherwise shift subsequent draws.
+        fuels = fuels_by_drive.get(str(powertrain).strip().lower()) if strict_matching else None
+        if fuels:
+            strict_key = (brand, model, powertrain, seg_str)
+            if strict_key not in strict_pools:
+                strict_pools[strict_key] = lookup._strict_pool(
+                    canonical_brand(brand), model, powertrain, fuels, seg_str)
+            strict_pool, strict_tier = strict_pools[strict_key]
+            if pool is not strict_pool:
+                pool = strict_pool
+                rec = _draw_record(pool, correction_rng)
+            if vehicle_tier != strict_tier:
+                lookup._tier_counts[vehicle_tier] -= 1
+                lookup._tier_counts[strict_tier] += 1
+                vehicle_tier = strict_tier
+
         if power_targets is not None:
             if vehicle_tier in ("exact", "model"):
                 power_sources.append(f"hsn_tsn_{vehicle_tier}")
             else:
                 weights_key = (id(pool), str(seg_str), str(powertrain))
                 if weights_key not in weights_cache:
-                    weights_cache[weights_key] = _power_weights(power_targets, pool, seg_str, powertrain)
+                    weights_cache[weights_key] = _power_weights(
+                        power_targets, pool, seg_str, powertrain, fuels)
                 weights = weights_cache[weights_key]
                 power_sources.append(weights.source)
                 if weights.target_coverage is not None:
@@ -1033,9 +1160,11 @@ def _accept_regional_power(drive: str, target: float, mask: np.ndarray, power_kw
 
 
 def _power_weights(targets: PowerTargets, pool: Optional[VariantPool],
-                   segment: Optional[str], powertrain: str) -> VariantWeights:
+                   segment: Optional[str], powertrain: str,
+                   fuels: Optional[list[str]] = None) -> VariantWeights:
     # A legacy mixed pool also has a fuel label (its mode).
-    if pool is None or not pool.fuel_specific or pool.fuel_detail != powertrain_to_fuel_group(powertrain):
+    allowed = fuels or [powertrain_to_fuel_group(powertrain)]
+    if pool is None or not pool.fuel_specific or pool.fuel_detail not in allowed:
         return VariantWeights("legacy_no_compatible_pool")
     viable = (np.isfinite(pool.power_kw) & (pool.power_kw > 0)
               & np.isfinite(pool.power_ps) & (pool.power_ps > 0)
@@ -1094,7 +1223,7 @@ def _log_tier_rates_from_column(tier: list[str], unmapped: Counter) -> None:
     if unmapped:
         top = ", ".join(f"{b}={c}" for b, c in unmapped.most_common(10))
         logger.warning(
-            "[hsn_tsn] %d unmapped fleet brand(s) fell back to global median "
+            "[hsn_tsn] %d unmapped fleet brand(s) used segment or global fallback "
             "(top: %s); add them to FLEET_BRAND_TO_HSN_TSN if a HSN/TSN "
             "counterpart exists.", len(unmapped), top,
         )
