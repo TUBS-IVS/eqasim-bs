@@ -219,7 +219,21 @@ def _parking(frame, probs, positions, pairs, seed, household, counts):
     return result
 
 
-def _locations(frame, access, regional, seed):
+def _log_socket_sensitivity(cars, home, socket):
+    counts = (
+        cars.assign(home=home, socket=socket, socket_private=socket & cars.private_parking)
+        .groupby(["holder", "drive"], dropna=False)
+        .agg(n=("drive", "size"), h=("home", "sum"), s=("socket", "sum"),
+             s_private=("socket_private", "sum"))
+    )
+    for (holder, drive), (n, h, s, s_private) in counts.iterrows():
+        LOG.info("[home_parking] socket sensitivity holder=%s drive=%s "
+                 "N=%d H=%d S=%d S_private=%d additional=0.0%%–%.1f%% scenario=%.1f%%–%.1f%%",
+                 "missing" if pd.isna(holder) else holder, drive, n, h, s, s_private,
+                 100 * s / n, 100 * h / n, 100 * (h + s) / n)
+
+
+def _locations(frame, access, regional, seed, *, socket_unknown=False):
     result = np.full(len(frame), "not_applicable", dtype=object)
     plug = frame.drive.isin(["bev", "phev"]).to_numpy(dtype=bool)
     if not plug.any():
@@ -228,38 +242,48 @@ def _locations(frame, access, regional, seed):
     result[plug] = "unknown"
     use = pd.DataFrame(regional["use"])
     groups = _lookup(cars, use, USE_KEYS, HOME_USE, "SrV home use", regional=True)
-    if groups is None:
-        return result
     available = access[plug] == "station"
     home = np.zeros(len(cars), dtype=bool)
     hh, slot = cars.household_id.to_numpy(), cars.car_slot.to_numpy()
-    for pos in np.unique(groups):
-        mask = groups == pos
-        eligible = np.flatnonzero(mask & available)
-        s, h = len(eligible) / mask.sum(), use.at[pos, "home_station"]
-        if s:
-            home[eligible] = [uniform(seed, "home_use", hh[i], slot[i]) < min(1., h / s)
-                              for i in eligible]
-        LOG.info("[home_parking] use=%s/%s plugs=%d station_access=%.5f srv_home_use=%.5f unmet=%.5f sampled=%d",
-                 use.at[pos, "holder"], use.at[pos, "drive"], mask.sum(), s, h, max(0., h - s),
-                 home[mask].sum())
-        # Report each propulsion even where only the pooled holder model was supported.
-        for drive in ("bev", "phev"):
-            subset = mask & cars.drive.eq(drive).to_numpy(dtype=bool)
-            if subset.any():
-                LOG.info("[home_parking] holder=%s drive=%s cars=%d station_access=%d home_use=%d",
-                         use.at[pos, "holder"], drive, subset.sum(), available[subset].sum(), home[subset].sum())
+    if groups is not None:
+        for pos in np.unique(groups):
+            mask = groups == pos
+            eligible = np.flatnonzero(mask & available)
+            s, h = len(eligible) / mask.sum(), use.at[pos, "home_station"]
+            if s:
+                home[eligible] = [uniform(seed, "home_use", hh[i], slot[i]) < min(1., h / s)
+                                  for i in eligible]
+            LOG.info("[home_parking] use=%s/%s plugs=%d station_access=%.5f srv_home_use=%.5f "
+                     "unmet=%.5f sampled=%d",
+                     use.at[pos, "holder"], use.at[pos, "drive"], mask.sum(), s, h, max(0., h - s),
+                     home[mask].sum())
+            # Report each propulsion even where only the pooled holder model was supported.
+            for drive in ("bev", "phev"):
+                subset = mask & cars.drive.eq(drive).to_numpy(dtype=bool)
+                if subset.any():
+                    LOG.info("[home_parking] holder=%s drive=%s cars=%d station_access=%d home_use=%d",
+                             use.at[pos, "holder"], drive, subset.sum(), available[subset].sum(),
+                             home[subset].sum())
+    away_eligible = ~home
+    if socket_unknown:
+        socket = access[plug] == "socket"
+        _log_socket_sensitivity(cars, home, socket)
+        away_eligible &= ~socket
+    if groups is None:
+        return result
     indices = np.flatnonzero(plug)
     result[indices[home]] = "home_station"
+    if socket_unknown and not away_eligible.any():
+        return result
     away = pd.DataFrame(regional["non_home"])
-    groups = _lookup(cars.loc[~home], away, USE_KEYS, NON_HOME, "SrV non-home", regional=True)
+    groups = _lookup(cars.loc[away_eligible], away, USE_KEYS, NON_HOME, "SrV non-home", regional=True)
     if groups is not None:
-        u = np.array([uniform(seed, "away", hh[i], slot[i]) for i in np.flatnonzero(~home)])
-        result[indices[~home]] = np.array(NON_HOME)[_draw(away[list(NON_HOME)].to_numpy()[groups], u)]
+        u = np.array([uniform(seed, "away", hh[i], slot[i]) for i in np.flatnonzero(away_eligible)])
+        result[indices[away_eligible]] = np.array(NON_HOME)[_draw(away[list(NON_HOME)].to_numpy()[groups], u)]
     return result
 
 
-def apply_home_parking(df_cars, data_path, random_seed, *, regional_targets=False):
+def apply_home_parking(df_cars, data_path, random_seed, *, regional_targets=False, socket_unknown=False):
     """Add three categorical columns to real household cars after fleet sampling."""
     result = df_cars.copy()
     if result.empty:
@@ -308,11 +332,12 @@ def apply_home_parking(df_cars, data_path, random_seed, *, regional_targets=Fals
         probs, positions = _parking_probabilities(probs, positions, plug, parking_rates)
     drawn = _parking(frame, probs, positions, regional["pairs"], random_seed, household, counts)
     result["home_parking_type"] = np.array(PARKING)[drawn]
+    frame["private_parking"] = drawn == PARKING.index("private")
 
     def car_count(mask):
         return np.bincount(household[np.asarray(mask, dtype=bool)], minlength=len(ids))
 
-    owners["parking"] = np.where(car_count(drawn == PARKING.index("private")) > 0, "private", "no_private")
+    owners["parking"] = np.where(car_count(frame.private_parking) > 0, "private", "no_private")
     bev, phev = car_count(frame.drive.eq("bev")), car_count(frame.drive.eq("phev"))
     owners["drive"] = np.select([bev > 0, phev > 0], ["bev", "phev"], default="neither")
     positions = _lookup(owners, access, ACCESS_KEYS, ACCESS, access_path.name)
@@ -322,5 +347,6 @@ def apply_home_parking(df_cars, data_path, random_seed, *, regional_targets=Fals
         probs, positions = regional_probabilities(probs, positions, bev, phev, access_rates)
     answers = np.array(ACCESS)[_draw(probs[positions], u)]
     result["home_charging_access"] = answers[household]
-    result["main_charging_location"] = _locations(frame, answers[household], regional, random_seed)
+    result["main_charging_location"] = _locations(
+        frame, answers[household], regional, random_seed, socket_unknown=socket_unknown)
     return result

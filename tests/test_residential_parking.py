@@ -123,6 +123,47 @@ def test_committed_fleet_household_access_and_stable_slots(caplog):
         apply_home_parking(cars.assign(car_slot=0), "eqasim-data/data", 1234)
 
 
+def test_socket_only_location_by_drive_and_holder(caplog):
+    cars = _fleet(200)
+    cars.loc[cars.household_id.mod(2).eq(0), "holder_type"] = "other"
+    prior = apply_home_parking(cars, "eqasim-data/data", 1234)
+    with caplog.at_level(logging.INFO):
+        result = apply_home_parking(cars, "eqasim-data/data", 1234, socket_unknown=True)
+    pd.testing.assert_frame_equal(
+        prior, apply_home_parking(cars, "eqasim-data/data", 1234, socket_unknown=False))
+
+    socket = prior.home_charging_access.eq("socket")
+    plug = cars.powertrain.isin(["bev", "phev"])
+    assert prior.loc[socket & plug, "main_charging_location"].isin(
+        ["public_near_home", "employer", "retail", "charging_park", "other_non_home"]).all()
+    assert result.loc[socket & plug, "main_charging_location"].eq("unknown").all()
+    pd.testing.assert_frame_equal(result.loc[~(socket & plug)], prior.loc[~(socket & plug)])
+    pd.testing.assert_series_equal(result.home_charging_access, prior.home_charging_access)
+    pd.testing.assert_series_equal(result.home_parking_type, prior.home_parking_type)
+    assert result.loc[~plug, "main_charging_location"].eq("not_applicable").all()
+    assert result.groupby("household_id").home_charging_access.nunique().max() == 1
+
+    private = prior.home_parking_type.eq("private")
+    assert (socket & plug & private).any() and (socket & plug & ~private).any()
+    for (holder, drive), group in result.loc[plug].groupby(["holder_type", "powertrain"]):
+        n = len(group)
+        h = group.main_charging_location.eq("home_station").sum()
+        s = socket.loc[group.index].sum()
+        s_private = (socket & private).loc[group.index].sum()
+        assert s > 0
+        assert (f"socket sensitivity holder={holder} drive={drive} N={n} H={h} S={s} "
+                f"S_private={s_private} additional=0.0%–{s / n:.1%} "
+                f"scenario={h / n:.1%}–{(h + s) / n:.1%}") in caplog.text
+
+    caplog.clear()
+    with caplog.at_level(logging.INFO):
+        all_socket = apply_home_parking(cars.loc[socket], "eqasim-data/data", 1234,
+                                       socket_unknown=True)
+    assert all_socket.home_charging_access.eq("socket").all()
+    assert all_socket.loc[plug.loc[socket], "main_charging_location"].eq("unknown").all()
+    assert "SrV non-home" not in caplog.text
+
+
 def test_committed_housing_signal_and_missing_holder_parents():
     cars = _fleet(3000).iloc[::3].drop(columns="holder_type")
 

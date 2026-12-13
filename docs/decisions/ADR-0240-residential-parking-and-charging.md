@@ -132,3 +132,21 @@ Use SHA-256 over seed, v1, fleet_home_parking, operation, household and
 zero-based slot (empty for household draws). Prefix each UTF-8 field with
 its four-byte unsigned big-endian byte length. Divide the first 53 bits by
 2^53. The caller bypasses the function when disabled.
+
+### Socket access and uncertain predominant location
+
+With `fleet_socket_location_unknown_enabled` (default true), BEVs and PHEVs
+in households with an ordinary socket response retain that access response
+and receive `unknown` as their predominant charging location. They skip
+the non-home draw. With the flag disabled, they remain eligible for that
+draw. The station probability, SrV support and household access draw
+stay the same in both settings.
+
+For each actual holder type and powertrain, log the number of plug-ins
+(N), modeled home-station users (H), socket-only plug-ins (S), and how
+many of S were assigned private parking on that vehicle. Report additional
+use from 0 to S/N and a scenario range from H/N to (H+S)/N. The bounds
+represent treating none or all of the socket-only vehicles as predominant
+home users, conditional on the modeled H. Missing SrV support remains
+explicit. The socket response provides no evidence of an installed wallbox
+or of actual charging at the socket.
