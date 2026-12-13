@@ -69,6 +69,13 @@ from typing import Optional
 import numpy as np
 import pandas as pd
 
+from braunschweig.synthesis.vehicles.power import (
+    POWER_BIN_EDGES_KW,
+    PowerTargets,
+    VariantWeights,
+    vehicle_power_rng,
+)
+
 # Relative path of the KBA segment-model CSV inside the synpp ``data_path``.
 KBA_SEGMENT_MODEL_RELATIVE_PATH = os.path.join(
     "braunschweig", "kba", "derived", "kba_segment_model.csv"
@@ -332,6 +339,7 @@ class VariantPool:
     fuel_detail: str       # authoritative fuel string for this pool (already fuel-filtered)
     hsn: np.ndarray
     tsn: np.ndarray
+    fuel_specific: bool = False
 
     @classmethod
     def from_group(cls, group: pd.DataFrame, fuel_detail: str) -> "VariantPool":
@@ -343,12 +351,16 @@ class VariantPool:
             fuel_detail=fuel_detail,
             hsn=group["hsn"].to_numpy(dtype=str),
             tsn=group["tsn"].to_numpy(dtype=str),
+            fuel_specific=bool(group["fuel"].eq(fuel_detail).all()),
         )
 
 
 def _draw_record(pool: VariantPool, rng: np.random.Generator) -> EngineRecord:
     """Draw one variant uniformly from a pool (deterministic via rng)."""
-    i = int(rng.integers(len(pool.power_kw)))
+    return _record_at(pool, int(rng.integers(len(pool.power_kw))))
+
+
+def _record_at(pool: VariantPool, i: int) -> EngineRecord:
     return EngineRecord(pool.power_kw[i], pool.power_ps[i], pool.displacement[i],
                         pool.fuel_detail, pool.hsn[i], pool.tsn[i])
 
@@ -778,7 +790,8 @@ def attach_hsn_tsn(df_vehicles: pd.DataFrame,
                    data_path: Optional[str] = None,
                    lookup: Optional[HsnTsnLookup] = None,
                    random_seed: int = 0,
-                   keep_tier: bool = True) -> pd.DataFrame:
+                   keep_tier: bool = True,
+                   *, power_targets: Optional[PowerTargets] = None) -> pd.DataFrame:
     """Attach the five HSN/TSN engine columns to every fleet vehicle.
 
     For each vehicle the matcher looks up (brand, model family, powertrain) and,
@@ -814,14 +827,27 @@ def attach_hsn_tsn(df_vehicles: pd.DataFrame,
     keep_tier : when ``True`` (default) the diagnostic ``hsn_tsn_match_tier``
         column is kept on the returned frame (handy for analysis / tests); set
         ``False`` to drop it.
+    power_targets : optionally reweight compatible brand, segment and global
+        variant pools with MiD power targets. Requires ``household_id``, a unique
+        ``vehicle_id`` and ``segment``. Adds ``power_source`` independently of
+        ``keep_tier``. The original pool draw still advances the legacy stream.
     """
-    required = {"brand", "model", "powertrain"}
+    record_columns = ["brand", "model", "powertrain"]
+    required = set(record_columns)
+    if power_targets is not None:
+        record_columns.extend(["household_id", "vehicle_id"])
+        required.update((*record_columns, "segment"))
     missing = required - set(df_vehicles.columns)
     if missing:
         raise ValueError(
             f"attach_hsn_tsn: df_vehicles is missing required columns "
             f"{sorted(missing)}"
         )
+    if power_targets is not None and (
+        df_vehicles[["household_id", "vehicle_id"]].isna().any().any()
+        or not df_vehicles["vehicle_id"].is_unique
+    ):
+        raise ValueError("MiD power conditioning requires non-null household and unique vehicle IDs")
     if lookup is None:
         if data_path is None:
             raise ValueError("attach_hsn_tsn: provide either data_path or lookup")
@@ -844,13 +870,18 @@ def attach_hsn_tsn(df_vehicles: pd.DataFrame,
     hsn = [""] * n
     tsn = [""] * n
     tier = [""] * n
+    power_sources: list[str] = []
+    weights_cache: dict[tuple[int, str, str], VariantWeights] = {}
+    target_coverage = candidate_coverage = 0.0
+    uncovered_bins: Counter = Counter()
+    compared = 0
 
     # Cache is ONLY for exact/model tiers (deterministic medians). Pooled tiers
     # (brand/global/segment) are drawn per-vehicle from the variant pool and must
     # NOT be cached (each draw must use the rng so different vehicles get different
     # engines).
     cache: dict[tuple[str, str, str, str], tuple[EngineRecord, str]] = {}
-    records = df_vehicles[["brand", "model", "powertrain"]].to_dict(orient="records")
+    records = df_vehicles[record_columns].to_dict(orient="records")
     for i, row in enumerate(records):
         brand = row["brand"]
         model = row["model"]
@@ -860,6 +891,7 @@ def attach_hsn_tsn(df_vehicles: pd.DataFrame,
         family = model_family(canonical_brand(brand) or "", model)
         # Include segment in cache key so different segments don't share a cache entry.
         key = (str(brand), str(family), str(powertrain), str(seg_str))
+        pool = None
 
         cached = cache.get(key)
         if cached is not None:
@@ -900,6 +932,25 @@ def attach_hsn_tsn(df_vehicles: pd.DataFrame,
         else:
             rec, vehicle_tier = cached
 
+        if power_targets is not None:
+            if vehicle_tier in ("exact", "model"):
+                power_sources.append(f"hsn_tsn_{vehicle_tier}")
+            else:
+                weights_key = (id(pool), str(seg_str), str(powertrain))
+                if weights_key not in weights_cache:
+                    weights_cache[weights_key] = _power_weights(power_targets, pool, seg_str, powertrain)
+                weights = weights_cache[weights_key]
+                power_sources.append(weights.source)
+                if weights.target_coverage is not None:
+                    target_coverage += weights.target_coverage
+                    candidate_coverage += weights.candidate_coverage
+                    uncovered_bins.update(weights.uncovered_bins)
+                    compared += 1
+                if weights.cumulative_weights is not None:
+                    power_rng = vehicle_power_rng(random_seed, row["household_id"], row["vehicle_id"])
+                    cdf = weights.cumulative_weights
+                    rec = _record_at(pool, int(np.searchsorted(cdf, power_rng.random() * cdf[-1], side="right")))
+
         power_kw[i] = rec.power_kw
         power_ps[i] = rec.power_ps
         displacement[i] = rec.displacement_ccm
@@ -919,6 +970,10 @@ def attach_hsn_tsn(df_vehicles: pd.DataFrame,
     out["hsn"] = hsn
     out["tsn"] = tsn
     out["hsn_tsn_match_tier"] = tier
+    if power_targets is not None:
+        out["power_source"] = power_sources
+        _log_power_sources(power_sources, compared, target_coverage, candidate_coverage,
+                           uncovered_bins)
 
     # Log the per-vehicle tier rates from the attached column (authoritative;
     # independent of the lookup's own internal counter, which the spec-cache
@@ -928,6 +983,42 @@ def attach_hsn_tsn(df_vehicles: pd.DataFrame,
     if not keep_tier:
         out = out.drop(columns="hsn_tsn_match_tier")
     return out
+
+
+def _power_weights(targets: PowerTargets, pool: Optional[VariantPool],
+                   segment: Optional[str], powertrain: str) -> VariantWeights:
+    # A legacy mixed pool also has a fuel label (its mode).
+    if pool is None or not pool.fuel_specific or pool.fuel_detail != powertrain_to_fuel_group(powertrain):
+        return VariantWeights("legacy_no_compatible_pool")
+    viable = (np.isfinite(pool.power_kw) & (pool.power_kw > 0)
+              & np.isfinite(pool.power_ps) & (pool.power_ps > 0)
+              & np.isfinite(pool.displacement) & (pool.displacement >= 0)
+              & ~np.isin(pool.hsn, ("", "nan")) & ~np.isin(pool.tsn, ("", "nan")))
+    if not viable.any():
+        return VariantWeights("legacy_no_compatible_pool")
+    return targets.weights_for(segment, powertrain, pool.power_kw, viable)
+
+
+def _log_power_sources(sources: list[str], compared: int,
+                       target_coverage: float, candidate_coverage: float,
+                       uncovered_bins: Counter) -> None:
+    counts = Counter(sources)
+    conditioned = counts["mid_segment_powertrain"] + counts["mid_segment"]
+    fallback = sum(count for source, count in counts.items() if source.startswith("legacy_"))
+    weak = conditioned + fallback
+    if not weak:
+        logger.info("[fleet_power] no weak matches among %d vehicles", len(sources))
+        return
+    uncovered = 1 - target_coverage / compared if compared else None
+    uncovered_ranges = {f"{POWER_BIN_EDGES_KW[i]}-{POWER_BIN_EDGES_KW[i + 1]}": count
+                        for i, count in sorted(uncovered_bins.items())}
+    emit = logger.warning if fallback > conditioned or (uncovered is not None and uncovered > 0.5) else logger.info
+    emit("[fleet_power] conditioned %d/%d weak matches (%.1f%%), fallback %d (%.1f%%), "
+         "source counts %s; compared %d/%d, mean uncovered target mass %s, mean candidate coverage %s; "
+         "uncovered target bins in kW (affected vehicles) %s",
+         conditioned, weak, 100 * conditioned / weak, fallback, 100 * fallback / weak,
+         dict(counts), compared, weak, f"{uncovered:.1%}" if compared else "n/a",
+         f"{candidate_coverage / compared:.1%}" if compared else "n/a", uncovered_ranges)
 
 
 def _log_tier_rates_from_column(tier: list[str], unmapped: Counter) -> None:

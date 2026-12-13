@@ -1,0 +1,40 @@
+dataset: mid2023_power
+title: MiD 2023 B1 reported engine-power distributions for household cars
+provider: derived in-repo from BMDV / infas MiD 2023 B1 Autos microdata
+vintage: MiD 2023 B1, standard codebook v1.1
+geography: Germany (national survey)
+crs: null
+roles:
+- derived_input
+used_by:
+- braunschweig.synthesis.vehicles.cars.household
+acquisition:
+  method: derived
+  source: |
+    Run python scripts/build_mid_power.py [--mid-path PATH] [--data-path PATH].
+    The default source is the Autos file in the registered sibling popsimprep
+    location in mid2023_b1.yml. An override may be the Autos file or its CSV directory.
+    The builder uses A_KW, A_PS, A_GEW, seg_kba and A_ANTRIEB with H_ID and A_ID
+    for screening, household support and the household holdout. The CSV and adjacent
+    mid2023_power.audit.json record the release and source SHA-256. The audit also
+    records exclusions, coverage and household-clustered holdout comparisons.
+  script: scripts/build_mid_power.py
+storage:
+  expected_path: eqasim-data/data/braunschweig/kba/derived/mid2023_power.csv
+  committed: false
+  local_only: true
+verification:
+  verifier_entry: null
+requirements:
+  synthesis: optional
+  matsim: not_needed
+  production: optional
+licensing:
+  license: Aggregate of restricted scientific-use data (MiD usage agreement)
+  restricted: true
+  redistribution: restricted
+limitations: |
+  National survey responses for supported power bins, weighted by A_GEW. The
+  finer cells are screened against the segment parent on a held-out household
+  sample. Bin shares are conditional on supported bins. Raw keys and records
+  remain at the source. Keep these artifacts local subject to the source terms.
