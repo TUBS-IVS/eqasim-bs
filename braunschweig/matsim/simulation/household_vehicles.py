@@ -8,6 +8,9 @@ CLASSES = tuple(
         "HouseholdCoordinator", "HouseholdDayChoice", "HouseholdVehicleQSimModule",
         "HouseholdCarTripConstraint", "HouseholdVehicleConfigGroup",
     )
+) + (
+    "org/eqasim/core/standalone_mode_choice/StandaloneModeChoicePerformer$AfterChoice.class",
+    "org/matsim/core/config/ConfigUtils.class",
 )
 
 
@@ -15,7 +18,8 @@ def apply(path, jar, ev_pricing):
     with zipfile.ZipFile(jar) as archive:
         missing = sorted(set(CLASSES) - set(archive.namelist()))
     if missing:
-        raise RuntimeError(f"Household vehicle sharing requires a compatible eqasim-java-bs jar, missing {missing}")
+        raise RuntimeError(
+            f"Household vehicle sharing requires a standalone eqasim-java-bs jar (-Pstandalone), missing {missing}")
     module = "DiscreteModeChoice"
     tours = config_modules.read_param(path, module, "tourConstraints")
     trips = config_modules.read_param(path, module, "tripConstraints")

@@ -74,8 +74,11 @@ def test_sharing_requires_matching_jar_and_preserves_existing_constraints(tmp_pa
         '\t</module>\n</config>\n')
     jar = tmp_path / "eqasim.jar"
     original = config.read_bytes()
-    with zipfile.ZipFile(jar, "w"):
-        pass
+    # The regular Maven verify jar has the regional classes but no bundled MATSim.
+    with zipfile.ZipFile(jar, "w") as archive:
+        for entry in sharing.CLASSES:
+            if entry.startswith("org/eqasim/braunschweig/"):
+                archive.writestr(entry, b"")
     with pytest.raises(RuntimeError, match="Household"):
         sharing.apply(config, jar, True)
     assert config.read_bytes() == original
