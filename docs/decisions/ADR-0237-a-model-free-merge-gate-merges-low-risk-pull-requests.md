@@ -107,9 +107,10 @@
   ready, #766 waiting for two findings, seven manual), and the calls to GitHub ran against a fake. Not verified,
   because they need the token and the workflow on `main`: that a fine-grained token with these two permissions may
   merge; that the environment admits runs of the `pull_request_target` and `workflow_run` triggers (their ref is
-  `main`); that the workflow token may read an author's permission on the repository (a maintainer's token may);
-  that a merge by the token starts the workflows on `main`. Each of these fails closed: the run fails and nothing
-  merges.
+  `main`); that a merge by the token starts the workflows on `main`. Each of these fails closed: the run fails and nothing
+  merges. Verified since: the workflow token may read an author's permission on the repository. Run 49179555122
+  (`workflow_dispatch` on `main`, 2026-12-13, without the gate's token) classed #769 automatic and ready, which needs
+  that read; the workflow declares the same token permissions for every trigger.
 - **Every gate run is recorded as a deployment** to the environment `merge-gate`, which fills that list of the
   repository. That is the price of a secret only `main` can read.
 - **A merge can be missed, never forced.** When the run after the last finished check fails, the pull request stays
