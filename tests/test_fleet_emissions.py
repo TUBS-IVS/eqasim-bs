@@ -39,6 +39,20 @@ def test_later_versions_do_not_describe_earlier_cars_or_fill_an_offering_gap():
     assert view.groups(KEY, "10_to_14") == ()
 
 
+def test_headline_support_when_the_sampler_has_no_substage_for_this_car():
+    match = evidence().match(KEY, "under_5")
+    assert match.status("euro6") == "multiple_groups"
+    assert match.status("euro6ab") == "conflict"
+    assert evidence(("36AP",)).match(KEY, "under_5").code_for("euro6") == "36AP"
+
+
+def test_adac_can_add_a_new_code_in_a_band_with_assignment_support():
+    view = evidence(("36DG", "36EA"), period=Period(1, 2020, 2021, "assignment"), years=(2024,))
+    match = view.match(KEY, "under_5")
+    assert match.period == "assignment+adac"
+    assert set(match.codes) == {"36DG", "36EA"}
+
+
 def test_supplement_only_extends_an_assignment_proxy_and_preserves_gaps():
     for source in ("assignment", "engine", "generation"):
         view = evidence(("36DG",), period=Period(1, 2017, 2018, source), years=(2020, 2022))

@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from braunschweig.data.kba import fleet_tables, hsn_tsn
 from braunschweig.data.kba.feasible_fuels import FUEL_STRING_TO_POWERTRAIN
 from braunschweig.data.kba.vehicle_emissions import STAGES
-from braunschweig.synthesis.vehicles.variant_power import registration_window
+from braunschweig.synthesis.vehicles.variant_power import registration_window, supports
 
 LOG = logging.getLogger(__name__)
 # No evidence specific to these variants of Euro 6e in the 2024 register.
@@ -50,12 +50,12 @@ class Match:
 
     def code_for(self, label):
         # A simulated label does not disambiguate several legal versions.
-        return self.codes[0] if len(self.codes) == 1 and label in self.groups else ""
+        return self.codes[0] if len(self.codes) == 1 and supports(self.groups, label) else ""
 
     def status(self, label):
         if self.reason:
             return self.reason
-        if label not in self.groups:
+        if not supports(self.groups, label):
             return "conflict"
         if len(self.codes) == 1:
             return "unique_code"
@@ -115,9 +115,12 @@ class Evidence:
         # Match the stock prior: only actual additional ADAC offering years
         # extend assignment proxies. Never bridge a gap between listings.
         years = set(range(max(lower, period.start), min(upper, period.end) + 1))
-        origin = period.source if years else "adac"
+        origin = period.source
         if period.source == "assignment":
-            years.update(y for y in self.targets.adac_years.get(key, ()) if period.end < y and lower <= y <= upper)
+            extra = {y for y in self.targets.adac_years.get(key, ()) if period.end < y and lower <= y <= upper}
+            if extra:
+                origin = "assignment+adac" if years else "adac"
+                years.update(extra)
         if not years:
             return Match(fuel, source, "undated")
         candidates = set(codes) - FUTURE

@@ -30,8 +30,9 @@ def _support(cars, allowed):
     sub = full >> len(HEADLINES)
     head = full & ((1 << len(HEADLINES)) - 1)
     head[sub != 0] |= 1 << EURO6
-    hybrid = cars.powertrain.isin(["hybrid", "phev"]).to_numpy()
-    full[hybrid] = head[hybrid]
+    # A missing substage can only be checked at headline resolution. A
+    # detailed packet still checks its individual substage bit below.
+    full |= head
     return full, head, sub
 
 

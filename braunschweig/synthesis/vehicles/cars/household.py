@@ -764,7 +764,7 @@ def validate(context):
                         inputs.extend([variant_power.MODEL_TABLE, power.PLUG_IN_SUPPLEMENT])
                         if context.config("fleet_adac_catalogue_enabled"):
                             inputs.append(adac.TABLE)
-                        if context.config("fleet_kba_emissions_enabled"):
+                        if context.config("fleet_consistency_v2") and context.config("fleet_kba_emissions_enabled"):
                             inputs.append(vehicle_emissions.TABLE)
                     else:
                         inputs.append(variant_power.TABLE)
@@ -1010,7 +1010,7 @@ def execute(context):
                         age_margins=match_age and context.config("fleet_power_age_margins_enabled"))
                 if match_age:
                     codes = (vehicle_emissions.read(root / vehicle_emissions.TABLE)
-                             if context.config("fleet_kba_emissions_enabled") else None)
+                             if consistency_v2 and context.config("fleet_kba_emissions_enabled") else None)
                     lookup = hsn_tsn.HsnTsnLookup.from_data_path(
                         fleet_data_path, fuel_codes=variants.fuel_codes, emissions=codes)
                     if context.config("fleet_adac_catalogue_enabled"):
@@ -1018,7 +1018,7 @@ def execute(context):
                         variants = replace(variants, adac_years=catalogue.years)
                     if codes is not None:
                         evidence = emission_evidence.Evidence(
-                            codes, variants, substages=euro6_substage and consistency_v2)
+                            codes, variants, substages=euro6_substage)
                     df_spec = model_age.match_models(df_spec, variants, lookup, random_seed)
             df_spec = hsn_tsn.attach_hsn_tsn(
                 df_spec, data_path=fleet_data_path, random_seed=random_seed,

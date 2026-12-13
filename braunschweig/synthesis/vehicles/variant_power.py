@@ -29,7 +29,7 @@ CUTS_KW = (65, 100, 130, 180)
 DRIVES = ("petrol", "diesel")
 
 
-def _supports(groups, label):
+def supports(groups, label):
     """Without a drawn substage any Euro 6 group supports the headline."""
     return label in groups or (label == "euro6" and any(g in EURO6_SUBSTAGE_LABELS for g in groups))
 
@@ -377,12 +377,12 @@ class VariantTargets:
                     if not supported or group == "other":
                         counts["unresolved"] += 1
                         continue
-                    if _supports(supported, group):
+                    if supports(supported, group):
                         counts["compatible"] += 1
                         continue
                     if (rating, group) not in alternatives:
                         candidates = [j for j in np.flatnonzero((prior > 0) & (pool.power_kw == rating))
-                                      if _supports(allowed((pool.hsn[j], pool.tsn[j], rating), band), group)]
+                                      if supports(allowed((pool.hsn[j], pool.tsn[j], rating), band), group)]
                         alternatives[rating, group] = candidates, np.cumsum(prior[candidates])
                     candidates, cdf = alternatives[rating, group]
                     if not candidates:

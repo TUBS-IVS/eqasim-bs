@@ -23,6 +23,14 @@ def _cars(*groups, drive="petrol"):
     return pd.DataFrame(rows, index=range(10, 10 + len(rows)))
 
 
+def test_missing_substage_uses_headline_without_erasing_known_conflicts(caplog):
+    cars = _cars("euro6", "euro6ab")
+    with caplog.at_level(logging.INFO):
+        result, _ = reconcile(cars, [("euro6d",), ("euro6d",)], 1234)
+    assert "supported=1 " in caplog.text and "unresolved=1 " in caplog.text
+    pd.testing.assert_frame_equal(cars, result)
+
+
 def test_headlines_stay_in_age_band_but_substages_can_cross_bands(caplog):
     cars = _cars("euro5", "euro6ab", "euro6d", "euro6dtemp", "euro6d")
     cars.loc[[12, 14], ["age_band", "age"]] = ["under_5", 2]

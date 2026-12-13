@@ -380,6 +380,18 @@ def test_stage_execute_produces_valid_fleet(default_run):
 # 2. The produced frames write a valid MATSim vehicles file (stage -> writer).
 # --------------------------------------------------------------------------- #
 @_needs_hsn_tsn_lookup
+def test_legacy_consistency_path_skips_b29_even_with_electric_cars():
+    config = {"fleet_consistency_v2": False, "random_seed": 5}
+    ctx = _stub(config)
+    assert "fleet_emissions.json" not in hh.validate(ctx)["fleet_inputs"]
+    expected = hh.execute(_stub({**config, "fleet_kba_emissions_enabled": False}))
+    actual = hh.execute(ctx)
+    assert actual[1].powertrain.eq("bev").any()
+    for before, after in zip(expected, actual):
+        pd.testing.assert_frame_equal(before, after)
+
+
+@_needs_hsn_tsn_lookup
 def test_disabled_substage_keeps_b29_at_headline_resolution():
     _, vehicles = hh.execute(_stub({"fleet_euro6_substage": False}))
     cars = vehicles.loc[vehicles.type_id.ne("default_car")]
