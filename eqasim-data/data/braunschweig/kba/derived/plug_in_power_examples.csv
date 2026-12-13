@@ -1,0 +1,25 @@
+# Selected German catalogue examples reviewed on 2026-12-13 using public ADAC technical data.
+# Each source links to the documented variant. HSN, TSN, model family, fuel and input kW were checked against the local catalogue.
+# engine_power_kw is the catalogue's rated electric power for BEVs and the combustion engine power for PHEVs.
+# peak_power_kw is the published maximum for BEVs and the manufacturer's maximum combined system output for PHEVs.
+# Use as catalogue examples for matching records. Coverage is selective, and model year, trim and software options can affect power.
+hsn,tsn,powertrain,engine_power_kw,peak_power_kw,source_url
+0588,BZK,bev,70,150,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/audi/q4-e-tron/fz/320188/
+0588,CDS,phev,110,150,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/audi/a3/8y-facelift/345211/
+0588,CDT,phev,130,200,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/audi/a3/8y-facelift/337728/
+0588,CDU,phev,110,150,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/audi/a3/8y-facelift/337727/
+0603,CSK,phev,110,150,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/vw/tiguan/iii/333000/
+0603,CTP,phev,110,150,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/vw/passat/b9/333678/
+0603,CTQ,phev,130,200,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/vw/passat/b9/333684/
+0603,CUA,bev,89,210,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/vw/id3/1generation-facelift/335652/
+0603,CUB,bev,90,250,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/vw/id7/1generation/335716/
+0603,CUN,bev,89,240,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/vw/id3/1generation-facelift/336644/
+1349,AFH,bev,28,150,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/hyundai/kona/1generation-facelift/318873/
+1349,AFI,bev,26,100,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/hyundai/kona/1generation-facelift/319406/
+1889,AGF,bev,62,115,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/opel/mokka/b/331120/
+2222,BQI,phev,150,230,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/mercedes-benz/e-klasse-und-vorgaengerbaureihen/214/341534/
+2525,AAM,bev,62,115,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/opel/mokka/b/331120/
+7593,ATX,phev,110,150,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/seat/leon/kl/338242/
+7593,AUA,phev,110,150,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/seat/leon/kl/341154/
+8004,AWS,bev,70,150,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/skoda/enyaq/1generation/314881/
+8252,AIP,bev,26,100,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/hyundai/kona/1generation-facelift/319406/
