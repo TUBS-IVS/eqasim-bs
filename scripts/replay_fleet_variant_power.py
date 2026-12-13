@@ -138,6 +138,7 @@ def replay(args):
     if args.baseline is None:
         config["fleet_model_age_matching_enabled"] = False
     config["fleet_adac_catalogue_enabled"] = not args.no_adac
+    config["fleet_kba_emissions_enabled"] = not args.no_kba_emissions
     if args.no_power_age_margins:
         config["fleet_power_age_margins_enabled"] = False
     meta_file, = args.export.glob("*_meta.json")
@@ -162,6 +163,10 @@ def replay(args):
     cars["household_id"] = cars.household_id.astype("int64")
     keys = ["household_id", "vehicle_id", "segment", "brand", "model", "powertrain", "age_band"]
     cols = ["engine_power_kw", "peak_power_kw", "power_source", "hsn", "tsn"]
+    cols += ["economic_status", "euro_class", "type_id", "hbefa_emission", "fuel_detail",
+             "engine_power_basis", "peak_power_source"]
+    cols += [key for key in cars if key.startswith("kba_") or key in
+             ("euro6_substage", "euro_before_kba", "catalogue_fuel", "hbefa_proxy")]
     args.output.mkdir(parents=True, exist_ok=True)
     on = cars[keys + ["kreis_ags5", "hsn_tsn_match_tier", *cols]].reset_index(drop=True)
     on.to_parquet(args.output / "on.parquet", index=False)
@@ -183,7 +188,8 @@ def replay(args):
             args.data_path, regional=config["fleet_regional_power_enabled"], separate_plug_in_power=True))
     before = power.attach_plug_in_power(before, args.data_path / fleet_tables.KBA_SUBDIR / power.PLUG_IN_POWER_FILE)
     pd.testing.assert_frame_equal(before[keys + ["hsn_tsn_match_tier"]], on[keys + ["hsn_tsn_match_tier"]])
-    before[["vehicle_id", *cols]].to_parquet(args.output / "off.parquet", index=False)
+    before[["vehicle_id", "engine_power_kw", "peak_power_kw", "power_source", "hsn", "tsn"]].to_parquet(
+        args.output / "off.parquet", index=False)
     LOG.info("Paired %d vehicles. Changed %d HSN/TSN codes.", len(on),
              ((on.hsn != before.hsn) | (on.tsn != before.tsn)).sum())
 
@@ -195,6 +201,14 @@ def validate_model_pair(before, after):
     keys = ["kreis_ags5", "segment", "powertrain", "brand", "model"]
     pd.testing.assert_series_equal(before.groupby(keys, dropna=False).size(),
                                    after.groupby(keys, dropna=False).size())
+    # Older ADR-0243–0245 replays did not export the Euro packet.
+    if "euro_class" in before:
+        stock = ["kreis_ags5", "segment", "powertrain", "economic_status"]
+        for categories in (["age_band", "euro_class"], ["euro6_substage"]):
+            if categories[0] in before:
+                keys = stock + categories
+                pd.testing.assert_series_equal(before.groupby(keys, dropna=False).size(),
+                                               after.groupby(keys, dropna=False).size())
 
 
 def _distribution(kw, weights=None):
@@ -285,6 +299,8 @@ if __name__ == "__main__":
     parser.add_argument("--baseline", type=Path, help="Prior on.parquet for the model-age comparison. "
                         "Omit to reproduce the original ADR-0242 engine-only comparison.")
     parser.add_argument("--no-adac", action="store_true", help="Disable the ADAC input (ADR-0244).")
+    parser.add_argument("--no-kba-emissions", action="store_true",
+                        help="Reproduce the pre-B29 inventory with Euro labels and type IDs.")
     parser.add_argument("--no-power-age-margins", action="store_true",
                         help="Reproduce ADR-0244, or ADR-0243 with --no-adac.")
     args = parser.parse_args()

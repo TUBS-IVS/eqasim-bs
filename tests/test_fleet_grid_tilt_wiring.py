@@ -473,6 +473,7 @@ def test_missing_ev_grid_csv_logs_exactly_one_warning(monkeypatch, caplog):
               "fleet_variant_age_power_enabled": False,
               "fleet_model_age_matching_enabled": False,
               "fleet_adac_catalogue_enabled": False,
+              "fleet_kba_emissions_enabled": False,
               "fleet_power_age_margins_enabled": False,
               "fleet_power_conditioning_enabled": False,
               "fleet_regional_power_enabled": False,

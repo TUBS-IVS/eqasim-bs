@@ -1,0 +1,103 @@
+"""KBA evidence on final, dated household variants."""
+
+import pandas as pd
+import pytest
+
+from braunschweig.synthesis.vehicles.variant_power import Period, VariantTargets
+
+KEY = ("0603", "CJB", 110)
+TOURAN = ("36AG", "36DG", "36AP", "36EA", "36EB")
+
+
+def evidence(codes=TOURAN, *, fuel="0001", period=Period(56, 2019, 2024, "engine"),
+             years=(), substages=True):
+    from braunschweig.synthesis.vehicles.emission_evidence import Evidence
+
+    targets = VariantTargets({KEY: period}, {}, adac_years={KEY: set(years)})
+    return Evidence({KEY: {fuel: codes}}, targets, substages=substages)
+
+
+def test_touran_uses_registration_limits_without_guessing_a_precise_code():
+    view = evidence()
+    assert set(view.groups(KEY, "under_5")) == {"euro6dtemp", "euro6d"}
+    match = view.match(KEY, "under_5")
+    assert set(match.codes) == {"36DG", "36AP", "36EA"}
+    assert match.code_for("euro6d") == ""
+    assert match.code_for("euro6dtemp") == ""
+    assert "euro6e" in match.stages
+    assert view.groups(KEY, "10_to_14") == ()
+    assert view.groups(("0603", "CJB", 150), "under_5") == ()
+    assert evidence(substages=False).groups(KEY, "under_5") == ("euro6",)
+
+
+def test_later_versions_do_not_describe_earlier_cars_or_fill_an_offering_gap():
+    view = evidence(("36W0", "36EA"), period=Period(1, 2014, 2014, "engine"))
+    assert view.match(KEY, "10_to_14").codes == ("36W0",)
+    view = evidence(("36DG",), period=Period(1, 2015, 2016, "assignment"), years=(2019,))
+    assert view.match(KEY, "5_to_9").codes == ("36DG",)
+    view = evidence(("36ZA",), period=Period(1, 2010, 2011, "assignment"), years=(2013, 2015))
+    assert view.groups(KEY, "10_to_14") == ()
+
+
+def test_supplement_only_extends_an_assignment_proxy_and_preserves_gaps():
+    for source in ("assignment", "engine", "generation"):
+        view = evidence(("36DG",), period=Period(1, 2017, 2018, source), years=(2020, 2022))
+        expected = ("euro6dtemp",) if source == "assignment" else ()
+        assert view.groups(KEY, "under_5") == expected
+    view = evidence(("36DG",), period=Period(1, 2017, 2018, "assignment"), years=(2022,))
+    assert view.groups(KEY, "under_5") == ()
+
+
+@pytest.mark.parametrize("codes, reason", [
+    (("36EB", "36EC"), "future_only"),
+    (("36AG",), "expired"),
+    (("36EA", "36XX"), "incomplete_map"),
+])
+def test_unresolved_codes_do_not_force_a_label(codes, reason):
+    match = evidence(codes).match(KEY, "under_5")
+    assert not match.groups and match.reason == reason
+    assert match.code_for("euro6d") == ""
+
+
+def test_audit_freezes_weak_keys_and_counts_diesel_plug_in_proxy():
+    view = evidence(("36AP",), fuel="0026")
+    cars = pd.DataFrame({
+        "vehicle_id": ["a", "b", "c"], "hsn": "0603", "tsn": "CJB", "engine_power_kw": 110,
+        "peak_power_kw": 180, "powertrain": "phev", "age_band": "under_5",
+        "fuel_detail": "Diesel/Elektro Plug-in",
+        "hsn_tsn_match_tier": ["exact", "brand", "exact"], "euro_class": ["euro6", "euro6", "euro5"],
+    })
+    matches = view.for_cars(cars)
+    assert [m.groups for m in matches] == [("euro6",), (), ("euro6",)]
+    view.audit(cars, matches, cars.euro_class, {KEY: "Benzin"})
+    assert cars.kba_emission_code.tolist() == ["36AP", "", ""]
+    assert cars.kba_emission_status.tolist() == ["unique_code", "weak", "conflict"]
+    assert cars.hbefa_proxy.iloc[0] == "diesel_phev_as_petrol_phev"
+    assert cars.catalogue_fuel.tolist() == ["Benzin"] * 3
+    assert cars.peak_power_kw.eq(180).all()
+
+
+def test_single_group_is_distinct_from_single_code_and_6c_is_preserved():
+    view = evidence(("36ZA", "36AA"), period=Period(10, 2017, 2018, "engine"))
+    match = view.match(KEY, "5_to_9")
+    assert match.groups == ("euro6ab",)
+    assert match.stages == ("euro6c",)
+    assert match.code_for("euro6ab") == ""
+
+
+def test_unclassified_drive_never_inherits_a_representative_engine_group():
+    view = evidence()
+    cars = pd.DataFrame([dict(hsn="0603", tsn="CJB", engine_power_kw=110,
+                              age_band="under_5", hsn_tsn_match_tier="exact", powertrain="other")])
+    assert view.for_cars(cars)[0].reason == "unknown_drive"
+    with pytest.raises(ValueError, match="fuel"):
+        view.for_cars(cars.assign(powertrain="diesel"))
+
+
+def test_catalogue_only_diesel_phev_is_still_disclosed_as_a_proxy():
+    view = evidence()
+    cars = pd.DataFrame([dict(hsn="9999", tsn="XXX", engine_power_kw=110, euro_class="euro6",
+                              age_band="under_5", hsn_tsn_match_tier="exact", powertrain="phev",
+                              fuel_detail="Diesel/Elektro Plug-in")])
+    view.audit(cars, view.for_cars(cars), cars.euro_class, {})
+    assert cars.hbefa_proxy.item() == "diesel_phev_as_petrol_phev"

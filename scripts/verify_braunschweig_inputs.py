@@ -357,6 +357,14 @@ INPUTS: List[Input] = [
         optional=True,
     ),
 
+    Input(
+        name="B29 KBA fuel and emission codes by type key and rated power",
+        rel_path="braunschweig/kba/derived/fleet_emissions.json",
+        source="Run python scripts/build_fleet_emissions.py with the reviewed KBA SV 2.2.1 and SV 1 PDFs.",
+        notes="Required when fleet_kba_emissions_enabled and age-aware model matching are active.",
+        optional=True,
+    ),
+
     # --- C: Preprocessed ALKIS / ATKIS / OSM parquets ---------------------
     Input(
         name="C1  ALKIS buildings preprocessed parquet",

@@ -26,6 +26,19 @@ def test_model_replay_accepts_local_permutation_but_rejects_district_drift():
         validate_model_pair(cars, cars.assign(model=["Golf", "Golf", "Polo"]))
 
 
+def test_model_replay_preserves_headlines_by_age_and_substages_across_ages():
+    cars = pd.DataFrame(dict(vehicle_id=list("abc"), household_id=[1, 1, 2],
+                             kreis_ags5="03101", segment="minis", powertrain="petrol",
+                             age_band=["under_5", "5_to_9", "5_to_9"], brand="VW", model="Up",
+                             economic_status="high", euro_class=["euro6", "euro6", "euro5"],
+                             euro6_substage=["euro6d", "euro6ab", "not_applicable"]))
+    validate_model_pair(cars, cars.assign(euro6_substage=["euro6ab", "euro6d", "not_applicable"]))
+    with pytest.raises(AssertionError):
+        validate_model_pair(cars, cars.assign(euro_class=["euro5", "euro6", "euro6"]))
+    with pytest.raises(AssertionError):
+        validate_model_pair(cars, cars.assign(euro6_substage=["euro6d", "euro6d", "not_applicable"]))
+
+
 def test_restore_original_municipality_across_boundary_geocoding_differences():
     homes = pd.DataFrame({"household_id": range(6), "number_of_cars": [1, 1, 1, 1, 1, 0],
                           "commune_id": ["03101000", "03101000", None, "03102000", "03102000", None]})

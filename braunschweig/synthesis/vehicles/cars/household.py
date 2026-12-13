@@ -86,10 +86,10 @@ import pandas as pd
 from braunschweig import synpp_tokens
 from braunschweig.data.bbsr import regiostar as _regiostar
 from braunschweig.data.bbsr.regiostar import ars_to_ags8
-from braunschweig.data.kba import fleet_tables, hsn_tsn
+from braunschweig.data.kba import fleet_tables, hsn_tsn, vehicle_emissions
 from braunschweig.popsim.fallback_rates import FALLBACK_WARN_THRESHOLD, log_fallback_rate
 from braunschweig.synthesis.vehicles import age_assignment, holder, power, residential_parking
-from braunschweig.synthesis.vehicles import adac, model_age, variant_power
+from braunschweig.synthesis.vehicles import adac, emission_assignment, emission_evidence, model_age, variant_power
 from braunschweig.synthesis.vehicles import fleet_sampling_de as fleet
 
 # Helpers whose code this stage runs: synpp hashes only this module's source, so their
@@ -99,7 +99,7 @@ from braunschweig.synthesis.vehicles import fleet_sampling_de as fleet
 # ``braunschweig.data.bbsr.regiostar`` imported as a library (``ars_to_ags8``): the DAG edge
 # covers its output, not this code (ADR-0194).
 _HELPER_MODULES = (hsn_tsn, fleet, _regiostar, age_assignment, holder, power, residential_parking,
-                   variant_power, model_age, adac)
+                   variant_power, model_age, adac, vehicle_emissions, emission_evidence, emission_assignment)
 _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.data.kba.feasible_fuels",
     "braunschweig.data.kba.fleet_tables",
@@ -668,6 +668,7 @@ def configure(context):
     context.config("fleet_variant_age_power_enabled", True)
     context.config("fleet_model_age_matching_enabled", True)
     context.config("fleet_adac_catalogue_enabled", True)
+    context.config("fleet_kba_emissions_enabled", True)
     context.config("fleet_power_age_margins_enabled", True)
     context.config("fleet_regional_power_enabled", True)
     context.config("fleet_strict_engine_matching_enabled", True)
@@ -763,6 +764,8 @@ def validate(context):
                         inputs.extend([variant_power.MODEL_TABLE, power.PLUG_IN_SUPPLEMENT])
                         if context.config("fleet_adac_catalogue_enabled"):
                             inputs.append(adac.TABLE)
+                        if context.config("fleet_kba_emissions_enabled"):
+                            inputs.append(vehicle_emissions.TABLE)
                     else:
                         inputs.append(variant_power.TABLE)
                 if context.config("fleet_regional_power_enabled"):
@@ -992,6 +995,7 @@ def execute(context):
             lookup = None
             match_age = False
             catalogue = None
+            evidence = None
             root = Path(fleet_data_path) / fleet_tables.KBA_SUBDIR
             if context.config("fleet_power_conditioning_enabled"):
                 use_variants = strict and context.config("fleet_variant_age_power_enabled")
@@ -1005,16 +1009,30 @@ def execute(context):
                         root / table, model_age=match_age,
                         age_margins=match_age and context.config("fleet_power_age_margins_enabled"))
                 if match_age:
+                    codes = (vehicle_emissions.read(root / vehicle_emissions.TABLE)
+                             if context.config("fleet_kba_emissions_enabled") else None)
                     lookup = hsn_tsn.HsnTsnLookup.from_data_path(
-                        fleet_data_path, fuel_codes=variants.fuel_codes)
+                        fleet_data_path, fuel_codes=variants.fuel_codes, emissions=codes)
                     if context.config("fleet_adac_catalogue_enabled"):
                         catalogue = adac.read(root / adac.TABLE, lookup._variants, variants.periods)
                         variants = replace(variants, adac_years=catalogue.years)
+                    if codes is not None:
+                        evidence = emission_evidence.Evidence(
+                            codes, variants, substages=euro6_substage and consistency_v2)
                     df_spec = model_age.match_models(df_spec, variants, lookup, random_seed)
             df_spec = hsn_tsn.attach_hsn_tsn(
                 df_spec, data_path=fleet_data_path, random_seed=random_seed,
                 keep_tier=keep_tier or strict, power_targets=targets, strict_matching=strict,
-                variant_targets=variants, lookup=lookup)
+                variant_targets=variants, lookup=lookup,
+                supported_groups=evidence.groups if evidence is not None else None)
+            if evidence is not None:
+                # The regional power choice and the complete variant row are now final.
+                matches = evidence.for_cars(df_spec)
+                before = emission_evidence.labels(df_spec)
+                df_spec, df_vehicle_types = emission_assignment.reconcile(
+                    df_spec, [m.groups for m in matches], random_seed, size_map=size_map)
+                evidence.audit(df_spec, matches, before, lookup.original_fuels)
+                del matches, before
             if strict:
                 df_spec = power.attach_plug_in_power(
                     df_spec, root / power.PLUG_IN_POWER_FILE, distinguish_hybrids=match_age,

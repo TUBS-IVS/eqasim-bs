@@ -178,6 +178,7 @@ def _stub(config_overrides=None, path=None):
         "fleet_variant_age_power_enabled": True,
         "fleet_model_age_matching_enabled": True,
         "fleet_adac_catalogue_enabled": True,
+        "fleet_kba_emissions_enabled": True,
         "fleet_power_age_margins_enabled": True,
         "fleet_power_conditioning_enabled": True,
         "fleet_home_parking_charging_enabled": True,
@@ -264,6 +265,7 @@ def test_stage_configure_declares_dependencies():
     assert "fleet_variant_age_power_enabled" in ctx.requested_configs
     assert "fleet_model_age_matching_enabled" in ctx.requested_configs
     assert "fleet_adac_catalogue_enabled" in ctx.requested_configs
+    assert "fleet_kba_emissions_enabled" in ctx.requested_configs
     assert "fleet_power_age_margins_enabled" in ctx.requested_configs
     assert "fleet_strict_engine_matching_enabled" in ctx.requested_configs
     assert "fleet_kba_bev_only_enabled" in ctx.requested_configs
@@ -334,12 +336,16 @@ def test_stage_execute_produces_valid_fleet(default_run):
     active = hh.validate(_stub())["fleet_inputs"]
     assert {"fleet_model_age.json", "plug_in_power_supplement.csv"} <= active.keys()
     assert "adac_catalogue.json" in active
+    assert "fleet_emissions.json" in active
+    disabled = hh.validate(_stub({"fleet_kba_emissions_enabled": False}))["fleet_inputs"]
+    assert disabled.keys() == active.keys() - {"fleet_emissions.json"}
     prior = hh.validate(_stub({"fleet_adac_catalogue_enabled": False}))["fleet_inputs"]
     assert prior.keys() == active.keys() - {"adac_catalogue.json"}
     legacy = hh.validate(_stub({"fleet_model_age_matching_enabled": False}))["fleet_inputs"]
     assert "fleet_variant_power.json" in legacy
     assert "fleet_model_age.json" not in legacy and "plug_in_power_supplement.csv" not in legacy
     assert "adac_catalogue.json" not in legacy
+    assert "fleet_emissions.json" not in legacy
     assert "fleet_variant_power.json" not in hh.validate(
         _stub({"fleet_variant_age_power_enabled": False}))["fleet_inputs"]
     engine_inputs = hh.validate(_stub({"fleet_power_conditioning_enabled": False}))["fleet_inputs"]
@@ -350,6 +356,8 @@ def test_stage_execute_produces_valid_fleet(default_run):
     placeholders = df_vehicles.loc[df_vehicles.type_id.eq("default_car")]
     assert len(placeholders) and placeholders.peak_power_kw.isna().all()
     assert placeholders.peak_power_source.eq("").all()
+    assert placeholders.kba_emission_status.eq("").all()
+    assert df_vehicles.loc[df_vehicles.type_id.ne("default_car"), "kba_emission_status"].ne("").all()
     assert "mid2023_regional_power.csv" not in hh.validate(
         _stub({"fleet_regional_power_enabled": False}))["fleet_inputs"]
 
@@ -371,6 +379,14 @@ def test_stage_execute_produces_valid_fleet(default_run):
 # --------------------------------------------------------------------------- #
 # 2. The produced frames write a valid MATSim vehicles file (stage -> writer).
 # --------------------------------------------------------------------------- #
+@_needs_hsn_tsn_lookup
+def test_disabled_substage_keeps_b29_at_headline_resolution():
+    _, vehicles = hh.execute(_stub({"fleet_euro6_substage": False}))
+    cars = vehicles.loc[vehicles.type_id.ne("default_car")]
+    assert cars.euro6_substage.eq(ft.EURO6_SUBSTAGE_NOT_APPLICABLE).all()
+    assert not cars.kba_emission_groups.str.contains("euro6[a-z]").any()
+
+
 @_needs_hsn_tsn_lookup
 def test_stage_output_writes_valid_matsim_vehicles(tmp_path, default_run):
     # Production default (hsn/tsn ON); skips only without the local lookup.
@@ -396,6 +412,12 @@ def test_stage_output_writes_valid_matsim_vehicles(tmp_path, default_run):
                  for a in engine.find(f"{MATSIM_NS}attributes").findall(f"{MATSIM_NS}attribute")}
         assert attrs["HbefaVehicleCategory"] == "PASSENGER_CAR"
         assert attrs["HbefaTechnology"]
+        if t.get("id").startswith("car_"):
+            from braunschweig.emissions.vehicle_types import resolve_vehicle_type
+
+            resolution = resolve_vehicle_type(t.get("id"), attrs)
+            assert not resolution.excluded
+            assert resolution.keys.emissions_concept == attrs["HbefaEmissionsConcept"]
         # "average" is the eqasim-base default_car type (routing placeholder for carless
         # non-owners); the typed German fleet uses small/medium/large.
         assert attrs["HbefaSizeClass"] in ("small", "medium", "large", "average")
