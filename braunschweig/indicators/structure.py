@@ -186,7 +186,11 @@ def intersection_nodes(links: pd.DataFrame) -> tuple:
 def zone_totals(*, residents_zones: pd.DataFrame, workplaces_zones: pd.DataFrame, facility_zones: pd.DataFrame,
                 node_zones: pd.DataFrame, lane_km_zones: pd.DataFrame, areas: dict, scale: float,
                 mix_types: list, zone_systems: list) -> list:
-    """Rows of the per-zone urban-structure totals (densities scaled to the full population)."""
+    """Rows of the per-zone urban-structure totals (densities scaled to the full population).
+
+    A zone without a land area (``zones.has_area``: the class outside every settlement unit) gets
+    the area-free rows (US04 land-use mix, US10 lane-m per resident) but no density row.
+    """
     rows = []
     for system in zone_systems:
         residents = residents_zones.groupby(system).size() * scale
@@ -198,22 +202,25 @@ def zone_totals(*, residents_zones: pd.DataFrame, workplaces_zones: pd.DataFrame
         for zone_id in sorted(set(residents.index) | set(workplaces.index)):
             if zone_id == _zones.UNASSIGNED:
                 continue
-            area = _zones.area_km2(system, str(zone_id), areas)
+            has_area = _zones.has_area(str(zone_id))
+            area = _zones.area_km2(system, str(zone_id), areas) if has_area else np.nan
             n_res, n_work = float(residents.get(zone_id, 0.0)), float(workplaces.get(zone_id, 0.0))
             base = {"zone_system": system, "zone_id": str(zone_id)}
-            rows.append({**base, "indicator_id": "US01", "qualifier": "", "value": n_res / area,
-                         "unit": "residents per km2", "numerator": n_res, "denominator": area})
-            rows.append({**base, "indicator_id": "US02", "qualifier": "", "value": n_work / area,
-                         "unit": "workers at their workplace per km2", "numerator": n_work, "denominator": area})
-            rows.append({**base, "indicator_id": "US03", "qualifier": "", "value": (n_res + n_work) / area,
-                         "unit": "residents and workers per km2", "numerator": n_res + n_work, "denominator": area})
+            if has_area:
+                rows.append({**base, "indicator_id": "US01", "qualifier": "", "value": n_res / area,
+                             "unit": "residents per km2", "numerator": n_res, "denominator": area})
+                rows.append({**base, "indicator_id": "US02", "qualifier": "", "value": n_work / area,
+                             "unit": "workers at their workplace per km2", "numerator": n_work, "denominator": area})
+                rows.append({**base, "indicator_id": "US03", "qualifier": "", "value": (n_res + n_work) / area,
+                             "unit": "residents and workers per km2", "numerator": n_res + n_work, "denominator": area})
             counts = mix_counts.loc[zone_id] if zone_id in mix_counts.index else pd.Series(dtype=float)
             rows.append({**base, "indicator_id": "US04", "qualifier": "", "value": _entropy(counts, len(mix_types)),
                          "unit": "normalised entropy (0..1)", "numerator": float(counts.sum()),
                          "denominator": float(len(mix_types))})
-            n_nodes = float(nodes.get(zone_id, 0.0))
-            rows.append({**base, "indicator_id": "US06", "qualifier": "", "value": n_nodes / area,
-                         "unit": "intersections per km2", "numerator": n_nodes, "denominator": area})
+            if has_area:
+                n_nodes = float(nodes.get(zone_id, 0.0))
+                rows.append({**base, "indicator_id": "US06", "qualifier": "", "value": n_nodes / area,
+                             "unit": "intersections per km2", "numerator": n_nodes, "denominator": area})
             km = float(lane_km.get(zone_id, 0.0))
             rows.append({**base, "indicator_id": "US10", "qualifier": "",
                          "value": km * 1000.0 / n_res if n_res > 0 else np.nan,
