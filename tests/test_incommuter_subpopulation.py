@@ -357,6 +357,7 @@ def test_prepare_writes_the_incommuter_strategies_into_the_final_config(tmp_path
                    prepare.PARKING_KEY: False, C.KEY_ENABLED: False, I.KEY_ENABLED: True,
                    CS.KEY_REROUTE_WEIGHT: 0.1, "braunschweig.frozen_pt_walk_lift.enabled": False,
                    R.KEY_LOOP_ISOLATE: False, R.KEY_LOOP_MAX_TOUR_LENGTH: 11,
+                   "household_vehicle_sharing_enabled": False,
                    R.KEY_INITIAL_ISOLATE: True, R.KEY_INITIAL_MAX_TOUR_LENGTH: 13, LOOP_KEY: False}
 
         def config(self, key):
@@ -391,6 +392,7 @@ def test_prepare_leaves_the_config_alone_without_the_cordon(monkeypatch):
                    prepare.PARKING_KEY: False, C.KEY_ENABLED: False, I.KEY_ENABLED: False,
                    "braunschweig.frozen_pt_walk_lift.enabled": False,
                    R.KEY_LOOP_ISOLATE: False, R.KEY_LOOP_MAX_TOUR_LENGTH: 11,
+                   "household_vehicle_sharing_enabled": False,
                    R.KEY_INITIAL_ISOLATE: True, R.KEY_INITIAL_MAX_TOUR_LENGTH: 13, LOOP_KEY: False}
 
         def config(self, key):

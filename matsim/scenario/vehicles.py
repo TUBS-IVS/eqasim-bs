@@ -29,7 +29,8 @@ LEGACY_VEHICLE_ATTRIBUTES = ["critair", "technology", "age", "euro"]
 GERMAN_VEHICLE_ATTRIBUTES = [
     "segment", "powertrain", "euro_class", "brand", "model",
     "engine_power_kw", "engine_power_ps", "displacement_ccm", "fuel_detail",
-    "hsn", "tsn",
+    "hsn", "tsn", "holder_type", "holder_source_level",
+    "home_parking_type", "home_charging_access", "main_charging_location",
 ]
 
 

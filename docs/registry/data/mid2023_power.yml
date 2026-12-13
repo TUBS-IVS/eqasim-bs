@@ -24,11 +24,11 @@ storage:
   committed: false
   local_only: true
 verification:
-  verifier_entry: null
+  verifier_entry: B20
 requirements:
   synthesis: optional
   matsim: not_needed
-  production: optional
+  production: required
 licensing:
   license: Aggregate of restricted scientific-use data (MiD usage agreement)
   restricted: true

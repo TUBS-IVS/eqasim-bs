@@ -5,7 +5,8 @@ description: 'Instantiates per-household vehicle fleets: KBA segment/brand mix, 
   attributes, electric-share calibration, consistency v2 (ADR-0019/0020/0021), and the fleet realism
   upgrade -- per-Kreis fuel/euro references for all German Kreise, a within-Kreis EV-income tilt, a
   conditional Euro-6 substage in its own column, and an all-powertrain per-Kreis rake
-  (ADR-0081/0082/0083/0084/0085/0086).'
+  (ADR-0081/0082/0083/0084/0085/0086). Survey tables condition holder, intact age and emission
+  packets, compatible engines, residential parking and household charging access.'
 lineage:
   type: braunschweig_new
   upstream: null
@@ -14,6 +15,10 @@ code:
 - braunschweig/synthesis/vehicles/cars/household.py
 - braunschweig/synthesis/vehicles/fleet_sampling_de.py
 - braunschweig/synthesis/vehicles/fleet_validation.py
+- braunschweig/synthesis/vehicles/holder.py
+- braunschweig/synthesis/vehicles/age_assignment.py
+- braunschweig/synthesis/vehicles/power.py
+- braunschweig/synthesis/vehicles/residential_parking.py
 pipelines:
   popsim_mid: active
   popsim_open: active
@@ -24,6 +29,13 @@ inputs:
 - hsn_tsn_lookup
 - mid2023_b1
 - kba_wohnmobile_holder_age
+- mid2023_holder
+- srv2023_holder
+- mid2023_age_by_area_holder
+- mid2023_power
+- mid2023_residential_parking
+- mid2023_home_charging
+- srv2023_residential_parking
 features:
 - performance_equivalence
 - fleet_consistency_v2
@@ -34,6 +46,10 @@ features:
 - fleet_segment_brand_mix
 - fleet_wohnmobile_age_tilt
 - household_fleet
+- fleet_holder
+- fleet_area_age
+- fleet_power_conditioning
+- fleet_home_parking_charging
 decisions:
 - ADR-0122
 - ADR-0019
@@ -47,3 +63,7 @@ decisions:
 - ADR-0086
 - ADR-0125
 - ADR-0093
+- ADR-0237
+- ADR-0238
+- ADR-0239
+- ADR-0240

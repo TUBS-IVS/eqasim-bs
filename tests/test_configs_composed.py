@@ -33,6 +33,10 @@ FEATURE_FLAGS_ON = [
     # config again -- the defect class ADR-0078/#253 removed.
     "fleet_ev_income_tilt", "fleet_euro6_substage", "fleet_wohnmobile_age_tilt",
     "fleet_gemeinde_bev_composition_tilt",
+    "fleet_holder_enabled",
+    "fleet_area_age_enabled",
+    "fleet_power_conditioning_enabled",
+    "fleet_home_parking_charging_enabled",
     # Zone-based parking costs replace the legacy 8 km ring (ADR-0139, issue #436);
     # enable_urban_parking is pinned OFF below (test_legacy_parking_ring_off_everywhere).
     "cordon_enabled", "parking_zones_enabled", "remode_carless_car_legs",

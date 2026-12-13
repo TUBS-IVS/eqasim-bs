@@ -468,6 +468,10 @@ def test_missing_ev_grid_csv_logs_exactly_one_warning(monkeypatch, caplog):
               "fleet_consistency_v2": True, "fleet_age_income_coupling": True,
               "fleet_ev_income_tilt": True, "fleet_euro6_substage": True,
               "fleet_wohnmobile_age_tilt": True, "fleet_gemeinde_bev_composition_tilt": True,
+              "fleet_holder_enabled": False,
+              "fleet_area_age_enabled": False,
+              "fleet_power_conditioning_enabled": False,
+              "fleet_home_parking_charging_enabled": False,
               "fleet_electric_calibration": "kreis_mix_gemeinde_grid_bev_tilt",
               "kba_fleet_paths": None}
 

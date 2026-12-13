@@ -2696,6 +2696,7 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.synthesis.vehicles.age_income",
     "braunschweig.synthesis.vehicles.fleet_validation",
     "braunschweig.synthesis.vehicles.hbefa",
+    "braunschweig.synthesis.vehicles.power",
     "braunschweig.synthesis.vehicles.segment",
     "braunschweig.synthesis.vehicles.wohnmobile_age",
     # The timetable check of the pt days (#488, function-level imports of _pt_check): the batch pt router and

@@ -77,6 +77,7 @@ OFF-equivalence test only.
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -84,8 +85,9 @@ import pandas as pd
 from braunschweig import synpp_tokens
 from braunschweig.data.bbsr import regiostar as _regiostar
 from braunschweig.data.bbsr.regiostar import ars_to_ags8
-from braunschweig.data.kba import hsn_tsn
+from braunschweig.data.kba import fleet_tables, hsn_tsn
 from braunschweig.popsim.fallback_rates import FALLBACK_WARN_THRESHOLD, log_fallback_rate
+from braunschweig.synthesis.vehicles import age_assignment, holder, power, residential_parking
 from braunschweig.synthesis.vehicles import fleet_sampling_de as fleet
 
 # Helpers whose code this stage runs: synpp hashes only this module's source, so their
@@ -94,11 +96,12 @@ from braunschweig.synthesis.vehicles import fleet_sampling_de as fleet
 # reached through them, so those are hashed by name. ``_regiostar`` is the declared stage
 # ``braunschweig.data.bbsr.regiostar`` imported as a library (``ars_to_ags8``): the DAG edge
 # covers its output, not this code (ADR-0194).
-_HELPER_MODULES = (hsn_tsn, fleet, _regiostar)
+_HELPER_MODULES = (hsn_tsn, fleet, _regiostar, age_assignment, holder, power, residential_parking)
 _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.data.kba.feasible_fuels",
     "braunschweig.data.kba.fleet_tables",
     "braunschweig.ipf.joint_age_size",
+    "braunschweig.synthesis.locations.university_assignment",
     "braunschweig.synthesis.vehicles.age_income",
     "braunschweig.synthesis.vehicles.fleet_validation",
     "braunschweig.synthesis.vehicles.hbefa",
@@ -135,7 +138,8 @@ def _kreis_ags5_from_ars(commune_id: str) -> str:
 
 
 def build_household_car_frame(df_persons: pd.DataFrame, df_homes: pd.DataFrame,
-                              df_regiostar: pd.DataFrame) -> pd.DataFrame:
+                              df_regiostar: pd.DataFrame, *,
+                              include_ags: bool = False) -> pd.DataFrame:
     """Build the one-row-per-household-car frame F4 consumes.
 
     Parameters
@@ -267,6 +271,8 @@ def build_household_car_frame(df_persons: pd.DataFrame, df_homes: pd.DataFrame,
         # tilt (input-only column, dropped before the writer).
         "owner_age": owner_age,
     }
+    if include_ags:
+        column_values["ags8"] = home_first["ags8"].to_numpy()[car_home]
     columns = list(column_values)
     # Built from row tuples on purpose: ``from_records`` infers each column's dtype
     # from the emitted values only (e.g. int64 when every car household has an
@@ -624,6 +630,19 @@ FLEET_ELECTRIC_CALIBRATIONS = (
 )
 
 
+def _residential_context(cars, sampled):
+    """Align the same household proxy that typed home placement uses, never a building census."""
+    column = "building_type_3class"
+    if column not in sampled:
+        logger.info("[vehicles.household] No housing class on this population. "
+                    "Using the parking distributions without a housing split.")
+        return pd.Series(index=cars.index, dtype=object)
+    homes = sampled[["household_id", column]].drop_duplicates()
+    if homes["household_id"].duplicated().any():
+        raise ValueError("Inconsistent building_type_3class within a sampled household")
+    return cars["household_id"].map(homes.set_index("household_id")[column])
+
+
 def configure(context):
     context.stage("synthesis.population.enriched")
     context.stage("synthesis.population.spatial.home.zones")
@@ -639,7 +658,13 @@ def configure(context):
     # Fleet model switches (Task F7). All flag-gated with the spec defaults; with
     # the German fleet disabled the stage reproduces the legacy one-car-per-person
     # default_car fleet byte-identically (OFF-equivalence).
-    context.config("fleet_model_enabled", True)
+    model_enabled = context.config("fleet_model_enabled", True)
+    context.config("fleet_holder_enabled", True)
+    context.config("fleet_area_age_enabled", True)
+    context.config("fleet_power_conditioning_enabled", True)
+    parking = context.config("fleet_home_parking_charging_enabled", True)
+    if model_enabled and parking:
+        context.stage("synthesis.population.sampled")
     context.config("fleet_model_brands", True)
     # Additive HSN/TSN engine attributes (power kW/PS, displacement ccm, a
     # representative HSN/TSN and the dominant fuel) matched onto every vehicle by
@@ -707,10 +732,29 @@ def configure(context):
 
 
 def validate(context):
-    """Include the helper modules' source in synpp's stage cache identity (ADR-0136)."""
-    return synpp_tokens.source_token(
+    """Hash the consumed empirical inputs, including local replacements in the same path."""
+    inputs = []
+    if context.config("fleet_model_enabled"):
+        if context.config("fleet_holder_enabled"):
+            inputs.extend(holder.HOLDER_FILES)
+        if context.config("fleet_area_age_enabled") and context.config("fleet_consistency_v2"):
+            inputs.append(age_assignment.TABLE)
+        if (context.config("fleet_power_conditioning_enabled")
+                and context.config("fleet_hsn_tsn_attributes") and context.config("fleet_model_brands")):
+            inputs.append(power.POWER_TARGETS_RELATIVE_PATH.name)
+        if context.config("fleet_home_parking_charging_enabled"):
+            inputs.extend(residential_parking.PARKING_FILES)
+    token = synpp_tokens.source_token(
         _HELPER_MODULES, _DEFERRED_HELPER_MODULE_NAMES,
         stage_label=__name__ + ".validate()")
+    if inputs:
+        override = context.config("kba_fleet_paths")
+        root = Path(override if override is not None else context.config("data_path"))
+        token["fleet_inputs"] = {
+            name: synpp_tokens.input_file_sha256(root / fleet_tables.KBA_SUBDIR / name, name)
+            for name in inputs
+        }
+    return token
 
 
 def execute(context):
@@ -754,7 +798,12 @@ def execute(context):
             f"(supported: {FLEET_ELECTRIC_CALIBRATIONS})"
         )
 
-    df_cars = build_household_car_frame(df_persons, df_homes, df_regiostar)
+    draw_holder = context.config("fleet_holder_enabled")
+    draw_parking = context.config("fleet_home_parking_charging_enabled")
+    df_cars = build_household_car_frame(df_persons, df_homes, df_regiostar,
+                                        include_ags=draw_holder)
+    if draw_holder or draw_parking:
+        df_cars["car_slot"] = df_cars.groupby("household_id", sort=False).cumcount()
     df_cars = assign_vehicle_ids(df_cars)
 
     # T9b: grid EV tilt -- attach per-household grid_ev_share + gemeinde_grid_mean
@@ -867,6 +916,19 @@ def execute(context):
     df_spec = df_spec.drop(columns=["grid_ev_share", "gemeinde_grid_mean",
                                     "owner_age"], errors="ignore")
 
+    # Only the actual stock passes through the survey models. Routing placeholders
+    # are appended below, after all household and vehicle decisions.
+    if draw_holder:
+        df_spec = holder.apply_holder(df_spec, fleet_data_path, random_seed)
+    if context.config("fleet_area_age_enabled") and consistency_v2:
+        df_spec = age_assignment.apply_area_age(df_spec, fleet_data_path, random_seed)
+    if draw_parking:
+        df_spec["building_type_3class"] = _residential_context(
+            df_spec, context.stage("synthesis.population.sampled"))
+        df_spec = residential_parking.apply_home_parking(df_spec, fleet_data_path, random_seed)
+    if draw_holder or draw_parking:
+        df_spec = df_spec.drop(columns=["car_slot", "ags8", "building_type_3class"], errors="ignore")
+
     # Additive HSN/TSN engine attributes (power/displacement/fuel + a
     # representative HSN/TSN), matched by brand + model family. Requires the
     # brand/model columns; skipped (with a logged note) when brands are off so
@@ -887,9 +949,12 @@ def execute(context):
             # present on v2, absent on the OFF path so df_vehicles stays
             # byte-identical for existing columns when consistency_v2=False.
             keep_tier = "brand_source" in df_spec.columns
+            targets = None
+            if context.config("fleet_power_conditioning_enabled"):
+                targets = power.PowerTargets.from_data_path(fleet_data_path)
             df_spec = hsn_tsn.attach_hsn_tsn(
                 df_spec, data_path=fleet_data_path,
-                random_seed=random_seed, keep_tier=keep_tier)
+                random_seed=random_seed, keep_tier=keep_tier, power_targets=targets)
 
     # The current vehicles writer consumes critair/technology/age/euro per
     # vehicle (synthesis.vehicles.vehicles + matsim.scenario.vehicles). The

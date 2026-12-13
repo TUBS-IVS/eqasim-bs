@@ -174,6 +174,10 @@ def _stub(config_overrides=None, path=None):
         # execute() must be present here (see
         # tests/test_execute_context_config_contract.py).
         "fleet_wohnmobile_age_tilt": True,
+        "fleet_holder_enabled": True,
+        "fleet_area_age_enabled": True,
+        "fleet_power_conditioning_enabled": True,
+        "fleet_home_parking_charging_enabled": True,
         # Issue #317 (per-Gemeinde BEV:PHEV composition tilt) is likewise read
         # without a default in execute(). tests/test_execute_context_config_contract.py
         # ::test_every_fleet_stage_stub_covers_every_execute_config_key now derives this
@@ -185,6 +189,9 @@ def _stub(config_overrides=None, path=None):
     config.update(config_overrides or {})
     stages = {
         "synthesis.population.enriched": _persons(),
+        "synthesis.population.sampled": _persons().assign(
+            building_type_3class=["ein_zweifamilienhaus", "ein_zweifamilienhaus",
+                                  None, "mehrfamilienhaus", "sonstiges"]),
         "synthesis.population.spatial.home.zones": _homes(),
         "braunschweig.data.bbsr.regiostar": _regiostar(),
         "synthesis.population.spatial.home.locations": _home_locations(),
@@ -254,6 +261,49 @@ def test_stage_configure_declares_dependencies():
     assert "synthesis.population.spatial.home.locations" in ctx.requested_stages
     assert "data_path" in ctx.requested_configs
     assert "random_seed" in ctx.requested_configs
+    assert "synthesis.population.sampled" in ctx.requested_stages
+
+
+def test_residential_context_follows_household_and_keeps_unknowns():
+    # The sampled population carries the same housing signal used by home placement.
+    # A two-car household must not multiply rows or inherit a neighbour's class.
+    sampled = _stub().stage("synthesis.population.sampled")
+    cars = pd.DataFrame({"household_id": [3, 1, 4, 1, 2]}, index=[4, 0, 3, 9, 8])
+    context = hh._residential_context(cars, sampled)
+    assert context.index.equals(cars.index)
+    assert context.iloc[:4].tolist() == [
+        "mehrfamilienhaus", "ein_zweifamilienhaus", "sonstiges", "ein_zweifamilienhaus"]
+    assert pd.isna(context.iloc[-1])
+    sampled.loc[1, "building_type_3class"] = "mehrfamilienhaus"
+    with pytest.raises(ValueError, match="building_type_3class"):
+        hh._residential_context(cars, sampled)
+
+
+def test_enrichment_uses_one_charging_answer_per_home(hsn_tsn_off_run):
+    _, vehicles = hsn_tsn_off_run
+    real = vehicles.loc[vehicles.type_id.ne("default_car")]
+    assert real.groupby("household_id").home_charging_access.nunique().eq(1).all()
+    assert vehicles.loc[vehicles.type_id.eq("default_car"), "home_parking_type"].eq("").all()
+    assert not set(vehicles) & {"building_type_3class", "car_slot", "ags8"}
+    token = hh.validate(_stub({"fleet_hsn_tsn_attributes": False}))
+    assert "mid2023_power.csv" not in token["fleet_inputs"]
+    assert "mid2023_home_charging.csv" in token["fleet_inputs"]
+
+
+def test_enrichment_off_uses_no_extra_inputs():
+    ctx = _stub({
+        "fleet_holder_enabled": False,
+        "fleet_area_age_enabled": False,
+        "fleet_power_conditioning_enabled": False,
+        "fleet_home_parking_charging_enabled": False,
+        "fleet_hsn_tsn_attributes": False,
+    })
+    hh.configure(ctx)
+    assert "synthesis.population.sampled" not in ctx.requested_stages
+    assert "fleet_inputs" not in hh.validate(ctx)
+    _, vehicles = hh.execute(ctx)
+    assert "holder_type" not in vehicles
+    assert "building_type_3class" not in vehicles
 
 
 @_needs_hsn_tsn_lookup
@@ -315,6 +365,14 @@ def test_stage_output_writes_valid_matsim_vehicles(tmp_path, default_run):
     assert len(vehicles) == len(df_vehicles)
     for v in vehicles:
         assert v.get("type") in type_ids
+        values = {a.get("name"): a.text for a in v.findall(f"{MATSIM_NS}attributes/{MATSIM_NS}attribute")}
+        if v.get("type") == "default_car":
+            assert "holder_type" not in values
+        else:
+            assert values["holder_type"] in {"private", "company", "other"}
+            assert values["holder_source_level"]
+            assert values["home_parking_type"]
+            assert values["home_charging_access"] in {"station", "socket", "none", "planned"}
 
 
 # --------------------------------------------------------------------------- #

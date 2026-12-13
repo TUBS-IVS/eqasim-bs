@@ -169,6 +169,8 @@ def test_c1_refuses_invalid_handover(tmp_path, second, reason):
     ("events", 'time="86701" type="entered link"', 'time="nan" type="entered link"', "time"),
     ("events", 'type="arrival" link="1" person="B"', 'type="other" link="1" person="B"', "unfinished.*B"),
     ("vehicles", ">petrol (4S)</attribute>", "></attribute>", "HBEFA"),
+    ("events", "</events>", '<event type="householdVehicleUnresolved" time="90000" '
+     'vehicle="v_petrol" person="B" reason="waitingForOrder"/></events>', "waitingForOrder"),
 ])
 def test_c1_refuses_incomplete_stock_or_execution(tmp_path, file, old, new, reason):
     archive = write_archive(tmp_path, handover=True)
@@ -180,6 +182,37 @@ def test_c1_refuses_incomplete_stock_or_execution(tmp_path, file, old, new, reas
         target.write(original.replace(old, new))
     with pytest.raises(ValueError, match=reason):
         traffic.reconcile_c1_events(archive)
+
+
+def test_c1_reports_resource_wait_separately_from_traffic_and_standstill(tmp_path):
+    archive = write_archive(tmp_path, handover=True)
+    path = archive / "output_events.xml.gz"
+    with gzip.open(path, "rt") as source:
+        original = source.read()
+    marker = '<event time="86700" type="vehicle enters traffic"'
+    assert marker in original
+    with gzip.open(path, "wt") as target:
+        target.write(original.replace(marker,
+            '<event type="householdVehicleReady" vehicle="v_petrol" person="B" time="86699" '
+            'requestTime="86279" resourceWait="420"/>\n' + marker))
+    execution = traffic.reconcile_c1_events(archive)
+    assert execution.summary["resource_wait_s"] == 420
+    assert execution.summary["delayed_requests"] == 1
+    assert execution.legs.loc[execution.legs.person.eq("B"), "standstill_s"].item() == 900
+
+
+def test_c1_counts_members_who_travel_outside_and_requires_their_inventory(tmp_path):
+    archive = write_archive(tmp_path, handover=True)
+    path = archive / "output_persons.csv.gz"
+    persons = pd.read_csv(path, sep=";")
+    persons.loc[persons.person == "B", "isOutside"] = True
+    persons.to_csv(path, sep=";", index=False)
+    assert traffic.reconcile_c1_events(archive).summary["one_car_households_multiple_drivers"] == 1
+    (archive / "output_config.xml").write_text(
+        '<config><module name="braunschweigHouseholdVehicles"/></config>')
+    (archive / "output_households.xml.gz").rename(archive / "omitted.gz")
+    with pytest.raises(ValueError, match="inventory"):
+        traffic.reconcile_c1_events(archive, allow_legacy=True)
 
 
 def test_c1_counts_idle_stock_without_inventing_a_driver(tmp_path):

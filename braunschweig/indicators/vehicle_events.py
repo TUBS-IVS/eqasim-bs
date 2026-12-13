@@ -56,7 +56,9 @@ def _drivers(archive, members):
     columns = ["person", "householdId", "age", "hasLicense", "carAvailability", "isOutside", "subpopulation"]
     persons = pd.read_csv(archive / archive_tables.PERSONS_FILE, sep=";", usecols=columns,
                           dtype=str, keep_default_na=False).set_index("person", verify_integrity=True)
-    residents = persons[groups.resident_mask(persons)]
+    # A resident with a trip beyond the cordon may also carry isOutside.
+    listed = persons.index.isin(members) & persons["subpopulation"].eq("")
+    residents = persons[listed | groups.resident_mask(persons)]
     if residents["householdId"].to_dict() != members:
         raise ValueError("C1 household membership disagrees with resident persons in output_persons")
     eligible = (residents["hasLicense"].eq("yes") & residents["carAvailability"].isin(["some", "all"])
@@ -101,6 +103,7 @@ def _car_legs(archive, members, cars, persons, eligible, types):
     active, parked, drivers = {}, {}, {}
     departures, arrivals = {}, {}
     order = 0
+    waits = {"ready_requests": 0, "delayed_requests": 0, "resource_wait_s": 0.0, "open_reservations": 0}
 
     def event(tag, attrs):
         nonlocal order
@@ -125,6 +128,22 @@ def _car_legs(archive, members, cars, persons, eligible, types):
             leg.meters += lengths[link]
             if time >= DAY_END_SECONDS:
                 leg.meters_after_day_end += lengths[link]
+            return
+        if kind == "householdVehicleUnresolved":
+            raise ValueError(f"event {order}: unresolved household vehicle {attrs['vehicle']} "
+                             f"for {attrs['person']}: {attrs['reason']}")
+        if kind == "householdVehicleOpen":
+            waits["open_reservations"] += 1
+            return
+        if kind == "householdVehicleReady":
+            wait = float(attrs["resourceWait"])
+            if (attrs["vehicle"] not in cars or members.get(attrs["person"]) != cars[attrs["vehicle"]]
+                    or not math.isfinite(wait) or wait < 0
+                    or not math.isclose(float(attrs["time"]) - float(attrs["requestTime"]), wait, abs_tol=1e-6)):
+                raise ValueError(f"event {order}: invalid household vehicle wait for {attrs['vehicle']}")
+            waits["ready_requests"] += 1
+            waits["delayed_requests"] += int(wait > 0)
+            waits["resource_wait_s"] += wait
             return
         if kind not in ("departure", "arrival", "stuckAndAbort", "vehicle enters traffic", "vehicle leaves traffic"):
             return
@@ -190,7 +209,8 @@ def _car_legs(archive, members, cars, persons, eligible, types):
         if pending:
             raise ValueError(f"unfinished {label} for {len(pending)} drivers, e.g. {next(iter(pending.items()))}")
     columns = [field.name for field in fields(_Leg)]
-    return pd.DataFrame.from_records(map(attrgetter(*columns), rows), columns=columns).astype({"resident": bool})
+    legs = pd.DataFrame.from_records(map(attrgetter(*columns), rows), columns=columns).astype({"resident": bool})
+    return legs, waits
 
 
 def reconcile_c1_events(archive: str | Path, *, fleet=None, allow_legacy=False) -> CarExecution | None:
@@ -202,13 +222,13 @@ def reconcile_c1_events(archive: str | Path, *, fleet=None, allow_legacy=False) 
     """
     archive = Path(archive)
     path = archive / "output_households.xml.gz"
-    if allow_legacy and not path.exists():
-        return None
-    members, cars, counts = _inventory(path)
+    members, cars, counts = _inventory(path) if path.exists() else ({}, {}, {})
     if not counts:
-        if allow_legacy:
+        config = archive / "output_config.xml"
+        if allow_legacy and (not config.exists() or ET.parse(config).find(
+                ".//module[@name='braunschweigHouseholdVehicles']") is None):
             return None
-        raise ValueError(f"{path} lacks householdVehicleCountV1")
+        raise ValueError(f"Missing C1 inventory in {path} (householdVehicleCountV1)")
     persons, eligible = _drivers(archive, members)
     if fleet is None:
         fleet = archive_tables.read_vehicle_fleet(archive)
@@ -220,7 +240,7 @@ def reconcile_c1_events(archive: str | Path, *, fleet=None, allow_legacy=False) 
     incomplete = fleet.index.isin(cars) & (fleet.hbefa_technology.eq("") | fleet.hbefa_concept.eq(""))
     if incomplete.any():
         raise ValueError(f"incomplete HBEFA technology or concept for {fleet.index[incomplete][:5].tolist()}")
-    legs = _car_legs(archive, members, cars, persons, eligible, types)
+    legs, waits = _car_legs(archive, members, cars, persons, eligible, types)
     legs["hbefa_technology"] = legs.vehicle_id.map(fleet.hbefa_technology)
     legs["hbefa_concept"] = legs.vehicle_id.map(fleet.hbefa_concept)
     resident = legs.loc[legs.resident]
@@ -228,6 +248,7 @@ def reconcile_c1_events(archive: str | Path, *, fleet=None, allow_legacy=False) 
     per_car = resident.groupby("vehicle_id").person.nunique()
     total = legs.meters.sum()
     return CarExecution(legs, {
+        **waits,
         "stock": len(cars), "cars_used": len(per_car), "unused_cars": len(cars) - len(per_car),
         "eligible_non_drivers": len(eligible) - resident.person.nunique(),
         "drivers_per_car": per_car.reindex(list(cars), fill_value=0).value_counts().to_dict(),

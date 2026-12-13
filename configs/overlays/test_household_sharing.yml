@@ -1,0 +1,7 @@
+# Apply last, after test_1pct.yml. Use both branches of the same #316 revision.
+config:
+  household_vehicle_sharing_enabled: true
+  matsim_last_iteration: 2
+  eqasim_source_path: ../eqasim-java-bs
+  output_path: eqasim-data/output_bs_1pct_household_sharing
+  output_prefix: braunschweig_1pct_household_sharing_

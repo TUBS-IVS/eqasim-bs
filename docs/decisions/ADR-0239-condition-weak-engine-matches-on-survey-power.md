@@ -2,7 +2,7 @@
 
 ## Status
 
-Implemented as an optional fleet enrichment for [issue #316](https://github.com/TUBS-IVS/eqasim-bs/issues/316), pending household-stage wiring.
+Enabled for household cars with HSN/TSN matching in [issue #316](https://github.com/TUBS-IVS/eqasim-bs/issues/316).
 
 ## Context
 
@@ -64,4 +64,4 @@ comparable target had 5.2% mean uncovered target mass and 99.7% mean candidate
 coverage. The 180–600 kW bin was the most frequently uncovered target bin
 (65 vehicles). Every changed row belonged to the compatible catalogue pool. With
 conditioning off, the complete vehicle CSV matched the baseline byte-for-byte.
-The check used district-level input. Production-stage wiring is pending.
+The check used district-level input. A regional comparison remains open.

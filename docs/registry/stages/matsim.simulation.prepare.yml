@@ -77,6 +77,7 @@ code:
 - braunschweig/matsim/simulation/frozen_pt_walk_lift.py
 - braunschweig/matsim/initial_mode_choice.py
 - braunschweig/matsim/simulation/loop_mode_rule.py
+- braunschweig/matsim/simulation/household_vehicles.py
 - braunschweig/matsim/scenario/day_end_margin.py
 - braunschweig/matsim/simulation/cordon_subpopulation.py
 pipelines:
@@ -89,6 +90,7 @@ resolves_to:
   popsim_open: braunschweig.matsim.simulation.prepare
   simple_ipf_open: braunschweig.matsim.simulation.prepare
 features:
+- household_vehicle_sharing
 - mid_passenger_availability
 - cordon_network_ring
 - freight_assumptions
@@ -104,6 +106,7 @@ features:
 - transit_next_day
 - gate_facility_links
 decisions:
+- ADR-0241
 - ADR-0121
 - ADR-0186
 - ADR-0030

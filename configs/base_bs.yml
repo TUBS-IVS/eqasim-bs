@@ -992,6 +992,16 @@ config:
   fleet_ev_income_tilt: true
   fleet_euro6_substage: true
   fleet_wohnmobile_age_tilt: true
+  # Resident fleet enrichment (#316). Power conditioning requires HSN/TSN
+  # matching. Residential attributes never change the stock or destination fees.
+  fleet_holder_enabled: true
+  fleet_area_age_enabled: true
+  fleet_power_conditioning_enabled: true
+  fleet_home_parking_charging_enabled: true
+  # Experimental C1 needs the paired Java release. A restricted comparison
+  # of usual-use bands is opt-in and carries no approved positive coefficient.
+  household_vehicle_sharing_enabled: false
+  household_driver_preference_enabled: false
   # Per-Gemeinde BEV-vs-PHEV composition (issue #317, ADR-0125). The 2026
   # per-Gemeinde EV source publishes only the COMBINED electric share, so
   # ADR-0086 had to tilt both electric powertrains by one factor; this restores

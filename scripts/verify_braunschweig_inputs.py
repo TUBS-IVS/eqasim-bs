@@ -283,6 +283,15 @@ INPUTS: List[Input] = [
         companion_files=["srv2023_secondary_district_shares_braunschweig.csv"],
     ),
 
+    Input(
+        name="B20 MiD 2023 engine power for weak HSN/TSN matches",
+        rel_path="braunschweig/kba/derived/mid2023_power.csv",
+        source="Run python scripts/build_mid_power.py --mid-path <MiD B1 CSV directory> locally.",
+        notes="Required for the production household fleet when power conditioning and HSN/TSN are enabled.",
+        generated=True,
+        optional=True,
+    ),
+
     # --- C: Preprocessed ALKIS / ATKIS / OSM parquets ---------------------
     Input(
         name="C1  ALKIS buildings preprocessed parquet",
