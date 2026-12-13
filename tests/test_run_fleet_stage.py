@@ -178,6 +178,7 @@ def _stub(config_overrides=None, path=None):
         "fleet_area_age_enabled": True,
         "fleet_power_conditioning_enabled": True,
         "fleet_home_parking_charging_enabled": True,
+        "fleet_regional_parking_charging_enabled": True,
         # Issue #317 (per-Gemeinde BEV:PHEV composition tilt) is likewise read
         # without a default in execute(). tests/test_execute_context_config_contract.py
         # ::test_every_fleet_stage_stub_covers_every_execute_config_key now derives this
@@ -288,6 +289,10 @@ def test_enrichment_uses_one_charging_answer_per_home(hsn_tsn_off_run):
     token = hh.validate(_stub({"fleet_hsn_tsn_attributes": False}))
     assert "mid2023_power.csv" not in token["fleet_inputs"]
     assert "mid2023_home_charging.csv" in token["fleet_inputs"]
+    assert "mid2023_regional_parking_charging.csv" in token["fleet_inputs"]
+    prior = hh.validate(_stub({"fleet_hsn_tsn_attributes": False, "fleet_regional_parking_charging_enabled": False}))
+    assert "mid2023_regional_parking_charging.csv" not in prior["fleet_inputs"]
+    assert "mid2023_home_charging.csv" in prior["fleet_inputs"]
 
 
 def test_enrichment_off_uses_no_extra_inputs():

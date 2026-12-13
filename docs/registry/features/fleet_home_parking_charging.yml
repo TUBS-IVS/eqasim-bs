@@ -3,7 +3,8 @@ title: Residential parking, household charging access and plug-in charging locat
 area: fleet
 description: |
   Enrich existing household cars with MiD parking and charging access,
-  using the settlement-block housing proxy where supported. Apply SrV
+  using the settlement-block housing proxy where supported. Fit regional
+  A8, A9 and H10 margins before drawing one shared household answer. Apply SrV
   pair dependence and feasible predominant charging locations. No effect
   on fleet composition, destination prices or QSim.
 stages:
@@ -17,6 +18,7 @@ production:
   enabled: true
   flags:
   - fleet_home_parking_charging_enabled
+  - fleet_regional_parking_charging_enabled
 introduced:
   issue: 316
   pr: null
@@ -42,7 +44,7 @@ evidence:
   reference:
     kind: committed
     path: eqasim-data/data/braunschweig/kba/derived/mid2023_residential_parking.csv
-    note: Companion datasets mid2023_home_charging and srv2023_residential_parking.
+    note: Companion datasets mid2023_home_charging, mid2023_regional_parking_charging and srv2023_residential_parking.
 validation:
   state: unvalidated
   runs: []

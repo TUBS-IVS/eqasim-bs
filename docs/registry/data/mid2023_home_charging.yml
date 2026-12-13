@@ -37,8 +37,9 @@ limitations: |
   130,001 are outside the module and 128 lack the item. 219 households
   have no car detail. Only complete records establish no private parking.
   A_LADEN 1 to 4 means station, socket, none or planned. Planned access
-  is unavailable today. The observed station answer establishes neither
-  capacity nor use. See ADR-0240 for support and the block-type proxy.
+  is unavailable today. A_LADEN includes the vicinity of the home.
+  A station response alone establishes neither ownership, capacity nor use.
+  See ADR-0240 for support, the block-type proxy and the regional adjustment.
 notes: |
   Only aggregate frequencies, support and diagnostics are committed.
   Keep survey files and all individual identifiers outside version control.

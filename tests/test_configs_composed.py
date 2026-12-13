@@ -37,6 +37,7 @@ FEATURE_FLAGS_ON = [
     "fleet_area_age_enabled",
     "fleet_power_conditioning_enabled",
     "fleet_home_parking_charging_enabled",
+    "fleet_regional_parking_charging_enabled",
     # Zone-based parking costs replace the legacy 8 km ring (ADR-0139, issue #436);
     # enable_urban_parking is pinned OFF below (test_legacy_parking_ring_off_everywhere).
     "cordon_enabled", "parking_zones_enabled", "remode_carless_car_legs",

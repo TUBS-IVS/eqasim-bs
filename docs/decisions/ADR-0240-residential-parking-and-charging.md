@@ -55,6 +55,57 @@ by 0.01518 (0.01305 to 0.01736) for parking and 0.00243 (0.00128 to 0.00358)
 for access. Headers record denominators, coverage and rejected refinements.
 This selects a resolution within the survey. Regional validity remains open.
 
+### Amendment of 2026-12-13 · Regional calibration before sampling
+
+`fleet_regional_parking_charging_enabled` defaults to true with this feature.
+When disabled, skip the [regional controls](../registry/data/mid2023_regional_parking_charging.yml)
+and preserve the national conditional draw and SrV use model. Keep the same
+random numbers in both cases. Regional rates apply to the entire ZGB-8 fleet.
+They are unsuitable as targets for a single neighbourhood or an EV-only scenario.
+
+**Different questions.** MiD asks about access at home **or nearby**.
+The station category of `home_charging_access` therefore cannot establish
+a private charger. SrV asks for the predominant location of a particular
+car's charging and distinguishes an own station from public charging nearby.
+Keep the existing conservative eligibility restriction. A stated station
+is necessary for simulated own-station use but does not demonstrate it.
+See the [MiD questionnaire, A_LADEN](https://www.mobilitaet-in-deutschland.de/pdf/infas_Erg%C3%A4nzendeStudienunterlagen_MiD2023_7555.pdf#page=7)
+and the [SrV questionnaire, A.7](https://tu-dresden.de/bu/verkehr/ivs/srv/ressourcen/dateien/SrV2023_Methodenbericht.pdf#page=115).
+
+**Method.** Shift the log odds by a common intercept on the eligible cells
+for each margin. This preserves within-group odds ratios for that split.
+Work on the distinct probability rows weighted by synthetic exposure, before
+the existing draws. Preserve structural zeros. If a target is infeasible
+after earlier constraints, keep the remaining probabilities and log the
+target, support and expected share. Actual draws vary around the expectations.
+
+* Regional MiD A8 fixes private parking for plug-ins at about 91.2% using
+  the printed weights of 63 at 92% for BEVs and 23 at 89% for PHEVs.
+  Fit the 76% all-car margin on the remaining cars. Then apply the existing
+  SrV pair scaling to the adjusted probabilities. Among active SrV cars with
+  private or street parking, the weighted private share is 89.0% for plug-ins
+  and 78.1% otherwise. The two-group split improved held-out Brier loss
+  both by household and by area. Further splitting by holder did not give a
+  clear improvement. The different garage categories preclude stacking these
+  SrV shares on top of A8.
+* Regional MiD A9 gives station and ordinary socket access of 92% and 6%
+  for BEVs, 59% and 27% for PHEVs. Count vehicles for these constraints.
+  Fit BEV households first. Retain the same answer for mixed households
+  and let PHEV-only homes absorb the remaining PHEV margin. H10 gives 19%
+  station and 18% socket for all 1,545 responding car households. Adjust
+  households without plug-ins for this residual, counting each home once.
+  Preserve the conditional balance between planned and absent access.
+  Draw once per home, regardless of car count. No feedback into the KBA stock.
+* The published survey bases are an explicit exception to the support checks
+  for new fitted microdata cells. Effective household counts cannot be verified.
+  In particular, 57 PHEVs have printed weight 23. A9 names a restricted
+  parking base, yet A8 and A9 report the same 2,524 cars, including the same
+  183 BEVs and 57 PHEVs. The [national tables](https://www.mobilitaet-in-deutschland.de/pdf/infas_Tabellen_MiD2023_7555_Bund.pdf#page=319)
+  have the same ambiguity. Their A9 results match our national B1 reconstruction
+  for all responding BEVs (5,756, 75%) and PHEVs (2,859, 46%). We interpret
+  the regional rows as all responding vehicles of each drive. This remains
+  an assumption. Do not equate agreement with these inputs to validation.
+
 ### Regional dependence and use
 
 Use the [SrV extract](../registry/data/srv2023_residential_parking.yml).

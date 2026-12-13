@@ -663,6 +663,7 @@ def configure(context):
     context.config("fleet_area_age_enabled", True)
     context.config("fleet_power_conditioning_enabled", True)
     parking = context.config("fleet_home_parking_charging_enabled", True)
+    context.config("fleet_regional_parking_charging_enabled", True)
     if model_enabled and parking:
         context.stage("synthesis.population.sampled")
     context.config("fleet_model_brands", True)
@@ -744,6 +745,8 @@ def validate(context):
             inputs.append(power.POWER_TARGETS_RELATIVE_PATH.name)
         if context.config("fleet_home_parking_charging_enabled"):
             inputs.extend(residential_parking.PARKING_FILES)
+            if context.config("fleet_regional_parking_charging_enabled"):
+                inputs.append(residential_parking.REGIONAL_FILE)
     token = synpp_tokens.source_token(
         _HELPER_MODULES, _DEFERRED_HELPER_MODULE_NAMES,
         stage_label=__name__ + ".validate()")
@@ -925,7 +928,9 @@ def execute(context):
     if draw_parking:
         df_spec["building_type_3class"] = _residential_context(
             df_spec, context.stage("synthesis.population.sampled"))
-        df_spec = residential_parking.apply_home_parking(df_spec, fleet_data_path, random_seed)
+        df_spec = residential_parking.apply_home_parking(
+            df_spec, fleet_data_path, random_seed,
+            regional_targets=context.config("fleet_regional_parking_charging_enabled"))
     if draw_holder or draw_parking:
         df_spec = df_spec.drop(columns=["car_slot", "ags8", "building_type_3class"], errors="ignore")
 

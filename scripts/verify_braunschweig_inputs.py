@@ -292,6 +292,14 @@ INPUTS: List[Input] = [
         optional=True,
     ),
 
+    Input(
+        name="B21 Regional MiD residential parking and charging margins",
+        rel_path="braunschweig/kba/derived/mid2023_regional_parking_charging.csv",
+        source="Committed regional MiD V2 aggregate (mid2023_regional_parking_charging.yml).",
+        notes="Required when household parking and regional margins are enabled.",
+        optional=True,
+    ),
+
     # --- C: Preprocessed ALKIS / ATKIS / OSM parquets ---------------------
     Input(
         name="C1  ALKIS buildings preprocessed parquet",

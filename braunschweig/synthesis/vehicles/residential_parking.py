@@ -12,8 +12,10 @@ import pandas as pd
 
 from braunschweig.data.kba.fleet_tables import KBA_SUBDIR, POWERTRAIN_LABELS
 from braunschweig.synthesis.vehicles.age_income import MIN_CELL_WEIGHT
+from braunschweig.synthesis.vehicles.holder import fit_binary_share
 
 LOG = logging.getLogger(__name__)
+REGIONAL_FILE = "mid2023_regional_parking_charging.csv"
 PARKING_FILES = ("mid2023_residential_parking.csv", "mid2023_home_charging.csv",
                  "srv2023_residential_parking.json")
 PARKING = ("street", "permit_street", "garage_facility", "private", "other")
@@ -108,9 +110,82 @@ def _draw(probabilities, u):
     return (u[:, None] >= probabilities.cumsum(axis=1)[:, :-1]).sum(axis=1)
 
 
-def _parking(frame, cells, positions, pairs, seed, household, counts):
+def _regional_controls(path):
+    """Read only published regional cells, with vehicle and household bases kept separate."""
+    table = pd.read_csv(path, comment="#").set_index(["table", "scope"], verify_integrity=True)
+    parking = table.loc["A8"]
+    plug = parking.loc[["bev", "phev"]]
+    access = table.loc[[("A9", "bev"), ("A9", "phev"), ("H10", "all")],
+                       ["station_pct", "socket_pct"]].to_numpy(dtype=float) / 100
+    rates = parking.private_pct.to_numpy(dtype=float) / 100
+    if (len(table) != 6 or not (table.raw_n >= 30).all() or not (table.weighted_n > 0).all()
+            or not ((rates > 0) & (rates < 1)).all() or not (access > 0).all()
+            or not (access.sum(axis=1) < 1).all()):
+        raise ValueError(f"Invalid published regional parking or charging controls in {path}")
+    # Published vehicle weights, not the number of records or the synthetic fleet mix.
+    plug_rate = np.average(plug.private_pct, weights=plug.weighted_n) / 100
+    LOG.info("[home_parking] Regional MiD published margins, effective household counts unavailable")
+    return (plug_rate, parking.at["all", "private_pct"] / 100), access
+
+
+def _match_margin(probs, column, weights, free, target, label, fixed=()):
+    """Move one margin on the remaining probability mass, leaving fixed cells intact."""
+    mass = weights.sum()
+    if not mass:
+        return
+    p = probs[:, column]
+    rest = [j for j in range(probs.shape[1]) if j != column and j not in fixed]
+    other = probs[:, rest].sum(axis=1)
+    adjust = free & (weights > 0) & (p > 0) & (other > 0)
+    capacity = p[adjust] + other[adjust]
+    w = weights[adjust] * capacity
+    required = target * mass - weights[~adjust] @ p[~adjust]
+    before = weights @ p / mass
+    if 0 < required < w.sum():
+        fitted = fit_binary_share(p[adjust] / capacity, w, required / w.sum())
+        probs[np.ix_(adjust, rest)] *= ((1 - fitted) * capacity / other[adjust])[:, None]
+        p[adjust] = fitted * capacity
+    elif abs(before - target) > 1e-10:
+        LOG.warning("[home_parking] %s infeasible with fixed responses, retaining conditional probabilities", label)
+    LOG.info("[home_parking] %s n=%d prior=%.5f target=%.5f expected=%.5f",
+             label, mass, before, target, weights @ p / mass)
+
+
+def _parking_probabilities(probs, positions, plug, targets):
+    """A8 private parking per car. Keep the plug-in margin fixed when fitting the total."""
+    size = len(probs)
+    slots = positions + size * plug.astype(int)
+    weights = np.bincount(slots, minlength=2 * size)
+    is_plug = np.arange(2 * size) >= size
+    fitted = np.tile(probs, (2, 1))
+    private = PARKING.index("private")
+    _match_margin(fitted, private, weights * is_plug, is_plug, targets[0], "A8 plug-ins")
+    _match_margin(fitted, private, weights, ~is_plug, targets[1], "A8 all cars")
+    return fitted, slots
+
+
+def regional_probabilities(probs, positions, bev, phev, targets):
+    """A9 counts every plug-in. H10 counts each car-owning household exactly once.
+
+    Fit BEV homes first. Mixed homes count toward both A9 margins but keep
+    their first probability. Only PHEV-only homes can absorb the residual.
+    The final H10 adjustment affects homes without plug-ins.
+    """
+    group = np.select([bev > 0, phev > 0], [0, 1], default=2)
+    slots = positions + len(probs) * group
+    fitted = np.tile(probs, (3, 1))
+    for index, (label, weights, rates) in enumerate(zip(
+            ("A9 BEV", "A9 PHEV", "H10 households"), (bev, phev, None), targets)):
+        cells = np.bincount(slots, weights=weights, minlength=len(fitted))
+        free = np.arange(len(fitted)) // len(probs) == index
+        _match_margin(fitted, ACCESS.index("station"), cells, free, rates[0], label + " station")
+        _match_margin(fitted, ACCESS.index("socket"), cells, free, rates[1], label + " socket",
+                      fixed=(ACCESS.index("station"),))
+    return fitted, slots
+
+
+def _parking(frame, probs, positions, pairs, seed, household, counts):
     """Draw a random first car, then a partner and optionally a third car."""
-    probs = cells[list(PARKING)].to_numpy()
     hh, slots = frame.household_id.to_numpy(), frame.car_slot.to_numpy()
     u = np.fromiter((uniform(seed, "parking", h, s) for h, s in zip(hh, slots)), float, len(hh))
     result = _draw(probs[positions], u)
@@ -165,9 +240,15 @@ def _locations(frame, access, regional, seed):
         if s:
             home[eligible] = [uniform(seed, "home_use", hh[i], slot[i]) < min(1., h / s)
                               for i in eligible]
-        LOG.info("[home_parking] use=%s/%s plugs=%d station=%.5f target=%.5f unmet=%.5f sampled=%d",
+        LOG.info("[home_parking] use=%s/%s plugs=%d station_access=%.5f srv_home_use=%.5f unmet=%.5f sampled=%d",
                  use.at[pos, "holder"], use.at[pos, "drive"], mask.sum(), s, h, max(0., h - s),
                  home[mask].sum())
+        # Report each propulsion even where only the pooled holder model was supported.
+        for drive in ("bev", "phev"):
+            subset = mask & cars.drive.eq(drive).to_numpy(dtype=bool)
+            if subset.any():
+                LOG.info("[home_parking] holder=%s drive=%s cars=%d station_access=%d home_use=%d",
+                         use.at[pos, "holder"], drive, subset.sum(), available[subset].sum(), home[subset].sum())
     indices = np.flatnonzero(plug)
     result[indices[home]] = "home_station"
     away = pd.DataFrame(regional["non_home"])
@@ -178,7 +259,7 @@ def _locations(frame, access, regional, seed):
     return result
 
 
-def apply_home_parking(df_cars, data_path, random_seed):
+def apply_home_parking(df_cars, data_path, random_seed, *, regional_targets=False):
     """Add three categorical columns to real household cars after fleet sampling."""
     result = df_cars.copy()
     if result.empty:
@@ -220,18 +301,26 @@ def apply_home_parking(df_cars, data_path, random_seed):
     access = pd.read_csv(access_path, comment="#", dtype={"area": str})
     regional = json.loads(srv_path.read_text(encoding="utf-8"))
     positions = _lookup(frame, parking, PARK_KEYS, PARKING, parking_path.name)
-    drawn = _parking(frame, parking, positions, regional["pairs"], random_seed, household, counts)
+    probs = parking[list(PARKING)].to_numpy()
+    if regional_targets:
+        parking_rates, access_rates = _regional_controls(Path(data_path) / KBA_SUBDIR / REGIONAL_FILE)
+        plug = frame.drive.isin(["bev", "phev"]).to_numpy()
+        probs, positions = _parking_probabilities(probs, positions, plug, parking_rates)
+    drawn = _parking(frame, probs, positions, regional["pairs"], random_seed, household, counts)
     result["home_parking_type"] = np.array(PARKING)[drawn]
 
-    def any_car(mask):
-        return np.bincount(household[np.asarray(mask, dtype=bool)], minlength=len(ids)) > 0
+    def car_count(mask):
+        return np.bincount(household[np.asarray(mask, dtype=bool)], minlength=len(ids))
 
-    owners["parking"] = np.where(any_car(drawn == PARKING.index("private")), "private", "no_private")
-    owners["drive"] = np.select([any_car(frame.drive.eq("bev")), any_car(frame.drive.eq("phev"))],
-                               ["bev", "phev"], default="neither")
+    owners["parking"] = np.where(car_count(drawn == PARKING.index("private")) > 0, "private", "no_private")
+    bev, phev = car_count(frame.drive.eq("bev")), car_count(frame.drive.eq("phev"))
+    owners["drive"] = np.select([bev > 0, phev > 0], ["bev", "phev"], default="neither")
     positions = _lookup(owners, access, ACCESS_KEYS, ACCESS, access_path.name)
     u = np.fromiter((uniform(random_seed, "access", h) for h in ids), float, len(ids))
-    answers = np.array(ACCESS)[_draw(access[list(ACCESS)].to_numpy()[positions], u)]
+    probs = access[list(ACCESS)].to_numpy()
+    if regional_targets:
+        probs, positions = regional_probabilities(probs, positions, bev, phev, access_rates)
+    answers = np.array(ACCESS)[_draw(probs[positions], u)]
     result["home_charging_access"] = answers[household]
     result["main_charging_location"] = _locations(frame, answers[household], regional, random_seed)
     return result

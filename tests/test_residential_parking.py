@@ -60,6 +60,46 @@ def _fleet(n):
         building_type_3class="ein_zweifamilienhaus", destination_tariff=8.5))
 
 
+def test_regional_margins_distinguish_vehicle_and_household_weights():
+    # 100 BEV vehicles in 70 homes, 60 PHEVs including 10 in mixed homes.
+    # Shared responses must satisfy A9 before H10 uses each household once.
+    from braunschweig.synthesis.vehicles.residential_parking import regional_probabilities
+
+    baseline = np.array([[.25, .25, .4, .1], [.70, .10, .15, .05]])
+    indices = np.arange(1000) % 2
+    bev = np.zeros(1000, dtype=int)
+    phev = np.zeros_like(bev)
+    bev[:30], bev[30:70] = 2, 1
+    phev[60:120] = 1
+    fitted, slot = regional_probabilities(baseline, indices, bev, phev,
+                                         [(.92, .06), (.59, .27), (.19, .18)])
+    answers = fitted[slot]
+    for weights, expected in [(bev, [.92, .06]), (phev, [.59, .27]), (np.ones_like(bev), [.19, .18])]:
+        np.testing.assert_allclose(np.average(answers[:, :2], weights=weights, axis=0), expected, atol=1e-10)
+    np.testing.assert_allclose(answers.sum(axis=1), 1)
+    assert (answers >= 0).all() and answers[0, 0] < answers[1, 0]
+    assert len(fitted) <= 3 * len(baseline)
+
+
+def test_regional_parking_before_pair_draws_and_one_answer_per_home():
+    # Same housing and area across both groups. Only the regional margins
+    # distinguish their parking probabilities.
+    cars = _fleet(6000)
+    cars.loc[cars.household_id.ge(600), "powertrain"] = "petrol"
+    result = apply_home_parking(cars, "eqasim-data/data", 1234, regional_targets=True)
+    plug = result.powertrain.isin(["bev", "phev"])
+    private = result.home_parking_type.eq("private")
+    assert private[plug].mean() == pytest.approx((63*.92 + 23*.89)/86, abs=.03)
+    assert private.mean() == pytest.approx(.76, abs=.015)
+    assert result.groupby("household_id").home_charging_access.nunique().eq(1).all()
+    homes = result.drop_duplicates("household_id")
+    assert homes.home_charging_access.eq("station").mean() == pytest.approx(.19, abs=.02)
+    assert result.loc[result.main_charging_location.eq("home_station"), "home_charging_access"].eq("station").all()
+    pd.testing.assert_frame_equal(
+        result, apply_home_parking(cars.sample(frac=1, random_state=5),
+                                   "eqasim-data/data", 1234, regional_targets=True).sort_index())
+
+
 def test_committed_fleet_household_access_and_stable_slots(caplog):
     cars = _fleet(1500)
     with caplog.at_level(logging.INFO):
@@ -150,6 +190,12 @@ def test_no_station_no_home_use(tmp_path, caplog):
     assert result.home_charging_access.eq("planned").all()
     assert not result.main_charging_location.isin(["home_station", "unknown"]).any()
     assert "unmet" in caplog.text
+    # Structural zeros stay zero even if a published margin cannot be attained.
+    from braunschweig.synthesis.vehicles.residential_parking import REGIONAL_FILE
+    copyfile(Path("eqasim-data/data") / KBA_SUBDIR / REGIONAL_FILE, dest / REGIONAL_FILE)
+    fitted = apply_home_parking(cars, tmp_path, 42, regional_targets=True)
+    assert fitted.home_charging_access.eq("planned").all()
+    assert "infeasible" in caplog.text
     cells.loc[0, "station"] = .1
     cells.to_csv(path, index=False)
     with pytest.raises(ValueError, match="charging"):

@@ -396,6 +396,7 @@ def test_sample_fleet_receives_age_income_coupling_kwarg(monkeypatch):
                 "fleet_area_age_enabled": False,
                 "fleet_power_conditioning_enabled": False,
                 "fleet_home_parking_charging_enabled": False,
+                "fleet_regional_parking_charging_enabled": False,
                 "fleet_gemeinde_bev_composition_tilt": True,
                 "fleet_electric_calibration": "kreis_mix_gemeinde_bev_tilt",
                 "kba_fleet_paths": None,

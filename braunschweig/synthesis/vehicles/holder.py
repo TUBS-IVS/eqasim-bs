@@ -40,10 +40,14 @@ def holder_digest(seed, *fields):
 
 def adjust_company(q, other, target):
     """Fit one intercept on private + company mass, keeping MiD other fixed."""
+    return fit_binary_share(q, 1 - other, target)
+
+
+def fit_binary_share(q, weights, target):
+    """Fit one common log-odds shift while preserving relative odds between cells."""
     if not 0 < target < 1 or not ((q > 0) & (q < 1)).all():
-        raise ValueError("Unreachable or boundary holder target")
+        raise ValueError("Unreachable or boundary target")
     logits = logit(q)
-    weights = 1 - other
     left, right = logit(target) - logits.max(), logit(target) - logits.min()
     for _ in range(60):
         intercept = (left + right) / 2
@@ -55,7 +59,7 @@ def adjust_company(q, other, target):
             left = intercept
         else:
             right = intercept
-    raise ValueError("Holder intercept did not converge")
+    raise ValueError("Binary share intercept did not converge")
 
 
 def _national(cars, table):
