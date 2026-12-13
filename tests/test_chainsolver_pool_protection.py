@@ -163,15 +163,20 @@ def _driver_process(connection, watch_parent):
     time.sleep(600)
 
 
+#: ``/proc/<pid>/stat`` states of a process that has already exited but still owns its pid: "Z"
+#: (zombie) waits for its new parent to reap it, "X" (dead) is being reaped at this very moment.
+EXITED_PROC_STATES = frozenset("ZX")
+
+
 def _process_gone(pid):
     try:
         os.kill(pid, 0)
     except ProcessLookupError:
         return True
-    # A zombie has already exited; it only waits for its new parent to reap it.
+    # The kill probe also succeeds for a process that has exited and is not yet fully reaped.
     try:
         with open(f"/proc/{pid}/stat", encoding="ascii") as handle:
-            return handle.read().rsplit(")", 1)[1].split()[0] == "Z"
+            return handle.read().rsplit(")", 1)[1].split()[0] in EXITED_PROC_STATES
     # Reaped between the kill probe and the read: before open() Linux raises ENOENT
     # (FileNotFoundError), after open() but before read() ESRCH (ProcessLookupError).
     except (FileNotFoundError, ProcessLookupError):
@@ -196,9 +201,13 @@ def _worker_gone_after_its_driver_is_killed(watch_parent, wait_seconds):
             time.sleep(0.05)
         assert driver.exitcode == -signal.SIGKILL, "the driver must be dead before checking its worker"
         deadline = time.monotonic() + wait_seconds
-        while time.monotonic() < deadline and not _process_gone(worker_pid):
+        gone = _process_gone(worker_pid)
+        while not gone and time.monotonic() < deadline:
             time.sleep(0.05)
-        return _process_gone(worker_pid)
+            gone = _process_gone(worker_pid)
+        # The answer of the probe that ended the wait, not of a further one: an exit is final, and
+        # every extra probe is one more chance to meet a transient state of the reaping.
+        return gone
     finally:
         # Never leak a process into the rest of the suite, whatever the outcome.
         if worker_pid is not None and not _process_gone(worker_pid):
