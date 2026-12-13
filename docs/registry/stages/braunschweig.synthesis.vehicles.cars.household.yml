@@ -6,7 +6,8 @@ description: 'Instantiates per-household vehicle fleets: KBA segment/brand mix, 
   upgrade -- per-Kreis fuel/euro references for all German Kreise, a within-Kreis EV-income tilt, a
   conditional Euro-6 substage in its own column, and an all-powertrain per-Kreis rake
   (ADR-0081/0082/0083/0084/0085/0086). Survey tables condition holder, intact age and emission
-  packets, compatible engines, residential parking and household charging access.'
+  packets, compatible engines, residential parking and household charging access.
+  Exact engine variants use stock counts and age overlap where available.'
 lineage:
   type: braunschweig_new
   upstream: null
@@ -18,6 +19,7 @@ code:
 - braunschweig/synthesis/vehicles/holder.py
 - braunschweig/synthesis/vehicles/age_assignment.py
 - braunschweig/synthesis/vehicles/power.py
+- braunschweig/synthesis/vehicles/variant_power.py
 - braunschweig/synthesis/vehicles/residential_parking.py
 pipelines:
   popsim_mid: active
@@ -34,6 +36,7 @@ inputs:
 - mid2023_age_by_area_holder
 - mid2023_power
 - mid2023_regional_power
+- fleet_variant_power
 - plug_in_power_examples
 - mid2023_residential_parking
 - mid2023_home_charging
@@ -53,6 +56,7 @@ features:
 - fleet_holder
 - fleet_area_age
 - fleet_power_conditioning
+- fleet_variant_age_power
 - fleet_home_parking_charging
 decisions:
 - ADR-0122
@@ -71,3 +75,4 @@ decisions:
 - ADR-0238
 - ADR-0239
 - ADR-0240
+- ADR-0242

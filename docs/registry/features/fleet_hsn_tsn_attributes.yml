@@ -5,6 +5,7 @@ description: Attaches engine attributes (kW, ccm, fuel) to sampled vehicles via 
   type-key lookup (ADR-0021). Strict matching disambiguates model families
   and checks fuel compatibility. Documented plug-in variants can also carry
   separate maximum or system power and a source link (ADR-0239).
+  Age and stock weighting for exact family matches is recorded in ADR-0242.
 stages:
 - braunschweig.synthesis.vehicles.cars.household
 pipelines:

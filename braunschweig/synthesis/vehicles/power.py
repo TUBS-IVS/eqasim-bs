@@ -157,24 +157,29 @@ class PowerTargets:
             multipliers[common] = ratio
             weights = viable.astype(float)
             weights[in_range] *= multipliers[bins[in_range]]
-            regional_cdf = offsets = None
-            if powertrain in self.regional_rates:
-                supported = in_range & common[bins]
-                high = power_kw >= REGIONAL_THRESHOLD_KW
-                if (supported & high).any() and (supported & ~high).any():
-                    regional, national = self.regional_rates[powertrain]
-                    odds_ratio = (regional / (1 - regional)) / (national / (1 - national))
-                    # Keep unsupported draws fixed even when they interleave supported rows.
-                    # Subtract their preceding mass to reuse the draw on shared support.
-                    offsets = np.cumsum(weights * ~supported)
-                    offsets[~supported] = np.nan
-                    proposal = weights * supported
-                    proposal[high] *= odds_ratio
-                    proposal *= weights[supported].sum() / proposal.sum()
-                    regional_cdf = np.cumsum(proposal)
+            regional_cdf, offsets = regional_proposal(
+                self.regional_rates.get(powertrain), weights, power_kw, in_range & common[bins])
             return VariantWeights(source, target_coverage, candidate_coverage,
                                   uncovered_bins, np.cumsum(weights), regional_cdf, offsets)
         return fallback
+
+
+def regional_proposal(rates, weights, power_kw, supported):
+    """Construct a paired A7.2 proposal restricted to the common support."""
+    if rates is None:
+        return None, None
+    high = power_kw >= REGIONAL_THRESHOLD_KW
+    if not ((supported & high).any() and (supported & ~high).any()):
+        return None, None
+    regional, national = rates
+    odds_ratio = (regional / (1 - regional)) / (national / (1 - national))
+    # Subtract preceding unsupported mass to reuse the original draw.
+    offsets = np.cumsum(weights * ~supported)
+    offsets[~supported] = np.nan
+    proposal = weights * supported
+    proposal[high] *= odds_ratio
+    proposal *= weights[supported].sum() / proposal.sum()
+    return np.cumsum(proposal), offsets
 
 
 @dataclass(frozen=True)

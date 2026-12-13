@@ -470,6 +470,7 @@ def test_missing_ev_grid_csv_logs_exactly_one_warning(monkeypatch, caplog):
               "fleet_wohnmobile_age_tilt": True, "fleet_gemeinde_bev_composition_tilt": True,
               "fleet_holder_enabled": False,
               "fleet_area_age_enabled": False,
+              "fleet_variant_age_power_enabled": False,
               "fleet_power_conditioning_enabled": False,
               "fleet_regional_power_enabled": False,
               "fleet_strict_engine_matching_enabled": False,

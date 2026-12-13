@@ -1000,6 +1000,9 @@ config:
   fleet_regional_power_enabled: true
   # Match compatible catalogue variants and separate plug-in peak/system kW from survey answers.
   fleet_strict_engine_matching_enabled: true
+  # Within exact family/fuel matches, prefer age-compatible FZ 6 stock
+  # and condition petrol/diesel engine classes on MiD 2023 B1.
+  fleet_variant_age_power_enabled: true
   fleet_home_parking_charging_enabled: true
   # Apply regional MiD V2 A8, A9 and H10 margins before the paired parking and access draws.
   fleet_regional_parking_charging_enabled: true

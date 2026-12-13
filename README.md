@@ -289,6 +289,7 @@ tables keep all reference comparisons working.
 | CHE student origins (committed) | `python scripts/seed_che_student_origins.py` | `braunschweig/schools/che_student_origins_ws2022_23.csv` |
 | HSN/TSN engine lookup | `python scripts/scrape_hsn_tsn.py` | `braunschweig/kba/hsn_tsn_lookup.csv` |
 | MiD engine power for weak household car matches (#316) | `python scripts/build_mid_power.py --mid-path <MiD-2023-B1-CSV-directory>` | `braunschweig/kba/derived/mid2023_power.csv` (local) |
+| Stock and age-specific engine choice for strict matches (#316) | After the lookup, run `python scripts/build_fleet_variant_power.py --mid-path <MiD-2023-B1-CSV-directory> --fz6 <fz6_2026.xlsx> --sv42 <sv42_20250815.pdf>` with the [documented editions](docs/registry/data/fleet_variant_power.yml) | `braunschweig/kba/derived/fleet_variant_power.json` (local) |
 | Regional MiD parking and charging controls (#316) | Committed [A8, A9 and H10 aggregate](docs/registry/data/mid2023_regional_parking_charging.yml) | `braunschweig/kba/derived/mid2023_regional_parking_charging.csv` |
 | Regional power threshold for compatible petrol and diesel matches (#316) | Committed [A7.2 contrast](docs/registry/data/mid2023_regional_power.yml) | `braunschweig/kba/derived/mid2023_regional_power.csv` |
 | BEV maximum and PHEV system power for documented variants (#316) | Committed [catalogue examples](docs/registry/data/plug_in_power_examples.yml) | `braunschweig/kba/derived/plug_in_power_examples.csv` |

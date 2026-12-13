@@ -15,14 +15,10 @@ The match is *inherently approximate*. The KBA fleet generative chain
 (:mod:`braunschweig.synthesis.vehicles.fleet_sampling_de`) draws a coarse
 **model family** (a KBA Modellreihe such as ``VW GOLF`` or ``FIAT 500``), while
 the HSN/TSN file lists the much finer **variant** strings (``VW Golf VII 2.0
-TDI``, ``VW Golf I Cabrio L`` ...). One model family therefore maps to many
-HSN/TSN rows spanning decades of generations and engine sizes. We collapse those
-rows to a single representative record by taking the **median** power_kw /
-power_ps / displacement_ccm over the matching variants, the **most common**
-(hsn, tsn) pair, and the **dominant** fuel. The attached engine attributes are
-thus a plausible central value for the model family, NOT the exact engine of a
-specific car. They are additive completeness data and are not (yet) consumed by
-the simulation.
+TDI``, ``VW Golf I Cabrio L`` ...). One model family can span decades.
+Strict matching can condition a whole catalogue row on the sampled age band,
+German type-code stock and supported survey power classes. These attributes
+are plausible examples, not observations of the specific car.
 
 Brand canonicalisation
 ----------------------
@@ -66,7 +62,7 @@ import re
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from functools import cached_property
-from typing import Optional
+from typing import TYPE_CHECKING, Optional
 
 import numpy as np
 import pandas as pd
@@ -78,6 +74,9 @@ from braunschweig.synthesis.vehicles.power import (
     VariantWeights,
     vehicle_power_rng,
 )
+
+if TYPE_CHECKING:
+    from braunschweig.synthesis.vehicles.variant_power import VariantTargets
 
 # Relative path of the KBA segment-model CSV inside the synpp ``data_path``.
 KBA_SEGMENT_MODEL_RELATIVE_PATH = os.path.join(
@@ -919,7 +918,8 @@ def attach_hsn_tsn(df_vehicles: pd.DataFrame,
                    random_seed: int = 0,
                    keep_tier: bool = True,
                    *, power_targets: Optional[PowerTargets] = None,
-                   strict_matching: bool = False) -> pd.DataFrame:
+                   strict_matching: bool = False,
+                   variant_targets: Optional[VariantTargets] = None) -> pd.DataFrame:
     """Attach the five HSN/TSN engine columns to every fleet vehicle.
 
     For each vehicle the matcher looks up (brand, model family, powertrain) and,
@@ -963,9 +963,16 @@ def attach_hsn_tsn(df_vehicles: pd.DataFrame,
         catalogue fuel compatibility for known drives. Use the catalogue fuel
         in ``fuel_detail``. Only ``exact`` indicates a compatible family match.
         For a missing family, try brand, segment and global in that order.
+    variant_targets : optionally replace strict exact draws with stock- and
+        age-conditioned draws after advancing the original random streams.
     """
     record_columns = ["brand", "model", "powertrain"]
     required = set(record_columns)
+    if variant_targets is not None:
+        if not strict_matching or power_targets is None:
+            raise ValueError("Variant calibration requires strict matching and power targets")
+        record_columns.append("age_band")
+        required.add("age_band")
     if power_targets is not None:
         record_columns.extend(["household_id", "vehicle_id"])
         required.update((*record_columns, "segment"))
@@ -1012,6 +1019,7 @@ def attach_hsn_tsn(df_vehicles: pd.DataFrame,
     tsn = [""] * n
     tier = [""] * n
     power_sources: list[str] = []
+    variant_groups = defaultdict(dict)
     weights_cache: dict[tuple[int, str, str], VariantWeights] = {}
     regional_rates = power_targets.regional_rates if power_targets is not None else {}
     proposals: dict[str, dict[int, EngineRecord]] = {drive: {} for drive in regional_rates}
@@ -1106,6 +1114,9 @@ def attach_hsn_tsn(df_vehicles: pd.DataFrame,
         if power_targets is not None:
             if vehicle_tier in ("exact", "model"):
                 power_sources.append(f"hsn_tsn_{vehicle_tier}")
+                if variant_targets is not None and vehicle_tier == "exact" and fuels:
+                    families = variant_groups[seg_str, powertrain, row["age_band"]]
+                    families.setdefault(id(pool), (pool, []))[1].append(i)
             else:
                 weights_key = (id(pool), str(seg_str), str(powertrain))
                 if weights_key not in weights_cache:
@@ -1135,6 +1146,16 @@ def attach_hsn_tsn(df_vehicles: pd.DataFrame,
         store_record(i, rec, powertrain)
         tier[i] = vehicle_tier
 
+    if variant_targets is not None:
+        draws = variant_targets.draws(variant_groups, records, random_seed, power_sources, regional_rates)
+        for i, pool, j, alternative in draws:
+            drive = records[i]["powertrain"]
+            store_record(i, _record_at(pool, j), drive)
+            if alternative is not None:
+                eligible[drive] += 1
+                if alternative != j:
+                    proposals[drive][i] = _record_at(pool, alternative)
+
     if regional_rates:
         baseline_kw = np.asarray(power_kw)
         for drive, (target, _) in regional_rates.items():
@@ -1142,6 +1163,9 @@ def attach_hsn_tsn(df_vehicles: pd.DataFrame,
             if _accept_regional_power(drive, target, mask, baseline_kw, proposals[drive], eligible[drive]):
                 for i, alternative in proposals[drive].items():
                     store_record(i, alternative, drive)
+
+    if variant_targets is not None:
+        variant_targets.label_periods(power_sources, tier, hsn, tsn, power_kw)
 
     out = df_vehicles.copy()
     out["engine_power_kw"] = power_kw

@@ -176,6 +176,7 @@ def _stub(config_overrides=None, path=None):
         "fleet_wohnmobile_age_tilt": True,
         "fleet_holder_enabled": True,
         "fleet_area_age_enabled": True,
+        "fleet_variant_age_power_enabled": True,
         "fleet_power_conditioning_enabled": True,
         "fleet_home_parking_charging_enabled": True,
         "fleet_regional_parking_charging_enabled": True,
@@ -267,6 +268,7 @@ def test_stage_configure_declares_dependencies():
     assert "data_path" in ctx.requested_configs
     assert "random_seed" in ctx.requested_configs
     assert "fleet_regional_power_enabled" in ctx.requested_configs
+    assert "fleet_variant_age_power_enabled" in ctx.requested_configs
     assert "fleet_strict_engine_matching_enabled" in ctx.requested_configs
     assert "fleet_district_parking_enabled" in ctx.requested_configs
     assert "fleet_socket_location_unknown_enabled" in ctx.requested_configs
@@ -332,7 +334,11 @@ def test_stage_execute_produces_valid_fleet(default_run):
     # hsn_tsn_lookup.csv is absent.
     df_vehicle_types, df_vehicles = default_run
     assert "mid2023_regional_power.csv" in hh.validate(_stub())["fleet_inputs"]
+    assert "fleet_variant_power.json" in hh.validate(_stub())["fleet_inputs"]
+    assert "fleet_variant_power.json" not in hh.validate(
+        _stub({"fleet_variant_age_power_enabled": False}))["fleet_inputs"]
     engine_inputs = hh.validate(_stub({"fleet_power_conditioning_enabled": False}))["fleet_inputs"]
+    assert "fleet_variant_power.json" not in engine_inputs
     assert {"plug_in_power_examples.csv", "hsn_tsn_lookup.csv"} <= engine_inputs.keys()
     assert "plug_in_power_examples.csv" not in hh.validate(
         _stub({"fleet_strict_engine_matching_enabled": False}))["fleet_inputs"]

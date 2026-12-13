@@ -394,6 +394,7 @@ def test_sample_fleet_receives_age_income_coupling_kwarg(monkeypatch):
                 "fleet_wohnmobile_age_tilt": True,
                 "fleet_holder_enabled": False,
                 "fleet_area_age_enabled": False,
+                "fleet_variant_age_power_enabled": False,
                 "fleet_power_conditioning_enabled": False,
                 "fleet_regional_power_enabled": False,
                 "fleet_strict_engine_matching_enabled": False,

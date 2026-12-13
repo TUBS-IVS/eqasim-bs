@@ -324,6 +324,14 @@ INPUTS: List[Input] = [
         optional=True,
     ),
 
+    Input(
+        name="B25 KBA type-code stock and periods with MiD age-specific power classes",
+        rel_path="braunschweig/kba/derived/fleet_variant_power.json",
+        source="Run python scripts/build_fleet_variant_power.py --mid-path PATH --fz6 XLSX --sv42 PDF.",
+        notes="Required for age-specific strict matches when fleet power conditioning is enabled.",
+        optional=True,
+    ),
+
     # --- C: Preprocessed ALKIS / ATKIS / OSM parquets ---------------------
     Input(
         name="C1  ALKIS buildings preprocessed parquet",
