@@ -86,7 +86,11 @@ the combustion engine delivers 150 kW and the system 230 kW.
 
 With `fleet_strict_engine_matching_enabled` (default), refine the technical
 model-family key after the stock draw and require compatible catalogue fuels
-for classified drives. Keep broad matches identifiable by tier. Exclude BEV
+for classified drives. Apply the same fuel mapping to the evaluation chart
+and summary. When the catalogue uses a generic hybrid fuel for a variant
+explicitly named PHEV or plug-in, exclude it from ordinary hybrid draws at
+every tier. Do not silently relabel it as a verified plug-in. Keep broad
+matches identifiable by tier. Exclude BEV
 and PHEV from both MiD adjustments, including the pooled segment fallback.
 The survey comparison describes reported power only.
 

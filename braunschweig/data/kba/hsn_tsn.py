@@ -266,7 +266,8 @@ def _technical_family(brand: str, model: str) -> str:
     first, _, rest = text.partition(" ")
     family = _strip_generation_suffix(first)
     second = rest.partition(" ")[0].rstrip(",")
-    if brand == "BMW" and re.fullmatch(r"[1-8][0-9]{2}", first):
+    # The historic BMW 700 is not a 7 Series.
+    if brand == "BMW" and first != "700" and re.fullmatch(r"[1-8][0-9]{2}", first):
         return first[0] + "er"
     if brand == "Smart":
         return family.removeprefix("#")
@@ -282,6 +283,16 @@ def _technical_family(brand: str, model: str) -> str:
         return family + second
     if family in {"model", "amg"} or (brand == "BYD" and second in {"surf", "u"}):
         return f"{family} {second}".strip()
+    if brand == "Mercedes-Benz" and family == "e" and "coupe" in rest.split():
+        return "e coupe"
+    if brand == "Land Rover" and family in {"range", "discovery"}:
+        # The catalogue may place Sport after the engine code or use Sports.
+        if family == "range" and second == "rover":
+            for variant in ("evoque", "velar"):
+                if variant in rest.split():
+                    return variant
+        if re.search(r"\bsports?\b", rest):
+            return family + " sport"
     if brand == "Ford" and family == "transit":
         submodel = re.search(r"\b(connect|courier|custom)\b", rest)
         if submodel:
@@ -385,11 +396,18 @@ class VariantPool:
     tsn: np.ndarray
     fuel_specific: bool = False
     mixed_fuels: Optional[np.ndarray] = None
+    non_plug_in: Optional[np.ndarray] = None
 
     @classmethod
     def from_group(cls, group: pd.DataFrame, fuel_detail: str) -> "VariantPool":
         """Build a pool from a subset of the HSN/TSN frame."""
         fuel_specific = bool(group["fuel"].eq(fuel_detail).all())
+        # Older catalogue rows sometimes use the generic hybrid fuel for explicit plug-ins.
+        keep = None
+        if fuel_specific and fuel_detail in ("Benzin/Elektro", "Diesel/Elektro"):
+            plug = group["model"].str.contains(r"\b(?:phev|plug[ -]?in)\b", case=False, na=False)
+            if plug.any():
+                keep = ~plug.to_numpy(dtype=bool)
         return cls(
             power_kw=group["power_kw"].to_numpy(dtype=float),
             power_ps=group["power_ps"].to_numpy(dtype=float),
@@ -399,7 +417,19 @@ class VariantPool:
             tsn=group["tsn"].to_numpy(dtype=str),
             fuel_specific=fuel_specific,
             mixed_fuels=None if fuel_specific else group["fuel"].to_numpy(),
+            non_plug_in=keep,
         )
+
+    @cached_property
+    def compatible(self) -> Optional["VariantPool"]:
+        """Keep ambiguous plug-ins out of ordinary hybrid pools at every tier."""
+        keep = self.non_plug_in
+        if keep is None:
+            return self
+        if not keep.any():
+            return None
+        return VariantPool(self.power_kw[keep], self.power_ps[keep], self.displacement[keep],
+                           self.fuel_detail, self.hsn[keep], self.tsn[keep], fuel_specific=True)
 
 
 def _draw_record(pool: VariantPool, rng: np.random.Generator, *, row_fuel: bool = False) -> EngineRecord:
@@ -666,7 +696,10 @@ class HsnTsnLookup:
         ):
             family = _technical_family(brand, model)
             if old != family:
+                # Both the old pool and an existing destination (e.g. I 5 and I5)
+                # change membership. Rebuild both from their complete row sets.
                 pools.pop((brand, old, fuel), None)
+                pools.pop((brand, family, fuel), None)
             if family:
                 rows[brand, family, fuel].append(i)
         for key, positions in rows.items():
@@ -677,29 +710,24 @@ class HsnTsnLookup:
     def _strict_pool(self, brand: Optional[str], model: str, drive: str,
                      fuels: list[str], segment: Optional[str]) -> tuple[VariantPool, str]:
         """Prefer the most specific pool with a compatible catalogue fuel."""
-        if brand:
-            family = _technical_family(brand, model)
-            # KBA reports Cupra model lines under SEAT. Cross marques only
-            # for a matching family and fuel, after checking Seat itself.
-            marques = ("Seat", "Cupra") if brand == "Seat" else (brand,)
-            for marque in marques:
+        def candidates():
+            if brand:
+                family = _technical_family(brand, model)
+                # KBA groups Cupra under SEAT. Cross marques only for a matching family.
+                for marque in (("Seat", "Cupra") if brand == "Seat" else (brand,)):
+                    for fuel in fuels:
+                        yield self._technical_pools.get((marque, family, fuel)), "exact"
                 for fuel in fuels:
-                    pool = self._technical_pools.get((marque, family, fuel))
-                    if pool is not None:
-                        return pool, "exact"
+                    yield self.brand_fuel_pools.get((brand, fuel)), "brand"
+            if segment:
+                for fuel in fuels:
+                    yield self.segment_fuel_pools.get((segment, fuel)), "segment"
             for fuel in fuels:
-                pool = self.brand_fuel_pools.get((brand, fuel))
-                if pool is not None:
-                    return pool, "brand"
-        if segment:
-            for fuel in fuels:
-                pool = self.segment_fuel_pools.get((segment, fuel))
-                if pool is not None:
-                    return pool, "segment"
-        for fuel in fuels:
-            pool = self.global_fuel_pools.get(fuel)
-            if pool is not None:
-                return pool, "global"
+                yield self.global_fuel_pools.get(fuel), "global"
+
+        for pool, tier in candidates():
+            if pool is not None and pool.compatible is not None:
+                return pool.compatible, tier
         raise ValueError(f"No compatible HSN/TSN variants for {model!r} ({drive}, {fuels})")
 
     def lookup(self, fleet_brand: str, family: str,

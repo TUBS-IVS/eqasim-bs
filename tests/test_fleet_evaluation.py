@@ -138,6 +138,7 @@ def fleet_result(tmp_path_factory):
     """Run build_fleet_evaluation once for the module; return (result, out_dir)."""
     out = tmp_path_factory.mktemp("fleet_eval_happy")
     df = _make_fleet(n=600)
+    df.loc[df.index[0], "powertrain"] = "other"
     result = FE.build_fleet_evaluation(df, out, DATA_PATH)
     return result, out
 
@@ -184,6 +185,8 @@ class TestHappyPath:
         contradiction_row = consistency_rows[consistency_rows["key"] == "contradiction_count"]
         assert len(contradiction_row) == 1, "contradiction_count row missing from summary CSV"
         assert int(contradiction_row["value"].iloc[0]) == 0
+        checked = consistency_rows.loc[consistency_rows["key"].eq("classified_count"), "value"]
+        assert checked.astype(int).tolist() == [599]
 
     def test_contradictions_counter_direct(self, tmp_path):
         """Unit-test _count_contradictions directly: consistent fleet -> 0."""

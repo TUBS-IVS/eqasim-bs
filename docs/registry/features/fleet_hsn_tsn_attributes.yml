@@ -36,16 +36,22 @@ evidence:
   off_path_byte_identical:
     claimed: not_applicable
     note: |
-      No dedicated byte-identity test for the OFF path found; tests/test_fleet_sampling_de.py (test_household_off_path_no_hsn_tsn_match_tier, test_provenance_columns_absent_on_off_path) confirm the OFF path drops the HSN/TSN provenance columns, not full byte-identity.
+      Disabling HSN/TSN drops all engine fields. With matching active, the
+      strict switch has a separate legacy CSV comparison in
+      tests/test_hsn_tsn_pools.py::test_strict_matching_distinguishes_models_and_keeps_unrelated_draws.
   fallback_rate:
     instrumented: true
     log_marker: '[hsn_tsn] match tier rates over'
     note: |
-      _log_tier_rates_from_column() logs exact/model/brand/segment/global match-tier rates over every vehicle, escalating to a warning when exact+model match falls below 50%. A separate warning fires for unmapped fleet brands that fell back to the global median.
+      The matcher reports the share of exact, model, brand, segment and
+      global matches. Strict matching checks the catalogue fuel for classified
+      drives. Plug-in power coverage is logged separately for BEVs and PHEVs.
   reference:
     kind: none
     note: |
-      The HSN/TSN variant lookup (expected at eqasim-data/data/braunschweig/kba/hsn_tsn_lookup.csv per HSN_TSN_RELATIVE_PATH, "31423 variant rows" per its own docstring) is NOT committed -- only a derived/ subdirectory with unrelated aggregates exists under eqasim-data/data/braunschweig/kba/. It is produced locally by scripts/scrape_hsn_tsn.py, which IS committed.
+      scripts/scrape_hsn_tsn.py produces the local hsn_tsn_lookup catalogue.
+      The committed plug_in_power_examples table contains a small selection of
+      variant specifications with source links. It has no fleet frequencies.
 validation:
   state: unvalidated
   runs: []
@@ -56,5 +62,6 @@ assessment:
   by: null
   date: null
   pending_reason: |
-    ADR-0021 documents the scraper design (62-brand coverage); no owner verdict on realised match-tier quality has been recorded, and the underlying lookup table is not committed. NOTE: the matrix's own code-path hint (synthesis/vehicles/hbefa.py) only covers HBEFA size-class fallback, not the HSN/TSN attach logic itself, which lives in braunschweig/data/kba/hsn_tsn.py (both are listed above).
+    No independent stock-weighted evaluation of technical match quality has
+    been recorded. Available catalogue entries need not cover all model years.
   source: ADR-0021

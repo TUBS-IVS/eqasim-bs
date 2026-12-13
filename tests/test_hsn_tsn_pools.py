@@ -161,6 +161,60 @@ def test_unclassified_drive_does_not_acquire_a_compatible_power_pool():
     assert out.power_source.tolist() == ["legacy_no_compatible_pool"]
 
 
+def test_strict_matching_distinguishes_body_styles_and_historical_codes():
+    plug = "Benzin/Elektro Plug-in"
+    lookup = _catalogue([
+        ("BMW", "BMW 700 CS", "Benzin", "700"),
+        ("BMW", "BMW 730 I", "Benzin", "730"),
+        ("Mercedes-Benz", "Mercedes-Benz E 300 E T", plug, "BQI"),
+        ("Mercedes-Benz", "Mercedes-Benz E 200 Coupe", "Benzin", "COU"),
+        ("Mercedes-Benz", "Mercedes-Benz E 200 T", "Benzin", "EST"),
+        ("Land Rover", "Land Rover Discovery Sports P270E", plug, "AMP"),
+        ("Land Rover", "Land Rover Discovery 2.0 TD Sport", "Diesel", "DSP"),
+        ("Land Rover", "Land Rover Discovery 2.0 TD", "Diesel", "DIS"),
+        ("Land Rover", "Land Rover Range Rover 4.4 TD Sport", "Diesel", "RRS"),
+        ("Land Rover", "Land Rover Range Rover 4.4 TD", "Diesel", "RNG"),
+        ("Land Rover", "Land Rover Range Rover Velar 2.0 D", "Diesel", "VEL"),
+        ("Land Rover", "Land Rover Evoque P300 E", plug, "EVO"),
+    ])
+    cars = pd.DataFrame([
+        ("BMW 7ER", "petrol"), ("MERCEDES E-KLASSE COUPE", "petrol"),
+        ("LAND ROVER DISCOVERY SPORT", "diesel"), ("LAND ROVER DISCOVERY SPORT", "phev"),
+        ("LAND ROVER RANGE ROVER", "diesel"), ("LAND ROVER RANGE ROVER SPORT", "diesel"),
+        ("LAND ROVER RANGE ROVER VELAR", "diesel"), ("LAND ROVER RANGE ROVER EVOQUE", "phev"),
+        ("MERCEDES E-KLASSE COUPE", "phev"), ("LAND ROVER DISCOVERY", "phev"),
+    ], columns=["model", "powertrain"])
+    cars["brand"] = cars.model.str.split().str[0]
+    out = H.attach_hsn_tsn(cars, lookup=lookup, random_seed=1234, strict_matching=True)
+    assert out.tsn.iloc[:8].tolist() == ["730", "COU", "DSP", "AMP", "RNG", "RRS", "VEL", "EVO"]
+    assert out.hsn_tsn_match_tier.tolist() == ["exact"] * 8 + ["brand"] * 2
+
+
+def test_strict_hybrid_pools_exclude_explicit_plug_ins_even_on_fallback():
+    lookup = _catalogue([
+        ("VW", "VW Golf VIII 1.4 TSI PHEV", "Benzin/Elektro", "CLB"),
+        ("VW", "VW Golf VIII mild hybrid", "Benzin/Elektro", "MHE"),
+        ("Kia", "Kia Sorento 1.6 T Plug-in-Hybrid", "Benzin/Elektro", "ABJ"),
+    ])
+    cars = pd.DataFrame({"model": ["VW GOLF", "VW UNKNOWN", "KIA SORENTO", "SONSTIGE"] * 6})
+    cars["brand"] = cars.model.str.split().str[0]
+    cars["powertrain"] = "hybrid"
+    out = H.attach_hsn_tsn(cars, lookup=lookup, random_seed=1234, strict_matching=True)
+    assert out.tsn.eq("MHE").all()
+    assert out.hsn_tsn_match_tier.tolist() == ["exact", "brand", "global", "global"] * 6
+
+
+def test_strict_family_keeps_both_compact_and_split_catalogue_spellings():
+    lookup = _catalogue([
+        ("BMW", "BMW I5 eDrive40", "Elektro", "OLD"),
+        ("BMW", "BMW I 5 M60", "Elektro", "NEW"),
+        ("BMW", "BMW I 7 xDrive60", "Elektro", "I7"),
+    ])
+    cars = pd.DataFrame([{"brand": "BMW", "model": "BMW I5", "powertrain": "bev"}] * 16)
+    strict = H.attach_hsn_tsn(cars, lookup=lookup, random_seed=1234, strict_matching=True)
+    assert set(strict.tsn) == {"OLD", "NEW"}
+
+
 def test_strict_mixed_fallback_reports_the_drawn_variants_fuel():
     # The unclassified drive has no known fuel. Report the donor row's fuel
     # instead of copying the most frequent label of the mixed pool.

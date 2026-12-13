@@ -128,6 +128,8 @@ def build_fleet_evaluation(vehicles, out_dir: Path, data_path) -> dict:
     # Contradiction count.
     contradictions = _contradictions_by_drive(df)
     contradiction_count = int(contradictions.sum())
+    classified = pt_counts["powertrain"].str.strip().str.lower().isin(contradictions.index)
+    classified_count = int(pt_counts.loc[classified, "count"].sum())
 
     # Engine fingerprint share (top (engine_power_kw, displacement_ccm) pair).
     top_fingerprint_share = float("nan")
@@ -228,7 +230,7 @@ def build_fleet_evaluation(vehicles, out_dir: Path, data_path) -> dict:
         if contradiction_count == 0:
             ax_cons.text(
                 0.5, 0.58,
-                f"{len(df):,} / {len(df):,} cars consistent",
+                f"{classified_count:,} / {len(df):,} cars checked",
                 ha="center", va="center", fontsize=15, fontweight="bold",
                 color="seagreen", transform=ax_cons.transAxes,
             )
@@ -291,6 +293,11 @@ def build_fleet_evaluation(vehicles, out_dir: Path, data_path) -> dict:
         # Section: consistency.
         rows.append({"section": "consistency", "key": "# fuel/powertrain consistency",
                      "value": ""})
+        rows.append({
+            "section": "consistency",
+            "key": "classified_count",
+            "value": str(classified_count),
+        })
         rows.append({
             "section": "consistency",
             "key": "contradiction_count",
