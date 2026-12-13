@@ -1,0 +1,63 @@
+feature: fleet_kba_emissions
+title: Reconcile household Euro groups with dated KBA engine evidence
+area: fleet
+description: >-
+  Screen engine fuels before matching and use reviewed, dated emission codes
+  to improve the assignment of existing Euro labels within the realised fleet.
+  Requires fleet consistency v2 and strict age-aware matching. Preserve the existing MATSim vehicle
+  type vocabulary and disclose fuel proxies in the local vehicle inventory.
+stages:
+- braunschweig.synthesis.vehicles.cars.household
+pipelines:
+  popsim_mid: active
+  popsim_open: active
+  simple_ipf_open: not_used
+lifecycle: active
+production:
+  enabled: true
+  flags:
+  - fleet_kba_emissions_enabled
+introduced:
+  issue: 316
+  pr: null
+  adr: ADR-0246
+detail_doc: null
+code_paths:
+- braunschweig/data/kba/vehicle_emissions.py
+- braunschweig/data/kba/hsn_tsn.py
+- braunschweig/synthesis/vehicles/emission_evidence.py
+- braunschweig/synthesis/vehicles/emission_assignment.py
+- braunschweig/synthesis/vehicles/variant_power.py
+- braunschweig/synthesis/vehicles/cars/household.py
+- scripts/build_fleet_emissions.py
+- scripts/replay_fleet_variant_power.py
+evidence:
+  tests:
+  - tests/test_kba_vehicle_emissions.py
+  - tests/test_kba_variant_fuel.py
+  - tests/test_fleet_emissions.py
+  - tests/test_emission_assignment.py
+  - tests/test_run_fleet_stage.py
+  - tests/test_replay_fleet_variant_power.py
+  off_path_byte_identical:
+    claimed: true
+    test: tests/test_run_fleet_stage.py::test_stage_execute_produces_valid_fleet
+    note: Stage tests check input isolation. The paired resident replay checks complete tables and XML output.
+  fallback_rate:
+    instrumented: true
+    log_marker: '[fleet_emissions]'
+    note: Technical coverage, ambiguous groups, unsupported or conflicting cases and current HBEFA proxies.
+  reference:
+    kind: none
+    note: KBA register versions determine feasible groups. The selected engine is synthetic.
+validation:
+  state: unvalidated
+  runs: []
+  metric: null
+  note: Technical consistency and stock conservation do not measure real emissions.
+assessment:
+  status: pending
+  by: null
+  date: null
+  pending_reason: No independent registration-level reference or paired emissions run.
+  source: ADR-0246
