@@ -1,0 +1,98 @@
+# Rule of the merge gate (.github/workflows/merge-gate.yml, scripts/merge_gate.py; ADR-0237).
+#
+# The gate decides, without calling any model, whether a pull request may merge without a person
+# (the automatic class) or stays with a person (the manual class). It is an allow-list: a pull
+# request is automatic only if EVERY changed file matches `automatic_paths` and NONE matches
+# `manual_paths`. A path this file does not name is manual.
+#
+# Format: the gate reads this file without a YAML library (the job that holds the merge token
+# installs no package). Allowed are comment lines on their own, `key: "text"`, and `key:` followed
+# by `  - "text"` items; every string in double quotes. Anything else fails the gate.
+#
+# The gate reads this file from `main`, never from the pull request, and the file is itself
+# manual: a pull request cannot widen its own class.
+#
+# Glob syntax as in .github/claude-review.yml: "**" matches across directories, "*" and "?" stay
+# within one path segment.
+#
+# ASSUMPTION: the lists below are the maintainer's starting boundary of 2026-12-13 (issue #797),
+# taken from the paths his post-simulation pull requests touched; they are not derived from a
+# measurement of which changes are safe. Change them here only, in a pull request a person merges.
+
+# Changes that may merge without a person: documentation and records, test code, and the
+# post-simulation packages. A file of those packages that other code depends on is manual all the
+# same (`import_guarded_packages` below), because it is then part of that code's behaviour.
+# Under tests/ only Python files are automatic: a fixture or data file can be a pinned expected
+# output, and a configuration file (pytest.ini) can switch tests off.
+automatic_paths:
+  - "docs/**"
+  - "tests/*.py"
+  - "tests/**/*.py"
+  - "braunschweig/analysis/**"
+  - "braunschweig/indicators/**"
+  - "braunschweig/emissions/**"
+
+# Exceptions inside the automatic paths; a match makes the whole pull request manual.
+manual_paths:
+  # Only main's generated-views workflow writes the views (ADR-0168).
+  - "docs/generated/**"
+  # Model inputs kept next to the documentation (fare tables the simulation setup reads).
+  - "docs/data/**"
+  # Shared fixtures and skip rules, at any depth: an edit can switch tests off.
+  - "tests/conftest.py"
+  - "tests/**/conftest.py"
+  # Pinned expected outputs: a change means results moved.
+  - "tests/baselines/**"
+  # Compiled code, which Python can load in place of a source file.
+  - "**/__pycache__/**"
+  - "**/*.pyc"
+  - "**/*.pyo"
+  - "**/*.pyw"
+  - "**/*.so"
+  - "**/*.pyd"
+
+# Package directories of the automatic paths whose files are checked for importers. A file there
+# that code outside these packages depends on is manual: one it imports (directly, through
+# another file of the packages, or by its name in a string), a file of another kind in the same
+# directory (a table the module may read), and a new file that would take such a module's place.
+# The gate computes this on main at every evaluation, so no list of such files is maintained.
+import_guarded_packages:
+  - "braunschweig/analysis"
+  - "braunschweig/indicators"
+  - "braunschweig/emissions"
+
+# Importers are searched in every tracked Python file outside those packages, except under these
+# top-level directories: a test or a documentation script that imports an analysis file does not
+# make it model code.
+import_guard_ignored_roots:
+  - "tests"
+  - "docs"
+
+# A change to these paths merges automatically only after the review completed a round on the
+# head commit itself. A review run also ends successfully when the review decided not to read
+# the change (a draft, the round limit, a skip label); for code that is not enough.
+review_required_paths:
+  - "braunschweig/**"
+  - "tests/**"
+
+# Checks that must have passed on the head commit before the gate merges, by the name of their
+# check run. They are the required checks of the ruleset on main; the gate reads them itself so
+# that it never merges on a ruleset someone switched off. Keep both lists the same.
+required_checks:
+  - "regression (ubuntu-24.04)"
+  - "regression (windows-latest)"
+  - "documentation-check"
+
+# The pull request template's section that must hold text of its own (HTML comments do not count).
+required_body_section: "Behaviour change?"
+
+# A person can keep any pull request manual by adding this label.
+manual_label: "merge:manual"
+
+# The advisory review the gate waits for (file name under .github/workflows/). The gate merges
+# only after every run of it for the head commit has finished successfully and it holds no open
+# finding.
+review_workflow_file: "claude-review.yml"
+
+# How the gate merges: merge, squash or rebase.
+merge_method: "merge"
