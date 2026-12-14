@@ -345,9 +345,9 @@ regiostar7,77,0.5
 
 
 _SUMMARY = {"pollutants": {
-    "CO2_rep": {"total_kg": 2000.0, "before_24h_kg": 2000.0, "gram_per_vehicle_km": 150.0},
-    "FC_MJ": {"total_kg": 30.0, "before_24h_kg": 28.8, "gram_per_vehicle_km": 2.5},
-    "NOx": {"total_kg": 10.0, "before_24h_kg": 10.0, "gram_per_vehicle_km": 0.3},
+    "CO2_rep": {"total_kg": 2000.0, "before_24h_kg": 2000.0, "gram_per_vehicle_km": 150.0, "unit_total": "kg"},
+    "FC_MJ": {"total_kg": 30.0, "before_24h_kg": 28.8, "gram_per_vehicle_km": 2.5, "unit_total": "GJ"},
+    "NOx": {"total_kg": 10.0, "before_24h_kg": 10.0, "gram_per_vehicle_km": 0.3, "unit_total": "kg"},
 }}
 
 
@@ -385,22 +385,25 @@ def _climate_context(tmp_path, per_link, link_zones, zone_areas, compute_long):
                                             "long_path": "indicators_long.csv.gz",
                                             "link_zones_path": "link_zones.csv.gz", "zone_areas_path": "zone_areas.csv"},
               climate_stage.EMISSIONS_STAGE: {"summary": copy.deepcopy(_SUMMARY)},
-              climate_stage.EVENTS_STAGE: {"files": {"per_vehicle_type": "emissions_per_vehicle_type.csv"}},
+              # A per-link file name the code cannot guess: it must take the name from the events result.
+              climate_stage.EVENTS_STAGE: {"files": {"per_vehicle_type": "emissions_per_vehicle_type.csv",
+                                                     "per_link": "per_link_named_by_events.csv"}},
               climate_stage.INPUTS_STAGE: {"lookups": copy.deepcopy(_LOOKUPS)}}
     context = _Context(tmp_path, values, stages)
     compute_dir = Path(context.path(climate_stage.COMPUTE_STAGE))
     pd.read_csv(io.StringIO(link_zones), dtype=str).to_csv(compute_dir / "link_zones.csv.gz", index=False)
     (compute_dir / "zone_areas.csv").write_text(zone_areas, encoding="utf-8")
     compute_long.to_csv(compute_dir / "indicators_long.csv.gz", index=False)
-    per_link_file = Path(context.path(climate_stage.EVENTS_STAGE)) / climate_stage.PER_LINK_FILE_NAME
+    per_link_file = Path(context.path(climate_stage.EVENTS_STAGE)) / "per_link_named_by_events.csv"
     per_link_file.write_text(per_link, encoding="utf-8")
     (per_link_file.parent / "emissions_per_vehicle_type.csv").write_text(_PER_VEHICLE_TYPE, encoding="utf-8")
     return context, values, per_link_file
 
 
-# unit_case: None = a summary that names no unit (checked nowhere); "units_named" = a summary with
-# unit_total per pollutant; the other two must be refused instead of labelling a non-mass value kg.
-@pytest.mark.parametrize("unit_case", [None, "units_named", "energy_as_air", "non_mass_unit"])
+# unit_case: "units_named" = the summary as braunschweig.emissions.summary writes it (unit_total per
+# pollutant); the others must be refused instead of labelling a value with a wrong unit.
+@pytest.mark.parametrize("unit_case", ["units_named", "unit_missing", "energy_as_air", "non_mass_unit",
+                                       "energy_unit"])
 def test_the_climate_stage_scales_per_resident_values_and_names_its_pollutants(tmp_path, unit_case):
     context, values, per_link_file = _climate_context(tmp_path, _PER_LINK, _LINK_ZONES, _ZONE_AREAS,
                                                       _gemeinde_long([]))
@@ -410,12 +413,15 @@ def test_the_climate_stage_scales_per_resident_values_and_names_its_pollutants(t
         with pytest.raises(ValueError, match="FC_MJ"):
             climate_stage.execute(context)
         return
-    if unit_case in ("units_named", "non_mass_unit"):
-        for name, unit in (("CO2_rep", "kg"), ("FC_MJ", "GJ"), ("NOx", "kg")):
+    refused = {"unit_missing": ("CO2_rep", None), "non_mass_unit": ("NOx", "thousand particles"),
+               "energy_unit": ("FC_MJ", "kg")}
+    if unit_case in refused:
+        name, unit = refused[unit_case]
+        if unit is None:
+            del summary[name]["unit_total"]
+        else:
             summary[name]["unit_total"] = unit
-    if unit_case == "non_mass_unit":
-        summary["NOx"]["unit_total"] = "thousand particles"
-        with pytest.raises(ValueError, match="NOx"):
+        with pytest.raises(ValueError, match=name):
             climate_stage.execute(context)
         return
     climate_stage.execute(context)
@@ -440,9 +446,8 @@ def test_the_climate_stage_scales_per_resident_values_and_names_its_pollutants(t
     by_technology = report["energy_by_technology"]
     assert by_technology["unknown_vehicle_types_without_energy"] == ["mystery_type"]
     assert by_technology["sum_over_technologies_mwh"] == pytest.approx(by_technology["summary_total_mwh"])
-    named = unit_case == "units_named"
-    assert report["units"]["checked_kg"] == (["CO2_rep", "NOx"] if named else [])
-    assert report["units"]["not_checked"] == ([] if named else ["CO2_rep", "NOx"])
+    assert report["units"]["checked"] == {"CO2_rep": "kg", "NOx": "kg", "FC_MJ": "GJ"}
+    assert report["per_link"]["file"].endswith("per_link_named_by_events.csv")
     # CI14 (hand-computed from _PER_LINK): grams -> t (CO2), MJ -> MWh, grams -> kg (NOx); x is outside.
     expected = {
         ("CO2_rep", "gemeinde", "03101000"): 0.8, ("CO2_rep", "gemeinde", "03151001"): 0.4,

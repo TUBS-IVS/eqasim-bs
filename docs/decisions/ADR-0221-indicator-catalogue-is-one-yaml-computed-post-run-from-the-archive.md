@@ -148,7 +148,9 @@
     (`climate.read_settings`), because CI01, CI03, CI05 and CI14 label these values as masses. The present emission
     summary names no unit, so the guard lists every pollutant as not checked (warned) and checks nothing until the
     emission summary writes `unit_total` (open emissions PR 744); its tests use a hand-made summary with that key.
-    It does not raise on a missing key, which would stop every run before that PR. (2b, added 2026-12-11 on the
+    It does not raise on a missing key, which would stop every run before that PR. (Changed 2026-12-14 after PR 744
+    merged: the summary writes `unit_total` for every pollutant, so a missing key now raises, and the energy column
+    must carry `GJ`; the per-link file is taken from `files.per_link` of the events stage result, PR 759.) (2b, added 2026-12-11 on the
     branch review) CI03 divides the CI14 study-area sum of the CO2 quantity (links inside the municipality union,
     up to 24:00) by the residents of the same municipalities; before, it divided the whole-network total of CI01,
     mixing two territories. No value had been published. (3) `catalogue.validate_catalogue`

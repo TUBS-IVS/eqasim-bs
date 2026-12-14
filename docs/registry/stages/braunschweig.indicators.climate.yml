@@ -2,8 +2,10 @@ stage: braunschweig.indicators.climate
 title: Climate indicators from the post-run emissions
 layer: analysis
 description: >-
-  Reads the summary of braunschweig.emissions.summary, emissions_per_link.csv in the stage directory of
-  braunschweig.emissions.events (written there by MATSim's AirPollutionAnalysis; a missing file raises) and its
+  Reads the summary of braunschweig.emissions.summary (unit_total of every configured pollutant checked: kg for
+  the CO2 quantity and the air pollutants, GJ for the energy column; a missing or other unit raises), the per-link
+  file the events stage names in its result (files.per_link, emissions_per_link.csv of MATSim's
+  AirPollutionAnalysis; a missing file raises) and its
   emissions_per_vehicle_type.csv, the vehicle-type lookups (type_id -> technology) of braunschweig.emissions.inputs
   and, from braunschweig.indicators.compute, the scaled resident count, the long table, link_zones.csv.gz and
   zone_areas.csv; writes climate_indicators_long.csv (CI01, CI03, CI04, CI05, CI06, CI15 whole network, CI15 also

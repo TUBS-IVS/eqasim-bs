@@ -76,9 +76,10 @@ COMPUTE_STAGE = "braunschweig.indicators.compute"
 EMISSIONS_STAGE = "braunschweig.emissions.summary"
 EVENTS_STAGE = "braunschweig.emissions.events"
 INPUTS_STAGE = "braunschweig.emissions.inputs"
-#: Written by MATSim's AirPollutionAnalysis into the events stage directory under this fixed name;
-#: the events stage does not return it in its ``files`` dict.
-PER_LINK_FILE_NAME = "emissions_per_link.csv"
+#: ``unit_total`` the emission summary writes for a mass component and for the energy column FC_MJ
+#: (``braunschweig.emissions.totals.component_units``: total_kg = tool value / 1000).
+MASS_UNIT_TOTAL = "kg"
+ENERGY_UNIT_TOTAL = "GJ"
 PER_LINK_ID_COLUMN = "linkId"
 LONG_FILE_NAME = "climate_indicators_long.csv"
 RELATIONS_FILE_NAME = "climate_indicator_relations_gemeinde.csv"
@@ -146,26 +147,30 @@ def read_settings(context) -> dict:
 
 
 def check_mass_units(pollutants: dict, settings: dict) -> dict:
-    """Refuse a CO2 quantity or air pollutant whose summary total is not in kg; return the report entry.
+    """Refuse a configured pollutant whose summary total is not in the unit the stage labels; return the report entry.
 
-    CI01, CI03, CI05 and CI14 label these values as masses. A summary entry that names its unit
-    (``unit_total``) must name ``kg``; a non-mass component (e.g. a particle number) raises. Entries
-    without ``unit_total`` (summaries that name no unit) cannot be checked and are listed as such.
+    CI01, CI03, CI05 and CI14 label the CO2 quantity and the air pollutants as masses, so their
+    summary ``unit_total`` must be ``kg``; CI06, CI14 and CI15 convert the energy column's
+    ``total_kg`` (tool MJ / 1000) to MWh, so its ``unit_total`` must be ``GJ``. A missing
+    ``unit_total`` raises too: ``braunschweig.emissions.summary`` writes it for every pollutant
+    (``braunschweig.emissions.totals.component_units``), so a summary without it is not one this
+    stage can read.
     """
-    names = [settings["co2"], *settings["air"]]
-    checked = [name for name in names if "unit_total" in pollutants.get(name, {})]
-    wrong = {name: pollutants[name]["unit_total"] for name in checked if pollutants[name]["unit_total"] != "kg"}
+    expected = {settings["co2"]: MASS_UNIT_TOTAL, **{name: MASS_UNIT_TOTAL for name in settings["air"]},
+                settings["energy"]: ENERGY_UNIT_TOTAL}
+    missing = sorted(name for name in expected if "unit_total" not in pollutants.get(name, {}))
+    if missing:
+        raise ValueError(f"the emission summary names no unit_total for {missing}; braunschweig.emissions.summary "
+                         "writes one per pollutant, so the summary comes from an older emission chain: re-run it")
+    wrong = {name: pollutants[name]["unit_total"] for name, unit in expected.items()
+             if pollutants[name]["unit_total"] != unit}
     if wrong:
         raise ValueError(f"the emission summary gives {wrong} as the unit of the total of these configured pollutants; "
-                         f"{KEY_CO2} and {KEY_AIR} must name mass components (unit kg)")
-    unchecked = [name for name in names if name not in checked]
-    if unchecked:
-        logger.warning("%s the emission summary names no unit for %s: their kg labels are not checked", _LOG_TAG,
-                       unchecked)
-    return {"checked_kg": checked, "not_checked": unchecked,
-            "note": "units of the CO2 quantity and the air pollutants checked against the summary's unit_total; "
-                    "pollutants listed under not_checked carry no unit_total in the summary, so their unit was "
-                    "not checked"}
+                         f"{KEY_CO2} and {KEY_AIR} must name mass components ({MASS_UNIT_TOTAL}) and "
+                         f"{KEY_ENERGY} the energy column ({ENERGY_UNIT_TOTAL})")
+    return {"checked": {name: unit for name, unit in expected.items()},
+            "note": "unit_total of every configured pollutant checked against the unit the stage labels: kg for the "
+                    "CO2 quantity and the air pollutants, GJ for the energy column (tool MJ / 1000)"}
 
 
 def climate_rows(pollutants: dict, residents: float, settings: dict) -> list:
@@ -317,7 +322,7 @@ def zone_emission_rows(per_link: pd.DataFrame, link_zones: pd.DataFrame, areas: 
     joined = per_link.merge(link_zones, on="link", how="left", indicator=True, validate="many_to_one")
     unknown = joined.loc[joined["_merge"] == "left_only", "link"]
     if len(unknown):
-        raise ValueError(f"{len(unknown)} links of {PER_LINK_FILE_NAME} are not in the network of the compute stage, "
+        raise ValueError(f"{len(unknown)} links of the per-link emission file are not in the network of the compute stage, "
                          f"e.g. {sorted(unknown)[:5]}: the emission output and the indicator archive disagree")
     inside_study_area = joined["study_area"] != _zones.UNASSIGNED
     counts = {"links_in_emission_file": int(len(per_link)), "links_matched": int(len(joined)),
@@ -389,7 +394,10 @@ def execute(context):
     link_zones = pd.read_csv(compute_dir / computed["link_zones_path"], dtype=str, keep_default_na=False)
     areas = read_zone_areas(compute_dir / computed["zone_areas_path"])
     names = [settings["co2"], settings["energy"], *settings["air"]]
-    per_link = read_per_link(Path(context.path(EVENTS_STAGE)) / PER_LINK_FILE_NAME, names)
+    events_dir = Path(context.path(EVENTS_STAGE))
+    # The events stage names its outputs in its result (issue 688, PR 759); never assume the file name here.
+    per_link_path = events_dir / context.stage(EVENTS_STAGE)["files"]["per_link"]
+    per_link = read_per_link(per_link_path, names)
     zone_rows, link_counts, coverage = zone_emission_rows(per_link, link_zones, areas, settings)
     rows.extend(zone_rows)
     residents_scaled = float(computed["residents_scaled"])
@@ -401,7 +409,6 @@ def execute(context):
                    "note": "CI03 = territorial_up_to_24h_kg / residents_scaled (links inside the municipality "
                            "union, up to 24:00, the CI14 study-area sum); the whole-network total of CI01 is "
                            "written beside it for comparison and is not used."}
-    events_dir = Path(context.path(EVENTS_STAGE))
     per_vehicle_type_path = events_dir / context.stage(EVENTS_STAGE)["files"]["per_vehicle_type"]
     technology_rows, technology_report = energy_by_technology(
         _emission_totals.read_per_vehicle_type(per_vehicle_type_path), context.stage(INPUTS_STAGE)["lookups"],
@@ -436,7 +443,7 @@ def execute(context):
     report = {"stage": __name__, "classification": "model output; compared to no reference value",
               "settings": settings, "residents_scaled": residents_scaled, "ci03": ci03_report,
               "coverage": coverage_check,
-              "per_link": {"file": str(Path(context.path(EVENTS_STAGE)) / PER_LINK_FILE_NAME), "counts": link_counts,
+              "per_link": {"file": str(per_link_path), "counts": link_counts,
                            "pollutants": coverage,
                            "note": "CI14 and CI03 cover the links inside the municipality union up to 24:00 (the "
                                    "tool's per-link file); CI01/CI05/CI15 cover the whole network and the whole "

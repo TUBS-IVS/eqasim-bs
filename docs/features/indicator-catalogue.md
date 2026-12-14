@@ -87,14 +87,13 @@ and in `climate_indicators_report.json`:
 
 ## Unit guard of the climate stage
 
-CI01, CI03, CI05 and CI14 label the CO2 quantity and the air pollutants as masses. The stage
-refuses a configured pollutant whose summary entry names a total unit other than kg (e.g. a
-particle number) and an energy pollutant listed among the air pollutants (`climate.check_mass_units`,
-`climate.read_settings`). Summary entries that name no unit cannot be checked; they are listed
-under `units.not_checked` in the report and warned about. Limit: the present emission summary writes no
-`unit_total` (it comes with the open emissions PR 744), so until then the guard checks nothing in a real run;
-its tests use a hand-made summary with that key. The stage does not raise on a missing key, which would stop
-every run before that PR.
+CI01, CI03, CI05 and CI14 label the CO2 quantity and the air pollutants as masses; CI06, CI14 and
+CI15 convert the energy column to MWh. The stage checks the `unit_total` the emission summary
+writes for every pollutant (since PR 744): `kg` for the CO2 quantity and each air pollutant, `GJ`
+for the energy column (tool MJ / 1000). A missing `unit_total`, another unit (e.g. a particle
+number) and an energy pollutant listed among the air pollutants all raise (`climate.check_mass_units`,
+`climate.read_settings`); the report lists the checked units under `units.checked`. The per-link
+file is the one the events stage names in its result (`files.per_link`, since PR 759).
 
 ## Overarching frame and export contract
 
