@@ -12,6 +12,7 @@ import json
 import logging
 import sys
 from pathlib import Path
+from time import perf_counter
 
 import geopandas as gpd
 import numpy as np
@@ -22,11 +23,11 @@ sys.path.insert(0, str(REPO))
 
 from braunschweig.config_compose import compose
 from braunschweig.data.bbsr import regiostar
-from braunschweig.data.kba import fleet_tables, hsn_tsn
-from braunschweig.synthesis.vehicles import power
+from braunschweig.data.kba import fleet_tables, hsn_tsn, vehicle_emissions
+from braunschweig.synthesis.vehicles import age_assignment, emission_assignment, emission_evidence, power
 from braunschweig.synthesis.vehicles.age_income import MIN_CELL_WEIGHT
 from braunschweig.synthesis.vehicles.cars import household
-from braunschweig.synthesis.vehicles.variant_power import CUTS_KW, DRIVES
+from braunschweig.synthesis.vehicles.variant_power import CUTS_KW, DRIVES, supports
 from scripts.build_mid_age_by_segment_status import SURVEY_YEAR, _AGE_BINS, _BAUJ_MAX, _BAUJ_MIN
 from scripts.build_mid_power import MIN_HOUSEHOLDS, SOURCE_NAME, _read_cars
 
@@ -47,6 +48,9 @@ class ExportContext:
 
     def stage(self, name):
         return self.stages[name]
+
+    def path(self):
+        return self.values["output_path"]
 
 
 def check_counts(homes, cars):
@@ -131,14 +135,17 @@ def replay(args):
             raise ValueError("Choose a separate output directory to preserve the baseline")
         if not args.baseline.is_file():
             raise FileNotFoundError(args.baseline)
+    if args.compare_euro and (args.baseline is None or args.no_kba_emissions):
+        raise ValueError("--compare-euro requires --baseline and B29 emission matching")
     config = compose(str(REPO / "configs/base_bs.yml"),
                      str(REPO / "configs/overlays/test_100pct.yml"))["config"]
-    config.update(data_path=str(args.data_path), geo_root=str(args.geo_root))
+    config.update(data_path=str(args.data_path), geo_root=str(args.geo_root), output_path=str(args.output))
     # Without a saved baseline, reproduce the older paired engine-only diagnostic.
     if args.baseline is None:
         config["fleet_model_age_matching_enabled"] = False
     config["fleet_adac_catalogue_enabled"] = not args.no_adac
     config["fleet_kba_emissions_enabled"] = not args.no_kba_emissions
+    config["fleet_euro_cross_age_enabled"] = args.compare_euro and not args.no_cross_age_euro
     if args.no_power_age_margins:
         config["fleet_power_age_margins_enabled"] = False
     meta_file, = args.export.glob("*_meta.json")
@@ -146,18 +153,42 @@ def replay(args):
     LOG.info("Population export: %s", metadata)
     if metadata["sampling_rate"] != 1 or config["random_seed"] != metadata["random_seed"]:
         raise ValueError("Expected complete population at the configured seed")
+    args.output.mkdir(parents=True, exist_ok=True)
     context, homes = population(args.export, config, args.regiostar.resolve())
     household.configure(context)
     if not all(context.config(key) for key in (
             "fleet_model_enabled", "fleet_hsn_tsn_attributes", "fleet_strict_engine_matching_enabled",
             "fleet_power_conditioning_enabled", "fleet_variant_age_power_enabled")):
         raise ValueError("Production configuration does not enable strict age-conditioned matching")
+    if args.compare_euro and not all(context.config(key) for key in (
+            "fleet_model_brands", "fleet_model_age_matching_enabled", "fleet_consistency_v2",
+            "fleet_kba_emissions_enabled")):
+        raise ValueError("Euro comparison requires active B29 matching")
     household.validate(context)
-    _, frame = household.execute(context)
+    start = perf_counter()
+    types, frame = household.execute(context)
+    if args.compare_euro:
+        LOG.info("household.execute elapsed %.3f s", perf_counter() - start)
+        frame.to_pickle(args.output / "full.pkl")
+        types.to_pickle(args.output / "types.pkl")
     cars = resident_cars(frame, homes)
     LOG.info("Excluded %d default cars, retained %d typed cars", len(frame) - len(cars), len(cars))
-    del frame, context, homes
+    del frame, types, context, homes
     gc.collect()
+    if args.compare_euro:
+        before = pd.read_parquet(args.baseline)
+        summary = validate_euro_pair(before, cars)
+        # The existing power report reads both Parquets in the same row order.
+        if not pd.Index(before.vehicle_id).equals(pd.Index(cars.vehicle_id)):
+            before = before.set_index("vehicle_id", drop=False).loc[cars.vehicle_id]
+        before.to_parquet(args.output / "off.parquet", index=False)
+        cars.to_parquet(args.output / "on.parquet", index=False)
+        (args.output / "euro_comparison.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+        LOG.info("B29 petrol/diesel: %d covered, conflicts %d -> %d, moved %d, improved %d, "
+                 "regressed %d, unresolved %d. See euro_comparison.json for periods and age changes.",
+                 summary["covered"], summary["conflicts_before"], summary["conflicts_after"],
+                 summary["moved"], summary["improvements"], summary["regressions"], summary["unresolved"])
+        return
     # Routing cars can upcast integer keys. Restore the original IDs before
     # deriving the same per-vehicle seeds that the live household stage used.
     cars["household_id"] = cars.household_id.astype("int64")
@@ -167,7 +198,6 @@ def replay(args):
              "engine_power_basis", "peak_power_source"]
     cols += [key for key in cars if key.startswith("kba_") or key in
              ("euro6_substage", "euro_before_kba", "catalogue_fuel", "hbefa_proxy")]
-    args.output.mkdir(parents=True, exist_ok=True)
     on = cars[keys + ["kreis_ags5", "hsn_tsn_match_tier", *cols]].reset_index(drop=True)
     on.to_parquet(args.output / "on.parquet", index=False)
     del cars
@@ -209,6 +239,126 @@ def validate_model_pair(before, after):
                 keys = stock + categories
                 pd.testing.assert_series_equal(before.groupby(keys, dropna=False).size(),
                                                after.groupby(keys, dropna=False).size())
+
+
+# The shorter engine-only Parquets cannot establish that all resident attributes were fixed.
+EURO_CHANGES = {"euro_class", "euro6_substage", "euro", "type_id", "hbefa_emission",
+                "kba_emission_code", "kba_emission_status"}
+RESIDENT_COLUMNS = EURO_CHANGES | {
+    *age_assignment.STOCK, *age_assignment.TYPE, "vehicle_id", "household_id", "owner_id",
+    "gemeinde", "raumtyp", "mode", "age_band", "age", "brand", "model", "brand_source",
+    "powertrain_feasibility", "holder_type", "holder_source_level", "home_parking_type",
+    "home_charging_access", "main_charging_location", "engine_power_kw", "engine_power_ps",
+    "displacement_ccm", "fuel_detail", "hsn", "tsn", "hsn_tsn_match_tier", "power_source",
+    "euro_before_kba", "catalogue_fuel", "kba_fuel_source", "kba_fuel_code", "kba_period_source",
+    "kba_emission_stages", "kba_emission_groups", "hbefa_proxy", "peak_power_kw",
+    "peak_power_source", "engine_power_basis", "technology", "critair",
+}
+
+
+def _euro_residents(cars):
+    missing = RESIDENT_COLUMNS.difference(cars.columns)
+    if missing or not cars.columns.is_unique:
+        raise ValueError(f"Expected unique, complete B29 resident columns, missing {sorted(missing)}")
+    if (cars.empty or not cars.vehicle_id.is_unique or cars.vehicle_id.isna().any()
+            or cars.vehicle_id.eq("").any() or cars.type_id.eq("default_car").any()):
+        raise ValueError("Expected unique resident vehicle IDs without routing defaults")
+    required = [*age_assignment.STOCK, *EURO_CHANGES, "owner_id", "household_id", "engine_power_kw",
+                "age_band", "age", "hsn_tsn_match_tier", "kba_period_source", "kba_emission_groups",
+                "kba_emission_stages", "euro_before_kba"]
+    if (cars[required].isna().any().any() or not pd.api.types.is_numeric_dtype(cars.household_id)
+            or cars.household_id.mod(1).ne(0).any()):
+        raise ValueError("Incomplete B29 records or non-integral household IDs")
+    indexed = cars.copy(deep=False)
+    indexed.index = cars.vehicle_id
+    indexed["household_id"] = cars.household_id.astype("int64").to_numpy()
+    return indexed
+
+
+def _euro_groups(cars):
+    """Check each distinct B29 mapping at the detailed or headline-only resolution."""
+    groups = {}
+    known = {stage for stage, _ in vehicle_emissions.STAGES.values()}
+    fields = ["kba_emission_stages", "kba_emission_groups"]
+    for raw, value in cars[fields].drop_duplicates().itertuples(index=False, name=None):
+        if not isinstance(raw, str) or not isinstance(value, str):
+            raise ValueError("Expected pipe-separated B29 stages and groups")
+        stages = raw.split("|") if raw else []
+        detailed = {emission_evidence.POOLED.get(s, s) for s in stages}
+        headlines = {"euro6" if s.startswith("euro6") else s for s in stages}
+        parsed = tuple(value.split("|")) if value else ()
+        if not set(stages) <= known or parsed not in (tuple(sorted(detailed)), tuple(sorted(headlines))):
+            raise ValueError(f"Invalid effective B29 groups {value!r} for stages {raw!r}")
+        groups[value] = parsed
+    return groups
+
+
+def _euro_conflicts(cars, labels, groups):
+    """Score the original dated B29 evidence independently of the exported status."""
+    supported = pd.Series(np.fromiter(
+        (supports(groups[value], label) for value, label in zip(cars.kba_emission_groups, labels)),
+        dtype=bool, count=len(cars)), index=cars.index)
+    conflicts = cars.kba_emission_groups.ne("") & ~supported
+    status = cars.kba_emission_status
+    if (not conflicts.equals(status.eq("conflict"))
+            or not supported.equals(status.isin(["unique_code", "single_group", "multiple_groups"]))
+            or not status.eq("unique_code").equals(cars.kba_emission_code.ne(""))):
+        raise ValueError("B29 status or code disagrees with effective Euro support")
+    return conflicts
+
+
+def validate_euro_pair(before: pd.DataFrame, after: pd.DataFrame) -> dict:
+    """Allow only supported label exchanges on the same B29 petrol and diesel cars."""
+    before, after = _euro_residents(before), _euro_residents(after)
+    if set(before) != set(after) or len(before) != len(after) or not after.index.isin(before.index).all():
+        raise ValueError("Different B29 resident columns or vehicle IDs")
+    if not before.index.equals(after.index):
+        before = before.loc[after.index]
+    for column in before.columns.difference(EURO_CHANGES):
+        if not before[column].equals(after[column]):
+            raise ValueError(f"Changed fixed resident field: {column}")
+
+    packet = [*age_assignment.STOCK, "euro_class", "euro6_substage", "type_id"]
+    for cars in (before, after):
+        if not cars.euro_class.isin(emission_assignment.HEADLINES).all() or not cars.euro.equals(cars.euro_class):
+            raise ValueError("Invalid Euro headline or inconsistent writer label")
+        age_assignment._check_packets(cars)
+    if not before.groupby(packet, observed=True).size().equals(after.groupby(packet, observed=True).size()):
+        raise ValueError("Changed Euro labels or HBEFA type counts within stock")
+
+    groups = _euro_groups(before)
+    evidence = before.kba_emission_groups.ne("")
+    exact = before.hsn_tsn_match_tier.eq("exact") & before.kba_period_source.ne("")
+    if (evidence & ~exact).any():
+        raise ValueError("Expected reviewed groups for exact, dated B29 evidence")
+
+    conventional = before.powertrain.isin(DRIVES)
+    covered = conventional & evidence
+    old, new = emission_evidence.labels(before), emission_evidence.labels(after)
+    moved = old.ne(new)
+    frozen = ~covered
+    if before.euro6_substage.isin(fleet_tables.EURO6_SUBSTAGE_LABELS).any():
+        frozen |= old.eq("euro6")
+    if (moved & frozen).any():
+        raise ValueError("Changed a frozen Euro assignment")
+    for column in ("kba_emission_status", "kba_emission_code"):
+        if (before[column].ne(after[column]) & ~moved).any():
+            raise ValueError(f"Changed {column} without a label change")
+    previous = _euro_conflicts(before, old, groups) & covered
+    final = _euro_conflicts(after, new, groups) & covered
+    if (moved & final).any():
+        raise ValueError("Moved an unsupported effective Euro label to a vehicle")
+
+    counts = pd.DataFrame(dict(covered=covered, conflicts_before=previous, conflicts_after=final,
+                               improvements=previous & ~final, regressions=~previous & final,
+                               unresolved=previous & final, moved=moved))
+    sources = counts.loc[covered].groupby(before.kba_period_source).sum()
+    joint = [*age_assignment.STOCK, "age_band", "euro_class"]
+    delta = after.groupby(joint, observed=True).size().sub(
+        before.groupby(joint, observed=True).size(), fill_value=0).astype(int)
+    return dict(residents=len(before), conventional=int(conventional.sum()), **counts.sum().to_dict(),
+                by_period_source=sources.to_dict("index"),
+                age_euro_delta=delta[delta.ne(0)].reset_index(name="delta").to_dict("records"))
 
 
 def _distribution(kw, weights=None):
@@ -286,8 +436,7 @@ def report(output, mid):
                      np.average(cells[f"{arm}_tv_pct"], weights=cells.n))
 
 
-if __name__ == "__main__":
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--export", type=Path)
     parser.add_argument("--data-path", type=Path, default=REPO / "eqasim-data/data")
@@ -296,16 +445,25 @@ if __name__ == "__main__":
     parser.add_argument("--output", type=Path, required=True, help="Local-only paired vehicle tables")
     parser.add_argument("--mid-path", type=Path, required=True, help="MiD B1 Autos CSV or directory")
     parser.add_argument("--report-only", action="store_true", help="Reuse a completed paired replay")
-    parser.add_argument("--baseline", type=Path, help="Prior on.parquet for the model-age comparison. "
+    parser.add_argument("--baseline", type=Path, help="Prior resident Parquet for the model-age or Euro comparison. "
                         "Omit to reproduce the original ADR-0242 engine-only comparison.")
+    parser.add_argument("--compare-euro", action="store_true",
+                        help="Compare full B29 residents with --baseline and retain local writer inputs.")
+    parser.add_argument("--no-cross-age-euro", action="store_true",
+                        help="Keep the original B29 exchange for the --compare-euro reference run.")
     parser.add_argument("--no-adac", action="store_true", help="Disable the ADAC input (ADR-0244).")
     parser.add_argument("--no-kba-emissions", action="store_true",
                         help="Reproduce the pre-B29 inventory with Euro labels and type IDs.")
     parser.add_argument("--no-power-age-margins", action="store_true",
                         help="Reproduce ADR-0244, or ADR-0243 with --no-adac.")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     if not args.report_only:
         if not (args.export and args.geo_root and args.regiostar):
             parser.error("Replay requires --export, --geo-root and --regiostar")
         replay(args)
     report(args.output, args.mid_path)
+
+
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
+    main()

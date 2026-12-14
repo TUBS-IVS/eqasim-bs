@@ -1,8 +1,14 @@
 """Keep the archived population fixed across paired engine choices."""
 
+import json
+import logging
+from pathlib import Path
+
 import pandas as pd
 import pytest
 
+from braunschweig.synthesis.vehicles import hbefa
+from scripts import replay_fleet_variant_power as fleet
 from scripts.replay_fleet_variant_power import home_codes, resident_cars, compare_cells, replay, validate_model_pair
 
 
@@ -37,6 +43,222 @@ def test_model_replay_preserves_headlines_by_age_and_substages_across_ages():
         validate_model_pair(cars, cars.assign(euro_class=["euro5", "euro6", "euro6"]))
     with pytest.raises(AssertionError):
         validate_model_pair(cars, cars.assign(euro6_substage=["euro6d", "euro6d", "not_applicable"]))
+
+
+def _euro_cars(first="euro5", second="euro6ab", third="euro6d", fourth="euro6", drive="petrol"):
+    labels = [first, second, third, fourth, "other", "euro4"]
+    types = [hbefa.vehicle_type_for(drive, label, "minis").as_record() for label in labels]
+    cars = pd.DataFrame(types).drop(columns=["length", "width"])
+    cars = cars.assign(
+        vehicle_id=list("abcdef"), household_id=range(6), owner_id=range(6), mode="car",
+        economic_status="high", kreis_ags5="03101", gemeinde="A", raumtyp=71.0, segment="minis",
+        powertrain=drive, brand="VW", model="Up", brand_source="model", powertrain_feasibility="ok",
+        age_band=["10_to_14", "5_to_9", "under_5", "5_to_9", "10_to_14", "15_to_19"],
+        age=[12, 7, 2, 7, 12, 17], holder_type="private", holder_source_level="area",
+        home_parking_type="garage", home_charging_access="no", main_charging_location="none",
+        engine_power_kw=80.0, engine_power_ps=109.0, displacement_ccm=1200.0, fuel_detail="Benzin",
+        hsn="0603", tsn=list("ABCDEF"), hsn_tsn_match_tier="exact", power_source="stock",
+        peak_power_kw=float("nan"), peak_power_source="", engine_power_basis="",
+        euro_before_kba=["euro5", "euro6ab", "euro6d", "euro6", "other", "euro4"],
+        catalogue_fuel="Benzin", kba_fuel_source="sv221", kba_fuel_code="0001",
+        kba_period_source=["assignment", "assignment", "engine", "engine", "assignment", ""],
+        kba_emission_stages=["euro6c", "euro5", "euro6d", "euro6ab", "euro5", ""],
+        kba_emission_groups=["euro6ab", "euro5", "euro6d", "euro6ab", "euro5", ""],
+        kba_emission_code=["", "", "36AP", "", "", ""],
+        kba_emission_status=["conflict", "conflict", "unique_code", "single_group", "conflict", "no_code"],
+        hbefa_proxy="", technology=drive, critair="",
+        euro_class=["euro6" if label.startswith("euro6") else label for label in labels],
+        euro6_substage=[label if label in ("euro6ab", "euro6d") else "not_applicable" for label in labels],
+    )
+    cars["euro"] = cars.euro_class
+    return cars
+
+
+@pytest.fixture
+def euro_pair():
+    before = _euro_cars()
+    after = _euro_cars("euro6ab", "euro5")
+    after.loc[[0, 1], "kba_emission_status"] = "unique_code"
+    after.loc[[0, 1], "kba_emission_code"] = ["36ZA", "35J0"]
+    return before, after
+
+
+def test_euro_pair_allows_only_supported_cross_age_moves(euro_pair):
+    before, after = euro_pair
+    with pytest.raises(AssertionError):
+        validate_model_pair(before, after)
+    before["household_id"] = before.household_id.astype(float)
+    summary = fleet.validate_euro_pair(before.iloc[::-1], after)
+    assert summary["residents"] == 6 and summary["covered"] == 5
+    assert summary["conflicts_before"] == 3 and summary["conflicts_after"] == 1
+    assert summary["improvements"] == summary["moved"] == 2
+    assert summary["regressions"] == 0 and summary["unresolved"] == 1
+    assert summary["by_period_source"]["assignment"]["improvements"] == 2
+    assert summary["by_period_source"]["engine"]["covered"] == 2
+    assert {(r["age_band"], r["euro_class"]): r["delta"] for r in summary["age_euro_delta"]} == {
+        ("5_to_9", "euro5"): 1, ("5_to_9", "euro6"): -1,
+        ("10_to_14", "euro5"): -1, ("10_to_14", "euro6"): 1,
+    }
+    json.dumps(summary)
+
+
+@pytest.mark.parametrize("column, value", [
+    ("engine_power_kw", 80.00001), ("peak_power_kw", 90.0), ("household_id", 1),
+    ("owner_id", 2), ("home_parking_type", "street"), ("kba_period_source", "engine"),
+    ("kba_emission_groups", ""), ("kba_emission_stages", "euro6ab"), ("euro_before_kba", "euro6d"),
+    ("vehicle_id", "z"), ("vehicle_id", "b"), ("vehicle_id", None), ("type_id", "default_car"),
+])
+def test_euro_pair_rejects_changed_vehicles_and_lost_evidence(euro_pair, column, value):
+    before, after = euro_pair
+    after.loc[0, column] = value
+    with pytest.raises(ValueError):
+        fleet.validate_euro_pair(before, after)
+
+
+def test_euro_pair_requires_complete_residents_and_known_evidence(euro_pair):
+    before, after = euro_pair
+    for arm in (before.drop(columns="owner_id"), before.assign(kba_emission_groups="euro6c"),
+                before.assign(kba_emission_groups=""), before.assign(household_id=1.5)):
+        with pytest.raises(ValueError):
+            fleet.validate_euro_pair(arm, arm)
+    with pytest.raises(ValueError):
+        fleet.validate_euro_pair(before, after.iloc[:-1])
+    with pytest.raises(ValueError):
+        fleet.validate_euro_pair(before, after.drop(columns="home_charging_access"))
+
+
+@pytest.mark.parametrize("changes", [
+    {"kba_emission_status": "conflict", "kba_emission_code": ""},
+    {"euro_class": "euro6d", "euro": "euro6d", "euro6_substage": "not_applicable"},
+    {"kba_emission_groups": "euro5|euro6d"},
+    {"kba_emission_groups": 6},
+])
+def test_euro_pair_checks_evidence_even_when_both_arms_agree(changes):
+    cars = _euro_cars()
+    for column, value in changes.items():
+        cars.loc[2, column] = value
+    with pytest.raises(ValueError):
+        fleet.validate_euro_pair(cars, cars)
+
+
+def test_euro_pair_rejects_cross_stock_exchange_and_stale_types(euro_pair):
+    before, after = euro_pair
+    before.loc[0, "economic_status"] = after.loc[0, "economic_status"] = "low"
+    with pytest.raises(ValueError, match="stock"):
+        fleet.validate_euro_pair(before, after)
+    after["economic_status"] = before["economic_status"] = "high"
+    after["type_id"] = before.type_id
+    with pytest.raises(ValueError, match="HBEFA"):
+        fleet.validate_euro_pair(before, after)
+
+
+def test_euro_pair_rejects_invalid_donor_even_with_net_gain():
+    # Two conflicts disappear, but c gives up 6d and cannot accept 6ab.
+    before = _euro_cars()
+    after = _euro_cars("euro6d", "euro5", "euro6ab")
+    for cars in (before, after):
+        cars.loc[0, ["age_band", "age"]] = ["5_to_9", 7]
+        cars.loc[0, ["kba_emission_groups", "kba_emission_stages"]] = "euro6d"
+    after.loc[:2, "kba_emission_status"] = ["unique_code", "unique_code", "conflict"]
+    after.loc[:2, "kba_emission_code"] = ["36AJ", "35J0", ""]
+    with pytest.raises(ValueError, match="unsupported"):
+        fleet.validate_euro_pair(before, after)
+
+
+def test_euro_pair_freezes_unknown_substages_and_uncovered_cars(euro_pair):
+    before, after = euro_pair
+    for cars in (before, after):
+        cars.loc[1, ["kba_emission_groups", "kba_emission_stages", "kba_emission_code"]] = ""
+        cars.loc[1, "kba_emission_status"] = "expired"
+    with pytest.raises(ValueError, match="frozen"):
+        fleet.validate_euro_pair(before, after)
+
+    before, after = _euro_cars(), _euro_cars("euro6", fourth="euro5")
+    for cars in (before, after):
+        cars.loc[3, ["kba_emission_groups", "kba_emission_stages"]] = "euro5|euro6ab"
+        cars.loc[3, "kba_emission_status"] = "multiple_groups"
+    after.loc[0, ["kba_emission_status", "kba_emission_code"]] = ["unique_code", "36ZA"]
+    with pytest.raises(ValueError, match="frozen"):
+        fleet.validate_euro_pair(before, after)
+
+
+def test_euro_pair_never_scores_or_moves_other_drives():
+    before = _euro_cars(drive="gas")
+    after = _euro_cars("euro6ab", "euro5", drive="gas")
+    after.loc[[0, 1], "kba_emission_status"] = "unique_code"
+    after.loc[[0, 1], "kba_emission_code"] = ["36ZA", "35J0"]
+    assert fleet.validate_euro_pair(before, before)["covered"] == 0
+    with pytest.raises(ValueError, match="frozen"):
+        fleet.validate_euro_pair(before, after)
+
+
+@pytest.mark.parametrize("flags, enabled", [
+    (["--compare-euro"], True), (["--compare-euro", "--no-cross-age-euro"], False), ([], False),
+])
+def test_euro_replay_pairs_full_residents_and_keeps_writer_inputs_local(
+        euro_pair, tmp_path, monkeypatch, caplog, flags, enabled):
+    before, after = euro_pair
+    if flags:  # Archived writer inputs include routing defaults. Earlier replay baselines restored int IDs.
+        before["household_id"] = before.household_id.astype(float)
+    baseline = tmp_path / "reviewed.parquet"
+    (before.iloc[::-1] if flags else before).to_parquet(baseline, index=False)
+    output = tmp_path / "run"
+    (tmp_path / "test_meta.json").write_text('{"random_seed": 1234, "sampling_rate": 1}')
+    mid = tmp_path / "survey.csv"
+    pd.DataFrame(dict(H_ID=range(1, 121), A_ID=1, A_KW=80, A_PS=109, A_GEW=1, seg_kba=1,
+                      A_ANTRIEB=1, BLAND=3, A_BAUJ=[2021, 2016, 2011, 2006] * 30)).to_csv(mid, index=False)
+    homes = pd.DataFrame(dict(household_id=range(6), number_of_cars=1))
+    default = before.iloc[:1].assign(vehicle_id="routing", type_id="default_car", household_id=float("nan"))
+    types = pd.concat([before, default])[["type_id", "hbefa_emission"]]
+
+    def population(export, config, reference):
+        stages = dict.fromkeys(["synthesis.population.enriched", "synthesis.population.sampled",
+                                "synthesis.population.spatial.home.zones", "synthesis.population.spatial.home.locations",
+                                "braunschweig.data.bbsr.regiostar"])
+        return fleet.ExportContext(config, stages), homes
+
+    def execute(context):
+        cross_age = context.config("fleet_euro_cross_age_enabled", True)
+        if cross_age:
+            (Path(context.path()) / "household_report.json").write_text("{}")
+        return types, pd.concat([after if cross_age else before, default], ignore_index=True)
+
+    monkeypatch.setattr(fleet, "population", population)
+    monkeypatch.setattr(fleet.household, "validate", lambda context: None)
+    monkeypatch.setattr(fleet.household, "execute", execute)
+    with caplog.at_level(logging.INFO):
+        fleet.main(["--export", str(tmp_path), "--geo-root", str(tmp_path), "--regiostar", str(tmp_path),
+                    "--mid-path", str(mid), "--baseline", str(baseline), "--output", str(output), *flags])
+
+    assert (output / "household_report.json").exists() == enabled
+    on = pd.read_parquet(output / "on.parquet")
+    off = pd.read_parquet(output / "off.parquet")
+    assert on.vehicle_id.tolist() == off.vehicle_id.tolist() == list("abcdef")
+    assert (output / "zgb.csv").is_file()
+    if not flags:
+        assert "owner_id" not in on and on.euro_class.equals(before.euro_class)
+        assert not list(output.glob("*.pkl")) and not (output / "euro_comparison.json").exists()
+        return
+    expected = after if enabled else before
+    pd.testing.assert_frame_equal(off, before)
+    pd.testing.assert_frame_equal(on, expected.astype({"household_id": float}))
+    pd.testing.assert_frame_equal(pd.read_pickle(output / "full.pkl"),
+                                  pd.concat([expected, default], ignore_index=True))
+    pd.testing.assert_frame_equal(pd.read_pickle(output / "types.pkl"), types)
+    summary = json.loads((output / "euro_comparison.json").read_text())
+    assert summary["moved"] == (2 if enabled else 0)
+    assert "household.execute" in caplog.text
+
+
+def test_euro_replay_requires_baseline_and_b29_before_reading_population(tmp_path):
+    args = ["--compare-euro", "--output", str(tmp_path), "--mid-path", str(tmp_path),
+            "--geo-root", str(tmp_path), "--regiostar", str(tmp_path), "--export", str(tmp_path)]
+    with pytest.raises(ValueError, match="baseline"):
+        fleet.main(args)
+    baseline = tmp_path / "reviewed.parquet"
+    _euro_cars().to_parquet(baseline)
+    with pytest.raises(ValueError, match="B29"):
+        fleet.main([*args, "--baseline", str(baseline), "--no-kba-emissions"])
 
 
 def test_restore_original_municipality_across_boundary_geocoding_differences():
