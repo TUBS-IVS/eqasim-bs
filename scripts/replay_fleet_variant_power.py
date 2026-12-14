@@ -137,6 +137,8 @@ def replay(args):
             raise FileNotFoundError(args.baseline)
     if args.compare_euro and (args.baseline is None or args.no_kba_emissions):
         raise ValueError("--compare-euro requires --baseline and B29 emission matching")
+    if args.compare_euro and args.output.exists() and (not args.output.is_dir() or any(args.output.iterdir())):
+        raise ValueError("--compare-euro requires a new or empty --output directory")
     config = compose(str(REPO / "configs/base_bs.yml"),
                      str(REPO / "configs/overlays/test_100pct.yml"))["config"]
     config.update(data_path=str(args.data_path), geo_root=str(args.geo_root), output_path=str(args.output))
@@ -300,10 +302,20 @@ def _euro_conflicts(cars, labels, groups):
         dtype=bool, count=len(cars)), index=cars.index)
     conflicts = cars.kba_emission_groups.ne("") & ~supported
     status = cars.kba_emission_status
+    unique = status.eq("unique_code")
+    multiple = cars.kba_emission_groups.isin([key for key, values in groups.items() if len(values) > 1])
     if (not conflicts.equals(status.eq("conflict"))
             or not supported.equals(status.isin(["unique_code", "single_group", "multiple_groups"]))
-            or not status.eq("unique_code").equals(cars.kba_emission_code.ne(""))):
+            or not status.eq("multiple_groups").equals(supported & multiple)
+            or not unique.equals(cars.kba_emission_code.ne(""))):
         raise ValueError("B29 status or code disagrees with effective Euro support")
+    # Several codes may share a raw stage. A reported singleton must explain the
+    # entire raw stage field before pooling (6c/6e) or collapsing hybrid labels.
+    raw_stage = {code: stage for code, (stage, _) in vehicle_emissions.STAGES.items()
+                 if code not in emission_evidence.FUTURE}
+    expected = cars.loc[unique, "kba_emission_code"].map(raw_stage)
+    if not expected.eq(cars.loc[unique, "kba_emission_stages"]).all():
+        raise ValueError("Unique B29 code disagrees with the recorded raw emission stage")
     return conflicts
 
 
@@ -444,11 +456,12 @@ def main(argv=None):
     parser.add_argument("--regiostar", type=Path, help="RegioStaR 2024 workbook")
     parser.add_argument("--output", type=Path, required=True, help="Local-only paired vehicle tables")
     parser.add_argument("--mid-path", type=Path, required=True, help="MiD B1 Autos CSV or directory")
-    parser.add_argument("--report-only", action="store_true", help="Reuse a completed paired replay")
     parser.add_argument("--baseline", type=Path, help="Prior resident Parquet for the model-age or Euro comparison. "
                         "Omit to reproduce the original ADR-0242 engine-only comparison.")
-    parser.add_argument("--compare-euro", action="store_true",
-                        help="Compare full B29 residents with --baseline and retain local writer inputs.")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--report-only", action="store_true", help="Reuse a completed paired replay")
+    mode.add_argument("--compare-euro", action="store_true",
+                      help="Compare full B29 residents with --baseline in a new or empty output directory.")
     parser.add_argument("--no-cross-age-euro", action="store_true",
                         help="Keep the original B29 exchange for the --compare-euro reference run.")
     parser.add_argument("--no-adac", action="store_true", help="Disable the ADAC input (ADR-0244).")

@@ -141,6 +141,45 @@ def test_euro_pair_checks_evidence_even_when_both_arms_agree(changes):
         fleet.validate_euro_pair(cars, cars)
 
 
+def test_euro_pair_rejects_swapped_codes_even_when_both_labels_improve(euro_pair):
+    before, after = euro_pair
+    after.loc[[0, 1], "kba_emission_code"] = ["35J0", "36ZA"]
+    with pytest.raises(ValueError, match="code"):
+        fleet.validate_euro_pair(before, after)
+
+
+@pytest.mark.parametrize("stages, groups, status, code", [
+    ("euro6d", "euro6d", "unique_code", "unknown"),
+    ("euro6e", "euro6d", "unique_code", "36AP"),  # Same pooled group, wrong raw stage.
+    ("euro6e", "euro6d", "unique_code", "36EB"),  # Excluded from the 2024 evidence.
+    ("euro6d|euro6e", "euro6d", "unique_code", "36EA"),
+    ("euro6d|euro6dtemp", "euro6d|euro6dtemp", "unique_code", "36AP"),
+    ("euro6d|euro6dtemp", "euro6d|euro6dtemp", "single_group", ""),
+    ("euro6d|euro6e", "euro6d", "multiple_groups", ""),
+])
+def test_euro_pair_rejects_impossible_codes_and_ambiguity(stages, groups, status, code):
+    car = _euro_cars().iloc[[2]].copy()
+    car.loc[2, ["kba_emission_stages", "kba_emission_groups", "kba_emission_status",
+                "kba_emission_code"]] = [stages, groups, status, code]
+    with pytest.raises(ValueError, match="status|code"):
+        fleet.validate_euro_pair(car, car)
+
+
+@pytest.mark.parametrize("drive, stages, groups, status, code", [
+    ("petrol", "euro6e", "euro6d", "unique_code", "36EA"),
+    ("petrol", "euro6d", "euro6d", "single_group", ""),  # Several codes may share one raw stage.
+    ("petrol", "euro6d|euro6e", "euro6d", "single_group", ""),
+    ("petrol", "euro6d|euro6dtemp", "euro6d|euro6dtemp", "multiple_groups", ""),
+    ("hybrid", "euro6c", "euro6", "unique_code", "36ZA"),
+    ("hybrid", "euro6ab|euro6d", "euro6", "single_group", ""),
+])
+def test_euro_pair_distinguishes_raw_stages_from_effective_groups(drive, stages, groups, status, code):
+    car = _euro_cars(drive=drive).iloc[[3 if drive == "hybrid" else 2]].copy()
+    car = car.assign(kba_emission_stages=stages, kba_emission_groups=groups,
+                     kba_emission_status=status, kba_emission_code=code)
+    assert fleet.validate_euro_pair(car, car)["conflicts_after"] == 0
+
+
 def test_euro_pair_rejects_cross_stock_exchange_and_stale_types(euro_pair):
     before, after = euro_pair
     before.loc[0, "economic_status"] = after.loc[0, "economic_status"] = "low"
@@ -203,6 +242,8 @@ def test_euro_replay_pairs_full_residents_and_keeps_writer_inputs_local(
     baseline = tmp_path / "reviewed.parquet"
     (before.iloc[::-1] if flags else before).to_parquet(baseline, index=False)
     output = tmp_path / "run"
+    if enabled:
+        output.mkdir()  # Both pre-created empty directories and new paths are valid.
     (tmp_path / "test_meta.json").write_text('{"random_seed": 1234, "sampling_rate": 1}')
     mid = tmp_path / "survey.csv"
     pd.DataFrame(dict(H_ID=range(1, 121), A_ID=1, A_KW=80, A_PS=109, A_GEW=1, seg_kba=1,
@@ -259,6 +300,28 @@ def test_euro_replay_requires_baseline_and_b29_before_reading_population(tmp_pat
     _euro_cars().to_parquet(baseline)
     with pytest.raises(ValueError, match="B29"):
         fleet.main([*args, "--baseline", str(baseline), "--no-kba-emissions"])
+
+
+@pytest.mark.parametrize("same_directory", [True, False])
+def test_euro_replay_refuses_nonempty_output_before_loading_population(tmp_path, same_directory):
+    baseline = tmp_path / "reviewed.parquet"
+    _euro_cars().to_parquet(baseline)
+    output = tmp_path if same_directory else tmp_path / "previous"
+    output.mkdir(exist_ok=True)
+    for name in (["full.pkl", "types.pkl"] if same_directory else ["notes.txt"]):
+        (output / name).write_bytes(b"keep")
+    originals = {p.name: p.read_bytes() for p in output.iterdir()}
+    with pytest.raises(ValueError, match="empty"):
+        fleet.main(["--compare-euro", "--baseline", str(baseline), "--output", str(output),
+                    "--export", str(tmp_path), "--mid-path", str(tmp_path), "--geo-root", str(tmp_path),
+                    "--regiostar", str(tmp_path)])
+    assert {p.name: p.read_bytes() for p in output.iterdir()} == originals
+
+
+def test_report_only_cannot_bypass_euro_output_protection(tmp_path):
+    with pytest.raises(SystemExit) as exc:
+        fleet.main(["--compare-euro", "--report-only", "--output", str(tmp_path), "--mid-path", str(tmp_path)])
+    assert exc.value.code == 2
 
 
 def test_restore_original_municipality_across_boundary_geocoding_differences():
