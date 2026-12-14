@@ -63,10 +63,14 @@ import_guarded_packages:
 
 # Importers are searched in every tracked Python file outside those packages, except under these
 # top-level directories: a test or a documentation script that imports an analysis file does not
-# make it model code.
+# make it model code. Neither does a tool under scripts/ that a person runs: its output reaches the
+# model only when someone commits it to a manual path (eqasim-data/, configs/). The pipeline
+# runners there import none of these packages, which tests/test_merge_gate.py pins (ADR-0237,
+# amendment 2026-12-14).
 import_guard_ignored_roots:
   - "tests"
   - "docs"
+  - "scripts"
 
 # A change to these paths merges automatically only after the review completed a round on the
 # head commit itself. A review run also ends successfully when the review decided not to read

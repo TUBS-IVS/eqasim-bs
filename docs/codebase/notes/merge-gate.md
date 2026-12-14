@@ -38,7 +38,8 @@ The gate keeps nothing between runs. A later commit is simply evaluated again on
 - **What other code depends on inside the post-simulation packages is manual**, without any list: the gate finds the
   importers on `main`. That covers the imported file, other files in its directory that are no Python (a table it may
   read), and a new file that would be imported in its place. To make such a file automatic, remove the import, not
-  the check.
+  the check. Importers under `tests/`, `docs/` and `scripts/` do not count (`import_guard_ignored_roots`); the
+  pipeline runners under `scripts/` must therefore not import these packages, which a test pins.
 - **A model input does not belong under `docs/`.** Where one lives there, it must be an exception in `manual_paths`;
   `tests/test_merge_gate.py` fails when model code names a path under `docs/` that is neither an exception nor
   reviewed as no input. The same file fails when a config alias puts a post-simulation module in the place of a

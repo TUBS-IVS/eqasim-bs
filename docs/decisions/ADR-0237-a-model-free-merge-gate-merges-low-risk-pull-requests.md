@@ -161,3 +161,27 @@
 - **The generated-views pull request stays manual.** Bringing it into the automatic class is step 6 of issue #797.
 - **The repository option `allow_auto_merge`** was switched on for the first mechanism (step 1 of issue #797). The
   gate no longer uses it. It only offers maintainers the "Enable auto-merge" button.
+
+## Amendment 2026-12-14 · tools under `scripts/` no longer make a post-simulation file manual
+
+- **Who decided what:** the owner (Felix Petre), 2026-12-14, in chat: the gate sends pull requests to a person too
+  often, more automatic merges are wanted. The implementing session (Claude) measured the cause and chose the change
+  below; the owner confirms it by merging this amendment's pull request.
+- **Measured cause.** The import guard of decision 2 searched `scripts/` for importers. Of the 160 Python files of
+  the three post-simulation packages, 33 were manual on `main` (2026-12-14, `externally_used`); 26 of them only
+  because a tool under `scripts/` imports them (diagnostics such as `scripts/run_noise_bands.py` and
+  `scripts/validate_bs_10pct/io.py`, target builders such as `scripts/build_participation_target.py`). Of the owner's
+  last 31 pull requests, 7 were manual by the guard alone; 5 of them (#764, #767, #768, #805, #806) become
+  automatic with this change, #734 and #744 stay manual.
+- **Decision.** `scripts` joins `import_guard_ignored_roots`. A tool there reaches the model only when a person runs
+  it and commits its output to a manual path (`eqasim-data/`, `configs/`), the same argument "A tool may read a file
+  under `docs/`" above makes. The two files under `scripts/` that run the pipeline itself
+  (`scripts/run_synpp.py`, `scripts/isolated_run.py`) import nothing of the packages; a test in
+  `tests/test_merge_gate.py` fails when that changes. Still manual: 7 files that model code under `braunschweig/`
+  depends on (`spatial.py`, `json_output.py`, `verbindungen_validation.py` of the analysis, four files of the
+  emissions package).
+- **Limit.** A changed analysis function can change what a builder writes the next time someone runs it. That output
+  is reviewed when it is committed, in a manual pull request, but the reviewer sees the data change, not that the
+  analysis change caused it.
+- **To reverse:** remove `scripts` from `import_guard_ignored_roots` in `.github/merge-gate.yml` and delete the test
+  `test_pipeline_runners_under_ignored_scripts_depend_on_no_post_simulation_file`.

@@ -181,6 +181,24 @@ def external():
                                 CONFIG["import_guard_ignored_roots"])
 
 
+#: The files under scripts/ that run the pipeline itself, not a tool whose output a person commits.
+PIPELINE_RUNNERS = ("scripts/run_synpp.py", "scripts/isolated_run.py")
+
+
+def test_pipeline_runners_under_ignored_scripts_depend_on_no_post_simulation_file():
+    """scripts/ is an ignored root of the import guard because a tool there reaches the model only
+    through output a person commits to a manual path (ADR-0237, amendment 2026-12-14). The runners
+    are the exception: they execute the pipeline. An import of a post-simulation file there would
+    make that file model code the guard no longer sees."""
+    assert "scripts" in CONFIG["import_guard_ignored_roots"]
+    guarded = tuple(package + "/" for package in CONFIG["import_guarded_packages"])
+    python_files = [path for path in gate.tracked_python_files(REPO)
+                    if path.startswith(guarded) or path in PIPELINE_RUNNERS]
+    assert all((REPO / runner).is_file() for runner in PIPELINE_RUNNERS)
+    use = gate.externally_used(REPO, python_files, CONFIG["import_guarded_packages"], [])
+    assert (use.files, use.names, use.dynamic_packages) == (frozenset(), frozenset(), frozenset())
+
+
 def test_post_simulation_files_that_model_code_depends_on_are_manual(external):
     """The premise of the automatic class is that these packages only read a finished run. Where
     a model stage imports one of their files, that file is model code (found in review: the
