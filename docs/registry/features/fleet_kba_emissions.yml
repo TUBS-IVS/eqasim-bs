@@ -39,6 +39,7 @@ code_paths:
 - braunschweig/synthesis/vehicles/variant_power.py
 - braunschweig/synthesis/vehicles/cars/household.py
 - scripts/build_fleet_emissions.py
+- scripts/check_fleet_hbefa.py
 - scripts/replay_fleet_variant_power.py
 evidence:
   tests:
@@ -46,6 +47,7 @@ evidence:
   - tests/test_kba_variant_fuel.py
   - tests/test_fleet_emissions.py
   - tests/test_fleet_hbefa_detail.py
+  - tests/test_check_fleet_hbefa.py
   - tests/test_emission_assignment.py
   - tests/test_run_fleet_stage.py
   - tests/test_replay_fleet_variant_power.py

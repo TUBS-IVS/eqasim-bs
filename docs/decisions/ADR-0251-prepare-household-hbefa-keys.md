@@ -55,25 +55,21 @@ The remaining spellings are provisional, informed by the
 and the existing petrol pairs. Confirm all pairs locally. Check 6d-TEMP
 separately in the HBEFA vehicle definitions.
 
-To compare the proposed names with the original conversion report, run this
-from the repository root with `report_path` set to the local path of
-`hbefa51_warm_conversion_2024_report.json`. No factor rows are needed.
+Run either check from the repository root before merging the candidate
+table into the active mapping. The first uses only the original report.
+The second reads keys from the four converted MATSim tables. Replace the
+example paths with the local files.
 
-```python
-import csv
-import json
-from pathlib import Path
-from braunschweig.emissions import hbefa51
-
-active = {s for e in hbefa51.load_crosswalk() for s in e.hbefa51_subsegments}
-path = Path(hbefa51.__file__).with_name("hbefa51_fleet_candidates.csv")
-with path.open(encoding="utf-8") as handle:
-    proposed = {s for row in csv.DictReader(handle) for s in row["hbefa51_subsegments"].split("|")}
-report = json.loads(Path(report_path).read_text(encoding="utf-8"))
-unused = set(report["passenger_car_subsegments_in_no_fleet_key"])
-print("Missing in report", sorted(proposed - active - unused))
-print("Unmapped in proposal", sorted(unused - proposed))
+```bash
+python scripts/check_fleet_hbefa.py --report hbefa51_warm_conversion_2024_report.json
+python scripts/check_fleet_hbefa.py --warm-average wa.csv --warm-detailed wd.csv --cold-average ca.csv --cold-detailed cd.csv
 ```
+
+The check requires every active and proposed group with a subsegment
+in all three sizes. It covers the warm passenger-car situations supplied
+in either table and the cold patterns below. It cannot detect a road
+situation missing from both warm tables. Fuel cells lack a detailed
+crosswalk row and remain outside this check. Neither command changes files.
 
 Before activation, check positive group weights and complete components
 for every relevant traffic situation. Rebuild the per-car type ID and
