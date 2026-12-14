@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from braunschweig.data.kba import fleet_tables, hsn_tsn
 from braunschweig.data.kba.feasible_fuels import FUEL_STRING_TO_POWERTRAIN
 from braunschweig.data.kba.vehicle_emissions import STAGES
+from braunschweig.synthesis.vehicles.fleet_sampling_de import EURO_INTRODUCTION_YEAR
 from braunschweig.synthesis.vehicles.variant_power import registration_window, supports
 
 LOG = logging.getLogger(__name__)
@@ -47,6 +48,7 @@ class Match:
     stages: tuple[str, ...] = ()
     groups: tuple[str, ...] = ()
     period: str = ""
+    move_groups: tuple[str, ...] = ()
 
     def code_for(self, label):
         # A simulated label does not disambiguate several legal versions.
@@ -129,16 +131,30 @@ class Evidence:
         if not candidates.issubset(STAGES) or not candidates.issubset(DOCUMENTED):
             return Match(fuel, source, "incomplete_map", period=origin)
         # Registration dates are bands. A partial final year remains possible.
-        valid = tuple(sorted(c for c in candidates if any(
-            DOCUMENTED[c] <= year and (STAGES[c][1] is None or year <= STAGES[c][1]) for year in years)))
+        valid = []
+        move_stages = set()
+        for code in sorted(candidates):
+            stage, cutoff = STAGES[code]
+            last_year = max((year for year in years
+                             if DOCUMENTED[code] <= year and (cutoff is None or year <= cutoff)),
+                            default=None)
+            if last_year is None:
+                continue
+            valid.append(code)
+            # The same offering year must also meet the model's floor with its one-year allowance.
+            headline = "euro6" if stage.startswith("euro6") else stage
+            if last_year >= EURO_INTRODUCTION_YEAR[headline] - 1:
+                move_stages.add(stage)
         if not valid:
             reason = "future_only" if all(max(years) < DOCUMENTED[c] for c in candidates) else "expired"
             return Match(fuel, source, reason, period=origin)
         stages = tuple(sorted({STAGES[c][0] for c in valid}))
         detail = self.substages and fuel not in ("0008", "0010", "0025", "0026")
-        groups = {POOLED.get(stage, stage) if detail or not stage.startswith("euro6") else "euro6"
-                  for stage in stages}
-        return Match(fuel, source, "", valid, stages, tuple(sorted(groups)), origin)
+        by_stage = {stage: POOLED.get(stage, stage) if detail or not stage.startswith("euro6") else "euro6"
+                    for stage in stages}
+        groups = tuple(sorted(set(by_stage.values())))
+        move_groups = tuple(sorted({by_stage[stage] for stage in move_stages}))
+        return Match(fuel, source, "", tuple(valid), stages, groups, origin, move_groups)
 
     def for_cars(self, cars):
         fields = ["hsn", "tsn", "engine_power_kw", "age_band", "hsn_tsn_match_tier", "powertrain"]

@@ -27,7 +27,39 @@ def test_touran_uses_registration_limits_without_guessing_a_precise_code():
     assert "euro6e" in match.stages
     assert view.groups(KEY, "10_to_14") == ()
     assert view.groups(("0603", "CJB", 150), "under_5") == ()
-    assert evidence(substages=False).groups(KEY, "under_5") == ("euro6",)
+    headline = evidence(substages=False).match(KEY, "under_5")
+    assert headline.groups == headline.move_groups == ("euro6",)
+
+
+@pytest.mark.parametrize("year, expected", [(2013, ()), (2014, ("euro6ab",))])
+def test_move_groups_require_one_common_year(year, expected):
+    view = evidence(("36W0",), period=Period(1, year, year, "engine"))
+    match = view.match(KEY, "10_to_14")
+    assert match.groups == ("euro6ab",)
+    assert match.move_groups == expected
+    assert match.status("euro5") == "conflict"
+    assert match.code_for("euro6ab") == "36W0"
+
+
+@pytest.mark.parametrize("year, band, expected", [
+    (2009, "15_to_19", ()),
+    (2014, "10_to_14", ("euro5",)),
+])
+def test_move_groups_apply_the_model_floor_to_euro5(year, band, expected):
+    view = evidence(("35J0",), period=Period(1, year, year, "engine"))
+    match = view.match(KEY, band)
+    assert match.groups == ("euro5",)
+    assert match.move_groups == expected
+
+
+def test_move_groups_check_the_cutoff_for_each_code():
+    view = evidence(("35J0", "36Q0"), period=Period(1, 2013, 2014, "engine"))
+    match = view.match(KEY, "10_to_14")
+    # 36Q0 is supported in 2013, but expires before the Euro 6 model floor in 2014.
+    assert match.codes == ("35J0", "36Q0")
+    assert match.groups == ("euro5", "euro6ab")
+    assert match.move_groups == ("euro5",)
+    assert match.code_for("euro5") == ""
 
 
 def test_later_versions_do_not_describe_earlier_cars_or_fill_an_offering_gap():
@@ -51,18 +83,29 @@ def test_adac_can_add_a_new_code_in_a_band_with_assignment_support():
     match = view.match(KEY, "under_5")
     assert match.period == "assignment+adac"
     assert set(match.codes) == {"36DG", "36EA"}
+    assert match.move_groups == ("euro6d", "euro6dtemp")
 
 
 def test_supplement_only_extends_an_assignment_proxy_and_preserves_gaps():
     for source in ("assignment", "engine", "generation"):
         view = evidence(("36DG",), period=Period(1, 2017, 2018, source), years=(2020, 2022))
         expected = ("euro6dtemp",) if source == "assignment" else ()
-        assert view.groups(KEY, "under_5") == expected
+        match = view.match(KEY, "under_5")
+        assert match.groups == match.move_groups == expected
     view = evidence(("36DG",), period=Period(1, 2017, 2018, "assignment"), years=(2022,))
-    assert view.groups(KEY, "under_5") == ()
+    match = view.match(KEY, "under_5")
+    assert match.groups == match.move_groups == ()
+
+    period = Period(1, 2013, 2013, "assignment")
+    gap = evidence(("36W0",), period=period, years=(2015,)).match(KEY, "10_to_14")
+    listed = evidence(("36W0",), period=period, years=(2014, 2015)).match(KEY, "10_to_14")
+    assert gap.groups == listed.groups == ("euro6ab",)
+    assert gap.move_groups == ()
+    assert listed.move_groups == ("euro6ab",)
 
 
 @pytest.mark.parametrize("codes, reason", [
+    ((), "no_code"),
     (("36EB", "36EC"), "future_only"),
     (("36AG",), "expired"),
     (("36EA", "36XX"), "incomplete_map"),
@@ -70,6 +113,7 @@ def test_supplement_only_extends_an_assignment_proxy_and_preserves_gaps():
 def test_unresolved_codes_do_not_force_a_label(codes, reason):
     match = evidence(codes).match(KEY, "under_5")
     assert not match.groups and match.reason == reason
+    assert match.move_groups == ()
     assert match.code_for("euro6d") == ""
 
 
@@ -95,6 +139,7 @@ def test_single_group_is_distinct_from_single_code_and_6c_is_preserved():
     view = evidence(("36ZA", "36AA"), period=Period(10, 2017, 2018, "engine"))
     match = view.match(KEY, "5_to_9")
     assert match.groups == ("euro6ab",)
+    assert match.move_groups == ("euro6ab",)
     assert match.stages == ("euro6c",)
     assert match.code_for("euro6ab") == ""
 
