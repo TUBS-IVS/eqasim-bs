@@ -265,9 +265,9 @@ def metrics_matsim(sim_output: Path, stuck_summary_path: Path | None = None,
         # Loop trips are 0 m in the model; use their survey diary length for every km metric below.
         # When the loop table's trip indices do not line up with the simulated trips (the guard refuses to
         # overwrite real distances), the km metrics are reported WITHOUT the correction instead of losing the whole
-        # run record (decided in PR #764 on the first production read, prod100_cold_20261205: 1,727 of 69,947 loop keys
-        # pointed at non-zero trips; cause: issue #774). That state is recorded with its counts and a caveat that
-        # both dashboards show next to the km metrics and the MiD distance comparison built on them.
+        # run record (decided in PR #764 on the first production read; the observed counts and the open cause are in
+        # issue #774). That state is recorded with its counts and a caveat that both dashboards show next to the km
+        # metrics and the MiD distance comparison built on them.
         try:
             et, out["loop_trips"] = apply_loop_trip_distances(
                 et, loop_trips, key_columns=("person_id", "person_trip_id"), distance_column="km",
@@ -409,14 +409,18 @@ def _misaligned_loop_block(exc: LoopTripAlignmentError) -> dict[str, Any]:
 
     ``available`` stays True (the loop table exists; False means "no loop table"). ``uncorrected`` counts the true
     zero-length loop trips with a diary length that keep the model's 0 m, ``uncorrected_diary_km`` their summed diary
-    length (km): what the km metrics lack. ``caveat`` is the sentence the HTML and SimWrapper dashboards render.
+    length (km): a LOWER BOUND of what the km metrics lack, because the loop trips the misaligned rows stand for keep
+    0 m too and cannot be located. ``misaligned_diary_km`` is the diary length (km) of those rows. ``caveat`` is the
+    sentence the HTML and SimWrapper dashboards render.
     """
     caveat = (
         f"Loop-trip correction NOT applied: {exc.misaligned:,} of {exc.matched:,} matched loop-table trips have a "
-        f"non-zero model distance (the loop table does not line up with the simulated trips), so "
+        f"non-zero model distance (the loop table does not line up with the simulated trips), so at least "
         f"{exc.uncorrected:,} loop trips ({exc.uncorrected_diary_km:,.0f} km of survey diary length) count with the "
         f"model's 0 m in every km metric of the eqasim trip table (mean trip, commute and per-Kreis distances, "
-        f"distance by mode and purpose) and in the MiD distance comparison built on them.")
+        f"distance by mode and purpose) and in the MiD distance comparison built on them. The loop trips behind the "
+        f"{exc.misaligned:,} misaligned rows ({exc.misaligned_diary_km:,.0f} km of diary length) keep 0 m as well "
+        f"and are not in these figures.")
     return {
         "available": True,
         "status": LOOP_CORRECTION_MISALIGNED,
@@ -425,6 +429,7 @@ def _misaligned_loop_block(exc: LoopTripAlignmentError) -> dict[str, Any]:
         "misaligned": exc.misaligned,
         "uncorrected": exc.uncorrected,
         "uncorrected_diary_km": round(exc.uncorrected_diary_km, 3),
+        "misaligned_diary_km": round(exc.misaligned_diary_km, 3),
         "reason": str(exc),
         "caveat": caveat,
     }
