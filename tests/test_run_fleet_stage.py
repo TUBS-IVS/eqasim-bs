@@ -16,9 +16,11 @@ Exercises the flag-gated household vehicles stage on a tiny synthetic scenario:
 from __future__ import annotations
 
 import gzip
+import json
 import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pandas as pd
@@ -30,7 +32,6 @@ sys.path.insert(0, str(REPO))
 
 import matsim.scenario.vehicles as writer  # noqa: E402
 from braunschweig.data.kba import fleet_tables as ft  # noqa: E402
-from braunschweig.data.kba import hsn_tsn  # noqa: E402
 from braunschweig.synthesis.vehicles import fleet_sampling_de as fs  # noqa: E402
 from braunschweig.synthesis.vehicles import hbefa  # noqa: E402
 from braunschweig.synthesis.vehicles.cars import household as hh  # noqa: E402
@@ -174,6 +175,25 @@ def _stub(config_overrides=None, path=None):
         # execute() must be present here (see
         # tests/test_execute_context_config_contract.py).
         "fleet_wohnmobile_age_tilt": True,
+        "fleet_holder_enabled": True,
+        "fleet_area_age_enabled": True,
+        "fleet_variant_age_power_enabled": True,
+        "fleet_model_age_matching_enabled": True,
+        "fleet_adac_catalogue_enabled": True,
+        "fleet_kba_emissions_enabled": True,
+        "fleet_euro_cross_age_enabled": True,
+        "fleet_euro_variant_exchange_enabled": True,
+        "fleet_joint_age_power_euro_enabled": True,
+        "fleet_hbefa_detail_enabled": True,
+        "fleet_power_age_margins_enabled": True,
+        "fleet_power_conditioning_enabled": True,
+        "fleet_home_parking_charging_enabled": True,
+        "fleet_regional_parking_charging_enabled": True,
+        "fleet_regional_power_enabled": True,
+        "fleet_strict_engine_matching_enabled": True,
+        "fleet_kba_bev_only_enabled": True,
+        "fleet_district_parking_enabled": True,
+        "fleet_socket_location_unknown_enabled": True,
         # Issue #317 (per-Gemeinde BEV:PHEV composition tilt) is likewise read
         # without a default in execute(). tests/test_execute_context_config_contract.py
         # ::test_every_fleet_stage_stub_covers_every_execute_config_key now derives this
@@ -185,6 +205,9 @@ def _stub(config_overrides=None, path=None):
     config.update(config_overrides or {})
     stages = {
         "synthesis.population.enriched": _persons(),
+        "synthesis.population.sampled": _persons().assign(
+            building_type_3class=["ein_zweifamilienhaus", "ein_zweifamilienhaus",
+                                  None, "mehrfamilienhaus", "sonstiges"]),
         "synthesis.population.spatial.home.zones": _homes(),
         "braunschweig.data.bbsr.regiostar": _regiostar(),
         "synthesis.population.spatial.home.locations": _home_locations(),
@@ -203,25 +226,17 @@ def _fresh_copies(frames):
 # One execute() per configuration: the stage run is dominated by loading the fleet
 # tables (the scenario has five persons), and the tests below only read its output.
 @pytest.fixture(scope="module")
-def _default_run(committed_hsn_tsn_lookup):
-    # The stage builds its HSN/TSN lookup from data_path (about 5 s). For the committed
-    # path it is handed the session's build of that path instead; any other path would
-    # still build its own, so the stage's data_path wiring stays under test.
-    build = hsn_tsn.HsnTsnLookup.from_data_path
-
-    def from_data_path(data_path):
-        if Path(data_path).resolve() == DATA.resolve():
-            return committed_hsn_tsn_lookup()
-        return build(data_path)
-
-    with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(hsn_tsn.HsnTsnLookup, "from_data_path", staticmethod(from_data_path))
-        return hh.execute(_stub())
+def _default_run(tmp_path_factory):
+    # This lookup includes the KBA fuel correction. The shared uncorrected
+    # catalogue fixture would give a different set of eligible engines.
+    path = tmp_path_factory.mktemp("household")
+    frames = hh.execute(_stub(path=path))
+    return frames, json.loads((path / "household_report.json").read_text(encoding="utf-8"))
 
 
 @pytest.fixture
 def default_run(_default_run):
-    return _fresh_copies(_default_run)
+    return _fresh_copies(_default_run[0])
 
 
 @pytest.fixture(scope="module")
@@ -235,13 +250,15 @@ def fleet_model_disabled_run(_fleet_model_disabled_run):
 
 
 @pytest.fixture(scope="module")
-def _hsn_tsn_off_run():
-    return hh.execute(_stub(config_overrides={"fleet_hsn_tsn_attributes": False}))
+def _hsn_tsn_off_run(tmp_path_factory):
+    path = tmp_path_factory.mktemp("no_engines")
+    frames = hh.execute(_stub({"fleet_hsn_tsn_attributes": False}, path=path))
+    return frames, json.loads((path / "household_report.json").read_text(encoding="utf-8"))
 
 
 @pytest.fixture
 def hsn_tsn_off_run(_hsn_tsn_off_run):
-    return _fresh_copies(_hsn_tsn_off_run)
+    return _fresh_copies(_hsn_tsn_off_run[0])
 
 
 def test_stage_configure_declares_dependencies():
@@ -254,6 +271,311 @@ def test_stage_configure_declares_dependencies():
     assert "synthesis.population.spatial.home.locations" in ctx.requested_stages
     assert "data_path" in ctx.requested_configs
     assert "random_seed" in ctx.requested_configs
+    assert "fleet_regional_power_enabled" in ctx.requested_configs
+    assert "fleet_variant_age_power_enabled" in ctx.requested_configs
+    assert "fleet_model_age_matching_enabled" in ctx.requested_configs
+    assert "fleet_adac_catalogue_enabled" in ctx.requested_configs
+    assert "fleet_kba_emissions_enabled" in ctx.requested_configs
+    assert "fleet_euro_cross_age_enabled" in ctx.requested_configs
+    assert "fleet_euro_variant_exchange_enabled" in ctx.requested_configs
+    assert "fleet_joint_age_power_euro_enabled" in ctx.requested_configs
+    assert "fleet_hbefa_detail_enabled" in ctx.requested_configs
+    assert "fleet_power_age_margins_enabled" in ctx.requested_configs
+    assert "fleet_strict_engine_matching_enabled" in ctx.requested_configs
+    assert "fleet_kba_bev_only_enabled" in ctx.requested_configs
+    assert "fleet_district_parking_enabled" in ctx.requested_configs
+    assert "fleet_socket_location_unknown_enabled" in ctx.requested_configs
+    assert "synthesis.population.sampled" in ctx.requested_stages
+
+
+@pytest.fixture
+def _synthetic_b29_fleet(monkeypatch):
+    """Replace draws and catalogue I/O while keeping B29 and type building real."""
+    segment = "kompaktklasse"
+    labels = ["euro5", "euro6ab", "euro5", "euro6ab"]
+    powers = [80, 81, 82, 83]
+    tsns = ["AAA", "AAB", "AAC", "AAD"]
+    keys = list(zip(["0001"] * 4, tsns, powers))
+    years = [2014, 2015, 2013, 2013]
+    targets = hh.variant_power.VariantTargets(
+        shares={},
+        fuel_codes=dict.fromkeys(keys, "0001"),
+        periods={key: hh.variant_power.Period(1, year, year, "engine")
+                 for key, year in zip(keys, years)},
+    )
+    codes = {key: {"0001": (code,)} for key, code in
+             zip(keys, ["36W0", "35J0", "36W0", "36W0"])}
+    # Neither remaining car can keep its current label with a different
+    # variant. One needs a later 6ab key and the other must take its Euro 5.
+    # A listing inside a proxy interval is reported only by power_source.
+    # Taking AAG directly would lose this independent offering evidence.
+    targets.periods[keys[2]] = hh.variant_power.Period(1, 2013, 2013, "assignment")
+    targets.adac_years.update({keys[2]: {2013}, ("0001", "AAE", 82): {2014}})
+    extra = [("AAE", 82, 2014, "36W0", "assignment"), ("AAF", 83, 2013, "35J0", "engine"),
+             ("AAG", 82, 2013, "35J0", "assignment"), ("AAH", 84, 2013, "35J0", "engine")]
+    for tsn, kw, year, code, source in extra:
+        key = ("0001", tsn, kw)
+        targets.periods[key] = hh.variant_power.Period(1, year, year, source)
+        codes[key] = {"0001": (code,)}
+    pool = hh.hsn_tsn.VariantPool(
+        np.array(powers + [82, 83, 82, 84]), np.arange(100, 108), np.arange(1300, 1308, dtype=float),
+        "Benzin", np.repeat("0001", 8), np.array(tsns + [row[0] for row in extra]))
+
+    def sample_fleet(cars, *_args, **_kwargs):
+        types = pd.DataFrame([hbefa.vehicle_type_for("petrol", label, segment).as_record()
+                              for label in labels], index=cars.index)
+        cars = cars.assign(
+            kreis_ags5=["03101", "03101", "03153", "03153"], economic_status="high",
+            segment=segment, powertrain="petrol", age=[12, 7, 12, 12],
+            age_band=["10_to_14", "5_to_9", "10_to_14", "10_to_14"],
+            euro_class=["euro5", "euro6", "euro5", "euro6"],
+            euro6_substage=["not_applicable", "euro6ab", "not_applicable", "euro6ab"],
+        )
+        cars[hh.age_assignment.TYPE] = types[hh.age_assignment.TYPE]
+        return cars, types.drop_duplicates("type_id")
+
+    def attach_hsn_tsn(cars, **_kwargs):
+        return cars.assign(hsn="0001", tsn=tsns, engine_power_kw=powers,
+                           engine_power_ps=pool.power_ps[:4], displacement_ccm=pool.displacement[:4],
+                           brand="VW", model="GOLF",
+                           power_source=["mid_drive_age_" + targets.period_source(key, band)
+                                         for key, band in zip(keys, cars.age_band)],
+                           hsn_tsn_match_tier="exact", fuel_detail="Benzin")
+
+    monkeypatch.setattr(hh.fleet, "sample_fleet", sample_fleet)
+    monkeypatch.setattr(hh.power.PowerTargets, "from_data_path", lambda *a, **k: None)
+    monkeypatch.setattr(hh.variant_power.VariantTargets, "read", lambda *a, **k: targets)
+    monkeypatch.setattr(hh.vehicle_emissions, "read", lambda *a, **k: codes)
+    monkeypatch.setattr(hh.hsn_tsn.HsnTsnLookup, "from_data_path",
+                        lambda *a, **k: SimpleNamespace(original_fuels={}, _strict_pool=lambda *args: (pool, "exact")))
+    monkeypatch.setattr(hh.model_age, "match_models", lambda cars, *a, **kw: cars)
+    monkeypatch.setattr(hh.hsn_tsn, "attach_hsn_tsn", attach_hsn_tsn)
+    monkeypatch.setattr(hh.power, "attach_plug_in_power", lambda cars, *a, **k: cars)
+    return {
+        "fleet_holder_enabled": False,
+        "fleet_area_age_enabled": False,
+        "fleet_home_parking_charging_enabled": False,
+        "fleet_adac_catalogue_enabled": False,
+    }
+
+
+def test_stage_reports_dated_cross_age_exchange(tmp_path, _synthetic_b29_fleet):
+    off_path = tmp_path / "off"
+    off_path.mkdir()
+    off = _stub({**_synthetic_b29_fleet, "fleet_euro_cross_age_enabled": False}, path=off_path)
+    on = _stub({**_synthetic_b29_fleet, "fleet_euro_variant_exchange_enabled": False}, path=tmp_path)
+    _, off_vehicles = hh.execute(off)
+    on_types, on_vehicles = hh.execute(on)
+    first_pass = {
+        "cars": 4, "supported": 1, "frozen": 0, "conflicts": 3,
+        "moved": 0, "rejected_stocks": 0, "unresolved": 3,
+    }
+    # Model and engine draws are stubbed. Only the real Euro step has counts.
+    assert json.loads((off_path / "household_report.json").read_text(encoding="utf-8")) == {
+        "cars": 4, "model_age": {}, "engines": {}, "euro_first_pass": first_pass,
+    }
+
+    baseline = off_vehicles.loc[off_vehicles.type_id.ne("default_car")]
+    result = on_vehicles.loc[on_vehicles.type_id.ne("default_car")]
+    assert baseline.kba_emission_status.tolist() == ["conflict", "conflict", "conflict", "unique_code"]
+    assert result.kba_emission_status.tolist() == ["unique_code", "unique_code", "conflict", "unique_code"]
+    assert result.euro.tolist() == ["euro6", "euro5", "euro5", "euro6"]
+    fixed = ["vehicle_id", "household_id", "age", "engine_power_kw", "kba_emission_groups", "euro_before_kba"]
+    pd.testing.assert_frame_equal(baseline[fixed], result[fixed])
+    assert set(on_vehicles.type_id) == set(on_types.type_id)
+    assert json.loads((tmp_path / "household_report.json").read_text(encoding="utf-8")) == {
+        "model_age": {}, "engines": {}, "euro_first_pass": first_pass,
+        "cars": 4, "covered": 4, "credited": 1, "credited_only": 1,
+        "conflicts_before": 3, "conflicts_after": 1, "blocked": 1, "moved": 2,
+        "frozen_generic_euro6": 0,
+        "changes": [
+            {"age_band": "10_to_14", "powertrain": "petrol", "from_group": "euro5",
+             "to_group": "euro6ab", "cars": 1},
+            {"age_band": "5_to_9", "powertrain": "petrol", "from_group": "euro6ab",
+             "to_group": "euro5", "cars": 1},
+        ],
+    }
+
+    output = tmp_path / "vehicles.xml.gz"
+    writer.write_vehicles(str(output), on_types, on_vehicles, on)
+    with gzip.open(output, "rb") as handle:
+        root = ET.parse(handle).getroot()
+    types = {row.get("id"): row.get("type") for row in root.findall(f"{MATSIM_NS}vehicle")}
+    assert types == dict(zip(on_vehicles.vehicle_id, on_vehicles.type_id))
+
+
+def test_hbefa_targets_follow_final_b29_without_changing_the_archive(tmp_path, _synthetic_b29_fleet):
+    config = {**_synthetic_b29_fleet, "fleet_euro_variant_exchange_enabled": False}
+    old_types, old = hh.execute(_stub({**config, "fleet_hbefa_detail_enabled": False}, path=tmp_path))
+    types, cars = hh.execute(_stub(config, path=tmp_path))
+    assert "hbefa_target_emission" not in old
+    pd.testing.assert_frame_equal(cars[old.columns], old)
+    pd.testing.assert_frame_equal(types, old_types)
+    refined = cars.hbefa_target_emission.eq("PC petrol Euro-6ab only")
+    assert refined.sum() == 2
+    assert cars.loc[refined, "hbefa_emission"].eq("PC petrol Euro-6ab").all()
+    assert cars.loc[cars.type_id.eq("default_car"), "hbefa_target_tech"].eq("").all()
+
+    def xml_bytes(name, inventory, frame):
+        output = tmp_path / f"{name}.xml.gz"
+        writer.write_vehicles(str(output), inventory, frame, _stub(config, path=tmp_path))
+        with gzip.open(output, "rb") as handle:
+            return handle.read()
+
+    assert xml_bytes("off", old_types, old) == xml_bytes("on", types, cars)
+
+
+def test_joint_exchange_rejects_incomplete_candidate(tmp_path, _synthetic_b29_fleet):
+    lookup = hh.hsn_tsn.HsnTsnLookup.from_data_path(DATA_PATH)
+    pool, _ = lookup._strict_pool("VW", "GOLF", "petrol", ["Benzin"], "kompaktklasse")
+    pool.displacement[4] = np.nan
+    with pytest.raises(ValueError, match="Incomplete.*AAE"):
+        hh.execute(_stub(_synthetic_b29_fleet, path=tmp_path))
+
+
+def test_joint_exchange_reselects_both_dated_keys_at_fixed_power(tmp_path, _synthetic_b29_fleet):
+    baseline = _stub({**_synthetic_b29_fleet, "fleet_euro_variant_exchange_enabled": False}, path=tmp_path)
+    old_types, old = hh.execute(baseline)
+    types, new = hh.execute(_stub(_synthetic_b29_fleet, path=tmp_path))
+    pd.testing.assert_frame_equal(types, old_types)
+    real = new[new.type_id.ne("default_car")]
+    assert real.kba_emission_status.tolist() == ["unique_code"] * 4
+    assert real.tsn.tolist() == ["AAA", "AAB", "AAE", "AAF"]
+    assert real.power_source.iloc[2] == "mid_drive_age_adac"
+    assert real.displacement_ccm.tolist() == [1300, 1301, 1304, 1305]
+    assert real.engine_power_ps.tolist() == [100, 101, 104, 105]
+    assert real.kba_emission_code.tolist() == ["36W0", "35J0", "36W0", "35J0"]
+    for field in ("vehicle_id", "age_band", "engine_power_kw", "euro_before_kba"):
+        pd.testing.assert_series_equal(new[field], old[field])
+    assert sorted(new.type_id) == sorted(old.type_id)
+    pd.testing.assert_frame_equal(new[new.type_id.eq("default_car")], old[old.type_id.eq("default_car")])
+    report = json.loads((tmp_path / "household_report.json").read_text(encoding="utf-8"))
+    assert report["variant_exchange"] == {
+        "conflicts_before": 1, "conflicts_after": 0, "keys_changed": 2, "labels_changed": 2,
+    }
+    assert report["joint_age_power_euro"]["changed"] == 0
+    off_types, off = hh.execute(_stub({**_synthetic_b29_fleet, "fleet_joint_age_power_euro_enabled": False},
+                                       path=tmp_path))
+    pd.testing.assert_frame_equal(off, new)
+    pd.testing.assert_frame_equal(off_types, types)
+    assert "joint_age_power_euro" not in json.loads((tmp_path / "household_report.json").read_text())
+
+
+@pytest.mark.parametrize("bypass", ["fleet_kba_emissions_enabled", "fleet_consistency_v2",
+                                   "fleet_strict_engine_matching_enabled"])
+def test_stage_cross_age_switch_requires_active_b29(tmp_path, _synthetic_b29_fleet, bypass):
+    ctx = _stub({**_synthetic_b29_fleet, bypass: False}, path=tmp_path)
+    _, vehicles = hh.execute(ctx)
+    assert "kba_emission_status" not in vehicles
+    report = json.loads((tmp_path / "household_report.json").read_text(encoding="utf-8"))
+    assert report.keys() == ({"cars", "engines"} if bypass == "fleet_strict_engine_matching_enabled"
+                             else {"cars", "engines", "model_age"})
+
+
+def test_residential_context_follows_household_and_keeps_unknowns():
+    # The sampled population carries the same housing signal used by home placement.
+    # A two-car household must not multiply rows or inherit a neighbour's class.
+    sampled = _stub().stage("synthesis.population.sampled")
+    cars = pd.DataFrame({"household_id": [3, 1, 4, 1, 2]}, index=[4, 0, 3, 9, 8])
+    context = hh._residential_context(cars, sampled)
+    assert context.index.equals(cars.index)
+    assert context.iloc[:4].tolist() == [
+        "mehrfamilienhaus", "ein_zweifamilienhaus", "sonstiges", "ein_zweifamilienhaus"]
+    assert pd.isna(context.iloc[-1])
+    sampled.loc[1, "building_type_3class"] = "mehrfamilienhaus"
+    with pytest.raises(ValueError, match="building_type_3class"):
+        hh._residential_context(cars, sampled)
+
+
+def test_survey_report_without_engines_counts_cars_and_homes_separately(_hsn_tsn_off_run):
+    (_, vehicles), report = _hsn_tsn_off_run
+    real = vehicles.loc[vehicles.type_id.ne("default_car")]
+    assert report.keys() == {"cars", "holder", "area_age", "home_parking"}
+    assert report["cars"] == report["holder"]["n"] == report["area_age"]["cars"] == len(real)
+    assert report["holder"]["sampled"] == real.holder_type.value_counts().reindex(
+        hh.holder.HOLDERS, fill_value=0).to_dict()
+    assert 0 <= report["area_age"]["age_changed"] <= len(real)
+    levels = report["home_parking"]
+    assert sum(levels["mid2023_residential_parking.csv"].values()) == len(real)
+    assert sum(levels["mid2023_home_charging.csv"].values()) == real.household_id.nunique()
+
+
+@_needs_hsn_tsn_lookup
+def test_report_includes_engine_choices_before_euro_exchange(_default_run):
+    (_, vehicles), report = _default_run
+    cars = len(vehicles.loc[vehicles.type_id.ne("default_car")])
+    assert report["model_age"]["cars"] == report["euro_first_pass"]["cars"] == cars
+    engines = report["engines"]
+    assert sum(engines["tiers"].values()) == sum(engines["power_sources"].values()) == cars
+    assert {"variants", "euro_choices", "regional"} <= engines.keys()
+    first = report["euro_first_pass"]
+    assert first["frozen"] + first["supported"] + first["unresolved"] == cars
+    assert report["conflicts_before"] <= first["unresolved"]  # Cross-age only covers petrol and diesel.
+
+
+def test_enrichment_uses_one_charging_answer_per_home(hsn_tsn_off_run):
+    _, vehicles = hsn_tsn_off_run
+    real = vehicles.loc[vehicles.type_id.ne("default_car")]
+    assert real.groupby("household_id").home_charging_access.nunique().eq(1).all()
+    assert vehicles.loc[vehicles.type_id.eq("default_car"), "home_parking_type"].eq("").all()
+    assert not set(vehicles) & {"building_type_3class", "car_slot", "ags8"}
+    token = hh.validate(_stub({"fleet_hsn_tsn_attributes": False}))
+    assert "mid2023_power.csv" not in token["fleet_inputs"]
+    assert "plug_in_power_examples.csv" not in token["fleet_inputs"]
+    assert "mid2023_home_charging.csv" in token["fleet_inputs"]
+    assert "mid2023_regional_parking_charging.csv" in token["fleet_inputs"]
+    assert "mid2023_regional_power.csv" not in token["fleet_inputs"]
+    assert "mid2023_regional_district_cars.csv" in token["fleet_inputs"]
+    region = hh.validate(_stub({"fleet_hsn_tsn_attributes": False, "fleet_district_parking_enabled": False}))
+    assert region["fleet_inputs"].keys() == token["fleet_inputs"].keys() - {"mid2023_regional_district_cars.csv"}
+    prior = hh.validate(_stub({"fleet_hsn_tsn_attributes": False, "fleet_regional_parking_charging_enabled": False}))
+    assert "mid2023_regional_parking_charging.csv" not in prior["fleet_inputs"]
+    assert "mid2023_regional_district_cars.csv" not in prior["fleet_inputs"]
+    assert "mid2023_home_charging.csv" in prior["fleet_inputs"]
+
+
+def test_fleet_tokens_normalize_only_versioned_tables(tmp_path):
+    ctx = _stub({"data_path": str(tmp_path)})
+    derived = tmp_path / ft.KBA_SUBDIR
+    derived.mkdir(parents=True)
+    tracked = {
+        *hh.holder.HOLDER_FILES, hh.age_assignment.TABLE, hh.power.PLUG_IN_POWER_FILE,
+        hh.power.PLUG_IN_SUPPLEMENT, hh.power.REGIONAL_POWER_FILE,
+        *hh.residential_parking.PARKING_FILES, hh.residential_parking.REGIONAL_FILE,
+        hh.residential_parking.DISTRICT_FILE,
+    }
+    local = [derived / name for name in (
+        hh.power.POWER_TARGETS_RELATIVE_PATH.name, hh.variant_power.MODEL_TABLE,
+        hh.adac.TABLE, hh.vehicle_emissions.TABLE)]
+    local.append(tmp_path / hh.hsn_tsn.HSN_TSN_RELATIVE_PATH)
+
+    def tokens(content):
+        for path in [derived / name for name in tracked] + local:
+            path.write_bytes(content)
+        return hh.validate(ctx)["fleet_inputs"]
+
+    lf = tokens(b"one\ntwo\n")
+    crlf = tokens(b"one\r\ntwo\r\n")
+    assert {name for name in lf if lf[name] == crlf[name]} == tracked
+    assert {name for name in lf if lf[name] != crlf[name]} == {p.name for p in local}
+    changed = tokens(b"one\nthree\n")
+    assert all(lf[name] != changed[name] for name in lf)
+
+
+def test_enrichment_off_uses_no_extra_inputs(tmp_path):
+    ctx = _stub({
+        "fleet_holder_enabled": False,
+        "fleet_area_age_enabled": False,
+        "fleet_power_conditioning_enabled": False,
+        "fleet_home_parking_charging_enabled": False,
+        "fleet_hsn_tsn_attributes": False,
+    }, path=tmp_path)
+    hh.configure(ctx)
+    assert "synthesis.population.sampled" not in ctx.requested_stages
+    assert "fleet_inputs" not in hh.validate(ctx)
+    _, vehicles = hh.execute(ctx)
+    assert "holder_type" not in vehicles
+    assert "building_type_3class" not in vehicles
 
 
 @_needs_hsn_tsn_lookup
@@ -262,6 +584,35 @@ def test_stage_execute_produces_valid_fleet(default_run):
     # all-features path is what gets tested; skips only where the local-only
     # hsn_tsn_lookup.csv is absent.
     df_vehicle_types, df_vehicles = default_run
+    assert "mid2023_regional_power.csv" in hh.validate(_stub())["fleet_inputs"]
+    active = hh.validate(_stub())["fleet_inputs"]
+    assert {"fleet_model_age.json", "plug_in_power_supplement.csv"} <= active.keys()
+    assert "adac_catalogue.json" in active
+    assert "fleet_emissions.json" in active
+    assert hh.validate(_stub({"fleet_euro_cross_age_enabled": False}))["fleet_inputs"] == active
+    disabled = hh.validate(_stub({"fleet_kba_emissions_enabled": False}))["fleet_inputs"]
+    assert disabled.keys() == active.keys() - {"fleet_emissions.json"}
+    prior = hh.validate(_stub({"fleet_adac_catalogue_enabled": False}))["fleet_inputs"]
+    assert prior.keys() == active.keys() - {"adac_catalogue.json"}
+    legacy = hh.validate(_stub({"fleet_model_age_matching_enabled": False}))["fleet_inputs"]
+    assert "fleet_variant_power.json" in legacy
+    assert "fleet_model_age.json" not in legacy and "plug_in_power_supplement.csv" not in legacy
+    assert "adac_catalogue.json" not in legacy
+    assert "fleet_emissions.json" not in legacy
+    assert "fleet_variant_power.json" not in hh.validate(
+        _stub({"fleet_variant_age_power_enabled": False}))["fleet_inputs"]
+    engine_inputs = hh.validate(_stub({"fleet_power_conditioning_enabled": False}))["fleet_inputs"]
+    assert "fleet_variant_power.json" not in engine_inputs
+    assert {"plug_in_power_examples.csv", "hsn_tsn_lookup.csv"} <= engine_inputs.keys()
+    assert "plug_in_power_examples.csv" not in hh.validate(
+        _stub({"fleet_strict_engine_matching_enabled": False}))["fleet_inputs"]
+    placeholders = df_vehicles.loc[df_vehicles.type_id.eq("default_car")]
+    assert len(placeholders) and placeholders.peak_power_kw.isna().all()
+    assert placeholders.peak_power_source.eq("").all()
+    assert placeholders.kba_emission_status.eq("").all()
+    assert df_vehicles.loc[df_vehicles.type_id.ne("default_car"), "kba_emission_status"].ne("").all()
+    assert "mid2023_regional_power.csv" not in hh.validate(
+        _stub({"fleet_regional_power_enabled": False}))["fleet_inputs"]
 
     # 4 typed household cars (2 + 0 + 1 + 1) PLUS 1 routing default_car for the carless
     # non-owner member (hh2 person 201) added by _add_default_cars_for_non_owners = 5.
@@ -281,6 +632,26 @@ def test_stage_execute_produces_valid_fleet(default_run):
 # --------------------------------------------------------------------------- #
 # 2. The produced frames write a valid MATSim vehicles file (stage -> writer).
 # --------------------------------------------------------------------------- #
+@_needs_hsn_tsn_lookup
+def test_legacy_consistency_path_skips_b29_even_with_electric_cars(tmp_path):
+    config = {"fleet_consistency_v2": False, "random_seed": 5}
+    ctx = _stub(config, path=tmp_path)
+    assert "fleet_emissions.json" not in hh.validate(ctx)["fleet_inputs"]
+    expected = hh.execute(_stub({**config, "fleet_kba_emissions_enabled": False}, path=tmp_path))
+    actual = hh.execute(ctx)
+    assert actual[1].powertrain.eq("bev").any()
+    for before, after in zip(expected, actual):
+        pd.testing.assert_frame_equal(before, after)
+
+
+@_needs_hsn_tsn_lookup
+def test_disabled_substage_keeps_b29_at_headline_resolution(tmp_path):
+    _, vehicles = hh.execute(_stub({"fleet_euro6_substage": False}, path=tmp_path))
+    cars = vehicles.loc[vehicles.type_id.ne("default_car")]
+    assert cars.euro6_substage.eq(ft.EURO6_SUBSTAGE_NOT_APPLICABLE).all()
+    assert not cars.kba_emission_groups.str.contains("euro6[a-z]").any()
+
+
 @_needs_hsn_tsn_lookup
 def test_stage_output_writes_valid_matsim_vehicles(tmp_path, default_run):
     # Production default (hsn/tsn ON); skips only without the local lookup.
@@ -306,6 +677,12 @@ def test_stage_output_writes_valid_matsim_vehicles(tmp_path, default_run):
                  for a in engine.find(f"{MATSIM_NS}attributes").findall(f"{MATSIM_NS}attribute")}
         assert attrs["HbefaVehicleCategory"] == "PASSENGER_CAR"
         assert attrs["HbefaTechnology"]
+        if t.get("id").startswith("car_"):
+            from braunschweig.emissions.vehicle_types import resolve_vehicle_type
+
+            resolution = resolve_vehicle_type(t.get("id"), attrs)
+            assert not resolution.excluded
+            assert resolution.keys.emissions_concept == attrs["HbefaEmissionsConcept"]
         # "average" is the eqasim-base default_car type (routing placeholder for carless
         # non-owners); the typed German fleet uses small/medium/large.
         assert attrs["HbefaSizeClass"] in ("small", "medium", "large", "average")
@@ -315,6 +692,14 @@ def test_stage_output_writes_valid_matsim_vehicles(tmp_path, default_run):
     assert len(vehicles) == len(df_vehicles)
     for v in vehicles:
         assert v.get("type") in type_ids
+        values = {a.get("name"): a.text for a in v.findall(f"{MATSIM_NS}attributes/{MATSIM_NS}attribute")}
+        if v.get("type") == "default_car":
+            assert "holder_type" not in values
+        else:
+            assert values["holder_type"] in {"private", "company", "other"}
+            assert values["holder_source_level"]
+            assert values["home_parking_type"]
+            assert values["home_charging_access"] in {"station", "socket", "none", "planned"}
 
 
 # --------------------------------------------------------------------------- #
@@ -348,8 +733,8 @@ def test_fleet_model_disabled_writes_single_type(tmp_path, fleet_model_disabled_
 # --------------------------------------------------------------------------- #
 # 4. fleet_model_brands:false drops the brand/model attributes (additive).
 # --------------------------------------------------------------------------- #
-def test_fleet_model_brands_disabled_drops_brand_model():
-    ctx = _stub(config_overrides={"fleet_model_brands": False})
+def test_fleet_model_brands_disabled_drops_brand_model(tmp_path):
+    ctx = _stub(config_overrides={"fleet_model_brands": False}, path=tmp_path)
     _, df_vehicles = hh.execute(ctx)
     # Brand/model columns are still present (schema-stable) but empty.
     assert (df_vehicles["brand"] == "").all()
@@ -364,7 +749,7 @@ def test_fleet_model_brands_disabled_drops_brand_model():
 # --------------------------------------------------------------------------- #
 HSN_TSN_COLUMNS = [
     "engine_power_kw", "engine_power_ps", "displacement_ccm",
-    "fuel_detail", "hsn", "tsn",
+    "fuel_detail", "hsn", "tsn", "engine_power_basis", "peak_power_kw", "peak_power_source",
 ]
 
 

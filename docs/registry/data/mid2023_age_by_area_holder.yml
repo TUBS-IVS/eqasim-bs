@@ -1,0 +1,57 @@
+dataset: mid2023_age_by_area_holder
+title: MiD 2023 B1 household car age contrasts by area and holder
+inventory_id: null
+provider: BMDV / infas, derived from mid2023_b1
+vintage: MiD 2023 B1 v1.1, survey years 2023 and 2024
+geography: Germany, RegioStaR7 area types 71 to 77
+crs: null
+roles:
+- reference_table
+- assumption_basis
+used_by:
+- braunschweig.synthesis.vehicles.cars.household
+acquisition:
+  method: committed
+  source: |
+    Run python scripts/build_mid_age_by_area_holder.py with the sibling popsimprep
+    delivery registered in mid2023_b1 or pass --mid-path pointing to the B1 CSV
+    directory or MiD2023_Autos.csv. The aggregate header records the source SHA-256.
+    Each unique H_ID,A_ID contributes A_GEW once. Age in years is ST_JAHR minus
+    A_BAUJ for build years 1900 through 2024 and nonnegative ages. Use seg_kba
+    1 to 12, oek_status 1 to 5 and RegioStaR7 71 to 77 for area. Use A_ANTRIEB
+    1 to 7 and A_HALTER 1 to 3 for the holder response universe. Only its
+    segment-specific refinement also requires a known segment.
+  script: scripts/build_mid_age_by_area_holder.py
+storage:
+  expected_path: eqasim-data/data/braunschweig/kba/derived/mid2023_age_by_area_holder.csv
+  committed: true
+  local_only: false
+verification:
+  verifier_entry: null
+  notes: |
+    The consumer checks positive complete age ratios, minimum base weight,
+    unique keys and the level selection. See tests/test_fleet_area_age.py.
+requirements:
+  synthesis: optional
+  matsim: not_needed
+  production: required
+licensing:
+  license: Aggregated ratios and support statistics from restricted MiD scientific-use data
+  restricted: false
+  redistribution: allowed
+  notes: The underlying individual records remain local under the mid2023_b1 terms.
+limitations: |
+  Of 290,930 car records, 3,249 have invalid build years and zero have negative
+  age after screening. The 189,343 source households all report cars in the
+  household file. A further 219 households report cars without a detailed car
+  row. No vehicle is imputed. The area universe has 286,633 records. The holder
+  question excludes 196,656 cars by design and has 57 missing answers. After
+  age and propulsion checks 93,806 vehicles contribute to the pooled holder
+  comparison and 93,491 have known segment. The builder excludes entire thin
+  contrasts and reports coverage by level. National relationships may differ
+  locally. ADR-0238 records the split, uncertainty and resolution choice.
+notes: |
+  Each row describes a level, segment, status, raumtyp, powertrain and holder_type.
+  The all label pools an axis. The seven age columns give multiplicative ratios.
+  Only selected levels enter the assignment. The support columns report weighted
+  vehicle base and raw and effective counts of vehicles and source households.

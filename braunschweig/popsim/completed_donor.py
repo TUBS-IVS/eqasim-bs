@@ -193,6 +193,7 @@ def build_completed_donor(
     diary_match_hard_employment: bool = True,
     donor_match_fine_child_age_bands: bool = True,
     passenger_availability_enabled: bool = False,
+    driver_preference_enabled: bool = False,
     diary_trace_path: Optional[Union[str, Path]] = None,
     precompute_matching: bool = True,
     donor_match_passenger_access: bool = True,
@@ -352,6 +353,7 @@ def build_completed_donor(
         mid_dir, completion_rng=completion_rng, day_filter_values=day_filter,
         fine_child_age_bands=donor_match_fine_child_age_bands,
         include_passenger_availability=passenger_availability_enabled,
+        include_driver_preference=driver_preference_enabled,
     )
 
     # Fail fast BEFORE the ~1 min / ~2 GB Wege load below (R9): mobil is required
@@ -613,7 +615,7 @@ def configure(context):
         KEY_DIARY_MATCH_HARD_EMPLOYMENT, KEY_DIARY_PLAN_MATCH,
         KEY_DONOR_MATCH_FINE_CHILD_AGE_BANDS, KEY_DROP_LEADING_ARRIVE_HOME_LEG,
         KEY_EXCLUDE_HOLIDAY_PLAN_SOURCES, KEY_EXCLUDE_RBW_LEGS, KEY_MID,
-        KEY_MID_PASSENGER_AVAILABILITY, KEY_SEED_DAY_FILTER, KEY_WEEKEND_PLAN_MATCH,
+        KEY_HOUSEHOLD_DRIVER_PREFERENCE, KEY_MID_PASSENGER_AVAILABILITY, KEY_SEED_DAY_FILTER, KEY_WEEKEND_PLAN_MATCH,
     )
     from braunschweig.popsim.stage.config_keys import (
         DEFAULT_DIARY_MATCH_HARD_EMPLOYMENT, DEFAULT_DIARY_PLAN_MATCH,
@@ -639,6 +641,7 @@ def configure(context):
     # config_keys declares no DEFAULT_ constant for the passenger-availability flag, so the
     # literal default stays inline here until one is added.
     context.config(KEY_MID_PASSENGER_AVAILABILITY, True)
+    context.config(KEY_HOUSEHOLD_DRIVER_PREFERENCE, False)
     context.config(KEY_DIARY_PLAN_MATCH, DEFAULT_DIARY_PLAN_MATCH)
     context.config(KEY_EXCLUDE_HOLIDAY_PLAN_SOURCES, DEFAULT_EXCLUDE_HOLIDAY_PLAN_SOURCES)
     context.config(KEY_EXCLUDE_RBW_LEGS, DEFAULT_EXCLUDE_RBW_LEGS)
@@ -685,7 +688,7 @@ def execute(context) -> CompletedDonor:
         KEY_DIARY_MATCH_HARD_EMPLOYMENT, KEY_DIARY_PLAN_MATCH, KEY_DONOR_MATCH_EDUCATION_ROLE,
         KEY_DONOR_MATCH_FINE_CHILD_AGE_BANDS, KEY_DROP_LEADING_ARRIVE_HOME_LEG,
         KEY_EXCLUDE_HOLIDAY_PLAN_SOURCES, KEY_EXCLUDE_RBW_LEGS, KEY_MID,
-        KEY_MID_PASSENGER_AVAILABILITY, KEY_SEED_DAY_FILTER, KEY_WEEKEND_PLAN_MATCH,
+        KEY_HOUSEHOLD_DRIVER_PREFERENCE, KEY_MID_PASSENGER_AVAILABILITY, KEY_SEED_DAY_FILTER, KEY_WEEKEND_PLAN_MATCH,
     )
     mid_dir = context.config(KEY_MID)
     random_seed = int(context.config("random_seed"))
@@ -727,6 +730,7 @@ def execute(context) -> CompletedDonor:
         diary_match_hard_employment=diary_match_hard_employment,
         donor_match_fine_child_age_bands=donor_match_fine_child_age_bands,
         passenger_availability_enabled=passenger_availability_enabled,
+        driver_preference_enabled=context.config(KEY_HOUSEHOLD_DRIVER_PREFERENCE) is True,
         diary_trace_path=Path(context.path()) / DIARY_TRACE_FILE if diary_plan_match_on else None,
         precompute_matching=precompute_matching,
         donor_match_passenger_access=donor_match_passenger_access,

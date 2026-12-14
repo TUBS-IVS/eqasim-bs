@@ -46,6 +46,7 @@ inputs:
 - srv2023_student_reference
 - education_role_mix
 features:
+- household_vehicle_sharing
 - mid_passenger_availability
 - age_aware_composition
 - diary_plan_match

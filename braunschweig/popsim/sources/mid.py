@@ -50,6 +50,7 @@ class MidSource:
         data_dir: Union[str, Path],
         *,
         include_passenger_availability: bool = False,
+        include_driver_preference: bool = False,
     ) -> Tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
         """Load the MiD 2023 donor tables from data_dir.
 
@@ -70,6 +71,7 @@ class MidSource:
         households, persons = mid_donor.load_mid_attributes(
             data_dir,
             include_passenger_availability=include_passenger_availability,
+            include_driver_preference=include_driver_preference,
         )
         trips = mid_donor.load_mid_wege(data_dir)
         if include_passenger_availability:

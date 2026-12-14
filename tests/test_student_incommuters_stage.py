@@ -235,7 +235,15 @@ _MISSING_FULL_INJECTION_INPUTS = tuple(
     bool(_MISSING_FULL_INJECTION_INPUTS),
     reason=f"needs committed/downloaded inputs, missing: {_MISSING_FULL_INJECTION_INPUTS}")
 def test_injection_produces_education_incommuters():
-    frames = si.execute(_full_ctx())
+    from braunschweig.data.external_workplaces import _load_gemeinden
+
+    ctx = _full_ctx()
+    # Use the same neutral test income scale for every possible real origin as for the mock.
+    districts = _load_gemeinden(ctx)["ars5"].unique()
+    ctx._stages["braunschweig.data.inkar.household_income"] = pd.DataFrame(
+        {"ars5": districts, "scale": 1.0})
+    frames = si.execute(ctx)
+    assert frames["donor_draw"]["n_without_kreis_scale"] == 0
     # enrollment 1000*0.5 = 500, residents 2 -> 498 in-commuters.
     assert len(frames["persons"]) == 498
     assert (frames["activities"]["purpose"] == "education").any()

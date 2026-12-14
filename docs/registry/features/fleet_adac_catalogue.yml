@@ -1,0 +1,56 @@
+feature: fleet_adac_catalogue
+title: Use ADAC model dates and system ratings in the household fleet
+area: fleet
+description: >-
+  Join a local sample of public vehicle specifications by type key, drive,
+  model family and rated kW. Supplement estimated periods with observed
+  model years and enrich exact electrified matches with documented maxima.
+  Requires age-aware model matching and its strict engine prerequisites.
+stages:
+- braunschweig.synthesis.vehicles.cars.household
+pipelines:
+  popsim_mid: active
+  popsim_open: active
+  simple_ipf_open: not_used
+lifecycle: active
+production:
+  enabled: true
+  flags:
+  - fleet_adac_catalogue_enabled
+introduced:
+  issue: 316
+  pr: null
+  adr: ADR-0244
+detail_doc: null
+code_paths:
+- braunschweig/synthesis/vehicles/adac.py
+- braunschweig/synthesis/vehicles/variant_power.py
+- braunschweig/synthesis/vehicles/power.py
+- scripts/build_adac_catalogue.py
+- scripts/replay_fleet_variant_power.py
+evidence:
+  tests:
+  - tests/test_fleet_adac.py
+  - tests/test_run_fleet_stage.py
+  off_path_byte_identical:
+    claimed: true
+    test: tests/test_run_fleet_stage.py::test_stage_execute_produces_valid_fleet
+    note: Stage tests check input isolation. A separate 2500-row CSV check against commit 3486cd9dc is recorded in the run manifest.
+  fallback_rate:
+    instrumented: true
+    log_marker: '[fleet_adac]'
+    note: Join reasons, missing ratings and conflicts, final source counts and coverage by drive.
+  reference:
+    kind: none
+    note: MiD 2023 engine ratings inform calibration. ADAC model windows are a partial input.
+validation:
+  state: unvalidated
+  runs: []
+  metric: null
+  note: See fleet-adac-residents-2026-12-13 for paired calibration results.
+assessment:
+  status: pending
+  by: null
+  date: null
+  pending_reason: No independent reference linking model, drive, year and system kW for the resident fleet.
+  source: ADR-0244

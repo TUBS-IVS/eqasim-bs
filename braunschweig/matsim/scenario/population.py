@@ -222,6 +222,7 @@ def configure(context):
     # KEY_PARKING_ZONES_ENABLED, because the plain writer attaches no parking attribute; this
     # wrapper attaches them (execute) and declares the flag itself below.
     base.declare_writer_inputs(context)
+    context.config("household_vehicle_sharing_enabled", False)
     context.stage(DAY_TRIPS_STAGE)
     context.stage(DAY_ACTIVITIES_STAGE)
     context.config(KEY_COMMUTE_DAY_STATE_ENABLED, DEFAULT_COMMUTE_DAY_STATE_ENABLED)
@@ -734,6 +735,10 @@ def execute(context):
         logger.info("%s %s is false -- the days are written with the synthesis times.", _LOG_TAG,
                     _day_end_margin.KEY_ENABLED)
 
+    if context.config("household_vehicle_sharing_enabled"):
+        # MATSim PersonVehicles is a mode-to-ID map. Preserve one compatibility
+        # entry, leaving the full fleet to the native household references.
+        raw["vehicles"] = raw["vehicles"].drop_duplicates(["owner_id", "mode"])
     df_persons, df_activities, df_trips, df_vehicles = base.prepare_frames(
         raw["persons"], raw["activities"], raw["locations"], raw["trips"], raw["vehicles"])
     return base.write_population(output_path, df_persons, df_activities, df_trips,

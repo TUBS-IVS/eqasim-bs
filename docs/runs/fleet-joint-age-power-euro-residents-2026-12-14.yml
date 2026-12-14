@@ -1,0 +1,161 @@
+id: fleet-joint-age-power-euro-residents-2026-12-14
+date: '2026-12-14'
+repository:
+  commit: d0055c423c585a61a01138926da013e82763c6f1
+  branch: feature/i316-household-fleet
+  notes: |
+    Both arms ran on the recorded implementation. The baseline is the
+    saved ADR-0248 ON inventory documented at 2e4d452c6f861d30c7f8c6dff9b3e49ec3084156.
+    Its measured code and follow-up checks are in fleet-euro-variant-exchange-residents-2026-12-14.
+configuration:
+  base: configs/base_bs.yml
+  overlays:
+  - configs/overlays/test_100pct.yml
+  notes: |
+    Register year 2024, seed 1234. Toggle only fleet_joint_age_power_euro_enabled.
+    Keep the cross-age and equal-power passes, strict matching, consistency v2,
+    detailed Euro 6 substages, dated KBA and ADAC evidence, MiD power classes
+    and regional power calibration enabled.
+sampling:
+  rate: 1.0
+  scope: 1100608 residents in 558281 households in all eight districts of Grossraum Braunschweig
+  notes: |
+    The 2026-06-30 PopulationSim export supplies 579501 household cars,
+    including 518890 petrol and diesel cars. Keep the 552274 additional
+    routing defaults for the table and XML checks. Freight, external
+    commuters and transit are outside this household stage.
+pipeline:
+  targets:
+  - braunschweig.synthesis.vehicles.cars.household
+  notes: Replay the household stage and export each complete inventory with the MATSim vehicle writer.
+classification:
+- ab_test
+status:
+  execution: completed
+  notes: Paired full-scale household replay in the locked Windows environment.
+source: |
+  Reuse the ADR-0248 inputs from fleet-euro-variant-exchange-residents-2026-12-14,
+  including the archived export, local geography, RegioStaR 2024, MiD 2023 B1
+  and B26/B28/B29 tables. Run scripts/replay_fleet_variant_power.py with
+  --compare-joint-fleet off and on, the same saved ADR-0248 ON resident
+  Parquet as --baseline and two fresh --output directories. Retain the
+  full tables before filtering defaults. Compare the new arms directly
+  by vehicle ID, including the original historical mask for reporting.
+  Reconstruct admissible years for every change by intersecting the new
+  age band, engine period or admitted individual ADAC years, documented
+  B29 code interval and model introduction rule. Verify catalogue rows
+  against positive age-specific stock. Local age_audit.py, age_stats.py,
+  age_check.py and age_why.py record those checks, XML readback and residual groups.
+  All individual inputs and results remain local.
+environment: Windows, eqasim Python 3.10.10, pandas 1.5.3, NumPy 1.23.5, SciPy 1.10.1
+validation:
+- metric: Technical B29 conflicts at unchanged coverage
+  reference: ADR-0248 ON and the new OFF inventory, compared with the joint fit
+  result: |
+    Historical petrol and diesel intersection (409384 IDs), 22983 to 8212
+    conflicts (5.61% to 2.01%). Full covered petrol and diesel cohort
+    (409919 IDs), 23012 to 8217 (5.61% to 2.00%). All covered household
+    drives (441365 IDs), 24514 to 9719 (5.55% to 2.20%).
+    The joint fit resolved 14795 conflicts with zero new ones and no
+    vehicles gaining or losing B29 coverage. The historical intersection
+    is used only for the comparison with earlier inventories.
+  artifact: scripts/replay_fleet_variant_power.py
+  notes: |
+    Coverage requires reviewed B29 groups on a dated engine key. A conflict
+    means the assigned Euro class or detailed substage falls outside those
+    groups. The comparison keeps the existing scoring rule. A separate
+    allocation on the saved input conserving age by exact kW in place of
+    age by power class left 15071 conflicts on the full conventional cohort.
+    This diagnostic informed the choice of the existing MiD classes.
+- metric: Conserved margins and changes per car
+  reference: Paired synthetic household inventory, dated engine catalogue and MiD 2023
+  result: |
+    Of 579501 household cars, 23555 changed. Age band changed for 15135,
+    rated kW for 19021, catalogue key for 20760 and effective Euro label for
+    17832. These sets overlap. All changed cars passed the common-year and
+    catalogue checks. No replacement lost stronger dating or ADAC evidence.
+    Vehicles outside the covered petrol and diesel cohort and all routing
+    defaults retained their values. Household, make, model, drive, actual
+    fuel and segment stayed fixed by ID. Euro class, detailed substage and
+    HBEFA type counts agree by district, segment, powertrain and economic
+    status. Within each such stock, joint age and power class counts agree
+    by area and holder type. Individual catalogue key counts changed
+    by up to 517 cars per key. The median absolute change among the 19021
+    cars with a different rated power was 20 kW. For 476 it reached at
+    least 100 kW, with a maximum of 315 kW. These are synthetic assignments
+    within the same model family.
+    Weighted mean absolute error against national MiD age by drive cell
+    means changed from 3.038 to 3.025 kW in the region (518890 cars) and
+    2.943 to 2.948 kW in Braunschweig (95634 cars). Weighted total variation
+    in the power classes stayed at 3.725% and 4.158% respectively. The
+    regional shares at or above 100 kW agree. Supported segment, drive and
+    age cell means had weighted errors of 2.426 and 2.412 kW. Evaluate
+    both arms with each vehicle's age band in that arm.
+  artifact: braunschweig/synthesis/vehicles/fleet_joint.py
+- metric: Remaining conflict counts by age and evidence
+  reference: Full B29-covered petrol and diesel cohort
+  result: |
+    Age in years   OFF     ON    No mapped label   Within Euro 6
+    Under 5       5544   2681           6              2252
+    5 to 9        3478    659          21               315
+    10 to 14      3482   1153         583                 0
+    15 to 19     10508   3724        3006                 0
+    Total        23012   8217        3616              2567
+
+    The last two columns partition part of the ON residual. There is no
+    reviewed destination for 69 Euro 1, 2126 Euro 2 and 1421 other labels
+    among these cars. The historical subset contains 3614 such assignments.
+    For 2567 cars the headline is compatible and the detailed substage
+    conflicts. A further 2034 cases involve other headline discrepancies.
+    All 54438 petrol and diesel cars aged at least 20 are outside B29
+    coverage in this inventory. Their technical status remains unknown.
+  notes: |
+    Among the 8217 remaining cases, 7633 use an assignment-year proxy.
+    This count alone cannot attribute a conflict to the dating method.
+    The fit retains unsupported labels and makes no changes outside coverage.
+- metric: OFF byte identity and exported vehicle assignments
+  reference: Complete ADR-0248 ON tables, household report, power reports and uncompressed XML
+  result: |
+    OFF reproduced both ADR-0248 tables, the household report, both power
+    reports and the uncompressed XML byte for byte. The complete OFF
+    vehicle table contained 366468692 bytes with SHA-256
+    c9d5855515a203bcd16f24cc10e938cee0e646be1cc7bc48e9a1c7dfef6b7354.
+    Both type tables contained 10070 bytes with SHA-256
+    5428e2d680d3532e8e2724b02e9aef39eef5ee803896f517b1f2768da2b1bad6.
+    OFF XML contained 1357378218 bytes with SHA-256
+    8be6a45b1e1b3fbcc742e7a83e2e43bad44a0ce7b07292c1d3d8ff845be512ba.
+    ON XML contained 1357378441 bytes with SHA-256
+    2402712536f1a2c627cfc5b94ae845d5842b847900c5671602f682a8d13c1163.
+    Reading each XML independently reproduced all 1131775 vehicle-to-type
+    assignments and 91 declared types. Each real type's HBEFA attributes
+    matched the table and resolved through the HBEFA 5.1 crosswalk.
+    The ON household report retained the previous sections and added
+    joint_age_power_euro.
+  artifact: matsim/scenario/vehicles.py
+features:
+  note: |
+    OFF household.execute elapsed 495.630 s, entire replay 568.750 s,
+    peak process working set 3150426112 bytes. ON household.execute
+    elapsed 517.154 s, entire replay 589.588 s, peak 3128594432 bytes.
+    The two arms and focused tests ran concurrently. These are single
+    measurements including input and report processing, excluding XML export.
+artifacts:
+- scripts/replay_fleet_variant_power.py
+- braunschweig/synthesis/vehicles/fleet_joint.py
+- braunschweig/synthesis/vehicles/emission_variants.py
+- matsim/scenario/vehicles.py
+- tests/test_run_fleet_stage.py
+- tests/test_emission_assignment.py
+- tests/test_replay_fleet_variant_power.py
+issues:
+- '#316'
+decisions:
+- ADR-0248
+- ADR-0249
+notes: |
+  The focused Windows selection on the implementation commit passed
+  579 tests with no skips and four warnings in 256.04 s. The integer
+  allocation also matched exhaustive enumeration for 40 small cases of
+  two to five cars. The replay measures technical consistency within
+  synthetic households. Vehicle-level registration matches and emissions
+  totals require independent validation.

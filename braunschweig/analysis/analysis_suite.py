@@ -119,7 +119,10 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.data.census.households_type",
     "braunschweig.data.census.population",
     "braunschweig.data.cordon.network",
+    # Fleet evaluation uses the canonical catalogue fuel mapping and its imports.
+    "braunschweig.data.kba.feasible_fuels",
     "braunschweig.data.kba.fleet_tables",
+    "braunschweig.data.kba.hsn_tsn",
     "braunschweig.data.mid.reference_tables",
     "braunschweig.data.mid.school_distance",
     "braunschweig.data.mid.status_by_hhtype",
@@ -169,6 +172,7 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.popsim.zensus_employment_age",
     "braunschweig.population.socioprofessional_class",
     "braunschweig.synthesis.portal_trips.config_keys",
+    "braunschweig.synthesis.vehicles.power",
     "data.hts.entd.cleaned",
     "data.hts.hts",
     "synthesis.population.matched",

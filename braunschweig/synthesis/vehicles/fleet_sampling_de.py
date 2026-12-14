@@ -2196,6 +2196,12 @@ def _ipf_joint(allowed: np.ndarray, row_target: np.ndarray, col_target: np.ndarr
     M = allowed.astype(float).copy()
     if M.sum() <= 0:
         return np.outer(row_target, col_target)
+    return scale_joint(M, row_target, col_target, iterations, tol)
+
+
+def scale_joint(M: np.ndarray, row_target: np.ndarray, col_target: np.ndarray,
+                iterations: int, tol: float) -> np.ndarray:
+    """Scale a weighted seed, leaving support and residual checks to the caller."""
     for _ in range(iterations):
         rs = M.sum(axis=1)
         rs[rs == 0] = 1.0
@@ -3085,6 +3091,7 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
                  gemeinde_bev_composition_tilt: bool = True,
                  euro6_substage: bool = True,
                  population_label: str = "",
+                 kba_bev_only: bool = True,
                  ) -> "tuple[pd.DataFrame, pd.DataFrame] | tuple[pd.DataFrame, pd.DataFrame, dict]":
     """Draw a full vehicle specification for every household car.
 
@@ -3109,6 +3116,8 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
         are not drawn (the ``brand``/``model`` columns are left empty); the
         emissions-relevant segment->powertrain->euro->HBEFA chain is unchanged.
         Driven by the ``fleet_model_brands`` config key (default ``True``).
+    kba_bev_only : constrain model series with BEV count equal to total KBA
+        stock to BEV before the consistency-v2 district rake, even without HSN/TSN.
     consistency_v2 : when ``True`` (default), vehicles whose segment draw lands on
         ``"sonstige"`` are redistributed: a replacement segment is redrawn from
         the KBA segment marginal restricted to the modelled (model-bearing)
@@ -3333,8 +3342,8 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
     # feasible powertrain set. powertrain_feasibility_list carries per-row
     # provenance ("model_constrained" | "segment_fallback") for the Task 8 hook;
     # _feasibility_fallback counts cars whose mask zeroed the whole pmf (no
-    # overlap) so the unmasked pmf was kept. _feasibility_tier_count splits the
-    # "model_constrained" cars into Tier 1 (exact brand+family hit) vs Tier 2
+    # overlap) so the unmasked pmf was kept. Count KBA BEV-only rows separately.
+    # _feasibility_tier_count splits catalogue hits into Tier 1 (family) vs Tier 2
     # (brand-wide fallback) so a Tier1 -> Tier2 drift is observable in the
     # aggregate log (issue #163; the plain "model_constrained" count alone
     # cannot show that the HSN/TSN lookup is losing family-level resolution).
@@ -3343,6 +3352,8 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
     _feasibility_fallback = 0
     _feasibility_tier_count: dict[str, int] = {"family": 0, "brand": 0}
     _powertrain_idx = {p: i for i, p in enumerate(POWERTRAINS)}
+    bev_idx = _powertrain_idx["bev"]
+    bev_only_count = 0
 
     records = df_cars.to_dict(orient="records")
 
@@ -3546,7 +3557,15 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
                 pt_pmf = pt_pmf * sampler.ev_income_tilt.tilt(status)
             feasible = None
             feasibility_tier = None
-            if _feasible_fuels is not None and model:
+            w = sampler.model_fuel.get(model) if sampler.model_fuel is not None and model else None
+            if kba_bev_only and w is not None and w[bev_idx] == 1.0:
+                # BEV / total registrations is exactly one. Neither a brand-wide
+                # gas option nor an unknown catalogue key can widen this support.
+                pt_pmf = np.zeros_like(pt_pmf)
+                pt_pmf[bev_idx] = 1.0
+                powertrain_feasibility_list[i] = "model_constrained"
+                bev_only_count += 1
+            elif _feasible_fuels is not None and model:
                 feasible, feasibility_tier = _feasible_fuels.model_feasible_powertrains_with_tier(
                     brand, model_family(canonical_brand(brand) or "", model))
             if feasible is not None:
@@ -3555,8 +3574,6 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
                 # is actually registered with (e.g. Golf -> petrol/diesel; Model Y ->
                 # BEV).  model_fuel absent OR model not in dict -> wv = all-ones ->
                 # EXACTLY the prior binary (0/1) mask (byte-identical fallback).
-                w = (sampler.model_fuel.get(model)
-                     if (sampler.model_fuel is not None and model) else None)
                 wv = w if w is not None else np.ones(len(POWERTRAINS))
                 mask = np.array(
                     [wv[k] if p in feasible else 0.0 for k, p in enumerate(POWERTRAINS)],
@@ -3652,8 +3669,18 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
             }
             # Unreachable-target WARNINGs (both under- and over-shoot, F5) are
             # logged inside _powertrain_rake_factors itself, keyed by ``kreis``.
+            rake_idx = target_idx
+            fixed_bev = float((pmfs[:, bev_idx] == 1.0).mean()) if kba_bev_only else 0.0
+            if fixed_bev > target["bev"]:
+                logger.warning(
+                    "[fleet_de] Kreis %s BEV target %.4f is below fixed model share %.4f",
+                    kreis, target["bev"], fixed_bev)
+                if target["bev"] == 0:
+                    # Only forced rows carry BEV mass here. Keep their factor at
+                    # one, since a zero multiplier would erase their sole option.
+                    rake_idx = {name: j for name, j in target_idx.items() if name != "bev"}
             factors, residuals = _powertrain_rake_factors(
-                pmfs, target, target_idx, kreis=kreis)
+                pmfs, target, rake_idx, kreis=kreis)
             kreis_factors[kreis] = factors
 
         # PASS 2: apply the per-Kreis rake factor, draw the powertrain, then
@@ -3819,7 +3846,7 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
     # rising Tier1 -> Tier2 drift (the HSN/TSN lookup losing family-level
     # resolution for more of the fleet) is observable, not hidden inside a
     # single combined count.
-    if consistency_v2 and _feasible_fuels is not None:
+    if consistency_v2 and (_feasible_fuels is not None or bev_only_count):
         n_constrained = sum(
             1 for s in powertrain_feasibility_list if s == "model_constrained")
         c_rate = n_constrained / n if n else 0.0
@@ -3828,10 +3855,10 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
         logger.info(
             "[fleet_de] model-feasible powertrain mask (consistency_v2, Bug 2): "
             "%d/%d vehicles (%.1f%%) model-constrained "
-            "(tier1 exact-family=%d, tier2 brand-fallback=%d); %d (%.1f%%) "
+            "(tier1 exact-family=%d, tier2 brand-fallback=%d), KBA BEV-only=%d; %d (%.1f%%) "
             "no-overlap fallbacks (unmasked pmf kept).",
             n_constrained, n, 100.0 * c_rate,
-            n_tier_family, n_tier_brand,
+            n_tier_family, n_tier_brand, bev_only_count,
             _feasibility_fallback,
             100.0 * (_feasibility_fallback / n if n else 0.0),
         )
