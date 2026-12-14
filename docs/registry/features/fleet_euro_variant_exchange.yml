@@ -1,0 +1,59 @@
+feature: fleet_euro_variant_exchange
+title: Exchange dated Euro labels and equal-power household engine variants
+area: fleet
+description: >-
+  In the strict, age-aware B29 path, jointly exchange Euro labels and select
+  equal-power variants from the same model family and fuel after the cross-age
+  pass. Preserve the covered vehicle IDs, stock-level type totals, individual
+  ages, rated power and actual fuel. Require dated support for every change.
+stages:
+- braunschweig.synthesis.vehicles.cars.household
+pipelines:
+  popsim_mid: active
+  popsim_open: active
+  simple_ipf_open: not_used
+lifecycle: active
+production:
+  enabled: true
+  flags:
+  - fleet_kba_emissions_enabled
+  - fleet_euro_cross_age_enabled
+  - fleet_euro_variant_exchange_enabled
+introduced:
+  issue: 316
+  pr: null
+  adr: ADR-0248
+detail_doc: docs/decisions/ADR-0248-exchange-euro-labels-and-equal-power-variants.md
+code_paths:
+- braunschweig/synthesis/vehicles/emission_variants.py
+- braunschweig/synthesis/vehicles/emission_evidence.py
+- braunschweig/synthesis/vehicles/model_age.py
+- braunschweig/synthesis/vehicles/variant_power.py
+- braunschweig/synthesis/vehicles/cars/household.py
+evidence:
+  tests:
+  - tests/test_run_fleet_stage.py::test_joint_exchange_reselects_both_dated_keys_at_fixed_power
+  off_path_byte_identical:
+    claimed: false
+    note: The byte comparison with the ADR-0247 baseline is pending.
+  fallback_rate:
+    instrumented: true
+    log_marker: '[fleet_euro_variants]'
+    note: >-
+      The exchange reports remaining conflicts and counts of changed keys and
+      labels in household_report.json. The B29 audit reports status counts
+      including cars outside the exchange coverage.
+  reference:
+    kind: none
+    note: The KBA evidence constrains feasible variants and labels for synthetic cars.
+validation:
+  state: unvalidated
+  runs: []
+  metric: null
+  note: The paired resident replay against ADR-0247 is pending.
+assessment:
+  status: pending
+  by: null
+  date: null
+  pending_reason: The integration comparison and OFF-path byte check are pending.
+  source: ADR-0248

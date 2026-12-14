@@ -13,9 +13,11 @@ description: 'Instantiates per-household vehicle fleets: KBA segment/brand mix, 
   shares across segments and the regional share at or above 100 kW.
   Selected ADAC records add offering years and documented maximum power.
   Screen engine fuels and reconcile Euro labels with dated KBA evidence.
-  The final exchange can reassign Euro labels for petrol and diesel across
+  The cross-age exchange can reassign Euro labels for petrol and diesel across
   age bands within each stock when the destination engine has dated support.
-  The stage records these changes in an aggregate household report.'
+  A subsequent joint exchange can also select a dated catalogue variant of
+  the same model family, fuel and rated power. The stage records the exchanges
+  in an aggregate household report.'
 lineage:
   type: braunschweig_new
   upstream: null
@@ -34,6 +36,7 @@ code:
 - braunschweig/data/kba/vehicle_emissions.py
 - braunschweig/synthesis/vehicles/emission_evidence.py
 - braunschweig/synthesis/vehicles/emission_assignment.py
+- braunschweig/synthesis/vehicles/emission_variants.py
 - braunschweig/synthesis/vehicles/residential_parking.py
 pipelines:
   popsim_mid: active
@@ -79,6 +82,7 @@ features:
 - fleet_adac_catalogue
 - fleet_power_age_margins
 - fleet_kba_emissions
+- fleet_euro_variant_exchange
 - fleet_home_parking_charging
 decisions:
 - ADR-0122
@@ -103,3 +107,4 @@ decisions:
 - ADR-0245
 - ADR-0246
 - ADR-0247
+- ADR-0248
