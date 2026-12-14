@@ -31,6 +31,19 @@ def test_platform_checks_require_their_own_matrix_and_green_result():
     assert lookups["linux"]["key"] != lookups["windows"]["key"]
 
 
+@pytest.mark.parametrize("workflow_file", ["tests.yml", "docs.yml"])
+def test_the_workflows_of_the_required_checks_also_run_for_a_queued_merge(workflow_file):
+    """A merge queue waits for every required check on the queued merge commit; a workflow that
+    does not start for it would block every merge (issue #797)."""
+    path = shards.REPO_ROOT / ".github/workflows" / workflow_file
+    workflow = yaml.safe_load(path.read_text(encoding="utf-8"))
+    # YAML 1.1 reads the bare key `on` as the boolean True.
+    triggers = workflow[True]
+    assert triggers["merge_group"] == {"types": ["checks_requested"]}
+    # The checks of a pull request stay: it must be green before it can enter the queue.
+    assert "pull_request" in triggers
+
+
 def test_discovery_uses_pytest_file_patterns_and_excludes_ignored_directories(tmp_path):
     config = tmp_path / "pytest.ini"
     config.write_text("[pytest]\ntestpaths = tests\n", encoding="utf-8")

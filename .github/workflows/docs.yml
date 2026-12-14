@@ -15,6 +15,12 @@ on:
     branches: [ main ]
   pull_request:
     branches: [ main ]
+  # A merge queue waits for this required check on the queued merge commit (issue #797); the
+  # trigger does nothing while no merge queue is configured. The two steps below that compare
+  # with the base of a pull request run on the pull request only, which must be green before it
+  # can be queued.
+  merge_group:
+    types: [checks_requested]
 
 # New commits supersede earlier PR checks. Main and manual runs keep separate groups.
 concurrency:

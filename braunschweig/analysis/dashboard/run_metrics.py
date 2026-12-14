@@ -42,7 +42,11 @@ from braunschweig.analysis.dashboard.spatial_metrics import _load_zgb_kreise
 from braunschweig.analysis.dashboard.spatial_metrics import metrics_od_matrix
 from braunschweig.analysis.dashboard.spatial_metrics import metrics_per_kreis
 from braunschweig.analysis.dashboard.spatial_metrics import metrics_time_of_day
+from braunschweig.analysis.loop_trip_distances import LoopTripAlignmentError
 from braunschweig.analysis.loop_trip_distances import apply_loop_trip_distances
+from braunschweig.analysis.matsim_archive import EQASIM_TRIPS_FILE_NAMES
+from braunschweig.analysis.matsim_archive import eqasim_trips_missing_reason
+from braunschweig.analysis.matsim_archive import find_eqasim_trips_file
 
 logger = logging.getLogger(__name__)
 
@@ -61,11 +65,11 @@ def _find_sim_output(cache_root: Path) -> Path | None:
 
     Accepts two layouts (#354): a directory that itself IS a simulation output
     -- e.g. the ``<output_path>/matsim_output`` archive written by
-    ``matsim.output``, recognised by ``output_events.xml.gz`` or
-    ``eqasim_trips.csv`` -- or the historical synpp cache root containing
-    ``matsim.simulation.run__*.cache/simulation_output/``.
+    ``matsim.output``, recognised by ``output_events.xml.gz`` or an eqasim trip
+    table (``EQASIM_TRIPS_FILE_NAMES``) -- or the historical synpp cache root
+    containing ``matsim.simulation.run__*.cache/simulation_output/``.
     """
-    for sentinel in ("output_events.xml.gz", "eqasim_trips.csv"):
+    for sentinel in ("output_events.xml.gz",) + EQASIM_TRIPS_FILE_NAMES:
         if (cache_root / sentinel).exists():
             return cache_root
     for d in cache_root.glob("matsim.simulation.run__*.cache"):
@@ -223,8 +227,22 @@ def metrics_matsim(sim_output: Path, stuck_summary_path: Path | None = None,
         out["avg_trip_km_final"] = float(round(tds.iloc[-1][trip_col] / 1000, 2))
         out["avg_leg_km_final"] = float(round(tds.iloc[-1][leg_col] / 1000, 2))
 
-    # eqasim_trips — distance distribution + per-mode mean km, per-purpose mean km
-    et = _safe_read_csv(sim_output / "eqasim_trips.csv", sep=";")
+    # eqasim_trips — distance distribution + per-mode mean km, per-purpose mean km. The table feeds the
+    # distance, time-of-day, per-Kreis, OD and quality blocks (and the SimWrapper tabs built on them):
+    # its absence is named at WARNING and recorded, never an empty block that reads like a zero.
+    trips_path = find_eqasim_trips_file(sim_output)
+    et = None
+    if trips_path is None:
+        out["eqasim_trips_missing"] = eqasim_trips_missing_reason(sim_output)
+    else:
+        et = pd.read_csv(trips_path, sep=";")
+        out["eqasim_trips_source"] = trips_path.name
+        logger.info("[dashboard] read %d trips from %s", len(et), trips_path)
+        if not len(et):
+            out["eqasim_trips_missing"] = f"eqasim trip table {trips_path} holds no trips"
+    if "eqasim_trips_missing" in out:
+        logger.warning("[dashboard] %s -- distance, time-of-day, per-Kreis, OD and quality blocks skipped",
+                       out["eqasim_trips_missing"])
     if et is not None and len(et):
         from braunschweig.analysis.freight_filter import drop_freight_agents
         et = drop_freight_agents(et, label="dashboard")
@@ -236,9 +254,18 @@ def metrics_matsim(sim_output: Path, stuck_summary_path: Path | None = None,
         et = et[et["mode"] != "outside"].copy()
         et["km"] = et["routed_distance"].astype(float) / 1000.0
         # Loop trips are 0 m in the model; use their survey diary length for every km metric below.
-        et, out["loop_trips"] = apply_loop_trip_distances(
-            et, loop_trips, key_columns=("person_id", "person_trip_id"), distance_column="km", distance_unit="km",
-            metric_kind="path", crow_fly_column="euclidean_distance", crow_fly_unit="m")
+        # When the loop table's trip indices do not line up with the simulated trips (the guard refuses to
+        # overwrite real distances), the km metrics are reported WITHOUT the correction, recorded and warned,
+        # instead of losing the whole run record (first production read, prod100_cold_20261205: 1,727 of
+        # 69,947 loop keys pointed at non-zero trips).
+        try:
+            et, out["loop_trips"] = apply_loop_trip_distances(
+                et, loop_trips, key_columns=("person_id", "person_trip_id"), distance_column="km",
+                distance_unit="km", metric_kind="path", crow_fly_column="euclidean_distance", crow_fly_unit="m")
+        except LoopTripAlignmentError as exc:
+            out["loop_trips"] = {"available": False, "applied": False, "reason": str(exc)}
+            logger.warning("[dashboard] loop-trip correction NOT applied, km metrics keep the model's 0 m for "
+                           "loop trips: %s", exc)
 
         # Cross-boundary trips (eqasim-bs#442): a portal stay of a resident or an in-commuter's home
         # is an "outside" activity. They are reported as an ADDITIVE category (``cross_boundary``) next
@@ -247,7 +274,7 @@ def metrics_matsim(sim_output: Path, stuck_summary_path: Path | None = None,
         missing_purpose_columns = [c for c in ("preceding_purpose", "following_purpose") if c not in et.columns]
         if missing_purpose_columns:
             logger.warning(
-                "[dashboard] eqasim_trips.csv lacks %s -- cross_boundary and in_region blocks skipped "
+                "[dashboard] the eqasim trip table lacks %s -- cross_boundary and in_region blocks skipped "
                 "(cross-boundary trips cannot be identified)", missing_purpose_columns)
         else:
             touches_outside = (et["preceding_purpose"] == "outside") | (et["following_purpose"] == "outside")

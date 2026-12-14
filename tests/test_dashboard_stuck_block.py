@@ -63,6 +63,18 @@ def test_metrics_matsim_reports_absent_inputs_naming_the_missing_file(tmp_path, 
     assert out["stuck"]["reason"].startswith("FileNotFoundError:")
     assert "output_events.xml.gz" in out["stuck"]["reason"]
     assert "output_events.xml.gz" in caplog.text
+    # A header-only trip table is no measured zero: the trip blocks are skipped with a recorded, warned reason.
+    assert "holds no trips" in out["eqasim_trips_missing"]
+    assert "mean_trip_km" not in out
+    assert "holds no trips" in caplog.text
+
+
+def test_metrics_matsim_names_a_missing_trip_table(tmp_path, caplog):
+    with caplog.at_level("WARNING", logger=run_metrics.logger.name):
+        out = run_metrics.metrics_matsim(tmp_path)
+    assert "eqasim_trips.csv.gz" in out["eqasim_trips_missing"] and str(tmp_path) in out["eqasim_trips_missing"]
+    assert "mean_trip_km" not in out
+    assert out["eqasim_trips_missing"] in caplog.text
 
 
 def test_a_persons_file_without_subpopulation_is_recorded_and_the_other_keys_survive(tmp_path, caplog):
