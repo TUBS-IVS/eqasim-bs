@@ -40,6 +40,7 @@ FEATURE_FLAGS_ON = [
     "fleet_adac_catalogue_enabled",
     "fleet_kba_emissions_enabled",
     "fleet_euro_cross_age_enabled",
+    "fleet_euro_variant_exchange_enabled",
     "fleet_power_age_margins_enabled",
     "fleet_power_conditioning_enabled",
     "fleet_home_parking_charging_enabled",

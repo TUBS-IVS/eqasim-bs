@@ -51,6 +51,19 @@ def test_transport_does_not_transfer_an_age_conflict_to_a_different_car():
     np.testing.assert_array_equal(_assign(age, masks), age)
 
 
+def test_transport_prefers_changing_labels_over_replacing_two_keys():
+    from braunschweig.synthesis.vehicles.model_age import _assign
+
+    # Keeping both labels would require two replacement keys. One is enough
+    # if the first car takes the second label using its current key.
+    current = np.array([0, 1])
+    choices = np.array([3, 3])
+    existing = np.array([2, 0])
+    np.testing.assert_array_equal(_assign(current, choices, 2, preferred=existing), [1, 0])
+    # No label exchange is necessary when a single replacement suffices.
+    np.testing.assert_array_equal(_assign(current, choices, 2, preferred=np.array([0, 2])), current)
+
+
 def test_fuel_evidence_uses_code_and_rating_and_is_optional(tmp_path):
     from scripts.build_fleet_variant_power import parse_dates
 

@@ -182,6 +182,7 @@ def _stub(config_overrides=None, path=None):
         "fleet_adac_catalogue_enabled": True,
         "fleet_kba_emissions_enabled": True,
         "fleet_euro_cross_age_enabled": True,
+        "fleet_euro_variant_exchange_enabled": True,
         "fleet_power_age_margins_enabled": True,
         "fleet_power_conditioning_enabled": True,
         "fleet_home_parking_charging_enabled": True,
@@ -270,6 +271,7 @@ def test_stage_configure_declares_dependencies():
     assert "fleet_adac_catalogue_enabled" in ctx.requested_configs
     assert "fleet_kba_emissions_enabled" in ctx.requested_configs
     assert "fleet_euro_cross_age_enabled" in ctx.requested_configs
+    assert "fleet_euro_variant_exchange_enabled" in ctx.requested_configs
     assert "fleet_power_age_margins_enabled" in ctx.requested_configs
     assert "fleet_strict_engine_matching_enabled" in ctx.requested_configs
     assert "fleet_kba_bev_only_enabled" in ctx.requested_configs
@@ -287,18 +289,35 @@ def _synthetic_b29_fleet(monkeypatch):
     tsns = ["AAA", "AAB", "AAC", "AAD"]
     keys = list(zip(["0001"] * 4, tsns, powers))
     years = [2014, 2015, 2013, 2013]
-    targets = SimpleNamespace(
+    targets = hh.variant_power.VariantTargets(
+        shares={},
         fuel_codes=dict.fromkeys(keys, "0001"),
         periods={key: hh.variant_power.Period(1, year, year, "engine")
                  for key, year in zip(keys, years)},
     )
     codes = {key: {"0001": (code,)} for key, code in
              zip(keys, ["36W0", "35J0", "36W0", "36W0"])}
+    # Neither remaining car can keep its current label with a different
+    # variant. One needs a later 6ab key and the other must take its Euro 5.
+    # A listing inside a proxy interval is reported only by power_source.
+    # Taking AAG directly would lose this independent offering evidence.
+    targets.periods[keys[2]] = hh.variant_power.Period(1, 2013, 2013, "assignment")
+    targets.adac_years.update({keys[2]: {2013}, ("0001", "AAE", 82): {2014}})
+    extra = [("AAE", 82, 2014, "36W0", "assignment"), ("AAF", 83, 2013, "35J0", "engine"),
+             ("AAG", 82, 2013, "35J0", "assignment"), ("AAH", 84, 2013, "35J0", "engine")]
+    for tsn, kw, year, code, source in extra:
+        key = ("0001", tsn, kw)
+        targets.periods[key] = hh.variant_power.Period(1, year, year, source)
+        codes[key] = {"0001": (code,)}
+    pool = hh.hsn_tsn.VariantPool(
+        np.array(powers + [82, 83, 82, 84]), np.arange(100, 108), np.arange(1300, 1308),
+        "Benzin", np.repeat("0001", 8), np.array(tsns + [row[0] for row in extra]))
 
     def sample_fleet(cars, *_args, **_kwargs):
         types = pd.DataFrame([hbefa.vehicle_type_for("petrol", label, segment).as_record()
                               for label in labels], index=cars.index)
         cars = cars.assign(
+            kreis_ags5=["03101", "03101", "03153", "03153"], economic_status="high",
             segment=segment, powertrain="petrol", age=[12, 7, 12, 12],
             age_band=["10_to_14", "5_to_9", "10_to_14", "10_to_14"],
             euro_class=["euro5", "euro6", "euro5", "euro6"],
@@ -309,6 +328,10 @@ def _synthetic_b29_fleet(monkeypatch):
 
     def attach_hsn_tsn(cars, **_kwargs):
         return cars.assign(hsn="0001", tsn=tsns, engine_power_kw=powers,
+                           engine_power_ps=pool.power_ps[:4], displacement_ccm=pool.displacement[:4],
+                           brand="VW", model="GOLF",
+                           power_source=["mid_drive_age_" + targets.period_source(key, band)
+                                         for key, band in zip(keys, cars.age_band)],
                            hsn_tsn_match_tier="exact", fuel_detail="Benzin")
 
     monkeypatch.setattr(hh.fleet, "sample_fleet", sample_fleet)
@@ -316,7 +339,7 @@ def _synthetic_b29_fleet(monkeypatch):
     monkeypatch.setattr(hh.variant_power.VariantTargets, "read", lambda *a, **k: targets)
     monkeypatch.setattr(hh.vehicle_emissions, "read", lambda *a, **k: codes)
     monkeypatch.setattr(hh.hsn_tsn.HsnTsnLookup, "from_data_path",
-                        lambda *a, **k: SimpleNamespace(original_fuels={}))
+                        lambda *a, **k: SimpleNamespace(original_fuels={}, _strict_pool=lambda *args: (pool, "exact")))
     monkeypatch.setattr(hh.model_age, "match_models", lambda cars, *a: cars)
     monkeypatch.setattr(hh.hsn_tsn, "attach_hsn_tsn", attach_hsn_tsn)
     monkeypatch.setattr(hh.power, "attach_plug_in_power", lambda cars, *a, **k: cars)
@@ -332,7 +355,7 @@ def test_stage_reports_dated_cross_age_exchange(tmp_path, _synthetic_b29_fleet):
     off_path = tmp_path / "off"
     off_path.mkdir()
     off = _stub({**_synthetic_b29_fleet, "fleet_euro_cross_age_enabled": False}, path=off_path)
-    on = _stub(_synthetic_b29_fleet, path=tmp_path)
+    on = _stub({**_synthetic_b29_fleet, "fleet_euro_variant_exchange_enabled": False}, path=tmp_path)
     _, off_vehicles = hh.execute(off)
     on_types, on_vehicles = hh.execute(on)
     assert not list(off_path.iterdir())
@@ -363,6 +386,28 @@ def test_stage_reports_dated_cross_age_exchange(tmp_path, _synthetic_b29_fleet):
         root = ET.parse(handle).getroot()
     types = {row.get("id"): row.get("type") for row in root.findall(f"{MATSIM_NS}vehicle")}
     assert types == dict(zip(on_vehicles.vehicle_id, on_vehicles.type_id))
+
+
+def test_joint_exchange_reselects_both_dated_keys_at_fixed_power(tmp_path, _synthetic_b29_fleet):
+    baseline = _stub({**_synthetic_b29_fleet, "fleet_euro_variant_exchange_enabled": False}, path=tmp_path)
+    old_types, old = hh.execute(baseline)
+    types, new = hh.execute(_stub(_synthetic_b29_fleet, path=tmp_path))
+    pd.testing.assert_frame_equal(types, old_types)
+    real = new[new.type_id.ne("default_car")]
+    assert real.kba_emission_status.tolist() == ["unique_code"] * 4
+    assert real.tsn.tolist() == ["AAA", "AAB", "AAE", "AAF"]
+    assert real.power_source.iloc[2] == "mid_drive_age_adac"
+    assert real.displacement_ccm.tolist() == [1300, 1301, 1304, 1305]
+    assert real.engine_power_ps.tolist() == [100, 101, 104, 105]
+    assert real.kba_emission_code.tolist() == ["36W0", "35J0", "36W0", "35J0"]
+    for field in ("vehicle_id", "age_band", "engine_power_kw", "euro_before_kba"):
+        pd.testing.assert_series_equal(new[field], old[field])
+    assert sorted(new.type_id) == sorted(old.type_id)
+    pd.testing.assert_frame_equal(new[new.type_id.eq("default_car")], old[old.type_id.eq("default_car")])
+    report = json.loads((tmp_path / "household_report.json").read_text(encoding="utf-8"))
+    assert report["variant_exchange"] == {
+        "conflicts_before": 1, "conflicts_after": 0, "keys_changed": 2, "labels_changed": 2,
+    }
 
 
 @pytest.mark.parametrize("bypass", ["fleet_kba_emissions_enabled", "fleet_consistency_v2",

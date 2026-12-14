@@ -13,19 +13,27 @@ from braunschweig.data.kba.hsn_tsn import canonical_brand
 logger = logging.getLogger(__name__)
 
 
-def _assign(current, masks, n_categories=len(AGE_BAND_LABELS)):
-    """Minimise unsupported matches, then moves, keeping category counts fixed."""
-    if len(current) < 2 or np.all(masks & (1 << current)) or np.all(current == current[0]):
+def _assign(current, masks, n_categories=len(AGE_BAND_LABELS), *, preferred=None):
+    """Minimise conflicts, then optional variant changes, then category moves."""
+    existing = masks if preferred is None else preferred
+    if len(current) < 2 or np.all(existing & (1 << current)) or np.all(current == current[0]):
         return current
     labels = np.arange(n_categories)
     # Aggregate interchangeable donors by current and supported categories.
+    columns = (current, masks) if preferred is None else (current, masks, preferred)
     groups, inverse, counts = np.unique(
-        np.column_stack((current, masks)), axis=0, return_inverse=True, return_counts=True)
+        np.column_stack(columns), axis=0, return_inverse=True, return_counts=True)
     valid = (groups[:, 1, None] & (1 << labels)) != 0
     move = groups[:, 0, None] != labels
     # Always allow identity. Never move a conflict to another unsupported label.
     capacity = np.where(valid | ~move, counts[:, None], 0)
-    cost = (~valid) * (len(current) + 1) + move
+    # One unit at a higher priority outweighs the entire lower-priority sum.
+    scale = len(current) + 1
+    cost = (~valid).astype(np.int64)
+    if preferred is not None:
+        replace = valid & ((groups[:, 2, None] & (1 << labels)) == 0)
+        cost = cost * scale + replace
+    cost = cost * scale + move
     margins = np.r_[counts, np.bincount(current, minlength=n_categories)]
     constraints = np.vstack((np.repeat(np.eye(len(groups)), n_categories, axis=1),
                              np.tile(np.eye(n_categories), len(groups))))

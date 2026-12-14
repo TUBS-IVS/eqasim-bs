@@ -403,17 +403,22 @@ class VariantTargets:
         emit("[fleet_variants] dated conventional=%d Euro choices=%s retained without "
              "support=%d (%.1f%%)", n, dict(counts), fallback, 100 * fallback / max(n, 1))
 
+    def period_source(self, key, band):
+        """Return the date source used in the power provenance column."""
+        source = self.periods[key].source
+        if source == "assignment" and key in self.adac_years:
+            lower, upper = registration_window(band)
+            if any(lower <= y <= upper for y in self.adac_years[key]):
+                return "adac"
+        return source
+
     def label_periods(self, sources, tier, hsn, tsn, kw, records):
         """Report the selected dates after the full-stock regional decision."""
         dates = Counter()
         for i, mode in enumerate(sources):
             if tier[i] == "exact" and not mode.startswith("hsn_tsn_"):
                 key = hsn[i], tsn[i], kw[i]
-                source = self.periods[key].source
-                if source == "assignment" and key in self.adac_years:
-                    lower, upper = registration_window(records[i]["age_band"])
-                    if any(lower <= y <= upper for y in self.adac_years[key]):
-                        source = "adac"
+                source = self.period_source(key, records[i]["age_band"])
                 sources[i] = f"{mode}_{source}"
                 dates[source] += 1
         n = sum(dates.values())

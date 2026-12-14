@@ -90,7 +90,9 @@ from braunschweig.data.bbsr.regiostar import ars_to_ags8
 from braunschweig.data.kba import fleet_tables, hsn_tsn, vehicle_emissions
 from braunschweig.popsim.fallback_rates import FALLBACK_WARN_THRESHOLD, log_fallback_rate
 from braunschweig.synthesis.vehicles import age_assignment, holder, power, residential_parking
-from braunschweig.synthesis.vehicles import adac, emission_assignment, emission_evidence, model_age, variant_power
+from braunschweig.synthesis.vehicles import (
+    adac, emission_assignment, emission_evidence, emission_variants, model_age, variant_power,
+)
 from braunschweig.synthesis.vehicles import fleet_sampling_de as fleet
 
 # Helpers whose code this stage runs: synpp hashes only this module's source, so their
@@ -100,7 +102,8 @@ from braunschweig.synthesis.vehicles import fleet_sampling_de as fleet
 # ``braunschweig.data.bbsr.regiostar`` imported as a library (``ars_to_ags8``): the DAG edge
 # covers its output, not this code (ADR-0194).
 _HELPER_MODULES = (hsn_tsn, fleet, _regiostar, age_assignment, holder, power, residential_parking,
-                   variant_power, model_age, adac, vehicle_emissions, emission_evidence, emission_assignment)
+                   variant_power, model_age, adac, vehicle_emissions, emission_evidence, emission_assignment,
+                   emission_variants)
 _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.data.kba.feasible_fuels",
     "braunschweig.data.kba.fleet_tables",
@@ -671,6 +674,7 @@ def configure(context):
     context.config("fleet_adac_catalogue_enabled", True)
     context.config("fleet_kba_emissions_enabled", True)
     context.config("fleet_euro_cross_age_enabled", True)
+    context.config("fleet_euro_variant_exchange_enabled", True)
     context.config("fleet_power_age_margins_enabled", True)
     context.config("fleet_regional_power_enabled", True)
     context.config("fleet_strict_engine_matching_enabled", True)
@@ -977,6 +981,7 @@ def execute(context):
     # the matcher never keys on empty brand/model strings. The match-tier rates
     # are logged by attach_hsn_tsn (no-silent-fallback rule).
     report = None
+    placeholder_specs = None
     if hsn_tsn_attributes:
         if not model_brands:
             logger.info(
@@ -1039,6 +1044,11 @@ def execute(context):
                 df_spec, df_vehicle_types = emission_assignment.reconcile(
                     df_spec, [m.groups for m in matches], random_seed, size_map=size_map,
                     move_groups=move_groups, report=report)
+                if report is not None and context.config("fleet_euro_variant_exchange_enabled"):
+                    # Preserve the numeric routing defaults from the original catalogue draw.
+                    placeholder_specs = df_spec[["engine_power_ps", "displacement_ccm"]].copy()
+                    report["variant_exchange"] = emission_variants.exchange(
+                        df_spec, matches, evidence, lookup, random_seed)
                 evidence.audit(df_spec, matches, before, lookup.original_fuels)
                 del matches, before
             if strict:
@@ -1060,7 +1070,7 @@ def execute(context):
     # households (car_availability "some"/"all") get a routing default_car so any
     # in-loop car-driver choice is routable (see _add_default_cars_for_non_owners).
     df_vehicle_types, df_vehicles = _add_default_cars_for_non_owners(
-        df_vehicle_types, df_vehicles, df_persons)
+        df_vehicle_types, df_vehicles, df_persons, placeholder_specs=placeholder_specs)
 
     if report is not None:
         with (Path(context.path()) / "household_report.json").open("w", encoding="utf-8") as handle:
@@ -1098,7 +1108,7 @@ def _legacy_default_fleet(df_persons: pd.DataFrame) -> tuple[pd.DataFrame, pd.Da
     return df_vehicle_types, df_vehicles
 
 
-def _add_default_cars_for_non_owners(df_vehicle_types, df_vehicles, df_persons):
+def _add_default_cars_for_non_owners(df_vehicle_types, df_vehicles, df_persons, *, placeholder_specs=None):
     """Ensure EVERY person owns a ``car`` vehicle by giving non-owners a default_car.
 
     eqasim core (``RunInsertVehicles`` / ``synthesis.vehicles.cars.default``) gives every
@@ -1141,6 +1151,8 @@ def _add_default_cars_for_non_owners(df_vehicle_types, df_vehicles, df_persons):
     extra_cols = [c for c in df_vehicles.columns if c not in default_vehicles.columns]
     for col in extra_cols:
         series = df_vehicles[col]
+        if placeholder_specs is not None and col in placeholder_specs:
+            series = placeholder_specs[col]
         if col == "peak_power_kw":
             # Routing placeholders have no documented engine variant.
             default_vehicles[col] = np.nan
