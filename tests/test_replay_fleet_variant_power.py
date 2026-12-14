@@ -285,6 +285,15 @@ def test_variant_pair_checks_both_arms_and_period_quality(variant_pair):
         fleet.validate_euro_pair(before, after, variants=True)
 
 
+def test_variant_pair_preserves_adac_power_dates_within_assignment_period(variant_pair):
+    before, after = variant_pair
+    # An ADAC offering inside the assignment interval leaves the B29 source unchanged.
+    before.loc[1, "power_source"] = "mid_drive_age_adac"
+    assert before.loc[1, "kba_period_source"] == after.loc[1, "kba_period_source"] == "assignment"
+    with pytest.raises(ValueError, match="power source"):
+        fleet.validate_euro_pair(before, after, variants=True)
+
+
 def test_variant_pair_requires_complete_keys_even_for_label_only_changes(variant_pair):
     before, after = variant_pair
     before["tsn"] = before.tsn.astype("string")

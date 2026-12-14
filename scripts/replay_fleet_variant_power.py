@@ -355,8 +355,8 @@ def _variant_keys(before, after):
         if old != new:
             prefix, _, suffix = old.rpartition("_")
             base, _, date = new.rpartition("_")
-            if not prefix or prefix != base or suffix not in dates or date not in dates:
-                raise ValueError("Changed power source beyond its date suffix")
+            if not prefix or prefix != base or suffix != "assignment" or date not in dates:
+                raise ValueError("Only the assignment date suffix may change in a power source")
     return changed
 
 
