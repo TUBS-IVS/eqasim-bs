@@ -19,6 +19,7 @@ EXACT_STATUSES = ("optimal", "feasible")
 PARENT_OUTCOME_SOURCE = "simultaneous ZENSUS1km roundings (parent outcome)"
 #: ``level`` of the stratum rows that count sequentially integerized 100 m zones in a log with both formats.
 SEQUENTIAL_LEVEL = "ZENSUS100m_sequential"
+UPPER_LEVEL_COLUMNS = ["level", "n_roundings", "zone_shortfall", "row_shortfall"]
 
 
 def build_outputs(error_long: pd.DataFrame, zones: pd.DataFrame, *, roundings: pd.DataFrame | None = None,
@@ -43,7 +44,10 @@ def build_outputs(error_long: pd.DataFrame, zones: pd.DataFrame, *, roundings: p
     -------
     dict with keys:
         ``error_by_control``, ``cell_summary``, ``feasibility_by_batch``,
-        ``error_by_kreis`` (real per-Kreis aggregation when KREIS available).
+        ``error_by_kreis`` (real per-Kreis aggregation when KREIS available), ``status_summary``,
+        ``status_source`` and ``upper_level_shortfalls``: per rounding level above ZENSUS1km (STAAT,
+        KREIS) the number of calls and the summed zone and row shortfalls, whose round-ups no zone
+        status carries (empty without simultaneous roundings).
     """
     has_zones = not zones.empty
     use_roundings = roundings is not None and not roundings.empty
@@ -51,13 +55,28 @@ def build_outputs(error_long: pd.DataFrame, zones: pd.DataFrame, *, roundings: p
     # both formats when a simultaneous call fell back to the sequential path).
     status = (zones[["zensus100m", "status"]].drop_duplicates("zensus100m") if has_zones
               else pd.DataFrame(columns=["zensus100m", "status"]))
+    upper_level_shortfalls = pd.DataFrame(columns=UPPER_LEVEL_COLUMNS)
     if use_roundings:
-        from braunschweig.analysis.integerizer_quality.zone_feasibility import zone_status_from_roundings
+        from braunschweig.analysis.integerizer_quality.zone_feasibility import (
+            PARENT_LEVEL, zone_status_from_roundings)
         without_line = error_long.loc[~error_long["zensus100m"].isin(status["zensus100m"]), "zensus100m"]
         if len(without_line):
             status = pd.concat(
                 [status, zone_status_from_roundings(without_line, roundings)[["zensus100m", "status"]]],
                 ignore_index=True)
+        # Round-ups above ZENSUS1km change the parent weights the ZENSUS1km roundings place but reach
+        # no zone status (the log does not say which sub-zones got them): count them for the summary.
+        upper_level_shortfalls = (roundings[roundings["level"] != PARENT_LEVEL]
+                                  .groupby("level")
+                                  .agg(n_roundings=("geography", "size"),
+                                       zone_shortfall=("zone_shortfall", "sum"),
+                                       row_shortfall=("row_shortfall", "sum"))
+                                  .reset_index()[UPPER_LEVEL_COLUMNS])
+        n_upper_short = int(upper_level_shortfalls["zone_shortfall"].sum()
+                            + upper_level_shortfalls["row_shortfall"].sum())
+        (logger.warning if n_upper_short else logger.info)(
+            "[integerizer_quality] roundings above %s (attributed to no zone): %s", PARENT_LEVEL,
+            upper_level_shortfalls.to_dict("records"))
     status_source = {(True, False): "sequential per-zone lines",
                      (False, True): PARENT_OUTCOME_SOURCE,
                      (True, True): "sequential per-zone lines where a zone has one, else " + PARENT_OUTCOME_SOURCE,
@@ -155,6 +174,7 @@ def build_outputs(error_long: pd.DataFrame, zones: pd.DataFrame, *, roundings: p
         "error_by_kreis": error_by_kreis,
         "status_summary": status_summary,
         "status_source": status_source,
+        "upper_level_shortfalls": upper_level_shortfalls,
     }
 
 
@@ -194,17 +214,38 @@ def _write_summary_md(outputs: dict, out: Path) -> None:
         missing = [n for n, v in (("smart_rounded", smart), ("exactly_rounded", exact)) if v is None]
         lines.append("- smart-rounding-attributable gap: unavailable (no " + " and no ".join(missing)
                      + " zones in this run; a missing group is not a zero gap)")
-    if PARENT_OUTCOME_SOURCE in outputs["status_source"]:
+    parent_outcome = PARENT_OUTCOME_SOURCE in outputs["status_source"]
+    if parent_outcome:
         lines.append("- Under the parent outcome, smart_rounded names EVERY 100 m zone of a 1 km parent whose "
-                     "rounding left a zone or row shortfall: an upper bound on the zones the round-ups "
-                     "changed, so the gap above is a property of those parents, not of single zones.")
+                     "ZENSUS1km rounding left a zone or row shortfall: an upper bound on the zones the "
+                     "ZENSUS1km round-ups changed, so the gap above is a property of those parents, not of "
+                     "single zones.")
+        lines.append(_upper_level_line(outputs["upper_level_shortfalls"]))
     lines += [
         "",
         "Error sources (only (a) is smart-rounding):",
-        "- (a) integerizer smart-rounding = the smart_rounded vs exactly_rounded gap above.",
+        "- (a) integerizer smart-rounding = the smart_rounded vs exactly_rounded gap above"
+        + (" (ZENSUS1km round-ups only; higher levels: see the line on the roundings above ZENSUS1km)."
+           if parent_outcome else "."),
         "- (b) irreducible MiD-margin inconsistency (margins rounded to integer percent).",
         "- (c) IPU non-convergence (zones logged 'converged False iter 1000').",
         "",
         "Fit metric vs the run's OWN control inputs (not an external ground truth).",
     ]
     (out / "summary.md").write_text("\n".join(lines), encoding="utf-8")
+
+
+def _upper_level_line(upper: pd.DataFrame) -> str:
+    """Summary line on the roundings above ZENSUS1km: their shortfall totals (zero is a stated number)."""
+    if upper.empty:
+        return ("- Roundings above ZENSUS1km: no rounding line in the logs, so whether higher-level "
+                "round-ups changed zones is unknown.")
+    totals = "; ".join(f"{row.level} {int(row.n_roundings)} roundings, zone shortfall {int(row.zone_shortfall)}, "
+                       f"row shortfall {int(row.row_shortfall)}" for row in upper.itertuples(index=False))
+    if (upper["zone_shortfall"] > 0).any() or (upper["row_shortfall"] > 0).any():
+        verdict = ("their round-ups reach no zone status, yet they change the parent weights the ZENSUS1km "
+                   "roundings place: part of the smart-rounding error sits in the exactly_rounded group, "
+                   "so the gap above understates it")
+    else:
+        verdict = "no shortfall there, so no higher-level round-up is left out of the zone statuses"
+    return f"- Roundings above ZENSUS1km ({totals}): {verdict}."
