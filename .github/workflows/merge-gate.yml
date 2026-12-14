@@ -28,12 +28,10 @@ on:
       - "Unit and integration tests"
       - "Model registry / documentation check"
     types: [completed]
-  # The events on the pull request itself that can make it ready and start no other workflow: a
-  # filled description section, a removed manual label.
-  pull_request_target:
-    branches: [main]
-    types: [edited, unlabeled]
-  # For what starts no workflow: a review thread resolved by hand, a person's review.
+  # No pull_request_target trigger (edited description, removed label): GitHub blocks that event
+  # by default in public repositories, and all its runs ended in startup_failure (ADR-0237).
+  # For what starts no workflow: an edited description, a removed label, a review thread resolved
+  # by hand, a person's review.
   workflow_dispatch:
     inputs:
       pr:
@@ -76,7 +74,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           MERGE_GATE_TOKEN: ${{ secrets.MERGE_GATE_TOKEN }}
-          MERGE_GATE_PR: ${{ github.event.pull_request.number || inputs.pr }}
+          MERGE_GATE_PR: ${{ inputs.pr }}
           MERGE_GATE_HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
           MERGE_GATE_HEAD_REPOSITORY: ${{ github.event.workflow_run.head_repository.full_name }}
         run: python3 scripts/merge_gate.py evaluate --apply

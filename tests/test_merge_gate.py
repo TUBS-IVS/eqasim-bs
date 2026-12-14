@@ -597,9 +597,9 @@ def test_the_gate_wakes_for_the_workflows_that_exist_and_only_for_runs_of_a_pull
     names = {yaml.safe_load(path.read_text(encoding="utf-8"))["name"]: path.name
              for path in (REPO / ".github/workflows").glob("*.yml")}
     triggers = WORKFLOW[True]  # YAML 1.1 reads the bare key `on` as the boolean True.
-    assert set(triggers) == {"workflow_run", "pull_request_target", "workflow_dispatch"}
-    # Only events that start no check or review run of their own: the gate must not run ahead of that run.
-    assert triggers["pull_request_target"] == {"branches": ["main"], "types": ["edited", "unlabeled"]}
+    # No pull request event: the gate must not run ahead of a check or review run, and the one event
+    # without such a run (pull_request_target) is blocked by default in public repositories.
+    assert set(triggers) == {"workflow_run", "workflow_dispatch"}
     watched = triggers["workflow_run"]["workflows"]
     assert set(watched) <= set(names) and len(watched) == 3
     assert names["Claude PR review"] == CONFIG["review_workflow_file"]

@@ -6,8 +6,9 @@ This note says how to work with it.
 
 ## What it does
 
-The workflow `Merge gate` evaluates a pull request after every finished check or review run, and when its
-description is edited or a label is removed. It writes its decision, with the reasons, to the job summary:
+The workflow `Merge gate` evaluates a pull request after every finished check or review run, and when it is
+dispatched by hand with the pull request's number (needed after an edited description or a removed label,
+ADR-0237). It writes its decision, with the reasons, to the job summary:
 
 - **manual**: a person merges, as before. The summary names the files or the condition that made it manual (also:
   the author has no write access to the repository).
