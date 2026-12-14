@@ -422,11 +422,12 @@ def test_euro_replay_pairs_full_residents_and_keeps_writer_inputs_local(
                                 "braunschweig.data.bbsr.regiostar"])
         return fleet.ExportContext(config, stages), homes
 
+    stage_report = {"cars": len(before)}
+
     def execute(context):
-        cross_age = context.config("fleet_euro_cross_age_enabled", True)
-        assert context.config("fleet_euro_variant_exchange_enabled", True) is variants
-        if cross_age:
-            (Path(context.path()) / "household_report.json").write_text("{}")
+        assert context.config("fleet_euro_cross_age_enabled") is enabled
+        assert context.config("fleet_euro_variant_exchange_enabled") is variants
+        (Path(context.path()) / "household_report.json").write_text(json.dumps(stage_report), encoding="utf-8")
         return types, pd.concat([after if changed else before, default], ignore_index=True)
 
     monkeypatch.setattr(fleet, "population", population)
@@ -436,7 +437,7 @@ def test_euro_replay_pairs_full_residents_and_keeps_writer_inputs_local(
         fleet.main(["--export", str(tmp_path), "--geo-root", str(tmp_path), "--regiostar", str(tmp_path),
                     "--mid-path", str(mid), "--baseline", str(baseline), "--output", str(output), *flags])
 
-    assert (output / "household_report.json").exists() == enabled
+    assert json.loads((output / "household_report.json").read_text(encoding="utf-8")) == stage_report
     on = pd.read_parquet(output / "on.parquet")
     off = pd.read_parquet(output / "off.parquet")
     assert on.vehicle_id.tolist() == off.vehicle_id.tolist() == list("abcdef")

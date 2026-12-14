@@ -56,7 +56,8 @@ evidence:
     test: tests/test_run_fleet_stage.py::test_stage_reports_dated_cross_age_exchange
     note: >-
       The ADR-0246 replay records the original B29 switch. The stage test
-      checks that disabling the cross-age exchange suppresses its report.
+      checks that disabling the cross-age exchange omits its counters
+      while retaining the first-pass Euro counts in household_report.json.
       The stage test test_hbefa_targets_follow_final_b29_without_changing_the_archive
       compares the old inventory fields, type table and uncompressed XML
       with candidate generation enabled and disabled.
