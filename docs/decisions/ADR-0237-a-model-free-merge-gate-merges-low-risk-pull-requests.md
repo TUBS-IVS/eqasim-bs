@@ -125,8 +125,9 @@
 - **Some events do not wake the gate:** an edited description, a removed label, resolving a review thread by hand,
   and a person's review. Dispatch the
   workflow with the pull request number, or merge by hand.
-- **The wait for a newer run is not airtight.** When a pull request is reopened and its description edited within
-  the seconds GitHub needs to create the new runs, the gate can still read the older run's success. That commit
+- **The wait for a newer run is not airtight.** When a pull request is reopened and, within the seconds GitHub needs
+  to create the new runs, someone dispatches the gate or a check run started before the close finishes, the gate can
+  still read the older run's success. That commit
   had passed the checks before, against an older `main`.
 - **States that stay with a person although the change is automatic:**
   - a finding the author rejected stays open in the review's record. The pull request becomes ready when its thread

@@ -48,8 +48,8 @@ The gate keeps nothing between runs. A later commit is simply evaluated again on
 - **To keep one pull request manual**, add the label `merge:manual`.
 - **To see why a pull request did not merge**, open the newest `Merge gate` run, or run
   `python scripts/merge_gate.py evaluate --repo TUBS-IVS/eqasim-bs --pr <number>` (report only; needs `gh`).
-- **To evaluate again** after resolving a review thread by hand or after a person's review (GitHub starts no workflow
-  for either), dispatch the `Merge gate` workflow with the pull request number.
+- **To evaluate again** after editing the description, removing the `merge:manual` label, resolving a review thread
+  by hand or a person's review (none of these wakes the gate), dispatch the `Merge gate` workflow with the pull request number.
 - **Answer review findings as before** (`Fixed ...` / `Rejected: ...`, [claude-pr-review](claude-pr-review.md)).
   After rejecting a finding, resolve its thread by hand and dispatch the workflow, or merge by hand.
 - **A pull request can wait although nothing is wrong with it.** The ADR lists these states and what clears each
