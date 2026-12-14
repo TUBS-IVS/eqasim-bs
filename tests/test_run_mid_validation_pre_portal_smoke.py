@@ -114,10 +114,10 @@ def _stub_reference_data(monkeypatch) -> None:
     monkeypatch.setattr(RMV, "_load_t43", lambda: None)
 
 
-def _run(directory: Path) -> dict:
+def _run(directory: Path, sim_cache: Path | None = None) -> dict:
     out = directory / "analysis"
     out.mkdir()
-    args = RMV._Args(output_dir=directory, prefix=PREFIX, analysis_out=out, label="smoke", sim_cache=None,
+    args = RMV._Args(output_dir=directory, prefix=PREFIX, analysis_out=out, label="smoke", sim_cache=sim_cache,
                      noise_bands=None)
     report = RMV.run(args)
     assert json.loads((out / "report.json").read_text(encoding="utf-8"))["trips_source"] == report["trips_source"]
@@ -132,6 +132,24 @@ def test_run_completes_on_a_run_without_pre_portal_files_and_records_the_sources
     assert report["activity_purpose_source"] == "activities_gpkg"
     assert report["commute_table_scope"] == {"source": "activities_gpkg", "n_commute_rows": 1}
     assert report["n_trips"] == 6
+    assert report["eqasim_trips_path"] is None  # no --sim-cache: no simulated trip table read
+
+
+def test_run_names_the_simulated_trip_table_it_read(tmp_path, monkeypatch):
+    # The all-trip modal split comes from the eqasim trip table, gzip on every run since the gzip pin; report.json
+    # and summary.md must name the file actually read, not a hard-coded plain-CSV name.
+    _write_output_dir(tmp_path, with_pre_portal=False)
+    _stub_reference_data(monkeypatch)
+    sim_output = tmp_path / "matsim_output"
+    sim_output.mkdir()
+    trips_path = sim_output / "eqasim_trips.csv.gz"
+    pd.DataFrame({"person_id": [1, 2], "mode": ["car", "pt"], "preceding_purpose": ["home", "home"],
+                  "following_purpose": ["work", "shop"]}).to_csv(trips_path, sep=";", index=False)
+    report = _run(tmp_path, sim_cache=sim_output)
+    assert report["eqasim_trips_path"] == str(trips_path)
+    assert report["mode_share_pct"] == {"car": pytest.approx(50.0), "pt": pytest.approx(50.0)}
+    summary = (tmp_path / "analysis" / "summary.md").read_text(encoding="utf-8")
+    assert str(trips_path) in summary
 
 
 def test_run_completes_with_the_pre_portal_files_and_records_the_sources(tmp_path, monkeypatch):

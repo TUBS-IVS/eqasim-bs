@@ -29,12 +29,19 @@ LOGGER = logging.getLogger("braunschweig.analysis.simwrapper")
 # the target folder and returns a dashboard dict (or None if data is absent).
 EmitFn = Callable[[dict, Path], "dict[str, Any] | None"]
 
+#: Tabs that show km metrics of the eqasim trip table or the MiD distance comparison built on them. When the run's
+#: loop-trip correction was refused (``matsim.loop_trips.caveat``, written by
+#: ``braunschweig.analysis.dashboard.run_metrics.metrics_matsim`` for a loop table that does not line up), each of
+#: them opens its description with that caveat.
+TABS_WITH_TRIP_TABLE_KM = frozenset({"overview", "distances", "per-kreis", "quality"})
+
 
 def export_run(record: dict, target_dir: Path) -> list[Path]:
     """Write all CSVs + dashboard-*.yaml for one run. Returns YAML paths."""
     target_dir = Path(target_dir)
     target_dir.mkdir(parents=True, exist_ok=True)
     written: list[Path] = []
+    loop_caveat = ((record.get("matsim") or {}).get("loop_trips") or {}).get("caveat")
     for idx, (name, fn) in enumerate(_REGISTRY, start=1):
         try:
             board = fn(record, target_dir)
@@ -44,6 +51,10 @@ def export_run(record: dict, target_dir: Path) -> list[Path]:
         if board is None:
             LOGGER.info("[simwrapper] tab '%s' has no data, skipped", name)
             continue
+        if loop_caveat and name in TABS_WITH_TRIP_TABLE_KM:
+            header = board["header"]
+            header["description"] = " ".join(part for part in (loop_caveat, header.get("description")) if part)
+            LOGGER.info("[simwrapper] tab '%s' shows km metrics without the loop-trip correction: caveat added", name)
         path = w.write_yaml(target_dir, f"dashboard-{idx}-{name}.yaml", board)
         written.append(path)
     LOGGER.info("[simwrapper] wrote %d dashboard tab(s) to %s",

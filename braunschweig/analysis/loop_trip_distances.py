@@ -75,8 +75,23 @@ class LoopTripAlignmentError(ValueError):
     """The loop table's trip keys do not point at zero-length trips of the analysed table (misaligned indices).
 
     A ``ValueError`` subclass, so existing callers keep their contract; a caller that can report its metrics
-    without the loop correction catches exactly this, never the input-contract errors.
+    without the loop correction catches exactly this, never the input-contract errors. The counts let such a caller
+    say what the refused correction leaves in its metrics:
+
+    * ``loop_table_trips``: rows of the loop table; ``matched``: of them, the trips found in the analysed table;
+    * ``misaligned``: matched trips whose model crow-fly distance is above ``ZERO_LENGTH_TOLERANCE_METERS``;
+    * ``uncorrected``: matched zero-length trips with a diary length, which keep the model's 0 m because nothing is
+      corrected; ``uncorrected_diary_km``: the sum of their diary lengths (km, path length).
     """
+
+    def __init__(self, message: str, *, loop_table_trips: int, matched: int, misaligned: int, uncorrected: int,
+                 uncorrected_diary_km: float) -> None:
+        super().__init__(message)
+        self.loop_table_trips = loop_table_trips
+        self.matched = matched
+        self.misaligned = misaligned
+        self.uncorrected = uncorrected
+        self.uncorrected_diary_km = uncorrected_diary_km
 
 
 def read_loop_trips(trips_csv_path: str | Path) -> pd.DataFrame | None:
@@ -163,7 +178,8 @@ def apply_loop_trip_distances(
     ``"path"`` (diary kilometres as they are) or ``"crow_fly"`` (diary kilometres divided by
     ``ROUTED_DETOUR_FACTOR``). ``crow_fly_column`` (unit ``crow_fly_unit``) holds the model's straight-line distance
     and drives the consistency check: every matched trip must be at most ``ZERO_LENGTH_TOLERANCE_METERS`` long,
-    otherwise ``ValueError`` (misaligned trip indices). The input frame is not modified.
+    otherwise :class:`LoopTripAlignmentError` (a ``ValueError``: misaligned trip indices; it carries the counts).
+    The input frame is not modified.
 
     Returns ``(corrected_frame, report)``. Without a loop table the frame is returned unchanged and a WARNING counts
     the zero-length leisure walk/bicycle trips whose distance therefore stays 0 m.
@@ -200,17 +216,20 @@ def apply_loop_trip_distances(
     crow_fly_meters = (out[crow_fly_column].to_numpy(dtype=float)[row_of_match]
                        * _UNIT_TO_KILOMETERS[crow_fly_unit] * 1000.0)
     not_zero_length = ~(crow_fly_meters <= ZERO_LENGTH_TOLERANCE_METERS)
+    diary_km = matched[LOOP_DIARY_DISTANCE_COLUMN].to_numpy(dtype=float)
+    has_diary = np.isfinite(diary_km)
     if not_zero_length.any():
         examples = [(matched.iloc[i][_KEY_COLUMNS[0]], matched.iloc[i][_KEY_COLUMNS[1]])
                     for i in np.flatnonzero(not_zero_length)[:_MAX_KEYS_IN_ERROR]]
+        left_at_zero = ~not_zero_length & has_diary
         raise LoopTripAlignmentError(
             f"{int(not_zero_length.sum())} of {len(matched)} loop-table trips have a model crow-fly distance above "
             f"{ZERO_LENGTH_TOLERANCE_METERS} m (or none) in column {crow_fly_column!r}; first keys {examples}. "
             f"The trip indices of the synthesis trips file and the analysed trips do not line up; the loop "
-            f"correction would overwrite real distances.")
+            f"correction would overwrite real distances.",
+            loop_table_trips=len(loop_trips), matched=len(matched), misaligned=int(not_zero_length.sum()),
+            uncorrected=int(left_at_zero.sum()), uncorrected_diary_km=float(diary_km[left_at_zero].sum()))
 
-    diary_km = matched[LOOP_DIARY_DISTANCE_COLUMN].to_numpy(dtype=float)
-    has_diary = np.isfinite(diary_km)
     divisor = ROUTED_DETOUR_FACTOR if metric_kind == METRIC_KIND_CROW_FLY else 1.0
     new_value = diary_km / divisor / _UNIT_TO_KILOMETERS[distance_unit]
 

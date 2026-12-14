@@ -32,6 +32,7 @@ def test_mean_km_by_mode_and_loop_block_reflect_the_diary_length(tmp_path, monke
     corrected = run_metrics.metrics_matsim(tmp_path, loop_trips=loop_trips)
     assert corrected["mean_km_by_mode"]["walk"] == pytest.approx(1.6)
     assert corrected["mean_km_by_mode"]["car"] == pytest.approx(10.0)
+    assert corrected["loop_trips"]["status"] == run_metrics.LOOP_CORRECTION_APPLIED
     assert corrected["loop_trips"]["into_loop"]["corrected"] == 1
     assert corrected["loop_trips"]["out_of_loop_at_its_place"]["corrected"] == 1
     assert corrected["loop_trips"]["km_after_by_mode"] == {"walk": pytest.approx(3.8)}
@@ -39,11 +40,14 @@ def test_mean_km_by_mode_and_loop_block_reflect_the_diary_length(tmp_path, monke
     uncorrected = run_metrics.metrics_matsim(tmp_path)
     assert uncorrected["mean_km_by_mode"]["walk"] == pytest.approx(1.0 / 3.0, abs=0.01)
     assert uncorrected["loop_trips"]["available"] is False
+    assert uncorrected["loop_trips"]["status"] == run_metrics.LOOP_CORRECTION_NO_LOOP_TABLE
+    assert "caveat" not in corrected["loop_trips"] and "caveat" not in uncorrected["loop_trips"]
 
 
 def test_a_misaligned_loop_table_is_reported_not_applied_and_the_record_survives(tmp_path, monkeypatch, caplog):
     # First production read (prod100_cold_20261205): some loop keys pointed at non-zero simulated trips; the
-    # guard refuses the correction, and the dashboard must still report its km metrics, flagged uncorrected.
+    # guard refuses the correction, and the dashboard must still report its km metrics, flagged uncorrected in a
+    # state of its own (not the "no loop table" state) with the counts and a caveat the renderers show.
     monkeypatch.setattr(run_metrics, "_load_zgb_kreise", lambda: None)
     _write_eqasim_trips(tmp_path)
     misaligned = pd.DataFrame(
@@ -51,8 +55,16 @@ def test_a_misaligned_loop_table_is_reported_not_applied_and_the_record_survives
         columns=["person_id", "trip_index", ltd.LOOP_FLAG_COLUMN, ltd.LOOP_DIARY_DISTANCE_COLUMN])
     with caplog.at_level("WARNING", logger=run_metrics.logger.name):
         out = run_metrics.metrics_matsim(tmp_path, loop_trips=misaligned)
-    assert out["loop_trips"]["available"] is False and out["loop_trips"]["applied"] is False
-    assert "do not line up" in out["loop_trips"]["reason"]
+    block = out["loop_trips"]
+    assert block["status"] == run_metrics.LOOP_CORRECTION_MISALIGNED
+    assert block["available"] is True  # the loop table exists
+    # Hand-computed: both loop-table trips are matched, person 3's is misaligned, person 1's stroll (diary 3.0 km)
+    # is a true zero-length loop trip that stays at 0 m.
+    assert {key: block[key] for key in ("loop_table_trips", "matched", "misaligned", "uncorrected")} == {
+        "loop_table_trips": 2, "matched": 2, "misaligned": 1, "uncorrected": 1}
+    assert block["uncorrected_diary_km"] == pytest.approx(3.0)
+    assert "do not line up" in block["reason"]
+    assert block["caveat"]
     assert out["mean_km_by_mode"]["walk"] == pytest.approx(1.0 / 3.0, abs=0.01)
     assert "NOT applied" in caplog.text
 
