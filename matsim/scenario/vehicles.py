@@ -20,16 +20,19 @@ LEGACY_VEHICLE_ATTRIBUTES = ["critair", "technology", "age", "euro"]
 # legacy default fleet (which has none of these columns) stays byte-identical
 # (OFF-equivalence). The order is fixed for a reproducible, stable XML.
 #
-# The trailing six are the additive HSN/TSN engine attributes (power kW/PS,
+# The six HSN/TSN engine attributes (power kW/PS,
 # displacement ccm, the matched dominant fuel and a representative HSN/TSN code)
 # attached by braunschweig.data.kba.hsn_tsn.attach_hsn_tsn. They are additive
 # completeness data, not consumed by the simulation; flag-gated by
 # fleet_hsn_tsn_attributes (default ON). OFF -> the columns are absent and none
 # of the engine attributes are written (byte-identical to the pre-feature XML).
+# Optional peak power and its source are separate from the catalogue engine power.
 GERMAN_VEHICLE_ATTRIBUTES = [
     "segment", "powertrain", "euro_class", "brand", "model",
     "engine_power_kw", "engine_power_ps", "displacement_ccm", "fuel_detail",
-    "hsn", "tsn",
+    "hsn", "tsn", "holder_type", "holder_source_level",
+    "home_parking_type", "home_charging_access", "main_charging_location",
+    "peak_power_kw", "peak_power_source", "engine_power_basis",
 ]
 
 
@@ -64,6 +67,8 @@ def _vehicle_attributes(vehicle, present_german_columns):
         if isinstance(value, float) and np.isnan(value):
             continue
         if isinstance(value, str) and value == "":
+            continue
+        if key == "peak_power_kw" and (not np.isfinite(value) or value <= 0):
             continue
         attributes[key] = value
     return attributes

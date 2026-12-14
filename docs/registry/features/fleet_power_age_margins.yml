@@ -1,0 +1,57 @@
+feature: fleet_power_age_margins
+title: Balance household engine classes by drive and age
+area: fleet
+description: >-
+  Balance engine class probabilities against weighted MiD shares across
+  segments by drive and age. Limit the shift by the supported segment mean.
+  Count fixed contributions to the regional share at or above 100 kW. Requires
+  age-aware model matching. Applies to petrol and diesel only.
+stages:
+- braunschweig.synthesis.vehicles.cars.household
+pipelines:
+  popsim_mid: active
+  popsim_open: active
+  simple_ipf_open: not_used
+lifecycle: active
+production:
+  enabled: true
+  flags:
+  - fleet_power_age_margins_enabled
+introduced:
+  issue: 316
+  pr: null
+  adr: ADR-0245
+detail_doc: null
+code_paths:
+- braunschweig/data/kba/hsn_tsn.py
+- braunschweig/synthesis/vehicles/cars/household.py
+- braunschweig/synthesis/vehicles/variant_power.py
+- braunschweig/synthesis/vehicles/power.py
+- scripts/build_fleet_variant_power.py
+- scripts/replay_fleet_variant_power.py
+evidence:
+  tests:
+  - tests/test_fleet_variant_power.py
+  - tests/test_run_fleet_stage.py
+  off_path_byte_identical:
+    claimed: true
+    test: tests/test_fleet_variant_power.py::test_missing_age_margins_require_rebuild_only_when_enabled
+    note: The loader recovers the legacy targets. The resident run manifest records the separate CSV digest comparison to db7abb518.
+  fallback_rate:
+    instrumented: true
+    log_marker: '[fleet_power_margins]'
+    note: Logs coverage, fallback to the segment fit, and the number affected by segment mean limits. The variant audit counts stock-only and unsupported cases.
+  reference:
+    kind: none
+    note: MiD 2023 B1 and regional A7.2 are calibration inputs.
+validation:
+  state: unvalidated
+  runs: []
+  metric: null
+  note: Paired calibration recorded in fleet-power-age-margins-residents-2026-12-13.
+assessment:
+  status: pending
+  by: null
+  date: null
+  pending_reason: Independent engine class observations by age and drive for the region are unavailable.
+  source: ADR-0245

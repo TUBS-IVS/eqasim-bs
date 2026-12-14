@@ -149,6 +149,7 @@ def load_mid_attributes(
     mid_dir: Union[str, Path],
     *,
     include_passenger_availability: bool = False,
+    include_driver_preference: bool = False,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Load the MiD donor attribute columns (households + persons) for enrichment.
 
@@ -165,28 +166,49 @@ def load_mid_attributes(
     )
     _persons_sep = detect_csv_separator(persons_path)
     _persons_header = pd.read_csv(persons_path, sep=_persons_sep, nrows=0).columns
-    passenger_columns = []
+    extra_columns = []
     if include_passenger_availability:
         if "P_VAUTO" not in _persons_header:
             raise KeyError(
                 "[popsim.mid] passenger availability is enabled, but MiD2023_Personen.csv "
                 "lacks required column 'P_VAUTO'"
             )
-        passenger_columns.append("P_VAUTO")
+        extra_columns.append("P_VAUTO")
+    if include_driver_preference:
+        missing = {"P_NUTZ_AUTO", "P_FS_PKW"}.difference(_persons_header)
+        if missing:
+            logger.warning("[popsim.mid] No driver comparison: MiD2023_Personen.csv lacks %s",
+                           sorted(missing))
+            include_driver_preference = False
+        else:
+            extra_columns.extend(["P_NUTZ_AUTO", "P_FS_PKW"])
+            if "PROXY_01" in _persons_header:
+                extra_columns.append("PROXY_01")
     persons = pd.read_csv(
         persons_path,
         usecols=list(MID_PERSON_ATTR_COLS)
         + [c for c in MID_PERSON_OPTIONAL_COLS if c in _persons_header]
-        + passenger_columns,
+        + extra_columns,
         sep=_persons_sep,
     )
-    if include_passenger_availability:
+    if include_passenger_availability or include_driver_preference:
         # These immutable raw respondent keys are distinct from source_H_ID /
         # source_P_ID, which member/weekend/diary matching may rewrite as the
         # selected plan source. Member completion copies the protected keys
         # verbatim so every filler remains tied to its original real respondent.
         persons[ATTRIBUTE_SOURCE_HOUSEHOLD_COLUMN] = persons["H_ID"]
         persons[ATTRIBUTE_SOURCE_PERSON_COLUMN] = persons["P_ID"]
+    if include_driver_preference:
+        # Capture original evidence before member completion or stock/licence imputation.
+        # MiD 2023 B1, Personen rows 275–282: rare and never share the last band.
+        use = pd.to_numeric(persons.pop("P_NUTZ_AUTO"), errors="coerce")
+        persons["_driver_use_band"] = use.map({1: 1, 2: 2, 3: 3, 4: 4, 5: 4})
+        persons["_driver_license"] = persons.pop("P_FS_PKW").map({1: True, 2: False})
+        if "PROXY_01" in persons:
+            persons["_driver_proxy"] = persons.pop("PROXY_01")
+        original = households.drop_duplicates("H_ID", keep=False).set_index("H_ID")
+        size = original["H_GR"].where(original["H_ANZAUTO"].eq(1))
+        persons["_driver_one_car_size"] = persons[ATTRIBUTE_SOURCE_HOUSEHOLD_COLUMN].map(size)
     return households, persons
 
 
@@ -226,6 +248,7 @@ def load_completed_donor(
     day_filter_values: Optional[Sequence[int]] = None,
     fine_child_age_bands: bool = True,
     include_passenger_availability: bool = False,
+    include_driver_preference: bool = False,
 ) -> tuple[
     pd.DataFrame, pd.DataFrame,
     seedmod.CompletenessReport, completion.MemberCompletionReport,
@@ -272,6 +295,7 @@ def load_completed_donor(
     households, persons = load_mid_attributes(
         mid_dir,
         include_passenger_availability=include_passenger_availability,
+        include_driver_preference=include_driver_preference,
     )
 
     # Drop H_ID=0 / null sentinel before any downstream logic (donor validity).

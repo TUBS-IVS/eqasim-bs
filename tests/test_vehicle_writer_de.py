@@ -205,6 +205,49 @@ def test_writer_emits_per_vehicle_german_attributes(tmp_path):
     assert "technology" in attrs and "age" in attrs and "euro" in attrs
 
 
+def test_writer_appends_optional_power_metadata_to_vehicle_xml(tmp_path):
+    df_types, df_vehicles = _german_fleet()
+    df_vehicles.loc[1, "engine_power_kw"] = 88.0
+    df_vehicles.loc[1, "main_charging_location"] = "home"
+    _, off_root = _write_and_parse(tmp_path, df_types, df_vehicles)
+
+    source = "https://example.com/spec?model=ev&variant=2"
+    df_vehicles.loc[1, "peak_power_kw"] = 160.0
+    df_vehicles.loc[1, "peak_power_source"] = source
+    df_vehicles.loc[1, "engine_power_basis"] = "30_minute_power"
+    df_vehicles.loc[1, "power_source"] = "hsn_tsn_model"
+    _, on_root = _write_and_parse(tmp_path, df_types, df_vehicles)
+
+    vehicle_path = f"{MATSIM_NS}vehicle[@id='2:car:0']/{MATSIM_NS}attributes"
+    off_attrs = off_root.find(vehicle_path)
+    on_attrs = on_root.find(vehicle_path)
+    catalogue_power = off_attrs.find(f"{MATSIM_NS}attribute[@name='engine_power_kw']")
+    assert catalogue_power.text == "88.0"
+    assert catalogue_power.get("class") == "java.lang.String"
+    assert [(a.get("name"), a.get("class"), a.text) for a in on_attrs] == [
+        (a.get("name"), a.get("class"), a.text) for a in off_attrs
+    ] + [
+        ("peak_power_kw", "java.lang.String", "160.0"),
+        ("peak_power_source", "java.lang.String", source),
+        ("engine_power_basis", "java.lang.String", "30_minute_power"),
+    ]
+    type_path = f"{MATSIM_NS}vehicleType"
+    assert [ET.tostring(t) for t in on_root.findall(type_path)] == [
+        ET.tostring(t) for t in off_root.findall(type_path)
+    ]
+
+
+@pytest.mark.parametrize("powertrain", ["bev", "phev"])
+def test_missing_peak_keeps_catalogue_power_and_basis(powertrain):
+    attrs = base._vehicle_attributes(
+        {"powertrain": powertrain, "engine_power_kw": 88.0, "peak_power_kw": np.nan,
+         "peak_power_source": "", "engine_power_basis": "catalogue_rated_power"},
+        base.GERMAN_VEHICLE_ATTRIBUTES,
+    )
+    assert attrs == {"powertrain": powertrain, "engine_power_kw": 88.0,
+                     "engine_power_basis": "catalogue_rated_power"}
+
+
 # --------------------------------------------------------------------------- #
 # 2. OFF byte-identical: legacy single default_car type + four attributes.
 # --------------------------------------------------------------------------- #
@@ -241,6 +284,16 @@ def _legacy_reference_xml(tmp_path):
 
 def test_off_legacy_fleet_is_byte_identical(tmp_path):
     df_types, df_vehicles = _legacy_fleet()
+    text, _ = _write_and_parse(tmp_path, df_types, df_vehicles)
+    assert text == _legacy_reference_xml(tmp_path)
+
+
+@pytest.mark.parametrize("unknown_peak", [np.nan, 0.0])
+def test_routing_placeholder_xml_omits_unknown_peak(tmp_path, unknown_peak):
+    df_types, df_vehicles = _legacy_fleet()
+    df_vehicles = df_vehicles.assign(
+        peak_power_kw=unknown_peak, peak_power_source="", engine_power_basis=""
+    )
     text, _ = _write_and_parse(tmp_path, df_types, df_vehicles)
     assert text == _legacy_reference_xml(tmp_path)
 

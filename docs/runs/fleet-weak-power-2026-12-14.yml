@@ -1,0 +1,70 @@
+id: fleet-weak-power-2026-12-14
+date: '2026-12-14'
+repository:
+  commit: 113628f2d6d49a44dbdd6d9713adca8cd41f53fb
+  branch: feature/i316-engine-power
+  notes: |
+    Replay in the original ADR-0239 checkout. For reproduction on the
+    integrated branch use a097ecec8921a8e4c625749e5549c7d71c702885 plus
+    braunschweig/data/kba/hsn_tsn.py, braunschweig/synthesis/vehicles/power.py
+    and scripts/build_mid_power.py from c15bb105eae04107259c3d6ccb5154e047beb3e1.
+    Those three files match the original feature commit.
+configuration:
+  notes: Direct sampler and matcher calls with seed 1234. No regional power contrast.
+sampling:
+  rate: unknown
+  scope: 400 synthetic cars in each of eight districts, 3200 cars in total.
+pipeline:
+  targets:
+  - braunschweig.synthesis.vehicles.cars.household
+  notes: Isolated engine attachment. No routing placeholders or simulation.
+classification:
+- ab_test
+- wiring_proof
+status:
+  execution: completed
+  notes: Historical implementation, before regional weighting and dated engine matching.
+source: |
+  Generate cars with tests.fleet_frames.make_fleet_cars(400, seed=1234).
+  Set household_id to index // 2 and vehicle_id to f"{index}:car:0".
+  Use the first result of sample_fleet(cars, "eqasim-data/data",
+  random_seed=1234, consistency_v2=True) for all three calls of
+  attach_hsn_tsn with random_seed=1234. Compare the parent matcher at
+  a097ecec8921a8e4c625749e5549c7d71c702885 with the feature matcher
+  without targets (OFF) and with PowerTargets.from_data_path (ON).
+  SHA-256 of local inputs under eqasim-data/data/braunschweig/kba
+  hsn_tsn_lookup.csv dcf59da5a7e5965ae8e7f94a2500048388f20356ae62b5e8b10739f3def6f5a1
+  derived/mid2023_power.csv d2de7b6cbed411af894c2700bb64fa78b6f54e01d11ba08ab0be9bc479ed6aba
+  MiD 2023 B1 v1.1 MiD2023_Autos.csv as recorded by the builder
+  e36130ba56bc717e8d73aa7af23caef59cb4fc863fc4d8bd20d52a9dd4a257c4
+  SHA-256 of frames written as UTF-8 CSV with header, LF and no index
+  cars 983ab454cc151344c4db6ca8ccd5083c93e4cc85728167b902292258fb3a4072
+  sampler output 48f8bf8a3a2d9332bcf05d0d1d6633e616c48641f883d474dd073cf3449f2603
+environment: Windows, eqasim Python 3.10.10
+validation:
+- metric: Catalogue match tiers, survey conditioning and changed engine records
+  reference: Same sampled fleet and catalogue across arms
+  result: |
+    Match tiers stayed fixed at 2803 exact, 3 model, 379 brand and 15 segment.
+    Of 394 weak matches, 369 used survey targets (189 segment and drive,
+    180 segment only). The other 25 lacked a target (12), informative
+    overlap (10) or a compatible pool (3). Of the 379 comparable records,
+    mean uncovered target mass was 5.2% and mean candidate coverage 99.7%.
+    The most frequently uncovered target bin was 180 to 600 kW (65 cars).
+    367 engine records changed. All 369 weighted six-field tuples (HSN, TSN,
+    kW, PS, displacement and fuel) occurred in the source catalogue.
+    Original input columns and all unweighted engine records stayed fixed.
+  artifact: braunschweig/data/kba/hsn_tsn.py
+- metric: Complete matcher output, including match tiers
+  reference: Parent version CSV with the same input frame
+  result: |
+    Parent and OFF were byte-identical. Both had LF CSV SHA-256
+    dd963c6895edaf24fc74a4ad7fcfa722c970192fe4dbfc61fa40069284786918.
+    ON including power_source had LF CSV SHA-256
+    7f9ebab90f2b2415ca37db8e9f1e3f4f5e2636ba4520d96eec0b52056f6c6256.
+  artifact: tests/fleet_frames.py
+issues:
+- '#316'
+decisions:
+- ADR-0239
+notes: The synthetic profiles establish matching mechanics only. They do not measure regional accuracy.

@@ -1,0 +1,24 @@
+# Additional German examples reviewed 2026-12-13 against the local catalogue and KBA SV 4.2 (2025-08-15).
+# ADAC supplies both ratings and type keys. For Golf VII the VW profile supplies the
+# maximum, joined by engine and model to the KBA electric or combustion rating.
+# Peak means electric maximum for BEVs and combined system power for hybrids.
+# Selected examples only. Do not extrapolate to other type codes or ratings.
+hsn,tsn,powertrain,engine_power_kw,peak_power_kw,source_url
+0603,BMS,bev,85,85,https://www.volkswagen-newsroom.com/en/vehicle-data-golf-7-profile-20039
+0603,BPH,phev,110,150,https://www.volkswagen-newsroom.com/en/vehicle-data-golf-7-profile-20039
+0603,CBP,bev,100,100,https://www.volkswagen-newsroom.com/en/vehicle-data-golf-7-profile-20039
+0603,CNC,phev,110,180,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/vw/tiguan/ii-facelift/318265/
+0603,CSL,phev,130,200,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/vw/tiguan/iii/345204/
+1889,ABX,bev,57,100,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/opel/corsa/f-facelift/345311/
+1889,ADD,bev,57,100,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/opel/mokka/b/315849/
+2222,ADL,bev,41,60,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/smart/fortwo/453-facelift/308869/
+2525,AAL,bev,57,100,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/opel/corsa/f-facelift/345311/
+2525,AAN,bev,57,100,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/opel/mokka/b/315849/
+5013,ALP,hybrid,73,100,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/toyota/auris/e18-facelift/250345/
+5013,AOF,hybrid,112,135,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/toyota/c-hr/x10-facelift/309736/
+7107,AFN,phev,99,165,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/mitsubishi/outlander/3generation-facelift-2/294125/
+7593,ARB,phev,110,150,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/cupra/formentor/1generation/332748/
+7593,ARH,phev,110,180,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/cupra/formentor/1generation/327060/
+7593,AUG,phev,130,200,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/cupra/formentor/1generation-facelift/345224/
+8004,AYB,phev,110,150,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/skoda/superb/4generation/334525/
+8004,AYE,phev,110,150,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/skoda/kodiaq/2generation/336169/

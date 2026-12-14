@@ -299,6 +299,15 @@ class HouseholdsWriter(XmlWriter):
         self.indent -= 1
         self._write_line('</members>')
 
+    def add_vehicles(self, vehicle_ids):
+        self._require_scope(self.HOUSEHOLD_SCOPE)
+        self._write_line('<vehicles>')
+        self.indent += 1
+        for vehicle_id in vehicle_ids:
+            self._write_line('<vehicleDefinitionId refId="%s" />' % escape(str(vehicle_id), {'"': '&quot;'}))
+        self.indent -= 1
+        self._write_line('</vehicles>')
+
     def add_income(self, income):
         self._require_scope(self.HOUSEHOLD_SCOPE)
         self._write_line('<income currency="CHF" period="month">%f</income>' % income)

@@ -1,0 +1,62 @@
+feature: household_vehicle_sharing
+title: Share real resident vehicles in MATSim
+area: fleet
+description: |
+  Native household vehicle references, a single personal entry per mode and the matching
+  eqasim coordination and physical handover modules for the experimental C1 workflow.
+  Optionally compare verified original respondents' usual car use in a restricted
+  neutral run. The offline comparison cannot set a production parameter.
+stages:
+- data.census.filtered
+- matsim.scenario.households
+- matsim.scenario.population
+- matsim.simulation.prepare
+pipelines:
+  popsim_mid: supported
+  popsim_open: not_used
+  simple_ipf_open: not_used
+lifecycle: experimental
+production:
+  enabled: false
+  flags:
+  - household_vehicle_sharing_enabled
+  - household_driver_preference_enabled
+introduced:
+  issue: 316
+  pr: null
+  adr: ADR-0241
+detail_doc: null
+code_paths:
+- braunschweig/matsim/scenario/households.py
+- braunschweig/matsim/scenario/population.py
+- braunschweig/matsim/simulation/household_vehicles.py
+- configs/overlays/test_household_sharing.yml
+- braunschweig/popsim/driver_preference.py
+- scripts/estimate_household_driver_preference.py
+- braunschweig/indicators/vehicle_events.py
+evidence:
+  tests:
+  - tests/test_household_vehicle_inventory.py
+  - tests/test_driver_preference.py
+  - tests/test_estimate_household_driver_preference.py
+  - tests/test_indicators.py
+  off_path_byte_identical:
+    claimed: false
+    note: The off path skips inventory export and config selection.
+  fallback_rate:
+    instrumented: false
+    note: Invalid inventory or a missing implementation stops the enabled scenario.
+  reference:
+    kind: none
+    note: The roster and actual household vehicle IDs are internal simulation contracts.
+validation:
+  state: unvalidated
+  runs: []
+  metric: null
+  note: Regional handovers have not yet been assessed.
+assessment:
+  status: pending
+  by: null
+  date: null
+  pending_reason: Requires matching Java and regional runs at the target scales.
+  source: ADR-0241

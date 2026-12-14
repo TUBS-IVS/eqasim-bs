@@ -86,3 +86,24 @@
   finding 3 fixed. (d) Add the drift as a flagged validator dimension without
   correcting it — reporting a known, correctable bias instead of correcting it.
 - **Issue / PR:** #277
+
+### 2026-12-13 · BEV-only model series (#316)
+
+In the KBA Modellreihen table, `bev_share` divides the BEV count by **all**
+registrations of the series. Exactly 1.0 therefore rules out every other
+drive for that stock. Using neutral weights for unreported fuels allowed
+gas on a brand fallback. Missing HSN/TSN families could bypass model
+weights entirely. Historical names such as Renault R4 can also identify
+an older combustion model in the catalogue.
+
+With `fleet_kba_bev_only_enabled` (default), the shared consistency-v2 draw
+restricts these series to BEV after capturing the original district target
+and before raking. Count them separately from family and brand hits. Mixed
+series, including shares just below one, keep the previous weights and
+catalogue rules. Missing model weights retain the existing fallback.
+Disabling the flag restores the previous draw.
+
+A district with more fixed BEVs than its target emits a warning. A zero
+target cannot remove a fixed car's sole option, so its BEV factor stays
+at one. The remaining drives still go through the district rake. The
+restriction applies to the observed reference stock for this scenario.

@@ -100,7 +100,57 @@ def _car(type_id, technology, size, concept, mode="car"):
                         engine=_ENGINE.format(technology=technology, size=size, concept=concept))
 
 
-def write_archive(output_path: Path, *, with_diesel: bool = False, sample_size: float | None = 0.1) -> Path:
+def write_car_events(archive, drives):
+    """Write (person, vehicle, start time, origin, entered links, end time) in event order."""
+    events = []
+    for person, car, start, origin, links, end in drives:
+        mode = "truck" if car == "v_truck" else "car"
+        driver = f'person="{person}"'
+        vehicle = f'vehicle="{car}"'
+        traffic = f'{driver} {vehicle} networkMode="{mode}" relativePosition="1.0"'
+        events.append((start, "departure", origin, f'{driver} legMode="{mode}"'))
+        events.append((start, "vehicle enters traffic", origin, traffic))
+        link = origin
+        for i, next_link in enumerate(links, 1):
+            events.append((start + i, "left link", link, vehicle))
+            events.append((start + i, "entered link", next_link, vehicle))
+            link = next_link
+        events.append((end, "vehicle leaves traffic", link, traffic))
+        events.append((end, "arrival", link, f'{driver} legMode="{mode}"'))
+    _gz(archive / "output_events.xml.gz", '<events version="1.0">\n' + "".join(
+        f'\t<event time="{time}" type="{kind}" link="{link}" {attrs} />\n'
+        for time, kind, link, attrs in sorted(events, key=lambda row: row[0])) + "</events>\n")
+
+
+def write_handover(archive):
+    _gz(archive / "output_households.xml.gz", """<households xmlns="http://www.matsim.org/files/dtd">
+    <household id="17">
+        <members><personId refId="A"/><personId refId="B"/></members>
+        <vehicles><vehicleDefinitionId refId="v_petrol"/></vehicles>
+        <attributes><attribute name="householdVehicleCountV1" class="java.lang.Integer">1</attribute></attributes>
+    </household>
+    <household id="18">
+        <members><personId refId="C"/></members>
+        <attributes><attribute name="householdVehicleCountV1" class="java.lang.Integer">0</attribute></attributes>
+    </household>
+    <household id="19"><members><personId refId="X"/></members></household>
+</households>""")
+    _gz(archive / "output_persons.csv.gz", """person;householdId;age;hasLicense;carAvailability;isOutside;subpopulation
+A;17;38;yes;some;false;
+B;17;35;yes;all;false;
+C;18;45;yes;none;false;
+X;19;50;yes;all;true;incommuter
+""")
+    write_car_events(archive, [
+        ("X", "v_default", 300, "2", ["1"], 350),
+        ("F", "v_truck", 400, "1", ["1"], 450),
+        ("A", "v_petrol", 85200, "2", ["1", "2"], 85800),
+        ("B", "v_petrol", 86700, "2", ["1"], 87000),
+    ])
+
+
+def write_archive(output_path: Path, *, with_diesel: bool = False, sample_size: float | None = 0.1,
+                  handover: bool = False) -> Path:
     """Write ``<output_path>/matsim_output`` and return it.
 
     ``sample_size`` is the rate the simulation ran with (config module ``eqasim``); ``None`` writes
@@ -130,4 +180,6 @@ def write_archive(output_path: Path, *, with_diesel: bool = False, sample_size: 
         for time, link, vehicle in _EVENTS) + "</events>\n")
     eqasim = "" if sample_size is None else _EQASIM_MODULE.format(sample_size=sample_size)
     (archive / "output_config.xml").write_text(_CONFIG.format(eqasim=eqasim), encoding="utf-8")
+    if handover:
+        write_handover(archive)
     return archive

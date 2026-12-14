@@ -1,0 +1,41 @@
+dataset: mid2023_regional_parking_charging
+title: Regional residential parking and charging access margins (MiD A8, A9, H10)
+provider: infas / BMDV, regional evaluation 7555
+vintage: MiD 2023 V2, September 2025
+geography: Grossraum Braunschweig including Wolfsburg
+crs: null
+roles:
+- calibration_target
+used_by:
+- braunschweig.synthesis.vehicles.cars.household
+acquisition:
+  method: committed
+  source: |
+    Six aggregate rows transcribed from mid2023_regional_report. Source SHA-256
+    in the CSV. Use PDF page 288 A8 (private ground including garage or carport)
+    and page 289 A9 (station, socket) for the battery-electric and plug-in hybrid
+    rows. Include the overall A8 row and page 29 H10 overall for car households.
+    Weights and percentages are rounded as published. No microdata are inferred.
+  script: null
+storage:
+  expected_path: eqasim-data/data/braunschweig/kba/derived/mid2023_regional_parking_charging.csv
+  committed: true
+  local_only: false
+verification:
+  verifier_entry: B21
+  notes: See ADR-0240 on the A9 base and tests/test_residential_parking.py.
+requirements:
+  synthesis: optional
+  matsim: not_needed
+  production: required
+licensing:
+  license: Aggregate percentages and bases from restricted infas result tables
+  restricted: false
+  redistribution: allowed
+  notes: The source PDF remains local and restricted.
+limitations: |
+  No household-level effective sample sizes are available. The approved exception
+  covers only the published regional margins. The PHEV base has 57 cars and
+  printed weight 23. The A9 base note conflicts with the printed case counts.
+  A_LADEN includes the vicinity of the home. It does not identify a wallbox.
+  Keep conditional survey support rules and SrV use thresholds unchanged.

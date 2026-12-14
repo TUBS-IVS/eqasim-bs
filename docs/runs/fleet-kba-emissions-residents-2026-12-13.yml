@@ -1,0 +1,145 @@
+id: fleet-kba-emissions-residents-2026-12-13
+date: '2026-12-13'
+repository:
+  commit: 38dea28c3962446eac5d6237440f748f80d50191
+  branch: feature/i316-household-fleet
+  notes: |
+    ADR-0245 baseline 7df8d5f43. Paired production paths with both consistency
+    v2 and Euro 6 substages enabled. After review at 8d5e18fe0, replayed
+    the final evidence lookup, Euro allocation and type creation on all
+    selected engines with the original Euro packets. Only the date source
+    column changed (12195 cars now show assignment+adac). The legacy guard
+    has no effect on the production configuration measured here.
+configuration:
+  base: configs/base_bs.yml
+  overlays:
+  - configs/overlays/test_100pct.yml
+  notes: |
+    Seed 1234. Toggle only fleet_kba_emissions_enabled. Keep B26 and B28,
+    the regional power control, final age matching and all upstream inputs fixed.
+sampling:
+  rate: 1.0
+  scope: 1100608 residents in 558281 households in all eight districts of Grossraum Braunschweig
+  notes: |
+    PopulationSim export dated 2026-06-30, as in the ADR-0245 replay.
+    Compare 579501 real household cars. Retain 552274 routing defaults only
+    for the table and file checks. Excludes freight, external commuters and transit.
+pipeline:
+  targets:
+  - braunschweig.synthesis.vehicles.cars.household
+  notes: |
+    Rebuild the household stage on the original export. No new MATSim run.
+classification:
+- ab_test
+status:
+  execution: completed
+  notes: Paired fleet comparison and vehicle-type translation. No emissions totals.
+source: |
+  Build the B29 snapshot using docs/registry/data/fleet_emissions.yml. Reuse the
+  export, local geography, RegioStaR, MiD B1 and B26/B28 files of
+  fleet-power-age-margins-residents-2026-12-13. Use scripts/replay_fleet_variant_power.py
+  with --baseline PRIOR/on.parquet --no-kba-emissions --output OFF and then
+  --baseline OFF/on.parquet --output ON. PRIOR is the ADR-0245 file. For byte
+  checks retain both complete frames from household.execute before filtering
+  placeholders. Write those frames with matsim.scenario.vehicles.write_vehicles.
+  For the three-way comparison pass the enabled final model records to
+  attach_hsn_tsn with the corrected catalogue and no supported_groups callback.
+  Keep all individual records local.
+environment: Windows, eqasim Python 3.10.10, pandas 1.5.3, NumPy 1.23.5
+validation:
+- metric: Comparable technical conflicts per car
+  reference: |
+    KBA SV 2.2.1, SV 1 and ADR-0246, applied separately to both inventories.
+    Use each arm's own ADAC matches. Restrict to exact, compatible, dated keys
+    with reviewed groups. A conflict means the effective label falls outside
+    that car's set. An unresolved label counts as unsupported in this measure.
+  result: |
+    Of 440002 vehicle IDs with usable evidence in both arms, 160621 (36.50%)
+    conflicted before and 44745 (10.17%) after. Of the latter 312 had been
+    compatible before the changes to fuel eligibility and engine choice.
+    Among 409384 comparable petrol and diesel cars, 159145 fell to 43350.
+    Comparable coverage increased from 440456 to 441365 across all drives,
+    gaining 1363 cars and losing 454. Across each arm's own support, conflicts
+    moved from 160686 to 44905.
+  artifact: braunschweig/synthesis/vehicles/emission_evidence.py
+  notes: |
+    With corrected fuels but no Euro preference, 161491 of 441365 conflicted.
+    At unchanged catalogue kW, peak kW and tier, 23516 whole engine replacements
+    reduced this to 137975. The constrained Euro exchanges resolved another
+    93070 without a new conflict on these engines. Thirteen stocks were rolled
+    back. Of the final compatible assignments 124726 had a unique code, 66619
+    several codes in one group, and 205115 multiple groups. No hard choice for
+    138136 cars, including 6740 with incomplete mappings and 1809 future-only.
+- metric: Fuel consistency and model dates
+  reference: SV 4.2, SV 2.2.1 and the local B26 and B28 snapshots
+  result: |
+    Of 1920 SV 4.2 keys 1917 agreed and three lacked comparable evidence.
+    No disputed official key. The corrected view changed 122 distinct
+    catalogue fuel labels relative to B26. The ADAC match grew from 136 to
+    137 dated keys with 47 unambiguous ratings and ten blocks in both arms.
+    Fleet fuel disagreements on known drives fell from 26 to zero (13 hybrid
+    versus petrol, eight gas versus petrol and five petrol versus gas).
+    No ordinary hybrid versus plug-in inversion in either arm. Both had
+    547781 exact matches. Dated exact matches grew from 544048 to 544556.
+  artifact: braunschweig/data/kba/hsn_tsn.py
+  notes: |
+    Of 544556 dated matches, 453576 relied on assignment proxies. These are
+    not observed registrations. Official evidence is missing for many engines.
+- metric: Stock conservation and power diagnostics
+  reference: Realised ADR-0245 stock and MiD B1 / regional A7.2 as in the preceding run
+  result: |
+    Identical households, owners, IDs, age bands, segments, drives, parking
+    and charging outcomes per car. Model counts by district, segment and
+    drive were unchanged. Within district, segment, drive and economic status,
+    headline counts by age and total substage and vehicle-type counts matched.
+    109061 effective Euro labels and 109041 HBEFA type assignments changed.
+    Across the 518890 petrol and diesel cars the age/drive mean absolute
+    error moved from 3.004 to 3.038 kW and class total variation from
+    3.723% to 3.725%. Shares at or above 100 kW moved from 26.781% to
+    26.769% for petrol and 64.598% to 64.587% for diesel, against published
+    targets of 26.804% and 64.583%.
+  artifact: scripts/replay_fleet_variant_power.py
+  notes: |
+    The upstream eligibility and pool changes affected 24375 catalogue ratings.
+    The isolated Euro preference affected zero ratings. Available peak or
+    system ratings were 5613 to 5613 of 24115 BEVs, 2624 to 2401 of 8954
+    plug-ins and 1406 to 1116 of 22934 ordinary hybrids. Reviewed ratings
+    went from 7423 to 7221 and additional unambiguous ADAC ratings from
+    2220 to 1909. Maintain missing ratings without imputation.
+- metric: Writer equivalence and post-run key coverage
+  reference: Baseline tables and full uncompressed MATSim vehicle XML, existing HBEFA 5.1 crosswalk
+  result: |
+    The disabled path reproduced all 14 columns of the ADR-0245 paired file
+    and both complete household tables byte for byte in the same environment.
+    Both uncompressed XML outputs contained 1357525192 bytes, SHA-256
+    cf6120e23b9c9cf386108033ce5f4fd72cca2c0c5a6ace8c0d96dea640bf5eea.
+    All 90 enabled resident types representing 579501 cars survived the
+    writer and technology translation and have a warm crosswalk entry.
+  artifact: matsim/scenario/vehicles.py
+  notes: |
+    No matching licensed cold tables for a paired emissions run were available.
+    No claim about vehicle-km, CO2, NOx or particles. The existing factors
+    pool 530 diesel plug-ins with petrol plug-ins and assign ordinary hybrids
+    including 6693 diesel hybrids to petrol Euro 6. The CNG proxy covers 1773
+    identified LPG bifuel cars. The audit retains these distinctions.
+features:
+  note: |
+    Concurrent paired Windows runs, elapsed household.execute and process peak
+    working set, including upstream input memory. OFF 317.6 s and 2504876032
+    bytes. ON 336.2 s and 2749054976 bytes. Indicative single measurements.
+artifacts:
+- scripts/build_fleet_emissions.py
+- scripts/replay_fleet_variant_power.py
+- tests/test_fleet_emissions.py
+- tests/test_emission_assignment.py
+issues:
+- '#316'
+decisions:
+- ADR-0245
+- ADR-0246
+notes: |
+  B29 SHA-256 81f437a85d0c22e167957858faf0e4740618ffb856672fffb9352e331ff2c966.
+  The two PDF digests and reviewed stage mapping are in the snapshot builder.
+  85080 input rows, 48 without codes, 35679 distinct coded combinations.
+  This is a technical consistency check on synthetic vehicles. No independent
+  validation against actual household-level registrations.
