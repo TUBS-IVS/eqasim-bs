@@ -136,7 +136,8 @@ def test_regional_power_full_stock_guard(tmp_path):
         return attach_hsn_tsn(cars, lookup=lookup, random_seed=1234, power_targets=targets)
 
     before = attach(fleet, national)
-    after = attach(fleet, regional)
+    report = {}
+    after = attach_hsn_tsn(fleet, lookup=lookup, random_seed=1234, power_targets=regional, report=report)
     strong = before.hsn_tsn_match_tier.isin(["exact", "model"])
     diesel = fleet.powertrain.eq("diesel")
     mixed = fleet.brand.eq("FORD")
@@ -157,6 +158,10 @@ def test_regional_power_full_stock_guard(tmp_path):
     new_share = after.loc[~diesel, "engine_power_kw"].ge(100).mean()
     assert abs(new_share - 26 / 97) < abs(old_share - 26 / 97)
     changed = after.tsn.ne(before.tsn)
+    assert report["regional"]["diesel"]["accepted"] is False
+    assert report["regional"]["diesel"]["changed"] == 0
+    assert report["regional"]["petrol"]["accepted"] is True
+    assert report["regional"]["petrol"]["changed"] == changed.sum() > 0
     assert not after.loc[changed, "hsn_tsn_match_tier"].isin(["exact", "model"]).any()
     actual = after.loc[changed, ["hsn", "tsn", "engine_power_kw", "engine_power_ps",
                                  "displacement_ccm", "fuel_detail"]]

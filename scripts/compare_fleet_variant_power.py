@@ -7,6 +7,7 @@ import logging
 import sys
 from hashlib import sha256
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import numpy as np
 import pandas as pd
@@ -27,18 +28,19 @@ from scripts.build_mid_power import SOURCE_NAME
 def run(enabled, copies, seed):
     """Repeat the real stage test scenario with distinct household and person IDs."""
     # ADR-0242 assesses engine choice at fixed models, before ADR-0243.
-    ctx = _stub({"random_seed": seed, "fleet_variant_age_power_enabled": enabled,
-                 "fleet_model_age_matching_enabled": False})
-    for key, rows in ctx._stages.items():
-        if "household_id" not in rows:
-            continue
-        frame = rows.iloc[np.tile(np.arange(len(rows)), copies)].reset_index(drop=True)
-        index = np.repeat(np.arange(copies), len(rows))
-        frame["household_id"] += 4 * index
-        if "person_id" in rows:
-            frame["person_id"] += 1000 * index
-        ctx._stages[key] = frame
-    _, df = hh.execute(ctx)
+    with TemporaryDirectory() as output:
+        ctx = _stub({"random_seed": seed, "fleet_variant_age_power_enabled": enabled,
+                     "fleet_model_age_matching_enabled": False}, path=output)
+        for key, rows in ctx._stages.items():
+            if "household_id" not in rows:
+                continue
+            frame = rows.iloc[np.tile(np.arange(len(rows)), copies)].reset_index(drop=True)
+            index = np.repeat(np.arange(copies), len(rows))
+            frame["household_id"] += 4 * index
+            if "person_id" in rows:
+                frame["person_id"] += 1000 * index
+            ctx._stages[key] = frame
+        _, df = hh.execute(ctx)
     digest = sha256(df.to_csv(index=False).encode()).hexdigest()
     print(f"enabled={enabled} csv_sha256={digest}")
     return df.loc[df.type_id.ne("default_car")].copy()

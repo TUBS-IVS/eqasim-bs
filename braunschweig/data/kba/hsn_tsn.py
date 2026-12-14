@@ -1025,6 +1025,7 @@ def attach_hsn_tsn(df_vehicles: pd.DataFrame,
                    strict_matching: bool = False,
                    variant_targets: Optional[VariantTargets] = None,
                    supported_groups: Optional[Callable[[VariantKey, str], tuple[str, ...]]] = None,
+                   report: Optional[dict] = None,
                    ) -> pd.DataFrame:
     """Attach the five HSN/TSN engine columns to every fleet vehicle.
 
@@ -1271,7 +1272,7 @@ def attach_hsn_tsn(df_vehicles: pd.DataFrame,
                 for i, record in changes.items():
                     regional_kw[i] = record.power_kw
         draws = variant_targets.draws(variant_groups, records, random_seed, power_sources,
-                                     regional_rates, regional_kw=regional_kw)
+                                     regional_rates, regional_kw=regional_kw, report=report)
         for i, pool, j, alternative in draws:
             drive = records[i]["powertrain"]
             store_record(i, _record_at(pool, j, row_fuel=True), drive)
@@ -1281,17 +1282,21 @@ def attach_hsn_tsn(df_vehicles: pd.DataFrame,
                     proposals[drive][i] = _record_at(pool, alternative, row_fuel=True)
 
     if regional_rates:
+        regional = {}
         baseline_kw = np.asarray(power_kw)
         for drive, (target, _) in regional_rates.items():
             mask = df_vehicles["powertrain"].eq(drive).to_numpy(dtype=bool, na_value=False)
-            if _accept_regional_power(drive, target, mask, baseline_kw, proposals[drive], eligible[drive]):
+            if _accept_regional_power(drive, target, mask, baseline_kw, proposals[drive], eligible[drive],
+                                      report=regional):
                 for i, alternative in proposals[drive].items():
                     store_record(i, alternative, drive)
+        if report is not None:
+            report["regional"] = regional
 
     if variant_targets is not None:
         if supported_groups is not None:
             for i, pool, j in variant_targets.replacements(
-                    variant_groups, records, random_seed, hsn, tsn, power_kw, supported_groups):
+                    variant_groups, records, random_seed, hsn, tsn, power_kw, supported_groups, report=report):
                 store_record(i, _record_at(pool, j), records[i]["powertrain"])
         variant_targets.label_periods(power_sources, tier, hsn, tsn, power_kw, records)
 
@@ -1306,12 +1311,12 @@ def attach_hsn_tsn(df_vehicles: pd.DataFrame,
     if power_targets is not None:
         out["power_source"] = power_sources
         _log_power_sources(power_sources, compared, target_coverage, candidate_coverage,
-                           uncovered_bins)
+                           uncovered_bins, report=report)
 
     # Log the per-vehicle tier rates from the attached column (authoritative;
     # independent of the lookup's own internal counter, which the spec-cache
     # short-circuits on repeats).
-    _log_tier_rates_from_column(tier, lookup._unmapped_brands)
+    _log_tier_rates_from_column(tier, lookup._unmapped_brands, report=report)
 
     if not keep_tier:
         out = out.drop(columns="hsn_tsn_match_tier")
@@ -1319,11 +1324,14 @@ def attach_hsn_tsn(df_vehicles: pd.DataFrame,
 
 
 def _accept_regional_power(drive: str, target: float, mask: np.ndarray, power_kw: np.ndarray,
-                           proposals: dict[int, EngineRecord], eligible: int) -> bool:
+                           proposals: dict[int, EngineRecord], eligible: int, *, report=None) -> bool:
     """Compare one paired proposal against the full drive stock, including strong matches."""
     valid = mask & np.isfinite(power_kw) & (power_kw > 0)
     n = int(valid.sum())
     if not n:
+        if report is not None:
+            report[drive] = dict(valid=0, eligible=eligible, proposed_changes=len(proposals),
+                                 accepted=False, changed=0)
         if mask.any():
             logger.warning("[fleet_power] regional %s: no valid power records", drive)
         return False
@@ -1336,6 +1344,9 @@ def _accept_regional_power(drive: str, target: float, mask: np.ndarray, power_kw
     midpoint = (baseline + proposed) / (2 * n)
     accepted = ((proposed > baseline and target > midpoint)
                 or (proposed < baseline and target < midpoint))
+    if report is not None:
+        report[drive] = dict(valid=n, eligible=eligible, proposed_changes=len(proposals),
+                             accepted=bool(accepted), changed=len(proposals) if accepted else 0)
     logger.info("[fleet_power] regional %s: valid=%d baseline=%.3f%% proposal=%.3f%% target=%.3f%% "
                 "eligible=%d proposed_changes=%d accepted=%s changed=%d",
                 drive, n, 100 * baseline / n, 100 * proposed / n, 100 * target,
@@ -1362,8 +1373,10 @@ def _power_weights(targets: PowerTargets, pool: Optional[VariantPool],
 
 def _log_power_sources(sources: list[str], compared: int,
                        target_coverage: float, candidate_coverage: float,
-                       uncovered_bins: Counter) -> None:
+                       uncovered_bins: Counter, *, report=None) -> None:
     counts = Counter(sources)
+    if report is not None:
+        report["power_sources"] = dict(counts)
     conditioned = counts["mid_segment_powertrain"] + counts["mid_segment"]
     fallback = sum(count for source, count in counts.items() if source.startswith("legacy_"))
     weak = conditioned + fallback
@@ -1383,13 +1396,15 @@ def _log_power_sources(sources: list[str], compared: int,
          f"{candidate_coverage / compared:.1%}" if compared else "n/a", uncovered_ranges)
 
 
-def _log_tier_rates_from_column(tier: list[str], unmapped: Counter) -> None:
+def _log_tier_rates_from_column(tier: list[str], unmapped: Counter, *, report=None) -> None:
     """Log per-vehicle tier rates computed from the attached tier column."""
     total = len(tier)
+    counts = Counter(tier)
+    if report is not None:
+        report["tiers"] = dict(counts)
     if total == 0:
         logger.info("[hsn_tsn] no vehicles matched (empty fleet).")
         return
-    counts = Counter(tier)
     exact = counts.get("exact", 0)
     model = counts.get("model", 0)
     brand = counts.get("brand", 0)

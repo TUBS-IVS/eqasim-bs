@@ -755,46 +755,51 @@ def configure(context):
 
 def validate(context):
     """Hash the consumed empirical inputs, including local replacements in the same path."""
-    inputs = []
+    tables = []
+    local_inputs = []
     if context.config("fleet_model_enabled"):
         if context.config("fleet_holder_enabled"):
-            inputs.extend(holder.HOLDER_FILES)
+            tables.extend(holder.HOLDER_FILES)
         if context.config("fleet_area_age_enabled") and context.config("fleet_consistency_v2"):
-            inputs.append(age_assignment.TABLE)
+            tables.append(age_assignment.TABLE)
         if context.config("fleet_hsn_tsn_attributes") and context.config("fleet_model_brands"):
             if context.config("fleet_strict_engine_matching_enabled"):
-                inputs.append(power.PLUG_IN_POWER_FILE)
+                tables.append(power.PLUG_IN_POWER_FILE)
             if context.config("fleet_power_conditioning_enabled"):
-                inputs.append(power.POWER_TARGETS_RELATIVE_PATH.name)
+                local_inputs.append(power.POWER_TARGETS_RELATIVE_PATH.name)
                 if (context.config("fleet_strict_engine_matching_enabled")
                         and context.config("fleet_variant_age_power_enabled")):
                     if context.config("fleet_model_age_matching_enabled"):
-                        inputs.extend([variant_power.MODEL_TABLE, power.PLUG_IN_SUPPLEMENT])
+                        local_inputs.append(variant_power.MODEL_TABLE)
+                        tables.append(power.PLUG_IN_SUPPLEMENT)
                         if context.config("fleet_adac_catalogue_enabled"):
-                            inputs.append(adac.TABLE)
+                            local_inputs.append(adac.TABLE)
                         if context.config("fleet_consistency_v2") and context.config("fleet_kba_emissions_enabled"):
-                            inputs.append(vehicle_emissions.TABLE)
+                            local_inputs.append(vehicle_emissions.TABLE)
                     else:
-                        inputs.append(variant_power.TABLE)
+                        local_inputs.append(variant_power.TABLE)
                 if context.config("fleet_regional_power_enabled"):
-                    inputs.append(power.REGIONAL_POWER_FILE)
+                    tables.append(power.REGIONAL_POWER_FILE)
         if context.config("fleet_home_parking_charging_enabled"):
-            inputs.extend(residential_parking.PARKING_FILES)
+            tables.extend(residential_parking.PARKING_FILES)
             if context.config("fleet_regional_parking_charging_enabled"):
-                inputs.append(residential_parking.REGIONAL_FILE)
+                tables.append(residential_parking.REGIONAL_FILE)
                 if context.config("fleet_district_parking_enabled"):
-                    inputs.append(residential_parking.DISTRICT_FILE)
+                    tables.append(residential_parking.DISTRICT_FILE)
     token = synpp_tokens.source_token(
         _HELPER_MODULES, _DEFERRED_HELPER_MODULE_NAMES,
         stage_label=__name__ + ".validate()")
-    if inputs:
+    if tables or local_inputs:
         override = context.config("kba_fleet_paths")
         root = Path(override if override is not None else context.config("data_path"))
+        derived = root / fleet_tables.KBA_SUBDIR
+        # Git may convert line endings on checkout. Local builds retain byte identity.
         token["fleet_inputs"] = {
-            name: synpp_tokens.input_file_sha256(root / fleet_tables.KBA_SUBDIR / name, name)
-            for name in inputs
+            name: synpp_tokens.text_file_sha256(derived / name) for name in tables
+        } | {
+            name: synpp_tokens.input_file_sha256(derived / name, name) for name in local_inputs
         }
-        if power.PLUG_IN_POWER_FILE in inputs:
+        if power.PLUG_IN_POWER_FILE in tables:
             catalogue = root / hsn_tsn.HSN_TSN_RELATIVE_PATH
             token["fleet_inputs"][catalogue.name] = synpp_tokens.input_file_sha256(catalogue, catalogue.name)
     return token
@@ -962,15 +967,20 @@ def execute(context):
 
     # Only the actual stock passes through the survey models. Routing placeholders
     # are appended below, after all household and vehicle decisions.
+    report = {"cars": len(df_spec)}
     if draw_holder:
         df_spec = holder.apply_holder(df_spec, fleet_data_path, random_seed)
+        report["holder"] = df_spec.attrs["holder_summary"]
     if context.config("fleet_area_age_enabled") and consistency_v2:
-        df_spec = age_assignment.apply_area_age(df_spec, fleet_data_path, random_seed)
+        report["area_age"] = {}
+        df_spec = age_assignment.apply_area_age(
+            df_spec, fleet_data_path, random_seed, report=report["area_age"])
     if draw_parking:
+        report["home_parking"] = {}
         df_spec["building_type_3class"] = _residential_context(
             df_spec, context.stage("synthesis.population.sampled"))
         df_spec = residential_parking.apply_home_parking(
-            df_spec, fleet_data_path, random_seed,
+            df_spec, fleet_data_path, random_seed, report=report["home_parking"],
             regional_targets=context.config("fleet_regional_parking_charging_enabled"),
             district_targets=context.config("fleet_district_parking_enabled"),
             socket_unknown=context.config("fleet_socket_location_unknown_enabled"))
@@ -982,7 +992,6 @@ def execute(context):
     # brand/model columns; skipped (with a logged note) when brands are off so
     # the matcher never keys on empty brand/model strings. The match-tier rates
     # are logged by attach_hsn_tsn (no-silent-fallback rule).
-    report = None
     placeholder_specs = None
     if hsn_tsn_attributes:
         if not model_brands:
@@ -1029,9 +1038,12 @@ def execute(context):
                     if codes is not None:
                         evidence = emission_evidence.Evidence(
                             codes, variants, substages=euro6_substage)
-                    df_spec = model_age.match_models(df_spec, variants, lookup, random_seed)
+                    report["model_age"] = {}
+                    df_spec = model_age.match_models(
+                        df_spec, variants, lookup, random_seed, report=report["model_age"])
+            report["engines"] = {}
             df_spec = hsn_tsn.attach_hsn_tsn(
-                df_spec, data_path=fleet_data_path, random_seed=random_seed,
+                df_spec, data_path=fleet_data_path, random_seed=random_seed, report=report["engines"],
                 keep_tier=keep_tier or strict, power_targets=targets, strict_matching=strict,
                 variant_targets=variants, lookup=lookup,
                 supported_groups=evidence.groups if evidence is not None else None)
@@ -1039,14 +1051,13 @@ def execute(context):
                 # The completed regional draw supplies the age and power controls.
                 matches = evidence.for_cars(df_spec)
                 before = emission_evidence.labels(df_spec)
-                move_groups = None
-                if context.config("fleet_euro_cross_age_enabled"):
-                    move_groups = [m.move_groups for m in matches]
-                    report = {}
+                cross_age = context.config("fleet_euro_cross_age_enabled")
+                move_groups = [m.move_groups for m in matches] if cross_age else None
+                report["euro_first_pass"] = {}
                 df_spec, df_vehicle_types = emission_assignment.reconcile(
                     df_spec, [m.groups for m in matches], random_seed, size_map=size_map,
-                    move_groups=move_groups, report=report)
-                if report is not None and context.config("fleet_euro_variant_exchange_enabled"):
+                    move_groups=move_groups, report=report, first_pass=report["euro_first_pass"])
+                if cross_age and context.config("fleet_euro_variant_exchange_enabled"):
                     # Preserve the numeric routing defaults from the original catalogue draw.
                     placeholder_specs = df_spec[["engine_power_kw", "engine_power_ps", "displacement_ccm"]].copy()
                     report["variant_exchange"] = emission_variants.exchange(
@@ -1079,10 +1090,9 @@ def execute(context):
     df_vehicle_types, df_vehicles = _add_default_cars_for_non_owners(
         df_vehicle_types, df_vehicles, df_persons, placeholder_specs=placeholder_specs)
 
-    if report is not None:
-        with (Path(context.path()) / "household_report.json").open("w", encoding="utf-8") as handle:
-            json.dump(report, handle, indent=2, sort_keys=True)
-            handle.write("\n")
+    with (Path(context.path()) / "household_report.json").open("w", encoding="utf-8") as handle:
+        json.dump(report, handle, indent=2, sort_keys=True, allow_nan=False)
+        handle.write("\n")
 
     return df_vehicle_types, df_vehicles
 

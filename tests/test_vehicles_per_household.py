@@ -341,7 +341,7 @@ def test_fleet_age_income_coupling_off_produces_flat_age(sampler):
     )
 
 
-def test_sample_fleet_receives_age_income_coupling_kwarg(monkeypatch):
+def test_sample_fleet_receives_age_income_coupling_kwarg(monkeypatch, tmp_path):
     """execute() must thread age_income_coupling into sample_fleet.
 
     Patches fleet.sample_fleet to capture keyword arguments, then verifies
@@ -378,6 +378,9 @@ def test_sample_fleet_receives_age_income_coupling_kwarg(monkeypatch):
         """Minimal execute-phase context that serves a canned config and real stages."""
         def __init__(self, age_income_coupling: bool):
             self._coupling = age_income_coupling
+
+        def path(self):
+            return tmp_path
 
         def config(self, key: str):
             defaults = {

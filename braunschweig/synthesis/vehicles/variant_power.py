@@ -272,7 +272,7 @@ class VariantTargets:
                 if (baseline > 0).all():
                     row.regional_factors = proposal / baseline
 
-    def draws(self, groups, records, seed, sources, regional_rates, *, regional_kw=None):
+    def draws(self, groups, records, seed, sources, regional_rates, *, regional_kw=None, report=None):
         """Yield complete catalogue row indices for groups of exact matches."""
         counts = Counter()
         mixed = defaultdict(Counter)
@@ -341,6 +341,9 @@ class VariantTargets:
         fallback = counts["no_overlap"] + counts["no_stock_period"]
         age_specific = counts["mid_age"] + counts["mid_drive_age"]
         survey = age_specific + counts["mid_pooled"]
+        if report is not None:
+            report["variants"] = dict(exact=total, stock=total - fallback, fallback=fallback,
+                                      sources=dict(counts), age_specific=age_specific, adjustable=survey)
         emit = logger.warning if fallback > total / 2 or counts["mid_pooled"] > survey / 2 else logger.info
         emit("[fleet_variants] exact=%d stock=%d (%.1f%%) fallback=%d (%.1f%%) "
              "sources=%s age-specific=%d/%d adjustable (%.1f%%)", total, total - fallback,
@@ -348,12 +351,15 @@ class VariantTargets:
              dict(counts), age_specific, survey, 100 * age_specific / max(survey, 1))
         for drive, support in mixed.items():
             n = sum(support.values())
+            if report is not None:
+                report.setdefault("mixed_fuels", {})[drive] = dict(
+                    multiple_dated=n - support[0] - support[1], one_dated=support[1], undated=support[0])
             emit = logger.warning if support[0] > n / 2 else logger.info
             emit("[fleet_variants] %s mixed fuels=%d multiple dated=%d one dated=%d "
                  "undated=%d (%.1f%%)", drive, n, n - support[0] - support[1], support[1],
                  support[0], 100 * support[0] / n)
 
-    def replacements(self, groups, records, seed, hsn, tsn, kw, supported_groups):
+    def replacements(self, groups, records, seed, hsn, tsn, kw, supported_groups, *, report=None):
         """Resolve Euro conflicts after the regional decision, at fixed catalogue kW."""
         allowed = cache(supported_groups)
         counts = Counter()
@@ -399,6 +405,9 @@ class VariantTargets:
                     yield i, pool, j
         n = sum(counts.values())
         fallback = counts["unresolved"] + counts["no_alternative"]
+        if report is not None:
+            report["euro_choices"] = {key: counts[key] for key in
+                                      ("compatible", "replaced", "unresolved", "no_alternative")}
         emit = logger.warning if fallback > n / 2 else logger.info
         emit("[fleet_variants] dated conventional=%d Euro choices=%s retained without "
              "support=%d (%.1f%%)", n, dict(counts), fallback, 100 * fallback / max(n, 1))

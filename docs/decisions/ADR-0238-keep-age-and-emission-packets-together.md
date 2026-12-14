@@ -44,11 +44,8 @@ exceeds zero. The interval uses 500 bootstrap resamples of holdout households,
 with vehicle weights, conditional on the fitted training tables. Split and
 resampling each start at seed 1234. Refit supported ratios on all responses.
 
-| Refinement | Eligible holdout cars scored | Weight coverage | Effective households | Gain | 95% interval |
-|---|---:|---:|---:|---:|---:|
-| RegioStaR7 | 46,846 / 57,503 | 78.67% | 8,446 | −0.001157 | −0.002150 to 0.000015 |
-| Holder within fuel | 16,548 / 18,766 | 90.86% | 2,572 | 0.025902 | 0.020404 to 0.030842 |
-| Additional segment detail for holders | 14,890 / 18,704 | 82.77% | 2,406 | 0.000406 | −0.000336 to 0.001175 |
+The [household holdout and refit](../runs/fleet-age-holdout-2026-12-14.yml)
+records coverage, gains, confidence intervals and the digest of the rebuilt table.
 
 The builder retains **holder within fuel**. RegioStaR7 and additional segment
 detail stay neutral in this release. Without holder information there is no

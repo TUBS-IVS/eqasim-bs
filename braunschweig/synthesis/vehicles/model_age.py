@@ -51,9 +51,11 @@ def _assign(current, masks, n_categories=len(AGE_BAND_LABELS), *, preferred=None
     return destination
 
 
-def match_models(cars, targets, lookup, seed):
+def match_models(cars, targets, lookup, seed, *, report=None):
     """Exchange model records within district, segment and drive. Leave weak pools fixed."""
     if cars.empty:
+        if report is not None:
+            report.update(cars=0, exact=0, weak_or_other=0, conflicts=0, moved=0, unresolved=0, supported=0)
         return cars
     age = pd.Categorical(cars.age_band, categories=AGE_BAND_LABELS).codes.astype(int)
     if (age < 0).any() or cars.kreis_ags5.isna().any() or not cars.vehicle_id.is_unique:
@@ -91,6 +93,9 @@ def match_models(cars, targets, lookup, seed):
     unsupported = (masks[donor] & (1 << age)) == 0
     unresolved = int(unsupported.sum()) - (len(cars) - exact)
     initial = int(((masks & (1 << age)) == 0).sum()) - (len(cars) - exact)
+    if report is not None:
+        report.update(cars=len(cars), exact=exact, weak_or_other=len(cars) - exact,
+                      conflicts=initial, moved=moved, unresolved=unresolved, supported=exact - unresolved)
     emit = logger.warning if unsupported.sum() > len(cars) / 2 else logger.info
     emit("[fleet_model_age] total=%d exact=%d weak_or_other=%d conflicts=%d moved=%d (%.1f%%) "
          "unresolved=%d (%.1f%% of exact) supported=%d (%.1f%%)", len(cars), exact,

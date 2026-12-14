@@ -46,7 +46,8 @@ evidence:
     note: The registered MiD aggregate is a local model input. The holdout measures the resolution of that input on survey response support.
 validation:
   state: unvalidated
-  runs: []
+  runs:
+  - fleet-weak-power-2026-12-14
   metric: null
   note: No comparison to an independent observed regional fleet has been recorded.
 assessment:

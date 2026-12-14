@@ -109,7 +109,7 @@ def _cross_age(cars, stocks, donor, group, full, dated, report):
         )
 
 
-def _allocate(cars, age, head, sub, allowed, seed, move_groups, report):
+def _allocate(cars, age, head, sub, allowed, seed, move_groups, report, first_pass):
     """Reconcile headlines and substages before any dated cross-age exchange."""
     n = len(cars)
     full, head_masks, sub_masks, dated = _support(cars, allowed, move_groups)
@@ -148,16 +148,23 @@ def _allocate(cars, age, head, sub, allowed, seed, move_groups, report):
                 donor[rows] = rows
                 rejected += 1
 
-    if dated is not None:
-        _cross_age(cars, stocks, donor, group, full, dated, report)
-
     frozen = np.count_nonzero(full == 0)
     unresolved = np.count_nonzero((full != 0) & ((full & packet[donor]) == 0))
+    moved = np.count_nonzero(packet != packet[donor])
+    if first_pass is not None:
+        first_pass.update(cars=n, supported=n - frozen - unresolved, frozen=frozen,
+                          conflicts=int(conflicts.sum()), moved=moved, rejected_stocks=rejected,
+                          unresolved=unresolved)
+    if dated is not None:
+        _cross_age(cars, stocks, donor, group, full, dated, report)
+        unresolved = np.count_nonzero((full != 0) & ((full & packet[donor]) == 0))
+        moved = np.count_nonzero(packet != packet[donor])
+
     supported = n - frozen - unresolved
     emit = logger.warning if supported < n / 2 else logger.info
     emit("[fleet_emission] cars=%d supported=%d (%.1f%%) frozen=%d (%.1f%%) conflicts=%d "
          "moved=%d rejected_stocks=%d unresolved=%d (%.1f%%)", n, supported, 100 * supported / n,
-         frozen, 100 * frozen / n, conflicts.sum(), np.count_nonzero(packet != packet[donor]),
+         frozen, 100 * frozen / n, conflicts.sum(), moved,
          rejected, unresolved, 100 * unresolved / n)
     return donor, group[donor]
 
@@ -181,7 +188,7 @@ def _rebuild_types(cars, groups, size_map):
     return types.drop_duplicates("type_id", ignore_index=True)
 
 
-def reconcile(cars, allowed, seed, size_map=None, *, move_groups=None, report=None):
+def reconcile(cars, allowed, seed, size_map=None, *, move_groups=None, report=None, first_pass=None):
     """Return a copy of the real cars and their HBEFA types before routing defaults.
 
     Each positional tuple in allowed lists compatible groups. An empty tuple
@@ -189,7 +196,8 @@ def reconcile(cars, allowed, seed, size_map=None, *, move_groups=None, report=No
 
     Supplying aligned move_groups enables a second, cross-age exchange for
     petrol and diesel. Only these dated subsets may be new destinations.
-    If provided, report receives aggregate changes relative to the first pass.
+    If provided, first_pass receives counts before the optional cross-age exchange.
+    The existing report records only the changes made by that exchange.
     The covered petrol and diesel cars split into conflicts_before and credited
     labels. The latter include those without a dated match (credited_only).
     Blocked conflicts have no dated group at all and remain in conflicts_after.
@@ -197,6 +205,9 @@ def reconcile(cars, allowed, seed, size_map=None, *, move_groups=None, report=No
     if cars.empty and not len(allowed):
         if move_groups is not None and len(move_groups):
             raise ValueError("Expected one move group tuple per car")
+        if first_pass is not None:
+            first_pass.update(cars=0, supported=0, frozen=0, conflicts=0, moved=0,
+                              rejected_stocks=0, unresolved=0)
         if move_groups is not None and report is not None:
             report.update(cars=0, covered=0, credited=0, credited_only=0, conflicts_before=0,
                           conflicts_after=0, blocked=0, moved=0, frozen_generic_euro6=0, changes=[])
@@ -220,7 +231,7 @@ def reconcile(cars, allowed, seed, size_map=None, *, move_groups=None, report=No
             or not cars.segment.isin(ft.SEGMENT_LABELS).all()
             or not np.array_equal(electric, cars.euro_class.eq(hbefa.ELECTRIC_EURO))):
         raise ValueError("Invalid fleet stock, age or Euro class")
-    donor, groups = _allocate(cars, age, head, sub, allowed, seed, move_groups, report)
+    donor, groups = _allocate(cars, age, head, sub, allowed, seed, move_groups, report, first_pass)
     result = cars.copy()
     for key in labels:
         result[key] = cars[key].array.take(donor)

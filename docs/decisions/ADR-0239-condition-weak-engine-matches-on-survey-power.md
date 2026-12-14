@@ -116,11 +116,7 @@ records have usable paired power responses in the inspected release. MiD conditi
 the compatible catalogue sample on this response base. Agreement with the regional
 stock, simulation behaviour or emitted pollution requires separate evidence.
 
-A local mechanics check used the real HSN/TSN catalogue, the regenerated MiD targets
-and 3,200 synthetic cars from the eight districts. It found 394 weak matches, with
-targets applied to 369 and 367 engine records changed. The 379 weak matches with a
-comparable target had 5.2% mean uncovered target mass and 99.7% mean candidate
-coverage. The 180–600 kW bin was the most frequently uncovered target bin
-(65 vehicles). Every changed row belonged to the compatible catalogue pool. With
-conditioning off, the complete vehicle CSV matched the baseline byte-for-byte.
-This check used district-level input and predates the regional contrast.
+The [paired catalogue replay](../runs/fleet-weak-power-2026-12-14.yml)
+records match counts, coverage, catalogue membership and the complete OFF
+comparison against the parent matcher. It reproduces the original district-level
+experiment before the regional contrast and subsequent variant matching.

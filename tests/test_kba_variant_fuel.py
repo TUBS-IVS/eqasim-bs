@@ -182,9 +182,12 @@ def test_euro_conflict_moves_whole_dated_row_with_same_kw_and_stock_weights(tmp_
         assert key[1] in {"BAD", "ONE", "TWO", "LOW"}
         return ("euro6ab",) if key[1] in {"BAD", "LOW"} else ("euro6dtemp", "euro6d")
 
-    new = _attach(cars, lookup, variants, regional_rates=rates, supported_groups=support)
+    report = {}
+    new = _attach(cars, lookup, variants, regional_rates=rates, supported_groups=support, report=report)
     moved = old.tsn.eq("BAD")
     assert moved.sum() > 200 and old.tsn.eq("LOW").any()
+    assert report["euro_choices"]["replaced"] == moved.sum()
+    assert sum(report["euro_choices"].values()) == len(cars)
     pd.testing.assert_frame_equal(new[~moved], old[~moved])
     pd.testing.assert_series_equal(new.engine_power_kw, old.engine_power_kw)
     # ONE contributes 30 / 6 = 5 cars through the ADAC year, TWO contributes 15.

@@ -123,7 +123,7 @@ def _increments(stock, area, holder, ratios, selected, stats, n):
     return factors
 
 
-def apply_area_age(df_cars: pd.DataFrame, data_path, random_seed: int) -> pd.DataFrame:
+def apply_area_age(df_cars: pd.DataFrame, data_path, random_seed: int, *, report=None) -> pd.DataFrame:
     """Assign whole sampled packets before engine matching, retaining the original row order."""
     ratios, selected = _load(data_path)
     packet = ["age_band", "age", "euro_class", *TYPE]
@@ -194,6 +194,9 @@ def apply_area_age(df_cars: pd.DataFrame, data_path, random_seed: int) -> pd.Dat
     _check_packets(result)
     stats["missing_area"] = int((areas == 0).sum())
     stats["age_changed"] = int((age != age[source]).sum())
+    if report is not None:
+        report.update(cars=n, selected=sorted(selected))
+        report.update({key: int(count) for key, count in stats.items()})
     # As in the fleet sampler, flag a majority fallback. A rejected refinement
     # or intentionally absent holder module is a model choice, not missing data.
     majority_fallback = any(stats[key] > n / 2 for key in ("missing_area", "holder_neutral", "area_unsupported"))

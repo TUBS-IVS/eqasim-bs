@@ -19,8 +19,12 @@ description: 'Instantiates per-household vehicle fleets: KBA segment/brand mix, 
   the same model family, fuel and rated power. The final fit can select a
   different age band and engine within that family while conserving the
   joint age and power class counts by stock, area type and holder type
-  and the Euro and vehicle type counts by stock. The stage records the
-  exchanges in an aggregate household report. After the final audit, prepare
+  and the Euro and vehicle type counts by stock. With the fleet model enabled,
+  household_report.json counts real cars before routing defaults. It records
+  active holder, age, parking, model, engine and first-pass Euro decisions even
+  when the cross-age exchange is off. Parking levels count cars and charging
+  access levels count households. The optional cross-age exchange retains its
+  top-level counters. After the final audit, prepare
   optional HBEFA target attributes in the inventory. Archived types are unchanged.'
 lineage:
   type: braunschweig_new

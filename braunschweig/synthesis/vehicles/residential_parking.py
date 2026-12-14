@@ -67,9 +67,11 @@ def _rate(name, count, total):
         count, total, 100 * share)
 
 
-def _lookup(inputs, table, keys, labels, name, regional=False):
+def _lookup(inputs, table, keys, labels, name, regional=False, *, report=None):
     """Match by explicit levels, never using a null or pooled key as an observation."""
     if regional and table.empty:
+        if report is not None:
+            report[name] = {"unknown": len(inputs)}
         _rate(name + " unknown", len(inputs), len(inputs))
         return None
     cols = list(labels)
@@ -102,6 +104,8 @@ def _lookup(inputs, table, keys, labels, name, regional=False):
     if not table.level.isin(levels).all() or (positions < 0).any():
         raise ValueError(f"Unresolved support level in {name}")
     used = table.level.iloc[positions].value_counts()
+    if report is not None:
+        report[name] = used.to_dict()
     LOG.info("[home_parking] %s levels=%s", name, used.to_dict())
     _rate(name, len(inputs) - used.get(next(reversed(levels)), 0), len(inputs))
     return positions
@@ -335,7 +339,7 @@ def _log_socket_sensitivity(cars, home, socket):
                  100 * s / n, scenario)
 
 
-def _locations(frame, access, regional, seed, *, socket_unknown=False):
+def _locations(frame, access, regional, seed, *, socket_unknown=False, report=None):
     result = np.full(len(frame), "not_applicable", dtype=object)
     plug = frame.drive.isin(["bev", "phev"]).to_numpy(dtype=bool)
     if not plug.any():
@@ -343,7 +347,7 @@ def _locations(frame, access, regional, seed, *, socket_unknown=False):
     cars = frame.loc[plug]
     result[plug] = "unknown"
     use = pd.DataFrame(regional["use"])
-    groups = _lookup(cars, use, USE_KEYS, HOME_USE, "SrV home use", regional=True)
+    groups = _lookup(cars, use, USE_KEYS, HOME_USE, "SrV home use", regional=True, report=report)
     available = access[plug] == "station"
     home = np.zeros(len(cars), dtype=bool)
     hh, slot = cars.household_id.to_numpy(), cars.car_slot.to_numpy()
@@ -378,7 +382,8 @@ def _locations(frame, access, regional, seed, *, socket_unknown=False):
     if socket_unknown and not away_eligible.any():
         return result
     away = pd.DataFrame(regional["non_home"])
-    groups = _lookup(cars.loc[away_eligible], away, USE_KEYS, NON_HOME, "SrV non-home", regional=True)
+    groups = _lookup(cars.loc[away_eligible], away, USE_KEYS, NON_HOME, "SrV non-home",
+                     regional=True, report=report)
     if groups is not None:
         u = np.array([uniform(seed, "away", hh[i], slot[i]) for i in np.flatnonzero(away_eligible)])
         result[indices[away_eligible]] = np.array(NON_HOME)[_draw(away[list(NON_HOME)].to_numpy()[groups], u)]
@@ -386,7 +391,7 @@ def _locations(frame, access, regional, seed, *, socket_unknown=False):
 
 
 def apply_home_parking(df_cars, data_path, random_seed, *, regional_targets=False, socket_unknown=False,
-                       district_targets=False):
+                       district_targets=False, report=None):
     """Add three categorical columns to real household cars after fleet sampling."""
     result = df_cars.copy()
     if result.empty:
@@ -427,7 +432,7 @@ def apply_home_parking(df_cars, data_path, random_seed, *, regional_targets=Fals
     parking = pd.read_csv(parking_path, comment="#", dtype={"area": str, "count": str})
     access = pd.read_csv(access_path, comment="#", dtype={"area": str})
     regional = json.loads(srv_path.read_text(encoding="utf-8"))
-    positions = _lookup(frame, parking, PARK_KEYS, PARKING, parking_path.name)
+    positions = _lookup(frame, parking, PARK_KEYS, PARKING, parking_path.name, report=report)
     probs = parking[list(PARKING)].to_numpy()
     if regional_targets:
         parking_rates, access_rates = _regional_controls(Path(data_path) / KBA_SUBDIR / REGIONAL_FILE)
@@ -451,7 +456,7 @@ def apply_home_parking(df_cars, data_path, random_seed, *, regional_targets=Fals
     owners["parking"] = np.where(car_count(frame.private_parking) > 0, "private", "no_private")
     bev, phev = car_count(frame.drive.eq("bev")), car_count(frame.drive.eq("phev"))
     owners["drive"] = np.select([bev > 0, phev > 0], ["bev", "phev"], default="neither")
-    positions = _lookup(owners, access, ACCESS_KEYS, ACCESS, access_path.name)
+    positions = _lookup(owners, access, ACCESS_KEYS, ACCESS, access_path.name, report=report)
     u = np.fromiter((uniform(random_seed, "access", h) for h in ids), float, len(ids))
     probs = access[list(ACCESS)].to_numpy()
     if regional_targets:
@@ -459,5 +464,5 @@ def apply_home_parking(df_cars, data_path, random_seed, *, regional_targets=Fals
     answers = np.array(ACCESS)[_draw(probs[positions], u)]
     result["home_charging_access"] = answers[household]
     result["main_charging_location"] = _locations(
-        frame, answers[household], regional, random_seed, socket_unknown=socket_unknown)
+        frame, answers[household], regional, random_seed, socket_unknown=socket_unknown, report=report)
     return result

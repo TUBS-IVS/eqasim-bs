@@ -50,7 +50,8 @@ evidence:
     note: National MiD conditional ratios and support, see mid2023_age_by_area_holder.
 validation:
   state: unvalidated
-  runs: []
+  runs:
+  - fleet-age-holdout-2026-12-14
   metric: null
   note: |
     The household holdout selects the resolution. Regional transfer has no
