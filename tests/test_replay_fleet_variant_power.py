@@ -231,12 +231,91 @@ def test_euro_pair_never_scores_or_moves_other_drives():
         fleet.validate_euro_pair(before, after)
 
 
-@pytest.mark.parametrize("flags, enabled", [
-    (["--compare-euro"], True), (["--compare-euro", "--no-cross-age-euro"], False), ([], False),
+@pytest.fixture
+def variant_pair():
+    # a keeps Euro 5 on a different key. b and c exchange labels, only b changes key.
+    before = _euro_cars()
+    after = _euro_cars(second="euro6d", third="euro6ab")
+    for cars in (before, after):
+        cars.loc[:1, "power_source"] = "mid_drive_age_assignment"
+        cars.loc[2, ["age_band", "age"]] = ["5_to_9", 7]
+        cars.loc[2, ["kba_emission_stages", "kba_emission_groups"]] = "euro6ab|euro6d"
+        cars.loc[2, ["kba_emission_status", "kba_emission_code"]] = ["multiple_groups", ""]
+    after.loc[0, ["hsn", "engine_power_ps", "displacement_ccm", "catalogue_fuel",
+                  "kba_fuel_source"]] = ["1234", 108., 1199., "Petrol", "sv42+sv221"]
+    after.loc[0, ["power_source", "kba_period_source"]] = ["mid_drive_age_engine", "engine"]
+    after.loc[1, "tsn"] = "ABC"
+    after.loc[:1, "kba_emission_stages"] = ["euro5", "euro6d"]
+    after.loc[:1, "kba_emission_groups"] = ["euro5", "euro6d"]
+    after.loc[:1, "kba_emission_code"] = ["35J0", "36AP"]
+    after.loc[:1, "kba_emission_status"] = "unique_code"
+    return before, after
+
+
+@pytest.mark.parametrize("row, changes", [
+    (0, {"engine_power_kw": 80.00001}), (0, {"kba_fuel_code": "0002"}),
+    (0, {"fuel_detail": "Diesel"}), (0, {"power_source": "mid_pooled_engine"}),
+    (0, {"power_source": "mid_drive_age_unknown"}), (0, {"kba_emission_code": "36ZA"}),
+    (0, {"kba_emission_groups": "", "kba_emission_stages": "", "kba_emission_status": "no_code",
+         "kba_emission_code": ""}),
+    (1, {"tsn": None}), (1, {"catalogue_fuel": ""}),
+    (2, {"displacement_ccm": 1199.}), (2, {"kba_period_source": "generation"}),
+    (2, {"kba_emission_groups": "euro6ab", "kba_emission_stages": "euro6ab",
+         "kba_emission_status": "single_group"}),
+    (3, {"hsn": "1234"}), (4, {"tsn": "XYZ"}), (5, {"tsn": "XYZ"}),
+])
+def test_variant_pair_protects_frozen_rows_and_key_specific_fields(variant_pair, row, changes):
+    before, after = variant_pair
+    for column, value in changes.items():
+        after.loc[row, column] = value
+    with pytest.raises(ValueError):
+        fleet.validate_euro_pair(before, after, variants=True)
+
+
+def test_variant_pair_checks_both_arms_and_period_quality(variant_pair):
+    before, after = variant_pair
+    with pytest.raises(ValueError):  # ADR-0247 still forbids key changes.
+        fleet.validate_euro_pair(before, after)
+    before.loc[0, "kba_period_source"] = "generation"
+    with pytest.raises(ValueError, match="period"):
+        fleet.validate_euro_pair(before, after, variants=True)
+    before.loc[0, "kba_period_source"] = "assignment"
+    before.loc[0, "kba_emission_stages"] = "euro5"
+    with pytest.raises(ValueError, match="groups"):
+        fleet.validate_euro_pair(before, after, variants=True)
+
+
+def test_variant_pair_requires_complete_keys_even_for_label_only_changes(variant_pair):
+    before, after = variant_pair
+    before["tsn"] = before.tsn.astype("string")
+    after["tsn"] = after.tsn.astype("string")
+    after.loc[2, "tsn"] = pd.NA
+    with pytest.raises(ValueError, match="Incomplete"):
+        fleet.validate_euro_pair(before, after, variants=True)
+
+
+def test_variant_pair_rejects_new_conflict_on_previously_matching_key_only_partner(variant_pair):
+    before, after = variant_pair
+    before, after = before.loc[[0, 2]], after.loc[[0, 2]].copy()
+    after.loc[2] = before.loc[2]
+    summary = fleet.validate_euro_pair(before, after, variants=True)
+    assert summary["key_changes"] == summary["improvements"] == 1 and summary["moved"] == 0
+    after.loc[2, ["tsn", "kba_emission_stages", "kba_emission_groups", "kba_emission_status"]] = [
+        "XYZ", "euro5", "euro5", "conflict"]
+    with pytest.raises(ValueError, match="unsupported"):
+        fleet.validate_euro_pair(before, after, variants=True)
+
+
+@pytest.mark.parametrize("flags, enabled, variants", [
+    (["--compare-euro"], True, False), (["--compare-euro", "--no-cross-age-euro"], False, False),
+    ([], False, False), (["--compare-euro-variants"], True, True),
+    (["--compare-euro-variants", "--no-euro-variant-exchange"], True, False),
 ])
 def test_euro_replay_pairs_full_residents_and_keeps_writer_inputs_local(
-        euro_pair, tmp_path, monkeypatch, caplog, flags, enabled):
-    before, after = euro_pair
+        euro_pair, variant_pair, tmp_path, monkeypatch, caplog, flags, enabled, variants):
+    variant_mode = "--compare-euro-variants" in flags
+    before, after = variant_pair if variant_mode else euro_pair
+    changed = variants if variant_mode else enabled
     if flags:  # Archived writer inputs include routing defaults. Earlier replay baselines restored int IDs.
         before["household_id"] = before.household_id.astype(float)
     baseline = tmp_path / "reviewed.parquet"
@@ -260,9 +339,10 @@ def test_euro_replay_pairs_full_residents_and_keeps_writer_inputs_local(
 
     def execute(context):
         cross_age = context.config("fleet_euro_cross_age_enabled", True)
+        assert context.config("fleet_euro_variant_exchange_enabled", True) is variants
         if cross_age:
             (Path(context.path()) / "household_report.json").write_text("{}")
-        return types, pd.concat([after if cross_age else before, default], ignore_index=True)
+        return types, pd.concat([after if changed else before, default], ignore_index=True)
 
     monkeypatch.setattr(fleet, "population", population)
     monkeypatch.setattr(fleet.household, "validate", lambda context: None)
@@ -275,24 +355,33 @@ def test_euro_replay_pairs_full_residents_and_keeps_writer_inputs_local(
     on = pd.read_parquet(output / "on.parquet")
     off = pd.read_parquet(output / "off.parquet")
     assert on.vehicle_id.tolist() == off.vehicle_id.tolist() == list("abcdef")
-    assert (output / "zgb.csv").is_file()
+    for area in ("zgb", "braunschweig"):
+        powers = pd.read_csv(output / f"{area}.csv")
+        assert powers.before_kw.equals(powers.after_kw)
     if not flags:
         assert "owner_id" not in on and on.euro_class.equals(before.euro_class)
         assert not list(output.glob("*.pkl")) and not (output / "euro_comparison.json").exists()
         return
-    expected = after if enabled else before
+    expected = after if changed else before
     pd.testing.assert_frame_equal(off, before)
     pd.testing.assert_frame_equal(on, expected.astype({"household_id": float}))
     pd.testing.assert_frame_equal(pd.read_pickle(output / "full.pkl"),
                                   pd.concat([expected, default], ignore_index=True))
     pd.testing.assert_frame_equal(pd.read_pickle(output / "types.pkl"), types)
     summary = json.loads((output / "euro_comparison.json").read_text())
-    assert summary["moved"] == (2 if enabled else 0)
+    assert summary["moved"] == summary["improvements"] == (2 if changed else 0)
+    if variant_mode:
+        assert summary["key_changes"] == (2 if variants else 0)
+        assert summary["conflicts_before"] == 3 and summary["covered"] == 5
+        assert summary["conflicts_after"] == (1 if variants else 3)
+        assert summary["regressions"] == 0
+        assert summary["by_period_source"]["assignment"]["key_changes"] == summary["key_changes"]
     assert "household.execute" in caplog.text
 
 
-def test_euro_replay_requires_baseline_and_b29_before_reading_population(tmp_path):
-    args = ["--compare-euro", "--output", str(tmp_path), "--mid-path", str(tmp_path),
+@pytest.mark.parametrize("mode", ["--compare-euro", "--compare-euro-variants"])
+def test_euro_replay_requires_baseline_and_b29_before_reading_population(tmp_path, mode):
+    args = [mode, "--output", str(tmp_path), "--mid-path", str(tmp_path),
             "--geo-root", str(tmp_path), "--regiostar", str(tmp_path), "--export", str(tmp_path)]
     with pytest.raises(ValueError, match="baseline"):
         fleet.main(args)
@@ -318,9 +407,14 @@ def test_euro_replay_refuses_nonempty_output_before_loading_population(tmp_path,
     assert {p.name: p.read_bytes() for p in output.iterdir()} == originals
 
 
-def test_report_only_cannot_bypass_euro_output_protection(tmp_path):
+@pytest.mark.parametrize("flags", [
+    ["--compare-euro", "--report-only"], ["--compare-euro-variants", "--compare-euro"],
+    ["--compare-euro-variants", "--no-cross-age-euro"], ["--compare-euro", "--no-euro-variant-exchange"],
+])
+def test_incompatible_euro_modes_are_rejected(tmp_path, flags):
     with pytest.raises(SystemExit) as exc:
-        fleet.main(["--compare-euro", "--report-only", "--output", str(tmp_path), "--mid-path", str(tmp_path)])
+        fleet.main([*flags, "--output", str(tmp_path), "--mid-path", str(tmp_path),
+                    "--geo-root", str(tmp_path), "--regiostar", str(tmp_path), "--export", str(tmp_path)])
     assert exc.value.code == 2
 
 

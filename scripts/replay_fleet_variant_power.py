@@ -135,10 +135,11 @@ def replay(args):
             raise ValueError("Choose a separate output directory to preserve the baseline")
         if not args.baseline.is_file():
             raise FileNotFoundError(args.baseline)
-    if args.compare_euro and (args.baseline is None or args.no_kba_emissions):
-        raise ValueError("--compare-euro requires --baseline and B29 emission matching")
-    if args.compare_euro and args.output.exists() and (not args.output.is_dir() or any(args.output.iterdir())):
-        raise ValueError("--compare-euro requires a new or empty --output directory")
+    euro = args.compare_euro or args.compare_euro_variants
+    if euro and (args.baseline is None or args.no_kba_emissions):
+        raise ValueError("Euro comparison requires --baseline and B29 emission matching")
+    if euro and args.output.exists() and (not args.output.is_dir() or any(args.output.iterdir())):
+        raise ValueError("Euro comparison requires a new or empty --output directory")
     config = compose(str(REPO / "configs/base_bs.yml"),
                      str(REPO / "configs/overlays/test_100pct.yml"))["config"]
     config.update(data_path=str(args.data_path), geo_root=str(args.geo_root), output_path=str(args.output))
@@ -147,7 +148,8 @@ def replay(args):
         config["fleet_model_age_matching_enabled"] = False
     config["fleet_adac_catalogue_enabled"] = not args.no_adac
     config["fleet_kba_emissions_enabled"] = not args.no_kba_emissions
-    config["fleet_euro_cross_age_enabled"] = args.compare_euro and not args.no_cross_age_euro
+    config["fleet_euro_cross_age_enabled"] = euro and not args.no_cross_age_euro
+    config["fleet_euro_variant_exchange_enabled"] = args.compare_euro_variants and not args.no_euro_variant_exchange
     if args.no_power_age_margins:
         config["fleet_power_age_margins_enabled"] = False
     meta_file, = args.export.glob("*_meta.json")
@@ -162,14 +164,14 @@ def replay(args):
             "fleet_model_enabled", "fleet_hsn_tsn_attributes", "fleet_strict_engine_matching_enabled",
             "fleet_power_conditioning_enabled", "fleet_variant_age_power_enabled")):
         raise ValueError("Production configuration does not enable strict age-conditioned matching")
-    if args.compare_euro and not all(context.config(key) for key in (
+    if euro and not all(context.config(key) for key in (
             "fleet_model_brands", "fleet_model_age_matching_enabled", "fleet_consistency_v2",
             "fleet_kba_emissions_enabled")):
         raise ValueError("Euro comparison requires active B29 matching")
     household.validate(context)
     start = perf_counter()
     types, frame = household.execute(context)
-    if args.compare_euro:
+    if euro:
         LOG.info("household.execute elapsed %.3f s", perf_counter() - start)
         frame.to_pickle(args.output / "full.pkl")
         types.to_pickle(args.output / "types.pkl")
@@ -177,9 +179,13 @@ def replay(args):
     LOG.info("Excluded %d default cars, retained %d typed cars", len(frame) - len(cars), len(cars))
     del frame, types, context, homes
     gc.collect()
-    if args.compare_euro:
+    if euro:
         before = pd.read_parquet(args.baseline)
-        summary = validate_euro_pair(before, cars)
+        summary = validate_euro_pair(before, cars, variants=args.compare_euro_variants)
+        if args.compare_euro_variants:
+            LOG.info("HSN/TSN key changes: %d", summary["key_changes"])
+            if args.no_euro_variant_exchange and (summary["key_changes"] or summary["moved"]):
+                raise ValueError("Variant exchange OFF differs from the ADR-0247 baseline")
         # The existing power report reads both Parquets in the same row order.
         if not pd.Index(before.vehicle_id).equals(pd.Index(cars.vehicle_id)):
             before = before.set_index("vehicle_id", drop=False).loc[cars.vehicle_id]
@@ -246,14 +252,15 @@ def validate_model_pair(before, after):
 # The shorter engine-only Parquets cannot establish that all resident attributes were fixed.
 EURO_CHANGES = {"euro_class", "euro6_substage", "euro", "type_id", "hbefa_emission",
                 "kba_emission_code", "kba_emission_status"}
-RESIDENT_COLUMNS = EURO_CHANGES | {
+VARIANT_CHANGES = {"hsn", "tsn", "engine_power_ps", "displacement_ccm", "catalogue_fuel",
+                   "power_source", "kba_fuel_source", "kba_period_source",
+                   "kba_emission_stages", "kba_emission_groups"}
+RESIDENT_COLUMNS = EURO_CHANGES | VARIANT_CHANGES | {
     *age_assignment.STOCK, *age_assignment.TYPE, "vehicle_id", "household_id", "owner_id",
     "gemeinde", "raumtyp", "mode", "age_band", "age", "brand", "model", "brand_source",
     "powertrain_feasibility", "holder_type", "holder_source_level", "home_parking_type",
-    "home_charging_access", "main_charging_location", "engine_power_kw", "engine_power_ps",
-    "displacement_ccm", "fuel_detail", "hsn", "tsn", "hsn_tsn_match_tier", "power_source",
-    "euro_before_kba", "catalogue_fuel", "kba_fuel_source", "kba_fuel_code", "kba_period_source",
-    "kba_emission_stages", "kba_emission_groups", "hbefa_proxy", "peak_power_kw",
+    "home_charging_access", "main_charging_location", "engine_power_kw", "fuel_detail",
+    "hsn_tsn_match_tier", "euro_before_kba", "kba_fuel_code", "hbefa_proxy", "peak_power_kw",
     "peak_power_source", "engine_power_basis", "technology", "critair",
 }
 
@@ -295,8 +302,12 @@ def _euro_groups(cars):
     return groups
 
 
-def _euro_conflicts(cars, labels, groups):
-    """Score the original dated B29 evidence independently of the exported status."""
+def _euro_conflicts(cars, labels):
+    """Score this arm's dated B29 evidence independently of the exported status."""
+    groups = _euro_groups(cars)
+    exact = cars.hsn_tsn_match_tier.eq("exact") & cars.kba_period_source.ne("")
+    if (cars.kba_emission_groups.ne("") & ~exact).any():
+        raise ValueError("Expected reviewed groups for exact, dated B29 evidence")
     supported = pd.Series(np.fromiter(
         (supports(groups[value], label) for value, label in zip(cars.kba_emission_groups, labels)),
         dtype=bool, count=len(cars)), index=cars.index)
@@ -319,14 +330,45 @@ def _euro_conflicts(cars, labels, groups):
     return conflicts
 
 
-def validate_euro_pair(before: pd.DataFrame, after: pd.DataFrame) -> dict:
-    """Allow only supported label exchanges on the same B29 petrol and diesel cars."""
+def _variant_keys(before, after):
+    """Allow a new catalogue record only on a changed HSN/TSN at fixed kW."""
+    for cars in (before, after):
+        if cars.hsn.isna().any() or cars.tsn.isna().any() or cars.hsn.eq("").any() or cars.tsn.eq("").any():
+            raise ValueError("Incomplete HSN/TSN key")
+    changed = before.hsn.ne(after.hsn) | before.tsn.ne(after.tsn)
+    retained = ~changed
+    for column in VARIANT_CHANGES - {"hsn", "tsn"}:
+        if not before.loc[retained, column].equals(after.loc[retained, column]):
+            raise ValueError(f"Changed {column} without a key change")
+    fields = [*VARIANT_CHANGES, "fuel_detail", "kba_fuel_code"]
+    for cars in (before, after):
+        rows = cars.loc[changed, fields]
+        if rows.isna().any().any() or rows.eq("").any().any():
+            raise ValueError("Incomplete B29 variant record")
+    source = before.loc[changed, "kba_period_source"]
+    target = after.loc[changed, "kba_period_source"]
+    dates = {"assignment", "adac", "engine", "generation"}
+    if not (target.isin(dates | {"assignment+adac"}) & (source.eq(target) | source.eq("assignment"))).all():
+        raise ValueError("Invalid B29 period source change")
+    # B26/B28 power provenance has a single date suffix, even for combined B29 evidence.
+    for old, new in zip(before.loc[changed, "power_source"], after.loc[changed, "power_source"]):
+        if old != new:
+            prefix, _, suffix = old.rpartition("_")
+            base, _, date = new.rpartition("_")
+            if not prefix or prefix != base or suffix not in dates or date not in dates:
+                raise ValueError("Changed power source beyond its date suffix")
+    return changed
+
+
+def validate_euro_pair(before: pd.DataFrame, after: pd.DataFrame, *, variants=False) -> dict:
+    """Compare supported labels and optionally keys, grouped by baseline period source."""
     before, after = _euro_residents(before), _euro_residents(after)
     if set(before) != set(after) or len(before) != len(after) or not after.index.isin(before.index).all():
         raise ValueError("Different B29 resident columns or vehicle IDs")
     if not before.index.equals(after.index):
         before = before.loc[after.index]
-    for column in before.columns.difference(EURO_CHANGES):
+    allowed = EURO_CHANGES | VARIANT_CHANGES if variants else EURO_CHANGES
+    for column in before.columns.difference(allowed):
         if not before[column].equals(after[column]):
             raise ValueError(f"Changed fixed resident field: {column}")
 
@@ -338,32 +380,34 @@ def validate_euro_pair(before: pd.DataFrame, after: pd.DataFrame) -> dict:
     if not before.groupby(packet, observed=True).size().equals(after.groupby(packet, observed=True).size()):
         raise ValueError("Changed Euro labels or HBEFA type counts within stock")
 
-    groups = _euro_groups(before)
     evidence = before.kba_emission_groups.ne("")
-    exact = before.hsn_tsn_match_tier.eq("exact") & before.kba_period_source.ne("")
-    if (evidence & ~exact).any():
-        raise ValueError("Expected reviewed groups for exact, dated B29 evidence")
+    if not evidence.equals(after.kba_emission_groups.ne("")):
+        raise ValueError("Changed B29 coverage")
 
     conventional = before.powertrain.isin(DRIVES)
     covered = conventional & evidence
     old, new = emission_evidence.labels(before), emission_evidence.labels(after)
     moved = old.ne(new)
+    key_changes = _variant_keys(before, after) if variants else False
+    changed = moved | key_changes
     frozen = ~covered
     if before.euro6_substage.isin(fleet_tables.EURO6_SUBSTAGE_LABELS).any():
         frozen |= old.eq("euro6")
-    if (moved & frozen).any():
+    if (changed & frozen).any():
         raise ValueError("Changed a frozen Euro assignment")
     for column in ("kba_emission_status", "kba_emission_code"):
-        if (before[column].ne(after[column]) & ~moved).any():
-            raise ValueError(f"Changed {column} without a label change")
-    previous = _euro_conflicts(before, old, groups) & covered
-    final = _euro_conflicts(after, new, groups) & covered
-    if (moved & final).any():
-        raise ValueError("Moved an unsupported effective Euro label to a vehicle")
+        if (before[column].ne(after[column]) & ~changed).any():
+            raise ValueError(f"Changed {column} without a key or label change")
+    previous = _euro_conflicts(before, old) & covered
+    final = _euro_conflicts(after, new) & covered
+    if (changed & final).any():
+        raise ValueError("Changed a vehicle to an unsupported key and Euro label combination")
 
     counts = pd.DataFrame(dict(covered=covered, conflicts_before=previous, conflicts_after=final,
                                improvements=previous & ~final, regressions=~previous & final,
                                unresolved=previous & final, moved=moved))
+    if variants:
+        counts["key_changes"] = key_changes
     sources = counts.loc[covered].groupby(before.kba_period_source).sum()
     joint = [*age_assignment.STOCK, "age_band", "euro_class"]
     delta = after.groupby(joint, observed=True).size().sub(
@@ -462,6 +506,10 @@ def main(argv=None):
     mode.add_argument("--report-only", action="store_true", help="Reuse a completed paired replay")
     mode.add_argument("--compare-euro", action="store_true",
                       help="Compare full B29 residents with --baseline in a new or empty output directory.")
+    mode.add_argument("--compare-euro-variants", action="store_true",
+                      help="Compare full B29 residents with an ADR-0247 --baseline at fixed kW.")
+    parser.add_argument("--no-euro-variant-exchange", action="store_true",
+                        help="Reproduce ADR-0247 for the --compare-euro-variants OFF run.")
     parser.add_argument("--no-cross-age-euro", action="store_true",
                         help="Keep the original B29 exchange for the --compare-euro reference run.")
     parser.add_argument("--no-adac", action="store_true", help="Disable the ADAC input (ADR-0244).")
@@ -470,6 +518,10 @@ def main(argv=None):
     parser.add_argument("--no-power-age-margins", action="store_true",
                         help="Reproduce ADR-0244, or ADR-0243 with --no-adac.")
     args = parser.parse_args(argv)
+    if args.compare_euro_variants and args.no_cross_age_euro:
+        parser.error("--compare-euro-variants requires cross-age Euro exchange")
+    if args.no_euro_variant_exchange and not args.compare_euro_variants:
+        parser.error("--no-euro-variant-exchange requires --compare-euro-variants")
     if not args.report_only:
         if not (args.export and args.geo_root and args.regiostar):
             parser.error("Replay requires --export, --geo-root and --regiostar")
