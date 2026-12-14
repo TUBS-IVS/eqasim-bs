@@ -1020,6 +1020,8 @@ config:
   fleet_euro_variant_exchange_enabled: true
   # Fit dated model variants, age bands and Euro labels within calibrated MiD and KBA counts.
   fleet_joint_age_power_euro_enabled: true
+  # Prepare candidate HBEFA 5.1 keys in the inventory only. MATSim keeps the active keys.
+  fleet_hbefa_detail_enabled: true
   fleet_home_parking_charging_enabled: true
   # Apply regional MiD V2 A8, A9 and H10 margins before the paired parking and access draws.
   fleet_regional_parking_charging_enabled: true

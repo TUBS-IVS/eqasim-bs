@@ -401,6 +401,7 @@ def test_sample_fleet_receives_age_income_coupling_kwarg(monkeypatch):
                 "fleet_euro_cross_age_enabled": True,
                 "fleet_euro_variant_exchange_enabled": True,
                 "fleet_joint_age_power_euro_enabled": True,
+                "fleet_hbefa_detail_enabled": True,
                 "fleet_power_age_margins_enabled": False,
                 "fleet_power_conditioning_enabled": False,
                 "fleet_regional_power_enabled": False,

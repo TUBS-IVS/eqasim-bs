@@ -184,6 +184,7 @@ def _stub(config_overrides=None, path=None):
         "fleet_euro_cross_age_enabled": True,
         "fleet_euro_variant_exchange_enabled": True,
         "fleet_joint_age_power_euro_enabled": True,
+        "fleet_hbefa_detail_enabled": True,
         "fleet_power_age_margins_enabled": True,
         "fleet_power_conditioning_enabled": True,
         "fleet_home_parking_charging_enabled": True,
@@ -274,6 +275,7 @@ def test_stage_configure_declares_dependencies():
     assert "fleet_euro_cross_age_enabled" in ctx.requested_configs
     assert "fleet_euro_variant_exchange_enabled" in ctx.requested_configs
     assert "fleet_joint_age_power_euro_enabled" in ctx.requested_configs
+    assert "fleet_hbefa_detail_enabled" in ctx.requested_configs
     assert "fleet_power_age_margins_enabled" in ctx.requested_configs
     assert "fleet_strict_engine_matching_enabled" in ctx.requested_configs
     assert "fleet_kba_bev_only_enabled" in ctx.requested_configs
@@ -388,6 +390,27 @@ def test_stage_reports_dated_cross_age_exchange(tmp_path, _synthetic_b29_fleet):
         root = ET.parse(handle).getroot()
     types = {row.get("id"): row.get("type") for row in root.findall(f"{MATSIM_NS}vehicle")}
     assert types == dict(zip(on_vehicles.vehicle_id, on_vehicles.type_id))
+
+
+def test_hbefa_targets_follow_final_b29_without_changing_the_archive(tmp_path, _synthetic_b29_fleet):
+    config = {**_synthetic_b29_fleet, "fleet_euro_variant_exchange_enabled": False}
+    old_types, old = hh.execute(_stub({**config, "fleet_hbefa_detail_enabled": False}, path=tmp_path))
+    types, cars = hh.execute(_stub(config, path=tmp_path))
+    assert "hbefa_target_emission" not in old
+    pd.testing.assert_frame_equal(cars[old.columns], old)
+    pd.testing.assert_frame_equal(types, old_types)
+    refined = cars.hbefa_target_emission.eq("PC petrol Euro-6ab only")
+    assert refined.sum() == 2
+    assert cars.loc[refined, "hbefa_emission"].eq("PC petrol Euro-6ab").all()
+    assert cars.loc[cars.type_id.eq("default_car"), "hbefa_target_tech"].eq("").all()
+
+    def xml_bytes(name, inventory, frame):
+        output = tmp_path / f"{name}.xml.gz"
+        writer.write_vehicles(str(output), inventory, frame, _stub(config, path=tmp_path))
+        with gzip.open(output, "rb") as handle:
+            return handle.read()
+
+    assert xml_bytes("off", old_types, old) == xml_bytes("on", types, cars)
 
 
 def test_joint_exchange_rejects_incomplete_candidate(tmp_path, _synthetic_b29_fleet):

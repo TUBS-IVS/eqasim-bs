@@ -91,7 +91,7 @@ from braunschweig.data.kba import fleet_tables, hsn_tsn, vehicle_emissions
 from braunschweig.popsim.fallback_rates import FALLBACK_WARN_THRESHOLD, log_fallback_rate
 from braunschweig.synthesis.vehicles import age_assignment, holder, power, residential_parking
 from braunschweig.synthesis.vehicles import (
-    adac, emission_assignment, emission_evidence, emission_variants, fleet_joint, model_age, variant_power,
+    adac, emission_assignment, emission_evidence, emission_variants, fleet_joint, hbefa_detail, model_age, variant_power,
 )
 from braunschweig.synthesis.vehicles import fleet_sampling_de as fleet
 
@@ -103,7 +103,7 @@ from braunschweig.synthesis.vehicles import fleet_sampling_de as fleet
 # covers its output, not this code (ADR-0194).
 _HELPER_MODULES = (hsn_tsn, fleet, _regiostar, age_assignment, holder, power, residential_parking,
                    variant_power, model_age, adac, vehicle_emissions, emission_evidence, emission_assignment,
-                   emission_variants, fleet_joint)
+                   emission_variants, fleet_joint, hbefa_detail)
 _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.data.kba.feasible_fuels",
     "braunschweig.data.kba.fleet_tables",
@@ -676,6 +676,7 @@ def configure(context):
     context.config("fleet_euro_cross_age_enabled", True)
     context.config("fleet_euro_variant_exchange_enabled", True)
     context.config("fleet_joint_age_power_euro_enabled", True)
+    context.config("fleet_hbefa_detail_enabled", True)
     context.config("fleet_power_age_margins_enabled", True)
     context.config("fleet_regional_power_enabled", True)
     context.config("fleet_strict_engine_matching_enabled", True)
@@ -1055,6 +1056,8 @@ def execute(context):
                             df_spec, matches, evidence, lookup, random_seed)
                 evidence.audit(df_spec, matches, before, lookup.original_fuels)
                 del matches, before
+                if context.config("fleet_hbefa_detail_enabled"):
+                    hbefa_detail.attach(df_spec)
             if strict:
                 df_spec = power.attach_plug_in_power(
                     df_spec, root / power.PLUG_IN_POWER_FILE, distinguish_hybrids=match_age,

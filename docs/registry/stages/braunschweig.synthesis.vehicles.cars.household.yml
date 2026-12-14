@@ -20,7 +20,8 @@ description: 'Instantiates per-household vehicle fleets: KBA segment/brand mix, 
   different age band and engine within that family while conserving the
   joint age and power class counts by stock, area type and holder type
   and the Euro and vehicle type counts by stock. The stage records the
-  exchanges in an aggregate household report.'
+  exchanges in an aggregate household report. After the final audit, prepare
+  optional HBEFA target attributes in the inventory. Archived types are unchanged.'
 lineage:
   type: braunschweig_new
   upstream: null
@@ -38,6 +39,7 @@ code:
 - braunschweig/data/kba/hsn_tsn.py
 - braunschweig/data/kba/vehicle_emissions.py
 - braunschweig/synthesis/vehicles/emission_evidence.py
+- braunschweig/synthesis/vehicles/hbefa_detail.py
 - braunschweig/synthesis/vehicles/emission_assignment.py
 - braunschweig/synthesis/vehicles/emission_variants.py
 - braunschweig/synthesis/vehicles/fleet_joint.py
@@ -113,3 +115,4 @@ decisions:
 - ADR-0247
 - ADR-0248
 - ADR-0249
+- ADR-0251

@@ -153,6 +153,8 @@ def replay(args):
     config["fleet_euro_cross_age_enabled"] = euro and not args.no_cross_age_euro
     config["fleet_euro_variant_exchange_enabled"] = joint or (args.compare_euro_variants and not args.no_euro_variant_exchange)
     config["fleet_joint_age_power_euro_enabled"] = args.compare_joint_fleet == "on"
+    # Historical B29 baselines predate the optional HBEFA handoff columns.
+    config["fleet_hbefa_detail_enabled"] = False
     if args.no_power_age_margins:
         config["fleet_power_age_margins_enabled"] = False
     meta_file, = args.export.glob("*_meta.json")
