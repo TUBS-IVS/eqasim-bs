@@ -423,11 +423,12 @@ def test_run_warns_not_info_when_universe_fit_is_entirely_empty(tmp_path, monkey
 # ---------------------------------------------------------------------------
 
 
-def _student_run(tmp_path, monkeypatch, name, extra_args):
+def _student_run(tmp_path, monkeypatch, name, extra_args, *, drop_person_columns=()):
     base = _e2e_frames()
     persons = base.persons.assign(
         employment_status=["nicht_erwerbstaetig"] * 4, age=[20, 25, 40, 50],
         P_TAET=[10, 2, 10, 2], has_pt_subscription=[True, False, False, False])
+    persons = persons.drop(columns=list(drop_person_columns))
     frames = PopulationFrames(persons, base.households, base.homes, None,
                               "run_output", "x", "e2e_", _participation_universe_trips())
     monkeypatch.setattr(R.spatial, "load_kreise", lambda crs: _e2e_kreise())
@@ -460,6 +461,29 @@ def test_run_lists_the_student_entries_in_place_of_education_18plus(tmp_path, mo
     assert student.set_index("category")["realised_share"].to_dict() == pytest.approx(
         {"student": 0.5, "other_edu": 0.0, "other_noedu": 0.5})
     assert report["student_participation_fit"] == student.to_dict(orient="records")
+    assert report["education_18plus_kept_without_steering"] == 0
+
+    # The persons table of a run output carries no P_TAET (prod100_cold_20261205): the student fit
+    # cannot be computed, so the education_18plus rows it would replace stay, with a WARNING.
+    with caplog.at_level(logging.WARNING):
+        out, report = _student_run(tmp_path, monkeypatch, "no_taet", ["--student-targets", str(targets)],
+                                   drop_person_columns=["P_TAET"])
+    assert report["student_participation_fit"] is None
+    kept = pd.read_csv(out / "participation_universe_fit.csv")
+    assert (kept["control"] == "education_18plus").sum() > 0
+    # The kept rows are counted in the report, not only logged (they did not steer this run).
+    assert report["education_18plus_kept_without_steering"] == (kept["control"] == "education_18plus").sum()
+    assert any("education_18plus" in r.getMessage() and r.levelno == logging.WARNING for r in caplog.records)
+    caplog.clear()
+
+    # A targets file without the 'control' column loses only the student block: the universe fit is
+    # still written (education_18plus kept, nothing known to have replaced it).
+    broken = tmp_path / "broken_targets.csv"
+    pd.DataFrame({"ars5": ["03101"], "category": ["student"], "target_share": [0.5]}).to_csv(broken, index=False)
+    out, report = _student_run(tmp_path, monkeypatch, "broken", ["--student-targets", str(broken)])
+    assert report["student_participation_fit"] is None
+    assert report["participation_universe_fit"]
+    assert "education_18plus" in set(pd.read_csv(out / "participation_universe_fit.csv")["control"])
 
     # Work-leg entry only: no student education entry replaced education_18plus, so it stays.
     work_targets = tmp_path / "work_only.csv"
