@@ -269,11 +269,13 @@ _SIMUL = ("INFO - populationsim.integerizing.simul_integerizer - [simul controll
           "zone shortfall {zone}, row shortfall {row}, hh_outside_lp 0, hh_excess 0\n")
 
 
-@pytest.mark.parametrize("with_shortfall", [True, False])
-def test_simultaneous_roundings_give_each_100m_zone_its_parent_outcome(tmp_path, with_shortfall):
+@pytest.mark.parametrize(("with_shortfall", "kreis_status"),
+                         [(True, "FEASIBLE"), (False, "FEASIBLE"), (False, "NOT_SOLVED")])
+def test_simultaneous_roundings_give_each_100m_zone_its_parent_outcome(tmp_path, with_shortfall, kreis_status):
     log = (_SIMUL.format(geo="STAAT_1", status="FEASIBLE", zone=0, row=0)
            # A KREIS round-up reaches no zone status; the summary must state it, not hide it in "exact".
-           + _SIMUL.format(geo="KREIS_3101", status="FEASIBLE", zone=4 if with_shortfall else 0, row=0)
+           # Nor does a KREIS call that was not solved: its zero shortfall is no all-clear.
+           + _SIMUL.format(geo="KREIS_3101", status=kreis_status, zone=4 if with_shortfall else 0, row=0)
            + _SIMUL.format(geo="ZENSUS1km_CRS3035RES1000mN1000E1000", status="OPTIMAL", zone=0, row=0)
            + _SIMUL.format(geo="ZENSUS1km_CRS3035RES1000mN2000E2000", status="FEASIBLE",
                            zone=3 if with_shortfall else 0, row=1 if with_shortfall else 0)
@@ -301,6 +303,8 @@ def test_simultaneous_roundings_give_each_100m_zone_its_parent_outcome(tmp_path,
     assert upper.loc["KREIS", ["n_roundings", "zone_shortfall", "row_shortfall"]].tolist() == [
         1, 4 if with_shortfall else 0, 0]
     assert upper.loc["STAAT", ["n_roundings", "zone_shortfall", "row_shortfall"]].tolist() == [1, 0, 0]
+    kreis_solved = kreis_status == "FEASIBLE"
+    assert upper["n_unsolved"].to_dict() == {"KREIS": 0 if kreis_solved else 1, "STAAT": 0}
     assert "ZENSUS1km" not in upper.index
     rep.write_report(out, tmp_path)
     summary = (tmp_path / "integerizer_quality" / "summary.md").read_text(encoding="utf-8")
@@ -309,6 +313,11 @@ def test_simultaneous_roundings_give_each_100m_zone_its_parent_outcome(tmp_path,
     # the summary say that the gap understates the smart-rounding error.
     assert f"KREIS 1 roundings, zone shortfall {4 if with_shortfall else 0}" in summary
     assert ("understates" in summary) is with_shortfall
+    # The status of each higher-level call is stated, and the all-clear needs both: no shortfall and
+    # no call outside OPTIMAL / FEASIBLE (a failed KREIS call with shortfall 0 once got the all-clear).
+    assert f"status {kreis_status} 1" in summary
+    assert ("no higher-level round-up is left out" in summary) is (kreis_solved and not with_shortfall)
+    assert ("1 rounding(s) ended with a status other than OPTIMAL / FEASIBLE" in summary) is (not kreis_solved)
     if with_shortfall:
         # smart_rounded mean 3, exactly rounded (optimal 0, feasible 1) mean 0.5
         assert "(smart_rounded minus exactly_rounded): 2.500" in summary

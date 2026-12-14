@@ -22,7 +22,9 @@ Two log formats exist, one per integerizing mode:
   weight not placed) is no round-up. A shortfall of a HIGHER-level rounding (STAAT, KREIS) is attributed
   to no zone: the log does not say which sub-zones its round-ups reached, yet they change the parent
   weight that a ZENSUS1km rounding then places, so a zone below them can carry smart-rounding error under
-  an exact status. The report therefore states those shortfall totals per level
+  an exact status. The same holds for a higher-level call that ended with another status than OPTIMAL /
+  FEASIBLE: its parent is rounded by the fallback path, and its logged shortfall says nothing about that.
+  The report therefore states, per level, those shortfall totals and the calls per status word
   (``report.build_outputs``, key ``upper_level_shortfalls``).
 
 One log may hold both formats: a simultaneous call that does not succeed is integerized by the sequential
@@ -55,6 +57,9 @@ _SIMUL_SUMMARY = re.compile(
 #: :data:`STATUS_UNSOLVED` (never counted as exactly rounded).
 _ROUNDING_STATUS = {"OPTIMAL": "optimal", "FEASIBLE": "feasible"}
 STATUS_UNSOLVED = "unsolved"
+#: Status words of a rounding call the solver finished; a call with any other word left its parent to
+#: the fork's fallback path (``braunschweig.popsim.stage.solver_path_gate``, ``FALLBACK_OUTCOMES``).
+SOLVED_ROUNDING_STATUSES = tuple(_ROUNDING_STATUS)
 #: ``level`` of the rounding calls whose outcome a 100 m zone takes; every other level is a higher one.
 PARENT_LEVEL = "ZENSUS1km"
 
