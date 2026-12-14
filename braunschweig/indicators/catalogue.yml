@@ -9,6 +9,8 @@
 # come from one simulation seed; seed variance and sampling error are not yet reported (planned:
 # repeated runs or a bootstrap over persons for small cells).
 # Model output is model output: no indicator value is validated by being listed here.
+# core: true marks the core set for reporting (owner decision E1 of 2026-12-11, ADR-0221): the
+# catalogue keeps every entry, the core set is what the MS2.1 report leads with.
 format: 1
 
 indicators:
@@ -16,6 +18,7 @@ indicators:
 # --- Urban structure (MOB-03): the 5D/7D built-environment dimensions ------------------------
 - id: US01
   group: urban_structure
+  core: true
   plan_task: MOB-03
   name_en: Residential density
   name_de: Einwohnerdichte
@@ -123,6 +126,7 @@ indicators:
 
 - id: US07
   group: urban_structure
+  core: true
   plan_task: MOB-03
   name_en: Residents within 500 m / 1 km straight line of a stop (SDG 11.2.1 distances, not its network method)
   name_de: Einwohner im Luftlinienradius 500 m / 1 km einer Haltestelle (Distanzen nach SDG 11.2.1)
@@ -212,6 +216,7 @@ indicators:
 
 - id: US12
   group: urban_structure
+  core: true
   plan_task: MOB-03
   name_en: Jobs within 7.5 km of home (proximity)
   name_de: Arbeitsplätze im Umkreis von 7,5 km um die Wohnung
@@ -281,6 +286,7 @@ indicators:
 
 - id: MB03
   group: travel_behaviour
+  core: true
   plan_task: MOB-04
   name_en: Modal split by trips
   name_de: Modal Split (Wege)
@@ -299,6 +305,7 @@ indicators:
 
 - id: MB04
   group: travel_behaviour
+  core: true
   plan_task: MOB-04
   name_en: Modal split by person-km
   name_de: Modal Split (Personenkilometer)
@@ -317,6 +324,7 @@ indicators:
 
 - id: MB05
   group: travel_behaviour
+  core: true
   plan_task: MOB-04
   name_en: Person-km per resident
   name_de: Personenkilometer je Person und Tag
@@ -492,6 +500,7 @@ indicators:
 
 - id: MB17
   group: travel_behaviour
+  core: true
   plan_task: MOB-04
   name_en: Car driver km per resident
   name_de: Pkw-Fahrerkilometer je Einwohner
@@ -510,6 +519,7 @@ indicators:
 # --- Transport system (supports MOB-04/05) ------------------------------------------------------
 - id: TS01
   group: transport_system
+  core: true
   plan_task: MOB-05
   name_en: Road vehicle-km
   name_de: Fahrzeugkilometer Straße
@@ -589,13 +599,14 @@ indicators:
   rationale: Core climate indicator of the work package (S2-I.3); territorial like BISKO.
   model:
     status: pending_emission_factors
-    method: "braunschweig.emissions.summary (MATSim AirPollutionAnalysis with HBEFA 5.1 tables) -> stage braunschweig.indicators.climate; pollutant named by indicators_co2_pollutant (no default; owner decision, named in the indicator). HBEFA 5.1 definitions (quick reference section 2.2.1) - CO2(total) fossil plus biogenic CO2; CO2(rep) fossil ('reported') CO2 only, a subset of CO2(total); CO2e = CO2(rep) plus CH4 and N2O weighted with their global warming potential, all tank-to-wheel. Recommended - CO2e for the greenhouse-gas line, CO2(rep) where only CO2 is asked."
+    method: "braunschweig.emissions.summary (MATSim AirPollutionAnalysis with HBEFA 5.1 tables) -> stage braunschweig.indicators.climate; pollutant named by indicators_co2_pollutant (default CO2_rep, owner decision E2 of 2026-12-11, ADR-0221; named in the indicator). HBEFA 5.1 definitions (quick reference section 2.2.1) - CO2(total) fossil plus biogenic CO2; CO2(rep) fossil ('reported') CO2 only, a subset of CO2(total); CO2e = CO2(rep) plus CH4 and N2O weighted with their global warming potential, all tank-to-wheel. Owner decision E2 - CO2(rep) for the CO2 rows; the greenhouse-gas row is CI02 (CO2e well-to-wheel from final energy and the BISKO factors), not HBEFA CO2e."
     inputs: [emissions_by_pollutant.csv, emissions_by_vehicle_group.csv]
   assumptions: [Public transport and car passengers emit nothing in the emission chain (owner assumption of issue 688). Electric cars are 0 tank-to-wheel by definition.]
   limitations: Secondary to CI02 (tank-to-wheel sets electric cars, tram and rail to zero and biases electrification and shift comparisons). Diesel buses are missing from this total (public transport is excluded in the emission chain) - add them from TS02 or state the gap. Whole network and whole simulated time - its zone id study_area names the model network, not the municipality union; the territorial value (links inside the union, up to 24:00) is the study_area row of CI14. Comparison with the national inventory (NID 2025, section 3.2.8.2) - CI01 is the quantity of the type of inventory category 1.A.3.b (road transport) on a territorial basis, the comparable one of CI01 and CI02, but not the same number. The inventory distributes the fuel SOLD in Germany over the vehicle layers of TREMOD (tier 2 for CO2) and lists the biogenic CO2 of biofuels only as a memo item; the model multiplies simulated vehicle-km by HBEFA factors. Use CO2(rep) (fossil) for that comparison; CO2(total) includes biogenic CO2. Electricity is accounted in the energy sector (1.A.1.a), not in 1.A.3 - stated by the inventory for rail traction power (NID 2025, section 3.2.8.3); that it holds for road electric vehicles too is this catalogue's reading of that rule, not a sentence of the inventory. Accounting boundary - geographic/territorial in the sense of the GPC (version 1.1, section 7.3.1, scope 1 analogue); the GPC recommends the induced-activity method (p. 78), which the catalogue does not compute. If the CO2e pollutant is named, the GWP set behind HBEFA's CO2e is not verified (unknown) and must be stated before publication (see CI02).  # secret-scan: allow
 
 - id: CI02
   group: climate_impact
+  core: true
   plan_task: MOB-05
   name_en: Greenhouse gas emissions well-to-wheel (CO2e)
   name_de: Treibhausgasemissionen inkl. Vorkette (CO2e, Well-to-Wheel)
@@ -607,9 +618,9 @@ indicators:
   rationale: WBCSD and BISKO account greenhouse gases with upstream chains; tank-to-wheel alone understates electric and public transport.
   model:
     status: needs_external_data
-    method: "HEADLINE climate indicator. Territorial, BISKO-consistent: HBEFA final energy (FC_MJ) per energy carrier x TREMOD CO2e factors incl. upstream; electricity at the federal grid mix (BISKO 2024: 0.420 kg CO2e/kWh). Public transport supply-based: TS02 vehicle-km x energy per vehicle-km (bus from HBEFA urban bus, tram/rail from a committed operator or TREMOD value). UBA g CO2e/pkm (national occupancy) is NOT used for territorial totals, only for person attribution (CI07, labelled ASSUMPTION). HBEFA 5.1 delivers tank-to-wheel only (its well-to-tank CO2e was discontinued with 5.1, quick reference section 2.1), so the upstream part must come from an external factor set."
-    inputs: [FC_MJ per energy carrier (emission chain), TS02, TREMOD/BISKO factor table (to be committed)]
-  limitations: "Not comparable with the national inventory or with SDG 13.2.2 - inventories count direct (tank-to-wheel) emissions in 1.A.3.b and electricity in the energy sector 1.A.1.a (NID 2025, sections 3.2.8.2 and 3.2.8.3), CI02 adds upstream chains and electricity (BISKO convention); the GPC places upstream fuel emissions in Other Scope 3 (version 1.1, p. 76). CI01 is the inventory-comparable quantity. Accounting boundary - territorial (GPC geographic method); the residents' footprint is CI07. The CO2e must name its GWP set (100-year horizon). AR5 (IPCC AR5 WGI chapter 8, Table 8.A.1, PDF p. 73) - CH4 28 (fossil methane 30), N2O 265. AR6 (IPCC AR6 WGI chapter 7, Table 7.15, PDF p. 95) - CH4-fossil 29.8 +/- 11, CH4-non fossil 27.0 +/- 11, N2O 273 +/- 130. SDG 13.2.2 (UN SDG metadata 13.2.2, section 4.c) and the German inventory (NID 2025, p. 39) use AR5; the UBA valuation guidance recommends AR6 GWP100. Unknown - the GWP set of BISKO (edition 6 searched, none named; the 7th edition cited here was not searched for it) and of the HBEFA CO2e; therefore also of a factor set taken from them."  # secret-scan: allow
+    method: "HEADLINE climate indicator. Territorial, BISKO-consistent: HBEFA final energy (FC_MJ) per energy carrier x the BISKO well-to-wheel factors of balance year 2024 (owner decision E3 of 2026-12-11, ADR-0221; values, tables and pages in data record bisko_wtw_factors_2024, file listed under inputs; petrol and diesel incl. biofuel blend; BISKO allows gas vehicles to be counted with petrol for cars and with diesel otherwise - whether CI02 does so is chosen when its step is built); electricity at the federal grid mix of the same table. Not computed yet - the factors are committed, the stage step is not built. Public transport supply-based: TS02 vehicle-km x energy per vehicle-km (bus from HBEFA urban bus, tram/rail from a committed operator or TREMOD value). UBA g CO2e/pkm (national occupancy) is NOT used for territorial totals, only for person attribution (CI07, labelled ASSUMPTION). HBEFA 5.1 delivers tank-to-wheel only (its well-to-tank CO2e was discontinued with 5.1, quick reference section 2.1), so the upstream part must come from an external factor set."
+    inputs: [FC_MJ per energy carrier (emission chain), TS02, BISKO 2024 factor table (eqasim-data/data/braunschweig/climate/bisko_wtw_factors_2024.csv; data record bisko_wtw_factors_2024)]
+  limitations: "Not comparable with the national inventory or with SDG 13.2.2 - inventories count direct (tank-to-wheel) emissions in 1.A.3.b and electricity in the energy sector 1.A.1.a (NID 2025, sections 3.2.8.2 and 3.2.8.3), CI02 adds upstream chains and electricity (BISKO convention); the GPC places upstream fuel emissions in Other Scope 3 (version 1.1, p. 76). CI01 is the inventory-comparable quantity. Accounting boundary - territorial (GPC geographic method); the residents' footprint is CI07. The CO2e must name its GWP set (100-year horizon). AR5 (IPCC AR5 WGI chapter 8, Table 8.A.1, PDF p. 73) - CH4 28 (fossil methane 30), N2O 265. AR6 (IPCC AR6 WGI chapter 7, Table 7.15, PDF p. 95) - CH4-fossil 29.8 +/- 11, CH4-non fossil 27.0 +/- 11, N2O 273 +/- 130. SDG 13.2.2 (UN SDG metadata 13.2.2, section 4.c) and the German inventory (NID 2025, p. 39) use AR5; the UBA valuation guidance recommends AR6 GWP100. Unknown - the GWP set of BISKO (editions 6 and 7 searched, none named - the 7th edition counts CO2, CH4 and N2O as CO2 equivalents, section 3.3, read 2026-12-11) and of the HBEFA CO2e; therefore also of a factor set taken from them."  # secret-scan: allow
 
 - id: CI03
   group: climate_impact
@@ -623,7 +634,7 @@ indicators:
   sources: [WBCSD_2015, BISKO]
   model:
     status: pending_emission_factors
-    method: "CI14 study-area sum of the CO2 quantity (indicators_co2_pollutant) / residents scaled to the full population (stage braunschweig.indicators.climate); the stage report (block ci03) writes the whole-network total of CI01 beside the territorial sum. Definition corrected on branch feature/indicators-proposal-coverage (review 2026-12-11) - it divided the whole-network total (CI01, incl. links outside the municipality union and emissions after 24:00) by the residents of the union, mixing two territories; no value had been published, since no emission run exists. No annual value in the stage (see settings note annualisation)."
+    method: "CI14 study-area sum of the CO2 quantity (indicators_co2_pollutant) / residents scaled to the full population (stage braunschweig.indicators.climate); the stage report (block ci03) writes the whole-network total of CI01 beside the territorial sum. The earlier definition (whole-network total over the residents of the union) and when it changed are recorded in ADR-0221 D14 (2b). No annual value in the stage (see settings note annualisation)."
     inputs: [CI14, residents]
   assumptions: [Territorial emissions per resident mix the principles - through traffic on the motorways counts, residents' driving outside does not - so it measures location on the network as much as behaviour.]
   limitations: Ends at 24:00 (the tool's per-link file drops later emissions), so it is below the share of CI01 that falls on the territory; a link belongs to the territory by its first vertex.
@@ -679,6 +690,7 @@ indicators:
 
 - id: CI07
   group: climate_impact
+  core: true
   plan_task: MOB-05
   name_en: Residents' transport CO2 footprint (by income group)
   name_de: CO2-Fußabdruck der Einwohner im Verkehr (nach Einkommensgruppe)
@@ -721,11 +733,12 @@ indicators:
   unit: µg/m3
   spatial_levels: [grid_1km]
   person_groups: false
-  sources: [KRAUS_PROFF_2021]
+  sources: [KRAUS_PROFF_2021, TIRICO_2026]
   model:
     status: not_in_phase_1
-    method: Needs a dispersion model fed with CI05 per link and hour.
-    inputs: []
+    method: "Needs a dispersion model fed with the emissions per link and hour. Planned in issue 760 (opened 2026-12-11) as its own post-run chain braunschweig.immission.* (line sources, dispersion with an external model behind one interface - GRAL proposed, not decided -, traffic increment plus background, NOx to NO2, exposure per person at home and along the day) ending in a stage braunschweig.indicators.air_quality that reports by person group. Status stays not_in_phase_1 until that issue's ADR fixes the model; the entry is then split into concentration and exposure indicators."
+    inputs: [time-stamped emission events (issue 692), dispersion model (issue 760), weather, background concentration]
+  limitations: "Emissions (CI05, CI14) are no concentrations - wind, weather, street canyons and background decide what is breathed. NOx first (road traffic dominates it and both Braunschweig stations measure it); PM2.5 is dominated by the background. The two monitoring stations are context for issue 760, never a calibration target of this catalogue."
 
 - id: CI10
   group: climate_impact
@@ -744,6 +757,7 @@ indicators:
 
 - id: CI11
   group: climate_impact
+  core: true
   plan_task: MOB-05
   name_en: Car drivers using a low-emission car
   name_de: Anteil Pkw-Fahrende mit E-/Plug-in-Pkw
@@ -778,6 +792,7 @@ indicators:
 
 - id: MB16
   group: travel_behaviour
+  core: true
   plan_task: MOB-04
   name_en: Trips per day by EU mode class (EU UMI SU.1)
   name_de: Wege pro Tag nach EU-Verkehrsmittelklasse (EU-Indikator SU.1)
@@ -850,7 +865,7 @@ indicators:
     status: pending_emission_factors
     method: total_kg of the energy pollutant (indicators_energy_pollutant) in braunschweig.emissions.summary, which is MJ / 1000 for the energy column; MWh = total_kg x 1000 / 3600. Split by technology (qualifier <energy pollutant>/<technology>) from emissions_per_vehicle_type.csv of braunschweig.emissions.events (MJ, already scaled), each vehicle type taking the technology of the lookup pre-check of braunschweig.emissions.inputs; the report sets the sum over technologies against the total.
     inputs: [emissions_by_pollutant.csv, emissions_per_vehicle_type.csv, emissions_inputs_report.json]
-  limitations: Whole network and whole simulated time, as CI01 - not territorial, its zone id study_area names the model network; the territorial split by zone is CI14. The split is by HBEFA technology of the vehicle type (an average type counts as average), not by delivered energy carrier of a balance; types the pre-check does not know form the row <energy pollutant>/unknown, their energy share is reported; without a pre-check only the total is written. One simulated working day; no annual value. Consumption-based (vehicle-km x factor), so not comparable 1:1 with the energy balances, which are based on deliveries to transport and count only the energy for the immediate production of transport services (AG Energiebilanzen, Vorwort, pp. 7-8).
+  limitations: Whole network and whole simulated time, as CI01 - not territorial, its zone id study_area names the model network; the territorial split by zone is CI14. The split is by HBEFA technology of the vehicle type (an average type counts as average), not by delivered energy carrier of a balance; a missing pre-check or a type with energy the pre-check does not know stops the stage (the emission summary refuses both already). One simulated working day; no annual value. Consumption-based (vehicle-km x factor), so not comparable 1:1 with the energy balances, which are based on deliveries to transport and count only the energy for the immediate production of transport services (AG Energiebilanzen, Vorwort, pp. 7-8).
 
 - id: CI16
   group: climate_impact
@@ -1096,7 +1111,7 @@ settings:
     default: 7500
     reason: DG REGIO (Poelman et al. 2020) proximity - 30 minutes at 15 km/h for public transport and bicycle.
   annualisation (no key):
-    default: none
+    default: null
     reason: "No annual value is produced by the stages. For reporting: annual = 365 x f_class x working-day value per vehicle class, f from DTV/DTVw ratios of BASt permanent count stations in the region (to be committed as a reference table); until then the Berlin factors 0.91 (cars) / 0.82 (HGV > 3.5 t) as a transferred ASSUMPTION (cross-check: MATSim ImpactAnalysis uses 334/302 days without source). Residents' person-based indicators need a weekday-to-year factor from MiD instead."
   indicators_proximity_threshold_meters:
     default: 1000
@@ -1116,8 +1131,8 @@ settings:
   indicators_low_emission_technologies:
     default: [electricity, plug-in hybrid petrol/electricity]
     reason: Battery-electric and plug-in hybrid technologies present in the archived fleet; full hybrids without plug count as conventional.
-  indicators_settlement_units_path (zone system settlement_type):
-    default: none
+  indicators_settlement_units_path:
+    default: null
     reason: "Optional zone system settlement_type, the TOPOI settlement types as the project's spatial reference (Carlow et al. 2022; type list and indicators in Mühlbach et al. 2021, Tables A1-A3). Off by default - without a path every output has the same content as a run without the option (the gzip files carry their write time). NO layer is shipped or guessed - which layer and version the partner work package wants is open (ADR-0221 D14). Keys - indicators_settlement_units_path (a polygon layer geopandas reads - GeoPackage, shapefile, file geodatabase; default none), indicators_settlement_units_layer_name (default none - required when the source holds more than one layer), indicators_settlement_units_type_column (the column of the type id; no default, required with a path), indicators_settlement_units_version (free text, e.g. dataset DOI and version; required with a path, written to the report), indicators_settlement_units_max_home_outside_share and indicators_settlement_units_min_link_inside_share (own entries). The layer is validated (exists, has a CRS, the type column, polygonal non-empty geometries, no missing type id; invalid polygons repaired with make_valid and counted) and reprojected to EPSG:25832. A point inside a unit gets the unit's type id (on the boundary counts as inside); a point inside no unit gets the explicit class outside_settlement_units - never dropped, never moved to the nearest unit; a point outside the municipality union is unassigned, as in every zone system. The area of a type is the summed area of its units clipped to the municipality union; the outside class has no area, so it gets no row of an area-based indicator (US01, US02, US03, US06, CI14 per km2). The system applies to every indicator that has the municipality level (spatial_levels are not extended per entry). Link-based indicators by settlement type (TS01, CI14, US06, US10) describe only the traffic and roads on links whose first vertex lies inside a unit - units are merged building footprints and often hold no road space, so most links fall in outside_settlement_units; the report gives the inside share of links by count and by car vehicle-km. The report block settlement_units holds the layer path, sha256, version, unit and type counts and, for resident homes and links, the counts and shares inside a unit, outside every unit and unassigned. Types are clusters (affinity propagation over 11 indicators), not threshold rules, so a type cannot be re-derived here; a unit is merged building footprints, not an administrative area. Data - TOPOI v1.0 (CC BY 4.0, DOI 10.24355/dbbs.084-202003180800-0) covers two exemplary regions in Lower Saxony; whether they cover the model study area is unknown; a state-wide version (about 42,000 units, ICUC12 abstract) was not found as open data."
   indicators_settlement_units_max_home_outside_share:
     default: 0.1
@@ -1125,6 +1140,42 @@ settings:
   indicators_settlement_units_min_link_inside_share:
     default: 0.1
     reason: "ASSUMPTION - below this share of the territory's links, or of their car vehicle-km, starting inside a settlement unit the compute stage warns (it does not raise - the layer may be right and the roads simply lie between the footprints), because TS01, CI14, US06 and US10 by settlement type then describe only a small part of the traffic. 10 % is a judgement, not measured on a real layer."
+  indicators_settlement_units_layer_name:
+    default: null
+    reason: Zone system settlement_type - the layer to read when the source holds several; unset for a single-layer file.
+  indicators_settlement_units_type_column:
+    default: null
+    reason: Zone system settlement_type - the column of the layer that holds the TOPOI type id; required with a path, never guessed.
+  indicators_settlement_units_version:
+    default: null
+    reason: Zone system settlement_type - version text of the layer (dataset DOI and version), written to the report; required with a path.
+  indicators_modes:
+    default: [car, car_passenger, pt, bicycle, walk, outside, truck]
+    reason: The main modes of the eqasim archive; a mode outside this list stops the stage instead of being dropped.
+  indicators_age_band_limits_years:
+    default: [18, 30, 65]
+    reason: ASSUMPTION - lower limits of the age bands of the person groups (ADR-0221 D6); minors, young adults, working age, retirement age.
+  indicators_grid_group_dimensions:
+    default: [all]
+    reason: ASSUMPTION - on the 1 km grid only the whole population is reported; person groups per cell would fall below indicators_min_persons_per_cell almost everywhere.
+  indicators_max_unassigned_share:
+    default: 0.01
+    reason: ASSUMPTION - resident homes in no municipality polygon are counted as unassigned; above this share the stage raises, because it means a wrong polygon set or CRS (ADR-0221 D5).
+  indicators_eu_su1_mode_classes:
+    default: {walk: walking, bicycle: cycling, car: individual_motorised, car_passenger: individual_motorised, pt: public_transport, outside: unknown_leaves_model, truck: other, other: other}
+    reason: Model modes to the classes of EU indicator SU.1 (Implementing Regulation 2026/1554); outside trips leave the modelled network with unknown mode and form their own class (MB16).
+  indicators_eu_ac1_peak_windows_seconds:
+    default: [[25200, 28800], [57600, 61200]]
+    reason: ASSUMPTION - peak windows 07-08 and 16-17 h for EU indicator AC.1; the Member State fixes them (ADR-0221 D11).
+  indicators_co2_pollutant:
+    default: CO2_rep
+    reason: Owner decision E2 of 2026-12-11 (ADR-0221) - HBEFA reported (fossil) CO2 for the CO2 rows; the greenhouse-gas row CI02 is CO2e from final energy and the BISKO factors.
+  indicators_energy_pollutant:
+    default: FC_MJ
+    reason: The final-energy column of the MATSim emission output (MJ), the only energy column of the contrib; CI06, CI15 and the CI02 input read it.
+  indicators_air_pollutants:
+    default: null
+    reason: Not decided which air pollutants are reported (CI05, CI14); a run must name them, the climate stage refuses an empty list.
   indicators_ci14_max_relative_difference:
     default: 0.01
     reason: "ASSUMPTION - the per-link emission file and the summary's before-24:00 value come from one tool run and should agree up to rounding; above this relative difference the climate stage warns, since the per-link file may come from another run. The comparison is written to the report either way."
@@ -1922,7 +1973,7 @@ framework_crosswalk:
 - {framework: UCFL proposal, code: 4b, name: "Energy use", maps_to: CI15, source_key: AGEB_2015, reason: "CI15 final energy of road traffic, total and by vehicle technology; CI06 per vehicle-km."}
 - {framework: UCFL proposal, code: 4c, name: "Resource use", source_key: HABERL_2021, reason: "Only operational resource use is a model quantity - fossil energy use is CI15 restricted to fossil technologies. Model quantities that serve as inputs to a material accounting - vehicle-km by vehicle type (TS01), the fleet by energy and Euro class (CI13), road lane-km (US10). Outside a traffic model - material stock of roads (needs material intensity per road type, e.g. the supporting information of Haberl et al. 2021, not opened), material stock of vehicles and critical raw materials in batteries (vehicle mass and battery chemistry from LCA or material-flow data; the critical and strategic raw materials are listed by the JRC RMIS), embodied GHG of vehicles and infrastructure (LCA). Reported as a documented gap, not computed."}
 - {framework: UCFL proposal, code: "5", name: "Noise", maps_to: CI08, source_key: END_2002, reason: "CI08 with END and WHO thresholds; MATSim noise contrib (offline_possible)."}
-- {framework: UCFL proposal, code: "6", name: "Data delivery to the project knowledge graph", source_key: W3C_QB, reason: "Block export_contract - a PROPOSAL of columns for the long table, not agreed with the partner work package."}
+- {framework: UCFL proposal, code: "6", name: "Data delivery to the project knowledge graph", source_key: W3C_QB, reason: "Block export_contract - the delivery format of the long table (owner decision 2026-12-11; the partners work with these data, no agreement awaited); nothing is exported yet."}
 - {framework: UCFL proposal, code: "7", name: "Overarching frame (UN SDGs, IPCC)", source_key: IPCC_AR6_WG3_CH10, reason: "Block overarching_frame (Avoid-Shift-Improve role and SDG anchor per group) plus the UN SDG, DNS and EU SDG rows above."}
 
 # --- Overarching frame: UN SDGs and IPCC AR6 (research note R6, section C) ---------------------------
@@ -1971,12 +2022,13 @@ overarching_frame:
   sources: [IPCC_AR6_WG3_SPM, UN_SDG_FRAMEWORK_2026, EUROSTAT_EU_SDG_2026]
 
 # --- Export contract for the project knowledge graph (research note R5, section D) -----------------
-# A PROPOSAL, NOT agreed with the partner work package that runs the knowledge graph. One row of the
-# long table = one qb:Observation; a sidecar file (JSON-LD or Turtle) carries the dataset-level metadata
+# The DELIVERY FORMAT of the transport work package (owner decision of 2026-12-11, ADR-0221): the partner
+# work packages work with these data; no agreement is awaited and the format does not adapt to a partner
+# schema. Columns marked partial or missing are not written yet. One row of the long table = one qb:Observation; a sidecar file (JSON-LD or Turtle) carries the dataset-level metadata
 # (DCAT 3, PROV-O) and the code lists. status says what the present output already holds - present (a
 # column of the long table), partial, dataset_level (in the stage report, not per row), missing.
 export_contract:
-  status: PROPOSAL - not agreed with the partner work package; columns, names and code lists may change with that agreement. Nothing is exported yet.
+  status: "DELIVERY FORMAT of the transport work package (owner decision of 2026-12-11, ADR-0221) - the partner work packages work with these data; no agreement is awaited. Columns marked partial or missing are not written yet, and nothing is exported yet."
   columns:
   - column: observation_id
     required: "yes"

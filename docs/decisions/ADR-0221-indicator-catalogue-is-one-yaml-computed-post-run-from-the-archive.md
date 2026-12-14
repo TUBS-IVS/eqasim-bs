@@ -47,7 +47,8 @@
 - **D7. GHG hierarchy (provisional until the HBEFA licence):** headline = territorial well-to-wheel CO2e from HBEFA
   final energy x TREMOD/BISKO factors, public transport supply-based (CI02, `needs_external_data`); secondary =
   HBEFA tank-to-wheel CO2 (CI01; CO2_rep recommended). HBEFA CO2e is not used until its boundary is documented.
-  The pollutant keys of the climate stage have no default.
+  The pollutant keys of the climate stage have no default. (Superseded in part 2026-12-11 by owner decision E2: the
+  CO2 quantity defaults to CO2_rep and the energy column to FC_MJ; the air pollutants keep no default.)
 - **D8. Two per-capita principles, never one bare "CO2 per resident":** CI03 = territorial emissions over residents
   (a BISKO comparison ratio); CI07 = the residents' own footprint (headline per capita, needs per-vehicle events).
 - **D9. No annual values in the stages.** Annualisation is class-specific (cars vs trucks) and documented in the
@@ -98,8 +99,9 @@
     Rejected). Cost: no temporal value until issue 692.
   - *Energy use* = **CI15**, road final energy (`pending_emission_factors`): the summary total in MWh (whole network,
     as CI01) and a split by HBEFA technology of the vehicle type from `emissions_per_vehicle_type.csv` and the lookup
-    pre-check of `braunschweig.emissions.inputs`; a type the pre-check does not know goes to the row
-    `<energy>/unknown` with its share reported and warned; without a pre-check only the total is written. Cost: a
+    pre-check of `braunschweig.emissions.inputs`; a missing pre-check or a type with energy the pre-check does not
+    know raises (corrected 2026-12-11 on the PR review: the earlier `<energy>/unknown` row and total-only output
+    were unreachable, because the emission summary refuses both cases first). Cost: a
     technology split, not the delivered energy carrier of an energy balance (CI15 limitations).
   - *Land use* = **US13**, transport area per resident from the official land-use statistics (Regionalstatistik
     33111), `needs_external_data`: observed data, not model output; US10 (lane-km) stays the model proxy. Cost: one
@@ -127,7 +129,9 @@
     waits for the layer and its version (open point).
   - *Knowledge-graph delivery*: block `export_contract`, a PROPOSAL of columns (RDF Data Cube, PROV-O, DCAT 3,
     GeoSPARQL as motivating standards), each with what the present long table already holds (`present`,
-    `partial`, `dataset_level`, `missing`). Not agreed with the partner work package; nothing is exported.
+    `partial`, `dataset_level`, `missing`). Not agreed with the partner work package; nothing is exported. (Superseded
+    2026-12-11 by the owner decision on the partner work packages: the block is the delivery format of this work
+    package, no agreement is awaited; nothing is exported yet.)
   - *Overarching frame*: block `overarching_frame` (F01-F06), the Avoid / Shift / Improve role (IPCC AR6 WGIII) and
     the SDG, German-SDG and EU-SDG targets per catalogue group and for the headline indicators CI02 and CI07; and 76
     new `framework_crosswalk` rows (UN SDG, German and EU SDG sets, city and programme sets, model-based practice,
@@ -144,7 +148,9 @@
     (`climate.read_settings`), because CI01, CI03, CI05 and CI14 label these values as masses. The present emission
     summary names no unit, so the guard lists every pollutant as not checked (warned) and checks nothing until the
     emission summary writes `unit_total` (open emissions PR 744); its tests use a hand-made summary with that key.
-    It does not raise on a missing key, which would stop every run before that PR. (2b, added 2026-12-11 on the
+    It does not raise on a missing key, which would stop every run before that PR. (Changed 2026-12-14 after PR 744
+    merged: the summary writes `unit_total` for every pollutant, so a missing key now raises, and the energy column
+    must carry `GJ`; the per-link file is taken from `files.per_link` of the events stage result, PR 759.) (2b, added 2026-12-11 on the
     branch review) CI03 divides the CI14 study-area sum of the CO2 quantity (links inside the municipality union,
     up to 24:00) by the residents of the same municipalities; before, it divided the whole-network total of CI01,
     mixing two territories. No value had been published. (3) `catalogue.validate_catalogue`
@@ -181,27 +187,46 @@
   and Lnight must be derived from hourly bins; whether noise is computed at all is an open owner point.
 - **Implementing the knowledge-graph export before the partner agrees on the contract (D14):** column names,
   code lists and identifiers would be fixed one-sidedly and probably rebuilt; the contract stays a proposal that
-  records what the long table already holds.
+  records what the long table already holds. (Superseded 2026-12-11: the owner made the contract the delivery format
+  of this work package, so it no longer waits for the partner; what stays rejected is exporting before the stage
+  writes the missing columns.)
 
 ## Owner decisions of 2026-12-11
 
-Taken by the owner on the recommendations of the implementing session. Each is recorded here before it is carried
-out; nothing in the code depends on them yet, and the owner changes them.
+Taken by the owner on the recommendations of the implementing session. Each was recorded here before it was carried
+out; each bullet says what is carried out (from 2026-12-11 the climate stage default CO2_rep depends on E2), and
+the owner changes them.
 
 - **Selection (E1).** The catalogue keeps all 51 entries. A core set is marked for reporting: US01, US07, US12,
-  MB03, MB04, MB05, MB16, MB17, TS01, CI02, CI07, CI11. Not yet carried out: the catalogue has no core flag.
-- **CO2 quantity (E2).** CO2_rep (fossil CO2) for the CO2 rows, CO2e for the greenhouse-gas row. Not yet carried
-  out: the pollutant keys of the climate stage still have no default. The GWP set behind the CO2e stays open; it is
-  a fact to establish (what HBEFA and the BISKO factors use), not a choice.
+  MB03, MB04, MB05, MB16, MB17, TS01, CI02, CI07, CI11. Carried out 2026-12-11: entry key `core: true`
+  (`catalogue.core_ids`; the validator refuses a non-boolean), Excel column `Kernset`.
+- **CO2 quantity (E2).** CO2_rep (fossil CO2) for the CO2 rows, CO2e for the greenhouse-gas row. Carried
+  out 2026-12-11: `indicators_co2_pollutant` defaults to `CO2_rep`; `indicators_energy_pollutant` defaults to
+  `FC_MJ` (the contrib's only energy column; set by the implementing session, reverse by removing the default);
+  `indicators_air_pollutants` keeps no default (not decided). CI02 is CO2e from final energy and the BISKO factors,
+  not an HBEFA pollutant. The GWP set behind the CO2e stays open; it is a fact to establish, not a choice. Found
+  2026-12-11: the BISKO method paper counts CO2, CH4 and N2O as CO2 equivalents (section 3.3) but names no GWP set,
+  so the BISKO side is still unknown and needs the ifeu/TREMOD documentation or a query to the authors.
 - **Upstream chain (E3).** The BISKO factor set of balance year 2024 (the values read on 2026-12-10, listed under
-  the open points). Not yet carried out: the factors are not committed as a reference table and CI02 is not computed.
+  the open points). Carried out 2026-12-11 in part: the values were re-read from the paper (Tabelle 6, 10 and the
+  scope split of Tabelle 16) and committed as `eqasim-data/data/braunschweig/climate/bisko_wtw_factors_2024.csv`
+  (data record `bisko_wtw_factors_2024`, CC BY 4.0); CI02 names it as input. Not carried out: CI02 is not computed.
+  The step needs the energy carrier of every HBEFA technology (plug-in hybrids split between fuel and electricity,
+  gas vehicles counted with petrol or diesel as BISKO allows) and the supply-based public transport part, and it
+  produces the headline climate number, so it waits for the first run on real HBEFA 5.1 tables (issue 688).
 - **Partner work packages (settlement types, knowledge graph).** The transport work package does not wait for and
   does not adapt to the layers or schemas of the partner work packages: it delivers its own outputs in its own zone
   systems and its own long-table format, and the partners work with these data. Consequences: `export_contract` is
   the format this work package delivers, no longer a proposal that waits for an agreement; the zone system
-  `settlement_type` stays an optional input, used once a layer is supplied, and no run depends on it. Not yet
-  carried out: the catalogue block and the report still call the contract a proposal, and nothing is exported.
+  `settlement_type` stays an optional input, used once a layer is supplied, and no run depends on it. Carried out
+  2026-12-11: the catalogue block, its crosswalk row, the Excel sheet (`Lieferformat (Export)`) and the method page
+  call the contract the delivery format; nothing is exported yet.
 - Not decided: whether noise (CI08) is computed (no recommendation was made).
+- **Air quality (set by the implementing session 2026-12-11, not an owner decision).** Issue 760 plans concentrations
+  and exposure as its own post-run chain. CI09 now points to it (method, inputs, limitations) and keeps the status
+  `not_in_phase_1` until that issue's ADR fixes the dispersion model; the issue's stage
+  `braunschweig.indicators.air_quality` will then split CI09 into concentration and exposure entries. Reverse:
+  restore the former CI09 text.
 
 ## Open points (owner)
 

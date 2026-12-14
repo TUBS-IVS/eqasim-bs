@@ -3,7 +3,7 @@
 ``catalogue.yml`` is the single source of every indicator (definition, unit, literature, model
 link, assumptions), of the hypotheses of task MOB-06, of the crosswalk from the literature table
 the project started from, of the simulation-output gaps, of the overarching SDG/IPCC frame and of
-the proposed export contract for the project knowledge graph. The Excel and Markdown files the
+the delivery format (export contract) for the project knowledge graph. The Excel and Markdown files the
 project partners read are rendered from it (``python -m braunschweig.indicators.catalogue``);
 they are views and are never edited by hand.
 """
@@ -34,7 +34,7 @@ _REQUIRED_CONFOUNDER = ("id", "name_de", "hypotheses", "statement", "model_treat
 # chapter 10, section 10.1) plus outcome for the emission totals the three levers act on.
 ASI_ROLES = ("avoid", "shift", "improve", "outcome")
 _REQUIRED_FRAME = ("id", "applies_to", "asi_roles", "sdg_targets", "statement", "sources")
-# What the present output holds of a proposed export column: a long-table column, part of it, a value in
+# What the present output holds of an export column: a long-table column, part of it, a value in
 # the stage report only (not per row), or nothing.
 CONTRACT_STATUSES = ("present", "partial", "dataset_level", "missing")
 _REQUIRED_CONTRACT_COLUMN = ("column", "required", "content", "standard", "status")
@@ -65,6 +65,8 @@ def validate_catalogue(catalogue: dict) -> None:
         if model.get("status") not in STATUSES:
             errors.append(f"{label}: status {model.get('status')!r} not in {STATUSES}")
         errors += [f"{label}: unknown source {key!r}" for key in entry.get("sources") or [] if key not in sources]
+        if not isinstance(entry.get("core", False), bool):
+            errors.append(f"{label}: core must be true or false, got {entry.get('core')!r}")
     indicator_ids = seen
     for hypothesis in catalogue.get("hypotheses") or []:
         for side in ("explanatory", "outcome"):
@@ -119,7 +121,7 @@ def _contract_errors(contract, sources: set) -> list:
     """Defects of the ``export_contract`` block: a status note and complete column rows with a known status."""
     if contract is None:
         return []
-    errors = [] if contract.get("status") else ["export_contract: missing status (proposal or agreed)"]
+    errors = [] if contract.get("status") else ["export_contract: missing status (delivery state)"]
     for row in contract.get("columns") or []:
         label = f"export column {row.get('column', '<no column>')!r}"
         errors += [f"{label}: missing {key}" for key in _REQUIRED_CONTRACT_COLUMN if not row.get(key)]
@@ -129,6 +131,11 @@ def _contract_errors(contract, sources: set) -> list:
     if not contract.get("columns"):
         errors.append("export_contract: no columns")
     return errors
+
+
+def core_ids(catalogue: dict) -> set:
+    """The core set marked for reporting (owner decision E1 of 2026-12-11, ADR-0221): entries with ``core: true``."""
+    return {entry["id"] for entry in catalogue["indicators"] if entry.get("core", False)}
 
 
 def ids_with_status(catalogue: dict, status: str) -> set:
@@ -176,6 +183,7 @@ def indicator_rows(catalogue: dict) -> list:
         model = entry["model"]
         rows.append({
             "ID": entry["id"],
+            "Kernset": "ja" if entry.get("core", False) else "nein",
             "Aufgabe": entry["plan_task"],
             "Gruppe": entry["group"],
             "Name (DE)": entry["name_de"],
@@ -206,7 +214,7 @@ _CONTRACT_STATUS_LABEL_DE = {
 
 
 def _contract_frame(catalogue: dict, pd):
-    """The export contract as a sheet; its first row repeats the agreement status so no reader misses it."""
+    """The export contract as a sheet; its first row repeats the delivery status so no reader misses it."""
     contract = catalogue.get("export_contract") or {"status": "", "columns": []}
     rows = [{"Spalte": "STATUS", "Pflicht": "", "Inhalt": contract["status"], "Motivierender Standard": "",
              "Stand im Modell-Output": "", "Anmerkung": "", "Quellen": ""}]
@@ -247,14 +255,14 @@ def write_xlsx(catalogue: dict, path: Path) -> None:
             "SDG-Bezug": ", ".join(row["sdg_targets"]), "Aussage": row["statement"],
             "Quellen": _source_label(catalogue, row["sources"]),
         } for row in catalogue.get("overarching_frame", [])]),
-        "Exportvertrag (Vorschlag)": _contract_frame(catalogue, pd),
+        "Lieferformat (Export)": _contract_frame(catalogue, pd),
         "Output-Lücken": pd.DataFrame([{
             "ID": gap["id"], "Fehlt": gap["missing"], "Für Indikatoren": ", ".join(gap.get("indicators", [])),
             "Weg": gap["route"], "Simulation ändern?": gap["needs_simulation_change"],
             "Aufwand": gap["effort"],
         } for gap in catalogue.get("output_gaps", [])]),
         "Einstellungen": pd.DataFrame([{
-            "Schlüssel": key, "Standardwert": str(value["default"]), "Begründung": value["reason"],
+            "Schlüssel": key, "Standardwert": "kein Standardwert" if value["default"] is None else str(value["default"]), "Begründung": value["reason"],
         } for key, value in catalogue.get("settings", {}).items()]),
         "Quellen": pd.DataFrame([{
             "Kürzel": key, "Kurz": value["short"], "Vollständige Angabe": value["reference"],
@@ -278,7 +286,7 @@ def main(argv=None) -> None:
     args = parser.parse_args(argv)
     catalogue = load()
     counts = {status: len(ids_with_status(catalogue, status)) for status in STATUSES}
-    print(f"catalogue valid: {len(catalogue['indicators'])} indicators {counts}")
+    print(f"catalogue valid: {len(catalogue['indicators'])} indicators {counts}; core set {sorted(core_ids(catalogue))}")
     if args.xlsx:
         write_xlsx(catalogue, args.xlsx)
         print(f"wrote {args.xlsx}")
