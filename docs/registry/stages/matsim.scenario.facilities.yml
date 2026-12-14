@@ -27,6 +27,7 @@ decisions:
 - ADR-0141
 - ADR-0167
 - ADR-0207
+- ADR-0232
 notes: >-
   PORTAL GATE FACILITIES (ADR-0141, issue #442, feature record portal_trips): every portal gate is a real
   facility. The realised secondary locations carry location_id portal_<gate_id> for the outside activities;

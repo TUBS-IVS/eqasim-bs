@@ -1,0 +1,100 @@
+id: indicators-prod100-cold-20261205-2026-12-10
+date: '2026-12-10'
+repository:
+  commit: 8177db38
+  branch: chore/indicators-mob06-run-prod100-cold
+  notes: 'Code = the staged tree 54519a1c of the branch (git archive of git write-tree, no line-ending
+    conversion) extracted to felix:~/felix_emissions/chore-indicators-mob06; commit 8177db38 has exactly
+    this tree. The stage was called through the driver of run indicators-prod100-20260925-2026-12-04
+    (byte-identical copy, sha256 bc7abb6a7f92dada5983b99664c16755db2b1941a9928341fad8e451d452eb51, at
+    felix:~/felix_emissions/indicators_run_prod100_cold/driver.py), which passes the pickled results of
+    data.spatial.municipalities and braunschweig.data.bbsr.regiostar from the synpp cache of the archived
+    run itself (same inputs as a synpp invocation, no synpp run). The archive was only read.'
+configuration:
+  notes: 'All indicators_* settings at the defaults of braunschweig/indicators/compute.py (DEFAULTS) on that
+    tree (listed under settings in indicators_report.json): proximity and mix types shop, education (+ work
+    for the mix); access 500 m / 1000 m straight line, detour factor 1.3; jobs radius 7500 m; AC.1 windows
+    07-08 and 16-17; min persons per cell 30. Archive
+    felix:~/prod100_cold_20261205/eqasim-bs/eqasim-data/output_bs_100pct_allfeat_popsim/matsim_output
+    (ARCHIVE_INFO created 2026-12-08T03:36:16Z, sha256 24b12219...; sample size 1.0), produced by eqasim-bs
+    7ce106ac and eqasim-java-bs 8f0d5d75 (run.json of the run folder). Zone inputs from
+    felix:~/prod100_cold_20261205/cache: data.spatial.municipalities__c04db1943ae15b4681d256f4d6eee421.p,
+    braunschweig.data.bbsr.regiostar__6fdfd12307fe21a713de1a709c54e930.p.'
+sampling:
+  rate: 1.0
+  scope: 'Whole archive: 1,255,304 persons, of them 1,043,366 residents; 225,507 links.'
+  notes: 'One simulation seed; no seed variance.'
+pipeline:
+  targets:
+  - braunschweig.indicators.compute
+  notes: 'Run outside synpp by the driver named above; braunschweig.indicators.climate not run (HBEFA 5.1
+    tables not yet prepared, issue 688), so no climate value exists for this archive.'
+classification:
+- smoke
+status:
+  execution: completed
+  notes: 'One run on 2026-12-10, runtime 375 s, peak memory about 5.4 GB.'
+environment: 'server (felix, Linux), conda eqasim (Python 3.10.10).'
+validation:
+- metric: scope of the archive as status quo
+  reference: 'Combined car share (car driver + car passenger) of the residents of the 44 SrV 2023 survey
+    municipalities, five modes, from the production postmortem of prod100_cold_20261205 (2026-12-09, local
+    document of the owner, not committed). UNVERIFIED from the repository: nothing committed shows how the
+    44-municipality, five-mode figures were derived from the SrV tables, so they are quoted here, not a
+    reproducible reference.'
+  result: 'Archive 62.80 % against SrV 2023 51.69 % (+11.11 percentage points; car driver +10.29 pp, walk
+    -6.39 pp, bicycle -5.28 pp). The archive is NOT accepted as the status quo; every value below is
+    model output of a run that overstates car use.'
+  notes: 'Quoted, not recomputed here: this run of the indicator stage uses its own scope (all residents
+    of the municipality union), so its MB03 shares differ from the postmortem figures.'
+- metric: completeness of the person base
+  reference: none (internal consistency)
+  result: '1,043,366 residents with a home (860,451 from output_activities, 182,915 from the plan''s first
+    activity), 0 without; 1 home in no municipality polygon (bound 1 %). 71,079 of 225,507 links and
+    2,503 of 382,080 workplaces lie outside the municipality union and outside the study area
+    (territorial). Income quintile shares 0.1999 to 0.2001; 0 residents with unknown income. All 34
+    indicators marked computed were produced (coverage check passed).'
+  artifact: 'felix:~/felix_emissions/indicators_run_prod100_cold/stage/indicators_report.json (sha256
+    23130ff2a799ab626f9e9f665dc1ac05d5376a538881ea46648fa69abdc65770)'
+  notes: 'Not a validation of any indicator value.'
+- metric: study-area values, group all (model output, compared to nothing)
+  reference: none
+  result: 'MB01 2.99 trips per resident and average working day; MB02 82.5 % mobile; MB03 trip shares car
+    52.3 %, walk 18.7 %, car passenger 11.2 %, bicycle 11.1 %, pt 6.8 %; MB04 person-km shares car 67.9 %,
+    car passenger 13.7 %, pt 10.2 %, bicycle 4.3 %, walk 3.9 %; MB05 24.9 person-km; MB06 58.3 min; MB07
+    17.2 min active; MB08 28.6 min per home-to-work/education trip; MB10 10.8 % without car; MB11 16.8 %
+    season ticket; MB12 1.20 person-km per driver-km; MB17 16.9 car driver km. TS01 24.8 million car and
+    2.29 million truck vehicle-km on the links of the study area; TS02 bus 204,200, rail 62,040, tram 9,723
+    vehicle-km offered; TS03 congestion index 0.851, mean speed 43.9 km/h (one road class only, gap G04);
+    TS05 7,250 access nodes, AC.1 1,175 (any peak window) / 701 (both windows). US01 205 residents per km2;
+    US04 land-use mix 0.300; US05 79.1 %; US07 97.5 % within 500 m/1 km straight line, 92.8 % with detour
+    factor 1.3; US08 mean straight-line distance to the nearest shop 367 m, education 575 m; US09 93.1 %
+    with a shop and 87.0 % with an education facility within 1000 m; US12 41,570 workers within 7.5 km.
+    CI11 5.9 % of car-driving residents drive a BEV or PHEV (BEV 4.3 %, PHEV 1.6 %); CI12 17.9 % drive
+    default_car (no technology).'
+  artifact: 'felix:~/felix_emissions/indicators_run_prod100_cold/stage/indicators_long.csv.gz (sha256
+    9180294e6fb01c80cca5c457436f42e0f163a32abeec2477a81b86c9e5817334)'
+  notes: 'Against run indicators-prod100-20260925-2026-12-04 the opportunity-based values moved most (US04
+    0.494 -> 0.300, US08 shop 163 -> 367 m, US09 shop 98.1 -> 93.1 %); the two archives come from different
+    pipeline versions, and the difference is recorded, not analysed.'
+- metric: MOB-06 gradient check, Spearman rho across municipalities
+  reference: 'Expected signs from the catalogue hypotheses (ADR-0221 D12, D13); a sign check of the model
+    against itself, not a validation.'
+  result: 'H01 density vs car driver km -0.71 (expected -); H02 density vs car share of person-km -0.27 (-);
+    H03 land-use mix vs walk share -0.06 (expected +, sign differs); H04 node density vs walk share +0.41
+    (+); H05 transit access vs pt share +0.10 (+); H06 shop within 1 km vs walk share +0.25 (+); H07 transit
+    access vs residents without car +0.22 (+); H08 jobs within 7.5 km vs car driver km -0.52 (-); all over
+    116 municipalities. H09 and H10 indicator_missing: CI07 is not computed (issue 692), and the check runs
+    only on the table of this stage, which will never hold CI07 (ADR-0221 D13). Seven of eight
+    computable signs as expected; the hypotheses are collinear along the urban-rural axis and count as one
+    check.'
+  artifact: 'felix:~/felix_emissions/indicators_run_prod100_cold/stage/indicator_relations_gemeinde.csv
+    (sha256 7212c6167fa83479dabeab0e4539b9b0597174548b9909724ec9774937f0a4cb)'
+  notes: 'On the 2026-09-25 archive H06 differed (-0.06) and H03 matched (+0.20). In both runs the one
+    differing sign has |rho| below 0.1, so it carries no direction. H03 is emergent, H06 mechanistic
+    (catalogue mechanism tags).'
+source: 'python driver.py --code ~/felix_emissions/chore-indicators-mob06 --output-path
+  ~/prod100_cold_20261205/eqasim-bs/eqasim-data/output_bs_100pct_allfeat_popsim --municipalities
+  <run cache>/data.spatial.municipalities__c04db1943ae15b4681d256f4d6eee421.p --regiostar <run
+  cache>/braunschweig.data.bbsr.regiostar__6fdfd12307fe21a713de1a709c54e930.p --stage-dir
+  ~/felix_emissions/indicators_run_prod100_cold/stage'

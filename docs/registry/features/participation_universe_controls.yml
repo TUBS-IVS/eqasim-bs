@@ -67,6 +67,13 @@ evidence:
   - tests/test_participation_universe_targets.py
   - tests/test_srv_participation_universe.py
   - tests/test_student_targets.py
+  - tests/test_education_role_mix.py
+  - tests/test_student_targets.py::test_role_cells_partition_the_non_students_of_every_kreis
+  - tests/test_student_targets.py::test_missing_kreis_in_the_role_mix_raises
+  - tests/test_student_targets.py::test_30plus_uses_the_age_specific_kreis_share
+  - tests/test_participation_universe_controls.py::test_seed_labels_by_role_and_education_day
+  - tests/test_popsim_kreis_universe_apportionment.py::test_role_split_off_is_byte_identical
+  - tests/test_popsim_work_dir_guard.py::test_batch_signature_changes_with_the_role_split
   - tests/test_kreis_attribute_control.py
   - tests/test_popsim_input_consistency.py
   - tests/test_popsim_input_consistency_guard.py
@@ -288,6 +295,14 @@ notes: >-
   braunschweig.population.popsim.assemble_batches_only (volatile; writes the batch folders and reports,
   then stops before PopulationSim) serves the one-batch smoke of ADR-0211. Refusals, defaults and the
   home areas: popsim/stage/config_keys.py.
+
+  ROLE ENTRIES (ADR-0228, issue #746; amends A3 and A21 of ADR-0211): with
+  braunschweig.population.popsim.student_education_role_split on (default on), the 18-to-29 education entry
+  has role categories (students, apprentices, pupils, other non-students). The rule is owned by ADR-0228 and
+  braunschweig.popsim.student_targets; the role mix per Kreis is the data record education_role_mix
+  (ASSUMPTION: held at the level of a recorded run, not a reference), the role shares are the table
+  srv2023_education_leg_by_role.csv of the data record srv2023_student_reference. PopulationSim solves
+  again with these cells; off, entries, targets and seed labels are those of ADR-0211.
   WHY production.flags lists three keys and not the five this package touches: the K2-production
   check requires every declared flag to resolve TRUTHY for production.enabled true, so the two
   RETIRED predecessors -- braunschweig.population.popsim.work_participation_kreis_control and

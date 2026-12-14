@@ -16,6 +16,7 @@ from __future__ import annotations
 import hashlib
 import importlib.util
 import json
+import shutil
 import sys
 import zipfile
 from pathlib import Path
@@ -227,19 +228,12 @@ def _rules() -> list:
                for index, (low, high, price) in enumerate(bands)])
 
 
-def _write_package(directory: Path, layers: dict, rules: list) -> str:
-    """``<directory>/<PACKAGE>.zip`` holding the GeoPackage and the tariff rules; returns the SHA-256 of the zip."""
-    work = directory / "work"
-    work.mkdir()
-    gpkg = work / "Regional_Parkdaten.gpkg"
-    for layer, frame in layers.items():
-        frame.to_file(gpkg, layer=layer, driver="GPKG")
-    rules_path = work / "tariff_rules.json"
-    rules_path.write_text(json.dumps({"schema_version": "3", "rules": rules}), encoding="utf-8")
+def _zip_package(directory: Path, gpkg: Path) -> str:
+    """Zip the real GeoPackage layers with the tariff rules and return the archive digest."""
     path = directory / f"{PACKAGE}.zip"
     with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
         archive.write(gpkg, f"{PACKAGE}/daten/Regional_Parkdaten.gpkg")
-        archive.write(rules_path, f"{PACKAGE}/daten/tariff_rules.json")
+        archive.writestr(f"{PACKAGE}/daten/tariff_rules.json", json.dumps({"schema_version": "3", "rules": _rules()}))
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
@@ -251,9 +245,17 @@ def _layers() -> dict:
 
 
 @pytest.fixture(scope="module")
-def package_dir(tmp_path_factory):
+def package_gpkg(tmp_path_factory):
+    gpkg = tmp_path_factory.mktemp("regional_layers") / "Regional_Parkdaten.gpkg"
+    for layer, frame in _layers().items():
+        frame.to_file(gpkg, layer=layer, driver="GPKG")
+    return gpkg
+
+
+@pytest.fixture(scope="module")
+def package_dir(tmp_path_factory, package_gpkg):
     directory = tmp_path_factory.mktemp("municipal_2026-10-07")
-    return directory, _write_package(directory, _layers(), _rules())
+    return directory, _zip_package(directory, package_gpkg)
 
 
 @pytest.fixture(scope="module")
@@ -335,14 +337,6 @@ def test_package_is_refused_when_it_cannot_be_trusted(regional, package_dir, tmp
     assert regional.load_package(directory, expected_sha256=sha256)["file"]["sha256"] == sha256
 
 
-def _rewritten(regional, tmp_path, name, edit, rules=None):
-    """A package whose layer ``name`` went through ``edit`` (a frame -> frame function)."""
-    layers = _layers()
-    layers[name] = edit(layers[name])
-    sha256 = _write_package(tmp_path, layers, rules if rules is not None else _rules())
-    return tmp_path, sha256
-
-
 @pytest.mark.parametrize("name, edit, message", [
     ("bs_bga_parkflaechen", lambda f: f[f["facility_id"] != "bs_bga_willy_brandt_platz"], "needs exactly"),
     ("bs_bga_parkflaechen", lambda f: f.assign(estimated_position_uncertainty_m=25), "working uncertainty of 5 m"),
@@ -369,10 +363,14 @@ def _rewritten(regional, tmp_path, name, edit, rules=None):
         "volkmaroder_campus_missing", "campus_without_a_ticketing_statement", "detection_zone_with_a_buffer",
         "bad_harzburg_site_missing", "bad_harzburg_site_not_paid", "unknown_area_record", "braunlage_site_missing",
         "goslar_edit_date_not_the_recorded_one", "goslar_zone_boundary_flag", "layer_not_metric", "invalid_geometry"])
-def test_step_refuses_packages_it_cannot_trust(regional, tmp_path, name, edit, message):
-    directory, sha256 = _rewritten(regional, tmp_path, name, edit)
+def test_step_refuses_packages_it_cannot_trust(regional, tmp_path, package_gpkg, name, edit, message):
+    # Overwrite just the faulty layer. The reader still sees a real, complete, hashed archive.
+    gpkg = tmp_path / package_gpkg.name
+    shutil.copyfile(package_gpkg, gpkg)
+    edit(gpd.read_file(gpkg, layer=name)).to_file(gpkg, layer=name, driver="GPKG")
+    sha256 = _zip_package(tmp_path, gpkg)
     with pytest.raises(SystemExit, match=message):
-        regional.load_package(directory, expected_sha256=sha256)
+        regional.load_package(tmp_path, expected_sha256=sha256)
 
 
 def test_layer_accounting_names_what_was_used_and_what_was_dropped(release, capsys):

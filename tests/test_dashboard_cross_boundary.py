@@ -20,7 +20,9 @@ EXISTING_EQASIM_TRIP_KEYS = (
 def _run(tmp_path, monkeypatch, frame):
     # The per-Kreis block needs the VG250 archive; it is irrelevant for the keys under test.
     monkeypatch.setattr(run_metrics, "_load_zgb_kreise", lambda: None)
-    frame.to_csv(tmp_path / "eqasim_trips.csv", sep=";", index=False)
+    # The production format (gzip pin in matsim.simulation.run): a reader asking for the plain name read
+    # nothing on every such run and left these blocks empty (postmortem prod100_cold_20261205).
+    frame.to_csv(tmp_path / "eqasim_trips.csv.gz", sep=";", index=False)
     return run_metrics.metrics_matsim(tmp_path)
 
 

@@ -149,7 +149,14 @@ zensus_hh_inspect.txt
 # scripts/extract_srv_work_time_classes.py (eqasim-data/data/braunschweig/srv/srv2023_work_time_class_by_home_kreis.csv,
 # srv2023_work_time_class_by_destination.csv, srv2023_work_time_class_wolfsburg_inputs.csv and
 # srv2023_morning_departure_from_workplace.csv; records docs/registry/data/srv2023_work_time_class_*.yml and
-# srv2023_morning_departure_from_workplace.yml; the SrV aggregate rule above covers them), the shift-place tables
+# srv2023_morning_departure_from_workplace.yml; the SrV aggregate rule above covers them), the SrV escort split
+# between primary and other schools of scripts/derive_escort_location_weights.py
+# (eqasim-data/data/braunschweig/srv/srv2023_escort_school_level_shares.csv; record
+# docs/registry/data/srv2023_escort_school_level_shares.yml; the SrV aggregate rule above covers it), the SrV destination
+# shares of secondary activities of scripts/extract_srv_secondary_destinations.py
+# (eqasim-data/data/braunschweig/srv/srv2023_secondary_destination_shares.csv and
+# srv2023_secondary_district_shares_braunschweig.csv; records docs/registry/data/srv2023_secondary_destination_shares.yml
+# and srv2023_secondary_district_shares_braunschweig.yml; the SrV aggregate rule above covers them), the shift-place tables
 # of scripts/estimate_shift_place_weight.py (eqasim-data/data/braunschweig/svb/shift_place_types.csv,
 # shift_place_weights.csv, shift_place_weights_without_wolfsburg_salzgitter.csv and
 # shift_place_weights_leave_one_out.csv; records docs/registry/data/shift_place_types.yml,
@@ -160,8 +167,19 @@ zensus_hh_inspect.txt
 # Bundestag Drucksache 20/14004, and shift_site_sectors.csv, the division of 15 pinned sites from public
 # statements; records docs/registry/data/mikrozensus_shift_work_by_division.yml and
 # shift_site_sectors.yml; shift_site_shift_shares.csv, the own shares of three steel sites from documented
-# shift-system counts, record shift_site_shift_shares.yml), plus the
+# shift-system counts, record shift_site_shift_shares.yml), the reduced adult learning venue table and its source list of
+# scripts/extract_adult_education_venues.py (eqasim-data/data/braunschweig/adult_education/adult_education_venues.csv and
+# adult_education_venue_sources.csv, issue #746, ODbL for OSM-based points; record
+# docs/registry/data/adult_education_venues.yml) and, for the same issue, the role mix table
+# eqasim-data/data/braunschweig/calibration/education_role_mix_2026-12-07/role_mix_18_29_by_kreis.csv (a calibration
+# bundle of the generic rule above, force-added; record docs/registry/data/education_role_mix.yml), plus the
 # documentation markdown.
+# The cumulative 2025 building-evidence set (eqasim-data/data/braunschweig/buildings/corrections_2025/: sources.csv,
+# site_uses.csv, site_buildings.csv, zone_references.csv, transfers.csv, retail_formats.csv, retail_formats.json,
+# retail_rule_parameters.json, ring_components_open.csv, footprints.gpkg, manifest.portable.json and
+# workplace-evidence/pin_updates.csv; own-work decisions with cited public sources, issue #748; note
+# docs/codebase/notes/building-potential-corrections.md) is force-added likewise. Its local manifest.json holds absolute
+# paths and is never committed (eqasim-data/* ignores it).
 # NOT committed (restricted source licences, issue #436, ADR-0140): the three geometry files
 # parking_zones_2026.geojson, parking_resident_districts_2026.geojson and parking_garages_2026.geojson
 # stay on disk like the other raw data (eqasim-data/* ignores them) and are available on request

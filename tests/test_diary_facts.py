@@ -3,6 +3,7 @@ import pandas as pd
 import pytest
 
 from braunschweig.popsim import diary_facts as df_mod
+from braunschweig.popsim import trips
 
 
 def _wege():
@@ -18,6 +19,32 @@ def _wege():
         "W_SO1":     [1, 809, 701, 701, 2, 809, 701, 701],
         "wegkm_imp": [5.0, 5.0, 10.0, 15.0, 3.0, 2.0, 7.0, 9994.0],
     })
+
+
+def test_confirmed_private_car_driver_uses_retained_legs():
+    wege = _wege()
+    # (1, 1) has a driver-change leg and an rbW driver leg. (1, 2)'s only
+    # driver leg arrives home first. (2, 1) only drives on an rbW leg.
+    wege["hvm_imp"] = [4, 4, 4, 3, 4, 4, 4, 3]
+    wege["pkw_fmf"] = pd.array([3, 2, 1, 2, 1, pd.NA, 1, 1], dtype="Int64")
+    wege.index = pd.Index([20, 10, 40, 30, 60, 50, 80, 70])
+
+    expected = pd.Series([True, False, True, False, True, False, True, False], index=wege.index)
+    pd.testing.assert_series_equal(trips.private_car_driver_leg(wege), expected, check_names=False)
+
+    for exclude_rbw, drop_leading, pairs in [
+        (False, False, [(1, 1), (1, 2), (2, 1)]),
+        (True, False, [(1, 1), (1, 2)]),
+        (False, True, [(1, 1), (2, 1)]),
+        (True, True, [(1, 1)]),
+    ]:
+        keys = df_mod.private_car_driver_diary_keys(
+            wege, exclude_rbw_legs=exclude_rbw, drop_leading_arrive_home_leg=drop_leading,
+        )
+        pd.testing.assert_index_equal(keys, pd.MultiIndex.from_tuples(pairs, names=["H_ID", "P_ID"]))
+
+    with pytest.raises(KeyError, match="pkw_fmf"):
+        trips.private_car_driver_leg(wege.drop(columns=["pkw_fmf"]))
 
 
 def test_compute_diary_facts_counts_and_flags():

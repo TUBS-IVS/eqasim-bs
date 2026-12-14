@@ -39,12 +39,14 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
-from braunschweig.popsim.attributes import EMPLOYED_TAET, STUDENT_TAET
+from braunschweig.popsim.attributes import (EMPLOYED_TAET, STUDENT_TAET, diary_match_classes,
+                                             requires_driver_free_diary)
 from braunschweig.popsim.fallback_rates import log_fallback_rate
 from braunschweig.popsim.seed import WEEKDAY_KERNWO
 from braunschweig.popsim.weekend_plan_match import (
     AGE_BAND_EDGES, DONOR_LIFT_COLUMN, FINE_CHILD_AGE_BAND_EDGES, SPLIT_CHILD_AGE_RANGE, StudentMatchCounts,
-    age_band_index, log_student_match_counts, match_person, passenger_never_class, prepare_person_pool,
+    CompatiblePersonPools, IndividualDiaryDrawCounts, age_band_index, log_student_match_counts,
+    match_person, passenger_never_class, prepare_person_pool, real_diary_sources,
 )
 
 logger = logging.getLogger(__name__)
@@ -125,6 +127,11 @@ class DiaryMatchReport:
     student_counts: "StudentMatchCounts | None" = None
 
 
+@dataclass(frozen=True, kw_only=True)
+class CompatibleDiaryMatchReport(DiaryMatchReport):
+    compatibility_draw_counts: dict[str, IndividualDiaryDrawCounts]
+
+
 def _require(frame, columns, what):
     missing = [c for c in columns if c not in frame.columns]
     if missing:
@@ -178,24 +185,35 @@ def classify_plan_sources(persons, donor_persons, facts, *, exclude_rbw_legs, ex
 
 
 def build_realisable_pool(donor_persons, facts, *, exclude_rbw_legs, exclude_holidays,
-                          drop_leading_arrive_home_leg, mobility):
+                          drop_leading_arrive_home_leg, mobility, diary_compatibility=None):
     if mobility not in ("mobile", "any"):
         raise ValueError(f"mobility must be 'mobile' or 'any', got {mobility!r}")
     real = donor_persons[~donor_persons["member_imputed"].astype(bool)] if "member_imputed" in donor_persons.columns else donor_persons
     real = real[real["kernwo"].isin(WEEKDAY_KERNWO)]
-    own = _own_diary_reason(real, facts, exclude_rbw_legs=exclude_rbw_legs, exclude_holidays=exclude_holidays,
-                            drop_leading_arrive_home_leg=drop_leading_arrive_home_leg)
+    if diary_compatibility is None:
+        own = _own_diary_reason(real, facts, exclude_rbw_legs=exclude_rbw_legs, exclude_holidays=exclude_holidays,
+                                drop_leading_arrive_home_leg=drop_leading_arrive_home_leg)
+    else:
+        own = real_diary_sources(
+            diary_compatibility, pd.MultiIndex.from_frame(real[["H_ID", "P_ID"]]),
+            error="diary_plan_match: {} weekday donor(s) do not resolve to a real donor person",
+        )["diary_reason"]
     pool = real[(own == REASON_KEEP).to_numpy()]
     if mobility == "mobile":
-        idx = pd.MultiIndex.from_arrays([pool["H_ID"], pool["P_ID"]])
-        f = facts.reindex(idx)
-        legs = f["n_direct_legs"].fillna(0).astype(int).to_numpy()
-        if drop_leading_arrive_home_leg:
-            legs = legs - f["starts_arriving_home"].fillna(False).astype(bool).to_numpy().astype(int)
-        if not exclude_rbw_legs:
-            legs = legs + f["n_rbw_legs"].fillna(0).astype(int).to_numpy()
-        pool = pool[legs > 0]
+        return _mobile_diaries(pool, facts, exclude_rbw_legs=exclude_rbw_legs,
+                               drop_leading_arrive_home_leg=drop_leading_arrive_home_leg)
     return pool
+
+
+def _mobile_diaries(pool, facts, *, exclude_rbw_legs, drop_leading_arrive_home_leg):
+    idx = pd.MultiIndex.from_frame(pool[["H_ID", "P_ID"]])
+    f = facts.reindex(idx)
+    legs = f["n_direct_legs"].fillna(0).astype(int).to_numpy()
+    if drop_leading_arrive_home_leg:
+        legs = legs - f["starts_arriving_home"].fillna(False).astype(bool).to_numpy().astype(int)
+    if not exclude_rbw_legs:
+        legs = legs + f["n_rbw_legs"].fillna(0).astype(int).to_numpy()
+    return pool[legs > 0]
 
 
 def _count_employment_boundary_crossings(persons, donor_pool, remapped_index):
@@ -293,7 +311,7 @@ def reassign_diaryless_plan_sources(persons, donor_persons, facts, *, rng, exclu
                                     hard_employment, fine_child_age_bands,
                                     precompute_matching=True, passenger_key=False,
                                     car_passenger_diaries=None, student_key=False,
-                                    student_fallback_warn_share=None):
+                                    student_fallback_warn_share=None, diary_compatibility=None):
     """Remap every person whose plan source has no realisable weekday diary.
 
     ``hard_employment``: when True, ``employed`` is passed to ``match_person`` as an
@@ -336,6 +354,10 @@ def reassign_diaryless_plan_sources(persons, donor_persons, facts, *, rng, exclu
     for a student target), the report gains :attr:`DiaryMatchReport.student_counts`, and the primary
     (student donor) versus fallback (non-student donor) rate is logged, as a WARNING above
     ``student_fallback_warn_share`` (``None`` = report only). With it off nothing differs from before A1.
+
+    With a real-respondent ``diary_compatibility`` lookup, read the current source
+    reason and restrict the reason's existing pool by class and driving before
+    calling the matcher. Exhaustion raises before a source can be emitted.
     """
     flags = dict(exclude_rbw_legs=exclude_rbw_legs, exclude_holidays=exclude_holidays,
                  drop_leading_arrive_home_leg=drop_leading_arrive_home_leg)
@@ -343,14 +365,31 @@ def reassign_diaryless_plan_sources(persons, donor_persons, facts, *, rng, exclu
     # required columns on `persons` up front so a missing one fails fast with a named message
     # here instead of a raw KeyError surfacing from inside weekend_plan_match._person_keys.
     _require(persons, PERSON_MATCH_COLUMNS, "persons frame")
-    reasons = classify_plan_sources(persons, donor_persons, facts, **flags)
-    pools = {m: build_realisable_pool(donor_persons, facts, mobility=m, **flags) for m in ("mobile", "any")}
+    if diary_compatibility is None:
+        reasons = classify_plan_sources(persons, donor_persons, facts, **flags)
+    else:
+        source_keys = pd.MultiIndex.from_frame(persons[["source_H_ID", "source_P_ID"]])
+        sources = real_diary_sources(
+            diary_compatibility, source_keys,
+            error="diary_plan_match: {} plan source(s) do not resolve to a real donor "
+                  "person; upstream donor/source corruption",
+        )
+        reasons = sources["diary_reason"].set_axis(persons.index)
+    if diary_compatibility is None:
+        pools = {m: build_realisable_pool(donor_persons, facts, mobility=m, **flags) for m in ("mobile", "any")}
+    else:
+        any_pool = build_realisable_pool(donor_persons, facts, mobility="any",
+                                         diary_compatibility=diary_compatibility, **flags)
+        pools = {"any": any_pool, "mobile": _mobile_diaries(
+            any_pool, facts, exclude_rbw_legs=exclude_rbw_legs,
+            drop_leading_arrive_home_leg=drop_leading_arrive_home_leg,
+        )}
     lift_free_never = car_passenger_diaries is not None
     if lift_free_never:
         pools = {m: pool.assign(**{DONOR_LIFT_COLUMN: pd.MultiIndex.from_arrays(
             [pool["H_ID"], pool["P_ID"]]).isin(car_passenger_diaries)}) for m, pool in pools.items()}
     for name, pool in pools.items():
-        if len(pool) == 0:
+        if diary_compatibility is None and len(pool) == 0:
             raise ValueError(f"diary_plan_match: no realisable weekday diary in the '{name}' pool; cannot remap")
     persons = persons.copy()
     match_level = pd.Series(np.nan, index=persons.index)
@@ -362,12 +401,29 @@ def reassign_diaryless_plan_sources(persons, donor_persons, facts, *, rng, exclu
     hard_keys = HARD_EMPLOYMENT_KEYS if hard_employment else frozenset()
     age_band_edges = FINE_CHILD_AGE_BAND_EDGES if fine_child_age_bands else AGE_BAND_EDGES
     prepared_pools = {}
-    if precompute_matching and len(to_remap):
+    if diary_compatibility is None and precompute_matching and len(to_remap):
         prepared_pools = {
             name: prepare_person_pool(pool, age_band_edges=age_band_edges, passenger_key=passenger_key,
                                       lift_free_never=lift_free_never, student_key=student_key)
             for name, pool in pools.items()
         }
+    compatibility_pool = None
+    if diary_compatibility is not None:
+        targets = persons.loc[to_remap]
+        profiles = dict(zip(to_remap, diary_match_classes(targets["P_TAET"], targets["HP_ALTER"])
+                            .itertuples(index=False, name=None)))
+        restricted = requires_driver_free_diary(targets["P_FSCHEIN"], targets["HP_ALTER"])
+        prepare_kwargs = dict(age_band_edges=age_band_edges, passenger_key=passenger_key,
+                              lift_free_never=lift_free_never, student_key=student_key)
+        compatible_pools = {
+            name: CompatiblePersonPools(
+                pool, diary_compatibility.loc[pd.MultiIndex.from_frame(pool[["H_ID", "P_ID"]])],
+                prepare_kwargs=prepare_kwargs if precompute_matching else None,
+            )
+            for name, pool in pools.items()
+        }
+        compatibility_pool = pd.Series(pd.NA, index=persons.index, dtype="string")
+        n_compatible_matches = 0
     # "Before" check of the owner's before/after rule (docs/codebase/notes/performance-equivalence.md);
     # it cannot fail right after preparation but states the contract the after-loop check enforces.
     _validate_prepared_pools(prepared_pools, pools, age_band_edges, passenger_key, lift_free_never, student_key)
@@ -382,7 +438,7 @@ def reassign_diaryless_plan_sources(persons, donor_persons, facts, *, rng, exclu
     n_unknown_holiday_sources = 0
     for ridx in sorted(to_remap.tolist()):
         reason = reasons.loc[ridx]
-        pool = pools["mobile"] if reason in for_mobile else pools["any"]
+        mobility = "mobile" if reason in for_mobile else "any"
         if reason == "holiday":
             # keep the source's own mobility state: mobile source -> mobile pool
             src_anz = donor_anzwege1.get(
@@ -397,14 +453,24 @@ def reassign_diaryless_plan_sources(persons, donor_persons, facts, *, rng, exclu
             known_count = _is_known_trip_count(src_anz)
             if not known_count:
                 n_unknown_holiday_sources += 1
-            pool = pools["mobile"] if (known_count and 0 < src_anz < 800) else pools["any"]
+            mobility = "mobile" if (known_count and 0 < src_anz < 800) else "any"
+        if diary_compatibility is None:
+            pool, prepared = pools[mobility], prepared_pools.get(mobility)
+        else:
+            pool, prepared, _ = compatible_pools[mobility].select(
+                profiles[ridx], restricted.at[ridx], path="diary_plan_match",
+                reason=f"{reason} ({mobility})", matched=n_compatible_matches,
+            )
         sh, sp, level, *student_result = match_person(
             persons.loc[ridx], pool, rng=rng, hard_keys=hard_keys, age_band_edges=age_band_edges,
-            prepared_pool=prepared_pools.get("mobile" if pool is pools["mobile"] else "any"),
+            prepared_pool=prepared,
             passenger_key=passenger_key, lift_free_never=lift_free_never, student_key=student_key)
         persons.at[ridx, "source_H_ID"] = sh
         persons.at[ridx, "source_P_ID"] = sp
         match_level.at[ridx] = level
+        if compatibility_pool is not None:
+            compatibility_pool.at[ridx] = mobility
+            n_compatible_matches += 1
         if student_result and student_result[0] is not None:
             n_student_targets += 1
             n_student_donor += int(student_result[0])
@@ -425,13 +491,25 @@ def reassign_diaryless_plan_sources(persons, donor_persons, facts, *, rng, exclu
                                             n_non_student_donor=n_student_targets - n_student_donor)
         log_student_match_counts(logger, "diary_plan_match.student_donor", student_counts,
                                  warn_share=student_fallback_warn_share)
-    report = DiaryMatchReport(n_persons=len(persons), n_remapped=n_remapped, counts_by_reason=counts,
+    report_class = DiaryMatchReport
+    compatibility_report = {}
+    if compatibility_pool is not None:
+        for compatible_pool in compatible_pools.values():
+            compatible_pool.validate()
+        report_class = CompatibleDiaryMatchReport
+        counts_by_path = {
+            "diary_plan_match": IndividualDiaryDrawCounts(n_compatible_matches, n_compatible_matches, 0)
+        }
+        compatibility_report["compatibility_draw_counts"] = counts_by_path
+        logger.info("[diary_plan_match] compatible individual draws %s; matched by pool %s",
+                    counts_by_path, compatibility_pool.value_counts().to_dict())
+    report = report_class(n_persons=len(persons), n_remapped=n_remapped, counts_by_reason=counts,
                               match_level_counts=match_level.dropna().astype(int).value_counts().sort_index().to_dict(),
                               share_remapped=share, n_crossed_employment_boundary=crossed,
                               n_remapped_in_split_child_band=n_split_band,
                               n_crossed_fine_child_age_band=crossed_band,
                               n_crossed_passenger_class=crossed_passenger,
-                              student_counts=student_counts)
+                              student_counts=student_counts, **compatibility_report)
     logger.info("[diary_plan_match] %d/%d persons (%.2f%%) remapped to a realisable weekday diary; reasons %s; "
                 "match levels %s (levels count SOFT-key relaxations; hard_employment=%s)",
                 n_remapped, len(persons), 100.0 * share, counts, report.match_level_counts, hard_employment)
@@ -464,4 +542,6 @@ def reassign_diaryless_plan_sources(persons, donor_persons, facts, *, rng, exclu
     if student_key:
         trace["target_is_student"] = persons["P_TAET"].eq(STUDENT_TAET).to_numpy()
         trace["donor_is_student"] = donor_is_student.to_numpy()
+    if compatibility_pool is not None:
+        trace["compatibility_pool"] = compatibility_pool.array
     return persons, trace, report

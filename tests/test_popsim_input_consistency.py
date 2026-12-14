@@ -278,6 +278,19 @@ def test_student_pairs_replace_the_18plus_pair_only_when_active():
     only_work = {p.label for p in ic.kreis_pairs(_NON_STUDENT | {"student_work_leg"})}
     assert only_work == today | {_WORK_PAIR}
 
+    # Given as the active entries, a pair sums the columns of the ACTIVE entry: with the role split
+    # (ADR-0228) the persons aged 18 to 29 are all eight cells, not the four registered ones (with
+    # four, the guard would compare part of the persons with all of them and raise); the registered
+    # entries give the same pairs as their names.
+    registered = [e for e in kac.REGISTRY if e.name in _ALL_STUDENT]
+    assert ic.kreis_pairs(registered) == ic.kreis_pairs({e.name for e in registered})
+    with_roles = [kac.STUDENT_EDUCATION_18_29_ROLE_ENTRY if e.name == "student_education_18_29" else e
+                  for e in registered]
+    role_pair = {p.label: p for p in ic.kreis_pairs(with_roles)}["persons_18_29"]
+    assert role_pair.kreis_controls == tuple(
+        f"student_education_18_29_{label}_KREIS" for label in kac.STUDENT_EDUCATION_18_29_ROLE_CATEGORIES)
+    assert role_pair.fine_controls == young.fine_controls
+
 
 @pytest.mark.parametrize("label, student_column, fine_values", [
     (_WORK_PAIR, "student_work_leg_student_work_KREIS",

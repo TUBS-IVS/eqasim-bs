@@ -67,12 +67,15 @@ config:
   # Building-level activity potentials (OSM/ALKIS redistribution, TUBS-IVS
   # Activities-and-Potentials-Calculation-Pipeline). Aggregate references
   # (Census SvB, NDS) stay authoritative; the gpkg supplies the within-zone
-  # building weight. Production reads release 2025b: the work weights of the 2025
-  # release (ADR-0216, data record building_potentials_workplaces_2025); every other
-  # potential is identical with the delivered file (braunschweig/buildings/08_redistribution.gpkg,
-  # set it here to switch back). Local-only GeoPackage (layer `buildings`, read directly
-  # by the building_potentials stage).
-  building_potentials_path: braunschweig/buildings/releases/2025b/workplace_potentials.gpkg
+  # building weight. Production reads release 2025c (owner's decision of 2026-12-11, issue #748; ADR-0231,
+  # data record building_potentials_2025c): release 2025b plus the dated site corrections, the uniform retail
+  # plausibility rule and the removal of zone components the supplier moved between zones; the municipal work
+  # totals are those of 2025b (ADR-0216); per-building work weights change at the reviewed pins (record building_potentials_2025c). The release folder holds release.json and building_changes.csv beside the file
+  # (the workplace exchange needs both). To switch back set the previous release
+  # braunschweig/buildings/releases/2025b/workplace_potentials.gpkg (with the shift place weights of its fit) or
+  # the delivered file braunschweig/buildings/08_redistribution.gpkg. Local-only GeoPackage (layer `buildings`,
+  # read directly by the building_potentials stage).
+  building_potentials_path: braunschweig/buildings/releases/2025c/workplace/workplace_potentials.gpkg
   work_building_potentials: true
   secondary_building_potentials: true
   # Part B scorer scale-alignment -- byte-identical defaults until calibrated:
@@ -82,6 +85,13 @@ config:
   secondary_scorer_mode: combined
   secondary_scorer_pot_weight: 1.0
   secondary_scorer_dist_dev_weight: 1.0
+  # Own {pot_weight, dist_dev_weight} per potential column (pot_shop, pot_shop_daily,
+  # pot_shop_non_daily, pot_leisure, pot_visit, pot_other, pot_escort_edu, and the SrV category
+  # columns pot_<category> while secondary_srv_location_types is on); null = no map, every
+  # activity type uses the global pair above (ADR-0230, issue #748). pot_weight per transformed
+  # potential unit, dist_dev_weight per metre of deviation. Never write {}: synpp drops an empty
+  # map from the stage's config and the stage then stops.
+  secondary_scorer_weights_by_potential: null
   # Purpose-resolved secondary distances (MiD, popsim_mid). Tier 1: distance
   # distributions per (purpose x mode); Tier 2: shop daily/non-daily split
   # (distance + retail_daily/non_daily placement). Defaults False elsewhere ->
@@ -108,6 +118,11 @@ config:
   # Places leisure_visit legs on residential building potential (pot_visit)
   # instead of the generic leisure potential; requires the leisure split above.
   leisure_visit_building_potential: true
+  # Unit of pot_visit, the weight of the residential visit and residential escort candidates
+  # (issue #748): dwellings = the building's dwelling count at full census scale (stage
+  # braunschweig.synthesis.locations.dwelling_slots; a building without a dwelling is no
+  # candidate); footprint_area = the footprint area (the behaviour before #748). Code default dwellings.
+  secondary_visit_weight: dwellings
   secondary_distance_min_obs: 30
   # Escort as dedicated activity purpose (issue #201, analog eqasim-france #495).
   # Location-type draw weights derived from SrV 2023 BS+RGB V_ZWECK_BHOL
@@ -117,6 +132,12 @@ config:
   escort_purpose: true
   escort_locations_activities: [edu_kindergarten, edu_school, edu_university, other, leisure, residential, shop]
   escort_locations_weights: [0.4305, 0.2032, 0.003, 0.145, 0.1105, 0.1023, 0.0055]
+  # Candidates of a drawn education escort (issue #748, ADR-0230): facilities = the facilities of
+  # the primary education placement, weighted by places (Kita), by pupils re-weighted to the SrV
+  # split between primary and other schools (srv2023_escort_school_level_shares.csv) and by the
+  # students of the local university sites; osm_area = the OSM education features weighted by
+  # area x floors (the behaviour before #748). Code default facilities.
+  secondary_escort_education_source: facilities
   # Phase 2: anchor escort activities at the education location of the youngest
   # child (<= max age) in the same household; unlinked escorters use the draw.
   escort_household_link: true
@@ -411,6 +432,10 @@ config:
   braunschweig.population.popsim.student_education_kreis_control: "on"
   braunschweig.population.popsim.student_work_leg_kreis_control: "on"
   braunschweig.population.popsim.student_season_ticket_kreis_control: "on"
+  # ADR-0228 (#746): apprentices, pupils and the other non-students aged 18-29 get their own education
+  # cells, the 30+ cells each Kreis's own 30+ SrV share; the role mix is a held ASSUMPTION (meaning: config_keys.py).
+  braunschweig.population.popsim.student_education_role_split: true
+  braunschweig.population.popsim.student_education_role_mix_path: braunschweig/calibration/education_role_mix_2026-12-07/role_mix_18_29_by_kreis.csv
 
   # --- Plan structure: realisable plan sources, rbW legs, home closure -------
   # Six MiD-ONLY keys (issues #365 / #366 / #367; ADR-0106 / ADR-0107 / ADR-0108).
@@ -467,6 +492,8 @@ config:
   # docs/runs/student-synthesis-smoke-20261127.yml. Volatile (a log threshold only): changing it
   # rebuilds neither completed_donor nor PopulationSim.
   braunschweig.population.popsim.donor_match_student_status: true
+  # donor_match_education_role defaults to true for MiD and false for ENTD.
+  # Set braunschweig.population.popsim.donor_match_education_role: false to reproduce legacy MiD draws.
   braunschweig.population.popsim.donor_match_student_fallback_warn_share: 0.2
   # Exclude MiD reporting days that fell on a public holiday at the residence
   # (feiertag == 1, 5.2 % of weekday diary persons) from plan sources AND from the
@@ -943,6 +970,15 @@ config:
   education_adult_min_age: 30
   education_adult_slope: -0.15
   education_adult_max_radius_km: 30.0
+  # Adult learning venues (#746, ADR-0227): ON, the adult education draw chooses among the committed venues (adult
+  # education centres, professional academies, training sites), weighted by teaching places, with the slope and radius
+  # above; the school buildings are no candidates. OFF is the draw above, byte for byte. ASSUMPTION: taught interest
+  # courses follow the MiD leisure coding and second-chance schools belong to the pupil route, so only the audiences
+  # general and professional count. The weight column is one of weight_low, choice_weight, weight_high (uncalibrated).
+  education_adult_venues_enabled: true
+  education_adult_venues_path: braunschweig/adult_education/adult_education_venues.csv
+  education_adult_venue_audiences: [general, professional]
+  education_adult_venue_weight: choice_weight
 
   # --- Vehicle fleet (all features ON) ---
   vehicles_method: household
@@ -1229,6 +1265,14 @@ config:
   # sector_shift_shares_path and site_shift_shares_path above. ASSUMPTION: national sector shares, or the
   # site-specific Salzgitter counts, used as a minimum for a single site. false = the residents' mix alone.
   braunschweig.incommuters.site_floor_shares_enabled: true
+  # Night days for these in-commuters (issue #709, owner's decision of 10 December 2026; rules in
+  # braunschweig.synthesis.shift_days.incommuter_classes and braunschweig.synthesis.incommuters): the class evening by the
+  # residents' share at the same kind of place (at a shift site at least its night floor share), the donor from the
+  # evening pool, the day work -> home -> work of ADR-0219 decision 13 with the morning departure drawn from
+  # braunschweig.shift_days.morning_departure_reference_path under morning_return_min_home_stay_s, limited by
+  # morning_return_max_unplaced_share (the residents' keys above). ASSUMPTION: commuters from outside work nights as
+  # often as these residents. false = no night days (the frames as before).
+  braunschweig.incommuters.night_days_enabled: true
   # Smallest effective donor pool (Kish size) of the commute window of the early and the late donor pool; the
   # ordinary pool keeps donor_min_effective_pool. ASSUMPTION: 100, a parameter set by ADR-0219 decision 14 (MiD holds
   # far fewer early and late diaries than ordinary ones), not calibrated.

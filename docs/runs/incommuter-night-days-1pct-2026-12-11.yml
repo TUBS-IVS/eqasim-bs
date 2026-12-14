@@ -1,0 +1,88 @@
+id: incommuter-night-days-1pct-2026-12-11
+date: '2026-12-11'
+repository:
+  commit: 925c38e01760fbfda7b8c515b83d31b4406940af
+  branch: feature/i709-outside-commuters-night-days
+  notes: >-
+    Three isolated runs (scripts/isolated_run.py) on the run server, owner's go of 2026-12-11 (issue #709, night
+    days for commuters from outside, ADR-0232). Run "base": main 64f4d2be (the commit this branch starts from, before
+    any night-day code). Runs "on" and "off": branch commit 925c38e0 (code commits fd3e9c02, 11aebd1d, 8c421006 plus
+    the records commit), carried to the server as a git bundle. Java: eqasim-java-bs 8f0d5d75 (origin/main) in all
+    three runs.
+configuration:
+  base: configs/base_bs.yml
+  overlays:
+  - >-
+    throwaway run overlay built from configs/overlays/test_1pct.yml (not committed): sampling_rate 0.01, run list
+    braunschweig.matsim.simulation.prepare only, freight_enabled false, matsim_last_iteration 0,
+    braunschweig.population.popsim.num_workers 4, max_cells 750, chainsolvers processes 8, output_prefix
+    braunschweig_1pct_i709_night_, run-local paths set by isolated_run.py overlay
+  config:
+    run_base: production value of the base commit (no night-day key exists there)
+    run_on: braunschweig.incommuters.night_days_enabled true (the default of base_bs.yml)
+    run_off: braunschweig.incommuters.night_days_enabled false
+  notes: >-
+    The three overlays are identical except the night-day key of run "off". Freight is off in all three runs
+    (a smoke setting, not production). Gates passed with --allow-environment-mismatch (py-spy, a profiling tool in
+    the commit's pip snapshot, is absent from the server env; not imported by the pipeline; recorded in run.json).
+sampling:
+  rate: 1% (sampling_rate 0.01)
+  scope: full model area, cordon on (base configuration)
+  notes: Every count below is a sample count at sampling_rate 0.01, never expanded.
+pipeline:
+  targets:
+  - braunschweig.matsim.simulation.prepare
+  notes: >-
+    Run "base" started from a copy of an earlier 1 % cache (issue #694 smoke of 2026-11-27) and re-solved
+    PopulationSim (stale since #747), 54 stages stale for own reasons. The first launch of "base" stopped at the
+    PopulationSim version check after about 30 minutes: the fresh run worktree had no synced
+    environments/populationsim; `uv sync --frozen` there, then relaunch, no code or config changed (the gate now does
+    this itself, PR #776). Runs "on" and "off" started from a copy of the finished "base" cache; PopulationSim was a
+    cache hit, 10 stages recomputed in each (the in-commuter, student in-commuter, resident-share, reporting-day trip
+    and outside-tour-mode stages and the MATSim scenario stages). Timing (server clock): base 13:26 to 16:10, on
+    16:16 to 17:00, off 17:00 to 17:51, all exit 0, no traceback in any run log. "on" and "off" ran one after the
+    other because the scenario preparation's Java step is given most of the server memory.
+classification:
+- smoke
+- wiring_proof
+- ab_test
+status:
+  execution: completed
+  notes: >-
+    Plan check of this run: with the switch on, every night agent's plan starts and ends at
+    the workplace and passes the MATSim scenario preparation; with the switch off, the exported files equal the run
+    before the task. Both hold (validation below). This is a wiring and identity check on a 1 % sample, NOT a
+    validation of night-shift behaviour of commuters from outside: no simulation ran and no observed reference is
+    compared.
+source: >-
+  Run directories i709_night_base, i709_night_on and i709_night_off on the run server (cache, logs, run.json each).
+  Counts read from incommuters_report.json (section shift_classes) of the in-commuter stage, plan_check.json and the
+  prepared population of braunschweig.matsim.simulation.prepare in each run; the file comparison hashes the
+  decompressed XML (gzip headers carry a timestamp) and the stage pickles.
+environment: >-
+  run server (Linux, 94 GB); conda eqasim (Python 3.10) for the pipeline; PopulationSim in
+  environments/populationsim (uv lock of the base commit); JDK 25.0.3.
+validation:
+- metric: switch off gives the outputs of the run before the task
+  reference: run "base" (main 64f4d2be)
+  result: >-
+    Identical between "off" and "base": the decompressed population, facilities, households and vehicles files of
+    the scenario preparation, and the pickles of the in-commuter stage and of the student in-commuter stage.
+- metric: student in-commuters unchanged with the switch on
+  reference: run "base"
+  result: The pickle of the student in-commuter stage is identical in "base", "off" and "on".
+- metric: night days of commuters from outside with the switch on
+  reference: none (wiring check)
+  result: >-
+    599 in-commuter agents; 12 allocated a night day, 12 with a morning departure drawn from the SrV table, 0
+    without a fitting departure, 0 moved by the timetable check, 0 re-timed after a switch to car. Donor pools:
+    early 3,423, late 688, evening 316, other 51,142 donors. Region-row fallback of the class shares 11 of 599 agents
+    (1.8 %); donors not representable 24.2 % of donors (warn share 25 %).
+- metric: night plans after the MATSim scenario preparation (switch on)
+  reference: none (wiring check)
+  result: >-
+    All 12 night plans of subpopulation incommuter start and end with a work activity: 11 are work, outside, work
+    (home outside the cut area), 1 is work, home, work (home inside the cut area, which day plans of
+    in-commuters show too). Plan check of subpopulation incommuter: 0 late plans and 0 non-monotonic plans (run "base": 1
+    non-monotonic plan). The initial mode choice excludes the subpopulations incommuter and student_incommuter
+    (RunStandaloneModeChoice argument excludedSubpopulations in the run log).

@@ -82,6 +82,24 @@ def test_signature_changes_when_seed_content_changes():
     assert a != b
 
 
+def test_batch_signature_changes_with_the_role_split():
+    """Switching the role split of the student education entry (ADR-0228) must purge the completed
+    batches of a warm work_dir. Everything else held fixed, the controls file rendered from the active
+    entries carries the role cells, so the signature differs; were the entry rendered by its registered
+    name, controls and signature would stay equal and the old fits would be reused."""
+    from tests.stage_context import KreisToggleContext
+
+    def signature(role_split):
+        active = stage.active_kreis_entries(
+            KreisToggleContext({stage.KEY_STUDENT_EDUCATION_ROLE_SPLIT: role_split}), "mid")
+        controls_df, _base = stage._build_control_frame(
+            "catalog", None, "mid", ("tier0",), False, active, "uniform")
+        return _sig(controls_df=controls_df, active_entries=active)
+
+    assert signature(True) != signature(False)
+    assert signature(False) == signature(False)
+
+
 def _make_batch(work_dir, name):
     out = os.path.join(work_dir, name, "output")
     os.makedirs(out, exist_ok=True)

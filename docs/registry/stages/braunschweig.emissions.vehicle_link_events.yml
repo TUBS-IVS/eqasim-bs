@@ -12,7 +12,9 @@ description: >-
   vehicle_link_events_report.json (tool class, arguments, archive sample size, tables, runtime, output size,
   emission settings, road-type proof, sha256 of the jar and of the tool's class files, the port's fallback
   links). Stops before the call when the jar does not hold the
-  tool or its OsmHbefaMapping is not the proven one; raises when the tool writes nothing.
+  tool or its OsmHbefaMapping is not the proven one, when the configured lookup behaviour or consistency
+  level differs from the one the tool fixes in code (ADR-0209 C4a), and when only one detailed table is named;
+  raises when the tool writes nothing.
 lineage:
   type: braunschweig_new
   upstream: null

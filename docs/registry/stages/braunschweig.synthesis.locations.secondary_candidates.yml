@@ -22,6 +22,7 @@ features:
 decisions:
 - ADR-0027
 - ADR-0141
+- ADR-0230
 notes: >-
   PORTAL GUARD RAIL (ADR-0141, issue #442, feature record portal_trips): with braunschweig.portal.enabled
   true and secondary_external_candidates on, the external Gemeinde centroids are restricted to the supply
@@ -32,3 +33,25 @@ notes: >-
   logs kept/dropped as a rate and raises when a non-empty input keeps nothing (CRS mismatch or broken
   ring) or when the external points and the municipalities are in different CRS. With the flag off every
   centroid is kept. The flag, the ring buffer and the municipalities stage are declared in configure.
+
+  VISIT WEIGHT (issue #748, ADR-0230): the weight pot_visit of the residential visit and residential escort
+  candidates (sec_res_*) is the building's dwelling count from braunschweig.synthesis.locations.dwelling_slots
+  (stage record of that name), joined by building_id in _dwelling_visit_weights
+  (secondary_chainsolvers/candidates.py); a building without a dwelling is no candidate. The declared option
+  secondary_visit_weight (meaning at its place in configs/base_bs.yml) switches back to the footprint area;
+  then the dwelling stage is not requested. The join logs kept, dropped and absent buildings and the
+  area-fallback share, warns on an absent building or a share above VISIT_DWELLING_AREA_FALLBACK_WARN_SHARE,
+  and raises when no building has a dwelling.
+
+  EDUCATION ESCORT (issue #748, ADR-0230 section on the education escort): with the declared option
+  secondary_escort_education_source at facilities (meaning at its place in configs/base_bs.yml) the
+  education escort candidates (sec_edu_<facility id>) are the facilities of braunschweig.data.schools.kita_facilities,
+  braunschweig.data.schools.facilities and braunschweig.data.schools.university_facilities, requested only for
+  the education types the escort draw (escort_locations_activities / escort_locations_weights) can ask for,
+  plus data.spatial.municipalities: each candidate gets the municipality it lies in as commune_id
+  (commune_of_points, the join of the landuse candidates), a facility outside every municipality is left out
+  and counted; the school weight reads the committed SrV split (data record srv2023_escort_school_level_shares, config key
+  secondary_escort_school_level_shares_path, hashed in validate()). append_escort_candidates
+  (secondary_chainsolvers/candidates.py) logs per type the candidates, capacity, the facilities merged at one point
+  and those left out outside the region or without capacity, and raises when a requested type keeps no candidate. osm_area keeps the OSM features of
+  synthesis.locations.education and requests none of the facility stages.

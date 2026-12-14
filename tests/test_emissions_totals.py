@@ -43,7 +43,8 @@ ENTRIES = [
 
 def test_the_fallback_share_weights_the_fleet_types_by_their_vehicle_km():
     summary = totals.summarize(
-        {("car_primary", "CO"): 3000.0, ("car_fallback", "CO"): 2000.0, ("default_car", "CO"): 1000.0},
+        {("car_primary", "CO"): 3000.0, ("car_fallback", "CO"): 2000.0, ("default_car", "CO"): 1000.0,
+         ("car_primary", "FC_MJ"): 500.0, ("car_primary", "PN"): 8.0e12},
         {"CO": 6.0},
         _driven(car_primary=3000.0, car_fallback=1000.0, default_car=4000.0, Bus=0.0),
         ENTRIES, 0.5)
@@ -51,12 +52,19 @@ def test_the_fallback_share_weights_the_fleet_types_by_their_vehicle_km():
     # Fleet = the types with their own technology: 3 km on the detailed table, 1 km below it.
     assert summary["fleet_vehicle_km_sample"] == pytest.approx(4.0)
     assert summary["fallback_vehicle_km_share"] == pytest.approx(0.25)
-    assert summary["groups"]["primary"]["kilograms"] == {"CO": pytest.approx(3.0)}
+    assert summary["groups"]["primary"]["kilograms"]["CO"] == pytest.approx(3.0)
     assert summary["groups"]["fallback"]["kilograms"] == {"CO": pytest.approx(2.0)}
     assert summary["groups"]["fallback"]["vehicle_km_scaled"] == pytest.approx(2.0)
     # The average type chosen on purpose is no fallback: 4 of 8 emitting km.
     assert summary["average_table_by_choice_vehicle_km_share"] == pytest.approx(0.5)
     assert summary["pollutants"]["CO"]["gram_per_vehicle_km"] == pytest.approx(6000.0 / 16.0)
+    # Components that are not a mass carry their own unit; the column names stay for compatibility.
+    pollutants = summary["pollutants"]
+    assert (pollutants["CO"]["unit_total"], pollutants["CO"]["unit_per_vehicle_km"]) == ("kg", "g per vehicle-km")
+    assert (pollutants["FC_MJ"]["unit_total"], pollutants["FC_MJ"]["unit_per_vehicle_km"]) == ("GJ", "MJ per vehicle-km")
+    assert pollutants["FC_MJ"]["gram_per_vehicle_km"] == pytest.approx(500.0 / 16.0)
+    assert (pollutants["PN"]["unit_total"], pollutants["PN"]["unit_per_vehicle_km"]) == (
+        "thousand particles", "particles per vehicle-km")
 
 
 @pytest.mark.parametrize("type_id, message", [

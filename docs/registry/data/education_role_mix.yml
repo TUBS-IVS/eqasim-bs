@@ -1,0 +1,52 @@
+dataset: education_role_mix
+title: Role mix of the non-students aged 18 to 29 per Kreis (apprentices and pupils), measured on a recorded run
+provider: measured in-repo from the sampled synthetic population of the new-rule arm of run mid-diary-compatibility-2026-12-07 (model output)
+vintage: run mid-diary-compatibility-2026-12-07, code commit d252c69c0316586f8bf46908f5ada99f98b3e746 (the commit and the SHA-256 of the pickle are also in the CSV header)
+geography: One row per ZGB Kreis (the eight Kreise of the study region), keyed by the five-character Kreis code of departement_id.
+crs: null
+roles:
+- reference_table
+used_by:
+- data.census.filtered
+acquisition:
+  method: committed
+  source: |
+    Written by scripts/measure_education_role_mix.py from the cached output of
+    synthesis.population.sampled of the new-rule arm of the run manifest
+    mid-diary-compatibility-2026-12-07. Universe: persons aged 18 to 29 with own main status
+    other than 10 (student). Apprentice = status 8, pupil = status 9; status 99 or missing counts
+    as other non-student. The definitions are owned by braunschweig/calibration/education_role_mix.py.
+  script: scripts/measure_education_role_mix.py
+storage:
+  expected_path: eqasim-data/data/braunschweig/calibration/education_role_mix_2026-12-07/role_mix_18_29_by_kreis.csv
+  committed: true
+  local_only: false
+  notes: |
+    The path is ignored by the catch-all eqasim-data/* rule, so the file is committed with
+    git add -f; the .gitignore comment block lists it.
+verification:
+  verifier_entry: null
+  notes: |
+    Not listed in scripts/verify_braunschweig_inputs.py: the file is committed with the checkout.
+    tests/test_education_role_mix.py checks the by-hand counts, the refusal of a missing column and
+    that the committed table holds the eight Kreise with shares in (0, 1).
+requirements:
+  synthesis: required
+  matsim: not_needed
+  production: required
+licensing:
+  license: derived model output; contains aggregate counts only, no person-level data
+  restricted: false
+  redistribution: allowed
+  notes: |
+    Counts per Kreis of a synthetic population; the synthesis itself uses MiD 2023 and Zensus 2022
+    aggregates (see their own records).
+limitations: |
+  ASSUMPTION when used as a control: the role mix is held at the level of the recorded run. It is a
+  model output held constant, not an observation and not a reference value; it is to be replaced by
+  the official school membership of the school-commuting plan. The recorded run is the new-rule
+  arm of the diary-compatibility comparison, so the mix carries that run's donor and status
+  choices.
+notes: |
+  Part of the adult-education venues and role entries plan (issue #746). Provenance: run manifest
+  docs/runs/mid-diary-compatibility-2026-12-07.yml (new-rule arm).

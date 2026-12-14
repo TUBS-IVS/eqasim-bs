@@ -1,0 +1,77 @@
+dataset: srv2023_secondary_destination_shares
+title: SrV 2023 destination shares of secondary activities per activity group and home Kreis (committed aggregate)
+provider: derived in-repo from the SrV 2023 Braunschweig + RGB scientific-use file (TU Dresden)
+vintage: 2023 survey year
+geography: |
+  Homes in the 44 SrV sample municipalities (seven of the eight ZGB Kreise, srv2023_covered_municipalities.csv),
+  one row per home Kreis and one for all; destinations anywhere. Wolfsburg (03103) has no sample households, so it
+  is a destination column only.
+crs: null
+roles:
+- calibration_target
+acquisition:
+  method: committed
+  source: |
+    Regenerate with: python scripts/extract_srv_secondary_destinations.py --raw-dir <srv2023_raw dir>
+    --out eqasim-data/data/braunschweig/srv/srv2023_secondary_destination_shares.csv --source-commit <sha>
+    (options --seed, --replicates, --min-cell-trips, --school-weight-factors). Reads SrV2023_Personen.csv,
+    SrV2023_Wege.csv and SrV2023_Haushalte.csv; the same run writes the district block
+    srv2023_secondary_district_shares_braunschweig (own record). The raw microdata is local-only (data record
+    srv2023_raw) and never committed.
+  script: scripts/extract_srv_secondary_destinations.py
+storage:
+  expected_path: eqasim-data/data/braunschweig/srv/srv2023_secondary_destination_shares.csv
+  committed: true
+  local_only: false
+verification:
+  verifier_entry: B19
+  notes: |
+    Committed with the checkout (git add -f past the eqasim-data/* rule, under the SrV aggregate entry of the
+    .gitignore comment). tests/test_srv_secondary_destinations.py checks the purpose mapping against the codebook
+    code list, the SrV harmonisation, the drops and their counts, the pooling, the selection of comparable rows,
+    hand-computed shares with their structural zeros and the seeded household bootstrap on tiny frames; its data-gated
+    test regenerates both tables from the raw files and compares every value and the counts in the header with the
+    committed ones (skips without the raw files; EQASIM_BS_SHIFT_DAYS_DATA_DIR may name a data folder that holds
+    them).
+requirements:
+  synthesis: not_needed
+  matsim: not_needed
+  production: not_needed
+licensing:
+  license: derived aggregate of a scientific-use file; no microdata
+  restricted: false
+  redistribution: allowed
+limitations: |
+  Definitions (purpose mapping, destination categories, home area, pooling, bootstrap, the shared trip contract for
+  model legs) live in the docstring of braunschweig/calibration/srv_secondary_destinations.py; the run's universe,
+  drop counts, seed and replicate count are in the header of the committed file.
+
+  Construct: weighted shares of trips, not of persons or tours; one trip of the SrV is one leg on the model side.
+  The home area is the home Kreis, not the SrV design stratum (ST_CODE) or evaluation area (TEILRAUM_AUSWERTUNG_PROP);
+  the module docstring gives the reasons.
+
+  A row marked pooled carries the shares of its group's all row, not of its Kreis: a comparison with the model leaves
+  out every row pooled on either side (comparable_rows in the module does this) or pools the model side by the SrV
+  flag; it never reads a pooled row as a Kreis share.
+
+  Two kinds of zero: column structural_zero names the city share that is 0 by construction for that city's own
+  residents (braunschweig for 03101, salzgitter for 03102; their trips inside the city are own_municipality). Every
+  other 0 is a sampling zero: nobody in the sample reported such a trip, and its bootstrap standard error is 0 too,
+  which says nothing about how small the true share is, so a comparison that uses the error must floor it there.
+
+  The school-degree correction of the weight moves single home-Kreis cells by several percentage points against
+  GEWICHT_W_ZENSUS alone, much more than the all rows (the header line "School-weight correction" of the committed
+  file names the largest move); read the per-Kreis targets with that in mind.
+
+  ASSUMPTION: the bootstrap draws households within the home Kreis; the SrV design fixes the sample per municipality
+  inside the strata ST_CODE, so the errors describe the sampling noise, not a design-exact variance.
+
+  The destination municipality is the SrV's coding of the reported destination (V_ZIEL_AGS); trips without one
+  (code -8 "Nicht erhoben") are dropped and counted. A place abroad has no German AGS, so trips abroad fall into that
+  drop and outside_region holds German municipalities outside the eight ZGB Kreise only.
+notes: |
+  Issue #748 (destination scorer per activity group): the observed share of each group's trips that leave the home
+  municipality is the target the per-group distance weight of the secondary destination scorer is to be set against;
+  the scorer calibration is to run the same functions on model legs of synthetic residents of the SrV sample
+  municipalities.
+  Sibling: srv2023_secondary_district_shares_braunschweig (same run, residents of Braunschweig by Oberbezirk).

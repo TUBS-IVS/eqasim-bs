@@ -319,6 +319,10 @@ from .config_keys import (  # noqa: F401  (re-exports)
     KEY_STUDENT_SEASON_TICKET_CONTROL,
     KEY_STUDENT_HOME_AREA_KREISE,
     DEFAULT_STUDENT_HOME_AREA_KREISE,
+    KEY_STUDENT_EDUCATION_ROLE_SPLIT,
+    DEFAULT_STUDENT_EDUCATION_ROLE_SPLIT,
+    KEY_STUDENT_EDUCATION_ROLE_MIX_PATH,
+    DEFAULT_STUDENT_EDUCATION_ROLE_MIX_PATH,
     KEY_EMPLOYMENT_GRID_AGE_SHAPE_SOURCE,
     EMPLOYMENT_GRID_AGE_SHAPE_KREIS_BY_SEX,
     EMPLOYMENT_GRID_AGE_SHAPE_SOURCES,
@@ -702,7 +706,8 @@ _TOKEN_CLOSURE_BOUNDARIES = {
 #:   ``zensus2022_2000S_2001``; the production source reads a local-only file, see ``validate``),
 #: * ``student_level.read_student_level_table`` (students counted as employed, A2, ADR-0211),
 #: * ``student_targets.read_student_shares`` (the SrV shares of the student KREIS entries, A3,
-#:   ADR-0211; the level table is the student entries' ``target_csv_relpath``).
+#:   ADR-0211, and the SrV shares by role of ADR-0228; the level table is the student entries'
+#:   ``target_csv_relpath``; the role mix table is a config value, hashed in ``validate``).
 _COMMITTED_DATA_FILES = (
     "braunschweig/mid/mid2023_cars_by_rs7_haustyp.csv",
     "braunschweig/mid/mid2023_bikes_by_rs7_haustyp.csv",
@@ -717,24 +722,32 @@ _COMMITTED_DATA_FILES = (
     "braunschweig/srv/srv2023_student_parameters.csv",
     "braunschweig/srv/srv2023_student_parameters_by_area.csv",
     "braunschweig/srv/srv2023_education_leg_by_student_status.csv",
+    "braunschweig/srv/srv2023_education_leg_by_role.csv",
 )
 
 
-def _committed_data_file_digests(data_path) -> dict:
+def _committed_data_file_digests(data_path, configured_relpaths=None) -> dict:
     """``{path relative to data_path: LF-normalised sha256}`` of every committed data file.
 
     The files are the Kreis target CSV of every ``kreis_attribute_control.REGISTRY`` entry
-    (derived from the registry, never listed by hand) plus ``_COMMITTED_DATA_FILES``. A missing
-    file raises ``RuntimeError``: ``execute()`` cannot run without it, and a token that skipped
-    it would hide the missing input.
+    (derived from the registry, never listed by hand) plus ``_COMMITTED_DATA_FILES`` plus
+    ``configured_relpaths``, ``{config key: path relative to data_path}`` of the inputs whose path is
+    a config value (the role mix table, ADR-0228). A missing file raises ``RuntimeError``: ``execute()``
+    cannot run without it, and a token that skipped it would hide the missing input. The message of a
+    configured input names its config key, the setting to correct.
     """
     from braunschweig.popsim import kreis_attribute_control  # deferred like the other helpers
-    relpaths = [control.target_csv_relpath for control in kreis_attribute_control.REGISTRY]
-    relpaths.extend(_COMMITTED_DATA_FILES)
+    relpaths = {control.target_csv_relpath: None for control in kreis_attribute_control.REGISTRY}
+    relpaths.update({relpath: None for relpath in _COMMITTED_DATA_FILES})
+    relpaths.update({str(relpath): key for key, relpath in (configured_relpaths or {}).items()})
     digests = {}
-    for relpath in relpaths:
+    for relpath, key in relpaths.items():
         path = Path(data_path) / relpath
         if not path.is_file():
+            if key is not None:
+                raise RuntimeError(
+                    f"[braunschweig.popsim.stage] input {relpath!r} of config key {key!r} not found at "
+                    f"{path} (relative to config key 'data_path'); point {key} at an existing table.")
             raise RuntimeError(
                 f"[braunschweig.popsim.stage] committed data file {relpath!r} not found at {path} "
                 "(config key 'data_path'); restore it from the repository.")
@@ -868,6 +881,11 @@ def validate(context):
     hashed whatever the feature flags say, line endings normalised (a Windows and a Linux
     checkout of one commit give one token). ``data_path`` is declared in ``configure()``.
 
+    THE ROLE MIX TABLE of the student education role split (``KEY_STUDENT_EDUCATION_ROLE_MIX_PATH``,
+    ADR-0228) is part of ``"files"`` under its configured path relative to ``data_path``, hashed
+    like the committed tables whatever the switches say: its path is a config value (the stage hash
+    sees a new path), its content only this digest.
+
     THE POPULATIONSIM SETTINGS FILE (``KEY_SETTINGS``: tolerances, iterations, weight bounds) is
     part of the token under ``"settings_file"`` (its line-ending-normalised content digest). It
     lives outside the repository, so the digest protects the machine that holds it; its path is
@@ -900,7 +918,9 @@ def validate(context):
         context.config(KEY_POPSIMPREP), key=KEY_POPSIMPREP)
     token["populationsim_commit"] = tool_version.expected_populationsim_commit(project_dir)
     token["populationsim_lock_hash"] = tool_version.lock_content_hash(project_dir)
-    token["files"] = _committed_data_file_digests(context.config("data_path"))
+    token["files"] = _committed_data_file_digests(
+        context.config("data_path"),
+        {KEY_STUDENT_EDUCATION_ROLE_MIX_PATH: context.config(KEY_STUDENT_EDUCATION_ROLE_MIX_PATH)})
     # The PopulationSim settings file lives outside the repository (KEY_SETTINGS); its path is a
     # config value, so only its CONTENT needs the digest. execute() cannot run without it.
     settings_path = Path(context.config(KEY_SETTINGS))
@@ -1152,6 +1172,12 @@ def configure(context):
     if any(_student_switches_on):
         context.config("data_path")
         context.config(KEY_STUDENT_HOME_AREA_KREISE, DEFAULT_STUDENT_HOME_AREA_KREISE)
+    # The role split of the student education entries and its role mix table (ADR-0228; meaning at the
+    # keys in config_keys). Declared whatever the switches say: active_kreis_entries reads the split
+    # while the education entry is on, and validate() hashes the content of the configured role mix
+    # table like every committed input (its path is a config value of this declaration).
+    context.config(KEY_STUDENT_EDUCATION_ROLE_SPLIT, DEFAULT_STUDENT_EDUCATION_ROLE_SPLIT)
+    context.config(KEY_STUDENT_EDUCATION_ROLE_MIX_PATH, DEFAULT_STUDENT_EDUCATION_ROLE_MIX_PATH)
     # Default "H_ANZPED": the server-verified MiD household e-bike column (see
     # KEY_EBIKE_SEED_COLUMN above); configurable in case a future MiD delivery renames it.
     context.config(KEY_EBIKE_SEED_COLUMN, "H_ANZPED")
@@ -1501,13 +1527,14 @@ def _read_control_config(context, source_name: str):
     )
 
 
-def _placement_income_catalog(control_tiers, employment_grid_on: bool, active_entry_names,
+def _placement_income_catalog(control_tiers, employment_grid_on: bool, active_entries,
                               fine_teen_age_bands: bool, family_controls: str,
                               ownership_grid_on: bool):
     """Catalog the donor signatures of the income placement are built from.
 
-    The signatures must cover every control PopulationSim enforced (``_build_control_frame``),
-    so the teen bands, the family-control mode (#659) and the 1 km ownership grid
+    ``active_entries``: the run's active KREIS entries (or their REGISTRY names), as for
+    ``_build_control_frame``. The signatures must cover every control PopulationSim enforced
+    (``_build_control_frame``), so the teen bands, the family-control mode (#659) and the 1 km ownership grid
     (ADR-0092) follow the run with the same flags. The grid controls select the same
     households as the KREIS car/bicycle ownership controls, which the grid requires to be
     active (``_inject_ownership_grid_columns``), so including them leaves the signatures'
@@ -1519,18 +1546,20 @@ def _placement_income_catalog(control_tiers, employment_grid_on: bool, active_en
         include_tiers=control_tiers,
         include_employment_grid=employment_grid_on,
         include_ownership_grid=ownership_grid_on,
-        kreis_control_names=active_entry_names,
+        kreis_control_names=active_entries,
         fine_teen_age_bands=fine_teen_age_bands,
         family_controls=family_controls,
     )
 
 
 def _build_control_frame(controls_source, controls_path, source_name: str, control_tiers,
-        employment_grid_on: bool, active_entry_names, importance_profile: str,
+        employment_grid_on: bool, active_entries, importance_profile: str,
         fine_teen_age_bands: bool = True, ownership_grid_on: bool = False,
         family_controls: str = FAMILY_CONTROLS_DEFAULT):
     """Build the PopulationSim ``controls.csv`` frame and its base cell columns.
 
+    ``active_entries``: the run's active KREIS entries (``active_kreis_entries``) or their REGISTRY
+    names; the entries carry a substituted variant's own categories (the role split, ADR-0228).
     ``family_controls`` (config key ``family_controls``, #659): the family controls of the
     catalog (``control_spec.apply_family_controls``); the default is the legacy set.
 
@@ -1544,7 +1573,7 @@ def _build_control_frame(controls_source, controls_path, source_name: str, contr
         tiers=control_tiers,
         employment_grid=employment_grid_on,
         ownership_grid=ownership_grid_on,
-        kreis_control_names=active_entry_names,
+        kreis_control_names=active_entries,
         importance_profile=importance_profile,
         fine_teen_age_bands=fine_teen_age_bands,
         family_controls=family_controls,
@@ -1713,17 +1742,18 @@ class KreisConsistencySettings:
                     len(self.apportion_map), len(set(self.apportion_map.values())))
         return batch_cells
 
-    def open_recorder(self, work_dir, active_entry_names=()):
+    def open_recorder(self, work_dir, active_entries=()):
         """Create the per-run recorder writing ``<work_dir>/popsim_input_consistency.csv``.
 
-        ``active_entry_names``: the run's active KREIS entries; they choose the measured pairs
-        (``input_consistency.kreis_pairs``: today's pairs unless a student entry is active).
+        ``active_entries``: the run's active KREIS entries (or their REGISTRY names); they choose the
+        measured pairs (``input_consistency.kreis_pairs``: today's pairs unless a student entry is
+        active; a student education pair sums the columns of the active entry, ADR-0228).
         """
         self.recorder = _icg.ConsistencyRecorder(
             Path(work_dir) / _icg.TABLE_FILE_NAME,
             check_grid_pairs=self.follow_grids, check_age_pairs=self.apportionment == "universe",
             age_tolerance=self.fine_tolerance, min_persons=self.fine_min_persons,
-            pairs=_icg.ic.kreis_pairs(active_entry_names))
+            pairs=_icg.ic.kreis_pairs(active_entries))
         return self.recorder
 
     def run_popsim_mid_kwargs(self) -> dict:
@@ -3241,15 +3271,23 @@ def _build_student_kreis_targets(context, student_entries, kreise, *, young_pers
     ``student_targets.student_kreis_targets_with_diagnostics``. Writes :data:`STUDENT_TARGETS_FILE`
     and the report entry :data:`STUDENT_TARGETS_REPORT_KEY` (the entries, the student count and the
     rate of (Kreis, quantity) cells that took the SrV value of the region under the Wolfsburg rule
-    A21). Returns ``{entry name: table with ARS_kreis + control_columns(entry)}``.
+    A21). The categories are those of the ACTIVE entries; when the role variant of the 18-to-29 entry
+    is active (ADR-0228) the SrV shares by role and the role mix table
+    (``KEY_STUDENT_EDUCATION_ROLE_MIX_PATH``) are read too and the report names both tables and holds
+    the persons per role. Returns ``{entry name: table with ARS_kreis + control_columns(entry)}``.
 
     Raises:
         ValueError: the level table is missing (naming the student switches), a Kreis of the cells
             is not a Kreis of the run, or any check of the readers and the builder fails.
     """
+    from braunschweig.popsim import kreis_attribute_control as _kac
     from braunschweig.popsim import student_level as _sl
     from braunschweig.popsim import student_targets as _st
     names = [entry.name for entry in student_entries]
+    # The categories of the ACTIVE entries: the role variant of the 18-to-29 entry carries eight
+    # (ADR-0228), and the role split is on exactly when that variant is active.
+    categories = {entry.name: tuple(label for label, _ in entry.categories) for entry in student_entries}
+    role_split = _kac.student_education_role_split(student_entries)
     data_path = context.config("data_path")
     level, area_of_kreis = _student_level_and_home_areas(
         context, names, [str(kreis) for kreis in context.config(KEY_KREISE)])
@@ -3261,21 +3299,31 @@ def _build_student_kreis_targets(context, student_entries, kreise, *, young_pers
     counts = _st.student_counts(level)
     counts = counts[counts["ars5"].isin(kreise)].reset_index(drop=True)
     shares = _st.read_student_shares(
-        data_path, kreise, home_areas=context.config(KEY_STUDENT_HOME_AREA_KREISE))
+        data_path, kreise, home_areas=context.config(KEY_STUDENT_HOME_AREA_KREISE), role_split=role_split,
+        role_mix_path=context.config(KEY_STUDENT_EDUCATION_ROLE_MIX_PATH) if role_split else None,
+        role_mix_key=KEY_STUDENT_EDUCATION_ROLE_MIX_PATH)
     persons_by_range = {}
     for kreis in kreise:
         persons_by_range[(kreis, _st.AGE_RANGE_YOUNG)] = float(young_persons[kreis])
         persons_by_range[(kreis, _st.AGE_RANGE_OLD)] = float(old_persons[kreis])
     tables, diagnostics = _st.student_kreis_targets_with_diagnostics(
-        counts, persons_by_range, shares, {kreis: area_of_kreis[kreis] for kreis in kreise}, names)
+        counts, persons_by_range, shares, {kreis: area_of_kreis[kreis] for kreis in kreise}, names,
+        categories)
     path = Path(context.path()) / STUDENT_TARGETS_FILE
-    _st.student_targets_long(tables, persons_by_range).to_csv(path, index=False, lineterminator="\n")
+    _st.student_targets_long(tables, persons_by_range, categories).to_csv(
+        path, index=False, lineterminator="\n")
     students = int(counts["students_count"].sum())
+    # The role inputs enter the report only with the role split, so the report of the split off is the
+    # report of ADR-0211.
+    role_inputs = ({"role_shares_table": _st.ROLE_SHARES_RELPATH,
+                    "role_mix_table": str(context.config(KEY_STUDENT_EDUCATION_ROLE_MIX_PATH))}
+                   if role_split else {})
     _update_stage_report(context, STUDENT_TARGETS_REPORT_KEY, {
         "entries": names, "level_table": _sl.STUDENT_LEVEL_TABLE_RELPATH, "table": str(path),
-        "students_count": students, **diagnostics})
+        "students_count": students, **role_inputs, **diagnostics})
     logger.info("[popsim.stage] student KREIS entries %s: %d students in %d Kreise (rounded once); "
-                "targets written to %s", names, students, len(kreise), path)
+                "role split %s; targets written to %s", names, students, len(kreise),
+                "on (ADR-0228)" if role_split else "off", path)
     return tables
 
 
@@ -4211,9 +4259,11 @@ def execute(context) -> pd.DataFrame:
     # Household universes (#659, Part B): read before the control frame, which the
     # family_controls mode shapes.
     household_universes = _read_household_universe_config(context)
+    # The ACTIVE entries, not their names: a substituted variant (the role split of the 18-to-29
+    # student education entry, ADR-0228) is rendered with its own categories.
     controls_df, base_cols = _build_control_frame(
         controls_source, controls_path, source_name, control_tiers,
-        employment_grid_on, active_entry_names, importance_profile,
+        employment_grid_on, active_entries, importance_profile,
         fine_teen_age_bands=fine_teen_bands_on, ownership_grid_on=ownership_grid_on,
         family_controls=household_universes.family_controls,
     )
@@ -4398,7 +4448,7 @@ def execute(context) -> pd.DataFrame:
     # attributes joined onto the output and must not gain them.
     batch_cells = consistency.prepare_cells(cells, active_entries, tier3_control_names)
     if kreis_table is not None:
-        consistency.open_recorder(work_dir, [entry.name for entry in active_entries])
+        consistency.open_recorder(work_dir, active_entries)
     else:
         logger.info("[popsim.stage] no KREIS table in this run: the KREIS input consistency is "
                     "not measured")
@@ -4459,7 +4509,7 @@ def execute(context) -> pd.DataFrame:
         # Same flags as _build_control_frame, so the slot swaps keep every aggregate
         # PopulationSim fitted, including the 1 km car/bicycle ownership grid.
         _pi_catalog = _placement_income_catalog(
-            control_tiers, employment_grid_on, active_entry_names, fine_teen_bands_on,
+            control_tiers, employment_grid_on, active_entries, fine_teen_bands_on,
             household_universes.family_controls, ownership_grid_on)
         _pi_controls = _cs_pi.controls_for_seed(_pi_catalog, source_name)
         _signatures = _pi.donor_control_signatures(

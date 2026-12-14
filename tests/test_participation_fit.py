@@ -917,3 +917,27 @@ def test_student_fit_lists_the_new_entries_in_place_of_education_18plus(caplog):
     with pytest.raises(ValueError, match="education_18plus"):
         student_participation_fit(_student_trips(), _student_persons(),
                                   _student_targets(["education_18plus"]))
+
+
+def test_student_fit_follows_the_role_categories_of_the_targets(caplog):
+    """With the role split (ADR-0228) the run writes the eight categories of the 18-to-29 entry; the
+    fit labels the realised persons the same way (own P_TAET 8 apprentice, 9 pupil, every other
+    non-student other, a missing status included) and scores every target category."""
+    persons = pd.DataFrame({
+        "person_id": [1, 2, 3, 4, 5], "ars5": ["03101"] * 5, "age": [20, 22, 25, 21, 23],
+        "P_TAET": [8, 9, 2, 10, float("nan")], "has_pt_subscription": False})
+    trips = pd.DataFrame({
+        "person_id": [1, 3, 4], "preceding_purpose": ["home"] * 3,
+        "following_purpose": ["education"] * 3})
+    role_entry = kac.STUDENT_EDUCATION_18_29_ROLE_ENTRY
+    targets = pd.DataFrame([{"ars5": "03101", "control": role_entry.name, "category": label,
+                             "target_persons": 1, "universe_persons": 5, "target_share": 0.2}
+                            for label, _ in role_entry.categories])
+    with caplog.at_level(logging.WARNING):
+        fit = student_participation_fit(trips, persons, targets)
+    assert not any("have no target" in r.message for r in caplog.records)
+    got = dict(zip(fit["category"], fit["realised_share"]))
+    assert got == pytest.approx({
+        "student_edu": 0.2, "student_noedu": 0.0, "apprentice_edu": 0.2, "apprentice_noedu": 0.0,
+        "pupil_edu": 0.0, "pupil_noedu": 0.2, "other_edu": 0.2, "other_noedu": 0.2})
+    assert list(fit["category"]) == [label for label, _ in role_entry.categories]

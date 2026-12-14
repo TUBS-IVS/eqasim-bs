@@ -458,12 +458,10 @@ def test_validate_hashes_the_helpers_and_the_mid_person_file(tmp_path):
 # --------------------------------------------------------------------------- the production DAG
 
 
-def test_register_is_a_sink_in_the_production_dag():
-    # About a minute: synpp resolves the whole production graph (configure of every stage, no execution).
-    pytest.importorskip("synpp", reason="DAG extraction needs synpp (eqasim env)")
-    from braunschweig.documentation import dag
-
-    graph = dag.extract(str(REPO), "configs/base_bs.yml", "configs/overlays/test_100pct.yml")
+def test_register_is_a_sink_in_the_production_dag(production_stage_graph):
+    # The production graph (configure of every stage, no execution) is built once per session in
+    # tests/conftest.py and shared with the other tests that need the production registry.
+    graph = production_stage_graph
     register = "braunschweig.synthesis.regular_locations.stage"
     assert register in graph["nodes"]
     assert [target for source, target in graph["edges"] if source == register] == ["synthesis.output"]

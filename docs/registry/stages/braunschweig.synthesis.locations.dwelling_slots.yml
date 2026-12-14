@@ -1,0 +1,36 @@
+stage: braunschweig.synthesis.locations.dwelling_slots
+title: Dwelling slots per residential building
+layer: secondary
+description: 'Counts the dwellings of every residential building at full census scale with the home
+  placement''s building typing and slot building, over all cells and without the sample thinning; the
+  table weights the residential visit and escort candidates (issue #748).'
+lineage:
+  type: braunschweig_new
+  upstream: null
+  notes: null
+code:
+- braunschweig/synthesis/locations/dwelling_slots.py
+- braunschweig/synthesis/locations/home_cell.py
+- braunschweig/synthesis/locations/building_typing.py
+- braunschweig/synthesis/locations/cell_building_signals.py
+inputs:
+- zensus2022_grid_cells
+pipelines:
+  popsim_mid: active
+  popsim_open: not_used
+  simple_ipf_open: not_used
+production: true
+features:
+- building_potentials_secondary
+decisions:
+- ADR-0230
+notes: >-
+  Requested by braunschweig.synthesis.locations.secondary_candidates only when secondary_visit_weight is
+  dwellings (its default) and leisure visits or escort are on. Reads braunschweig.data.buildings and the
+  prepared 100 m census grid (config key braunschweig.population.popsim.cells_100m_path, the file the home
+  placement reads); no population and no sampling rate, so the table is the same for every sample. Output:
+  one row per building, building_id, dwelling_slots, slot_basis (census_signal or area_fallback). The rule,
+  where it differs from the home placement, and the fallback: the module docstring of
+  braunschweig/synthesis/locations/dwelling_slots.py; the reasons and rejected options: ADR-0230, section on
+  the visit weight. The stage logs census-signal vs area-fallback buildings and the area-fallback share of
+  the dwellings, and warns above VISIT_DWELLING_AREA_FALLBACK_WARN_SHARE (secondary_chainsolvers/candidate_columns.py).

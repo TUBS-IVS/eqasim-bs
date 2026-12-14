@@ -85,10 +85,14 @@ reports the same fallback weighted by vehicle-km.
 
 | File (summary stage) | Content |
 |---|---|
-| `emissions_by_pollutant.csv` | `total_kg` over the whole simulated time, `before_24h_kg`, `after_24h_share`, `gram_per_vehicle_km` |
-| `emissions_by_vehicle_group.csv` | kg per pollutant and vehicle group, with the group's scaled vehicle-km |
+| `emissions_by_pollutant.csv` | `total_kg` over the whole simulated time, `before_24h_kg`, `after_24h_share`, `gram_per_vehicle_km`, `unit_total`, `unit_per_vehicle_km` |
+| `emissions_by_vehicle_group.csv` | `total_kg` per pollutant and vehicle group, `unit_total`, with the group's scaled vehicle-km |
 | `emissions_summary_report.json` | both tables, archive, sha256 and `Case` of each HBEFA table, settings, sample size, fallback share, excluded types |
 
+- **Units per pollutant:** `total_kg`, `before_24h_kg` and `gram_per_vehicle_km` are kg and g
+  per vehicle-km only for mass pollutants. `FC_MJ` is in GJ and MJ per vehicle-km, `PN` in
+  thousand particles and particles per vehicle-km; each row names its unit in `unit_total` and
+  `unit_per_vehicle_km` (ADR-0209 B6).
 - **Scaling:** the tool multiplies by `1 / sample size`; nothing is scaled again. The events
   stage refuses a `sampling_rate` that differs from the rate the archive was simulated with.
 - **After 24:00:** the tool's total, per-link and grid files drop every emission from 24:00 on;

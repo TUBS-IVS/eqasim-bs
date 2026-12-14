@@ -24,6 +24,8 @@ Traceability does not depend on the dropped copies: a diary trip keeps ``H_ID``,
 ``W_ID`` from the join (its ``trip_key`` is ``<person_id>_<W_ID>``), through which any dropped
 variable can be joined back from the delivery for an ad-hoc analysis.
 
+The raw private-car role is also dropped here, after any caller has derived the driver-leg marker.
+
 Pure pandas; no synpp.
 """
 from __future__ import annotations
@@ -47,7 +49,7 @@ UNUSED_MID_WEGE_COLUMNS = (
     "W_VM_D", "W_VM_E", "W_VM_G", "W_VM_H", "W_VM_I", "W_VM_J", "W_VM_K", "W_VM_L", "W_VM_M",
     "W_VM_N", "W_VM_O", "W_VM_P", "W_VM_Q", "W_VM_R", "W_VM_S", "W_VM_T", "W_VM_U", "W_VM_Z", "hvm",
     "hvm_diff1", "hvm_diff2", "hvm_oev", "vm_kombi", "weg_intermod", "weg_intermod2", "W_FMF",
-    "mop_fmf", "mot_fmf", "pkw_fmf", "lkw_fmf", "W_WAUTO", "W_ANZBEGL", "anzbegl", "anzpers",
+    "mop_fmf", "mot_fmf", "lkw_fmf", "W_WAUTO", "W_ANZBEGL", "anzbegl", "anzpers",
     "W_BEGL_HH", "W_BEGL_1", "W_BEGL_2", "W_BEGL_3", "W_BEGL_4", "W_BEGL_5", "W_BEGL_6",
     "W_BEGL_KA", "anzetap", "etapkm", "etapmin", "auto_dist", "auto_dist_gr", "auto_dauer",
     "auto_dauer_vgl", "rad_dist", "rad_dauer", "opnv_dist", "opnv_dist_transit", "opnv_dist_fuss",
@@ -65,7 +67,7 @@ UNUSED_MID_WEGE_COLUMNS = (
 
 
 def drop_unused_mid_wege_columns(mid_wege: pd.DataFrame, *, log_tag: str) -> pd.DataFrame:
-    """Return a copy of ``mid_wege`` without the :data:`UNUSED_MID_WEGE_COLUMNS` it carries.
+    """Drop unused columns and the raw private-car role before trip expansion.
 
     Every other column keeps its position, values and dtype. A listed column the frame does not
     carry is not an error (a unit fixture, or a delivery without that variable): the list says
@@ -84,12 +86,16 @@ def drop_unused_mid_wege_columns(mid_wege: pd.DataFrame, *, log_tag: str) -> pd.
         The caller's log tag, so the message names which trip build dropped the columns.
     """
     present = [column for column in UNUSED_MID_WEGE_COLUMNS if column in mid_wege.columns]
-    narrowed = mid_wege.drop(columns=present)
+    # The driver-leg rule consumes the raw role before this boundary. The trip join
+    # only needs derived evidence when enabled; the raw column never expands.
+    raw_only = ["pkw_fmf"] if "pkw_fmf" in mid_wege.columns else []
+    narrowed = mid_wege.drop(columns=present + raw_only)
     n_columns = len(mid_wege.columns)
+    n_dropped = len(present) + len(raw_only)
     logger.info(
-        "%s MiD Wege columns no first-party code reads: dropped %d/%d (%.1f%%) before the trip "
+        "%s MiD Wege columns: dropped %d/%d (%.1f%%) before the trip "
         "build, kept %d; Wege frame %.1f -> %.1f MiB (ADR-0138)",
-        log_tag, len(present), n_columns, 100.0 * len(present) / max(n_columns, 1),
+        log_tag, n_dropped, n_columns, 100.0 * n_dropped / max(n_columns, 1),
         len(narrowed.columns),
         mid_wege.memory_usage(index=True, deep=True).sum() / _BYTES_PER_MEBIBYTE,
         narrowed.memory_usage(index=True, deep=True).sum() / _BYTES_PER_MEBIBYTE,

@@ -6,6 +6,7 @@ description: Secondary (shop/leisure/other) destinations draw on building-level 
   catalog (ADR-0025, REPLACE strategy); the other potential is the delivered errand value (ADR-0190).
 stages:
 - braunschweig.data.building_potentials
+- braunschweig.synthesis.locations.dwelling_slots
 - braunschweig.synthesis.locations.secondary_candidates
 - synthesis.population.spatial.secondary.locations
 pipelines:
@@ -28,6 +29,9 @@ code_paths:
 evidence:
   tests:
   - tests/test_secondary_building_potentials.py
+  - tests/test_secondary_scorer_activity_weights.py
+  - tests/test_residential_visit_weight_is_dwellings.py
+  - tests/test_escort_education_facilities.py
   off_path_byte_identical:
     claimed: not_applicable
     note: |
@@ -51,3 +55,25 @@ assessment:
   pending_reason: |
     ADR-0025 documents the design; no owner verdict on realised secondary-potential fit has been recorded.
   source: ADR-0025
+notes: >-
+  Weights per potential column (issue #748, ADR-0230): the scorer can give each potential its own
+  pot_weight and dist_dev_weight through the config key secondary_scorer_weights_by_potential
+  (default null, no map = the global pair). Tests: tests/test_secondary_scorer_activity_weights.py. The values
+  are not recorded here yet.
+
+  Visit weight (issue #748, ADR-0230): pot_visit of the residential visit and escort candidates is the
+  building's dwelling count (stage braunschweig.synthesis.locations.dwelling_slots), not its footprint area;
+  config key secondary_visit_weight (default dwellings, footprint_area = the earlier behaviour). Tests:
+  tests/test_residential_visit_weight_is_dwellings.py. No run with it is recorded yet.
+
+  Education escort (issue #748, ADR-0230): the candidates of a drawn education escort are the facilities of
+  the primary education placement, weighted by what they hold, with the school split of the data record
+  srv2023_escort_school_level_shares; config key secondary_escort_education_source (default facilities,
+  osm_area = the earlier OSM area x floors candidates). Stage record of
+  braunschweig.synthesis.locations.secondary_candidates for the inputs. Tests:
+  tests/test_escort_education_facilities.py. No run with it is recorded yet.
+
+  Units (issue #748): pot_visit (dwellings) and pot_escort_edu (persons) replace weights in m^2, so under the
+  linear production scorer with the global weights the distance term weighs far more for visits, residential
+  escorts and education escorts until the weights per potential are calibrated (issue #78; ADR-0230,
+  Consequences).

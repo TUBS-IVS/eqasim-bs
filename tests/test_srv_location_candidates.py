@@ -381,9 +381,11 @@ def test_landuse_preserves_pre_existing_category_values():
 
 def test_point_outside_municipalities_dropped_and_counted(capsys):
     candidates = _mini_candidates()
+    report = {}
     out = sc.append_landuse_candidates(
         candidates, _mini_landuse_points(), landuse_candidates.LANDUSE_LAYER_TO_CATEGORY,
-        _mini_municipalities())
+        _mini_municipalities(), report=report)
+    assert report["landuse_points"] == {"n_points": 4, "n_kept": 3, "n_dropped_outside_municipality": 1}
     assert "sec_lu_3" not in set(out["location_id"])
     captured = capsys.readouterr()
     assert "3/4" in captured.out

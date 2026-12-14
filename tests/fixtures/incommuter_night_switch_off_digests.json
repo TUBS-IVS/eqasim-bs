@@ -1,0 +1,38 @@
+{
+  "cases": {
+    "floors": {
+      "activities": "49fba98b69f9dd02",
+      "day_bound": "8d1e1cc18fc70907",
+      "donor_draw": "49e1ce9962f4cdd2",
+      "households": "d577e1644c516b3a",
+      "locations": "aeccbe3bea4fc55c",
+      "mode_target": "62efd0314e7dfa73",
+      "od_target": "96b2e3e13cb05a93",
+      "persons": "ab1eb35faf1dd58f",
+      "shift_classes": "4082a16cfc541a83",
+      "trips": "38e86bee0cfb07a4",
+      "validation": "293aaf5b4e6626c7",
+      "vehicle_types": "766c6a31ce62a1fc",
+      "vehicles": "19e4ffdd7398affe"
+    },
+    "pt": {
+      "activities": "7d9947dd8a5560fa",
+      "day_bound": "f30b5545cfc014e2",
+      "donor_draw": "a5b261003e78b287",
+      "households": "1a64d57a4584ef15",
+      "locations": "9267f9b3849da890",
+      "mode_target": "49bfa5e4cea32d19",
+      "od_target": "96b2e3e13cb05a93",
+      "persons": "c50da6d63a14b86a",
+      "pt_connection": "5c0f01d43874e772",
+      "pt_rebalance": "891b44f9a94e4959",
+      "shift_classes": "041bfd502e67d17f",
+      "trips": "65e6ea7d271f8a6c",
+      "validation": "6bafaec75b2b5191",
+      "vehicle_types": "766c6a31ce62a1fc",
+      "vehicles": "1cb8c135cec40fe7"
+    }
+  },
+  "frozen_at_commit": "64f4d2be",
+  "generator": "tests/fixtures/make_incommuter_night_off_digests.py"
+}

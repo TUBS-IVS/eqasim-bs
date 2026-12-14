@@ -589,6 +589,10 @@ DEFAULT_DONOR_MATCH_LIFT_FREE_NEVER_PASSENGER = True
 # byte-identical to the build before A1.
 KEY_DONOR_MATCH_STUDENT_STATUS = "braunschweig.population.popsim.donor_match_student_status"
 DEFAULT_DONOR_MATCH_STUDENT_STATUS = True
+
+# Hard compatibility of the actual MiD diary in both early draws and late chain repair.
+KEY_DONOR_MATCH_EDUCATION_ROLE = "braunschweig.population.popsim.donor_match_education_role"
+DEFAULT_DONOR_MATCH_EDUCATION_ROLE = True
 # Share of student targets relaxed to a non-student donor, per match path, above which the build logs a
 # WARNING. None = report only (no bound is set and the log says so): the bound comes from the one-batch smoke
 # of ADR-0211, never from a guess. Valid range: null or a share in [0, 1] (checked at DAG build by
@@ -621,6 +625,22 @@ KEY_STUDENT_EDUCATION_CONTROL = "braunschweig.population.popsim.student_educatio
 DEFAULT_STUDENT_EDUCATION_CONTROL = "on"
 KEY_STUDENT_WORK_LEG_CONTROL = "braunschweig.population.popsim.student_work_leg_kreis_control"
 KEY_STUDENT_SEASON_TICKET_CONTROL = "braunschweig.population.popsim.student_season_ticket_kreis_control"
+# The role split of the student education entries (ADR-0228, issue #746), true / false, default true (on).
+# On: the 18-to-29 entry gives apprentices (own P_TAET 8), pupils (9) and the other non-students their own
+# cell pair with / without an education day, each the role count times the regional SrV share of the role
+# (source_resolution.active_kreis_entries substitutes kreis_attribute_control.STUDENT_EDUCATION_18_29_ROLE_ENTRY),
+# and the 30+ entry uses each Kreis's own SrV share of the non-students aged 30 or older (Wolfsburg: the
+# region's). The rules: braunschweig.popsim.student_targets. Read only while student_education_kreis_control
+# is on; false is byte-identical to the entries of ADR-0211.
+KEY_STUDENT_EDUCATION_ROLE_SPLIT = "braunschweig.population.popsim.student_education_role_split"
+DEFAULT_STUDENT_EDUCATION_ROLE_SPLIT = True
+# The role mix of the non-students aged 18 to 29 per Kreis (columns ars5, apprentice_share, pupil_share),
+# relative to data_path. ASSUMPTION: the counts of apprentices and pupils are held at the level of the run
+# recorded in the table's header (data record docs/registry/data/education_role_mix.yml). Read while the role
+# split is on; its content is part of the stage's validate token whatever the switches say.
+KEY_STUDENT_EDUCATION_ROLE_MIX_PATH = "braunschweig.population.popsim.student_education_role_mix_path"
+DEFAULT_STUDENT_EDUCATION_ROLE_MIX_PATH = (
+    "braunschweig/calibration/education_role_mix_2026-12-07/role_mix_18_29_by_kreis.csv")
 # The home areas of the student entries (ADR-0211; the season-ticket share differs by area, A20), as
 # {area: [Kreis codes]}. Every Kreis of the study region (the Kreise of the student level table) except
 # Wolfsburg (03103, not surveyed by SrV) lies in exactly one area; Wolfsburg lies in none and takes the
@@ -1028,6 +1048,7 @@ DEFAULT_EXCLUDE_NO_ANSWER_PURPOSE_LEGS = True
 # forbids, which is the closure_dwell_min_obs treatment rather than the passive-pair-gap one --
 # the model key itself names them in its message, so no tuned threshold can pass unnoticed.
 ENTD_REJECTED_KEYS: dict[str, object] = {
+    KEY_DONOR_MATCH_EDUCATION_ROLE: False,
     KEY_EXCLUDE_RBW_LEGS: False,
     KEY_DROP_LEADING_ARRIVE_HOME_LEG: False,
     KEY_CLOSURE_DWELL_MODEL: "fixed_1h",

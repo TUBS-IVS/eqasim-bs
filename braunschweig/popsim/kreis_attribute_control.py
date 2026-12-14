@@ -8,7 +8,7 @@ that partition the household total (IPF-consistent), plus the control-column nam
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Mapping, Sequence, Union
 
@@ -16,7 +16,8 @@ import numpy as np
 import pandas as pd
 
 from braunschweig.popsim.attributes import (
-    EMPLOYMENT_STATUS_BY_P_BKAT, PT_TICKET_GROUPS, PT_TICKET_GROUPS4)
+    APPRENTICE_TAET, EMPLOYMENT_STATUS_BY_P_BKAT, PT_TICKET_GROUPS, PT_TICKET_GROUPS4, PUPIL_TAET,
+    STUDENT_TAET)
 
 # Canonical low->high economic-status order (identical to
 # braunschweig.synthesis.population.enriched.ECONOMIC_STATUS_CATEGORIES).
@@ -231,9 +232,20 @@ STUDENT_LABEL_STUDENT_NOWORK = "student_nowork"
 STUDENT_LABEL_NOT_STUDENT = "not_student"
 STUDENT_LABEL_STUDENT_FLATRATE = "student_flatrate"
 STUDENT_LABEL_STUDENT_NO_FLATRATE = "student_no_flatrate"
+# The role labels of the 18-to-29 entry with the role split (ADR-0228): apprentices (own P_TAET 8)
+# and pupils (own P_TAET 9) get a cell pair each; every other non-student stays other_*.
+STUDENT_LABEL_APPRENTICE_EDU = "apprentice_edu"
+STUDENT_LABEL_APPRENTICE_NOEDU = "apprentice_noedu"
+STUDENT_LABEL_PUPIL_EDU = "pupil_edu"
+STUDENT_LABEL_PUPIL_NOEDU = "pupil_noedu"
 
 STUDENT_EDUCATION_18_29_CATEGORIES = (
     STUDENT_LABEL_STUDENT_EDU, STUDENT_LABEL_STUDENT_NOEDU,
+    STUDENT_LABEL_OTHER_EDU, STUDENT_LABEL_OTHER_NOEDU)
+STUDENT_EDUCATION_18_29_ROLE_CATEGORIES = (
+    STUDENT_LABEL_STUDENT_EDU, STUDENT_LABEL_STUDENT_NOEDU,
+    STUDENT_LABEL_APPRENTICE_EDU, STUDENT_LABEL_APPRENTICE_NOEDU,
+    STUDENT_LABEL_PUPIL_EDU, STUDENT_LABEL_PUPIL_NOEDU,
     STUDENT_LABEL_OTHER_EDU, STUDENT_LABEL_OTHER_NOEDU)
 STUDENT_EDUCATION_30PLUS_CATEGORIES = (
     STUDENT_LABEL_STUDENT, STUDENT_LABEL_OTHER_EDU, STUDENT_LABEL_OTHER_NOEDU)
@@ -611,6 +623,58 @@ REGISTRY: tuple = (
         min_age=WORK_BY_EMPLOYMENT_MIN_AGE_YEARS,
     ),
 )
+
+
+# The role variant of the 18-to-29 student education entry (ADR-0228, issue #746): the same entry
+# (name, seed column, universe, tier, input) with one cell pair per role of the non-students, so
+# apprentices, pupils and the other non-students each get their own share of persons with an
+# education day. It is not in REGISTRY: source_resolution.active_kreis_entries substitutes it for
+# the registered entry while braunschweig.population.popsim.student_education_role_split is on,
+# and every consumer reads the categories of the ACTIVE entry (catalog, KREIS table, seed, pairs).
+STUDENT_EDUCATION_18_29_ROLE_ENTRY = replace(
+    next(entry for entry in REGISTRY if entry.name == STUDENT_EDUCATION_18_29),
+    categories=tuple((k, f"== '{k}'") for k in STUDENT_EDUCATION_18_29_ROLE_CATEGORIES),
+    target_columns=STUDENT_EDUCATION_18_29_ROLE_CATEGORIES,
+)
+
+
+def is_student_education_role_entry(entry: KreisAttributeControl) -> bool:
+    """True when ``entry`` is the 18-to-29 student education entry with the role categories."""
+    return (entry.name == STUDENT_EDUCATION_18_29
+            and tuple(label for label, _ in entry.categories) == STUDENT_EDUCATION_18_29_ROLE_CATEGORIES)
+
+
+def student_education_role_split(entries: Sequence[KreisAttributeControl]) -> bool:
+    """True when the active ``entries`` carry the role variant of the 18-to-29 education entry."""
+    return any(is_student_education_role_entry(entry) for entry in entries)
+
+
+def student_education_18_29_labels(status, education_day, *, role_split: bool) -> np.ndarray:
+    """The label of every person in the 18-to-29 student education entry.
+
+    ``status`` is the person's OWN main status ``P_TAET`` as numbers (NaN where missing or
+    unreadable), ``education_day`` whether the person's day holds an education leg. A student
+    (``attributes.STUDENT_TAET``) is ``student_edu`` / ``student_noedu``. Without the role split every
+    other person is ``other_edu`` / ``other_noedu``. With it an apprentice (``APPRENTICE_TAET``) is
+    ``apprentice_*``, a pupil (``PUPIL_TAET``) ``pupil_*`` and every other non-student, a missing
+    status included, ``other_*``. One rule for the seed (``mid.participation``) and the realised fit
+    (``analysis.population_validation.participation_fit``), so the two cannot label differently.
+    """
+    status = np.asarray(status, dtype=float)
+    edu = np.asarray(education_day, dtype=bool)
+    student = status == STUDENT_TAET
+    if not role_split:
+        return np.select([student & edu, student, edu],
+                         [STUDENT_LABEL_STUDENT_EDU, STUDENT_LABEL_STUDENT_NOEDU, STUDENT_LABEL_OTHER_EDU],
+                         default=STUDENT_LABEL_OTHER_NOEDU)
+    apprentice = status == APPRENTICE_TAET
+    pupil = status == PUPIL_TAET
+    return np.select(
+        [student & edu, student, apprentice & edu, apprentice, pupil & edu, pupil, edu],
+        [STUDENT_LABEL_STUDENT_EDU, STUDENT_LABEL_STUDENT_NOEDU, STUDENT_LABEL_APPRENTICE_EDU,
+         STUDENT_LABEL_APPRENTICE_NOEDU, STUDENT_LABEL_PUPIL_EDU, STUDENT_LABEL_PUPIL_NOEDU,
+         STUDENT_LABEL_OTHER_EDU],
+        default=STUDENT_LABEL_OTHER_NOEDU)
 
 
 def _shrunk_shares(ctl: KreisAttributeControl, target_df: pd.DataFrame, prior_n: float) -> pd.DataFrame:

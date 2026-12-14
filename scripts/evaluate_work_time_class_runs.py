@@ -215,7 +215,8 @@ class _ConfigView:
                           ck.KEY_EXCLUDE_RBW_LEGS: ck.DEFAULT_EXCLUDE_RBW_LEGS,
                           ck.KEY_DROP_LEADING_ARRIVE_HOME_LEG: ck.DEFAULT_DROP_LEADING_ARRIVE_HOME_LEG,
                           ck.KEY_TIME_IMPUTATION_MODE: ck.DEFAULT_TIME_IMPUTATION_MODE,
-                          ck.KEY_MID_DAY_PLACEMENT: ck.DEFAULT_MID_DAY_PLACEMENT}
+                          ck.KEY_MID_DAY_PLACEMENT: ck.DEFAULT_MID_DAY_PLACEMENT,
+                          ck.KEY_STUDENT_EDUCATION_ROLE_SPLIT: ck.DEFAULT_STUDENT_EDUCATION_ROLE_SPLIT}
         self._values = {**stage_defaults, **defaults, **file_values, **overrides}
 
     def config(self, key):

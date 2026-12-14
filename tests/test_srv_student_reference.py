@@ -411,7 +411,8 @@ def test_cli_writes_all_tables_with_headers(srv_frames, tmp_path):
 
     # Phase 3: the two area tables carry the sites line and the exclusions, the area rule is
     # computed from the by-area table (no exclusions of its own) and names its thresholds
-    for name in (R.PARAMETER_BY_AREA_TABLE, R.EDUCATION_LEG_BY_STATUS_TABLE):
+    for name in (R.PARAMETER_BY_AREA_TABLE, R.EDUCATION_LEG_BY_STATUS_TABLE,
+                 R.EDUCATION_LEG_BY_ROLE_TABLE):
         text = (out / name).read_text(encoding="utf-8")
         header = [line for line in text.splitlines() if line.startswith("#")]
         assert "\r\n" not in text and sites_hash in " ".join(header)
@@ -422,6 +423,10 @@ def test_cli_writes_all_tables_with_headers(srv_frames, tmp_path):
     assert set(by_area["area"]) == {R.AREA_BRAUNSCHWEIG, R.AREA_SURROUNDING}
     status = pd.read_csv(out / R.EDUCATION_LEG_BY_STATUS_TABLE, comment="#", dtype={"code": str})
     assert len(status) == 8 * 2 + 3 * 2
+    role = pd.read_csv(out / R.EDUCATION_LEG_BY_ROLE_TABLE, comment="#", dtype={"code": str})
+    assert len(role) == 2 * 3 + 8 + 1
+    assert "education_leg_share_control_definition" in (
+        out / R.EDUCATION_LEG_BY_ROLE_TABLE).read_text(encoding="utf-8")
     rule_text = (out / "srv2023_student_area_rule.csv").read_text(encoding="utf-8")
     assert "ASSUMPTION" in rule_text and R.PARAMETER_BY_AREA_TABLE in rule_text
     rule = pd.read_csv(out / "srv2023_student_area_rule.csv", comment="#")
@@ -1383,3 +1388,128 @@ def test_education_leg_by_status_partitions_the_adults(srv_frames):
     table_3, _ = R.build_education_leg_by_student_status(universe, changed)
     other_3 = _status_row(table_3, region, R.GROUP_OTHER_ADULT)
     assert other_3["n_with_leg_unweighted"] == 3 and other_3["share"] == pytest.approx(5 / 9)
+
+
+# --------------------------------------------------------------------------- education leg by role
+def _role_row(table, code, age_range, role):
+    rows = table[(table["code"] == code) & (table["age_range"] == age_range)
+                 & (table["role"] == role)]
+    assert len(rows) == 1, (code, age_range, role)
+    return rows.iloc[0]
+
+
+def test_education_leg_by_role_partitions_the_non_students(srv_frames):
+    """Per age range the three roles add up to the ``other_adult`` row of the by-status table on
+    the same input (n, n with leg, weight with leg); the regional ``non_student`` 30plus row
+    is that row, and the Kreis rows add up to it."""
+    persons, legs, households = srv_frames
+    universe, _ = R.student_universe(persons, households)
+    status = R.education_status_labels(universe)
+    by_status, _ = R.build_education_leg_by_student_status(universe, legs)
+    table, diagnostics = R.build_education_leg_by_role(universe, legs, status)
+    assert list(table.columns) == [
+        "code", "level", "age_range", "role", "n_unweighted", "n_with_leg_unweighted",
+        "weight_sum", "weight_with_leg", "share", "n_effective", "se_share",
+        "share_formal_destination", "share_other_institution"]
+    assert diagnostics["n_excluded_unreadable_employment_code"] == 1
+    assert len(table) == 2 * 3 + 8 + 1
+    for age_range in ("18_29", "30plus"):
+        other_adult = _status_row(by_status, REGION_CODE, R.GROUP_OTHER_ADULT, age_range)
+        parts = [_role_row(table, REGION_CODE, age_range, role) for role in R.ROLES]
+        assert sum(part["n_unweighted"] for part in parts) == other_adult["n_unweighted"]
+        assert sum(part["n_with_leg_unweighted"] for part in parts) == \
+            other_adult["n_with_leg_unweighted"]
+        assert sum(part["weight_with_leg"] for part in parts) == \
+            pytest.approx(other_adult["weight_sum"])
+    non_student = _role_row(table, REGION_CODE, "30plus", R.ROLE_NON_STUDENT)
+    other_adult = _status_row(by_status, REGION_CODE, R.GROUP_OTHER_ADULT, "30plus")
+    assert non_student["n_unweighted"] == other_adult["n_unweighted"]
+    assert non_student["n_with_leg_unweighted"] == other_adult["n_with_leg_unweighted"]
+    assert non_student["share"] == pytest.approx(other_adult["share"])
+    assert non_student["se_share"] == pytest.approx(other_adult["se_share"])
+    kreise = table[(table["level"] == "kreis")]
+    assert list(kreise["code"]) == ["03101", "03102", "03103", "03151", "03153", "03154", "03157",
+                                    "03158"]
+    assert kreise["n_unweighted"].sum() == non_student["n_unweighted"]
+
+
+def _hand_role_frames():
+    """Six persons in two Kreise (all 30plus unless noted), V_ZWECK 3-6 = formal school,
+    7 = other institution.
+
+    ====  =====  ===  ==========  ======  =============================
+    pid   kreis  age  status      weight  education leg (V_ZWECK)
+    ====  =====  ===  ==========  ======  =============================
+    1_1   03101   35  apprentice       2  yes (4)
+    2_1   03101   40  employed         1  no
+    3_1   03101   50  other            3  yes (7)
+    4_1   03102   33  other            2  yes (5)
+    5_1   03102   25  pupil            1  yes (6), aged 18-29
+    6_1   03102   28  apprentice       4  no, aged 18-29
+    ====  =====  ===  ==========  ======  =============================
+    """
+    pids = ["1_1", "2_1", "3_1", "4_1", "5_1", "6_1"]
+    universe = pd.DataFrame({
+        "pid": pids, "kreis": ["03101"] * 3 + ["03102"] * 3,
+        "age": [35, 40, 50, 33, 25, 28], "weight": [2.0, 1.0, 3.0, 2.0, 1.0, 4.0],
+        "is_student": pd.array([False] * 6, dtype="boolean")})
+    status = pd.Series(["apprentice", "employed", "other", "other", "pupil", "apprentice"],
+                       index=universe.index)
+    legs = pd.DataFrame({
+        "HHNR": [1, 3, 4, 5, 6], "PNR": [1] * 5, "E_ZWECK_9": [4, 4, 4, 4, 1],
+        "V_ZWECK": [4, 7, 5, 6, 1]})
+    # person 6_1's only leg is a work leg: no education leg
+    return universe, legs, status
+
+
+def test_education_leg_by_role_by_hand():
+    universe, legs, status = _hand_role_frames()
+    table, _ = R.build_education_leg_by_role(universe, legs, status)
+
+    def row(code, age_range, role):
+        return _role_row(table, code, age_range, role)
+
+    apprentice = row(REGION_CODE, "30plus", "apprentice")
+    assert (apprentice["n_unweighted"], apprentice["n_with_leg_unweighted"]) == (1, 1)
+    assert apprentice["share"] == pytest.approx(1.0)
+    assert apprentice["share_formal_destination"] == pytest.approx(1.0)
+    assert apprentice["share_other_institution"] == pytest.approx(0.0)
+    other = row(REGION_CODE, "30plus", "other")   # 2_1 [1], 3_1 [3, leg 7], 4_1 [2, leg 5]
+    assert (other["n_unweighted"], other["n_with_leg_unweighted"]) == (3, 2)
+    assert other["weight_sum"] == pytest.approx(6.0)
+    assert other["weight_with_leg"] == pytest.approx(5.0)
+    assert other["share"] == pytest.approx(5 / 6)
+    assert other["share_formal_destination"] == pytest.approx(2 / 6)
+    assert other["share_other_institution"] == pytest.approx(3 / 6)
+    assert other["n_effective"] == pytest.approx(36 / 14)
+    assert other["se_share"] == pytest.approx(np.sqrt(5 / 6 * 1 / 6 / (36 / 14)))
+    non_student = row(REGION_CODE, "30plus", "non_student")   # 1_1, 2_1, 3_1, 4_1
+    assert (non_student["n_unweighted"], non_student["n_with_leg_unweighted"]) == (4, 3)
+    assert non_student["share"] == pytest.approx(7 / 8)
+    assert non_student["share_formal_destination"] == pytest.approx(4 / 8)
+    assert non_student["share_other_institution"] == pytest.approx(3 / 8)
+    assert row("03101", "30plus", "non_student")["share"] == pytest.approx(5 / 6)
+    assert row("03102", "30plus", "non_student")["share"] == pytest.approx(1.0)
+    pupil = row(REGION_CODE, "18_29", "pupil")
+    assert pupil["share"] == pytest.approx(1.0)
+    assert pupil["share_formal_destination"] == pytest.approx(1.0)
+    young_apprentice = row(REGION_CODE, "18_29", "apprentice")
+    assert (young_apprentice["n_unweighted"], young_apprentice["n_with_leg_unweighted"]) == (1, 0)
+    assert young_apprentice["share"] == pytest.approx(0.0)   # measured zero, base not empty
+    assert young_apprentice["weight_with_leg"] == 0.0
+
+
+def test_empty_role_has_nan_share(srv_frames):
+    """A role without a person in its range is a zero row with NaN shares, never 0.0: the
+    fixture has no pupil aged 18 or more and Wolfsburg is not surveyed."""
+    persons, legs, households = srv_frames
+    universe, _ = R.student_universe(persons, households)
+    table, _ = R.build_education_leg_by_role(universe, legs, R.education_status_labels(universe))
+    nan_columns = ["share", "n_effective", "se_share", "share_formal_destination",
+                   "share_other_institution"]
+    for empty in (_role_row(table, REGION_CODE, "30plus", "pupil"),
+                  _role_row(table, REGION_CODE, "18_29", "pupil"),
+                  _role_row(table, WOLFSBURG, "30plus", R.ROLE_NON_STUDENT)):
+        assert (empty["n_unweighted"], empty["n_with_leg_unweighted"]) == (0, 0)
+        assert empty["weight_sum"] == 0.0 and empty["weight_with_leg"] == 0.0
+        assert all(np.isnan(empty[column]) for column in nan_columns)

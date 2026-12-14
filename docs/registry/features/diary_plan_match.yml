@@ -16,8 +16,10 @@ description: >-
   persons (14.1%) drew a no-diary source and 100% of them ended immobile, while every hard SrV
   control was met among diary-carrying sources. The eight src_* plan-source fact columns computed
   for this pass are attached unconditionally and are also what rbw_leg_convention and
-  home_closure_model read.
+  home_closure_model read. The separate donor_match_education_role switch adds compatibility
+  constraints across both donor-preparation passes and late trip repair (ADR-0226).
 stages:
+- synthesis.population.trips
 - braunschweig.popsim.completed_donor
 - data.census.filtered
 pipelines:
@@ -44,6 +46,7 @@ code_paths:
 - braunschweig/popsim/diary_plan_match.py
 - braunschweig/popsim/diary_facts.py
 - braunschweig/popsim/completed_donor.py
+- braunschweig/popsim/trips.py
 - braunschweig/popsim/mid/participation.py
 evidence:
   tests:
@@ -51,6 +54,8 @@ evidence:
   - tests/test_diary_facts.py
   - tests/test_completed_donor_diary_match.py
   - tests/test_completed_donor_stage.py
+  - tests/test_completed_donor_diary_match.py::test_diary_lineage_survives_projection_sampling_and_trip_repair
+  - tests/test_popsim_matched_fallback.py::test_stage_b_reconciles_unmatched_outcomes
   - tests/test_trip_class_seed_closure.py::test_forbid_no_diary_sources_raises_for_mobile_803_source
   - tests/test_trip_class_seed_closure.py::test_forbid_no_diary_sources_keeps_immobile_803_source
   - tests/test_completed_donor_diary_match.py::test_kept_immobile_803_source_survives_the_seed_guard_and_seeds_class_zero
@@ -183,6 +188,6 @@ assessment:
   by: null
   date: null
   pending_reason: |
-    Implemented and reviewed on the branch, but no run has executed it: the remap rate, the
-    match-level distribution and the effect on the realised plan structure are all unmeasured at
-    production scale. Assessment stays pending until the first A/B arm is recorded.
+    Run mid-diary-compatibility-2026-12-07 measures the full resident comparison for ADR-0226.
+    The independent review confirmed compatible replacement diaries across all three selection
+    paths. External validation of attendance at the assigned facilities remains open.

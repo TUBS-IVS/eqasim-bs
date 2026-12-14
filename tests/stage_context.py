@@ -41,6 +41,11 @@ class KreisToggleContext:
         for name, toggle_key in stage._KREIS_CONTROL_TOGGLE_KEY.items():
             if key == toggle_key:
                 return stage._KREIS_CONTROL_DEFAULT[name]
+        # The keys of the student education entry that configure() declares next to its toggle.
+        declared = {stage.KEY_STUDENT_EDUCATION_ROLE_SPLIT: stage.DEFAULT_STUDENT_EDUCATION_ROLE_SPLIT,
+                    stage.KEY_STUDENT_EDUCATION_ROLE_MIX_PATH: stage.DEFAULT_STUDENT_EDUCATION_ROLE_MIX_PATH}
+        if key in declared:
+            return declared[key]
         raise KeyError(f"_FakeContext: no value or declared default for config key {key!r}")
 
 

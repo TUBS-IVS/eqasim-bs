@@ -19,7 +19,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from braunschweig.popsim.stage.config_keys import ENTD_REJECTED_KEYS
+from braunschweig.popsim.stage.config_keys import ENTD_REJECTED_KEYS, KEY_DONOR_MATCH_EDUCATION_ROLE
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 CONFIG_PATH = REPO_ROOT / "configs" / "fixtures" / "config_popsim_open_braunschweig.yml"
@@ -200,7 +200,10 @@ def test_popsim_open_fixture_sets_every_entd_rejected_key_to_its_safe_value(fixt
     with fixture_path.open(encoding="utf-8") as fh:
         cfg = yaml.safe_load(fh)["config"]
     for key, safe_value in ENTD_REJECTED_KEYS.items():
-        assert cfg.get(key) == safe_value, (
+        # Diary compatibility declares a source-dependent default, covered
+        # through both real configure functions in the adapter contract tests.
+        default = False if key == KEY_DONOR_MATCH_EDUCATION_ROLE else None
+        assert cfg.get(key, default) == safe_value, (
             f"{fixture_path.name}: config key {key!r} must be set to {safe_value!r} "
             f"(got {cfg.get(key)!r}) -- this is a popsim_open (ENTD source) fixture and "
             "EntdSource.build_trips rejects any other value."

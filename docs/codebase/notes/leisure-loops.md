@@ -286,8 +286,9 @@ and the plans carry no diary time for it) and MATSim's `output_trips.csv` / `out
 distance analyses of the repository do not reach these trips: commute and education distances (home to work or
 education), the public-transport-only poster figures, and the survey-side tools.
 `scripts/validate_secondary_distances.py` and `scripts/calibrate_detour_circuity.py` leave the loop legs out on
-purpose (section "Comparisons"), and `scripts/calibrate_secondary_scorer.py` re-solves the chains without the loop
-placement, so loops are ordinary legs there. The reasons and the assumptions are in ADR-0207, decision 7.
+purpose (section "Comparisons"), and `scripts/calibrate_secondary_scorer.py` builds its plans with the stage's own
+loop collapse (`prepare_inputs`), so the collapsed loops are not among the legs it measures. The reasons and the
+assumptions are in ADR-0207, decision 7.
 
 ## Mode choice (two Java trip rules)
 

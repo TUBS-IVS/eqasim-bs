@@ -238,3 +238,34 @@ def test_is_kish_absent_falls_back_with_warning(caplog):
     assert set(out["person_id"].unique()) == {1, 2}
     assert any("is_kish" in rec.message and "fall" in rec.message.lower()
                for rec in caplog.records)
+
+
+def test_trip_stage_entd_default_does_not_require_mid_evidence():
+    from synpp.pipeline import ConfigurationContext
+    from braunschweig.popsim import trips_stage
+    from braunschweig.popsim.stage.config_keys import ENTD_REJECTED_KEYS, KEY_DONOR_MATCH_EDUCATION_ROLE, KEY_SOURCE
+
+    config = {
+        KEY_SOURCE: "entd", "random_seed": 0, "data_path": ".", "braunschweig.population.popsim.mid_dir": ".",
+        **{key: value for key, value in ENTD_REJECTED_KEYS.items() if key != KEY_DONOR_MATCH_EDUCATION_ROLE},
+    }
+    configured = ConfigurationContext(config)
+    trips_stage.configure(configured)
+    persons, donor_trips = _persons(), _donor_trips()
+    donor_persons = persons.rename(columns={
+        "person_id": "resident_id", "source_person_id": "person_id", "source_household_id": "household_id",
+    })
+
+    class ExecuteContext:
+        def stage(self, alias):
+            return {"persons": persons, "hts_donor": (pd.DataFrame(), donor_persons, donor_trips)}[alias]
+
+        def config(self, key):
+            return configured.required_config[key]
+
+        def set_info(self, name, value):
+            pass
+
+    actual = trips_stage.execute(ExecuteContext())
+    expected = EntdSource().build_trips(persons, donor_trips, random_seed=0)
+    pd.testing.assert_frame_equal(actual, expected)
