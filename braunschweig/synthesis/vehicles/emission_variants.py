@@ -17,6 +17,28 @@ from braunschweig.synthesis.vehicles.variant_power import DRIVES
 LOG = logging.getLogger(__name__)
 
 
+def dated_variants(pool, band, evidence):
+    """Yield catalogue indices with positive exposure and a valid destination year."""
+    prior, _ = evidence.targets.prior(pool, band)
+    if prior is None:
+        return
+    for j in np.flatnonzero(prior > 0):
+        key = pool.hsn[j], pool.tsn[j], pool.power_kw[j]
+        match = evidence.match(key, band)
+        if not match.move_groups:
+            continue
+        if not (np.isfinite(pool.power_ps[j]) and pool.power_ps[j] > 0
+                and np.isfinite(pool.displacement[j]) and pool.displacement[j] > 0):
+            raise ValueError(f"Incomplete conventional engine variant: {key}")
+        yield j, match, prior[j], evidence.targets.period_source(key, band)
+
+
+def preserves_dates(period, listed, match, source):
+    # The power fit also records ADAC years inside the proxy interval.
+    # B29 records only years that extend the proxy.
+    return (period == "assignment" or period == match.period) and (not listed or source == "adac")
+
+
 def _options(cars, rows, matches, evidence, lookup, choices):
     """Build positive-stock choices once per family, band, rating and date source."""
     fields = ["brand", "model", "segment", "powertrain", "age_band"]
@@ -29,19 +51,9 @@ def _options(cars, rows, matches, evidence, lookup, choices):
         pool, tier = lookup._strict_pool(hsn_tsn.canonical_brand(brand), model, drive, fuels, segment)
         if tier != "exact":
             raise ValueError(f"Lost exact engine family for {brand} {model} ({drive})")
-        prior, _ = evidence.targets.prior(pool, band)
-        if prior is None:
-            continue
         by_rating = defaultdict(list)
-        for j in np.flatnonzero(prior > 0):
-            key = pool.hsn[j], pool.tsn[j], pool.power_kw[j]
-            match = evidence.match(key, band)
-            if match.move_groups:
-                if not (np.isfinite(pool.power_ps[j]) and pool.power_ps[j] > 0
-                        and np.isfinite(pool.displacement[j]) and pool.displacement[j] > 0):
-                    raise ValueError(f"Incomplete conventional engine variant: {key}")
-                source = evidence.targets.period_source(key, band)
-                by_rating[key[2], match.fuel].append((j, match, source))
+        for j, match, weight, source in dated_variants(pool, band, evidence):
+            by_rating[pool.power_kw[j], match.fuel].append((j, match, weight, source))
 
         cache = {}
         for i in rows[positions]:
@@ -49,15 +61,11 @@ def _options(cars, rows, matches, evidence, lookup, choices):
             key = ratings[i], old.fuel, old.period, listed[i]
             if key not in cache:
                 candidates = defaultdict(list)
-                for j, match, source in by_rating[ratings[i], old.fuel]:
-                    if old.period != "assignment" and old.period != match.period:
-                        continue
-                    # The power fit also records ADAC years *inside* the proxy
-                    # interval. B29 records only years that extend the proxy.
-                    if listed[i] and source != "adac":
+                for j, match, weight, source in by_rating[ratings[i], old.fuel]:
+                    if not preserves_dates(old.period, listed[i], match, source):
                         continue
                     for label in match.move_groups:
-                        candidates[GROUPS.index(label)].append((j, match, prior[j], source))
+                        candidates[GROUPS.index(label)].append((j, match, weight, source))
                 cache[key] = sum(1 << group for group in candidates), candidates
             bits, candidates = cache[key]
             if bits & ~choices[i]:

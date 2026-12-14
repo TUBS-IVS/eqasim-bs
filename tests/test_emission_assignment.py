@@ -3,6 +3,7 @@
 import json
 import logging
 
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -22,6 +23,52 @@ def _cars(*groups, drive="petrol"):
             euro6_substage=group if detailed else "not_applicable",
         ))
     return pd.DataFrame(rows, index=range(10, 10 + len(rows)))
+
+
+def test_joint_age_fit_needs_two_families_and_conserves_survey_cells():
+    from braunschweig.data.kba.hsn_tsn import VariantPool
+    from braunschweig.synthesis.vehicles import emission_evidence, fleet_joint, variant_power
+
+    # A cannot take Euro 5. Its 2013 key cannot receive 6ab either. Only
+    # moving both families to another age and power class solves this.
+    cars = _cars("euro5", "euro6ab").assign(
+        household_id=[1, 2], brand="VW", model=["A", "B"], raumtyp=72, holder_type="private",
+        hsn="0001", tsn=["AAA", "BBB"], fuel_detail="Benzin", hsn_tsn_match_tier="exact",
+        power_source="mid_drive_age_engine", engine_power_kw=[80., 101.], engine_power_ps=[109., 137.],
+        displacement_ccm=[1400., 1800.], age_band=["10_to_14", "5_to_9"], age=[12, 7])
+    pools = {}
+    periods, codes = {}, {}
+    for model, records in {
+        "A": [("AAA", 80, 2013, "36W0"), ("AAB", 110, 2017, "36ZA")],
+        "B": [("BBB", 101, 2016, "36ZA"), ("BBC", 75, 2012, "35J0")],
+    }.items():
+        kw = np.array([r[1] for r in records], dtype=float)
+        pools[model] = VariantPool(kw, np.rint(kw * 1.36), kw * 17, "Benzin",
+                                   np.repeat("0001", 2), np.array([r[0] for r in records]))
+        for tsn, power, year, code in records:
+            key = "0001", tsn, power
+            periods[key] = variant_power.Period(1, year, year, "engine")
+            codes[key] = {"0001": (code,)}
+    view = emission_evidence.Evidence(codes, variant_power.VariantTargets(periods, {}), substages=True)
+
+    class Lookup:
+        def _strict_pool(self, brand, model, drive, fuels, segment):
+            return pools[model], "exact"
+
+    separate = cars.assign(holder_type=["private", "company"])
+    original = separate.copy()
+    fleet_joint.assign(separate, view.for_cars(separate), view, Lookup(), 1234)
+    pd.testing.assert_frame_equal(separate, original)
+    matches = view.for_cars(cars)
+    report = fleet_joint.assign(cars, matches, view, Lookup(), 1234)
+    assert (report["conflicts_before"], report["conflicts_after"]) == (1, 0)
+    assert cars.age.tolist() == [7, 12]
+    assert cars.age_band.tolist() == ["5_to_9", "10_to_14"]
+    assert cars.engine_power_kw.tolist() == [110, 75]
+    assert cars.tsn.tolist() == ["AAB", "BBC"]
+    assert matches == view.for_cars(cars)
+    assert emission_evidence.labels(cars).tolist() == ["euro6ab", "euro5"]
+    assert cars.type_id.tolist() == original.type_id.tolist()[::-1]
 
 
 def test_missing_substage_uses_headline_without_erasing_known_conflicts(caplog):

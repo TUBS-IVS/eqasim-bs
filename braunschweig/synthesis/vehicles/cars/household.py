@@ -91,7 +91,7 @@ from braunschweig.data.kba import fleet_tables, hsn_tsn, vehicle_emissions
 from braunschweig.popsim.fallback_rates import FALLBACK_WARN_THRESHOLD, log_fallback_rate
 from braunschweig.synthesis.vehicles import age_assignment, holder, power, residential_parking
 from braunschweig.synthesis.vehicles import (
-    adac, emission_assignment, emission_evidence, emission_variants, model_age, variant_power,
+    adac, emission_assignment, emission_evidence, emission_variants, fleet_joint, model_age, variant_power,
 )
 from braunschweig.synthesis.vehicles import fleet_sampling_de as fleet
 
@@ -103,7 +103,7 @@ from braunschweig.synthesis.vehicles import fleet_sampling_de as fleet
 # covers its output, not this code (ADR-0194).
 _HELPER_MODULES = (hsn_tsn, fleet, _regiostar, age_assignment, holder, power, residential_parking,
                    variant_power, model_age, adac, vehicle_emissions, emission_evidence, emission_assignment,
-                   emission_variants)
+                   emission_variants, fleet_joint)
 _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.data.kba.feasible_fuels",
     "braunschweig.data.kba.fleet_tables",
@@ -675,6 +675,7 @@ def configure(context):
     context.config("fleet_kba_emissions_enabled", True)
     context.config("fleet_euro_cross_age_enabled", True)
     context.config("fleet_euro_variant_exchange_enabled", True)
+    context.config("fleet_joint_age_power_euro_enabled", True)
     context.config("fleet_power_age_margins_enabled", True)
     context.config("fleet_regional_power_enabled", True)
     context.config("fleet_strict_engine_matching_enabled", True)
@@ -1034,7 +1035,7 @@ def execute(context):
                 variant_targets=variants, lookup=lookup,
                 supported_groups=evidence.groups if evidence is not None else None)
             if evidence is not None:
-                # The regional power choice and the complete variant row are now final.
+                # The completed regional draw supplies the age and power controls.
                 matches = evidence.for_cars(df_spec)
                 before = emission_evidence.labels(df_spec)
                 move_groups = None
@@ -1046,9 +1047,12 @@ def execute(context):
                     move_groups=move_groups, report=report)
                 if report is not None and context.config("fleet_euro_variant_exchange_enabled"):
                     # Preserve the numeric routing defaults from the original catalogue draw.
-                    placeholder_specs = df_spec[["engine_power_ps", "displacement_ccm"]].copy()
+                    placeholder_specs = df_spec[["engine_power_kw", "engine_power_ps", "displacement_ccm"]].copy()
                     report["variant_exchange"] = emission_variants.exchange(
                         df_spec, matches, evidence, lookup, random_seed)
+                    if context.config("fleet_joint_age_power_euro_enabled"):
+                        report["joint_age_power_euro"] = fleet_joint.assign(
+                            df_spec, matches, evidence, lookup, random_seed)
                 evidence.audit(df_spec, matches, before, lookup.original_fuels)
                 del matches, before
             if strict:

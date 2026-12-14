@@ -183,6 +183,7 @@ def _stub(config_overrides=None, path=None):
         "fleet_kba_emissions_enabled": True,
         "fleet_euro_cross_age_enabled": True,
         "fleet_euro_variant_exchange_enabled": True,
+        "fleet_joint_age_power_euro_enabled": True,
         "fleet_power_age_margins_enabled": True,
         "fleet_power_conditioning_enabled": True,
         "fleet_home_parking_charging_enabled": True,
@@ -272,6 +273,7 @@ def test_stage_configure_declares_dependencies():
     assert "fleet_kba_emissions_enabled" in ctx.requested_configs
     assert "fleet_euro_cross_age_enabled" in ctx.requested_configs
     assert "fleet_euro_variant_exchange_enabled" in ctx.requested_configs
+    assert "fleet_joint_age_power_euro_enabled" in ctx.requested_configs
     assert "fleet_power_age_margins_enabled" in ctx.requested_configs
     assert "fleet_strict_engine_matching_enabled" in ctx.requested_configs
     assert "fleet_kba_bev_only_enabled" in ctx.requested_configs
@@ -416,6 +418,12 @@ def test_joint_exchange_reselects_both_dated_keys_at_fixed_power(tmp_path, _synt
     assert report["variant_exchange"] == {
         "conflicts_before": 1, "conflicts_after": 0, "keys_changed": 2, "labels_changed": 2,
     }
+    assert report["joint_age_power_euro"]["changed"] == 0
+    off_types, off = hh.execute(_stub({**_synthetic_b29_fleet, "fleet_joint_age_power_euro_enabled": False},
+                                       path=tmp_path))
+    pd.testing.assert_frame_equal(off, new)
+    pd.testing.assert_frame_equal(off_types, types)
+    assert "joint_age_power_euro" not in json.loads((tmp_path / "household_report.json").read_text())
 
 
 @pytest.mark.parametrize("bypass", ["fleet_kba_emissions_enabled", "fleet_consistency_v2",

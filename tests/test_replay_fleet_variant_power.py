@@ -275,6 +275,33 @@ def test_variant_pair_protects_frozen_rows_and_key_specific_fields(variant_pair,
         fleet.validate_euro_pair(before, after, variants=True)
 
 
+def test_joint_pair_preserves_power_classes_by_age_and_holder(variant_pair):
+    before, after = variant_pair
+    before.loc[1, "engine_power_kw"] = 110.
+    after.loc[0, ["age_band", "age", "engine_power_kw", "power_source"]] = [
+        "5_to_9", 7, 102., "joint_class_engine"]
+    after.loc[1, ["age_band", "age", "engine_power_kw", "power_source"]] = [
+        "10_to_14", 12, 82., "joint_class_assignment"]
+    # A Euro 6d assignment cannot be moved back to 2010-2014.
+    with pytest.raises(ValueError, match="year"):
+        fleet.validate_euro_pair(before, after, joint=True)
+    after.loc[1, ["kba_emission_code", "kba_emission_groups", "kba_emission_stages"]] = [
+        "36ZA", "euro6ab", "euro6c"]
+    after.loc[1, ["euro6_substage", "type_id", "hbefa_emission"]] = before.loc[
+        1, ["euro6_substage", "type_id", "hbefa_emission"]]
+    after.loc[2] = before.loc[2]
+    result = fleet.validate_euro_pair(before, after, joint=True)
+    assert result["age_changes"] == result["power_changes"] == 2
+    for field in ("raumtyp", "holder_type"):
+        left, right = before.copy(), after.copy()
+        left.loc[1, field] = right.loc[1, field] = 73 if field == "raumtyp" else "company"
+        with pytest.raises(ValueError, match="power class"):
+            fleet.validate_euro_pair(left, right, joint=True)
+    after.loc[0, "engine_power_kw"] = 99
+    with pytest.raises(ValueError, match="power class"):
+        fleet.validate_euro_pair(before, after, joint=True)
+
+
 def test_variant_pair_checks_both_arms_and_period_quality(variant_pair):
     before, after = variant_pair
     with pytest.raises(ValueError):  # ADR-0247 still forbids key changes.
@@ -511,3 +538,12 @@ def test_survey_comparison_weights_observations_and_suppresses_sparse_state_mean
     assert row.before_high_pct == 100
     assert row.after_kw == pytest.approx(90)
     assert row.after_tv_pct == pytest.approx(100 / 6)
+
+
+def test_survey_comparison_uses_each_arms_own_age_band():
+    survey = pd.DataFrame(columns=["H_ID", "BLAND", "A_KW", "A_GEW", "powertrain", "age_band"])
+    paired = pd.DataFrame({"powertrain": ["diesel", "diesel"], "age_band": ["5_to_9", "under_5"],
+                           "before_age_band": ["under_5", "5_to_9"],
+                           "before_kw": [105, 80], "after_kw": [81, 110]})
+    row = compare_cells(paired, survey).query("age_band == 'under_5'").iloc[0]
+    assert (row.before_kw, row.after_kw) == (105, 110)

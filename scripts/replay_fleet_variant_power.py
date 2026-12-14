@@ -27,7 +27,7 @@ from braunschweig.data.kba import fleet_tables, hsn_tsn, vehicle_emissions
 from braunschweig.synthesis.vehicles import age_assignment, emission_assignment, emission_evidence, power
 from braunschweig.synthesis.vehicles.age_income import MIN_CELL_WEIGHT
 from braunschweig.synthesis.vehicles.cars import household
-from braunschweig.synthesis.vehicles.fleet_sampling_de import EURO_INTRODUCTION_YEAR
+from braunschweig.synthesis.vehicles.fleet_sampling_de import AGE_BAND_MIDPOINT_YEARS, EURO_INTRODUCTION_YEAR
 from braunschweig.synthesis.vehicles.variant_power import CUTS_KW, DRIVES, registration_window, supports
 from scripts.build_mid_age_by_segment_status import SURVEY_YEAR, _AGE_BINS, _BAUJ_MAX, _BAUJ_MIN
 from scripts.build_mid_power import MIN_HOUSEHOLDS, SOURCE_NAME, _read_cars
@@ -136,7 +136,8 @@ def replay(args):
             raise ValueError("Choose a separate output directory to preserve the baseline")
         if not args.baseline.is_file():
             raise FileNotFoundError(args.baseline)
-    euro = args.compare_euro or args.compare_euro_variants
+    joint = args.compare_joint_fleet is not None
+    euro = args.compare_euro or args.compare_euro_variants or joint
     if euro and (args.baseline is None or args.no_kba_emissions):
         raise ValueError("Euro comparison requires --baseline and B29 emission matching")
     if euro and args.output.exists() and (not args.output.is_dir() or any(args.output.iterdir())):
@@ -150,7 +151,8 @@ def replay(args):
     config["fleet_adac_catalogue_enabled"] = not args.no_adac
     config["fleet_kba_emissions_enabled"] = not args.no_kba_emissions
     config["fleet_euro_cross_age_enabled"] = euro and not args.no_cross_age_euro
-    config["fleet_euro_variant_exchange_enabled"] = args.compare_euro_variants and not args.no_euro_variant_exchange
+    config["fleet_euro_variant_exchange_enabled"] = joint or (args.compare_euro_variants and not args.no_euro_variant_exchange)
+    config["fleet_joint_age_power_euro_enabled"] = args.compare_joint_fleet == "on"
     if args.no_power_age_margins:
         config["fleet_power_age_margins_enabled"] = False
     meta_file, = args.export.glob("*_meta.json")
@@ -182,7 +184,13 @@ def replay(args):
     gc.collect()
     if euro:
         before = pd.read_parquet(args.baseline)
-        summary = validate_euro_pair(before, cars, variants=args.compare_euro_variants)
+        summary = validate_euro_pair(before, cars, variants=args.compare_euro_variants, joint=joint)
+        if joint:
+            LOG.info("Joint age, kW and key changes: %d / %d / %d",
+                     summary["age_changes"], summary["power_changes"], summary["key_changes"])
+            if args.compare_joint_fleet == "off" and any(
+                    summary[k] for k in ("key_changes", "age_changes", "power_changes", "moved")):
+                raise ValueError("Joint assignment OFF differs from the ADR-0248 baseline")
         if args.compare_euro_variants:
             LOG.info("HSN/TSN key changes: %d", summary["key_changes"])
             if args.no_euro_variant_exchange and (summary["key_changes"] or summary["moved"]):
@@ -353,14 +361,16 @@ def _check_variant_years(cars, labels, changed):
             raise ValueError(f"No common registration year for {band}, {label}, {code or raw}")
 
 
-def _variant_keys(before, after, covered):
-    """Allow a new catalogue record only on a changed HSN/TSN at fixed kW."""
+def _variant_keys(before, after, covered, *, joint):
+    """Check fields tied to the engine key and the age at which it was selected."""
     for cars in (before, after):
         if cars.hsn.isna().any() or cars.tsn.isna().any() or cars.hsn.eq("").any() or cars.tsn.eq("").any():
             raise ValueError("Incomplete HSN/TSN key")
-    changed = before.hsn.ne(after.hsn) | before.tsn.ne(after.tsn)
-    retained = ~changed
+    keys = before.hsn.ne(after.hsn) | before.tsn.ne(after.tsn) | before.engine_power_kw.ne(after.engine_power_kw)
+    changed = keys | before.age_band.ne(after.age_band)
     for column in VARIANT_CHANGES - {"hsn", "tsn"}:
+        retained = ~keys if column in {"engine_power_ps", "displacement_ccm", "catalogue_fuel",
+                                      "kba_fuel_source"} else ~changed
         if not before.loc[retained, column].equals(after.loc[retained, column]):
             raise ValueError(f"Changed {column} without a key change")
     fields = [*VARIANT_CHANGES, "fuel_detail", "kba_fuel_code"]
@@ -382,21 +392,43 @@ def _variant_keys(before, after, covered):
     if not (source.eq(target) | source.eq("assignment")).all():
         raise ValueError("Invalid B29 period source change")
     for old, new in zip(before.loc[changed, "power_source"], after.loc[changed, "power_source"]):
+        if joint:
+            if not new.startswith("joint_class_") or (old.endswith("_adac") and not new.endswith("_adac")):
+                raise ValueError("Invalid joint power source or lost ADAC evidence")
+            continue
         if old != new:
             prefix, _, suffix = old.rpartition("_")
             if not prefix or prefix != new.rpartition("_")[0] or suffix != "assignment":
                 raise ValueError("Only the assignment date suffix may change in a power source")
-    return changed
+    return keys
 
 
-def validate_euro_pair(before: pd.DataFrame, after: pd.DataFrame, *, variants=False) -> dict:
+def _check_joint_margins(before, after):
+    def counts(cars):
+        if not (cars.engine_power_kw.gt(0) & np.isfinite(cars.engine_power_kw)).all():
+            raise ValueError("Invalid joint engine power")
+        if not cars.age.eq(cars.age_band.map(AGE_BAND_MIDPOINT_YEARS)).all():
+            raise ValueError("Age does not match the assigned band")
+        power_class = np.searchsorted(CUTS_KW, cars.engine_power_kw, side="right")
+        return cars.groupby([*age_assignment.STOCK, "raumtyp", "holder_type", "age_band", power_class],
+                            observed=True, dropna=False).size()
+
+    if not counts(before).equals(counts(after)):
+        raise ValueError("Joint assignment changed age and power class counts within a survey cell")
+
+
+def validate_euro_pair(before: pd.DataFrame, after: pd.DataFrame, *, variants=False, joint=False) -> dict:
     """Compare supported labels and optionally keys, grouped by baseline period source."""
     before, after = _euro_residents(before), _euro_residents(after)
     if set(before) != set(after) or len(before) != len(after) or not after.index.isin(before.index).all():
         raise ValueError("Different B29 resident columns or vehicle IDs")
     if not before.index.equals(after.index):
         before = before.loc[after.index]
+    variants = variants or joint
     allowed = EURO_CHANGES | VARIANT_CHANGES if variants else EURO_CHANGES
+    if joint:
+        _check_joint_margins(before, after)
+        allowed = allowed | {"age", "age_band", "engine_power_kw"}
     for column in before.columns.difference(allowed):
         if not before[column].equals(after[column]):
             raise ValueError(f"Changed fixed resident field: {column}")
@@ -417,8 +449,8 @@ def validate_euro_pair(before: pd.DataFrame, after: pd.DataFrame, *, variants=Fa
     covered = conventional & evidence
     old, new = emission_evidence.labels(before), emission_evidence.labels(after)
     moved = old.ne(new)
-    key_changes = _variant_keys(before, after, covered) if variants else False
-    changed = moved | key_changes
+    key_changes = _variant_keys(before, after, covered, joint=joint) if variants else False
+    changed = moved | key_changes | before.age_band.ne(after.age_band)
     frozen = ~covered
     if before.euro6_substage.isin(fleet_tables.EURO6_SUBSTAGE_LABELS).any():
         frozen |= old.eq("euro6")
@@ -439,10 +471,13 @@ def validate_euro_pair(before: pd.DataFrame, after: pd.DataFrame, *, variants=Fa
                                unresolved=previous & final, moved=moved))
     if variants:
         counts["key_changes"] = key_changes
+    if joint:
+        counts["age_changes"] = before.age_band.ne(after.age_band)
+        counts["power_changes"] = before.engine_power_kw.ne(after.engine_power_kw)
     sources = counts.loc[covered].groupby(before.kba_period_source).sum()
-    joint = [*age_assignment.STOCK, "age_band", "euro_class"]
-    delta = after.groupby(joint, observed=True).size().sub(
-        before.groupby(joint, observed=True).size(), fill_value=0).astype(int)
+    cells = [*age_assignment.STOCK, "age_band", "euro_class"]
+    delta = after.groupby(cells, observed=True).size().sub(
+        before.groupby(cells, observed=True).size(), fill_value=0).astype(int)
     return dict(residents=len(before), conventional=int(conventional.sum()), **counts.sum().to_dict(),
                 by_period_source=sources.to_dict("index"),
                 age_euro_delta=delta[delta.ne(0)].reset_index(name="delta").to_dict("records"))
@@ -461,6 +496,10 @@ def compare_cells(paired, survey):
         observed = survey.loc[survey.powertrain.eq(drive)]
         for band in ("all", *fleet_tables.AGE_BAND_LABELS):
             fleet = stock if band == "all" else stock.loc[stock.age_band.eq(band)]
+            original = (stock.loc[stock.before_age_band.eq(band)]
+                        if band != "all" and "before_age_band" in stock else fleet)
+            if len(original) != len(fleet):
+                raise ValueError("Power comparison requires unchanged age counts")
             if fleet.empty:
                 continue
             ref = observed if band == "all" else observed.loc[observed.age_band.eq(band)]
@@ -477,15 +516,15 @@ def compare_cells(paired, survey):
                 row[f"{name}_kw"] = np.average(group.A_KW, weights=group.A_GEW)
                 row[f"{name}_high_pct"] = 100 * np.average(group.A_KW.ge(100), weights=group.A_GEW)
                 row[f"{name}_households"] = len(hh_weights)
-            for arm in ("before", "after"):
-                kw = fleet[f"{arm}_kw"]
+            for arm, sample in (("before", original), ("after", fleet)):
+                kw = sample[f"{arm}_kw"]
                 row[f"{arm}_kw"] = kw.mean()
                 row[f"{arm}_high_pct"] = 100 * kw.ge(100).mean()
                 if drive in DRIVES and np.isfinite(row["de_kw"]):
                     diff = _distribution(kw) - _distribution(ref.A_KW, ref.A_GEW)
                     row[f"{arm}_tv_pct"] = 50 * np.abs(diff).sum()
                 if drive in power.ELECTRIFIED_BASIS:
-                    peak = fleet[f"{arm}_peak_kw"].dropna()
+                    peak = sample[f"{arm}_peak_kw"].dropna()
                     row[f"{arm}_peak_n"] = len(peak)
                     row[f"{arm}_peak_kw"] = peak.mean()
             rows.append(row)
@@ -497,6 +536,7 @@ def report(output, mid):
     off = pd.read_parquet(output / "off.parquet")
     if not on.vehicle_id.is_unique or not on.vehicle_id.equals(off.vehicle_id):
         raise ValueError("Unpaired household vehicles")
+    on["before_age_band"] = off.age_band.to_numpy()
     for name, cars in (("before", off), ("after", on)):
         if not (cars.engine_power_kw.gt(0) & np.isfinite(cars.engine_power_kw)).all():
             raise ValueError(f"{name}: invalid catalogue kW")
@@ -539,6 +579,8 @@ def main(argv=None):
                       help="Compare full B29 residents with --baseline in a new or empty output directory.")
     mode.add_argument("--compare-euro-variants", action="store_true",
                       help="Compare full B29 residents with an ADR-0247 --baseline at fixed kW.")
+    mode.add_argument("--compare-joint-fleet", choices=("on", "off"),
+                      help="Compare the joint age, power and Euro fit with an ADR-0248 --baseline.")
     parser.add_argument("--no-euro-variant-exchange", action="store_true",
                         help="Reproduce ADR-0247 for the --compare-euro-variants OFF run.")
     parser.add_argument("--no-cross-age-euro", action="store_true",
@@ -549,6 +591,8 @@ def main(argv=None):
     parser.add_argument("--no-power-age-margins", action="store_true",
                         help="Reproduce ADR-0244, or ADR-0243 with --no-adac.")
     args = parser.parse_args(argv)
+    if args.compare_joint_fleet and args.no_cross_age_euro:
+        parser.error("--compare-joint-fleet requires cross-age Euro exchange")
     if args.compare_euro_variants and args.no_cross_age_euro:
         parser.error("--compare-euro-variants requires cross-age Euro exchange")
     if args.no_euro_variant_exchange and not args.compare_euro_variants:
