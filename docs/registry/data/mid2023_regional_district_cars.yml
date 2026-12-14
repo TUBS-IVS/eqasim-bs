@@ -22,7 +22,7 @@ storage:
   local_only: false
 verification:
   verifier_entry: B22
-  notes: See ADR-0240 and ADR-0237 for denominators and survey coverage.
+  notes: See ADR-0240 and ADR-0250 for denominators and survey coverage.
 requirements:
   synthesis: optional
   matsim: not_needed

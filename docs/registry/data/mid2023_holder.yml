@@ -44,4 +44,4 @@ notes: |
   counts in households with complete holder responses up to the survey cap.
   Read the first comment line as JSON for provenance, coverage, holdout
   comparisons and household diagnostics. CSV shares are unconditional on
-  holder type within each supported cell. See ADR-0237 for selection.
+  holder type within each supported cell. See ADR-0250 for selection.

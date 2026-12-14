@@ -184,7 +184,7 @@ def _counts(cars, sampled, covered, mid, regional):
 
 
 def apply_holder(df_cars: pd.DataFrame, data_path, random_seed: int) -> pd.DataFrame:
-    """Assign holder types to stable household slots after sample_fleet (ADR-0237).
+    """Assign holder types to stable household slots after sample_fleet (ADR-0250).
 
     The caller gates this entire operation with fleet_holder_enabled. Input AGS
     is the exact eight-digit home municipality. Return a copy in original order.

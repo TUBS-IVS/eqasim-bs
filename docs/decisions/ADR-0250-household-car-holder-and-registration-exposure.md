@@ -1,4 +1,4 @@
-# ADR-0237 · 2026-12-13 · Assign a holder to each household car and report registration exposure
+# ADR-0250 · 2026-12-13 · Assign a holder to each household car and report registration exposure
 
 ## Status
 

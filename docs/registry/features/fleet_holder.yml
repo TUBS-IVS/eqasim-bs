@@ -19,7 +19,7 @@ production:
 introduced:
   issue: 316
   pr: null
-  adr: ADR-0237
+  adr: ADR-0250
 detail_doc: null
 code_paths:
 - braunschweig/synthesis/vehicles/holder.py
@@ -54,4 +54,4 @@ assessment:
   by: null
   date: null
   pending_reason: Awaiting a production comparison of household company car counts.
-  source: ADR-0237
+  source: ADR-0250
