@@ -5,6 +5,7 @@ classed as automatic; a merge before the required checks passed or before the re
 commit; a merge although something could not be read; a merge of a commit other than the one
 evaluated; and a workflow that runs code other than main's own with the gate's token.
 """
+import ast
 import json
 import re
 from pathlib import Path
@@ -12,6 +13,7 @@ from pathlib import Path
 import pytest
 import yaml
 
+from scripts import isolated_run
 from scripts import merge_gate as gate
 
 REPO = Path(__file__).resolve().parents[1]
@@ -181,8 +183,11 @@ def external():
                                 CONFIG["import_guard_ignored_roots"])
 
 
-#: The files under scripts/ that run the pipeline itself, not a tool whose output a person commits.
-PIPELINE_RUNNERS = ("scripts/run_synpp.py", "scripts/isolated_run.py")
+#: The files under scripts/ that a production launch executes, not a tool whose output a person
+#: commits: the isolated launcher and every script it runs (its gate step and the synpp launcher,
+#: which scripts/run_pipeline.sh runs after the same input check).
+PIPELINE_RUNNERS = ("scripts/isolated_run.py", isolated_run.LAUNCHER_SCRIPT, isolated_run.EXPLAIN_SCRIPT,
+                    isolated_run.INPUTS_SCRIPT)
 
 
 def test_pipeline_runners_under_ignored_scripts_depend_on_no_post_simulation_file():
@@ -195,6 +200,13 @@ def test_pipeline_runners_under_ignored_scripts_depend_on_no_post_simulation_fil
     python_files = [path for path in gate.tracked_python_files(REPO)
                     if path.startswith(guarded) or path in PIPELINE_RUNNERS]
     assert all((REPO / runner).is_file() for runner in PIPELINE_RUNNERS)
+    # The runner list is closed only while no runner imports a helper module under scripts/.
+    helpers = sorted(f"{runner}: {name}" for runner in PIPELINE_RUNNERS
+                     for node in ast.walk(ast.parse((REPO / runner).read_text(encoding="utf-8")))
+                     for name in ([alias.name for alias in node.names] if isinstance(node, ast.Import)
+                                  else [node.module or ""] if isinstance(node, ast.ImportFrom) else [])
+                     if name == "scripts" or name.startswith("scripts."))
+    assert not helpers, f"a pipeline runner imports a scripts/ module; add it to PIPELINE_RUNNERS: {helpers}"
     use = gate.externally_used(REPO, python_files, CONFIG["import_guarded_packages"], [])
     assert (use.files, use.names, use.dynamic_packages) == (frozenset(), frozenset(), frozenset())
 
@@ -216,10 +228,13 @@ def test_post_simulation_files_that_model_code_depends_on_are_manual(external):
 
 
 #: Paths under docs/ that code outside the automatic packages names without reading a model input
-#: from them: a registry record named in an error message, a layout document named in a hint, and
-#: the output folder of a test-design tool.
-DOCS_MENTIONS_THAT_ARE_NO_MODEL_INPUT = ("docs/registry/data/", "docs/population/DATA_LAYOUT.md", "docs/testing")
-#: Top-level directories whose code the pipeline does not execute: tools a person runs, tests, documentation.
+#: from them: a registry record named in an error message, a layout document and a maintenance note
+#: named in a hint (the latter by the input check a launch runs), and the output folder of a
+#: test-design tool.
+DOCS_MENTIONS_THAT_ARE_NO_MODEL_INPUT = ("docs/registry/data/", "docs/population/DATA_LAYOUT.md", "docs/testing",
+                                         "docs/codebase/notes/ci-data-availability-checks.md")
+#: Top-level directories whose code the pipeline does not execute: tools a person runs, tests,
+#: documentation. The exception are the PIPELINE_RUNNERS under scripts/, which the scan reads.
 NOT_PIPELINE_CODE = ("scripts", "tests", "docs")
 
 
@@ -228,7 +243,8 @@ def test_model_code_reads_nothing_under_docs_that_could_merge_automatically():
     excluded = ("braunschweig/documentation/",) + tuple(package + "/" for package in CONFIG["import_guarded_packages"])
     found = set()
     for path in gate.tracked_python_files(REPO):
-        if path.split("/")[0] not in NOT_PIPELINE_CODE and not path.startswith(excluded):
+        pipeline_code = path.split("/")[0] not in NOT_PIPELINE_CODE or path in PIPELINE_RUNNERS
+        if pipeline_code and not path.startswith(excluded):
             found.update(re.findall(r"[\"'](docs/[^\"'\s{}]+)", (REPO / path).read_text(encoding="utf-8")))
     unexplained = sorted(literal for literal in found
                          if not gate._matches_any(literal, CONFIG["manual_paths"])
