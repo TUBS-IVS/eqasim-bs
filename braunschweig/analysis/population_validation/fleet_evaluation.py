@@ -34,6 +34,8 @@ REQUIRED_COLS = {"brand", "powertrain", "age", "economic_status", "segment", "fu
 _STATUS_ORDER = ("very_low", "low", "medium", "high", "very_high")
 
 _FUEL_TO_DRIVE = {fuel.lower(): drive for fuel, drive in FUEL_STRING_TO_POWERTRAIN.items()}
+# Official KBA codes 0005 and 0009 can replace bivalent catalogue labels.
+_FUEL_TO_DRIVE.update({"autogas": "gas", "erdgas": "gas"})
 
 
 def _contradictions_by_drive(df: pd.DataFrame) -> pd.Series:

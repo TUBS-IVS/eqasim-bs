@@ -205,6 +205,11 @@ class TestHappyPath:
         ], columns=compatible.columns)
         assert FE._count_contradictions(wrong) == len(wrong)
 
+    def test_official_gas_labels_are_compatible_only_with_gas(self):
+        cars = pd.DataFrame({"powertrain": ["gas", "gas"], "fuel_detail": ["Erdgas", "Autogas"]})
+        assert FE._count_contradictions(cars) == 0
+        assert FE._count_contradictions(cars.assign(powertrain="petrol")) == 2
+
     def test_contradictions_counter_detects_bad_rows(self, tmp_path):
         """A diesel car with 'Benzin' fuel_detail is a contradiction."""
         df = _make_fleet(n=100)
