@@ -35,7 +35,10 @@ evidence:
   - tests/test_run_fleet_stage.py::test_joint_exchange_reselects_both_dated_keys_at_fixed_power
   off_path_byte_identical:
     claimed: false
-    note: The byte comparison with the ADR-0247 baseline is pending.
+    note: >-
+      The run manifest records byte identity with ADR-0247 at the measured
+      implementation commit. The subsequent implementation requires its own
+      OFF comparison.
   fallback_rate:
     instrumented: true
     log_marker: '[fleet_euro_variants]'
@@ -48,12 +51,13 @@ evidence:
     note: The KBA evidence constrains feasible variants and labels for synthetic cars.
 validation:
   state: unvalidated
-  runs: []
+  runs:
+  - fleet-euro-variant-exchange-residents-2026-12-14
   metric: null
-  note: The paired resident replay against ADR-0247 is pending.
+  note: The paired resident replay measures technical consistency against ADR-0247 in the synthetic inventory.
 assessment:
   status: pending
   by: null
   date: null
-  pending_reason: The integration comparison and OFF-path byte check are pending.
+  pending_reason: The replay checks technical consistency. Registration-level validation and the OFF check for the subsequent implementation remain pending.
   source: ADR-0248

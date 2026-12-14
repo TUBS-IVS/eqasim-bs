@@ -3,7 +3,8 @@
 ## Status
 
 Accepted for integration in [issue #316](https://github.com/TUBS-IVS/eqasim-bs/issues/316).
-The paired resident replay and the OFF-path byte comparison are pending.
+The paired resident replay records the measured implementation. The OFF
+comparison for the subsequent implementation is pending.
 
 ## Context
 
@@ -69,13 +70,18 @@ change is limited to the supported Euro and HBEFA type packet and its
 associated emission status and code.
 
 The `variant_exchange` section of `household_report.json` records conflicts
-before and after this pass, changed keys and changed labels. B29 counting
-rules and KT thresholds remain unchanged. The method establishes technical
-compatibility at year resolution. Registration-level assignments and
-pollutant totals require independent observations.
+before and after this pass, changed keys and changed labels. B29 scoring
+rules remain unchanged. The method establishes technical compatibility at
+year resolution. Registration-level assignments and pollutant totals
+require independent observations.
 
 ## Evidence
 
 The [ADR-0247 paired resident replay](../runs/fleet-euro-cross-age-residents-2026-12-14.yml)
-documents the fixed-engine baseline. The [feature registry](../registry/features/fleet_euro_variant_exchange.yml)
+documents the fixed-engine baseline. The [ADR-0248 full resident replay](../runs/fleet-euro-variant-exchange-residents-2026-12-14.yml)
+records fewer conflicts at unchanged B29 coverage, the catalogue and type
+export checks, and byte identity with ADR-0247 when the new switch is off
+at the measured commit. The assignment-proxy diagnostic and the wider
+power ranges describe hypothetical limits on the same synthetic population.
+The [feature registry](../registry/features/fleet_euro_variant_exchange.yml)
 links the stage implementation and the synthetic stage case.

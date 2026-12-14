@@ -1,0 +1,177 @@
+id: fleet-euro-variant-exchange-residents-2026-12-14
+date: '2026-12-14'
+repository:
+  commit: 8eb99b34dda3e806c04063a9d63186a028e906bb
+  branch: feature/i316-household-fleet
+  notes: |
+    Both new arms used this commit. The fixed comparison is the ADR-0247 ON
+    output documented at 1a938c93afc54bbe135f65660fe42319a54b2845. See
+    fleet-euro-cross-age-residents-2026-12-14 for its execution commit and inputs.
+    The stricter checks for incomplete variants at 664b0f82c and subsequent
+    replay hardening postdate these measurements.
+configuration:
+  base: configs/base_bs.yml
+  overlays:
+  - configs/overlays/test_100pct.yml
+  notes: |
+    Register year 2024 and seed 1234. Toggle only
+    fleet_euro_variant_exchange_enabled. Both arms keep ADR-0247 cross-age
+    exchange, B26, B28, B29, fleet consistency v2, detailed Euro 6 substages,
+    strict age-aware engine matching and the regional power control active.
+sampling:
+  rate: 1.0
+  scope: 1100608 residents in 558281 households in all eight districts of Grossraum Braunschweig
+  notes: |
+    Use the 2026-06-30 PopulationSim export. Compare 579501 real household
+    cars, including 518890 petrol and diesel cars. Keep 552274 routing
+    defaults for the full-table and XML checks. Freight, external commuters
+    and transit are outside this household stage.
+pipeline:
+  targets:
+  - braunschweig.synthesis.vehicles.cars.household
+  notes: Replay the household stage and export both arms with the existing vehicles.xml writer.
+classification:
+- ab_test
+status:
+  execution: completed
+  notes: Full-scale paired resident replay at the recorded implementation commit.
+source: |
+  Reuse the complete ADR-0247 inputs documented in
+  fleet-euro-cross-age-residents-2026-12-14, including the archived export,
+  local geography, RegioStaR 2024 workbook, MiD 2023 B1 and B26/B28/B29
+  snapshots. Run scripts/replay_fleet_variant_power.py with those inputs,
+  --compare-euro-variants and --baseline pointing to the same saved ADR-0247
+  ON resident Parquet in both arms. Use distinct empty --output directories
+  and add --no-euro-variant-exchange only for OFF. Preserve both full frames
+  and household_report.json before filtering routing defaults.
+  Compare the two new resident tables directly by vehicle ID and reproduce
+  the replay summary against the frozen baseline. For every changed car,
+  enumerate the years supported by the final key and age band and apply the
+  documented code interval and model introduction rule. For every changed
+  key verify the complete catalogue row, positive age-specific prior, fuel,
+  period and emission evidence. The source diagnostics are the local
+  joint_audit.py and joint-audit.log, joint_limits.py and joint_limits.log,
+  and the ON and OFF replay and XML check logs. Individual records and all
+  local diagnostics remain on the execution host.
+environment: Windows, eqasim Python 3.10.10, pandas 1.5.3, NumPy 1.23.5
+validation:
+- metric: Technical B29 conflicts on three fixed vehicle populations
+  reference: ADR-0247 ON household inventory and the frozen historical intersection
+  result: |
+    Historical petrol and diesel intersection (409384 IDs), 28164 to 22983
+    conflicts (6.88% to 5.61%). All B29-covered petrol and diesel cars
+    (409919 IDs), 28195 to 23012 (6.88% to 5.61%). All B29-covered household
+    cars across drives (441365 IDs), 29697 to 24514 (6.73% to 5.55%). The full
+    covered cohorts had 5183 fewer conflicts, with zero new conflicts and
+    zero vehicles gaining or losing coverage.
+  artifact: scripts/replay_fleet_variant_power.py
+  notes: |
+    Coverage requires a nonempty reviewed B29 group set for an exact, dated
+    key. A conflict is an effective label outside the groups for that arm's
+    key. The historical intersection is the same fixed mask as in ADR-0247
+    and serves only as a reporting cohort. Current B29 coverage, the fuel
+    and variant constraints and the common-year rule govern eligibility.
+- metric: Catalogue changes and conserved stock margins
+  reference: Paired ON and OFF resident records and the final keys in the dated catalogue
+  result: |
+    There were 5199 key changes and 11409 effective label changes. Both
+    changed on 5191 cars, only the key on 8 and only the label on 6218. All
+    11417 changed cars passed the independent common-year check. All 5199 new
+    keys matched complete catalogue records with a positive age-specific
+    prior. Displacement changed on 2111 cars, catalogue PS on 42 and rated kW
+    on zero. The B29 date source for 5049 replacements remained assignment.
+    Another 90 moved from assignment to stronger evidence. No replacement
+    lost an existing ADAC offer recorded in the power source.
+    Vehicle and household IDs, ages, model families, actual fuel, rated kW
+    and powertrain agree. Rows outside the covered petrol and diesel cohort
+    and routing defaults retain their OFF values. Euro headline, substage
+    and vehicle-type counts agree per district, segment, powertrain and
+    household economic status. Regional power reports for the eight
+    districts and Braunschweig agree byte for byte.
+    Aggregate effective label changes in cars (ON minus OFF) follow.
+    Age (years)  Euro 3  Euro 4  Euro 5  Euro 6ab  Euro 6d-temp  Euro 6d
+    under 5           0     -23    -358     -1098          +294    +1185
+    5 to 9           -1     -62   +1764      -222          -294    -1185
+    10 to 14        -19    +105   -1406     +1320             0        0
+    15 to 19        +20     -20       0         0             0        0
+    All other age bands and effective labels had zero aggregate change.
+  artifact: braunschweig/synthesis/vehicles/emission_variants.py
+- metric: Residual conflicts and sensitivity to the assignment-year proxy
+  reference: Historical intersection and full B29-covered petrol and diesel cohort
+  result: |
+    The historical intersection retains 22983 conflicts, including 10481
+    for ages 15 to 19 and 3614 with Euro 1, Euro 2 or other labels (69, 2126
+    and 1419 respectively). The assignment proxy supplies the dates for
+    20996 historical residuals. On the final engine keys, 5650 historical
+    residuals have no effective label meeting the common-year test.
+    An optimistic calculation on the 409919 covered petrol and diesel cars
+    starts from the original ADR-0247 keys before variant selection. It
+    drops only the assignment-only proxy period and retains the age band,
+    code interval, model introduction rule and stock margins. With fixed
+    engine keys, the calculation reduces 28195 to 27581 conflicts, at most
+    614 fewer under those assumptions. It describes the sensitivity to that
+    proxy and was run as a diagnostic over the saved inventory.
+  notes: |
+    The date-source counts describe evidence availability. They do not
+    establish that a given date source caused an individual conflict.
+- metric: Theoretical scope under broader variant choices
+  reference: Full B29-covered petrol and diesel cohort at the measured ON assignment
+  result: |
+    With the current ON labels and B29 credit, the arithmetic exercise
+    leaves 23012 conflicts with the same rated kW (same), 15606 within the
+    same MiD power class (bin) and 12518 with any rated kW in the matched
+    model family (any). Respect valid years, positive age-specific prior
+    and the existing stock margins, with no additional dating-quality
+    filter in these option masks. Those are optimistic bounds under the
+    stated relaxations. Changing power within a class can change individual
+    kW and the regional mean. Across classes, the fitted class shares can
+    also change. The exercise yields no measured production gain for either
+    relaxation.
+- metric: Measured OFF-path byte identity and XML type assignments
+  reference: Complete ADR-0247 ON vehicle and type tables, uncompressed XML and household report
+  result: |
+    At 8eb99b34dda3e806c04063a9d63186a028e906bb, OFF reproduced the ADR-0247
+    ON resident Parquet fields exactly. Under the same pickle encoding,
+    both complete OFF tables were byte-identical to the baseline. The
+    vehicle table contained 366429510 bytes with SHA-256
+    619ebcca4198b86d2056b85dc2dd02244899ae1ca3f376d8acc4fa563c74870b.
+    The type table contained 10070 bytes with SHA-256
+    5428e2d680d3532e8e2724b02e9aef39eef5ee803896f517b1f2768da2b1bad6.
+    The OFF household report and uncompressed XML were byte-identical to
+    the baseline. OFF XML contained 1357378471 bytes with SHA-256
+    0d18b55281d090f2f7464a025fe1553b5f06af7980d83dc8a2fbb40912f41a6d.
+    ON XML contained 1357378218 bytes with SHA-256
+    8be6a45b1e1b3fbcc742e7a83e2e43bad44a0ce7b07292c1d3d8ff845be512ba.
+    Parsing each arm's XML independently reproduced all 1131775
+    vehicle-to-type assignments and all 91 types, including routing defaults.
+    The real fleet types matched the table's HBEFA attributes and resolved
+    through the existing HBEFA 5.1 crosswalk. The ON report kept the ADR-0247
+    section intact and added the variant_exchange summary.
+  artifact: matsim/scenario/vehicles.py
+  notes: This comparison applies to the measured implementation. The subsequent implementation requires its own OFF recheck.
+features:
+  note: |
+    Concurrent single measurements on the same Windows machine. OFF
+    household.execute elapsed 451.723 s, entire replay 505.265 s, peak
+    process working set 3075395584 bytes. ON household.execute elapsed
+    460.489 s, entire replay 515.826 s, peak process working set 3150004224
+    bytes. The peaks include input and report processing. The parallel
+    replays and concurrent tests make these indicative measurements.
+artifacts:
+- scripts/replay_fleet_variant_power.py
+- braunschweig/synthesis/vehicles/emission_variants.py
+- braunschweig/synthesis/vehicles/emission_evidence.py
+- matsim/scenario/vehicles.py
+- tests/test_run_fleet_stage.py
+- tests/test_replay_fleet_variant_power.py
+issues:
+- '#316'
+decisions:
+- ADR-0247
+- ADR-0248
+notes: |
+  The focused Windows suite on the measured commit passed 564 tests, with
+  zero skipped and four warnings in 244.99 s. The replay measures technical
+  consistency in synthetic inventories. Checking the existing HBEFA 5.1
+  crosswalk establishes type export compatibility. Observed registration
+  assignments and pollutant totals are outside this comparison.
