@@ -4,8 +4,12 @@ area: fleet
 description: >-
   Screen engine fuels before matching and use reviewed, dated emission codes
   to improve the assignment of existing Euro labels within the realised fleet.
-  Requires fleet consistency v2 and strict age-aware matching. Preserve the existing MATSim vehicle
-  type vocabulary and disclose fuel proxies in the local vehicle inventory.
+  After the initial reconciliation, exchange effective Euro labels across age
+  bands for petrol and diesel where a code and the selected engine share a
+  supported year. Preserve vehicle ages, engines and Euro totals within each
+  stock. Requires fleet consistency v2 and strict age-aware matching. Preserve
+  the existing MATSim type vocabulary and disclose fuel proxies in the local
+  vehicle inventory.
 stages:
 - braunschweig.synthesis.vehicles.cars.household
 pipelines:
@@ -17,11 +21,12 @@ production:
   enabled: true
   flags:
   - fleet_kba_emissions_enabled
+  - fleet_euro_cross_age_enabled
 introduced:
   issue: 316
   pr: null
   adr: ADR-0246
-detail_doc: null
+detail_doc: docs/decisions/ADR-0247-exchange-dated-euro-labels-across-age-bands.md
 code_paths:
 - braunschweig/data/kba/vehicle_emissions.py
 - braunschweig/data/kba/hsn_tsn.py
@@ -40,13 +45,20 @@ evidence:
   - tests/test_run_fleet_stage.py
   - tests/test_replay_fleet_variant_power.py
   off_path_byte_identical:
-    claimed: true
-    test: tests/test_run_fleet_stage.py::test_stage_execute_produces_valid_fleet
-    note: Stage tests check input isolation. The paired resident replay checks complete tables and XML output.
+    claimed: false
+    test: tests/test_run_fleet_stage.py::test_stage_reports_dated_cross_age_exchange
+    note: >-
+      The ADR-0246 replay records the original B29 switch. The stage test
+      checks that disabling the cross-age exchange suppresses its report.
+      Byte identity for the cross-age switch is pending comparison with the
+      reviewed B29 inventory and vehicle XML.
   fallback_rate:
     instrumented: true
     log_marker: '[fleet_emissions]'
-    note: Technical coverage, ambiguous groups, unsupported or conflicting cases and current HBEFA proxies.
+    note: >-
+      The fleet log reports evidence coverage, conflicts and HBEFA proxies.
+      household_report.json records coverage, blocked conflicts and label
+      changes for the additional exchange.
   reference:
     kind: none
     note: KBA register versions determine feasible groups. The selected engine is synthetic.

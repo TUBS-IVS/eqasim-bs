@@ -11,7 +11,11 @@ description: 'Instantiates per-household vehicle fleets: KBA segment/brand mix, 
   Exact engine variants use stock counts and age overlap where available.
   Petrol and diesel class probabilities also reflect age-specific MiD
   shares across segments and the regional share at or above 100 kW.
-  Selected ADAC records add offering years and documented maximum power.'
+  Selected ADAC records add offering years and documented maximum power.
+  Screen engine fuels and reconcile Euro labels with dated KBA evidence.
+  The final exchange can reassign Euro labels for petrol and diesel across
+  age bands within each stock when the destination engine has dated support.
+  The stage records these changes in an aggregate household report.'
 lineage:
   type: braunschweig_new
   upstream: null
@@ -26,6 +30,10 @@ code:
 - braunschweig/synthesis/vehicles/variant_power.py
 - braunschweig/synthesis/vehicles/model_age.py
 - braunschweig/synthesis/vehicles/adac.py
+- braunschweig/data/kba/hsn_tsn.py
+- braunschweig/data/kba/vehicle_emissions.py
+- braunschweig/synthesis/vehicles/emission_evidence.py
+- braunschweig/synthesis/vehicles/emission_assignment.py
 - braunschweig/synthesis/vehicles/residential_parking.py
 pipelines:
   popsim_mid: active
@@ -47,6 +55,7 @@ inputs:
 - plug_in_power_examples
 - plug_in_power_supplement
 - adac_catalogue
+- fleet_emissions
 - mid2023_residential_parking
 - mid2023_home_charging
 - mid2023_regional_parking_charging
@@ -69,6 +78,7 @@ features:
 - fleet_model_age_matching
 - fleet_adac_catalogue
 - fleet_power_age_margins
+- fleet_kba_emissions
 - fleet_home_parking_charging
 decisions:
 - ADR-0122
@@ -91,3 +101,5 @@ decisions:
 - ADR-0243
 - ADR-0244
 - ADR-0245
+- ADR-0246
+- ADR-0247
