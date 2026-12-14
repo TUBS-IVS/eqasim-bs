@@ -37,6 +37,9 @@ def _options(cars, rows, matches, evidence, lookup, choices):
             key = pool.hsn[j], pool.tsn[j], pool.power_kw[j]
             match = evidence.match(key, band)
             if match.move_groups:
+                if not (np.isfinite(pool.power_ps[j]) and pool.power_ps[j] > 0
+                        and np.isfinite(pool.displacement[j]) and pool.displacement[j] > 0):
+                    raise ValueError(f"Incomplete conventional engine variant: {key}")
                 source = evidence.targets.period_source(key, band)
                 by_rating[key[2], match.fuel].append((j, match, source))
 

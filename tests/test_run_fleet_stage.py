@@ -310,7 +310,7 @@ def _synthetic_b29_fleet(monkeypatch):
         targets.periods[key] = hh.variant_power.Period(1, year, year, source)
         codes[key] = {"0001": (code,)}
     pool = hh.hsn_tsn.VariantPool(
-        np.array(powers + [82, 83, 82, 84]), np.arange(100, 108), np.arange(1300, 1308),
+        np.array(powers + [82, 83, 82, 84]), np.arange(100, 108), np.arange(1300, 1308, dtype=float),
         "Benzin", np.repeat("0001", 8), np.array(tsns + [row[0] for row in extra]))
 
     def sample_fleet(cars, *_args, **_kwargs):
@@ -386,6 +386,14 @@ def test_stage_reports_dated_cross_age_exchange(tmp_path, _synthetic_b29_fleet):
         root = ET.parse(handle).getroot()
     types = {row.get("id"): row.get("type") for row in root.findall(f"{MATSIM_NS}vehicle")}
     assert types == dict(zip(on_vehicles.vehicle_id, on_vehicles.type_id))
+
+
+def test_joint_exchange_rejects_incomplete_candidate(tmp_path, _synthetic_b29_fleet):
+    lookup = hh.hsn_tsn.HsnTsnLookup.from_data_path(DATA_PATH)
+    pool, _ = lookup._strict_pool("VW", "GOLF", "petrol", ["Benzin"], "kompaktklasse")
+    pool.displacement[4] = np.nan
+    with pytest.raises(ValueError, match="Incomplete.*AAE"):
+        hh.execute(_stub(_synthetic_b29_fleet, path=tmp_path))
 
 
 def test_joint_exchange_reselects_both_dated_keys_at_fixed_power(tmp_path, _synthetic_b29_fleet):
