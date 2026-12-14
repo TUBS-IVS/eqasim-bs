@@ -64,9 +64,10 @@
    read first; the merge is the last step and names the head commit that was read, so GitHub refuses it when the
    head has moved. The pull request is read once more just before the merge, so a label or a draft state set during
    the evaluation (about ten seconds) still holds. A run that fails, is cancelled or never starts merges nothing.
-   GitHub's ruleset still applies to the merge. The gate runs for a finished check or review run and for the two
-   events on a pull request that start no such run (an edited description, a removed label); it does not run for
-   an event that starts one, so that it does not act ahead of that run.
+   GitHub's ruleset still applies to the merge. The gate runs for a finished check or review run; it does not run for
+   an event that starts one, so that it does not act ahead of that run. (Amended 2026-12-14: it ran also for an
+   edited description and a removed label through `pull_request_target`; that trigger was removed, see
+   "Consequences".)
 5. **The gate cannot be widened from a pull request.** Workflow, script and rule are read from `main`; all three are
    manual paths, and critical paths of the Claude review.
 6. **The gate acts with a token of its own** (`MERGE_GATE_TOKEN`), never with the workflow token. The token lives in
@@ -106,19 +107,27 @@
 - **Not tested end to end.** The decision ran report-only against the pull requests open on 2026-12-13 (#769 and #796
   ready, #766 waiting for two findings, seven manual), and the calls to GitHub ran against a fake. Not verified,
   because they need the token and the workflow on `main`: that a fine-grained token with these two permissions may
-  merge; that the environment admits runs of the `pull_request_target` and `workflow_run` triggers (their ref is
-  `main`); that a merge by the token starts the workflows on `main`. Each of these fails closed: the run fails and nothing
+  merge; that the environment admits runs of the `workflow_run` trigger (its ref is `main`); that a merge by the token starts the workflows on `main`. Each of these fails closed: the run fails and nothing
   merges. Verified since: the workflow token may read an author's permission on the repository. Run 49179555122
   (`workflow_dispatch` on `main`, 2026-12-13, without the gate's token) classed #769 automatic and ready, which needs
-  that read; the workflow declares the same token permissions for every trigger.
+  that read; the workflow declares the same token permissions for every trigger. Observed on 2026-12-14, after the
+  token was set (13:46 UTC): the environment admits `workflow_run` runs (16 succeeded). Every one of them evaluated
+  nothing, because the API's `head=OWNER:BRANCH` filter returns no pull request on this repository (a fork); the gate
+  now filters the open pull requests itself. All 6 `pull_request_target` runs ended in `startup_failure` with no job.
+  Probable cause, not confirmed: GitHub blocks `pull_request_target` by default in public repositories since
+  2026-12-02 unless an Actions event policy allows it. The owner chose to remove the trigger rather than allow the
+  event (allowing it would admit it for every workflow, 2026-12-14); an edited description or a removed label now
+  needs a manual dispatch.
 - **Every gate run is recorded as a deployment** to the environment `merge-gate`, which fills that list of the
   repository. That is the price of a secret only `main` can read.
 - **A merge can be missed, never forced.** When the run after the last finished check fails, the pull request stays
   open until the next event or a manual dispatch of the workflow.
-- **Some events do not wake the gate:** resolving a review thread by hand, and a person's review. Dispatch the
+- **Some events do not wake the gate:** an edited description, a removed label, resolving a review thread by hand,
+  and a person's review. Dispatch the
   workflow with the pull request number, or merge by hand.
-- **The wait for a newer run is not airtight.** When a pull request is reopened and its description edited within
-  the seconds GitHub needs to create the new runs, the gate can still read the older run's success. That commit
+- **The wait for a newer run is not airtight.** When a pull request is reopened and, within the seconds GitHub needs
+  to create the new runs, someone dispatches the gate or a check run started before the close finishes, the gate can
+  still read the older run's success. That commit
   had passed the checks before, against an older `main`.
 - **States that stay with a person although the change is automatic:**
   - a finding the author rejected stays open in the review's record. The pull request becomes ready when its thread
