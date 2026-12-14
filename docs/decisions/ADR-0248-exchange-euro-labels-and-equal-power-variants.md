@@ -2,9 +2,8 @@
 
 ## Status
 
-Accepted for integration in [issue #316](https://github.com/TUBS-IVS/eqasim-bs/issues/316).
-The paired resident replay records the measured implementation. The OFF
-comparison for the subsequent implementation is pending.
+Implemented and enabled by default on the eligible household path for
+[issue #316](https://github.com/TUBS-IVS/eqasim-bs/issues/316).
 
 ## Context
 
@@ -25,7 +24,8 @@ existing age band while preserving the fleet's fitted power distribution.
 2. Keep the existing key available. Admit alternatives from the exact
    catalogue family for the car's make, model, segment and powertrain, with
    identical rated kW, identical actual fuel and positive age-specific stock
-   prior. Match the B29 period source or allow an upgrade from `assignment`
+   prior. Reject incomplete catalogue PS or displacement before allocation.
+   Match the B29 period source or allow an upgrade from `assignment`
    to better dated evidence. Preserve ADAC offers recorded in `power_source`
    by requiring an `_adac` suffix for the replacement whenever the original
    has it. This also protects an offer within the proxy period, where the

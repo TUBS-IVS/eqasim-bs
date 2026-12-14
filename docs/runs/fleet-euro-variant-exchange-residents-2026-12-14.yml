@@ -78,7 +78,7 @@ validation:
     changed on 5191 cars, only the key on 8 and only the label on 6218. All
     11417 changed cars passed the independent common-year check. All 5199 new
     keys matched complete catalogue records with a positive age-specific
-    prior. Displacement changed on 2111 cars, catalogue PS on 42 and rated kW
+    prior. Displacement changed on 2111 cars, catalogue PS by one on 42 and rated kW
     on zero. The B29 date source for 5049 replacements remained assignment.
     Another 90 moved from assignment to stronger evidence. No replacement
     lost an existing ADAC offer recorded in the power source.
@@ -104,6 +104,9 @@ validation:
     and 1419 respectively). The assignment proxy supplies the dates for
     20996 historical residuals. On the final engine keys, 5650 historical
     residuals have no effective label meeting the common-year test.
+    Even including other dated keys of the same family and kW without
+    the additional source-quality restriction, 5344 still have no dated
+    option. These categories overlap with the label counts above.
     An optimistic calculation on the 409919 covered petrol and diesel cars
     starts from the original ADR-0247 keys before variant selection. It
     drops only the assignment-only proxy period and retains the age band,
@@ -148,7 +151,15 @@ validation:
     through the existing HBEFA 5.1 crosswalk. The ON report kept the ADR-0247
     section intact and added the variant_exchange summary.
   artifact: matsim/scenario/vehicles.py
-  notes: This comparison applies to the measured implementation. The subsequent implementation requires its own OFF recheck.
+  notes: |
+    The follow-up at 586f91e3ccf5a19747cf579617afa3c12421e029 added a
+    catalogue completeness check inside the enabled exchange and tightened
+    the comparison script. The disabled synthesis and XML paths are unchanged.
+    Reapplying the exchange and B29 audit to the saved ADR-0247 resident
+    records reproduced all 579501 ON records field for field. Both saved
+    arms passed the stricter comparison with identical summary data.
+    The follow-up used the saved inputs to this step. Timings and XML
+    hashes above come from the full runs at the measured commit.
 features:
   note: |
     Concurrent single measurements on the same Windows machine. OFF
@@ -171,7 +182,9 @@ decisions:
 - ADR-0248
 notes: |
   The focused Windows suite on the measured commit passed 564 tests, with
-  zero skipped and four warnings in 244.99 s. The replay measures technical
+  zero skipped and four warnings in 244.99 s. The affected follow-up
+  selection passed 185 tests with no skips and two warnings in 76.87 s.
+  The selections overlap. The replay measures technical
   consistency in synthetic inventories. Checking the existing HBEFA 5.1
   crosswalk establishes type export compatibility. Observed registration
   assignments and pollutant totals are outside this comparison.

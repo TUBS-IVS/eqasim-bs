@@ -30,15 +30,21 @@ code_paths:
 - braunschweig/synthesis/vehicles/model_age.py
 - braunschweig/synthesis/vehicles/variant_power.py
 - braunschweig/synthesis/vehicles/cars/household.py
+- scripts/replay_fleet_variant_power.py
 evidence:
   tests:
   - tests/test_run_fleet_stage.py::test_joint_exchange_reselects_both_dated_keys_at_fixed_power
+  - tests/test_run_fleet_stage.py::test_joint_exchange_rejects_incomplete_candidate
+  - tests/test_replay_fleet_variant_power.py
+  - tests/test_fleet_model_age.py
   off_path_byte_identical:
-    claimed: false
+    claimed: true
+    test: tests/test_run_fleet_stage.py::test_stage_reports_dated_cross_age_exchange
     note: >-
-      The run manifest records byte identity with ADR-0247 at the measured
-      implementation commit. The subsequent implementation requires its own
-      OFF comparison.
+      The stage test checks the baseline report with variant exchange
+      disabled. The paired run reproduced both complete ADR-0247 tables,
+      the report and the uncompressed XML byte for byte. Later input
+      checks leave the disabled path unchanged.
   fallback_rate:
     instrumented: true
     log_marker: '[fleet_euro_variants]'
@@ -59,5 +65,5 @@ assessment:
   status: pending
   by: null
   date: null
-  pending_reason: The replay checks technical consistency. Registration-level validation and the OFF check for the subsequent implementation remain pending.
+  pending_reason: The replay checks technical consistency. Registration-level validation remains pending.
   source: ADR-0248
