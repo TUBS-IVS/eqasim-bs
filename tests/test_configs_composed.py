@@ -17,7 +17,7 @@ BASE = REPO_ROOT / "configs" / "base_bs.yml"
 OVERLAYS = REPO_ROOT / "configs" / "overlays"
 
 ALL_OVERLAYS = ["test.yml", "test_matsim.yml", "test_1pct.yml", "test_25pct.yml",
-                "test_100pct.yml", "escort_reuse_5pct.yml"]
+                "test_100pct.yml", "escort_reuse_5pct.yml", "test_household_sharing.yml"]
 SCALE_OVERLAYS = ["test_1pct.yml", "test_25pct.yml", "test_100pct.yml"]
 
 # Every feature flag the base must switch ON for every scale (drift guard).
@@ -187,6 +187,20 @@ def test_test_matsim_overlay_runs_matsim_with_zero_iterations():
     doc = _cfg("test_matsim.yml")
     assert doc["run"] == ["matsim.output"]
     assert doc["config"]["matsim_last_iteration"] == 0
+
+
+def test_household_sharing_runs_the_one_percent_pipeline_in_isolation():
+    standard = _cfg("test_1pct.yml")
+    sharing = _cfg("test_household_sharing.yml")
+    cfg = sharing["config"]
+    assert sharing["run"] == standard["run"]
+    assert cfg["sampling_rate"] == standard["config"]["sampling_rate"]
+    assert cfg["household_vehicle_sharing_enabled"] is True
+    assert standard["config"]["household_vehicle_sharing_enabled"] is False
+    assert cfg["matsim_last_iteration"] == 2
+    assert cfg["output_path"] != standard["config"]["output_path"]
+    assert cfg["analysis_working_directory"] == sharing["working_directory"]
+    assert cfg["cache_share_export"] is False
 
 
 @pytest.mark.parametrize("overlay", ALL_OVERLAYS)

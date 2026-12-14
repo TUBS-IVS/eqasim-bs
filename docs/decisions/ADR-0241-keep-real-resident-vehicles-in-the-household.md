@@ -55,10 +55,11 @@ a shared car is reported separately from the interval between vehicle uses.
 Use matching Python and eqasim-java-bs source trees as siblings. In the Python checkout run
 
 ```bash
-python scripts/run_synpp.py configs/base_bs.yml configs/overlays/test_1pct.yml configs/overlays/test_household_sharing.yml
+python scripts/run_synpp.py configs/base_bs.yml configs/overlays/test_household_sharing.yml
 ```
 
-The last overlay isolates the output and requests iterations 0 through 2. A stale jar is an
+The 1% overlay uses its own cache and output directories, disables shared cache export
+and requests iterations 0 through 2. A stale jar is an
 error. The released regional inputs include the local MiD power table, the HSN/TSN catalogue,
 network, timetables, tariff zones and PopulationSim preparation files. The focused tests
 cover mechanics. Regional feasibility, wall time, memory, actual household wait distributions
