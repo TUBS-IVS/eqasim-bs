@@ -106,6 +106,7 @@ class _RecordingCtx:
             return self._known[key]
         if default is None:
             raise KeyError(f"no default supplied for unset config key {key!r}")
+        self._known[key] = default
         return default
 
 
@@ -142,12 +143,9 @@ _MISSING_MID_RAW_FILES = tuple(
     bool(_MISSING_MID_RAW_FILES),
     reason=f"needs the MiD 2023 raw survey, missing: {_MISSING_MID_RAW_FILES}")
 def test_execute_on_real_mid_yields_commute_donors():
-    class Ctx:
-        def config(self, k, d=None):
-            return {"braunschweig.population.popsim.mid_raw_path": _MID_DIR,
-                    mid_donor.KEY_DEMOGRAPHICS: True,
-                    "random_seed": 1234}.get(k, d)
-    hh, persons, trips = mid_donor.execute(Ctx())
+    ctx = _RecordingCtx(known={mid_donor.KEY_MID: _MID_DIR, "random_seed": 1234})
+    mid_donor.configure(ctx)
+    hh, persons, trips = mid_donor.execute(ctx)
     assert persons["person_id"].is_unique
     # nationwide MiD must supply real donor pools for both in-commuter kinds
     assert trips[trips["following_purpose"] == "work"]["person_id"].nunique() > 100
