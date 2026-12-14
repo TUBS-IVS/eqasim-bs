@@ -110,7 +110,13 @@
   `main`); that a merge by the token starts the workflows on `main`. Each of these fails closed: the run fails and nothing
   merges. Verified since: the workflow token may read an author's permission on the repository. Run 49179555122
   (`workflow_dispatch` on `main`, 2026-12-13, without the gate's token) classed #769 automatic and ready, which needs
-  that read; the workflow declares the same token permissions for every trigger.
+  that read; the workflow declares the same token permissions for every trigger. Observed on 2026-12-14, after the
+  token was set (13:46 UTC): the environment admits `workflow_run` runs (16 succeeded). Every one of them evaluated
+  nothing, because the API's `head=OWNER:BRANCH` filter returns no pull request on this repository (a fork); the gate
+  now filters the open pull requests itself. All 6 `pull_request_target` runs ended in `startup_failure` with no job.
+  Probable cause, not confirmed: GitHub blocks `pull_request_target` by default in public repositories since
+  2026-12-02 unless an Actions event policy allows it. The gate then only misses body edits and label removals;
+  every finished check run still triggers it.
 - **Every gate run is recorded as a deployment** to the environment `merge-gate`, which fills that list of the
   repository. That is the price of a secret only `main` can read.
 - **A merge can be missed, never forced.** When the run after the last finished check fails, the pull request stays

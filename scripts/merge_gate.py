@@ -661,10 +661,15 @@ def fetch_review_threads(repo: str, number: int) -> Dict[str, Any]:
 
 def open_pulls_of_branch(repo: str, head_branch: str) -> List[int]:
     """Open pull requests of this repository's branch ``head_branch``, whatever their head commit:
-    an event for an older commit must still lead to an evaluation of the current one."""
-    owner = repo.split("/", 1)[0]
-    head = urllib.parse.quote(f"{owner}:{head_branch}", safe="")
-    return [pull["number"] for pull in _gh_list(f"repos/{repo}/pulls?state=open&head={head}&per_page=100")]
+    an event for an older commit must still lead to an evaluation of the current one.
+
+    The open pull requests are filtered here, not with the API's ``head=OWNER:BRANCH`` filter: on
+    this repository, a fork, that filter returned no pull request at all (2026-12-14, #801 open on
+    ``feature/i316-household-fleet``), so every finished check run evaluated nothing.
+    """
+    return [pull["number"] for pull in _gh_list(f"repos/{repo}/pulls?state=open&per_page=100")
+            if (pull.get("head") or {}).get("ref") == head_branch
+            and ((pull.get("head") or {}).get("repo") or {}).get("full_name") == repo]
 
 
 def _token() -> str:

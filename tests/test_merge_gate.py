@@ -380,13 +380,21 @@ class FakeGitHub:
         if "/runs?" in joined:
             assert f"head_sha={HEAD}" in joined
             return json.dumps([{"total_count": len(self.runs), "workflow_runs": self.runs}])
-        if "pulls?state=open&head=TUBS-IVS%3Afix%2Fa-branch" in joined:
-            return json.dumps([[{"number": 7}]])
+        if joined.endswith("pulls?state=open&per_page=100"):
+            # GitHub's own head filter returns nothing on this fork: the gate filters the open list itself
+            return json.dumps([[_open_pull(5, "fix/other-branch", REPOSITORY),
+                                _open_pull(6, "fix/a-branch", "someone/eqasim-bs"),
+                                _open_pull(7, "fix/a-branch", REPOSITORY),
+                                _open_pull(8, "fix/a-branch", None)]])
         if joined.endswith("pulls/7"):
             answer = json.dumps(self.pull)
             self.pull.update(self.changed_during_evaluation or {})
             return answer
         raise AssertionError(f"unexpected gh call: {joined}")
+
+
+def _open_pull(number, branch, repository):
+    return {"number": number, "head": {"ref": branch, "repo": {"full_name": repository} if repository else None}}
 
 
 #: What code outside the post-simulation packages depends on, in the faked evaluations.
@@ -521,7 +529,9 @@ def test_a_finished_check_run_leads_to_the_pull_requests_of_our_own_branch_only(
     monkeypatch.delenv("MERGE_GATE_HEAD_REPOSITORY", raising=False)
     arguments = ["evaluate", "--repo", REPOSITORY, "--head-branch", "fix/a-branch"]
     assert gate.main(arguments + (["--head-repository", head_repository] if head_repository else [])) == 0
-    assert ("Merge gate: #7" in capsys.readouterr().out) is evaluated
+    out = capsys.readouterr().out
+    assert ("Merge gate: #7" in out) is evaluated
+    assert not any(f"Merge gate: #{other}" in out for other in (5, 6, 8))
     assert bool(fake.reads) is evaluated and fake.writes == []
 
 
