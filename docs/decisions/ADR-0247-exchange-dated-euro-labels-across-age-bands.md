@@ -83,3 +83,6 @@ The [year-rule tests](../../tests/test_fleet_emissions.py),
 years, retained conflicts, valid changes for every moved car and type export.
 The [13 December resident replay](../runs/fleet-kba-emissions-residents-2026-12-13.yml)
 documents the earlier B29 comparison.
+The [14 December paired replay](../runs/fleet-euro-cross-age-residents-2026-12-14.yml)
+records the three fixed comparison populations, changes to the age-by-Euro
+table and checks against the reviewed B29 reference.

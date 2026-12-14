@@ -45,13 +45,14 @@ evidence:
   - tests/test_run_fleet_stage.py
   - tests/test_replay_fleet_variant_power.py
   off_path_byte_identical:
-    claimed: false
+    claimed: true
     test: tests/test_run_fleet_stage.py::test_stage_reports_dated_cross_age_exchange
     note: >-
       The ADR-0246 replay records the original B29 switch. The stage test
       checks that disabling the cross-age exchange suppresses its report.
-      Byte identity for the cross-age switch is pending comparison with the
-      reviewed B29 inventory and vehicle XML.
+      The 14 December replay reproduced both complete reviewed B29 household
+      tables and the uncompressed vehicle XML byte for byte with the cross-age
+      exchange disabled.
   fallback_rate:
     instrumented: true
     log_marker: '[fleet_emissions]'
@@ -64,9 +65,11 @@ evidence:
     note: KBA register versions determine feasible groups. The selected engine is synthetic.
 validation:
   state: unvalidated
-  runs: []
+  runs:
+  - fleet-kba-emissions-residents-2026-12-13
+  - fleet-euro-cross-age-residents-2026-12-14
   metric: null
-  note: Technical consistency and stock conservation do not measure real emissions.
+  note: The replays measure technical consistency and stock conservation in synthetic inventories.
 assessment:
   status: pending
   by: null
