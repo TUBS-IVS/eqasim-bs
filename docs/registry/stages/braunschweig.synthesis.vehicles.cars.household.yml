@@ -5,7 +5,27 @@ description: 'Instantiates per-household vehicle fleets: KBA segment/brand mix, 
   attributes, electric-share calibration, consistency v2 (ADR-0019/0020/0021), and the fleet realism
   upgrade -- per-Kreis fuel/euro references for all German Kreise, a within-Kreis EV-income tilt, a
   conditional Euro-6 substage in its own column, and an all-powertrain per-Kreis rake
-  (ADR-0081/0082/0083/0084/0085/0086).'
+  (ADR-0081/0082/0083/0084/0085/0086). Survey tables condition holder, intact age and emission
+  packets, compatible engines, residential parking and household charging access.
+  Match sampled models to final ages within each district, segment and drive.
+  Exact engine variants use stock counts and age overlap where available.
+  Petrol and diesel class probabilities also reflect age-specific MiD
+  shares across segments and the regional share at or above 100 kW.
+  Selected ADAC records add offering years and documented maximum power.
+  Screen engine fuels and reconcile Euro labels with dated KBA evidence.
+  The cross-age exchange can reassign Euro labels for petrol and diesel across
+  age bands within each stock when the destination engine has dated support.
+  A subsequent joint exchange can also select a dated catalogue variant of
+  the same model family, fuel and rated power. The final fit can select a
+  different age band and engine within that family while conserving the
+  joint age and power class counts by stock, area type and holder type
+  and the Euro and vehicle type counts by stock. With the fleet model enabled,
+  household_report.json counts real cars before routing defaults. It records
+  active holder, age, parking, model, engine and first-pass Euro decisions even
+  when the cross-age exchange is off. Parking levels count cars and charging
+  access levels count households. The optional cross-age exchange retains its
+  top-level counters. After the final audit, prepare
+  optional HBEFA target attributes in the inventory. Archived types are unchanged.'
 lineage:
   type: braunschweig_new
   upstream: null
@@ -14,6 +34,20 @@ code:
 - braunschweig/synthesis/vehicles/cars/household.py
 - braunschweig/synthesis/vehicles/fleet_sampling_de.py
 - braunschweig/synthesis/vehicles/fleet_validation.py
+- braunschweig/synthesis/vehicles/holder.py
+- braunschweig/synthesis/vehicles/age_assignment.py
+- braunschweig/synthesis/vehicles/power.py
+- braunschweig/synthesis/vehicles/variant_power.py
+- braunschweig/synthesis/vehicles/model_age.py
+- braunschweig/synthesis/vehicles/adac.py
+- braunschweig/data/kba/hsn_tsn.py
+- braunschweig/data/kba/vehicle_emissions.py
+- braunschweig/synthesis/vehicles/emission_evidence.py
+- braunschweig/synthesis/vehicles/hbefa_detail.py
+- braunschweig/synthesis/vehicles/emission_assignment.py
+- braunschweig/synthesis/vehicles/emission_variants.py
+- braunschweig/synthesis/vehicles/fleet_joint.py
+- braunschweig/synthesis/vehicles/residential_parking.py
 pipelines:
   popsim_mid: active
   popsim_open: active
@@ -24,6 +58,22 @@ inputs:
 - hsn_tsn_lookup
 - mid2023_b1
 - kba_wohnmobile_holder_age
+- mid2023_holder
+- srv2023_holder
+- mid2023_age_by_area_holder
+- mid2023_power
+- mid2023_regional_power
+- fleet_variant_power
+- fleet_model_age
+- plug_in_power_examples
+- plug_in_power_supplement
+- adac_catalogue
+- fleet_emissions
+- mid2023_residential_parking
+- mid2023_home_charging
+- mid2023_regional_parking_charging
+- mid2023_regional_district_cars
+- srv2023_residential_parking
 features:
 - performance_equivalence
 - fleet_consistency_v2
@@ -34,6 +84,16 @@ features:
 - fleet_segment_brand_mix
 - fleet_wohnmobile_age_tilt
 - household_fleet
+- fleet_holder
+- fleet_area_age
+- fleet_power_conditioning
+- fleet_variant_age_power
+- fleet_model_age_matching
+- fleet_adac_catalogue
+- fleet_power_age_margins
+- fleet_kba_emissions
+- fleet_euro_variant_exchange
+- fleet_home_parking_charging
 decisions:
 - ADR-0122
 - ADR-0019
@@ -47,3 +107,16 @@ decisions:
 - ADR-0086
 - ADR-0125
 - ADR-0093
+- ADR-0250
+- ADR-0238
+- ADR-0239
+- ADR-0240
+- ADR-0242
+- ADR-0243
+- ADR-0244
+- ADR-0245
+- ADR-0246
+- ADR-0247
+- ADR-0248
+- ADR-0249
+- ADR-0251

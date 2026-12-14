@@ -71,6 +71,7 @@ resolves_to:
   popsim_mid: braunschweig.matsim.scenario.population
   popsim_open: braunschweig.matsim.scenario.population
 features:
+- household_vehicle_sharing
 - mid_passenger_availability
 - carless_routing_remode
 - rbw_leg_convention
@@ -83,6 +84,7 @@ features:
 - student_incommuters
 - secondary_loop_zero_displacement
 decisions:
+- ADR-0241
 - ADR-0207
 - ADR-0121
 - ADR-0104

@@ -18,11 +18,23 @@ from braunschweig.synthesis.incommuter_merge._base import (assert_unique_ids,
 # source goes into the stage token (audit C2, ADR-0136). ``base`` is the upstream stage this
 # one extends; ``matsim.writers`` is reached through ``base``, so it is hashed by name.
 _HELPER_MODULES = (base, _merge_base)
-_DEFERRED_HELPER_MODULE_NAMES = ("matsim.writers",)
+_DEFERRED_HELPER_MODULE_NAMES = (
+    "matsim.writers", "braunschweig.popsim.driver_preference",
+    "braunschweig.popsim.passenger_availability", "braunschweig.popsim.missing",
+)
 
 
 def configure(context):
     base.configure(context)
+    sharing = context.config("household_vehicle_sharing_enabled", False)
+    if context.config("household_driver_preference_enabled", False):
+        if not sharing:
+            raise ValueError("Driver preference requires household vehicle sharing")
+        context.stage("synthesis.population.sampled")
+    if sharing:
+        if context.config("vehicles_method", "default") != "household" or not context.config("fleet_model_enabled", True):
+            raise ValueError("Household sharing requires vehicles_method=household and an enabled fleet")
+        context.stage("synthesis.vehicles.vehicles")
     context.config("cordon_enabled", False)
     if context.config("cordon_enabled"):
         context.stage("braunschweig.synthesis.incommuters")
@@ -36,9 +48,40 @@ def validate(context):
         stage_label=__name__ + ".validate()")
 
 
+def resident_inventory(persons, vehicles):
+    """Match real vehicles to the pre-cordon resident roster, including unused cars."""
+    if not persons["has_license"].isin([True, False]).all():
+        raise ValueError("Resident has_license missing or invalid for household vehicle sharing")
+    ids = vehicles["vehicle_id"]
+    if ids.isna().any() or ids.astype(str).str.strip().eq("").any() or ids.astype(str).duplicated().any():
+        raise ValueError("Missing or duplicate MATSim vehicle ID")
+    cars = vehicles.loc[vehicles["mode"].eq("car") & vehicles["type_id"].ne("default_car")]
+    if cars[["type_id", "owner_id", "household_id"]].isna().any().any():
+        raise ValueError("Incomplete real household vehicle record")
+    members = persons.set_index("person_id", verify_integrity=True)["household_id"]
+    if not cars["owner_id"].map(members).eq(cars["household_id"]).all():
+        raise ValueError("Technical owner outside the vehicle's household")
+    expected = persons.groupby("household_id", sort=False)["number_of_cars"].max()
+    counts = cars.groupby("household_id", sort=False).size().reindex(expected.index, fill_value=0)
+    if not expected.eq(counts).all():
+        raise ValueError("Real household stock does not match number_of_cars")
+    # Keep an explicit zero for residents, distinguishable from injected households.
+    pools = dict.fromkeys(expected.index, ())
+    for household, vehicle in zip(cars["household_id"], cars["vehicle_id"]):
+        pools[household] += (vehicle,)
+    return pools
+
+
 def execute(context):
     output_path = "%s/households.xml.gz" % context.path()
     df_persons = context.stage("synthesis.population.enriched")
+    inventory = None
+    ranked = None
+    if context.config("household_vehicle_sharing_enabled"):
+        inventory = resident_inventory(df_persons, context.stage("synthesis.vehicles.vehicles")[1])
+        if context.config("household_driver_preference_enabled"):
+            from braunschweig.popsim.driver_preference import ranked_pairs
+            ranked = ranked_pairs(context.stage("synthesis.population.sampled"), df_persons)
     if context.config("cordon_enabled"):
         svb_persons = context.stage("braunschweig.synthesis.incommuters")["persons"]
         student_persons = context.stage(
@@ -53,4 +96,6 @@ def execute(context):
                          "in-commuter households)")
         df_persons = concat_frame(df_persons, svb_persons, "person_id")
         df_persons = concat_frame(df_persons, student_persons, "person_id")
+    if inventory is not None:
+        return base.write_households(output_path, df_persons, context, inventory=inventory, ranked=ranked)
     return base.write_households(output_path, df_persons, context)

@@ -1,0 +1,58 @@
+feature: fleet_power_conditioning
+title: Survey power conditioning for weak HSN/TSN matches
+area: fleet
+description: >-
+  Uses MiD 2023 engine-power distributions to reweight compatible HSN/TSN
+  engine variants for weak resident fleet matches. The separate
+  fleet_variant_age_power option weights exact family matches. Both preserve
+  fleet stock, propulsion and emissions attributes. The regional
+  A7.2 contrast applies only if the full-stock error decreases per drive.
+  Strict matching excludes BEVs and PHEVs from national and regional adjustments
+  because the survey does not specify which power measure was reported.
+stages:
+- braunschweig.synthesis.vehicles.cars.household
+pipelines:
+  popsim_mid: active
+  popsim_open: active
+  simple_ipf_open: not_used
+lifecycle: active
+production:
+  enabled: true
+  flags:
+  - fleet_power_conditioning_enabled
+  - fleet_regional_power_enabled
+introduced:
+  issue: 316
+  pr: null
+  adr: ADR-0239
+detail_doc: null
+code_paths:
+- braunschweig/data/kba/hsn_tsn.py
+- braunschweig/synthesis/vehicles/power.py
+- scripts/build_mid_power.py
+evidence:
+  tests:
+  - tests/test_fleet_power_conditioning.py
+  off_path_byte_identical:
+    claimed: true
+    test: tests/test_fleet_power_conditioning.py::test_weak_matches_reweight_whole_compatible_records_without_shifting_legacy_rng
+    note: The matcher compares the serialized frame with the option omitted and with power_targets=None. The stage loads targets only for active HSN/TSN matching.
+  fallback_rate:
+    instrumented: true
+    log_marker: '[fleet_power] conditioned'
+    note: The matcher logs the weak-match denominator, applied sources, fallback reasons, mean target and candidate coverage, and unsupported target bins in kW.
+  reference:
+    kind: none
+    note: The registered MiD aggregate is a local model input. The holdout measures the resolution of that input on survey response support.
+validation:
+  state: unvalidated
+  runs:
+  - fleet-weak-power-2026-12-14
+  metric: null
+  note: No comparison to an independent observed regional fleet has been recorded.
+assessment:
+  status: pending
+  by: null
+  date: null
+  pending_reason: A representative scenario comparison is pending.
+  source: ADR-0239

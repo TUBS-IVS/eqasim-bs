@@ -61,6 +61,7 @@ pipelines:
 production: true
 inputs:
 - ba_pendleratlas
+- kba_fleet_derived
 - srv2023_morning_departure_from_workplace
 - mikrozensus_pendler_modes
 - vg250_ew
@@ -70,6 +71,7 @@ inputs:
 features:
 - cordon_mode_balancer
 - einpendler_injection
+- fleet_realism_upgrade
 - incommuter_donor_demographics
 - incommuter_time_chronology
 - shift_days
@@ -78,6 +80,7 @@ decisions:
 - ADR-0028
 - ADR-0029
 - ADR-0063
+- ADR-0085
 - ADR-0120
 - ADR-0146
 - ADR-0153

@@ -1,0 +1,9 @@
+# MiD 2023 Grossraum Braunschweig V2, infas 7555, September 2025, household H10 and vehicle A8/A9, PDF pages 29,288,289.
+# Source SHA256 4d5502827403fd7b33941fefdcad55f7f467d617be0b80dfb1aad190dc01c9f2. Published rounded aggregates only. Effective household counts unavailable.
+table,scope,weighted_n,raw_n,private_pct,station_pct,socket_pct
+A8,all,1136,2524,76,,
+A8,bev,63,183,92,,
+A8,phev,23,57,89,,
+A9,bev,63,183,,92,6
+A9,phev,23,57,,59,27
+H10,all,761,1545,,19,18

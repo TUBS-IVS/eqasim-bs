@@ -5,8 +5,11 @@ description: Regionalises the household fleet's powertrain and Euro-class refere
   Kreise (Destatis 46251-02/-03), adds a within-Kreis EV-income tilt from MiD 2023 Autos micro-data,
   a conditional Euro-6 substage for combustion Euro-6 cars, per-model fuel weights, a 2026 per-Gemeinde
   EV tilt with a 5 km grid refinement, and a logging-only RegioStaR-7 EV cross-check.
+  The shared draw constrains model series with exactly 100% registered BEVs
+  before the district rake, including brands absent from HSN/TSN (ADR-0085).
 stages:
 - braunschweig.synthesis.vehicles.cars.household
+- braunschweig.synthesis.incommuters
 pipelines:
   popsim_mid: active
   popsim_open: active
@@ -15,6 +18,7 @@ lifecycle: active
 production:
   enabled: true
   flags:
+  - fleet_kba_bev_only_enabled
   - fleet_ev_income_tilt
   - fleet_euro6_substage
   - fleet_electric_calibration
@@ -25,6 +29,7 @@ introduced:
 detail_doc: null
 code_paths:
 - braunschweig/synthesis/vehicles/cars/household.py
+- braunschweig/synthesis/incommuters.py
 - braunschweig/synthesis/vehicles/fleet_sampling_de.py
 - braunschweig/synthesis/vehicles/fleet_validation.py
 - braunschweig/data/kba/fleet_tables.py
