@@ -364,7 +364,7 @@ def externally_used(root: Path, python_files: Iterable[str], guarded_packages: L
     ``python_files`` are the repository's Python files (:func:`tracked_python_files`),
     ``guarded_packages`` package directories (``braunschweig/emissions``). Importers are searched
     in every Python file outside the guarded packages and outside ``ignored_roots`` (top-level
-    directories whose code is not part of the model or its tools, such as the tests). A file that
+    directories whose code the model does not run, such as the tests). A file that
     does not parse fails the gate: it cannot be shown to be no importer.
     """
     python_files = sorted(set(python_files))
