@@ -1,0 +1,74 @@
+feature: fleet_euro_variant_exchange
+title: Fit dated household engine variants, age bands and Euro labels
+area: fleet
+description: >-
+  In the strict B29 path, exchange Euro labels and select equal-power
+  variants at fixed ages after the cross-age pass. Then jointly fit age,
+  engine and label within the realised age by power class counts for each
+  stock, area type and holder type. Preserve covered IDs, model families,
+  actual fuels and stock-level type totals. Require a common year for every change.
+stages:
+- braunschweig.synthesis.vehicles.cars.household
+pipelines:
+  popsim_mid: active
+  popsim_open: active
+  simple_ipf_open: not_used
+lifecycle: active
+production:
+  enabled: true
+  flags:
+  - fleet_kba_emissions_enabled
+  - fleet_euro_cross_age_enabled
+  - fleet_euro_variant_exchange_enabled
+  - fleet_joint_age_power_euro_enabled
+introduced:
+  issue: 316
+  pr: null
+  adr: ADR-0248
+detail_doc: docs/decisions/ADR-0249-fit-household-age-power-and-euro-together.md
+code_paths:
+- braunschweig/synthesis/vehicles/fleet_joint.py
+- braunschweig/synthesis/vehicles/emission_variants.py
+- braunschweig/synthesis/vehicles/emission_evidence.py
+- braunschweig/synthesis/vehicles/model_age.py
+- braunschweig/synthesis/vehicles/variant_power.py
+- braunschweig/synthesis/vehicles/cars/household.py
+- scripts/replay_fleet_variant_power.py
+evidence:
+  tests:
+  - tests/test_emission_assignment.py::test_joint_age_fit_needs_two_families_and_conserves_survey_cells
+  - tests/test_run_fleet_stage.py::test_joint_exchange_reselects_both_dated_keys_at_fixed_power
+  - tests/test_run_fleet_stage.py::test_joint_exchange_rejects_incomplete_candidate
+  - tests/test_replay_fleet_variant_power.py
+  - tests/test_fleet_model_age.py
+  off_path_byte_identical:
+    claimed: true
+    test: tests/test_run_fleet_stage.py::test_joint_exchange_reselects_both_dated_keys_at_fixed_power
+    note: >-
+      Disabling the joint fit retains ADR-0248. Disabling the parent
+      variant exchange also bypasses this fit and retains ADR-0247.
+      Paired replays check both full tables, the household report and
+      the uncompressed XML against the respective baseline.
+  fallback_rate:
+    instrumented: true
+    log_marker: '[fleet_joint]'
+    note: >-
+      The two passes report remaining conflicts and changes in
+      household_report.json. The final fit reports age, power and label
+      changes. The B29 audit includes cars outside the exchange coverage.
+  reference:
+    kind: none
+    note: The KBA evidence constrains feasible variants and labels for synthetic cars.
+validation:
+  state: unvalidated
+  runs:
+  - fleet-euro-variant-exchange-residents-2026-12-14
+  - fleet-joint-age-power-euro-residents-2026-12-14
+  metric: null
+  note: Paired household replays measure technical consistency and calibration against the preceding step.
+assessment:
+  status: pending
+  by: null
+  date: null
+  pending_reason: The replay checks technical consistency. Registration-level validation remains pending.
+  source: ADR-0249

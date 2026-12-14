@@ -352,12 +352,20 @@ def test_worker_execute_forwards_time_flag(monkeypatch, tmp_path, enabled):
                     reason="set EQASIM_MID_SMOKE_DIR to the restricted raw MiD directory")
 def test_real_mid_sample_preserves_demographics_and_has_ordered_plans():
     """Adapter correctness smoke on 1,000 real households, not population validation."""
+    from braunschweig.popsim.mid_day_placement import DAY_PLACEMENT_INCONSISTENT_COLUMN
     from braunschweig.popsim.sources.mid import MidSource
+    from braunschweig.popsim.trips import build_trip_table
     h, p, t = MidSource().load_donor(os.environ["EQASIM_MID_SMOKE_DIR"])
     h = h.sample(n=min(1000, len(h)), random_state=1234)
     p = p.loc[p.H_ID.isin(h.H_ID)].copy()
     t = t.loc[t.H_ID.isin(h.H_ID)].copy()
     _, persons, trips = mid_donor.build_mid_donor_frames(h, p, t, np.random.RandomState(1234))
+    # ADR-0220 excludes donors with inconsistent diary times. Check exactly who remains.
+    p["person_id"] = p.H_ID.astype(str) + "_" + p.P_ID.astype(str)
+    placed = build_trip_table(p[["person_id", "H_ID", "P_ID"]], t)
+    excluded = placed.loc[placed[DAY_PLACEMENT_INCONSISTENT_COLUMN].eq(True), "person_id"]
+    p = p.loc[~p.person_id.isin(excluded)].reset_index(drop=True)
+    np.testing.assert_array_equal(persons.person_id, p.person_id)
     np.testing.assert_array_equal(persons.age, p.HP_ALTER)
     observed = p.HP_SEX.isin([1, 2]).to_numpy()
     assert persons.loc[observed, "sex"].tolist() == p.loc[observed, "HP_SEX"].map(

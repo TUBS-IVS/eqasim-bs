@@ -1,0 +1,52 @@
+dataset: fleet_model_age
+title: Household model and engine periods, electrified fuel codes and MiD engine classes
+provider: KBA, Volkswagen Classic, Opel and BMDV / infas MiD 2023 B1
+vintage: FZ 6.1 on 2026-01-01, SV 4.2 on 2025-08-15 and MiD 2023 B1
+geography: Germany
+crs: null
+roles:
+- derived_input
+- calibration_target
+used_by:
+- braunschweig.synthesis.vehicles.cars.household
+acquisition:
+  method: derived
+  source: |
+    Build hsn_tsn_lookup first. Run python scripts/build_fleet_variant_power.py
+    --mid-path PATH --fz6 XLSX --sv42 PDF. PATH is the MiD B1 Autos CSV or
+    its directory. The JSON includes SHA-256 digests of the four local inputs,
+    coverage counts, HSN, TSN, kW, stock, interval and evidence type, plus
+    household-supported survey shares and SV 4.2 fuel codes by type and kW.
+    Rows with segment "all" contain petrol and diesel power classes by age
+    pooled across segments before applying the same household screens.
+    Supported segment, drive and age rows include the weighted mean in kW
+    of all valid responses in the cell, including thin power classes.
+    Rebuild older B26 files for fleet_power_age_margins_enabled.
+    See ADR-0242, ADR-0243 and ADR-0245 for assumptions.
+    KBA FZ 6.1, worksheet FZ 6.1, columns B, D and F
+    https://www.govdata.de/suche/daten/fz-6-2026-bestand-an-kraftfahrzeugen-und-kraftfahrzeuganhangern-nach-hersteller-und-typen-am-1-
+    KBA SV 4.2, German passenger cars, archived copy
+    https://www.trabantteam-freital.de/extra/schluesselnummern/pdfs/kba_sv42_20250815.pdf
+    VW and Opel generation and engine profiles are linked from the builder.
+    Fuel key definitions in KBA SV 1, pp. 82-83
+    https://impostosobreveiculos.info/ficheiros/2021/Especificacoes_Livrete_Alemao.pdf#page=82
+  script: scripts/build_fleet_variant_power.py
+storage:
+  expected_path: eqasim-data/data/braunschweig/kba/derived/fleet_model_age.json
+  committed: false
+  local_only: true
+verification:
+  verifier_entry: B26
+requirements:
+  synthesis: optional
+  matsim: not_needed
+  production: required
+licensing:
+  license: Restricted MiD scientific-use agreement and individual source terms
+  restricted: true
+  redistribution: restricted
+limitations: |
+  FZ 6 counts surviving stock nationally. Most period estimates use the
+  administrative type-code assignment year and an assumed window. No complete
+  series of observed build periods or stock by age and variant is implied.
+  Multiline or unmatched SV entries and absent keys can limit coverage.

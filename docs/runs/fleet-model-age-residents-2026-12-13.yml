@@ -1,0 +1,137 @@
+id: fleet-model-age-residents-2026-12-13
+date: '2026-12-13'
+repository:
+  commit: faff6a8db8d28af11de08d54327d89595297deb2
+  branch: feature/i316-variant-age-power
+  notes: |
+    Prior ADR-0242 resident replay and implementation base. The after arm
+    includes the ADR-0243 changes accompanying this record.
+configuration:
+  base: configs/base_bs.yml
+  overlays:
+  - configs/overlays/test_100pct.yml
+  notes: |
+    Seed 1234. Compare the earlier age-conditioned fleet with the new
+    fleet_model_age_matching_enabled path including B26 and B27.
+sampling:
+  rate: 1.0
+  scope: 1100608 residents in 558281 households in all eight districts of Grossraum Braunschweig
+  notes: |
+    Same PopulationSim export and inputs as fleet-variant-power-residents-2026-12-13.
+    Count 579501 resident cars including 110652 in the city, excluding 552274
+    routing placeholders. No new population synthesis, freight or MATSim run.
+pipeline:
+  targets:
+  - braunschweig.synthesis.vehicles.cars.household
+  notes: |
+    Replay the production household stage on the 2026-06-30 population export.
+    Check car counts for every household, pair all vehicle IDs, and check
+    unchanged district, household, segment, powertrain and age for each car.
+    Require identical brand and model totals by district, segment and drive.
+    Use the original municipality reconstruction and parking limitations of
+    fleet-variant-power-residents-2026-12-13.
+classification:
+- ab_test
+- calibration
+status:
+  execution: completed
+  notes: |
+    The household stage completed. After six more documented examples were
+    identified, reapply only the final power enrichment and reporting to all
+    579501 selected vehicles. Confirm unchanged prior maxima and all other
+    paired columns. New examples added 732 plug-in and 331 ordinary hybrid
+    system ratings. No change to model, engine, age or survey diagnostics.
+source: |
+  Build both local tables with scripts/build_fleet_variant_power.py. Use
+  scripts/replay_fleet_variant_power.py with the same --export EXPORT
+  --geo-root DATA --regiostar WORKBOOK --mid-path B1 as the prior run.
+  First use --output PRIOR, then --baseline PRIOR/on.parquet --output NEW.
+  Use --report-only --mid-path B1 --output NEW to reproduce the reports.
+  The paired vehicle records and survey reports remain local.
+environment: Windows, eqasim Python 3.10.10, pandas 1.5.3, NumPy 1.23.5
+validation:
+- metric: Age and stock support among exact matches and among diesel cars aged 30 years or more
+  reference: |
+    KBA FZ 6 and SV 4.2 with manufacturer intervals (fleet_model_age).
+    This measures internal compatibility against the available evidence.
+  result: |
+    Earlier 60895 of 547323 exact cases lacked overlap or stock. With updated
+    evidence, 61823 of 547781 exact cases would conflict before assignment.
+    Assigning 71373 model records to different age bands left 3733 conflicts
+    (3251 disjoint intervals and 482 missing stock or periods). The other
+    31720 vehicles have weaker matches or unsupported drives.
+    Of 894 old diesel cars, conflicts fell from 521 to 84 (81 disjoint,
+    3 without evidence), compatible records rose from 293 to 730 and
+    80 weak matches remained. The 47 old Tiguan assignments fell to zero.
+    Of 10205 old petrol cars, conflicts fell from 5703 to 875.
+  artifact: scripts/replay_fleet_variant_power.py
+  notes: |
+    Of 544048 supported choices, 5641 used engine intervals, 47627 used
+    generation envelopes and 490780 (90.2%) used the assignment proxy.
+    Previously these were 1832, 15192 and 469404 (96.5%) of 486428.
+    The absolute number of proxy choices increased with wider coverage.
+    All 232 electric Golf cars under five years now selected the 100 kW
+    e-Golf. 74 gas Golf cars under five still lacked a fitting period.
+- metric: Vehicle-weighted absolute error in 14 mean-power cells and five-bin total variation
+  reference: |
+    MiD 2023 B1 (mid2023_b1), national petrol and diesel by age with
+    A_GEW weights. Same screens and five classes as in
+    fleet-variant-power-residents-2026-12-13. This is calibration evidence.
+  result: |
+    Across 518890 petrol and diesel cars absolute error fell from 4.989
+    to 4.083 kW and total variation from 5.054% to 4.779%. Petrol error
+    fell from 4.768 to 3.403 kW and diesel error rose from 5.434 to 5.453 kW.
+    The nine supported Niedersachsen cells (489568 cars) improved from
+    7.290 to 7.161 kW. In Braunschweig city alone (95634 cars), national
+    error fell from 4.917 to 3.994 kW and TV rose from 5.041% to 5.042%.
+  artifact: scripts/replay_fleet_variant_power.py
+  notes: |
+    Regional fleet mean kW before / after / national reference by age.
+    Years       Petrol                  Diesel
+    0-4         102.2 / 102.9 / 103.7   118.3 / 117.9 / 122.1
+    5-9          92.3 /  92.6 /  89.4   114.2 / 114.6 / 110.4
+    10-14        85.8 /  85.6 /  79.3   107.7 / 108.1 / 102.3
+    15-19        87.1 /  84.7 /  80.8   107.0 / 107.1 / 100.6
+    20-24        87.1 /  81.6 /  82.2   104.3 / 101.1 /  89.3
+    25-29        95.6 /  85.2 /  88.9   104.7 /  95.5 /  80.4
+    30+         109.3 /  93.0 /  88.7   110.0 /  86.6 /  67.1
+    The 730 supported old diesels averaged 76.69 kW. The 84 unsupported
+    exact cases still averaged 151.80 kW. No supported 30+ state reference.
+- metric: Mean engine kW and share at or above 100 kW across all eight districts
+  reference: MiD 2023 Grossraum Braunschweig V2 A7.2 page 287 (mid2023_regional_report)
+  result: |
+    Petrol moved from 91.84 to 90.43 kW against 85.6 kW and from 30.09%
+    to 29.39% against 26.80%. Diesel moved from 111.59 to 111.48 kW against
+    108.2 kW and from 64.39% to 64.40% against 64.58%.
+  artifact: eqasim-data/data/braunschweig/kba/derived/mid2023_regional_power.csv
+  notes: Published rounded valid shares and regional means. No joint regional age table.
+features:
+  note: |
+    Changed 152625 type keys and 136301 catalogue kW values. B26 covers 1920
+    electrified fuel keys and corrects 596 of 33685 catalogue rows. Among
+    22934 ordinary hybrids, matches to SV 4.2 codes 0025 or 0026 fell from
+    5810 to zero. All 8954 plug-ins matched 0025. The matcher prioritises
+    petrol when a family offers both plug-in fuels. Unmatched codes and
+    historical fuel labels still limit conclusions.
+    Documented maxima cover 4759 of 24115 BEVs (previously 2768), 2349 of
+    8954 plug-ins (1996) and 331 of 22934 other hybrids (0). Do not use
+    their selective means or catalogue input ratings as fleet system power.
+artifacts:
+- scripts/replay_fleet_variant_power.py
+- tests/test_fleet_model_age.py
+issues:
+- '#316'
+decisions:
+- ADR-0242
+- ADR-0243
+notes: |
+  B26 contains 22 specific engine windows and 902 generation envelopes.
+  Same upstream digests as fleet-variant-power-residents-2026-12-13.
+  Prior on.parquet SHA-256 3e6b56939be7586a1298d778763907a7ca14c7c92dd655820fa638659aa35f7e
+  B26 SHA-256 f594503490ee4ca70d1187c2cc9f7116f69dab7fd2aeb0052ceecfa63d36cf61
+  B27 SHA-256 ae858fb3ecfdb51f7a82761c525d966eb254a0d7276cfe15e7c2a2edf7ddb675
+  With the new flag off, scripts/compare_fleet_variant_power.py --seed 1234
+  --copies 2000 reproduced the CSV hashes from faff6a8db after the KBA BEV
+  changes, including 2000 routing placeholders and 8000 typed vehicles.
+  ADR-0242 on 417abec6eaf071b7935222450530663be9fef8c36f1724c04f2067cb73532256
+  ADR-0242 off 58560451e8cbc4c48e2678a1e325288bed3bdf4e62199c68555490b834b96822

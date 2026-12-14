@@ -1,0 +1,78 @@
+id: fleet-hbefa-candidates-residents-2026-12-14
+date: '2026-12-14'
+repository:
+  commit: unknown
+  branch: feature/i316-household-fleet
+  notes: Local ADR-0251 changes on 08a44a967905e6a9b1148d376f28e6ac4a3f4f42.
+configuration:
+  base: configs/base_bs.yml
+  overlays:
+  - configs/overlays/test_100pct.yml
+  notes: Reuse the ADR-0249 ON draw for 2024 with seed 1234. Apply only hbefa_detail.attach.
+sampling:
+  rate: 1.0
+  scope: 579501 resident cars across all eight districts. No routing defaults or other fleets.
+pipeline:
+  targets:
+  - braunschweig.synthesis.vehicles.cars.household
+  notes: Offline replay of the final mapping on a saved inventory. No new draw or MATSim run.
+classification:
+- wiring_proof
+status:
+  execution: completed
+  notes: Inventory compatibility and synthetic converter check only. No licensed factors were read.
+source: |
+  Read the resident on.parquet from fleet-joint-age-power-euro-residents-2026-12-14.
+  SHA-256 55d7220eca3d497fe405aff60f5ceeaf5cb231a9e5ef606de0ae7019ceb315c0.
+  Copy the input, call braunschweig.synthesis.vehicles.hbefa_detail.attach and
+  compare every original column in row order. Compare target technology and
+  concept with the archive fields. Resolve proposed archive technologies with
+  braunschweig.emissions.vehicle_types.resolve_vehicle_type. Check each resulting
+  technology and concept against the union of active and proposed rows with
+  nonempty subsegments. Hash the UTF-8 CSV of vehicle_id, hbefa_target_tech,
+  hbefa_target_emission and hbefa_target_proxy with header, LF and no index.
+environment: Windows, eqasim Python 3.10.10, pandas 1.5.3, NumPy 1.23.5
+validation:
+- metric: Proposed technology or concept changes
+  reference: Active vehicle keys of the saved synthetic household inventory
+  result: |
+    All original columns unchanged. Of 579501 cars, 79717 (13.76%) have
+    a different proposed key. These comprise 30560 petrol, 15417 diesel,
+    22934 ordinary hybrids, 8907 plug-ins and 1899 LPG cars. All 501073
+    recorded official fuel codes agree with the corrected engine fuel.
+    All 50 distinct translated target pairs occur in the union, 31 in
+    the existing table and 19 in the proposal. Two proposed diesel plug-in
+    keys (Euro 5 and 6abc) are unused in this inventory.
+    Target SHA-256 f2e6ccebfefecfa39ceb5cd23c3402019824ceff0b65a3cd7309a9ddcd2a79cd.
+  artifact: braunschweig/synthesis/vehicles/hbefa_detail.py
+- metric: Resolution and uncertainty by fuel
+  reference: Final B29 labels and engine fuel in the same simulated inventory
+  result: |
+    275 conventional cars resolve to 6c (151 diesel and 124 petrol) and
+    45702 to 6ab only. One conflicting 6c record retains its 6d assignment.
+    All 6693 ordinary diesel hybrids retain a marked diesel combustion proxy.
+    All 530 diesel plug-ins stay in diesel groups (304 in 6de, 224 in the
+    Euro 6 pool and two in the all-stage pool). Of 8954 plug-ins, 2393 use
+    a Euro 6 pool and 49 an all-stage pool. Among the LPG candidates 1773
+    have official code 0006 and 126 rely on catalogue fuel. 317 pool stages.
+  artifact: braunschweig/emissions/hbefa51_fleet_candidates.csv
+- metric: Isolated warm conversion using synthetic inputs
+  reference: Independent weighted means over explicit synthetic subsegments
+  result: |
+    In a temporary directory concatenate both crosswalks with one header.
+    For the 57 distinct sorted names assign rank i from 1, weight i/sum(i)
+    and synthetic NOx factor i/10. Use tests.test_emissions_hbefa51._write_export
+    for two components and two traffic situations. The existing warm converter
+    produced 648 detailed rows (54 groups x 3 sizes x 2 components x 2 situations).
+    All weighted factors agreed to absolute tolerance 1e-10. No subsegment
+    was unused. The names came from the proposal itself, so this check cannot
+    verify spelling, actual weights, Java table loading or cold coverage.
+  artifact: tests/test_fleet_hbefa_detail.py
+artifacts:
+- tests/test_run_fleet_stage.py
+issues:
+- '#316'
+- '#688'
+decisions:
+- ADR-0251
+notes: No inference about emission totals, energy use or agreement with actual registrations.
