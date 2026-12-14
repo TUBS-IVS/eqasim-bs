@@ -398,6 +398,7 @@ def test_sample_fleet_receives_age_income_coupling_kwarg(monkeypatch):
                 "fleet_model_age_matching_enabled": False,
                 "fleet_adac_catalogue_enabled": False,
                 "fleet_kba_emissions_enabled": False,
+                "fleet_euro_cross_age_enabled": True,
                 "fleet_power_age_margins_enabled": False,
                 "fleet_power_conditioning_enabled": False,
                 "fleet_regional_power_enabled": False,

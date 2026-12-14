@@ -16,9 +16,11 @@ Exercises the flag-gated household vehicles stage on a tiny synthetic scenario:
 from __future__ import annotations
 
 import gzip
+import json
 import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pandas as pd
@@ -179,6 +181,7 @@ def _stub(config_overrides=None, path=None):
         "fleet_model_age_matching_enabled": True,
         "fleet_adac_catalogue_enabled": True,
         "fleet_kba_emissions_enabled": True,
+        "fleet_euro_cross_age_enabled": True,
         "fleet_power_age_margins_enabled": True,
         "fleet_power_conditioning_enabled": True,
         "fleet_home_parking_charging_enabled": True,
@@ -220,10 +223,10 @@ def _fresh_copies(frames):
 # One execute() per configuration: the stage run is dominated by loading the fleet
 # tables (the scenario has five persons), and the tests below only read its output.
 @pytest.fixture(scope="module")
-def _default_run():
+def _default_run(tmp_path_factory):
     # This lookup includes the KBA fuel correction. The shared uncorrected
     # catalogue fixture would give a different set of eligible engines.
-    return hh.execute(_stub())
+    return hh.execute(_stub(path=tmp_path_factory.mktemp("household")))
 
 
 @pytest.fixture
@@ -266,12 +269,109 @@ def test_stage_configure_declares_dependencies():
     assert "fleet_model_age_matching_enabled" in ctx.requested_configs
     assert "fleet_adac_catalogue_enabled" in ctx.requested_configs
     assert "fleet_kba_emissions_enabled" in ctx.requested_configs
+    assert "fleet_euro_cross_age_enabled" in ctx.requested_configs
     assert "fleet_power_age_margins_enabled" in ctx.requested_configs
     assert "fleet_strict_engine_matching_enabled" in ctx.requested_configs
     assert "fleet_kba_bev_only_enabled" in ctx.requested_configs
     assert "fleet_district_parking_enabled" in ctx.requested_configs
     assert "fleet_socket_location_unknown_enabled" in ctx.requested_configs
     assert "synthesis.population.sampled" in ctx.requested_stages
+
+
+@pytest.fixture
+def _synthetic_b29_fleet(monkeypatch):
+    """Replace draws and catalogue I/O while keeping B29 and type building real."""
+    segment = "kompaktklasse"
+    labels = ["euro5", "euro6ab", "euro5", "euro6ab"]
+    powers = [80, 81, 82, 83]
+    tsns = ["AAA", "AAB", "AAC", "AAD"]
+    keys = list(zip(["0001"] * 4, tsns, powers))
+    years = [2014, 2015, 2013, 2013]
+    targets = SimpleNamespace(
+        fuel_codes=dict.fromkeys(keys, "0001"),
+        periods={key: hh.variant_power.Period(1, year, year, "engine")
+                 for key, year in zip(keys, years)},
+    )
+    codes = {key: {"0001": (code,)} for key, code in
+             zip(keys, ["36W0", "35J0", "36W0", "36W0"])}
+
+    def sample_fleet(cars, *_args, **_kwargs):
+        types = pd.DataFrame([hbefa.vehicle_type_for("petrol", label, segment).as_record()
+                              for label in labels], index=cars.index)
+        cars = cars.assign(
+            segment=segment, powertrain="petrol", age=[12, 7, 12, 12],
+            age_band=["10_to_14", "5_to_9", "10_to_14", "10_to_14"],
+            euro_class=["euro5", "euro6", "euro5", "euro6"],
+            euro6_substage=["not_applicable", "euro6ab", "not_applicable", "euro6ab"],
+        )
+        cars[hh.age_assignment.TYPE] = types[hh.age_assignment.TYPE]
+        return cars, types.drop_duplicates("type_id")
+
+    def attach_hsn_tsn(cars, **_kwargs):
+        return cars.assign(hsn="0001", tsn=tsns, engine_power_kw=powers,
+                           hsn_tsn_match_tier="exact", fuel_detail="Benzin")
+
+    monkeypatch.setattr(hh.fleet, "sample_fleet", sample_fleet)
+    monkeypatch.setattr(hh.power.PowerTargets, "from_data_path", lambda *a, **k: None)
+    monkeypatch.setattr(hh.variant_power.VariantTargets, "read", lambda *a, **k: targets)
+    monkeypatch.setattr(hh.vehicle_emissions, "read", lambda *a, **k: codes)
+    monkeypatch.setattr(hh.hsn_tsn.HsnTsnLookup, "from_data_path",
+                        lambda *a, **k: SimpleNamespace(original_fuels={}))
+    monkeypatch.setattr(hh.model_age, "match_models", lambda cars, *a: cars)
+    monkeypatch.setattr(hh.hsn_tsn, "attach_hsn_tsn", attach_hsn_tsn)
+    monkeypatch.setattr(hh.power, "attach_plug_in_power", lambda cars, *a, **k: cars)
+    return {
+        "fleet_holder_enabled": False,
+        "fleet_area_age_enabled": False,
+        "fleet_home_parking_charging_enabled": False,
+        "fleet_adac_catalogue_enabled": False,
+    }
+
+
+def test_stage_reports_dated_cross_age_exchange(tmp_path, _synthetic_b29_fleet):
+    off_path = tmp_path / "off"
+    off_path.mkdir()
+    off = _stub({**_synthetic_b29_fleet, "fleet_euro_cross_age_enabled": False}, path=off_path)
+    on = _stub(_synthetic_b29_fleet, path=tmp_path)
+    _, off_vehicles = hh.execute(off)
+    on_types, on_vehicles = hh.execute(on)
+    assert not list(off_path.iterdir())
+
+    baseline = off_vehicles.loc[off_vehicles.type_id.ne("default_car")]
+    result = on_vehicles.loc[on_vehicles.type_id.ne("default_car")]
+    assert baseline.kba_emission_status.tolist() == ["conflict", "conflict", "conflict", "unique_code"]
+    assert result.kba_emission_status.tolist() == ["unique_code", "unique_code", "conflict", "unique_code"]
+    assert result.euro.tolist() == ["euro6", "euro5", "euro5", "euro6"]
+    fixed = ["vehicle_id", "household_id", "age", "engine_power_kw", "kba_emission_groups", "euro_before_kba"]
+    pd.testing.assert_frame_equal(baseline[fixed], result[fixed])
+    assert set(on_vehicles.type_id) == set(on_types.type_id)
+    assert json.loads((tmp_path / "household_report.json").read_text(encoding="utf-8")) == {
+        "cars": 4, "covered": 4, "credited": 1, "credited_only": 1,
+        "conflicts_before": 3, "conflicts_after": 1, "blocked": 1, "moved": 2,
+        "frozen_generic_euro6": 0,
+        "changes": [
+            {"age_band": "10_to_14", "powertrain": "petrol", "from_group": "euro5",
+             "to_group": "euro6ab", "cars": 1},
+            {"age_band": "5_to_9", "powertrain": "petrol", "from_group": "euro6ab",
+             "to_group": "euro5", "cars": 1},
+        ],
+    }
+
+    output = tmp_path / "vehicles.xml.gz"
+    writer.write_vehicles(str(output), on_types, on_vehicles, on)
+    with gzip.open(output, "rb") as handle:
+        root = ET.parse(handle).getroot()
+    types = {row.get("id"): row.get("type") for row in root.findall(f"{MATSIM_NS}vehicle")}
+    assert types == dict(zip(on_vehicles.vehicle_id, on_vehicles.type_id))
+
+
+@pytest.mark.parametrize("bypass", ["fleet_kba_emissions_enabled", "fleet_consistency_v2",
+                                   "fleet_strict_engine_matching_enabled"])
+def test_stage_cross_age_switch_requires_active_b29(tmp_path, _synthetic_b29_fleet, bypass):
+    ctx = _stub({**_synthetic_b29_fleet, bypass: False}, path=tmp_path)
+    _, vehicles = hh.execute(ctx)
+    assert "kba_emission_status" not in vehicles
+    assert not list(tmp_path.iterdir())
 
 
 def test_residential_context_follows_household_and_keeps_unknowns():
@@ -337,6 +437,7 @@ def test_stage_execute_produces_valid_fleet(default_run):
     assert {"fleet_model_age.json", "plug_in_power_supplement.csv"} <= active.keys()
     assert "adac_catalogue.json" in active
     assert "fleet_emissions.json" in active
+    assert hh.validate(_stub({"fleet_euro_cross_age_enabled": False}))["fleet_inputs"] == active
     disabled = hh.validate(_stub({"fleet_kba_emissions_enabled": False}))["fleet_inputs"]
     assert disabled.keys() == active.keys() - {"fleet_emissions.json"}
     prior = hh.validate(_stub({"fleet_adac_catalogue_enabled": False}))["fleet_inputs"]
@@ -392,8 +493,8 @@ def test_legacy_consistency_path_skips_b29_even_with_electric_cars():
 
 
 @_needs_hsn_tsn_lookup
-def test_disabled_substage_keeps_b29_at_headline_resolution():
-    _, vehicles = hh.execute(_stub({"fleet_euro6_substage": False}))
+def test_disabled_substage_keeps_b29_at_headline_resolution(tmp_path):
+    _, vehicles = hh.execute(_stub({"fleet_euro6_substage": False}, path=tmp_path))
     cars = vehicles.loc[vehicles.type_id.ne("default_car")]
     assert cars.euro6_substage.eq(ft.EURO6_SUBSTAGE_NOT_APPLICABLE).all()
     assert not cars.kba_emission_groups.str.contains("euro6[a-z]").any()

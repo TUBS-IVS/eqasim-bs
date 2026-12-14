@@ -1014,6 +1014,8 @@ config:
   fleet_adac_catalogue_enabled: true
   # Match official fuels before engine selection and reconcile Euro groups within stock.
   fleet_kba_emissions_enabled: true
+  # Allow dated Euro label exchanges across age bands within the same stock.
+  fleet_euro_cross_age_enabled: true
   fleet_home_parking_charging_enabled: true
   # Apply regional MiD V2 A8, A9 and H10 margins before the paired parking and access draws.
   fleet_regional_parking_charging_enabled: true

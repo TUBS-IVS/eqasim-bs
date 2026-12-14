@@ -77,6 +77,7 @@ OFF-equivalence test only.
 from __future__ import annotations
 
 from dataclasses import replace
+import json
 import logging
 from pathlib import Path
 
@@ -669,6 +670,7 @@ def configure(context):
     context.config("fleet_model_age_matching_enabled", True)
     context.config("fleet_adac_catalogue_enabled", True)
     context.config("fleet_kba_emissions_enabled", True)
+    context.config("fleet_euro_cross_age_enabled", True)
     context.config("fleet_power_age_margins_enabled", True)
     context.config("fleet_regional_power_enabled", True)
     context.config("fleet_strict_engine_matching_enabled", True)
@@ -974,6 +976,7 @@ def execute(context):
     # brand/model columns; skipped (with a logged note) when brands are off so
     # the matcher never keys on empty brand/model strings. The match-tier rates
     # are logged by attach_hsn_tsn (no-silent-fallback rule).
+    report = None
     if hsn_tsn_attributes:
         if not model_brands:
             logger.info(
@@ -1029,8 +1032,13 @@ def execute(context):
                 # The regional power choice and the complete variant row are now final.
                 matches = evidence.for_cars(df_spec)
                 before = emission_evidence.labels(df_spec)
+                move_groups = None
+                if context.config("fleet_euro_cross_age_enabled"):
+                    move_groups = [m.move_groups for m in matches]
+                    report = {}
                 df_spec, df_vehicle_types = emission_assignment.reconcile(
-                    df_spec, [m.groups for m in matches], random_seed, size_map=size_map)
+                    df_spec, [m.groups for m in matches], random_seed, size_map=size_map,
+                    move_groups=move_groups, report=report)
                 evidence.audit(df_spec, matches, before, lookup.original_fuels)
                 del matches, before
             if strict:
@@ -1053,6 +1061,11 @@ def execute(context):
     # in-loop car-driver choice is routable (see _add_default_cars_for_non_owners).
     df_vehicle_types, df_vehicles = _add_default_cars_for_non_owners(
         df_vehicle_types, df_vehicles, df_persons)
+
+    if report is not None:
+        with (Path(context.path()) / "household_report.json").open("w", encoding="utf-8") as handle:
+            json.dump(report, handle, indent=2, sort_keys=True)
+            handle.write("\n")
 
     return df_vehicle_types, df_vehicles
 
