@@ -57,7 +57,9 @@ def _euro_cars(first="euro5", second="euro6ab", third="euro6d", fourth="euro6", 
         age=[12, 7, 2, 7, 12, 17], holder_type="private", holder_source_level="area",
         home_parking_type="garage", home_charging_access="no", main_charging_location="none",
         engine_power_kw=80.0, engine_power_ps=109.0, displacement_ccm=1200.0, fuel_detail="Benzin",
-        hsn="0603", tsn=list("ABCDEF"), hsn_tsn_match_tier="exact", power_source="stock",
+        hsn="0603", tsn=[f"AA{i}" for i in range(6)], hsn_tsn_match_tier="exact",
+        power_source=["mid_drive_age_assignment", "mid_drive_age_assignment", "mid_drive_age_engine",
+                      "mid_drive_age_engine", "mid_drive_age_assignment", "hsn_tsn_exact_no_overlap"],
         peak_power_kw=float("nan"), peak_power_source="", engine_power_basis="",
         euro_before_kba=["euro5", "euro6ab", "euro6d", "euro6", "other", "euro4"],
         catalogue_fuel="Benzin", kba_fuel_source="sv221", kba_fuel_code="0001",
@@ -237,9 +239,8 @@ def variant_pair():
     before = _euro_cars()
     after = _euro_cars(second="euro6d", third="euro6ab")
     for cars in (before, after):
-        cars.loc[:1, "power_source"] = "mid_drive_age_assignment"
         cars.loc[2, ["age_band", "age"]] = ["5_to_9", 7]
-        cars.loc[2, ["kba_emission_stages", "kba_emission_groups"]] = "euro6ab|euro6d"
+        cars.loc[2, ["kba_emission_stages", "kba_emission_groups"]] = ["euro6c|euro6d", "euro6ab|euro6d"]
         cars.loc[2, ["kba_emission_status", "kba_emission_code"]] = ["multiple_groups", ""]
     after.loc[0, ["hsn", "engine_power_ps", "displacement_ccm", "catalogue_fuel",
                   "kba_fuel_source"]] = ["1234", 108., 1199., "Petrol", "sv42+sv221"]
@@ -256,6 +257,8 @@ def variant_pair():
     (0, {"engine_power_kw": 80.00001}), (0, {"kba_fuel_code": "0002"}),
     (0, {"fuel_detail": "Diesel"}), (0, {"power_source": "mid_pooled_engine"}),
     (0, {"power_source": "mid_drive_age_unknown"}), (0, {"kba_emission_code": "36ZA"}),
+    (0, {"power_source": "mid_drive_age_assignment"}), (0, {"engine_power_ps": float("inf")}),
+    (1, {"displacement_ccm": float("-inf")}),
     (0, {"kba_emission_groups": "", "kba_emission_stages": "", "kba_emission_status": "no_code",
          "kba_emission_code": ""}),
     (1, {"tsn": None}), (1, {"catalogue_fuel": ""}),
@@ -276,10 +279,10 @@ def test_variant_pair_checks_both_arms_and_period_quality(variant_pair):
     before, after = variant_pair
     with pytest.raises(ValueError):  # ADR-0247 still forbids key changes.
         fleet.validate_euro_pair(before, after)
-    before.loc[0, "kba_period_source"] = "generation"
+    before.loc[0, ["kba_period_source", "power_source"]] = ["generation", "mid_drive_age_generation"]
     with pytest.raises(ValueError, match="period"):
         fleet.validate_euro_pair(before, after, variants=True)
-    before.loc[0, "kba_period_source"] = "assignment"
+    before.loc[0, ["kba_period_source", "power_source"]] = ["assignment", "mid_drive_age_assignment"]
     before.loc[0, "kba_emission_stages"] = "euro5"
     with pytest.raises(ValueError, match="groups"):
         fleet.validate_euro_pair(before, after, variants=True)
@@ -291,6 +294,52 @@ def test_variant_pair_preserves_adac_power_dates_within_assignment_period(varian
     before.loc[1, "power_source"] = "mid_drive_age_adac"
     assert before.loc[1, "kba_period_source"] == after.loc[1, "kba_period_source"] == "assignment"
     with pytest.raises(ValueError, match="power source"):
+        fleet.validate_euro_pair(before, after, variants=True)
+
+
+@pytest.mark.parametrize("period, suffix", [
+    ("assignment", "adac"), ("assignment+adac", "adac"), ("adac", "adac"),
+    ("generation", "generation"), ("engine", "engine"),
+])
+def test_variant_pair_checks_power_dates_even_in_off_arm(variant_pair, period, suffix):
+    before, after = variant_pair
+    after.loc[1, ["kba_period_source", "power_source"]] = [period, f"mid_drive_age_{suffix}"]
+    fleet.validate_euro_pair(before, after, variants=True)
+    after.loc[1, "power_source"] = "mid_drive_age_engine" if period == "assignment" else "mid_drive_age_assignment"
+    with pytest.raises(ValueError, match="power source"):
+        fleet.validate_euro_pair(after, after, variants=True)
+
+
+def test_variant_pair_requires_the_exact_code_and_model_floor_in_one_year(euro_pair):
+    before, after = euro_pair
+    for cars in (before, after):
+        cars.loc[0, "kba_emission_stages"] = "euro6ab"
+    # 2014 is both the last year in the band and the first allowed model year.
+    after.loc[0, "kba_emission_code"] = "36W0"
+    fleet.validate_euro_pair(before, after, variants=True)
+    after.loc[0, "kba_emission_code"] = "36Q0"  # Same stage, expires in 2013.
+    with pytest.raises(ValueError, match="year"):
+        fleet.validate_euro_pair(before, after, variants=True)
+    # Unchanged credit and the historical comparison retain their original semantics.
+    fleet.validate_euro_pair(after, after, variants=True)
+    fleet.validate_euro_pair(before, after)
+
+
+def test_variant_pair_checks_year_for_key_only_change(variant_pair):
+    before, after = variant_pair
+    for cars in (before, after):
+        cars.loc[0, ["age_band", "age"]] = ["5_to_9", 7]
+    after.loc[0, "kba_emission_code"] = "35A0"  # Expires before the 2015–2019 band.
+    with pytest.raises(ValueError, match="year"):
+        fleet.validate_euro_pair(before, after, variants=True)
+
+
+def test_variant_pair_requires_a_dated_raw_stage_for_the_selected_label(variant_pair):
+    before, after = variant_pair
+    # Euro 5 is possible in 2015. Only 6e was reported for the selected 6d group, from 2023.
+    after.loc[1, ["kba_emission_stages", "kba_emission_groups", "kba_emission_code",
+                  "kba_emission_status"]] = ["euro5|euro6e", "euro5|euro6d", "", "multiple_groups"]
+    with pytest.raises(ValueError, match="year"):
         fleet.validate_euro_pair(before, after, variants=True)
 
 

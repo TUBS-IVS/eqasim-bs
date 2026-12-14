@@ -27,7 +27,8 @@ from braunschweig.data.kba import fleet_tables, hsn_tsn, vehicle_emissions
 from braunschweig.synthesis.vehicles import age_assignment, emission_assignment, emission_evidence, power
 from braunschweig.synthesis.vehicles.age_income import MIN_CELL_WEIGHT
 from braunschweig.synthesis.vehicles.cars import household
-from braunschweig.synthesis.vehicles.variant_power import CUTS_KW, DRIVES, supports
+from braunschweig.synthesis.vehicles.fleet_sampling_de import EURO_INTRODUCTION_YEAR
+from braunschweig.synthesis.vehicles.variant_power import CUTS_KW, DRIVES, registration_window, supports
 from scripts.build_mid_age_by_segment_status import SURVEY_YEAR, _AGE_BINS, _BAUJ_MAX, _BAUJ_MIN
 from scripts.build_mid_power import MIN_HOUSEHOLDS, SOURCE_NAME, _read_cars
 
@@ -330,7 +331,29 @@ def _euro_conflicts(cars, labels):
     return conflicts
 
 
-def _variant_keys(before, after):
+def _check_variant_years(cars, labels, changed):
+    """Check possible code years for moves. The replay lacks key-specific offering years."""
+    fields = ["age_band", "euro_class", "kba_emission_stages", "kba_emission_code"]
+    moves = cars.loc[changed, fields].assign(label=labels[changed])
+    for band, headline, raw, code, label in moves.drop_duplicates().itertuples(index=False, name=None):
+        lower, upper = registration_window(band)
+        lower = max(lower, EURO_INTRODUCTION_YEAR[headline] - 1)
+        stages = raw.split("|")
+        # Without a unique code, only reported raw stages may support the label.
+        candidates = (code,) if code else emission_evidence.DOCUMENTED
+        for candidate in candidates:
+            stage, cutoff = vehicle_emissions.STAGES[candidate]
+            group = emission_evidence.POOLED.get(stage, stage)
+            if stage not in stages or not supports((group,), label):
+                continue
+            first = max(lower, emission_evidence.DOCUMENTED[candidate])
+            if first <= upper and (cutoff is None or first <= cutoff):
+                break
+        else:
+            raise ValueError(f"No common registration year for {band}, {label}, {code or raw}")
+
+
+def _variant_keys(before, after, covered):
     """Allow a new catalogue record only on a changed HSN/TSN at fixed kW."""
     for cars in (before, after):
         if cars.hsn.isna().any() or cars.tsn.isna().any() or cars.hsn.eq("").any() or cars.tsn.eq("").any():
@@ -341,21 +364,27 @@ def _variant_keys(before, after):
         if not before.loc[retained, column].equals(after.loc[retained, column]):
             raise ValueError(f"Changed {column} without a key change")
     fields = [*VARIANT_CHANGES, "fuel_detail", "kba_fuel_code"]
+    # ADAC years inside the assignment interval affect only the power date.
+    suffixes = {"assignment": ("_assignment", "_adac"), "assignment+adac": ("_adac",),
+                "adac": ("_adac",), "engine": ("_engine",), "generation": ("_generation",)}
     for cars in (before, after):
         rows = cars.loc[changed, fields]
         if rows.isna().any().any() or rows.eq("").any().any():
             raise ValueError("Incomplete B29 variant record")
+        if not np.isfinite(rows[["engine_power_ps", "displacement_ccm"]]).all().all():
+            raise ValueError("Non-finite catalogue PS or displacement")
+        dates = cars.loc[covered, ["kba_period_source", "power_source"]].drop_duplicates()
+        for period, power_source in dates.itertuples(index=False, name=None):
+            if not isinstance(power_source, str) or not power_source.endswith(suffixes.get(period, ())):
+                raise ValueError(f"Inconsistent B29 period {period} and power source {power_source}")
     source = before.loc[changed, "kba_period_source"]
     target = after.loc[changed, "kba_period_source"]
-    dates = {"assignment", "adac", "engine", "generation"}
-    if not (target.isin(dates | {"assignment+adac"}) & (source.eq(target) | source.eq("assignment"))).all():
+    if not (source.eq(target) | source.eq("assignment")).all():
         raise ValueError("Invalid B29 period source change")
-    # B26/B28 power provenance has a single date suffix, even for combined B29 evidence.
     for old, new in zip(before.loc[changed, "power_source"], after.loc[changed, "power_source"]):
         if old != new:
             prefix, _, suffix = old.rpartition("_")
-            base, _, date = new.rpartition("_")
-            if not prefix or prefix != base or suffix != "assignment" or date not in dates:
+            if not prefix or prefix != new.rpartition("_")[0] or suffix != "assignment":
                 raise ValueError("Only the assignment date suffix may change in a power source")
     return changed
 
@@ -388,7 +417,7 @@ def validate_euro_pair(before: pd.DataFrame, after: pd.DataFrame, *, variants=Fa
     covered = conventional & evidence
     old, new = emission_evidence.labels(before), emission_evidence.labels(after)
     moved = old.ne(new)
-    key_changes = _variant_keys(before, after) if variants else False
+    key_changes = _variant_keys(before, after, covered) if variants else False
     changed = moved | key_changes
     frozen = ~covered
     if before.euro6_substage.isin(fleet_tables.EURO6_SUBSTAGE_LABELS).any():
@@ -402,6 +431,8 @@ def validate_euro_pair(before: pd.DataFrame, after: pd.DataFrame, *, variants=Fa
     final = _euro_conflicts(after, new) & covered
     if (changed & final).any():
         raise ValueError("Changed a vehicle to an unsupported key and Euro label combination")
+    if variants:
+        _check_variant_years(after, new, changed)
 
     counts = pd.DataFrame(dict(covered=covered, conflicts_before=previous, conflicts_after=final,
                                improvements=previous & ~final, regressions=~previous & final,
