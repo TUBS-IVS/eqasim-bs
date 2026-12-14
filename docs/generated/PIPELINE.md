@@ -7,7 +7,7 @@
 Extracted from the ACTUAL synpp dependency graph (`docs/registry/dag/production.json`,
 `synpp.run(dryrun=True)` over `configs/base_bs.yml` + `configs/overlays/test_100pct.yml`).
 
-Run targets: `braunschweig.analysis.analysis_suite`, `braunschweig.analysis.cordon_validation`, `braunschweig.analysis.simwrapper_export`, `braunschweig.analysis.synthesis.commute_distance_by_kreis`, `braunschweig.analysis.synthesis.departure_time_vs_srv`, `braunschweig.analysis.synthesis.plan_structure_vs_srv`, `braunschweig.analysis.synthesis.student_flows`, `braunschweig.analysis.synthesis.student_out_commuters`, `braunschweig.analysis.synthesis.students_vs_srv`, `braunschweig.analysis.synthesis.work_participation_by_kreis`, `braunschweig.analysis.verbindungen_validation`, `matsim.output`, `synthesis.output`; 111 stages, 357 dependencies.
+Run targets: `braunschweig.analysis.analysis_suite`, `braunschweig.analysis.cordon_validation`, `braunschweig.analysis.simwrapper_export`, `braunschweig.analysis.synthesis.commute_distance_by_kreis`, `braunschweig.analysis.synthesis.departure_time_vs_srv`, `braunschweig.analysis.synthesis.plan_structure_vs_srv`, `braunschweig.analysis.synthesis.student_flows`, `braunschweig.analysis.synthesis.student_out_commuters`, `braunschweig.analysis.synthesis.students_vs_srv`, `braunschweig.analysis.synthesis.work_participation_by_kreis`, `braunschweig.analysis.synthesis.work_time_classes_vs_srv`, `braunschweig.analysis.verbindungen_validation`, `matsim.output`, `synthesis.output`; 114 stages, 373 dependencies.
 
 ## Model-area flow (condensed)
 
@@ -126,6 +126,7 @@ flowchart LR
 | `braunschweig.analysis.synthesis.student_out_commuters` | analysis | x | -- | -- |
 | `braunschweig.analysis.synthesis.students_vs_srv` | analysis | x | -- | -- |
 | `braunschweig.analysis.synthesis.work_participation_by_kreis` | validation | x | -- | -- |
+| `braunschweig.analysis.synthesis.work_time_classes_vs_srv` | analysis | x | -- | -- |
 | `braunschweig.analysis.verbindungen_validation` | validation | x | -- | -- |
 | `braunschweig.data.alkis` | spatial | x | x | x |
 | `braunschweig.data.bbsr.regiostar` | spatial | x | x | x |
@@ -156,6 +157,7 @@ flowchart LR
 | `braunschweig.data.mid.references` | validation | -- | -- | x |
 | `braunschweig.data.mid.zones` | behavior | -- | -- | x |
 | `braunschweig.data.osm` | spatial | x | x | x |
+| `braunschweig.data.schools.adult_learning_venues` | education | x | x | -- |
 | `braunschweig.data.schools.facilities` | education | x | x | -- |
 | `braunschweig.data.schools.kita_facilities` | education | x | x | -- |
 | `braunschweig.data.schools.university_facilities` | education | x | x | -- |
@@ -181,6 +183,7 @@ flowchart LR
 | `braunschweig.synthesis.cordon_gates` | cordon | x | x | -- |
 | `braunschweig.synthesis.day_absence.absence_stage` | behavior | x | -- | -- |
 | `braunschweig.synthesis.incommuters` | cordon | x | x | -- |
+| `braunschweig.synthesis.locations.dwelling_slots` | secondary | x | -- | -- |
 | `braunschweig.synthesis.locations.education_gravity` | education | x | x | -- |
 | `braunschweig.synthesis.locations.secondary_candidates` | secondary | x | -- | -- |
 | `braunschweig.synthesis.portal_trips.anchors` | cordon | x | -- | -- |

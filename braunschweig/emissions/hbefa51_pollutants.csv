@@ -11,5 +11,38 @@ N2O,N2O,g/vehkm,identity,
 NMHC,NMHC,g/vehkm,identity,
 NO2,NO2,g/vehkm,identity,
 NOx,NOx,g/vehkm,identity,
+NH3,NH3,g/vehkm,identity,
+Benzene,Benzene,g/vehkm,identity,
 PM10-ex,PM,g/vehkm,renamed,"exhaust PM10; HBEFA 4.2 called it PM (help file 5.1)"
-PM10-nx,PM (non-exhaust),g/vehkm,ASSUMPTION_unverified,"non-exhaust PM10 (tyre, brake, road abrasion); name pair to be confirmed against the 5.1 list Pollutant definitions"
+PM10-nx,PM (non-exhaust),g/vehkm,ASSUMPTION_unverified,"non-exhaust PM10 (tyre, brake, road abrasion, resuspension); name pair to be confirmed against the 5.1 list Pollutant definitions"
+PM2.5-ex,PM2.5,g/vehkm,ASSUMPTION_unverified,"exhaust PM2.5; the contrib's PM2_5 is the exhaust part next to PM2_5_non_exhaust"
+PM2.5-nx,PM2.5 (non-exhaust),g/vehkm,ASSUMPTION_unverified,non-exhaust PM2.5
+BC-ex,BC (exhaust),g/vehkm,renamed,black carbon from the exhaust
+BC-nx,BC (non-exhaust),g/vehkm,renamed,black carbon from abrasion
+PN23-ex,PN,#/vehkm,ASSUMPTION_unverified,"exhaust particle number above 23 nm; the contrib has one PN component"
+Pb,,g/vehkm,incomplete_in_export,"no row for the CNG, LNG and LPG sub-segments (export of 2026-12-10); the contrib's Pb would get a wrong average, so it is not converted"
+SO2,,g/vehkm,incomplete_in_export,"no row for the CNG, LNG and LPG sub-segments (export of 2026-12-10); not converted"
+PM10-nx-brake,,g/vehkm,not_in_contrib,part of PM10-nx; the contrib has no component for it
+PM10-nx-resusp,,g/vehkm,not_in_contrib,part of PM10-nx
+PM10-nx-road,,g/vehkm,not_in_contrib,part of PM10-nx
+PM10-nx-tyre,,g/vehkm,not_in_contrib,part of PM10-nx
+PM2.5-nx-brake,,g/vehkm,not_in_contrib,part of PM2.5-nx
+PM2.5-nx-resusp,,g/vehkm,not_in_contrib,part of PM2.5-nx
+PM2.5-nx-road,,g/vehkm,not_in_contrib,part of PM2.5-nx
+PM2.5-nx-tyre,,g/vehkm,not_in_contrib,part of PM2.5-nx
+PN23-nx,,#/vehkm,not_in_contrib,the contrib has no non-exhaust particle number
+PN23-nx-brake,,#/vehkm,not_in_contrib,part of PN23-nx
+PN23-nx-resusp,,#/vehkm,not_in_contrib,part of PN23-nx
+PN23-nx-road,,#/vehkm,not_in_contrib,part of PN23-nx
+PN23-nx-tyre,,#/vehkm,not_in_contrib,part of PN23-nx
+Cd-ex,,g/vehkm,not_in_contrib,
+Cd-nx,,g/vehkm,not_in_contrib,
+Zn-ex,,g/vehkm,not_in_contrib,
+Zn-nx,,g/vehkm,not_in_contrib,
+Toluene,,g/vehkm,not_in_contrib,
+Xylene,,g/vehkm,not_in_contrib,
+HCHO,,g/vehkm,not_in_contrib,
+CH3CHO,,g/vehkm,not_in_contrib,
+HNCO,,g/vehkm,not_in_contrib,
+HNO2,,g/vehkm,not_in_contrib,
+WE-pos,,Wh/vehkm,not_in_contrib,"positive wheel energy, not an emission"

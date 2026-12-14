@@ -77,6 +77,30 @@ def test_a_day_is_never_shifted_before_midnight_or_after_the_bound():
     assert result.report["actions"][P.ACTION_DAY_SHIFTED] == 0
 
 
+def test_a_night_day_is_probed_trip_by_trip_and_shifted_within_its_own_first_departure():
+    # A night day (issue #709) in the trip-wise arrays: home -> work at 20:30 arriving 21:30 (depart_home, arrive_work),
+    # work -> home at 00:15 arriving 01:15 (depart_work, arrive_home). The timetable serves every departure but 00:15.
+    # The day's first departure is the morning one, so an earlier shift would leave before midnight: it moves later.
+    seen = []
+
+    def probe(tasks):
+        seen.append(tasks.copy())
+        served = tasks["departure_time"] != 0.25 * H
+        return pd.Series(served.to_numpy(), index=tasks["identifier"].astype(str).to_numpy())
+
+    dh, aw, dw, ah = _days([(20.5, 21.5, 0.25, 1.25)])
+    result = P.resolve_pt_days(
+        person_ids=np.array([100]), is_pt=np.array([True]), home_xy=np.zeros((1, 2)), work_xy=np.ones((1, 2)) * 1000.0,
+        depart_home_s=dh, arrive_work_s=aw, depart_work_s=dw, arrive_home_s=ah, probe=probe,
+        shift_window_s=2 * H, shift_step_s=0.5 * H, bound_s=29 * H, night=np.array([True]))
+    assert list(result.actions) == [P.ACTION_DAY_SHIFTED]
+    np.testing.assert_array_equal(result.offsets_s, [1800.0])
+    first = seen[0].set_index("identifier")
+    assert first.loc["100:0:out", ["origin_x", "destination_x", "departure_time"]].tolist() == [0.0, 1000.0, 20.5 * H]
+    assert first.loc["100:0:ret", ["origin_x", "destination_x", "departure_time"]].tolist() == [1000.0, 0.0, 0.25 * H]
+    assert all((tasks["departure_time"] >= 0).all() for tasks in seen)
+
+
 def test_without_car_the_day_is_kept_and_counted_as_no_connection(caplog):
     result = _resolve([(7.0, 8.0, 23.9, 24.9)], _service_probe(5 * H, 21 * H), car_allowed=False)
     assert list(result.actions) == [P.ACTION_KEPT]

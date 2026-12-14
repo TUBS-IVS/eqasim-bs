@@ -1,0 +1,27 @@
+{
+  "task": "retail format table of the 2025 building evidence (issue #748)",
+  "rule": "scripts/build_retail_format_table.py, function classify_retail_building (port of r05 regional.py, whole-word flag patterns)",
+  "inventory_sha256": "c03d0ff0aca441850d9d53f1cab7127ff1d5b14c30ed68f5385ff70869834121",
+  "map_uses_sha256": "d9af91347394c4ac540c455bf729b838b0eb4b92db8c2119e97c1cb3e97b3dc7",
+  "delivery_sha256": "84af5b19bb36646923c08d4fc98b92215cc189b920874c182e3cbcbfdbc0e67f",
+  "rows": 39786,
+  "counts_retail_format": {
+    "kiosk": 279,
+    "bakery_counter": 268,
+    "fuel_shop": 345,
+    "none": 38894
+  },
+  "counts_size_class": {
+    "shopping_centre": 69,
+    "department_store": 15,
+    "grocery_large": 498,
+    "furniture": 64,
+    "default": 39140
+  },
+  "counts_flags": {
+    "outdoor_sales": 538,
+    "vacant_or_former": 148,
+    "large_grocery_format": 601,
+    "named_retail_use": 5287
+  }
+}

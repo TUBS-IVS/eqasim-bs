@@ -17,7 +17,7 @@ labels:
 skip_drafts: true
 
 # Paths whose changes can alter model behaviour, scientific output, the
-# verification gate, this review gate itself, or the rules every agent session
+# verification gate, this review gate itself, the merge gate (ADR-0237), or the rules every agent session
 # follows (CLAUDE.md and .claude/rules/ hold the push rule and the test gate).
 # Glob syntax: "**" matches across directories, "*" and "?" stay within one path
 # segment (not fnmatch semantics).
@@ -36,6 +36,8 @@ critical_paths:
   - ".github/workflows/**"
   - ".github/claude-review.yml"
   - ".github/claude-review-prompt.md"
+  - ".github/merge-gate.yml"
+  - "scripts/merge_gate.py"
 
 # Paths that never count towards the changed-line totals or the file count
 # (generated or machine-written; reviewing them costs tokens and finds nothing).
@@ -75,6 +77,8 @@ structure_paths:
   - ".github/workflows/**"
   - ".github/claude-review.yml"
   - ".github/claude-review-prompt.md"
+  - ".github/merge-gate.yml"
+  - "scripts/merge_gate.py"
 
 # Documentation and tests (claude-pr-review v1.5.0): their changed lines and files do not count towards
 # the deep tier's size thresholds; they still count for the full tier and are still reviewed.

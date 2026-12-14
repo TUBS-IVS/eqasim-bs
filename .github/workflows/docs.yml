@@ -15,6 +15,20 @@ on:
     branches: [ main ]
   pull_request:
     branches: [ main ]
+  # A merge queue waits for this required check on the queued merge commit (issue #797); the
+  # trigger does nothing while no merge queue is configured. The two steps below that compare
+  # with the base of a pull request run on the pull request only, which must be green before it
+  # can be queued.
+  merge_group:
+    types: [checks_requested]
+
+# New commits supersede earlier PR checks. Main and manual runs keep separate groups.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
 
 jobs:
   documentation-check:
@@ -32,7 +46,11 @@ jobs:
         # update them together with that snapshot.
         run: pip install "pyyaml==6.0.3" "pytest==9.1.1"
       - name: Generated views untouched by the pull request (ADR-0168)
-        if: github.event_name == 'pull_request' && github.head_ref != 'bot/generated-views'
+        if: >-
+          github.event_name == 'pull_request' &&
+          !(github.head_ref == 'bot/generated-views' &&
+            github.event.pull_request.head.repo.full_name == github.repository &&
+            github.event.pull_request.user.login == 'github-actions[bot]')
         run: python scripts/check_generated_views_untouched.py --base ${{ github.event.pull_request.base.sha }}
       - name: No server access data or credentials added (docs/codebase/notes/secret-scan.md)
         if: github.event_name == 'pull_request'

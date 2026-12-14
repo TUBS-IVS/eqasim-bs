@@ -28,6 +28,7 @@ from .config_keys import (
     KEY_EMPLOYMENT_STATUS_KREIS_CONTROL,
     KEY_PT_TICKET_NEVER_GROUP,
     KEY_STUDENT_EDUCATION_CONTROL,
+    KEY_STUDENT_EDUCATION_ROLE_SPLIT,
     KEY_STUDENT_SEASON_TICKET_CONTROL,
     KEY_STUDENT_WORK_LEG_CONTROL,
     KEY_WORK_BY_EMPLOYMENT_CONTROL,
@@ -108,7 +109,11 @@ def active_kreis_entries(context, source_name):
 
     The four student entries (A3 of the student design, ADR-0211) follow
     :func:`_apply_student_entry_rules`: with the student education switch on, the two hard
-    entries replace ``education_18plus`` by name; contradictory combinations raise.
+    entries replace ``education_18plus`` by name; contradictory combinations raise. With the
+    student education entry active and ``KEY_STUDENT_EDUCATION_ROLE_SPLIT`` true (ADR-0228), the
+    registered ``student_education_18_29`` is replaced IN PLACE by
+    ``kreis_attribute_control.STUDENT_EDUCATION_18_29_ROLE_ENTRY`` (same name, the eight role
+    categories); every consumer reads the categories of the returned entry.
 
     Returns the entries in REGISTRY order (economic_status first), so downstream
     catalog rendering and count-table merges are deterministic.
@@ -162,7 +167,33 @@ def active_kreis_entries(context, source_name):
             "braunschweig.population.popsim.education_participation_kreis_control are both 'on'. The "
             "age-range controls REPLACE the all-persons one (issue #368, ADR-0109); turn "
             "braunschweig.population.popsim.education_participation_kreis_control off.")
-    return _apply_student_entry_rules(active, {e.name for e in active}, _kac)
+    active = _apply_student_entry_rules(active, {e.name for e in active}, _kac)
+    return _apply_student_education_role_split(context, active, _kac)
+
+
+def _apply_student_education_role_split(context, active, kac):
+    """``active`` with ``student_education_18_29`` replaced by its role variant while
+    ``KEY_STUDENT_EDUCATION_ROLE_SPLIT`` is on (ADR-0228); ``active`` unchanged when the entry is not
+    active, in which case the key is not read. The value is a boolean or one of the texts "on" /
+    "true" / "off" / "false" (the toggle vocabulary of config views that turn YAML booleans into text,
+    e.g. scripts/evaluate_work_time_class_runs.py); anything else raises ``ValueError`` naming the key,
+    so a text is never read by its truthiness ("false" would be true)."""
+    if not any(entry.name == kac.STUDENT_EDUCATION_18_29 for entry in active):
+        return active
+    raw = context.config(KEY_STUDENT_EDUCATION_ROLE_SPLIT)
+    text = raw.strip().lower() if isinstance(raw, str) else None
+    if isinstance(raw, bool):
+        role_split = raw
+    elif text in ("on", "true"):
+        role_split = True
+    elif text in ("off", "false"):
+        role_split = False
+    else:
+        raise ValueError(f"{KEY_STUDENT_EDUCATION_ROLE_SPLIT} must be true or false, got {raw!r}")
+    if not role_split:
+        return active
+    return [kac.STUDENT_EDUCATION_18_29_ROLE_ENTRY if entry.name == kac.STUDENT_EDUCATION_18_29 else entry
+            for entry in active]
 
 
 def _apply_student_entry_rules(active, names, kac):

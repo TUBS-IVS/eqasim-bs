@@ -161,6 +161,24 @@ run, which costs nothing when popsim recomputes anyway. A possible recompute (`S
 early cutoff decides, or `EPHEMERAL`) into such a work dir is refused unless `--allow-popsim`;
 inside the run it is a warning.
 
+**PopulationSim's uv environment is synced before a run that may need it.** The popsim stage
+runs PopulationSim with `uv run --no-sync` in its project directory
+(`braunschweig.population.popsim.popsimprep_dir`, the tracked `environments/populationsim`,
+resolved inside the run's worktree), and first checks that environment against its `uv.lock`
+(`braunschweig.popsim.tool_version`). A fresh worktree from `setup` has no `.venv` there, so a
+run whose popsim recomputes failed at that check about 30 minutes in, after the stages before it
+(`PackageNotFoundError: ... populationsim`; hit on 2026-12-05 and 2026-12-11). Whenever
+`braunschweig.popsim.stage` is anything but `HIT` or absent, `gate` therefore asks the stage's
+own question first (`uv sync --frozen --check --offline` in that directory), with the uv the stage
+starts: `braunschweig.population.popsim.uv_path` exactly as configured (no `~` expansion; a bare
+name is looked up on the gate's own `PATH`, which lacks what the launch script adds, the conda
+env and `~/.local/bin`, so keep `uv_path` absolute as the base config does), so an unset or unstartable value is
+refused here instead of half an hour into the run. If the environment differs, `gate --write` runs `uv sync --frozen` there, logs it to
+`RUN_DIR/logs/popsim_uv_sync_<timestamp>.log`, checks again and records the result in `run.json`
+under `gate.popsim_environment`; a check-only `gate` only says that it would. The gate refuses
+(exit 1) when uv cannot be started, the check cannot run, the sync fails, or the project directory
+lies outside the run (a shared environment is synced only by hand).
+
 **Inputs are checked before launch.** `gate` runs `scripts/verify_braunschweig_inputs.py` in
 the worktree, with `--matsim` when MATSim stages are in the stage graph, and refuses missing
 required inputs (`--skip-input-check` to override). Local-only inputs added on `main` do not
@@ -191,7 +209,7 @@ A silent phase can be long; judge a stall by CPU, not by how old the log is.
 
 **Everything is recorded.** `run.json` holds refs, commits, bundle checksums, the cache source
 and its size, the shared checkouts before and after with any changes, the overlay source and
-its checksum, the gate list, logs and commits, and every launch with its PID, log and commits.
+its checksum, the gate list, logs and commits, the PopulationSim environment check or sync, and every launch with its PID, log and commits.
 Each entry carries the git blob id of the tool file that wrote it
 (`git log --all --find-object=<id>` finds the version). `run.json` and `run.yml` are written
 and read back, so a write that silently did not happen fails on the spot. A launched run.yml is

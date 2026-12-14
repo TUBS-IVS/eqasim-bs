@@ -44,6 +44,7 @@ inputs:
 - zensus2022_employed_by_age_kreis
 - student_level_table
 - srv2023_student_reference
+- education_role_mix
 features:
 - mid_passenger_availability
 - age_aware_composition
@@ -69,6 +70,7 @@ features:
 - shift_days
 decisions:
 - ADR-0121
+- ADR-0228
 - ADR-0002
 - ADR-0092
 - ADR-0106

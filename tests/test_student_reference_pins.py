@@ -22,8 +22,8 @@ import pytest
 
 from braunschweig.calibration.srv_distance_targets import WOLFSBURG_KREIS
 from braunschweig.calibration.srv_student_reference import (
-    AREA_BRAUNSCHWEIG, AREA_SURROUNDING, DESTINATION_TABLE, EDUCATION_LEG_BY_STATUS_TABLE,
-    HOME_AREAS, HOME_GROUP_BRAUNSCHWEIG, HOME_GROUP_NO_SITE, HOME_GROUP_SITE, MEAN_LABEL,
+    AREA_BRAUNSCHWEIG, AREA_SURROUNDING, DESTINATION_TABLE, EDUCATION_LEG_BY_ROLE_TABLE,
+    EDUCATION_LEG_BY_STATUS_TABLE, HOME_AREAS, HOME_GROUP_BRAUNSCHWEIG, HOME_GROUP_NO_SITE, HOME_GROUP_SITE, MEAN_LABEL,
     MODE_BY_E_HVM_5, PARAMETER_BY_AREA_TABLE, PARAMETER_TABLE, POST_MATSIM_TABLE,
     QUANTITY_DAILY_DISTANCE, QUANTITY_DAILY_TRAVEL_TIME, QUANTITY_MODE_ALL_LEGS,
     QUANTITY_MODE_EDUCATION_LEGS, YOUNG_ADULT_STATUS_TABLE, YOUNG_ADULT_STATUSES,
@@ -413,7 +413,8 @@ def test_education_destination_value_pins_20261126():
         "weight_sum"] == pytest.approx(428.7944169, rel=1e-9)
 
 
-PHASE3_TABLES = (PARAMETER_BY_AREA_TABLE, EDUCATION_LEG_BY_STATUS_TABLE)
+PHASE3_TABLES = (PARAMETER_BY_AREA_TABLE, EDUCATION_LEG_BY_STATUS_TABLE,
+                 EDUCATION_LEG_BY_ROLE_TABLE)
 
 
 @pytest.mark.parametrize("name", PHASE1_TABLES + PHASE3_TABLES)
@@ -528,6 +529,70 @@ def test_education_leg_by_student_status_value_pins_20261127():
     assert bs_status["n_with_leg_unweighted"] == int(exclusions[prefix + "n_with_control_definition"])
     assert bs_status["share"] == pytest.approx(
         float(exclusions[prefix + "share_control_definition"]), rel=1e-9)
+
+
+def test_education_leg_by_role_rows_and_partitions():
+    frame = _read(SRV, EDUCATION_LEG_BY_ROLE_TABLE)
+    roles = ("apprentice", "pupil", "other")
+    assert len(frame) == 2 * len(roles) + len(ZGB_KREISE) + 1
+    region = frame[(frame["code"] == REGION_ROW) & (frame["role"] != "non_student")]
+    assert len(region) == 2 * len(roles)
+    non_student = _row(frame, code=REGION_ROW, age_range="30plus", role="non_student")
+    parts = [_row(frame, code=REGION_ROW, age_range="30plus", role=role) for role in roles]
+    # the three roles are the regional non-students, which are the Kreis rows' sum
+    for column in ("n_unweighted", "n_with_leg_unweighted", "weight_sum", "weight_with_leg"):
+        assert sum(part[column] for part in parts) == pytest.approx(non_student[column])
+    kreise = frame[frame["level"] == "kreis"]
+    assert list(kreise["code"]) == ZGB_KREISE and set(kreise["role"]) == {"non_student"}
+    assert kreise["n_unweighted"].sum() == non_student["n_unweighted"]
+    assert kreise["n_with_leg_unweighted"].sum() == non_student["n_with_leg_unweighted"]
+    # an empty base is NaN, never 0 (no pupil of 30 or older, Wolfsburg is not surveyed)
+    for empty in (_row(frame, code=REGION_ROW, age_range="30plus", role="pupil"),
+                  _row(frame, code=WOLFSBURG_KREIS, role="non_student")):
+        assert empty["n_unweighted"] == 0 and np.isnan(empty["share"])
+        assert np.isnan(empty["share_formal_destination"])
+    assert (frame["n_with_leg_unweighted"] <= frame["n_unweighted"]).all()
+    for column in ("share", "share_formal_destination", "share_other_institution"):
+        assert _in_unit_interval(frame[column])
+    # the leg of a person is formal, other institution or both
+    filled = frame[frame["n_unweighted"] > 0]
+    assert (filled["share_formal_destination"] + filled["share_other_institution"]
+            >= filled["share"] - 1e-9).all()
+    for _, row in filled.iterrows():
+        assert row["se_share"] == pytest.approx(
+            np.sqrt(row["share"] * (1 - row["share"]) / row["n_effective"]), rel=1e-6, abs=1e-12)
+    # the regional non-students equal the other adults of the by-status table, age range by range
+    status = _read(SRV, EDUCATION_LEG_BY_STATUS_TABLE)
+    other_adult = _row(status, code=REGION_ROW, group="other_adult", age_range="30plus")
+    assert non_student["n_unweighted"] == other_adult["n_unweighted"]
+    assert non_student["n_with_leg_unweighted"] == other_adult["n_with_leg_unweighted"]
+    assert non_student["share"] == pytest.approx(other_adult["share"], rel=1e-9)
+
+
+def test_education_leg_by_role_value_pins_20261210():
+    frame = _read(SRV, EDUCATION_LEG_BY_ROLE_TABLE)
+    # (n, n with leg, share) of the region rows by (age range, role)
+    for (age_range, role), (n, n_leg, share) in {
+            ("18_29", "apprentice"): (167, 46, 0.31603821),
+            ("18_29", "pupil"): (166, 145, 0.8677374351),
+            ("18_29", "other"): (753, 21, 0.03275163072),
+            ("30plus", "apprentice"): (34, 12, 0.2886963402),
+            ("30plus", "other"): (12630, 172, 0.01335777436),
+            ("30plus", "non_student"): (12664, 184, 0.01407815434)}.items():
+        row = _row(frame, code=REGION_ROW, age_range=age_range, role=role)
+        assert (row["n_unweighted"], row["n_with_leg_unweighted"]) == (n, n_leg), (age_range, role)
+        assert row["share"] == pytest.approx(share, rel=1e-9), (age_range, role)
+    other = _row(frame, code=REGION_ROW, age_range="30plus", role="other")
+    assert other["share_formal_destination"] == pytest.approx(0.004403958538, rel=1e-9)
+    assert other["share_other_institution"] == pytest.approx(0.009108340185, rel=1e-9)
+    for code, (n, n_leg, share) in {
+            "03101": (2887, 44, 0.01303440489), "03102": (1278, 25, 0.01688865629),
+            "03151": (2537, 46, 0.02277575551), "03153": (1691, 16, 0.00994681599),
+            "03154": (1257, 16, 0.009747002218), "03157": (1685, 23, 0.0148630082),
+            "03158": (1329, 14, 0.008245638795)}.items():
+        row = _row(frame, code=code, age_range="30plus", role="non_student")
+        assert (row["n_unweighted"], row["n_with_leg_unweighted"]) == (n, n_leg), code
+        assert row["share"] == pytest.approx(share, rel=1e-9), code
 
 
 def test_control_definition_leg_shares_in_the_headers_value_pins_20261127():

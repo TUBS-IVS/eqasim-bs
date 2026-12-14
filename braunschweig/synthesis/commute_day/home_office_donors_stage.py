@@ -196,6 +196,9 @@ _HELPER_MODULES = (_donor_pool, _popsim_trips, _plan_validation, _trips_stage, _
 #: ``trips_stage`` hashes it: a renamed key or a changed declared default must not serve a
 #: donor pool built under the old option surface.
 _DEFERRED_HELPER_MODULE_NAMES = (
+    # Weekend diary matching reuses the RegioStaR-2 mapping.
+    "braunschweig.data.bbsr.regiostar",
+    "braunschweig.popsim.stratum",
     # plan_validation and trips read the MiD day placement (issue #709 cleanup, ADR-0220).
     "braunschweig.popsim.mid_day_placement",
     "braunschweig.popsim.stage.config_keys",

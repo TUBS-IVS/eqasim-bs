@@ -26,7 +26,7 @@ FEATURE_FLAGS_ON = [
     "secondary_distance_by_purpose",
     "secondary_shop_daily_split", "secondary_leisure_subtype_split",
     "secondary_other_subtype_split", "leisure_visit_building_potential",
-    "education_building_distribution", "education_gravity_enabled",
+    "education_building_distribution", "education_gravity_enabled", "education_adult_venues_enabled",
     "fleet_model_enabled", "fleet_model_brands", "fleet_hsn_tsn_attributes",
     # Fleet realism upgrade (issue #277, ADR-0081..ADR-0086). Guarded here so a
     # production-enabled feature can never quietly disappear from the resolved

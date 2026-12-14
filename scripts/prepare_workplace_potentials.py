@@ -103,6 +103,9 @@ DEFAULT_MAX_UNPLACED_SHARE = 0.01
 #: outside every polygon from a broken join (CRS or key mismatch), not a literature value.
 DEFAULT_MAX_NEAREST_MUNICIPALITY_SHARE = 0.02
 TARGET_TOLERANCE_RELATIVE = 1e-6
+# Review bounds of the common factor on the free buildings of a municipality (ASSUMPTION: a factor outside
+# this range deserves a look; it is a flag for review, not a validity limit).
+DEFAULT_FILL_FACTOR_REVIEW_BOUNDS = (0.5, 2.0)
 PINNED_COLUMNS = ["site_id", "ags", "building_ids", "headcount", "status",
                   "reference_year", "headcount_unit", "bound", "source", "note",
                   rules.LOWERING_ACCEPTED_COLUMN]
@@ -521,6 +524,14 @@ def _zones_without_target(delivered_path: Path, buildings: pd.DataFrame, municip
     return zones[["NO", "NAME", "ags"]].sort_values("NO").reset_index(drop=True)
 
 
+def fill_factor_flags(scale_free: pd.Series, low: float, high: float) -> pd.Series:
+    """Flag text per municipality: ``below_<low>``, ``above_<high>`` or empty (no factor, or inside the bounds)."""
+    flags = pd.Series("", index=scale_free.index, dtype=object)
+    flags[scale_free < low] = f"below_{low:g}"
+    flags[scale_free > high] = f"above_{high:g}"
+    return flags
+
+
 def _md_table(frame: pd.DataFrame, floats: str = "{:,.1f}") -> str:
     if frame.empty:
         return "(none)\n"
@@ -551,6 +562,11 @@ def _handover(context: dict) -> str:
     ledger = context["ledger"]
     problems = ledger[ledger["status"] != rules.STATUS_OK][
         ["ags", "municipality_name", "weight_before", "target", "status"]]
+    flagged = ledger[ledger["fill_factor_flag"] != ""][
+        ["ags", "municipality_name", "scale_free", "target", "weight_before", "fill_factor_flag"]]
+    no_total_areas = ledger[ledger["status"] == rules.STATUS_NO_TOTAL][
+        ["ags", "municipality_name", "weight_before"]]
+    fill_bounds = tuple(context["fill_factor_review_bounds"])
     n_primary, n_fallback = context["join_counts"]
     n_total = n_primary + n_fallback
     nearest = context["nearest"]
@@ -629,6 +645,18 @@ Unplaced targets: {context['unplaced_total']:,.1f}; municipalities `no_total`: {
 ## Zones whose delivered work target is zero
 
 {zone_text}
+## Fill factors for review and areas without a total
+
+Every municipality with status `ok` meets its work total (checked after the build, relative tolerance
+{TARGET_TOLERANCE_RELATIVE}). The common factor on its free buildings (`scale_free`) is flagged in
+`fill_factor_flag` of `municipality_ledger.csv` when it lies outside {fill_bounds[0]:g} to {fill_bounds[1]:g}
+(`--fill-factor-review-bounds`; a review flag, not an error). {len(flagged)} flagged:
+
+{_md_table(flagged)}
+Areas with status `no_total` (unincorporated areas without a municipal statistic) keep their delivered
+weight: {len(no_total_areas)} listed.
+
+{_md_table(no_total_areas)}
 ## Files
 
 `workplace_potentials.gpkg` (the release), `building_changes.csv`, `municipality_ledger.csv`,
@@ -641,7 +669,10 @@ tables are the reproducible part (identical inputs give identical bytes).
 """
 
 
-def run_release(args: argparse.Namespace) -> Path:
+def run_release(args: argparse.Namespace, *, published_dir: Path = None,
+                published_potentials: Path = None, published_pinned_sites: Path = None) -> Path:
+    """Build a release. A caller staging an enclosing release can supply the final paths of the inputs it
+    staged (the potentials and a merged pinned-sites table), which the release records instead of the staging ones."""
     out_dir = Path(args.out_dir)
     if out_dir.exists():
         raise FileExistsError(f"output directory exists: {out_dir}; a release is never overwritten "
@@ -735,6 +766,14 @@ def run_release(args: argparse.Namespace) -> Path:
     ledger["employees"] = ledger["ags"].map(svb.set_index("ags")["weight"]).astype("Int64")
     ledger["is_estimated"] = ledger["ags"].map(svb.set_index("ags")["estimated"]).fillna(False).astype(bool)
 
+    low, high = (float(b) for b in args.fill_factor_review_bounds)
+    if not 0 < low < high:
+        raise ValueError(f"--fill-factor-review-bounds needs 0 < LOW < HIGH, got {low} {high}")
+    ledger["fill_factor_flag"] = fill_factor_flags(ledger["scale_free"], low, high)
+    n_flagged = int((ledger["fill_factor_flag"] != "").sum())
+    LOG.info("[fill factors] %d of %d municipalities outside the review bounds %g to %g (flagged for review)",
+             n_flagged, len(ledger), low, high)
+
     no_building = ledger[ledger["status"] == rules.STATUS_NO_BUILDING]
     unplaced = no_building.groupby(no_building["ags"].str[:5])["target"].sum()
     # The bound is a share of the whole district total (the retained no_total weight included).
@@ -758,8 +797,8 @@ def run_release(args: argparse.Namespace) -> Path:
     ok = ledger[ledger["status"] == rules.STATUS_OK]
     relative = (ok["weight_after"] - ok["target"]).abs() / ok["target"]
     if (relative > TARGET_TOLERANCE_RELATIVE).any():
-        raise RuntimeError(f"municipal targets not met within {TARGET_TOLERANCE_RELATIVE}: "
-                           f"{ok.loc[relative > TARGET_TOLERANCE_RELATIVE, 'ags'].tolist()}")
+        raise RuntimeError(f"municipal work total not met within {TARGET_TOLERANCE_RELATIVE} (relative) for "
+                           f"municipalities (AGS) {ok.loc[relative > TARGET_TOLERANCE_RELATIVE, 'ags'].tolist()}")
     check_district_totals_reconcile(kreis_totals, kreise, controlled.groupby(controlled["kreis"])["weight"].sum(),
                                     unplaced)
     conflicts = rules.lower_bound_conflicts(controlled, pinned)
@@ -786,7 +825,9 @@ def run_release(args: argparse.Namespace) -> Path:
     staging.mkdir()
     try:
         _write_release(ReleaseContext(
-            args=args, out_dir=out_dir, delivered=delivered, release=release, controlled=controlled,
+            args=args, out_dir=published_dir or out_dir, published_potentials=published_potentials,
+            published_pinned_sites=published_pinned_sites,
+            delivered=delivered, release=release, controlled=controlled,
             ledger=ledger, targets=targets, pinned=pinned, kreis_totals=kreis_totals,
             no_total_by_kreis=no_total_by_kreis, delivered_by_kreis=delivered_by_kreis, unplaced=unplaced,
             totals_note=totals_note, started=started, no_total_ags=tuple(no_total_ags),
@@ -811,6 +852,7 @@ class ReleaseContext:
 
     args: argparse.Namespace
     out_dir: Path
+    published_potentials: Path | None
     delivered: gpd.GeoDataFrame
     release: gpd.GeoDataFrame
     controlled: pd.DataFrame
@@ -830,6 +872,13 @@ class ReleaseContext:
     municipality_names: pd.Series
     employees: MunicipalEmployees
     bounds_source: dict
+    published_pinned_sites: Path | None = None
+
+
+def _published_input_path(ctx: ReleaseContext, name: str):
+    """Final path of an input an enclosing release staged (None: the input's own path is recorded)."""
+    published = {"potentials": ctx.published_potentials, "pinned_sites": ctx.published_pinned_sites}.get(name)
+    return None if published is None else portable_path(published)
 
 
 def _write_release(ctx: ReleaseContext, staging: Path):
@@ -897,7 +946,8 @@ def _write_release(ctx: ReleaseContext, staging: Path):
                   "max_unplaced_share_of_district": args.max_unplaced_share,
                   "max_nearest_municipality_share": args.max_nearest_municipality_share,
                   "max_estimated_share": args.max_estimated_share,
-                  "max_unexplained_residual_share": args.max_unexplained_residual_share}
+                  "max_unexplained_residual_share": args.max_unexplained_residual_share,
+                  "fill_factor_review_bounds": [float(bound) for bound in args.fill_factor_review_bounds]}
     no_building = ledger[ledger["status"] == rules.STATUS_NO_BUILDING]
     zones = _zones_without_target(Path(args.potentials), controlled, targets)
     (staging / "HANDOVER.md").write_text(_handover({
@@ -906,7 +956,7 @@ def _write_release(ctx: ReleaseContext, staging: Path):
         "pinned": pinned.assign(municipality_name=pinned["ags"].map(municipality_names).fillna("")),
         "pinned_applied": applied_table, "ledger": ledger, "zones_without_target": zones,
         "join_counts": join_counts, "nearest": ctx.nearest, "employees": ctx.employees,
-        "bounds_source": ctx.bounds_source,
+        "bounds_source": ctx.bounds_source, "fill_factor_review_bounds": args.fill_factor_review_bounds,
         "unplaced_total": float(no_building["target"].sum()), "n_no_total": len(no_total_ags),
         "n_no_building": len(no_building)}), encoding="utf-8", newline="\n")
 
@@ -926,8 +976,11 @@ def _write_release(ctx: ReleaseContext, staging: Path):
         "script_modified_since_commit": dirty, "parameters": parameters,
         "municipalities_member": args.municipalities_member,
         "municipalities_layer": args.municipalities_layer,
-        "inputs": {name: file_record(Path(path), as_text=Path(path).suffix.lower() in TEXT_INPUT_SUFFIXES)
-                   for name, path in inputs.items()},
+        "inputs": {name: file_record(
+            Path(path),
+            recorded_path=_published_input_path(ctx, name),
+            as_text=Path(path).suffix.lower() in TEXT_INPUT_SUFFIXES,
+        ) for name, path in inputs.items()},
         "bounds_source": ctx.bounds_source,
         "municipal_employees": {
             "reference_date": ctx.employees.reference_date, "rows": int(len(ctx.employees.frame)),
@@ -1010,6 +1063,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--production-config", type=Path, default=DEFAULT_PRODUCTION_CONFIG,
                         help="production config whose config section owns the two bounds above "
                              "(default: %(default)s)")
+    parser.add_argument("--fill-factor-review-bounds", type=float, nargs=2, metavar=("LOW", "HIGH"),
+                        default=list(DEFAULT_FILL_FACTOR_REVIEW_BOUNDS),
+                        help="a municipality whose common factor on the free buildings (ledger column "
+                             "scale_free) lies below LOW or above HIGH is flagged in the ledger column "
+                             "fill_factor_flag and listed in HANDOVER.md for review; a review flag, never "
+                             "an error (default: %(default)s)")
     parser.add_argument("--out-dir", type=Path,
                         help="new directory of the release (default: <data>/braunschweig/buildings/"
                              "releases/<release-id>); must not exist")

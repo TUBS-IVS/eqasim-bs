@@ -8,8 +8,51 @@ P_TAET (employment), P_FSCHEIN (licence), hheink_gr1 (income groups), oek_status
 from __future__ import annotations
 
 import pandas as pd
+import pytest
 
+from braunschweig.data.education.student_flows_inputs import status_unknown
 from braunschweig.popsim import attributes as attr
+
+
+def test_diary_match_classes_preserve_role_employment_and_age_boundaries():
+    cases = [
+        (9, 0, "pupil", "0-5", False),
+        (9, 5, "pupil", "0-5", False),
+        (9, 6, "pupil", "6-9", False),
+        (9, 9, "pupil", "6-9", False),
+        (9, 10, "pupil", "10-13", False),
+        (9, 13, "pupil", "10-13", False),
+        (9, 14, "pupil", "14-17", False),
+        ("8", 17, "apprentice", "14-17", True),
+        (10, 18, "student", "18-19", False),
+        (1, 19, "other", "18-19", True),
+        (17, 20, "other", "20+", False),
+        ("99", 35, "unknown", "20+", False),
+        (None, 40, "unknown", "20+", False),
+        ("unreadable", 65, "unknown", "20+", False),
+    ]
+    index = pd.Index(range(30, 30 + len(cases)), name="respondent")
+    status, age, role, band, employed = zip(*cases)
+    status = pd.Series(status, index=index)
+    actual = attr.diary_match_classes(status, pd.Series(age, index=index))
+    expected = pd.DataFrame(
+        {"education_role": role, "education_age_band": band, "employed": employed}, index=index,
+    )
+    pd.testing.assert_frame_equal(actual, expected)
+    pd.testing.assert_series_equal(actual["education_role"].eq("unknown"), status_unknown(status),
+                                   check_names=False)
+
+    with pytest.raises(ValueError, match="HP_ALTER"):
+        attr.diary_match_classes(pd.Series([9]), pd.Series(["unreadable"]))
+
+
+def test_requires_driver_free_diary_uses_raw_licence_evidence_and_age_floor():
+    index = pd.Index([10, 20, 30, 40, 50, 60, 70, 80])
+    licence = pd.Series([1, 1, 2, 403, 9, 202, 404, pd.NA], index=index, dtype="Int64")
+    age = pd.Series([15, 16, 40, 16, 30, 25, 16, 30], index=index)
+    actual = attr.requires_driver_free_diary(licence, age)
+    expected = pd.Series([True, False, True, True, False, False, False, False], index=index)
+    pd.testing.assert_series_equal(actual, expected, check_names=False)
 
 
 def test_map_employed_from_p_taet():

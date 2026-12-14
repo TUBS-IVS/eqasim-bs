@@ -189,24 +189,31 @@ class _FakeContext:
         self.info[key] = value
 
 
-def test_completed_donor_stage_execute_returns_frames_and_writes_trace(tmp_path):
+@pytest.mark.parametrize("override", [None, False])
+def test_completed_donor_stage_execute_returns_frames_and_writes_trace(tmp_path, override):
+    from braunschweig.popsim.stage.config_keys import KEY_DONOR_MATCH_EDUCATION_ROLE
     (tmp_path / "mid").mkdir()
     _write_mid_attribute_fixture(tmp_path / "mid")
     cache = tmp_path / "cache"
     cache.mkdir()
-    ctx = _FakeContext(
-        {
-            "braunschweig.population.popsim.mid_raw_path": str(tmp_path / "mid"),
-            "random_seed": 1234,
-            "braunschweig.population.popsim.seed_day_filter": "default",
-            "braunschweig.population.popsim.weekend_plan_match": True,
-            "braunschweig.population.popsim.diary_plan_match": True,
-            "braunschweig.population.popsim.exclude_holiday_plan_sources": True,
-            "braunschweig.population.popsim.exclude_rbw_legs": True,
-            "braunschweig.population.popsim.drop_leading_arrive_home_leg": True,
-        },
-        cache,
-    )
+    wege_path = tmp_path / "mid" / "MiD2023_Wege.csv"
+    pd.read_csv(wege_path).assign(pkw_fmf=2).to_csv(wege_path, index=False)
+    values = {
+        "braunschweig.population.popsim.mid_raw_path": str(tmp_path / "mid"),
+        "random_seed": 1234,
+        "mid_passenger_availability": False,
+        "braunschweig.population.popsim.seed_day_filter": "default",
+        "braunschweig.population.popsim.weekend_plan_match": True,
+        "braunschweig.population.popsim.diary_plan_match": True,
+        "braunschweig.population.popsim.exclude_holiday_plan_sources": True,
+        "braunschweig.population.popsim.exclude_rbw_legs": True,
+        "braunschweig.population.popsim.drop_leading_arrive_home_leg": True,
+    }
+    if override is not None:
+        values[KEY_DONOR_MATCH_EDUCATION_ROLE] = override
+    configured = _RecordingConfigureContext(values)
+    cd.configure(configured)
+    ctx = _FakeContext(configured.calls | values, cache)
     result = cd.execute(ctx)
     assert len(result.households) > 0
     assert len(result.persons) > 0
@@ -216,6 +223,9 @@ def test_completed_donor_stage_execute_returns_frames_and_writes_trace(tmp_path)
     assert (cache / cd.DIARY_TRACE_FILE).is_file()
     # Build reports surfaced as run info.
     assert "member_completion_filled" in ctx.info
+    assert ctx.info["donor_match_education_role"] is (override is None)
+    if override is None:
+        assert "hh_jointly_observed" in pd.read_parquet(cache / cd.WEEKEND_TRACE_FILE)
     assert "seed_completeness_rate" in ctx.info
 
 
@@ -435,3 +445,31 @@ def test_completed_donor_configure_requires_a_student_warn_share_in_zero_one(val
     else:
         with pytest.raises(ValueError, match="donor_match_student_fallback_warn_share"):
             cd.configure(ctx)
+
+
+def test_completed_donor_uses_retained_wege_to_pair_whole_household(tmp_path):
+    _write_mid_attribute_fixture(tmp_path)
+    for table in ("Haushalte", "Personen", "Wege"):
+        path = tmp_path / f"MiD2023_{table}.csv"
+        frame = pd.read_csv(path)
+        frame = frame[frame["H_ID"] != 1].copy()
+        if table == "Personen":
+            frame.loc[(frame["H_ID"] == 3) & (frame["P_ID"] == 2), "P_FSCHEIN"] = 2
+        if table == "Wege":
+            frame["pkw_fmf"] = np.where(
+                (frame["H_ID"] == 2) & (frame["P_ID"] == 2), 3, 2,
+            )
+        frame.to_csv(path, index=False)
+
+    trace_path = tmp_path / "weekend.parquet"
+    result = cd.build_completed_donor(
+        tmp_path, random_seed=1234, seed_day_filter=None, weekend_plan_match_on=True,
+        donor_match_education_role=True, trace_path=trace_path,
+    )
+
+    trace = pd.read_parquet(trace_path).set_index(["H_ID", "P_ID"])
+    assert result.weekend_report.n_hh_matched == 1
+    assert result.diary_report.n_remapped == 0
+    assert trace.loc[(3, 2), "plan_source_P_ID"] == 1
+    assert trace.loc[(3, 1), "plan_source_P_ID"] == 2
+    assert trace.loc[(3, 2), "hh_jointly_observed"]

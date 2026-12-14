@@ -17,6 +17,7 @@ from pathlib import Path
 import pytest
 
 from braunschweig.emissions import hbefa51
+from braunschweig.emissions import table_keys
 from braunschweig.emissions.hbefa_tables import REQUIRED_COLUMNS
 from braunschweig.emissions.vehicle_types import resolve_vehicle_type
 from braunschweig.synthesis.vehicles import hbefa as fleet
@@ -132,9 +133,24 @@ def test_every_fleet_key_the_vehicle_stage_can_write_has_a_crosswalk_entry():
     assert not missing
 
 
+def test_pollutants_the_contrib_cannot_use_are_left_out_and_counted(tmp_path, monkeypatch):
+    _subset_crosswalk(monkeypatch, SMALL_CROSSWALK)
+    result = hbefa51.convert_warm(_write_export(tmp_path / "export.csv", pollutants=("NOx", "Zn-ex", "SO2")))
+    assert {row["Component"] for row in result.average} == {"NOx"}
+    rows_per_pollutant = 2 * len(PC_ROWS + HGV_ROWS)
+    assert result.report["pollutants_left_out"] == {
+        "SO2": {"status": "incomplete_in_export", "rows": rows_per_pollutant},
+        "Zn-ex": {"status": "not_in_contrib", "rows": rows_per_pollutant}}
+    assert result.report["converted_rows"] == rows_per_pollutant
+
+
 def test_the_committed_tables_name_only_known_pollutants_and_statuses():
     pollutants = hbefa51.load_pollutants()
     assert pollutants["EC"] == "FC_MJ" and pollutants["PM10-ex"] == "PM"
+    assert "Zn-ex" not in pollutants and hbefa51.load_dropped_pollutants()["Zn-ex"] == "not_in_contrib"
+    # Every committed contrib spelling is one the contrib parser accepts (replay of EmissionUtils.getPollutant).
+    for component in pollutants.values():
+        table_keys._component(component)
     assert {entry.status for entry in hbefa51.load_crosswalk()} <= {
         "identity", "renamed", "merged", "ASSUMPTION_unverified", "no_hbefa51_data"}
 
@@ -146,7 +162,7 @@ def test_a_crosswalk_subsegment_missing_from_the_export_is_refused(tmp_path, mon
 
 
 @pytest.mark.parametrize("kwargs, message", [
-    ({"pollutants": ("NOx", "WE-pos")}, "WE-pos"),
+    ({"pollutants": ("NOx", "XYZ-ex")}, "XYZ-ex"),
     ({"situations": ("URB/Local/50/Stop+go_II",)}, "level of service"),
     ({"gradient": "+2%"}, "gradient"),
     ({"ec_unit": "kWh/vehkm"}, "kWh/vehkm"),

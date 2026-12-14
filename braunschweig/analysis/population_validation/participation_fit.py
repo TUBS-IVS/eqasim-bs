@@ -756,13 +756,33 @@ def universe_participation_fit(trips: pd.DataFrame, persons_kreis: pd.DataFrame,
 STUDENT_TARGET_COLUMNS = ("ars5", "control", "category", "target_share")
 
 
-def _student_entry(name: str):
-    """The ``kreis_attribute_control.REGISTRY`` entry of a student entry; ``ValueError`` otherwise."""
+def _student_entry(name: str, role_split: bool = False):
+    """The ``kreis_attribute_control.REGISTRY`` entry of a student entry; ``ValueError`` otherwise.
+
+    With ``role_split`` the 18-to-29 education entry is its role variant
+    (``kac.STUDENT_EDUCATION_18_29_ROLE_ENTRY``, ADR-0228), the entry the run controlled."""
     if name not in kac.STUDENT_ENTRY_NAMES:
         raise ValueError(
             f"student participation fit: {name!r} is not a student entry "
             f"({sorted(kac.STUDENT_ENTRY_NAMES)}); the student targets file holds only those")
+    if role_split and name == kac.STUDENT_EDUCATION_18_29:
+        return kac.STUDENT_EDUCATION_18_29_ROLE_ENTRY
     return next(ctl for ctl in kac.REGISTRY if ctl.name == name)
+
+
+def _student_education_role_split_of(targets: pd.DataFrame) -> bool:
+    """Whether the run's student targets carry the role split (ADR-0228): the categories of its
+    18-to-29 education entry are the eight role categories. ``ValueError`` for any other set than
+    the role or the registered categories (the fit would score cells the run never controlled)."""
+    found = set(targets.loc[targets["control"] == kac.STUDENT_EDUCATION_18_29, "category"])
+    if not found or found == set(kac.STUDENT_EDUCATION_18_29_CATEGORIES):
+        return False
+    if found == set(kac.STUDENT_EDUCATION_18_29_ROLE_CATEGORIES):
+        return True
+    raise ValueError(
+        f"student_participation_fit: the categories {sorted(found)} of {kac.STUDENT_EDUCATION_18_29} in "
+        f"the student targets are neither {list(kac.STUDENT_EDUCATION_18_29_CATEGORIES)} nor the role "
+        f"categories {list(kac.STUDENT_EDUCATION_18_29_ROLE_CATEGORIES)}")
 
 
 #: Readings of ``has_pt_subscription``: the boolean itself, or its text when a CSV column with a
@@ -791,7 +811,7 @@ def _flatrate_flag(values: pd.Series) -> np.ndarray:
 
 
 def realised_student_participation(trips: pd.DataFrame, persons_kreis: pd.DataFrame,
-                                   controls=None) -> pd.DataFrame:
+                                   controls=None, role_split: bool = False) -> pd.DataFrame:
     """Per-Kreis realised share of each student entry (A3 of the student design, ADR-0211).
 
     Mirrors :func:`realised_universe_participation`: each entry is measured over its OWN age range
@@ -807,13 +827,16 @@ def realised_student_participation(trips: pd.DataFrame, persons_kreis: pd.DataFr
     ``persons_kreis`` must carry ``person_id``, ``ars5``, ``age`` and ``P_TAET``, plus
     ``has_pt_subscription`` when the ticket entry is measured (``KeyError`` naming what is absent;
     a missing or unrecognised value of it reads as no ticket and is counted, :func:`_flatrate_flag`).
-    ``controls``: the entry names to measure (default: all four). Returns ``ars5, control,
+    ``controls``: the entry names to measure (default: all four). ``role_split`` (ADR-0228): the
+    18-to-29 education entry is measured with its eight role categories, the role of a non-student
+    being its own ``P_TAET`` (8 apprentice, 9 pupil, every other value or a missing one other), by
+    ``kac.student_education_18_29_labels``, the rule of the seed. Returns ``ars5, control,
     category, realised_share, n_persons`` (``n_persons`` = the entry's universe in that Kreis); a
     Kreis without a member of an entry's universe has no row for it. An empty universe is logged
     as a WARNING. HONESTY CAVEAT: these targets steer the raking, so a good fit is convergence, not
     independent validation (module docstring).
     """
-    entries = [_student_entry(name) for name in
+    entries = [_student_entry(name, role_split) for name in
                (sorted(kac.STUDENT_ENTRY_NAMES) if controls is None else controls)]
     needed = ["person_id", "ars5", "age", "P_TAET"]
     if any(ctl.name == kac.STUDENT_SEASON_TICKET for ctl in entries):
@@ -840,9 +863,8 @@ def realised_student_participation(trips: pd.DataFrame, persons_kreis: pd.DataFr
 
     def labels_of(name: str) -> np.ndarray:
         if name == kac.STUDENT_EDUCATION_18_29:
-            return np.select([student & education, student, education],
-                             [kac.STUDENT_LABEL_STUDENT_EDU, kac.STUDENT_LABEL_STUDENT_NOEDU,
-                              kac.STUDENT_LABEL_OTHER_EDU], default=kac.STUDENT_LABEL_OTHER_NOEDU)
+            return kac.student_education_18_29_labels(taet.to_numpy(dtype=float), education,
+                                                      role_split=role_split)
         if name == kac.STUDENT_EDUCATION_30PLUS:
             return np.select([student, education],
                              [kac.STUDENT_LABEL_STUDENT, kac.STUDENT_LABEL_OTHER_EDU],
@@ -887,7 +909,9 @@ def student_participation_fit(trips: pd.DataFrame, persons_kreis: pd.DataFrame,
     targets = student_targets[list(STUDENT_TARGET_COLUMNS)].copy()
     targets["ars5"] = targets["ars5"].astype(str).str.zfill(5)
     controls = list(dict.fromkeys(targets["control"]))
-    realised = realised_student_participation(trips, persons_kreis, controls)
+    # The 18-to-29 entry is scored with the categories the run controlled (ADR-0228).
+    realised = realised_student_participation(trips, persons_kreis, controls,
+                                              role_split=_student_education_role_split_of(targets))
     merged = realised.merge(targets, on=["ars5", "control", "category"], how="left", indicator=True)
     unmatched = merged[merged["_merge"] == "left_only"]
     if not unmatched.empty:

@@ -9,6 +9,7 @@ roles:
 - reference_table
 used_by:
 - braunschweig.synthesis.commute_day.trips_day_stage
+- braunschweig.synthesis.incommuters
 acquisition:
   method: committed
   source: |
@@ -51,5 +52,5 @@ limitations: |
   are Wilson intervals on the Kish effective sample size, no bootstrap.
 
 notes: |
-  Part of the shift-days feature (issue #709). The counts, shares and the censored rate live in the
+  Part of the shift-days feature (issue #709). The in-commuter stage draws the morning departure of the night days of the commuters from outside from it, as the residents' night shift day does (ADR-0232). The counts, shares and the censored rate live in the
   committed table and its header, not here.

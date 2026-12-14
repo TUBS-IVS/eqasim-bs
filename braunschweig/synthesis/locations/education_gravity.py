@@ -189,6 +189,12 @@ def check_university_flow_settings(rule, day_absence_enabled, day_absence_studen
                          f"{KEY_DAY_ABSENCE_STUDENT_CELLS} false: the day absence would thin the students by age "
                          f"band while the flows count with the away share of their home area. Switch the cells on, "
                          f"the day absence off, or the flows off.")
+#: The switch of the adult learning venues (#746, ADR-0227) and the stage that holds them. ON (default) the adult
+#: education draw chooses among the venues (weighted by teaching places) instead of among schools and universities.
+#: The venue stage is imported by name only: its output is a DAG input, so its code is not in this stage's token.
+KEY_ADULT_VENUES_ENABLED = "education_adult_venues_enabled"
+DEFAULT_ADULT_VENUES_ENABLED = True
+ADULT_VENUES_STAGE = "braunschweig.data.schools.adult_learning_venues"
 _NDS_LEVELS = ("grundschule", "sekundar_1", "oberstufe", "bbs")
 # ``ADULT_EDUCATION`` (the level of the persons aged ``education_adult_min_age`` and older, #465, and of the
 # non-student adults on the ON path), ``BBS_ADULT``, ``age_to_level`` and the age bands live in
@@ -510,7 +516,7 @@ def _json_safe(value):
 
 
 def assign_education_locations(df_persons, df_nds, df_universities, df_kita, cfg, rng, university_flows=None,
-                               university_report=None):
+                               university_report=None, df_adult_venues=None):
     """Assign one education location to every person in ``df_persons``.
 
     df_persons:     GeoDataFrame[person_id, age, home_rs7, geometry(home)]
@@ -554,6 +560,12 @@ def assign_education_locations(df_persons, df_nds, df_universities, df_kita, cfg
                     (with ``destination_id`` and ``scope``).
     university_flows: :class:`UniversityFlowInputs` (ON path only; ignored OFF).
     university_report: a dict the ON path fills with the report of :func:`assign_university_flows`, or None.
+    df_adult_venues: the adult learning venues (``braunschweig.data.schools.adult_learning_venues``: GeoDataFrame
+                    ``[location_id, commune_id, capacity, ..., geometry]``, ``capacity`` the teaching-place weight) or
+                    None. With venues the persons of level ``adult_education`` choose among the venues ONLY (weight
+                    ``capacity``, slope and radius of the adult education keys, nearest venue beyond the radius,
+                    counted); with None the adults choose among schools and universities as before (#465). The
+                    adult draw takes one uniform number per person either way, so no other level moves.
     Returns DataFrame[person_id, commune_id, location_id, geometry]; with the switch ON also ``routed_level``
     (the level every person was placed on), ``destination_id`` and ``assignment_path`` (the persons of level
     ``university`` only; missing for the others).
@@ -694,7 +706,34 @@ def assign_education_locations(df_persons, df_nds, df_universities, df_kita, cfg
     # With the student flows ON (B1) the university buildings are NOT candidates: the students of those buildings
     # are placed by the university level, the other adults go to school buildings.
     sel = df[df["level"] == ADULT_EDUCATION]
-    if not sel.empty:
+    if not sel.empty and df_adult_venues is not None:
+        # #746 (ADR-0227): the adult learning venues are the only candidates, weighted by teaching places, with the
+        # same decay and radius; a venue at a school address is its own facility (``adult_<site>``). Beyond the radius
+        # of every venue the nearest one is taken and counted by ``assign_by_decay``. One uniform number per person,
+        # as with schools, so the levels drawn after the adults keep their place in the random stream.
+        if df_adult_venues.empty:
+            raise RuntimeError("[education_gravity] the adult learning venues are switched on but the table is empty")
+        choice = assign_by_decay(
+            _xy(sel), _xy(df_adult_venues), df_adult_venues["capacity"].to_numpy(),
+            slope=cfg["adult_education_slope"],
+            max_radius_km=cfg["adult_education_max_radius_km"], rng=rng,
+            label="education:adult_education",
+        )
+        picked = df_adult_venues.iloc[choice]
+        distance_km = np.hypot(*(_xy(picked) - _xy(sel)).T) / 1000.0
+        print("[education:adult_education] %d persons aged %d+ placed among %d adult learning venues (%s places, "
+              "slope %g per km, radius %g km): straight-line distance median %.1f km, mean %.1f km, p90 %.1f km" % (
+                  len(sel), _education_routing.ADULT_MIN_AGE if flows else cfg["adult_education_min_age"],
+                  len(df_adult_venues), df_adult_venues.attrs.get("weight_column", "capacity"), cfg["adult_education_slope"],
+                  cfg["adult_education_max_radius_km"], np.median(distance_km), distance_km.mean(),
+                  np.percentile(distance_km, 90)))
+        parts.append(pd.DataFrame({
+            "person_id": sel["person_id"].values,
+            "location_id": picked["location_id"].values,
+            "commune_id": picked["commune_id"].values,
+            "geometry": picked["geometry"].values,
+        }))
+    elif not sel.empty:
         candidate_frames = [
             pd.DataFrame({"location_id": df_nds["school_id"].values, "commune_id": df_nds["commune_id"].values,
                           "geometry": df_nds["geometry"].values, "kind": "school"}),
@@ -850,6 +889,11 @@ def configure(context):
     check_adult_education_settings(context.config("education_adult_min_age", 30),
                                    context.config("education_adult_slope", -0.15),
                                    context.config("education_adult_max_radius_km", 30.0))
+    # Adult learning venues (#746, ADR-0227): ON, the adult draw chooses among the committed venues (weighted by
+    # teaching places, same slope and radius) instead of among schools and universities; the venue keys live in the
+    # venue stage.
+    if context.config(KEY_ADULT_VENUES_ENABLED, DEFAULT_ADULT_VENUES_ENABLED):
+        context.stage(ADULT_VENUES_STAGE)
     context.config("education_gravity_max_iterations", 50)
     context.config("education_gravity_tolerance", 1e-3)
     # None (not {}) so synpp flatten() does not drop this key; per-RS7 dict is
@@ -1004,6 +1048,7 @@ def execute(context):
     df_nds = context.stage("braunschweig.data.schools.facilities")
     df_universities = context.stage("braunschweig.data.schools.university_facilities")
     df_kita = context.stage("braunschweig.data.schools.kita_facilities")
+    df_adult_venues = (context.stage(ADULT_VENUES_STAGE) if context.config(KEY_ADULT_VENUES_ENABLED) else None)
 
     # Attach home RegioStaR-7 code to each pupil via a spatial join with the
     # municipalities layer. The municipalities GeoDataFrame must share the same
@@ -1048,7 +1093,7 @@ def execute(context):
         university_report = {}
     out = assign_education_locations(
         df_persons, df_nds, df_universities, df_kita, cfg, rng, university_flows=university_flows,
-        university_report=university_report)
+        university_report=university_report, df_adult_venues=df_adult_venues)
     out = gpd.GeoDataFrame(out, geometry="geometry", crs=df_nds.crs)
 
     assert len(out) == len(df_persons), (

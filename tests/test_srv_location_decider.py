@@ -265,7 +265,9 @@ def test_validate_token_with_the_flag_off_is_the_plain_source_token_and_reads_no
     ctx, _ = _srv_validate_context(tmp_path, flag=False)
     token = sc.validate(ctx)
     assert "srv_location_type_files" not in token
-    assert token == sc.synpp_tokens.source_token(
+    # the installed solver identity is part of every token (issue #748); everything else is the source token
+    assert "chainsolvers" in token
+    assert {k: v for k, v in token.items() if k != "chainsolvers"} == sc.synpp_tokens.source_token(
         sc._HELPER_MODULES, sc._DEFERRED_HELPER_MODULE_NAMES, stage_label=sc.__name__ + ".validate()")
 
 

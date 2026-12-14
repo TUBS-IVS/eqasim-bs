@@ -1,0 +1,94 @@
+dataset: adult_education_venues
+title: Adult learning venues of the Braunschweig study area
+provider: own review of public sources (venue operators' pages, OpenStreetMap, the 2025 building release); the full review table stays local and is not committed
+vintage: |
+  Building baseline 31 December 2025. The evidence period of each row is in the column use_evidence_period
+  (documented use, dated 2025 use, or undated).
+geography: |
+  Points in EPSG:25832 inside the study area and its surroundings. One row per venue (site_id); district_code is
+  the Kreis key (5-digit ARS) of the teaching address.
+crs: EPSG:25832
+roles:
+- reference_table
+used_by:
+- braunschweig.data.schools.adult_learning_venues
+acquisition:
+  method: committed
+  source: |
+    Reduced by scripts/extract_adult_education_venues.py from the local review table; the header of both files
+    carries the SHA-256 of the two local inputs, the code commit and the as-of date. Only rows of the audiences
+    general, professional and restricted are kept. Not copied: school-register ids, register learner counts,
+    building footprints, building floor areas and reviewer notes. Copied as method_parameter, where the capacity
+    method needs it: a count of teaching rooms or groups, published seats, published places per course, and, for
+    the two rows of method net, the published teaching-room area in m2 (360 and 338); for the six rows of method
+    area the floor area is withheld and method_parameter is 0.
+  script: scripts/extract_adult_education_venues.py
+storage:
+  expected_path: eqasim-data/data/braunschweig/adult_education/adult_education_venues.csv
+  committed: true
+  local_only: false
+verification:
+  verifier_entry: B18
+  notes: |
+    Listed in scripts/verify_braunschweig_inputs.py as B18 (committed with the checkout). Pinned by
+    tests/test_adult_education_venues.py (contract validation, row and weight sums per audience, coordinate
+    bounds, and, when the local review table is present, a byte-level reproduction of both files). Both paths are
+    ignored by the catch-all eqasim-data/* rule, so they are committed with git add -f; the .gitignore comment lists
+    them. The sibling file adult_education_venue_sources.csv lists the source key, url and scope of every source a
+    kept row uses.
+requirements:
+  synthesis: not_needed
+  matsim: not_needed
+  production: required
+licensing:
+  license: ODbL 1.0 for OSM-based points (attribution "Map data (c) OpenStreetMap contributors"); the remaining rows are facts about public venues (name, address, coordinate) from the cited operator pages
+  restricted: false
+  redistribution: allowed
+  notes: |
+    ASSUMPTION: the operator-page facts are not protected content; no licence text of the individual pages was checked.
+limitations: |
+  The weights are a proxy for teaching places (rooms or area of the venue), not daily arrivals, and are
+  uncalibrated (weight_low and weight_high bracket the central choice_weight). Seven rows have evidence level
+  plausible and no external source key: they rest on the building-use classification of the 2025 building release.
+  Interest courses (for example dance or driving-safety courses), event-only sites and second-chance schools are
+  not included: they are not institutional education of the kind the adult education trip stands for, or their
+  attendance is not tied to a teaching place.
+notes: |
+  Issue #746. Legend of the table columns (one row per venue):
+  - site_id: stable id of the venue. For a venue linked to a footprint of the local building candidate r06 it is
+    the building id of that footprint; for an address-only or named-site point it is a prefixed OSM object id.
+    location_id: the facility id adult_<site_id> (see below).
+  - venue_name, venue_type (what is taught, for example language, vhs, hosted_course, advanced_vocational),
+    teaching_address (published address, may be empty), district_code (Kreis key, 5-digit ARS, of the address).
+  - audience: general (adult-education centres, language and family courses, hosted courses), professional
+    (vocational upgrading and professional development), restricted (staff-only, sector-specific or special-access
+    training). Interest courses, second-chance schools and event-only sites are not in the committed table.
+    The stage default uses general and professional (ADR-0227).
+  - venue_evidence: documented (a source states the teaching use) or plausible (no source states it; the row rests
+    on a mapped feature or the building-use classification). use_evidence_period: the period the evidence covers
+    (a year, a range, undated, or inventory / OSM-2025 for rows from the inventory or the OSM snapshot).
+    has_documented_use and has_dated_2025_use: the two flags derived from the evidence, including co-located uses.
+  - location_basis: how the point was placed. "r06 building" is a point inside the footprint of the building of the
+    local building candidate r06 (the sixth local revision of the building potentials after the production
+    release 2025b; the candidate and its footprints are not committed). "inside r06 footprint" means an address
+    or OSM object matched to that footprint; "reviewed r06 campus or building" is a point placed on an r06 campus or building chosen in the local venue review. Rows without r06 in this text carry a published address point or a
+    named OSM object and are less precise than a building point.
+  - x_25832, y_25832: the point in EPSG:25832.
+  - weight_low, choice_weight, weight_high: teaching places of the venue under a low, a central and a high
+    scenario (uncalibrated). choice_weight is the default attraction of the adult draw; the other two are
+    sensitivity bounds (check: low <= central <= high).
+  - capacity_method and method_parameter: how the three weights were derived and the one input the method needs.
+    rooms: method_parameter is the number of equivalent adult teaching groups; places = groups x 8 / 15 / 25
+    (low / central / high). seats: published seats (one value for all three weights). course and course_range:
+    published places per course (for course_range the central value of the published range, low and high are its
+    ends). net: published teaching-room area in m2 divided by 4.5 / 3.5 / 3.0 m2 per learner. area: 10 % / 20 % /
+    30 % of the floor area taken as teaching area, divided by 4.5 / 3.5 / 3.0 m2 per learner (floor area not
+    copied, method_parameter 0). small: a small music group or private tuition, 1 / 4 / 8 places per group.
+  - source_keys: whitespace-separated keys that join to adult_education_venue_sources.csv.
+  ASSUMPTION: the place values per room (8 / 15 / 25), the learner areas (4.5 / 3.5 / 3.0 m2), the teaching
+  fractions of the floor area (10 / 20 / 30 %) and the small-group values (1 / 4 / 8) are modelling choices of the
+  review, not observed values. Only the central 15 places per room has a local reference, a published German
+  course flyer for one course format; extending it to other formats is a modelling decision. The weights proxy
+  places attributable to adult teaching, not daily arrivals or simultaneous occupancy.
+  The facility id of a venue is adult_<site_id> (venue_location_id in
+  braunschweig/data/schools/adult_learning_venues.py).

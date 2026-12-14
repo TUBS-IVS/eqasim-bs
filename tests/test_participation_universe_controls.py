@@ -593,6 +593,8 @@ class _Ctx:
     def __init__(self, overrides):
         from braunschweig.popsim.stage import config_keys as ck
         self._v = {ck._KREIS_CONTROL_TOGGLE_KEY[n]: d for n, d in ck._KREIS_CONTROL_DEFAULT.items()}
+        # configure() declares the role split of the student education entry with its default too.
+        self._v[ck.KEY_STUDENT_EDUCATION_ROLE_SPLIT] = ck.DEFAULT_STUDENT_EDUCATION_ROLE_SPLIT
         self._v.update(overrides)
 
     def config(self, key):
@@ -1699,6 +1701,50 @@ def test_student_seed_columns_are_absent_when_no_student_entry_is_active(tmp_pat
         pd.testing.assert_frame_equal(
             persons_off.reset_index(drop=True),
             persons_on.drop(columns=list(_STUDENT_ENTRY_NAMES)).reset_index(drop=True))
+
+
+def _role_split_entries():
+    """``_student_entries()`` with the 18-to-29 entry replaced by its role variant (ADR-0228)."""
+    from braunschweig.popsim import kreis_attribute_control as kac
+    return [kac.STUDENT_EDUCATION_18_29_ROLE_ENTRY if entry.name == kac.STUDENT_EDUCATION_18_29 else entry
+            for entry in _student_entries()]
+
+
+# (person id, age, P_TAET, P_BKAT, P_FKARTE, W_ZWECK): apprentices (8), pupils (9), an employed
+# person (1) and a student (10), each with or without an education leg (W_ZWECK 3).
+_ROLE_FIXTURE = (
+    (31, 20, 8, 7, 8, 3), (32, 21, 8, 7, 8, 1), (33, 19, 9, 7, 8, 3), (34, 23, 9, 7, 8, None),
+    (35, 25, 1, 7, 8, 3), (36, 22, 10, 7, 3, 3))
+
+
+def test_seed_labels_by_role_and_education_day(tmp_path):
+    """The role follows the person's own P_TAET (8 apprentice, 9 pupil, every other non-student
+    other, 99 and missing included), the _edu / _noedu suffix the education day; students and the
+    30+ column are labelled as without roles. Both seed paths take the role split from the entries;
+    with the registered entry (switch off) apprentices and pupils stay other_* as before."""
+    from braunschweig.popsim.mid.participation import derive_student_status_seed_columns
+    names = {"student_education_18_29", "student_education_30plus"}
+    persons = pd.DataFrame({
+        "P_TAET": [8, 8, 9, 9, 1, 1, 99, 99, np.nan, np.nan, 10, 10], "HP_ALTER": 22,
+        "employment_status": "nicht_erwerbstaetig", "education_flag": ["edu", "noedu"] * 6})
+    with_roles = derive_student_status_seed_columns(persons, active_entry_names=names, role_split=True)
+    without = derive_student_status_seed_columns(persons, active_entry_names=names)
+    assert with_roles["student_education_18_29"].tolist() == [
+        "apprentice_edu", "apprentice_noedu", "pupil_edu", "pupil_noedu", "other_edu", "other_noedu",
+        "other_edu", "other_noedu", "other_edu", "other_noedu", "student_edu", "student_noedu"]
+    assert without["student_education_18_29"].tolist() == [
+        "other_edu", "other_noedu"] * 5 + ["student_edu", "student_noedu"]
+    assert with_roles["student_education_30plus"].tolist() == without["student_education_30plus"].tolist()
+
+    on = _student_seed_both_paths(tmp_path / "on", _ROLE_FIXTURE, entries=_role_split_entries())
+    off = _student_seed_both_paths(tmp_path / "off", _ROLE_FIXTURE)
+    for persons_on, persons_off in zip(on, off):
+        assert persons_on["student_education_18_29"].tolist() == [
+            "apprentice_edu", "apprentice_noedu", "pupil_edu", "pupil_noedu", "other_edu", "student_edu"]
+        assert persons_off["student_education_18_29"].tolist() == [
+            "other_edu", "other_noedu", "other_edu", "other_noedu", "other_edu", "student_edu"]
+        pd.testing.assert_frame_equal(persons_on.drop(columns="student_education_18_29"),
+                                      persons_off.drop(columns="student_education_18_29"))
 
 
 def test_student_seed_without_its_source_column_names_it():

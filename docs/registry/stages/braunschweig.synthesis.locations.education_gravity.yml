@@ -24,6 +24,7 @@ pipelines:
 production: true
 inputs:
 - student_od_balance
+- adult_education_venues
 features:
 - education_gravity
 - student_flows
@@ -31,6 +32,7 @@ decisions:
 - ADR-0024
 - ADR-0157
 - ADR-0213
+- ADR-0227
 notes: |-
   ON path of braunschweig.students.flows_enabled, the method is in ADR-0213 and the module docstrings of
   the two files above. New inputs of the stage on that path (declared only then): the trips (the observed
@@ -39,4 +41,7 @@ notes: |-
   [education routing] student status, [education:university] rows of T and allotment (primary and fallback
   counts with a warn share); the persons of a home Kreis without a row of T raise above a configured share
   (default 0). The university step writes education_university_report.json into the stage's
-  cache directory.
+  cache directory. With education_adult_venues_enabled (default on, ADR-0227) the adult draw chooses among
+  the adult learning venues of braunschweig.data.schools.adult_learning_venues by teaching-place weight and the
+  same distance decay (an adult beyond the radius gets the nearest venue, counted as fallback and logged); off,
+  the assignments are those of ADR-0157.

@@ -99,27 +99,19 @@ def _wege_with(columns):
     return pd.DataFrame({column: [index, index + 1] for index, column in enumerate(columns)})
 
 
-def test_drop_removes_the_listed_columns_and_keeps_every_other_column_in_order():
+def test_drop_preserves_the_legacy_off_columns_and_leaves_the_input_untouched():
     listed = list(unused.UNUSED_MID_WEGE_COLUMNS[:3])
     kept = ["H_ID", "P_ID", "W_ID", "W_ZWECK", "hvm_imp", "wegkm_imp"]
-    interleaved = [kept[0], listed[0], kept[1], kept[2], listed[1], kept[3], kept[4], listed[2],
-                   kept[5]]
+    interleaved = [kept[0], listed[0], kept[1], kept[2], listed[1], kept[3], kept[4],
+                   "pkw_fmf", listed[2], kept[5]]
     wege = _wege_with(interleaved)
+    before = wege.copy()
 
     narrowed = unused.drop_unused_mid_wege_columns(wege, log_tag="[test]")
 
-    assert list(narrowed.columns) == kept
-    pd.testing.assert_frame_equal(narrowed, wege[kept])
-
-
-def test_drop_leaves_the_input_frame_untouched():
-    columns = ["H_ID", unused.UNUSED_MID_WEGE_COLUMNS[0], "W_ID"]
-    wege = _wege_with(columns)
-    before = wege.copy()
-
-    unused.drop_unused_mid_wege_columns(wege, log_tag="[test]")
-
+    pd.testing.assert_frame_equal(narrowed, before[kept])
     pd.testing.assert_frame_equal(wege, before)
+    assert "pkw_fmf" not in unused.UNUSED_MID_WEGE_COLUMNS
 
 
 def test_drop_ignores_listed_columns_the_delivery_does_not_carry():

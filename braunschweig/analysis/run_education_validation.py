@@ -15,15 +15,14 @@ Usage (PowerShell, conda env ``eqasim`` activated)::
 from __future__ import annotations
 
 import argparse
-import glob
 import logging
-import os
-import pickle
 import sys
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
+
+from braunschweig.analysis.synpp_cache import load_cached_stage
 
 LOGGER = logging.getLogger("braunschweig.analysis.education_validation")
 
@@ -104,34 +103,27 @@ def level_summary(assignments):
 # ---------------------------------------------------------------------------
 
 
-def _load_stage(working_directory, stage_name):
-    """Load the most-recently-written synpp pickle for ``stage_name``.
+#: The cached stages the report requires (the suite gate checks them). synthesis.population.sampled is read too
+#: but optional: without it no home-to-school distance is measured, which the report logs at WARNING. The home
+#: stage is requested by its eqasim name; the PopulationSim
+#: configs alias it to ``braunschweig.synthesis.locations.home_cell`` (same schema: household_id,
+#: commune_id, home_location_id, geometry), which :mod:`braunschweig.analysis.synpp_cache` resolves.
+EDUCATION_ASSIGNMENT_STAGE = "braunschweig.synthesis.locations.education_gravity"
+SCHOOL_FACILITIES_STAGE = "braunschweig.data.schools.facilities"
+HOME_LOCATIONS_STAGE = "synthesis.population.spatial.home.locations"
+REQUIRED_STAGES = (EDUCATION_ASSIGNMENT_STAGE, SCHOOL_FACILITIES_STAGE, HOME_LOCATIONS_STAGE)
 
-    Pickle files are named ``<stage_name>__<hash>.p``; glob is used to find
-    them and the most recently modified one is returned.
+
+def _load_stage(working_directory, stage_name):
+    """Load the most-recently-written synpp pickle for ``stage_name`` (or its configured alias).
 
     Raises
     ------
     RuntimeError
-        If no pickle for the stage is found in ``working_directory``.
+        If no pickle for the stage (nor for the stage ``configs/base_bs.yml`` aliases it to) is found
+        in ``working_directory``, or if the cache holds both (``synpp_cache.find_cached_stage``).
     """
-    pattern = os.path.join(working_directory, f"{stage_name}__*.p")
-    hits = glob.glob(pattern)
-    # Fallback: some synpp versions use the bare name without hash suffix.
-    if not hits:
-        direct = os.path.join(working_directory, f"{stage_name}.p")
-        if os.path.exists(direct):
-            hits = [direct]
-    if not hits:
-        raise RuntimeError(
-            f"[run_education_validation] no cached pickle found for stage "
-            f"'{stage_name}' in '{working_directory}'.  "
-            f"Run the synpp pipeline first (stage must be complete)."
-        )
-    path = max(hits, key=os.path.getmtime)
-    LOGGER.info("Loading stage '%s' from %s", stage_name, path)
-    with open(path, "rb") as fh:
-        return pickle.load(fh)
+    return load_cached_stage(working_directory, stage_name)
 
 
 def _build(working_directory, sampling_rate, output_dir):
@@ -155,15 +147,9 @@ def _build(working_directory, sampling_rate, output_dir):
     output_dir.mkdir(parents=True, exist_ok=True)
 
     # --- Load cached stages. ---
-    assignments = _load_stage(
-        working_directory, "braunschweig.synthesis.locations.education_gravity"
-    )
-    facilities_raw = _load_stage(
-        working_directory, "braunschweig.data.schools.facilities"
-    )
-    homes = _load_stage(
-        working_directory, "synthesis.population.spatial.home.locations"
-    )
+    assignments = _load_stage(working_directory, EDUCATION_ASSIGNMENT_STAGE)
+    facilities_raw = _load_stage(working_directory, SCHOOL_FACILITIES_STAGE)
+    homes = _load_stage(working_directory, HOME_LOCATIONS_STAGE)
 
     # --- Normalise facilities to the expected schema. ---
     # The facilities stage returns a GeoDataFrame; we only need the tabular part.
@@ -232,6 +218,16 @@ def _build(working_directory, sampling_rate, output_dir):
             asgn_df["commute_km"] = np.nan
     else:
         asgn_df["commute_km"] = np.nan
+
+    # Fallback transparency: every branch above that cannot pair a home with a school leaves commute_km
+    # NaN, and level_summary drops those rows; report the measured share so a lost join is never silent.
+    n_measured = int(asgn_df["commute_km"].notna().sum())
+    measured_share = n_measured / max(len(asgn_df), 1)
+    LOGGER.log(logging.INFO if n_measured == len(asgn_df) else logging.WARNING,
+               "[education_validation] home-to-school distance: measured %d/%d assigned persons (%.1f%%), "
+               "missing %d (no person-household mapping from synthesis.population.sampled, no home point or no "
+               "school point)",
+               n_measured, len(asgn_df), 100.0 * measured_share, len(asgn_df) - n_measured)
 
     # Attach education level from facilities (location_id == school_id for NDS
     # levels; OSM-assigned location_ids use a different scheme but are still

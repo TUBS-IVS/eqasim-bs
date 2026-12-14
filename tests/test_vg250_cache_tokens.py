@@ -117,6 +117,13 @@ def _student_incommuters_inputs(data_path):
             for path in student_incommuters._flows_table_paths(_Defaults()).values()]
 
 
+def _incommuter_inputs(_data_path):
+    """The SrV morning-departure table that ``incommuters.validate`` digests with the night days on (the default):
+    at its default path, so the default key is the one under test (issue #709)."""
+    from braunschweig.synthesis.shift_days import night_return
+    return [night_return.DEFAULT_REFERENCE_PATH]
+
+
 def _student_flows_inputs(data_path):
     """The committed tables that ``student_flows.validate`` digests (default configuration)."""
     from braunschweig.analysis.synthesis import student_flows
@@ -146,12 +153,14 @@ READERS = (
     # The real-origin override is the only incommuters path that loads the archive. The floor
     # shares at the shift sites are switched off: with them on, validate parses three committed
     # floor tables (ADR-0225) that placeholders cannot stand in for, and they are not VG250 reads.
+    # The night days stay on (default): validate only checks that the morning-departure table exists and hashes
+    # its text, so a placeholder at the default path stands in for it.
     Reader("braunschweig.synthesis.incommuters",
            {**_CORDON_ON, "cordon_incommuter_real_origin": True, _INCOMMUTER_FLOOR_SHARES_KEY: False},
            off=({"cordon_enabled": False, _INCOMMUTER_FLOOR_SHARES_KEY: False},
                 {"cordon_enabled": True, "cordon_incommuter_real_origin": False,
                  _INCOMMUTER_FLOOR_SHARES_KEY: False}),
-           hashes_source=True),
+           hashes_source=True, input_files=_incommuter_inputs),
     # With the parent feature on, so the injection is active and validate digests the flows tables too.
     Reader("braunschweig.synthesis.student_incommuters", {**_CORDON_ON, "education_gravity_enabled": True},
            off=({"cordon_enabled": False},),

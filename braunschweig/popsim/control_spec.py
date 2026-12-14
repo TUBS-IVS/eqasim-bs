@@ -1286,7 +1286,9 @@ def full_catalog(include_tiers: Sequence[str] = ("tier0",), *, include_employmen
         appends that name when it is not already listed, so passing both is not double
         counted. Prefer ``kreis_control_names``.
     kreis_control_names:
-        Names of ``kreis_attribute_control.REGISTRY`` entries to render as GEO_KREIS
+        Names of ``kreis_attribute_control.REGISTRY`` entries, or ``KreisAttributeControl``
+        entries themselves (the stage's active entries, which may carry a substituted variant
+        such as the role split of ``student_education_18_29``, ADR-0228), to render as GEO_KREIS
         attribute controls (:func:`attribute_kreis_controls`). Empty means none. An
         unknown name raises rather than being skipped.
     fine_teen_age_bands:
@@ -1319,18 +1321,22 @@ def full_catalog(include_tiers: Sequence[str] = ("tier0",), *, include_employmen
     # knob (a list of REGISTRY entry names to render as GEO_KREIS controls). ``include_status_kreis``
     # is kept as a backward-compat alias for ``kreis_control_names=("economic_status",)`` so
     # existing callers/tests stay byte-identical.
+    # An item is a REGISTRY name or an entry itself: the stage passes its ACTIVE entries, so a
+    # substituted variant (the role split of student_education_18_29, ADR-0228) is rendered with
+    # its own categories instead of the registered ones.
     _kreis_names = list(kreis_control_names)
-    if include_status_kreis and "economic_status" not in _kreis_names:
+    if include_status_kreis and "economic_status" not in {getattr(n, "name", n) for n in _kreis_names}:
         _kreis_names.append("economic_status")
     if _kreis_names:
         from braunschweig.popsim.kreis_attribute_control import REGISTRY as _KREIS_REGISTRY
         _by_name = {c.name: c for c in _KREIS_REGISTRY}
-        _missing = [n for n in _kreis_names if n not in _by_name]
+        _missing = [n for n in _kreis_names if isinstance(n, str) and n not in _by_name]
         if _missing:
             raise ValueError(
                 f"full_catalog: unknown KREIS attribute control name(s) {_missing}; "
                 f"known entries are {sorted(_by_name)}.")
-        catalog.extend(attribute_kreis_controls([_by_name[n] for n in _kreis_names]))
+        catalog.extend(attribute_kreis_controls(
+            [_by_name[n] if isinstance(n, str) else n for n in _kreis_names]))
     return catalog
 
 

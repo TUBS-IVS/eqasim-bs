@@ -230,6 +230,9 @@ class _StageContext:
             "synthesis.population.spatial.secondary.locations": (realised, None),
             "braunschweig.synthesis.incommuters": {
                 "locations": incommuter_locations,
+                # the facilities stage takes the home and the work location by the purpose of the activity
+                "activities": pd.DataFrame({"person_id": ["ic_1", "ic_1"], "activity_index": [0, 1],
+                                            "purpose": ["home", "work"]}),
                 "persons": pd.DataFrame({"person_id": ["ic_1"], "household_id": ["ic_hh_1"]})},
             "braunschweig.synthesis.student_incommuters": {"locations": empty_secondary, "persons": pd.DataFrame()},
             "braunschweig.synthesis.cordon_gates": {"gates": _gates()},

@@ -20,6 +20,7 @@ import numpy as np
 import pandas as pd
 
 from .candidate_columns import VISIT_CANDIDATE_WARN_FACTOR, VISIT_POTENTIAL_COLUMN
+from .candidates import commune_of_points
 from .srv_location_types import (
     EXTERNAL_CATEGORY_ESCAPE_CATEGORIES,
     SRV_LEISURE_CATEGORIES,
@@ -404,7 +405,8 @@ def check_visit_pool_supply(candidates: gpd.GeoDataFrame) -> None:
 def append_landuse_candidates(candidates: gpd.GeoDataFrame,
                               df_landuse_points: gpd.GeoDataFrame,
                               layer_to_category: Dict[str, str],
-                              df_municipalities: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
+                              df_municipalities: gpd.GeoDataFrame,
+                              report: dict | None = None) -> gpd.GeoDataFrame:
     """Append one landuse grid-point candidate row per seeded point (issue #262).
 
     ``df_landuse_points`` is the output of
@@ -527,27 +529,17 @@ def append_landuse_candidates(candidates: gpd.GeoDataFrame,
     pts = df_landuse_points.copy()
     if pts.crs is not None and candidates.crs is not None and pts.crs != candidates.crs:
         pts = pts.to_crs(candidates.crs)
-    municipalities = df_municipalities
-    if (municipalities.crs is not None and candidates.crs is not None
-            and municipalities.crs != candidates.crs):
-        municipalities = municipalities.to_crs(candidates.crs)
-
     n_total = len(pts)
-    pts_indexed = gpd.GeoDataFrame(
-        {"_row": np.arange(n_total)}, geometry=pts.geometry.values, crs=candidates.crs)
-    joined = gpd.sjoin(
-        pts_indexed, municipalities[["commune_id", "geometry"]],
-        how="left", predicate="within",
-    ).drop(columns=["index_right"])
-    # A point exactly on a shared municipality border can match more than one
-    # polygon; keep the first match (deterministic row order) so every input
-    # point contributes at most one output row.
-    joined = joined.drop_duplicates(subset="_row", keep="first").set_index("_row")
-    commune_by_row = joined["commune_id"].reindex(range(n_total))
+    # Point-in-municipality join shared with the education escort facilities; a point on a
+    # shared border keeps its first match, so every input point contributes at most one row.
+    commune_by_row = commune_of_points(pts.geometry.values, df_municipalities, candidates.crs)
 
     kept_mask = commune_by_row.notna().to_numpy()
     n_kept = int(kept_mask.sum())
     n_dropped = n_total - n_kept
+    if report is not None:
+        # The stage report of braunschweig.synthesis.locations.secondary_candidates.
+        report["landuse_points"] = {"n_points": n_total, "n_kept": n_kept, "n_dropped_outside_municipality": n_dropped}
 
     kept_n = np.arange(n_total)[kept_mask]
     layer_kept = df_landuse_points["layer"].to_numpy()[kept_mask]

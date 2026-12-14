@@ -1,5 +1,6 @@
 """External Gemeinde centroids stay candidates only where the network and timetable reach (eqasim-bs#442)."""
 import logging
+import tempfile
 
 import geopandas as gpd
 import pytest
@@ -85,6 +86,10 @@ def test_the_deferred_helper_names_cover_the_portal_keys():
 # --------------------------------------------------------------------------- #
 # execute(): the ring is applied and observable
 # --------------------------------------------------------------------------- #
+#: Stage directory of the doubles below (removed at interpreter exit).
+_STAGE_DIRECTORY = tempfile.TemporaryDirectory(prefix="secondary_candidates_stage_")
+
+
 class _StubContext:
     def __init__(self, config, stages):
         self._config, self._stages = dict(config), dict(stages)
@@ -94,6 +99,10 @@ class _StubContext:
             return self._config[key]
         self._config[key] = default
         return default
+
+    def path(self):
+        # The stage writes its report (secondary_candidates_report.json) to the stage directory.
+        return _STAGE_DIRECTORY.name
 
     def stage(self, name):
         return self._stages[name]
