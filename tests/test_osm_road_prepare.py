@@ -254,7 +254,7 @@ def _attach_wolfsburg_exit(roads, source):
     roads.extend(exit_osm.findall("way"))
     # Synthetic connectors back to the pocket also give HBS an eligible residential road.
     for way_id, start, end in (("206", "1", "3396748195"), ("207", "262390719", "1"),
-                               ("208", "261861687", "1")):
+                               ("208", "261861687", "1"), ("209", "8", "5"), ("210", "5", "8")):
         connector = ET.SubElement(roads, "way", id=way_id)
         ET.SubElement(connector, "nd", ref=start)
         ET.SubElement(connector, "nd", ref=end)
@@ -298,6 +298,14 @@ def test_native_scenario_after_cut_freight_and_export(tmp_path, builder):
     ET.SubElement(outside, "nd", ref="107")
     ET.SubElement(outside, "tag", k="highway", v="primary")
     _attach_wolfsburg_exit(roads, source)
+    # Movement 16 -> 17 is a U-turn. With the restriction in place, connector
+    # 209 provides an in-cordon return path. Its reverse keeps link 17
+    # reachable from the south once 205 has been removed.
+    restriction = ET.SubElement(roads, "relation", id="301")
+    for kind, ref, role in (("way", "16", "from"), ("node", "8", "via"), ("way", "17", "to")):
+        ET.SubElement(restriction, "member", type=kind, ref=ref, role=role)
+    ET.SubElement(restriction, "tag", k="type", v="restriction")
+    ET.SubElement(restriction, "tag", k="restriction", v="no_u_turn")
     # Keep the through continuation for residents and reserve the right branch for legal truck routing.
     ET.SubElement(roads.find("way[@id='12']"), "tag", k="hgv", v="no")
     # Make the slowdown distinguishable at QSim's one-second resolution on the short pocket.
@@ -381,6 +389,10 @@ def test_native_scenario_after_cut_freight_and_export(tmp_path, builder):
     if builder == "sumo":
         assert read_param(config, "global", "coordinateSystem") == run_off.CRS
         assert network.findtext("attributes/attribute[@name='coordinateReferenceSystem']") == run_off.CRS
+        # 205 is removed outside the cordon. The surviving turn ban remains
+        # attached to the original directed pair through the mapper and cutter.
+        turns = final["16"].findtext("attributes/attribute[@name='disallowedNextLinks']")
+        assert turns and ["17"] in json.loads(turns)["car"]
         report = json.loads((root / "converted/supply_osm_report.json").read_text())
         passes = report["sumo"]["parameters"]["passes"]
         assert passes["berlin"]["freespeed_changed_links"] > 0
@@ -402,6 +414,11 @@ def test_native_scenario_after_cut_freight_and_export(tmp_path, builder):
     simulation, _ = stage(run, "run")
     events = _read_xml(simulation / "simulation_output/output_events.xml.gz")
     _check_qsim_routes(events, final, bus)
+    if builder == "sumo":
+        resident = [e.get("link") for e in events if e.get("vehicle") == "resident"
+                    and e.get("type") in ("vehicle enters traffic", "entered link")]
+        turns = list(zip(resident, resident[1:]))
+        assert ("16", "209") in turns and ("16", "17") not in turns
     _check_qsim_queues(events, final, lanes, bus)
 
 

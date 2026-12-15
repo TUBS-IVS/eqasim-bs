@@ -1,4 +1,6 @@
 from collections import Counter, defaultdict
+from contextlib import ExitStack
+import gzip
 import json
 import logging
 import os.path
@@ -8,12 +10,12 @@ import xml.etree.ElementTree as ET
 import matsim.runtime.pt2matsim as pt2matsim
 
 from braunschweig import synpp_tokens
-from braunschweig.matsim.scenario import osm_road_source, sumo_config
+from braunschweig.matsim.scenario import network_speed_cap, osm_road_attributes, osm_road_source, sumo_config
 
 # Helpers whose code this stage runs (ADR-0194): ``pt2matsim`` is a declared stage it runs as a library
 # (``pt2matsim.run``), so the DAG edge covers its output, not this code. The rest is what ``pt2matsim``
 # imports and runs (the Git, Java and Maven launchers and the JVM watchdog), hashed by name.
-_HELPER_MODULES = (pt2matsim, osm_road_source, sumo_config)
+_HELPER_MODULES = (pt2matsim, osm_road_source, sumo_config, osm_road_attributes, network_speed_cap)
 _DEFERRED_HELPER_MODULE_NAMES = (
     "matsim.runtime.git",
     "matsim.runtime.java",
@@ -80,6 +82,46 @@ def _sumo_mapper_config(content):
             + ET.tostring(root, encoding="unicode"))
 
 
+def _restore_turns(path, turns, mapped):
+    """pt2matsim 22.3 drops MATSim's typed turn attributes while rewriting links."""
+    if not turns:
+        return 0
+    for key, (pair, attribute) in turns.items():
+        if key not in mapped or mapped[key][0] != pair:
+            raise ValueError(f"Mapper dropped or moved restricted link {key!r}")
+        for mode, sequences in json.loads(attribute.text).items():
+            for sequence in sequences:
+                previous = None
+                for target in (key, *sequence):
+                    if target not in mapped or mode not in mapped[target][1]:
+                        raise ValueError(f"Mapper broke {mode} restriction from {key!r} at {target!r}")
+                    start, end = mapped[target][0]
+                    if previous is not None and previous != start:
+                        raise ValueError(f"Disconnected restriction from {key!r} at {target!r}")
+                    previous = end
+
+    def restore(link):
+        key = link.attrib["id"]
+        if key in turns:
+            _, attribute = turns[key]
+            attributes = link.find("attributes")
+            if attributes is None:
+                attributes = ET.SubElement(link, "attributes")
+            current = attributes.find("attribute[@name='disallowedNextLinks']")
+            if current is None:
+                attributes.append(attribute)
+            elif current.attrib != attribute.attrib or json.loads(current.text) != json.loads(attribute.text):
+                raise ValueError(f"Conflicting turn restrictions on mapped link {key!r}")
+        return True
+
+    output = path.with_suffix(".turns.gz")
+    with ExitStack() as stack:
+        source = stack.enter_context(gzip.open(path, "rb"))
+        osm_road_attributes._rewrite_links(source, osm_road_attributes._gzip_writer(stack, output), restore)
+    output.replace(path)
+    return len(turns)
+
+
 def _mapping_report(input_network, input_schedule, directory):
     """Check paths against both networks because the mapper can add the schedule mode."""
     expected = Counter(route.findtext("transportMode") for route in osm_road_source._xml_records(
@@ -101,13 +143,28 @@ def _mapping_report(input_network, input_schedule, directory):
 
     artificial = set()
     original, endpoints = {}, {}
+    turns, turn_links, mapped = {}, set(), {}
     for path in (input_network, directory / "network.xml.gz"):
         for link in osm_road_source._xml_records(path, "network", {2: {"node", "link"}}):
-            if link.tag != "link" or link.attrib["id"] not in required:
+            if link.tag != "link":
                 continue
             key = link.attrib["id"]
-            modes = {value.strip() for value in link.attrib["modes"].split(",")}
             pair = link.attrib["from"], link.attrib["to"]
+            if path == input_network:
+                attribute = link.find("attributes/attribute[@name='disallowedNextLinks']")
+                if attribute is not None:
+                    turns[key] = pair, attribute
+                    turn_links.add(key)
+                    for sequences in json.loads(attribute.text).values():
+                        for sequence in sequences:
+                            turn_links.update(sequence)
+            if key not in required and (path == input_network or key not in turn_links):
+                continue
+            modes = {value.strip() for value in link.attrib["modes"].split(",")}
+            if path != input_network and key in turn_links:
+                mapped[key] = pair, modes
+                if key not in required:
+                    continue
             if path == input_network:
                 original[key] = pair
             else:
@@ -135,6 +192,7 @@ def _mapping_report(input_network, input_schedule, directory):
         if not artificial.isdisjoint(refs):
             fallbacks[mode] += 1
     report = {
+        "restricted_links": _restore_turns(directory / "network.xml.gz", turns, mapped),
         "artificial_links": len(artificial),
         "by_mode": {mode: {"routes": count, "routes_without_artificial": count - fallbacks[mode],
                            "routes_with_artificial": fallbacks[mode],

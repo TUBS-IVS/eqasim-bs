@@ -193,6 +193,12 @@ def test_real_mapper_uses_shared_and_dedicated_links_and_reports_an_unserved_sto
         _link("4", "1", "2", 14, "rail", railway="rail"),
         _link("5", "2", "3", 15, "rail", railway="rail"),
     ])
+    network = _read(roads)
+    attrs = network.find("./links/link[@id='10']/attributes")
+    turns = ET.SubElement(attrs, "attribute", name="disallowedNextLinks", attrib={
+        "class": "org.matsim.core.network.turnRestrictions.DisallowedNextLinks"})
+    turns.text = '{"car":[["11"]]}'
+    roads.write_bytes(gzip.compress(ET.tostring(network.getroot())))
     sumo_transit.compose(road_path=roads, pt_path=pt, output_path=tmp_path / "input.xml.gz")
     schedule = ET.Element("transitSchedule")
     stops = ET.SubElement(schedule, "transitStops")
@@ -221,6 +227,10 @@ def test_real_mapper_uses_shared_and_dedicated_links_and_reports_an_unserved_sto
     processed.execute(_mapper_context(tmp_path))
     routes = {route.get("id"): [link.get("refId") for link in route.iter("link")]
               for route in _read(mapped / "schedule.xml.gz").iter("transitRoute")}
+    retained = _read(mapped / "network.xml.gz").find(
+        "./links/link[@id='10']/attributes/attribute[@name='disallowedNextLinks']")
+    assert retained is not None
+    assert retained.attrib == turns.attrib and json.loads(retained.text) == {"car": [["11"]]}
     assert routes["bus"] == ["10", "pt_2"]
     assert routes["tram"] == ["10", "pt_3"]
     assert routes["rail"] == ["pt_4", "pt_5"]
