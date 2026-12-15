@@ -15,6 +15,7 @@ import numpy as np
 import pandas as pd
 
 from braunschweig.analysis import spatial
+from braunschweig.analysis.synthesis.home_office_report import _counts
 from braunschweig.calibration import commute_day_state_reference as reference
 from braunschweig.popsim.mid.csv_format import detect_csv_separator
 from braunschweig.popsim.trips import rbw_leg_mask, require_own_workplace_marker
@@ -144,11 +145,20 @@ def chain_sources(trips, residents):
     return residents.person_id.map(by_person).fillna(residents.hts_id).astype(residents.hts_id.dtype)
 
 
-def _compare_source_trips(people, source, before, day, final):
+def _breakdown(base, values, households):
+    """Withhold the entire partition if a category or its remainder is protected."""
+    cells = {str(key): base & values.eq(key) for key in values[base].unique()}
+    counts = _counts(base, cells, households)
+    return None if None in counts.values() else counts
+
+
+def _compare_source_trips(people, source, before, day, final, effective_households):
     """Trace a work leg missing from initial assignment without guessing why it disappeared."""
     original = source.set_index("source_person_id", verify_integrity=True)
     observed = original.reindex(people.hts_id)
     observed.index = people.index
+    households = observed.H_ID
+    all_people = pd.Series(True, index=people.index)
     blank = people.commute_day_state.isna() & people.day_absence_state.eq("present")
     direct = blank & (observed.raw_own | observed.raw_business)
     usual = direct & observed.P_STARB1.eq(1) & observed.starb2.eq(2)
@@ -158,22 +168,33 @@ def _compare_source_trips(people, source, before, day, final):
         [before.broad_work_arrival | before.work_in_progress, repaired, ~before.any_travel, before.any_travel],
         ["candidate_conflict", "chain_repair", "no_built_trip", "built_without_work"],
         default="unresolved")
-    counts = pd.Series(reason, index=people.index)[direct].value_counts()
-    return {
-        "present_blank": int(blank.sum()),
-        "repaired_diaries": int(repaired.sum()),
-        "repaired_among_present_blanks": int((blank & repaired).sum()),
-        "blank_source_work_or_business": int(direct.sum()),
-        "usual_among_discrepancies": int(usual.sum()),
-        "own_among_usual_discrepancies": int((usual & observed.raw_own).sum()),
-        "first_divergence": {key: int(count) for key, count in counts.items()},
-        "unknown_work_answer_codes": {
-            str(code): int((blank & observed.P_STARB1.eq(code)).sum()) for code in (202, 206, 407, 9)},
-        "own_arrival_before_day": int(before.own_arrival.sum()),
-        "own_arrival_after_day": int(day.own_arrival.sum()),
-        "own_arrival_after_portal": int(final.own_arrival.sum()),
-        "own_arrival_changed_by_portal": int((day.own_arrival != final.own_arrival).sum()),
-    }
+    checks = _counts(all_people, {"employed": all_people}, effective_households)
+    checks.update(_counts(all_people, {"resolved_home": people.kreis.notna()}, effective_households))
+    missing = people.commute_day_state.isna()
+    checks.update(_counts(all_people, {"assigned": ~missing, "blank": missing}, effective_households))
+    checks.update(_counts(missing, {"present_blank": blank}, effective_households))
+    checks.update(_counts(all_people, {
+        "repaired_diaries": repaired, "repaired_among_present_blanks": repaired & blank,
+    }, households, [(repaired, blank), (blank, repaired)]))
+    checks.update(_counts(blank, {"blank_source_work_or_business": direct}, households))
+    checks.update(usual_among_discrepancies=None, own_among_usual_discrepancies=None, first_divergence=None)
+    if checks["blank_source_work_or_business"] is not None:
+        checks.update(_counts(direct, {"usual_among_discrepancies": usual}, households))
+        if checks["usual_among_discrepancies"] is not None:
+            checks.update(_counts(usual, {"own_among_usual_discrepancies": usual & observed.raw_own}, households))
+        checks["first_divergence"] = _breakdown(direct, pd.Series(reason, index=people.index), households)
+    codes = {str(code): blank & observed.P_STARB1.eq(code) for code in (202, 206, 407, 9)}
+    unknown = _counts(blank, codes, households)
+    checks["unknown_work_answer_codes"] = None if None in unknown.values() else unknown
+
+    checks.update(_counts(all_people, {
+        "own_arrival_before_day": before.own_arrival,
+        "own_arrival_after_day": day.own_arrival,
+        "own_arrival_after_portal": final.own_arrival,
+        "own_arrival_changed_by_portal": day.own_arrival ^ final.own_arrival,
+    }, effective_households, [(before.own_arrival, day.own_arrival), (day.own_arrival, before.own_arrival),
+                              (final.own_arrival, day.own_arrival), (day.own_arrival, final.own_arrival)]))
+    return checks
 
 
 def _load_stage(cache, key, meta):
@@ -263,15 +284,24 @@ def read_archive(run_root: Path) -> dict:
     del trips
     day = trip_flags(load(COMMUTE + "trips_day_stage"), people.person_id)
     visits = trip_flags(load("braunschweig.synthesis.portal_trips.trips_final"), people.person_id)
-    checks = _compare_source_trips(people, source, before, day, visits)
+    # Apply the same source precedence as the audit for disclosure checks.
+    # Absences retain the original donor for household support.
+    by_source = source.set_index("source_person_id").H_ID
+    by_donor = replacements.set_index("HP_ID").H_ID
+    donor = states.set_index("person_id").donor_id
+    absent = people.day_absence_state.ne("present") | people.commute_day_state.eq("absent")
+    household = people.chain_source_id.where(~absent, people.hts_id).map(by_source)
+    replacement_household = people.person_id.map(donor).map(by_donor)
+    household = replacement_household.fillna(household)
+    checks = _compare_source_trips(people, source, before, day, visits, household)
     regular = Path(str(prefix) + "regular_locations.parquet")
     checks["regular_locations_available"] = regular.is_file()
     if regular.is_file():
         roles = pd.read_parquet(regular, columns=["person_id", "work_resolution", "work_fixed"])
         present = people.day_absence_state.eq("present") & people.commute_day_state.isna()
-        residual = roles.loc[roles.person_id.isin(people.loc[present, "person_id"])]
-        checks["regular_resolution"] = {str(k): int(n) for k, n in
-                                        residual.work_resolution.value_counts(dropna=False).items()}
+        resolution = people.person_id.map(roles.set_index("person_id", verify_integrity=True).work_resolution)
+        checks["regular_resolution"] = _breakdown(
+            present, resolution.astype("string").fillna("unavailable"), household)
     universe = reference._mid_universe(source)
     known = universe.loc[reference._person_state(universe).ne("missing") & universe.distance_class.notna()]
     bins = known.set_index("source_person_id").distance_class
@@ -283,9 +313,21 @@ def read_archive(run_root: Path) -> dict:
     assigned = state_stage["states"].set_index("person_id").assigned_distance_class
     has_assignment = people.commute_day_state.notna()
     people.loc[has_assignment, "distance_bin"] = people.loc[has_assignment, "person_id"].map(assigned)
-    checks.update(employed=len(people), all_resident_states=len(states), assigned=int(people.commute_day_state.notna().sum()), blank=int(people.commute_day_state.isna().sum()),
-                  resolved_home=int(people.kreis.notna().sum()), replaced_all_residents=len(used), replaced_employed=int(people.replacement_executed.sum()),
-                  immobile_replacements=int(immobile.sum()), strict_source=int(people.mechanism_eligible.sum()))
+    all_people = pd.Series(True, index=people.index)
+    checks.update(_counts(all_people, {"strict_source": people.mechanism_eligible}, people.hts_id.map(by_source)))
+    checks.update(_counts(has_assignment, {"replaced_employed": people.replacement_executed}, household))
+    # Totals across all residents must also protect the non-employed remainder.
+    assigned_household = states.person_id.map(residents.set_index("person_id").hts_id).map(by_source)
+    assigned_household = states.donor_id.map(by_donor).fillna(assigned_household)
+    all_states = pd.Series(True, index=states.index)
+    employed = states.person_id.isin(people.person_id)
+    replaced = states.donor_id.notna()
+    checks.update(_counts(all_states, {"all_resident_states": all_states}, assigned_household,
+                          [(employed, all_states)]))
+    checks.update(_counts(all_states, {"replaced_all_residents": replaced}, assigned_household,
+                          [(employed, replaced)]))
+    immobile_mask = immobile.astype(bool).reindex(states.index, fill_value=False)
+    checks.update(_counts(replaced, {"immobile_replacements": immobile_mask}, assigned_household))
     srv = data / "braunschweig" / "srv" / "srv2023_work_participation_by_kreis.csv"
     files = [mapping_path, people_path, raw / "MiD2023_Wege.csv", vg, exported, cache / "pipeline.json"]
     provenance = {

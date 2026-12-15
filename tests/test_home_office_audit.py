@@ -127,11 +127,13 @@ def test_daily_truth_table():
         "off": (_diary(8, 2, 409, None), None, "neither", False, False),
         "contradiction": (_diary(9), "own_arrival", "own_trip", False, True),
         "night": (_diary(10), "work_in_progress", "neither", False, True),
-        "mixed": (_diary(11, 1, 96, "AF"), None, "neither", False, False),
+        "mixed": (_diary(11, 1, 96, "AE"), None, "neither", False, False),
         "legacy_only": (_diary(12), "broad_work_arrival", "full_home", True, False),
         "no_work_visit": (_diary(13, 2, 409, None), "own_arrival", "own_trip", False, True),
         "partial": (dict(_diary(14), P_STARB2_E=pd.NA), None, "unknown", True, False),
         "skip_visit": (_diary(15, 9, 410, None), "own_arrival", "own_trip", False, False),
+        "no_answer": (_diary(16, 1, 99, "F"), None, "unknown", True, False),
+        "home_and_nonresponse": (_diary(17, 1, 99, "AF"), None, "unknown", True, False),
     }
     sources = _retained([case[0] for case in cases.values()])
     visits = _visits(sources)
@@ -145,7 +147,9 @@ def test_daily_truth_table():
         assert days.loc[i, "conflict"] == conflict, name
     assert days.index[days["own_arrival"]].tolist() == [1, 8, 12, 14]
     assert days.index[days["mid_mixed"]].tolist() == [1, 10]
-    assert days.loc[[1, 8, 10], "mid_any_home"].all()
+    assert days.loc[[1, 8, 10, 16], "mid_any_home"].all()
+    assert not days.loc[15, "mid_location_known"]
+    assert not days.loc[[15, 16], "mid_other"].any()
 
 
 def test_survey_denominators_are_distinct():
@@ -221,6 +225,39 @@ def test_upper_bound_excludes_explicit_negative_home_response():
     days = audit.classify_days(sources, _visits(sources))
     assert days["full_home_possible"].tolist() == [False, True]
     assert days["srv_class"].tolist() == ["neither", "unknown"]
+
+
+def test_only_effective_raw_work_legs_dispute_a_home_day(archive):
+    people, states, absence, original, replacements = archive
+    people = people.assign(chain_source_id=[7, 7, 7, 7, 7, 8])
+    people.loc[people.person_id.eq(12), "hts_id"] = 7
+    original = original.assign(raw_own=[True, False], raw_business=False)
+    replacements = replacements.assign(raw_own=False, raw_business=False)
+    sources = audit.resolve_sources(people, states, absence, original, replacements)
+    days = audit.classify_days(sources, _visits(people)).set_index("person_id")
+    assert days.loc[[10, 13], "origin"].tolist() == ["original", "chain_repair"]
+    assert days.index[days.conflict].tolist() == [10, 13]
+    assert days.loc[[10, 13], "srv_class"].eq("unknown").all()
+    assert days.loc[[10, 13], "full_home_possible"].all()
+    assert not days.own_arrival.any()
+    assert pd.isna(days.loc[11, "effective_raw_own"])
+    assert days.loc[12, "srv_class"] == "full_home"
+
+    replacements["raw_business"] = True
+    sources = audit.resolve_sources(people, states, absence, original, replacements)
+    days = audit.classify_days(sources, _visits(people)).set_index("person_id")
+    assert days.loc[12, "conflict"] and days.loc[12, "full_home_possible"]
+    assert days.loc[12, "srv_class"] == "unknown"
+    assert not days.loc[12, "business_trip"]
+
+
+def test_missing_raw_field_is_unavailable_without_erasing_other_evidence():
+    sources = _retained([dict(_diary(1), raw_business=True), dict(_diary(2), raw_business=False)])
+    days = audit.classify_days(sources, _visits(sources))
+    assert days.conflict.tolist() == [True, False]
+    assert days.effective_raw_own.isna().all()
+    assert days.original_raw_own.isna().all()
+
 
 def test_chain_repair_changes_only_the_executed_diary(archive):
     people, states, absence, original, replacements = archive

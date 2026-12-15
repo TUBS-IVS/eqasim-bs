@@ -5,6 +5,7 @@ from math import isclose
 import numpy as np
 import pandas as pd
 
+from braunschweig.analysis.synthesis.home_office_audit import location_answers
 from braunschweig.calibration.commute_day_state_reference import (
     COMMUTE_CLASS_LABELS,
     MID_AT_HOME,
@@ -70,19 +71,18 @@ def _counts(eligible, cells, households, gaps=()):
 def _day_items(days, source):
     work = pd.to_numeric(days[f"{source}_P_STARB1"], errors="coerce")
     worked = _mask(work, MID_WORKED_ON_DAY)
-    home = _mask(pd.to_numeric(days[f"{source}_P_STARB2_A"], errors="coerce"), 1)
-    usual = _mask(pd.to_numeric(days[f"{source}_P_STARB2_B"], errors="coerce"), 1)
-    other = pd.Series(False, index=days.index)
-    for letter in "CDEF":
-        other |= _mask(pd.to_numeric(days[f"{source}_P_STARB2_{letter}"], errors="coerce"), 1)
+    locations = location_answers(days, source, errors="coerce")
+    home, usual, other = locations["home"], locations["usual"], locations["other"]
+    valid_location = worked & (home | usual | other)
     return {
         "worked": worked,
         "valid_work": worked | _mask(work, MID_DID_NOT_WORK_ON_DAY),
-        "valid_location": worked & (home | usual | other),
+        "valid_location": valid_location,
+        "p35_base": valid_location | (worked & locations["nonresponse"]),
         "any_home": worked & home,
         "usual_workplace": worked & usual,
         "other_place": worked & other,
-        "home_only": worked & home & ~usual & ~other,
+        "home_only": worked & locations["home_only"],
         "mixed": worked & home & (usual | other),
     }
 
@@ -319,6 +319,20 @@ def _mid_reference_fields(row):
     return result
 
 
+def _p35_including_nonresponse(eligible, valid, unresolved, published, answers, measures, households):
+    """Protect the increment over valid answers and the remaining nonrespondents.
+
+    On the paired base an original F can coincide with a valid effective
+    response. Its measure counts then also differ between the two bases.
+    """
+    extra = published & ~valid
+    cells = {
+        "base": published, "extra": extra, "missing": unresolved & ~published,
+        **{m: extra & answers[m] for m in measures},
+    }
+    return _counts(eligible, cells, households)
+
+
 def _mid_comparison(days, reference, items, weekdays):
     rows = []
     overall = {"age_band": "all", "school_class": "all", "level": "total"}
@@ -338,20 +352,37 @@ def _mid_comparison(days, reference, items, weekdays):
                 ("P34.3", "valid_work", ("worked",)),
                 ("P35", "valid_location", tuple(measure for measure in _MID_MEASURES if measure != "worked")),
             ):
+                overlap = diary == "effective_overlap"
                 valid = eligible & items_for_source[base]
-                if diary == "effective_overlap":
+                if overlap:
                     valid &= items["original"][base]
-                cells = {}
+                unresolved = eligible & ~valid
+                if table == "P35":
+                    unresolved = eligible & items_for_source["worked"] & ~items_for_source[base]
+                    if overlap:
+                        unresolved &= items["original"]["p35_base"]
+                cells = {"base": valid, "unresolved": unresolved}
                 # The category intersections can disclose a small mixed or home-only cell.
                 for measure in measures:
                     cells[measure] = valid & items_for_source[measure]
+                if table == "P35":
+                    cells["partial_home"] = cells["any_home"] & ~(cells["home_only"] | cells["mixed"])
                 if source == "effective" and diary != "effective_overlap":
                     different = eligible & (original_days != effective_days)
                     for measure in measures:
                         cells[f"{measure}_weekday_change"] = cells[measure] & different
                     cells["base_weekday_change"] = valid & different
-                released = _counts(eligible, {"base": valid, **cells}, households)
+                released = _counts(eligible, cells, households)
                 n = released["base"]
+                published_n = None
+                if table == "P35" and n is not None:
+                    published = eligible & items_for_source["p35_base"]
+                    if overlap:
+                        published &= items["original"]["p35_base"]
+                    published_counts = _p35_including_nonresponse(
+                        eligible, valid, unresolved, published, items_for_source, measures, households
+                    )
+                    published_n = published_counts["base"]
                 for measure in measures:
                     count = released[measure]
                     model_share = count / n if n else None
@@ -361,12 +392,20 @@ def _mid_comparison(days, reference, items, weekdays):
                         "model_geography": "all_model_residents",
                         "model_population": base, "table_id": table, "measure": measure,
                         "n_denominator": n, "n_numerator": count,
-                        "n_unresolved": int(eligible.sum()) - n if n is not None else None,
+                        "n_unresolved": released["unresolved"],
                         "lower_share": model_share, "upper_share": model_share,
                         "comparison_role": "weekday_sensitivity" if "effective_" in diary else "descriptive",
                         "status": "suppressed" if n is None else ("descriptive" if n else "no_model_base"),
                     }
-                    # The diagnostic unions C–F. P35 publishes these categories separately.
+                    comparison_share = model_share
+                    if table == "P35":
+                        row["n_p35_including_nonresponse"] = published_n
+                        comparison_share = (
+                            (count + published_counts[measure]) / published_n
+                            if published_n else None
+                        )
+                        row["p35_share_including_nonresponse"] = comparison_share
+                    # The diagnostic unions C–E. P35 publishes these categories separately.
                     observed = reference[
                         reference["table_id"].eq(table) & reference["day_scope"].eq(scope)
                         & reference["measure"].eq(measure)
@@ -374,9 +413,9 @@ def _mid_comparison(days, reference, items, weekdays):
                     if len(observed) == 1 and measure != "other_place":
                         row.update(_mid_reference_fields(observed.iloc[0]))
                         rate = row["reference_share"]
-                        if model_share is not None and pd.notna(rate):
-                            row["lower_difference_pp"] = 100 * (model_share - row["reference_upper_share"])
-                            row["upper_difference_pp"] = 100 * (model_share - row["reference_lower_share"])
+                        if comparison_share is not None and pd.notna(rate):
+                            row["lower_difference_pp"] = 100 * (comparison_share - row["reference_upper_share"])
+                            row["upper_difference_pp"] = 100 * (comparison_share - row["reference_lower_share"])
                     rows.append(row)
 
     # Preserve published categories and weekly quantities as their own evidence rows.
@@ -443,16 +482,34 @@ def _outcomes(days, groups, households):
         "full_home_uncertain": days["full_home_possible"] & ~_mask(days["srv_class"], "full_home"),
         "unknown": _mask(days["srv_class"], "unknown"),
     }
-    for name in ("business_trip", "work_in_progress", "broad_work_arrival", "in_area_own_arrival",
-                 "travel_on_full_home_day"):
+    for name in ("business_trip", "work_in_progress"):
         if name in days:
             measures[name] = days[name]
+    # Check differences within each nested pair. Keep the primary outcome
+    # available even when a detail would disclose a small remainder.
+    details = {}
+    if "travel_on_full_home_day" in days:
+        travel = days["travel_on_full_home_day"]
+        details["travel_on_full_home_day"] = [travel, measures["full_home"] & ~travel]
+    if "in_area_own_arrival" in days:
+        inside = days["in_area_own_arrival"]
+        details["in_area_own_arrival"] = [inside, measures["own_arrival"] ^ inside]
+    if "broad_work_arrival" in days:
+        broad = days["broad_work_arrival"]
+        details["broad_work_arrival"] = [broad, broad & ~measures["own_arrival"]]
+        if "business_trip" in measures:
+            details["broad_work_arrival"].append(broad & ~measures["business_trip"])
     for population in ("all_residents", "srv_proxy"):
         for keys, eligible, gaps, suppress_base in groups[population]:
             cells = {name: eligible & mask for name, mask in measures.items()}
             released = _counts(
                 eligible, cells, households, ((mask, gap) for gap in gaps for mask in measures.values()),
             )
+            for name, masks in details.items():
+                released[name] = _counts(
+                    eligible, {i: eligible & mask for i, mask in enumerate(masks)}, households,
+                    ((mask, gap) for gap in gaps for mask in masks),
+                )[0]
             n = int(eligible.sum())
             for measure, count in released.items():
                 if suppress_base:
@@ -575,6 +632,8 @@ def summarise_days(days: pd.DataFrame, references: dict[str, pd.DataFrame]) -> d
     MiD comparison keys use P34.3/P35, mon_fri/tue_thu and the measures in
     _MID_MEASURES. Effective responses use original scope, with a second
     comparison on overlap and a sensitivity selected by effective weekdays.
+    P35 shares use valid locations. Differences from published P35 shares
+    use p35_share_including_nonresponse and its separate base including F.
     SrV counts are on the combined row once per estimand. Individual weight
     rows compare the same unweighted resident bounds with separate references.
     Optional mechanism fields are distance_bin (MiD labels, including gt200

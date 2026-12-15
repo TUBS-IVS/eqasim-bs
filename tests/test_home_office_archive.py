@@ -72,3 +72,39 @@ def test_synthetic_return_does_not_invent_a_second_diary_source():
     trips = pd.DataFrame({"person_id": [7, 7], "source_person_id": [456, None],
                           "chain_donor_id": [9, 9], "is_synthetic_closure": [False, True]})
     assert archive.chain_sources(trips, people).tolist() == [456, 456]
+
+
+def test_archive_checks_protect_nested_counts_and_district_gap():
+    people = pd.DataFrame({
+        "hts_id": range(100), "chain_source_id": range(100), "commute_day_state": None,
+        "day_absence_state": "present", "kreis": "03101",
+    })
+    people.loc[:2, "kreis"] = None
+    source = pd.DataFrame({
+        "source_person_id": range(100), "H_ID": range(100), "raw_own": False,
+        "raw_business": False, "P_STARB1": 1, "starb2": 2,
+    })
+    source.loc[:18, "raw_own"] = True
+    source.loc[19:29, "raw_business"] = True
+    source.loc[20:29, "starb2"] = 3
+    source.loc[30:39, "P_STARB1"] = 202
+    source.loc[30:39, "H_ID"] = 30
+    flags = pd.DataFrame({
+        "own_arrival": False, "broad_work_arrival": False,
+        "work_in_progress": False, "any_travel": people.index != 0,
+    })
+    checks = archive._compare_source_trips(people, source, flags, flags, flags, source.H_ID)
+    assert checks["own_among_usual_discrepancies"] is None
+    assert checks["first_divergence"] is None
+    assert checks["unknown_work_answer_codes"] is None
+    assert checks["resolved_home"] is None
+
+    people.loc[:9, "kreis"] = None
+    source["H_ID"] = range(100)
+    source.loc[10:19, ["raw_own", "raw_business"]] = [False, True]
+    flags["any_travel"] = people.index >= 10
+    checks = archive._compare_source_trips(people, source, flags, flags, flags, source.H_ID)
+    assert checks["resolved_home"] == 90
+    assert checks["own_among_usual_discrepancies"] == 10
+    assert checks["first_divergence"] == {"no_built_trip": 10, "built_without_work": 20}
+    assert checks["unknown_work_answer_codes"]["202"] == 10

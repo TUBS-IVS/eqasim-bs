@@ -10,6 +10,7 @@ from braunschweig.calibration.srv_school_weight import age_band
 
 _LOCATIONS = [f"P_STARB2_{name}" for name in "ABCDEF"]
 _DIARY = ["H_ID", "P_ID", "P_STARB1", "starb2", *_LOCATIONS, "kernwo", "ST_WOTAG", "M_HOFF"]
+_RAW_LEGS = ["raw_own", "raw_business"]
 _ATTRIBUTES = ["hts_id", "age", "bildung1", "kreis", "commute_day_state", "day_absence_state"]
 _VISITS = ["own_arrival", "business_trip", "work_in_progress", "broad_work_arrival"]
 _SRV_DISTRICTS = set(ZGB_KREISE) - {WOLFSBURG_KREIS}
@@ -27,7 +28,9 @@ def _indexed(frame, name, key, required):
 def _diaries(frame, key, ids):
     """Look up one diary per requested occurrence, allowing repeated donors."""
     donors = _indexed(frame, "donor", key, _DIARY)
-    rows = donors[_DIARY].reindex(ids)
+    # Older inputs can lack either trip flag. Preserve unavailable evidence as NA.
+    rows = donors.reindex(index=ids, columns=[*_DIARY, *_RAW_LEGS])
+    rows[_RAW_LEGS] = rows[_RAW_LEGS].astype("boolean")
     if rows[["H_ID", "P_ID"]].isna().any().any():
         raise ValueError(f"Unresolved donor or missing H_ID/P_ID for {key}")
     rows.index = ids.index
@@ -83,6 +86,21 @@ def resolve_sources(people: pd.DataFrame, states: pd.DataFrame, absence: pd.Data
                      axis=1).reset_index()
 
 
+def location_answers(days, source, *, errors="raise"):
+    """Decode P35 before applying the work filter. F is nonresponse, A–E are places."""
+    locations = days[[f"{source}_{c}" for c in _LOCATIONS]].apply(pd.to_numeric, errors=errors)
+    locations.columns = list("ABCDEF")
+    marked = locations.isin([1])
+    return {
+        "home": marked["A"],
+        "usual": marked["B"],
+        "other": marked[["C", "D", "E"]].any(axis=1),
+        "nonresponse": marked["F"],
+        "no_home": locations["A"].isin([0]) & ~marked["F"],
+        "home_only": marked["A"] & locations[["B", "C", "D", "E"]].isin([0]).all(axis=1) & ~marked["F"],
+    }
+
+
 def classify_days(sources: pd.DataFrame, visits: pd.DataFrame) -> pd.DataFrame:
     """Classify final plans without inferring employment activity from zero trips.
 
@@ -109,30 +127,32 @@ def classify_days(sources: pd.DataFrame, visits: pd.DataFrame) -> pd.DataFrame:
     worked = answer.isin([mid.MID_WORKED_ON_DAY])
     off = answer.isin([mid.MID_DID_NOT_WORK_ON_DAY])
     rows["mid_worked"] = worked.astype("boolean").where(worked | off)
-    locations = rows[[f"effective_{c}" for c in _LOCATIONS]].apply(pd.to_numeric)
-    marked = locations.isin([1])
-    home = marked["effective_P_STARB2_A"]
-    elsewhere = marked.iloc[:, 1:].any(axis=1)
+    locations = location_answers(rows, "effective")
+    home = locations["home"]
+    elsewhere = locations["usual"] | locations["other"]
     rows["mid_location_known"] = worked & (home | elsewhere)
     rows["mid_any_home"] = worked & home
-    rows["mid_usual"] = worked & marked["effective_P_STARB2_B"]
-    rows["mid_other"] = worked & marked.iloc[:, 2:].any(axis=1)
+    rows["mid_usual"] = worked & locations["usual"]
+    rows["mid_other"] = worked & locations["other"]
     rows["mid_mixed"] = worked & home & elsewhere
 
     # A missing checkbox is not a negative answer. Keep the historical
     # single-code location as corroborating or conflicting evidence only.
-    home_only = rows["mid_any_home"] & locations.iloc[:, 1:].isin([0]).all(axis=1)
+    home_only = worked & locations["home_only"]
     derived = pd.to_numeric(rows["effective_starb2"])
     derived_away = derived.isin([mid.MID_AT_WORKPLACE, *mid.MID_OTHER_PLACE])
     absent = rows["origin"].isin(["general_absence", "commute_absence"])
     work_away = rows["own_arrival"] | rows["business_trip"] | rows["work_in_progress"]
+    # A conflicting survey leg alone cannot establish a visit in the final plan.
+    # Keep the day in the upper bound unless independent evidence rules it out.
+    raw_away = rows.reindex(columns=[f"effective_{c}" for c in _RAW_LEGS]).isin([True]).any(axis=1)
     rows["conflict"] = (
         ((home_only | off | absent) & work_away)
-        | (home_only & derived_away)
+        | (home_only & (derived_away | raw_away))
         | (worked & derived.isin([mid.MID_DID_NOT_WORK]))
         | (off & (home | elsewhere | derived_away | derived.isin([mid.MID_AT_HOME])))
     )
-    no_home = worked & locations["effective_P_STARB2_A"].isin([0])
+    no_home = worked & locations["no_home"]
     possible = ~(absent | off | work_away | elsewhere | no_home | (worked & derived_away))
     full_home = possible & home_only & ~rows["conflict"]
     rows["full_home_possible"] = possible.astype(bool)

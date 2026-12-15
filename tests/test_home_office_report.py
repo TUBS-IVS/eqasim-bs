@@ -137,6 +137,92 @@ def test_weight_sensitive_decision_is_inconclusive():
     assert rows["pooled_share"].map(lambda value: value is None).all()
 
 
+@pytest.mark.parametrize("travellers, repeated", [(19, False), (10, True), (10, False)])
+def test_full_home_travel_protects_the_immobile_remainder(travellers, repeated):
+    days = _days(100)
+    days.loc[:19, "srv_class"] = "full_home"
+    days.loc[:19, "full_home_possible"] = True
+    days["travel_on_full_home_day"] = days.index < travellers
+    if repeated:
+        days.loc[10:19, "effective_H_ID"] = 10
+    rows = _report(days)["behaviour"].query("measure == 'travel_on_full_home_day'")
+    if travellers == 19 or repeated:
+        assert rows.suppressed.all()
+        assert rows[["count", "share", "n_denominator"]].isna().all().all()
+    else:
+        assert rows["count"].eq(10).all()
+
+
+def test_arrival_details_cannot_reveal_a_single_portal_change_or_closure():
+    days = _days(100)
+    days.loc[:19, "srv_class"] = "own_trip"
+    days.loc[:19, "own_arrival"] = True
+    days["in_area_own_arrival"] = days.index < 19
+    days["broad_work_arrival"] = days.index < 21
+    rows = _report(days)["behaviour"]
+    assert rows.query("measure == 'own_arrival'")["count"].eq(20).all()
+    assert rows.query("measure in ['in_area_own_arrival', 'broad_work_arrival']").suppressed.all()
+
+
+def test_p35_unresolved_counts_only_workers_lacking_a_location():
+    days = _days(100)
+    for source in ("original", "effective"):
+        days.loc[:19, f"{source}_P_STARB1"] = 1
+        days.loc[:19, f"{source}_P_STARB2_B"] = 1
+    days.loc[20:29, "effective_P_STARB1"] = 1
+    rows = _report(days)["survey_comparison"].query("source == 'mid' and table_id == 'P35'")
+    assert rows.n_denominator.eq(20).all()
+    assert rows.query("diary in ['original', 'effective_overlap']").n_unresolved.eq(0).all()
+    assert rows.query("diary in ['effective', 'effective_respondents']").n_unresolved.eq(10).all()
+
+
+def test_p35_exclusive_home_requires_explicit_negatives_elsewhere():
+    days = _days(60)
+    for source in ("original", "effective"):
+        days[f"{source}_P_STARB1"] = 1
+        days[f"{source}_P_STARB2_A"] = 1
+        for letter in "BCDEF":
+            days[f"{source}_P_STARB2_{letter}"] = 0
+        days.loc[:19, f"{source}_P_STARB2_E"] = pd.NA
+        days.loc[20:39, f"{source}_P_STARB2_E"] = 1
+    rows = _report(days)["survey_comparison"].query("source == 'mid' and table_id == 'P35'")
+    assert rows.query("measure == 'any_home'").n_numerator.eq(60).all()
+    assert rows.query("measure == 'mixed'").n_numerator.eq(20).all()
+    assert rows.query("measure == 'home_only'").n_numerator.eq(20).all()
+
+
+def test_p35_nonresponse_enters_only_the_published_base():
+    days = _days(100)
+    for source in ("original", "effective"):
+        days.loc[:49, f"{source}_P_STARB1"] = 1
+        for letter in "ABCDEF":
+            days.loc[:39, f"{source}_P_STARB2_{letter}"] = 0
+        days.loc[:19, f"{source}_P_STARB2_A"] = 1
+        days.loc[20:29, f"{source}_P_STARB2_E"] = 1
+        days.loc[30:39, f"{source}_P_STARB2_F"] = 1
+    mid = [{"table_id": "P35", "pdf_page": 194, "day_scope": "tue_thu",
+            "population": "workers", "measure": "any_home", "share": 0.5,
+            "mean_days": None, "n_unweighted": 40, "multiple_response": True, "role": "context"}]
+    rows = _report(days, mid=mid)["survey_comparison"].query("source == 'mid' and table_id == 'P35'")
+    assert rows.n_denominator.eq(30).all()
+    assert rows.n_p35_including_nonresponse.eq(40).all()
+    assert rows.query("diary == 'original'").n_unresolved.eq(20).all()
+    assert rows.query("measure == 'other_place'").n_numerator.eq(10).all()
+    assert rows.query("measure == 'home_only'").n_numerator.eq(20).all()
+    home = rows.query("measure == 'any_home' and day_scope == 'tue_thu'")
+    assert home.lower_share.eq(2 / 3).all()
+    assert home.p35_share_including_nonresponse.eq(0.5).all()
+    assert home.lower_difference_pp.iloc[0] == pytest.approx(-0.5)
+
+    days.loc[31:39, "original_P_STARB2_F"] = 0
+    rows = _report(days, mid=mid)["survey_comparison"].query(
+        "source == 'mid' and table_id == 'P35' and diary == 'original'"
+    )
+    assert rows.n_denominator.eq(30).all()
+    assert rows[["n_p35_including_nonresponse", "p35_share_including_nonresponse",
+                 "lower_difference_pp", "upper_difference_pp"]].isna().all().all()
+
+
 def test_unknown_days_and_missing_weight_variant_are_not_agreement():
     days = _days()
     days.loc[:19, "srv_class"] = "full_home"
