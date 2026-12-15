@@ -101,7 +101,9 @@ def build(context, settings, osm_path, config_path, pt2matsim_path, cap_input, a
         # The supplemental converter supplies tracks and dedicated PT access only.
         # Its class-based speeds and capacities never replace the modelled road values.
         osm_road_attributes.enrich_network(osm_path, config_path, pt2matsim_path, pt, pt_audit, None)
-        report["transit"] = sumo_transit.compose(road_path=modelled, pt_path=pt, output_path=cap_input)
+        report["transit"] = sumo_transit.compose(
+            road_path=modelled, pt_path=pt, output_path=cap_input, sumo_path=directory / "sumo.net.xml",
+        )
         report["audit"] = sumo_roads.finalize(
             network_path=cap_input, draft_path=draft, pt_audit_path=pt_audit,
             audit_path=audit_path, cap_kmh=cap_kmh,

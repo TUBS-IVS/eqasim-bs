@@ -234,3 +234,28 @@ def test_real_mapper_uses_shared_and_dedicated_links_and_reports_an_unserved_sto
     assert report["artificial_links"] == len(set(routes["remote"])) > 0
     assert report["by_mode"]["tram"]["share_with_artificial"] == 0.5
     assert report["by_mode"]["bus"]["share_with_artificial"] == 0
+
+
+def test_bus_tram_connector_uses_member_hidden_inside_joined_junction(tmp_path):
+    # Like the junction at the end of 316682910, node 3 is not a surviving
+    # incident endpoint. Its membership is recorded only on the SUMO junction.
+    roads = _network(tmp_path / "roads.gz", [
+        _link("10", "1", "cluster", 10, "car,bus", **{"sumo:origTo": 2}),
+        _link("11", "cluster", "4", 11, "car,bus", **{"sumo:origFrom": 5}),
+    ])
+    pt = _network(tmp_path / "pt.gz", [
+        _link("a", "1", "2", 10, "car,bus", highway="service", railway="tram"),
+        _link("b", "3", "1", 10, "bus", (2, 0), highway="service", railway="tram"),
+        _link("c", "3", "2", 12, "rail", railway="tram"),
+        _link("d", "3", "5", 13, "bus", highway="busway"),
+    ])
+    raw = tmp_path / "sumo.net.xml"
+    raw.write_text('<net><junction id="cluster"><param key="origId" value="2 3 5"/></junction></net>',
+                   encoding="utf-8")
+    output = tmp_path / "result.gz"
+    report = sumo_transit.compose(road_path=roads, pt_path=pt, output_path=output, sumo_path=raw)
+    links = {link.get("id"): link for link in _read(output).iter("link")}
+    assert set(links) == {"10", "11", "pt_b"}
+    assert links["pt_b"].get("from") == "cluster"
+    assert links["pt_b"].findtext("attributes/attribute[@name='sumo:origFrom']") == "3"
+    assert report["track_links_contracted"] == report["bus_connectors_contracted"] == 1

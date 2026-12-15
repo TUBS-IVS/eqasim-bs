@@ -181,7 +181,19 @@ def _merge_tramways(tracks, native, counts):
     return keep
 
 
-def compose(*, road_path: Path, pt_path: Path, output_path: Path) -> dict:
+def _joined_members(sumo_path, candidates):
+    """Keep only confirmed junction memberships needed by PT connectors."""
+    members = defaultdict(set)
+    if sumo_path is not None and candidates:
+        for junction in _xml_records(sumo_path, "net", {1: {"junction"}}):
+            for param in junction.iterfind("param[@key='origId']"):
+                matched = candidates.intersection(param.attrib["value"].split())
+                if matched:
+                    members[junction.attrib["id"]].update(matched)
+    return members
+
+
+def compose(*, road_path: Path, pt_path: Path, output_path: Path, sumo_path: Path | None = None) -> dict:
     """Retain the corrected road graph, including authoritative bus prohibitions."""
     if output_path.resolve() in {road_path.resolve(), pt_path.resolve()}:
         raise ValueError("Transit composition requires a separate output file")
@@ -192,6 +204,10 @@ def compose(*, road_path: Path, pt_path: Path, output_path: Path) -> dict:
                      tram_links_replaced=0, tram_links_unresolved=0,
                      bus_connectors_added=0, bus_connectors_covered=0, bus_connectors_unresolved=0,
                      bus_connectors_unattached=0, bus_connectors_blocked=0, shared_track_unresolved=0)
+    # A connector can end at an interior member of a contracted junction.
+    # Such a member cannot be recovered from incident road links alone.
+    joined = _joined_members(sumo_path, candidates)
+    counts.update(bus_connectors_contracted=0, track_links_contracted=0)
     aliases = defaultdict(set)
     incoming, outgoing = set(), set()
     covered = defaultdict(list)
@@ -203,6 +219,8 @@ def compose(*, road_path: Path, pt_path: Path, output_path: Path) -> dict:
     matched = defaultdict(list)
     for link in _xml_records(road_path, "network", {2: {"node", "link"}}):
         if link.tag == "node":
+            for original in joined.get(link.attrib["id"], ()):
+                aliases[original].add(link.attrib["id"])
             if link.attrib["id"] in candidates:
                 aliases[link.attrib["id"]].add(link.attrib["id"])
             continue
@@ -255,7 +273,6 @@ def compose(*, road_path: Path, pt_path: Path, output_path: Path) -> dict:
                 _track_node(track_nodes, _TRACK[railway], original, link.attrib[side])
     if native_trams:
         tracks = _merge_tramways(tracks, native_trams, counts)
-    counts["track_links_added"] = len(tracks)
     counts["shared_track_links"] = len(shared_links)
 
     # A connector may only fill a completely missing interval. Never duplicate a
@@ -272,11 +289,12 @@ def compose(*, road_path: Path, pt_path: Path, output_path: Path) -> dict:
                 or any(len(aliases[link.attrib[side]]) > 1 for side in _ORIGINAL)):
             counts["bus_connectors_unresolved"] += 1
             continue
+        loop = link.get("from") == link.get("to")
         for side in _ORIGINAL:
             original = link.attrib[side]
             _bind(link, side, next(iter(aliases[original]), original))
         if link.get("from") == link.get("to"):
-            counts["bus_connectors_unresolved"] += 1
+            counts["bus_connectors_unresolved" if loop else "bus_connectors_contracted"] += 1
             continue
         missing.append(link)
     added = _attached(missing, incoming, outgoing)
@@ -301,7 +319,9 @@ def compose(*, road_path: Path, pt_path: Path, output_path: Path) -> dict:
 
     # A crossing with the same OSM node is not a switch. Connect dedicated
     # track to roads only at the ends of explicitly shared track of this mode.
+    separate = []
     for link in tracks:
+        loop = link.get("from") == link.get("to")
         for side in _ORIGINAL:
             original = link.attrib[side]
             routing = track_nodes.get((link.get("modes"), original))
@@ -310,9 +330,14 @@ def compose(*, road_path: Path, pt_path: Path, output_path: Path) -> dict:
                 new_nodes[routing] = original
             _bind(link, side, routing)
 
-    _write(road_path, pt_path, output_path, shared_links, new_nodes, tracks + added)
+        if not loop and link.get("from") == link.get("to"):
+            counts["track_links_contracted"] += 1
+        else:
+            separate.append(link)
+    counts["track_links_added"] = len(separate)
+    _write(road_path, pt_path, output_path, shared_links, new_nodes, separate + added)
     if (counts["shared_track_unresolved"] or counts["tram_links_unresolved"]
-            or len(connectors) != len(added) + counts["bus_connectors_covered"]):
+            or counts["bus_connectors_unresolved"] or counts["bus_connectors_unattached"]):
         _LOG.warning("Incomplete PT infrastructure on SUMO roads: %s", dict(counts))
     counts["bus_connector_candidates"] = len(connectors)
     return {**counts, "bus_connector_share_added": len(added) / len(connectors) if connectors else None}
