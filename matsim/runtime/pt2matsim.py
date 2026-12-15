@@ -31,7 +31,7 @@ def configure(context):
     maven.configure(context)
     java.configure(context)
 
-def run(context, command, arguments, vm_arguments=[]):
+def run(context, command, arguments, vm_arguments=[], *, stdout=None):
     version = context.config("pt2matsim_version")
 
     # Make sure there is a dependency
@@ -40,7 +40,7 @@ def run(context, command, arguments, vm_arguments=[]):
     jar_path = "%s/pt2matsim/target/pt2matsim-%s-shaded.jar" % (
         context.path("matsim.runtime.pt2matsim"), version
     )
-    java.run(context, command, arguments, jar_path, vm_arguments)
+    java.run(context, command, arguments, jar_path, vm_arguments, stdout=stdout)
 
 def validate(context):
     """Hash the helper modules this stage runs into the stage token (ADR-0194)."""

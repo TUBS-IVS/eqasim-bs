@@ -127,6 +127,7 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     # is hashed through ``_HELPER_MODULES`` above. ``braunschweig.analysis.json_output`` stays out on purpose
     # (EXPECTED_UNCOVERED in tests/test_audit_synpp_helper_hash.py).
     "braunschweig.synthesis.commute_day.state_stage",
+    "braunschweig.synthesis.commute_day.home_targets",
     "braunschweig.calibration.commute_day_state_reference",
     "braunschweig.constants",
     "braunschweig.data.mid.status_by_hhtype",

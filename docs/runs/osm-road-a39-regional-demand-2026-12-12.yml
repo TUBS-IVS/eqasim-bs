@@ -1,0 +1,115 @@
+id: osm-road-a39-regional-demand-2026-12-12
+date: '2026-12-12'
+repository:
+  branch: codex/osm-road-08-validation
+  commit: a1c041874d2e8fe54842d8fdcae5d84f34fec037
+  notes: Integrated model before the experiment. The evaluation-only signed-exit candidate accompanies this record.
+configuration:
+  base: configs/base_bs.yml
+  notes: >-
+    Native RunInjectFreight with an empty injection table prepared road-mode access on both
+    networks from osm-road-local-pilots-2026-12-12. Its legacy mode added truck access on car
+    links and its enriched mode respected the derived permissions. Road vehicle types and
+    boundary demand came from the June regional run. QSim ran one fixed-plan iteration with
+    a 30-hour horizon, seed 1234, one thread, full capacity and the archived 10-second stuck
+    threshold with notifications. Every arm used the same plans bytes.
+sampling:
+  rate: All eligible local road-trip fragments from a regional 100% model
+  scope: >-
+    Common car links with both endpoints within 1,500 m of the Wolfsburg-West split
+    (OSM node 272913705, EPSG:25832). The regional source is the June 30 scenario at
+    e1164cce5ecef649b7d68f41305a12fb034f6a97, simulation iteration 0.
+  notes: >-
+    Reconstructed consecutive movements by vehicle, ordered endpoints and equal exit/entry
+    timestamps. Boundaries preserve the archived exit time from the first link, where QSim
+    inserts the local vehicle. Included local departures from midnight to 10:00, with source
+    events through noon. The road-only replay covers matched links, surrounding traffic and
+    the archived vehicle types. It omits regional feedback beyond the boundary and scheduled PT.
+pipeline:
+  targets:
+    - matsim.simulation.run
+  notes: The local experiment called the same Braunschweig Java simulation entry point directly.
+classification:
+  - ab_test
+status:
+  execution: completed
+  notes: Local mechanism test. Regional use of the signed-exit candidate remains unverified.
+environment: Windows laptop, locked eqasim Python 3.10, JDK 25, 3 GiB QSim heap.
+validation:
+  - metric: Supply and demand coverage
+    reference: June regional road movements, old and enriched prepared crop
+    result: >-
+      Of 1,056 legacy and 1,048 enriched directed car links inside the radius, 1,048 match across
+      the local networks and 1,046 also match uniquely in June. The local demand contains 23,225
+      car and 650 truck fragments. Excluded 240 single-link fragments and 9,251 other fragments
+      outside the departure window. All three ordinary-discharge arms completed 23,875 trips.
+    artifact: docs/runs/artifacts/osm-road-a39-regional-demand-2026-12-12/results.json
+  - metric: Local road assignment proposed by consecutive OSM lane signage
+    reference: Same clipped OSM and production movement audit as osm-road-local-pilots-2026-12-12.
+    result: >-
+      All 18 ordinary lane assignments bound on the enriched crop. The signed variant added
+      one assignment at Wolfsburg-West. On the final approach and its predecessor the two left
+      lanes carry the continuing motorway reference, the right lane carries the exit destinations
+      and a slight-right arrow. Both successors and their lane counts agree. Assuming these
+      signs support separate queues on the final 89.08 m produced two represented through lanes
+      with 4,000 veh/h and one exit lane with 2,000 veh/h. Total approach capacity stayed at
+      6,000 veh/h. Only OSM tags and the production directed supply audit enter the proposal.
+      The length and lane use are a modelling assumption without a field verification.
+    artifact: docs/runs/artifacts/osm-road-a39-regional-demand-2026-12-12/signed_exits.py
+  - metric: Ordinary-discharge control versus regional archive and signed-exit variant
+    reference: >-
+      June iteration 0 link events at 08:00-08:59, mean completed traversal time by entry hour.
+      Paired comparison on fixed boundary departures from 07:00 to 08:59 using the same two branches.
+    result: >-
+      The June regional approach and ramp averaged 122.3 s and 212.5 s. The local enriched
+      control reproduced only 4.05 s and 13.80 s. It does not reproduce the archived bottleneck.
+      For the same 1,219 through trips the signed assignment changed mean approach time from
+      4.04 to 5.05 s; for 838 ramp trips it changed from 4.03 to 5.21 s. All arrived.
+    artifact: docs/runs/artifacts/osm-road-a39-regional-demand-2026-12-12/paired.csv
+  - metric: Stress response and residual queues at equal capacity and demand
+    reference: >-
+      Same two enriched arms, changing only the lane assignment within each pair.
+      The stress pair applies the prior experiment's 100 veh/h ramp capacity to both networks.
+      The nominal ordinary ramp capacity is 1,500 veh/h.
+    result: >-
+      Among the same 1,219 through trips, all arrived and mean approach time fell from
+      182.12 to 18.12 s. Mean time from boundary departure through local arrival fell
+      from 10,694 to 9,723 s. All 838 ramp trips crossed the approach in each arm. Their
+      mean approach time fell from 193.79 to 165.79 s, but only 427 arrived by the horizon
+      in either arm. Across all demand each arm completed 23,072 trips and left 803
+      unfinished. Forced transfers fell from 7,848 to 6,936. The signed split relieves
+      through traffic under imposed spillback. Regional delays, actual ramp discharge and
+      physical queuing remain unresolved. The stress pair is unsuitable for calibrating
+      capacity or declaring the regional bottleneck repaired.
+    artifact: docs/runs/artifacts/osm-road-a39-regional-demand-2026-12-12/paired.csv
+source: |
+  Archive directory on laptop: ~/Downloads/popsim_100pct_results/simulation_output.
+  SHA-256 output_network.xml.gz 9929cc986199d637c1b22c585322a95cdaa04dbddbe209cd28653510f9b59568
+  SHA-256 output_events.xml.gz c2bae3fe2ea84a11e98082267989290581615b97947e4620aa742acee9344811
+  SHA-256 output_vehicles.xml.gz bf8152df2ad4637ba80e358aa1be25f4f96757be059def990f55f886d732ed56
+  The integrated Braunschweig JAR is the same one as in osm-road-local-pilots-2026-12-12,
+  SHA-256 38d913ab2049848be37388b135d38b7b7eb6fa0ba0c98e824d2f30336a7a2791.
+  Worktree data under logs/task08_reference/a39-regional-june includes demand-freight, freight-off,
+  freight-on, qsim-off, qsim-on, qsim-signed, stress-on and stress-signed. The three qsim- directories
+  contain the ready-to-run ordinary scenarios. Use a new controller.outputDirectory when repeating.
+  To regenerate, set PYTHONPATH to the repository root and run the scripts in the artifact directory.
+  For both arms copy the corresponding local-pilots-4/ARM-base inputs to a new directory and run
+  RunInjectFreight --config-path config-control.xml --freight-csv-path empty.csv --summary-path result.csv
+  --respect-truck-access false (off) or true (on). Use only the standard freight CSV header and gzip
+  the resulting network.xml as OFF or ON. These are native preparation outputs.
+  python extract.py ARCHIVE OFF ON DEMAND --center-node 272913705 --radius-m 1500
+  python signed_exits.py CROP_OSM CONVERTED_ENRICHED_NET MOVEMENTS SIGNED_MOVEMENTS
+  python replay.py DEMAND OFF TEMPLATE JAR NEW_DIR --arm off --java JAVA
+  python replay.py DEMAND ON TEMPLATE JAR NEW_DIR --arm on --java JAVA --converted CONVERTED_ENRICHED_NET --movements MOVEMENTS
+  For the signed arm use SIGNED_MOVEMENTS. For both stress arms add --stress-ramp-veh-per-hour 100.
+  CROP_OSM, CONVERTED_ENRICHED_NET and MOVEMENTS are laptop-wolfsburg/osm-input/output.osm.gz,
+  laptop-wolfsburg/converted/network.xml.gz and laptop-wolfsburg/movements.json under logs/task08_reference.
+  TEMPLATE is local-pilots-4/on-base/config-control.xml under the same root.
+  python compare.py DEMAND NEW_PAIRED_CSV qsim-off qsim-on qsim-signed stress-on stress-signed
+artifacts:
+  - docs/runs/artifacts/osm-road-a39-regional-demand-2026-12-12/extract.py
+  - docs/runs/artifacts/osm-road-a39-regional-demand-2026-12-12/replay.py
+  - docs/runs/artifacts/osm-road-a39-regional-demand-2026-12-12/signed_exits.py
+  - docs/runs/artifacts/osm-road-a39-regional-demand-2026-12-12/compare.py
+  - docs/runs/artifacts/osm-road-a39-regional-demand-2026-12-12/results.json
+  - docs/runs/artifacts/osm-road-a39-regional-demand-2026-12-12/paired.csv

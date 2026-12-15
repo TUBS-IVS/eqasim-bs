@@ -232,6 +232,7 @@ config:
   # view is served by the .final aliases below. false -> every worker stays
   # at_workplace and .final is a pass-through (byte-identical A/B).
   commute_day_state_enabled: true
+  commute_day_shift_home_targets_enabled: true
   # Assigned commute distance (km, routed = euclidean * cds_detour_factor) above
   # which a not-kept worker may be 'absent' (a weekly/far commuter who is not in
   # the region at all that day) instead of 'home'. ASSUMPTION: 200 km is the MiD
@@ -916,6 +917,11 @@ config:
   # and every modelled in-commuter gets one regular work location, kept apart from the model day. A sink: false = the
   # stage is not requested and every other output is byte-identical. Needs work_building_potentials: true.
   braunschweig.regular_locations.enabled: true
+  # Include regular education memberships when the routed day and student flow inputs are active.
+  braunschweig.regular_locations.education_enabled: true
+  # Diagnostic warning level for quota repairs per school route and unresolved resident university memberships.
+  # Assumption for reporting, following the education gravity warning convention.
+  braunschweig.regular_locations.education_fallback_warn_share: 0.10
   # Source of the residents' fixed-workplace state: mid = the MiD 2023 answer P_ARB_ENTF of the attribute donor (the
   # person table under braunschweig.population.popsim.mid_raw_path), imputed per P_TAET code where the donor was not
   # asked (share per P_TAET x own-workplace day of weekday donors, falling back to the P_TAET share,
@@ -1208,6 +1214,8 @@ config:
 
   # --- Cross-cordon external demand (einpendler injection), whole-region gates ---
   cordon_enabled: true
+  # Survey weekday attendance of external employees, by residence Land and usual commute length.
+  braunschweig.incommuters.reporting_days_enabled: true
   # Preserve raw MiD age/sex and repair chronologically inconsistent return legs (#397).
   # Set either flag to false to reproduce its legacy output; see ADR-0120.
   cordon_incommuter_donor_demographics: true
@@ -1482,9 +1490,11 @@ config:
   cordon_gate_facility_link_maximum_distance_m: 300.0
   cordon_gate_facility_link_maximum_fallback_share: 0.05
   osm_path: osm/cordon
+  # Capture ordered OSM way positions and derive static road attributes before transit mapping (ADR-0234).
+  osm_road_enrichment: true
   osm_network_path: osm/germany-latest.zgb_ring.osm.pbf
   # Cap of the car free speed of the road network built by matsim.scenario.supply.osm, in km/h: road links
-  # (car, car_passenger, truck) above it are lowered to it; null = off (pt2matsim's network unchanged). ASSUMPTION,
+  # (car, car_passenger, truck) above it are lowered to it; null disables only the cap. ASSUMPTION,
   # the German advisory motorway speed (ADR-0218).
   car_max_freespeed_kmh: 130.0
   eqasim_source_path: ../eqasim-java-bs

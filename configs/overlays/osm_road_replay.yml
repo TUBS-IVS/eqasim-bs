@@ -1,0 +1,21 @@
+## Fixed-plan evaluation. Copy this overlay, set the local bindings, then run
+## python scripts/run_synpp.py configs/base_bs.yml <local-overlay.yml>.
+## Bind osm_replay_archive to the export root containing matsim_output, eqasim_path to
+## the pinned jar, and working_directory to an isolated cache with space for events.
+## Arms: control, wait, static, lanes, timed. The latter three also require the same
+## osm_replay_candidate_config (Task 6 exported config); compare lanes and timed to static.
+working_directory: eqasim-data/cache_osm_road_replay
+run:
+  - matsim.simulation.run
+aliases:
+  matsim.simulation.prepare: scripts.osm_road_replay_prepare
+config:
+  osm_replay_arm: control
+  matsim_last_iteration: 0
+  matsim_write_events_interval: 1
+  matsim_write_plans_interval: 1
+  matsim_threads: 56
+  matsim_qsim_threads: 16
+  simwrapper_dashboards: false
+  cache_share_enabled: false
+  cache_share_export: false

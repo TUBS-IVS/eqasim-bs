@@ -1,4 +1,6 @@
 import os.path
+import re
+from pathlib import Path
 
 import matsim.runtime.pt2matsim as pt2matsim
 
@@ -18,21 +20,35 @@ def configure(context):
     # stage's cache is devalidated (2026-08-20 night run, eqasim-java 2.3.0 bump).
     pt2matsim.configure(context)
 
-def execute(context):
+def execute(context, *, capture_service_date=False):
     gtfs_path = "%s/output" % context.path("data.gtfs.cleaned")
     crs = context.stage("data.spatial.iris").crs
 
-    pt2matsim.run(context, "org.matsim.pt2matsim.run.Gtfs2TransitSchedule", [
+    command = "org.matsim.pt2matsim.run.Gtfs2TransitSchedule"
+    arguments = [
         gtfs_path,
         context.config("gtfs_date"), crs,
         "%s/transit_schedule.xml.gz" % context.path(),
         "%s/transit_vehicles.xml.gz" % context.path()
-    ])
+    ]
+    result = {}
+    if capture_service_date:
+        log_path = Path(context.path()) / "gtfs_conversion.log"
+        with log_path.open("wb") as stream:
+            pt2matsim.run(context, command, arguments, stdout=stream)
+        with log_path.open("rb") as stream:
+            dates = {match[1].decode("ascii") for line in stream
+                     if (match := re.search(rb"Extracting schedule from date\s+(\d{4}-\d{2}-\d{2})\b", line))}
+        if len(dates) != 1:
+            raise RuntimeError(f"Expected one service date from pt2matsim in {log_path}, found {sorted(dates)}")
+        result["selected_service_date"] = dates.pop()
+    else:
+        pt2matsim.run(context, command, arguments)
 
     assert(os.path.exists("%s/transit_schedule.xml.gz" % context.path()))
     assert(os.path.exists("%s/transit_vehicles.xml.gz" % context.path()))
 
     return dict(
         schedule_path = "transit_schedule.xml.gz",
-        vehicles_path = "transit_vehicles.xml.gz"
+        vehicles_path = "transit_vehicles.xml.gz", **result
     )

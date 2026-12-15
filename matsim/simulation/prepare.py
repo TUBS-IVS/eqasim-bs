@@ -215,12 +215,12 @@ def configure(context):
             _prefix_text(context.config(key, default), key)
     _require_bool(context.config(_QSIM_INSERTION_KEY, False), _QSIM_INSERTION_KEY)
 
-def population_routing_arguments(context, matsim_threads):
+def population_routing_arguments(context, matsim_threads, config_name=None):
     """Arguments of eqasim's ``RunPopulationRouting``. With the routed day-end check on (ADR-0160), plans whose
     ROUTED last arrival is later than the end of the simulated day minus the margin move earlier as a whole day
     and are routed again (``--latest-last-arrival``, logged by the router as a rate)."""
     arguments = [
-        "--config-path", "%sconfig.xml" % context.config("output_prefix"),
+        "--config-path", config_name or "%sconfig.xml" % context.config("output_prefix"),
         "--output-path", "%spopulation.xml.gz" % context.config("output_prefix"),
         "--threads", matsim_threads,
         "--config:plans.inputPlansFile", "prepared_population.xml.gz"
@@ -231,7 +231,7 @@ def population_routing_arguments(context, matsim_threads):
     return arguments
 
 
-def execute(context):
+def execute(context, *, prepare_routing_config=None, clean_enriched_road_modes=False):
     # MATSim-phase thread count: explicit override or the global processes count.
     matsim_threads = context.config("matsim_threads") or context.config("processes")
     # Fail before the long preparation when the large-site access cannot run.
@@ -253,7 +253,7 @@ def execute(context):
         context.stage("matsim.scenario.supply.processed")["network_path"]
     )
 
-    eqasim.run(context, "org.eqasim.core.scenario.preparation.RunPreparation", [
+    preparation_arguments = [
         "--input-facilities-path", facilities_path,
         "--output-facilities-path", "%sfacilities.xml.gz" % context.config("output_prefix"),
         "--input-population-path", population_path,
@@ -261,7 +261,10 @@ def execute(context):
         "--input-network-path", network_path,
         "--output-network-path", "%snetwork.xml.gz" % context.config("output_prefix"),
         "--threads", matsim_threads
-    ])
+    ]
+    if clean_enriched_road_modes:
+        preparation_arguments += ["--clean-enriched-road-modes", "true"]
+    eqasim.run(context, "org.eqasim.core.scenario.preparation.RunPreparation", preparation_arguments)
 
     assert os.path.exists("%s/%sfacilities.xml.gz" % (context.path(), context.config("output_prefix")))
     assert os.path.exists("%s/prepared_population.xml.gz" % context.path())
@@ -344,6 +347,11 @@ def execute(context):
                                         "qsim", _QSIM_INSERTION_PARAM, insertion)
     logger.info("[matsim.simulation.prepare] qsim.%s = %s (generated value %s; ADR-0169)",
                 _QSIM_INSERTION_PARAM, insertion, previous)
+
+    config_name = "%sconfig.xml" % context.config("output_prefix")
+    # A regional routing config can attach inputs for the uncut graph. The returned scenario
+    # config is retained separately so later stages can replace those inputs after cutting.
+    routing_config = prepare_routing_config(config_name) if prepare_routing_config else config_name
     
     # Optionally, perform mode choice
     if context.config("mode_choice"):
@@ -353,7 +361,7 @@ def execute(context):
                 "[day end margin] %s is on, but mode_choice routes the population with RunStandaloneModeChoice, "
                 "which does not apply it: no plan is checked by its routed last arrival", day_end_margin.KEY_ROUTED_CHECK)
         eqasim.run(context, "org.eqasim.core.standalone_mode_choice.RunStandaloneModeChoice", [
-            "--config-path", "%sconfig.xml" % context.config("output_prefix"),
+            "--config-path", routing_config,
             "--config:standaloneModeChoice.outputDirectory", "mode_choice",
             "--config:global.numberOfThreads", matsim_threads,
             "--write-output-csv-trips", "true",
@@ -371,16 +379,16 @@ def execute(context):
     else:
         # Route population
         eqasim.run(context, "org.eqasim.core.scenario.routing.RunPopulationRouting",
-                   population_routing_arguments(context, matsim_threads))
+                   population_routing_arguments(context, matsim_threads, routing_config))
 
     assert os.path.exists("%s/%spopulation.xml.gz" % (context.path(), context.config("output_prefix")))
 
     # Validate scenario
     eqasim.run(context, "org.eqasim.core.scenario.validation.RunScenarioValidator", [
-        "--config-path", "%sconfig.xml" % context.config("output_prefix")
+        "--config-path", routing_config,
     ])
 
     # Cleanup
     os.remove("%s/prepared_population.xml.gz" % context.path())
 
-    return "%sconfig.xml" % context.config("output_prefix")
+    return config_name

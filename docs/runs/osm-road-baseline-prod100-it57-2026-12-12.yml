@@ -1,0 +1,126 @@
+id: osm-road-baseline-prod100-it57-2026-12-12
+date: '2026-12-12'
+repository:
+  commit: ba218477f1af2600a2e4137a7f233a1bf0c7961d
+  branch: codex/osm-road-01-baseline
+  notes: >-
+    The commit identifies the legacy Python stages exercised by the synthetic fixture.
+    The archived production run used eqasim-bs 7ce106acf29176eccb5bae1c5bb55dbec03fc54b
+    and eqasim-java-bs 8f0d5d75d6cff51204a2c4c6e1a8ba665648e955 (run.json and the BASt run manifest).
+configuration:
+  base: configs/base_bs.yml
+  notes: |
+    Production: felix:~/prod100_cold_20261205/run.yml and run.json; the effective controller config
+    is matsim_output/output_config.xml. Random seed 1234; QSim end time 30:00:00, one-second
+    time step, 16 QSim threads, main modes car and truck, queue traffic dynamics and FIFO links.
+    Flow and storage factors are both 1.0; the network capacity period is one hour,
+    effective cell size 7.5 m and effective lane width 3.75 m. Keep the nominal capacity and lane
+    count of each link in the archived network. Stuck time is 10 s; removeStuckVehicles,
+    notifyAboutStuckVehicles and insertingWaitingVehiclesBeforeDrivingVehicles are false.
+    QSim useLanes and network timeVariantNetwork are false. vehiclesSource is fromVehiclesData.
+    The controller retained its production replanning settings and maximum of 150 iterations.
+    The OSM stage logged the 130 km/h car free-speed cap on 4,369 of 637,992 converted car links.
+    The converter and GTFS supply use EPSG:25832. The export's MATSim CRS label is Atlantis.
+    Fixture: EPSG:25832, one thread, seed 1234, the legacy 130 km/h cap, and a synthetic service
+    date of 2026-12-08. Its independent runs start from materialized upstream stage inputs.
+    The fixture skips regional policy and demand stages, including cordon cutting, freight
+    injection, and initial mode choice. The legacy preparation, routing, scenario validator
+    and transit-zone assignment run with the actual Java artifacts.
+sampling:
+  rate: 1.0
+  scope: 100% production ZGB-8 with cordon and long-haul freight, final iteration 57.
+  notes: The independent synthetic fixture uses one resident and one scheduled bus departure.
+pipeline:
+  targets:
+    - braunschweig.matsim.simulation.prepare
+  notes: >-
+    The fixture executes the current OSM converter stage, GTFS supply stage, public-transit mapper
+    and Braunschweig preparation. Production archive access was read-only.
+classification:
+  - wiring_proof
+status:
+  execution: completed
+  notes: The archive is frozen for comparison. Fixed-plan replay and comparison with observations are downstream work.
+environment: >-
+  Locked eqasim Python 3.10.10. Fixture exercised with Temurin 25.0.3+9 on felix Linux
+  and Temurin 25.0.4.1+1 on Windows. The same production JARs were used on both machines.
+  pt2matsim v22.3 source revision 391075638b1abc7b746190b6b96b1d6dd2a94f69.
+source: |
+  Server run root: felix:~/prod100_cold_20261205.
+  Export root within that run: eqasim-bs/eqasim-data/output_bs_100pct_allfeat_popsim.
+  Relative path and SHA-256 of archive bytes:
+    run.yml 518af3949529ae154f17a47444a0bfa32aa1ad24fe49d3245d99d5712ddbda7f
+    run.json d5d41fdad0111d16e329701db231f874e7770490e82d313b74bde182071359de
+  Relative to the export root:
+    matsim_output/output_network.xml.gz c2e6f48babdb45c4d5a4481b6e173fea9fce5faa948f48d633e9eafd5e9e10df
+    matsim_output/output_plans.xml.gz 6c641f81443798ee32a71b45bcb5fe908b01bb4c530506bbca0bf49e4c7fad8c
+    matsim_output/output_events.xml.gz 0de1efb3a075944ee1392e626ab9081791babcef2a2db0d2d8551d418378b374
+    matsim_output/output_config.xml 8f8231896d63b59b419014d015eee3a8219077b6e62f938904fb93987c63257d
+    matsim_output/output_vehicles.xml.gz 272554eff758b56b741ccefaf9c82afdf9cd892a80a2e13068e473f639dc62f8
+    matsim_output/output_transitSchedule.xml.gz 59c7ffece2a41d98e711fa81377c403dca1ab5fb2f48c29bea6d41c4c5f31f55
+    matsim_output/output_transitVehicles.xml.gz 4ce799b0d68d3f9e9fceaf2f5f644a525d21de4c88388da5c12406771a5a481a
+    matsim_output/output_facilities.xml.gz 718f8afae7780da4f6887873aeaed7bbfc11dacb22713f6b9e926b3a1385d5fc
+    matsim_output/output_households.xml.gz 333fa04483b4ce78e5410139e203fc5d3bdb41af04f0cee70ce0e81d4d1b46c6
+    braunschweig_100pct_allfeat_popsim_run.jar 79501ed2066b18d54ba582589783560d98264299fce840f5a3fbb485243e5a7e
+    braunschweig_100pct_allfeat_popsim_parking_tariffs_2026-10-14.json 150e69d6e20d26f03e0772c52365b58dcd19208bcbbc1c7c9c9a5552999ab6ec
+    braunschweig_100pct_allfeat_popsim_vrb_fare_model_2026-06-20.json e290c0fb93441cb2be95b17bdfcb5c64efb90650eace252089f54c8414b688c4
+    braunschweig_100pct_allfeat_popsim_vrb_line_scopes.csv d632263512913f7c1bc06f245668f215d067506d0053f88106e10077df5d3a93
+  Network, events and road vehicle hashes are from bast-count-comparison-prod100-2026-12-08.
+  The local network copy matched its hash. The archive's 57.events.xml.gz under
+  matsim_output/ITERS/it.57 compared byte-identical with output_events.xml.gz.
+  logs/production_bug_review/57.plans.xml.gz has the same hash as output_plans.xml.gz.
+  Replay should use the selected plans from that output and the matching final scenario inputs
+  above. The effective config still names the original prepared input files. A replay config
+  must repoint those references and disable replanning as specified in the replay task.
+
+  Production OSM, relative to the run root:
+    eqasim-bs/eqasim-data/data/osm/cordon/germany-latest.zgb_ring.osm.pbf
+    SHA-256 8ab89fd03e2b486fb4469eab09821b92f649b22dbb2f584132557a43220f4fd9
+    PBF HeaderBlock replication timestamp 2026-06-07T20:21:20Z.
+    cache/data.osm.cleaned__a2200b6946907ac361542af3aa8ee9a0.cache/output.osm.gz
+    SHA-256 3c29dfec05f716edcc2d71b7575497682a274969efaaf0adb4f4ddebf0bf51f6
+  Production GTFS: eqasim-bs/eqasim-data/data/gtfs_cordon (raw), and cleaned files in
+    cache/data.gtfs.cleaned__1d43af8cb416b046ce99a23899be94bb.cache/output.
+    The authoritative pt2matsim log in logs/run_20261205T193845.log reports 2026-06-12
+    (dayWithMostServices); the supply stage extends the first six hours into the next day.
+    calendar.txt bde695041b8d16c3dfd1ce7528376fb359c2059822accd47266f21c5a2feb0e7
+    calendar_dates.txt fd3e30b198c3661a127dd0f505051de0f5ad28480a6e356e2f0df6c4a3489f8e
+    trips.txt c011ab97576f95579dc4dcd15deeb5e813ed4f5d22a61419d3e308a03e6e41b6
+    stop_times.txt 4d918e4efa252289b084caa29bb997d42233a8f2a4c37225caa132d4451a7ddb
+  Fixture converter JAR, relative to the server run root:
+    cache/matsim.runtime.pt2matsim__63258fbf8a6ba20f257ece51566899e8.cache/pt2matsim/target/pt2matsim-22.3-shaded.jar
+    SHA-256 91dbadd18ff0dde2291cd62515da7f311c13d31eea14f127c76cc49bb813ff94
+  Fixture preparation JAR: braunschweig_100pct_allfeat_popsim_run.jar as hashed above.
+  Register and review: main Windows checkout, logs/prod100_cold_20261205_network_final/
+    repair_register_it57.csv e9d1b86f66f8f1f3ca76e49c46dbc1889096d0a4f7e20c3684bb170cded581ac
+    NETWORK_REVIEW.md and compare_events.py are adjacent.
+    Server readers and products are under logs/network_final_comparison/,
+    logs/network_screen_it0/ and logs/traffic_diagnosis_it0/ in the server run.
+validation:
+  - metric: Iteration-57 register integrity
+    reference: Archived register and matching MATSim output network (production model outputs).
+    result: >-
+      All 96 distinct directed links exist in the network and have the recorded OSM way ID.
+      The register contains 35 repeated turn-blocking approaches, eight storage cases and 53
+      capacity candidates. 77 entries are in Wolfsburg. These counts describe the archived screens
+      and carry no acceptance threshold for changes to the network.
+    artifact: scripts/verify_osm_road_baseline_register.py
+  - metric: Legacy converter-to-preparation repeatability
+    reference: Fresh two-run fixture on each platform using the archived converter and preparation JARs.
+    result: >-
+      The compared hashes and all seven relative scenario references agreed on both platforms.
+      Raw decompressed converted and mapped network XML can differ in the order of the links'
+      comma-separated mode sets. The fixture compares after sorting only those sets and records the
+      original compressed and decompressed hashes separately for every run. The prepared network and
+      both schedule hashes in the reference also matched the raw decompressed XML in the observed runs.
+    artifact: tests/fixtures/osm_road_network/off_reference.json
+    notes: >-
+      The source includes a bus-only continuation. Legacy pt2matsim imports it as pt-only and the
+      mapper drops it on this timetable. The bus route uses retained road links. Comparison
+      normalization is confined to the fixture and does not change any stage artifact.
+artifacts:
+  - docs/runs/bast-count-comparison-prod100-2026-12-08.yml
+  - scripts/verify_osm_road_baseline_register.py
+  - tests/fixtures/osm_road_network/roads.osm
+  - tests/fixtures/osm_road_network/run_off.py
+  - tests/fixtures/osm_road_network/off_reference.json

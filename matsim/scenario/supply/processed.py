@@ -34,6 +34,7 @@ def configure(context):
     # deterministic w.r.t. thread count, so the output network/schedule is
     # unchanged regardless of the value.
     context.config("matsim_threads", None)
+    context.config("osm_road_enrichment", True)
 
     # synpp scopes config per stage (issue #229): this stage's execute() calls
     # pt2matsim.run(), which reads pt2matsim_version and the java.run options from
@@ -94,9 +95,17 @@ def execute(context):
             '<param name="outputStreetNetworkFile" value="" />',
             '<param name="outputStreetNetworkFile" value="road_network.xml.gz" />'
         )
+        keep_modes = "car,car_passenger,truck"
+        if context.config("osm_road_enrichment"):
+            # The enriched importer supplies bus access explicitly, including on shared roads.
+            keep_modes += ",bus"
+            content = content.replace(
+                '<param name="networkModes" value="car,bus" />',
+                '<param name="networkModes" value="bus" />',
+            )
         content = content.replace(
             '<param name="modesToKeepOnCleanUp" value="car" />',
-            '<param name="modesToKeepOnCleanUp" value="car,car_passenger,truck" />'
+            f'<param name="modesToKeepOnCleanUp" value="{keep_modes}" />',
         )
 
         with open("%s/config.xml" % context.path(), "w+") as f_write:

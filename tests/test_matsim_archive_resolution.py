@@ -125,9 +125,10 @@ def test_find_sim_trips_reads_both_layouts_and_both_file_names(tmp_path, layout,
     sim_out = (tmp_path / "matsim.simulation.run__abc.cache" / "simulation_output"
                if layout == "cache_root" else tmp_path)
     sim_out.mkdir(parents=True, exist_ok=True)
-    _write_trips(sim_out, file_name)
-    df = MID._find_sim_trips(tmp_path)
+    written = _write_trips(sim_out, file_name)
+    df, trips_path = MID._find_sim_trips(tmp_path)
     assert df is not None and len(df) == 2
+    assert trips_path == written  # the report names the file it read
 
 
 def test_find_eqasim_trips_file_takes_the_newer_of_two_names_and_warns(tmp_path, caplog):
@@ -147,4 +148,4 @@ def test_find_eqasim_trips_file_takes_the_newer_of_two_names_and_warns(tmp_path,
 
 def test_find_sim_trips_none_when_absent(tmp_path):
     MID = pytest.importorskip("braunschweig.analysis.run_mid_validation")
-    assert MID._find_sim_trips(tmp_path) is None
+    assert MID._find_sim_trips(tmp_path) == (None, None)

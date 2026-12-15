@@ -55,6 +55,14 @@ logger = logging.getLogger(__name__)
 #: at their survey diary length.
 LOOP_COUNTED_TRAVEL_DISTANCE_FILE = "traveldistancestats_loops_counted.csv"
 
+#: ``status`` of the ``loop_trips`` block of ``metrics_matsim``: the loop-trip correction was applied; the run has no
+#: loop table (switch ``secondary_loop_zero_displacement`` off, or an output from before the change; ``available``
+#: False); the loop table exists but does not line up with the simulated trips, so nothing was corrected and the
+#: block carries the counts and the ``caveat`` the HTML and SimWrapper dashboards show next to the km metrics.
+LOOP_CORRECTION_APPLIED = "applied"
+LOOP_CORRECTION_NO_LOOP_TABLE = "no_loop_table"
+LOOP_CORRECTION_MISALIGNED = "misaligned"
+
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
@@ -161,9 +169,10 @@ def metrics_matsim(sim_output: Path, stuck_summary_path: Path | None = None,
     (``<output_path>/analysis/stuck/``); it is reused for the ``stuck`` block when newer than the events file.
 
     ``loop_trips`` is the loop table of the synthesis trips file (``read_loop_trips``): the survey diary length of the
-    zero-length loop trips (#679). It replaces their 0 m in ``eqasim_trips.csv`` ``routed_distance`` (a path length,
-    kind ``"path"``) before any km metric is computed; the correction report is the ``loop_trips`` block (with
-    ``available: False`` when there is no loop table).
+    zero-length loop trips (#679). It replaces their 0 m in the eqasim trip table's ``routed_distance`` (a path length,
+    kind ``"path"``) before any km metric is computed; the correction report is the ``loop_trips`` block, whose
+    ``status`` is one of ``LOOP_CORRECTION_APPLIED``, ``LOOP_CORRECTION_NO_LOOP_TABLE`` (``available: False``) and
+    ``LOOP_CORRECTION_MISALIGNED`` (no trip corrected; counts and ``caveat`` in the block).
     """
     out: dict[str, Any] = {"available": False}
     if sim_output is None or not sim_output.exists():
@@ -255,17 +264,19 @@ def metrics_matsim(sim_output: Path, stuck_summary_path: Path | None = None,
         et["km"] = et["routed_distance"].astype(float) / 1000.0
         # Loop trips are 0 m in the model; use their survey diary length for every km metric below.
         # When the loop table's trip indices do not line up with the simulated trips (the guard refuses to
-        # overwrite real distances), the km metrics are reported WITHOUT the correction, recorded and warned,
-        # instead of losing the whole run record (first production read, prod100_cold_20261205: 1,727 of
-        # 69,947 loop keys pointed at non-zero trips).
+        # overwrite real distances), the km metrics are reported WITHOUT the correction instead of losing the whole
+        # run record (decided in PR #764 on the first production read, prod100_cold_20261205: 1,727 of 69,947 loop keys
+        # pointed at non-zero trips; cause: issue #774). That state is recorded with its counts and a caveat that
+        # both dashboards show next to the km metrics and the MiD distance comparison built on them.
         try:
             et, out["loop_trips"] = apply_loop_trip_distances(
                 et, loop_trips, key_columns=("person_id", "person_trip_id"), distance_column="km",
                 distance_unit="km", metric_kind="path", crow_fly_column="euclidean_distance", crow_fly_unit="m")
+            out["loop_trips"]["status"] = (LOOP_CORRECTION_APPLIED if out["loop_trips"]["available"]
+                                           else LOOP_CORRECTION_NO_LOOP_TABLE)
         except LoopTripAlignmentError as exc:
-            out["loop_trips"] = {"available": False, "applied": False, "reason": str(exc)}
-            logger.warning("[dashboard] loop-trip correction NOT applied, km metrics keep the model's 0 m for "
-                           "loop trips: %s", exc)
+            out["loop_trips"] = _misaligned_loop_block(exc)
+            logger.warning("[dashboard] %s Guard: %s", out["loop_trips"]["caveat"], exc)
 
         # Cross-boundary trips (eqasim-bs#442): a portal stay of a resident or an in-commuter's home
         # is an "outside" activity. They are reported as an ADDITIVE category (``cross_boundary``) next
@@ -391,6 +402,32 @@ def _stuck_block(sim_output: Path, stuck_summary_path: Path | None) -> dict[str,
     except Exception as exc:  # noqa: BLE001 - recorded with its reason; the other metrics must survive
         logger.warning("[dashboard] stuck block not available for %s: %s: %s", sim_output, type(exc).__name__, exc)
         return {"available": False, "reason": f"{type(exc).__name__}: {exc}"}
+
+
+def _misaligned_loop_block(exc: LoopTripAlignmentError) -> dict[str, Any]:
+    """The ``loop_trips`` block when the loop table does not line up with the simulated trips (nothing corrected).
+
+    ``available`` stays True (the loop table exists; False means "no loop table"). ``uncorrected`` counts the true
+    zero-length loop trips with a diary length that keep the model's 0 m, ``uncorrected_diary_km`` their summed diary
+    length (km): what the km metrics lack. ``caveat`` is the sentence the HTML and SimWrapper dashboards render.
+    """
+    caveat = (
+        f"Loop-trip correction NOT applied: {exc.misaligned:,} of {exc.matched:,} matched loop-table trips have a "
+        f"non-zero model distance (the loop table does not line up with the simulated trips), so "
+        f"{exc.uncorrected:,} loop trips ({exc.uncorrected_diary_km:,.0f} km of survey diary length) count with the "
+        f"model's 0 m in every km metric of the eqasim trip table (mean trip, commute and per-Kreis distances, "
+        f"distance by mode and purpose) and in the MiD distance comparison built on them.")
+    return {
+        "available": True,
+        "status": LOOP_CORRECTION_MISALIGNED,
+        "loop_table_trips": exc.loop_table_trips,
+        "matched": exc.matched,
+        "misaligned": exc.misaligned,
+        "uncorrected": exc.uncorrected,
+        "uncorrected_diary_km": round(exc.uncorrected_diary_km, 3),
+        "reason": str(exc),
+        "caveat": caveat,
+    }
 
 
 # ---------------------------------------------------------------------------

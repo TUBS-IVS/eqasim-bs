@@ -1,7 +1,10 @@
 stage: matsim.scenario.supply.processed
 title: Supply post-processing
 layer: matsim
-description: Upstream network/schedule post-processing.
+description: >-
+  pt2matsim maps the supplied GTFS routes to the OSM network. With osm_road_enrichment enabled, it
+  selects bus-permitted links for bus routing and keeps bus-only road links in the mapped network.
+  The existing OSM way positions on surviving road links are used in scenario preparation.
 lineage:
   type: inherited
   upstream: null
@@ -13,3 +16,5 @@ pipelines:
   popsim_open: active
   simple_ipf_open: active
 production: true
+features:
+- osm_road_enrichment

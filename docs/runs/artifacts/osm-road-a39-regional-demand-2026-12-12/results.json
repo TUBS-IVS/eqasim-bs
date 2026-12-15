@@ -1,0 +1,376 @@
+{
+  "qsim-off": {
+    "inputs": {
+      "car": 23225,
+      "truck": 650
+    },
+    "counts": {
+      "forced_transfers": 0,
+      "ordinary_link_entries": 507982,
+      "aborted_person_events": 0,
+      "person_arrivals": 23875,
+      "completed_trips": 23875,
+      "unfinished_trips": 0
+    },
+    "hourly": [
+      {
+        "hour": 6,
+        "approach_entries": 1737,
+        "approach_mean_s": 4.14,
+        "ramp_entries": 788,
+        "ramp_mean_s": 23.2,
+        "ramp_turns": 788,
+        "ramp_long_gaps": 26,
+        "mainline_entries": 949,
+        "mainline_mean_s": 13.37,
+        "mainline_turns": 949,
+        "mainline_long_gaps": 52
+      },
+      {
+        "hour": 7,
+        "approach_entries": 981,
+        "approach_mean_s": 4.02,
+        "ramp_entries": 379,
+        "ramp_mean_s": 13.59,
+        "ramp_turns": 379,
+        "ramp_long_gaps": 41,
+        "mainline_entries": 601,
+        "mainline_mean_s": 13.06,
+        "mainline_turns": 601,
+        "mainline_long_gaps": 62
+      },
+      {
+        "hour": 8,
+        "approach_entries": 1083,
+        "approach_mean_s": 4.05,
+        "ramp_entries": 463,
+        "ramp_mean_s": 13.8,
+        "ramp_turns": 463,
+        "ramp_long_gaps": 38,
+        "mainline_entries": 617,
+        "mainline_mean_s": 13.1,
+        "mainline_turns": 617,
+        "mainline_long_gaps": 59
+      },
+      {
+        "hour": 9,
+        "approach_entries": 1177,
+        "approach_mean_s": 4.03,
+        "ramp_entries": 486,
+        "ramp_mean_s": 14.08,
+        "ramp_turns": 486,
+        "ramp_long_gaps": 39,
+        "mainline_entries": 693,
+        "mainline_mean_s": 13.09,
+        "mainline_turns": 693,
+        "mainline_long_gaps": 60
+      }
+    ],
+    "network_sha256": "8f1f2b7c54ae348b2a878b9e49a103d2cd68518793d1bbb2b9bdd83659c82587",
+    "plans_sha256": "4bf0fcb42670033472e378281be44e5db4b30dcd27fdd05900276c48b480916e"
+  },
+  "qsim-on": {
+    "inputs": {
+      "car": 23225,
+      "truck": 650
+    },
+    "counts": {
+      "forced_transfers": 0,
+      "ordinary_link_entries": 507982,
+      "aborted_person_events": 0,
+      "person_arrivals": 23875,
+      "completed_trips": 23875,
+      "unfinished_trips": 0
+    },
+    "hourly": [
+      {
+        "hour": 6,
+        "approach_entries": 1737,
+        "approach_mean_s": 4.14,
+        "ramp_entries": 788,
+        "ramp_mean_s": 23.18,
+        "ramp_turns": 788,
+        "ramp_long_gaps": 25,
+        "mainline_entries": 949,
+        "mainline_mean_s": 13.37,
+        "mainline_turns": 949,
+        "mainline_long_gaps": 53
+      },
+      {
+        "hour": 7,
+        "approach_entries": 981,
+        "approach_mean_s": 4.02,
+        "ramp_entries": 379,
+        "ramp_mean_s": 13.59,
+        "ramp_turns": 379,
+        "ramp_long_gaps": 42,
+        "mainline_entries": 601,
+        "mainline_mean_s": 13.06,
+        "mainline_turns": 601,
+        "mainline_long_gaps": 62
+      },
+      {
+        "hour": 8,
+        "approach_entries": 1083,
+        "approach_mean_s": 4.05,
+        "ramp_entries": 463,
+        "ramp_mean_s": 13.8,
+        "ramp_turns": 463,
+        "ramp_long_gaps": 38,
+        "mainline_entries": 617,
+        "mainline_mean_s": 13.1,
+        "mainline_turns": 617,
+        "mainline_long_gaps": 59
+      },
+      {
+        "hour": 9,
+        "approach_entries": 1177,
+        "approach_mean_s": 4.03,
+        "ramp_entries": 486,
+        "ramp_mean_s": 14.08,
+        "ramp_turns": 486,
+        "ramp_long_gaps": 40,
+        "mainline_entries": 693,
+        "mainline_mean_s": 13.09,
+        "mainline_turns": 693,
+        "mainline_long_gaps": 59
+      }
+    ],
+    "network_sha256": "e2259fdc5c7c0b10bc405cf74819c73b82b0a7230ecc0d77f3ea337679e418a7",
+    "plans_sha256": "4bf0fcb42670033472e378281be44e5db4b30dcd27fdd05900276c48b480916e",
+    "lane_bindings": {
+      "applied": 18
+    }
+  },
+  "qsim-signed": {
+    "inputs": {
+      "car": 23225,
+      "truck": 650
+    },
+    "counts": {
+      "forced_transfers": 0,
+      "ordinary_link_entries": 507982,
+      "aborted_person_events": 0,
+      "person_arrivals": 23875,
+      "completed_trips": 23875,
+      "unfinished_trips": 0
+    },
+    "hourly": [
+      {
+        "hour": 6,
+        "approach_entries": 1737,
+        "approach_mean_s": 6.21,
+        "ramp_entries": 788,
+        "ramp_mean_s": 20.29,
+        "ramp_turns": 788,
+        "ramp_long_gaps": 24,
+        "mainline_entries": 949,
+        "mainline_mean_s": 13.32,
+        "mainline_turns": 949,
+        "mainline_long_gaps": 52
+      },
+      {
+        "hour": 7,
+        "approach_entries": 981,
+        "approach_mean_s": 5.07,
+        "ramp_entries": 379,
+        "ramp_mean_s": 13.48,
+        "ramp_turns": 379,
+        "ramp_long_gaps": 39,
+        "mainline_entries": 601,
+        "mainline_mean_s": 13.05,
+        "mainline_turns": 601,
+        "mainline_long_gaps": 67
+      },
+      {
+        "hour": 8,
+        "approach_entries": 1083,
+        "approach_mean_s": 5.14,
+        "ramp_entries": 463,
+        "ramp_mean_s": 13.57,
+        "ramp_turns": 463,
+        "ramp_long_gaps": 35,
+        "mainline_entries": 617,
+        "mainline_mean_s": 13.09,
+        "mainline_turns": 617,
+        "mainline_long_gaps": 60
+      },
+      {
+        "hour": 9,
+        "approach_entries": 1177,
+        "approach_mean_s": 5.17,
+        "ramp_entries": 485,
+        "ramp_mean_s": 13.71,
+        "ramp_turns": 485,
+        "ramp_long_gaps": 37,
+        "mainline_entries": 693,
+        "mainline_mean_s": 13.07,
+        "mainline_turns": 693,
+        "mainline_long_gaps": 60
+      }
+    ],
+    "network_sha256": "e2259fdc5c7c0b10bc405cf74819c73b82b0a7230ecc0d77f3ea337679e418a7",
+    "plans_sha256": "4bf0fcb42670033472e378281be44e5db4b30dcd27fdd05900276c48b480916e",
+    "lane_bindings": {
+      "applied": 19
+    }
+  },
+  "stress-on": {
+    "inputs": {
+      "car": 23225,
+      "truck": 650
+    },
+    "counts": {
+      "forced_transfers": 7848,
+      "ordinary_link_entries": 491583,
+      "aborted_person_events": 803,
+      "person_arrivals": 23072,
+      "completed_trips": 23072,
+      "unfinished_trips": 803
+    },
+    "hourly": [
+      {
+        "hour": 6,
+        "approach_entries": 730,
+        "approach_mean_s": 181.55,
+        "ramp_entries": 311,
+        "ramp_mean_s": 21153.66,
+        "ramp_turns": 311,
+        "ramp_long_gaps": 311,
+        "mainline_entries": 415,
+        "mainline_mean_s": 13.26,
+        "mainline_turns": 415,
+        "mainline_long_gaps": 0
+      },
+      {
+        "hour": 7,
+        "approach_entries": 718,
+        "approach_mean_s": 183.73,
+        "ramp_entries": 312,
+        "ramp_mean_s": 28783.68,
+        "ramp_turns": 312,
+        "ramp_long_gaps": 312,
+        "mainline_entries": 405,
+        "mainline_mean_s": 13.29,
+        "mainline_turns": 405,
+        "mainline_long_gaps": 0
+      },
+      {
+        "hour": 8,
+        "approach_entries": 739,
+        "approach_mean_s": 179.41,
+        "ramp_entries": 312,
+        "ramp_mean_s": 36495.74,
+        "ramp_turns": 312,
+        "ramp_long_gaps": 312,
+        "mainline_entries": 426,
+        "mainline_mean_s": 13.24,
+        "mainline_turns": 426,
+        "mainline_long_gaps": 0
+      },
+      {
+        "hour": 9,
+        "approach_entries": 739,
+        "approach_mean_s": 180.95,
+        "ramp_entries": 312,
+        "ramp_mean_s": 44224.09,
+        "ramp_turns": 312,
+        "ramp_long_gaps": 312,
+        "mainline_entries": 427,
+        "mainline_mean_s": 13.18,
+        "mainline_turns": 427,
+        "mainline_long_gaps": 0
+      }
+    ],
+    "network_sha256": "f52cb47de351b89eeffe43894a160aa45afc67dfa0a6adb9b48082721c61bc5c",
+    "plans_sha256": "4bf0fcb42670033472e378281be44e5db4b30dcd27fdd05900276c48b480916e",
+    "lane_bindings": {
+      "applied": 18
+    }
+  },
+  "stress-signed": {
+    "inputs": {
+      "car": 23225,
+      "truck": 650
+    },
+    "counts": {
+      "forced_transfers": 6936,
+      "ordinary_link_entries": 492495,
+      "aborted_person_events": 803,
+      "person_arrivals": 23072,
+      "completed_trips": 23072,
+      "unfinished_trips": 803
+    },
+    "hourly": [
+      {
+        "hour": 6,
+        "approach_entries": 748,
+        "approach_mean_s": 82.1,
+        "ramp_entries": 328,
+        "ramp_mean_s": 22116.5,
+        "ramp_turns": 328,
+        "ramp_long_gaps": 141,
+        "mainline_entries": 420,
+        "mainline_mean_s": 13.12,
+        "mainline_turns": 420,
+        "mainline_long_gaps": 0
+      },
+      {
+        "hour": 7,
+        "approach_entries": 767,
+        "approach_mean_s": 80.85,
+        "ramp_entries": 327,
+        "ramp_mean_s": 30304.0,
+        "ramp_turns": 327,
+        "ramp_long_gaps": 135,
+        "mainline_entries": 439,
+        "mainline_mean_s": 13.09,
+        "mainline_turns": 439,
+        "mainline_long_gaps": 0
+      },
+      {
+        "hour": 8,
+        "approach_entries": 787,
+        "approach_mean_s": 78.11,
+        "ramp_entries": 326,
+        "ramp_mean_s": 38552.54,
+        "ramp_turns": 326,
+        "ramp_long_gaps": 146,
+        "mainline_entries": 460,
+        "mainline_mean_s": 13.14,
+        "mainline_turns": 460,
+        "mainline_long_gaps": 0
+      },
+      {
+        "hour": 9,
+        "approach_entries": 758,
+        "approach_mean_s": 81.5,
+        "ramp_entries": 328,
+        "ramp_mean_s": 46811.5,
+        "ramp_turns": 328,
+        "ramp_long_gaps": 130,
+        "mainline_entries": 431,
+        "mainline_mean_s": 13.08,
+        "mainline_turns": 431,
+        "mainline_long_gaps": 0
+      }
+    ],
+    "network_sha256": "f52cb47de351b89eeffe43894a160aa45afc67dfa0a6adb9b48082721c61bc5c",
+    "plans_sha256": "4bf0fcb42670033472e378281be44e5db4b30dcd27fdd05900276c48b480916e",
+    "lane_bindings": {
+      "applied": 19
+    }
+  },
+  "coverage": {
+    "off": 1056,
+    "on": 1048,
+    "common": 1048,
+    "matched": 1046,
+    "fragments": {
+      "single_link": 240,
+      "outside_departure_window": 9251,
+      "car": 23225,
+      "truck": 650
+    }
+  }
+}

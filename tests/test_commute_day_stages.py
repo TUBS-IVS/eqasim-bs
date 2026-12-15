@@ -58,9 +58,10 @@ STATE_STAGE = "braunschweig.synthesis.commute_day.state_stage"
 class _ConfigureRecorder:
     """Records what ``configure`` declares, with synpp's two-argument config() signature."""
 
-    def __init__(self):
+    def __init__(self, overrides=None):
         self.stages = []
         self.config_keys = {}
+        self.overrides = overrides or {}
 
     def stage(self, name, **_kwargs):
         self.stages.append(name)
@@ -71,7 +72,7 @@ class _ConfigureRecorder:
         # the passive-escort pairing parameters) reads the resolved value back, so a stub
         # that returned None would fail the validation instead of the config.
         self.config_keys[name] = default
-        return default
+        return self.overrides.get(name, default)
 
 
 class _StubContext:
@@ -272,6 +273,7 @@ def _state_stage_config(enabled=True, max_not_replaceable_share=0.5):
     return {
         "random_seed": STATE_DRAW_SEED,
         STATE.KEY_ENABLED: enabled,
+        STATE.KEY_HOME_TARGETS: False,
         STATE.KEY_FAR_THRESHOLD_KM: STATE.DEFAULT_FAR_THRESHOLD_KM,
         STATE.KEY_ABSENT_SHARE_FAR: STATE.DEFAULT_ABSENT_SHARE_FAR,
         STATE.KEY_MAX_NOT_REPLACEABLE_SHARE: max_not_replaceable_share,
@@ -803,6 +805,43 @@ def test_state_stage_on_draws_every_branch_of_the_model():
         assert key in diagnostics
     assert diagnostics["n_workers"] == 6
     assert sum(diagnostics["final_state_counts"].values()) == 6
+
+
+def test_state_stage_fits_home_days_with_planned_shifts_and_general_absence(tmp_path):
+    ids = [1, 2, 4, 6]
+    people = _persons().query("person_id in @ids").assign(H_ID=lambda p: p.person_id, P_ID=1)
+    work = _work_points().query("person_id in @ids").copy()
+    work["geometry"] = [Point(46_154, 0)] * len(work)  # 60 km with the configured detour
+    trips = _trips().query("person_id in @ids").assign(wegkm_imp=60., is_synthetic_closure=False)
+    # Person 1 works an early shift. Person 2 has a regular day at the same shift site.
+    trips.loc[trips.person_id.eq(1), ["arrival_time", "departure_time"]] -= 2 * 3600
+    attributes = _donor_attributes().query("donor_id in ['d2', 'd4']").copy()
+    attributes.loc[attributes.donor_id.eq("d2"), "has_work_leg"] = True
+    early = trips.loc[trips.person_id.eq(1)].drop(columns="person_id").assign(donor_id="d2")
+    ordinary = _donor_trips().query("donor_id == 'd4'")
+    stages = _state_stage_stages(attributes, pd.concat([early, ordinary], ignore_index=True))
+    stages.update({
+        "synthesis.population.enriched": people, "synthesis.population.trips": trips,
+        "synthesis.population.spatial.primary.locations": (work, _education_points()),
+        STATE.PLACES_STAGE: work[["location_id"]].assign(is_shift_place=True),
+        STATE.ABSENCE_STAGE: {"absence": pd.DataFrame({
+            "person_id": ids, "day_absence_state": ["present", "present", "absent", "absent"]})},
+    })
+    people[["H_ID", "P_ID"]].assign(arbwo=1, M_HOFF=1, P_STARB1=1, starb2=2, P_ARB_ENTF=60).to_csv(
+        tmp_path / DONORS.PERSONS_FILE, index=False)
+    config = _state_stage_config()
+    config.update({STATE.KEY_HOME_TARGETS: True, STATE.MID_DIR: str(tmp_path)})
+    recorder = _ConfigureRecorder(config)
+    STATE.configure(recorder)
+    context = _StubContext(recorder, stages, config)
+    context.path = lambda: str(tmp_path)
+    result = STATE.execute(context)
+
+    states = result["states"].set_index("person_id")
+    assert states.index[states.commute_day_state.eq("home")].tolist() == [2]
+    assert states.at[2, "donor_id"] == "d4"
+    report = pd.read_csv(tmp_path / "home_office_by_distance.csv").set_index("distance_class")
+    assert report.loc["50_100", ["persons", "eligible_workers", "target", "final_home"]].tolist() == [4, 1, 1, 1]
 
 
 def test_state_stage_is_reproducible_under_the_same_seed():
