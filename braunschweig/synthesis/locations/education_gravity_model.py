@@ -216,7 +216,11 @@ def repair_kita_choices(choices, ages, allowed, sites, retained=((), ()), *, dis
 def assign_by_capacity_gravity(pupil_xy, school_xy, capacity, slope,
                                max_radius_km, max_iterations, tolerance, rng,
                                label="education_gravity", eligible=None, childcare=None):
-    """Assign each pupil to a school by the doubly-constrained gravity model.
+    """Assign one destination per pupil using distance and capacity.
+
+    With ``childcare=(sites, ages)``, reduce attraction only under excess
+    demand, then repair the draw against verified age and shared limits.
+    Sites may remain empty. Other callers use the balanced draw below.
 
     Builds a friction matrix from distance-decay, scales school attraction
     targets to the pupil count (so column sums match capacity proportions),
@@ -236,8 +240,8 @@ def assign_by_capacity_gravity(pupil_xy, school_xy, capacity, slope,
         (e.g. an education level). Returns
     (choice (R,) school index, fallback (R,) bool = no candidate in radius).
 
-    The "primary" path is the doubly-constrained distance-decay draw on schools
-    within ``max_radius_km``; the fallback is the nearest-school assignment for
+    Both draws use eligible destinations within ``max_radius_km``.
+    The fallback selects the nearest eligible destination for
     pupils with no school in range. Both the per-call counts and the share are
     logged via ``_log_fallback`` so the fallback rate is observable in the run
     log (WARNING-prefixed above ``FALLBACK_WARN_SHARE``).

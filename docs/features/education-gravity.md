@@ -5,8 +5,8 @@ All education levels are assigned by real-data distance-decay gravity models,
 replacing the generic OSM hard-radius sampler: school-age pupils (6-19) to **real
 Niedersachsen schools**, kindergarten children (0-5) to **real Kita facilities**
 (LSN Plaetze), and university students (20+) to **real Hochschulen** (LSN
-enrollment). The feature is flag-gated; with `education_gravity_enabled=false`
-(default) the pipeline is byte-identical to the legacy OSM education assignment.
+enrollment). Setting `education_gravity_enabled=false` restores the legacy
+OSM education assignment.
 
 **Data.** The facilities table
 `eqasim-data/data/braunschweig/schools/nds_schools_zgb.csv` (kept **local only**
@@ -72,9 +72,10 @@ Config keys (defaults in the stage's `configure`):
 `education_gravity_max_iterations` (50), `education_gravity_tolerance` (1e-3),
 `nds_schools_path`, plus the kindergarten + university keys below.
 
-**Kindergarten (Kita) children (age 0-5).** Routed through the SAME
-doubly-constrained capacity gravity as the schools, on real Kita facilities
-(`braunschweig.data.schools.kita_facilities`). The register total comes from the LSN
+**Kindergarten (Kita) children (age 0-5).** The default draw uses local demand,
+age, distance and facility size (`braunschweig.data.schools.kita_facilities`).
+Disabling `kita_capacity_limits` restores the balanced school draw.
+The register total comes from the LSN
 Kindertageseinrichtungen **Plaetze** per Einheits-/Samtgemeinde (local-only
 `eqasim-data/data/braunschweig/schools/nds_kitas_zgb.csv` from LSN table K2300112,
 extracted by `scripts/extract_nds_kitas.py`; ZGB-8 = 832 facilities / 56084
@@ -95,9 +96,10 @@ and the [capacity comparison](../runs/childcare-capacity-2026-12-15.yml).
 Each POI's LSN unit code is derived from its 12-digit
 ARS commune_id as `ARS[2:5] + ARS[6:9]` (Kreis + Verband), with a 3-digit Kreis
 fallback for the kreisfreie Staedte (BS/SZ/WOB, which LSN lists at Kreis level) --
-this needs no separate Samtgemeinde membership table. The per-RS7 slope is
-calibrated against the MiD 2023 Tabelle 43 **0-6** column (~1.5-2.3 km
-straight-line; RS7 72 floors at ~1.6 km = the nearest urban Kita). The LSN table
+this needs no separate Samtgemeinde membership table. The original per-RS7
+slopes use the MiD 2023 Table 43 **0-6** column. The day adjustment above
+was evaluated against both MiD and the weighted SrV distance distribution.
+The LSN table
 K2300223 (children in Kita by age group + Besuchsquote) is a local validation
 reference, not a model input. Config: `nds_kitas_path`, the `kindergarten` entries
 in `education_gravity_slope_by_level_rs7` / `education_gravity_max_radius_km_by_level`

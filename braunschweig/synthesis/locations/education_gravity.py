@@ -1,9 +1,9 @@
 """Per-person education-location assignment for Braunschweig.
 
 School-age pupils (6-19) are placed by the capacity-constrained distance-decay
-gravity model on the real NDS school facilities; kindergarten (0-5) uses the
-same doubly-constrained capacity gravity model on real Kita facilities
-(``braunschweig.data.schools.kita_facilities``); university students (20+) are
+gravity model on real NDS school facilities. For kindergarten (0-5), the
+default uses age-eligible Kita facilities with variable occupancy and shared
+limits (``braunschweig.data.schools.kita_facilities``). University students (20+) are
 routed through the singly-constrained ``assign_by_decay`` on real university
 facilities (``braunschweig.data.schools.university_facilities``). Output schema
 matches the legacy ``eqasim_common.locations.synthesis.education`` so it is a
@@ -525,10 +525,10 @@ def assign_education_locations(df_persons, df_nds, df_universities, df_kita, cfg
                     the ZGB cordon carry no commune_id (filled as empty string).
     df_kita:        Kita facilities GeoDataFrame[location_id, capacity,
                     geometry] (EPSG:25832).  Kindergarten children (age 0-5)
-                    are routed here via the doubly-constrained
-                    ``assign_by_capacity_gravity`` using the "kindergarten"
-                    entry in ``cfg["slope_by_level"]`` and
-                    ``cfg["max_radius_km_by_level"]``.
+                    use the kindergarten radius and local slope. With
+                    limit_total, the day draw halves the slope magnitude,
+                    permits vacancies and enforces documented limits.
+                    Otherwise it uses the original balanced draw.
     cfg:            dict with slope_by_level, slope_by_level_rs7 (None or
                     nested dict), max_radius_km_by_level, university_slope,
                     university_max_radius_km, max_iterations, tolerance,
@@ -625,12 +625,8 @@ def assign_education_locations(df_persons, df_nds, df_universities, df_kita, cfg
             "geometry": picked["geometry"].values,
         }))
 
-    # Kindergarten (age 0-5): doubly-constrained capacity gravity on real Kita
-    # facilities. Kitas are local institutions; capacity targets are meaningful
-    # (Plaetze ~ local demand), so the same doubly-constrained model used for
-    # NDS schools is appropriate here. commune_id is left empty below: it is not
-    # consumed downstream (synthesis.population.spatial.locations re-attributes the
-    # location geometry to a Gemeinde); the same applies to the university branch.
+    # As for universities, spatial.locations assigns the municipality from
+    # the selected geometry, so commune_id can stay empty here.
     sel = df[df["level"] == "kindergarten"]
     if not sel.empty:
         if df_kita.empty:
