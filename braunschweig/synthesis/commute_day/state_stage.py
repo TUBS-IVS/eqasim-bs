@@ -132,6 +132,7 @@ _DEFERRED_HELPER_MODULE_NAMES = (
 
 KEY_ENABLED = "commute_day_state_enabled"
 KEY_HOME_TARGETS = "commute_day_shift_home_targets_enabled"
+KEY_HOME_HABITS = "commute_day_home_habits_enabled"
 PLACES_STAGE = "braunschweig.synthesis.shift_days.workplace_places_stage"
 ABSENCE_STAGE = "braunschweig.synthesis.day_absence.absence_stage"
 MID_DIR = "braunschweig.population.popsim.mid_dir"
@@ -217,6 +218,7 @@ def configure(context):
     context.config(KEY_ENABLED, DEFAULT_ENABLED)
     fit_home = context.config(KEY_HOME_TARGETS, False)
     if fit_home and context.config(KEY_ENABLED):
+        context.config(KEY_HOME_HABITS, True)
         context.stage(PLACES_STAGE)
         context.stage(ABSENCE_STAGE)
         context.config(MID_DIR)
@@ -494,7 +496,8 @@ def execute(context):
         donor_restrictions = {"shift_site_workers": shift_sites, "shift_diaries": shift_diaries}
         absence = context.stage(ABSENCE_STAGE)["absence"]
         absent = absence.loc[absence["day_absence_state"].ne("present"), "person_id"]
-        observed = _home_targets.diary_days(df_persons, context.config(MID_DIR))
+        observed, habits = _home_targets.diary_inputs(
+            df_persons, context.config(MID_DIR), home_habits_enabled=context.config(KEY_HOME_HABITS))
         candidates = _persons_home_frame(states["person_id"], workers, df_persons,
                                          escort_persons, education_person_ids)
         on_site = candidates.person_id.isin(shift_sites)
@@ -512,7 +515,12 @@ def execute(context):
         diagnostics["comparable_employed_diaries"] = len(observed)
         diagnostics["employed_residents"] = int(df_persons.employed.sum())
         states, quota_report = _home_targets.allocate(
-            states, workers, observed, absent, protected, eligible, table, rng)
+            states, workers, observed, absent, protected, eligible, table, rng, habits=habits)
+        if habits is not None and not quota_report.empty:
+            comparable = quota_report.loc[quota_report.cohort.eq("mid_comparable")]
+            if comparable.eligible_workers.sum() and comparable.eligible_missing.sum() == comparable.eligible_workers.sum():
+                logger.warning("%s No comparable candidates have complete home-office habit responses. "
+                               "Check the MiD attribute and initial diary keys.", _LOG_TAG)
         persons_home = candidates[candidates.person_id.isin(
             states.loc[states.commute_day_state.eq("home"), "person_id"])]
     else:
