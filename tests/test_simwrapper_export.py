@@ -104,6 +104,24 @@ def test_export_run_writes_tabs(tmp_path: Path, record: dict):
                     assert (tmp_path / card["dataset"]).exists(), card["dataset"]
 
 
+def test_a_refused_loop_correction_is_named_on_every_tab_that_shows_trip_km(tmp_path: Path, record: dict):
+    # A misaligned loop table leaves the loop trips at 0 m in the km metrics and the MiD distance comparison
+    # (run_metrics.metrics_matsim); its caveat must head every tab that shows them, and no other tab.
+    caveat = "Loop-trip correction NOT applied: test caveat."
+    record["matsim"]["loop_trips"] = {"available": True, "status": "misaligned", "caveat": caveat}
+    ex.export_run(record, tmp_path)
+    descriptions = {}
+    for path in tmp_path.glob("dashboard-*.yaml"):
+        header = yaml.safe_load(path.read_text(encoding="utf-8"))["header"]
+        descriptions[header["tab"]] = header.get("description", "")
+    km_tabs = {"Overview", "Distances", "Per-Kreis", "Quality"}
+    assert km_tabs <= set(descriptions)
+    assert all(descriptions[tab].startswith(caveat) for tab in km_tabs)
+    assert not any(caveat in text for tab, text in descriptions.items() if tab not in km_tabs)
+    # The overview keeps its own description after the caveat.
+    assert "MiD 2023 ZGB as reference" in descriptions["Overview"]
+
+
 def test_emit_overview(tmp_path, record):
     from braunschweig.analysis.simwrapper import export as ex
     board = ex.emit_overview(record, tmp_path)

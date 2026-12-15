@@ -1,0 +1,103 @@
+id: osm-signed-motorway-exits-2026-12-12
+date: '2026-12-12'
+repository:
+  commit: 4945ad69a906abf9f86803f024bf85d190dc43d0
+  branch: codex/osm-road-08-validation
+configuration:
+  base: configs/base_bs.yml
+  notes: >-
+    The ordinary movement derivation runs under osm_road_enrichment during scenario
+    preparation. The evaluation uses the pinned directed pt2matsim converter and native
+    MATSim lane writer. Independent road-only exports use empty facility, population
+    and transit inputs for the supply check. The stage integration fixture exercises
+    transit, cutting, freight injection and final export.
+sampling:
+  rate: All marked directed approaches in each extract
+  scope: Local Wolfsburg crop, Braunschweig rectangle and archived regional motorway corridors
+pipeline:
+  targets:
+    - matsim.scenario.supply.osm
+    - matsim.simulation.prepare
+  notes: Directed road identity and permitted topology determine the runtime lane inputs.
+classification:
+  - wiring_proof
+  - ab_test
+status:
+  execution: completed
+  notes: Covers local supply and fixed-demand replay. Region-wide congestion effects remain open.
+environment: Windows laptop and WSL2, locked eqasim Python 3.10, JDK 25.
+validation:
+  - metric: Native lane groups across the regional motorway corridors
+    reference: >-
+      January Lower Saxony OSM within a 1 km buffer around all 4,310 motorway and ramp
+      links (3,589 OSM ways) of the archived December regional MATSim network, including
+      the cordon. The archived links define the evaluation area.
+    result: >-
+      The extract contained 2,157 marked approaches. The ordinary arrow rule generated
+      44 assignments. The signed motorway rule evaluated another 103 approaches and
+      produced ten assignments, seven on the A2, two on the A7 and one on the A39.
+      All ten bound in the final road-only native lane export with car access and
+      conserved approach discharge capacity. Modelled separation lengths ranged from
+      5.61 to 390.18 m. Among the 93 abstentions, 33 had incomplete signs, 19 had
+      conflicting signs, 17 lacked corroborated storage, 14 had inconsistent counts,
+      eight had an unsupported junction and two had ambiguous branch geometry.
+      The local A2 and A39 checks below overlap this sample. Actual storage lengths
+      and region-wide delays have no field comparison in this run.
+    artifact: docs/runs/artifacts/osm-signed-motorway-exits-2026-12-12/corridor-exits.csv
+  - metric: Equality to the independently built Wolfsburg-West experiment
+    reference: osm-road-a39-regional-demand-2026-12-12, enriched signed stress arm
+    result: >-
+      The normal source reader and movement derivation proposed one signed split and
+      retained the existing 18 arrow-based proposals among 514 marked approaches.
+      The 495 unresolved approaches retained their link treatment. Rebinding and QSim
+      on the same prepared network and 23,875 fixed road trips gave identical native
+      lane XML and event XML after decompression. The stress comparison therefore
+      reproduces the earlier 182.12 to 18.12 s mean approach time for the 1,219 matched
+      through trips. The stress ramp is set to an assumed 100 veh/h. The signed run
+      completed 23,072 trips, with 803 unfinished at the horizon.
+    artifact: docs/runs/osm-road-a39-regional-demand-2026-12-12.yml
+  - metric: Independent native export at the A2 motorway junction in Braunschweig
+    reference: January Lower Saxony OSM, complete ways within 10.44–10.56 E and 52.22–52.33 N
+    result: >-
+      Of 1,202 marked approaches, 33 received arrow-based proposals and two received
+      signed splits. Both signed proposals bound after road-mode preparation. In both
+      directions the three through lanes retained 6,000 veh/h and the exit to the
+      A391/B4 received 2,000 veh/h. Represented storage lengths are 156.18 m on
+      way 797462429 and 390.18 m on way 25087004. The independent extract contains
+      1,167 unresolved marked approaches.
+    artifact: braunschweig/matsim/scenario/osm_lane_movements.py
+  - metric: Direction, storage, branch access and OFF-path regression checks
+    reference: Synthetic motorway fork, native scenario fixture and byte-preserving OFF tests
+    result: >-
+      The 43 focused network tests passed on Windows and Linux. They exercise reverse
+      digitization, left and right exits, multiple exit lanes, mixed or shared signs,
+      missing upstream confirmation, conditional access, final native export and
+      capacity conservation. Both platforms also passed 47 stage and cache contract tests.
+      No site IDs or count data enter the production rule.
+    artifact: tests/test_osm_lane_movements.py
+source: |
+  Non-versioned worktree outputs: logs/task08_reference/osm-signed-regional.
+  January snapshot: eqasim-data/data/braunschweig/buildings/references/niedersachsen-260101.osm.pbf
+  in the maintained checkout, SHA-256 1aa9041d182b5ac5bf4a52a2eb15ad725fffd322223147ea1ef1c418d580b118.
+  Osmosis 0.49.2 retained highway=* and railway=* ways, with completeWays=yes and used nodes.
+  The Braunschweig rectangle extract SHA-256 is 3c093cf98ccc5df6fc14cebab1296c69602b32fbffa6a0e837921435d0ef0abd.
+  For the corridor evaluation, corridor.py read logs/task08_reference/output_network.xml.gz
+  (SHA-256 c2e6f48babdb45c4d5a4481b6e173fea9fce5faa948f48d633e9eafd5e9e10df).
+  It buffered the archived motorway and motorway_link endpoint lines in EPSG:25832 by 1,000 m,
+  simplified the union by 70 m and exported WGS84 rings to corridor.poly
+  (SHA-256 efb7cc2256c6d8a35be3da4f78738df390e15936ce7dcbe0d73a214578cb21c9).
+  The filtered corridor.osm.gz SHA-256 is 4d8cab68f319d02a75b447a587975313c9f7406750f034d20f0e1a730aa55f85.
+  Materialize with matsim.scenario.supply.osm, then use tests/fixtures/osm_road_network/audit_lane_movements.py.
+  In the worktree outputs, check-export.py calls RunPreparation, binds the derived lanes to
+  its directed output and checks the written branch capacities in RunWriteOsmRoadInputs output.
+  Native JAR and local Wolfsburg replay inputs are pinned by osm-road-a39-regional-demand-2026-12-12.
+  In its replay.py command use wolfsburg-verified/movements.json as the movement input.
+  Its native lane TSV matches the replay input (SHA-256 acbdbb0eff19253efd5a072fe5f8cfc8a1907fdc84f99c5028d8798d71f3b319).
+  SHA-256 of decompressed native Wolfsburg lane XML: 09b2ed81fe8e88db83739aa9876723b300ddf4970ba27c721cd02a6ce8c73917.
+  SHA-256 of decompressed stress event XML: b9e9448e8e0baaccc83a1c39fbda39173cbe1d46b673e703fbb7d73bc949e638.
+features:
+  - osm_road_enrichment
+artifacts:
+  - docs/runs/artifacts/osm-signed-motorway-exits-2026-12-12/corridor-exits.csv
+  - docs/runs/osm-road-a39-regional-demand-2026-12-12.yml
+  - tests/fixtures/osm_road_network/audit_lane_movements.py

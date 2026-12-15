@@ -421,8 +421,8 @@ def _read_gpkg(output_dir: Path, prefix: str, name: str) -> gpd.GeoDataFrame:
     return gpd.read_file(output_dir / f"{prefix}{name}.gpkg")
 
 
-def _find_sim_trips(sim_cache: Path | None) -> pd.DataFrame | None:
-    """Load the MATSim simulation-output trips (mode + purpose), or None.
+def _find_sim_trips(sim_cache: Path | None) -> tuple[pd.DataFrame | None, Path | None]:
+    """Load the MATSim simulation-output trips (mode + purpose) and name the file read: ``(trips, path)``.
 
     The eqasim pipeline trips.csv has no realised mode; the mode is written by
     the MATSim mobility simulation to the eqasim trip table
@@ -433,12 +433,14 @@ def _find_sim_trips(sim_cache: Path | None) -> pd.DataFrame | None:
     ``matsim.output``) or at a synpp cache root containing
     ``matsim.simulation.run__*.cache/simulation_output/``.  The lookup mirrors
     ``braunschweig.analysis.dashboard.build_dashboard._find_sim_output`` so both
-    analysis entry points resolve the same file.  Returns None when no
-    --sim-cache is given (the suite records that as a named skip) and, with a
-    WARNING, when the table is absent; the modal-split block is then skipped.
+    analysis entry points resolve the same file.  The path is the file actually
+    read (report.json ``eqasim_trips_path`` and summary.md name it).  Returns
+    ``(None, None)`` when no --sim-cache is given (the suite records that as a
+    named skip) and, with a WARNING, when the table is absent; the modal-split
+    block is then skipped.
     """
     if sim_cache is None:
-        return None
+        return None, None
     directories = [sim_cache] + [cache_dir / "simulation_output"
                                  for cache_dir in sim_cache.glob("matsim.simulation.run__*.cache")]
     for directory in directories:
@@ -447,14 +449,14 @@ def _find_sim_trips(sim_cache: Path | None) -> pd.DataFrame | None:
             df_trips = pd.read_csv(trips_path, sep=";")
             LOGGER.info("Read %d realised trips (mode + purpose) from %s", len(df_trips), trips_path)
             df_trips = drop_freight_agents(df_trips, label="mid_validation")
-            return df_trips
+            return df_trips, trips_path
     LOGGER.warning(
         "No eqasim trip table (%s) under %s (neither directly nor via "
         "matsim.simulation.run__*.cache/simulation_output/); "
         "modal-split and long-distance blocks skipped.",
         " or ".join(EQASIM_TRIPS_FILE_NAMES), sim_cache,
     )
-    return None
+    return None, None
 
 
 def _save_fig(fig: plt.Figure, path: Path) -> None:
@@ -561,7 +563,7 @@ def _commute_band_table(
 #
 # The eqasim *pipeline* trips.csv carries no mode (mode is assigned by the
 # MATSim mobility simulation), so the realised modal split is read from the
-# simulation output `eqasim_trips.csv` when a --sim-cache is supplied.  There
+# simulation output's eqasim trip table when a --sim-cache is supplied.  There
 # is currently NO committed all-trip modal-split reference table for the ZGB
 # region; this block therefore *measures* the synthetic distribution fully and
 # only compares the work-commute subset to the committed MiD P12_1 table.  The
@@ -1428,9 +1430,9 @@ def run(args: _Args) -> dict[str, Any]:
     # Measures the realised modal split from the MATSim simulation output (the
     # eqasim pipeline trips.csv has no mode).  The all-trip split has NO
     # external reference yet; only the work-commute subset is compared to MiD
-    # P12_1.  Skipped entirely when no --sim-cache / no eqasim_trips.csv.
+    # P12_1.  Skipped entirely when no --sim-cache / no eqasim trip table.
     LOGGER.info("Computing all-trip modal split (sim-cache=%s)", args.sim_cache)
-    sim_trips = _find_sim_trips(args.sim_cache)
+    sim_trips, sim_trips_path = _find_sim_trips(args.sim_cache)
     mode_all_tbl = pd.DataFrame()
     mode_by_purpose_tbl = pd.DataFrame()
     mode_commute_cmp = pd.DataFrame()
@@ -1499,6 +1501,9 @@ def run(args: _Args) -> dict[str, Any]:
         # Cross-boundary / long-distance trips (touch an outside activity, #442);
         # additive, measurement only (no reference). Empty without a --sim-cache.
         "long_distance_trips": long_distance_block,
+        # The simulated trip table both blocks above were read from (gzip or plain, the newer when both exist);
+        # None without a --sim-cache or without a table.
+        "eqasim_trips_path": str(sim_trips_path) if sim_trips_path is not None else None,
     }
 
     # --- Optional Monte-Carlo noise-band annotation (issue #126, task 4). ---
@@ -1564,7 +1569,7 @@ def run(args: _Args) -> dict[str, Any]:
             "## Overall (all-trip) modal split — measurement only",
             "",
             "_Realised main-mode share over ALL trips of the run, read from the "
-            "MATSim simulation output (`eqasim_trips.csv`). There is currently "
+            f"MATSim simulation output (`{sim_trips_path}`). There is currently "
             "**no committed all-trip modal-split reference** for the ZGB region, "
             "so these figures are reported for measurement only and are awaiting "
             "an external SrV-Braunschweig / MiD all-trip modal split. Only the "

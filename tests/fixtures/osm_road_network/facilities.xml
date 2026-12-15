@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE facilities SYSTEM "http://www.matsim.org/files/dtd/facilities_v1.dtd">
+<facilities name="fixture">
+  <facility id="home" x="602419" y="5789905"><activity type="home"/></facility>
+  <facility id="work" x="602931" y="5789916"><activity type="work"/></facility>
+</facilities>

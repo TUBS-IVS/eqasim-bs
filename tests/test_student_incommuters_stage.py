@@ -216,7 +216,7 @@ def _full_ctx():
     return FullCtx(cfg, stages)
 
 
-#: Both gitignored inputs this test reads, named INDIVIDUALLY so a skip says which one is
+#: Real inputs this test reads, named individually so a skip says which one is
 #: missing. The guard used to name only the DESTATIS table, but ``_inject`` also reaches the
 #: VG250 archive through ``external_workplaces._load_gemeinden`` (the two ``germany.*`` keys
 #: in ``_full_ctx`` above). A checkout that has the committed CSV but not the ~1 GB VG250
@@ -225,6 +225,7 @@ def _full_ctx():
 #: read as a code defect. The mocked sibling below is the one that runs anywhere.
 _FULL_INJECTION_INPUTS = (
     "eqasim-data/data/braunschweig/12411-0018_de.csv",
+    "eqasim-data/data/braunschweig/E_Haushaltseinkommen.xls",
     "eqasim-data/data/germany/vg250-ew_12-31.utm32s.gpkg.ebenen.zip",
 )
 _MISSING_FULL_INJECTION_INPUTS = tuple(
@@ -235,13 +236,12 @@ _MISSING_FULL_INJECTION_INPUTS = tuple(
     bool(_MISSING_FULL_INJECTION_INPUTS),
     reason=f"needs committed/downloaded inputs, missing: {_MISSING_FULL_INJECTION_INPUTS}")
 def test_injection_produces_education_incommuters():
-    from braunschweig.data.external_workplaces import _load_gemeinden
+    from braunschweig.data.inkar import household_income
 
     ctx = _full_ctx()
-    # Use the same neutral test income scale for every possible real origin as for the mock.
-    districts = _load_gemeinden(ctx)["ars5"].unique()
-    ctx._stages["braunschweig.data.inkar.household_income"] = pd.DataFrame(
-        {"ars5": districts, "scale": 1.0})
+    population, income, _ = _FULL_INJECTION_INPUTS
+    ctx._stages["braunschweig.data.inkar.household_income"], _, _ = household_income._load(
+        income, "latest", population)
     frames = si.execute(ctx)
     assert frames["donor_draw"]["n_without_kreis_scale"] == 0
     # enrollment 1000*0.5 = 500, residents 2 -> 498 in-commuters.
@@ -282,14 +282,7 @@ def _mocked_full_ctx():
 
 def test_injection_with_mocked_geodata_returns_vehicles(monkeypatch):
     ctx = _mocked_full_ctx()
-    fake_gem = ctx._stages["_fake_gemeinden"]
-
-    monkeypatch.setattr(
-        "braunschweig.data.external_workplaces._load_gemeinden",
-        lambda context: fake_gem)
-    monkeypatch.setattr(
-        "braunschweig.data.education.student_origins.student_age_pop_by_kreis",
-        lambda data_path, kreise, age_lower, age_upper: pd.Series({"03402": 100.0}))
+    _patch_mocked_geodata(monkeypatch, ctx)
 
     frames = si.execute(ctx)
 
@@ -315,13 +308,7 @@ def test_injection_attaches_orig_ars5_and_dest_commune(monkeypatch):
     downstream OD analysis (braunschweig.analysis.simwrapper.student_commuters)
     can actually run -- see student_incommuters._inject step 10a."""
     ctx = _mocked_full_ctx()
-    fake_gem = ctx._stages["_fake_gemeinden"]
-    monkeypatch.setattr(
-        "braunschweig.data.external_workplaces._load_gemeinden",
-        lambda context: fake_gem)
-    monkeypatch.setattr(
-        "braunschweig.data.education.student_origins.student_age_pop_by_kreis",
-        lambda data_path, kreise, age_lower, age_upper: pd.Series({"03402": 100.0}))
+    _patch_mocked_geodata(monkeypatch, ctx)
 
     frames = si.execute(ctx)
     persons = frames["persons"]
@@ -338,11 +325,15 @@ def test_injection_attaches_orig_ars5_and_dest_commune(monkeypatch):
 
 
 def _patch_mocked_geodata(monkeypatch, ctx):
+    # synpp can load a stage into sys.modules without binding it on the parent package.
+    from braunschweig.data import external_workplaces
+    from braunschweig.data.education import student_origins
+
     fake_gem = ctx._stages["_fake_gemeinden"]
     monkeypatch.setattr(
-        "braunschweig.data.external_workplaces._load_gemeinden", lambda context: fake_gem)
+        external_workplaces, "_load_gemeinden", lambda context: fake_gem)
     monkeypatch.setattr(
-        "braunschweig.data.education.student_origins.student_age_pop_by_kreis",
+        student_origins, "student_age_pop_by_kreis",
         lambda data_path, kreise, age_lower, age_upper: pd.Series({"03402": 100.0}))
 
 
@@ -472,13 +463,7 @@ def test_injection_seeds_distance_consistent_departure(monkeypatch):
     from braunschweig.data.cordon.plans import straight_line_distance_km
 
     ctx = _mocked_full_ctx()
-    fake_gem = ctx._stages["_fake_gemeinden"]
-    monkeypatch.setattr(
-        "braunschweig.data.external_workplaces._load_gemeinden",
-        lambda context: fake_gem)
-    monkeypatch.setattr(
-        "braunschweig.data.education.student_origins.student_age_pop_by_kreis",
-        lambda data_path, kreise, age_lower, age_upper: pd.Series({"03402": 100.0}))
+    _patch_mocked_geodata(monkeypatch, ctx)
 
     frames = si.execute(ctx)
     trips, loc = frames["trips"], frames["locations"]
@@ -513,13 +498,7 @@ def test_injection_with_mocked_geodata_facilities_and_vehicles_wiring(monkeypatc
     import braunschweig.matsim.scenario.vehicles as veh_mod
 
     ctx = _mocked_full_ctx()
-    fake_gem = ctx._stages["_fake_gemeinden"]
-    monkeypatch.setattr(
-        "braunschweig.data.external_workplaces._load_gemeinden",
-        lambda context: fake_gem)
-    monkeypatch.setattr(
-        "braunschweig.data.education.student_origins.student_age_pop_by_kreis",
-        lambda data_path, kreise, age_lower, age_upper: pd.Series({"03402": 100.0}))
+    _patch_mocked_geodata(monkeypatch, ctx)
     student_frames = si.execute(ctx)
 
     class FacilitiesCtx:

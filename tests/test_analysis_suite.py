@@ -398,9 +398,9 @@ def test_education_skips_when_cache_incomplete(tmp_path, monkeypatch, home_pickl
     assert expected_reason in reasons["education_validation"]
 
 
-def test_an_education_gate_error_is_a_named_skip_and_the_suite_runs_on(tmp_path, monkeypatch):
-    # The gate reads configs/base_bs.yml for the aliases; an unreadable config must not abort the suite
-    # before the analyses that follow it (review of the alias fix).
+def test_an_education_gate_error_is_a_failed_entry_and_the_suite_runs_on(tmp_path, monkeypatch):
+    # The gate reads configs/base_bs.yml for the aliases; an unreadable config is a code or config error,
+    # not a missing input: it must be recorded as FAILED (not a skip) and must not abort the suite.
     import braunschweig.analysis.synpp_cache as SC
     _write_min_output(tmp_path)
     _install_pop_spy(monkeypatch, [])
@@ -409,5 +409,7 @@ def test_an_education_gate_error_is_a_named_skip_and_the_suite_runs_on(tmp_path,
     ctx = _execute_context(tmp_path, analysis_working_directory=str(wd))
     assert AS.execute(ctx) is not None
     summary = json.loads((tmp_path / "analysis" / "analysis_suite_summary.json").read_text())
-    reasons = {s["analysis"]: s["reason"] for s in summary["skipped"]}
-    assert "lookup failed: FileNotFoundError" in reasons["education_validation"]
+    assert not any(s["analysis"] == "education_validation" for s in summary["skipped"])
+    errors = {f["analysis"]: f["error"] for f in summary["failed"]}
+    assert "education_validation" in errors
+    assert "missing_config.yml" in errors["education_validation"]

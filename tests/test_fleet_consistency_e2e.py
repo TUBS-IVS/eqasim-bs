@@ -185,13 +185,54 @@ def test_v2_per_kreis_bev_share_within_abs_001(v2_output_with_hsn):
         )
 
 
-def test_geo_export_vehicle_spec_names_only_columns_of_the_fleet(v2_output_with_hsn):
-    """Every column of the explorer's default vehicle spec exists in the fleet output.
+class _OneRecordLookup:
+    """Minimal stand-in for ``HsnTsnLookup``: every vehicle resolves to one record on the
+    ``global`` tier without a variant pool. It exists only so ``attach_hsn_tsn`` can run in
+    CI, where the real (local-only) lookup table is absent, and report which columns it adds."""
+
+    def __init__(self):
+        from collections import Counter
+
+        self._unmapped_brands = Counter()
+
+    def lookup(self, brand, family, powertrain=None, segment=None):
+        return hsn_tsn.EngineRecord(80.0, 109.0, 1500.0, "Benzin", "0000", "000"), "global"
+
+    def get_pool(self, brand, powertrain=None):
+        return None
+
+
+def test_geo_export_vehicle_spec_names_only_columns_the_fleet_writes(default_fleet_sample):
+    """Every column of the explorer's default vehicle spec is written by the fleet pipeline.
 
     The spec named ``euro_norm``, ``fuel`` and ``power_kw`` while the fleet writes ``euro_class``,
     ``powertrain`` and ``engine_power_kw``: the three aggregates were skipped in every run
     (postmortem prod100_cold_20261205).
+
+    Runs in CI: the sampler columns come from the real ``sample_fleet`` output on the committed
+    KBA tables; the columns ``attach_hsn_tsn`` adds are derived by running it on one row with a
+    stub lookup (no local-only HSN/TSN table), so neither side is a hand-kept list.
     """
+    from braunschweig.analysis.population_validation import geo_export
+
+    sampled = default_fleet_sample[0]
+    matcher_added = set(hsn_tsn.attach_hsn_tsn(sampled.head(1), lookup=_OneRecordLookup()).columns) - set(
+        sampled.columns
+    )
+    assert matcher_added, "attach_hsn_tsn added no column: the stub lookup no longer exercises it"
+
+    spec_columns = [col for col, _kind in geo_export.DEFAULT_VEHICLE_SPEC]
+    unknown = [col for col in spec_columns if col not in sampled.columns and col not in matcher_added]
+    assert not unknown, (
+        f"geo_export.DEFAULT_VEHICLE_SPEC names columns neither sample_fleet nor attach_hsn_tsn "
+        f"writes: {unknown}"
+    )
+
+
+def test_geo_export_vehicle_spec_names_only_columns_of_the_fleet(v2_output_with_hsn):
+    """The same check against the full pipeline output with the real HSN/TSN lookup (data-gated).
+
+    Confirms that the real matcher writes every column the stub-derived check above credits to it."""
     from braunschweig.analysis.population_validation import geo_export
 
     absent = [col for col, _kind in geo_export.DEFAULT_VEHICLE_SPEC if col not in v2_output_with_hsn.columns]

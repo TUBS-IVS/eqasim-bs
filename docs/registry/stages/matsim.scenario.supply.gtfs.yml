@@ -27,8 +27,10 @@ inputs:
 - gtfs_feed
 features:
 - transit_next_day
+- osm_road_enrichment
 decisions:
 - ADR-0151
+- ADR-0235
 notes: >-
   Next-day extension (issue 465). pt2matsim converts ONE service day (its dayWithMostServices rule), so the
   schedule ends at the last departure of that day while the simulation runs 30 h
@@ -48,4 +50,8 @@ notes: >-
   failure only warns. The stage validate token hashes transit_next_day and the delegate helpers; the
   cache_share_stages entry of configs/base_bs.yml names braunschweig.matsim.scenario.supply_gtfs, so older
   shared-store entries of the upstream module do not prime (one-time recompute). The cleaned feed's trips
-  beyond 24 h are not touched.
+  beyond 24 h are not touched. Automatic selection by service or trip count records the converter's
+  exact ISO date in selected_service_date for use by time-dependent road conditions. An absent or
+  ambiguous selection fails the stage. The road flag does not enter the GTFS cache key. The output
+  hash includes the selected date and both pairs of XML files. It excludes the timestamped diagnostic
+  gtfs_conversion.log. The extended gzip files use a fixed modification time.

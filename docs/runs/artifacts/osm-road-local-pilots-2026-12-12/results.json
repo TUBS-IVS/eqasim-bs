@@ -1,0 +1,242 @@
+{
+  "off-base": {
+    "counts": {
+      "forced_transfers": 0,
+      "ordinary_link_entries": 6672,
+      "aborted_person_events": 0,
+      "person_arrivals": 2224,
+      "completed_trips": 2224,
+      "unfinished_trips": 0
+    },
+    "movements": [
+      {
+        "source": "244746",
+        "target": "244738",
+        "vehicles": 1,
+        "mean_approach_s": 11.0,
+        "p95_approach_s": 11.0,
+        "gaps_ge_10s": 0
+      },
+      {
+        "source": "347",
+        "target": "371680",
+        "vehicles": 397,
+        "mean_approach_s": 4.0,
+        "p95_approach_s": 4.0,
+        "gaps_ge_10s": 0
+      },
+      {
+        "source": "347",
+        "target": "552160",
+        "vehicles": 479,
+        "mean_approach_s": 4.0,
+        "p95_approach_s": 4.0,
+        "gaps_ge_10s": 0
+      },
+      {
+        "source": "55474",
+        "target": "467805",
+        "vehicles": 276,
+        "mean_approach_s": 4.0,
+        "p95_approach_s": 4.0,
+        "gaps_ge_10s": 0
+      },
+      {
+        "source": "55474",
+        "target": "55487",
+        "vehicles": 541,
+        "mean_approach_s": 4.0,
+        "p95_approach_s": 4.0,
+        "gaps_ge_10s": 0
+      },
+      {
+        "source": "655977",
+        "target": "forward",
+        "vehicles": 530,
+        "mean_approach_s": 12.0,
+        "p95_approach_s": 12.0,
+        "gaps_ge_10s": 0
+      }
+    ]
+  },
+  "on-base": {
+    "counts": {
+      "forced_transfers": 0,
+      "ordinary_link_entries": 6672,
+      "aborted_person_events": 0,
+      "person_arrivals": 2224,
+      "completed_trips": 2224,
+      "unfinished_trips": 0
+    },
+    "movements": [
+      {
+        "source": "244746",
+        "target": "244738",
+        "vehicles": 1,
+        "mean_approach_s": 11.0,
+        "p95_approach_s": 11.0,
+        "gaps_ge_10s": 0
+      },
+      {
+        "source": "347",
+        "target": "371680",
+        "vehicles": 397,
+        "mean_approach_s": 4.0,
+        "p95_approach_s": 4.0,
+        "gaps_ge_10s": 0
+      },
+      {
+        "source": "347",
+        "target": "552160",
+        "vehicles": 479,
+        "mean_approach_s": 4.0,
+        "p95_approach_s": 4.0,
+        "gaps_ge_10s": 0
+      },
+      {
+        "source": "55474",
+        "target": "467805",
+        "vehicles": 276,
+        "mean_approach_s": 4.0,
+        "p95_approach_s": 4.0,
+        "gaps_ge_10s": 0
+      },
+      {
+        "source": "55474",
+        "target": "55487",
+        "vehicles": 541,
+        "mean_approach_s": 4.0,
+        "p95_approach_s": 4.0,
+        "gaps_ge_10s": 0
+      },
+      {
+        "source": "655977",
+        "target": "forward",
+        "vehicles": 530,
+        "mean_approach_s": 12.0,
+        "p95_approach_s": 12.0,
+        "gaps_ge_10s": 0
+      }
+    ]
+  },
+  "off-stress": {
+    "counts": {
+      "forced_transfers": 362,
+      "ordinary_link_entries": 6310,
+      "aborted_person_events": 0,
+      "person_arrivals": 2224,
+      "completed_trips": 2224,
+      "unfinished_trips": 0
+    },
+    "movements": [
+      {
+        "source": "244746",
+        "target": "244738",
+        "vehicles": 1,
+        "mean_approach_s": 11.0,
+        "p95_approach_s": 11.0,
+        "gaps_ge_10s": 0
+      },
+      {
+        "source": "347",
+        "target": "371680",
+        "vehicles": 397,
+        "mean_approach_s": 158.45,
+        "p95_approach_s": 200.0,
+        "gaps_ge_10s": 362
+      },
+      {
+        "source": "347",
+        "target": "552160",
+        "vehicles": 479,
+        "mean_approach_s": 153.41,
+        "p95_approach_s": 190.0,
+        "gaps_ge_10s": 0
+      },
+      {
+        "source": "55474",
+        "target": "467805",
+        "vehicles": 276,
+        "mean_approach_s": 4.0,
+        "p95_approach_s": 4.0,
+        "gaps_ge_10s": 0
+      },
+      {
+        "source": "55474",
+        "target": "55487",
+        "vehicles": 541,
+        "mean_approach_s": 4.0,
+        "p95_approach_s": 4.0,
+        "gaps_ge_10s": 0
+      },
+      {
+        "source": "655977",
+        "target": "forward",
+        "vehicles": 530,
+        "mean_approach_s": 12.0,
+        "p95_approach_s": 12.0,
+        "gaps_ge_10s": 0
+      }
+    ]
+  },
+  "on-stress": {
+    "counts": {
+      "forced_transfers": 362,
+      "ordinary_link_entries": 6310,
+      "aborted_person_events": 0,
+      "person_arrivals": 2224,
+      "completed_trips": 2224,
+      "unfinished_trips": 0
+    },
+    "movements": [
+      {
+        "source": "244746",
+        "target": "244738",
+        "vehicles": 1,
+        "mean_approach_s": 11.0,
+        "p95_approach_s": 11.0,
+        "gaps_ge_10s": 0
+      },
+      {
+        "source": "347",
+        "target": "371680",
+        "vehicles": 397,
+        "mean_approach_s": 158.45,
+        "p95_approach_s": 200.0,
+        "gaps_ge_10s": 362
+      },
+      {
+        "source": "347",
+        "target": "552160",
+        "vehicles": 479,
+        "mean_approach_s": 153.41,
+        "p95_approach_s": 190.0,
+        "gaps_ge_10s": 0
+      },
+      {
+        "source": "55474",
+        "target": "467805",
+        "vehicles": 276,
+        "mean_approach_s": 4.0,
+        "p95_approach_s": 4.0,
+        "gaps_ge_10s": 0
+      },
+      {
+        "source": "55474",
+        "target": "55487",
+        "vehicles": 541,
+        "mean_approach_s": 4.0,
+        "p95_approach_s": 4.0,
+        "gaps_ge_10s": 0
+      },
+      {
+        "source": "655977",
+        "target": "forward",
+        "vehicles": 530,
+        "mean_approach_s": 12.0,
+        "p95_approach_s": 12.0,
+        "gaps_ge_10s": 0
+      }
+    ]
+  }
+}

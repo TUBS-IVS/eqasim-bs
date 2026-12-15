@@ -106,7 +106,11 @@ class _OsmStageContext:
 
     def __init__(self, path, cap_kmh):
         self._path = str(path)
-        self._values = {"car_max_freespeed_kmh": cap_kmh, "export_detailed_network": False}
+        self._values = {
+            "car_max_freespeed_kmh": cap_kmh,
+            "export_detailed_network": False,
+            "osm_road_enrichment": False,
+        }
 
     def config(self, key):
         return self._values[key]
@@ -122,7 +126,7 @@ class _OsmStageContext:
 @pytest.fixture
 def stub_pt2matsim(monkeypatch):
     """Replace the Java calls: the config template step writes a minimal template, the converter the fixture network."""
-    pt2matsim_output = _NETWORK_TEMPLATE.format(fast_car=_V200)
+    pt2matsim_output = gzip.compress(_NETWORK_TEMPLATE.format(fast_car=_V200).encode("utf-8"), mtime=123)
 
     def run(context, command, arguments):
         if command.endswith("CreateDefaultOsmConfig"):
@@ -134,7 +138,8 @@ def stub_pt2matsim(monkeypatch):
         with open(os.path.join(context.path(), arguments[0])) as handle:
             config = handle.read()
         output_name = config.split('<param name="outputNetworkFile" value="')[1].split('"')[0]
-        _write_gz(os.path.join(context.path(), output_name), pt2matsim_output)
+        with open(os.path.join(context.path(), output_name), "wb") as handle:
+            handle.write(pt2matsim_output)
 
     monkeypatch.setattr(osm_stage.pt2matsim, "run", run)
     return pt2matsim_output
@@ -142,7 +147,7 @@ def stub_pt2matsim(monkeypatch):
 
 def test_stage_off_leaves_the_pt2matsim_network_unchanged(tmp_path, stub_pt2matsim):
     assert osm_stage.execute(_OsmStageContext(tmp_path, None)) == "network.xml.gz"
-    assert _read_gz(tmp_path / "network.xml.gz") == stub_pt2matsim
+    assert (tmp_path / "network.xml.gz").read_bytes() == stub_pt2matsim
     assert sorted(p.name for p in tmp_path.glob("*.xml.gz")) == ["network.xml.gz"]
 
 
@@ -158,3 +163,14 @@ def test_stage_default_caps_and_writes_the_report(tmp_path, stub_pt2matsim):
     assert report["capped_length_km"] == pytest.approx(2.0)
     assert report["max_freespeed_before_kmh"] == pytest.approx(200.0)
     assert report["max_freespeed_after_kmh"] == pytest.approx(130.0)
+
+
+def test_stage_legacy_cap_preserves_network_bytes(tmp_path, stub_pt2matsim):
+    legacy_input = tmp_path / "legacy_input.xml.gz"
+    legacy_output = tmp_path / "legacy_output.xml.gz"
+    legacy_input.write_bytes(stub_pt2matsim)
+    cap_car_freespeed(legacy_input, legacy_output, 130.0)
+
+    assert osm_stage.execute(_OsmStageContext(tmp_path, 130.0)) == "network.xml.gz"
+    assert (tmp_path / "network.xml.gz").read_bytes() == legacy_output.read_bytes()
+    assert not (tmp_path / "supply_osm_links.jsonl.gz").exists()

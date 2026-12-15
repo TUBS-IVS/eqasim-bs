@@ -242,7 +242,8 @@ def execute(context):
 
     paths = write_cordon_validation(
         out_dir, agents, sampling_rate=float(context.config("sampling_rate")),
-        od_target=od_target, mode_target=mode_target, crs="EPSG:25832")
+        od_target=od_target, mode_target=mode_target, crs="EPSG:25832",
+        employment_stock=incommuters.get("stock_validation"))
 
     gate_paths = write_gate_volumes(
         out_dir, gate_volume["gates"], gate_volume["assignment"], crs="EPSG:25832")

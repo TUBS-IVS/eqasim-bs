@@ -234,7 +234,8 @@ def _matched_cell_size_by_level(matched_cell_sizes: dict) -> dict:
 
 
 def match_home_office_donors(persons_home: pd.DataFrame, donors: pd.DataFrame,
-                             rng: np.random.RandomState, *, minimum_cell: int = 1
+                             rng: np.random.RandomState, *, minimum_cell: int = 1,
+                             shift_site_workers=(), shift_diaries=()
                              ) -> tuple[pd.DataFrame, dict]:
     """Match every ``home``-state person to one donor from the home-office donor pool.
 
@@ -330,6 +331,8 @@ def match_home_office_donors(persons_home: pd.DataFrame, donors: pd.DataFrame,
     eligible_donors = donors.loc[donors["has_car"].notna()].reset_index(drop=True)
 
     donor_id = eligible_donors["donor_id"].to_numpy()
+    shift_site_workers = set(shift_site_workers)
+    donor_has_shift = eligible_donors["donor_id"].isin(shift_diaries).to_numpy()
     donor_escort = eligible_donors["has_active_escort"].to_numpy()
     donor_children = eligible_donors["has_children_u14"].to_numpy()
     donor_car = eligible_donors["has_car"].to_numpy()
@@ -378,6 +381,8 @@ def match_home_office_donors(persons_home: pd.DataFrame, donors: pd.DataFrame,
         hard_mask = ((donor_escort == person.has_active_escort)
                     & (donor_children == person.has_children_u14)
                     & (donor_car == person.has_car))
+        if person.person_id in shift_site_workers:
+            hard_mask &= ~donor_has_shift
         # Ruling R7, a hard criterion at EVERY coarsening level: a person without an education
         # location can never anchor a transplanted education activity, so every donor carrying
         # one is excluded for them (a donor without one stays eligible for everybody). Counted

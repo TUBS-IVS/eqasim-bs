@@ -1,0 +1,149 @@
+{
+  "control": {
+    "counts": {
+      "forced_transfers": 2,
+      "ordinary_link_entries": 13,
+      "aborted_person_events": 0,
+      "person_arrivals": 5,
+      "completed_trips": 5,
+      "unfinished_trips": 0
+    },
+    "transfers": [
+      {
+        "time_s": "28825.0",
+        "vehicle": "2:car",
+        "from_link": "approach",
+        "to_link": "blocked"
+      },
+      {
+        "time_s": "28837.0",
+        "vehicle": "4:car",
+        "from_link": "approach",
+        "to_link": "blocked"
+      }
+    ],
+    "free_entries_s": {
+      "3:car": 28826.0,
+      "5:car": 28838.0
+    },
+    "arrivals_s": {
+      "3": 28838.0,
+      "5": 28850.0,
+      "1": 28923.0,
+      "2": 29022.0,
+      "4": 29122.0
+    },
+    "approach_excess_s": 11.8,
+    "blocked_turns": 3,
+    "free_turns": 2,
+    "blocked_peak_vehicles": 3,
+    "blocked_through_vehicle_seconds": 565.0
+  },
+  "lanes": {
+    "counts": {
+      "forced_transfers": 2,
+      "ordinary_link_entries": 13,
+      "aborted_person_events": 0,
+      "person_arrivals": 5,
+      "completed_trips": 5,
+      "unfinished_trips": 0
+    },
+    "transfers": [
+      {
+        "time_s": "28826.0",
+        "vehicle": "2:car",
+        "from_link": "approach",
+        "to_link": "blocked"
+      },
+      {
+        "time_s": "28838.0",
+        "vehicle": "4:car",
+        "from_link": "approach",
+        "to_link": "blocked"
+      }
+    ],
+    "free_entries_s": {
+      "3:car": 28818.0,
+      "5:car": 28822.0
+    },
+    "arrivals_s": {
+      "3": 28830.0,
+      "5": 28834.0,
+      "1": 28924.0,
+      "2": 29023.0,
+      "4": 29123.0
+    },
+    "approach_excess_s": 7.600000000000001,
+    "blocked_turns": 3,
+    "free_turns": 2,
+    "blocked_peak_vehicles": 3,
+    "blocked_through_vehicle_seconds": 565.0
+  },
+  "wait": {
+    "counts": {
+      "forced_transfers": 0,
+      "ordinary_link_entries": 15,
+      "aborted_person_events": 0,
+      "person_arrivals": 5,
+      "completed_trips": 5,
+      "unfinished_trips": 0
+    },
+    "transfers": [],
+    "free_entries_s": {
+      "3:car": 28915.0,
+      "5:car": 29016.0
+    },
+    "arrivals_s": {
+      "1": 28923.0,
+      "3": 28927.0,
+      "2": 29024.0,
+      "5": 29028.0,
+      "4": 29125.0
+    },
+    "approach_excess_s": 118.6,
+    "blocked_turns": 3,
+    "free_turns": 2,
+    "blocked_peak_vehicles": 1,
+    "blocked_through_vehicle_seconds": 303.0
+  },
+  "timed": {
+    "counts": {
+      "forced_transfers": 2,
+      "ordinary_link_entries": 13,
+      "aborted_person_events": 0,
+      "person_arrivals": 5,
+      "completed_trips": 5,
+      "unfinished_trips": 0
+    },
+    "transfers": [
+      {
+        "time_s": "28825.0",
+        "vehicle": "2:car",
+        "from_link": "approach",
+        "to_link": "blocked"
+      },
+      {
+        "time_s": "28837.0",
+        "vehicle": "4:car",
+        "from_link": "approach",
+        "to_link": "blocked"
+      }
+    ],
+    "free_entries_s": {
+      "3:car": 28826.0,
+      "5:car": 28838.0
+    },
+    "arrivals_s": {
+      "1": 28923.0,
+      "3": 28937.0,
+      "5": 28949.0,
+      "2": 29022.0,
+      "4": 29122.0
+    },
+    "approach_excess_s": 11.8,
+    "blocked_turns": 3,
+    "free_turns": 2,
+    "blocked_peak_vehicles": 3,
+    "blocked_through_vehicle_seconds": 565.0
+  }
+}

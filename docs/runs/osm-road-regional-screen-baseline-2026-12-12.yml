@@ -1,0 +1,154 @@
+id: osm-road-regional-screen-baseline-2026-12-12
+date: '2026-12-12'
+repository:
+  commit: ba218477f1af2600a2e4137a7f233a1bf0c7961d
+  branch: codex/osm-road-08-validation
+  notes: >-
+    Base commit for the measurement code in this record. The baseline
+    prod100_cold_20261205, iteration 57, is pinned in the run manifest
+    osm-road-baseline-prod100-it57-2026-12-12. Its record includes the original
+    pipeline and Java commits, the effective settings and the input hashes.
+configuration:
+  base: configs/base_bs.yml
+  overlays:
+  - configs/overlays/test_100pct.yml
+  notes: >-
+    The listed config is the planned production entry point. The archived
+    scenario was read from its output export and the corresponding iteration
+    57 reductions. Restore the original reader inputs before comparing a
+    treatment and record its effective configuration and exact input hashes.
+sampling:
+  rate: 100%
+  scope: ZGB-8, full-region export with cordon and freight
+pipeline:
+  targets:
+  - matsim.output
+  notes: Existing output was read for baseline screen verification.
+classification:
+- validation
+status:
+  execution: partial
+  notes: >-
+    The baseline screens and the 96-case reconciliation were verified with the
+    archived reductions. A treatment production export is required to assess
+    changes, regressions, independent fit and whether a deployment decision is
+    warranted. The baseline counts are historical diagnostics.
+environment: >-
+  Archived reductions and exported network checked on Windows. The focused
+  evaluation suite passed on Windows and Linux with locked eqasim Python 3.10.
+  The archived Java readers ran a small input smoke under JDK 25 on Windows.
+validation:
+- metric: archived screen parity and register coverage
+  reference: >-
+    Model output only, local archive logs/prod100_cold_20261205_network_final
+    (it57/split_hours.csv, it57/storage_checked.csv, it57/capacity.csv and
+    repair_register_it57.csv).
+  result: >-
+    Recomputed all 635 movement candidate rows, 20 high-occupancy link-hours
+    and 134 near-capacity link-hours. The row values agree with the archive.
+    There are 155 qualifying movement-hours, 35 repeated movement approaches,
+    eight storage links and 53 capacity links. The 96 links are distinct and
+    77 are in Wolfsburg. A self-comparison accounted for all 96 at the same
+    hour and found zero new cases. At Wolfsburg-West link 347 in hour 08,
+    all 259 gaps of at least ten seconds preceded the ramp; the ramp carried
+    397 turns and the continuing carriageway 479.
+  artifact: scripts/compare_osm_road_screens.py
+- metric: exported road population and PT route continuity
+  reference: Archived network and transit schedule, iteration 57 export
+  result: >-
+    The car-permitted OSM highway filter reproduces all 216,257 archived road
+    records in the same order, including their directed endpoints, way IDs,
+    lengths, speeds, capacities and lane counts. There were 204,566,595
+    completed road-link traversals in the archived reduction. Of 4,667 transit
+    routes, zero had missing network links, empty paths or noncontiguous
+    consecutive links. The archive reports 255 stuck counts for the iteration
+    in stuck_analysis.csv. A trip-level completion comparison is pending.
+  artifact: scripts/compare_osm_road_screens.py
+- metric: independent traffic count fit
+  reference: BASt 2024 permanent count stations, working days Monday to Friday
+  result: >-
+    Rematching the 44 stations on the archived export and recalculating the
+    verdicts from the archived volumes reproduced all rows of the two published
+    tables. Nine pass and 29 fail among 38 stations with reference counts
+    under the registered rule. Treatment fit is pending. No independently
+    measured VW-gate discharge or gate travel time has been established from
+    the available archive.
+  artifact: docs/runs/bast-count-comparison-prod100-2026-12-08.yml
+- metric: local Wolfsburg network comparison with enrichment enabled and disabled
+  reference: >-
+    Same clipped production OSM snapshot in both runs, SHA-256
+    6cb896e6178c63f55feb1b2066a4af278d2dc7ce58697272c29fdd836c16d61f.
+    Python integration through 4ccc8611 and local Java branch
+    codex/osm-road-07-replay at bb8d4bf1f85ac94971a7bbc4425e7d46ec6a7463.
+    These are the converter-stage outputs before PT mapping.
+  result: >-
+    Both converters supplied 10,447 links before enrichment. With enrichment,
+    672 links lost all represented modes and 1,016 links lost car permission,
+    including 995 with explicit access=private and eight motorway links with
+    access=no. The main strongly connected car component had 4,470 of 4,470
+    car nodes without enrichment and 3,932 of 4,019 car nodes with enrichment.
+    Both archived Tor Sandkamp link directions match by way and ordered
+    endpoints, retain car access and lie inside the main car component.
+    Connectivity to local destinations and the effects with routed regional
+    demand remain open. Of 514 marked approaches, 18 produced lane movements.
+    Wolfsburg-West and Heinrich-Nordhoff-Straße remained unresolved because of
+    unmarked lanes and a missing matching successor, respectively. On the
+    archived service date 2026-06-12, 20 links had conditional tags and zero
+    supported time changes were emitted for this crop. This tests the modeled
+    implications of the source tags. Current real-world access and local
+    congestion remain unverified.
+  artifact: tests/fixtures/osm_road_network/audit_lane_movements.py
+- metric: Windows scenario preparation and QSim on the integrated branch
+  reference: Native preparation fixture and focused project runner
+  result: >-
+    All 86 selected tests passed, including a native run with PT mapping,
+    a connected stop-to-stop network route, an HGV prohibition, a completed
+    truck leg, a physical bus departure, and bound lane and speed-change
+    files after cutting and exporting the scenario. The local GTFS fixture
+    supplies synthetic service with a controlled timetable.
+  artifact: tests/test_osm_road_prepare.py
+artifacts:
+- docs/runs/osm-road-baseline-prod100-it57-2026-12-12.yml
+- scripts/compare_osm_road_screens.py
+- tests/test_compare_osm_road_screens.py
+notes: >-
+  Capacity is the exported nominal hourly value. The geometric storage
+  reference uses length times lane count divided by 7.5 m per vehicle, an
+  assumption retained from the archive. Mean delay uses completed entries in
+  their entry hour and positive-only rounded excess over coded free flow.
+  Capacity uses exit-hour flow. These diagnostics measure simulated behavior.
+  A matching source key uses an OSM way and its two ordered endpoint IDs.
+  Ambiguous, missing and changed-segmentation links require review. The case
+  table reports the fixed archived hour and ordered movement as well as a
+  disposition. The regional screen is evaluated independently of that table.
+source: |
+  Archived source directories are relative to felix:~/prod100_cold_20261205.
+  - logs/traffic_diagnosis_it0/{RoadTimes.java,link_reference.csv.gz,links.tsv}
+  - logs/network_screen_it0/{NetTurns.java,StorageTrace.java}
+  - logs/network_final_comparison/it57/{completed_by_entry,exits,excess_seconds,occupancy_seconds}.i32.gz
+  - logs/network_final_comparison/it57/{turns.csv,watch.txt,storage_origin.csv,split_hours.csv,storage_checked.csv,capacity.csv}
+  SHA-256 of the three reader sources.
+  - RoadTimes.java 6560f7d9d4dd4706b9907b7562aee526f5b6c72ae2854dbdeeea3e1ecfb1f689
+  - NetTurns.java 33d7dad69fdfc7d964948b9fb0cd7988a457a23635b7315a8bbfa4d5884ba3e2
+  - StorageTrace.java dcb22f9b79ce06ed25292cf175e0a0bcc072996f009521a02551f983f839fa84
+  SHA-256 of the archived reductions and metadata read for parity.
+  - completed_by_entry.i32.gz 5bbae30f2e0383296f3d930ade94746215b164ee9e0be24028ccfc999780ad80
+  - exits.i32.gz 45962c78e9f038171a72b8ab63a8b56bae23f1d2c07a11ef7c21785174be2a49
+  - excess_seconds.i32.gz 0b68b4c838d825be955e28b13afecc0cfba3be4a310038f78b564893b0bd3d9e
+  - occupancy_seconds.i32.gz ebcb7d359a328f622c337d52444bc0d471c4749be27448d19ccb96087322f17c
+  - link_reference.csv.gz 9d5668702a2ac2797294d10564c93a0244a6d808ec827e9be49e53e2a26a90a4
+  - links.tsv a628478bcc29e0bc25f9de8b8dba1f8c9fe2b00b1243d993378fd3250766aa57
+  - storage_origin.csv bc000c76e6e5f72051fe01db7b15ab03cfd56992868df9c1244dadc4fb368208
+  - turns.csv abb6e30da7613779e5772e780bfbfcec9f8c83fc27ba6ec13f5ef2cbe348c69b
+  - watch.txt 32baef89cda89cb4f636efb8554e89562aa56919391bf224d9040bb37f764f2b
+  Baseline comparison command.
+    python scripts/compare_osm_road_screens.py --links BASELINE --reductions BASELINE --baseline BASELINE --register REGISTER --output SELF_COMPARISON
+  Regional comparison command after the production export.
+    python scripts/compare_osm_road_screens.py --network OUTPUT_NETWORK --schedule OUTPUT_SCHEDULE --events FINAL_ITERATION_EVENTS --readers READERS --baseline BASELINE --register REGISTER --output COMPARISON
+  BASELINE is one directory with the two link files and all listed iteration
+  files. READERS is one directory containing the three original Java sources.
+  REGISTER is the local ignored repair_register_it57.csv. Match BASt stations
+  afresh on the treatment network and use the archived match_links.py,
+  count_volumes.py and verdict.py with the period and station set in the BASt
+  manifest. Keep VW-gate comparison quantities labelled as model outputs where
+  independent observations are missing.

@@ -1,0 +1,15 @@
+# External employee attendance in the Braunschweig region
+
+## What the two surveys can establish
+
+The regional SrV covers resident employees on Tuesday to Thursday. It supplies neither usual commute distance nor regular workplace location independently of the diary day. A worker who travels 60 km on ordinary office days and works at home on the surveyed day supplies no trip length for that commute. Sorting on observed trips would omit precisely the home days whose rate is being estimated. [Reproduced SrV shares](../srv-usual-commute-distance-2026-12-12/srv_workday.csv) · [Coverage audit](../srv-usual-commute-distance-2026-12-12/README.md)
+
+Applying the national MiD rates to the external workers' distance distribution gives 45.99% with a workplace visit, 24.42% with full home office and 29.59% with neither. For each band, sum `onsite`, `home_visit` and `elsewhere_visit` for visits, take `home` for full home office and sum `free` and `elsewhere` for neither. Average each rate with the registered band populations as weights. The model's visit share is 1.32 percentage points higher than this benchmark. Both calculations use the same survey. This comparison therefore tests consistency with the MiD input. [Model and SrV comparison](external_worker_days_vs_srv.csv) · [MiD rates](../../../../eqasim-data/data/braunschweig/mid/mid2023_external_worker_days.csv) · [Band populations and quota reconciliation](external_worker_quota_check.csv)
+
+The [distance-band audit](distance-band-audit.md) distinguishes measured outcomes from input estimates and explains the limits of the archived breakdown. The [run manifest](../../external-worker-days-2026-12-12.yml) records the shift-protection result.
+
+## Volkswagen Wolfsburg
+
+Each employee visiting the usual workplace counts once on the model day. The site table distinguishes residents and external employees and provides the before-and-after attendance and shift breakdown. Resident plans come from the archived baseline. [Wolfsburg site counts](vw_attendance.csv)
+
+Volkswagen reports 62,204 employees assigned to Wolfsburg on average in 2025 and 65,178 in 2024. The year-average personnel stock gives no daily attendance by residence or shift. VW also reported around 8,000 production employees returning on the April 2020 restart day, when production resumed with the early shift. That exceptional day lacked a residence split. We found no published count for a regular weekday covering the plant boundary, attendance and residence outside the eight model districts jointly. An independent test needs distinct attending employees for the same site, workday and night-shift convention, broken down by shift and residence within or outside the model region. [Volkswagen AG, financial statements 2025, p. 68](https://www.volkswagen-group.com/de/publikationen/weitere/jahresabschluss-volkswagen-aktiengesellschaft-zum-31-dezember-2025-3214/download?disposition=attachment#page=68) · [VW production restart, 27 April 2020](https://www.porscheholding-newsroom.at/pressemeldungen/detail/2020-04-27-produktion-bei-volkswagen-in-wolfsburg-laeuft-heute-wieder-an)

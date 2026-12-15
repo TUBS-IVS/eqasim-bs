@@ -1,0 +1,75 @@
+id: osm-static-attributes-2026-12-12
+date: '2026-12-12'
+repository:
+  commit: abd5cc6cca322bc1ca1228f5e3c16b8be0a18b89
+  branch: codex/osm-road-03-attributes
+  notes: >-
+    The commit identifies the incoming directed-source work. The static road attribute code
+    is in the same tree as this record. The Java converter launcher uses eqasim-java-bs
+    d85d0517e4f13f2a90cc3af1b66061b73cea84b4 on branch codex/osm-road-02-source.
+configuration:
+  base: configs/base_bs.yml
+  notes: >-
+    Stage smoke with EPSG:25832, the generated pt2matsim 22.3 defaults and a 130 km/h car free-speed cap.
+    Run the OSM stage with both settings of osm_road_enrichment. The OFF fixture additionally executes the
+    legacy GTFS mapper and scenario preparation.
+sampling:
+  rate: not applicable (supply only)
+  scope: Central Braunschweig OSM extract and synthetic road fixtures.
+  notes: >-
+    Osmosis 0.47 highway and railway filter with a bounding box (west, south, east, north)
+    of 10.46, 52.24, 10.59, 52.29 degrees and completeWays=yes.
+pipeline:
+  targets:
+  - matsim.scenario.supply.osm
+  notes: The enriched real-data run ends at the network supplied to the GTFS mapper.
+classification:
+- smoke
+- wiring_proof
+status:
+  execution: completed
+  notes: The six focused test files passed 85 tests on Linux and 85 on Windows.
+environment: >-
+  Locked eqasim Python 3.10.10 and Temurin JDK 25.0.4.1 on Windows for the converter smoke and OFF fixture.
+  The focused runner also used the production Linux conda environment on felix.
+source: >-
+  The crop is from felix:~/prod100_cold_20261205/eqasim-bs/eqasim-data/data/osm/cordon/germany-latest.zgb_ring.osm.pbf
+  and is saved as braunschweig-smoke.osm.gz with SHA-256
+  dd584e837e540460a0c2e9d1b792ac576d242170bd36e48e38aa6e83b3f21155.
+  The pinned production pt2matsim JAR has SHA-256
+  91dbadd18ff0dde2291cd62515da7f311c13d31eea14f127c76cc49bb813ff94.
+  The source paths, generated config, network, JSON report and gzip audit are retained under
+  .cache/task03 in the Windows task 3 worktree. Linux focused test evidence is in
+  felix:~/osm-road-03-attributes.SCKm6V.
+validation:
+- metric: Directed provenance and static processing on the Braunschweig OSM crop
+  reference: docs/runs/osm-directed-source-2026-12-12.yml
+  result: >-
+    The converter supplied 12,095 links, including 8,623 from OSM highway ways with valid directed positions.
+    Static attributes were derived on 8,243 links (95.6 percent), including 240 transit-profile service
+    links. 380 retained the converter treatment. 1,276 had at least one unresolved value, including
+    context-dependent access and links outside the supported road profiles. Twenty-one links with no
+    surviving network modes were removed. All 8,623 source highway links have an audit row.
+  notes: >-
+    The native MATSim reader loaded all 12,074 exported links. The three native busway links have the
+    bus mode only. Explicit PSV access grants the bus mode
+    on 51 previously pt-only service links. The 130 km/h cap affected ten links after enrichment.
+    Aggregate report SHA-256 2bcd55047a7b443a079deeb41d41fc40c9ca2f2ae2333dbde93704ce674a5897
+    and gzip audit SHA-256 201a53ceb81d1573de3aef0dc9b9dba0fc571a00531974132a49a57f37b1969d.
+- metric: Legacy converter and preparation parity
+  reference: tests/fixtures/osm_road_network/off_reference.json
+  result: >-
+    Two independent Windows OFF runs matched the frozen network and schedule comparisons and the relative
+    configuration paths through scenario preparation. For fixed converter bytes, the focused tests match
+    the legacy output gzip bytes at each cap setting.
+  artifact: tests/fixtures/osm_road_network/run_off.py
+features:
+- osm_road_enrichment
+- car_free_speed_cap
+artifacts:
+- tests/test_osm_road_attributes.py
+- tests/test_network_speed_cap.py
+- docs/runs/osm-road-baseline-prod100-it57-2026-12-12.yml
+issues: []
+decisions:
+- ADR-0234

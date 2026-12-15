@@ -30,7 +30,8 @@ DEFAULT_HOUSEHOLD_SPEC = [
 # The names are those of the fleet vehicle table: euro_class from the fleet sampler
 # (braunschweig.synthesis.vehicles.fleet_sampling_de), engine_power_kw and displacement_ccm from the
 # HSN/TSN matcher (braunschweig.data.kba.hsn_tsn.attach_hsn_tsn); tests/test_fleet_consistency_e2e.py
-# ties every entry to the real fleet output (data-gated: it runs only where the fleet inputs exist).
+# ties every entry to the fleet output: one test runs in CI (sample_fleet on the committed KBA
+# tables plus attach_hsn_tsn with a stub lookup), a second against the real HSN/TSN lookup is data-gated.
 # The fuel is the powertrain column (no separate entry).
 DEFAULT_VEHICLE_SPEC = [
     ("brand", "categorical"), ("powertrain", "categorical"),
