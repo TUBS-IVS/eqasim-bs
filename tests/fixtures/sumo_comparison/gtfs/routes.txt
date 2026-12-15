@@ -1,0 +1,3 @@
+route_id,agency_id,route_short_name,route_long_name,route_type
+line,fixture,1,West to East,3
+tram,fixture,2,Tram,0
