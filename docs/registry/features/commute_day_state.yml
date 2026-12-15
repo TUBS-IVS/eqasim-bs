@@ -15,6 +15,9 @@ description: 'Splits the model''s WORK plan (the BA Pendleratlas register OD, wh
 
   With the production shift/home-office option, ADR-0255 sets the final replacement count per
   distance band after the initial draw and excludes planned shifts at shift workplaces.
+  Agreeing reports of whole-day home work take precedence. An explicit no from both
+  recipient sources ranks last. Outside the measured cohort, each fitted count is
+  capped at the original present home draw in that band (ADR-0255, December 15).
   The initial state is RE-DRAWN ONLY WHEN the person''s ASSIGNED commute-distance class (from the
   synthesised home/workplace geometry) is STRICTLY HIGHER than their MiD DONOR''s own class (from
   the donor''s first valid work-trip length): otherwise the donor''s own day already encodes that
@@ -63,6 +66,7 @@ production:
   flags:
   - commute_day_state_enabled
   - commute_day_shift_home_targets_enabled
+  - commute_day_home_habits_enabled
 introduced:
   issue: 244
   pr: null
@@ -100,7 +104,9 @@ evidence:
   off_path_byte_identical:
     claimed: 'true'
     test: tests/test_commute_day_stages.py::test_trips_day_stage_off_returns_the_identical_object
-    note: 'commute_day_state_enabled defaults true in configs/base_bs.yml; every OFF-path claim is
+    note: 'test_state_stage_fits_home_days_with_planned_shifts_and_general_absence
+      checks both values of commute_day_home_habits_enabled including the legacy ledger.
+      commute_day_state_enabled defaults true in configs/base_bs.yml; every OFF-path claim is
       proven by a dedicated test, not merely asserted: the donor-pool stage returns two empty
       frames without reading any raw MiD file
       (test_donor_stage_off_returns_empty_frames_with_the_on_path_columns), the state stage marks
@@ -189,6 +195,7 @@ validation:
   runs:
   - commute-day-attribution-2026-12-15
   - commute-day-school-replay-2026-12-15
+  - commute-day-habits-2026-12-15
   - commute-day-state-phase-b-proof-100pct-2026-09-06-rerun
   - commute-day-state-phase-b-proof-100pct-2026-09-05
   - commute-day-state-phase-b-sensitivity-far100-2026-09-06
@@ -205,6 +212,10 @@ validation:
     residents on core days in the 44 observed municipalities, own journeys remain
     below both SrV references (59.21% versus 65.11% or 65.47%). The full-day home
     interval of 6.75-20.42% is inconclusive. This uses a different scope from check 1.
+    With the recipient ranking and per-band limits on that same population, the share
+    rises to 60.76% overall and from 61.38% to 62.86% among part-time workers. Both
+    remain below SrV. All five distance targets and 538 protected arrivals are preserved.
+    The home-day range is 5.21-18.88%. See commute-day-habits-2026-12-15.
     Historical ADR-0104 checks 1-6 on the cached i329 population (2026-09-06 rerun,
     superseding 2026-09-05). Historical verdicts: (1) FAIL at the pre-registered +/- 3 pp band on the
     ZGB aggregate. Over the 540,425 employed persons with a ZGB home Kreis the model realises
