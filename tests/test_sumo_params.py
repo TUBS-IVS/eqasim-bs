@@ -1,5 +1,6 @@
 import csv
 import gzip
+import hashlib
 from pathlib import Path
 from types import SimpleNamespace
 from xml.etree import ElementTree as ET
@@ -43,6 +44,8 @@ def test_native_is_a_byte_identical_copy(tmp_path):
     result = sumo_params.apply(None, **vars(inputs), params="native", hbs=False)
     assert inputs.output_path.read_bytes() == inputs.network_path.read_bytes() == original
     assert result["passes"] == {}
+    assert result["network_input_sha256"] == hashlib.sha256(original).hexdigest()
+    assert str(tmp_path) not in str(result)
 
 
 def _model(output_capacity=800, *, warning=None, omit_speed_marker=False):

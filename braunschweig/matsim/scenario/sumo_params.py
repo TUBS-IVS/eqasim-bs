@@ -15,6 +15,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from xml.etree import ElementTree as ET
 
+from braunschweig import synpp_tokens
 from braunschweig.matsim.scenario.network_speed_cap import ROAD_MODES
 from matsim.runtime import java
 
@@ -292,7 +293,9 @@ def apply(context, *, network_path: Path, features_path: Path, output_path: Path
         ):
             raise ValueError(f"SUMO parameter output must differ from its input: {source}")
     network_path, features_path, output_path = (path.resolve() for path in (network_path, features_path, output_path))
-    report = {"params": params, "hbs_enabled": hbs, "network_input": str(network_path), "passes": {}}
+    # The corrected input lives in the builder's temporary directory.
+    report = {"params": params, "hbs_enabled": hbs,
+              "network_input_sha256": synpp_tokens.file_sha256(network_path), "passes": {}}
     with TemporaryDirectory(prefix="sumo-params-", dir=output_path.parent) as temp:
         work = Path(temp)
         target = work / output_path.name
