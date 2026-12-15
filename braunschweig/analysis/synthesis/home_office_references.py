@@ -55,7 +55,7 @@ def _validate_person_keys(persons: pd.DataFrame) -> None:
         raise ValueError("SrV persons: missing or duplicate person key (HHNR, PNR)")
 
 
-def read_srv_reference(raw_dir: Path, factors_path: Path) -> pd.DataFrame:
+def read_srv_reference(raw_dir: Path, factors_path: Path, *, own_work_by_status=False) -> pd.DataFrame:
     """Build the paired SrV references from the local delivery and existing school factors.
 
     The aggregate frame carries local diagnostics, municipality coverage and input SHA-256
@@ -68,20 +68,25 @@ def read_srv_reference(raw_dir: Path, factors_path: Path) -> pd.DataFrame:
         "school_weight_factors": factors_path,
     }
     persons = school.read_srv_persons(raw_dir, factors_path)
-    answers = pd.read_csv(
-        paths["persons"], usecols=_PERSON_KEY + ["V_WOHNUNG_HO"], **school.CSV_READ_KWARGS,
-    )
+    answer_columns = _PERSON_KEY + ["V_WOHNUNG_HO"]
+    trip_columns = _PERSON_KEY + ["V_ZWECK"]
+    if own_work_by_status:
+        answer_columns.append("STICHTAG_WTAG")
+        trip_columns.append("E_ZWECK_9")
+    answers = pd.read_csv(paths["persons"], usecols=answer_columns, **school.CSV_READ_KWARGS)
     _validate_person_keys(answers)
     described = persons.merge(answers, on=_PERSON_KEY, how="left", validate="1:1", indicator=True)
     if not described["_merge"].eq("both").all():
         raise ValueError("SrV persons: school-weight reader keys failed to match full-home answers")
-    trips = pd.read_csv(
-        paths["trips"], usecols=_PERSON_KEY + ["V_ZWECK"], **school.CSV_READ_KWARGS,
-    )
+    trips = pd.read_csv(paths["trips"], usecols=trip_columns, **school.CSV_READ_KWARGS)
     households = pd.read_csv(paths["households"], usecols=["HHNR", "AGS"], **school.CSV_READ_KWARGS)
     result = summarise_srv(described, trips, households)
     result.attrs["input_sha256"] = {name: file_sha256(path) for name, path in paths.items()}
     result.attrs["person_reader_diagnostics"] = dict(persons.attrs)
+    if own_work_by_status:
+        from braunschweig.analysis.synthesis.home_office_own_work import summarise_own_work_srv
+
+        result.attrs["own_work_by_status"] = summarise_own_work_srv(described, trips, households)
     return result
 
 

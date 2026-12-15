@@ -2,6 +2,8 @@
 
 Use --prepare-srv with --srv-raw to prepare the regional reference where the
 survey is licensed. On the archive host use --srv-reference or --srv-raw.
+Add --own-work-by-status to preparation and to the audit for the two separate
+employment-status comparisons. An older JSON supplies only municipality coverage.
 """
 from __future__ import annotations
 
@@ -40,8 +42,12 @@ def regional_reference(srv, factors):
             & (srv.school_class.isin(["with", "without"])
                | (srv.school_class.eq("all") & srv.age_band.eq("all"))))
     frame = srv.loc[keep, FIELDS]
-    return {"factor_sha256_lf": _factor_digest(factors), "input_sha256": srv.attrs["input_sha256"],
-            "municipalities": srv.attrs["covered_municipalities"], "rows": frame.to_dict("records")}
+    package = {"factor_sha256_lf": _factor_digest(factors), "input_sha256": srv.attrs["input_sha256"],
+               "municipalities": srv.attrs["covered_municipalities"], "rows": frame.to_dict("records")}
+    if "own_work_by_status" in srv.attrs:
+        own = srv.attrs["own_work_by_status"].astype(object)
+        package["own_work_by_status"] = own.where(own.notna(), None).to_dict("records")
+    return package
 
 
 def checked_reference(package, factors):
@@ -73,24 +79,62 @@ def checked_reference(package, factors):
     return frame
 
 
+def checked_own_work_reference(package):
+    from braunschweig.analysis.synthesis.home_office_own_work import LEGACY, REFERENCE_FIELDS, STATUS_14PLUS, WEIGHTS
+
+    if "own_work_by_status" not in package:
+        return None
+    data = pd.DataFrame(package["own_work_by_status"])
+    keys = ["population", "status", "weight_variant"]
+    if (set(data.columns) != set(REFERENCE_FIELDS) or data.duplicated(keys).any()
+            or not data.population.isin([STATUS_14PLUS, LEGACY]).all()
+            or not data.status.isin(["employed", "full_time", "part_time", "marginal", "apprentice",
+                                     "other_employed"]).all()):
+        raise ValueError("Invalid SrV own-workplace aggregate schema")
+    for column in ("n_persons", "own_share", "business_only_share"):
+        data[column] = pd.to_numeric(data[column], errors="raise")
+    available = data.reference_state.eq("available")
+    suppressed = data.reference_state.eq("suppressed")
+    empty = data.reference_state.eq("zero_sample")
+    samples = data.n_persons
+    if (not (available | suppressed | empty).all() or not data.own_share[available].between(0, 1).all()
+            or not data.business_only_share.dropna().between(0, 1).all()
+            or ((data.own_share + data.business_only_share).dropna() > 1 + 1e-12).any()
+            or data.loc[~available, ["own_share", "business_only_share"]].notna().any().any()
+            or not (samples[available].ge(10) & samples[available].mod(1).eq(0)).all()
+            or samples[suppressed].notna().any()
+            or not (samples[empty].ge(0) & samples[empty].mod(1).eq(0)).all()):
+        raise ValueError("Invalid SrV own-workplace rates or sample support")
+    groups = data.groupby(keys[:2])
+    if (not groups.weight_variant.apply(lambda values: set(values) == set(WEIGHTS)).all()
+            or groups.n_persons.nunique(dropna=False).gt(1).any()
+            or groups.reference_state.nunique().gt(1).any()):
+        raise ValueError("SrV own-workplace weight variants must use the same sample")
+    return data
+
+
 def write_report(folder: Path, tables, provenance):
-    if set(tables) != set(OUTPUTS):
+    names = [*OUTPUTS]
+    if "own_work_by_status" in tables:
+        names.append("own_work_by_status")
+    if set(tables) != set(names):
         raise ValueError("Incomplete home-office audit")
     for frame in tables.values():
         if any(re.search(r"(^|_)(id|hhnr|pnr)$", key, re.I) for key in frame.columns if key != "table_id"):
             raise ValueError("Report contains an identifier")
     metadata = json.dumps(provenance, indent=2, allow_nan=False, sort_keys=True)
     folder.mkdir(exist_ok=True, parents=True)
-    for name in OUTPUTS:
+    for name in names:
         tables[name].to_csv(folder / f"{name}.csv", index=False)
     (folder / "provenance.json").write_text(metadata + "\n", encoding="utf-8")
 
 
-def audit_run(run_root, output, references, package, *, resident_stages=False):
+def audit_run(run_root, output, references, package, *, resident_stages=False, own_work_by_status=False):
     from braunschweig.analysis.synthesis.home_office_report import summarise_days
 
     print(f"{run_root.name}: reading trusted archive", flush=True)
-    data = read_archive(run_root, resident_stages=resident_stages)
+    data = read_archive(run_root, resident_stages=resident_stages, own_work_by_status=own_work_by_status)
+    own_work = data.pop("own_work", None)
     provenance = data.pop("provenance")
     visits = data.pop("visits")
     final = data.pop("final_visits")
@@ -119,6 +163,21 @@ def audit_run(run_root, output, references, package, *, resident_stages=False):
                       decision="measurement_only")
     print(f"{run_root.name}: aggregating {len(days)} employed residents", flush=True)
     tables = summarise_days(days, references)
+    if own_work_by_status:
+        from braunschweig.analysis.synthesis.home_office_own_work import summarise_own_work
+
+        own_reference = references["own_work"]
+        provenance["own_work_by_status"] = {
+            "reference": "unavailable" if own_reference is None else "paired_survey_weights",
+            "primary_weight": "school_corrected", "sensitivity_weight": "plain",
+            "seed_diary": "Original plan-source trips using the run's regular business trip exclusion",
+            "after_general_absence": "Pre-day flags cleared for general absences",
+            "after_long_distance_absence": "General absences plus the commute state absent",
+            "diary_change": "Observed arrivals on complete trips_day_stage journeys",
+            "portal": "Observed arrivals in trips_final excluding artificial portal and closure legs",
+        }
+        tables["own_work_by_status"] = summarise_own_work(
+            **own_work, municipalities=package["municipalities"], references=own_reference)
     write_report(output, tables, provenance)
     print(f"{run_root.name}: wrote {len(tables)} aggregate tables", flush=True)
 
@@ -132,26 +191,35 @@ def main(argv=None):
     inputs.add_argument("--srv-reference", type=Path)
     parser.add_argument("--resident-stages", action="store_true",
                         help="Use complete resident stages for a replay ending at trips_final, without persons.csv")
+    parser.add_argument("--own-work-by-status", action="store_true",
+                        help="Measure work arrivals on fixed resident cohorts by employment status")
     parser.add_argument("--prepare-srv", action="store_true", help="Write only the regional reference JSON")
     args = parser.parse_args(argv)
     if args.prepare_srv and (not args.srv_raw or args.run_root or args.resident_stages):
         parser.error("--prepare-srv requires --srv-raw and no --run-root")
     if not args.prepare_srv and not args.run_root:
         parser.error("Provide at least one --run-root")
+    if args.own_work_by_status and not (args.srv_raw or args.srv_reference):
+        parser.error("--own-work-by-status requires --srv-raw or --srv-reference for municipality coverage")
     package = None
     if args.srv_raw:
-        package = regional_reference(read_srv_reference(args.srv_raw, FACTORS), FACTORS)
+        package = regional_reference(
+            read_srv_reference(args.srv_raw, FACTORS, own_work_by_status=args.own_work_by_status), FACTORS)
     elif args.srv_reference:
         package = json.loads(args.srv_reference.read_text(encoding="utf-8"))
     srv = checked_reference(package, FACTORS) if package is not None else pd.DataFrame()
     if args.prepare_srv:
+        if args.own_work_by_status:
+            checked_own_work_reference(package)
         args.output.parent.mkdir(exist_ok=True, parents=True)
         args.output.write_text(json.dumps(package, allow_nan=False) + "\n", encoding="utf-8")
         return
     references = {"mid": read_mid_reference(MID), "srv": srv}
+    if args.own_work_by_status:
+        references["own_work"] = checked_own_work_reference(package)
     for path in args.run_root:
         audit_run(path.resolve(), args.output / path.resolve().name, references, package,
-                  resident_stages=args.resident_stages)
+                  resident_stages=args.resident_stages, own_work_by_status=args.own_work_by_status)
 
 
 if __name__ == "__main__":
