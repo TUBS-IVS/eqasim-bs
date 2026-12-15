@@ -90,6 +90,57 @@ def test_small_stage_loss_cannot_be_recovered_from_other_population_or_scope():
                      "own_gap_pp", "business_only_gap_pp"]].isna().all().all()
 
 
+@pytest.mark.parametrize(("monday", "business_only"), [(False, False), (True, False), (True, True)])
+def test_core_suppression_extends_to_overlapping_diagnostics(monday, business_only):
+    from braunschweig.analysis.synthesis.home_office_own_work import summarise_own_work
+
+    people = _people()
+    if business_only:
+        people.loc[[0, *range(40, 49)], "employed"] = False
+    else:
+        people.loc[20, "employed"] = False
+    flags = _flags(people)
+    if monday:
+        # A sizeable non-core group keeps the all-days and weekday cuts publishable
+        # on their own, while the core subset can still be recovered from those cuts.
+        extra = _people().assign(original_kernwo=1, original_weekday=1)
+        people = pd.concat([people, extra.assign(person_id=extra.person_id + 60)], ignore_index=True)
+        flags = pd.concat([flags, flags.assign(person_id=flags.person_id + 60)], ignore_index=True)
+
+    report = summarise_own_work(people, flags, flags, flags, ["03101000"])
+    stage = report.query("stage == 'pre_day' and status in ['employed', 'part_time']")
+    anchor = stage.query("population == 'employed_809' and scope == 'srv_covered_core'")
+    protected = stage.query("population == 'employment_status_14plus'")
+    if business_only:
+        assert anchor.business_only.eq(19).all()
+        assert protected.query("scope == 'all_model_days'").own.eq(40).all()
+        fields = ["business_only", "neither", "business_only_share", "neither_share"]
+    else:
+        assert anchor.own.eq(19).all()
+        fields = ["denominator", "own", "business_only", "neither", "own_share",
+                  "business_only_share", "neither_share"]
+    assert protected[fields].isna().all().all()
+
+
+def test_suppressed_core_status_also_withholds_diagnostic_status_totals():
+    from braunschweig.analysis.synthesis.home_office_own_work import summarise_own_work
+
+    part = _people()
+    full = _people().assign(employment_status="vollzeit")
+    part.loc[20, "employed"] = False
+    full.loc[20:29, "employed"] = False
+    people = pd.concat([part, full.assign(person_id=full.person_id + 60)], ignore_index=True)
+    flags = _flags(part)
+    flags = pd.concat([flags, flags.assign(person_id=flags.person_id + 60)], ignore_index=True)
+
+    report = summarise_own_work(people, flags, flags, flags, ["03101000"])
+    rows = report.query("stage == 'pre_day' and population == 'employment_status_14plus'")
+    core = rows.query("scope == 'srv_covered_core'")
+    assert core.query("status == 'employed'").own.eq(40).all()
+    assert core.query("status in ['part_time', 'full_time']").own.isna().all()
+    assert rows.query("scope != 'srv_covered_core' and status == 'employed'").own.isna().all()
+
+
 def test_opt_in_requires_survey_municipalities(tmp_path, capsys):
     with pytest.raises(SystemExit, match="2"):
         cli.main(["--run-root", str(tmp_path), "--output", str(tmp_path / "out"), "--own-work-by-status"])

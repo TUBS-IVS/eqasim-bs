@@ -149,6 +149,20 @@ def _aggregate(people, masks, scope, geography, population, joint, shared=None):
     return _protect_status_margins(pd.DataFrame(rows))
 
 
+def _protect_overlapping_diagnostics(result, core, fields):
+    """Keep withheld core counts out of geography and weekday sums."""
+    withheld = core.loc[core[fields[0]].isna(), ["stage", "status"]]
+    detail_stages = withheld.loc[withheld.status.ne("employed"), "stage"]
+    total_stages = withheld.loc[withheld.status.eq("employed"), "stage"]
+    keys = pd.MultiIndex.from_frame(result[["stage", "status"]])
+    same_cell = keys.isin(pd.MultiIndex.from_frame(withheld))
+    enclosing_total = result.status.eq("employed") & result.stage.isin(detail_stages)
+    # If only the total was withheld, its status rows would add up to it.
+    total_only = result.stage.isin(total_stages) & ~result.stage.isin(detail_stages)
+    diagnostics = result.scope.ne(CORE)
+    result.loc[diagnostics & (same_cell | enclosing_total | total_only), list(fields)] = np.nan
+
+
 def summarise_own_work(people, before, day, final, municipalities, references=None):
     """Measure fixed model cohorts and attach only their matching SrV comparisons."""
     people = people.set_index("person_id", verify_integrity=True)
@@ -158,8 +172,9 @@ def summarise_own_work(people, before, day, final, municipalities, references=No
     core = people.home_ags.isin(municipalities) & people.original_kernwo.eq(2)
     legacy_support = legacy & people.kreis.isin(set(ZGB_KREISE) - {WOLFSBURG_KREIS})
     joint = _joint_core_disclosure(people.loc[core & pre & legacy_support], stages)
+    core_pre = _aggregate(people.loc[core & pre], stages, CORE, "zgb", STATUS_14PLUS, joint, legacy_support)
     tables = [
-        _aggregate(people.loc[core & pre], stages, CORE, "zgb", STATUS_14PLUS, joint, legacy_support),
+        core_pre,
         _aggregate(people.loc[core & legacy_support], stages, CORE, "zgb", LEGACY, joint, pre),
     ]
     for scope, geography, eligible in [
@@ -173,9 +188,10 @@ def summarise_own_work(people, before, day, final, municipalities, references=No
     result = pd.concat(tables, ignore_index=True)
     # Region and detail partitions coexist. A suppressed district or weekday
     # cannot be recovered as the difference between the total and its siblings.
-    for scope in ("home_kreis", "model_weekday"):
-        is_detail = result.scope.eq(scope)
-        for fields in [("denominator", "own", "business_only", "neither"), ("business_only", "neither")]:
+    for fields in [("denominator", "own", "business_only", "neither"), ("business_only", "neither")]:
+        _protect_overlapping_diagnostics(result, core_pre, fields)
+        for scope in ("home_kreis", "model_weekday"):
+            is_detail = result.scope.eq(scope)
             blocked = result.loc[is_detail].groupby(["stage", "status"])[fields[0]].transform(
                 lambda group: group.isna().any())
             result.loc[blocked.index[blocked], list(fields)] = np.nan
