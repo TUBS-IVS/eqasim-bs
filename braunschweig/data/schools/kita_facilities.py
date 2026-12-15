@@ -507,12 +507,6 @@ def apply_kita_evidence(sites: pd.DataFrame, evidence: pd.DataFrame, *, estimate
     weights = result.register_capacity.copy()
     points = units.transform("size")
     fixed = result.limit_total.notna() & result.weight_basis.ne("supplement")
-    if estimate:
-        # Braunschweig 2025/26 planning places per group equivalent. No inferred age caps.
-        take = known & ~fixed
-        weights.loc[take] = ((matched.nursery * (2123 / 156.5)
-                              + matched.preschool * (6795 / 314.5)) / points)[take]
-        result.loc[take, "capacity_basis"] = "group_estimate"
     weights.loc[fixed] = (result.limit_total / points)[fixed]
     remaining = total - weights.where(fixed, 0).groupby(result.lsn_code).transform("sum")
     support = weights.where(~fixed, 0).groupby(result.lsn_code).transform("sum")
@@ -522,6 +516,12 @@ def apply_kita_evidence(sites: pd.DataFrame, evidence: pd.DataFrame, *, estimate
     weights.loc[~fixed] *= (remaining / support.where(support > 0))[~fixed]
     result["register_capacity"] = weights
     result["capacity"] = (result.limit_total / points).fillna(weights * result.care_share)
+    if estimate:
+        # Braunschweig 2025/26 planning places per group equivalent. No inferred age caps.
+        take = known & result.limit_total.isna()
+        result.loc[take, "capacity"] = ((matched.nursery * (2123 / 156.5)
+                              + matched.preschool * (6795 / 314.5)) / points)[take]
+        result.loc[take, "capacity_basis"] = "group_estimate"
     return result
 
 

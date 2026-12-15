@@ -102,6 +102,7 @@ def test_establishment_identity_and_age_evidence():
     assert result.min_age.tolist() == [0, 0, 3, 0]
     assert pd.isna(result.limit_total.iloc[2]) and pd.isna(result.limit_total.iloc[3])
     assert result.capacity_basis.iloc[3] == "shared"
+    assert result.capacity.iloc[2] == pytest.approx(6795 / 314.5)
     with pytest.raises(ValueError, match="duplicate"):
         apply_kita_evidence(sites, pd.concat([evidence, evidence]))
     evidence.loc[1, "limit_total"] = 20

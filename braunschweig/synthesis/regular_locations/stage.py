@@ -145,6 +145,7 @@ _HELPER_MODULES = (_roles, _fixed_workplace, _allocation, _output, education_rol
 _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.data.csv_header",
     "braunschweig.data.schools.bbs_share",
+    "braunschweig.data.schools.places",
     "braunschweig.data.schools.typing",
     "braunschweig.synthesis.locations.education_gravity_model",
     "braunschweig.synthesis.locations.education_routing",
