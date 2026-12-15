@@ -145,4 +145,42 @@ key retain their legacy behaviour. Turning off service areas bypasses both.
    of 2025 occupancy or an active present-day location follows. Existing
    hospital exclusions and employment counts remain unchanged.
 
+## Full-population decision on estimated limits
+
+The [limits replay](../runs/childcare-limits-2026-12-15.yml) supersedes
+the soft treatment of estimated places in the full-population path above.
+With both previous Kita flags enabled, the base configuration now enables
+`kita_estimated_limits`. Round each positive unverified under-six estimate
+once across the establishment (half up). Keep its fractional attraction
+and all-age accounting intact. Set `limit_estimated` to distinguish a model
+ceiling from a documented limit. A ceiling creates no minimum occupancy.
+
+Only apply this at sampling rate 1. Small tests retain sampled provider
+limits and fractional estimates. In a deterministic 1% subsample, assigning
+whole estimated seats proportionally left six visits and four memberships
+unreachable even without fixed assignments. Rounding each site up instead
+would give 893 instead of about 528 estimated places. The switch can be
+disabled to reproduce the earlier full-scale behaviour.
+
+Before publishing day destinations, check whether supplemental memberships
+can be assigned alongside the retained children. Group identical eligible
+sets, pool shared points and use separate age slots only for exhaustive
+published age splits. Each available slot can carry one membership per
+place. The existing 8 km rule and nearest exception apply to each child.
+
+On a shortfall, search the residual graph for an augmenting path through
+day locations. A retained child can move to a vacancy or displace another
+movable child. Day-only visitors occupy day places and remain fixed. Prefer
+fewer moves and then less additional distance. Verify the resulting flow,
+repeat only while the deficit falls and raise on infeasibility. No register
+correction rewrites an already published visit. Escorts and memberships
+consume the same final locations. This check uses no random numbers.
+
+For the 11 December households, 56 children competed for 54 remaining
+places at five reachable sites in Brome. Two changed day sites resolved
+the deficit. Redrawing the supplements on these final sites changed
+1,220 regular destinations versus the local diagnostic that kept the
+partial register. All day IDs agree. Survey comparisons measure calibration
+fit. They do not establish true capacity or real occupancy at each site.
+
 OSM data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright).

@@ -19,18 +19,21 @@ production:
   flags:
   - education_gravity_enabled
   - kita_capacity_limits
+  - kita_estimated_limits
 introduced:
   issue: null
   pr: null
   adr: ADR-0024
 detail_doc: docs/features/education-gravity.md
 code_paths:
+- braunschweig/synthesis/locations/childcare.py
 - braunschweig/synthesis/locations/education_gravity.py
 - braunschweig/synthesis/locations/education_gravity_model.py
 evidence:
   tests:
   - tests/test_education_gravity_stage.py
   - tests/test_kita_service_areas.py
+  - tests/test_childcare_limits.py
   - tests/test_education_gravity_model.py
   - tests/test_education_gravity_edge.py
   - tests/test_education_validation.py
@@ -67,8 +70,9 @@ assessment:
     ADR-0024 documents the design (real schools/Kita/university) but predates the building potentials and the T43 reference; no current judgement on the realised fit exists.
   source: ADR-0024
 notes: |-
-  With kita_capacity_limits, day and membership draws can leave places vacant. Only documented
-  limits bind. See the capacity comparison in docs/runs/childcare-capacity-2026-12-15.yml.
+  With kita_capacity_limits, day and membership draws can leave places vacant. At full
+  scale kita_estimated_limits also caps estimated sizes and checks that every regular
+  child can be placed before fixing the day. See docs/runs/childcare-limits-2026-12-15.yml.
   With kita_service_areas (default on), eligibility applies to both the primary
   childcare draw and its nearest fallback. See ADR-0259 for the unverified cases.
   The ON path of braunschweig.students.flows_enabled (issue #140, Phase 4) changes the routing of the persons

@@ -86,11 +86,19 @@ attraction after removing known school-age and other services. Both day and
 supplementary draws apply the same eligible ages, including in the nearest
 fallback. Unknown ages remain visible and open to ages 0–5. The additional default
 `kita_capacity_limits` path uses reviewed shared totals, published age limits
-and local group estimates. Under-six weights are soft. Regular and day
-allocations may leave seats vacant. Only explicit limits bind. The day draw
+and local group estimates. The default `kita_estimated_limits` switch at
+full scale rounds estimated places once per establishment (half up) and
+enforces those ceilings in both allocations. For a smaller sample, the
+existing sampled provider limits still apply and estimates remain weights.
+Turning the switch off also preserves that earlier rule at full scale.
+Regular and day allocations may leave seats vacant. The day draw
 halves the absolute distance slope and reduces attraction at overloaded
-destinations. It never forces a common occupancy fraction. The register
-retains members and prefers remaining supply before repairing blocked draws.
+destinations. It never forces a common occupancy fraction. When the education register is active, a feasibility check before
+publishing day destinations can move retained children along an eligible
+chain to release places. The register keeps the resulting day memberships
+and prefers remaining supply before repairing blocked draws.
+The [full-scale replay](../runs/childcare-limits-2026-12-15.yml) records
+the occupancy, distance and feasibility checks.
 See [ADR-0259](../decisions/ADR-0259-childcare-premises-and-age-eligibility.md)
 and the [capacity comparison](../runs/childcare-capacity-2026-12-15.yml).
 Each POI's LSN unit code is derived from its 12-digit
