@@ -448,6 +448,74 @@ def build_kita_facilities(df_kitas, df_osm_kg, weight_column="weight",
     return gdf[["location_id", "capacity", "geometry"]]
 
 
+_LIMITS = ["limit_total", "limit_u3", "limit_age3_5"]
+
+
+def apply_kita_evidence(sites: pd.DataFrame, evidence: pd.DataFrame, *, estimate=True) -> pd.DataFrame:
+    """Attach shared ceilings once per establishment. Estimated sizes remain soft."""
+    if sites.kita_source.duplicated().any() or evidence.kita_source.duplicated().any():
+        raise ValueError("duplicate childcare source key")
+    missing = set(evidence.kita_source) - set(sites.kita_source)
+    if missing or evidence.establishment_id.isna().any() or sites.kita_source.isna().any():
+        raise ValueError(f"Unmatched childcare evidence, review source IDs: {sorted(missing)}")
+    if (evidence.groupby("establishment_id")[_LIMITS + ["nursery", "preschool"]]
+            .nunique(dropna=False).gt(1).any().any()):
+        raise ValueError("inconsistent childcare evidence for one establishment")
+    limits = evidence[_LIMITS].astype(float)
+    if ((limits < 0) | (limits % 1 != 0) & limits.notna()).any().any():
+        raise ValueError("Expected nonnegative integer childcare limits")
+    split = limits.limit_u3.notna() | limits.limit_age3_5.notna()
+    if (split & (limits.limit_u3 + limits.limit_age3_5 != limits.limit_total)).any():
+        raise ValueError("Childcare age limits do not reconcile with the total")
+
+    result = sites.copy()
+    matched = evidence.set_index("kita_source").reindex(sites.kita_source)
+    matched.index = sites.index
+    result["establishment_id"] = matched.establishment_id.fillna(sites.kita_source)
+    result[_LIMITS] = matched[_LIMITS].astype(float)
+    result["capacity_basis"] = matched.basis.where(matched.limit_total.notna(), result.weight_basis)
+    units = result.groupby("establishment_id").lsn_code
+    if units.nunique().gt(1).any():
+        raise ValueError("An establishment spans multiple LSN units")
+
+    groups = matched[["nursery", "preschool"]]
+    known = groups.notna().any(axis=1)
+    if (groups.loc[known].isna().any().any() or (groups < 0).any().any()
+            or groups.loc[known].sum(axis=1).le(0).any()):
+        raise ValueError("Invalid childcare group counts")
+    for service, mask, column, value in (
+        ("nursery", matched.preschool.eq(0) | result.limit_age3_5.eq(0), "max_age", 2),
+        ("preschool", matched.nursery.eq(0) | result.limit_u3.eq(0), "min_age", 3),
+    ):
+        result.loc[mask, column] = value
+        result.loc[mask, "service"] = service
+    result.loc[matched.nursery.gt(0) & matched.preschool.gt(0), "service"] = "mixed"
+    result.loc[known | matched.limit_u3.notna(), "service_basis"] = "evidence"
+
+    # Supplemented units already distribute the entire catalogue including Hort places.
+    # Preserve their accounting. Only the under-six weight consumes a reviewed ceiling.
+    total = result.groupby("lsn_code").register_capacity.transform("sum")
+    weights = result.register_capacity.copy()
+    points = units.transform("size")
+    fixed = result.limit_total.notna() & result.weight_basis.ne("supplement")
+    if estimate:
+        # Braunschweig 2025/26 planning places per group equivalent. No inferred age caps.
+        take = known & ~fixed
+        weights.loc[take] = ((matched.nursery * (2123 / 156.5)
+                              + matched.preschool * (6795 / 314.5)) / points)[take]
+        result.loc[take, "capacity_basis"] = "group_estimate"
+    weights.loc[fixed] = (result.limit_total / points)[fixed]
+    remaining = total - weights.where(fixed, 0).groupby(result.lsn_code).transform("sum")
+    support = weights.where(~fixed, 0).groupby(result.lsn_code).transform("sum")
+    bad = remaining.lt(-1e-6) | (support.eq(0) & remaining.gt(1e-6))
+    if bad.any():
+        raise ValueError(f"Infeasible childcare supply by unit: {remaining[bad].to_dict()}")
+    weights.loc[~fixed] *= (remaining / support.where(support > 0))[~fixed]
+    result["register_capacity"] = weights
+    result["capacity"] = (result.limit_total / points).fillna(weights * result.care_share)
+    return result
+
+
 def _unit_weights(sub, weight_column, area_weight_column):
     """Weights of one unit's OSM POIs and whether they are potentials (see pick_unit_weights)."""
     if sub is None or len(sub) == 0:

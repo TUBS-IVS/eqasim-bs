@@ -76,3 +76,34 @@ def test_both_draws_respect_age_even_for_nearest_fallback_and_repair():
     assert list(regular.sort_index()) == ["preschool", "nursery"]
     with pytest.raises(ValueError, match="shortfall 1"):
         _draw_quotas(*args, np.array([0, 2, 0]), cfg, "kindergarten", np.random.default_rng(1))
+
+
+def test_establishment_identity_and_age_evidence():
+    import pandas as pd
+    import pytest
+    from braunschweig.data.schools.kita_facilities import apply_kita_evidence
+
+    sites = pd.DataFrame({
+        "kita_source": ["a", "b", "c", "d"], "lsn_code": ["101"] * 4,
+        "location_id": ["1", "2", "3", "4"], "service": ["unknown"] * 4,
+        "register_capacity": [30., 30., 10., 30.], "care_share": [1.] * 4,
+        "weight_basis": ["shared"] * 4, "min_age": [0] * 4, "max_age": [5] * 4,
+    })
+    evidence = pd.DataFrame({
+        "kita_source": ["a", "b", "c"], "establishment_id": ["ab", "ab", "c"],
+        "limit_total": [30, 30, None], "limit_u3": [None] * 3, "limit_age3_5": [None] * 3,
+        "nursery": [2, 2, 0], "preschool": [0, 0, 1], "basis": ["provider", "provider", "groups"],
+    })
+    result = apply_kita_evidence(sites, evidence)
+    assert result.establishment_id.nunique() == 3
+    assert result.register_capacity.sum() == pytest.approx(100)
+    assert result.capacity[:2].sum() == 30
+    assert result.max_age.tolist() == [2, 2, 5, 5]
+    assert result.min_age.tolist() == [0, 0, 3, 0]
+    assert pd.isna(result.limit_total.iloc[2]) and pd.isna(result.limit_total.iloc[3])
+    assert result.capacity_basis.iloc[3] == "shared"
+    with pytest.raises(ValueError, match="duplicate"):
+        apply_kita_evidence(sites, pd.concat([evidence, evidence]))
+    evidence.loc[1, "limit_total"] = 20
+    with pytest.raises(ValueError, match="inconsistent"):
+        apply_kita_evidence(sites, evidence)
