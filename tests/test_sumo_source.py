@@ -154,3 +154,22 @@ def test_join_membership_requires_one_way_node_and_one_rebindable_link(tmp_path)
     ET.ElementTree(network).write(prepared)
     converted = runtime.read_network_links(paths["output_path"])
     assert runtime.rebind_links(converted, runtime.read_network_links(prepared)) == ({}, {"105": "missing"})
+
+
+@pytest.mark.parametrize("lane,allowed", [('allow="tram bus"', "true"), ('allow="bus"', "false")])
+def test_shared_transit_track_retains_original_ends_and_lane_rights(tmp_path, lane, allowed):
+    osm = FIXTURE.read_bytes().replace(b'k="highway" v="residential"', b'k="railway" v="tram"')
+    paths = _inputs(tmp_path, f"""
+        <edge id="105" type="railway.tram" from="joined" to="14">
+            <lane {lane}/><param key="origId" value="105"/><param key="origFrom" value="15"/>
+        </edge>
+        <junction id="joined"><param key="origId" value="15 18"/></junction>
+    """, osm)
+    _, network, records = _annotate(paths)
+    assert records["105"].status == "not_road"
+    attrs = {a.get("name"): a.text for a in network.find("./links/link").iter("attribute")}
+    assert attrs["sumo:origFrom"] == "15"
+    assert attrs["sumo:allowsTram"] == allowed
+    assert attrs["sumo:allowsBus"] == "true"
+    assert "osm:way:startIndex" not in attrs
+    assert "osm:way:highway" not in attrs

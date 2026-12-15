@@ -31,19 +31,26 @@ class _Edge:
     orig_from: str
     orig_to: str
     allows_bus: bool
+    allows_tram: bool | None = None
+    track_ends: tuple[int, int] | None = None
     status: str = ""
     highway: str | None = None
     segment: DirectedSegment | None = None
 
 
-def _allows_bus(element, inherited):
+def _allows(element, inherited, mode):
     if "allow" in element.attrib and "disallow" in element.attrib:
         raise ValueError(f"Conflicting SUMO permissions on {element.tag} {element.get('id')!r}")
     if "allow" in element.attrib:
-        return bool({"bus", "all"}.intersection(element.attrib["allow"].split()))
+        return bool({mode, "all"}.intersection(element.attrib["allow"].split()))
     if "disallow" in element.attrib:
-        return not {"bus", "all"}.intersection(element.attrib["disallow"].split())
+        return not {mode, "all"}.intersection(element.attrib["disallow"].split())
     return inherited
+
+
+def _permits(element, lanes, defaults, mode):
+    inherited = _allows(element, defaults.get(mode, True), mode)
+    return any(_allows(lane, inherited, mode) for lane in lanes)
 
 
 def _origins(element, key):
@@ -63,7 +70,7 @@ def _read_edges(path):
     for element in _xml_records(path, "net", records):
         if element.tag == "type":
             # SUMO allows every vClass if none of type, edge or lane restricts it.
-            types[element.attrib["id"]] = _allows_bus(element, True)
+            types[element.attrib["id"]] = {m: _allows(element, True, m) for m in ("bus", "tram")}
         elif element.tag == "junction":
             origins = _origins(element, "origId")
             if origins:
@@ -76,14 +83,16 @@ def _read_edges(path):
             key = element.attrib["id"]
             if key in edges:
                 raise ValueError(f"Duplicate SUMO edge {key!r}")
-            inherited = _allows_bus(element, types.get(element.get("type"), True))
+            kind = element.get("type", "")
+            defaults = types.get(kind, {})
             lanes = element.findall("lane")
             if not lanes:
                 raise ValueError(f"SUMO edge {key!r} has no lanes")
             edge = _Edge(
                 element.attrib["from"], element.attrib["to"], _origins(element, "origId"),
                 _origins(element, "origFrom"), _origins(element, "origTo"),
-                any(_allows_bus(lane, inherited) for lane in lanes),
+                _permits(element, lanes, defaults, "bus"),
+                _permits(element, lanes, defaults, "tram") if "railway.tram" in kind.split("|") else None,
             )
             edges[key] = edge
             for value in (edge.orig_from or edge.start, edge.orig_to or edge.end):
@@ -131,6 +140,14 @@ def _resolve(key, edge, source, members, retained):
     if way is None:
         return "missing_way", None
     if "highway" not in way.tags:
+        # A bus may use a tram track through a joined junction. Preserve the
+        # proven original nodes without claiming a directed highway segment.
+        if way.tags.get("railway") == "tram":
+            start, _ = _endpoint(edge.start, edge.orig_from, members, way)
+            end, _ = _endpoint(edge.end, edge.orig_to, members, way)
+            if (start in source.nodes and end in source.nodes and start != end
+                    and start in way.node_ids and end in way.node_ids):
+                edge.track_ends = (start, end)
         return "not_road", None
     # Facility placement excludes motorways, trunk roads and ramps by this
     # way-level class. It is independent of the direction of the segment.
@@ -194,19 +211,24 @@ def _annotate_link(link, edge):
     add("sumo:sourceStatus", edge.status)
     if edge.orig_id:
         add("sumo:origId", edge.orig_id)
+    if edge.allows_tram is not None:
+        add("sumo:allowsTram", str(edge.allows_tram).lower(), "Boolean")
     if edge.highway:
         add("osm:way:highway", edge.highway)
     segment = edge.segment
-    if segment is None:
+    if segment is not None:
+        add("osm:way:id", segment.way.way_id, "Long")
+        add("osm:way:startIndex", segment.start_index, "Integer")
+        add("osm:way:endIndex", segment.end_index, "Integer")
+        start, end = segment.identity.start_osm_node, segment.identity.end_osm_node
+    elif edge.track_ends is not None:
+        start, end = edge.track_ends
+    else:
         return
-    add("osm:way:id", segment.way.way_id, "Long")
-    add("osm:way:startIndex", segment.start_index, "Integer")
-    add("osm:way:endIndex", segment.end_index, "Integer")
-    identity = segment.identity
-    if str(identity.start_osm_node) != edge.start:
-        add("sumo:origFrom", identity.start_osm_node, "Long")
-    if str(identity.end_osm_node) != edge.end:
-        add("sumo:origTo", identity.end_osm_node, "Long")
+    if str(start) != edge.start:
+        add("sumo:origFrom", start, "Long")
+    if str(end) != edge.end:
+        add("sumo:origTo", end, "Long")
 
 
 def annotate(*, osm_path: Path, sumo_path: Path, network_path: Path, output_path: Path) -> dict:
