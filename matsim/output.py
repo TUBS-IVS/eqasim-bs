@@ -3,14 +3,16 @@ import os
 import os.path
 import json
 import datetime
+from pathlib import Path
 
 from braunschweig import synpp_tokens
+from braunschweig.matsim import config_modules
 
 # Helpers whose code this stage runs: synpp hashes only this module's source, so their
 # source goes into the stage token (audit C2, ADR-0136). ``fare_config_xml`` and
 # ``tariff_export`` are imported inside the copy functions and the parking modules are
 # reached through them, so all are hashed by name.
-_HELPER_MODULES = ()
+_HELPER_MODULES = (config_modules,)
 _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.data.vrb.fare_config_xml",
     "braunschweig.parking.cost",
@@ -159,6 +161,19 @@ def copy_parking_inputs(prepare_path, output_path, output_prefix):
                         "parking input")
 
 
+def copy_osm_road_inputs(config_path, output_path):
+    """Export the native inputs under the names the prepared config references."""
+    config_path = Path(config_path)
+    network = config_modules.read_module(config_path, "network") or {}
+    for parameter in ("laneDefinitionsFile", "inputChangeEventsFile"):
+        name = network.get(parameter)
+        if name in (None, "", "null"):
+            continue
+        if name in (".", "..") or any(character in name for character in "/\\:"):
+            raise ValueError(f"{config_path}: {parameter} must be a file next to the config, got {name!r}")
+        shutil.copy(config_path.with_name(name), Path(output_path) / name)
+
+
 def configure(context):
     if context.config("run_matsim", True):
         # allow disabling performing one run of the simulation
@@ -182,6 +197,7 @@ def configure(context):
     # Zone-based parking costs (issue #249): the prepared config references the tariff model, so it
     # travels with the scenario, together with its inputs report, when the flag is on.
     context.config("parking_zones_enabled", False)
+    context.config("osm_road_enrichment", True)
     need_osm = context.config("export_detailed_network", False)
     if need_osm:
         context.stage("matsim.scenario.supply.osm")
@@ -227,6 +243,9 @@ def execute(context):
     if context.config("parking_zones_enabled"):
         copy_parking_inputs(context.path("matsim.simulation.prepare"), context.config("output_path"),
                             context.config("output_prefix"))
+
+    if context.config("osm_road_enrichment"):
+        copy_osm_road_inputs(config_path, context.config("output_path"))
 
     if context.config("export_detailed_network"):
         shutil.copy(

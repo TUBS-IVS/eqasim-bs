@@ -1,0 +1,106 @@
+id: osm-lane-movements-2026-12-12
+date: '2026-12-12'
+repository:
+  branch: codex/osm-road-04-movements
+  commit: d3cd5e962c770318c97dc82beefe4e1b21d919b2
+  notes: >-
+    Includes directed source records and static road attributes through 1c45aa5f.
+    The enabled converter uses eqasim-java-bs d85d0517e4f13f2a90cc3af1b66061b73cea84b4.
+configuration:
+  base: configs/base_bs.yml
+  notes: >-
+    Enabled supply.osm stage with pt2matsim 22.3, the directed converter launcher, existing
+    speed cap and static attribute audit. For movement derivation, the signed change from
+    the last incoming to the first outgoing nonzero OSM tangent is measured in EPSG:25832.
+    The matching assumption is a unique outgoing segment within less than 22.5 degrees
+    of the arrow's nominal direction. All represented arrows and permitted exits must match.
+    An unmarked lane has no arrow evidence. Lane-specific or conditional access, a partial
+    restriction or a history-dependent via-way sequence can prevent a static assignment.
+    Storage requires a unique upstream chain with an explicit increase in directional lanes.
+    The traced distance is capped by the model link length. The lanes share the effective
+    approach's hourly capacity in proportion to the number of lanes they represent.
+sampling:
+  rate: all marked directed links in the specified inputs
+  scope: Synthetic branching fixture and the production OSM crop around Wolfsburg
+  notes: >-
+    The production crop and its clipping procedure are identified by osm-directed-source-2026-12-12.
+    The two preselected archive register rows are compared with the completed derivation.
+pipeline:
+  targets:
+  - matsim.scenario.supply.osm
+  notes: >-
+    Ran the normal supply stage with materialized clipped OSM and inspected its pre-mapping
+    network. audit_lane_movements.py consumes the clipped OSM file, the network.xml.gz and
+    supply_osm_links.jsonl.gz of that stage. Its output is a source-bound movement audit for
+    later preparation. This run measures derivation coverage. Native lanes, QSim and
+    traffic-flow comparisons belong to the subsequent preparation and replay runs.
+classification:
+- wiring_proof
+status:
+  execution: completed
+  notes: 48 focused tests of source binding, static attributes and lane movements passed on both platforms.
+environment: Windows and Ubuntu WSL2, locked eqasim Python 3.10.10. Windows converter smoke with JDK 25.
+source: >-
+  The archived reference register repair_register_it57.csv is under
+  logs/prod100_cold_20261205_network_final in the maintained checkout. The production crop
+  is felix:~/osm-road-02-source.D8gEUr/real-wolfsburg/output.osm.gz.
+  The materialized supply networks, static audits and result files are in the task 4
+  worktree under .superpowers/osm-road-04/final-fixture and final-wolfsburg.
+  To regenerate each audit, put the repository root on PYTHONPATH and run
+  python tests/fixtures/osm_road_network/audit_lane_movements.py --osm DIR/osm-input/output.osm.gz
+  --supply DIR/converted --output DIR/movements.json.gz, substituting the materialization for DIR.
+validation:
+- metric: Represented movements and total discharge on the short synthetic approach
+  reference: tests/fixtures/osm_road_network/marked_pocket.osm.xml
+  result: >-
+    One marked approach evaluated and one generated. Way 11 travels from node 2 to node 3
+    against source node order. The upstream cross-section widens from one lane to two.
+    Both downstream lanes start 13.63989 m from the end. Each represents one lane and
+    1500 vehicles per hour, summing to the converter approach's 3000 vehicles per hour.
+    The left lane serves the bus-only left exit and the general through exit. The right
+    lane serves through and right. Separate tests renumber links, include and break an
+    ordered two-via-way chain, and retain the whole approach on ambiguous geometry,
+    unknown separation length or unresolved access.
+  artifact: tests/test_osm_lane_movements.py
+- metric: Coverage of all marked directed links on the Wolfsburg input
+  reference: >-
+    Clipped OSM gzip SHA-256 6cb896e6178c63f55feb1b2066a4af278d2dc7ce58697272c29fdd836c16d61f.
+    Static network 48696e7a4c76469bbf28f6ff038b2858f9c52dc9fef866fc56a13424850c6af2,
+    static audit 13665830ea01225e7838673be1bc5b622f01cc792f7aa5d1f475fd920a8d9a67.
+  result: >-
+    Of 514 marked directed links evaluated, 18 generated lanes and 496 retained link
+    treatment (96.5 percent). The latter include 184 without a permitted split,
+    147 with a missing matching successor, 24 with ambiguous successors, and 22 with
+    unknown separation length. Every disposition and the full reason histogram are
+    in the audit. High unresolved coverage triggers a warning at the default 0.9 share.
+  artifact: tests/fixtures/osm_road_network/audit_lane_movements.py
+- metric: Independent held-out comparison at the archived Wolfsburg-West and Heinrich-Nordhoff approaches
+  reference: prod100_cold_20261205 iteration 57 register rows for ways 332527823 and 166234564
+  result: >-
+    Way 332527823, nodes 3396748196 to 272913705, is tagged none|none|slight_right.
+    The two unmarked lanes and the shallow split do not establish an exclusive queue
+    under the tested arrow rule. Ramp way 165503265 turns 7.18 degrees right and
+    mainline way 263175995 continues within 0.01 degrees. Way 166234564, nodes
+    163104567 to 275540108, has left|through|through;right. At that node both
+    successors turn right of the incoming tangent (22.88 and 0.84 degrees).
+    The marked left movement lacks an immediate successor. Both records are unresolved.
+    The register, simulated volumes and numeric archive link IDs have no input path
+    into the movement builder.
+  artifact: tests/fixtures/osm_road_network/audit_lane_movements.py
+- metric: Cross-platform agreement on identical materialized inputs
+  reference: Windows and Linux Python project gates and audit runs from this record
+  result: >-
+    Status, directed identities, successor modes, lengths and capacities agree for every
+    record. The synthetic audit has identical bytes, SHA-256
+    274e5972e2c4e0ae9fca00e9cbf494df8bb785cd57a4472315ff4638300c4ab6.
+    In the Wolfsburg audit 167 diagnostic angle values differ, by at most 1.35e-8
+    degrees around the circle. Its gzip hashes are
+    0f37eda1ed1f21fc9dc6ad2040915d539d04019e01ff05c48221e1ef08bd5b4e (Windows)
+    and ee130c7c1d95df2da3a2abd5643689be2c63d0a8f5a2aeb0760c3f8830f317ea (Linux).
+  artifact: tests/fixtures/osm_road_network/audit_lane_movements.py
+features:
+- osm_road_enrichment
+artifacts:
+- tests/fixtures/osm_road_network/marked_pocket.osm.xml
+- tests/fixtures/osm_road_network/audit_lane_movements.py
+issues: []

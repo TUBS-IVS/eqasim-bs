@@ -77,8 +77,8 @@ def _write(tree, doctype, path):
     if doctype is not None:
         declaration_end = data.index(b"?>") + 2
         data = data[:declaration_end] + b"\n" + doctype + data[declaration_end:]
-    opener = gzip.open if str(path).endswith(".gz") else open
-    with opener(path, "wb") as handle:
+    # The stage cache hashes the compressed bytes, including the gzip modification time.
+    with (gzip.GzipFile(path, "wb", mtime=0) if str(path).endswith(".gz") else open(path, "wb")) as handle:
         handle.write(data)
 
 

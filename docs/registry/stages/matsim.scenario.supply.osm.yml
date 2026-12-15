@@ -1,15 +1,20 @@
 stage: matsim.scenario.supply.osm
 title: Road network build
 layer: matsim
-description: pt2matsim OSM network conversion, then the car free speed cap of ADR-0218 (car_max_freespeed_kmh).
+description: >-
+  Convert OSM with pt2matsim, enrich static road attributes from the directed OSM source,
+  and apply the configured car free-speed cap before mapping transit.
 lineage:
   type: extended
   upstream: null
-  notes: Inherited eqasim stage; regional inputs/configuration differ from the Bavaria baseline, and the car free
-    speed cap of ADR-0218 is applied to pt2matsim's output.
+  notes: >-
+    Inherited eqasim stage with regional inputs and configuration. Writes the network network.xml.gz,
+    an aggregate supply_osm_report.json and, with enrichment enabled, a directed-link audit
+    supply_osm_links.jsonl.gz.
 code:
 - matsim/scenario/supply/osm.py
 - braunschweig/matsim/scenario/network_speed_cap.py
+- braunschweig/matsim/scenario/osm_road_attributes.py
 pipelines:
   popsim_mid: active
   popsim_open: active
@@ -19,5 +24,7 @@ inputs:
 - osm_niedersachsen
 features:
 - car_free_speed_cap
+- osm_road_enrichment
 decisions:
 - ADR-0218
+- ADR-0234

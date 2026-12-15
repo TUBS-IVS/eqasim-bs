@@ -30,7 +30,7 @@ def configure(context):
     context.config(KEY_HANG_MIN_CPU, process_watchdog.DEFAULT_HANG_MIN_CPU_SECONDS,
                    volatile = True)
 
-def run(context, entry_point, arguments = [], class_path = None, vm_arguments = [], cwd = None, memory = None, mode = "raise"):
+def run(context, entry_point, arguments = [], class_path = None, vm_arguments = [], cwd = None, memory = None, mode = "raise", stdout=None):
     """
         This function calls java code. There are three modes:
         - return_code: Returns the return code of the Java call
@@ -86,7 +86,7 @@ def run(context, entry_point, arguments = [], class_path = None, vm_arguments = 
         # pipeline indefinitely (issue #330). With the watchdog disabled
         # (java_hang_timeout_s: 0) this is behaviourally identical to check_call --
         # wait for the process, raise CalledProcessError on a non-zero return code.
-        process = sp.Popen(command_line, cwd = cwd)
+        process = sp.Popen(command_line, cwd = cwd, stdout=stdout)
         return_code = process_watchdog.wait_with_hang_watchdog(
             process,
             hang_timeout_s = float(context.config(KEY_HANG_TIMEOUT)),

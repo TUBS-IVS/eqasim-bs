@@ -9,6 +9,7 @@ from shapely.geometry import box
 
 from braunschweig.data.spatial import cordon as spatial_cordon
 from braunschweig.data.transit import cut_schedule as CS
+from braunschweig.matsim.config_modules import read_param
 from braunschweig.matsim.simulation import prepare
 
 HUBS = ["Hannover Hbf", "Göttingen"]
@@ -67,7 +68,11 @@ def cutter_calls(monkeypatch):
 
     def fake_run(context, class_name, arguments):
         calls.append((class_name, list(arguments)))
-        (context.root / "prepare" / "bs_config.xml").write_text("<config/>")
+        routing_config = arguments[arguments.index("--config-path") + 1]
+        directory = context.root / "prepare"
+        configuration = directory / routing_config
+        data = configuration.read_bytes() if configuration.is_file() else b"<config/>"
+        (directory / "bs_config.xml").write_bytes(data)
         _write_schedule(context.root / "prepare" / "bs_transit_schedule.xml.gz", routes)
         if "kept-stops" in arguments:  # the cutter writes its summary in kept-stops mode only
             _write_summary(context.root / "prepare" / "bs_transit_cut_summary.csv", _summary_values())
@@ -103,6 +108,23 @@ def test_extent_mode_passes_no_hub_option_and_writes_no_file(tmp_path, cutter_ca
     assert arguments[arguments.index("--transit-cut-mode") + 1] == "extent"
     assert "--transit-hub-stop-names-path" not in arguments
     assert not (tmp_path / "prepare" / CS.HUB_NAMES_FILE_NAME).exists()
+
+
+def test_cut_uses_time_variant_routing_and_clears_the_uncut_reference(tmp_path, cutter_calls):
+    context = _Context(tmp_path, {CS.KEY_TRANSIT_CUT_MODE: "extent", CS.KEY_HUB_STOP_NAMES: []})
+    directory = Path(context.path())
+    routing_config = directory / "bs_routing_config.xml"
+    routing_config.write_text('<config><module name="network">'
+                              '<param name="timeVariantNetwork" value="true" />'
+                              '<param name="inputChangeEventsFile" value="uncut_changes.xml.gz" />'
+                              '</module></config>')
+
+    result = directory / prepare._cut_to_cordon(context, routing_config.name)
+    args = cutter_calls[0][1]
+    assert args[args.index("--config-path") + 1] == routing_config.name
+    assert read_param(result, "network", "timeVariantNetwork") == "false"
+    assert read_param(result, "network", "inputChangeEventsFile") == "null"
+    assert read_param(routing_config, "network", "timeVariantNetwork") == "true"
 
 
 def _guard_context(tmp_path, stage_routes, cut_routes):

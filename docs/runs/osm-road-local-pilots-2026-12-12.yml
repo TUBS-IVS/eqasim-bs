@@ -1,0 +1,100 @@
+id: osm-road-local-pilots-2026-12-12
+date: '2026-12-12'
+repository:
+  commit: bf0c87e7d2d37aff93cdb8b3adac91e35766fac9
+  branch: codex/osm-road-08-validation
+  notes: Integrated Python model at the time of this experiment. Measurement scripts accompany this record.
+configuration:
+  base: configs/base_bs.yml
+  notes: >-
+    The two converter outputs are from osm-road-regional-screen-baseline-2026-12-12.
+    RunPreparation applies the production road-mode connectivity cleanup when enrichment is enabled.
+    The evaluation uses a prepared production config as the template for a single fixed-plan
+    RunSimulation iteration, seed 1234, one thread, full capacity and the archived ten-second stuck
+    threshold with notifications. Traffic consists of the specified car trips only. The routed
+    approaches have no generated lane separation and the crop has no supported dated speed changes.
+sampling:
+  rate: All synthetic cars specified in routes.json
+  scope: Directed movements on the real Wolfsburg OSM crop and 96 archived findings checked for a directed match
+pipeline:
+  targets:
+  - matsim.scenario.supply.osm
+  notes: Reused local converter outputs and ran the production Java preparation and simulation entry points directly.
+classification:
+- ab_test
+status:
+  execution: completed
+  notes: This record covers a local experiment. The full regional test with routed demand remains open.
+environment: Windows laptop, eqasim Python 3.10, JDK 25, 1 GiB Java heap per run
+validation:
+- metric: Registered approaches and capacities in the prepared network
+  reference: Archived iteration-57 register, matched by way and ordered endpoints
+  result: >-
+    Of 96 archived links, 62 match uniquely for cars in both arms. Length, free speed,
+    capacity and lane count agree for all 62. Another five are present for cars only with
+    enrichment off. Four are on Weststraße and one on Straße 17, all carrying access=private
+    in the static derivation audit. The remaining 29 lack a unique car match in either crop.
+  artifact: docs/runs/artifacts/osm-road-local-pilots-2026-12-12/case_links.csv
+- metric: Onward movements at Tor Sandkamp
+  reference: Archived exits in hour 08 and the network-side proxy for parking lot VW WOB P7 Sandkamp
+  result: >-
+    The gate links remain driveable. Archived link 244746 sent 302 of 303 departures
+    to 604187 and one to 244738. With enrichment, 604187 has no onward car movement
+    except an immediate reversal. The next Weststraße section (way 203388616) still
+    permits cars in the static audit and loses that mode during preparation. Further along
+    the former onward route are Weststraße sections explicitly tagged private.
+    From the end of either gate link via 604187 the legacy route to the P7 proxy
+    measures 685 m and loops back past the gate. That route disappears. From 244746
+    via 244738 a 551 m route remains in both arms.
+  notes: >-
+    Diagnostic paths exclude immediate reversals throughout. The target is either
+    direction of the legacy car segment nearest the committed P7 centroid in EPSG:25832
+    (53.1 m away). Actual parking entrances, employee permissions and destination
+    assignments have not been verified. This is a network reachability check.
+  artifact: docs/runs/artifacts/osm-road-local-pilots-2026-12-12/gate_paths.csv
+- metric: Equal-demand simulations on ordinary and restricted ramp discharge
+  reference: Hourly simulated movements from the archive and a synthetic downstream bottleneck
+  result: >-
+    All four runs used byte-identical fixed plans and completed 2,224 of 2,224 trips.
+    At Wolfsburg-West the 397 ramp and 479 through movements spent 4.0 s on the approach
+    on average in both base arms. With the ramp discharge set to 100 veh/h instead of
+    the coded 1,500 veh/h, mean approach traversal took 158.45 s before turning and
+    153.41 s before continuing. In both stress arms all 362 gaps of at least 10 s
+    preceded ramp turns, and 362 forced transfers into the ramp were recorded.
+    Heinrich-Nordhoff-Straße (276 + 541 turns) and Hafenstraße (530 traversals)
+    showed the same mean times in both base arms, 4 and 12 s respectively.
+  notes: >-
+    The stress value is an experiment assumption. Departures are spread evenly by
+    movement. The short fixed routes use a common legal feeder and onward link.
+    An assumed 303 cars from gate link 244739 and 302 cars from 244746 cannot
+    continue beyond 604187 without reversing in the enriched network and were excluded from all four runs.
+    The 605 exclusions are distinct from the completed-trip denominator. Background
+    demand, cross traffic and shift arrival profiles are absent. The results show
+    queue propagation in the model and do not establish its physical cause at this site.
+  artifact: docs/runs/artifacts/osm-road-local-pilots-2026-12-12/results.json
+source: |
+  Set PYTHONPATH to the repository root and use the locked environment.
+  In docs/runs/artifacts/osm-road-local-pilots-2026-12-12 run:
+    python run_pilots.py OFF_NET ON_NET LINK_REFERENCE ARCHIVE_PILOTS TURNS TEMPLATE JAR NEW_OUTPUT --java JDK25_JAVA
+    python inspect_sites.py NEW_OUTPUT REGISTER LINK_REFERENCE PARKING_LOTS
+  OFF_NET and ON_NET are the converted network.xml.gz in the task 8 worktree under
+  logs/task08_reference/laptop-wolfsburg-off/converted and laptop-wolfsburg/converted.
+  LINK_REFERENCE and TURNS are it57/link_reference.csv.gz and it57/turns.csv under
+  logs/task08_reference. Their hashes and the unversioned REGISTER are pinned by the
+  task 1 and task 8 baseline manifests. ARCHIVE_PILOTS is the committed archive_pilots.csv
+  for osm-road-replay-2026-12-12. PARKING_LOTS is eqasim-data/data/braunschweig/parking/parking_lots_osm_2026.csv.
+  TEMPLATE is the archived braunschweig_100pct_allfeat_popsim_config.xml before RunSimulation.
+  The matching Java branch codex/osm-road-07-replay is at bb8d4bf1f85ac94971a7bbc4425e7d46ec6a7463,
+  JAR SHA-256 38d913ab2049848be37388b135d38b7b7eb6fa0ba0c98e824d2f30336a7a2791.
+  The run outputs are under logs/task08_reference/local-pilots-4.
+  Prepared network SHA-256 (off/on) 18a11a535549e67417919b932aba1064b9d78e53d284223d8f58b0f7ae7d7d93 /
+  0b3957e4dd95719222b2fb1ce2b2f352ab45920d7c012a0ce09eaf3fb7a486ee.
+  Plans SHA-256 in every arm 593d6c8b66ef8456c5495f673610d3d73ff99d64c10157078e77136bc051cbfa.
+artifacts:
+- docs/runs/artifacts/osm-road-local-pilots-2026-12-12/run_pilots.py
+- docs/runs/artifacts/osm-road-local-pilots-2026-12-12/inspect_sites.py
+- docs/runs/artifacts/osm-road-local-pilots-2026-12-12/results.json
+- docs/runs/artifacts/osm-road-local-pilots-2026-12-12/routes.json
+- docs/runs/artifacts/osm-road-local-pilots-2026-12-12/excluded.json
+- docs/runs/artifacts/osm-road-local-pilots-2026-12-12/gate_paths.csv
+- docs/runs/artifacts/osm-road-local-pilots-2026-12-12/case_links.csv

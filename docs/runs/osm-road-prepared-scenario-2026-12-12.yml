@@ -1,0 +1,75 @@
+id: osm-road-prepared-scenario-2026-12-12
+date: '2026-12-12'
+repository:
+  commit: 6f65e37028758a9a447cc651244a2f0beb581eb9
+  branch: codex/osm-road-06-integration
+  notes: The matching eqasim-java-bs branch is codex/osm-road-06-integration at 6fd4c30131b693063466583d6c3636041ce7e799.
+configuration:
+  base: configs/base_bs.yml
+  notes: >-
+    The fixture uses seed 1234, one thread, the 130 km/h cap, GTFS date 2026-12-08, a 30-hour QSim day,
+    the 900 s router bin, a synthetic cordon and one freight trip. The exported fixture enables physical
+    buses to exercise lane traversal. The production eqasim engine uses timetable-based passenger travel.
+sampling:
+  rate: 100% of the synthetic fixture
+  scope: One resident, one truck and one scheduled bus in the synthetic pocket network.
+pipeline:
+  targets:
+  - matsim.scenario.supply.processed
+  - matsim.simulation.prepare
+  - matsim.output
+  - matsim.simulation.run
+  notes: >-
+    Materialized upstream inputs enter the normal converter, GTFS mapper, routing, native cutter,
+    freight injection and export. The export directory is moved before the regular simulation runner loads it.
+classification:
+- wiring_proof
+status:
+  execution: completed
+  notes: The synthetic run verifies the prepared scenario. Regional replay and comparison with external observations are separate runs.
+environment: >-
+  Locked eqasim Python 3.10.10 on Windows and Ubuntu under WSL2. Temurin 25.0.4.1 on Windows and
+  Temurin 25.0.3 on Linux. Pinned pt2matsim 22.3 and MATSim 2026.0-2026w12.
+source: |
+  Synthetic OSM and GTFS from tests/fixtures/osm_road_network. The native smoke adds a synthetic road
+  outside the cut, a speed condition, an HGV prohibition and one freight trip in tests/test_osm_road_prepare.py.
+  The archived production data and hotspot register provide comparison inputs for later tasks.
+  Non-versioned binaries used by the fixture:
+    scratch/osm-road-task6/pt2matsim-22.3-shaded.jar
+    SHA-256 91dbadd18ff0dde2291cd62515da7f311c13d31eea14f127c76cc49bb813ff94
+    ../eqasim-java-bs/braunschweig/target/braunschweig-2.3.1.jar
+    SHA-256 38d913ab2049848be37388b135d38b7b7eb6fa0ba0c98e824d2f30336a7a2791
+  The native test uses the Java checkout containing tools/pt2matsim/DirectedOsmNetworkConverter.java.
+  The test reads the paths from OSM_ROAD_TEST_PT2MATSIM_JAR, OSM_ROAD_TEST_EQASIM_JAR and OSM_ROAD_TEST_EQASIM_SOURCE.
+validation:
+- metric: Portable mapped and cut network with timed speeds and native lanes
+  reference: Synthetic OSM movements, access tags, capacity and clock boundaries in the fixture.
+  result: >-
+    One approach retained two lane branches extending 13.64 m from the link end. Each branch has
+    1,500 vehicles per hour of capacity for a total of 3,000 vehicles per hour. Two of six proposed
+    speed changes survived the cut and changed the approach from 60 to 25 km/h at 08:15 and restored
+    60 km/h at 09:00. Both references resolve from the moved config. One bus route with two stop links
+    survived and its bus entered the bus-only branch. The truck arrived on the right branch and the
+    through link retained its HGV prohibition.
+  artifact: tests/test_osm_road_prepare.py
+- metric: Routing, QSim and link-only freight activities
+  reference: Native MATSim integration tests in the matching Java fork.
+  result: >-
+    The truck router selected an allowed detour inside the reduction window. Three trucks on fixed
+    routes arrived, and the changed link took longer to traverse inside the window and returned to
+    the previous travel time afterwards. The native writer rejected removed and nonadjacent lane
+    successors. Activity export accepted freight activities with link IDs and empty facility IDs.
+  artifact: docs/decisions/ADR-0235-bind-osm-road-rules-to-the-prepared-scenario.md
+- metric: Legacy switch and regression checks
+  reference: Frozen OFF fixture and the focused stage, mode and cache-contract regressions.
+  result: >-
+    Two OFF preparations reproduced the five reference XML comparison hashes and seven relative
+    input references. The targeted native prepare and cut command passed 24 tests on each platform.
+    The broader focused command passed 361 tests on each platform with the opt-in native test skipped
+    in that command. Maven passed 26 targeted tests on JDK 25.
+  artifact: tests/fixtures/osm_road_network/off_reference.json
+artifacts:
+- docs/runs/osm-road-baseline-prod100-it57-2026-12-12.yml
+- docs/runs/osm-lane-movements-2026-12-12.yml
+- docs/runs/osm-road-condition-runtime-2026-12-12.yml
+- tests/test_osm_road_prepare.py

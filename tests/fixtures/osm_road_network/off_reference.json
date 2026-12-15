@@ -1,0 +1,18 @@
+{
+  "comparison_sha256": {
+    "converted_network": "8b2d88c70d4a0e7f865d9b436f1b05712cb56fade0fd298fea2ac40cea95d821",
+    "mapped_network": "14cdb7149fd51bcdf10ae38a637953edf98e52efe26c106d95d1f87fc7392de2",
+    "mapped_schedule": "605faa46ecdaa0e2896d55c0b202ee0e0c808c17f59e7ad793979d125c48ddc9",
+    "prepared_network": "d5b1dfe1955e4892b0b672a766b099f7c57a904faa0a1fef0a2b4e669befec31",
+    "prepared_schedule": "20999da00121cc08e129de92873c31815dc32f3f12839af53225e87b410e3c22"
+  },
+  "relative_config_references": {
+    "facilities.inputFacilitiesFile": "fixture_facilities.xml.gz",
+    "households.inputFile": "fixture_households.xml.gz",
+    "network.inputNetworkFile": "fixture_network.xml.gz",
+    "plans.inputPlansFile": "fixture_population.xml.gz",
+    "transit.transitScheduleFile": "fixture_transit_schedule.xml.gz",
+    "transit.vehiclesFile": "fixture_transit_vehicles.xml.gz",
+    "vehicles.vehiclesFile": "fixture_vehicles.xml.gz"
+  }
+}
