@@ -73,6 +73,9 @@ def test_joined_split_loop_and_reverse_oneway_rebind_by_original_positions(tmp_p
     bus = {}
     for link in network.iter("link"):
         attrs = {a.get("name"): a for a in link.iter("attribute")}
+        highway = attrs["osm:way:highway"]
+        assert highway.get("class") == "java.lang.String"
+        assert highway.text == records[link.get("id")].segment.way.tags["highway"]
         assert attrs["disallowedNextLinks"].text == '{"car":[["105"]]}'
         assert attrs["sumo:allowsBus"].get("class") == "java.lang.Boolean"
         bus[link.get("id")] = attrs["sumo:allowsBus"].text
@@ -114,6 +117,9 @@ def test_do_not_guess_way_or_occurrence_from_edge_id_or_cluster_name(tmp_path):
     }
     assert records["101#0"].osm_way_id == 101
     assert records["104"].osm_way_id is None
+    # Facility placement must exclude highway ramps, even if the lane direction is unresolved.
+    assert network.findtext("./links/link[@id='102']/attributes/attribute[@name='osm:way:highway']") == "primary_link"
+    assert network.find("./links/link[@id='104']/attributes/attribute[@name='osm:way:highway']") is None
     origins = network.findtext("./links/link[@id='104']/attributes/attribute[@name='sumo:origId']")
     assert set(origins.split()) == {"103", "104"}
     assert not any(r.segment for r in records.values())

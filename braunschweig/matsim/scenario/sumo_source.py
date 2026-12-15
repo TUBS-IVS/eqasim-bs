@@ -32,6 +32,7 @@ class _Edge:
     orig_to: str
     allows_bus: bool
     status: str = ""
+    highway: str | None = None
     segment: DirectedSegment | None = None
 
 
@@ -131,6 +132,9 @@ def _resolve(key, edge, source, members, retained):
         return "missing_way", None
     if "highway" not in way.tags:
         return "not_road", None
+    # Facility placement excludes motorways, trunk roads and ramps by this
+    # way-level class. It is independent of the direction of the segment.
+    edge.highway = way.tags["highway"]
     start, error = _endpoint(edge.start, edge.orig_from, members, way)
     if error:
         return error, None
@@ -190,6 +194,8 @@ def _annotate_link(link, edge):
     add("sumo:sourceStatus", edge.status)
     if edge.orig_id:
         add("sumo:origId", edge.orig_id)
+    if edge.highway:
+        add("osm:way:highway", edge.highway)
     segment = edge.segment
     if segment is None:
         return
