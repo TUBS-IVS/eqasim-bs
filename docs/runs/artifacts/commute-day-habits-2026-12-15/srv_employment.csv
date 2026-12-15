@@ -1,0 +1,16 @@
+# SHA256 SrV2023_Personen.csv 493126982719bbe4a8dafe3ea00cbfadcb4871b1e3f2f2f3d45a23254b4e01c9
+# SHA256 SrV2023_Haushalte.csv 2bdd366abf28bce70ce498fd7835e6d1f1a4c09debfa3bb767101b1fd467ddad
+# SHA256 SrV2023_Wege.csv f5b6e97513fc4f616f6da342b602965c5cb0403c9a48993d59ca8cc5076dfcdd
+# SHA256 (LF) srv2023_school_weight_factors.csv 93dc2d07d069d7f7d35599fb24b73b9a657722f8bb12835eb03d6b7c0f5c3505
+group,measure,n_persons,n_households,share_plain,share_school_corrected
+part_time,own_trip,1988,1883,0.67578152,0.67874366
+part_time,full_home,1988,1883,0.11052753,0.09944932
+part_time,absent,1988,1883,0.04064144,0.03678764
+full_time,own_trip,5667,4444,0.65154206,0.65682246
+full_time,full_home,5667,4444,0.15667102,0.13980142
+full_time,absent,5667,4444,0.04906996,0.04812947
+part_time_women,own_trip,1703,1695,0.68387956,0.68537681
+part_time_others,own_trip,285,284,0.63833403,0.64467870
+part_time_day_2,own_trip,711,672,0.68787497,0.68055539
+part_time_day_3,own_trip,590,556,0.69971306,0.71485377
+part_time_day_4,own_trip,687,655,0.64063212,0.64388760
