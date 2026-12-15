@@ -261,8 +261,8 @@ def _way_access(tags, keys, direction, unresolved):
     return None, pending or _record("defaulted", "converter_modes")
 
 
-def derive_attributes(tags, direction, defaults, converter_modes, *, sumo=False):
-    """Resolve directional road supply. SUMO supplies whole lanes and an explicit mode ceiling."""
+def derive_attributes(tags, direction, defaults, converter_modes, *, sumo=False, sumo_denied_lanes=None):
+    """Resolve road supply in travel direction, using zero-based lane positions from the left."""
     if direction not in {"forward", "backward"}:
         raise ValueError(f"Unknown OSM direction {direction!r}")
     unresolved = {}
@@ -310,13 +310,31 @@ def derive_attributes(tags, direction, defaults, converter_modes, *, sumo=False)
                 lane_access = {i: item for i, item in lane_access.items() if item[1].split(":")[0] == keys[0]}
         if sumo:
             evidence["sumo_allowed"] = candidate
-        denied_positions = sum(not allowed for allowed, _ in lane_access.values())
+        denied = {index for index, (permit, _) in lane_access.items() if not permit}
+        excluded = (sumo_denied_lanes or {}).get(mode, ())
+        if excluded:
+            evidence["sumo_denied_positions"] = [index + 1 for index in excluded]
+            if total == defaults.lanes:
+                denied.update(excluded)
+            else:
+                # The two lane orders cannot be overlaid. Bound supply by
+                # each source separately without guessing which lanes overlap.
+                _problem(unresolved, tags, "lanes", "sumo_osm_lane_count_mismatch")
         if allowed is False:
-            usable = sum(allowed for allowed, _ in lane_access.values())
+            usable = sum(permit and index not in denied for index, (permit, _) in lane_access.items())
         elif mode == "bus":
-            usable = total - max(denied_positions, reserved - bus_reserved)
+            usable = total - max(len(denied), reserved - bus_reserved)
         else:
-            usable = total - max(reserved, denied_positions)
+            usable = total - max(reserved, len(denied))
+        if excluded and total != defaults.lanes:
+            usable = min(usable, defaults.lanes - len(excluded))
+        # SUMO can apply the class default or access=no despite a more specific
+        # OSM exception. A general access=yes or vehicle=yes is insufficient.
+        if (sumo and not candidate and usable > 0 and mode in {"car", "truck"} and allowed is True
+                and evidence["value"].strip().lower() == "yes"
+                and evidence["rule"].split(":")[0] in {keys[0], "motor_vehicle"}):
+            candidate = True
+            evidence["override"] = "explicit_osm_motor_access"
         if lane_access:
             evidence["lane_access"] = {index + 1: {"allowed": allowed, "tag": source}
                                        for index, (allowed, source) in lane_access.items()}
@@ -326,6 +344,8 @@ def derive_attributes(tags, direction, defaults, converter_modes, *, sumo=False)
             modes.discard(mode)
             if mode == "car":
                 modes.discard("car_passenger")
+        elif mode == "car" and sumo:
+            modes.update(("car", "car_passenger"))
         elif mode != "car":
             modes.add(mode)
 

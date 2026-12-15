@@ -18,7 +18,7 @@ from braunschweig.matsim.scenario.network_speed_cap import ROAD_MODES
 _ATTRIBUTE = "attributes/attribute[@name='{}']"
 _FIELDS = ("freespeed", "permlanes", "capacity", "modes")
 _SUMO_RECORDS = {1: {"type", "edge", "junction", "connection", "tlLogic", "roundabout"}}
-_CLASSES = {"passenger": "car", "truck": "truck", "bicycle": "bike"}
+_CLASSES = {"passenger": "car", "truck": "truck", "bicycle": "bike", "bus": "bus"}
 # MATSim 2026.0-2026w12 SumoNetworkFeatureExtractor.print clips only
 # the speed feature. Neither the legal limit nor change_speed is clipped.
 _MIN_FEATURE_SPEED_MS = 8.33
@@ -76,10 +76,25 @@ def _lane_evidence(path):
             lanes = element.findall("lane")
             if not lanes:
                 raise ValueError(f"No SUMO lanes for {key!r}")
-            allowed = set().union(*(_permitted(lane, inherited) for lane in lanes))
+            # SUMO indexes from the right, OSM vectors start on the left in
+            # travel direction, including when a way is digitized backwards.
+            if any("index" in lane.attrib for lane in lanes):
+                lanes.sort(key=lambda lane: int(lane.get("index", "-1")))
+                if any(int(lane.get("index", "-1")) != i for i, lane in enumerate(lanes)):
+                    raise ValueError(f"Inconsistent SUMO lane indices for {key!r}")
+            permissions = [_permitted(lane, inherited) for lane in reversed(lanes)]
+            allowed = set().union(*permissions)
+            partial = {}
+            if len(lanes) > 1:
+                for vehicle in allowed - {"bicycle"}:
+                    positions = [i for i, classes in enumerate(permissions) if vehicle not in classes]
+                    if positions:
+                        if "index" not in lanes[0].attrib:
+                            raise ValueError(f"Missing SUMO lane indices on mixed-permission edge {key!r}")
+                        partial[_CLASSES[vehicle]] = positions
             if key in denied:
                 raise ValueError(f"Duplicate SUMO edge {key!r}")
-            denied[key] = tuple(_CLASSES[c] for c in _CLASSES.keys() - allowed)
+            denied[key] = (tuple(_CLASSES[c] for c in _CLASSES.keys() - allowed), partial or None)
             # SumoNetworkFeatureExtractor uses lane zero for the link itself
             # but the fastest lane for the downstream change_speed maximum.
             speeds = [_positive(lane.get("speed"), "lane speed", key) for lane in lanes]
@@ -103,7 +118,7 @@ def _native_modes(link, blocked):
     return modes
 
 
-def _derive(link, binding, classes, blocked):
+def _derive(link, binding, classes, blocked, partial):
     key = binding.link_id
     provenance, tags = attributes.directed_source(binding)
     before = {name: link.get(name, "") for name in _FIELDS}
@@ -130,7 +145,8 @@ def _derive(link, binding, classes, blocked):
         origin = link.findtext(_ATTRIBUTE.format("sumo:origId"))
         row.update(unresolved={"source": {"reason": binding.status, "value": origin}})
     else:
-        result = attributes.derive_attributes(tags, provenance["direction"], defaults, modes, sumo=True)
+        result = attributes.derive_attributes(tags, provenance["direction"], defaults, modes,
+                                              sumo=True, sumo_denied_lanes=partial)
         speed_rule = result.evidence["freespeed"]
         if speed_rule["kind"] == "explicit":
             allowed = result.freespeed_ms
@@ -281,8 +297,8 @@ def prepare(*, osm_path: Path, config_path: Path, network_path: Path, features_p
                 raise ValueError(f"Duplicate or inconsistent SUMO link identity {key!r}")
             if key not in denied:
                 raise ValueError(f"No SUMO edge for MATSim link {key!r}")
-            blocked = denied.pop(key)
-            row = _derive(link, binding, classes, blocked)
+            blocked, partial = denied.pop(key)
+            row = _derive(link, binding, classes, blocked, partial)
             if binding.segment is None and binding.osm_way_id in source.ways:
                 tags = source.ways[binding.osm_way_id].tags
                 row["conditional_tags"] = {k: v for k, v in tags.items() if "conditional" in k.split(":")}
@@ -296,6 +312,10 @@ def prepare(*, osm_path: Path, config_path: Path, network_path: Path, features_p
                 counts["non_road_links"] += 1
                 counts["non_road_bus_links"] += "bus" in _modes(values["modes"])
                 continue
+            counts["links_with_partial_lane_restrictions"] += bool(partial)
+            access = row.get("evidence", {}).get("access", {})
+            counts["links_with_osm_motor_exceptions"] += any(
+                d["allowed"] and not d["sumo_allowed"] for d in access.values())
             counts["legacy_road_links" if binding.segment is None else "derived_road_links"] += 1
             counts["removed_links"] += row["removed"]
             counts["links_with_conditional_tags"] += bool(row.get("conditional_tags"))
