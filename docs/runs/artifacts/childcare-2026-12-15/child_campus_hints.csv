@@ -1,0 +1,180 @@
+campus,osm_id_full,name,operator,operator_hint,name_hint,check_use,candidate
+unknown,way/11014590,IAK - Institut für Architekturbezogene Kunst,TU Braunschweig,TU,unknown,False,TU
+TU,way/24280663,,TU Braunschweig,TU,unknown,False,TU
+TU,way/24366107,Auditorium maximum,TU Braunschweig,TU,unknown,False,TU
+TU,way/24676957,Altgebäude,TU Braunschweig,TU,unknown,False,TU
+TU,way/24676982,Okerhochhaus,TU Braunschweig,TU,unknown,False,TU
+TU,way/24676998,,TU Braunschweig,TU,unknown,False,TU
+TU,way/24677001,Haus der Nachrichtentechnik,TU Braunschweig,TU,unknown,False,TU
+TU,way/24677002,,TU Braunschweig,TU,unknown,False,TU
+unknown,way/24694489,,Studierendenwerk OstNiedersachsen,other,unknown,False,check_use
+TU,way/25112324,Institut für Erziehungswissenschaft,TU Braunschweig,TU,unknown,False,TU
+TU,way/25112343,Zentrum für Schulforschung und Lehrerbildung (Z_SchuLe),TU Braunschweig,TU,unknown,False,TU
+TU,way/25112348,Halle/Werkstatt,TU Braunschweig,TU,unknown,False,TU
+TU,way/25112349,Institut für Hochfrequenztechnik,TU Braunschweig,TU,unknown,False,TU
+TU,way/25112364,Institut für Geodäsie und Photogrammetrie,,unknown,unknown,False,TU
+TU,way/25112371,Seminargebäude,TU Braunschweig,TU,unknown,False,TU
+TU,way/25112372,Fachdidaktik für Biologie,TU Braunschweig,TU,unknown,False,TU
+TU,way/25112410,Institut für Rechtswissenschaften,TU Braunschweig,TU,unknown,False,TU
+TU,way/25112415,Sporthalle Campus Nord,TU Braunschweig,TU,unknown,True,check_use
+unknown,way/25227322,Mensa 2 Beethovenstraße,Studierendenwerk OstNiedersachsen,other,unknown,True,check_use
+unknown,way/25227340,Sporthalle Beethovenstraße,TU Braunschweig,TU,unknown,True,check_use
+TU,way/25227427,,TU Braunschweig,TU,unknown,False,TU
+TU,way/25227431,Zeichensäle Grotrian,TU Braunschweig,TU,unknown,False,TU
+TU,way/25227460,Chemiezentrum,TU Braunschweig,TU,unknown,False,TU
+TU,way/26769410,Haus der Elektrotechnik,TU Braunschweig,TU,unknown,False,TU
+TU,way/26769418,Haus der Elektrotechnik,TU Braunschweig,TU,unknown,False,TU
+TU,way/26769424,,TU Braunschweig,TU,unknown,False,TU
+TU,way/26769432,Gauß-IT-Zentrum,TU Braunschweig,TU,unknown,False,TU
+TU,way/26769609,Wasserbau-Versuchshalle,TU Braunschweig,TU,unknown,False,TU
+TU,way/26773538,"Materialprüfanstalt für das Bauwesen (MPA BS) und Institut für Baustoffe, Massivbau und Brandschutz (iBMB)",TU Braunschweig,TU,unknown,False,TU
+TU,way/26773607,"Institut für Statik, Institut für Stahlbau",TU Braunschweig,TU,unknown,False,TU
+TU,way/26773683,Fachgebiet Baustoffe/Stahlbetonbau (iBMB),TU Braunschweig,TU,unknown,False,TU
+TU,way/26773706,Pharmaziezentrum,TU Braunschweig,TU,unknown,False,TU
+TU,way/26773719,Pharmaziezentrum,TU Braunschweig,TU,unknown,False,TU
+TU,way/26773744,Zoologisches Institut (Abteilung Evolutionsbiologie) / Institut für Pflanzenbiologie,TU Braunschweig,TU,unknown,False,TU
+TU,way/26773793,,TU Braunschweig,TU,unknown,False,TU
+TU,way/26774903,IGG und ISBS der TU BS,TU Braunschweig,TU,unknown,False,TU
+TU,way/26774937,MPA Halle 4/7,TU Braunschweig,TU,unknown,False,TU
+TU,way/26775855,,TU Braunschweig,TU,unknown,False,TU
+TU,way/26775862,,TU Braunschweig,TU,unknown,False,TU
+TU,way/26775874,Institut für Adaptronik und Funktionsintegration,TU Braunschweig,TU,unknown,False,TU
+TU,way/26775888,Institut für chemische und thermische Verfahrenstechnik,TU Braunschweig,TU,unknown,False,TU
+TU,way/26775941,,TU Braunschweig,TU,unknown,False,TU
+TU,way/26775958,,TU Braunschweig,TU,unknown,False,TU
+TU,way/26776038,,,unknown,unknown,False,TU
+TU,way/26776053,Institut für Fahrzeugtechnik,TU Braunschweig,TU,unknown,False,TU
+TU,way/26776067,Institutsgebäude,TU Braunschweig,TU,unknown,False,TU
+TU,way/26776073,Institut für Fabrikbetriebslehre und Unternehmensforschung,TU Braunschweig,TU,unknown,False,TU
+TU,way/26776093,,TU Braunschweig,TU,unknown,False,TU
+TU,way/26776104,,TU Braunschweig,TU,unknown,False,TU
+unknown,way/26776194,,TU Braunschweig,TU,unknown,False,TU
+TU,way/27129987,,TU Braunschweig,TU,unknown,False,TU
+TU,way/27130000,,TU Braunschweig,TU,unknown,False,TU
+unknown,way/27130276,,TU Braunschweig,TU,unknown,False,TU
+unknown,way/27130464,International House der TU Braunschweig,TU Braunschweig,TU,TU,False,TU
+TU,way/27786340,,,unknown,unknown,False,TU
+unknown,way/28545810,,,unknown,unknown,False,review
+TU,way/28994953,Architekturpavillon,TU Braunschweig,TU,unknown,False,TU
+unknown,way/31287019,THÜNEN-Forum und Präsidialbüro,,unknown,unknown,True,check_use
+TU,way/32045998,Institut für Flugzeugbau und Leichtbau (IFL),TU Braunschweig,TU,unknown,False,TU
+TU,way/32045999,Forschungshalle,TU Braunschweig,TU,unknown,False,TU
+TU,way/32046000,Institut für Flugführung (IFF),TU Braunschweig,TU,unknown,False,TU
+TU,way/32046001,Institut für Raumfahrtsysteme (IRaS),TU Braunschweig,TU,unknown,False,TU
+TU,way/32123889,Versuchshalle EMV,TU Braunschweig,TU,unknown,False,TU
+TU,way/32123890,,TU Braunschweig,TU,unknown,False,TU
+TU,way/32430048,Steinbaracke II,TU Braunschweig,TU,unknown,False,TU
+TU,way/34372169,Institut für Eisenbahnwesen und Verkehrssicherung (IfEV),TU Braunschweig,TU,unknown,False,TU
+TU,way/36943297,,,unknown,unknown,False,TU
+TU,way/36943298,,,unknown,unknown,False,TU
+TU,way/38477088,TU Hörsaal BI 84.1,TU Braunschweig,TU,unknown,False,TU
+TU,way/39090620,Institut für Bioverfahrenstechnik,,unknown,unknown,False,TU
+TU,way/39090636,Bio-Zentrum,TU Braunschweig,TU,unknown,False,TU
+TU,way/39091754,,TU Braunschweig,TU,unknown,False,TU
+TU,way/39091759,Institut für Psychologie,TU Braunschweig,TU,unknown,False,TU
+TU,way/39091762,Institut für Finanzwirtschaft und Institut für Management,,unknown,unknown,False,TU
+TU,way/39091764,Technisches Gebäudemanagement,,unknown,unknown,False,TU
+TU,way/39091765,Institut für Physikalische und Theoretische Chemie,TU Braunschweig,TU,unknown,False,TU
+TU,way/39091767,Zoologisches Institut; Institut für Bürgerliches Recht,,unknown,unknown,False,TU
+TU,way/39091768,Institut für Volkswirtschaftslehre,,unknown,unknown,False,TU
+unknown,way/39091774,Institut für Psychologie,,unknown,unknown,False,review
+TU,way/39092567,,,unknown,unknown,False,TU
+unknown,way/39164921,Institut für Marketing,,unknown,unknown,False,review
+TU,way/39586376,Halle,TU Braunschweig,TU,unknown,False,TU
+TU,way/45392562,Kalter Gang,TU Braunschweig,TU,unknown,False,TU
+HBK,way/48201728,,,unknown,unknown,False,HBK
+HBK,way/48201730,Geb. 04,,unknown,unknown,False,HBK
+HBK,way/48201732,,,unknown,unknown,False,HBK
+HBK,way/48201733,,,unknown,unknown,False,HBK
+HBK,way/48201734,,,unknown,unknown,False,HBK
+HBK,way/48201735,,,unknown,unknown,False,HBK
+unknown,way/49170594,HBK - Hochschule für Bildende Künste,,unknown,HBK,False,HBK
+TU,way/49785271,Department Sozialwissenschaften,TU Braunschweig,TU,unknown,False,TU
+TU,way/49801741,Mühlenpfordthaus,TU Braunschweig,TU,unknown,False,TU
+TU,way/49801742,,TU Braunschweig,TU,unknown,False,TU
+TU,way/49801744,,TU Braunschweig,TU,unknown,False,TU
+TU,way/50005237,Fachschaft Chemie,,unknown,unknown,False,TU
+TU,way/50005238,,,unknown,unknown,False,TU
+TU,way/50005240,Betriebstechnik,TU Braunschweig,TU,unknown,False,TU
+TU,way/50005241,Betriebstechnik,TU Braunschweig,TU,unknown,False,TU
+TU,way/50005242,,,unknown,unknown,False,TU
+TU,way/50005243,,,unknown,unknown,False,TU
+TU,way/50005244,,,unknown,unknown,False,TU
+TU,way/50005245,,,unknown,unknown,False,TU
+TU,way/58919189,,TU Braunschweig,TU,unknown,False,TU
+TU,way/94471780,Labor für Elektrooptik,TU Braunschweig,TU,unknown,False,TU
+TU,way/94471787,ehem. ABC-Prüfraum,TU Braunschweig,TU,unknown,False,TU
+TU,way/99548436,,TU Braunschweig,TU,unknown,False,TU
+TU,way/101926468,,,unknown,unknown,False,TU
+HBK,way/106298706,HBK - Hochschule für Bildende Künste,,unknown,HBK,False,HBK
+HBK,way/106298707,,,unknown,unknown,False,HBK
+HBK,way/106298708,Geb. 03 (Bibliothek),,unknown,unknown,False,HBK
+HBK,way/106298710,Geb. 01,,unknown,unknown,False,HBK
+HBK,way/106298711,,,unknown,unknown,False,HBK
+HBK,way/106298712,Geb. 02 (Aula),,unknown,unknown,False,HBK
+HBK,way/106298715,Geb. 05,,unknown,unknown,False,HBK
+HBK,way/106507316,Geb. 14,,unknown,unknown,False,HBK
+HBK,way/106507318,Geb. 17,,unknown,unknown,False,HBK
+HBK,way/106507319,Geb. 16,,unknown,unknown,False,HBK
+HBK,way/106507323,Geb. 18 (Montagehalle),,unknown,unknown,False,HBK
+HBK,way/106507325,Geb. 19,,unknown,unknown,False,HBK
+HBK,way/106507328,Geb. 21,,unknown,unknown,False,HBK
+HBK,way/106507330,,,unknown,unknown,False,HBK
+HBK,way/106507333,Geb. 20,,unknown,unknown,False,HBK
+HBK,way/106507339,,,unknown,unknown,False,HBK
+unknown,way/118607083,,TU Braunschweig,TU,unknown,False,TU
+TU,way/172374985,,TU Braunschweig,TU,unknown,False,TU
+TU,way/172374987,,TU Braunschweig,TU,unknown,False,TU
+TU,way/172374991,MPA Halle 8,TU Braunschweig,TU,unknown,False,TU
+TU,way/172374993,,TU Braunschweig,TU,unknown,False,TU
+TU,way/172374999,,TU Braunschweig,TU,unknown,False,TU
+unknown,way/172658384,Technologie Gebäude,,unknown,unknown,False,review
+TU,way/172670078,Biozentrum,TU Braunschweig,TU,unknown,False,TU
+TU,way/172672691,Altgebäude,TU Braunschweig,TU,unknown,False,TU
+unknown,way/172916286,Architektur-Zeichensäle,,unknown,unknown,False,review
+unknown,way/173065506,,TU Braunschweig,TU,unknown,False,TU
+unknown,way/173065512,Institut für Psychologie,TU Braunschweig,TU,unknown,False,TU
+TU,way/173113356,Halle/Werkstatt,TU Braunschweig,TU,unknown,False,TU
+TU,way/173113357,,TU Braunschweig,TU,unknown,False,TU
+TU,way/173113358,,TU Braunschweig,TU,unknown,False,TU
+TU,way/173113359,Lagergebäude,TU Braunschweig,TU,unknown,True,check_use
+TU,way/173113360,Halle/Werkstatt,TU Braunschweig,TU,unknown,False,TU
+TU,way/173113361,,TU Braunschweig,TU,unknown,False,TU
+TU,way/173113362,,TU Braunschweig,TU,unknown,False,TU
+TU,way/173113363,,TU Braunschweig,TU,unknown,False,TU
+TU,way/193041158,Pförtnerhaus,TU Braunschweig,TU,unknown,False,TU
+TU,way/205358200,Institut für Thermodynamik,TU Braunschweig,TU,unknown,False,TU
+TU,way/217636985,Institut für mobile Maschinen und Nutzfahrzeuge,,unknown,unknown,False,TU
+unknown,way/221245307,,,unknown,unknown,False,review
+TU,way/228497342,,TU Braunschweig,TU,unknown,False,TU
+TU,way/250076329,,,unknown,unknown,False,TU
+TU,way/262026862,Metallwerkstatt,TU Braunschweig,TU,unknown,False,TU
+TU,way/263547533,MPA Halle 9,TU Braunschweig,TU,unknown,False,TU
+unknown,way/264963239,Braunschweiger Zentrum für Systembiologie (BRICS),TU Braunschweig,TU,unknown,False,TU
+unknown,way/286708760,,,unknown,unknown,False,review
+TU,way/293502755,IMDR - Institut für Gestaltungsmethodik und Darstellung,TU Braunschweig,TU,unknown,False,TU
+TU,way/293502756,Zeichensäle Grotrian,TU Braunschweig,TU,unknown,False,TU
+TU,way/293502757,,TU Braunschweig,TU,unknown,False,TU
+TU,way/373477211,Masch.Bau (StudierendenHaus des Maschinenbaus),"TU Braunschweig, Fakultät für Maschinenbau",TU,unknown,True,check_use
+TU,way/404387942,Laboratory for Emerging Nanometrology,TU Braunschweig,TU,unknown,False,TU
+TU,way/404387946,Zentrum für Pharmaverfahrenstechnik (PVZ),TU Braunschweig,TU,unknown,False,TU
+TU,way/404391692,Fachgebiet Massivbau (iBMB),,unknown,unknown,False,TU
+TU,way/432173611,,,unknown,unknown,False,TU
+HBK,way/618355430,Geb. 22,,unknown,unknown,False,HBK
+TU,way/706208637,Fraunhofer WKI – Zentrum für leichte und umweltgerechte Bauten,Fraunhofer WKI,other,unknown,False,check_use
+TU,way/899405214,,TU Braunschweig,TU,unknown,False,TU
+TU,way/1017544856,,,unknown,unknown,False,TU
+TU,way/1130956088,Studierendenhaus,,unknown,unknown,True,check_use
+TU,way/1169319757,,TU Braunschweig,TU,unknown,False,TU
+TU,way/1271189462,Digital Construction Site,TU Braunschweig,TU,unknown,False,TU
+TU,way/1328627060,Testfläche für Bodenradar,,unknown,unknown,False,TU
+TU,way/1444775023,,TU Braunschweig,TU,unknown,False,TU
+TU,way/1493429148,LWI Leichtweiß-Institut für Wasserbau,TU Braunschweig,TU,unknown,False,TU
+TU,way/1493429152,Wasserbau-Versuchshalle,TU Braunschweig,TU,unknown,False,TU
+TU,relation/72936367,Altgebäude ehem. Chemietrakt,,unknown,unknown,False,TU
+TU,relation/599824912,,,unknown,unknown,False,TU
+TU,relation/2780246914,Universitätsbibliothek,,unknown,unknown,False,TU
+TU,relation/4459862421,Institut für Partikeltechnik,,unknown,unknown,False,TU
+TU,relation/16233743143,Bibliothek Campus Nord,,unknown,unknown,False,TU
+TU,relation/24289382051,Physikzentrum,,unknown,unknown,False,TU
+TU,relation/30969975310,LWI Leichtweiß-Institut für Wasserbau,,unknown,unknown,False,TU

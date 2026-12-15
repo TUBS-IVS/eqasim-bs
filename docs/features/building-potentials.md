@@ -89,7 +89,14 @@ gravity flows, and NDS school enrollment totals remain the authoritative
 controls. The building potentials only govern the *within-zone / within-school*
 spatial distribution of already-placed activities.
 
-**OFF path** (`work_building_potentials: false`, `secondary_building_potentials:
+For childcare, `kita_service_areas` (default true) changes how the existing
+potentials reach each site. A parcel can contain several childcare buildings.
+Each building contributes once across matching sites. Sites without evidence use
+the median of matched local weights, or the regional median in an unmatched unit.
+The [decision](../decisions/ADR-0259-childcare-premises-and-age-eligibility.md)
+also defines service ages. Set this switch to false for the old childcare path.
+
+**OFF path** (`kita_service_areas: false`, `work_building_potentials: false`, `secondary_building_potentials:
 false`, `education_building_distribution: false`) is byte-identical to the
 pre-feature pipeline: activity locations are placed by the existing zone-level
 or uniform-random-building logic, no building potentials are loaded, and the

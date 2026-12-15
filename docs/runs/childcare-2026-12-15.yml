@@ -1,0 +1,198 @@
+id: childcare-2026-12-15
+date: '2026-12-15'
+repository:
+  commit: bcf9569b3
+  branch: codex/school-age-709
+  notes: >-
+    The archived 100 percent run of 11 December used ba218477f1af2600a2e4137a7f233a1bf0c7961d.
+    Reuse the trusted input cache and the same archived regional OSM chunks.
+configuration:
+  base: configs/base_bs.yml
+  overlays:
+  - Archived run.yml of 11 December
+  notes: >-
+    Hold homes, eligibility for education, school assignments and uniform draws fixed.
+    Seed 1234. Archive disables kita_service_areas. Areas changes only attraction.
+    Services applies ages and care shares to the original weights. Both enables the
+    production correction. Half additionally halves each RS7 slope in the day draw
+    only. This sensitivity does not change the register settings.
+sampling:
+  rate: 1.0
+  scope: Entire archived childcare day cohort and regular membership demand, one seed
+pipeline:
+  targets:
+  - eqasim_common.data.osm.locations
+  - synthesis.locations.education
+  - braunschweig.data.schools.kita_facilities
+  - braunschweig.synthesis.locations.education_gravity
+  - braunschweig.synthesis.regular_locations.stage
+  notes: >-
+    Input verification on the source checkout confirmed all required inputs.
+    Replay only the education filter and the relevant stage functions, preserving the
+    pre-Kita random stream. No new PopulationSim, complete synpp run or MATSim run.
+classification:
+- ab_test
+status:
+  execution: completed
+  notes: >-
+    All diagnostics completed. The real register attempt failed in each case.
+    An independent maximum flow confirmed the respective shortfalls. No register
+    was published. No external validation of physical capacity is claimed.
+environment: Linux production server, locked eqasim environment, Python 3.10
+source: Archived 11 December inputs, LSN K2300112, existing supplement and provider evidence, MiD T43
+validation:
+- metric: Reproduction and compatibility with service evidence
+  reference: >-
+    Compare the existing 2166 education rows, 767 facilities and 43519 day assignments
+    and check compatibility with the same age rules in every arm.
+  result: >-
+    Original columns and all day destinations reproduced exactly. Conflicts fall from
+    610 to zero with both corrections. Areas alone raises conflicts to 940.
+    Exactly 43516 have an eligible site within 8 km. Three nearest eligible day
+    fallbacks exceed 8 km (8.058, 9.611 and 9.723 km). An independent nearest
+    neighbour query for each completed age reproduces the exceptions.
+    The maximum site draw falls from 689 to 252. These results cover known rules only.
+  artifact: docs/runs/artifacts/childcare-2026-12-15/child_days.csv
+- metric: Building coverage and selected sites
+  reference: >-
+    The original LSN total is 56084 across 42 units. Use counts are attendance,
+    not physical capacities. Site IDs refer only to this replay.
+  result: >-
+    Of 767 points, 585 use unshared building evidence, 71 use shared evidence,
+    92 use their unit median and 19 use supplements. All 56084 register places are
+    accounted for, with 55590.91 effective units of under-six attraction.
+    There are 9 nurseries, 15 preschool, 27 mixed, 8 school-age and 2 other sites.
+    The remaining 706 are unverified. The Schuntersiedlung pair shares two buildings,
+    falling from 742 to 67 children. Hopfengarten rises from 1 to 48.
+    Peine Loewenzahn falls from 306 to 105, Hort Sonnenblume from 54 to zero.
+  artifact: docs/runs/artifacts/childcare-2026-12-15/child_sites.csv
+- metric: Distance error of the six RS7 means in km
+  reference: >-
+    MiD 2023 Table 43 age group 0 to 6, routed km divided by 1.3, compared with
+    model ages 0 to 5. Average absolute group errors weighted by model attendance.
+    This calibration reference is not an independent regional validation.
+  result: >-
+    The attendance-weighted reference is 1.982 km. Mean direct distance changes
+    from 1.758 to 1.293 km. Weighted error worsens from 0.314 to 0.689 km.
+    The half-slope sensitivity gives 1.807 km and 0.192 km error. No refit applied.
+  artifact: docs/runs/artifacts/childcare-2026-12-15/child_sensitivity.csv
+- metric: Missing placements under the 8 km rule with the existing nearest exception
+  reference: >-
+    Keep 35663 regular day memberships and allocate 11419 supplements. Compare
+    with a bound allowing all 47082 placements to move. Only the free bound in
+    the age-restricted cases uses three out-of-radius links in the flow problem.
+  result: >-
+    The shortfall is 1343 in the archive, 1146 for areas, 1341 for services, 1157
+    for both and 555 in the half-slope sensitivity. With both, 5878 children
+    collectively reach only 4721 residual places. No individual applicant has
+    zero options. The free bounds are 335, 76, 378, 64 and 64 respectively.
+  artifact: docs/runs/artifacts/childcare-2026-12-15/child_bounds.csv
+- metric: Sensitivity of the supplementary placement deficit to the search radius
+  reference: >-
+    Retain the day draw at 8 km, the same applicants and the same residual
+    quotas. Change only the search for supplementary register places.
+  result: >-
+    At 5, 6, 8, 10, 12, 15 and 20 km the deficits with both corrections are
+    1739, 1519, 1157, 567, 127, 44 and zero. The half-slope day draw gives
+    1150, 982, 555, 131, 69, 10 and zero. These are feasibility checks only.
+  artifact: docs/runs/artifacts/childcare-2026-12-15/child_radius.csv
+- metric: Illustrative physical limits in the corrected day draw
+  reference: >-
+    Reuse five reviewed facility totals and fourteen usable supplement counts.
+    Exclude conflicting totals, school-only services and sites with no count.
+    Pool both Schuntersiedlung points. Treat published group sizes as upper
+    comparisons and additionally split seven sites by age in the second arm.
+    The assignment first minimises moves, then positive added kilometres.
+  result: >-
+    Two TU nurseries exceed 30 by 24 and 10. Under facility totals only,
+    34 moves suffice. With seven splits, 68 moves are needed across seven sites.
+    All fit within 8 km when unknown ages at receiving sites are allowed and
+    modelled spare weight is used. Requiring explicit age evidence permits 58.
+    Requiring both age and total evidence permits 46. The 34 TU moves could all
+    go to Hopfengarten under its total of 84, but the U3 count is unknown.
+    These alternatives are separate day experiments without a register guarantee.
+  artifact: docs/runs/artifacts/childcare-2026-12-15/child_caps.csv
+- metric: Stress test of interpreting inferred weights as hard capacities
+  reference: >-
+    Round the effective weights by largest remainder. Replace reviewed capacities,
+    pool the shared pair, split seven services and allow all children to move.
+    Strict 8 km with no nearest exception. This changes the quota definition.
+  result: >-
+    Rounded weights alone would flag 37 sites and 162 day placements. With
+    reviewed overrides the resulting illustrative supply is 55562. The joint
+    demand is 54938 unique children (43519 plus 11419). Even with free placement
+    33 cannot be matched and 657 slots remain unused. Neither the inferred
+    capacities nor the union of day visits and memberships are measured.
+  artifact: docs/runs/artifacts/childcare-2026-12-15/child_proxy.csv
+- metric: Spatial review flags, not automatic additions or removals
+  reference: >-
+    Compare the supplier childcare buildings with model point distances
+    and the LSN count difference. Keep source IDs of unverified candidates local.
+  result: >-
+    37 buildings are shared by 71 model sites. Of 23 pairs within 10 m,
+    16 link to at least one common building. Of 58 supplier kindergarten
+    buildings over 100 m from any target, 51 are in units with fewer targets
+    than registered facilities, 6 in other units and 1 outside the register.
+    The historical Trollwald building is 809.9 m from the closest model target.
+  artifact: docs/runs/artifacts/childcare-2026-12-15/child_coverage.csv
+- metric: Named university campus overlap in Braunschweig
+  reference: >-
+    Archived OSM features and existing university day draws. Cross-check
+    campus boundaries, building operator and names without editing destinations.
+  result: >-
+    Of 179 shared points, 136 fall on named TU and 23 on named HBK grounds.
+    The other 20 have no such polygon. Of 283 HBK day draws 226 fall on TU
+    grounds. Of 4882 TU draws 218 fall on HBK grounds. Building-level review
+    gives 139 TU and 24 HBK candidates, 9 use checks and 7 unresolved.
+    Campus overlap alone does not prove a wrong visit.
+  artifact: docs/runs/artifacts/childcare-2026-12-15/child_campus.csv
+artifacts:
+- docs/runs/artifacts/childcare-2026-12-15/child_radius.csv
+- docs/runs/artifacts/childcare-2026-12-15/child_sites.csv
+- docs/runs/artifacts/childcare-2026-12-15/child_campus.csv
+- docs/runs/artifacts/childcare-2026-12-15/child_campus_hints.csv
+- docs/runs/artifacts/childcare-2026-12-15/child_shared.csv
+- docs/runs/artifacts/childcare-2026-12-15/child_coverage.csv
+- docs/runs/artifacts/childcare-2026-12-15/child_days.csv
+- docs/runs/artifacts/childcare-2026-12-15/child_sensitivity.csv
+- docs/runs/artifacts/childcare-2026-12-15/child_caps.csv
+- docs/runs/artifacts/childcare-2026-12-15/child_caps_by_site.csv
+- docs/runs/artifacts/childcare-2026-12-15/child_proxy.csv
+- docs/runs/artifacts/childcare-2026-12-15/child_bounds.csv
+- docs/runs/artifacts/childcare-2026-12-15/child_archive.py
+- docs/runs/artifacts/childcare-2026-12-15/raw_replay.py
+- docs/runs/artifacts/childcare-2026-12-15/child_day.py
+- docs/runs/artifacts/childcare-2026-12-15/child_bound.py
+- docs/runs/artifacts/childcare-2026-12-15/child_screen.py
+- docs/runs/artifacts/childcare-2026-12-15/child_caps.py
+- docs/runs/artifacts/childcare-2026-12-15/child_proxy.py
+issues:
+- '#709'
+- '#203'
+decisions:
+- ADR-0259
+- ADR-0229
+- ADR-0257
+- ADR-0213
+notes: |
+  For the trusted archive export OLD as the December checkout beside cache and run.yml.
+  Export RUN as an empty private folder. Copy the Python files from this artifact
+  folder to RUN. Use one BLAS thread. From OLD run the preceding shift-site-matching
+  audit_areas.py once to create RUN/campus_multipolygons.p, or reuse that archive.
+  From the checkout at the identified code commit export PYTHONPATH=$PWD.
+  Run python "$RUN/raw_replay.py" then python "$RUN/child_day.py".
+  Run python "$RUN/child_bound.py" once with CASE set to each of archive, areas,
+  services, both, half. Concatenate child_<case>_bounds.csv in that order with one
+  header to reproduce child_bounds.csv. Concatenate child_both_radius.csv
+  and child_half_radius.csv with one header to reproduce child_radius.csv.
+  Run child_screen.py, child_caps.py and
+  child_proxy.py from RUN with the same working directory. Do not commit the
+  intermediate pickles or building review list. In child_caps.csv the
+  estimated_receivers field counts moves into estimated spare slots, recipients
+  counts distinct receiving sites. In child_coverage.csv a row outside the LSN
+  catalogue has zero registered establishments by convention only.
+  Sources for the five illustrative comparison limits are in the preceding
+  shift-site-matching-2026-12-15/provider_checks.md. The AWO and school-age
+  service decisions are documented there and in ADR-0259. OSM features and
+  derived labels are from OpenStreetMap contributors, ODbL.
+  https://www.openstreetmap.org/copyright

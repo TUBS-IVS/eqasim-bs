@@ -74,12 +74,20 @@ Config keys (defaults in the stage's `configure`):
 
 **Kindergarten (Kita) children (age 0-5).** Routed through the SAME
 doubly-constrained capacity gravity as the schools, on real Kita facilities
-(`braunschweig.data.schools.kita_facilities`). Capacity = the LSN
+(`braunschweig.data.schools.kita_facilities`). The register total comes from the LSN
 Kindertageseinrichtungen **Plaetze** per Einheits-/Samtgemeinde (local-only
 `eqasim-data/data/braunschweig/schools/nds_kitas_zgb.csv` from LSN table K2300112,
 extracted by `scripts/extract_nds_kitas.py`; ZGB-8 = 832 facilities / 56084
-Plaetze). The Samtgemeinde Plaetze are distributed across the unit's OSM
-kindergarten POIs by area: each POI's LSN unit code is derived from its 12-digit
+Plaetze). The default `kita_service_areas` path uses positive childcare building
+potentials, shared once per matched building, and complete supplement lists.
+`register_capacity` preserves LSN totals. `capacity` gives the under-six
+attraction after removing known school-age and other services. Both day and
+supplementary draws apply the same eligible ages, including in the nearest
+fallback. Unknown ages remain visible and open to ages 0–5. There is no
+physical cap on day attendance. See [ADR-0259](../decisions/ADR-0259-childcare-premises-and-age-eligibility.md)
+and the [paired replay](../runs/childcare-2026-12-15.yml) for the increased
+distance error with unchanged settings and remaining register shortfall.
+Each POI's LSN unit code is derived from its 12-digit
 ARS commune_id as `ARS[2:5] + ARS[6:9]` (Kreis + Verband), with a 3-digit Kreis
 fallback for the kreisfreie Staedte (BS/SZ/WOB, which LSN lists at Kreis level) --
 this needs no separate Samtgemeinde membership table. The per-RS7 slope is
@@ -88,7 +96,12 @@ straight-line; RS7 72 floors at ~1.6 km = the nearest urban Kita). The LSN table
 K2300223 (children in Kita by age group + Besuchsquote) is a local validation
 reference, not a model input. Config: `nds_kitas_path`, the `kindergarten` entries
 in `education_gravity_slope_by_level_rs7` / `education_gravity_max_radius_km_by_level`
-(8 km).
+(8 km straight-line from home). This is a modelling assumption introduced in
+commit 78afb47b9. In the corrected December replay 43,516 of 43,519 children
+had an age-eligible site within range. The other three used the nearest
+eligible site. A lack of remaining quota at reachable sites does not activate
+the distance fallback for regular membership. See ADR-0259 for the radius
+sensitivity and the limits of interpreting the observed tail.
 
 **University (Hochschule) students (age 20+).** University students are routed
 through a dedicated

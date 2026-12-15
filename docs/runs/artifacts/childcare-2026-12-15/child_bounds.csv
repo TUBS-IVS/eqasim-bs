@@ -1,0 +1,11 @@
+treatment,case,radius_km,retained,new,quota,isolated,shortfall,outside,leftover,constrained,reachable
+archive,retain,8.0,35663,11419,11551,14,1343,0,1475,5803.0,4460.0
+archive,free_reassignment,8.0,0,47082,47082,0,335,0,335,,
+areas,retain,8.0,35663,11419,11516,2,1146,0,1243,5898.0,4752.0
+areas,free_reassignment,8.0,0,47082,47082,0,76,0,76,,
+services,retain,8.0,35663,11419,11572,14,1341,0,1494,5803.0,4462.0
+services,free_reassignment,8.0,0,47082,47082,0,378,3,378,,
+both,retain,8.0,35663,11419,11509,0,1157,0,1247,5878.0,4721.0
+both,free_reassignment,8.0,0,47082,47082,0,64,3,64,,
+half,retain,8.0,35663,11419,11506,2,555,0,642,5878.0,5323.0
+half,free_reassignment,8.0,0,47082,47082,0,64,3,64,,
