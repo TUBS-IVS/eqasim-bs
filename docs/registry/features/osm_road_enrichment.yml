@@ -19,6 +19,8 @@ description: >-
   Both road settings share the same GTFS conversion and service-day metadata.
   The optional SUMO builder (ADR-0258) requires enrichment and binds directed OSM positions to
   the native road graph. It retains separate evidence for joined junctions and bus permissions.
+  General via-node restrictions apply to matched directed movements on each permitted motor
+  mode. Java filters the corresponding restricted routing graph before retaining road access.
   Its optional Berlin models and HBS reductions precede the common speed cap. The default remains
   pt2matsim with enrichment. See docs/codebase/notes/sumo-road-network.md for the four variants.
 stages:

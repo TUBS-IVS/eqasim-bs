@@ -1,0 +1,108 @@
+id: sumo-road-variants-2026-12-15
+date: '2026-12-15'
+repository:
+  commit: e12507bf1d60dc9d78ecc0e87b55312584e5a375
+  branch: codex/sumo-bs-integration
+  notes: >-
+    Includes the integrated OSM rules from PR 794. The matching eqasim-java-bs
+    8442b1c7a32677a2b74445841126c36e6142089e includes Java PR 68 and the additional
+    turn-aware checks on time-variant networks before routing and after cutting.
+configuration:
+  base: configs/base_bs.yml
+  notes: >-
+    EPSG:25832, 130 km/h car speed cap. Compare pt2matsim with and without enrichment,
+    SUMO with native parameters, and SUMO with Berlin followed by HBS. Both SUMO variants use
+    directed enrichment. Keep the GTFS and demand records fixed across the four fixture variants.
+    The separate cut and freight fixture uses physical bus traffic for the QSim check.
+    Production transit remains timetable based.
+sampling:
+  rate: 1.0
+  scope: Entire synthetic fixtures and a static regional sample around the 96 archived screening links.
+  notes: The regional supply extract contains no residents or travel observations.
+pipeline:
+  targets:
+    - matsim.scenario.supply.processed
+    - braunschweig.matsim.simulation.prepare
+  notes: >-
+    Run the supply graph via synpp with frozen upstream fixtures, the four-way comparison
+    through real preparation and both enriched cut-and-freight cases through QSim.
+    Regional comparisons stop at the OSM stage and isolated routing graph checks.
+classification:
+  - wiring_proof
+status:
+  execution: completed
+  notes: >-
+    Technical checks only. The regional production OSM, GTFS and demand were unavailable.
+    Full-region memory, regional service mapping, traffic flows and transfer accuracy remain untested.
+environment: >-
+  Windows, Python 3.10.10, JDK 25, SUMO 1.24.0, MATSim 2026.0-2026w12,
+  pt2matsim 22.3 and the standalone Braunschweig 2.3.1 build from the Java revision above.
+source: |
+  Berlin network predictors from a6e466c68f94cceb0a1e4f6bc2a7f798233e69b2,
+  seven source digests checked by the build script. No local calibration.
+  Model JAR SHA-256 d71fe74c909865fd6644ac7931ca1c7d18de55afa7b2d9547c2e8c75556bd1aa.
+  Local niedersachsen-260101.osm.pbf SHA-256
+  1aa9041d182b5ac5bf4a52a2eb15ad725fffd322223147ea1ef1c418d580b118.
+  The extract is a union of 1 km buffers around the endpoints of the 96 archived
+  iteration-57 links with complete ways. The OSM stage input SHA-256 is
+  b2c2d42cb25ace29a7112119870e8cc3c1ab53029f0257e667423ec3963fcd29.
+  These data predate the June production OSM. The archive identifies locations only.
+validation:
+  - metric: Supply selection and cache reuse
+    reference: Real synpp graph using materialized upstream inputs.
+    result: >-
+      The first SUMO, default and repeated SUMO builds made 7, 4 and 0 Java calls.
+      After changing only optional SUMO code and the dependency JAR, the same selections
+      made 6, 0 and 0 calls. The GTFS conversion remained shared.
+    artifact: matsim/scenario/supply/osm.py
+  - metric: Four-way prepared supply comparison
+    reference: Synthetic GTFS for 2026-12-08 with one bus and one tram line.
+    result: >-
+      Prepared links numbered 11 for the default, 10 for the control and 12 for each
+      SUMO option. Enrichment kept the bus on ways 201 and 204. Both SUMO variants mapped
+      the tram to ways 901 and 902 without artificial links. Both pt2matsim variants
+      used three artificial links for the tram.
+    artifact: tests/fixtures/sumo_comparison/README.md
+  - metric: Cut, export, timed speeds and freight
+    reference: The two enriched QSim fixtures with a marked pocket and a signed motorway exit.
+    result: >-
+      All four trucks arrived. All eight endpoints were linked without fallback.
+      The speed restriction ended at 09:00 and the selected static speed was restored.
+      In SUMO the car used 16 to 209. The ban on 16 to 17 survived the cut for cars.
+      Truck access to 16 was removed because its only feeder excludes trucks.
+    artifact: tests/test_osm_road_prepare.py
+  - metric: Regional supply inputs and model coverage
+    reference: The same OSM extract and speed cap in all four variants.
+    result: >-
+      Of 66,372 SUMO links, 66,324 matched a directed road segment, 15 had a direction
+      conflict and 33 were classified as non-road. Berlin ran on 23,557 links. HBS
+      lowered 16,069 of 16,088 eligible capacities and increased none. There were 248
+      netconvert warnings, including 39 related to restrictions. Of 398 candidate
+      bus connectors 33 were unresolved. One shared tram interval remained unresolved.
+    artifact: docs/codebase/notes/sumo-road-network.md
+  - metric: Regional turn-aware connectivity
+    reference: Strongly connected components of a directed link graph with prohibited movements removed.
+    result: >-
+      The Java check and independent graph calculation agreed on all retained IDs for
+      12,276 car, 12,260 truck and 12,353 car-passenger links. Recleaning each filtered
+      routing network retained exactly those links. The checks included OSM relations 380743,
+      1206625, 380738 and 965614. Of 539 source relations, 317 matched, 184 could not be
+      assigned uniquely and 38 were outside the supported rules.
+    artifact: tests/test_sumo_turns.py
+  - metric: Coverage of the iteration-57 screening register
+    reference: Exact directed way and original endpoints, accepting an unambiguous chain of split links.
+    result: >-
+      Matched 82 control, 81 default and 76 SUMO sections per SUMO variant. Of 69 comparable
+      sections between the default and SUMO, 57 permitted cars in both. The median of the
+      minimum link capacity per section was 600, 1200 and 2022 vehicles/h for default,
+      native SUMO and Berlin with HBS. The median free-flow speeds were 50.0, 45.0 and
+      30.39 km/h. Model differences are not evidence of improved accuracy.
+    artifact: docs/runs/osm-road-baseline-prod100-it57-2026-12-12.yml
+artifacts:
+  - docs/decisions/ADR-0258-select-sumo-roads-with-mapped-transit.md
+  - docs/codebase/notes/sumo-road-network.md
+  - scripts/build_berlin_network_model.py
+  - tests/test_sumo_comparison.py
+  - tests/test_osm_road_prepare.py
+  - tests/test_sumo_turns.py
+  - tests/fixtures/sumo_comparison/README.md

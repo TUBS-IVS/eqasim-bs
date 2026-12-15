@@ -16,6 +16,30 @@ The simulation and its schedule-based transit engine remain in MATSim.
 HBS can be toggled independently for either SUMO option. SUMO without enrichment is
 rejected because directed access, movements and speed changes depend on that evidence.
 
+## Match the Java checkout
+
+Use the turn-aware `RoadModeConnectivity` from eqasim-java-bs revision
+`8442b1c7a32677a2b74445841126c36e6142089e` or a version containing that change.
+The module version alone does not identify this behavior. The OSM inputs from Java PR
+68 by themselves predate it. Use this checkout for both `eqasim_source_path` and the
+Braunschweig dependency below. From the Java repository, build the standalone JAR with
+`mvn -pl braunschweig -am -Pstandalone package`.
+
+General OSM prohibitions and mandatory turns with a single via node require a unique
+directed match at both the source endpoint and the SUMO junction. The importer adds
+these rules for car, car passenger and truck when both links admit that mode. For a
+mandatory turn the permitted exit must start at the original via node. Every other
+exit of the same routing junction is then excluded, including exits of joined nodes.
+Native mode-specific restrictions stay separate. Inspect the `osm_turn_relations_*` counts
+for unsupported, incomplete and ambiguous cases. Exceptions, conditional restrictions
+and via-way histories are outside this reconstruction. Mode-specific timed access
+changes and timed lane reservations remain audit-only.
+
+The transit mapper preserves the typed turn rules on surviving links. The Java
+preparation and cutter derive accessible links from the corresponding filtered MATSim
+routing graphs. A prohibited turn can disconnect a branch that still looks connected
+by node alone. Check the remaining component after the cut before comparing routes.
+
 ## Prepare the optional tools
 
 Use the project Python environment, JDK 25 and `netconvert` (tested with SUMO 1.24.0).
@@ -87,7 +111,9 @@ The selected executable, typemaps, JARs and Java source contribute to the stage'
 - Inspect `supply_osm_report.json`, `supply_osm_links.jsonl.gz` and the two SUMO logs.
   Check missing source positions, unsupported junctions, changes at the model bounds,
   and unresolved restrictions. A warning about a dropped connection merits checking
-  that movement in the prepared network.
+  that movement in the prepared network. The feature table updates junction movements,
+  conflicts and priorities for removed edges. It uses the SUMO lane connections,
+  so it does not simulate a new lane assignment for every mode-specific access change.
 - The Berlin pass applies predicted speed and capacity once. HBS can only lower
   capacity on residential and living streets. The common free-speed cap follows
   both passes. Use `network.xml.gz` for the final supply values. See

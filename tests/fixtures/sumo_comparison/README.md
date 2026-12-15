@@ -15,6 +15,8 @@ way 205 exercise HBS. The population makes one home-to-work round trip by car.
 ## Reproduce the comparison
 
 Run from the root with the locked Python 3.10 environment and JDK 25 on `PATH`.
+Create the parent `logs` directory first if it does not exist. Use the paired
+[Java checkout and model build](../../../docs/codebase/notes/sumo-road-network.md).
 Set these variables to the local artifacts used by the conversion and integration
 tests.
 
