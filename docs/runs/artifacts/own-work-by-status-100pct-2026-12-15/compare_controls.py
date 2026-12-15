@@ -110,11 +110,19 @@ def main():
     print(pair.reason.tolist(), flush=True)
     old, new = [fit(a, controls[a], solves[a]) for a in ARMS]
     print("New cells", new.xs(CONTROL, level="control").meets_target.value_counts().to_dict())
-    common = new.loc[old.index]
+    shared = new.drop(index=CONTROL, level="control")
+    pd.testing.assert_index_equal(old.index.sort_values(), shared.index.sort_values())
+    common = shared.loc[old.index]
+    pd.testing.assert_series_equal(old.tier, common.tier)
+    if old.meets_target.isna().any() or common.meets_target.isna().any():
+        raise SystemExit("Missing judgement for a shared control")
     lost = old.meets_target & ~common.meets_target
     gained = ~old.meets_target & common.meets_target
     print("Shared cells", len(old), "lost", int(lost.sum()), "gained", int(gained.sum()))
-    print("New hard misses", common.index[lost & old.tier.eq("hard")].tolist())
+    failed = common.index[lost & old.tier.eq("hard")].tolist()
+    if failed:
+        raise SystemExit(f"New hard misses: {failed}")
+    print("No new hard misses")
 
 
 if __name__ == "__main__":
