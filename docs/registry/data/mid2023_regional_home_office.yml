@@ -1,0 +1,38 @@
+dataset: mid2023_regional_home_office
+title: MiD 2023 regional work participation and home-office margins
+provider: infas (7555), Mobilität in Deutschland 2023 regional result tables
+vintage: 2023 survey, September 2025 Version 2 publication
+geography: Grossraum Braunschweig regional aggregate, including Wolfsburg
+crs: null
+roles:
+- reference_table
+acquisition:
+  method: committed
+  source: |
+    Manually transcribed from the Version 2 Ergebnistabellen for Grossraum Braunschweig.
+    P34.3 and P35 use Gesamt, Arbeitswoche and Kernwoche. P14.1 and P14.2 use Gesamt.
+    The CSV header records the one-based PDF pages, populations and extraction convention.
+storage:
+  expected_path: eqasim-data/data/braunschweig/mid/mid2023_regional_home_office.csv
+  committed: true
+  local_only: false
+verification:
+  notes: Published values and selected unweighted bases are pinned in tests/test_home_office_references.py.
+requirements:
+  synthesis: not_needed
+  matsim: not_needed
+  production: not_needed
+licensing:
+  license: aggregate values transcribed from a restricted infas result-table delivery
+  restricted: false
+  redistribution: allowed
+  notes: The committed CSV contains published, unsuppressed regional aggregates only.
+limitations: |
+  P34.3 measures any paid work on the reporting day among employed self-respondents.
+  P35 measures work-location mentions among reporting-day workers and permits multiple
+  responses. A home mention can cover part of the day. The bases of P34.3 and P35 differ.
+  M7 data in P14.1 and P14.2 describe usual practice in separate age and usage universes.
+  Published weighted percentages and the mean are rounded. The published unweighted
+  respondent counts are neither expansion weights nor effective sample sizes.
+  The weekday tables alone do not establish matched holiday or municipality coverage.
+notes: Offline reporting reference for issue 419. No pipeline stage or calibration control reads it.
