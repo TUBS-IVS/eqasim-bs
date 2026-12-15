@@ -43,12 +43,17 @@ evidence:
       ADR-0026 states "sparse-cell fallback rate is logged (no silent fallback)", but the exact log_marker string was not pinned to a specific line in braunschweig/popsim/distance_distributions.py in this pass -- flagged for the owner to confirm and wire into this declaration rather than guessed here.
   reference:
     kind: committed
-    path: eqasim-data/data/braunschweig/mid/mid2023_W12_triplength_by_purpose.csv
+    path: eqasim-data/data/braunschweig/srv/srv2023_secondary_destination_shares.csv
+    note: For destination shares only. The distinct trip-length reference is mid/mid2023_W12_triplength_by_purpose.csv.
 validation:
-  state: unvalidated
-  runs: []
-  metric: null
-  note: No scalar KPI currently attributed to a recorded run.
+  state: measured_vs_reference
+  runs:
+  - secondary-shopping-returns-2026-12-15
+  metric: Daily shopping outside the home municipality, compared with SrV 2023 for residents of the 44 sample municipalities.
+  note: >-
+    The paired replay varies the distance draw for returns from a single daily shop to the same home.
+    The stage still uses the other distance distribution for the final fixed anchor. This comparison
+    measures destination shares only and leaves MiD trip-length fit unassessed.
 assessment:
   status: pending
   by: null

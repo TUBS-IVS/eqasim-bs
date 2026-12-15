@@ -37,6 +37,15 @@ byte-identical). Sparse-cell fallback: if a (purpose, mode) cell has fewer than
 used and the rate is **logged** — never silent. This is a popsim_mid-only
 enhancement; the default ENTD stage is untouched.
 
+**Returns to a fixed anchor.** In bounded problems, the last leg ends at a
+known coordinate. The adapter marks it `__fixed__` and uses `other` solely
+to look up its desired distance. The placeholder dates to the mode-only
+sampler (f31bedcd3) and survived the purpose split (a627fcaba). It now selects
+a separate distribution, even for the trip home from a daily shop. It does
+not change the activity at home into an errand. The [paired shopping
+replay](../runs/secondary-shopping-returns-2026-12-15.yml) varies this rule
+only for direct home–daily shop–home chains.
+
 **Tier 2 — daily / non-daily shopping split (`secondary_shop_daily_split`).** 
 Tier 1 already incorporates the shop aggregate distribution (~80% daily mix).
 Tier 2 additionally makes the **joint (distance, building type)** realistic.

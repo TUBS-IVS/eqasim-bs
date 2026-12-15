@@ -324,3 +324,6 @@ notes: >-
   secondary_scorer_weights_by_potential (default null, no map; comment at its place in configs/base_bs.yml)
   gives each potential column its own scorer weights; _build_scorer_spec expands it to activity types
   and build_scorer forwards it to chainsolvers. Mechanism, rejected options and consequences: the ADR.
+
+  The declared secondary_scorer_attr_transform defaults to log for every potential (ADR-0230 D13).
+  Explicit linear restores the old score. The global weights and the distance sampler are unchanged.

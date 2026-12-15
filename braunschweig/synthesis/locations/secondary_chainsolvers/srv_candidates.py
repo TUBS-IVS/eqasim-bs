@@ -440,7 +440,7 @@ def append_landuse_candidates(candidates: gpd.GeoDataFrame,
     already on ``candidates``, a disaggregated zonal person-mass potential,
     see :func:`append_location_category_columns`) and landuse grid points
     (``represented_area_m2``, a constant per grid cell). The combined carla
-    scorer's default ``attr_transform="linear"`` feeds these raw magnitudes
+    scorer's optional ``attr_transform="linear"`` feeds these raw magnitudes
     directly into the score, so whichever source happens to carry the larger
     numbers would dominate the within-category ranking regardless of actual
     relative attractiveness. ASSUMPTION: an AVERAGE landuse point should rank

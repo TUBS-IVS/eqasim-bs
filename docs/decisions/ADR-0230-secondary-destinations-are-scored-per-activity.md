@@ -1,6 +1,6 @@
 # ADR-0230 · 2026-12-10 · Secondary destinations are scored per activity, with a size term and their own distance sensitivity
 
-- **Status:** active (mechanism only; the weight values are not decided here)
+- **Status:** active (mechanism and default transform, no fitted weights)
 - **Who decided what:** the mechanism was designed in the umbrella issue #748 and implemented by the session that
   wrote this ADR (Claude, Task 8 of the plan for #748). The owner has not yet decided any weight value; those come from
   the calibration task of the same plan and are linked from the feature record once recorded. To reverse it, drop the
@@ -73,7 +73,7 @@ column.
   (`tests/test_environment_lock_consistency.py`).
 - Units change with D6 to D9 (issue #748): `pot_visit` of the residential visit and residential escort candidates
   goes from footprint m^2 to dwellings, and `pot_escort_edu` from OSM area x floors (m^2) to persons (places,
-  pupils, students); both are much smaller numbers than before. Under today's production scorer (`linear`, one
+  pupils, students); both are much smaller numbers than before. Under the original production scorer (`linear`, one
   global pair of weights) the distance term therefore weighs far more for private visits, residential escorts
   and education escorts than before, until the weights per potential of D1 are calibrated (issue #78).
 
@@ -139,7 +139,7 @@ a run and a comparison of the realised visit destinations with a committed refer
   the pupils of its group: inside a group the pupils decide, each group gets its SrV share of the school
   escorts, and the weights sum to the pupils (a pupil-equivalent scale). The plan wrote capacity x share /
   group pupils; the factor of all pupils is one constant for every school candidate, so it cancels under the
-  `log` transform of D4, and it keeps the three types of `pot_escort_edu` in persons under the production
+  `log` transform of D4, and it keeps the three types of `pot_escort_edu` in persons under the original production
   transform `linear`, where the plan's form would make every school weight a fraction of one and leave the
   school escort almost to distance alone.
 - **Why.** By OSM area x floors with default floors, a nursery mapped as its grounds weighs many times one
@@ -188,3 +188,17 @@ are the later calibration task.
 
 Consequences of D10 and D11: the stage's output with no map (the default) is unchanged; the stage source changes, so it
 recomputes once. Nothing is validated by the tool itself: its run, the values and the comparison are Part 4 of #748.
+
+## Default transform (owner decision, 2026-12-15)
+
+- **D13.** Use `secondary_scorer_attr_transform: log` for all secondary purposes, including
+  when the option is omitted. The pinned scorer computes `ln(max(P, 1e-9))`. The global
+  potential and per-metre distance weights both remain 1.0, with no overrides by potential.
+  At equal distance error, doubling a positive potential doubles the relative MNL choice
+  weight above the floor, independently of the unit of the potential. Set `linear` explicitly
+  to reproduce the previous raw-potential score. The declared option invalidates cached placements.
+- This is a choice of scale. The #748 calibration rehearsal still failed the W12
+  non-degradation criterion for errands. Its selected weight map is not adopted. The
+  [paired replay](../runs/secondary-shopping-returns-2026-12-15.yml) measures the effects of
+  the transform and the separate distance draws on daily shopping only. The return-distance
+  rule remains unchanged.

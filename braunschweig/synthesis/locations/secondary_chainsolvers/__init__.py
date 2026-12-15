@@ -192,6 +192,7 @@ from .plans import (  # noqa: F401  (re-exports)
     _problem_legs,
 )
 from .candidates import (  # noqa: F401  (re-exports)
+    DEFAULT_SCORER_ATTR_TRANSFORM,
     _build_locations_df,
     append_escort_candidates,
     append_residential_visit_candidates,
@@ -594,10 +595,8 @@ def configure(context):
     context.config("secondary_scorer_mode", "combined")
     context.config("secondary_scorer_pot_weight", 1.0)
     context.config("secondary_scorer_dist_dev_weight", 1.0)
-    # Attractiveness transform applied to building potentials before scoring:
-    # "linear" (default, byte-identical to before), "log1p" (log(1+P),
-    # the calibrated-MNL form), or "log". Forwarded to chainsolvers Scorer.
-    context.config("secondary_scorer_attr_transform", "linear")
+    # Natural log of potential by default. "linear" restores raw size, "log1p" uses ln(1 + P).
+    context.config("secondary_scorer_attr_transform", DEFAULT_SCORER_ATTR_TRANSFORM)
     # Own {pot_weight, dist_dev_weight} per potential column (ADR-0230, issue #748).
     # Default None (no map) = the single global pair above; read as `or {}`. Never an empty
     # dict: synpp's flatten() drops an empty dict from the required config, and execute() then
@@ -1190,7 +1189,7 @@ def _build_scorer_spec(context, sec_enabled):
         }
         if selection == "mnl" else None
     )
-    attr_transform = str(context.config("secondary_scorer_attr_transform") or "linear")
+    attr_transform = str(context.config("secondary_scorer_attr_transform") or DEFAULT_SCORER_ATTR_TRANSFORM)
     if attr_transform not in ALLOWED_SCORER_ATTR_TRANSFORMS:
         raise ValueError(
             f"secondary_scorer_attr_transform={attr_transform!r} is not allowed; expected one of "

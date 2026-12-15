@@ -78,8 +78,9 @@ config:
   building_potentials_path: braunschweig/buildings/releases/2025c/workplace/workplace_potentials.gpkg
   work_building_potentials: true
   secondary_building_potentials: true
-  # Part B scorer scale-alignment -- byte-identical defaults until calibrated:
-  secondary_scorer_attr_transform: linear
+  # Natural log of each destination potential (ADR-0230). Use linear for the former
+  # raw potential or log1p for ln(1 + potential). Distance penalties stay per metre.
+  secondary_scorer_attr_transform: log
   secondary_scorer_selection: top_n
   secondary_external_candidates: true
   secondary_scorer_mode: combined
