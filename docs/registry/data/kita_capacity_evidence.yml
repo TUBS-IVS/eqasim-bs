@@ -1,0 +1,46 @@
+dataset: kita_capacity_evidence
+title: Childcare establishment identities, limits and group equivalents
+provider: City of Braunschweig, local municipalities and providers, OpenStreetMap contributors
+vintage: City service plan 2025/26 and reviewed provider offers, historical Peine scenario from 2016 only
+geography: Braunschweig and selected establishments in ZGB-8
+crs: null
+roles:
+- supply_input
+used_by:
+- braunschweig.data.schools.kita_facilities
+acquisition:
+  method: committed
+  source: |
+    Committed table. Reference Kompass page/row refers to the city service plan
+    https://www.braunschweig.de/leben/soziales/kinderbetreuung/medien/Kita-Kompass_2025.pdf
+    pages 7-33. Check unique street and house numbers in the archived city extract
+    and inspect provider names for conflicts. Group counts include fractional groups.
+    Exclude the closed group on page 24. Leave ambiguous joins unassigned.
+    provider_checks refers to docs/runs/artifacts/shift-site-matching-2026-12-15/provider_checks.md.
+    Other source identifiers refer to kita_site_supplements_sources.csv. The historical estimate
+    is documented in docs/runs/shift-site-matching-2026-12-15.yml.
+  script: null
+storage:
+  expected_path: eqasim-data/data/braunschweig/schools/kita_capacity_evidence.csv
+  committed: true
+  local_only: false
+verification:
+  verifier_entry: null
+  notes: The stage hashes this file and checks unique source keys, age sums and shared limits.
+requirements:
+  synthesis: not_needed
+  matsim: not_needed
+  production: required
+licensing:
+  license: Public numerical facts and identifiers. OpenStreetMap contributors, ODbL 1.0.
+  restricted: false
+  redistribution: allowed
+  notes: https://www.openstreetmap.org/copyright
+limitations: |
+  Estimates cannot certify an operating permit. Unmatched sites keep their building evidence.
+  Review identifiers and dates after changing the OSM release. Only a historical replay uses
+  Trollwald. Blank limits mean unknown. Empty age offers have an explicit zero.
+notes: |
+  Shared point limits repeat on the two source rows for one establishment. Deduplicate by
+  establishment_id before summing. The total is for under-six service only, including the
+  25 preschool places at Inselweg.

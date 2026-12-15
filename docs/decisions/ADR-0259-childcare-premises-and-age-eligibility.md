@@ -73,19 +73,76 @@ to 567 at 10 km, 127 at 12 km, 44 at 15 km and zero at 20 km. The day draw,
 35,663 retained places and site quotas stay fixed in this comparison.
 These are bounds on feasibility. No change to the production radius follows.
 
-## Limits
+## Limits of the initial replay with only premises and service ages
 
 The [paired replay](../runs/childcare-2026-12-15.yml) improves the placement
 of the audited sites and leaves a smaller register deficit. It also increases
-the distance error against the existing calibration reference. Keep the
-distance settings unchanged pending a separate calibration decision. No
+the distance error against the existing calibration reference. That replay held the distance settings constant. No
 full register or simulation success is implied.
 
 An establishment may span buildings, and several age groups may share a site.
 A physical limit needs an establishment identifier and a dated count for the
 relevant service. Count a child retained from the day only once. The limit
 experiments are diagnostic, including the stress test on rounded model weights.
-There is no production hard cap in this decision. No missing destinations were
+That version imposed no physical ceiling. No missing destinations were
 inserted, no OSM points merged and no student flows changed.
+
+## Follow-up decision on vacancies, capacity and travel distances
+
+The [capacity comparison](../runs/childcare-capacity-2026-12-15.yml) supersedes
+the initial treatment of quotas for childcare only. The composed base enables
+`kita_capacity_limits` with `kita_service_areas`. Turning off the new switch
+preserves the premises-only path. Earlier configurations without the new
+key retain their legacy behaviour. Turning off service areas bypasses both.
+
+1. Account for all 56,084 all-age places in `register_capacity`. Protect
+   reviewed totals before distributing the rest. Complete supplement lists
+   retain the ADR-0229 accounting. Their provider-published totals may include
+   other ages. The under-six `capacity` is separate. The
+   register includes 93 school-only institutions. Exclude identified Horte
+   and keep the unlinked remainder visible as uncertain.
+2. Keep an establishment identity distinct from location and from building.
+   Only pool the two confirmed Schuntersiedlung points. Dated published limits
+   and explicitly itemised age offers bind, including an empty age band.
+   Counts are assumptions about availability at model time. Known occupancy,
+   conflicting totals and sums across shifts alone do not set ceilings.
+   Count a retained member once in the register. A visitor without a role
+   is counted in the day only. Neither allocation reserves a minimum.
+3. For uniquely linked services, use Braunschweig's 2025/26 planning figures
+   of 2,123 / 156.5 and 6,795 / 314.5 per nursery and preschool group equivalent.
+   These are local estimates including fractional groups. Avoid scaling them
+   back to all-age totals. Preserve building estimates elsewhere. State class
+   averages describe a different population and do not determine individual
+   limits. Childminding is outside the establishment catalogue.
+4. Sample ceilings once per LSN unit by rounding the sum of supported places
+   and distributing the result by largest remainder across sorted establishments,
+   then across known age bands. Seeded ties have a separate stream. Preserve
+   unscaled accounting. Attraction remains fractional.
+5. The old balanced draw imposed column totals in expectation. Two identical
+   80-place facilities attracted 27 and 38 visits in a 65-person fixture even
+   with every home beside the first and the other 7 km away. Now children
+   choose by age, size and distance. Starting with size as the weight, only
+   reduce a weight if its expected demand exceeds size, using the ratio of
+   size to demand, until tolerance or the existing iteration limit. These
+   weights are soft. Check the realised counts separately.
+6. Prefer residual supply after retaining memberships. Keep feasible draws,
+   then try the nearest available eligible place for overflow. If blocked,
+   augment through movable children, age bands and common establishment
+   ceilings using SciPy maximum flow. Preserve the same distance edges.
+   An actual deficit still raises. Rounded proportional membership targets
+   remain diagnostics. A free place can stay free, and an estimate can be
+   exceeded. Neither the 91.3% aggregate all-age ratio nor the union of
+   day visits and memberships is an occupancy target.
+7. Halve the effective Kita day distance coefficient only in the new path.
+   Keep the 8 km rule, original supplement slopes and other levels. In
+   matched arms Q and P the weighted absolute error of MiD group means
+   falls from 0.979 to 0.598 km. The SrV band distance in the seven surveyed
+   districts falls from 0.0976 to 0.0365. The limited sites take 725 instead
+   of 711 regular children within 888 places. Both surveys informed this
+   choice. This comparison is calibration evidence.
+8. Trollwald was absent in the archived destination data. Reserve 13 places
+   from the Peine total only in the historical counterfactual. No evidence
+   of 2025 occupancy or an active present-day location follows. Existing
+   hospital exclusions and employment counts remain unchanged.
 
 OSM data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright).

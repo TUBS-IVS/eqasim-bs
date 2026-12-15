@@ -18,6 +18,7 @@ production:
   enabled: true
   flags:
   - education_gravity_enabled
+  - kita_capacity_limits
 introduced:
   issue: null
   pr: null
@@ -66,6 +67,8 @@ assessment:
     ADR-0024 documents the design (real schools/Kita/university) but predates the building potentials and the T43 reference; no current judgement on the realised fit exists.
   source: ADR-0024
 notes: |-
+  With kita_capacity_limits, day and membership draws can leave places vacant. Only documented
+  limits bind. See the capacity comparison in docs/runs/childcare-capacity-2026-12-15.yml.
   With kita_service_areas (default on), eligibility applies to both the primary
   childcare draw and its nearest fallback. See ADR-0259 for the unverified cases.
   The ON path of braunschweig.students.flows_enabled (issue #140, Phase 4) changes the routing of the persons

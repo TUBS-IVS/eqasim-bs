@@ -83,10 +83,15 @@ potentials, shared once per matched building, and complete supplement lists.
 `register_capacity` preserves LSN totals. `capacity` gives the under-six
 attraction after removing known school-age and other services. Both day and
 supplementary draws apply the same eligible ages, including in the nearest
-fallback. Unknown ages remain visible and open to ages 0–5. There is no
-physical cap on day attendance. See [ADR-0259](../decisions/ADR-0259-childcare-premises-and-age-eligibility.md)
-and the [paired replay](../runs/childcare-2026-12-15.yml) for the increased
-distance error with unchanged settings and remaining register shortfall.
+fallback. Unknown ages remain visible and open to ages 0–5. The additional default
+`kita_capacity_limits` path uses reviewed shared totals, published age limits
+and local group estimates. Under-six weights are soft. Regular and day
+allocations may leave seats vacant. Only explicit limits bind. The day draw
+halves the absolute distance slope and reduces attraction at overloaded
+destinations. It never forces a common occupancy fraction. The register
+retains members and prefers remaining supply before repairing blocked draws.
+See [ADR-0259](../decisions/ADR-0259-childcare-premises-and-age-eligibility.md)
+and the [capacity comparison](../runs/childcare-capacity-2026-12-15.yml).
 Each POI's LSN unit code is derived from its 12-digit
 ARS commune_id as `ARS[2:5] + ARS[6:9]` (Kreis + Verband), with a 3-digit Kreis
 fallback for the kreisfreie Staedte (BS/SZ/WOB, which LSN lists at Kreis level) --

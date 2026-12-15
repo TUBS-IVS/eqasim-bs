@@ -8,6 +8,7 @@ lineage:
   upstream: null
   notes: null
 code:
+- braunschweig/data/schools/places.py
 - braunschweig/data/schools/kita_facilities.py
 pipelines:
   popsim_mid: active
@@ -17,12 +18,14 @@ production: true
 inputs:
 - lsn_kitas
 - kita_site_supplements
+- kita_capacity_evidence
 features:
 - building_potentials_education
 decisions:
 - ADR-0229
 - ADR-0259
 notes: |-
+  With kita_capacity_limits, carry shared ceilings separately from the fractional attraction.
   With kita_service_areas (default on), keep register_capacity for LSN accounting and
   use capacity for the under-six attraction. Each row reports its service, evidence,
   inclusive ages and weight basis. ADR-0259 covers the building overlap, sharing rule,
