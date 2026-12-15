@@ -91,7 +91,7 @@ def _classpath_jars(value, params, hbs):
     if not isinstance(value, (list, tuple)) or not value:
         raise ValueError(f"{CLASSPATH_KEY} must specify a non-empty classpath of JAR files")
 
-    required = [f"{_NETWORK_PACKAGE}/CreateNetworkFromSumo"]
+    required = ["org/matsim/contrib/sumo/SumoNetworkConverter", "org/matsim/core/network/NetworkUtils"]
     if params == "berlin":
         required.append(_BERLIN_MODEL)
         required.extend(

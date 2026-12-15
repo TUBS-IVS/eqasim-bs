@@ -56,7 +56,8 @@ def sumo_options(tmp_path):
     types = [tmp_path / "default types.xml", tmp_path / "urban types.xml"]
     for path in types:
         path.write_text("<types/>", encoding="utf-8")
-    importer = _jar(tmp_path / "importer.jar", f"{_JAVA_PACKAGE}/CreateNetworkFromSumo")
+    importer = _jar(tmp_path / "importer.jar", f"{_JAVA_PACKAGE}/CreateNetworkFromSumo",
+                    "org/matsim/contrib/sumo/SumoNetworkConverter", "org/matsim/core/network/NetworkUtils")
     return {
         "road_network_builder": "sumo", "osm_road_enrichment": True,
         "eqasim_source_path": str(tmp_path),
@@ -94,6 +95,14 @@ def test_invalid_sumo_config_fails_before_network_build(tmp_path, sumo_options, 
     with pytest.raises(ValueError, match=error):
         context = _context(tmp_path, {**sumo_options, **overrides})
         osm.validate(context)
+
+
+def test_cli_without_converter_library_is_not_a_usable_classpath(tmp_path, sumo_options, monkeypatch):
+    monkeypatch.setitem(sys.modules, _SUMO_MODULE, SimpleNamespace(source_token=lambda: {}))
+    cli = _jar(tmp_path / "cli.jar", f"{_JAVA_PACKAGE}/CreateNetworkFromSumo")
+    sumo_options["sumo_matsim_classpath"] = [str(cli)]
+    with pytest.raises(ValueError, match="SumoNetworkConverter"):
+        osm.validate(_context(tmp_path, sumo_options))
 
 
 def test_sumo_token_tracks_replaced_inputs(tmp_path, sumo_options, monkeypatch):
