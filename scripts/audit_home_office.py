@@ -86,11 +86,11 @@ def write_report(folder: Path, tables, provenance):
     (folder / "provenance.json").write_text(metadata + "\n", encoding="utf-8")
 
 
-def audit_run(run_root, output, references, package):
+def audit_run(run_root, output, references, package, *, resident_stages=False):
     from braunschweig.analysis.synthesis.home_office_report import summarise_days
 
     print(f"{run_root.name}: reading trusted archive", flush=True)
-    data = read_archive(run_root)
+    data = read_archive(run_root, resident_stages=resident_stages)
     provenance = data.pop("provenance")
     visits = data.pop("visits")
     final = data.pop("final_visits")
@@ -130,9 +130,11 @@ def main(argv=None):
     inputs = parser.add_mutually_exclusive_group()
     inputs.add_argument("--srv-raw", type=Path)
     inputs.add_argument("--srv-reference", type=Path)
+    parser.add_argument("--resident-stages", action="store_true",
+                        help="Use complete resident stages for a replay ending at trips_final, without persons.csv")
     parser.add_argument("--prepare-srv", action="store_true", help="Write only the regional reference JSON")
     args = parser.parse_args(argv)
-    if args.prepare_srv and (not args.srv_raw or args.run_root):
+    if args.prepare_srv and (not args.srv_raw or args.run_root or args.resident_stages):
         parser.error("--prepare-srv requires --srv-raw and no --run-root")
     if not args.prepare_srv and not args.run_root:
         parser.error("Provide at least one --run-root")
@@ -148,7 +150,8 @@ def main(argv=None):
         return
     references = {"mid": read_mid_reference(MID), "srv": srv}
     for path in args.run_root:
-        audit_run(path.resolve(), args.output / path.resolve().name, references, package)
+        audit_run(path.resolve(), args.output / path.resolve().name, references, package,
+                  resident_stages=args.resident_stages)
 
 
 if __name__ == "__main__":

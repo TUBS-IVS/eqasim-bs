@@ -23,6 +23,7 @@ from scripts.extract_commute_day_diagnostics import resolve_stage_hash
 
 POPSIM = "braunschweig.population.popsim."
 COMMUTE = "braunschweig.synthesis.commute_day."
+PERSON_FIELDS = ["person_id", "household_id", "age", "employed", "hts_id"]
 KEY = ["H_ID", "P_ID"]
 ANSWERS = ["P_STARB1", "starb2", "kernwo", "ST_WOTAG", "M_HOFF",
            *["P_STARB2_" + letter for letter in "ABCDEF"]]
@@ -204,7 +205,52 @@ def _load_stage(cache, key, meta):
     return pd.read_pickle(path)
 
 
-def read_archive(run_root: Path) -> dict:
+def resident_projection(attrs, absence, states):
+    """Use complete resident stages when the run intentionally ends before the person export."""
+    residents = attrs[PERSON_FIELDS].copy()
+    ids = residents.person_id
+    if not ids.is_unique or ids.isna().any():
+        raise ValueError("Invalid resident identities")
+    days = absence.set_index("person_id", verify_integrity=True).day_absence_state
+    decisions = states.set_index("person_id", verify_integrity=True).commute_day_state
+    residents["day_absence_state"] = ids.map(days)
+    if len(days) != len(ids) or residents.day_absence_state.isna().any():
+        raise ValueError("Expected one absence record per resident")
+    if not decisions.index.isin(ids).all() or decisions.isna().any():
+        raise ValueError("Invalid resident commute decisions")
+    residents["commute_day_state"] = ids.map(decisions)
+    return residents
+
+
+def shift_visits(states, residents, source, trips, diagnostics):
+    """Check the final physical journey for each present worker moved back on site."""
+    fixed = states.loc[states.reason.eq("onsite_shift")]
+    present = residents.day_absence_state.eq("present")
+    selected = present & residents.person_id.isin(fixed.person_id)
+    if (selected.sum() != diagnostics["protected_shift_home_before"]
+            or not fixed.commute_day_state.eq("at_workplace").all()):
+        raise ValueError("Inconsistent protected shift reassignments")
+    ids = residents.loc[selected, "person_id"]
+    flags = trip_flags(trips.loc[trips.person_id.isin(ids)], ids)
+    arrived = residents.person_id.isin(flags.loc[flags.own_arrival, "person_id"])
+    donors = residents["chain_source_id"] if "chain_source_id" in residents else residents.hts_id
+    households = donors.map(source.set_index("source_person_id", verify_integrity=True).H_ID)
+    counts = _counts(present, {"protected_present_reassigned": selected}, households)
+    counts.update(_counts(selected, {"protected_own_arrival": arrived}, households))
+    return counts
+
+
+def verify_shift_protection(diagnostics):
+    """Require the two independent checks recorded by the enabled shift-aware allocator."""
+    checks = {}
+    for key in ("protected_shift_home_after", "home_diaries_introducing_shift_at_shift_site"):
+        if diagnostics.get(key) != 0:
+            raise ValueError(f"Missing or failed shift check {key}")
+        checks[key] = 0
+    return checks
+
+
+def read_archive(run_root: Path, *, resident_stages=False) -> dict:
     """Load one trusted 100% run, projecting each large trip stage before reading the next."""
     cache = run_root / "cache"
     checkout = run_root / "eqasim-bs"
@@ -223,35 +269,36 @@ def read_archive(run_root: Path) -> dict:
         return _load_stage(cache, stage(name), meta)
 
     pop = meta[stage("braunschweig.popsim.stage")]["config"]
-    output = meta[stage(COMMUTE + "output_day")]["config"]
+    output = None if resident_stages else meta[stage(COMMUTE + "output_day")]["config"]
     pool_stage = COMMUTE + "home_office_donors_stage"
     raw = checkout / meta[stage(pool_stage)]["config"][POPSIM + "mid_dir"]
     mapping_path = checkout / pop[POPSIM + "work_dir"] / "pseudonym_map.csv"
     data = checkout / pop["data_path"]
-    prefix = checkout / output["output_path"] / output["output_prefix"]
-    exported = Path(str(prefix) + "persons.csv")
+    prefix = None if resident_stages else checkout / output["output_path"] / output["output_prefix"]
+    exported = Path(str(prefix) + "persons.csv") if prefix is not None else None
     if any(".." in path.parts or not path.is_relative_to(checkout)
-           for path in (exported, raw, mapping_path, data)):
+           for path in (exported, raw, mapping_path, data) if path is not None):
         raise ValueError("Archive inputs must use the selected run checkout")
-    people = pd.read_csv(exported, sep=";", low_memory=False,
-                         usecols=["person_id", "household_id", "age", "employed", "hts_id",
-                                  "commute_day_state", "day_absence_state"])
-    candidates = load("synthesis.population.spatial.primary.candidates")["persons"]
-    assigned = people.person_id.isin(candidates.loc[candidates.has_work_trip, "person_id"])
-    if not assigned.equals(people.commute_day_state.notna()):
-        raise ValueError("Primary work-trip candidates disagree with the exported commute field")
-    residents = people
-    people = residents.loc[residents.employed].reset_index(drop=True)
+    attrs = load("braunschweig.popsim.enriched_adapter")
     absence = load("braunschweig.synthesis.day_absence.absence_stage")["absence"]
-    absence = absence.loc[absence.person_id.isin(people.person_id), ["person_id", "day_absence_state"]]
     state_stage = load(COMMUTE + "state_stage")
+    if resident_stages:
+        residents = resident_projection(attrs, absence, state_stage["states"])
+    else:
+        residents = pd.read_csv(exported, sep=";", low_memory=False,
+                                usecols=[*PERSON_FIELDS, "commute_day_state", "day_absence_state"])
+    candidates = load("synthesis.population.spatial.primary.candidates")["persons"]
+    assigned = residents.person_id.isin(candidates.loc[candidates.has_work_trip, "person_id"])
+    if not assigned.equals(residents.commute_day_state.notna()):
+        raise ValueError("Primary work-trip candidates disagree with the resident commute field")
+    people = residents.loc[residents.employed].reset_index(drop=True)
+    absence = absence.loc[absence.person_id.isin(people.person_id), ["person_id", "day_absence_state"]]
     stats = meta[stage(COMMUTE + "trips_day_stage")]["info"]["commute_day_trips_diagnostics"]["diagnostics"]
     states = executed_states(residents, state_stage["states"], stats)
 
     people_path = raw / "MiD2023_Personen.csv"
     answers = _read_mid(people_path, KEY + ANSWERS + ["bildung1", "HP_ID", "P_ARB_ENTF", "arbwo", "MODE"])
     mapping = pd.read_csv(mapping_path, usecols=["source_person_id", *KEY])
-    attrs = load("braunschweig.popsim.enriched_adapter")
     cols = ["person_id", "hts_id", "age", "household_id", "bildung1", "attribute_source_H_ID",
             "attribute_source_P_ID", "source_H_ID", "source_P_ID"]
     attrs = attrs.loc[attrs.employed, cols]
@@ -283,7 +330,16 @@ def read_archive(run_root: Path) -> dict:
     people["chain_source_id"] = people.person_id.map(residents.set_index("person_id").chain_source_id)
     before = trip_flags(trips, people.person_id)
     del trips
-    day = trip_flags(load(COMMUTE + "trips_day_stage"), people.person_id)
+    state_cfg = meta[stages[COMMUTE + "state_stage"]["key"]]["config"]
+    shift_targets = state_cfg.get("commute_day_shift_home_targets_enabled", False)
+    day_trips = load(COMMUTE + "trips_day_stage")
+    day = trip_flags(day_trips, people.person_id)
+    shift_checks = {}
+    if shift_targets:
+        diagnostics = state_stage["diagnostics"]
+        shift_checks = verify_shift_protection(diagnostics)
+        shift_checks.update(shift_visits(state_stage["states"], residents, source, day_trips, diagnostics))
+    del day_trips
     visits = trip_flags(load("braunschweig.synthesis.portal_trips.trips_final"), people.person_id)
     # Apply the same source precedence as the audit for disclosure checks.
     # Absences retain the original donor for household support.
@@ -295,9 +351,10 @@ def read_archive(run_root: Path) -> dict:
     replacement_household = people.person_id.map(donor).map(by_donor)
     household = replacement_household.fillna(household)
     checks = _compare_source_trips(people, source, before, day, visits, household)
-    regular = Path(str(prefix) + "regular_locations.parquet")
-    checks["regular_locations_available"] = regular.is_file()
-    if regular.is_file():
+    checks.update(shift_checks)
+    regular = Path(str(prefix) + "regular_locations.parquet") if prefix is not None else None
+    checks["regular_locations_available"] = regular is not None and regular.is_file()
+    if checks["regular_locations_available"]:
         roles = pd.read_parquet(regular, columns=["person_id", "work_resolution", "work_fixed"])
         present = people.day_absence_state.eq("present") & people.commute_day_state.isna()
         resolution = people.person_id.map(roles.set_index("person_id", verify_integrity=True).work_resolution)
@@ -330,9 +387,13 @@ def read_archive(run_root: Path) -> dict:
     immobile_mask = immobile.astype(bool).reindex(states.index, fill_value=False)
     checks.update(_counts(replaced, {"immobile_replacements": immobile_mask}, assigned_household))
     srv = data / "braunschweig" / "srv" / "srv2023_work_participation_by_kreis.csv"
-    files = [mapping_path, people_path, raw / "MiD2023_Wege.csv", vg, exported, cache / "pipeline.json"]
+    files = [mapping_path, people_path, raw / "MiD2023_Wege.csv", vg, cache / "pipeline.json"]
+    if exported is not None:
+        files.append(exported)
     provenance = {
         "run": run_root.name, "revision": run["setup"]["repositories"]["eqasim-bs"]["commit"],
+        "resident_source": "stage_cache" if resident_stages else "persons_export",
+        "shift_home_targets": shift_targets,
         "seed": pop["random_seed"], "school_age_control": pop.get(POPSIM + "school_age_kreis_control", "absent"),
         "stages": stages, "input_sha256": {file.name: sha256(file) for file in files},
         "archived_srv_weight": srv_variant(srv), "checks": checks,

@@ -5,6 +5,54 @@ import pytest
 from braunschweig.analysis.synthesis import home_office_archive as archive
 
 
+def test_replay_reads_each_resident_once_and_keeps_non_worker_blanks():
+    persons = pd.DataFrame({
+        "person_id": [3, 1, 2], "hts_id": [10, 11, 12], "age": 38,
+        "employed": [False, True, True], "household_id": 45,
+    })
+    absence = pd.DataFrame({
+        "person_id": [1, 2, 3], "day_absence_state": ["present", "absent_individual", "present"],
+    })
+    states = pd.DataFrame({"person_id": [1, 3], "commute_day_state": ["home", "at_workplace"]})
+    residents = archive.resident_projection(persons, absence, states)
+    assert residents.person_id.tolist() == [3, 1, 2]
+    assert residents.commute_day_state.iloc[:2].tolist() == ["at_workplace", "home"]
+    assert pd.isna(residents.commute_day_state.iloc[2])
+    assert residents.day_absence_state.iloc[2] == "absent_individual"
+    with pytest.raises(ValueError, match="absence"):
+        archive.resident_projection(persons, absence.iloc[1:], states)
+    with pytest.raises(ValueError, match="commute"):
+        archive.resident_projection(persons, absence, states.replace({"person_id": {3: 7}}))
+
+
+def test_replay_refuses_a_protected_shift_conflict_or_missing_audit():
+    evidence = {"protected_shift_home_after": 0, "home_diaries_introducing_shift_at_shift_site": 0}
+    assert archive.verify_shift_protection(evidence) == evidence
+    for field in evidence:
+        with pytest.raises(ValueError, match="shift"):
+            archive.verify_shift_protection({**evidence, field: 1})
+        with pytest.raises(ValueError, match="shift"):
+            archive.verify_shift_protection({k: v for k, v in evidence.items() if k != field})
+
+
+def test_present_shift_protection_checks_the_complete_plan_and_excludes_general_absence():
+    states = pd.DataFrame({"person_id": range(40), "reason": ["onsite_shift"] * 21 + ["other"] * 19,
+                           "commute_day_state": "at_workplace"})
+    residents = states[["person_id"]].assign(day_absence_state="present", hts_id=range(40))
+    residents.loc[20, "day_absence_state"] = "absent_household"
+    sources = pd.DataFrame({"source_person_id": range(40), "H_ID": range(40)})
+    trips = pd.DataFrame({"person_id": range(20), "trip_index": 0, "preceding_purpose": "home",
+                          "following_purpose": "work", "is_synthetic_closure": False, "to_own_workplace": True})
+    diagnostics = {"protected_shift_home_before": 20}
+    assert archive.shift_visits(states, residents, sources, trips, diagnostics) == {
+        "protected_present_reassigned": 20, "protected_own_arrival": 20,
+    }
+    trips.loc[1, "is_synthetic_closure"] = True
+    assert archive.shift_visits(states, residents, sources, trips, diagnostics)["protected_own_arrival"] is None
+    with pytest.raises(ValueError, match="protected"):
+        archive.shift_visits(states, residents, sources, trips, {"protected_shift_home_before": 21})
+
+
 def test_final_visit_requires_a_physical_own_arrival():
     trips = pd.DataFrame({
         "person_id": [1, 2, 3, 4, 5, 6, 6],
