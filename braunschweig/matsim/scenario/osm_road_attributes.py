@@ -116,6 +116,15 @@ def _problem(unresolved, tags, key, reason):
     unresolved[key] = {"value": tags.get(key), "reason": reason}
 
 
+def lane_access_keys(tags, *, sumo):
+    """Keep general vehicle/access keys even when bicycle access inherited them."""
+    for key in tags:
+        # SUMO retains bike on the network, but QSim does not route it on road lanes.
+        if sumo and key.partition(":")[0] == "bicycle":
+            continue
+        yield key
+
+
 def _speed_ms(value):
     value = value.strip().lower()
     if value in _SYMBOLIC_KMH:

@@ -260,6 +260,83 @@ def test_unresolved_static_permission_cannot_support_a_lane(tmp_path):
     assert record["static_issues"] == {"13": {"hgv": "access_requires_context"}}
 
 
+def _sumo_pocket_with_bikes(tmp_path, *, exit_tags=None, bike_exit=False, markings=None):
+    from braunschweig.matsim.scenario import sumo_roads
+    from tests.test_sumo_roads import _finish, _inputs, _read, _tags, _write
+
+    paths = _inputs(tmp_path)
+    osm = _read(paths["osm_path"])
+    _tags(osm, "13", exit_tags or {})
+    net = _read(paths["network_path"])
+    for link in net.iter("link"):
+        link.set("modes", link.get("modes") + ",bike")
+    if bike_exit:
+        # The northbound exit shares only bicycle rights with the approach.
+        _tags(osm, "14", {"bus": "no", "bicycle": "yes"})
+    if markings:
+        _tags(osm, "11", {"turn:lanes:backward": markings})
+    _write(paths["osm_path"], osm)
+    _write(paths["network_path"], net)
+    sumo_roads.prepare(**paths)
+    return read_osm_source(paths["osm_path"]), paths["output_path"], _finish(paths)
+
+
+@pytest.mark.parametrize("key", ["bicycle", "bicycle:forward"])
+def test_sumo_bicycle_context_remains_audited_without_blocking_road_lanes(tmp_path, key):
+    from tests.test_sumo_roads import _rows
+
+    inputs = _sumo_pocket_with_bikes(tmp_path, exit_tags={key: "use_sidepath"})
+    record, = movements.derive_lane_movements(*inputs)["approaches"]
+    exit_row = next(row for row in _rows(inputs[2]) if row["link_id"] == "13")
+    assert exit_row["unresolved"][key] == {"value": "use_sidepath", "reason": "access_requires_context"}
+    assert "bike" in exit_row["after"]["modes"].split(",")
+    assert record["status"] == "generated"
+    assert all("bike" not in s["modes"] for lane in record["lanes"] for s in lane["successors"])
+
+
+def test_sumo_bicycle_exit_is_not_an_uncovered_motor_turn(tmp_path):
+    inputs = _sumo_pocket_with_bikes(tmp_path, bike_exit=True, markings="through|through;right")
+    record, = movements.derive_lane_movements(*inputs)["approaches"]
+    assert record["status"] == "generated"
+    assert {s["osm_way_id"] for s in record["connected_successors"]} == {12, 13}
+
+
+def test_sumo_bicycle_exit_cannot_complete_a_motor_turn(tmp_path):
+    inputs = _sumo_pocket_with_bikes(tmp_path, bike_exit=True)
+    record, = movements.derive_lane_movements(*inputs)["approaches"]
+    assert record["reason"] == "missing_successor"
+    assert "lanes" not in record
+
+
+def test_sumo_bicycle_permission_still_has_to_match_the_audit(tmp_path):
+    from tests.test_sumo_roads import _read, _write
+
+    inputs = _sumo_pocket_with_bikes(tmp_path)
+    network = _read(inputs[1])
+    link = network.find("links/link[@id='13']")
+    link.set("modes", link.get("modes").replace("bike,", ""))
+    _write(inputs[1], network)
+    with pytest.raises(ValueError, match="disagrees with modes or lanes of link 13"):
+        movements.derive_lane_movements(*inputs)
+
+
+def test_bicycle_condition_only_excluded_for_sumo_lane_assignment(tmp_path):
+    tags = {"bicycle:conditional": "no @ (22:00-05:00)"}
+    standard, = movements.derive_lane_movements(*pocket_files(tmp_path, exit_tags=tags))["approaches"]
+    assert standard["reason"] == "conditional_or_lane_specific_access"
+    inputs = _sumo_pocket_with_bikes(tmp_path, exit_tags=tags)
+    record, = movements.derive_lane_movements(*inputs)["approaches"]
+    assert record["status"] == "generated"
+
+
+@pytest.mark.parametrize("key", ["hgv", "motor_vehicle", "vehicle", "access", "bus"])
+def test_sumo_bicycle_context_does_not_hide_unresolved_motor_access(tmp_path, key):
+    inputs = _sumo_pocket_with_bikes(tmp_path, exit_tags={"bicycle": "use_sidepath", key: "destination"})
+    record, = movements.derive_lane_movements(*inputs)["approaches"]
+    assert record["reason"] == "unresolved_static_attributes"
+    assert record["static_issues"] == {"13": {key: "access_requires_context"}}
+
+
 def test_conditional_exit_removed_from_the_static_network_stays_unresolved(tmp_path):
     inputs = pocket_files(tmp_path, ambiguous=True, extra_exit_tags={
         "access": "no", "bus:conditional": "yes @ (07:00-09:00)",
