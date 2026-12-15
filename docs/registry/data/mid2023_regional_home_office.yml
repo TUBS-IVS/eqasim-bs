@@ -31,6 +31,8 @@ limitations: |
   P34.3 measures any paid work on the reporting day among employed self-respondents.
   P35 measures work-location mentions among reporting-day workers and permits multiple
   responses. A home mention can cover part of the day. The bases of P34.3 and P35 differ.
+  P35 item F denotes nonresponse. The report separates valid locations from the base
+  including F and withholds differences if a protected base is unavailable.
   M7 data in P14.1 and P14.2 describe usual practice in separate age and usage universes.
   Published weighted percentages and the mean are rounded. The published unweighted
   respondent counts are neither expansion weights nor effective sample sizes.

@@ -182,15 +182,20 @@ evidence:
 validation:
   state: measured_vs_reference
   runs:
+  - commute-day-attribution-2026-12-15
   - commute-day-state-phase-b-proof-100pct-2026-09-06-rerun
   - commute-day-state-phase-b-proof-100pct-2026-09-05
   - commute-day-state-phase-b-sensitivity-far100-2026-09-06
-  metric: 'ADR-0104 checks 1-6, measured at 100 % on the cached i329 population. The CURRENT
-    verdicts are those of the RE-RUN after fix wave A, run manifest
-    commute-day-state-phase-b-proof-100pct-2026-09-06-rerun, which carries every number; the
-    2026-09-05 manifest is the superseded first attempt and its verdicts must not be quoted as
-    this feature''s state. All three runs completed, so every check was evaluated on a committed
-    artefact for the first time. Verdicts: (1) FAIL at the pre-registered +/- 3 pp band on the
+  metric: 'Check 1, 2026-12-11 archive (#419, commute-day-attribution-2026-12-15). The
+    regional work-trip component is within +/- 3 pp. Among employed residents with a
+    matched district, the work-trip share is 63.79% (archived SrV 65.11%,
+    -1.33 pp). The no-work-trip difference is +1.33 pp. The full original state comparison
+    still fails. The home label alone covers 1.66%, general and commute absence 5.48% and
+    no workplace 29.10%. A label counts assigned workers and cannot measure full home days
+    among all employed residents. See the run manifest for separate day attribution and
+    coverage. No new behavioural target, change of threshold or re-test of checks 2-6.
+    Historical ADR-0104 checks 1-6 on the cached i329 population (2026-09-06 rerun,
+    superseding 2026-09-05). Historical verdicts: (1) FAIL at the pre-registered +/- 3 pp band on the
     ZGB aggregate. Over the 540,425 employed persons with a ZGB home Kreis the model realises
     at_workplace 0.4810 (SrV 0.6511, -17.01 pp), home 0.0082 (SrV 0.1418, -13.35 pp), absent
     0.0051 (SrV 0.2071, -20.20 pp) and no_workplace 0.5056; 37,705 workers with an assigned
@@ -280,7 +285,7 @@ assessment:
     person''s plan byte-for-byte identical), and the flag''s own effect on the quantity it was
     built to move is separable -- the reporting-day zgb/inter 100_plus band is 0.100083 OFF
     against 0.073740 ON (-2.63 pp), with the workplace assignments identical in both.
-    Checks 1 and 2 FAIL and NEITHER BOUND WAS RELAXED; both bounds are ASSUMPTIONS with no
+    In the September proof, checks 1 and 2 failed and neither bound was relaxed; both bounds are ASSUMPTIONS with no
     committed source behind them (ADR-0104). Check 1 (-17.01 / -13.35 / -20.20 pp on the three
     state shares) fails by construction of the comparison rather than by miscalibration -- the
     model''s home state covers only the far commuters it re-draws (0.8% of the employed universe)
@@ -323,10 +328,8 @@ assessment:
     and therefore its distance to W12 (1%) and P13 (2%) -- byte-for-byte unchanged at every point
     tested, because the KEEP probability that decides who stays at_workplace never depends on the
     threshold; no default is changed and the parameter decision stays with the maintainer (#377).
-    SIX FOLLOW-UPS are named in the ADR. THREE ARE NOW INSTRUMENTED (issue #378, ADR-0128) and
-    THREE REMAIN OPEN.
-    Instrumented, and INSTRUMENTED IS NOT MEASURED -- no run has executed the new code, so every
-    number below stays what the 2026-09-06 re-run produced and none of it may be back-filled:
+    At the time of ADR-0128 three of six follow-ups were instrumented (#378).
+    The September measurements are frozen:
     (a) pool size per matching cell, the fourth check-4 diagnostic, is emitted by
     matching.match_home_office_donors as donor_pool_size_by_hard_cell (a donor census per
     distance_class x has_active_escort x has_children_u14 x has_car) and
@@ -341,9 +344,10 @@ assessment:
     (commute_day_state_shares.csv) was already part of the standard analysis output
     (braunschweig.analysis.synthesis.work_participation_by_kreis, in the canonical 100 % run
     list) and is now also named in docs/runs/TEMPLATE.yml.
-    Still open: the 100% proof inside a scheduled production run (still owed, ruling R4
-    substituted a proof on the cached i329 population), a re-specification of check 1 (which
-    needs a home-office attribution the population does not carry), the 37,705 workers with an
+    The September proof left open a scheduled 100% proof, a re-specification of check 1,
+    and the employment definition. The December #419 audit now supplies the attribution
+    and its remaining uncertainty. It does not redefine the check. The original follow-ups
+    also concern the 37,705 workers with an
     assigned workplace whom the population does not flag employed, and (added by the second
     maintainer decision) resolving whether mid2023_P13.csv and
     mid2023_P38_2_commute_distance_by_kreis.csv measure the same variable/universe before either
