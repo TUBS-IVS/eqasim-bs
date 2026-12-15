@@ -70,6 +70,7 @@ evidence:
   - tests/test_sumo_params.py
   - tests/test_sumo_roads.py
   - tests/test_sumo_transit.py
+  - tests/test_sumo_comparison.py
   - tests/test_supply_gtfs_stage.py
   - tests/test_osm_road_source.py
   - tests/test_osm_road_attributes.py

@@ -34,4 +34,3 @@ links, travel times, changes in lane queues and protected freight movements afte
 Report ambiguous or absent matches. Archived hotspots and observations are evaluation
 inputs only. A successful import, schedule check or QSim run establishes technical behaviour.
 Regional accuracy requires independent observations.
-

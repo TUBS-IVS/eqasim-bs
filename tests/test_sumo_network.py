@@ -38,4 +38,3 @@ def test_native_geometry_gaps_fail_instead_of_using_an_unrelated_road(tmp_path):
     detailed.write_text('LinkId,Geometry\n7,"LINESTRING(4 5,6 7)"\n', encoding="utf-8")
     with pytest.raises(ValueError, match="missing.*7"):
         sumo_network.write_geometry(network, native, detailed)
-

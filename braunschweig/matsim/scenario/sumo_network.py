@@ -109,4 +109,3 @@ def build(context, settings, osm_path, config_path, pt2matsim_path, cap_input, a
     if context.config("export_detailed_network"):
         write_geometry(cap_input, directory / "sumo-native-linkGeometries.csv", directory / "detailed_network.csv")
     return {"osm_road_enrichment": static, "sumo": report}
-
