@@ -1,0 +1,126 @@
+"""MiD own-workplace seed uses recipient status and the realised source diary."""
+
+from dataclasses import replace
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from braunschweig.popsim import member_completion, mid, sources
+from braunschweig.popsim.kreis_attribute_control import REGISTRY
+from braunschweig.popsim.mid import participation
+
+
+@pytest.mark.parametrize("exclude_rbw_legs", [True, False])
+def test_recipient_status_and_realised_plan(exclude_rbw_legs):
+    persons = pd.DataFrame(
+        {
+            "H_ID": [1, 2, 2, 3, 4, 5, 6],
+            "P_ID": [11, 12, 21, 13, 14, 15, 16],
+            "source_H_ID": [1, 1, 2, 3, 4, 5, 6],
+            "source_P_ID": [11, 11, 21, 13, 14, 15, 16],
+            "member_imputed": [False, True, False, False, False, False, False],
+            "employment_status": [
+                "vollzeit", "teilzeit", "vollzeit", "teilzeit",
+                "nicht_erwerbstaetig", "teilzeit", "in_ausbildung",
+            ],
+        },
+        index=[50, 20, 72, 10, 60, 30, 40],
+    )
+    wege = pd.DataFrame(
+        [
+            (1, 11, 1, 0), (1, 11, 1, 0), (1, 11, 2, 0),
+            (3, 13, 2, 0), (4, 14, 1, 0), (5, 15, 1, 1), (6, 16, 1, 0),
+        ],
+        columns=["H_ID", "P_ID", "W_ZWECK", "W_RBW"],
+    )
+    persons = participation.derive_work_by_employment_seed(
+        persons, wege, exclude_rbw_legs=exclude_rbw_legs,
+    )
+    result = participation.derive_own_work_by_status_seed(
+        persons, wege, exclude_rbw_legs=exclude_rbw_legs,
+    )
+
+    assert result["own_work_by_status"].tolist() == [
+        "full_time_own", "part_time_own", "other", "other", "other",
+        "other" if exclude_rbw_legs else "part_time_own", "other",
+    ]
+    pd.testing.assert_frame_equal(result.drop(columns="own_work_by_status"), persons)
+
+
+@pytest.mark.parametrize(
+    ("source_keys", "broad_label", "message"),
+    [
+        ({"source_H_ID": 1}, "employed_work", "plan source"),
+        ({"source_H_ID": 1, "source_P_ID": 99}, "employed_work", "plan source"),
+        ({}, "employed_nowork", "employed_work"),
+    ],
+)
+def test_corrupt_source_or_broad_seed_raises(source_keys, broad_label, message):
+    persons = pd.DataFrame({
+        "H_ID": [1], "P_ID": [11], "employment_status": ["vollzeit"],
+        "work_by_employment": [broad_label], **source_keys,
+    })
+    wege = pd.DataFrame({"H_ID": [1], "P_ID": [11], "W_ZWECK": [1]})
+
+    with pytest.raises(ValueError, match=message):
+        participation.derive_own_work_by_status_seed(persons, wege, exclude_rbw_legs=False)
+
+
+@pytest.fixture
+def control_entries():
+    entries = {entry.name: entry for entry in REGISTRY}
+    broad = entries["work_by_employment"]
+    own = replace(broad, name="own_work_by_status", seed_column="own_work_by_status")
+    return entries["employment_status"], broad, own
+
+
+@pytest.mark.parametrize("exclude_rbw_legs", [True, False])
+def test_both_seed_loaders_keep_the_same_marker(tmp_path, control_entries, exclude_rbw_legs):
+    households = pd.DataFrame({
+        "H_ID": [1, 2], "H_GEW": [1.0, 1.0], "RegioStaR7": [71, 71],
+        "H_GR": [2, 2], "hhgr_gr": [2, 2], "oek_status": [3, 3],
+        "H_MIETE": [1, 1], "haustyp": [1, 1],
+    })
+    persons = pd.DataFrame({
+        "H_ID": [1, 1, 2], "P_ID": [11, 12, 21], "P_GEW": [1.0, 1.0, 1.0],
+        "HP_ALTER": [40, 35, 35], "HP_SEX": [1, 2, 2], "kernwo": [1, 1, 1],
+        "anzwege1": [1, 0, 0], "alter_gr1": [5, 5, 5], "P_BKAT": [1, 2, 2],
+    })
+    wege = pd.DataFrame({
+        "H_ID": [1], "P_ID": [11], "W_ID": [101], "W_ZWECK": [1], "W_RBW": [1],
+        "hvm_imp": [4], "W_SZS": [8], "W_SZM": [0], "W_AZS": [8], "W_AZM": [20],
+        "wegkm_imp": [5.0], "wegmin_imp1": [20], "W_SO1": [1], "HP_ALTER": [40],
+        "W_FOLGETAG": [0],
+    })
+    for name, frame in (("Haushalte", households), ("Personen", persons), ("Wege", wege)):
+        frame.to_csv(tmp_path / f"MiD2023_{name}.csv", index=False)
+    completed_households, completed, _ = member_completion.complete_members(
+        households, persons, rng=np.random.RandomState(1234),
+    )
+    columns = sources.get_source("mid").seed_columns()
+
+    def load_seeds(entries):
+        _, legacy, _ = mid.load_mid_seed(
+            tmp_path, day_filter_values=(), complete_members=True,
+            completion_rng=np.random.RandomState(1234), kreis_control_entries=entries,
+            kreis_seed_rng=np.random.RandomState(1234), exclude_rbw_legs=exclude_rbw_legs,
+        )
+        _, projected = mid.project_completed_seed(
+            completed_households, completed, columns, mid_dir=tmp_path,
+            kreis_control_entries=entries, kreis_seed_rng=np.random.RandomState(1234),
+            exclude_rbw_legs=exclude_rbw_legs,
+        )
+        return legacy, projected
+
+    off_seeds = load_seeds(control_entries[:-1])
+    on_seeds = load_seeds(control_entries)
+    own_label = "other" if exclude_rbw_legs else "full_time_own"
+    expected = ["other", "other", own_label, own_label]
+    for off, on in zip(off_seeds, on_seeds):
+        assert sorted(on["own_work_by_status"]) == sorted(expected)
+        assert off.to_csv(index=False) == on.drop(columns="own_work_by_status").to_csv(index=False)
+    legacy, projected = on_seeds
+    labels = ["H_ID", "P_ID", "own_work_by_status"]
+    pd.testing.assert_frame_equal(legacy[labels], projected[labels])
+    assert legacy.loc[legacy["member_imputed"], "own_work_by_status"].tolist() == [own_label]

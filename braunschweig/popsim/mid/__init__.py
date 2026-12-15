@@ -79,6 +79,7 @@ below. Submodules extracted:
                    (``compute_has_direct_purpose_leg``,
                    ``map_flag_from_plan_source``,
                    ``derive_work_by_employment_seed``,
+                   ``derive_own_work_by_status_seed``,
                    ``derive_education_flag_seed``)
     seed_loading   The consistent MiD seed load + the completed-donor
                    projection (``load_mid_seed``, ``project_completed_seed``)
@@ -178,6 +179,7 @@ from .participation import (  # noqa: F401  (re-exports)
     compute_has_purpose_trip,
     compute_has_work_trip,
     derive_education_flag_seed,
+    derive_own_work_by_status_seed,
     derive_participation_seed,
     derive_trip_class_seed,
     derive_work_by_employment_seed,
