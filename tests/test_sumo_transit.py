@@ -104,6 +104,61 @@ def test_no_parallel_bus_bypass_on_partial_or_ambiguous_source(tmp_path):
     assert report["bus_connectors_unresolved"] == 2
 
 
+def test_directed_coverage_across_joined_junctions_is_diagnostic_only(tmp_path):
+    # Missing positions at the start, between edges and at the end. The
+    # first and last PT nodes are only recorded on the SUMO junctions.
+    roads = _network(tmp_path / "roads.gz", [
+        _link("10#3", "mid", "east", 10, "bus", (5, 6), **{"sumo:origFrom": 6, "sumo:origTo": 7}),
+        _link("10#1", "west", "mid", 10, "bus", (1, 2), **{"sumo:origFrom": 2, "sumo:origTo": 3}),
+        _link("-10#1", "mid", "west", 10, "bus", (2, 1), **{"sumo:origFrom": 3, "sumo:origTo": 2}),
+        _link("-10#3", "east", "mid", 10, "bus", (6, 5), **{"sumo:origFrom": 7, "sumo:origTo": 6}),
+    ])
+    pt = _network(tmp_path / "pt.gz", [
+        _link("b", "8", "1", 10, "bus", (7, 0), highway="busway"),
+        _link("a", "1", "8", 10, "bus", (0, 7), highway="service", railway="tram"),
+    ])
+    raw = tmp_path / "sumo.net.xml"
+    raw.write_text('<net><junction id="west"><param key="origId" value="1 2"/></junction>'
+                   '<junction id="mid"><param key="origId" value="3 6"/></junction>'
+                   '<junction id="east"><param key="origId" value="7 8"/></junction></net>')
+    before, after = tmp_path / "before.gz", tmp_path / "after.gz"
+    unknown = sumo_transit.compose(road_path=roads, pt_path=pt, output_path=before)
+    assert unknown["bus_connectors_unresolved"] == 2 and unknown["shared_track_unresolved"] == 1
+    report = sumo_transit.compose(road_path=roads, pt_path=pt, output_path=after, sumo_path=raw)
+    assert report["bus_connectors_covered"] == 2
+    assert report["bus_connectors_covered_via_junctions"] == 2
+    assert report["shared_track_covered_via_junctions"] == 1
+    assert report["bus_connectors_unresolved"] == report["shared_track_unresolved"] == 0
+    assert before.read_bytes() == after.read_bytes()
+
+
+@pytest.mark.parametrize("defect", ["missing_member", "ambiguous", "broken_chain", "wrong_end",
+                                     "overlap", "bus_prohibited", "tram_prohibited"])
+def test_joined_junction_does_not_hide_unproven_or_prohibited_sections(tmp_path, defect):
+    left = _link("10#0", "1", "join", 10, "bus", (0, 2), **{"sumo:origTo": 3})
+    right = _link("10#2", "other" if defect == "broken_chain" else "join", "6", 10,
+                  "car" if defect == "bus_prohibited" else "bus", (4, 5),
+                  **{"sumo:origFrom": 5, "sumo:allowsTram": "false" if defect == "tram_prohibited" else "true"})
+    links = [left, right]
+    if defect == "overlap":
+        links.append(_link("10#1", "1", "join", 10, "bus", (1, 2), **{"sumo:origTo": 3}))
+    roads = _network(tmp_path / "roads.gz", links)
+    pt = _network(tmp_path / "pt.gz", [
+        _link("a", "1", "9" if defect == "wrong_end" else "6", 10, "bus", (0, 5),
+              highway="service", railway="tram"),
+    ])
+    raw = tmp_path / "sumo.net.xml"
+    members = "3 4" if defect == "missing_member" else "3 5"
+    extra = '<junction id="extra"><param key="origId" value="3 5"/></junction>' if defect == "ambiguous" else ""
+    raw.write_text(f'<net><junction id="join"><param key="origId" value="{members}"/></junction>{extra}</net>')
+    output = tmp_path / "result.gz"
+    report = sumo_transit.compose(road_path=roads, pt_path=pt, output_path=output, sumo_path=raw)
+    assert report["bus_connectors_unresolved"] == (defect != "tram_prohibited")
+    assert report["bus_connectors_blocked"] == (defect == "bus_prohibited")
+    assert report["shared_track_unresolved"] == (defect != "bus_prohibited")
+    assert [link.get("id") for link in _read(output).iter("link")] == [link.get("id") for link in links]
+
+
 def test_native_bus_tram_way_without_highway_replaces_only_its_direction(tmp_path):
     # Like way 1054520052, SUMO splits the tramway into two bus-permitted
     # edges while pt2matsim spans both in one link. No road positions exist.

@@ -51,7 +51,7 @@ def _covered(span, intervals):
 
 def _candidates(path):
     tracks = []
-    shared = defaultdict(list)
+    shared = defaultdict(dict)
     connectors = []
     for link in _xml_records(path, "network", {2: {"node", "link"}}):
         if link.tag != "link":
@@ -64,7 +64,7 @@ def _candidates(path):
             key, span = _span(link)
             if road or modes & ROAD_MODES:
                 # v22.3 retains the railway tag but can emit just car and bus modes.
-                shared[key].append((span, railway))
+                shared[key][span, railway] = (link.attrib["from"], link.attrib["to"])
             else:
                 # The converter encodes all trams as rail. Do not send trains onto tram tracks.
                 link.set("modes", track)
@@ -181,16 +181,50 @@ def _merge_tramways(tracks, native, counts):
     return keep
 
 
-def _joined_members(sumo_path, candidates):
-    """Keep only confirmed junction memberships needed by PT connectors."""
+def _joined_members(sumo_path):
+    """Include internal gap boundaries, which need not be PT endpoints."""
     members = defaultdict(set)
-    if sumo_path is not None and candidates:
+    if sumo_path is not None:
         for junction in _xml_records(sumo_path, "net", {1: {"junction"}}):
             for param in junction.iterfind("param[@key='origId']"):
-                matched = candidates.intersection(param.attrib["value"].split())
-                if matched:
-                    members[junction.attrib["id"]].update(matched)
+                for original in param.attrib["value"].split():
+                    members[original].add(junction.attrib["id"])
     return members
+
+
+def _joined_chain(span, endpoints, forward, edges, members):
+    """Prove a partial interval using only directed source positions and junction memberships.
+
+    Walk in ascending OSM index order, swapping both ends for reverse travel.
+    A missing interval is internal only if *both* boundary nodes belong to
+    the same unique SUMO junction at the actual connection. Never infer a
+    contraction just because two links meet or a cluster ID looks familiar.
+    """
+    start, end = span
+    first, last = ("from", "to") if forward else ("to", "from")
+    origin, destination = endpoints if forward else endpoints[::-1]
+    parts = [(part, edge) for part, edge in edges if part[0] < end and start < part[1]]
+    if not parts or not members:
+        return []
+    parts.sort(key=lambda pair: pair[0])
+
+    def boundary(index, node, next_index, next_node, routing):
+        if index == next_index:
+            return node == next_node and members.get(node, {node}) == {routing}
+        return (index < next_index and node != next_node
+                and members.get(node) == members.get(next_node) == {routing})
+
+    routing = parts[0][1].attrib[first]
+    for (left, right), edge in parts:
+        source = _attr(edge, _ORIGINAL[first]) or edge.attrib[first]
+        if edge.attrib[first] != routing or not boundary(start, origin, left, source, routing):
+            return []
+        routing = edge.attrib[last]
+        origin = _attr(edge, _ORIGINAL[last]) or routing
+        start = right
+    if not boundary(start, origin, end, destination, routing):
+        return []
+    return [edge for _, edge in parts]
 
 
 def compose(*, road_path: Path, pt_path: Path, output_path: Path, sumo_path: Path | None = None) -> dict:
@@ -206,8 +240,13 @@ def compose(*, road_path: Path, pt_path: Path, output_path: Path, sumo_path: Pat
                      bus_connectors_unattached=0, bus_connectors_blocked=0, shared_track_unresolved=0)
     # A connector can end at an interior member of a contracted junction.
     # Such a member cannot be recovered from incident road links alone.
-    joined = _joined_members(sumo_path, candidates)
+    members = _joined_members(sumo_path) if candidates or shared else {}
+    joined = defaultdict(set)
+    for original in candidates:
+        for routing in members.get(original, ()):
+            joined[routing].add(original)
     counts.update(bus_connectors_contracted=0, track_links_contracted=0)
+    counts.update(bus_connectors_covered_via_junctions=0, shared_track_covered_via_junctions=0)
     aliases = defaultdict(set)
     incoming, outgoing = set(), set()
     covered = defaultdict(list)
@@ -217,6 +256,7 @@ def compose(*, road_path: Path, pt_path: Path, output_path: Path, sumo_path: Pat
     native_trams = defaultdict(list)
     track_nodes = {}
     matched = defaultdict(list)
+    directed = defaultdict(list)
     for link in _xml_records(road_path, "network", {2: {"node", "link"}}):
         if link.tag == "node":
             for original in joined.get(link.attrib["id"], ()):
@@ -255,6 +295,7 @@ def compose(*, road_path: Path, pt_path: Path, output_path: Path, sumo_path: Pat
         if way not in bus_ways and (way, True) not in shared and (way, False) not in shared:
             continue
         key, span = _span(link)
+        directed[key].append((span, link))
         if way in bus_ways:
             covered[key].append(span)
             if "bus" in modes:
@@ -285,9 +326,18 @@ def compose(*, road_path: Path, pt_path: Path, output_path: Path, sumo_path: Pat
             counts["bus_connectors_covered"] += 1
             counts["bus_connectors_blocked"] += not _covered((start, end), permitted[key])
             continue
-        if (key[0] in uncertain or any(left < end and right > start for left, right in intervals)
-                or any(len(aliases[link.attrib[side]]) > 1 for side in _ORIGINAL)):
+        if key[0] in uncertain or any(len(aliases[link.attrib[side]]) > 1 for side in _ORIGINAL):
             counts["bus_connectors_unresolved"] += 1
+            continue
+        if any(left < end and right > start for left, right in intervals):
+            endpoints = link.attrib["from"], link.attrib["to"]
+            chain = _joined_chain((start, end), endpoints, key[1], directed[key], members)
+            if chain and all("bus" in _modes(edge) for edge in chain):
+                counts["bus_connectors_covered"] += 1
+                counts["bus_connectors_covered_via_junctions"] += 1
+            else:
+                counts["bus_connectors_unresolved"] += 1
+                counts["bus_connectors_blocked"] += bool(chain)
             continue
         loop = link.get("from") == link.get("to")
         for side in _ORIGINAL:
@@ -314,8 +364,16 @@ def compose(*, road_path: Path, pt_path: Path, output_path: Path, sumo_path: Pat
                 new_nodes[node] = original
             if railway in _TRACK:
                 _track_node(track_nodes, _TRACK[railway], original, node)
-    counts["shared_track_unresolved"] = sum(
-        not _covered(span, matched[key]) for key, entries in shared.items() for span, _ in entries)
+    for key, entries in shared.items():
+        for (span, railway), endpoints in entries.items():
+            if _covered(span, matched[key]):
+                continue
+            chain = _joined_chain(span, endpoints, key[1], directed[key], members)
+            if (key[0] not in uncertain and chain
+                    and all(shared_links.get(edge.attrib["id"]) == railway for edge in chain)):
+                counts["shared_track_covered_via_junctions"] += 1
+            else:
+                counts["shared_track_unresolved"] += 1
 
     # A crossing with the same OSM node is not a switch. Connect dedicated
     # track to roads only at the ends of explicitly shared track of this mode.
