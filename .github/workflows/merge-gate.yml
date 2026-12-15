@@ -1,0 +1,80 @@
+name: Merge gate
+
+# Decides, without calling any model, whether a pull request may merge without a person, and
+# merges those that may and are ready (ADR-0237, issue #797; docs/codebase/notes/merge-gate.md).
+# The rule is .github/merge-gate.yml, the decision scripts/merge_gate.py.
+#
+# The gate keeps no standing request: every run reads the pull request as it is then and merges
+# it only in that run, bound to the head commit it read. A run that fails, is cancelled or never
+# starts therefore merges nothing, and no trigger is needed for an event that can only make a
+# pull request less ready (a new commit, a new label), nor for one that starts a check or review
+# run of its own (opened, reopened, ready for review): that run wakes the gate when it has finished.
+#
+# Security: every trigger below runs THIS file and the script from main, with a secret, for a pull
+# request whose content is not trusted. The job therefore checks out main only, never the pull
+# request, hands event values to the script through the environment, never through a shell line,
+# and runs no code but the pinned checkout action and the script (no installed package).
+# tests/test_merge_gate.py pins all of this.
+#
+# Prerequisite: the secret MERGE_GATE_TOKEN (what it must be and where it lives:
+# docs/codebase/notes/merge-gate.md, "The token"). Without it the job only reports its decision
+# in the job summary.
+
+on:
+  # A finished check or review can make a waiting pull request ready.
+  workflow_run:
+    workflows:
+      - "Claude PR review"
+      - "Unit and integration tests"
+      - "Model registry / documentation check"
+    types: [completed]
+  # No pull_request_target trigger (edited description, removed label): GitHub blocks that event
+  # by default in public repositories, and all its runs ended in startup_failure (ADR-0237).
+  # For what starts no workflow: an edited description, a removed label, a review thread resolved
+  # by hand, a person's review.
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: "Pull request number to evaluate again"
+        required: true
+        type: number
+
+# No concurrency group on purpose. Runs hold no state between them, so two at once cannot harm
+# (the second finds the pull request merged), while a group would let one run displace another
+# that is still waiting, and its name would have to be built from values a fork chooses.
+
+permissions:
+  contents: read
+  pull-requests: read
+  actions: read
+  checks: read
+
+jobs:
+  evaluate:
+    # A check run on main itself belongs to no pull request. Every other finished run counts, also
+    # one a person dispatched on a branch: the gate waits for it, so it must be woken by it.
+    if: >-
+      github.event_name != 'workflow_run'
+      || github.event.workflow_run.head_branch != github.event.repository.default_branch
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    # Holds the token; its deployment branch rule admits main only, so a workflow on any other
+    # branch cannot read it.
+    environment: merge-gate
+    steps:
+      - name: Check out main (never the pull request)
+        # Pinned to a commit: this job holds a token that can merge. v4.4.0.
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - name: Evaluate
+        # The runner's own Python and the standard library only. The token is in the environment
+        # of this step alone.
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MERGE_GATE_TOKEN: ${{ secrets.MERGE_GATE_TOKEN }}
+          MERGE_GATE_PR: ${{ inputs.pr }}
+          MERGE_GATE_HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          MERGE_GATE_HEAD_REPOSITORY: ${{ github.event.workflow_run.head_repository.full_name }}
+        run: python3 scripts/merge_gate.py evaluate --apply

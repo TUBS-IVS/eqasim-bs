@@ -1,0 +1,45 @@
+dataset: fleet_emissions
+title: KBA fuel and emission codes for household engine variants
+provider: Kraftfahrt-Bundesamt, Flensburg
+vintage: "SV 2.2.1, 2026-09-15 and SV 1, 2025-03"
+geography: Germany
+crs: null
+roles:
+- derived_input
+used_by:
+- braunschweig.synthesis.vehicles.cars.household
+acquisition:
+  method: derived
+  script: scripts/build_fleet_emissions.py
+  source: |
+    Download the reviewed editions from the Kraftfahrt-Bundesamt.
+    https://www.kba.de/SharedDocs/Downloads/DE/SV/sv221_m1_schad_pdf.pdf?__blob=publicationFile
+    https://www.kba.de/SharedDocs/Downloads/DE/Statistik/SV/sv1_2025_03_pdf.pdf?__blob=publicationFile
+    Run python scripts/build_fleet_emissions.py --sv221 SV221.pdf --sv1 SV1.pdf
+    --output eqasim-data/data/braunschweig/kba/derived/fleet_emissions.json
+    with pypdfium2. Keep the two original PDFs for reproduction. Both SHA-256
+    digests, the source editions and reviewed registration limits are pinned
+    in braunschweig/data/kba/vehicle_emissions.py. The URLs may change content.
+    Review new editions before rebuilding. No network or PDF reader is needed
+    at synthesis time.
+storage:
+  expected_path: eqasim-data/data/braunschweig/kba/derived/fleet_emissions.json
+  committed: false
+  local_only: true
+verification:
+  verifier_entry: B29
+  notes: See ADR-0246, tests/test_kba_vehicle_emissions.py and tests/test_fleet_emissions.py.
+requirements:
+  synthesis: optional
+  matsim: not_needed
+  production: required
+licensing:
+  license: KBA source terms for the two published registers
+  restricted: true
+  redistribution: restricted
+  notes: Retain KBA attribution and edition. Keep the PDFs and derived snapshot local.
+limitations: |
+  One HSN, TSN, kW and fuel combination can have multiple emission codes.
+  Counts of type tests do not represent vehicle stock. The register includes
+  versions later than the 2024 reference year. See ADR-0246 for date checks
+  and handling of missing, exceptional and unreviewed codes.

@@ -6,8 +6,9 @@ This repository runs the advisory Claude PR review that TUBS-IVS shares in one p
 [TUBS-IVS/claude-pr-review](https://github.com/TUBS-IVS/claude-pr-review) (why central:
 [ADR-0176](../../decisions/ADR-0176-the-claude-pr-review-lives-in-one-public-repository-called-at-a-version-tag.md)).
 It posts one PR review with inline comments and keeps one summary comment per PR up to date. It is **not** a
-required check: it never blocks a merge and never replaces the
-[verification gate](../TESTING.md#required-agent-verification-gate). Nothing here touches model code or scientific
+required check: it never blocks a merge by a person and never replaces the
+[verification gate](../TESTING.md#required-agent-verification-gate). The [merge gate](merge-gate.md) waits for it
+before it merges a low-risk pull request without a person (ADR-0237). Nothing here touches model code or scientific
 output.
 
 The mechanism lives there, with its tests and the one description of how it works

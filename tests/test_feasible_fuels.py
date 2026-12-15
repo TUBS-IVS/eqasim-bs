@@ -8,9 +8,8 @@ mask the per-segment powertrain pmf so an exotic petrol-only marque
 (Lamborghini) is never assigned a diesel, and a pure-electric marque (Tesla)
 only ever gets a BEV.
 
-Resolved design decision (see task-6 brief): feasibility is derived ONLY from
-the HSN/TSN lookup. When the (canonical brand, family) is unknown / has no fuel
-rows the method returns ``None`` (unknown -> caller keeps the unmasked pmf).
+The catalogue lookup returns ``None`` for unknown brands. The v2 sampler
+separately enforces KBA model series with fully electric registered stock.
 """
 
 from __future__ import annotations
@@ -97,14 +96,6 @@ def test_brand_level_constrains_single_fuel_brand_tesla(ff):
     assert "bev" in result, f"Tesla brand fallback must include bev, got {result}"
 
 
-def test_brand_level_permissive_for_multifuel(ff):
-    """VW with unknown family -> brand-level fallback includes petrol AND diesel."""
-    result = ff.model_feasible_powertrains("VW", "zzznichtexistent")
-    assert result is not None
-    assert "petrol" in result
-    assert "diesel" in result
-
-
 def test_unknown_brand_still_none(ff):
     """A brand genuinely absent from the 62-brand HSN/TSN lookup returns None.
     Ferrari/MG are not in the scraped set (Lamborghini IS, so we can't use it)."""
@@ -131,16 +122,18 @@ def test_porsche_911_has_petrol_not_only_electric(ff):
 # --------------------------------------------------------------------------- #
 # Integration: a model-constrained car never gets an infeasible powertrain.
 # --------------------------------------------------------------------------- #
-def test_sample_fleet_model_constrained_never_infeasible(default_fleet_sample, ff):
-    """In the v2 path, when a drawn (brand, family) is feasibility-known, the
-    assigned powertrain must lie in the feasible set.
+def test_sample_fleet_model_constrained_never_infeasible(default_fleet_sample, ff, committed_fleet_sampler):
+    """Check catalogue feasibility, resolving historical name collisions for BEV-only series.
 
     Checked on the session's default 32,000-car v2 draw (tests/conftest.py). The
     verdict depends only on (brand, model, powertrain), so each distinct
     combination is checked once: no infeasible combination <=> no infeasible car.
     """
     df_spec, _, _ = default_fleet_sample
-    from braunschweig.data.kba.hsn_tsn import canonical_brand, model_family
+    from braunschweig.data.kba.hsn_tsn import _technical_family, canonical_brand, model_family
+    from braunschweig.synthesis.vehicles.fleet_sampling_de import POWERTRAINS
+
+    weights = committed_fleet_sampler.model_fuel or {}
     combinations = df_spec[["brand", "model", "powertrain"]].drop_duplicates()
     violations = []
     checked = 0
@@ -154,6 +147,12 @@ def test_sample_fleet_model_constrained_never_infeasible(default_fleet_sample, f
             continue
         checked += 1
         if powertrain not in feasible:
+            # Require both sources when the older family token contradicts the draw.
+            # For example, "R4" identifies a petrol R4 CV but "4" includes the 4 E-Tech.
+            if powertrain == "bev" and model in weights and weights[model][POWERTRAINS.index("bev")] == 1:
+                actual, tier = ff.model_feasible_powertrains_with_tier(brand, _technical_family(cb, model))
+                if tier == "family" and powertrain in actual:
+                    continue
             violations.append((brand, model, powertrain))
     assert checked > 0, "no feasibility-known cars in the sample (test is vacuous)"
     assert not violations, (

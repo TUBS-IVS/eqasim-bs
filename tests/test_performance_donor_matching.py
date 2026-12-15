@@ -425,6 +425,7 @@ def test_completed_donor_execute_forwards_matching_performance_flag(
             "braunschweig.population.popsim.donor_match_student_fallback_warn_share": None,
             "braunschweig.performance.donor_matching": precompute_matching,
             "mid_passenger_availability": passenger_availability_enabled,
+            "household_driver_preference_enabled": False,
         }
 
         def config(self, key):

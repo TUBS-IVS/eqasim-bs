@@ -100,6 +100,7 @@ def test_execute_runs_the_plan_check_last_and_only_when_enabled(monkeypatch):
                             prepare.PARKING_KEY: False, C.KEY_ENABLED: enabled,
                             I.KEY_ENABLED: False,
                    "braunschweig.frozen_pt_walk_lift.enabled": False,
+                   "household_vehicle_sharing_enabled": False,
                    LOOP_KEY: False}
 
         def config(self, key):
@@ -129,6 +130,7 @@ def test_execute_writes_the_parking_inputs_before_the_plan_check(monkeypatch):
         _values = {**_REACH_VALUES, prepare.VRB_FARES_KEY: True, "cordon_enabled": False, "freight_enabled": False,
                    prepare.PARKING_KEY: True, C.KEY_ENABLED: True, I.KEY_ENABLED: False,
                    "braunschweig.frozen_pt_walk_lift.enabled": False,
+                   "household_vehicle_sharing_enabled": False,
                    LOOP_KEY: False}
 
         def config(self, key):
@@ -155,6 +157,7 @@ def test_execute_skips_the_walk_fallback_stamp_guard_when_the_plan_check_is_disa
         _values = {**_REACH_VALUES, prepare.VRB_FARES_KEY: True, "cordon_enabled": False, "freight_enabled": False,
                    prepare.PARKING_KEY: False, C.KEY_ENABLED: False, I.KEY_ENABLED: False,
                    "braunschweig.frozen_pt_walk_lift.enabled": False,
+                   "household_vehicle_sharing_enabled": False,
                    LOOP_KEY: False}
 
         def config(self, key):
@@ -189,6 +192,7 @@ def test_execute_runs_the_frozen_pt_walk_lift_after_the_cut_and_before_the_plan_
             self._values = {**_REACH_VALUES, prepare.VRB_FARES_KEY: True, "cordon_enabled": True, "freight_enabled": False,
                             prepare.PARKING_KEY: False, C.KEY_ENABLED: True, I.KEY_ENABLED: False,
                             "braunschweig.frozen_pt_walk_lift.enabled": enabled,
+                            "household_vehicle_sharing_enabled": False,
                             LOOP_KEY: False}
 
         def config(self, key):
@@ -299,6 +303,7 @@ class _ReachContext:
         self._tmp_path = tmp_path
         self._values = {**_REACH_VALUES, prepare.VRB_FARES_KEY: True, "cordon_enabled": False,
                         "freight_enabled": False, prepare.PARKING_KEY: False, C.KEY_ENABLED: True,
+                        "household_vehicle_sharing_enabled": False,
                         I.KEY_ENABLED: True, L.KEY_ENABLED: True, LOOP_KEY: False, **overrides}
 
     def config(self, key):

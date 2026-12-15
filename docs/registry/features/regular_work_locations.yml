@@ -13,7 +13,7 @@ description: >-
   braunschweig.synthesis.regular_locations (roles, fixed_workplace, work_allocation; schema and files in output);
   the stage braunschweig.synthesis.regular_locations.stage assembles it. Written by synthesis.output as a sink: the
   trips, plans, shift classes and the simulation are untouched. scripts/regular_work_site_comparison.py compares the
-  register with the plans of one site. ADR-0233 extends the register with an independent education membership
+  register with the plans of one site. ADR-0257 extends the register with an independent education membership
   for residents and modelled student in-commuters.
 stages:
 - braunschweig.synthesis.regular_locations.stage

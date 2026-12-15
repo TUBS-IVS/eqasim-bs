@@ -1,4 +1,4 @@
-# ADR-0233 · 2026-12-12 · Keep regular education memberships independently of the modelled day
+# ADR-0257 · 2026-12-12 · Keep regular education memberships independently of the modelled day
 
 - **Status:** Active, local implementation. Issue #203, extending ADR-0223.
 - **Scope:** Resident Kita, school, vocational and university memberships, and modelled university in-commuters.

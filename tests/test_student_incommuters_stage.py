@@ -243,6 +243,7 @@ def test_injection_produces_education_incommuters():
     ctx._stages["braunschweig.data.inkar.household_income"], _, _ = household_income._load(
         income, "latest", population)
     frames = si.execute(ctx)
+    assert frames["donor_draw"]["n_without_kreis_scale"] == 0
     # enrollment 1000*0.5 = 500, residents 2 -> 498 in-commuters.
     assert len(frames["persons"]) == 498
     assert (frames["activities"]["purpose"] == "education").any()

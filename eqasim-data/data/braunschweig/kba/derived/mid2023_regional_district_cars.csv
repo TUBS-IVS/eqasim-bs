@@ -1,0 +1,11 @@
+# MiD 2023 Grossraum Braunschweig V2, infas 7555, September 2025, vehicles A6 (holder) and A8 (parking), PDF pages 285 and 288.
+# Source SHA256 4d5502827403fd7b33941fefdcad55f7f467d617be0b80dfb1aad190dc01c9f2. Published rounded aggregates only. Effective household counts unavailable.
+kreis_ags5,weighted_n,raw_n,private_parking_pct,private_holder_pct,company_holder_pct
+03101,205,410,53,86,13
+03102,66,371,64,84,11
+03103,56,226,65,94,5
+03151,225,304,90,90,7
+03153,160,361,76,93,7
+03154,153,312,82,89,8
+03157,129,312,85,90,10
+03158,142,228,84,96,4

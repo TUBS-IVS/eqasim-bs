@@ -46,6 +46,10 @@ MERGE_SUFFIXES = ("_weg", "_x", "_y", "_hh", "_person", "_child", "_seed", "_sch
 OTHER_MID_FILE_READS = {
     # run.MID_COLUMNS reads BASISAUF from the MiD households file (MiD2023_Haushalte.csv).
     Path("braunschweig", "analysis", "popsim_batch_diagnostics", "run.py"): frozenset({"BASISAUF"}),
+    # load_mid_attributes reads driver evidence from MiD2023_Personen.csv.
+    Path("braunschweig", "popsim", "mid", "donor.py"): frozenset({"P_FS_PKW", "PROXY_01"}),
+    # The vehicle age calculation uses the survey year in MiD2023_Autos.csv.
+    Path("scripts", "build_mid_age_by_area_holder.py"): frozenset({"ST_JAHR"}),
 }
 
 

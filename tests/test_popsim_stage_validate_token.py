@@ -184,6 +184,12 @@ def _context(data_path=_DATA_ROOT, popsimprep_dir="environments/populationsim",
 _CONTEXT = _context()
 
 
+@pytest.fixture(scope="module")
+def baseline_token():
+    """Token of the unmodified stage. Each change and its reversal still call validate()."""
+    return stage.validate(_CONTEXT)
+
+
 def _discovered_submodule_names(package_name: str) -> list[str]:
     """Dotted names of every direct submodule of ``package_name``.
 
@@ -219,13 +225,13 @@ def _covered_module_names() -> set[str]:
 # token shape and stability
 # ---------------------------------------------------------------------------
 
-def test_validate_returns_a_stable_structured_token():
+def test_validate_returns_a_stable_structured_token(baseline_token):
     """Two calls must return the SAME structured token (``format`` 2, one digest per module).
 
     An unstable token would devalidate the cached stage output on every run,
     which is as wrong as never devalidating it.
     """
-    first = stage.validate(_CONTEXT)
+    first = baseline_token
     second = stage.validate(_CONTEXT)
 
     assert first == second
@@ -234,7 +240,7 @@ def test_validate_returns_a_stable_structured_token():
     assert all(len(digest) == 64 and set(digest) <= HEX_DIGITS for digest in first["modules"].values())
 
 
-def test_validate_covers_exactly_the_listed_modules():
+def test_validate_covers_exactly_the_listed_modules(baseline_token):
     """The token must hold one digest per module of BOTH listed sets, and nothing else.
 
     ``_HELPER_MODULES`` (module objects) and ``_DEFERRED_HELPER_MODULE_NAMES`` (dotted
@@ -245,50 +251,38 @@ def test_validate_covers_exactly_the_listed_modules():
     expected = {module.__name__ for module in stage._HELPER_MODULES} | {
         importlib.import_module(name).__name__ for name in stage._DEFERRED_HELPER_MODULE_NAMES}
 
-    assert set(stage.validate(_CONTEXT)["modules"]) == expected
+    assert set(baseline_token["modules"]) == expected
 
 
 # ---------------------------------------------------------------------------
 # the token must react to a helper source change
 # ---------------------------------------------------------------------------
 
-@pytest.mark.parametrize("target_module_name", (
-    "braunschweig.popsim.stage.controls_builder",  # this package's submodule
-    "braunschweig.popsim.mid.donor",               # a mid helper module
-    "braunschweig.popsim.mid.seed_loading",        # the biggest mid helper
-    "braunschweig.popsim.mid",                     # the mid package __init__
-))
-def test_validate_token_changes_when_a_listed_helper_source_changes(
-        monkeypatch, target_module_name):
-    """A changed helper source must change the token (the helper trap).
+def _assert_isolated_source_changes(monkeypatch, baseline_token, targets):
+    """Edit each helper alone. The next probe also checks that the previous digest recovered."""
+    original_source = inspect.getsource
+    baseline = baseline_token["modules"]
+    for target in targets:
+        def edited_source(module):
+            source = original_source(module)
+            return source + "\nZ_PROBE = 1\n" if module is target else source
 
-    ``inspect.getsource`` is monkeypatched for exactly ONE listed module and
-    delegates to the real implementation for all others, so this simulates an
-    edit to that helper without touching any file on disk.
-    """
-    baseline_token = stage.validate(_CONTEXT)
-    target_module = next(
-        module for module in stage._HELPER_MODULES
-        if module.__name__ == target_module_name
-    )
+        with monkeypatch.context() as patch:
+            patch.setattr(inspect, "getsource", edited_source)
+            changed = stage.validate(_CONTEXT)
+        digests = changed["modules"]
+        assert changed == {**baseline_token, "modules": digests}
+        assert digests.keys() == baseline.keys()
+        assert {name for name in baseline if digests[name] != baseline[name]} == {target.__name__}
 
-    real_getsource = inspect.getsource
-
-    def fake_getsource(object_):
-        if object_ is target_module:
-            return real_getsource(object_) + "\nZ_PROBE = 1\n"
-        return real_getsource(object_)
-
-    monkeypatch.setattr(inspect, "getsource", fake_getsource)
-    changed_token = stage.validate(_CONTEXT)
-
-    assert changed_token != baseline_token
-    differing = {name for name in baseline_token["modules"]
-                 if changed_token["modules"][name] != baseline_token["modules"][name]}
-    assert differing == {target_module_name}
-
-    monkeypatch.undo()
     assert stage.validate(_CONTEXT) == baseline_token
+
+
+def test_validate_token_changes_when_a_listed_helper_source_changes(monkeypatch, baseline_token):
+    by_name = {module.__name__: module for module in stage._HELPER_MODULES}
+    names = ("braunschweig.popsim.stage.controls_builder", "braunschweig.popsim.mid.donor",
+             "braunschweig.popsim.mid.seed_loading", "braunschweig.popsim.mid")
+    _assert_isolated_source_changes(monkeypatch, baseline_token, [by_name[name] for name in names])
 
 
 def _project_with_locked_commit(tmp_path, commit):
@@ -324,9 +318,8 @@ def test_validate_raises_when_the_project_has_no_usable_lock(tmp_path):
         stage.validate(_context(popsimprep_dir=tmp_path))
 
 
-def test_a_comment_edit_to_a_helper_keeps_the_token(monkeypatch):
+def test_a_comment_edit_to_a_helper_keeps_the_token(monkeypatch, baseline_token):
     """A comment-only edit of a listed helper must NOT devalidate the stage (the point of #344)."""
-    baseline_token = stage.validate(_CONTEXT)
     target_module = stage._HELPER_MODULES[0]
     real_getsource = inspect.getsource
 
@@ -358,36 +351,10 @@ def test_deferred_helper_modules_are_all_importable():
         assert inspect.getsource(module).strip(), f"no source for {module_name}"
 
 
-@pytest.mark.parametrize("target_module_name", REPRESENTATIVE_DEFERRED_MODULE_NAMES)
-def test_validate_token_changes_when_a_deferred_helper_source_changes(
-        monkeypatch, target_module_name):
-    """A changed DEFERRED dependency's source must change the token too.
-
-    These modules are not imported at module level by this package -- ``control_spec``
-    in particular owns the control catalog, so an edit there changes the stage's
-    controls without changing this file. One name per kind of entry; that no name
-    falls out of the hashed loop is pinned by the order test above.
-    """
-    baseline_token = stage.validate(_CONTEXT)
-    target_module = importlib.import_module(target_module_name)
-
-    real_getsource = inspect.getsource
-
-    def fake_getsource(object_):
-        if object_ is target_module:
-            return real_getsource(object_) + "\nZ_PROBE = 1\n"
-        return real_getsource(object_)
-
-    monkeypatch.setattr(inspect, "getsource", fake_getsource)
-    changed_token = stage.validate(_CONTEXT)
-
-    assert changed_token != baseline_token
-    differing = {name for name in baseline_token["modules"]
-                 if changed_token["modules"][name] != baseline_token["modules"][name]}
-    assert differing == {target_module_name}
-
-    monkeypatch.undo()
-    assert stage.validate(_CONTEXT) == baseline_token
+def test_validate_token_changes_when_a_deferred_helper_source_changes(monkeypatch, baseline_token):
+    names = REPRESENTATIVE_DEFERRED_MODULE_NAMES
+    assert set(names) <= set(stage._DEFERRED_HELPER_MODULE_NAMES)
+    _assert_isolated_source_changes(monkeypatch, baseline_token, [importlib.import_module(name) for name in names])
 
 
 def test_deferred_names_do_not_duplicate_the_module_level_helpers():
@@ -650,7 +617,7 @@ def data_copy(tmp_path):
     return tmp_path
 
 
-def test_validate_token_follows_committed_data_file_content_not_line_endings(data_copy):
+def test_validate_token_follows_committed_data_file_content_not_line_endings(data_copy, baseline_token):
     """A changed committed table must devalidate a warm cache; a CRLF checkout must not.
 
     Without the ``files`` part, editing a Kreis target CSV left the token unchanged and a warm
@@ -662,7 +629,7 @@ def test_validate_token_follows_committed_data_file_content_not_line_endings(dat
     baseline = stage.validate(_context(data_copy))
 
     assert set(target_relpaths) <= set(baseline["files"])
-    assert baseline == stage.validate(_CONTEXT)
+    assert baseline == baseline_token
 
     target = data_copy / target_relpaths[0]
     lf_text = target.read_bytes().replace(b"\r\n", b"\n")
@@ -710,7 +677,7 @@ def test_validate_raises_naming_a_missing_committed_data_file(data_copy, relpath
         stage.validate(_context(data_copy))
 
 
-def test_validate_token_follows_the_popsim_settings_file(tmp_path):
+def test_validate_token_follows_the_popsim_settings_file(tmp_path, baseline_token):
     """The settings file (tolerances, iterations, weight bounds) lives outside the repository.
 
     Its path is a config value, but an edit of its CONTENT under the same path left the token
@@ -719,7 +686,7 @@ def test_validate_token_follows_the_popsim_settings_file(tmp_path):
     settings = tmp_path / "settings.yaml"
     settings.write_bytes(_SETTINGS.read_bytes())
     baseline = stage.validate(_context(settings_path=settings))
-    assert baseline == stage.validate(_CONTEXT)
+    assert baseline == baseline_token
 
     settings.write_bytes(_SETTINGS.read_bytes().replace(b"100", b"50"))
     assert stage.validate(_context(settings_path=settings)) != baseline

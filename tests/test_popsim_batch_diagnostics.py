@@ -35,9 +35,17 @@ from braunschweig.popsim.control_groups import (  # noqa: E402
     CONTROL_GROUPS, group_targets, unmatched_controls)
 
 
+@pytest.fixture(scope="module")
+def batch_template(tmp_path_factory):
+    """Write the default CSVs and HDF5 checkpoints once per module."""
+    return build_work_dir(tmp_path_factory.mktemp("batch_template"))
+
+
 @pytest.fixture
-def work_dir(tmp_path):
-    return build_work_dir(tmp_path)
+def work_dir(batch_template, tmp_path):
+    # Tests edit or remove inputs in place. Keep each batch private.
+    shutil.copytree(batch_template / "batch_000", tmp_path / "batch_000")
+    return tmp_path
 
 
 def test_household_incidence_counts_persons_per_household(work_dir):

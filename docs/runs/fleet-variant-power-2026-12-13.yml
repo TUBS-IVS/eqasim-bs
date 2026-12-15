@@ -1,0 +1,95 @@
+id: fleet-variant-power-2026-12-13
+date: '2026-12-13'
+repository:
+  commit: 789ea07e704116a5009d8718f48f1a6c1c951dd3
+  branch: feature/i316-variant-age-power
+  notes: Baseline before the local ADR-0242 implementation. The paired run used this base plus the implementation in the branch containing this record.
+configuration:
+  base: configs/base_bs.yml
+  overlays: []
+  notes: |
+    Direct household stage with tests/test_run_fleet_stage.py::_stub settings,
+    seed 1234 and 2000 copies. The only difference between arms is
+    fleet_variant_age_power_enabled. The stub supplies the settings directly.
+    Existing weak power conditioning, strict matching and regional contrast
+    remain active. The regional contrast is evaluated on the whole drive stock.
+sampling:
+  rate: unknown
+  scope: Synthetic homes in Braunschweig, Salzgitter and Goslar
+  notes: |
+    Four repeated household profiles give 8000 cars. Exclude 2000 default
+    routing vehicles. The profiles are deliberately small and unrepresentative.
+pipeline:
+  targets:
+  - braunschweig.synthesis.vehicles.cars.household
+  notes: Direct execute calls with local KBA tables, catalogue and MiD aggregates.
+classification:
+- ab_test
+- calibration
+status:
+  execution: completed
+  notes: The test profiles trigger the motorhome holder-age drift warning and elevated parking fallback. Neither quantity is a calibration outcome here.
+source: python scripts/compare_fleet_variant_power.py --mid-path PATH --seed 1234 --copies 2000
+environment: Windows, eqasim Python 3.10.10
+validation:
+- metric: |
+    Absolute mean kW error and total variation by age band and drive. Weight
+    each cell by simulated stock across 4714 petrol and 2236 diesel cars.
+  reference: |
+    MiD 2023 B1 Autos (mid2023_b1). Screen as in fleet_variant_power, then
+    compare all eligible responses weighted by A_GEW, including bins below
+    the calibration support threshold. Total variation is half the sum of
+    absolute share differences over five classes split at 65, 100, 130, 180 kW.
+  result: |
+    Mean absolute error fell from 11.865 to 5.394 kW. Total variation fell
+    from 13.082% to 5.951%. National means were 88.903 kW for petrol and
+    108.807 kW for diesel. In the under-five band, petrol moved from
+    100.369 to 103.897 kW against 103.711 and diesel from 109.148 to
+    122.488 kW against 122.055. For diesel aged 30+ the simulated mean
+    remained 102.077 kW against 67.107 and total variation increased
+    from 61.615% to 69.308% (13 simulated vehicles).
+  artifact: scripts/compare_fleet_variant_power.py
+  notes: National calibration fit on the response base. No independent validation.
+- metric: Mean engine kW and share at or above 100 kW by drive including weak matches
+  reference: |
+    Regional MiD 2023 V2 A7.2, Grossraum Braunschweig page 287
+    (mid2023_regional_report). Means are 85.6 kW petrol and 108.2 kW diesel.
+    Valid rounded shares from mid2023_regional_power are 26/97 and 62/96.
+  result: |
+    Petrol moved from 101.379 to 94.505 kW and from 39.266% to 32.372%
+    against 26.804%. Diesel moved from 108.513 to 112.349 kW and from
+    59.347% to 65.429% against 64.583%. Both threshold errors decreased.
+    Diesel mean error increased from 0.313 to 4.149 kW.
+  artifact: eqasim-data/data/braunschweig/kba/derived/mid2023_regional_power.csv
+  notes: The regional odds adjustment was accepted for petrol and rejected for diesel. Regional means were read from the restricted report, independently of the threshold computation.
+features:
+  note: fleet_variant_age_power changes 6385 catalogue keys. All 32 non-engine columns and match tiers were identical.
+artifacts:
+- scripts/compare_fleet_variant_power.py
+- scripts/build_fleet_variant_power.py
+issues:
+- '#316'
+decisions:
+- ADR-0242
+notes: |
+  OFF CSV SHA-256 0dca02e2e97c912cb90f694c259c71dbdf2a937ac3194ca220cfe428fc17d069
+  equals the pre-edit CSV, including placeholders. ON CSV SHA-256
+  5d9565c93e443630b0e86a6471c4422720c19665f65dfbeb97e1d9c245a0da7c.
+  FZ 6.1 supplied 63260 keys. SV 4.2 yielded 35043 code and rating triples.
+  Of 27584 retained periods, 9 matched an engine, 174 a generation and
+  27401 used assignment years. There were 101 supported survey cells including
+  pooled ages. Of 7554 exact matches, 6748 had stock and interval overlap.
+  These comprised 26 engine periods, 226 generation periods and 6496 proxies.
+  The original draw remained in 794 age conflicts and 12 missing-stock or
+  missing-date cases. Among 5110 adjustable cases, 4720 used age-specific
+  targets and 390 pooled ages. Another 629 had fixed classes, 119 lacked
+  targets and 890 had other drives. The 446 weak matches remained under
+  ADR-0239. Of 114 Golf cars younger than five years, the number assigned a
+  Golf I fell from six to zero. One Golf VI remained. All nine Golf cars
+  aged 30+ selected generations I to III. Documented plug-in peaks covered
+  55/386 BEVs and 37/168 PHEVs after weighting versus 61 and 39 before.
+  Input SHA-256:
+  B1 e36130ba56bc717e8d73aa7af23caef59cb4fc863fc4d8bd20d52a9dd4a257c4
+  catalogue dcf59da5a7e5965ae8e7f94a2500048388f20356ae62b5e8b10739f3def6f5a1
+  FZ6 7507aee71c5ad9713a77937b82480b51f96c6df16b9c09df61014c7df882c13e
+  SV42 cebc672913b49944535a6ac6b35b6aa28b658259abd8ecd21959d32042684b27

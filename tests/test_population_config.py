@@ -1,6 +1,6 @@
 """Phase 1 contract tests for the population.method switch.
 
-Covers the fail-fast config validator, the producer selector, and the shared
+Covers the fail-fast config validator and the shared
 output-schema contract. All are pure (no data, no pipeline run), so they run in
 the default unit-test gate.
 """
@@ -11,7 +11,6 @@ import pytest
 
 from braunschweig.population import config as cfg
 from braunschweig.population import schema
-from braunschweig.population import selector
 from braunschweig.population.methods import (
     DEFAULT_POPULATION_METHOD,
     POPSIM_MID,
@@ -139,28 +138,6 @@ def test_require_paths_exist_passes_when_present(tmp_path):
     }
     result = cfg.validate_population_config(config, require_paths_exist=True)
     assert result.mid_raw_path == str(mid_dir)
-
-
-# ---------------------------------------------------------------------------
-# Producer selector
-# ---------------------------------------------------------------------------
-
-def test_popsim_open_resolves_to_popsim_stage():
-    """Phase 3: popsim_open is now wired and must resolve to braunschweig.popsim.stage.
-
-    Before Phase 3 this test expected PopulationMethodNotImplemented.  Now that
-    popsim_open is wired (same stage as popsim_mid, source="entd" config key), the
-    selector must return the stage name without raising.
-    """
-    producer = selector.resolve_population_producer(POPSIM_OPEN)
-    assert producer == "braunschweig.popsim.stage", (
-        f"popsim_open must resolve to 'braunschweig.popsim.stage', got {producer!r}"
-    )
-
-
-def test_selector_rejects_unknown_method():
-    with pytest.raises(ValueError):
-        selector.resolve_population_producer("nonsense")
 
 
 # ---------------------------------------------------------------------------

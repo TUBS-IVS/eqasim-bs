@@ -989,6 +989,8 @@ config:
   vehicles_method: household
   fleet_model_enabled: true
   fleet_model_brands: true
+  # Only BEV if the KBA BEV count equals the complete model-series stock.
+  fleet_kba_bev_only_enabled: true
   fleet_hsn_tsn_attributes: true
   # Fleet realism upgrade (issue #277, ADR-0081..ADR-0086). Stated explicitly here
   # even though configure() registers the same defaults: the resolved canonical
@@ -997,6 +999,43 @@ config:
   fleet_ev_income_tilt: true
   fleet_euro6_substage: true
   fleet_wohnmobile_age_tilt: true
+  # Resident fleet enrichment (#316). Power conditioning requires HSN/TSN
+  # matching. Residential attributes never change the stock or destination fees.
+  fleet_holder_enabled: true
+  fleet_area_age_enabled: true
+  fleet_power_conditioning_enabled: true
+  fleet_regional_power_enabled: true
+  # Match compatible catalogue variants and separate plug-in peak/system kW from survey answers.
+  fleet_strict_engine_matching_enabled: true
+  # Within exact family/fuel matches, prefer age-compatible FZ 6 stock
+  # and condition petrol/diesel engine classes on MiD 2023 B1.
+  fleet_variant_age_power_enabled: true
+  # Match sampled models to final ages within district, segment and drive
+  # with reviewed periods and electrified KBA fuel codes.
+  fleet_model_age_matching_enabled: true
+  # Balance power classes across segments within each petrol/diesel age band.
+  fleet_power_age_margins_enabled: true
+  # Join locally prepared ADAC offering dates and unambiguous system ratings.
+  fleet_adac_catalogue_enabled: true
+  # Match official fuels before engine selection and reconcile Euro groups within stock.
+  fleet_kba_emissions_enabled: true
+  # Allow dated Euro label exchanges across age bands within the same stock.
+  fleet_euro_cross_age_enabled: true
+  # Consider dated variants of the same family, fuel and rated kW when exchanging Euro labels.
+  fleet_euro_variant_exchange_enabled: true
+  # Fit dated model variants, age bands and Euro labels within calibrated MiD and KBA counts.
+  fleet_joint_age_power_euro_enabled: true
+  # Prepare candidate HBEFA 5.1 keys in the inventory only. MATSim keeps the active keys.
+  fleet_hbefa_detail_enabled: true
+  fleet_home_parking_charging_enabled: true
+  # Apply regional MiD V2 A8, A9 and H10 margins before the paired parking and access draws.
+  fleet_regional_parking_charging_enabled: true
+  fleet_district_parking_enabled: true
+  fleet_socket_location_unknown_enabled: true
+  # Experimental C1 needs the paired Java release. A restricted comparison
+  # of usual-use bands is opt-in and carries no approved positive coefficient.
+  household_vehicle_sharing_enabled: false
+  household_driver_preference_enabled: false
   # Per-Gemeinde BEV-vs-PHEV composition (issue #317, ADR-0125). The 2026
   # per-Gemeinde EV source publishes only the COMBINED electric share, so
   # ADR-0086 had to tilt both electric powertrains by one factor; this restores
