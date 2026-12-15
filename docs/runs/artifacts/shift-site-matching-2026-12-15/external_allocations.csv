@@ -11,3 +11,9 @@ peine,hospital,88,23,10,4,38
 optimal,city,19130,2450,1394,383,243
 optimal,plant,9365,1836,1178,318,172
 optimal,hospital,88,22,10,4,38
+campus_legacy,city,19130,2449,1397,381,1531
+campus_legacy,plant,9365,1827,1177,316,381
+campus_legacy,hospital,88,22,11,4,39
+campus,city,19130,2455,1393,383,1360
+campus,plant,9365,1835,1177,319,406
+campus,hospital,88,22,11,4,3

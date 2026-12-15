@@ -18,7 +18,7 @@ old = Path(os.environ["OLD"])
 cache = old.parent / "cache"
 arm = sys.argv[1]
 folder = Path(arm).resolve()
-assert arm in ("pr792", "peine", "optimal")
+assert arm in ("pr792", "peine", "optimal", "campus_legacy", "campus")
 folder.mkdir(exist_ok=False)
 base = yaml.safe_load(Path("configs/base_bs.yml").read_text())
 cfg = base["config"]
@@ -84,8 +84,12 @@ if arm != "pr792":
     cfg["braunschweig.shift_days.excluded_site_buildings"] = yaml.safe_load(Path("model.yml").read_text())[
         "config"
     ]["braunschweig.shift_days.excluded_site_buildings"]
+    if arm in ("campus_legacy", "campus"):
+        cfg["braunschweig.shift_days.excluded_site_buildings"].extend(
+            ["DENIAL01000051ld", "DENIAL9100005LI9", "DENIAL9100005Na5"]
+        )
     cfg["braunschweig.shift_days.exchange_sensitivity_weights"] = []
-    cfg["braunschweig.shift_days.optimize_reservations"] = arm == "optimal"
+    cfg["braunschweig.shift_days.optimize_reservations"] = arm in ("optimal", "campus")
     r.run(PL)
     # Retain aggregate per-cell counts from the applied exchange for diagnosis.
     exchange = EX._exchange.exchange_pairs

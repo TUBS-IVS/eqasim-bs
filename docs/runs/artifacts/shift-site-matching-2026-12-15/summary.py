@@ -28,7 +28,7 @@ survey = V.surveyed_districts(
 )
 summary = []
 cuts = []
-for arm in ["archive", "pr792", "peine", "optimal"]:
+for arm in ["archive", "pr792", "peine", "optimal", "campus_legacy", "campus"]:
     same = arm in ("archive", "pr792")
     base = Path(arm)
     path = (

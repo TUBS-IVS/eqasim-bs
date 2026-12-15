@@ -39,7 +39,7 @@ from braunschweig.synthesis.shift_days.resident_class_shares_stage import (
     residents_at_work,
 )
 
-for arm in ("archive", "pr792", "peine", "optimal"):
+for arm in ("archive", "pr792", "peine", "optimal", "campus_legacy", "campus"):
     baseline = arm in ("archive", "pr792")
     base = Path(arm)
     work = (get("workplace_exchange_stage") if baseline else pd.read_pickle(base / "work.p"))[0]

@@ -56,16 +56,27 @@ f = f.merge(places.place_weights(pl, par["weights"]), on="location_id", how="lef
 assert (f.person_id == old.person_id).all()
 
 import os
+import sys
 
 folder = Path(os.environ["RUN"])
-cells = pd.read_csv(folder / "optimal/reservations.csv")
+if sys.argv[1:] not in ([], ["campus"]):
+    raise ValueError("use no argument for Peine or campus for all sites")
+campus = bool(sys.argv[1:])
+
+cells = pd.read_csv(folder / ("campus" if campus else "optimal") / "reservations.csv")
 site = "vw_wolfsburg_stammwerk"
 rr = cells[
     (cells.shift_class == "late") & (cells.site_id == site) & ~cells.cell.str.startswith("03103")
 ].set_index("cell")
+oldslots = pd.read_csv(folder / ("campus_legacy" if campus else "peine") / "reservations.csv")
+assert cells.drop(columns="paired").equals(oldslots.drop(columns="paired"))
+oldslots = oldslots[
+    (oldslots.shift_class == "late") & (oldslots.site_id == site) & ~oldslots.cell.str.startswith("03103")
+].set_index("cell")
 prep = ex.prepare_workers(f, **kw)
 prep = prep[~prep.cell.str.startswith("03103")]
 rows = []
+conditions = []
 for cell, group in prep.groupby("cell"):
     own = group.work_time_class.eq("late")
     vw = group.site_id.eq(site)
@@ -98,19 +109,41 @@ for cell, group in prep.groupby("cell"):
             )
 
         fit = compatible(a, b) & compatible(b, a).T
+        if cell in rr.index and row["band"] == 1 and label == "vw":
+            distances = ex.commute_distance_km(
+                a.home_x.to_numpy()[:, None],
+                a.home_y.to_numpy()[:, None],
+                b.work_x.to_numpy(),
+                b.work_y.to_numpy(),
+                kw["detour_factor"],
+            )
+            row["over_25"] = int((distances >= 25).all(axis=1).sum())
         row[label + "_max"] += int(
             (maximum_bipartite_matching(csr_matrix(fit), perm_type="column") >= 0).sum()
         )
     if cell in rr.index:
         slot = rr.loc[cell]
         row.update(
-            reserved=int(slot.drawn), served=int(slot.paired), upper=min(row["vw_max"], int(slot.drawn))
+            reserved=int(slot.drawn),
+            legacy=int(oldslots.at[cell, "paired"]),
+            served=int(slot.paired),
+            upper=min(row["vw_max"], int(slot.drawn)),
         )
+        if row["band"] == 1:
+            conditions.append({"origin_zone": cell.split("|")[0], "side": cell.split("|")[-1], **row})
     rows.append(row)
 r = pd.DataFrame(rows).fillna(0).astype(int)
-print(r.groupby("origin").sum().drop(columns="band").to_string())
-print(r.groupby("band").sum().drop(columns="origin").to_string())
-print(r.drop(columns=["band", "origin"]).sum().to_dict())
-for key, other in (("origin", "band"), ("band", "origin")):
-    r.groupby(key).sum().drop(columns=other).to_csv(folder / f"bounds_by_{key}.csv")
 assert (r.upper >= r.served).all() and r.reserved.sum() == 2048
+for key, other in (("origin", "band"), ("band", "origin")):
+    by = r.groupby(key).sum().drop(columns=other)
+    print(by.to_string())
+    if campus:
+        by.to_csv(folder / f"campus_bounds_by_{key}.csv")
+    else:
+        by.drop(columns=["over_25", "legacy"]).to_csv(folder / f"bounds_by_{key}.csv")
+test = pd.DataFrame(conditions).fillna(0).sort_values("origin_zone")
+test["over_25"] = test.over_25.astype(int)
+if campus:
+    test.to_csv(folder / "campus_band.csv", index=False)
+print(test.nlargest(4, "reserved").to_string(index=False))
+print(r.drop(columns=["band", "origin"]).sum().to_dict())

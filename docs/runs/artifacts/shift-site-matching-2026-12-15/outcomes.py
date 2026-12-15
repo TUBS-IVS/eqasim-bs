@@ -56,3 +56,58 @@ delta = records.pivot(index=["site_id", "shift_class"], columns="arm", values="p
 change = delta.optimal - delta.peine
 print("deltas", (change < 0).sum(), (change == 0).sum(), (change > 0).sum(), change.sum())
 print(change.nsmallest(4))
+
+# Matched comparison after all four exclusions.
+
+
+rows = []
+sheets = []
+for arm in ("campus_legacy", "campus"):
+    a = Path(arm) / "output/analysis/work_time_classes_vs_srv"
+    q = pd.read_csv(a / "acceptance.csv")
+    print(arm, len(q), q.passed.value_counts(dropna=False).to_dict(), q[q.passed == False].scope.tolist())
+    p = pd.read_csv(a / "places.csv", comment="#")
+    rows.append(
+        p.loc[
+            p.site_id.isin(["klinikum_peine", "klinikum_wolfsburg", "klinikum_braunschweig"]) & p.judged,
+            [
+                "site_id",
+                "work_time_class",
+                "n_residents_at_work",
+                "n_residents_at_work_class",
+                "share_class",
+                "comparison",
+                "n_background_at_work",
+                "background_share_class",
+            ],
+        ].assign(arm=arm)
+    )
+    s = pd.read_csv(Path(arm) / "reservations.csv")
+    assert s.reserved.equals(s.drawn) and (s.paired <= s.drawn).all()
+    sheets.append(
+        s.groupby(["site_id", "shift_class"])[["reserved", "drawn", "paired"]]
+        .sum()
+        .reset_index()
+        .assign(arm=arm)
+    )
+    print(s.groupby("shift_class")[["drawn", "paired"]].sum())
+    vw = s[(s.site_id == "vw_wolfsburg_stammwerk") & (s.shift_class == "late")]
+    print(
+        "VW all",
+        vw[["drawn", "paired"]].sum().to_dict(),
+        "VW covered",
+        vw[~vw.cell.str.startswith("03103")][["drawn", "paired"]].sum().to_dict(),
+    )
+    print(
+        vw[~vw.cell.str.startswith("03103")]
+        .groupby(vw.cell.str.split("|", regex=False).str[1])[["drawn", "paired"]]
+        .sum()
+        .to_string()
+    )
+pd.concat(rows).to_csv("campus_hospitals.csv", index=False)
+res = pd.concat(sheets)
+res.to_csv("campus_reservations.csv", index=False)
+delta = res.pivot(index=["site_id", "shift_class"], columns="arm", values="paired")
+change = delta.campus - delta.campus_legacy
+print("deltas", (change < 0).sum(), (change == 0).sum(), (change > 0).sum(), change.sum())
+print(change.nsmallest(4))
