@@ -24,7 +24,8 @@ description: >-
   diary match passes {"employed"}, with surviving crossings counted and logged as a rate
   (decision Q6). All targets are built on ONE universe rule -- the SrV persons who were at
   home or mobile on the reporting day (at_home_only), the away-from-home persons being outside
-  every target denominator because a synthetic population has no such state.
+  every target denominator because a synthetic population has no such state. ADR-0253 applies
+  the school factor to the empirical work and adult education rates, including the role split.
 stages:
 - data.census.filtered
 - braunschweig.popsim.completed_donor

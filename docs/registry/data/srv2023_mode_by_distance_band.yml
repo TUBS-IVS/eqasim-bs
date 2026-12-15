@@ -14,7 +14,9 @@ acquisition:
     Regenerate with: python scripts/extract_srv_mode_by_distance_band.py --raw <srv2023_raw dir>
     --out-dir eqasim-data/data/braunschweig/srv. Reads SrV2023_Wege.csv (V_ZWECK, E_START_ZWECK, E_HVM_5,
     GIS_LAENGE, GIS_LAENGE_GUELTIG, GEWICHT_W_ZENSUS, STICHTAG_WTAG). The raw microdata is local-only and
-    never committed. Definitions: braunschweig.calibration.srv_mode_by_distance_band (builder) and
+    never committed. Read SrV2023_Personen.csv and SrV2023_Haushalte.csv to link each
+    trip to its respondent's school factor (ADR-0253). Use --plain-weight to omit the factor.
+    Definitions: braunschweig.calibration.srv_mode_by_distance_band (builder) and
     braunschweig.calibration.srv_mode_by_distance_band_table (loader the stage reads it with), ADR-0145.
   script: scripts/extract_srv_mode_by_distance_band.py
 storage:
@@ -38,14 +40,13 @@ licensing:
   restricted: false
   redistribution: allowed
 limitations: |
-  Unit is the trip (GEWICHT_W_ZENSUS-weighted), GIS-routed length only (GIS-invalid trips excluded and
+  Unit is the trip (GEWICHT_W_ZENSUS times the school factor), GIS-routed length only (GIS-invalid trips excluded and
   counted in the header: 12,174 of 58,148, i.e. 21 %; 45,942 trips selected). The excluded trips are not a
   random subset: among the 12,119 GIS-invalid trips that pass the extractor's other criteria (non-negative
-  weight, known E_HVM_5 mode, known purpose) the GEWICHT_W_ZENSUS-weighted mode shares are walk 32.6 %,
-  bicycle 11.0 %, car 38.1 %, car passenger 10.8 %, pt 7.4 %, against walk 24.1 %, bicycle 17.1 %, car
-  42.1 %, car passenger 10.3 %, pt 6.4 % among the 45,942 selected GIS-valid trips (unweighted: walk 32.8 %
-  against 23.1 %, bicycle 10.5 % against 15.8 %). Recomputed on 2026-10-16 from SrV2023_Wege.csv with the
-  selection of braunschweig.calibration.srv_mode_by_distance_band.select_trips minus its GIS criterion; the
+  weight, known E_HVM_5 mode, known purpose) the school-corrected shares are walk 31.9 %,
+  bicycle 10.9 %, car 39.0 %, car passenger 11.2 %, pt 7.0 %, against walk 24.0 %, bicycle 16.5 %, car
+  42.4 %, car passenger 10.6 %, pt 6.5 % among the 45,942 selected GIS-valid trips. Recomputed
+  2026-12-15 by retaining the other selection criteria of srv_mode_by_distance_band.select_trips. The
   cause of the missing GIS length was not investigated, so whether the table's shares carry a selection bias
   for walk and bicycle is open. Modes E_HVM_5 only; the straight-line
   equivalent divides the routed length by 1.3 (the pipeline's detour convention, not a measured per-trip

@@ -1,0 +1,63 @@
+id: srv-reference-weight-2026-12-15
+date: '2026-12-15'
+repository:
+  commit: 58ceb1edb
+  branch: codex/school-age-709
+  notes: The corrected data files follow the extractor commit. The previous tables are available at 806c9bf63.
+configuration:
+  base: offline SrV extraction
+  overlays: []
+  notes: >-
+    Run scripts/extract_srv_participation_universe.py, scripts/extract_srv_work_participation.py,
+    scripts/extract_srv_mode_by_distance_band.py and scripts/extract_srv_student_reference.py
+    with --raw pointing to the SrV 2023 directory and --out-dir to the arm's srv folder.
+    Supply --source-commit 58ceb1edb except for mode by distance. Student references require
+    --sites pointing to the local lsn_university_sites.csv (hash in the header). Use the defaults
+    for the student bootstrap and the committed srv2023_school_weight_factors.csv. Add --plain-weight
+    for the reference arm. For each arm, run scripts/build_participation_universe_targets.py then
+    scripts/build_work_time_class_target.py with --data pointing to that arm's copy of
+    eqasim-data/data/braunschweig and --out-dir to its targets directory.
+sampling:
+  rate: all 18223 respondents and 58148 trips before table-specific selections
+  scope: SrV 2023 Braunschweig and Regionalverband, Tuesday to Thursday
+pipeline:
+  targets: []
+classification:
+- ab_test
+status:
+  execution: completed
+  notes: Offline extraction independent of the PopulationSim school control experiment.
+environment: Windows, eqasim Python 3.10
+validation:
+- metric: Counts and rates under two weighting schemes
+  reference: Previous estimates on the same respondents and trips
+  result: >-
+    The plain tables reproduce the previous CSV bodies after LF normalisation, excluding
+    provenance comments. Eleven survey tables and three derived targets change. No change
+    in the unweighted samples, child education rates or student area choices.
+    Full home office falls from 14.177% to 12.730% (8016 respondents). The work target
+    changes from 39.07% to 38.89%. The Wolfsburg home district uses transferred rates.
+    In rate_changes n is the unweighted denominator for survey rows and the builder's
+    n_effective field for targets. For late_target this is an effective sample size.
+- metric: Eligible mode sets in 135 purpose, distance and mode cells
+  reference: Previous 1% rule and weights
+  result: >-
+    Three raw crossings. With contiguous active modes all 135 decisions agree and all
+    bands retain at least one always-available alternative. In mode_changes the group all
+    pools the 45942 selected trips. gis_invalid covers 12119 additional trips meeting the
+    remaining selection criteria. Change is corrected minus plain in percentage points.
+artifacts:
+- docs/runs/artifacts/srv-reference-weight-2026-12-15/rate_changes.csv
+- docs/runs/artifacts/srv-reference-weight-2026-12-15/mode_changes.csv
+issues:
+- '#709'
+decisions:
+- ADR-0253
+notes: >-
+  The shift-day regeneration check found stale source digests after 3a3109fc4 changed
+  kreis_attribute_control.py. Rebuilt the four work-time and three place-weight tables
+  from the original inputs. Their seven CSV bodies remain byte-identical. Only provenance
+  changed. Regenerated the pre-role-split fixture digests with the same three student input
+  tables on a detached 60a7a14b checkout. The controls and report hashes or values stayed
+  fixed, the district counts and target rows changed.
+source: Paired offline extraction, 2026-12-15

@@ -51,12 +51,12 @@
 # Columns: ars5, source, n_effective (the SrV row's n_unweighted), employed_work, employed_nowork,
 # nonemployed_work, nonemployed_nowork (kreis_attribute_control.WORK_BY_EMPLOYMENT_CATEGORIES).
 ars5,source,n_effective,employed_work,employed_nowork,nonemployed_work,nonemployed_nowork
-03101,employment_status_target x srv,3624,0.3604,0.1613,0.0293,0.449
-03102,employment_status_target x srv,1492,0.3872,0.1255,0.0163,0.471
-03151,employment_status_target x srv,2916,0.3931,0.1846,0.0189,0.4034
-03153,employment_status_target x srv,1889,0.3658,0.1312,0.0118,0.4912
-03154,employment_status_target x srv,1450,0.3504,0.1523,0.0185,0.4788
-03157,employment_status_target x srv,1940,0.3651,0.1778,0.02,0.4371
-03158,employment_status_target x srv,1525,0.4007,0.156,0.0217,0.4216
-03103,employment_status_target x srv_region_total,14836,0.3125,0.1319,0.0251,0.5305
-Gesamt,employment_status_target x srv_region_total,14836,0.3693,0.1559,0.0214,0.4534
+03101,employment_status_target x srv,3624,0.3573,0.1644,0.0268,0.4515
+03102,employment_status_target x srv,1492,0.3877,0.125,0.0164,0.4709
+03151,employment_status_target x srv,2916,0.3915,0.1862,0.0175,0.4048
+03153,employment_status_target x srv,1889,0.3732,0.1238,0.0101,0.4929
+03154,employment_status_target x srv,1450,0.3466,0.1561,0.0171,0.4802
+03157,employment_status_target x srv,1940,0.3671,0.1758,0.0193,0.4378
+03158,employment_status_target x srv,1525,0.4045,0.1522,0.0177,0.4256
+03103,employment_status_target x srv_region_total,14836,0.3124,0.132,0.023,0.5326
+Gesamt,employment_status_target x srv_region_total,14836,0.3692,0.156,0.0197,0.4551

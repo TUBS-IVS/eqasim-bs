@@ -79,8 +79,8 @@ limitations: |
   a NaN share (never dropped or backfilled), so a consumer never has to guess whether a band is
   missing or empty; no band is empty on this delivery.
 
-  Weight: GEWICHT_P_ZENSUS (person expansion to Zensus 2022 counts; the stratum-internal
-  GEWICHT_P must not be used across strata, ADR-0055). Kreis: first 5 digits of the zero-padded
+  Weight: GEWICHT_P_ZENSUS times the school factor of ADR-0253. The stratum-internal
+  GEWICHT_P must not be used across strata (ADR-0055). Kreis: first 5 digits of the zero-padded
   8-digit household AGS joined via HHNR - never the survey design stratum ST_CODE.
   Kreis-code-to-name mapping: braunschweig.analysis.spatial.ZGB8 (the single home; the
   pairs are deliberately not repeated here). Row/column convention:
@@ -113,8 +113,8 @@ limitations: |
   per-Kreis rows extrapolate from the sampled municipalities and are ASSUMPTION-grade for the
   full Kreis.
 
-  Measured 2026-09-07 (03ZGB rows): education_0_5 p_education = 0.6785 (n = 1,050),
-  education_6_17 = 0.9171 (n = 2,020), education_18plus = 0.0476 (n = 14,197). Per-Kreis
+  Measured 2026-12-15 (03ZGB rows): education_0_5 p_education = 0.6785 (n = 1,050),
+  education_6_17 = 0.9171 (n = 2,020), education_18plus = 0.0460 (n = 14,197). Per-Kreis
   education_6_17 spans 0.8905 (Gifhorn 03151) to 0.9611 (Wolfenbuettel 03158) and education_0_5
   spans 0.6492 (Wolfenbuettel 03158) to 0.7582 (Goslar 03153).
 notes: |
@@ -146,11 +146,5 @@ notes: |
   participation_education. The old srv2023_participation_by_kreis.csv has no age breakdown at
   all and therefore no per-Kreis kita rate.
 
-  Code state in the committed header: b4e76d2d, the state of
-  braunschweig/calibration/srv_participation_universe.py when the table was first extracted.
-  The fix-round-1 hardening at b737b726+ (a NaN guard on E_ANZ_WEGE, the Kreis-coverage guard,
-  a clearer no-band warning) changed that module afterwards WITHOUT changing this table: the
-  extraction was re-run on the hardened code and the result verified byte-identical to the
-  committed file, so the header's commit id still describes the numbers exactly. Same convention
-  as srv2023_plan_structure_reference; the file is deliberately not rewritten to refresh the id,
-  because that would churn the header and cost the byte-identity evidence.
+  The 2026-12-15 build at 58ceb1edb uses srv2023_school_weight_factors. Use --plain-weight
+  for the previous estimator. See srv-reference-weight-2026-12-15 for the paired extraction.

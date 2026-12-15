@@ -60,6 +60,7 @@ limitations: |
   share over 20 to 69 does not equal the census share pooled over the bands exactly, because the
   weighted age mix of the SrV persons with a completed degree differs from that of the census.
 notes: |
-  The one corrected SrV person weight of the shift-days feature (issue #709): every SrV script of that
-  feature reads persons through srv_school_weight.read_srv_persons with this table. The existing
-  SrV-based targets are not switched to it (out of scope of that feature).
+  The shift-day scripts read these person factors directly. ADR-0253 also applies them in
+  offline extraction to general work participation, the home-office reference, mode shares
+  and adult education participation. The published person or trip expansion weight remains
+  the base. The committed aggregates can be used without access to the microdata.

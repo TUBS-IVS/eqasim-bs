@@ -69,8 +69,8 @@ limitations: |
   priority) -- measured 0/8,016 such persons in this delivery, so the rule is untested on real
   SrV data so far but is checked and logged on every regeneration (no silent fallback).
 
-  Weight: GEWICHT_P_ZENSUS (expansion to Zensus 2022; the stratum-internal GEWICHT_P must not be
-  used across strata, same convention as srv2023_primary_distance_targets). Kreis: first 5
+  Weight: GEWICHT_P_ZENSUS times the school factor (ADR-0253). GEWICHT_P must not be
+  used across strata, as in ADR-0055. Kreis: first 5
   digits of the household AGS. Wolfsburg-absent caveat: Wolfsburg (03103) is NOT surveyed by
   SrV; its row is still emitted (one row per ZGB Kreis code, never dropped or backfilled) with
   n_persons = 0 and NaN shares -- a consumer comparing this table against the model compares 7
@@ -91,9 +91,9 @@ limitations: |
   CSV's own "# Exclusions:" header line by the builder (ruling R9) -- they are not only in a run
   log outside the file.
 
-  Measured 2026-09-04 (zgb row, n_persons = 8,016): share_home_office_day = 0.1418,
-  share_work_trip = 0.6511, share_neither = 0.2071. Per-Kreis shares range from 0.059
-  (Salzgitter, 03102) to 0.179 (Gifhorn, 03151) for share_home_office_day.
+  Measured 2026-12-15 (zgb, 8,016 respondents): full home office 0.1273, work trip
+  0.6547, neither 0.2180. The surveyed home office shares range from 0.0510 in
+  Salzgitter to 0.1685 in Braunschweig. Use --plain-weight for the earlier estimator.
 notes: |
   Reference for the SrV-side (regional) validation of the commute-day-state model (far/weekly
   commuters; issue #244). The design this table serves, and the pre-registered Phase B check it
@@ -110,8 +110,8 @@ notes: |
   derived-inputs table carries a row for this file.
   Decision record: ADR-0104 (register vs reporting-day universe of out-commuters). It records the
   first measurement against this table (run manifest
-  docs/runs/commute-day-state-phase-a-2026-09-05.yml: model share_work_trip 0.4944 vs the 0.6511
-  here, -15.67 pp, the model below the reference in all seven surveyed Kreise) and holds that
+  docs/runs/commute-day-state-phase-a-2026-09-05.yml: model share_work_trip 0.4944 vs the original 0.6511
+  reference, -15.67 pp, the model below the reference in all seven surveyed Kreise) and holds that
   delta as a separate, UNDECOMPOSED open question (#244) rather than as a target of the
   commute-day-state model; the table's three-way split is instead the pre-registered Phase B
   check, at a +/- 3 pp tolerance on the regional aggregate only.
