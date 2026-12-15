@@ -39,6 +39,7 @@ Reserved slots at the shift sites (issue #709 part 2; the reservations come from
     slots (each group by ``person_id``), so that a pair the distance rules reject costs an ordinary slot first.
     With ``optimize_reservations``, solve the compatible pairs of that class jointly on these same draws.
     Maximise served reservations, then the total number of pairs, then agreement with the original pairing.
+    Classify shortages from all partners committed by that solution, independent of reporting order.
 
 A cell without any reservation draws exactly as before: not one additional random number, the same order of
 partners, the same pairs. In a cell with a reservation for some class, every class draws differently from before
@@ -88,12 +89,11 @@ RESERVED_RESULT_COLUMNS = RESERVATION_COLUMNS + ["drawn", "paired"]
 #: ``places.NO_SITE``, repeated here so the pure rules need no import of the places module.
 NO_SITE = ""
 
-#: No free partner was left on the drawn slots at the person's turn: the cell had fewer serviceable slots with a
-#: positive weight than persons with the class.
+#: No partner was left after the joint assignment, or at this person's turn in a sequential pass.
 REASON_TOO_FEW_SLOTS = "too_few_slots"
 #: Partners were left, but none of the persons of class ``other`` on a drawn slot ever fitted the distance rules.
 REASON_DISTANCE_RULES = "distance_rules"
-#: A partner fitted, but an earlier person (by ``person_id``) took it: the order of the pass, not a lack of places.
+#: Partners were left, but all fitting partners were assigned to other people.
 REASON_PARTNER_TAKEN = "partner_taken"
 REASONS = (REASON_TOO_FEW_SLOTS, REASON_DISTANCE_RULES, REASON_PARTNER_TAKEN)
 
@@ -329,16 +329,19 @@ def _exchange_in_cell(cell: str, group: pd.DataFrame, rng: np.random.Generator, 
         if optimize_reservations and by_site and len(seekers) and on_reserved[partners].any():
             feasible = np.stack([compatible(i) for i in seekers])
             assignment = _reservation_assignment(feasible, int(on_reserved[partners].sum()))
+            # The joint pass has already committed even the pairs reported after an unmatched row.
+            used[assignment[assignment >= 0]] = True
         for row, i in enumerate(seekers):
             if assignment is None:
                 fit = compatible(i)
                 options = np.flatnonzero(fit & ~used)
                 j = int(options[0]) if options.size else -1
+                if j >= 0:
+                    used[j] = True
             else:
                 fit = feasible[row]
                 j = assignment[row]
             if j >= 0:
-                used[j] = True
                 free[i] = free[partners[j]] = False
                 out["pairs"].append((person[i], person[partners[j]], name))
                 n_pairs += 1
