@@ -12,6 +12,7 @@ ctx = Context()
 r.configure(ctx)
 ctx.overrides["eqasim_common.locations.education"] = pd.read_pickle(root / "education_sites.p")
 cfg["kita_service_areas"] = True
+cfg["kita_estimated_limits"] = False  # Pin the original P arm when replaying on newer checkouts.
 cfg["kita_capacity_limits"] = True
 kt.configure(ctx)
 ctx.configured = True

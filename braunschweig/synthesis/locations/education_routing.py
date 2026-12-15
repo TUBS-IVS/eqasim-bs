@@ -67,6 +67,19 @@ STUDENT_UNIVERSITY_MIN_AGE = 18
 TAET_COLUMN = "P_TAET"
 
 
+# MiD 2023 Personen, P_TAET: 16 attends daycare; 15 is a child who does not attend.
+_ROLE_BY_STATUS = {16: "kindergarten", PUPIL_P_TAET: "pupil", APPRENTICE_P_TAET: "apprentice",
+                   STUDENT_P_TAET: "student"}
+
+
+def resident_education_roles(status, age):
+    """Use the same school-age precedence for provisional and final memberships."""
+    role = status.map(_ROLE_BY_STATUS).fillna("none").astype("string")
+    by_age = age.between(6, 15) & role.ne("pupil")
+    role = role.mask(by_age, "pupil")
+    return role, by_age
+
+
 def age_to_level(age):
     """The level of the age band of ``age`` (today's rule of the education stage)."""
     for level, lo, hi in SCHOOL_BANDS:

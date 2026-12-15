@@ -14,6 +14,7 @@ lineage:
   upstream: null
   notes: null
 code:
+- braunschweig/synthesis/locations/childcare.py
 - braunschweig/synthesis/locations/education_gravity.py
 - braunschweig/synthesis/locations/education_routing.py
 - braunschweig/synthesis/locations/university_assignment.py
@@ -35,7 +36,12 @@ decisions:
 - ADR-0227
 - ADR-0259
 notes: |-
+  For capacity-limited day draws, education_kita_report.json records the kita_day_slope_factor,
+  draws, initially blocked draws, additional reassignments and combined draw repair share.
+  The joint register check records later feasibility_moves separately, with null for a skipped check.
   Use the childcare catalogue's age bounds in the day draw and nearest fallback (ADR-0259).
+  When estimated ceilings are active, coordinate the day and regular childcare assignments
+  before returning the final destinations to the escort and register stages.
   ON path of braunschweig.students.flows_enabled, the method is in ADR-0213 and the module docstrings of
   the two files above. New inputs of the stage on that path (declared only then): the trips (the observed
   education leg), the home zones (the home Kreis) and, with the day absence on, the day-absence stage (who is

@@ -86,11 +86,21 @@ attraction after removing known school-age and other services. Both day and
 supplementary draws apply the same eligible ages, including in the nearest
 fallback. Unknown ages remain visible and open to ages 0–5. The additional default
 `kita_capacity_limits` path uses reviewed shared totals, published age limits
-and local group estimates. Under-six weights are soft. Regular and day
-allocations may leave seats vacant. Only explicit limits bind. The day draw
-halves the absolute distance slope and reduces attraction at overloaded
-destinations. It never forces a common occupancy fraction. The register
-retains members and prefers remaining supply before repairing blocked draws.
+and local group estimates. The default `kita_estimated_limits` switch at
+full scale rounds estimated places once per establishment (half up) and
+enforces those ceilings in both allocations. For a smaller sample, the
+existing sampled provider limits still apply and estimates remain weights.
+Turning the switch off also preserves that earlier rule at full scale.
+Regular and day allocations may leave seats vacant. The day draw multiplies
+the kindergarten slope by `kita_day_slope_factor` and reduces attraction at
+overloaded destinations. The stage writes the factor and the share of draws
+affected by the initial capacity repair to `education_kita_report.json`.
+Before publishing day destinations, the joint register check can move
+retained children along an eligible chain to release places. It reports
+these changes separately as `feasibility_moves`. The register keeps the resulting day memberships
+and prefers remaining supply before repairing blocked draws.
+The [full-scale replay](../runs/childcare-limits-2026-12-15.yml) records
+the occupancy, distance and feasibility checks.
 See [ADR-0259](../decisions/ADR-0259-childcare-premises-and-age-eligibility.md)
 and the [capacity comparison](../runs/childcare-capacity-2026-12-15.yml).
 Each POI's LSN unit code is derived from its 12-digit
@@ -104,11 +114,9 @@ K2300223 (children in Kita by age group + Besuchsquote) is a local validation
 reference, not a model input. Config: `nds_kitas_path`, the `kindergarten` entries
 in `education_gravity_slope_by_level_rs7` / `education_gravity_max_radius_km_by_level`
 (8 km straight-line from home). This is a modelling assumption introduced in
-commit 78afb47b9. In the corrected December replay 43,516 of 43,519 children
-had an age-eligible site within range. The other three used the nearest
-eligible site. A lack of remaining quota at reachable sites does not activate
-the distance fallback for regular membership. See ADR-0259 for the radius
-sensitivity and the limits of interpreting the observed tail.
+commit 78afb47b9. Only children without an eligible site in range use the
+nearest eligible site outside it. A full site does not expand the search.
+See the [radius sensitivity](../runs/childcare-2026-12-15.yml) and ADR-0259.
 
 **University (Hochschule) students (age 20+).** University students are routed
 through a dedicated

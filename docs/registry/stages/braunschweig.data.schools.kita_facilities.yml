@@ -19,6 +19,7 @@ inputs:
 - lsn_kitas
 - kita_site_supplements
 - kita_capacity_evidence
+- kita_group_sizes
 features:
 - building_potentials_education
 decisions:
@@ -26,6 +27,8 @@ decisions:
 - ADR-0259
 notes: |-
   With kita_capacity_limits, carry shared ceilings separately from the fractional attraction.
+  At full scale kita_estimated_limits rounds estimates once per establishment and labels
+  their origin in limit_estimated. Provider and estimated limits are distinct evidence.
   With kita_service_areas (default on), keep register_capacity for LSN accounting and
   use capacity for the under-six attraction. Each row reports its service, evidence,
   inclusive ages and weight basis. ADR-0259 covers the building overlap, sharing rule,

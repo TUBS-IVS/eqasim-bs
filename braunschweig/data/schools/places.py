@@ -62,3 +62,12 @@ def scale_kita_limits(sites, sampling_rate, random_seed):
                 goals[key], ages, pd.Series(index=ages.index, dtype=float), rng)
     sample[cols] = unique.loc[sample.establishment_id, cols].to_numpy()
     return sample
+
+
+def round_estimated_limits(sites):
+    """Use one rounded limit per estimated establishment. Keep all fractional weights."""
+    result = sites.copy()
+    size = sites.groupby("establishment_id").capacity.transform("sum")
+    estimated = sites.limit_total.isna() & size.gt(0)
+    result.loc[estimated, "limit_total"] = np.floor(size[estimated] + 0.5)
+    return result

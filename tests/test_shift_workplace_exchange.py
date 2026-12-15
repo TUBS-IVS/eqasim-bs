@@ -89,6 +89,34 @@ def test_flexible_seeker_leaves_the_only_compatible_reservation_to_the_other_see
     assert list(zip(result.person_id_a, result.person_id_b)) == [("l1", "o2"), ("l2", "o1")]
 
 
+@pytest.mark.parametrize("spare, reason", [(False, E.REASON_TOO_FEW_SLOTS), (True, E.REASON_PARTNER_TAKEN)])
+def test_joint_shortage_uses_all_assigned_partners_including_later_rows(spare, reason):
+    # l2 and l3 both need the reserved partner. The unmatched one precedes l4,
+    # whose pair is already fixed by the joint solution. Only o4 can remain unused.
+    rows = [
+        ("l1", "z", "a", "late", 0, 16000, 0, 1, 1),
+        ("l2", "z", "b", "late", 5000, 16000, 0, 1, 1),
+        ("l3", "z", "c", "late", 5000, 16000, 0, 1, 1),
+        ("l4", "z", "d", "late", 0, 16000, 0, 1, 1),
+        ("o1", "z", "p1", "other", 0, 18000, 1, 1, 1),
+        ("o2", "z", "p2", "other", 0, 12000, 1, 1, 1),
+        ("o3", "z", "p3", "other", 0, 12000, 1, 1, 1),
+    ]
+    if spare:
+        rows.append(("o4", "z", "p4", "other", 40000, 55000, 1, 1, 1))
+    workers = _rows(rows)
+    workers["site_id"] = np.where(workers.person_id == "o1", "plant", "")
+    cell = E.prepare_workers(workers, **KW).cell.unique().item()
+    slots = pd.DataFrame([(cell, "late", "plant", 1)], columns=E.RESERVATION_COLUMNS)
+    pairs = E.exchange_pairs(workers, random_seed=1234, site_reservations=slots,
+                             optimize_reservations=True, **KW)
+    assert len(pairs) == 3 and pairs.attrs["reserved"].paired.item() == 1
+    unmatched = pairs.attrs["no_partner"]
+    assert unmatched.person_id.item() in ("l2", "l3")
+    assert unmatched.n_fitting_partners.item() == 1
+    assert unmatched.reason.item() == reason
+
+
 def test_joint_assignment_prioritises_reservations_then_pairs_and_preserves_equivalent_draws():
     # Greedy would leave the second reservation empty and serve the unreserved slot instead.
     fit = np.array([[True, True, False], [True, False, True]])

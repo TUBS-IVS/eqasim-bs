@@ -1,0 +1,93 @@
+id: childcare-limits-2026-12-15
+date: '2026-12-15'
+repository:
+  commit: ba03b207d
+  branch: codex/school-age-709
+  notes: Full-scale Kita limits. Compare with P of childcare-capacity-2026-12-15.
+configuration:
+  base: configs/base_bs.yml
+  overlays:
+  - Archived run.yml of 11 December
+  notes: |
+    Same seed 1234, residents, initial random streams, day slopes, ages and 8 km graph.
+    Arm 0 keeps the previous weights and provider ceilings. Production adds
+    kita_estimated_limits, with no historical Trollwald supplement.
+sampling:
+  rate: 1.0
+  scope: Entire archived resident childcare day and regular populations of 11 December
+pipeline:
+  targets:
+  - braunschweig.data.schools.kita_facilities
+  - braunschweig.synthesis.locations.education_gravity
+  - braunschweig.synthesis.regular_locations.stage
+  notes: |
+    Rebuild the facility and education stages on archived upstream inputs. Replace
+    the childcare locations in the archived primary frame and run the complete
+    education register via _add_education. No new PopulationSim, synpp or MATSim run.
+classification:
+- ab_test
+status:
+  execution: completed
+  notes: Check both allocations separately. The production register consumes the final day sites.
+environment: Linux, locked eqasim environment, Python 3.10, one BLAS thread
+source: Same inputs as childcare-capacity-2026-12-15, plus MiD 2023 Wege
+validation:
+- metric: Age, distance, occupancy and membership coverage
+  reference: |
+    741 positive estimates rounded once per establishment give 52,766 places.
+    15 independently documented limits give 888. Ten sites have no under-six offer.
+    Measure occupancy relative to the rounded estimate, including vacancies.
+  result: |
+    All 43,519 visits and all 47,082 memberships assigned. All 35,663 retained
+    locations match. No observed limit or age violations. Only the same three
+    nearest eligible exceptions exceed 8 km. Above the rounded estimate, 163 to
+    zero day establishments and 180 to zero regular establishments. Of the 741,
+    278 are full by day and 357 in the register. Regular use is 46,358 of 52,766
+    modelled and 724 of 888 documented places. The latter is down one from P.
+    The live pathway changes 1,163 visits and 6,497 memberships versus P.
+    The 95th percentile of straight-line day distance rises from 4.18 to 4.41 km.
+  artifact: docs/runs/artifacts/childcare-limits-2026-12-15/summary.csv
+- metric: Weighted survey distance bands
+  reference: |
+    Use the earlier six bands with distance in km times 1.3. SrV uses 647 weighted
+    ages 0-6 and 38,160 model day trips in seven surveyed districts. Exclude Wolfsburg
+    (03103, proxy). MiD counts 2,367 direct first home-to-Kita legs of children 0-5
+    on a Tuesday to Thursday outside a public holiday, weighted by W_GEW within
+    RegioStaR7 classes 72-77 and combined with model shares. Use W_ID=1, W_SO1=1,
+    W_ZWECK=12, W_RBW=0 and valid positive wegkm_imp below 1000 km.
+  result: |
+    Normalised mean absolute cumulative band error falls from 0.036504 to 0.032977
+    for SrV and from 0.036606 to 0.034161 for MiD. The pooled improvement does not
+    apply everywhere. In Salzgitter the SrV error rises from 0.03078 to 0.04912.
+    The day locations match the two-move diagnostic. A fresh regular draw differs
+    from that local partial-register repair at 1,220 locations. Neither survey
+    is an independent validation of these choices.
+  artifact: docs/runs/artifacts/childcare-limits-2026-12-15/bands.csv
+- metric: MiD T43 distance means
+  reference: |
+    Six RegioStaR7 means from the earlier calibration, converted to straight-line km.
+    The original geography of the transcribed reference remains uncertain.
+  result: Weighted absolute error falls from 0.59765 to 0.55561 km.
+  artifact: docs/runs/artifacts/childcare-limits-2026-12-15/mid_rs7.csv
+artifacts:
+- docs/runs/artifacts/childcare-limits-2026-12-15/summary.csv
+- docs/runs/artifacts/childcare-limits-2026-12-15/bands.csv
+- docs/runs/artifacts/childcare-limits-2026-12-15/mid_rs7.csv
+- docs/runs/artifacts/childcare-limits-2026-12-15/replay.py
+issues:
+- '#709'
+- '#203'
+decisions:
+- ADR-0259
+- ADR-0257
+notes: |
+  Reuse RUN, OLD, OUT and PYTHONPATH of childcare-capacity-2026-12-15 including
+  the frozen cohort and P_private.p. Set V to an empty private output directory.
+  Run this record's replay.py from the repository root. No person-level data
+  belongs in the repository. The diagnostic 100% run without coordination had
+  a two-place shortfall in Brome, independently confirmed by maximum flow.
+  The new check moves two retained children before the day is published.
+  In summary.csv soft_used is the count at estimated sites for comparability,
+  above_est compares against fractional weights, above_rounded against actual
+  rounded ceilings. The two populations overlap and must never be added.
+  OSM data © OpenStreetMap contributors, https://www.openstreetmap.org/copyright

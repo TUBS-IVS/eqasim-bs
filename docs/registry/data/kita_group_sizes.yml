@@ -1,0 +1,37 @@
+dataset: kita_group_sizes
+title: Planning places and group equivalents for under-six childcare
+provider: City of Braunschweig
+vintage: "2025/26"
+geography: Braunschweig
+crs: null
+roles:
+- supply_input
+used_by:
+- braunschweig.data.schools.kita_facilities
+acquisition:
+  method: committed
+  source: |
+    City service plan for 2025/26, nursery and preschool places and group equivalents.
+    https://www.braunschweig.de/leben/soziales/kinderbetreuung/medien/Kita-Kompass_2025.pdf
+    Divide places by group equivalents within each service, including fractional groups.
+  script: null
+storage:
+  expected_path: eqasim-data/data/braunschweig/schools/kita_group_sizes.csv
+  committed: true
+  local_only: false
+verification:
+  verifier_entry: B16b
+  notes: The stage hashes the file and checks positive counts and a single vintage for both services.
+requirements:
+  synthesis: not_needed
+  matsim: not_needed
+  production: required
+licensing:
+  license: Public numerical facts from a municipal service plan.
+  restricted: false
+  redistribution: allowed
+  notes: See the city plan linked above.
+limitations: |
+  Local averages estimate sizes only where group counts are known and a provider limit is absent.
+  They do not measure utilisation or define separate age ceilings.
+notes: See ADR-0259 and the linked establishment records in kita_capacity_evidence.
