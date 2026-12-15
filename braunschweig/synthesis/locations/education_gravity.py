@@ -508,7 +508,7 @@ def _json_safe(value):
 
 
 def assign_education_locations(df_persons, df_nds, df_universities, df_kita, cfg, rng, university_flows=None,
-                               university_report=None, df_adult_venues=None):
+                               university_report=None, df_adult_venues=None, kita_report=None):
     """Assign one education location to every person in ``df_persons``.
 
     df_persons:     GeoDataFrame[person_id, age, home_rs7, geometry(home)]
@@ -528,7 +528,7 @@ def assign_education_locations(df_persons, df_nds, df_universities, df_kita, cfg
     df_kita:        Kita facilities GeoDataFrame[location_id, capacity,
                     geometry] (EPSG:25832).  Kindergarten children (age 0-5)
                     use the kindergarten radius and local slope. With
-                    limit_total, the day draw halves the slope magnitude,
+                    limit_total, the day draw applies kita_day_slope_factor,
                     permits vacancies and enforces documented limits.
                     Otherwise it uses the original balanced draw.
     cfg:            dict with slope_by_level, slope_by_level_rs7 (None or
@@ -551,6 +551,7 @@ def assign_education_locations(df_persons, df_nds, df_universities, df_kita, cfg
                     ``assign_by_decay``; ``df_universities`` is then the ON output of ``university_facilities``
                     (with ``destination_id`` and ``scope``).
     university_flows: :class:`UniversityFlowInputs` (ON path only; ignored OFF).
+    kita_report: optional dict for day slope and capacity repair counts.
     university_report: a dict the ON path fills with the report of :func:`assign_university_flows`, or None.
     df_adult_venues: the adult learning venues (``braunschweig.data.schools.adult_learning_venues``: GeoDataFrame
                     ``[location_id, commune_id, capacity, ..., geometry]``, ``capacity`` the teaching-place weight) or
@@ -641,7 +642,13 @@ def assign_education_locations(df_persons, df_nds, df_universities, df_kita, cfg
         # register's independent supplementary distances at their original slope.
         kwargs = {}
         if "limit_total" in df_kita:
-            slope = slope * 0.5
+            factor = float(cfg.get("kita_day_slope_factor", 0.5))
+            if not np.isfinite(factor) or factor < 0:
+                raise ValueError("kita_day_slope_factor must be finite and nonnegative")
+            slope = slope * factor
+            if kita_report is not None:
+                kita_report["day_slope_factor"] = factor
+                kwargs["kita_report"] = kita_report
             kwargs["childcare"] = (df_kita, sel.age)
         choice, _ = assign_by_capacity_gravity(
             _xy(sel), _xy(df_kita), df_kita["capacity"].values, slope=slope,
@@ -838,6 +845,7 @@ def configure(context):
     context.stage("data.spatial.municipalities")
     context.stage("braunschweig.data.bbsr.regiostar")
     context.config("random_seed")
+    context.config("kita_day_slope_factor", 0.5)
     context.config("education_gravity_slope_by_level",
                    {"kindergarten": -0.5,
                     "grundschule": -0.3, "sekundar_1": -0.15,
@@ -1068,6 +1076,7 @@ def execute(context):
                               .fillna(-1).astype(int))
 
     cfg = {
+        "kita_day_slope_factor": context.config("kita_day_slope_factor"),
         "slope_by_level": context.config("education_gravity_slope_by_level"),
         "slope_by_level_rs7": context.config("education_gravity_slope_by_level_rs7"),
         "max_radius_km_by_level":
@@ -1089,9 +1098,10 @@ def execute(context):
         cfg["student_status_fallback_warn_share"] = context.config(KEY_STATUS_FALLBACK_WARN_SHARE)
         university_flows = _university_flow_inputs(context, df_persons)
         university_report = {}
+    kita_report = {}
     out = assign_education_locations(
         df_persons, df_nds, df_universities, df_kita, cfg, rng, university_flows=university_flows,
-        university_report=university_report, df_adult_venues=df_adult_venues)
+        university_report=university_report, df_adult_venues=df_adult_venues, kita_report=kita_report)
     out = gpd.GeoDataFrame(out, geometry="geometry", crs=df_nds.crs)
     if (flows_enabled and "limit_estimated" in df_kita
             and context.config("braunschweig.regular_locations.enabled")
@@ -1103,6 +1113,9 @@ def execute(context):
     assert len(out) == len(df_persons), (
         f"education_gravity placed {len(out)} of {len(df_persons)} pupils")
     assert set(out["person_id"]) == set(df_persons["person_id"])
+    if kita_report:
+        with open(os.path.join(context.path(), "education_kita_report.json"), "w", encoding="utf-8") as handle:
+            json.dump(kita_report, handle, indent=2, sort_keys=True, allow_nan=False)
     if flows_enabled:
         university_report["random_stream"] = {"random_seed": int(context.config("random_seed")),
                                               "stream_id": UNIVERSITY_STREAM_ID,

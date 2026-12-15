@@ -67,3 +67,10 @@ def test_day_only_guest_occupies_the_last_possible_receiver():
     day.loc[2] = [4, "kindergarten", "c", Point(18000, 0)]
     with pytest.raises(ValueError, match="shortfall 1"):
         reconcile_memberships(day, people, homes, sites, 8)
+
+
+def test_missing_activity_status_makes_skipped_membership_check_visible(caplog):
+    day, people, homes, sites = _example()
+    result = reconcile_memberships(day, people.drop(columns="P_TAET"), homes, sites, 8)
+    pd.testing.assert_frame_equal(day, result)
+    assert any(r.levelname == "WARNING" and "P_TAET" in r.message for r in caplog.records)

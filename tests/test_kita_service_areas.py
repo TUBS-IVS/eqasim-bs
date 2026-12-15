@@ -103,6 +103,9 @@ def test_establishment_identity_and_age_evidence():
     assert pd.isna(result.limit_total.iloc[2]) and pd.isna(result.limit_total.iloc[3])
     assert result.capacity_basis.iloc[3] == "shared"
     assert result.capacity.iloc[2] == pytest.approx(6795 / 314.5)
+    custom = apply_kita_evidence(sites, evidence, group_sizes={"nursery": 10., "preschool": 18.})
+    assert custom.capacity.iloc[2] == 18.
+    assert custom.capacity.iloc[:2].sum() == 30.
     with pytest.raises(ValueError, match="duplicate"):
         apply_kita_evidence(sites, pd.concat([evidence, evidence]))
     evidence.loc[1, "limit_total"] = 20
@@ -121,7 +124,9 @@ def test_shared_limits_survive_day_draw_and_register_repair():
                           "limit_age3_5": [2., 2., 0., np.nan]})
     allowed = np.array([[1, 0, 1, 0], [0, 1, 0, 0], [1, 0, 0, 0], [0, 0, 1, 1]], bool)
     # The second child cannot move. Free the nursery seat by moving two flexible children.
-    result = repair_kita_choices([0, 1, 0, 2], [1, 2, 4, 1], allowed, sites)
+    report = {}
+    result = repair_kita_choices([0, 1, 0, 2], [1, 2, 4, 1], allowed, sites, report=report)
+    assert report == {"blocked": 1, "reassigned": 2}
     assert result.tolist() == [2, 1, 0, 3]
     allowed[:, 3] = False
     with pytest.raises(ValueError, match="shortfall 1"):
@@ -181,3 +186,55 @@ def test_capacity_feature_preserves_off_schema_and_shares_sources():
     assert "limit_total" not in off and "establishment_id" not in off
     assert on.limit_total.tolist() == [15] and on.max_age.tolist() == [2]
     assert on.geometry.equals(off.geometry) and off.capacity.equals(on.capacity)
+
+
+def test_kita_day_slope_and_capacity_repair_are_reported(capsys):
+    sites = gp.GeoDataFrame({
+        "location_id": ["near", "far"], "establishment_id": ["a", "b"], "capacity": [2., 2.],
+        "limit_total": [1., 2.], "limit_u3": [np.nan] * 2, "limit_age3_5": [np.nan] * 2,
+        "min_age": [0, 0], "max_age": [5, 5],
+    }, geometry=[Point(0, 0), Point(4000, 0)], crs=25832)
+    pupils = gp.GeoDataFrame({"person_id": [1, 2], "age": [4, 4], "home_rs7": [1, 1]},
+                             geometry=[Point(0, 0)] * 2, crs=25832)
+    cfg = {"max_radius_km_by_level": {"kindergarten": 8.0},
+           "slope_by_level": {"kindergarten": -1.}, "max_iterations": 20, "tolerance": 1e-4}
+
+    def draw(**overrides):
+        report = {}
+        day = assign_education_locations(pupils, None, None, sites, {**cfg, **overrides},
+                                         np.random.RandomState(1), kita_report=report)
+        assert list(day.location_id) == ["near", "far"]
+        return report
+
+    # Both draw the close site under the calibrated default. Only one can stay.
+    report = draw()
+    assert report["day_slope_factor"] == .5
+    assert (report["blocked"], report["reassigned"], report["repair_share"]) == (1, 0, .5)
+    assert "WARNING" in capsys.readouterr().out
+    # A flat slope splits the same two draws without a capacity intervention.
+    assert draw(kita_day_slope_factor=0.)["repair_share"] == 0.
+    with pytest.raises(ValueError, match="kita_day_slope_factor"):
+        draw(kita_day_slope_factor=-1.)
+
+
+def test_age_tags_are_optional_but_documented_contradictions_still_fail():
+    sites = pd.DataFrame({
+        "kita_source": ["way/test", "way/another", "way/98900905"],
+        "kita_name": [None] * 3,
+        "kita_tags": [{"min_age": "3;6"}, {"min_age": "3 Jahre"}, {"max_age": "6+"}],
+    })
+    profile = kita.service_profiles(sites)
+    assert profile.service_basis.tolist() == ["unverified", "osm_age", "provider"]
+    assert profile.min_age.tolist() == [0, 3, 6]
+    assert profile.max_age.tolist() == [5, 5, 5]
+    sites.at[0, "kita_tags"] = {"min_age": "4", "max_age": "2"}
+    with pytest.raises(ValueError, match="Contradictory"):
+        kita.service_profiles(sites)
+
+
+def test_full_catalogue_rejects_lost_provider_and_supplement_identifiers():
+    keys = set(kita._REVIEWED) | {"supplement/158039/Kita Inselweg Schladen",
+                                  "supplement/158039/Hort Oker-Kids Schladen"}
+    for lost in ("way/98900905", "supplement/158039/Hort Oker-Kids Schladen"):
+        with pytest.raises(ValueError, match=lost):
+            kita.check_reviewed_sources(keys - {lost})

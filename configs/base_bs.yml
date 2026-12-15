@@ -306,6 +306,8 @@ config:
   kita_capacity_limits: true
   # Enforce rounded estimates and preserve feasible memberships in full-population runs.
   kita_estimated_limits: true
+  # Multiply the kindergarten slope only for the capacity-limited day draw (ADR-0259).
+  kita_day_slope_factor: 0.5
   # SrV-grounded location types for leisure/other secondary activities (issue
   # #262). Every leisure/other leg draws an OBSERVED SrV 2023 BS+RGB location
   # category conditioned on (E_HVM_5 mode, euclidean-equivalent distance band)

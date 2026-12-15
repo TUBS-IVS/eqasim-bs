@@ -126,7 +126,7 @@ def childcare_mass(friction, capacity, max_iterations, tolerance):
     return friction * weight
 
 
-def repair_kita_choices(choices, ages, allowed, sites, retained=((), ()), *, distances=None):
+def repair_kita_choices(choices, ages, allowed, sites, retained=((), ()), *, distances=None, report=None):
     """Keep feasible draws. Augment only when a shared establishment or age limit binds.
 
     Retained members are immutable (point positions, ages). Each call represents one
@@ -167,7 +167,10 @@ def repair_kita_choices(choices, ages, allowed, sites, retained=((), ()), *, dis
             row[bands[i]] -= 1
         else:
             choices[i] = -1
-    for i in np.flatnonzero(choices < 0):
+    initially_blocked = choices < 0
+    if report is not None:
+        report.update(blocked=int(initially_blocked.sum()), reassigned=0)
+    for i in np.flatnonzero(initially_blocked):
         available = (limits[:, 0] > 0) & (limits[:, bands[i]] > 0)
         options = np.flatnonzero(allowed[i] & available[group])
         if len(options):
@@ -206,6 +209,9 @@ def repair_kita_choices(choices, ages, allowed, sites, retained=((), ()), *, dis
         raise ValueError(f"kindergarten: shortfall {len(blocked) - flow.flow_value} under verified "
                          "limits, retained memberships and eligible distances")
     moves = flow.flow[:n, n:source].tocoo()
+    if report is not None:
+        # Count each child once, even if a greedy replacement moves again.
+        report["reassigned"] = int(((moves.data > 0) & ~initially_blocked[moves.row]).sum())
     for person, slot, value in zip(moves.row, moves.col, moves.data):
         if value > 0:
             options = np.flatnonzero(allowed[person] & (group == slot // 3))
@@ -215,7 +221,7 @@ def repair_kita_choices(choices, ages, allowed, sites, retained=((), ()), *, dis
 
 def assign_by_capacity_gravity(pupil_xy, school_xy, capacity, slope,
                                max_radius_km, max_iterations, tolerance, rng,
-                               label="education_gravity", eligible=None, childcare=None):
+                               label="education_gravity", eligible=None, childcare=None, kita_report=None):
     """Assign one destination per pupil using distance and capacity.
 
     With ``childcare=(sites, ages)``, reduce attraction only under excess
@@ -279,7 +285,13 @@ def assign_by_capacity_gravity(pupil_xy, school_xy, capacity, slope,
                 raise ValueError("No positive childcare choice weight")
             choice[bad] = mass[bad].argmax(axis=1)
         _log_fallback(label, n_pupils, int(fallback.sum()), "nearest-school")
-        return repair_kita_choices(choice, ages, mass > 0, sites, distances=d_km), fallback
+        report = {} if kita_report is None else kita_report
+        choice = repair_kita_choices(choice, ages, mass > 0, sites, distances=d_km, report=report)
+        affected = report["blocked"] + report["reassigned"]
+        report.update(draws=n_pupils, repair_share=affected / n_pupils if n_pupils else 0.)
+        _log_fallback(label, n_pupils, affected,
+                      "capacity repair (%d blocked, %d reassigned)" % (report["blocked"], report["reassigned"]))
+        return choice, fallback
 
     # Scale attraction so that column targets sum to the pupil count, preserving
     # capacity proportions: each school's target = n_pupils * cap_j / sum(cap).

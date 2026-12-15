@@ -93,6 +93,7 @@ def _move_chain(residual, retained, current, sites, slots, radius, spare_day):
 def reconcile_memberships(day, persons, homes, sites, radius_km):
     """Keep the original day unless regular children cannot all reach a remaining place."""
     if "P_TAET" not in persons:
+        logger.warning("Skipped joint childcare feasibility check because P_TAET is missing")
         return day
     residents = persons.set_index("person_id", verify_integrity=True)
     roles, _ = resident_education_roles(pd.to_numeric(residents.P_TAET), residents.age)

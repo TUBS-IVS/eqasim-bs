@@ -251,6 +251,18 @@ INPUTS: List[Input] = [
               "stage raises if it is missing.",
     ),
     Input(
+        name="B16a Kita capacity evidence (provider limits and establishment groups)",
+        rel_path="braunschweig/schools/kita_capacity_evidence.csv",
+        source="Committed with the repository. See docs/registry/data/kita_capacity_evidence.yml.",
+        notes="Used by kita_facilities with kita_service_areas and kita_capacity_limits.",
+    ),
+    Input(
+        name="B16b Kita planning places per group (Braunschweig)",
+        rel_path="braunschweig/schools/kita_group_sizes.csv",
+        source="Committed with the repository. See docs/registry/data/kita_group_sizes.yml.",
+        notes="Used by kita_facilities for group estimates when capacity limits are active.",
+    ),
+    Input(
         name="B17 SrV 2023 escort split between primary and other schools (committed)",
         rel_path="braunschweig/srv/srv2023_escort_school_level_shares.csv",
         source=(

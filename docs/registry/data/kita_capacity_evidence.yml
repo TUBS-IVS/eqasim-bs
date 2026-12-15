@@ -25,7 +25,7 @@ storage:
   committed: true
   local_only: false
 verification:
-  verifier_entry: null
+  verifier_entry: B16a
   notes: The stage hashes this file and checks unique source keys, age sums and shared limits.
 requirements:
   synthesis: not_needed

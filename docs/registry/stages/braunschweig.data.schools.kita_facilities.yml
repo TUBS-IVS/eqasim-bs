@@ -19,6 +19,7 @@ inputs:
 - lsn_kitas
 - kita_site_supplements
 - kita_capacity_evidence
+- kita_group_sizes
 features:
 - building_potentials_education
 decisions:

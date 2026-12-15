@@ -15,6 +15,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+from pathlib import Path
 import re
 
 import geopandas as gpd
@@ -127,16 +128,33 @@ _REVIEWED = {
 }
 
 
+_REVIEWED_SUPPLEMENTS = {
+    "Kita Inselweg Schladen": ("preschool", 25 / 45),  # 20 school-age places
+    "Hort Oker-Kids Schladen": ("school_age", 0.0),
+}
+
+
+def check_reviewed_sources(sources):
+    """Fail if a refreshed full catalogue no longer includes a reviewed service."""
+    expected = set(_REVIEWED) | {f"supplement/158039/{name}" for name in _REVIEWED_SUPPLEMENTS}
+    missing = expected.difference(sources)
+    if missing:
+        raise ValueError(f"Unmatched reviewed childcare services: {sorted(missing)}")
+
+
 def _age_tag(value):
     """Completed years. Sub-year minimums cannot be resolved within age zero."""
     if value is None:
         return None
-    if str(value).isdigit():
-        return int(value)
-    if re.fullmatch(r"[0-9]+ (weeks?|months?)", str(value)):
-        number, unit = value.split()
+    text = str(value).strip().lower()
+    match = re.fullmatch(r"([0-9]+)(?:\s+(years?|jahre?))?", text)
+    if match:
+        return int(match[1])
+    if re.fullmatch(r"[0-9]+\s+(weeks?|months?)", text):
+        number, unit = text.split()
         return int(number) // (52 if unit.startswith("week") else 12)
-    raise ValueError(f"Unrecognised OSM childcare age: {value!r}")
+    # Free text supplies no bound. Keep stronger evidence or count the unknown service.
+    return None
 
 
 def service_profiles(sites):
@@ -155,10 +173,8 @@ def service_profiles(sites):
         fraction = 1.0
         if source == "supplement":
             basis = "supplement"
-            if name == "Kita Inselweg Schladen":
-                service, fraction = "preschool", 25 / 45  # 20 school-age places
-            elif name == "Hort Oker-Kids Schladen":
-                service = "school_age"
+            if name in _REVIEWED_SUPPLEMENTS:
+                service, fraction = _REVIEWED_SUPPLEMENTS[name]
             elif "Krippe" in str(getattr(row, "places_basis", "")) and any(
                     term in row.places_basis for term in ("Kindergarten", "Regelgruppe", "age-mixed")):
                 service = "mixed"
@@ -241,7 +257,8 @@ def premises_weights(sites, buildings):
 def build_kita_facilities(df_kitas, df_osm_kg, weight_column="weight",
                          area_weight_column=None, supplements=None,
                          absorb_distance_meters=SUPPLEMENT_ABSORB_DISTANCE_METERS,
-                         municipalities=None, *, service_areas=False, buildings=None, evidence=None):
+                         municipalities=None, *, service_areas=False, buildings=None, evidence=None,
+                         group_sizes=None, require_reviewed=False):
     """Distribute each LSN unit's Plaetze across its OSM kindergarten POIs.
 
     Parameters
@@ -348,8 +365,7 @@ def build_kita_facilities(df_kitas, df_osm_kg, weight_column="weight",
                 n_area_units += int(not used_potential)
             if service_areas:
                 profiles.append(service_profiles(sub).assign(weight_basis=sub.weight_basis.to_numpy()))
-                if evidence is not None:
-                    sources.extend((unit, key) for key in sub.kita_source)
+                sources.extend((unit, key) for key in sub.kita_source)
             for w, geom in zip(weights, sub["geometry"]):
                 rows_id.append("kita_%d" % len(rows_id))
                 rows_cap.append(float(plaetze[unit]) * float(w) / total)
@@ -395,8 +411,7 @@ def build_kita_facilities(df_kitas, df_osm_kg, weight_column="weight",
         if service_areas:
             data = sup.assign(kita_name=sup.establishment, kita_source="supplement", kita_tags=None)
             profiles.append(service_profiles(data).assign(weight_basis="supplement"))
-            if evidence is not None:
-                sources.extend((unit, f"supplement/{unit}/{name}") for name in sup.establishment)
+            sources.extend((unit, f"supplement/{unit}/{name}") for name in sup.establishment)
         for cap, geom in zip(sup_cap, sup_points):
             rows_id.append("kita_%d" % len(rows_id))
             rows_cap.append(float(cap))
@@ -441,9 +456,11 @@ def build_kita_facilities(df_kitas, df_osm_kg, weight_column="weight",
         gdf = pd.concat([gdf, profile], axis=1)
         gdf["register_capacity"] = gdf.capacity
         gdf["capacity"] = gdf.register_capacity * gdf.care_share
+        if require_reviewed:
+            check_reviewed_sources(key for _, key in sources)
         if evidence is not None:
             gdf["lsn_code"], gdf["kita_source"] = zip(*sources)
-            gdf = apply_kita_evidence(gdf, evidence)
+            gdf = apply_kita_evidence(gdf, evidence, group_sizes=group_sizes)
         for column, categories in (("service", ["unknown"]), ("weight_basis", ["unit_median", "region_median"])):
             count = gdf[column].isin(categories).sum()
             print("[kita] %s%s fallback %d/%d (%.1f%%)" % (
@@ -460,7 +477,7 @@ def build_kita_facilities(df_kitas, df_osm_kg, weight_column="weight",
 _LIMITS = ["limit_total", "limit_u3", "limit_age3_5"]
 
 
-def apply_kita_evidence(sites: pd.DataFrame, evidence: pd.DataFrame, *, estimate=True) -> pd.DataFrame:
+def apply_kita_evidence(sites: pd.DataFrame, evidence: pd.DataFrame, *, estimate=True, group_sizes=None) -> pd.DataFrame:
     """Attach shared ceilings once per establishment. Estimated sizes remain soft."""
     if sites.kita_source.duplicated().any() or evidence.kita_source.duplicated().any():
         raise ValueError("duplicate childcare source key")
@@ -517,10 +534,14 @@ def apply_kita_evidence(sites: pd.DataFrame, evidence: pd.DataFrame, *, estimate
     result["register_capacity"] = weights
     result["capacity"] = (result.limit_total / points).fillna(weights * result.care_share)
     if estimate:
-        # Braunschweig 2025/26 planning places per group equivalent. No inferred age caps.
         take = known & result.limit_total.isna()
-        result.loc[take, "capacity"] = ((matched.nursery * (2123 / 156.5)
-                              + matched.preschool * (6795 / 314.5)) / points)[take]
+        if take.any():
+            if group_sizes is None:
+                # Direct replays use the committed plan. The stage supplies its configured data root.
+                group_sizes = read_group_sizes(Path(__file__).resolve().parents[3] / "eqasim-data/data")
+            estimate_size = (matched.nursery * group_sizes["nursery"]
+                             + matched.preschool * group_sizes["preschool"])
+            result.loc[take, "capacity"] = (estimate_size / points)[take]
         result.loc[take, "capacity_basis"] = "group_estimate"
     return result
 
@@ -535,6 +556,17 @@ def _unit_weights(sub, weight_column, area_weight_column):
 
 
 _EVIDENCE_PATH = "braunschweig/schools/kita_capacity_evidence.csv"
+_GROUP_PATH = "braunschweig/schools/kita_group_sizes.csv"
+
+
+def read_group_sizes(data_path):
+    """Read both planning ratios from the same vintage. Only estimates use them."""
+    table = pd.read_csv(Path(data_path) / _GROUP_PATH).set_index("service", verify_integrity=True)
+    counts = table[["places", "group_equivalents"]].to_numpy(dtype=float)
+    if (set(table.index) != {"nursery", "preschool"} or not np.isfinite(counts).all()
+            or (counts <= 0).any() or table.vintage.isna().any() or table.vintage.nunique() != 1):
+        raise ValueError("Invalid childcare group size reference")
+    return dict(zip(table.index, counts[:, 0] / counts[:, 1]))
 
 
 def configure(context):
@@ -582,25 +614,31 @@ def execute(context):
     supplements = pd.read_csv(
         os.path.join(context.config("data_path"), context.config("kita_site_supplements_path")),
         dtype={"lsn_code": str})
-    evidence = None
+    evidence = group_sizes = None
     if service_areas and context.config("kita_capacity_limits"):
         evidence = pd.read_csv(os.path.join(context.config("data_path"), _EVIDENCE_PATH))
+        group_sizes = read_group_sizes(context.config("data_path"))
         # Historical scenarios add the missing target separately, never to the live catalogue.
         evidence = evidence.loc[evidence.basis != "historical"]
     gdf = build_kita_facilities(df_k, df_osm, weight_column=weight_column,
                                 area_weight_column=area_weight_column,
                                 supplements=supplements,
                                 service_areas=service_areas, buildings=df_b, evidence=evidence,
+                                group_sizes=group_sizes, require_reviewed=service_areas,
                                 municipalities=context.stage("data.spatial.municipalities"))
     if evidence is not None:
         rate = float(context.config("sampling_rate"))
         gdf = _places.scale_kita_limits(gdf, rate, int(context.config("random_seed")))
         gdf["capacity"] *= rate
-        if context.config("kita_estimated_limits") and rate == 1:
+        estimated = context.config("kita_estimated_limits")
+        if estimated and rate == 1:
             # At reduced rates a fractional weight can represent less than one child.
             # Keep sampled provider limits and the existing attraction weights there.
             gdf["limit_estimated"] = gdf.limit_total.isna() & gdf.capacity.gt(0)
             gdf = _places.round_estimated_limits(gdf)
+        elif estimated:
+            print(f"[kita] kita_estimated_limits inactive at sampling_rate={rate:g}. "
+                  "Keep fractional estimates and sampled provider limits.")
     placed = float(gdf["register_capacity" if service_areas else "capacity"].sum())
     expected = float(df_k["plaetze"].sum())
 
@@ -623,11 +661,14 @@ def validate(context):
             "kita_site_supplements_path" % supplements_path)
     with open(supplements_path, "rb") as handle:
         supplements_sha256 = hashlib.sha256(handle.read()).hexdigest()
-    evidence_hash = None
+    evidence_hash = group_hash = None
     if context.config("kita_service_areas") and context.config("kita_capacity_limits"):
         with open(os.path.join(context.config("data_path"), _EVIDENCE_PATH), "rb") as handle:
             evidence_hash = hashlib.sha256(handle.read()).hexdigest()
+        with open(os.path.join(context.config("data_path"), _GROUP_PATH), "rb") as handle:
+            group_hash = hashlib.sha256(handle.read()).hexdigest()
     return {
+        "group_sizes_sha256": group_hash,
         "capacity_evidence_sha256": evidence_hash,
         "nds_kitas_csv_size": os.path.getsize(path),
         # a hand-edited table: a same-size edit (one digit) must still change the token
