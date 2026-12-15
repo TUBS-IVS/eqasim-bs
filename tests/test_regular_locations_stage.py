@@ -477,3 +477,207 @@ def test_register_is_a_sink_in_the_production_dag(production_stage_graph):
                 ancestors.add(parent)
                 frontier.append(parent)
     assert register not in ancestors
+
+
+def test_legacy_day_without_routed_levels_preserves_work_only_register(tmp_path):
+    result, _ = _run(tmp_path, config={"education_gravity_enabled": True, STAGE.flows.KEY_FLOWS_ENABLED: False})
+    assert "education_reports" not in result and tuple(result["register"].columns) == REGISTER.REGISTER_COLUMNS
+
+
+def test_register_uses_day_allocation_defaults():
+    day = _ConfigureRecorder({})
+    STAGE.gravity.configure(day)
+    register = _ConfigureRecorder({"education_gravity_enabled": True})
+    STAGE.configure(register)
+    for key in ("education_gravity_slope_by_level", "education_gravity_max_radius_km_by_level",
+                "education_gravity_slope_by_level_rs7", "education_bbs_share", "education_bbs_share_by_age",
+                "education_bbs_share_by_age_path", "data_path", STAGE.gravity.KEY_OD_TABLE_PATH,
+                STAGE.gravity.KEY_FIT_TOLERANCE, STAGE.gravity.KEY_FIT_MAX_ITERATIONS):
+        assert register.config_keys[key] == day.config_keys[key], key
+
+
+def test_education_token_tracks_external_tables(tmp_path):
+    settings = {STAGE.KEY_FIXED_WORKPLACE_SOURCE: "none", "education_gravity_enabled": True,
+                "data_path": str(tmp_path), STAGE.gravity.KEY_OD_TABLE_PATH: "stock.csv",
+                "education_bbs_share_by_age_path": "age.csv"}
+    recorder = _ConfigureRecorder(settings)
+    STAGE.configure(recorder)
+    ctx = _ExecuteContext(recorder, {}, tmp_path)
+    stock = tmp_path / "stock.csv"
+    stock.write_text("first", encoding="utf-8")
+    initial = STAGE.validate(ctx)
+    assert initial["bbs_shares"] is None
+    stock.write_text("second", encoding="utf-8")
+    (tmp_path / "age.csv").write_text("share", encoding="utf-8")
+    changed = STAGE.validate(ctx)
+    assert changed["university_stock"] != initial["university_stock"] and changed["bbs_shares"]
+    for module in ("education_roles", "school_allocation", "university_allocation"):
+        assert f"braunschweig.synthesis.regular_locations.{module}" in changed["modules"]
+
+
+@pytest.fixture
+def education_export():
+    import gzip
+
+    import geopandas as gpd
+    from matsim.scenario import population
+    from tests.test_commute_day_consumers import _writer_context, _writer_frames
+    from tests.test_population_writer_portal_gate import _Context
+
+    def export(directory, enabled, flows_enabled=True, course_visits=None):
+        directory.mkdir(exist_ok=True)
+        frames = _frames()
+        day = _writer_frames()
+        persons = day[OUTPUT.ENRICHED_STAGE].assign(
+            P_TAET=[1, 9, 8], hts_household_id=[10, 10, 20], household_income_eur=2600.)
+        trips = day[OUTPUT.DAY_TRIPS_STAGE].assign(mode="walk", to_own_workplace=[True, False, False, False])
+        trips = trips.replace({"preceding_purpose": {"shop": "education"}, "following_purpose": {"shop": "education"}})
+        assignment_trips = trips.copy()
+        day[OUTPUT.DAY_ACTIVITIES_STAGE] = day[OUTPUT.DAY_ACTIVITIES_STAGE].replace({"purpose": {"shop": "education"}})
+        locations = day["synthesis.population.spatial.locations"].copy()
+        locations["location_id"] = -1
+        locations.loc[locations.person_id.eq(1) & locations.activity_index.eq(1), "location_id"] = "w_bs_1"
+        locations.loc[locations.person_id.eq(3) & locations.activity_index.eq(1), "location_id"] = "school"
+        day_school = locations.loc[locations.location_id.eq("school"), ["person_id", "geometry", "location_id"]]
+        # In the course cases the primary assignment survives both kinds of finished day.
+        routed_level = "grundschule"
+        if course_visits is not None:
+            from synthesis.population import activities
+
+            routed_level = "adult_education"
+            persons.loc[persons.person_id.eq(3), ["age", "P_TAET"]] = [42, 1]
+            absence = frames[STAGE.ABSENCE_STAGE]["absence"].copy()
+            if course_visits == 0:
+                absence.loc[absence.person_id.eq(3), "day_absence_state"] = "absent_household"
+                trips = trips.loc[trips.person_id.ne(3)].copy()
+                locations = locations.loc[locations.person_id.ne(3) | locations.activity_index.eq(0)]
+            else:
+                # The second course follows the first one before the return home.
+                middle = trips.loc[trips.person_id.eq(3) & trips.is_last_trip].assign(
+                    following_purpose="education", is_last_trip=False, departure_time=36000., arrival_time=36600.)
+                trips.loc[trips.person_id.eq(3) & trips.is_last_trip, "trip_index"] = 2
+                trips = pd.concat([trips, middle], ignore_index=True).sort_values(["person_id", "trip_index"])
+                second = locations.loc[locations.person_id.eq(3) & locations.activity_index.eq(1)].assign(activity_index=2)
+                locations.loc[locations.person_id.eq(3) & locations.activity_index.eq(2), "activity_index"] = 3
+                locations = pd.concat([locations, second])
+            day[OUTPUT.ABSENCE_STAGE] = frames[STAGE.ABSENCE_STAGE] = {"absence": absence}
+            activity_inputs = _ConfigureRecorder({})
+            activities.configure(activity_inputs)
+            stages = {OUTPUT.ENRICHED_STAGE: persons, OUTPUT.TRIPS_STAGE: trips.copy()}
+            day[OUTPUT.DAY_ACTIVITIES_STAGE] = activities.execute(_ExecuteContext(activity_inputs, stages, directory))
+        day["synthesis.population.spatial.locations"] = locations
+        day.update({OUTPUT.ENRICHED_STAGE: persons, OUTPUT.DAY_TRIPS_STAGE: trips})
+        frames.update({STAGE.ENRICHED_STAGE: persons, STAGE.TRIPS_STAGE: assignment_trips,
+                       STAGE.HOME_LOCATIONS_STAGE: day[OUTPUT.HOME_LOCATIONS_STAGE]})
+        work, education = day[OUTPUT.PRIMARY_LOCATIONS_STAGE]
+        work = work.assign(location_id="w_bs_1")
+        education = day_school.assign(commune_id=BS, routed_level=routed_level, destination_id=None)
+        day[OUTPUT.PRIMARY_LOCATIONS_STAGE] = frames[STAGE.PRIMARY_LOCATIONS_STAGE] = (work, education)
+        points = day[OUTPUT.HOME_LOCATIONS_STAGE].geometry.iloc[:1]
+        school = gpd.GeoDataFrame({"school_id": ["school"], "level": ["grundschule"], "capacity": [10]},
+                                  geometry=points, crs=points.crs)
+        frames.update({STAGE.SCHOOLS: school, STAGE.KITA: school.rename(columns={"school_id": "location_id"}).iloc[:0],
+                       STAGE.REGIOSTAR: pd.DataFrame({"commune_id": [WOB], "regiostar7": [71]}),
+                       STAGE.UNIVERSITIES: school.rename(columns={"school_id": "location_id"}).assign(
+                           destination_id="campus", scope="local"),
+                       STAGE.STUDENTS: {"persons": pd.DataFrame({"person_id": [200], "orig_ars5": ["03154"],
+                                                               "destination_id": ["campus"],
+                                                               "education_building_id": ["uni"]}),
+                                        "activities": pd.DataFrame({"person_id": [200], "activity_index": [1],
+                                                                    "purpose": ["education"]}),
+                                        "locations": pd.DataFrame({"person_id": [200], "activity_index": [1],
+                                                                   "location_id": ["ic_200"]})}})
+        settings = {"random_seed": 1234, "cordon_enabled": True, "education_gravity_enabled": True,
+                    "data_path": str(REPO / "eqasim-data/data"), STAGE.KEY_EDUCATION: enabled,
+                    STAGE.flows.KEY_FLOWS_ENABLED: flows_enabled,
+                    "education_gravity_slope_by_level_rs7": {"grundschule": {71: -0.3}},
+                    STAGE.KEY_FIXED_WORKPLACE_SOURCE: "none"}
+        recorder = _ConfigureRecorder(settings)
+        STAGE.configure(recorder)
+        assert (STAGE.SCHOOLS in recorder.stages) == (enabled and flows_enabled)
+        result = STAGE.execute(_ExecuteContext(recorder, frames, directory))
+        output = _writer_context(directory, True, {**day, OUTPUT.REGULAR_LOCATIONS_STAGE: result})
+        OUTPUT.execute(output)
+
+        class PopulationContext(_Context):
+            def config(self, key):
+                return False
+
+            def path(self):
+                return str(directory)
+
+            def stage(self, name):
+                return raw[name]
+
+        raw = {**day, "synthesis.population.activities": day[OUTPUT.DAY_ACTIVITIES_STAGE],
+               "synthesis.population.trips": trips}
+        population.execute(PopulationContext(False))
+        with gzip.open(directory / "population.xml.gz", "rb") as handle:
+            xml = handle.read()
+        register = pd.read_parquet(next(directory.glob("*regular_locations.parquet"))).set_index("person_id")
+        return register, xml
+
+    return export
+
+
+def test_education_switch_through_register_output_and_population_xml(tmp_path, education_export):
+    off_dir, on_dir = tmp_path / "off", tmp_path / "on"
+    off, off_xml = education_export(off_dir, False)
+    on, on_xml = education_export(on_dir, True)
+    with (on_dir / STAGE.REPORT_NAME).open(encoding="utf-8") as handle:
+        education = json.load(handle)["education_allocation"]
+    assert education["home_regiostar_missing"] == 1
+    assert education["schools"]["grundschule"]["scalar_slope_fallback"] == 1
+    assert education["schools"]["grundschule"]["supplements"] == 1
+    assert education["university"]["unresolved"] == 0
+    assert b"<plan" in off_xml and b"w_bs_1" in off_xml and b"school" in off_xml and on_xml == off_xml
+    assert "education_role" not in off and on.loc[2, "education_regular_location_id"] == "school"
+    assert on.loc[3, "education_assignment_source"] == "retained" and on.loc[3, "education_day_level_conflict"]
+    assert pd.isna(on.loc[2, "education_day_location_id"])
+    assert on.loc[200, "education_regular_location_id"] == "uni" and 200 not in off.index
+    pd.testing.assert_frame_equal(off, on.loc[off.index, off.columns], check_dtype=False)
+    for path in (off_dir / "analysis/regular_locations").glob("work*.csv"):
+        previous = path.read_bytes()
+        current = (on_dir / path.relative_to(off_dir)).read_bytes()
+        assert b"# Register schema version 1;" in previous
+        assert b"# Persons in the register:" in previous
+        assert current == previous.replace(b"# Register schema version 1;", b"# Register schema version 2;").replace(
+            b"# Persons in the register:", b"# Persons in the work population:")
+    reports = on_dir / "analysis/regular_locations"
+    assert pd.read_csv(reports / "education_adult_course_visits.csv", comment="#").empty
+    coverage = pd.read_csv(reports / "education_coverage.csv", comment="#").set_index("residence_group")
+    assert coverage.loc["resident", ["eligible", "supplemented", "retained"]].tolist() == [2, 1, 1]
+    assert coverage.loc["incommuter", "modelled_incommuter"] == 1
+    sites = pd.read_csv(reports / "education_university_by_site.csv", comment="#").set_index("destination_id")
+    assert sites.loc["campus", "modelled_incommuter"] == 1
+
+    # Each schema-1 re-export must reproduce the clean work-only register at the same path.
+    foreign = reports / "education_notes.csv"
+    foreign.write_bytes(b"analyst notes")
+    for enabled, flows_enabled in ((False, True), (True, False)):
+        if enabled:
+            education_export(on_dir, True)
+        assert {p.name for p in reports.glob("education_*.csv")} == {*REGISTER.EDUCATION_REPORT_FILES, foreign.name}
+        education_export(on_dir, enabled, flows_enabled)
+        assert foreign.read_bytes() == b"analyst notes"
+        assert {p.name for p in reports.iterdir()} == {*REGISTER.REPORT_FILES, foreign.name}
+        for path in [*off_dir.glob("*regular_locations*"), *(off_dir / "analysis/regular_locations").iterdir()]:
+            assert (on_dir / path.relative_to(off_dir)).read_bytes() == path.read_bytes()
+
+
+@pytest.mark.parametrize("visits", [0, 2])
+def test_adult_course_visits_follow_exported_activities(tmp_path, education_export, visits):
+    register, _ = education_export(tmp_path, True, course_visits=visits)
+    assert register.loc[3, "education_day_level"] == "adult_education"
+    assert pd.isna(register.loc[3, "education_regular_location_id"])
+    assert register.loc[3, "day_absence_state"] == ("present" if visits else "absent_household")
+    exported_day = pd.read_csv(next(tmp_path.glob("*activities.csv")), sep=";")
+    assert len(exported_day.query("person_id == 3 and purpose == 'education'")) == visits
+    report_path = tmp_path / "analysis/regular_locations/education_adult_course_visits.csv"
+    header = report_path.read_text(encoding="utf-8").split("residence_group,home_district,visits")[0]
+    assert all(term in header for term in ("residents", "adult_education", OUTPUT.DAY_ACTIVITIES_STAGE,
+                                           "one visit per education activity"))
+    report = pd.read_csv(report_path, comment="#", dtype={"home_district": str})
+    assert report.visits.sum() == visits
+    if visits:
+        assert report.to_dict("records") == [{"residence_group": "resident", "home_district": "03101", "visits": 2}]
