@@ -1,0 +1,188 @@
+id: shift-site-matching-2026-12-15
+date: '2026-12-15'
+repository:
+  commit: de4433bd7
+  branch: codex/school-age-709
+  notes: >-
+    The archived 100% run of 11 December used ba218477f1af2600a2e4137a7f233a1bf0c7961d.
+    Replay uses the code of #792 at 894053477d207ca894bdef6dd3ede109c71b75b3.
+    The two treatments add the four operational shift modules of de4433bd7
+    (snapshot taken before final docstring edits). Source archives have no Git
+    metadata, so this manifest identifies the revisions. No merge is implied.
+configuration:
+  base: configs/base_bs.yml
+  overlays:
+  - Archived run.yml (100% population, all features, 11 December)
+  notes: >-
+    Seed 1234. The pr792 arm retains the archived exchange. The peine arm
+    removes DENIAL6100001eLb from operational shift sites. The optimal arm
+    additionally enables braunschweig.shift_days.optimize_reservations.
+    Non-applied sensitivity weights omitted in both treatments. The new
+    PopulationSim controls and the later SrV reference refresh are absent.
+sampling:
+  rate: 1.0
+  scope: Entire archived population, one seed, conditional on the original diaries and workplace pool
+pipeline:
+  targets:
+  - braunschweig.synthesis.shift_days.workplace_places_stage
+  - braunschweig.synthesis.shift_days.workplace_exchange_stage
+  - braunschweig.synthesis.commute_day.state_stage
+  - braunschweig.synthesis.commute_day.trips_day_stage
+  - braunschweig.analysis.synthesis.work_time_classes_vs_srv
+  notes: >-
+    Direct calls to the stage modules with unchanged upstream pickles. The archived
+    preflight reported all required inputs present. The main reporting-day comparison
+    fixes the external plans. Separate external checks below. No new PopulationSim,
+    full synpp pipeline, network assignment or MATSim run.
+classification:
+- ab_test
+status:
+  execution: completed
+  notes: The four no-decision rows are early and late in Braunschweig and the remaining ZGB destinations.
+environment: Linux production server, locked eqasim environment, Python 3.10
+source: Archived 11 December caches, plans, analysis outputs and regional input tables
+validation:
+- metric: Building-to-site membership in release 2025c
+  reference: Pinned building IDs, municipality, supplier use class and employment locations
+  result: >-
+    All 1537 IDs from 35 of 36 sites resolve uniquely in the correct municipality.
+    action_peine has no pinned buildings. Flag 53 buildings for review. Seven at
+    hospitals lie outside care (four kindergartens, fitness, retail and a yard).
+    Another 46 lie outside production or logistics elsewhere. Review does not
+    imply a wrong employer. The other kindergarten buildings have destinations
+    2.25 m away in Braunschweig (44 children) and 0.64 and 0.37 m away in
+    Wolfsburg (3 and 16 children). Their site membership is unchanged.
+  artifact: docs/runs/artifacts/shift-site-matching-2026-12-15/site_audit.csv
+- metric: Childcare coverage by LSN reporting unit
+  reference: LSN K2300112, OSM, local supplements and building centroids in EPSG:25832
+  result: >-
+    832 reported facilities vs 767 model destinations in 42 units (25 have fewer,
+    11 more, 6 equal). All 56084 reported places are distributed as attraction
+    weights. Of 43519 children assigned, none goes to 37 destinations, 35 of which
+    have weights below 3. There are 23 pairs of destinations within 10 m in the
+    same unit. Of 781 positive kindergarten buildings, 58 exceed 100 m to the
+    nearest destination. The unit table covers 780 and 57 respectively. One more
+    building DENIAL0300001FsM is in 031539504504 outside these LSN units.
+    Distances flag candidates only. One facility may occupy several buildings.
+    In Peine 27 OSM points share all 2154 places for 31 registered facilities.
+    They receive 1970 children, with four points empty and five candidate buildings
+    over 100 m away. Trollwald has no point. The nearest is 809.94 m away.
+  artifact: docs/runs/artifacts/shift-site-matching-2026-12-15/district_kita_audit.csv
+- metric: Counterfactual nursery occupancy, conditional on an active Trollwald
+  reference: >-
+    Municipal list and operator in ADR-0254. 13 places for children under three
+    from the 2016 district plan, used only as a historical proxy, not verified
+    for 2025. https://www.landkreis-peine.de/buergerinformationssystem/wicket/resource/org.apache.wicket.Application/doc2005956.pdf#page=13
+  result: >-
+    Reproduced all 43519 original assignments. Shifted 13 of the existing 2154
+    Peine places to the building centroid. An unrestricted draw sends 11 children
+    including 8 aged three or older. Restricting age alone sends 16. The bounded
+    scenario rounds the row-normalised expectation of 12.089, caps it at 13 and
+    ranks eligible children using the original random numbers and probabilities.
+    It moves 12 under-threes (5 from Peine destinations) and leaves everyone else
+    fixed. Their mean straight-line distance rises from 1.434 to 1.740 km.
+    The maximum row residual is 0.669 before normalisation. This conditional
+    experiment is neither measured attendance nor a converged capacity fit.
+  artifact: docs/runs/artifacts/shift-site-matching-2026-12-15/historical.py
+- metric: Peine early reporting-day share among residents at work
+  reference: Existing ADR-0219 comparison group, unchanged decision rule
+  result: >-
+    The archived internal comparison is 106/368 against 1/2. With the nursery
+    separated only the 15 hospital buildings remain. The existing town comparison
+    applies, 107/359 against 4.824% in peine and 99/357 against 4.884% of 7863
+    in optimal. Two resident and two external positions at the nursery in the
+    archive are not an observation of staff. Employment potentials are unchanged.
+  artifact: docs/runs/artifacts/shift-site-matching-2026-12-15/peine.csv
+- metric: Late reporting-day share at workplaces in Wolfsburg city
+  reference: >-
+    Seven surveyed home districts, 37 time-classified late days in 715 SrV cases,
+    weighted 7.582%, interval 4.835 to 11.697%. No fitted city quota.
+  result: >-
+    Archive 1813/38702 (4.685%), pr792 and peine 1875/38299 (4.896%),
+    optimal 1894/38311 (4.944%). Failures fall from two to one to zero to zero.
+    The assessed rows depend on the comparison groups. In the last arm 162 pass,
+    four have no decision. The 19 additional late visits include 15 from Gifhorn.
+    Of the 19, 13 are in the other completed school group, 4 in higher, 2 outside.
+    The eligible workplace stock remains 44115. The number classified late before
+    reporting-day selection rises from 1971 to 1990. The destination excludes the
+    local 2418/29047 and external commuters. A point estimate of 7.582% at the
+    final denominator would correspond to about 2905 visits.
+  artifact: docs/runs/artifacts/shift-site-matching-2026-12-15/comparison.csv
+- metric: Reserved resident slots filled before day selection
+  reference: Same reservations, bilateral swaps within existing geographic and commute constraints
+  result: >-
+    All sites combined gain 75 (68 late, 5 evening, 2 early), 11 site and class
+    combinations gain, 43 unchanged, none lose. VW late including local residents
+    goes from 4061 to 4113 of 4390. Seven covered origins go from 1778 to 1802 of
+    2048. Across distance bands 0-10, 10-25, 25-50, 50-100, 100-200 km, the original
+    counts were 69, 779, 780, 150, 0. The 10-25 km shortfall falls from 187 to 172.
+    These are reservation counts, distinct from visits or all persons at the plant.
+  artifact: docs/runs/artifacts/shift-site-matching-2026-12-15/reservations.csv
+- metric: Optimistic bounds for the same seven origins
+  reference: >-
+    Maximum bipartite matches between late holders and ordinary occupants per
+    origin zone, distance band and far side, testing both new distances. Include
+    existing late occupants and relax other employers, weighted draws and competition.
+  result: >-
+    Capping the VW maximum per cell by that cell's drawn reservation gives at most
+    1846/2048, leaving at least 202 open. In the 10-25 km band at most 810/966,
+    leaving at least 156 open. The uncapped VW maximum is 1954. Directing every
+    compatible trade to the whole city instead gives at most 2454 late holders
+    before day selection. Bounds are conditional on the original workers, places
+    and pairwise rules. Maximising one destination can harm others.
+  artifact: docs/runs/artifacts/shift-site-matching-2026-12-15/bounds_by_band.csv
+- metric: External employment stock, separate from the SrV destination metric
+  reference: Apply the day filter of PR 792 to the original candidates and compare assigned classes separately
+  result: >-
+    In the external replay 32469/68630 visit their workplace, 8867/19130 in
+    Wolfsburg (934 late), 4682/9365 at VW (783 late, including 145 from Boerde,
+    131 from Region Hannover and 126 from Altmarkkreis Salzwedel). Independently
+    recomputing resident shares and external allocations with fixed jobs produces
+    1177 late class labels at VW for pr792 and 1178 for optimal. These labels
+    precede diary generation. Updated external visits have not been simulated.
+  artifact: docs/runs/artifacts/shift-site-matching-2026-12-15/external_allocations.csv
+artifacts:
+- docs/runs/artifacts/shift-site-matching-2026-12-15/allocation.py
+- docs/runs/artifacts/shift-site-matching-2026-12-15/bounds_by_band.csv
+- docs/runs/artifacts/shift-site-matching-2026-12-15/bounds_by_origin.csv
+- docs/runs/artifacts/shift-site-matching-2026-12-15/capacity.py
+- docs/runs/artifacts/shift-site-matching-2026-12-15/comparison.csv
+- docs/runs/artifacts/shift-site-matching-2026-12-15/district_kita_audit.csv
+- docs/runs/artifacts/shift-site-matching-2026-12-15/external.py
+- docs/runs/artifacts/shift-site-matching-2026-12-15/external_allocations.csv
+- docs/runs/artifacts/shift-site-matching-2026-12-15/historical.py
+- docs/runs/artifacts/shift-site-matching-2026-12-15/inputs.py
+- docs/runs/artifacts/shift-site-matching-2026-12-15/outcomes.py
+- docs/runs/artifacts/shift-site-matching-2026-12-15/peine.csv
+- docs/runs/artifacts/shift-site-matching-2026-12-15/replay.py
+- docs/runs/artifacts/shift-site-matching-2026-12-15/reservations.csv
+- docs/runs/artifacts/shift-site-matching-2026-12-15/site_audit.csv
+- docs/runs/artifacts/shift-site-matching-2026-12-15/strata.csv
+- docs/runs/artifacts/shift-site-matching-2026-12-15/summary.py
+issues:
+- '#709'
+decisions:
+- ADR-0254
+- ADR-0219
+- ADR-0225
+- ADR-0229
+notes: |
+  Reproduction requires the trusted input archive. OLD points at its checkout with
+  ../cache and ../run.yml. RUN is a new private working directory. Export both.
+  Keep intermediate pickles local. Only site and area aggregates are published.
+  In RUN unpack braunschweig, configs and scripts from 894053477. Overlay places.py,
+  workplace_places_stage.py, exchange.py and workplace_exchange_stage.py in
+  braunschweig/synthesis/shift_days from de4433bd7. Save that revision's
+  configs/base_bs.yml as model.yml and #792's eqasim-data/data/braunschweig/mid/
+  mid2023_external_worker_days.csv as external.csv. Use one BLAS thread.
+  Copy the eight scripts here to RUN. From RUN with PYTHONPATH=$RUN:$OLD execute
+  python replay.py once per argument pr792, peine and optimal, then python summary.py,
+  python outcomes.py, python external.py and python allocation.py. From OLD with
+  PYTHONPATH=$OLD run python - < "$RUN/inputs.py", python - < "$RUN/historical.py"
+  and python - < "$RUN/capacity.py". Scripts reject stale arm folders. The sequential
+  arm's per-cell counts were recorded on a separate exchange pass with exact matches
+  for both output frames and byte-identical site and floor reports.
+  In strata.csv higher means bildung1=4, other_completed means 2 or 3, both restricted
+  to ages 20 through 69. Other ages and codes are outside. These are diagnostics.
+  In the bounds tables city_now and vw_now are before exchange. The origin column
+  is numeric ARS5 without leading zeros. Each maximum concerns one target in isolation.

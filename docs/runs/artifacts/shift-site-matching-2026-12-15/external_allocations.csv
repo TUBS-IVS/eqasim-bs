@@ -1,0 +1,13 @@
+arm,scope,stock,early,late,evening,different_from_archive
+archive,city,19130,2383,1397,367,0
+archive,plant,9365,1773,1177,303,0
+archive,hospital,90,25,11,3,0
+pr792,city,19130,2443,1399,382,173
+pr792,plant,9365,1824,1177,316,141
+pr792,hospital,90,26,11,3,2
+peine,city,19130,2443,1400,382,182
+peine,plant,9365,1824,1177,316,141
+peine,hospital,88,23,10,4,38
+optimal,city,19130,2450,1394,383,243
+optimal,plant,9365,1836,1178,318,172
+optimal,hospital,88,22,10,4,38
