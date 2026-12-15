@@ -1,0 +1,382 @@
+"""Compose directed SUMO roads with complementary pt2matsim infrastructure."""
+
+from collections import Counter, defaultdict
+from contextlib import ExitStack
+import gzip
+import logging
+from pathlib import Path
+import re
+import xml.etree.ElementTree as ET
+from xml.sax.saxutils import quoteattr
+
+from braunschweig.matsim.scenario.network_speed_cap import ROAD_MODES
+from braunschweig.matsim.scenario.osm_road_attributes import _gzip_writer
+from braunschweig.matsim.scenario.osm_road_source import _xml_records
+
+
+_LOG = logging.getLogger(__name__)
+_ORIGINAL = {"from": "sumo:origFrom", "to": "sumo:origTo"}
+_TRACK = {"tram": "tram", "rail": "rail", "light_rail": "rail", "subway": "subway"}
+
+
+def _attr(link, name):
+    return link.findtext(f"attributes/attribute[@name='{name}']")
+
+
+def _modes(link):
+    return {mode.strip() for mode in link.attrib["modes"].split(",") if mode.strip()}
+
+
+def _span(link):
+    """Use half-open OSM position intervals in a separate index for each direction."""
+    way = _attr(link, "osm:way:id")
+    try:
+        start, end = (int(_attr(link, f"osm:way:{name}Index")) for name in ("start", "end"))
+        if way is None or min(start, end) < 0 or start == end:
+            raise ValueError
+        int(way)
+    except (ValueError, TypeError) as error:
+        raise ValueError(f"Missing or invalid directed PT source on link {link.get('id')!r}") from error
+    return (way, start < end), (min(start, end), max(start, end))
+
+
+def _covered(span, intervals):
+    start, end = span
+    for left, right in sorted(intervals):
+        if left > start:
+            break
+        start = max(start, right)
+    return start >= end
+
+
+def _candidates(path):
+    tracks = []
+    shared = defaultdict(list)
+    connectors = []
+    for link in _xml_records(path, "network", {2: {"node", "link"}}):
+        if link.tag != "link":
+            continue
+        modes = _modes(link)
+        road = _attr(link, "osm:way:highway")
+        railway = _attr(link, "osm:way:railway")
+        track = _TRACK.get(railway)
+        if track:
+            key, span = _span(link)
+            if road or modes & ROAD_MODES:
+                # v22.3 retains the railway tag but can emit just car and bus modes.
+                shared[key].append((span, railway))
+            else:
+                # The converter encodes all trams as rail. Do not send trains onto tram tracks.
+                link.set("modes", track)
+                tracks.append(link)
+        if road and "bus" in modes and not modes & ROAD_MODES:
+            connectors.append(link)
+    return tracks, shared, connectors
+
+
+def _bind(link, side, routing):
+    original = link.attrib[side]
+    if routing == original:
+        return
+    link.set(side, routing)
+    ET.SubElement(link.find("attributes"), "attribute", name=_ORIGINAL[side],
+                  attrib={"class": "java.lang.Long"}).text = original
+
+
+def _share_track(link, railway):
+    existing = _attr(link, "osm:way:railway")
+    if existing is None:
+        ET.SubElement(link.find("attributes"), "attribute", name="osm:way:railway",
+                      attrib={"class": "java.lang.String"}).text = railway
+    elif existing != railway:
+        raise ValueError(f"Conflicting railway tags on shared link {link.get('id')!r}")
+    link.set("modes", ",".join(sorted(_modes(link) | {_TRACK[railway]})))
+
+
+def _attached(connectors, incoming, outgoing):
+    """Find chains reachable from, or leading to, a permitted directed bus link."""
+    attached = set()
+    for side, other, seeds in (("from", "to", incoming), ("to", "from", outgoing)):
+        adjacency = defaultdict(list)
+        for link in connectors:
+            adjacency[link.attrib[side]].append(link)
+        pending = list(seeds.intersection(adjacency))
+        while pending:
+            for link in adjacency.pop(pending.pop(), ()):
+                attached.add(link)
+                pending.append(link.attrib[other])
+    return [link for link in connectors if link in attached]
+
+
+def _native_tram_key(link):
+    """Non-highway tramways have origId but no directed road positions."""
+    if _attr(link, "osm:way:startIndex") is not None:
+        return _span(link)[0]
+    way = _attr(link, "sumo:origId")
+    signed = re.fullmatch(r"(-?)([0-9]+)(?:#[0-9]+)?", link.attrib["id"])
+    if not signed or signed[2] != way:
+        raise ValueError(f"Unproven SUMO tramway direction on link {link.get('id')!r}, origId={way!r}")
+    # The sign identifies direction. The split suffix is never an OSM position.
+    return way, not signed[1]
+
+
+def _tram_spans(edges, positions, forward):
+    """Only a connected, directed native path between known positions covers a PT interval."""
+    successors = defaultdict(set)
+    bounds = defaultdict(set)
+    spans = []
+    for edge in edges:
+        successors[edge.attrib["from"]].add(edge.attrib["to"])
+        if _attr(edge, "osm:way:startIndex") is not None:
+            spans.append(_span(edge)[1])
+        for side, name in _ORIGINAL.items():
+            original = _attr(edge, name) or edge.attrib[side]
+            indices = positions.get(original, ())
+            if len(indices) == 1:
+                bounds[edge.attrib[side]].update(indices)
+    for node, starts in bounds.items():
+        pending = list(successors[node])
+        seen = {node}
+        while pending:
+            other = pending.pop()
+            if other in seen:
+                continue
+            seen.add(other)
+            if other not in bounds:
+                pending.extend(successors[other])
+                continue
+            # Multiple original nodes can be contracted into the same junction.
+            for start in starts:
+                for end in bounds[other]:
+                    if start != end and (start < end) == forward:
+                        spans.append((min(start, end), max(start, end)))
+    return spans
+
+
+def _merge_tramways(tracks, native, counts):
+    """Use native bus/tram edges even where the two converters split the way differently."""
+    positions = defaultdict(lambda: defaultdict(set))
+    for link in tracks:
+        key, span = _span(link)
+        if key in native and link.get("modes") == "tram":
+            start, end = span if key[1] else span[::-1]
+            positions[key][link.attrib["from"]].add(start)
+            positions[key][link.attrib["to"]].add(end)
+
+    spans = {key: _tram_spans(edges, positions[key], key[1]) for key, edges in native.items()}
+
+    keep = []
+    for link in tracks:
+        key, (start, end) = _span(link)
+        if key not in native or link.get("modes") != "tram":
+            keep.append(link)
+        elif _covered((start, end), spans[key]):
+            counts["tram_links_replaced"] += 1
+        elif not spans[key] or any(left < end and right > start for left, right in spans[key]):
+            # A contracted junction can remove the common endpoint. Do not
+            # create an unverified parallel tram link or guess its attachment.
+            counts["tram_links_unresolved"] += 1
+        else:
+            keep.append(link)
+    return keep
+
+
+def compose(*, road_path: Path, pt_path: Path, output_path: Path) -> dict:
+    """Retain the corrected road graph, including authoritative bus prohibitions."""
+    if output_path.resolve() in {road_path.resolve(), pt_path.resolve()}:
+        raise ValueError("Transit composition requires a separate output file")
+    tracks, shared, connectors = _candidates(pt_path)
+    candidates = {link.attrib[side] for link in connectors for side in _ORIGINAL}
+    bus_ways = {_span(link)[0][0] for link in connectors}
+    counts = Counter(road_links=0, bus_road_links=0, native_tram_links=0, native_tram_blocked=0,
+                     tram_links_replaced=0, tram_links_unresolved=0,
+                     bus_connectors_added=0, bus_connectors_covered=0, bus_connectors_unresolved=0,
+                     bus_connectors_unattached=0, bus_connectors_blocked=0, shared_track_unresolved=0)
+    aliases = defaultdict(set)
+    incoming, outgoing = set(), set()
+    covered = defaultdict(list)
+    permitted = defaultdict(list)
+    uncertain = set()
+    shared_links = {}
+    native_trams = defaultdict(list)
+    track_nodes = {}
+    matched = defaultdict(list)
+    for link in _xml_records(road_path, "network", {2: {"node", "link"}}):
+        if link.tag == "node":
+            if link.attrib["id"] in candidates:
+                aliases[link.attrib["id"]].add(link.attrib["id"])
+            continue
+        counts["road_links"] += 1
+        modes = _modes(link)
+        for side, name in _ORIGINAL.items():
+            routing = link.attrib[side]
+            original = _attr(link, name) or routing
+            if original in candidates:
+                aliases[original].add(routing)
+            # Another member of a joined junction can anchor the connector.
+            if "bus" in modes and (routing in candidates or routing != original):
+                (outgoing if side == "from" else incoming).add(routing)
+        counts["bus_road_links"] += "bus" in modes
+        if _attr(link, "type") == "railway.tram":
+            key = _native_tram_key(link)
+            native_trams[key].append(link)
+            counts["native_tram_links"] += 1
+            if _attr(link, "sumo:allowsTram") == "false":
+                counts["native_tram_blocked"] += 1
+            else:
+                shared_links[link.attrib["id"]] = "tram"
+                for side, name in _ORIGINAL.items():
+                    original = _attr(link, name) or link.attrib[side]
+                    _track_node(track_nodes, "tram", original, link.attrib[side])
+            if key not in shared and key[0] not in bus_ways:
+                continue
+        way = _attr(link, "osm:way:id")
+        if not way or _attr(link, "sumo:sourceStatus") not in (None, "resolved"):
+            uncertain.update((_attr(link, "sumo:origId") or "").split())
+            continue
+        if way not in bus_ways and (way, True) not in shared and (way, False) not in shared:
+            continue
+        key, span = _span(link)
+        if way in bus_ways:
+            covered[key].append(span)
+            if "bus" in modes:
+                permitted[key].append(span)
+        if key in shared:
+            intervals = shared[key]
+            if not _covered(span, [part for part, _ in intervals]):
+                continue
+            railway, = {tag for _, tag in intervals}
+            if railway == "tram" and _attr(link, "sumo:allowsTram") == "false":
+                continue
+            shared_links[link.attrib["id"]] = railway
+            matched[key].append(span)
+            for side, name in _ORIGINAL.items():
+                original = _attr(link, name) or link.attrib[side]
+                _track_node(track_nodes, _TRACK[railway], original, link.attrib[side])
+    if native_trams:
+        tracks = _merge_tramways(tracks, native_trams, counts)
+    counts["track_links_added"] = len(tracks)
+    counts["shared_track_links"] = len(shared_links)
+
+    # A connector may only fill a completely missing interval. Never duplicate a
+    # native road, including a partial overlap with a bus prohibition.
+    missing = []
+    for link in connectors:
+        key, (start, end) = _span(link)
+        intervals = covered[key]
+        if _covered((start, end), intervals):
+            counts["bus_connectors_covered"] += 1
+            counts["bus_connectors_blocked"] += not _covered((start, end), permitted[key])
+            continue
+        if (key[0] in uncertain or any(left < end and right > start for left, right in intervals)
+                or any(len(aliases[link.attrib[side]]) > 1 for side in _ORIGINAL)):
+            counts["bus_connectors_unresolved"] += 1
+            continue
+        for side in _ORIGINAL:
+            original = link.attrib[side]
+            _bind(link, side, next(iter(aliases[original]), original))
+        if link.get("from") == link.get("to"):
+            counts["bus_connectors_unresolved"] += 1
+            continue
+        missing.append(link)
+    added = _attached(missing, incoming, outgoing)
+    counts["bus_connectors_added"] = len(added)
+    counts["bus_connectors_unattached"] = len(missing) - len(added)
+    new_nodes = {}
+    for link in added:
+        railway = _attr(link, "osm:way:railway")
+        if railway in _TRACK:
+            _share_track(link, railway)
+            key, span = _span(link)
+            matched[key].append(span)
+        for side, name in _ORIGINAL.items():
+            node = link.attrib[side]
+            original = _attr(link, name) or node
+            if not aliases[original]:
+                new_nodes[node] = original
+            if railway in _TRACK:
+                _track_node(track_nodes, _TRACK[railway], original, node)
+    counts["shared_track_unresolved"] = sum(
+        not _covered(span, matched[key]) for key, entries in shared.items() for span, _ in entries)
+
+    # A crossing with the same OSM node is not a switch. Connect dedicated
+    # track to roads only at the ends of explicitly shared track of this mode.
+    for link in tracks:
+        for side in _ORIGINAL:
+            original = link.attrib[side]
+            routing = track_nodes.get((link.get("modes"), original))
+            if routing is None:
+                routing = "pt_rail_" + original
+                new_nodes[routing] = original
+            _bind(link, side, routing)
+
+    _write(road_path, pt_path, output_path, shared_links, new_nodes, tracks + added)
+    if (counts["shared_track_unresolved"] or counts["tram_links_unresolved"]
+            or len(connectors) != len(added) + counts["bus_connectors_covered"]):
+        _LOG.warning("Incomplete PT infrastructure on SUMO roads: %s", dict(counts))
+    counts["bus_connector_candidates"] = len(connectors)
+    return {**counts, "bus_connector_share_added": len(added) / len(connectors) if connectors else None}
+
+
+def _track_node(nodes, mode, original, routing):
+    if nodes.setdefault((mode, original), routing) != routing:
+        raise ValueError(f"Ambiguous {mode} attachment for OSM node {original}")
+
+
+def _write(road_path, pt_path, output_path, shared_links, new_nodes, additions):
+    """Stream native sections and attributes, keeping one link start per line for the cap."""
+    extra_ids = set()
+    for link in additions:
+        key = "pt_" + link.attrib["id"]
+        if key in extra_ids:
+            raise ValueError(f"Duplicate PT link ID {key!r}")
+        extra_ids.add(key)
+        link.set("id", key)
+    by_source = defaultdict(list)
+    for key, original in new_nodes.items():
+        by_source[original].append(key)
+
+    with ExitStack() as stack:
+        source = stack.enter_context(gzip.open(road_path, "rb"))
+        target = _gzip_writer(stack, output_path)
+        target.write('<?xml version="1.0" encoding="UTF-8"?>\n'
+                     '<!DOCTYPE network SYSTEM "http://www.matsim.org/files/dtd/network_v2.dtd">\n')
+
+        def emit(element):
+            element.tail = None
+            target.write(ET.tostring(element, encoding="unicode") + "\n")
+
+        parents = []
+        for event, element in ET.iterparse(source, events=("start", "end")):
+            if event == "start":
+                if not parents or len(parents) == 1 and element.tag in {"nodes", "links"}:
+                    attrs = "".join(f" {k}={quoteattr(v)}" for k, v in element.attrib.items())
+                    target.write(f"<{element.tag}{attrs}>\n")
+                parents.append(element)
+                continue
+            parents.pop()
+            if element.tag == "nodes" and len(parents) == 1:
+                if by_source:
+                    for node in _xml_records(pt_path, "network", {2: {"node", "link"}}):
+                        if node.tag == "link":
+                            break
+                        for key in by_source.pop(node.attrib["id"], ()):
+                            node.set("id", key)
+                            emit(node)
+                    if by_source:
+                        raise ValueError(f"Missing PT node {next(iter(by_source))!r}")
+                target.write("</nodes>\n")
+            elif element.tag == "links" and len(parents) == 1:
+                for link in additions:
+                    emit(link)
+                target.write("</links>\n")
+            elif not parents:
+                target.write("</network>\n")
+            elif len(parents) == 1 or len(parents) == 2 and parents[-1].tag in {"nodes", "links"}:
+                key = element.get("id")
+                if (element.tag == "node" and key in new_nodes) or (element.tag == "link" and key in extra_ids):
+                    raise ValueError(f"PT {element.tag} ID collides with SUMO: {key!r}")
+                if element.tag == "link" and key in shared_links:
+                    _share_track(element, shared_links[key])
+                emit(element)
+                parents[-1].remove(element)

@@ -208,7 +208,7 @@ def test_bus_mapper_selects_links_by_bus_access_when_enriched(tmp_path, monkeypa
             return "network.xml.gz" if stage.endswith(".osm") else {"schedule_path": "input_schedule.xml.gz"}
 
         def config(self, key):
-            return {"osm_road_enrichment": enabled, "matsim_threads": 1}[key]
+            return {"osm_road_enrichment": enabled, "matsim_threads": 1, "road_network_builder": "pt2matsim"}[key]
 
     def run_mapper(context, command, arguments):
         directory = Path(context.path())

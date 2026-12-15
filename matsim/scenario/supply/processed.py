@@ -1,19 +1,27 @@
+from collections import Counter, defaultdict
+import json
+import logging
 import os.path
+from pathlib import Path
+import xml.etree.ElementTree as ET
 
 import matsim.runtime.pt2matsim as pt2matsim
 
 from braunschweig import synpp_tokens
+from braunschweig.matsim.scenario import osm_road_source, sumo_config
 
 # Helpers whose code this stage runs (ADR-0194): ``pt2matsim`` is a declared stage it runs as a library
 # (``pt2matsim.run``), so the DAG edge covers its output, not this code. The rest is what ``pt2matsim``
 # imports and runs (the Git, Java and Maven launchers and the JVM watchdog), hashed by name.
-_HELPER_MODULES = (pt2matsim,)
+_HELPER_MODULES = (pt2matsim, osm_road_source, sumo_config)
 _DEFERRED_HELPER_MODULE_NAMES = (
     "matsim.runtime.git",
     "matsim.runtime.java",
     "matsim.runtime.maven",
     "matsim.runtime.process_watchdog",
 )
+_SUMO_ASSIGNMENTS = {"bus": ("bus",), "tram": ("tram",), "rail": ("rail", "light_rail"),
+                     "subway": ("subway",)}
 
 def configure(context):
     context.stage("matsim.runtime.java")
@@ -35,6 +43,7 @@ def configure(context):
     # unchanged regardless of the value.
     context.config("matsim_threads", None)
     context.config("osm_road_enrichment", True)
+    context.config(sumo_config.BUILDER_KEY, sumo_config.PT2MATSIM)
 
     # synpp scopes config per stage (issue #229): this stage's execute() calls
     # pt2matsim.run(), which reads pt2matsim_version and the java.run options from
@@ -50,7 +59,96 @@ def validate(context):
         _HELPER_MODULES, _DEFERRED_HELPER_MODULE_NAMES,
         stage_label=__name__ + ".validate()")
 
+def _sumo_mapper_config(content):
+    """Replace the v22.3 assignments by schedule mode, including the missing tram assignment."""
+    root = ET.fromstring(content)
+    module = root.find("module[@name='PublicTransitMapping']")
+    if module is None:
+        raise ValueError("Missing PublicTransitMapping module in pt2matsim template")
+    for assignment in module.findall("parameterset[@type='transportModeAssignment']"):
+        if assignment.find("param[@name='scheduleMode']").get("value") in _SUMO_ASSIGNMENTS:
+            module.remove(assignment)
+    for schedule_mode, network_modes in _SUMO_ASSIGNMENTS.items():
+        assignment = ET.SubElement(module, "parameterset", type="transportModeAssignment")
+        ET.SubElement(assignment, "param", name="networkModes", value=",".join(network_modes))
+        ET.SubElement(assignment, "param", name="scheduleMode", value=schedule_mode)
+    # Cleanup otherwise strips e.g. bike from unused SUMO links.
+    module.find("param[@name='modesToKeepOnCleanUp']").set(
+        "value", "car,car_passenger,truck,bike,bus,tram,rail,light_rail,subway,pt")
+    return ('<?xml version="1.0" encoding="UTF-8"?>\n'
+            '<!DOCTYPE config SYSTEM "http://www.matsim.org/files/dtd/config_v2.dtd">\n'
+            + ET.tostring(root, encoding="unicode"))
+
+
+def _mapping_report(input_network, input_schedule, directory):
+    """Check paths against both networks because the mapper can add the schedule mode."""
+    expected = Counter(route.findtext("transportMode") for route in osm_road_source._xml_records(
+        input_schedule, "transitSchedule", {2: {"transitRoute"}}))
+    routes = []
+    required = defaultdict(set)
+    for route in osm_road_source._xml_records(directory / "schedule.xml.gz", "transitSchedule",
+                                              {2: {"transitRoute"}}):
+        mode = route.findtext("transportMode")
+        refs = [link.attrib["refId"] for link in route.iterfind("route/link")]
+        if not mode or not refs:
+            raise ValueError(f"Unmapped transit route {route.get('id')!r}")
+        routes.append((route.attrib["id"], mode, refs))
+        for key in refs:
+            required[key].add(mode)
+    counts = Counter(mode for _, mode, _ in routes)
+    if counts != expected:
+        raise ValueError(f"PT mapping changed route counts by mode: {expected} -> {counts}")
+
+    artificial = set()
+    original, endpoints = {}, {}
+    for path in (input_network, directory / "network.xml.gz"):
+        for link in osm_road_source._xml_records(path, "network", {2: {"node", "link"}}):
+            if link.tag != "link" or link.attrib["id"] not in required:
+                continue
+            key = link.attrib["id"]
+            modes = {value.strip() for value in link.attrib["modes"].split(",")}
+            pair = link.attrib["from"], link.attrib["to"]
+            if path == input_network:
+                original[key] = pair
+            else:
+                endpoints[key] = pair
+                if "artificial" in modes:
+                    if key in original:
+                        raise ValueError(f"Artificial transit link collides with network link {key!r}")
+                    artificial.add(key)
+                elif original.get(key) != pair:
+                    raise ValueError(f"Mapper changed or invented transit link {key!r}")
+            for mode in required[key]:
+                allowed = (mode,) if key in artificial else _SUMO_ASSIGNMENTS.get(mode, (mode,))
+                if modes.isdisjoint(allowed):
+                    raise ValueError(f"Transit link {key!r} in {path} does not permit {mode!r}")
+    fallbacks = Counter()
+    for route_id, mode, refs in routes:
+        previous = None
+        for key in refs:
+            if key not in endpoints:
+                raise ValueError(f"Missing link {key!r} on {mode} route {route_id!r}")
+            start, end = endpoints[key]
+            if previous is not None and previous != start:
+                raise ValueError(f"Disconnected {mode} route {route_id!r} at link {key!r}")
+            previous = end
+        if not artificial.isdisjoint(refs):
+            fallbacks[mode] += 1
+    report = {
+        "artificial_links": len(artificial),
+        "by_mode": {mode: {"routes": count, "routes_without_artificial": count - fallbacks[mode],
+                           "routes_with_artificial": fallbacks[mode],
+                           "share_with_artificial": fallbacks[mode] / count}
+                    for mode, count in counts.items()},
+    }
+    if artificial:
+        logging.getLogger(__name__).warning("Artificial transit links in SUMO mapping: %s", report)
+    (directory / "supply_pt_mapping_report.json").write_text(json.dumps(report, indent=2, sort_keys=True),
+                                                              encoding="utf-8")
+
+
 def execute(context):
+    sumo = context.config(sumo_config.BUILDER_KEY) == sumo_config.SUMO
     # Prepare input paths
     network_path = "%s/%s" % (
         context.path("matsim.scenario.supply.osm"),
@@ -108,6 +206,9 @@ def execute(context):
             f'<param name="modesToKeepOnCleanUp" value="{keep_modes}" />',
         )
 
+        if sumo:
+            content = _sumo_mapper_config(content)
+
         with open("%s/config.xml" % context.path(), "w+") as f_write:
             f_write.write(content)
 
@@ -118,6 +219,8 @@ def execute(context):
 
     assert(os.path.exists("%s/network.xml.gz" % context.path()))
     assert(os.path.exists("%s/schedule.xml.gz" % context.path()))
+    if sumo:
+        _mapping_report(Path(network_path), Path(schedule_path), Path(context.path()))
 
     return dict(
         network_path = "network.xml.gz",
