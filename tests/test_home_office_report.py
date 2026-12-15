@@ -255,6 +255,83 @@ def test_p35_protects_the_remainder_inside_each_paired_denominator(where):
     assert rows[["n_p35_including_nonresponse", "p35_share_including_nonresponse"]].isna().all().all()
 
 
+@pytest.mark.parametrize("positive, repeated", [(1, None), (19, None), (10, "original"), (10, "effective"), (10, None)])
+@pytest.mark.parametrize("table", ["P34.3", "P35"])
+def test_effective_minus_paired_protects_both_sides_and_both_households(table, positive, repeated):
+    days = _days(100)
+    if table == "P35":
+        for source, stop in [("original", 40), ("effective", 60)]:
+            days.loc[:stop - 1, f"{source}_P_STARB1"] = 1
+            days.loc[:19, f"{source}_P_STARB2_A"] = 1
+            days.loc[20:stop - 1, f"{source}_P_STARB2_B"] = 1
+        days.loc[40:39 + positive, "effective_P_STARB2_A"] = 1
+        days.loc[40:39 + positive, "effective_P_STARB2_B"] = 0
+        measure = "any_home"
+    else:
+        days.loc[40:, "original_P_STARB1"] = 202
+        days.loc[60:, "effective_P_STARB1"] = 202
+        days.loc[:19, "effective_P_STARB1"] = 1
+        days.loc[40:39 + positive, "effective_P_STARB1"] = 1
+        measure = "worked"
+    if repeated:
+        days.loc[40:49, f"{repeated}_H_ID"] = 40
+
+    mid = _report(days)["survey_comparison"].query("source == 'mid'")
+    rows = mid.query("measure == @measure")
+    paired = rows.query("diary == 'effective_overlap'")
+    larger = rows.query("diary in ['effective', 'effective_respondents']")
+    assert paired.n_denominator.eq(40).all() and paired.n_numerator.eq(20).all()
+    if positive == 10 and not repeated:
+        assert larger.n_numerator.eq(30).all()
+    else:
+        assert larger[["n_numerator", "n_denominator", "lower_share", "upper_share",
+                       "n_p35_including_nonresponse", "p35_share_including_nonresponse"]].isna().all().all()
+        if table == "P34.3" and positive == 1:
+            locations = mid.query("diary in ['effective', 'effective_respondents'] and table_id == 'P35'")
+            assert locations.n_unresolved.isna().all()  # Valid plus unresolved reveals the workers.
+
+
+def test_p35_protects_one_extra_nonresponse_when_p34_reveals_total_workers():
+    days = _days(100)
+    for source, last in [("original", 58), ("effective", 59)]:
+        days.loc[:last, f"{source}_P_STARB1"] = 1
+        days.loc[:39, f"{source}_P_STARB2_A"] = 1
+        days.loc[40:last, f"{source}_P_STARB2_F"] = 1
+    rows = _report(days)["survey_comparison"].query("source == 'mid' and diary == 'effective_overlap'")
+    places = rows.query("table_id == 'P35'")
+    assert rows.query("measure == 'worked'").n_numerator.eq(60).all()
+    assert places.n_denominator.eq(40).all()
+    assert places[["n_unresolved", "n_p35_including_nonresponse"]].isna().all().all()
+
+
+@pytest.mark.parametrize("outside_home", [1, 10])
+def test_p35_original_nonresponse_can_leave_a_small_published_gap_only(outside_home):
+    days = _days(100)
+    for source in ("original", "effective"):
+        days.loc[:39, f"{source}_P_STARB1"] = 1
+        days.loc[:19, f"{source}_P_STARB2_A"] = 1
+        days.loc[20:39, f"{source}_P_STARB2_B"] = 1
+    days.loc[40:59, "original_P_STARB1"] = 1
+    days.loc[40:59, "original_P_STARB2_F"] = 1
+    days.loc[40:79, "effective_P_STARB1"] = 1
+    days.loc[40:49, "effective_P_STARB2_A"] = 1
+    days.loc[50:59, "effective_P_STARB2_B"] = 1
+    days.loc[60:59 + outside_home, "effective_P_STARB2_A"] = 1
+    days.loc[60 + outside_home:79, "effective_P_STARB2_B"] = 1
+
+    rows = _report(days)["survey_comparison"].query("source == 'mid' and measure == 'any_home'")
+    paired = rows.query("diary == 'effective_overlap'")
+    larger = rows.query("diary in ['effective', 'effective_respondents']")
+    assert paired.n_denominator.eq(40).all() and larger.n_denominator.eq(80).all()
+    assert larger.n_numerator.eq(30 + outside_home).all()
+    if outside_home == 1:
+        # The effective numerator is the same with and without F.
+        assert paired[["n_p35_including_nonresponse", "p35_share_including_nonresponse"]].isna().all().all()
+    else:
+        assert paired.n_p35_including_nonresponse.eq(60).all()
+        assert paired.p35_share_including_nonresponse.eq(0.5).all()
+
+
 def test_interview_coverage_uses_original_answers_and_protects_rare_modes():
     days = _days(100)
     days["original_MODE"] = [1] * 60 + [2] * 40

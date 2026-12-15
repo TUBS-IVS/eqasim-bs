@@ -1,8 +1,19 @@
 """Checks on the boundary between cached plans, survey diaries and the offline audit."""
+import runpy
+from pathlib import Path
+
 import pandas as pd
 import pytest
 
 from braunschweig.analysis.synthesis import home_office_archive as archive
+
+
+def test_habit_comparison_ignores_answers_outside_the_mid_module(tmp_path):
+    script = Path(__file__).resolve().parents[1] / "docs/runs/artifacts/commute-day-habits-2026-12-15/compare.py"
+    path = tmp_path / "MiD2023_Personen.csv"
+    path.write_text("H_ID;P_ID;M_HOFF;hoff1_diff\n1;1;1;3\n2;1;0;5\n2;2;;1\n", encoding="latin1")
+    codes = runpy.run_path(str(script))["read_habits"](path)
+    assert codes.dropna().to_dict() == {(1, 1): 3}
 
 
 def test_replay_reads_each_resident_once_and_keeps_non_worker_blanks():

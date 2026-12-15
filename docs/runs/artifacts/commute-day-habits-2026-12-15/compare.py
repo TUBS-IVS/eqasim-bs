@@ -14,6 +14,12 @@ from braunschweig.analysis.synthesis.home_office_audit import classify_days, res
 from braunschweig.analysis.synthesis.home_office_report import _counts, _day_items
 
 
+def read_habits(path):
+    raw = archive._read_mid(path, archive.KEY + ["M_HOFF", "hoff1_diff"])
+    answers = raw.set_index(archive.KEY, verify_integrity=True)
+    return pd.to_numeric(answers.hoff1_diff, errors="coerce").where(answers.M_HOFF.eq(1))
+
+
 def compare(run, regional):
     data = archive.read_archive(run, resident_stages=True)
     evidence = data.pop("provenance")
@@ -32,14 +38,14 @@ def compare(run, regional):
     assert recipients.employed.all() and recipients.hts_id.equals(days.hts_id)
     state = metadata[stage(archive.COMMUTE + "state_stage")]
     path = run / "eqasim-bs" / state["config"][archive.POPSIM + "mid_dir"] / "MiD2023_Personen.csv"
-    raw = archive._read_mid(path, archive.KEY + ["hoff1_diff"]).set_index(archive.KEY, verify_integrity=True)
+    codes = read_habits(path)
     sources = data["original"].set_index("source_person_id", verify_integrity=True)
-    habit = raw.hoff1_diff.reindex(pd.MultiIndex.from_frame(sources[archive.KEY]))
+    habit = codes.reindex(pd.MultiIndex.from_frame(sources[archive.KEY]))
     habit.index = sources.index
     initial = days.hts_id.map(habit)
     chain = days.chain_source_id.map(habit)
     keys = pd.MultiIndex.from_frame(recipients[["attribute_source_H_ID", "attribute_source_P_ID"]])
-    attribute = raw.hoff1_diff.reindex(keys).set_axis(days.index)
+    attribute = codes.reindex(keys).set_axis(days.index)
     no = initial.eq(5) & attribute.eq(5) & chain.eq(5)
     whole = initial.isin([1, 3]) & attribute.isin([1, 3]) & chain.isin([1, 3])
     swapped = days.origin.eq("replacement")

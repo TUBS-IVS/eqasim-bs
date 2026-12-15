@@ -370,25 +370,74 @@ def _p35_including_nonresponse(eligible, valid, unresolved, published, answers, 
     return _survey_counts(eligible, cells, supports, gaps)
 
 
+def _protect_paired_gaps(releases, table, measures, answers, supports):
+    """Keep the paired sensitivity and withhold margins that expose its remainder."""
+    paired, paired_f, valid_pair, unresolved_pair, published_pair = releases["effective_overlap", table]
+    if paired["base"] is None:
+        return
+
+    def restricted(mask):
+        return any(_restricted(mask, households) for households in supports)
+
+    events = [answers[m] for m in measures]
+    if table == "P35":
+        events.append(answers["any_home"] & ~(answers["home_only"] | answers["mixed"]))
+
+    def unsafe(gap, *, has_base=True):
+        return gap.any() and any(
+            restricted(gap & event) or (has_base and restricted(gap & ~event)) for event in events
+        )
+
+    for diary in ("effective", "effective_respondents"):
+        counts, inclusive, valid, unresolved, published = releases[diary, table]
+        valid_gap = valid & ~valid_pair
+        # Unpaired P34.3 workers equal P35 valid places plus unresolved places.
+        if table == "P34.3" and restricted(valid_gap & answers["worked"]):
+            releases[diary, "P35"][0]["unresolved"] = None
+        if counts["base"] is None:
+            continue
+        if unsafe(valid_gap):
+            counts.update(dict.fromkeys(counts))
+            inclusive["base"] = None
+            continue
+        if table != "P35":
+            continue
+        if restricted(unresolved & ~unresolved_pair):
+            paired["unresolved"] = None
+        if paired_f["base"] is None:
+            continue
+        # A valid effective answer paired with an original F enters only the
+        # inclusive pair. The unpaired numerator is available even without F.
+        gap = published & ~published_pair
+        has_base = inclusive["base"] is not None
+        if unsafe(gap, has_base=has_base) or (has_base and (
+            restricted(gap & unresolved) or restricted(unresolved & ~unresolved_pair & ~published)
+        )):
+            paired_f["base"] = None
+
+
 def _mid_comparison(days, reference, items, weekdays):
     rows = []
     overall = {"age_band": "all", "school_class": "all", "level": "total"}
     for scope, codes in _DAY_SCOPES.items():
         original_days = weekdays["original"].isin(codes)
         effective_days = weekdays["effective"].isin(codes)
-        for diary, eligible in (
+        diaries = (
             ("original", original_days),
             ("effective", original_days),
             ("effective_overlap", original_days & effective_days),
             ("effective_respondents", effective_days),
-        ):
+        )
+        tables = (
+            ("P34.3", "valid_work", ("worked",)),
+            ("P35", "valid_location", tuple(measure for measure in _MID_MEASURES if measure != "worked")),
+        )
+        releases = {}
+        for diary, eligible in diaries:
             source = "original" if diary == "original" else "effective"
             items_for_source = items[source]
             households = days[f"{source}_H_ID"]
-            for table, base, measures in (
-                ("P34.3", "valid_work", ("worked",)),
-                ("P35", "valid_location", tuple(measure for measure in _MID_MEASURES if measure != "worked")),
-            ):
+            for table, base, measures in tables:
                 overlap = diary == "effective_overlap"
                 valid = eligible & items_for_source[base]
                 if overlap:
@@ -412,16 +461,25 @@ def _mid_comparison(days, reference, items, weekdays):
                 supports = [households, days["original_H_ID"]] if overlap else [households]
                 gaps = [(cells[m], valid) for m in measures]
                 released = _survey_counts(eligible, cells, supports, gaps)
-                n = released["base"]
-                published_n = None
-                if table == "P35" and n is not None:
+                published = None
+                published_counts = {"base": None}
+                if table == "P35" and released["base"] is not None:
                     published = eligible & items_for_source["p35_base"]
                     if overlap:
                         published &= items["original"]["p35_base"]
                     published_counts = _p35_including_nonresponse(
                         eligible, valid, unresolved, published, items_for_source, measures, supports
                     )
-                    published_n = published_counts["base"]
+                releases[diary, table] = released, published_counts, valid, unresolved, published
+
+        for table, _, measures in tables:
+            _protect_paired_gaps(releases, table, measures, items["effective"],
+                                 [days["effective_H_ID"], days["original_H_ID"]])
+        for diary, _ in diaries:
+            for table, base, measures in tables:
+                released, published_counts, *_ = releases[diary, table]
+                n = released["base"]
+                published_n = published_counts["base"]
                 for measure in measures:
                     count = released[measure]
                     model_share = count / n if n else None

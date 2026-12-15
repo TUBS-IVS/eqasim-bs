@@ -42,10 +42,12 @@ Count one person with at least one physical arrival at their own workplace befor
 | Full home day, employed | 6.75–20.42% | 5.21–18.88% | SrV 14.18% / 12.73% |
 | Full home day, part-time | 6.28–19.40% | 4.78–17.92% | SrV 11.05% / 9.94% |
 | Full home day, full-time | 7.40–18.60% | 5.86–17.07% | SrV 15.67% / 13.98% |
-| Any home mention including mixed, Tue–Thu | 13,853 / 76,623 (18.08%) | 13,800 / 76,577 (18.02%) | MiD 17% |
-| Any home mention including mixed, Mon–Fri | 26,278 / 126,999 (20.69%) | 26,074 / 126,996 (20.53%) | MiD 20% |
+| Paired sensitivity, any home mention, Tue–Thu | 13,853 / 76,623 (18.08%) | 13,800 / 76,577 (18.02%) | MiD P35 including F, 17% (context) |
+| Paired sensitivity, any home mention, Mon–Fri | 26,278 / 126,999 (20.69%) | 26,074 / 126,996 (20.53%) | MiD P35 including F, 20% (context) |
 
-The home-day bounds count 11,770 supported full days and up to 42,659 when all 30,889 unresolved compatible days are included. These bounds reflect missing information. They do not measure sampling uncertainty. Among supported full home days, 9,236 still have travel. Regional MiD P35 counts home mentions only among workers with known locations. Here both the original and effective diaries must have valid locations in the specified weekday range. That filter can change with replacement. The after sample includes 1,978 mixed days on core weekdays. Neither comparison is an independent validation of a national survey target.
+The home-day bounds count 11,770 supported full days and up to 42,659 when all 30,889 unresolved compatible days are included. These bounds reflect missing information. They do not measure sampling uncertainty. Among supported full home days, 9,236 still have travel.
+
+[Regional MiD P35](../commute-day-attribution-2026-12-15/summary.md) includes nonresponse (F) in the published base of reporting-day workers. The last two rows use all model municipalities and require a valid place (A–E) and an in-scope weekday in **both** the original and effective diary. Replacement can change this paired sample. The numerator counts effective home mentions (A), including 1,978 mixed days on core weekdays after the change. The 18.02% is a sensitivity estimate. Its denominator differs from the published 17%, so a direct difference would be misleading. No suppressed F-inclusive result is inferred.
 
 ## Where the part-time difference remains
 
@@ -104,3 +106,18 @@ for arm in "$BASE" "$V/$(basename "$RUN")"; do
 done
 python -B - "$BASE" < "$D/verify_off.py"
 ```
+
+### Reproducing the employment breakdowns
+
+The regional JSON supplies only the 44 municipality codes to `compare.py`. Compute the SrV subgroups separately on the restricted delivery from the attribution study.
+
+1. Use `braunschweig.calibration.srv_school_weight.read_srv_persons(srv2023_raw, factors_path)` with `srv2023_school_weight_factors.csv`. Join `V_WOHNUNG_HO` and `STICHTAG_WTAG` from `SrV2023_Personen.csv` one to one on `(HHNR, PNR)`. Read the raw files with the module's `CSV_READ_KWARGS`.
+2. Keep persons in `ZGB_KREISE` with `MITTL_WERKTAG == 1`, `STICHTAG_WTAG` in 2–4, `V_WOHNUNG_HO` in {1, 2} and finite, nonnegative values for both weights. Check 8,016 people overall, 1,988 with `V_ERW == 10` (part-time) and 5,667 with `V_ERW == 9` (full-time). Split part-time respondents separately by `sex == "f"` versus all others and by `STICHTAG_WTAG` (2, 3, 4).
+3. Count a full home day for `V_WOHNUNG_HO == 1`. Count an own journey for answer 2 if the person key occurs at least once with `V_ZWECK == 1` in `SrV2023_Wege.csv`. Retain people with no trips in the denominator. For each group compute `100 * sum(weight * indicator) / sum(weight)` first with `weight_plain`, then with `weight`. Use the latter for the sex and weekday rows.
+
+For the model, use the same `core` selection as `compare.py` in each arm. Select `recipients.employment_status == "teilzeit"` once (51,163 people). Keep this denominator throughout.
+
+1. Apply `home_office_archive.trip_flags(trips, days.person_id)` to the cached `braunschweig.popsim.trips_stage`. Match by `person_id` and count `own_arrival` (34,874). Retain arrivals with `day_absence_state == "present"` (33,251), then exclude `commute_day_state == "absent"` (33,143), keeping blank states. For the final count use `days.own_arrival` for the whole cohort on the executed `trips_day_stage` before portal processing. This includes visits in replacement diaries.
+2. For the control's source comparison join `days.hts_id` to `original.source_person_id` in the archive, then look up `P_BKAT` by `(H_ID, P_ID)` in `MiD2023_Personen.csv`. Group the same residents by that original diary code (1 full-time, 2 part-time, 3 marginal). Divide each group's final own-arrival count by its resident count. For the separate habit check, count `hoff1_diff` only where `M_HOFF == 1` in each of the three sources.
+
+Keep all person keys local. Require at least ten people and ten distinct source households in each nonempty event and complement, including differences recoverable from nested groups. Use `HHNR` for SrV and the household sources in `compare.py` for the model.

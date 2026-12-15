@@ -48,11 +48,12 @@ validation:
     62.86% after 61.38%, against 67.58% and 67.87%. The full home-day range
     of 5.21 to 18.88% is inconclusive.
   artifact: docs/runs/artifacts/commute-day-habits-2026-12-15/summary.md
-- metric: Home mentioned among workers with valid original and effective places on core days
-  reference: Regional MiD P35, 17% including mixed days
+- metric: Paired sensitivity of home mentions on core days with valid places in both diaries
+  reference: Regional MiD P35, 17% including mixed days, with nonresponse (F) in the denominator
   result: >-
-    13,800 of 76,577 (18.02%), compared with 18.08%
-    in the control. Response availability selects the paired subset within each run.
+    13,800 of 76,577 (18.02%) after 18.08% in the control. Both the original
+    and effective diaries must have a valid place on Tuesday to Thursday in each
+    run. This selected sample precludes a direct comparison with published P35.
   artifact: docs/runs/artifacts/commute-day-habits-2026-12-15/summary.md
 artifacts:
 - docs/runs/artifacts/commute-day-habits-2026-12-15/summary.md
