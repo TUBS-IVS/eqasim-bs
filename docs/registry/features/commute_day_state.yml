@@ -188,6 +188,7 @@ validation:
   state: measured_vs_reference
   runs:
   - commute-day-attribution-2026-12-15
+  - commute-day-school-replay-2026-12-15
   - commute-day-state-phase-b-proof-100pct-2026-09-06-rerun
   - commute-day-state-phase-b-proof-100pct-2026-09-05
   - commute-day-state-phase-b-sensitivity-far100-2026-09-06
@@ -199,6 +200,11 @@ validation:
     no workplace 29.10%. A label counts assigned workers and cannot measure full home days
     among all employed residents. See the run manifest for separate day attribution and
     coverage. No new behavioural target, change of threshold or re-test of checks 2-6.
+    The separate December 15 replay of the #709 population with #792 confirms own
+    workplace visits for all 538 present protected shift cases. Among employed
+    residents on core days in the 44 observed municipalities, own journeys remain
+    below both SrV references (59.21% versus 65.11% or 65.47%). The full-day home
+    interval of 6.75-20.42% is inconclusive. This uses a different scope from check 1.
     Historical ADR-0104 checks 1-6 on the cached i329 population (2026-09-06 rerun,
     superseding 2026-09-05). Historical verdicts: (1) FAIL at the pre-registered +/- 3 pp band on the
     ZGB aggregate. Over the 540,425 employed persons with a ZGB home Kreis the model realises

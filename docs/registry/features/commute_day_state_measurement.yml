@@ -77,12 +77,17 @@ validation:
   runs:
   - commute-day-state-phase-a-2026-09-05
   - commute-day-attribution-2026-12-15
+  - commute-day-school-replay-2026-12-15
   metric: share_work_trip_delta_pp
   note: |
     The December archive comparison (#419) records -1.33 pp for the existing regional
     work-trip measure on 11 December. The offline audit reports original diaries, executed
     chain repairs, day replacements and full-home bounds separately. The two SrV person
     weights use the same respondents. MiD location mentions have a different denominator.
+    The December 15 resident replay (#709 with #792) reports 18.08% home mentions
+    among paired core-day workers with valid locations. In 44 municipalities the
+    own-workplace share is 59.21% of core-day employed residents. Full home days
+    remain uncertain. See commute-day-school-replay-2026-12-15 for both weights.
     Historical measurement on the cached i329 100% population (run manifest
     commute-day-state-phase-a-2026-09-05). ZGB share_work_trip 0.4944 against the SrV 2023
     reference 0.6511, delta -15.67 pp; the model is below the reference in all seven surveyed
