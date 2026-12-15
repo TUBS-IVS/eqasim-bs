@@ -26,6 +26,9 @@ from dataclasses import dataclass
 
 import numpy as np
 import pandas as pd
+
+from braunschweig.data.schools import places as _places
+from braunschweig.data.schools.places import largest_remainder as _largest_remainder
 import geopandas as gpd
 
 from braunschweig import synpp_tokens
@@ -59,6 +62,7 @@ logger = logging.getLogger(__name__)
 # ``_student_flows_inputs`` is its only project import (the student status code) and the loader of the table T
 # (ON path). ``_university_assignment`` (ON path) imports numpy and pandas only.
 _HELPER_MODULES = (
+    _places,
     _education_gravity_model,
     _regiostar,
     _education_routing,
@@ -267,20 +271,6 @@ def _xy(gdf):
 
 def _percent(part, whole):
     return 100.0 * part / whole if whole else 0.0
-
-
-def _largest_remainder(n_persons: int, shares: pd.Series, rng: np.random.Generator) -> pd.Series:
-    """Whole cell totals adding up to ``n_persons`` in proportion to ``shares`` (Hamilton's largest remainder).
-
-    Each cell gets the floor of its quota ``n_persons x share``; the persons left go one each to the cells with
-    the largest remainders, equal remainders in a seeded order of the cells (no destination favoured by name).
-    """
-    quotas = n_persons * shares.to_numpy(dtype=float) / float(shares.sum())
-    totals = np.floor(quotas).astype(np.int64)
-    n_left = n_persons - int(totals.sum())
-    tie_order = rng.permutation(len(quotas))
-    totals[np.lexsort((tie_order, -(quotas - totals)))[:n_left]] += 1
-    return pd.Series(totals, index=shares.index)
 
 
 def _plan_rule_rate(paths: pd.Series, fallback_path: str, who: str, inputs: UniversityFlowInputs) -> dict:
@@ -649,13 +639,19 @@ def assign_education_locations(df_persons, df_nds, df_universities, df_kita, cfg
         slope = slope_vector_for_level(
             "kindergarten", sel["home_rs7"], cfg.get("slope_by_level_rs7"),
             cfg["slope_by_level"])
+        # Apply the paired distance sensitivity only to the day, leaving the
+        # register's independent supplementary distances at their original slope.
+        kwargs = {}
+        if "limit_total" in df_kita:
+            slope = slope * 0.5
+            kwargs["childcare"] = (df_kita, sel.age)
         choice, _ = assign_by_capacity_gravity(
             _xy(sel), _xy(df_kita), df_kita["capacity"].values, slope=slope,
             max_radius_km=cfg["max_radius_km_by_level"]["kindergarten"],
             max_iterations=cfg["max_iterations"], tolerance=cfg["tolerance"],
             rng=rng, label="education:kindergarten",
             eligible=_education_gravity_model.childcare_options(sel.age, df_kita),
-            **({"childcare": (df_kita, sel.age)} if "limit_total" in df_kita else {}),
+            **kwargs,
         )
         picked = df_kita.iloc[choice]
         parts.append(pd.DataFrame({

@@ -154,3 +154,29 @@ def test_childcare_demand_can_leave_an_eligible_distant_site_empty():
         -2., 8., 50, 1e-3, np.random.RandomState(1234), eligible=np.ones((65, 2), bool),
         childcare=(sites, [4] * 65))
     assert np.bincount(choices, minlength=2).tolist() == [65, 0]
+
+
+def test_pressure_only_reduces_overloaded_attractions():
+    from braunschweig.synthesis.locations.education_gravity_model import childcare_mass
+
+    demand = np.tile([1., .01], (100, 1))
+    mass = childcare_mass(demand, [20., 200.], 50, 1e-8)
+    expected = (mass / mass.sum(axis=1, keepdims=True)).sum(axis=0)
+    np.testing.assert_allclose(expected, [20., 80.], atol=1e-5)
+    np.testing.assert_allclose(mass[:, 1], 2.)
+    np.testing.assert_allclose(childcare_mass(demand[:1], [20., 200.], 50, 1e-8), [[20., 2.]])
+
+
+def test_capacity_feature_preserves_off_schema_and_shares_sources():
+    register = pd.DataFrame({"lsn_code": ["101"], "einrichtungen": [1], "plaetze": [15.]})
+    osm = gp.GeoDataFrame({"commune_id": [], "weight": []}, geometry=[], crs=25832)
+    sup = pd.DataFrame({"lsn_code": ["101"], "places": [15.], "x_25832": [10],
+                        "y_25832": [0], "establishment": ["Example"]})
+    evidence = pd.DataFrame({"kita_source": ["supplement/101/Example"], "establishment_id": ["example"],
+                             "limit_total": [15], "limit_u3": [15], "limit_age3_5": [0],
+                             "nursery": [1], "preschool": [0], "basis": ["provider"]})
+    off = kita.build_kita_facilities(register, osm, supplements=sup, service_areas=True)
+    on = kita.build_kita_facilities(register, osm, supplements=sup, service_areas=True, evidence=evidence)
+    assert "limit_total" not in off and "establishment_id" not in off
+    assert on.limit_total.tolist() == [15] and on.max_age.tolist() == [2]
+    assert on.geometry.equals(off.geometry) and off.capacity.equals(on.capacity)

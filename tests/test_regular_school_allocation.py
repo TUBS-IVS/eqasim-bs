@@ -120,7 +120,7 @@ def test_bbs_apprentices_respect_full_and_overfull_retained_site(fixed):
 
 
 def test_kita_rounding_preserves_residual_and_fixed_limits():
-    from braunschweig.synthesis.regular_locations.school_allocation import kita_residual_targets
+    from braunschweig.data.schools.places import kita_residual_targets
     import numpy as np
     import pandas as pd
     import pytest
@@ -141,7 +141,7 @@ def test_kita_rounding_preserves_residual_and_fixed_limits():
 
 def test_kita_sample_rounds_the_parent_once():
     import pandas as pd
-    from braunschweig.synthesis.regular_locations.school_allocation import scale_kita_limits
+    from braunschweig.data.schools.places import scale_kita_limits
 
     sites = pd.DataFrame({"establishment_id": ["x", "x", "y"], "lsn_code": ["101"] * 3,
                           "limit_total": [15, 15, 15], "limit_u3": [5, 5, 0],
@@ -167,3 +167,21 @@ def test_kita_register_counts_the_retained_child_once_and_allows_vacancies():
     assert new.person_id.tolist() == [3]
     assert balance.retained.tolist() == [1, 0]
     assert balance.achieved.tolist() == [2, 0]
+
+
+def test_regular_kita_prefers_free_places_but_keeps_estimates_soft():
+    from braunschweig.synthesis.regular_locations.school_allocation import _draw_quotas
+
+    children = points(dict(age=[4], home_rs7=[1]), [0])
+    sites = points(dict(capacity=[1., 1.], min_age=0, max_age=5, establishment_id=["a", "b"],
+                        limit_total=np.nan, limit_u3=np.nan, limit_age3_5=np.nan), [0, 1000])
+    sites.index = ["a", "b"]
+
+    def choose(radius):
+        cfg = dict(slope_by_level={"kindergarten": -10.}, max_radius_km_by_level={"kindergarten": radius})
+        result, _ = _draw_quotas(children, children.iloc[:0], sites, np.array([0, 1]), cfg,
+                                 "kindergarten", np.random.default_rng(1234), retained=([0], [4]))
+        return result.iloc[0]
+
+    assert choose(2) == "b"
+    assert choose(.5) == "a"

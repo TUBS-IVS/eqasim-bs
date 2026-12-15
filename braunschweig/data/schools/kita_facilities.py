@@ -22,6 +22,7 @@ import numpy as np
 import pandas as pd
 
 from braunschweig import synpp_tokens
+from braunschweig.data.schools import places as _places
 from braunschweig.data import building_potential_attach as _building_potential_attach
 from braunschweig.data.building_potential_attach import (
     log_unit_basis, pick_unit_weights,
@@ -30,7 +31,7 @@ from braunschweig.data.building_potential_attach import (
 # Helpers whose code this stage runs: synpp hashes only this module's source, so their
 # source goes into the stage token (audit C2, ADR-0136). ``execute`` imports
 # ``attach_potential`` from the same module inside the function.
-_HELPER_MODULES = (_building_potential_attach,)
+_HELPER_MODULES = (_building_potential_attach, _places)
 _DEFERRED_HELPER_MODULE_NAMES = ()
 
 CRS_METRIC = "EPSG:25832"
@@ -240,7 +241,7 @@ def premises_weights(sites, buildings):
 def build_kita_facilities(df_kitas, df_osm_kg, weight_column="weight",
                          area_weight_column=None, supplements=None,
                          absorb_distance_meters=SUPPLEMENT_ABSORB_DISTANCE_METERS,
-                         municipalities=None, *, service_areas=False, buildings=None):
+                         municipalities=None, *, service_areas=False, buildings=None, evidence=None):
     """Distribute each LSN unit's Plaetze across its OSM kindergarten POIs.
 
     Parameters
@@ -304,6 +305,7 @@ def build_kita_facilities(df_kitas, df_osm_kg, weight_column="weight",
         sup_by_unit = {u: g.reset_index(drop=True) for u, g in sup_all.groupby("lsn_code")}
 
     profiles = []
+    sources = []
     if service_areas:
         osm["weight_basis"] = "legacy_area"
         use = osm.unit.isin(plaetze) & ~osm.unit.isin(sup_by_unit)
@@ -346,6 +348,8 @@ def build_kita_facilities(df_kitas, df_osm_kg, weight_column="weight",
                 n_area_units += int(not used_potential)
             if service_areas:
                 profiles.append(service_profiles(sub).assign(weight_basis=sub.weight_basis.to_numpy()))
+                if evidence is not None:
+                    sources.extend((unit, key) for key in sub.kita_source)
             for w, geom in zip(weights, sub["geometry"]):
                 rows_id.append("kita_%d" % len(rows_id))
                 rows_cap.append(float(plaetze[unit]) * float(w) / total)
@@ -391,6 +395,8 @@ def build_kita_facilities(df_kitas, df_osm_kg, weight_column="weight",
         if service_areas:
             data = sup.assign(kita_name=sup.establishment, kita_source="supplement", kita_tags=None)
             profiles.append(service_profiles(data).assign(weight_basis="supplement"))
+            if evidence is not None:
+                sources.extend((unit, f"supplement/{unit}/{name}") for name in sup.establishment)
         for cap, geom in zip(sup_cap, sup_points):
             rows_id.append("kita_%d" % len(rows_id))
             rows_cap.append(float(cap))
@@ -435,6 +441,9 @@ def build_kita_facilities(df_kitas, df_osm_kg, weight_column="weight",
         gdf = pd.concat([gdf, profile], axis=1)
         gdf["register_capacity"] = gdf.capacity
         gdf["capacity"] = gdf.register_capacity * gdf.care_share
+        if evidence is not None:
+            gdf["lsn_code"], gdf["kita_source"] = zip(*sources)
+            gdf = apply_kita_evidence(gdf, evidence)
         for column, categories in (("service", ["unknown"]), ("weight_basis", ["unit_median", "region_median"])):
             count = gdf[column].isin(categories).sum()
             print("[kita] %s%s fallback %d/%d (%.1f%%)" % (
@@ -525,13 +534,19 @@ def _unit_weights(sub, weight_column, area_weight_column):
     return pick_unit_weights(sub, weight_column, area_weight_column)
 
 
+_EVIDENCE_PATH = "braunschweig/schools/kita_capacity_evidence.csv"
+
+
 def configure(context):
     context.config("data_path")
     context.config("nds_kitas_path", "braunschweig/schools/nds_kitas_zgb.csv")
     # Researched establishments of the units whose OSM sites are missing or too few
     # (ADR-0229, "Kindergarten units without any site"); the file is committed.
     context.config("kita_site_supplements_path", SUPPLEMENTS_DEFAULT_PATH)
-    context.config("kita_service_areas", True)
+    areas = context.config("kita_service_areas", True)
+    if context.config("kita_capacity_limits", False) and areas:
+        context.config("sampling_rate", 1.0)
+        context.config("random_seed")
     context.stage("eqasim_common.locations.education")
     # Commune polygons: each supplement point must lie inside its LSN unit
     context.stage("data.spatial.municipalities")
@@ -566,11 +581,20 @@ def execute(context):
     supplements = pd.read_csv(
         os.path.join(context.config("data_path"), context.config("kita_site_supplements_path")),
         dtype={"lsn_code": str})
+    evidence = None
+    if service_areas and context.config("kita_capacity_limits"):
+        evidence = pd.read_csv(os.path.join(context.config("data_path"), _EVIDENCE_PATH))
+        # Historical scenarios add the missing target separately, never to the live catalogue.
+        evidence = evidence.loc[evidence.basis != "historical"]
     gdf = build_kita_facilities(df_k, df_osm, weight_column=weight_column,
                                 area_weight_column=area_weight_column,
                                 supplements=supplements,
-                                service_areas=service_areas, buildings=df_b,
+                                service_areas=service_areas, buildings=df_b, evidence=evidence,
                                 municipalities=context.stage("data.spatial.municipalities"))
+    if evidence is not None:
+        rate = float(context.config("sampling_rate"))
+        gdf = _places.scale_kita_limits(gdf, rate, int(context.config("random_seed")))
+        gdf["capacity"] *= rate
     placed = float(gdf["register_capacity" if service_areas else "capacity"].sum())
     expected = float(df_k["plaetze"].sum())
 
@@ -593,7 +617,12 @@ def validate(context):
             "kita_site_supplements_path" % supplements_path)
     with open(supplements_path, "rb") as handle:
         supplements_sha256 = hashlib.sha256(handle.read()).hexdigest()
+    evidence_hash = None
+    if context.config("kita_service_areas") and context.config("kita_capacity_limits"):
+        with open(os.path.join(context.config("data_path"), _EVIDENCE_PATH), "rb") as handle:
+            evidence_hash = hashlib.sha256(handle.read()).hexdigest()
     return {
+        "capacity_evidence_sha256": evidence_hash,
         "nds_kitas_csv_size": os.path.getsize(path),
         # a hand-edited table: a same-size edit (one digit) must still change the token
         "kita_site_supplements_csv_sha256": supplements_sha256,

@@ -109,6 +109,23 @@ def childcare_options(ages, sites):
     return allowed
 
 
+def childcare_mass(friction, capacity, max_iterations, tolerance):
+    """Only decrease attraction when expected demand exceeds the available size."""
+    size = np.asarray(capacity, dtype=float)
+    weight = size.copy()
+    for _ in range(max_iterations):
+        denominator = friction @ weight
+        if (denominator <= 0).any():
+            raise ValueError("No positive childcare choice weight")
+        pressure = friction.T @ (1.0 / denominator)
+        updated = np.minimum(weight, np.divide(size, pressure, out=weight.copy(), where=pressure > 0))
+        change = np.max(weight - updated)
+        weight = updated
+        if change <= tolerance:
+            break
+    return friction * weight
+
+
 def repair_kita_choices(choices, ages, allowed, sites, retained=((), ()), *, distances=None):
     """Keep feasible draws. Augment only when a shared establishment or age limit binds.
 
@@ -250,7 +267,7 @@ def assign_by_capacity_gravity(pupil_xy, school_xy, capacity, slope,
     if childcare is not None:
         # A site's size influences each choice. No prescribed column sum or minimum occupancy.
         sites, ages = childcare
-        mass = friction * np.asarray(capacity, dtype=float)
+        mass = childcare_mass(friction, capacity, max_iterations, tolerance)
         choice = _draw_from_rows(mass, rng)
         bad = mass[np.arange(n_pupils), choice] <= 0
         if bad.any():
