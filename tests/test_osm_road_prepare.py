@@ -392,7 +392,14 @@ def test_native_scenario_after_cut_freight_and_export(tmp_path, builder):
         # 205 is removed outside the cordon. The surviving turn ban remains
         # attached to the original directed pair through the mapper and cutter.
         turns = final["16"].findtext("attributes/attribute[@name='disallowedNextLinks']")
-        assert turns and all(["17"] in json.loads(turns)[mode] for mode in ("car", "truck"))
+        assert turns and ["17"] in json.loads(turns)["car"]
+        # Trucks cannot reach 16 through the only incoming link 12 (hgv=no).
+        # The mapper must keep the ban until mode cleaning removes this access.
+        mapped = _read_xml(root / "mapped/network.xml.gz")
+        original = mapped.findtext("links/link[@id='16']/attributes/attribute[@name='disallowedNextLinks']")
+        assert original and ["17"] in json.loads(original)["truck"]
+        assert "truck" not in final["16"].get("modes").split(",")
+        assert "truck" not in json.loads(turns)
         report = json.loads((root / "converted/supply_osm_report.json").read_text())
         passes = report["sumo"]["parameters"]["passes"]
         assert passes["berlin"]["freespeed_changed_links"] > 0
