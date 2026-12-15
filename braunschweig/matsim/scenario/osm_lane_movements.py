@@ -212,8 +212,13 @@ def _restriction_index(source, network):
         targets = [m.ref for m in members if m.role == "to" and m.element_type == "way"]
         relevant = {link.source.link_id for way_id in origins for link in network.by_way[way_id]}
         if len(via) == 1 and via[0].element_type == "node":
-            at_node = {link.source.link_id for link in network.incoming[str(via[0].ref)]}
-            relevant = relevant & at_node if origins else at_node
+            # SUMO can join several OSM nodes into one routing junction.
+            # A via-node relation belongs to the original directed endpoint.
+            if origins:
+                relevant = {key for key in relevant if network.links[key].segment
+                            and network.links[key].segment.identity.end_osm_node == via[0].ref}
+            else:
+                relevant = {link.source.link_id for link in network.incoming[str(via[0].ref)]}
         else:
             relevant.update(link.source.link_id for m in via if m.element_type == "way"
                             for link in network.by_way[m.ref])
@@ -242,7 +247,8 @@ def _permitted_successors(link, neighbours, restrictions):
                 or any(k.startswith("restriction:") for k in tags)
                 or link.modes - {"car", "car_passenger", "truck", "bus", "pt"}):
             raise UnresolvedMovement("mode_or_time_specific_restriction")
-        candidates = [s for s in neighbours if s.source.osm_way_id == targets[0]]
+        candidates = [s for s in neighbours if s.source.osm_way_id == targets[0] and s.segment
+                      and s.segment.identity.start_osm_node == link.segment.identity.end_osm_node]
         if kind == "no_u_turn" and targets[0] == link.source.osm_way_id:
             candidates = [s for s in candidates if s.segment and
                           s.segment.node_ids[:2] == link.segment.node_ids[-2:][::-1]]
