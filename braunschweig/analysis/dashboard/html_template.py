@@ -336,7 +336,7 @@ function renderKPIGrid(runs) {
     'Mean trip distance',
     runs.map(r => ({label: r.label, value: r.matsim?.mean_trip_km, color: colorFor(r)})),
     v => fmt(v, 1) + ' km',
-    'from eqasim_trips.csv'
+    'from the eqasim trip table (eqasim_trips.csv.gz)'
   ));
 
   // Commute mean km vs MiD

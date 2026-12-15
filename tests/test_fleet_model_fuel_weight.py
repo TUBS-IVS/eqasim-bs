@@ -334,6 +334,53 @@ def _make_small_cars(n: int = 200, seed: int = 0) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+@pytest.mark.parametrize("bev_mass", [0.0, 0.25])
+def test_bev_only_model_precedes_brand_and_unknown_fallbacks(sampler_real, monkeypatch, bev_mass, caplog):
+    """The model's full registered stock is electric, even if a broader pool allows gas."""
+    import copy
+
+    from braunschweig.data.kba.feasible_fuels import FeasibleFuels
+
+    sampler = copy.copy(sampler_real)
+    sampler.powertrain_model = copy.copy(sampler_real.powertrain_model)
+    sampler.feasible_fuels = FeasibleFuels.from_frame(pd.DataFrame([
+        {"brand": "Seat", "model": "Seat Leon", "fuel": "Benzin/Autogas"},
+        {"brand": "Seat", "model": "Seat Mii", "fuel": "Elektro"},
+    ]))
+    models = ["SEAT BORN", "MG ROEWE 4", "SEAT MIXED", "UNKNOWN CAR"]
+    sampler.model_fuel = fs._build_model_fuel_weights(pd.DataFrame([
+        dict(model=model, petrol_share=1 - share, diesel_share=0., hybrid_share=0.,
+             phev_share=0., bev_share=share)
+        for model, share in zip(models, [1., 1., 0.99999, 0.])
+    ]))
+    pmf = np.zeros(len(POWERTRAINS))
+    pmf[_PT_IDX["gas"]] = 1 - bev_mass
+    pmf[_PT_IDX["bev"]] = bev_mass
+    monkeypatch.setattr(sampler.powertrain_model, "powertrain_probabilities",
+                        lambda *args, **kwargs: pmf.copy())
+    cars = _make_small_cars(n=4).assign(kreis_ags5="03101")
+
+    def draw(**kwargs):
+        sequence = ((model.split()[0], model) for model in models)
+        monkeypatch.setattr(fs, "_draw_brand_model", lambda *_: next(sequence))
+        return fs.sample_fleet(cars, DATA_PATH, random_seed=1234, sampler=sampler,
+                               ev_income_tilt=False, gemeinde_bev_composition_tilt=False, **kwargs)[0]
+
+    enabled = draw()
+    assert enabled.powertrain.tolist() == ["bev", "bev", "gas", "gas"]
+    assert "Kreis 03101 BEV target" in caplog.text and "fixed model share 0.5000" in caplog.text
+    assert enabled.powertrain_feasibility.iloc[:2].eq("model_constrained").all()
+    assert enabled.euro_class.iloc[:2].eq("electric").all()
+    assert enabled.hbefa_emission.iloc[:2].eq("PC BEV").all()
+    assert enabled.hbefa_tech.iloc[:2].eq("electricity").all()
+    if not bev_mass:
+        legacy = draw(kba_bev_only=False)
+        assert legacy.powertrain.eq("gas").all()
+        assert legacy.powertrain_feasibility.iloc[1] == "segment_fallback"
+        sampler.model_fuel = None
+        assert draw().to_csv(index=False) == legacy.to_csv(index=False)
+
+
 def test_byte_identical_when_model_fuel_none(sampler_real):
     """With model_fuel=None, a seeded run is byte-identical to repeated calls.
 

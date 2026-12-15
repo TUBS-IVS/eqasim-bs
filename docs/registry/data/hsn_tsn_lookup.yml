@@ -27,5 +27,8 @@ licensing:
   license: website terms (unclear)
   restricted: false
   redistribution: forbidden
-limitations: Scraped lookup; regenerate with the scraper, do not redistribute.
+limitations: |
+  Regenerate locally with the scraper. Redistribution is forbidden.
+  Plug-in catalogue kW may refer to a BEV continuous rating or the combustion
+  engine of a PHEV. See plug_in_power_examples for documented maximum outputs.
 notes: null

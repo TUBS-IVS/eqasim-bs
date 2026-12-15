@@ -1,0 +1,37 @@
+dataset: plug_in_power_examples
+title: Documented BEV maximum and PHEV system power examples
+provider: ADAC Autokatalog and manufacturer specifications
+vintage: "2026-12-13"
+geography: Germany
+crs: null
+roles:
+- derived_input
+used_by:
+- braunschweig.synthesis.vehicles.cars.household
+acquisition:
+  method: committed
+  source: |
+    Selected public variant specifications with a URL per record. Cross-check
+    model family, drive, HSN, TSN and input kW against the local catalogue.
+    Omit conflicting values and variants with ambiguous maximum power.
+  script: null
+storage:
+  expected_path: eqasim-data/data/braunschweig/kba/derived/plug_in_power_examples.csv
+  committed: true
+  local_only: false
+verification:
+  verifier_entry: B24
+  notes: See ADR-0239 and tests/test_fleet_power_conditioning.py.
+requirements:
+  synthesis: optional
+  matsim: not_needed
+  production: required
+licensing:
+  license: Individual technical facts with source links. Source sites retain their terms.
+  restricted: false
+  redistribution: restricted
+  notes: No source pages or bulk catalogue data included.
+limitations: |
+  Selective coverage. A type key may span multiple model years or trims.
+  Only use for exact matches and report coverage separately for both drives.
+  No extrapolation to fleet shares, charging power or emissions.

@@ -1,0 +1,64 @@
+feature: fleet_area_age
+title: Assign intact age and emission records within the sampled car stock
+area: fleet
+description: |
+  After household fleet sampling, redistribute complete age, Euro and HBEFA
+  packets within Kreis, segment, powertrain and economic status. Apply only
+  supported MiD area and optional holder increments selected by the comparison
+  in ADR-0238. Keep the existing type catalogue, vehicle IDs and row order.
+stages:
+- braunschweig.synthesis.vehicles.cars.household
+pipelines:
+  popsim_mid: active
+  popsim_open: active
+  simple_ipf_open: not_used
+lifecycle: active
+production:
+  enabled: true
+  flags:
+  - fleet_area_age_enabled
+introduced:
+  issue: 316
+  pr: null
+  adr: ADR-0238
+detail_doc: null
+code_paths:
+- braunschweig/synthesis/vehicles/age_assignment.py
+- braunschweig/synthesis/vehicles/fleet_sampling_de.py
+- scripts/build_mid_age_by_area_holder.py
+evidence:
+  tests:
+  - tests/test_fleet_area_age.py
+  - tests/test_fleet_consistency_e2e.py
+  off_path_byte_identical:
+    claimed: false
+    test: null
+    note: |
+      The caller bypasses the assignment when disabled. The existing sampler
+      golden covers the shared scaling loop. Stage-level switch evidence belongs
+      to the household integration.
+  fallback_rate:
+    instrumented: true
+    log_marker: '[area_age]'
+    note: |
+      Rates per input car distinguish selected levels, unsupported cells, absent
+      holder information, singleton groups, no variation and no contrast. Warn
+      if missing area or unsupported area or holder exceeds half the fleet.
+  reference:
+    kind: committed
+    path: eqasim-data/data/braunschweig/kba/derived/mid2023_age_by_area_holder.csv
+    note: National MiD conditional ratios and support, see mid2023_age_by_area_holder.
+validation:
+  state: unvalidated
+  runs:
+  - fleet-age-holdout-2026-12-14
+  metric: null
+  note: |
+    The household holdout selects the resolution. Regional transfer has no
+    independent validation. Tests exercise exact stock and archive consistency.
+assessment:
+  status: pending
+  by: null
+  date: null
+  pending_reason: Regional realised age profiles have yet to be compared with independent observations.
+  source: ADR-0238

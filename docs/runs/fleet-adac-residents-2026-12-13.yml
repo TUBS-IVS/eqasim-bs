@@ -1,0 +1,139 @@
+id: fleet-adac-residents-2026-12-13
+date: '2026-12-13'
+repository:
+  commit: 3486cd9dc124c60f1691eb1c2a89fb8d0c974e66
+  branch: feature/i316-variant-age-power
+  notes: ADR-0243 baseline plus the ADR-0244 changes in the branch containing this run.
+configuration:
+  base: configs/base_bs.yml
+  overlays:
+  - configs/overlays/test_100pct.yml
+  notes: |
+    Seed 1234 with the same production fleet settings as the previous
+    replay. Only fleet_adac_catalogue_enabled and its B28 input differ.
+sampling:
+  rate: 1.0
+  scope: 1100608 residents in 558281 households in all eight districts of Grossraum Braunschweig
+  notes: |
+    Reuse the archived PopulationSim export dated 2026-06-30 with the same
+    geography, inputs and limitations as fleet-model-age-residents-2026-12-13.
+    Include 579501 resident cars (110652 in Braunschweig city). Exclude
+    552274 routing placeholders. No freight, in-commuters or MATSim simulation.
+pipeline:
+  targets:
+  - braunschweig.synthesis.vehicles.cars.household
+  notes: |
+    Run the household stage on the original synthetic population. Assert each
+    household's car count. Require identical vehicle IDs, households, districts,
+    segments, drives and ages and unchanged model totals by district, segment
+    and drive. Compare to the final prior file with all B27 examples.
+classification:
+- ab_test
+- calibration
+status:
+  execution: completed
+  notes: The local household stage and both regional and city reports completed.
+source: |
+  Build B26 and run python scripts/build_adac_catalogue.py using the default
+  public source list. Use scripts/replay_fleet_variant_power.py with the
+  --export, --geo-root, --regiostar and --mid-path inputs of the previous
+  resident replay. Recreate ADR-0243 with --baseline PRIOR/on.parquet
+  --no-adac --output OLD where PRIOR holds the ADR-0242 run. For ADR-0244 use
+  --baseline OLD/on.parquet --output NEW. The OLD and NEW directories
+  contain local-only paired vehicle tables. Use --report-only --mid-path B1
+  --output NEW to reproduce both MiD reports.
+environment: Windows, eqasim Python 3.10.10, pandas 1.5.3, NumPy 1.23.5
+validation:
+- metric: Type and age coverage and separate peak or system ratings
+  reference: |
+    ADAC detail pages indexed by HSN, TSN, kW, model family and drive,
+    compared with KBA-backed choices in fleet-model-age-residents-2026-12-13.
+    Coverage measures available documentation, not independent validation.
+  result: |
+    Among 544048 exact, dated vehicles, assignment-only support fell from
+    490780 (90.2%) to 454580 (83.6%). 35763 selections across 118 type
+    keys had an ADAC offering in the age band, including 1310 for which
+    the old proxy interval alone would not have sufficed. Manufacturer
+    generation and engine intervals account for 48160 and 5545 selections.
+    The same 3733 exact cases still lacked overlap or stock. Another
+    31720 vehicles had weaker matches or unsupported drives in both arms.
+    Peak or combined system ratings now cover 5613 of 24115 BEVs (4759
+    before), 2624 of 8954 plug-ins (2349) and 1406 of 22934 ordinary
+    hybrids (331). Across the three groups coverage increased from 7439
+    to 9643. The new import accounts for 2220 maxima across 19 keys,
+    while changed engine selections reduced reviewed coverage by 16.
+  artifact: scripts/build_adac_catalogue.py
+  notes: |
+    Checked all 35763 ADAC age labels against an explicit year overlap and
+    all 2220 additional maximum ratings against a matching key and date.
+    Of 52173 exact electrified matches, 7423 had a reviewed maximum,
+    5137 had blocked keys, 267 had no eligible offering in the target age
+    and 37126 had no documented maximum. Selective peak coverage and
+    unclear MiD rating bases preclude fleet-wide system-power error claims.
+- metric: Vehicle-weighted absolute error in 14 mean-power cells and five-bin total variation
+  reference: |
+    MiD 2023 B1 Autos (mid2023_b1). Same national A_GEW-weighted reference,
+    age bands, effective household thresholds and class cuts as in
+    fleet-model-age-residents-2026-12-13. Petrol and diesel only.
+  result: |
+    Across 518890 petrol and diesel vehicles, absolute error fell from
+    4.083 to 4.061 kW and total variation rose from 4.779% to 4.784%.
+    Petrol error changed from 3.403 to 3.383 kW and diesel error from
+    5.453 to 5.428 kW. Across nine supported Niedersachsen cells (489568
+    vehicles), absolute error fell from 7.161 to 7.145 kW. For the city
+    alone (95634 cars), national reference error fell from 3.994 to
+    3.981 kW and total variation rose from 5.042% to 5.049%.
+  artifact: scripts/replay_fleet_variant_power.py
+  notes: |
+    Regional mean kW before / after / national reference by age.
+    Years         Petrol                    Diesel
+    0-4           102.90 / 102.93 / 103.71   117.93 / 117.99 / 122.05
+    5-9            92.61 /  92.59 /  89.45   114.60 / 114.55 / 110.43
+    10-14          85.60 /  85.59 /  79.32   108.12 / 108.11 / 102.25
+    15-19          84.68 /  84.66 /  80.78   107.08 / 107.11 / 100.62
+    20-24          81.64 /  81.64 /  82.23   101.13 / 101.13 /  89.27
+    25-29          85.22 /  85.22 /  88.89    95.51 /  95.51 /  80.39
+    30+            92.99 /  92.99 /  88.70    86.63 /  86.63 /  67.11
+    The same 84 of 894 old diesel cars still lacked a matched period
+    in the exact pool. Another 80 had weak matches. The selected public
+    catalogue pages mostly cover more recent vehicles.
+- metric: Regional mean engine kW and shares at or above 100 kW
+  reference: MiD 2023 Grossraum Braunschweig V2 A7.2 page 287 (mid2023_regional_report)
+  result: |
+    Petrol moved from 90.430 to 90.420 kW against 85.6 kW. Diesel moved
+    from 111.483 to 111.478 kW against 108.2 kW. The share at 100 kW or
+    more moved from 29.391% to 29.397% against 26.80% for petrol and
+    from 64.405% to 64.417% against 64.58% for diesel.
+  artifact: eqasim-data/data/braunschweig/kba/derived/mid2023_regional_power.csv
+  notes: MiD is also a calibration input. Aggregate differences are small.
+features:
+  note: |
+    No model changed. The new intervals shifted type selection for 19400
+    vehicles and input kW for 15995. Fixed ages and model counts therefore
+    do not imply fixed engine distributions.
+artifacts:
+- scripts/build_adac_catalogue.py
+- scripts/adac_sources.txt
+- scripts/replay_fleet_variant_power.py
+- tests/test_fleet_adac.py
+issues:
+- '#316'
+decisions:
+- ADR-0243
+- ADR-0244
+notes: |
+  The 174 public pages included 16 generation lists and 158 detail pages.
+  150 details yielded 154 distinct type keys and eight lacked a supported
+  rating or drive. Counting keys per page, 171 links matched dates, 18 lay
+  outside the exposure window and nine failed technical checks. 136 unique
+  dated keys matched. Two had no B26 stock period, eight had protected
+  manufacturer dates. Of the 126 remaining keys, 41 extended proxy support.
+  Of 47 accepted key-specific maxima, 26 were already present in B24/B27.
+  Six keys had differing observed maxima and four more retained previous
+  ambiguity exclusions. Earlier input digests are recorded in the previous run.
+  B28 SHA-256 8944fa222e2c3e4c04bd0a9b466ecf34a6dc705cd0b537bf187d973821db7241
+  Baseline on.parquet SHA-256 74303f75ecfa345e2beb9ea2abbe8cc856ca19df4be0e22a4be200fd205c05a9
+  A cache-only rebuild reproduced the B28 digest. On 500 copies of the
+  test_run_fleet_stage scenario (2000 typed cars and 500 placeholders) at
+  seed 1234, the pre-change and flag-off vehicle CSV SHA-256 values matched
+  21d4c4c82c879eb5d99dbb1fa4e3459b7706177ce6da7cc55b77517510026aba.

@@ -17,7 +17,7 @@ BASE = REPO_ROOT / "configs" / "base_bs.yml"
 OVERLAYS = REPO_ROOT / "configs" / "overlays"
 
 ALL_OVERLAYS = ["test.yml", "test_matsim.yml", "test_1pct.yml", "test_25pct.yml",
-                "test_100pct.yml", "escort_reuse_5pct.yml"]
+                "test_100pct.yml", "escort_reuse_5pct.yml", "test_household_sharing.yml"]
 SCALE_OVERLAYS = ["test_1pct.yml", "test_25pct.yml", "test_100pct.yml"]
 
 # Every feature flag the base must switch ON for every scale (drift guard).
@@ -33,6 +33,25 @@ FEATURE_FLAGS_ON = [
     # config again -- the defect class ADR-0078/#253 removed.
     "fleet_ev_income_tilt", "fleet_euro6_substage", "fleet_wohnmobile_age_tilt",
     "fleet_gemeinde_bev_composition_tilt",
+    "fleet_holder_enabled",
+    "fleet_area_age_enabled",
+    "fleet_variant_age_power_enabled",
+    "fleet_model_age_matching_enabled",
+    "fleet_adac_catalogue_enabled",
+    "fleet_kba_emissions_enabled",
+    "fleet_euro_cross_age_enabled",
+    "fleet_euro_variant_exchange_enabled",
+    "fleet_joint_age_power_euro_enabled",
+    "fleet_hbefa_detail_enabled",
+    "fleet_power_age_margins_enabled",
+    "fleet_power_conditioning_enabled",
+    "fleet_home_parking_charging_enabled",
+    "fleet_regional_parking_charging_enabled",
+    "fleet_regional_power_enabled",
+    "fleet_strict_engine_matching_enabled",
+    "fleet_kba_bev_only_enabled",
+    "fleet_district_parking_enabled",
+    "fleet_socket_location_unknown_enabled",
     # Zone-based parking costs replace the legacy 8 km ring (ADR-0139, issue #436);
     # enable_urban_parking is pinned OFF below (test_legacy_parking_ring_off_everywhere).
     "cordon_enabled", "parking_zones_enabled", "remode_carless_car_legs",
@@ -169,6 +188,20 @@ def test_test_matsim_overlay_runs_matsim_with_zero_iterations():
     doc = _cfg("test_matsim.yml")
     assert doc["run"] == ["matsim.output"]
     assert doc["config"]["matsim_last_iteration"] == 0
+
+
+def test_household_sharing_runs_the_one_percent_pipeline_in_isolation():
+    standard = _cfg("test_1pct.yml")
+    sharing = _cfg("test_household_sharing.yml")
+    cfg = sharing["config"]
+    assert sharing["run"] == standard["run"]
+    assert cfg["sampling_rate"] == standard["config"]["sampling_rate"]
+    assert cfg["household_vehicle_sharing_enabled"] is True
+    assert standard["config"]["household_vehicle_sharing_enabled"] is False
+    assert cfg["matsim_last_iteration"] == 2
+    assert cfg["output_path"] != standard["config"]["output_path"]
+    assert cfg["analysis_working_directory"] == sharing["working_directory"]
+    assert cfg["cache_share_export"] is False
 
 
 @pytest.mark.parametrize("overlay", ALL_OVERLAYS)

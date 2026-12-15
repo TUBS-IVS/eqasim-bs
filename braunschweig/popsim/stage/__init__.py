@@ -285,6 +285,7 @@ from .config_keys import (  # noqa: F401  (re-exports)
     KEY_TENURE_OWNER_LIMITED_TO_DWELLINGS,
     KEY_SEED_CONTRACT_MODE,
     KEY_MID_PASSENGER_AVAILABILITY,
+    KEY_HOUSEHOLD_DRIVER_PREFERENCE,
     KEY_CONTROL_TIERS,
     DEFAULT_CONTROL_TIERS,
     DEFAULT_CONTROLS_SOURCE,
@@ -1052,6 +1053,7 @@ def configure(context):
     # Contract check before PopulationSim: "error" | "warn" (#647). Default "error".
     _seed_contract.validate_mode(context.config(KEY_SEED_CONTRACT_MODE, "error"))
     context.config(KEY_MID_PASSENGER_AVAILABILITY, True)
+    context.config(KEY_HOUSEHOLD_DRIVER_PREFERENCE, False)
     # Controls source (Task 5). Default "csv" = byte-identical to today's behaviour.
     context.config(KEY_CONTROLS_SOURCE, DEFAULT_CONTROLS_SOURCE)
     # Control tiers (Task 7). Default "tier0" = byte-identical to pre-Task-7 baseline.
@@ -3726,7 +3728,7 @@ def _join_cell_attributes_onto_merged_output(merge_report, cells: pd.DataFrame) 
 def _load_donor_tables(context, source, source_name: str, mid_dir, complete_members: bool,
         completed_donor_households, completed_donor_persons,
         passenger_availability_enabled: bool = False, seed_households=None, seed_id_col=None,
-        fallback_rng=None):
+        fallback_rng=None, driver_preference_enabled: bool = False):
     """Load the donor attribute tables through the active source adapter.
 
     For source="mid": MidSource.load_donor reads from mid_dir (byte-identical).
@@ -3760,7 +3762,12 @@ def _load_donor_tables(context, source, source_name: str, mid_dir, complete_memb
     else:
         # popsim_mid, complete_members=False (legacy): reads MiD CSV files
         # directly from mid_dir.
-        if passenger_availability_enabled:
+        if driver_preference_enabled:
+            donor_households, donor_persons, _donor_trips = source.load_donor(
+                mid_dir, include_passenger_availability=passenger_availability_enabled,
+                include_driver_preference=True,
+            )
+        elif passenger_availability_enabled:
             donor_households, donor_persons, _donor_trips = source.load_donor(
                 mid_dir, include_passenger_availability=True
             )
@@ -4491,6 +4498,7 @@ def execute(context) -> pd.DataFrame:
         context, source, source_name, mid_dir, complete_members,
         completed_donor_households, completed_donor_persons,
         passenger_availability_enabled=passenger_availability_enabled,
+        driver_preference_enabled=context.config(KEY_HOUSEHOLD_DRIVER_PREFERENCE) is True,
         seed_households=seed_households, seed_id_col=source.seed_columns().household_id,
         fallback_rng=rng,
     )

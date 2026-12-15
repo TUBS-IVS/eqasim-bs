@@ -1,6 +1,6 @@
 """Tests for scripts/sync_main.py: merging origin/main and keeping the generated views at main's state.
 
-Each test builds a throw-away origin + clone. The fake "documentation build" renders
+Each test gets its own copy of an origin and two clones. The fake "documentation build" renders
 docs/generated/STATUS.md from the record files under docs/registry/, exactly the shape that made
 the real views conflict: both branches add a record, so both change the counter line. Since
 ADR-0168 only main commits a rebuilt view (the generated-views workflow); the tests mimic that with
@@ -9,6 +9,7 @@ ADR-0168 only main commits a rebuilt view (the generated-views workflow); the te
 """
 from __future__ import annotations
 
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -62,9 +63,10 @@ def _view(clone: Path) -> str:
     return (clone / VIEW).read_text(encoding="utf-8")
 
 
-@pytest.fixture
-def clones(tmp_path):
-    """(origin-side clone that pushes main, feature clone) sharing a bare origin."""
+@pytest.fixture(scope="module")
+def clone_template(tmp_path_factory):
+    """Build the common history once. Never fetch, commit or merge in this template."""
+    tmp_path = tmp_path_factory.mktemp("sync_template")
     origin = tmp_path / "origin.git"
     _git(tmp_path, "init", "-q", "--bare", "-b", "main", str(origin))
     seed = tmp_path / "seed"
@@ -82,7 +84,17 @@ def clones(tmp_path):
     _git(tmp_path, "clone", "-q", str(origin), str(feature))
     _configure(feature)
     _git(feature, "switch", "-q", "-c", "feature")
-    return seed, feature
+    # Git records absolute paths for local clones. Resolve each remote against
+    # its own copied worktree so a push cannot change the template or another test.
+    for clone in (seed, feature):
+        _git(clone, "remote", "set-url", "origin", "../origin.git")
+    return tmp_path
+
+
+@pytest.fixture
+def clones(clone_template, tmp_path):
+    root = shutil.copytree(clone_template, tmp_path / "repos")
+    return root / "seed", root / "feature"
 
 
 def _diverge(seed: Path, feature: Path, feature_view: bool = False) -> None:

@@ -1,0 +1,58 @@
+feature: fleet_model_age_matching
+title: Match household models to final ages and distinguish electrified engines
+area: fleet
+description: >-
+  Preserve the number of each sampled model in each district, segment and
+  drive while minimising age conflicts before engine selection. Use reviewed
+  periods and KBA electrified fuel codes. Requires strict age-specific engine
+  matching with power conditioning.
+stages:
+- braunschweig.synthesis.vehicles.cars.household
+pipelines:
+  popsim_mid: active
+  popsim_open: active
+  simple_ipf_open: not_used
+lifecycle: active
+production:
+  enabled: true
+  flags:
+  - fleet_model_age_matching_enabled
+introduced:
+  issue: 316
+  pr: null
+  adr: ADR-0243
+detail_doc: null
+code_paths:
+- braunschweig/data/kba/hsn_tsn.py
+- braunschweig/synthesis/vehicles/model_age.py
+- braunschweig/synthesis/vehicles/power.py
+- braunschweig/synthesis/vehicles/variant_power.py
+- scripts/build_fleet_variant_power.py
+- scripts/replay_fleet_variant_power.py
+evidence:
+  tests:
+  - tests/test_fleet_model_age.py
+  - tests/test_run_fleet_stage.py
+  - tests/test_replay_fleet_variant_power.py
+  off_path_byte_identical:
+    claimed: true
+    test: tests/test_fleet_model_age.py::test_basis_does_not_imply_documented_system_power
+    note: The stage test checks isolation of the two inputs. The paired diagnostic with 2000 copies reproduced both pre-change CSV hashes.
+  fallback_rate:
+    instrumented: true
+    log_marker: '[fleet_model_age]'
+    note: Logs weak matches, moves and conflicts before and after the assignment. Engine matching reports period sources and peak coverage.
+  reference:
+    kind: none
+    note: The stock and survey data used to assess alignment also inform calibration.
+validation:
+  state: unvalidated
+  runs: []
+  metric: null
+  note: See fleet-model-age-residents-2026-12-13 for paired calibration results.
+assessment:
+  status: pending
+  by: null
+  date: null
+  pending_reason: No independent joint reference for district, model, fuel, age and engine output.
+  source: ADR-0243

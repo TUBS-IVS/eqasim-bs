@@ -9,6 +9,14 @@ description: >-
   consumers like the post-run emissions (ADR-0209): no upstream stage, no Java code and no simulation setting
   changes. Output is a long table per indicator x qualifier x zone (study area, district, municipality, RegioStaR-7,
   INSPIRE 1 km grid) x person group (income quintile, age band, sex, employment, car availability, ticket type).
+  The climate stage also reads the per-link and per-vehicle-type emission files of braunschweig.emissions.events
+  and the vehicle-type lookups of braunschweig.emissions.inputs for CI14 (road emissions by zone, territorial, up to
+  24:00, on the link zones and zone areas the compute stage writes) and CI15 (road final energy, total and by vehicle
+  technology), checks the unit_total the emission summary writes for every configured pollutant (kg for the CO2 quantity and the
+  air pollutants, GJ for the energy column; a missing or other unit raises), and runs the MOB-06 gradient
+  check for the hypotheses naming an indicator the compute stage does not produce, on both long tables. The
+  catalogue also holds an overarching frame (Avoid-Shift-Improve role and SDG targets per group) and the delivery
+  format (export contract) for the project knowledge graph (owner decision of 2026-12-11, ADR-0221); nothing is exported yet.
 stages: []
 pipelines:
   popsim_mid: supported
@@ -42,10 +50,17 @@ evidence:
   - tests/test_indicators.py::test_a_defective_catalogue_is_refused
   - tests/test_indicators.py::test_code_and_catalogue_cannot_drift
   - tests/test_indicators.py::test_the_climate_stage_scales_per_resident_values_and_names_its_pollutants
+  - tests/test_indicators.py::test_the_climate_stage_checks_the_hypotheses_the_compute_stage_cannot
+  - tests/test_indicators.py::test_the_settlement_type_zone_system_classifies_homes_and_measures_type_areas
   off_path_byte_identical:
-    claimed: not_applicable
+    claimed: "false"
     note: |
-      No flag and no OFF path: the two stages are additional, run only when requested and change no existing stage.
+      The two stages are additional, run only when requested and change no existing stage. Their one flag is
+      indicators_settlement_units_path (zone system settlement_type, off by default). Its OFF path is tested as
+      CONTENT-identical, not byte-identical: with the flag on, the long table minus the settlement_type rows equals
+      the table of a run without it
+      (tests/test_indicators.py::test_the_settlement_type_zone_system_classifies_homes_and_measures_type_areas).
+      Byte identity is not claimed because the gzip files carry their write time.
   fallback_rate:
     instrumented: true
     log_marker: 'primary %d/%d inside a municipality'
@@ -56,7 +71,12 @@ evidence:
       indicators_max_unassigned_share (default 1 %). (2) The income group "unknown" for a resident without
       household income (count residents_with_unknown_income, warned; never put into a quintile). (3) CI13 becomes
       optional, with a warning, when the archive has no fleet car of a resident (fleet model off); every other
-      missing indicator still stops the stage.
+      missing indicator still stops the stage. With the optional zone system settlement_type, three more, counted
+      in the report block settlement_units: (4) the class outside_settlement_units for a point inside the
+      territory but in no settlement unit, never moved to the nearest unit (resident homes bounded by
+      indicators_settlement_units_max_home_outside_share; the stage raises above it); (5) a point in several
+      overlapping units takes the first unit of the layer (points_in_several_units); (6) invalid unit geometries
+      are repaired with make_valid (invalid_geometries_repaired).
   reference:
     kind: none
     note: |
@@ -77,9 +97,14 @@ assessment:
   by: null
   date: null
   pending_reason: |
-    Owner decisions open (ADR-0221): selection for MS2.1, CO2 quantity and WTW factor table. HBEFA 5.1 tables are
-    being prepared (issue 688); no climate value exists before them.
+    The owner decisions of 2026-12-11 (core set, CO2 quantity, BISKO 2024 factor table, the export contract as
+    delivery format) are carried out (ADR-0221). Still open: no run on the real HBEFA 5.1 tables exists (issue 688),
+    so no climate value exists and the tests of CI14 and CI15 use hand-made emission files only; CI02 is not
+    computed; the GWP set of the CO2e; whether noise is computed; the TOPOI layer and its version.
   source: ADR-0221
 notes: |
   The stages are in no run list and therefore in no DAG snapshot; their records carry
   `features: [indicator_catalogue]`, like the post-run emission stages.
+  US13 (transport area, official statistics) and CI16 (hourly emission profile, needs issue 692) are catalogue
+  entries only. The TOPOI zone system settlement_type is implemented in the compute stage, off by default; it needs
+  a settlement unit layer that is not shipped (open point of D14).

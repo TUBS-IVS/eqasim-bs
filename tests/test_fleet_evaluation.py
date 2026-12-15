@@ -138,6 +138,7 @@ def fleet_result(tmp_path_factory):
     """Run build_fleet_evaluation once for the module; return (result, out_dir)."""
     out = tmp_path_factory.mktemp("fleet_eval_happy")
     df = _make_fleet(n=600)
+    df.loc[df.index[0], "powertrain"] = "other"
     result = FE.build_fleet_evaluation(df, out, DATA_PATH)
     return result, out
 
@@ -184,11 +185,30 @@ class TestHappyPath:
         contradiction_row = consistency_rows[consistency_rows["key"] == "contradiction_count"]
         assert len(contradiction_row) == 1, "contradiction_count row missing from summary CSV"
         assert int(contradiction_row["value"].iloc[0]) == 0
+        checked = consistency_rows.loc[consistency_rows["key"].eq("classified_count"), "value"]
+        assert checked.astype(int).tolist() == [599]
 
     def test_contradictions_counter_direct(self, tmp_path):
         """Unit-test _count_contradictions directly: consistent fleet -> 0."""
         df = _make_fleet(n=200)
         assert FE._count_contradictions(df) == 0
+
+    def test_catalogue_fuel_distinguishes_plug_in_hybrid_and_electric_variants(self):
+        compatible = pd.DataFrame([
+            ("gas", "Benzin/Erdgas"), ("petrol", "Wankel"), ("hybrid", "Diesel/Elektro"),
+            ("phev", "Diesel/Elektro Plug-in"), ("other", "Diesel"),
+        ], columns=["powertrain", "fuel_detail"])
+        assert FE._count_contradictions(compatible) == 0
+        wrong = pd.DataFrame([
+            ("phev", "Elektro"), ("hybrid", "Benzin/Elektro Plug-in"),
+            ("bev", "Benzin/Elektro"), ("petrol", "Benzin/Erdgas"),
+        ], columns=compatible.columns)
+        assert FE._count_contradictions(wrong) == len(wrong)
+
+    def test_official_gas_labels_are_compatible_only_with_gas(self):
+        cars = pd.DataFrame({"powertrain": ["gas", "gas"], "fuel_detail": ["Erdgas", "Autogas"]})
+        assert FE._count_contradictions(cars) == 0
+        assert FE._count_contradictions(cars.assign(powertrain="petrol")) == 2
 
     def test_contradictions_counter_detects_bad_rows(self, tmp_path):
         """A diesel car with 'Benzin' fuel_detail is a contradiction."""

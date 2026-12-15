@@ -1,0 +1,47 @@
+dataset: srv2023_holder
+title: SrV company car contrasts and registration exposure
+provider: TU Dresden / Stadt Braunschweig / RGB, derived in-repo
+vintage: SrV 2023 SciUse v4
+geography: 44 sampled municipalities in seven ZGB districts, excluding Wolfsburg city
+crs: null
+roles:
+- reference_table
+used_by:
+- braunschweig.synthesis.vehicles.cars.household
+acquisition:
+  method: committed
+  source: |
+    python scripts/build_mid_holder.py [--mid-path DIR] [--srv-path DIR] [--data-path DIR]
+    Supply the CSV directories registered under mid2023_b1 and srv2023_raw.
+    SrV2023_Haushalte.csv SHA-256
+    2bdd366abf28bce70ce498fd7835e6d1f1a4c09debfa3bb767101b1fd467ddad
+    AGS coverage checked against braunschweig/srv/srv2023_covered_municipalities.csv.
+  script: scripts/build_mid_holder.py
+storage:
+  expected_path: eqasim-data/data/braunschweig/kba/derived/srv2023_holder.json
+  committed: true
+  local_only: false
+verification:
+  verifier_entry: null
+  notes: tests/test_fleet_holder.py checks release totals and the aggregate consumer.
+requirements:
+  synthesis: optional
+  matsim: not_needed
+  production: required
+licensing:
+  license: aggregate values derived from restricted scientific-use data
+  restricted: false
+  redistribution: allowed
+limitations: |
+  Only V_PKWART 1 and 2 with V_ZUL 1 or 2 enter active contrasts.
+  Reshape slots 1 to 3 in usage order where V_ANZ_PKW reaches that slot.
+  The audit shows reported totals, truncation, unknowns and deregistrations.
+  Use V_ANTRIEB for propulsion. ST_CODE identifies survey strata across
+  districts. V_ZUL 2 cannot identify a registration district. Do not
+  extrapolate beyond verified AGS coverage.
+notes: |
+  GEWICHT_HH_ZENSUS weights each detailed car for fleet distributions and
+  each household once for the reference company counts. Use households with
+  one to three fully observed active cars for the latter. The JSON stores
+  coverage, disjoint residual targets, registration rates, household counts
+  and the support and holdout diagnostics described in ADR-0250.

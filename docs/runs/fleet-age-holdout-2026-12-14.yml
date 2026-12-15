@@ -1,0 +1,53 @@
+id: fleet-age-holdout-2026-12-14
+date: '2026-12-14'
+repository:
+  commit: 281f09a9ab411235d33f82b2f7c51f0eeb275f37
+  branch: feature/i316-household-fleet
+  notes: Replay of the unchanged ADR-0238 builder during review of PR 801.
+configuration:
+  notes: |
+    Use the builder defaults. Split and bootstrap each start at seed 1234.
+    Draw 500 paired household bootstrap replicates at fixed training estimates.
+sampling:
+  rate: 0.2
+  scope: One fifth of source households before eligibility filters, from 290930 national car records.
+pipeline:
+  targets:
+  - braunschweig.synthesis.vehicles.cars.household
+  notes: Input preparation only. No synthetic population or simulation.
+classification:
+- calibration
+status:
+  execution: completed
+  notes: The holdout selects the resolution of the national survey table.
+source: |
+  python scripts/build_mid_age_by_area_holder.py --mid-path B1_CSV --data-path EMPTY_DIRECTORY
+  MiD 2023 B1 v1.1 MiD2023_Autos.csv SHA-256
+  e36130ba56bc717e8d73aa7af23caef59cb4fc863fc4d8bd20d52a9dd4a257c4
+environment: Windows, eqasim Python 3.10.10
+validation:
+- metric: Gain in weighted ranked probability score, with paired 95% intervals
+  reference: |
+    Compare child to parent on common support. Positive gain means lower
+    error across six age boundaries. Select only if the lower bound exceeds zero.
+  result: |
+    RegioStaR7 scored 46846 of 57503 eligible cars, 78.67% of weight,
+    32004 households (8446.4 effective). Gain -0.001157 [-0.002150, 0.000015].
+    Holder within fuel scored 16548 of 18766 cars, 90.86% of weight,
+    11085 households (2572.1 effective). Gain 0.025902 [0.020404, 0.030842].
+    Additional segment detail for holders scored 14890 of 18704 cars,
+    82.77% of weight, 10468 households (2405.9 effective).
+    Gain 0.000406 [-0.000336, 0.001175]. Only holder within fuel passed.
+  artifact: scripts/build_mid_age_by_area_holder.py
+- metric: All-data refit, including selection flags
+  reference: Git blob a985caf1d72c336ec1a14ec280f2772442d550f0 at the recorded commit
+  result: |
+    All 202 contrasts reproduced byte-for-byte, including the header.
+    SHA-256 d5ffa4584c64b82465313ac3e2d41ea04025e969daa460f94340e1d8ab7e15f8
+    for the generated LF file.
+  artifact: eqasim-data/data/braunschweig/kba/derived/mid2023_age_by_area_holder.csv
+issues:
+- '#316'
+decisions:
+- ADR-0238
+notes: The holdout cannot establish the transfer to regional households.

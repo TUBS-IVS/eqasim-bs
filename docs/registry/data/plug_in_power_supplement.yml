@@ -1,0 +1,39 @@
+dataset: plug_in_power_supplement
+title: Additional documented BEV maximum and hybrid system power examples
+provider: ADAC Autokatalog and manufacturer specifications
+vintage: "2026-12-13"
+geography: Germany
+crs: null
+roles:
+- derived_input
+used_by:
+- braunschweig.synthesis.vehicles.cars.household
+acquisition:
+  method: committed
+  source: |
+    Selected public variant specifications with a URL per record. Cross-check
+    model family, drive, HSN, TSN and input kW against the local catalogue.
+    Also verify SV 4.2 fuel and kW. ADAC gives the type keys for the
+    additional examples except Golf VII, where VW gives variant ratings
+    and production years. Use only in conjunction with B24.
+  script: null
+storage:
+  expected_path: eqasim-data/data/braunschweig/kba/derived/plug_in_power_supplement.csv
+  committed: true
+  local_only: false
+verification:
+  verifier_entry: B27
+  notes: See ADR-0243 and tests/test_fleet_model_age.py.
+requirements:
+  synthesis: optional
+  matsim: not_needed
+  production: required
+licensing:
+  license: Individual technical facts with source links. Source sites retain their terms.
+  restricted: false
+  redistribution: restricted
+  notes: No source pages or bulk catalogue data included.
+limitations: |
+  Selective coverage. A type key may span multiple model years or trims.
+  Only use for exact matches and report coverage separately for each drive.
+  No extrapolation to fleet shares, charging power or emissions.

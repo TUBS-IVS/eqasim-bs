@@ -15,6 +15,10 @@ pipelines:
   popsim_open: active
   simple_ipf_open: active
 production: true
+features:
+- household_vehicle_sharing
+decisions:
+- ADR-0241
 resolves_to:
   popsim_mid: braunschweig.matsim.scenario.households
   popsim_open: braunschweig.matsim.scenario.households

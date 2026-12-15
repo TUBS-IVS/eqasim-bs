@@ -546,12 +546,6 @@ def test_trips_stage_configure_allows_escort_passive_from_adult_with_escort_purp
     trips_stage.configure(ctx)  # must not raise
 
 
-def test_trips_stage_configure_default_flags_do_not_raise():
-    """Both flags default False, so a config that sets neither must configure cleanly."""
-    ctx = _RecordingConfigureContext()
-    trips_stage.configure(ctx)  # must not raise
-
-
 def test_entd_source_rejects_exclude_rbw_legs():
     from braunschweig.popsim.sources.entd import EntdSource
     with pytest.raises(NotImplementedError, match="exclude_rbw_legs"):

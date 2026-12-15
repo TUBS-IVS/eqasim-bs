@@ -9,10 +9,9 @@
 * Congestion (``TS03``) is passed through from ``analysis/traffic`` of the archive, written by
   MATSim's ``TrafficAnalysis`` during the run; its definition is MATSim's, cited in the
   catalogue.
-* Low-emission cars (``CI11``): per resident who drives a car on the simulated day, whether the
-  fleet vehicle assigned to the resident (vehicle id ``<person>:car:<n>``) has a configured
-  low-emission HBEFA technology. Car drivers without a fleet vehicle drive ``default_car`` (no
-  technology): they are counted apart (``CI12``) and left out of the share's denominator.
+* Low-emission cars (``CI11``) and default cars (``CI12``): C1 counts each resident driver
+  once per technology used in traffic, regardless of distance. Legacy archives retain
+  the assigned-car proxy based on ``<person>:car:<n>`` and main-mode car trips.
 """
 from __future__ import annotations
 
@@ -21,6 +20,7 @@ import pandas as pd
 
 from braunschweig.indicators import zones as _zones
 from braunschweig.indicators.aggregate import Ratio
+from braunschweig.indicators.vehicle_events import CarExecution, reconcile_c1_events
 
 
 def road_vehicle_km(links: pd.DataFrame, link_zones: pd.DataFrame, scale: float, zone_systems: list) -> list:
@@ -71,6 +71,23 @@ def congestion_passthrough(archive_file) -> list:
         rows.append({"indicator_id": "TS03", "qualifier": f"avg_speed_kmh/{road_type}", "zone_system": "study_area",
                      "zone_id": "study_area", "value": float(speed), "unit": "km/h (MATSim TrafficAnalysis)"})
     return rows
+
+
+def realized_fleet_person_metrics(person_ids: pd.Series, execution: CarExecution,
+                                  low_emission_technologies: list) -> pd.DataFrame:
+    """C1 driver shares. Someone using both a BEV and a PHEV enters both subgroups once."""
+    legs = execution.legs
+    drivers = legs.loc[legs.resident, ["person", "type_id", "hbefa_technology"]].copy()
+    technology = drivers.pop("hbefa_technology")
+    default = drivers.pop("type_id").eq("default_car")
+    drivers["car_drivers"] = True
+    drivers["car_drivers_fleet_vehicle"] = ~default
+    drivers["car_drivers_default_vehicle"] = default
+    drivers["car_drivers_low_emission"] = technology.isin(low_emission_technologies)
+    drivers["car_drivers_bev"] = technology.eq("electricity")
+    drivers["car_drivers_phev"] = technology.str.startswith("plug-in hybrid")
+    flags = drivers.groupby("person").any().reindex(person_ids, fill_value=False)
+    return flags.astype(int).rename_axis("person").reset_index()
 
 
 def fleet_person_metrics(person_ids: pd.Series, car_trips: pd.Series, fleet: pd.DataFrame,
