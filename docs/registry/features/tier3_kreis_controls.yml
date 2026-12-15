@@ -3,6 +3,8 @@ title: Tier-3 Kreis controls
 area: attributes
 description: Adds the Kreis-level Tier-3 PopulationSim controls (employment, school and vocational
   degrees from cleancensus Kreis tables) on top of the grid controls (ADR-0015).
+  Production also uses the counts of completed qualifications by age from Zensus 2000S-2038
+  (ADR-0252). Each of the two groups uses the population of its own ten-year band for apportionment.
 stages:
 - data.census.filtered
 pipelines:
@@ -14,6 +16,7 @@ production:
   enabled: true
   flags:
   - braunschweig.population.popsim.control_tiers
+  - braunschweig.population.popsim.school_age_kreis_control
 introduced:
   issue: null
   pr: null
@@ -21,10 +24,13 @@ introduced:
 detail_doc: null
 code_paths:
 - braunschweig/popsim/control_spec.py
+- braunschweig/popsim/school_age.py
 - braunschweig/popsim/input_consistency.py
 evidence:
   tests:
   - tests/test_popsim_tier3_controls.py
+  - tests/test_popsim_school_age.py
+  - tests/test_popsim_stage_validate_token.py
   - tests/test_popsim_validation_tier3.py
   - tests/test_control_spec_catalog.py
   off_path_byte_identical:

@@ -88,6 +88,8 @@ CONTROL_GROUPS: tuple = (
     ControlGroup("student_work_leg", "persons", r"^student_work_leg_", _AGE18_29, True),
     ControlGroup("student_season_ticket", "persons", r"^student_season_ticket_", _AGE18_29, True),
     ControlGroup("schulabschluss", "persons", r"^schulabschluss_", _AGE15, False),
+    ControlGroup("school_age", "persons", r"^school_age_",
+                 "(persons.HP_ALTER >= 20) & (persons.HP_ALTER <= 69)", False),
     ControlGroup("beruflabschluss", "persons", r"^beruflabschluss_", _AGE15, False),
     ControlGroup("employed", "persons", r"^employed_", None, False),
     ControlGroup("household_size", "households", r"^\d_Person", None, True),

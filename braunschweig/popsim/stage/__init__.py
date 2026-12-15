@@ -158,6 +158,7 @@ from braunschweig.popsim import passenger_availability as _passenger_availabilit
 from braunschweig.popsim import mid
 from braunschweig.popsim import overnight_open_end
 from braunschweig.popsim import prepared_cells
+from braunschweig.popsim import school_age
 from braunschweig.popsim import seed_contract as _seed_contract
 from braunschweig.popsim import tool_version
 from braunschweig.popsim.income import HIGH_INCOME_THRESHOLD_EUR
@@ -287,6 +288,7 @@ from .config_keys import (  # noqa: F401  (re-exports)
     KEY_MID_PASSENGER_AVAILABILITY,
     KEY_HOUSEHOLD_DRIVER_PREFERENCE,
     KEY_CONTROL_TIERS,
+    KEY_SCHOOL_AGE,
     DEFAULT_CONTROL_TIERS,
     DEFAULT_CONTROLS_SOURCE,
     KEY_CONTROLS,
@@ -453,6 +455,7 @@ logger = logging.getLogger(__name__)
 #     ``__init__``; deliberately not recursed deeper.
 #   * Every module extracted from this package MUST be listed here.
 _HELPER_MODULES = (
+    school_age,
     # this package's submodules
     batch_cache,
     cell_attributes,
@@ -919,9 +922,11 @@ def validate(context):
         context.config(KEY_POPSIMPREP), key=KEY_POPSIMPREP)
     token["populationsim_commit"] = tool_version.expected_populationsim_commit(project_dir)
     token["populationsim_lock_hash"] = tool_version.lock_content_hash(project_dir)
-    token["files"] = _committed_data_file_digests(
-        context.config("data_path"),
-        {KEY_STUDENT_EDUCATION_ROLE_MIX_PATH: context.config(KEY_STUDENT_EDUCATION_ROLE_MIX_PATH)})
+    configured_files = {
+        KEY_STUDENT_EDUCATION_ROLE_MIX_PATH: context.config(KEY_STUDENT_EDUCATION_ROLE_MIX_PATH)}
+    if context.config(KEY_SCHOOL_AGE):
+        configured_files[KEY_SCHOOL_AGE] = school_age.RELATIVE_PATH
+    token["files"] = _committed_data_file_digests(context.config("data_path"), configured_files)
     # The PopulationSim settings file lives outside the repository (KEY_SETTINGS); its path is a
     # config value, so only its CONTENT needs the digest. execute() cannot run without it.
     settings_path = Path(context.config(KEY_SETTINGS))
@@ -1058,6 +1063,7 @@ def configure(context):
     context.config(KEY_CONTROLS_SOURCE, DEFAULT_CONTROLS_SOURCE)
     # Control tiers (Task 7). Default "tier0" = byte-identical to pre-Task-7 baseline.
     context.config(KEY_CONTROL_TIERS, DEFAULT_CONTROL_TIERS)
+    context.config(KEY_SCHOOL_AGE, False)
     # Tier-3 KREIS controls directory. Default "" = not configured (no Tier-3).
     context.config(KEY_KREIS_CONTROLS, "")
     # Employment grid control (Task 5). Default "off" = byte-identical to today.
@@ -4278,6 +4284,22 @@ def execute(context) -> pd.DataFrame:
         context, control_tiers, controls_source, source_name, kreise,
     )
     consistency = _read_kreis_consistency_config(context)
+    school_age_on = context.config(KEY_SCHOOL_AGE)
+    if not isinstance(school_age_on, bool):
+        raise ValueError(f"{KEY_SCHOOL_AGE} must be a boolean")
+    if school_age_on:
+        if source_name != "mid" or kreis_table is None or consistency.apportionment != "universe":
+            raise ValueError(f"{KEY_SCHOOL_AGE} requires MiD, catalog tier3 and universe apportionment")
+        extra_controls = school_age.controls()
+        kreis_table = school_age.add_targets(kreis_table, context.config("data_path"))
+        kreis_controls_map.update(_kreis_controls_map(extra_controls))
+        from braunschweig.popsim import control_spec as _cs_school
+        extra_frame = _cs_school.render_catalog_csv(extra_controls, source_name)
+        controls_df = pd.concat([
+            controls_df, _cs_school.apply_importance_profile(extra_frame, importance_profile)
+        ], ignore_index=True)
+        logger.info("[popsim.stage] School by age: %d controls in %d districts",
+                    len(extra_controls), len(kreis_table))
     # Refuse keys this run cannot honour now, before the cell load and the seed build: a KREIS table
     # exists when the Tier-3 KREIS controls are loaded or a KREIS attribute control is active
     # (_derive_kreis_attribute_control_targets merges one table per active entry).
@@ -4519,6 +4541,8 @@ def execute(context) -> pd.DataFrame:
         _pi_catalog = _placement_income_catalog(
             control_tiers, employment_grid_on, active_entries, fine_teen_bands_on,
             household_universes.family_controls, ownership_grid_on)
+        if school_age_on:
+            _pi_catalog.extend(extra_controls)
         _pi_controls = _cs_pi.controls_for_seed(_pi_catalog, source_name)
         _signatures = _pi.donor_control_signatures(
             _pi_controls, seed_households, seed_persons, seed=source_name)

@@ -330,6 +330,7 @@ KEY_CONTROLS_SOURCE = "braunschweig.population.popsim.controls_source"
 # Control tiers: comma-separated tier names included when controls_source="catalog".
 # Default "tier0" = byte-identical to the pre-Task-7 baseline.
 KEY_CONTROL_TIERS = "braunschweig.population.popsim.control_tiers"
+KEY_SCHOOL_AGE = "braunschweig.population.popsim.school_age_kreis_control"
 # Stage defaults of the two keys above, shared by the stage's configure and the OFF/ON evaluation script.
 DEFAULT_CONTROLS_SOURCE = "csv"
 DEFAULT_CONTROL_TIERS = "tier0"
