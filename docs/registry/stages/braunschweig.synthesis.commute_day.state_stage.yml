@@ -75,7 +75,8 @@ notes: 'Config keys and defaults: commute_day_state_enabled (true), commute_day_
   warning above commute_day_home_habits_warn_share (0.5) for comparable diaries
   or commute_day_home_habits_outside_warn_share (0.99) outside. These diagnostic
   assumptions allow for the sparse module coverage outside the survey comparison
-  in commute-day-habits-2026-12-15. The limits do not affect selection.
+  in commute-day-habits-2026-12-15. Both warning limits are volatile. Changing
+  them affects logging on the next execution and leaves cached workdays valid.
   The base draw (state.draw_states) re-draws ONLY when CLASS_RANK[assigned] > CLASS_RANK[donor]
   (redraw_eligible); not eligible -> at_workplace, reason "donor_class_missing" (donor class
   unknown) or "not_eligible". Eligible: p_keep = share_at_workplace(assigned) /

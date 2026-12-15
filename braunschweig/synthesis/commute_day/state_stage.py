@@ -221,8 +221,11 @@ def configure(context):
     fit_home = context.config(KEY_HOME_TARGETS, False)
     if fit_home and context.config(KEY_ENABLED):
         if context.config(KEY_HOME_HABITS, True):
-            limits = {KEY_HABITS_WARN: context.config(KEY_HABITS_WARN, 0.5),
-                      KEY_OUTSIDE_HABITS_WARN: context.config(KEY_OUTSIDE_HABITS_WARN, 0.99)}
+            # Only the warning level changes. The counts and allocation stay the same.
+            limits = {
+                KEY_HABITS_WARN: context.config(KEY_HABITS_WARN, 0.5, volatile=True),
+                KEY_OUTSIDE_HABITS_WARN: context.config(KEY_OUTSIDE_HABITS_WARN, 0.99, volatile=True),
+            }
             for key, limit in limits.items():
                 if isinstance(limit, bool) or not isinstance(limit, (int, float)) or not 0 <= limit <= 1:
                     raise ValueError(f"{key} must be a fraction in [0, 1]")

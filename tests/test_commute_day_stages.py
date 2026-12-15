@@ -807,6 +807,17 @@ def test_state_stage_on_draws_every_branch_of_the_model():
     assert sum(diagnostics["final_state_counts"].values()) == 6
 
 
+def test_habit_warnings_do_not_invalidate_cached_workdays():
+    from synpp.pipeline import ConfigurationContext
+
+    config = _state_stage_config()
+    config.update({STATE.KEY_HOME_TARGETS: True, STATE.MID_DIR: MID_REFERENCE_DIR})
+    context = ConfigurationContext(config)
+    STATE.configure(context)
+    assert {STATE.KEY_HABITS_WARN, STATE.KEY_OUTSIDE_HABITS_WARN} <= context.volatile_config
+    assert STATE.KEY_HOME_HABITS not in context.volatile_config
+
+
 @pytest.mark.parametrize("habits_enabled", [False, True])
 def test_state_stage_fits_home_days_with_planned_shifts_and_general_absence(tmp_path, habits_enabled, caplog):
     ids = [1, 2, 4, 6]
