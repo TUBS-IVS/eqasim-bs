@@ -25,15 +25,26 @@ The module version alone does not identify this behavior. The OSM inputs from Ja
 Braunschweig dependency below. From the Java repository, build the standalone JAR with
 `mvn -pl braunschweig -am -Pstandalone package`.
 
-General OSM prohibitions and mandatory turns with a single via node require a unique
-directed match at both the source endpoint and the SUMO junction. The importer adds
-these rules for car, car passenger and truck when both links admit that mode. For a
-mandatory turn the permitted exit must start at the original via node. Every other
-exit of the same routing junction is then excluded, including exits of joined nodes.
-Native mode-specific restrictions stay separate. Inspect the `osm_turn_relations_*` counts
-for unsupported, incomplete and ambiguous cases. Exceptions, conditional restrictions
-and via-way histories are outside this reconstruction. Mode-specific timed access
-changes and timed lane reservations remain audit-only.
+The SUMO option records a status per OSM relation under `turn_relations` in the road
+enrichment report. A match describes the directed topology. A new prohibition is added
+only for a mode allowed on the entire sequence. Car, car passenger and truck restrictions
+are kept separate. An exception limited to cycling or public service vehicles does not
+exempt general car traffic. Unknown motor-mode exemptions, conditional turns and
+incomplete relations remain visible in the report.
+
+At a joined junction, follow the original directed sections to distinguish prohibited
+exits from paths that bypass the restricted movement. Keep unresolved alternatives
+visible. A uniquely assigned no-entry rule applies only to its listed approaches.
+For a prohibited turn across one intermediate way, keep the full sequence of links.
+A direct ban requires a proven contraction of the connecting section and no remaining
+directed route between its ends after removing the prohibited section. The
+importer does not generalize an unresolved sequence to all trips on the last link.
+
+Bus and shared-track coverage can span a junction contracted by SUMO. Check directed
+continuity, original ends, membership of both sides of any gap in the same junction
+and access rights. Inspect `bus_connectors_blocked` separately from the geometric
+coverage count. Mode-specific timed access changes and timed lane reservations remain
+audit-only.
 
 The transit mapper preserves the typed turn rules on surviving links. The Java
 preparation and cutter derive accessible links from the corresponding filtered MATSim
