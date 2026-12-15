@@ -1337,3 +1337,20 @@ def test_the_script_records_the_imputation_mode_and_refuses_an_unknown_one(tmp_p
         encoding="utf-8")
     with pytest.raises(ValueError, match="time_imputation_mode"):
         script.main(_pair_args(stages, work_dirs) + common + ["--diagnostics-only", "--set", f"{key}=sometimes"])
+
+
+def test_pair_isolates_the_changed_control_and_preserves_other_targets(tmp_path):
+    """Both arms keep shift controls. A different employment total invalidates the comparison."""
+    work, names = _writer_solve_dir(tmp_path, "on")
+    on = ca.read_solve_kreis_targets(work)
+    control = "student_work_leg"
+    off = on.drop(columns=[c for c in on if c.startswith(f"{control}_")])
+
+    def passed():
+        rows = ca.check_run_pair(off, on, configured_off=[n for n in names if n != control],
+                                 configured_on=names, control=control)
+        return not rows.empty and rows["passed"].all()
+
+    assert passed()
+    off["work_by_employment_employed_work_KREIS"] += 1
+    assert not passed()
