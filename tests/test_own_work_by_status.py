@@ -1,7 +1,5 @@
 """MiD own-workplace seed uses recipient status and the realised source diary."""
 
-from dataclasses import replace
-
 import numpy as np
 import pandas as pd
 import pytest
@@ -70,9 +68,7 @@ def test_corrupt_source_or_broad_seed_raises(source_keys, broad_label, message):
 @pytest.fixture
 def control_entries():
     entries = {entry.name: entry for entry in REGISTRY}
-    broad = entries["work_by_employment"]
-    own = replace(broad, name="own_work_by_status", seed_column="own_work_by_status")
-    return entries["employment_status"], broad, own
+    return entries["employment_status"], entries["work_by_employment"], entries["own_work_by_status"]
 
 
 @pytest.mark.parametrize("exclude_rbw_legs", [True, False])

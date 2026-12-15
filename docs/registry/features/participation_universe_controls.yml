@@ -26,6 +26,10 @@ description: >-
   home or mobile on the reporting day (at_home_only), the away-from-home persons being outside
   every target denominator because a synthetic population has no such state. ADR-0253 applies
   the school factor to the empirical work and adult education rates, including the role split.
+  The soft own_work_by_status control (#419) distinguishes full-time and part-time arrivals
+  at the person's own workplace. It reuses the same employment and broad work margins.
+  The control targets the diary before the day rules. The resident audit compares physical
+  arrivals before and after absence and home-office assignment on separate fixed cohorts.
 stages:
 - data.census.filtered
 - braunschweig.popsim.completed_donor
@@ -38,6 +42,7 @@ production:
   enabled: true
   flags:
   - braunschweig.population.popsim.work_by_employment_kreis_control
+  - braunschweig.population.popsim.own_work_by_status_kreis_control
   - braunschweig.population.popsim.education_by_age_kreis_control
   - braunschweig.population.popsim.diary_match_hard_employment
   - braunschweig.population.popsim.student_education_kreis_control
@@ -54,6 +59,9 @@ code_paths:
 - braunschweig/popsim/stage/
 - braunschweig/popsim/control_spec.py
 - braunschweig/popsim/student_targets.py
+- braunschweig/popsim/employment_level.py
+- braunschweig/popsim/mid/batch_folders.py
+- braunschweig/analysis/synthesis/home_office_own_work.py
 - braunschweig/popsim/input_consistency.py
 - braunschweig/popsim/input_consistency_guard.py
 - braunschweig/popsim/diary_plan_match.py
@@ -67,6 +75,9 @@ evidence:
   - tests/test_participation_universe_controls.py
   - tests/test_participation_universe_targets.py
   - tests/test_srv_participation_universe.py
+  - tests/test_own_work_by_status.py
+  - tests/test_own_work_by_status_control.py
+  - tests/test_home_office_own_work.py
   - tests/test_student_targets.py
   - tests/test_education_role_mix.py
   - tests/test_student_targets.py::test_role_cells_partition_the_non_students_of_every_kreis
@@ -166,8 +177,9 @@ evidence:
       sibling srv2023_education_by_age_by_kreis.csv (data record srv2023_education_by_age) is the
       whole of the three education targets. Both are BUILD-TIME inputs of
       scripts/build_participation_universe_targets.py, not files the pipeline reads at run time --
-      the run-time inputs are the four committed targets (data records
-      target2026_work_by_employment_by_kreis and target2026_education_by_age_by_kreis). The
+      the runtime inputs are the committed target tables. The additional protected
+      srv2023_own_work_by_status_by_kreis reference supplies the two conditional own-workplace
+      rates and the residual for target2026_own_work_by_status_by_kreis (#419). The
       VALIDATION reference is a different file and a different universe:
       srv2023_plan_structure_reference.csv, read by braunschweig.analysis.synthesis.
       plan_structure_vs_srv on its primary at_home_zero universe. Hitting the targets is control

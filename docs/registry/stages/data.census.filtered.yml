@@ -177,6 +177,12 @@ notes: >-
   seed. The two seed columns (work_by_employment, education_flag) are derived on both MiD seed
   paths only when a universe entry is active; every Kreis attribute control is empty for a non-MiD
   source, so the ENTD path is untouched.
+  The MiD-only switch braunschweig.population.popsim.own_work_by_status_kreis_control
+  (default "on", #419) requires work_by_employment and employment_status. The soft control
+  partitions residents aged 14+ by recipient status and a retained own-workplace arrival
+  on the realised plan source. It follows employed_work after employment reconciliation.
+  Business-only travel remains in the complement. Disabling the switch omits its seed column,
+  target digest and control fields. The later absence and home-office rules are unchanged.
   WORK-TIME CLASS (#709, ADR-0219, feature shift_days): braunschweig.population.popsim.work_time_class_kreis_control
   (default "on") adds the seed column work_time_class (mid.participation.derive_work_time_class_seed, on the legs the
   trip build keeps) and its four hard Kreis controls over the persons 14+. census_filtered_report.json carries
