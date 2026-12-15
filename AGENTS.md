@@ -59,6 +59,24 @@ regenerates it locally, and only main's `generated-views` workflow commits it
 (ADR-0168). Keep each per-instance fact in one record; shared prose is an
 overview, not an append-only log. Do not revive retired status or backlog files.
 
+## Parallel branches and ADR numbers
+
+- Before assigning an ADR number and again before pushing an ADR change, fetch
+  `origin/main` and compare `docs/decisions/ADR-*.md` across main, open PRs
+  targeting main and local worktrees, including uncommitted drafts. Inspect
+  changed paths in each PR and the directories listed by `git worktree list`.
+  Two different filenames can share an ID even when Git merges them cleanly.
+  Keep published IDs stable. Renumber conflicting drafts and update filenames,
+  headings, links, registry entries, run manifests and PR descriptions together.
+- Before opening a PR and whenever main moves, follow the
+  [sync procedure](docs/codebase/notes/merging-main.md) with `git sync-main`
+  or `python scripts/sync_main.py`. Preserve both changes when resolving
+  conflicts, stage the resolved paths and run `python scripts/sync_main.py --finish`.
+  Keep generated views at main's state. Sync checks only the current branch
+  against main. For overlapping PRs, also test a temporary combined merge with
+  the affected tests and `python -m braunschweig.documentation check` (0 FAIL).
+  Keep sibling changes out of each PR and recheck mergeability after pushing.
+
 ## Working in this repository
 
 - Inspect the relevant code and current Git state before editing. Keep changes
