@@ -388,6 +388,7 @@ from .config_keys import (  # noqa: F401  (re-exports)
     KEY_UV,
     KEY_WEEKEND_PLAN_MATCH,
     KEY_WORK_BY_EMPLOYMENT_CONTROL,
+    KEY_OWN_WORK_BY_STATUS_CONTROL,
     KEY_WORK_TIME_CLASS_CONTROL,
     KEY_WORK_DIR,
     KEY_WORK_PARTICIPATION_CONTROL,
@@ -730,18 +731,19 @@ _COMMITTED_DATA_FILES = (
 )
 
 
-def _committed_data_file_digests(data_path, configured_relpaths=None) -> dict:
+def _committed_data_file_digests(data_path, configured_relpaths=None, *, own_work_by_status: bool) -> dict:
     """``{path relative to data_path: LF-normalised sha256}`` of every committed data file.
 
-    The files are the Kreis target CSV of every ``kreis_attribute_control.REGISTRY`` entry
-    (derived from the registry, never listed by hand) plus ``_COMMITTED_DATA_FILES`` plus
+    The files are the Kreis target CSVs from ``kreis_attribute_control.REGISTRY``
+    (except the own-workplace target when inactive) plus ``_COMMITTED_DATA_FILES`` plus
     ``configured_relpaths``, ``{config key: path relative to data_path}`` of the inputs whose path is
     a config value (the role mix table, ADR-0228). A missing file raises ``RuntimeError``: ``execute()``
     cannot run without it, and a token that skipped it would hide the missing input. The message of a
     configured input names its config key, the setting to correct.
     """
     from braunschweig.popsim import kreis_attribute_control  # deferred like the other helpers
-    relpaths = {control.target_csv_relpath: None for control in kreis_attribute_control.REGISTRY}
+    relpaths = {control.target_csv_relpath: None for control in kreis_attribute_control.REGISTRY
+                if own_work_by_status or control.name != "own_work_by_status"}
     relpaths.update({relpath: None for relpath in _COMMITTED_DATA_FILES})
     relpaths.update({str(relpath): key for key, relpath in (configured_relpaths or {}).items()})
     digests = {}
@@ -881,8 +883,9 @@ def validate(context):
     tenure tables, the Zensus 2000S-2001 employment-age reference). They are read in
     ``execute()`` and invisible to the stage hash and to the source digests, so without them a
     corrected table would leave a warm cache serving the old PopulationSim output
-    (docs/codebase/notes/synpp-helper-hash-audit.md, "Data files are invisible"). Every file is
-    hashed whatever the feature flags say, line endings normalised (a Windows and a Linux
+    (docs/codebase/notes/synpp-helper-hash-audit.md, "Data files are invisible"). The own-workplace
+    table is required only for MiD with its control on. The other registry tables are hashed
+    whatever the feature flags say, line endings normalised (a Windows and a Linux
     checkout of one commit give one token). ``data_path`` is declared in ``configure()``.
 
     THE ROLE MIX TABLE of the student education role split (``KEY_STUDENT_EDUCATION_ROLE_MIX_PATH``,
@@ -926,7 +929,10 @@ def validate(context):
         KEY_STUDENT_EDUCATION_ROLE_MIX_PATH: context.config(KEY_STUDENT_EDUCATION_ROLE_MIX_PATH)}
     if context.config(KEY_SCHOOL_AGE):
         configured_files[KEY_SCHOOL_AGE] = school_age.RELATIVE_PATH
-    token["files"] = _committed_data_file_digests(context.config("data_path"), configured_files)
+    own_work = (context.config(KEY_SOURCE) == "mid"
+                and str(context.config(KEY_OWN_WORK_BY_STATUS_CONTROL)).strip().lower() == "on")
+    token["files"] = _committed_data_file_digests(
+        context.config("data_path"), configured_files, own_work_by_status=own_work)
     # The PopulationSim settings file lives outside the repository (KEY_SETTINGS); its path is a
     # config value, so only its CONTENT needs the digest. execute() cannot run without it.
     settings_path = Path(context.config(KEY_SETTINGS))
@@ -1164,6 +1170,7 @@ def configure(context):
     # work_time_class (issue #709, ADR-0219): the class of the day at the own workplace; its
     # committed target lives under data_path (declared below via the any()-gate).
     context.config(KEY_WORK_TIME_CLASS_CONTROL, _KREIS_CONTROL_DEFAULT["work_time_class"])
+    context.config(KEY_OWN_WORK_BY_STATUS_CONTROL, _KREIS_CONTROL_DEFAULT["own_work_by_status"])
     # ONE toggle for the three education-by-age entries (education_0_5 / education_6_17 /
     # education_18plus); they share a single seed column and universe mechanism, so they
     # are switched together (see _KREIS_CONTROL_TOGGLE_KEY in config_keys.py).
@@ -1212,6 +1219,7 @@ def configure(context):
         (KEY_WORK_BY_EMPLOYMENT_CONTROL, _KREIS_CONTROL_DEFAULT["work_by_employment"]),
         (KEY_EDUCATION_BY_AGE_CONTROL, _KREIS_CONTROL_DEFAULT["education_6_17"]),
         (KEY_WORK_TIME_CLASS_CONTROL, _KREIS_CONTROL_DEFAULT["work_time_class"]),
+        (KEY_OWN_WORK_BY_STATUS_CONTROL, _KREIS_CONTROL_DEFAULT["own_work_by_status"]),
     )
     if any(
         str(context.config(k, default)).strip().lower() == "on"

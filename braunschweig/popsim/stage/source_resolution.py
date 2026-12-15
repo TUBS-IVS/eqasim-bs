@@ -26,6 +26,7 @@ from .config_keys import (
     KEY_EDUCATION_BY_AGE_CONTROL,
     KEY_EDUCATION_PARTICIPATION_CONTROL,
     KEY_EMPLOYMENT_STATUS_KREIS_CONTROL,
+    KEY_OWN_WORK_BY_STATUS_CONTROL,
     KEY_PT_TICKET_NEVER_GROUP,
     KEY_STUDENT_EDUCATION_CONTROL,
     KEY_STUDENT_EDUCATION_ROLE_SPLIT,
@@ -128,7 +129,10 @@ def active_kreis_entries(context, source_name):
             raise ValueError(
                 f"active_kreis_entries: no config toggle registered for REGISTRY entry "
                 f"{entry.name!r}; add it to _KREIS_CONTROL_TOGGLE_KEY.")
-        if str(context.config(toggle_key)).strip().lower() == "on":
+        value = str(context.config(toggle_key)).strip().lower()
+        if toggle_key == KEY_OWN_WORK_BY_STATUS_CONTROL and value not in ("on", "off"):
+            raise ValueError(f"{toggle_key} must be 'on' or 'off', got {value!r}")
+        if value == "on":
             active.append(entry)
     # pt_ticket_group4 REPLACES pt_ticket_group (issue #329): same marginal, finer
     # resolution. Never both -- two controls on the same mass would double-constrain the
@@ -168,6 +172,10 @@ def active_kreis_entries(context, source_name):
             "age-range controls REPLACE the all-persons one (issue #368, ADR-0109); turn "
             "braunschweig.population.popsim.education_participation_kreis_control off.")
     active = _apply_student_entry_rules(active, {e.name for e in active}, _kac)
+    # work_by_employment already requires employment_status above.
+    if "own_work_by_status" in names and "work_by_employment" not in names:
+        raise ValueError(f"{KEY_OWN_WORK_BY_STATUS_CONTROL} requires {KEY_WORK_BY_EMPLOYMENT_CONTROL} "
+                         f"and {KEY_EMPLOYMENT_STATUS_KREIS_CONTROL} to be 'on'.")
     return _apply_student_education_role_split(context, active, _kac)
 
 

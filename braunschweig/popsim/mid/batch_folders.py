@@ -80,7 +80,8 @@ from braunschweig.popsim import merge as mergemod
 from braunschweig.popsim.input_consistency_guard import ConsistencyRecorder
 
 from braunschweig.popsim.fallback_rates import log_fallback_rate
-from braunschweig.popsim.kreis_attribute_control import WORK_BY_EMPLOYMENT_MIN_AGE_YEARS
+from braunschweig.popsim.kreis_attribute_control import (
+    OWN_WORK_BY_STATUS_CATEGORIES, WORK_BY_EMPLOYMENT_MIN_AGE_YEARS)
 
 from .control_cells import _ARS_COLUMN, build_control_totals
 from .kreis_controls import _batch_kreis_apportion_weights, _kreis_pop_from_crosswalk
@@ -515,9 +516,9 @@ def assemble_batch_folder(
         if kreis_follow_grids:
             control_totals[folders.GEO_KREIS] = _follow_grids(
                 control_totals, geo_crosswalk, controls_df, consistency_recorder)
+        unreconciled = control_totals[folders.GEO_KREIS]
         if employed_bridge is not None:
             level_stats: dict = {}
-            unreconciled = control_totals[folders.GEO_KREIS]
             control_totals[folders.GEO_KREIS] = employment_level.reconcile_kreis_employment_levels(
                 unreconciled, control_totals, geo_crosswalk,
                 bridge=employed_bridge, stats=level_stats)
@@ -530,6 +531,16 @@ def assemble_batch_folder(
                 consistency_recorder.add("employment_level", **level_stats)
                 if follow_stats:
                     _record_work_time_class_follow(consistency_recorder, follow_stats)
+        # Check the final margins and the actual (possibly stratified) donor pool for both
+        # employment sources. A positive target without an eligible donor cannot be fitted.
+        kreis = employment_level.follow_own_work_by_status(unreconciled, control_totals[folders.GEO_KREIS])
+        if employment_level.OWN_WORK_COLUMNS[0] in kreis:
+            eligible = seed_persons["HP_ALTER"] >= WORK_BY_EMPLOYMENT_MIN_AGE_YEARS
+            supported = set(seed_persons.loc[eligible, "own_work_by_status"])
+            for label, column in zip(OWN_WORK_BY_STATUS_CATEGORIES, employment_level.OWN_WORK_COLUMNS):
+                if label not in supported and (kreis[column] > 0).any():
+                    raise ValueError(f"{Path(folder).name}: positive {column} target without an eligible donor")
+        control_totals[folders.GEO_KREIS] = kreis
     written = folders.write_popsim_folder(
         folder,
         geo_crosswalk=geo_crosswalk,

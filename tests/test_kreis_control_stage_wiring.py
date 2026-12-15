@@ -208,7 +208,7 @@ def test_active_kreis_entries_all_default_on_for_mid():
     from braunschweig.popsim import stage
 
     # Empty config -> every REGISTERED entry resolves its declared default (project rule:
-    # new features default on), leaving sixteen ACTIVE in REGISTRY order after the
+    # new features default on), leaving the ACTIVE entries in REGISTRY order after the
     # pt_ticket substitution and the two Plan B replacements below. has_ebike's source
     # column (H_ANZPED) was server-verified 2026-07-08; trip_class (first person-level
     # entry) is the 2026-07-08 follow-on; employment_status (second person-level entry,
@@ -228,6 +228,7 @@ def test_active_kreis_entries_all_default_on_for_mid():
         "employment_status", "pt_ticket_group4", "leisure_participation", "escort_participation",
         "work_by_employment", "education_0_5", "education_6_17", "student_education_18_29",
         "student_education_30plus", "student_work_leg", "student_season_ticket", "work_time_class",
+        "own_work_by_status",
     ]
 
 
@@ -268,6 +269,7 @@ def test_active_kreis_entries_all_off_is_empty():
         stage.KEY_STUDENT_SEASON_TICKET_CONTROL: "off",
         # The work-time class (issue #709, ADR-0219) defaults "on".
         stage.KEY_WORK_TIME_CLASS_CONTROL: "off",
+        stage.KEY_OWN_WORK_BY_STATUS_CONTROL: "off",
     }
     assert stage.active_kreis_entries(_FakeContext(off), "mid") == []
 
@@ -321,6 +323,7 @@ def test_active_kreis_entries_employment_status_can_be_turned_off():
     active = stage.active_kreis_entries(
         _FakeContext({stage.KEY_EMPLOYMENT_STATUS_KREIS_CONTROL: "off",
                       stage.KEY_WORK_BY_EMPLOYMENT_CONTROL: "off",
+                      stage.KEY_OWN_WORK_BY_STATUS_CONTROL: "off",
                       stage.KEY_STUDENT_EDUCATION_CONTROL: "off",
                       stage.KEY_STUDENT_WORK_LEG_CONTROL: "off",
                       stage.KEY_STUDENT_SEASON_TICKET_CONTROL: "off"}), "mid"
@@ -328,7 +331,7 @@ def test_active_kreis_entries_employment_status_can_be_turned_off():
     names = {c.name for c in active}
     assert "employment_status" not in names
     assert names == (_default_active_kreis_entry_names() - {
-        "employment_status", "work_by_employment", "student_education_18_29",
+        "employment_status", "work_by_employment", "own_work_by_status", "student_education_18_29",
         "student_education_30plus", "student_work_leg", "student_season_ticket"}) | {"education_18plus"}
 
 
@@ -338,14 +341,16 @@ def test_active_kreis_entries_work_by_employment_can_be_turned_off():
     # An explicit "off" for the work_by_employment replacement (Plan B, issue #368,
     # ADR-0109) drops only that entry; its dependency employment_status and every other
     # default-active entry are unaffected.
-    # The student work-leg entry reads its work flag, so it goes off with it (A3, ADR-0211).
+    # The student work-leg and own-workplace controls both depend on it.
     active = stage.active_kreis_entries(
         _FakeContext({stage.KEY_WORK_BY_EMPLOYMENT_CONTROL: "off",
+                      stage.KEY_OWN_WORK_BY_STATUS_CONTROL: "off",
                       stage.KEY_STUDENT_WORK_LEG_CONTROL: "off"}), "mid"
     )
     names = {c.name for c in active}
     assert "work_by_employment" not in names
-    assert names == _default_active_kreis_entry_names() - {"work_by_employment", "student_work_leg"}
+    assert names == _default_active_kreis_entry_names() - {
+        "work_by_employment", "student_work_leg", "own_work_by_status"}
 
 
 def test_active_kreis_entries_work_participation_can_be_turned_on():
@@ -360,12 +365,13 @@ def test_active_kreis_entries_work_participation_can_be_turned_on():
     active = stage.active_kreis_entries(
         _FakeContext({stage.KEY_WORK_PARTICIPATION_CONTROL: "on",
                       stage.KEY_WORK_BY_EMPLOYMENT_CONTROL: "off",
+                      stage.KEY_OWN_WORK_BY_STATUS_CONTROL: "off",
                       stage.KEY_STUDENT_WORK_LEG_CONTROL: "off"}), "mid"
     )
     names = {c.name for c in active}
     assert "work_participation" in names
     assert names == (_default_active_kreis_entry_names() - {
-        "work_by_employment", "student_work_leg"}) | {"work_participation"}
+        "work_by_employment", "student_work_leg", "own_work_by_status"}) | {"work_participation"}
 
 
 def test_active_kreis_entries_leisure_participation_can_be_turned_off():

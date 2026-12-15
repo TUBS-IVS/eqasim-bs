@@ -361,8 +361,57 @@ WORK_BY_EMPLOYMENT_WORK_LABELS = ("employed_work", "nonemployed_work")
 #: ``work_time_class`` label that takes the rest of the row; the other labels follow the work level.
 WORK_TIME_CLASS_REST_LABEL = "other"
 WORK_TIME_CLASS_SHIFT_LABELS = tuple(c for c in kac.WORK_TIME_CLASS_CATEGORIES if c != WORK_TIME_CLASS_REST_LABEL)
-#: Absolute tolerance (persons) of the guards of :func:`follow_work_level_with_work_time_classes`.
+#: Absolute tolerance (persons) for comparing the reconciled work controls.
 _FOLLOW_TOLERANCE_PERSONS = 1e-6
+OWN_WORK_COLUMNS = tuple(f"own_work_by_status_{label}_{folders.GEO_KREIS}"
+                         for label in kac.OWN_WORK_BY_STATUS_CATEGORIES)
+
+
+def follow_own_work_by_status(before: pd.DataFrame, after: pd.DataFrame) -> pd.DataFrame:
+    """Keep the two own-workplace shares of employed_work in each Kreis part (#419).
+
+    The registry already rounded the 14+ count at district level. Keep fractional batch
+    counts like the employment margins. Only the complement absorbs the change.
+    """
+    geo = folders.GEO_KREIS
+    work = f"work_by_employment_employed_work_{geo}"
+    margins = [work, f"employment_status_vollzeit_{geo}", f"employment_status_teilzeit_{geo}"]
+    if not any(c in before or c in after for c in OWN_WORK_COLUMNS):
+        return after
+    required = [geo, *margins, *OWN_WORK_COLUMNS]
+    missing = [c for c in required if c not in before or c not in after]
+    if missing:
+        raise ValueError(f"own_work_by_status needs the KREIS columns {missing}")
+    if before[geo].tolist() != after[geo].tolist():
+        raise ValueError("own_work_by_status: KREIS rows differ before and after reconciliation")
+
+    def check(kreis, limits, counts):
+        employed_work, full, part = limits
+        full_own, part_own, other = counts
+        tol = _FOLLOW_TOLERANCE_PERSONS
+        if (not all(math.isfinite(x) and x >= 0 for x in (*limits, *counts))
+                or full_own > full + tol or part_own > part + tol
+                or full_own + part_own > employed_work + tol):
+            raise ValueError(f"own_work_by_status in Kreis part {kreis}: infeasible counts "
+                             f"({full_own}, {part_own}, {other}) for employed_work={employed_work}, "
+                             f"vollzeit={full}, teilzeit={part}")
+
+    original = before[margins].to_numpy(dtype=float)
+    reconciled = after[margins].to_numpy(dtype=float)
+    result = before[list(OWN_WORK_COLUMNS)].to_numpy(dtype=float, copy=True)
+    for i, kreis in enumerate(after[geo]):
+        check(kreis, original[i], result[i])
+        old_work, new_work = original[i, 0], reconciled[i, 0]
+        if old_work != new_work:
+            if old_work == 0:
+                raise ValueError(f"own_work_by_status in Kreis part {kreis}: zero employed_work base")
+            total = result[i].sum()
+            result[i, :2] *= new_work / old_work
+            result[i, 2] = total - result[i, :2].sum()
+        check(kreis, reconciled[i], result[i])
+    out = after.copy()
+    out[list(OWN_WORK_COLUMNS)] = result
+    return out
 
 
 def follow_work_level_with_work_time_classes(
