@@ -71,6 +71,33 @@ def _paired(pairs):
 # --------------------------------------------------------------------------- exchange_pairs
 
 
+def test_flexible_seeker_leaves_the_only_compatible_reservation_to_the_other_seeker():
+    workers = _rows([
+        ("l1", "z", "a", "late", 0, 16000, 0, 1, 1),
+        ("l2", "z", "b", "late", 5000, 16000, 0, 1, 1),
+        ("o1", "z", "p1", "other", 0, 18000, 1, 1, 1),
+        ("o2", "z", "p2", "other", 0, 12000, 1, 1, 1),
+    ])
+    workers["site_id"] = ["", "", "plant", "plant"]
+    cell = E.prepare_workers(workers, **KW).cell.unique().item()
+    slots = pd.DataFrame([(cell, "late", "plant", 2)], columns=E.RESERVATION_COLUMNS)
+    options = dict(KW, random_seed=1234, site_reservations=slots)
+    before = E.exchange_pairs(workers, **options)
+    assert before.attrs["reserved"].paired.item() == 1
+    result = E.exchange_pairs(workers.iloc[::-1], optimize_reservations=True, **options)
+    assert result.attrs["reserved"].paired.item() == 2
+    assert list(zip(result.person_id_a, result.person_id_b)) == [("l1", "o2"), ("l2", "o1")]
+
+
+def test_joint_assignment_prioritises_reservations_then_pairs_and_preserves_equivalent_draws():
+    # Greedy would leave the second reservation empty and serve the unreserved slot instead.
+    fit = np.array([[True, True, False], [True, False, True]])
+    assert E._reservation_assignment(fit, 2).tolist() == [1, 0]
+    assert E._reservation_assignment(fit, 1).tolist() == [0, 2]
+    # Neither a padded edge nor a second person may take the single valid slot.
+    assert E._reservation_assignment(np.array([[False], [True], [True]]), 1).tolist() == [-1, 0, -1]
+
+
 def test_late_days_move_to_the_shift_places_of_the_cell():
     pairs = E.exchange_pairs(_workers(), random_seed=1234, **KW)
     assert set(pairs["person_id_a"]) == {"l1", "l2"} and set(pairs["person_id_b"]) == {"o1", "o2"}
@@ -475,7 +502,7 @@ def _world(tmp_path, persons, workplaces, *, config=None, site_of=None):
               "taz_work_location_choice": False, "primary_location_far_class_rank": True,
               "primary_location_far_class_min_distance_m": 30000.0, "commute_day_far_threshold_km": 200.0,
               "cds_detour_factor": 1.0, X.KEY_ENABLED: True, X.KEY_WEIGHTS_PATH: str(weights),
-              X.KEY_WEIGHT_OVERRIDE: None, X.KEY_SENSITIVITY_WEIGHTS: [1, 10],
+              X.KEY_WEIGHT_OVERRIDE: None, X.KEY_SENSITIVITY_WEIGHTS: [1, 10], X.KEY_OPTIMIZE: False,
               # the fixtures of the flows, guards and states are not tuned to the limit; its own test sets it
               X.KEY_MAX_NO_PARTNER_SHARE: 1.0, X.KEY_MAX_UNCLASSIFIED_SHARE: 1.0,
               X.KEY_SITE_FLOORS_ENABLED: True, **_floor_tables(tmp_path, directory="default_floor_tables"),

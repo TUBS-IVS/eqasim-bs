@@ -865,6 +865,9 @@ config:
   # missing file raises.
   braunschweig.shift_days.place_types_path: braunschweig/svb/shift_place_types.csv
   braunschweig.shift_days.sites_path: braunschweig/svb/workplace_pinned_sites.csv
+  # Independent nursery on the Peine hospital grounds (ADR-0254). Keep release 2025c
+  # intact. An empty list restores the original shift-site membership.
+  braunschweig.shift_days.excluded_site_buildings: ["DENIAL6100001eLb"]
   # The committed place-weights table of the pilot fit (relative to data_path). Its header names the buildings
   # release it was fitted on; the stage refuses it unless building_potentials_path lies in that release
   # (release.json and the text sha256 of building_changes.csv).
@@ -889,6 +892,8 @@ config:
   # facility loads stay as assigned. false = the three tables below are not read and the exchange is byte-identical
   # to the one without floors.
   braunschweig.shift_days.site_floors_enabled: true
+  # Optimise compatible swaps for reserved slots within the original cells (ADR-0254).
+  braunschweig.shift_days.optimize_reservations: true
   # The WZ 2008 division of each documented shift site (relative to data_path; data record shift_site_sectors). A
   # site that the pinned-sites table above does not list raises.
   braunschweig.shift_days.site_sectors_path: braunschweig/svb/shift_site_sectors.csv

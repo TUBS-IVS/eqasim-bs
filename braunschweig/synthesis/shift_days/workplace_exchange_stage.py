@@ -115,6 +115,7 @@ KEY_MAX_NO_PARTNER_SHARE = "braunschweig.shift_days.exchange_max_no_partner_shar
 KEY_SENSITIVITY_WEIGHTS = "braunschweig.shift_days.exchange_sensitivity_weights"
 KEY_MAX_UNCLASSIFIED_SHARE = "braunschweig.shift_days.exchange_max_unclassified_share"
 KEY_SITE_FLOORS_ENABLED = "braunschweig.shift_days.site_floors_enabled"
+KEY_OPTIMIZE = "braunschweig.shift_days.optimize_reservations"
 KEY_SITE_SECTORS_PATH = _site_floors.KEY_SITE_SECTORS_PATH
 KEY_SECTOR_SHARES_PATH = _site_floors.KEY_SECTOR_SHARES_PATH
 KEY_SITE_SHIFT_SHARES_PATH = _site_floors.KEY_SITE_SHIFT_SHARES_PATH
@@ -389,6 +390,7 @@ def configure(context):
     if not 0.0 <= max_unclassified <= 1.0:
         raise ValueError("%s %s must lie in [0, 1], got %r" % (_LOG_TAG, KEY_MAX_UNCLASSIFIED_SHARE, max_unclassified))
     context.config(KEY_SITE_FLOORS_ENABLED, True)
+    context.config(KEY_OPTIMIZE, False)
     context.config(KEY_SITE_SECTORS_PATH, DEFAULT_SITE_SECTORS_PATH)
     context.config(KEY_SECTOR_SHARES_PATH, DEFAULT_SECTOR_SHARES_PATH)
     context.config(KEY_SITE_SHIFT_SHARES_PATH, DEFAULT_SITE_SHIFT_SHARES_PATH)
@@ -717,7 +719,8 @@ def _by_site(workers, after_place, pairs):
                                        "persons_before", "persons_after"])
 
 
-def _sensitivity(workers, weights, values, pairs_in_use, kw, random_seed, site_reservations=None):
+def _sensitivity(workers, weights, values, pairs_in_use, kw, random_seed, site_reservations=None,
+                 optimize_reservations=False):
     """``exchange_sensitivity.csv``: shares at shift places and persons without a partner per class without any
     exchange, with the weights in use and with each value as the weight of late and evening (never applied). The
     weight scenarios carry ``site_reservations`` (the reservations of the applied run, or ``None``)."""
@@ -731,7 +734,8 @@ def _sensitivity(workers, weights, values, pairs_in_use, kw, random_seed, site_r
     for scenario, scenario_weights, pairs in scenarios:
         if scenario_weights is not None and pairs is None:
             pairs = _exchange.exchange_pairs(_with_weights(workers, scenario_weights), random_seed=random_seed,
-                                             site_reservations=site_reservations, **kw)
+                                             site_reservations=site_reservations,
+                                             optimize_reservations=optimize_reservations, **kw)
         location = workers.set_index("person_id")["location_id"] if pairs is None \
             else _exchange.final_locations(workers, pairs)
         at_shift = location.map(shift).astype(bool).to_numpy()
@@ -933,7 +937,9 @@ def execute(context):
         site_sectors, sector_shares, site_shift_shares = _read_floor_tables(floor_paths)
         floors, reservations, zero_classes = _site_reservations(workers, site_sectors, sector_shares,
                                                                 site_shift_shares, weights, kw, thresholds)
-    pairs = _exchange.exchange_pairs(workers, random_seed=random_seed, site_reservations=reservations, **kw)
+    optimize = floors_enabled and context.config(KEY_OPTIMIZE)
+    pairs = _exchange.exchange_pairs(workers, random_seed=random_seed, site_reservations=reservations,
+                                     optimize_reservations=optimize, **kw)
     permutation = _exchange.swap_permutation(df_work["person_id"], pairs)
     after = _apply(df_work, permutation)
     n_checked = _guards(df_work, after, workers, pairs, permutation, homes, persons, detour=detour,
@@ -958,7 +964,7 @@ def execute(context):
     if not (out_rows["persons_before"] == out_rows["persons_after"]).all():
         raise AssertionError("%s the out-commuters per class changed" % _LOG_TAG)
     sensitivity = _sensitivity(workers, weights, sensitivity_values, pairs, kw, random_seed,
-                               site_reservations=reservations)
+                               site_reservations=reservations, optimize_reservations=optimize)
     if floors_enabled:
         # The exchange without reservations, computed and never applied: what the floors change.
         pairs_without = _exchange.exchange_pairs(workers, random_seed=random_seed, **kw)
@@ -986,6 +992,8 @@ def execute(context):
                        "sensitivity_weights": sensitivity_values},
         "provenance": dict(provenance, place_weights_table=synpp_tokens.text_file_sha256(paths["place_weights_table"])),
     }
+    if optimize:
+        report["parameters"]["optimize_reservations"] = True
     if floors_enabled:
         site_rows = floor_table[floor_table["grouping"] == "site"]
         per_class = lambda column: {name: int(site_rows.loc[site_rows["shift_class"] == name, column].sum())

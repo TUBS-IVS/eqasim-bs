@@ -14,6 +14,7 @@ Config keys (declared in :func:`configure`, read with one argument everywhere el
 
 - ``braunschweig.shift_days.place_types_path``: the place-type table, default the committed one.
 - ``braunschweig.shift_days.sites_path``: the pinned-sites table, default the committed one; a missing file raises.
+- ``braunschweig.shift_days.excluded_site_buildings``: supplier ids outside the shift operation (ADR-0254).
 
 The report ``workplace_places_stage_report.json`` in the stage's cache directory holds the counts (workplaces per
 type, without a place, in a site, sites that cannot be located) and the content digests of the building file, the
@@ -33,6 +34,7 @@ logger = logging.getLogger(__name__)
 
 KEY_PLACE_TYPES_PATH = "braunschweig.shift_days.place_types_path"
 KEY_SITES_PATH = "braunschweig.shift_days.sites_path"
+KEY_EXCLUDED = "braunschweig.shift_days.excluded_site_buildings"
 DEFAULT_PLACE_TYPES_PATH = os.path.join("braunschweig", "svb", "shift_place_types.csv")
 DEFAULT_SITES_PATH = os.path.join("braunschweig", "svb", "workplace_pinned_sites.csv")
 DEFAULT_BUILDING_POTENTIALS_PATH = "braunschweig/buildings/releases/2025c/workplace/workplace_potentials.gpkg"
@@ -75,6 +77,7 @@ def configure(context):
     context.config("building_potentials_path", DEFAULT_BUILDING_POTENTIALS_PATH)
     context.config(KEY_PLACE_TYPES_PATH, DEFAULT_PLACE_TYPES_PATH)
     context.config(KEY_SITES_PATH, DEFAULT_SITES_PATH)
+    context.config(KEY_EXCLUDED, [])
     # The same key and default as braunschweig.locations.work; refused at DAG time, before the population is built.
     _require_building_potentials(context.config("work_building_potentials", True))
     context.stage("braunschweig.locations.work")
@@ -101,6 +104,8 @@ def execute(context):
     paths = {name: _require(path, name) for name, path in _paths(context).items()}
     place_types = place_fit.read_place_types(paths["place_type_table"])
     sites = pd.read_csv(paths["pinned_sites_table"], dtype=str, keep_default_na=False)
+    excluded = context.config(KEY_EXCLUDED)
+    sites = _places.shift_sites(sites, excluded)
     workplaces = context.stage("braunschweig.locations.work")
     buildings = context.stage("braunschweig.data.building_potentials")
     if "building_id" not in workplaces.columns:
@@ -128,6 +133,8 @@ def execute(context):
                     "place_type_table": synpp_tokens.text_file_sha256(paths["place_type_table"]),
                     "pinned_sites_table": synpp_tokens.text_file_sha256(paths["pinned_sites_table"])},
     }
+    if excluded:
+        report["excluded_site_buildings"] = excluded
     with open(os.path.join(context.path(), REPORT_NAME), "w", encoding="utf-8") as handle:
         json.dump(report, handle, indent=2, sort_keys=True)
     logger.info("[workplace_places_stage] %d workplaces, %d without a place (%d synthetic centroids, %d external), "

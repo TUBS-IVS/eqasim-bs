@@ -61,6 +61,25 @@ def _site_of_building(sites: pd.DataFrame) -> tuple[dict, list]:
     return owner, without_ids
 
 
+def shift_sites(sites: pd.DataFrame, excluded_buildings: list[str]) -> pd.DataFrame:
+    """Remove independently operated buildings from shift rosters, leaving release weights intact."""
+    if not isinstance(excluded_buildings, list) or not all(isinstance(s, str) for s in excluded_buildings):
+        raise ValueError("excluded_site_buildings must be a list of supplier building ids")
+    if not excluded_buildings:
+        return sites
+    owners, _ = _site_of_building(sites)
+    excluded = set(excluded_buildings)
+    unknown = excluded.difference(owners)
+    if unknown:
+        raise ValueError("excluded_site_buildings absent from pinned sites: %s" % sorted(unknown))
+    result = sites.copy()
+    for site in {owners[key] for key in excluded}:
+        mask = result["site_id"] == site
+        ids = parse_building_ids(result.loc[mask, "building_ids"].item())
+        result.loc[mask, "building_ids"] = "|".join(key for key in ids if key not in excluded)
+    return result
+
+
 def places_of_workplaces(workplaces: pd.DataFrame, buildings: pd.DataFrame, place_types: pd.DataFrame,
                          sites: pd.DataFrame) -> pd.DataFrame:
     """Place type, shift-place flag, town and site of every workplace candidate.
