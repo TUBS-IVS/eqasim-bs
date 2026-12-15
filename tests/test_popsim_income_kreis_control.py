@@ -3,6 +3,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from braunschweig.data.census.population import DEFAULT_DESTATIS_POPULATION_PATH
 from braunschweig.popsim import income_kreis_control as kic
 from braunschweig.data.mid.income_by_size import INCOME_BRACKET_CATEGORIES
 
@@ -177,10 +178,12 @@ def test_build_kreis_income_targets_unused_mean_size_is_not_reported(caplog):
 
 
 _REPO = Path(__file__).resolve().parents[1]
-_INKAR_FILE = _REPO / "eqasim-data" / "data" / "braunschweig" / "E_Haushaltseinkommen.xls"
+_DATA = _REPO / "eqasim-data" / "data"
+_INKAR_FILE = _DATA / "braunschweig" / "E_Haushaltseinkommen.xls"
+_POPULATION_FILE = _DATA / DEFAULT_DESTATIS_POPULATION_PATH
 _needs_inkar_household_income = pytest.mark.skipif(
-    not _INKAR_FILE.exists(),
-    reason="local-only raw data absent: braunschweig/E_Haushaltseinkommen.xls",
+    not (_INKAR_FILE.is_file() and _POPULATION_FILE.is_file()),
+    reason="requires local INKAR household income and DESTATIS 12411-0018 population",
 )
 
 
@@ -203,7 +206,7 @@ def test_build_kreis_income_targets_production_keys_take_the_primary_path(caplog
     base = yaml.safe_load((_REPO / "configs" / "base_bs.yml").read_text(encoding="utf-8"))
     kreise = [str(k) for k in base["config"]["braunschweig.political_prefix"]]
     assert len(kreise) == 8, kreise
-    inkar, _year, _de_mean = _load(str(_INKAR_FILE), "latest")
+    inkar, _year, _de_mean = _load(str(_INKAR_FILE), "latest", str(_POPULATION_FILE))
     # Alternate string and integer cell ARS so both spellings are exercised.
     cell_ars = pd.Series([k + "0001001" if i % 2 else int(k + "0001001")
                           for i, k in enumerate(kreise)], dtype=object)
