@@ -63,8 +63,13 @@ notes: |
   chain. Raw ids are pseudonymised before any output; the surrogate map stays in the local work dir.
 
   Commute-day allocation uses hoff1_diff in M_HOFF for the usual pattern of home
-  work (ADR-0255). Whole days (1, 3) and an explicit no (5) affect the ordering only
-  when both recipient sources agree. Other, missing and unasked responses are neutral.
+  work (ADR-0255). See infas, MiD 2023 supplementary study materials, section 4,
+  person file, hoff1_diff (P_HOFF1_A to E), p. 136:
+  https://www.mobilitaet-in-deutschland.de/pdf/infas_Erg%C3%A4nzendeStudienunterlagen_MiD2023_7555.pdf#page=136
+  Code 1 means whole days, 2 substantial parts of days, 3 both, 4 varying practice
+  and 5 never. Only 1 and 3 include an explicit whole-day response. Only 5 is an
+  explicit denial. Both recipient sources must agree on one of those two groups
+  to change priority. Code 9 (no answer), skipped items and disagreement stay neutral.
   The reporting-day items still determine the measured distance targets.
 
   Properties of this delivery that the loaders check and log as information (counts measured on the

@@ -133,6 +133,8 @@ _DEFERRED_HELPER_MODULE_NAMES = (
 KEY_ENABLED = "commute_day_state_enabled"
 KEY_HOME_TARGETS = "commute_day_shift_home_targets_enabled"
 KEY_HOME_HABITS = "commute_day_home_habits_enabled"
+KEY_HABITS_WARN = "commute_day_home_habits_warn_share"
+KEY_OUTSIDE_HABITS_WARN = "commute_day_home_habits_outside_warn_share"
 PLACES_STAGE = "braunschweig.synthesis.shift_days.workplace_places_stage"
 ABSENCE_STAGE = "braunschweig.synthesis.day_absence.absence_stage"
 MID_DIR = "braunschweig.population.popsim.mid_dir"
@@ -218,7 +220,12 @@ def configure(context):
     context.config(KEY_ENABLED, DEFAULT_ENABLED)
     fit_home = context.config(KEY_HOME_TARGETS, False)
     if fit_home and context.config(KEY_ENABLED):
-        context.config(KEY_HOME_HABITS, True)
+        if context.config(KEY_HOME_HABITS, True):
+            limits = {KEY_HABITS_WARN: context.config(KEY_HABITS_WARN, 0.5),
+                      KEY_OUTSIDE_HABITS_WARN: context.config(KEY_OUTSIDE_HABITS_WARN, 0.99)}
+            for key, limit in limits.items():
+                if isinstance(limit, bool) or not isinstance(limit, (int, float)) or not 0 <= limit <= 1:
+                    raise ValueError(f"{key} must be a fraction in [0, 1]")
         context.stage(PLACES_STAGE)
         context.stage(ABSENCE_STAGE)
         context.config(MID_DIR)
@@ -517,10 +524,10 @@ def execute(context):
         states, quota_report = _home_targets.allocate(
             states, workers, observed, absent, protected, eligible, table, rng, habits=habits)
         if habits is not None and not quota_report.empty:
-            comparable = quota_report.loc[quota_report.cohort.eq("mid_comparable")]
-            if comparable.eligible_workers.sum() and comparable.eligible_missing.sum() == comparable.eligible_workers.sum():
-                logger.warning("%s No comparable candidates have complete home-office habit responses. "
-                               "Check the MiD attribute and initial diary keys.", _LOG_TAG)
+            diagnostics["home_habit_coverage"] = _home_targets.habit_coverage(quota_report, {
+                "mid_comparable": context.config(KEY_HABITS_WARN),
+                "outside_reference": context.config(KEY_OUTSIDE_HABITS_WARN),
+            })
         persons_home = candidates[candidates.person_id.isin(
             states.loc[states.commute_day_state.eq("home"), "person_id"])]
     else:

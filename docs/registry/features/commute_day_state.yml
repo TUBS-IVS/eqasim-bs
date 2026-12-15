@@ -147,6 +147,9 @@ evidence:
       work_participation_by_kreis.py) belongs to the Phase A measurement feature
       (commute_day_state_measurement), not to this one, and is listed there.
 
+      With habit ranking enabled, home_habit_coverage records the fallback share among
+      eligible workers by cohort. Missing source columns and unusually high shares of
+      missing or inconsistent responses trigger warnings (see the state stage record).
       Every substitution/exclusion path is counted, logged as an explicit rate and, where a
       collapsed rate would make the drawn shares meaningless, guarded: the donor pool''s commute-
       distance source falls back P_ARB_ENTF -> first valid work-trip length -> the literal
@@ -199,23 +202,13 @@ validation:
   - commute-day-state-phase-b-proof-100pct-2026-09-06-rerun
   - commute-day-state-phase-b-proof-100pct-2026-09-05
   - commute-day-state-phase-b-sensitivity-far100-2026-09-06
-  metric: 'Check 1, 2026-12-11 archive (#419, commute-day-attribution-2026-12-15). The
-    regional work-trip component is within +/- 3 pp. Among employed residents with a
-    matched district, the work-trip share is 63.79% (archived SrV 65.11%,
-    -1.33 pp). The no-work-trip difference is +1.33 pp. The full original state comparison
-    still fails. The home label alone covers 1.66%, general and commute absence 5.48% and
-    no workplace 29.10%. A label counts assigned workers and cannot measure full home days
-    among all employed residents. See the run manifest for separate day attribution and
-    coverage. No new behavioural target, change of threshold or re-test of checks 2-6.
-    The separate December 15 replay of the #709 population with #792 confirms own
-    workplace visits for all 538 present protected shift cases. Among employed
-    residents on core days in the 44 observed municipalities, own journeys remain
-    below both SrV references (59.21% versus 65.11% or 65.47%). The full-day home
-    interval of 6.75-20.42% is inconclusive. This uses a different scope from check 1.
-    With the recipient ranking and per-band limits on that same population, the share
-    rises to 60.76% overall and from 61.38% to 62.86% among part-time workers. Both
-    remain below SrV. All five distance targets and 538 protected arrivals are preserved.
-    The home-day range is 5.21-18.88%. See commute-day-habits-2026-12-15.
+  metric: 'Check 1 (#419). See commute-day-attribution-2026-12-15 for the archived
+    work-trip measure and the limits of the assigned-worker home label. The full
+    state comparison still fails. No change of threshold or re-test of checks 2-6.
+    See commute-day-school-replay-2026-12-15 for the resident control with #792
+    and commute-day-habits-2026-12-15 for the paired comparison under ADR-0255.
+    The revised allocation preserves protected arrivals and distance targets.
+    Own visits still fall below both SrV references and full home days remain uncertain.
     Historical ADR-0104 checks 1-6 on the cached i329 population (2026-09-06 rerun,
     superseding 2026-09-05). Historical verdicts: (1) FAIL at the pre-registered +/- 3 pp band on the
     ZGB aggregate. Over the 540,425 employed persons with a ZGB home Kreis the model realises

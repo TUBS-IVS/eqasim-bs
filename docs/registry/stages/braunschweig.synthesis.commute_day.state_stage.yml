@@ -11,8 +11,9 @@ description: 'Draws every worker''s reporting-day state -- at_workplace / home /
   at any coarsening level is downgraded to at_workplace with reason home_not_replaceable and
   counted; above commute_day_max_not_replaceable_share the stage RAISES. Config keys:
   commute_day_state_enabled, commute_day_far_threshold_km, commute_day_absent_share_far,
-  commute_day_max_not_replaceable_share, cds_detour_factor, commute_day_shift_home_targets_enabled
-  and commute_day_home_habits_enabled. With commute_day_state_enabled false every worker
+  commute_day_max_not_replaceable_share, cds_detour_factor, commute_day_shift_home_targets_enabled,
+  commute_day_home_habits_enabled and the two warning shares described below.
+  With commute_day_state_enabled false every worker
   is at_workplace with reason "disabled".'
 lineage:
   type: braunschweig_new
@@ -69,6 +70,12 @@ notes: 'Config keys and defaults: commute_day_state_enabled (true), commute_day_
   present first draw for that band and records priority counts and cap use. Turning
   it off retains the previous transfer, random stream and CSV columns. The persons
   file is already covered by the validation token.
+  home_habit_coverage reports agreement, missing and inconsistent responses among
+  eligible candidates in each cohort. Missing or inconsistent answers trigger a
+  warning above commute_day_home_habits_warn_share (0.5) for comparable diaries
+  or commute_day_home_habits_outside_warn_share (0.99) outside. These diagnostic
+  assumptions allow for the sparse module coverage outside the survey comparison
+  in commute-day-habits-2026-12-15. The limits do not affect selection.
   The base draw (state.draw_states) re-draws ONLY when CLASS_RANK[assigned] > CLASS_RANK[donor]
   (redraw_eligible); not eligible -> at_workplace, reason "donor_class_missing" (donor class
   unknown) or "not_eligible". Eligible: p_keep = share_at_workplace(assigned) /

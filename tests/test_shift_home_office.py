@@ -7,7 +7,7 @@ import pytest
 from braunschweig.synthesis.commute_day import home_targets
 
 
-def test_habits_rank_before_old_draw_without_excluding_unknown_or_explicit_no(tmp_path):
+def test_habits_rank_before_old_draw_without_excluding_unknown_or_explicit_no(tmp_path, caplog):
     # Attribute and initial diary donors differ. Own ids alone would give everyone a "no".
     raw = pd.DataFrame({
         "H_ID": 10, "P_ID": range(1, 9), "M_HOFF": [1] * 7 + [0], "arbwo": 1,
@@ -39,6 +39,16 @@ def test_habits_rank_before_old_draw_without_excluding_unknown_or_explicit_no(tm
     measured = rows.set_index("cohort").loc["mid_comparable"]
     assert measured.eligible_missing == 2 and measured.selected_missing == 1
     assert measured.eligible_inconsistent == 1 and measured.selected_no == 0
+    # A partial lookup failure should warn for the affected cohort only.
+    coverage = home_targets.habit_coverage(rows, {"mid_comparable": 0.3, "outside_reference": 0.99})
+    assert coverage["mid_comparable"]["fallback_share"] == pytest.approx(3 / 9)
+    assert coverage["outside_reference"]["fallback_share"] == 1
+    assert any("mid_comparable" in message for message in caplog.messages)
+    assert any("outside_reference" in message for message in caplog.messages)
+    caplog.clear()
+    home_targets.habit_coverage(rows, {"mid_comparable": 0.5, "outside_reference": 0.99})
+    assert not any("mid_comparable" in message for message in caplog.messages)
+    assert any("outside_reference" in message for message in caplog.messages)
 
 
 def test_outside_cap_uses_first_present_draw_per_band_and_pooled_tail_probability():
