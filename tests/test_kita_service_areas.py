@@ -107,3 +107,50 @@ def test_establishment_identity_and_age_evidence():
     evidence.loc[1, "limit_total"] = 20
     with pytest.raises(ValueError, match="inconsistent"):
         apply_kita_evidence(sites, evidence)
+
+
+def test_shared_limits_survive_day_draw_and_register_repair():
+    import numpy as np
+    import pandas as pd
+    import pytest
+    from braunschweig.synthesis.locations.education_gravity_model import repair_kita_choices
+
+    sites = pd.DataFrame({"establishment_id": ["a", "a", "b", "c"],
+                          "limit_total": [3., 3., 1., 5.], "limit_u3": [1., 1., 1., np.nan],
+                          "limit_age3_5": [2., 2., 0., np.nan]})
+    allowed = np.array([[1, 0, 1, 0], [0, 1, 0, 0], [1, 0, 0, 0], [0, 0, 1, 1]], bool)
+    # The second child cannot move. Free the nursery seat by moving two flexible children.
+    result = repair_kita_choices([0, 1, 0, 2], [1, 2, 4, 1], allowed, sites)
+    assert result.tolist() == [2, 1, 0, 3]
+    allowed[:, 3] = False
+    with pytest.raises(ValueError, match="shortfall 1"):
+        repair_kita_choices([0, 1, 0, 2], [1, 2, 4, 1], allowed, sites)
+    # One retained under-three at the other point already uses the only nursery seat.
+    result = repair_kita_choices([0], [2], allowed[:1], sites, retained=([1], [1]))
+    assert result.tolist() == [2]
+
+
+def test_kita_vacancies_are_not_demand():
+    import numpy as np
+    import pandas as pd
+    from braunschweig.synthesis.locations.education_gravity_model import repair_kita_choices
+
+    sites = pd.DataFrame({"establishment_id": ["a", "b"], "limit_total": [80., 30.],
+                          "limit_u3": [np.nan] * 2, "limit_age3_5": [np.nan] * 2})
+    for n in (58, 65):
+        calls = repair_kita_choices([0] * n, [4] * n, np.ones((n, 2), bool), sites)
+        assert np.bincount(calls, minlength=2).tolist() == [n, 0]
+
+
+def test_childcare_demand_can_leave_an_eligible_distant_site_empty():
+    import numpy as np
+    import pandas as pd
+    from braunschweig.synthesis.locations.education_gravity_model import assign_by_capacity_gravity
+
+    sites = pd.DataFrame({"establishment_id": ["a", "b"], "limit_total": [80., 80.],
+                          "limit_u3": [np.nan] * 2, "limit_age3_5": [np.nan] * 2})
+    choices, _ = assign_by_capacity_gravity(
+        np.zeros((65, 2)), np.array([[0, 0], [7000, 0]]), np.array([80., 80.]),
+        -2., 8., 50, 1e-3, np.random.RandomState(1234), eligible=np.ones((65, 2), bool),
+        childcare=(sites, [4] * 65))
+    assert np.bincount(choices, minlength=2).tolist() == [65, 0]

@@ -524,8 +524,10 @@ def _add_education(context, work, persons, zones, day, seed):
            "bbs_share": context.config("education_bbs_share"),
            "bbs_share_by_age": gravity._resolve_bbs_share_by_age(context)}
     school_counts = {}
+    kita = context.stage(KITA)
+    limits = {"retained_ages": persons.set_index("person_id").age} if "limit_total" in kita else {}
     schools, facilities = school_allocation.allocate_regular_schools(
-        roles, homes, context.stage(SCHOOLS), context.stage(KITA), cfg, seed, diagnostics=school_counts)
+        roles, homes, context.stage(SCHOOLS), kita, cfg, seed, diagnostics=school_counts, **limits)
     university, sites = university_allocation.allocate_regular_universities(
         roles, homes, zones, day, context.stage(UNIVERSITIES), flows.load_od_table(gravity._od_table_path(context)),
         seed, fit_tolerance=context.config(gravity.KEY_FIT_TOLERANCE),

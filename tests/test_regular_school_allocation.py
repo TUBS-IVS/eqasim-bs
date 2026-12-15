@@ -151,3 +151,19 @@ def test_kita_sample_rounds_the_parent_once():
     assert (sample.limit_u3 + sample.limit_age3_5 == sample.limit_total).all()
     assert sample.limit_total[0] == sample.limit_total[1]
     assert sites.limit_total.tolist() == [15, 15, 15]
+
+
+def test_kita_register_counts_the_retained_child_once_and_allows_vacancies():
+    persons = points(dict(person_id=[1, 2, 3], P_TAET=[16, 1, 16], age=[2, 2, 2], home_rs7=1), [0, 0, 0])
+    day = pd.DataFrame(dict(person_id=[1, 2], location_id=["a", "a"], routed_level="kindergarten"))
+    roles = classify_education_roles(persons, day)
+    sites = points(dict(location_id=["a", "b"], capacity=[2., 2.], min_age=0, max_age=5,
+                        establishment_id=["a", "b"], limit_total=[2., 2.], limit_u3=np.nan,
+                        limit_age3_5=np.nan), [0, 7000])
+    schools = points(dict(school_id=[], level=[], capacity=[]), [])
+    cfg = dict(slope_by_level={"kindergarten": -2.}, max_radius_km_by_level={"kindergarten": 8})
+    new, balance = allocate_regular_schools(roles, persons, schools, sites, cfg, 1234,
+                                            retained_ages=persons.set_index("person_id").age)
+    assert new.person_id.tolist() == [3]
+    assert balance.retained.tolist() == [1, 0]
+    assert balance.achieved.tolist() == [2, 0]

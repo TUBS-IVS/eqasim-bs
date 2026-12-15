@@ -109,9 +109,96 @@ def childcare_options(ages, sites):
     return allowed
 
 
+def repair_kita_choices(choices, ages, allowed, sites, retained=((), ()), *, distances=None):
+    """Keep feasible draws. Augment only when a shared establishment or age limit binds.
+
+    Retained members are immutable (point positions, ages). Each call represents one
+    ledger, day visits or memberships. Unknown limits impose no physical ceiling.
+    """
+    from scipy.sparse import csr_matrix
+    from scipy.sparse.csgraph import maximum_flow
+
+    choices = np.asarray(choices, dtype=int).copy()
+    ages = np.asarray(ages)
+    n = len(choices)
+    points = sites.establishment_id
+    keys = points.drop_duplicates()
+    index = {key: i for i, key in enumerate(keys)}
+    group = points.map(index).to_numpy()
+    cols = ["limit_total", "limit_u3", "limit_age3_5"]
+    fixed, fixed_age = (np.asarray(x, dtype=int) for x in retained)
+    limits = sites.drop_duplicates("establishment_id")[cols].fillna(n + len(fixed)).to_numpy(int)
+    if (len(ages) != n or allowed.shape != (n, len(sites)) or (choices < -1).any()
+            or (choices >= len(sites)).any() or (fixed < 0).any() or (fixed >= len(sites)).any()
+            or len(fixed) != len(fixed_age)):
+        raise ValueError("Invalid childcare assignment inputs")
+    bands = np.where(ages < 3, 1, 2)
+    np.add.at(limits[:, 0], group[fixed], -1)
+    np.add.at(limits, (group[fixed], np.where(fixed_age < 3, 1, 2)), -1)
+    if (limits < 0).any():
+        raise ValueError("Retained childcare memberships exceed verified places")
+
+    # Retain the initial draw in the caller's seeded order. A vacancy has no cost.
+    for i, j in enumerate(choices):
+        if j < 0:
+            continue
+        if not allowed[i, j]:
+            raise ValueError("Ineligible initial childcare choice")
+        row = limits[group[j]]
+        if row[0] and row[bands[i]]:
+            row[0] -= 1
+            row[bands[i]] -= 1
+        else:
+            choices[i] = -1
+    for i in np.flatnonzero(choices < 0):
+        available = (limits[:, 0] > 0) & (limits[:, bands[i]] > 0)
+        options = np.flatnonzero(allowed[i] & available[group])
+        if len(options):
+            j = options[0] if distances is None else options[distances[i, options].argmin()]
+            choices[i] = j
+            limits[group[j], 0] -= 1
+            limits[group[j], bands[i]] -= 1
+    blocked = np.flatnonzero(choices < 0)
+    if not len(blocked):
+        return choices
+
+    # Residual network. Each establishment has a total node and two age nodes.
+    # Reverse arcs let a flexible member vacate a place for a more constrained one.
+    parent = n + 3 * np.arange(len(keys))
+    source = n + 3 * len(keys)
+    sink = source + 1
+    movable = (choices < 0) | sites.limit_total.notna().to_numpy()[choices]
+    i, j = np.nonzero(allowed & movable[:, None])
+    slots = parent[group[j]] + bands[i]
+    assigned = np.flatnonzero((choices >= 0) & movable)
+    used = parent[group[choices[assigned]]] + bands[assigned]
+    alt = (choices[i] < 0) | (group[j] != group[choices[i]])
+    arcs = np.unique(np.column_stack((i[alt], slots[alt])), axis=0)
+    edges = [(source, p, 1) for p in blocked]
+    edges.extend((p, a, 1) for p, a in arcs)
+    edges.extend((a, p, 1) for a, p in zip(used, assigned))
+    edges.extend((p, sink, places) for p, places in zip(parent, limits[:, 0]))
+    load = np.bincount(used, minlength=sink + 1)
+    for band in (1, 2):
+        edges.extend((p + band, p, places) for p, places in zip(parent, limits[:, band]))
+        edges.extend((p, p + band, load[p + band]) for p in parent)
+    rows, cols, values = zip(*edges)
+    graph = csr_matrix((values, (rows, cols)), shape=(sink + 1, sink + 1))
+    flow = maximum_flow(graph, source, sink)
+    if flow.flow_value < len(blocked):
+        raise ValueError(f"kindergarten: shortfall {len(blocked) - flow.flow_value} under verified "
+                         "limits, retained memberships and eligible distances")
+    moves = flow.flow[:n, n:source].tocoo()
+    for person, slot, value in zip(moves.row, moves.col, moves.data):
+        if value > 0:
+            options = np.flatnonzero(allowed[person] & (group == slot // 3))
+            choices[person] = options[0] if distances is None else options[distances[person, options].argmin()]
+    return choices
+
+
 def assign_by_capacity_gravity(pupil_xy, school_xy, capacity, slope,
                                max_radius_km, max_iterations, tolerance, rng,
-                               label="education_gravity", eligible=None):
+                               label="education_gravity", eligible=None, childcare=None):
     """Assign each pupil to a school by the doubly-constrained gravity model.
 
     Builds a friction matrix from distance-decay, scales school attraction
@@ -159,6 +246,19 @@ def assign_by_capacity_gravity(pupil_xy, school_xy, capacity, slope,
         nearest = np.argmin(d_km[rows], axis=1)
         friction[rows, nearest] = np.exp(
             slope_vec[rows, 0] * d_km[rows, nearest])
+
+    if childcare is not None:
+        # A site's size influences each choice. No prescribed column sum or minimum occupancy.
+        sites, ages = childcare
+        mass = friction * np.asarray(capacity, dtype=float)
+        choice = _draw_from_rows(mass, rng)
+        bad = mass[np.arange(n_pupils), choice] <= 0
+        if bad.any():
+            if not (mass[bad] > 0).any(axis=1).all():
+                raise ValueError("No positive childcare choice weight")
+            choice[bad] = mass[bad].argmax(axis=1)
+        _log_fallback(label, n_pupils, int(fallback.sum()), "nearest-school")
+        return repair_kita_choices(choice, ages, mass > 0, sites, distances=d_km), fallback
 
     # Scale attraction so that column targets sum to the pupil count, preserving
     # capacity proportions: each school's target = n_pupils * cap_j / sum(cap).
