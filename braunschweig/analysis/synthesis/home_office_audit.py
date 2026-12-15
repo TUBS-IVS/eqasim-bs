@@ -3,12 +3,16 @@
 import numpy as np
 import pandas as pd
 
+from braunschweig.calibration import commute_day_state_reference as mid
+from braunschweig.calibration.srv_distance_targets import WOLFSBURG_KREIS, ZGB_KREISE
 from braunschweig.calibration.srv_school_weight import age_band
 
 
 _LOCATIONS = [f"P_STARB2_{name}" for name in "ABCDEF"]
 _DIARY = ["H_ID", "P_ID", "P_STARB1", "starb2", *_LOCATIONS, "kernwo", "ST_WOTAG", "M_HOFF"]
 _ATTRIBUTES = ["hts_id", "age", "bildung1", "kreis", "commute_day_state", "day_absence_state"]
+_VISITS = ["own_arrival", "business_trip", "work_in_progress", "broad_work_arrival"]
+_SRV_DISTRICTS = set(ZGB_KREISE) - {WOLFSBURG_KREIS}
 
 
 def _indexed(frame, name, key, required):
@@ -70,3 +74,62 @@ def resolve_sources(people: pd.DataFrame, states: pd.DataFrame, absence: pd.Data
     effective.loc[absent, :] = pd.NA
     return pd.concat([rows, initial.add_prefix("original_"), effective.add_prefix("effective_")],
                      axis=1).reset_index()
+
+
+def classify_days(sources: pd.DataFrame, visits: pd.DataFrame) -> pd.DataFrame:
+    """Classify final plans without inferring employment activity from zero trips.
+
+    mid_worked is a nullable yes/no answer. mid_location_known, mid_any_home,
+    mid_usual, mid_other and mid_mixed describe effective MiD responses only.
+    The SrV proxy uses the original reporting-day stratum and all employed
+    residents of the seven represented districts, regardless of item response.
+    broad_work_arrival is retained for comparison only, since it can include
+    synthetic closures. A true arrival, business trip or ongoing work stay
+    excludes a full home day. Absence also excludes work at the residence but
+    does not establish whether the person was working elsewhere.
+    """
+    rows = _indexed(sources, "sources", "person_id",
+                    ["origin", "kreis", "original_kernwo", *[f"effective_{c}" for c in _DIARY]])
+    flags = _indexed(visits, "visits", "person_id", _VISITS)[_VISITS].reindex(rows.index)
+    for name in _VISITS:
+        if not pd.api.types.is_bool_dtype(flags[name]) or flags[name].isna().any():
+            raise ValueError(f"visits: expected one boolean {name} per resident")
+    rows[_VISITS] = flags.astype(bool)
+    core_day = pd.to_numeric(rows["original_kernwo"]).isin([2])
+    rows["srv_in_scope"] = rows["kreis"].isin(_SRV_DISTRICTS) & core_day
+
+    answer = pd.to_numeric(rows["effective_P_STARB1"])
+    worked = answer.isin([mid.MID_WORKED_ON_DAY])
+    off = answer.isin([mid.MID_DID_NOT_WORK_ON_DAY])
+    rows["mid_worked"] = worked.astype("boolean").where(worked | off)
+    locations = rows[[f"effective_{c}" for c in _LOCATIONS]].apply(pd.to_numeric)
+    marked = locations.isin([1])
+    home = marked["effective_P_STARB2_A"]
+    elsewhere = marked.iloc[:, 1:].any(axis=1)
+    rows["mid_location_known"] = worked & (home | elsewhere)
+    rows["mid_any_home"] = worked & home
+    rows["mid_usual"] = worked & marked["effective_P_STARB2_B"]
+    rows["mid_other"] = worked & marked.iloc[:, 2:].any(axis=1)
+    rows["mid_mixed"] = worked & home & elsewhere
+
+    # A missing checkbox is not a negative answer. Keep the historical
+    # single-code location as corroborating or conflicting evidence only.
+    home_only = rows["mid_any_home"] & locations.iloc[:, 1:].isin([0]).all(axis=1)
+    derived = pd.to_numeric(rows["effective_starb2"])
+    derived_away = derived.isin([mid.MID_AT_WORKPLACE, *mid.MID_OTHER_PLACE])
+    absent = rows["origin"].isin(["general_absence", "commute_absence"])
+    work_away = rows["own_arrival"] | rows["business_trip"] | rows["work_in_progress"]
+    rows["conflict"] = (
+        ((home_only | off | absent) & work_away)
+        | (home_only & derived_away)
+        | (worked & derived.isin([mid.MID_DID_NOT_WORK]))
+        | (off & (home | elsewhere | derived_away | derived.isin([mid.MID_AT_HOME])))
+    )
+    no_home = worked & locations["effective_P_STARB2_A"].isin([0])
+    possible = ~(absent | off | work_away | elsewhere | no_home | (worked & derived_away))
+    full_home = possible & home_only & ~rows["conflict"]
+    rows["full_home_possible"] = possible.astype(bool)
+    rows["srv_class"] = np.select(
+        [rows["own_arrival"], full_home.to_numpy(bool), possible.to_numpy(bool)],
+        ["own_trip", "full_home", "unknown"], default="neither")
+    return rows.reset_index()

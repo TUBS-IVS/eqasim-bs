@@ -91,3 +91,133 @@ def test_missing_absence_or_different_commute_field_fails(archive):
         audit.resolve_sources(people, states, absence.iloc[:-1], original, replacements)
     with pytest.raises(ValueError, match="commute"):
         audit.resolve_sources(people, states.drop(index=3), absence, original, replacements)
+
+
+def _visits(people):
+    return pd.DataFrame({
+        "person_id": people["person_id"], "own_arrival": False, "business_trip": False,
+        "work_in_progress": False, "broad_work_arrival": False,
+    })
+
+
+def _retained(diaries):
+    original = pd.DataFrame(diaries).rename_axis("source_person_id").reset_index()
+    people = pd.DataFrame({
+        "person_id": original["source_person_id"], "hts_id": original["source_person_id"],
+        "age": 35, "bildung1": 4, "kreis": "03101",
+        "commute_day_state": pd.NA, "day_absence_state": "present",
+    })
+    states = pd.DataFrame(columns=["person_id", "commute_day_state", "donor_id"])
+    replacements = original.iloc[:0].rename(columns={"source_person_id": "HP_ID"})
+    return audit.resolve_sources(people, states, people[["person_id", "day_absence_state"]],
+                                 original, replacements)
+
+
+def test_daily_truth_table():
+    # No journey to work also covers days with private trips only.
+    cases = {
+        # diary, real work evidence, class, full home possible, conflict
+        "home_shopping": (_diary(1), None, "full_home", True, False),
+        "mixed_visit": (_diary(2, 1, 2, "AB"), "own_arrival", "own_trip", False, False),
+        "business_only": (_diary(3, 1, 99, None), "business_trip", "neither", False, False),
+        "morning_return": (_diary(4, 1, 2, "B"), "work_in_progress", "neither", False, False),
+        "unknown": (_diary(5, 202, 202, None), None, "unknown", True, False),
+        "no_location": (_diary(6, 1, 99, None), None, "unknown", True, False),
+        "other": (_diary(7, 1, 3, "C"), None, "neither", False, False),
+        "off": (_diary(8, 2, 409, None), None, "neither", False, False),
+        "contradiction": (_diary(9), "own_arrival", "own_trip", False, True),
+        "night": (_diary(10), "work_in_progress", "neither", False, True),
+        "mixed": (_diary(11, 1, 96, "AF"), None, "neither", False, False),
+        "legacy_only": (_diary(12), "broad_work_arrival", "full_home", True, False),
+        "no_work_visit": (_diary(13, 2, 409, None), "own_arrival", "own_trip", False, True),
+        "partial": (dict(_diary(14), P_STARB2_E=pd.NA), None, "unknown", True, False),
+        "skip_visit": (_diary(15, 9, 410, None), "own_arrival", "own_trip", False, False),
+    }
+    sources = _retained([case[0] for case in cases.values()])
+    visits = _visits(sources)
+    for i, (_, evidence, *_) in enumerate(cases.values()):
+        if evidence:
+            visits.loc[i, evidence] = True
+    days = audit.classify_days(sources, visits.iloc[::-1]).set_index("person_id")
+    for i, (name, (_, _, outcome, possible, conflict)) in enumerate(cases.items()):
+        assert days.loc[i, "srv_class"] == outcome, name
+        assert days.loc[i, "full_home_possible"] == possible, name
+        assert days.loc[i, "conflict"] == conflict, name
+    assert days.index[days["own_arrival"]].tolist() == [1, 8, 12, 14]
+    assert days.index[days["mid_mixed"]].tolist() == [1, 10]
+    assert days.loc[[1, 8, 10], "mid_any_home"].all()
+
+
+def test_survey_denominators_are_distinct():
+    sources = _retained([_diary(1), _diary(2, 1, 2, "AB"), _diary(3, 1, 99, None),
+                         _diary(4, 2, 409, None), _diary(5, 206, 206, None)]).convert_dtypes()
+    days = audit.classify_days(sources, _visits(sources).convert_dtypes())
+    assert days["srv_in_scope"].sum() == 5
+    assert days["mid_worked"].count() == 4
+    assert days["mid_worked"].sum() == 3
+    assert days["mid_location_known"].sum() == 2
+    assert days["mid_any_home"].sum() == 2
+    assert days["mid_usual"].sum() == 1
+    assert days["srv_class"].value_counts().to_dict() == {"full_home": 1, "unknown": 2, "neither": 2}
+    assert days["full_home_possible"].sum() == 3
+
+
+def test_external_or_uncovered_people_do_not_become_regional_controls():
+    districts = ["03101", "03102", "03151", "03153", "03154", "03157", "03158",
+                 "03103", "03241", None, "03101"]
+    sources = _retained([_diary(i) for i in range(len(districts))])
+    sources["kreis"] = districts
+    sources.loc[10, "original_kernwo"] = 1
+    days = audit.classify_days(sources, _visits(sources))
+    assert days["srv_in_scope"].tolist() == [True] * 7 + [False] * 4
+
+
+def test_denominators_reconcile_across_education_and_age(archive):
+    people, states, absence, original, replacements = archive
+    people = people.assign(age=[19, 20, 29, 30, 69, 70], bildung1=[2, 2, 4, None, 3, 4])
+    sources = audit.resolve_sources(people, states, absence, original, replacements)
+    days = audit.classify_days(sources, _visits(people))
+    assert days["age_band"].tolist() == ["outside", "20_29", "20_29", "30_39", "60_69", "outside"]
+    assert days.loc[days["age_band"] != "outside", "school_class"].tolist() == [
+        "without", "with", "other", "without"]
+    assert days["srv_in_scope"].sum() == 6
+    assert days["srv_class"].tolist() == ["full_home", "neither", "full_home",
+                                         "neither", "neither", "neither"]
+    assert days["mid_worked"].isna().tolist() == [False, True, False, False, True, True]
+
+
+def test_immobile_replacement_needs_its_own_work_evidence(archive):
+    people, states, absence, original, replacements = archive
+    replacements = replacements.assign(**_diary(90, 202, 202, None))
+    sources = audit.resolve_sources(people, states, absence, original, replacements)
+    days = audit.classify_days(sources, _visits(people)).set_index("person_id")
+    assert days.loc[12, "srv_class"] == "unknown"
+    assert days.loc[12, "full_home_possible"]
+    assert not days.loc[12, "mid_any_home"]
+
+
+def test_missing_visits_are_not_zero_trips(archive):
+    sources = audit.resolve_sources(*archive)
+    visits = _visits(sources)
+    with pytest.raises(ValueError, match="visits"):
+        audit.classify_days(sources, visits.iloc[1:])
+    with pytest.raises(ValueError, match="own_arrival"):
+        audit.classify_days(sources, visits.assign(own_arrival="False"))
+
+
+def test_text_codes_do_not_silently_discard_survey_evidence():
+    sources = _retained([_diary(1), _diary(2, 1, 2, "AB")])
+    code_columns = ["original_kernwo", "effective_P_STARB1", "effective_starb2",
+                    "effective_P_STARB2_A", "effective_P_STARB2_B"]
+    sources[code_columns] = sources[code_columns].astype("string")
+    days = audit.classify_days(sources, _visits(sources))
+    assert days["srv_in_scope"].all()
+    assert days["srv_class"].tolist() == ["full_home", "neither"]
+    assert days["mid_mixed"].tolist() == [False, True]
+
+
+def test_upper_bound_excludes_explicit_negative_home_response():
+    sources = _retained([dict(_diary(1, 1, 99, None), P_STARB2_A=0), _diary(2, 1, 99, None)])
+    days = audit.classify_days(sources, _visits(sources))
+    assert days["full_home_possible"].tolist() == [False, True]
+    assert days["srv_class"].tolist() == ["neither", "unknown"]
