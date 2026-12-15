@@ -58,6 +58,7 @@ code_paths:
 - braunschweig/matsim/scenario/ConvertSumoNetwork.java
 - braunschweig/matsim/scenario/sumo_source.py
 - braunschweig/matsim/scenario/sumo_roads.py
+- braunschweig/matsim/scenario/sumo_features.py
 - braunschweig/matsim/scenario/sumo_turns.py
 - braunschweig/matsim/scenario/sumo_params.py
 - braunschweig/matsim/scenario/sumo_transit.py
