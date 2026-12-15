@@ -2,7 +2,8 @@ stage: matsim.scenario.supply.osm
 title: Road network build
 layer: matsim
 description: >-
-  Convert OSM with pt2matsim, enrich static road attributes from the directed OSM source,
+  Build roads with pt2matsim (default) or SUMO. With SUMO, apply directed OSM corrections
+  before the optional Berlin predictors and HBS capacity reductions, add transit infrastructure
   and apply the configured car free-speed cap before mapping transit.
 lineage:
   type: extended
@@ -10,11 +11,20 @@ lineage:
   notes: >-
     Inherited eqasim stage with regional inputs and configuration. Writes the network network.xml.gz,
     an aggregate supply_osm_report.json and, with enrichment enabled, a directed-link audit
-    supply_osm_links.jsonl.gz.
+    supply_osm_links.jsonl.gz. The SUMO option retains the native network, feature tables, junction
+    joins and logs for comparison. Both builders use the same cleaned OSM and downstream mapper.
 code:
 - matsim/scenario/supply/osm.py
 - braunschweig/matsim/scenario/network_speed_cap.py
 - braunschweig/matsim/scenario/osm_road_attributes.py
+- braunschweig/matsim/scenario/sumo_config.py
+- braunschweig/matsim/scenario/sumo_network.py
+- braunschweig/matsim/scenario/sumo_import.py
+- braunschweig/matsim/scenario/ConvertSumoNetwork.java
+- braunschweig/matsim/scenario/sumo_source.py
+- braunschweig/matsim/scenario/sumo_roads.py
+- braunschweig/matsim/scenario/sumo_params.py
+- braunschweig/matsim/scenario/sumo_transit.py
 pipelines:
   popsim_mid: active
   popsim_open: active
@@ -28,3 +38,4 @@ features:
 decisions:
 - ADR-0218
 - ADR-0234
+- ADR-0258

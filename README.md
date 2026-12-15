@@ -462,6 +462,9 @@ python -m braunschweig.documentation check   # registries, config, DAG, docs
 
 ## Running the model
 
+The default road builder is pt2matsim with directed OSM corrections. To use SUMO
+roads with the same GTFS mapping, see [Selecting SUMO roads](docs/codebase/notes/sumo-road-network.md).
+
 **Canonical (composed) configuration** — a fixed feature base plus a thin
 per-scale overlay; every feature flag lives exactly once in the base
 (ADR-0070). The resolved config is written to
