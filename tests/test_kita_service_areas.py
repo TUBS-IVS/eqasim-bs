@@ -1,0 +1,78 @@
+"""Childcare areas and age eligibility across both allocations (#203, #709)."""
+import geopandas as gp
+import numpy as np
+import pandas as pd
+import pytest
+from shapely.geometry import Point, box
+
+from braunschweig.data.schools import kita_facilities as kita
+from braunschweig.synthesis.locations.education_gravity import assign_education_locations
+from braunschweig.synthesis.regular_locations.school_allocation import _draw_quotas
+
+
+def test_premises_not_gardens_and_no_double_count_for_shared_buildings():
+    sites = gp.GeoDataFrame({
+        "unit": ["101"] * 4,
+        "kita_shape": [box(0, 0, 100, 100).wkb, Point(205, 5).wkb,
+                       Point(206, 5).wkb, Point(345, 5).wkb],
+    }, geometry=[Point(50, 50), Point(205, 5), Point(206, 5), Point(345, 5)], crs=25832)
+    buildings = gp.GeoDataFrame({
+        "potential_kindergarten": [10, 20, 0, 40, 100],
+    }, geometry=[box(x, 0, x + 10, 10) for x in (0, 80, 40, 200, 400)], crs=25832)
+    # Both buildings off the centroid contribute, the unrelated one does not.
+    # Split the shared building once. The unmatched point uses the unit median.
+    weights, basis = kita.premises_weights(sites, buildings)
+    assert list(weights) == [30, 20, 20, 20]
+    assert list(basis) == ["building", "shared", "shared", "unit_median"]
+
+
+def test_service_evidence_precedes_name_and_unknown_is_explicit():
+    sites = pd.DataFrame({
+        "kita_source": ["way/27130233", "way/32236340", "way/496", "way/497", "way/498",
+                        "way/499", "way/500", "way/501"],
+        "kita_name": [None, None, "Kinderkrippe Sonnenschein", "Hort Test", "AWO Kita - Hort",
+                      "Kinderkrippe am Park", "Kindergarten", "Wohngruppe"],
+        "kita_tags": [None, None, None, None, '{"min_age":"3","max_age":"6"}',
+                      {"min_age": "1", "max_age": "2"}, None, None],
+    })
+    profile = kita.service_profiles(sites)
+    assert list(profile.service) == ["nursery", "nursery", "unknown", "school_age",
+                                     "preschool", "nursery", "unknown", "other"]
+    assert list(profile.min_age) == [0, 0, 0, 6, 3, 1, 0, 6]
+    assert list(profile.max_age) == [2, 2, 5, 5, 5, 2, 5, 5]
+
+
+def test_supplement_register_conservation_and_legacy_off_bytes():
+    register = pd.DataFrame({"lsn_code": ["158039"], "einrichtungen": [2], "plaetze": [85.]})
+    sites = gp.GeoDataFrame({"commune_id": [], "weight": []}, geometry=[], crs=25832)
+    sup = pd.DataFrame({
+        "lsn_code": ["158039"] * 2, "places": [45., 40.], "x_25832": [10, 20], "y_25832": [0, 0],
+        "establishment": ["Kita Inselweg Schladen", "Hort Oker-Kids Schladen"],
+    })
+    legacy = kita.build_kita_facilities(register, sites, supplements=sup, service_areas=False)
+    assert list(legacy) == ["location_id", "capacity", "geometry"]
+    assert legacy.capacity.to_numpy().tobytes() == np.array([45., 40.]).tobytes()
+    current = kita.build_kita_facilities(register, sites, supplements=sup, service_areas=True)
+    pd.testing.assert_frame_equal(legacy[["location_id", "geometry"]], current[["location_id", "geometry"]])
+    assert current.capacity.tolist() == [25., 0.]
+    assert current.register_capacity.sum() == 85.
+    assert current.min_age.tolist() == [3, 6]
+
+
+def test_both_draws_respect_age_even_for_nearest_fallback_and_repair():
+    sites = gp.GeoDataFrame({
+        "location_id": ["after", "nursery", "preschool"], "capacity": [0., 1., 1.],
+        "min_age": [6, 0, 3], "max_age": [5, 2, 5],
+    }, geometry=[Point(0, 0), Point(10, 0), Point(10000, 0)], crs=25832)
+    pupils = gp.GeoDataFrame({
+        "person_id": [1, 2], "age": [3, 2], "home_rs7": [1, 1],
+    }, geometry=[Point(0, 0), Point(10000, 0)], crs=25832)
+    cfg = {"max_radius_km_by_level": {"kindergarten": 8.0},
+           "slope_by_level": {"kindergarten": -0.5}, "max_iterations": 20, "tolerance": 1e-4}
+    day = assign_education_locations(pupils, None, None, sites, cfg, np.random.RandomState(1))
+    assert list(day.location_id) == ["preschool", "nursery"]
+    args = pupils, pupils.iloc[:0], sites.set_index("location_id")
+    regular, _ = _draw_quotas(*args, np.array([0, 1, 1]), cfg, "kindergarten", np.random.default_rng(1))
+    assert list(regular.sort_index()) == ["preschool", "nursery"]
+    with pytest.raises(ValueError, match="shortfall 1"):
+        _draw_quotas(*args, np.array([0, 2, 0]), cfg, "kindergarten", np.random.default_rng(1))

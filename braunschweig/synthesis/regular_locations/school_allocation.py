@@ -14,7 +14,9 @@ from braunschweig.data.schools.typing import SCHOOL_LEVELS
 from braunschweig.synthesis.locations.education_gravity import (
     _largest_remainder, _xy, bbs_share_vector, slope_vector_for_level,
 )
-from braunschweig.synthesis.locations.education_gravity_model import FALLBACK_WARN_SHARE, _log_fallback
+from braunschweig.synthesis.locations.education_gravity_model import (
+    FALLBACK_WARN_SHARE, _log_fallback, childcare_options,
+)
 from braunschweig.synthesis.locations.education_routing import ADULT_MIN_AGE, BBS_ADULT, age_to_level
 
 _LOCATION = "education_regular_location_id"
@@ -84,6 +86,10 @@ def _draw_quotas(pupils, vocational, sites, quotas, cfg, level, rng):
         fallback = 0
         for start in range(0, len(people), _BATCH):
             distances = cdist(homes[start:start + _BATCH], coords) / 1000
+            if level == _KITA:
+                options = childcare_options(people.age.iloc[start:start + _BATCH], sites)
+                if options is not None:
+                    distances[~options] = np.inf
             allowed = distances <= radius
             outside = np.flatnonzero(~allowed.any(axis=1))
             allowed[outside, distances[outside].argmin(axis=1)] = True

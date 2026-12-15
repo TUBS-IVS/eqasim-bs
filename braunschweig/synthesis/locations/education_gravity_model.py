@@ -97,9 +97,21 @@ def _draw_from_rows(T, rng):
     return (u[:, None] > cdf).sum(axis=1).clip(max=T.shape[1] - 1)
 
 
+def childcare_options(ages, sites):
+    """Eligible sites before the distance cutoff, or None for the legacy catalogue."""
+    if "min_age" not in sites:
+        return None
+    age = np.asarray(ages)[:, None]
+    allowed = ((age >= sites.min_age.to_numpy()) & (age <= sites.max_age.to_numpy())
+               & (sites.capacity.to_numpy() > 0))
+    if not allowed.any(axis=1).all():
+        raise ValueError("No age-eligible childcare facility for at least one child")
+    return allowed
+
+
 def assign_by_capacity_gravity(pupil_xy, school_xy, capacity, slope,
                                max_radius_km, max_iterations, tolerance, rng,
-                               label="education_gravity"):
+                               label="education_gravity", eligible=None):
     """Assign each pupil to a school by the doubly-constrained gravity model.
 
     Builds a friction matrix from distance-decay, scales school attraction
@@ -115,6 +127,7 @@ def assign_by_capacity_gravity(pupil_xy, school_xy, capacity, slope,
     slope: decay (1/km, negative) -- scalar OR per-pupil array of length R so
         pupils in different RegioStaR-7 home areas decay at their own rate;
     max_radius_km: candidate cutoff;
+    eligible: optional pupil by school mask, binding even for the nearest fallback;
     label: identifies the call site in the PRIMARY-vs-FALLBACK log line
         (e.g. an education level). Returns
     (choice (R,) school index, fallback (R,) bool = no candidate in radius).
@@ -136,6 +149,9 @@ def assign_by_capacity_gravity(pupil_xy, school_xy, capacity, slope,
                                 (n_pupils,)).reshape(-1, 1)
 
     friction = np.where(d_km <= max_radius_km, np.exp(slope_vec * d_km), 0.0)
+    if eligible is not None:
+        friction[~eligible] = 0.0
+        d_km[~eligible] = np.inf
 
     fallback = friction.sum(axis=1) == 0
     if fallback.any():
@@ -165,6 +181,13 @@ def assign_by_capacity_gravity(pupil_xy, school_xy, capacity, slope,
     # observability: count and log the share that took the nearest-school path.
     _log_fallback(label, n_pupils, int(fallback.sum()), "nearest-school")
     choice = _draw_from_rows(T, rng)
+    if eligible is not None:
+        # A zero uniform or a CDF ending just below one can hit a zero-mass endpoint.
+        bad = T[np.arange(n_pupils), choice] <= 0
+        if bad.any():
+            if not (T[bad] > 0).any(axis=1).all():
+                raise ValueError("Childcare draw has a row without eligible probability mass")
+            choice[bad] = T[bad].argmax(axis=1)
     return choice, fallback
 
 

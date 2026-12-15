@@ -654,6 +654,7 @@ def assign_education_locations(df_persons, df_nds, df_universities, df_kita, cfg
             max_radius_km=cfg["max_radius_km_by_level"]["kindergarten"],
             max_iterations=cfg["max_iterations"], tolerance=cfg["tolerance"],
             rng=rng, label="education:kindergarten",
+            eligible=_education_gravity_model.childcare_options(sel.age, df_kita),
         )
         picked = df_kita.iloc[choice]
         parts.append(pd.DataFrame({
