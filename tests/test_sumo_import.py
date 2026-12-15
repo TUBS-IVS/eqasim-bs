@@ -147,26 +147,32 @@ def test_netconvert_failure_stops_before_java(conversion, monkeypatch):
     assert "invalid OSM input" in (options["output_dir"] / "sumo-netconvert.log").read_text(encoding="utf-8")
 
 
-def test_busway_capacity_alias_preserves_permissions_and_raw_type(tmp_path):
+@pytest.mark.parametrize(("kind", "alias"), [
+    ("highway.busway", "highway.unclassified"),
+    ("railway.tram", "highway.unclassified"),
+    ("highway.pedestrian", "highway.service"),
+    ("highway.footway", "highway.service"),
+])
+def test_capacity_alias_preserves_permissions_and_raw_type(tmp_path, kind, alias):
     source = tmp_path / "sumo.net.xml"
     source.write_text(
-        '<net><type id="highway.busway" allow="bus" speed="27.78"/>'
+        f'<net><type id="{kind}" allow="bus" speed="27.78"/>'
         '<type id="highway.unclassified" speed="13.89"/>'
-        '<edge id="205" from="103" to="921" type="highway.busway">'
+        f'<edge id="205" from="103" to="921" type="{kind}">'
         '<lane id="205_0" allow="bus"><param key="origId" value="205"/></lane></edge></net>',
         encoding="utf-8",
     )
     _, fallback_types, counts = sumo_import._read_sumo_edges(source)
-    assert counts["matsim_capacity_class_fallbacks"] == {"highway.busway": 1}
+    assert counts["matsim_capacity_class_fallbacks"] == {kind: 1}
     aliased = tmp_path / "sumo-for-matsim.net.xml"
     with aliased.open("wb") as stream:
         sax.parse(str(source), sumo_import._CapacityTypeAliases(stream, fallback_types))
     net = ET.parse(aliased)
     busway = net.find("edge[@id='205']")
     type_id = busway.get("type")
-    assert type_id.startswith("highway.unclassified|")
+    assert type_id.startswith(alias + "|")
     assert net.find(f"type[@id='{type_id}']").get("speed") == "27.78"
     assert net.find("type[@id='highway.unclassified']").get("speed") == "13.89"
     assert busway.find("lane").get("allow") == "bus"
     assert busway.find("lane/param[@key='origId']").get("value") == "205"
-    assert ET.parse(source).find("edge[@id='205']").get("type") == "highway.busway"
+    assert ET.parse(source).find("edge[@id='205']").get("type") == kind

@@ -29,10 +29,17 @@ _FILES = {
 _TYPE_ALIAS_MARKER = "|eqasim-source:"
 # The MATSim SUMO converter has no capacity defaults for these SUMO classes.
 # Use the existing pt2matsim assumption of unclassified for bus-only streets
-# and the MATSim service-road default for the two low-priority SUMO road types.
+# and the MATSim service-road default for low-priority streets and paths.
+# Paths can carry explicit bus or bicycle access. Only the capacity lookup
+# changes here. SUMO lane permissions and original road types are preserved.
 _CAPACITY_CLASSES = {
+    # MATSim ignores non-highway types, including dedicated tracks shared
+    # with buses. Only shared tracks pass the netconvert vClass filter.
+    "railway.tram": "highway.unclassified",
     "highway.busway": "highway.unclassified",
     "highway.bus_guideway": "highway.unclassified",
+    "highway.pedestrian": "highway.service",
+    "highway.footway": "highway.service",
     "highway.track": "highway.service",
     "highway.unsurfaced": "highway.service",
 }

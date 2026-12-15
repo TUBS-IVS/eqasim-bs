@@ -132,8 +132,12 @@ def _xml_records(path, root_tag, record_paths):
                 stack.append(element)
                 continue
             stack.pop()
-            if len(stack) in record_paths and element.tag in record_paths[len(stack)]:
+            selected = len(stack) in record_paths and element.tag in record_paths[len(stack)]
+            if selected:
                 yield element
+            # SUMO lists junctions before connections. Retaining those skipped
+            # siblings makes every following remove() scan the entire junction list.
+            if selected or len(stack) == 1:
                 stack[-1].remove(element)
 
 
