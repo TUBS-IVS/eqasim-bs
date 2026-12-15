@@ -3,7 +3,8 @@
 Use --prepare-srv with --srv-raw to prepare the regional reference where the
 survey is licensed. On the archive host use --srv-reference or --srv-raw.
 Add --own-work-by-status to preparation and to the audit for the two separate
-employment-status comparisons. An older JSON supplies only municipality coverage.
+employment-status comparisons. Audit one archive or supply an OFF/ON pair in
+that order with distinct output directory names.
 """
 from __future__ import annotations
 
@@ -20,14 +21,16 @@ ROOT = Path(__file__).resolve().parents[1]
 if __package__ in (None, ""):
     sys.path.insert(0, str(ROOT))
 
-from braunschweig.analysis.synthesis.home_office_archive import read_archive, sha256
+from braunschweig.analysis.synthesis.home_office_archive import archived_own_work_control, read_archive, sha256
 from braunschweig.analysis.synthesis.home_office_audit import classify_days, resolve_sources
 from braunschweig.analysis.synthesis.home_office_references import read_mid_reference, read_srv_reference
+from scripts.extract_commute_day_diagnostics import ExtractionError
 
 DATA = ROOT / "eqasim-data/data/braunschweig"
 MID = DATA / "mid/mid2023_regional_home_office.csv"
 FACTORS = DATA / "srv/srv2023_school_weight_factors.csv"
 OUTPUTS = ("coverage", "survey_comparison", "conflicts", "behaviour")
+OWN_WORK_DISCLOSURE_VERSION = 2
 FIELDS = ["weight_variant", "geography", "age_band", "school_class", "measure", "n_persons",
           "n_households", "kish_persons", "weighted_base", "share"]
 
@@ -47,6 +50,7 @@ def regional_reference(srv, factors):
     if "own_work_by_status" in srv.attrs:
         own = srv.attrs["own_work_by_status"].astype(object)
         package["own_work_by_status"] = own.where(own.notna(), None).to_dict("records")
+        package["own_work_disclosure_version"] = OWN_WORK_DISCLOSURE_VERSION
     return package
 
 
@@ -79,12 +83,12 @@ def checked_reference(package, factors):
     return frame
 
 
-def checked_own_work_reference(package):
+def checked_own_work_reference(package, *, require_available=False):
     from braunschweig.analysis.synthesis.home_office_own_work import LEGACY, REFERENCE_FIELDS, STATUS_14PLUS, WEIGHTS
 
-    if "own_work_by_status" not in package:
-        return None
-    data = pd.DataFrame(package["own_work_by_status"])
+    if package.get("own_work_disclosure_version") != OWN_WORK_DISCLOSURE_VERSION:
+        raise ValueError("Rebuild the SrV reference with --prepare-srv --own-work-by-status")
+    data = pd.DataFrame(package.get("own_work_by_status"))
     keys = ["population", "status", "weight_variant"]
     if (set(data.columns) != set(REFERENCE_FIELDS) or data.duplicated(keys).any()
             or not data.population.isin([STATUS_14PLUS, LEGACY]).all()
@@ -110,6 +114,11 @@ def checked_own_work_reference(package):
             or groups.n_persons.nunique(dropna=False).gt(1).any()
             or groups.reference_state.nunique().gt(1).any()):
         raise ValueError("SrV own-workplace weight variants must use the same sample")
+    primary = {(population, status, weight) for population in (STATUS_14PLUS, LEGACY)
+               for status in ("employed", "full_time", "part_time") for weight in WEIGHTS}
+    published = data.loc[available, keys] if require_available else data[keys]
+    if not primary.issubset(published.itertuples(index=False, name=None)):
+        raise ValueError("Require both primary SrV populations, three statuses and both weights")
     return data
 
 
@@ -168,7 +177,7 @@ def audit_run(run_root, output, references, package, *, resident_stages=False, o
 
         own_reference = references["own_work"]
         provenance["own_work_by_status"] = {
-            "reference": "unavailable" if own_reference is None else "paired_survey_weights",
+            "reference": "paired_survey_weights",
             "primary_weight": "school_corrected", "sensitivity_weight": "plain",
             "seed_diary": "Original plan-source trips using the run's regular business trip exclusion",
             "after_general_absence": "Pre-day flags cleared for general absences",
@@ -201,6 +210,18 @@ def main(argv=None):
         parser.error("Provide at least one --run-root")
     if args.own_work_by_status and not (args.srv_raw or args.srv_reference):
         parser.error("--own-work-by-status requires --srv-raw or --srv-reference for municipality coverage")
+    paths = [path.resolve() for path in (args.run_root or [])]
+    outputs = [args.output / path.name for path in paths]
+    own_pair = args.own_work_by_status and len(paths) > 1
+    if own_pair:
+        if len(paths) != 2 or outputs[0].resolve() == outputs[1].resolve():
+            parser.error("--own-work-by-status requires two archives with distinct output names for a pair")
+        try:
+            states = [archived_own_work_control(path) for path in paths]
+        except (OSError, ValueError, KeyError, ExtractionError) as error:
+            parser.error(f"Cannot verify the archived own-workplace control: {error}")
+        if states != ["off", "on"]:
+            parser.error("--own-work-by-status requires archived PopulationSim flags in OFF, ON order")
     package = None
     if args.srv_raw:
         package = regional_reference(
@@ -216,9 +237,12 @@ def main(argv=None):
         return
     references = {"mid": read_mid_reference(MID), "srv": srv}
     if args.own_work_by_status:
-        references["own_work"] = checked_own_work_reference(package)
-    for path in args.run_root:
-        audit_run(path.resolve(), args.output / path.resolve().name, references, package,
+        try:
+            references["own_work"] = checked_own_work_reference(package, require_available=own_pair)
+        except ValueError as error:
+            parser.error(str(error))
+    for path, output in zip(paths, outputs):
+        audit_run(path, output, references, package,
                   resident_stages=args.resident_stages, own_work_by_status=args.own_work_by_status)
 
 

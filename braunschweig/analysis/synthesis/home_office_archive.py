@@ -22,6 +22,8 @@ from braunschweig.popsim.trips import rbw_leg_mask, require_own_workplace_marker
 from scripts.extract_commute_day_diagnostics import resolve_stage_hash
 
 POPSIM = "braunschweig.population.popsim."
+POPSIM_STAGE = "braunschweig.popsim.stage"
+OWN_WORK_CONTROL = POPSIM + "own_work_by_status_kreis_control"
 COMMUTE = "braunschweig.synthesis.commute_day."
 PERSON_FIELDS = ["person_id", "household_id", "age", "employed", "hts_id"]
 KEY = ["H_ID", "P_ID"]
@@ -253,6 +255,13 @@ def verify_shift_protection(diagnostics):
     return checks
 
 
+def archived_own_work_control(run_root: Path):
+    """Read the flag recorded by this archive's PopulationSim stage."""
+    meta = json.loads((run_root / "cache" / "pipeline.json").read_text(encoding="utf-8"))
+    key = resolve_stage_hash(meta, POPSIM_STAGE, None)
+    return meta[key]["config"].get(OWN_WORK_CONTROL)
+
+
 def own_work_people(attrs, residents, districts, municipalities, source, states, replacements):
     """Keep recipients and their original, repaired and executed diary sources distinct."""
     columns = ["person_id", "employment_status", "attribute_source_H_ID", "source_H_ID", "source_P_ID"]
@@ -303,7 +312,7 @@ def read_archive(run_root: Path, *, resident_stages=False, own_work_by_status=Fa
     def load(name):
         return _load_stage(cache, stage(name), meta)
 
-    pop = meta[stage("braunschweig.popsim.stage")]["config"]
+    pop = meta[stage(POPSIM_STAGE)]["config"]
     output = None if resident_stages else meta[stage(COMMUTE + "output_day")]["config"]
     pool_stage = COMMUTE + "home_office_donors_stage"
     raw = checkout / meta[stage(pool_stage)]["config"][POPSIM + "mid_dir"]
@@ -450,5 +459,6 @@ def read_archive(run_root: Path, *, resident_stages=False, own_work_by_status=Fa
     }
     if own_work_by_status:
         provenance["own_work_seed_excludes_rbw"] = exclude_rbw_seed
+        provenance["own_work_control"] = pop.get(OWN_WORK_CONTROL)
     return dict(people=people, states=states.loc[states.person_id.isin(people.person_id)], absence=absence, original=source,
                 replacements=replacements, visits=day, final_visits=visits, provenance=provenance, **own_work)

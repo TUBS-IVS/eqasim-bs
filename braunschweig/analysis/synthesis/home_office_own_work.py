@@ -53,7 +53,7 @@ def _published(base, cells, supports, gaps=()):
                for households in supports)
 
 
-def _stage_counts(stages, people, anchor, shared):
+def _stage_counts(stages, people, anchor, shared=None, joint=None):
     """Release the two measured stages first and check every inferable stage change."""
     if people.empty:
         return {stage: dict.fromkeys(OUTCOMES, 0) for stage in stages}
@@ -71,9 +71,10 @@ def _stage_counts(stages, people, anchor, shared):
         released = []
         for stage in priority:
             values = {name: stages[stage][name] for name in fields}
-            if len(fields) > 1 and counts[stage]["own"] is None:
+            if ((joint is not None and any(joint[stage][field] is None for field in fields))
+                    or (len(fields) > 1 and counts[stage]["own"] is None)):
                 # The two complementary counts would reveal the withheld own count.
-                counts[stage].update(dict.fromkeys(fields))
+                counts.setdefault(stage, {}).update(dict.fromkeys(fields))
                 continue
             safe = True
             for members in populations:
@@ -115,16 +116,31 @@ def _protect_status_margins(rows):
     return rows
 
 
-def _aggregate(people, masks, scope, geography, population, shared=None):
+def _selected_stages(stages, index):
+    return {stage: {name: flags.loc[index] for name, flags in partition.items()}
+            for stage, partition in stages.items()}
+
+
+def _joint_core_disclosure(people, stages):
+    """Choose one safe stage sequence on the people shared by both core populations."""
+    status = people.employment_status.map(STATUSES).fillna("other_employed")
+    policy = {}
+    for label, members in _status_members(status):
+        group = people.loc[members]
+        # The existing SrV comparison also reports the completed workday.
+        policy[label] = _stage_counts(_selected_stages(stages, group.index), group, DAY)
+    return policy
+
+
+def _aggregate(people, masks, scope, geography, population, joint, shared=None):
     anchor = PRE if population == STATUS_14PLUS else DAY
     rows = []
     status = people.employment_status.map(STATUSES).fillna("other_employed")
     for label, members in _status_members(status):
         group = people.loc[members]
-        stages = {stage: {name: flags.loc[group.index] for name, flags in partition.items()}
-                  for stage, partition in masks.items()}
+        stages = _selected_stages(masks, group.index)
         within_shared = None if shared is None else shared.loc[group.index]
-        counts = _stage_counts(stages, group, anchor, within_shared)
+        counts = _stage_counts(stages, group, anchor, within_shared, joint[label])
         for stage in stages:
             values = counts[stage]
             rows.append({"stage": stage, "scope": scope, "geography": geography,
@@ -141,9 +157,10 @@ def summarise_own_work(people, before, day, final, municipalities, references=No
     legacy = people.employed
     core = people.home_ags.isin(municipalities) & people.original_kernwo.eq(2)
     legacy_support = legacy & people.kreis.isin(set(ZGB_KREISE) - {WOLFSBURG_KREIS})
+    joint = _joint_core_disclosure(people.loc[core & pre & legacy_support], stages)
     tables = [
-        _aggregate(people.loc[core & pre], stages, CORE, "zgb", STATUS_14PLUS, legacy_support),
-        _aggregate(people.loc[core & legacy_support], stages, CORE, "zgb", LEGACY, pre),
+        _aggregate(people.loc[core & pre], stages, CORE, "zgb", STATUS_14PLUS, joint, legacy_support),
+        _aggregate(people.loc[core & legacy_support], stages, CORE, "zgb", LEGACY, joint, pre),
     ]
     for scope, geography, eligible in [
         ("all_model_days", "zgb", pre),
@@ -152,7 +169,7 @@ def summarise_own_work(people, before, day, final, municipalities, references=No
         *[("model_weekday", str(code), pre & people.original_weekday.eq(code)) for code in range(1, 8)],
         ("model_weekday", "unresolved", pre & ~people.original_weekday.isin(range(1, 8))),
     ]:
-        tables.append(_aggregate(people.loc[eligible], stages, scope, geography, STATUS_14PLUS, core))
+        tables.append(_aggregate(people.loc[eligible], stages, scope, geography, STATUS_14PLUS, joint, core))
     result = pd.concat(tables, ignore_index=True)
     # Region and detail partitions coexist. A suppressed district or weekday
     # cannot be recovered as the difference between the total and its siblings.
@@ -191,6 +208,61 @@ def _attach_references(result, references):
     return result
 
 
+def _protect_srv_status_margin(visible, status, samples, households):
+    """Keep the difference between the overall row and the status rows protected."""
+    while "employed" in visible:
+        detail = visible - {"employed"}
+        remainder = ~status.isin(detail)
+        if all(_published(sample, {"remainder": sample & remainder}, households) for sample in samples):
+            return
+        # Protect a second detail before publishing a reconstructible remainder.
+        sibling = next((name for name in ("other_employed", "apprentice", "marginal", "part_time", "full_time")
+                        if name in detail and status.eq(name).any()), "employed")
+        visible.remove(sibling)
+
+
+def _srv_status_rows(population, frame, flags):
+    base = pd.Series(True, index=frame.index)
+    status = frame.status.fillna("other_employed")
+    households = [frame.HHNR]
+    positive = frame[list(WEIGHTS.values())].gt(0)
+    samples = [base, positive.weight, positive.weight_plain]
+    groups = dict(_status_members(status))
+    if population == LEGACY:
+        # The historical split has no separate comparison for these categories.
+        del groups["marginal"], groups["apprentice"]
+    own_safe = set()
+    mix_safe = set()
+    for name, members in groups.items():
+        if not _published(base, {"members": members}, households):
+            continue
+        active = [sample & members for sample in samples]
+        if (positive.loc[members].any().nunique() > 1
+                or not all(_published(sample, {"own": sample & flags["own"]}, households) for sample in active)):
+            continue
+        own_safe.add(name)
+        if population == STATUS_14PLUS and all(
+            _published(sample, {key: sample & flag for key, flag in flags.items()}, households)
+            for sample in active
+        ):
+            mix_safe.add(name)
+    _protect_srv_status_margin(own_safe, status, samples, households)
+    mix_safe.intersection_update(own_safe)
+    _protect_srv_status_margin(mix_safe, status, samples, households)
+    for name, members in groups.items():
+        for variant, column in WEIGHTS.items():
+            weight = frame.loc[members, column]
+            state = ("suppressed" if name not in own_safe else "zero_sample" if not weight.gt(0).any() else "available")
+            yield dict(
+                population=population, status=name, weight_variant=variant, reference_state=state,
+                n_persons=int(members.sum()) if name in own_safe else None,
+                own_share=participation._weighted_share(weight, flags["own"][members])
+                if name in own_safe else np.nan,
+                business_only_share=participation._weighted_share(weight, flags["business_only"][members])
+                if name in mix_safe else np.nan,
+            )
+
+
 def summarise_own_work_srv(persons, trips, households):
     """Aggregate the two observed denominators using paired education and original weights."""
     if persons[["HHNR", "PNR"]].isna().any().any() or persons.duplicated(["HHNR", "PNR"]).any():
@@ -220,28 +292,5 @@ def summarise_own_work_srv(persons, trips, households):
     # As in #809, a valid full-home response takes precedence over a work leg.
     final_flags = _partition(final.V_WOHNUNG_HO.eq(work.NO_HOME_OFFICE_DAY) & final.pid.isin(own),
                              final.V_WOHNUNG_HO.eq(work.NO_HOME_OFFICE_DAY) & final.pid.isin(broad))
-    rows = []
-    for population, frame, flags in ((STATUS_14PLUS, pre, pre_flags), (LEGACY, final, final_flags)):
-        base = pd.Series(True, index=frame.index)
-        status = frame.status.fillna("other_employed")
-        for name, members in _status_members(status):
-            supports = [frame.HHNR]
-            own_cells = {"own": members & flags["own"]}
-            own_safe = _published(base, {"members": members}, supports) and _published(
-                members, own_cells, supports)
-            mixed_safe = own_safe and _published(
-                members, {key: members & flag for key, flag in flags.items()}, supports)
-            if name != "employed" and population == LEGACY and name in ("marginal", "apprentice"):
-                # The historical split has no separate comparison for these categories.
-                continue
-            for variant, column in WEIGHTS.items():
-                weight = frame.loc[members, column]
-                rates = {
-                    "own_share": participation._weighted_share(weight, flags["own"][members]) if own_safe else np.nan,
-                    "business_only_share": participation._weighted_share(weight, flags["business_only"][members])
-                    if mixed_safe and population == STATUS_14PLUS else np.nan,
-                }
-                state = ("suppressed" if not own_safe else "zero_sample" if not weight.gt(0).any() else "available")
-                rows.append(dict(population=population, status=name, weight_variant=variant,
-                                 n_persons=int(members.sum()) if own_safe else None, reference_state=state, **rates))
+    rows = [*_srv_status_rows(STATUS_14PLUS, pre, pre_flags), *_srv_status_rows(LEGACY, final, final_flags)]
     return pd.DataFrame(rows, columns=REFERENCE_FIELDS)

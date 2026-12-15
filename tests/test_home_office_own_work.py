@@ -68,6 +68,28 @@ def test_small_stage_loss_cannot_be_inferred_on_repeated_households():
     assert pd.isna(rows.loc["after_general_absence", "own"])
 
 
+def test_small_stage_loss_cannot_be_recovered_from_other_population_or_scope():
+    from braunschweig.analysis.synthesis.home_office_own_work import summarise_own_work
+
+    people = _people()
+    before = _flags(people)
+    after = before.copy()
+    after.loc[20, "own_arrival"] = False
+    references = pd.DataFrame([
+        {"population": population, "status": "part_time", "weight_variant": weight,
+         "n_persons": 60, "own_share": .4, "business_only_share": .3, "reference_state": "available"}
+        for population in ("employment_status_14plus", "employed_809")
+        for weight in ("plain", "school_corrected")
+    ])
+    report = summarise_own_work(people, before, after, after, ["03101000"], references)
+    part = report.query("status == 'part_time'")
+    assert 19 in part.query("stage == 'diary_change'").own.values
+    assert 20 not in part.own.values
+    withheld = part.query("stage == 'pre_day' and model_state != 'zero_sample'")
+    assert withheld[["denominator", "own_share", "business_only_share", "neither_share",
+                     "own_gap_pp", "business_only_gap_pp"]].isna().all().all()
+
+
 def test_opt_in_requires_survey_municipalities(tmp_path, capsys):
     with pytest.raises(SystemExit, match="2"):
         cli.main(["--run-root", str(tmp_path), "--output", str(tmp_path / "out"), "--own-work-by-status"])
@@ -124,3 +146,40 @@ def test_reporting_day_reference_keeps_valid_answers_and_prioritises_full_home()
     assert rates.loc[(STATUS_14PLUS, "plain"), "own_share"] == .4
     assert rates.loc[(STATUS_14PLUS, "school_corrected"), "own_share"] == pytest.approx(40 / 70)
     assert rates.loc[(LEGACY, "plain"), "own_share"] == .2
+
+
+def _srv_fixture(status, own):
+    persons = pd.DataFrame({
+        "HHNR": range(len(status)), "PNR": 1, "V_ALTER": 40, "V_ERW": status,
+        "E_ANZ_WEGE": 0, "MITTL_WERKTAG": 1, "STICHTAG_WTAG": 3,
+        "V_WOHNUNG_HO": 2, "weight_plain": 1.0, "weight": 1.0,
+    })
+    persons.loc[own, "E_ANZ_WEGE"] = 1
+    trips = persons.loc[own, ["HHNR", "PNR"]].assign(V_ZWECK=1, E_ZWECK_9=1)
+    households = persons[["HHNR"]].assign(AGS="03101000")
+    return persons, trips, households
+
+
+def test_srv_status_margins_cannot_reveal_one_household():
+    from braunschweig.analysis.synthesis.home_office_own_work import summarise_own_work_srv
+
+    inputs = _srv_fixture([9] * 30 + [10] * 30 + [8], [*range(15), *range(30, 45)])
+    result = summarise_own_work_srv(*inputs)
+    for _, groups in result.groupby(["population", "weight_variant"]):
+        samples = groups.set_index("status").n_persons
+        assert samples[["employed", "full_time", "part_time"]].isna().any()
+        if "apprentice" in samples:
+            assert pd.isna(samples.loc["apprentice"])
+    restricted = result.loc[result.reference_state.eq("suppressed")]
+    assert restricted[["n_persons", "own_share", "business_only_share"]].isna().all().all()
+
+
+@pytest.mark.parametrize("zero_column", ["weight_plain", "weight"])
+def test_srv_zero_weight_households_cannot_support_own_work_rate(zero_column):
+    from braunschweig.analysis.synthesis.home_office_own_work import summarise_own_work_srv
+
+    persons, trips, households = _srv_fixture([10] * 30, list(range(10)))
+    persons.loc[:8, zero_column] = 0
+    rows = summarise_own_work_srv(persons, trips, households).query("status == 'part_time'")
+    assert rows.reference_state.eq("suppressed").all()
+    assert rows[["n_persons", "own_share", "business_only_share"]].isna().all().all()
