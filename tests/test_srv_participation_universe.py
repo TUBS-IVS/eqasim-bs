@@ -15,6 +15,64 @@ from braunschweig.calibration import srv_participation_universe as spu
 from braunschweig.calibration.srv_distance_targets import WOLFSBURG_KREIS, ZGB_KREISE
 
 
+def _own_work_raw():
+    households = pd.DataFrame({"HHNR": [1, 2, 3, 4], "AGS": [3101000] * 4})
+    persons = pd.DataFrame({
+        "HHNR": households["HHNR"], "PNR": 1, "V_ALTER": 40, "V_ERW": 10,
+        "E_ANZ_WEGE": [2, 2, 1, 0], "GEWICHT_P_ZENSUS": 1., "MITTL_WERKTAG": 1,
+    })
+    legs = pd.DataFrame({"HHNR": [1, 1, 2, 2, 3], "PNR": 1,
+                         "E_ZWECK_9": [1, 1, 1, 2, 2], "V_ZWECK": [1, 1, 1, 2, 2]})
+    return persons, legs, households
+
+
+def test_own_work_counts_people_and_retains_people_without_trips(monkeypatch):
+    monkeypatch.setattr(spu, "MIN_DISCLOSURE_HOUSEHOLDS", 1, raising=False)
+    table = spu.build_own_work_by_status_aggregate(*_own_work_raw())
+    region = table.set_index(["code", "status"]).loc[("03ZGB", "part_time")]
+    assert region[["p_own", "p_business_only", "p_broad"]].tolist() == [0.50, 0.25, 0.75]
+    assert region["n_eligible"] == region["n_effective"] == 4
+    assert table.set_index(["code", "status"]).loc[("03103", "part_time"), "source"] == "unsurveyed"
+
+
+def test_own_work_suppresses_cells_and_complements_by_household():
+    table = spu.build_own_work_by_status_aggregate(*_own_work_raw())
+    row = table.set_index(["code", "status"]).loc[("03101", "part_time")]
+    assert row["source"] == "suppressed"
+    assert row[["p_own", "n_eligible", "n_effective"]].isna().all()
+
+
+def test_own_work_withholds_related_regional_bases_when_a_district_cell_is_suppressed(monkeypatch):
+    persons, legs, households = _own_work_raw()
+    monkeypatch.setattr(spu, "MIN_DISCLOSURE_HOUSEHOLDS", 2)
+    copies = [(persons.assign(HHNR=persons["HHNR"] + 4 * i),
+               legs.assign(HHNR=legs["HHNR"] + 4 * i),
+               households.assign(HHNR=households["HHNR"] + 4 * i, AGS=3102000)) for i in [1, 2]]
+    table = spu.build_own_work_by_status_aggregate(
+        pd.concat([persons, *(p for p, _, _ in copies)], ignore_index=True),
+        pd.concat([legs, *(l for _, l, _ in copies)], ignore_index=True),
+        pd.concat([households.assign(AGS=[3101000, 3102000, 3102000, 3102000]),
+                   *(h for _, _, h in copies)], ignore_index=True)).set_index(["code", "status"])
+    assert table.loc[("03101", "part_time"), "source"] == "suppressed"
+    assert table.loc[("03102", "part_time"), "n_eligible"] == 11
+    assert pd.isna(table.loc[("03ZGB", "all_employed"), "n_eligible"])
+
+
+@pytest.mark.parametrize("weight", [float("inf"), -1, "unknown"])
+def test_own_work_rejects_corrupt_weight(weight):
+    persons, legs, households = _own_work_raw()
+    persons.loc[0, "GEWICHT_P_ZENSUS"] = weight
+    with pytest.raises(ValueError, match="GEWICHT_P_ZENSUS"):
+        spu.build_own_work_by_status_aggregate(persons, legs, households)
+
+
+def test_own_work_must_be_contained_in_broad_work():
+    persons, legs, households = _own_work_raw()
+    legs.loc[:1, "E_ZWECK_9"] = 3
+    with pytest.raises(ValueError, match="own.*broad"):
+        spu.build_own_work_by_status_aggregate(persons, legs, households)
+
+
 def _raw():
     """Three households in two Kreise, seven persons, four legs.
 

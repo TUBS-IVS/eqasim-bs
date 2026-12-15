@@ -93,6 +93,13 @@ _LOG_TAG = "[srv participation universe]"
 
 WORK_BY_EMPLOYMENT_TABLE = "srv2023_work_by_employment_by_kreis.csv"
 EDUCATION_BY_AGE_TABLE = "srv2023_education_by_age_by_kreis.csv"
+OWN_WORK_BY_STATUS_TABLE = "srv2023_own_work_by_status_by_kreis.csv"
+OWN_WORK_MAIN_STATUSES = ("full_time", "part_time")
+OWN_WORK_OTHER_STATUS = "other_employed"
+OWN_WORK_STATUS_CODES = {9: "full_time", 10: "part_time", 8: "apprentice", 11: "marginal"}
+OWN_WORK_STATUS_COLUMNS = ["code", "level", "status", "source", "n_eligible", "n_effective",
+                           "p_own", "p_business_only", "p_broad"]
+MIN_DISCLOSURE_HOUSEHOLDS = 10
 
 WORK_E_ZWECK_9 = frozenset({1, 2})        # Arbeit, dienstlich/geschaeftlich
 EDUCATION_E_ZWECK_9 = frozenset({3, 4})   # Kita/Schule, Ausbildung/Studium
@@ -211,6 +218,111 @@ def persons_with_purpose(legs: pd.DataFrame, purpose_codes) -> tuple[set, dict]:
                 "missing purpose code and can match nothing)", _LOG_TAG, sorted(purpose_codes),
                 len(matching), len(legs), len(pids), n_missing)
     return pids, {"n_legs_total": int(len(legs)), "n_legs_missing_purpose": n_missing}
+
+
+def _restricted_household_support(households: pd.Series) -> bool:
+    """Apply the home-office audit's ten-household rule to a nonempty survey cell."""
+    return 0 < households.nunique() < MIN_DISCLOSURE_HOUSEHOLDS
+
+
+def _disclosed_count(mask: pd.Series, households: pd.Series) -> int | str:
+    if _restricted_household_support(households[mask]) or _restricted_household_support(households[~mask]):
+        return "withheld"
+    return int(mask.sum())
+
+
+def _own_work_status_row(code: str, level: str, status: str, people: pd.DataFrame,
+                         measures: tuple[str, ...]) -> dict:
+    row = {"code": code, "level": level, "status": status, "source": "srv",
+           "n_eligible": len(people), "n_effective": 0.0}
+    if people.empty:
+        row["source"] = "unsurveyed" if code in UNSURVEYED_KREISE else "zero_sample"
+        return row
+    weights = people["weight"] / people["weight"].max()
+    if not np.isfinite(weights).all():
+        raise ValueError(f"SrV own-work {code}/{status}: positive sample without positive weight")
+    # Zero-weight households give no support to an estimate. Protect the base as well as
+    # each published cell and complement, and withhold the whole row if any is restricted.
+    support = people.loc[weights.gt(0)]
+    households = support["HHNR"]
+    if _restricted_household_support(households) or any(
+        _restricted_household_support(households[mask])
+        or _restricted_household_support(households[~mask])
+        for mask in (support[measure] for measure in measures)
+    ):
+        return dict(row, source="suppressed", n_eligible=np.nan, n_effective=np.nan)
+    row["n_effective"] = weights.sum() ** 2 / weights.pow(2).sum()
+    for measure in measures:
+        row[f"p_{measure}"] = _weighted_share(weights, people[measure])
+    return row
+
+
+def build_own_work_by_status_aggregate(persons: pd.DataFrame, legs: pd.DataFrame,
+                                       households: pd.DataFrame) -> pd.DataFrame:
+    """Build disclosure-protected own-work rates for one set of SrV expansion weights.
+
+    District-level estimates are limited to own arrivals in the two main status classes.
+    Business-only rates and broad participation of smaller classes use the regional sample.
+    """
+    _require_columns(persons, PERSON_COLUMNS, "persons")
+    _require_columns(legs, [*LEG_COLUMNS, "V_ZWECK"], "legs")
+    weight = pd.to_numeric(persons["GEWICHT_P_ZENSUS"], errors="coerce").to_numpy(dtype=float, na_value=np.nan)
+    if not (np.isfinite(weight) & (weight >= 0)).all():
+        raise ValueError("SrV own-work: GEWICHT_P_ZENSUS must be finite and non-negative")
+
+    keys = ["HHNR", "PNR"]
+    if persons[keys].isna().any().any() or persons.duplicated(keys).any():
+        raise ValueError("SrV own-work: persons must have unique, non-missing HHNR/PNR keys")
+    if not pd.MultiIndex.from_frame(legs[keys]).isin(pd.MultiIndex.from_frame(persons[keys])).all():
+        raise ValueError("SrV own-work: legs have HHNR/PNR keys without a matching person")
+
+    universe, diagnostics = prepare_universe_persons(persons, households)
+    if diagnostics["missing_kreis"]:
+        raise ValueError("SrV own-work: at-home-or-mobile persons have no home Kreis")
+    if universe["kreis"].isin(UNSURVEYED_KREISE).any():
+        raise ValueError("SrV own-work: persons found in an unsurveyed Kreis")
+    status = pd.to_numeric(persons["V_ERW"], errors="coerce").map(OWN_WORK_STATUS_CODES)
+    people = universe.loc[universe["age"].ge(MIN_AGE_WORK)].merge(
+        persons[keys].assign(pid=_person_ids(persons), status=status), on="pid", validate="1:1")
+    unknown_employment = _disclosed_count(people["employed"].isna(), people["HHNR"])
+    people = people.loc[people["status"].notna()].copy()
+
+    detailed = pd.to_numeric(legs["V_ZWECK"], errors="coerce")
+    broad = pd.to_numeric(legs["E_ZWECK_9"], errors="coerce")
+    people["own"] = people["pid"].isin(_person_ids(legs.loc[detailed.eq(1)]))
+    people["broad"] = people["pid"].isin(_person_ids(legs.loc[broad.isin(WORK_E_ZWECK_9)]))
+    if (people["own"] & ~people["broad"]).any():
+        raise ValueError("SrV own-work: an own-work arrival has no broad work participation")
+    people["business_only"] = people["broad"] & ~people["own"]
+    unknown_purpose = detailed.isna() | detailed.lt(0) | broad.isna() | broad.lt(0)
+    unknown_purpose_people = people["pid"].isin(_person_ids(legs.loc[unknown_purpose]))
+    logger.info("SrV own-work: 14+ unknown employment answers: %s; employed respondents with "
+                "an unknown trip purpose: %s", unknown_employment,
+                _disclosed_count(unknown_purpose_people, people["HHNR"]))
+
+    local = [
+        _own_work_status_row(code, LEVEL_KREIS, label, people.loc[
+            people["kreis"].eq(code) & people["status"].eq(label)], ("own",))
+        for code in ZGB_KREISE for label in OWN_WORK_MAIN_STATUSES
+    ]
+    regional = []
+    for label in OWN_WORK_STATUS_CODES.values():
+        measures = ("own", "business_only", "broad") if label in OWN_WORK_MAIN_STATUSES else ("broad",)
+        regional.append(_own_work_status_row(REGION_CODE, LEVEL_TOTAL, label,
+                                            people.loc[people["status"].eq(label)], measures))
+    # Hide both smaller-class diagnostics if either is restricted and their pool is visible.
+    small = [row for row in regional if row["status"] not in OWN_WORK_MAIN_STATUSES]
+    if any(row["source"] == "suppressed" for row in small):
+        for row in small:
+            row.update(source="suppressed", n_eligible=np.nan, n_effective=np.nan, p_broad=np.nan)
+    pooled = people.loc[~people["status"].isin(OWN_WORK_MAIN_STATUSES)]
+    regional.append(_own_work_status_row(REGION_CODE, LEVEL_TOTAL, OWN_WORK_OTHER_STATUS, pooled, ("broad",)))
+    # The legacy employed broad rate is already published by the participation extractor.
+    regional.append(_own_work_status_row(REGION_CODE, LEVEL_TOTAL, "all_employed", people, ("broad",)))
+    if any(row["source"] == "suppressed" for row in local):
+        for row in regional:
+            row.update(n_eligible=np.nan, n_effective=np.nan)
+    return pd.DataFrame(local + regional, columns=OWN_WORK_STATUS_COLUMNS)
 
 
 # --------------------------------------------------------------------------- universe
