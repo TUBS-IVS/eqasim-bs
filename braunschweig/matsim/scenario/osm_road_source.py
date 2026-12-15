@@ -1,4 +1,4 @@
-"""Directed provenance for the road links written by pt2matsim 22.3."""
+"""Directed OSM provenance for pt2matsim and SUMO road links."""
 
 import gzip
 import os
@@ -181,6 +181,12 @@ def _numeric_id(value):
     return None
 
 
+def _routing_id(value):
+    """Keep numeric OSM IDs comparable to way nodes and joined junction names intact."""
+    node_id = _numeric_id(value)
+    return value if node_id is None else node_id
+
+
 def _ordered_candidates(way, start, end, network_nodes):
     # pt2matsim uses OSM node IDs directly and ignores consecutive duplicates. Links
     # can skip removed shape nodes but cannot skip a node retained in the network.
@@ -200,6 +206,12 @@ def _associate(source, link, network_nodes, require_captured):
     start, end = link.attrib["from"], link.attrib["to"]
     attributes = {attribute.attrib["name"]: attribute.text for attribute in link.iterfind("attributes/attribute")}
     way_id = _numeric_id(attributes.get(_WAY_ID_ATTRIBUTE))
+    sumo_status = attributes.get("sumo:sourceStatus")
+    if sumo_status and sumo_status != "resolved":
+        # A known way still matters for auditing conditional tags. Never retry
+        # an unresolved SUMO occurrence via legacy endpoint matching.
+        origin = _numeric_id(attributes.get("sumo:origId"))
+        return LinkSource(link.attrib["id"], start, end, origin, sumo_status)
     provenance = (link.attrib["id"], start, end, way_id)
     if way_id is None:
         return LinkSource(*provenance, "missing_way_id")
@@ -208,9 +220,16 @@ def _associate(source, link, network_nodes, require_captured):
         return LinkSource(*provenance, "missing_way")
     if "highway" not in way.tags:
         return LinkSource(*provenance, "not_road")
-    start_id, end_id = _numeric_id(start), _numeric_id(end)
-    if start_id not in network_nodes or end_id not in network_nodes:
+    if _routing_id(start) not in network_nodes or _routing_id(end) not in network_nodes:
         return LinkSource(*provenance, "missing_endpoint")
+    # A joined SUMO junction is a routing node, while the positions refer
+    # to the original OSM nodes on the two incident ways.
+    start_id = _numeric_id(attributes.get("sumo:origFrom", start))
+    end_id = _numeric_id(attributes.get("sumo:origTo", end))
+    if start_id is None or end_id is None:
+        return LinkSource(*provenance, "missing_endpoint")
+    if sumo_status and _numeric_id(attributes.get("sumo:origId")) != way_id:
+        return LinkSource(*provenance, "invalid_source_positions")
 
     direction = _EXPLICIT_ONEWAY.get(way.tags.get("oneway", ""))
     if _START_INDEX_ATTRIBUTE in attributes or _END_INDEX_ATTRIBUTE in attributes:
@@ -226,7 +245,7 @@ def _associate(source, link, network_nodes, require_captured):
         if direction and segment.direction != direction:
             return LinkSource(*provenance, "direction_conflict", candidates=(segment,))
         return _resolved_record(source, provenance, segment, "converter")
-    if require_captured:
+    if require_captured or sumo_status:
         return LinkSource(*provenance, "missing_source_positions")
 
     candidates = tuple(_ordered_candidates(way, start_id, end_id, network_nodes))
@@ -256,8 +275,6 @@ def iter_link_sources(source: OsmSource, network_path, *, require_captured=True)
     network_nodes = set()
     for element in _xml_records(network_path, "network", {2: {"node", "link"}}):
         if element.tag == "node":
-            node_id = _numeric_id(element.attrib["id"])
-            if node_id is not None:
-                network_nodes.add(node_id)
+            network_nodes.add(_routing_id(element.attrib["id"]))
         else:
             yield _associate(source, element, network_nodes, require_captured)
