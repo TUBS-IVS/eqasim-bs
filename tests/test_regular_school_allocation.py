@@ -117,3 +117,37 @@ def test_bbs_apprentices_respect_full_and_overfull_retained_site(fixed):
     assert balance.distance_assigned.tolist() == [0, 4 - fixed]
     assert balance.residual_quota.tolist() == [0, 2]
     assert balance.target_minus_achieved.tolist() == [2 - fixed, fixed - 2]
+
+
+def test_kita_rounding_preserves_residual_and_fixed_limits():
+    from braunschweig.synthesis.regular_locations.school_allocation import kita_residual_targets
+    import numpy as np
+    import pandas as pd
+    import pytest
+
+    def allocate(total, weights, fixed):
+        return kita_residual_targets(total, weights, fixed, np.random.default_rng(1234))
+
+    weights = pd.Series([13.6, 13.6, 13.8, 0.], index=list("abcd"))
+    fixed = pd.Series([np.nan, np.nan, np.nan, 13.], index=weights.index)
+    assert allocate(54, weights, fixed).tolist() == [14, 13, 14, 13]
+    assert allocate(54, weights[::-1], fixed).sort_index().tolist() == [14, 13, 14, 13]
+    assert allocate(13, weights, fixed).tolist() == [0, 0, 0, 13]
+    with pytest.raises(ValueError, match="exceed"):
+        allocate(12, weights, fixed)
+    with pytest.raises(ValueError, match="support"):
+        allocate(14, weights * 0, fixed)
+
+
+def test_kita_sample_rounds_the_parent_once():
+    import pandas as pd
+    from braunschweig.synthesis.regular_locations.school_allocation import scale_kita_limits
+
+    sites = pd.DataFrame({"establishment_id": ["x", "x", "y"], "lsn_code": ["101"] * 3,
+                          "limit_total": [15, 15, 15], "limit_u3": [5, 5, 0],
+                          "limit_age3_5": [10, 10, 15]})
+    sample = scale_kita_limits(sites, 0.5, 1234)
+    assert sample.drop_duplicates("establishment_id").limit_total.sum() == 15
+    assert (sample.limit_u3 + sample.limit_age3_5 == sample.limit_total).all()
+    assert sample.limit_total[0] == sample.limit_total[1]
+    assert sites.limit_total.tolist() == [15, 15, 15]

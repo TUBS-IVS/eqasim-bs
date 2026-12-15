@@ -30,6 +30,51 @@ _BALANCE_COLUMNS = ["level", "location_id", "capacity", "target", "retained", "f
                     "distance_assigned", "residual_quota", "quota_assigned", "achieved", "target_minus_achieved"]
 
 
+def kita_residual_targets(total: int, weights: pd.Series, fixed: pd.Series,
+                          rng: np.random.Generator) -> pd.Series:
+    """Allocate a supply count by largest remainder. Missing fixed entries are free."""
+    if (not weights.index.is_unique or not fixed.index.is_unique
+            or not weights.index.symmetric_difference(fixed.index).empty
+            or not np.isfinite(weights).all() or weights.lt(0).any()
+            or total < 0 or int(total) != total):
+        raise ValueError("Invalid childcare target or weights")
+    known = fixed.dropna()
+    if known.lt(0).any() or known.mod(1).ne(0).any():
+        raise ValueError("Invalid fixed childcare places")
+    residual = total - int(known.sum())
+    if residual < 0:
+        raise ValueError(f"Fixed childcare places exceed parent by {-residual}")
+    result = fixed.reindex(weights.index).fillna(0).astype(np.int64)
+    if residual:
+        free = weights.drop(known.index).sort_index()
+        if free.sum() <= 0:
+            raise ValueError(f"No childcare support for {residual} residual places")
+        result.loc[free.index] = _largest_remainder(residual, free, rng)
+    return result
+
+
+def scale_kita_limits(sites, sampling_rate, random_seed):
+    """Sample verified places once per unit, preserving common limits across points."""
+    if not 0 < sampling_rate <= 1:
+        raise ValueError("Expected a sampling rate in (0, 1]")
+    if sampling_rate == 1:
+        return sites
+    sample = sites.copy()
+    cols = ["limit_total", "limit_u3", "limit_age3_5"]
+    unique = sites.drop_duplicates("establishment_id").set_index("establishment_id").sort_index()
+    rng = np.random.default_rng([random_seed, 0x4B495441])
+    for unit, group in unique.dropna(subset=["limit_total"]).groupby("lsn_code"):
+        sizes = group.limit_total
+        parent = round(sampling_rate * sizes.sum())
+        goals = kita_residual_targets(parent, sizes, pd.Series(index=sizes.index, dtype=float), rng)
+        unique.loc[group.index, "limit_total"] = goals
+        for key, ages in group[cols[1:]].dropna().iterrows():
+            unique.loc[key, cols[1:]] = kita_residual_targets(
+                goals[key], ages, pd.Series(index=ages.index, dtype=float), rng)
+    sample[cols] = unique.loc[sample.establishment_id, cols].to_numpy()
+    return sample
+
+
 def _repair(groups, remaining, choice, level):
     """Augment a partial matching. People with the same current site and options share one flow node."""
     n_sites = len(remaining)
