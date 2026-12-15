@@ -192,6 +192,13 @@ INPUTS: List[Input] = [
         ],
     ),
     Input(
+        name="B10b Regional MiD 2023 work and home-office margins (offline audit)",
+        rel_path="braunschweig/mid/mid2023_regional_home_office.csv",
+        source="Committed regional MiD V2 aggregate (mid2023_regional_home_office.yml).",
+        notes="Used only by scripts/audit_home_office.py for the reporting-day comparison.",
+        optional=True,
+    ),
+    Input(
         name="B11 BMV RegioStaR-7 reference (auto-download)",
         rel_path="regiostar/regiostar_referenzdateien_2024.xlsx",
         source="https://mobilithek.info/mdp-api/files/aux/689522949364838400/2024%20RegioStaR-Referenzdateien_Mobilthek.xlsx (run python scripts/download_regiostar.py)",

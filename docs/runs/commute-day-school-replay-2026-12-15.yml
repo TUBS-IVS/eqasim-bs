@@ -1,0 +1,80 @@
+id: commute-day-school-replay-2026-12-15
+date: '2026-12-15'
+repository:
+  commit: 2ef40fbe277ba973bd24c13fa0d35f60b5fa8cc4
+  branch: codex/ho419-r1-school
+  notes: >-
+    The synthesis checkout adds the resident modules of 894053477 to 806c9bf63.
+    Audit and paired measurement at 46d15fbf195108b7143bb2e112ed338c686f0947.
+    See summary.md for reconstruction of the unpushed combined checkout from its inputs.
+configuration:
+  base: configs/base_bs.yml
+  overlays:
+  - ho419_school_792_20261215/run.yml
+  notes: >-
+    Same 100% overlay as the treatment in popsim-school-age-100pct-2026-12-15
+    with commute_day_shift_home_targets_enabled true, school_age_kreis_control true,
+    seed 1234, shared cache disabled and the sole final resident trips target.
+sampling:
+  rate: 1.0
+  scope: Entire resident population of the eight ZGB districts, excluding incoming workers.
+pipeline:
+  targets:
+  - braunschweig.synthesis.portal_trips.trips_final
+  notes: >-
+    The PopulationSim and completed donor stages are cache hits. The gate identified
+    44 hits and 17 stages to execute including the home-office donor pool.
+    The first preflight against the later SrV refresh was blocked as stale and never launched.
+classification:
+- validation
+status:
+  execution: completed
+  notes: >-
+    Measured initial diaries in the paired population snapshots. Measured final planned
+    journeys for the treatment population only. No MATSim or new PopulationSim solve.
+source: >-
+  December 11 independent upstream inputs, paired off and on #709 stage outputs and their
+  own pseudonym maps, MiD 2023 reporting-day responses, regional MiD and paired SrV 2023
+  aggregates from commute-day-attribution-2026-12-15.
+environment: Linux project server, locked eqasim Python 3.10, JDK 25.
+validation:
+- metric: Initial home mention among workers reporting a valid location, Tuesday to Thursday
+  reference: Matched population experiment before downstream trip construction
+  result: >-
+    12,348 of 83,445 without and 12,356 of 83,502 with the additional school controls.
+    Both round to 14.80%. These are initial mentions including mixed days.
+  artifact: docs/runs/artifacts/commute-day-school-replay-2026-12-15/initial_diaries.csv
+- metric: Physical own-workplace arrivals for present shift cases reassigned from home
+  reference: Resident shift protection in PR 792 at 894053477
+  result: >-
+    538 of 538 arrived at their own workplace. No protected shift remained at home.
+    All five measured distance bands reached their rounded home targets.
+    The transfer outside those bands' comparable group accounts for 8,331 of
+    12,066 net additions relative to the initial draw in the state stage.
+  artifact: docs/runs/artifacts/commute-day-school-replay-2026-12-15/summary.md
+- metric: Home mentions on Tuesday to Thursday among workers with valid places in both diaries
+  reference: MiD 2023 regional P35 including mixed days, published 17% with 499 respondents
+  result: >-
+    13,853 of 76,623 (18.08%) on the effective paired subset.
+    The subset is selected by response availability. No population inference.
+  artifact: docs/runs/artifacts/commute-day-school-replay-2026-12-15/summary.md
+- metric: Own-workplace journey and full home day among employed residents
+  reference: SrV 2023 in 44 home municipalities with original and education-adjusted weights
+  result: >-
+    133,790 of 225,961 (59.21%) with an own journey, 5.90 and 6.26 pp below the
+    respective references. Full home days range from 15,252 to 46,140 (6.75 to
+    20.42%), including both references. The full-day comparison is inconclusive.
+    The comparison to the December 11 archive cannot isolate a single change.
+  artifact: docs/runs/artifacts/commute-day-school-replay-2026-12-15/summary.md
+artifacts:
+- docs/runs/artifacts/commute-day-school-replay-2026-12-15/summary.md
+- docs/runs/artifacts/commute-day-school-replay-2026-12-15/diaries.py
+- docs/runs/artifacts/commute-day-school-replay-2026-12-15/initial_diaries.csv
+- docs/runs/artifacts/commute-day-school-replay-2026-12-15/reuse_inputs.py
+issues:
+- '#419'
+- '#709'
+decisions:
+- ADR-0104
+- ADR-0219
+- ADR-0255
