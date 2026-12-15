@@ -175,6 +175,7 @@ evidence:
 validation:
   state: measured_vs_reference
   runs:
+  - srv-reference-weight-2026-12-15
   - participation-universe-controls-arm4-100pct-2026-09-08
   metric: >-
     Pre-registered before implementation (design of 2026-09-07, section 2.6), measured by

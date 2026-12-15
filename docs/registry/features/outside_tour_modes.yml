@@ -138,6 +138,7 @@ evidence:
 validation:
   state: unvalidated
   runs:
+  - srv-reference-weight-2026-12-15
   - i453-i443-ab-1pct-2026-10-16
   metric: null
   note: >-
