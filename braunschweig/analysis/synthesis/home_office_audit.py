@@ -69,6 +69,13 @@ def resolve_sources(people: pd.DataFrame, states: pd.DataFrame, absence: pd.Data
     initial = _diaries(original, "source_person_id", rows["hts_id"])
     exchange = _diaries(replacements, "HP_ID", donor[replaced])
     effective = initial.copy()
+    # Stage B can replace the chain before any workday choice. Preserve the
+    # initial survey and the person's attributes for the fixed comparison base.
+    if "chain_source_id" in rows:
+        repaired = rows["chain_source_id"].ne(rows["hts_id"]) & ~absent & ~replaced
+        if repaired.any():
+            rows.loc[repaired, "origin"] = "chain_repair"
+            effective.loc[repaired, :] = _diaries(original, "source_person_id", rows.loc[repaired, "chain_source_id"])
     if len(exchange):
         effective.loc[replaced, :] = exchange
     effective.loc[absent, :] = pd.NA

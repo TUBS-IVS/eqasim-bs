@@ -221,3 +221,16 @@ def test_upper_bound_excludes_explicit_negative_home_response():
     days = audit.classify_days(sources, _visits(sources))
     assert days["full_home_possible"].tolist() == [False, True]
     assert days["srv_class"].tolist() == ["neither", "unknown"]
+
+def test_chain_repair_changes_only_the_executed_diary(archive):
+    people, states, absence, original, replacements = archive
+    people = people.copy()
+    people["chain_source_id"] = people.hts_id
+    people.loc[people.person_id.isin([10, 11, 12]), "chain_source_id"] = people.loc[
+        people.person_id.eq(12), "hts_id"].iloc[0]
+    rows = audit.resolve_sources(people, states, absence, original, replacements).set_index("person_id")
+    assert rows.loc[10, "original_H_ID"] == 70
+    assert rows.loc[10, "effective_H_ID"] == 80
+    assert rows.loc[10, "origin"] == "chain_repair"
+    assert pd.isna(rows.loc[11, "effective_H_ID"])
+    assert rows.loc[12, "effective_H_ID"] == 90

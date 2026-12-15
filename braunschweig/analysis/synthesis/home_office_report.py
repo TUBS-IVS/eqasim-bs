@@ -8,6 +8,8 @@ import pandas as pd
 from braunschweig.calibration.commute_day_state_reference import (
     COMMUTE_CLASS_LABELS,
     MID_AT_HOME,
+    MID_AT_WORKPLACE,
+    MID_OTHER_PLACE,
     MID_DID_NOT_WORK_ON_DAY,
     MID_WORKED_ON_DAY,
 )
@@ -149,6 +151,22 @@ def _coverage(days, groups, items, households):
                     eligible, {name: eligible & mask for name, mask in missing.items()},
                     source_households, ((mask, gap) for gap in gaps for mask in missing.values()),
                 ))
+                if keys["level"] == "total" and population == "all_residents":
+                    # Preserve the survey's derived single-code split for #419.
+                    # Multiple answers are evaluated separately in the P35 table.
+                    base = eligible & blank & present
+                    location = days[f"{source}_starb2"]
+                    worked = diary["worked"]
+                    assigned = {
+                        "did_not_work": diary["valid_work"] & ~worked,
+                        "home": worked & _mask(location, MID_AT_HOME),
+                        "usual": worked & _mask(location, MID_AT_WORKPLACE),
+                        "other": worked & location.isin(MID_OTHER_PLACE),
+                        "worked_unknown": worked & ~location.isin([MID_AT_HOME, MID_AT_WORKPLACE, *MID_OTHER_PLACE]),
+                        "unanswered": ~diary["valid_work"],
+                    }
+                    row.update(_counts(base, {f"present_blank_{source}_{label}": base & mask
+                                              for label, mask in assigned.items()}, source_households))
                 if keys["level"] == "total":
                     frequency = source_households[eligible].value_counts()
                     if not suppress_base and len(frequency) >= _MIN_CELL:
@@ -425,7 +443,8 @@ def _outcomes(days, groups, households):
         "full_home_uncertain": days["full_home_possible"] & ~_mask(days["srv_class"], "full_home"),
         "unknown": _mask(days["srv_class"], "unknown"),
     }
-    for name in ("business_trip", "work_in_progress", "broad_work_arrival"):
+    for name in ("business_trip", "work_in_progress", "broad_work_arrival", "in_area_own_arrival",
+                 "travel_on_full_home_day"):
         if name in days:
             measures[name] = days[name]
     for population in ("all_residents", "srv_proxy"):
@@ -589,7 +608,9 @@ def summarise_days(days: pd.DataFrame, references: dict[str, pd.DataFrame]) -> d
     if sizes.gt(1).any().any():
         raise ValueError("SrV weight variants have different respondent bases")
     mid = _survey_input(references["mid"], _MID_COLUMNS, ["table_id", "day_scope", "population", "measure"])
-    households = days["effective_H_ID"]
+    # A general absence has no executed diary. Use the original household
+    # for disclosure checks on these residents, leaving their answers missing.
+    households = days["effective_H_ID"].fillna(days["original_H_ID"])
     items = {source: _day_items(days, source) for source in ("original", "effective")}
     # Align the reference-reader's labels with the model grouping and measures.
     mid["measure"] = mid["measure"].replace({"usual": "usual_workplace"})
@@ -609,6 +630,8 @@ def summarise_days(days: pd.DataFrame, references: dict[str, pd.DataFrame]) -> d
         "seven_kreis": covered,
         "srv_proxy": srv_scope,
     }
+    if "srv_municipality" in days:
+        scopes["surveyed_municipalities"] = srv_scope & days["srv_municipality"]
     groups = {population: [] for population in scopes}
     for level, age, school, group in _groups(days):
         keys = {"level": level, "age_band": age, "school_class": school}
@@ -621,7 +644,14 @@ def summarise_days(days: pd.DataFrame, references: dict[str, pd.DataFrame]) -> d
             if not suppress and not any(previous.equals(eligible) for previous in released):
                 released.append(eligible)
             groups[population].append((keys, eligible, gaps, suppress))
+    regional = []
+    if "surveyed_municipalities" in groups:
+        regional = _srv_comparison(days, groups["surveyed_municipalities"], srv, households)
+        for row in regional:
+            row["model_geography"] = "surveyed_municipalities"
+            row["comparison_role"] = "municipal_footprint_" + row["comparison_role"]
     comparison = pd.DataFrame([
+        *regional,
         *_srv_comparison(days, groups["srv_proxy"], srv, households),
         *_mid_comparison(days, mid, items, weekdays),
         *_compatibility(mid, srv),

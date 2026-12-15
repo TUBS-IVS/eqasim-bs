@@ -250,3 +250,31 @@ def test_mid_denominators_and_candidate_pairs_stay_distinct():
     assert pairs["reference_kish_persons"].isna().all()
     weekly = rows.query("source == 'compatibility' and candidate == 'p14_frequency_vs_srv_weekly'")
     assert weekly["reference_mean_days"].eq(2.7).all()
+
+
+def test_municipality_footprint_separate_from_seven_district_proxy():
+    days = _days()
+    days["srv_municipality"] = days.person_id.lt(140)
+    result = _overall(_report(days, srv=_srv())["survey_comparison"])
+    paired = result.query("source == 'srv' and measure == 'full_home' and weight_variant == 'combined'")
+    assert paired.set_index("model_geography").n_denominator.to_dict() == {
+        "surveyed_municipalities": 140, "seven_kreis_proxy": 200,
+    }
+
+def test_present_blanks_reconcile_both_before_and_after_chain_repair():
+    days = _days(120)
+    days["commute_day_state"] = pd.NA
+    for source in ["original", "effective"]:
+        days.loc[20:99, source + "_P_STARB1"] = 1
+        for start, code in [(20, 1), (40, 2), (60, 3), (80, 99)]:
+            days.loc[start:start + 19, source + "_starb2"] = code
+        days.loc[100:, source + "_P_STARB1"] = 202
+    days.loc[40:59, "effective_P_STARB1"] = 2
+    coverage = _report(days)["coverage"]
+    total = coverage.query("level == 'total' and population == 'all_residents'").iloc[0]
+    for source in ["original", "effective"]:
+        split = total.filter(like=f"present_blank_{source}_")
+        assert len(split) == 6 and split.sum() == 120
+    assert total["present_blank_original_usual"] == 20
+    assert total["present_blank_effective_usual"] == 0
+    assert total["present_blank_effective_did_not_work"] == 40
