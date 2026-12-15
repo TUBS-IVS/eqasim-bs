@@ -1,0 +1,65 @@
+"""General OSM turn restrictions must survive SUMO's native road cleanup."""
+
+import json
+import xml.etree.ElementTree as ET
+
+import pytest
+
+from braunschweig.matsim.scenario import sumo_roads
+from tests.test_sumo_roads import _inputs, _read, _write
+
+
+def _case(tmp_path, rule, target="13", extra=()):
+    paths = _inputs(tmp_path)
+    osm = _read(paths["osm_path"])
+    restriction = ET.SubElement(osm, "relation", id="42")
+    for role, kind, ref in (("from", "way", "11"), ("via", "node", "3"), ("to", "way", target)):
+        ET.SubElement(restriction, "member", role=role, type=kind, ref=ref)
+    for k, v in (("type", "restriction"), ("restriction", rule), *extra):
+        ET.SubElement(restriction, "tag", k=k, v=v)
+    _write(paths["osm_path"], osm)
+    return paths
+
+
+def _turns(paths):
+    result = sumo_roads.prepare(**paths)
+    network = _read(paths["output_path"])
+    attr = network.find("links/link[@id='-11']/attributes/attribute[@name='disallowedNextLinks']")
+    return result["counts"], attr
+
+
+def test_only_turn_restores_missing_bans_but_preserves_the_permitted_exit(tmp_path):
+    paths = _case(tmp_path, "only_straight_on", "12")
+    counts, attr = _turns(paths)
+    assert attr.get("class") == "org.matsim.core.network.turnRestrictions.DisallowedNextLinks"
+    assert json.loads(attr.text) == {mode: [["13"]] for mode in ("car", "car_passenger", "truck")}
+    assert counts["osm_turn_relations_matched"] == 1
+
+
+def test_existing_car_ban_is_deduplicated_and_general_rule_applies_to_trucks(tmp_path):
+    paths = _case(tmp_path, "no_right_turn")
+    network = _read(paths["network_path"])
+    attrs = network.find("links/link[@id='-11']/attributes")
+    attr = ET.SubElement(attrs, "attribute", name="disallowedNextLinks", attrib={
+        "class": "org.matsim.core.network.turnRestrictions.DisallowedNextLinks"})
+    attr.text = '{"car":[["13"],["12"]]}'
+    _write(paths["network_path"], network)
+    counts, attr = _turns(paths)
+    assert json.loads(attr.text) == {"car": [["13"], ["12"]], "truck": [["13"]], "car_passenger": [["13"]]}
+    assert counts["osm_turns_added_truck"] == 1
+
+
+@pytest.mark.parametrize("extra", [
+    (("except", "hgv"),), (("restriction:conditional", "no_right_turn @ (08:00-10:00)"),),
+])
+def test_conditional_and_exempt_rules_are_not_copied_to_trucks(tmp_path, extra):
+    counts, attr = _turns(_case(tmp_path, "no_right_turn", extra=extra))
+    assert attr is None
+    assert counts["osm_turn_relations_unsupported"] == 1
+
+
+def test_unresolved_only_target_never_blocks_all_exits(tmp_path):
+    paths = _case(tmp_path, "only_straight_on", "18")
+    counts, attr = _turns(paths)
+    assert attr is None
+    assert counts["osm_turn_relations_unmatched"] == 1

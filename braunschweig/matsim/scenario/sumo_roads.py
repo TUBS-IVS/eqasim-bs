@@ -11,7 +11,7 @@ import math
 from pathlib import Path
 
 from braunschweig.matsim.scenario import osm_road_attributes as attributes
-from braunschweig.matsim.scenario import osm_road_source
+from braunschweig.matsim.scenario import osm_road_source, sumo_turns
 from braunschweig.matsim.scenario.network_speed_cap import ROAD_MODES
 
 
@@ -180,37 +180,20 @@ class _Road:
     explicit_speed: bool
 
 
-def _write_network(network_path, output_path, roads):
-    dropped = 0
-
+def _write_network(network_path, output_path, roads, bans, counts):
     def transform(link):
-        nonlocal dropped
         road = roads[link.attrib["id"]]
         if not road.modes:
             return False
         link.attrib.update(modes=road.modes, permlanes=str(road.lanes), capacity=str(road.capacity),
                            freespeed=str(road.free_ms))
         link.find(_ATTRIBUTE.format("allowed_speed")).text = str(road.allowed_ms)
-        # A turn restriction referencing a closed link is invalid in MATSim.
-        turns = link.find(_ATTRIBUTE.format("disallowedNextLinks"))
-        if turns is not None:
-            kept = {}
-            for mode, sequences in json.loads(turns.text).items():
-                valid = [seq for seq in sequences if mode in road.modes.split(",")
-                         and all(mode in roads[key].modes.split(",") for key in seq)]
-                dropped += len(sequences) - len(valid)
-                if valid:
-                    kept[mode] = valid
-            if kept:
-                turns.text = json.dumps(kept, separators=(",", ":"))
-            else:
-                link.find("attributes").remove(turns)
+        sumo_turns.update(link, roads, bans, counts)
         return True
 
     with ExitStack() as stack:
         source = stack.enter_context(gzip.open(network_path, "rb"))
         attributes._rewrite_links(source, attributes._gzip_writer(stack, output_path), transform)
-    return dropped
 
 
 def _successor_maxima(path, roads, faster_lanes):
@@ -286,6 +269,7 @@ def prepare(*, osm_path: Path, config_path: Path, network_path: Path, features_p
     roads = {}
     counts = Counter(derived_road_links=0, legacy_road_links=0, road_links_with_unresolved_values=0,
                      removed_links=0, links_with_conditional_tags=0)
+    turns = sumo_turns.ViaNodeTurns(source, counts)
     reasons = Counter()
     changes = Counter()
     with ExitStack() as stack:
@@ -297,6 +281,7 @@ def prepare(*, osm_path: Path, config_path: Path, network_path: Path, features_p
                 raise ValueError(f"Duplicate or inconsistent SUMO link identity {key!r}")
             if key not in denied:
                 raise ValueError(f"No SUMO edge for MATSim link {key!r}")
+            turns.observe(binding)
             blocked, partial = denied.pop(key)
             row = _derive(link, binding, classes, blocked, partial)
             if binding.segment is None and binding.osm_way_id in source.ways:
@@ -329,12 +314,14 @@ def prepare(*, osm_path: Path, config_path: Path, network_path: Path, features_p
             audit.write(json.dumps(row, sort_keys=True, ensure_ascii=False) + "\n")
     if denied:
         raise ValueError(f"Missing MATSim links for {len(denied)} SUMO edges, including {next(iter(denied))!r}")
-    del source, denied
+    bans = turns.resolve(counts)
+    del source, denied, turns
     if not roads:
         raise ValueError(f"Empty SUMO network: {network_path}")
     counts["links_seen"] = len(roads)
     total = counts["road_links_seen"] = len(roads) - counts["non_road_links"]
-    counts["obsolete_turn_restrictions"] = _write_network(network_path, output_path, roads)
+    counts["obsolete_turn_restrictions"] = 0
+    _write_network(network_path, output_path, roads, bans, counts)
     feature_changes = _write_features(features_path, output_features_path, roads, faster_lanes)
     shares = {key: counts[key] / total if total else None for key in (
         "derived_road_links", "legacy_road_links", "road_links_with_unresolved_values")}
