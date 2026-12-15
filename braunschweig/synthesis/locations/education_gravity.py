@@ -1108,7 +1108,7 @@ def execute(context):
             and context.config("braunschweig.regular_locations.education_enabled")):
         # Finalise the shared sites here, before escort and regular consumers read the day.
         out = _childcare.reconcile_memberships(
-            out, residents, homes, df_kita, cfg["max_radius_km_by_level"]["kindergarten"])
+            out, residents, homes, df_kita, cfg["max_radius_km_by_level"]["kindergarten"], report=kita_report)
 
     assert len(out) == len(df_persons), (
         f"education_gravity placed {len(out)} of {len(df_persons)} pupils")

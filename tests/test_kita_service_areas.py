@@ -238,3 +238,16 @@ def test_full_catalogue_rejects_lost_provider_and_supplement_identifiers():
     for lost in ("way/98900905", "supplement/158039/Hort Oker-Kids Schladen"):
         with pytest.raises(ValueError, match=lost):
             kita.check_reviewed_sources(keys - {lost})
+
+
+def test_age_tag_fallback_counts_a_bad_bound_even_when_the_other_is_valid(capsys):
+    register = pd.DataFrame({"lsn_code": ["101"], "einrichtungen": [2], "plaetze": [40.]})
+    osm = gp.GeoDataFrame({
+        "commune_id": ["031010000000"] * 2, "weight": [1., 1.],
+        "kita_source": ["way/test", "way/another"], "kita_name": [None, None],
+        "kita_tags": [{"min_age": "6+", "max_age": "10"}, {"min_age": "3", "max_age": "?"}],
+    }, geometry=[Point(10, 0), Point(20, 0)], crs=25832)
+    result = kita.build_kita_facilities(register, osm, service_areas=True)
+    assert result.capacity.tolist() == [0., 20.]
+    assert result.min_age.tolist() == [6, 3]
+    assert "unreadable_age_tag fallback 1/2" in capsys.readouterr().out

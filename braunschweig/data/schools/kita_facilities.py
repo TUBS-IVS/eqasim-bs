@@ -142,11 +142,13 @@ def check_reviewed_sources(sources):
         raise ValueError(f"Unmatched reviewed childcare services: {sorted(missing)}")
 
 
-def _age_tag(value):
+def _age_tag(value, *, minimum=False):
     """Completed years. Sub-year minimums cannot be resolved within age zero."""
     if value is None:
         return None
     text = str(value).strip().lower()
+    if minimum and re.fullmatch(r"[0-9]+\s*\+", text):
+        return int(text[:-1])
     match = re.fullmatch(r"([0-9]+)(?:\s+(years?|jahre?))?", text)
     if match:
         return int(match[1])
@@ -167,7 +169,9 @@ def service_profiles(sites):
         tags = row.kita_tags
         if not isinstance(tags, dict):
             tags = json.loads(tags) if pd.notna(tags) else {}
-        lo, hi = _age_tag(tags.get("min_age")), _age_tag(tags.get("max_age"))
+        minimum, maximum = tags.get("min_age"), tags.get("max_age")
+        lo, hi = _age_tag(minimum, minimum=True), _age_tag(maximum)
+        unreadable = (minimum is not None and lo is None) or (maximum is not None and hi is None)
         basis = "provider"
         service = _REVIEWED.get(source)
         fraction = 1.0
@@ -211,8 +215,9 @@ def service_profiles(sites):
             high = min(high, 2)
         elif service == "preschool":
             low = max(low, 3)
-        rows.append((service, basis, low, high, fraction))
-    return pd.DataFrame(rows, columns=["service", "service_basis", "min_age", "max_age", "care_share"])
+        rows.append((service, basis, low, high, fraction, unreadable))
+    return pd.DataFrame(rows, columns=["service", "service_basis", "min_age", "max_age", "care_share",
+                                       "unreadable_age_tag"])
 
 
 def premises_weights(sites, buildings):
@@ -453,6 +458,7 @@ def build_kita_facilities(df_kitas, df_osm_kg, weight_column="weight",
         profile = pd.concat(profiles, ignore_index=True)
         if len(profile) != len(gdf):
             raise ValueError("Childcare profiles do not align with facilities")
+        unreadable = profile.pop("unreadable_age_tag")
         gdf = pd.concat([gdf, profile], axis=1)
         gdf["register_capacity"] = gdf.capacity
         gdf["capacity"] = gdf.register_capacity * gdf.care_share
@@ -461,8 +467,10 @@ def build_kita_facilities(df_kitas, df_osm_kg, weight_column="weight",
         if evidence is not None:
             gdf["lsn_code"], gdf["kita_source"] = zip(*sources)
             gdf = apply_kita_evidence(gdf, evidence, group_sizes=group_sizes)
-        for column, categories in (("service", ["unknown"]), ("weight_basis", ["unit_median", "region_median"])):
-            count = gdf[column].isin(categories).sum()
+        for column, mask in (("service", gdf.service.eq("unknown")),
+                             ("unreadable_age_tag", unreadable),
+                             ("weight_basis", gdf.weight_basis.isin(["unit_median", "region_median"]))):
+            count = mask.sum()
             print("[kita] %s%s fallback %d/%d (%.1f%%)" % (
                 "WARNING " if count > FALLBACK_WARN_FRACTION * len(gdf) else "",
                 column, count, len(gdf), 100 * count / len(gdf)))

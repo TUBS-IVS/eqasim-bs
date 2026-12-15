@@ -94,10 +94,10 @@ Turning the switch off also preserves that earlier rule at full scale.
 Regular and day allocations may leave seats vacant. The day draw multiplies
 the kindergarten slope by `kita_day_slope_factor` and reduces attraction at
 overloaded destinations. The stage writes the factor and the share of draws
-affected by capacity repairs to `education_kita_report.json`. With the register active,
-a feasibility check before
-publishing day destinations can move retained children along an eligible
-chain to release places. The register keeps the resulting day memberships
+affected by the initial capacity repair to `education_kita_report.json`.
+Before publishing day destinations, the joint register check can move
+retained children along an eligible chain to release places. It reports
+these changes separately as `feasibility_moves`. The register keeps the resulting day memberships
 and prefers remaining supply before repairing blocked draws.
 The [full-scale replay](../runs/childcare-limits-2026-12-15.yml) records
 the occupancy, distance and feasibility checks.

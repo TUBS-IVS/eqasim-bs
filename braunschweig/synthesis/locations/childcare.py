@@ -90,8 +90,11 @@ def _move_chain(residual, retained, current, sites, slots, radius, spare_day):
     return True
 
 
-def reconcile_memberships(day, persons, homes, sites, radius_km):
+def reconcile_memberships(day, persons, homes, sites, radius_km, *, report=None):
     """Keep the original day unless regular children cannot all reach a remaining place."""
+    if report is not None:
+        # A skipped check is distinct from a feasible day with no changes.
+        report["feasibility_moves"] = None
     if "P_TAET" not in persons:
         logger.warning("Skipped joint childcare feasibility check because P_TAET is missing")
         return day
@@ -104,6 +107,8 @@ def reconcile_memberships(day, persons, homes, sites, radius_km):
     supplement = roles.eq("kindergarten") | (roles.eq("pupil") & residents.age.between(0, 5))
     need = residents.index[supplement].difference(levels.index[levels.ne(ADULT_EDUCATION)], sort=False)
     if not len(need):
+        if report is not None:
+            report["feasibility_moves"] = 0
         return day
 
     def people(ids):
@@ -152,6 +157,8 @@ def reconcile_memberships(day, persons, homes, sites, radius_km):
             raise ValueError(f"kindergarten: shortfall {missing} under shared day and regular limits")
         previous = missing
     changed = points != initial
+    if report is not None:
+        report["feasibility_moves"] = int(changed.sum())
     logger.info("Childcare joint feasibility: %d supplements, %d changed day destinations",
                 len(need), changed.sum())
     if not changed.any():

@@ -42,11 +42,14 @@ def _example():
 
 def test_repair_moves_a_chain_before_the_day_is_consumed_and_preserves_a_feasible_day():
     day, people, homes, sites = _example()
-    result = reconcile_memberships(day, people, homes, sites, 8)
+    report = {}
+    result = reconcile_memberships(day, people, homes, sites, 8, report=report)
+    assert report["feasibility_moves"] == 2
     assert result.location_id.tolist() == ["b", "c"]
     assert result.geometry.tolist() == list(sites.geometry.iloc[1:])
     assert day.location_id.tolist() == ["a", "b"]
-    pd.testing.assert_frame_equal(reconcile_memberships(result, people, homes, sites, 8), result)
+    pd.testing.assert_frame_equal(reconcile_memberships(result, people, homes, sites, 8, report=report), result)
+    assert report["feasibility_moves"] == 0
 
 
 def test_day_visitor_is_separate_and_an_age_split_can_block_a_move():
@@ -71,6 +74,8 @@ def test_day_only_guest_occupies_the_last_possible_receiver():
 
 def test_missing_activity_status_makes_skipped_membership_check_visible(caplog):
     day, people, homes, sites = _example()
-    result = reconcile_memberships(day, people.drop(columns="P_TAET"), homes, sites, 8)
+    report = {}
+    result = reconcile_memberships(day, people.drop(columns="P_TAET"), homes, sites, 8, report=report)
+    assert report["feasibility_moves"] is None
     pd.testing.assert_frame_equal(day, result)
     assert any(r.levelname == "WARNING" and "P_TAET" in r.message for r in caplog.records)
