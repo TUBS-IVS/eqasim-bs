@@ -131,33 +131,54 @@ def _parse_args(argv):
     return ns
 
 
-def _student_targets_path(ns) -> Path | None:
-    """The student targets file of the run: ``--student-targets`` when given, else the
-    :data:`STUDENT_TARGETS_FILE` of the ONE popsim stage directory under ``--sim-cache``, else
-    ``None``.
+def popsim_stage_directories(cache_root, *, recursive: bool) -> list:
+    """The popsim stage directories (:data:`POPSIM_STAGE_CACHE_GLOB`) under ``cache_root``, sorted.
 
-    The default must belong to the run whose persons are validated. The cache holds one directory
-    per popsim configuration (:data:`POPSIM_STAGE_CACHE_GLOB`), so with exactly one of them the
-    persons can only come from that stage. With several, the file of any of them may be stale (an
-    earlier configuration with student entries next to a newer one without): the default is
-    refused with a WARNING asking for ``--student-targets``. A modification-time rule is not used:
-    the stage writes the file BEFORE the later stages write the persons, and copying a cache
-    without preserving times reorders the files.
+    ``recursive``: search at any depth (a ``--sim-cache`` may be a parent of the cache), or only the
+    direct children (the synpp working directory itself, whose stage directories are its children;
+    a copied cache below it belongs to another run).
+    """
+    root = Path(cache_root)
+    found = root.rglob(POPSIM_STAGE_CACHE_GLOB) if recursive else root.glob(POPSIM_STAGE_CACHE_GLOB)
+    return sorted(p for p in found if p.is_dir())
+
+
+def student_targets_candidate(stage_dirs) -> tuple[Path | None, str]:
+    """The :data:`STUDENT_TARGETS_FILE` path of the ONE popsim stage directory of a cache.
+
+    Returns ``(path, "")``, or ``(None, reason)`` when ``stage_dirs`` does not hold exactly one
+    directory. The path is not checked for existence: the stage directory of a run without a
+    student entry holds no such file.
+
+    The file must belong to the run whose persons are validated. The cache holds one directory
+    per popsim configuration, so with exactly one of them the persons can only come from that
+    stage. With several, the file of any of them may be stale (an earlier configuration with
+    student entries next to a newer one without), so none is chosen. A modification-time rule is
+    not used: the stage writes the file BEFORE the later stages write the persons, and copying a
+    cache without preserving times reorders the files.
+    """
+    stage_dirs = list(stage_dirs)
+    if len(stage_dirs) != 1:
+        return None, "%d popsim stage directories (%s): their %s cannot be matched to the validated persons" % (
+            len(stage_dirs), [p.name for p in stage_dirs], STUDENT_TARGETS_FILE)
+    return stage_dirs[0] / STUDENT_TARGETS_FILE, ""
+
+
+def _student_targets_path(ns) -> Path | None:
+    """The student targets file of the run: ``--student-targets`` when given, else the file of the
+    ONE popsim stage directory under ``--sim-cache`` (:func:`student_targets_candidate`), else
+    ``None``. Several stage directories are refused with a WARNING asking for ``--student-targets``.
     """
     if ns.student_targets is not None:
         return Path(ns.student_targets)
     if ns.sim_cache is None:
         return None
-    stage_dirs = sorted(p for p in Path(ns.sim_cache).rglob(POPSIM_STAGE_CACHE_GLOB) if p.is_dir())
+    stage_dirs = popsim_stage_directories(ns.sim_cache, recursive=True)
+    path, reason = student_targets_candidate(stage_dirs)
     if len(stage_dirs) > 1:
-        LOGGER.warning(
-            "%d popsim stage directories under %s (%s): their %s cannot be matched to the validated "
-            "persons, so none is used; pass --student-targets <the stage file of this run>.",
-            len(stage_dirs), ns.sim_cache, [p.name for p in stage_dirs], STUDENT_TARGETS_FILE)
-        return None
-    if not stage_dirs:
-        return None
-    return stage_dirs[0] / STUDENT_TARGETS_FILE
+        LOGGER.warning("%s under %s, so none is used; pass --student-targets <the stage file of this run>.",
+                       reason, ns.sim_cache)
+    return path
 
 
 def _load_student_targets(ns) -> pd.DataFrame | None:
@@ -172,7 +193,14 @@ def _load_student_targets(ns) -> pd.DataFrame | None:
             path if path is not None else "none given", STUDENT_TARGETS_FILE)
         return None
     LOGGER.info("Student targets: %s", path)
-    return pd.read_csv(path, dtype={"ars5": str})
+    targets = pd.read_csv(path, dtype={"ars5": str})
+    # Checked once here, so a wrong or hand-made file loses only the student block (the caller logs
+    # this error and drops the targets) and never reaches the universe block's ``control`` lookup.
+    missing = [c for c in PF.STUDENT_TARGET_COLUMNS if c not in targets.columns]
+    if missing:
+        raise ValueError(f"student targets {path} lack column(s) {missing} (has {list(targets.columns)}); "
+                         "the student fit and the education_18plus replacement are skipped")
+    return targets
 
 
 def _git_commit() -> str:
@@ -294,6 +322,10 @@ def _student_participation_fit_report(persons: pd.DataFrame, geo: pd.DataFrame,
     """
     columns = [c for c in ("person_id", "household_id", "age", "P_TAET", "has_pt_subscription")
                if c != "has_pt_subscription" or c in persons.columns]
+    missing = [c for c in columns if c not in persons.columns]
+    if missing:
+        raise KeyError(f"student participation fit: the persons table lacks column(s) {missing} "
+                       f"(has {list(persons.columns)}); the source must export them")
     persons_kreis = persons[columns].merge(geo[["household_id", "ars5"]], on="household_id", how="left")
     persons_kreis = persons_kreis.dropna(subset=["ars5"]).drop(columns="household_id")
     return PF.student_participation_fit(trips, persons_kreis, student_targets)
@@ -509,57 +541,15 @@ def run(ns) -> dict:
     # 'employment_status' or 'age' (both required for these controls' universes
     # but not for the purpose-only participation_fit) fails only this block and
     # never discards the participation_fit evidence already produced.
-    # Student entries (A3, ADR-0211): the student fit below lists the entries of the stage's student
-    # targets; when they include a student education entry, that entry replaced education_18plus in
-    # the run, so its rows leave the universe fit.
+    # Student entries (A3, ADR-0211): the student fit lists the entries of the stage's student
+    # targets and is computed FIRST; when they include a student education entry, that entry
+    # replaced education_18plus in the run, so its rows leave the universe fit below, but only when
+    # the student fit that replaces them was computed.
     student_targets = None
     try:
         student_targets = _load_student_targets(ns)
     except Exception:
         LOGGER.exception("Reading the student targets failed; the student fit is skipped.")
-    participation_universe_json = None
-    if frames.trips is not None:
-        try:
-            participation_universe = _participation_universe_fit_report(
-                frames.persons, geo, frames.trips, DATA_PATH)
-            if student_targets is not None and set(student_targets["control"]) & _STUDENT_EDUCATION_ENTRIES:
-                replaced = participation_universe["control"] == "education_18plus"
-                LOGGER.info("Universe participation fit: %d education_18plus row(s) left out, the "
-                            "student entries replace it (student_participation_fit.csv).",
-                            int(replaced.sum()))
-                participation_universe = participation_universe[~replaced].reset_index(drop=True)
-            participation_universe.to_csv(out / "participation_universe_fit.csv", index=False)
-            participation_universe_json = participation_universe.to_dict(orient="records")
-            if participation_universe.empty:
-                # Fix round 1, item 2: an all-non-numeric 'age' (or similarly broken
-                # 'employment_status') column makes EVERY control's universe empty, so
-                # realised_universe_participation already WARNs per control -- but the
-                # summary below must not then log an uninformative "0 cells, mean |error|
-                # nan pp" at INFO as though nothing were wrong.
-                LOGGER.warning(
-                    "Universe participation fit produced NO (Kreis, control, category) "
-                    "cells; check whether the source's 'age'/'employment_status' columns "
-                    "are present and hold recognised values (see the per-control WARNINGs "
-                    "above, if any, for the specific cause).")
-            else:
-                worst = participation_universe.sort_values("abs_error", ascending=False).head(1)
-                LOGGER.info(
-                    "Universe participation fit (FIT CHECK against the steering targets, "
-                    "not independent validation): %d (Kreis, control, category) cells, "
-                    "mean |error| %.2f pp, worst %s/%s in %s at %.2f pp over %d person(s) "
-                    "in that control's universe.",
-                    len(participation_universe), 100 * participation_universe["abs_error"].mean(),
-                    worst["control"].iloc[0], worst["category"].iloc[0], worst["ars5"].iloc[0],
-                    100 * worst["abs_error"].iloc[0], int(worst["n_persons"].iloc[0]))
-        except Exception:
-            LOGGER.exception(
-                "Universe participation fit failed; continuing without it.")
-            participation_universe_json = None
-    else:
-        LOGGER.info(
-            "No %strips.csv at the source; universe participation fit skipped "
-            "(it is derived from the realised trips).", frames.prefix)
-
     # Student entries (A3, ADR-0211): their OWN try block, so a source without P_TAET or a broken
     # targets file loses only this block's evidence.
     student_json = None
@@ -587,6 +577,64 @@ def run(ns) -> dict:
     elif frames.trips is None:
         LOGGER.info("No %strips.csv at the source; student participation fit skipped "
                     "(it is derived from the realised trips).", frames.prefix)
+
+    participation_universe_json = None
+    # Rows of education_18plus left in the universe fit although the student entries replaced that
+    # control in the run (the student fit could not be computed): they compare against a target that
+    # did not steer this run. 0 when none (also when the run's student entries are unknown).
+    education_18plus_kept_without_steering = 0
+    if frames.trips is not None:
+        try:
+            participation_universe = _participation_universe_fit_report(
+                frames.persons, geo, frames.trips, DATA_PATH)
+            if student_targets is not None and set(student_targets["control"]) & _STUDENT_EDUCATION_ENTRIES:
+                replaced = participation_universe["control"] == "education_18plus"
+                if student_json:
+                    LOGGER.info("Universe participation fit: %d education_18plus row(s) left out, the "
+                                "student entries replace it (student_participation_fit.csv).",
+                                int(replaced.sum()))
+                    participation_universe = participation_universe[~replaced].reset_index(drop=True)
+                else:
+                    # The rows leave the report only for the fit that replaces them: without it the
+                    # adults' education participation would have no row at all.
+                    LOGGER.warning(
+                        "Universe participation fit: %d education_18plus row(s) KEPT although the student "
+                        "entries replaced that control in the run, because the student fit could not be "
+                        "computed (see above); these rows compare against a target that did not steer "
+                        "this run.", int(replaced.sum()))
+                    education_18plus_kept_without_steering = int(replaced.sum())
+            participation_universe.to_csv(out / "participation_universe_fit.csv", index=False)
+            participation_universe_json = participation_universe.to_dict(orient="records")
+            if participation_universe.empty:
+                # Fix round 1, item 2: an all-non-numeric 'age' (or similarly broken
+                # 'employment_status') column makes EVERY control's universe empty, so
+                # realised_universe_participation already WARNs per control -- but the
+                # summary below must not then log an uninformative "0 cells, mean |error|
+                # nan pp" at INFO as though nothing were wrong.
+                LOGGER.warning(
+                    "Universe participation fit produced NO (Kreis, control, category) "
+                    "cells; check whether the source's 'age'/'employment_status' columns "
+                    "are present and hold recognised values (see the per-control WARNINGs "
+                    "above, if any, for the specific cause).")
+            else:
+                worst = participation_universe.sort_values("abs_error", ascending=False).head(1)
+                LOGGER.info(
+                    "Universe participation fit (FIT CHECK against the steering targets, "
+                    "not independent validation): %d (Kreis, control, category) cells, "
+                    "mean |error| %.2f pp, worst %s/%s in %s at %.2f pp over %d person(s) "
+                    "in that control's universe.",
+                    len(participation_universe), 100 * participation_universe["abs_error"].mean(),
+                    worst["control"].iloc[0], worst["category"].iloc[0], worst["ars5"].iloc[0],
+                    100 * worst["abs_error"].iloc[0], int(worst["n_persons"].iloc[0]))
+        except Exception:
+            LOGGER.exception(
+                "Universe participation fit failed; continuing without it.")
+            participation_universe_json = None
+            education_18plus_kept_without_steering = 0
+    else:
+        LOGGER.info(
+            "No %strips.csv at the source; universe participation fit skipped "
+            "(it is derived from the realised trips).", frames.prefix)
 
     # Feature B: vehicle age × economic-status validation panel.
     # Data-absent-safe: skips gracefully when vehicles is None or lacks columns.
@@ -668,6 +716,10 @@ def run(ns) -> dict:
         # A3 of the student design (ADR-0211): FIT CHECK of the student entries, which replace
         # education_18plus; None when the run has no student targets (logged as a WARNING).
         "student_participation_fit": student_json,
+        # Count of education_18plus rows KEPT in participation_universe_fit although the student
+        # entries replaced that control in the run (student fit not computed): those rows are not a
+        # fit to a steering target. Exclude them from any mean over steered controls.
+        "education_18plus_kept_without_steering": education_18plus_kept_without_steering,
         "geo_outputs": {k: str(v) for k, v in geo_paths.items()},
         "fleet_evaluation": _fe_paths,
         "minor_employment": minor_emp,

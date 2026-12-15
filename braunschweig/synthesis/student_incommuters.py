@@ -268,6 +268,7 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.synthesis.vehicles.fleet_sampling_de",
     "braunschweig.synthesis.vehicles.fleet_validation",
     "braunschweig.synthesis.vehicles.hbefa",
+    "braunschweig.synthesis.vehicles.power",
     "braunschweig.synthesis.vehicles.segment",
     "braunschweig.synthesis.vehicles.wohnmobile_age",
     # The timetable check of the pt days (#488 for the commuters, run here too since #528 through

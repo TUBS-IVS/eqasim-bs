@@ -1,4 +1,4 @@
-# ADR-0233 — Keep scheduled shifts on site and fit home office by commute distance
+# ADR-0255 — Keep scheduled shifts on site and fit home office by commute distance
 
 Accepted on 12 December 2026. Amends ADR-0104 in production. The shift class comes from the original day's work stays and the place flag from the final assigned work location after exchange (ADR-0219). Both must indicate a shift. Industry, whole-site membership or an early departure alone would also exclude ordinary office days.
 

@@ -1,0 +1,48 @@
+dataset: srv2023_residential_parking
+title: SrV parking pairs and predominant charging location
+provider: TU Dresden / Stadt Braunschweig / RGB, derived from srv2023_raw
+vintage: SrV 2023 SciUse v4
+geography: Braunschweig and RGB, seven sampled ZGB districts
+crs: null
+roles:
+- reference_table
+used_by:
+- braunschweig.synthesis.vehicles.cars.household
+acquisition:
+  method: committed
+  source: |
+    python scripts/build_mid_residential_parking.py [--mid-path DIR] [--srv-path DIR] [--data-path DIR]
+    Use SrV2023_Haushalte.csv from srv2023_raw with the SciUse v4
+    code plan Tabelle1 rows 637 to 681. The JSON records the source
+    hash and support. Use GEWICHT_HH_ZENSUS once per first pair and once
+    per detailed plug-in for vehicle use. Check V_ANZ_PKW and reshape
+    the first three slots. Require V_ZUL 1 or 2.
+  script: scripts/build_mid_residential_parking.py
+storage:
+  expected_path: eqasim-data/data/braunschweig/kba/derived/srv2023_residential_parking.json
+  committed: true
+  local_only: false
+verification:
+  verifier_entry: null
+  notes: tests/test_residential_parking.py exercises the aggregate consumer.
+requirements:
+  synthesis: optional
+  matsim: not_needed
+  production: required
+licensing:
+  license: Aggregate distributions derived from restricted scientific-use data
+  restricted: false
+  redistribution: allowed
+limitations: |
+  The 8,106 households report 11,857 vehicles with 11,682 detailed
+  records. Exclude 20 deregistered cars. The 3,599 active pairs distinguish
+  private, public street and variable parking (V_STELLPL 1 to 3).
+  V_ANTRIEB 6 and 4 identify 815 active BEVs and PHEVs with valid
+  V_LADEORT. Code 1 is the household's own station. Keep public near
+  home (2), employer (3), retail (5) and charging park (6). Pool public
+  near work (4) with other (7) for disclosure protection. Exclude -8.
+  Use V_PKWART 1 and 2 for holder. No observations for Wolfsburg city.
+  ADR-0240 records transfer assumptions and holdout selection.
+notes: |
+  Only aggregate frequencies, support and diagnostics are committed.
+  Keep survey files and all individual identifiers outside version control.

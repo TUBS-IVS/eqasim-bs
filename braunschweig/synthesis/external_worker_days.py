@@ -1,4 +1,4 @@
-"""Reporting-day participation of external registered employees (ADR-0234)."""
+"""Reporting-day participation of external registered employees (ADR-0256)."""
 import logging
 
 import numpy as np

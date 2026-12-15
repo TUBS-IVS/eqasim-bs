@@ -1,4 +1,4 @@
-# ADR-0234 — Reporting-day participation for external employees
+# ADR-0256 — Reporting-day participation for external employees
 
 The BA commuter stock counts jobs by place of residence and workplace. External worker traffic previously used one workplace tour per registered job at full scale. Under the production switch `braunschweig.incommuters.reporting_days_enabled` every job retains its regular workplace. Only persons visiting that workplace on the reporting day enter the worker traffic frames. This worker model covers the commute. It does not simulate the other journeys of people who spend their day outside the region.
 

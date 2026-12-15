@@ -43,12 +43,13 @@ def _load_golden(name: str) -> pd.DataFrame:
 # The two 32,000-car samples come from the session fixtures in conftest.py, which
 # test_fleet_sampling_de draws from as well: same frame, same seed, one draw each.
 @pytest.fixture(scope="module")
-def v2_output_with_hsn(_default_fleet_sample_once, committed_hsn_tsn_lookup):
+def v2_output_with_hsn(committed_hsn_tsn_lookup, request):
     """Full v2 pipeline: sample_fleet (v2) + attach_hsn_tsn on real data.
 
     The lookup is the session's build of the same data path; the fixture skips when the
     local-only lookup table is absent."""
-    spec = _default_fleet_sample_once[0].copy()
+    # Resolve the shared 32,000-car draw only after the required lookup is available.
+    spec = request.getfixturevalue("_default_fleet_sample_once")[0].copy()
     return hsn_tsn.attach_hsn_tsn(spec, lookup=committed_hsn_tsn_lookup(), random_seed=42)
 
 
@@ -182,6 +183,19 @@ def test_v2_per_kreis_bev_share_within_abs_001(v2_output_with_hsn):
             f"Kreis {kreis}: sampled BEV {sampled_share:.4f} vs "
             f"FZ 27.15 {target:.4f} (delta {abs(sampled_share - target):.4f})"
         )
+
+
+def test_geo_export_vehicle_spec_names_only_columns_of_the_fleet(v2_output_with_hsn):
+    """Every column of the explorer's default vehicle spec exists in the fleet output.
+
+    The spec named ``euro_norm``, ``fuel`` and ``power_kw`` while the fleet writes ``euro_class``,
+    ``powertrain`` and ``engine_power_kw``: the three aggregates were skipped in every run
+    (postmortem prod100_cold_20261205).
+    """
+    from braunschweig.analysis.population_validation import geo_export
+
+    absent = [col for col, _kind in geo_export.DEFAULT_VEHICLE_SPEC if col not in v2_output_with_hsn.columns]
+    assert not absent, f"geo_export.DEFAULT_VEHICLE_SPEC names columns the fleet does not write: {absent}"
 
 
 def test_v2_provenance_columns_present(v2_output_with_hsn):

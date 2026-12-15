@@ -257,3 +257,108 @@ def test_build_outputs_splits_error_by_status():
     kreis_values = set(ekk["kreis"]) if "kreis" in ekk.columns else set(ekk.index)
     assert "03101" in kreis_values
     assert "03158" in kreis_values
+
+
+# ---------------------------------------------------------------------------
+# Simultaneous controlled rounding (the production mode; postmortem prod100_cold_20261205: its logs carry
+# no sequential zone line, so every zone status was "unknown" and the summary NaN)
+# ---------------------------------------------------------------------------
+
+_SIMUL = ("INFO - populationsim.integerizing.simul_integerizer - [simul controlled] {geo}: method search, "
+          "status {status}, x 10, swaps 0, sweeps 1, converged 1, distance 0 -> 0, flow 5 of 5, "
+          "zone shortfall {zone}, row shortfall {row}, hh_outside_lp 0, hh_excess 0\n")
+
+
+@pytest.mark.parametrize(("with_shortfall", "kreis_status"),
+                         [(True, "FEASIBLE"), (False, "FEASIBLE"), (False, "NOT_SOLVED")])
+def test_simultaneous_roundings_give_each_100m_zone_its_parent_outcome(tmp_path, with_shortfall, kreis_status):
+    log = (_SIMUL.format(geo="STAAT_1", status="FEASIBLE", zone=0, row=0)
+           # A KREIS round-up reaches no zone status; the summary must state it, not hide it in "exact".
+           # Nor does a KREIS call that was not solved: its zero shortfall is no all-clear.
+           + _SIMUL.format(geo="KREIS_3101", status=kreis_status, zone=4 if with_shortfall else 0, row=0)
+           + _SIMUL.format(geo="ZENSUS1km_CRS3035RES1000mN1000E1000", status="OPTIMAL", zone=0, row=0)
+           + _SIMUL.format(geo="ZENSUS1km_CRS3035RES1000mN2000E2000", status="FEASIBLE",
+                           zone=3 if with_shortfall else 0, row=1 if with_shortfall else 0)
+           + _SIMUL.format(geo="ZENSUS1km_CRS3035RES1000mN3000E3000", status="FEASIBLE", zone=0, row=0)
+           # The WARNING that repeats a shortfall is no second rounding call.
+           + "WARNING - populationsim.integerizing.simul_integerizer - [simul controlled] "
+             "ZENSUS1km_CRS3035RES1000mN2000E2000: zone shortfall 3 (round-ups smart_round adds outside "
+             "the search); row shortfall 1 (parent weight not placed)\n")
+    _write_log(str(tmp_path / "batch_000" / "output" / "populationsim.log"), log)
+    assert zf.classify_zones(str(tmp_path)).empty  # no sequential line: the old path saw nothing
+    roundings = zf.classify_simultaneous_roundings(str(tmp_path))
+    assert len(roundings) == 5
+    cells = ["CRS3035RES100mN1100E1200", "CRS3035RES100mN2500E2300",
+             "CRS3035RES100mN3100E3900", "CRS3035RES100mN9100E9100"]
+    error_long = pd.DataFrame({"zensus100m": cells, "control": ["c1"] * 4, "realised": [5, 2, 4, 1],
+                               "target": [5, 5, 5, 1], "abs_error": [0, 3, 1, 0], "batch": ["batch_000"] * 4})
+    out = rep.build_outputs(error_long, zf.classify_zones(str(tmp_path)), roundings=roundings)
+    statuses = dict(out["error_by_control"][["status", "n_cells"]].itertuples(index=False))
+    middle = "smart_rounded" if with_shortfall else "feasible"
+    assert set(statuses) == {"optimal", middle, "feasible", "not_logged"} and sum(statuses.values()) == 4
+    stratum = out["feasibility_by_batch"].set_index(["level", "status"])
+    assert stratum.loc[("ZENSUS1km", "FEASIBLE"), "n_roundings"] == 2
+    assert stratum.loc[("ZENSUS1km", "FEASIBLE"), "zone_shortfall"] == (3 if with_shortfall else 0)
+    upper = out["upper_level_shortfalls"].set_index("level")
+    assert upper.loc["KREIS", ["n_roundings", "zone_shortfall", "row_shortfall"]].tolist() == [
+        1, 4 if with_shortfall else 0, 0]
+    assert upper.loc["STAAT", ["n_roundings", "zone_shortfall", "row_shortfall"]].tolist() == [1, 0, 0]
+    kreis_solved = kreis_status == "FEASIBLE"
+    assert upper["n_unsolved"].to_dict() == {"KREIS": 0 if kreis_solved else 1, "STAAT": 0}
+    assert "ZENSUS1km" not in upper.index
+    rep.write_report(out, tmp_path)
+    summary = (tmp_path / "integerizer_quality" / "summary.md").read_text(encoding="utf-8")
+    assert "nan" not in summary
+    # The KREIS total is a stated number in both cases (zero included); only a shortfall there makes
+    # the summary say that the gap understates the smart-rounding error.
+    assert f"KREIS 1 roundings, zone shortfall {4 if with_shortfall else 0}" in summary
+    assert ("understates" in summary) is with_shortfall
+    # The status of each higher-level call is stated, and the all-clear needs both: no shortfall and
+    # no call outside OPTIMAL / FEASIBLE (a failed KREIS call with shortfall 0 once got the all-clear).
+    assert f"status {kreis_status} 1" in summary
+    assert ("no higher-level round-up is left out" in summary) is (kreis_solved and not with_shortfall)
+    assert ("1 rounding(s) ended with a status other than OPTIMAL / FEASIBLE" in summary) is (not kreis_solved)
+    if with_shortfall:
+        # smart_rounded mean 3, exactly rounded (optimal 0, feasible 1) mean 0.5
+        assert "(smart_rounded minus exactly_rounded): 2.500" in summary
+    else:
+        assert "unavailable (no smart_rounded zones" in summary
+
+
+def test_a_log_with_both_formats_keeps_the_sequential_status_and_fills_the_rest_from_the_parent(tmp_path):
+    """A simultaneous call that does not succeed is integerized sequentially, so one log holds both
+    formats. The sequential lines must not switch the report back to "all other zones unknown", and a
+    status word other than OPTIMAL / FEASIBLE is never counted as exactly rounded: neither a parent's
+    nor that of a sequential zone whose integerizer failed with another status than INFEASIBLE (the
+    fork writes the same "Integerizer failed" line, e.g. for NOT_SOLVED at the time limit)."""
+    failed_zone, sequential_zone = "CRS3035RES100mN4100E4100", "CRS3035RES100mN4200E4200"
+    timed_out_zone = "CRS3035RES100mN4300E4300"
+    log = (_SIMUL.format(geo="ZENSUS1km_CRS3035RES1000mN1000E1000", status="OPTIMAL", zone=0, row=0)
+           + _SIMUL.format(geo="ZENSUS1km_CRS3035RES1000mN4000E4000", status="INFEASIBLE", zone=0, row=0)
+           + _SIMUL.format(geo="ZENSUS1km_CRS3035RES1000mN5000E5000", status="NOT_SOLVED", zone=0, row=0)
+           + f"INFO - sequential_integerizing zone_id {failed_zone}\n"
+           + f"INFO - sequential_integerizing zone_id {sequential_zone}\n"
+           + f"INFO - sequential_integerizing zone_id {timed_out_zone}\n"
+           + f"ERROR - Integerizer failed for ZENSUS1km_X_ZENSUS100m_{failed_zone} status INFEASIBLE\n"
+           + "ERROR - populationsim.integerizing.wrappers - Integerizer failed for "
+             f"ZENSUS1km_X_ZENSUS100m_{timed_out_zone} status NOT_SOLVED. "
+             "Returning smart-rounded original weights\n")
+    _write_log(str(tmp_path / "batch_000" / "output" / "populationsim.log"), log)
+    cells = ["CRS3035RES100mN1100E1200", failed_zone, sequential_zone, "CRS3035RES100mN5100E5100",
+             timed_out_zone]
+    error_long = pd.DataFrame({"zensus100m": cells, "control": ["c1"] * 5, "realised": [5, 2, 4, 1, 3],
+                               "target": [5, 5, 4, 1, 1], "abs_error": [0, 3, 0, 0, 2],
+                               "batch": ["batch_000"] * 5})
+    out = rep.build_outputs(error_long, zf.classify_zones(str(tmp_path)),
+                            roundings=zf.classify_simultaneous_roundings(str(tmp_path)))
+    status_of = out["error_by_control"].set_index("status")["n_cells"].to_dict()
+    # parent OPTIMAL -> optimal; the three sequential zones keep their own status (not the parent's
+    # INFEASIBLE), the INFEASIBLE and the NOT_SOLVED failure both smart_rounded; the zone of the
+    # NOT_SOLVED parent without a sequential line is unsolved; none unknown.
+    assert status_of == {"optimal": 2, "smart_rounded": 2, "unsolved": 1}
+    stratum = out["feasibility_by_batch"]
+    sequential_rows = stratum[stratum["level"] == rep.SEQUENTIAL_LEVEL]
+    assert sequential_rows["n_roundings"].sum() == 3 and sequential_rows["zone_shortfall"].isna().all()
+    rep.write_report(out, tmp_path)
+    summary = (tmp_path / "integerizer_quality" / "summary.md").read_text(encoding="utf-8")
+    assert "upper bound" in summary and "nan" not in summary

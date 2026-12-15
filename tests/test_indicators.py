@@ -6,18 +6,26 @@ Expected values are hand-computed from the synthetic archive described in
 from __future__ import annotations
 
 import copy
+import gzip
+import io
 import json
+from pathlib import Path
 
+import geopandas as gpd
 import numpy as np
 import pandas as pd
 import pytest
+from shapely.geometry import box
 
+from braunschweig.indicators import aggregate as aggregate_module
 from braunschweig.indicators import catalogue as catalogue_module
 from braunschweig.indicators import climate as climate_stage
 from braunschweig.indicators import compute as compute_stage
 from braunschweig.indicators import groups as groups_module
 from braunschweig.indicators import relations as relations_module
+from braunschweig.indicators import traffic
 from tests import indicators_archive
+from tests.emissions_archive import write_archive, write_car_events
 
 
 class _Context:
@@ -31,7 +39,8 @@ class _Context:
         return self.stages[name]
 
     def path(self, name=None):
-        folder = self.tmp_path / "stage"
+        # One folder per stage, as in synpp: the own stage directory is "stage".
+        folder = self.tmp_path / ("stage" if name is None else name)
         folder.mkdir(exist_ok=True)
         return str(folder)
 
@@ -50,7 +59,9 @@ def computed(tmp_path_factory):
                        dtype={"zone_id": str, "qualifier": str})
     long["value"] = pd.to_numeric(long["value"], errors="coerce")
     report = json.loads((stage_dir / compute_stage.REPORT_FILE_NAME).read_text(encoding="utf-8"))
-    return result, long, report
+    link_zones = pd.read_csv(stage_dir / result["link_zones_path"], dtype=str, keep_default_na=False)
+    zone_areas = pd.read_csv(stage_dir / result["zone_areas_path"], dtype={"zone_id": str})
+    return result, long, report, link_zones, zone_areas
 
 
 def _value(long, indicator, qualifier="", system="study_area", zone="study_area", dimension="all", group="all"):
@@ -62,7 +73,7 @@ def _value(long, indicator, qualifier="", system="study_area", zone="study_area"
 
 
 def test_the_compute_stage_reproduces_the_hand_computed_indicators(computed):
-    result, long, report = computed
+    result, long, report, link_zones, zone_areas = computed
     expected = {
         ("MB01", ""): 4 / 3, ("MB02", ""): 200 / 3, ("MB03", "car"): 50.0, ("MB03", "walk"): 50.0,
         ("MB04", "car"): 2000 / 22, ("MB05", ""): 22 / 3, ("MB06", ""): 70 / 3, ("MB07", ""): 10.0,
@@ -104,6 +115,188 @@ def test_the_compute_stage_reproduces_the_hand_computed_indicators(computed):
     assert report["counts"]["workplaces_outside_municipalities"] == 0
     assert result["residents_scaled"] == pytest.approx(6.0)
     assert report["coverage"]["produced"] == sorted(set(long["indicator_id"]))
+    # The spatial key of CI14: links 1-3 start in A, the motorway link 4 lies outside the territory.
+    by_link = link_zones.set_index("link")
+    assert list(by_link.index) == ["1", "2", "3", "4"]
+    assert list(by_link["gemeinde"]) == ["03101000"] * 3 + ["unassigned"]
+    assert list(by_link["kreis"]) == ["03101"] * 3 + ["unassigned"]
+    assert by_link.loc["4", "study_area"] == "unassigned" and by_link.loc["4", "grid_1km"] == "unassigned"
+    areas = zone_areas.set_index(["zone_system", "zone_id"])["area_km2"]
+    assert areas[("study_area", "study_area")] == pytest.approx(2.0)
+    assert areas[("gemeinde", "03151001")] == pytest.approx(1.0)
+    assert areas[("regiostar7", "72")] == pytest.approx(1.0)
+    # OFF path of the optional settlement_type zone system: no row, column, area or report block.
+    assert "settlement_type" not in set(long["zone_system"]) and "settlement_type" not in link_zones.columns
+    assert "settlement_type" not in set(zone_areas["zone_system"]) and "settlement_units" not in report
+
+
+def test_the_settlement_type_zone_system_classifies_homes_and_measures_type_areas(tmp_path, computed):
+    # Hand-made layer (EPSG:25832): unit of type 1 = 200 m x 200 m around the p1/p2 home (0.04 km2);
+    # unit of type 2 = 200 m x 800 m around p1's workplace, 200 m of it north of the municipality
+    # union, so its clipped area is 200 m x 600 m = 0.12 km2. p3's home lies in no unit.
+    layer = tmp_path / "settlement_units.gpkg"
+    gpd.GeoDataFrame({"topoi_type": [1, 2]},
+                     geometry=[box(600100, 5790400, 600300, 5790600), box(601400, 5790400, 601600, 5791200)],
+                     crs="EPSG:25832").to_file(layer, driver="GPKG")
+    indicators_archive.write_archive(tmp_path / "output")
+    values = dict(compute_stage.DEFAULTS, output_path=str(tmp_path / "output"),
+                  indicators_settlement_units_path=str(layer), indicators_settlement_units_type_column="topoi_type",
+                  indicators_settlement_units_version="hand-made test layer",
+                  indicators_settlement_units_max_home_outside_share=0.5)
+    stages = {compute_stage.MUNICIPALITIES_STAGE: indicators_archive.municipalities(),
+              compute_stage.REGIOSTAR_STAGE: indicators_archive.regiostar()}
+    result = compute_stage.execute(_Context(tmp_path, values, stages))
+    stage_dir = tmp_path / "stage"
+    long = pd.read_csv(stage_dir / compute_stage.LONG_FILE_NAME, keep_default_na=False,
+                       dtype={"zone_id": str, "qualifier": str})
+    long["value"] = pd.to_numeric(long["value"], errors="coerce")
+    system = "settlement_type"
+    # MB01 trips per resident: p1 and p2 (type 1) 2 trips each; p3 (outside every unit) none.
+    assert _value(long, "MB01", system=system, zone="1") == pytest.approx(2.0)
+    assert _value(long, "MB01", system=system, zone="outside_settlement_units") == pytest.approx(0.0)
+    # Densities from the polygon areas: 4 scaled residents / 0.04 km2; 2 scaled workers / 0.12 km2 (clipped).
+    assert _value(long, "US01", system=system, zone="1") == pytest.approx(100.0)
+    assert _value(long, "US02", system=system, zone="2") == pytest.approx(2 / 0.12)
+    # The outside class has no area: no density row, never a NaN one.
+    densities = long[(long["zone_system"] == system) & long["indicator_id"].isin(["US01", "US02", "US03", "US06"])]
+    assert "outside_settlement_units" not in set(densities["zone_id"])
+    zone_areas = pd.read_csv(stage_dir / result["zone_areas_path"], dtype={"zone_id": str})
+    areas = zone_areas[zone_areas["zone_system"] == system].set_index("zone_id")["area_km2"]
+    assert areas.to_dict() == pytest.approx({"1": 0.04, "2": 0.12})
+    # Links 1-3 start in the territory but in no unit; the motorway link 4 stays unassigned.
+    link_zones = pd.read_csv(stage_dir / result["link_zones_path"], dtype=str, keep_default_na=False)
+    assert list(link_zones[system]) == ["outside_settlement_units"] * 3 + ["unassigned"]
+    report = json.loads((stage_dir / compute_stage.REPORT_FILE_NAME).read_text(encoding="utf-8"))
+    block = report["settlement_units"]
+    assert (block["units"], block["types"], block["version"]) == (2, 2, "hand-made test layer")
+    homes, links = block["resident_homes"], block["links"]
+    assert (homes["inside_settlement_unit"], homes["outside_settlement_units"], homes["unassigned"]) == (2, 1, 0)
+    assert homes["outside_settlement_units_share"] == pytest.approx(1 / 3)
+    assert (links["inside_settlement_unit"], links["outside_settlement_units"], links["unassigned"]) == (0, 3, 1)
+    # No territory link starts inside a unit: both inside shares are 0 (the stage warns, M2 of the review).
+    assert links["inside_share_of_territory_links"] == 0.0 and links["inside_share_of_territory_car_vehicle_km"] == 0.0
+    # Everything outside the new zone system is unchanged by the option.
+    off = computed[1]
+    assert long[long["zone_system"] != system].reset_index(drop=True).equals(off)
+    # One home in three outside every unit is above a bound of 0.3: a wrong layer or CRS must stop the stage.
+    with pytest.raises(ValueError, match="lie in no settlement unit"):
+        compute_stage.check_home_outside_share(homes, 0.3, layer)
+
+
+def test_c1_driver_share_uses_actual_drivers_and_all_their_cars(tmp_path):
+    archive = indicators_archive.write_archive(tmp_path / "output")
+    persons = pd.read_csv(archive / "output_persons.csv.gz", sep=";")
+    persons["hasLicense"] = "yes"
+    persons.to_csv(archive / "output_persons.csv.gz", sep=";", index=False)
+    with gzip.open(archive / "output_households.xml.gz", "wt") as file:
+        file.write("""<households>
+            <household id="h1"><members><personId refId="p1"/><personId refId="p2"/></members>
+              <vehicles><vehicleDefinitionId refId="p1:car:0"/><vehicleDefinitionId refId="p2:car:0"/></vehicles>
+              <attributes><attribute name="householdVehicleCountV1" class="java.lang.Integer">2</attribute></attributes>
+            </household>
+            <household id="h2"><members><personId refId="p3"/></members>
+              <attributes><attribute name="householdVehicleCountV1" class="java.lang.Integer">0</attribute></attributes>
+            </household>
+        </households>""")
+    with gzip.open(archive / "output_network.xml.gz", "wt") as file:
+        file.write('<network><links><link id="1" length="1000"/><link id="2" length="500"/></links></network>')
+    # The technical BEV owner drives petrol only. The other driver uses both cars.
+    legs = pd.read_csv(archive / "output_legs.csv.gz", sep=";")
+    legs.loc[legs.person == "p2", "mode"] = "car"
+    legs.to_csv(archive / "output_legs.csv.gz", sep=";", index=False)
+    write_car_events(archive, [
+        ("p1", "p2:car:0", 10, "2", ["1"], 20), ("p1", "p2:car:0", 30, "1", ["2"], 40),
+        ("p2", "p2:car:0", 40, "2", [], 41), ("p2", "p1:car:0", 45, "2", ["1"], 50),
+    ])
+    values = dict(compute_stage.DEFAULTS, output_path=str(tmp_path / "output"))
+    stages = {compute_stage.MUNICIPALITIES_STAGE: indicators_archive.municipalities(),
+              compute_stage.REGIOSTAR_STAGE: indicators_archive.regiostar()}
+    compute_stage.execute(_Context(tmp_path, values, stages))
+    stage = tmp_path / "stage"
+    long = pd.read_csv(stage / compute_stage.LONG_FILE_NAME, keep_default_na=False)
+    assert _value(long, "CI11", "bev") == 50
+    assert _value(long, "CI11", "bev", dimension="sex", group="m") == 0
+    assert _value(long, "CI12") == 0
+    report = json.loads((stage / compute_stage.REPORT_FILE_NAME).read_text())
+    assert report["counts"]["c1"]["resident_meters_by_type"] == {"car_petrol": 1500, "car_bev": 1000}
+    assert report["counts"]["c1"]["drivers_using_multiple_cars"] == 1
+
+
+@pytest.mark.parametrize("second,reason", [
+    (("B", "v_default", 21, "2", ["1"], 25), "default_car"),
+    (("B", "absent", 21, "2", ["1"], 25), "absent"),
+    (("X", "v_petrol", 21, "2", ["1"], 25), "household"),
+    (("B", "v_petrol", 15, "2", ["1"], 25), "overlap"),
+    (("B", "v_petrol", 21, "1", ["2"], 25), "link"),
+])
+def test_c1_refuses_invalid_handover(tmp_path, second, reason):
+    archive = write_archive(tmp_path, handover=True)
+    write_car_events(archive, [("A", "v_petrol", 10, "1", ["2"], 20), second])
+    with pytest.raises(ValueError, match=reason):
+        traffic.reconcile_c1_events(archive)
+
+
+@pytest.mark.parametrize("file,old,new,reason", [
+    ("households", ">1</attribute>", ">2</attribute>", "householdVehicleCountV1"),
+    ("persons", "B;17;35;yes", "B;17;35;no", "ineligible"),
+    ("persons", "B;17;35;yes;all", "B;17;35;yes;none", "ineligible"),
+    ("events", 'time="86701" type="entered link"', 'time="nan" type="entered link"', "time"),
+    ("events", 'type="arrival" link="1" person="B"', 'type="other" link="1" person="B"', "unfinished.*B"),
+    ("vehicles", ">petrol (4S)</attribute>", "></attribute>", "HBEFA"),
+    ("events", "</events>", '<event type="householdVehicleUnresolved" time="90000" '
+     'vehicle="v_petrol" person="B" reason="waitingForOrder"/></events>', "waitingForOrder"),
+])
+def test_c1_refuses_incomplete_stock_or_execution(tmp_path, file, old, new, reason):
+    archive = write_archive(tmp_path, handover=True)
+    path = archive / f"output_{file}.{'csv' if file == 'persons' else 'xml'}.gz"
+    with gzip.open(path, "rt") as source:
+        original = source.read()
+    assert old in original
+    with gzip.open(path, "wt") as target:
+        target.write(original.replace(old, new))
+    with pytest.raises(ValueError, match=reason):
+        traffic.reconcile_c1_events(archive)
+
+
+def test_c1_reports_resource_wait_separately_from_traffic_and_standstill(tmp_path):
+    archive = write_archive(tmp_path, handover=True)
+    path = archive / "output_events.xml.gz"
+    with gzip.open(path, "rt") as source:
+        original = source.read()
+    marker = '<event time="86700" type="vehicle enters traffic"'
+    assert marker in original
+    with gzip.open(path, "wt") as target:
+        target.write(original.replace(marker,
+            '<event type="householdVehicleReady" vehicle="v_petrol" person="B" time="86699" '
+            'requestTime="86279" resourceWait="420"/>\n' + marker))
+    execution = traffic.reconcile_c1_events(archive)
+    assert execution.summary["resource_wait_s"] == 420
+    assert execution.summary["delayed_requests"] == 1
+    assert execution.legs.loc[execution.legs.person.eq("B"), "standstill_s"].item() == 900
+
+
+def test_c1_counts_members_who_travel_outside_and_requires_their_inventory(tmp_path):
+    archive = write_archive(tmp_path, handover=True)
+    path = archive / "output_persons.csv.gz"
+    persons = pd.read_csv(path, sep=";")
+    persons.loc[persons.person == "B", "isOutside"] = True
+    persons.to_csv(path, sep=";", index=False)
+    assert traffic.reconcile_c1_events(archive).summary["one_car_households_multiple_drivers"] == 1
+    (archive / "output_config.xml").write_text(
+        '<config><module name="braunschweigHouseholdVehicles"/></config>')
+    (archive / "output_households.xml.gz").rename(archive / "omitted.gz")
+    with pytest.raises(ValueError, match="inventory"):
+        traffic.reconcile_c1_events(archive, allow_legacy=True)
+
+
+def test_c1_counts_idle_stock_without_inventing_a_driver(tmp_path):
+    archive = write_archive(tmp_path, handover=True)
+    write_car_events(archive, [])
+    execution = traffic.reconcile_c1_events(archive)
+    assert execution.legs.empty
+    assert execution.summary["unused_cars"] == 1
+    assert execution.summary["eligible_non_drivers"] == 2
+    assert execution.summary["default_car_distance_share"] is None
 
 
 def test_income_quintiles_keep_households_together_and_never_rank_an_unknown_income():
@@ -114,11 +307,59 @@ def test_income_quintiles_keep_households_together_and_never_rank_an_unknown_inc
 
 
 def test_the_setting_defaults_of_the_catalogue_are_those_of_the_stage():
+    # Every config key of both stages has a catalogue entry under its exact name, with the code's default
+    # (None = no default); a renamed key or a changed default cannot leave the partners' Excel view stale.
     settings = catalogue_module.load()["settings"]
-    shared = [key for key in settings if key in compute_stage.DEFAULTS]
-    assert len(shared) >= 8
-    for key in shared:
-        assert settings[key]["default"] == compute_stage.DEFAULTS[key], key
+    code = {}
+    for stage in (compute_stage, climate_stage):
+        context = _ConfigureContext()
+        stage.configure(context)
+        code.update({key: default[0] if default else None for key, default in context.options.items()
+                     if key.startswith("indicators_")})
+    keys = {key for key in settings if key.startswith("indicators_")}
+    assert keys == set(code)
+    for key in keys:
+        assert settings[key]["default"] == code[key], key
+
+
+def test_the_core_set_is_the_owner_selection_and_reaches_the_excel_view(tmp_path):
+    # Owner decision E1 of 2026-12-11 (ADR-0221): all entries stay, these twelve lead the report.
+    catalogue = catalogue_module.load()
+    assert catalogue_module.core_ids(catalogue) == {"US01", "US07", "US12", "MB03", "MB04", "MB05", "MB16",
+                                                     "MB17", "TS01", "CI02", "CI07", "CI11"}
+    assert len(catalogue["indicators"]) == 51
+    rows = {row["ID"]: row["Kernset"] for row in catalogue_module.indicator_rows(catalogue)}
+    assert rows["CI02"] == "ja" and rows["CI01"] == "nein"
+
+
+class _ConfigureContext:
+    """Records the options a stage declares in configure() with their defaults."""
+
+    def __init__(self):
+        self.options = {}
+
+    def stage(self, name):
+        return None
+
+    def config(self, key, *default):
+        self.options[key] = default
+
+
+def test_the_climate_stage_defaults_to_the_owner_chosen_co2_quantity():
+    # Owner decision E2 of 2026-12-11 (ADR-0221): CO2_rep for the CO2 rows; FC_MJ is the energy column.
+    context = _ConfigureContext()
+    climate_stage.configure(context)
+    assert context.options[climate_stage.KEY_CO2] == ("CO2_rep",)
+    assert context.options[climate_stage.KEY_ENERGY] == ("FC_MJ",)
+    # Which air pollutants are reported is not decided: no default, so a run must name them.
+    assert context.options[climate_stage.KEY_AIR] == ()
+
+
+def test_the_bisko_factor_table_holds_the_owner_chosen_2024_factors():
+    # Owner decision E3 of 2026-12-11 (ADR-0221); values of the BISKO method paper, 7th ed. (Tabellen 6 and 10).
+    path = Path(__file__).resolve().parents[1] / "eqasim-data/data/braunschweig/climate/bisko_wtw_factors_2024.csv"
+    factors = pd.read_csv(path).set_index("energy_carrier")["factor_t_co2e_per_mwh"]
+    assert factors.to_dict() == {"petrol": 0.336, "diesel": 0.339, "electricity_federal_grid_mix": 0.420}
 
 
 def test_the_gradient_check_uses_only_reliable_municipality_rows():
@@ -145,7 +386,9 @@ def test_the_gradient_check_uses_only_reliable_municipality_rows():
 
 
 @pytest.mark.parametrize("defect", ["status", "source", "hypothesis", "unsourced_hypothesis",
-                                    "mechanism", "confounder", "crosswalk"])
+                                    "mechanism", "confounder", "crosswalk", "crosswalk_source",
+                                    "frame_target", "frame_role", "frame_source", "contract_status",
+                                    "contract_column", "core_flag"])
 def test_a_defective_catalogue_is_refused(defect):
     catalogue = copy.deepcopy(catalogue_module.load())
     if defect == "status":
@@ -162,6 +405,22 @@ def test_a_defective_catalogue_is_refused(defect):
     elif defect == "confounder":
         # A confounder pointing at a hypothesis that was renumbered or removed.
         catalogue["confounders"][0]["hypotheses"] = ["H99"]
+    elif defect == "crosswalk_source":
+        catalogue["framework_crosswalk"][-1]["source_key"] = "NO_SUCH_SOURCE"
+    elif defect == "frame_target":
+        # A frame row naming a group or indicator that was renamed or removed.
+        catalogue["overarching_frame"][0]["applies_to"] = "land_use"
+    elif defect == "frame_role":
+        catalogue["overarching_frame"][0]["asi_roles"] = ["reduce"]
+    elif defect == "frame_source":
+        catalogue["overarching_frame"][0]["sources"] = ["NO_SUCH_SOURCE"]
+    elif defect == "contract_status":
+        catalogue["export_contract"]["columns"][0]["status"] = "done"
+    elif defect == "contract_column":
+        del catalogue["export_contract"]["columns"][0]["standard"]
+    elif defect == "core_flag":
+        # A quoted "yes" would read as true in a careless check and mark an entry by accident.
+        catalogue["indicators"][0]["core"] = "yes"
     else:
         catalogue["literature_crosswalk"].append({"source": "x", "name": "y"})
     with pytest.raises(ValueError, match="catalogue.yml is invalid"):
@@ -177,23 +436,234 @@ def test_code_and_catalogue_cannot_drift():
         catalogue_module.check_coverage(catalogue, computed_ids | {"CI01"})
 
 
-def test_the_climate_stage_scales_per_resident_values_and_names_its_pollutants(tmp_path):
-    summary = {"pollutants": {
-        "CO2_rep": {"total_kg": 2000.0, "gram_per_vehicle_km": 150.0},
-        "FC_MJ": {"total_kg": 30.0, "gram_per_vehicle_km": 2.5},
-        "NOx": {"total_kg": 10.0, "gram_per_vehicle_km": 0.3},
-    }}
-    values = {climate_stage.KEY_CO2: "CO2_rep", climate_stage.KEY_ENERGY: "FC_MJ", climate_stage.KEY_AIR: ["NOx"]}
-    stages = {climate_stage.COMPUTE_STAGE: {"residents": 500, "residents_scaled": 1000.0},
-              climate_stage.EMISSIONS_STAGE: {"summary": summary}}
-    climate_stage.execute(_Context(tmp_path, values, stages))
+_PER_LINK = """linkId,CO2_rep,FC_MJ,NOx,PM2_5
+a1,200000,3600,1000,1
+a2,600000,3600,2000,1
+b1,400000,7200,3000,1
+x,800000,14400,4000,1
+"""
+
+# a1, a2 and n start in municipality A (2 km2), b1 in B (0.5 km2); x lies outside the territory.
+_LINK_ZONES = """link,study_area,kreis,gemeinde,grid_1km,regiostar7
+a1,study_area,03101,03101000,gA,72
+a2,study_area,03101,03101000,gA,72
+n,study_area,03101,03101000,gA2,72
+b1,study_area,03151,03151001,gB,77
+x,unassigned,unassigned,unassigned,unassigned,unassigned
+"""
+
+_ZONE_AREAS = """zone_system,zone_id,area_km2
+study_area,study_area,2.5
+gemeinde,03101000,2.0
+gemeinde,03151001,0.5
+kreis,03101,2.0
+kreis,03151,0.5
+regiostar7,72,2.0
+regiostar7,77,0.5
+"""
+
+
+_SUMMARY = {"pollutants": {
+    "CO2_rep": {"total_kg": 2000.0, "before_24h_kg": 2000.0, "gram_per_vehicle_km": 150.0, "unit_total": "kg"},
+    "FC_MJ": {"total_kg": 30.0, "before_24h_kg": 28.8, "gram_per_vehicle_km": 2.5, "unit_total": "GJ"},
+    "NOx": {"total_kg": 10.0, "before_24h_kg": 10.0, "gram_per_vehicle_km": 0.3, "unit_total": "kg"},
+}}
+
+
+# FC_MJ in MJ per vehicle type; 18000 + 7200 + 3600 + 1200 = 30000 MJ, the summary's 30 "kg".
+_PER_VEHICLE_TYPE = """vehicleType,pollutant,value
+car_petrol,FC_MJ,18000
+car_diesel,FC_MJ,7200
+car_petrol_small,FC_MJ,3600
+car_bev,FC_MJ,1200
+mystery_type,FC_MJ,0
+car_petrol,CO2_rep,900000
+"""
+
+_LOOKUPS = {"types": [{"type_id": "car_petrol", "technology": "petrol (4S)"},
+                      {"type_id": "car_petrol_small", "technology": "petrol (4S)"},
+                      {"type_id": "car_diesel", "technology": "diesel"},
+                      {"type_id": "car_bev", "technology": "electricity"}]}
+
+
+def _gemeinde_long(rows):
+    """A compute-stage long table of reliable municipality rows ``(indicator_id, zone_id, value)``."""
+    frame = pd.DataFrame(rows, columns=["indicator_id", "zone_id", "value"])
+    frame["qualifier"], frame["zone_system"], frame["group_dimension"], frame["group_value"] = "", "gemeinde", "all", "all"
+    frame["unit"], frame["low_sample"] = "", False
+    for column in ("numerator", "denominator", "n_persons_sample"):
+        frame[column] = np.nan
+    return frame[aggregate_module.LONG_COLUMNS]
+
+
+def _climate_context(tmp_path, per_link, link_zones, zone_areas, compute_long):
+    """A climate-stage context over hand-made emission and compute-stage outputs."""
+    values = {climate_stage.KEY_CO2: "CO2_rep", climate_stage.KEY_ENERGY: "FC_MJ", climate_stage.KEY_AIR: ["NOx"],
+              climate_stage.KEY_MAX_RELATIVE_DIFFERENCE: climate_stage.DEFAULT_MAX_RELATIVE_DIFFERENCE}
+    stages = {climate_stage.COMPUTE_STAGE: {"residents": 500, "residents_scaled": 1000.0,
+                                            "long_path": "indicators_long.csv.gz",
+                                            "link_zones_path": "link_zones.csv.gz", "zone_areas_path": "zone_areas.csv"},
+              climate_stage.EMISSIONS_STAGE: {"summary": copy.deepcopy(_SUMMARY)},
+              # A per-link file name the code cannot guess: it must take the name from the events result.
+              climate_stage.EVENTS_STAGE: {"files": {"per_vehicle_type": "emissions_per_vehicle_type.csv",
+                                                     "per_link": "per_link_named_by_events.csv"}},
+              climate_stage.INPUTS_STAGE: {"lookups": copy.deepcopy(_LOOKUPS)}}
+    context = _Context(tmp_path, values, stages)
+    compute_dir = Path(context.path(climate_stage.COMPUTE_STAGE))
+    pd.read_csv(io.StringIO(link_zones), dtype=str).to_csv(compute_dir / "link_zones.csv.gz", index=False)
+    (compute_dir / "zone_areas.csv").write_text(zone_areas, encoding="utf-8")
+    compute_long.to_csv(compute_dir / "indicators_long.csv.gz", index=False)
+    per_link_file = Path(context.path(climate_stage.EVENTS_STAGE)) / "per_link_named_by_events.csv"
+    per_link_file.write_text(per_link, encoding="utf-8")
+    (per_link_file.parent / "emissions_per_vehicle_type.csv").write_text(_PER_VEHICLE_TYPE, encoding="utf-8")
+    return context, values, per_link_file
+
+
+# unit_case: "units_named" = the summary as braunschweig.emissions.summary writes it (unit_total per
+# pollutant); the others must be refused instead of labelling a value with a wrong unit.
+@pytest.mark.parametrize("unit_case", ["units_named", "unit_missing", "energy_as_air", "non_mass_unit",
+                                       "energy_unit"])
+def test_the_climate_stage_scales_per_resident_values_and_names_its_pollutants(tmp_path, unit_case):
+    context, values, per_link_file = _climate_context(tmp_path, _PER_LINK, _LINK_ZONES, _ZONE_AREAS,
+                                                      _gemeinde_long([]))
+    summary = context.stages[climate_stage.EMISSIONS_STAGE]["summary"]["pollutants"]
+    if unit_case == "energy_as_air":
+        values[climate_stage.KEY_AIR] = ["NOx", "FC_MJ"]
+        with pytest.raises(ValueError, match="FC_MJ"):
+            climate_stage.execute(context)
+        return
+    refused = {"unit_missing": ("CO2_rep", None), "non_mass_unit": ("NOx", "thousand particles"),
+               "energy_unit": ("FC_MJ", "kg")}
+    if unit_case in refused:
+        name, unit = refused[unit_case]
+        if unit is None:
+            del summary[name]["unit_total"]
+        else:
+            summary[name]["unit_total"] = unit
+        with pytest.raises(ValueError, match=name):
+            climate_stage.execute(context)
+        return
+    climate_stage.execute(context)
     long = pd.read_csv(tmp_path / "stage" / climate_stage.LONG_FILE_NAME, keep_default_na=False,
                        dtype={"zone_id": str, "qualifier": str})
+    report = json.loads((tmp_path / "stage" / climate_stage.REPORT_FILE_NAME).read_text(encoding="utf-8"))
     assert _value(long, "CI01", "CO2_rep") == pytest.approx(2.0)
-    # The sample count (500) must not be used: per resident divides by the scaled 1000.
-    assert _value(long, "CI03", "territorial_per_resident") == pytest.approx(2.0)
+    # CI03 is territorial: the CI14 study-area CO2 (a1 + a2 + b1 = 1200 kg; x lies outside) over the
+    # scaled 1000 residents, never the whole-network 2000 kg nor the sample count (500).
+    assert _value(long, "CI03", "territorial_per_resident") == pytest.approx(1.2)
     assert _value(long, "CI05", "NOx/per_resident") == pytest.approx(10.0)
     assert _value(long, "CI06", "FC_MJ") == pytest.approx(2.5)
+    # CI15: 30 "kg" of FC_MJ = 30000 MJ = 8.33 MWh, whole network.
+    assert _value(long, "CI15", "FC_MJ") == pytest.approx(30000 / 3600)
+    # CI15 by technology: petrol 18000 + 3600 MJ = 6 MWh, diesel 7200 MJ = 2 MWh, electricity 1200 MJ;
+    # a type unknown to the pre-check carries no energy here (the summary refuses one with energy) and is
+    # only counted.
+    assert _value(long, "CI15", "FC_MJ/petrol (4S)") == pytest.approx(6.0)
+    assert _value(long, "CI15", "FC_MJ/diesel") == pytest.approx(2.0)
+    assert _value(long, "CI15", "FC_MJ/electricity") == pytest.approx(1200 / 3600)
+    assert not long["qualifier"].str.endswith("/unknown").any()
+    by_technology = report["energy_by_technology"]
+    assert by_technology["unknown_vehicle_types_without_energy"] == ["mystery_type"]
+    assert by_technology["sum_over_technologies_mwh"] == pytest.approx(by_technology["summary_total_mwh"])
+    assert report["units"]["checked"] == {"CO2_rep": "kg", "NOx": "kg", "FC_MJ": "GJ"}
+    assert report["per_link"]["file"].endswith("per_link_named_by_events.csv")
+    # CI14 (hand-computed from _PER_LINK): grams -> t (CO2), MJ -> MWh, grams -> kg (NOx); x is outside.
+    expected = {
+        ("CO2_rep", "gemeinde", "03101000"): 0.8, ("CO2_rep", "gemeinde", "03151001"): 0.4,
+        ("CO2_rep", "study_area", "study_area"): 1.2, ("CO2_rep", "kreis", "03151"): 0.4,
+        ("FC_MJ", "gemeinde", "03101000"): 2.0, ("FC_MJ", "study_area", "study_area"): 4.0,
+        ("NOx", "gemeinde", "03151001"): 3.0, ("NOx", "study_area", "study_area"): 6.0,
+        # Density in t per km2: 0.8 / 2.0, 0.4 / 0.5, 1.2 / 2.5, and 0.8 on the 1 km2 grid cell gA.
+        ("CO2_rep/per_km2", "gemeinde", "03101000"): 0.4, ("CO2_rep/per_km2", "gemeinde", "03151001"): 0.8,
+        ("CO2_rep/per_km2", "study_area", "study_area"): 0.48, ("CO2_rep/per_km2", "grid_1km", "gA"): 0.8,
+    }
+    for (qualifier, system, zone), value in expected.items():
+        assert _value(long, "CI14", qualifier, system=system, zone=zone) == pytest.approx(value), (qualifier, zone)
+    ci14 = long[long["indicator_id"] == "CI14"]
+    assert "unassigned" not in set(ci14["zone_id"]) and not ci14["qualifier"].str.startswith("PM2_5").any()
+    per_link = report["per_link"]
+    assert per_link["counts"] == {"links_in_emission_file": 4, "links_matched": 4, "links_outside_territory": 1}
+    co2 = per_link["pollutants"]["CO2_rep"]
+    assert co2["study_area_kg"] == pytest.approx(1200.0) and co2["all_links_kg"] == pytest.approx(2000.0)
+    assert co2["summary_before_24h_kg"] == pytest.approx(2000.0)
+    assert report["ci03"]["territorial_up_to_24h_kg"] == pytest.approx(1200.0)
+    assert report["ci03"]["whole_network_total_kg"] == pytest.approx(2000.0)
+    # A link of the emission file that the network does not know is a broken join key, never dropped.
+    # Guards the emission chain makes unreachable: a type with energy unknown to the pre-check, or no
+    # pre-check at all, stops the stage instead of writing an unknown row or a total only.
+    vehicle_type_file = Path(context.path(climate_stage.EVENTS_STAGE)) / "emissions_per_vehicle_type.csv"
+    vehicle_type_file.write_text(_PER_VEHICLE_TYPE.replace("mystery_type,FC_MJ,0", "mystery_type,FC_MJ,1200"),
+                                 encoding="utf-8")
+    with pytest.raises(ValueError, match="mystery_type"):
+        climate_stage.execute(context)
+    vehicle_type_file.write_text(_PER_VEHICLE_TYPE, encoding="utf-8")
+    lookups = context.stages[climate_stage.INPUTS_STAGE]["lookups"]
+    context.stages[climate_stage.INPUTS_STAGE]["lookups"] = None
+    with pytest.raises(ValueError, match="no lookup pre-check"):
+        climate_stage.execute(context)
+    context.stages[climate_stage.INPUTS_STAGE]["lookups"] = lookups
+    per_link_file.write_text(_PER_LINK + "zz,1,1,1,1\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="zz"):
+        climate_stage.execute(context)
     values[climate_stage.KEY_AIR] = ["PM2_5"]
     with pytest.raises(ValueError, match="PM2_5"):
-        climate_stage.execute(_Context(tmp_path, values, stages))
+        climate_stage.execute(context)
+
+
+def test_the_climate_stage_follows_the_settlement_type_column_of_the_link_zones(tmp_path):
+    # a1 starts in a unit of type 1 (0.5 km2), b1 in type 2 (0.25 km2), a2 and n in no unit, x outside the territory.
+    link_zones = """link,study_area,kreis,gemeinde,grid_1km,regiostar7,settlement_type
+a1,study_area,03101,03101000,gA,72,1
+a2,study_area,03101,03101000,gA,72,outside_settlement_units
+n,study_area,03101,03101000,gA2,72,outside_settlement_units
+b1,study_area,03151,03151001,gB,77,2
+x,unassigned,unassigned,unassigned,unassigned,unassigned,unassigned
+"""
+    zone_areas = _ZONE_AREAS + "settlement_type,1,0.5\nsettlement_type,2,0.25\n"
+    context, _, _ = _climate_context(tmp_path, _PER_LINK, link_zones, zone_areas, _gemeinde_long([]))
+    climate_stage.execute(context)
+    long = pd.read_csv(tmp_path / "stage" / climate_stage.LONG_FILE_NAME, keep_default_na=False,
+                       dtype={"zone_id": str, "qualifier": str})
+    system = "settlement_type"
+    # CO2: a1 0.2 t, b1 0.4 t, the outside class a2 0.6 t; per km2 0.2 / 0.5 and 0.4 / 0.25.
+    assert _value(long, "CI14", "CO2_rep", system=system, zone="1") == pytest.approx(0.2)
+    assert _value(long, "CI14", "CO2_rep", system=system, zone="outside_settlement_units") == pytest.approx(0.6)
+    assert _value(long, "CI14", "CO2_rep/per_km2", system=system, zone="2") == pytest.approx(1.6)
+    # The outside class has no area: its totals are written, a density row is not (and nothing raises).
+    density = long[(long["zone_system"] == system) & (long["qualifier"] == "CO2_rep/per_km2")]
+    assert set(density["zone_id"]) == {"1", "2"}
+
+
+def test_the_climate_stage_checks_the_hypotheses_the_compute_stage_cannot(tmp_path, monkeypatch):
+    # 22 municipalities with one link each; CO2 falls with density US01 except for one swapped
+    # adjacent pair, so the hand-computed Spearman rho is -(1 - 6 * 2 / (n (n^2 - 1))).
+    n = 22
+    zones = [f"0310{index:04d}" for index in range(n)]
+    co2_tonnes = [100.0 - index for index in range(n)]
+    co2_tonnes[0], co2_tonnes[1] = co2_tonnes[1], co2_tonnes[0]
+    per_link = "linkId,CO2_rep,FC_MJ,NOx\n" + "".join(
+        f"l{index},{tonnes * 1e6},3600,1000\n" for index, tonnes in enumerate(co2_tonnes))
+    link_zones = "link,study_area,kreis,gemeinde,grid_1km,regiostar7\n" + "".join(
+        f"l{index},study_area,03101,{zone},g{index},72\n" for index, zone in enumerate(zones))
+    zone_areas = ("zone_system,zone_id,area_km2\nstudy_area,study_area,22\nkreis,03101,22\nregiostar7,72,22\n"
+                  + "".join(f"gemeinde,{zone},1.0\n" for zone in zones))
+    # The compute stage produced US01 and MB17: H01 (US01 -> MB17) is its own and must not be repeated.
+    compute_long = _gemeinde_long([("US01", zone, float(index)) for index, zone in enumerate(zones)]
+                                  + [("MB17", zone, float(index)) for index, zone in enumerate(zones)])
+    catalogue = copy.deepcopy(catalogue_module.load())
+    catalogue["hypotheses"].append({"id": "HX", "explanatory": "US01", "outcome": "CI14:CO2_rep",
+                                    "expected_sign": "-", "mechanism": "mechanistic"})
+    monkeypatch.setattr(catalogue_module, "load", lambda: catalogue)
+    context, _, _ = _climate_context(tmp_path, per_link, link_zones, zone_areas, compute_long)
+    result = climate_stage.execute(context)
+    relations = pd.read_csv(tmp_path / "stage" / result["relations_path"]).set_index("hypothesis_id")
+    report = json.loads((tmp_path / "stage" / climate_stage.REPORT_FILE_NAME).read_text(encoding="utf-8"))
+    assert list(relations.columns) == relations_module.COLUMNS[1:]
+    assert relations.loc["HX", "status"] == "computed" and relations.loc["HX", "n_municipalities"] == n
+    assert relations.loc["HX", "spearman_rho"] == pytest.approx(-(1 - 6 * 2 / (n * (n ** 2 - 1))))
+    assert str(relations.loc["HX", "observed_sign_matches"]) == "True"
+    assert "H01" not in relations.index
+    for hypothesis in ("H09", "H10"):  # CI07 does not exist yet: honest, not invented
+        assert relations.loc[hypothesis, "status"] == "indicator_missing"
+        assert report["relations"]["status"][hypothesis] == "indicator_missing"
+    assert report["relations"]["status"]["HX"] == "computed"

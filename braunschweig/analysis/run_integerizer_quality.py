@@ -34,10 +34,11 @@ def main(argv=None) -> int:
     args = _parse(argv)
     tiers = [t.strip() for t in args.tiers.split(",") if t.strip()]
     zones = zone_feasibility.classify_zones(args.work_dir)
+    roundings = zone_feasibility.classify_simultaneous_roundings(args.work_dir)
     error_long = cell_error.cell_error_table(
         args.work_dir, args.mid_dir, random_seed=args.random_seed, tiers=tiers,
         employment_grid=args.employment_grid, weekend=args.weekend)
-    outputs = report.build_outputs(error_long, zones)
+    outputs = report.build_outputs(error_long, zones, roundings=roundings)
     report.write_report(outputs, args.output_dir)
     logger.info("[integerizer_quality] wrote report to %s/integerizer_quality/", args.output_dir)
     return 0

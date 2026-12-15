@@ -77,6 +77,8 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.analysis.popsim_validation.run_popsim_control_validation",
     "braunschweig.analysis.run_integerizer_quality",
     "braunschweig.analysis.run_education_validation",
+    # The cache lookup of the education gate and loader (aliased stage names).
+    "braunschweig.analysis.synpp_cache",
     "braunschweig.analysis.dashboard.build_dashboard",
     "braunschweig.analysis.stuck_agents",
     # The rest of the import closure: modules the sub-analyses import, whose code this
@@ -117,7 +119,10 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.data.census.households_type",
     "braunschweig.data.census.population",
     "braunschweig.data.cordon.network",
+    # Fleet evaluation uses the canonical catalogue fuel mapping and its imports.
+    "braunschweig.data.kba.feasible_fuels",
     "braunschweig.data.kba.fleet_tables",
+    "braunschweig.data.kba.hsn_tsn",
     "braunschweig.data.mid.reference_tables",
     "braunschweig.data.mid.school_distance",
     "braunschweig.data.mid.status_by_hhtype",
@@ -167,6 +172,7 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.popsim.zensus_employment_age",
     "braunschweig.population.socioprofessional_class",
     "braunschweig.synthesis.portal_trips.config_keys",
+    "braunschweig.synthesis.vehicles.power",
     "data.hts.entd.cleaned",
     "data.hts.hts",
     "synthesis.population.matched",
@@ -301,7 +307,44 @@ def execute(context):
                 str(context.config(KEY_MINOR_EMP_MAX_RATE))]
         if context.config(KEY_MINOR_EMP_RAISE):
             argv.append("--minor-employment-raise")
-        R.run(R._parse_args(argv))
+        # Student entries (ADR-0211): the popsim stage writes their targets into its stage directory
+        # in the synpp working directory, which --run-output-dir does not cover, so the suite names
+        # the file. Without it the student fit is skipped and education_18plus stays in the universe
+        # fit although the student entries replaced it. Only PopulationSim runs have student entries.
+        if is_popsim:
+            student_targets, reason = None, "working_directory not set (analysis_working_directory)"
+            if working_directory and not Path(working_directory).is_dir():
+                reason = f"analysis_working_directory {working_directory} is not a directory"
+            elif working_directory:
+                student_targets, reason = R.student_targets_candidate(
+                    R.popsim_stage_directories(working_directory, recursive=False))
+                if student_targets is None:
+                    reason += f" in {working_directory}"
+                elif not student_targets.is_file():
+                    student_targets, reason = None, (
+                        f"no {R.STUDENT_TARGETS_FILE} in {student_targets.parent} "
+                        "(expected when the run has no student entry)")
+            if student_targets is not None:
+                LOGGER.info("[analysis_suite] population_validation: student targets %s", student_targets)
+                argv += ["--student-targets", str(student_targets)]
+            else:
+                LOGGER.warning("[analysis_suite] population_validation.student_fit: SKIPPED (%s)", reason)
+                summary["skipped"].append({"analysis": "population_validation.student_fit", "reason": reason})
+        report = R.run(R._parse_args(argv))
+        # The validation catches a failing student fit itself (it logs the error and reports None, or
+        # an empty list for a fit without cells), so the suite names it: the targets were given, yet
+        # the report carries no student fit.
+        if (is_popsim and student_targets is not None and isinstance(report, dict)
+                and not report.get("student_participation_fit")):
+            kept = report.get("education_18plus_kept_without_steering") or 0
+            error = ("the student targets were given but the fit has no rows; see the population_validation "
+                     "log (it needs the realised trips and P_TAET on the persons table)")
+            if kept:
+                error += (f"; {kept} education_18plus row(s) stay in participation_universe_fit.csv "
+                          "although that control did not steer the run (report.json: "
+                          "education_18plus_kept_without_steering)")
+            LOGGER.error("[analysis_suite] population_validation.student_fit: FAILED: %s", error)
+            summary["failed"].append({"analysis": "population_validation.student_fit", "error": error})
     _run(summary, "population_validation",
          context.config(KEY_POPULATION_VALIDATION), True, "", _pop)
 
@@ -355,21 +398,29 @@ def execute(context):
     # education_validation uniquely reads synpp CACHE stage pickles (named
     # "<stage>__<hash>.p"), not the output dir. Gate on the cache dir existing AND
     # carrying the stages education loads, so an unset/stale/incomplete cache SKIPS
-    # cleanly (loud, with the missing stage named) instead of failing red.
-    edu_required_stages = (
-        "braunschweig.synthesis.locations.education_gravity",
-        "braunschweig.data.schools.facilities",
-        "synthesis.population.spatial.home.locations",
-    )
-    if not (bool(working_directory) and Path(working_directory).is_dir()):
-        edu_ready = False
+    # cleanly (loud, with the missing stage named) instead of failing red. The gate
+    # resolves each required stage as the loader does (synpp_cache: the requested name
+    # or its configs/base_bs.yml alias; the PopulationSim configs alias the home stage
+    # to braunschweig.synthesis.locations.home_cell, which a name-only glob missed).
+    # It runs only when the analysis is on, and an error while resolving (e.g. an
+    # unreadable config) becomes the named skip reason: like a failing sub-analysis,
+    # the gate must never abort the suite before the stuck analysis and the dashboard.
+    edu_ready, edu_reason = False, ""
+    if not context.config(KEY_EDUCATION_VALIDATION):
+        pass  # _run records the flag-off skip
+    elif not (bool(working_directory) and Path(working_directory).is_dir()):
         edu_reason = "working_directory not set (analysis_working_directory)"
     else:
-        edu_missing = [s for s in edu_required_stages
-                       if not list(Path(working_directory).glob(f"{s}__*.p"))]
-        edu_ready = not edu_missing
-        edu_reason = ("" if edu_ready
-                      else f"education cache incomplete (missing {edu_missing[0]} pickle)")
+        try:
+            from braunschweig.analysis.run_education_validation import REQUIRED_STAGES as edu_required_stages
+            from braunschweig.analysis.synpp_cache import find_cached_stage
+            edu_unresolved = [reason for path, reason in (find_cached_stage(working_directory, s)
+                                                          for s in edu_required_stages)
+                              if path is None]
+            edu_ready = not edu_unresolved
+            edu_reason = "" if edu_ready else f"education cache not usable ({edu_unresolved[0]})"
+        except Exception as exc:  # noqa: BLE001 - a gate error is a named skip, never an aborted suite
+            edu_reason = f"education cache lookup failed: {type(exc).__name__}: {exc}"
     def _edu():
         from braunschweig.analysis import run_education_validation as R
         R.main(["--working-directory", str(working_directory),

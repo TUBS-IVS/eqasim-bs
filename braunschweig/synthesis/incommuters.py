@@ -618,7 +618,7 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
                             site_floor_shares=None, night_days_enabled=False, morning_departure_reference=None,
                             night_min_home_stay_s=_night_return.DEFAULT_MIN_HOME_STAY_S,
                             night_max_unplaced_share=_night_return.DEFAULT_MAX_UNPLACED_SHARE,
-                            day_reference=None, day_seed=None):
+                            kba_bev_only=True, day_reference=None, day_seed=None):
     """Assemble every in-commuter frame.
 
     Returns a dict with keys persons, trips, activities, locations, vehicles,
@@ -1535,7 +1535,7 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
     if data_path is not None:
         vehicle_types, vehicles = build_incommuter_fleet(
             person_ids, modes, orig_ars, donors["economic_status"].to_numpy(),
-            persons["age"].to_numpy(dtype=float), data_path, rng)
+            persons["age"].to_numpy(dtype=float), data_path, rng, kba_bev_only=kba_bev_only)
     else:
         vehicle_types = pd.DataFrame(columns=["type_id", "length", "width", "mode",
                                               "hbefa_cat", "hbefa_tech", "hbefa_size",
@@ -2482,7 +2482,8 @@ def _incommuter_kreis_ags5(orig_ars):
     return np.array([str(a)[:5] for a in orig_ars])
 
 
-def build_incommuter_fleet(person_ids, modes, orig_ars, economic_status, ages, data_path, rng):
+def build_incommuter_fleet(person_ids, modes, orig_ars, economic_status, ages, data_path, rng,
+                           *, kba_bev_only=True):
     """Draw cross-cordon in-commuter cars from the German NDS fleet (Task F6).
 
     Replaces the legacy single hardcoded ``Gazole/euro6`` row: each car-mode
@@ -2564,7 +2565,7 @@ def build_incommuter_fleet(person_ids, modes, orig_ars, economic_status, ages, d
     # expected at ~100% national fallback -- the label keeps its fallback-rate log
     # distinguishable from the residents' one.
     _fleet_result = fleet.sample_fleet(
-        df_cars, data_path, random_seed=fleet_seed,
+        df_cars, data_path, random_seed=fleet_seed, kba_bev_only=kba_bev_only,
         population_label="in-commuters (origin outside ZGB)")
     if len(_fleet_result) == 3:
         df_spec, df_vehicle_types, _ = _fleet_result
@@ -2706,6 +2707,7 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.synthesis.vehicles.age_income",
     "braunschweig.synthesis.vehicles.fleet_validation",
     "braunschweig.synthesis.vehicles.hbefa",
+    "braunschweig.synthesis.vehicles.power",
     "braunschweig.synthesis.vehicles.segment",
     "braunschweig.synthesis.vehicles.wohnmobile_age",
     # The timetable check of the pt days (#488, function-level imports of _pt_check): the batch pt router and
@@ -2850,6 +2852,7 @@ def configure(context):
     # the resident fleet uses the household method; otherwise the in-commuter cars
     # keep the legacy single default-car row (OFF-equivalence).
     context.config("vehicles_method", "default")
+    context.config("fleet_kba_bev_only_enabled", True)
     context.config("cordon_gate_speed_kmh", 30.0)
     # PT in-commuter boarding: accessibility multiplier for one-transfer rail stations.
     # direct stations weight 1.0; transfer stations weight ``cordon_pt_transfer_penalty``.
@@ -3243,6 +3246,7 @@ def execute(context):
         data_path=(context.config("data_path")
                    if context.config("vehicles_method") == "household"
                    else None),
+        kba_bev_only=context.config("fleet_kba_bev_only_enabled"),
         real_origin=real_origin,
         gemeinden=gemeinden_df,
         zgb_polygon=zgb_polygon,

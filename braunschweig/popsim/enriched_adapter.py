@@ -91,7 +91,15 @@ def run(persons: pd.DataFrame) -> pd.DataFrame:
           plan-source facts ``src_n_rbw_legs`` / ``src_rbw_distance_km`` ONLY
           when those are present; absent facts leave the output unchanged.
     """
-    out = persons.copy()
+    # Usual-use evidence ends at sampled. Keep the existing passenger path's
+    # respondent keys only when it provided them independently of this signal.
+    restricted = [c for c in persons if c.startswith("_driver_")]
+    if restricted:
+        if "P_VAUTO" not in persons:
+            restricted.extend(c for c in ("attribute_source_H_ID", "attribute_source_P_ID") if c in persons)
+        out = persons.drop(columns=restricted)
+    else:
+        out = persons.copy()
     # hts_id / hts_household_id: the MiD donor surrogate is the analog of the HTS
     # donor id.  Always (re-)set so callers that provide custom source_* values
     # are honoured.  Surrogates are integers so long_or_string_type will emit

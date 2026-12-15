@@ -13,7 +13,7 @@ description: 'Splits the model''s WORK plan (the BA Pendleratlas register OD, wh
   lives), or absent (no trips at all that day -- a weekly/far commuter who is simply not in the
   region on the simulated weekday).
 
-  With the production shift/home-office option, ADR-0233 sets the final replacement count per
+  With the production shift/home-office option, ADR-0255 sets the final replacement count per
   distance band after the initial draw and excludes planned shifts at shift workplaces.
   The initial state is RE-DRAWN ONLY WHEN the person''s ASSIGNED commute-distance class (from the
   synthesised home/workplace geometry) is STRICTLY HIGHER than their MiD DONOR''s own class (from

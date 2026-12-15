@@ -1,0 +1,161 @@
+id: fleet-power-age-margins-residents-2026-12-13
+date: '2026-12-13'
+repository:
+  commit: db7abb5180dd068f0e9071920b184efee9140356
+  branch: feature/i316-variant-age-power
+  notes: ADR-0244 baseline plus the ADR-0245 changes accompanying this record.
+configuration:
+  base: configs/base_bs.yml
+  overlays:
+  - configs/overlays/test_100pct.yml
+  notes: |
+    Seed 1234. Compare the ADR-0244 resident output with the same household
+    stage after enabling fleet_power_age_margins_enabled. Keep model age
+    matching, regional power and the local ADAC snapshot enabled throughout.
+sampling:
+  rate: 1.0
+  scope: 1100608 residents in 558281 households in all eight districts of Grossraum Braunschweig
+  notes: |
+    Use the archived 2026-06-30 PopulationSim export and inputs documented
+    in fleet-variant-power-residents-2026-12-13. Compare 579501 resident cars,
+    including 110652 in Braunschweig city. Exclude 552274 routing defaults.
+    No freight, commuter vehicles from outside the region or MATSim simulation.
+pipeline:
+  targets:
+  - braunschweig.synthesis.vehicles.cars.household
+  notes: |
+    Match cars one to one by vehicle ID and check household, district, age,
+    brand, model, segment, powertrain, match tier and peak kW in both arms.
+classification:
+- ab_test
+- calibration
+status:
+  execution: completed
+  notes: Household stage replay and paired MiD reports for both geographies.
+source: |
+  Rebuild B26 with scripts/build_fleet_variant_power.py using the same four
+  source files as for ADR-0243. B25 is unchanged. For the same --export,
+  --geo-root, --regiostar and --mid-path inputs as in the ADR-0244 replay,
+  use scripts/replay_fleet_variant_power.py --baseline PRIOR/on.parquet
+  --output NEW with the earlier ADR-0244 output as PRIOR. To recreate
+  PRIOR use --no-power-age-margins and the preceding ADR-0243 baseline.
+  Reproduce both reports from the paired files using --report-only
+  --mid-path B1 --output NEW. All individual records remain local.
+environment: Windows, eqasim Python 3.10.10, pandas 1.5.3, NumPy 1.23.5
+validation:
+- metric: Baseline diagnostic for 5 to 19 year old petrol and diesel vehicles
+  reference: MiD 2023 B1, same national age bands and survey weights as the ADR-0244 run
+  result: |
+    These 378738 cars accounted for 81.6% of the weighted absolute error
+    in mean kW across all 14 age and drive cells. All six means were high.
+    Of these cars, 43855 belonged to a single supported power class within
+    their segment fit and 18485 used segment targets pooled across ages.
+    For example, among 69002 petrol cars aged 10 to 14, the expected
+    mean at fixed model counts was 87.40 kW using the KBA stock and date
+    prior and 85.90 kW after segment fitting. The realised mean after
+    regional adjustment was 85.59 kW against 79.32 kW in MiD.
+  artifact: braunschweig/synthesis/vehicles/variant_power.py
+  notes: |
+    Calculate expected kW by summing power times probability for each
+    eligible family, weighting by its vehicle count. Keep observed baseline
+    assignments for cars without exact dated support. Differences in segment
+    mix also matter. Replacing the same group's means by the corresponding
+    MiD means by segment, keeping the 72 cars without a corresponding
+    segment at their original kW, would still yield 81.97 kW. This is a
+    composition diagnostic only, including sparse cells.
+- metric: Vehicle-weighted absolute error in mean kW and five-class total variation
+  reference: |
+    MiD 2023 B1, A_GEW-weighted. Use all valid observations, including
+    thin engine classes, for the comparisons. Same age, power and household
+    screens as fleet-adac-residents-2026-12-13. The simulated vehicle count
+    weights each age and drive cell. MiD informs both arms of the calibration.
+  result: |
+    Across 518890 petrol and diesel vehicles in 14 cells, mean absolute
+    error fell from 4.061 to 3.004 kW. Five-class total variation fell
+    from 4.784% to 3.723%. Petrol error fell from 3.383 to 2.159 kW and
+    diesel from 5.428 to 4.706 kW. Among the 378738 vehicles aged five
+    to 19, errors fell from 4.539 to 3.159 kW and from 4.335% to 3.396%.
+    Across nine supported Niedersachsen cells covering 489568 vehicles
+    the error fell from 7.145 to 5.976 kW. For Braunschweig city alone,
+    the national comparison for 95634 cars moved from 3.981 to 2.920 kW
+    and from 5.049% to 4.164%.
+  artifact: scripts/replay_fleet_variant_power.py
+  notes: |
+    Regional mean kW before / after / national reference by age.
+    Years         Petrol                    Diesel
+    0-4           102.93 / 102.01 / 103.71   117.99 / 118.42 / 122.05
+    5-9            92.59 /  90.98 /  89.45   114.55 / 113.99 / 110.43
+    10-14          85.59 /  83.32 /  79.32   108.11 / 107.14 / 102.25
+    15-19          84.66 /  83.03 /  80.78   107.11 / 107.11 / 100.62
+    20-24          81.64 /  81.08 /  82.23   101.13 /  97.71 /  89.27
+    25-29          85.22 /  85.68 /  88.89    95.51 /  94.78 /  80.39
+    30+            92.99 /  88.87 /  88.70    86.63 /  83.33 /  67.11
+    Petrol means under five and at 20 to 24 moved away from the reference.
+    Old diesels still have large errors. Of 894 aged 30+, 84 have no
+    age-compatible exact choice and another 80 only have weak matches.
+- metric: Regional share at or above 100 kW and mean engine power
+  reference: MiD 2023 Grossraum Braunschweig V2 A7.2 page 287, valid percentages and published means
+  result: |
+    Petrol moved from 29.397% to 26.781% against 26.804% and from
+    90.420 to 88.841 kW against 85.6 kW. Diesel moved from 64.417% to
+    64.598% against 64.583% and from 111.477 to 110.905 kW against 108.2 kW.
+  artifact: eqasim-data/data/braunschweig/kba/derived/mid2023_regional_power.csv
+  notes: |
+    The regional power threshold is a calibration target derived from rounded
+    percentages. The model accepted the paired proposal for both drives.
+    Differences smaller than the publication precision have little meaning.
+- metric: Segment, drive and age diagnostic
+  reference: |
+    MiD B1 under the same screening as the national age and drive
+    comparison, now also grouped by segment. Require 30 distinct and
+    effective households and weighted mass of at least 30 in each cell.
+  result: |
+    On 94 supported cells with 470025 vehicles, weighted mean absolute
+    error fell from 2.951 to 2.763 kW. The five-class distribution error
+    increased from 4.709% to 6.584%. On the 78 cells that also meet the
+    individual class release rules (443901 vehicles), mean absolute
+    error fell from 2.534 to 2.476 kW.
+  artifact: scripts/replay_fleet_variant_power.py
+  notes: |
+    Apply compare_cells to each segment and weight its non-pooled petrol
+    and diesel results by simulated count, keeping supported cells only.
+    A preliminary run without the mean limit and using provisional stock-only
+    draws for the regional adjustment gave 1.847 kW on 14 cells but 3.998 kW
+    and 9.500% on the 94 cells. Its regional diesel share was 66.030%.
+    The final fit improves the mean error at both resolutions, with a
+    remaining loss of detail in the class distributions within segments.
+features:
+  note: |
+    480853 survey-backed exact cars had an age margin, with zero segment
+    fallbacks. Of these, 421033 had a supported segment mean and 353410
+    were in cells with a limited shift. The other 59820 used the pooled
+    margin without a mean constraint. 424273 had multiple supported classes,
+    56580 were fixed. A separate 9526 exact cars used stock only and 53669
+    used other drives. 3733 exact cases remained without overlapping periods
+    or stock. Assignment proxies still accounted for 453980 of 544048
+    dated exact selections (83.4%).
+    Confirmed positive eligible family and date weights for all 480853 cars.
+    53751 type keys and 44983 kW values changed at vehicle level. No model,
+    weak match, age, powertrain or electrified vehicle record changed.
+artifacts:
+- scripts/build_fleet_variant_power.py
+- scripts/replay_fleet_variant_power.py
+- tests/test_fleet_variant_power.py
+issues:
+- '#316'
+decisions:
+- ADR-0242
+- ADR-0244
+- ADR-0245
+notes: |
+  B26 kept all 27584 periods, 1920 fuel codes and 101 old class distributions.
+  It added 14 pooled drive and age margins and 78 segment means. The lowest
+  effective household count among the 14 margins was 39.69. B23 and B28
+  did not change. The earlier hashes are in the ADR-0243 and ADR-0244 runs.
+  New B26 SHA-256 a991d10bdaad745fc63429336cc864d1149294544bcfccc8fbd2a00af404dbdb
+  Baseline on.parquet SHA-256 4cd1129a9dc06bd30a5a6c940e9fa4c027cbe9d58938bae0f7adf46322ce835a
+  New on.parquet SHA-256 0decd7cffebbe676e63166c24c7b33ef8391a791c121f0924c861712a544fe6a
+  On 500 copies of the test_run_fleet_stage households with seed 1234,
+  the previous commit and the disabled flag produced identical vehicle CSVs
+  for 2000 resident cars plus 500 placeholders. Both SHA-256 digests were
+  6dd727d60a914b01978a868aec5f710d2de815f5ab5fe5fdec2f3f90ffac376b.

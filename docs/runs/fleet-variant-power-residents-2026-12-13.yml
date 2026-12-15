@@ -1,0 +1,136 @@
+id: fleet-variant-power-residents-2026-12-13
+date: '2026-12-13'
+repository:
+  commit: ddbd27909cddcd3b16f789061b603c555dade7b8
+  branch: feature/i316-variant-age-power
+  notes: |
+    Merge of the ADR-0242 implementation with feature/i316-household-fleet
+    at 2cd26e699. Local replay script recorded alongside the results.
+configuration:
+  base: configs/base_bs.yml
+  overlays:
+  - configs/overlays/test_100pct.yml
+  notes: |
+    Standard household fleet configuration with seed 1234. Resolve configure
+    defaults, including consistency v2, and use the 5 km grid. Apply #316
+    strict matching, KBA BEV-only restrictions and weak-match conditioning
+    in both arms. Only the exact-match age and stock conditioning changes.
+sampling:
+  rate: 1.0
+  scope: 1100608 residents in 558281 households in the eight districts of Grossraum Braunschweig
+  notes: |
+    PopulationSim export braunschweig_100pct_allfeat_popsim, created on
+    2026-06-30 at 11:27 UTC by e1164cce5ecef649b7d68f41305a12fb034f6a97.
+    The input is an archived synthetic population. No new population synthesis
+    or MATSim run. Exclude in-commuters, freight, passenger placeholders and
+    552274 routing default cars. Count all 579501 resident cars from 427625
+    car-owning households, including 110652 cars in the city (03101).
+pipeline:
+  targets:
+  - braunschweig.synthesis.vehicles.cars.household
+  notes: |
+    Replay the current household stage once on archived household counts,
+    persons, driving licences, economic status, municipalities and home points
+    in EPSG:25832. The original fleet municipality label and district identify
+    the unique majority AGS in the spatial validation export. This restored
+    240 car-owning households. One home with no cars had no AGS. All 123
+    RegioStaR reference municipalities matched directly. The EV grid missed
+    216 homes, which used the municipality fallback. No building-class split
+    was available for parking. The age step chose the holder adjustment and
+    rejected the area adjustment. Household counts agree individually with
+    the export. For the before arm call the same strict catalogue matcher on
+    those identical vehicles without variant_targets. Verify vehicle IDs,
+    household IDs, family, segment, powertrain, age band and match tier.
+classification:
+- ab_test
+- calibration
+status:
+  execution: completed
+  notes: |
+    The household stage and both engine assignments completed locally.
+    No production working directory or server cache was changed.
+source: |
+  python scripts/replay_fleet_variant_power.py --export EXPORT --geo-root DATA
+  --regiostar WORKBOOK --mid-path B1 --output LOCAL_DIRECTORY
+  EXPORT is the uncompressed 100% scenario directory. DATA contains germany/VG250.
+  Use the 2024 RegioStaR workbook and the MiD B1 CSV directory. Build B20 and
+  B25 first. The replay writes local-only paired parquet files. The reporting
+  step can be repeated with --report-only --mid-path B1 --output LOCAL_DIRECTORY.
+environment: Windows, eqasim Python 3.10.10, pandas 1.5.3, NumPy 1.23.5
+validation:
+- metric: Vehicle-weighted absolute error in 14 mean-power cells and five-bin total variation
+  reference: |
+    MiD 2023 B1 Autos (mid2023_b1). National A_GEW-weighted petrol and diesel
+    responses passing the paired kW/PS and segment checks, build years 1980
+    through 2023. Use 2023 minus build year, in five-year age bands with an
+    open final band of 30 years and over. Use the same survey observations
+    for evaluation regardless of which bins have calibration support.
+  result: |
+    For 518890 petrol and diesel cars, mean absolute error across drive-age
+    cells fell from 11.052 to 4.989 kW. Five-class total variation fell from
+    12.467% to 5.054% (cuts at 65, 100, 130 and 180 kW). By drive the mean
+    absolute error fell from 12.80 to 4.77 kW for petrol and 7.54 to 5.43 kW
+    for diesel. In the city alone (95634 cars), error fell from 11.230 to
+    4.917 kW and total variation from 12.506% to 5.041%.
+  artifact: scripts/replay_fleet_variant_power.py
+  notes: |
+    Control fit, not independent validation. Weights across cells are simulated
+    vehicle counts. Total variation is half the sum of absolute differences
+    in class shares. For Niedersachsen (BLAND 3), retain cells with at least
+    30 distinct and effective households and 30 weighted observations. The
+    supported 489568 vehicles had mean error of 12.24 then 7.29 kW.
+- metric: Mean engine power and share at or above 100 kW in all regional petrol and diesel cars
+  reference: |
+    MiD 2023, Grossraum Braunschweig V2 A7.2, page 287 (mid2023_regional_report).
+    Published weighted means and rounded valid percentages from
+    mid2023_regional_power. No regional cross-tabulation by age and drive.
+  result: |
+    Petrol (346754 cars) moved from 99.13 to 91.84 kW against 85.6 kW.
+    The high-power share moved from 37.24% to 30.09% against 26.80%.
+    Diesel (172136 cars) moved from 106.97 to 111.59 kW against 108.2 kW.
+    The high-power share moved from 56.85% to 64.39% against 64.58%.
+    Both shares improved. Mean diesel power moved further from the reference.
+  artifact: eqasim-data/data/braunschweig/kba/derived/mid2023_regional_power.csv
+  notes: |
+    The regional odds contrast was accepted for both drives. The survey
+    threshold is a calibration input. Published means were read from the
+    restricted report. Comparisons refer to the full eight-district region.
+features:
+  note: |
+    fleet_variant_age_power changed 453814 type keys and 410606 kW values.
+    No weak match changed type key. Of 547323 exact matches, 486428 had
+    stock and period overlap. These comprised 1832 engine periods, 15192
+    generation periods and 469404 assignment proxies. 347448 adjustable rows
+    used age-specific power targets and 28861 used pooled ages. The remaining
+    50990 fixed-class, 9257 stock-only and 49872 other-drive cases retained
+    the stock prior. The original engine remained for 60413 age conflicts
+    and 482 missing stock or period records.
+artifacts:
+- scripts/replay_fleet_variant_power.py
+- tests/test_replay_fleet_variant_power.py
+issues:
+- '#316'
+decisions:
+- ADR-0239
+- ADR-0242
+notes: |
+  Age and catalogue family can be inconsistent upstream. Among 894 diesel cars
+  aged 30+, 521 lacked an overlapping period or stock. Their mean was 127.32 kW.
+  The whole 30+ diesel cell moved from 122.55 to 109.96 kW against 67.11 kW.
+  Of 6856 Golf cars under five, Golf I matches fell from 498 to zero. Age
+  fallback still selected 65 Golf III Citystromer examples and 188 Golf VI
+  electric or LPG variants. No engine-specific year is inferred from this.
+  Peak power coverage moved from 2962 to 2768 of 24115 BEVs, and from 1952 to
+  1996 of 8954 PHEVs. Catalogue rated or combustion power is not directly
+  comparable with MiD reported power for these vehicles. Hybrid without plug
+  averaged 132.95 then 132.36 kW versus 114.1 kW reported regionally (35
+  responses). No hybrid survey adjustment is made on exact matches.
+  Input SHA-256 digests in addition to those of fleet-variant-power-2026-12-13:
+  level_households.csv 6ee72c3156c87ac8c716637e631e9be1255132af6a5779f4a1e76bf53c2d42ed
+  level_persons.csv a4c67713ec2939f508cea963aa02f277855a4a8438878a7cd992044738320bb1
+  level_vehicles.csv a926fb45e3d1ea17499e7bf7e9b04765df88cf4f8e1300f8ff0eea87693564f3
+  homes.gpkg 6a4d78b3fee2d168fb0b9a467cf31cf0e48862dfa1fe1534118c0d4ba439429c
+  RegioStaR 54ba858b6574f2a103ba51756238abb9b7c7b7a26be101394f3a3263a0471daf
+  VG250 51a31279653edc1488c98484ddbc346dcd9f77cf0b1d6a75cd2179da57ed962f
+  B20 d2de7b6cbed411af894c2700bb64fa78b6f54e01d11ba08ab0be9bc479ed6aba
+  B25 eaef00d316ce3a30af79ce3b1deff4354335375a74349fd796c657d47c0393bc

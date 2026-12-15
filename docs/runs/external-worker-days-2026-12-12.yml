@@ -32,7 +32,7 @@ source: >-
   MiD 2023 SUF B1, SrV 2023 Braunschweig/RGB regional work participation, archived 100% external
   worker frames, workplace places, VG250-EW and resident class priors. For residents, the archived
   work_time_classes_vs_srv/places.csv whole-site rows. The comparison counts distinct plan visitors.
-decisions: [ADR-0234, ADR-0233]
+decisions: [ADR-0256, ADR-0255]
 notes: >-
   The [site counts](artifacts/external-worker-days-2026-12-12/vw_attendance.csv) give distinct
   workplace visitors by residence and shift, with residents held at the archived baseline.

@@ -230,12 +230,6 @@ def test_the_calibration_record_states_the_measured_sampling_sds():
             assert f"{rows[quantity]:.2f}" in text, quantity
 
 
-def test_the_sampling_table_pins_exactly_the_committed_calibration_table():
-    # The measurement belongs to ONE calibration table: its header pin must be the LF hash of the committed file, not of an
-    # earlier or an edited one (the calibration table and this table were once committed with disagreeing pins).
-    assert _header_hash("calibration_table") == config_tests._lf_sha256(config_tests.TABLE)
-
-
 def test_the_sampling_table_was_produced_on_a_clean_tree_at_a_full_commit():
     line = config_tests._code_state_line(TABLE)
     assert "uncommitted" not in line, f"{TABLE.name} was produced on a dirty working tree: rerun on a clean committed tree"

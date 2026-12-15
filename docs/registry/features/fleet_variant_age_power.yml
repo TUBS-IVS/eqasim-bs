@@ -1,0 +1,60 @@
+feature: fleet_variant_age_power
+title: Age and stock weighting for exact engine variants
+area: fleet
+description: >-
+  Weights exact compatible catalogue rows by national FZ 6 stock and
+  age overlap. Petrol and diesel power classes use supported MiD B1
+  distributions across families with fixed family totals. Requires strict
+  engine matching and fleet power conditioning.
+stages:
+- braunschweig.synthesis.vehicles.cars.household
+pipelines:
+  popsim_mid: active
+  popsim_open: active
+  simple_ipf_open: not_used
+lifecycle: active
+production:
+  enabled: true
+  flags:
+  - fleet_variant_age_power_enabled
+introduced:
+  issue: 316
+  pr: null
+  adr: ADR-0242
+detail_doc: null
+code_paths:
+- braunschweig/data/kba/hsn_tsn.py
+- braunschweig/synthesis/vehicles/variant_power.py
+- scripts/build_fleet_variant_power.py
+- scripts/compare_fleet_variant_power.py
+- scripts/replay_fleet_variant_power.py
+evidence:
+  tests:
+  - tests/test_fleet_variant_power.py
+  - tests/test_run_fleet_stage.py
+  - tests/test_replay_fleet_variant_power.py
+  off_path_byte_identical:
+    claimed: true
+    test: tests/test_fleet_variant_power.py::test_age_and_stock_reweight_whole_records_without_changing_off_path
+    note: The omitted and disabled matcher arguments agree. The paired stage diagnostic also reproduced the original vehicle CSV digest.
+  fallback_rate:
+    instrumented: true
+    log_marker: '[fleet_variants] exact='
+    note: Logs age support, pooled cells, fixed classes, missing stock, conflicts and the share using assignment dates.
+  reference:
+    kind: none
+    note: The MiD B1 reference and regional A7.2 contrast are calibration inputs.
+validation:
+  state: unvalidated
+  runs: []
+  metric: null
+  note: |
+    Calibration evidence is recorded in fleet-variant-power-2026-12-13
+    for repeated test homes and fleet-variant-power-residents-2026-12-13
+    for the full archived regional population.
+assessment:
+  status: pending
+  by: null
+  date: null
+  pending_reason: The complete resident comparison uses the calibration survey. Independent validation remains open.
+  source: ADR-0242

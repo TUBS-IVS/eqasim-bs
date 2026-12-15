@@ -1,0 +1,25 @@
+# Standalone 1% overlay for matching Python and Java revisions of #316.
+working_directory: eqasim-data/cache_bs_1pct_household_sharing
+
+run:
+  - synthesis.output
+  - matsim.output
+  - braunschweig.analysis.cordon_validation
+  - braunschweig.analysis.simwrapper_export
+  - braunschweig.analysis.analysis_suite
+  - braunschweig.analysis.verbindungen_validation
+
+config:
+  sampling_rate: 0.01
+  household_vehicle_sharing_enabled: true
+  matsim_last_iteration: 2
+  eqasim_source_path: ../eqasim-java-bs
+  output_path: eqasim-data/output_bs_1pct_household_sharing
+  analysis_working_directory: eqasim-data/cache_bs_1pct_household_sharing
+  output_prefix: braunschweig_1pct_household_sharing_
+  # Reuse the standard 1% PopulationSim inputs without publishing experimental results.
+  braunschweig.population.popsim.work_dir: eqasim-data/popsim_work_allfeat
+  braunschweig.population.popsim.max_cells: 750
+  braunschweig.population.popsim.num_workers: 3
+  cache_share_export: false
+  cache_share_recompute: []

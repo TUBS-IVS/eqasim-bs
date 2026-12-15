@@ -341,7 +341,7 @@ def test_fleet_age_income_coupling_off_produces_flat_age(sampler):
     )
 
 
-def test_sample_fleet_receives_age_income_coupling_kwarg(monkeypatch):
+def test_sample_fleet_receives_age_income_coupling_kwarg(monkeypatch, tmp_path):
     """execute() must thread age_income_coupling into sample_fleet.
 
     Patches fleet.sample_fleet to capture keyword arguments, then verifies
@@ -379,6 +379,9 @@ def test_sample_fleet_receives_age_income_coupling_kwarg(monkeypatch):
         def __init__(self, age_income_coupling: bool):
             self._coupling = age_income_coupling
 
+        def path(self):
+            return tmp_path
+
         def config(self, key: str):
             defaults = {
                 "data_path": DATA_PATH,
@@ -392,6 +395,25 @@ def test_sample_fleet_receives_age_income_coupling_kwarg(monkeypatch):
                 "fleet_ev_income_tilt": True,
                 "fleet_euro6_substage": True,
                 "fleet_wohnmobile_age_tilt": True,
+                "fleet_holder_enabled": False,
+                "fleet_area_age_enabled": False,
+                "fleet_variant_age_power_enabled": False,
+                "fleet_model_age_matching_enabled": False,
+                "fleet_adac_catalogue_enabled": False,
+                "fleet_kba_emissions_enabled": False,
+                "fleet_euro_cross_age_enabled": True,
+                "fleet_euro_variant_exchange_enabled": True,
+                "fleet_joint_age_power_euro_enabled": True,
+                "fleet_hbefa_detail_enabled": True,
+                "fleet_power_age_margins_enabled": False,
+                "fleet_power_conditioning_enabled": False,
+                "fleet_regional_power_enabled": False,
+                "fleet_strict_engine_matching_enabled": False,
+                "fleet_kba_bev_only_enabled": False,
+                "fleet_home_parking_charging_enabled": False,
+                "fleet_regional_parking_charging_enabled": False,
+                "fleet_district_parking_enabled": False,
+                "fleet_socket_location_unknown_enabled": False,
                 "fleet_gemeinde_bev_composition_tilt": True,
                 "fleet_electric_calibration": "kreis_mix_gemeinde_bev_tilt",
                 "kba_fleet_paths": None,
@@ -411,6 +433,7 @@ def test_sample_fleet_receives_age_income_coupling_kwarg(monkeypatch):
         captured.clear()
         hh_mod.execute(_Ctx(age_income_coupling=flag))
         assert captured, "sample_fleet was not called"
+        assert captured[0]["kba_bev_only"] is False
         assert "age_income_coupling" in captured[0], (
             "execute() must pass age_income_coupling= to sample_fleet"
         )

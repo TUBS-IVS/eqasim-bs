@@ -21,9 +21,11 @@ from braunschweig.emissions import events as events_stage
 from braunschweig.emissions import inputs as inputs_stage
 from braunschweig.emissions import road_type_proof
 from braunschweig.emissions import summary as summary_stage
+from braunschweig.emissions import vehicle_km
 from braunschweig.emissions import vehicle_link_events as vehicle_link_events_stage
+from braunschweig.indicators import archive_tables, traffic
 from matsim.runtime import eqasim
-from tests.emissions_archive import write_archive
+from tests.emissions_archive import write_archive, write_handover
 from tests.emissions_tables import write_tables
 
 STAGE_NAMES = {
@@ -138,9 +140,39 @@ def fake_tool(monkeypatch, tmp_path):
         (out / "emissions_per_network_mode.csv").write_text(
             "vehicleType,pollutant,value\ncar,CO,4000.0\ntruck,CO,4000.0\n", encoding="utf-8")
         (out / "emissions_total.csv").write_text("Pollutant,kg\nCO,6.0\n", encoding="utf-8")
+        (out / "emissions_per_link.csv").write_text("linkId,CO\nab,6000.0\n", encoding="utf-8")
 
     monkeypatch.setattr(eqasim, "run", fake_run)
     return seen
+
+
+def test_handover_preserves_vehicle_exposure_and_standstill_in_emissions_view(tmp_path):
+    pipeline = _Pipeline(tmp_path)
+    write_handover(pipeline.archive)
+    before = {p.name: p.read_bytes() for p in pipeline.archive.iterdir()}
+    execution = traffic.reconcile_c1_events(pipeline.archive)
+    residents = execution.legs.loc[execution.legs["resident"]]
+    assert residents[["person", "vehicle_id", "type_id", "meters"]].values.tolist() == [
+        ["A", "v_petrol", "car_petrol", 1500], ["B", "v_petrol", "car_petrol", 1000]]
+    assert residents["standstill_s"].isna().tolist() == [True, False]
+    assert residents.iloc[1]["standstill_s"] == 900
+    assert execution.summary["one_car_households_multiple_drivers"] == 1
+    assert execution.summary["default_car_distance_share"] == pytest.approx(1 / 3.5)
+    assert execution.summary["resident_meters_by_type"] == {"car_petrol": 2500}
+    assert execution.summary["external_meters_by_type"] == {"default_car": 1000}
+
+    pipeline.run(hbefa_stage)
+    inputs = pipeline.run(inputs_stage)
+    view = pipeline.root / STAGE_NAMES[inputs_stage] / inputs["view_path"]
+    concepts = archive_tables.read_vehicle_fleet(view).set_index("vehicle_id")["hbefa_concept"]
+    assert residents["vehicle_id"].map(concepts).tolist() == ["PC P Euro-6"] * 2
+    driven = vehicle_km.vehicle_km_by_type(view)["by_type"]
+    for type_id, group in execution.legs.groupby("type_id"):
+        assert group["meters"].sum() == driven[type_id]["meters"]
+        assert group["meters_after_day_end"].sum() == driven[type_id]["meters_after_day_end"]
+    assert driven["car_petrol"]["meters_after_day_end"] == 1000
+    assert driven["heavy_truck"]["meters"] == 1000
+    assert {p.name: p.read_bytes() for p in pipeline.archive.iterdir()} == before
 
 
 def test_the_chain_builds_the_view_runs_the_tool_and_summarises(tmp_path, fake_tool):
@@ -168,6 +200,9 @@ def test_the_chain_builds_the_view_runs_the_tool_and_summarises(tmp_path, fake_t
     assert arguments == ["--input", str(view), "--config", str(view / "output_config.xml"),
                          "--sample-size", "0.1", "--grid-size", "1000.0", "--output", "emissions_total.csv"]
     assert events["sample_size"] == SAMPLE_SIZE
+    # Downstream lanes (indicators) read the per-link file by the name the result gives.
+    assert events["files"]["per_link"] == "emissions_per_link.csv"
+    assert (pipeline.root / STAGE_NAMES[events_stage] / events["files"]["per_link"]).is_file()
 
     summary = pipeline.run(summary_stage)["summary"]
     carbon_monoxide = summary["pollutants"]["CO"]

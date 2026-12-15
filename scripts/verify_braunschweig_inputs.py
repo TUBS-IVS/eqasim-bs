@@ -288,6 +288,88 @@ INPUTS: List[Input] = [
         companion_files=["srv2023_secondary_district_shares_braunschweig.csv"],
     ),
 
+    Input(
+        name="B20 MiD 2023 engine power for weak HSN/TSN matches",
+        rel_path="braunschweig/kba/derived/mid2023_power.csv",
+        source="Run python scripts/build_mid_power.py --mid-path <MiD B1 CSV directory> locally.",
+        notes="Required for the production household fleet when power conditioning and HSN/TSN are enabled.",
+        generated=True,
+        optional=True,
+    ),
+
+    Input(
+        name="B21 Regional MiD residential parking and charging margins",
+        rel_path="braunschweig/kba/derived/mid2023_regional_parking_charging.csv",
+        source="Committed regional MiD V2 aggregate (mid2023_regional_parking_charging.yml).",
+        notes="Required when household parking and regional margins are enabled.",
+        optional=True,
+    ),
+
+    Input(
+        name="B22 Regional MiD district parking and vehicle holders (A8 and A6)",
+        rel_path="braunschweig/kba/derived/mid2023_regional_district_cars.csv",
+        source="Committed published MiD 2023 aggregate (mid2023_regional_district_cars.yml).",
+        notes="Required when regional district parking and household parking are enabled.",
+        optional=True,
+    ),
+
+    Input(
+        name="B23 Regional and national MiD engine power contrast (A7.2)",
+        rel_path="braunschweig/kba/derived/mid2023_regional_power.csv",
+        source="Committed published MiD 2023 aggregate (mid2023_regional_power.yml).",
+        notes="Required when regional power conditioning and HSN/TSN matching are enabled.",
+        optional=True,
+    ),
+
+    Input(
+        name="B24 Plug-in catalogue power examples",
+        rel_path="braunschweig/kba/derived/plug_in_power_examples.csv",
+        source="Committed catalogue references with per-variant URLs (plug_in_power_examples.yml).",
+        notes="Required for strict HSN/TSN matching, independent of survey power conditioning.",
+        optional=True,
+    ),
+
+    Input(
+        name="B25 KBA type-code stock and periods with MiD age-specific power classes",
+        rel_path="braunschweig/kba/derived/fleet_variant_power.json",
+        source="Run python scripts/build_fleet_variant_power.py --mid-path PATH --fz6 XLSX --sv42 PDF.",
+        notes="Legacy age-specific strict matches when fleet_model_age_matching_enabled is off.",
+        optional=True,
+    ),
+
+    Input(
+        name="B26 Age-compatible model choice with KBA fuel codes and reviewed periods",
+        rel_path="braunschweig/kba/derived/fleet_model_age.json",
+        source="Run python scripts/build_fleet_variant_power.py --mid-path PATH --fz6 XLSX --sv42 PDF.",
+        notes="Replaces B25 when fleet_model_age_matching_enabled is on. "
+              "Rebuild older files to include the drive and age margins.",
+        optional=True,
+    ),
+
+    Input(
+        name="B27 Additional electric and hybrid catalogue power examples",
+        rel_path="braunschweig/kba/derived/plug_in_power_supplement.csv",
+        source="Committed catalogue references with per-variant URLs (plug_in_power_supplement.yml).",
+        notes="Extends B24 only for age-compatible model choice.",
+        optional=True,
+    ),
+
+    Input(
+        name="B28 Local ADAC offering dates and system power by rated type key",
+        rel_path="braunschweig/kba/derived/adac_catalogue.json",
+        source="Run python scripts/build_adac_catalogue.py using the public source list.",
+        notes="Required when fleet_adac_catalogue_enabled and age-aware model matching are active.",
+        optional=True,
+    ),
+
+    Input(
+        name="B29 KBA fuel and emission codes by type key and rated power",
+        rel_path="braunschweig/kba/derived/fleet_emissions.json",
+        source="Run python scripts/build_fleet_emissions.py with the reviewed KBA SV 2.2.1 and SV 1 PDFs.",
+        notes="Required when fleet_kba_emissions_enabled and age-aware model matching are active.",
+        optional=True,
+    ),
+
     # --- C: Preprocessed ALKIS / ATKIS / OSM parquets ---------------------
     Input(
         name="C1  ALKIS buildings preprocessed parquet",
