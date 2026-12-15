@@ -12,6 +12,7 @@ from itertools import pairwise
 
 from pyproj import Transformer
 
+from braunschweig.matsim.scenario.osm_road_attributes import lane_access_keys
 from braunschweig.matsim.scenario.osm_road_source import LinkSource, iter_link_sources
 
 
@@ -66,10 +67,16 @@ def match_lane_arrows(markings, successor_angles_deg, angle_tolerance_deg=22.5):
 @dataclass(frozen=True, slots=True)
 class _Link:
     source: LinkSource
-    modes: frozenset
+    network_modes: frozenset
     length_m: float
     lanes: float
     capacity_per_hour: float
+    sumo: bool
+
+    @property
+    def modes(self):
+        """Modes that can share a QSim lane, including scheduled transit."""
+        return self.network_modes - {"bike"} if self.sumo else self.network_modes
 
     @property
     def segment(self):
@@ -112,7 +119,8 @@ class _Network:
                         raise ValueError("Inconsistent network link identity")
                     link = _Link(record, frozenset(m.strip() for m in elem.attrib["modes"].split(",")),
                                  float(elem.attrib["length"]), float(elem.attrib["permlanes"]),
-                                 float(elem.attrib["capacity"]) * 3600 / period)
+                                 float(elem.attrib["capacity"]) * 3600 / period,
+                                 sumo=elem.find("attributes/attribute[@name='sumo:allowsBus']") is not None)
                     self.links[record.link_id] = link
                     self.incoming[record.to_node].append(link)
                     self.outgoing[record.from_node].append(link)
@@ -124,7 +132,7 @@ class _Network:
 
 
 def _static_issues(network, audit_path):
-    """Match the task 3 audit to surviving links; speed alone cannot alter a turn."""
+    """Check all audited modes, then retain only conflicts relevant to lane movements."""
     expected = {key for key, link in network.links.items() if link.source.status != "not_road"}
     issues = {}
     conditional_exits = set()
@@ -135,7 +143,7 @@ def _static_issues(network, audit_path):
             if row.get("removed"):
                 if key in network.links:
                     raise ValueError(f"Static audit says surviving link {key} was removed")
-                if _access_varies(row["conditional_tags"]):
+                if _access_varies(row["conditional_tags"], sumo=row.get("class_profile") == "sumo_native"):
                     conditional_exits.add(row["source"]["from_node"])
                 continue
             if key not in expected:
@@ -150,9 +158,10 @@ def _static_issues(network, audit_path):
                     link.segment.start_index, link.segment.end_index):
                 raise ValueError(f"Static audit disagrees with source positions of link {key}")
             after = row.get("after")
-            if after and (set(after["modes"].split(",")) != link.modes or after["permlanes"] != link.lanes):
+            if after and (set(after["modes"].split(",")) != link.network_modes or after["permlanes"] != link.lanes):
                 raise ValueError(f"Static audit disagrees with modes or lanes of link {key}")
-            problems = {k: item["reason"] for k, item in row["unresolved"].items()
+            unresolved = row["unresolved"]
+            problems = {k: unresolved[k]["reason"] for k in lane_access_keys(unresolved, sumo=link.sumo)
                         if k.split(":")[0] != "maxspeed"}
             if problems:
                 issues[key] = problems
@@ -336,11 +345,11 @@ def _identity(segment):
     return {**segment.identity._asdict(), "start_index": segment.start_index, "end_index": segment.end_index}
 
 
-def _access_varies(tags):
+def _access_varies(tags, *, sumo):
     # A native lane cannot grant a mode exception or express a schedule.
     access = {"access", "vehicle", "motor_vehicle", "motorcar", "bus", "psv", "hgv",
               "taxi", "hov", "bicycle", "oneway", "goods", "truck"}
-    for key in tags:
+    for key in lane_access_keys(tags, sumo=sumo):
         tokens = set(key.split(":"))
         if "conditional" in tokens and tokens & (access | {"lanes", "turn"}):
             return True
@@ -378,7 +387,8 @@ def _signed_storage(link, network, mainline_lanes, xy):
     previous = incoming[0]
     prior, seg = previous.segment, link.segment
     sign_keys = ("turn:lanes", "destination:ref:lanes", "destination:lanes")
-    if (not prior or previous.source.link_id in network.static_issues or _access_varies(prior.way.tags)
+    if (not prior or previous.source.link_id in network.static_issues
+            or _access_varies(prior.way.tags, sumo=previous.sumo)
             or _conditional_signage(prior) or not _oneway_in_travel_direction(prior) or "car" not in previous.modes
             or prior.way.way_id == seg.way.way_id or prior.way.tags.get("highway") != "motorway"
             or _directional(prior, "ref") != _directional(seg, "ref")
@@ -447,7 +457,7 @@ def _signed_motorway_groups(link, allowed, angles, tolerance, record):
 
 
 def _derive(link, network, restrictions, markings, xy, tolerance, record):
-    if _access_varies(link.segment.way.tags):
+    if _access_varies(link.segment.way.tags, sumo=link.sumo):
         raise UnresolvedMovement("conditional_or_lane_specific_access")
     if not markings:
         raise UnresolvedMovement("undirected_or_missing_markings")
@@ -458,7 +468,7 @@ def _derive(link, network, restrictions, markings, xy, tolerance, record):
     node = link.source.to_node
     adjacent = network.outgoing[node]
     if node in network.conditional_exits or any(
-            other.segment and _access_varies(other.segment.way.tags) for other in adjacent):
+            other.segment and _access_varies(other.segment.way.tags, sumo=other.sumo) for other in adjacent):
         raise UnresolvedMovement("conditional_or_lane_specific_access")
     static_issues = {s.source.link_id: network.static_issues[s.source.link_id]
                      for s in (link, *adjacent) if s.source.link_id in network.static_issues}
