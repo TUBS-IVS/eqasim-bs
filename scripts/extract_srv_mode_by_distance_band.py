@@ -29,6 +29,7 @@ REPO = Path(__file__).resolve().parents[1]
 if str(REPO) not in sys.path:
     sys.path.insert(0, str(REPO))
 
+from braunschweig.calibration import srv_weight_options as weights  # noqa: E402
 from braunschweig.calibration import srv_mode_by_distance_band as M  # noqa: E402
 
 RAW_DEFAULT = REPO / "eqasim-data" / "data" / "braunschweig" / "srv" / "srv2023_raw"
@@ -68,6 +69,7 @@ def main(argv=None) -> int:
     parser.add_argument("--out-dir", default=str(OUT_DEFAULT), help="directory of the committed aggregate")
     parser.add_argument("--detour-factor", type=float, default=M.DEFAULT_DETOUR_FACTOR)
     parser.add_argument("--min-trips-per-band", type=int, default=M.MIN_TRIPS_PER_BAND)
+    weights.add_arguments(parser)
     args = parser.parse_args(argv)
     raw, out_dir = Path(args.raw), Path(args.out_dir)
     trips = pd.read_csv(raw / "SrV2023_Wege.csv", usecols=TRIP_COLUMNS, **CSV_READ_KWARGS)
@@ -76,14 +78,16 @@ def main(argv=None) -> int:
         raise ValueError(f"Expected Tue-Thu reporting days only, found STICHTAG_WTAG codes {weekdays}")
     origin_codes = sorted(pd.to_numeric(trips["E_START_ZWECK"], errors="coerce").dropna().unique().tolist())
     logger.info("E_START_ZWECK codes present: %s (the V_ZWECK code list plus -7 'war nicht zu Hause')", origin_codes)
+    trips = weights.reweight(trips, raw, args, "GEWICHT_W_ZENSUS")
     table, log = M.build_table(trips, detour_factor=args.detour_factor, min_trips_per_band=args.min_trips_per_band)
     for key, value in log.items():
         logger.info("%s = %s", key, value)
     out_dir.mkdir(parents=True, exist_ok=True)
     path = out_dir / M.TABLE_FILE_NAME
     with open(path, "w", encoding="utf-8", newline="") as handle:
-        handle.write("\n".join(_header(log, args.detour_factor, args.min_trips_per_band, raw)) + "\n")
-        table.to_csv(handle, index=False, float_format="%.6f")
+        header = _header(log, args.detour_factor, args.min_trips_per_band, raw)
+        handle.write("\n".join(header + weights.provenance(args)) + "\n")
+        table.to_csv(handle, index=False, float_format="%.6f", lineterminator="\n")
     logger.info("wrote %s (%d rows)", path, len(table))
     return 0
 

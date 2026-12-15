@@ -1,0 +1,133 @@
+id: childcare-capacity-2026-12-15
+date: '2026-12-15'
+repository:
+  commit: 2c33be083
+  branch: codex/school-age-709
+  notes: Reuse the trusted 11 December inputs from childcare-2026-12-15. No re-synthesis.
+configuration:
+  base: configs/base_bs.yml
+  overlays:
+  - Archived run.yml of 11 December
+  notes: |
+    Seed 1234. A is the ADR-0259 premises-only catalogue and distance rule.
+    B applies limits, service evidence, demand-driven draw and historical Trollwald.
+    C adds group estimates. D halves only the day slopes relative to C.
+    Q and P repeat C and D without Trollwald. P is the new default.
+sampling:
+  rate: 1.0
+  scope: Entire archived childcare day and regular populations on the same homes and random streams
+pipeline:
+  targets:
+  - braunschweig.data.schools.kita_facilities
+  - braunschweig.synthesis.locations.education_gravity
+  - braunschweig.synthesis.regular_locations.stage
+  notes: |
+    Direct stage-function replay with the real input catalogue and integrated education register.
+    No full synpp or MATSim run. Private intermediates stay outside version control.
+classification:
+- ab_test
+status:
+  execution: completed
+  notes: All placement and comparison cases completed. Only P was replayed through the complete education register.
+environment: Linux, locked eqasim environment, Python 3.10, one BLAS thread per independent arm
+source: LSN K2300112 and K2300223, city service plan, provider sources, MiD T43 and SrV 2023
+validation:
+- metric: Day and regular assignment, availability and distance
+  reference: |
+    43,519 visits and 47,082 memberships. The original 1,157 missing supplementary assignments
+    and the free bound of 64 are conditional on previous fixed quotas. A uses those prior
+    register results and has no complete membership row. Its conflicts are re-scored against
+    the enlarged service catalogue. The 8 km exception applies only without local eligibility.
+  result: |
+    A reproduces all 43,519 day IDs. Under the extended evidence it has 676 age mismatches,
+    34 excess visits by establishment total and 68 by age split. P assigns all children,
+    retains 35,663 members and assigns 11,419 supplements. The production school register
+    agrees for all 47,082. Independent maximum flows admit both populations. Of the 11,419
+    supplements, 361 initially have no residual estimated supply and 12 other draws move
+    during repair. Across the new day assignments 19,438 destinations change from A.
+    There are still three nearest exceptions and no measured age or limit violation.
+    MiD weighted absolute error of the six RS7 means falls from 0.689 km in A to 0.598 km
+    in P, compared with 0.979 km in Q. Runtime and peak RSS are replay process measures only.
+  artifact: docs/runs/artifacts/childcare-capacity-2026-12-15/comparison.csv
+- metric: Vacancies at covered establishments
+  reference: |
+    Review only establishments with a nonmissing limit, pooled exactly once. The historical
+    nursery takes 13 of the existing 2,154 Peine places. Unused seats and excess are
+    calculated separately by establishment. Unknown seat counts have no fill ratio.
+  result: |
+    P has 654 visits and 725 memberships across 888 places at 15 establishments. Two are
+    full in the register and 163 places remain free. Q has 711 memberships. D has 740 of
+    901 including 13 nursery members at Trollwald. The remaining 46,357 P memberships use
+    estimated or unverified supply. The 592 summed positive deviations from those fractional
+    estimates are a warning about spatial pressure, not observed excess children.
+  artifact: docs/runs/artifacts/childcare-capacity-2026-12-15/limits.csv
+- metric: SrV routed distance distribution for the seven surveyed districts
+  reference: |
+    647 persons aged 0-6 from the committed weighted SrV 2023 reference. Compare the model
+    ages 0-5 in the same districts using straight-line km times 1.3, the education bands and
+    emd_on_bands. The 03103 row is a proxy. The surveyed aggregate excludes Wolfsburg.
+    Partial municipal coverage within districts remains a limitation. Both SrV and MiD
+    influenced selection and neither is an independent validation of this change.
+  result: |
+    In 38,160 model day trips the normalised distance is 0.0611 in A, 0.0976 in Q and
+    0.0365 in P. Below one routed kilometre the model share falls from 51.2% to 43.1%
+    against 36.3% in SrV. The mean is still short at 1.86 versus 2.41 km. The raw band
+    distance improves in all seven districts. Helmstedt and Wolfenbuettel remain above 0.08.
+  artifact: docs/runs/artifacts/childcare-capacity-2026-12-15/srv.csv
+- metric: Group estimates with known totals masked
+  reference: |
+    Two TU nurseries and Schuntersiedlung. Remove their total and age limits together.
+    Use no supplement sites or residual weights inferred from the hidden values.
+  result: |
+    Mean absolute error falls from 25.67 to 2.96 places on three cases. This small internal
+    comparison supports using local groups only. A statewide type prior was worse on the four
+    mapped mixed-site indications (31.33 vs 14.40 places). Only two nursery and four preschool
+    indications remained. Do not extrapolate these proxy comparisons or apply type-only ceilings.
+  artifact: docs/runs/artifacts/childcare-capacity-2026-12-15/held_out.csv
+- metric: Demand definitions by age
+  reference: |
+    LSN March 2025 tables K2300112 and K2300223. State tables 1.5, 4.5 and 5.1 from
+    https://www.statistik.niedersachsen.de/download/231773 sum codes 101,102,103,151,153,154,157,158.
+  result: |
+    51,194 children in 832 establishments with 56,084 all-age places. 8,511 under three
+    and 30,647 aged 3-5. With separately counted childminding the respective counts are
+    10,283 and 30,956. Model memberships are 12,253 and 34,829. A day visit does not imply
+    a membership. 7,856 visits carry no role, including 6,624 aged under three. A further
+    755 five-year-olds have a pupil role and retain their actual Kita destination. Investigate
+    donor status and day purpose separately. No demand changes follow from this comparison.
+  artifact: docs/runs/artifacts/childcare-capacity-2026-12-15/controls.csv
+artifacts:
+- docs/runs/artifacts/childcare-capacity-2026-12-15/controls.csv
+- docs/runs/artifacts/childcare-capacity-2026-12-15/comparison.csv
+- docs/runs/artifacts/childcare-capacity-2026-12-15/limits.csv
+- docs/runs/artifacts/childcare-capacity-2026-12-15/srv.csv
+- docs/runs/artifacts/childcare-capacity-2026-12-15/held_out.csv
+- docs/runs/artifacts/childcare-capacity-2026-12-15/roles.csv
+- docs/runs/artifacts/childcare-capacity-2026-12-15/prepare.py
+- docs/runs/artifacts/childcare-capacity-2026-12-15/replay.py
+- docs/runs/artifacts/childcare-capacity-2026-12-15/check_integration.py
+- docs/runs/artifacts/childcare-capacity-2026-12-15/independent.py
+- docs/runs/artifacts/childcare-capacity-2026-12-15/heldout.py
+- docs/runs/artifacts/childcare-capacity-2026-12-15/srv_check.py
+- docs/runs/artifacts/childcare-capacity-2026-12-15/collect.py
+issues:
+- '#709'
+- '#203'
+decisions:
+- ADR-0259
+- ADR-0257
+- ADR-0102
+notes: |
+  Reuse RUN and OLD as in childcare-2026-12-15. The private RUN must contain education_sites.p
+  and child_both.p. Put the earlier child_archive.py on PYTHONPATH with the current repo root.
+  Set OUT to a separate private folder. Use the same input release. Run prepare.py once,
+  then replay.py with one positional arm per process (A B C D Q P). Run collect.py,
+  srv_check.py, heldout.py, independent.py and check_integration.py from the repo root.
+  The latter also compares the OFF catalogue, including geometry and exact values.
+  The 1% and 25% draws in independent.py are deterministic subsamples of the frozen children.
+  They check sampled limits, without purporting to reproduce separate pipeline runs.
+  To regenerate controls.csv use scripts/extract_nds_kitas.py with --xml K2300112,
+  --children and --schoolchildren for the corresponding K2300223 XML exports,
+  --out for the original four columns and --audit for the new aggregate.
+  Do not publish pickles or household data. OSM identifiers © OpenStreetMap contributors,
+  https://www.openstreetmap.org/copyright

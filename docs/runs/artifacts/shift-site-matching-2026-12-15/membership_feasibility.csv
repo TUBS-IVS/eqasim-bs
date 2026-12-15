@@ -1,0 +1,12 @@
+level,case,radius_km,retained,new,quota,isolated,shortfall,outside,leftover
+kindergarten,base,8.0,35663,11419,11551,14,1343,0,1475
+kindergarten,distance,10.0,35663,11419,11551,1,805,0,937
+kindergarten,distance,12.0,35663,11419,11551,0,209,0,341
+kindergarten,distance,15.0,35663,11419,11551,0,38,0,170
+kindergarten,distance,20.0,35663,11419,11551,0,0,0,132
+kindergarten,distance,25.0,35663,11419,11551,0,0,0,132
+kindergarten,unscaled_ceil,8.0,35663,11419,20822,14,14,0,9417
+grundschule,isolated,15.0,39310,2834,3031,0,0,0,197
+sekundar_1,isolated,30.0,59381,5166,5241,0,0,0,75
+oberstufe,isolated,60.0,16292,1971,2100,0,0,0,129
+bbs,isolated,100.0,15714,14593,14593,0,0,0,0

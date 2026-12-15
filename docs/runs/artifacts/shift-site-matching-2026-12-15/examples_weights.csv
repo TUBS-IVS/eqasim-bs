@@ -1,0 +1,10 @@
+location_id,building,amenity,area,floors,weight,potential
+kita_2,university,kindergarten,652.051,2,1304.103,42.58
+kita_3,,kindergarten,11266.326,2,22532.651,
+kita_6,kindergarten,kindergarten,384.431,1,384.431,30.0
+kita_31,yes,kindergarten,325.665,3,976.995,23.024
+kita_137,,kindergarten,2783.386,2,5566.771,
+kita_162,,kindergarten,0.0,2,40.0,43.375
+kita_600,yes,kindergarten,2217.064,2,4434.127,
+kita_601,yes,kindergarten,426.44,2,852.88,9.629
+kita_616,,kindergarten,2902.223,2,5804.445,27.011

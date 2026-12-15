@@ -101,7 +101,7 @@ def _run_osm_stage(monkeypatch, tmp_path, education_rows, work_rows=None):
     osm_path.mkdir(parents=True, exist_ok=True)
     context = _Context({"data.spatial.iris": _zones(), "eqasim_common.data.osm.chunked": ["A"],
                         "data.spatial.municipalities": _zones()},
-                       config={"education_osm_read_all_sites": True,
+                       config={"education_osm_read_all_sites": True, "kita_service_areas": False,
                                "education_node_duplicate_distance_meters": 50.0}, path=str(osm_path))
     return module.execute(context)
 

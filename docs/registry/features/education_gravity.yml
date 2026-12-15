@@ -18,17 +18,22 @@ production:
   enabled: true
   flags:
   - education_gravity_enabled
+  - kita_capacity_limits
+  - kita_estimated_limits
 introduced:
   issue: null
   pr: null
   adr: ADR-0024
 detail_doc: docs/features/education-gravity.md
 code_paths:
+- braunschweig/synthesis/locations/childcare.py
 - braunschweig/synthesis/locations/education_gravity.py
 - braunschweig/synthesis/locations/education_gravity_model.py
 evidence:
   tests:
   - tests/test_education_gravity_stage.py
+  - tests/test_kita_service_areas.py
+  - tests/test_childcare_limits.py
   - tests/test_education_gravity_model.py
   - tests/test_education_gravity_edge.py
   - tests/test_education_validation.py
@@ -52,10 +57,11 @@ evidence:
     path: eqasim-data/data/braunschweig/mid/mid2023_T43_school_distance_by_rs7.csv
 validation:
   state: unvalidated
-  runs: []
+  runs:
+  - childcare-2026-12-15
   metric: school_distance_fit
-  note: run_education_validation writes school_enrollment_vs_capacity.csv and level_summary.csv;
-    no distance-fit value is currently attributed to a recorded run.
+  note: The paired Kita replay finds a higher distance error with unchanged slopes.
+    It uses the calibration reference and does not validate the full education system.
 assessment:
   status: pending
   by: null
@@ -64,6 +70,12 @@ assessment:
     ADR-0024 documents the design (real schools/Kita/university) but predates the building potentials and the T43 reference; no current judgement on the realised fit exists.
   source: ADR-0024
 notes: |-
+  With kita_capacity_limits, kita_day_slope_factor scales only the daily distance slope.
+  Both day and membership draws can leave places vacant. At full
+  scale kita_estimated_limits also caps estimated sizes and checks that every regular
+  child can be placed before fixing the day. See docs/runs/childcare-limits-2026-12-15.yml.
+  With kita_service_areas (default on), eligibility applies to both the primary
+  childcare draw and its nearest fallback. See ADR-0259 for the unverified cases.
   The ON path of braunschweig.students.flows_enabled (issue #140, Phase 4) changes the routing of the persons
   with an education activity (by student status, education_adult_min_age no longer decides) and the
   assignment of the university level; see the feature record student_flows and ADR-0213. This record

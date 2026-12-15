@@ -1,0 +1,15 @@
+site_id,work_time_class,n_residents_at_work,n_residents_at_work_class,share_class,comparison,n_background_at_work,background_share_class,arm
+klinikum_braunschweig,evening,2125,159,0.0748235294117647,the_site_s_ordinary_buildings,19.0,0.0526315789473684,campus_legacy
+klinikum_braunschweig,early,2125,523,0.2461176470588235,the_site_s_ordinary_buildings,19.0,0.1052631578947368,campus_legacy
+klinikum_peine,late,360,53,0.1472222222222222,town_ordinary_places_without_the_site,7858.0,0.0029269534232629,campus_legacy
+klinikum_peine,early,360,99,0.275,town_ordinary_places_without_the_site,7858.0,0.0497582081954695,campus_legacy
+klinikum_wolfsburg,evening,1176,33,0.0280612244897959,town_ordinary_places_without_the_site,31437.0,0.0025447720838502,campus_legacy
+klinikum_wolfsburg,late,1176,129,0.1096938775510204,town_ordinary_places_without_the_site,31437.0,0.0090657505487164,campus_legacy
+klinikum_wolfsburg,early,1176,227,0.1930272108843537,town_ordinary_places_without_the_site,31437.0,0.0405573050863632,campus_legacy
+klinikum_braunschweig,evening,2105,158,0.0750593824228028,the_site_s_ordinary_buildings,19.0,0.0526315789473684,campus
+klinikum_braunschweig,early,2105,517,0.245605700712589,the_site_s_ordinary_buildings,19.0,0.1052631578947368,campus
+klinikum_peine,late,360,55,0.1527777777777778,town_ordinary_places_without_the_site,7859.0,0.0021631250795266,campus
+klinikum_peine,early,360,95,0.2638888888888889,town_ordinary_places_without_the_site,7859.0,0.0492429062221656,campus
+klinikum_wolfsburg,evening,1178,33,0.0280135823429541,town_ordinary_places_without_the_site,31450.0,0.0023529411764705,campus
+klinikum_wolfsburg,late,1178,131,0.1112054329371816,town_ordinary_places_without_the_site,31450.0,0.0081399046104928,campus
+klinikum_wolfsburg,early,1178,230,0.1952461799660441,town_ordinary_places_without_the_site,31450.0,0.0403815580286168,campus

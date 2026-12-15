@@ -29,6 +29,7 @@ code_paths:
 evidence:
   tests:
   - tests/test_education_building_distribution.py
+  - tests/test_kita_service_areas.py
   - tests/test_education_sites_counted_once.py
   - tests/test_osm_locations_read_all_sites.py
   off_path_byte_identical:
@@ -44,7 +45,9 @@ evidence:
     instrumented: true
     log_marker: '[building-potential-units:'
     note: |
-      The unit-basis line of braunschweig.data.building_potential_attach.log_unit_basis gives per
+      With kita_service_areas, the Kita stage reports per-site basis and service fallbacks
+      under "[kita]" (ADR-0259). For the legacy builder and universities,
+      the unit-basis line of braunschweig.data.building_potential_attach.log_unit_basis gives per
       builder the units on potentials vs on area x floors weights (the fallback) and warns above its
       limit. The Kita builder adds the zero-weight units skipped ("[kita_facilities]") and the OSM
       sites dropped in supplemented units ("[kita]"); the pool's own rates are in the stage records of
@@ -55,10 +58,14 @@ evidence:
       Per ADR-0025 and the matrix's own "within-facility" source hint, education potential is derived from the facility's own attached building-potential attribute, not from an independent external reference file -- this is the expected/correct state, not a gap.
 validation:
   state: unvalidated
-  runs: []
+  runs:
+  - childcare-2026-12-15
   metric: null
-  note: No scalar KPI currently attributed to a recorded run.
+  note: The paired childcare replay tests the distribution. True site capacities remain largely unknown.
 notes: |
+  With kita_service_areas (default on), childcare potential follows original building
+  coverage including off-centre buildings. This is a separate switch for the method,
+  not a prerequisite for the other education building weights (ADR-0259).
   The two switches of the pool this feature reads, education_sites_counted_once and
   education_osm_read_all_sites (both default true, ADR-0229), are not in production.flags: the
   feature is on whatever they are set to, and a flag there would mark it off when a switch is off.

@@ -1,0 +1,5 @@
+arm,grouping,n_residents_at_work,n_residents_at_work_class,share_class,comparison,n_background_at_work,background_share_class
+archive,site_shift_buildings,368,106,0.2880434782608695,the_site_s_ordinary_buildings,2.0,0.5
+pr792,site_shift_buildings,362,107,0.2955801104972376,the_site_s_ordinary_buildings,2.0,0.5
+peine,site,359,107,0.298050139275766,town_ordinary_places_without_the_site,7856.0,0.0482433808553971
+optimal,site,357,99,0.2773109243697479,town_ordinary_places_without_the_site,7863.0,0.0488363220144982

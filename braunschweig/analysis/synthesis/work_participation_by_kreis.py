@@ -385,8 +385,7 @@ def _employed_with_home_kreis(persons, homes_with_ars5,
     Both :func:`work_participation_by_kreis` and :func:`commute_day_state_shares` build their
     per-Kreis denominators from this ONE function, so ``n_employed`` cannot differ between the
     two tables -- a difference would put two incompatible universes side by side in the same
-    report, which is precisely what ADR-0104 check 1 must not do (its SrV reference shares
-    0.1418 / 0.6511 / 0.2071 are over EMPLOYED persons, not over the model's workers).
+    report. ADR-0104 check 1 uses the employed population for the SrV reference shares.
 
     ``persons`` must carry ``person_id, household_id, employed`` (the ``employed`` flag of
     ``synthesis.population.enriched``; it is absent when ``reactivate_person_attributes`` is
@@ -643,10 +642,10 @@ def commute_day_state_shares(states, persons, homes_with_ars5, participation,
                              stats=None, employed=None, general_absent_person_ids=None):
     """ADR-0104 check 1: realised reporting-day state shares per home Kreis, against SrV 2023.
 
-    **Denominator (the defect this function exists to avoid re-introducing).** Every share is
-    over the EMPLOYED persons of the row, NOT over the model's workers: the committed SrV
-    shares 0.1418 / 0.6511 / 0.2071 are shares of the persons SrV asked the home-office
-    question, i.e. the employed. The employed universe is built by
+    **Denominator.** The home-office question in SrV applies to employed people.
+    Use all employed people in the row, including those without a workplace trip.
+    See ``docs/runs/srv-reference-weight-2026-12-15.yml`` for the comparison.
+    The employed universe is built by
     :func:`_employed_with_home_kreis`, the SAME function :func:`work_participation_by_kreis`
     uses, so the two tables' ``n_employed`` agree by construction; the drawn state is joined
     onto it, and an employed person WITHOUT an assigned workplace -- for whom the model draws

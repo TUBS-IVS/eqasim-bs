@@ -1,0 +1,143 @@
+id: popsim-school-age-100pct-2026-12-15
+date: '2026-12-15'
+repository:
+  commit: 806c9bf63
+  branch: codex/school-age-709
+  notes: >-
+    The reference used bacfbdba3529b9060786ea843134ad273eda884a. The treatment used a
+    snapshot of the executable changes and configuration of 806c9bf63, compared to that
+    revision before launch. The subsequent SrV changes in 58ceb1edb and f89def0dc are
+    absent from both arms.
+configuration:
+  base: configs/base_bs.yml
+  overlays:
+  - configs/overlays/test_100pct.yml (run list restricted to braunschweig.popsim.stage)
+  notes: >-
+    Two isolated working and cache directories, same relative paths, seed 1234,
+    750 cells per batch, 14 workers, cache_share_enabled false. The reference has
+    the original catalogue. The treatment additionally sets
+    braunschweig.population.popsim.school_age_kreis_control true. All 60 reference
+    solves were reused from the December 11 full run after the pipeline verified
+    equal batch input fingerprints. The treatment ran 60 solves in 34 min 22 s.
+    The two separately built donor caches have the same SHA256
+    b6e40f879343eaaa352b28a2770f1ee19922906f6608da1cdccc0667267ba2e3.
+sampling:
+  rate: 1.0
+  scope: Entire ZGB-8 population, one draw per arm
+pipeline:
+  targets:
+  - braunschweig.popsim.stage
+  notes: >-
+    Evaluate census margins at home districts and the solved controls on their
+    actual solver geography. The latter uses the district of the 100 m cell in
+    the batch crosswalk, which may differ from the final home district. No trip
+    generation, workplace allocation or MATSim simulation in this experiment.
+classification:
+- ab_test
+status:
+  execution: completed
+  notes: Both integerizers reported 60 of 60 optimal. Fit is measured separately below.
+environment: Linux production server, locked eqasim environment and PopulationSim environment
+source: PopulationSim stage caches, work directories and aggregate batch diagnostics from 2026-12-15
+validation:
+- metric: Identity and scope of the comparison
+  reference: Same seed, input population, settings, geographies and existing targets
+  result: >-
+    The household and person seeds, settings, crosswalks, and 100 m, 1 km, state and
+    national totals have equal SHA256 hashes in corresponding batches. The 127 shared
+    definitions are equal, as are all their per-batch district targets. Only ten
+    additional district controls enter the new catalogue. The 80 summed age and
+    school targets match the source counts within 4e-12 persons. All 558184 households
+    and 1129499 persons before, and 558187 households and 1129479 persons after,
+    match their respective batch outputs and member rosters, allowing same-signature
+    income placement. Stage cache SHA256 before
+    aa01b5713ac69017f6f4d8d703c36c2c2712aa40d62854ae7b3692f1010fd43e
+    and after e42c434eb69827d7a66247b8626eb31cf86bb7f90f5cd39462bcfb9bbb57b361.
+- metric: University entrance qualification share among completed general school degrees
+  reference: Zensus 2022 table 2000S-2038, five decades per home district, ages 20 through 69
+  result: >-
+    Mean absolute error across 40 shares fell from 1.99484 to 0.05393 percentage
+    points. Weighting by n_completed gave 1.82290 to 0.05690. The maximum fell
+    from 7.98129 (Gifhorn 20 to 29) to 0.12431 (Helmstedt 20 to 29).
+    38 cells improved. Two worsened slightly, Salzgitter 40 to 49 by 0.020 and
+    Peine 30 to 39 by 0.003 percentage points in absolute error. Across the 80
+    counts, the mean absolute error fell from 428.525 to 23.075 persons.
+    The original 24 broader home district school shares worsened from a mean
+    absolute error of 0.01663 to 0.02818 percentage points (maximum 0.10484).
+  artifact: docs/runs/artifacts/popsim-school-age-100pct-2026-12-15/school_comparison.csv
+- metric: Sum of absolute count errors divided by the sum of target counts, by geography
+  reference: All 127 shared solver controls, excluding the new margins from both denominators
+  result: >-
+    Of the 127 controls 56 improved, 3 tied within 1e-6 and 68 worsened.
+    At 100 m the error rate fell from 12.23816% to 12.17344% (31 improved, 13 worsened).
+    At 1 km it rose from 0.56239% to 0.57755% (3 improved, 9 worsened).
+    Across the eight districts it rose from 0.15324% to 0.16686% (22 improved,
+    46 worsened, 3 tied). Of the additional 1812.36 absolute district count errors,
+    1483 came from the six school and vocational controls. Pooling controls of unlike
+    scale would give 2.66731% to 2.66502%, dominated by fine-grid errors.
+    This pooled statistic is descriptive and has no priority over the separate levels.
+  artifact: docs/runs/artifacts/popsim-school-age-100pct-2026-12-15/control_comparison.csv
+- metric: Existing district participation and attribute shares
+  reference: ADR-0219 tolerances against the effective district targets of each solve
+  result: >-
+    Both arms met all 536 district-category targets. The mean absolute gap grew
+    from 0.0237 to 0.0272 percentage points. The largest gap after treatment was
+    0.4395 percentage points for education participation of children aged 0 to 5
+    in Wolfenbuettel. In the Wolfsburg solve district the late share moved
+    from 2.9408% to 2.9443% against the adjusted 2.9569% target.
+  artifact: docs/runs/artifacts/popsim-school-age-100pct-2026-12-15/district_fit.csv
+- metric: Shift-day safeguards with the work-time control active in both arms
+  reference: ADR-0219 checks 1 to 4, applied to this comparison for diagnostics
+  result: >-
+    32/32 time-class checks, 24/24 original census school shares, 16/16 diary
+    checks and 288/288 other hard-control checks passed. The minimum effective
+    number of diaries was 82.26 before and 85.89 after. These are counts of
+    residential diaries. They cannot establish late attendance at workplaces.
+  artifact: docs/runs/artifacts/popsim-school-age-100pct-2026-12-15/checks.csv
+- metric: District income placement after the solve
+  reference: Each arm's own rescaled mean household income by district
+  result: >-
+    The existing income reallocation did not converge in either arm after 60 sweeps.
+    The fraction of slots with no freedom to swap rose from 96.2% to 96.3%.
+    The unweighted mean across the eight absolute percentage deviations from the
+    respective income targets rose from 4.063% to 4.086%. The corresponding absolute
+    mean errors were EUR 152.39 and EUR 153.11. This separate post-placement
+    diagnostic is outside the 127 shared controls.
+  artifact: docs/runs/artifacts/popsim-school-age-100pct-2026-12-15/income.csv
+artifacts:
+- docs/runs/artifacts/popsim-school-age-100pct-2026-12-15/checks.csv
+- docs/runs/artifacts/popsim-school-age-100pct-2026-12-15/control_comparison.csv
+- docs/runs/artifacts/popsim-school-age-100pct-2026-12-15/district_fit.csv
+- docs/runs/artifacts/popsim-school-age-100pct-2026-12-15/school_comparison.csv
+- docs/runs/artifacts/popsim-school-age-100pct-2026-12-15/income.csv
+- docs/runs/artifacts/popsim-school-age-100pct-2026-12-15/audit.py
+- docs/runs/artifacts/popsim-school-age-100pct-2026-12-15/fit_checked.py
+- docs/runs/artifacts/popsim-school-age-100pct-2026-12-15/summarise.py
+issues:
+- '#709'
+decisions:
+- ADR-0252
+- ADR-0219
+notes: |
+  Reproduction requires the trusted batch work directories and synpp cache files.
+  Under one experiment root, each arm (off, on) contains eqasim-bs/eqasim-data/popsim_work_allfeat_opt
+  and cache/. In on/eqasim-bs at 806c9bf63 use the following with A set to the absolute path
+  of this record's artifact directory. Only use trusted files from the paired runs. The
+  analysis reads stage pickles and evaluates solver expressions. The OFF measurement used
+  the complete read_batch_seed. The archived fit_checked reads one copy after audit has
+  verified identical seed file hashes across all 60 batches.
+
+      python -B - off on < "$A/audit.py"
+      python -B - off < "$A/fit_checked.py"
+      python -B - on < "$A/fit_checked.py"
+      python -B - compare < "$A/audit.py"
+      python -B - < "$A/summarise.py"
+
+  income.csv concatenates the two placement_income_diag.csv files, adding run, absolute
+  error in EUR and 100 times that error divided by target_mean_eur. Each row describes
+  a single district. For control_comparison.csv, abs_err is the sum of absolute
+  count differences across spatial units, abs_err_on its counterpart with the added
+  controls. The sign of delta is new minus original. Each person or household contributes
+  to multiple controls. Neither counts across controls nor the errors can be read as
+  numbers of distinct people. The original optimisation weights remain unchanged.
+  The new fit is in-sample, with no independent validation or random-seed replication.

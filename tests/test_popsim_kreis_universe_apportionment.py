@@ -506,9 +506,10 @@ def test_student_switches_off_reproduce_todays_stage_tables(tmp_path):
 #: student targets file and of the student rows of the rendered controls, plus the report section.
 #: Regenerate only for a deliberate change of the committed level or SrV tables: run the same three
 #: renderings on a detached checkout of the code before the split (ADR-0228).
+#: Re-rendered at 60a7a14b with the corrected SrV inputs of ADR-0253 on 2026-12-15.
 _PRE_SPLIT_STUDENT_DIGESTS = {
-    "kreis_student_columns": "6b858301cbea8cb8142c94befabe19a6a649894eb459eeb5245d1bbce229bdc8",
-    "targets_file": "c9a2303b0043bd38d6cd70d3105e6e215c4cf039289c54a9fedd2a85726a856e",
+    "kreis_student_columns": "70d91b31adf4217f82603bf491344107bd8a4a70cc88373246abf71bdfe98f24",
+    "targets_file": "04d20418a39279fda1ef0223b84287daeb261664d670f3d56f752da61b1e4f7d",
     "controls_student_rows": "47f39f6aa53a083545661268ace898697dfac805e93b458f46eb2cb9779226c1",
 }
 _PRE_SPLIT_STUDENT_REPORT = {

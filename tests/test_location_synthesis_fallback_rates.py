@@ -70,7 +70,7 @@ def test_osm_locations_count_dropped_municipality_chunks_and_default_floors(monk
         geometry=[_square(0.0), _square(1000.0), _square(2000.0), _square(3000.0)], crs=CRS)
     context = _Context({"data.spatial.iris": zones, "eqasim_common.data.osm.chunked": ["A", "B", "C", "D"],
                         "data.spatial.municipalities": zones},
-                       config={"education_osm_read_all_sites": True,
+                       config={"education_osm_read_all_sites": True, "kita_service_areas": True,
                                "education_node_duplicate_distance_meters": 50.0}, path=str(tmp_path))
 
     result = module.execute(context)

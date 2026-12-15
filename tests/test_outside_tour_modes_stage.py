@@ -211,6 +211,7 @@ def test_execute_on_writes_the_report_and_returns_the_re_moded_frame(tmp_path, m
     fixture = _fixture()
     municipalities = gpd.GeoDataFrame({"id": [1]}, geometry=[box(0.0, 0.0, 10000.0, 10000.0)], crs=CRS)
     values = {keys.KEY_ENABLED: True, keys.KEY_MIN_SHARE: 0.01, keys.KEY_WARN_SHARE: 0.5, "random_seed": 1,
+              keys.KEY_CONTIGUOUS_ACTIVE: False,
               "data_path": str(tmp_path), "cordon_network_buffer_fraction": 0.0,
               keys.KEY_LAST_RESORT: "car_passenger", keys.KEY_PT_CHECK_ENABLED: False}
     stages = {keys.FINAL_TRIPS_STAGE: fixture["trips"], keys.LOCATIONS_STAGE: fixture["locations"],
@@ -423,6 +424,7 @@ def test_execute_with_the_pt_check_on_wires_the_production_probe(tmp_path, monke
     monkeypatch.setattr(connections, "route_batch", fake_route_batch)
     supply_dir, gtfs_dir = tmp_path / "supply", tmp_path / "gtfs"
     values = {keys.KEY_ENABLED: True, keys.KEY_MIN_SHARE: 0.01, keys.KEY_WARN_SHARE: 0.5, "random_seed": 7,
+              keys.KEY_CONTIGUOUS_ACTIVE: True,
               "data_path": str(tmp_path), "cordon_network_buffer_fraction": 0.0,
               keys.KEY_LAST_RESORT: "car_passenger", keys.KEY_PT_CHECK_ENABLED: True,
               keys.KEY_PT_SHIFT_WINDOW_S: 7200.0, keys.KEY_PT_SHIFT_STEP_S: 1800.0,

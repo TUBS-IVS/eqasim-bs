@@ -7,7 +7,9 @@ geography: Kreis (ARS-5; the 8 ZGB Kreise, Wolfsburg 03103 included) x age band 
 crs: null
 roles:
 - reference_table
-used_by: []
+- control
+used_by:
+- data.census.filtered
 acquisition:
   method: derived
   source: 'Zensus 2022 table 2000S-2038 ("Personen ab 15 Jahren: Alter - Hoechster Schulabschluss")
@@ -36,9 +38,9 @@ verification:
     (git add -f past the eqasim-data/* rule; the .gitignore comment lists it). The census parser is
     tested on hand-built documents in tests/test_srv_school_weight.py.
 requirements:
-  synthesis: not_needed
+  synthesis: optional
   matsim: not_needed
-  production: optional
+  production: required
 licensing:
   license: dl-de/by-2-0
   restricted: false
@@ -51,6 +53,7 @@ limitations: |
   several age bands must be computed from the summed counts, never as a mean of the band shares
   (srv_school_weight.pooled_share_with).
 notes: |
+  The MiD production pipeline reads both counts for the district school controls by age (ADR-0252).
   Census side of the school-degree correction of the SrV person weight (issue #709, shift days);
   the factors are in srv2023_school_weight_factors. Wolfsburg is included for the
   Wolfsburg work-time shares of the same feature, although SrV does not survey it.

@@ -97,10 +97,136 @@ def _draw_from_rows(T, rng):
     return (u[:, None] > cdf).sum(axis=1).clip(max=T.shape[1] - 1)
 
 
+def childcare_options(ages, sites):
+    """Eligible sites before the distance cutoff, or None for the legacy catalogue."""
+    if "min_age" not in sites:
+        return None
+    age = np.asarray(ages)[:, None]
+    allowed = ((age >= sites.min_age.to_numpy()) & (age <= sites.max_age.to_numpy())
+               & (sites.capacity.to_numpy() > 0))
+    if not allowed.any(axis=1).all():
+        raise ValueError("No age-eligible childcare facility for at least one child")
+    return allowed
+
+
+def childcare_mass(friction, capacity, max_iterations, tolerance):
+    """Only decrease attraction when expected demand exceeds the available size."""
+    size = np.asarray(capacity, dtype=float)
+    weight = size.copy()
+    for _ in range(max_iterations):
+        denominator = friction @ weight
+        if (denominator <= 0).any():
+            raise ValueError("No positive childcare choice weight")
+        pressure = friction.T @ (1.0 / denominator)
+        updated = np.minimum(weight, np.divide(size, pressure, out=weight.copy(), where=pressure > 0))
+        change = np.max(weight - updated)
+        weight = updated
+        if change <= tolerance:
+            break
+    return friction * weight
+
+
+def repair_kita_choices(choices, ages, allowed, sites, retained=((), ()), *, distances=None, report=None):
+    """Keep feasible draws. Augment only when a shared establishment or age limit binds.
+
+    Retained members are immutable (point positions, ages). Each call represents one
+    ledger, day visits or memberships. Unknown limits impose no physical ceiling.
+    """
+    from scipy.sparse import csr_matrix
+    from scipy.sparse.csgraph import maximum_flow
+
+    choices = np.asarray(choices, dtype=int).copy()
+    ages = np.asarray(ages)
+    n = len(choices)
+    points = sites.establishment_id
+    keys = points.drop_duplicates()
+    index = {key: i for i, key in enumerate(keys)}
+    group = points.map(index).to_numpy()
+    cols = ["limit_total", "limit_u3", "limit_age3_5"]
+    fixed, fixed_age = (np.asarray(x, dtype=int) for x in retained)
+    limits = sites.drop_duplicates("establishment_id")[cols].fillna(n + len(fixed)).to_numpy(int)
+    if (len(ages) != n or allowed.shape != (n, len(sites)) or (choices < -1).any()
+            or (choices >= len(sites)).any() or (fixed < 0).any() or (fixed >= len(sites)).any()
+            or len(fixed) != len(fixed_age)):
+        raise ValueError("Invalid childcare assignment inputs")
+    bands = np.where(ages < 3, 1, 2)
+    np.add.at(limits[:, 0], group[fixed], -1)
+    np.add.at(limits, (group[fixed], np.where(fixed_age < 3, 1, 2)), -1)
+    if (limits < 0).any():
+        raise ValueError("Retained childcare memberships exceed verified places")
+
+    # Retain the initial draw in the caller's seeded order. A vacancy has no cost.
+    for i, j in enumerate(choices):
+        if j < 0:
+            continue
+        if not allowed[i, j]:
+            raise ValueError("Ineligible initial childcare choice")
+        row = limits[group[j]]
+        if row[0] and row[bands[i]]:
+            row[0] -= 1
+            row[bands[i]] -= 1
+        else:
+            choices[i] = -1
+    initially_blocked = choices < 0
+    if report is not None:
+        report.update(blocked=int(initially_blocked.sum()), reassigned=0)
+    for i in np.flatnonzero(initially_blocked):
+        available = (limits[:, 0] > 0) & (limits[:, bands[i]] > 0)
+        options = np.flatnonzero(allowed[i] & available[group])
+        if len(options):
+            j = options[0] if distances is None else options[distances[i, options].argmin()]
+            choices[i] = j
+            limits[group[j], 0] -= 1
+            limits[group[j], bands[i]] -= 1
+    blocked = np.flatnonzero(choices < 0)
+    if not len(blocked):
+        return choices
+
+    # Residual network. Each establishment has a total node and two age nodes.
+    # Reverse arcs let a flexible member vacate a place for a more constrained one.
+    parent = n + 3 * np.arange(len(keys))
+    source = n + 3 * len(keys)
+    sink = source + 1
+    movable = (choices < 0) | sites.limit_total.notna().to_numpy()[choices]
+    i, j = np.nonzero(allowed & movable[:, None])
+    slots = parent[group[j]] + bands[i]
+    assigned = np.flatnonzero((choices >= 0) & movable)
+    used = parent[group[choices[assigned]]] + bands[assigned]
+    alt = (choices[i] < 0) | (group[j] != group[choices[i]])
+    arcs = np.unique(np.column_stack((i[alt], slots[alt])), axis=0)
+    edges = [(source, p, 1) for p in blocked]
+    edges.extend((p, a, 1) for p, a in arcs)
+    edges.extend((a, p, 1) for a, p in zip(used, assigned))
+    edges.extend((p, sink, places) for p, places in zip(parent, limits[:, 0]))
+    load = np.bincount(used, minlength=sink + 1)
+    for band in (1, 2):
+        edges.extend((p + band, p, places) for p, places in zip(parent, limits[:, band]))
+        edges.extend((p, p + band, load[p + band]) for p in parent)
+    rows, cols, values = zip(*edges)
+    graph = csr_matrix((values, (rows, cols)), shape=(sink + 1, sink + 1))
+    flow = maximum_flow(graph, source, sink)
+    if flow.flow_value < len(blocked):
+        raise ValueError(f"kindergarten: shortfall {len(blocked) - flow.flow_value} under verified "
+                         "limits, retained memberships and eligible distances")
+    moves = flow.flow[:n, n:source].tocoo()
+    if report is not None:
+        # Count each child once, even if a greedy replacement moves again.
+        report["reassigned"] = int(((moves.data > 0) & ~initially_blocked[moves.row]).sum())
+    for person, slot, value in zip(moves.row, moves.col, moves.data):
+        if value > 0:
+            options = np.flatnonzero(allowed[person] & (group == slot // 3))
+            choices[person] = options[0] if distances is None else options[distances[person, options].argmin()]
+    return choices
+
+
 def assign_by_capacity_gravity(pupil_xy, school_xy, capacity, slope,
                                max_radius_km, max_iterations, tolerance, rng,
-                               label="education_gravity"):
-    """Assign each pupil to a school by the doubly-constrained gravity model.
+                               label="education_gravity", eligible=None, childcare=None, kita_report=None):
+    """Assign one destination per pupil using distance and capacity.
+
+    With ``childcare=(sites, ages)``, reduce attraction only under excess
+    demand, then repair the draw against verified age and shared limits.
+    Sites may remain empty. Other callers use the balanced draw below.
 
     Builds a friction matrix from distance-decay, scales school attraction
     targets to the pupil count (so column sums match capacity proportions),
@@ -115,12 +241,13 @@ def assign_by_capacity_gravity(pupil_xy, school_xy, capacity, slope,
     slope: decay (1/km, negative) -- scalar OR per-pupil array of length R so
         pupils in different RegioStaR-7 home areas decay at their own rate;
     max_radius_km: candidate cutoff;
+    eligible: optional pupil by school mask, binding even for the nearest fallback;
     label: identifies the call site in the PRIMARY-vs-FALLBACK log line
         (e.g. an education level). Returns
     (choice (R,) school index, fallback (R,) bool = no candidate in radius).
 
-    The "primary" path is the doubly-constrained distance-decay draw on schools
-    within ``max_radius_km``; the fallback is the nearest-school assignment for
+    Both draws use eligible destinations within ``max_radius_km``.
+    The fallback selects the nearest eligible destination for
     pupils with no school in range. Both the per-call counts and the share are
     logged via ``_log_fallback`` so the fallback rate is observable in the run
     log (WARNING-prefixed above ``FALLBACK_WARN_SHARE``).
@@ -136,6 +263,9 @@ def assign_by_capacity_gravity(pupil_xy, school_xy, capacity, slope,
                                 (n_pupils,)).reshape(-1, 1)
 
     friction = np.where(d_km <= max_radius_km, np.exp(slope_vec * d_km), 0.0)
+    if eligible is not None:
+        friction[~eligible] = 0.0
+        d_km[~eligible] = np.inf
 
     fallback = friction.sum(axis=1) == 0
     if fallback.any():
@@ -143,6 +273,25 @@ def assign_by_capacity_gravity(pupil_xy, school_xy, capacity, slope,
         nearest = np.argmin(d_km[rows], axis=1)
         friction[rows, nearest] = np.exp(
             slope_vec[rows, 0] * d_km[rows, nearest])
+
+    if childcare is not None:
+        # A site's size influences each choice. No prescribed column sum or minimum occupancy.
+        sites, ages = childcare
+        mass = childcare_mass(friction, capacity, max_iterations, tolerance)
+        choice = _draw_from_rows(mass, rng)
+        bad = mass[np.arange(n_pupils), choice] <= 0
+        if bad.any():
+            if not (mass[bad] > 0).any(axis=1).all():
+                raise ValueError("No positive childcare choice weight")
+            choice[bad] = mass[bad].argmax(axis=1)
+        _log_fallback(label, n_pupils, int(fallback.sum()), "nearest-school")
+        report = {} if kita_report is None else kita_report
+        choice = repair_kita_choices(choice, ages, mass > 0, sites, distances=d_km, report=report)
+        affected = report["blocked"] + report["reassigned"]
+        report.update(draws=n_pupils, repair_share=affected / n_pupils if n_pupils else 0.)
+        _log_fallback(label, n_pupils, affected,
+                      "capacity repair (%d blocked, %d reassigned)" % (report["blocked"], report["reassigned"]))
+        return choice, fallback
 
     # Scale attraction so that column targets sum to the pupil count, preserving
     # capacity proportions: each school's target = n_pupils * cap_j / sum(cap).
@@ -165,6 +314,13 @@ def assign_by_capacity_gravity(pupil_xy, school_xy, capacity, slope,
     # observability: count and log the share that took the nearest-school path.
     _log_fallback(label, n_pupils, int(fallback.sum()), "nearest-school")
     choice = _draw_from_rows(T, rng)
+    if eligible is not None:
+        # A zero uniform or a CDF ending just below one can hit a zero-mass endpoint.
+        bad = T[np.arange(n_pupils), choice] <= 0
+        if bad.any():
+            if not (T[bad] > 0).any(axis=1).all():
+                raise ValueError("Childcare draw has a row without eligible probability mass")
+            choice[bad] = T[bad].argmax(axis=1)
     return choice, fallback
 
 

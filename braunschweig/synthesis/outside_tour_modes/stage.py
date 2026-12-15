@@ -100,6 +100,9 @@ def configure(context):
     context.stage(FINAL_TRIPS_STAGE)
     if not enabled:
         return
+    contiguous = context.config(_config_keys.KEY_CONTIGUOUS_ACTIVE, _config_keys.DEFAULT_CONTIGUOUS_ACTIVE)
+    if not isinstance(contiguous, bool):
+        raise ValueError(f"{_config_keys.KEY_CONTIGUOUS_ACTIVE} must be a boolean")
     validate_settings(float(context.config(KEY_MIN_SHARE, DEFAULT_MIN_SHARE)),
                       float(context.config(KEY_WARN_SHARE, DEFAULT_WARN_SHARE)),
                       context.config(_config_keys.KEY_LAST_RESORT, _config_keys.DEFAULT_LAST_RESORT),
@@ -405,6 +408,8 @@ def execute(context):
     polygon = build_cordon_polygon(
         municipalities, buffer_m_from_fraction(municipalities, float(context.config("cordon_network_buffer_fraction"))))
     table = _load_table(os.path.join(context.config("data_path"), *SRV_SUBDIR))
+    if context.config(_config_keys.KEY_CONTIGUOUS_ACTIVE):
+        table = table.contiguous_active_modes(float(context.config(KEY_MIN_SHARE)))
     out, report = remode_outside_tours(
         trips=trips, locations=locations, persons=context.stage(PERSONS_STAGE), polygon=polygon, table=table,
         min_share=float(context.config(KEY_MIN_SHARE)), warn_share=float(context.config(KEY_WARN_SHARE)),

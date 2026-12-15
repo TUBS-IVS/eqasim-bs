@@ -124,7 +124,7 @@ NO_CONNECTION_LAST_RESORTS = ("car_passenger", "keep")
 #: Straight-line metres from the stay's origin to its destination beyond which a walk / bicycle stay is implausible
 #: (#465, ADR-0163). Derived from the committed SrV 2023 table eqasim-data/data/braunschweig/srv/
 #: srv2023_mode_by_distance_band.csv (group ``all``) with the plausibility rule of ADR-0145 (share < min_share 0.01):
-#: walk drops below 1 % from the 5-10 km band on (0.68 %), bicycle from the 30-45 km band on (0.30 %). The lower edge
+#: walk drops below 1 % from the 5-10 km band on (0.72 %), bicycle from the 30-45 km band on (0.31 %). The lower edge
 #: of that band is the maximum. A soft-mode stay beyond it whose person can use neither car nor car_passenger
 #: becomes pt; otherwise it is left at its road gate for the SrV-weighted draw of outside_tour_modes (counted).
 KEY_WALK_MAX_DISTANCE_M = "braunschweig.portal.walk_max_distance_m"

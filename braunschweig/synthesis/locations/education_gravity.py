@@ -1,9 +1,9 @@
 """Per-person education-location assignment for Braunschweig.
 
 School-age pupils (6-19) are placed by the capacity-constrained distance-decay
-gravity model on the real NDS school facilities; kindergarten (0-5) uses the
-same doubly-constrained capacity gravity model on real Kita facilities
-(``braunschweig.data.schools.kita_facilities``); university students (20+) are
+gravity model on real NDS school facilities. For kindergarten (0-5), the
+default uses age-eligible Kita facilities with variable occupancy and shared
+limits (``braunschweig.data.schools.kita_facilities``). University students (20+) are
 routed through the singly-constrained ``assign_by_decay`` on real university
 facilities (``braunschweig.data.schools.university_facilities``). Output schema
 matches the legacy ``eqasim_common.locations.synthesis.education`` so it is a
@@ -26,9 +26,13 @@ from dataclasses import dataclass
 
 import numpy as np
 import pandas as pd
+
+from braunschweig.data.schools import places as _places
+from braunschweig.data.schools.places import largest_remainder as _largest_remainder
 import geopandas as gpd
 
 from braunschweig import synpp_tokens
+from braunschweig.synthesis.locations import childcare as _childcare
 from braunschweig.synthesis.locations import education_gravity_model as _education_gravity_model
 from braunschweig.synthesis.locations.education_gravity_model import (
     assign_by_capacity_gravity, assign_by_decay, FALLBACK_WARN_SHARE,
@@ -59,6 +63,8 @@ logger = logging.getLogger(__name__)
 # ``_student_flows_inputs`` is its only project import (the student status code) and the loader of the table T
 # (ON path). ``_university_assignment`` (ON path) imports numpy and pandas only.
 _HELPER_MODULES = (
+    _places,
+    _childcare,
     _education_gravity_model,
     _regiostar,
     _education_routing,
@@ -267,20 +273,6 @@ def _xy(gdf):
 
 def _percent(part, whole):
     return 100.0 * part / whole if whole else 0.0
-
-
-def _largest_remainder(n_persons: int, shares: pd.Series, rng: np.random.Generator) -> pd.Series:
-    """Whole cell totals adding up to ``n_persons`` in proportion to ``shares`` (Hamilton's largest remainder).
-
-    Each cell gets the floor of its quota ``n_persons x share``; the persons left go one each to the cells with
-    the largest remainders, equal remainders in a seeded order of the cells (no destination favoured by name).
-    """
-    quotas = n_persons * shares.to_numpy(dtype=float) / float(shares.sum())
-    totals = np.floor(quotas).astype(np.int64)
-    n_left = n_persons - int(totals.sum())
-    tie_order = rng.permutation(len(quotas))
-    totals[np.lexsort((tie_order, -(quotas - totals)))[:n_left]] += 1
-    return pd.Series(totals, index=shares.index)
 
 
 def _plan_rule_rate(paths: pd.Series, fallback_path: str, who: str, inputs: UniversityFlowInputs) -> dict:
@@ -516,7 +508,7 @@ def _json_safe(value):
 
 
 def assign_education_locations(df_persons, df_nds, df_universities, df_kita, cfg, rng, university_flows=None,
-                               university_report=None, df_adult_venues=None):
+                               university_report=None, df_adult_venues=None, kita_report=None):
     """Assign one education location to every person in ``df_persons``.
 
     df_persons:     GeoDataFrame[person_id, age, home_rs7, geometry(home)]
@@ -535,10 +527,10 @@ def assign_education_locations(df_persons, df_nds, df_universities, df_kita, cfg
                     the ZGB cordon carry no commune_id (filled as empty string).
     df_kita:        Kita facilities GeoDataFrame[location_id, capacity,
                     geometry] (EPSG:25832).  Kindergarten children (age 0-5)
-                    are routed here via the doubly-constrained
-                    ``assign_by_capacity_gravity`` using the "kindergarten"
-                    entry in ``cfg["slope_by_level"]`` and
-                    ``cfg["max_radius_km_by_level"]``.
+                    use the kindergarten radius and local slope. With
+                    limit_total, the day draw applies kita_day_slope_factor,
+                    permits vacancies and enforces documented limits.
+                    Otherwise it uses the original balanced draw.
     cfg:            dict with slope_by_level, slope_by_level_rs7 (None or
                     nested dict), max_radius_km_by_level, university_slope,
                     university_max_radius_km, max_iterations, tolerance,
@@ -559,6 +551,7 @@ def assign_education_locations(df_persons, df_nds, df_universities, df_kita, cfg
                     ``assign_by_decay``; ``df_universities`` is then the ON output of ``university_facilities``
                     (with ``destination_id`` and ``scope``).
     university_flows: :class:`UniversityFlowInputs` (ON path only; ignored OFF).
+    kita_report: optional dict for day slope and capacity repair counts.
     university_report: a dict the ON path fills with the report of :func:`assign_university_flows`, or None.
     df_adult_venues: the adult learning venues (``braunschweig.data.schools.adult_learning_venues``: GeoDataFrame
                     ``[location_id, commune_id, capacity, ..., geometry]``, ``capacity`` the teaching-place weight) or
@@ -635,12 +628,8 @@ def assign_education_locations(df_persons, df_nds, df_universities, df_kita, cfg
             "geometry": picked["geometry"].values,
         }))
 
-    # Kindergarten (age 0-5): doubly-constrained capacity gravity on real Kita
-    # facilities. Kitas are local institutions; capacity targets are meaningful
-    # (Plaetze ~ local demand), so the same doubly-constrained model used for
-    # NDS schools is appropriate here. commune_id is left empty below: it is not
-    # consumed downstream (synthesis.population.spatial.locations re-attributes the
-    # location geometry to a Gemeinde); the same applies to the university branch.
+    # As for universities, spatial.locations assigns the municipality from
+    # the selected geometry, so commune_id can stay empty here.
     sel = df[df["level"] == "kindergarten"]
     if not sel.empty:
         if df_kita.empty:
@@ -649,11 +638,25 @@ def assign_education_locations(df_persons, df_nds, df_universities, df_kita, cfg
         slope = slope_vector_for_level(
             "kindergarten", sel["home_rs7"], cfg.get("slope_by_level_rs7"),
             cfg["slope_by_level"])
+        # Apply the paired distance sensitivity only to the day, leaving the
+        # register's independent supplementary distances at their original slope.
+        kwargs = {}
+        if "limit_total" in df_kita:
+            factor = float(cfg.get("kita_day_slope_factor", 0.5))
+            if not np.isfinite(factor) or factor < 0:
+                raise ValueError("kita_day_slope_factor must be finite and nonnegative")
+            slope = slope * factor
+            if kita_report is not None:
+                kita_report["day_slope_factor"] = factor
+                kwargs["kita_report"] = kita_report
+            kwargs["childcare"] = (df_kita, sel.age)
         choice, _ = assign_by_capacity_gravity(
             _xy(sel), _xy(df_kita), df_kita["capacity"].values, slope=slope,
             max_radius_km=cfg["max_radius_km_by_level"]["kindergarten"],
             max_iterations=cfg["max_iterations"], tolerance=cfg["tolerance"],
             rng=rng, label="education:kindergarten",
+            eligible=_education_gravity_model.childcare_options(sel.age, df_kita),
+            **kwargs,
         )
         picked = df_kita.iloc[choice]
         parts.append(pd.DataFrame({
@@ -842,6 +845,7 @@ def configure(context):
     context.stage("data.spatial.municipalities")
     context.stage("braunschweig.data.bbsr.regiostar")
     context.config("random_seed")
+    context.config("kita_day_slope_factor", 0.5)
     context.config("education_gravity_slope_by_level",
                    {"kindergarten": -0.5,
                     "grundschule": -0.3, "sekundar_1": -0.15,
@@ -876,6 +880,8 @@ def configure(context):
                    "braunschweig/schools/nds_bbs_share_by_age.csv")
     context.stage("braunschweig.data.schools.university_facilities")
     context.stage("braunschweig.data.schools.kita_facilities")
+    context.config("braunschweig.regular_locations.enabled", True)
+    context.config("braunschweig.regular_locations.education_enabled", True)
     # Default mirrors the pinned calibration (Destatis MZ 2024 Hochschule mean,
     # ~15.2 km straight-line) so a config that omits the key does not silently
     # run the university model uncalibrated. The active BS configs pin the same
@@ -1035,11 +1041,11 @@ def execute(context):
     households = set(df_persons["household_id"].unique())
 
     flows_enabled = bool(context.config(KEY_FLOWS_ENABLED))
-    df_persons = merge_person_attributes(
-        df_persons, context.stage("synthesis.population.enriched"), flows_enabled)
+    residents = context.stage("synthesis.population.enriched")
+    df_persons = merge_person_attributes(df_persons, residents, flows_enabled)
 
-    df_homes = context.stage("synthesis.population.spatial.home.locations")
-    df_homes = df_homes[df_homes["household_id"].isin(households)][
+    homes = context.stage("synthesis.population.spatial.home.locations")
+    df_homes = homes[homes["household_id"].isin(households)][
         ["household_id", "geometry"]]
     df_persons = pd.merge(df_persons, df_homes)
     df_persons = gpd.GeoDataFrame(df_persons, geometry="geometry",
@@ -1070,6 +1076,7 @@ def execute(context):
                               .fillna(-1).astype(int))
 
     cfg = {
+        "kita_day_slope_factor": context.config("kita_day_slope_factor"),
         "slope_by_level": context.config("education_gravity_slope_by_level"),
         "slope_by_level_rs7": context.config("education_gravity_slope_by_level_rs7"),
         "max_radius_km_by_level":
@@ -1091,14 +1098,24 @@ def execute(context):
         cfg["student_status_fallback_warn_share"] = context.config(KEY_STATUS_FALLBACK_WARN_SHARE)
         university_flows = _university_flow_inputs(context, df_persons)
         university_report = {}
+    kita_report = {}
     out = assign_education_locations(
         df_persons, df_nds, df_universities, df_kita, cfg, rng, university_flows=university_flows,
-        university_report=university_report, df_adult_venues=df_adult_venues)
+        university_report=university_report, df_adult_venues=df_adult_venues, kita_report=kita_report)
     out = gpd.GeoDataFrame(out, geometry="geometry", crs=df_nds.crs)
+    if (flows_enabled and "limit_estimated" in df_kita
+            and context.config("braunschweig.regular_locations.enabled")
+            and context.config("braunschweig.regular_locations.education_enabled")):
+        # Finalise the shared sites here, before escort and regular consumers read the day.
+        out = _childcare.reconcile_memberships(
+            out, residents, homes, df_kita, cfg["max_radius_km_by_level"]["kindergarten"], report=kita_report)
 
     assert len(out) == len(df_persons), (
         f"education_gravity placed {len(out)} of {len(df_persons)} pupils")
     assert set(out["person_id"]) == set(df_persons["person_id"])
+    if kita_report:
+        with open(os.path.join(context.path(), "education_kita_report.json"), "w", encoding="utf-8") as handle:
+            json.dump(kita_report, handle, indent=2, sort_keys=True, allow_nan=False)
     if flows_enabled:
         university_report["random_stream"] = {"random_seed": int(context.config("random_seed")),
                                               "stream_id": UNIVERSITY_STREAM_ID,

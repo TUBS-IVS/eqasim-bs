@@ -1,5 +1,8 @@
 """Pin tests on the COMMITTED student reference tables (issue #140, Phase 0, R4 and R5).
 
+Work, education and mode pins use the school-weighted extraction of 2026-12-15
+(run srv-reference-weight-2026-12-15, ADR-0253).
+
 The tables under ``eqasim-data/data/braunschweig/srv`` and ``.../mid`` are committed aggregates,
 so these tests read them directly (not data-gated). Two kinds of check:
 
@@ -213,12 +216,12 @@ def test_behaviour_tables_share_labels_and_partition_students():
         assert sums.to_numpy() == pytest.approx(np.ones(len(sums)), abs=1e-8)
 
 
-def test_behaviour_value_pins_2026_11_25():
+def test_behaviour_value_pins_2026_12_15():
     srv = _read(SRV, "srv2023_student_behaviour.csv")
     row = _row(srv, control="status_x_education_leg", universe="students", label="student_edu")
     assert row["n_unweighted"] == 156
-    assert row["share"] == pytest.approx(0.3705664224, rel=1e-9)
-    assert row["n_effective"] == pytest.approx(198.8957514, rel=1e-9)
+    assert row["share"] == pytest.approx(0.3666533786, rel=1e-9)
+    assert row["n_effective"] == pytest.approx(185.0938392, rel=1e-9)
     mid = _read(MID, "mid2023_student_behaviour_seed.csv")
     row = _row(mid, control="status_x_education_leg", universe="students", label="student_edu")
     assert row["n_unweighted"] == 1478
@@ -362,7 +365,7 @@ def test_young_adult_status_value_pins_20261126():
         23549.04024, rel=1e-9)
 
 
-def test_post_matsim_reference_rows_and_pins_20261126():
+def test_post_matsim_reference_rows_and_pins_20261215():
     frame = _read_with_nan_label(POST_MATSIM_TABLE)
     modes = list(MODE_BY_E_HVM_5.values())
     expected = [(quantity, mode) for quantity in (QUANTITY_MODE_ALL_LEGS,
@@ -376,7 +379,7 @@ def test_post_matsim_reference_rows_and_pins_20261126():
         assert cell["value"].sum() == pytest.approx(1.0, abs=1e-6), quantity
     assert (frame["n_unweighted"] >= 0).all()
     assert _row(frame, quantity="main_mode_all_legs", label="walk")["value"] == pytest.approx(
-        0.2958223002, rel=1e-9)
+        0.292960037, rel=1e-9)
     assert _row(frame, quantity="daily_distance_km_mean", label="mean")["value"] == pytest.approx(
         23.27352894, rel=1e-9)
     row = _row(frame, quantity="daily_travel_time_min_mean", label="mean")
@@ -511,16 +514,16 @@ def test_education_leg_by_student_status_rows_and_partitions():
             np.sqrt(row["share"] * (1 - row["share"]) / row["n_effective"]), rel=1e-6, abs=1e-12)
 
 
-def test_education_leg_by_student_status_value_pins_20261127():
+def test_education_leg_by_student_status_value_pins_20261215():
     frame = _read(SRV, EDUCATION_LEG_BY_STATUS_TABLE)
     row = _row(frame, code=REGION_ROW, group="other_adult", age_range="18plus")
     assert (row["n_unweighted"], row["n_with_leg_unweighted"]) == (13750, 396)
-    assert row["share"] == pytest.approx(0.03331247078, rel=1e-9)
-    assert row["se_share"] == pytest.approx(0.002278215564, rel=1e-9)
-    assert row["weight_sum"] == pytest.approx(19703.37007, rel=1e-9)
+    assert row["share"] == pytest.approx(0.03440341259, rel=1e-9)
+    assert row["se_share"] == pytest.approx(0.002441414016, rel=1e-9)
+    assert row["weight_sum"] == pytest.approx(20569.17154, rel=1e-9)
     row = _row(frame, code=REGION_ROW, group="student", age_range="18plus")
     assert (row["n_unweighted"], row["n_with_leg_unweighted"]) == (438, 156)
-    assert row["share"] == pytest.approx(0.3705664224, rel=1e-9)
+    assert row["share"] == pytest.approx(0.3666533786, rel=1e-9)
     # Same definition (E_ZWECK_9, the control definition) as the per-area header values of the
     # by-area table; its education_leg ROWS use the harmonised purpose and are not compared here.
     exclusions = _header_exclusions(PARAMETER_BY_AREA_TABLE)
@@ -569,33 +572,33 @@ def test_education_leg_by_role_rows_and_partitions():
     assert non_student["share"] == pytest.approx(other_adult["share"], rel=1e-9)
 
 
-def test_education_leg_by_role_value_pins_20261210():
+def test_education_leg_by_role_value_pins_20261215():
     frame = _read(SRV, EDUCATION_LEG_BY_ROLE_TABLE)
     # (n, n with leg, share) of the region rows by (age range, role)
     for (age_range, role), (n, n_leg, share) in {
-            ("18_29", "apprentice"): (167, 46, 0.31603821),
+            ("18_29", "apprentice"): (167, 46, 0.3402469239),
             ("18_29", "pupil"): (166, 145, 0.8677374351),
-            ("18_29", "other"): (753, 21, 0.03275163072),
-            ("30plus", "apprentice"): (34, 12, 0.2886963402),
-            ("30plus", "other"): (12630, 172, 0.01335777436),
-            ("30plus", "non_student"): (12664, 184, 0.01407815434)}.items():
+            ("18_29", "other"): (753, 21, 0.03401360481),
+            ("30plus", "apprentice"): (34, 12, 0.2732456295),
+            ("30plus", "other"): (12630, 172, 0.01351949789),
+            ("30plus", "non_student"): (12664, 184, 0.01425393379)}.items():
         row = _row(frame, code=REGION_ROW, age_range=age_range, role=role)
         assert (row["n_unweighted"], row["n_with_leg_unweighted"]) == (n, n_leg), (age_range, role)
         assert row["share"] == pytest.approx(share, rel=1e-9), (age_range, role)
     other = _row(frame, code=REGION_ROW, age_range="30plus", role="other")
-    assert other["share_formal_destination"] == pytest.approx(0.004403958538, rel=1e-9)
-    assert other["share_other_institution"] == pytest.approx(0.009108340185, rel=1e-9)
+    assert other["share_formal_destination"] == pytest.approx(0.004522771124, rel=1e-9)
+    assert other["share_other_institution"] == pytest.approx(0.009233250942, rel=1e-9)
     for code, (n, n_leg, share) in {
-            "03101": (2887, 44, 0.01303440489), "03102": (1278, 25, 0.01688865629),
-            "03151": (2537, 46, 0.02277575551), "03153": (1691, 16, 0.00994681599),
-            "03154": (1257, 16, 0.009747002218), "03157": (1685, 23, 0.0148630082),
-            "03158": (1329, 14, 0.008245638795)}.items():
+            "03101": (2887, 44, 0.01347544577), "03102": (1278, 25, 0.01594333918),
+            "03151": (2537, 46, 0.02501949192), "03153": (1691, 16, 0.007966046913),
+            "03154": (1257, 16, 0.009891742241), "03157": (1685, 23, 0.01491719563),
+            "03158": (1329, 14, 0.009318990029)}.items():
         row = _row(frame, code=code, age_range="30plus", role="non_student")
         assert (row["n_unweighted"], row["n_with_leg_unweighted"]) == (n, n_leg), code
         assert row["share"] == pytest.approx(share, rel=1e-9), code
 
 
-def test_control_definition_leg_shares_in_the_headers_value_pins_20261127():
+def test_control_definition_leg_shares_in_the_headers_value_pins_20261215():
     """Work and education leg of the adult students under the control definition (E_ZWECK_9), as
     the headers of the regional and the by-area table carry them (respondents, share, Kish
     standard error). On this extraction they equal the harmonised-purpose rows; that is a property
@@ -604,14 +607,14 @@ def test_control_definition_leg_shares_in_the_headers_value_pins_20261127():
     assert (int(regional["work_leg_n_with_control_definition"]),
             int(regional["work_leg_n_without_control_definition"])) == (85, 353)
     assert float(regional["work_leg_share_control_definition"]) == pytest.approx(
-        0.1778498348, rel=1e-9)
+        0.1727868891, rel=1e-9)
     assert float(regional["work_leg_se_share_control_definition"]) == pytest.approx(
-        0.02711374792, rel=1e-9)
+        0.02778869266, rel=1e-9)
     by_area = _header_exclusions(PARAMETER_BY_AREA_TABLE)
     frame = _read_with_nan_label(PARAMETER_BY_AREA_TABLE)
     for area, (n_with, n_without, share, se) in {
-            AREA_BRAUNSCHWEIG: (52, 170, 0.1946382240, 0.04085751384),
-            AREA_SURROUNDING: (33, 183, 0.1532654836, 0.03160685084)}.items():
+            AREA_BRAUNSCHWEIG: (52, 170, 0.1921624793, 0.04192217177),
+            AREA_SURROUNDING: (33, 183, 0.1433022451, 0.03161184188)}.items():
         assert int(by_area["%s_work_leg_n_with_control_definition" % area]) == n_with
         assert int(by_area["%s_work_leg_n_without_control_definition" % area]) == n_without
         assert float(by_area["%s_work_leg_share_control_definition" % area]) == pytest.approx(
@@ -642,7 +645,7 @@ def test_student_area_rule_is_the_rule_applied_to_the_by_area_table():
     assert (work["n_label_braunschweig"], work["n_other_braunschweig"]) == (52, 170)
     assert (work["n_label_surrounding"], work["n_other_surrounding"]) == (33, 183)
     assert bool(work["enough_respondents"])
-    assert work["difference_in_se"] == pytest.approx(0.800930003, rel=1e-8)
+    assert work["difference_in_se"] == pytest.approx(0.9305821623, rel=1e-8)
     assert verdict["difference_in_se"]["season_ticket"] == pytest.approx(3.622914114, rel=1e-8)
     assert verdict["difference_in_se"]["away_all_day"] == pytest.approx(-2.124241066, rel=1e-8)
     header = " ".join(_header_lines(AREA_RULE_TABLE))

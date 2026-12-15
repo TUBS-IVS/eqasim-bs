@@ -657,7 +657,7 @@ def importance_group_for_field(control_field: str) -> str:
         return "employed"
     if s.startswith("OWN_"):
         return "grid_shape"
-    if s.startswith(("schulabschluss", "beruflabschluss")):
+    if s.startswith(("schulabschluss", "beruflabschluss", "school_age_")):
         return "edu"
     # KREIS attribute controls (kreis_attribute_control.REGISTRY): the entry's tier
     # ("hard"/"soft") maps to the group kreis_hard / kreis_soft, so a future registry

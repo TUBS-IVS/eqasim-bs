@@ -245,13 +245,13 @@ def test_committed_shares_sum_to_one(committed_table):
 def test_committed_zgb_pinned_values(committed_table):
     zgb = committed_table[committed_table["level"] == "zgb"].iloc[0]
     assert zgb["n_persons"] == 8016
-    assert zgb["share_home_office_day"] == pytest.approx(0.1418, abs=0.001)
-    assert zgb["share_work_trip"] == pytest.approx(0.6511, abs=0.001)
-    assert zgb["share_neither"] == pytest.approx(0.2071, abs=0.001)
+    assert zgb["share_home_office_day"] == pytest.approx(0.1273032352, abs=0.001)
+    assert zgb["share_work_trip"] == pytest.approx(0.6547017102, abs=0.001)
+    assert zgb["share_neither"] == pytest.approx(0.2179950546, abs=0.001)
 
 
 def test_committed_braunschweig_kreis_pinned_values(committed_table):
     row = committed_table[(committed_table["level"] == "kreis")
                           & (committed_table["code"] == BRAUNSCHWEIG_KREIS)].iloc[0]
     assert row["n_persons"] == 2268
-    assert row["share_home_office_day"] == pytest.approx(0.1781, abs=0.001)
+    assert row["share_home_office_day"] == pytest.approx(0.168459, abs=0.001)

@@ -92,8 +92,8 @@ limitations: |
   "regelmaessiger beruflicher Weg" block). The SrV Wege file has no W_RBW counterpart, so no
   such filter can be applied on this side.
 
-  Weight: GEWICHT_P_ZENSUS (person expansion to Zensus 2022 counts; the stratum-internal
-  GEWICHT_P must not be used across strata, ADR-0055). Kreis: first 5 digits of the zero-padded
+  Weight: GEWICHT_P_ZENSUS times the school factor of ADR-0253. The stratum-internal
+  GEWICHT_P must not be used across strata (ADR-0055). Kreis: first 5 digits of the zero-padded
   8-digit household AGS joined via HHNR - never the survey design stratum ST_CODE.
   Kreis-code-to-name mapping: braunschweig.analysis.spatial.ZGB8 (the single home; the
   pairs are deliberately not repeated here). Row/column convention:
@@ -127,10 +127,9 @@ limitations: |
   municipalities, so per-Kreis rows extrapolate from the sampled municipalities and are
   ASSUMPTION-grade for the full Kreis.
 
-  Measured 2026-09-07 (03ZGB row, n_unweighted = 14,845): employed_share = 0.5389,
-  p_work_employed = 0.7032, p_work_nonemployed = 0.0473. Per-Kreis employed_share ranges from
-  0.5093 (Salzgitter 03102) to 0.5567 (Peine 03157) and p_work_employed from 0.6724 (Peine
-  03157) to 0.7551 (Salzgitter 03102).
+  Measured 2026-12-15 (03ZGB row, n_unweighted = 14,836): employed_share = 0.5381,
+  p_work_employed = 0.7030, p_work_nonemployed = 0.0414. Among surveyed districts the
+  employed work rate ranges from 0.6762 (Peine) to 0.7561 (Salzgitter).
 notes: |
   SrV conditional half of the work_by_employment Kreis control of issue #368 (spec section
   2.2), which replaces the work_participation control. The target builder does NOT take four
@@ -138,24 +137,16 @@ notes: |
   target2026_employment_status_by_kreis.csv (the sum of the classes chosen in decision Q5) with
   the two conditional rates p_work_employed and p_work_nonemployed here. That margin-times-
   conditional construction exists so that the new control and the existing employment_status
-  control cannot disagree on the employed margin: the two disagree on it by ~1.4 pp (this
-  table's 03ZGB employed_share 0.5389 against the blended target's Gesamt employed margin
+  control cannot disagree on the employed margin: the two disagree on it by ~1.3 pp (this
+  table's 03ZGB employed_share 0.5381 against the blended target's Gesamt employed margin
   0.5252 = vollzeit 0.3535 + teilzeit 0.1212 + geringfuegig 0.0303 + in_ausbildung 0.0202, read
   from eqasim-data/data/braunschweig/targets/target2026_employment_status_by_kreis.csv on
   2026-09-07; per-Kreis the blend spans 0.4970 to 0.5777), so taking four shares straight from
   SrV would leave two hard controls pulling in opposite directions on the same margin.
 
-  The 03ZGB p_work_employed 0.7032 here and the at_home_only group_employed participation_work
-  0.7033 of srv2023_plan_structure_reference are the same quantity measured on the same universe
-  (the 0.0001 difference is the 14+ bound), which is the cross-check that the two SrV-side
-  definitions are now aligned. Both moved when V_ERW 8 entered the employed set: the
-  plan-structure value was 0.7087 with V_ERW {9, 10, 11}.
+  The 03ZGB p_work_employed (0.7030 for 7,903 respondents) and at_home_only /
+  group_employed / participation_work (0.7033 for 7,905) use the same school correction.
+  The former requires age 14 or above.
 
-  Code state in the committed header: b4e76d2d, the state of
-  braunschweig/calibration/srv_participation_universe.py when the table was first extracted.
-  The fix-round-1 hardening at b737b726+ (a NaN guard on E_ANZ_WEGE, the Kreis-coverage guard,
-  a clearer no-band warning) changed that module afterwards WITHOUT changing this table: the
-  extraction was re-run on the hardened code and the result verified byte-identical to the
-  committed file, so the header's commit id still describes the numbers exactly. Same convention
-  as srv2023_plan_structure_reference; the file is deliberately not rewritten to refresh the id,
-  because that would churn the header and cost the byte-identity evidence.
+  The 2026-12-15 build at 58ceb1edb uses srv2023_school_weight_factors. Use --plain-weight
+  for the previous estimator. See srv-reference-weight-2026-12-15 for the paired extraction.

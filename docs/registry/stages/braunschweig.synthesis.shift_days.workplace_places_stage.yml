@@ -33,9 +33,12 @@ features:
 - shift_days
 decisions:
 - ADR-0219
+- ADR-0254
 notes: 'Config keys, both relative to data_path (an absolute path is kept): braunschweig.shift_days.place_types_path
   and braunschweig.shift_days.sites_path (defaults: the committed tables under braunschweig/svb/; a missing file
   raises). The cache token (validate) holds the semantic digests of places.py, place_fit.py and the
   pinned-sites module and the content digests of the two tables. The workplace exchange
   (braunschweig.synthesis.shift_days.workplace_exchange_stage, behind the alias
-  synthesis.population.spatial.primary.locations) reads it in production.'
+  synthesis.population.spatial.primary.locations) reads it in production. The configuration list
+  braunschweig.shift_days.excluded_site_buildings removes supplier ids from shift membership
+  and site coverage only. An empty list retains the historical site definitions.'

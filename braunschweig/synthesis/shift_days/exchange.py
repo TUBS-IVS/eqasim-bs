@@ -37,6 +37,9 @@ Reserved slots at the shift sites (issue #709 part 2; the reservations come from
     candidates reserved for no class still to come (the site's other slots included).
 5'. In the pairing, the persons of class ``other`` on reserved slots are offered before those on the other drawn
     slots (each group by ``person_id``), so that a pair the distance rules reject costs an ordinary slot first.
+    With ``optimize_reservations``, solve the compatible pairs of that class jointly on these same draws.
+    Maximise served reservations, then the total number of pairs, then agreement with the original pairing.
+    Classify shortages from all partners committed by that solution, independent of reporting order.
 
 A cell without any reservation draws exactly as before: not one additional random number, the same order of
 partners, the same pairs. In a cell with a reservation for some class, every class draws differently from before
@@ -60,6 +63,7 @@ from typing import Sequence
 
 import numpy as np
 import pandas as pd
+from scipy.optimize import linear_sum_assignment
 
 from braunschweig.calibration.work_time_classes import SHIFT_CLASSES
 from braunschweig.synthesis.commute_day.state import is_far_commute
@@ -85,12 +89,11 @@ RESERVED_RESULT_COLUMNS = RESERVATION_COLUMNS + ["drawn", "paired"]
 #: ``places.NO_SITE``, repeated here so the pure rules need no import of the places module.
 NO_SITE = ""
 
-#: No free partner was left on the drawn slots at the person's turn: the cell had fewer serviceable slots with a
-#: positive weight than persons with the class.
+#: No partner was left after the joint assignment, or at this person's turn in a sequential pass.
 REASON_TOO_FEW_SLOTS = "too_few_slots"
 #: Partners were left, but none of the persons of class ``other`` on a drawn slot ever fitted the distance rules.
 REASON_DISTANCE_RULES = "distance_rules"
-#: A partner fitted, but an earlier person (by ``person_id``) took it: the order of the pass, not a lack of places.
+#: Partners were left, but all fitting partners were assigned to other people.
 REASON_PARTNER_TAKEN = "partner_taken"
 REASONS = (REASON_TOO_FEW_SLOTS, REASON_DISTANCE_RULES, REASON_PARTNER_TAKEN)
 
@@ -232,9 +235,37 @@ def _reserve_all_classes(cell: str, group: pd.DataFrame, work_class: np.ndarray,
     return out
 
 
+def _reservation_assignment(feasible: np.ndarray, n_reserved: int) -> np.ndarray:
+    """Maximise served reservations, then all pairs. Keep the greedy solution on ties.
+
+    Reserved partners occupy the first columns. An invalid edge has score zero
+    and only pads a partial matching. One more reservation outweighs every
+    possible change in total pairs. Rows and columns already have stable order.
+    """
+    greedy = np.full(len(feasible), -1, dtype=int)
+    available = np.ones(feasible.shape[1], dtype=bool)
+    for row, fits in enumerate(feasible):
+        options = np.flatnonzero(fits & available)
+        if options.size:
+            greedy[row] = options[0]
+            available[options[0]] = False
+    limit = min(feasible.shape)
+    if not available[:n_reserved].any() and (greedy >= 0).sum() == limit:
+        return greedy
+    score = feasible.astype(float)
+    score[:, :n_reserved] *= limit + 2
+    matched = np.flatnonzero(greedy >= 0)
+    score[matched, greedy[matched]] += 1.0 / (limit + 1)
+    rows, cols = linear_sum_assignment(score, maximize=True)
+    result = np.full(len(feasible), -1, dtype=int)
+    valid = feasible[rows, cols]
+    result[rows[valid]] = cols[valid]
+    return result
+
+
 def _exchange_in_cell(cell: str, group: pd.DataFrame, rng: np.random.Generator, edges: np.ndarray,
                       far_threshold_km: float, detour_factor: float, out: dict,
-                      reservations: dict | None = None) -> None:
+                      reservations: dict | None = None, optimize_reservations: bool = False) -> None:
     """Run the passes of all classes in one cell (rows sorted by ``person_id``) and append to ``out``.
 
     ``reservations``: ``{shift_class: {site_id: reserved}}`` of this cell, or ``None`` (today's draw)."""
@@ -285,17 +316,32 @@ def _exchange_in_cell(cell: str, group: pd.DataFrame, rng: np.random.Generator, 
         seekers = holders[~on_drawn[holders]]
         used = np.zeros(len(partners), dtype=bool)
         n_pairs = 0
-        for i in seekers:
+
+        def compatible(i):
             new_a = commute_distance_km(home_x[i], home_y[i], work_x[partners], work_y[partners], detour_factor)
             new_b = commute_distance_km(home_x[partners], home_y[partners], work_x[i], work_y[i], detour_factor)
-            fit = ((distance_band(new_a, edges) == band) & (distance_band(new_b, edges) == band)
-                   & (is_far_commute(new_a, far_threshold_km) == far_threshold_side[i])
-                   & (is_far_commute(new_b, far_threshold_km) == far_threshold_side[partners])
-                   & (far_side[partners] == far_side[i]))
-            available = fit & ~used
-            if available.any():
-                j = int(np.flatnonzero(available)[0])
-                used[j] = True
+            return ((distance_band(new_a, edges) == band) & (distance_band(new_b, edges) == band)
+                    & (is_far_commute(new_a, far_threshold_km) == far_threshold_side[i])
+                    & (is_far_commute(new_b, far_threshold_km) == far_threshold_side[partners])
+                    & (far_side[partners] == far_side[i]))
+
+        assignment = None
+        if optimize_reservations and by_site and len(seekers) and on_reserved[partners].any():
+            feasible = np.stack([compatible(i) for i in seekers])
+            assignment = _reservation_assignment(feasible, int(on_reserved[partners].sum()))
+            # The joint pass has already committed even the pairs reported after an unmatched row.
+            used[assignment[assignment >= 0]] = True
+        for row, i in enumerate(seekers):
+            if assignment is None:
+                fit = compatible(i)
+                options = np.flatnonzero(fit & ~used)
+                j = int(options[0]) if options.size else -1
+                if j >= 0:
+                    used[j] = True
+            else:
+                fit = feasible[row]
+                j = assignment[row]
+            if j >= 0:
                 free[i] = free[partners[j]] = False
                 out["pairs"].append((person[i], person[partners[j]], name))
                 n_pairs += 1
@@ -414,7 +460,7 @@ def _log_reserved(reserved: pd.DataFrame, no_partner: pd.DataFrame) -> None:
 
 def exchange_pairs(workers: pd.DataFrame, *, band_edges_km: Sequence[float], far_threshold_km: float,
                    detour_factor: float, random_seed: int,
-                   site_reservations: pd.DataFrame | None = None) -> pd.DataFrame:
+                   site_reservations: pd.DataFrame | None = None, optimize_reservations: bool = False) -> pd.DataFrame:
     """The pairs of the exchange (see the module docstring for the rules).
 
     Parameters
@@ -434,6 +480,8 @@ def exchange_pairs(workers: pd.DataFrame, *, band_edges_km: Sequence[float], far
         a class in a cell (steps 3a, 3b and 5' of the module docstring); ``workers`` then needs ``site_id``. ``None``
         or no row for a cell: that cell draws as without reservations. The reservations of a cell and class must not
         exceed its persons of the class (raises).
+    optimize_reservations : bool
+        Solve compatible pairs jointly where there are drawn reservations held by ordinary workers.
 
     Returns
     -------
@@ -462,7 +510,7 @@ def exchange_pairs(workers: pd.DataFrame, *, band_edges_km: Sequence[float], far
     for cell, group in frame.groupby("cell", sort=True):
         group = group.sort_values("person_id", kind="mergesort").reset_index(drop=True)
         _exchange_in_cell(cell, group, _cell_generator(cell, random_seed), edges, far_threshold_km, detour_factor,
-                          out, (by_cell or {}).get(cell))
+                          out, (by_cell or {}).get(cell), optimize_reservations)
     pairs = pd.DataFrame(out["pairs"], columns=PAIR_COLUMNS)
     order = {name: index for index, name in enumerate(SHIFT_CLASSES)}
     reserved = pd.DataFrame([key + value for key, value in
