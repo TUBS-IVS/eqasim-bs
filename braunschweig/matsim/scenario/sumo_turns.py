@@ -10,7 +10,7 @@ _TURN_CLASS = "org.matsim.core.network.turnRestrictions.DisallowedNextLinks"
 
 
 class ViaNodeTurns:
-    """Index only original endpoints mentioned by a supported OSM relation."""
+    """Index restriction endpoints and the exits of combined SUMO junctions."""
 
     def __init__(self, source, counts):
         self.rules = []
@@ -39,8 +39,9 @@ class ViaNodeTurns:
         identity = segment.identity
         if identity.end_osm_node in self.via_nodes:
             self.arrivals[identity.osm_way_id, identity.end_osm_node].append(binding)
-        if identity.start_osm_node in self.via_nodes:
-            self.departures[identity.start_osm_node, binding.from_node].append(binding)
+        # A joined junction can also have exits on other original OSM nodes.
+        if identity.start_osm_node in self.via_nodes or str(identity.start_osm_node) != binding.from_node:
+            self.departures[binding.from_node].append(binding)
 
     def resolve(self, counts):
         """Require both the OSM via node and the actual routing junction to match."""
@@ -51,8 +52,9 @@ class ViaNodeTurns:
                 counts["osm_turn_relations_unmatched"] += 1
                 continue
             incoming = arrivals[0]
-            outgoing = self.departures[via, incoming.to_node]
-            candidates = [link for link in outgoing if link.osm_way_id == target]
+            outgoing = self.departures[incoming.to_node]
+            candidates = [link for link in outgoing if link.osm_way_id == target
+                          and link.segment.identity.start_osm_node == via]
             if origin == target and direction == "u_turn":
                 candidates = [link for link in candidates
                               if link.segment.node_ids[:2] == incoming.segment.node_ids[-2:][::-1]]
@@ -60,9 +62,12 @@ class ViaNodeTurns:
                 counts["osm_turn_relations_unmatched"] += 1
                 continue
             counts["osm_turn_relations_matched"] += 1
-            for link in outgoing:
-                if (link is candidates[0]) == (prefix == "no"):
-                    bans[incoming.link_id].add(link.link_id)
+            if prefix == "no":
+                bans[incoming.link_id].add(candidates[0].link_id)
+            else:
+                # Match the mandatory exit at the via node, then exclude every
+                # other exit available from the actual MATSim junction.
+                bans[incoming.link_id].update(link.link_id for link in outgoing if link is not candidates[0])
         return bans
 
 

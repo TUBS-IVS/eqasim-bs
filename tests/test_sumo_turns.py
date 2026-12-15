@@ -63,3 +63,25 @@ def test_unresolved_only_target_never_blocks_all_exits(tmp_path):
     counts, attr = _turns(paths)
     assert attr is None
     assert counts["osm_turn_relations_unmatched"] == 1
+
+
+def test_only_turn_excludes_other_exits_from_the_same_joined_junction(tmp_path):
+    paths = _case(tmp_path, "only_straight_on", "12")
+    # SUMO merges 3 and 7. The mandatory movement starts at 3. Exit 13 is
+    # reachable from that routing junction but originally started at 7.
+    osm = _read(paths["osm_path"])
+    osm.find("way[@id='13']/nd").set("ref", "7")
+    _write(paths["osm_path"], osm)
+    network = _read(paths["network_path"])
+    network.find("nodes/node[@id='3']").set("id", "cluster_3_7")
+    for link in network.iter("link"):
+        for endpoint in ("from", "to"):
+            if link.get(endpoint) == "3":
+                link.set(endpoint, "cluster_3_7")
+                original = "7" if link.get("id") == "13" else "3"
+                ET.SubElement(link.find("attributes"), "attribute", name="sumo:orig" + endpoint.title()).text = original
+    _write(paths["network_path"], network)
+
+    counts, attr = _turns(paths)
+    assert counts["osm_turn_relations_matched"] == 1
+    assert json.loads(attr.text) == {mode: [["13"]] for mode in ("car", "car_passenger", "truck")}
