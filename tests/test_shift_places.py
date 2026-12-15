@@ -192,21 +192,27 @@ def _write_tables(tmp_path):
     return types_path, sites_path
 
 
-def test_peine_nursery_keeps_its_workplace_but_not_the_hospital_reservation(tmp_path):
+@pytest.mark.parametrize("site, hospital, nursery", [
+    ("klinikum_peine", "DENIAL6100001cDm", "DENIAL6100001eLb"),
+    ("klinikum_braunschweig", "DENIAL0100002D8Z", "DENIAL01000051ld"),
+    ("klinikum_wolfsburg", "DENIAL9100005JQe", "DENIAL9100005Na5"),
+    ("klinikum_wolfsburg", "DENIAL9100005JQe", "DENIAL9100005LI9"),
+])
+def test_nursery_keeps_its_workplace_but_not_the_hospital_reservation(tmp_path, site, hospital, nursery):
     production = yaml.safe_load((REPO / "configs/base_bs.yml").read_text(encoding="utf-8"))["config"]
     key = "braunschweig.shift_days.excluded_site_buildings"
     workplaces, buildings, _, _ = _stage_frames()
-    buildings["source_building_id"] = ["DENIAL6100001cDm", "DENIAL6100001eLb", "unrelated"]
+    buildings["source_building_id"] = [hospital, nursery, "unrelated"]
     buildings["bosserhof_class_clean"] = ["hospitals", "kindergartens", "kindergartens"]
     config = {key: production.get(key, [])}
     context, _ = _stage_context(tmp_path, workplaces, buildings, sites_path=SITES_CSV, extra_config=config)
     result = S.execute(context).set_index("location_id")
-    assert result.loc["w1", ["site_id", "place_type"]].tolist() == ["klinikum_peine", "care"]
+    assert result.loc["w1", ["site_id", "place_type"]].tolist() == [site, "care"]
     assert result.loc["w2", ["site_id", "place_type", "has_place"]].tolist() == ["", "other", True]
     assert result.at["w3", "site_id"] == ""
     config[key].clear()
     old = S.execute(context).set_index("location_id")
-    assert old.at["w2", "site_id"] == "klinikum_peine"
+    assert old.at["w2", "site_id"] == site
     old.at["w2", "site_id"] = ""
     pd.testing.assert_frame_equal(result, old)
     config[key].append("stale-id")

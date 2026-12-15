@@ -866,9 +866,13 @@ config:
   # missing file raises.
   braunschweig.shift_days.place_types_path: braunschweig/svb/shift_place_types.csv
   braunschweig.shift_days.sites_path: braunschweig/svb/workplace_pinned_sites.csv
-  # Independent nursery on the Peine hospital grounds (ADR-0254). Keep release 2025c
+  # Independent childcare on hospital grounds (ADR-0254). Release 2025c stays
   # intact. An empty list restores the original shift-site membership.
-  braunschweig.shift_days.excluded_site_buildings: ["DENIAL6100001eLb"]
+  braunschweig.shift_days.excluded_site_buildings:
+    - "DENIAL6100001eLb"  # Trollwald, Peine
+    - "DENIAL01000051ld"  # AWO, Fichtengrund 4, Braunschweig
+    - "DENIAL9100005LI9"  # Municipal childcare, house K2, Wolfsburg
+    - "DENIAL9100005Na5"  # Municipal childcare, house K1, Wolfsburg
   # The committed place-weights table of the pilot fit (relative to data_path). Its header names the buildings
   # release it was fitted on; the stage refuses it unless building_potentials_path lies in that release
   # (release.json and the text sha256 of building_changes.csv).

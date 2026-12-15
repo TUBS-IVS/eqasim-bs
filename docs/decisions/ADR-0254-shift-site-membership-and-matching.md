@@ -9,15 +9,22 @@ shift floors and the comparison between buildings at the same site.
 
 ## Decisions
 
-1. Remove supplier id `DENIAL6100001eLb` from the operational site in Peine.
-   Keep the site's original employment input, ordinary workplace candidates,
-   municipality and building classification. The [municipal directory](https://www.peine.de/de-wAssets/docs/mediadaten_stadt/eigene_daten/Bildung-Kultur/Kitas-401/Uebersicht-Kontaktdaten-Kitas-im-Stadtgebiet.pdf#page=2)
-   lists the operator of Krippe Trollwald separately. The [local report](https://epaper.hallowochenende.de/epaper/article/14/46185)
-   identifies the nursery on the hospital grounds. The site has a single building
-   classified as a kindergarten. This identification relies on the supplier's use
-   class. An empty `braunschweig.shift_days.excluded_site_buildings` list
-   restores the release's original perimeter. Unknown exclusions raise.
-   The production list is specific to this release. Review it on release changes.
+1. Remove four supplier IDs from the operational hospital sites. Retain all
+   original employment inputs, ordinary workplace candidates, municipalities,
+   use classes and childcare destinations. The address and operator evidence is
+   separate from the supplier's classification. Only these IDs are excluded.
+
+   | Operational site | Childcare building | Evidence |
+   | --- | --- | --- |
+   | Peine | `DENIAL6100001eLb` | [Municipal directory](https://www.peine.de/de-wAssets/docs/mediadaten_stadt/eigene_daten/Bildung-Kultur/Kitas-401/Uebersicht-Kontaktdaten-Kitas-im-Stadtgebiet.pdf#page=2) and [local reporting](https://epaper.hallowochenende.de/epaper/article/14/46185) locate Sikida's Trollwald nursery on the hospital grounds. It is the only supplier kindergarten there. |
+   | Braunschweig | `DENIAL01000051ld` | [AWO](https://awo-bs.de/kinderbetreuung/betriebskindertagesstaetten/awo-betriebskindertagesstaette-staedtisches-klinikum/) operates Fichtengrund 4. The archived OpenStreetMap way 26643336 contains the building centroid at this address. |
+   | Wolfsburg | `DENIAL9100005Na5`, `DENIAL9100005LI9` | [The city](https://kitas.stadt.wolfsburg.de/Wolfsburg/Staedtische-Kindertagesstaette-am-Klinikum) operates the facility at Sauerbruchstrasse 7c. The centroids fall in archived OpenStreetMap ways 148932367 (K1) and 148932377 (K2) at the same address. |
+
+   Geometry source [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)
+   in the December 11 extract. The two buildings in Wolfsburg remain two child
+   destination points. An empty `braunschweig.shift_days.excluded_site_buildings`
+   list restores the release's original perimeter. Unknown exclusions raise.
+   Review the list on release changes.
 2. Keep the existing acceptance tests. Without an ordinary comparison building
    the internal comparison is inapplicable. Continue evaluating the site against
    ordinary workplaces outside it where the existing rules allow it.
