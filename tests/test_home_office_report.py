@@ -223,6 +223,50 @@ def test_p35_nonresponse_enters_only_the_published_base():
                  "lower_difference_pp", "upper_difference_pp"]].isna().all().all()
 
 
+@pytest.mark.parametrize("where", ["valid", "published", "extra", "repeated_original"])
+def test_p35_protects_the_remainder_inside_each_paired_denominator(where):
+    days = _days(100)
+    for source in ("original", "effective"):
+        days.loc[:40, f"{source}_P_STARB1"] = 1
+        for letter in "ABCDEF":
+            days.loc[:40, f"{source}_P_STARB2_{letter}"] = 0
+    days.loc[:19, "original_P_STARB2_A"] = 1
+    days.loc[20:40, "original_P_STARB2_F"] = 1
+    days.loc[:39, "effective_P_STARB2_A"] = 1
+    days.loc[20:40, "effective_P_STARB2_B"] = 1
+    if where == "valid":
+        days.loc[20, ["original_P_STARB2_F", "original_P_STARB2_B"]] = [0, 1]
+        days.loc[20, "effective_P_STARB2_A"] = 0
+        days.loc[10:20, "effective_P_STARB2_B"] = 1
+    if where in ("extra", "repeated_original"):
+        days.loc[:19, "effective_P_STARB2_A"] = 0
+        days.loc[:19, "effective_P_STARB2_B"] = 1
+    if where == "repeated_original":
+        days.loc[40, "effective_P_STARB2_A"] = 1
+        days.loc[20:40, "original_H_ID"] = 20
+
+    rows = _report(days)["survey_comparison"].query(
+        "source == 'mid' and table_id == 'P35' and diary == 'effective_overlap'"
+    )
+    if where == "valid":
+        assert rows.n_denominator.isna().all()
+    else:
+        assert rows.n_denominator.eq(20).all()
+    assert rows[["n_p35_including_nonresponse", "p35_share_including_nonresponse"]].isna().all().all()
+
+
+def test_interview_coverage_uses_original_answers_and_protects_rare_modes():
+    days = _days(100)
+    days["original_MODE"] = [1] * 60 + [2] * 40
+    days.loc[:19, "original_P_STARB1"] = 202
+    days.loc[60:, "original_P_STARB1"] = 206
+    mode = _report(days)["coverage"].query("level == 'interview_mode'").set_index("interview_mode")
+    assert mode.n_employed.to_dict() == {"1": 60, "2": 40}
+    assert mode.n_original_missing_work.to_dict() == {"1": 20, "2": 40}
+    days.loc[92:, "original_MODE"] = 3
+    assert _report(days)["coverage"].query("level == 'interview_mode'").empty
+
+
 def test_unknown_days_and_missing_weight_variant_are_not_agreement():
     days = _days()
     days.loc[:19, "srv_class"] = "full_home"

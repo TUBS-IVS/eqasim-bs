@@ -249,7 +249,7 @@ def read_archive(run_root: Path) -> dict:
     states = executed_states(residents, state_stage["states"], stats)
 
     people_path = raw / "MiD2023_Personen.csv"
-    answers = _read_mid(people_path, KEY + ANSWERS + ["bildung1", "HP_ID", "P_ARB_ENTF", "arbwo"])
+    answers = _read_mid(people_path, KEY + ANSWERS + ["bildung1", "HP_ID", "P_ARB_ENTF", "arbwo", "MODE"])
     mapping = pd.read_csv(mapping_path, usecols=["source_person_id", *KEY])
     attrs = load("braunschweig.popsim.enriched_adapter")
     cols = ["person_id", "hts_id", "age", "household_id", "bildung1", "attribute_source_H_ID",
@@ -268,6 +268,7 @@ def read_archive(run_root: Path) -> dict:
     source = mapping.merge(answers, on=KEY, how="left", validate="1:1")
     if source.HP_ID.isna().any():
         raise ValueError("Unresolved original diary in population map")
+    people["original_MODE"] = people.hts_id.map(source.set_index("source_person_id").MODE)
     donors = load(pool_stage)[0][["donor_id", *KEY, "is_immobile"]]
     replacements = donors.merge(answers, on=KEY, how="left", validate="1:1")
     if not replacements.HP_ID.eq(replacements.donor_id).all():

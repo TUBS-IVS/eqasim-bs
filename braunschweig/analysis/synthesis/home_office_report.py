@@ -117,6 +117,30 @@ def _groups(days):
         yield "age_school", "outside", "all", ~in_range
 
 
+def _interview_coverage(days, answers):
+    """Report item response by original MiD interview mode, before exchanges."""
+    if "original_MODE" not in days:
+        return []
+    modes = days["original_MODE"].astype("Int64").astype("string").fillna("unknown")
+    rows = []
+    for mode in sorted(modes.unique()):
+        group = modes.eq(mode)
+        counts = _counts(group, {
+            "n_employed": group,
+            "n_original_missing_work": group & ~answers["valid_work"],
+            "n_original_worked": group & answers["worked"],
+            "n_original_missing_location_among_workers": group & answers["worked"] & ~answers["valid_location"],
+            "n_original_valid_location_among_workers": group & answers["valid_location"],
+            "n_original_off": group & answers["valid_work"] & ~answers["worked"],
+        }, days["original_H_ID"])
+        if counts["n_employed"] is None:
+            # The overall total would disclose the last unreleased mode.
+            return []
+        rows.append({"level": "interview_mode", "population": "all_residents",
+                     "interview_mode": mode, "suppressed": False, **counts})
+    return rows
+
+
 def _coverage(days, groups, items, households):
     blank = days["commute_day_state"].isna() | _mask(days["commute_day_state"], "")
     present = _mask(days["day_absence_state"], "present")
@@ -186,6 +210,9 @@ def _coverage(days, groups, items, households):
         withheld = frame.loc[total | breakdown, counts].isna().any()
         frame.loc[breakdown, withheld.index[withheld]] = np.nan
     frame["suppressed"] = frame.loc[:, counts].isna().any(axis=1)
+    modes = _interview_coverage(days, items["original"])
+    if modes:
+        frame = pd.concat([frame, pd.DataFrame(modes)], ignore_index=True)
     return frame
 
 
@@ -319,7 +346,16 @@ def _mid_reference_fields(row):
     return result
 
 
-def _p35_including_nonresponse(eligible, valid, unresolved, published, answers, measures, households):
+def _survey_counts(eligible, cells, supports, gaps):
+    """Both diaries must support a published paired comparison."""
+    for households in supports:
+        result = _counts(eligible, cells, households, gaps)
+        if result["base"] is None:
+            return result
+    return result
+
+
+def _p35_including_nonresponse(eligible, valid, unresolved, published, answers, measures, supports):
     """Protect the increment over valid answers and the remaining nonrespondents.
 
     On the paired base an original F can coincide with a valid effective
@@ -330,7 +366,8 @@ def _p35_including_nonresponse(eligible, valid, unresolved, published, answers, 
         "base": published, "extra": extra, "missing": unresolved & ~published,
         **{m: extra & answers[m] for m in measures},
     }
-    return _counts(eligible, cells, households)
+    gaps = [(answers[m], base) for base in (published, extra) for m in measures]
+    return _survey_counts(eligible, cells, supports, gaps)
 
 
 def _mid_comparison(days, reference, items, weekdays):
@@ -372,7 +409,9 @@ def _mid_comparison(days, reference, items, weekdays):
                     for measure in measures:
                         cells[f"{measure}_weekday_change"] = cells[measure] & different
                     cells["base_weekday_change"] = valid & different
-                released = _counts(eligible, cells, households)
+                supports = [households, days["original_H_ID"]] if overlap else [households]
+                gaps = [(cells[m], valid) for m in measures]
+                released = _survey_counts(eligible, cells, supports, gaps)
                 n = released["base"]
                 published_n = None
                 if table == "P35" and n is not None:
@@ -380,7 +419,7 @@ def _mid_comparison(days, reference, items, weekdays):
                     if overlap:
                         published &= items["original"]["p35_base"]
                     published_counts = _p35_including_nonresponse(
-                        eligible, valid, unresolved, published, items_for_source, measures, households
+                        eligible, valid, unresolved, published, items_for_source, measures, supports
                     )
                     published_n = published_counts["base"]
                 for measure in measures:
