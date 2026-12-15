@@ -52,6 +52,7 @@ from braunschweig.calibration.commute_day_state_reference import load_workday_lo
 from braunschweig.constants import ROUTED_DETOUR_FACTOR
 from braunschweig.popsim.chain_matching import derive_age_class
 from braunschweig.synthesis.commute_day import matching as _matching
+from braunschweig.synthesis.commute_day import home_targets as _home_targets
 from braunschweig.synthesis.commute_day import state as _state
 from braunschweig.synthesis.commute_day.matching import match_home_office_donors
 from braunschweig.synthesis.commute_day.state import (
@@ -75,7 +76,7 @@ _LOG_TAG = "[commute day state]"
 # _escort_duty owns the escort-leg definition this stage's escort protection reads (#425).
 # _overnight_open_end / _mid_csv_format: reached through trips_stage's open-day-end decision
 # (issue #694); this stage runs that code, so an edit to either must rebuild its cache.
-_HELPER_MODULES = (_state, _matching, _state_reference, _constants, _chain_matching, _escort_duty,
+_HELPER_MODULES = (_state, _matching, _home_targets, _state_reference, _constants, _chain_matching, _escort_duty,
                    _overnight_open_end, _mid_csv_format)
 
 #: Hashed by dotted NAME: the rest of this stage's import closure, i.e. the modules its helpers
@@ -130,6 +131,10 @@ _DEFERRED_HELPER_MODULE_NAMES = (
 # --------------------------------------------------------------------------- config keys
 
 KEY_ENABLED = "commute_day_state_enabled"
+KEY_HOME_TARGETS = "commute_day_shift_home_targets_enabled"
+PLACES_STAGE = "braunschweig.synthesis.shift_days.workplace_places_stage"
+ABSENCE_STAGE = "braunschweig.synthesis.day_absence.absence_stage"
+MID_DIR = "braunschweig.population.popsim.mid_dir"
 DEFAULT_ENABLED = True
 #: Assigned distance (km) above which a not-kept worker may become ``absent`` (a weekly/far
 #: commuter who is simply not in the region on the reporting day) instead of ``home``.
@@ -191,9 +196,15 @@ def validate(context):
     Returns the structured token of ``braunschweig.synpp_tokens.source_token``: one semantic
     digest per helper module (docstrings, comments and formatting do not change it).
     """
-    return synpp_tokens.source_token(
+    token = synpp_tokens.source_token(
         _HELPER_MODULES, _DEFERRED_HELPER_MODULE_NAMES,
         stage_label=__name__ + ".validate()")
+    if context is not None and context.config(KEY_HOME_TARGETS) and context.config(KEY_ENABLED):
+        token["home_quota_persons"] = synpp_tokens.file_sha256(
+            os.path.join(context.config(MID_DIR), _mid_csv_format.MID_PERSONS_FILE))
+        token["home_quota_reference"] = synpp_tokens.text_file_sha256(os.path.join(
+            context.config("data_path"), *MID_REFERENCE_SUBDIR, _state_reference.WORKDAY_LOCATION_TABLE))
+    return token
 
 
 def configure(context):
@@ -204,6 +215,11 @@ def configure(context):
     context.stage("braunschweig.synthesis.commute_day.home_office_donors_stage")
     context.config("random_seed")
     context.config(KEY_ENABLED, DEFAULT_ENABLED)
+    fit_home = context.config(KEY_HOME_TARGETS, False)
+    if fit_home and context.config(KEY_ENABLED):
+        context.stage(PLACES_STAGE)
+        context.stage(ABSENCE_STAGE)
+        context.config(MID_DIR)
     context.config(KEY_FAR_THRESHOLD_KM, DEFAULT_FAR_THRESHOLD_KM)
     context.config(KEY_ABSENT_SHARE_FAR, DEFAULT_ABSENT_SHARE_FAR)
     context.config(KEY_MAX_NOT_REPLACEABLE_SHARE, DEFAULT_MAX_NOT_REPLACEABLE_SHARE)
@@ -394,7 +410,7 @@ def execute(context):
     df_persons = context.stage("synthesis.population.enriched")
     df_home = context.stage("synthesis.population.spatial.home.locations")
     df_work, df_education = context.stage("synthesis.population.spatial.primary.locations")
-    donor_attributes, _donor_trips, _donor_diagnostics = context.stage(
+    donor_attributes, donor_trips, _donor_diagnostics = context.stage(
         "braunschweig.synthesis.commute_day.home_office_donors_stage")
 
     _require_columns(df_work, ("person_id",), "the primary work locations frame")
@@ -469,10 +485,42 @@ def execute(context):
     logger.info("%s education anchors: %d persons have an assigned education location "
                 "(%d workers in total)", _LOG_TAG, len(education_person_ids), len(worker_ids))
 
-    home_person_ids = states.loc[states["commute_day_state"] == "home", "person_id"]
-    persons_home = _persons_home_frame(home_person_ids, workers, df_persons, escort_persons,
-                                       education_person_ids)
-    matches, matching_diagnostics = match_home_office_donors(persons_home, donor_attributes, rng)
+    quota_report = None
+    donor_restrictions = {}
+    if context.config(KEY_HOME_TARGETS):
+        shift_sites = _home_targets.shift_sites(df_work, context.stage(PLACES_STAGE))
+        protected = _home_targets.shift_days(df_trips, shift_sites)
+        shift_diaries = _home_targets.shift_days(donor_trips.rename(columns={"donor_id": "person_id"}))
+        donor_restrictions = {"shift_site_workers": shift_sites, "shift_diaries": shift_diaries}
+        absence = context.stage(ABSENCE_STAGE)["absence"]
+        absent = absence.loc[absence["day_absence_state"].ne("present"), "person_id"]
+        observed = _home_targets.diary_days(df_persons, context.config(MID_DIR))
+        candidates = _persons_home_frame(states["person_id"], workers, df_persons,
+                                         escort_persons, education_person_ids)
+        on_site = candidates.person_id.isin(shift_sites)
+        non_shift_diaries = donor_attributes.loc[~donor_attributes.donor_id.isin(shift_diaries)]
+        matchable = pd.concat([_home_targets.matchable_workers(candidates[on_site], non_shift_diaries),
+                               _home_targets.matchable_workers(candidates[~on_site], donor_attributes)])
+        own_work = df_trips.loc[df_trips["to_own_workplace"].eq(True), "person_id"]
+        employed = df_persons.loc[df_persons["employed"], "person_id"]
+        recipients = set(own_work).intersection(employed)
+        recipients.update(states.loc[states.commute_day_state.eq("home"), "person_id"])
+        eligible = matchable[matchable.isin(recipients)]
+        legacy_home = states.loc[states.commute_day_state.eq("home") & ~states.person_id.isin(absent),
+                                 "person_id"]
+        diagnostics["protected_shift_home_before"] = int(legacy_home.isin(protected).sum())
+        diagnostics["comparable_employed_diaries"] = len(observed)
+        diagnostics["employed_residents"] = int(df_persons.employed.sum())
+        states, quota_report = _home_targets.allocate(
+            states, workers, observed, absent, protected, eligible, table, rng)
+        persons_home = candidates[candidates.person_id.isin(
+            states.loc[states.commute_day_state.eq("home"), "person_id"])]
+    else:
+        home_person_ids = states.loc[states["commute_day_state"] == "home", "person_id"]
+        persons_home = _persons_home_frame(home_person_ids, workers, df_persons, escort_persons,
+                                           education_person_ids)
+    matches, matching_diagnostics = match_home_office_donors(
+        persons_home, donor_attributes, rng, **donor_restrictions)
 
     states = states.merge(matches, on="person_id", how="left")
     states = states.merge(workers[["person_id", "assigned_distance_class",
@@ -485,6 +533,20 @@ def execute(context):
     is_not_replaceable = (states["commute_day_state"] == "home") & states["donor_id"].isna()
     n_home_drawn = int((states["commute_day_state"] == "home").sum())
     n_not_replaceable = int(is_not_replaceable.sum())
+    if quota_report is not None:
+        if (is_not_replaceable & ~states.person_id.isin(absent)).any():
+            raise RuntimeError("The home-office quota includes a worker without a compatible donor")
+        final_home = states.loc[states.commute_day_state.eq("home") & ~states.person_id.isin(absent),
+                                "person_id"]
+        if final_home.isin(protected).any():
+            raise RuntimeError("A protected shift received a home-office diary")
+        diagnostics["protected_shift_home_after"] = 0
+        if (matches.person_id.isin(shift_sites) & matches.donor_id.isin(shift_diaries)).any():
+            raise RuntimeError("A home-office diary introduces a shift at a shift workplace")
+        diagnostics["home_diaries_introducing_shift_at_shift_site"] = 0
+        report = _home_targets.check_result(quota_report, final_home, workers, observed)
+        report.to_csv(os.path.join(context.path(), "home_office_by_distance.csv"), index=False)
+        diagnostics["home_office_by_distance"] = report.astype(object).where(report.notna(), None).to_dict("records")
     states.loc[is_not_replaceable, "commute_day_state"] = "at_workplace"
     states.loc[is_not_replaceable, "reason"] = REASON_NOT_REPLACEABLE
     share_not_replaceable = n_not_replaceable / max(n_home_drawn, 1)

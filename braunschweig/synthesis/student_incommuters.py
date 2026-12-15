@@ -215,6 +215,7 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     # plan_validation and trips read the MiD day placement (issue #709 cleanup, ADR-0220).
     "braunschweig.popsim.mid_day_placement",
     "braunschweig.synthesis.incommuters",
+    "braunschweig.synthesis.external_worker_days",
     # Reached through incommuters._high_income (ADR-0191).
     "braunschweig.popsim.income",
     # The weighted, distance-matched and Kreis-tilted donor draw of the student in-commuters (ADR-0191).

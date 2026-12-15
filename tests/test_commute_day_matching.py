@@ -354,6 +354,15 @@ def test_person_with_education_location_may_receive_an_education_leg_donor():
     assert diagnostics["n_persons_education_restricted"] == 0
 
 
+def test_shift_diary_cannot_introduce_a_shift_at_a_shift_workplace():
+    persons = _education_persons(False)
+    persons = pd.concat([persons, persons.assign(person_id="offsite")], ignore_index=True)
+    matches, _ = matching.match_home_office_donors(
+        persons, _education_donors(False), np.random.RandomState(0),
+        shift_site_workers=["p1"], shift_diaries=["d1"])
+    assert matches[["person_id", "donor_id"]].values.tolist() == [["offsite", "d1"]]
+
+
 def test_donor_without_an_education_leg_matches_anybody():
     """The criterion is an implication, not an equality: it restricts one direction only."""
     matches, diagnostics = matching.match_home_office_donors(

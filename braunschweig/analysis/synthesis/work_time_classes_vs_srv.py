@@ -1357,6 +1357,9 @@ def execute(context):
     if switches[KEY_INCOMMUTER_CLASSES_ENABLED] and switches[KEY_CORDON_ENABLED]:
         shift_report = read_incommuter_shift_report(context.path(INCOMMUTERS_STAGE))
         frames = context.stage(INCOMMUTERS_STAGE)
+        if "employment_days" in frames:
+            notes.append("from_outside.csv compares allocated shifts and candidate plans for the employment stock "
+                         "before attendance selection. places.csv counts external workplace visitors after selection.")
     else:
         notes.append("The classes of the commuters from outside are off (or the cordon is): from_outside.csv is "
                      "empty and acceptance point 8 is not judged.")
