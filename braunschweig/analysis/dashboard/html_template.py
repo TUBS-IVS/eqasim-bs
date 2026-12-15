@@ -188,6 +188,9 @@ tr:last-child td { border-bottom: none; }
 
 .muted { color: var(--text-soft); font-size: 12px; }
 .empty { color: var(--text-soft); font-size: 13px; padding: 12px; }
+.caveat { border-left: 4px solid var(--warn); margin-bottom: 16px; font-size: 13px; }
+.caveat p { margin: 0; }
+.caveat p + p { margin-top: 6px; }
 hr.soft { border: none; border-top: 1px solid var(--line); margin: 24px 0; }
 </style>
 </head>
@@ -225,6 +228,16 @@ function deltaPill(diff, unit='') {
   const cls = abs < 1 ? 'flat' : abs < 5 ? 'warn' : (diff > 0 ? 'bad' : 'good');
   const sign = diff > 0 ? '+' : '';
   return `<span class="kpi-delta ${cls}">${sign}${diff.toFixed(1)}${unit}</span>`;
+}
+// Runs whose loop-trip correction was refused (matsim.loop_trips.caveat, written by run_metrics.metrics_matsim when the
+// loop table does not line up with the simulated trips): their km metrics and the MiD distance comparison count the
+// loop trips at 0 m. The caveat heads the KPI grid and every section that shows those numbers.
+function appendLoopCaveat(container, runs) {
+  const affected = runs.filter(r => r.matsim?.loop_trips?.caveat);
+  if (!affected.length) return;
+  const c = el('div', 'card caveat');
+  affected.forEach(r => c.appendChild(el('p', '', `<strong>${r.label || r.run_id}:</strong> ${r.matsim.loop_trips.caveat}`)));
+  container.appendChild(c);
 }
 
 function renderSidebar() {
@@ -301,6 +314,7 @@ function render() {
   `;
   main.appendChild(hero);
 
+  appendLoopCaveat(main, runs);
   main.appendChild(renderKPIGrid(runs));
   main.appendChild(renderModeSection(runs));
   main.appendChild(renderDistanceSection(runs));
@@ -331,12 +345,13 @@ function renderKPIGrid(runs) {
     'MiD-DE mean ≈ 3.0–3.5'
   ));
 
-  // Mean trip km
+  // Mean trip km, labelled with the trip table each run read (matsim.eqasim_trips_source; older records lack it)
+  const tripSources = Array.from(new Set(runs.map(r => r.matsim?.eqasim_trips_source).filter(Boolean)));
   sec.appendChild(kpiCard(
     'Mean trip distance',
     runs.map(r => ({label: r.label, value: r.matsim?.mean_trip_km, color: colorFor(r)})),
     v => fmt(v, 1) + ' km',
-    'from the eqasim trip table (eqasim_trips.csv.gz)'
+    tripSources.length ? 'from ' + tripSources.join(' / ') : 'from the eqasim trip table'
   ));
 
   // Commute mean km vs MiD
@@ -497,6 +512,7 @@ function renderModeSection(runs) {
 
 function renderDistanceSection(runs) {
   const s = sectionWrap('Trip and commute distances');
+  appendLoopCaveat(s, runs);
   const grid = el('div', 'charts-grid');
 
   // Card 1: commute distance distribution vs MiD bands
@@ -657,6 +673,7 @@ function renderPerKreisSection(runs) {
 
 function renderQualitySection(runs) {
   const s = sectionWrap('Quality checks');
+  appendLoopCaveat(s, runs);
   const grid = el('div', 'charts-grid');
   runs.forEach(r => {
     const c = el('div', 'card');
@@ -755,6 +772,7 @@ function renderTimeOfDaySection(runs) {
 
 function renderPerKreisSimSection(runs) {
   const s = sectionWrap('Per-Kreis simulation values');
+  appendLoopCaveat(s, runs);
   const card = el('div','card full');
   const lead = runs[0];
   const sim = lead.matsim?.per_kreis_sim;

@@ -260,15 +260,24 @@ still records how far the person walked or rode on them (MiD `wegkm_imp`, a path
 MATSim's own statistics in eqasim-java-bs, see below): every such trip with a diary length gets that length instead of its zero, as it is in
 a path-length metric (routed or network distance) and divided by `braunschweig.constants.ROUTED_DETOUR_FACTOR` in a
 crow-fly metric (the conversion the trip build applies to every diary length). The trip keeps its simulated mode. A
-marked trip whose model crow-fly distance is above `ZERO_LENGTH_TOLERANCE_METERS` raises: the trip indices of the two
-files do not line up. Without the columns (switch off, or an output written before the change) nothing is corrected,
-and a WARNING counts the zero-length leisure trips on foot or by bicycle that keep 0 m. Its users:
+marked trip whose model crow-fly distance is above `ZERO_LENGTH_TOLERANCE_METERS` raises `LoopTripAlignmentError` (a
+`ValueError` that carries the counts): the trip indices of the two files do not line up. Without the columns (switch
+off, or an output written before the change) nothing is corrected, and a WARNING counts the zero-length leisure trips on
+foot or by bicycle that keep 0 m. Its users:
 
 - the run dashboard: `dashboard/run_records.assemble_run_record` reads the table from `<prefix>trips.csv`, and
-  `dashboard/run_metrics.metrics_matsim` corrects the km of `eqasim_trips.csv` (`routed_distance`, a path length)
-  before every km metric; the run record has the block `loop_trips`;
+  `dashboard/run_metrics.metrics_matsim` corrects the km of the eqasim trip table (`routed_distance`, a path length)
+  before every km metric. The run record has the block `loop_trips` with a `status`: `applied`, `no_loop_table`
+  (`available: False`) or `misaligned`. A misaligned table is the one case the dashboard does not raise on (decided
+  in PR #764 on run `prod100_cold_20261205`, where 1,727 of 69,947 loop keys pointed at trips with a non-zero distance;
+  cause open in issue #774): it corrects NO trip, keeps every km metric and the MiD distance comparison built on them
+  uncorrected, and records the counts (`loop_table_trips`, `matched`, `misaligned`, `uncorrected`: the true
+  zero-length loop trips with a diary length left at 0 m, `uncorrected_diary_km`: their summed diary length) and a
+  `caveat` sentence. The WARNING log line carries that sentence, the HTML dashboard shows it above its KPI grid and its
+  distance, per-Kreis and quality sections, and the SimWrapper export opens the description of every tab that shows
+  these km metrics with it (`simwrapper/export.TABS_WITH_TRIP_TABLE_KM`);
 - the 10 % validation package: `scripts/validate_bs_10pct/io.py::trips_full` corrects the crow-fly length of
-  `<prefix>trips.gpkg`, which every distance metric of the package reads.
+  `<prefix>trips.gpkg`, which every distance metric of the package reads; a misaligned table raises there.
 
 **MATSim's own statistics.** `traveldistancestats.csv` (average leg and trip distance per iteration) and
 `pkm_modestats.csv` (person kilometres by leg mode) are written by MATSim itself and count the loop trips with their
