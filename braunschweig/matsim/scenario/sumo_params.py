@@ -25,8 +25,13 @@ HBS_MODEL_CLASS = "org.matsim.application.prepare.network.params.hbs.HBSNetworkP
 BERLIN_REFERENCE_REVISION = "a6e466c68f94cceb0a1e4f6bc2a7f798233e69b2"
 
 _BERLIN_JUNCTIONS = {"priority", "right_before_left", "traffic_light"}
-_BERLIN_NUMERIC = {"num_to_links", "num_conns", "junction_inc_lanes", "num_response", "num_foes",
-                   "num_left", "num_right", "num_straight", "is_primary_or_higher", "is_secondary_or_higher"}
+# All three Berlin speed predictors read these fields. The two unsignalized
+# capacity predictors use the same inputs. Speed and usable lanes have shared
+# checks, and the signalized capacity predictor reads six extra fields.
+_BERLIN_NUMERIC = ("length", "change_speed", "change_num_lanes", "num_to_links", "junction_inc_lanes",
+                   "priority_lower", "priority_equal", "priority_higher", "is_primary_or_higher",
+                   "is_secondary_or_higher", "is_motorway", "is_link")
+_BERLIN_SIGNAL_CAPACITY_NUMERIC = ("num_conns", "num_response", "num_foes", "num_left", "num_right", "num_straight")
 _HBS_ROADS = ("residential", "living_street")
 _HBS_BOUND = "0.3"  # Berlin Makefile at BERLIN_REFERENCE_REVISION
 _LOG = logging.getLogger(__name__)
@@ -79,10 +84,14 @@ def _write_network(root: ET.Element, path: Path):
 
 
 def _number(value: str | None, link_id: str, field: str, *, positive=False) -> float:
+    number = math.nan
     try:
-        number = float(value)
-    except (TypeError, ValueError):
-        number = math.nan
+        # Python accepts digit separators and non-ASCII digits that Java would
+        # parse as a categorical value and silently convert to zero.
+        if value is not None and value.isascii() and "_" not in value:
+            number = float(value)
+    except ValueError:
+        pass
     if not math.isfinite(number) or (positive and number <= 0):
         raise ValueError(f"Link {link_id!r} has invalid {field}: {value!r}")
     return number
@@ -131,7 +140,10 @@ def _read_applicability(features_path, links, params, hbs):
                 if allowed_speed is None or allowed_speed.get("class") != "java.lang.Double":
                     raise ValueError(f"Link {link_id!r} requires a java.lang.Double allowed_speed attribute (m/s)")
                 _number(allowed_speed.text, link_id, "allowed_speed (m/s)", positive=True)
-                for field in sorted(_BERLIN_NUMERIC):
+                predictor_fields = _BERLIN_NUMERIC
+                if junction == "traffic_light":
+                    predictor_fields += _BERLIN_SIGNAL_CAPACITY_NUMERIC
+                for field in predictor_fields:
                     _number(row.get(field), link_id, field)
                 selected["berlin"].add(link_id)
             if hbs_applies:

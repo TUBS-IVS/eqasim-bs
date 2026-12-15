@@ -27,8 +27,10 @@ def _inputs(tmp_path):
         writer.writerow(("linkId", "highway_type", "junction_type", "speed", "num_lanes", "length", "curvature",
                          "is_merging_into", "is_primary_or_higher", "is_secondary_or_higher", "junction_inc_lanes",
                          "num_to_links", "num_conns", "num_response", "num_foes", "num_left", "num_right",
-                         "num_straight"))
-        writer.writerow(("home", "residential", "priority", 8.33, 1, 100, 0, "", 0, 0, 1, 0, 0, 0, 0, 0, 0, 0))
+                         "num_straight", "change_speed", "change_num_lanes", "priority_lower", "priority_equal",
+                         "priority_higher", "is_link", "is_motorway"))
+        writer.writerow(("home", "residential", "priority", 8.33, 1, 100, 0, "", 0, 0, 1, 0, 0, 0, 0,
+                         0, 0, 0, 0, 0, 0, 1, 0, 0, 0))
     return SimpleNamespace(network_path=network, features_path=features,
                            output_path=tmp_path / "output.xml.gz", classpath="matsim.jar")
 
@@ -135,5 +137,35 @@ def test_lane_mismatch_is_rejected_before_java(tmp_path):
     with gzip.open(inputs.network_path, "wb") as target:
         tree.write(target, encoding="utf-8")
     with pytest.raises(ValueError, match="home.*num_lanes.*permlanes"):
+        sumo_params.apply(None, **vars(inputs), params="berlin", hbs=False)
+    assert not inputs.output_path.exists()
+
+
+@pytest.mark.parametrize(("junction", "field", "invalid"), [
+    ("priority", "priority_higher", None),
+    ("right_before_left", "length", ""),
+    ("traffic_light", "is_motorway", "NaN"),
+    ("traffic_light", "num_foes", "Infinity"),
+    ("priority", "change_speed", "1_0"),
+])
+def test_berlin_rejects_bad_predictor_input_before_java(tmp_path, monkeypatch, junction, field, invalid):
+    inputs = _inputs(tmp_path)
+    with gzip.open(inputs.features_path, "rt", encoding="utf-8", newline="") as source:
+        [row] = csv.DictReader(source)
+    row["junction_type"] = junction
+    if invalid is None:
+        del row[field]
+    else:
+        row[field] = invalid
+    with gzip.open(inputs.features_path, "wt", encoding="utf-8", newline="") as target:
+        writer = csv.DictWriter(target, row.keys())
+        writer.writeheader()
+        writer.writerow(row)
+
+    def unexpected_java(*args, **kwargs):
+        pytest.fail("Invalid Berlin input reached Java")
+
+    monkeypatch.setattr(sumo_params.java, "run", unexpected_java)
+    with pytest.raises(ValueError, match=rf"Link 'home' has invalid {field}:"):
         sumo_params.apply(None, **vars(inputs), params="berlin", hbs=False)
     assert not inputs.output_path.exists()
