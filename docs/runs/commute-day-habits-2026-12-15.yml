@@ -33,6 +33,7 @@ status:
 source: >-
   The 100% #709 school-age population with #792 protection, MiD 2023 B1, regional
   MiD P35 and both regional SrV 2023 weighting variants from the attribution study.
+  The employment breakdowns and input fingerprints are in the srv_employment.csv artifact.
 environment: Linux project server, locked eqasim Python 3.10, JDK 25.
 validation:
 - metric: Present replacement days and on-site shifts
@@ -42,7 +43,7 @@ validation:
     to 6,720. All 538 present protected workers arrived. No unmatched home diary.
   artifact: docs/runs/artifacts/commute-day-habits-2026-12-15/summary.md
 - metric: Employed residents with an own-workplace trip on core days in 44 home municipalities
-  reference: SrV original and education-adjusted weights, 65.11% and 65.47%
+  reference: SrV original and education-adjusted weights, 65.11% and 65.47% overall. See srv_employment.csv for subgroups.
   result: >-
     137,293 of 225,961 (60.76%) after 59.21% in the control. Part-time
     62.86% after 61.38%, against 67.58% and 67.87%. The full home-day range
@@ -57,6 +58,8 @@ validation:
   artifact: docs/runs/artifacts/commute-day-habits-2026-12-15/summary.md
 artifacts:
 - docs/runs/artifacts/commute-day-habits-2026-12-15/summary.md
+- docs/runs/artifacts/commute-day-habits-2026-12-15/srv_employment.csv
+- docs/runs/artifacts/commute-day-habits-2026-12-15/srv_employment.py
 - docs/runs/artifacts/commute-day-habits-2026-12-15/project.py
 - docs/runs/artifacts/commute-day-habits-2026-12-15/compare.py
 - docs/runs/artifacts/commute-day-habits-2026-12-15/timing.py

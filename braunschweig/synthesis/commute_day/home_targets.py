@@ -1,5 +1,6 @@
 """Fit reporting-day home-office counts within commute bands, preserving observed diary days."""
 
+import logging
 from pathlib import Path
 
 import numpy as np
@@ -10,6 +11,8 @@ from braunschweig.calibration import work_time_classes
 from braunschweig.popsim.mid.csv_format import MID_PERSONS_FILE, detect_csv_separator
 from braunschweig.synthesis.commute_day.matching import HARD_CRITERIA
 
+
+logger = logging.getLogger(__name__)
 
 # Lower ranks come first. Keep neutral reasons separate for aggregate diagnostics.
 HABIT_RANK = {"whole_day": 0, "other": 1, "missing": 1, "inconsistent": 1, "no": 2}
@@ -60,12 +63,17 @@ def _recipient_habits(persons, raw):
     """Require agreement about whole days or explicit denial before changing priority."""
     answers = raw.set_index(["H_ID", "P_ID"], verify_integrity=True)
     codes = pd.to_numeric(answers.hoff1_diff, errors="coerce").where(answers.M_HOFF.eq(reference.MID_MODULE))
+    # MiD 2023, supplementary study materials, p. 136, hoff1_diff (link in mid2023_b1.yml).
+    # 1 whole days, 2 parts of days, 3 both, 4 varies, 5 never. Code 3 includes whole days.
     categories = codes.map({1: "whole_day", 2: "other", 3: "whole_day", 4: "other", 5: "no"})
     index = pd.Index(persons.person_id)
 
     def lookup(prefix):
         keys = [prefix + "H_ID", prefix + "P_ID"]
-        if not all(key in persons for key in keys):
+        missing = [key for key in keys if key not in persons]
+        if missing:
+            logger.warning("[commute day state] Missing %s. All home-office habits will have neutral priority.",
+                           ", ".join(missing))
             return pd.Series(index=index, dtype=object)
         values = categories.reindex(pd.MultiIndex.from_frame(persons[keys]))
         return values.set_axis(index)
@@ -99,6 +107,32 @@ def diary_inputs(persons, mid_dir, *, home_habits_enabled):
                             validate="many_to_one").set_index("person_id", verify_integrity=True)
     habits = _recipient_habits(persons, raw) if home_habits_enabled else None
     return observed, habits
+
+
+def habit_coverage(report, warn_shares):
+    """Report agreement among eligible recipients before ranking or applying caps."""
+    coverage = {}
+    for cohort, group in report.groupby("cohort"):
+        total = int(group.eligible_workers.sum())
+        missing = int(group.eligible_missing.sum())
+        inconsistent = int(group.eligible_inconsistent.sum())
+        fallback = missing + inconsistent
+        resolved = total - fallback
+        share = fallback / total if total else None
+        coverage[cohort] = dict(eligible=total, resolved=resolved, missing=missing,
+                                inconsistent=inconsistent, fallback_share=share)
+        if not total:
+            logger.info("[commute day state] %s has no eligible home-office candidates", cohort)
+            continue
+        logger.info("[commute day state] %s home-office habits resolved %d/%d (%.2f%%), "
+                    "neutral fallback %d/%d (%.2f%%), missing %d, inconsistent %d",
+                    cohort, resolved, total, 100 * resolved / total, fallback, total,
+                    100 * share, missing, inconsistent)
+        if share > warn_shares[cohort]:
+            logger.warning("[commute day state] %s home-office habit fallback %.2f%% exceeds %.2f%%. "
+                           "Check module coverage and the attribute and initial diary keys.",
+                           cohort, 100 * share, 100 * warn_shares[cohort])
+    return coverage
 
 
 def allocate(states, workers, observed, absent, protected, eligible, table, rng, *, habits=None):

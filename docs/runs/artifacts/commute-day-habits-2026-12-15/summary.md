@@ -28,7 +28,7 @@ Among employed residents with a replacement, 3,050 of 20,944 previously had a co
 
 ## Outcomes against the regional surveys
 
-Count one person with at least one physical arrival at their own workplace before clipping at the simulation boundary. Exclude synthetic closures. Use the same original Tuesday to Thursday cohort in 44 home municipalities. Each pair of SrV estimates uses the same respondents, first with the original weights and then with the education-adjusted weights. Do not combine SrV with MiD. MiD asks a different question of a different population.
+Count one person with at least one physical arrival at their own workplace before clipping at the simulation boundary. Exclude synthetic closures. Use the same original Tuesday to Thursday cohort in 44 home municipalities. Each pair of [SrV employment estimates](srv_employment.csv) uses the same respondents, first with the original weights and then with the education-adjusted weights. Do not combine SrV with MiD. MiD asks a different question of a different population.
 
 | Outcome | Before | After | Regional estimate |
 |---|---:|---:|---:|
@@ -91,7 +91,7 @@ The night-return rule finds no usable placement for 1,130 of 5,974 night days (1
 
 ## Reproduction on the trusted host
 
-Use the [school-age replay](../commute-day-school-replay-2026-12-15/summary.md) as `$BASE` (synthesis revision `2ef40fbe2`). To reproduce `531971b46`, apply only `home_targets.py` and `state_stage.py` from `74a87e287` under `braunschweig/synthesis/commute_day`. The two files are identical to the integration version. Use the same Java checkout, original single resident target, cache copy, matching population map and overlay. Enable `commute_day_home_habits_enabled` explicitly. Gate and launch with the [isolated runner](../../../codebase/notes/isolated-server-runs.md). Require a population cache hit and exactly the four workday and portal stages. Wait for successful completion of `$RUN`.
+Use the [school-age replay](../commute-day-school-replay-2026-12-15/summary.md) as `$BASE` (synthesis revision `2ef40fbe2`). To reproduce `531971b46`, apply only `home_targets.py` and `state_stage.py` from `74a87e287` under `braunschweig/synthesis/commute_day`. This revision predates the cohort coverage warnings. Use the same Java checkout, original single resident target, cache copy, matching population map and overlay. Enable `commute_day_home_habits_enabled` explicitly. Gate and launch with the [isolated runner](../../../codebase/notes/isolated-server-runs.md). Require a population cache hit and exactly the four workday and portal stages. Wait for successful completion of `$RUN`.
 
 Run the following from the audit checkout in the locked environment. The script selects the four executed stage keys by the isolated log, verifies the unchanged dependencies and creates a restricted view. This matters because the copied cache still contains old variants. Never pick an entry by timestamp. Supply the regional file from the [attribution study](../commute-day-attribution-2026-12-15/summary.md). Keep links, source maps and local diagnostics on the server. Use the same frozen synthesis sources with the two current modules and the audit readers to perform the optional disabled-path replay against the control cache.
 
@@ -109,7 +109,12 @@ python -B - "$BASE" < "$D/verify_off.py"
 
 ### Reproducing the employment breakdowns
 
-The regional JSON supplies only the 44 municipality codes to `compare.py`. Compute the SrV subgroups separately on the restricted delivery from the attribution study.
+The regional JSON supplies only the 44 municipality codes to `compare.py`. On the licensed host, use the same restricted delivery as the attribution study. Run the [extractor](srv_employment.py) from the repository root and compare the result with the [committed aggregates](srv_employment.csv). Shares are fractions. The header records the input SHA-256 hashes. The absence indicator uses `E_ANZ_WEGE == -7` separately from the workday categories.
+
+```bash
+D=docs/runs/artifacts/commute-day-habits-2026-12-15
+python -B - "$SRV_RAW" < "$D/srv_employment.py" | diff -u "$D/srv_employment.csv" -
+```
 
 1. Use `braunschweig.calibration.srv_school_weight.read_srv_persons(srv2023_raw, factors_path)` with `srv2023_school_weight_factors.csv`. Join `V_WOHNUNG_HO` and `STICHTAG_WTAG` from `SrV2023_Personen.csv` one to one on `(HHNR, PNR)`. Read the raw files with the module's `CSV_READ_KWARGS`.
 2. Keep persons in `ZGB_KREISE` with `MITTL_WERKTAG == 1`, `STICHTAG_WTAG` in 2–4, `V_WOHNUNG_HO` in {1, 2} and finite, nonnegative values for both weights. Check 8,016 people overall, 1,988 with `V_ERW == 10` (part-time) and 5,667 with `V_ERW == 9` (full-time). Split part-time respondents separately by `sex == "f"` versus all others and by `STICHTAG_WTAG` (2, 3, 4).

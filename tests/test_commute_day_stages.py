@@ -807,8 +807,19 @@ def test_state_stage_on_draws_every_branch_of_the_model():
     assert sum(diagnostics["final_state_counts"].values()) == 6
 
 
+def test_habit_warnings_do_not_invalidate_cached_workdays():
+    from synpp.pipeline import ConfigurationContext
+
+    config = _state_stage_config()
+    config.update({STATE.KEY_HOME_TARGETS: True, STATE.MID_DIR: MID_REFERENCE_DIR})
+    context = ConfigurationContext(config)
+    STATE.configure(context)
+    assert {STATE.KEY_HABITS_WARN, STATE.KEY_OUTSIDE_HABITS_WARN} <= context.volatile_config
+    assert STATE.KEY_HOME_HABITS not in context.volatile_config
+
+
 @pytest.mark.parametrize("habits_enabled", [False, True])
-def test_state_stage_fits_home_days_with_planned_shifts_and_general_absence(tmp_path, habits_enabled):
+def test_state_stage_fits_home_days_with_planned_shifts_and_general_absence(tmp_path, habits_enabled, caplog):
     ids = [1, 2, 4, 6]
     people = _persons().query("person_id in @ids").assign(H_ID=lambda p: p.person_id, P_ID=1)
     work = _work_points().query("person_id in @ids").copy()
@@ -835,6 +846,9 @@ def test_state_stage_fits_home_days_with_planned_shifts_and_general_absence(tmp_
     config.update({STATE.KEY_HOME_TARGETS: True, STATE.MID_DIR: str(tmp_path), switch: habits_enabled})
     recorder = _ConfigureRecorder(config)
     STATE.configure(recorder)
+    if habits_enabled:
+        config.update({"commute_day_home_habits_warn_share": 0.5,
+                       "commute_day_home_habits_outside_warn_share": 0.99})
     context = _StubContext(recorder, stages, config)
     context.path = lambda: str(tmp_path)
     if habits_enabled:
@@ -858,7 +872,19 @@ def test_state_stage_fits_home_days_with_planned_shifts_and_general_absence(tmp_
         # The only eligible worker explicitly denied home working. The target still holds.
         assert report.loc["50_100", "selected_no"] == 1
         assert "hoff1_diff" not in states
+        coverage = result["diagnostics"]["home_habit_coverage"]["mid_comparable"]
+        assert coverage["resolved"] == 1 and coverage["fallback_share"] == 0
+        # A stripped attribute key must be visible even when the initial diary is intact.
+        del people["attribute_source_H_ID"]
+        caplog.clear()
+        caplog.set_level(logging.WARNING)
+        missing = STATE.execute(context)
+        coverage = missing["diagnostics"]["home_habit_coverage"]["mid_comparable"]
+        assert coverage["missing"] == 1 and coverage["fallback_share"] == 1
+        assert any("attribute_source_H_ID" in message for message in caplog.messages)
+        assert any("mid_comparable" in message for message in caplog.messages)
     else:
+        assert "home_habit_coverage" not in result["diagnostics"]
         # Exact pre-habits CSV, including the platform-specific line terminator.
         expected = os.linesep.join([
             "cohort,distance_class,persons,target_source,eligible_workers,reference_share,target,"

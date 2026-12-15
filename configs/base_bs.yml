@@ -237,6 +237,10 @@ config:
   # Cap replacements outside the MiD comparison at each band's first present draw.
   # false restores the original ranking and uncapped transfer.
   commute_day_home_habits_enabled: true
+  # Diagnostic assumptions only. Warn when missing or inconsistent responses exceed
+  # half the comparable pool. Outside it, incomplete responses predominate (see #419).
+  commute_day_home_habits_warn_share: 0.5
+  commute_day_home_habits_outside_warn_share: 0.99
   # Assigned commute distance (km, routed = euclidean * cds_detour_factor) above
   # which a not-kept worker may be 'absent' (a weekly/far commuter who is not in
   # the region at all that day) instead of 'home'. ASSUMPTION: 200 km is the MiD
