@@ -26,7 +26,7 @@ def _rows(path):
     return [json.loads(line) for line in gzip.decompress(path.read_bytes()).splitlines()]
 
 
-def _inputs(tmp_path):
+def _inputs(tmp_path, *, three_lanes=()):
     osm = ET.parse(Path(__file__).parent / "fixtures/osm_road_network/marked_pocket.osm.xml").getroot()
     network = ET.Element("network")
     nodes = ET.SubElement(network, "nodes")
@@ -40,7 +40,7 @@ def _inputs(tmp_path):
         link = ET.SubElement(links, "link", {
             "id": "-11" if key == "11" else key, "from": refs[first], "to": refs[last],
             "modes": "car,ride" if key == "12" else "car,truck,ride", "length": "90",
-            "permlanes": "2", "capacity": "2800", "freespeed": "18",
+            "permlanes": "3" if key in three_lanes else "2", "capacity": "2800", "freespeed": "18",
         })
         attrs = ET.SubElement(link, "attributes")
         for name, value in (("id", key), ("startIndex", first), ("endIndex", last)):
@@ -60,7 +60,7 @@ def _inputs(tmp_path):
     with gzip.open(paths["features_path"], "wt", newline="") as stream:
         stream.write("linkId,num_lanes,speed,change_num_lanes,change_speed,junction_inc_lanes,length\n")
         for link in reversed(links):
-            stream.write(f"{link.get('id')},2,18,0,0,2,90\n")
+            stream.write(f"{link.get('id')},{link.get('permlanes')},18,0,0,2,90\n")
     sumo = ET.fromstring("""<net>
         <connection from="10" to="-11" dir="s"/>
         <connection from="-11" to="12" dir="s"/>
@@ -70,8 +70,8 @@ def _inputs(tmp_path):
     </net>""")
     for link in links:
         edge = ET.Element("edge", id=link.get("id"))
-        for _ in range(2):
-            ET.SubElement(edge, "lane", speed="18")
+        for i in range(int(link.get("permlanes"))):
+            ET.SubElement(edge, "lane", speed="18", index=str(i))
         sumo.insert(0, edge)
     ET.ElementTree(sumo).write(tmp_path / "sumo.net.xml")
     _write(paths["network_path"], network)
@@ -315,3 +315,97 @@ def test_tram_track_with_explicit_bus_permission_has_no_public_road_access(tmp_p
     assert track.get("modes") == "bus"
     assert track.findtext("attributes/attribute[@name='type']") == "railway.tram"
     assert "13" not in {row["link_id"] for row in _rows(_finish(paths))}
+
+
+def test_sumo_exclusive_lane_overlaps_osm_reservation_and_updates_model_features(tmp_path):
+    paths = _inputs(tmp_path, three_lanes={"11", "12", "13", "16", "17"})
+    osm = _read(paths["osm_path"])
+    native = _read(paths["network_path"])
+    path = tmp_path / "sumo.net.xml"
+    net = ET.parse(path)
+    # Berliner Ring (114787680, 166224962): SUMO index 0 is the rightmost
+    # lane in travel direction. A designation without exclusion is not enough.
+    for key, extra in (("11", {}), ("12", {"lanes:psv": "1"}), ("13", {"vehicle:lanes": "yes|yes|no"}),
+                       ("16", {}), ("17", {"vehicle:lanes": "no|yes|yes"})):
+        _tags(osm, key, {"lanes": "3", "bus:lanes": "yes|yes|designated", **extra})
+        link_id = "-11" if key == "11" else key
+        link = native.find(f"links/link[@id='{link_id}']")
+        link.set("capacity", "2400")
+        link.find("attributes/attribute[@name='sumo:allowsBus']").text = "true"
+        edge = net.find(f"edge[@id='{link_id}']")
+        if key != "16":
+            edge[0].set("allow", "bus bicycle")
+        edge[:] = reversed(edge[:])
+    net.write(path)
+    _write(paths["network_path"], native)
+    _write(paths["osm_path"], osm)
+    report = sumo_roads.prepare(**paths)
+    rows = {r["link_id"]: r for r in _rows(paths["audit_path"])}
+    with gzip.open(paths["output_features_path"], "rt") as stream:
+        features = {row["linkId"]: row for row in csv.DictReader(stream)}
+    for key, expected in (("-11", 2), ("12", 2), ("13", 2), ("16", 3), ("17", 1)):
+        row = rows[key]
+        assert row["general_lanes"] == row["after"]["permlanes"] == expected
+        assert row["after"]["capacity"] == expected * 800
+        assert int(features[key]["num_lanes"]) == expected
+        # Links 18 and 19 also enter the junction at the end of 17.
+        assert int(features[key]["junction_inc_lanes"]) == (5 if key == "17" else expected)
+    assert rows["-11"]["evidence"]["access"]["truck"]["sumo_denied_positions"] == [3]
+    assert int(features["10"]["change_num_lanes"]) == 1
+    assert report["counts"]["links_with_partial_lane_restrictions"] == 4
+
+
+def test_do_not_align_lane_positions_across_different_cross_sections(tmp_path):
+    paths = _inputs(tmp_path)
+    osm = _read(paths["osm_path"])
+    _tags(osm, "11", {"lanes": "3", "vehicle:lanes": "no|yes|yes"})
+    _write(paths["osm_path"], osm)
+    path = tmp_path / "sumo.net.xml"
+    net = ET.parse(path)
+    net.find("edge[@id='-11']/lane").set("allow", "bus bicycle")
+    net.write(path)
+    sumo_roads.prepare(**paths)
+    row = next(r for r in _rows(paths["audit_path"]) if r["link_id"] == "-11")
+    assert row["unresolved"]["lanes"]["reason"] == "sumo_osm_lane_count_mismatch"
+    assert row["general_lanes"] == 1
+
+
+def test_resolved_osm_motor_exceptions_override_sumo_defaults_only_for_the_permitted_modes(tmp_path):
+    paths = _inputs(tmp_path)
+    osm = _read(paths["osm_path"])
+    native = _read(paths["network_path"])
+    path = tmp_path / "sumo.net.xml"
+    net = ET.parse(path)
+    for key, tags in (
+        ("11", {"vehicle": "no", "hgv": "yes"}),  # Reverse of driveway 210336831.
+        ("12", {"vehicle": "no", "hgv": "yes", "hgv:forward": "no"}),
+        ("13", {"access": "no", "motor_vehicle": "yes"}),  # Celler Straße 30426827.
+        ("10", {"motorcar": "yes"}),
+        ("16", {"access": "no", "motor_vehicle": "yes", "hgv": "no"}),
+        ("17", {"access": "no", "motor_vehicle": "yes", "motorcar": "no"}),
+        ("18", {"access": "yes"}),
+        ("19", {"vehicle": "no", "hgv": "yes", "hgv:lanes": "no|no"}),
+    ):
+        service = key in {"10", "11", "12", "18", "19"}
+        _tags(osm, key, {"highway": "service" if service else "residential", **tags})
+        link_id = "-11" if key == "11" else key
+        link = native.find(f"links/link[@id='{link_id}']")
+        link.set("modes", "bike" if service else "bike,car,ride,truck")
+        link.find("attributes/attribute[@name='sumo:allowsBus']").text = "false" if service else "true"
+        for lane in net.findall(f"edge[@id='{link_id}']/lane"):
+            lane.set("allow", "pedestrian delivery bicycle" if service else "emergency authority bus bicycle")
+    net.write(path)
+    _write(paths["network_path"], native)
+    _write(paths["osm_path"], osm)
+    report = sumo_roads.prepare(**paths)
+    links = {link.get("id"): link.get("modes") for link in _read(paths["output_path"]).iter("link")}
+    assert links["-11"] == "truck"
+    assert "12" not in links and "19" not in links
+    assert links["13"] == "bus,car,car_passenger,truck"
+    assert links["10"] == "bike,car,car_passenger"
+    assert links["16"] == "bus,car,car_passenger"
+    assert links["17"] == "bus,truck"
+    assert links["18"] == "bike"
+    assert report["counts"]["links_with_osm_motor_exceptions"] == 5
+    truck = next(r for r in _rows(_finish(paths)) if r["link_id"] == "-11")["evidence"]["access"]["truck"]
+    assert truck["allowed"] and not truck["sumo_allowed"] and truck["rule"] == "hgv"
