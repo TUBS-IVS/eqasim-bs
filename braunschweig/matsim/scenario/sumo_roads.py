@@ -197,25 +197,10 @@ def _write_network(network_path, output_path, roads):
     return dropped
 
 
-def _successor_maxima(path, roads, faster_lanes):
-    """Recompute the non-U-turn maxima from actual SUMO connections, never node proximity."""
-    maxima = {}
-    for element in osm_road_source._xml_records(path, "net", _SUMO_RECORDS):
-        if element.tag != "connection" or element.attrib["dir"] == "t":
-            continue
-        key, target = element.attrib["from"], element.attrib["to"]
-        if key not in roads or target not in roads:
-            raise ValueError(f"Unknown link in SUMO connection {key!r} -> {target!r}")
-        other = roads[target]
-        if other.modes:
-            lanes, speed = maxima.get(key, (0, 0))
-            maximum = other.allowed_ms if other.explicit_speed else faster_lanes.get(target, other.allowed_ms)
-            maxima[key] = max(lanes, other.lanes), max(speed, maximum)
-    return maxima
-
-
 def _write_features(path, output_path, roads, faster_lanes):
     """Keep the upstream SumoNetworkFeatureExtractor units, bounds and dead-end defaults."""
+    from braunschweig.matsim.scenario import sumo_features
+
     incoming = Counter()
     for road in roads.values():
         if road.modes:
@@ -229,7 +214,7 @@ def _write_features(path, output_path, roads, faster_lanes):
         required = {"linkId", "num_lanes", "speed", "junction_inc_lanes", "change_speed", "change_num_lanes"}
         if not required <= set(header) or len(header) != len(set(header)):
             raise ValueError(f"Invalid SUMO feature header in {path}")
-        maxima = _successor_maxima(path.with_name("sumo.net.xml"), roads, faster_lanes)
+        maxima, topology = sumo_features.read_updates(path.with_name("sumo.net.xml"), roads, faster_lanes)
         writer = csv.DictWriter(attributes._gzip_writer(stack, output_path), header, lineterminator="\n")
         writer.writeheader()
         for row in reader:
@@ -246,10 +231,14 @@ def _write_features(path, output_path, roads, faster_lanes):
             updates = dict(num_lanes=road.lanes, junction_inc_lanes=min(12, incoming[road.to_node]),
                            change_num_lanes=max(-3, min(3, lanes - road.lanes)),
                            change_speed=speed - road.allowed_ms)
+            updates.update(topology.get(key, {}))
             if road.explicit_speed:
                 updates["speed"] = max(_MIN_FEATURE_SPEED_MS, road.allowed_ms)
             for field, value in updates.items():
-                if float(row[field]) != value:
+                if field not in row:
+                    continue
+                before = row[field] if isinstance(value, str) else float(row[field])
+                if before != value:
                     changed[field] += 1
                     row[field] = value
             writer.writerow(row)
