@@ -866,6 +866,7 @@ def test_state_stage_fits_home_days_with_planned_shifts_and_general_absence(tmp_
         # A stripped attribute key must be visible even when the initial diary is intact.
         del people["attribute_source_H_ID"]
         caplog.clear()
+        caplog.set_level(logging.WARNING)
         missing = STATE.execute(context)
         coverage = missing["diagnostics"]["home_habit_coverage"]["mid_comparable"]
         assert coverage["missing"] == 1 and coverage["fallback_share"] == 1

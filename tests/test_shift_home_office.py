@@ -1,5 +1,7 @@
 """Regression cases for day-level protection and survey-cohort quota accounting."""
 
+import logging
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -39,7 +41,9 @@ def test_habits_rank_before_old_draw_without_excluding_unknown_or_explicit_no(tm
     measured = rows.set_index("cohort").loc["mid_comparable"]
     assert measured.eligible_missing == 2 and measured.selected_missing == 1
     assert measured.eligible_inconsistent == 1 and measured.selected_no == 0
-    # A partial lookup failure should warn for the affected cohort only.
+    # Each cohort always emits its rate at INFO. Only warnings indicate a breached limit.
+    caplog.clear()
+    caplog.set_level(logging.WARNING, logger=home_targets.__name__)
     coverage = home_targets.habit_coverage(rows, {"mid_comparable": 0.3, "outside_reference": 0.99})
     assert coverage["mid_comparable"]["fallback_share"] == pytest.approx(3 / 9)
     assert coverage["outside_reference"]["fallback_share"] == 1
