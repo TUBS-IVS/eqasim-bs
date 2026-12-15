@@ -44,6 +44,7 @@ class SpecialTurns:
         self.audit = {}
         self.rules = []
         self.links = defaultdict(list)
+        self.via_way_nodes = set()
         self.ways = source.ways
         for key, original in source.restrictions.items():
             rule = _motor_rule(original)
@@ -67,6 +68,8 @@ class SpecialTurns:
                     or via_way and (len(origins) != 1 or kind not in _VIA_PROHIBITIONS)):
                 self.audit[key] = "unsupported_member_sequence"
                 continue
+            if via_way:
+                self.via_way_nodes.update(source.ways[via[0].ref].node_ids)
             self.rules.append((key, origins, via[0], targets[0]))
             for member in rule.members:
                 if member.element_type == "way":
@@ -90,7 +93,7 @@ class SpecialTurns:
             bans[link.link_id].add((exit_link.link_id,))
         return "matched_no_entry"
 
-    def _via_way(self, origin, via, target, bans):
+    def _via_way(self, origin, via, target, bans, turns):
         way = self.ways[via]
         nodes = way.node_ids
         if not self.links[origin] or not self.links[target]:
@@ -113,10 +116,9 @@ class SpecialTurns:
             # junction. Only a completely contracted, unambiguous via way qualifies.
             if len(nodes) != 2:
                 return "ambiguous_contracted_via_way"
-            oneway = way.tags.get("oneway", "no")
-            permitted = {"yes", "1", "true"} if i < j else {"-1"}
-            if oneway not in permitted | {"no", "0", "false"}:
-                return "inconsistent_via_direction"
+            obstacle = turns.contracted_way_obstacle(approach.to_node, via, first, last)
+            if obstacle:
+                return obstacle
             bans[approach.link_id].add((departure.link_id,))
             return "matched_contracted_via_way"
         chain = _via_chain(self.links[via], i, j, approach.to_node, departure.from_node)
@@ -125,13 +127,13 @@ class SpecialTurns:
         bans[approach.link_id].add((*chain, departure.link_id))
         return "matched_via_way"
 
-    def resolve(self, counts):
+    def resolve(self, counts, turns):
         bans = defaultdict(set)
         for key, origins, via, target in self.rules:
             if via.element_type == "node":
                 status = self._no_entry(origins, via.ref, target, bans)
             else:
-                status = self._via_way(origins[0], via.ref, target, bans)
+                status = self._via_way(origins[0], via.ref, target, bans, turns)
             self.audit[key] = status
         for status in self.audit.values():
             if status.startswith("matched_"):

@@ -162,7 +162,7 @@ def _joined_bans(entries, exits, sections, approach, target, only, bans):
 class ViaNodeTurns:
     """Index restriction endpoints and the exits of combined SUMO junctions."""
 
-    def __init__(self, source, counts, sumo_path=None):
+    def __init__(self, source, counts, sumo_path=None, *, via_way_nodes=()):
         self.rules = []
         self.audit = {}
         self.arrivals = defaultdict(list)
@@ -184,7 +184,8 @@ class ViaNodeTurns:
             via = members["via"].ref
             self.via_nodes.add(via)
             self.rules.append((rule.relation_id, members["from"].ref, via, members["to"].ref, prefix, direction))
-        self.members, self.sections, self.uncertain = _joined_sections(source, sumo_path, self.via_nodes)
+        self.members, self.sections, self.uncertain = _joined_sections(
+            source, sumo_path, self.via_nodes.union(via_way_nodes))
         for node, junction in self.members.items():
             if node in self.via_nodes:
                 self.routing[node].add(junction)
@@ -203,6 +204,30 @@ class ViaNodeTurns:
         if start in self.via_nodes or str(start) != binding.from_node or self.members.get(start) == binding.from_node:
             self.departures[binding.from_node].append(_Step(
                 identity.osm_way_id, start, segment.node_ids[1], binding.link_id))
+
+    def contracted_way_obstacle(self, junction, way, start, end):
+        """Return why a via-way prohibition cannot become a single turn, if anything."""
+        if junction in self.uncertain:
+            return "uncertain_internal_direction"
+        steps = self.sections[junction]
+        blocked = _Step(way, start, end)
+        if blocked not in steps:
+            return "unproven_contracted_via_way"
+        # Removing the prohibited segment must disconnect the two endpoints.
+        # Otherwise a direct ban would also remove a legal parallel route.
+        onward = defaultdict(set)
+        for step in steps:
+            if step != blocked:
+                onward[step.start].add(step.end)
+        pending = [start]
+        seen = {start}
+        while pending:
+            for node in onward[pending.pop()] - seen:
+                if node == end:
+                    return "alternative_internal_path"
+                seen.add(node)
+                pending.append(node)
+        return None
 
     def _resolve(self, origin, via, target, prefix, direction, bans):
         junctions = self.routing[via]

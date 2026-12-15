@@ -40,7 +40,8 @@ def test_via_way_requires_prior_approach_and_checks_access_on_each_leg(tmp_path)
     assert report["turn_relations"]["107"] == "matched_via_way"
 
 
-def test_contracted_via_way_becomes_a_direct_prohibition(tmp_path):
+@pytest.mark.parametrize("bypass", [None, "parallel", "reverse", "conditional", "detour"])
+def test_contracted_via_way_must_be_the_only_internal_route(tmp_path, bypass):
     paths = _inputs(tmp_path)
     # SUMO has removed the short way 11 entirely. The proven endpoints
     # of 10 and 13 are inside a single routing junction.
@@ -59,9 +60,27 @@ def test_contracted_via_way_becomes_a_direct_prohibition(tmp_path):
     for element in list(net):
         if "-11" in element.attrib.values():
             net.remove(element)
+    junction = ET.SubElement(net, "junction", id="cluster_2_3")
+    ET.SubElement(junction, "param", key="origId", value="2 3 7" if bypass == "detour" else "2 3")
     ET.ElementTree(net).write(path)
+    if bypass is not None:
+        osm = _read(paths["osm_path"])
+        for i, (start, end) in enumerate([(2, 7), (7, 3)] if bypass == "detour" else [(2, 3)]):
+            way = ET.SubElement(osm, "way", id=str(70 + i))
+            ET.SubElement(way, "nd", ref=str(start))
+            ET.SubElement(way, "nd", ref=str(end))
+            ET.SubElement(way, "tag", k="highway", v="primary")
+            ET.SubElement(way, "tag", k="oneway", v="-1" if bypass == "reverse" else "yes")
+            if bypass == "conditional":
+                ET.SubElement(way, "tag", k="oneway:conditional", v="-1 @ (08:00-10:00)")
+        _write(paths["osm_path"], osm)
     _rule(paths, "no_right_turn", [("from", "way", 10), ("via", "way", 11), ("to", "way", 13)])
     bans, report = _check(paths)
+    if bypass in {"parallel", "detour", "conditional"}:
+        assert not bans
+        expected = "uncertain_internal_direction" if bypass == "conditional" else "alternative_internal_path"
+        assert report["turn_relations"]["107"] == expected
+        return
     assert bans == {"10": {mode: [["13"]] for mode in ("car", "car_passenger", "truck")}}
     assert report["turn_relations"]["107"] == "matched_contracted_via_way"
 

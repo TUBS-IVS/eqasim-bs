@@ -259,7 +259,8 @@ def prepare(*, osm_path: Path, config_path: Path, network_path: Path, features_p
     counts = Counter(derived_road_links=0, legacy_road_links=0, road_links_with_unresolved_values=0,
                      removed_links=0, links_with_conditional_tags=0)
     special = sumo_restrictions.SpecialTurns(source)
-    turns = sumo_turns.ViaNodeTurns(special.node_source, counts, sumo_path)
+    turns = sumo_turns.ViaNodeTurns(
+        special.node_source, counts, sumo_path, via_way_nodes=special.via_way_nodes)
     reasons = Counter()
     changes = Counter()
     with ExitStack() as stack:
@@ -305,7 +306,7 @@ def prepare(*, osm_path: Path, config_path: Path, network_path: Path, features_p
             audit.write(json.dumps(row, sort_keys=True, ensure_ascii=False) + "\n")
     if denied:
         raise ValueError(f"Missing MATSim links for {len(denied)} SUMO edges, including {next(iter(denied))!r}")
-    bans = special.resolve(counts)
+    bans = special.resolve(counts, turns)
     for approach, targets in turns.resolve(counts).items():
         bans[approach].update((target,) for target in targets)
     statuses = special.audit | turns.audit
