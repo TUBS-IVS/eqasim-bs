@@ -63,6 +63,16 @@ def test_outside_cap_uses_first_present_draw_per_band_and_pooled_tail_probabilit
     assert report.uncapped_target.tolist() == legacy.target.tolist()
     assert report.iloc[-1].target_source == "no_comparable_draw_pool_keep_existing_total"
     assert report.eligible_missing.tolist() == report.eligible_workers.tolist()
+
+    # A cap cannot raise a lower estimate. All four >200 km candidates start at home.
+    more_home = states.copy()
+    more_home.loc[more_home.person_id.isin([6, 7, 8]), "commute_day_state"] = "home"
+    _, lower = home_targets.allocate(more_home, *args[1:], np.random.RandomState(1234),
+                                     habits=pd.Series(dtype=object))
+    tail = lower.loc[lower.distance_class.eq("gt200")].squeeze()
+    assert tail.baseline_home == 4 and tail.target == tail.uncapped_target == 2
+    assert not tail.cap_binding
+
     with pytest.raises(ValueError, match="outside_reference/lt10"):
         home_targets.allocate(states, workers, observed, [3], [9], workers.person_id, table,
                               np.random.RandomState(1234), habits=pd.Series(dtype=object))
