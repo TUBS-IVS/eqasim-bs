@@ -41,6 +41,7 @@ REPO = Path(__file__).resolve().parents[1]
 if str(REPO) not in sys.path:
     sys.path.insert(0, str(REPO))
 
+from braunschweig.calibration import srv_weight_options as weights  # noqa: E402
 from braunschweig.calibration import srv_participation_universe as T  # noqa: E402
 from braunschweig.calibration.srv_distance_targets import ZGB_KREISE  # noqa: E402
 
@@ -245,6 +246,7 @@ def main(argv=None) -> int:
                         help="git commit hash of this worktree, recorded in the provenance "
                              "header for reproducibility (CLAUDE.md scientific-reproducibility "
                              "rule)")
+    weights.add_arguments(parser)
     args = parser.parse_args(argv)
 
     raw = Path(args.raw)
@@ -262,6 +264,7 @@ def main(argv=None) -> int:
     logger.info("read %d persons, %d legs, %d households", len(persons), len(legs),
                 len(households))
 
+    persons = weights.reweight(persons, raw, args)
     work_table, work_diagnostics = T.build_work_by_employment_aggregate(persons, legs, households)
     education_table, education_diagnostics = T.build_education_by_age_aggregate(
         persons, legs, households)
@@ -279,9 +282,10 @@ def main(argv=None) -> int:
 
     out = Path(args.out_dir)
     _write(work_table, out / T.WORK_BY_EMPLOYMENT_TABLE,
-           _work_header(work_table, work_diagnostics, args.source_commit))
+           _work_header(work_table, work_diagnostics, args.source_commit) + weights.provenance(args))
     _write(education_table, out / T.EDUCATION_BY_AGE_TABLE,
-           _education_header(education_table, education_diagnostics, args.source_commit))
+           _education_header(education_table, education_diagnostics, args.source_commit)
+           + weights.provenance(args, "Adult education (factor 1 for minors)"))
     return 0
 
 

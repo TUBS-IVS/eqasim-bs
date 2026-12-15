@@ -1251,6 +1251,8 @@ config:
   # re-moded. Off is byte-identical.
   braunschweig.outside_tour_modes.enabled: true
   braunschweig.outside_tour_modes.min_share: 0.01
+  # A sparse, distant band cannot make an already implausible active mode reappear.
+  braunschweig.outside_tour_modes.contiguous_active_modes: true
   braunschweig.outside_tour_modes.warn_share: 0.5
   # Timetable check of the pt legs of outside tours, since ADR-0187 (#575) also of tours with a portal leg
   # (a rail-gate tour lifts only its unconnected legs after the shift) (ADR-0159, #465): a tour whose pt legs

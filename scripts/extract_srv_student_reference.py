@@ -48,6 +48,7 @@ REPO = Path(__file__).resolve().parents[1]
 if str(REPO) not in sys.path:
     sys.path.insert(0, str(REPO))
 
+from braunschweig.calibration import srv_weight_options as weights  # noqa: E402
 from braunschweig.calibration import srv_student_reference as R  # noqa: E402
 from braunschweig.calibration import srv_plan_structure as PS  # noqa: E402
 from braunschweig.calibration import student_behaviour_labels as L  # noqa: E402
@@ -549,6 +550,7 @@ def main(argv=None) -> int:
                              "standard errors, destination noise floor)")
     parser.add_argument("--seed", type=int, default=0,
                         help="random seed of all three bootstraps")
+    weights.add_arguments(parser)
     args = parser.parse_args(argv)
 
     raw = Path(args.raw)
@@ -568,6 +570,12 @@ def main(argv=None) -> int:
                 len(households))
 
     universe, universe_diagnostics = R.student_universe(persons, households)
+    leg_universe = universe
+    if not args.plain_weight:
+        corrected = weights.reweight(persons, raw, args)
+        leg_universe, _ = R.student_universe(corrected, households)
+        by_person = leg_universe.set_index("pid", verify_integrity=True)["weight"]
+        universe["leg_weight"] = by_person.loc[universe["pid"]].to_numpy()
     share, share_diagnostics = R.build_student_share_table(universe, legs)
     status, status_diagnostics = R.build_education_status_table(universe, legs)
     observations, selection_log = select_person_observations(
@@ -595,13 +603,15 @@ def main(argv=None) -> int:
     by_area, by_area_diagnostics = R.build_parameter_table_by_area(
         universe, persons, households, harmonised_persons, harmonised_trips, legs)
     education_by_status, education_by_status_diagnostics = \
-        R.build_education_leg_by_student_status(universe, legs)
+        R.build_education_leg_by_student_status(leg_universe, legs)
     area_rule = CE.area_rule_table(by_area, control_diagnostics=by_area_diagnostics)
     education_by_role, education_by_role_diagnostics = R.build_education_leg_by_role(
-        universe, legs, R.education_status_labels(universe))
+        leg_universe, legs, R.education_status_labels(leg_universe))
 
     out = Path(args.out_dir)
     commit = args.source_commit
+    leg_note = weights.provenance(args, "Work and education leg shares only")
+    edu_note = weights.provenance(args)
     _write(share, out / R.STUDENT_SHARE_TABLE,
            _share_header(share_diagnostics, universe_diagnostics, commit))
     _write(status, out / R.EDUCATION_STATUS_TABLE,
@@ -610,31 +620,32 @@ def main(argv=None) -> int:
            _distance_header(observation_diagnostics, selection_log, universe_diagnostics,
                             args.n_bootstrap, args.seed, commit))
     _write(behaviour, out / R.BEHAVIOUR_TABLE,
-           _behaviour_header(behaviour_diagnostics, universe_diagnostics, commit))
+           _behaviour_header(behaviour_diagnostics, universe_diagnostics, commit) + leg_note)
     _write(comparison, out / R.COMPARISON_TABLE,
            _comparison_header(comparison_diagnostics, universe_diagnostics, commit))
     sites_lines = _sites_line(site_kreise, sites_sha256)
     _write(parameters, out / R.PARAMETER_TABLE,
-           _parameter_header(parameter_diagnostics, universe_diagnostics, commit, sites_lines))
+           _parameter_header(parameter_diagnostics, universe_diagnostics, commit, sites_lines) + leg_note)
     _write(young_adults, out / R.YOUNG_ADULT_STATUS_TABLE,
            _young_adult_header(young_adult_diagnostics, universe_diagnostics, commit,
                                sites_lines))
     _write(post_matsim, out / R.POST_MATSIM_TABLE,
            _post_matsim_header(post_matsim_diagnostics, universe_diagnostics, args.n_bootstrap,
-                               args.seed, commit, sites_lines))
+                               args.seed, commit, sites_lines)
+           + weights.provenance(args, "Student mode shares only"))
     _write(destination, out / R.DESTINATION_TABLE,
            _destination_header(destination_diagnostics, universe_diagnostics, args.n_bootstrap,
                                args.seed, commit, sites_lines))
     _write(by_area, out / R.PARAMETER_BY_AREA_TABLE,
-           _by_area_header(by_area_diagnostics, universe_diagnostics, commit, sites_lines))
+           _by_area_header(by_area_diagnostics, universe_diagnostics, commit, sites_lines) + leg_note)
     _write(education_by_status, out / R.EDUCATION_LEG_BY_STATUS_TABLE,
            _education_leg_by_status_header(education_by_status_diagnostics,
-                                           universe_diagnostics, commit, sites_lines))
+                                           universe_diagnostics, commit, sites_lines) + edu_note)
     _write(area_rule, out / CE.AREA_RULE_TABLE,
-           _area_rule_header(commit))
+           _area_rule_header(commit) + leg_note)
     _write(education_by_role, out / R.EDUCATION_LEG_BY_ROLE_TABLE,
            _education_leg_by_role_header(education_by_role_diagnostics, universe_diagnostics,
-                                         commit, sites_lines))
+                                         commit, sites_lines) + edu_note)
     return 0
 
 

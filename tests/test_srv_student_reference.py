@@ -345,7 +345,7 @@ def test_cli_writes_all_tables_with_headers(srv_frames, tmp_path):
     spec.loader.exec_module(module)
 
     assert module.main(["--raw", str(raw), "--sites", str(sites), "--out-dir", str(out),
-                        "--source-commit", "abc1234", "--n-bootstrap", "20"]) == 0
+                        "--source-commit", "abc1234", "--n-bootstrap", "20", "--plain-weight"]) == 0
 
     new_names = (R.PARAMETER_TABLE, R.YOUNG_ADULT_STATUS_TABLE, R.POST_MATSIM_TABLE,
                  R.DESTINATION_TABLE)

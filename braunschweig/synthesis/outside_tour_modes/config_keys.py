@@ -12,6 +12,9 @@ DEFAULT_ENABLED = True
 KEY_MIN_SHARE = "braunschweig.outside_tour_modes.min_share"
 DEFAULT_MIN_SHARE = 0.01
 
+KEY_CONTIGUOUS_ACTIVE = "braunschweig.outside_tour_modes.contiguous_active_modes"
+DEFAULT_CONTIGUOUS_ACTIVE = True
+
 #: WARN when more than this share of the outside tours had to be re-moded (the table and the population
 #: disagree structurally). Range (0, 1].
 KEY_WARN_SHARE = "braunschweig.outside_tour_modes.warn_share"
