@@ -329,9 +329,8 @@ def test_participation_universe_fit_report_joins_kreis_and_scores_work_by_employ
     # not from the persons frame (which carries no kreis column at all).
     assert by_cat.loc["employed_work", "realised_share"] == pytest.approx(0.5)
     assert by_cat.loc["nonemployed_nowork", "realised_share"] == pytest.approx(0.5)
-    # The target is the committed 03101 row of target2026_work_by_employment_by_kreis.csv,
-    # not invented here.
-    assert by_cat.loc["employed_work", "target_share"] == pytest.approx(0.3604, abs=1e-9)
+    # School-corrected 03101 row of target2026_work_by_employment_by_kreis.csv (ADR-0253).
+    assert by_cat.loc["employed_work", "target_share"] == pytest.approx(0.3573, abs=1e-9)
 
 
 def test_participation_universe_fit_report_drops_persons_without_a_kreis():
