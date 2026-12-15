@@ -1,0 +1,164 @@
+"""Exercise opt-in, preflight validation and the SUMO-to-cap handoff."""
+
+import gzip
+import json
+import os
+import shutil
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+from xml.etree import ElementTree as ET
+from zipfile import ZipFile
+
+import pytest
+from synpp.pipeline import ConfigurationContext, ValidateContext
+
+from matsim.scenario.supply import osm
+
+
+_SUMO_MODULE = "braunschweig.matsim.scenario.sumo_network"
+_OSM_DIRECTED_CONVERTER = "tools/pt2matsim/DirectedOsmNetworkConverter.java"
+_JAVA_PACKAGE = "org/matsim/application/prepare/network"
+
+
+class _StageContext(ValidateContext):
+    """Use synpp's declared-config contract and stand in for the two upstream inputs."""
+
+    def path(self, name=None):
+        return str(self.cache_path if name is None else self.cache_path / "cleaned")
+
+    def stage(self, name):
+        assert name == "data.spatial.iris"
+        return SimpleNamespace(crs="EPSG:25832")
+
+
+def _context(path, options):
+    declaration = ConfigurationContext(options)
+    osm.configure(declaration)
+    return _StageContext(declaration.required_config, path)
+
+
+def _jar(path, *classes):
+    with ZipFile(path, "w") as archive:
+        for class_name in classes:
+            archive.writestr(class_name + ".class", b"fixture")
+    return path
+
+
+@pytest.fixture
+def sumo_options(tmp_path):
+    source = tmp_path / _OSM_DIRECTED_CONVERTER
+    source.parent.mkdir(parents=True)
+    source.write_text("// directed converter fixture", encoding="utf-8")
+    # A real executable for portable path validation. The SUMO build is stubbed.
+    binary = tmp_path / ("netconvert" + Path(sys.executable).suffix)
+    shutil.copy2(sys.executable, binary)
+    types = [tmp_path / "default types.xml", tmp_path / "urban types.xml"]
+    for path in types:
+        path.write_text("<types/>", encoding="utf-8")
+    importer = _jar(tmp_path / "importer.jar", f"{_JAVA_PACKAGE}/CreateNetworkFromSumo")
+    return {
+        "road_network_builder": "sumo", "osm_road_enrichment": True,
+        "eqasim_source_path": str(tmp_path),
+        "sumo_network_params": "native", "sumo_hbs_capacity": False,
+        "sumo_binary": str(binary), "sumo_type_files": list(map(str, types)),
+        "sumo_matsim_classpath": [str(importer)],
+    }
+
+
+def test_default_ignores_sumo_tools_and_source_token(tmp_path, monkeypatch):
+    monkeypatch.setitem(sys.modules, _SUMO_MODULE, None)
+    legacy = _context(tmp_path, {"osm_road_enrichment": False})
+    unused = _context(tmp_path, {"osm_road_enrichment": False, "sumo_binary": "missing",
+                                 "sumo_matsim_classpath": ["missing.jar"]})
+    assert legacy.config("road_network_builder") == "pt2matsim"
+    assert legacy.required_config == unused.required_config
+    assert osm.validate(legacy) == osm.validate(unused)
+
+
+@pytest.mark.parametrize(("overrides", "error"), [
+    ({"road_network_builder": "other"}, "road_network_builder"),
+    ({"osm_road_enrichment": False}, "osm_road_enrichment"),
+    ({"sumo_network_params": "other"}, "sumo_network_params"),
+    ({"sumo_hbs_capacity": "false"}, "sumo_hbs_capacity"),
+    ({"sumo_binary": "missing-netconvert"}, "sumo_binary"),
+    ({"sumo_type_files": ["only-one.xml"]}, "sumo_type_files"),
+    ({"sumo_type_files": ["missing.xml", "missing-too.xml"]}, "sumo_type_files"),
+    ({"sumo_matsim_classpath": ["missing.jar"]}, "sumo_matsim_classpath"),
+    ({"sumo_network_params": "berlin"}, "BerlinNetworkParams"),
+    ({"sumo_hbs_capacity": True}, "HBSNetworkParams"),
+])
+def test_invalid_sumo_config_fails_before_network_build(tmp_path, sumo_options, monkeypatch,
+                                                        overrides, error):
+    monkeypatch.setitem(sys.modules, _SUMO_MODULE, None)
+    with pytest.raises(ValueError, match=error):
+        context = _context(tmp_path, {**sumo_options, **overrides})
+        osm.validate(context)
+
+
+def test_sumo_token_tracks_replaced_inputs(tmp_path, sumo_options, monkeypatch):
+    monkeypatch.setitem(sys.modules, _SUMO_MODULE, SimpleNamespace(source_token=lambda: {"test": 1}))
+    context = _context(tmp_path, sumo_options)
+    initial = osm.validate(context)
+    assert initial["sumo_sources"] == {"test": 1}
+    for filename in [sumo_options["sumo_binary"], *sumo_options["sumo_type_files"],
+                     *sumo_options["sumo_matsim_classpath"]]:
+        # A ZIP may have trailing bytes. Its members stay intact while its digest changes.
+        with open(filename, "ab") as handle:
+            handle.write(b"new local artifact")
+        current = osm.validate(context)
+        assert current != initial, filename
+        initial = current
+
+
+def test_sumo_path_uses_directed_source_and_caps_sumo_output(tmp_path, sumo_options, monkeypatch):
+    context = _context(tmp_path, sumo_options)
+
+    def run_pt2matsim(context, command, arguments):
+        if command.endswith("CreateDefaultOsmConfig"):
+            (tmp_path / arguments[0]).write_text(
+                '<config><module name="OsmConverter">'
+                '<param name="outputNetworkFile" value="null" />'
+                '<parameterset type="wayDefaultParams"><param name="osmKey" value="highway" />'
+                '<param name="osmValue" value="unclassified" />'
+                '<param name="allowedTransportModes" value="car" />'
+                '</parameterset></module></config>',
+                encoding="utf-8",
+            )
+        else:
+            assert Path(command) == tmp_path / _OSM_DIRECTED_CONVERTER
+            (tmp_path / "network_pt2matsim.xml.gz").write_bytes(b"directed source")
+
+    def build(context, settings, osm_path, config_path, reference, output, audit_path, cap_kmh, crs):
+        assert osm_path == tmp_path / "cleaned/output.osm.gz"
+        assert config_path == tmp_path / "config.xml"
+        assert reference.read_bytes() == b"directed source"
+        assert output == tmp_path / "network_static.xml.gz"
+        assert audit_path == tmp_path / "supply_osm_links.jsonl.gz"
+        assert cap_kmh == 130 and crs == "EPSG:25832"
+        assert settings.params == "native" and settings.hbs is False
+        assert Path(settings.binary) == Path(sumo_options["sumo_binary"])
+        assert tuple(settings.type_files) == tuple(sumo_options["sumo_type_files"])
+        assert settings.classpath.split(os.pathsep) == sumo_options["sumo_matsim_classpath"]
+        output.write_bytes(gzip.compress(
+            b'<network><links>\n<link id="sumo" from="a" to="b" length="20" freespeed="50"'
+            b' capacity="300" permlanes="1" modes="car"/>\n</links></network>'
+        ))
+        return {"osm_road_enrichment": {"counts": {"derived_road_links": 1}}, "sumo": {"test": 1}}
+
+    monkeypatch.setattr(osm.pt2matsim, "run", run_pt2matsim)
+    monkeypatch.setattr(osm.osm_road_attributes, "enrich_network",
+                        lambda *args: pytest.fail("Legacy enrichment must not run for SUMO"))
+    monkeypatch.setitem(sys.modules, _SUMO_MODULE, SimpleNamespace(build=build))
+    assert osm.execute(context) == "network.xml.gz"
+    with gzip.open(tmp_path / "network.xml.gz", "rb") as network:
+        link = ET.parse(network).find("./links/link")
+    assert link.get("id") == "sumo"
+    assert float(link.get("freespeed")) * 3.6 == pytest.approx(130)
+    assert not (tmp_path / "network_pt2matsim.xml.gz").exists()
+    report = json.loads((tmp_path / "supply_osm_report.json").read_text(encoding="utf-8"))
+    assert report["road_network_builder"] == "sumo"
+    assert report["sumo_network_params"] == "native" and report["sumo_hbs_capacity"] is False
+    assert report["car_links_capped"] == 1
+    assert report["sumo"] == {"test": 1}
+    assert report["osm_road_enrichment"] == {"counts": {"derived_road_links": 1}}

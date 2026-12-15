@@ -110,6 +110,7 @@ class _OsmStageContext:
             "car_max_freespeed_kmh": cap_kmh,
             "export_detailed_network": False,
             "osm_road_enrichment": False,
+            "road_network_builder": "pt2matsim",
         }
 
     def config(self, key):
@@ -157,6 +158,7 @@ def test_stage_default_caps_and_writes_the_report(tmp_path, stub_pt2matsim):
     # The intermediate pt2matsim file is gone after a successful cap.
     assert sorted(p.name for p in tmp_path.glob("*.xml.gz")) == ["network.xml.gz"]
     report = json.loads((tmp_path / "supply_osm_report.json").read_text())
+    assert report["road_network_builder"] == "pt2matsim"
     assert report["car_max_freespeed_kmh"] == 130.0
     assert report["car_links_seen"] == 2
     assert report["car_links_capped"] == 1

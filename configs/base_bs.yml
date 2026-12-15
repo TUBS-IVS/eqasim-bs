@@ -1493,6 +1493,13 @@ config:
   # Capture ordered OSM way positions and derive static road attributes before transit mapping (ADR-0234).
   osm_road_enrichment: true
   osm_network_path: osm/germany-latest.zgb_ring.osm.pbf
+  # SUMO is opt-in and requires osm_road_enrichment. Use native and false for the unmodelled SUMO comparison.
+  road_network_builder: pt2matsim
+  sumo_network_params: berlin
+  sumo_hbs_capacity: true
+  sumo_binary: netconvert  # Executable on PATH or explicit path.
+  sumo_type_files: null  # List the base and urban override SUMO typemap XML files in this order.
+  sumo_matsim_classpath: null  # JAR list or platform-separated classpath. Include the Berlin model for berlin.
   # Cap of the car free speed of the road network built by matsim.scenario.supply.osm, in km/h: road links
   # (car, car_passenger, truck) above it are lowered to it; null disables only the cap. ASSUMPTION,
   # the German advisory motorway speed (ADR-0218).
