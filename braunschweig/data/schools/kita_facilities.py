@@ -545,6 +545,7 @@ def configure(context):
     context.config("kita_site_supplements_path", SUPPLEMENTS_DEFAULT_PATH)
     areas = context.config("kita_service_areas", True)
     if context.config("kita_capacity_limits", False) and areas:
+        context.config("kita_estimated_limits", False)
         context.config("sampling_rate", 1.0)
         context.config("random_seed")
     context.stage("eqasim_common.locations.education")
@@ -595,6 +596,11 @@ def execute(context):
         rate = float(context.config("sampling_rate"))
         gdf = _places.scale_kita_limits(gdf, rate, int(context.config("random_seed")))
         gdf["capacity"] *= rate
+        if context.config("kita_estimated_limits") and rate == 1:
+            # At reduced rates a fractional weight can represent less than one child.
+            # Keep sampled provider limits and the existing attraction weights there.
+            gdf["limit_estimated"] = gdf.limit_total.isna() & gdf.capacity.gt(0)
+            gdf = _places.round_estimated_limits(gdf)
     placed = float(gdf["register_capacity" if service_areas else "capacity"].sum())
     expected = float(df_k["plaetze"].sum())
 

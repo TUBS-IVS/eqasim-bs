@@ -304,6 +304,8 @@ config:
   kita_service_areas: true
   # Verified limits, demand-dependent vacancies and day-only Kita distance correction.
   kita_capacity_limits: true
+  # Enforce rounded estimates and preserve feasible memberships in full-population runs.
+  kita_estimated_limits: true
   # SrV-grounded location types for leisure/other secondary activities (issue
   # #262). Every leisure/other leg draws an OBSERVED SrV 2023 BS+RGB location
   # category conditioned on (E_HVM_5 mode, euclidean-equivalent distance band)

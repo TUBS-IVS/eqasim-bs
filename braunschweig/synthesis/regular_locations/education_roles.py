@@ -9,14 +9,10 @@ import pandas as pd
 from braunschweig.calibration.mid_student_reference import P_TAET_CODES, P_TAET_NO_ANSWER
 from braunschweig.data.schools.typing import SCHOOL_LEVELS
 from braunschweig.synthesis.locations.education_routing import (
-    ADULT_EDUCATION, APPRENTICE_P_TAET, BBS_ADULT, PUPIL_P_TAET, STUDENT_P_TAET, UNIVERSITY,
+    ADULT_EDUCATION, BBS_ADULT, UNIVERSITY, resident_education_roles,
 )
 
 logger = logging.getLogger(__name__)
-
-# MiD 2023 Personen, P_TAET: 16 attends daycare; 15 is a child who does not attend.
-_ROLE_BY_STATUS = {16: "kindergarten", PUPIL_P_TAET: "pupil", APPRENTICE_P_TAET: "apprentice",
-                   STUDENT_P_TAET: "student"}
 
 # A pupil may be routed to either upper-secondary track. Only the vocational track matches an apprenticeship.
 _DAY_LEVELS_BY_ROLE = {
@@ -61,9 +57,7 @@ def classify_education_roles(persons: pd.DataFrame, day_education: pd.DataFrame)
     age = pd.to_numeric(residents["age"], errors="raise")
     if age.isna().any():
         raise ValueError("Missing resident age for school-age classification")
-    role = status.map(_ROLE_BY_STATUS).fillna("none").astype("string")
-    by_age = age.between(6, 15) & role.ne("pupil")
-    role = role.mask(by_age, "pupil")
+    role, by_age = resident_education_roles(status, age)
     source = pd.Series("activity_status", index=residents.index, dtype="string")
     source = source.mask(status.isna() | status.eq(P_TAET_NO_ANSWER), "status_unknown").mask(by_age, "school_age")
 

@@ -32,6 +32,7 @@ from braunschweig.data.schools.places import largest_remainder as _largest_remai
 import geopandas as gpd
 
 from braunschweig import synpp_tokens
+from braunschweig.synthesis.locations import childcare as _childcare
 from braunschweig.synthesis.locations import education_gravity_model as _education_gravity_model
 from braunschweig.synthesis.locations.education_gravity_model import (
     assign_by_capacity_gravity, assign_by_decay, FALLBACK_WARN_SHARE,
@@ -63,6 +64,7 @@ logger = logging.getLogger(__name__)
 # (ON path). ``_university_assignment`` (ON path) imports numpy and pandas only.
 _HELPER_MODULES = (
     _places,
+    _childcare,
     _education_gravity_model,
     _regiostar,
     _education_routing,
@@ -870,6 +872,8 @@ def configure(context):
                    "braunschweig/schools/nds_bbs_share_by_age.csv")
     context.stage("braunschweig.data.schools.university_facilities")
     context.stage("braunschweig.data.schools.kita_facilities")
+    context.config("braunschweig.regular_locations.enabled", True)
+    context.config("braunschweig.regular_locations.education_enabled", True)
     # Default mirrors the pinned calibration (Destatis MZ 2024 Hochschule mean,
     # ~15.2 km straight-line) so a config that omits the key does not silently
     # run the university model uncalibrated. The active BS configs pin the same
@@ -1029,11 +1033,11 @@ def execute(context):
     households = set(df_persons["household_id"].unique())
 
     flows_enabled = bool(context.config(KEY_FLOWS_ENABLED))
-    df_persons = merge_person_attributes(
-        df_persons, context.stage("synthesis.population.enriched"), flows_enabled)
+    residents = context.stage("synthesis.population.enriched")
+    df_persons = merge_person_attributes(df_persons, residents, flows_enabled)
 
-    df_homes = context.stage("synthesis.population.spatial.home.locations")
-    df_homes = df_homes[df_homes["household_id"].isin(households)][
+    homes = context.stage("synthesis.population.spatial.home.locations")
+    df_homes = homes[homes["household_id"].isin(households)][
         ["household_id", "geometry"]]
     df_persons = pd.merge(df_persons, df_homes)
     df_persons = gpd.GeoDataFrame(df_persons, geometry="geometry",
@@ -1089,6 +1093,12 @@ def execute(context):
         df_persons, df_nds, df_universities, df_kita, cfg, rng, university_flows=university_flows,
         university_report=university_report, df_adult_venues=df_adult_venues)
     out = gpd.GeoDataFrame(out, geometry="geometry", crs=df_nds.crs)
+    if (flows_enabled and "limit_estimated" in df_kita
+            and context.config("braunschweig.regular_locations.enabled")
+            and context.config("braunschweig.regular_locations.education_enabled")):
+        # Finalise the shared sites here, before escort and regular consumers read the day.
+        out = _childcare.reconcile_memberships(
+            out, residents, homes, df_kita, cfg["max_radius_km_by_level"]["kindergarten"])
 
     assert len(out) == len(df_persons), (
         f"education_gravity placed {len(out)} of {len(df_persons)} pupils")

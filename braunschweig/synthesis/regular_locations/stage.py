@@ -147,6 +147,7 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.data.schools.bbs_share",
     "braunschweig.data.schools.places",
     "braunschweig.data.schools.typing",
+    "braunschweig.synthesis.locations.childcare",
     "braunschweig.synthesis.locations.education_gravity_model",
     "braunschweig.synthesis.locations.education_routing",
     "braunschweig.synthesis.locations.university_assignment",
