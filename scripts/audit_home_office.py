@@ -10,14 +10,18 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import sys
 
 import pandas as pd
+
+ROOT = Path(__file__).resolve().parents[1]
+if __package__ in (None, ""):
+    sys.path.insert(0, str(ROOT))
 
 from braunschweig.analysis.synthesis.home_office_archive import read_archive, sha256
 from braunschweig.analysis.synthesis.home_office_audit import classify_days, resolve_sources
 from braunschweig.analysis.synthesis.home_office_references import read_mid_reference, read_srv_reference
 
-ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "eqasim-data/data/braunschweig"
 MID = DATA / "mid/mid2023_regional_home_office.csv"
 FACTORS = DATA / "srv/srv2023_school_weight_factors.csv"
@@ -43,9 +47,19 @@ def regional_reference(srv, factors):
 def checked_reference(package, factors):
     if package["factor_sha256_lf"] != _factor_digest(factors):
         raise ValueError("The SrV factor file changed. Rebuild the regional reference.")
+    hashes = package["input_sha256"]
+    if not hashes or not set(hashes).issubset({"persons", "trips", "households", "school_weight_factors"}) or any(
+            not re.fullmatch(r"[a-f0-9]{64}", digest) for digest in hashes.values()):
+        raise ValueError("Expected SrV source hashes as provenance")
+    if not package["municipalities"] or any(
+            not re.fullmatch(r"[0-9]{8}", ags) for ags in package["municipalities"]):
+        raise ValueError("Invalid SrV municipality coverage")
     frame = pd.DataFrame(package["rows"])
     if set(frame.columns) != set(FIELDS) or not frame.geography.eq("zgb").all():
         raise ValueError("Expected regional SrV aggregates only")
+    sample = frame.groupby(["age_band", "school_class"])[["n_persons", "n_households"]]
+    if sample.nunique().ne(1).any().any() or (frame.n_persons < frame.n_households).any():
+        raise ValueError("SrV estimates must have the same respondent and household counts")
     groups = frame.groupby(["weight_variant", "age_band", "school_class"])
     expected = {"full_home", "own_trip", "neither"}
     if (frame.duplicated(FIELDS[:5]).any() or not frame.share.between(0, 1).all()
@@ -97,11 +111,12 @@ def audit_run(run_root, output, references, package):
                           n_matched_municipalities=len(coverage.intersection(days.home_ags)))
     else:
         provenance["srv_reference"] = "unavailable"
+    modules = sorted((ROOT / "braunschweig/analysis/synthesis").glob("home_office_*.py"))
+    provenance["audit_sha256"] = {p.name: sha256(p) for p in [Path(__file__), *modules]}
     provenance.update(mid_sha256=sha256(MID), geography="Residence, represented SrV municipalities and district proxy",
                       calendar="MiD Mon-Fri and Tue-Thu, SrV original Tue-Thu",
                       survey_journeys="Complete day before portal substitution. In-area visits shown separately.",
                       decision="measurement_only")
-    provenance["checks"]["effective_chain_repairs"] = int(days.origin.eq("chain_repair").sum())
     print(f"{run_root.name}: aggregating {len(days)} employed residents", flush=True)
     tables = summarise_days(days, references)
     write_report(output, tables, provenance)

@@ -43,3 +43,20 @@ def test_published_table_number_is_not_a_personal_identifier(tmp_path):
     cli.write_report(tmp_path, frames, {"run": "fixture"})
     assert len(list(tmp_path.glob("*.csv"))) == 4
     assert (tmp_path / "provenance.json").is_file()
+
+
+def test_reference_trusts_only_matched_samples_and_valid_input_hashes(tmp_path):
+    factors = tmp_path / "weights.csv"
+    factors.write_text("test\n", encoding="utf-8")
+    frame = pd.DataFrame([
+        [weight, "zgb", "all", "all", measure, 250, 170, 140, 400, share]
+        for weight in ["plain", "school_corrected"]
+        for measure, share in zip(["full_home", "own_trip", "neither"], [.15, .60, .25])
+    ], columns=cli.FIELDS)
+    frame.attrs.update(input_sha256={"persons": "a" * 64}, covered_municipalities=["03101000"])
+    package = cli.regional_reference(frame, factors)
+    with pytest.raises(ValueError, match="provenance"):
+        cli.checked_reference({**package, "input_sha256": {"person_id": "unexpected"}}, factors)
+    package["rows"][0]["n_persons"] += 1
+    with pytest.raises(ValueError, match="respondent"):
+        cli.checked_reference(package, factors)
