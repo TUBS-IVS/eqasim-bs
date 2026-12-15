@@ -86,11 +86,12 @@ def update(link, roads, bans, counts):
             counts["obsolete_turn_restrictions"] += len(sequences) - len(valid)
             if valid:
                 kept[mode] = valid
-    for target in sorted(bans.get(key, ())):
-        successors = roads[target].modes.split(",")
+    for path in sorted(bans.get(key, ())):
+        sequence = list(path)
         for mode in _ROAD_MODES:
-            if mode in modes and mode in successors and [target] not in kept.get(mode, ()):
-                kept.setdefault(mode, []).append([target])
+            if (mode in modes and sequence not in kept.get(mode, ())
+                    and all(mode in roads[target].modes.split(",") for target in sequence)):
+                kept.setdefault(mode, []).append(sequence)
                 counts["osm_turns_added_" + mode] += 1
     attrs = link.find("attributes")
     if kept:

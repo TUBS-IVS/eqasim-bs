@@ -17,7 +17,8 @@ def source_token():
     from braunschweig.matsim.scenario import sumo_import
 
     modules = tuple(f"{__package__}.{name}" for name in (
-        "sumo_source", "sumo_roads", "sumo_features", "sumo_turns", "sumo_params", "sumo_transit",
+        "sumo_source", "sumo_roads", "sumo_features", "sumo_turns", "sumo_restrictions",
+        "sumo_params", "sumo_transit",
     ))
     token = synpp_tokens.source_token((sys.modules[__name__], sumo_import), modules, stage_label=__name__)
     token["java_converter"] = synpp_tokens.text_file_sha256(sumo_import.CONVERTER_SOURCE)

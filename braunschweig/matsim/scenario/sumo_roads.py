@@ -11,7 +11,7 @@ import math
 from pathlib import Path
 
 from braunschweig.matsim.scenario import osm_road_attributes as attributes
-from braunschweig.matsim.scenario import osm_road_source, sumo_turns
+from braunschweig.matsim.scenario import osm_road_source, sumo_restrictions, sumo_turns
 from braunschweig.matsim.scenario.network_speed_cap import ROAD_MODES
 
 
@@ -258,7 +258,8 @@ def prepare(*, osm_path: Path, config_path: Path, network_path: Path, features_p
     roads = {}
     counts = Counter(derived_road_links=0, legacy_road_links=0, road_links_with_unresolved_values=0,
                      removed_links=0, links_with_conditional_tags=0)
-    turns = sumo_turns.ViaNodeTurns(source, counts)
+    special = sumo_restrictions.SpecialTurns(source)
+    turns = sumo_turns.ViaNodeTurns(special.node_source, counts, sumo_path)
     reasons = Counter()
     changes = Counter()
     with ExitStack() as stack:
@@ -271,6 +272,7 @@ def prepare(*, osm_path: Path, config_path: Path, network_path: Path, features_p
             if key not in denied:
                 raise ValueError(f"No SUMO edge for MATSim link {key!r}")
             turns.observe(binding)
+            special.observe(binding)
             blocked, partial = denied.pop(key)
             row = _derive(link, binding, classes, blocked, partial)
             if binding.segment is None and binding.osm_way_id in source.ways:
@@ -303,8 +305,14 @@ def prepare(*, osm_path: Path, config_path: Path, network_path: Path, features_p
             audit.write(json.dumps(row, sort_keys=True, ensure_ascii=False) + "\n")
     if denied:
         raise ValueError(f"Missing MATSim links for {len(denied)} SUMO edges, including {next(iter(denied))!r}")
-    bans = turns.resolve(counts)
-    del source, denied, turns
+    bans = special.resolve(counts)
+    for approach, targets in turns.resolve(counts).items():
+        bans[approach].update((target,) for target in targets)
+    statuses = special.audit | turns.audit
+    if statuses.keys() != source.restrictions.keys():
+        raise ValueError("Incomplete OSM turn relation audit")
+    turn_audit = {str(key): status for key, status in statuses.items()}
+    del source, denied, turns, special, statuses
     if not roads:
         raise ValueError(f"Empty SUMO network: {network_path}")
     counts["links_seen"] = len(roads)
@@ -318,7 +326,7 @@ def prepare(*, osm_path: Path, config_path: Path, network_path: Path, features_p
         logging.getLogger(__name__).warning("Unresolved OSM values on %d/%d SUMO links: %s",
                                             counts["road_links_with_unresolved_values"], total, dict(reasons))
     return dict(counts=dict(counts), shares=shares, unresolved_reasons=dict(reasons),
-                changes_before_cap=dict(changes), feature_changes=feature_changes)
+                changes_before_cap=dict(changes), feature_changes=feature_changes, turn_relations=turn_audit)
 
 
 @dataclass(slots=True)
