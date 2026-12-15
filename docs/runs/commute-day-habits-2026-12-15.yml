@@ -1,0 +1,70 @@
+id: commute-day-habits-2026-12-15
+date: '2026-12-15'
+repository:
+  commit: 531971b4687dc24e7549e3c43f44f364fb93f4ef
+  branch: codex/ho419-habits-run
+  notes: >-
+    Replace exactly the two resident allocation modules of the preceding school replay
+    with their versions from 74a87e287. See summary.md for reconstruction and audit.
+configuration:
+  base: configs/base_bs.yml
+  overlays:
+  - ho419_habits_100_20261215/run.yml
+  notes: >-
+    Same 100% overlay as commute-day-school-replay-2026-12-15. Seed 1234,
+    school_age_kreis_control and commute_day_shift_home_targets_enabled true.
+    Explicitly set commute_day_home_habits_enabled true. Shared cache disabled.
+sampling:
+  rate: 1.0
+  scope: Entire resident population in the eight ZGB districts, excluding incoming workers.
+pipeline:
+  targets:
+  - braunschweig.synthesis.portal_trips.trips_final
+  notes: >-
+    57 of 61 stages cached. Recomputed state_stage, trips_day_stage and both
+    resident portal stages. Same population, workplaces, absence inputs and donors.
+classification:
+- validation
+status:
+  execution: completed
+  notes: >-
+    Planned resident journeys through the final portal stage. No new population
+    solve, external workers, person export or MATSim simulation.
+source: >-
+  The 100% #709 school-age population with #792 protection, MiD 2023 B1, regional
+  MiD P35 and both regional SrV 2023 weighting variants from the attribution study.
+environment: Linux project server, locked eqasim Python 3.10, JDK 25.
+validation:
+- metric: Present replacement days and on-site shifts
+  reference: Control in commute-day-school-replay-2026-12-15 and the MiD distance shares
+  result: >-
+    All five measured targets preserved. Outside replacements fell from 15,051
+    to 6,720. All 538 present protected workers arrived. No unmatched home diary.
+  artifact: docs/runs/artifacts/commute-day-habits-2026-12-15/summary.md
+- metric: Employed residents with an own-workplace trip on core days in 44 home municipalities
+  reference: SrV original and education-adjusted weights, 65.11% and 65.47%
+  result: >-
+    137,293 of 225,961 (60.76%) after 59.21% in the control. Part-time
+    62.86% after 61.38%, against 67.58% and 67.87%. The full home-day range
+    of 5.21 to 18.88% is inconclusive.
+  artifact: docs/runs/artifacts/commute-day-habits-2026-12-15/summary.md
+- metric: Paired sensitivity of home mentions on core days with valid places in both diaries
+  reference: Regional MiD P35, 17% including mixed days, with nonresponse (F) in the denominator
+  result: >-
+    13,800 of 76,577 (18.02%) after 18.08% in the control. Both the original
+    and effective diaries must have a valid place on Tuesday to Thursday in each
+    run. This selected sample precludes a direct comparison with published P35.
+  artifact: docs/runs/artifacts/commute-day-habits-2026-12-15/summary.md
+artifacts:
+- docs/runs/artifacts/commute-day-habits-2026-12-15/summary.md
+- docs/runs/artifacts/commute-day-habits-2026-12-15/project.py
+- docs/runs/artifacts/commute-day-habits-2026-12-15/compare.py
+- docs/runs/artifacts/commute-day-habits-2026-12-15/timing.py
+- docs/runs/artifacts/commute-day-habits-2026-12-15/verify_off.py
+issues:
+- '#419'
+- '#709'
+decisions:
+- ADR-0104
+- ADR-0219
+- ADR-0255

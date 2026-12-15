@@ -28,6 +28,11 @@ code_paths:
 - scripts/extract_srv_work_participation.py
 - scripts/extract_mid_workday_location.py
 - scripts/measure_donor_distance_mismatch.py
+- scripts/audit_home_office.py
+- braunschweig/analysis/synthesis/home_office_archive.py
+- braunschweig/analysis/synthesis/home_office_audit.py
+- braunschweig/analysis/synthesis/home_office_references.py
+- braunschweig/analysis/synthesis/home_office_report.py
 evidence:
   tests:
   - tests/test_work_participation_by_kreis.py
@@ -35,6 +40,11 @@ evidence:
   - tests/test_commute_day_state_reference.py
   - tests/test_commute_day_state_reference_pins.py
   - tests/test_measure_donor_distance_mismatch.py
+  - tests/test_audit_home_office.py
+  - tests/test_home_office_archive.py
+  - tests/test_home_office_audit.py
+  - tests/test_home_office_references.py
+  - tests/test_home_office_report.py
   off_path_byte_identical:
     claimed: not_applicable
     note: Analysis-only. The stage reads cached synthesis stages and writes a report; the two
@@ -66,9 +76,24 @@ validation:
   state: measured_vs_reference
   runs:
   - commute-day-state-phase-a-2026-09-05
+  - commute-day-attribution-2026-12-15
+  - commute-day-school-replay-2026-12-15
+  - commute-day-habits-2026-12-15
   metric: share_work_trip_delta_pp
   note: |
-    Measured once, on the cached i329 100% population (run manifest
+    The December archive comparison (#419) records -1.33 pp for the existing regional
+    work-trip measure on 11 December. The offline audit reports original diaries, executed
+    chain repairs, day replacements and full-home bounds separately. The two SrV person
+    weights use the same respondents. MiD location mentions have a different denominator.
+    The December 15 resident replay (#709 with #792) reports 18.08% home mentions
+    among paired core-day workers with valid locations. In 44 municipalities the
+    own-workplace share is 59.21% of core-day employed residents. Full home days
+    remain uncertain. See commute-day-school-replay-2026-12-15 for both weights.
+    On the same resident inputs with the December 15 amendment to ADR-0255, those
+    two measures are 18.02% and 60.76% respectively. The paired MiD denominator
+    can change with diary replacement. The 225,961 employed residents in the SrV
+    comparison are fixed. See commute-day-habits-2026-12-15 for part-time results.
+    Historical measurement on the cached i329 100% population (run manifest
     commute-day-state-phase-a-2026-09-05). ZGB share_work_trip 0.4944 against the SrV 2023
     reference 0.6511, delta -15.67 pp; the model is below the reference in all seven surveyed
     Kreise (-12.27 pp to -20.55 pp), and Wolfsburg (03103) keeps a NaN delta because SrV does not
@@ -89,9 +114,6 @@ assessment:
     undecomposed open question rather than as this model's fit criterion.
 notes: 'Phase B (ADR-0104, issue #244): this measurement''s evidence is CONSUMED by the
   commute-day-state model itself, feature record docs/registry/features/commute_day_state.yml
-  (lifecycle active; its validation.state is measured_vs_reference against the 2026-09-06 proof
-  re-run and its assessment is reviewed, the decision itself being recorded in ADR-0104 section
-  "Proof 2026-09-06"). This
-  record stays the Phase A measurement -- it changes no model behaviour and remains the
-  before-picture the model is built against; it is not superseded or replaced by the later
-  feature.'
+  (the original decision is recorded in ADR-0104, Proof 2026-09-06). The #419
+  offline audit is an additional measurement. It preserves the Phase A definitions and
+  does not alter any stage or daily choice.'

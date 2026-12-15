@@ -1,0 +1,65 @@
+id: commute-day-attribution-2026-12-15
+date: '2026-12-15'
+repository:
+  commit: b400241315b9b53ca545d2b6540ad75844482004
+  branch: codex/ho419-integrate
+  notes: >-
+    Offline audit only. The original population revisions are 7ce106acf29176eccb5bae1c5bb55dbec03fc54b
+    (5 December) and ba218477f1af2600a2e4137a7f233a1bf0c7961d (11 December). Use each run's own
+    pipeline metadata, export, geographies and source maps.
+configuration:
+  base: configs/base_bs.yml
+  overlays:
+  - prod100_cold_20261205/run.yml
+  - prod100_i748_joint_20261211b/run.yml
+  notes: >-
+    The overlays identify the source runs. Seed 1234. The audit reads realised inputs
+    and outcomes only. The later shift and school-control experiments are outside these snapshots.
+sampling:
+  rate: 1.0
+  scope: Employed residents of each 100% population. External incoming workers excluded.
+pipeline:
+  targets: []
+  notes: >-
+    Offline scripts.audit_home_office on trusted completed synthesis archives. Each large
+    trip table is read separately. No production config, state, assignment or journey changed.
+classification:
+- validation
+status:
+  execution: completed
+  notes: >-
+    Two historical snapshots measured independently. The final planned journeys and the
+    pre-portal diaries are different views of the same day. No MATSim events used.
+source: >-
+  Regional MiD 2023 tables P34.3, P35, P14.1 and P14.2, paired SrV 2023 regional estimates
+  on the same respondents, archived population and reporting-day cache outputs.
+environment: Linux project server and Windows workstation, locked eqasim environments, Python 3.10.
+validation:
+- metric: Empty commute field among employed residents
+  reference: Matched primary workplace candidates, absence stage and executed replacements
+  result: >-
+    163,493 of 528,646 and 161,925 of 528,659. Among those blanks, general absence
+    explains 8,283 and 8,062. The remaining 155,210 and 153,863 are partitioned by
+    their original and effective diaries. All 390 and 404 direct work-leg discrepancies
+    are accounted for by earlier whole-chain replacement.
+  artifact: docs/runs/artifacts/commute-day-attribution-2026-12-15/summary.md
+- metric: Existing ADR-0104 regional work-trip comparison
+  reference: Archived SrV weighted work trip 65.1122%, tolerance +/- 3 percentage points
+  result: >-
+    63.45% and 63.79%, within the band. The full original state split still fails.
+    Home-labelled assignments alone are not all full home days.
+  artifact: docs/runs/artifacts/commute-day-attribution-2026-12-15/summary.md
+- metric: Full home days among employed residents, original Tuesday to Thursday stratum
+  reference: SrV original 14.1772% and school-corrected 12.7303%, both on the same 8,016 respondents
+  result: >-
+    In the 44 observed municipalities, the bounds are 3.84-20.17% and 4.35-18.13%.
+    Both cover both estimates. Own journeys (61.05% and 61.71%) fall below both
+    diagnostic bands. No home-work deficit established and no parameter fitted.
+  artifact: docs/runs/artifacts/commute-day-attribution-2026-12-15/summary.md
+artifacts:
+- docs/runs/artifacts/commute-day-attribution-2026-12-15/summary.md
+issues:
+- '#419'
+decisions:
+- ADR-0104
+- ADR-0219

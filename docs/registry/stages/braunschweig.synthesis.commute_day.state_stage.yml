@@ -11,8 +11,9 @@ description: 'Draws every worker''s reporting-day state -- at_workplace / home /
   at any coarsening level is downgraded to at_workplace with reason home_not_replaceable and
   counted; above commute_day_max_not_replaceable_share the stage RAISES. Config keys:
   commute_day_state_enabled, commute_day_far_threshold_km, commute_day_absent_share_far,
-  commute_day_max_not_replaceable_share, cds_detour_factor. With the flag false every worker is
-  at_workplace with reason "disabled".'
+  commute_day_max_not_replaceable_share, cds_detour_factor, commute_day_shift_home_targets_enabled
+  and commute_day_home_habits_enabled. With commute_day_state_enabled false every worker
+  is at_workplace with reason "disabled".'
 lineage:
   type: braunschweig_new
   upstream: null
@@ -62,6 +63,12 @@ notes: 'Config keys and defaults: commute_day_state_enabled (true), commute_day_
   the final place classification from braunschweig.synthesis.shift_days.workplace_places_stage
   and general absences from braunschweig.synthesis.day_absence.absence_stage. See ADR-0255
   for the protected shifts, eligible diary cohort, allocation and home_office_by_distance.csv.
+  With both options active, commute_day_home_habits_enabled (default true) ranks
+  candidates by agreement on usual home work between attribute and initial diary
+  sources (MiD hoff1_diff, asked module only). It caps each outside count at the
+  present first draw for that band and records priority counts and cap use. Turning
+  it off retains the previous transfer, random stream and CSV columns. The persons
+  file is already covered by the validation token.
   The base draw (state.draw_states) re-draws ONLY when CLASS_RANK[assigned] > CLASS_RANK[donor]
   (redraw_eligible); not eligible -> at_workplace, reason "donor_class_missing" (donor class
   unknown) or "not_eligible". Eligible: p_keep = share_at_workplace(assigned) /

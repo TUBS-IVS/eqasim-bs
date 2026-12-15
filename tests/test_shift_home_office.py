@@ -7,6 +7,77 @@ import pytest
 from braunschweig.synthesis.commute_day import home_targets
 
 
+def test_habits_rank_before_old_draw_without_excluding_unknown_or_explicit_no(tmp_path):
+    # Attribute and initial diary donors differ. Own ids alone would give everyone a "no".
+    raw = pd.DataFrame({
+        "H_ID": 10, "P_ID": range(1, 9), "M_HOFF": [1] * 7 + [0], "arbwo": 1,
+        "P_STARB1": 1, "starb2": 2, "P_ARB_ENTF": 5,
+        "hoff1_diff": [5, 1, 3, 2, 4, 99, np.nan, 5]})
+    raw.to_csv(tmp_path / home_targets.MID_PERSONS_FILE, sep=";", index=False)
+    people = pd.DataFrame({
+        "person_id": range(1, 11), "employed": True, "H_ID": 10, "P_ID": 1,
+        "attribute_source_H_ID": 10, "attribute_source_P_ID": [1, 2, 3, 4, 5, 6, 1, 1, 8, 1],
+        "source_H_ID": 10, "source_P_ID": [1, 3, 3, 4, 5, 1, 7, 2, 8, 1]})
+    observed, habits = home_targets.diary_inputs(people, tmp_path, home_habits_enabled=True)
+    assert set(observed.index) == {1, 2, 3, 4, 5, 6, 7, 8, 10}
+    assert habits.to_dict() == {
+        1: "no", 2: "whole_day", 3: "whole_day", 4: "other", 5: "other",
+        6: "missing", 7: "missing", 8: "inconsistent", 9: "missing", 10: "no"}
+    workers = people[["person_id"]].assign(assigned_distance_class="lt10")
+    states = workers[["person_id"]].assign(commute_day_state="at_workplace", reason="old")
+    states.loc[states.person_id.isin([1, 4]), "commute_day_state"] = "home"
+    # Four measured slots. Keep 4 before the seeded tie between neutrals (6 wins).
+    table = pd.DataFrame({"distance_class": ["lt10"], "share_at_home": [4 / 9]})
+    args = (states, workers, observed, [], [], workers.person_id, table)
+    legacy_rng = np.random.RandomState(1234)
+    legacy, _ = home_targets.allocate(*args, legacy_rng)
+    rng = np.random.RandomState(1234)
+    adjusted, rows = home_targets.allocate(*args, rng, habits=habits)
+    assert legacy.loc[legacy.commute_day_state.eq("home"), "person_id"].tolist() == [1, 4, 6, 7]
+    assert adjusted.loc[adjusted.commute_day_state.eq("home"), "person_id"].tolist() == [2, 3, 4, 6]
+    assert rng.random_sample() == legacy_rng.random_sample()
+    measured = rows.set_index("cohort").loc["mid_comparable"]
+    assert measured.eligible_missing == 2 and measured.selected_missing == 1
+    assert measured.eligible_inconsistent == 1 and measured.selected_no == 0
+
+
+def test_outside_cap_uses_first_present_draw_per_band_and_pooled_tail_probability():
+    workers = pd.DataFrame({"person_id": range(1, 10), "assigned_distance_class":
+                            ["100_200", "gt200", "100_200", "100_200", "gt200", "gt200",
+                             "gt200", "gt200", "lt10"]})
+    observed = workers.iloc[:2][["person_id"]].assign(
+        distance_class="100_200", diary_state="at_workplace").set_index("person_id")
+    states = workers[["person_id"]].assign(commute_day_state="at_workplace", reason="old")
+    states.loc[states.person_id.isin([3, 5, 9]), "commute_day_state"] = "home"
+    table = pd.DataFrame({"distance_class": ["100_200"], "share_at_home": [0.5]})
+    args = (states, workers, observed, [3], [], workers.person_id, table)
+    _, legacy = home_targets.allocate(*args, np.random.RandomState(1234))
+    assert legacy.target.tolist() == [1, 1, 2, 1]
+    adjusted, rows = home_targets.allocate(*args, np.random.RandomState(1234),
+                                           habits=pd.Series(dtype=object))
+    homes = adjusted.loc[adjusted.commute_day_state.eq("home") & adjusted.person_id.ne(3), "person_id"]
+    report = home_targets.check_result(rows, homes, workers, observed)
+    assert report.final_home.tolist() == [1, 0, 1, 1]
+    assert report.cap_binding.tolist() == [False, True, True, False]
+    assert report.zero_cap_binding.tolist() == [False, True, False, False]
+    assert report.uncapped_target.tolist() == legacy.target.tolist()
+    assert report.iloc[-1].target_source == "no_comparable_draw_pool_keep_existing_total"
+    assert report.eligible_missing.tolist() == report.eligible_workers.tolist()
+
+    # A cap cannot raise a lower estimate. All four >200 km candidates start at home.
+    more_home = states.copy()
+    more_home.loc[more_home.person_id.isin([6, 7, 8]), "commute_day_state"] = "home"
+    _, lower = home_targets.allocate(more_home, *args[1:], np.random.RandomState(1234),
+                                     habits=pd.Series(dtype=object))
+    tail = lower.loc[lower.distance_class.eq("gt200")].squeeze()
+    assert tail.baseline_home == 4 and tail.target == tail.uncapped_target == 2
+    assert not tail.cap_binding
+
+    with pytest.raises(ValueError, match="outside_reference/lt10"):
+        home_targets.allocate(states, workers, observed, [3], [9], workers.person_id, table,
+                              np.random.RandomState(1234), habits=pd.Series(dtype=object))
+
+
 def test_reporting_day_target_includes_protected_absent_and_inherited_days():
     workers = pd.DataFrame({"person_id": [1, 2, 3, 4, 5, 6], "assigned_distance_class": "lt10"})
     states = pd.DataFrame({"person_id": workers.person_id, "commute_day_state": [
