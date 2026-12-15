@@ -80,11 +80,70 @@ def filter_zgb_units(parsed):
     return keep
 
 
+def parse_kita_controls(rows: list) -> pd.DataFrame:
+    """Keep local facility counts by observed age class, including suppressed cells."""
+    def count(value):
+        if value == "-":
+            return 0
+        if value in ("", ".", "...", "/"):
+            return pd.NA
+        number = int(value.replace(".", ""))
+        if number < 0:
+            raise ValueError(f"Negative LSN count {value}")
+        return number
+
+    records = []
+    for row in rows:
+        if not row or not row[0].strip():
+            continue
+        code = row[0].split()[0]
+        if not code.isdigit() or not filter_zgb_units([{"lsn_code": code}]):
+            continue
+        if len(row) < 7:
+            raise ValueError(f"Incomplete LSN counts for {code}")
+        values = [count(v.strip()) for v in row[1:7]]
+        if not any(pd.isna(v) for v in values[:5]) and sum(values[1:5]) != values[0]:
+            raise ValueError(f"Facility classes do not sum to total for {code}")
+        records.append([code, *values])
+    columns = ["lsn_code", "facilities", "u3_only", "preschool", "school_only", "mixed", "places"]
+    return pd.DataFrame(records, columns=columns).set_index("lsn_code", verify_integrity=True).astype("Int64")
+
+
+def _attendance(rows, codes, prefix):
+    records = []
+    for row in rows:
+        if not row or not row[0].strip():
+            continue
+        code = row[0].split()[0]
+        if code in codes:
+            values = [row[i].strip() for i in (1, 2, 5, 8, 10)]
+            records.append([code, *[0 if v == "-" else int(v) if v.isdigit() else pd.NA for v in values]])
+    ages = ["total", "u3", "age3_5", "age6_10", "age11_13"]
+    frame = pd.DataFrame(records, columns=["lsn_code", *ages]).set_index("lsn_code", verify_integrity=True)
+    if set(frame.index) != set(codes):
+        raise ValueError("Incomplete set of LSN attendance codes")
+    frame = frame.astype("Int64")
+    if (frame.iloc[:, 1:].sum(axis=1, min_count=4) != frame.total).any():
+        raise ValueError("Attendance by age does not reconcile")
+    return frame.add_prefix(prefix)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--xml", required=True, type=Path)
     parser.add_argument("--out", required=True, type=Path)
+    parser.add_argument("--audit", type=Path, help="Optional type and attendance audit CSV")
+    parser.add_argument("--children", type=Path, help="K2300223 children by age")
+    parser.add_argument("--schoolchildren", type=Path, help="K2300223 schoolchildren")
     args = parser.parse_args()
+    if args.audit:
+        if not args.children or not args.schoolchildren or args.audit.resolve() == args.out.resolve():
+            parser.error("--audit requires both K2300223 inputs and a separate output")
+        audit = parse_kita_controls(_read_rows(args.xml))
+        for path, prefix in ((args.children, "children_"), (args.schoolchildren, "pupils_")):
+            audit = audit.join(_attendance(_read_rows(path), audit.index, prefix))
+        args.audit.parent.mkdir(parents=True, exist_ok=True)
+        audit.to_csv(args.audit)
 
     parsed = parse_kita_rows(_read_rows(args.xml))
     units = filter_zgb_units(parsed)
