@@ -1,0 +1,52 @@
+dataset: srv2023_own_work_by_status_by_kreis
+title: SrV 2023 own-workplace participation by employment status and home Kreis, age 14+
+provider: derived in-repo from SrV 2023 Braunschweig + RGB scientific-use microdata
+vintage: 2023 survey year
+geography: All eight ZGB home Kreise plus the surveyed 03ZGB pool. Wolfsburg has no SrV coverage.
+crs: null
+roles:
+- calibration_target
+- reference_table
+used_by: []
+acquisition:
+  method: committed
+  source: |
+    Run `python scripts/extract_srv_participation_universe.py --raw <srv2023_raw dir>
+    --source-commit <extractor commit>` in the eqasim environment. The default run saves both
+    education-adjusted (ADR-0253) and original GEWICHT_P_ZENSUS estimates. Use the adjusted
+    estimates for the target construction and the original estimates as a sensitivity reference.
+    The CSV header pins the extractor and the school-weight factor table digest.
+  script: scripts/extract_srv_participation_universe.py
+storage:
+  expected_path: eqasim-data/data/braunschweig/srv/srv2023_own_work_by_status_by_kreis.csv
+  committed: true
+  local_only: false
+verification:
+  verifier_entry: null
+  notes: |
+    Synthetic regression tests cover mixed and repeated journeys, immobile people, the
+    own-within-broad invariant and withholding cells and related bases. The raw extraction
+    cross-checks the regional broad rate against the existing employed-work reference.
+requirements:
+  synthesis: not_needed
+  matsim: not_needed
+  production: optional
+licensing:
+  license: disclosure-protected aggregate values derived from restricted SrV scientific-use files
+  restricted: false
+  redistribution: restricted
+limitations: |
+  The base includes residents aged 14+ who were at home at some point on a Tuesday–Thursday
+  reporting day (MITTL_WERKTAG = 1, E_ANZ_WEGE != -7) in the four employed statuses
+  V_ERW 9 (full-time), 10 (part-time), 8 (apprentice), 11 (marginal). Own workplace means
+  at least one V_ZWECK 1 leg. Broad work means at least one E_ZWECK_9 1 or 2 leg.
+  Business only is broad work without own workplace. Unknown purposes cannot document a
+  journey purpose. Kreis comes from the household's AGS. Local rates describe the covered
+  municipalities within each district.
+
+  Local rows publish own-work rates only for full-time and part-time respondents. Regional rows
+  supply business-only rates for those two statuses and broad participation for apprentices and
+  marginal workers separately and pooled. Each nonempty published base, cell and complement has
+  at least ten distinct households with positive weight. Related sample sizes and subgroup rates
+  are withheld when differences could reveal a restricted cell. Both weight variants use the
+  same respondent base. The effective count is the Kish size for the selected weight.

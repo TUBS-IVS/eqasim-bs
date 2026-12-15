@@ -1,0 +1,46 @@
+dataset: target2026_own_work_by_status_by_kreis
+title: Own-workplace participation target by employment status for residents aged 14+
+provider: derived in-repo from committed employment-status, employed-work and SrV reference tables
+vintage: MiD 2023 x SrV 2023 via committed target components, target label 2026
+geography: All eight ZGB home Kreise and Gesamt. Wolfsburg borrows the regional conditionals.
+crs: null
+roles:
+- control
+- calibration_target
+used_by: []
+acquisition:
+  method: committed
+  source: |
+    Regenerate with `python scripts/build_participation_universe_targets.py`. The builder uses
+    the school-corrected estimates of srv2023_own_work_by_status_by_kreis and the existing
+    target2026_employment_status_by_kreis and target2026_work_by_employment_by_kreis tables.
+  script: scripts/build_participation_universe_targets.py
+storage:
+  expected_path: eqasim-data/data/braunschweig/targets/target2026_own_work_by_status_by_kreis.csv
+  committed: true
+  local_only: false
+verification:
+  verifier_entry: null
+  notes: |
+    The three shares exhaust the 14+ base. The two own-work counts respect their employment
+    margins and fit inside the existing employed_work total. Tests cover proportional allocation,
+    unsurveyed and zero sample fallback, and refusal to substitute missing or withheld estimates.
+requirements:
+  synthesis: optional
+  matsim: not_needed
+  production: optional
+licensing:
+  license: derived (source restrictions apply)
+  restricted: false
+  redistribution: restricted
+limitations: |
+  The builder applies the existing shift estimator's regional shrinkage once for each main
+  employment status, using that status's Kish effective sample size. An unsurveyed district or a
+  documented zero sample takes the regional rate for that status and retains its local employment
+  margins. The Gesamt row combines its own margins with the surveyed regional conditionals.
+
+  The two estimated own-work counts and a reserve for regional business-only rates and broad
+  participation of other employed statuses are scaled in proportion to the existing employed_work
+  count. This allocation is a modelling assumption for a soft target. The output other is the
+  remainder of the entire 14+ base. The consumer uses prior_n = 0. Realised own-workplace arrivals
+  require a separate comparison against the protected SrV reference before assessing fit.

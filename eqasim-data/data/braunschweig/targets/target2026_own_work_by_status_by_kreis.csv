@@ -1,0 +1,21 @@
+# Own workplace participation by employment status (issue #419), shares of residents aged 14+.
+# Built with scripts/build_participation_universe_targets.py from the committed
+# srv2023_own_work_by_status_by_kreis.csv, target2026_employment_status_by_kreis.csv and
+# the existing employed_work share of target2026_work_by_employment_by_kreis.csv.
+# Education-adjusted SrV own rates are shrunk once toward the regional rate per status.
+# Wolfsburg and explicit zero samples use regional rates with their own employment margins.
+# Full-time and part-time estimates are scaled jointly within employed_work, reserving room
+# for regional business-only participation and the broad work of apprentices and marginal workers.
+# other is the exhaustive remainder of the 14+ universe. This is a soft calibration target.
+# n_effective is the smaller Kish base of the estimates used for the two own-work cells.
+# Consume this final target with prior_n=0 in kreis_attribute_control.
+ars5,source,n_effective,full_time_own,part_time_own,other
+03101,srv_district_shrunk,219.111452,0.2331970245,0.08601556071,0.6807874148
+03102,srv_district_shrunk,90.73121202,0.2723273495,0.07582078108,0.6518518695
+03103,srv_region_unsurveyed,928.9240261,0.2028988647,0.07863208888,0.7184690464
+03151,srv_district_shrunk,176.3662059,0.2595886736,0.0870850669,0.6533262595
+03153,srv_district_shrunk,137.3847983,0.2517946735,0.0862577921,0.6619475344
+03154,srv_district_shrunk,83.23956919,0.2281002045,0.085288888,0.6866109075
+03157,srv_district_shrunk,177.1197229,0.2388305439,0.09062752462,0.6705419315
+03158,srv_district_shrunk,90.87497357,0.2750029116,0.09335269165,0.6316443968
+Gesamt,srv_region_total,928.9240261,0.2452338506,0.08590513561,0.6688610138
