@@ -3,13 +3,16 @@ import importlib.util
 import sys
 from pathlib import Path
 
+import geopandas as gpd
 import numpy as np
 import pandas as pd
+from shapely.geometry import Point, box
 
 from braunschweig.calibration.srv_distance_targets import ZGB_KREISE
 
 REPO = Path(__file__).resolve().parents[1]
 SCRIPT = REPO / "scripts" / "build_incommuter_origin_weights.py"
+FLOWS = REPO / "eqasim-data" / "data" / "braunschweig" / "pendler" / "pendlerrechnung2024_external_flows.csv"
 WEIGHTS = REPO / "eqasim-data" / "data" / "braunschweig" / "pendler" / "incommuter_origin_weights_2024.csv"
 _spec = importlib.util.spec_from_file_location("build_incommuter_origin_weights", SCRIPT)
 B = importlib.util.module_from_spec(_spec)
@@ -72,6 +75,33 @@ def test_a_short_list_bounds_the_missing_flows_by_the_disclosure_limit():
     assert bound_in["A"] == 9   # flows below 10 persons are not published
 
 
+def test_build_pairs_bounds_ring_and_dropped_kreis_pairs():
+    """Inbound bound by workplace, outbound bound by home, disclosure limit without lists, ring flag, no BA Kreis pair."""
+    spots = [("03101001", "03101", 5000), ("03101002", "03101", 6000),    # workplaces inside the region
+             ("03251001", "03251", 20000), ("03251003", "03251", 21000),   # home Kreis, in the ring, bound listed / not
+             ("03251002", "03251", 200000),                                # same Kreis, outside the 45 km ring
+             ("03252001", "03252", 20000)]                                 # Kreis without BA commuters
+    gemeinden = gpd.GeoDataFrame({"gem_ags": [a for a, _, _ in spots], "ars5": [k for _, k, _ in spots], "ewz": 1000.0,
+                                  "geometry": [Point(x, 5000) for _, _, x in spots]}, crs="EPSG:25832")
+    flows = pd.DataFrame({"origin_ags": ["03251001"], "dest_ags": ["03101001"], "persons": [40]})
+    bounds = (pd.Series({"03101001": 30.0}), pd.Series({"03251001": 20.0, "03251002": 50.0}))
+    listed = pd.Series([a for a, _, _ in spots])
+    kreis_flows = pd.DataFrame({"orig_ars": ["03251"], "dest_ars": ["03101"], "flow": [100.0]})
+    pairs = B.build_pairs(gemeinden, box(0, 0, 10000, 10000), flows, bounds, listed,
+                          pd.Series({"03101001": 100.0, "03101002": 50.0}), kreis_flows, 45000.0)
+    by_pair = pairs.set_index(["origin_ags", "dest_ags"])
+    assert len(pairs) == 6 and not (pairs.origin_ags == "03252001").any()   # Kreis pair without BA commuters dropped
+    assert by_pair.bound.to_dict() == {
+        ("03251001", "03101001"): 20.0,   # min(inbound 30 of the workplace, outbound 20 of the home)
+        ("03251002", "03101001"): 30.0,   # min(inbound 30, outbound 50): a swap of the two maps would differ
+        ("03251003", "03101001"): 9.0,    # home in the lists without a listed flow
+        ("03251001", "03101002"): 9.0,    # workplace without listed flows
+        ("03251002", "03101002"): 9.0,
+        ("03251003", "03101002"): 9.0}
+    assert by_pair.in_ring.to_dict() == {key: key[0] != "03251002" for key in by_pair.index}
+    assert by_pair.official.dropna().to_dict() == {("03251001", "03101001"): 40.0}
+
+
 def test_combine_keeps_official_flows_and_caps_estimates():
     pairs = pd.DataFrame({"dest_ags": ["A"] * 3, "kreis": ["K"] * 3, "origin_ags": list("abc"),
                           "official": [80.0, np.nan, np.nan], "estimate": [5.0, 40.0, 10.0], "bound": [np.inf, 10.0, 10.0]})
@@ -82,6 +112,8 @@ def test_combine_keeps_official_flows_and_caps_estimates():
 
 def test_fit_recovers_a_known_distance_rule():
     # pairs simulated with exp slope 0.05 and power 1.6, seed 1, top ten disclosed per side
+    # The 15 % tolerance holds for the fixed seed 1; other seeds can miss it, because slope and exponent trade off
+    # against each other (read them as one curve), so do not change the seed without re-checking the bound.
     # about 6 s: half the pairs leave the two correlated parameters too noisy for the 15 % bound
     rule = fit_rule(simulated_pairs(exp_slope=0.05, power=1.6, seed=1))
     km = np.array([5.0, 20.0, 50.0])
@@ -104,3 +136,17 @@ def test_committed_table_is_complete_and_normalised():
                   if line.startswith("# ") and "=" in line)
     assert all(float(header[key]) > 0
                for key in ("exp_slope_per_km", "power_exponent", "floor_km", "source_buffer_m"))
+
+
+def test_committed_official_rows_equal_the_flows_and_split_in_proportion():
+    w = read_weights()
+    flows = pd.read_csv(FLOWS, comment="#", dtype={"dest_ags": str, "origin_ags": str})
+    in_table = flows.merge(w[["dest_ags", "origin_ags"]], on=["dest_ags", "origin_ags"])
+    official = w[w.source == "official"].merge(flows, on=["dest_ags", "origin_ags"], how="outer", indicator=True)
+    official = official[official.source == "official"]
+    assert official["_merge"].eq("both").all()
+    # the official rows are exactly the published flows whose pair is in the weight table
+    assert len(official) == len(in_table)
+    # within a (workplace, home Kreis) group the official weights are proportional to the persons
+    ratio = (official.weight / official.persons).groupby([official.dest_ags, official.origin_ags.str[:5]])
+    assert ((ratio.max() - ratio.min()) / ratio.max()).max() < 1e-5
