@@ -63,7 +63,13 @@ decisions:
 - ADR-0141
 - ADR-0207
 - ADR-0230
+- ADR-0260
 notes: >-
+  Distance level (ADR-0260). The inherited mode factors apply to mode-only layers alone. Draws from layers with
+  region_factors are scaled to the RegioStaR-7 type of the home (braunschweig.data.bbsr.regiostar), in the plan
+  builder and in the fallback.
+
+
   Fixed endpoints (ADR-0026). With secondary_distance_by_purpose and secondary_fixed_anchor_distances
   enabled, both passes and the calibration preserve the destination purpose separately from the solver's
   fixed marker. Single stops between identical coordinates reuse the outbound distance. The combined
