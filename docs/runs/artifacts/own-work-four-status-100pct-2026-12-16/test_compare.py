@@ -37,9 +37,9 @@ def solves(tmp_path, monkeypatch):
         controls = pd.DataFrame({"control_field": [SHIFT, *fields], "geography": "KREIS"})
         targets = pd.DataFrame([["03101", 24.7, *own]], columns=["KREIS", SHIFT, *fields])
         inputs = []
-        people = pd.DataFrame({"H_ID": [1], "P_ID": [1], "HP_ALTER": [42]})
+        people = pd.DataFrame({"H_ID": [1, 2, 3, 4], "P_ID": [1, 1, 1, 1], "HP_ALTER": [42, 34, 29, 19]})
         if labels:
-            people[CONTROL] = "other"
+            people[CONTROL] = [*THREE[:2], *(["other", "other"] if arm == "b" else FIVE[2:4])]
             source = root / "eqasim-bs" / compare.TARGET
             source.parent.mkdir(parents=True)
             counts = {"b": [40.55, 20.58, 138.87], "c": [40.55, 20.58, 6.21, 2.21, 130.45]}
@@ -73,6 +73,67 @@ def test_actual_field_signatures_and_stale_on_draw(solves):
     compare.verify_arms(a, b, c)
     with pytest.raises(ValueError, match="five"):
         compare.verify_arms(a, b, b)
+
+
+def test_rejects_changed_existing_seed_assignments_with_same_label_counts(solves):
+    a, b, c = solves
+    digests = pd.read_csv(c / "inputs.csv")
+    for i in range(len(digests)):
+        seed_file = c.parent / "eqasim-bs" / compare.WORK_DIR / f"batch_{i:03d}" / compare.SEED
+        people = pd.read_csv(seed_file)
+        people.loc[[0, 1], CONTROL] = ["part_time_own", "full_time_own"]
+        people.to_csv(seed_file, index=False)
+        digests.loc[i, compare.SEED] = compare.archive.sha256(seed_file)
+    digests.to_csv(c / "inputs.csv", index=False)
+    with pytest.raises(ValueError, match="existing own-workplace seed assignments"):
+        compare.verify_arms(a, b, c)
+
+
+@pytest.fixture
+def fits(solves):
+    common = [{"control": f"shared_{i}", "category": "yes", "tier": "hard" if i < 320 else "soft"}
+              for i in range(536)]
+    roots = {}
+    for arm, quality, labels in zip("ABC", solves, ((), THREE, FIVE)):
+        rows = [*common, *({"control": CONTROL, "category": label, "tier": "soft"} for label in labels)]
+        pd.DataFrame(rows).assign(ars5="03101", active=True, meets_target=True, realised_share=0.5,
+                                  target_share=0.5).to_csv(quality / "control_fit.csv", index=False)
+        roots[arm] = quality.parent
+    return roots
+
+
+@pytest.mark.parametrize("remove_shared", [True, False])
+def test_rejects_identically_incomplete_fits(fits, remove_shared):
+    for root in fits.values():
+        path = root / "quality/control_fit.csv"
+        frame = pd.read_csv(path, dtype={"ars5": str})
+        if remove_shared:
+            frame = frame.loc[frame.control.ne("shared_535")]
+        else:
+            frame.loc[frame.control.eq("shared_319"), "tier"] = "soft"
+        frame.to_csv(path, index=False)
+    with pytest.raises(ValueError, match="536 shared and 320 hard"):
+        compare.fit_checks(fits)
+
+
+@pytest.mark.parametrize("arm, verdict", [("A", False), ("B", False), ("C", False), ("C", True)])
+def test_rejects_hard_misses_in_each_arm(fits, arm, verdict):
+    path = fits[arm] / "quality/control_fit.csv"
+    frame = pd.read_csv(path, dtype={"ars5": str})
+    frame.loc[0, ["realised_share", "meets_target"]] = [0.1, verdict]
+    frame.to_csv(path, index=False)
+    with pytest.raises(ValueError, match=rf"Arm {arm}: 1 of 320 hard controls"):
+        compare.fit_checks(fits)
+
+
+def test_complete_fits_keep_soft_misses_in_comparison(fits):
+    path = fits["B"] / "quality/control_fit.csv"
+    frame = pd.read_csv(path, dtype={"ars5": str})
+    frame.loc[535, ["realised_share", "meets_target"]] = [0.1, False]
+    frame.to_csv(path, index=False)
+    result = compare.fit_checks(fits)
+    assert result["B"]["new_shared_misses_vs_A"] == 1
+    assert result["B"]["new_hard_misses_vs_A"] == 0
 
 
 def test_rejects_changed_common_shift_target_even_if_district_sum_matches(solves):
