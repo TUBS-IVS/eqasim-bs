@@ -1,0 +1,460 @@
+"""Chain repair in the plan builder and the stage of the secondary destinations (issue #818).
+
+The repair rules themselves are tested in ``tests/test_secondary_chain_repair.py``. Here: which
+random stream, counter and report each step of the plan builder touches, and what the stage writes.
+A shifted stream or a counter moved twice would change every desired distance without an error.
+"""
+import copy
+import json
+
+import geopandas as gpd
+import numpy as np
+import pandas as pd
+import pytest
+from shapely.geometry import Point
+
+from braunschweig.synthesis.locations import secondary_chainsolvers as sc
+from braunschweig.synthesis.locations.secondary_chainsolvers.chain_repair import (
+    ChainRepairReport, ChainRepairSettings,
+)
+from braunschweig.synthesis.locations.secondary_chainsolvers.distance_sampling import (
+    _sample_leg_distance, _sample_leg_distance_within,
+)
+from tests.test_passive_joint_two_pass import (  # noqa: F401  (fake_chainsolvers_module: fixture)
+    _configure_context, _ExecuteCtx, fake_chainsolvers_module,
+)
+from tests.test_secondary_fixed_anchor_distances import _state, _trips
+from tests.test_secondary_loops_stage import (  # noqa: F401  (stage_doubles: fixture)
+    PERSONS, TRIPS_WITH_LOOPS, _loop_config, _LoopExecuteCtx, _trips as _loop_trips, stage_doubles,
+)
+
+REPAIR = "redraw_then_longest_leg"
+REPORT_FILENAME = "secondary_locations_report.json"
+TAG = "[braunschweig.secondary_chainsolvers] "
+CITY = 71
+
+
+class _Uniform:
+    """A generator stub returning one preset uniform number; counts its calls."""
+
+    def __init__(self, value):
+        self.value, self.calls = value, 0
+
+    def random_sample(self):
+        self.calls += 1
+        return self.value
+
+
+def _layer(*values, cdf=None, modes=("car", "walk"), **fields):
+    cdf = np.arange(1, len(values) + 1) / len(values) if cdf is None else cdf
+    return {mode: {"bounds": np.array([]), "distributions": [
+        {"values": np.array(values, dtype=float), "cdf": np.array(cdf, dtype=float)}], **fields} for mode in modes}
+
+
+def _problems(trips, work_m=5000.0):
+    """Assignment problems with every home at the origin and every work place ``work_m`` east of it."""
+    persons = trips["person_id"].unique()
+    primary = pd.DataFrame({"person_id": persons, "home": [Point(0, 0)] * len(persons),
+                            "work": [Point(work_m, 0)] * len(persons), "education": [Point(0, 0)] * len(persons)})
+    return list(sc.find_assignment_problems(trips, primary))
+
+
+def _repair_state(layers, mode=REPAIR, *, stream_seed=1234, run_seed=1234, max_draws=50, **overrides):
+    return {**_state(), "distance_distributions": layers, "random": np.random.RandomState(stream_seed),
+            "chain_repair": ChainRepairSettings(mode=mode, max_draws=max_draws, random_seed=run_seed),
+            "chain_repair_report": None if mode == "off" else ChainRepairReport(),
+            "chain_repair_limits_m": {"walk": 5000.0, "bicycle": 30000.0}, **overrides}
+
+
+def _distances_by_person(plans):
+    persons = plans["unique_person_id"].str.split("#").str[0].astype(int)
+    return plans["distance_meters"].groupby(persons).apply(list).to_dict()
+
+
+# --- the draw inside an interval ---------------------------------------------------------------
+
+def test_within_draw_takes_only_admissible_values_with_their_weights():
+    layers = {"shop": _layer(500, 1000, 2000, 4000, cdf=[.1, .4, .8, 1.], region_factors={CITY: 0.8})}
+
+    def within(random, lower_m, upper_m, region_type=None):
+        return _sample_leg_distance_within(layers, "car", 600.0, "shop", 1.0, random, lower_m, upper_m, region_type)
+
+    # The admissible values 1000 and 2000 weigh 0.3 and 0.4: the first one up to 3/7 = 0.4286.
+    for uniform, expected_m in ((0.40, 1000.0), (0.45, 2000.0)):
+        stub = _Uniform(uniform)
+        assert within(stub, 900, 2500) == expected_m and stub.calls == 1
+    assert within(_Uniform(0.5), 2000, 2000) == 2000.0  # both bounds belong to the interval
+    random = np.random.RandomState(7)
+    assert within(random, 5000, 6000) is None
+    assert random.random_sample() == np.random.RandomState(7).random_sample()
+    assert within(_Uniform(0.5), 700, 900, region_type=CITY) == 800.0
+
+
+def test_within_draw_weights_a_falling_cdf_like_the_plain_draw():
+    """The inherited mode factors (``LEGACY_MODE_CDF_FACTORS``) can make a cdf fall slightly; its raw steps then
+    hold a negative weight. The plain draw counts the steps below its number, whatever their order."""
+    layers = {"shop": _layer(500, 1000, 2000, cdf=[.5, 1.04, 1.])}
+    uniforms = (np.arange(1000) + 0.5) / 1000
+    plain = [_sample_leg_distance(layers, "car", 600.0, "shop", 1.0, _Uniform(u)) for u in uniforms]
+    within = [_sample_leg_distance_within(layers, "car", 600.0, "shop", 1.0, _Uniform(u), 0.0, 9000.0)
+              for u in uniforms]
+    assert within == plain and set(plain) == {500.0, 1000.0}
+
+
+@pytest.mark.parametrize("region_fields,purpose,mode_keyed", [
+    ({}, "shop", False),
+    ({"region_factors": {CITY: 0.8}}, "shop", False),
+    ({"region_factors": {CITY: 1.5}, "max_distance_m": 2500.0}, "shop", False),
+    ({"region_factors": {CITY: 1.5}, "max_distance_m": 5000.0}, "shop", False),
+    ({}, "leisure", True),  # the legacy leisure factor of 2 applies to mode-keyed layers only
+], ids=["no factor", "factor 0.8", "limit below the largest value", "limit above it", "legacy leisure factor"])
+def test_within_draw_and_the_plain_draw_transform_a_value_alike(region_fields, purpose, mode_keyed):
+    cdf = np.array([.1, .4, .8, 1.])
+    layer = _layer(333.3, 1000.1, 2000.7, 4000.9, cdf=cdf, **region_fields)
+    layers = layer if mode_keyed else {purpose: layer}
+    drawn = []
+    for uniform in cdf - 0.05:
+        plain_m = _sample_leg_distance(layers, "car", 600.0, purpose, 2.0, _Uniform(uniform), CITY)
+        assert _sample_leg_distance_within(layers, "car", 600.0, purpose, 2.0, _Uniform(0.5), plain_m, plain_m,
+                                           CITY) == plain_m
+        drawn.append(plain_m)
+    assert len(set(drawn)) == 4
+
+
+# --- the plan builder: streams, counters and the report ------------------------------------------
+
+#: Three legs of these layers never reach a work place 5 km away (at most 4200 m) and always close
+#: a chain back to the same point (1400 m is at most twice 1000 m).
+SHORT_LAYERS = {purpose: _layer(*(base + step for step in (0, 70, 150, 260, 350)))
+                for purpose, base in (("shop", 1000), ("shop_daily", 1010), ("leisure", 1020), ("home", 1030),
+                                      ("work", 1050))}
+
+
+def _infeasible_then_feasible_chain():
+    # The infeasible chain comes first: a repair drawing from the shared stream would shift person 2.
+    return _problems(pd.concat([_trips("home", "shop", "leisure", "work"),
+                                _trips("home", "shop", "leisure", "home", person=2)]))
+
+
+def test_off_and_none_give_the_same_frame_bytes_and_random_state():
+    problems = _infeasible_then_feasible_chain()
+    off, none = _repair_state(SHORT_LAYERS, "off"), _repair_state(SHORT_LAYERS, chain_repair=None)
+    with_off, with_none = (sc._build_plans_for_pass(problems, state) for state in (off, none))
+    pd.testing.assert_frame_equal(with_off[0], with_none[0], check_exact=True)
+    assert with_off[0]["distance_meters"].to_numpy().tobytes() == with_none[0]["distance_meters"].to_numpy().tobytes()
+    assert with_off[1:] == with_none[1:]
+    assert off["random"].random_sample() == none["random"].random_sample()
+    assert with_off[0]["distance_meters"].iloc[:3].sum() < 5000.0  # nothing was repaired
+    assert none["chain_repair_report"].as_dict()["chains"] == 0
+
+
+def test_feasible_chain_and_shared_stream_are_identical_with_the_repair_on():
+    problems = _infeasible_then_feasible_chain()
+    off, on = _repair_state(SHORT_LAYERS, "off"), _repair_state(SHORT_LAYERS)
+    plans_off, plans_on = (sc._build_plans_for_pass(problems, state)[0] for state in (off, on))
+    feasible = plans_off["_problem_idx"] == 1
+    pd.testing.assert_frame_equal(plans_on[feasible], plans_off[feasible], check_exact=True)
+    assert plans_off.loc[feasible, "distance_meters"].nunique() == 3
+    assert plans_on.loc[~feasible, "distance_meters"].sum() == pytest.approx(5000.0)
+    assert on["random"].random_sample() == off["random"].random_sample()
+    outcomes = on["chain_repair_report"].as_dict()["outcomes"]
+    assert {name: n for name, n in outcomes.items() if n} == {"feasible": 1, "clamped": 1}
+
+
+def test_redraws_repeat_the_legs_own_layers_on_the_chains_own_stream():
+    """A repaired chain depends on the run seed, the person and the chain's position, never on the
+    shared stream; every leg keeps the layer, band and region factor of its first draw."""
+    daily, work = np.arange(500.0, 6000.0, 137.0), np.arange(550.0, 6000.0, 151.0)
+    layers = {"shop": _layer(1.0), "shop_daily": _layer(*daily, region_factors={CITY: 0.8}), "work": _layer(*work),
+              "home": _layer(1.0)}
+    short_trip = {"values": np.array([1.0]), "cdf": np.array([1.0])}
+    for layer in (layers["shop_daily"]["car"], layers["work"]["car"]):  # 600 s lies in the second band
+        layer.update(bounds=np.array([300.0]), distributions=[short_trip, *layer["distributions"]])
+    problems = _problems(_trips("home", "shop", "work", "home", "shop", "work"))
+
+    def repaired(run_seed):
+        """The distances of the chains repaired by a redraw, per chain, over 20 shared streams."""
+        found = {0: set(), 1: set()}
+        n_chains = 0
+        for stream_seed in range(20):
+            def build(mode):
+                state = _repair_state(layers, mode, stream_seed=stream_seed, run_seed=run_seed,
+                                      region_type_by_person=pd.Series({1: CITY}))
+                return sc._build_plans_for_pass(problems, state)[0], state["chain_repair_report"]
+            (plans, report), (first, _) = build(REPAIR), build("off")
+            assert report.as_dict()["outcomes"]["redraw"] + report.as_dict()["outcomes"]["feasible"] == 2
+            for chain in found:
+                drawn, final = (frame.loc[frame["_problem_idx"] == chain, "distance_meters"].tolist()
+                                for frame in (first, plans))
+                if drawn != final:
+                    found[chain].add(tuple(final))
+                    n_chains += 1
+        assert n_chains > 10
+        return found
+
+    found = repaired(run_seed=1234)
+    assert len(found[0]) == len(found[1]) == 1  # one result each, whatever the shared stream held
+    assert found[0] != found[1]
+    assert repaired(run_seed=1235) != found
+    for to_shop_m, to_work_m in (*found[0], *found[1]):
+        assert to_shop_m in set(daily * 0.8) and to_work_m in set(work)
+
+
+def test_chain_between_two_places_is_closed_by_its_longest_leg():
+    state = _repair_state(_state()["distance_distributions"])
+    plans = sc._build_plans_for_pass(_problems(_trips("home", "shop", "work")), state)[0]
+    assert plans["distance_meters"].tolist() == [1000.0, 4000.0]
+    report = state["chain_repair_report"].as_dict()
+    assert report["chains"] == report["outcomes"]["clamped"] == 1
+    assert report["by_chain_type"]["different_ends"]["clamped"] == 1
+    assert report["by_mode_class"]["motorised"]["clamped"] == 1
+
+
+def test_location_category_is_drawn_for_the_final_distance():
+    asked = []
+
+    def decide(purpose, mode, distance_m):
+        asked.append((purpose, distance_m))
+        return "leisure_sports", False
+
+    state = _repair_state({"shop": _layer(400), "leisure": _layer(3000), "work": _layer(600)},
+                          shop_subtype_decider=None, srv_location_decider=decide)
+    plans, _, _, stats, desired_by_category = sc._build_plans_for_pass(
+        _problems(_trips("home", "leisure", "shop", "work")), state)
+    assert plans["distance_meters"].tolist() == [4000.0, 400.0, 600.0]
+    assert asked == [("leisure", 4000.0)]
+    assert desired_by_category == {"leisure_sports": [4.0]} and stats["srv_location_leisure_sports"] == 1
+
+
+def test_direct_round_trip_is_never_repaired_and_is_counted_apart():
+    problems = _problems(_trips("home", "shop", "home"))
+    state = _repair_state(_state()["distance_distributions"])
+    assert sc._build_plans_for_pass(problems, state)[0]["distance_meters"].tolist() == [1000.0, 1000.0]
+    report = state["chain_repair_report"].as_dict()
+    assert report["direct_round_trips"] == 1 and report["chains"] == 0 and not any(report["outcomes"].values())
+    # Without the shared distance both legs are drawn (1000 m out, 9000 m back): a chain like any other.
+    state = _repair_state(_state()["distance_distributions"], fixed_anchor_distances=False)
+    assert sc._build_plans_for_pass(problems, state)[0]["distance_meters"].tolist() == [1000.0, 1000.0]
+    report = state["chain_repair_report"].as_dict()
+    assert report["direct_round_trips"] == 0 and report["by_chain_type"]["same_point"]["clamped"] == 1
+
+
+@pytest.mark.parametrize("work_m,travel_time_s,final_m,speed_kmh,n_beyond", [
+    (7000.0, 600.0, 6500.0, 50.7, 1),
+    (5400.0, 600.0, 4900.0, 38.22, 0),  # the limit of 5000 m is a straight line; routed it is 6370 m
+    (7000.0, 0.0, 6500.0, None, 1),     # no travel time: counted, not rated
+])
+def test_changed_walk_leg_reports_its_speed_and_the_plan_check_limit(work_m, travel_time_s, final_m, speed_kmh,
+                                                                     n_beyond):
+    trips = _trips("home", "shop", "work").assign(mode="walk", travel_time=travel_time_s)
+    state = _repair_state({"shop_daily": _layer(500), "work": _layer(800)})
+    plans = sc._build_plans_for_pass(_problems(trips, work_m), state)[0]
+    assert plans["distance_meters"].tolist() == [500.0, final_m]
+    changed = state["chain_repair_report"].as_dict()["changed_legs"]
+    assert set(changed) == {"walk"}
+    assert changed["walk"]["n"] == 1 and changed["walk"]["n_beyond_plan_check_limit"] == n_beyond
+    assert changed["walk"]["n_without_travel_time"] == int(speed_kmh is None)
+    for quantile in ("p50", "p90", "p99"):
+        assert changed["walk"][f"speed_kmh_{quantile}"] == (
+            None if speed_kmh is None else pytest.approx(speed_kmh))
+
+
+def test_draw_counters_keep_their_keys_and_integer_values_with_the_repair_on():
+    layers = {purpose: _layer(1000, 1100, 1200, region_factors={CITY: 0.9})
+              for purpose in ("shop", "leisure", "home", "work")}  # no shop_daily layer: the counted fallback
+    reports = {}
+    for mode in ("off", "redraw", REPAIR):
+        state = _repair_state(layers, mode, region_type_by_person=pd.Series({1: CITY, 2: 72}),
+                              srv_location_decider=lambda *_: ("leisure_sports", True))
+        stats = sc._build_plans_for_pass(_infeasible_then_feasible_chain(), state)[3]
+        reports[mode] = {"subtype_stats": stats}
+    off, on = reports["off"]["subtype_stats"], reports[REPAIR]["subtype_stats"]
+    assert on == off == reports["redraw"]["subtype_stats"]
+    assert on["distance_layer_fallback"] == 2 and on["region_factor_applied"] == on["region_factor_pooled"] == 3
+    assert all(isinstance(value, int) for value in on.values())
+    assert sc._sum_subtype_stats([reports[REPAIR], reports[REPAIR]]) == {key: 2 * n for key, n in off.items()}
+
+
+def test_empty_problem_list_gives_the_empty_frame_and_an_empty_report():
+    state = _repair_state(SHORT_LAYERS)
+    plans, meta, unbounded, _, _ = sc._build_plans_for_pass([], state)
+    assert plans.empty and meta == unbounded == []
+    assert state["chain_repair_report"].as_dict() == ChainRepairReport().as_dict()
+
+
+@pytest.mark.parametrize("missing", ["chain_repair_report", "chain_repair_limits_m"])
+def test_repair_without_a_report_or_its_limits_raises(missing):
+    with pytest.raises(ValueError, match=missing):
+        sc._build_plans_for_pass([], _repair_state(SHORT_LAYERS, **{missing: None}))
+
+
+# --- the stage -----------------------------------------------------------------------------------
+
+#: Person 2 is a child taken along by adult 1 to the shop (the passive joint link of #385): with the
+#: two-pass switch on it is solved in the second pass, from the adult's shop to home.
+STAGE_DIARIES = {1: ("car", "home", "shop", "home"), 2: ("walk", "home", "shop", "leisure", "home"),
+                 3: ("walk", "home", "shop", "leisure", "work", "home"), 4: ("car", "home", "leisure", "other", "home"),
+                 5: ("walk", "home", "leisure", "home"), 6: ("car", "home", "shop", "leisure", "shop", "work")}
+
+
+def _stage_trips():
+    rows = [(person, index, *legs, mode) for person, (mode, *purposes) in STAGE_DIARIES.items()
+            for index, legs in enumerate(zip(purposes[:-1], purposes[1:]))]
+    trips = pd.DataFrame(rows, columns=["person_id", "trip_index", "preceding_purpose", "following_purpose", "mode"])
+    trips["departure_time"] = 28800.0 + 3600.0 * trips["trip_index"]
+    trips["arrival_time"] = trips["departure_time"] + 600.0
+    trips["W_ID"] = trips["trip_index"] + 1
+    joint = (trips["person_id"] == 2) & (trips["trip_index"] == 0)
+    trips["passive_pair_status"] = np.where(joint, "paired", None)
+    for column in ("passive_pair_adult_p_id", "passive_pair_adult_w_id"):
+        trips[column] = np.where(joint, 1.0, np.nan)
+    return trips
+
+
+class _RepairExecuteCtx(_ExecuteCtx):
+    """``_ExecuteCtx`` with diaries that need a repair, a stage directory and the repair on."""
+
+    def __init__(self, tmp_path, *, two_pass, **config):
+        persons = pd.DataFrame({"person_id": list(STAGE_DIARIES), "household_id": [10, 10, 30, 40, 50, 60],
+                                "source_H_ID": [100, 100, 300, 400, 500, 600], "source_P_ID": [1, 2, 1, 1, 1, 1]})
+        super().__init__(df_persons=persons, **{
+            "escort_passive_joint_location": two_pass, "secondary_distance_by_purpose": True,
+            sc.KEY_CHAIN_REPAIR: REPAIR, sc.KEY_CHAIN_REPAIR_MAX_DRAWS: 3, **config})
+        crs = "EPSG:25832"
+        # A leg home (4 km and more) never closes a chain over leisure (at most 700 m) from a shop
+        # (at most 2.2 km from home) or from person 4's home: each pass has chains to repair.
+        layers = {"shop": _layer(400, 900, 2200), "leisure": _layer(300, 500, 700), "other": _layer(400, 900, 2200),
+                  "home": _layer(4000, 6000, 9000), "work": _layer(3000, 5200, 7500)}
+        persons_at = {"person_id": persons["person_id"], "geometry": [Point(5000, 0)] * len(persons)}
+        self._stages.update({
+            "synthesis.population.trips.final": _stage_trips(),
+            "synthesis.population.spatial.home.locations": gpd.GeoDataFrame(
+                {"household_id": persons["household_id"].unique(), "geometry": [Point(0, 0)] * 5}, crs=crs),
+            "synthesis.population.spatial.primary.locations": (
+                gpd.GeoDataFrame(persons_at, crs=crs), gpd.GeoDataFrame(persons_at, crs=crs)),
+            "synthesis.population.spatial.secondary.distance_distributions": layers,
+            "synthesis.locations.secondary": gpd.GeoDataFrame({
+                "location_id": [f"sec_{i}" for i in range(400)], "offers_shop": True, "offers_leisure": True,
+                "offers_other": True,
+                "geometry": [Point(-4000.0 + 600.0 * (i % 20), -6000.0 + 600.0 * (i // 20)) for i in range(400)]},
+                crs=crs)})
+        self._path = tmp_path
+
+    def path(self):
+        return str(self._path)
+
+
+def _recorded_passes(monkeypatch):
+    """Record the problems, shared state and random state each placement pass builds its plans from."""
+    build, passes = sc._build_plans_for_pass, []
+
+    def recording(problems, shared):
+        passes.append((copy.deepcopy(problems), shared, shared["random"].get_state()))
+        return build(problems, shared)
+
+    monkeypatch.setattr(sc, "_build_plans_for_pass", recording)
+
+    def rebuild(index, mode):
+        problems, shared, random_state = passes[index]
+        random = np.random.RandomState()
+        random.set_state(random_state)
+        report = ChainRepairReport()
+        settings = ChainRepairSettings(mode=mode, max_draws=3, random_seed=1234)
+        plans, meta, *_ = build(problems, dict(shared, random=random, chain_repair=settings, chain_repair_report=report))
+        return plans, len(meta), report.as_dict()
+
+    return passes, rebuild
+
+
+@pytest.mark.parametrize("two_pass", [False, True], ids=["one pass", "two passes"])
+def test_stage_report_covers_one_pass_and_both_passes_with_one_denominator(tmp_path, monkeypatch, capsys, two_pass):
+    pytest.importorskip("chainsolvers")
+    passes, rebuild = _recorded_passes(monkeypatch)
+    sc.execute(_RepairExecuteCtx(tmp_path, two_pass=two_pass))
+    written = json.loads((tmp_path / REPORT_FILENAME).read_text(encoding="utf-8"))
+    assert set(written) == {"chain_repair"}
+    block = written["chain_repair"]
+    assert (block["mode"], block["max_draws"]) == (REPAIR, 3)
+
+    assert len(passes) == (2 if two_pass else 1)
+    builds = [rebuild(index, REPAIR) for index in range(len(passes))]
+    assert block["chains"] + block["direct_round_trips"] == sum(n_bounded for _, n_bounded, _ in builds)
+    assert block["chains"] >= 4 and block["direct_round_trips"] == 2
+    assert sum(block["outcomes"].values()) == block["chains"]
+    for breakdown in ("by_chain_type", "by_mode_class"):
+        assert sum(sum(counts.values()) for counts in block[breakdown].values()) == block["chains"]
+    for outcome, count in block["outcomes"].items():
+        assert count == sum(report["outcomes"][outcome] for _, _, report in builds)
+    assert block["direct_round_trips"] == sum(report["direct_round_trips"] for _, _, report in builds)
+
+    # The quantiles pool the changed legs of all passes; taken here from the frames, not from the report.
+    changed = []
+    for index, (plans, _, _) in enumerate(builds):
+        first_draws = rebuild(index, "off")[0]
+        modes = [passes[index][0][problem]["modes"][leg]
+                 for problem, leg in zip(plans["_problem_idx"], plans["_leg_index"])]
+        speeds = plans["distance_meters"] / 1000.0 * 1.3 * 6.0  # every trip takes ten minutes
+        changed.append(pd.DataFrame({"mode": modes, "speed": speeds})[
+            (plans["distance_meters"] != first_draws["distance_meters"]).to_numpy()])
+    assert all(len(legs) for legs in changed)
+    pooled = pd.concat(changed)
+    assert set(block["changed_legs"]) == set(pooled["mode"])
+    for mode, legs in pooled.groupby("mode"):
+        assert block["changed_legs"][mode]["n"] == len(legs)
+        assert block["changed_legs"][mode]["speed_kmh_p90"] == pytest.approx(np.percentile(legs["speed"], 90))
+
+    rate_lines = [line for line in capsys.readouterr().out.splitlines() if "chain repair" in line]
+    assert len(rate_lines) == len(set(rate_lines)) >= 3
+
+
+def test_no_report_file_with_the_repair_and_the_loops_off(tmp_path):
+    pytest.importorskip("chainsolvers")
+    sc.execute(_RepairExecuteCtx(tmp_path, two_pass=False, **{sc.KEY_CHAIN_REPAIR: "off"}))
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_the_loops_block_is_unchanged_next_to_the_repair_block(tmp_path, stage_doubles):  # noqa: F811
+    written = {}
+    for mode in ("off", REPAIR):
+        folder = tmp_path / mode
+        folder.mkdir()
+        sc.execute(_LoopExecuteCtx(folder, PERSONS, _loop_trips(TRIPS_WITH_LOOPS), **_loop_config(True),
+                                   **{sc.KEY_CHAIN_REPAIR: mode}))
+        written[mode] = json.loads((folder / REPORT_FILENAME).read_text(encoding="utf-8"))
+    assert set(written["off"]) == {"loops"} and set(written[REPAIR]) == {"loops", "chain_repair"}
+    assert written[REPAIR]["loops"] == written["off"]["loops"]
+
+
+def test_warning_above_the_share(tmp_path, capsys):
+    pytest.importorskip("chainsolvers")
+
+    def warnings():
+        lines = [line.removeprefix(TAG) for line in capsys.readouterr().out.splitlines()]
+        return [line for line in lines if line.startswith("WARNING") and "chain repair" in line]
+
+    sc.execute(_RepairExecuteCtx(tmp_path, two_pass=True, **{sc.KEY_CHAIN_REPAIR_WARN_SHARE: 0.0}))
+    assert len(warnings()) == 1  # one for both passes; no mode class has enough chains for its own
+    sc.execute(_RepairExecuteCtx(tmp_path, two_pass=True, **{sc.KEY_CHAIN_REPAIR_WARN_SHARE: 1.0}))
+    assert warnings() == []
+
+    # Overall 109 of 2,199 chains (4.96 %) stay below the 5 %; walk (10 of 100) does not; the 99
+    # chains on foot and by bicycle are too few for a warning of their own.
+    report = ChainRepairReport()
+    for mode_class, outcome, n in (("motorised", "feasible", 2000), ("walk", "feasible", 90), ("walk", "clamped", 10),
+                                   ("non_motorised", "left", 99)):
+        for _ in range(n):
+            report.add_chain("same_point", mode_class, outcome)
+    sc._report_chain_repair(ChainRepairSettings(REPAIR, 1000, 1), report, warn_share=0.05)
+    (warning,) = warnings()
+    assert "walk" in warning and "10 of 100" in warning
+
+
+@pytest.mark.parametrize("key,value", [
+    ("secondary_chain_repair", "always"),
+    ("secondary_chain_repair", False),  # what YAML makes of an unquoted off
+    ("secondary_chain_repair_max_draws", 0),
+    ("secondary_chain_repair_warn_share", 1.5),
+])
+def test_unknown_mode_raises_at_configure(key, value):
+    with pytest.raises(ValueError, match=key):
+        sc.configure(_configure_context(**{key: value}))

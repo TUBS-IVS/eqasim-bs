@@ -625,6 +625,64 @@ def test_cached_stage_context_reads_aliases_and_configure_defaults(tmp_path):
         production.config(key)
 
 
+def _fake_cache(directory):
+    """Pickles of every stage ``prepare_inputs`` reads, with all subtype splits off (no MiD table)."""
+    from braunschweig.synthesis.locations import secondary_chainsolvers as sc
+    diaries = {0: ("home", "leisure", "home"), 1: ("home", "leisure", "other", "home"),
+               2: ("home", "leisure", "work", "other", "leisure", "home"), 3: ("home", "leisure")}
+    trips = pd.DataFrame([(person, index, *legs) for person, purposes in diaries.items()
+                          for index, legs in enumerate(zip(purposes[:-1], purposes[1:]))],
+                         columns=["person_id", "trip_index", "preceding_purpose", "following_purpose"])
+    trips = trips.assign(mode="car", departure_time=3600.0 * trips["trip_index"],
+                         arrival_time=3600.0 * trips["trip_index"] + 900.0)
+    persons = pd.DataFrame({"person_id": list(diaries), "household_id": list(diaries)})
+
+    def places(key, x_m, **columns):
+        return gpd.GeoDataFrame({key: list(diaries), **columns}, geometry=[geo.Point(x_m, 1500.0)] * len(diaries),
+                                crs="EPSG:25832")
+
+    candidates = _candidates(sc)
+    stages = {
+        "synthesis.population.trips.final": trips,
+        "synthesis.population.sampled": persons,
+        "synthesis.population.spatial.home.locations": places("household_id", 1500.0, commune_id="031010000000"),
+        "synthesis.population.spatial.primary.locations": (places("person_id", 11_500.0),) * 2,
+        "synthesis.population.spatial.secondary.distance_distributions": {
+            purpose: _distribution([400.0, 1500.0, 4000.0, 11_000.0])
+            for purpose in ("leisure", "other", "home", "work")},
+        "synthesis.locations.secondary": candidates,
+        "braunschweig.synthesis.locations.secondary_candidates": candidates,
+        "data.spatial.municipalities": None,  # read, but no fixed leg of this population needs a municipality
+    }
+    for name, value in stages.items():
+        with open(directory / (name + ".p"), "wb") as fh:
+            pickle.dump(value, fh)
+    return {"random_seed": 7, "processes": 1, "secondary_distance_by_purpose": True, "braunschweig.portal.enabled": False,
+            "secondary_shop_daily_split": False, "secondary_leisure_subtype_split": False,
+            "secondary_other_subtype_split": False, "escort_purpose": False}
+
+
+def test_tool_inputs_carry_the_repair_report_and_integer_draw_counters(tmp_path):
+    pytest.importorskip("chainsolvers")
+    from braunschweig.synthesis.locations import secondary_chainsolvers as sc
+    tool = _tool()
+    config = _fake_cache(tmp_path)
+
+    def diagnostics(**overrides):
+        context = tool.CachedStageContext(str(tmp_path), {"config": {**config, **overrides}}, sc.configure)
+        return tool.prepare_inputs(context).diagnostics
+
+    on = diagnostics()  # the stage's default mode
+    assert on["n_bounded_problems"] == 4 and on["n_unbounded_problems"] == 1
+    assert on["subtype_draws"] and all(type(value) is int for value in on["subtype_draws"].values())
+    repair = on["chain_repair"]
+    assert repair["direct_round_trips"] == 1 and repair["chains"] == 3 == sum(repair["outcomes"].values())
+    assert (repair["mode"], repair["max_draws"]) == ("redraw_then_longest_leg", 1000)
+    off = diagnostics(secondary_chain_repair="off")
+    assert off["chain_repair"]["mode"] == "off" and "chains" not in off["chain_repair"]
+    assert off["subtype_draws"] == on["subtype_draws"]
+
+
 def test_the_w12_table_is_read_before_the_input_preparation(tmp_path, monkeypatch):
     """A missing W12 table stops the tool before the long cache preparation (server rehearsal, 2026-12-11)."""
     tool = _tool()

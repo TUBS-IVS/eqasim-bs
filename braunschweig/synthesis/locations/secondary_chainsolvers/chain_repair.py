@@ -6,8 +6,8 @@ as long as the gap (``synthesis.population.spatial.secondary.rda.calculate_feasi
 lengths drawn independently per leg often violate this. This module repairs a drawn chain without
 the stage: the draws come in as callables, so every function here is deterministic given its
 arguments. The method, the modes and the pass criteria are in
-``docs/superpowers/specs/2026-12-16-secondary-destinations-design.md`` (issue #818); nothing here
-changes a result until the stage calls it with a mode other than ``off``.
+``docs/superpowers/specs/2026-12-16-secondary-destinations-design.md`` (issue #818). The caller is
+the plan builder of the stage (``plans._build_plans_df``), for every mode other than ``off``.
 
 All lengths are metres, all speeds km/h.
 """
@@ -198,8 +198,8 @@ def mode_class_of(modes: Sequence[str]) -> str:
 class ChainRepairReport:
     """Counts of what the repair did; one object collects every placement pass of a run.
 
-    Direct round trips (one leg out and back, nothing to repair) are counted apart and are not
-    among ``chains``. Speeds of changed legs are kept per mode, so the quantiles in
+    Direct round trips (two legs of one shared distance, feasible by construction) are counted
+    apart and are not among ``chains``. Speeds of changed legs are kept per mode, so the quantiles in
     :meth:`as_dict` are taken over all rated legs of all passes together.
     """
 

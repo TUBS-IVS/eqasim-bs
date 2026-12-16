@@ -508,6 +508,12 @@ _EXECUTE_CONFIG = {
     "braunschweig.chainsolvers.shard_attempts": sc.DEFAULT_SHARD_ATTEMPTS,
     # Stroll and dog-walk placement (#679) OFF: no loop is flagged, no MiD table is read.
     "secondary_loop_zero_displacement": False,
+    # Chain repair (#818) OFF; the other values are configure()'s defaults, for tests that switch it on.
+    "secondary_chain_repair": "off",
+    "secondary_chain_repair_max_draws": 1000,
+    "secondary_chain_repair_warn_share": 0.05,
+    "braunschweig.plan_check.walk_max_distance_m": 5000.0,
+    "braunschweig.plan_check.bicycle_max_distance_m": 30000.0,
 }
 
 
@@ -932,6 +938,7 @@ def test_shared_state_picks_the_fallback_frame_by_the_building_potentials_flag(m
         "random_seed": 0, "leisure_correction_factor": 1.0,
         "secondary_fixed_anchor_distances": True, "secondary_distance_legacy_mode_factors": False,
         "secondary_distance_by_purpose": False,
+        "secondary_chain_repair": "off", "secondary_chain_repair_max_draws": 1000,
         "secondary_shop_daily_split": False, "secondary_leisure_subtype_split": False,
         "secondary_other_subtype_split": False, "escort_purpose": False,
         "leisure_visit_building_potential": False, "secondary_srv_location_types": False,
