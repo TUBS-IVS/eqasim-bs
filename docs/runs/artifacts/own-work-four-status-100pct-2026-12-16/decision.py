@@ -31,6 +31,20 @@ def judge(gaps):
     return ok
 
 
+def verify_resident_changes(data, states):
+    """Check all resident plans, including status members outside the #809 sample."""
+    people = data["people"].set_index("person_id", verify_integrity=True)
+    absent = people.day_absence_state.ne("present") | people.commute_day_state.eq("absent").fillna(False)
+    replaced = people.index.isin(states.loc[states.donor_id.notna(), "person_id"])
+    if (replaced & absent).any():
+        raise ValueError("An absent resident received a replacement diary")
+    fields = ["own_arrival", "business_trip"]
+    before, day = (data[key].set_index("person_id", verify_integrity=True).loc[people.index, fields]
+                   for key in ("before", "day"))
+    if day.loc[absent].any().any() or (before.ne(day).any(axis=1) & ~absent & ~replaced).any():
+        raise ValueError("Physical work participation changed outside absence or diary substitution")
+
+
 def rates(data, municipalities):
     people = data["people"].set_index("person_id", verify_integrity=True)
     core = (people.home_ags.isin(municipalities) & people.original_kernwo.eq(2)
@@ -58,6 +72,7 @@ def main(old, new, reference):
     models = {}
     for arm, root in roots.items():
         data = archive.read_archive(root, resident_stages=True, own_work_by_status=True)
+        verify_resident_changes(data["own_work"], data["states"])
         models[arm] = rates(data["own_work"], package["municipalities"])
         print(arm, "matched group support checked")
         study["diagnostics"](root, data)
@@ -72,7 +87,7 @@ def main(old, new, reference):
             print(variant, "strictly closer than", baseline, (gaps.C < gaps[baseline]).to_dict())
     for baseline in "AB":
         change = models["C"] - models[baseline]
-        for stage in [work.PRE, "after_long_distance_absence", work.DAY]:
+        for stage in change.index:
             print("Higher than", baseline, stage, (change.loc[stage] > 0).to_dict())
 
 
