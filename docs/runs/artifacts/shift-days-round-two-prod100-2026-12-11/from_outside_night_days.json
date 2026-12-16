@@ -1,0 +1,12 @@
+{
+  "max_unplaced_share": 0.1,
+  "min_home_stay_s": 300.0,
+  "n_morning_departure_drawn": 1139,
+  "n_mornings_retimed_after_switch_to_car": 20,
+  "n_moved_by_timetable_check": 24,
+  "n_moved_out_of_evening_window": 3,
+  "n_moved_out_of_morning_departure_range": 11,
+  "n_night_agents": 1141,
+  "n_no_departure_fits": 2,
+  "no_departure_fits_share": 0.0017528483786152498
+}

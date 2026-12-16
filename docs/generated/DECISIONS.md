@@ -233,6 +233,31 @@ One row per record under `docs/decisions/` (numbering notes:
 | [ADR-0227](../decisions/ADR-0227-adults-travel-to-adult-learning-venues-weighted-by-teaching-places.md) | 2026-12-10 | implemented on branch `feature/i746-adult-education`; evidence: run manifest `adult-education-venues-2026-12-11`. | Adults travel to adult learning venues, weighted by teaching places |
 | [ADR-0228](../decisions/ADR-0228-apprentices-pupils-and-other-adults-get-their-own-education-entries.md) | 2026-12-10 | implemented on branch `feature/i746-adult-education`; evidence: run manifest `education-role-entries-2026-12-11`. | Apprentices, pupils and other adults get their own education entries |
 | [ADR-0229](../decisions/ADR-0229-education-sites-with-own-buildings-are-counted-once.md) | 2026-12-10 | active on branch `fix/i748-education-sites-once` (Tasks 6, 6a and 6b of the plan of issue #748, and the fix wave after the branch review of 2026-12-10); both switches default ON. | Education sites with their own buildings are counted once |
-| [ADR-0230](../decisions/ADR-0230-secondary-destinations-are-scored-per-activity.md) | 2026-12-10 | active (mechanism only; the weight values are not decided here) | Secondary destinations are scored per activity, with a size term and their own distance sensitivity |
+| [ADR-0230](../decisions/ADR-0230-secondary-destinations-are-scored-per-activity.md) | 2026-12-10 | active (mechanism and default transform, no fitted weights) | Secondary destinations are scored per activity, with a size term and their own distance sensitivity |
 | [ADR-0231](../decisions/ADR-0231-one-retail-plausibility-rule-for-every-building.md) | 2026-12-10 | active (merged in PR #757; production reads the release built with it since the switch of issue #748, see "Production | One retail plausibility rule for every retail building |
 | [ADR-0232](../decisions/ADR-0232-commuters-from-outside-get-night-days-that-start-at-the-workplace.md) | 2026-12-11 | active (switch `braunschweig.incommuters.night_days_enabled`, default ON; it needs `braunschweig.incommuters.shift_days_enabled`). Owner's decision of 10 December 2026 (round two of issue #709). | Commuters from outside get night days that start at the workplace |
+| [ADR-0234](../decisions/ADR-0234-derive-static-road-attributes-from-directed-osm-tags.md) | 2026-12-12 | -- | Derive static road attributes from directed OSM tags |
+| [ADR-0235](../decisions/ADR-0235-bind-osm-road-rules-to-the-prepared-scenario.md) | 2026-12-12 | -- | Bind OSM road rules to the prepared scenario |
+| [ADR-0236](../decisions/ADR-0236-distribute-regression-tests-across-isolated-processes.md) | 2026-12-12 | -- | Run the Windows and Linux regression suites in parallel by default |
+| [ADR-0237](../decisions/ADR-0237-a-model-free-merge-gate-merges-low-risk-pull-requests.md) | 2026-12-13 | active | A model-free merge gate merges low-risk pull requests |
+| [ADR-0238](../decisions/ADR-0238-keep-age-and-emission-packets-together.md) | 2026-12-13 | -- | Keep household car age and emission records together |
+| [ADR-0239](../decisions/ADR-0239-condition-weak-engine-matches-on-survey-power.md) | 2026-12-13 | -- | Condition weak engine matches on survey power |
+| [ADR-0240](../decisions/ADR-0240-residential-parking-and-charging.md) | 2026-12-13 | -- | Separate residential parking, charging access and charging location |
+| [ADR-0241](../decisions/ADR-0241-keep-real-resident-vehicles-in-the-household.md) | 2026-12-13 | -- | Keep real resident vehicles in the household |
+| [ADR-0242](../decisions/ADR-0242-weight-engine-variants-by-age-and-stock.md) | 2026-12-13 | -- | Weight engine variants by age and stock |
+| [ADR-0243](../decisions/ADR-0243-match-household-models-to-final-ages.md) | 2026-12-13 | -- | Match household models to final ages |
+| [ADR-0244](../decisions/ADR-0244-join-adac-offerings-by-type-and-rating.md) | 2026-12-13 | -- | Join ADAC offerings by type and rating |
+| [ADR-0245](../decisions/ADR-0245-balance-engine-classes-by-drive-and-age.md) | 2026-12-13 | -- | Balance engine classes by drive and age |
+| [ADR-0246](../decisions/ADR-0246-reconcile-household-euro-groups-with-kba.md) | 2026-12-13 | -- | Match resident engines and Euro groups to KBA evidence |
+| [ADR-0247](../decisions/ADR-0247-exchange-dated-euro-labels-across-age-bands.md) | 2026-12-14 | -- | Exchange dated Euro labels across household car age bands |
+| [ADR-0248](../decisions/ADR-0248-exchange-euro-labels-and-equal-power-variants.md) | 2026-12-14 | -- | Exchange Euro labels and equal-power household car variants |
+| [ADR-0249](../decisions/ADR-0249-fit-household-age-power-and-euro-together.md) | 2026-12-14 | -- | Fit household engine variants, age and Euro class together |
+| [ADR-0250](../decisions/ADR-0250-household-car-holder-and-registration-exposure.md) | 2026-12-13 | -- | Assign a holder to each household car and report registration exposure |
+| [ADR-0251](../decisions/ADR-0251-prepare-household-hbefa-keys.md) | 2026-12-14 | -- | Prepare household HBEFA keys before factor activation |
+| [ADR-0252](../decisions/ADR-0252-school-degree-by-age.md) | 2026-12-15 | -- | Control completed school degrees by age in PopulationSim |
+| [ADR-0253](../decisions/ADR-0253-srv-weighted-references.md) | 2026-12-15 | -- | Use school-corrected SrV weights for four sets of estimates |
+| [ADR-0254](../decisions/ADR-0254-shift-site-membership-and-matching.md) | 2026-12-15 | -- | Operational shift sites and matching within commute bands |
+| [ADR-0255](../decisions/ADR-0255-shift-protection-and-home-office-by-distance.md) | n/a | -- | Keep scheduled shifts on site and fit home office by commute distance |
+| [ADR-0256](../decisions/ADR-0256-external-worker-reporting-days.md) | n/a | -- | Reporting-day participation for external employees |
+| [ADR-0257](../decisions/ADR-0257-regular-education-memberships.md) | 2026-12-12 | Active, local implementation. Issue #203, extending ADR-0223. | Keep regular education memberships independently of the modelled day |
+| [ADR-0259](../decisions/ADR-0259-childcare-premises-and-age-eligibility.md) | 2026-12-15 | -- | Use childcare buildings and service ages in both allocations |
