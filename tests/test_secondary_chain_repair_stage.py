@@ -17,8 +17,7 @@ from shapely.geometry import Point
 from braunschweig.synthesis.locations import secondary_chainsolvers as sc
 from braunschweig.synthesis.locations.secondary_chainsolvers import chain_repair, plans as plans_module
 from braunschweig.synthesis.locations.secondary_chainsolvers.chain_repair import (
-    FEASIBILITY_TOLERANCE_M, OUTCOMES, ChainRepairReport, ChainRepairSettings, chain_generator, infeasibility_m,
-    repair_chain,
+    OUTCOMES, ChainRepairReport, ChainRepairSettings, chain_generator, infeasibility_m, is_feasible, repair_chain,
 )
 from braunschweig.synthesis.locations.secondary_chainsolvers.distance_sampling import (
     _resample_cdf, _sample_leg_distance, _sample_leg_distance_within,
@@ -26,6 +25,7 @@ from braunschweig.synthesis.locations.secondary_chainsolvers.distance_sampling i
 from tests.test_passive_joint_two_pass import (  # noqa: F401  (fake_chainsolvers_module: fixture)
     _configure_context, _ExecuteCtx, fake_chainsolvers_module,
 )
+from tests.test_secondary_chain_repair import DEGENERATE_M
 from tests.test_secondary_fixed_anchor_distances import _state, _trips
 from tests.test_secondary_loops_stage import (  # noqa: F401  (stage_doubles: fixture)
     PERSONS, TRIPS_WITH_LOOPS, _loop_config, _LoopExecuteCtx, _trips as _loop_trips, stage_doubles,
@@ -226,7 +226,8 @@ def test_longest_leg_is_drawn_from_its_own_mode_band_and_region():
 
 def _random_layers(rng, *, mode_keyed):
     """Layers of every mode with two bands. Distances in whole 250 m make equally infeasible redraws
-    frequent; a fifth of the cdfs falls in places, as the legacy mode factors can make it."""
+    frequent; a fifth of the cdfs falls in places, as the legacy mode factors can make it. The pt layer
+    draws the three legs of ``DEGENERATE_M``, or a first leg that is far too long."""
     def layer():
         modes = {}
         for mode, scale_m in (("car", 5000.0), ("walk", 900.0), ("bicycle", 2500.0)):
@@ -240,6 +241,9 @@ def _random_layers(rng, *, mode_keyed):
             modes[mode] = {"bounds": np.array([700.0, np.inf]), "distributions": cells}
         if not mode_keyed:
             modes["car"].update(region_factors={CITY: 0.8, 77: 1.5}, max_distance_m=9000.0)
+        longest, second, third = DEGENERATE_M
+        modes["pt"] = {"bounds": np.array([700.0, 1000.0, np.inf]),
+                       "distributions": [_cell(longest, 5.0 * longest), _cell(second), _cell(third)]}
         return modes
     return layer() if mode_keyed else {purpose: layer() for purpose in ("shop", "leisure", "other", "home", "work")}
 
@@ -256,6 +260,10 @@ def _random_problems(rng, n):
             "modes": list(rng.choice(["car", "walk", "bicycle"], size + 1)),
             "travel_times": rng.choice([600.0, 1200.0], size + 1), "origin": np.zeros((1, 2)), "destination": destination,
             "destination_purpose": "home" if same_point else "work", "region_type": int(rng.choice([CITY, 72, 77]))})
+    problems += [{  # back to the same point by pt, see the pt layer
+        "person_id": n + extra, "activity_index": 1, "size": 2, "purposes": ["shop", "other"], "modes": ["pt"] * 3,
+        "travel_times": np.array([600.0, 900.0, 1200.0]), "origin": np.zeros((1, 2)), "destination": np.zeros((1, 2)),
+        "destination_purpose": "home", "region_type": CITY} for extra in range(6)]
     return problems
 
 
@@ -277,7 +285,7 @@ def test_block_redraws_equal_single_redraws_bit_for_bit(monkeypatch, mode_keyed,
         return generators[person_id]
 
     monkeypatch.setattr(plans_module, "chain_generator", recorded_generator)
-    rng, outcomes = np.random.RandomState(818), []
+    rng, outcomes, rounded = np.random.RandomState(818), [], []
     for draws in max_draws:
         layers, problems = _random_layers(rng, mode_keyed=mode_keyed), _random_problems(rng, n_chains)
         for mode in ("redraw", REPAIR):
@@ -309,11 +317,14 @@ def test_block_redraws_equal_single_redraws_bit_for_bit(monkeypatch, mode_keyed,
                 if outcome != "feasible":
                     assert generators[problem["person_id"]].random_sample() == single.random_sample()
                 if mode == REPAIR:
-                    assert infeasibility_m(final_m, gap_m) <= FEASIBILITY_TOLERANCE_M
+                    assert is_feasible(infeasibility_m(final_m, gap_m))
+                if infeasibility_m(final_m, gap_m) > 0.0:
+                    rounded.append(outcome)
                 report.add_chain("same_point", "mixed", outcome)
             assert state["chain_repair_report"].as_dict()["outcomes"] == report.as_dict()["outcomes"]
             outcomes.append(report.as_dict()["outcomes"])
     assert all(sum(counts[outcome] for counts in outcomes) for outcome in OUTCOMES)
+    assert {"feasible", "redraw"} <= set(rounded)  # both kinds of draw met a rounding remainder
 
 
 def test_chain_between_two_places_is_closed_by_its_longest_leg():

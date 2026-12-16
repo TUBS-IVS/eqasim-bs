@@ -40,8 +40,9 @@ CHAIN_TYPES = ("same_point", "different_ends")
 #: Mode classes of a chain, see :func:`mode_class_of`.
 MODE_CLASSES = ("walk", "non_motorised", "motorised", "mixed")
 
-#: Infeasibility (m) up to which a reader counts a repaired chain as feasible: the sums of a clamped
-#: chain can miss exact feasibility by rounding (about 1e-12 m). The repair itself compares with 0.
+#: Infeasibility (m) up to which a chain counts as feasible (:func:`is_feasible`). When one leg is
+#: exactly as long as the others together, as after a clamp or by chance in a draw, the sums leave a
+#: rounding remainder of about 1e-12 m.
 FEASIBILITY_TOLERANCE_M = 1e-6
 
 #: Redraws in the first block and in each further block of :func:`repair_chain_in_blocks`. Most
@@ -80,7 +81,7 @@ class ChainRepairSettings:
 
 
 def infeasibility_m(distances_m: np.ndarray, gap_m: float) -> float:
-    """Metres by which the leg lengths miss feasibility; 0.0 when the chain is feasible.
+    """Metres by which the leg lengths miss feasibility, rounding included; :func:`is_feasible` judges it.
 
     Delegates to eqasim's ``calculate_feasibility`` so the repair and the solver agree on the
     definition. The import is lazy, like the one in ``fallback.py`` of this package.
@@ -88,6 +89,14 @@ def infeasibility_m(distances_m: np.ndarray, gap_m: float) -> float:
     from synthesis.population.spatial.secondary.rda import calculate_feasibility
 
     return float(calculate_feasibility(np.asarray(distances_m, dtype=float), float(gap_m)))
+
+
+def is_feasible(infeasibility):
+    """Whether an infeasibility in metres (a number, or an array elementwise) counts as feasible.
+
+    The one rule for the first draw, every redraw and every reader of repaired chains.
+    """
+    return infeasibility <= FEASIBILITY_TOLERANCE_M
 
 
 def feasible_interval_m(other_distances_m: np.ndarray, gap_m: float) -> Tuple[float, float]:
@@ -153,6 +162,8 @@ def repair_chain(first_draw_m: np.ndarray, gap_m: float,
                  *, mode: str, max_draws: int) -> Tuple[np.ndarray, str]:
     """Repair one drawn chain; returns ``(leg lengths in m, outcome)`` with an outcome of :data:`OUTCOMES`.
 
+    Feasible means :func:`is_feasible` throughout.
+
     Phase one: a feasible ``first_draw_m`` is returned untouched (``feasible``, no draw). Else
     ``draw_all`` is called up to ``max_draws`` times (calls after the first draw); the first
     feasible draw wins (``redraw``), otherwise the draw with the smallest infeasibility is kept
@@ -163,8 +174,7 @@ def repair_chain(first_draw_m: np.ndarray, gap_m: float,
     is asked ONCE from ``draw_leg_within(leg_index, lower_m, upper_m)`` for a value of its own
     layer cell inside :func:`feasible_interval_m` of the other legs. A value gives ``longest_leg``;
     ``None`` (the cell holds none) moves the leg to the nearest interval bound (``clamped``). The
-    result is then feasible up to rounding (:data:`FEASIBILITY_TOLERANCE_M`). There is no loop in
-    phase two. ``draw_leg_within`` may be ``None`` in mode ``redraw``.
+    result is then feasible. There is no loop in phase two. ``draw_leg_within`` may be ``None`` in mode ``redraw``.
 
     Mode ``off`` is not a repair mode: the stage does not call this function for it. The stage uses
     :func:`repair_chain_in_blocks`, which gives the same result faster.
@@ -173,7 +183,7 @@ def repair_chain(first_draw_m: np.ndarray, gap_m: float,
     first = np.asarray(first_draw_m, dtype=float)
     best = first
     best_infeasibility = infeasibility_m(first, gap_m)
-    if best_infeasibility == 0.0:
+    if is_feasible(best_infeasibility):
         return first_draw_m, "feasible"
 
     for _ in range(max_draws):
@@ -181,7 +191,7 @@ def repair_chain(first_draw_m: np.ndarray, gap_m: float,
         if draw.shape != first.shape:
             raise ValueError(f"draw_all returned {draw.shape[0]} legs for a chain of {first.shape[0]}")
         draw_infeasibility = infeasibility_m(draw, gap_m)
-        if draw_infeasibility == 0.0:
+        if is_feasible(draw_infeasibility):
             return draw, "redraw"
         if draw_infeasibility < best_infeasibility:
             best, best_infeasibility = draw, draw_infeasibility
@@ -217,7 +227,7 @@ def repair_chain_in_blocks(
     _require_repair_settings(mode, max_draws)
     best = np.asarray(first_draw_m, dtype=float)
     best_infeasibility = infeasibility_m(best, gap_m)
-    if best_infeasibility == 0.0:
+    if is_feasible(best_infeasibility):
         return first_draw_m, "feasible"
 
     generator, distances_of = start_redraws()
@@ -228,7 +238,7 @@ def repair_chain_in_blocks(
         state_before_block = generator.get_state()
         draws = distances_of(generator.random_sample((n_draws, n_legs)))
         infeasibilities = _row_infeasibilities_m(draws, gap_m)
-        feasible_rows = np.flatnonzero(infeasibilities == 0.0)
+        feasible_rows = np.flatnonzero(is_feasible(infeasibilities))
         if feasible_rows.size:
             row = int(feasible_rows[0])
             # Back to where single redraws would have stopped: behind the numbers of this row.

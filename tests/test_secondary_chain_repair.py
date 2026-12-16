@@ -13,8 +13,10 @@ from braunschweig.synthesis.locations.secondary_chainsolvers.chain_repair import
     chain_type_of,
     feasible_interval_m,
     infeasibility_m,
+    is_feasible,
     mode_class_of,
     repair_chain,
+    repair_chain_in_blocks,
 )
 
 
@@ -57,6 +59,47 @@ def test_cell_without_a_fitting_value_sets_the_longest_leg_to_the_nearest_feasib
     out, outcome = repair_chain(np.array([500., 800.]), 7000., lambda: np.array([500., 800.]), lambda i, lo, hi: None,
                                 mode="redraw_then_longest_leg", max_draws=3)
     assert outcome == "clamped" and out.tolist() == [500., 6500.] and infeasibility_m(out, 7000.) == 0.0
+
+
+#: A chain back to the same point whose longest leg is exactly as long as the two others together
+#: (three MiD distances over the detour factor); the sums miss that by a rounding remainder.
+DEGENERATE_M = np.array([1.7307692307692306, 1.5076923076923077, 0.22307692307692306]) * 1000.0
+
+
+def _repair_singly(first_m, draws, within, taken):
+    def draw_all():
+        taken.append(1)
+        return draws[len(taken) - 1]
+    return repair_chain(first_m, 0.0, draw_all, within, mode="redraw_then_longest_leg", max_draws=len(draws))
+
+
+def _repair_in_blocks(first_m, draws, within, taken):
+    def start_redraws():
+        taken.append(1)
+        return np.random.RandomState(0), lambda uniforms: np.array(draws[:len(uniforms)])
+    return repair_chain_in_blocks(first_m, 0.0, start_redraws, lambda _generator, *interval: within(*interval),
+                                  mode="redraw_then_longest_leg", max_draws=len(draws))
+
+
+@pytest.mark.parametrize("repair", [_repair_singly, _repair_in_blocks], ids=["single", "blocks"])
+def test_a_rounding_remainder_does_not_make_a_chain_infeasible(repair):
+    assert 0.0 < infeasibility_m(DEGENERATE_M, 0.0) < 1e-9
+    taken = []
+    out, outcome = repair(DEGENERATE_M, [np.array([300., 400., 500.])], None, taken)
+    assert outcome == "feasible" and out.tobytes() == DEGENERATE_M.tobytes() and not taken
+    # the first feasible redraw wins, the degenerate one before the one that fits with room to spare
+    draws = [np.array([100., 100., 2000.]), DEGENERATE_M, np.array([300., 400., 500.])]
+    out, outcome = repair(np.array([100., 100., 1000.]), draws, None, taken)
+    assert outcome == "redraw" and out.tobytes() == DEGENERATE_M.tobytes()
+
+
+@pytest.mark.parametrize("repair", [_repair_singly, _repair_in_blocks], ids=["single", "blocks"])
+def test_a_chain_one_millimetre_short_is_still_repaired(repair):
+    short_m = DEGENERATE_M + np.array([0.001, 0.0, 0.0])
+    out, outcome = repair(short_m, [short_m, short_m], lambda leg_index, lower_m, upper_m: None, [])
+    assert outcome == "clamped" and out[1:].tolist() == short_m[1:].tolist()
+    assert out[0] == pytest.approx(DEGENERATE_M[0], abs=1e-9)
+    assert is_feasible(infeasibility_m(out, 0.0)) and not is_feasible(infeasibility_m(short_m, 0.0))
 
 
 def test_interval_keeps_the_second_longest_leg_feasible():
