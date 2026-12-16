@@ -5,6 +5,8 @@ import json
 import logging
 import os.path
 from pathlib import Path
+import shutil
+from tempfile import TemporaryDirectory
 import xml.etree.ElementTree as ET
 
 import matsim.runtime.pt2matsim as pt2matsim
@@ -24,6 +26,11 @@ _DEFERRED_HELPER_MODULE_NAMES = (
 )
 _SUMO_ASSIGNMENTS = {"bus": ("bus",), "tram": ("tram",), "rail": ("rail", "light_rail"),
                      "subway": ("subway",)}
+_PRECHECK = "pt2matsim_bus_precheck"
+_MAPPER = "org.matsim.pt2matsim.run.PublicTransitMapper"
+_BUS_SOURCE = Path(__file__).with_name("BusReachability.java")
+_ROUTER_PATCH = Path(__file__).with_name("ScheduleRoutersStandard.patch")
+_ROUTER_SHA256 = "9058293b96692ed4cc293da66934282893f6bd95823d0f67682db47f5ff6175e"
 
 def configure(context):
     context.stage("matsim.runtime.java")
@@ -45,6 +52,7 @@ def configure(context):
     # unchanged regardless of the value.
     context.config("matsim_threads", None)
     context.config("osm_road_enrichment", True)
+    context.config(_PRECHECK, True)
     context.config(sumo_config.BUILDER_KEY, sumo_config.PT2MATSIM)
 
     # synpp scopes config per stage (issue #229): this stage's execute() calls
@@ -57,9 +65,54 @@ def configure(context):
 
 def validate(context):
     """Hash the helper modules this stage runs into the stage token (ADR-0194)."""
-    return synpp_tokens.source_token(
+    token = synpp_tokens.source_token(
         _HELPER_MODULES, _DEFERRED_HELPER_MODULE_NAMES,
         stage_label=__name__ + ".validate()")
+    if _precheck_enabled(context):
+        token["bus_precheck"] = {p.name: synpp_tokens.text_file_sha256(p)
+                                 for p in (_BUS_SOURCE, _ROUTER_PATCH)}
+    return token
+
+
+def _precheck_enabled(context):
+    enabled = context.config(_PRECHECK)
+    if not isinstance(enabled, bool):
+        raise ValueError(f"{_PRECHECK} must be a boolean")
+    if enabled and context.config("pt2matsim_version") != "22.3":
+        raise ValueError(f"{_PRECHECK} requires pt2matsim 22.3")
+    return enabled
+
+
+def _run_mapper(context):
+    """Keep the original main class and a single JAR, including for the accelerated router."""
+    if not _precheck_enabled(context):
+        return pt2matsim.run(context, _MAPPER, ["config.xml"])
+
+    from matsim.runtime import git, java
+
+    checkout = Path(context.path("matsim.runtime.pt2matsim")).resolve() / "pt2matsim"
+    router = checkout / "src/main/java/org/matsim/pt2matsim/mapping/networkRouter/ScheduleRoutersStandard.java"
+    stock = checkout / "target/pt2matsim-22.3-shaded.jar"
+    if not router.is_file() or synpp_tokens.text_file_sha256(router) != _ROUTER_SHA256:
+        raise ValueError(f"{_PRECHECK} requires the original v22.3 router source at {router}. "
+                         "Rebuild the runtime stage or disable the precheck for a JAR-only runtime.")
+
+    # Never patch a shared upstream checkout. An extra classpath entry or a different
+    # main class changed tied bus routes in a full-region replay.
+    with TemporaryDirectory(dir=Path(context.path()).resolve()) as tmp:
+        work = Path(tmp)
+        local = work / router.name
+        local.write_bytes(router.read_text(encoding="utf-8").encode("utf-8"))
+        patch = work / _ROUTER_PATCH.name
+        patch.write_bytes(_ROUTER_PATCH.read_text(encoding="utf-8").encode("utf-8"))
+        git.run(context, ["apply", "--no-index", "--unidiff-zero", patch.name], cwd=work)
+        java.run(context, "-m", ["jdk.compiler/com.sun.tools.javac.Main", "-proc:none",
+                                 "-cp", stock, "-d", work, _BUS_SOURCE.resolve(), local], str(stock))
+        mapper = work / stock.name
+        shutil.copyfile(stock, mapper)
+        java.run(context, "-m", ["jdk.jartool/sun.tools.jar.Main", "--update", "--file",
+                                 mapper, "-C", work, "org"], str(stock))
+        java.run(context, _MAPPER, ["config.xml"], str(mapper))
 
 def _sumo_mapper_config(content):
     """Replace the v22.3 assignments by schedule mode, including the missing tram assignment."""
@@ -271,9 +324,7 @@ def execute(context):
             f_write.write(content)
 
     # Run mapping process
-    pt2matsim.run(context, "org.matsim.pt2matsim.run.PublicTransitMapper", [
-        "config.xml"
-    ])
+    _run_mapper(context)
 
     assert(os.path.exists("%s/network.xml.gz" % context.path()))
     assert(os.path.exists("%s/schedule.xml.gz" % context.path()))

@@ -99,6 +99,17 @@ def _finish(paths, cap_kmh=None, supplemental=()):
     return audit
 
 
+def test_reused_osm_and_fast_temporary_compression_keep_turns_and_audit(tmp_path, monkeypatch):
+    paths = _inputs(tmp_path)
+    baseline = sumo_roads.prepare(**paths)
+    files = ("output_path", "output_features_path", "audit_path")
+    expected = [gzip.decompress(paths[name].read_bytes()) for name in files]
+    source = osm_road_source.read_osm_source(paths["osm_path"])
+    monkeypatch.setattr(osm_road_source, "read_osm_source", lambda *_: pytest.fail("OSM read twice"))
+    assert sumo_roads.prepare(**paths, osm_source=source, compresslevel=1) == baseline
+    assert [gzip.decompress(paths[name].read_bytes()) for name in files] == expected
+
+
 def test_reverse_pocket_uses_model_capacity_and_real_bus_exit(tmp_path):
     paths = _inputs(tmp_path)
     report = sumo_roads.prepare(**paths)
@@ -236,10 +247,10 @@ def test_unknown_source_and_supplemental_bus_are_kept_separate_from_rail(tmp_pat
     root = _read(paths["output_path"])
     links = root.find("links")
     bus = ET.fromstring(ET.tostring(links.find("link[@id='14']")))
-    bus.attrib.update(id="pt_73", modes="bus,pt", capacity="900")
+    bus.attrib.update(id="supplement_73", modes="bus,pt", capacity="900")
     bus.find("attributes/attribute[@name='osm:way:id']").text = "73"
     links.append(bus)
-    ET.SubElement(links, "link", id="pt_rail", modes="rail,tram")
+    ET.SubElement(links, "link", id="supplement_rail", modes="rail,tram")
     _write(paths["output_path"], root)
     connector = dict(link_id="73", source=dict(status="resolved", osm_way_id=73, start_osm_node=3, end_osm_node=6,
                      start_index=0, end_index=1, from_node="3", to_node="6"),
@@ -247,13 +258,13 @@ def test_unknown_source_and_supplemental_bus_are_kept_separate_from_rail(tmp_pat
                      removed=False, unresolved={}, class_profile="pt2matsim_transit")
     rows = {r["link_id"]: r for r in _rows(_finish(paths, supplemental=[{"link_id": "unused"}, connector]))}
     assert len(rows) == 10
-    assert rows["pt_73"]["after"]["modes"] == "bus,pt"
+    assert rows["supplement_73"]["after"]["modes"] == "bus,pt"
     assert rows["12"]["unresolved"]["source"]["reason"] == "invalid_source_positions"
     assert rows["12"]["after"]["modes"] == "car,car_passenger"
 
     bus.set("from", "cluster")
     _write(paths["output_path"], root)
-    with pytest.raises(ValueError, match="pt_73"):
+    with pytest.raises(ValueError, match="supplement_73"):
         _finish(paths, supplemental=[connector])
 
 
@@ -290,6 +301,22 @@ def test_native_allow_lists_override_generic_java_modes_and_preserve_successor_l
     with gzip.open(paths["output_features_path"], "rt") as stream:
         features = {row["linkId"]: row for row in csv.DictReader(stream)}
     assert float(features["-11"]["change_speed"]) == 5
+
+    # Export drops only the bike-only link after parameter prediction. Keep its audit trail.
+    root.find("links").remove(root.find("links/link[@id='12']"))
+    _write(paths["output_path"], root)
+    pt = tmp_path / "empty.jsonl.gz"
+    pt.write_bytes(gzip.compress(b""))
+    audit = tmp_path / "filtered.jsonl.gz"
+    report = sumo_roads.finalize(network_path=paths["output_path"], draft_path=paths["audit_path"],
+                                 pt_audit_path=pt, audit_path=audit, cap_kmh=None,
+                                 removed_bike_links={"12"})
+    assert report["counts"]["bike_only_links_removed"] == 1
+    with gzip.open(audit, "rt") as stream:
+        rows = {r["link_id"]: r for r in map(json.loads, stream)}
+    assert rows["12"]["removed"] and rows["12"]["removal_reason"] == "bike_only"
+    assert rows["12"]["modes_before_composition"] == "bike" and not rows["12"]["after"]["modes"]
+    assert rows["13"]["after"]["modes"] == "bus"
 
 
 def test_tram_track_with_explicit_bus_permission_has_no_public_road_access(tmp_path):

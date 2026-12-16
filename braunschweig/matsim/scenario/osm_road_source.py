@@ -276,9 +276,15 @@ def iter_link_sources(source: OsmSource, network_path, *, require_captured=True)
     MATSim link IDs only identify the output records. Legacy networks can opt in to
     ordered-topology matching. Ambiguous legacy occurrences remain unresolved.
     """
+    for _, binding in iter_links_with_sources(source, network_path, require_captured=require_captured):
+        yield binding
+
+
+def iter_links_with_sources(source: OsmSource, network_path, *, require_captured=True):
+    """Yield each XML link and its directed source together from a single read."""
     network_nodes = set()
     for element in _xml_records(network_path, "network", {2: {"node", "link"}}):
         if element.tag == "node":
             network_nodes.add(_routing_id(element.attrib["id"]))
         else:
-            yield _associate(source, element, network_nodes, require_captured)
+            yield element, _associate(source, element, network_nodes, require_captured)

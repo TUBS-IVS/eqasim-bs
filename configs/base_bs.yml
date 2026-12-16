@@ -1521,11 +1521,23 @@ config:
   osm_path: osm/cordon
   # Capture ordered OSM way positions and derive static road attributes before transit mapping (ADR-0234).
   osm_road_enrichment: true
+  # Skip provably unreachable bus searches in the pt2matsim 22.3 mapper for either road builder.
+  # Set false for the unmodified mapper or a frozen runtime with no router source.
+  pt2matsim_bus_precheck: true
   osm_network_path: osm/germany-latest.zgb_ring.osm.pbf
   # SUMO is opt-in and requires osm_road_enrichment. Use native and false for the unmodelled SUMO comparison.
   road_network_builder: pt2matsim
   sumo_network_params: berlin
   sumo_hbs_capacity: true
+  # Linear-time connectivity check in the SUMO import JVM only. False uses the MATSim JAR.
+  sumo_fast_network_cleaner: true
+  # Overlap netconvert with pt2matsim, reuse the OSM data and gzip temporary files faster.
+  sumo_optimize_io: true
+  # Recompute NaN curvature only when the edge shape confirms floating-point acos overflow.
+  sumo_repair_curvature: true
+  # After modelling and PT composition, omit only bike-only links and their orphaned nodes.
+  # Set false to keep the full SUMO network. Shared streets retain all modes.
+  sumo_drop_bike_only_links: true
   sumo_binary: netconvert  # Executable on PATH or explicit path.
   sumo_type_files: null  # List the base and urban override SUMO typemap XML files in this order.
   sumo_matsim_classpath: null  # JAR list or platform-separated classpath. Include the Berlin model for berlin.

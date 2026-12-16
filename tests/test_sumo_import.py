@@ -1,7 +1,9 @@
 import gzip
 import json
+import os
 import subprocess
 from pathlib import Path
+from unittest.mock import MagicMock
 from xml import sax
 from xml.etree import ElementTree as ET
 
@@ -36,11 +38,12 @@ def conversion(tmp_path, monkeypatch):
     options = dict(
         osm_path=osm_path, output_dir=output_dir, binary=str(tmp_path / "SUMO tools" / "netconvert"),
         type_files=tuple(map(str, types)), classpath="classpath-as-string", crs="EPSG:25832",
+        fast_cleaner=False,
     )
     context = object()
 
-    def netconvert(cmd, *, cwd, stdout, stderr, check):
-        assert check and stderr == subprocess.STDOUT
+    def netconvert(cmd, *, cwd, stdout, stderr):
+        assert stderr == subprocess.STDOUT
         assert cwd == output_dir
         assert cmd[0] == options["binary"]
         assert cmd[cmd.index("--type-files") + 1] == ",".join(options["type_files"])
@@ -54,6 +57,9 @@ def conversion(tmp_path, monkeypatch):
             '<nodes><join nodes="3 4"/></nodes>', encoding="utf-8",
         )
         stdout.write(b"Warning: Ignoring restriction relation '30'.\n")
+        process = MagicMock()
+        process.__enter__.return_value.wait.return_value = 0
+        return process
 
     def run_java(ctx, entry_point, *, arguments, class_path, cwd, stdout):
         assert ctx is context
@@ -71,7 +77,7 @@ def conversion(tmp_path, monkeypatch):
         geometry.write_text('LinkId,Geometry\n-11#2,"(1,2),(3,4)"\n', encoding="utf-8")
         stdout.write(b"SUMO_IMPORT_CLEANER 1 1\n")
 
-    monkeypatch.setattr(sumo_import.subprocess, "run", netconvert)
+    monkeypatch.setattr(sumo_import.subprocess, "Popen", netconvert)
     monkeypatch.setattr(sumo_import.java, "run", run_java)
     return context, options, run_java
 
@@ -95,6 +101,48 @@ def test_convert_preserves_native_rows_and_reports_source_files(conversion):
     assert counts["link_geometries_rows"] == counts["joined_junctions"] == 1
     assert counts["sumo_edges_with_original_endpoints"] == counts["matsim_cleaner_removed_links"] == 1
     assert counts["netconvert_warnings"] == counts["netconvert_restriction_warnings"] == 1
+
+
+def test_parallel_pt_failure_stops_netconvert_before_publishing(conversion, monkeypatch):
+    context, options, _ = conversion
+    process = MagicMock()
+    process.__enter__.return_value = process
+    launch = MagicMock(return_value=process)
+    monkeypatch.setattr(sumo_import.subprocess, "Popen", launch)
+
+    def failed_pt():
+        launch.assert_called_once()
+        process.wait.assert_not_called()
+        raise RuntimeError("pt2matsim failed")
+
+    with pytest.raises(RuntimeError, match="pt2matsim failed"):
+        sumo_import.convert(context, **options, run_pt=failed_pt)
+    process.kill.assert_called_once()
+    assert not (options["output_dir"] / "sumo.net.xml").exists()
+
+
+def test_fast_cleaner_matches_installed_matsim_on_directed_components(tmp_path):
+    """Compare every remaining link, mode and node, including ties and one-way bridges."""
+    cp = os.environ.get("SUMO_MATSIM_CLASSPATH")
+    if not cp:
+        pytest.skip("Set SUMO_MATSIM_CLASSPATH to the converter's MATSim classpath")
+    probe = Path(__file__).parent / "fixtures" / "sumo_comparison" / "CompareCleaners.java"
+    java = os.environ.get("JAVA_HOME")
+    executable = str(Path(java) / "bin/java") if java else "java"
+    subprocess.run([executable, "-cp", cp, "-m", "jdk.compiler/com.sun.tools.javac.Main",
+                    "-proc:none", "-d", str(tmp_path), "-cp", cp,
+                    str(sumo_import.CLEANER_SOURCE), str(probe)], check=True)
+
+    def run(fast):
+        prefix = str(tmp_path)
+        paths = (prefix, cp) if fast else (cp, prefix)
+        output = subprocess.check_output(
+            [executable, "-Xmx512m", "-cp", os.pathsep.join(paths), "CompareCleaners", str(fast)],
+            text=True, errors="replace")
+        return [s for s in output.splitlines() if s.startswith("RESULT ")]
+
+    expected = run(False)
+    assert expected and run(True) == expected
 
 
 @pytest.mark.parametrize(
@@ -135,12 +183,14 @@ def test_netconvert_failure_stops_before_java(conversion, monkeypatch):
 
     def failed_netconvert(cmd, *, stdout, **kwargs):
         stdout.write(b"Error: invalid OSM input\n")
-        raise subprocess.CalledProcessError(1, cmd)
+        process = MagicMock()
+        process.__enter__.return_value.wait.return_value = 1
+        return process
 
     def unexpected_java(*args, **kwargs):
         pytest.fail("The JVM must not run after netconvert fails")
 
-    monkeypatch.setattr(sumo_import.subprocess, "run", failed_netconvert)
+    monkeypatch.setattr(sumo_import.subprocess, "Popen", failed_netconvert)
     monkeypatch.setattr(sumo_import.java, "run", unexpected_java)
     with pytest.raises(RuntimeError, match="netconvert exited with code 1"):
         sumo_import.convert(context, **options)

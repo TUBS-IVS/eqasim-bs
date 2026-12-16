@@ -390,9 +390,10 @@ def _output_values(result):
     }
 
 
-def _gzip_writer(stack, path):
+def _gzip_writer(stack, path, compresslevel=9):
     raw = stack.enter_context(open(path, "wb"))
-    compressed = stack.enter_context(gzip.GzipFile(filename="", mode="wb", fileobj=raw, mtime=0))
+    compressed = stack.enter_context(gzip.GzipFile(filename="", mode="wb", fileobj=raw, mtime=0,
+                                                  compresslevel=compresslevel))
     return stack.enter_context(io.TextIOWrapper(compressed, encoding="utf-8", newline="\n"))
 
 
@@ -421,10 +422,11 @@ def directed_source(binding):
     return provenance, segment.way.tags
 
 
-def enrich_network(osm_path, config_path, network_path, output_path, audit_path, cap_kmh):
+def enrich_network(osm_path, config_path, network_path, output_path, audit_path, cap_kmh, *,
+                   osm_source=None, compresslevel=9):
     """Bind the unmodified converter links to their recorded source positions and enrich them."""
     defaults = read_class_defaults(config_path)
-    source = osm_road_source.read_osm_source(osm_path)
+    source = osm_source if osm_source is not None else osm_road_source.read_osm_source(osm_path)
     with closing(osm_road_source.iter_link_sources(source, network_path)) as bindings:
         def resolve(link):
             binding = next(bindings, None)
@@ -434,7 +436,8 @@ def enrich_network(osm_path, config_path, network_path, output_path, audit_path,
                 return None
             return directed_source(binding)
 
-        report = rewrite_network(network_path, output_path, audit_path, resolve, defaults, cap_kmh)
+        report = rewrite_network(network_path, output_path, audit_path, resolve, defaults, cap_kmh,
+                                 compresslevel=compresslevel)
         if next(bindings, None) is not None:
             raise ValueError("Directed source reader returned more links than the converter network contains")
         return report
@@ -469,7 +472,7 @@ def _rewrite_links(source, target, transform):
             ancestors[-1].remove(element)
 
 
-def rewrite_network(network_path, output_path, audit_path, resolve, class_defaults, cap_kmh):
+def rewrite_network(network_path, output_path, audit_path, resolve, class_defaults, cap_kmh, *, compresslevel=9):
     """Apply static values and write the provenance of each resolved or unmatched road link.
 
     The directed source resolver receives the converter link XML element and returns
@@ -537,8 +540,8 @@ def rewrite_network(network_path, output_path, audit_path, resolve, class_defaul
 
     with ExitStack() as stack:
         source = stack.enter_context(gzip.open(network_path, "rb"))
-        network = _gzip_writer(stack, output_path)
-        audit = _gzip_writer(stack, audit_path)
+        network = _gzip_writer(stack, output_path, compresslevel)
+        audit = _gzip_writer(stack, audit_path, compresslevel)
         _rewrite_links(source, network, transform)
 
     total = counts["road_links_seen"]

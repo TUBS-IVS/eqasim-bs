@@ -3,7 +3,9 @@
 import gzip
 import json
 import os
+from pathlib import Path
 import shutil
+import subprocess
 import xml.etree.ElementTree as ET
 
 import pytest
@@ -64,20 +66,20 @@ def test_joined_junction_shared_tram_and_bus_only_chain(tmp_path):
     report = sumo_transit.compose(road_path=roads, pt_path=pt, output_path=output)
     network = _read(output)
     links = {link.get("id"): link for link in network.iter("link")}
-    assert set(links) == {"10#0", "10#1", "-10", "11", "12", "pt_d", "pt_e", "pt_g", "pt_h"}
+    assert set(links) == {"10#0", "10#1", "-10", "11", "12", "supplement_d", "supplement_e", "supplement_g", "supplement_h"}
     for key in ("10#0", "10#1"):
         assert set(links[key].get("modes").split(",")) == {"bus", "car", "tram"}
         assert links[key].findtext("attributes/attribute[@name='osm:way:railway']") == "tram"
         assert links[key].get("capacity") == "1381"
     assert links["-10"].get("modes") == "car"
     assert links["11"].get("modes") == "bike"
-    assert links["pt_g"].get("from") == "1"
-    assert links["pt_d"].get("from") == "cluster"
-    assert links["pt_d"].findtext("attributes/attribute[@name='sumo:origFrom']") == "4"
-    assert links["pt_d"].get("to") == links["pt_e"].get("from") == "5"
-    assert links["pt_h"].get("from") != "2"  # A crossing is not shared track.
-    assert links["pt_h"].get("modes") == "rail"
-    assert links["pt_g"].get("modes") == "tram"
+    assert links["supplement_g"].get("from") == "1"
+    assert links["supplement_d"].get("from") == "cluster"
+    assert links["supplement_d"].findtext("attributes/attribute[@name='sumo:origFrom']") == "4"
+    assert links["supplement_d"].get("to") == links["supplement_e"].get("from") == "5"
+    assert links["supplement_h"].get("from") != "2"  # A crossing is not shared track.
+    assert links["supplement_h"].get("modes") == "rail"
+    assert links["supplement_g"].get("modes") == "tram"
     assert network.findtext("attributes/attribute") == "EPSG:25832"
     nodes = [node.get("id") for node in network.iter("node")]
     assert len(set(nodes)) == len(nodes)
@@ -85,6 +87,33 @@ def test_joined_junction_shared_tram_and_bus_only_chain(tmp_path):
     assert report["bus_connectors_added"] == 2 and report["bus_connectors_unattached"] == 1
     assert report["bus_connectors_blocked"] == 1
     assert network_speed_cap.cap_car_freespeed(output, tmp_path / "cap.gz", 35)["car_links_capped"] == 4
+
+
+def test_bike_filter_keeps_shared_track_and_does_not_create_bus_access(tmp_path):
+    roads = _network(tmp_path / "roads.gz", [
+        _link("10", "0", "1", 10, "bike,car,bus"),
+        _link("11", "1", "2", 11, "bike"),
+        _link("12", "1", "3", 12, "bike"),
+        _link("13", "3", "4", 13, "bus"),
+    ])
+    pt = _network(tmp_path / "pt.gz", [
+        _link("a", "1", "2", 11, "bus", highway="service"),
+        _link("b", "1", "3", 12, "car", highway="service", railway="tram"),
+    ])
+    full, slim = tmp_path / "full.gz", tmp_path / "slim.gz"
+    sumo_transit.compose(road_path=roads, pt_path=pt, output_path=full)
+    removed = set()
+    report = sumo_transit.compose(road_path=roads, pt_path=pt, output_path=slim, removed_bike_links=removed)
+    assert removed == {"11"}
+    assert report["bike_only_links_removed"] == report["bike_only_nodes_removed"] == 1
+    assert report["bus_connectors_blocked"] == 1 and report["bus_connectors_added"] == 0
+    original = _read(full)
+    assert original.find("links/link[@id='11']").get("modes") == "bike"
+    assert original.find("links/link[@id='12']").get("modes") == "bike,tram"
+    for tag, key in (("links", "11"), ("nodes", "2")):
+        parent = original.find(tag)
+        parent.remove(parent.find(f"*[@id='{key}']"))
+    assert ET.tostring(_read(slim).getroot()) == ET.tostring(original.getroot())
 
 
 def test_no_parallel_bus_bypass_on_partial_or_ambiguous_source(tmp_path):
@@ -182,17 +211,17 @@ def test_native_bus_tram_way_without_highway_replaces_only_its_direction(tmp_pat
     output = tmp_path / "result.gz"
     report = sumo_transit.compose(road_path=_network(tmp_path / "road.gz", edges), pt_path=pt, output_path=output)
     links = {link.get("id"): link for link in _read(output).iter("link")}
-    assert set(links) == {"1054520052#0", "1054520052#1", "31#1", "-32#0", "pt_b", "pt_c"}
+    assert set(links) == {"1054520052#0", "1054520052#1", "31#1", "-32#0", "supplement_b", "supplement_c"}
     for edge in edges[:3]:
         assert set(links[edge.get("id")].get("modes").split(",")) == {"tram", "bus"}
     assert links["-32#0"].get("modes") == "bus"
-    assert links["pt_c"].get("from") == links["pt_b"].get("from") == "joined"
-    assert links["pt_b"].get("to") == "1"
+    assert links["supplement_c"].get("from") == links["supplement_b"].get("from") == "joined"
+    assert links["supplement_b"].get("to") == "1"
     assert report["native_tram_links"] == 4 and report["tram_links_replaced"] == 2
     assert report["tram_links_unresolved"] == 1 and report["native_tram_blocked"] == 1
 
 
-def _mapper_context(tmp_path):
+def _mapper_context(tmp_path, *, precheck=False):
     from tests.fixtures.osm_road_network import run_off
 
     inputs = {stage: (None, None) for stage in ("matsim.runtime.java", "matsim.runtime.maven", "matsim.runtime.git")}
@@ -200,7 +229,8 @@ def _mapper_context(tmp_path):
     inputs["matsim.scenario.supply.osm"] = (tmp_path, "input.xml.gz")
     inputs[run_off.GTFS_STAGE] = (tmp_path, {"schedule_path": "schedule.xml.gz"})
     context = run_off.FixtureContext(tmp_path / "mapped", inputs, "java")
-    context.options.update(road_network_builder="sumo", osm_road_enrichment=True)
+    context.options.update(road_network_builder="sumo", osm_road_enrichment=True,
+                           pt2matsim_bus_precheck=precheck)
     processed.configure(context)
     processed.validate(context)
     return context
@@ -232,7 +262,34 @@ def test_mapper_cannot_grant_bus_access_on_intermediate_link(tmp_path, monkeypat
         processed.execute(_mapper_context(tmp_path))
 
 
-def test_real_mapper_uses_shared_and_dedicated_links_and_reports_an_unserved_stop(tmp_path):
+def test_bus_precheck_is_strict_and_part_of_the_mapper_cache_only_when_enabled(tmp_path):
+    with pytest.raises(ValueError, match="pt2matsim_bus_precheck"):
+        _mapper_context(tmp_path, precheck="false")
+    for folder in ("off", "on"):
+        (tmp_path / folder).mkdir()
+    off = _mapper_context(tmp_path / "off")
+    on = _mapper_context(tmp_path / "on", precheck=True)
+    assert "bus_precheck" not in processed.validate(off)
+    assert len(processed.validate(on)["bus_precheck"]) == 2
+
+
+def test_bus_precheck_never_rejects_reachable_pairs(tmp_path):
+    jar = os.environ.get("OSM_ROAD_TEST_PT2MATSIM_JAR")
+    if not jar:
+        pytest.skip("Set OSM_ROAD_TEST_PT2MATSIM_JAR to the project's pt2matsim shaded JAR")
+    probe = Path(__file__).parent / "fixtures" / "sumo_comparison" / "TestBusReachability.java"
+    home = os.environ.get("JAVA_HOME")
+    java = str(Path(home) / "bin/java") if home else "java"
+    subprocess.run([java, "-cp", jar, "-m", "jdk.compiler/com.sun.tools.javac.Main", "-proc:none",
+                    "-cp", jar, "-d", tmp_path, processed._BUS_SOURCE, probe], check=True, timeout=90)
+    result = subprocess.run([java, "-cp", os.pathsep.join((str(tmp_path), jar)),
+                             "org.matsim.pt2matsim.mapping.networkRouter.TestBusReachability"],
+                            check=True, timeout=90, capture_output=True, text=True)
+    assert "243 directed pairs" in result.stdout
+
+
+@pytest.mark.parametrize("precheck", [False, True])
+def test_real_mapper_uses_shared_and_dedicated_links_and_reports_an_unserved_stop(tmp_path, precheck, capfd):
     # Only the actual mapper exercises mode filtering, route construction and cleanup together.
     jar = os.environ.get("OSM_ROAD_TEST_PT2MATSIM_JAR")
     if not jar:
@@ -240,6 +297,7 @@ def test_real_mapper_uses_shared_and_dedicated_links_and_reports_an_unserved_sto
     roads = _network(tmp_path / "roads.gz", [
         _link("10", "1", "2", 10, "car,bus,bike"),
         _link("11", "2", "3", 11, "car,bike"),
+        _link("16", "3", "4", 16, "bike"),
     ])
     pt = _network(tmp_path / "pt.gz", [
         _link("1", "1", "2", 10, "bus,car", highway="primary", railway="tram"),
@@ -254,7 +312,10 @@ def test_real_mapper_uses_shared_and_dedicated_links_and_reports_an_unserved_sto
         "class": "org.matsim.core.network.turnRestrictions.DisallowedNextLinks"})
     turns.text = '{"car":[["11"]]}'
     roads.write_bytes(gzip.compress(ET.tostring(network.getroot())))
-    sumo_transit.compose(road_path=roads, pt_path=pt, output_path=tmp_path / "input.xml.gz")
+    removed = set()
+    sumo_transit.compose(road_path=roads, pt_path=pt, output_path=tmp_path / "input.xml.gz",
+                         removed_bike_links=removed)
+    assert removed == {"16"}
     schedule = ET.Element("transitSchedule")
     stops = ET.SubElement(schedule, "transitStops")
     for name in ("bus", "tram", "rail", "remote"):
@@ -263,7 +324,9 @@ def test_real_mapper_uses_shared_and_dedicated_links_and_reports_an_unserved_sto
         ET.SubElement(route, "transportMode").text = mode
         profile = ET.SubElement(route, "routeProfile")
         for i, x in enumerate(("602410", "602890")):
-            stop = name + str(i)
+            # A stop needing a fallback can share its numeric ID with an unrelated
+            # rail link. pt2matsim v22.3 reserves pt_<stop ID> for the artificial link.
+            stop = str(4 + i) if name == "remote" else name + str(i)
             ET.SubElement(stops, "stopFacility", id=stop, x=x, y="5790900" if name == "remote" else "5789900",
                           isBlocking="false")
             ET.SubElement(profile, "stop", refId=stop, arrivalOffset=f"00:0{2*i}:00",
@@ -279,22 +342,31 @@ def test_real_mapper_uses_shared_and_dedicated_links_and_reports_an_unserved_sto
     target.mkdir(parents=True)
     shutil.copyfile(jar, target / "pt2matsim-22.3-shaded.jar")
     mapped = tmp_path / "mapped"
-    processed.execute(_mapper_context(tmp_path))
+    if precheck:
+        source = os.environ.get("OSM_ROAD_TEST_PT2MATSIM_ROUTER")
+        if not source:
+            pytest.skip("Set OSM_ROAD_TEST_PT2MATSIM_ROUTER to the v22.3 ScheduleRoutersStandard.java")
+        folder = target.parent / "src/main/java/org/matsim/pt2matsim/mapping/networkRouter"
+        folder.mkdir(parents=True)
+        shutil.copyfile(source, folder / "ScheduleRoutersStandard.java")
+    processed.execute(_mapper_context(tmp_path, precheck=precheck))
+    assert ("BUS_UNREACHABLE " in capfd.readouterr().out) is precheck
     routes = {route.get("id"): [link.get("refId") for link in route.iter("link")]
               for route in _read(mapped / "schedule.xml.gz").iter("transitRoute")}
     retained = _read(mapped / "network.xml.gz").find(
         "./links/link[@id='10']/attributes/attribute[@name='disallowedNextLinks']")
     assert retained is not None
     assert retained.attrib == turns.attrib and json.loads(retained.text) == {"car": [["11"]]}
-    assert routes["bus"] == ["10", "pt_2"]
-    assert routes["tram"] == ["10", "pt_3"]
-    assert routes["rail"] == ["pt_4", "pt_5"]
+    assert routes["bus"] == ["10", "supplement_2"]
+    assert routes["tram"] == ["10", "supplement_3"]
+    assert routes["rail"] == ["supplement_4", "supplement_5"]
     modes = {link.get("id"): set(link.get("modes").split(","))
              for link in _read(mapped / "network.xml.gz").iter("link")}
     assert modes["10"] == {"car", "bus", "tram", "bike"}
     assert modes["11"] == {"car", "bike"}
-    assert "bus" in modes["pt_2"] and modes["pt_2"].isdisjoint({"car", "truck"})
+    assert "bus" in modes["supplement_2"] and modes["supplement_2"].isdisjoint({"car", "truck"})
     assert all("artificial" in modes[key] for key in routes["remote"])
+    assert {"pt_4", "pt_5"} <= set(routes["remote"])
     report = json.loads((mapped / "supply_pt_mapping_report.json").read_text())
     assert report["artificial_links"] == len(set(routes["remote"])) > 0
     assert report["by_mode"]["tram"]["share_with_artificial"] == 0.5
@@ -320,7 +392,7 @@ def test_bus_tram_connector_uses_member_hidden_inside_joined_junction(tmp_path):
     output = tmp_path / "result.gz"
     report = sumo_transit.compose(road_path=roads, pt_path=pt, output_path=output, sumo_path=raw)
     links = {link.get("id"): link for link in _read(output).iter("link")}
-    assert set(links) == {"10", "11", "pt_b"}
-    assert links["pt_b"].get("from") == "cluster"
-    assert links["pt_b"].findtext("attributes/attribute[@name='sumo:origFrom']") == "3"
+    assert set(links) == {"10", "11", "supplement_b"}
+    assert links["supplement_b"].get("from") == "cluster"
+    assert links["supplement_b"].findtext("attributes/attribute[@name='sumo:origFrom']") == "3"
     assert report["track_links_contracted"] == report["bus_connectors_contracted"] == 1

@@ -69,7 +69,7 @@ def _read_network(path: Path) -> ET.Element:
     return root
 
 
-def _write_network(root: ET.Element, path: Path):
+def _write_network(root: ET.Element, path: Path, compresslevel=9):
     ET.indent(root, space="\t")  # The downstream speed cap reads one link start tag per line.
     def write(target):
         target.write(b'<?xml version="1.0" encoding="UTF-8"?>\n' + _DOCTYPE)
@@ -77,7 +77,7 @@ def _write_network(root: ET.Element, path: Path):
 
     with path.open("wb") as raw:
         if path.suffix == ".gz":
-            with gzip.GzipFile(filename="", mode="wb", fileobj=raw, mtime=0) as compressed:
+            with gzip.GzipFile(filename="", mode="wb", fileobj=raw, mtime=0, compresslevel=compresslevel) as compressed:
                 write(compressed)
         else:
             write(raw)
@@ -209,7 +209,7 @@ def _read_model_warnings(log_path, eligible_links, model, decrease_only):
     return observed, dict(bounds)
 
 
-def _run_model(context, root, links, selected, features_path, classpath, work, pass_name):
+def _run_model(context, root, links, selected, features_path, classpath, work, pass_name, compresslevel):
     decrease_only = pass_name == "hbs"
     model = HBS_MODEL_CLASS if decrease_only else BERLIN_MODEL_CLASS
     stats = {"model": model, "eligible_links": len(selected), "capacity_increased_links": 0,
@@ -239,7 +239,7 @@ def _run_model(context, root, links, selected, features_path, classpath, work, p
     log_path = work / f"{pass_name}.log"
     log_config = work / "log4j2.xml"
     log_config.write_text(_LOG_CONFIG, encoding="utf-8")
-    _write_network(projection, model_input)
+    _write_network(projection, model_input, compresslevel)
     arguments = ["capacity"] if decrease_only else ["freespeed", "capacity"]
     arguments += ["--network", str(model_input), "--output", str(model_output),
                   "--input-features", str(features_path), "--model", model]
@@ -286,7 +286,7 @@ def _run_model(context, root, links, selected, features_path, classpath, work, p
 
 
 def apply(context, *, network_path: Path, features_path: Path, output_path: Path, classpath: str,
-          params: str, hbs: bool) -> dict:
+          params: str, hbs: bool, compresslevel=9) -> dict:
     """Write a distinct MATSim network and return JSON-serializable model evidence.
 
     Model inputs are the native SUMO link features keyed by MATSim link ID, with
@@ -329,7 +329,8 @@ def apply(context, *, network_path: Path, features_path: Path, output_path: Path
             for pass_name, enabled in (("berlin", params == "berlin"), ("hbs", hbs)):
                 if enabled:
                     report["passes"][pass_name] = _run_model(
-                        context, root, links, selected[pass_name], features_path, classpath, work, pass_name)
-            _write_network(root, target)
+                        context, root, links, selected[pass_name], features_path, classpath, work, pass_name,
+                        compresslevel)
+            _write_network(root, target, compresslevel)
         target.replace(output_path)
     return report

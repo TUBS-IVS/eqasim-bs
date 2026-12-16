@@ -142,12 +142,17 @@ def execute(context):
         _directed_converter(context) if enrichment
         else "org.matsim.pt2matsim.run.Osm2MultimodalNetwork"
     )
-    pt2matsim.run(context, converter, arguments=["config.xml"])
-
     pt2matsim_path = os.path.join(context.path(), _PT2MATSIM_NETWORK_FILE)
+
+    def convert_pt():
+        pt2matsim.run(context, converter, arguments=["config.xml"])
+        if not os.path.exists(pt2matsim_path):
+            raise FileNotFoundError("[supply.osm] pt2matsim wrote no network at %s" % pt2matsim_path)
+
+    parallel_pt = sumo is not None and sumo.optimize_io
+    if not parallel_pt:
+        convert_pt()
     network_path = os.path.join(context.path(), _NETWORK_FILE)
-    if not os.path.exists(pt2matsim_path):
-        raise FileNotFoundError("[supply.osm] pt2matsim wrote no network at %s" % pt2matsim_path)
 
     cap_kmh = _car_max_freespeed_kmh(context)
     report = {
@@ -161,9 +166,13 @@ def execute(context):
         if sumo is not None:
             report.update(_sumo_network().build(
                 context, sumo, Path(osm_path), Path(config_path), Path(pt2matsim_path),
-                Path(cap_input), Path(audit_path), cap_kmh, crs))
+                Path(cap_input), Path(audit_path), cap_kmh, crs, run_pt=convert_pt if parallel_pt else None))
             report[sumo_config.PARAMS_KEY] = sumo.params
             report[sumo_config.HBS_KEY] = sumo.hbs
+            report[sumo_config.DROP_BIKE_ONLY_KEY] = sumo.drop_bike_only_links
+            report[sumo_config.FAST_CLEANER_KEY] = sumo.fast_cleaner
+            report[sumo_config.OPTIMIZE_IO_KEY] = sumo.optimize_io
+            report[sumo_config.REPAIR_CURVATURE_KEY] = sumo.repair_curvature
         else:
             static_report = osm_road_attributes.enrich_network(
                 osm_path, config_path, pt2matsim_path, cap_input, audit_path, cap_kmh)

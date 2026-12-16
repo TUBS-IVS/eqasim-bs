@@ -3,6 +3,7 @@
 import csv
 import gzip
 import logging
+import os
 import subprocess
 from collections import Counter
 from pathlib import Path
@@ -17,6 +18,7 @@ from matsim.runtime import java
 logger = logging.getLogger(__name__)
 
 CONVERTER_SOURCE = Path(__file__).resolve().with_name("ConvertSumoNetwork.java")
+CLEANER_SOURCE = CONVERTER_SOURCE.with_name("MultimodalNetworkCleaner.java")
 _CRS = "EPSG:25832"
 _PROJECTION = "+proj=utm +zone=32 +ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +units=m +no_defs"
 _FILES = {
@@ -74,7 +76,8 @@ _NETCONVERT_OPTIONS = (
 
 
 def convert(context, *, osm_path: Path, output_dir: Path, binary: str,
-            type_files: tuple[str, str], classpath: str, crs: str) -> dict:
+            type_files: tuple[str, str], classpath: str, crs: str, fast_cleaner: bool = True,
+            run_pt=None) -> dict:
     """Run netconvert and MATSim and verify a row for every directed SUMO edge.
 
     The SUMO XML is the source handoff. Edge and lane origId record OSM ways;
@@ -112,10 +115,18 @@ def convert(context, *, osm_path: Path, output_dir: Path, binary: str,
             "--output-file", str(files["sumo_network"]),
         ]
         with sumo_log.open("wb") as stream:
-            try:
-                subprocess.run(cmd, cwd=output_dir, stdout=stream, stderr=subprocess.STDOUT, check=True)
-            except subprocess.CalledProcessError as error:
-                raise RuntimeError(f"netconvert exited with code {error.returncode}; see {sumo_log}") from error
+            # Overlap only the two independent OSM readers. Finish the PT JVM
+            # before starting the MATSim importer so their heaps never overlap.
+            with subprocess.Popen(cmd, cwd=output_dir, stdout=stream, stderr=subprocess.STDOUT) as process:
+                try:
+                    if run_pt is not None:
+                        run_pt()
+                    code = process.wait()
+                except BaseException:
+                    process.kill()
+                    raise
+                if code:
+                    raise RuntimeError(f"netconvert exited with code {code}; see {sumo_log}")
 
         edges, fallback_types, counts = _read_sumo_edges(files["sumo_network"])
         counts["joined_junctions"] = sum(
@@ -128,8 +139,20 @@ def convert(context, *, osm_path: Path, output_dir: Path, binary: str,
                 sax.parse(str(files["sumo_network"]), _CapacityTypeAliases(stream, fallback_types))
         with matsim_log.open("wb") as stream:
             try:
+                entry_point = str(CONVERTER_SOURCE)
+                if fast_cleaner:
+                    # The converter instantiates MATSim's cleaner directly. Compile a private
+                    # implementation for this JVM only, using the configured JDK and watchdog.
+                    classes = Path(work_dir) / "classes"
+                    classes.mkdir()
+                    java.run(context, "-m", arguments=[
+                        "jdk.compiler/com.sun.tools.javac.Main", "-proc:none", "-cp", classpath,
+                        "-d", classes, CLEANER_SOURCE, CONVERTER_SOURCE,
+                    ], class_path=classpath, cwd=output_dir, stdout=stream)
+                    classpath = os.pathsep.join((str(classes), classpath))
+                    entry_point = "ConvertSumoNetwork"
                 java.run(
-                    context, str(CONVERTER_SOURCE),
+                    context, entry_point,
                     arguments=[files["sumo_network"], matsim_input, files["native_network"], files["features"],
                                files["link_geometries"], _CRS],
                     class_path=classpath, cwd=output_dir, stdout=stream,
@@ -140,7 +163,7 @@ def convert(context, *, osm_path: Path, output_dir: Path, binary: str,
                 ) from error
 
         counts.update(_verify_native_outputs(files, edges))
-        counts.update(_read_logs(sumo_log, matsim_log))
+        counts.update(_read_logs(sumo_log, matsim_log, fast_cleaner))
         for key, path in files.items():
             path.replace(output_dir / _FILES[key])
 
@@ -281,18 +304,24 @@ def _require_matching_ids(ids, edges, path):
         )
 
 
-def _read_logs(sumo_log, matsim_log):
+def _read_logs(sumo_log, matsim_log, fast_cleaner=False):
     warnings = restriction_warnings = 0
     with sumo_log.open(encoding="utf-8", errors="replace") as stream:
         for line in stream:
             if line.startswith("Warning:"):
                 warnings += 1
                 restriction_warnings += "restriction" in line.casefold()
+    fast_passes = 0
     with matsim_log.open(encoding="utf-8", errors="replace") as stream:
         for line in stream:
+            if line.startswith("SUMO_SCC "):
+                fast_passes += 1
             if line.startswith("SUMO_IMPORT_CLEANER "):
+                if bool(fast_passes) != fast_cleaner:
+                    raise ValueError(f"Unexpected SUMO network cleaner; see {matsim_log}")
                 removed, changed_modes = map(int, line.split()[1:])
                 return {
+                    **({"fast_cleaner_passes": fast_passes} if fast_cleaner else {}),
                     "netconvert_warnings": warnings,
                     "netconvert_restriction_warnings": restriction_warnings,
                     "matsim_cleaner_removed_links": removed,

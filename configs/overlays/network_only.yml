@@ -1,0 +1,31 @@
+# Use with configs/base_bs.yml. This target stops after mapping the timetable.
+# Copy this file locally for another builder and use a separate working directory.
+working_directory: eqasim-data/cache_bs_network
+run:
+  - matsim.scenario.supply.processed
+config:
+  sampling_rate: 1.0
+  output_path: eqasim-data/output_bs_network
+  analysis_working_directory: eqasim-data/cache_bs_network
+  output_prefix: braunschweig_network_
+  cache_share_enabled: false
+  cache_share_export: false
+  road_network_builder: pt2matsim  # pt2matsim or sumo
+  osm_road_enrichment: true       # required for sumo
+  car_max_freespeed_kmh: 130.0   # null disables the cap
+  export_detailed_network: false
+  pt2matsim_bus_precheck: true    # false uses the original mapper
+  matsim_threads: 28
+
+  # SUMO only. The native comparison uses native and false for the first two keys.
+  sumo_network_params: berlin
+  sumo_hbs_capacity: true
+  sumo_drop_bike_only_links: true
+  sumo_fast_network_cleaner: true
+  sumo_optimize_io: true
+  sumo_repair_curvature: true
+  sumo_binary: netconvert
+  # Set both paths and the ordered classpath before selecting SUMO.
+  # See docs/codebase/notes/sumo-road-network.md for a complete example.
+  sumo_type_files: null
+  sumo_matsim_classpath: null

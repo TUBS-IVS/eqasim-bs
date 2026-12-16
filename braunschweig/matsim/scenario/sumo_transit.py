@@ -15,6 +15,9 @@ from braunschweig.matsim.scenario.osm_road_source import _xml_records
 
 
 _LOG = logging.getLogger(__name__)
+# pt2matsim v22.3 reuses existing pt_<stop ID> links as artificial stops.
+# Keep both the physical links and their dedicated nodes outside that namespace.
+SUPPLEMENT_PREFIX = "supplement_"
 _ORIGINAL = {"from": "sumo:origFrom", "to": "sumo:origTo"}
 _TRACK = {"tram": "tram", "rail": "rail", "light_rail": "rail", "subway": "subway"}
 
@@ -227,8 +230,9 @@ def _joined_chain(span, endpoints, forward, edges, members):
     return [edge for _, edge in parts]
 
 
-def compose(*, road_path: Path, pt_path: Path, output_path: Path, sumo_path: Path | None = None) -> dict:
-    """Retain the corrected road graph, including authoritative bus prohibitions."""
+def compose(*, road_path: Path, pt_path: Path, output_path: Path, sumo_path: Path | None = None,
+            removed_bike_links: set[str] | None = None) -> dict:
+    """Compose on all roads. Supply an empty set to omit and audit bike-only links at export."""
     if output_path.resolve() in {road_path.resolve(), pt_path.resolve()}:
         raise ValueError("Transit composition requires a separate output file")
     tracks, shared, connectors = _candidates(pt_path)
@@ -257,6 +261,9 @@ def compose(*, road_path: Path, pt_path: Path, output_path: Path, sumo_path: Pat
     track_nodes = {}
     matched = defaultdict(list)
     directed = defaultdict(list)
+    bike_nodes, other_nodes = set(), set()
+    if removed_bike_links:
+        raise ValueError("Expected an empty set for removed bike links")
     for link in _xml_records(road_path, "network", {2: {"node", "link"}}):
         if link.tag == "node":
             for original in joined.get(link.attrib["id"], ()):
@@ -266,6 +273,12 @@ def compose(*, road_path: Path, pt_path: Path, output_path: Path, sumo_path: Pat
             continue
         counts["road_links"] += 1
         modes = _modes(link)
+        if removed_bike_links is not None:
+            if modes == {"bike"}:
+                removed_bike_links.add(link.attrib["id"])
+                bike_nodes.update((link.attrib["from"], link.attrib["to"]))
+            else:
+                other_nodes.update((link.attrib["from"], link.attrib["to"]))
         for side, name in _ORIGINAL.items():
             routing = link.attrib[side]
             original = _attr(link, name) or routing
@@ -384,7 +397,7 @@ def compose(*, road_path: Path, pt_path: Path, output_path: Path, sumo_path: Pat
             original = link.attrib[side]
             routing = track_nodes.get((link.get("modes"), original))
             if routing is None:
-                routing = "pt_rail_" + original
+                routing = SUPPLEMENT_PREFIX + "rail_" + original
                 new_nodes[routing] = original
             _bind(link, side, routing)
 
@@ -393,7 +406,17 @@ def compose(*, road_path: Path, pt_path: Path, output_path: Path, sumo_path: Pat
         else:
             separate.append(link)
     counts["track_links_added"] = len(separate)
-    _write(road_path, pt_path, output_path, shared_links, new_nodes, separate + added)
+    additions = separate + added
+    if removed_bike_links is not None:
+        # A bike-only road may have gained a tram or rail mode during composition.
+        # Keep the endpoints of every supplement, including bus-only approaches.
+        removed_bike_links.difference_update(shared_links)
+        bike_nodes.difference_update(other_nodes, track_nodes.values())
+        bike_nodes.difference_update(link.attrib[side] for link in additions for side in _ORIGINAL)
+        counts["bike_only_links_removed"] = len(removed_bike_links)
+        counts["bike_only_nodes_removed"] = len(bike_nodes)
+    _write(road_path, pt_path, output_path, shared_links, new_nodes, additions,
+           removed_bike_links or set(), bike_nodes)
     if (counts["shared_track_unresolved"] or counts["tram_links_unresolved"]
             or counts["bus_connectors_unresolved"] or counts["bus_connectors_unattached"]):
         _LOG.warning("Incomplete PT infrastructure on SUMO roads: %s", dict(counts))
@@ -406,11 +429,11 @@ def _track_node(nodes, mode, original, routing):
         raise ValueError(f"Ambiguous {mode} attachment for OSM node {original}")
 
 
-def _write(road_path, pt_path, output_path, shared_links, new_nodes, additions):
+def _write(road_path, pt_path, output_path, shared_links, new_nodes, additions, removed_links, removed_nodes):
     """Stream native sections and attributes, keeping one link start per line for the cap."""
     extra_ids = set()
     for link in additions:
-        key = "pt_" + link.attrib["id"]
+        key = SUPPLEMENT_PREFIX + link.attrib["id"]
         if key in extra_ids:
             raise ValueError(f"Duplicate PT link ID {key!r}")
         extra_ids.add(key)
@@ -461,5 +484,7 @@ def _write(road_path, pt_path, output_path, shared_links, new_nodes, additions):
                     raise ValueError(f"PT {element.tag} ID collides with SUMO: {key!r}")
                 if element.tag == "link" and key in shared_links:
                     _share_track(element, shared_links[key])
-                emit(element)
+                if not ((element.tag == "node" and key in removed_nodes)
+                        or (element.tag == "link" and key in removed_links)):
+                    emit(element)
                 parents[-1].remove(element)

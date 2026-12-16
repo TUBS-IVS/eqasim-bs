@@ -467,6 +467,9 @@ python -m braunschweig.documentation check   # registries, config, DAG, docs
 
 The default road builder is pt2matsim with directed OSM corrections. To use SUMO
 roads with the same GTFS mapping, see [Selecting SUMO roads](docs/codebase/notes/sumo-road-network.md).
+To build only the network and mapped timetable, run
+`python scripts/run_synpp.py configs/base_bs.yml configs/overlays/network_only.yml`.
+The [network overlay](configs/overlays/network_only.yml) lists the switches for both builders.
 
 **Canonical (composed) configuration** — a fixed feature base plus a thin
 per-scale overlay; every feature flag lives exactly once in the base

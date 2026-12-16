@@ -1,6 +1,8 @@
 """Project SUMO movement features onto the surviving directed road links."""
 
+import math
 from collections import Counter, defaultdict
+from itertools import pairwise
 
 from braunschweig.matsim.scenario.osm_road_source import _xml_records
 
@@ -78,7 +80,33 @@ def _priority_features(incoming):
                         is_merging_into=_HIGHWAY_LEVELS[ordered[0] - 1][0] if ordered[0] < level else "")
 
 
-def read_updates(path, roads, faster_lanes):
+def _recover_curvature(key, shape, length_m):
+    """Reproduce MATSim 2026w12 calcCurvature in gon/km for a proven acos overflow."""
+    error = f"Cannot recover SUMO curvature for link {key!r} from its edge shape"
+    try:
+        points = [tuple(map(float, xy.split(","))) for xy in shape.split()]
+        vectors = [(u - x, v - y) for (x, y), (u, v) in pairwise(points)]
+    except ValueError as exc:
+        raise ValueError(error) from exc
+    recovered = False
+    gon = 0.0
+    for (x, y), (u, v) in pairwise(vectors):
+        scale = math.sqrt(x * x + y * y) * math.sqrt(u * u + v * v)
+        if not math.isfinite(scale) or scale <= 0:
+            raise ValueError(error)
+        cosine = (x * u + y * v) / scale
+        if not math.isfinite(cosine) or abs(cosine) > 1 + 4 * math.ulp(1.0):
+            raise ValueError(error)
+        if abs(cosine) > 1:
+            cosine = math.copysign(1.0, cosine)
+            recovered = True
+        gon += math.degrees(math.acos(cosine)) / 360 * 400
+    if not recovered:
+        raise ValueError(error)
+    return gon / (length_m / 1000)
+
+
+def read_updates(path, roads, faster_lanes, nan_lengths):
     """Return successor maxima and features affected by removals in the SUMO graph."""
     removed = {key for key, road in roads.items() if not road.modes}
     removed_incoming = {roads[key].to_node for key in removed}
@@ -87,10 +115,13 @@ def read_updates(path, roads, faster_lanes):
     connections = defaultdict(list)
     changed_junctions = set()
     maxima = {}
+    updates = defaultdict(dict)
     for element in _xml_records(path, "net", {1: {"edge", "junction", "connection"}}):
         if element.tag == "edge":
             key = element.attrib["id"]
             road = roads[key]
+            if road.modes and key in nan_lengths:
+                updates[key]["curvature"] = _recover_curvature(key, element.get("shape", ""), nan_lengths[key])
             if road.modes and road.to_node in removed_incoming:
                 highway = element.get("type", "").removeprefix("highway.")
                 incoming[road.to_node][key] = highway
@@ -116,7 +147,6 @@ def read_updates(path, roads, faster_lanes):
                 maximum = other.allowed_ms if other.explicit_speed else faster_lanes.get(target, other.allowed_ms)
                 maxima[source] = max(lanes, other.lanes), max(speed, maximum)
 
-    updates = defaultdict(dict)
     for node in changed_junctions:
         for key, features in _movement_features(node, matrices.get(node), connections[node], removed):
             updates[key].update(features)

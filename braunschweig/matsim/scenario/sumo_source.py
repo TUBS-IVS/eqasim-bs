@@ -231,12 +231,13 @@ def _annotate_link(link, edge):
         add("sumo:origTo", end, "Long")
 
 
-def annotate(*, osm_path: Path, sumo_path: Path, network_path: Path, output_path: Path) -> dict:
+def annotate(*, osm_path: Path, sumo_path: Path, network_path: Path, output_path: Path,
+             osm_source=None, compresslevel=9) -> dict:
     """Write the native MATSim graph with directed source evidence and SUMO bus access."""
     if output_path.resolve() in {path.resolve() for path in (osm_path, sumo_path, network_path)}:
         raise ValueError("SUMO annotation requires a separate output file")
     edges, members, retained = _read_edges(sumo_path)
-    _bind(edges, members, retained, read_osm_source(osm_path))
+    _bind(edges, members, retained, osm_source if osm_source is not None else read_osm_source(osm_path))
     total = len(edges)
     counts = Counter(links_seen=total, resolved_links=0, unresolved_links=0, joined_links=0,
                      junction_membership_links=0, bus_allowed_links=0)
@@ -265,7 +266,7 @@ def annotate(*, osm_path: Path, sumo_path: Path, network_path: Path, output_path
 
     with ExitStack() as stack:
         source = stack.enter_context(gzip.open(network_path, "rb"))
-        _rewrite_links(source, _gzip_writer(stack, output_path), transform)
+        _rewrite_links(source, _gzip_writer(stack, output_path, compresslevel), transform)
     if edges:
         raise ValueError(f"Native MATSim network lacks {len(edges)} SUMO edges, including {next(iter(edges))!r}")
     if reasons:

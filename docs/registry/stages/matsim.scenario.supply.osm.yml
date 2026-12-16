@@ -4,7 +4,9 @@ layer: matsim
 description: >-
   Build roads with pt2matsim (default) or SUMO. With SUMO, apply directed OSM corrections
   before the optional Berlin predictors and HBS capacity reductions, add transit infrastructure
-  and apply the configured car free-speed cap before mapping transit.
+  and by default omit bike-only links and their orphaned nodes at export. Apply the configured
+  car free-speed cap before mapping transit. The SUMO transit supplement uses
+  supplement_ IDs so physical links stay distinct from artificial pt_ stop links.
 lineage:
   type: extended
   upstream: null
@@ -12,7 +14,11 @@ lineage:
     Inherited eqasim stage with regional inputs and configuration. Writes the network network.xml.gz,
     an aggregate supply_osm_report.json and, with enrichment enabled, a directed-link audit
     supply_osm_links.jsonl.gz. The SUMO option retains the native network, feature tables, junction
-    joins and logs for comparison. Both builders use the same cleaned OSM and downstream mapper.
+    joins and logs for comparison. Its optional fast component search runs only in the converter
+    JVM. The SUMO builder can overlap the two independent OSM readers, reuse one
+    in-memory OSM source and compress intermediate files at a lower level.
+    Record repaired curvature counts in feature_changes and keep the raw table intact.
+    Both builders use the same cleaned OSM and downstream mapper.
 code:
 - matsim/scenario/supply/osm.py
 - braunschweig/matsim/scenario/network_speed_cap.py
@@ -21,6 +27,7 @@ code:
 - braunschweig/matsim/scenario/sumo_network.py
 - braunschweig/matsim/scenario/sumo_import.py
 - braunschweig/matsim/scenario/ConvertSumoNetwork.java
+- braunschweig/matsim/scenario/MultimodalNetworkCleaner.java
 - braunschweig/matsim/scenario/sumo_source.py
 - braunschweig/matsim/scenario/sumo_roads.py
 - braunschweig/matsim/scenario/sumo_features.py

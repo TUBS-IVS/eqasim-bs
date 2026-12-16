@@ -13,12 +13,24 @@ from zipfile import ZipFile
 import pytest
 from synpp.pipeline import ConfigurationContext, ValidateContext
 
+from braunschweig import config_compose
 from matsim.scenario.supply import osm
 
 
 _SUMO_MODULE = "braunschweig.matsim.scenario.sumo_network"
 _OSM_DIRECTED_CONVERTER = "tools/pt2matsim/DirectedOsmNetworkConverter.java"
 _JAVA_PACKAGE = "org/matsim/application/prepare/network"
+
+
+def test_network_overlay_stops_after_mapping_and_keeps_production_builder():
+    configs = Path(__file__).resolve().parents[1] / "configs"
+    merged = config_compose.compose(configs / "base_bs.yml", configs / "overlays/network_only.yml")
+    assert merged["run"] == ["matsim.scenario.supply.processed"]
+    options = merged["config"]
+    assert options["road_network_builder"] == "pt2matsim"
+    assert options["pt2matsim_bus_precheck"] is True
+    assert options["cache_share_export"] is False
+    assert options["analysis_working_directory"] == merged["working_directory"]
 
 
 class _StageContext(ValidateContext):
@@ -71,6 +83,9 @@ def test_default_ignores_sumo_tools_and_source_token(tmp_path, monkeypatch):
     monkeypatch.setitem(sys.modules, _SUMO_MODULE, None)
     legacy = _context(tmp_path, {"osm_road_enrichment": False})
     unused = _context(tmp_path, {"osm_road_enrichment": False, "sumo_binary": "missing",
+                                 "sumo_fast_network_cleaner": "unused",
+                                 "sumo_optimize_io": "unused",
+                                 "sumo_drop_bike_only_links": False,
                                  "sumo_matsim_classpath": ["missing.jar"]})
     assert legacy.config("road_network_builder") == "pt2matsim"
     assert legacy.required_config == unused.required_config
@@ -82,6 +97,10 @@ def test_default_ignores_sumo_tools_and_source_token(tmp_path, monkeypatch):
     ({"osm_road_enrichment": False}, "osm_road_enrichment"),
     ({"sumo_network_params": "other"}, "sumo_network_params"),
     ({"sumo_hbs_capacity": "false"}, "sumo_hbs_capacity"),
+    ({"sumo_drop_bike_only_links": "false"}, "sumo_drop_bike_only_links"),
+    ({"sumo_fast_network_cleaner": "false"}, "sumo_fast_network_cleaner"),
+    ({"sumo_optimize_io": "false"}, "sumo_optimize_io"),
+    ({"sumo_repair_curvature": "false"}, "sumo_repair_curvature"),
     ({"sumo_binary": "missing-netconvert"}, "sumo_binary"),
     ({"sumo_type_files": ["only-one.xml"]}, "sumo_type_files"),
     ({"sumo_type_files": ["missing.xml", "missing-too.xml"]}, "sumo_type_files"),
@@ -120,7 +139,26 @@ def test_sumo_token_tracks_replaced_inputs(tmp_path, sumo_options, monkeypatch):
         initial = current
 
 
-def test_sumo_path_uses_directed_source_and_caps_sumo_output(tmp_path, sumo_options, monkeypatch):
+def test_sumo_bike_filter_is_in_the_sumo_cache_key(tmp_path, sumo_options):
+    default = _context(tmp_path, sumo_options)
+    full = _context(tmp_path, {**sumo_options, "sumo_drop_bike_only_links": False})
+    assert default.config("sumo_drop_bike_only_links") is True
+    assert osm.sumo_config.settings(full).drop_bike_only_links is False
+    assert default.required_config != full.required_config
+
+
+def test_sumo_cleaner_switch_changes_cache_and_defaults_to_fast(tmp_path, sumo_options):
+    default = _context(tmp_path, sumo_options)
+    original = _context(tmp_path, {**sumo_options, "sumo_fast_network_cleaner": False})
+    assert osm.sumo_config.settings(default).fast_cleaner is True
+    assert osm.sumo_config.settings(original).fast_cleaner is False
+    assert default.required_config != original.required_config
+
+
+@pytest.mark.parametrize("optimized", [True, False])
+def test_sumo_path_uses_directed_source_and_caps_sumo_output(tmp_path, sumo_options, monkeypatch, optimized):
+    if not optimized:
+        sumo_options["sumo_optimize_io"] = False
     context = _context(tmp_path, sumo_options)
 
     def run_pt2matsim(context, command, arguments):
@@ -138,7 +176,12 @@ def test_sumo_path_uses_directed_source_and_caps_sumo_output(tmp_path, sumo_opti
             assert Path(command) == tmp_path / _OSM_DIRECTED_CONVERTER
             (tmp_path / "network_pt2matsim.xml.gz").write_bytes(b"directed source")
 
-    def build(context, settings, osm_path, config_path, reference, output, audit_path, cap_kmh, crs):
+    def build(context, settings, osm_path, config_path, reference, output, audit_path, cap_kmh, crs, *, run_pt):
+        assert settings.optimize_io is optimized
+        assert (run_pt is not None) is optimized
+        if optimized:
+            assert not reference.exists()
+            run_pt()
         assert osm_path == tmp_path / "cleaned/output.osm.gz"
         assert config_path == tmp_path / "config.xml"
         assert reference.read_bytes() == b"directed source"
@@ -146,6 +189,7 @@ def test_sumo_path_uses_directed_source_and_caps_sumo_output(tmp_path, sumo_opti
         assert audit_path == tmp_path / "supply_osm_links.jsonl.gz"
         assert cap_kmh == 130 and crs == "EPSG:25832"
         assert settings.params == "native" and settings.hbs is False
+        assert settings.drop_bike_only_links is True
         assert Path(settings.binary) == Path(sumo_options["sumo_binary"])
         assert tuple(settings.type_files) == tuple(sumo_options["sumo_type_files"])
         assert settings.classpath.split(os.pathsep) == sumo_options["sumo_matsim_classpath"]
@@ -167,6 +211,10 @@ def test_sumo_path_uses_directed_source_and_caps_sumo_output(tmp_path, sumo_opti
     assert not (tmp_path / "network_pt2matsim.xml.gz").exists()
     report = json.loads((tmp_path / "supply_osm_report.json").read_text(encoding="utf-8"))
     assert report["road_network_builder"] == "sumo"
+    assert report["sumo_drop_bike_only_links"] is True
+    assert report["sumo_fast_network_cleaner"] is True
+    assert report["sumo_optimize_io"] is optimized
+    assert report["sumo_repair_curvature"] is True
     assert report["sumo_network_params"] == "native" and report["sumo_hbs_capacity"] is False
     assert report["car_links_capped"] == 1
     assert report["sumo"] == {"test": 1}

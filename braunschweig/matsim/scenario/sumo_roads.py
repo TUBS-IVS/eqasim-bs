@@ -13,6 +13,7 @@ from pathlib import Path
 from braunschweig.matsim.scenario import osm_road_attributes as attributes
 from braunschweig.matsim.scenario import osm_road_source, sumo_restrictions, sumo_turns
 from braunschweig.matsim.scenario.network_speed_cap import ROAD_MODES
+from braunschweig.matsim.scenario.sumo_transit import SUPPLEMENT_PREFIX
 
 
 _ATTRIBUTE = "attributes/attribute[@name='{}']"
@@ -196,7 +197,7 @@ def _write_network(network_path, output_path, roads, bans, counts):
         attributes._rewrite_links(source, attributes._gzip_writer(stack, output_path), transform)
 
 
-def _write_features(path, output_path, roads, faster_lanes):
+def _write_features(path, output_path, roads, faster_lanes, *, repair_curvature=True):
     """Keep the upstream SumoNetworkFeatureExtractor units, bounds and dead-end defaults."""
     from braunschweig.matsim.scenario import sumo_features
 
@@ -213,7 +214,18 @@ def _write_features(path, output_path, roads, faster_lanes):
         required = {"linkId", "num_lanes", "speed", "junction_inc_lanes", "change_speed", "change_num_lanes"}
         if not required <= set(header) or len(header) != len(set(header)):
             raise ValueError(f"Invalid SUMO feature header in {path}")
-        maxima, topology = sumo_features.read_updates(path.with_name("sumo.net.xml"), roads, faster_lanes)
+        # Keep only affected IDs so the existing SUMO XML pass can use their original shapes.
+        nan_lengths = {}
+        if repair_curvature and "curvature" in header and "length" in header:
+            curve, length, key_id = map(header.index, ("curvature", "length", "linkId"))
+            for fields in csv.reader(source, strict=True):
+                if len(fields) == len(header) and fields[curve] == "NaN":
+                    key = fields[key_id]
+                    nan_lengths[key] = _positive(fields[length], "feature length", key)
+            source.seek(0)
+            reader = csv.DictReader(source, strict=True)
+        maxima, topology = sumo_features.read_updates(path.with_name("sumo.net.xml"), roads, faster_lanes,
+                                                       nan_lengths)
         writer = csv.DictWriter(attributes._gzip_writer(stack, output_path), header, lineterminator="\n")
         writer.writeheader()
         for row in reader:
@@ -231,6 +243,8 @@ def _write_features(path, output_path, roads, faster_lanes):
                            change_num_lanes=max(-3, min(3, lanes - road.lanes)),
                            change_speed=speed - road.allowed_ms)
             updates.update(topology.get(key, {}))
+            if key in nan_lengths and "curvature" not in updates:
+                raise ValueError(f"Missing SUMO curvature geometry for {key!r}")
             if road.explicit_speed:
                 updates["speed"] = max(_MIN_FEATURE_SPEED_MS, road.allowed_ms)
             for field, value in updates.items():
@@ -243,18 +257,22 @@ def _write_features(path, output_path, roads, faster_lanes):
             writer.writerow(row)
     if missing := roads.keys() - seen:
         raise ValueError(f"Missing SUMO features for {len(missing)} links: {sorted(missing)[:5]}")
+    if changed["curvature"]:
+        logging.getLogger(__name__).warning("Recovered SUMO curvature after acos roundoff on %d/%d feature rows",
+                                            changed["curvature"], len(seen))
     return dict(changed)
 
 
 def prepare(*, osm_path: Path, config_path: Path, network_path: Path, features_path: Path, output_path: Path,
-            output_features_path: Path, audit_path: Path) -> dict:
+            output_features_path: Path, audit_path: Path, osm_source=None, compresslevel=9,
+            repair_curvature=True) -> dict:
     """Apply static OSM evidence once. The native CSV and sumo.net.xml share a directory."""
     sumo_path = features_path.with_name("sumo.net.xml")
     _check_outputs((osm_path, config_path, network_path, features_path, sumo_path),
                    (output_path, output_features_path, audit_path))
     classes = attributes.read_class_defaults(config_path)
     denied, faster_lanes = _lane_evidence(sumo_path)
-    source = osm_road_source.read_osm_source(osm_path)
+    source = osm_source if osm_source is not None else osm_road_source.read_osm_source(osm_path)
     roads = {}
     counts = Counter(derived_road_links=0, legacy_road_links=0, road_links_with_unresolved_values=0,
                      removed_links=0, links_with_conditional_tags=0)
@@ -264,9 +282,9 @@ def prepare(*, osm_path: Path, config_path: Path, network_path: Path, features_p
     reasons = Counter()
     changes = Counter()
     with ExitStack() as stack:
-        audit = attributes._gzip_writer(stack, audit_path)
-        bindings = stack.enter_context(closing(osm_road_source.iter_link_sources(source, network_path)))
-        for link, binding in zip(_links(network_path), bindings, strict=True):
+        audit = attributes._gzip_writer(stack, audit_path, compresslevel)
+        bindings = stack.enter_context(closing(osm_road_source.iter_links_with_sources(source, network_path)))
+        for link, binding in bindings:
             key = binding.link_id
             if not key or key != link.get("id") or key in roads:
                 raise ValueError(f"Duplicate or inconsistent SUMO link identity {key!r}")
@@ -320,7 +338,8 @@ def prepare(*, osm_path: Path, config_path: Path, network_path: Path, features_p
     total = counts["road_links_seen"] = len(roads) - counts["non_road_links"]
     counts["obsolete_turn_restrictions"] = 0
     _write_network(network_path, output_path, roads, bans, counts)
-    feature_changes = _write_features(features_path, output_features_path, roads, faster_lanes)
+    feature_changes = _write_features(features_path, output_features_path, roads, faster_lanes,
+                                      repair_curvature=repair_curvature)
     shares = {key: counts[key] / total if total else None for key in (
         "derived_road_links", "legacy_road_links", "road_links_with_unresolved_values")}
     if reasons:
@@ -347,7 +366,7 @@ def _combined_roads(path):
         if not modes:
             raise ValueError(f"Combined network link {key!r} has no modes")
         if (link.findtext(_ATTRIBUTE.format("sumo:sourceStatus")) == "not_road"
-                or key.startswith("pt_") and modes <= {"rail", "tram", "subway", "pt"}):
+                or key.startswith(SUPPLEMENT_PREFIX) and modes <= {"rail", "tram", "subway", "pt"}):
             continue
         if key in roads:
             raise ValueError(f"Duplicate combined road link {key!r}")
@@ -369,7 +388,7 @@ def _complete_row(row, road, cap_ms, counts):
             "osm_way_id", "start_index", "end_index", "start_osm_node", "end_osm_node"))
         if identity != road.identity:
             raise ValueError(f"Combined network changed directed OSM source on {key!r}")
-    if not key.startswith("pt_") and (source["from_node"], source["to_node"]) != (road.start, road.end):
+    if not key.startswith(SUPPLEMENT_PREFIX) and (source["from_node"], source["to_node"]) != (road.start, road.end):
         raise ValueError(f"Combined network changed SUMO endpoints on {key!r}")
     source.update(from_node=road.start, to_node=road.end)
     values = road.values
@@ -394,7 +413,7 @@ def _complete_row(row, road, cap_ms, counts):
 
 
 def finalize(*, network_path: Path, draft_path: Path, pt_audit_path: Path, audit_path: Path,
-             cap_kmh: float | None) -> dict:
+             cap_kmh: float | None, removed_bike_links: set[str] | None = None) -> dict:
     """Bind the final audit to actual parameter outputs. The supply stage applies the cap once."""
     _check_outputs((network_path, draft_path, pt_audit_path), (audit_path,))
     if cap_kmh is not None and (not math.isfinite(cap_kmh) or cap_kmh <= 0):
@@ -404,7 +423,7 @@ def finalize(*, network_path: Path, draft_path: Path, pt_audit_path: Path, audit
     counts = Counter(road_links=len(roads), supplemental_links=0, removed_links=0, capped_links=0)
     with ExitStack() as stack:
         audit = attributes._gzip_writer(stack, audit_path)
-        for path, prefix in ((draft_path, ""), (pt_audit_path, "pt_")):
+        for path, prefix in ((draft_path, ""), (pt_audit_path, SUPPLEMENT_PREFIX)):
             if prefix and not roads:
                 break
             with gzip.open(path, "rt", encoding="utf-8") as stream:
@@ -414,6 +433,12 @@ def finalize(*, network_path: Path, draft_path: Path, pt_audit_path: Path, audit
                     if prefix and key not in roads:
                         continue
                     row["link_id"] = key
+                    if not prefix and removed_bike_links and key in removed_bike_links:
+                        if row.get("removed") or _modes(row["after"]["modes"]) != {"bike"}:
+                            raise ValueError(f"Unexpected bike-only removal of {key!r}")
+                        row.update(removed=True, removal_reason="bike_only", modes_before_composition="bike")
+                        row["after"]["modes"] = ""
+                        counts["bike_only_links_removed"] += 1
                     if row.get("removed"):
                         if key in roads:
                             raise ValueError(f"Removed link {key!r} survived composition")

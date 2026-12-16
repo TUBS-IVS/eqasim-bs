@@ -15,6 +15,40 @@ share the road link. Check the mapped routes themselves because artificial links
 a missing permission or missing track. A mapped route alone does not model queue delays in
 the schedule-based transit engine.
 
+Braunschweig routes bicycle trips using a distance factor and a fixed speed. Keep cycling
+links through the SUMO import, junction feature calculation, parameter prediction and transit
+composition. By default omit links serving only `bike` at export and remove the nodes they
+orphan. Set `sumo_drop_bike_only_links: false` to retain the complete graph. This preserves
+mixed-use links and the model inputs used for speed and capacity.
+
+Use the import-local `sumo_fast_network_cleaner` by default. MATSim still constructs
+the graph encoding turn restrictions. On that graph, compute strongly connected
+components once per pass and preserve MATSim's link-count and tie-breaking rules.
+The stock cleaner can repeat a full traversal for each one-way link between components.
+Keep the original JAR path available for comparison. Restrict the replacement to the
+SUMO conversion JVM and recheck equivalence when upgrading MATSim.
+
+The SUMO builder can run netconvert alongside the independent pt2matsim OSM
+conversion. Wait for both before starting the next JVM. Share the parsed OSM
+snapshot only within one stage execution and use faster compression for
+temporary files. Keep this choice under `sumo_optimize_io` so serial operation
+remains available independently of the turn-aware cleaner.
+
+Use the same configurable directed bus reachability precheck for both road
+builders. Skip only searches where a path would contradict reachability from
+or to the selected hub. Keep the original mapper main class and a single JAR.
+In a regional replay the separate launcher changed 684 bus routes and an
+extra classpath entry changed 820. A private copy of the single JAR preserved
+the 13,849 route paths, stop assignments and departures in that comparison.
+Set `pt2matsim_bus_precheck` to false for an unmodified mapper or a frozen
+JAR without the original router source.
+
+Retain the native features as evidence. For an undefined curvature caused by
+roundoff at the boundary of the inverse cosine, recover the model input from
+the same edge shape and length using the extractor's formula. Report each
+affected row in aggregate. The optional correction leaves predictor code and
+HBS eligibility unchanged. Unexplained non-finite model inputs remain errors.
+
 ## Model assumptions
 
 The Berlin variant uses the original [Berlin road predictors](https://github.com/matsim-scenarios/matsim-berlin/tree/a6e466c68f94cceb0a1e4f6bc2a7f798233e69b2/src/main/java/org/matsim/prepare/network)

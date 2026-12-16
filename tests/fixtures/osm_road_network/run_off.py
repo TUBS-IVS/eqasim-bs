@@ -27,6 +27,7 @@ GTFS_STAGE = "matsim.scenario.supply.gtfs"
 LINK_MODES = re.compile(rb'(<link\b[^>]*\bmodes=")([^"]+)(")')
 OPTIONS = {
     "osm_road_enrichment": False,
+    "pt2matsim_bus_precheck": False,
     "data_path": str(FIXTURE),
     "gtfs_date": "20261208",
     supply_gtfs.KEY_NEXT_DAY_HOURS: 6,

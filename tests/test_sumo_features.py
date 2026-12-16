@@ -6,6 +6,34 @@ import pytest
 from braunschweig.matsim.scenario import sumo_roads
 
 
+def test_nan_curvature_uses_only_proven_acos_roundoff(tmp_path):
+    # SUMO edge -1025634382#0. The second angle has a cosine of 1.0000000000000002.
+    shape = ("95495.50,220331.11 95494.05,220332.72 95483.00,220346.72 95471.95,220360.72 "
+             "95421.98,220430.30 95419.88,220434.86 95418.99,220439.57 95419.02,220443.89 "
+             "95419.64,220448.43")
+    net = tmp_path / "sumo.net.xml"
+    net.write_text(f'<net><edge id="A" shape="{shape}"/><edge id="B"/></net>')
+    roads = {key: sumo_roads._Road(key, "car", 1, 1200, 15, 15, False) for key in ("A", "B")}
+    source, target = tmp_path / "native.csv.gz", tmp_path / "model.csv.gz"
+    rows = ("linkId,num_lanes,speed,junction_inc_lanes,change_speed,change_num_lanes,length,curvature\n"
+            "A,1,15,1,0,0,142.2,NaN\nB,1,15,1,0,0,80,4.50\n")
+    with gzip.open(source, "wt", encoding="utf-8", newline="") as stream:
+        stream.write(rows)
+    assert sumo_roads._write_features(source, target, roads, {}, repair_curvature=False) == {}
+    assert gzip.decompress(target.read_bytes()) == rows.encode()
+    assert sumo_roads._write_features(source, target, roads, {}) == {"curvature": 1}
+    with gzip.open(target, "rt", encoding="utf-8") as stream:
+        first, second = csv.DictReader(stream)
+    # Independent sum of atan2 angles is 55.3147747 gon over 142.2 m.
+    assert float(first["curvature"]) == pytest.approx(388.9927895, abs=1e-5)
+    assert second["curvature"] == "4.50"
+    assert gzip.decompress(source.read_bytes()) == rows.encode()
+    for bad in ("0,0 1,0 1,1", "0,0 0,0 1,1", "", "1,2 NaN,3 4,5"):
+        net.write_text(f'<net><edge id="A" shape="{bad}"/><edge id="B"/></net>')
+        with pytest.raises(ValueError, match="curvature.*A"):
+            sumo_roads._write_features(source, target, roads, {})
+
+
 def test_closed_roads_are_removed_from_movement_and_conflict_features(tmp_path):
     # SUMO numbers requests in incLanes order, then by connection within each lane.
     # The XML connection records below deliberately start with edge A instead of B.

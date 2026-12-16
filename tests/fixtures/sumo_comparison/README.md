@@ -23,6 +23,7 @@ tests.
 | Variable | Value |
 | --- | --- |
 | `OSM_ROAD_TEST_PT2MATSIM_JAR` | pt2matsim 22.3 shaded JAR |
+| `OSM_ROAD_TEST_PT2MATSIM_ROUTER` | Optional path to v22.3 `ScheduleRoutersStandard.java` for the accelerated mapper test in `test_sumo_transit.py`. The frozen four-variant comparison uses the unmodified mapper. |
 | `OSM_ROAD_TEST_EQASIM_JAR` | Braunschweig 2.3.1 JAR |
 | `OSM_ROAD_TEST_EQASIM_SOURCE` | eqasim-java-bs checkout with the directed OSM converter source |
 | `SUMO_HOME` | SUMO installation containing the standard and UrbanDe typemaps in `data/typemap` |

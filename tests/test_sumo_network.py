@@ -14,7 +14,7 @@ def test_detailed_export_retains_native_shapes_and_namespaces_pt_links(tmp_path)
     native = tmp_path / "sumo-native-linkGeometries.csv"
     detailed = tmp_path / "detailed_network.csv"
     with gzip.open(network, "wt", encoding="utf-8") as stream:
-        stream.write('<network><links><link id="1"/><link id="pt_1"/></links></network>')
+        stream.write('<network><links><link id="1"/><link id="supplement_1"/></links></network>')
     native.write_text('LinkId,Geometry\n1,"(1.0,2.0),(2.0,3.0),(4.5,6.0)"\n-2,"(1,2),(3,4)"\n',
                       encoding="utf-8")
     detailed.write_text('LinkId,Geometry\n1,"LINESTRING(4 5,6 7)"\n2,"LINESTRING(4 5,6 7)"\n',
@@ -24,7 +24,7 @@ def test_detailed_export_retains_native_shapes_and_namespaces_pt_links(tmp_path)
         assert list(csv.reader(stream)) == [
             ["LinkId", "Geometry"],
             ["1", "LINESTRING(1.0 2.0,2.0 3.0,4.5 6.0)"],
-            ["pt_1", "LINESTRING(4 5,6 7)"],
+            ["supplement_1", "LINESTRING(4 5,6 7)"],
         ]
 
 

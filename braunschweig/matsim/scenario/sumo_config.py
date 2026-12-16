@@ -14,6 +14,10 @@ SUMO = "sumo"
 ENRICHMENT_KEY = "osm_road_enrichment"
 PARAMS_KEY = "sumo_network_params"
 HBS_KEY = "sumo_hbs_capacity"
+DROP_BIKE_ONLY_KEY = "sumo_drop_bike_only_links"
+FAST_CLEANER_KEY = "sumo_fast_network_cleaner"
+OPTIMIZE_IO_KEY = "sumo_optimize_io"
+REPAIR_CURVATURE_KEY = "sumo_repair_curvature"
 BINARY_KEY = "sumo_binary"
 TYPE_FILES_KEY = "sumo_type_files"
 CLASSPATH_KEY = "sumo_matsim_classpath"
@@ -30,6 +34,10 @@ class SumoSettings:
     binary: str
     type_files: tuple[str, str]
     classpath: str
+    drop_bike_only_links: bool
+    fast_cleaner: bool
+    optimize_io: bool
+    repair_curvature: bool
 
 
 def configure(context):
@@ -37,6 +45,10 @@ def configure(context):
     if builder == SUMO:
         context.config(PARAMS_KEY, "berlin")
         context.config(HBS_KEY, True)
+        context.config(DROP_BIKE_ONLY_KEY, True)
+        context.config(FAST_CLEANER_KEY, True)
+        context.config(OPTIMIZE_IO_KEY, True)
+        context.config(REPAIR_CURVATURE_KEY, True)
         context.config(BINARY_KEY, "netconvert")
         context.config(TYPE_FILES_KEY, None)
         context.config(CLASSPATH_KEY, None)
@@ -58,6 +70,18 @@ def settings(context) -> SumoSettings | None:
     hbs = context.config(HBS_KEY)
     if not isinstance(hbs, bool):
         raise ValueError(f"{HBS_KEY} must be a boolean, got {hbs!r}")
+    drop_bike_only = context.config(DROP_BIKE_ONLY_KEY)
+    if not isinstance(drop_bike_only, bool):
+        raise ValueError(f"{DROP_BIKE_ONLY_KEY} must be a boolean, got {drop_bike_only!r}")
+    fast_cleaner = context.config(FAST_CLEANER_KEY)
+    if not isinstance(fast_cleaner, bool):
+        raise ValueError(f"{FAST_CLEANER_KEY} must be a boolean, got {fast_cleaner!r}")
+    optimize_io = context.config(OPTIMIZE_IO_KEY)
+    if not isinstance(optimize_io, bool):
+        raise ValueError(f"{OPTIMIZE_IO_KEY} must be a boolean, got {optimize_io!r}")
+    repair_curvature = context.config(REPAIR_CURVATURE_KEY)
+    if not isinstance(repair_curvature, bool):
+        raise ValueError(f"{REPAIR_CURVATURE_KEY} must be a boolean, got {repair_curvature!r}")
 
     binary = context.config(BINARY_KEY)
     if not isinstance(binary, str) or not binary.strip():
@@ -71,7 +95,8 @@ def settings(context) -> SumoSettings | None:
         raise ValueError(f"{TYPE_FILES_KEY} must list two files in order: base, then urban override")
     base, override = (_resolved_file(value, TYPE_FILES_KEY, ",") for value in type_files)
     jars = _classpath_jars(context.config(CLASSPATH_KEY), params, hbs)
-    return SumoSettings(params, hbs, str(Path(executable).resolve()), (base, override), os.pathsep.join(jars))
+    return SumoSettings(params, hbs, str(Path(executable).resolve()), (base, override),
+                        os.pathsep.join(jars), drop_bike_only, fast_cleaner, optimize_io, repair_curvature)
 
 
 def _resolved_file(value, key, separator):

@@ -16,6 +16,92 @@ The simulation and its schedule-based transit engine remain in MATSim.
 HBS can be toggled independently for either SUMO option. SUMO without enrichment is
 rejected because directed access, movements and speed changes depend on that evidence.
 
+### Map transit on either network
+
+`pt2matsim_bus_precheck: true` skips bus route searches proved impossible by
+directed connectivity. Starting at a single hub, mark nodes reachable from
+the hub and nodes able to reach it, using only links allowed by the mapping
+profile. If the hub reaches A but cannot reach B, a path from A to B cannot
+exist. The reverse search gives the symmetric test. All other queries go
+to the original router. The mapper logs the number skipped as `BUS_UNREACHABLE`.
+This counts candidate searches, not cancelled services.
+
+The mapping stage checks the stock v22.3 router source, applies the patch to
+a temporary copy and compiles it with the configured JDK. It updates a private
+copy of the shaded JAR for this invocation only. The original entry point and
+single-JAR classpath matter because alternative launchers changed tied routes
+in the regional replay. The shared runtime checkout and JAR remain unchanged.
+Set the switch to `false` for the upstream mapper, including when using a frozen
+JAR without its source checkout. Both the patch and Java source participate
+in cache validation only when enabled.
+
+### Connectivity during SUMO import
+
+`sumo_fast_network_cleaner: true` (default) uses iterative Kosaraju traversals for
+the largest strongly connected component of each mode graph. MATSim expands the
+graph for turn restrictions and restores it afterwards. A link counts only when
+its endpoints are in the same component and its modes match. The component with
+the most links wins. Equal sizes keep the first component encountered in MATSim
+link order. One-way connections between components cannot belong to a cycle.
+
+The MATSim 2026.0-2026w12 converter constructs its cleaner directly. The configured
+JDK therefore compiles a compatible `MultimodalNetworkCleaner` and the exporter
+into a temporary directory. Only the SUMO converter JVM puts that directory first
+on its classpath. Shared JARs, Berlin and HBS, transit mapping and later stages keep
+their original classpaths. The OSM stage hashes both Java sources. A compiler failure
+or a missing cleaner report fails the import. Each `SUMO_SCC` line in
+`sumo-matsim.log` records the modes, input link count, retained component size
+and elapsed milliseconds. The conversion report counts these passes.
+
+Set `sumo_fast_network_cleaner: false` for the original converter invocation. When
+changing MATSim versions, compare the two paths with the same small OSM extract
+and run the differential test in `tests/test_sumo_import.py` with
+`SUMO_MATSIM_CLASSPATH` set to the converter classpath. Check all native and final
+link records, turn sequences, geometry, feature rows and the directed audit.
+
+### OSM import and temporary files
+
+`sumo_optimize_io: true` (default) starts netconvert alongside the directed
+pt2matsim converter. Each reads the same cleaned OSM and writes separate files.
+Both must finish before the SUMO-to-MATSim JVM starts. The Python steps share
+one parsed OSM snapshot within the build and release it before running Berlin
+and HBS. The road pass associates links with OSM evidence in one XML traversal.
+The order of the two models and all turn checks stays the same.
+
+The temporary annotation, draft audit, PT supplement and model scratch files
+use gzip level 1. The hashed road input to the predictors and the published
+outputs keep their original compression. Set `sumo_optimize_io: false` for
+serial converters, separate OSM reads and standard compression. This setting
+is independent of the connectivity algorithm. When comparing performance,
+use elapsed time for the whole OSM stage. The parallel converter times overlap.
+
+### Curvature in the model feature table
+
+The pinned MATSim extractor computes absolute changes of direction in gon per
+kilometre. At collinear shape segments, rounding can put the normalised dot
+product just outside the domain of `acos`. The extractor then writes `NaN`.
+With `sumo_repair_curvature: true`, the model table recomputes only these
+missing values using the original SUMO edge shape and the extractor's length.
+Clamp a cosine to its signed endpoint only if the excursion is at most four
+floating-point spacings at one. Reject a missing or degenerate shape, an
+unexplained NaN or a larger excursion. Keep finite values and the native CSV
+unchanged. The stage records the number of replacements under
+`osm_road_enrichment.feature_changes.curvature` and logs the source row count.
+Setting the option to `false` preserves the old model table and strict HBS
+input validation, including failures on unusable curvature values.
+
+### Bike-only links
+
+For either SUMO option, `sumo_drop_bike_only_links: true` (default) omits links whose
+only remaining mode is `bike` and nodes orphaned by that removal. Set it to `false`
+to export the full graph. The filter runs after parameter prediction and transit
+composition. Shared streets keep all their modes, including cycling. Bus prohibitions
+still apply during composition and a link that gains tram access stays in the network.
+The native converter files, junction features and model inputs remain intact. This
+reduces the graph passed to the mapper without shortening the initial SUMO conversion.
+The SUMO transit report counts removed links and nodes. The directed road audit records
+`removal_reason: bike_only` on filtered road links. pt2matsim ignores this option.
+
 ## Match the Java checkout
 
 Use the turn-aware `RoadModeConnectivity` from eqasim-java-bs revision
@@ -45,6 +131,13 @@ continuity, original ends, membership of both sides of any gap in the same junct
 and access rights. Inspect `bus_connectors_blocked` separately from the geometric
 coverage count. Mode-specific timed access changes and timed lane reservations remain
 audit-only.
+
+Physical links from the transit supplement use `supplement_<link ID>`. Their
+dedicated rail nodes use `supplement_rail_<node ID>`. pt2matsim 22.3 reserves
+`pt_<stop ID>` for artificial stop links and returns an existing link with
+that ID even if it is an unrelated track. Keep physical IDs distinct in the
+network, road audit and optional geometry export. Rebuild the OSM stage and
+downstream mapping when switching from a build that used the old prefix.
 
 The transit mapper preserves the typed turn rules on surviving links. The Java
 preparation and cutter derive accessible links from the corresponding filtered MATSim
@@ -82,7 +175,8 @@ a native run. HBS is provided by the MATSim application.
 
 ## Select the builder
 
-Copy the desired scale overlay locally. Add these entries under its existing `config`
+Copy `configs/overlays/network_only.yml` for a supply-only build, or the desired
+scale overlay for a full scenario. Add these entries under its existing `config`
 mapping and adapt the file locations to the installation. Paths are resolved from the
 launch directory. Give the run its own working directory and output location.
 
@@ -92,6 +186,11 @@ config:
   osm_road_enrichment: true
   sumo_network_params: berlin
   sumo_hbs_capacity: true
+  pt2matsim_bus_precheck: true
+  sumo_drop_bike_only_links: true
+  sumo_fast_network_cleaner: true
+  sumo_optimize_io: true
+  sumo_repair_curvature: true
   sumo_binary: netconvert
   sumo_type_files:
     - /opt/sumo/data/typemap/osmNetconvert.typ.xml
