@@ -8,7 +8,8 @@ that contains it, and writes:
   - zone_top_share.csv           per zone and purpose: arrivals, top building, its share
   - top_share_summary.csv        per purpose: zones with >=500 arrivals, median/p90/max top share,
                                  zones where one building takes >=80 %
-  - escort_coords_wb_linden20.csv escort arrivals in zone 315803720 by coordinate (top 10)
+  - escort_near_kilindum.csv    escort arrivals by coordinate within 150 m of the former Kilindum point
+                                 in WB Linden 20, inside a building or not
 Usage: python dest_checks.py ACTIVITIES_GPKG BUILDINGS_GPKG OUT_DIR
 """
 import os
@@ -65,12 +66,7 @@ def main(act_path, bld_path, out_dir):
     pd.DataFrame(rows).to_csv(os.path.join(out_dir, "top_share_summary.csv"), index=False)
     zt[zt["zone_no"].isin(ZONES)].assign(zone=lambda d: d["zone_no"].map(ZONES)).to_csv(
         os.path.join(out_dir, "check_zones.csv"), index=False)
-    # escort in WB Linden 20 by coordinate (all activities, building match or not), via zone of building
-    e = j[(j["purpose"] == "escort") & (j["zone_no"] == 315803720)]
-    xy = e.geometry.apply(lambda g: f"{g.x:.1f},{g.y:.1f}")
-    xy.value_counts().head(10).rename_axis("xy").reset_index(name="arrivals").to_csv(
-        os.path.join(out_dir, "escort_coords_wb_linden20.csv"), index=False)
-    # escort arrivals within 150 m of the Kilindum point of the 5 Dec findings (606986.8, 5778849.0)
+    # all escort arrivals, inside a building or not, within 150 m of the Kilindum point of the 5 Dec findings (606986.8, 5778849.0)
     ea = j[j["purpose"] == "escort"]
     d = np.hypot(ea.geometry.x - 606986.8, ea.geometry.y - 5778849.0)
     exy = ea[d <= 150].geometry.apply(lambda g: f"{g.x:.1f},{g.y:.1f}").value_counts()

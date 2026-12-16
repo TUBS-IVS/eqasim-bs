@@ -52,27 +52,28 @@ source: 'felix: prod100_i748_joint_20261211b (run.json, run.yml, launch log, cac
 environment: Linux, conda environment eqasim (Python 3.10.10) equal to the lock files, JDK 25.
 validation:
 - metric: Shopping arrivals at the Magni kiosk and in BS Altewiek 7, before simulation
-  reference: none (comparison with prod100_cold_20261205)
+  reference: none (comparison with prod100_cold_20261205, docs/runs/artifacts/prod100-i748-joint-20261211/check_zones_20261205.csv)
   result: >-
     Kiosk 11738 to 0. Zone 13526 to 2, although release 2025c still gives the zone a retail weight of
     120 (daily) and 3365 (non-daily).
   artifact: docs/runs/artifacts/prod100-i748-joint-20261211/check_zones_20261211.csv
 - metric: Share of shopping arrivals in the ten strongest buildings, and weighted top-building share per zone
-  reference: none (comparison with prod100_cold_20261205)
+  reference: none (comparison with prod100_cold_20261205, docs/runs/artifacts/prod100-i748-joint-20261211/top_share_summary_20261205.csv and run_checks_20261205.txt)
   result: >-
     Ten strongest buildings 28.7 to 30.2 %. Top building of its zone (zones with at least 500
     arrivals) 85.6 to 85.9 % for shopping, 75.0 to 79.4 % for leisure, 70.9 to 57.4 % for escort. The
     shopping concentration itself is unchanged.
   artifact: docs/runs/artifacts/prod100-i748-joint-20261211/top_share_summary_20261211.csv
 - metric: Leisure arrivals (private visits included) at two retail boxes with few dwellings
-  reference: none (comparison with prod100_cold_20261205)
+  reference: none (comparison with prod100_cold_20261205, docs/runs/artifacts/prod100-i748-joint-20261211/sites_20261205.csv)
   result: Berliner Strasse 53 4441 to 124, Dieselstrasse 13 2694 to 5.
   artifact: docs/runs/artifacts/prod100-i748-joint-20261211/sites_20261211.csv
 - metric: Nursery places and nursery arrivals
   reference: LSN total of 56084 places in 42 units (input of the model, not independent)
   result: >-
     All 56084 places placed at 767 points. The former single point in WB Linden 20 with 4047 escort
-    arrivals receives none; three nurseries nearby receive 35, 69 and 31. 239 points hold more children
+    arrivals (escort_near_kilindum_20261205.csv) receives none; three nurseries nearby receive 35, 69
+    and 31 (escort_near_kilindum_20261211.csv). 239 points hold more children
     than places (1590 children), and the largest point holds 1004 places and 2405 escort arrivals.
     Later work on main (childcare-2026-12-15) changes the nursery capacities.
   artifact: docs/runs/artifacts/prod100-i748-joint-20261211/run_checks_20261211.txt
@@ -95,14 +96,14 @@ validation:
   reference: eqasim-data/data/braunschweig/srv/srv2023_work_time_class_by_destination.csv
   result: >-
     Late class of workers in Wolfsburg 4.68 % against 7.58 % (interval 4.84 to 11.70), below the
-    interval; 2.72 % on 5 December. Wolfsburg early and Salzgitter early and late lie inside their intervals. The survey also set the weights, so this is no independent validation.
+    interval. Wolfsburg early and Salzgitter early and late lie inside their intervals. The survey also set the weights, so this is no independent validation.
   artifact: docs/runs/artifacts/prod100-i748-joint-20261211/work_time_classes_by_destination.csv
 - metric: Registered shift points 5 to 8 (ADR-0219)
   reference: ADR-0219 bounds
   result: >-
     154 of 155 rows pass. The failed row compares the early class at the shift buildings of Klinikum
     Peine (106 of 368 persons, 28.8 %) with its ordinary buildings, where only 2 persons work (50 %),
-    so it carries no information. Site floors: 14935 of 15411 reserved days paired, the largest gap is the
+    so it carries no information. Site floors (exchange_site_floors.csv): 14935 of 15411 reserved days paired, the largest gap is the
     late class at the VW main plant in Wolfsburg (4061 of 4390).
   artifact: docs/runs/artifacts/prod100-i748-joint-20261211/work_time_classes_acceptance.csv
 - metric: Regular work locations and adult education
@@ -110,9 +111,18 @@ validation:
   result: >-
     Residents without a location 0, fixed persons off the OD cells 0, role holders 554524. VW main plant
     61215 regular members against the pinned 62204 (98.4 %). Adult learners 12667 of 12667 at 125
-    venues without fallback. Education-day share of students 18 to 29 36.9 % (SrV 37.2 %).
+    venues without fallback. VW members: vw_wolfsburg_main_plant_register.csv.
+  artifact: docs/runs/artifacts/prod100-i748-joint-20261211/log_excerpt_locations.txt
+- metric: Share of present students aged 18 to 29 with an education trip
+  reference: >-
+    eqasim-data/data/braunschweig/srv/srv2023_education_leg_by_student_status.csv, row 03ZGB student
+    18_29, at the run commit (37.17 %). The later school-weight correction on main revised it to 36.35 %.
+  result: >-
+    36.93 %. SrV levels also steer the student controls of this run, so this is a control fit, no
+    independent validation.
+  artifact: docs/runs/artifacts/prod100-i748-joint-20261211/education_leg_by_student_status.csv
 - metric: Car congestion in iteration 0 and 1, trips ending within 400 m of the Magni kiosk
-  reference: none (comparison with the same iteration of prod100_cold_20261205)
+  reference: none (same iteration of prod100_cold_20261205, docs/runs/artifacts/prod100-i748-joint-20261211/run_checks_20261205.txt)
   result: >-
     Arrivals on the kiosk's link 545582 5601 to 109 in iteration 0. Car trips ending within 400 m 13495
     to 10265, median duration 86 to 80 minutes. In iteration 1 the median is 71 minutes on
@@ -120,11 +130,26 @@ validation:
     this is no statement about the final congestion.
   artifact: docs/runs/artifacts/prod100-i748-joint-20261211/run_checks_20261211.txt
 artifacts:
+- docs/runs/artifacts/prod100-i748-joint-20261211/acceptance_populationsim.csv
+- docs/runs/artifacts/prod100-i748-joint-20261211/check_zones_20261205.csv
+- docs/runs/artifacts/prod100-i748-joint-20261211/check_zones_20261211.csv
 - docs/runs/artifacts/prod100-i748-joint-20261211/destination_checks.py
+- docs/runs/artifacts/prod100-i748-joint-20261211/education_leg_by_student_status.csv
+- docs/runs/artifacts/prod100-i748-joint-20261211/escort_near_kilindum_20261205.csv
+- docs/runs/artifacts/prod100-i748-joint-20261211/escort_near_kilindum_20261211.csv
+- docs/runs/artifacts/prod100-i748-joint-20261211/exchange_site_floors.csv
+- docs/runs/artifacts/prod100-i748-joint-20261211/log_excerpt_locations.txt
 - docs/runs/artifacts/prod100-i748-joint-20261211/run_checks.py
 - docs/runs/artifacts/prod100-i748-joint-20261211/run_checks_20261205.txt
 - docs/runs/artifacts/prod100-i748-joint-20261211/run_checks_20261211.txt
+- docs/runs/artifacts/prod100-i748-joint-20261211/sites_20261205.csv
+- docs/runs/artifacts/prod100-i748-joint-20261211/sites_20261211.csv
+- docs/runs/artifacts/prod100-i748-joint-20261211/top_share_summary_20261205.csv
+- docs/runs/artifacts/prod100-i748-joint-20261211/top_share_summary_20261211.csv
+- docs/runs/artifacts/prod100-i748-joint-20261211/vw_wolfsburg_main_plant_register.csv
+- docs/runs/artifacts/prod100-i748-joint-20261211/work_time_classes_acceptance.csv
+- docs/runs/artifacts/prod100-i748-joint-20261211/work_time_classes_by_destination.csv
 notes: >-
   Two iterations exercise the pipeline and are not converged. Building joins use release 2025b for the
-  5 December run and 2025c for this run. Origin of the gap in trips leaving the home municipality:
-  docs/runs/artifacts/secondary-shopping-returns-2026-12-15 on the branch of PR 811.
+  5 December run and 2025c for this run. The gap in trips leaving the home municipality is followed up in
+  issue 748.
