@@ -485,6 +485,7 @@ _EXECUTE_CONFIG = {
     "leisure_correction_factor": 2.0,
     "secondary_distance_by_purpose": False,
     "secondary_fixed_anchor_distances": True,
+    "secondary_distance_legacy_mode_factors": False,
     "secondary_shop_daily_split": False,
     "secondary_leisure_subtype_split": False,
     "secondary_other_subtype_split": False,
@@ -929,7 +930,8 @@ def test_shared_state_picks_the_fallback_frame_by_the_building_potentials_flag(m
     }
     config = {
         "random_seed": 0, "leisure_correction_factor": 1.0,
-        "secondary_fixed_anchor_distances": True, "secondary_distance_by_purpose": False,
+        "secondary_fixed_anchor_distances": True, "secondary_distance_legacy_mode_factors": False,
+        "secondary_distance_by_purpose": False,
         "secondary_shop_daily_split": False, "secondary_leisure_subtype_split": False,
         "secondary_other_subtype_split": False, "escort_purpose": False,
         "leisure_visit_building_potential": False, "secondary_srv_location_types": False,

@@ -266,6 +266,7 @@ from .distance_sampling import (  # noqa: F401  (re-exports)
     _rda_sample_distances,
     _resample_cdf,
     _resample_distributions,
+    _carries_region_factors,
     _sample_leg_distance,
     _synthesize_escort_type_layers,
 )
@@ -631,6 +632,13 @@ def configure(context):
     # the same default as the MiD distance-distribution stage.
     context.config("secondary_distance_by_purpose", False)
     context.config("secondary_fixed_anchor_distances", True)
+    # Distance level by home region type and the inherited mode factors (ADR-0260).
+    context.config(KEY_LEGACY_MODE_FACTORS, False)
+    from braunschweig.popsim.stage.config_keys import (
+        DEFAULT_SECONDARY_DISTANCE_REGION_FACTORS, KEY_SECONDARY_DISTANCE_REGION_FACTORS)
+    if (context.config(KEY_SECONDARY_DISTANCE_REGION_FACTORS, DEFAULT_SECONDARY_DISTANCE_REGION_FACTORS)
+            and context.config("secondary_distance_by_purpose", False)):
+        context.stage(REGION_TYPE_STAGE)
 
     # Daily / non-daily shopping subtype (Tier 2). When ON, each shop leg is
     # tagged with a daily/non-daily subtype that drives BOTH its desired
@@ -1394,6 +1402,14 @@ def _log_subtype_draw_rates(context, subtype_stats, desired_by_category, *,
             f"{portals:,} portal gates using 'other' ({portals / total if total else 0:.2%}).",
             flush=True,
         )
+    if "region_factor_applied" in subtype_stats:
+        applied, pooled = subtype_stats["region_factor_applied"], subtype_stats["region_factor_pooled"]
+        total = applied + pooled
+        print(
+            f"[braunschweig.secondary_chainsolvers] home region factors: {applied:,} of {total:,} draws of the scaled "
+            f"modes ({applied / total if total else 0:.2%}), {pooled:,} on the pooled layer (cell too small).",
+            flush=True,
+        )
     if shop_subtype_decider is not None:
         n_daily = subtype_stats["shop_daily"]
         n_nondaily = subtype_stats["shop_non_daily"]
@@ -1710,6 +1726,48 @@ def _passive_joint_anchor_summary(n_linked_children, anchor_stats) -> str:
     )
 
 
+#: Config key: apply LEGACY_MODE_CDF_FACTORS to the purpose-resolved survey layers as well.
+KEY_LEGACY_MODE_FACTORS = "secondary_distance_legacy_mode_factors"
+
+#: Tilt of each mode's cumulative distribution, unitless (``_resample_cdf``; negative favours short
+#: distances). Calibrated by upstream eqasim for Ile-de-France on mode-only layers.
+LEGACY_MODE_CDF_FACTORS = dict(car=0.0, car_passenger=0.1, pt=0.5, bicycle=0.0, walk=-0.5)
+
+#: RegioStaR type per municipality (columns ``commune_id`` = 8-digit AGS, ``regiostar7``).
+REGION_TYPE_STAGE = "braunschweig.data.bbsr.regiostar"
+
+
+def _adjusted_distance_distributions(distributions, *, legacy_mode_factors: bool):
+    """Private copy of the cached layers, tilted by LEGACY_MODE_CDF_FACTORS where they belong.
+
+    The factors were fitted to mode-only layers, which keep them. A purpose-resolved layer holds
+    the survey's own distances and is left as observed unless ``legacy_mode_factors`` asks for the
+    former behaviour (ADR-0260; the leisure factor was removed for the same reason, ADR-0034).
+    """
+    purpose_layered = bool(distributions) and "distributions" not in next(iter(distributions.values()))
+    factors = LEGACY_MODE_CDF_FACTORS
+    if purpose_layered and not legacy_mode_factors:
+        factors = dict.fromkeys(LEGACY_MODE_CDF_FACTORS, 0.0)
+    active = {mode: factor for mode, factor in factors.items() if factor}
+    print(f"[braunschweig.secondary_chainsolvers] mode factors on the distance layers: {active or 'none'}")
+    return _resample_distributions(distributions, factors)
+
+
+def _region_type_by_person(context) -> pd.Series:
+    """RegioStaR-7 type of each person's home municipality, indexed by ``person_id``."""
+    from braunschweig.data.bbsr.regiostar import ars_to_ags8
+
+    df_regions = context.stage(REGION_TYPE_STAGE)
+    region_by_ags = pd.Series(df_regions["regiostar7"].to_numpy(),
+                              index=df_regions["commune_id"].astype(str).map(ars_to_ags8))
+    df_home = context.stage("synthesis.population.spatial.home.locations")
+    region_by_household = pd.Series(
+        df_home["commune_id"].astype(str).map(ars_to_ags8).map(region_by_ags).to_numpy(),
+        index=df_home["household_id"])
+    df_persons = context.stage("synthesis.population.sampled")
+    return pd.Series(df_persons["household_id"].map(region_by_household).to_numpy(), index=df_persons["person_id"])
+
+
 def _build_shared_solve_state(context, crs, mid_wege_loader=None):
     """Everything one solver pass needs that does not depend on WHICH persons it solves.
 
@@ -1735,14 +1793,12 @@ def _build_shared_solve_state(context, crs, mid_wege_loader=None):
     df_secondary_legacy = context.stage("synthesis.locations.secondary")
     df_secondary = df_secondary_legacy
 
-    # Apply the same calibration tweaks as the legacy stage so the
-    # input-side distributions are bit-comparable. ``_resample_distributions``
-    # returns a resampled deep copy; the cached stage object (shared with the
-    # legacy locations stage) is never mutated, so it can never be
-    # double-resampled across consumers.
-    distance_distributions = _resample_distributions(distance_distributions, dict(
-        car=0.0, car_passenger=0.1, pt=0.5, bicycle=0.0, walk=-0.5,
-    ))
+    # A deep copy either way: the cached stage object (shared with the legacy locations
+    # stage) is never mutated, so it can never be adjusted twice across consumers.
+    distance_distributions = _adjusted_distance_distributions(
+        distance_distributions, legacy_mode_factors=bool(context.config(KEY_LEGACY_MODE_FACTORS)))
+    region_type_by_person = (
+        _region_type_by_person(context) if _carries_region_factors(distance_distributions) else None)
 
     # Escort distance-by-type (A3): synthesize per-type layers on the PRIVATE
     # resampled copy (never the shared cached stage object).
@@ -1927,6 +1983,7 @@ def _build_shared_solve_state(context, crs, mid_wege_loader=None):
         "distance_distributions": distance_distributions,
         "fixed_anchor_distances": (context.config("secondary_distance_by_purpose")
                                    and context.config("secondary_fixed_anchor_distances")),
+        "region_type_by_person": region_type_by_person,
         "leisure_corr": leisure_corr,
         "random": random,
         "shop_subtype_decider": shop_subtype_decider,
@@ -1952,8 +2009,26 @@ def _build_shared_solve_state(context, crs, mid_wege_loader=None):
     }
 
 
+def _attach_region_types(problems, region_type_by_person) -> None:
+    """Give every problem the region type of its person's home; a person without one raises.
+
+    The problem carries it, because the fallback samples its distances from the same problems.
+    """
+    regions = region_type_by_person.reindex([problem["person_id"] for problem in problems]).to_numpy()
+    unknown = pd.isna(regions)
+    if unknown.any():
+        raise ValueError(
+            f"[braunschweig.secondary_chainsolvers] {int(unknown.sum())} of {len(problems)} assignment problems "
+            f"belong to persons whose home municipality has no RegioStaR region type ({REGION_TYPE_STAGE}); "
+            "secondary_distance_region_factors needs one for every home.")
+    for problem, region in zip(problems, regions):
+        problem["region_type"] = int(region)
+
+
 def _build_plans_for_pass(problems, shared):
     """Keep the production passes and the scorer calibration on the same sampling rules."""
+    if shared.get("region_type_by_person") is not None:
+        _attach_region_types(problems, shared["region_type_by_person"])
     return _build_plans_df(
         problems, shared["distance_distributions"], shared["leisure_corr"], shared["random"],
         shop_subtype_decider=shared["shop_subtype_decider"],

@@ -72,8 +72,14 @@ def _resample_distributions(distributions, factors):
     return distributions
 
 
+def _carries_region_factors(distributions) -> bool:
+    """True when a layer of the purpose-resolved ``distributions`` has region factors (ADR-0260)."""
+    return any("region_factors" in layer for modes in distributions.values() if "distributions" not in modes
+               for layer in modes.values())
+
+
 def _sample_leg_distance(distributions, mode, travel_time, purpose,
-                         leisure_correction_factor, random):
+                         leisure_correction_factor, random, region_type=None, stats=None):
     """Replicates ``CustomDistanceSampler.sample_distances`` for one leg.
 
     Auto-detects whether ``distributions`` is the legacy per-mode structure
@@ -84,6 +90,11 @@ def _sample_leg_distance(distributions, mode, travel_time, purpose,
     is expected and ``distributions[purpose]`` is selected. If ``purpose`` is
     absent from the purpose-layered dict the resulting KeyError surfaces
     immediately (no silent fallback -- a wiring bug should not be hidden).
+
+    ``region_type`` is the RegioStaR-7 type of the person's home. A layer with
+    ``region_factors`` (ADR-0260) scales the drawn metres by that region's factor, at most up
+    to the layer's ``max_distance_m``; a region without a factor keeps the pooled distance.
+    ``stats`` counts both outcomes (``region_factor_applied``, ``region_factor_pooled``).
     """
     # Auto-detect structure by checking whether the mode key is present at the
     # top level. Since purposes and modes are disjoint vocabularies, this is
@@ -95,6 +106,10 @@ def _sample_leg_distance(distributions, mode, travel_time, purpose,
     else:
         mode_distributions = distributions[purpose]
     mode_distribution = mode_distributions[mode]
+    region_factor = mode_distribution.get("region_factors", {}).get(region_type)
+    max_distance_m = mode_distribution.get("max_distance_m", np.inf)
+    if stats is not None and "region_factors" in mode_distribution:
+        stats["region_factor_pooled" if region_factor is None else "region_factor_applied"] += 1
     bound_index = int(np.count_nonzero(travel_time > mode_distribution["bounds"]))
     mode_distribution = mode_distribution["distributions"][bound_index]
     distance = mode_distribution["values"][
@@ -110,6 +125,8 @@ def _sample_leg_distance(distributions, mode, travel_time, purpose,
     # legacy per-mode structure; on the purpose-layered structure it is a no-op.
     if purpose == "leisure" and legacy_mode_keyed:
         distance *= leisure_correction_factor
+    if region_factor is not None:
+        distance = min(distance * region_factor, max_distance_m)
     return float(distance)
 
 
@@ -139,7 +156,7 @@ def _rda_sample_distances(distributions, problem, leisure_correction_factor, ran
             problem["modes"], problem["travel_times"], problem["purposes"])):
         distances[index] = _sample_leg_distance(
             distributions, mode, travel_time, purpose,
-            leisure_correction_factor, random,
+            leisure_correction_factor, random, problem.get("region_type"),
         )
     return distances
 

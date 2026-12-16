@@ -113,6 +113,8 @@ from braunschweig.popsim.trips import (
 # string literals here let the same fact live in two files (issue #368 review).
 from braunschweig.popsim.stage.config_keys import (
     DEFAULT_ESCORT_PASSIVE_EDUCATION,
+    DEFAULT_SECONDARY_DISTANCE_REGION_FACTOR_MIN_LEGS,
+    DEFAULT_SECONDARY_DISTANCE_REGION_FACTOR_MODES,
     KEY_ESCORT_PASSIVE_EDUCATION,
 )
 
@@ -254,6 +256,9 @@ CODED_TIME_DROP_WARN_RATE = _trips.CODED_TIME_DROP_WARN_RATE
 #   "other_errand" (W_ZWECK=5) from "other_escort" (W_ZWECK=6) even though BOTH map to
 #   the same following_purpose == "other" (issue #127, Task 3).
 _OPTIONAL_COLUMNS = ("W_ZWD", "W_ZWECK")
+
+#: MiD column with the RegioStaR-7 type (71-77) of the household's home municipality.
+REGION_TYPE_COLUMN = "RegioStaR7"
 
 
 def _build_preceding_purpose(wege: pd.DataFrame) -> pd.Series:
@@ -449,6 +454,73 @@ def _require_loop_modes_kept(group_name: str, mode_counts: dict) -> None:
             "and mode columns of the MiD table.")
 
 
+def _region_factors_by_layer(df: pd.DataFrame, layers: dict, *, modes, min_legs: int) -> tuple:
+    """Distance level of each home region type relative to the pooled layer (ADR-0260).
+
+    The factor of a (purpose, mode, RegioStaR-7) cell is the W_GEW-weighted distance of its legs
+    divided by the distance the pooled layer gives the same legs in their own travel-time bands,
+    so a region whose legs merely last longer gets no factor. ``layers`` holds the purpose layers
+    built from ``df``. Returns ``(factors, counts)``: ``factors[purpose][mode]`` maps the region
+    type to its factor, for ``modes`` and cells of at least ``min_legs`` legs only;
+    ``counts[purpose][mode]`` gives every cell's legs and factor (None = pooled layer kept).
+    """
+    factors, counts = {}, {}
+    known = df[df[REGION_TYPE_COLUMN].notna() & df["mode"].isin(modes)]
+    for (purpose, mode), legs in known.groupby(["following_purpose", "mode"]):
+        bounds = layers[purpose][mode]["bounds"]
+        everyone = df[(df["following_purpose"] == purpose) & (df["mode"] == mode)]
+
+        def weighted_by_band(frame):
+            band = np.searchsorted(bounds, frame["travel_time"].to_numpy())
+            return pd.DataFrame({"band": band, "weight": frame["weight"].to_numpy(),
+                                 "metres": (frame["weight"] * frame["distance"]).to_numpy()})
+
+        pooled = weighted_by_band(everyone).groupby("band").sum()
+        cell = weighted_by_band(legs)
+        cell["pooled_metres"] = cell["weight"] * cell["band"].map(pooled["metres"] / pooled["weight"])
+        cell["region_type"] = legs[REGION_TYPE_COLUMN].to_numpy().astype(int)
+        sums = cell.groupby("region_type").agg(
+            legs=("weight", "size"), metres=("metres", "sum"), pooled_metres=("pooled_metres", "sum"))
+        usable = (sums["legs"] >= min_legs) & (sums["metres"] > 0) & (sums["pooled_metres"] > 0)
+        ratio = (sums["metres"] / sums["pooled_metres"]).where(usable)
+        factors.setdefault(purpose, {})[mode] = {int(r): float(f) for r, f in ratio.dropna().items()}
+        counts.setdefault(purpose, {})[mode] = {
+            str(r): {"legs": int(sums.at[r, "legs"]), "factor": float(f) if pd.notna(f) else None}
+            for r, f in ratio.items()}
+    return factors, counts
+
+
+def _attach_region_factors(out: dict, df: pd.DataFrame, *, modes, min_legs: int,
+                           max_distance_m: float | None) -> dict:
+    """Store the region factors in every layer of ``out``; return the cell counts for the report.
+
+    A subtype layer (``shop_daily``, ``leisure_visit``, ...) takes the factors of its purpose: its
+    own region cells are too small to estimate. ``max_distance_m`` goes with them, because scaling
+    up must not carry a distance beyond the bound of the pools (Step 4b).
+    """
+    purposes = list(df["following_purpose"].unique())
+    factors, counts = _region_factors_by_layer(df, out, modes=modes, min_legs=min_legs)
+    for layer_name, layer in out.items():
+        purpose = next(p for p in purposes if layer_name == p or layer_name.startswith(p + "_"))
+        for mode, by_region in factors.get(purpose, {}).items():
+            if mode in layer:
+                layer[mode]["region_factors"] = dict(by_region)
+                if max_distance_m is not None:
+                    layer[mode]["max_distance_m"] = float(max_distance_m)
+    cells = [cell for by_mode in counts.values() for regions in by_mode.values() for cell in regions.values()]
+    estimated = sum(cell["factor"] is not None for cell in cells)
+    if not estimated:
+        raise ValueError(
+            f"[popsim.distance_distributions] no (purpose, mode, region type) cell of modes {sorted(modes)} "
+            f"has {min_legs} MiD legs, so no region factor can be estimated. Check {REGION_TYPE_COLUMN} and "
+            "the minimum, or switch secondary_distance_region_factors off.")
+    logger.info(
+        "[popsim.distance_distributions] region factors for modes %s: %d/%d cells estimated (%.1f%%), "
+        "%d below %d legs keep the pooled layer", sorted(modes), estimated, len(cells),
+        100.0 * estimated / len(cells), len(cells) - estimated, min_legs)
+    return counts
+
+
 def _drop_trips_beyond_distance(df: pd.DataFrame, max_distance_m: float) -> pd.DataFrame:
     """Drop trips whose ``distance`` (straight-line metres) exceeds ``max_distance_m``.
 
@@ -500,6 +572,9 @@ def run(mid_wege: pd.DataFrame, *, by_purpose: bool = False,
         exclude_no_answer_purpose: bool = False,
         max_distance_m: float | None = None,
         leisure_estimates_without_loops: bool = False,
+        region_factors: bool = False,
+        region_factor_modes=DEFAULT_SECONDARY_DISTANCE_REGION_FACTOR_MODES,
+        region_factor_min_legs: int = DEFAULT_SECONDARY_DISTANCE_REGION_FACTOR_MIN_LEGS,
         report: dict | None = None) -> dict:
     """Build secondary distance distributions from the MiD 2023 Wege survey.
 
@@ -678,8 +753,18 @@ def run(mid_wege: pd.DataFrame, *, by_purpose: bool = False,
         Inert unless ``leisure_subtype_split`` is True and ``W_ZWD`` is present. Default
         False keeps the output byte-identical; ``configure()`` refuses True without
         ``secondary_leisure_subtype_split`` and ``secondary_loop_zero_displacement``.
+    region_factors:
+        When True (ADR-0260), each mode of a purpose or subtype layer additionally carries
+        ``region_factors`` (RegioStaR-7 type of the home -> factor on the drawn distance, see
+        ``_region_factors_by_layer``) and, when ``max_distance_m`` is given, that bound. The
+        layers themselves are unchanged. Requires ``by_purpose`` and the MiD column
+        ``RegioStaR7``. Default False keeps the output byte-identical.
+    region_factor_modes, region_factor_min_legs:
+        The scaled modes and the minimum number of MiD legs (> 0) of a cell; inert unless
+        ``region_factors`` is True.
     report:
-        Optional dict this call fills with the counts of the loop-free layers, the content of
+        Optional dict this call fills with ``region_factors`` (legs and factor per cell) when
+        they are estimated, and with the counts of the loop-free layers, the content of
         the stage report ``distance_distributions_report.json`` (written by ``execute()``):
         ``leisure_subtype_legs_left_out`` (per loop mode, the leisure legs before the filter,
         left out and kept; ``purpose_subtype.drop_loop_legs``) and
@@ -715,6 +800,18 @@ def run(mid_wege: pd.DataFrame, *, by_purpose: bool = False,
             "secondary_other_subtype_split=True requires secondary_distance_by_purpose=True "
             "(the other subtype distance layers live inside the per-purpose layer)."
         )
+
+    if region_factors:
+        if not by_purpose:
+            raise ValueError(
+                "[popsim.distance_distributions] region_factors=True requires by_purpose=True "
+                "(the factors belong to the per-purpose layers).")
+        if not region_factor_min_legs > 0:
+            raise ValueError(
+                f"[popsim.distance_distributions] region_factor_min_legs must be > 0, got {region_factor_min_legs!r}.")
+        if REGION_TYPE_COLUMN not in mid_wege.columns:
+            raise ValueError(
+                f"[popsim.distance_distributions] region_factors=True needs the MiD column {REGION_TYPE_COLUMN}.")
 
     missing = [c for c in REQUIRED_COLUMNS if c not in mid_wege.columns]
     if missing:
@@ -847,6 +944,8 @@ def run(mid_wege: pd.DataFrame, *, by_purpose: bool = False,
             keep_cols.append(opt_col)
     if mark_returns:
         keep_cols.extend(["starts_at_home", "way_home_follows"])
+    if region_factors:
+        keep_cols.append(REGION_TYPE_COLUMN)
     df = df[keep_cols].rename(columns={"W_GEW": "weight"})
 
     # Replicate the default stage filter exactly (see PRIMARY_ACTIVITIES):
@@ -1089,6 +1188,13 @@ def run(mid_wege: pd.DataFrame, *, by_purpose: bool = False,
                     if len(group_df):
                         out[group_name] = _build_mode_distributions(group_df)
 
+    # --- Step 10: distance level by home region type (ADR-0260). ---------------
+    if region_factors:
+        counts = _attach_region_factors(out, df, modes=tuple(region_factor_modes),
+                                        min_legs=int(region_factor_min_legs), max_distance_m=max_distance_m)
+        if report is not None:
+            report["region_factors"] = counts
+
     return out
 
 
@@ -1111,6 +1217,8 @@ def configure(context):
         KEY_EXCLUDE_NO_ANSWER_PURPOSE_LEGS,
         KEY_SECONDARY_LEISURE_ESTIMATES_WITHOUT_LOOPS, KEY_SECONDARY_LOOP_ZERO_DISPLACEMENT,
         KEY_SECONDARY_MID_WEEKDAY_LEGS_ONLY, KEY_W_ZWECK_10_AS_LEISURE,
+        DEFAULT_SECONDARY_DISTANCE_REGION_FACTORS, KEY_SECONDARY_DISTANCE_REGION_FACTOR_MIN_LEGS,
+        KEY_SECONDARY_DISTANCE_REGION_FACTOR_MODES, KEY_SECONDARY_DISTANCE_REGION_FACTORS,
         require_loop_free_estimate_prerequisites, require_positive,
     )
     context.config("braunschweig.population.popsim.mid_dir")
@@ -1118,6 +1226,14 @@ def configure(context):
     # but we declare it for consistent config validation across popsim stages.
     context.config("random_seed")
     context.config("secondary_distance_by_purpose", False)
+    # Distance level by home region type (ADR-0260), inert without the purpose layers.
+    context.config(KEY_SECONDARY_DISTANCE_REGION_FACTORS, DEFAULT_SECONDARY_DISTANCE_REGION_FACTORS)
+    context.config(KEY_SECONDARY_DISTANCE_REGION_FACTOR_MODES,
+                   list(DEFAULT_SECONDARY_DISTANCE_REGION_FACTOR_MODES))
+    require_positive(
+        KEY_SECONDARY_DISTANCE_REGION_FACTOR_MIN_LEGS,
+        context.config(KEY_SECONDARY_DISTANCE_REGION_FACTOR_MIN_LEGS,
+                       DEFAULT_SECONDARY_DISTANCE_REGION_FACTOR_MIN_LEGS))
     context.config("secondary_shop_daily_split", False)
     # Captured because the leisure_unspecified_subtype guard below is scoped to it
     # (the fifth subtype only exists inside the leisure subtype layers).
@@ -1270,6 +1386,8 @@ def execute(context):
         KEY_PURPOSE_SUBTYPE_CODEPLAN_SENTINELS,
         KEY_EXCLUDE_NO_ANSWER_PURPOSE_LEGS, KEY_SECONDARY_LEISURE_ESTIMATES_WITHOUT_LOOPS,
         KEY_SECONDARY_MID_WEEKDAY_LEGS_ONLY, KEY_W_ZWECK_10_AS_LEISURE,
+        KEY_SECONDARY_DISTANCE_REGION_FACTOR_MIN_LEGS, KEY_SECONDARY_DISTANCE_REGION_FACTOR_MODES,
+        KEY_SECONDARY_DISTANCE_REGION_FACTORS,
     )
     from braunschweig.synthesis.portal_trips.config_keys import (
         KEY_ENABLED as PORTAL_KEY_ENABLED, KEY_MAX_ROUTABLE_DISTANCE_M)
@@ -1300,6 +1418,13 @@ def execute(context):
     # Loop-free leisure subtype layers (issue #679); declared in configure().
     leisure_estimates_without_loops = bool(
         context.config(KEY_SECONDARY_LEISURE_ESTIMATES_WITHOUT_LOOPS))
+    region_factors = bool(by_purpose and context.config(KEY_SECONDARY_DISTANCE_REGION_FACTORS))
+    region_options = {}
+    if region_factors:
+        region_options = {
+            "region_factors": True,
+            "region_factor_modes": tuple(context.config(KEY_SECONDARY_DISTANCE_REGION_FACTOR_MODES)),
+            "region_factor_min_legs": int(context.config(KEY_SECONDARY_DISTANCE_REGION_FACTOR_MIN_LEGS))}
 
     logger.info(
         "[popsim.distance_distributions] loading MiD Wege from %s", mid_dir
@@ -1309,9 +1434,11 @@ def execute(context):
         "[popsim.distance_distributions] loaded %d MiD trips", len(mid_wege)
     )
     # Stage report (coding standards "Validation and quality control"): the legs the loop-free
-    # leisure subtype layers left out. Written only while the switch is on, so the OFF path leaves
-    # the stage folder exactly as before.
-    report = {} if leisure_estimates_without_loops else None
+    # leisure subtype layers left out and the region factor cells. Written only while one of the
+    # two switches is on, so the OFF path leaves the stage folder exactly as before.
+    report = None
+    if leisure_estimates_without_loops or region_factors:
+        report = {KEY_SECONDARY_LEISURE_ESTIMATES_WITHOUT_LOOPS: leisure_estimates_without_loops}
     distributions = run(
         mid_wege,
         by_purpose=by_purpose,
@@ -1334,6 +1461,7 @@ def execute(context):
         max_distance_m=max_distance_m,
         leisure_estimates_without_loops=leisure_estimates_without_loops,
         report=report,
+        **region_options,
     )
     if report is not None:
         _write_report(context.path(), report)
@@ -1351,6 +1479,5 @@ def _write_report(stage_path, report: dict) -> None:
 
     path = os.path.join(stage_path, REPORT_FILE)
     with open(path, "w", encoding="utf-8") as handle:
-        json.dump({"secondary_leisure_estimates_without_loops": True, **report}, handle,
-                  indent=2, sort_keys=True)
+        json.dump(report, handle, indent=2, sort_keys=True)
     logger.info("[popsim.distance_distributions] wrote %s", path)
