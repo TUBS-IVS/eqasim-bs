@@ -95,8 +95,10 @@ validation:
   artifact: docs/runs/artifacts/shift-days-round-two-prod100-2026-12-11/from_outside_floor_sites.csv
 - metric: Residents per shift class at the 18 floor sites after the exchange, against the floors
   reference: >-
-    ASSUMPTION (ADR-0225). National sector shares applied to single sites, and for Flachstahl, DEUMU and
-    Europlatinen in Salzgitter the site counts in svb/shift_site_shift_shares.csv (share_source=site).
+    ASSUMPTION (ADR-0225). For 15 sites national sector shares applied to single sites
+    (eqasim-data/data/braunschweig/svb/mikrozensus_shift_work_by_division.csv, sector of each site in
+    eqasim-data/data/braunschweig/svb/shift_site_sectors.csv). For Flachstahl, DEUMU and Europlatinen in
+    Salzgitter site counts (eqasim-data/data/braunschweig/svb/shift_site_shift_shares.csv, share_source=site).
   result: >-
     52 of 54 site and class totals reach the floor. The late class misses it at the VW main plant in
     Wolfsburg (4070 of 4390) and at Klinikum Wolfsburg (135 of 137). Every floor was fully reserved,
