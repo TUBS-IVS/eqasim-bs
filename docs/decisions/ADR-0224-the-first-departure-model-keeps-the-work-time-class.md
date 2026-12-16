@@ -1,6 +1,6 @@
 # ADR-0224 · 2026-12-10 · The first-departure model keeps the work-time class
 
-- **Status:** active (the switch defaults ON; production evidence pending, see "Evidence")
+- **Status:** active (the switch defaults ON; production evidence: see "Evidence")
 - **Numbering:** checked on 2026-12-10 across the branches: ADR-0222 is the highest id on main, ADR-0223 is reserved by a parallel session (issue #203), so ADR-0224 is the next free number. The round-two plan did not reserve it.
 - **Issue:** #709. **Feature records:** `departure_time_model`, `shift_days`.
 - **Amends:** [ADR-0114](ADR-0114-srv-mapped-first-departures-replace-the-eqasim-jitter.md) (the mapping gets a class guard) and decision 12 of [ADR-0219](ADR-0219-shift-days-come-from-a-work-time-class-control-and-a-workplace-exchange.md) (the corrected SrV weight alone did not keep the class).
@@ -39,4 +39,4 @@
 ## Evidence
 
 - Tests: the class-guard tests of `tests/test_departure_time_model.py` (off path: `test_guard_off_is_byte_identical`; inert for `eqasim_uniform`: `test_eqasim_uniform_ignores_the_guard`); `tests/test_popsim_trips_stage.py::test_run_keeps_every_work_time_class`; `tests/test_commute_day_plan_replacement.py::test_replaced_chains_keep_their_class`.
-- Production: the run manifest of the second-round full run is pending; no file exists yet. It will be linked here when the run exists.
+- Production: the [run manifest](../runs/shift-days-round-two-prod100-2026-12-11.yml) of the second-round full run records how many persons the guard keeps in their class.

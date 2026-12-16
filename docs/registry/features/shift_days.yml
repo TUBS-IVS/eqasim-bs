@@ -137,6 +137,7 @@ validation:
   state: unvalidated
   runs:
   - shift-site-matching-2026-12-15
+  - shift-days-round-two-prod100-2026-12-11
   - incommuter-night-days-1pct-2026-12-11
   metric: null
   note: The December 15 replay checks reporting-day plan outcomes against ADR-0219. The original population and external candidate plans are held fixed. This is not a new simulation.
