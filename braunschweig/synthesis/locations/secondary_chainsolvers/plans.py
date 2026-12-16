@@ -32,10 +32,11 @@ from .activity_types import (
     OTHER_SUBTYPE_ACTIVITIES,
 )
 from .chain_repair import (
-    ChainRepairReport, ChainRepairSettings, chain_generator, chain_type_of, mode_class_of, repair_chain,
+    ChainRepairReport, ChainRepairSettings, chain_generator, chain_type_of, mode_class_of, repair_chain_in_blocks,
 )
 from .distance_sampling import (
-    _carries_region_factors, _purpose_in_distributions, _sample_leg_distance, _sample_leg_distance_within,
+    _carries_region_factors, _chain_distances_of, _purpose_in_distributions, _sample_leg_distance,
+    _sample_leg_distance_within,
 )
 from .srv_location_types import (
     SRV_AGGREGATE_PLACEMENT,
@@ -155,7 +156,7 @@ def _fixed_leg_purpose(problem, leg, distributions, passive_anchor_purposes, sta
 def _repaired_distances(problem, legs, distance_purposes, first_draw_m, gap_m, distributions,
                         leisure_correction_factor, settings: ChainRepairSettings, report: ChainRepairReport,
                         limits_m: Mapping[str, float]) -> List[float]:
-    """Final distances (m) of one chain after ``chain_repair.repair_chain``, added to ``report``.
+    """Final distances (m) of one chain after ``chain_repair.repair_chain_in_blocks``, added to ``report``.
 
     ``first_draw_m`` and ``distance_purposes`` are what the first draw gave each leg. A redraw
     repeats that draw (same purpose, mode, travel time and region type) on the chain's own
@@ -163,23 +164,22 @@ def _repaired_distances(problem, legs, distance_purposes, first_draw_m, gap_m, d
     ``limits_m``: straight-line metres per mode beyond which the plan check counts a leg.
     """
     region_type = problem.get("region_type")
-    generator = chain_generator(settings.random_seed, problem["person_id"], problem["activity_index"])
+    modes = [leg["mode"] for leg in legs]
 
-    def draw_all():
-        return np.array([
-            _sample_leg_distance(distributions, leg["mode"], leg["travel_time"], purpose, leisure_correction_factor,
-                                 generator, region_type)
-            for leg, purpose in zip(legs, distance_purposes)])
+    def start_redraws():
+        return (chain_generator(settings.random_seed, problem["person_id"], problem["activity_index"]),
+                _chain_distances_of(distributions, modes, [leg["travel_time"] for leg in legs], distance_purposes,
+                                    leisure_correction_factor, region_type))
 
-    def draw_leg_within(leg_index, lower_m, upper_m):
+    def draw_leg_within(generator, leg_index, lower_m, upper_m):
         leg = legs[leg_index]
         return _sample_leg_distance_within(
             distributions, leg["mode"], leg["travel_time"], distance_purposes[leg_index], leisure_correction_factor,
             generator, lower_m, upper_m, region_type)
 
-    repaired_m, outcome = repair_chain(np.array(first_draw_m), gap_m, draw_all, draw_leg_within,
-                                       mode=settings.mode, max_draws=settings.max_draws)
-    report.add_chain(chain_type_of(gap_m), mode_class_of([leg["mode"] for leg in legs]), outcome)
+    repaired_m, outcome = repair_chain_in_blocks(np.array(first_draw_m), gap_m, start_redraws, draw_leg_within,
+                                                 mode=settings.mode, max_draws=settings.max_draws)
+    report.add_chain(chain_type_of(gap_m), mode_class_of(modes), outcome)
     final_m = [float(distance_m) for distance_m in repaired_m]
     for leg, first_m, distance_m in zip(legs, first_draw_m, final_m):
         if distance_m == first_m:

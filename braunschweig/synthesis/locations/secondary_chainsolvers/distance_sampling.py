@@ -79,10 +79,11 @@ def _carries_region_factors(distributions) -> bool:
 
 
 def _leg_layer(distributions, mode, travel_time, purpose, region_type):
-    """The cell one leg draws from: ``(cell, mode_keyed, region_factor, layer)``.
+    """The cell one leg draws from: ``(values_m, cdf, mode_keyed, region_factor, layer)``.
 
-    ``cell`` holds the ``values`` (metres) and the ``cdf`` of the leg's travel-time band;
-    ``mode_keyed`` tells the legacy layout ``{mode: ...}`` from ``{purpose: {mode: ...}}`` (see
+    ``values_m`` and ``cdf`` belong to the leg's travel-time band; both are float64, whatever the
+    layer holds, so single values and whole cells go through the same arithmetic. ``mode_keyed``
+    tells the legacy layout ``{mode: ...}`` from ``{purpose: {mode: ...}}`` (see
     :func:`_sample_leg_distance`); ``region_factor`` is None without one for ``region_type``.
     """
     # Purposes and modes are disjoint vocabularies, so a top-level "car"/"walk"/... key means the
@@ -90,12 +91,13 @@ def _leg_layer(distributions, mode, travel_time, purpose, region_type):
     mode_keyed = mode in distributions
     layer = (distributions if mode_keyed else distributions[purpose])[mode]
     region_factor = layer.get("region_factors", {}).get(region_type)
-    band = int(np.count_nonzero(travel_time > layer["bounds"]))
-    return layer["distributions"][band], mode_keyed, region_factor, layer
+    cell = layer["distributions"][int(np.count_nonzero(travel_time > layer["bounds"]))]
+    return (np.asarray(cell["values"], dtype=float), np.asarray(cell["cdf"], dtype=float), mode_keyed, region_factor,
+            layer)
 
 
 def _desired_distance_m(values_m, purpose, leisure_correction_factor, mode_keyed, region_factor, layer):
-    """Desired distance(s) in metres of value(s) of a cell: the one transformation of both draws.
+    """Desired distance(s) in metres of value(s) of a cell: the one transformation of every draw.
 
     Elementwise, so one value and a whole cell go through the same floating-point operations.
     """
@@ -136,11 +138,35 @@ def _sample_leg_distance(distributions, mode, travel_time, purpose,
     lies above it already. A region without a factor keeps the pooled distance.
     ``stats`` counts both outcomes (``region_factor_applied``, ``region_factor_pooled``).
     """
-    cell, mode_keyed, region_factor, layer = _leg_layer(distributions, mode, travel_time, purpose, region_type)
+    values_m, cdf, mode_keyed, region_factor, layer = _leg_layer(
+        distributions, mode, travel_time, purpose, region_type)
     if stats is not None and "region_factors" in layer:
         stats["region_factor_pooled" if region_factor is None else "region_factor_applied"] += 1
-    value_m = cell["values"][int(np.count_nonzero(random.random_sample() > cell["cdf"]))]
+    value_m = values_m[int(np.count_nonzero(random.random_sample() > cdf))]
     return float(_desired_distance_m(value_m, purpose, leisure_correction_factor, mode_keyed, region_factor, layer))
+
+
+def _chain_distances_of(distributions, modes, travel_times, purposes, leisure_correction_factor, region_type=None):
+    """Function from uniform numbers (rows: draws, columns: legs) to desired distances in metres.
+
+    Each entry is what :func:`_sample_leg_distance` returns for that leg when its generator gives
+    that number; the result is C-ordered.
+    """
+    legs = []
+    for mode, travel_time, purpose in zip(modes, travel_times, purposes):
+        values_m, cdf, *scaling = _leg_layer(distributions, mode, travel_time, purpose, region_type)
+        legs.append((values_m, np.sort(cdf), purpose, scaling))
+
+    def distances_of(uniforms):
+        distances_m = np.empty(uniforms.shape)
+        for column, (values_m, ascending_cdf, purpose, scaling) in enumerate(legs):
+            # side="left" counts the cdf steps strictly below the number, as the plain draw does.
+            index = np.searchsorted(ascending_cdf, uniforms[:, column], side="left")
+            distances_m[:, column] = _desired_distance_m(
+                values_m[index], purpose, leisure_correction_factor, *scaling)
+        return distances_m
+
+    return distances_of
 
 
 def _sample_leg_distance_within(distributions, mode, travel_time, purpose, leisure_correction_factor, random,
@@ -151,12 +177,12 @@ def _sample_leg_distance_within(distributions, mode, travel_time, purpose, leisu
     inclusive and apply to the transformed values. The values inside keep their own weights
     relative to each other. A hit takes ONE ``random.random_sample()``; None takes no number.
     """
-    cell, mode_keyed, region_factor, layer = _leg_layer(distributions, mode, travel_time, purpose, region_type)
-    values_m = _desired_distance_m(cell["values"], purpose, leisure_correction_factor, mode_keyed, region_factor, layer)
+    values_m, cdf, *scaling = _leg_layer(distributions, mode, travel_time, purpose, region_type)
+    values_m = _desired_distance_m(values_m, purpose, leisure_correction_factor, *scaling)
     # The probability of each index in the plain draw, which counts the cdf steps below one number:
     # the steps of the cdf in ascending order, up to 1. Sorting only matters for a cdf the legacy
     # mode factors (``_resample_cdf``) made non-monotone.
-    weights = np.diff(np.minimum(np.sort(cell["cdf"]), 1.0), prepend=0.0)
+    weights = np.diff(np.minimum(np.sort(cdf), 1.0), prepend=0.0)
     inside = np.flatnonzero((values_m >= lower_m) & (values_m <= upper_m) & (weights > 0.0))
     if inside.size == 0:
         return None

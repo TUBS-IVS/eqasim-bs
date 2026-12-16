@@ -418,11 +418,8 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.popsim.diary_facts",
     "braunschweig.popsim.distance_distributions",
     "synthesis.population.spatial.secondary.distance_distributions",
-    # The plan-check limits of the chain repair's report: their keys and defaults are read from
-    # plan_check, which imports mode_choice_reach, which imports config_modules.
-    "braunschweig.matsim.simulation.plan_check",
-    "braunschweig.matsim.simulation.mode_choice_reach",
-    "braunschweig.matsim.config_modules",
+    # The limits the chain repair's report compares with (function-level imports).
+    "braunschweig.matsim.simulation.plan_check_limits",
 )
 
 
@@ -519,8 +516,8 @@ logger = logging.getLogger(__name__)
 #: ``chain_repair.MODES``; that module owns the method and the outcomes.
 KEY_CHAIN_REPAIR = "secondary_chain_repair"
 DEFAULT_CHAIN_REPAIR = "redraw_then_longest_leg"
-#: Full redraws of a chain after its first draw (at least 1); the default is upstream eqasim's
-#: ``maximum_iterations`` (``synthesis.population.spatial.secondary.rda.AssignmentSolver``).
+#: Full redraws of a chain after its first draw (whole number, at least 1); the default is upstream
+#: eqasim's (``synthesis.population.spatial.secondary.rda.FeasibleDistanceSampler.maximum_iterations``).
 KEY_CHAIN_REPAIR_MAX_DRAWS = "secondary_chain_repair_max_draws"
 DEFAULT_CHAIN_REPAIR_MAX_DRAWS = 1000
 #: Share in [0, 1] of the chains clamped or left infeasible above which the stage warns, overall
@@ -669,16 +666,16 @@ def configure(context):
     context.config("secondary_distance_by_purpose", False)
     context.config("secondary_fixed_anchor_distances", True)
     # Chain repair (issue #818). The two plan-check limits only classify the repaired legs in the
-    # stage report; their keys and defaults belong to plan_check.
-    from braunschweig.matsim.simulation import plan_check
+    # stage report.
+    from braunschweig.matsim.simulation import plan_check_limits
     _chain_repair_settings(context.config(KEY_CHAIN_REPAIR, DEFAULT_CHAIN_REPAIR),
                            context.config(KEY_CHAIN_REPAIR_MAX_DRAWS, DEFAULT_CHAIN_REPAIR_MAX_DRAWS), random_seed=None)
     chain_repair_warn_share = context.config(KEY_CHAIN_REPAIR_WARN_SHARE, DEFAULT_CHAIN_REPAIR_WARN_SHARE)
     if not 0.0 <= float(chain_repair_warn_share) <= 1.0:
         raise ValueError(f"[braunschweig.secondary_chainsolvers] {KEY_CHAIN_REPAIR_WARN_SHARE} must be a share in "
                          f"[0, 1], got {chain_repair_warn_share!r}")
-    context.config(plan_check.KEY_WALK_MAX_DISTANCE_M, plan_check.DEFAULT_WALK_MAX_DISTANCE_M)
-    context.config(plan_check.KEY_BICYCLE_MAX_DISTANCE_M, plan_check.DEFAULT_BICYCLE_MAX_DISTANCE_M)
+    context.config(plan_check_limits.KEY_WALK_MAX_DISTANCE_M, plan_check_limits.DEFAULT_WALK_MAX_DISTANCE_M)
+    context.config(plan_check_limits.KEY_BICYCLE_MAX_DISTANCE_M, plan_check_limits.DEFAULT_BICYCLE_MAX_DISTANCE_M)
     # Distance level by home region type and the inherited mode factors (ADR-0260).
     context.config(KEY_LEGACY_MODE_FACTORS, False)
     from braunschweig.popsim.stage.config_keys import (
@@ -1943,12 +1940,12 @@ def _build_shared_solve_state(context, crs, mid_wege_loader=None):
         context.config(KEY_CHAIN_REPAIR), context.config(KEY_CHAIN_REPAIR_MAX_DRAWS), random_seed)
     chain_repair_report = chain_repair_limits_m = None
     if chain_repair_settings.mode != "off":
-        from braunschweig.matsim.simulation import plan_check
+        from braunschweig.matsim.simulation import plan_check_limits
         chain_repair_report = ChainRepairReport()
         # Straight-line metres, as the plan check measures a leg (plan_check.unfit_mode).
         chain_repair_limits_m = {
-            plan_check.WALK_MODE: float(context.config(plan_check.KEY_WALK_MAX_DISTANCE_M)),
-            plan_check.BICYCLE_MODE: float(context.config(plan_check.KEY_BICYCLE_MAX_DISTANCE_M))}
+            plan_check_limits.WALK_MODE: float(context.config(plan_check_limits.KEY_WALK_MAX_DISTANCE_M)),
+            plan_check_limits.BICYCLE_MODE: float(context.config(plan_check_limits.KEY_BICYCLE_MAX_DISTANCE_M))}
 
     # Tier 2 / Task 4: shop / leisure / other subtype deciders (each None when
     # its flag is OFF, so the leg loop and the candidate build stay

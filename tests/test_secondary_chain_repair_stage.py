@@ -6,6 +6,7 @@ A shifted stream or a counter moved twice would change every desired distance wi
 """
 import copy
 import json
+import math
 
 import geopandas as gpd
 import numpy as np
@@ -14,11 +15,13 @@ import pytest
 from shapely.geometry import Point
 
 from braunschweig.synthesis.locations import secondary_chainsolvers as sc
+from braunschweig.synthesis.locations.secondary_chainsolvers import chain_repair, plans as plans_module
 from braunschweig.synthesis.locations.secondary_chainsolvers.chain_repair import (
-    ChainRepairReport, ChainRepairSettings,
+    FEASIBILITY_TOLERANCE_M, OUTCOMES, ChainRepairReport, ChainRepairSettings, chain_generator, infeasibility_m,
+    repair_chain,
 )
 from braunschweig.synthesis.locations.secondary_chainsolvers.distance_sampling import (
-    _sample_leg_distance, _sample_leg_distance_within,
+    _resample_cdf, _sample_leg_distance, _sample_leg_distance_within,
 )
 from tests.test_passive_joint_two_pass import (  # noqa: F401  (fake_chainsolvers_module: fixture)
     _configure_context, _ExecuteCtx, fake_chainsolvers_module,
@@ -45,10 +48,14 @@ class _Uniform:
         return self.value
 
 
-def _layer(*values, cdf=None, modes=("car", "walk"), **fields):
+def _cell(*values, cdf=None, dtype=float):
     cdf = np.arange(1, len(values) + 1) / len(values) if cdf is None else cdf
-    return {mode: {"bounds": np.array([]), "distributions": [
-        {"values": np.array(values, dtype=float), "cdf": np.array(cdf, dtype=float)}], **fields} for mode in modes}
+    return {"values": np.array(values, dtype=dtype), "cdf": np.array(cdf, dtype=dtype)}
+
+
+def _layer(*values, cdf=None, modes=("car", "walk", "bicycle"), dtype=float, **fields):
+    return {mode: {"bounds": np.array([]), "distributions": [_cell(*values, cdf=cdf, dtype=dtype)], **fields}
+            for mode in modes}
 
 
 def _problems(trips, work_m=5000.0):
@@ -107,7 +114,9 @@ def test_within_draw_weights_a_falling_cdf_like_the_plain_draw():
     ({"region_factors": {CITY: 1.5}, "max_distance_m": 2500.0}, "shop", False),
     ({"region_factors": {CITY: 1.5}, "max_distance_m": 5000.0}, "shop", False),
     ({}, "leisure", True),  # the legacy leisure factor of 2 applies to mode-keyed layers only
-], ids=["no factor", "factor 0.8", "limit below the largest value", "limit above it", "legacy leisure factor"])
+    ({"region_factors": {CITY: 0.8}, "dtype": np.float32}, "shop", False),
+], ids=["no factor", "factor 0.8", "limit below the largest value", "limit above it", "legacy leisure factor",
+        "float32 layer"])
 def test_within_draw_and_the_plain_draw_transform_a_value_alike(region_fields, purpose, mode_keyed):
     cdf = np.array([.1, .4, .8, 1.])
     layer = _layer(333.3, 1000.1, 2000.7, 4000.9, cdf=cdf, **region_fields)
@@ -198,6 +207,113 @@ def test_redraws_repeat_the_legs_own_layers_on_the_chains_own_stream():
     assert repaired(run_seed=1235) != found
     for to_shop_m, to_work_m in (*found[0], *found[1]):
         assert to_shop_m in set(daily * 0.8) and to_work_m in set(work)
+
+
+def test_longest_leg_is_drawn_from_its_own_mode_band_and_region():
+    """A walk of 300 m to a shop, then by car to work, 5000 m from home: the car leg must be 4700 to 5300 m.
+    Its own cell (car, second band, factor 0.8) holds one such value, 5200 m, too rare to be drawn by a
+    redraw. The neighbouring cells hold others: 5000 m unscaled or in the first band, 5100 m on foot."""
+    work = {**_layer(5100, modes=("walk",)), "car": {
+        "bounds": np.array([300.0, np.inf]), "region_factors": {CITY: 0.8},
+        "distributions": [_cell(6250), _cell(5000, 6500, 20000, cdf=[0.5, 0.5 + 1e-9, 1.0])]}}
+    trips = _trips("home", "shop", "work").assign(mode=["walk", "car"])
+    state = _repair_state({"shop_daily": _layer(300), "work": work}, max_draws=5,
+                          region_type_by_person=pd.Series({1: CITY}))
+    plans = sc._build_plans_for_pass(_problems(trips), state)[0]
+    assert plans["distance_meters"].tolist() == [300.0, 5200.0]
+    assert state["chain_repair_report"].as_dict()["by_mode_class"]["mixed"]["longest_leg"] == 1
+
+
+def _random_layers(rng, *, mode_keyed):
+    """Layers of every mode with two bands. Distances in whole 250 m make equally infeasible redraws
+    frequent; a fifth of the cdfs falls in places, as the legacy mode factors can make it."""
+    def layer():
+        modes = {}
+        for mode, scale_m in (("car", 5000.0), ("walk", 900.0), ("bicycle", 2500.0)):
+            cells = []
+            for band_scale in (0.5, 1.0):
+                values = np.sort(np.ceil(rng.lognormal(np.log(scale_m * band_scale), 0.8, 30) / 250.0) * 250.0)
+                weights = rng.random_sample(30) ** 4
+                values[-1], weights[-1] = 250.0 * rng.randint(20, 100), 1e-9  # too rare for any redraw
+                cdf = np.cumsum(weights)
+                cells.append({"values": values, "cdf": _resample_cdf(cdf / cdf[-1], rng.choice([0.0, 0.0, 0.0, 0.5, -0.9]))})
+            modes[mode] = {"bounds": np.array([700.0, np.inf]), "distributions": cells}
+        if not mode_keyed:
+            modes["car"].update(region_factors={CITY: 0.8, 77: 1.5}, max_distance_m=9000.0)
+        return modes
+    return layer() if mode_keyed else {purpose: layer() for purpose in ("shop", "leisure", "other", "home", "work")}
+
+
+def _random_problems(rng, n):
+    problems = []
+    for person in range(n):
+        size = int(rng.choice([1, 2, 3, 4, 9], p=[0.3, 0.3, 0.2, 0.15, 0.05]))  # numpy sums 8 and more in blocks
+        same_point = size > 1 and rng.random_sample() < 0.4
+        destination = np.zeros((1, 2)) if same_point else rng.normal(0.0, 9000.0, (1, 2))
+        problems.append({
+            "person_id": person, "activity_index": int(rng.randint(1, 5)), "size": size,
+            "purposes": list(rng.choice(["shop", "leisure", "other"], size)),
+            "modes": list(rng.choice(["car", "walk", "bicycle"], size + 1)),
+            "travel_times": rng.choice([600.0, 1200.0], size + 1), "origin": np.zeros((1, 2)), "destination": destination,
+            "destination_purpose": "home" if same_point else "work", "region_type": int(rng.choice([CITY, 72, 77]))})
+    return problems
+
+
+@pytest.mark.parametrize("mode_keyed", [False, True], ids=["region factors", "legacy layers"])
+@pytest.mark.parametrize("blocks,max_draws,n_chains", [
+    ((4, 8), (1, 3, 4, 5, 12, 13, 30), 60),  # within, at and between the ends of the first three blocks
+    (None, (1000, 1200), 80),                # the production block sizes
+], ids=["small blocks", "production blocks"])
+def test_block_redraws_equal_single_redraws_bit_for_bit(monkeypatch, mode_keyed, blocks, max_draws, n_chains):
+    """The plan builder redraws in blocks; ``repair_chain`` with one draw at a time is the reference:
+    the same bytes, the same outcome and the same next number of the chain's generator."""
+    if blocks is not None:
+        monkeypatch.setattr(chain_repair, "FIRST_BLOCK_DRAWS", blocks[0])
+        monkeypatch.setattr(chain_repair, "NEXT_BLOCK_DRAWS", blocks[1])
+    generators = {}
+
+    def recorded_generator(run_seed, person_id, activity_index):
+        generators[person_id] = chain_generator(run_seed, person_id, activity_index)
+        return generators[person_id]
+
+    monkeypatch.setattr(plans_module, "chain_generator", recorded_generator)
+    rng, outcomes = np.random.RandomState(818), []
+    for draws in max_draws:
+        layers, problems = _random_layers(rng, mode_keyed=mode_keyed), _random_problems(rng, n_chains)
+        for mode in ("redraw", REPAIR):
+            generators.clear()
+            switches = dict(shop_subtype_decider=None, fixed_anchor_distances=not mode_keyed, leisure_corr=1.7)
+            state = _repair_state(layers, mode, max_draws=draws, **switches)
+            plans = sc._build_plans_for_pass(problems, state)[0]
+            first = sc._build_plans_for_pass(problems, _repair_state(layers, "off", **switches))[0]
+            report = ChainRepairReport()
+            for index, problem in enumerate(problems):
+                gap_m = math.dist((0.0, 0.0), problem["destination"][0])
+                end = "other" if mode_keyed else problem["destination_purpose"]
+                legs = list(zip(problem["modes"], problem["travel_times"], [*problem["purposes"], end]))
+                single = chain_generator(1234, problem["person_id"], problem["activity_index"])
+
+                def draw_all():
+                    return np.array([_sample_leg_distance(layers, *leg, 1.7, single, problem["region_type"])
+                                     for leg in legs])
+
+                def within(leg_index, lower_m, upper_m):
+                    return _sample_leg_distance_within(layers, *legs[leg_index], 1.7, single, lower_m, upper_m,
+                                                       problem["region_type"])
+
+                drawn_m, final_m = (frame.loc[frame["_problem_idx"] == index, "distance_meters"].to_numpy()
+                                    for frame in (first, plans))
+                expected_m, outcome = repair_chain(drawn_m, gap_m, draw_all, within, mode=mode, max_draws=draws)
+                assert final_m.tobytes() == np.asarray(expected_m).tobytes(), (draws, mode, index, outcome)
+                assert (problem["person_id"] in generators) == (outcome != "feasible")
+                if outcome != "feasible":
+                    assert generators[problem["person_id"]].random_sample() == single.random_sample()
+                if mode == REPAIR:
+                    assert infeasibility_m(final_m, gap_m) <= FEASIBILITY_TOLERANCE_M
+                report.add_chain("same_point", "mixed", outcome)
+            assert state["chain_repair_report"].as_dict()["outcomes"] == report.as_dict()["outcomes"]
+            outcomes.append(report.as_dict()["outcomes"])
+    assert all(sum(counts[outcome] for counts in outcomes) for outcome in OUTCOMES)
 
 
 def test_chain_between_two_places_is_closed_by_its_longest_leg():
@@ -293,7 +409,8 @@ def test_repair_without_a_report_or_its_limits_raises(missing):
 #: Person 2 is a child taken along by adult 1 to the shop (the passive joint link of #385): with the
 #: two-pass switch on it is solved in the second pass, from the adult's shop to home.
 STAGE_DIARIES = {1: ("car", "home", "shop", "home"), 2: ("walk", "home", "shop", "leisure", "home"),
-                 3: ("walk", "home", "shop", "leisure", "work", "home"), 4: ("car", "home", "leisure", "other", "home"),
+                 3: ("walk", "home", "shop", "leisure", "work", "home"),
+                 4: ("bicycle", "home", "leisure", "other", "home"),
                  5: ("walk", "home", "leisure", "home"), 6: ("car", "home", "shop", "leisure", "shop", "work")}
 
 
@@ -405,6 +522,15 @@ def test_stage_report_covers_one_pass_and_both_passes_with_one_denominator(tmp_p
 
     rate_lines = [line for line in capsys.readouterr().out.splitlines() if "chain repair" in line]
     assert len(rate_lines) == len(set(rate_lines)) >= 3
+
+
+def test_each_mode_is_judged_by_its_own_plan_check_limit(tmp_path):
+    pytest.importorskip("chainsolvers")
+    sc.execute(_RepairExecuteCtx(tmp_path, two_pass=False, **{
+        "braunschweig.plan_check.walk_max_distance_m": 1.0, "braunschweig.plan_check.bicycle_max_distance_m": 1e6}))
+    changed = json.loads((tmp_path / REPORT_FILENAME).read_text(encoding="utf-8"))["chain_repair"]["changed_legs"]
+    assert changed["walk"]["n_beyond_plan_check_limit"] == changed["walk"]["n"] > 0
+    assert changed["bicycle"]["n"] > 0 and changed["bicycle"]["n_beyond_plan_check_limit"] == 0
 
 
 def test_no_report_file_with_the_repair_and_the_loops_off(tmp_path):
