@@ -1,0 +1,66 @@
+id: secondary-fixed-anchors-2026-12-16
+date: '2026-12-16'
+repository:
+  commit: 41a89a3e3b2bf3256a590aa47571708980bf6374
+  branch: feature/i748-log-default
+  notes: >-
+    Implementation and audit script. The audit ran on the working version before comment
+    cleanup, a type annotation and removal of an unused leg-count expression. Source population
+    and original solver inputs from ba218477f1af2600a2e4137a7f233a1bf0c7961d.
+configuration:
+  base: configs/base_bs.yml
+  overlays:
+  - prod100_i748_joint_20261211b/run.yml
+  notes: >-
+    Use the source archive's merged configuration with secondary_distance_by_purpose true.
+    The absent secondary_fixed_anchor_distances key resolves to true. Seed 1234.
+    The source scorer was linear. No scorer or MATSim evaluation in this input comparison.
+sampling:
+  rate: 1.0
+  scope: >-
+    Both passes of the 100% run, all purposes and all municipalities. The 844,184 bounded
+    assignment problems contribute 1,978,888 legs. Another 4,878 unbounded problems
+    follow the separate RDA path to preserve the original random stream.
+pipeline:
+  targets: []
+  notes: >-
+    Use the trusted private collapsed.pkl, plans1.pkl and plans2.pkl from the preparation
+    steps of secondary-shopping-returns-2026-12-15. From the archived checkout, set
+    REPLAY_SCRATCH to that private directory and PYTHONPATH to the corrected checkout.
+    Run the audit.py artifact with the pinned eqasim Python and assertions enabled.
+    Adult anchors stay at the original locations. The audit rebuilds the plan frames only.
+classification:
+- wiring_proof
+status:
+  execution: completed
+  notes: >-
+    Both passes passed the assertions, including the 11,421 resolved joint links.
+    Elapsed 313.8 s. The number of changed target distances cannot be interpreted
+    as a count of changed shops or as an improvement against a survey.
+source: >-
+  prod100_i748_joint_20261211b and its cached secondary inputs, MiD 2023,
+  private intermediates of secondary-shopping-returns-2026-12-15.
+environment: Linux project server, eqasim Python 3.10, chainsolvers f3301926, EPSG:25832.
+validation:
+- metric: Fixed-end rule and changed final-leg target distance, metres
+  reference: Original pre-solver frames with independent draws from other for fixed endpoints
+  result: >-
+    Pass 1 reused 523,918 outbound distances, drew 311,040 by purpose and kept 5,449
+    portal proxies. 646,606 final targets changed. Pass 2 reused 1,743, drew 2,034
+    by purpose and used zero portal proxies. 2,476 final targets changed.
+    Total 649,082/844,184 (76.89%) changed, including 483,844 single-stop returns.
+    The portal proxy accounted for 0.65% of all bounded ends.
+  artifact: docs/runs/artifacts/secondary-fixed-anchors-2026-12-16/audit.py
+- metric: Unaffected legs, endpoint geometry, placement types, identifiers and solver seeds
+  reference: Same archived frames and seeds, before solving
+  result: >-
+    All 525,661 single-stop returns to identical points had equal outbound and return
+    target distances. Every non-final distance and every non-distance input column
+    matched exactly. Solver seeds remained 991455239 and 2056418980.
+  artifact: docs/runs/artifacts/secondary-fixed-anchors-2026-12-16/audit.py
+artifacts:
+- docs/runs/artifacts/secondary-fixed-anchors-2026-12-16/audit.py
+issues:
+- '#748'
+decisions:
+- ADR-0026

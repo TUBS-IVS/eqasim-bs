@@ -37,14 +37,23 @@ byte-identical). Sparse-cell fallback: if a (purpose, mode) cell has fewer than
 used and the rate is **logged** — never silent. This is a popsim_mid-only
 enhancement; the default ENTD stage is untouched.
 
-**Returns to a fixed anchor.** In bounded problems, the last leg ends at a
-known coordinate. The adapter marks it `__fixed__` and uses `other` solely
-to look up its desired distance. The placeholder dates to the mode-only
-sampler (f31bedcd3) and survived the purpose split (a627fcaba). It now selects
-a separate distribution, even for the trip home from a daily shop. It does
-not change the activity at home into an errand. The [paired shopping
-replay](../runs/secondary-shopping-returns-2026-12-15.yml) varies this rule
-only for direct home–daily shop–home chains.
+**Fixed endpoints (`secondary_fixed_anchor_distances`, default true).** With
+purpose-resolved sampling, the splitter keeps the fixed destination purpose
+separate from the variable stops. The solver still sees its existing `home`
+marker and the fixed coordinates. Only the desired distance of the last leg
+changes. The production stage and calibration use the same plan builder.
+
+| Bounded chain | Final desired Euclidean distance |
+|---|---|
+| Exactly one stop and identical start and end coordinates | Reuse the outbound distance, including any subtype choice. Consume the reserved return draw to keep subsequent random numbers aligned. |
+| Other chains ending at home, work or education | Sample the corresponding MiD purpose, mode and travel-time band. |
+| Linked escort or jointly placed child | Use the aggregate escort layer or the child's original activity purpose, respectively. No second placement decision. |
+| Portal gate | Keep the former `other` proxy because a network gate has no survey purpose. Count and report this approximation. |
+
+The first row takes precedence. Missing required purpose or mode data stops
+the run. Setting the switch to false restores the old `other` lookup for all
+fixed endpoints. Mode-only configurations, unbounded fallback placement and
+the independent stroll handling retain their existing rules. See [ADR-0026](../decisions/ADR-0026-purpose-resolved-secondary-distances-tier-1-tier-2-daily-non.md).
 
 **Tier 2 — daily / non-daily shopping split (`secondary_shop_daily_split`).** 
 Tier 1 already incorporates the shop aggregate distribution (~80% daily mix).
