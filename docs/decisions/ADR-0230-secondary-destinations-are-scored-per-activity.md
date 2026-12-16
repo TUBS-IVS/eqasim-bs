@@ -200,5 +200,8 @@ recomputes once. Nothing is validated by the tool itself: its run, the values an
 - This is a choice of scale. The #748 calibration rehearsal still failed the W12
   non-degradation criterion for errands. Its selected weight map is not adopted. The
   [paired replay](../runs/secondary-shopping-returns-2026-12-15.yml) measures the effects of
-  the transform and the separate distance draws on daily shopping only. The return-distance
-  rule remains unchanged.
+  the transform and the separate distance draws on daily shopping only. D13 changes scoring.
+  [ADR-0026](ADR-0026-purpose-resolved-secondary-distances-tier-1-tier-2-daily-non.md#fixed-endpoints-2026-12-16)
+  separately changes how the solver obtains the final distance target. To reproduce both
+  defaults from the archived run, use `secondary_scorer_attr_transform: linear` and
+  `secondary_fixed_anchor_distances: false`.

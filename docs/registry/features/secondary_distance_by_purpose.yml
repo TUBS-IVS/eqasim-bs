@@ -43,11 +43,13 @@ evidence:
     test: tests/test_secondary_fixed_anchor_distances.py::test_disabled_matches_the_previous_plan_frame_and_seed_exactly
     note: Covers secondary_fixed_anchor_distances only. Checks the complete input frame, distance bytes and random stream.
   fallback_rate:
-    instrumented: true
-    log_marker: 'fixed anchor distances'
+    instrumented: false
     note: >-
-      For bounded fixed ends, both passes contribute to the count and share of portal proxies.
-      A missing required purpose or mode raises. Existing subtype fallbacks are logged separately.
+      Tier 1 uses the available MiD legs for each purpose and mode without pooling
+      across purposes. Draws from sparse cells are uncounted. Missing required
+      purposes or modes at fixed ends raise an error.
+      The 'fixed anchor distances' log reports the share of bounded ends that use
+      the portal proxy across both passes. Subtype fallback counts are separate.
   reference:
     kind: committed
     path: eqasim-data/data/braunschweig/srv/srv2023_secondary_destination_shares.csv

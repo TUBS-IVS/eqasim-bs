@@ -8,8 +8,11 @@
   building placement. Both flags ON in the all-features popsim configs.
 - **Rationale:** MiD W_GEW means show ~3× shop and ~5× leisure subtype distance ranges; OFF baseline
   EMD (shop 0.053/leisure 0.064/other 0.018) is below the 0.08 threshold, so this is a realism
-  *refinement*, not a broken-model fix; sparse-cell fallback rate is logged (no silent fallback)
-  (`docs/features/secondary-distances.md`).
+  *refinement*.
+- **Sampling limits:** Tier 1 estimates each purpose and mode from its own MiD legs, even
+  for small samples. It does not pool sparse cells or report their share of draws.
+  The [minimum observation threshold](../features/secondary-distances.md) applies to
+  subtype probabilities.
 - **Consequences:** The eqasim output purpose stays shop/leisure/other; resolution is internal.
   A later leisure W12 fix (ADR-0033) corrected a double-counting interaction.
 - **Evidence:** `docs/features/secondary-distances.md`; commits `c68c8df`, `706b87a`, `8e98e3d`;
