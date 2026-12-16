@@ -58,3 +58,29 @@ def test_weights_by_potential_default_is_none_not_an_empty_dict():
                                     if k != "secondary_scorer_weights_by_potential"})
     _stage_modules()["secondary_chainsolvers"].configure(context)
     assert context.required_config["secondary_scorer_weights_by_potential"] is None
+
+
+@pytest.mark.parametrize("setting", ["production", "omitted", "linear"])
+def test_secondary_size_term_reaches_the_solver(setting):
+    """A stale config or stage default must not restore the raw size advantage."""
+    import numpy as np
+
+    from braunschweig.synthesis.locations import secondary_chainsolvers as sc
+    from scripts.calibrate_secondary_scorer import ConfigView
+
+    config = _production_config()
+    key = "secondary_scorer_attr_transform"
+    if setting == "omitted":
+        config.pop(key)
+    elif setting == "linear":
+        config[key] = "linear"
+    context = ConfigurationContext(config)
+    sc.configure(context)
+    spec = sc._build_scorer_spec(
+        ConfigView(context.required_config), context.required_config["secondary_building_potentials"])
+    spec.pop("_cs_parameters")
+    scores = sc.build_scorer(**spec).score(potentials=[1., 1000.], dist_deviations=[0., 10.])
+    if setting == "linear":
+        assert scores.tobytes() == np.array([1., 990.]).tobytes()
+    else:
+        np.testing.assert_allclose(scores, [0., np.log(1000.) - 10.])

@@ -1,0 +1,143 @@
+id: shift-days-round-two-prod100-2026-12-11
+date: '2026-12-11'
+repository:
+  commit: ba218477f1af2600a2e4137a7f233a1bf0c7961d
+  branch: detached HEAD of main
+  notes: >-
+    Shift part of the joint run prod100_i748_joint_20261211b. Code state, environment, seed and
+    execution are owned by docs/runs/prod100_i748_joint_20261211b.yml. This manifest adds only the
+    shift results that are not recorded there.
+configuration:
+  base: configs/base_bs.yml
+  overlays:
+  - the overlays of docs/runs/prod100_i748_joint_20261211b.yml
+  notes: >-
+    Deviation from the pre-registration (pre_registration.md, written before any output was read and
+    committed unchanged): it names commit da94254a and says that night days of commuters from outside
+    are not in the run. The run used ba218477, which contains them (ADR-0232, switch on). The
+    note was not amended before the results were read. No bound was changed. Switches as read by the
+    analysis stage: departure_time_keep_work_time_class, shift_days.exchange_enabled,
+    shift_days.site_floors_enabled, shift_days.morning_return_enabled, incommuters.shift_days_enabled,
+    incommuters.site_floor_shares_enabled and incommuters.night_days_enabled all true, and
+    popsim.work_time_class_kreis_control on.
+sampling:
+  rate: 1.0
+  scope: Residents of the eight ZGB districts and cities, and commuters from outside who work there.
+pipeline:
+  targets:
+  - braunschweig.popsim.trips_stage
+  - braunschweig.synthesis.shift_days.workplace_exchange_stage
+  - braunschweig.synthesis.commute_day.trips_day_stage
+  - braunschweig.synthesis.incommuters
+  - braunschweig.analysis.synthesis.departure_time_vs_srv
+  - braunschweig.analysis.synthesis.work_time_classes_vs_srv
+  notes: >-
+    The stages the shift results are read from. All of them finished. Only the plans are read, no
+    simulated arrival.
+classification: [production_candidate]
+status:
+  execution: completed
+  notes: >-
+    Completed for the synthesis stages listed above. The joint run as a whole is partial, see its manifest.
+source: >-
+  Server folder prod100_i748_joint_20261211b, copied on 16 December 2026: analysis outputs
+  work_time_classes_vs_srv and departure_time_vs_srv, the stage caches of the workplace exchange and
+  the commuters from outside, and the stage info trips_departure_time_diagnostics in pipeline.json
+  (class_guard.csv).
+validation:
+- metric: Acceptance points 1 to 3 and 5 to 8, zero bound of the first-departure model, cross-check by work destination
+  reference: ADR-0219 decision 11 (bounds), pre_registration.md
+  result: >-
+    Recorded in docs/runs/prod100_i748_joint_20261211b.yml, not repeated here. Point 4 needs a pair of
+    runs with the control off and on and was not repeated.
+  artifact: >-
+    docs/runs/artifacts/prod100-i748-joint-20261211/acceptance_populationsim.csv (points 1 to 3),
+    docs/runs/artifacts/prod100-i748-joint-20261211/work_time_classes_acceptance.csv (points 5 to 8, zero bound, cross-check)
+- metric: Persons the first-departure model would have moved to another work-time class without the class guard
+  reference: none (recomputed inside the run, residents with trips before the reporting day is drawn)
+  result: >-
+    Evening 3152 of 6737, late 4577 of 13225, early 4553 of 38360. Another 1380 of 941622 persons
+    outside the three classes would have moved into one. With the guard no person changes class.
+  artifact: docs/runs/artifacts/shift-days-round-two-prod100-2026-12-11/class_guard.csv
+  notes: The effect of one switch within this run, not a comparison with observed data.
+- metric: First departure of the day, distance between the model and SrV 2023 (normalised EMD, de-rounded reference)
+  reference: eqasim-data/data/braunschweig/srv/srv2023_departure_time_reference.csv
+  result: >-
+    All persons 0.0026, employed 0.0049. One 15-minute band equals 0.0090. Shift persons are no longer
+    mapped to this curve, and the distance of the employed stays below one band.
+  artifact: docs/runs/artifacts/shift-days-round-two-prod100-2026-12-11/first_departure_emd.csv
+  notes: The model is calibrated on this dimension, so this is a fit and no independent validation.
+- metric: Work-time classes on the reporting day by home district, seven surveyed districts
+  reference: eqasim-data/data/braunschweig/srv/srv2023_work_time_class_by_home_kreis.csv
+  result: >-
+    23 of 24 rows of the evening, late and early class lie inside the SrV interval (the seven districts
+    and their total). The exception is the evening class of Helmstedt, 1.73 % against an interval from
+    1.84 to 6.88 %.
+  artifact: docs/runs/artifacts/shift-days-round-two-prod100-2026-12-11/by_home.csv
+  notes: The control target is built from the same survey, so this is a control fit.
+- metric: Outcome of the residents' evening days (night shifts)
+  reference: none
+  result: >-
+    Of 6092 evening days 4567 start with the morning return. 1108 have no workplace with a place, for
+    197 no departure fits, and 220 stay open by the overnight rule.
+  artifact: docs/runs/artifacts/shift-days-round-two-prod100-2026-12-11/night_days.csv
+  notes: Point 7 counts only days with a workplace and a return to move (4567 of 4764).
+- metric: Night days of commuters from outside
+  reference: none
+  result: >-
+    1139 of 1141 get a morning departure, for 2 none fits.
+  artifact: docs/runs/artifacts/shift-days-round-two-prod100-2026-12-11/from_outside_night_days.json
+- metric: Shift classes of commuters from outside at the documented shift sites
+  reference: The expectation the allocation used, including the site floors (ASSUMPTION)
+  result: >-
+    13559 of 68630 commuters work at the 18 sites. The largest shortfall of the final plans against the
+    expectation is 9 persons, late class at the VW main plant in Wolfsburg (1168 against 1177).
+  artifact: docs/runs/artifacts/shift-days-round-two-prod100-2026-12-11/from_outside_floor_sites.csv
+- metric: Residents per shift class at the 18 floor sites after the exchange, against the floors
+  reference: >-
+    ASSUMPTION (ADR-0225). For 15 sites national sector shares applied to single sites
+    (eqasim-data/data/braunschweig/svb/mikrozensus_shift_work_by_division.csv, sector of each site in
+    eqasim-data/data/braunschweig/svb/shift_site_sectors.csv). For Flachstahl, DEUMU and Europlatinen in
+    Salzgitter site counts (eqasim-data/data/braunschweig/svb/shift_site_shift_shares.csv, share_source=site).
+  result: >-
+    52 of 54 site and class totals reach the floor. The late class misses it at the VW main plant in
+    Wolfsburg (4070 of 4390) and at Klinikum Wolfsburg (135 of 137). Every floor was fully reserved,
+    so the gap arises when reserved persons find no exchange partner. These totals include
+    persons who already worked at the site and are therefore higher than the paired reservations in the
+    joint manifest.
+  artifact: docs/runs/artifacts/prod100-i748-joint-20261211/exchange_site_floors.csv
+- metric: Persons of a shift class without an exchange partner
+  reference: none
+  result: >-
+    Evening 254 of 5134, late 703 of 11916, early 697 of 33666. Of these, 93, 135 and 32 fail the
+    distance rules; for the others the possible partners were already taken.
+  artifact: docs/runs/artifacts/shift-days-round-two-prod100-2026-12-11/workplace_exchange_report.json
+- metric: Effective diaries behind the shift persons at the floor sites on the reporting day
+  reference: none (the bound of 30 in point 3 applies to districts, not to sites)
+  result: >-
+    VW main plant in Wolfsburg 55 evening, 132 late and 533 early. Early or late falls below 30 only at
+    DEUMU and Europlatinen in Salzgitter. The lowest evening value is 8, at Harzklinik Goslar.
+  artifact: docs/runs/artifacts/shift-days-round-two-prod100-2026-12-11/diaries.csv
+  notes: Few diaries mean that many persons share the same working times. The times at small sites are not site-specific.
+features:
+  note: >-
+    Evidence for the class guard (ADR-0224), the site floors (ADR-0225), the morning return and the shift
+    classes of commuters from outside (ADR-0219) and their night days (ADR-0232).
+artifacts:
+- docs/runs/artifacts/shift-days-round-two-prod100-2026-12-11/by_home.csv
+- docs/runs/artifacts/shift-days-round-two-prod100-2026-12-11/class_guard.csv
+- docs/runs/artifacts/shift-days-round-two-prod100-2026-12-11/diaries.csv
+- docs/runs/artifacts/shift-days-round-two-prod100-2026-12-11/first_departure_emd.csv
+- docs/runs/artifacts/shift-days-round-two-prod100-2026-12-11/from_outside.csv
+- docs/runs/artifacts/shift-days-round-two-prod100-2026-12-11/from_outside_floor_sites.csv
+- docs/runs/artifacts/shift-days-round-two-prod100-2026-12-11/from_outside_night_days.json
+- docs/runs/artifacts/shift-days-round-two-prod100-2026-12-11/night_days.csv
+- docs/runs/artifacts/shift-days-round-two-prod100-2026-12-11/pre_registration.md
+- docs/runs/artifacts/shift-days-round-two-prod100-2026-12-11/retention.csv
+- docs/runs/artifacts/shift-days-round-two-prod100-2026-12-11/workplace_exchange_report.json
+decisions: [ADR-0219, ADR-0224, ADR-0225, ADR-0232]
+notes: >-
+  Nothing here is an independent validation. The run combines several changes, so no single effect is
+  isolated except the recomputed class guard. The low late share at work destinations in Wolfsburg was followed
+  up by two replays on the population of this run, docs/runs/shift-home-office-2026-12-12.yml and
+  docs/runs/shift-site-matching-2026-12-15.yml. A new full run with both changes has not been made.

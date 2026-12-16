@@ -1,0 +1,69 @@
+
+#### share leaving home municipality
+stage file ['data.spatial.municipalities__c04db1943ae15b4681d256f4d6eee421.p']
+['commune_id', 'geometry', 'departement_id', 'has_iris'] 123
+['kreis_code', 'ags', 'municipality_name', 'n_households_unweighted'] 44 031530016016
+municipalities matched 44 of 44
+           size      mean
+purpose                  
+escort   118051  0.293763
+other    195174  0.414512
+shop     218712  0.298456
+leisure  391443  0.346773
+
+#### kitas
+stage file ['braunschweig.data.schools.kita_facilities__b9b24ca9143de207c163047bc87a9172.p']
+['location_id', 'capacity', 'geometry'] 767
+places total 56084.0
+kids placed at kita points 50811 of kids<=6 with education 60723
+sites with more kids than places 239 kids above places 1590
+escorts at kita points 82895 of 175250 max 2405.0
+                        cap  n   kids  escorts
+k                                             
+604808_5795223  1004.292969  1  790.0   2405.0
+589918_5766221   815.918904  1  659.0   1319.0
+601810_5788183   579.318620  1  460.0   1111.0
+598510_5754547   453.112481  1  446.0   1040.0
+584689_5796204   427.968122  1  424.0    862.0
+588173_5778217   440.989742  1  492.0    840.0
+604390_5818667   416.657736  1  389.0    805.0
+606802_5789438   571.305767  1  449.0    758.0
+Kitas within 400 m of Kilindum point:
+                      cap  n  kids  escorts
+k                                          
+606897_5778742  29.454868  1  21.0     35.0
+606945_5778867  60.488038  1  43.0     69.0
+606941_5778888  25.487210  1  31.0     31.0
+stage file ['data.spatial.municipalities__c04db1943ae15b4681d256f4d6eee421.p']
+Hohenhameln sites 11 places 835.0000000000002 kids 929 escorts 1312
+Schladen-Werla sites 6 places 439.0 kids 347 escorts 700
+
+#### top shops
+Altewiek 7 retail weights {'assigned_Retail_Daily': 120.0, 'assigned_Retail_Non_Daily': 3364.7871422800113}
+           building_id  arrivals      zone_no                         name                                      label_en  assigned_Retail_Daily  assigned_Retail_Non_Daily
+2643  DENIAL9100005MxH     11151  310359903.0                         None  Building for trade and services with housing            6493.651667               14267.036212
+1167  DENIAL0500000a8T     11124  310212701.0                         None              Buildings for trade and services            8769.397579                2057.878987
+390   DENIAL0100006C9l     10106  310149902.0                         None                         residential buildings            6809.624483                 171.047951
+341   DENIAL0100005xF6      9593  310103901.0  Stadtarchiv Stadtbibliothek              Buildings for trade and services            4465.722596               18694.129589
+174   DENIAL0100003v6V      9160  310111901.0                         None              Buildings for trade and services            4720.676539                 325.638701
+2570  DENIAL9100002srE      8345  310319902.0                         None              Buildings for trade and services            7281.892714                   4.613022
+1177  DENIAL0500001k0e      7981  310211711.0                         None              Buildings for trade and services            7178.933178                3667.948199
+291   DENIAL0100005WB1      6751  310116902.0                         None              Buildings for trade and services            4342.934783                 212.985211
+1269  DENIAL0500003EyR      5507  310210102.0                         None              Buildings for trade and services            7606.241587                   0.000000
+1667  DENIAL060000cAhb      5089  315803729.0                         None              Buildings for trade and services            7268.948105                   0.000000
+2453  DENIAL840000qBLj      4683  315100905.0                         None              Buildings for trade and services            4830.747182                1960.257636
+207   DENIAL01000045Bt      4070  310172903.0                         None              Buildings for trade and services            4245.372241                  28.879803
+625   DENIAL03000047kB      3215  315301718.0                KaiserPassage  Building for trade and services with housing            5738.272570                1214.101957
+1805  DENIAL61000038AM      3169  315700612.0                         None           Commercial and industrial buildings            4093.455331                   0.000000
+1982  DENIAL610000eMaD      3113  315700906.0                         None              Buildings for trade and services            5635.288840                   0.000000
+share of shop arrivals in the top 10 / 50 / 100 buildings [0.3015, 0.577, 0.6965]
+
+#### congestion
+it 0 car departures 1912612 arrivals 1832965 unfinished 79647 stuck all 94264 en-route min per departure 118.47
+  all n 1832460 mean min 97.7 median 18.6 p90 325.6 mean km 13.81 km/h 8.5
+  ending within 400 m of Magnitor n 10265 mean min 190.2 median 80.3 p90 530.9 mean km 10.17 km/h 3.2
+  ending on link 545582 n 109 mean min 147.1 median 34.4 p90 486.2 mean km 10.45 km/h 4.3
+it 1 car departures 1933193 arrivals 1879815 unfinished 53378 stuck all 63378 en-route min per departure 103.09
+  all n 1879420 mean min 89.5 median 18.4 p90 298.5 mean km 14.13 km/h 9.5
+  ending within 400 m of Magnitor n 10606 mean min 162.8 median 65.5 p90 468.1 mean km 10.47 km/h 3.9
+  ending on link 545582 n 114 mean min 138.8 median 34.0 p90 419.7 mean km 11.22 km/h 4.9

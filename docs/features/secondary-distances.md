@@ -26,16 +26,49 @@ not a broken model.
 
 **Tier 1 — per-(purpose x mode) distributions (`secondary_distance_by_purpose`).** 
 `braunschweig/popsim/distance_distributions.py` (`run`) builds CDFs grouped by
-(secondary purpose x mode x travel-time band) instead of (mode x band),
+(destination purpose x mode x travel-time band) instead of (mode x band),
 W_GEW-weighted, using `wegkm_imp / DETOUR_FACTOR` (1.3 — documented ASSUMPTION;
 see below) for the euclidean conversion. The output structure gains a purpose
 layer: `distributions[purpose][mode]{bounds, distributions:[{values,cdf}]}`.
-`_sample_leg_distance` indexes `[purpose][mode][band]` when the purpose layer is
-present; absent it falls back to the legacy `[mode][band]` path (OFF
-byte-identical). Sparse-cell fallback: if a (purpose, mode) cell has fewer than
-`secondary_distance_min_obs` legs, the pooled (any-purpose, mode) distribution is
-used and the rate is **logged** — never silent. This is a popsim_mid-only
-enhancement; the default ENTD stage is untouched.
+`_sample_leg_distance` indexes `[purpose][mode][band]` for purpose-resolved
+distributions and `[mode][band]` for the legacy mode-only input. The default
+ENTD stage is unchanged.
+
+**Small samples.** Tier 1 builds each observed (purpose, mode) distribution
+from its own MiD legs, even when few observations are available. It neither
+pools across purposes nor counts draws from sparse cells. This also applies
+to fixed destinations such as home, work and education. The
+`fixed anchor distances` log reports the share of bounded ends using a portal
+proxy, so it cannot tell us how often the solver draws from small samples.
+
+`secondary_distance_min_obs` governs subtype probabilities. When a (mode,
+travel-time band) cell has too few labelled legs, the sampler uses the
+marginal subtype shares for that purpose. The threshold does not affect how
+the distance distributions are built.
+
+**Fixed endpoints (`secondary_fixed_anchor_distances`, default true).** With
+purpose-resolved sampling, the splitter keeps the fixed destination purpose
+separate from the variable stops. The solver still sees its existing `home`
+marker and the fixed coordinates. Only the desired distance of the last leg
+changes. The production stage and calibration use the same plan builder.
+
+| Bounded chain | Final desired Euclidean distance |
+|---|---|
+| Exactly one stop and identical start and end coordinates | Reuse the outbound distance, including any subtype choice. Consume the reserved return draw to keep subsequent random numbers aligned. |
+| Other chains ending at home, work or education | Sample the corresponding MiD purpose, mode and travel-time band. |
+| Linked escort or jointly placed child | Use the aggregate escort layer or the child's original activity purpose, respectively. No second placement decision. |
+| Portal gate | Keep the former `other` proxy because a network gate has no survey purpose. Count and report this approximation. |
+
+The first row takes precedence. Missing required purpose or mode data stops
+the run. Setting the switch to false restores the old `other` lookup for all
+fixed endpoints. Mode-only configurations, unbounded fallback placement and
+the independent stroll handling retain their existing rules. See [ADR-0026](../decisions/ADR-0026-purpose-resolved-secondary-distances-tier-1-tier-2-daily-non.md).
+
+**Level of the layers ([ADR-0260](../decisions/ADR-0260-survey-distances-keep-their-level-and-follow-the-home-region.md)).**
+Purpose-resolved layers hold the survey distances as observed, without the mode factors inherited from
+upstream eqasim. Each draw for a motorised mode is scaled to the RegioStaR-7 type of the person's home
+municipality. The stage report lists the factor and the MiD legs of every cell, the `home region factors`
+log line the share of draws that kept the pooled layer.
 
 **Tier 2 — daily / non-daily shopping split (`secondary_shop_daily_split`).** 
 Tier 1 already incorporates the shop aggregate distribution (~80% daily mix).
@@ -186,26 +219,27 @@ estimate-on-labelled / impute-onto-100% / log-the-rate pattern.
   clipped. This is expected behaviour for a genuinely long-tail purpose, not a bug, but
   must stay visible per CLAUDE.md's no-silent-fallback rule.
 
-**Config keys (all default false / null so OFF = byte-identical to pre-feature).**
+**Configuration keys and code defaults**
 
 | Key | Default | Effect |
 |---|---|---|
 | `secondary_distance_by_purpose` | `false` | Tier 1 purpose x mode distributions (popsim_mid) |
+| `secondary_fixed_anchor_distances` | `true` | Apply the fixed-end rules above when purpose-resolved sampling is enabled |
+| `secondary_distance_region_factors` | `true` | Scale draws to the home region type (ADR-0260); needs `secondary_distance_by_purpose` |
+| `secondary_distance_region_factor_modes` | `[car, car_passenger, pt]` | Modes that are scaled |
+| `secondary_distance_region_factor_min_legs` | `100` | Minimum MiD legs per purpose, mode and region type; smaller cells keep the pool |
+| `secondary_distance_region_factor_warn_share` | `0.10` | Share of draws on the pool above which the stage warns; it raises when no draw is scaled |
+| `secondary_distance_legacy_mode_factors` | `false` | Apply the inherited mode factors to purpose-resolved layers as before ADR-0260 |
 | `secondary_shop_daily_split` | `false` | Tier 2 shop daily/non-daily split + placement |
 | `secondary_shop_daily_share` | `null` | Pin the daily share; `null` = derive from MiD W_GEW |
 | `secondary_leisure_subtype_split` | `false` | Tier 2 leisure split (distance only): the four W_ZWD leisure groups (plus the W_ZWECK-defined fifth when `leisure_unspecified_subtype` is on) |
 | `secondary_other_subtype_split` | `false` | Tier 2 other/errand 4-group split (distance only) |
 | `leisure_visit_building_potential` | `false` | Places `leisure_visit` legs on residential `pot_visit`; requires `secondary_leisure_subtype_split` |
-| `secondary_distance_min_obs` | `30` | Sparse-cell fallback threshold (legs per cell) |
+| `secondary_distance_min_obs` | `30` | Minimum labelled legs per mode and travel-time band for estimating subtype probabilities |
 
-All five feature flags (`secondary_shop_daily_split`, `secondary_leisure_subtype_split`,
-`secondary_other_subtype_split`, `leisure_visit_building_potential`, alongside the Tier 1
-`secondary_distance_by_purpose`) are set to `true` once in the composed all-features
-base `configs/base_bs.yml` (config-composition cleanup, #230), applying to every scale
-overlay (`configs/overlays/{test_1pct,test_25pct,test_100pct}.yml`). Prior to #230 this
-was set individually in the three now-removed server all-features popsim_mid run
-configs (`config_server_braunschweig_{1pct,25pct,100pct}_allfeat_popsim.yml`). All other
-configs leave them `false`.
+The composed base `configs/base_bs.yml` enables all six flags for the
+1%, 25% and 100% scale overlays. The fixed-end rule takes effect only when
+`secondary_distance_by_purpose` is enabled.
 
 **Validation.** `scripts/validate_secondary_distances.py` compares realised
 secondary trip band shares (detour-adjusted via `metrics.apply_detour`) to MiD W12
