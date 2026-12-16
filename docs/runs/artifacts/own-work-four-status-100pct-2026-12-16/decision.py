@@ -31,8 +31,18 @@ def judge(gaps):
     return ok
 
 
-def verify_resident_changes(data, states):
-    """Check all resident plans, including status members outside the #809 sample."""
+def verify_resident_changes(result, root):
+    """Use all executed substitutions. The legacy states table covers employed residents only."""
+    data = result["own_work"]
+    cache = root / "cache"
+    meta = json.loads((cache / "pipeline.json").read_text())
+    keys = result["provenance"]["stages"]
+    state = archive._load_stage(cache, keys[archive.COMMUTE + "state_stage"]["key"], meta)
+    trips = meta[keys[archive.COMMUTE + "trips_day_stage"]["key"]]
+    stats = trips["info"]["commute_day_trips_diagnostics"]["diagnostics"]
+    states = archive.executed_states(data["people"], state["states"], stats)
+    if stats["n_home_unmatched"]:
+        raise ValueError("Unmatched home-office replacements")
     people = data["people"].set_index("person_id", verify_integrity=True)
     absent = people.day_absence_state.ne("present") | people.commute_day_state.eq("absent").fillna(False)
     replaced = people.index.isin(states.loc[states.donor_id.notna(), "person_id"])
@@ -72,7 +82,7 @@ def main(old, new, reference):
     models = {}
     for arm, root in roots.items():
         data = archive.read_archive(root, resident_stages=True, own_work_by_status=True)
-        verify_resident_changes(data["own_work"], data["states"])
+        verify_resident_changes(data, root)
         models[arm] = rates(data["own_work"], package["municipalities"])
         print(arm, "matched group support checked")
         study["diagnostics"](root, data)
