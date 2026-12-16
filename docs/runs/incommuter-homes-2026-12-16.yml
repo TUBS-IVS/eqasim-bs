@@ -35,8 +35,8 @@ sampling:
     Upstream stage ids changed since the archived run for some stages. Every dependency was matched by its exact id or,
     where the id differs, by its stage name and linked under the id the checkout asks for; both arms read the same
     inputs. slope_fitted/inputs_on.json lists every match (15 inputs, 6 by exact id, 9 by stage name). Two universes are
-    used in this manifest. The detour share of the stage report covers all registered drivers (all 68,630 employees
-    before the day rates). Every other row of the comparison covers the visitors, the employees who travel to the
+    used in this manifest. The detour share of the stage report covers the registered drivers with a real home,
+    before the day rates keep part of them from travelling. Every other row of the comparison covers the visitors, the employees who travel to the
     workplace on the model day, unless the row names the registered persons.
 pipeline:
   targets:
@@ -93,7 +93,7 @@ validation:
     in configs/base_bs.yml. The fit on the first replay's homes gave -0.34031 (slope_kreis_default/gate_slope_fit.csv,
     arm on, row fitted); on the second replay's homes it gives -0.34269 (slope_fitted/gate_slope_fit.csv), so the value
     is stable under the change it causes. In the second replay the detour share among the visitors with a real home is
-    0.14380 (stage report, all registered drivers: 0.12991), and the mean extra driving time over the fastest gate is
+    0.14380 (stage report, registered drivers with a real home: 0.12991), and the mean extra driving time over the fastest gate is
     2.531 min (slope_fitted/gate_slope_effect.csv). In that table the fastest gate itself has a detour share of
     0.1386, so a share above 1.5 times the direct way does not go to zero even for the fastest gate.
   artifact: docs/runs/artifacts/incommuter-homes-2026-12-16/slope_fitted/gate_slope_effect.csv

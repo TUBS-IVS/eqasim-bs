@@ -24,8 +24,9 @@ the region's border. The entry gate was drawn before the home, from the Kreis al
 3. **Gate:** every external employee with a real home in the ring draws its gate by capacity^exponent x exp(slope x (km
    home-gate + km gate-workplace)), straight lines. The draw comes before the mode step, so it covers every such
    employee, not only the car commuters. The slope is the own key `braunschweig.incommuters.home_gate_work_slope_per_km`
-   (value in `configs/base_bs.yml`). It is fitted by `scripts/fit_gate_slope.py` to the fastest gate on the free-flow car
-   network (maximum likelihood over the gates, rounded to two decimals); the target is a model quantity, not observed gate
+   (value in `configs/base_bs.yml`). It is fitted to the fastest gate on the free-flow car network by
+   [fit_gate_slope.py](../runs/artifacts/incommuter-homes-2026-12-16/scripts/fit_gate_slope.py)
+   (maximum likelihood over the gates, rounded to two decimals); the target is a model quantity, not observed gate
    counts. The capacity exponent is still the `cordon_gravity_capacity_exponent` of the gate stage. The slope of that
    stage (`cordon_gravity_beta`) is an unfitted default and was never fitted to a two-part way. An agent without a
    Gemeinde in the ring keeps the gate drawn from its Kreis with the old slope (fallback, counted).
@@ -76,7 +77,8 @@ one of them and the second one after the gate slope correction. Figures live the
   product only (and population only); the two single-form rows are not repeated on the full pair set.
 - **The slope of the gate stage for the two-part way home - gate - workplace:** tried in the first replay and failed
   the detour criterion (see the manifest); that slope is an unfitted default for a different distance.
-- **Always the fastest gate:** free flow ignores congestion, and it would leave several gates empty.
+- **Always the fastest gate:** free flow ignores congestion, and one fixed best gate per pair of home and workplace leaves
+  no spread over nearly equal ways. The fitted slope keeps that spread.
 - **New homes with the old gate draw:** in the first measurement, among 42,601 cars with a real home, the way home -
   gate - workplace was more than 1.5 times the direct way for 37.7 % with today's homes and would be 52.0 % with new
   homes and today's gate draw. The gate must follow the home.
@@ -108,8 +110,9 @@ one of them and the second one after the gate slope correction. Figures live the
 
 ## Consequences
 
-- The new key enters the config of the stage; the cache token of `braunschweig.synthesis.incommuters` (and of `braunschweig.synthesis.student_incommuters`, which lists
-  the new helper module as an unused deferred helper) changes; the weight table is digested only with the switch on.
+- The new keys enter the config of the stage. The cache token of `braunschweig.synthesis.incommuters` changes, and that
+  of `braunschweig.synthesis.student_incommuters`, which lists the new helper module as an unused deferred helper. The
+  weight table is digested only with the switch on.
 - Licence: attribution "Statistische Aemter der Laender, Pendlerrechnung 2024, dl-de/by-2-0". The weight table also uses
   BA Kreis totals and VG250-EW but contains shares only, no BA counts. The terms of the BA commuter workbook allow
   storing, passing on, reproducing and distributing it with the source, and own calculations if they are labelled as

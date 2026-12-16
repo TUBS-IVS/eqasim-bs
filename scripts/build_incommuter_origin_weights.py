@@ -56,7 +56,8 @@ VG250_ARCHIVE = "germany/vg250-ew_12-31.utm32s.gpkg.ebenen.zip"
 VG250_SOURCE = "vg250-ew_12-31.utm32s.gpkg.ebenen/vg250-ew_ebenen_1231/DE_VG250.gpkg"
 
 BA_SOURCES = ("Statistik der Bundesagentur fuer Arbeit, commuters June 2025 (volumes per Kreis pair); "
-              "scale is the fitted level of the estimates against these BA persons",
+              "scale is the fitted level of the estimates against these BA persons; "
+              "own calculation: the weights are shares, no BA figure is contained",
               "VG250-EW, Bundesamt fuer Kartographie und Geodaesie (Gemeinde areas, population, representative points)")
 
 CRS_METRIC = "EPSG:25832"
