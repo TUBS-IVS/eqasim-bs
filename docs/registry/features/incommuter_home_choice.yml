@@ -4,14 +4,14 @@ area: cordon
 description: >-
   The home Gemeinde of an external employee is drawn from the Gemeinde of the realised workplace (official
   municipality flows where listed, else population times a fitted distance rule), and the entry gate of every
-  employee with a real home in the ring from home and workplace, with an own fitted slope. Two keys, own generator
-  for the draws. Rule, evidence,
+  employee with a real home in the ring from home and workplace, with an own fitted slope. One switch (on by default),
+  a slope key and a limit key for the share of homes without table rows; own generator for the draws. Rule, evidence,
   limits and rejected options are owned by ADR-0261; the table by the data records.
 stages:
 - braunschweig.synthesis.incommuters
 pipelines:
   popsim_mid: active
-  popsim_open: active
+  popsim_open: inactive
   simple_ipf_open: not_used
 lifecycle: active
 production:
@@ -19,6 +19,7 @@ production:
   flags:
   - braunschweig.incommuters.home_by_workplace_distance_enabled
   - braunschweig.incommuters.home_gate_work_slope_per_km
+  - braunschweig.incommuters.home_rule_only_max_share
 introduced:
   issue: null
   pr: null
@@ -44,8 +45,9 @@ evidence:
     instrumented: true
     log_marker: '[incommuter_homes]'
     note: |
-      incommuter_home_choice.draw_homes logs table (primary) against distance rule only and homes without a Gemeinde in
-      the ring (far), and warns above a configurable share; the stage logs "entry gate: from home and workplace"
+      incommuter_home_choice.draw_homes logs, among the persons with a Gemeinde in the ring, table (primary) against
+      distance rule only (fallback), warns above a share, and raises above braunschweig.incommuters.home_rule_only_max_share
+      (ADR-0261 decision 2); it logs the homes without a Gemeinde in the ring (far) separately. The stage logs "entry gate: from home and workplace"
       (primary) against the gate from the home Kreis (fallback). The counts and detour_share_above_1_5 are in
       incommuters_report.json under home_choice.
   reference:
@@ -73,5 +75,9 @@ assessment:
     owner's merge review is open.
   source: ADR-0261
 notes: |
+  Both fixture configs (configs/fixtures, popsim_mid and popsim_open) switch the feature off by name because their
+  ring is 30 km. The pipelines block follows the records shift_days (its switch is also off by name in both fixtures)
+  and incommuter_gate_time_network: popsim_mid active, popsim_open inactive. ASSUMPTION: that convention, not a test of the
+  fixtures, decides the two entries.
   Part of the external-employee work of feature einpendler_injection. Data: incommuter_origin_weights,
   pendlerrechnung_2024_flows.

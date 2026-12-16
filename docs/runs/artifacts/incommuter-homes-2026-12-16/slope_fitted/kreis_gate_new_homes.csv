@@ -1,0 +1,3 @@
+homes,gate,n_drivers,n_drivers_arm_on,share_way_over_1_5_direct
+workplace rule,from the Kreis (arm off),12284,23087,0.555
+workplace rule,from home and workplace (arm on),12284,23087,0.1513

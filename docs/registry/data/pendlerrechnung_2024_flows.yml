@@ -11,8 +11,7 @@ crs: null
 roles:
 - calibration_target
 - derived_input
-used_by:
-- braunschweig.synthesis.incommuters
+used_by: []
 acquisition:
   method: derived
   script: scripts/build_incommuter_origin_weights.py
@@ -28,7 +27,8 @@ verification:
   verifier_entry: null
   notes: |
     Pinned by test_committed_official_rows_equal_the_flows_and_split_in_proportion of
-    tests/test_incommuter_origin_weights.py. Not read by a stage itself: the weight table is built from it.
+    tests/test_incommuter_origin_weights.py. Not read by a stage: only scripts/build_incommuter_origin_weights.py reads it, and the weight table
+    (incommuter_origin_weights) is built from it.
 requirements:
   synthesis: not_needed
   matsim: not_needed

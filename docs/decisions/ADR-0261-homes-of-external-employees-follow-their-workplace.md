@@ -20,7 +20,12 @@ the region's border. The entry gate was drawn before the home, from the Kreis al
    the published lists leave possible. The weights are shares within a pair of home Kreis and workplace Gemeinde. The BA
    Kreis totals stay the only volume control; official flows are weights, never counts.
 2. **Outside the table:** a workplace Gemeinde or home Kreis without rows uses population times the fitted distance rule
-   (fallback, counted and logged as a rate).
+   (fallback). Its share among the persons with a Gemeinde in the ring is logged as a rate, warns above 5 % and stops
+   the stage above `braunschweig.incommuters.home_rule_only_max_share` (value in `configs/base_bs.yml`, ASSUMPTION:
+   chosen, not sourced), so that a changed key format cannot send the workplaces silently to the rule. Two exceptions:
+   the limit does not apply for fewer than 100 such persons (the warning stays), and home Kreise that are workplace
+   Kreise of the table are left out of the share the limit is compared with, not out of the log. The table has no rows
+   for homes inside its own region; this matters only for a run on part of the region.
 3. **Gate:** every external employee with a real home in the ring draws its gate by capacity^exponent x exp(slope x (km
    home-gate + km gate-workplace)), straight lines. The draw comes before the mode step, so it covers every such
    employee, not only the car commuters. The slope is the own key `braunschweig.incommuters.home_gate_work_slope_per_km`
@@ -30,9 +35,10 @@ the region's border. The entry gate was drawn before the home, from the Kreis al
    counts. The capacity exponent is still the `cordon_gravity_capacity_exponent` of the gate stage. The slope of that
    stage (`cordon_gravity_beta`) is an unfitted default and was never fitted to a two-part way. An agent without a
    Gemeinde in the ring keeps the gate drawn from its Kreis with the old slope (fallback, counted).
-4. **One switch**, `braunschweig.incommuters.home_by_workplace_distance_enabled`. Off in code, on in
-   `configs/base_bs.yml` (fixture configs use another ring width, and the stage refuses a table built for another ring).
-   Off is byte-identical to the frames before the switch. Homes and gates use their own generator, so every draw made
+4. **One switch**, `braunschweig.incommuters.home_by_workplace_distance_enabled`, on by default in code and in
+   `configs/base_bs.yml`. The two fixture configurations with a 30 km ring (`configs/fixtures/config_popsim_mid_braunschweig.yml`
+   and `config_popsim_open_braunschweig.yml`) switch it off by name, because the table is built for the 45 km ring and
+   the stage refuses a table built for another ring. Off is byte-identical to the frames before the switch. Homes and gates use their own generator, so every draw made
    before the homes is unchanged; with the switch on, the main generator no longer draws the population-only homes, so
    its later draws differ.
 5. **PopulationSim is not touched.** The change lives in the in-commuter stage alone.
@@ -46,24 +52,18 @@ self-employed, the BA table does not. A pair without a listed flow is not zero b
 bounds, and the fit uses a negative binomial likelihood with that censoring. Reproduce with
 `scripts/build_incommuter_origin_weights.py` (the fit is logged as `[fit]` lines).
 
-Negative log-likelihood on the full pair set of 43,312 pairs (the committed fit, parameters in the header of
-[the weight table](../registry/data/incommuter_origin_weights.yml)); held out = one workplace Kreis at a time:
+Negative log-likelihood of four rules on the full pair set of 43,312 pairs, the pairs of the committed weight table
+([home_rules.csv](../runs/artifacts/incommuter-homes-2026-12-16/home_rules.csv), made by
+[compare_home_rules.py](../runs/artifacts/incommuter-homes-2026-12-16/scripts/compare_home_rules.py); the parameters of
+the chosen rule are the header of [the weight table](../registry/data/incommuter_origin_weights.yml)). Held out = one
+workplace Kreis at a time. Lower is better.
 
 | Rule for the home Gemeinde | Negative log-likelihood | Held out |
 | --- | ---: | ---: |
 | population only (before) | 2,563.5 | 2,597.0 |
+| population x exp(-slope km) | 1,918.2 | 1,952.4 |
+| population x km^-exponent | 1,898.8 | 2,046.1 |
 | population x exp(-slope km) x km^-exponent (chosen) | 1,857.5 | 1,934.8 |
-
-The first measurement (21,305 pairs of 19 Kreise, archived run `prod100_cold_20261205`, same likelihood, straight-line
-distances with floor 2 km) ranked four rules. It is the basis of the rejected options below and is not the committed
-fit. Its design note is local (`docs/superpowers/specs/`, gitignored).
-
-| First measurement | Negative log-likelihood | Held out |
-| --- | ---: | ---: |
-| population only | 2,550 | 2,584 |
-| population x exp(-0.110 km) | 1,891 | 1,924 |
-| population x km^-2.573 | 1,874 | 2,040 |
-| population x exp(-0.050 km) x km^-1.599 | 1,829 | 1,914 |
 
 The effect on commute length, attendance, the gate detour and the gate volumes is measured on the paired 100 % replay
 of the stage: [run manifest](../runs/incommuter-homes-2026-12-16.yml), with the criteria, the first replay that failed
@@ -71,31 +71,39 @@ one of them and the second one after the gate slope correction. Figures live the
 
 ## Rejected options
 
-- **Population only (before):** worst in both columns of the first measurement and of the committed fit.
-- **Exponential decay only, or power law only:** both lose to the product in the first measurement, the exponential by
-  35 (in sample) and 10 (held out), the power law by 45 and 126 (table above). The committed fit was run for the
-  product only (and population only); the two single-form rows are not repeated on the full pair set.
+- **Population only (before):** worst in both columns of the table above, 706.0 (in sample) and 662.2 (held out) above
+  the chosen rule.
+- **Exponential decay only, or power law only:** both lose to the product in both columns: the exponential by 60.7 (in
+  sample) and 17.6 (held out), the power law by 41.3 and 111.3 (table above).
 - **The slope of the gate stage for the two-part way home - gate - workplace:** tried in the first replay and failed
   the detour criterion (see the manifest); that slope is an unfitted default for a different distance.
 - **Always the fastest gate:** free flow ignores congestion, and one fixed best gate per pair of home and workplace leaves
-  no spread over nearly equal ways. The fitted slope keeps that spread.
-- **New homes with the old gate draw:** in the first measurement, among 42,601 cars with a real home, the way home -
-  gate - workplace was more than 1.5 times the direct way for 37.7 % with today's homes and would be 52.0 % with new
-  homes and today's gate draw. The gate must follow the home.
+  no spread over nearly equal ways. The fitted slope keeps a spread, which reflects how well straight line and capacity
+  predict the fastest gate; it is not a measured behaviour.
+- **New homes with the gate drawn from the Kreis:** the way home - gate - workplace is more than 1.5 times the direct
+  way for far more drivers than with the gate drawn from home and workplace
+  ([manifest](../runs/incommuter-homes-2026-12-16.yml); the figures cover the drivers who visit in both arms). The gate
+  must follow the home.
 
 ## Limits
 
 - The ten-largest rule favours strong, mostly short flows. The censored likelihood accounts for the rest, but the split
   among unlisted Gemeinden is an estimate.
-- An unlisted flow gets min(estimate, bound), not its conditional expected value. An independent check put the effect of
-  this at about 4.8 % of persons living in another municipality and 0.1 km in the mean distance. It is not corrected.
+- An unlisted flow gets min(estimate, bound), not its conditional expected value. The size of this effect is not
+  measured in the repository; it is not corrected.
 - Using the official flows directly leaves no independent test of them. The held-out test covers the distance rule only.
 - The slope and the exponent of the home distance rule (decision 1) trade off against each other; read them as one
   curve, not as two separate findings.
-- The gate slope is fitted to free-flow times without congestion; no observed gate counts by home exist. Gates exist
-  only on motorways, trunk roads and primary roads (`cordon_gate_road_classes`), so employees who cross the border on
-  smaller roads are concentrated on the nearest federal road; the manifest names the gate that rises most and why its
-  volume is unchecked.
+- The gate slope is fitted to free-flow times without congestion; no observed gate counts by home exist. The fit uses
+  the visiting drivers with a real home and is applied to all persons with a home in the ring, transit users included.
+- For a person with a real home the drawn gate sets the departure time (the network time home - gate - workplace) and
+  the mode band only; the simulation routes the person from home without the gate (ADR-0217). Gate counts are no road
+  volumes and are not compared with traffic counts.
+- The departure over the gate is still earlier than the direct way needs: the change reduces the error for homes inside
+  and outside the cordon, but homes inside the cordon cross no gate at all, their share of the drivers rises and they
+  still leave too early (figures in the [manifest](../runs/incommuter-homes-2026-12-16.yml), free flow, no access gaps,
+  no hourly surcharge). A possible next step, not decided: time the drivers with a real home over the direct network
+  way, which would change ADR-0217.
 - Persons without a home in the ring keep the Kreis gate and its old slope.
 - `home_choice` counts in `incommuters_report.json` cover all registered employees, before the day rates keep part of
   them from travelling. The shares are therefore not shares of the persons simulated on the model day.
@@ -103,8 +111,10 @@ one of them and the second one after the gate slope correction. Figures live the
   region or homes outside its ring are dropped (counted, logged), and the remaining weights keep their ratios.
 - The table covers the Gemeinden inside the 45 km ring. Employees whose Kreis has no Gemeinde in the ring keep today's
   placement (the `far` count).
-- Official flows without a partner in the pair table (in the first measurement twelve, most from abroad or of unknown
-  origin, code 99) are not used.
+- Of the 323 published flows into the region, 10 (600 persons) have no partner in the pair table and are not used;
+  five of them (435 persons) come from a home code 99 (abroad or unknown). The other 313 flows (36,573 persons) enter
+  the fit. Source: the log of a rebuild with `scripts/build_incommuter_origin_weights.py` (`[join]` and `[fit]` lines),
+  which gives both committed CSV files byte for byte.
 - The Pendlerrechnung counts persons of 2024, the BA table those of June 2025 (SvB only): ASSUMPTION that the shares
   within a Kreis do not differ between the two.
 

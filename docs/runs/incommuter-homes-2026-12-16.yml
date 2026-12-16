@@ -9,7 +9,11 @@ repository:
     gate slope of commit 2ff65a8be07b96f5640515093fcf924142bb29d8 and renumbers the decision; arms on and off. Arm main
     is origin/main at c9738539ec55533ea06a8b08d1adbb0bf6829c66 (the commit this branch started from); it was run once, at
     the first replay, and reused in the second (same commit and inputs). The host, its address and its user are not
-    recorded in tracked files.
+    recorded in tracked files. After the replay, commit 6bf24b29c changed one header line of the weight table (the label
+    "own calculation") and commit eef7dfa32 added the guard on the share of homes drawn without table rows and made the
+    home choice on by default in code. Both change the stage id of arm on, not the drawn frames: the table rows are
+    identical, and the frames of arm on were compared equal on two fixture cases. The stage ids below are those of the
+    replay commits, not of the current head.
 configuration:
   base: configs/base_bs.yml
   overlays:
@@ -47,7 +51,14 @@ pipeline:
     10:53 to 12:43, second 13:19 to 14:33. Linux server. Scripts: docs/runs/artifacts/incommuter-homes-2026-12-16/scripts/
     (replay_incommuters.py, compare_incommuters.py, fit_gate_slope.py and the three shell wrappers). Outputs:
     docs/runs/artifacts/incommuter-homes-2026-12-16/slope_kreis_default/ (first replay) and slope_fitted/ (second replay):
-    criteria.csv, comparison.csv, by_gate.csv, gate_slope_fit.csv, gate_slope_effect.csv.
+    criteria.csv, comparison.csv, by_gate.csv, gate_slope_fit.csv, gate_slope_effect.csv. Later analyses on the second
+    replay (compare_home_rules.py, direct_time.py, kreis_gate_new_homes.py) wrote home_rules.csv,
+    slope_fitted/direct_time.csv and slope_fitted/kreis_gate_new_homes.csv.
+    Reproducibility of the slope fit: run_arms_2.sh and run_arm_on.sh call fit_gate_slope.py without its later added
+    option --inputs-view, so that call failed. The committed slope CSVs of the second replay come from a separate call
+    `fit_gate_slope.py --overlay <run overlay> --inputs-view <view of the first replay's arm on> --arm on=<view>
+    --arm off=<view> --out <dir>`. The slope CSVs of the first replay came from the script before --inputs-view existed
+    (the first arm supplied the inputs); the calculation is the same.
 classification:
 - ab_test
 status:
@@ -55,28 +66,31 @@ status:
   notes: >-
     A model-internal A/B comparison of one stage, not a validation. No MATSim run, no comparison with an observed
     commute-length distribution and no comparison with traffic counts. The criteria below are expectations taken from the
-    first measurement of the design (ADR-0261), not real-world targets; they were fixed in the plan of 2026-12-16 before
+    local design measurement (not in the repository), not real-world targets; they were fixed in the plan of 2026-12-16 before
     the first replay (the author's statement; the plan is local and gitignored, so there is no commit evidence, and the
     owner may tighten them).
 validation:
 - metric: >-
-    Seven criteria, fixed before the first replay: (1) arm off equals arm main exactly; (2) the persons per home Kreis
+    Seven criteria, fixed before the first replay: (1) arm off equals arm main exactly (the plan first read "off against the archive"; before the replay it was changed to
+    "off against main on the same inputs", because the archive predates two merged changes, attendance rates PR #792
+    and the vehicle fleet PR #801); (2) the persons per home Kreis
     and workplace Kreis are equal in both arms; (3) the persons with a real home are equal in both arms; (4) the detour
     share of the stage report is not above 0.377; (5) the share of registered persons below 50 km (routed) is 0.329
     plus or minus 0.015; (6) the share of visitors among the registered is 0.489 plus or minus 0.005; (7) no home office
     on a protected shift.
   reference: >-
-    Expectations from the first design measurement (ADR-0261, "first measurement"): 0.377 is the detour share of the
-    old homes and gate, 0.329 and 0.489 the shares the chosen rule gave there. They are expectations of the rule, not
-    observed values, and the plus-or-minus bounds are choices of the designer (ASSUMPTION). Arm main is the code before
-    the change.
+    Expectations from a local design measurement that is neither in the repository nor in the ADR: 0.377 is the detour
+    share of the old homes and gate, 0.329 and 0.489 the shares the chosen rule gave there. They are expectations of the
+    rule, not observed values, and the plus-or-minus bounds are choices of the designer (ASSUMPTION). Arm main is the
+    code before the change.
   result: >-
     First replay (slope_kreis_default/criteria.csv): six pass, criterion 4 FAILS. Second replay
     (slope_fitted/criteria.csv): all seven pass, criteria unchanged. Values of the second replay, from
     slope_fitted/comparison.csv: below 50 km share main 0.17813 and on 0.33019; visitors main 32,469 and on 33,547, share
     of registered 0.47310 and 0.48881; home office on a protected shift 0 in all arms; stage report detour share 0.12991.
     Arm off equals arm main in every row of the comparison. The first replay gave the same values for the criteria 1 to
-    3 and 5 to 7 and a stage report detour share of 0.42183 (above 0.377).
+    3 and 5 to 7 and a stage report detour share of 0.42183 (above 0.377). The limit of criterion 4 and its results
+    were not changed between the replays.
   artifact: docs/runs/artifacts/incommuter-homes-2026-12-16/slope_fitted/criteria.csv
 - metric: >-
     Why criterion 4 failed in the first replay, and the correction.
@@ -91,8 +105,10 @@ validation:
     braunschweig.incommuters.home_gate_work_slope_per_km, fitted by scripts/fit_gate_slope.py to the fastest gate
     (maximum likelihood over the gates, per driver with a real home), rounded to two decimals, which gives the value
     in configs/base_bs.yml. The fit on the first replay's homes gave -0.34031 (slope_kreis_default/gate_slope_fit.csv,
-    arm on, row fitted); on the second replay's homes it gives -0.34269 (slope_fitted/gate_slope_fit.csv), so the value
-    is stable under the change it causes. In the second replay the detour share among the visitors with a real home is
+    arm on, row fitted); on the second replay's homes it gives -0.34269 (slope_fitted/gate_slope_fit.csv): the refit
+    agrees. Both fits use nearly the same drivers (23,016 and 23,087) and the homes do not depend on the slope. The fit
+    uses the visitors who drive and have a real home, and the slope is applied to all persons with a home in the ring,
+    transit users included. In the second replay the detour share among the visitors with a real home is
     0.14380 (stage report, registered drivers with a real home: 0.12991), and the mean extra driving time over the fastest gate is
     2.531 min (slope_fitted/gate_slope_effect.csv). In that table the fastest gate itself has a detour share of
     0.1386, so a share above 1.5 times the direct way does not go to zero even for the fastest gate.
@@ -110,31 +126,66 @@ validation:
     25,234, distance rule only 550, no Gemeinde in the ring 15,420 (sum 68,630). Visitors at the Wolfsburg main plant:
     4,682 to 4,829 of 9,365 registered there (first replay 4,796); early, late and evening shift 1,204 to 1,210, 790
     to 812 and 219 to 202. Share of visitors arriving at work between 04 and 06 h: 0.11744 to 0.12049; between 07 and 08
-    h: 0.30839 to 0.30724.
+    h: 0.30839 to 0.30724. Share of visitors who come by car: 0.83600 to 0.84222 (first replay 0.83987).
   artifact: docs/runs/artifacts/incommuter-homes-2026-12-16/slope_fitted/comparison.csv
 - metric: >-
-    Entry gate volumes of the visitors, arm on against arm main (by_gate.csv).
+    Visitors per drawn entry gate, arm on against arm main (by_gate.csv), and what the gate does.
   reference: >-
     Arm main (the old Kreis gate draw). No observed gate volume is compared.
   result: >-
-    The visitors per gate move strongly: in the second replay gate_0027 (federal road B188 near Oebisfelde, longitude
-    11.109, latitude 52.467) rises most, from 634 to 3,404; next are gate_0002 (1,509 to 2,616) and gate_0034 (372 to
-    1,468). In the first replay gate_0027 rose from 634 to 1,342. The gates exist only on motorways, trunk roads and
-    primary roads (config cordon_gate_road_classes), so employees whose way crosses the border on smaller roads are
-    concentrated on the nearest federal road. No BASt permanent count station of
-    eqasim-data/data/braunschweig/counts/bast_dz_2024_study_area.csv lies within 24 km of gate_0027 (the nearest, on
-    the A 2 near Beienrode, is 24.9 km away), so this volume is unchecked.
+    For a person with a real home the drawn gate sets the departure time (the network time home - gate - workplace) and
+    the mode band only; the simulation routes the person from the home to the workplace without the gate (ADR-0217).
+    The per-gate counts are therefore the number of visitors whose departure time and mode band come from that gate,
+    not road volumes, and they are not compared with traffic counts. They still move strongly: in the second replay
+    gate_0027 (federal road B188 near Oebisfelde, longitude 11.109, latitude 52.467) rises most, from 634 to 3,404; next
+    are gate_0002 (1,509 to 2,616) and gate_0034 (372 to 1,468). In the first replay gate_0027 rose from 634 to 1,342.
+    The gates exist only on motorways, trunk roads and primary roads (config cordon_gate_road_classes), so the gate
+    that is quickest for a home on smaller roads is one of these.
   artifact: docs/runs/artifacts/incommuter-homes-2026-12-16/slope_fitted/by_gate.csv
+- metric: >-
+    Departure time over the drawn gate against the direct way, for drivers with a real home, both arms, split by home
+    inside or outside the cordon (the region plus the network buffer, config cordon_network_buffer_fraction).
+  reference: >-
+    The direct free-flow time home - workplace on the pre-cut car network, a model quantity: free flow, no access gaps,
+    no hourly surcharge. "Too early" is the free-flow time over the drawn gate minus the direct time, in minutes.
+  result: >-
+    From slope_fitted/direct_time.csv (drivers: arm off 21,971, arm on 23,087). The change reduces the error in both
+    groups. Mean minutes too early, all drivers: 24.578 (arm off) to 5.737 (arm on); home inside the cordon (arm off
+    2,788 drivers, share 0.1269; arm on 8,370, share 0.3625): 31.451 to 9.984; home outside the cordon (19,183, share
+    0.8731; 14,717, share 0.6375): 23.579 to 3.322. Share more than 10 min too early: all 0.6127 to 0.2274, inside
+    0.7826 to 0.4364, outside 0.5880 to 0.1084; more than 30 min too early: all 0.3031 to 0.0022, inside 0.3989 to
+    0.0049, outside 0.2892 to 0.0006. Homes inside the cordon cross no gate at all; their share of the drivers rises,
+    and they still leave too early. Possible next step (not decided): time the drivers with a real home over the
+    direct network way; that would change ADR-0217.
+  artifact: docs/runs/artifacts/incommuter-homes-2026-12-16/slope_fitted/direct_time.csv
+- metric: >-
+    Rejected option "new homes with the gate drawn from the Kreis": way over the gate above 1.5 times the direct way.
+  reference: >-
+    Arm off gate of the same person (the Kreis gate draw is the same in both arms), against the gate of arm on.
+  result: >-
+    From slope_fitted/kreis_gate_new_homes.csv, for the 12,284 drivers with a real home who visit in both arms (of the
+    23,087 drivers of arm on): with the homes and workplaces of arm on and the Kreis gate, the share is 0.555; with the
+    gate drawn from home and workplace (arm on) 0.1513. Straight lines in EPSG:25832; this covers the drivers visiting in
+    both arms, not all registered drivers.
+  artifact: docs/runs/artifacts/incommuter-homes-2026-12-16/slope_fitted/kreis_gate_new_homes.csv
+- metric: >-
+    Four rules for the home Gemeinde on the full pair set of the committed weight table.
+  reference: >-
+    The official municipality flows (data record pendlerrechnung_2024_flows); same pairs, likelihood and held-out
+    folds as scripts/build_incommuter_origin_weights.py.
+  result: >-
+    The table with the four rules is in ADR-0261; its source is home_rules.csv.
+  artifact: docs/runs/artifacts/incommuter-homes-2026-12-16/home_rules.csv
 issues: []
 decisions:
 - ADR-0261
 notes: >-
   Not shown: any MATSim run on these agents, any comparison with an observed commute-length distribution, any
-  comparison with traffic counts at the gates, the persons without a home in the ring (they keep the gate of their Kreis
+  comparison with traffic counts (the gate is no road volume, see above), the persons without a home in the ring (they keep the gate of their Kreis
   and the old slope), congestion on the access roads. Convergence or a replay of one stage is not validation. The
   Pendlerrechnung flows are used as weights and as the fit target of the home rule, so they are no independent check of
   the home choice either. Values named ASSUMPTION are designer-set choices, not sourced thresholds.
 source: >-
   braunschweig.synthesis.incommuters replayed by docs/runs/artifacts/incommuter-homes-2026-12-16/scripts/replay_incommuters.py
-  on the cache of prod100_i748_joint_20261211b, measured by compare_incommuters.py and fit_gate_slope.py; outputs
+  on the cache of prod100_i748_joint_20261211b, measured by compare_incommuters.py, fit_gate_slope.py, direct_time.py, kreis_gate_new_homes.py and compare_home_rules.py; outputs
   committed under docs/runs/artifacts/incommuter-homes-2026-12-16/.
