@@ -1,0 +1,70 @@
+feature: incommuter_home_choice
+title: Homes of external employees follow their workplace, the entry gate follows home and workplace
+area: cordon
+description: >-
+  The home Gemeinde of an external employee is drawn from the Gemeinde of the realised workplace (official
+  municipality flows where listed, else population times a fitted distance rule), and the entry gate of a car
+  commuter with a real home from home and workplace. One switch, own generator for the draws. Rule, evidence,
+  limits and rejected options are owned by ADR-0260; the table by the data records.
+stages:
+- braunschweig.synthesis.incommuters
+pipelines:
+  popsim_mid: active
+  popsim_open: active
+  simple_ipf_open: not_used
+lifecycle: active
+production:
+  enabled: true
+  flags:
+  - braunschweig.incommuters.home_by_workplace_distance_enabled
+introduced:
+  issue: null
+  pr: null
+  adr: ADR-0260
+detail_doc: null
+code_paths:
+- braunschweig/data/cordon/incommuter_home_choice.py
+- braunschweig/synthesis/incommuters.py
+- scripts/build_incommuter_origin_weights.py
+evidence:
+  tests:
+  - tests/test_incommuter_home_choice.py
+  - tests/test_incommuter_origin_weights.py
+  - tests/test_incommuter_assembly.py
+  - tests/test_incommuter_stage_wiring.py
+  off_path_byte_identical:
+    claimed: 'true'
+    test: tests/test_incommuter_assembly.py::test_home_choice_off_is_byte_identical
+    note: |
+      With the switch off the frames equal those before it; test_home_choice_off_leaves_the_main_generator_where_it_was
+      checks the generator.
+  fallback_rate:
+    instrumented: true
+    log_marker: '[incommuter_homes]'
+    note: |
+      incommuter_home_choice.draw_homes logs table (primary) against distance rule only and homes without a Gemeinde in
+      the ring (far), and warns above a configurable share; the stage logs "entry gate: from home and workplace"
+      (primary) against the gate from the home Kreis (fallback). The counts and detour_share_above_1_5 are in
+      incommuters_report.json under home_choice.
+  reference:
+    kind: committed
+    path: eqasim-data/data/braunschweig/pendler/pendlerrechnung2024_external_flows.csv
+    note: |
+      The official municipality flows (data record pendlerrechnung_2024_flows) are used as weights and as the fit
+      target, so they are no independent check of the result. No observed distribution of commute lengths of external
+      employees is compared.
+validation:
+  state: unvalidated
+  runs: []
+  metric: null
+  note: The paired 100 % replay is pending; no run manifest exists yet. The fit measures the rule against the official flows only.
+assessment:
+  status: pending
+  by: null
+  date: null
+  pending_reason: |
+    Default on in configs/base_bs.yml (ADR-0260); owner review of the measurement and the paired replay are open.
+  source: ADR-0260
+notes: |
+  Part of the external-employee work of feature einpendler_injection. Data: incommuter_origin_weights,
+  pendlerrechnung_2024_flows.

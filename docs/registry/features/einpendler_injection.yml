@@ -4,7 +4,8 @@ area: cordon
 description: Generates in-commuters crossing the ZGB boundary from BA Pendleratlas Kreis flows
   with donor-timed home-work-home plans, injected as a fixed-mode incommuter subpopulation (ADR-0029);
   each worker in-commuter carries the household of its MiD donor, drawn as ADR-0191 decides.
-  Reporting-day traffic and the registered employment stock are separated under ADR-0256.
+  Reporting-day traffic and the registered employment stock are separated under ADR-0256. The homes of external
+  employees follow their workplace under ADR-0260 (feature incommuter_home_choice).
 stages:
 - braunschweig.synthesis.incommuters
 - braunschweig.data.census.pendler

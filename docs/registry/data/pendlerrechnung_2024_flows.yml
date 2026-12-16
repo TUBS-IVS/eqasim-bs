@@ -1,0 +1,46 @@
+dataset: pendlerrechnung_2024_flows
+title: Pendlerrechnung der Laender 2024, municipality flows of persons working in the region (source lists and derived flows)
+provider: Statistische Aemter der Laender (Pendleratlas, Pendlerrechnung der Laender)
+vintage: |
+  Reference year 2024, published 2025-10-23 (the release date stated by the Pendleratlas application),
+  retrieved 2026-12-16.
+geography: |
+  Gemeinde to Gemeinde, for the eight Kreise of the region as workplace (Lower Saxony and Saxony-Anhalt source lists);
+  home codes 99000xxx are states abroad.
+crs: null
+roles:
+- calibration_target
+- derived_input
+used_by:
+- braunschweig.synthesis.incommuters
+acquisition:
+  method: derived
+  script: scripts/build_incommuter_origin_weights.py
+  source: |
+    https://pendleratlas.statistikportal.de/data/csv/2024/ (2024_Verfl_L03.csv, 2024_Verfl_L15.csv, 2024_EZ_L03.csv).
+    The three source files are downloaded by hand and are not committed; the script reads them with --source-dir and
+    writes the derived flows CSV next to the weight table. The sha256 of each input is in the header of the derived file.
+storage:
+  expected_path: eqasim-data/data/braunschweig/pendler/pendlerrechnung2024_external_flows.csv
+  committed: true
+  local_only: false
+verification:
+  verifier_entry: null
+  notes: |
+    Pinned by test_committed_official_rows_equal_the_flows_and_split_in_proportion of
+    tests/test_incommuter_origin_weights.py. Not read by a stage itself: the weight table is built from it.
+requirements:
+  synthesis: not_needed
+  matsim: not_needed
+  production: not_needed
+licensing:
+  license: Datenlizenz Deutschland Namensnennung 2.0 (dl-de/by-2-0)
+  restricted: false
+  redistribution: allowed
+  notes: |
+    Attribution: "Statistische Aemter der Laender, Pendlerrechnung 2024, dl-de/by-2-0", data changed. The tool names
+    the Statistische Aemter der Laender as provider.
+limitations: |
+  Each Gemeinde lists only its ten largest inbound and ten largest outbound flows of at least 10 persons; every other
+  pair is censored, not zero. Includes civil servants and self-employed (the BA table does not). Persons of 2024.
+notes: Use of the flows as weights, the fit and its limits are owned by ADR-0260.
