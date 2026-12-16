@@ -1377,6 +1377,10 @@ config:
   # the snap distance (m) from an allowed car link keeps the rule of thumb for that part, counted; a share of driving
   # in-commuters on the rule of thumb above the limit (per part) fails the stage. Parameters, not calibrated.
   braunschweig.incommuters.gate_time_model: network_free_flow
+  # A driver with a real home departs by the time of the direct way home -> workplace, as the simulation routes it, not
+  # over the drawn gate (ADR-0262); without a direct time it keeps the way over the gate, counted, with the same limit.
+  # Acts only with network_free_flow and cordon_incommuter_real_origin. false = the way over the gate.
+  braunschweig.incommuters.direct_home_work_time_enabled: true
   braunschweig.incommuters.gate_time_factor: 1.0
   # Time-of-day surcharge on the network time, one factor per hour of the work arrival (0-23), on top of the factor:
   # INRIX Germany Traffic Scorecard peak Travel Time Tax in the peak windows, which are an ASSUMPTION (source, windows

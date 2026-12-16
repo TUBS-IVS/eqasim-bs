@@ -126,6 +126,44 @@ def test_a_home_snaps_within_its_own_distance_and_reports_the_gap(tmp_path):
     assert far.evaluate(*home)["reason"].tolist() == [T.SNAP_TOO_FAR]
 
 
+def test_the_direct_time_runs_from_the_home_to_the_workplace_without_a_gate(tmp_path, monkeypatch):
+    # a -> c takes 100 s over d, a -> d 40 s; no car link leaves c; e is far from every car link. The home 800 m south
+    # of a and the workplace 300 m south of c report both gaps the network time does not cover.
+    node_xy, links, _ = _graph(tmp_path)
+    lookup = T.GateTimeLookup(node_xy, links, {"in": "ab"}, max_snap_distance_m=500.0, max_home_snap_distance_m=5000.0)
+    sources = []
+    search = T.times_from
+    monkeypatch.setattr(T, "times_from", lambda graph, nodes: sources.append(list(nodes)) or search(graph, nodes))
+    home = np.array([[0, 0], [0, 0], [2000, 0], [0, 0], [0, -800], [20000, 0]], dtype=float)
+    work = np.array([[2000, 0], [1000, 1000], [0, 0], [9000, 9000], [2000, -300], [2000, 0]], dtype=float)
+    direct = lookup.evaluate_direct(home[:, 0], home[:, 1], work[:, 0], work[:, 1])
+    assert list(direct.columns) == ["time_s", "reason", "home_gap_m", "work_gap_m"]
+    assert direct["reason"].tolist() == [T.OK, T.OK, T.UNREACHABLE, T.SNAP_TOO_FAR, T.OK, T.SNAP_TOO_FAR]
+    np.testing.assert_array_equal(direct["time_s"], [100.0, 40.0, np.nan, np.nan, 100.0, np.nan])
+    assert direct.loc[4, ["home_gap_m", "work_gap_m"]].tolist() == [800.0, 300.0]
+    # one search per start node (a, c), not per person: a full run has tens of thousands of persons
+    assert sorted(sources) == [[0], [2]]
+
+
+def test_a_tie_between_the_end_nodes_takes_the_smaller_direct_time(tmp_path):
+    # Home in the middle of ab: 100 s from a, 50 s from b. Workplace in the middle of ad: 0 s to a, 40 s to d.
+    node_xy, links, _ = _graph(tmp_path)
+    lookup = T.GateTimeLookup(node_xy, links, {"in": "ab"}, max_snap_distance_m=500.0)
+    direct = lookup.evaluate_direct(np.array([500.0, 0.0]), np.array([0.0, 0.0]),
+                                    np.array([2000.0, 500.0]), np.array([0.0, 500.0]))
+    assert direct["time_s"].tolist() == [50.0, 0.0]
+
+
+def test_the_direct_time_is_that_over_a_gate_on_the_shortest_way_and_below_it_over_any_other(tmp_path):
+    node_xy, links, _ = _graph(tmp_path)
+    lookup = T.GateTimeLookup(node_xy, links, {"on_the_way": "ad", "off_it": "ab"}, max_snap_distance_m=500.0,
+                              start_rule={"on_the_way": T.ENTRY_END, "off_it": T.ENTRY_END})
+    gates, home, work = np.array(["on_the_way", "off_it"], dtype=object), np.zeros((2, 2)), np.array([[2000.0, 0.0]] * 2)
+    over_gate = (lookup.evaluate_outside(gates, *home.T)["time_s"] + lookup.evaluate(gates, *work.T)["time_s"])
+    assert over_gate.tolist() == [100.0, 150.0]
+    assert lookup.evaluate_direct(*home.T, *work.T)["time_s"].tolist() == [100.0, 100.0]
+
+
 def test_the_gap_speed_is_the_length_weighted_free_speed_of_snap_candidates_in_the_ring_or_the_region(tmp_path):
     # Region around ab and bc (midpoints 500/0 and 1500/0 inside), ad and dc outside; dc is a ramp (primary_link),
     # so no snap candidate on either side.

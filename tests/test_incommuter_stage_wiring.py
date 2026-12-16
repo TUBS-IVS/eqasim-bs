@@ -174,16 +174,23 @@ def test_weight_table_enters_the_cache_token(tmp_path, monkeypatch):
         incommuters.validate(_context(tmp_path, **{_SWITCH: True, "cordon_network_source_buffer_m": 30000.0}))
 
 
-def _execute(tmp_path, monkeypatch, *, enabled, **config):
-    """``execute`` of the stage on the home choice fixture, its other inputs stubbed."""
+def _execute(tmp_path, monkeypatch, *, enabled, network=None, **config):
+    """``execute`` of the stage on the home choice fixture, its other inputs stubbed; ``network``: the text of the car
+    network (gate time model ``network_free_flow``), else the rule of thumb."""
     import geopandas as gpd
     from braunschweig.synthesis import incommuters
     from tests import incommuter_home_choice_fixture as home_choice
 
+    if network is not None:
+        # No entry link selection: every gate starts on both ends of its own link.
+        config = {incommuters.KEY_GATE_TIME_MODEL: incommuters.GATE_TIME_MODEL_NETWORK,
+                  incommuters.KEY_GATE_FACILITY_LINKS_ENABLED: False, **config}
+        (tmp_path / "network.xml").write_text(network, encoding="utf-8")
     ctx = _context(tmp_path, **{_SWITCH: enabled, **config})
     if enabled:
         _write_table(ctx)
     gates, assignment = home_choice.gates_and_assignment()
+    gates["link_id"] = gates["gate_id"]
     persons, trips = home_choice.donors()
     stages = {
         "hts": (None, persons, trips),
@@ -194,10 +201,11 @@ def _execute(tmp_path, monkeypatch, *, enabled, **config):
         "braunschweig.locations.work": home_choice.workplaces(), "braunschweig.data.cordon_pt_gates": None,
         "braunschweig.data.cordon_gemeinden": home_choice.gemeinden(),
         "braunschweig.data.inkar.household_income": None,
+        "matsim.scenario.supply.processed": {"network_path": "network.xml"},
         "data.spatial.municipalities": gpd.GeoDataFrame(geometry=[home_choice.REGION], crs="EPSG:25832")}
     ctx.stage = lambda name: stages[name]
     ctx.config = lambda key: ctx.cfg[key]
-    ctx.path = lambda: str(tmp_path)
+    ctx.path = lambda *_stage: str(tmp_path)
     monkeypatch.setattr("braunschweig.data.cordon.network.verify_clip_signature", lambda *args: None)
     monkeypatch.setattr("braunschweig.data.external_workplaces._load_gemeinden",
                         lambda context: home_choice.gemeinden())
@@ -242,3 +250,79 @@ def test_the_stage_draws_the_homes_and_reports_them_only_with_the_switch(tmp_pat
         assert report["home_choice"]["official"] + report["home_choice"]["fitted"] == 200
     else:
         assert near < 0.2
+
+
+# -- departure by the direct way home -> workplace (ADR-0262) ---------------------------------------------------------
+
+_DIRECT = "braunschweig.incommuters.direct_home_work_time_enabled"
+
+# The homes OUTER and NEAR, the workplace w_03101 and both gates of the fixture, each on a 10 m link of its own name.
+# OUTER -> NEAR 1000 s, NEAR -> workplace 800 s; over g_direct 100 s + 1000 s, over g_detour 4000 s + 4000 s.
+_DIRECT_NETWORK = """<network><nodes>
+ <node id="outer" x="606000" y="5851000"/><node id="near" x="606000" y="5821000"/><node id="work" x="606000" y="5805000"/>
+ <node id="gate_in" x="606000" y="5817010"/><node id="gate" x="606000" y="5817000"/>
+ <node id="detour_in" x="650000" y="5830010"/><node id="detour" x="650000" y="5830000"/>
+</nodes><links>
+ <link id="on" from="outer" to="near" length="30000" freespeed="30" capacity="1000" permlanes="1" modes="car"/>
+ <link id="nw" from="near" to="work" length="16000" freespeed="20" capacity="1000" permlanes="1" modes="car"/>
+ <link id="ng" from="near" to="gate_in" length="4000" freespeed="40" capacity="1000" permlanes="1" modes="car"/>
+ <link id="nd" from="near" to="detour_in" length="80000" freespeed="20" capacity="1000" permlanes="1" modes="car"/>
+ <link id="g_direct" from="gate_in" to="gate" length="10" freespeed="10" capacity="1000" permlanes="1" modes="car"/>
+ <link id="g_detour" from="detour_in" to="detour" length="10" freespeed="10" capacity="1000" permlanes="1" modes="car"/>
+ <link id="gw" from="gate" to="work" length="12000" freespeed="12" capacity="1000" permlanes="1" modes="car"/>
+ <link id="dw" from="detour" to="work" length="80000" freespeed="20" capacity="1000" permlanes="1" modes="car"/>
+</links></network>"""
+
+
+def test_the_direct_way_is_declared_on_and_only_where_it_acts(tmp_path):
+    import yaml
+    from braunschweig.synthesis import incommuters
+
+    network = {incommuters.KEY_GATE_TIME_MODEL: incommuters.GATE_TIME_MODEL_NETWORK}
+    assert _context(tmp_path, **network).cfg[_DIRECT] is True      # a new feature is on by default
+    # independent of the draw of the homes from the workplace
+    assert _context(tmp_path, **network, **{_SWITCH: False}).cfg[_DIRECT] is True
+    # Without network times or without real homes it changes nothing, so it must not change the cache identity either.
+    assert _DIRECT not in _context(tmp_path).cfg
+    assert _DIRECT not in _context(tmp_path, **network, **{_SWITCH: False, "cordon_incommuter_real_origin": False}).cfg
+    config = yaml.safe_load((REPO / "configs" / "base_bs.yml").read_text(encoding="utf-8"))["config"]
+    assert config[_DIRECT] is True
+
+
+@pytest.mark.parametrize("home_choice_on", [True, False])
+def test_the_stage_times_the_drivers_on_the_direct_way_and_reports_the_share(tmp_path, monkeypatch, home_choice_on):
+    from braunschweig.synthesis import incommuters
+    from tests import incommuter_home_choice_fixture as home_choice
+
+    def run(**config):
+        frames = _execute(tmp_path, monkeypatch, enabled=home_choice_on, network=_DIRECT_NETWORK, **config)
+        first = frames["trips"][frames["trips"]["trip_index"] == 0]
+        report = json.loads((tmp_path / incommuters.REPORT_FILE).read_text(encoding="utf-8"))["gate_time"]
+        pairs = pd.read_csv(tmp_path / incommuters.GATE_TIMES_FILE)
+        travel_s = (first["arrival_time"] - first["departure_time"]).to_numpy()
+        return travel_s, (home_choice.points(frames, 0) == home_choice.OUTER).all(axis=1), report, pairs
+
+    travel_s, outer, report, pairs = run()
+    # the default surcharge of the 08:00 arrival; 1000 s more from OUTER
+    assert travel_s == pytest.approx(1.197 * (800.0 + 1000.0 * outer))
+    assert (report["direct"]["n_direct_way"], report["direct"]["n_driving"]) == (200, 200)
+    assert list(pairs.columns[-2:]) == ["direct_time_s", "direct_reason"]
+    travel_s, outer, report, pairs = run(**{_DIRECT: False})
+    assert (travel_s > 1.197 * (1050.0 + 1000.0 * outer)).all()
+    assert "direct" not in report and list(pairs.columns) == incommuters.GATE_TIMES_COLUMNS
+
+
+def test_a_sample_without_in_commuters_writes_the_direct_columns_and_a_zero_count(tmp_path, monkeypatch):
+    from braunschweig.synthesis import incommuters
+
+    _execute(tmp_path, monkeypatch, enabled=True, network=_DIRECT_NETWORK, sampling_rate=1e-7)
+    pairs = pd.read_csv(tmp_path / incommuters.GATE_TIMES_FILE)
+    assert len(pairs) == 0 and list(pairs.columns) == incommuters.GATE_TIMES_COLUMNS + incommuters.DIRECT_TIME_COLUMNS
+    report = json.loads((tmp_path / incommuters.REPORT_FILE).read_text(encoding="utf-8"))["gate_time"]
+    assert report["direct"]["n_driving"] == 0 and report["direct"]["fallback_share"] is None
+
+
+def test_the_direct_way_changes_nothing_with_the_rule_of_thumb(tmp_path, monkeypatch):
+    runs = [_execute(tmp_path, monkeypatch, enabled=True, **{_DIRECT: enabled}) for enabled in (True, False)]
+    pd.testing.assert_frame_equal(runs[0]["trips"], runs[1]["trips"], check_exact=True)
+    assert "gate_times" not in runs[0]

@@ -383,6 +383,17 @@ def test_home_choice_off_is_byte_identical(monkeypatch):
         base.test_the_straight_line_model_reproduces_the_base_commit_frames_exactly(cases)
 
 
+def test_the_direct_way_has_no_effect_without_network_times_or_without_real_homes():
+    from tests import test_incommuters as base
+
+    # Real homes, rule of thumb (gate_time_model straight_line_speed passes no lookup): the frames pinned below.
+    frames = home_choice.real_home_case(direct_home_work_time_enabled=True)
+    assert base._frames_digest(frames) == _REAL_HOME_DIGESTS
+    # No real homes, rule of thumb.
+    frames = base._gt_frames({">=10": {"pt": 0.5, "car": 0.5}}, direct_home_work_time_enabled=True)
+    assert base._frames_digest(base._without_plan_columns(frames)) == base._BASE_COMMIT_DIGESTS["mixed"]
+
+
 def test_home_choice_off_leaves_the_main_generator_where_it_was(tmp_path):
     # Switched on, the homes no longer come from the main generator, so its next draw differs; a second generator
     # consumed with the switch off would show here too.
