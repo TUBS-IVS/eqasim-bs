@@ -3,7 +3,7 @@
 ``incommuter_origins.incommuter_origin_homes`` draws the home Gemeinde inside the home Kreis by population alone,
 although the workplace is known. This module draws it from the official municipality flows where the weight table of
 ``scripts/build_incommuter_origin_weights.py`` has them, and otherwise from population times a distance rule. Reasons,
-evidence and decisions: ``docs/superpowers/specs/2026-12-16-incommuter-homes-design.md``.
+evidence and decisions: ADR-0260.
 
 The gate is drawn after the home, because a gate drawn from the Kreis alone leaves many ways home - gate - workplace
 far longer than the direct way.

@@ -216,6 +216,8 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.popsim.mid_day_placement",
     "braunschweig.synthesis.incommuters",
     "braunschweig.synthesis.external_worker_days",
+    # Imported by incommuters for the homes of the worker in-commuters (ADR-0260); no student path runs it.
+    "braunschweig.data.cordon.incommuter_home_choice",
     # Reached through incommuters._high_income (ADR-0191).
     "braunschweig.popsim.income",
     # The weighted, distance-matched and Kreis-tilted donor draw of the student in-commuters (ADR-0191).

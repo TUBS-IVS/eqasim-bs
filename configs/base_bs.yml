@@ -1243,6 +1243,9 @@ config:
   cordon_enabled: true
   # Survey weekday attendance of external employees, by residence Land and usual commute length.
   braunschweig.incommuters.reporting_days_enabled: true
+  # Home Gemeinde of external employees drawn from their workplace, entry gate from home and workplace (ADR-0260); needs
+  # cordon_incommuter_real_origin. false = the home by population alone, the gate from the home Kreis.
+  braunschweig.incommuters.home_by_workplace_distance_enabled: true
   # Preserve raw MiD age/sex and repair chronologically inconsistent return legs (#397).
   # Set either flag to false to reproduce its legacy output; see ADR-0120.
   cordon_incommuter_donor_demographics: true
