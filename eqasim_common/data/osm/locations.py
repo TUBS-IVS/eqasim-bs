@@ -171,12 +171,23 @@ def _quietly(reader, *args, **kwargs):
 def _has_rows(df):
     return df is not None and len(df) > 0
 
-def _select(df, crs):
+def _select(df, crs, childcare=False):
     columns = ["geometry"] + [optional for optional in TAG_COLUMNS if optional in df]
-    return df[columns].to_crs(crs)
+    selected = df[columns].to_crs(crs)
+    if childcare:
+        # Preserve feature identity, age evidence and original geometry before reducing to points.
+        selected["kita_shape"] = selected.geometry.to_wkb()
+        selected["kita_source"] = (df["osm_type"].astype(str) + "/" + df["id"].astype(str)
+                                   if "osm_type" in df else None)
+        # Some node tags are dicts. Keep a single serialisable column type.
+        selected["kita_tags"] = (df["tags"].map(lambda t: json.dumps(t) if isinstance(t, dict) else t)
+                                 if "tags" in df else None)
+        selected["kita_name"] = df.get("name")
+    return selected
 
 def read_chunk_features(osm, osm_filter, read_all_sites, crs,
-                        node_duplicate_distance_meters = _education_sites.NODE_DUPLICATE_DISTANCE_METERS):
+                        node_duplicate_distance_meters = _education_sites.NODE_DUPLICATE_DISTANCE_METERS,
+                        childcare=False):
     """Read the features of one location type from one chunk; returns ``(frame or None, chunk_report)``.
 
     The frame holds the tag columns of ``TAG_COLUMNS`` that pyrosm returned and the original
@@ -213,7 +224,7 @@ def read_chunk_features(osm, osm_filter, read_all_sites, crs,
         if _has_rows(df_selection):
             chunk_report["outcome"] = "retried"
 
-    df_selection = _select(df_selection, crs) if _has_rows(df_selection) else None
+    df_selection = _select(df_selection, crs, childcare) if _has_rows(df_selection) else None
 
     if read_all_sites and osm_filter["location_type"] == "education":
         try:
@@ -224,7 +235,7 @@ def read_chunk_features(osm, osm_filter, read_all_sites, crs,
             chunk_report["node_read_error"] = True
 
         if _has_rows(df_nodes):
-            df_nodes = _select(df_nodes[df_nodes.geometry.geom_type == "Point"], crs)
+            df_nodes = _select(df_nodes[df_nodes.geometry.geom_type == "Point"], crs, childcare)
             duplicate = _education_sites.duplicate_education_nodes(
                 df_nodes, df_selection, node_duplicate_distance_meters)
             chunk_report["nodes_read"] = len(df_nodes)
@@ -246,6 +257,7 @@ def configure(context):
 
     # Retry broken chunks without relations, read education nodes and childcare (ADR-0229)
     context.config(READ_ALL_SITES_SWITCH, True)
+    context.config("kita_service_areas", True)
     # Metres; a node this close to a read same-type way or relation is not read (ADR-0229 decision 6)
     context.config(NODE_DUPLICATE_DISTANCE_KEY, _education_sites.NODE_DUPLICATE_DISTANCE_METERS)
 
@@ -253,6 +265,7 @@ def execute(context):
     df_zones = context.stage("data.spatial.iris")[["geometry", "commune_id", "iris_id"]]
     chunk_ids = context.stage("eqasim_common.data.osm.chunked")
     read_all_sites = context.config(READ_ALL_SITES_SWITCH)
+    childcare = context.config("kita_service_areas")
     node_duplicate_distance_meters = float(context.config(NODE_DUPLICATE_DISTANCE_KEY))
     if not node_duplicate_distance_meters >= 0.0:
         raise ValueError("{} must be a distance >= 0 metres, got {!r}".format(
@@ -273,7 +286,8 @@ def execute(context):
         for chunk in context.progress(chunk_ids, total = len(chunk_ids)):
             osm = pyrosm.OSM("{}/{}.osm.pbf".format(context.path("eqasim_common.data.osm.chunked"), chunk))
             df_selection, chunk_report = read_chunk_features(
-                osm, osm_filter, read_all_sites, df_zones.crs, node_duplicate_distance_meters)
+                osm, osm_filter, read_all_sites, df_zones.crs, node_duplicate_distance_meters,
+                childcare=childcare and osm_filter["location_type"] == "education")
 
             chunk_attempts += 1
             # No POIs of this type: pyrosm raised (and the retry found none), or returned None or an empty frame

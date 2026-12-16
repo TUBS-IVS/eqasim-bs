@@ -8,6 +8,7 @@ lineage:
   upstream: null
   notes: null
 code:
+- braunschweig/data/schools/places.py
 - braunschweig/data/schools/kita_facilities.py
 pipelines:
   popsim_mid: active
@@ -17,9 +18,21 @@ production: true
 inputs:
 - lsn_kitas
 - kita_site_supplements
+- kita_capacity_evidence
+- kita_group_sizes
 features:
 - building_potentials_education
+decisions:
+- ADR-0229
+- ADR-0259
 notes: |-
+  With kita_capacity_limits, carry shared ceilings separately from the fractional attraction.
+  At full scale kita_estimated_limits rounds estimates once per establishment and labels
+  their origin in limit_estimated. Provider and estimated limits are distinct evidence.
+  With kita_service_areas (default on), keep register_capacity for LSN accounting and
+  use capacity for the under-six attraction. Each row reports its service, evidence,
+  inclusive ages and weight basis. ADR-0259 covers the building overlap, sharing rule,
+  medians and the separate treatment of school-age places.
   Besides the OSM kindergarten POIs the stage reads the researched establishments of
   kita_site_supplements (config key kita_site_supplements_path), so that every LSN unit places its
   register total: the researched list of a supplemented unit is complete (its OSM sites get no

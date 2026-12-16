@@ -669,12 +669,14 @@ def build_behaviour_table(universe: pd.DataFrame,
     rows = []
     for control, student_labels in CONTROLS.items():
         label = labels[control]
+        weight = ("leg_weight" if "leg_weight" in adults
+                  and control in ("status_x_education_leg", "work_leg") else "weight")
         base = students[label.notna().values]
         base_labels = label[label.notna()].values
         rows += behaviour_rows(control, UNIVERSE_STUDENTS, student_labels,
-                               base["weight"].to_numpy(dtype=float), base_labels)
-        adult_weight = np.concatenate([non_students["weight"].to_numpy(dtype=float),
-                                       base["weight"].to_numpy(dtype=float)])
+                               base[weight].to_numpy(dtype=float), base_labels)
+        adult_weight = np.concatenate([non_students[weight].to_numpy(dtype=float),
+                                       base[weight].to_numpy(dtype=float)])
         adult_labels = np.concatenate([np.full(len(non_students), NOT_STUDENT, dtype=object),
                                        base_labels.astype(object)])
         rows += behaviour_rows(control, UNIVERSE_ADULTS, (*student_labels, NOT_STUDENT),
@@ -1015,8 +1017,11 @@ def build_parameter_table(universe: pd.DataFrame, persons: pd.DataFrame,
         _log_exclusion("%s (a missing or negative time excludes the student from this parameter "
                        "only)" % parameter, n_excluded, int(in_base.sum()))
 
-    weights = students["weight"]
-    frames = [parameter_rows(parameter, spec.base, labels[parameter], weights)
+    # Keep student composition, mobility resources and unrelated day parameters on
+    # their original survey weights. Both leg definitions use the same denominator.
+    weights = students.get("leg_weight", students["weight"])
+    frames = [parameter_rows(parameter, spec.base, labels[parameter],
+                             weights if parameter in ("work_leg", "education_leg") else students["weight"])
               for parameter, spec in PARAMETERS.items() if parameter != "away_all_day"]
     away_rows, away_diagnostics = away_all_day_rows(persons, households)
     frames.append(away_rows)
@@ -1542,7 +1547,12 @@ def build_post_matsim_reference(universe: pd.DataFrame, persons: pd.DataFrame,
     work = legs[POST_MATSIM_LEG_COLUMNS].copy()
     work["pid"] = _person_ids(work)
     work = work[work["pid"].isin(set(students["pid"]))]
-    work = work.merge(students[["pid", "weight"]], on="pid", how="left", validate="m:1")
+    # The student reference measures modes with the respondent's weight. Daily
+    # distance and travel time below retain the unmodified person weight.
+    mode_weights = students[["pid", "weight"]].copy()
+    if "leg_weight" in students:
+        mode_weights["weight"] = students["leg_weight"]
+    work = work.merge(mode_weights, on="pid", how="left", validate="m:1")
     work["mode_code"] = pd.to_numeric(work["E_HVM_5"], errors="coerce")
     undocumented = sorted(set(work.loc[(work["mode_code"] >= 0)
                                        & ~work["mode_code"].isin(sorted(MODE_BY_E_HVM_5)),

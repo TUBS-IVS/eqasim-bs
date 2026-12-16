@@ -14,7 +14,9 @@ from braunschweig.data.schools.typing import SCHOOL_LEVELS
 from braunschweig.synthesis.locations.education_gravity import (
     _largest_remainder, _xy, bbs_share_vector, slope_vector_for_level,
 )
-from braunschweig.synthesis.locations.education_gravity_model import FALLBACK_WARN_SHARE, _log_fallback
+from braunschweig.synthesis.locations.education_gravity_model import (
+    FALLBACK_WARN_SHARE, _log_fallback, childcare_options, repair_kita_choices,
+)
 from braunschweig.synthesis.locations.education_routing import ADULT_MIN_AGE, BBS_ADULT, age_to_level
 
 _LOCATION = "education_regular_location_id"
@@ -55,7 +57,7 @@ def _repair(groups, remaining, choice, level):
                 offset += count
 
 
-def _draw_quotas(pupils, vocational, sites, quotas, cfg, level, rng):
+def _draw_quotas(pupils, vocational, sites, quotas, cfg, level, rng, retained=None):
     """Draw both routes against shared places and repair blocked assignments across routes."""
     pupils = pupils.iloc[rng.permutation(len(pupils))]
     vocational = vocational.iloc[rng.permutation(len(vocational))]
@@ -64,8 +66,12 @@ def _draw_quotas(pupils, vocational, sites, quotas, cfg, level, rng):
     capacity = sites.capacity.to_numpy()
     radius = cfg["max_radius_km_by_level"][level]
     remaining = quotas.copy()
+    if retained is not None:
+        # Prefer residual supply. A rounded demand target is never a site minimum.
+        remaining = capacity - np.bincount(retained[0], minlength=len(sites))
     choice = np.full(len(index), -1)
     groups = defaultdict(list)
+    kita_distances = []
     routes = ((BBS_ADULT, vocational, 0), (level, pupils, len(vocational)))
     counts = {}
     for route, people, offset in routes:
@@ -84,11 +90,18 @@ def _draw_quotas(pupils, vocational, sites, quotas, cfg, level, rng):
         fallback = 0
         for start in range(0, len(people), _BATCH):
             distances = cdist(homes[start:start + _BATCH], coords) / 1000
+            if level == _KITA:
+                options = childcare_options(people.age.iloc[start:start + _BATCH], sites)
+                if options is not None:
+                    distances[~options] = np.inf
             allowed = distances <= radius
             outside = np.flatnonzero(~allowed.any(axis=1))
             allowed[outside, distances[outside].argmin(axis=1)] = True
             fallback += len(outside)
-            options = np.packbits(allowed & (quotas > 0), axis=1)
+            if retained is not None:
+                kita_distances.append(np.where(allowed, distances, np.inf))
+            else:
+                options = np.packbits(allowed & (quotas > 0), axis=1)
             for k, distance in enumerate(distances):
                 i = offset + start + k
                 candidates = np.flatnonzero(allowed[k] & (remaining > 0))
@@ -99,12 +112,17 @@ def _draw_quotas(pupils, vocational, sites, quotas, cfg, level, rng):
                     j = candidates[cumulative.searchsorted(rng.random() * cumulative[-1])]
                     choice[i] = j
                     remaining[j] -= 1
-                groups[(choice[i], options[k].tobytes())].append(i)
+                if retained is None:
+                    groups[(choice[i], options[k].tobytes())].append(i)
         _log_fallback(f"regular education:{route}", len(people), fallback, "nearest-school")
         counts[route] = {"supplements": len(people), "nearest_school": fallback,
                          "scalar_slope_fallback": scalar_fallback}
     before_repair = choice.copy()
-    if (choice < 0).any():
+    if retained is not None:
+        distance = np.vstack(kita_distances)
+        choice = repair_kita_choices(choice, pupils.age, np.isfinite(distance), sites,
+                                     retained, distances=distance)
+    elif (choice < 0).any():
         _repair(groups, remaining, choice, level)
     for route, people, offset in routes:
         if people.empty:
@@ -123,7 +141,8 @@ def _draw_quotas(pupils, vocational, sites, quotas, cfg, level, rng):
     return pd.Series(sites.index.to_numpy()[choice], index=index), counts
 
 
-def allocate_regular_schools(roles, persons, schools, kita, cfg, random_seed, *, diagnostics=None):
+def allocate_regular_schools(roles, persons, schools, kita, cfg, random_seed, *, diagnostics=None,
+                             retained_ages=None):
     """Return (new memberships, facility balance), with no edits to the day or the role frame.
 
     roles is the output of classify_education_roles. persons supplies person_id, age, home_rs7 and
@@ -176,9 +195,16 @@ def allocate_regular_schools(roles, persons, schools, kita, cfg, random_seed, *,
         balance["residual_quota"] = (balance.target - balance.retained).clip(lower=0)
         balance["distance_assigned"] = 0
         balance["quota_assigned"] = 0
+        retained = None
+        if level == _KITA and "limit_total" in sites:
+            if len(fixed) and retained_ages is None:
+                raise ValueError("Missing ages of retained childcare members")
+            retained = (sites.index.get_indexer(fixed), retained_ages.loc[fixed.index] if len(fixed) else [])
+            if quota_people.empty:
+                repair_kita_choices([], [], np.zeros((0, len(sites)), bool), sites, retained)
         if len(quota_people) or len(vocational):
             assigned, counts = _draw_quotas(quota_people, vocational, sites,
-                                            balance.residual_quota.to_numpy(dtype=np.int64), cfg, level, rng)
+                                            balance.residual_quota.to_numpy(dtype=np.int64), cfg, level, rng, retained)
             if diagnostics is not None:
                 diagnostics.update(counts)
             location_ids.loc[assigned.index] = assigned

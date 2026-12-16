@@ -90,8 +90,9 @@ def execute(context):
     df_fake["weight"] = 1.0
 
     # Merge
+    site_columns = [c for c in ("kita_shape", "kita_source", "kita_tags", "kita_name") if c in df]
     df = pd.concat([
-        df[["fake", "commune_id", "iris_id", "education_type", "weight", "geometry"]], 
+        df[["fake", "commune_id", "iris_id", "education_type", "weight", "geometry"] + site_columns],
         df_fake[["fake", "commune_id", "iris_id", "education_type", "weight", "geometry"]]
     ])
 

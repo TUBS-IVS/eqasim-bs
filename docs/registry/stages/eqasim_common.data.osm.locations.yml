@@ -11,6 +11,7 @@ code:
 - eqasim_common/data/osm/education_sites.py
 decisions:
 - ADR-0229
+- ADR-0259
 notes: Flags education site polygons that contain their own buildings (columns education_site_with_buildings
   and education_site_own_building_typed_otherwise, computed per chunk on the polygons before the centroid
   replaces them; False for every other location type). The rule is ADR-0229; the education stage drops the
@@ -18,6 +19,8 @@ notes: Flags education site polygons that contain their own buildings (columns e
   is read again without relations, education nodes and amenity=childcare are read, and the counts go to
   osm_locations_report.json in its cache folder (ADR-0229, "Every education site is read"). Config key
   education_node_duplicate_distance_meters sets the node duplicate distance.
+  With kita_service_areas the education rows retain original WKB and feature identity,
+  name and tags for downstream childcare classification (ADR-0259).
 pipelines:
   popsim_mid: active
   popsim_open: active

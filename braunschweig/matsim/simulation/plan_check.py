@@ -45,13 +45,13 @@ FROZEN, IN_REGION = "frozen", "in_region"
 
 KEY_ENABLED = "braunschweig.plan_check.enabled"
 DEFAULT_ENABLED = True
-#: ASSUMPTION (ADR-0146): anchored in the SrV table (srv2023_mode_by_distance_band.csv): the walk share is
-#: below 1 % in every group beyond 5 km straight-line except ``other`` at 5-10 km (1.05 %); work at 5-10 km is
-#: 0.16 %. Not 0 %: it is a threshold for counting legs, not a reference value.
+#: ASSUMPTION (ADR-0146): count walks beyond 5 km. The corrected SrV walk shares in the work
+#: and education bands beyond this distance remain below 1 %. The other-purpose group contains
+#: rare long walks above that threshold (see ADR-0253). This limit only counts legs.
 KEY_WALK_MAX_DISTANCE_M = "braunschweig.plan_check.walk_max_distance_m"
 DEFAULT_WALK_MAX_DISTANCE_M = 5000.0
-#: ASSUMPTION (ADR-0146): rests on thin SrV evidence. The work bicycle share at 30-45 km is 0.064 %, which is
-#: ONE unweighted trip (n_cell = 1 of 666); ``other`` at 20-30 km is 0.68 % (7 of 603 trips). 30 km is a choice
+#: ASSUMPTION (ADR-0146): rests on thin SrV evidence. The work bicycle share at 30-45 km is 0.042 %, which is
+#: ONE unweighted trip (n_cell = 1 of 666); ``other`` at 20-30 km is 0.53 % (7 of 603 trips). 30 km is a choice
 #: that counts legs, not a measured limit.
 KEY_BICYCLE_MAX_DISTANCE_M = "braunschweig.plan_check.bicycle_max_distance_m"
 DEFAULT_BICYCLE_MAX_DISTANCE_M = 30000.0

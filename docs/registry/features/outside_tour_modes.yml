@@ -8,7 +8,8 @@ description: >-
   mode of each such tour against the SrV 2023 mode shares by straight-line distance band and purpose group
   (data record srv2023_mode_by_distance_band) at the realised leg distance, and re-modes the whole tour
   where the survey share of the mode is below braunschweig.outside_tour_modes.min_share (ADR-0145, issue
-  #453). One substitute per tour is drawn, seeded, among the modes the person may use that are plausible in
+  #453). With contiguous_active_modes, walk and bicycle remain unavailable after their first
+  band below the threshold within a purpose group (ADR-0253). One substitute per tour is drawn, seeded, among the modes the person may use that are plausible in
   the cell of every leg of the tour and keep the mode class of the tour's portal gate (pt at rail stations,
   other modes at road gates), weighted by the SrV shares of the cell of the tour's longest implausible leg,
   and applied to every leg of the tour so the tour keeps one mode. When no mode qualifies, plausibility is
@@ -44,6 +45,7 @@ production:
   flags:
   - braunschweig.outside_tour_modes.enabled
   - braunschweig.outside_tour_modes.min_share
+  - braunschweig.outside_tour_modes.contiguous_active_modes
   - braunschweig.outside_tour_modes.warn_share
   - braunschweig.outside_tour_modes.pt_connection_check.enabled
   - braunschweig.outside_tour_modes.pt_shift_window_s
@@ -136,6 +138,7 @@ evidence:
 validation:
   state: unvalidated
   runs:
+  - srv-reference-weight-2026-12-15
   - i453-i443-ab-1pct-2026-10-16
   metric: null
   note: >-

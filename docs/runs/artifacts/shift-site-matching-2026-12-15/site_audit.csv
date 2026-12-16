@@ -1,0 +1,91 @@
+site_id,bosserhof_class_clean,place_type,review,buildings,residents,external
+alstom_salzgitter,customer oriented services,other,True,1,30,4
+alstom_salzgitter,highly productive industries machine material or space intensive,production,False,30,632,91
+alstom_salzgitter,industrial operations production,production,False,34,550,61
+alstom_salzgitter,restaurants gastronomy,other,True,1,6,0
+amazon_helmstedt_barmke,yards depots storage areas construction yards,logistics,False,1,939,373
+asklepios_harzklinik_goslar,hospitals,care,False,7,228,48
+asklepios_schildautal_seesen,hospitals,care,False,2,515,139
+bosch_salzgitter,highly productive industries machine material or space intensive,production,False,5,151,29
+bosch_salzgitter,industrial operations production,production,False,13,650,99
+bosch_salzgitter,yards depots storage areas construction yards,logistics,False,1,22,4
+brose_sitech_wolfsburg,highly productive industries machine material or space intensive,production,False,2,149,49
+brose_sitech_wolfsburg,industrial operations production,production,False,11,781,197
+butting_knesebeck,highly productive industries machine material or space intensive,production,False,9,446,84
+butting_knesebeck,industrial operations production,production,False,13,268,72
+cargill_salzgitter,highly productive industries machine material or space intensive,production,False,9,47,11
+cargill_salzgitter,industrial operations production,production,False,9,25,6
+chemetall_langelsheim,industrial operations production,production,False,5,110,26
+deumu_salzgitter,highly productive industries machine material or space intensive,production,False,3,83,13
+egger_gifhorn,highly productive industries machine material or space intensive,production,False,3,160,31
+egger_gifhorn,industrial operations production,production,False,6,85,19
+europlatinen_salzgitter,highly productive industries machine material or space intensive,production,False,1,67,8
+eviosys_seesen,highly productive industries machine material or space intensive,production,False,7,84,33
+eviosys_seesen,industrial operations production,production,False,16,110,31
+flachstahl_huettenwerk_salzgitter,business oriented services,other,True,1,128,18
+flachstahl_huettenwerk_salzgitter,customer oriented services,other,True,1,3,0
+flachstahl_huettenwerk_salzgitter,fitness wellness,other,True,1,1,0
+flachstahl_huettenwerk_salzgitter,highly productive industries machine material or space intensive,production,False,165,579,85
+flachstahl_huettenwerk_salzgitter,industrial operations production,production,False,256,2953,410
+flachstahl_huettenwerk_salzgitter,normal office,other,True,7,98,22
+flachstahl_huettenwerk_salzgitter,restaurants gastronomy,other,True,1,11,1
+flachstahl_huettenwerk_salzgitter,yards depots storage areas construction yards,logistics,False,13,21,7
+haerke_peine_parcel,highly productive industries machine material or space intensive,production,False,1,24,6
+haerke_peine_parcel,industrial operations production,production,False,3,69,21
+heh_braunschweig,hospitals,care,False,3,522,84
+helios_gifhorn,hospitals,care,False,1,506,93
+helios_helmstedt,fitness wellness,other,True,1,1,0
+helios_helmstedt,hospitals,care,False,1,339,116
+helios_salzgitter,hospitals,care,False,8,498,77
+klinikum_braunschweig,hospitals,care,False,36,2371,415
+klinikum_braunschweig,kindergartens,other,True,1,30,2
+klinikum_braunschweig,retail small scale,other,True,1,22,5
+klinikum_braunschweig,yards depots storage areas construction yards,logistics,True,1,0,0
+klinikum_peine,hospitals,care,False,15,404,88
+klinikum_peine,kindergartens,other,True,1,2,2
+klinikum_wolfenbuettel,hospitals,care,False,7,682,81
+klinikum_wolfsburg,hospitals,care,False,16,1343,327
+klinikum_wolfsburg,kindergartens,other,True,2,21,9
+ks_grasleben,highly productive industries machine material or space intensive,production,False,6,41,13
+ks_grasleben,industrial operations production,production,False,7,36,15
+man_salzgitter,highly productive industries machine material or space intensive,production,False,18,84,13
+man_salzgitter,industrial operations production,production,False,26,1252,174
+man_salzgitter,yards depots storage areas construction yards,logistics,False,5,15,2
+nordzucker_clauen,highly productive industries machine material or space intensive,production,False,14,38,10
+nordzucker_clauen,industrial operations production,production,False,9,23,3
+nordzucker_schladen,highly productive industries machine material or space intensive,production,False,9,36,8
+nordzucker_schladen,industrial operations production,production,False,12,32,3
+oeding_print_braunschweig,craft businesses,other,True,1,18,3
+oeding_print_braunschweig,crafts and trades,other,True,1,1,0
+peiner_traeger_perimeter,highly productive industries machine material or space intensive,production,False,21,110,21
+peiner_traeger_perimeter,industrial operations production,production,False,70,284,59
+peiner_traeger_perimeter,normal office,other,True,1,5,1
+peiner_traeger_perimeter,public facilities,other,True,1,3,0
+peiner_traeger_perimeter,services,other,True,1,0,0
+roechling_peine,highly productive industries machine material or space intensive,production,False,1,77,13
+roechling_peine,industrial operations production,production,False,3,61,10
+roechling_peine,normal office,other,True,1,16,7
+siemens_mobility_braunschweig,highly productive industries machine material or space intensive,production,False,7,173,34
+siemens_mobility_braunschweig,industrial operations production,production,False,27,1443,234
+siemens_mobility_braunschweig,normal office,other,True,5,476,78
+siemens_mobility_braunschweig,open plan office,other,True,1,905,156
+trivium_packaging_seesen,highly productive industries machine material or space intensive,production,False,4,10,2
+trivium_packaging_seesen,industrial operations production,production,False,10,23,10
+vw_braunschweig,highly productive industries machine material or space intensive,production,False,24,1127,215
+vw_braunschweig,industrial operations production,production,False,56,2671,444
+vw_braunschweig,services,other,True,1,4,1
+vw_salzgitter,customer oriented services,other,True,1,111,15
+vw_salzgitter,highly productive industries machine material or space intensive,production,False,20,1387,233
+vw_salzgitter,industrial operations production,production,False,55,3083,447
+vw_salzgitter,normal office,other,True,2,14,4
+vw_salzgitter,transport,logistics,False,1,2,0
+vw_salzgitter,yards depots storage areas construction yards,logistics,False,1,20,3
+vw_wolfsburg_stammwerk,customer oriented services,other,True,1,85,20
+vw_wolfsburg_stammwerk,highly productive industries machine material or space intensive,production,False,135,9354,2258
+vw_wolfsburg_stammwerk,industrial operations production,production,False,226,24877,6259
+vw_wolfsburg_stammwerk,normal office,other,True,8,2210,575
+vw_wolfsburg_stammwerk,open plan office,other,True,1,625,162
+vw_wolfsburg_stammwerk,restaurants gastronomy,other,True,2,47,11
+vw_wolfsburg_stammwerk,services,other,True,2,98,31
+vw_wolfsburg_stammwerk,vehicle electrical repair,other,True,3,204,44
+vw_wolfsburg_stammwerk,yards depots storage areas construction yards,logistics,False,5,16,5

@@ -1,0 +1,96 @@
+kita_source,establishment_id,limit_total,limit_u3,limit_age3_5,nursery,preschool,basis,reference,vintage
+way/27130233,way/27130233,30,30,0,2.0,0.0,provider,Kompass 16/4 + provider_checks,2025/26
+way/27756135,bs-schuntersiedlung,78,,,2.0,2.5,provider,Kompass 32/12 + provider_checks,2025/26
+way/31861278,way/31861278,,,,0.0,2.0,groups,Kompass 14/7,2025/26
+way/32236340,way/32236340,30,30,0,2.0,0.0,provider,Kompass 32/2 + provider_checks,2025/26
+way/37791804,way/37791804,,,,0.0,4.0,groups,Kompass 26/10,2025/26
+way/37791827,way/37791827,,,,0.0,3.0,groups,Kompass 26/5,2025/26
+way/37797253,way/37797253,,,,2.0,0.0,groups,Kompass 26/12,2025/26
+way/37804379,way/37804379,,,,0.0,1.0,groups,Kompass 26/11,2025/26
+way/37886702,way/37886702,,,,1.0,3.0,groups,Kompass 26/16,2025/26
+way/38102488,way/38102488,,,,1.0,1.0,groups,Kompass 26/17,2025/26
+way/38246733,way/38246733,,,,2.0,3.0,groups,Kompass 32/10,2025/26
+way/40271685,way/40271685,,,,0.0,5.0,groups,Kompass 14/4,2025/26
+way/40872611,way/40872611,,,,1.0,3.0,groups,Kompass 14/1,2025/26
+way/42987956,way/42987956,,,,1.0,3.0,groups,Kompass 32/9,2025/26
+way/43032856,way/43032856,,,,1.0,1.0,groups,Kompass 28/5,2025/26
+way/43112810,way/43112810,,,,1.0,1.0,groups,Kompass 28/7,2025/26
+way/43955267,bs-schuntersiedlung,78,,,2.0,2.5,provider,Kompass 32/12 + provider_checks,2025/26
+way/44032142,way/44032142,,,,0.0,2.0,groups,Kompass 28/2,2025/26
+way/44047487,way/44047487,,,,1.0,3.0,groups,Kompass 14/18,2025/26
+way/44419030,way/44419030,,,,0.0,3.0,groups,Kompass 32/5,2025/26
+way/45048093,way/45048093,,,,0.0,3.0,groups,Kompass 28/1,2025/26
+way/49165225,way/49165225,,,,4.0,1.0,groups,Kompass 26/6,2025/26
+way/51930620,way/51930620,,,,1.0,3.0,groups,Kompass 12/10,2025/26
+way/66438209,way/66438209,,,,0.0,1.0,groups,Kompass 28/14,2025/26
+way/75411954,way/75411954,,,,0.0,2.0,groups,Kompass 28/9,2025/26
+way/76736086,way/76736086,,,,1.0,3.0,groups,Kompass 24/6,2025/26
+way/78321404,way/78321404,,,,1.0,3.0,groups,Kompass 22/2,2025/26
+way/93726327,way/93726327,,,,1.0,3.0,groups,Kompass 18/6,2025/26
+way/100174924,way/100174924,,,,0.0,4.0,groups,Kompass 26/24,2025/26
+way/105242106,way/105242106,,,,0.0,1.0,groups,Kompass 20/8,2025/26
+way/105749832,way/105749832,,,,0.0,2.0,groups,Kompass 12/2,2025/26
+way/106258082,way/106258082,,,,1.0,2.0,groups,Kompass 26/8,2025/26
+way/106258084,way/106258084,,,,1.0,3.0,groups,Kompass 26/7,2025/26
+way/106760296,way/106760296,,,,1.0,1.0,groups,Kompass 12/12,2025/26
+way/106987048,way/106987048,,,,1.0,2.5,groups,Kompass 12/11,2025/26
+way/108217740,way/108217740,,,,2.0,2.0,groups,Kompass 26/18,2025/26
+way/108724899,way/108724899,,,,1.0,3.0,groups,Kompass 32/4,2025/26
+way/119038934,way/119038934,,,,1.0,2.0,groups,Kompass 12/7,2025/26
+way/119547038,way/119547038,,,,0.0,4.0,groups,Kompass 12/8,2025/26
+way/121043938,way/121043938,,,,1.0,3.0,groups,Kompass 10/1,2025/26
+way/121659372,way/121659372,,,,0.0,4.0,groups,Kompass 16/1,2025/26
+way/122917156,way/122917156,,,,0.0,3.0,groups,Kompass 30/5,2025/26
+way/122957730,way/122957730,,,,0.0,1.0,groups,Kompass 14/6,2025/26
+way/124473726,way/124473726,,,,0.0,3.0,groups,Kompass 30/4,2025/26
+way/127909413,way/127909413,,,,0.0,5.0,groups,Kompass 16/6,2025/26
+way/135843313,way/135843313,,,,1.0,3.0,groups,Kompass 22/11,2025/26
+way/140486477,way/140486477,,,,0.0,4.0,groups,Kompass 22/10,2025/26
+way/141918363,way/141918363,,,,1.0,2.0,groups,Kompass 28/16,2025/26
+way/144683731,way/144683731,,,,0.0,2.0,groups,Kompass 16/8,2025/26
+way/146668352,way/146668352,,,,2.0,3.0,groups,Kompass 24/4,2025/26
+way/148170958,way/148170958,,,,1.0,4.0,groups,Kompass 20/4,2025/26
+way/151994636,way/151994636,,,,1.0,3.0,groups,Kompass 22/4,2025/26
+way/160554787,way/160554787,,,,0.0,3.0,groups,Kompass 18/5,2025/26
+way/160555168,way/160555168,,,,1.5,3.0,groups,Kompass 18/7,2025/26
+way/161943256,way/161943256,,,,1.0,0.0,groups,Kompass 26/13,2025/26
+way/162156523,way/162156523,,,,0.0,4.0,groups,Kompass 26/2,2025/26
+way/162323205,way/162323205,,,,2.0,2.0,groups,Kompass 26/3,2025/26
+way/167286735,way/167286735,,,,2.0,0.0,groups,Kompass 26/19,2025/26
+way/218110670,way/218110670,,,,2.0,0.0,groups,Kompass 30/6,2025/26
+way/221428639,way/221428639,,,,3.0,3.0,groups,Kompass 32/15,2025/26
+way/244134848,way/244134848,,,,2.0,2.0,groups,Kompass 26/23,2025/26
+way/250256692,way/250256692,,,,2.0,1.0,groups,Kompass 20/7,2025/26
+way/263267259,way/263267259,,,,2.0,1.0,groups,Kompass 28/4,2025/26
+way/273637557,way/273637557,,,,0.0,2.0,groups,Kompass 16/7,2025/26
+way/346406616,way/346406616,,,,3.0,2.0,groups,Kompass 22/12,2025/26
+way/623180356,way/623180356,,,,0.0,1.0,groups,Kompass 32/6,2025/26
+way/815248360,way/815248360,,,,0.0,2.5,groups,Kompass 28/10,2025/26
+way/1121653550,way/1121653550,,,,2.0,1.0,groups,Kompass 12/6,2025/26
+way/1125176388,way/1125176388,,,,2.0,2.0,groups,Kompass 18/8,2025/26
+way/1151601006,way/1151601006,,,,0.0,2.0,groups,Kompass 16/5,2025/26
+way/1168905783,way/1168905783,,,,3.0,2.0,groups,Kompass 30/2,2025/26
+way/1348185518,way/1348185518,,,,3.0,2.0,groups,Kompass 32/11,2025/26
+way/1382280979,way/1382280979,,,,0.0,1.0,groups,Kompass 28/3,2025/26
+way/1383653673,way/1383653673,,,,1.0,2.0,groups,Kompass 26/20,2025/26
+way/1490150445,way/1490150445,,,,4.0,1.0,groups,Kompass 24/2,2025/26
+node/3199122436,node/3199122436,,,,1.0,0.5,groups,Kompass 16/9,2025/26
+node/4545601859,node/4545601859,,,,2.0,1.0,groups,Kompass 30/8,2025/26
+node/6177051925,node/6177051925,,,,1.0,0.0,groups,Kompass 16/10,2025/26
+node/11939249002,node/11939249002,,,,0.0,3.0,groups,Kompass 22/5,2025/26
+node/11939266817,node/11939266817,,,,1.0,3.0,groups,Kompass 22/6,2025/26
+supplement/153008/Ev. Kindertagesstaette Regenbogen Othfresen,supplement/153008/Ev. Kindertagesstaette Regenbogen Othfresen,79,15,64,,,provider,kita_verband_goslar_liebenburg,2026-12-10
+supplement/153008/Ev. Kindertagesstaette Schwalbennest Doernten,supplement/153008/Ev. Kindertagesstaette Schwalbennest Doernten,40,15,25,,,provider,kita_verband_goslar_liebenburg,2026-12-10
+supplement/153008/Ev. Kindertagesstaette St. Trinitatis Liebenburg,supplement/153008/Ev. Kindertagesstaette St. Trinitatis Liebenburg,83,15,68,,,provider,kita_verband_goslar_liebenburg,2026-12-10
+supplement/153008/Johanniter-Kita Grubenfroesche Doehren,supplement/153008/Johanniter-Kita Grubenfroesche Doehren,,,,,,attendance,johanniter_kita_doehren,2026-12-10
+supplement/153008/Waldkindergarten Waldwichtel,supplement/153008/Waldkindergarten Waldwichtel,15,,,,,provider,waldkindergarten_lutter,2026-12-10
+supplement/157002/AWO Kita Schatzkiste Bierbergen,supplement/157002/AWO Kita Schatzkiste Bierbergen,40,15,25,,,provider,awo_peine_schatzkiste,2026-12-10
+supplement/157002/AWO Kita Klein Panama Clauen,supplement/157002/AWO Kita Klein Panama Clauen,65,,,,,provider,awo_peine_klein_panama,2026-12-10
+supplement/157002/Ev. Kindergarten Equord,supplement/157002/Ev. Kindergarten Equord,64,15,49,,,provider,kirche_peine_equord,2026-12-10
+supplement/157002/AWO Kita Zauberwald Hohenhameln,supplement/157002/AWO Kita Zauberwald Hohenhameln,,,,,,attendance,awo_peine_zauberwald,2026-12-10
+supplement/158039/Kita Montelabbateplatz Hornburg,supplement/158039/Kita Montelabbateplatz Hornburg,115,30,85,,,provider,schladen_werla_kitas,2026-12-10
+supplement/158039/Kita Inselweg Schladen,supplement/158039/Kita Inselweg Schladen,25,0,25,,,provider,schladen_werla_kitas,2026-12-10
+supplement/158039/Kita Im Winkel Schladen,supplement/158039/Kita Im Winkel Schladen,90,,,,,provider,schladen_werla_kitas,2026-12-10
+supplement/158039/Kita Stettiner Strasse Schladen,supplement/158039/Kita Stettiner Strasse Schladen,80,30,50,,,provider,schladen_werla_kitas,2026-12-10
+supplement/158039/Kita Werla-Zwerge Schladen,supplement/158039/Kita Werla-Zwerge Schladen,54,,,,,provider,schladen_werla_kitas,2026-12-10
+building/DENIAL6100001eLb,trollwald,13,13,0,,,historical,Peine district plan p.13,2016

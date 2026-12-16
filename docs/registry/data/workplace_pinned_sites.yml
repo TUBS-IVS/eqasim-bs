@@ -68,5 +68,7 @@ limitations: |
   stored as stated in headcount_unit and bound. Reference years differ per row. The headcounts of review rows are
   not applied, and a row may establish presence only (empty headcount).
 notes: |
+  Preserve the 2025c input for release reproduction. The operational perimeter can exclude
+  independently operated facilities via braunschweig.shift_days.excluded_site_buildings (ADR-0254).
   The release script of umbrella issue #709 consumes it; the stage braunschweig.synthesis.shift_days.workplace_places_stage reads it too, only to name the
   sites of the workplaces (a site changes no type and no weight).

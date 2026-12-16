@@ -123,7 +123,7 @@ def _zones(n):
         geometry=[geo.box(-1000.0 + 3000.0 * i, -1000.0, 1000.0 + 3000.0 * i, 1000.0) for i in range(n)], crs=CRS)
 
 
-def _run(monkeypatch, tmp_path, chunks, enabled=True, node_duplicate_distance_meters=50.0):
+def _run(monkeypatch, tmp_path, chunks, enabled=True, node_duplicate_distance_meters=50.0, childcare=False):
     calls = []
     monkeypatch.setitem(sys.modules, "pyrosm", _fake_pyrosm(chunks, calls))
     # setitem first so the undo also removes the module imported below when it was absent before
@@ -135,7 +135,8 @@ def _run(monkeypatch, tmp_path, chunks, enabled=True, node_duplicate_distance_me
     tmp_path.mkdir(parents=True, exist_ok=True)
     context = _Context({"data.spatial.iris": zones, "eqasim_common.data.osm.chunked": list(chunks),
                         "data.spatial.municipalities": zones},
-                       {SWITCH: enabled, "education_node_duplicate_distance_meters": node_duplicate_distance_meters},
+                       {SWITCH: enabled, "education_node_duplicate_distance_meters": node_duplicate_distance_meters,
+                        "kita_service_areas": childcare},
                        str(tmp_path))
     result = module.execute(context)
     with open(os.path.join(str(tmp_path), "osm_locations_report.json"), encoding="utf-8") as handle:
@@ -145,6 +146,15 @@ def _run(monkeypatch, tmp_path, chunks, enabled=True, node_duplicate_distance_me
 
 def _education(result):
     return result[result["location_type"] == "education"]
+
+
+def test_childcare_keeps_site_geometry_before_centroid_reduction(monkeypatch, tmp_path):
+    chunks = {"A": _Chunk(ways=[(KINDERGARTEN_WAY, None, "kindergarten")])}
+    _, off, _, _ = _run(monkeypatch, tmp_path / "off", chunks)
+    _, on, _, _ = _run(monkeypatch, tmp_path / "on", chunks, childcare=True)
+    assert "kita_shape" not in off
+    assert _education(on).kita_shape.item() == KINDERGARTEN_WAY.wkb
+    assert _education(on).geometry.item() == _education(off).geometry.item()
 
 
 def _shift(geometry, dx):

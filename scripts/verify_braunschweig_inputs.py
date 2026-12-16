@@ -192,6 +192,13 @@ INPUTS: List[Input] = [
         ],
     ),
     Input(
+        name="B10b Regional MiD 2023 work and home-office margins (offline audit)",
+        rel_path="braunschweig/mid/mid2023_regional_home_office.csv",
+        source="Committed regional MiD V2 aggregate (mid2023_regional_home_office.yml).",
+        notes="Used only by scripts/audit_home_office.py for the reporting-day comparison.",
+        optional=True,
+    ),
+    Input(
         name="B11 BMV RegioStaR-7 reference (auto-download)",
         rel_path="regiostar/regiostar_referenzdateien_2024.xlsx",
         source="https://mobilithek.info/mdp-api/files/aux/689522949364838400/2024%20RegioStaR-Referenzdateien_Mobilthek.xlsx (run python scripts/download_regiostar.py)",
@@ -249,6 +256,18 @@ INPUTS: List[Input] = [
         notes="Facts from public municipal and operator web pages (retrieved 2026-12-10). Read by "
               "braunschweig.data.schools.kita_facilities (config key kita_site_supplements_path); the "
               "stage raises if it is missing.",
+    ),
+    Input(
+        name="B16a Kita capacity evidence (provider limits and establishment groups)",
+        rel_path="braunschweig/schools/kita_capacity_evidence.csv",
+        source="Committed with the repository. See docs/registry/data/kita_capacity_evidence.yml.",
+        notes="Used by kita_facilities with kita_service_areas and kita_capacity_limits.",
+    ),
+    Input(
+        name="B16b Kita planning places per group (Braunschweig)",
+        rel_path="braunschweig/schools/kita_group_sizes.csv",
+        source="Committed with the repository. See docs/registry/data/kita_group_sizes.yml.",
+        notes="Used by kita_facilities for group estimates when capacity limits are active.",
     ),
     Input(
         name="B17 SrV 2023 escort split between primary and other schools (committed)",

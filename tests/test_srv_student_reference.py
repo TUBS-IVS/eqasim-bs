@@ -323,8 +323,10 @@ def _cli_frames(srv_frames):
     return persons, legs, households
 
 
-def test_cli_writes_all_tables_with_headers(srv_frames, tmp_path):
+@pytest.fixture
+def student_cli(srv_frames, tmp_path):
     persons, legs, households = _cli_frames(srv_frames)
+    persons["V_SCHULAB"] = 3
     # a readable arrival for the one education student of the surrounding area: with a single
     # student there the per-area parameter table would (rightly) hit the exclusion limit
     legs.loc[(legs["HHNR"] == 3) & (legs["PNR"] == 1) & (legs["WNR"] == 1), "E_ANKUNFT"] = 450
@@ -344,8 +346,38 @@ def test_cli_writes_all_tables_with_headers(srv_frames, tmp_path):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
 
-    assert module.main(["--raw", str(raw), "--sites", str(sites), "--out-dir", str(out),
-                        "--source-commit", "abc1234", "--n-bootstrap", "20"]) == 0
+    args = ["--raw", str(raw), "--sites", str(sites), "--out-dir", str(out),
+            "--source-commit", "abc1234", "--n-bootstrap", "20"]
+    return module, args, out, sites
+
+
+def test_cli_applies_the_school_factor_only_to_leg_controls(student_cli, tmp_path):
+    module, args, out, _ = student_cli
+    # Double only 1_1's weight (2 to 4). The other three students each keep weight 1.
+    factors = tmp_path / "factors.csv"
+    factors.write_text(
+        "kreis,age_band,sex,school_class,factor,n_persons\n"
+        "03101,20_29,f,with,2,1\n03101,20_29,m,with,1,2\n"
+        "03102,20_29,f,with,1,1\n03102,30_39,d,with,1,1\n"
+        "03102,30_39,m,with,1,1\n03102,40_49,m,with,1,1\n03102,50_59,m,with,1,1\n",
+        encoding="utf-8")
+    assert module.main([*args, "--school-weight-factors", str(factors)]) == 0
+    behaviour = pd.read_csv(out / R.BEHAVIOUR_TABLE, comment="#")
+    assert _cell(behaviour, "status_x_education_leg", UNIVERSE_STUDENTS,
+                 "student_edu")["share"] == pytest.approx(5 / 7)
+    assert _cell(behaviour, "work_leg", UNIVERSE_STUDENTS, "student_work")["share"] == pytest.approx(1 / 7)
+    assert _cell(behaviour, "trip_class", UNIVERSE_STUDENTS, "student_trips_1_2")["share"] == pytest.approx(2 / 5)
+    params = pd.read_csv(out / R.PARAMETER_TABLE, comment="#")
+    assert _parameter_cell(params, "education_leg", "yes")["share"] == pytest.approx(5 / 7)
+    assert _parameter_cell(params, "sex", "female")["weight_sum"] == pytest.approx(3.)
+    post = pd.read_csv(out / R.POST_MATSIM_TABLE, comment="#")
+    assert _quantity(post, "main_mode_all_legs", "bicycle")["value"] == pytest.approx(8 / 15)
+    assert _quantity(post, "daily_distance_km_mean", "mean")["value"] == pytest.approx(15.)
+
+
+def test_cli_writes_all_tables_with_headers(student_cli):
+    module, args, out, sites = student_cli
+    assert module.main([*args, "--plain-weight"]) == 0
 
     new_names = (R.PARAMETER_TABLE, R.YOUNG_ADULT_STATUS_TABLE, R.POST_MATSIM_TABLE,
                  R.DESTINATION_TABLE)

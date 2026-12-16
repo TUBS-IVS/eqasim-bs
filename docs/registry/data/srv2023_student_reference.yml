@@ -70,7 +70,11 @@ limitations: |
   municipalities, so per-Kreis rows are ASSUMPTION-grade for the full Kreis. The distance
   table is weighted with the trip weight GEWICHT_W_ZENSUS that select_person_observations
   returns (the convention of the committed SrV distance tables); all other tables with the
-  person weight GEWICHT_P_ZENSUS (ADR-0055).
+  person weight GEWICHT_P_ZENSUS (ADR-0055). For student work and education leg shares,
+  the education-leg status and role tables, and student mode shares, multiply this base
+  by the school correction (ADR-0253). This includes both control-definition headers,
+  the regional and area estimates, and the inputs to the area rule. The other student
+  characteristics and the work and education status counts keep their original weights.
 
   Universe: persons away from home all day are outside every table (the participation
   universe), while the MiD mirror keeps them; the module docstring of srv_student_reference.py

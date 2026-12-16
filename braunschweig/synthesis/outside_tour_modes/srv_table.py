@@ -34,6 +34,27 @@ class ModeShareTable:
     def from_directory(cls, srv_dir) -> "ModeShareTable":
         return cls.from_frame(load_table(srv_dir))
 
+    def contiguous_active_modes(self, min_share: float) -> "ModeShareTable":
+        """Build decision weights without isolated re-entry of a walking or cycling mode.
+
+        A few heavily weighted long trips can cross the threshold beyond an already
+        implausible band. Preserve measured shares in the original table. Both the
+        donor check and the substitute draw use the same restricted set (ADR-0253).
+        """
+        result = {}
+        for group, bands in self._bands.items():
+            blocked = set()
+            result[group] = []
+            for lower, upper, label, shares in bands:
+                weights = shares.copy()
+                for mode in ("walk", "bicycle"):
+                    if shares.get(mode, 0.) < min_share:
+                        blocked.add(mode)
+                    elif mode in blocked:
+                        weights[mode] = 0.
+                result[group].append((lower, upper, label, weights))
+        return ModeShareTable(result)
+
     @property
     def groups(self) -> tuple:
         return tuple(sorted(self._bands))

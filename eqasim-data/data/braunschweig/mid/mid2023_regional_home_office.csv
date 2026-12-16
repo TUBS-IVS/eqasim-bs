@@ -1,0 +1,48 @@
+# Source: MiD 2023 - Grossraum Braunschweig - Personen V2 (infas 7555), September 2025.
+# Extraction: manual transcription cross-checked against the layout and text of the local result PDF.
+# Pages are one-based PDF positions. P34.3 (PDF p. 192) and P35 (p. 194): published Gesamt,
+# Arbeitswoche (Mo bis Fr) and Kernwoche (Di bis Do) rows for the region, including Wolfsburg.
+# P34.3: employed self-respondents, CATI/CAWI. P35: reporting-day workers, CATI/CAWI,
+# work-location responses. Multiple mentions possible. The weekday rows use the published scopes.
+# P14.1 (PDF p. 79) and P14.2 (p. 81): published Gesamt rows, partial M7 sample,
+# CATI/CAWI self-respondents. P14.1 covers employed persons aged 14+; P14.2 covers employed
+# home-office users aged 16+. Both describe usual practice.
+# Shares are the published weighted integer percentages divided by 100. The mean is in days/week.
+# Published rounded figures are preserved without renormalisation. Bases are unweighted respondents.
+table_id,pdf_page,day_scope,population,measure,share,mean_days,n_unweighted,multiple_response,role
+P34.3,192,all_days,employed_self_respondents,worked,0.56,,3200,false,daily_diagnostic
+P34.3,192,all_days,employed_self_respondents,did_not_work,0.44,,3200,false,daily_diagnostic
+P34.3,192,mon_fri,employed_self_respondents,worked,0.74,,2252,false,daily_diagnostic
+P34.3,192,mon_fri,employed_self_respondents,did_not_work,0.26,,2252,false,daily_diagnostic
+P34.3,192,tue_thu,employed_self_respondents,worked,0.78,,1340,false,daily_diagnostic
+P34.3,192,tue_thu,employed_self_respondents,did_not_work,0.22,,1340,false,daily_diagnostic
+P35,194,all_days,worked_location_answers,any_home,0.19,,875,true,daily_diagnostic
+P35,194,all_days,worked_location_answers,usual,0.77,,875,true,daily_diagnostic
+P35,194,all_days,worked_location_answers,other_place,0.04,,875,true,daily_diagnostic
+P35,194,all_days,worked_location_answers,business_trip,0.02,,875,true,daily_diagnostic
+P35,194,all_days,worked_location_answers,no_fixed_workplace,0.02,,875,true,daily_diagnostic
+P35,194,mon_fri,worked_location_answers,any_home,0.20,,828,true,daily_diagnostic
+P35,194,mon_fri,worked_location_answers,usual,0.76,,828,true,daily_diagnostic
+P35,194,mon_fri,worked_location_answers,other_place,0.04,,828,true,daily_diagnostic
+P35,194,mon_fri,worked_location_answers,business_trip,0.02,,828,true,daily_diagnostic
+P35,194,mon_fri,worked_location_answers,no_fixed_workplace,0.02,,828,true,daily_diagnostic
+P35,194,tue_thu,worked_location_answers,any_home,0.17,,499,true,daily_diagnostic
+P35,194,tue_thu,worked_location_answers,usual,0.81,,499,true,daily_diagnostic
+P35,194,tue_thu,worked_location_answers,other_place,0.02,,499,true,daily_diagnostic
+P35,194,tue_thu,worked_location_answers,business_trip,0.03,,499,true,daily_diagnostic
+P35,194,tue_thu,worked_location_answers,no_fixed_workplace,0.01,,499,true,daily_diagnostic
+P14.1,79,usual,m7_employed_self_respondents_14_plus,whole_days,0.35,,1583,false,usual_context
+P14.1,79,usual,m7_employed_self_respondents_14_plus,parts_of_days,0.04,,1583,false,usual_context
+P14.1,79,usual,m7_employed_self_respondents_14_plus,never,0.55,,1583,false,usual_context
+P14.1,79,usual,m7_employed_self_respondents_14_plus,varies,0.08,,1583,false,usual_context
+P14.1,79,usual,m7_employed_self_respondents_14_plus,no_answer,0.00,,1583,false,usual_context
+P14.2,81,usual,m7_employed_home_office_users_16_plus,under_1_day,0.04,,812,false,usual_context
+P14.2,81,usual,m7_employed_home_office_users_16_plus,1_to_under_2_days,0.16,,812,false,usual_context
+P14.2,81,usual,m7_employed_home_office_users_16_plus,2_to_under_3_days,0.17,,812,false,usual_context
+P14.2,81,usual,m7_employed_home_office_users_16_plus,3_to_under_4_days,0.12,,812,false,usual_context
+P14.2,81,usual,m7_employed_home_office_users_16_plus,4_to_under_5_days,0.17,,812,false,usual_context
+P14.2,81,usual,m7_employed_home_office_users_16_plus,5_to_under_6_days,0.06,,812,false,usual_context
+P14.2,81,usual,m7_employed_home_office_users_16_plus,6_to_under_7_days,0.01,,812,false,usual_context
+P14.2,81,usual,m7_employed_home_office_users_16_plus,7_days,0.02,,812,false,usual_context
+P14.2,81,usual,m7_employed_home_office_users_16_plus,varies,0.25,,812,false,usual_context
+P14.2,81,usual,m7_employed_home_office_users_16_plus,mean_days_per_week,,2.7,812,false,usual_context

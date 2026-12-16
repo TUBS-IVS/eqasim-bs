@@ -172,10 +172,11 @@ _SETTINGS = Path(__file__).resolve().parent / "data" / "popsim_validate_token" /
 
 
 def _context(data_path=_DATA_ROOT, popsimprep_dir="environments/populationsim",
-             settings_path=_SETTINGS):
+             settings_path=_SETTINGS, school_age=True):
     """The keys ``validate()`` reads: the project dir, ``data_path``, the settings file and the role
     mix table of the student education role split (ADR-0228)."""
     values = {stage.KEY_POPSIMPREP: str(popsimprep_dir), "data_path": str(data_path),
+              stage.KEY_SCHOOL_AGE: school_age,
               stage.KEY_SETTINGS: str(settings_path),
               stage.KEY_STUDENT_EDUCATION_ROLE_MIX_PATH: stage.DEFAULT_STUDENT_EDUCATION_ROLE_MIX_PATH}
     return SimpleNamespace(config=lambda key: values[key])
@@ -610,11 +611,21 @@ def data_copy(tmp_path):
     parquets and MiD microdata.
     """
     for relpath in [*_registry_target_relpaths(), *stage._COMMITTED_DATA_FILES,
+                    stage.school_age.RELATIVE_PATH,
                     stage.DEFAULT_STUDENT_EDUCATION_ROLE_MIX_PATH]:
         destination = tmp_path / relpath
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(_DATA_ROOT / relpath, destination)
     return tmp_path
+
+
+def test_school_age_table_is_required_only_by_the_enabled_control(data_copy):
+    table = stage.school_age.RELATIVE_PATH
+    assert table in stage.validate(_context(data_copy))["files"]
+    (data_copy / table).unlink()
+    assert table not in stage.validate(_context(data_copy, school_age=False))["files"]
+    with pytest.raises(RuntimeError, match="school_age_kreis_control"):
+        stage.validate(_context(data_copy))
 
 
 def test_validate_token_follows_committed_data_file_content_not_line_endings(data_copy, baseline_token):

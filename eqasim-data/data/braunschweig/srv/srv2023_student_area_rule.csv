@@ -1,8 +1,8 @@
-# Source: computed by scripts/extract_srv_student_reference.py on 2026-11-27 from the by-area
+# Source: computed by scripts/extract_srv_student_reference.py on 2026-12-15 from the by-area
 #   parameter table srv2023_student_parameters_by_area.csv and its exclusion keys of the same run and code state; no raw data
 #   enters this table.
 # Table: srv2023_student_area_rule.csv (issue #140, Phase 3 reference table). A measurement, not a validation.
-# Code state: eqasim-bs b2ef4a3e, braunschweig/calibration/student_control_evidence.py
+# Code state: eqasim-bs 58ceb1edb, braunschweig/calibration/student_control_evidence.py
 #   (area_rule_table). A measurement, not a validation (issue #140, design A3 rule 2).
 # Rule: a parameter gets a value of its own for each home area (braunschweig, surrounding) only when the two
 #   areas differ by more than 2.0 standard errors of the difference (z = (share_braunschweig -
@@ -21,10 +21,12 @@
 #   the SrV data of this run; the rule is applied to each separately and nothing relies on
 #   that agreement. The soft work-leg entry of the synthesis reads the control row.
 # Columns: parameter, base, label, n_base_braunschweig, n_label_braunschweig, n_other_braunschweig, share_braunschweig, se_braunschweig, n_base_surrounding, n_label_surrounding, n_other_surrounding, share_surrounding, se_surrounding, difference_in_se, enough_respondents, area_value.
+# Work and education leg shares only: multiply the base weight by the respondent's school factor (ADR-0253).
+# Factors: srv2023_school_weight_factors.csv, SHA256 (LF) 93dc2d07d069d7f7d35599fb24b73b9a657722f8bb12835eb03d6b7c0f5c3505.
 parameter,base,label,n_base_braunschweig,n_label_braunschweig,n_other_braunschweig,share_braunschweig,se_braunschweig,n_base_surrounding,n_label_surrounding,n_other_surrounding,share_surrounding,se_surrounding,difference_in_se,enough_respondents,area_value
-education_leg,students_present,yes,222,88,134,0.403320269,0.0506241833,216,68,148,0.3226027933,0.04101485472,1.238874695,True,False
-work_leg,students_present,yes,222,52,170,0.194638224,0.04085751384,216,33,183,0.1532654836,0.03160685084,0.800930003,True,False
+education_leg,students_present,yes,222,88,134,0.4022286927,0.05217368628,216,68,148,0.312516939,0.04181934932,1.341681298,True,False
+work_leg,students_present,yes,222,52,170,0.1921624793,0.04192217177,216,33,183,0.1433022451,0.03161184188,0.9305821623,True,False
 season_ticket,students_present,flatrate,222,203,19,0.9330748615,0.02578785663,216,161,55,0.7698927212,0.03692884291,3.622914114,True,True
 away_all_day,students_all,yes,248,26,222,0.0869729022,0.02723570885,263,47,216,0.1729445122,0.02993615289,-2.124241066,True,True
-education_leg_control_definition,students_present,yes,222,88,134,0.403320269,0.0506241833,216,68,148,0.3226027933,0.04101485472,1.238874695,True,False
-work_leg_control_definition,students_present,yes,222,52,170,0.194638224,0.04085751384,216,33,183,0.1532654836,0.03160685084,0.800930003,True,False
+education_leg_control_definition,students_present,yes,222,88,134,0.4022286927,0.05217368628,216,68,148,0.312516939,0.04181934932,1.341681298,True,False
+work_leg_control_definition,students_present,yes,222,52,170,0.1921624793,0.04192217177,216,33,183,0.1433022451,0.03161184188,0.9305821623,True,False

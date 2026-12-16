@@ -57,6 +57,7 @@ features:
 decisions:
 - ADR-0223
 - ADR-0257
+- ADR-0259
 notes: 'Outputs: <prefix>regular_locations.parquet and <prefix>regular_locations.json (written by synthesis.output), the
   CSVs work_coverage.csv, work_allocation_balance.csv and work_by_site.csv under analysis/regular_locations/ of the
   output path, and regular_locations_report.json in the stage path. Config keys (defaults in configs/base_bs.yml, each

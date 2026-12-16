@@ -30,6 +30,8 @@ docstring for the stage-level context.
 
 import pandas as pd
 
+from braunschweig.popsim import school_age
+
 # Inclusive upper bound of the single-year ``{M,F}_AGE_<year>`` census columns in the
 # prepared-cell parquet (ages 0..100; the top column is the open 100+ class). Stated ONCE
 # here because THREE places must agree on it or the loaded columns and the denominator
@@ -420,7 +422,8 @@ def apportion_universes(active_entries, tier3_control_names):
     """The distinct age universes ``(lower, upper | None)`` whose person totals the batch split needs.
 
     One per age-universe registry entry (:func:`age_universe_entries`) plus
-    ``(TIER3_PERSON_MIN_AGE, None)`` when ``tier3_control_names`` is non-empty; sorted.
+    the age bands of the school-by-age controls and ``(TIER3_PERSON_MIN_AGE, None)``
+    for the other Tier-3 controls, sorted.
 
     Kept for the stage wiring (Task A6): the stage passes this list to
     :func:`add_universe_weight_columns` (and to the parquet load set), then the result to
@@ -428,8 +431,8 @@ def apportion_universes(active_entries, tier3_control_names):
     """
     from braunschweig.popsim import control_spec as cs
     universes = {_universe_key(c) for c, _lo, _hi in age_universe_entries(active_entries)}
-    if list(tier3_control_names):
-        universes.add((cs.TIER3_PERSON_MIN_AGE, None))
+    for name in tier3_control_names:
+        universes.add(school_age.FIELD_BANDS.get(name, (cs.TIER3_PERSON_MIN_AGE, None)))
     return sorted(universes, key=lambda u: (u[0], 10 ** 6 if u[1] is None else u[1]))
 
 
@@ -474,7 +477,7 @@ def apportion_weight_columns(active_entries, tier3_control_names, column_of_univ
 
     Keys are control names as in the KREIS controls map (``<column>_KREIS``). Registry entries
     with ``min_age`` / ``max_age`` contribute the control columns of the entry; every name of
-    ``tier3_control_names`` gets the ``(TIER3_PERSON_MIN_AGE, None)`` universe. Controls without
+    ``tier3_control_names`` gets its school age band or the general Tier-3 universe. Controls without
     an age universe and household controls are NOT in the map: they keep the population or
     household share of the batch.
     """
@@ -486,7 +489,8 @@ def apportion_weight_columns(active_entries, tier3_control_names, column_of_univ
         for name in control_columns(control):
             mapping[f"{name}_{cs.GEO_KREIS}"] = column
     for name in tier3_control_names:
-        mapping[name] = column_of_universe[(cs.TIER3_PERSON_MIN_AGE, None)]
+        universe = school_age.FIELD_BANDS.get(name, (cs.TIER3_PERSON_MIN_AGE, None))
+        mapping[name] = column_of_universe[universe]
     return mapping
 
 

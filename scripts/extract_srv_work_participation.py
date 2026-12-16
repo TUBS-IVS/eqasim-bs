@@ -33,6 +33,7 @@ REPO = Path(__file__).resolve().parents[1]
 if str(REPO) not in sys.path:
     sys.path.insert(0, str(REPO))
 
+from braunschweig.calibration import srv_weight_options as weights  # noqa: E402
 from braunschweig.calibration import srv_work_participation as T  # noqa: E402
 from braunschweig.calibration.srv_distance_targets import ZGB_KREISE  # noqa: E402
 
@@ -142,6 +143,7 @@ def main(argv=None) -> int:
                         help="git commit hash of this worktree, recorded in the provenance "
                              "header for reproducibility (CLAUDE.md scientific-reproducibility "
                              "rule)")
+    weights.add_arguments(parser)
     args = parser.parse_args(argv)
 
     raw = Path(args.raw)
@@ -157,6 +159,7 @@ def main(argv=None) -> int:
     households = pd.read_csv(raw / "SrV2023_Haushalte.csv", usecols=HOUSEHOLD_COLUMNS, **CSV_READ_KWARGS)
     logger.info("read %d persons, %d trips, %d households", len(persons), len(trips), len(households))
 
+    persons = weights.reweight(persons, raw, args)
     table, diagnostics = T.build_srv_work_participation(persons, trips, households)
 
     # Meaningful invariant (the per-code-set check is vacuous: the builder always emits one row
@@ -172,7 +175,8 @@ def main(argv=None) -> int:
         )
 
     out = Path(args.out_dir)
-    _write(table, out / T.WORK_PARTICIPATION_TABLE, _header(table, diagnostics, args.source_commit))
+    _write(table, out / T.WORK_PARTICIPATION_TABLE,
+           _header(table, diagnostics, args.source_commit) + weights.provenance(args))
     return 0
 
 

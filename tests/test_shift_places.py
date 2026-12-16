@@ -163,7 +163,7 @@ def _stage_context(tmp_path, workplaces, buildings, *, sites_path=None, types_pa
     out_dir = tmp_path / "cache"
     out_dir.mkdir()
     config = {"data_path": str(tmp_path), "building_potentials_path": "buildings.gpkg",
-              "work_building_potentials": True,
+              "work_building_potentials": True, "braunschweig.shift_days.excluded_site_buildings": [],
               S.KEY_PLACE_TYPES_PATH: str(types_path or TYPES_CSV), S.KEY_SITES_PATH: str(sites_path),
               **(extra_config or {})}
     stages = {"braunschweig.locations.work": workplaces, "braunschweig.data.building_potentials": buildings}
@@ -190,6 +190,34 @@ def _write_tables(tmp_path):
     sites_path.write_text("site_id,ags,building_ids,headcount,status\nplant,03102000,b3,10,apply\n"
                           "ghost,03102000,,10,review\n")
     return types_path, sites_path
+
+
+@pytest.mark.parametrize("site, hospital, nursery", [
+    ("klinikum_peine", "DENIAL6100001cDm", "DENIAL6100001eLb"),
+    ("klinikum_braunschweig", "DENIAL0100002D8Z", "DENIAL01000051ld"),
+    ("klinikum_wolfsburg", "DENIAL9100005JQe", "DENIAL9100005Na5"),
+    ("klinikum_wolfsburg", "DENIAL9100005JQe", "DENIAL9100005LI9"),
+])
+def test_nursery_keeps_its_workplace_but_not_the_hospital_reservation(tmp_path, site, hospital, nursery):
+    production = yaml.safe_load((REPO / "configs/base_bs.yml").read_text(encoding="utf-8"))["config"]
+    key = "braunschweig.shift_days.excluded_site_buildings"
+    workplaces, buildings, _, _ = _stage_frames()
+    buildings["source_building_id"] = [hospital, nursery, "unrelated"]
+    buildings["bosserhof_class_clean"] = ["hospitals", "kindergartens", "kindergartens"]
+    config = {key: production.get(key, [])}
+    context, _ = _stage_context(tmp_path, workplaces, buildings, sites_path=SITES_CSV, extra_config=config)
+    result = S.execute(context).set_index("location_id")
+    assert result.loc["w1", ["site_id", "place_type"]].tolist() == [site, "care"]
+    assert result.loc["w2", ["site_id", "place_type", "has_place"]].tolist() == ["", "other", True]
+    assert result.at["w3", "site_id"] == ""
+    config[key].clear()
+    old = S.execute(context).set_index("location_id")
+    assert old.at["w2", "site_id"] == site
+    old.at["w2", "site_id"] = ""
+    pd.testing.assert_frame_equal(result, old)
+    config[key].append("stale-id")
+    with pytest.raises(ValueError, match="stale-id"):
+        S.execute(context)
 
 
 def test_the_stage_runs_without_a_weights_table(tmp_path):
