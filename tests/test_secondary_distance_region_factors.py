@@ -116,10 +116,15 @@ def test_region_without_a_factor_uses_the_pool_and_is_counted(capsys):
     assert stats["region_factor_applied"] == 0 and stats["region_factor_pooled"] == 1
 
 
-def test_scaled_distance_stays_within_the_routable_limit():
+@pytest.mark.parametrize("factor,limit_m,expected_m", [
+    (1.5, 1200.0, 1200.0),  # scaling may lengthen the 1000 m draw only up to the limit
+    (0.8, 500.0, 800.0),    # a draw above the limit (escort-type layers hold such values) is scaled, not cut
+    (1.5, 500.0, 1000.0),   # and is never lengthened
+])
+def test_limit_bounds_only_what_scaling_adds(factor, limit_m, expected_m):
     plans = sc._build_plans_for_pass(_problems(_trips("home", "shop", "home")),
-                                     _regional_state({CITY: 1.5}, limit_m=1200.0))[0]
-    assert plans.distance_meters.tolist() == [1200.0, 1200.0]
+                                     _regional_state({CITY: factor}, limit_m=limit_m))[0]
+    assert plans.distance_meters.tolist() == [expected_m, expected_m]
 
 
 def test_person_without_a_home_region_raises():
@@ -134,6 +139,15 @@ def test_high_pooled_share_warns_and_no_scaled_draw_raises(capsys):
     assert "WARNING" in capsys.readouterr().out
     with pytest.raises(RuntimeError, match="do not match"):
         sc._report_region_factor_rate({"region_factor_applied": 0, "region_factor_pooled": 20}, 0.10)
+
+
+def test_region_codes_of_homes_and_layers_that_never_meet_stop_before_any_plan_is_built():
+    """A MiD delivery coding the region type 1 to 7 against homes coded 71 to 77 would pool every draw."""
+    layers = _regional_state({2: 0.8})["distance_distributions"]
+    with pytest.raises(RuntimeError, match="do not match") as error:
+        sc._require_shared_region_types(layers, pd.Series({1: CITY, 2: VILLAGE}))
+    assert "[72, 77]" in str(error.value) and "[2]" in str(error.value)
+    sc._require_shared_region_types(layers, pd.Series({1: 2, 2: VILLAGE}))
 
 
 def test_home_region_is_joined_from_the_twelve_digit_home_to_every_person():
@@ -173,19 +187,34 @@ def _wide_layer():
             "distributions": [{"cdf": np.arange(1, 101) / 100.0, "values": values, "weights": np.ones(100)}]}
 
 
-@pytest.mark.parametrize("enabled,changed", [(False, False), (True, True)])
-def test_inherited_factors_touch_survey_layers_only_on_request(enabled, changed):
+def test_survey_layers_are_left_as_observed_and_the_cached_object_is_never_the_one_returned():
     layers = {"shop": {"walk": _wide_layer(), "pt": _wide_layer()}}
-    out = sc._adjusted_distance_distributions(layers, legacy_mode_factors=enabled)
+    out = sc._adjusted_distance_distributions(layers, legacy_mode_factors=False)
     for mode in ("walk", "pt"):
-        same = np.array_equal(out["shop"][mode]["distributions"][0]["cdf"],
-                              layers["shop"][mode]["distributions"][0]["cdf"])
-        assert same is not changed
+        np.testing.assert_array_equal(out["shop"][mode]["distributions"][0]["cdf"],
+                                      layers["shop"][mode]["distributions"][0]["cdf"])
     assert out["shop"]["walk"] is not layers["shop"]["walk"]
 
 
-def test_mode_only_layers_keep_the_factors_they_were_calibrated_with():
-    layers = {"walk": _wide_layer()}
-    expected = sc._resample_distributions(layers, sc.LEGACY_MODE_CDF_FACTORS)
-    out = sc._adjusted_distance_distributions(layers, legacy_mode_factors=False)
-    np.testing.assert_array_equal(out["walk"]["distributions"][0]["cdf"], expected["walk"]["distributions"][0]["cdf"])
+#: The tilts as the stage carried them as a literal before ADR-0260. Written out here on purpose:
+#: the path that keeps the former behaviour must not move when the production constant is edited.
+FORMER_MODE_CDF_FACTORS = dict(car=0.0, car_passenger=0.1, pt=0.5, bicycle=0.0, walk=-0.5)
+
+
+@pytest.mark.parametrize("layers_of,kwargs", [
+    (lambda: {mode: _wide_layer() for mode in FORMER_MODE_CDF_FACTORS}, dict(legacy_mode_factors=False)),
+    (lambda: {"shop": {mode: _wide_layer() for mode in FORMER_MODE_CDF_FACTORS}}, dict(legacy_mode_factors=True)),
+])
+def test_former_tilts_are_kept_value_for_value_where_they_still_apply(layers_of, kwargs):
+    """Mode-only layers always, purpose-resolved layers on request: each of the five former factors."""
+    expected = sc._resample_distributions(layers_of(), FORMER_MODE_CDF_FACTORS)
+    out = sc._adjusted_distance_distributions(layers_of(), **kwargs)
+    by_mode = (lambda layers: layers.get("shop", layers))
+    for mode in FORMER_MODE_CDF_FACTORS:
+        np.testing.assert_array_equal(by_mode(out)[mode]["distributions"][0]["cdf"],
+                                      by_mode(expected)[mode]["distributions"][0]["cdf"])
+    # the tilt is not a no-op for the three modes with a factor, so equality above pins their values
+    untilted = _wide_layer()["distributions"][0]["cdf"]
+    changed = {mode for mode in FORMER_MODE_CDF_FACTORS
+               if not np.array_equal(by_mode(out)[mode]["distributions"][0]["cdf"], untilted)}
+    assert changed == {"car_passenger", "pt", "walk"}

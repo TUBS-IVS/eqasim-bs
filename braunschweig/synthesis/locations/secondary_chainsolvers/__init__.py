@@ -1384,7 +1384,9 @@ def _report_region_factor_rate(stats, warn_share: float) -> None:
     """Log how many draws of the scaled modes found a factor for the home region type (ADR-0260).
 
     A cell with too few MiD legs keeps the pooled layer. A pooled share above ``warn_share`` is a
-    WARNING. No scaled draw at all raises: the region types of homes and factors do not match.
+    WARNING. No scaled draw at all raises: the region types of homes and factors do not match
+    (``_require_shared_region_types`` stops codes that never meet before the solve; this is the
+    check on the draws themselves).
     """
     applied, pooled = stats["region_factor_applied"], stats["region_factor_pooled"]
     total = applied + pooled
@@ -1771,6 +1773,23 @@ def _adjusted_distance_distributions(distributions, *, legacy_mode_factors: bool
     return _resample_distributions(distributions, factors)
 
 
+def _require_shared_region_types(distributions, region_type_by_person) -> None:
+    """Stop before any plan is built when no home region type has a factor in any layer.
+
+    Region codes that never meet (a survey delivery coding the type differently from
+    ``REGION_TYPE_STAGE``) would put every draw on the pooled layer. ``_report_region_factor_rate``
+    sees that only after the whole solve; both sets are known here.
+    """
+    factor_types = {int(region) for modes in distributions.values() if "distributions" not in modes
+                    for layer in modes.values() for region in layer.get("region_factors", {})}
+    home_types = {int(region) for region in pd.unique(region_type_by_person.dropna())}
+    if home_types.isdisjoint(factor_types):
+        raise RuntimeError(
+            "[braunschweig.secondary_chainsolvers] the RegioStaR-7 types of the homes and of the distance layers "
+            f"do not match: homes {sorted(home_types)}, region factors {sorted(factor_types)}. "
+            "Every draw of the scaled modes would keep the pooled layer.")
+
+
 def _region_type_by_person(context) -> pd.Series:
     """RegioStaR-7 type of each person's home municipality, indexed by ``person_id``."""
     from braunschweig.data.bbsr.regiostar import ars_to_ags8
@@ -1817,6 +1836,8 @@ def _build_shared_solve_state(context, crs, mid_wege_loader=None):
         distance_distributions, legacy_mode_factors=bool(context.config(KEY_LEGACY_MODE_FACTORS)))
     region_type_by_person = (
         _region_type_by_person(context) if _carries_region_factors(distance_distributions) else None)
+    if region_type_by_person is not None:
+        _require_shared_region_types(distance_distributions, region_type_by_person)
 
     # Escort distance-by-type (A3): synthesize per-type layers on the PRIVATE
     # resampled copy (never the shared cached stage object).

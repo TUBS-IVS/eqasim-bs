@@ -25,8 +25,10 @@ band (ADR-0026). Two things distorted these draws.
   car passenger and public transport. The factor compares the region's MiD legs with the pooled layer inside the same
   travel-time bands (`_region_factors_by_layer`). Subtype layers take the factor of their purpose. A cell with fewer MiD
   legs than `secondary_distance_region_factor_min_legs` keeps the pool; cells are written to the stage report and draws
-  to the log. Scaling never exceeds the routable distance limit of the pools. A home without a region type stops the run.
-  `secondary_distance_region_factors: false` switches D2 off.
+  to the log. Scaling lengthens a draw at most up to the routable distance limit of the pools. A draw that lies above
+  that limit already (the escort-type layers multiply the escort layer) is scaled down or kept, never cut to the limit.
+  A home without a region type stops the run, and so do region codes of homes and layers that never meet, before any
+  chain is solved. `secondary_distance_region_factors: false` switches D2 off.
 
 The random stream, the reuse of the outbound distance (ADR-0026) and the fallback's sampling rule are unchanged. The
 fallback samples from the same adjusted layers.

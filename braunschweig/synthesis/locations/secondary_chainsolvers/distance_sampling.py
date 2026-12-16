@@ -92,8 +92,9 @@ def _sample_leg_distance(distributions, mode, travel_time, purpose,
     immediately (no silent fallback -- a wiring bug should not be hidden).
 
     ``region_type`` is the RegioStaR-7 type of the person's home. A layer with
-    ``region_factors`` (ADR-0260) scales the drawn metres by that region's factor, at most up
-    to the layer's ``max_distance_m``; a region without a factor keeps the pooled distance.
+    ``region_factors`` (ADR-0260) scales the drawn metres by that region's factor; scaling
+    lengthens a draw at most up to the layer's ``max_distance_m`` and never cuts a draw that
+    lies above it already. A region without a factor keeps the pooled distance.
     ``stats`` counts both outcomes (``region_factor_applied``, ``region_factor_pooled``).
     """
     # Auto-detect structure by checking whether the mode key is present at the
@@ -126,7 +127,10 @@ def _sample_leg_distance(distributions, mode, travel_time, purpose,
     if purpose == "leisure" and legacy_mode_keyed:
         distance *= leisure_correction_factor
     if region_factor is not None:
-        distance = min(distance * region_factor, max_distance_m)
+        # The limit bounds only what scaling adds. A draw that lies above it already (the
+        # escort-type layers multiply the escort layer's values) is scaled down by a factor
+        # below 1 and otherwise kept; cutting it to the limit would pile its tail up there.
+        distance = min(distance * region_factor, max(distance, max_distance_m))
     return float(distance)
 
 
