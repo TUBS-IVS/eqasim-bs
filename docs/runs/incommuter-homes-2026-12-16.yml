@@ -55,7 +55,8 @@ pipeline:
     baseline is the second replay's arm on. Its outputs are under direct_way/ (direct_departure.csv,
     direct_departure_criteria.csv, direct_departure_profile.csv), made by scripts/compare_direct_departure.py.
     Stage ids (synpp) of the first two replays. Arm off f468cf28caaab5deb2fb5dbe65bce372 in both replays. Arm on 0609ab718d9628ab45be33ac509ddeb8
-    in the first replay and da854972c0e04cf31e07ffdb140b9d54 in the second. Replay times 2026-12-16, Europe/Berlin: first
+    in the first replay and da854972c0e04cf31e07ffdb140b9d54 in the second. Third replay: arm on
+    509b0159a188431bddc5843e8925b811, arm off 62e3e55bbf8bd544debe10a3dc60c661. Replay times 2026-12-16, Europe/Berlin: first
     10:53 to 12:43, second 13:19 to 14:33. Linux server. Scripts: docs/runs/artifacts/incommuter-homes-2026-12-16/scripts/
     (replay_incommuters.py, compare_incommuters.py, fit_gate_slope.py and the three shell wrappers). Outputs:
     docs/runs/artifacts/incommuter-homes-2026-12-16/slope_kreis_default/ (first replay) and slope_fitted/ (second replay):
@@ -216,7 +217,8 @@ validation:
     switch off and 7 with it on (inside 6 and 5, outside 2 and 2). Drivers whose arrival hour does not give the factor
     used: 1 in both arms. Unchanged (direct_way/direct_departure_profile.csv): visitors 33,547, car share 0.84222, trips
     67,094 and the share of arrivals at work in every time band; the comparison log (not committed) reports that one
-    person has another arrival at work. The departures move later: of the trips, the share departing 04 to 05 h goes from
+    person has another arrival at work. The departures move later: of the trips from home to work of all
+    visitors (transit users included), the share departing 04 to 05 h goes from
     0.09861 to 0.09151, 05 to 06 h from 0.20678 to 0.19504, 07 to 08 h from 0.17158 to 0.18556, 08 to 09 h from 0.05959
     to 0.06618.
   artifact: docs/runs/artifacts/incommuter-homes-2026-12-16/direct_way/direct_departure.csv
