@@ -1148,7 +1148,7 @@ _KREIS_CONTROL_DEFAULT = {
     "student_season_ticket": "on",
     # Issue #709 (shift days, ADR-0219).
     "work_time_class": "on",
-    "own_work_by_status": "on",
+    "own_work_by_status": "off",  # #419: adverse shifts in the smaller employment groups.
 }
 
 

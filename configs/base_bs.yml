@@ -434,7 +434,9 @@ config:
   braunschweig.population.popsim.work_participation_kreis_control: "off"
   # Soft MiD control for full-time and part-time own-workplace arrivals within employed_work
   # (issue #419, education-adjusted SrV weights). The third cell covers all remaining persons 14+.
-  braunschweig.population.popsim.own_work_by_status_kreis_control: "on"
+  # Research only. The 100% comparison improved part-time arrivals but reduced arrivals
+  # for apprentices and marginally employed residents. See own-work-by-status-100pct-2026-12-15.
+  braunschweig.population.popsim.own_work_by_status_kreis_control: "off"
   # Work-time class per home district (issue #709, shift days, ADR-0219): early / late /
   # evening / other over the persons 14+, target = the work control's work share x the SrV class
   # share by home district (school-corrected weight), shrunk towards the region; meant to run

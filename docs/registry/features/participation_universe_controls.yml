@@ -26,10 +26,14 @@ description: >-
   home or mobile on the reporting day (at_home_only), the away-from-home persons being outside
   every target denominator because a synthetic population has no such state. ADR-0253 applies
   the school factor to the empirical work and adult education rates, including the role split.
-  The soft own_work_by_status control (#419) distinguishes full-time and part-time arrivals
+  The optional soft own_work_by_status control (#419) distinguishes full-time and part-time arrivals
   at the person's own workplace. It reuses the same employment and broad work margins.
   The control targets the diary before the day rules. The resident audit compares physical
   arrivals before and after absence and home-office assignment on separate fixed cohorts.
+  The 100% comparison reduced the final part-time gap from 4.91 to 1.12 percentage points.
+  The optional braunschweig.population.popsim.own_work_by_status_kreis_control
+  stays off by default. Marginal employment and apprenticeship lost 5.80 and
+  3.18 points of participation respectively. Their final SrV comparisons are withheld.
 stages:
 - data.census.filtered
 - braunschweig.popsim.completed_donor
@@ -42,7 +46,6 @@ production:
   enabled: true
   flags:
   - braunschweig.population.popsim.work_by_employment_kreis_control
-  - braunschweig.population.popsim.own_work_by_status_kreis_control
   - braunschweig.population.popsim.education_by_age_kreis_control
   - braunschweig.population.popsim.diary_match_hard_employment
   - braunschweig.population.popsim.student_education_kreis_control
@@ -187,6 +190,7 @@ evidence:
 validation:
   state: measured_vs_reference
   runs:
+  - own-work-by-status-100pct-2026-12-15
   - srv-reference-weight-2026-12-15
   - participation-universe-controls-arm4-100pct-2026-09-08
   metric: >-

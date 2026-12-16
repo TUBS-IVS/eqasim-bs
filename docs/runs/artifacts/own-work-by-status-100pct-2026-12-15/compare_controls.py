@@ -1,7 +1,7 @@
 """Check the two trusted solve directories before comparing resident outcomes.
 
 Run the school-age audit.py once per arm first, then pipe this file to python
-from on/eqasim-bs. No synthetic identifiers are written to the comparison.
+from pair/on/eqasim-bs. No synthetic identifiers are written to the comparison.
 """
 import json
 from pathlib import Path
@@ -31,7 +31,11 @@ def arm_settings(arm):
     assert cfg.get("random_seed", base["random_seed"]) == 1234
     assert cfg.pop(FLAG) == arm and cfg["sampling_rate"] == 1
     cfg.pop("synpp_expected_stale_stages")
-    assert set(overlay["run"]) == {"braunschweig.synthesis.portal_trips.trips_final"}
+    # The reference also built the shared network. The treatment stopped
+    # after initial diaries and home cells. Both solve the same population stages.
+    targets = {"off": ["braunschweig.synthesis.portal_trips.trips_final"],
+               "on": ["braunschweig.synthesis.locations.home_cell", "braunschweig.popsim.trips_stage"]}
+    assert overlay.pop("run") == targets[arm]
     log = max((root / "logs").glob("run_*.log"))
     assert " exit=0 " in log.read_text(errors="replace").splitlines()[-1]
     return {name: entry["commit"] for name, entry in repos.items()}, overlay

@@ -178,7 +178,7 @@ notes: >-
   paths only when a universe entry is active; every Kreis attribute control is empty for a non-MiD
   source, so the ENTD path is untouched.
   The MiD-only switch braunschweig.population.popsim.own_work_by_status_kreis_control
-  (default "on", #419) requires work_by_employment and employment_status. The soft control
+  (default "off", #419) requires work_by_employment and employment_status. The soft control
   partitions residents aged 14+ by recipient status and a retained own-workplace arrival
   on the realised plan source. It follows employed_work after employment reconciliation.
   Business-only travel remains in the complement. Disabling the switch omits its seed column,

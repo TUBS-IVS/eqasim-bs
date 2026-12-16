@@ -29,7 +29,7 @@ from braunschweig.popsim.kreis_attribute_control import (  # noqa: E402
 
 
 def _default_active_kreis_entry_names() -> set:
-    """The REGISTRY entry names ACTIVE under the declared default config (all toggles on).
+    """The REGISTRY entry names ACTIVE under the declared default config.
 
     The per-toggle tests below assert "switching this entry off drops EXACTLY this entry",
     which is the behaviour under test; they derive the expected remainder from the registry
@@ -50,11 +50,12 @@ def _default_active_kreis_entry_names() -> set:
 
     ``education_18plus`` is excluded because the two student education entries replace it
     under the default switches (A3 of the student design, ADR-0211); the four student entries
-    are included.
+    are included. The #419 research control stays opt-in after the 100% comparison.
     """
     from braunschweig.popsim import kreis_attribute_control as kac
     return {c.name for c in kac.REGISTRY} - {
         "pt_ticket_group", "work_participation", "education_participation", "education_18plus",
+        "own_work_by_status",
     }
 
 
@@ -228,7 +229,6 @@ def test_active_kreis_entries_all_default_on_for_mid():
         "employment_status", "pt_ticket_group4", "leisure_participation", "escort_participation",
         "work_by_employment", "education_0_5", "education_6_17", "student_education_18_29",
         "student_education_30plus", "student_work_leg", "student_season_ticket", "work_time_class",
-        "own_work_by_status",
     ]
 
 
@@ -331,7 +331,7 @@ def test_active_kreis_entries_employment_status_can_be_turned_off():
     names = {c.name for c in active}
     assert "employment_status" not in names
     assert names == (_default_active_kreis_entry_names() - {
-        "employment_status", "work_by_employment", "own_work_by_status", "student_education_18_29",
+        "employment_status", "work_by_employment", "student_education_18_29",
         "student_education_30plus", "student_work_leg", "student_season_ticket"}) | {"education_18plus"}
 
 
@@ -350,7 +350,7 @@ def test_active_kreis_entries_work_by_employment_can_be_turned_off():
     names = {c.name for c in active}
     assert "work_by_employment" not in names
     assert names == _default_active_kreis_entry_names() - {
-        "work_by_employment", "student_work_leg", "own_work_by_status"}
+        "work_by_employment", "student_work_leg"}
 
 
 def test_active_kreis_entries_work_participation_can_be_turned_on():
@@ -371,7 +371,7 @@ def test_active_kreis_entries_work_participation_can_be_turned_on():
     names = {c.name for c in active}
     assert "work_participation" in names
     assert names == (_default_active_kreis_entry_names() - {
-        "work_by_employment", "student_work_leg", "own_work_by_status"}) | {"work_participation"}
+        "work_by_employment", "student_work_leg"}) | {"work_participation"}
 
 
 def test_active_kreis_entries_leisure_participation_can_be_turned_off():

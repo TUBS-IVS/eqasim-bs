@@ -17,8 +17,19 @@ COLUMNS = [f"{NAME}_{label}_KREIS" for label in LABELS]
 WORK = "work_by_employment_employed_work_KREIS"
 
 
+def test_unresolved_spillover_keeps_the_production_control_set():
+    from pathlib import Path
+
+    import yaml
+
+    base = yaml.safe_load((Path(__file__).parents[1] / "configs/base_bs.yml").read_text(encoding="utf-8"))
+    assert base["config"][KEY] == "off"
+    assert stage.active_kreis_entries(KreisToggleContext(), "mid") == stage.active_kreis_entries(
+        KreisToggleContext({KEY: "off"}), "mid")
+
+
 def test_soft_partition_on_eligible_persons_only():
-    active = stage.active_kreis_entries(KreisToggleContext(), "mid")
+    active = stage.active_kreis_entries(KreisToggleContext({KEY: "on"}), "mid")
     assert NAME in {e.name for e in active}
     spec = stage.build_controls_df(
         controls_source="catalog", seed="mid", tiers=("tier0", "tier3"),
@@ -36,7 +47,7 @@ def test_soft_partition_on_eligible_persons_only():
 
 
 def test_requires_broad_work_even_without_student_work():
-    overrides = {stage.KEY_WORK_BY_EMPLOYMENT_CONTROL: "off", stage.KEY_STUDENT_WORK_LEG_CONTROL: "off"}
+    overrides = {KEY: "on", stage.KEY_WORK_BY_EMPLOYMENT_CONTROL: "off", stage.KEY_STUDENT_WORK_LEG_CONTROL: "off"}
     with pytest.raises(ValueError, match="own_work_by_status.*work_by_employment"):
         stage.active_kreis_entries(KreisToggleContext(overrides), "mid")
 
