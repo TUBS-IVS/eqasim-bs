@@ -37,8 +37,10 @@ _GEMEINDEN_COLUMNS = ("ars5", "gem_ags", "ewz", "geometry")
 _MAX_MATRIX_CELLS = 2_000_000
 
 #: Largest share of homes drawn without table rows, among the persons with a Gemeinde in the ring, before
-#: :func:`draw_homes` raises: workplace or home keys that do not match the table (a changed key format) send their
-#: persons to the distance rule, which still looks plausible. In (0, 1].
+#: :func:`draw_homes` raises: workplace keys that do not match the table (a changed key format) send their persons to
+#: the distance rule, which still looks plausible. In (0, 1]. A home Kreis key that matches no Gemeinde does not count
+#: here: its persons are ``far``, and ``braunschweig.synthesis.incommuters._check_commute_fallback`` stops the stage when
+#: most persons are without a Gemeinde of their Kreis.
 KEY_RULE_ONLY_MAX_SHARE = "braunschweig.incommuters.home_rule_only_max_share"
 DEFAULT_RULE_ONLY_MAX_SHARE = 0.25  # ASSUMPTION: chosen, not sourced
 #: The same share above which the log turns to a warning. ASSUMPTION: the warn rate of the other in-commuter fallbacks.
@@ -285,8 +287,9 @@ def _check_rule_only_share(n_rule_only: int, n_ring: int, max_rule_only_share: f
     if n_rule_only / n_ring > max_rule_only_share:
         raise RuntimeError(
             f"[incommuter_homes] {n_rule_only}/{n_ring} ({100.0 * n_rule_only / n_ring:.1f}%) homes drawn without rows "
-            f"of the weight table, above {KEY_RULE_ONLY_MAX_SHARE} = {max_rule_only_share}: the keys of workplaces or "
-            "home Kreise no longer match the table (a changed key format, or a table built for another region)")
+            f"of the weight table, above {KEY_RULE_ONLY_MAX_SHARE} = {max_rule_only_share}: the keys of the "
+            "workplace Gemeinden no longer match the table (a changed key format), or the table was built for another "
+            "region")
 
 
 def draw_gates(home_x, home_y, work_x, work_y, gates: gpd.GeoDataFrame, beta: float, capacity_exponent: float,
