@@ -1,0 +1,165 @@
+point,scope,value,bound,unit,passed,note
+5,evening,0.9986597170513775,0.9,share of persons counted in the class,True,
+5,late,0.9999241101920012,0.9,share of persons counted in the class,True,
+5,early,0.9999738459526611,0.9,share of persons counted in the class,True,
+6,town:031010000000/care:evening,0.06788678442221749,0.0020103547036792245,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places
+6,town:031010000000/care:late,0.12492019578633752,0.004144635382242785,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places
+6,town:031010000000/care:early,0.22004681847201532,0.0477803480942939,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places
+6,town:031010000000/logistics:evening,0.05946436677258284,0.0020103547036792245,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places
+6,town:031010000000/logistics:late,0.06082614616432138,0.004144635382242785,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places
+6,town:031010000000/logistics:early,0.1852019972764412,0.0477803480942939,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places
+6,town:031010000000/production:evening,0.06656472986748216,0.0020103547036792245,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places
+6,town:031010000000/production:late,0.11304791029561671,0.004144635382242785,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places
+6,town:031010000000/production:early,0.2111111111111111,0.0477803480942939,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places
+6,town:031020000000/care:evening,0.023787740164684355,0.0032360024081878385,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places
+6,town:031020000000/care:late,0.022872827081427266,0.00918121613485852,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places
+6,town:031020000000/care:early,0.21225983531564502,0.058925346177001806,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places
+6,town:031020000000/logistics:evening,0.018140589569160998,0.0032360024081878385,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places
+6,town:031020000000/logistics:late,0.034013605442176874,0.00918121613485852,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places
+6,town:031020000000/logistics:early,0.1852931648850016,0.058925346177001806,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places
+6,town:031020000000/production:evening,0.04571908949818934,0.0032360024081878385,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places
+6,town:031020000000/production:late,0.09842214174857734,0.00918121613485852,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places
+6,town:031020000000/production:early,0.23370408691153646,0.058925346177001806,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places
+6,town:031030000000/care:evening,0.021199273167777106,0.002627836517652878,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places
+6,town:031030000000/care:late,0.08661417322834646,0.008965559883756878,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places
+6,town:031030000000/care:early,0.16535433070866143,0.03991219934458666,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places
+6,town:031030000000/logistics:evening,0.01683937823834197,0.002627836517652878,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places
+6,town:031030000000/logistics:late,0.02072538860103627,0.008965559883756878,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places
+6,town:031030000000/logistics:early,0.12888601036269431,0.03991219934458666,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places
+6,town:031030000000/production:evening,0.033023984572737135,0.002627836517652878,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places
+6,town:031030000000/production:late,0.11365553814631794,0.008965559883756878,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places
+6,town:031030000000/production:early,0.1957635289863806,0.03991219934458666,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places
+6,town:031510009009/care:late,0.1715210355987055,0.0058171241592437735,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places
+6,town:031510009009/care:early,0.23516720604099245,0.0697145973459371,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places
+6,town:031510009009/production:late,0.1676300578034682,0.0058171241592437735,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places
+6,town:031510009009/production:early,0.21056977704376548,0.0697145973459371,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places
+6,town:031510025025/production:early,0.18803418803418803,0.04233870967741935,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places
+6,town:031510040040/production:evening,0.055201698513800426,0.002158273381294964,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places
+6,town:031510040040/production:late,0.07855626326963906,0.004316546762589928,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places
+6,town:031510040040/production:early,0.20169851380042464,0.051798561151079135,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places
+6,town:031515403011/production:early,0.19327731092436976,0.07107843137254902,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places
+6,town:031530002002/care:early,0.2661498708010336,0.07864693446088795,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places
+6,town:031530002002/production:early,0.2605633802816901,0.07864693446088795,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places
+6,town:031530008008/production:late,0.08369098712446352,0.00597609561752988,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places
+6,town:031530008008/production:early,0.21244635193133046,0.043824701195219126,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places
+6,town:031530012012/care:early,0.26607142857142857,0.05611775528978841,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places
+6,town:031530012012/production:late,0.055222088835534214,0.0013799448022079118,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places
+6,town:031530012012/production:early,0.24729891956782712,0.05611775528978841,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places
+6,town:031530017017/care:early,0.2701252236135957,0.0694514853492852,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places
+6,town:031530017017/logistics:late,0.09523809523809523,0.004663895366521342,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places
+6,town:031530017017/logistics:early,0.28359788359788357,0.0694514853492852,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places
+6,town:031530017017/production:evening,0.04775150672229949,0.001723613505018757,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places
+6,town:031530017017/production:late,0.11404728789986092,0.004663895366521342,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places
+6,town:031530017017/production:early,0.2712100139082058,0.0694514853492852,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places
+6,town:031530019019/production:evening,0.04422382671480144,0.000980392156862745,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places
+6,town:031530019019/production:late,0.08393501805054152,0.0058823529411764705,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places
+6,town:031530019019/production:early,0.24007220216606498,0.06274509803921569,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places
+6,town:031540013013/care:early,0.23308270676691728,0.0644273127753304,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places
+6,town:031540028028/care:early,0.24317617866004962,0.050220264317180616,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places
+6,town:031540028028/logistics:late,0.1007532956685499,0.004405286343612335,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places
+6,town:031540028028/logistics:early,0.211864406779661,0.050220264317180616,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places
+6,town:031540028028/production:late,0.07601572739187418,0.004405286343612335,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places
+6,town:031540028028/production:early,0.21231979030144169,0.050220264317180616,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places
+6,town:031545401015/production:early,0.1672473867595819,0.07436399217221135,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places
+6,town:031570001001/production:early,0.23591549295774647,0.0689375506893755,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places
+6,town:031570002002/production:early,0.15827338129496402,0.04526748971193416,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places
+6,town:031570005005/production:early,0.21224489795918366,0.0575801749271137,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places
+6,town:031570006006/care:early,0.2702169625246548,0.048882338491771066,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places
+6,town:031570006006/logistics:late,0.0683371298405467,0.0034389584868582657,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places
+6,town:031570006006/logistics:early,0.1970387243735763,0.048882338491771066,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places
+6,town:031570006006/production:evening,0.0441747572815534,0.0013510194055514615,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places
+6,town:031570006006/production:late,0.06504854368932039,0.0034389584868582657,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places
+6,town:031570006006/production:early,0.20436893203883494,0.048882338491771066,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places
+6,town:031570007007/production:early,0.21673003802281368,0.05193905817174515,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places
+6,town:031580037037/care:early,0.21507197290431837,0.052027695351137486,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places
+6,town:031580037037/logistics:early,0.21739130434782608,0.052027695351137486,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places
+6,town:031580037037/production:early,0.22523461939520334,0.052027695351137486,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places
+6,town:031580039039/production:early,0.2964824120603015,0.054242002781641166,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places
+6,site_shift_buildings:alstom_salzgitter:early,0.25023786869647957,0.08571428571428572,class share at the place against the share of its comparison (column comparison of places.csv),True,the_site_s_ordinary_buildings
+6,site:amazon_helmstedt_barmke:evening,0.057279236276849645,0.0022026431718061676,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places_without_the_site
+6,site:amazon_helmstedt_barmke:late,0.12052505966587113,0.004405286343612335,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places_without_the_site
+6,site:amazon_helmstedt_barmke:early,0.21121718377088305,0.050220264317180616,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places_without_the_site
+6,site:asklepios_harzklinik_goslar:late,0.20588235294117646,0.004663895366521342,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places_without_the_site
+6,site:asklepios_harzklinik_goslar:early,0.2696078431372549,0.0694514853492852,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places_without_the_site
+6,site:asklepios_schildautal_seesen:evening,0.04925053533190578,0.0022999080036798527,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places_without_the_site
+6,site:asklepios_schildautal_seesen:late,0.14775160599571735,0.0013799448022079118,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places_without_the_site
+6,site:asklepios_schildautal_seesen:early,0.26552462526766596,0.05611775528978841,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places_without_the_site
+6,site:bosch_salzgitter:evening,0.04194857916102842,0.0032360024081878385,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places_without_the_site
+6,site:bosch_salzgitter:late,0.13667117726657646,0.00918121613485852,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places_without_the_site
+6,site:bosch_salzgitter:early,0.2584573748308525,0.058925346177001806,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places_without_the_site
+6,site:brose_sitech_wolfsburg:evening,0.03523693803159174,0.002627836517652878,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places_without_the_site
+6,site:brose_sitech_wolfsburg:late,0.12879708383961117,0.008965559883756878,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places_without_the_site
+6,site:brose_sitech_wolfsburg:early,0.20170109356014582,0.03991219934458666,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places_without_the_site
+6,site:butting_knesebeck:evening,0.05581395348837209,0.002158273381294964,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places_without_the_site
+6,site:butting_knesebeck:late,0.07751937984496124,0.004316546762589928,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places_without_the_site
+6,site:butting_knesebeck:early,0.1937984496124031,0.051798561151079135,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places_without_the_site
+6,site:cargill_salzgitter:early,0.25,0.058925346177001806,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places_without_the_site
+6,site:chemetall_langelsheim:late,0.13725490196078433,0.0058823529411764705,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places_without_the_site
+6,site:chemetall_langelsheim:early,0.2549019607843137,0.06274509803921569,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places_without_the_site
+6,site:deumu_salzgitter:early,0.3246753246753247,0.058925346177001806,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places_without_the_site
+6,site:egger_gifhorn:late,0.15,0.0058171241592437735,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places_without_the_site
+6,site:egger_gifhorn:early,0.2318181818181818,0.0697145973459371,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places_without_the_site
+6,site:europlatinen_salzgitter:early,0.3492063492063492,0.058925346177001806,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places_without_the_site
+6,site:eviosys_seesen:late,0.04395604395604396,0.0013799448022079118,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places_without_the_site
+6,site:eviosys_seesen:early,0.3021978021978022,0.05611775528978841,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places_without_the_site
+6,site_shift_buildings:flachstahl_huettenwerk_salzgitter:evening,0.10049170251997541,0.013824884792626729,class share at the place against the share of its comparison (column comparison of places.csv),True,the_site_s_ordinary_buildings
+6,site_shift_buildings:flachstahl_huettenwerk_salzgitter:late,0.12599877074370006,0.041474654377880185,class share at the place against the share of its comparison (column comparison of places.csv),True,the_site_s_ordinary_buildings
+6,site_shift_buildings:flachstahl_huettenwerk_salzgitter:early,0.24769514443761526,0.1336405529953917,class share at the place against the share of its comparison (column comparison of places.csv),True,the_site_s_ordinary_buildings
+6,site:haerke_peine_parcel:early,0.2682926829268293,0.048882338491771066,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places_without_the_site
+6,site:heh_braunschweig:evening,0.06976744186046512,0.0020103547036792245,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places_without_the_site
+6,site:heh_braunschweig:late,0.15856236786469344,0.004144635382242785,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places_without_the_site
+6,site:heh_braunschweig:early,0.2769556025369979,0.0477803480942939,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places_without_the_site
+6,site:helios_gifhorn:evening,0.0734341252699784,0.0011816033448463915,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places_without_the_site
+6,site:helios_gifhorn:late,0.2224622030237581,0.0058171241592437735,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places_without_the_site
+6,site:helios_gifhorn:early,0.2786177105831533,0.0697145973459371,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places_without_the_site
+6,site:helios_salzgitter:evening,0.013215859030837005,0.0032360024081878385,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places_without_the_site
+6,site:helios_salzgitter:late,0.019823788546255508,0.00918121613485852,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places_without_the_site
+6,site:helios_salzgitter:early,0.19823788546255505,0.058925346177001806,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places_without_the_site
+6,site_shift_buildings:klinikum_braunschweig:evening,0.07005171603196991,0.02127659574468085,class share at the place against the share of its comparison (column comparison of places.csv),True,the_site_s_ordinary_buildings
+6,site_shift_buildings:klinikum_braunschweig:early,0.2397743300423131,0.10638297872340426,class share at the place against the share of its comparison (column comparison of places.csv),True,the_site_s_ordinary_buildings
+6,site_shift_buildings:klinikum_peine:early,0.28804347826086957,0.5,class share at the place against the share of its comparison (column comparison of places.csv),False,the_site_s_ordinary_buildings
+6,site:klinikum_wolfenbuettel:evening,0.0430622009569378,0.0017804154302670622,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places_without_the_site
+6,site:klinikum_wolfenbuettel:late,0.09090909090909091,0.003066271018793274,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places_without_the_site
+6,site:klinikum_wolfenbuettel:early,0.21371610845295055,0.052027695351137486,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places_without_the_site
+6,site_shift_buildings:klinikum_wolfsburg:early,0.18181818181818182,0.11764705882352941,class share at the place against the share of its comparison (column comparison of places.csv),True,the_site_s_ordinary_buildings
+6,site:ks_grasleben:early,0.22058823529411764,0.04954954954954955,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places_without_the_site
+6,site:man_salzgitter:evening,0.038430089942763694,0.0032360024081878385,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places_without_the_site
+6,site:man_salzgitter:late,0.13327882256745707,0.00918121613485852,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places_without_the_site
+6,site:man_salzgitter:early,0.2526573998364677,0.058925346177001806,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places_without_the_site
+6,site:nordzucker_clauen:early,0.2,0.04526748971193416,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places_without_the_site
+6,site:nordzucker_schladen:early,0.3492063492063492,0.054242002781641166,class share at the place against the share of its comparison (column comparison of places.csv),True,town_ordinary_places_without_the_site
+6,site_shift_buildings:peiner_traeger_perimeter:early,0.1712707182320442,0.16666666666666666,class share at the place against the share of its comparison (column comparison of places.csv),True,the_site_s_ordinary_buildings
+6,site_shift_buildings:roechling_peine:early,0.21875,0.07692307692307693,class share at the place against the share of its comparison (column comparison of places.csv),True,the_site_s_ordinary_buildings
+6,site_shift_buildings:siemens_mobility_braunschweig:early,0.1917808219178082,0.04455445544554455,class share at the place against the share of its comparison (column comparison of places.csv),True,the_site_s_ordinary_buildings
+6,site_shift_buildings:vw_salzgitter:evening,0.03885882931628136,0.02702702702702703,class share at the place against the share of its comparison (column comparison of places.csv),True,the_site_s_ordinary_buildings
+6,site_shift_buildings:vw_salzgitter:late,0.13994097393015248,0.07207207207207207,class share at the place against the share of its comparison (column comparison of places.csv),True,the_site_s_ordinary_buildings
+6,site_shift_buildings:vw_salzgitter:early,0.24963108706345302,0.11711711711711711,class share at the place against the share of its comparison (column comparison of places.csv),True,the_site_s_ordinary_buildings
+6,site_shift_buildings:vw_wolfsburg_stammwerk:evening,0.03347485303723057,0.015705018777739842,class share at the place against the share of its comparison (column comparison of places.csv),True,the_site_s_ordinary_buildings
+6,site_shift_buildings:vw_wolfsburg_stammwerk:late,0.117472240365774,0.06486855582109935,class share at the place against the share of its comparison (column comparison of places.csv),True,the_site_s_ordinary_buildings
+6,site_shift_buildings:vw_wolfsburg_stammwerk:early,0.1999346832135859,0.1410037555479686,class share at the place against the share of its comparison (column comparison of places.csv),True,the_site_s_ordinary_buildings
+7,region,0.9586481947942905,0.9,share of night days with a place that start with the morning return,True,
+8,03101:early,0.001991480525260811,0.015594417920448751,final share minus expected share (fraction); passed when |value| <= bound,True,
+8,03101:late,-0.00038900964790657827,0.01,final share minus expected share (fraction); passed when |value| <= bound,True,
+8,03102:early,0.003205117334970836,0.0313208812949106,final share minus expected share (fraction); passed when |value| <= bound,True,
+8,03102:late,-0.0008882090029108045,0.012291927514867877,final share minus expected share (fraction); passed when |value| <= bound,True,
+8,03103:early,0.0014586247231695992,0.024914757020865298,final share minus expected share (fraction); passed when |value| <= bound,True,
+8,03103:late,-0.0005769363481554907,0.014605716595297592,final share minus expected share (fraction); passed when |value| <= bound,True,
+8,03151:early,0.0021315818900082134,0.01826435465309492,final share minus expected share (fraction); passed when |value| <= bound,True,
+8,03151:late,-0.00041337067231892594,0.01,final share minus expected share (fraction); passed when |value| <= bound,True,
+8,03153:early,0.0016407710455820235,0.02527286880878641,final share minus expected share (fraction); passed when |value| <= bound,True,
+8,03153:late,-0.0005020522322989676,0.01,final share minus expected share (fraction); passed when |value| <= bound,True,
+8,03154:early,0.0022481476909455567,0.0199257970829713,final share minus expected share (fraction); passed when |value| <= bound,True,
+8,03154:late,-0.0004968596799534847,0.01,final share minus expected share (fraction); passed when |value| <= bound,True,
+8,03157:early,0.002020752733588746,0.01873118779914691,final share minus expected share (fraction); passed when |value| <= bound,True,
+8,03157:late,-0.00032122496834129793,0.01,final share minus expected share (fraction); passed when |value| <= bound,True,
+8,03158:early,0.0030921512285568553,0.017508910578258666,final share minus expected share (fraction); passed when |value| <= bound,True,
+8,03158:late,-0.0003956924002787923,0.01,final share minus expected share (fraction); passed when |value| <= bound,True,
+cross_check_destination,wolfsburg:late,0.04684512428298279,0.04835078445,model share against the lower end of the SrV interval,False,below_interval
+cross_check_destination,wolfsburg:early,0.12691850550359154,0.06811086331,model share against the lower end of the SrV interval,True,inside_interval
+cross_check_destination,salzgitter:late,0.05297303914067999,0.03830692524,model share against the lower end of the SrV interval,True,inside_interval
+cross_check_destination,salzgitter:early,0.1578480276647183,0.1304598206,model share against the lower end of the SrV interval,True,inside_interval
+cross_check_destination,braunschweig:late,0.022264667640865734,0.006352637265,model share against the lower end of the SrV interval,,inside_interval
+cross_check_destination,braunschweig:early,0.07630970325282767,0.06040042849,model share against the lower end of the SrV interval,,inside_interval
+cross_check_destination,other_zgb:late,0.026267909938594496,0.01511754898,model share against the lower end of the SrV interval,,inside_interval
+cross_check_destination,other_zgb:early,0.10105374876809946,0.07332118865,model share against the lower end of the SrV interval,,inside_interval
+time_model_keeps_class,region,0.0,0.0,persons whose class differs before and after the first-departure model,True,
