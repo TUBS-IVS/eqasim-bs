@@ -52,7 +52,7 @@ def test_build_scorer_none_when_disabled():
 
 def test_build_scorer_combined_when_enabled():
     scorer = build_scorer(enabled=True, mode="combined",
-                          pot_weight=2.0, dist_dev_weight=0.5)
+                          pot_weight=2.0, dist_dev_weight=0.5, attr_transform="linear")
     assert scorer is not None
     # the upstream scorer actually combines potentials and distance
     out = scorer.score(potentials=np.array([10.0, 0.0]),

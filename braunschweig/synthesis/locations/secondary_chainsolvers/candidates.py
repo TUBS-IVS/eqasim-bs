@@ -48,6 +48,9 @@ from .srv_location_types import (
 
 logger = logging.getLogger(__name__)
 
+#: Natural log of destination potential. Explicit "linear" restores raw potential (ADR-0230).
+DEFAULT_SCORER_ATTR_TRANSFORM = "log"
+
 
 def external_candidates_cordon_warning(external_on, cordon_on):
     """Return a warning string when external secondary candidates are enabled but
@@ -729,14 +732,14 @@ def placement_activity_types(*, shop_daily_split: bool = False, leisure_subtype_
 
 
 def build_scorer(enabled: bool, mode: str, pot_weight: float, dist_dev_weight: float,
-                 attr_transform: str = "linear", activity_weights=None):
+                 attr_transform: str = DEFAULT_SCORER_ATTR_TRANSFORM, activity_weights=None):
     """Construct the chainsolvers combined Scorer, or None when disabled (the
     legacy distance-only path). Import-lazy so the module loads without the dep.
     Raises if enabled but the Scorer is unavailable (no silent fallback).
 
     ``attr_transform`` controls how building potentials are scaled before scoring:
-    ``"linear"`` (default, byte-identical to before), ``"log1p"`` (log(1+P),
-    the calibrated-MNL form), or ``"log"``. Forwarded directly to
+    ``"log"`` (natural log, default), ``"linear"`` (raw potential), or
+    ``"log1p"`` (natural log of 1 + P). Forwarded directly to
     ``chainsolvers.Scorer(attr_transform=...)``.
 
     ``activity_weights`` maps an internal activity type to its own

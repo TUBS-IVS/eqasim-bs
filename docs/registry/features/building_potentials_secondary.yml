@@ -30,6 +30,7 @@ evidence:
   tests:
   - tests/test_secondary_building_potentials.py
   - tests/test_secondary_scorer_activity_weights.py
+  - tests/test_secondary_stage_options_survive_flatten.py
   - tests/test_residential_visit_weight_is_dwellings.py
   - tests/test_escort_education_facilities.py
   off_path_byte_identical:
@@ -42,12 +43,14 @@ evidence:
       No rate-style fallback log found in secondary_candidates.py/secondary_chainsolvers.py for this specific flag (hard RuntimeErrors exist for flag-dependency violations, which are fail-fast guards, not silent fallbacks).
   reference:
     kind: committed
-    path: eqasim-data/data/braunschweig/mid/mid2023_W12_triplength_by_purpose.csv
+    path: eqasim-data/data/braunschweig/srv/srv2023_secondary_destination_shares.csv
+    note: The separate MiD W12 trip-length comparison remains part of the calibration acceptance rule.
 validation:
-  state: unvalidated
-  runs: []
-  metric: null
-  note: No scalar KPI currently attributed to a recorded run.
+  state: measured_vs_reference
+  runs:
+  - secondary-shopping-returns-2026-12-15
+  metric: Share of daily shopping destinations outside the home municipality in the 44 SrV sample municipalities.
+  note: Controlled replay of the archived linear scorer and the log transform. Daily shopping only, no fitted weights or validation of the full scorer.
 assessment:
   status: pending
   by: null
@@ -58,11 +61,11 @@ assessment:
 notes: >-
   Weights per potential column (issue #748, ADR-0230): the scorer can give each potential its own
   pot_weight and dist_dev_weight through the config key secondary_scorer_weights_by_potential
-  (default null, no map = the global pair). Tests: tests/test_secondary_scorer_activity_weights.py. The values
-  are not recorded here yet.
+  (default null). The default size term is the natural log of potential, with global weights 1.0 and
+  1.0 per metre. Set secondary_scorer_attr_transform to linear for the former raw scale (ADR-0230 D13).
 
   Visit weight (issue #748, ADR-0230): pot_visit of the residential visit and escort candidates is the
-  building's dwelling count (stage braunschweig.synthesis.locations.dwelling_slots), not its footprint area;
+  building's dwelling count (stage braunschweig.synthesis.locations.dwelling_slots);
   config key secondary_visit_weight (default dwellings, footprint_area = the earlier behaviour). Tests:
   tests/test_residential_visit_weight_is_dwellings.py. No run with it is recorded yet.
 
@@ -74,6 +77,6 @@ notes: >-
   tests/test_escort_education_facilities.py. No run with it is recorded yet.
 
   Units (issue #748): pot_visit (dwellings) and pot_escort_edu (persons) replace weights in m^2, so under the
-  linear production scorer with the global weights the distance term weighs far more for visits, residential
-  escorts and education escorts until the weights per potential are calibrated (issue #78; ADR-0230,
-  Consequences).
+  original linear scorer the unit of a potential affected the strength of the distance term relative to
+  size. Under log, multiplying all positive potentials of an activity by a constant leaves their relative
+  choice weights unchanged above the floor.
