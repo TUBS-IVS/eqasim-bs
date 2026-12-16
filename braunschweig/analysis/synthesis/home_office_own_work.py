@@ -20,6 +20,7 @@ OUTCOMES = ("own", "business_only", "neither")
 STATUSES = dict(zip(EMPLOYED_EMPLOYMENT_STATUS_CLASSES,
                     ("full_time", "part_time", "marginal", "apprentice")))
 SRV_STATUSES = {9: "full_time", 10: "part_time", 11: "marginal", 8: "apprentice"}
+POOLED_PRE_DAY_STATUSES = frozenset({"marginal", "apprentice"})
 SUPPORTS = ["original_household", "chain_household", "attribute_household", "effective_household"]
 REFERENCE_FIELDS = ("population", "status", "weight_variant", "n_persons", "own_share",
                     "business_only_share", "reference_state")
@@ -276,9 +277,9 @@ def _srv_status_rows(population, frame, flags, blocked=()):
             for sample in active
         ):
             own_safe.add(name)
-    if pre_day and not {"marginal", "apprentice"} <= own_safe:
-        # Both statuses also enter one published pool.
-        own_safe.difference_update({"marginal", "apprentice"})
+    if pre_day:
+        # Only the pooled input rate is releasable, regardless of individual support.
+        own_safe.difference_update(POOLED_PRE_DAY_STATUSES)
     # The #809 total also exists in the reporting-day table. Protect siblings
     # against that total even if this particular projection withholds it.
     if population == LEGACY and "employed" in blocked:

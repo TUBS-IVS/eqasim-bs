@@ -89,7 +89,7 @@ def checked_reference(package, factors):
 
 def checked_own_work_reference(package, *, require_available=False):
     from braunschweig.analysis.synthesis.home_office_own_work import (
-        LEGACY, REFERENCE_FIELDS, STATUSES, STATUS_14PLUS, STATUS_14PLUS_DAY, WEIGHTS,
+        LEGACY, POOLED_PRE_DAY_STATUSES, REFERENCE_FIELDS, STATUSES, STATUS_14PLUS, STATUS_14PLUS_DAY, WEIGHTS,
     )
 
     if package.get("own_work_disclosure_version") != OWN_WORK_DISCLOSURE_VERSION:
@@ -108,6 +108,9 @@ def checked_own_work_reference(package, *, require_available=False):
     available = data.reference_state.eq("available")
     suppressed = data.reference_state.eq("suppressed")
     empty = data.reference_state.eq("zero_sample")
+    pooled = data.population.eq(STATUS_14PLUS) & data.status.isin(POOLED_PRE_DAY_STATUSES)
+    if not suppressed[pooled].all():
+        raise ValueError("Individual pre-day rates in the SrV pool must be suppressed. Rebuild the reference.")
     samples = data.n_persons
     if (not (available | suppressed | empty).all() or not data.own_share[available].between(0, 1).all()
             or not data.business_only_share.dropna().between(0, 1).all()
@@ -124,13 +127,19 @@ def checked_own_work_reference(package, *, require_available=False):
         raise ValueError("SrV own-workplace weight variants must use the same sample")
     expected = {(pop, status) for pop in (STATUS_14PLUS, STATUS_14PLUS_DAY, LEGACY)
                 for status in ("employed", *STATUSES.values()) if (pop, status) != (LEGACY, "apprentice")}
-    # Each key has both weights and a common state. The pre-day control uses
-    # one small-group pool. Its individual rates and #809 details can be protected.
+    # Each key has both weights and a common state. The two pooled pre-day
+    # details remain suppressed. Historical #809 details may also be protected.
     primary = {(STATUS_14PLUS, name) for name in ("employed", "full_time", "part_time")}
     primary.update((STATUS_14PLUS_DAY, name) for name in ("employed", *STATUSES.values()))
     if not expected.issubset(groups.groups) or (
             require_available and not primary.issubset(data.loc[available, keys[:2]].itertuples(index=False, name=None))):
         raise ValueError("Require complete primary SrV groups under both weights. Rebuild the protected reference.")
+    counts = data.loc[data.population.eq(STATUS_14PLUS_DAY)].pivot(
+        index="weight_variant", columns="status", values="n_persons")
+    # Suppressed counts are unknown. Only complete partitions can be summed.
+    complete = counts.dropna(subset=["employed", *STATUSES.values()])
+    if complete[list(STATUSES.values())].sum(axis=1).ne(complete.employed).any():
+        raise ValueError("The four SrV day denominators must sum to the employed total. Rebuild the reference.")
     return data
 
 

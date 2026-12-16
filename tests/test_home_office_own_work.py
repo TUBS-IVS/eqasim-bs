@@ -255,7 +255,8 @@ def test_status_day_keeps_unasked_apprentices_and_absentees():
     rows = result.query("status == 'apprentice'").set_index(["population", "weight_variant"])
     pre = rows.loc[("employment_status_14plus", "plain")]
     day = rows.loc[("employment_status_14plus_day", "plain")]
-    assert (pre.n_persons, pre.own_share) == (20, .5)
+    assert pre.reference_state == "suppressed"
+    assert pd.isna(pre.n_persons) and pd.isna(pre.own_share)
     assert (day.n_persons, day.own_share) == pytest.approx((30, 1 / 3))
     assert rows.loc[("employment_status_14plus_day", "school_corrected"), "own_share"] == .5
     assert result.query("population == 'employment_status_14plus_day' and status == 'employed'").n_persons.eq(30).all()
@@ -266,9 +267,27 @@ def test_supported_marginal_reference_keeps_legacy_full_home_precedence():
 
     people, trips, households = _srv_fixture([11] * 40, list(range(20)))
     people.loc[:9, "V_WOHNUNG_HO"] = 1
+    people.loc[30:, "E_ANZ_WEGE"] = -7
     rows = summarise_own_work_srv(people, trips, households).query("status == 'marginal'")
     assert rows.query("population == 'employed_809'").own_share.tolist() == [.25, .25]
     assert rows.query("population == 'employment_status_14plus_day'").own_share.tolist() == [.5, .5]
+
+
+def test_pre_day_pool_protects_both_details_even_with_large_individual_samples():
+    from braunschweig.analysis.synthesis.home_office_own_work import summarise_own_work_srv
+
+    people, trips, households = _srv_fixture([9, 10, 11, 8] * 40, list(range(80)))
+    people.loc[people.V_ERW.eq(8), "V_WOHNUNG_HO"] = -8
+    people.loc[120:, "E_ANZ_WEGE"] = -7
+    rows = summarise_own_work_srv(people, trips, households)
+    hidden = rows.query("population == 'employment_status_14plus' and status in ['marginal', 'apprentice']")
+    assert len(hidden) == 4 and hidden.reference_state.eq("suppressed").all()
+    assert hidden[["n_persons", "own_share", "business_only_share"]].isna().all().all()
+    visible = rows.query("population == 'employment_status_14plus_day' and status != 'other_employed'")
+    for _, group in visible.groupby("weight_variant"):
+        assert group.reference_state.eq("available").all()
+        assert group.loc[group.status.ne("employed"), "n_persons"].tolist() == [40] * 4
+        assert group.loc[group.status.eq("employed"), "n_persons"].item() == 160
 
 
 @pytest.mark.parametrize("difference", ["repeated", "zero_weight", "single"])

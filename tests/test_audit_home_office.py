@@ -72,8 +72,13 @@ def own_work_package():
         if not (population == "employed_809" and status == "apprentice")
         for weight in ("plain", "school_corrected")
     ]
+    for row in rows:
+        if row["population"] == "employment_status_14plus" and row["status"] in ("apprentice", "marginal"):
+            row.update(reference_state="suppressed", n_persons=None, own_share=None)
+        elif row["status"] == "employed":
+            row["n_persons"] = 180 if row["population"] == "employed_809" else 240
     srv = pd.DataFrame([
-        [weight, "zgb", "all", "all", measure, 250, 170, 140, 400, share]
+        [weight, "zgb", "all", "all", measure, 180, 170, 140, 400, share]
         for weight in ("plain", "school_corrected")
         for measure, share in zip(("full_home", "own_trip", "neither"), (.15, .60, .25))
     ], columns=cli.FIELDS)
@@ -87,6 +92,24 @@ def test_own_work_package_needs_all_source_hashes(own_work_package):
     del own_work_package["input_sha256"]["trips"]
     with pytest.raises(ValueError, match="provenance"):
         cli.checked_own_work_reference(own_work_package, require_available=True)
+
+
+@pytest.mark.parametrize("status", ["marginal", "apprentice"])
+def test_v3_rejects_released_pre_day_pool_members(own_work_package, status):
+    for row in own_work_package["own_work_by_status"]:
+        if row["population"] == "employment_status_14plus" and row["status"] == status:
+            row.update(reference_state="available", n_persons=60, own_share=.55)
+    with pytest.raises(ValueError, match="suppressed"):
+        cli.checked_own_work_reference(own_work_package, require_available=True)
+
+
+@pytest.mark.parametrize("status", ["employed", "apprentice"])
+def test_v3_rejects_nonadditive_matched_day_counts_under_both_weights(own_work_package, status):
+    for row in own_work_package["own_work_by_status"]:
+        if row["population"] == "employment_status_14plus_day" and row["status"] == status:
+            row["n_persons"] += 1
+    with pytest.raises(ValueError, match="denominator"):
+        cli.checked_own_work_reference(own_work_package)
 
 
 def test_own_work_reference_requires_both_primary_populations_and_statuses(own_work_package):
@@ -115,8 +138,7 @@ def test_own_work_pair_requires_available_primary_rates(own_work_package, popula
 
 def test_protected_pre_day_pair_and_historical_details_do_not_replace_day_comparisons(own_work_package):
     for row in own_work_package["own_work_by_status"]:
-        if ((row["population"] == "employment_status_14plus" and row["status"] in ("apprentice", "marginal"))
-                or (row["population"] == "employed_809" and row["status"] != "employed")):
+        if row["population"] == "employed_809" and row["status"] != "employed":
             row.update(reference_state="suppressed", n_persons=None, own_share=None)
     cli.checked_own_work_reference(own_work_package, require_available=True)
     own_work_package["own_work_by_status"] = [
