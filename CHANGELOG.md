@@ -3,9 +3,11 @@
 ## Unreleased
 
 - **In-commuters:** the home Gemeinde of external employees is drawn from their workplace and the entry gate from home
-  and workplace ([ADR-0261](docs/decisions/ADR-0261-homes-of-external-employees-follow-their-workplace.md), feature
-  `incommuter_home_choice`); switch `braunschweig.incommuters.home_by_workplace_distance_enabled`. Unvalidated, paired
-  replay pending.
+  and workplace, with an own fitted gate slope
+  ([ADR-0261](docs/decisions/ADR-0261-homes-of-external-employees-follow-their-workplace.md), feature
+  `incommuter_home_choice`, [run](docs/runs/incommuter-homes-2026-12-16.yml)); switch
+  `braunschweig.incommuters.home_by_workplace_distance_enabled`, slope
+  `braunschweig.incommuters.home_gate_work_slope_per_km`. Unvalidated against observed data.
 
 ## v0.1.0-bs (2026-04-27) — first regional release
 

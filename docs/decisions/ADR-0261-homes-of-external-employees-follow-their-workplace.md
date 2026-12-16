@@ -1,6 +1,7 @@
 # ADR-0261 · 2026-12-16 · Draw the homes of external employees from their workplace, and the entry gate from home and workplace
 
-- **Status:** Active, local implementation; owner review of the measurement open. Extends
+- **Status:** Active, local implementation. Measurement done ([run manifest](../runs/incommuter-homes-2026-12-16.yml));
+  owner approved the gate slope correction on 2026-12-16; merge review open. Extends
   [ADR-0029](ADR-0029-incommuter-injection-with-mode-balancer.md) and
   [ADR-0256](ADR-0256-external-worker-reporting-days.md).
 - **Scope:** Employees who work in the region and live outside it (worker in-commuters with a real home in the ring,
@@ -20,10 +21,14 @@ the region's border. The entry gate was drawn before the home, from the Kreis al
    Kreis totals stay the only volume control; official flows are weights, never counts.
 2. **Outside the table:** a workplace Gemeinde or home Kreis without rows uses population times the fitted distance rule
    (fallback, counted and logged as a rate).
-3. **Gate:** a car commuter with a real home draws its gate by capacity^exponent x exp(beta x (km home-gate + km
-   gate-workplace)), with the existing `cordon_gravity_beta` and `cordon_gravity_capacity_exponent`. **ASSUMPTION:** the
-   slope fitted for the single gate distance also holds for the two-part distance; no gate counts by home Gemeinde exist
-   to fit it. An agent without a Gemeinde in the ring keeps the gate drawn from its Kreis (fallback, counted).
+3. **Gate:** every external employee with a real home in the ring draws its gate by capacity^exponent x exp(slope x (km
+   home-gate + km gate-workplace)), straight lines. The draw comes before the mode step, so it covers every such
+   employee, not only the car commuters. The slope is the own key `braunschweig.incommuters.home_gate_work_slope_per_km`
+   (value in `configs/base_bs.yml`). It is fitted by `scripts/fit_gate_slope.py` to the fastest gate on the free-flow car
+   network (maximum likelihood over the gates, rounded to two decimals); the target is a model quantity, not observed gate
+   counts. The capacity exponent is still the `cordon_gravity_capacity_exponent` of the gate stage. The slope of that
+   stage (`cordon_gravity_beta`) is an unfitted default and was never fitted to a two-part way. An agent without a
+   Gemeinde in the ring keeps the gate drawn from its Kreis with the old slope (fallback, counted).
 4. **One switch**, `braunschweig.incommuters.home_by_workplace_distance_enabled`. Off in code, on in
    `configs/base_bs.yml` (fixture configs use another ring width, and the stage refuses a table built for another ring).
    Off is byte-identical to the frames before the switch. Homes and gates use their own generator, so every draw made
@@ -59,8 +64,9 @@ fit. Its design note is local (`docs/superpowers/specs/`, gitignored).
 | population x km^-2.573 | 1,874 | 2,040 |
 | population x exp(-0.050 km) x km^-1.599 | 1,829 | 1,914 |
 
-The effect on commute length, attendance and the gate detour is measured on the paired 100 % replay: **pending**; its
-numbers will live in the run manifest, not here.
+The effect on commute length, attendance, the gate detour and the gate volumes is measured on the paired 100 % replay
+of the stage: [run manifest](../runs/incommuter-homes-2026-12-16.yml), with the criteria, the first replay that failed
+one of them and the second one after the gate slope correction. Figures live there, not here.
 
 ## Rejected options
 
@@ -68,6 +74,9 @@ numbers will live in the run manifest, not here.
 - **Exponential decay only, or power law only:** both lose to the product in the first measurement, the exponential by
   35 (in sample) and 10 (held out), the power law by 45 and 126 (table above). The committed fit was run for the
   product only (and population only); the two single-form rows are not repeated on the full pair set.
+- **The slope of the gate stage for the two-part way home - gate - workplace:** tried in the first replay and failed
+  the detour criterion (see the manifest); that slope is an unfitted default for a different distance.
+- **Always the fastest gate:** free flow ignores congestion, and it would leave several gates empty.
 - **New homes with the old gate draw:** in the first measurement, among 42,601 cars with a real home, the way home -
   gate - workplace was more than 1.5 times the direct way for 37.7 % with today's homes and would be 52.0 % with new
   homes and today's gate draw. The gate must follow the home.
@@ -79,7 +88,13 @@ numbers will live in the run manifest, not here.
 - An unlisted flow gets min(estimate, bound), not its conditional expected value. An independent check put the effect of
   this at about 4.8 % of persons living in another municipality and 0.1 km in the mean distance. It is not corrected.
 - Using the official flows directly leaves no independent test of them. The held-out test covers the distance rule only.
-- The slope and the exponent trade off against each other; read them as one curve, not as two separate findings.
+- The slope and the exponent of the home distance rule (decision 1) trade off against each other; read them as one
+  curve, not as two separate findings.
+- The gate slope is fitted to free-flow times without congestion; no observed gate counts by home exist. Gates exist
+  only on motorways, trunk roads and primary roads (`cordon_gate_road_classes`), so employees who cross the border on
+  smaller roads are concentrated on the nearest federal road; the manifest names the gate that rises most and why its
+  volume is unchecked.
+- Persons without a home in the ring keep the Kreis gate and its old slope.
 - `home_choice` counts in `incommuters_report.json` cover all registered employees, before the day rates keep part of
   them from travelling. The shares are therefore not shares of the persons simulated on the model day.
 - A run on part of the region (`braunschweig.political_prefix`) has a smaller ring; table rows of workplaces outside the
@@ -93,11 +108,14 @@ numbers will live in the run manifest, not here.
 
 ## Consequences
 
-- Cache token of `braunschweig.synthesis.incommuters` (and of `braunschweig.synthesis.student_incommuters`, which lists
+- The new key enters the config of the stage; the cache token of `braunschweig.synthesis.incommuters` (and of `braunschweig.synthesis.student_incommuters`, which lists
   the new helper module as an unused deferred helper) changes; the weight table is digested only with the switch on.
 - Licence: attribution "Statistische Aemter der Laender, Pendlerrechnung 2024, dl-de/by-2-0". The weight table also uses
-  BA Kreis totals and VG250-EW but contains shares only, no BA counts. OWNER CHECK OPEN: whether the BA terms allow committing
-  a table derived from BA totals (shares only); not yet confirmed.
+  BA Kreis totals and VG250-EW but contains shares only, no BA counts. The terms of the BA commuter workbook allow
+  storing, passing on, reproducing and distributing it with the source, and own calculations if they are labelled as
+  such; original contents must not be altered. The table holds shares we calculated, so committing it is within those
+  terms; the data record and the label requirement are in
+  [the data record](../registry/data/incommuter_origin_weights.yml).
 - Validation: none. The fit measures how well the rule explains the official flows; nothing compares the model's
   commute lengths with an observed distribution. Convergence or a smoke is not validation. Feature record:
   [incommuter_home_choice](../registry/features/incommuter_home_choice.yml).

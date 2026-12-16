@@ -35,12 +35,13 @@ requirements:
 licensing:
   license: Datenlizenz Deutschland Namensnennung 2.0 (dl-de/by-2-0) for the Pendlerrechnung part
   restricted: false
-  redistribution: restricted
+  redistribution: allowed
   notes: |
     Attribution: "Statistische Aemter der Laender, Pendlerrechnung 2024, dl-de/by-2-0", data changed. The table also
     uses BA Kreis totals (only as the level of the fitted estimates) and VG250-EW (Gemeinde areas, population and
-    points); it contains shares only, no BA counts. OPEN: whether the BA terms leave any doubt about committing it is
-    unconfirmed with the owner.
+    points); it contains shares only, no BA counts. The terms of the BA commuter workbook allow storing, passing on,
+    reproducing and distributing with the source, and own calculations if labelled as such; original contents must not
+    be altered. The table is our own calculation (shares), not an altered BA content. ADR-0261 settles this.
 limitations: |
   Shares within a pair of home Kreis and workplace Gemeinde, official where the Pendlerrechnung lists a flow, fitted
   elsewhere (column source). The fit, the censoring and the limits are owned by ADR-0261.

@@ -3,8 +3,9 @@ title: Homes of external employees follow their workplace, the entry gate follow
 area: cordon
 description: >-
   The home Gemeinde of an external employee is drawn from the Gemeinde of the realised workplace (official
-  municipality flows where listed, else population times a fitted distance rule), and the entry gate of a car
-  commuter with a real home from home and workplace. One switch, own generator for the draws. Rule, evidence,
+  municipality flows where listed, else population times a fitted distance rule), and the entry gate of every
+  employee with a real home in the ring from home and workplace, with an own fitted slope. Two keys, own generator
+  for the draws. Rule, evidence,
   limits and rejected options are owned by ADR-0261; the table by the data records.
 stages:
 - braunschweig.synthesis.incommuters
@@ -17,6 +18,7 @@ production:
   enabled: true
   flags:
   - braunschweig.incommuters.home_by_workplace_distance_enabled
+  - braunschweig.incommuters.home_gate_work_slope_per_km
 introduced:
   issue: null
   pr: null
@@ -55,15 +57,20 @@ evidence:
       employees is compared.
 validation:
   state: unvalidated
-  runs: []
+  runs:
+  - incommuter-homes-2026-12-16
   metric: null
-  note: The paired 100 % replay is pending; no run manifest exists yet. The fit measures the rule against the official flows only.
+  note: |
+    The paired replay of the stage compares the arms with each other and with expectations of the design, not with
+    observed data; no comparison with observed commute lengths or traffic counts exists. The fit measures the rule
+    against the official flows only.
 assessment:
   status: pending
   by: null
   date: null
   pending_reason: |
-    Default on in configs/base_bs.yml (ADR-0261); owner review of the measurement and the paired replay are open.
+    Default on in configs/base_bs.yml (ADR-0261); the paired replay is done (run incommuter-homes-2026-12-16); the
+    owner's merge review is open.
   source: ADR-0261
 notes: |
   Part of the external-employee work of feature einpendler_injection. Data: incommuter_origin_weights,
