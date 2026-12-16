@@ -48,7 +48,7 @@ from .srv_location_types import (
 # ``synthesis.population.spatial.secondary.problems.FIXED_PURPOSES``, the list
 # the problem splitter actually branches on (it carries the three boundary
 # purposes "escort_linked" (#201), "passive_linked" (#385) and "outside" (the portal
-# gate, #442) this module has no use for). "escort" (issue #201) is only realised
+# gate, #442) handled in _fixed_leg_distance). "escort" (issue #201) is only realised
 # when escort_purpose is ON; membership here is inert while no escort legs exist,
 # keeping the OFF path byte-identical.
 SECONDARY_PURPOSES = {"shop", "leisure", "other", "escort"}
@@ -89,11 +89,8 @@ def _problem_legs(problem) -> List[Dict[str, Any]]:
     modes = problem["modes"]
     travel_times = problem["travel_times"]
 
-    # ``purposes`` already excludes the originating fixed anchor (and the
-    # trailing fixed anchor when present), but we need both anchor
-    # purposes to know the to_act_type sequence over the trip legs.
-    # ``find_assignment_problems`` reduces ``purposes`` to the variable
-    # ones; we re-derive the full leg sequence using ``modes`` length.
+    # Only variable activities appear in purposes. The splitter retains the
+    # destination purpose separately for the final leg's distance lookup.
     n_legs = len(modes)
     # Reconstruct the *to_act_type* per leg: every leg lands on either a
     # variable purpose (in ``problem['purposes']``) or the fixed
@@ -105,9 +102,8 @@ def _problem_legs(problem) -> List[Dict[str, Any]]:
     var_iter = iter(purposes)
     for leg_idx in range(n_legs):
         if leg_idx == n_legs - 1 and fixed_destination:
-            # Last leg lands on a fixed destination — purpose unknown
-            # to chainsolvers ("home"/"work"/"education"); we'll mark
-            # the to_x/to_y as known and use placeholder to_act_type.
+            # Fixed points are not placement candidates. Keep the solver's
+            # marker distinct from the actual purpose used for distance.
             leg_to_act.append("__fixed__")
         else:
             leg_to_act.append(next(var_iter))
@@ -125,6 +121,38 @@ def _problem_legs(problem) -> List[Dict[str, Any]]:
     ]
 
 
+def _fixed_leg_distance(problem, leg, origin_xy, dest_xy, outbound_m, distributions,
+                        leisure_correction_factor, random, passive_anchor_purposes, stats):
+    """Return a desired straight-line distance without making the anchor a variable activity."""
+    if leg["n_legs"] == 2 and origin_xy == dest_xy:
+        # One point pair has one Euclidean distance, even across modes or time bands.
+        # Reserve the second draw so all later legs and the solver seed stay aligned.
+        random.random_sample()
+        stats["anchor_distance_shared"] += 1
+        return outbound_m
+
+    purpose = problem["destination_purpose"]
+    if purpose == "outside":
+        # A portal is a network boundary, with no corresponding MiD activity.
+        stats["anchor_distance_portal_proxy"] += 1
+        purpose = "other"
+    else:
+        if purpose == "escort_linked":
+            purpose = "escort"
+        elif purpose == "passive_linked":
+            key = (problem["person_id"], problem["activity_index"] + problem["size"])
+            if not passive_anchor_purposes or key not in passive_anchor_purposes:
+                raise ValueError(f"Missing original destination purpose for passive anchor {key}")
+            purpose = passive_anchor_purposes[key]
+        stats["anchor_distance_by_purpose"] += 1
+
+    mode = leg["mode"]
+    if mode not in distributions.get(purpose, {}):
+        raise ValueError(f"Missing fixed-anchor distance distribution for {purpose!r}, mode {mode!r}")
+    return _sample_leg_distance(distributions, mode, leg["travel_time"], purpose,
+                                leisure_correction_factor, random)
+
+
 def _build_plans_df(problems: List[Dict[str, Any]],
                     distributions: Dict[str, Any],
                     leisure_correction_factor: float,
@@ -134,14 +162,21 @@ def _build_plans_df(problems: List[Dict[str, Any]],
                     other_subtype_decider=None,
                     escort_location_decider=None,
                     escort_distance_by_type: bool = False,
-                    srv_location_decider=None) -> Tuple[pd.DataFrame, List[Dict[str, Any]], List[int],
-                                                        Dict[str, int], Dict[str, List[float]]]:
+                    srv_location_decider=None, *, fixed_anchor_distances: bool = False,
+                    passive_anchor_purposes=None) -> Tuple[pd.DataFrame, List[Dict[str, Any]], List[int],
+                                                           Dict[str, int], Dict[str, List[float]]]:
     """Assemble the chainsolvers plans_df from BOUNDED problems only.
 
     Returns ``(plans_df, problem_meta, unbounded_indices, subtype_stats,
     desired_by_category)``. Unbounded problems (tail / head / floating
     chains) are excluded — carla needs both endpoints anchored. They are
     placed by ``_fallback_place``.
+
+    Production and calibration pass the resolved ``fixed_anchor_distances``
+    switch through ``_build_plans_for_pass``. When enabled, each fixed end
+    uses one of three rules counted in ``subtype_stats``: shared round-trip
+    distance, destination-purpose draw or portal proxy. The low-level default
+    retains the historical behaviour for callers with no endpoint metadata.
 
     ``shop_subtype_decider`` (Tier 2: secondary_shop_daily_split). When None
     (default / OFF) the leg loop is byte-identical to the pre-feature path: a
@@ -263,6 +298,9 @@ def _build_plans_df(problems: List[Dict[str, Any]],
     # caller's logging gates (e.g. ``shop_subtype_decider is not None``) stay
     # consistent with the allocation gates here.
     subtype_stats: Dict[str, int] = {}
+    if fixed_anchor_distances:
+        subtype_stats.update(anchor_distance_shared=0, anchor_distance_by_purpose=0,
+                             anchor_distance_portal_proxy=0)
     if shop_subtype_decider is not None:
         subtype_stats.update({"shop_daily": 0, "shop_non_daily": 0, "distance_layer_fallback": 0})
     if leisure_subtype_decider is not None:
@@ -306,10 +344,6 @@ def _build_plans_df(problems: List[Dict[str, Any]],
             continue
 
         legs = _problem_legs(problem)
-        n_legs = problem["size"] + (
-            (1 if problem["origin"] is not None else 0)
-            + (1 if problem["destination"] is not None else 0)
-        )
         # n_legs from modes length is authoritative.
         n_legs = len(legs)
         person_id = problem["person_id"]
@@ -338,8 +372,7 @@ def _build_plans_df(problems: List[Dict[str, Any]],
 
             # The eqasim purpose used for placement (the chainsolver activity)
             # and for the distance-distribution lookup. Default: the secondary
-            # purpose itself ("shop"/"leisure"/"other"); non-secondary (fixed
-            # anchor) legs use "other" for distance only.
+            # purpose itself. The legacy fixed-anchor path uses "other".
             placement_act = to_act_type
             distance_purpose = (
                 to_act_type if to_act_type in SECONDARY_PURPOSES else "other"
@@ -439,11 +472,16 @@ def _build_plans_df(problems: List[Dict[str, Any]],
                     distance_purpose = "other"
                     subtype_stats["escort_distance_layer_fallback"] += 1
 
-            distance_m = _sample_leg_distance(
-                distributions, leg["mode"], leg["travel_time"],
-                distance_purpose,
-                leisure_correction_factor, random,
-            )
+            if fixed_anchor_distances and to_act_type == "__fixed__":
+                distance_m = _fixed_leg_distance(
+                    problem, leg, origin_xy, dest_xy, col_dist[-1], distributions,
+                    leisure_correction_factor, random, passive_anchor_purposes, subtype_stats)
+            else:
+                distance_m = _sample_leg_distance(
+                    distributions, leg["mode"], leg["travel_time"],
+                    distance_purpose,
+                    leisure_correction_factor, random,
+                )
 
             # Issue #262 (design A2): draw the SrV-2023 location CATEGORY AFTER
             # the desired distance, so the type<->distance correlation observed in
@@ -478,6 +516,8 @@ def _build_plans_df(problems: List[Dict[str, Any]],
 
             col_uid.append(f"{person_id}#{prob_idx}")
             col_leg_id.append(f"{person_id}#{prob_idx}#{li}")
+            # Calibration and extraction recognise "home" as the fixed-end
+            # marker, including when the true destination is work or school.
             col_act.append(placement_act if placement_act != "__fixed__" else "home")
             col_dist.append(distance_m)
             col_from_x.append(from_x)
