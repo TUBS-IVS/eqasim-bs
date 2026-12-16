@@ -1,7 +1,5 @@
-# Use with configs/base_bs.yml. This target stops after mapping the timetable.
-# Inherit network settings and threads from the base. For SUMO, copy this overlay,
-# set the builder and local paths as in docs/codebase/notes/sumo-road-network.md,
-# and use a separate working directory.
+# Usage and configuration: README.md#running-the-model
+# SUMO setup: docs/codebase/notes/sumo-road-network.md
 working_directory: eqasim-data/cache_bs_network
 run:
   - matsim.scenario.supply.processed

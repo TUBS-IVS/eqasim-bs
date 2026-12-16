@@ -176,8 +176,8 @@ a native run. HBS is provided by the MATSim application.
 ## Select the builder
 
 Copy `configs/overlays/network_only.yml` for a supply-only build, or the desired
-scale overlay for a full scenario. Network switches, speed cap and `matsim_threads`
-come from `configs/base_bs.yml`. Override only the settings that need to change.
+scale overlay for a full scenario. See [Running the model](../../../README.md#running-the-model)
+for how the overlay and base configuration combine.
 For SUMO, add these entries under the copy's existing `config`
 mapping and adapt the file locations to the installation. Paths are resolved from the
 launch directory. Give the run its own working directory and output location.
@@ -219,11 +219,8 @@ The selected executable, typemaps, JARs and Java source contribute to the stage'
 - The Berlin pass applies predicted speed and capacity once. HBS can only lower
   capacity on residential and living streets. The common free-speed cap follows
   both passes. Use `network.xml.gz` for the final supply values. See
-  [ADR-0258](../../decisions/ADR-0258-select-sumo-roads-with-mapped-transit.md)
-  for transfer assumptions and interpretation. A temporary SUMO limit sets
-  an absolute speed ceiling on the final link. The static converter's urban
-  factor does not apply to the temporary event. A ceiling above the static
-  routing speed is audited and cannot make the link faster.
+  [ADR-0258](../../decisions/ADR-0258-select-sumo-roads-with-mapped-transit.md#model-assumptions)
+  for the regional transfer assumptions and the treatment of temporary speed limits.
 - Check the mapped routes on the combined network, including bus-only approaches,
   shared tram roads and separate tracks. Inspect artificial links. After the final
   cut and freight injection, check vehicle permissions, lane capacity totals,
