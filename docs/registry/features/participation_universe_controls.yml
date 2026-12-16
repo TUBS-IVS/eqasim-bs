@@ -26,14 +26,16 @@ description: >-
   home or mobile on the reporting day (at_home_only), the away-from-home persons being outside
   every target denominator because a synthetic population has no such state. ADR-0253 applies
   the school factor to the empirical work and adult education rates, including the role split.
-  The optional soft own_work_by_status control (#419) distinguishes full-time and part-time arrivals
-  at the person's own workplace. It reuses the same employment and broad work margins.
-  The control targets the diary before the day rules. The resident audit compares physical
-  arrivals before and after absence and home-office assignment on separate fixed cohorts.
-  The 100% comparison reduced the final part-time gap from 4.91 to 1.12 percentage points.
-  The optional braunschweig.population.popsim.own_work_by_status_kreis_control
-  stays off by default. Marginal employment and apprenticeship lost 5.80 and
-  3.18 points of participation respectively. Their final SrV comparisons are withheld.
+  The optional soft own_work_by_status control (#419) separates full-time, part-time,
+  marginal employment and apprenticeship. It uses the same employment and broad work
+  margins. One regional SrV estimate for marginal employment and apprenticeship feeds
+  two district targets using the size of each group. The fifth cell contains everyone
+  else aged 14+ including people with business trips only.
+  The control targets the diary before the day rules. The resident audit compares
+  each status with the corresponding SrV day including all-day absences, without
+  filtering on a home-office answer. The historical #809 comparison has a different
+  population. The optional braunschweig.population.popsim.own_work_by_status_kreis_control
+  stays off by default.
 stages:
 - data.census.filtered
 - braunschweig.popsim.completed_donor
@@ -181,8 +183,8 @@ evidence:
       whole of the three education targets. Both are BUILD-TIME inputs of
       scripts/build_participation_universe_targets.py, not files the pipeline reads at run time --
       the runtime inputs are the committed target tables. The additional protected
-      srv2023_own_work_by_status_by_kreis reference supplies the two conditional own-workplace
-      rates and the residual for target2026_own_work_by_status_by_kreis (#419). The
+      srv2023_own_work_by_status_by_kreis reference supplies two district estimates and one
+      pooled regional rate for target2026_own_work_by_status_by_kreis (#419). The
       VALIDATION reference is a different file and a different universe:
       srv2023_plan_structure_reference.csv, read by braunschweig.analysis.synthesis.
       plan_structure_vs_srv on its primary at_home_zero universe. Hitting the targets is control

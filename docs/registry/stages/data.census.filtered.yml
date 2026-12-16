@@ -180,7 +180,9 @@ notes: >-
   The MiD-only switch braunschweig.population.popsim.own_work_by_status_kreis_control
   (default "off", #419) requires work_by_employment and employment_status. The soft control
   partitions residents aged 14+ by recipient status and a retained own-workplace arrival
-  on the realised plan source. It follows employed_work after employment reconciliation.
+  on the realised plan source. The four counts for full-time, part-time, marginal employment
+  and apprenticeship follow the change in employed_work once per reconciled district part.
+  The fifth cell keeps the total population aged 14+ unchanged.
   Business-only travel remains in the complement. Disabling the switch omits its seed column,
   target digest and control fields. The later absence and home-office rules are unchanged.
   WORK-TIME CLASS (#709, ADR-0219, feature shift_days): braunschweig.population.popsim.work_time_class_kreis_control
