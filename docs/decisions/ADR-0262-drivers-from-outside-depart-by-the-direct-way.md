@@ -1,6 +1,6 @@
 # ADR-0262 · 2026-12-16 · Drivers from outside with a real home depart by the direct way home to workplace
 
-- **Status:** Active, local implementation; owner decision of 2026-12-16; replay done, merge review open. Amends
+- **Status:** Active; owner decision of 2026-12-16; replay done, merge review open. Amends
   [ADR-0217](ADR-0217-in-commuters-depart-by-the-free-flow-time-on-the-network.md), decision 1 (decision 1b
   and the use of the way over the gate). Follows [ADR-0261](ADR-0261-homes-of-external-employees-follow-their-workplace.md).
 - **Scope:** Worker in-commuters who drive and have a real home in the ring (`cordon_incommuter_real_origin`), with

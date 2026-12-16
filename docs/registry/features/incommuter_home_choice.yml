@@ -21,7 +21,7 @@ production:
   - braunschweig.incommuters.home_gate_work_slope_per_km
   - braunschweig.incommuters.home_rule_only_max_share
 introduced:
-  issue: null
+  issue: 819
   pr: null
   adr: ADR-0261
 detail_doc: null
