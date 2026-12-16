@@ -708,15 +708,8 @@ def prepare_inputs(context, *, sample_share: float = 1.0, sample_seed: int = 0) 
 
     t0 = time.perf_counter()
     problems = list(sc.find_assignment_problems(df_trips, df_primary, activity_anchors=activity_anchors))
-    plans_df, problem_meta, unbounded_idx, subtype_stats, _desired = sc._build_plans_df(
-        problems, shared["distance_distributions"], shared["leisure_corr"], shared["random"],
-        shop_subtype_decider=shared["shop_subtype_decider"],
-        leisure_subtype_decider=shared["leisure_subtype_decider"],
-        other_subtype_decider=shared["other_subtype_decider"],
-        escort_location_decider=shared["escort_location_decider"],
-        escort_distance_by_type=shared["escort_distance_factor_map"] is not None,
-        srv_location_decider=shared["srv_location_decider"],
-    )
+    plans_df, problem_meta, unbounded_idx, subtype_stats, _desired = sc._build_plans_for_pass(
+        problems, shared)
     base_seed = int(shared["random"].randint(0, 2**31 - 1))
     logger.info("%s %d problems, %d bounded (plans), %d unbounded (fallback, not measured) in %.1f s", _LOG_TAG,
                 len(problems), len(problem_meta), len(unbounded_idx), time.perf_counter() - t0)

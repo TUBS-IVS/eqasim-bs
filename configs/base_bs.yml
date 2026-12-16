@@ -98,6 +98,9 @@ config:
   # (distance + retail_daily/non_daily placement). Defaults False elsewhere ->
   # byte-identical.
   secondary_distance_by_purpose: true
+  # Match the final leg to its anchor purpose. Reuse the outbound Euclidean
+  # distance for a single stop between identical points (ADR-0026).
+  secondary_fixed_anchor_distances: true
   secondary_shop_daily_split: true
   # Tier 2 leisure (4-group: local/visit/activity/excursion) + other/errand
   # subtype split (issue #127). Defaults False elsewhere -> byte-identical.

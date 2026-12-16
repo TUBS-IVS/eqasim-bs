@@ -65,7 +65,7 @@ def _anchor_coordinates(activity_anchors, person_id, activity_index, purpose):
 def find_assignment_problems(df, df_locations, activity_anchors = None):
     """
         Enriches assignment problems with:
-          - Locations of the fixed activities
+          - Locations of the fixed activities and the purpose of a fixed destination
           - Size of the problem
           - Reduces purposes to the variable ones
 
@@ -135,6 +135,9 @@ def find_assignment_problems(df, df_locations, activity_anchors = None):
                 problem["origin"] = np.array([[problem["origin"].x, problem["origin"].y]])
 
         if destination_purpose in FIXED_PURPOSES:
+            # Keep the endpoint separate from the variable activities. Its incoming
+            # leg still needs a distance distribution even though the point is known.
+            problem["destination_purpose"] = destination_purpose
             if activity_anchors is not None and destination_purpose in ANCHORED_PURPOSES:
                 problem["destination"] = _anchor_coordinates(
                     activity_anchors, problem["person_id"],

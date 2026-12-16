@@ -627,6 +627,11 @@ def configure(context):
     # properties of the CANDIDATE SET and are declared/consumed by the
     # braunschweig.synthesis.locations.secondary_candidates stage above.
 
+    # Keep the per-mode (including ENTD) path unchanged. The first key has
+    # the same default as the MiD distance-distribution stage.
+    context.config("secondary_distance_by_purpose", False)
+    context.config("secondary_fixed_anchor_distances", True)
+
     # Daily / non-daily shopping subtype (Tier 2). When ON, each shop leg is
     # tagged with a daily/non-daily subtype that drives BOTH its desired
     # distance (the shop_daily / shop_non_daily distribution layer built by
@@ -1376,6 +1381,19 @@ def _log_subtype_draw_rates(context, subtype_stats, desired_by_category, *,
     the per-run SrV draw-summary artifact only; no placed result, selection,
     or RNG draw is affected (CLAUDE.md fallback transparency).
     """
+    if "anchor_distance_shared" in subtype_stats:
+        shared = subtype_stats["anchor_distance_shared"]
+        by_purpose = subtype_stats["anchor_distance_by_purpose"]
+        portals = subtype_stats["anchor_distance_portal_proxy"]
+        total = shared + by_purpose + portals
+        prefix = "WARNING: " if portals else ""
+        print(
+            f"[braunschweig.secondary_chainsolvers] {prefix}fixed anchor distances: "
+            f"{total:,} bounded ends, {shared:,} shared with outbound, "
+            f"{by_purpose:,} by destination purpose, "
+            f"{portals:,} portal gates using 'other' ({portals / total if total else 0:.2%}).",
+            flush=True,
+        )
     if shop_subtype_decider is not None:
         n_daily = subtype_stats["shop_daily"]
         n_nondaily = subtype_stats["shop_non_daily"]
@@ -1907,6 +1925,8 @@ def _build_shared_solve_state(context, crs, mid_wege_loader=None):
     # exporting them would create a second, drift-prone copy of the same fact.
     return {
         "distance_distributions": distance_distributions,
+        "fixed_anchor_distances": (context.config("secondary_distance_by_purpose")
+                                   and context.config("secondary_fixed_anchor_distances")),
         "leisure_corr": leisure_corr,
         "random": random,
         "shop_subtype_decider": shop_subtype_decider,
@@ -1932,6 +1952,21 @@ def _build_shared_solve_state(context, crs, mid_wege_loader=None):
     }
 
 
+def _build_plans_for_pass(problems, shared):
+    """Keep the production passes and the scorer calibration on the same sampling rules."""
+    return _build_plans_df(
+        problems, shared["distance_distributions"], shared["leisure_corr"], shared["random"],
+        shop_subtype_decider=shared["shop_subtype_decider"],
+        leisure_subtype_decider=shared["leisure_subtype_decider"],
+        other_subtype_decider=shared["other_subtype_decider"],
+        escort_location_decider=shared["escort_location_decider"],
+        escort_distance_by_type=shared["escort_distance_factor_map"] is not None,
+        srv_location_decider=shared["srv_location_decider"],
+        fixed_anchor_distances=shared["fixed_anchor_distances"],
+        passive_anchor_purposes=shared.get("passive_anchor_purposes"),
+    )
+
+
 def _solve_problem_set(df_trips_pass, df_primary, activity_anchors, shared, *, pass_label=""):
     """Enumerate, plan, solve and place the assignment problems of ONE set of persons.
 
@@ -1952,11 +1987,8 @@ def _solve_problem_set(df_trips_pass, df_primary, activity_anchors, shared, *, p
     distance_distributions = shared["distance_distributions"]
     leisure_corr = shared["leisure_corr"]
     random = shared["random"]
-    shop_subtype_decider = shared["shop_subtype_decider"]
     leisure_subtype_decider = shared["leisure_subtype_decider"]
-    other_subtype_decider = shared["other_subtype_decider"]
     escort_location_decider = shared["escort_location_decider"]
-    escort_distance_factor_map = shared["escort_distance_factor_map"]
     srv_location_decider = shared["srv_location_decider"]
     fallback_strategy = shared["fallback_strategy"]
     rda_index_cache = shared["rda_index_cache"]
@@ -2005,15 +2037,8 @@ def _solve_problem_set(df_trips_pass, df_primary, activity_anchors, shared, *, p
         f"in {time.time() - t0:.1f}s — building chainsolvers plans..."
     )
 
-    plans_df, problem_meta, unbounded_idx, subtype_stats, desired_by_category = _build_plans_df(
-        problems, distance_distributions, leisure_corr, random,
-        shop_subtype_decider=shop_subtype_decider,
-        leisure_subtype_decider=leisure_subtype_decider,
-        other_subtype_decider=other_subtype_decider,
-        escort_location_decider=escort_location_decider,
-        escort_distance_by_type=escort_distance_factor_map is not None,
-        srv_location_decider=srv_location_decider,
-    )
+    plans_df, problem_meta, unbounded_idx, subtype_stats, desired_by_category = _build_plans_for_pass(
+        problems, shared)
     if escort_location_decider is None and len(plans_df) and \
             (plans_df["to_act_type"] == "escort").any():
         raise RuntimeError(
@@ -2267,7 +2292,17 @@ def _compose_two_pass(df_trips, df_primary, escort_activity_anchors, links, shar
     anchors_2 = _anchors_for(lambda p: p in pass2_persons) or {}
     anchors_2.update({(row.person_id, row.activity_index): row.geometry
                       for row in anchor_rows.itertuples(index=False)})
-    trips_2 = rewrite_anchored_activities(df_trips[in_pass2], anchor_rows, PASSIVE_LINKED_PURPOSE)
+    child_trips = df_trips[in_pass2]
+    trips_2 = rewrite_anchored_activities(child_trips, anchor_rows, PASSIVE_LINKED_PURPOSE)
+    if shared.get("fixed_anchor_distances"):
+        # Preserve the child's own destination, which can differ from the adult's.
+        # Positional selection also works with repeated trip frame indices.
+        linked = trips_2["following_purpose"].eq(PASSIVE_LINKED_PURPOSE).to_numpy()
+        original = child_trips.loc[linked, ["person_id", "trip_index", "following_purpose"]]
+        shared = dict(shared, passive_anchor_purposes={
+            (person, trip + 1): purpose
+            for person, trip, purpose in original.itertuples(index=False, name=None)
+        })
     df_loc_2, df_conv_2, report_2 = solve(
         trips_2, df_primary, anchors_2, shared, pass_label=" [pass 2/2: linked children]")
 
