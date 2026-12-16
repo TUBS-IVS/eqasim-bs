@@ -186,7 +186,15 @@ WORK_BY_EMPLOYMENT_MIN_AGE_YEARS = 14
 # order; the seed derivation raises on any other label). Declared here, in the target's column
 # order, for the same reason as the vocabularies above.
 WORK_TIME_CLASS_CATEGORIES = ("early", "late", "evening", "other")
-OWN_WORK_BY_STATUS_CATEGORIES = ("full_time_own", "part_time_own", "other")
+
+# The four recipient employment statuses in own-workplace target column order (#419).
+OWN_WORK_LABEL_BY_STATUS = {
+    "vollzeit": "full_time_own",
+    "teilzeit": "part_time_own",
+    "geringfuegig": "marginal_own",
+    "in_ausbildung": "apprentice_own",
+}
+OWN_WORK_BY_STATUS_CATEGORIES = (*OWN_WORK_LABEL_BY_STATUS.values(), "other")
 
 # The two labels of the education_flag seed column: whether the realised plan contains a
 # direct education leg. Used by every education-by-age-range entry below (they differ only

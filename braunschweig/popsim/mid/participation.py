@@ -50,7 +50,7 @@ from braunschweig.popsim import trips
 # numpy/pandas, so this import creates no cycle.
 from braunschweig.popsim.kreis_attribute_control import (
     EDUCATION_AGE_BOUNDS, EDUCATION_FLAG_CATEGORIES, EDUCATION_FLAG_EDU,
-    EDUCATION_FLAG_NOEDU, STUDENT_AGE_BOUNDS, STUDENT_EDUCATION_18_29,
+    EDUCATION_FLAG_NOEDU, OWN_WORK_LABEL_BY_STATUS, STUDENT_AGE_BOUNDS, STUDENT_EDUCATION_18_29,
     STUDENT_EDUCATION_18_29_CATEGORIES, STUDENT_EDUCATION_18_29_ROLE_CATEGORIES,
     STUDENT_EDUCATION_30PLUS, STUDENT_EDUCATION_30PLUS_CATEGORIES, STUDENT_LABEL_NOT_STUDENT,
     STUDENT_LABEL_OTHER_EDU, STUDENT_LABEL_OTHER_NOEDU, STUDENT_LABEL_STUDENT,
@@ -787,10 +787,11 @@ def derive_own_work_by_status_seed(
 ) -> pd.DataFrame:
     """Classify own-workplace arrivals using recipient status and the realised diary.
 
-    The status and broad work seed must already be resolved. Each full-time or
-    part-time worker with a retained own-workplace leg contributes one own label.
-    All remaining records are ``other``. The control expression applies the age
-    universe. The returned frame preserves the input index and row order.
+    The status and broad work seed must already be resolved. Each full-time,
+    part-time, marginally employed or apprentice recipient with a retained
+    own-workplace leg contributes their status-specific label. All remaining
+    records are ``other``. The control expression applies the age universe.
+    The returned frame preserves the input index and row order.
     """
     required = {"employment_status", "work_by_employment"}
     if missing := required - set(persons.columns):
@@ -805,21 +806,16 @@ def derive_own_work_by_status_seed(
         persons, wege, {trips.OWN_WORKPLACE_W_ZWECK}, exclude_rbw_legs=exclude_rbw_legs,
         household_id=household_id, person_id=person_id, name="own_work_by_status",
     ).to_numpy() == 1
-    status = persons["employment_status"]
-    full_time_own = own & status.isin(["vollzeit"]).to_numpy()
-    part_time_own = own & status.isin(["teilzeit"]).to_numpy()
-    inconsistent = (full_time_own | part_time_own) & ~persons["work_by_employment"].isin(
-        ["employed_work"]
-    ).to_numpy()
+    own_labels = persons["employment_status"].map(OWN_WORK_LABEL_BY_STATUS)
+    has_own_label = own & own_labels.notna().to_numpy()
+    inconsistent = has_own_label & ~persons["work_by_employment"].isin(["employed_work"]).to_numpy()
     if inconsistent.any():
         raise ValueError(
             f"own_work_by_status: {int(inconsistent.sum())} own-workplace seed label(s) "
             "lack the matching employed_work label in work_by_employment."
         )
 
-    return persons.assign(own_work_by_status=np.select(
-        [full_time_own, part_time_own], ["full_time_own", "part_time_own"], default="other",
-    ))
+    return persons.assign(own_work_by_status=np.where(has_own_label, own_labels, "other"))
 
 
 #: Upper bound on the share of the real donors' stays at the own workplace that give no class

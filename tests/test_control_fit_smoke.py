@@ -84,8 +84,8 @@ def _seed_persons() -> pd.DataFrame:
                              "student_nowork", "not_student", "not_student", "not_student"],
         "student_season_ticket": ["not_student", "not_student", "not_student", "student_flatrate",
                                   "student_no_flatrate", "not_student", "not_student", "not_student"],
-        "own_work_by_status": ["other", "other", "other", "other", "full_time_own",
-                               "part_time_own", "other", "other"],
+        "own_work_by_status": ["other", "other", "apprentice_own", "other", "full_time_own",
+                               "part_time_own", "marginal_own", "other"],
         # The work-time class (issue #709): one valid label per person, every category used.
         "work_time_class": ["other", "other", "early", "late", "evening", "other", "other", "other"],
     })
