@@ -28,7 +28,7 @@ from .activity_types import (
     LEISURE_SUBTYPE_ACTIVITIES,
     OTHER_SUBTYPE_ACTIVITIES,
 )
-from .distance_sampling import _purpose_in_distributions, _sample_leg_distance
+from .distance_sampling import _carries_region_factors, _purpose_in_distributions, _sample_leg_distance
 from .srv_location_types import (
     SRV_AGGREGATE_PLACEMENT,
     SRV_LEISURE_CATEGORIES,
@@ -150,7 +150,7 @@ def _fixed_leg_distance(problem, leg, origin_xy, dest_xy, outbound_m, distributi
     if mode not in distributions.get(purpose, {}):
         raise ValueError(f"Missing fixed-anchor distance distribution for {purpose!r}, mode {mode!r}")
     return _sample_leg_distance(distributions, mode, leg["travel_time"], purpose,
-                                leisure_correction_factor, random)
+                                leisure_correction_factor, random, problem.get("region_type"), stats)
 
 
 def _build_plans_df(problems: List[Dict[str, Any]],
@@ -301,6 +301,8 @@ def _build_plans_df(problems: List[Dict[str, Any]],
     if fixed_anchor_distances:
         subtype_stats.update(anchor_distance_shared=0, anchor_distance_by_purpose=0,
                              anchor_distance_portal_proxy=0)
+    if _carries_region_factors(distributions):
+        subtype_stats.update(region_factor_applied=0, region_factor_pooled=0)
     if shop_subtype_decider is not None:
         subtype_stats.update({"shop_daily": 0, "shop_non_daily": 0, "distance_layer_fallback": 0})
     if leisure_subtype_decider is not None:
@@ -480,7 +482,7 @@ def _build_plans_df(problems: List[Dict[str, Any]],
                 distance_m = _sample_leg_distance(
                     distributions, leg["mode"], leg["travel_time"],
                     distance_purpose,
-                    leisure_correction_factor, random,
+                    leisure_correction_factor, random, problem.get("region_type"), subtype_stats,
                 )
 
             # Issue #262 (design A2): draw the SrV-2023 location CATEGORY AFTER
