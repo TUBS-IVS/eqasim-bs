@@ -1,0 +1,7 @@
+criterion,result
+switch off equals the replay before the change exactly,pass
+"homes, workplaces, gates and attendance identical",pass
+at least 95 % of the drivers with a real home on the direct way,pass
+own travel time met within 1 s for at least 99 %,pass
+mean minutes too early 0.0 +- 0.1 inside and outside the cordon,pass
+no home office on a protected shift,pass
