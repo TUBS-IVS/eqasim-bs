@@ -195,6 +195,17 @@ def test_the_rule_only_share_warns_above_five_percent_and_raises_above_the_limit
     assert _draw_with_rule_only(74, 26)["rule_only"] == 26      # no limit given
 
 
+def test_ring_gemeinden_missing_in_the_table_are_named_and_count_each_draw_once(caplog):
+    gemeinden = _gemeinden([_gem("03155", "0315500%d" % i, 1000, 10000 * i) for i in (1, 2, 3, 4)])
+    weights = _weights([("03101000", "03155001", 1.0, "official"), ("03102000", "03155001", 0.5, "official"),
+                        ("03102000", "03155002", 0.5, "official")])
+    with caplog.at_level("WARNING"):
+        _draw(["03155"] * 10, ["03101000"] * 6 + ["03102000"] * 4, [0.0] * 10, [500.0] * 10, gemeinden, weights)
+    warnings = _warnings(caplog)
+    assert len(warnings) == 1 and "10/10 homes" in warnings[0] and "lack 3 ring" in warnings[0]
+    assert all(ags in warnings[0] for ags in ("03155002", "03155003", "03155004")) and "03155001" not in warnings[0]
+
+
 def test_persons_without_a_ring_gemeinde_do_not_dilute_the_rule_only_share(caplog):
     # 30 of 1000 persons are 3 %, but 30 of the 100 with a Gemeinde in the ring are 30 %.
     with pytest.raises(RuntimeError, match="30/100"):

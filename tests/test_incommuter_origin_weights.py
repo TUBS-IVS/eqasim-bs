@@ -6,9 +6,11 @@ from pathlib import Path
 import geopandas as gpd
 import numpy as np
 import pandas as pd
+import pytest
 from shapely.geometry import Point, box
 
 from braunschweig.calibration.srv_distance_targets import ZGB_KREISE
+from braunschweig.data.cordon.incommuter_home_choice import load_weights
 
 REPO = Path(__file__).resolve().parents[1]
 SCRIPT = REPO / "scripts" / "build_incommuter_origin_weights.py"
@@ -136,6 +138,19 @@ def test_committed_table_is_complete_and_normalised():
                   if line.startswith("# ") and "=" in line)
     assert all(float(header[key]) > 0
                for key in ("exp_slope_per_km", "power_exponent", "floor_km", "source_buffer_m"))
+
+
+@pytest.mark.parametrize("ring_m, text", [(45000.0, "45000"), (42500.123, None)])
+def test_the_stage_reads_back_the_ring_width_the_table_was_built_for(tmp_path, ring_m, text):
+    table = pd.DataFrame([("03101000", "03241001", 1.0, "fitted")], columns=["dest_ags", "origin_ags", "weight", "source"])
+    facts = {"exp_slope_per_km": 0.0480312345, "power_exponent": 1.6, "floor_km": 2.0, "source_buffer_m": ring_m}
+    path = tmp_path / "weights.csv"
+    B.write_table(path, "Title", [], facts, table)
+    assert load_weights(path).source_buffer_m == ring_m
+    lines = path.read_text(encoding="utf-8").splitlines()
+    assert "# exp_slope_per_km=0.0480312" in lines
+    if text:
+        assert "# source_buffer_m=" + text in lines     # a rebuild for the default ring keeps the committed header
 
 
 def test_committed_official_rows_equal_the_flows_and_split_in_proportion():

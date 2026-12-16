@@ -189,7 +189,8 @@ validation:
     The official municipality flows (data record pendlerrechnung_2024_flows); same pairs, likelihood and held-out
     folds as scripts/build_incommuter_origin_weights.py.
   result: >-
-    The table with the four rules is in ADR-0261; its source is home_rules.csv.
+    Figures in home_rules.csv. The chosen rule (population x exp(-slope x km) x km^-exponent) has the lowest negative
+    log-likelihood of the four, in sample and held out by workplace Kreis; population only has the highest in both.
   artifact: docs/runs/artifacts/incommuter-homes-2026-12-16/home_rules.csv
 - metric: >-
     Third replay: drivers with a real home depart by the direct network time home - workplace (ADR-0262). Six criteria.

@@ -22,7 +22,7 @@ production:
   - braunschweig.incommuters.home_rule_only_max_share
 introduced:
   issue: 819
-  pr: null
+  pr: 820
   adr: ADR-0261
 detail_doc: null
 code_paths:

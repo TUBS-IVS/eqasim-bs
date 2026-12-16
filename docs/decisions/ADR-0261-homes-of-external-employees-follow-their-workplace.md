@@ -52,20 +52,14 @@ self-employed, the BA table does not. A pair without a listed flow is not zero b
 bounds, and the fit uses a negative binomial likelihood with that censoring. Reproduce with
 `scripts/build_incommuter_origin_weights.py` (the fit is logged as `[fit]` lines).
 
-Negative log-likelihood of four rules on the full pair set of the weight build, 43,312 pairs: every Gemeinde (446) of the
+Four rules are compared by their negative log-likelihood on the full pair set of the weight build: every Gemeinde (446) of the
 19 home Kreise that have a Gemeinde in the ring against each workplace Gemeinde of the region that has a BA Kreis total.
 The committed weight table keeps only the homes in the ring (294 home Gemeinden, 29,217 rows), so these pairs are more
-than its rows. Source: [home_rules.csv](../runs/artifacts/incommuter-homes-2026-12-16/home_rules.csv), made by
+than its rows. Figures: [home_rules.csv](../runs/artifacts/incommuter-homes-2026-12-16/home_rules.csv), made by
 [compare_home_rules.py](../runs/artifacts/incommuter-homes-2026-12-16/scripts/compare_home_rules.py); the parameters of
 the chosen rule are in the header of [the weight table](../registry/data/incommuter_origin_weights.yml). Held out = one
-workplace Kreis at a time. Lower is better.
-
-| Rule for the home Gemeinde | Negative log-likelihood | Held out |
-| --- | ---: | ---: |
-| population only (before) | 2,563.5 | 2,597.0 |
-| population x exp(-slope km) | 1,918.2 | 1,952.4 |
-| population x km^-exponent | 1,898.8 | 2,046.1 |
-| population x exp(-slope km) x km^-exponent (chosen) | 1,857.5 | 1,934.8 |
+workplace Kreis at a time. Result: the chosen rule, population x exp(-slope x km) x km^-exponent, has the lowest (best)
+value both in sample and held out; population only, the rule before, has the highest in both.
 
 The effect on commute length, attendance, the gate detour and the gate volumes is measured on the paired 100 % replay
 of the stage: [run manifest](../runs/incommuter-homes-2026-12-16.yml), with the criteria, the first replay that failed
@@ -73,10 +67,10 @@ one of them and the second one after the gate slope correction. Figures live the
 
 ## Rejected options
 
-- **Population only (before):** worst in both columns of the table above, 706.0 (in sample) and 662.2 (held out) above
-  the chosen rule.
-- **Exponential decay only, or power law only:** both lose to the product in both columns: the exponential by 60.7 (in
-  sample) and 17.6 (held out), the power law by 41.3 and 111.3 (table above).
+- **Population only (before):** worst in sample and held out
+  ([home_rules.csv](../runs/artifacts/incommuter-homes-2026-12-16/home_rules.csv)).
+- **Exponential decay only, or power law only:** both lose to the product in sample and held out (same file). Between
+  the two, the power law is better in sample and the exponential held out.
 - **The slope of the gate stage for the two-part way home - gate - workplace:** tried in the first replay and failed
   the detour criterion (see the manifest); that slope is an unfitted default for a different distance.
 - **Always the fastest gate:** free flow ignores congestion, and one fixed best gate per pair of home and workplace leaves

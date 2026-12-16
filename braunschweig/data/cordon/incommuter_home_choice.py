@@ -219,7 +219,8 @@ def draw_homes(orig_ars, work_ags, work_x, work_y, gemeinden: gpd.GeoDataFrame, 
     candidates = {kreis: np.flatnonzero((gem["kreis"].to_numpy() == kreis) & gem["in_ring"].to_numpy())
                   for kreis in persons["kreis"].unique()}
     rule_rows: dict[str, list[np.ndarray]] = {}
-    uncovered = 0
+    n_uncovered_draws = 0
+    missing_ags: set[str] = set()
     for (kreis, dest), rows in sorted(persons.groupby(["kreis", "dest"], sort=True).indices.items()):
         if len(candidates[kreis]) == 0:
             counts["far"] += len(rows)
@@ -229,7 +230,10 @@ def draw_homes(orig_ars, work_ags, work_x, work_y, gemeinden: gpd.GeoDataFrame, 
             rule_rows.setdefault(kreis, []).append(rows)
             continue
         pos, prob, official = group
-        uncovered += len(rows) * (len(candidates[kreis]) - len(pos))
+        missing = np.setdiff1d(candidates[kreis], pos)
+        if len(missing):
+            n_uncovered_draws += len(rows)
+            missing_ags.update(gem["ags"].to_numpy()[missing])
         drawn = rng.choice(len(pos), size=len(rows), p=prob)
         home_x[rows], home_y[rows] = gem["x"].to_numpy()[pos[drawn]], gem["y"].to_numpy()[pos[drawn]]
         is_in_ring[rows] = True
@@ -254,7 +258,7 @@ def draw_homes(orig_ars, work_ags, work_x, work_y, gemeinden: gpd.GeoDataFrame, 
         is_in_ring[rows] = True
         counts["rule_only"] += len(rows)
 
-    _log_rates(counts, n, uncovered, warn_rule_only_share)
+    _log_rates(counts, n, n_uncovered_draws, sorted(missing_ags), warn_rule_only_share)
     limited = is_in_ring & ~persons["kreis"].isin(set(kreise_without_rows)).to_numpy()
     is_rule_only = np.zeros(n, dtype=bool)
     for parts in rule_rows.values():
@@ -263,7 +267,8 @@ def draw_homes(orig_ars, work_ags, work_x, work_y, gemeinden: gpd.GeoDataFrame, 
     return home_x, home_y, is_in_ring, counts
 
 
-def _log_rates(counts: dict, n: int, uncovered: int, warn_rule_only_share: float) -> None:
+def _log_rates(counts: dict, n: int, n_uncovered_draws: int, missing_ags: list[str],
+               warn_rule_only_share: float) -> None:
     """Primary (table) versus fallback (rule only) among the persons with a Gemeinde in the ring, and the far persons
     among all, CLAUDE.md "Fallback transparency". The far ones are no part of the first rate: they would dilute it."""
     table = counts["official"] + counts["fitted"]
@@ -276,9 +281,10 @@ def _log_rates(counts: dict, n: int, uncovered: int, warn_rule_only_share: float
                  100.0 * counts["rule_only"] / n_ring)
     _log.info("[incommuter_homes] far, no Gemeinde in the ring (caller fallback) %d/%d (%.1f%%)", counts["far"], n,
               100.0 * counts["far"] / n)
-    if uncovered:
-        _log.warning("[incommuter_homes] %d draws came from a Kreis whose ring Gemeinden are not all in the table "
-                     "(those Gemeinden get no weight): table and region may differ", uncovered)
+    if n_uncovered_draws:
+        _log.warning("[incommuter_homes] %d/%d homes drawn from table rows that lack %d ring Gemeinde(n) of the home "
+                     "Kreis (those Gemeinden get no weight): table and region may differ; missing, first 10: %s",
+                     n_uncovered_draws, table, len(missing_ags), missing_ags[:10])
 
 
 def _check_rule_only_share(n_rule_only: int, n_ring: int, max_rule_only_share: float | None) -> None:
