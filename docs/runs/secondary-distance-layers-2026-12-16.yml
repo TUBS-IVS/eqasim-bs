@@ -1,10 +1,11 @@
 id: secondary-distance-layers-2026-12-16
 date: '2026-12-16'
 repository:
-  commit: ee962842a339faaa8f9d155ccb1afcce92924bf9
+  commit: 1d69af4b40c86cbe3767249644cd93aa8e04668d
   branch: fix/i748-secondary-distance-layers
   notes: >-
-    verify_stage.py ran on this commit. measure_arms.py ran on 721a316e3 (PR 811). Population and
+    verify_stage.py ran with the new settings on this commit and with both settings on ee962842a, with equal
+    results for the new ones. measure_arms.py ran on 721a316e3 (PR 811). Population and
     cached inputs from ba218477f1af2600a2e4137a7f233a1bf0c7961d.
 configuration:
   base: configs/base_bs.yml
@@ -56,8 +57,8 @@ validation:
   result: >-
     Shop 0.0235 to 0.0261, leisure 0.0203 to 0.0239, other 0.0295 to 0.0332. The fit gets slightly
     worse. All three stay below the linear scorer with the former ends (first row of arms.csv).
-    Switching off the mode factors alone accounts for the change (arm nofactor).
-  artifact: docs/runs/artifacts/secondary-distance-layers-2026-12-16/arms.csv
+    Switching off the mode factors alone accounts for the change (arm nofactor in arms.csv).
+  artifact: docs/runs/artifacts/secondary-distance-layers-2026-12-16/w12_emd_former_and_new.csv
 - metric: Trips that leave the home municipality, former against new settings
   reference: srv2023_secondary_destination_shares.csv
   result: >-
@@ -66,7 +67,7 @@ validation:
     districts 7 of 30 cells move closer, the others move away by at most 1.3 percentage points.
   artifact: docs/runs/artifacts/secondary-distance-layers-2026-12-16/leave_home_by_kreis.csv
 - metric: Desired daily shopping distance by home region type, straight line x 1.3
-  reference: SrV 2023 routed km by RegioStaR-7 (srv_region_check.py), 72 2.76, 73 3.07, 74 4.78, 75 4.07, 76 4.02, 77 5.24
+  reference: SrV 2023 routed km by RegioStaR-7, srv_shop_daily_km_by_region_type.csv among the artifacts
   result: >-
     72 3.55 to 3.10, 73 3.90 to 3.89, 74 4.10 to 4.65, 75 3.61 to 3.11, 76 3.81 to 3.77, 77 4.01 to
     4.79. Closer in 72, 74 and 77, the largest correction in the wrong direction is type 75 (231 SrV trips).
@@ -92,6 +93,8 @@ artifacts:
 - docs/runs/artifacts/secondary-distance-layers-2026-12-16/arms.csv
 - docs/runs/artifacts/secondary-distance-layers-2026-12-16/leave_home_by_kreis.csv
 - docs/runs/artifacts/secondary-distance-layers-2026-12-16/straight_line_km_by_region_type.csv
+- docs/runs/artifacts/secondary-distance-layers-2026-12-16/w12_emd_former_and_new.csv
+- docs/runs/artifacts/secondary-distance-layers-2026-12-16/srv_shop_daily_km_by_region_type.csv
 issues:
 - '#748'
 - '#78'
