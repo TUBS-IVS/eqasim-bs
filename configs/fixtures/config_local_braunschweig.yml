@@ -62,8 +62,8 @@ config:
   # Register of regular work locations (issue #203) off: it needs the MiD producer and work_building_potentials true.
   braunschweig.regular_locations.enabled: false
   secondary_building_potentials: true
-  # Part B scorer scale-alignment -- byte-identical defaults until calibrated:
-  secondary_scorer_attr_transform: linear
+  # Natural log of destination potential, as in base_bs.yml (ADR-0230).
+  secondary_scorer_attr_transform: log
   secondary_scorer_selection: top_n
   secondary_external_candidates: false  # external secondary candidates need cordon_enabled (off here)
   secondary_scorer_mode: combined

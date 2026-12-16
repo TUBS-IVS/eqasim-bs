@@ -64,6 +64,12 @@ decisions:
 - ADR-0207
 - ADR-0230
 notes: >-
+  Fixed endpoints (ADR-0026). With secondary_distance_by_purpose and secondary_fixed_anchor_distances
+  enabled, both passes and the calibration preserve the destination purpose separately from the solver's
+  fixed marker. Single stops between identical coordinates reuse the outbound distance. The combined
+  log reports shared distances, purpose draws and the portal proxy across passes. See the feature
+  record secondary_distance_by_purpose for the replay and the rollback test.
+
   RESOURCE-ADAPTIVE CONFIGURATION (ADR-0126, feature record resource_adaptive_config):
   the chainsolver's person-shard count now has its OWN hashed config key,
   braunschweig.chainsolvers.shards (default 62, SCIENTIFIC -- it fixes the partition
@@ -324,3 +330,8 @@ notes: >-
   secondary_scorer_weights_by_potential (default null, no map; comment at its place in configs/base_bs.yml)
   gives each potential column its own scorer weights; _build_scorer_spec expands it to activity types
   and build_scorer forwards it to chainsolvers. Mechanism, rejected options and consequences: the ADR.
+
+  The declared secondary_scorer_attr_transform defaults to log for every potential (ADR-0230 D13).
+  Both global weights still default to 1.0. Setting the transform to linear restores the old score.
+  To reproduce the previous fixed-end draws as well, set secondary_fixed_anchor_distances
+  to false (ADR-0026).
