@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Compare four rules for the home Gemeinde of external employees on the pair set of the committed weight table.
+"""Compare four rules for the home Gemeinde of external employees on the pair set of the weight build:
+every Gemeinde of the home Kreise that have a Gemeinde in the ring, against every workplace Gemeinde of the region (the
+committed weight table keeps only the homes in the ring).
 
 Same pairs, likelihood and held-out folds (one workplace Kreis at a time) as scripts/build_incommuter_origin_weights.py;
 only the shape of the distance rule differs. Lower is better. Writes home_rules.csv.

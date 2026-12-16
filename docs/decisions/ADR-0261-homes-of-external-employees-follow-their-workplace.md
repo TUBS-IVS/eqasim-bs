@@ -52,10 +52,12 @@ self-employed, the BA table does not. A pair without a listed flow is not zero b
 bounds, and the fit uses a negative binomial likelihood with that censoring. Reproduce with
 `scripts/build_incommuter_origin_weights.py` (the fit is logged as `[fit]` lines).
 
-Negative log-likelihood of four rules on the full pair set of 43,312 pairs, the pairs of the committed weight table
-([home_rules.csv](../runs/artifacts/incommuter-homes-2026-12-16/home_rules.csv), made by
+Negative log-likelihood of four rules on the full pair set of the weight build, 43,312 pairs: every Gemeinde (446) of the
+19 home Kreise that have a Gemeinde in the ring against each workplace Gemeinde of the region that has a BA Kreis total.
+The committed weight table keeps only the homes in the ring (294 home Gemeinden, 29,217 rows), so these pairs are more
+than its rows. Source: [home_rules.csv](../runs/artifacts/incommuter-homes-2026-12-16/home_rules.csv), made by
 [compare_home_rules.py](../runs/artifacts/incommuter-homes-2026-12-16/scripts/compare_home_rules.py); the parameters of
-the chosen rule are the header of [the weight table](../registry/data/incommuter_origin_weights.yml)). Held out = one
+the chosen rule are in the header of [the weight table](../registry/data/incommuter_origin_weights.yml). Held out = one
 workplace Kreis at a time. Lower is better.
 
 | Rule for the home Gemeinde | Negative log-likelihood | Held out |
@@ -96,14 +98,14 @@ one of them and the second one after the gate slope correction. Figures live the
   curve, not as two separate findings.
 - The gate slope is fitted to free-flow times without congestion; no observed gate counts by home exist. The fit uses
   the visiting drivers with a real home and is applied to all persons with a home in the ring, transit users included.
-- For a person with a real home the drawn gate sets the departure time (the network time home - gate - workplace) and
-  the mode band only; the simulation routes the person from home without the gate (ADR-0217). Gate counts are no road
-  volumes and are not compared with traffic counts.
-- The departure over the gate is still earlier than the direct way needs: the change reduces the error for homes inside
-  and outside the cordon, but homes inside the cordon cross no gate at all, their share of the drivers rises and they
-  still leave too early (figures in the [manifest](../runs/incommuter-homes-2026-12-16.yml), free flow, no access gaps,
-  no hourly surcharge). A possible next step, not decided: time the drivers with a real home over the direct network
-  way, which would change ADR-0217.
+- The simulation routes a person with a real home from that home to the workplace: `build_incommuter_frames` hands the
+  real home point to the trips and activities, and the gate is no location of the plan. Since
+  [ADR-0262](ADR-0262-drivers-from-outside-depart-by-the-direct-way.md) a driver with a real home departs by the direct
+  network time home - workplace; for these drivers the gate now sets only the mode band (the distance gate - workplace)
+  and the fallback when no direct time exists. Transit users keep the straight-line rule (ADR-0217, decision 9). Gate
+  counts are no road volumes and are not compared with traffic counts. The measurement behind the change (departure over
+  the gate against the direct way, drivers only, by home inside or outside the cordon) is in the
+  [manifest](../runs/incommuter-homes-2026-12-16.yml).
 - Persons without a home in the ring keep the Kreis gate and its old slope.
 - `home_choice` counts in `incommuters_report.json` cover all registered employees, before the day rates keep part of
   them from travelling. The shares are therefore not shares of the persons simulated on the model day.
@@ -113,7 +115,8 @@ one of them and the second one after the gate slope correction. Figures live the
   placement (the `far` count).
 - Of the 323 published flows into the region, 10 (600 persons) have no partner in the pair table and are not used;
   five of them (435 persons) come from a home code 99 (abroad or unknown). The other 313 flows (36,573 persons) enter
-  the fit. Source: the log of a rebuild with `scripts/build_incommuter_origin_weights.py` (`[join]` and `[fit]` lines),
+  the fit. The committed table has 312 official rows: one fitted flow (home 15090535, workplace Kreis 03103, 200
+  persons) has its home outside the ring, so it informs the fit but has no table row. Source: the log of a rebuild with `scripts/build_incommuter_origin_weights.py` (`[join]` and `[fit]` lines),
   which gives both committed CSV files byte for byte.
 - The Pendlerrechnung counts persons of 2024, the BA table those of June 2025 (SvB only): ASSUMPTION that the shares
   within a Kreis do not differ between the two.

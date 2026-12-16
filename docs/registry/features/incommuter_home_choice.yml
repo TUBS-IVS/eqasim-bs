@@ -79,5 +79,7 @@ notes: |
   ring is 30 km. The pipelines block follows the records shift_days (its switch is also off by name in both fixtures)
   and incommuter_gate_time_network: popsim_mid active, popsim_open inactive. ASSUMPTION: that convention, not a test of the
   fixtures, decides the two entries.
+  The departure of the drivers with a real home (direct way instead of the way over the gate): ADR-0262, feature
+  incommuter_gate_time_network.
   Part of the external-employee work of feature einpendler_injection. Data: incommuter_origin_weights,
   pendlerrechnung_2024_flows.

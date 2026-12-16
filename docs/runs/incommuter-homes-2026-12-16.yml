@@ -12,7 +12,7 @@ repository:
     recorded in tracked files. After the replay, commit 6bf24b29c changed one header line of the weight table (the label
     "own calculation") and commit eef7dfa32 added the guard on the share of homes drawn without table rows and made the
     home choice on by default in code. Both change the stage id of arm on, not the drawn frames: the table rows are
-    identical, and the frames of arm on were compared equal on two fixture cases. The stage ids below are those of the
+    identical, and the diff adds no random draw. The stage ids below are those of the
     replay commits, not of the current head.
 configuration:
   base: configs/base_bs.yml
@@ -133,10 +133,14 @@ validation:
   reference: >-
     Arm main (the old Kreis gate draw). No observed gate volume is compared.
   result: >-
-    For a person with a real home the drawn gate sets the departure time (the network time home - gate - workplace) and
-    the mode band only; the simulation routes the person from the home to the workplace without the gate (ADR-0217).
-    The per-gate counts are therefore the number of visitors whose departure time and mode band come from that gate,
-    not road volumes, and they are not compared with traffic counts. They still move strongly: in the second replay
+    In the replays of this entry, before ADR-0262, the drawn gate of a driver with a real home set the departure time
+    (the network time home - gate - workplace) and the mode band; transit users keep the straight-line rule (ADR-0217,
+    decision 9). The simulation routes the person from the home to the workplace without the gate:
+    build_incommuter_frames hands the real home point to the trips and activities (assemble_incommuter_core_frames), and
+    the gate is no location of the plan. ADR-0262 now times these drivers on the direct way; the mode band still reads the
+    gate.
+    The per-gate counts are therefore the number of visitors for whom that gate set the departure time and the mode band
+    in these replays, not road volumes, and they are not compared with traffic counts. They still move strongly: in the second replay
     gate_0027 (federal road B188 near Oebisfelde, longitude 11.109, latitude 52.467) rises most, from 634 to 3,404; next
     are gate_0002 (1,509 to 2,616) and gate_0034 (372 to 1,468). In the first replay gate_0027 rose from 634 to 1,342.
     The gates exist only on motorways, trunk roads and primary roads (config cordon_gate_road_classes), so the gate
@@ -155,8 +159,9 @@ validation:
     0.8731; 14,717, share 0.6375): 23.579 to 3.322. Share more than 10 min too early: all 0.6127 to 0.2274, inside
     0.7826 to 0.4364, outside 0.5880 to 0.1084; more than 30 min too early: all 0.3031 to 0.0022, inside 0.3989 to
     0.0049, outside 0.2892 to 0.0006. Homes inside the cordon cross no gate at all; their share of the drivers rises,
-    and they still leave too early. Possible next step (not decided): time the drivers with a real home over the
-    direct network way; that would change ADR-0217.
+    and they still leave too early. The table covers drivers only; transit users keep the straight-line rule. The owner
+    decided on 2026-12-16 to time the drivers with a real home on the direct way (ADR-0262, amends ADR-0217); the replay
+    of that change is the last entry of this list.
   artifact: docs/runs/artifacts/incommuter-homes-2026-12-16/slope_fitted/direct_time.csv
 - metric: >-
     Rejected option "new homes with the gate drawn from the Kreis": way over the gate above 1.5 times the direct way.
@@ -169,13 +174,22 @@ validation:
     both arms, not all registered drivers.
   artifact: docs/runs/artifacts/incommuter-homes-2026-12-16/slope_fitted/kreis_gate_new_homes.csv
 - metric: >-
-    Four rules for the home Gemeinde on the full pair set of the committed weight table.
+    Four rules for the home Gemeinde on the full pair set of the weight build (all Gemeinden of the home Kreise with a
+    Gemeinde in the ring, not only the homes in the ring that the table keeps).
   reference: >-
     The official municipality flows (data record pendlerrechnung_2024_flows); same pairs, likelihood and held-out
     folds as scripts/build_incommuter_origin_weights.py.
   result: >-
     The table with the four rules is in ADR-0261; its source is home_rules.csv.
   artifact: docs/runs/artifacts/incommuter-homes-2026-12-16/home_rules.csv
+- metric: >-
+    Third replay: drivers with a real home depart by the direct network time home - workplace (ADR-0262).
+  reference: >-
+    Arm main and arm off of the second replay, and the direct free-flow time as in the entry above.
+  result: >-
+    Replay running; its result is entered in this entry when it has finished. Not measured yet: the
+    departure against the direct way, the share of drivers on the direct way against the fallback over the gate, the
+    departure curve of the drivers.
 issues: []
 decisions:
 - ADR-0261
