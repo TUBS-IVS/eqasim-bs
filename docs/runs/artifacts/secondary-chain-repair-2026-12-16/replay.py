@@ -37,7 +37,7 @@ KEY_BICYCLE_LIMIT = "braunschweig.plan_check.bicycle_max_distance_m"
 OVERLAY_PREFIXES = ("secondary_", "braunschweig.plan_check.")
 LAYER_STAGE = "braunschweig.popsim.distance_distributions"
 TRIPS_STAGE = "synthesis.population.trips.final"
-#: A clamped leg sits on its bound; rounding leaves about 1e-12 m (FEASIBILITY_TOLERANCE_M of the module).
+#: Feasible up to rounding, for the first draw and the final distances (FEASIBILITY_TOLERANCE_M of the module).
 TOLERANCE_M = 1e-6
 WEGE_COLUMNS = ("H_ID P_ID W_ID W_ZWECK W_ZWD W_GEW hvm_imp kernwo W_RBW W_SZS W_SZM W_AZS W_AZM wegmin_imp1 "
                 "wegkm_imp W_SO1 W_FOLGETAG").split()
@@ -166,7 +166,7 @@ def run_arm(args):
     # A direct round trip is two legs of one shared distance; it is feasible and the repair skips it.
     direct = (size == 2) & (plans["to_x"].to_numpy(float)[last] == plans["from_x"].to_numpy(float)[first]) & (
         plans["to_y"].to_numpy(float)[last] == plans["from_y"].to_numpy(float)[first])
-    fits = before == 0.0
+    fits = before <= TOLERANCE_M
     checks = dict(
         seed_equal_base=bool(inputs.base_seed == base["seed"]),
         distances_equal_base=bool(distance_m.tobytes() == base["distance"]),
