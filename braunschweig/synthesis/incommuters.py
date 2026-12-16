@@ -225,6 +225,12 @@ KEY_HOME_CHOICE_ENABLED = "braunschweig.incommuters.home_by_workplace_distance_e
 #: The weight table of the home choice, relative to ``data_path`` (an absolute path is kept).
 KEY_ORIGIN_WEIGHTS_PATH = "braunschweig.incommuters.origin_weights_path"
 DEFAULT_ORIGIN_WEIGHTS_PATH = "braunschweig/pendler/incommuter_origin_weights_2024.csv"
+#: Distance slope (per km, < 0) of the entry gate draw over the straight-line way home - gate - workplace. Fitted to the
+#: fastest gate on the free-flow car network, not to observed gate counts (ADR-0260). Not the slope of the Kreis gates
+#: (``cordon_gravity_beta`` of ``braunschweig.synthesis.cordon_gates``), which stays in use for agents without a home in
+#: the ring.
+KEY_HOME_GATE_WORK_SLOPE_PER_KM = "braunschweig.incommuters.home_gate_work_slope_per_km"
+DEFAULT_HOME_GATE_WORK_SLOPE_PER_KM = -0.34
 #: Second part of the seed of the home choice's own generator, beside the stage's random seed: the main generator
 #: draws nothing for it, so switching it changes no draw made before the homes.
 HOME_CHOICE_SEED_OFFSET = 260417
@@ -253,6 +259,18 @@ GATE_TIMES_COLUMNS = ["person_id", "gate_id", "entry_link_id", "start_rule", "en
                       "realised_district", "work_x", "work_y", "snap_link_id", "final_entry_mode", "time_s", "reason",
                       "gate_x", "gate_y", "home_x", "home_y", "home_snap_link_id", "outside_time_s", "outside_reason",
                       "hourly_factor", "home_gap_m", "work_gap_m"]
+
+
+def validate_home_gate_work_slope_per_km(value) -> float:
+    """``KEY_HOME_GATE_WORK_SLOPE_PER_KM`` as a float: a finite number < 0 (a longer way is less likely), else
+    ValueError."""
+    try:
+        slope = float(value)
+    except (TypeError, ValueError):
+        slope = float("nan")
+    if isinstance(value, bool) or not np.isfinite(slope) or slope >= 0.0:
+        raise ValueError(f"{KEY_HOME_GATE_WORK_SLOPE_PER_KM} must be a finite number < 0 (per km), got {value!r}")
+    return slope
 
 
 def validate_gate_time_model(value) -> str:
@@ -640,8 +658,8 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
                             night_min_home_stay_s=_night_return.DEFAULT_MIN_HOME_STAY_S,
                             night_max_unplaced_share=_night_return.DEFAULT_MAX_UNPLACED_SHARE,
                             kba_bev_only=True, day_reference=None, day_seed=None,
-                            origin_weights=None, gate_beta=-0.05, gate_capacity_exponent=1.0,
-                            home_random_seed=None):
+                            origin_weights=None, gate_beta=DEFAULT_HOME_GATE_WORK_SLOPE_PER_KM,
+                            gate_capacity_exponent=1.0, home_random_seed=None):
     """Assemble every in-commuter frame.
 
     Returns a dict with keys persons, trips, activities, locations, vehicles,
@@ -822,9 +840,10 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
     ``origin_weights`` (default ``None``: the frames above, byte-identical to the frames before the switch; needs
     ``real_origin`` and ``home_random_seed``): an ``incommuter_home_choice.OriginWeights`` (ADR-0260). Then the home
     of an agent with a Gemeinde in the ring is drawn right after the workplace, from the Gemeinde of the realised
-    workplace (:func:`_workplace_ags8`), and its entry gate from home and workplace with ``gate_beta`` and
-    ``gate_capacity_exponent`` (the slope and the exponent of the gate stage). Every later step sees that gate.
-    FALLBACK: an agent without a Gemeinde in the ring keeps the gate drawn from its Kreis. Homes and gates come from
+    workplace (:func:`_workplace_ags8`), and its entry gate from home and workplace with ``gate_beta`` (the slope per
+    km of the way home - gate - workplace, :data:`KEY_HOME_GATE_WORK_SLOPE_PER_KM`) and ``gate_capacity_exponent``
+    (the exponent of the gate stage). Every later step sees that gate. FALLBACK: an agent without a Gemeinde in the
+    ring keeps the gate drawn from its Kreis, with the slope of the gate stage. Homes and gates come from
     their own generator; the Kreis gates and the workplaces are the same with and without. The frames carry the
     counts of ``incommuter_home_choice.draw_homes`` and ``detour_share_above_1_5`` (:func:`_detour_share`) under
     ``home_choice``; they cover all registered employees, also those the day rates later keep from travelling.
@@ -3022,14 +3041,15 @@ def configure(context):
     # the feature is active by default so it is not silently skipped; set to False to
     # reproduce the pre-4b byte-identical behaviour (no additional rng draws consumed).
     context.config("cordon_incommuter_real_origin", True)
-    # Home and entry gate from the workplace (ADR-0260). The gate parameters are those of the gate stage (same keys
-    # and defaults, owned by braunschweig.synthesis.cordon_gates).
+    # Home and entry gate from the workplace (ADR-0260). The gate draw has its own slope; the capacity exponent is that
+    # of the gate stage (same key and default, owned by braunschweig.synthesis.cordon_gates).
     if context.config(KEY_HOME_CHOICE_ENABLED, False):
         if not context.config("cordon_incommuter_real_origin"):
             raise ValueError(f"{KEY_HOME_CHOICE_ENABLED} needs cordon_incommuter_real_origin: true (it replaces the draw "
                              "of the real homes); switch both on or both off")
         context.config(KEY_ORIGIN_WEIGHTS_PATH, DEFAULT_ORIGIN_WEIGHTS_PATH)
-        context.config("cordon_gravity_beta", -0.05)
+        validate_home_gate_work_slope_per_km(context.config(KEY_HOME_GATE_WORK_SLOPE_PER_KM,
+                                                            DEFAULT_HOME_GATE_WORK_SLOPE_PER_KM))
         context.config("cordon_gravity_capacity_exponent", 1.0)
     # Mode balancer (Task B7).  When True, the Mikrozensus-drawn modes are passed through
     # balance_incommuter_modes before the PT station placement step so the global PT count
@@ -3378,10 +3398,10 @@ def execute(context):
                                           context.config(_night_return.KEY_MAX_UNPLACED_SHARE))
                     if night_days_enabled else (_night_return.DEFAULT_MIN_HOME_STAY_S,
                                                 _night_return.DEFAULT_MAX_UNPLACED_SHARE))
-    # The gate parameters are declared, and differ from the builder's unused defaults, only with the home choice on.
+    # The keys of the home choice are declared only with its switch on.
     home_choice_options = ({} if not _home_choice_on(context) else dict(
         origin_weights=_home_choice.load_weights(_origin_weights_path(context)),
-        gate_beta=float(context.config("cordon_gravity_beta")),
+        gate_beta=validate_home_gate_work_slope_per_km(context.config(KEY_HOME_GATE_WORK_SLOPE_PER_KM)),
         gate_capacity_exponent=float(context.config("cordon_gravity_capacity_exponent")),
         home_random_seed=int(context.config("random_seed"))))
     frames = build_incommuter_frames(

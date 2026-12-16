@@ -1246,6 +1246,9 @@ config:
   # Home Gemeinde of external employees drawn from their workplace, entry gate from home and workplace (ADR-0260); needs
   # cordon_incommuter_real_origin. false = the home by population alone, the gate from the home Kreis.
   braunschweig.incommuters.home_by_workplace_distance_enabled: true
+  # Distance slope (per km, < 0) of that gate draw over the straight-line way home - gate - workplace; fitted to the
+  # fastest gate on the free-flow car network, not to observed gate counts (ADR-0260).
+  braunschweig.incommuters.home_gate_work_slope_per_km: -0.34
   # Preserve raw MiD age/sex and repair chronologically inconsistent return legs (#397).
   # Set either flag to false to reproduce its legacy output; see ADR-0120.
   cordon_incommuter_donor_demographics: true

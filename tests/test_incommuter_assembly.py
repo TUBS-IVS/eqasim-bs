@@ -414,7 +414,8 @@ def test_home_choice_moves_homes_towards_work(tmp_path):
 
 
 def test_the_gate_follows_the_home_and_the_report_counts_the_detours(tmp_path):
-    off, on = home_choice.frames(), home_choice.frames(**_on(tmp_path))
+    # A flat slope, so that some persons do take the far gate and there are detours to count.
+    off, on = home_choice.frames(), home_choice.frames(gate_beta=-0.05, **_on(tmp_path))
     real = (on["validation"]["ars5"] == "03241").to_numpy()
     share_direct = [(r["validation"].loc[real, "gate_id"] == "g_direct").mean() for r in (off, on)]
     assert share_direct[0] < 0.65 and share_direct[1] > 0.85

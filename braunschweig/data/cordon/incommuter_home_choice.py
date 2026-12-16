@@ -251,8 +251,10 @@ def draw_gates(home_x, home_y, work_x, work_y, gates: gpd.GeoDataFrame, beta: fl
 
     Weight is ``capacity ** capacity_exponent * exp(beta * (km home-gate + km gate-workplace))``, the gate attraction of
     ``gate_assignment.population_gravity_gate_assignment`` with the two-part way: a gate drawn from the home alone sent
-    many persons through a gate far off the direct way. A non-positive capacity counts as 1, as there. ASSUMPTION: the
-    existing slope also holds for the two-part way, no gate counts by home Gemeinde exist to fit it.
+    many persons through a gate far off the direct way. A non-positive capacity counts as 1, as there. ``beta`` (per km,
+    negative) belongs to the two-part way and is not the slope of that function; its fit is in ADR-0260. ASSUMPTION: the
+    fastest gate at free flow, without congestion, is the target of the fit, and the capacity exponent of the gate stage
+    also holds here; no observed gate counts by home Gemeinde exist to test either.
 
     Returns:
         ``gate_id`` per person; empty for no persons.

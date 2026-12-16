@@ -54,6 +54,7 @@ def test_configure_declares_default_on_flag():
 
 _SWITCH = "braunschweig.incommuters.home_by_workplace_distance_enabled"
 _TABLE = "braunschweig.incommuters.origin_weights_path"
+_SLOPE = "braunschweig.incommuters.home_gate_work_slope_per_km"
 
 
 def _context(tmp_path, **config):
@@ -80,18 +81,31 @@ def _write_table(ctx, text=None):
 
 
 def test_the_home_choice_is_declared_and_its_own_keys_only_with_the_switch(tmp_path):
+    from braunschweig.synthesis import cordon_gates, incommuters
+    from tests.test_incommuter_donor_consistency import ConfigContext
+
     off = _context(tmp_path)
     assert off.cfg[_SWITCH] is False
-    assert not {_TABLE, "cordon_gravity_beta", "cordon_gravity_capacity_exponent"} & set(off.cfg)
+    assert not {_TABLE, _SLOPE, "cordon_gravity_beta", "cordon_gravity_capacity_exponent"} & set(off.cfg)
     on = _context(tmp_path, **{_SWITCH: True})
     assert on.cfg[_TABLE] == "braunschweig/pendler/incommuter_origin_weights_2024.csv"
-    # the defaults of the stage that owns the two keys
-    from braunschweig.synthesis import cordon_gates
-    from tests.test_incommuter_donor_consistency import ConfigContext
+    assert on.cfg[_SLOPE] == incommuters.DEFAULT_HOME_GATE_WORK_SLOPE_PER_KM == -0.34
+    # the slope of the Kreis gates belongs to the gate stage alone; the capacity exponent is shared, with its default
+    assert "cordon_gravity_beta" not in on.cfg
     gates = ConfigContext({"cordon_enabled": True, "braunschweig.political_prefix": ["03101"]})
     cordon_gates.configure(gates)
-    for key in ("cordon_gravity_beta", "cordon_gravity_capacity_exponent"):
-        assert on.cfg[key] == gates.cfg[key]
+    assert on.cfg["cordon_gravity_capacity_exponent"] == gates.cfg["cordon_gravity_capacity_exponent"]
+
+
+@pytest.mark.parametrize("bad", [0.0, 0.34, float("nan"), float("-inf"), "steep", None, True])
+def test_the_slope_of_the_way_over_the_gate_must_be_finite_and_negative(tmp_path, bad):
+    from braunschweig.synthesis.incommuters import validate_home_gate_work_slope_per_km
+
+    assert validate_home_gate_work_slope_per_km("-0.2") == -0.2
+    with pytest.raises(ValueError, match=_SLOPE):
+        validate_home_gate_work_slope_per_km(bad)
+    with pytest.raises(ValueError, match=_SLOPE):
+        _context(tmp_path, **{_SWITCH: True, _SLOPE: bad})
 
 
 def test_switch_requires_real_homes(tmp_path):
@@ -105,6 +119,8 @@ def test_the_production_configuration_switches_the_home_choice_on():
 
     config = yaml.safe_load((REPO / "configs" / "base_bs.yml").read_text(encoding="utf-8"))["config"]
     assert config[_SWITCH] is True and config.get("cordon_incommuter_real_origin", True) is True
+    from braunschweig.synthesis.incommuters import DEFAULT_HOME_GATE_WORK_SLOPE_PER_KM
+    assert config[_SLOPE] == DEFAULT_HOME_GATE_WORK_SLOPE_PER_KM
 
 
 def test_weight_table_enters_the_cache_token(tmp_path, monkeypatch):
@@ -130,13 +146,13 @@ def test_weight_table_enters_the_cache_token(tmp_path, monkeypatch):
         incommuters.validate(_context(tmp_path, **{_SWITCH: True, "cordon_network_source_buffer_m": 30000.0}))
 
 
-@pytest.mark.parametrize("enabled", [True, False])
-def test_the_stage_draws_the_homes_and_reports_them_only_with_the_switch(tmp_path, monkeypatch, enabled):
+def _execute(tmp_path, monkeypatch, *, enabled, **config):
+    """``execute`` of the stage on the home choice fixture, its other inputs stubbed."""
     import geopandas as gpd
     from braunschweig.synthesis import incommuters
     from tests import incommuter_home_choice_fixture as home_choice
 
-    ctx = _context(tmp_path, **{_SWITCH: enabled})
+    ctx = _context(tmp_path, **{_SWITCH: enabled, **config})
     if enabled:
         _write_table(ctx)
     gates, assignment = home_choice.gates_and_assignment()
@@ -159,7 +175,31 @@ def test_the_stage_draws_the_homes_and_reports_them_only_with_the_switch(tmp_pat
                         lambda context: home_choice.gemeinden())
     monkeypatch.setattr("braunschweig.data.mikrozensus.reference.load_commute_mode_by_distance",
                         lambda path: {band: {"car": 1.0} for band in ("5-10", "10-20", "20-50", "50-100")})
-    frames = incommuters.execute(ctx)
+    return incommuters.execute(ctx)
+
+
+@pytest.mark.parametrize("config,expected", [
+    ({}, -0.34), ({_SLOPE: -0.2}, -0.2), ({"cordon_gravity_beta": -0.9}, -0.34)])
+def test_only_the_own_slope_key_reaches_the_gate_draw(tmp_path, monkeypatch, config, expected):
+    from braunschweig.synthesis import incommuters
+
+    slopes, draw_gates = [], incommuters._home_choice.draw_gates
+
+    def spy(home_x, home_y, work_x, work_y, gates, beta, capacity_exponent, rng):
+        slopes.append(beta)
+        return draw_gates(home_x, home_y, work_x, work_y, gates, beta, capacity_exponent, rng)
+
+    monkeypatch.setattr(incommuters._home_choice, "draw_gates", spy)
+    _execute(tmp_path, monkeypatch, enabled=True, **config)
+    assert slopes == [expected]
+
+
+@pytest.mark.parametrize("enabled", [True, False])
+def test_the_stage_draws_the_homes_and_reports_them_only_with_the_switch(tmp_path, monkeypatch, enabled):
+    from braunschweig.synthesis import incommuters
+    from tests import incommuter_home_choice_fixture as home_choice
+
+    frames = _execute(tmp_path, monkeypatch, enabled=enabled)
     report = json.loads((tmp_path / incommuters.REPORT_FILE).read_text(encoding="utf-8"))
     assert ("home_choice" in report) is ("home_choice" in frames) is enabled
     near = (home_choice.points(frames, 0) == home_choice.NEAR).all(axis=1).mean()
