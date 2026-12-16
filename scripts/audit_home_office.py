@@ -2,8 +2,8 @@
 
 Use --prepare-srv with --srv-raw to prepare the regional reference where the
 survey is licensed. On the archive host use --srv-reference or --srv-raw.
-Add --own-work-by-status to preparation and to the audit for the two separate
-employment-status comparisons. Audit one archive or supply an OFF/ON pair in
+Add --own-work-by-status to preparation and to the audit for status comparisons
+before and after the day rules and the legacy #809 sample. Audit one archive or supply an OFF/ON pair in
 that order with distinct output directory names.
 """
 from __future__ import annotations
@@ -30,7 +30,8 @@ DATA = ROOT / "eqasim-data/data/braunschweig"
 MID = DATA / "mid/mid2023_regional_home_office.csv"
 FACTORS = DATA / "srv/srv2023_school_weight_factors.csv"
 OUTPUTS = ("coverage", "survey_comparison", "conflicts", "behaviour")
-OWN_WORK_DISCLOSURE_VERSION = 2
+OWN_WORK_DISCLOSURE_VERSION = 3
+SRV_SOURCES = {"persons", "trips", "households", "school_weight_factors"}
 FIELDS = ["weight_variant", "geography", "age_band", "school_class", "measure", "n_persons",
           "n_households", "kish_persons", "weighted_base", "share"]
 
@@ -51,6 +52,9 @@ def regional_reference(srv, factors):
         own = srv.attrs["own_work_by_status"].astype(object)
         package["own_work_by_status"] = own.where(own.notna(), None).to_dict("records")
         package["own_work_disclosure_version"] = OWN_WORK_DISCLOSURE_VERSION
+        for field in ("unknown_codes", "apprentice_education"):
+            if field in own.attrs:
+                package[field] = own.attrs[field]
     return package
 
 
@@ -58,7 +62,7 @@ def checked_reference(package, factors):
     if package["factor_sha256_lf"] != _factor_digest(factors):
         raise ValueError("The SrV factor file changed. Rebuild the regional reference.")
     hashes = package["input_sha256"]
-    if not hashes or not set(hashes).issubset({"persons", "trips", "households", "school_weight_factors"}) or any(
+    if not hashes or not set(hashes).issubset(SRV_SOURCES) or any(
             not re.fullmatch(r"[a-f0-9]{64}", digest) for digest in hashes.values()):
         raise ValueError("Expected SrV source hashes as provenance")
     if not package["municipalities"] or any(
@@ -84,22 +88,29 @@ def checked_reference(package, factors):
 
 
 def checked_own_work_reference(package, *, require_available=False):
-    from braunschweig.analysis.synthesis.home_office_own_work import LEGACY, REFERENCE_FIELDS, STATUS_14PLUS, WEIGHTS
+    from braunschweig.analysis.synthesis.home_office_own_work import (
+        LEGACY, POOLED_PRE_DAY_STATUSES, REFERENCE_FIELDS, STATUSES, STATUS_14PLUS, STATUS_14PLUS_DAY, WEIGHTS,
+    )
 
     if package.get("own_work_disclosure_version") != OWN_WORK_DISCLOSURE_VERSION:
         raise ValueError("Rebuild the SrV reference with --prepare-srv --own-work-by-status")
+    if set(package.get("input_sha256", {})) != SRV_SOURCES:
+        raise ValueError("Incomplete SrV source provenance. Rebuild the protected reference.")
     data = pd.DataFrame(package.get("own_work_by_status"))
     keys = ["population", "status", "weight_variant"]
     if (set(data.columns) != set(REFERENCE_FIELDS) or data.duplicated(keys).any()
-            or not data.population.isin([STATUS_14PLUS, LEGACY]).all()
-            or not data.status.isin(["employed", "full_time", "part_time", "marginal", "apprentice",
-                                     "other_employed"]).all()):
+            or not data.population.isin([STATUS_14PLUS, STATUS_14PLUS_DAY, LEGACY]).all()
+            or not data.status.isin(["employed", *STATUSES.values(), "other_employed"]).all()
+            or (data.population.eq(LEGACY) & data.status.eq("apprentice")).any()):
         raise ValueError("Invalid SrV own-workplace aggregate schema")
     for column in ("n_persons", "own_share", "business_only_share"):
         data[column] = pd.to_numeric(data[column], errors="raise")
     available = data.reference_state.eq("available")
     suppressed = data.reference_state.eq("suppressed")
     empty = data.reference_state.eq("zero_sample")
+    pooled = data.population.eq(STATUS_14PLUS) & data.status.isin(POOLED_PRE_DAY_STATUSES)
+    if not suppressed[pooled].all():
+        raise ValueError("Individual pre-day rates in the SrV pool must be suppressed. Rebuild the reference.")
     samples = data.n_persons
     if (not (available | suppressed | empty).all() or not data.own_share[available].between(0, 1).all()
             or not data.business_only_share.dropna().between(0, 1).all()
@@ -114,11 +125,21 @@ def checked_own_work_reference(package, *, require_available=False):
             or groups.n_persons.nunique(dropna=False).gt(1).any()
             or groups.reference_state.nunique().gt(1).any()):
         raise ValueError("SrV own-workplace weight variants must use the same sample")
-    primary = {(population, status, weight) for population in (STATUS_14PLUS, LEGACY)
-               for status in ("employed", "full_time", "part_time") for weight in WEIGHTS}
-    published = data.loc[available, keys] if require_available else data[keys]
-    if not primary.issubset(published.itertuples(index=False, name=None)):
-        raise ValueError("Require both primary SrV populations, three statuses and both weights")
+    expected = {(pop, status) for pop in (STATUS_14PLUS, STATUS_14PLUS_DAY, LEGACY)
+                for status in ("employed", *STATUSES.values()) if (pop, status) != (LEGACY, "apprentice")}
+    # Each key has both weights and a common state. The two pooled pre-day
+    # details remain suppressed. Historical #809 details may also be protected.
+    primary = {(STATUS_14PLUS, name) for name in ("employed", "full_time", "part_time")}
+    primary.update((STATUS_14PLUS_DAY, name) for name in ("employed", *STATUSES.values()))
+    if not expected.issubset(groups.groups) or (
+            require_available and not primary.issubset(data.loc[available, keys[:2]].itertuples(index=False, name=None))):
+        raise ValueError("Require complete primary SrV groups under both weights. Rebuild the protected reference.")
+    counts = data.loc[data.population.eq(STATUS_14PLUS_DAY)].pivot(
+        index="weight_variant", columns="status", values="n_persons")
+    # Suppressed counts are unknown. Only complete partitions can be summed.
+    complete = counts.dropna(subset=["employed", *STATUSES.values()])
+    if complete[list(STATUSES.values())].sum(axis=1).ne(complete.employed).any():
+        raise ValueError("The four SrV day denominators must sum to the employed total. Rebuild the reference.")
     return data
 
 
@@ -173,10 +194,13 @@ def audit_run(run_root, output, references, package, *, resident_stages=False, o
     print(f"{run_root.name}: aggregating {len(days)} employed residents", flush=True)
     tables = summarise_days(days, references)
     if own_work_by_status:
-        from braunschweig.analysis.synthesis.home_office_own_work import summarise_own_work
+        from braunschweig.analysis.synthesis.home_office_own_work import (
+            CORE, DAY, STATUS_14PLUS, model_apprentice_education, summarise_own_work,
+        )
 
         own_reference = references["own_work"]
         provenance["own_work_by_status"] = {
+            "disclosure_version": OWN_WORK_DISCLOSURE_VERSION,
             "reference": "paired_survey_weights",
             "primary_weight": "school_corrected", "sensitivity_weight": "plain",
             "seed_diary": "Original plan-source trips using the run's regular business trip exclusion",
@@ -187,6 +211,12 @@ def audit_run(run_root, output, references, package, *, resident_stages=False, o
         }
         tables["own_work_by_status"] = summarise_own_work(
             **own_work, municipalities=package["municipalities"], references=own_reference)
+        rows = tables["own_work_by_status"]
+        apprentice = rows.loc[rows.scope.eq(CORE) & rows.population.eq(STATUS_14PLUS)
+                              & rows.stage.eq(DAY) & rows.status.eq("apprentice")]
+        provenance["own_work_by_status"]["apprentice_education"] = model_apprentice_education(
+            own_work["people"], own_work["day"], package["municipalities"],
+            release_classes=apprentice.model_state.eq("available").all())
     write_report(output, tables, provenance)
     print(f"{run_root.name}: wrote {len(tables)} aggregate tables", flush=True)
 
@@ -238,7 +268,7 @@ def main(argv=None):
     references = {"mid": read_mid_reference(MID), "srv": srv}
     if args.own_work_by_status:
         try:
-            references["own_work"] = checked_own_work_reference(package, require_available=own_pair)
+            references["own_work"] = checked_own_work_reference(package, require_available=True)
         except ValueError as error:
             parser.error(str(error))
     for path, output in zip(paths, outputs):

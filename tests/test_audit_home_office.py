@@ -67,18 +67,49 @@ def own_work_package():
     rows = [
         {"population": population, "status": status, "weight_variant": weight, "n_persons": 60,
          "own_share": .55, "business_only_share": None, "reference_state": "available"}
-        for population in ("employment_status_14plus", "employed_809")
-        for status in ("employed", "full_time", "part_time")
+        for population in ("employment_status_14plus", "employment_status_14plus_day", "employed_809")
+        for status in ("employed", "full_time", "part_time", "marginal", "apprentice")
+        if not (population == "employed_809" and status == "apprentice")
         for weight in ("plain", "school_corrected")
     ]
+    for row in rows:
+        if row["population"] == "employment_status_14plus" and row["status"] in ("apprentice", "marginal"):
+            row.update(reference_state="suppressed", n_persons=None, own_share=None)
+        elif row["status"] == "employed":
+            row["n_persons"] = 180 if row["population"] == "employed_809" else 240
     srv = pd.DataFrame([
-        [weight, "zgb", "all", "all", measure, 250, 170, 140, 400, share]
+        [weight, "zgb", "all", "all", measure, 180, 170, 140, 400, share]
         for weight in ("plain", "school_corrected")
         for measure, share in zip(("full_home", "own_trip", "neither"), (.15, .60, .25))
     ], columns=cli.FIELDS)
-    srv.attrs.update(input_sha256={"persons": "a" * 64}, covered_municipalities=["03101000"],
+    hashes = {key: "a" * 64 for key in ("persons", "households", "trips", "school_weight_factors")}
+    srv.attrs.update(input_sha256=hashes, covered_municipalities=["03101000"],
                      own_work_by_status=pd.DataFrame(rows))
     return cli.regional_reference(srv, cli.FACTORS)
+
+
+def test_own_work_package_needs_all_source_hashes(own_work_package):
+    del own_work_package["input_sha256"]["trips"]
+    with pytest.raises(ValueError, match="provenance"):
+        cli.checked_own_work_reference(own_work_package, require_available=True)
+
+
+@pytest.mark.parametrize("status", ["marginal", "apprentice"])
+def test_v3_rejects_released_pre_day_pool_members(own_work_package, status):
+    for row in own_work_package["own_work_by_status"]:
+        if row["population"] == "employment_status_14plus" and row["status"] == status:
+            row.update(reference_state="available", n_persons=60, own_share=.55)
+    with pytest.raises(ValueError, match="suppressed"):
+        cli.checked_own_work_reference(own_work_package, require_available=True)
+
+
+@pytest.mark.parametrize("status", ["employed", "apprentice"])
+def test_v3_rejects_nonadditive_matched_day_counts_under_both_weights(own_work_package, status):
+    for row in own_work_package["own_work_by_status"]:
+        if row["population"] == "employment_status_14plus_day" and row["status"] == status:
+            row["n_persons"] += 1
+    with pytest.raises(ValueError, match="denominator"):
+        cli.checked_own_work_reference(own_work_package)
 
 
 def test_own_work_reference_requires_both_primary_populations_and_statuses(own_work_package):
@@ -90,13 +121,49 @@ def test_own_work_reference_requires_both_primary_populations_and_statuses(own_w
         cli.checked_own_work_reference(own_work_package)
 
 
-def test_own_work_pair_requires_available_primary_rates(own_work_package):
+@pytest.mark.parametrize(("population", "status"), [
+    ("employment_status_14plus", "part_time"),
+    ("employment_status_14plus_day", "employed"),
+    ("employment_status_14plus_day", "marginal"),
+    ("employment_status_14plus_day", "apprentice"),
+])
+def test_own_work_pair_requires_available_primary_rates(own_work_package, population, status):
     for row in own_work_package["own_work_by_status"]:
-        if row["population"] == "employed_809" and row["status"] == "part_time":
+        if row["population"] == population and row["status"] == status:
             row.update(reference_state="suppressed", n_persons=None, own_share=None)
-    assert len(cli.checked_own_work_reference(own_work_package)) == 12
+    assert len(cli.checked_own_work_reference(own_work_package)) == 28
     with pytest.raises(ValueError, match="primary"):
         cli.checked_own_work_reference(own_work_package, require_available=True)
+
+
+def test_protected_pre_day_pair_and_historical_details_do_not_replace_day_comparisons(own_work_package):
+    for row in own_work_package["own_work_by_status"]:
+        if row["population"] == "employed_809" and row["status"] != "employed":
+            row.update(reference_state="suppressed", n_persons=None, own_share=None)
+    cli.checked_own_work_reference(own_work_package, require_available=True)
+    own_work_package["own_work_by_status"] = [
+        row for row in own_work_package["own_work_by_status"]
+        if not (row["population"] == "employment_status_14plus_day" and row["status"] == "apprentice")]
+    with pytest.raises(ValueError, match="primary"):
+        cli.checked_own_work_reference(own_work_package)
+
+
+def test_v2_cannot_enter_three_arm_comparison(own_work_package):
+    own_work_package["own_work_disclosure_version"] = 2
+    with pytest.raises(ValueError, match="Rebuild"):
+        cli.checked_own_work_reference(own_work_package, require_available=True)
+
+
+def test_single_archive_rejects_missing_day_support_before_read(tmp_path, own_work_package, monkeypatch):
+    for row in own_work_package["own_work_by_status"]:
+        if row["population"] == "employment_status_14plus_day" and row["status"] == "apprentice":
+            row.update(reference_state="suppressed", n_persons=None, own_share=None)
+    reference = tmp_path / "srv.json"
+    reference.write_text(json.dumps(own_work_package), encoding="utf-8")
+    monkeypatch.setattr(cli, "audit_run", lambda *args, **kwargs: pytest.fail("Archive read before support check"))
+    with pytest.raises(SystemExit, match="2"):
+        cli.main(["--output", str(tmp_path / "out"), "--own-work-by-status", "--srv-reference",
+                  str(reference), "--run-root", str(tmp_path / "arm")])
 
 
 def test_own_work_reference_requires_the_revised_disclosure_rules(own_work_package):

@@ -10,6 +10,7 @@ from braunschweig.calibration.srv_distance_targets import WOLFSBURG_KREIS, ZGB_K
 from braunschweig.popsim.attributes import EMPLOYED_EMPLOYMENT_STATUS_CLASSES
 
 STATUS_14PLUS = "employment_status_14plus"
+STATUS_14PLUS_DAY = "employment_status_14plus_day"
 LEGACY = "employed_809"
 CORE = "srv_covered_core"
 PRE = "pre_day"
@@ -19,6 +20,7 @@ OUTCOMES = ("own", "business_only", "neither")
 STATUSES = dict(zip(EMPLOYED_EMPLOYMENT_STATUS_CLASSES,
                     ("full_time", "part_time", "marginal", "apprentice")))
 SRV_STATUSES = {9: "full_time", 10: "part_time", 11: "marginal", 8: "apprentice"}
+POOLED_PRE_DAY_STATUSES = frozenset({"marginal", "apprentice"})
 SUPPORTS = ["original_household", "chain_household", "attribute_household", "effective_household"]
 REFERENCE_FIELDS = ("population", "status", "weight_variant", "n_persons", "own_share",
                     "business_only_share", "reference_state")
@@ -205,9 +207,12 @@ def summarise_own_work(people, before, day, final, municipalities, references=No
 
 def _attach_references(result, references):
     eligible = result.scope.eq(CORE) & (
-        (result.population.eq(STATUS_14PLUS) & result.stage.eq(PRE))
+        (result.population.eq(STATUS_14PLUS) & result.stage.isin([PRE, DAY]))
         | (result.population.eq(LEGACY) & result.stage.eq(DAY)))
-    measured = result.loc[eligible]
+    measured = result.loc[eligible].copy()
+    # Keep one fixed model cohort. The survey alone has a different base after absence.
+    completed = measured.population.eq(STATUS_14PLUS) & measured.stage.eq(DAY)
+    measured.loc[completed, "population"] = STATUS_14PLUS_DAY
     variants = pd.DataFrame({"weight_variant": list(WEIGHTS)})
     measured = measured.merge(variants, how="cross")
     names = {"own_share": "own_reference_share", "business_only_share": "business_only_reference_share",
@@ -218,18 +223,29 @@ def _attach_references(result, references):
     else:
         measured = measured.assign(**dict.fromkeys(names.values(), np.nan), reference_state="unavailable")
     measured["reference_state"] = measured.reference_state.fillna("unavailable")
+    unasked = measured.population.eq(LEGACY) & measured.status.eq("apprentice")
+    measured.loc[unasked, "reference_state"] = "not_applicable"
+    measured.loc[measured.population.eq(STATUS_14PLUS_DAY), "population"] = STATUS_14PLUS
     result = pd.concat([measured, result.loc[~eligible]], ignore_index=True)
     for outcome in ("own", "business_only"):
         result[f"{outcome}_gap_pp"] = 100 * (result[f"{outcome}_share"] - result[f"{outcome}_reference_share"])
     return result
 
 
-def _protect_srv_status_margin(visible, status, samples, households):
+def _protect_srv_status_margin(visible, status, samples, households, flags):
     """Keep the difference between the overall row and the status rows protected."""
     while "employed" in visible:
         detail = visible - {"employed"}
         remainder = ~status.isin(detail)
-        if all(_published(sample, {"remainder": sample & remainder}, households) for sample in samples):
+        # A hidden detail can also be recovered from the total and its siblings
+        # when the detail itself is large but its difference from another table is small.
+        n_hidden = status[remainder].nunique()
+        if n_hidden == 0:
+            return
+        if n_hidden > 1 and all(
+            _published(sample & remainder, {key: sample & remainder & flag for key, flag in flags.items()},
+                       households) for sample in samples
+        ):
             return
         # Protect a second detail before publishing a reconstructible remainder.
         sibling = next((name for name in ("other_employed", "apprentice", "marginal", "part_time", "full_time")
@@ -237,7 +253,7 @@ def _protect_srv_status_margin(visible, status, samples, households):
         visible.remove(sibling)
 
 
-def _srv_status_rows(population, frame, flags):
+def _srv_status_rows(population, frame, flags, blocked=()):
     base = pd.Series(True, index=frame.index)
     status = frame.status.fillna("other_employed")
     households = [frame.HHNR]
@@ -245,26 +261,31 @@ def _srv_status_rows(population, frame, flags):
     samples = [base, positive.weight, positive.weight_plain]
     groups = dict(_status_members(status))
     if population == LEGACY:
-        # The historical split has no separate comparison for these categories.
-        del groups["marginal"], groups["apprentice"]
+        # V_ERW 8 was not asked the home-office question.
+        del groups["apprentice"]
+    # Published broad rates use the pre-day denominator. Broad minus own
+    # would give business only, even without an explicit business column.
+    pre_day = population == STATUS_14PLUS
+    releases = flags if pre_day else {"own": flags["own"]}
     own_safe = set()
-    mix_safe = set()
     for name, members in groups.items():
-        if not _published(base, {"members": members}, households):
+        if name in blocked or not _published(base, {"members": members}, households):
             continue
         active = [sample & members for sample in samples]
-        if (positive.loc[members].any().nunique() > 1
-                or not all(_published(sample, {"own": sample & flags["own"]}, households) for sample in active)):
-            continue
-        own_safe.add(name)
-        if population == STATUS_14PLUS and all(
-            _published(sample, {key: sample & flag for key, flag in flags.items()}, households)
+        if positive.loc[members].any().nunique() == 1 and all(
+            _published(sample, {key: sample & flag for key, flag in releases.items()}, households)
             for sample in active
         ):
-            mix_safe.add(name)
-    _protect_srv_status_margin(own_safe, status, samples, households)
-    mix_safe.intersection_update(own_safe)
-    _protect_srv_status_margin(mix_safe, status, samples, households)
+            own_safe.add(name)
+    if pre_day:
+        # Only the pooled input rate is releasable, regardless of individual support.
+        own_safe.difference_update(POOLED_PRE_DAY_STATUSES)
+    # The #809 total also exists in the reporting-day table. Protect siblings
+    # against that total even if this particular projection withholds it.
+    if population == LEGACY and "employed" in blocked:
+        own_safe.add("employed")
+    _protect_srv_status_margin(own_safe, status, samples, households, releases)
+    own_safe.difference_update(blocked)
     for name, members in groups.items():
         for variant, column in WEIGHTS.items():
             weight = frame.loc[members, column]
@@ -275,12 +296,123 @@ def _srv_status_rows(population, frame, flags):
                 own_share=participation._weighted_share(weight, flags["own"][members])
                 if name in own_safe else np.nan,
                 business_only_share=participation._weighted_share(weight, flags["business_only"][members])
-                if name in mix_safe else np.nan,
+                if pre_day and name in own_safe else np.nan,
             )
 
 
+def _education_diagnostics(frame, status, age, own, education, supports, weights, *, role=None,
+                           release_classes=True):
+    """Diagnose actual destinations. Education does not identify a type of school."""
+    young = age.between(18, 29)
+    samples = [pd.Series(True, index=frame.index), *(column.gt(0) for column in weights.values())]
+
+    def safe(members, cells):
+        return all(_published(members & sample,
+                              {k: members & sample & v for k, v in cells.items()}, supports)
+                   for sample in samples)
+
+    def margin(members):
+        if not members.any() or not safe(members, {"education": education}):
+            return None
+        if not all(weight[members].gt(0).any() for weight in weights.values()):
+            return None
+        return {"education_share": {key: participation._weighted_share(weight[members], education[members])
+                                    for key, weight in weights.items()}}
+
+    classes = {"work_only": own & ~education, "education_only": education & ~own,
+               "both": own & education, "neither": ~own & ~education}
+    overall = margin(status)
+    if overall is not None:
+        # Never release a partial partition or rebuild an otherwise protected own count.
+        overall["classes"] = ({k: int((status & v).sum()) for k, v in classes.items()}
+                              if release_classes and safe(status, classes) else None)
+    # The age cut and the P_TAET cut give education totals only. Check both
+    # sides of each new margin, including the part outside 18–29.
+    split_safe = safe(status & ~young, {"education": education})
+    result = {"status_14plus": overall, "status_18_29": margin(status & young) if split_safe else None}
+    if role is not None:
+        compatible = all(safe(young & group, {"education": education})
+                         for group in (status & role, status & ~role, role & ~status))
+        result["role_18_29"] = margin(role & young) if compatible and split_safe else None
+    return result
+
+
+def model_apprentice_education(people, day, municipalities, *, release_classes=True):
+    """Compare P_BKAT apprenticeship with the P_TAET role on completed, unclipped days."""
+    members = (people.home_ags.isin(municipalities) & people.original_kernwo.eq(2)
+               & people.age.ge(participation.MIN_AGE_WORK))
+    group = people.loc[members].set_index("person_id", verify_integrity=True)
+    flags = day.set_index("person_id", verify_integrity=True).loc[group.index]
+    if flags[["education_arrival", "own_arrival"]].isna().any().any():
+        raise ValueError("Incomplete apprenticeship visit markers")
+    return _education_diagnostics(
+        group, group.employment_status.eq("in_ausbildung"), group.age,
+        flags.own_arrival, flags.education_arrival, [group[col] for col in SUPPORTS],
+        {"model": pd.Series(1., index=group.index)}, role=group.apprentice_role, release_classes=release_classes)
+
+
+def _unknown_codes(core, age, status_day, trips):
+    """Report unknown responses independently of negative answers and structural skips."""
+    def count(base, flag):
+        for sample in (base, base & core.weight.gt(0), base & core.weight_plain.gt(0)):
+            if not _published(sample, {"unknown": sample & flag}, [core.HHNR]):
+                return None
+        return int((base & flag).sum())
+
+    employment = pd.to_numeric(core.V_ERW, errors="coerce")
+    purpose = trips[["V_ZWECK", "E_ZWECK_9"]].apply(pd.to_numeric, errors="coerce")
+    unknown = participation._person_ids(trips.loc[(purpose.isna() | purpose.lt(0)).any(axis=1)])
+    return {
+        "age": count(pd.Series(True, index=core.index), age.isna() | age.lt(0)),
+        "employment_14plus": count(age.ge(participation.MIN_AGE_WORK), employment.isna() | employment.lt(0)),
+        "trip_purpose": count(status_day, core.pid.isin(unknown)),
+    }
+
+
+def _unsafe_differences(core, first, second, first_own, second_own):
+    """Check both directions of overlapping bases, visits and non-visits under both weights."""
+    blocked = set()
+    for label, members in _status_members(core.status.fillna("other_employed")):
+        group = core.loc[members & (first | second)]
+        if group.empty:
+            continue
+        a, b = first.loc[group.index], second.loc[group.index]
+        x, y = first_own.loc[group.index], second_own.loc[group.index]
+        pairs = [(a, b), (a & x, b & y), (a & ~x, b & ~y)]
+        for sample in (a | b, group.weight.gt(0), group.weight_plain.gt(0)):
+            gaps = [(left & sample, right & sample) for left, right in pairs]
+            if not _published(sample, {"base": sample}, [group.HHNR],
+                              gaps + [(right, left) for left, right in gaps]):
+                blocked.add(label)
+                break
+    return blocked
+
+
+def _against_reporting_total(core, members, legacy, own, legacy_own):
+    """Protect the independently reported #809 base, also after subtracting apprentices.
+
+    Only the unweighted base is additive across the matched status rows. Its
+    difference from #809 is supported by people on either side of the change.
+    No status-specific weighted bases or unweighted visit counts are exported.
+    Check changes in classification among shared respondents separately.
+    """
+    blocked = set()
+    for selected in (members, members & core.status.ne("apprentice")):
+        base = selected | legacy
+        different = selected ^ legacy
+        reclassified = selected & legacy & (own ^ legacy_own)
+        for sample in (base, base & core.weight.gt(0), base & core.weight_plain.gt(0)):
+            cells = {"membership": sample & different, "classification": sample & reclassified}
+            if not _published(sample, cells, [core.HHNR]):
+                # Withhold the total and its contributing details as a unit.
+                blocked.add("employed")
+                blocked.update(core.loc[selected, "status"])
+                break
+    return blocked
+
+
 def summarise_own_work_srv(persons, trips, households):
-    """Aggregate the two observed denominators using paired education and original weights."""
+    """Keep the two status-based stages separate from the historical #809 comparison."""
     if persons[["HHNR", "PNR"]].isna().any().any() or persons.duplicated(["HHNR", "PNR"]).any():
         raise ValueError("Invalid SrV person keys")
     weights = persons[list(WEIGHTS.values())]
@@ -288,9 +420,9 @@ def summarise_own_work_srv(persons, trips, households):
     if not valid.weight.eq(valid.weight_plain).all():
         raise ValueError("SrV weight variants must use the same sample")
     core = persons.loc[valid.all(axis=1) & persons.MITTL_WERKTAG.eq(work.AVERAGE_WEEKDAY)
-                       & persons.STICHTAG_WTAG.isin([2, 3, 4])].copy()
+                       & persons.STICHTAG_WTAG.isin([2, 3, 4])].reset_index(drop=True)
     core["pid"] = participation._person_ids(core)
-    core["status"] = core.V_ERW.map(SRV_STATUSES)
+    core["status"] = pd.to_numeric(core.V_ERW, errors="coerce").map(SRV_STATUSES)
     direct_purpose = trips[["HHNR", "PNR", "V_ZWECK"]].rename(columns={"V_ZWECK": "E_ZWECK_9"})
     own, _ = participation.persons_with_purpose(direct_purpose, {work.WORK_TRIP_PURPOSE})
     broad, _ = participation.persons_with_purpose(trips, participation.WORK_E_ZWECK_9)
@@ -302,11 +434,45 @@ def summarise_own_work_srv(persons, trips, households):
                            & universe.age.ge(participation.MIN_AGE_WORK), "pid"]
     areas = households.set_index("HHNR", verify_integrity=True).AGS
     covered = core.HHNR.map(_ags8(areas)).str[:5].isin(ZGB_KREISE)
-    final = core.loc[covered & core.V_WOHNUNG_HO.isin(work.V_WOHNUNG_HO_ASKED)].copy()
-    pre = core.loc[core.pid.isin(pre_ids)].copy()
-    pre_flags = _partition(pre.pid.isin(own), pre.pid.isin(broad))
+    age = pd.to_numeric(core.V_ALTER, errors="coerce")
+    status_day = covered & age.ge(participation.MIN_AGE_WORK) & core.status.notna()
+    pre = core.pid.isin(pre_ids)
+    legacy = covered & core.V_WOHNUNG_HO.isin(work.V_WOHNUNG_HO_ASKED)
+    own_visit = core.pid.isin(own)
+    broad_visit = core.pid.isin(broad)
     # As in #809, a valid full-home response takes precedence over a work leg.
-    final_flags = _partition(final.V_WOHNUNG_HO.eq(work.NO_HOME_OFFICE_DAY) & final.pid.isin(own),
-                             final.V_WOHNUNG_HO.eq(work.NO_HOME_OFFICE_DAY) & final.pid.isin(broad))
-    rows = [*_srv_status_rows(STATUS_14PLUS, pre, pre_flags), *_srv_status_rows(LEGACY, final, final_flags)]
-    return pd.DataFrame(rows, columns=REFERENCE_FIELDS)
+    no_home = core.V_WOHNUNG_HO.eq(work.NO_HOME_OFFICE_DAY)
+    legacy_own = no_home & own_visit
+    pre_blocked = _against_reporting_total(core, pre, legacy, own_visit, legacy_own)
+    day_blocked = _unsafe_differences(core, pre, status_day, own_visit, own_visit)
+    day_blocked |= _against_reporting_total(core, status_day, legacy, own_visit, legacy_own)
+    # Prioritise the matched day over any conflicting new historical breakdown.
+    historical_blocked = _unsafe_differences(core, status_day, legacy, own_visit, legacy_own)
+    historical_blocked |= _unsafe_differences(core, pre, legacy, own_visit, legacy_own)
+
+    def estimates(population, members, own_flag, broad_flag, blocked=()):
+        flags = _partition(own_flag[members], broad_flag[members])
+        return list(_srv_status_rows(population, core.loc[members], flags, blocked))
+
+    rows = estimates(STATUS_14PLUS, pre, own_visit, broad_visit, pre_blocked)
+    for row in rows:
+        # Without a new, positive-weight absence base the day rate would
+        # simply reproduce the protected pre-day rate.
+        if row["reference_state"] == "suppressed":
+            group = core.status.eq(row["status"]) if row["status"] != "employed" else status_day
+            positive = core[WEIGHTS[row["weight_variant"]]].gt(0)
+            if not (positive & status_day & ~pre & group).any():
+                day_blocked.add(row["status"])
+            if not (positive & legacy & ~pre & group).any():
+                historical_blocked.add(row["status"])
+    rows += estimates(STATUS_14PLUS_DAY, status_day, own_visit, broad_visit, day_blocked)
+    rows += estimates(LEGACY, legacy, legacy_own, no_home & broad_visit, historical_blocked)
+    result = pd.DataFrame(rows, columns=REFERENCE_FIELDS)
+    result.attrs["unknown_codes"] = _unknown_codes(core, age, status_day, trips)
+    education, _ = participation.persons_with_purpose(trips, participation.EDUCATION_E_ZWECK_9)
+    apprentice_available = result.loc[result.population.eq(STATUS_14PLUS_DAY)
+                                      & result.status.eq("apprentice"), "reference_state"].eq("available").all()
+    result.attrs["apprentice_education"] = _education_diagnostics(
+        core, status_day & core.status.eq("apprentice"), age, own_visit, core.pid.isin(education),
+        [core.HHNR], {key: core[col] for key, col in WEIGHTS.items()}, release_classes=apprentice_available)
+    return result

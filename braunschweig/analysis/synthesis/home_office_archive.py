@@ -17,6 +17,7 @@ import pandas as pd
 from braunschweig.analysis import spatial
 from braunschweig.analysis.synthesis.home_office_report import _counts
 from braunschweig.calibration import commute_day_state_reference as reference
+from braunschweig.popsim.attributes import APPRENTICE_TAET
 from braunschweig.popsim.mid.csv_format import detect_csv_separator
 from braunschweig.popsim.trips import rbw_leg_mask, require_own_workplace_marker
 from scripts.extract_commute_day_diagnostics import resolve_stage_hash
@@ -64,6 +65,7 @@ def trip_flags(trips: pd.DataFrame, residents: pd.Series) -> pd.DataFrame:
     flags = pd.DataFrame({"person_id": residents.to_numpy()})
     for name, mask in {
         "own_arrival": physical & broad & own,
+        "education_arrival": physical & trips["following_purpose"].eq("education"),
         "business_trip": physical & broad & ~own,
         "work_in_progress": starts_at_work,
         "broad_work_arrival": broad,
@@ -262,9 +264,20 @@ def archived_own_work_control(run_root: Path):
     return meta[key]["config"].get(OWN_WORK_CONTROL)
 
 
+def apprentice_role(attrs, answers):
+    """Use the recipient's P_TAET, as in the 18–29 education role control."""
+    status = answers.set_index(KEY, verify_integrity=True).P_TAET
+    attribute_key = pd.MultiIndex.from_frame(attrs[["attribute_source_" + f for f in KEY]])
+    if not attribute_key.isin(status.index).all():
+        raise ValueError("Unresolved attribute donor for education role")
+    return status.reindex(attribute_key).eq(APPRENTICE_TAET).to_numpy()
+
+
 def own_work_people(attrs, residents, districts, municipalities, source, states, replacements):
     """Keep recipients and their original, repaired and executed diary sources distinct."""
     columns = ["person_id", "employment_status", "attribute_source_H_ID", "source_H_ID", "source_P_ID"]
+    if "apprentice_role" in attrs:
+        columns.append("apprentice_role")
     people = residents.merge(attrs[columns], on="person_id", how="left", validate="1:1", indicator=True)
     if len(people) != len(attrs) or not people.pop("_merge").eq("both").all():
         raise ValueError("Own-workplace audit residents disagree with the enriched adapter")
@@ -341,12 +354,16 @@ def read_archive(run_root: Path, *, resident_stages=False, own_work_by_status=Fa
     states = executed_states(residents, state_stage["states"], stats)
 
     people_path = raw / "MiD2023_Personen.csv"
-    answers = _read_mid(people_path, KEY + ANSWERS + ["bildung1", "HP_ID", "P_ARB_ENTF", "arbwo", "MODE"])
+    fields = KEY + ANSWERS + ["bildung1", "HP_ID", "P_ARB_ENTF", "arbwo", "MODE"]
+    if own_work_by_status:
+        fields.append("P_TAET")
+    answers = _read_mid(people_path, fields)
     mapping = pd.read_csv(mapping_path, usecols=["source_person_id", *KEY])
     cols = ["person_id", "hts_id", "age", "household_id", "bildung1", "attribute_source_H_ID",
             "attribute_source_P_ID", "source_H_ID", "source_P_ID"]
-    own_attrs = (attrs[["person_id", "employment_status", "attribute_source_H_ID", "source_H_ID", "source_P_ID"]]
-                 if own_work_by_status else None)
+    if own_work_by_status:
+        own_attrs = attrs[["person_id", "employment_status", "attribute_source_H_ID", "source_H_ID", "source_P_ID"]]
+        own_attrs = own_attrs.assign(apprentice_role=apprentice_role(attrs, answers))
     attrs = attrs.loc[attrs.employed, cols]
     _check_sources(attrs, answers, mapping)
     people = people.merge(attrs[cols[:5]], on=cols[:4], validate="1:1", how="inner")

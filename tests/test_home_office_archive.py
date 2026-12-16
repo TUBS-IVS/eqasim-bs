@@ -84,6 +84,32 @@ def test_final_visit_requires_a_physical_own_arrival():
         archive.trip_flags(trips.drop(columns="to_own_workplace"), trips.person_id)
 
 
+def test_education_only_and_mixed_apprentice_days():
+    trips = pd.DataFrame({
+        "person_id": [1, 2, 3, 3, 4, 4, 4],
+        "trip_index": [0, 0, 0, 1, 0, 1, 2],
+        "preceding_purpose": "home",
+        "following_purpose": ["education", "work", "work", "education", "education", "education", "work"],
+        "to_own_workplace": [False, True, True, False, False, False, False],
+        "portal_leg": [False] * 4 + [True, False, False],
+        "is_synthetic_closure": [False] * 5 + [True, False],
+    })
+    flags = archive.trip_flags(trips, pd.Series(range(1, 5)))
+    assert flags.own_arrival.tolist() == [False, True, True, False]
+    assert flags.education_arrival.tolist() == [True, False, True, False]
+
+
+def test_apprentice_role_uses_recipient_attribute_keys():
+    attrs = pd.DataFrame({
+        "attribute_source_H_ID": [20, 10], "attribute_source_P_ID": [2, 1],
+        "source_H_ID": [10, 20], "source_P_ID": [1, 2],
+    })
+    answers = pd.DataFrame({"H_ID": [10, 20, 20], "P_ID": [1, 1, 2], "P_TAET": [10, 9, 8]})
+    assert archive.apprentice_role(attrs, answers).tolist() == [True, False]
+    with pytest.raises(ValueError, match="attribute"):
+        archive.apprentice_role(attrs, answers.iloc[:-1])
+
+
 def test_absence_overrides_replacement_and_stale_counts_fail():
     people = pd.DataFrame({"person_id": [10, 11, 12, 13],
                            "commute_day_state": ["home", "home", "at_workplace", None],
