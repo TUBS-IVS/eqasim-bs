@@ -447,8 +447,9 @@ def _own_work_conditionals(reference: pd.DataFrame) -> tuple[pd.DataFrame, pd.Da
         raise ValueError("SrV own-work reference: an observed cell has invalid eligible/Kish sample size")
     main = regional.loc[list(srv.OWN_WORK_MAIN_STATUSES)]
     pooled = regional.loc[srv.OWN_WORK_OTHER_STATUS]
-    if not 0 <= pooled["p_own"] <= pooled["p_broad"] <= 1:
-        raise ValueError("SrV own-work reference: missing or inconsistent other_employed own and broad rates")
+    components = [regional.loc[label] for label in ("marginal", "apprentice")]
+    if not srv.can_release_own_work_pool(pooled, components):
+        raise ValueError("SrV own-work reference: missing, inconsistent or disclosive other_employed rates")
     if (not np.isfinite(main[["p_own", "p_business_only", "p_broad"]]).all(axis=None)
             or not np.allclose(main["p_own"] + main["p_business_only"], main["p_broad"], rtol=0, atol=1e-12)):
         raise ValueError("SrV own-work reference: missing, suppressed or inconsistent regional participation rates")

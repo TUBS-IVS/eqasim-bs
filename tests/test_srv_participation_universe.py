@@ -36,9 +36,9 @@ def test_own_work_counts_people_and_retains_people_without_trips(monkeypatch):
     assert table.set_index(["code", "status"]).loc[("03103", "part_time"), "source"] == "unsurveyed"
 
 
-def _small_status_raw(*, per_outcome=10, business=0):
+def _small_status_raw():
     """Visitors, immobile, business-only, absent and underage respondents in each status."""
-    trips = [2] * per_outcome + [0] * per_outcome + [1] * business + [-7, 0]
+    trips = [2] * 10 + [0] * 10 + [1] * 10 + [-7, 0]
     people = pd.DataFrame({
         "HHNR": range(2 * len(trips)), "PNR": 1, "V_ERW": [11] * len(trips) + [8] * len(trips),
         "V_ALTER": ([14] * (len(trips) - 1) + [13]) * 2, "E_ANZ_WEGE": trips * 2,
@@ -51,14 +51,31 @@ def _small_status_raw(*, per_outcome=10, business=0):
 
 
 def test_small_status_pool_counts_people_before_absence():
-    table = spu.build_own_work_by_status_aggregate(*_small_status_raw(per_outcome=5)).set_index("status")
+    table = spu.build_own_work_by_status_aggregate(*_small_status_raw()).set_index("status")
     row = table.loc["other_employed"]
-    assert (row.code, row.n_eligible, row.p_own) == ("03ZGB", 20, .5)
+    assert (row.code, row.n_eligible, row.p_own) == ("03ZGB", 60, 1 / 3)
+    assert table.loc[["marginal", "apprentice"], "p_own"].isna().all()
+
+
+@pytest.mark.parametrize("case", ["missing_status", "zero_broad", "zero_own", "own_equals_broad"])
+def test_small_status_pool_withholds_reconstructible_own_rates(case):
+    people, legs, households = _small_status_raw()
+    remove = {
+        "missing_status": people.V_ERW.eq(8),
+        "zero_broad": people.V_ERW.eq(11) & people.E_ANZ_WEGE.gt(0),
+        "zero_own": people.E_ANZ_WEGE.eq(2),
+        "own_equals_broad": people.E_ANZ_WEGE.eq(1),
+    }[case]
+    people = people.loc[~remove]
+    legs = legs.loc[legs.HHNR.isin(people.HHNR)]
+    table = spu.build_own_work_by_status_aggregate(people, legs, households).set_index("status")
+    pool = table.loc["other_employed"]
+    assert pool.source == "suppressed" and pd.isna(pool.p_own)
     assert table.loc[["marginal", "apprentice"], "p_own"].isna().all()
 
 
 def test_small_status_pool_weights_people_once_instead_of_averaging_status_rates():
-    plain, legs, households = _small_status_raw(business=10)
+    plain, legs, households = _small_status_raw()
     adjusted = plain.copy()
     adjusted.loc[adjusted.V_ERW.eq(11) & adjusted.E_ANZ_WEGE.eq(2), "GEWICHT_P_ZENSUS"] = 3
     broad, _ = spu.build_work_by_employment_aggregate(adjusted, legs, households)
@@ -72,7 +89,7 @@ def test_small_status_pool_weights_people_once_instead_of_averaging_status_rates
 
 @pytest.mark.parametrize("trips", [2, 0, 1], ids=["own", "broad_complement", "broad_minus_own"])
 def test_small_status_pool_checks_distinct_positive_households_across_statuses(trips):
-    people, legs, households = _small_status_raw(business=10)
+    people, legs, households = _small_status_raw()
     # The two status groups share households. Nine positive-weight households
     # support this cell, despite eighteen positive-weight people.
     offset = people.V_ERW.eq(11).sum()
@@ -88,7 +105,7 @@ def test_small_status_pool_checks_distinct_positive_households_across_statuses(t
 
 
 def test_own_work_rejects_changed_support_between_weight_variants():
-    plain, legs, households = _small_status_raw(business=10)
+    plain, legs, households = _small_status_raw()
     adjusted = plain.copy()
     adjusted.loc[plain.index[plain.E_ANZ_WEGE.eq(1)][0], "GEWICHT_P_ZENSUS"] = 0
     broad, _ = spu.build_work_by_employment_aggregate(adjusted, legs, households)

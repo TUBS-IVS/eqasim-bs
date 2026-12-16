@@ -108,12 +108,17 @@ def test_own_work_distinguishes_withheld_or_missing_rates_from_zero_sample(tmp_p
         targets.build_own_work_by_status_target(_own_work_inputs(tmp_path, sample_source=source))
 
 
-@pytest.mark.parametrize("field,value", [("p_own", None), ("source", "suppressed"), ("p_own", .55)])
-def test_missing_or_inconsistent_pooled_rate_is_not_zero(tmp_path, field, value):
+@pytest.mark.parametrize("status,field,value", [
+    ("other_employed", "p_own", None), ("other_employed", "source", "suppressed"),
+    ("other_employed", "p_own", .55), ("other_employed", "p_own", 0), ("other_employed", "p_own", .5),
+    ("apprentice", "source", "zero_sample"), ("marginal", "p_broad", 0),
+    ("apprentice", "n_effective", 0),
+])
+def test_missing_or_reconstructible_pooled_rate_cannot_become_a_target(tmp_path, status, field, value):
     data = _own_work_inputs(tmp_path)
     path = data / "srv" / srv.OWN_WORK_BY_STATUS_TABLE
     table = pd.read_csv(path, dtype={"code": str})
-    table.loc[table.status.eq("other_employed") & table.weight_variant.eq("school_corrected"), field] = value
+    table.loc[table.status.eq(status) & table.weight_variant.eq("school_corrected"), field] = value
     table.to_csv(path, index=False)
     with pytest.raises(ValueError, match="other_employed"):
         targets.build_own_work_by_status_target(data)

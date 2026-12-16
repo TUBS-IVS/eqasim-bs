@@ -259,6 +259,20 @@ def _own_work_status_row(code: str, level: str, status: str, people: pd.DataFram
     return row
 
 
+def can_release_own_work_pool(pool, components) -> bool:
+    """Keep both own rates unidentified given the published broad rates.
+
+    Both groups must contribute broad participation. Otherwise the pooled own
+    share identifies the other group's rate. At either endpoint of the pool,
+    both own rates are known (zero or each group's broad rate).
+    """
+    return (pool["source"] == "srv" and 0 < pool["p_own"] < pool["p_broad"] <= 1
+            and len(components) == 2 and all(
+                row["source"] == "srv" and 0 < row["p_broad"] <= 1
+                and 0 < row["n_effective"] <= row["n_eligible"] + 1e-9
+                for row in components))
+
+
 def build_own_work_by_status_aggregate(persons: pd.DataFrame, legs: pd.DataFrame,
                                        households: pd.DataFrame) -> pd.DataFrame:
     """Build disclosure-protected own-work rates for one set of SrV expansion weights.
@@ -320,8 +334,10 @@ def build_own_work_by_status_aggregate(persons: pd.DataFrame, legs: pd.DataFrame
         for row in small:
             row.update(source="suppressed", n_eligible=np.nan, n_effective=np.nan, p_broad=np.nan)
     pooled = people.loc[~people["status"].isin(OWN_WORK_MAIN_STATUSES)]
-    regional.append(_own_work_status_row(REGION_CODE, LEVEL_TOTAL, OWN_WORK_OTHER_STATUS,
-                                         pooled, ("own", "broad")))
+    pool = _own_work_status_row(REGION_CODE, LEVEL_TOTAL, OWN_WORK_OTHER_STATUS, pooled, ("own", "broad"))
+    if pool["source"] == "srv" and not can_release_own_work_pool(pool, small):
+        pool.update(source="suppressed", n_eligible=np.nan, n_effective=np.nan, p_own=np.nan, p_broad=np.nan)
+    regional.append(pool)
     # The legacy employed broad rate is already published by the participation extractor.
     regional.append(_own_work_status_row(REGION_CODE, LEVEL_TOTAL, "all_employed", people, ("broad",)))
     if any(row["source"] == "suppressed" for row in local):
