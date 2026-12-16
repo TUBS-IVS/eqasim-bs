@@ -72,7 +72,7 @@ def write_geometry(network, native_csv, detailed_csv):
 
 def build(context, settings, osm_path, config_path, pt2matsim_path, cap_input, audit_path, cap_kmh, crs, *,
           run_pt=None):
-    """Preserve native road IDs through modelling and publish a single multimodal network."""
+    """Keep native road IDs during modelling and combine roads and transit in one network."""
     from braunschweig.matsim.scenario import sumo_import, sumo_params, sumo_roads, sumo_source, sumo_transit
 
     directory = Path(context.path()).resolve()
