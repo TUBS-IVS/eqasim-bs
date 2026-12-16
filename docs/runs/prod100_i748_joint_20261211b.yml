@@ -111,7 +111,9 @@ validation:
   result: >-
     Residents without a location 0, fixed persons off the OD cells 0, role holders 554524. VW main plant
     61215 regular members against the pinned 62204 (98.4 %). Adult learners 12667 of 12667 at 125
-    venues without fallback. VW members: vw_wolfsburg_main_plant_register.csv.
+    venues without fallback. VW members: vw_wolfsburg_main_plant_register.csv, the output of
+    scripts/regular_work_site_comparison.py --site vw_wolfsburg_stammwerk at the run commit. Its header names
+    the register and the prepared population of this run; only the home directory is cut from the paths.
   artifact: docs/runs/artifacts/prod100-i748-joint-20261211/log_excerpt_locations.txt
 - metric: Share of present students aged 18 to 29 with an education trip
   reference: >-
