@@ -368,16 +368,16 @@ OWN_WORK_COLUMNS = tuple(f"own_work_by_status_{label}_{folders.GEO_KREIS}"
 
 
 def follow_own_work_by_status(before: pd.DataFrame, after: pd.DataFrame) -> pd.DataFrame:
-    """Keep the two own-workplace shares of employed_work in each Kreis part (#419).
+    """Keep the four own-workplace shares of employed_work in each Kreis part (#419).
 
     The registry already rounded the 14+ count at district level. Keep fractional batch
     counts like the employment margins. Only the complement absorbs the change.
     """
     geo = folders.GEO_KREIS
     work = f"work_by_employment_employed_work_{geo}"
-    margins = [work, f"employment_status_vollzeit_{geo}", f"employment_status_teilzeit_{geo}"]
     if not any(c in before or c in after for c in OWN_WORK_COLUMNS):
         return after
+    margins = [work, *(f"employment_status_{status}_{geo}" for status in kac.OWN_WORK_LABEL_BY_STATUS)]
     required = [geo, *margins, *OWN_WORK_COLUMNS]
     missing = [c for c in required if c not in before or c not in after]
     if missing:
@@ -386,15 +386,16 @@ def follow_own_work_by_status(before: pd.DataFrame, after: pd.DataFrame) -> pd.D
         raise ValueError("own_work_by_status: KREIS rows differ before and after reconciliation")
 
     def check(kreis, limits, counts):
-        employed_work, full, part = limits
-        full_own, part_own, other = counts
+        employed_work, status_limits = limits[0], limits[1:]
+        own = counts[:-1]
         tol = _FOLLOW_TOLERANCE_PERSONS
         if (not all(math.isfinite(x) and x >= 0 for x in (*limits, *counts))
-                or full_own > full + tol or part_own > part + tol
-                or full_own + part_own > employed_work + tol):
+                or (own > status_limits + tol).any()
+                or own.sum() > employed_work + tol):
+            by_status = dict(zip(kac.OWN_WORK_LABEL_BY_STATUS, status_limits))
             raise ValueError(f"own_work_by_status in Kreis part {kreis}: infeasible counts "
-                             f"({full_own}, {part_own}, {other}) for employed_work={employed_work}, "
-                             f"vollzeit={full}, teilzeit={part}")
+                             f"{dict(zip(kac.OWN_WORK_BY_STATUS_CATEGORIES, counts))} "
+                             f"for employed_work={employed_work}, employment_status={by_status}")
 
     original = before[margins].to_numpy(dtype=float)
     reconciled = after[margins].to_numpy(dtype=float)
@@ -406,8 +407,8 @@ def follow_own_work_by_status(before: pd.DataFrame, after: pd.DataFrame) -> pd.D
             if old_work == 0:
                 raise ValueError(f"own_work_by_status in Kreis part {kreis}: zero employed_work base")
             total = result[i].sum()
-            result[i, :2] *= new_work / old_work
-            result[i, 2] = total - result[i, :2].sum()
+            result[i, :-1] *= new_work / old_work
+            result[i, -1] = total - result[i, :-1].sum()
         check(kreis, reconciled[i], result[i])
     out = after.copy()
     out[list(OWN_WORK_COLUMNS)] = result
