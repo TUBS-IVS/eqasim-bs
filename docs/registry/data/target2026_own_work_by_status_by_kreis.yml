@@ -23,9 +23,10 @@ storage:
 verification:
   verifier_entry: null
   notes: |
-    The three shares exhaust the 14+ base. The two own-work counts respect their employment
-    margins and fit inside the existing employed_work total. Tests cover proportional allocation,
-    unsurveyed and zero sample fallback, and refusal to substitute missing or withheld estimates.
+    The five shares exhaust the 14+ base. Each own-work count fits its employment margin and
+    their sum fits inside the existing employed_work total. Tests cover proportional allocation,
+    a zero broad count, unsurveyed and zero sample fallback, and rejection of missing, withheld
+    or inconsistent pooled rates.
 requirements:
   synthesis: optional
   matsim: not_needed
@@ -40,8 +41,15 @@ limitations: |
   documented zero sample takes the regional rate for that status and retains its local employment
   margins. The Gesamt row combines its own margins with the surveyed regional conditionals.
 
-  The two estimated own-work counts and a reserve for regional business-only rates and broad
-  participation of other employed statuses are scaled in proportion to the existing employed_work
-  count. This allocation is a modelling assumption for a soft target. The output other is the
-  remainder of the entire 14+ base. The consumer uses prior_n = 0. Realised own-workplace arrivals
-  require a separate comparison against the protected SrV reference before assessing fit.
+  Marginal workers and apprentices share the regional other_employed.p_own estimate for
+  disclosure protection. Applying this rate to their separate local employment margins is a
+  modelling assumption. The two targets do not measure separate SrV rates. The denominator
+  retains full-time and part-time own and business-only participation plus the pooled broad
+  participation of both smaller groups, counted once. All four own counts use the same ratio
+  of the existing employed_work count to this denominator. The two new counts split the old
+  residual, preserving full-time and part-time targets. The output other covers all remaining
+  residents aged 14+, including business-only workers.
+
+  n_effective is the minimum Kish size among the regional rates and any local rates used.
+  The consumer uses prior_n = 0. Assess realised workplace visits separately by status on
+  the matching reporting-day population, subject to disclosure protection.
