@@ -1,0 +1,101 @@
+id: secondary-distance-layers-2026-12-16
+date: '2026-12-16'
+repository:
+  commit: ee962842a339faaa8f9d155ccb1afcce92924bf9
+  branch: fix/i748-secondary-distance-layers
+  notes: >-
+    verify_stage.py ran on this commit. measure_arms.py ran on 721a316e3 (PR 811). Population and
+    cached inputs from ba218477f1af2600a2e4137a7f233a1bf0c7961d.
+configuration:
+  base: configs/base_bs.yml
+  overlays:
+  - prod100_i748_joint_20261211b/run.yml
+  notes: >-
+    Source run's merged configuration, seed 1234, release 2025c, 62 shards, carla_sample, chainsolvers
+    f3301926. The log transform and the pot weight 1.0 hold in every arm except old@linear. The weight
+    sweep changes the distance weight of all potentials together.
+sampling:
+  rate: 1.0
+  scope: >-
+    First pass only, as in the calibration tool: 1,145,349 secondary legs of bounded chains, all
+    purposes. Destination shares cover residents of the 44 SrV sample municipalities. Wolfsburg is
+    not in that sample.
+pipeline:
+  targets: []
+  notes: >-
+    Offline secondary destination replay. No new population, no MATSim simulation. Run the artifact
+    scripts in the order survey_checks, measure_arms, verify_stage; each docstring states its inputs.
+classification:
+- validation
+status:
+  execution: completed
+  notes: >-
+    One seed. Destination shares and W12 are compared with committed references. No acceptance
+    decision and no adopted distance weight.
+source: >-
+  prod100_i748_joint_20261211b cache, MiD 2023 and SrV 2023 raw deliveries (private), committed
+  srv2023_secondary_destination_shares.csv and mid2023_W12_triplength_by_purpose.csv.
+environment: Linux project server, eqasim Python 3.10. SrV check on the Windows workstation.
+validation:
+- metric: Former settings on the new code
+  reference: Layers, desired distances and solver seed of commit 721a316e3
+  result: All equal, bit for bit, for all 1,997,074 plan legs.
+  artifact: docs/runs/artifacts/secondary-distance-layers-2026-12-16/verify_stage.py
+- metric: Held-out distance prediction, weighted CRPS in metres, five folds by household
+  reference: MiD 2023 weekday legs of the purpose layers
+  result: >-
+    Pooled layer 1549.1, region factor 1520.3, own layer per region type 1567.3. Ratio to the pool by
+    mode: car 0.975, car passenger 0.979, pt 0.978, bicycle 1.008, walk 1.010.
+  artifact: docs/runs/artifacts/secondary-distance-layers-2026-12-16/survey_checks.py
+- metric: Length of direct round trips
+  reference: MiD 2023, 117,508 home-activity-home pairs
+  result: 85.9% of the weighted pairs have equal lengths within 1%.
+  artifact: docs/runs/artifacts/secondary-distance-layers-2026-12-16/survey_checks.py
+- metric: MiD W12 trip-length EMD per purpose, former against new settings
+  reference: mid2023_W12_triplength_by_purpose.csv
+  result: >-
+    Shop 0.0235 to 0.0261, leisure 0.0203 to 0.0239, other 0.0295 to 0.0332. The fit gets slightly
+    worse. All three stay below the linear scorer with the former ends (first row of arms.csv).
+    Switching off the mode factors alone accounts for the change (arm nofactor).
+  artifact: docs/runs/artifacts/secondary-distance-layers-2026-12-16/arms.csv
+- metric: Trips that leave the home municipality, former against new settings
+  reference: srv2023_secondary_destination_shares.csv
+  result: >-
+    Closer to SrV in all six activity groups overall, in Braunschweig (03101) and in Salzgitter
+    (03102), for example daily shopping in Braunschweig 13.7% to 11.3% against 2.5%. In the five
+    districts 7 of 30 cells move closer, the others move away by at most 1.3 percentage points.
+  artifact: docs/runs/artifacts/secondary-distance-layers-2026-12-16/leave_home_by_kreis.csv
+- metric: Desired daily shopping distance by home region type, straight line x 1.3
+  reference: SrV 2023 routed km by RegioStaR-7 (srv_region_check.py), 72 2.76, 73 3.07, 74 4.78, 75 4.07, 76 4.02, 77 5.24
+  result: >-
+    72 3.55 to 3.10, 73 3.90 to 3.89, 74 4.10 to 4.65, 75 3.61 to 3.11, 76 3.81 to 3.77, 77 4.01 to
+    4.79. Closer in 72, 74 and 77, the largest correction in the wrong direction is type 75 (231 SrV trips).
+  artifact: docs/runs/artifacts/secondary-distance-layers-2026-12-16/straight_line_km_by_region_type.csv
+- metric: Effect of shop size on visits (elasticity over 20 size classes) by distance weight
+  reference: none, no observed visits by shop size are committed
+  result: >-
+    At 1 per metre 0.01 for daily and non-daily shops, so size has no effect. At 1/100 per metre 0.32
+    and 0.27, at 1/300 0.45 and 0.39. The share of trips leaving the municipality hardly reacts.
+  artifact: docs/runs/artifacts/secondary-distance-layers-2026-12-16/arms.csv
+- metric: Chains whose desired distances cannot connect their fixed ends
+  reference: Same plans, rule pr
+  result: >-
+    Of 154,998 chains between different points, 35.6% (66.7% of the 19,516 all-walk chains) have ends
+    farther apart than their desired distances sum to. Not caused or changed by the distance layers.
+  artifact: docs/runs/artifacts/secondary-distance-layers-2026-12-16/chain_reachability.py
+artifacts:
+- docs/runs/artifacts/secondary-distance-layers-2026-12-16/survey_checks.py
+- docs/runs/artifacts/secondary-distance-layers-2026-12-16/measure_arms.py
+- docs/runs/artifacts/secondary-distance-layers-2026-12-16/verify_stage.py
+- docs/runs/artifacts/secondary-distance-layers-2026-12-16/chain_reachability.py
+- docs/runs/artifacts/secondary-distance-layers-2026-12-16/srv_region_check.py
+- docs/runs/artifacts/secondary-distance-layers-2026-12-16/arms.csv
+- docs/runs/artifacts/secondary-distance-layers-2026-12-16/leave_home_by_kreis.csv
+- docs/runs/artifacts/secondary-distance-layers-2026-12-16/straight_line_km_by_region_type.csv
+issues:
+- '#748'
+- '#78'
+decisions:
+- ADR-0026
+- ADR-0230
+- ADR-0260

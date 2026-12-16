@@ -41,7 +41,13 @@ decisions:
 - ADR-0117
 - ADR-0141
 - ADR-0207
+- ADR-0260
 notes: >-
+  REGION FACTORS (ADR-0260): with secondary_distance_by_purpose and secondary_distance_region_factors on, the
+  layers of the scaled modes carry region_factors per RegioStaR-7 home type and the routable limit. The layers
+  themselves are unchanged. The cells are in distance_distributions_report.json under region_factors.
+
+
   PURPOSE CORRECTNESS (issues #373 / #372 / #242; ADR-0111 / ADR-0112 / ADR-0113 / ADR-0115): the
   production implementation braunschweig.popsim.distance_distributions declares and reads six keys
   of the purpose package (the sixth, leisure_unspecified_subtype, has its own paragraph at the end

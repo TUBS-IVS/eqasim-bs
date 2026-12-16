@@ -64,6 +64,12 @@ the run. Setting the switch to false restores the old `other` lookup for all
 fixed endpoints. Mode-only configurations, unbounded fallback placement and
 the independent stroll handling retain their existing rules. See [ADR-0026](../decisions/ADR-0026-purpose-resolved-secondary-distances-tier-1-tier-2-daily-non.md).
 
+**Level of the layers ([ADR-0260](../decisions/ADR-0260-survey-distances-keep-their-level-and-follow-the-home-region.md)).**
+Purpose-resolved layers hold the survey distances as observed, without the mode factors inherited from
+upstream eqasim. Each draw for a motorised mode is scaled to the RegioStaR-7 type of the person's home
+municipality. The stage report lists the factor and the MiD legs of every cell, the `home region factors`
+log line the share of draws that kept the pooled layer.
+
 **Tier 2 — daily / non-daily shopping split (`secondary_shop_daily_split`).** 
 Tier 1 already incorporates the shop aggregate distribution (~80% daily mix).
 Tier 2 additionally makes the **joint (distance, building type)** realistic.
@@ -219,6 +225,10 @@ estimate-on-labelled / impute-onto-100% / log-the-rate pattern.
 |---|---|---|
 | `secondary_distance_by_purpose` | `false` | Tier 1 purpose x mode distributions (popsim_mid) |
 | `secondary_fixed_anchor_distances` | `true` | Apply the fixed-end rules above when purpose-resolved sampling is enabled |
+| `secondary_distance_region_factors` | `true` | Scale draws to the home region type (ADR-0260); needs `secondary_distance_by_purpose` |
+| `secondary_distance_region_factor_modes` | `[car, car_passenger, pt]` | Modes that are scaled |
+| `secondary_distance_region_factor_min_legs` | `100` | Minimum MiD legs per purpose, mode and region type; smaller cells keep the pool |
+| `secondary_distance_legacy_mode_factors` | `false` | Apply the inherited mode factors to purpose-resolved layers as before ADR-0260 |
 | `secondary_shop_daily_split` | `false` | Tier 2 shop daily/non-daily split + placement |
 | `secondary_shop_daily_share` | `null` | Pin the daily share; `null` = derive from MiD W_GEW |
 | `secondary_leisure_subtype_split` | `false` | Tier 2 leisure split (distance only): the four W_ZWD leisure groups (plus the W_ZWECK-defined fifth when `leisure_unspecified_subtype` is on) |
