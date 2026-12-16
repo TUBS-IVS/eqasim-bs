@@ -15,7 +15,7 @@ Writes, into ``<output_path>/analysis/cordon/`` on every cordon run:
 
 So "how many in-commuters enter where" AND "how many out-commuters leave where"
 (gravity expectation, not realized agents) are visible + mappable on every run. The per-gate
-expectation is Kreis-based; gates drawn from the homes of in-commuters (ADR-0260) may differ from
+expectation is Kreis-based; gates drawn from the homes of in-commuters (ADR-0261) may differ from
 it, see :func:`braunschweig.data.cordon.validation_output.write_gate_volumes`.
 Flag-gated on ``cordon_enabled`` (no-op otherwise). Uses the tested
 ``braunschweig.data.cordon.validation_output`` writers.

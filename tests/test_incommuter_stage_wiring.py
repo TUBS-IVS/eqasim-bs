@@ -50,7 +50,7 @@ def test_configure_declares_default_on_flag():
     assert seen["cordon_incommuter_mode_reference_by_bundesland"] is True
 
 
-# -- home and entry gate of external employees drawn from the workplace (ADR-0260) -------------------------------------
+# -- home and entry gate of external employees drawn from the workplace (ADR-0261) -------------------------------------
 
 _SWITCH = "braunschweig.incommuters.home_by_workplace_distance_enabled"
 _TABLE = "braunschweig.incommuters.origin_weights_path"

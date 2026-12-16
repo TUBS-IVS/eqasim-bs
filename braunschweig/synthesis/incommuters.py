@@ -46,7 +46,7 @@ from braunschweig.data.cordon.demand import (
     expand_to_agents, make_incommuter_ids, select_inbound_flows)
 from braunschweig.data.cordon import gate_assignment as _gate_assignment
 from braunschweig.data.cordon.gate_assignment import sample_gate_per_agent
-# Home Gemeinde and entry gate of the employees from outside, drawn from the workplace (ADR-0260).
+# Home Gemeinde and entry gate of the employees from outside, drawn from the workplace (ADR-0261).
 from braunschweig.data.cordon import incommuter_home_choice as _home_choice
 from braunschweig.data.cordon import mode_balancer as _mode_balancer
 from braunschweig.data.cordon.mode_balancer import balance_incommuter_modes, rebalance_with_timetable
@@ -219,14 +219,14 @@ DEFAULT_GATE_TIME_MAX_UNRESOLVED_GATE_SHARE = 0.5
 KEY_GATE_FACILITY_LINKS_ENABLED = "cordon_gate_facility_links_enabled"
 
 #: Draw the home Gemeinde of an employee from outside from its workplace, and its entry gate from both
-#: (``braunschweig.data.cordon.incommuter_home_choice``, ADR-0260). Needs ``cordon_incommuter_real_origin``. Off: the
+#: (``braunschweig.data.cordon.incommuter_home_choice``, ADR-0261). Needs ``cordon_incommuter_real_origin``. Off: the
 #: home by population alone and the gate from the home Kreis, the frames as before the switch.
 KEY_HOME_CHOICE_ENABLED = "braunschweig.incommuters.home_by_workplace_distance_enabled"
 #: The weight table of the home choice, relative to ``data_path`` (an absolute path is kept).
 KEY_ORIGIN_WEIGHTS_PATH = "braunschweig.incommuters.origin_weights_path"
 DEFAULT_ORIGIN_WEIGHTS_PATH = "braunschweig/pendler/incommuter_origin_weights_2024.csv"
 #: Distance slope (per km, < 0) of the entry gate draw over the straight-line way home - gate - workplace. Fitted to the
-#: fastest gate on the free-flow car network, not to observed gate counts (ADR-0260). Not the slope of the Kreis gates
+#: fastest gate on the free-flow car network, not to observed gate counts (ADR-0261). Not the slope of the Kreis gates
 #: (``cordon_gravity_beta`` of ``braunschweig.synthesis.cordon_gates``), which stays in use for agents without a home in
 #: the ring.
 KEY_HOME_GATE_WORK_SLOPE_PER_KM = "braunschweig.incommuters.home_gate_work_slope_per_km"
@@ -838,7 +838,7 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
     other days only. The validation frame gains ``day_kind`` (``day``/``night``) and the report ``night_days``.
 
     ``origin_weights`` (default ``None``: the frames above, byte-identical to the frames before the switch; needs
-    ``real_origin`` and ``home_random_seed``): an ``incommuter_home_choice.OriginWeights`` (ADR-0260). Then the home
+    ``real_origin`` and ``home_random_seed``): an ``incommuter_home_choice.OriginWeights`` (ADR-0261). Then the home
     of an agent with a Gemeinde in the ring is drawn right after the workplace, from the Gemeinde of the realised
     workplace (:func:`_workplace_ags8`), and its entry gate from home and workplace with ``gate_beta`` (the slope per
     km of the way home - gate - workplace, :data:`KEY_HOME_GATE_WORK_SLOPE_PER_KM`) and ``gate_capacity_exponent``
@@ -938,7 +938,7 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
     requested_district = agents["dest_ars"].astype(str).to_numpy()
     realised_district = _realised_districts(work_location_ids, zgb_work)
 
-    # 2') Home from the workplace, then the gate from both (ADR-0260), from their own generator. Before everything that
+    # 2') Home from the workplace, then the gate from both (ADR-0261), from their own generator. Before everything that
     # reads the gate (network time, mode distance, access way), so no later step sees the gate of the Kreis.
     home_choice = None
     if origin_weights is not None:
@@ -2832,7 +2832,7 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     # The rest of this stage's import closure: modules its helpers import, whose code this
     # stage runs without importing it itself (tests/test_audit_synpp_helper_hash.py, ADR-0136).
     "braunschweig.data.cordon.external_points",
-    # The header reader of the weight table of the home choice (incommuter_home_choice, ADR-0260).
+    # The header reader of the weight table of the home choice (incommuter_home_choice, ADR-0261).
     "braunschweig.data.csv_header",
     # The stay rules and classes of the work-time classes (classify_stay), imported by incommuter_classes (ADR-0219).
     "braunschweig.calibration.work_time_classes",
@@ -3041,7 +3041,7 @@ def configure(context):
     # the feature is active by default so it is not silently skipped; set to False to
     # reproduce the pre-4b byte-identical behaviour (no additional rng draws consumed).
     context.config("cordon_incommuter_real_origin", True)
-    # Home and entry gate from the workplace (ADR-0260). The gate draw has its own slope; the capacity exponent is that
+    # Home and entry gate from the workplace (ADR-0261). The gate draw has its own slope; the capacity exponent is that
     # of the gate stage (same key and default, owned by braunschweig.synthesis.cordon_gates).
     if context.config(KEY_HOME_CHOICE_ENABLED, False):
         if not context.config("cordon_incommuter_real_origin"):
@@ -3285,7 +3285,7 @@ def check_unresolved_gates(selection, max_unresolved_share) -> dict:
 def _write_gate_time_outputs(context, frames, source):
     """``incommuters_report.json`` (the gate time model, its source and fallback counts; with the classes of the
     commuters from outside also their report ``shift_classes``, ADR-0219; with the homes drawn from the workplace also
-    ``home_choice``, ADR-0260) and, with the network model,
+    ``home_choice``, ADR-0261) and, with the network model,
     ``incommuter_gate_times.csv`` (one row per agent) in ``context.path()`` (ADR-0217)."""
     import json  # noqa: PLC0415
 

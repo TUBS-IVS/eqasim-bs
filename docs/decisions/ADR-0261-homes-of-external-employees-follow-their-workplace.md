@@ -1,4 +1,4 @@
-# ADR-0260 · 2026-12-16 · Draw the homes of external employees from their workplace, and the entry gate from home and workplace
+# ADR-0261 · 2026-12-16 · Draw the homes of external employees from their workplace, and the entry gate from home and workplace
 
 - **Status:** Active, local implementation; owner review of the measurement open. Extends
   [ADR-0029](ADR-0029-incommuter-injection-with-mode-balancer.md) and

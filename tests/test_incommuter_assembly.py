@@ -347,7 +347,7 @@ def test_per_bundesland_falls_back_to_national_for_unmapped_land():
     assert pt_target > 99.0, f"national fallback (pt=1.0) not applied, got {pt_target}"
 
 
-# -- home and entry gate of external employees drawn from the workplace (ADR-0260) -------------------------------------
+# -- home and entry gate of external employees drawn from the workplace (ADR-0261) -------------------------------------
 
 #: Digests of ``incommuter_home_choice_fixture.real_home_case`` computed with the module of commit 8ece795fa, before the
 #: switch existed. The pinned base frames of tests/test_incommuters.py have no real homes, the path the switch changes.

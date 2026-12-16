@@ -5,7 +5,7 @@ description: >-
   The home Gemeinde of an external employee is drawn from the Gemeinde of the realised workplace (official
   municipality flows where listed, else population times a fitted distance rule), and the entry gate of a car
   commuter with a real home from home and workplace. One switch, own generator for the draws. Rule, evidence,
-  limits and rejected options are owned by ADR-0260; the table by the data records.
+  limits and rejected options are owned by ADR-0261; the table by the data records.
 stages:
 - braunschweig.synthesis.incommuters
 pipelines:
@@ -20,7 +20,7 @@ production:
 introduced:
   issue: null
   pr: null
-  adr: ADR-0260
+  adr: ADR-0261
 detail_doc: null
 code_paths:
 - braunschweig/data/cordon/incommuter_home_choice.py
@@ -63,8 +63,8 @@ assessment:
   by: null
   date: null
   pending_reason: |
-    Default on in configs/base_bs.yml (ADR-0260); owner review of the measurement and the paired replay are open.
-  source: ADR-0260
+    Default on in configs/base_bs.yml (ADR-0261); owner review of the measurement and the paired replay are open.
+  source: ADR-0261
 notes: |
   Part of the external-employee work of feature einpendler_injection. Data: incommuter_origin_weights,
   pendlerrechnung_2024_flows.

@@ -131,7 +131,7 @@ def write_gate_volumes(out_dir: str, gates: gpd.GeoDataFrame, assignment: pd.Dat
     leave the region and are not injected into the simulation).
 
     The inbound expectation is Kreis-based (from the home Kreis alone). With the homes drawn from the workplace
-    (ADR-0260) an in-commuter with a real home takes a gate drawn from home and workplace instead, so the gates of the
+    (ADR-0261) an in-commuter with a real home takes a gate drawn from home and workplace instead, so the gates of the
     agents (``gates.csv``) may differ from this expectation by design; the difference is no error measure then.
 
     Args:

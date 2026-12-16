@@ -43,4 +43,4 @@ licensing:
 limitations: |
   Each Gemeinde lists only its ten largest inbound and ten largest outbound flows of at least 10 persons; every other
   pair is censored, not zero. Includes civil servants and self-employed (the BA table does not). Persons of 2024.
-notes: Use of the flows as weights, the fit and its limits are owned by ADR-0260.
+notes: Use of the flows as weights, the fit and its limits are owned by ADR-0261.

@@ -3,7 +3,7 @@
 ## Unreleased
 
 - **In-commuters:** the home Gemeinde of external employees is drawn from their workplace and the entry gate from home
-  and workplace ([ADR-0260](docs/decisions/ADR-0260-homes-of-external-employees-follow-their-workplace.md), feature
+  and workplace ([ADR-0261](docs/decisions/ADR-0261-homes-of-external-employees-follow-their-workplace.md), feature
   `incommuter_home_choice`); switch `braunschweig.incommuters.home_by_workplace_distance_enabled`. Unvalidated, paired
   replay pending.
 
