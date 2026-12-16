@@ -24,9 +24,10 @@ storage:
 verification:
   verifier_entry: null
   notes: |
-    Synthetic regression tests cover mixed and repeated journeys, immobile people, the
-    own-within-broad invariant and withholding cells and related bases. The raw extraction
-    cross-checks the regional broad rate against the existing employed-work reference.
+    Tests cover repeated journeys, zero trips, all-day absence and the weighted pool across
+    statuses, including repeated households and zero weights. Extraction checks that both weight
+    variants retain the same positive-weight respondents and that the regional broad rate matches
+    the existing employed-work reference.
 requirements:
   synthesis: not_needed
   matsim: not_needed
@@ -37,16 +38,20 @@ licensing:
   redistribution: restricted
 limitations: |
   The base includes residents aged 14+ who were at home at some point on a Tuesday–Thursday
-  reporting day (MITTL_WERKTAG = 1, E_ANZ_WEGE != -7) in the four employed statuses
-  V_ERW 9 (full-time), 10 (part-time), 8 (apprentice), 11 (marginal). Own workplace means
+  reporting day (MITTL_WERKTAG = 1, E_ANZ_WEGE >= 0) in the four employed statuses
+  V_ERW 9 (full-time), 10 (part-time), 8 (apprentice) and 11 (labelled marginal, a survey
+  hours category without a legal employment classification). Own workplace means
   at least one V_ZWECK 1 leg. Broad work means at least one E_ZWECK_9 1 or 2 leg.
   Business only is broad work without own workplace. Unknown purposes cannot document a
   journey purpose. Kreis comes from the household's AGS. Local rates describe the covered
   municipalities within each district.
 
-  Local rows publish own-work rates only for full-time and part-time respondents. Regional rows
-  supply business-only rates for those two statuses and broad participation for apprentices and
-  marginal workers separately and pooled. Each nonempty published base, cell and complement has
-  at least ten distinct households with positive weight. Related sample sizes and subgroup rates
-  are withheld when differences could reveal a restricted cell. Both weight variants use the
-  same respondent base. The effective count is the Kish size for the selected weight.
+  Full-time and part-time own rates are available by district and their business-only rates
+  regionally. For V_ERW 11 and 8, other_employed.p_own divides the weight of all visitors in the
+  two groups by the weight of all eligible respondents in those groups. The pool uses each
+  person's weight once. Separate broad rates remain available. Separate own rates would reveal
+  restricted business-only cells by subtraction from those broad rates and are withheld.
+
+  Each nonempty published base, cell, complement and inferable broad-minus-own difference
+  requires at least ten distinct households with positive weight under each variant. The
+  effective count is the Kish size for the selected weight.

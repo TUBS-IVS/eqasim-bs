@@ -234,8 +234,11 @@ def _own_work_header(source_commit: str, args) -> list[str]:
         "# Own = any V_ZWECK 1. Broad = any E_ZWECK_9 1 or 2. Business only = broad without own.",
         "# School-corrected GEWICHT_P_ZENSUS is the primary reference. Plain is the original-weight sensitivity.",
         "# n_eligible is a person count. n_effective is the Kish effective count under the selected weights.",
-        "# Districts publish own rates for full-time and part-time only. Other rates are regional diagnostics.",
-        "# Cell, base and complement require ten distinct supporting households when positive.",
+        "# Districts publish own rates for full-time and part-time only. Other rates are regional.",
+        "# other_employed uses a single weighted person sample of marginal workers and apprentices (V_ERW 11 and 8).",
+        "# Separate own rates would reveal restricted differences from the published broad rates.",
+        "# Each positive base, cell, complement and broad-minus-own difference requires ten distinct",
+        "# households with positive weight.",
         "# Blank fields mark unpublished rates or metadata. Source distinguishes suppressed, zero_sample and unsurveyed.",
         "# The surveyed districts represent the covered municipalities. Wolfsburg has no SrV coverage.",
     ]
@@ -243,6 +246,12 @@ def _own_work_header(source_commit: str, args) -> list[str]:
 
 
 def _own_work_reference(plain, adjusted, legs, households, broad_table, plain_only):
+    if not plain_only:
+        # Both published variants must protect the same respondents, including zero weights.
+        support = [frame.set_index(["HHNR", "PNR"])["GEWICHT_P_ZENSUS"].gt(0)
+                   for frame in (plain, adjusted)]
+        if not support[0].equals(support[1]):
+            raise ValueError("SrV own-work: school correction changed the positive-weight support")
     inputs = [("plain", plain)] if plain_only else [("school_corrected", adjusted), ("plain", plain)]
     variants = []
     for variant, persons in inputs:

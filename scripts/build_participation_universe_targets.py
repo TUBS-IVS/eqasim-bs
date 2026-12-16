@@ -109,7 +109,7 @@ _SRV_EDUCATION_BY_AGE_RELPATH = "srv/srv2023_education_by_age_by_kreis.csv"
 _SRV_OWN_WORK_RELPATH = f"srv/{srv.OWN_WORK_BY_STATUS_TABLE}"
 _WORK_BY_EMPLOYMENT_TARGET_RELPATH = "targets/target2026_work_by_employment_by_kreis.csv"
 OWN_WORK_BY_STATUS_TARGET = "target2026_own_work_by_status_by_kreis.csv"
-OWN_WORK_TARGET_COLUMNS = ("full_time_own", "part_time_own", "other")
+OWN_WORK_TARGET_COLUMNS = ("full_time_own", "part_time_own", "marginal_own", "apprentice_own", "other")
 
 # The region-total row's code every written header asserts the conditional rate came from
 # (fix round 1, item 5): both builders must not silently accept a relabelled total row.
@@ -360,38 +360,42 @@ def build_work_by_employment_target(data: Path) -> pd.DataFrame:
     return df
 
 
-def _allocate_own_work(full_time, part_time, other_employed, employed_work, population,
-                       full_own_rate, part_own_rate, full_business_rate, part_business_rate,
-                       other_broad_rate) -> tuple[float, float, float]:
-    """Allocate two own-work counts while reserving a share of the existing broad count."""
-    counts = [full_time, part_time, other_employed, employed_work, population]
+def _allocate_own_work(margins, own_rates, main_business_rates, other_broad_rate,
+                       employed_work, population) -> tuple[float, float, float, float, float]:
+    """Split the existing broad count in full-time, part-time, marginal and apprentice order."""
+    if len(margins) != 4 or len(own_rates) != 4 or len(main_business_rates) != 2:
+        raise ValueError("own-work allocation: expected four margins, four own rates and two business-only rates")
+    counts = [*margins, employed_work, population]
     if not np.isfinite(counts).all() or min(counts) < 0:
         raise ValueError("own-work allocation: population, status and broad-work counts must be finite and non-negative")
-    employed = full_time + part_time + other_employed
+    employed = sum(margins)
     tolerance = 1e-12 * population
     if employed > population + tolerance or employed_work > employed + tolerance:
         raise ValueError("own-work allocation: inconsistent population, employment and broad-work totals")
-    rates = [full_own_rate, part_own_rate, full_business_rate, part_business_rate, other_broad_rate]
+    rates = [*own_rates, *main_business_rates, other_broad_rate]
     if not np.isfinite(rates).all() or min(rates) < 0 or max(rates) > 1:
         raise ValueError("own-work allocation: all conditional rates must be inside [0, 1]")
-    if (full_own_rate + full_business_rate > 1 + 1e-12
-            or part_own_rate + part_business_rate > 1 + 1e-12):
+    if any(p + b > 1 + 1e-12 for p, b in zip(own_rates[:2], main_business_rates)):
         raise ValueError("own-work allocation: own and business-only rates together exceed 1")
+    if max(own_rates[2:]) > other_broad_rate + 1e-12:
+        raise ValueError("own-work allocation: negative business-only remainder in other_employed")
 
-    full_own = full_time * full_own_rate
-    part_own = part_time * part_own_rate
-    reserve = full_time * full_business_rate + part_time * part_business_rate + other_employed * other_broad_rate
     if employed_work == 0:
-        return 0., 0., population
-    estimated_broad = full_own + part_own + reserve
+        return 0., 0., 0., 0., population
+    # Keep the original denominator. The pooled broad reserve already includes both new cells.
+    own = [margin * rate for margin, rate in zip(margins, own_rates)]
+    reserve = (margins[0] * main_business_rates[0] + margins[1] * main_business_rates[1]
+               + sum(margins[2:]) * other_broad_rate)
+    estimated_broad = own[0] + own[1] + reserve
     if estimated_broad <= 0:
         raise ValueError("own-work allocation: a positive broad-work count requires positive estimated participation")
     scale = employed_work / estimated_broad
-    full_own *= scale
-    part_own *= scale
-    if full_own > full_time + tolerance or part_own > part_time + tolerance:
+    scaled = tuple(count * scale for count in own)
+    if any(count > margin + tolerance for count, margin in zip(scaled, margins)):
         raise ValueError("own-work allocation: a reconciled own count exceeds its status total")
-    return full_own, part_own, population - full_own - part_own
+    if sum(scaled) > employed_work + tolerance:
+        raise ValueError("own-work allocation: negative business-only remainder")
+    return (*scaled, population - sum(scaled))
 
 
 def _read_own_work_reference(data: Path) -> pd.DataFrame:
@@ -417,7 +421,7 @@ def _read_own_work_reference(data: Path) -> pd.DataFrame:
     return source
 
 
-def _own_work_conditionals(reference: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame, pd.Series]:
+def _own_work_conditionals(reference: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     local = reference.xs(srv.LEVEL_KREIS, level="level").copy()
     regional = reference.xs((_REGION_TOTAL_CODE, srv.LEVEL_TOTAL), level=["code", "level"]).copy()
     suppressed = local["source"].eq("suppressed")
@@ -433,16 +437,20 @@ def _own_work_conditionals(reference: pd.DataFrame) -> tuple[pd.DataFrame, pd.Da
         raise ValueError("SrV own-work reference: unsurveyed and zero sample rows must have zero size and no rate")
 
     required_regional = regional.loc[[*srv.OWN_WORK_MAIN_STATUSES, srv.OWN_WORK_OTHER_STATUS]]
-    if not required_regional["source"].eq("srv").all():
-        raise ValueError("SrV own-work reference: missing or suppressed regional participation rates")
+    unavailable = required_regional.index[~required_regional["source"].eq("srv")]
+    if len(unavailable):
+        raise ValueError(f"SrV own-work reference: missing or suppressed regional rates for {unavailable.tolist()}")
     sizes = pd.concat([local.loc[sample], required_regional])[["n_eligible", "n_effective"]]
     eligible, effective = sizes["n_eligible"], sizes["n_effective"]
     if (not np.isfinite(sizes).all(axis=None) or not eligible.mod(1).eq(0).all()
             or not effective.gt(0).all() or not (effective <= eligible + 1e-9).all()):
         raise ValueError("SrV own-work reference: an observed cell has invalid eligible/Kish sample size")
     main = regional.loc[list(srv.OWN_WORK_MAIN_STATUSES)]
+    pooled = regional.loc[srv.OWN_WORK_OTHER_STATUS]
+    components = [regional.loc[label] for label in ("marginal", "apprentice")]
+    if not srv.can_release_own_work_pool(pooled, components):
+        raise ValueError("SrV own-work reference: missing, inconsistent or disclosive other_employed rates")
     if (not np.isfinite(main[["p_own", "p_business_only", "p_broad"]]).all(axis=None)
-            or not np.isfinite(regional.at[srv.OWN_WORK_OTHER_STATUS, "p_broad"])
             or not np.allclose(main["p_own"] + main["p_business_only"], main["p_broad"], rtol=0, atol=1e-12)):
         raise ValueError("SrV own-work reference: missing, suppressed or inconsistent regional participation rates")
 
@@ -458,7 +466,7 @@ def _own_work_conditionals(reference: pd.DataFrame) -> tuple[pd.DataFrame, pd.Da
         rates[label], strength = shrink_towards_region(group["p_own"], district_n, main.at[label, "p_own"])
         rates[label].at[GESAMT_ARS5] = main.at[label, "p_own"]
         log.info("SrV own-work %s: district shrinkage strength %.4g", label, strength)
-    return pd.DataFrame(rates), local, regional
+    return pd.DataFrame(rates), local, required_regional
 
 
 def build_own_work_by_status_target(data: Path, *, work_target: pd.DataFrame | None = None) -> pd.DataFrame:
@@ -476,26 +484,25 @@ def build_own_work_by_status_target(data: Path, *, work_target: pd.DataFrame | N
     margins = employment[list(EMPLOYED_EMPLOYMENT_STATUS_CLASSES)].apply(pd.to_numeric, errors="raise")
     if not (np.isfinite(margins) & margins.ge(0) & margins.le(1)).all(axis=None):
         raise ValueError("own-work allocation: employment-status margins must be inside [0, 1]")
-    other_broad = regional.at[srv.OWN_WORK_OTHER_STATUS, "p_broad"]
-    region_main = regional.loc[list(srv.OWN_WORK_MAIN_STATUSES)]
-    regional_n = region_main["n_effective"]
+    pooled = regional.loc[srv.OWN_WORK_OTHER_STATUS]
+    business = tuple(regional.loc[list(srv.OWN_WORK_MAIN_STATUSES), "p_business_only"])
+    regional_n = regional["n_effective"].min()
     rows = []
     for code in codes:
-        full, part = margins.loc[code, ["vollzeit", "teilzeit"]]
-        other_employed = margins.loc[code, ["in_ausbildung", "geringfuegig"]].sum()
+        own_rates = (*rates.loc[code], pooled["p_own"], pooled["p_own"])
         try:
             shares = _allocate_own_work(
-                full, part, other_employed, float(work.at[code, "employed_work"]), 1.0,
-                *rates.loc[code], *region_main["p_business_only"], other_broad)
+                tuple(margins.loc[code]), own_rates, business, pooled["p_broad"],
+                float(work.at[code, "employed_work"]), 1.0)
         except ValueError as exc:
             raise ValueError(f"{code}: {exc}") from exc
 
         sample_size = regional_n
         source = "srv_region_total"
         if code != GESAMT_ARS5:
-            district = local.loc[code]
-            n = district["n_effective"].reindex(regional_n.index)
-            sample_size = n.where(n.gt(0), regional_n)
+            n = local.loc[code, "n_effective"]
+            if n.gt(0).any():
+                sample_size = min(regional_n, n[n.gt(0)].min())
             if code == WOLFSBURG_ARS5:
                 source = "srv_region_unsurveyed"
             elif n.gt(0).all():
@@ -504,7 +511,7 @@ def build_own_work_by_status_target(data: Path, *, work_target: pd.DataFrame | N
                 source = "srv_district_plus_region_zero_sample"
             else:
                 source = "srv_region_zero_sample"
-        rows.append((code, source, sample_size.min(), *shares))
+        rows.append((code, source, sample_size, *shares))
     return pd.DataFrame(rows, columns=["ars5", "source", "n_effective", *OWN_WORK_TARGET_COLUMNS])
 
 
@@ -599,12 +606,14 @@ HEADER_OWN_WORK = """\
 # Built with scripts/build_participation_universe_targets.py from the committed
 # srv2023_own_work_by_status_by_kreis.csv, target2026_employment_status_by_kreis.csv and
 # the existing employed_work share of target2026_work_by_employment_by_kreis.csv.
-# Education-adjusted SrV own rates are shrunk once toward the regional rate per status.
+# Full-time and part-time SrV own rates are education-adjusted and shrunk once by status.
 # Wolfsburg and explicit zero samples use regional rates with their own employment margins.
-# Full-time and part-time estimates are scaled jointly within employed_work, reserving room
-# for regional business-only participation and the broad work of apprentices and marginal workers.
+# Marginal workers and apprentices share one education-adjusted regional own rate estimated
+# from their pooled respondents. The two targets apply it to separate local employment margins.
+# All four counts scale jointly to employed_work using the original broad denominator, including
+# full-time and part-time business-only rates and the pooled broad rate exactly once.
 # other is the exhaustive remainder of the 14+ universe. This is a soft calibration target.
-# n_effective is the smaller Kish base of the estimates used for the two own-work cells.
+# n_effective is the minimum Kish base among the district and regional rates used.
 # Consume this final target with prior_n=0 in kreis_attribute_control.
 """
 

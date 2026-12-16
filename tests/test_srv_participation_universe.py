@@ -13,6 +13,7 @@ import pytest
 
 from braunschweig.calibration import srv_participation_universe as spu
 from braunschweig.calibration.srv_distance_targets import WOLFSBURG_KREIS, ZGB_KREISE
+from scripts import extract_srv_participation_universe as extract
 
 
 def _own_work_raw():
@@ -33,6 +34,83 @@ def test_own_work_counts_people_and_retains_people_without_trips(monkeypatch):
     assert region[["p_own", "p_business_only", "p_broad"]].tolist() == [0.50, 0.25, 0.75]
     assert region["n_eligible"] == region["n_effective"] == 4
     assert table.set_index(["code", "status"]).loc[("03103", "part_time"), "source"] == "unsurveyed"
+
+
+def _small_status_raw():
+    """Visitors, immobile, business-only, absent and underage respondents in each status."""
+    trips = [2] * 10 + [0] * 10 + [1] * 10 + [-7, 0]
+    people = pd.DataFrame({
+        "HHNR": range(2 * len(trips)), "PNR": 1, "V_ERW": [11] * len(trips) + [8] * len(trips),
+        "V_ALTER": ([14] * (len(trips) - 1) + [13]) * 2, "E_ANZ_WEGE": trips * 2,
+        "GEWICHT_P_ZENSUS": 1., "MITTL_WERKTAG": 1,
+    })
+    households = people[["HHNR"]].assign(AGS=3101000)
+    visitors = people.loc[people.E_ANZ_WEGE.eq(2), ["HHNR", "PNR"]].assign(E_ZWECK_9=1, V_ZWECK=1)
+    other = people.loc[people.E_ANZ_WEGE.eq(1), ["HHNR", "PNR"]].assign(E_ZWECK_9=2, V_ZWECK=2)
+    return people, pd.concat([visitors, visitors, other], ignore_index=True), households
+
+
+def test_small_status_pool_counts_people_before_absence():
+    table = spu.build_own_work_by_status_aggregate(*_small_status_raw()).set_index("status")
+    row = table.loc["other_employed"]
+    assert (row.code, row.n_eligible, row.p_own) == ("03ZGB", 60, 1 / 3)
+    assert table.loc[["marginal", "apprentice"], "p_own"].isna().all()
+
+
+@pytest.mark.parametrize("case", ["missing_status", "zero_broad", "zero_own", "own_equals_broad"])
+def test_small_status_pool_withholds_reconstructible_own_rates(case):
+    people, legs, households = _small_status_raw()
+    remove = {
+        "missing_status": people.V_ERW.eq(8),
+        "zero_broad": people.V_ERW.eq(11) & people.E_ANZ_WEGE.gt(0),
+        "zero_own": people.E_ANZ_WEGE.eq(2),
+        "own_equals_broad": people.E_ANZ_WEGE.eq(1),
+    }[case]
+    people = people.loc[~remove]
+    legs = legs.loc[legs.HHNR.isin(people.HHNR)]
+    table = spu.build_own_work_by_status_aggregate(people, legs, households).set_index("status")
+    pool = table.loc["other_employed"]
+    assert pool.source == "suppressed" and pd.isna(pool.p_own)
+    assert table.loc[["marginal", "apprentice"], "p_own"].isna().all()
+
+
+def test_small_status_pool_weights_people_once_instead_of_averaging_status_rates():
+    plain, legs, households = _small_status_raw()
+    adjusted = plain.copy()
+    adjusted.loc[adjusted.V_ERW.eq(11) & adjusted.E_ANZ_WEGE.eq(2), "GEWICHT_P_ZENSUS"] = 3
+    broad, _ = spu.build_work_by_employment_aggregate(adjusted, legs, households)
+    both = extract._own_work_reference(plain, adjusted, legs, households, broad, plain_only=False)
+    assert both.loc[both.status.isin(["marginal", "apprentice"]), "p_own"].isna().all()
+    pooled = both.loc[both.status.eq("other_employed")].set_index("weight_variant")
+    assert pooled.loc["school_corrected", ["p_own", "p_broad"]].tolist() == pytest.approx((.5, .75))
+    assert pooled.loc["plain", ["p_own", "p_broad"]].tolist() == pytest.approx((1 / 3, 2 / 3))
+    assert pooled.at["school_corrected", "n_effective"] == pytest.approx(80**2 / 140)
+
+
+@pytest.mark.parametrize("trips", [2, 0, 1], ids=["own", "broad_complement", "broad_minus_own"])
+def test_small_status_pool_checks_distinct_positive_households_across_statuses(trips):
+    people, legs, households = _small_status_raw()
+    # The two status groups share households. Nine positive-weight households
+    # support this cell, despite eighteen positive-weight people.
+    offset = people.V_ERW.eq(11).sum()
+    for frame in (people, legs):
+        frame.loc[frame.HHNR.ge(offset), "PNR"] = 2
+        frame["HHNR"] %= offset
+    unsupported = people.loc[people.E_ANZ_WEGE.eq(trips), "HHNR"].min()
+    people.loc[people.HHNR.eq(unsupported), "GEWICHT_P_ZENSUS"] = 0
+    table = spu.build_own_work_by_status_aggregate(people, legs, households).set_index("status")
+    restricted = table.loc["other_employed"]
+    assert restricted.source == "suppressed"
+    assert restricted[["p_own", "p_business_only", "p_broad", "n_eligible", "n_effective"]].isna().all()
+
+
+def test_own_work_rejects_changed_support_between_weight_variants():
+    plain, legs, households = _small_status_raw()
+    adjusted = plain.copy()
+    adjusted.loc[plain.index[plain.E_ANZ_WEGE.eq(1)][0], "GEWICHT_P_ZENSUS"] = 0
+    broad, _ = spu.build_work_by_employment_aggregate(adjusted, legs, households)
+    with pytest.raises(ValueError, match="support"):
+        extract._own_work_reference(plain, adjusted, legs, households, broad, plain_only=False)
 
 
 def test_own_work_suppresses_cells_and_complements_by_household():
