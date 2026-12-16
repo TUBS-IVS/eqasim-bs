@@ -469,7 +469,9 @@ The default road builder is pt2matsim with directed OSM corrections. To use SUMO
 roads with the same GTFS mapping, see [Selecting SUMO roads](docs/codebase/notes/sumo-road-network.md).
 To build only the network and mapped timetable, run
 `python scripts/run_synpp.py configs/base_bs.yml configs/overlays/network_only.yml`.
-The [network overlay](configs/overlays/network_only.yml) lists the switches for both builders.
+The [network overlay](configs/overlays/network_only.yml) inherits both builders' settings and
+the thread count from [the base configuration](configs/base_bs.yml). For SUMO, override the
+builder and local paths in a copy of the overlay as shown in the setup note.
 
 **Canonical (composed) configuration** — a fixed feature base plus a thin
 per-scale overlay; every feature flag lives exactly once in the base

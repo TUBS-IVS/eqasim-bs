@@ -173,16 +173,21 @@ def execute(context):
             report[sumo_config.FAST_CLEANER_KEY] = sumo.fast_cleaner
             report[sumo_config.OPTIMIZE_IO_KEY] = sumo.optimize_io
             report[sumo_config.REPAIR_CURVATURE_KEY] = sumo.repair_curvature
+            positions = report["sumo"]["source"]["counts"]
+            logger.log(logging.WARNING if positions["unresolved_links"] else logging.INFO,
+                       "[supply.osm] SUMO source positions: resolved %d of %d links, %d unresolved",
+                       positions["resolved_links"], positions["links_seen"], positions["unresolved_links"])
         else:
             static_report = osm_road_attributes.enrich_network(
                 osm_path, config_path, pt2matsim_path, cap_input, audit_path, cap_kmh)
             report[OSM_ROAD_ENRICHMENT_KEY] = static_report
-            counts = static_report["counts"]
-            log_level = logging.WARNING if counts["road_links_with_unresolved_values"] else logging.INFO
-            logger.log(log_level, "[supply.osm] static OSM road attributes: derived %d of %d road links, "
-                       "%d use the converter fallback, %d have unresolved values (see %s)",
-                       counts["derived_road_links"], counts["road_links_seen"], counts["legacy_road_links"],
-                       counts["road_links_with_unresolved_values"], audit_path)
+        counts = report[OSM_ROAD_ENRICHMENT_KEY]["counts"]
+        has_issues = counts["road_links_with_unresolved_values"] or counts["legacy_road_links"]
+        log_level = logging.WARNING if has_issues else logging.INFO
+        logger.log(log_level, "[supply.osm] static OSM road attributes: derived %d of %d road links, "
+                   "%d use the converter fallback, %d have unresolved values (see %s)",
+                   counts["derived_road_links"], counts["road_links_seen"], counts["legacy_road_links"],
+                   counts["road_links_with_unresolved_values"], audit_path)
         os.remove(pt2matsim_path)
 
     if cap_kmh is None:

@@ -219,13 +219,30 @@ def test_unresolved_pocket_has_no_lane_definition(tmp_path, changes, reason):
     assert report["summary"]["unresolved"] == 1
 
 
-def test_node_relation_does_not_open_a_prohibited_turn(tmp_path):
+@pytest.mark.parametrize("fallback_exit", [False, True])
+def test_node_relation_does_not_open_a_prohibited_turn(tmp_path, fallback_exit):
     members = [("way", 11, "from"), ("node", 3, "via"), ("way", 14, "to")]
     inputs = pocket_files(tmp_path, prohibit_bus=True,
-                               restriction=(members, {"restriction": "no_left_turn"}))
+                         restriction=(members, {"restriction": "no_left_turn"}))
+    if fallback_exit:
+        # A pt2matsim exit can retain its unique way ID and junction but lack captured positions.
+        original = tmp_path / "converter.xml.gz"
+        network = ET.fromstring(gzip.decompress(original.read_bytes()))
+        attrs = network.find("links/link[@id='14']/attributes")
+        for key in ("startIndex", "endIndex"):
+            attrs.remove(attrs.find(f"attribute[@name='osm:way:{key}']"))
+        original.write_bytes(gzip.compress(ET.tostring(network)))
+        report = enrich_network(tmp_path / "pocket.osm", tmp_path / "config.xml", original, *inputs[1:], None)
+        assert report["counts"]["legacy_road_links"] == 1
     record, = movements.derive_lane_movements(*inputs)["approaches"]
-    assert record["status"] == "generated"
     assert record["restriction_ids"] == [70]
+    if fallback_exit:
+        # As on the reference path, unresolved access takes precedence over turn selection.
+        assert record["reason"] == "unresolved_static_attributes"
+        assert record["static_issues"] == {"14": {"source": "missing_source_positions"}}
+        assert "lanes" not in record
+        return
+    assert record["status"] == "generated"
     assert {s["osm_way_id"] for lane in record["lanes"] for s in lane["successors"]} == {12, 13}
 
 

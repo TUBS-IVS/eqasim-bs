@@ -176,6 +176,21 @@ def test_features_follow_usable_lanes_and_allowed_speed_before_models(tmp_path):
     assert rows["18"]["unresolved"]["lanes:bus"]["reason"] == "unknown_directional_split"
 
 
+def test_timed_posted_limit_cannot_raise_static_sumo_speed(tmp_path):
+    paths = _inputs(tmp_path)
+    osm = _read(paths["osm_path"])
+    _tags(osm, "11", {"maxspeed:backward": "36", "maxspeed:backward:conditional": "36 @ (06:00-07:00)"})
+    _write(paths["osm_path"], osm)
+    sumo_roads.prepare(**paths)
+    row, = [r for r in _rows(_finish(paths)) if r["link_id"] == "-11"]
+    assert row["after"]["freespeed"] == 9
+    conditions = osm_road_conditions.derive_road_conditions(
+        osm_road_source.read_osm_source(paths["osm_path"]), [row], {}, service_date=date(2026, 12, 15),
+        end_time_s=36000, router_bin_s=900, cap_kmh=130)
+    assert conditions["changes"] == []
+    assert any(r["status"] == "unsupported_above_router_speed_bound" for r in conditions["audit"])
+
+
 def test_timed_service_limit_restores_model_value_or_cap_and_reservation_is_audit_only(tmp_path):
     paths = _inputs(tmp_path)
     osm = _read(paths["osm_path"])

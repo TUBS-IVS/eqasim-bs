@@ -37,9 +37,9 @@ remains available independently of the turn-aware cleaner.
 Use the same configurable directed bus reachability precheck for both road
 builders. Skip only searches where a path would contradict reachability from
 or to the selected hub. Keep the original mapper main class and a single JAR.
-In a regional replay the separate launcher changed 684 bus routes and an
-extra classpath entry changed 820. A private copy of the single JAR preserved
-the 13,849 route paths, stop assignments and departures in that comparison.
+The [regional mapper replay](../runs/pt2matsim-bus-precheck-2026-12-16.yml)
+records the input and output hashes and the route changes with alternative
+launchers. Repeat the comparison when changing the mapper or runtime.
 Set `pt2matsim_bus_precheck` to false for an unmodified mapper or a frozen
 JAR without the original router source.
 
@@ -58,6 +58,14 @@ same directed link. Do not apply a second class-based capacity or speed factor a
 application. The optional [HBS pass](https://github.com/matsim-scenarios/matsim-berlin/blob/a6e466c68f94cceb0a1e4f6bc2a7f798233e69b2/Makefile#L207-L218)
 can only reduce capacity on `residential` and `living_street`. Apply the existing car speed
 cap once (ADR-0218). Restore the selected static speed after a supported temporary reduction.
+
+On SUMO roads an explicit static limit below 51 km/h gives a native free speed
+of 0.9 times the posted speed before prediction. A timed limit is an absolute
+ceiling on the final model speed. Do not apply the converter factor a second
+time to a temporary ceiling. A 36 km/h clause limits a faster road to 10 m/s.
+If the static free speed is already 9 m/s, the clause leaves it at 9 m/s and
+the audit reports `unsupported_above_router_speed_bound`. Keep the pt2matsim
+class factor for both static and timed limits on the pt2matsim branch.
 
 ## Evaluation
 

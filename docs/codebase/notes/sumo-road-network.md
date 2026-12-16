@@ -176,22 +176,15 @@ a native run. HBS is provided by the MATSim application.
 ## Select the builder
 
 Copy `configs/overlays/network_only.yml` for a supply-only build, or the desired
-scale overlay for a full scenario. Add these entries under its existing `config`
+scale overlay for a full scenario. Network switches, speed cap and `matsim_threads`
+come from `configs/base_bs.yml`. Override only the settings that need to change.
+For SUMO, add these entries under the copy's existing `config`
 mapping and adapt the file locations to the installation. Paths are resolved from the
 launch directory. Give the run its own working directory and output location.
 
 ```yaml
 config:
   road_network_builder: sumo
-  osm_road_enrichment: true
-  sumo_network_params: berlin
-  sumo_hbs_capacity: true
-  pt2matsim_bus_precheck: true
-  sumo_drop_bike_only_links: true
-  sumo_fast_network_cleaner: true
-  sumo_optimize_io: true
-  sumo_repair_curvature: true
-  sumo_binary: netconvert
   sumo_type_files:
     - /opt/sumo/data/typemap/osmNetconvert.typ.xml
     - /opt/sumo/data/typemap/osmNetconvertUrbanDe.typ.xml
@@ -203,8 +196,7 @@ config:
     - output/berlin-network-params.jar
 ```
 
-For a supply-only check, set the overlay's top-level `run` list to
-`[matsim.scenario.supply.processed]`. Launch with
+The network-only overlay already targets `matsim.scenario.supply.processed`. Launch with
 `python scripts/run_synpp.py configs/base_bs.yml path/to/local-overlay.yml`.
 Use the regular run targets to cover scenario preparation, freight and QSim.
 The selected executable, typemaps, JARs and Java source contribute to the stage's cache key.
@@ -228,7 +220,10 @@ The selected executable, typemaps, JARs and Java source contribute to the stage'
   capacity on residential and living streets. The common free-speed cap follows
   both passes. Use `network.xml.gz` for the final supply values. See
   [ADR-0258](../../decisions/ADR-0258-select-sumo-roads-with-mapped-transit.md)
-  for transfer assumptions and interpretation.
+  for transfer assumptions and interpretation. A temporary SUMO limit sets
+  an absolute speed ceiling on the final link. The static converter's urban
+  factor does not apply to the temporary event. A ceiling above the static
+  routing speed is audited and cannot make the link faster.
 - Check the mapped routes on the combined network, including bus-only approaches,
   shared tram roads and separate tracks. Inspect artificial links. After the final
   cut and freight injection, check vehicle permissions, lane capacity totals,

@@ -11,6 +11,7 @@ from xml.etree import ElementTree as ET
 from zipfile import ZipFile
 
 import pytest
+import yaml
 from synpp.pipeline import ConfigurationContext, ValidateContext
 
 from braunschweig import config_compose
@@ -31,6 +32,11 @@ def test_network_overlay_stops_after_mapping_and_keeps_production_builder():
     assert options["pt2matsim_bus_precheck"] is True
     assert options["cache_share_export"] is False
     assert options["analysis_working_directory"] == merged["working_directory"]
+    overlay = yaml.safe_load((configs / "overlays/network_only.yml").read_text(encoding="utf-8"))
+    assert set(overlay["config"]) == {
+        "sampling_rate", "output_path", "analysis_working_directory", "output_prefix",
+        "cache_share_enabled", "cache_share_export",
+    }
 
 
 class _StageContext(ValidateContext):
@@ -156,7 +162,14 @@ def test_sumo_cleaner_switch_changes_cache_and_defaults_to_fast(tmp_path, sumo_o
 
 
 @pytest.mark.parametrize("optimized", [True, False])
-def test_sumo_path_uses_directed_source_and_caps_sumo_output(tmp_path, sumo_options, monkeypatch, optimized):
+@pytest.mark.parametrize("fallback", [0, 1])
+def test_sumo_path_uses_directed_source_and_caps_sumo_output(
+        tmp_path, sumo_options, monkeypatch, optimized, fallback, caplog):
+    caplog.set_level("INFO")
+    derived = 1 - fallback
+    counts = dict(derived_road_links=derived, road_links_seen=1, legacy_road_links=fallback,
+                  road_links_with_unresolved_values=0)
+    source = dict(links_seen=1, resolved_links=derived, unresolved_links=fallback)
     if not optimized:
         sumo_options["sumo_optimize_io"] = False
     context = _context(tmp_path, sumo_options)
@@ -197,7 +210,7 @@ def test_sumo_path_uses_directed_source_and_caps_sumo_output(tmp_path, sumo_opti
             b'<network><links>\n<link id="sumo" from="a" to="b" length="20" freespeed="50"'
             b' capacity="300" permlanes="1" modes="car"/>\n</links></network>'
         ))
-        return {"osm_road_enrichment": {"counts": {"derived_road_links": 1}}, "sumo": {"test": 1}}
+        return {"osm_road_enrichment": {"counts": counts}, "sumo": {"source": {"counts": source}}}
 
     monkeypatch.setattr(osm.pt2matsim, "run", run_pt2matsim)
     monkeypatch.setattr(osm.osm_road_attributes, "enrich_network",
@@ -217,5 +230,10 @@ def test_sumo_path_uses_directed_source_and_caps_sumo_output(tmp_path, sumo_opti
     assert report["sumo_repair_curvature"] is True
     assert report["sumo_network_params"] == "native" and report["sumo_hbs_capacity"] is False
     assert report["car_links_capped"] == 1
-    assert report["sumo"] == {"test": 1}
-    assert report["osm_road_enrichment"] == {"counts": {"derived_road_links": 1}}
+    assert report["sumo"]["source"]["counts"] == source
+    assert report["osm_road_enrichment"]["counts"] == counts
+    level = "WARNING" if fallback else "INFO"
+    assert any(r.levelname == level and f"static OSM road attributes: derived {derived} of 1 road links, "
+               f"{fallback} use the converter fallback" in r.message for r in caplog.records)
+    assert any(r.levelname == level and f"SUMO source positions: resolved {derived} of 1 links, "
+               f"{fallback} unresolved" in r.message for r in caplog.records)

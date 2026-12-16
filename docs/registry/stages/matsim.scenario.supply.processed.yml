@@ -12,7 +12,9 @@ description: >-
 lineage:
   type: extended
   upstream: null
-  notes: null
+  notes: >-
+    The stock and private mapper comparison is recorded in
+    docs/runs/pt2matsim-bus-precheck-2026-12-16.yml.
 code:
 - matsim/scenario/supply/processed.py
 - matsim/scenario/supply/BusReachability.java
