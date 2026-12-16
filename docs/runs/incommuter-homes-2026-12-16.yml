@@ -4,8 +4,8 @@ repository:
   commit: c6b96b65e1092d8ae9e0ae830e894ab4cd2233cc
   branch: feature/incommuter-homes
   notes: >-
-    Two replays of one stage. First replay: commit fec8910dee3fd17b3d98f498a55d887900324668, arms on, off and main.
-    Second replay (the result of this manifest): commit c6b96b65e1092d8ae9e0ae830e894ab4cd2233cc, which adds the own
+    Three replays of one stage. First replay: commit fec8910dee3fd17b3d98f498a55d887900324668, arms on, off and main.
+    Second replay (gate slope and home entries): commit c6b96b65e1092d8ae9e0ae830e894ab4cd2233cc, which adds the own
     gate slope of commit 2ff65a8be07b96f5640515093fcf924142bb29d8 and renumbers the decision; arms on and off. Arm main
     is origin/main at c9738539ec55533ea06a8b08d1adbb0bf6829c66 (the commit this branch started from); it was run once, at
     the first replay, and reused in the second (same commit and inputs). The host, its address and its user are not
@@ -13,7 +13,11 @@ repository:
     "own calculation") and commit eef7dfa32 added the guard on the share of homes drawn without table rows and made the
     home choice on by default in code. Both change the stage id of arm on, not the drawn frames: the table rows are
     identical, and the diff adds no random draw. The stage ids below are those of the
-    replay commits, not of the current head.
+    replay commits, not of the current head. Third replay (departure by the direct way, ADR-0262): commit
+    4efa01334cd1828ff6e1f20e5c79de5bdf0535bc, arms on and off one after the other. Commit 26458310b added two columns to
+    the pairs file, report entries and a warning for the comparison of the direct way with the way over the gate, but no
+    change of any departure; its author compared 40 fixture cases (no committed evidence beyond the tests), so the third
+    replay was not repeated for it.
 configuration:
   base: configs/base_bs.yml
   overlays:
@@ -46,7 +50,11 @@ pipeline:
   targets:
   - braunschweig.synthesis.incommuters
   notes: >-
-    Stage ids (synpp). Arm off f468cf28caaab5deb2fb5dbe65bce372 in both replays. Arm on 0609ab718d9628ab45be33ac509ddeb8
+    Third replay: 2026-12-16, 16:36 to 18:01 Europe/Berlin, code 4efa01334, arms on and off one after the other
+    (scripts/run_direct.sh), java_memory 40G in both, the same archived inputs and seed as the second replay; the
+    baseline is the second replay's arm on. Its outputs are under direct_way/ (direct_departure.csv,
+    direct_departure_criteria.csv, direct_departure_profile.csv), made by scripts/compare_direct_departure.py.
+    Stage ids (synpp) of the first two replays. Arm off f468cf28caaab5deb2fb5dbe65bce372 in both replays. Arm on 0609ab718d9628ab45be33ac509ddeb8
     in the first replay and da854972c0e04cf31e07ffdb140b9d54 in the second. Replay times 2026-12-16, Europe/Berlin: first
     10:53 to 12:43, second 13:19 to 14:33. Linux server. Scripts: docs/runs/artifacts/incommuter-homes-2026-12-16/scripts/
     (replay_incommuters.py, compare_incommuters.py, fit_gate_slope.py and the three shell wrappers). Outputs:
@@ -183,23 +191,47 @@ validation:
     The table with the four rules is in ADR-0261; its source is home_rules.csv.
   artifact: docs/runs/artifacts/incommuter-homes-2026-12-16/home_rules.csv
 - metric: >-
-    Third replay: drivers with a real home depart by the direct network time home - workplace (ADR-0262).
+    Third replay: drivers with a real home depart by the direct network time home - workplace (ADR-0262). Six criteria.
   reference: >-
-    Arm main and arm off of the second replay, and the direct free-flow time as in the entry above.
+    The replay before the change (second replay, arm on) and, for the travel time, an own search described below. The
+    criteria were written down before the replay ran (a local ledger, no commit evidence; the owner may tighten them):
+    (1) the switch off equals the replay before the change exactly; (2) homes, workplaces, gates and attendance are
+    identical; (3) at least 95 % of the drivers with a real home are on the direct way; (4) the own travel time is met
+    within 1 s for at least 99 % of these drivers; (5) the mean minutes too early are 0.0 plus or minus 0.1 inside and
+    outside the cordon; (6) no home office on a protected shift. The limits are designer choices (ASSUMPTION).
   result: >-
-    Replay running; its result is entered in this entry when it has finished. Not measured yet: the
-    departure against the direct way, the share of drivers on the direct way against the fallback over the gate, the
-    departure curve of the drivers.
+    All six criteria pass (direct_way/direct_departure_criteria.csv). The check is scripts/compare_direct_departure.py:
+    the expected travel time is searched by its own code on the stage's network, spatial index and access speeds, so it
+    is independent of GateTimeLookup.evaluate_direct, not of the network. It includes the hourly factor and both access
+    gaps. "Too early" here is the arrival at work minus the departure minus that expected travel time, in minutes, among
+    the 23,087 drivers with a real home who travel on the model day. It is therefore not the definition of
+    slope_fitted/direct_time.csv (free-flow time over the gate minus the direct free-flow time, no gaps, no surcharge),
+    and its value with the switch off differs (6.308 here, 5.737 there for all drivers). From direct_way/direct_departure.csv,
+    mean minutes too early, switch off to on: all drivers 6.308 to -0.0034; home inside the cordon (8,370) 10.9805 to
+    -0.0066; home outside the cordon (14,717) 3.6506 to -0.0016; Wolfsburg main plant (3,002) 3.7922 to 0.0. Share met
+    within 1 s: all 0.3132 to 0.9997; inside 0.0105 to 0.9994; outside 0.4853 to 0.9999; plant 0.4267 to 1.0. Mean travel
+    time: all 49.166 to 42.8546 min; inside 43.7044 to 32.7172; outside 52.2722 to 48.62; plant 51.9955 to 48.2033. Mean
+    departure hour of the day: all 7.3663 to 7.4715; inside 7.4501 to 7.6332; outside 7.3187 to 7.3795; plant 8.1131 to
+    8.1764; the mean arrival hour is unchanged in every group (all 8.1857). Departures clipped at 0 s: 8 drivers with the
+    switch off and 7 with it on (inside 6 and 5, outside 2 and 2). Drivers whose arrival hour does not give the factor
+    used: 1 in both arms. Unchanged (direct_way/direct_departure_profile.csv): visitors 33,547, car share 0.84222, trips
+    67,094 and the share of arrivals at work in every time band; the comparison log (not committed) reports that one
+    person has another arrival at work. The departures move later: of the trips, the share departing 04 to 05 h goes from
+    0.09861 to 0.09151, 05 to 06 h from 0.20678 to 0.19504, 07 to 08 h from 0.17158 to 0.18556, 08 to 09 h from 0.05959
+    to 0.06618.
+  artifact: docs/runs/artifacts/incommuter-homes-2026-12-16/direct_way/direct_departure.csv
 issues: []
 decisions:
 - ADR-0261
+- ADR-0262
 notes: >-
-  Not shown: any MATSim run on these agents, any comparison with an observed commute-length distribution, any
+  Not shown: the travel time is free flow plus the flat hourly surcharge, no congestion and no observed arrivals or
+  departures; any MATSim run on these agents, any comparison with an observed commute-length distribution, any
   comparison with traffic counts (the gate is no road volume, see above), the persons without a home in the ring (they keep the gate of their Kreis
   and the old slope), congestion on the access roads. Convergence or a replay of one stage is not validation. The
   Pendlerrechnung flows are used as weights and as the fit target of the home rule, so they are no independent check of
   the home choice either. Values named ASSUMPTION are designer-set choices, not sourced thresholds.
 source: >-
   braunschweig.synthesis.incommuters replayed by docs/runs/artifacts/incommuter-homes-2026-12-16/scripts/replay_incommuters.py
-  on the cache of prod100_i748_joint_20261211b, measured by compare_incommuters.py, fit_gate_slope.py, direct_time.py, kreis_gate_new_homes.py and compare_home_rules.py; outputs
+  on the cache of prod100_i748_joint_20261211b, measured by compare_incommuters.py, fit_gate_slope.py, direct_time.py, kreis_gate_new_homes.py, compare_home_rules.py and compare_direct_departure.py; outputs
   committed under docs/runs/artifacts/incommuter-homes-2026-12-16/.

@@ -10,8 +10,8 @@
   `braunschweig.incommuters.home_gate_work_slope_per_km`. Unvalidated against observed data.
 - **In-commuters:** a driver from outside with a real home departs by the free-flow time of the direct way home to
   workplace, not over the drawn gate ([ADR-0262](docs/decisions/ADR-0262-drivers-from-outside-depart-by-the-direct-way.md),
-  amends ADR-0217); switch `braunschweig.incommuters.direct_home_work_time_enabled`. Replay running, result in the
-  [run manifest](docs/runs/incommuter-homes-2026-12-16.yml).
+  amends ADR-0217); switch `braunschweig.incommuters.direct_home_work_time_enabled`. Result of the replay: the
+  [run manifest](docs/runs/incommuter-homes-2026-12-16.yml). Unvalidated against observed data.
 
 ## v0.1.0-bs (2026-04-27) — first regional release
 

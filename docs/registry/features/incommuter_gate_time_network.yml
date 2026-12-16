@@ -53,7 +53,8 @@ evidence:
       thumb m"), writes the counts to incommuters_report.json and raises above
       braunschweig.incommuters.gate_time_max_fallback_share (ADR-0217 decision 6). With the direct way on, the drivers with a
       real home are counted once more: direct way against the way over the gate, under gate_time.direct, same limit
-      (ADR-0262).
+      (ADR-0262). gate_time.direct also holds the mean minutes of both ways and the drivers whose direct way is longer
+      than the way over the gate (a warning where the gate has a known entry direction, ADR-0262 decision 3).
   reference:
     kind: none
     note: |
@@ -61,9 +62,13 @@ evidence:
       compares the pairs with the network the simulation finally drives on (a consistency check, not a validation).
 validation:
   state: unvalidated
-  runs: []
+  runs:
+  - incommuter-homes-2026-12-16
   metric: null
-  note: No run compares the modelled in-commuter departure times with observed ones.
+  note: |
+    The run (third replay, ADR-0262) compares the departure of the drivers with a real home with an own search of the
+    expected travel time on the same network, not with observed departure or arrival times. No run compares the modelled
+    in-commuter departure times with observed ones.
 assessment:
   status: pending
   by: null
