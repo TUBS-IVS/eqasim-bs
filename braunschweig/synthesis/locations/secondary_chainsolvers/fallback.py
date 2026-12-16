@@ -161,6 +161,7 @@ def _rda_fallback_place(problems: List[Dict[str, Any]],
     )
 
     discretization_solver = CustomDiscretizationSolver(candidate_index)
+    region_stats = {"region_factor_applied": 0, "region_factor_pooled": 0}
 
     class _PurposeAwareDistanceSampler(CustomDistanceSampler):
         """``CustomDistanceSampler`` that understands the Tier-1 purpose-resolved
@@ -173,7 +174,7 @@ def _rda_fallback_place(problems: List[Dict[str, Any]],
         def sample_distances(self, problem):
             return _rda_sample_distances(
                 self.distributions, problem,
-                self.leisure_correction_factor, self.random,
+                self.leisure_correction_factor, self.random, region_stats,
             )
 
     distance_sampler = _PurposeAwareDistanceSampler(
@@ -241,6 +242,11 @@ def _rda_fallback_place(problems: List[Dict[str, Any]],
             f"({100.0 * (1.0 - failed_rate):.1f}%), failed {n_failed} "
             f"({100.0 * failed_rate:.1f}%)"
         )
+        if any(region_stats.values()):
+            print(
+                f"[braunschweig.secondary_chainsolvers]{pass_label} RDA fallback home region factors: "
+                f"{region_stats['region_factor_applied']:,} draws scaled, "
+                f"{region_stats['region_factor_pooled']:,} on the pooled layer (retries included)")
         if failed_rate > FALLBACK_WARN_RATE:
             print(
                 f"[braunschweig.secondary_chainsolvers]{pass_label} WARNING: RDA "

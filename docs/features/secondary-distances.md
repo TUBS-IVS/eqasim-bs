@@ -228,6 +228,7 @@ estimate-on-labelled / impute-onto-100% / log-the-rate pattern.
 | `secondary_distance_region_factors` | `true` | Scale draws to the home region type (ADR-0260); needs `secondary_distance_by_purpose` |
 | `secondary_distance_region_factor_modes` | `[car, car_passenger, pt]` | Modes that are scaled |
 | `secondary_distance_region_factor_min_legs` | `100` | Minimum MiD legs per purpose, mode and region type; smaller cells keep the pool |
+| `secondary_distance_region_factor_warn_share` | `0.10` | Share of draws on the pool above which the stage warns; it raises when no draw is scaled |
 | `secondary_distance_legacy_mode_factors` | `false` | Apply the inherited mode factors to purpose-resolved layers as before ADR-0260 |
 | `secondary_shop_daily_split` | `false` | Tier 2 shop daily/non-daily split + placement |
 | `secondary_shop_daily_share` | `null` | Pin the daily share; `null` = derive from MiD W_GEW |

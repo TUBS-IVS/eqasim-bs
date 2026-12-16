@@ -465,7 +465,15 @@ def _region_factors_by_layer(df: pd.DataFrame, layers: dict, *, modes, min_legs:
     ``counts[purpose][mode]`` gives every cell's legs and factor (None = pooled layer kept).
     """
     factors, counts = {}, {}
-    known = df[df[REGION_TYPE_COLUMN].notna() & df["mode"].isin(modes)]
+    absent_modes = sorted(set(modes) - set(df["mode"].unique()))
+    if absent_modes:
+        raise ValueError(
+            f"[popsim.distance_distributions] secondary_distance_region_factor_modes lists {absent_modes}, but no MiD "
+            f"leg has such a mode (present: {sorted(df['mode'].unique())}).")
+    scaled = df[df["mode"].isin(modes)]
+    known = scaled[scaled[REGION_TYPE_COLUMN].notna()]
+    logger.info("[popsim.distance_distributions] MiD legs without a home region type: %d/%d (%.2f%%)",
+                len(scaled) - len(known), len(scaled), 100.0 * (1.0 - len(known) / len(scaled)))
     for (purpose, mode), legs in known.groupby(["following_purpose", "mode"]):
         bounds = layers[purpose][mode]["bounds"]
         everyone = df[(df["following_purpose"] == purpose) & (df["mode"] == mode)]

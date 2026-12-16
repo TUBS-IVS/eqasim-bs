@@ -635,7 +635,10 @@ def configure(context):
     # Distance level by home region type and the inherited mode factors (ADR-0260).
     context.config(KEY_LEGACY_MODE_FACTORS, False)
     from braunschweig.popsim.stage.config_keys import (
-        DEFAULT_SECONDARY_DISTANCE_REGION_FACTORS, KEY_SECONDARY_DISTANCE_REGION_FACTORS)
+        DEFAULT_SECONDARY_DISTANCE_REGION_FACTOR_WARN_SHARE, DEFAULT_SECONDARY_DISTANCE_REGION_FACTORS,
+        KEY_SECONDARY_DISTANCE_REGION_FACTOR_WARN_SHARE, KEY_SECONDARY_DISTANCE_REGION_FACTORS)
+    context.config(KEY_SECONDARY_DISTANCE_REGION_FACTOR_WARN_SHARE,
+                   DEFAULT_SECONDARY_DISTANCE_REGION_FACTOR_WARN_SHARE)
     if (context.config(KEY_SECONDARY_DISTANCE_REGION_FACTORS, DEFAULT_SECONDARY_DISTANCE_REGION_FACTORS)
             and context.config("secondary_distance_by_purpose", False)):
         context.stage(REGION_TYPE_STAGE)
@@ -1377,6 +1380,25 @@ def _warn_distance_layer_fallback(label, n_fallback, n_legs):
         )
 
 
+def _report_region_factor_rate(stats, warn_share: float) -> None:
+    """Log how many draws of the scaled modes found a factor for the home region type (ADR-0260).
+
+    A cell with too few MiD legs keeps the pooled layer. A pooled share above ``warn_share`` is a
+    WARNING. No scaled draw at all raises: the region types of homes and factors do not match.
+    """
+    applied, pooled = stats["region_factor_applied"], stats["region_factor_pooled"]
+    total = applied + pooled
+    if total and not applied:
+        raise RuntimeError(
+            f"[braunschweig.secondary_chainsolvers] none of {total:,} draws of the scaled modes found a region factor. "
+            "The RegioStaR-7 types of the homes and of the distance layers do not match.")
+    share = pooled / total if total else 0.0
+    print(
+        f"[braunschweig.secondary_chainsolvers] {'WARNING: ' if share > warn_share else ''}home region factors: "
+        f"{applied:,} of {total:,} draws of the scaled modes, {pooled:,} ({share:.2%}) kept the pooled layer "
+        "(too few MiD legs).", flush=True)
+
+
 def _log_subtype_draw_rates(context, subtype_stats, desired_by_category, *,
                             shop_subtype_decider, leisure_subtype_decider,
                             other_subtype_decider, escort_location_decider,
@@ -1403,13 +1425,9 @@ def _log_subtype_draw_rates(context, subtype_stats, desired_by_category, *,
             flush=True,
         )
     if "region_factor_applied" in subtype_stats:
-        applied, pooled = subtype_stats["region_factor_applied"], subtype_stats["region_factor_pooled"]
-        total = applied + pooled
-        print(
-            f"[braunschweig.secondary_chainsolvers] home region factors: {applied:,} of {total:,} draws of the scaled "
-            f"modes ({applied / total if total else 0:.2%}), {pooled:,} on the pooled layer (cell too small).",
-            flush=True,
-        )
+        from braunschweig.popsim.stage.config_keys import KEY_SECONDARY_DISTANCE_REGION_FACTOR_WARN_SHARE
+        _report_region_factor_rate(
+            subtype_stats, float(context.config(KEY_SECONDARY_DISTANCE_REGION_FACTOR_WARN_SHARE)))
     if shop_subtype_decider is not None:
         n_daily = subtype_stats["shop_daily"]
         n_nondaily = subtype_stats["shop_non_daily"]

@@ -106,6 +106,7 @@ config:
   secondary_distance_region_factors: true
   secondary_distance_region_factor_modes: [car, car_passenger, pt]
   secondary_distance_region_factor_min_legs: 100
+  secondary_distance_region_factor_warn_share: 0.10
   # true restores the Ile-de-France mode factors on the MiD distance layers (ADR-0260).
   secondary_distance_legacy_mode_factors: false
   secondary_shop_daily_split: true

@@ -130,7 +130,7 @@ def _sample_leg_distance(distributions, mode, travel_time, purpose,
     return float(distance)
 
 
-def _rda_sample_distances(distributions, problem, leisure_correction_factor, random):
+def _rda_sample_distances(distributions, problem, leisure_correction_factor, random, stats=None):
     """Per-leg desired distances for the rda fallback's distance sampler.
 
     The rda fallback (``_rda_fallback_place``) receives the same distribution
@@ -156,7 +156,7 @@ def _rda_sample_distances(distributions, problem, leisure_correction_factor, ran
             problem["modes"], problem["travel_times"], problem["purposes"])):
         distances[index] = _sample_leg_distance(
             distributions, mode, travel_time, purpose,
-            leisure_correction_factor, random, problem.get("region_type"),
+            leisure_correction_factor, random, problem.get("region_type"), stats,
         )
     return distances
 

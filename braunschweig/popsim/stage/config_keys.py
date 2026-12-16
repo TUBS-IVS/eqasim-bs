@@ -951,6 +951,10 @@ KEY_SECONDARY_DISTANCE_REGION_FACTOR_MODES = "secondary_distance_region_factor_m
 DEFAULT_SECONDARY_DISTANCE_REGION_FACTOR_MODES = ("car", "car_passenger", "pt")
 KEY_SECONDARY_DISTANCE_REGION_FACTOR_MIN_LEGS = "secondary_distance_region_factor_min_legs"
 DEFAULT_SECONDARY_DISTANCE_REGION_FACTOR_MIN_LEGS = 100
+# Share of a run's draws (0-1) that may keep the pooled layer before secondary_chainsolvers warns;
+# it raises when no draw is scaled at all.
+KEY_SECONDARY_DISTANCE_REGION_FACTOR_WARN_SHARE = "secondary_distance_region_factor_warn_share"
+DEFAULT_SECONDARY_DISTANCE_REGION_FACTOR_WARN_SHARE = 0.10
 # Departure-time (start-time) model of the trip build and of the commute-day plan replacement
 # (issue #123, ADR-0114): which of the three models in
 # braunschweig.popsim.departure_time_model.MODELS shapes a person's FIRST departure --

@@ -1,12 +1,16 @@
 """Desired distances of secondary legs: no inherited mode factors, level by home region type (ADR-0260)."""
+import types
+
 import numpy as np
 import pandas as pd
 import pytest
+from synpp.pipeline import ConfigurationContext
 
 from braunschweig.popsim import distance_distributions as dd
 from braunschweig.synthesis.locations import secondary_chainsolvers as sc
 from braunschweig.synthesis.locations.secondary_chainsolvers.distance_sampling import _rda_sample_distances
 from tests.test_secondary_fixed_anchor_distances import _problems, _state, _trips
+from tests.test_secondary_stage_options_survive_flatten import _production_config
 
 CITY, VILLAGE, RARE = 72, 77, 75
 HVM_CAR, HVM_WALK = 4, 1
@@ -31,7 +35,7 @@ def _mid_wege(*, n_per_region=150, n_rare=20, city_km=4.0, village_km=8.0):
 
 def _region_layers(wege=None, **kwargs):
     return dd.run(_mid_wege() if wege is None else wege, by_purpose=True, shop_daily_split=True,
-                  region_factors=True, **kwargs)
+                  region_factors=True, **{"region_factor_modes": ("car",), **kwargs})
 
 
 # --- estimation --------------------------------------------------------------------------------
@@ -81,6 +85,8 @@ def test_missing_region_column_and_invalid_parameters_raise():
         _region_layers(_mid_wege().drop(columns="RegioStaR7"))
     with pytest.raises(ValueError, match="region_factor_min_legs"):
         _region_layers(region_factor_min_legs=0)
+    with pytest.raises(ValueError, match="car_pasenger"):
+        _region_layers(region_factor_modes=("car", "car_pasenger"))
     with pytest.raises(ValueError, match="by_purpose"):
         dd.run(_mid_wege(), region_factors=True)
 
@@ -119,6 +125,37 @@ def test_scaled_distance_stays_within_the_routable_limit():
 def test_person_without_a_home_region_raises():
     with pytest.raises(ValueError, match="region type"):
         sc._build_plans_for_pass(_problems(_trips("home", "shop", "home")), _regional_state({CITY: 0.8}, regions={9: 72}))
+
+
+def test_high_pooled_share_warns_and_no_scaled_draw_raises(capsys):
+    sc._report_region_factor_rate({"region_factor_applied": 95, "region_factor_pooled": 5}, 0.10)
+    assert "WARNING" not in capsys.readouterr().out
+    sc._report_region_factor_rate({"region_factor_applied": 80, "region_factor_pooled": 20}, 0.10)
+    assert "WARNING" in capsys.readouterr().out
+    with pytest.raises(RuntimeError, match="do not match"):
+        sc._report_region_factor_rate({"region_factor_applied": 0, "region_factor_pooled": 20}, 0.10)
+
+
+def test_home_region_is_joined_from_the_twelve_digit_home_to_every_person():
+    stages = {
+        "braunschweig.data.bbsr.regiostar": pd.DataFrame({"commune_id": ["03101000", "03151009"], "regiostar7": [72, 77]}),
+        "synthesis.population.spatial.home.locations": pd.DataFrame(
+            {"household_id": [7, 8], "commune_id": ["031010000000", "031515401009"]}),
+        "synthesis.population.sampled": pd.DataFrame({"person_id": [3, 1, 2], "household_id": [8, 7, 7]}),
+    }
+    regions = sc._region_type_by_person(types.SimpleNamespace(stage=stages.__getitem__))
+    assert regions.to_dict() == {3: 77, 1: 72, 2: 72}
+
+
+@pytest.mark.parametrize("overrides,expected", [
+    ({}, True), ({"secondary_distance_region_factors": False}, False), ({"secondary_distance_by_purpose": False}, False)])
+def test_region_stage_is_a_dependency_only_while_the_factors_are_used(overrides, expected):
+    config = _production_config()
+    config.update(overrides)
+    declared = ConfigurationContext(config)
+    sc.configure(declared)
+    stages = [entry["descriptor"] if isinstance(entry, dict) else entry for entry in declared.required_stages]
+    assert (sc.REGION_TYPE_STAGE in stages) is expected
 
 
 def test_fallback_sampler_uses_the_same_regional_level():
