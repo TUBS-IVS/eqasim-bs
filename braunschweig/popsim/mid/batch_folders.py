@@ -536,7 +536,9 @@ def assemble_batch_folder(
         kreis = employment_level.follow_own_work_by_status(unreconciled, control_totals[folders.GEO_KREIS])
         if employment_level.OWN_WORK_COLUMNS[0] in kreis:
             eligible = seed_persons["HP_ALTER"] >= WORK_BY_EMPLOYMENT_MIN_AGE_YEARS
-            supported = set(seed_persons.loc[eligible, "own_work_by_status"])
+            labels = seed_persons.loc[eligible, "own_work_by_status"]
+            employment_level.split_marginal_weekdays(kreis, labels)
+            supported = set(labels)
             for label, column in zip(OWN_WORK_BY_STATUS_CATEGORIES, employment_level.OWN_WORK_COLUMNS):
                 if label not in supported and (kreis[column] > 0).any():
                     raise ValueError(f"{Path(folder).name}: positive {column} target without an eligible donor")

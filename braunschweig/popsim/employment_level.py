@@ -365,6 +365,7 @@ WORK_TIME_CLASS_SHIFT_LABELS = tuple(c for c in kac.WORK_TIME_CLASS_CATEGORIES i
 _FOLLOW_TOLERANCE_PERSONS = 1e-6
 OWN_WORK_COLUMNS = tuple(f"own_work_by_status_{label}_{folders.GEO_KREIS}"
                          for label in kac.OWN_WORK_BY_STATUS_CATEGORIES)
+_UNSPLIT_OWN_COLUMNS = OWN_WORK_COLUMNS[:len(kac.OWN_WORK_TARGETS)]
 
 
 def follow_own_work_by_status(before: pd.DataFrame, after: pd.DataFrame) -> pd.DataFrame:
@@ -375,10 +376,10 @@ def follow_own_work_by_status(before: pd.DataFrame, after: pd.DataFrame) -> pd.D
     """
     geo = folders.GEO_KREIS
     work = f"work_by_employment_employed_work_{geo}"
-    if not any(c in before or c in after for c in OWN_WORK_COLUMNS):
+    if not any(c in before or c in after for c in _UNSPLIT_OWN_COLUMNS):
         return after
     margins = [work, *(f"employment_status_{status}_{geo}" for status in kac.OWN_WORK_LABEL_BY_STATUS)]
-    required = [geo, *margins, *OWN_WORK_COLUMNS]
+    required = [geo, *margins, *_UNSPLIT_OWN_COLUMNS]
     missing = [c for c in required if c not in before or c not in after]
     if missing:
         raise ValueError(f"own_work_by_status needs the KREIS columns {missing}")
@@ -394,12 +395,12 @@ def follow_own_work_by_status(before: pd.DataFrame, after: pd.DataFrame) -> pd.D
                 or own.sum() > employed_work + tol):
             by_status = dict(zip(kac.OWN_WORK_LABEL_BY_STATUS, status_limits))
             raise ValueError(f"own_work_by_status in Kreis part {kreis}: infeasible counts "
-                             f"{dict(zip(kac.OWN_WORK_BY_STATUS_CATEGORIES, counts))} "
+                             f"{dict(zip(kac.OWN_WORK_TARGETS, counts))} "
                              f"for employed_work={employed_work}, employment_status={by_status}")
 
     original = before[margins].to_numpy(dtype=float)
     reconciled = after[margins].to_numpy(dtype=float)
-    result = before[list(OWN_WORK_COLUMNS)].to_numpy(dtype=float, copy=True)
+    result = before[list(_UNSPLIT_OWN_COLUMNS)].to_numpy(dtype=float, copy=True)
     for i, kreis in enumerate(after[geo]):
         check(kreis, original[i], result[i])
         old_work, new_work = original[i, 0], reconciled[i, 0]
@@ -411,8 +412,33 @@ def follow_own_work_by_status(before: pd.DataFrame, after: pd.DataFrame) -> pd.D
             result[i, -1] = total - result[i, :-1].sum()
         check(kreis, reconciled[i], result[i])
     out = after.copy()
-    out[list(OWN_WORK_COLUMNS)] = result
+    out[list(_UNSPLIT_OWN_COLUMNS)] = result
     return out
+
+
+def split_marginal_weekdays(kreis: pd.DataFrame, eligible_labels: pd.Series) -> None:
+    """Split reconciled marginal totals in place, keeping the seed calendar (#419).
+
+    The regional SrV has no Monday/Friday contrast. Use the same Tue-Thu
+    fraction for both outcomes so the solver cannot move just the denominator.
+    """
+    marginal = eligible_labels[eligible_labels.str.startswith("marginal_")]
+    if marginal.empty:
+        raise ValueError("own_work_by_status: no eligible marginal diaries")
+    core = marginal.str.startswith("marginal_core_").mean()
+    _, _, core_own, _, other, edge_own, core_other, edge_other = OWN_WORK_COLUMNS
+    if not kreis[[edge_own, core_other, edge_other]].eq(0).all().all():
+        raise ValueError("own_work_by_status: expected unsplit marginal totals")
+    visits = kreis[core_own].copy()
+    non_visits = kreis[f"employment_status_geringfuegig_{folders.GEO_KREIS}"] - visits
+    if (non_visits < -_FOLLOW_TOLERANCE_PERSONS).any() or (non_visits > kreis[other]).any():
+        raise ValueError("own_work_by_status: infeasible marginal weekday partition")
+    non_visits = non_visits.clip(lower=0)
+    kreis[core_own] = core * visits
+    kreis[edge_own] = visits - kreis[core_own]
+    kreis[core_other] = core * non_visits
+    kreis[edge_other] = non_visits - kreis[core_other]
+    kreis[other] = kreis[other] - non_visits
 
 
 def follow_work_level_with_work_time_classes(

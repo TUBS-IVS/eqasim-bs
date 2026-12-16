@@ -194,7 +194,13 @@ OWN_WORK_LABEL_BY_STATUS = {
     "geringfuegig": "marginal_own",
     "in_ausbildung": "apprentice_own",
 }
-OWN_WORK_BY_STATUS_CATEGORIES = (*OWN_WORK_LABEL_BY_STATUS.values(), "other")
+# Keep the five published shares and their integer rounding. Only after employment
+# reconciliation can we partition the marginal non-visitors as well as visitors.
+OWN_WORK_TARGETS = (*OWN_WORK_LABEL_BY_STATUS.values(), "other")
+OWN_WORK_BY_STATUS_CATEGORIES = (
+    "full_time_own", "part_time_own", "marginal_core_own", "apprentice_own", "other",
+    "marginal_edge_own", "marginal_core_other", "marginal_edge_other",
+)
 
 # The two labels of the education_flag seed column: whether the realised plan contains a
 # direct education leg. Used by every education-by-age-range entry below (they differ only
@@ -646,7 +652,7 @@ REGISTRY: tuple = (
         level="person",
         categories=tuple((k, f"== '{k}'") for k in OWN_WORK_BY_STATUS_CATEGORIES),
         target_csv_relpath=f"{_TARGET_DIR}/target2026_own_work_by_status_by_kreis.csv",
-        target_columns=OWN_WORK_BY_STATUS_CATEGORIES,
+        target_columns=OWN_WORK_TARGETS,
         tier="soft",
         min_age=WORK_BY_EMPLOYMENT_MIN_AGE_YEARS,
     ),
@@ -765,5 +771,9 @@ def attribute_kreis_count_table(
         if key not in shares.index:
             raise ValueError(f"attribute_kreis_count_table[{ctl.name}]: Kreis {key} absent from the target frame.")
         counts = _largest_remainder(shares.loc[key, cols].to_numpy(dtype=float), round_count(hh_total))
+        if ctl.name == "own_work_by_status":
+            # Reserve the three derived fields. The core slot carries the unsplit
+            # marginal total until split_marginal_weekdays runs in each batch.
+            counts = [*counts, 0, 0, 0]
         out.append({"ARS_kreis": key, **dict(zip(out_cols, counts))})
     return pd.DataFrame(out)

@@ -79,7 +79,9 @@ def _kreis_inputs():
     # Four own-workplace cells within 100 employed workers with a work leg, 400 persons 14+.
     table["own_work_by_status_full_time_own"] = 60.
     table["own_work_by_status_part_time_own"] = 20.
-    table["own_work_by_status_marginal_own"] = 10.
+    table["own_work_by_status_marginal_core_own"] = 10.
+    for label in ("marginal_edge_own", "marginal_core_other", "marginal_edge_other"):
+        table[f"own_work_by_status_{label}"] = 0.
     table["own_work_by_status_apprentice_own"] = 5.
     table["own_work_by_status_other"] = 305.
     return table, controls_map, household_names
@@ -88,6 +90,9 @@ def _kreis_inputs():
 def _full_target(control: str) -> float:
     """The Kreis target of a control: the row-sum of its census source columns of ``_kreis_inputs``."""
     table, controls_map, _household = _kreis_inputs()
+    if control.startswith("own_work_by_status_"):
+        expected = [60., 20., 5., 5., 215., 5., 45., 45.]
+        return dict(zip(employment_level.OWN_WORK_COLUMNS, expected))[control]
     return sum(table.loc[0, c] for c in controls_map[control])
 
 
@@ -106,9 +111,8 @@ def _assemble(tmp_path, cells, mapping, inputs=None, **kwargs) -> dict[str, pd.D
     by_col = {c: kreis_controls._kreis_pop_from_crosswalk(cells, full_xwalk, weight_col=c)
               for c in sorted(set(mapping.values()))}
     out = {}
-    persons = pd.DataFrame({"H_ID": 1, "P_ID": range(1, 6), "HP_ALTER": [20, 30, 40, 20, 50],
-                            "own_work_by_status": ["full_time_own", "part_time_own", "marginal_own",
-                                                   "apprentice_own", "other"]})
+    persons = pd.DataFrame({"H_ID": 1, "P_ID": range(1, 9), "HP_ALTER": 20,
+                            "own_work_by_status": kac.OWN_WORK_BY_STATUS_CATEGORIES})
     for batch in ("A", "B"):
         parents = [p[0] for p in _PARENTS if p[2] == batch]
         subset = cells[cells["ZENSUS1km"].isin(parents)].copy()
@@ -148,7 +152,7 @@ def test_person_control_follows_its_own_universe(tmp_path):
     assert tables["B"].loc["03101", "trip_class_0_KREIS"] == pytest.approx(50.0)
     # a Tier-3 control follows the 15+ universe (aged 25 or 30: 68 persons in A, 86 in B of Kreis 03101)
     assert tables["A"].loc["03101", "employed_KREIS"] == pytest.approx(100.0 * 68 / 154)
-    own = [60., 20., 10., 5., 305.]
+    own = [60., 20., 5., 5., 215., 5., 45., 45.]
     for batch, adult_population in (("A", 68), ("B", 86)):
         row = tables[batch].loc["03101", list(employment_level.OWN_WORK_COLUMNS)]
         assert row.tolist() == pytest.approx([n * adult_population / 154 for n in own])

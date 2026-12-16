@@ -789,8 +789,8 @@ def derive_own_work_by_status_seed(
 
     The status and broad work seed must already be resolved. Each full-time,
     part-time, marginally employed or apprentice recipient with a retained
-    own-workplace leg contributes their status-specific label. All remaining
-    records are ``other``. The control expression applies the age universe.
+    own-workplace leg contributes their status-specific label. Marginal workers
+    also distinguish Tue-Thu from Mon/Fri, including those without a visit.
     The returned frame preserves the input index and row order.
     """
     required = {"employment_status", "work_by_employment"}
@@ -815,7 +815,21 @@ def derive_own_work_by_status_seed(
             "lack the matching employed_work label in work_by_employment."
         )
 
-    return persons.assign(own_work_by_status=np.where(has_own_label, own_labels, "other"))
+    labels = np.where(has_own_label, own_labels, "other")
+    marginal = persons["employment_status"].eq("geringfuegig")
+    if marginal.any():
+        # A weekend or imputed recipient can use another person's weekday plan.
+        real = _real_persons(persons)[[household_id, person_id, "kernwo"]].set_index([household_id, person_id])
+        day = map_category_from_plan_source(
+            persons.loc[marginal], real["kernwo"], household_id=household_id,
+            person_id=person_id, name="own_work_by_status kernwo")
+        if not day.isin([1, 2, 3]).all():
+            raise ValueError("own_work_by_status: marginal plan source requires weekday kernwo 1-3")
+        visits = own[marginal.to_numpy()]
+        labels[marginal.to_numpy()] = np.where(
+            day.eq(2), np.where(visits, "marginal_core_own", "marginal_core_other"),
+            np.where(visits, "marginal_edge_own", "marginal_edge_other"))
+    return persons.assign(own_work_by_status=labels)
 
 
 #: Upper bound on the share of the real donors' stays at the own workplace that give no class

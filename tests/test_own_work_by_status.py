@@ -18,7 +18,7 @@ def test_recipient_status_and_realised_plan(exclude_rbw_legs):
             "source_H_ID": [1, 1, 2, 3, 4, 5, 1, 1],
             "source_P_ID": [11, 11, 21, 13, 14, 15, 11, 11],
             "member_imputed": [False, True, False, False, False, False, False, False],
-            "ST_WOTAG": [3, 2, 2, 3, 3, 3, 7, 7],
+            "kernwo": [2, 2, 2, 2, 2, 2, 4, 4],
             "employment_status": [
                 "vollzeit", "teilzeit", "vollzeit", "teilzeit",
                 "nicht_erwerbstaetig", "teilzeit", "geringfuegig", "in_ausbildung",
@@ -42,7 +42,7 @@ def test_recipient_status_and_realised_plan(exclude_rbw_legs):
 
     assert result["own_work_by_status"].tolist() == [
         "full_time_own", "part_time_own", "other", "other", "other",
-        "other" if exclude_rbw_legs else "part_time_own", "marginal_own", "apprentice_own",
+        "other" if exclude_rbw_legs else "part_time_own", "marginal_core_own", "apprentice_own",
     ]
     pd.testing.assert_frame_equal(result.drop(columns="own_work_by_status"), persons)
 
@@ -126,7 +126,7 @@ def test_both_seed_loaders_keep_the_same_marker(tmp_path, control_entries, exclu
     on_seeds = load_seeds(control_entries)
     own_label = "other" if exclude_rbw_legs else "full_time_own"
     expected = ["other", "other", own_label, own_label,
-                "apprentice_own", "apprentice_own", "other", "other", "marginal_own"]
+                "apprentice_own", "apprentice_own", "other", "other", "marginal_edge_own"]
     labels = ["own_work_by_status", "student_education_18_29"]
     apprentice_profiles = [
         ("apprentice_own", "apprentice_edu"), ("apprentice_own", "apprentice_noedu"),
@@ -141,3 +141,21 @@ def test_both_seed_loaders_keep_the_same_marker(tmp_path, control_entries, exclu
     keys_and_labels = ["H_ID", "P_ID", *labels]
     pd.testing.assert_frame_equal(legacy[keys_and_labels], projected[keys_and_labels])
     assert legacy.loc[legacy["member_imputed"], "own_work_by_status"].tolist() == [own_label]
+
+
+def test_marginal_calendar_uses_the_same_diary_as_the_own_work_flag():
+    persons = pd.DataFrame({
+        "H_ID": [1, 2, 3, 4, 5], "P_ID": 1, "source_H_ID": [1, 2, 3, 4, 2],
+        "source_P_ID": 1, "kernwo": [1, 2, 3, 2, 4], "employment_status": "geringfuegig",
+        "work_by_employment": ["employed_work", "employed_nowork", "employed_nowork",
+                               "employed_work", "employed_nowork"],
+    })
+    trips = pd.DataFrame({"H_ID": [1, 4], "P_ID": 1, "W_ZWECK": 1})
+    classify = participation.derive_own_work_by_status_seed
+    result = classify(persons, trips, exclude_rbw_legs=False)
+    assert result.own_work_by_status.tolist() == [
+        "marginal_edge_own", "marginal_core_other", "marginal_edge_other",
+        "marginal_core_own", "marginal_core_other"]
+    persons.loc[4, "source_H_ID"] = 5
+    with pytest.raises(ValueError, match="kernwo"):
+        classify(persons, trips, exclude_rbw_legs=False)

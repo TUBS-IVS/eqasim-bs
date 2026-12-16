@@ -15,8 +15,11 @@ from tests.test_popsim_employment_level import EMPLOYED, _cells, _controls_df, _
 
 NAME = "own_work_by_status"
 KEY = "braunschweig.population.popsim.own_work_by_status_kreis_control"
-LABELS = ("full_time_own", "part_time_own", "marginal_own", "apprentice_own", "other")
-COLUMNS = [f"{NAME}_{label}_KREIS" for label in LABELS]
+SOURCE = ("full_time_own", "part_time_own", "marginal_own", "apprentice_own", "other")
+BASE = ("full_time_own", "part_time_own", "marginal_core_own", "apprentice_own", "other")
+LABELS = (*BASE, "marginal_edge_own", "marginal_core_other", "marginal_edge_other")
+COLUMNS = [f"{NAME}_{label}_KREIS" for label in BASE]
+FIELDS = [f"{NAME}_{label}_KREIS" for label in LABELS]
 WORK = "work_by_employment_employed_work_KREIS"
 STATUS_COLUMNS = [f"employment_status_{status}_KREIS" for status in
                   ("vollzeit", "teilzeit", "geringfuegig", "in_ausbildung")]
@@ -40,15 +43,15 @@ def test_soft_partition_on_eligible_persons_only():
         controls_source="catalog", seed="mid", tiers=("tier0", "tier3"),
         kreis_control_names=tuple(e.name for e in active))
     fields = spec.loc[spec.control_field.str.startswith(NAME + "_"), "control_field"]
-    assert fields.tolist() == COLUMNS
+    assert fields.tolist() == FIELDS
     assert {control_spec.importance_group_for_field(c) for c in fields} == {"kreis_soft"}
     group, = (g for g in control_groups.CONTROL_GROUPS if g.name == NAME)
     assert group.exhaustive
-    seed = pd.DataFrame({"HP_ALTER": [13, 14, 30, 60, 25, 50], NAME: ["other", *LABELS]})
+    seed = pd.DataFrame({"HP_ALTER": [13, 14, 30, 60, 25, 50, 25, 25, 25], NAME: ["other", *LABELS]})
     hits, eligible = control_groups.seed_group_hits(
         group, spec, seed, f"{control_spec.HH_TOTAL_CENSUS_COLUMN}_ZENSUS100m_target")
-    assert hits.tolist() == [0, 1, 1, 1, 1, 1]
-    assert eligible.tolist() == [False, True, True, True, True, True]
+    assert hits.tolist() == [0] + [1] * 8
+    assert eligible.tolist() == [False] + [True] * 8
 
 
 def test_requires_broad_work_even_without_student_work():
@@ -86,16 +89,16 @@ def test_target_rounding_and_split(tmp_path):
     entry = next(e for e in kac.REGISTRY if e.name == NAME)
     path = tmp_path / "braunschweig/targets/target2026_own_work_by_status_by_kreis.csv"
     path.parent.mkdir(parents=True)
-    path.write_text(f"ars5,{','.join(LABELS)}\n03101,.378,.108,.045,.0225,.4465\n"
+    path.write_text(f"ars5,{','.join(SOURCE)}\n03101,.378,.108,.045,.0225,.4465\n"
                     "Gesamt,.3,.1,.04,.02,.54\n")
     shares = kac.load_kreis_target(tmp_path, entry, expected_ars5=["03101"])
     counts = kac.attribute_kreis_count_table(entry, shares, {"03101": 100.5})
-    assert counts.iloc[0, 1:].tolist() == [38, 11, 4, 2, 45]
+    assert counts.iloc[0, 1:].tolist() == [38, 11, 4, 2, 45, 0, 0, 0]
     settings = stage.KreisConsistencySettings("universe", True, "zensus", 0.05, 1000)
     cells = pd.DataFrame({f"{s}_AGE_{age}": [0., 0.] for s in "MF" for age in range(101)})
     cells["F_AGE_14"], cells["F_AGE_13"] = [25., 75.], [50., 0.]
     prepared = settings.prepare_cells(cells, [entry], [])
-    for column in COLUMNS:
+    for column in FIELDS:
         assert prepared[settings.apportion_map[column]].tolist() == [25., 75.]
 
 
@@ -104,7 +107,7 @@ def test_invalid_shares_cannot_become_a_regional_fallback_or_round_to_zero(tmp_p
     entry = next(e for e in kac.REGISTRY if e.name == NAME)
     path = tmp_path / entry.target_csv_relpath
     path.parent.mkdir(parents=True)
-    path.write_text(f"ars5,{','.join(LABELS)}\n03101,{row}\nGesamt,.3,.1,.04,.02,.54\n")
+    path.write_text(f"ars5,{','.join(SOURCE)}\n03101,{row}\nGesamt,.3,.1,.04,.02,.54\n")
     with pytest.raises(ValueError, match="03101"):
         kac.load_kreis_target(tmp_path, entry)
 
@@ -164,11 +167,11 @@ def test_zero_employed_work_base_cannot_be_scaled_up():
 
 def test_stale_three_cell_batch_is_rejected():
     stale = _part().drop(columns=COLUMNS[2:4])
-    with pytest.raises(ValueError, match="marginal_own.*apprentice_own"):
+    with pytest.raises(ValueError, match="marginal_core_own.*apprentice_own"):
         employment_level.follow_own_work_by_status(stale, stale)
 
 
-def _batch(root, toggle, *, ineligible_label=None, bridge=0.8):
+def _batch(root, toggle, *, ineligible_label=None, bridge=0.8, labels=LABELS):
     active = stage.active_kreis_entries(KreisToggleContext({KEY: toggle}), "mid")
     families = ("employment_status", "work_by_employment", "work_time_class", NAME)
     entries = [e for e in active if e.name in families]
@@ -179,11 +182,11 @@ def _batch(root, toggle, *, ineligible_label=None, bridge=0.8):
     values = {**_UNEQUAL, "employment_status_nicht_erwerbstaetig": 50.,
               "work_time_class_early": 5., "work_time_class_late": 4.,
               "work_time_class_evening": 2., "work_time_class_other": 189.}
-    seed = pd.DataFrame({"H_ID": 1, "P_ID": range(1, 6),
-                         "HP_ALTER": [13 if label == ineligible_label else 25 for label in LABELS]})
+    seed = pd.DataFrame({"H_ID": 1, "P_ID": range(1, len(labels) + 1),
+                         "HP_ALTER": [13 if label == ineligible_label else 25 for label in labels]})
     if NAME in {e.name for e in entries}:
-        values.update({f"{NAME}_{label}": n for label, n in zip(LABELS, [40., 10., 4., 3., 143.])})
-        seed[NAME] = LABELS
+        values.update({f"{NAME}_{label}": n for label, n in zip(LABELS, [40., 10., 4., 3., 143., 0., 0., 0.])})
+        seed[NAME] = labels
     table = pd.DataFrame({"ARS_kreis": ["03101", "03158"],
                           **{c: values.get(c, 100.) for cols in mapping.values() for c in cols}})
     batch_folders.assemble_batch_folder(
@@ -197,20 +200,20 @@ def test_batch_preserves_existing_targets_after_final_reconciliation(tmp_path):
     off = _batch(tmp_path / "off", "off")
     on = _batch(tmp_path / "on", "on")
     # Employed levels of 100 become 24 and 40, including 60% with work.
-    assert on.loc[0, COLUMNS].tolist() == pytest.approx([9.6, 2.4, .96, .72, 186.32])
-    assert on.loc[1, COLUMNS].tolist() == pytest.approx([16., 4., 1.6, 1.2, 177.2])
-    pd.testing.assert_frame_equal(off, on.drop(columns=COLUMNS), check_exact=True)
+    assert on.loc[0, FIELDS].tolist() == pytest.approx([9.6, 2.4, .48, .72, 184.88, .48, .72, .72])
+    assert on.loc[1, FIELDS].tolist() == pytest.approx([16., 4., .8, 1.2, 174.8, .8, 1.2, 1.2])
+    pd.testing.assert_frame_equal(off, on.drop(columns=FIELDS), check_exact=True)
     off_root, on_root = tmp_path / "off", tmp_path / "on"
     off_spec, on_spec = [pd.read_csv(root / "configs/controls.csv") for root in (off_root, on_root)]
-    own_fields = on_spec["control_field"].isin(COLUMNS)
-    assert on_spec.loc[own_fields, "control_field"].tolist() == COLUMNS
+    own_fields = on_spec["control_field"].isin(FIELDS)
+    assert on_spec.loc[own_fields, "control_field"].tolist() == FIELDS
     pd.testing.assert_frame_equal(off_spec, on_spec.loc[~own_fields].reset_index(drop=True), check_exact=True)
     off_seed, on_seed = [pd.read_csv(root / "data/seed_persons.csv") for root in (off_root, on_root)]
     pd.testing.assert_frame_equal(off_seed, on_seed.drop(columns=NAME), check_exact=True)
 
 
 def test_off_keeps_original_batch(tmp_path):
-    _batch(tmp_path, "off")
+    _batch(tmp_path, "off", labels=SOURCE)
     # The same fixture run against b81686ebd. Normalise platform line endings only.
     baseline = {
         "configs/controls.csv": "2d90df47d07f4d7eb84d26e786b1eb3d128b20f4f2caffe7a587ec346c5a480e",
@@ -223,8 +226,18 @@ def test_off_keeps_original_batch(tmp_path):
 
 
 @pytest.mark.parametrize("bridge", [None, 0.8])
-@pytest.mark.parametrize("label", LABELS[:-1])
+@pytest.mark.parametrize("label", LABELS)
 def test_positive_target_without_eligible_donor_aborts_before_writing(tmp_path, bridge, label):
     with pytest.raises(ValueError, match=f"{label}.*without an eligible donor"):
         _batch(tmp_path, "on", ineligible_label=label, bridge=bridge)
     assert not (tmp_path / "data/control_totals_KREIS.csv").exists()
+
+
+def test_calendar_share_uses_all_marginal_diaries_and_preserves_the_original_totals(tmp_path):
+    labels = (*LABELS, "marginal_core_other")
+    row = _batch(tmp_path, "on", labels=labels).iloc[0]
+    core, edge, core_other, edge_other = row[FIELDS].iloc[[2, 5, 6, 7]]
+    assert core + edge == pytest.approx(.96)
+    assert core + core_other == pytest.approx(.60 * row[STATUS_COLUMNS[2]])
+    assert core / (core + core_other) == pytest.approx(edge / (edge + edge_other))
+    assert row[FIELDS].sum() == pytest.approx(200.)
