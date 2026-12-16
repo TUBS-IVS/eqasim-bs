@@ -22,6 +22,7 @@ import yaml
 if __name__ == "__main__":
     sys.path.insert(0, str(Path.cwd()))
 
+from braunschweig.analysis.population_validation.control_acceptance import meets_target
 from braunschweig.analysis.synthesis import home_office_archive as archive
 from braunschweig.analysis.synthesis.home_office_own_work import CORE, DAY, LEGACY, PRE, STATUS_14PLUS, WEIGHTS
 from braunschweig.calibration.srv_distance_targets import ZGB_KREISE
@@ -37,6 +38,8 @@ FIELDS = tuple(f"{CONTROL}_{label}_KREIS" for label in (
 SIGNATURES = (set(), set(FIELDS[:2] + FIELDS[-1:]), set(FIELDS))
 N_BATCHES = 60
 N_PARTS = 173
+N_SHARED_FIT_CELLS = 536
+N_HARD_FIT_CELLS = 320
 WORK_DIR = Path("eqasim-data/popsim_work_allfeat_opt")
 SEED = "data/seed_persons.csv"
 SPEC = "configs/controls.csv"
@@ -93,9 +96,13 @@ def work_dir(root):
     return root / "eqasim-bs" / stage(pipeline(root), INITIAL[0])["config"][archive.POPSIM + "work_dir"]
 
 
-def common_seed_digest(path, expected, arm):
+def seed_digests(path, expected, arm):
     digest = hashlib.sha256()
     labels = {field.removeprefix(f"{CONTROL}_").removesuffix("_KREIS") for field in expected}
+    # Hash one collapsed label per CSV row in the same order as the common seed values.
+    assignments = hashlib.sha256()
+    collapsed = {label: ("other" if label in {"marginal_own", "apprentice_own"} else label).encode("ascii") + b"\n"
+                 for label in labels}
     with path.open(encoding="utf-8", newline="") as stream:
         rows = csv.reader(stream, strict=True)
         header = next(rows, [])
@@ -109,9 +116,11 @@ def common_seed_digest(path, expected, arm):
         for row in rows:
             require(len(row) == width, f"Arm {arm}: malformed person seed row {rows.line_num}")
             if own is not None:
-                require(row.pop(own) in labels, f"Arm {arm}: unexpected seed label at row {rows.line_num}")
+                label = row.pop(own)
+                require(label in collapsed, f"Arm {arm}: unexpected seed label at row {rows.line_num}")
+                assignments.update(collapsed[label])
             digest.update((json.dumps(row, ensure_ascii=False) + "\n").encode("utf-8"))
-    return digest.hexdigest()
+    return digest.hexdigest(), assignments.hexdigest()
 
 
 def read_solve(quality, arm):
@@ -155,18 +164,20 @@ def read_solve(quality, arm):
         raise ValueError(f"Arm {arm}: actual solve targets differ from the audited parts") from error
     require(len(parts) == N_PARTS and set(parts.KREIS) == set(ZGB_KREISE)
             and np.isfinite(parts[kreis_fields]).all().all(), f"Arm {arm}: incomplete district targets")
-    return hashes, controls, parts, common_seed_digest(batches[0] / SEED, expected, arm)
+    seed, assignments = seed_digests(batches[0] / SEED, expected, arm)
+    return hashes, controls, parts, seed, assignments
 
 
 def verify_arms(a, b, c=None):
     """Verify the protected quality directories against the actual solve files."""
     baseline = read_solve(a, "A")
     previous = read_solve(b, "B")
-    hashes, controls, parts, seed = baseline
+    hashes, controls, parts, seed, _ = baseline
     runs = [("B", previous)]
-    if c is not None:
-        runs.append(("C", read_solve(c, "C")))
-    for arm, (new_hashes, new_controls, new_parts, new_seed) in runs:
+    current = read_solve(c, "C") if c is not None else None
+    if current is not None:
+        runs.append(("C", current))
+    for arm, (new_hashes, new_controls, new_parts, new_seed, _) in runs:
         same_frame(hashes.drop(columns=[SEED, SPEC]), new_hashes[hashes.columns].drop(columns=[SEED, SPEC]),
                    f"Arm {arm}: shared household, geography, settings or grid inputs differ")
         same_frame(controls, new_controls.loc[~new_controls.control_field.isin(own_fields(new_controls.control_field))]
@@ -174,8 +185,9 @@ def verify_arms(a, b, c=None):
         same_frame(parts, new_parts.drop(columns=sorted(own_fields(new_parts))),
                    f"Arm {arm}: shared district-part targets differ")
         require(seed == new_seed, f"Arm {arm}: shared person seed values differ")
-    if c is not None:
-        verify_partition(b, c, previous[2], runs[-1][1][2])
+    if current is not None:
+        require(previous[-1] == current[-1], "B/C: existing own-workplace seed assignments changed")
+        verify_partition(b, c, previous[2], current[2])
 
 
 def verify_partition(b, c, old_parts, new_parts):
@@ -334,6 +346,7 @@ def verify_reference(path, old_root):
 def fit_checks(solves):
     """Use the prior fit() checks without exporting district control values."""
     checks = {}
+    hard_failures = []
     for arm, root in solves.items():
         fit = pd.read_csv(root / "quality/control_fit.csv", dtype={"ars5": str})
         active = fit.loc[fit.active.eq(True)].set_index(["ars5", "control", "category"], verify_integrity=True)
@@ -344,6 +357,14 @@ def fit_checks(solves):
                 and active.meets_target.isin([True, False]).all() and active.realised_share.notna().all(),
                 f"Arm {arm}: incomplete control fit for the actual solve")
         shared = active.loc[~own, ["tier", "meets_target"]].sort_index()
+        hard = active.loc[~own & active.tier.eq("hard")]
+        require(len(shared) == N_SHARED_FIT_CELLS and len(hard) == N_HARD_FIT_CELLS,
+                f"Arm {arm}: expected {N_SHARED_FIT_CELLS} shared and {N_HARD_FIT_CELLS} hard controls, "
+                f"found {len(shared)} shared and {len(hard)} hard")
+        hard_misses = sum(not (row.meets_target and meets_target(row.realised_share, row.target_share))
+                          for row in hard.itertuples(index=False))
+        if hard_misses:
+            hard_failures.append(f"Arm {arm}: {hard_misses} of {N_HARD_FIT_CELLS} hard controls failed")
         if arm == "A":
             baseline = shared
         require(shared.tier.equals(baseline.tier), f"Arm {arm}: shared fit checks changed")
@@ -353,6 +374,7 @@ def fit_checks(solves):
                        "new_hard_misses_vs_A": int((lost & shared.tier.eq("hard")).sum()),
                        "new_shared_passes_vs_A": int(gained.sum()), "own_cells": int(own.sum()),
                        "own_cells_meeting_target": int(active.loc[own, "meets_target"].sum())}
+    require(not hard_failures, "Decision blocked by hard-control misses. " + ". ".join(hard_failures))
     return checks
 
 
