@@ -1303,6 +1303,8 @@ def test_configure_rejects_invalid_redraw_and_station_counts(key, bad):
                 return bad
             if name in ("cordon_enabled", "braunschweig.incommuters.pt_connection_check.enabled"):
                 return True
+            if name == "braunschweig.incommuters.home_by_workplace_distance_enabled":
+                return False      # this stub forgets the declared real homes the switch needs
             return args[0] if args else None
 
         def stage(self, *args, **kwargs):
@@ -2049,6 +2051,7 @@ def test_too_many_real_origin_drivers_without_an_outside_time_raise_with_both_co
 def test_the_stage_requests_the_network_with_the_connection_check_off(model, requested):
     from braunschweig.synthesis import incommuter_pt_connections, incommuters  # noqa: PLC0415
     overrides = {"cordon_enabled": True, "cordon_incommuter_real_origin": False,
+                 incommuters.KEY_HOME_CHOICE_ENABLED: False,      # needs the real homes
                  incommuter_pt_connections.KEY_ENABLED: False, incommuters.KEY_GATE_TIME_MODEL: model}
     stages = []
 
@@ -2093,6 +2096,7 @@ def _execute_with_the_network(monkeypatch, tmp_path, **config):
     ctx = ConfigContext({
         "cordon_enabled": True, "random_seed": 1234, "data_path": "unused", "sampling_rate": 0.01,
         "braunschweig.political_prefix": ["03101"], "cordon_incommuter_real_origin": False,
+        incommuters.KEY_HOME_CHOICE_ENABLED: False,      # needs the real homes
         "cordon_incommuter_mode_balance": False, "cordon_incommuter_mode_reference_by_bundesland": False,
         incommuters._pt_connections.KEY_ENABLED: False, "cordon_network_buffer_fraction": 0.0,
         # the classes of the commuters from outside (ADR-0219) need the resident shares; tested in

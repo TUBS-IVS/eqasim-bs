@@ -161,3 +161,56 @@ def test_real_table_loads_and_draws():
                                   buffer_m=weights.source_buffer_m)
     assert in_ring.all()
     assert counts["official"] + counts["fitted"] == n
+
+
+# -- the share of homes drawn without table rows is the sign of a broken key --------------------------------------------
+
+_LIMIT = "braunschweig.incommuters.home_rule_only_max_share"
+
+
+def _draw_with_rule_only(n_table, n_rule, n_far=0, rule_kreis="03155", **kwargs):
+    """``n_table`` persons with table rows, ``n_rule`` without (an unknown workplace key), ``n_far`` outside the ring."""
+    gemeinden = _gemeinden([_gem("03155", "03155001", 1000, 10000), _gem("03102", "03102000", 1000, 20000),
+                            _gem("15999", "15999001", 1000, 1.0e6)])
+    n = n_table + n_rule + n_far
+    return draw_homes(["03155"] * n_table + [rule_kreis] * n_rule + ["15999"] * n_far,
+                      ["03101000"] * n_table + ["03151999"] * n_rule + ["03101000"] * n_far, np.zeros(n), np.zeros(n),
+                      gemeinden, REGION, RING_M, _weights([("03101000", "03155001", 1.0, "official")]),
+                      np.random.default_rng(0), **kwargs)[3]
+
+
+def _warnings(caplog):
+    return [r.getMessage() for r in caplog.records if r.levelname == "WARNING"]
+
+
+def test_the_rule_only_share_warns_above_five_percent_and_raises_above_the_limit(caplog):
+    with caplog.at_level("INFO"):
+        _draw_with_rule_only(95, 5, max_rule_only_share=0.25)
+    assert not _warnings(caplog)
+    _draw_with_rule_only(94, 6, max_rule_only_share=0.25)
+    assert len(_warnings(caplog)) == 1 and "6/100 (6.0%)" in _warnings(caplog)[0]
+    assert _draw_with_rule_only(75, 25, max_rule_only_share=0.25)["rule_only"] == 25
+    with pytest.raises(RuntimeError, match=r"26/100.*" + _LIMIT):
+        _draw_with_rule_only(74, 26, max_rule_only_share=0.25)
+    assert _draw_with_rule_only(74, 26)["rule_only"] == 26      # no limit given
+
+
+def test_persons_without_a_ring_gemeinde_do_not_dilute_the_rule_only_share(caplog):
+    # 30 of 1000 persons are 3 %, but 30 of the 100 with a Gemeinde in the ring are 30 %.
+    with pytest.raises(RuntimeError, match="30/100"):
+        _draw_with_rule_only(70, 30, n_far=900, max_rule_only_share=0.25)
+    caplog.clear()
+    with caplog.at_level("INFO"):
+        assert _draw_with_rule_only(0, 0, n_far=200, max_rule_only_share=0.25)["far"] == 200
+    assert not _warnings(caplog) and any("far" in r.getMessage() and "200/200" in r.getMessage() for r in caplog.records)
+
+
+def test_the_limit_spares_small_samples_and_home_kreise_the_table_cannot_cover(caplog):
+    assert _draw_with_rule_only(10, 89, max_rule_only_share=0.25)["rule_only"] == 89       # 99 persons: no rate yet
+    # A region cut to some of its Kreise: 03102 is a workplace Kreis of the table, so it has no rows as a home Kreis.
+    spared = dict(rule_kreis="03102", max_rule_only_share=0.25, kreise_without_rows={"03102"})
+    caplog.clear()
+    assert _draw_with_rule_only(100, 200, **spared)["rule_only"] == 200
+    assert len(_warnings(caplog)) == 1                          # spared from the error, still reported
+    with pytest.raises(RuntimeError, match="200/300"):
+        _draw_with_rule_only(100, 200, **{**spared, "kreise_without_rows": {"03103"}})

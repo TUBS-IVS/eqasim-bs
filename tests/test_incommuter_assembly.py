@@ -12,7 +12,7 @@ REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
 
 from braunschweig.synthesis.incommuters import (  # noqa: E402
-    _agent_times, build_incommuter_frames)
+    _agent_times, _workplace_ags8, build_incommuter_frames)
 from braunschweig.data.cordon.gate_entry import gate_entry_time_s  # noqa: E402
 from braunschweig.data.cordon.plans import extract_commute_times  # noqa: E402
 from tests import incommuter_home_choice_fixture as home_choice  # noqa: E402
@@ -507,3 +507,27 @@ def test_a_region_without_any_table_row_uses_the_rule_only(tmp_path):
 def test_the_home_choice_needs_real_homes_and_its_own_seed(tmp_path, missing):
     with pytest.raises(ValueError, match="origin_weights"):
         home_choice.frames(**{**_on(tmp_path), **missing})
+
+
+def test_the_municipality_key_of_a_landkreis_drops_the_association_block():
+    # Keys of Landkreise: the digits 6 to 9 name the association and the last three the Gemeinde, both not zero, so a
+    # wrong slice shows; the key of a kreisfreie Stadt (zeros only) would hide it.
+    work = pd.DataFrame({"location_id": ["a", "b", "c"],
+                         "commune_id": ["031510009009", "031545402008", "03151009"]})
+    assert _workplace_ags8(["b", "a", "c", "a"], work).tolist() == ["03154008", "03151009", "03151009", "03151009"]
+
+
+def test_workplace_keys_the_table_does_not_know_stop_the_stage(tmp_path):
+    # A drifted key format: the workplaces exist, the table has no row for their Gemeinde.
+    work = home_choice.workplaces(("03101000", "03102000")).assign(commune_id=["03101000", "031020009009"])
+    flows = (("03241", "03101", 1000), ("03241", "03102", 1000), ("09162", "03101", 4000))
+    with pytest.raises(RuntimeError, match="home_rule_only_max_share"):
+        home_choice.frames(flows=flows, zgb_work=work, **_on(tmp_path))
+    frames = home_choice.frames(flows=flows, zgb_work=work, home_rule_only_max_share=0.5, **_on(tmp_path))
+    assert frames["home_choice"]["rule_only"] == 100
+
+
+def test_a_region_cut_to_one_kreis_may_have_most_homes_in_its_former_neighbours(tmp_path):
+    frames = home_choice.frames(flows=(("03241", "03101", 1000), ("03102", "03101", 3000)), zgb_kreise={"03101"},
+                                **_on(tmp_path))
+    assert (frames["home_choice"]["rule_only"], frames["home_choice"]["official"] > 0) == (300, True)

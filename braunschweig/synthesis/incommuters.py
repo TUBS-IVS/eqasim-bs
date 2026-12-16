@@ -222,6 +222,7 @@ KEY_GATE_FACILITY_LINKS_ENABLED = "cordon_gate_facility_links_enabled"
 #: (``braunschweig.data.cordon.incommuter_home_choice``, ADR-0261). Needs ``cordon_incommuter_real_origin``. Off: the
 #: home by population alone and the gate from the home Kreis, the frames as before the switch.
 KEY_HOME_CHOICE_ENABLED = "braunschweig.incommuters.home_by_workplace_distance_enabled"
+DEFAULT_HOME_CHOICE_ENABLED = True
 #: The weight table of the home choice, relative to ``data_path`` (an absolute path is kept).
 KEY_ORIGIN_WEIGHTS_PATH = "braunschweig.incommuters.origin_weights_path"
 DEFAULT_ORIGIN_WEIGHTS_PATH = "braunschweig/pendler/incommuter_origin_weights_2024.csv"
@@ -271,6 +272,17 @@ def validate_home_gate_work_slope_per_km(value) -> float:
     if isinstance(value, bool) or not np.isfinite(slope) or slope >= 0.0:
         raise ValueError(f"{KEY_HOME_GATE_WORK_SLOPE_PER_KM} must be a finite number < 0 (per km), got {value!r}")
     return slope
+
+
+def validate_home_rule_only_max_share(value) -> float:
+    """``incommuter_home_choice.KEY_RULE_ONLY_MAX_SHARE`` as a float: a share in (0, 1], else ValueError."""
+    try:
+        share = float(value)
+    except (TypeError, ValueError):
+        share = float("nan")
+    if isinstance(value, bool) or not 0.0 < share <= 1.0:
+        raise ValueError(f"{_home_choice.KEY_RULE_ONLY_MAX_SHARE} must be a share in (0, 1], got {value!r}")
+    return share
 
 
 def validate_gate_time_model(value) -> str:
@@ -659,7 +671,8 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
                             night_max_unplaced_share=_night_return.DEFAULT_MAX_UNPLACED_SHARE,
                             kba_bev_only=True, day_reference=None, day_seed=None,
                             origin_weights=None, gate_beta=DEFAULT_HOME_GATE_WORK_SLOPE_PER_KM,
-                            gate_capacity_exponent=1.0, home_random_seed=None):
+                            gate_capacity_exponent=1.0, home_random_seed=None,
+                            home_rule_only_max_share=_home_choice.DEFAULT_RULE_ONLY_MAX_SHARE):
     """Assemble every in-commuter frame.
 
     Returns a dict with keys persons, trips, activities, locations, vehicles,
@@ -843,7 +856,8 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
     workplace (:func:`_workplace_ags8`), and its entry gate from home and workplace with ``gate_beta`` (the slope per
     km of the way home - gate - workplace, :data:`KEY_HOME_GATE_WORK_SLOPE_PER_KM`) and ``gate_capacity_exponent``
     (the exponent of the gate stage). Every later step sees that gate. FALLBACK: an agent without a Gemeinde in the
-    ring keeps the gate drawn from its Kreis, with the slope of the gate stage. Homes and gates come from
+    ring keeps the gate drawn from its Kreis, with the slope of the gate stage. More than ``home_rule_only_max_share``
+    of the homes without rows of the weight table raise (``incommuter_home_choice.draw_homes``). Homes and gates come from
     their own generator; the Kreis gates and the workplaces are the same with and without. The frames carry the
     counts of ``incommuter_home_choice.draw_homes`` and ``detour_share_above_1_5`` (:func:`_detour_share`) under
     ``home_choice``; they cover all registered employees, also those the day rates later keep from travelling.
@@ -946,7 +960,10 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
         origin_x, origin_y, has_origin, home_choice = _home_choice.draw_homes(
             orig_ars, _workplace_ags8(work_location_ids, zgb_work), work_x, work_y, gemeinden, zgb_polygon,
             source_buffer_m, _weights_for_region(origin_weights, zgb_kreise, gemeinden, zgb_polygon, source_buffer_m),
-            home_rng)
+            home_rng, max_rule_only_share=home_rule_only_max_share,
+            # The table has no rows for homes inside its own region. A run on part of the region has such homes: the
+            # Kreise it leaves out lie outside then, most of the in-commuters of a single Kreis live there.
+            kreise_without_rows=frozenset(origin_weights.table["dest_ags"].str[:5]))
         gate_ids = np.asarray(gate_ids, dtype=object)
         gate_ids[has_origin] = _home_choice.draw_gates(
             origin_x[has_origin], origin_y[has_origin], work_x[has_origin], work_y[has_origin], gates, gate_beta,
@@ -3043,13 +3060,15 @@ def configure(context):
     context.config("cordon_incommuter_real_origin", True)
     # Home and entry gate from the workplace (ADR-0261). The gate draw has its own slope; the capacity exponent is that
     # of the gate stage (same key and default, owned by braunschweig.synthesis.cordon_gates).
-    if context.config(KEY_HOME_CHOICE_ENABLED, False):
+    if context.config(KEY_HOME_CHOICE_ENABLED, DEFAULT_HOME_CHOICE_ENABLED):
         if not context.config("cordon_incommuter_real_origin"):
             raise ValueError(f"{KEY_HOME_CHOICE_ENABLED} needs cordon_incommuter_real_origin: true (it replaces the draw "
-                             "of the real homes); switch both on or both off")
+                             "of the real homes); without real homes set it to false, it is on by default")
         context.config(KEY_ORIGIN_WEIGHTS_PATH, DEFAULT_ORIGIN_WEIGHTS_PATH)
         validate_home_gate_work_slope_per_km(context.config(KEY_HOME_GATE_WORK_SLOPE_PER_KM,
                                                             DEFAULT_HOME_GATE_WORK_SLOPE_PER_KM))
+        validate_home_rule_only_max_share(context.config(_home_choice.KEY_RULE_ONLY_MAX_SHARE,
+                                                         _home_choice.DEFAULT_RULE_ONLY_MAX_SHARE))
         context.config("cordon_gravity_capacity_exponent", 1.0)
     # Mode balancer (Task B7).  When True, the Mikrozensus-drawn modes are passed through
     # balance_incommuter_modes before the PT station placement step so the global PT count
@@ -3403,7 +3422,9 @@ def execute(context):
         origin_weights=_home_choice.load_weights(_origin_weights_path(context)),
         gate_beta=validate_home_gate_work_slope_per_km(context.config(KEY_HOME_GATE_WORK_SLOPE_PER_KM)),
         gate_capacity_exponent=float(context.config("cordon_gravity_capacity_exponent")),
-        home_random_seed=int(context.config("random_seed"))))
+        home_random_seed=int(context.config("random_seed")),
+        home_rule_only_max_share=validate_home_rule_only_max_share(
+            context.config(_home_choice.KEY_RULE_ONLY_MAX_SHARE))))
     frames = build_incommuter_frames(
         flows=flows,
         zgb_kreise={str(p) for p in context.config("braunschweig.political_prefix")},

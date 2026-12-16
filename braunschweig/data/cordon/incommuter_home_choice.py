@@ -14,6 +14,7 @@ EPSG:25832, in km.
 Fallbacks, counted and logged as primary and fallback rates:
 
 - table draw (primary) versus distance rule only (``rule_only``): the workplace Gemeinde or the home Kreis has no rows;
+  a high share raises (:data:`KEY_RULE_ONLY_MAX_SHARE`);
 - in-ring home (primary) versus ``far``: the Kreis has no Gemeinde in the ring, the caller must place those persons.
 """
 from __future__ import annotations
@@ -34,6 +35,16 @@ _SOURCES = ("official", "fitted")
 _GEMEINDEN_COLUMNS = ("ars5", "gem_ags", "ewz", "geometry")
 # Bounds the persons x candidates matrix of one vectorised draw (about 16 MB of float64).
 _MAX_MATRIX_CELLS = 2_000_000
+
+#: Largest share of homes drawn without table rows, among the persons with a Gemeinde in the ring, before
+#: :func:`draw_homes` raises: workplace or home keys that do not match the table (a changed key format) send their
+#: persons to the distance rule, which still looks plausible. In (0, 1].
+KEY_RULE_ONLY_MAX_SHARE = "braunschweig.incommuters.home_rule_only_max_share"
+DEFAULT_RULE_ONLY_MAX_SHARE = 0.25  # ASSUMPTION: chosen, not sourced
+#: The same share above which the log turns to a warning. ASSUMPTION: the warn rate of the other in-commuter fallbacks.
+RULE_ONLY_WARN_SHARE = 0.05
+#: Fewest persons for which the limit applies. ASSUMPTION: below it a share is no signal; the warning stays.
+RULE_ONLY_LIMIT_MIN_PERSONS = 100
 
 
 @dataclass(frozen=True)
@@ -99,7 +110,12 @@ def _check_equal_length(**arrays) -> int:
 
 
 def _prepare_gemeinden(gemeinden: gpd.GeoDataFrame, zgb_polygon, source_buffer_m: float) -> pd.DataFrame:
-    """Representative points and ring status of every Gemeinde, as the ring rule of ``incommuter_origin_homes``."""
+    """Representative points and ring status of every Gemeinde.
+
+    The ring is that of ``incommuter_origins.incommuter_origin_homes``, the candidates are not: there only a Gemeinde
+    that gets at least one person of the Kreis flow counts, here every Gemeinde in the ring. A Kreis with a small flow
+    whose only ring Gemeinden are small can therefore be far there and have a home in the ring here.
+    """
     missing = [c for c in _GEMEINDEN_COLUMNS if c not in gemeinden.columns]
     if missing:
         raise ValueError("gemeinden lacks columns %s" % missing)
@@ -143,7 +159,9 @@ def _table_groups(weights: OriginWeights, gem: pd.DataFrame) -> dict[tuple[str, 
 
 
 def draw_homes(orig_ars, work_ags, work_x, work_y, gemeinden: gpd.GeoDataFrame, zgb_polygon, source_buffer_m: float,
-               weights: OriginWeights, rng: np.random.Generator, warn_rule_only_share: float = 0.5):
+               weights: OriginWeights, rng: np.random.Generator, *,
+               warn_rule_only_share: float = RULE_ONLY_WARN_SHARE, max_rule_only_share: float | None = None,
+               kreise_without_rows=frozenset()):
     """Draw one in-ring home Gemeinde point per person from the workplace Gemeinde and the home Kreis.
 
     A person whose workplace Gemeinde and home Kreis have rows in the weight table draws a Gemeinde of that Kreis with
@@ -160,7 +178,12 @@ def draw_homes(orig_ars, work_ags, work_x, work_y, gemeinden: gpd.GeoDataFrame, 
         source_buffer_m: ring width; must equal the one the table was built for, else a ``ValueError``.
         weights: result of :func:`load_weights`.
         rng: seeded generator.
-        warn_rule_only_share: ``rule_only`` share of all persons from which the log turns to a warning.
+        warn_rule_only_share: ``rule_only`` share of the persons with a Gemeinde in the ring above which the log turns
+            to a warning.
+        max_rule_only_share: the same share above which the draw raises (:data:`KEY_RULE_ONLY_MAX_SHARE`), from
+            :data:`RULE_ONLY_LIMIT_MIN_PERSONS` persons on; ``None``: no limit.
+        kreise_without_rows: home Kreise the table cannot cover by construction; their persons are left out of the
+            share the limit is compared with, not out of the log.
 
     Returns:
         ``(home_x, home_y, is_in_ring, counts)``. ``counts`` holds persons by outcome: ``official`` and ``fitted``
@@ -168,6 +191,7 @@ def draw_homes(orig_ars, work_ags, work_x, work_y, gemeinden: gpd.GeoDataFrame, 
 
     Raises:
         ValueError: ring mismatch, a table origin missing from ``gemeinden`` or outside the ring, invalid input.
+        RuntimeError: the ``rule_only`` share is above ``max_rule_only_share``.
     """
     if float(source_buffer_m) != float(weights.source_buffer_m):
         raise ValueError("source_buffer_m=%s differs from the %s the weight table was built for; rebuild the table "
@@ -229,20 +253,40 @@ def draw_homes(orig_ars, work_ags, work_x, work_y, gemeinden: gpd.GeoDataFrame, 
         counts["rule_only"] += len(rows)
 
     _log_rates(counts, n, uncovered, warn_rule_only_share)
+    limited = is_in_ring & ~persons["kreis"].isin(set(kreise_without_rows)).to_numpy()
+    is_rule_only = np.zeros(n, dtype=bool)
+    for parts in rule_rows.values():
+        is_rule_only[np.concatenate(parts)] = True
+    _check_rule_only_share(int((is_rule_only & limited).sum()), int(limited.sum()), max_rule_only_share)
     return home_x, home_y, is_in_ring, counts
 
 
 def _log_rates(counts: dict, n: int, uncovered: int, warn_rule_only_share: float) -> None:
-    """Primary (table) versus fallback (rule only, far) rates, CLAUDE.md "Fallback transparency"."""
+    """Primary (table) versus fallback (rule only) among the persons with a Gemeinde in the ring, and the far persons
+    among all, CLAUDE.md "Fallback transparency". The far ones are no part of the first rate: they would dilute it."""
     table = counts["official"] + counts["fitted"]
-    share = lambda k: 100.0 * k / n  # noqa: E731
-    level = logging.WARNING if counts["rule_only"] / n >= warn_rule_only_share else logging.INFO
-    _log.log(level, "[incommuter_homes] table primary %d/%d (%.1f%%; official %d, fitted %d), distance rule only "
-             "(fallback) %d (%.1f%%), far (caller fallback) %d (%.1f%%)", table, n, share(table), counts["official"],
-             counts["fitted"], counts["rule_only"], share(counts["rule_only"]), counts["far"], share(counts["far"]))
+    n_ring = table + counts["rule_only"]
+    if n_ring:
+        level = logging.WARNING if counts["rule_only"] / n_ring > warn_rule_only_share else logging.INFO
+        _log.log(level, "[incommuter_homes] home with a Gemeinde in the ring: table primary %d/%d (%.1f%%; official "
+                 "%d, fitted %d), distance rule only (fallback) %d/%d (%.1f%%)", table, n_ring, 100.0 * table / n_ring,
+                 counts["official"], counts["fitted"], counts["rule_only"], n_ring,
+                 100.0 * counts["rule_only"] / n_ring)
+    _log.info("[incommuter_homes] far, no Gemeinde in the ring (caller fallback) %d/%d (%.1f%%)", counts["far"], n,
+              100.0 * counts["far"] / n)
     if uncovered:
         _log.warning("[incommuter_homes] %d draws came from a Kreis whose ring Gemeinden are not all in the table "
                      "(those Gemeinden get no weight): table and region may differ", uncovered)
+
+
+def _check_rule_only_share(n_rule_only: int, n_ring: int, max_rule_only_share: float | None) -> None:
+    if max_rule_only_share is None or n_ring < RULE_ONLY_LIMIT_MIN_PERSONS:
+        return
+    if n_rule_only / n_ring > max_rule_only_share:
+        raise RuntimeError(
+            f"[incommuter_homes] {n_rule_only}/{n_ring} ({100.0 * n_rule_only / n_ring:.1f}%) homes drawn without rows "
+            f"of the weight table, above {KEY_RULE_ONLY_MAX_SHARE} = {max_rule_only_share}: the keys of workplaces or "
+            "home Kreise no longer match the table (a changed key format, or a table built for another region)")
 
 
 def draw_gates(home_x, home_y, work_x, work_y, gates: gpd.GeoDataFrame, beta: float, capacity_exponent: float,
