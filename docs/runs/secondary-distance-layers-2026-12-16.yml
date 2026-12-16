@@ -1,12 +1,17 @@
 id: secondary-distance-layers-2026-12-16
 date: '2026-12-16'
 repository:
-  commit: 1d69af4b40c86cbe3767249644cd93aa8e04668d
+  commit: 7436b1a63cb62eb48568d1daede78c6ce2e79541
   branch: fix/i748-secondary-distance-layers
   notes: >-
-    verify_stage.py ran with the new settings on this commit and with both settings on ee962842a, with equal
-    results for the new ones. measure_arms.py ran on 721a316e3 (PR 811). Population and
-    cached inputs from ba218477f1af2600a2e4137a7f233a1bf0c7961d.
+    verify_stage.py ran with both settings on this commit; leave_home_by_kreis.csv and
+    straight_line_km_by_region_type.csv are from that run. An earlier run on 1d69af4b4 cut every scaled
+    draw to the routable limit, also escort-type draws that lie above it before scaling (first review
+    round of the pull request). Against that run the former settings give the same result, the three
+    W12 figures of the new settings are equal at four decimals, 34 of the 48 shares of
+    leave_home_by_kreis.csv moved, by at most 0.002, and the desired distance of escort legs rose by
+    0.033 to 0.164 km per home region type; no other desired distance changed. measure_arms.py ran on
+    721a316e3 (PR 811). Population and cached inputs from ba218477f1af2600a2e4137a7f233a1bf0c7961d.
 configuration:
   base: configs/base_bs.yml
   overlays:
