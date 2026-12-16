@@ -306,7 +306,8 @@ def test_the_stage_times_the_drivers_on_the_direct_way_and_reports_the_share(tmp
     # the default surcharge of the 08:00 arrival; 1000 s more from OUTER
     assert travel_s == pytest.approx(1.197 * (800.0 + 1000.0 * outer))
     assert (report["direct"]["n_direct_way"], report["direct"]["n_driving"]) == (200, 200)
-    assert list(pairs.columns[-2:]) == ["direct_time_s", "direct_reason"]
+    assert list(pairs.columns) == incommuters.GATE_TIMES_COLUMNS + [
+        "direct_time_s", "direct_reason", "direct_home_gap_m", "direct_work_gap_m"]
     travel_s, outer, report, pairs = run(**{_DIRECT: False})
     assert (travel_s > 1.197 * (1050.0 + 1000.0 * outer)).all()
     assert "direct" not in report and list(pairs.columns) == incommuters.GATE_TIMES_COLUMNS
@@ -320,6 +321,7 @@ def test_a_sample_without_in_commuters_writes_the_direct_columns_and_a_zero_coun
     assert len(pairs) == 0 and list(pairs.columns) == incommuters.GATE_TIMES_COLUMNS + incommuters.DIRECT_TIME_COLUMNS
     report = json.loads((tmp_path / incommuters.REPORT_FILE).read_text(encoding="utf-8"))["gate_time"]
     assert report["direct"]["n_driving"] == 0 and report["direct"]["fallback_share"] is None
+    assert report["direct"]["n_timed_both_ways"] == 0 and report["direct"]["mean_direct_minutes"] is None
 
 
 def test_the_direct_way_changes_nothing_with_the_rule_of_thumb(tmp_path, monkeypatch):

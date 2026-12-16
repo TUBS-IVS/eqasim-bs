@@ -1971,9 +1971,10 @@ _GT_OUTSIDE_TIME_S = 130.0
 _GT_RING_SPEED_KMH = 60.0     # the ring speed v_ring handed to the builder (execute computes it from the network)
 
 
-def _gt_real_origin_frames(tmp_path, network, max_home_snap_distance_m=None, max_snap_distance_m=500.0, **kwargs):
+def _gt_real_origin_frames(tmp_path, network, max_home_snap_distance_m=None, max_snap_distance_m=500.0,
+                           start_rule="all_entry_end", **kwargs):
     lookup = _gt_lookup(tmp_path, network=network, max_home_snap_distance_m=max_home_snap_distance_m,
-                        max_snap_distance_m=max_snap_distance_m)
+                        max_snap_distance_m=max_snap_distance_m, start_rule=start_rule)
     return _gt_frames({">=10": {"car": 1.0}}, gate_time_lookup=lookup, real_origin=True,
                       home_gap_speed_kmh=_GT_RING_SPEED_KMH,
                       gemeinden=_gemeinden_for_origin_test(), zgb_polygon=_zgb_polygon_for_test(),
@@ -2094,7 +2095,8 @@ def test_a_driver_with_a_real_home_departs_by_the_direct_way_to_work(tmp_path):
     _assert_only_the_home_departure_differs(off, on)
     # the kept pairs: the parts over the gate as before, the unscaled direct time beside them
     assert list(off["gate_times"].columns) == GATE_TIMES_COLUMNS
-    assert list(on["gate_times"].columns) == GATE_TIMES_COLUMNS + ["direct_time_s", "direct_reason"]
+    assert list(on["gate_times"].columns) == GATE_TIMES_COLUMNS + [
+        "direct_time_s", "direct_reason", "direct_home_gap_m", "direct_work_gap_m"]
     pd.testing.assert_frame_equal(on["gate_times"][GATE_TIMES_COLUMNS], off["gate_times"], check_exact=True)
     assert (on["gate_times"]["direct_time_s"] == _GT_DIRECT_TIME_S).all()
     # the primary path: every driver is on the direct way
@@ -2102,6 +2104,10 @@ def test_a_driver_with_a_real_home_departs_by_the_direct_way_to_work(tmp_path):
     direct = on["gate_time"]["direct"]
     assert n == 50 and (direct["n_driving"], direct["n_direct_way"], direct["n_over_the_gate"]) == (n, n, 0)
     assert direct["fallback_share"] == 0.0
+    # both ways in minutes of network time, without factor, surcharge and gaps
+    assert (direct["n_timed_both_ways"], direct["n_longer_than_over_gate"]) == (n, 0)
+    assert direct["mean_direct_minutes"] == pytest.approx(_GT_DIRECT_TIME_S / 60.0)
+    assert direct["mean_over_gate_minutes"] == pytest.approx(1330.0 / 60.0)
     assert "direct" not in off["gate_time"]
 
 
@@ -2121,6 +2127,10 @@ def test_a_direct_way_needs_no_way_over_the_gate(tmp_path):
     expected = _GT_WORK_ARRIVAL_S - (1.5 * _GT_DIRECT_TIME_S + 0.8 * 1.3 * 3600.0 * (1 / 60.0 + 1 / 40.0))
     np.testing.assert_allclose(_first_trips(frames)["departure_time"], expected, atol=1e-6)
     assert (kept["hourly_factor"] == 1.5).all()
+    # the row holds the gaps that were timed, so the departure can be rebuilt from it
+    assert kept["home_gap_m"].isna().all() and kept["work_gap_m"].isna().all()
+    assert (kept[["direct_home_gap_m", "direct_work_gap_m"]] == 800.0).all(axis=None)
+    assert frames["gate_time"]["direct"]["n_timed_both_ways"] == 0
 
 
 def test_a_forced_move_from_public_transport_to_the_car_departs_by_the_direct_way(tmp_path):
@@ -2161,7 +2171,8 @@ def test_drivers_without_a_direct_time_or_without_a_real_home_keep_the_way_over_
     np.testing.assert_array_equal(after[~(real & near)], before[~(real & near)])
     assert (after[real & near] == before[real & near] + 530.0).all()
     assert set(kept.loc[real & ~near, "direct_reason"]) == {"snap_too_far"} and kept.loc[~real, "direct_reason"].isna().all()
-    assert kept.loc[~(real & near), "direct_time_s"].isna().all()
+    without = kept.loc[~(real & near), ["direct_time_s", "direct_home_gap_m", "direct_work_gap_m"]]
+    assert without.isna().all(axis=None)
     direct = on["gate_time"]["direct"]
     assert (direct["n_driving"], direct["n_direct_way"], direct["n_over_the_gate"], direct["n_snap_too_far"],
             direct["n_unreachable"]) == (n_direct + n_over_gate, n_direct, n_over_gate, n_over_gate, 0)
@@ -2173,6 +2184,52 @@ def test_drivers_without_a_direct_time_or_without_a_real_home_keep_the_way_over_
     _mixed_direct_frames(tmp_path, gate_time_max_fallback_share=limit)
     with pytest.raises(RuntimeError, match=f"direct way {n_direct} of .*gate_time_max_fallback_share"):
         _mixed_direct_frames(tmp_path, gate_time_max_fallback_share=limit, direct_home_work_time_enabled=True)
+
+
+@pytest.mark.parametrize("start_rule", ["all_entry_end", None])
+def test_a_direct_way_longer_than_over_a_gate_with_a_known_entry_direction_is_a_warning(tmp_path, monkeypatch, caplog,
+                                                                                        start_rule):
+    from braunschweig.data.cordon import network_times  # noqa: PLC0415
+    # No direct link: the shortest way home -> workplace runs over the gate link, 1330 s. From the end of that link both
+    # ways are equal. Without a start rule the two parts skip the gate link (80 s to its start, 1200 s from its end), so
+    # the direct way is 50 s longer although nothing is wrong: counted, no warning.
+    def run():
+        caplog.clear()
+        with caplog.at_level("INFO"):
+            direct = _gt_real_origin_frames(tmp_path, _GT_HOME_NETWORK, start_rule=start_rule,
+                                            direct_home_work_time_enabled=True)["gate_time"]["direct"]
+        warned = any(r.levelname == "WARNING" and "longer than over the gate" in r.getMessage() for r in caplog.records)
+        return direct, warned
+
+    known = start_rule is not None
+    direct, warned = run()
+    n = direct["n_timed_both_ways"]
+    assert n == 50 and not warned
+    assert (direct["n_longer_than_over_gate"], direct["share_longer_than_over_gate"]) == ((0, 0.0) if known else (n, 1.0))
+    assert (direct["n_entry_end_timed_both_ways"], direct["n_entry_end_longer_than_over_gate"]) == (n if known else 0, 0)
+    # a broken search: 2 s too long is impossible where the entry direction is known
+    search = network_times.GateTimeLookup.evaluate_direct
+    monkeypatch.setattr(network_times.GateTimeLookup, "evaluate_direct",
+                        lambda self, *points: search(self, *points).assign(time_s=lambda f: f["time_s"] + 2.0))
+    direct, warned = run()
+    assert warned is known and direct["n_entry_end_longer_than_over_gate"] == (n if known else 0)
+
+
+def test_without_real_homes_the_direct_way_changes_nothing(monkeypatch, tmp_path):
+    import json  # noqa: PLC0415
+    from braunschweig.synthesis.incommuters import (  # noqa: PLC0415
+        GATE_TIMES_COLUMNS, KEY_DIRECT_HOME_WORK_TIME_ENABLED)
+    off, on = (_gt_frames({">=10": {"pt": 0.5, "car": 0.5}}, gate_time_lookup=_gt_lookup(tmp_path),
+                          direct_home_work_time_enabled=enabled) for enabled in (False, True))
+    _assert_only_the_home_departure_differs(off, on)
+    pd.testing.assert_series_equal(on["trips"]["departure_time"], off["trips"]["departure_time"], check_exact=True)
+    pd.testing.assert_frame_equal(on["gate_times"], off["gate_times"], check_exact=True)
+    assert on["gate_time"] == off["gate_time"]
+    # the stage with cordon_incommuter_real_origin false and the key set
+    _execute_with_the_network(monkeypatch, tmp_path, **{KEY_DIRECT_HOME_WORK_TIME_ENABLED: True})
+    assert list(pd.read_csv(tmp_path / "out" / "incommuter_gate_times.csv").columns) == GATE_TIMES_COLUMNS
+    report = json.loads((tmp_path / "out" / "incommuters_report.json").read_text(encoding="utf-8"))["gate_time"]
+    assert report["n_network"] > 0 and "direct" not in report
 
 
 def test_transit_users_keep_their_departure_and_give_no_direct_rate(tmp_path):
@@ -2420,6 +2477,25 @@ def test_night_day_starts_and_ends_at_the_workplace(night_frames):
     assert site["allocated"] == site["final"] == 2
     assert floors["site_floor_raise"]["evening"]["cells_raised"] == 0
     assert floors["donor_pools"]["evening"] == 2
+
+
+def test_a_night_day_takes_the_direct_way_on_both_trips(tmp_path):
+    # Evening trip home -> work and morning trip work -> home: 800 s each instead of 1330 s over the gate.
+    off, on = (_night_frames(
+        gate_time_lookup=_gt_lookup(tmp_path, network=_with_the_direct_link(_GT_HOME_NETWORK)),
+        work_gap_speed_kmh=_GT_REGION_SPEED_KMH, home_gap_speed_kmh=_GT_RING_SPEED_KMH, real_origin=True,
+        gemeinden=_gemeinden_for_origin_test(), zgb_polygon=_zgb_polygon_for_test(), source_buffer_m=5000.0,
+        direct_home_work_time_enabled=enabled)["floors"] for enabled in (False, True))
+    nights = list(zip(_night_days(off), _night_days(on)))
+    assert len(nights) == 2
+    for (pid, _a, before, _l), (other, _b, after, _m) in nights:
+        assert pid == other and (after["mode"] == "car").all()
+        assert (before["arrival_time"] - before["departure_time"]).tolist() == [1330.0, 1330.0]
+        assert (after["arrival_time"] - after["departure_time"]).tolist() == [800.0, 800.0]
+        evening_before, evening_after = before.iloc[1], after.iloc[1]
+        assert evening_after["following_purpose"] == "work"
+        assert evening_after["arrival_time"] == evening_before["arrival_time"]
+        assert evening_after["departure_time"] == evening_before["departure_time"] + 530.0
 
 
 def test_a_night_day_without_a_fitting_morning_departure_is_counted_and_stops_above_the_limit(caplog):

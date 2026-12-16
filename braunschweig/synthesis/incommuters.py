@@ -265,9 +265,13 @@ GATE_TIMES_COLUMNS = ["person_id", "gate_id", "entry_link_id", "start_rule", "en
                       "realised_district", "work_x", "work_y", "snap_link_id", "final_entry_mode", "time_s", "reason",
                       "gate_x", "gate_y", "home_x", "home_y", "home_snap_link_id", "outside_time_s", "outside_reason",
                       "hourly_factor", "home_gap_m", "work_gap_m"]
-#: Two more columns at the end while the direct way is on (ADR-0262): the unscaled network time home -> workplace and its
-#: reason, empty without a real home. ``time_s`` and ``outside_time_s`` stay the parts over the gate.
-DIRECT_TIME_COLUMNS = ["direct_time_s", "direct_reason"]
+#: More columns at the end while the direct way is on (ADR-0262): the unscaled network time home -> workplace and its
+#: reason, empty without a real home, and the two access gaps timed with it, empty without a direct time. ``time_s``,
+#: ``outside_time_s``, ``home_gap_m`` and ``work_gap_m`` stay those of the parts over the gate.
+DIRECT_TIME_COLUMNS = ["direct_time_s", "direct_reason", "direct_home_gap_m", "direct_work_gap_m"]
+#: Excess (s) of the direct network time over the two parts over the gate from which a driver counts as longer on the
+#: direct way. ASSUMPTION: 1 s, above the rounding of two sums of link times and below any difference that matters.
+DIRECT_LONGER_TOLERANCE_S = 1.0
 
 
 def validate_home_gate_work_slope_per_km(value) -> float:
@@ -1794,8 +1798,9 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
                                    gate_time_details["gap_m"].to_numpy(dtype=float), np.nan),
         }, columns=GATE_TIMES_COLUMNS)
         if direct_details is not None:
-            for column, detail in zip(DIRECT_TIME_COLUMNS, ("time_s", "reason")):
+            for column, detail in zip(DIRECT_TIME_COLUMNS, ("time_s", "reason", "home_gap_m", "work_gap_m")):
                 gate_times[column] = direct_details[detail].to_numpy()
+            gate_times.loc[~has_direct, ["direct_home_gap_m", "direct_work_gap_m"]] = np.nan
         counts = _gate_time_counts(gate_times, mode_arr, real_home, imputed_arrival, timed_hourly_factor,
                                    gate_time_factor=gate_time_factor,
                                    gate_time_hourly_factors=gate_time_hourly_factors,
@@ -1818,9 +1823,10 @@ def _gate_time_counts(gate_times, mode_arr, real_home, imputed_arrival, timed_ho
                       gate_time_hourly_factors, gate_time_max_fallback_share) -> dict:
     """The ``gate_time`` report of the kept pairs (ADR-0217, decision 6): fallback counts of both parts (raising above
     ``gate_time_max_fallback_share``), gaps, hourly factors and start rules; with the direct way on
-    (:data:`DIRECT_TIME_COLUMNS` in the pairs, ADR-0262) also its counts under ``direct``. Both parts over the gate are
-    counted for every driver as without it. Sets ``gate_times["hourly_factor"]`` in place. Works on zero rows (a sample
-    without in-commuters: every count 0, no rate)."""
+    (:data:`DIRECT_TIME_COLUMNS` in the pairs, ADR-0262) also its counts and its comparison with the way over the
+    gate (:func:`_direct_against_gate`) under ``direct``. Both parts over the gate are counted for every driver as
+    without it. Sets ``gate_times["hourly_factor"]`` in place. Works on zero rows (a sample without in-commuters: every
+    count 0, no rate)."""
     n = len(gate_times)
     direct_way = "direct_reason" in gate_times.columns
     # The hourly factor applied: only for a driving agent whose departure was network-timed (a network time in at
@@ -1853,6 +1859,7 @@ def _gate_time_counts(gate_times, mode_arr, real_home, imputed_arrival, timed_ho
         counts["direct"] = check_gate_time_fallback(
             mode_arr, gate_times["direct_reason"], gate_time_max_fallback_share, among=real_home,
             part="departure of drivers with a real home", methods=("direct way", "over the gate"))
+        counts["direct"].update(_direct_against_gate(gate_times, (mode_arr == "car") & real_home))
     # The home -> link gaps timed under the rule, among the driving agents whose home part used the network.
     gaps_m = gate_times.loc[(mode_arr == "car") & gate_times["home_gap_m"].notna().to_numpy(), "home_gap_m"]
     counts["outside"].update(n_home_gap=int(len(gaps_m)),
@@ -1884,6 +1891,42 @@ def _gate_time_counts(gate_times, mode_arr, real_home, imputed_arrival, timed_ho
         n_used_gates - n_both_gates, n_used_gates, n_both_gates, 100.0 * n_both_gates / max(n_used_gates, 1),
         n_both_agents, n, 100.0 * n_both_agents / max(n, 1))
     return counts
+
+
+def _direct_against_gate(gate_times, drivers) -> dict:
+    """The direct network time against the two parts over the gate (unscaled, without gaps) of the agents in the boolean
+    mask ``drivers`` that have a time on both ways (ADR-0262). The share of direct times alone can stay 100 % when a
+    search runs in the wrong direction or on wrong link times; this comparison can show it.
+
+    A direct way cannot be longer than the way over a gate whose entry direction is known (start rule ``entry_end``):
+    both parts meet in one node. From the first such driver the log is a WARNING. Under ``both_ends`` each part takes the
+    nearer end of the gate's link, so together they skip that link, and the direct way over the very same road comes out
+    longer by its travel time: those drivers are counted, but say nothing about the search."""
+    direct_s, inside_s, outside_s = (gate_times[column].to_numpy(dtype=float)
+                                     for column in ("direct_time_s", "time_s", "outside_time_s"))
+    over_gate_s = outside_s + inside_s
+    both = np.asarray(drivers, dtype=bool) & np.isfinite(direct_s) & np.isfinite(over_gate_s)
+    longer = both & (direct_s - over_gate_s > DIRECT_LONGER_TOLERANCE_S)
+    known = (gate_times["start_rule"] == _network_times.ENTRY_END).to_numpy()
+    n, n_longer, n_known, n_known_longer = (int(mask.sum()) for mask in (both, longer, both & known, longer & known))
+    result = {"n_timed_both_ways": n,
+              "mean_direct_minutes": float(direct_s[both].mean() / 60.0) if n else None,
+              "mean_over_gate_minutes": float(over_gate_s[both].mean() / 60.0) if n else None,
+              "n_longer_than_over_gate": n_longer, "share_longer_than_over_gate": n_longer / n if n else None,
+              "n_entry_end_timed_both_ways": n_known, "n_entry_end_longer_than_over_gate": n_known_longer}
+    if not n:
+        logger.info("[incommuters] direct way: no driver with a real home has a time on both ways, no comparison")
+        return result
+    message = (f"[incommuters] direct way of {n} drivers with a real home and a time on both ways: mean "
+               f"{result['mean_direct_minutes']:.1f} min, over the gate {result['mean_over_gate_minutes']:.1f} min "
+               f"(network time); longer than over the gate by more than {DIRECT_LONGER_TOLERANCE_S:g} s: {n_longer} "
+               f"({100.0 * n_longer / n:.1f} %), of them {n_known_longer} of the {n_known} drivers at gates with a known "
+               "entry direction")
+    if n_known_longer:
+        logger.warning("%s, where that is impossible: the direct search or the link times are broken", message)
+    else:
+        logger.info(message)
+    return result
 
 
 def _sample_workplaces(dest_ars, zgb_work, rng):
