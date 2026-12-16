@@ -37,6 +37,10 @@
    "data.od.weighted"
   ],
   [
+   "braunschweig.data.bbsr.regiostar",
+   "synthesis.population.spatial.secondary.locations"
+  ],
+  [
    "braunschweig.data.bosserhof_location_category",
    "braunschweig.synthesis.locations.secondary_candidates"
   ],
@@ -446,6 +450,10 @@
   ],
   [
    "braunschweig.synthesis.day_absence.absence_stage",
+   "braunschweig.synthesis.commute_day.state_stage"
+  ],
+  [
+   "braunschweig.synthesis.day_absence.absence_stage",
    "braunschweig.synthesis.commute_day.trips_day_stage"
   ],
   [
@@ -539,6 +547,10 @@
   [
    "braunschweig.synthesis.shift_days.workplace_places_stage",
    "braunschweig.analysis.synthesis.work_time_classes_vs_srv"
+  ],
+  [
+   "braunschweig.synthesis.shift_days.workplace_places_stage",
+   "braunschweig.synthesis.commute_day.state_stage"
   ],
   [
    "braunschweig.synthesis.shift_days.workplace_places_stage",
@@ -1203,6 +1215,10 @@
   [
    "synthesis.population.sampled",
    "braunschweig.analysis.synthesis.work_time_classes_vs_srv"
+  ],
+  [
+   "synthesis.population.sampled",
+   "braunschweig.synthesis.vehicles.cars.household"
   ],
   [
    "synthesis.population.sampled",

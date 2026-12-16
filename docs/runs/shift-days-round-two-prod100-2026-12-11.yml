@@ -50,7 +50,9 @@ validation:
   result: >-
     Recorded in docs/runs/prod100_i748_joint_20261211b.yml, not repeated here. Point 4 needs a pair of
     runs with the control off and on and was not repeated.
-  artifact: docs/runs/artifacts/prod100-i748-joint-20261211/work_time_classes_acceptance.csv
+  artifact: >-
+    docs/runs/artifacts/prod100-i748-joint-20261211/acceptance_populationsim.csv (points 1 to 3),
+    docs/runs/artifacts/prod100-i748-joint-20261211/work_time_classes_acceptance.csv (points 5 to 8, zero bound, cross-check)
 - metric: Persons the first-departure model would have moved to another work-time class without the class guard
   reference: none (recomputed inside the run, residents with trips before the reporting day is drawn)
   result: >-
@@ -92,7 +94,11 @@ validation:
     expectation is 9 persons, late class at the VW main plant in Wolfsburg (1168 against 1177).
   artifact: docs/runs/artifacts/shift-days-round-two-prod100-2026-12-11/from_outside_floor_sites.csv
 - metric: Residents per shift class at the 18 floor sites after the exchange, against the floors
-  reference: ASSUMPTION (national sector shares applied to single sites, ADR-0225)
+  reference: >-
+    ASSUMPTION (ADR-0225). For 15 sites national sector shares applied to single sites
+    (eqasim-data/data/braunschweig/svb/mikrozensus_shift_work_by_division.csv, sector of each site in
+    eqasim-data/data/braunschweig/svb/shift_site_sectors.csv). For Flachstahl, DEUMU and Europlatinen in
+    Salzgitter site counts (eqasim-data/data/braunschweig/svb/shift_site_shift_shares.csv, share_source=site).
   result: >-
     52 of 54 site and class totals reach the floor. The late class misses it at the VW main plant in
     Wolfsburg (4070 of 4390) and at Klinikum Wolfsburg (135 of 137). Every floor was fully reserved,
