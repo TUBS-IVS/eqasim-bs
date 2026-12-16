@@ -6,8 +6,8 @@ as long as the gap (``synthesis.population.spatial.secondary.rda.calculate_feasi
 lengths drawn independently per leg often violate this. This module repairs a drawn chain without
 the stage: the draws come in as callables, so every function here is deterministic given its
 arguments. The method, the modes and the pass criteria are in
-``docs/superpowers/specs/2026-12-16-secondary-destinations-design.md`` (issue #818); nothing here
-changes a result until the stage calls it with a mode other than ``off``.
+``docs/superpowers/specs/2026-12-16-secondary-destinations-design.md`` (issue #818). The caller is
+the plan builder of the stage (``plans._build_plans_df``), for every mode other than ``off``.
 
 All lengths are metres, all speeds km/h.
 """
@@ -39,6 +39,15 @@ CHAIN_TYPES = ("same_point", "different_ends")
 
 #: Mode classes of a chain, see :func:`mode_class_of`.
 MODE_CLASSES = ("walk", "non_motorised", "motorised", "mixed")
+
+#: Infeasibility (m) up to which a reader counts a repaired chain as feasible: the sums of a clamped
+#: chain can miss exact feasibility by rounding (about 1e-12 m). The repair itself compares with 0.
+FEASIBILITY_TOLERANCE_M = 1e-6
+
+#: Redraws in the first block and in each further block of :func:`repair_chain_in_blocks`. Most
+#: chains need few redraws; the second size bounds the memory. Neither changes a result.
+FIRST_BLOCK_DRAWS = 64
+NEXT_BLOCK_DRAWS = 1024
 
 #: Gap below which both ends count as one point: the solver's own limit for a direct distance.
 SAME_POINT_LIMIT_M = 1.0
@@ -114,6 +123,30 @@ def chain_generator(random_seed: int, person_id, activity_index: int) -> np.rand
     return np.random.RandomState(seed)
 
 
+def _require_repair_settings(mode: str, max_draws: int) -> None:
+    if mode not in _REPAIR_MODES:
+        raise ValueError(f"a chain repair needs mode in {_REPAIR_MODES}, got {mode!r}")
+    if max_draws < 1:
+        raise ValueError(f"max_draws must be at least 1, got {max_draws!r}")
+
+
+def _fit_longest_leg(kept_m: np.ndarray, gap_m: float,
+                     draw_leg_within: Callable[[int, float, float], Optional[float]]) -> Tuple[np.ndarray, str]:
+    """Phase two of :func:`repair_chain` on the kept draw."""
+    leg_index = int(np.argmax(kept_m))
+    lower_m, upper_m = feasible_interval_m(np.delete(kept_m, leg_index), gap_m)
+    value_m = draw_leg_within(leg_index, lower_m, upper_m)
+    repaired = kept_m.copy()
+    if value_m is None:
+        repaired[leg_index] = min(max(kept_m[leg_index], lower_m), upper_m)
+        return repaired, "clamped"
+    if not lower_m <= value_m <= upper_m:
+        raise ValueError(f"draw_leg_within returned {value_m!r} for leg {leg_index}, "
+                         f"outside its interval [{lower_m}, {upper_m}]")
+    repaired[leg_index] = value_m
+    return repaired, "longest_leg"
+
+
 def repair_chain(first_draw_m: np.ndarray, gap_m: float,
                  draw_all: Callable[[], np.ndarray],
                  draw_leg_within: Optional[Callable[[int, float, float], Optional[float]]],
@@ -130,15 +163,13 @@ def repair_chain(first_draw_m: np.ndarray, gap_m: float,
     is asked ONCE from ``draw_leg_within(leg_index, lower_m, upper_m)`` for a value of its own
     layer cell inside :func:`feasible_interval_m` of the other legs. A value gives ``longest_leg``;
     ``None`` (the cell holds none) moves the leg to the nearest interval bound (``clamped``). The
-    result is then feasible. There is no loop in phase two. ``draw_leg_within`` may be ``None`` in
-    mode ``redraw``.
+    result is then feasible up to rounding (:data:`FEASIBILITY_TOLERANCE_M`). There is no loop in
+    phase two. ``draw_leg_within`` may be ``None`` in mode ``redraw``.
 
-    Mode ``off`` is not a repair mode: the stage does not call this function for it.
+    Mode ``off`` is not a repair mode: the stage does not call this function for it. The stage uses
+    :func:`repair_chain_in_blocks`, which gives the same result faster.
     """
-    if mode not in _REPAIR_MODES:
-        raise ValueError(f"repair_chain needs mode in {_REPAIR_MODES}, got {mode!r}")
-    if max_draws < 1:
-        raise ValueError(f"max_draws must be at least 1, got {max_draws!r}")
+    _require_repair_settings(mode, max_draws)
     first = np.asarray(first_draw_m, dtype=float)
     best = first
     best_infeasibility = infeasibility_m(first, gap_m)
@@ -157,19 +188,61 @@ def repair_chain(first_draw_m: np.ndarray, gap_m: float,
 
     if mode == "redraw":
         return best, "left"
+    return _fit_longest_leg(best, gap_m, draw_leg_within)
 
-    leg_index = int(np.argmax(best))
-    lower_m, upper_m = feasible_interval_m(np.delete(best, leg_index), gap_m)
-    value_m = draw_leg_within(leg_index, lower_m, upper_m)
-    repaired = best.copy()
-    if value_m is None:
-        repaired[leg_index] = min(max(best[leg_index], lower_m), upper_m)
-        return repaired, "clamped"
-    if not lower_m <= value_m <= upper_m:
-        raise ValueError(f"draw_leg_within returned {value_m!r} for leg {leg_index}, "
-                         f"outside its interval [{lower_m}, {upper_m}]")
-    repaired[leg_index] = value_m
-    return repaired, "longest_leg"
+
+def _row_infeasibilities_m(distances_m: np.ndarray, gap_m: float) -> np.ndarray:
+    """:func:`infeasibility_m` of every row: the operations of ``calculate_feasibility`` in its order.
+
+    The rows must be C-ordered: numpy then sums each row as ``np.sum`` sums a single draw, bit for bit.
+    """
+    total = distances_m.sum(axis=1)
+    remaining = total[:, np.newaxis] - distances_m
+    longest_leg_m = (distances_m - gap_m - remaining).max(axis=1)
+    return np.maximum(np.maximum(longest_leg_m, gap_m - total), 0.0)
+
+
+def repair_chain_in_blocks(
+        first_draw_m: np.ndarray, gap_m: float,
+        start_redraws: Callable[[], Tuple[np.random.RandomState, Callable[[np.ndarray], np.ndarray]]],
+        draw_leg_within: Optional[Callable[[np.random.RandomState, int, float, float], Optional[float]]],
+        *, mode: str, max_draws: int) -> Tuple[np.ndarray, str]:
+    """:func:`repair_chain` with the redraws taken in blocks: same bytes, outcome and generator state.
+
+    ``start_redraws`` is called once, and only when the first draw is infeasible. It returns the
+    chain's generator and a function that maps uniform numbers (one C-ordered row per redraw, one
+    column per leg) to leg lengths in m. ``RandomState.random_sample`` fills a block row by row, so a
+    row holds the numbers a single redraw would take. ``draw_leg_within`` gets the generator first.
+    """
+    _require_repair_settings(mode, max_draws)
+    best = np.asarray(first_draw_m, dtype=float)
+    best_infeasibility = infeasibility_m(best, gap_m)
+    if best_infeasibility == 0.0:
+        return first_draw_m, "feasible"
+
+    generator, distances_of = start_redraws()
+    n_legs = best.shape[0]
+    n_done = 0
+    while n_done < max_draws:
+        n_draws = min(NEXT_BLOCK_DRAWS if n_done else FIRST_BLOCK_DRAWS, max_draws - n_done)
+        state_before_block = generator.get_state()
+        draws = distances_of(generator.random_sample((n_draws, n_legs)))
+        infeasibilities = _row_infeasibilities_m(draws, gap_m)
+        feasible_rows = np.flatnonzero(infeasibilities == 0.0)
+        if feasible_rows.size:
+            row = int(feasible_rows[0])
+            # Back to where single redraws would have stopped: behind the numbers of this row.
+            generator.set_state(state_before_block)
+            generator.random_sample((row + 1) * n_legs)
+            return draws[row].copy(), "redraw"
+        row = int(np.argmin(infeasibilities))  # the first of equal minima
+        if infeasibilities[row] < best_infeasibility:
+            best, best_infeasibility = draws[row].copy(), infeasibilities[row]
+        n_done += n_draws
+
+    if mode == "redraw":
+        return best, "left"
+    return _fit_longest_leg(best, gap_m, lambda *interval: draw_leg_within(generator, *interval))
 
 
 def chain_type_of(gap_m: float) -> str:
@@ -198,8 +271,8 @@ def mode_class_of(modes: Sequence[str]) -> str:
 class ChainRepairReport:
     """Counts of what the repair did; one object collects every placement pass of a run.
 
-    Direct round trips (one leg out and back, nothing to repair) are counted apart and are not
-    among ``chains``. Speeds of changed legs are kept per mode, so the quantiles in
+    Direct round trips (two legs of one shared distance, feasible by construction) are counted
+    apart and are not among ``chains``. Speeds of changed legs are kept per mode, so the quantiles in
     :meth:`as_dict` are taken over all rated legs of all passes together.
     """
 

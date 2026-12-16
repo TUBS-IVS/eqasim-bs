@@ -75,7 +75,9 @@ late plans, of non-monotonic plans with a planned lateness over `non_monotonic_b
 calibrated them, which is why the production value does not abort a run. Every other figure, `in_region` residents, `incommuter`,
 `student_incommuter` and `freight`, is reported and never fails the stage (the mode choice repairs the
 in-region tours; issue #444 owns the freight defects). All defaults are ASSUMPTIONS (ADR-0146); the production
-values live in `configs/base_bs.yml` only, and the defaults are declared once as constants in `plan_check.py`.
+values live in `configs/base_bs.yml` only, and the defaults are declared once as constants in `plan_check.py`
+(the walk and bicycle limits in `plan_check_limits.py`, which `plan_check.py` re-exports). The secondary
+destinations declare the same two limits for their stage report and hash only `plan_check_limits.py`, not the check.
 
 ## Reading `plan_check.json`
 
