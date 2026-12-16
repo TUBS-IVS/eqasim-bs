@@ -1,0 +1,46 @@
+
+#### share leaving home municipality
+stage file ['data.spatial.municipalities__c04db1943ae15b4681d256f4d6eee421.p']
+['commune_id', 'geometry', 'departement_id', 'has_iris'] 123
+['kreis_code', 'ags', 'municipality_name', 'n_households_unweighted'] 44 031530016016
+municipalities matched 44 of 44
+           size      mean
+purpose                  
+shop     218447  0.305786
+leisure  389966  0.351025
+other    194112  0.416203
+escort   119831  0.324198
+
+#### kitas
+stage file []
+FAILED IndexError list index out of range
+
+#### top shops
+Altewiek 7 retail weights {'assigned_Retail_Daily': 20913.0, 'assigned_Retail_Non_Daily': 4111.0}
+           building_id  arrivals      zone_no                         name                                      label_en  assigned_Retail_Daily  assigned_Retail_Non_Daily
+352   DENIAL0100005yh8     11738  310103903.0                         None                         residential buildings            8426.740995                   0.000000
+2527  DENIAL9100002srE     11252  310319902.0                         None              Buildings for trade and services           18832.050219                   4.910760
+1137  DENIAL0500000a8T     10724  310212701.0                         None              Buildings for trade and services            8769.397579                2078.309029
+2593  DENIAL9100005MxH      9191  310359903.0                         None  Building for trade and services with housing            6509.012615               14267.036212
+360   DENIAL0100006C9l      7678  310149902.0                         None                         residential buildings            6809.624483                 171.047951
+1151  DENIAL0500001k0e      7475  310211711.0                         None              Buildings for trade and services            7178.933178                3667.948199
+267   DENIAL0100005WB1      6168  310116902.0                         None              Buildings for trade and services            4342.934783                 212.985211
+154   DENIAL0100003v6V      5884  310111901.0                         None              Buildings for trade and services            4733.150965                 325.638701
+1244  DENIAL0500003EyR      5355  310210102.0                         None              Buildings for trade and services            7606.241587                   0.000000
+1708  DENIAL6100001eAv      5303  315700622.0                         None              Buildings for trade and services            8024.575412                   0.000000
+1634  DENIAL060000cAhb      4838  315803729.0                         None              Buildings for trade and services            7268.948105                   0.000000
+2595  DENIAL9100006RCF      4733  310347902.0                         None              Buildings for trade and services            7659.980686                   0.000000
+2409  DENIAL840000qBLj      4713  315100905.0                         None              Buildings for trade and services            4830.747182                1960.257636
+310   DENIAL0100005xF6      4109  310103901.0  Stadtarchiv Stadtbibliothek              Buildings for trade and services            4465.722596               18694.129589
+185   DENIAL01000045Bt      3777  310172903.0                         None              Buildings for trade and services            4245.372241                  28.879803
+share of shop arrivals in the top 10 / 50 / 100 buildings [0.2869, 0.5822, 0.7051]
+
+#### congestion
+it 0 car departures 1907714 arrivals 1824986 unfinished 82728 stuck all 97568 en-route min per departure 118.85
+  all n 1824497 mean min 97.0 median 18.5 p90 324.2 mean km 13.85 km/h 8.6
+  ending within 400 m of Magnitor n 13495 mean min 195.9 median 86.4 p90 583.2 mean km 9.41 km/h 2.9
+  ending on link 545582 n 5601 mean min 160.2 median 58.0 p90 475.8 mean km 5.52 km/h 2.1
+it 1 car departures 1926810 arrivals 1869239 unfinished 57571 stuck all 67598 en-route min per departure 104.3
+  all n 1868866 mean min 89.4 median 18.4 p90 296.5 mean km 14.16 km/h 9.5
+  ending within 400 m of Magnitor n 13956 mean min 181.3 median 71.3 p90 569.7 mean km 9.61 km/h 3.2
+  ending on link 545582 n 5763 mean min 153.6 median 47.9 p90 477.0 mean km 5.67 km/h 2.2
