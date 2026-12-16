@@ -1,6 +1,7 @@
 """Tests for scripts/build_incommuter_origin_weights.py and the committed home-Gemeinde weight table."""
 import importlib.util
 import sys
+from datetime import date
 from pathlib import Path
 
 import geopandas as gpd
@@ -145,10 +146,11 @@ def test_the_stage_reads_back_the_ring_width_the_table_was_built_for(tmp_path, r
     table = pd.DataFrame([("03101000", "03241001", 1.0, "fitted")], columns=["dest_ags", "origin_ags", "weight", "source"])
     facts = {"exp_slope_per_km": 0.0480312345, "power_exponent": 1.6, "floor_km": 2.0, "source_buffer_m": ring_m}
     path = tmp_path / "weights.csv"
-    B.write_table(path, "Title", [], facts, table)
+    B.write_table(path, "Title", [], facts, table, published=date(2027, 1, 2), retrieved=date(2027, 3, 4))
     assert load_weights(path).source_buffer_m == ring_m
     lines = path.read_text(encoding="utf-8").splitlines()
     assert "# exp_slope_per_km=0.0480312" in lines
+    assert any("Published 2027-01-02" in line and "retrieved 2027-03-04" in line for line in lines)
     if text:
         assert "# source_buffer_m=" + text in lines     # a rebuild for the default ring keeps the committed header
 

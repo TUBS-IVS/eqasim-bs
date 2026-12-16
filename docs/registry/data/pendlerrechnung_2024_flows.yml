@@ -17,8 +17,9 @@ acquisition:
   script: scripts/build_incommuter_origin_weights.py
   source: |
     https://pendleratlas.statistikportal.de/data/csv/2024/ (2024_Verfl_L03.csv, 2024_Verfl_L15.csv, 2024_EZ_L03.csv).
-    The three source files are downloaded by hand and are not committed; the script reads them with --source-dir and
-    writes the derived flows CSV next to the weight table. The sha256 of each input is in the header of the derived file.
+    The three source files are downloaded by hand and are not committed; the script reads them with --source-dir,
+    takes the two dates of the vintage above as --published and --retrieved, and writes the derived flows CSV next to the
+    weight table. The sha256 of each input is in the header of the derived file.
 storage:
   expected_path: eqasim-data/data/braunschweig/pendler/pendlerrechnung2024_external_flows.csv
   committed: true
