@@ -1,0 +1,62 @@
+id: own-work-four-status-100pct-2026-12-16
+date: '2026-12-16'
+repository:
+  commit: d1f127a49f5155207f095d528b33f12b4ed8e587
+  branch: codex/own419-solve
+  notes: >-
+    One new resident draw C. Reuse A and B from own-work-by-status-100pct-2026-12-15.
+    Post-processing checks at fc4c1f0b6c52a010e3d0d08b2946d80741467b98 change no pipeline inputs.
+configuration:
+  base: configs/base_bs.yml
+  overlays:
+  - four/run.yml
+  notes: >-
+    Same explicit ON overlay as the prior combined/on replay, with the isolated
+    stage list rebuilt for C. Same seed 1234 and school, shift and home-day rules.
+sampling:
+  rate: 1.0
+  scope: Entire resident population of the eight ZGB districts, excluding incoming workers.
+pipeline:
+  targets:
+  - braunschweig.synthesis.portal_trips.trips_final
+  notes: >-
+    Reuse 42 verified upstream stages. Both rebuilt donor stages match A and B.
+    Recompute the household draw, initial diaries, locations and resident day.
+classification:
+- validation
+status:
+  execution: completed
+  notes: >-
+    One successful launch through the resident portal stage. Measure physical
+    workplace visits before clipping. No MATSim traffic simulation.
+source: >-
+  MiD 2023 donor plans and regional SrV 2023. Education-adjusted estimates
+  with original weights for sensitivity. Only protected aggregate evidence.
+environment: Linux project server, locked eqasim Python 3.10, JDK 25.
+validation:
+- metric: Fit against the realised solve targets
+  reference: The unchanged 536 checks and the five workplace cells in each district.
+  result: >-
+    All 576 checks pass including 320 hard checks. The largest absolute
+    deviation in the workplace control is 0.0781 percentage points or less.
+  artifact: docs/runs/artifacts/own-work-four-status-100pct-2026-12-16/summary.md
+- metric: Completed-day workplace participation by recipient employment status
+  reference: >-
+    SrV 2023, 8,304 respondents aged 14+ in four employment groups, 44 home
+    municipalities, Tuesday to Thursday including all-day absences.
+  result: >-
+    C is closer to SrV than B in all groups. Against A the absolute apprentice
+    gap falls from 13.44 to 5.33 points and marginal employment worsens from
+    0.83 to 2.10 points. The verdict holds under both weights. Retain OFF.
+  artifact: docs/runs/artifacts/own-work-four-status-100pct-2026-12-16/summary.md
+artifacts:
+- docs/runs/artifacts/own-work-four-status-100pct-2026-12-16/summary.md
+- docs/runs/artifacts/own-work-four-status-100pct-2026-12-16/compare.py
+- docs/runs/artifacts/own-work-four-status-100pct-2026-12-16/decision.py
+issues:
+- '#419'
+decisions:
+- ADR-0109
+- ADR-0219
+- ADR-0253
+- ADR-0255

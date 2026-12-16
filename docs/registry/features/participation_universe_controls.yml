@@ -35,7 +35,9 @@ description: >-
   each status with the corresponding SrV day including all-day absences, without
   filtering on a home-office answer. The historical #809 comparison has a different
   population. The optional braunschweig.population.popsim.own_work_by_status_kreis_control
-  stays off by default.
+  stays off by default. In the 100% comparison the apprenticeship gap fell from
+  13.44 to 5.33 percentage points. The marginal employment gap grew from 0.83 to
+  2.10 points against the baseline. This failed the adoption criteria.
 stages:
 - data.census.filtered
 - braunschweig.popsim.completed_donor
@@ -192,6 +194,7 @@ evidence:
 validation:
   state: measured_vs_reference
   runs:
+  - own-work-four-status-100pct-2026-12-16
   - own-work-by-status-100pct-2026-12-15
   - srv-reference-weight-2026-12-15
   - participation-universe-controls-arm4-100pct-2026-09-08
