@@ -483,6 +483,8 @@ _EXECUTE_CONFIG = {
     "escort_purpose": False,
     "random_seed": 1234,
     "leisure_correction_factor": 2.0,
+    "secondary_distance_by_purpose": False,
+    "secondary_fixed_anchor_distances": True,
     "secondary_shop_daily_split": False,
     "secondary_leisure_subtype_split": False,
     "secondary_other_subtype_split": False,
@@ -768,6 +770,7 @@ def _order_guard_shared(random_wrapper, df_secondary, df_fallback=None):
     return {
         "df_fallback": df_secondary if df_fallback is None else df_fallback,
         "distance_distributions": {}, "leisure_corr": 2.0, "random": random_wrapper,
+        "fixed_anchor_distances": False,
         "shop_subtype_decider": None, "leisure_subtype_decider": None,
         "other_subtype_decider": None, "escort_location_decider": None,
         "escort_distance_factor_map": None, "srv_location_decider": None,
@@ -926,6 +929,7 @@ def test_shared_state_picks_the_fallback_frame_by_the_building_potentials_flag(m
     }
     config = {
         "random_seed": 0, "leisure_correction_factor": 1.0,
+        "secondary_fixed_anchor_distances": True, "secondary_distance_by_purpose": False,
         "secondary_shop_daily_split": False, "secondary_leisure_subtype_split": False,
         "secondary_other_subtype_split": False, "escort_purpose": False,
         "leisure_visit_building_potential": False, "secondary_srv_location_types": False,

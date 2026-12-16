@@ -66,6 +66,7 @@ feature stages that redistribute locations.
 | `work_building_potentials` | `braunschweig.synthesis.locations.work` — weighted building draw for work locations |
 | `secondary_building_potentials` | `braunschweig.synthesis.locations.secondary` — weighted building draw for secondary locations |
 | `secondary_scorer_mode` | `"combined"` uses both potential and distance deviation; `"distance"` reverts to distance-only |
+| `secondary_scorer_attr_transform` | `log` (default) uses ln(P) with a 1e-9 floor. `linear` restores the raw potential. `log1p` uses ln(1 + P). See ADR-0230 D13. |
 | `secondary_scorer_pot_weight` | Weight on the potential term in the combined scorer (default `1.0`) |
 | `secondary_scorer_dist_dev_weight` | Weight on the distance-deviation term in the combined scorer (default `1.0`) |
 | `education_building_distribution` | `braunschweig.synthesis.locations.education_gravity` — weighted building draw within the assigned school/facility |

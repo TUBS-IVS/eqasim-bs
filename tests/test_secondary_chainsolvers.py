@@ -1318,12 +1318,11 @@ def test_build_scorer_passes_attr_transform():
     assert s is not None and getattr(s, "attr_transform", None) == "log1p"
 
 
-def test_build_scorer_default_linear_byte_identical():
-    """build_scorer default (no attr_transform kwarg) produces attr_transform='linear'
-    or equivalent, confirming the OFF path is byte-identical."""
+def test_build_scorer_default_uses_natural_log():
+    """The standalone builder should use the same size units as the stage."""
     from braunschweig.synthesis.locations.secondary_chainsolvers import build_scorer
     s = build_scorer(True, "combined", 1.0, 1.0)
-    assert getattr(s, "attr_transform", "linear") in ("linear", "none")
+    np.testing.assert_allclose(s.score(potentials=[1., np.e], dist_deviations=[0., 0.]), [0., 1.])
 
 
 # ---------------------------------------------------------------------------

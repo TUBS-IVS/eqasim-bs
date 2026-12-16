@@ -45,12 +45,12 @@ def _pair(pot, dist):
     return {"pot_weight": pot, "dist_dev_weight": dist}
 
 
-def test_empty_weights_by_potential_builds_todays_scorer():
+def test_empty_weights_by_potential_preserves_explicit_linear_scoring():
     spec = _build_scorer_spec(_Ctx(), True)
     assert not spec["activity_weights"]
     scorer = build_scorer(**{k: v for k, v in spec.items() if k != "_cs_parameters"})
     assert not getattr(scorer, "activity_weights", {})
-    # today's global pair still scores: 1*pot - 1*ddev
+    # The former global pair still scores as 1*pot - 1*ddev.
     out = scorer.score(potentials=[10.0, 0.0], dist_deviations=[1.0, 1.0])
     assert list(out) == [9.0, -1.0]
 

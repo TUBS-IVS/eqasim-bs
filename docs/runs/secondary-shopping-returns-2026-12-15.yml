@@ -1,0 +1,62 @@
+id: secondary-shopping-returns-2026-12-15
+date: '2026-12-15'
+repository:
+  commit: ba218477f1af2600a2e4137a7f233a1bf0c7961d
+  branch: detached
+  notes: >-
+    The commit identifies the archived synthesis and the solver helpers used for the replay.
+    Reproduction scripts reside with this manifest's artifacts.
+configuration:
+  base: configs/base_bs.yml
+  overlays:
+  - prod100_i748_joint_20261211b/run.yml
+  notes: >-
+    Source run's merged configuration, seed 1234, release 2025c, two passes, 62 shards,
+    chainsolvers f3301926, carla_sample, global weights 1.0 and 1.0 per metre. The archived
+    transform was linear. The log arm varies only the transform before the return contrasts.
+sampling:
+  rate: 1.0
+  scope: >-
+    All 170,927 bounded shop_daily placements of residents of the 44 SrV sample municipalities
+    in the 100% population. The intervention affects 81,942 direct home–daily shop–home chains.
+pipeline:
+  targets: []
+  notes: >-
+    Offline secondary destination replay from stage inputs and archived adult anchors.
+    No new population, MATSim simulation or event analysis.
+classification:
+- validation
+status:
+  execution: completed
+  notes: >-
+    Controlled model sensitivity at one seed. The aggregate target is a calibration reference.
+    No behavioural acceptance decision or automatic adoption of distance weights.
+source: >-
+  Archived prod100_i748_joint_20261211b stage cache. SrV 2023 restricted delivery, corrected
+  trip weights and committed srv2023_secondary_destination_shares.csv, shop_daily all row.
+environment: Linux project server and Windows workstation, Python 3.10, locked eqasim dependencies.
+validation:
+- metric: Daily shop destinations outside the home municipality
+  reference: SrV 2023 school-corrected 11.9584%, 4,524 usable shopping trips
+  result: >-
+    Archived linear 47,843/170,927 (27.9903%). Direct 15,387/81,942 (18.78%) versus SrV 7.20%.
+    Remaining 32,456/88,985 (36.47%) versus SrV 17.20%.
+  artifact: docs/runs/artifacts/secondary-shopping-returns-2026-12-15/summary.md
+- metric: Change in the outside share when coupling only direct home–daily shop–home returns
+  reference: Same 170,927 visits, all linear control IDs matched to the archive, SrV 2023 target 11.9584%
+  result: >-
+    Linear 27.990% to 27.649% with the same random number, 26.921% with the same distance.
+    Log 26.835% to 26.694% with the same random number, 25.988% with the same distance.
+    Coupling alone closes 2.13% of the linear gap and 0.95% of the log gap under the original
+    conditional distributions. Copying the distance also changes the return distribution.
+  artifact: docs/runs/artifacts/secondary-shopping-returns-2026-12-15/summary.md
+artifacts:
+- docs/runs/artifacts/secondary-shopping-returns-2026-12-15/summary.md
+- docs/runs/artifacts/secondary-shopping-returns-2026-12-15/replay.py
+- docs/runs/artifacts/secondary-shopping-returns-2026-12-15/survey.py
+issues:
+- '#748'
+- '#78'
+decisions:
+- ADR-0026
+- ADR-0230
