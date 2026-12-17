@@ -121,6 +121,8 @@ def chain_generator(random_seed: int, person_id, activity_index: int) -> np.rand
     Seeded with ``[random_seed, CHAIN_REPAIR_SEED_OFFSET, crc32(str(person_id)), activity_index]``,
     each reduced modulo 2**32. ``str`` makes the stream the same for ``17`` and ``"17"``; ``crc32``
     (not ``hash``) keeps it the same across processes and platforms.
+    The person id is reduced with ``crc32`` to 32 bits, so among about a million persons some pairs collide and,
+    with the same activity index, share their redraw numbers; this is negligible for the results.
     """
     modulus = 2 ** 32
     seed = [
