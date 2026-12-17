@@ -22,19 +22,12 @@ _DEFERRED_HELPER_MODULE_NAMES = (
 
 
 def configure(context):
-    context.stage("synthesis.population.spatial.primary.candidates")
-    context.stage("synthesis.population.spatial.commute_distance")
-    context.stage("synthesis.population.spatial.home.locations")
-    context.stage("synthesis.locations.work")
-    context.stage("synthesis.locations.education")
-
-    # Declare the TAZ flag so that when this stage is used as an alias for
-    # synthesis.population.spatial.primary.locations, base.execute() can read
-    # it without raising PipelineError ("config option not requested").
-    # The default is False (OFF), preserving byte-identical OFF behaviour.
-    context.config("taz_work_location_choice", False)
-    # ADR-0164: the work/education assignment keys that base.execute() reads.
-    base.configure_assignment(context)
+    joint = context.config("day_absence_joint_far_enabled", False)
+    external = context.config("braunschweig.verbindungen.external_workplaces_by_home", False)
+    if joint or external:
+        context.stage("braunschweig.locations.synthesis.initial_primary")
+    else:
+        base.configure(context)
 
     if context.config("education_gravity_enabled", False):
         context.stage("braunschweig.synthesis.locations.education_gravity",
@@ -52,7 +45,11 @@ def validate(context):
 
 
 def execute(context):
-    df_work, df_original = base.execute(context)
+    if (context.config("day_absence_joint_far_enabled")
+            or context.config("braunschweig.verbindungen.external_workplaces_by_home")):
+        df_work, df_original = context.stage("braunschweig.locations.synthesis.initial_primary")["locations"]
+    else:
+        df_work, df_original = base.execute(context)
     df_replacement = context.stage("education_source")
 
     assert len(df_original) == len(df_replacement)
