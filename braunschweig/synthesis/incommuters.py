@@ -2719,6 +2719,7 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.matsim.config_modules",
     "braunschweig.matsim.simulation.mode_choice_reach",
     "braunschweig.matsim.simulation.plan_check",
+    "braunschweig.matsim.simulation.plan_check_limits",
     "braunschweig.popsim.plan_validation",
     # high_income by the resident 5000 EUR rule (_high_income, ADR-0191).
     "braunschweig.popsim.income",

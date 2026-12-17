@@ -54,8 +54,9 @@ _HELPER_MODULES = (_schedule, _cordon, _extent, eqasim, java)
 # plan_validation and trips read the MiD day placement (issue #709 cleanup, ADR-0220).
 _DEFERRED_HELPER_MODULE_NAMES = ("braunschweig.popsim.mid_day_placement",
                                  "braunschweig.matsim.simulation.plan_check", "braunschweig.popsim.closure_dwell",
-                                 # plan_check imports mode_choice_reach, which imports config_modules (#678)
+                                 # plan_check imports mode_choice_reach, which imports config_modules (#678), and its limits
                                  "braunschweig.matsim.simulation.mode_choice_reach", "braunschweig.matsim.config_modules",
+                                 "braunschweig.matsim.simulation.plan_check_limits",
                                  "braunschweig.popsim.plan_validation", "data.hts.hts",
                                  # Declared stages this stage runs as libraries, and their imports (ADR-0194): the DAG
                                  # edge covers their output, not this code.

@@ -1,0 +1,96 @@
+{
+ "arm": "off",
+ "checks": {
+  "seed_equal_base": true,
+  "distances_equal_base": true,
+  "activities_equal_base": true,
+  "feasible_chains_unchanged": true,
+  "n_infeasible_beyond_tolerance": 203436
+ },
+ "config_changes": {
+  "secondary_scorer_attr_transform": [
+   "linear",
+   "log"
+  ],
+  "secondary_fixed_anchor_distances": [
+   "<absent>",
+   true
+  ],
+  "secondary_chain_repair": [
+   "<absent>",
+   "redraw_then_longest_leg"
+  ],
+  "secondary_chain_repair_max_draws": [
+   "<absent>",
+   1000
+  ],
+  "secondary_chain_repair_warn_share": [
+   "<absent>",
+   0.05
+  ],
+  "secondary_distance_region_factors": [
+   "<absent>",
+   true
+  ],
+  "secondary_distance_region_factor_modes": [
+   "<absent>",
+   [
+    "car",
+    "car_passenger",
+    "pt"
+   ]
+  ],
+  "secondary_distance_region_factor_min_legs": [
+   "<absent>",
+   100
+  ],
+  "secondary_distance_region_factor_warn_share": [
+   "<absent>",
+   0.1
+  ],
+  "secondary_distance_legacy_mode_factors": [
+   "<absent>",
+   false
+  ]
+ },
+ "limits_m": {
+  "walk": 5000.0,
+  "bicycle": 30000.0
+ },
+ "scorer": {
+  "secondary_scorer_selection": "top_n",
+  "secondary_scorer_mode": "combined",
+  "secondary_scorer_pot_weight": 1.0,
+  "secondary_scorer_dist_dev_weight": 1.0,
+  "secondary_scorer_attr_transform": "log",
+  "secondary_scorer_weights_by_potential": null,
+  "secondary_shop_daily_split": true,
+  "secondary_leisure_subtype_split": true,
+  "secondary_other_subtype_split": true,
+  "escort_purpose": true,
+  "leisure_visit_building_potential": true,
+  "secondary_srv_location_types": true
+ },
+ "region_counts": {
+  "anchor_distance_shared": 530047,
+  "anchor_distance_by_purpose": 316211,
+  "anchor_distance_portal_proxy": 5467,
+  "region_factor_applied": 894067,
+  "region_factor_pooled": 9935
+ },
+ "plan_build_seconds": 126.7346488860203,
+ "solve_seconds": 307.4159027360147,
+ "failed_chains": 0,
+ "w12_emd": {
+  "shop": 0.026132280627728446,
+  "leisure": 0.02390323731087343,
+  "other": 0.03319548847531312,
+  "escort": 0.04801351200908072
+ },
+ "chain_repair": {
+  "mode": "off",
+  "max_draws": 1000
+ },
+ "n_direct_round_trips": 530047,
+ "n_chains": 321678
+}
